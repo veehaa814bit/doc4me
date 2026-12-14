@@ -1,3 +1,13 @@
+# กฎการทำงานกับ repo นี้
+
+1. ตอบเป็นภาษาไทย และตรวจสอบข้อเท็จจริงก่อนตอบ
+2. ทุกครั้งที่มีการสร้าง ปรับปรุง แก้ไข หรือเพิ่มเติมโค้ดใดๆ ยกเว้นการคัดลอก ต้องตรวจบั๊กและช่องโหว่อย่างละเอียดรอบคอบก่อน commit/push แล้ว commit/push ไป `main` เท่านั้นทุกครั้งโดยไม่ต้องรอให้สั่งอีก
+3. ทุกครั้งที่มีการดำเนินการใดๆ กับโค้ด (สร้าง ปรับปรุง แก้ไข เพิ่ม ลบ เปลี่ยนชื่อ อัปเดต dependency, build/CI, packaging, installer, ฟอนต์/asset หรือเลขเวอร์ชัน) ต้องบันทึกรายละเอียดลง [`CHANGELOG.md`](CHANGELOG.md) ใน commit เดียวกับการเปลี่ยนแปลงนั้น
+   - เขียนใต้หัวข้อ `## [Unreleased]` แยกหมวด เพิ่ม / เปลี่ยนแปลง / แก้ไข / ลบ / ความปลอดภัย / ข้อจำกัดที่ทราบ
+   - แต่ละรายการบอกว่าเปลี่ยนอะไร เพราะอะไร ไฟล์หรือส่วนที่เกี่ยวข้อง ผลต่อผู้ใช้และความเข้ากันได้ (ไฟล์ .docx เดิม การติดตั้งทับ ภาษาไทย) และตรวจสอบอย่างไร (เทสต์หรือคำสั่งที่รัน พร้อมผล)
+   - ห้ามลบหรือแก้ประวัติของเวอร์ชันที่ออกไปแล้ว ถ้าต้องแก้ข้อมูลผิด ให้บันทึกเป็นรายการใหม่
+   - Doc4Me อ้างอิงรุ่นด้วยเลข commit ที่ใช้ build ไม่ใช้เลขเวอร์ชัน ก่อนเผยแพร่ Release ให้ย้ายรายการใต้ `[Unreleased]` ไปเป็นหัวข้อ `## [<commit>] - YYYY-MM-DD` (เลข commit แบบย่อของรุ่นนั้น) เพราะ GitHub Release ใช้หัวข้อนั้นเป็นบันทึกประจำรุ่น
+
 # WordCraft — instructions for agents
 
 WordCraft is a clean-room, open-source, Rust-native word processor targeting Microsoft Word parity — and going further on speed, openness and agent control. It runs natively on macOS, Windows, Linux and BSD, and on the web via WASM. Siblings with the same conventions: `../photocraft` (Photoshop), `../vectorcraft` (Illustrator), `../filmcraft` (Premiere), `../lightcraft` (Lightroom), `../pdfcraft` (Acrobat), `../effectcraft` (After Effects), `../designcraft` (InDesign). Shared rules and learnings: [`storytold/craftrules`](https://github.com/storytold/craftrules) (`../../craftrules`) — read its `AGENTS.md`.
