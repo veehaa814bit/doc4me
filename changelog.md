@@ -101,7 +101,7 @@ flowchart LR
 - **การแก้ไขและการเข้ากันได้:** ปรับช่องกรอก UI ไม่ให้ตัดวรรณยุกต์; เปิด DOCX เดิมที่มี canvas หมุน/พลิกได้ และให้ Word แสดงข้อความไทยจากไฟล์ที่ Doc4Me บันทึกได้ตรงรูปแบบ.
 - **ความถูกต้องและความปลอดภัย:** แก้ Themes, Layout, Navigation, การตัดคำ/จัดแนวไทย และเลขรายการ; จำกัดช่วงประมวลผลข้อความยาวและขนาด cache รวมถึงยึดข้อมูลจากไฟล์เป็นข้อมูลที่ไม่น่าเชื่อถือ.
 
-บันทึกรุ่น v1.0.0–v1.1.4 อ้างอิงจาก [CHANGELOG.md ของ veevie55/doc4me-ci](https://github.com/veevie55/doc4me-ci/blob/main/CHANGELOG.md) ซึ่งบันทึกความสามารถและการแก้ไขรายรุ่น; source snapshot ของ repository นี้เริ่มที่ v1.1.4 จึงไม่มี commit ก่อนหน้านั้นในประวัติของ repo นี้โดยตรง.
+บันทึกรุ่น v1.0.0–v1.1.4 สรุปความสามารถและการแก้ไขไว้ในหัวข้อรุ่นด้านบนของ [`changelog.md` ใน `veevie55/doc4me`](https://github.com/veevie55/doc4me/blob/main/changelog.md); ประวัติ Git ใน repository นี้เริ่มจาก snapshot v1.1.4 จึงไม่มี commit ก่อนหน้านั้นในประวัติโดยตรง.
 
 ภาพแสดงทางเข้าความสามารถ v1.2.0:
 
@@ -146,7 +146,7 @@ flowchart LR
 | `d372c42` | 2026-11-28 22:07:04 ICT | เพิ่มแผง Formatting แบบปรับขนาดได้สำหรับ Text, Paragraph, Page และ Design; เปิด/ปิดจาก View และใช้ command เดิม | push 2026-11-28 22:07:23 ICT; `origin/main` ยืนยัน SHA `d372c4264aadda3126193210edbaabbfd033a553` |
 | `b5818c2` | 2026-11-28 22:25:47 ICT | เพิ่ม Table Pane และ Object Pane; แสดงคำสั่งตาม selection และใช้ command handlers เดิม | push 2026-11-28 22:25:53 ICT; `origin/main` ยืนยัน SHA `b5818c296f4f2bba815dfac5fa277ed76ca5dffb` |
 | `97f3a94` | 2026-11-28 22:49:14 ICT | เพิ่มลายไทยบนแถบ, custom pointer, ภาพตัวอย่าง line style และปุ่มรายงานปัญหา | push 2026-11-28 22:49:26 ICT; `origin/main` ยืนยัน SHA `97f3a9473b7c2d22ab6aacacbe2f23ea8b0ec93a` |
-| `2a9b7be` | 2026-11-29 11:27:47 ICT | พอร์ตฟีเจอร์ Web 0.22.0, แม่แบบวัด และแก้ recovery/shortcut | push 2026-11-29 11:32:04 ICT; `origin/main` ยืนยัน SHA `a3bc93132f63f7bfa7d88f4603e8422f72a8181d` |
+| `2a9b7be` | 2026-11-29 11:27:47 ICT | พอร์ต Khiankrub Web 0.22.0 / KrubOffice 0.9.0: แม่แบบบันทึกข้อความและบัญชีวัด, ฟอนต์เริ่มต้น, จัดลำดับวัตถุ และปรับหน้าพิมพ์ | push 2026-11-29 11:32:04 ICT; `origin/main` ยืนยัน SHA `a3bc93132f63f7bfa7d88f4603e8422f72a8181d` |
 | `a3bc931` | 2026-11-29 11:31:56 ICT | อัปเดตรายงานฟีเจอร์, changelog และ release notes | push 2026-11-29 11:32:04 ICT; `origin/main` ยืนยัน SHA `a3bc93132f63f7bfa7d88f4603e8422f72a8181d` |
 | `3c9c407` | 2026-11-29 15:41:25 ICT | รวม Print Markup ไว้ในแผงตั้งค่าพิมพ์จุดเดียว พร้อม test กันการแสดงซ้ำ | push 2026-11-29 15:41:42 ICT; `origin/main` ยืนยัน SHA `3c9c407051af2f3093e565143a20be5bc9a5aab9` |
 | `b317539` | 2026-11-29 15:48:49 ICT | อัปเดต README สำหรับ v1.2.0 พร้อมภาพแกลเลอรีแม่แบบ และปรับ release notes | push 2026-11-29 15:48:51 ICT; `origin/main` ยืนยัน SHA `b3175395b1635edb4e1e7431aa9b185d8ff49a27` |
@@ -154,8 +154,14 @@ flowchart LR
 | `98bf46b` | 2026-11-30 13:47:20 ICT | ถอดแท็บผู้ร่วมพัฒนา/โมเดลจาก About และปุ่ม/คำสั่ง/แบบฟอร์มรายงานปัญหา พร้อมบันทึกไม่ให้นำกลับมา | push 2026-11-30 13:47 ICT; `origin/main` ยืนยัน SHA `98bf46b2e97e5fcf9b4efd89a58596fa7909ac2b` |
 | `d5f41a9` | 2026-11-30 15:11:52 ICT | sync `Cargo.lock` กับ dependencies ปัจจุบัน; แก้ Linux/Windows release builds ที่หยุดเพราะ `--locked` | push 2026-11-30 15:11 ICT; `origin/main` ยืนยัน SHA `d5f41a94ccead22be67fae36427702f503250287` |
 | `30c47db` | 2026-12-01 15:29:38 ICT | เพิ่มการเรียกดูและเปิดเอกสารจาก Google Drive และ OneDrive บนเดสก์ท็อป | push 2026-12-01 15:29 ICT; `origin/main` ยืนยัน SHA `30c47db631aa6cd2c0b70611d1b1696231dcb1a3` |
+| `15452d3` | 2026-12-02 10:58:02 ICT | เพิ่มการบันทึกเอกสารกลับ Google Drive และ OneDrive โดยตรง พร้อมตรวจสิทธิ์และสถานะไฟล์ | `origin/main` ยืนยัน SHA `15452d3ac75a1dee12ceac4fcced3a2b41b5fca3` |
+| `f3be10f` | 2026-12-02 11:13:07 ICT | แก้การบันทึก Google Docs ให้เขียนกลับเอกสารต้นฉบับใน Drive แทนการสร้างไฟล์แยก | `origin/main` ยืนยัน SHA `f3be10fb045fab6d8987744768509400960d832e` |
+| `594c72c` | 2026-12-02 17:57:18 ICT | เพิ่มฟอนต์ภาษาไทยใน Web build เพื่อให้เอกสารไทยแสดงผลได้โดยไม่พึ่งฟอนต์ที่ติดตั้งในเครื่อง | `origin/main` ยืนยัน SHA `594c72c88b4008f751c4a096d496e1c47e5f94d4` |
+| `c2ea03b` | 2026-12-02 21:55:54 ICT | เพิ่มการเปิด/เรียกดูไฟล์ Google Drive และ OneDrive จาก Web App พร้อม OAuth บนเบราว์เซอร์ | `origin/main` ยืนยัน SHA `c2ea03b47aeb92a85e4aa343b9ad30eccc7d5b32` |
+| `976a8bc` | 2026-12-04 12:59:27 ICT | แก้ OneDrive save conflict โดยไม่ส่ง ETag เก่าตอนอัปเดต และเปลี่ยนชื่อไฟล์ใหม่เมื่อชื่อเป้าหมายซ้ำ | `origin/main` ยืนยัน SHA `976a8bc10303635c718a1cda25242a3297862d88` |
+| `e459638` | 2026-12-04 13:38:27 ICT | แสดงข้อผิดพลาดจาก Google Drive API ให้ผู้ใช้เห็นตรงตามสาเหตุ แทนข้อความว่าข้อมูลตอบกลับอ่านไม่ได้ | `origin/main` ยืนยัน SHA `e4596382e8c38c9b3261d46e0523fd8b10b60797` |
 
-เวลาที่แสดงเป็นเขตเวลาไทย (Asia/Bangkok); ทุก SHA ในรายการข้างต้นตรวจยืนยันกับ `origin/main` แล้วด้วย `git ls-remote origin refs/heads/main`.
+เวลาที่แสดงเป็นเขตเวลาไทย (Asia/Bangkok); SHA ในรายการข้างต้นตรวจยืนยันว่าอยู่ในประวัติ `origin/main` ด้วย `git merge-base --is-ancestor <SHA> origin/main` และตรวจหัวสาขาด้วย `git ls-remote origin refs/heads/main`.
 
 ### รายการความสามารถที่เพิ่มใน `f462f42`
 
@@ -266,6 +272,16 @@ flowchart LR
   R[กด Report a problem] --> F[Google Form รุ่นแอป + browser]
 ```
 
+### รายการความสามารถที่เพิ่มใน `2a9b7be`
+
+- **สร้างเอกสาร:** พอร์ตความสามารถจาก Khiankrub Web 0.22.0 / KrubOffice 0.9.0; เพิ่มแม่แบบบันทึกข้อความราชการและบัญชีวัดสามแบบใน File › New. แม่แบบบัญชีถูกนำออกภายหลังใน `63e30d4`.
+- **ฟอนต์เริ่มต้น:** กำหนดฟอนต์และขนาดเริ่มต้นสำหรับเอกสารเปล่าได้จาก Options › General หรือ Design › Set as Default; ไม่เปลี่ยนเอกสารที่เปิดอยู่หรือแม่แบบ.
+- **จัดวางวัตถุ:** นำรูปภาพ รูปร่าง และกล่องข้อความไปหน้าสุด/หลังสุด หรือจัดลำดับทีละชั้น; เก็บลำดับวัตถุใน `.docx`.
+- **พิมพ์และแก้ไข:** ปรับ File › Print ให้มีภาพย่อทุกหน้า ตัวอย่างหน้าขนาดใหญ่ แผงตั้งค่า และ Save a copy as; เปิด Shape controls ขณะแก้กล่องข้อความและ Page Setup เมื่อดับเบิลคลิกไม้บรรทัด.
+- **ความถูกต้อง:** รักษาเนื้อหา header/footer เมื่อแทรกเลขหน้า; รองรับการบันทึกบน SMB ที่ไม่รองรับ chmod/fsync และแก้การยกเลิกโหลด recovery กับ shortcut F11 ที่ชนกัน.
+
+รายละเอียดความสามารถ v1.2.0 สรุปไว้ในหัวข้อด้านบนของไฟล์นี้ และอ้างอิงการพอร์ตจาก [commit `2a9b7be` ใน `veevie55/doc4me`](https://github.com/veevie55/doc4me/commit/2a9b7be7284924cd0af84db66679660f09b656bb).
+
 ### รายการความสามารถที่เพิ่มใน `6215d03`
 
 - **Region และหน่วย:** เอกสารใหม่ใช้กระดาษตามภูมิภาคของระบบ; File › Options ตั้ง region ได้ และเลือกหน่วยอัตโนมัติตาม region หรือคงหน่วยที่เลือกเอง.
@@ -273,13 +289,104 @@ flowchart LR
 - **Table ruler:** ลากขอบตารางเพื่อปรับคอลัมน์/แถว มี preview; Ctrl ปรับตามสัดส่วน และปรับขอบซ้าย/indent/alignment ได้จาก ruler.
 - **Tab stops:** selector ที่มุม ruler วนชนิด tab; คลิกเพื่อวาง, ลากเพื่อย้าย, ลากออกเพื่อลบ, Alt ปิดการ snap, และ double-click เปิด Tabs dialog. การปล่อยหนึ่งครั้งสร้าง undo action เดียว.
 - **นำเข้าเอกสาร:** TXT, Markdown และ HTML ใช้ region/page defaults ของ session และมี region detection สำหรับ desktop/web/CLI.
-- **Canvas scrolling:** middle-click ที่ canvas แสดง marker; pointer ที่ห่างจาก anchor มากขึ้นจะ scroll เร็วขึ้น. คลิกกลางซ้ำ, Escape, ปุ่มอื่น, ล้อเลื่อน หรือออกจากหน้าต่างเพื่อหยุด; gesture ไม่ย้าย caret หรือเปิดเมนูของวัตถุ.
+
+```mermaid
+flowchart LR
+  R[เลือกชนิด tab ที่มุม ruler] --> P[คลิกเพื่อวาง]
+  P --> D[ลากเพื่อย้าย]
+  D -->|ปล่อยใน ruler| S[บันทึก para.tabs หนึ่ง undo step]
+  D -->|ลากพ้น ruler| C[ลบ tab stop]
+  P -->|Alt| F[วางโดยไม่ snap]
+```
+
+### รายการความสามารถที่เพิ่มใน `bd5a2c7`
+
+- **Canvas auto-scroll:** middle-click บน canvas แสดง marker ที่ anchor; pointer ที่ห่างจาก anchor มากขึ้นจะ scroll เร็วขึ้น. คลิกกลางซ้ำ, Escape, ปุ่มอื่น, ล้อเลื่อน หรือออกจากหน้าต่างเพื่อหยุด; gesture ไม่ย้าย caret หรือเปิดเมนูวัตถุ.
+
+```mermaid
+flowchart LR
+  M[Middle-click บน canvas] --> A[แสดง anchor และตัวชี้เลื่อน]
+  A --> S[เลื่อนตามระยะ pointer]
+  S -->|คลิกกลาง / Escape / ปุ่ม / wheel / ออกจากหน้าต่าง| X[หยุด]
+```
+
+### รายการความสามารถที่เพิ่มใน `5eaaeec`
+
 - **Crop mode:** เลือกรูปแล้วคลิกขวา › Crop เพื่อแสดง handles; ลากขอบหรือมุมเพื่อตัด/คืนภาพ พร้อม preview บริเวณที่ถูกซ่อน. ปล่อยเมาส์บันทึก crop และขนาดครั้งเดียว; Escape/Enter ออกจากโหมดและเก็บ crop ปัจจุบัน.
+
+```mermaid
+flowchart LR
+  P[เลือกภาพ] --> C[คลิกขวา › Crop]
+  C --> H[ลาก handle และดู preview]
+  H -->|ปล่อย| U[บันทึก crop + size ใน undo เดียว]
+  H -->|Escape / Enter| L[ออกจากโหมด เก็บ crop ปัจจุบัน]
+```
+
+### รายการความสามารถที่เพิ่มใน `e315da4`
+
 - **Alignment guides:** ลากหรือ resize รูป/shape ให้ snap กับขอบและกึ่งกลางหน้ากระดาษ, margins และวัตถุลอยอื่น; เส้นนำทางแสดงแนวที่ตรงกัน. Alt ปิด snap ชั่วคราว; View › Gridlines ใช้ drawing grid; File › Options › Advanced ปิด guides ได้.
+
+```mermaid
+flowchart LR
+  D[ย้าย / resize วัตถุ] --> A{Alt หรือไม่?}
+  A -->|ใช่| F[วางอิสระ]
+  A -->|ไม่| G{Gridlines เปิด?}
+  G -->|ใช่| S[Snap กับ drawing grid]
+  G -->|ไม่| H[Snap กับหน้า, margins และวัตถุ]
+  H --> L[แสดง alignment guides]
+```
+
+### รายการความสามารถที่เพิ่มใน `5570d26`
+
 - **Define New Bullet:** Home › Paragraph › Bullets › Define New Bullet เลือกอักขระ, ฟอนต์, ขนาด, bold/italic, สี และแนวชิดซ้าย/กลาง/ขวา พร้อม preview. กด OK สร้าง list definition ของตัวเองให้ย่อหน้าที่เลือก จึงไม่เปลี่ยนรายการอื่นที่ใช้เครื่องหมายเดียวกัน; command `para.defineBullet` เมื่อส่งเพียง `char` ยังทำงาน toggle แบบเดิม.
-- **Sort ตาม locale:** ตัวเลขในตารางอ่านตามภาษาของ cell เช่น `1,5` ในภาษาโปแลนด์ หรือ `1,250.50` ในภาษาอังกฤษ; รองรับตัวคั่นหลักพัน, สกุลเงิน, `%` และเครื่องหมายลบแบบ en dash. ข้อความเรียงตาม alphabet ของภาษา รวม accents และอักษรเฉพาะ; ใช้กับ `para.sort`, `table.sort`, index entries/หัวอักษร และ bibliography.
-- **ฟอนต์สัญลักษณ์:** Unicode mappings ครอบคลุม Symbol, Wingdings, Wingdings 2, Wingdings 3 และ Webdings. เมื่อฟอนต์ต้นฉบับไม่มีหรือ glyph ไม่อยู่ใน fallback จะวาดและส่งออกเป็น Unicode; document ยังคงเก็บรหัสเดิมเพื่อรักษาความเข้ากันได้กับ Word.
-- **บันทึกบนเว็บ:** การบันทึกผ่าน File System Access API ใช้ ticket จน picker เขียนและปิดไฟล์เสร็จ. Save Changes จะพัก New/Open ไว้ระหว่างรอ; เมื่อบันทึกสำเร็จและเอกสารไม่มีการแก้ไขเพิ่ม จึงค่อยทำคำสั่งต่อ. การยกเลิกหรือเขียน/ปิดไม่สำเร็จจะคงเอกสารเดิมเป็น unsaved และนำ prompt กลับมาพร้อมเหตุผล; การดาวน์โหลดแบบ anchor ใน browser ที่ไม่มี picker ยังคงทำงานทันทีตามเดิม.
+
+```mermaid
+flowchart LR
+  S[เลือกย่อหน้า] --> D[Define New Bullet]
+  D --> C[ตั้งอักขระและรูปแบบ]
+  C --> P[ตรวจ preview]
+  P -->|OK| N[ใช้ private list definition]
+  P -->|Cancel| X[ปิดโดยไม่เปลี่ยนรายการ]
+```
+
+### รายการความสามารถที่เพิ่มใน `1eb5219`
+
+- **Sort ตาม locale:** ตัวเลขในตารางอ่านตามภาษาของ cell เช่น `1,5` ในภาษาโปแลนด์ หรือ `1,250.50` ในภาษาอังกฤษ; รองรับตัวคั่นหลักพัน, สกุลเงิน, `%` และเครื่องหมายลบแบบ en dash.
+
+```mermaid
+flowchart LR
+  C[อ่านข้อความและภาษาของ cell] --> N{parse เป็นตัวเลขตาม locale ได้?}
+  N -->|ได้ทั้งสองค่า| V[เรียงตามค่าตัวเลข]
+  N -->|มีข้อความที่ไม่ใช่ตัวเลข| T[ใช้การเรียงข้อความเดิม]
+```
+
+### รายการความสามารถที่เพิ่มใน `5983459`
+
+- **Language-aware collation:** ข้อความเรียงตาม alphabet ของภาษา รวม accents และอักษรเฉพาะ; ใช้กับ `para.sort`, `table.sort`, index entries/หัวอักษร และ bibliography.
+
+```mermaid
+flowchart LR
+  L[อ่านภาษาเอกสาร] --> A[ใช้อักษรและลำดับเฉพาะภาษา]
+  S[ข้อความที่เรียง] --> N[ปรับ case และ composed accents]
+  N --> P[เปรียบเทียบลำดับอักษร]
+  A --> P
+  P --> R[เรียง paragraph, table, index หรือ bibliography]
+```
+
+### รายการความสามารถที่เพิ่มใน `2caed36`
+
+- **Symbol font Unicode mappings:** ครอบคลุม Symbol, Wingdings 1–3 และ Webdings. เมื่อฟอนต์ต้นฉบับไม่มีหรือ glyph ไม่อยู่ใน fallback จะวาดและส่งออกเป็น Unicode; document ยังคงเก็บรหัสเดิมเพื่อรักษาความเข้ากันได้กับ Word.
+
+```mermaid
+flowchart LR
+  S[ข้อความใน symbol font] --> M[ค้น mapping ตาม code และ font]
+  M --> U[ใช้ Unicode ใน layout และ text export]
+  S --> D[เก็บรหัสต้นฉบับไว้ในเอกสาร]
+```
+
+### รายการความสามารถที่เพิ่มใน `d2943cf`
+
+- **Browser save picker:** การบันทึกผ่าน File System Access API ใช้ ticket จน picker เขียนและปิดไฟล์เสร็จ. Save Changes จะพัก New/Open ไว้ระหว่างรอ; เมื่อบันทึกสำเร็จและเอกสารไม่มีการแก้ไขเพิ่ม จึงค่อยทำคำสั่งต่อ. การยกเลิกหรือเขียน/ปิดไม่สำเร็จจะคงเอกสารเดิมเป็น unsaved และนำ prompt กลับมาพร้อมเหตุผล; browser ที่ไม่มี picker ยังคงดาวน์โหลดผ่าน anchor ได้ทันที.
 
 ```mermaid
 sequenceDiagram
@@ -303,71 +410,29 @@ sequenceDiagram
   end
 ```
 
-```mermaid
-flowchart LR
-  R[เลือกชนิด tab ที่มุม ruler] --> P[คลิกเพื่อวาง]
-  P --> D[ลากเพื่อย้าย]
-  D -->|ปล่อยใน ruler| S[บันทึก para.tabs หนึ่ง undo step]
-  D -->|ลากพ้น ruler| C[ลบ tab stop]
-  P -->|Alt| F[วางโดยไม่ snap]
-```
+### รายการความสามารถที่เพิ่มใน `15452d3`
 
-```mermaid
-flowchart LR
-  M[Middle-click บน canvas] --> A[แสดง anchor และตัวชี้เลื่อน]
-  A --> S[เลื่อนตามระยะ pointer]
-  S -->|คลิกกลาง / Escape / ปุ่ม / wheel / ออกจากหน้าต่าง| X[หยุด]
-```
+- **บันทึกกลับ cloud drive:** เพิ่มการบันทึกเอกสารที่เปิดจาก Google Drive หรือ OneDrive กลับไปยังไฟล์เดิม; ขอสิทธิ์ OAuth สำหรับเขียนแยกจากสิทธิ์อ่าน และรักษาข้อมูลอ้างอิงของไฟล์ไว้ระหว่างเปิดกับบันทึก.
 
-```mermaid
-flowchart LR
-  P[เลือกภาพ] --> C[คลิกขวา › Crop]
-  C --> H[ลาก handle และดู preview]
-  H -->|ปล่อย| U[บันทึก crop + size ใน undo เดียว]
-  H -->|Escape / Enter| L[ออกจากโหมด เก็บ crop ปัจจุบัน]
-```
+### รายการความสามารถที่เพิ่มใน `f3be10f`
 
-```mermaid
-flowchart LR
-  D[ย้าย / resize วัตถุ] --> A{Alt หรือไม่?}
-  A -->|ใช่| F[วางอิสระ]
-  A -->|ไม่| G{Gridlines เปิด?}
-  G -->|ใช่| S[Snap กับ drawing grid]
-  G -->|ไม่| H[Snap กับหน้า, margins และวัตถุ]
-  H --> L[แสดง alignment guides]
-```
+- **บันทึก Google Docs ในที่เดิม:** ส่งออกเนื้อหาเป็น DOCX แล้วอัปเดต Google Docs ต้นฉบับด้วย Drive API โดยคง file ID และ metadata ของไฟล์ไว้; ไฟล์ `.doc` รุ่นเก่ายังคงบันทึกเป็นไฟล์ DOCX แยกตามข้อจำกัดการนำเข้า.
 
-```mermaid
-flowchart LR
-  S[เลือกย่อหน้า] --> D[Define New Bullet]
-  D --> C[ตั้งอักขระและรูปแบบ]
-  C --> P[ตรวจ preview]
-  P -->|OK| N[ใช้ private list definition]
-  P -->|Cancel| X[ปิดโดยไม่เปลี่ยนรายการ]
-```
+### รายการความสามารถที่เพิ่มใน `594c72c`
 
-```mermaid
-flowchart LR
-  C[อ่านข้อความและภาษาของ cell] --> N{parse เป็นตัวเลขตาม locale ได้?}
-  N -->|ได้ทั้งสองค่า| V[เรียงตามค่าตัวเลข]
-  N -->|มีข้อความที่ไม่ใช่ตัวเลข| T[ใช้การเรียงข้อความเดิม]
-```
+- **ฟอนต์ไทยบนเว็บ:** รวมฟอนต์ภาษาไทยไว้ใน Web build และจัดกลุ่มไฟล์ฟอนต์สำหรับเว็บ เพื่อให้เอกสารภาษาไทยแสดงผลได้โดยไม่ต้องพึ่งฟอนต์ที่ติดตั้งในเครื่อง.
 
-```mermaid
-flowchart LR
-  L[อ่านภาษาเอกสาร] --> A[ใช้อักษรและลำดับเฉพาะภาษา]
-  S[ข้อความที่เรียง] --> N[ปรับ case และ composed accents]
-  N --> P[เปรียบเทียบลำดับอักษร]
-  A --> P
-  P --> R[เรียง paragraph, table, index หรือ bibliography]
-```
+### รายการความสามารถที่เพิ่มใน `c2ea03b`
 
-```mermaid
-flowchart LR
-  S[ข้อความใน symbol font] --> M[ค้น mapping ตาม code และ font]
-  M --> U[ใช้ Unicode ใน layout และ text export]
-  S --> D[เก็บรหัสต้นฉบับไว้ในเอกสาร]
-```
+- **Cloud drive ใน Web App:** เรียกดูและเปิดเอกสารจาก Google Drive และ OneDrive ใน browser; ทำ OAuth และคำขอ API ฝั่ง browser จึงใช้ได้กับ static web build โดยไม่ต้องมี server secret.
+
+### รายการความสามารถที่เพิ่มใน `976a8bc`
+
+- **แก้ความขัดแย้งตอนบันทึก OneDrive:** ไม่ส่ง ETag เก่าที่อาจทำให้การอัปเดตไฟล์ถูกปฏิเสธ และกำหนดให้ OneDrive เปลี่ยนชื่อไฟล์ใหม่เมื่อชื่อเป้าหมายซ้ำ.
+
+### รายการความสามารถที่เพิ่มใน `e459638`
+
+- **แสดงข้อผิดพลาดจาก Google Drive:** เก็บ HTTP error response จาก API เพื่อแสดงข้อความสาเหตุที่บริการส่งกลับ แทนการรายงานผิดว่า response อ่านไม่ได้.
 
 ผลตรวจความสามารถที่พอร์ตแล้ว; command catalog 783 รายการเป็นรายการคำสั่ง ณ code commit `2a9b7be`.
 
