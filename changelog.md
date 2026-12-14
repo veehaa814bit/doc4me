@@ -101,7 +101,7 @@ flowchart LR
 - **การแก้ไขและการเข้ากันได้:** ปรับช่องกรอก UI ไม่ให้ตัดวรรณยุกต์; เปิด DOCX เดิมที่มี canvas หมุน/พลิกได้ และให้ Word แสดงข้อความไทยจากไฟล์ที่ Doc4Me บันทึกได้ตรงรูปแบบ.
 - **ความถูกต้องและความปลอดภัย:** แก้ Themes, Layout, Navigation, การตัดคำ/จัดแนวไทย และเลขรายการ; จำกัดช่วงประมวลผลข้อความยาวและขนาด cache รวมถึงยึดข้อมูลจากไฟล์เป็นข้อมูลที่ไม่น่าเชื่อถือ.
 
-บันทึกรุ่น v1.0.0–v1.1.4 สรุปความสามารถและการแก้ไขไว้ในหัวข้อรุ่นด้านบนของ `changelog.md` ใน `veevie55/doc4me`; ประวัติ Git ใน repository นี้เริ่มจาก snapshot v1.1.4 จึงไม่มี commit ก่อนหน้านั้นในประวัติโดยตรง.
+บันทึกรุ่น v1.0.0–v1.1.4 ที่นำมาจากประวัติเดิมถูกรวมและสรุปไว้ใน [หัวข้อรุ่นของ `changelog.md` ใน `veevie55/doc4me`](https://github.com/veevie55/doc4me/blob/main/changelog.md); ประวัติ Git ใน repository นี้เริ่มจาก snapshot v1.1.4 จึงไม่มี commit ก่อนหน้านั้นในประวัติโดยตรง.
 
 ภาพแสดงทางเข้าความสามารถ v1.2.0:
 
@@ -119,18 +119,36 @@ flowchart LR
 
 | Commit | เวลา commit (ICT) | รายการ | สถานะ push |
 |---|---|---|---|
-| `380a1b7` | 2026-11-28 12:05:51 | Add a session-only view mode | ยืนยันแล้วบน `origin/main` |
-| `efee91f` | 2026-11-28 12:30:36 | Port remaining navigation and list features | ยืนยันแล้วบน `origin/main` |
-| `ddc07f1` | 2026-11-28 13:12:14 | Port remaining list and page number features | ยืนยันแล้วบน `origin/main` |
-| `093da12` | 2026-11-28 13:30:56 | Port full style editor from | ยืนยันแล้วบน `origin/main` |
-| `c8e344e` | 2026-11-28 13:54:31 | Add Undo History to the Quick Access Toolbar | ยืนยันแล้วบน `origin/main` |
-| `d42436e` | 2026-11-28 13:58:17 | Add native Full Screen view command | ยืนยันแล้วบน `origin/main` |
-| `46962fe` | 2026-11-28 14:05:10 | Add document renaming | ยืนยันแล้วบน `origin/main` |
-| `868a07c` | 2026-11-28 14:13:47 | Add drag and drop for selected text | ยืนยันแล้วบน `origin/main` |
-| `2f95c82` | 2026-11-28 14:25:12 | Add table selection and mouse operations | ยืนยันแล้วบน `origin/main` |
-| `a3e7f4b` | 2026-11-28 14:27:56 | Add copy by dragging selected objects | ยืนยันแล้วบน `origin/main` |
-| `0768b4a` | 2026-11-28 14:33:26 | Add save as picture | ยืนยันแล้วบน `origin/main` |
-| `b26606c` | 2026-11-28 14:56:25 | Port search, internal links, and line endpoint tools | ยืนยันแล้วบน `origin/main` ใน push 2026-11-28 16:20 ICT |
+| `edba3bd` | 2026-11-26 12:14:04 ICT | แก้ release packaging ให้ออกรุ่นได้เมื่อไม่มี changelog และใช้ source revision สำรอง | `origin/main` ยืนยัน SHA `edba3bd06e6716007882d4dc9e36bf1ca8a7a37c` |
+| `ebcb60c` | 2026-11-26 23:05:02 ICT | ตรวจ checksum ของโมเดล Dictate ที่ cache และปรับ URL ดาวน์โหลด | `origin/main` ยืนยัน SHA `ebcb60c394fab987f765fcf51df994f9190515e0` |
+| `948fcb7` | 2026-11-26 23:07:06 ICT | อัปเดต dependency เป็นรุ่นแก้ช่องโหว่ | `origin/main` ยืนยัน SHA `948fcb7c84c7eca3eb253ec8383651cb8f51d0a9` |
+| `135392d` | 2026-11-27 13:47:30 ICT | คืน workflows สำหรับสร้าง release และเผยแพร่ Pages | `origin/main` ยืนยัน SHA `135392df9b43e7a28aa6aab82ca8caee5a02b6b7` |
+| `91c3809` | 2026-11-27 15:42:49 ICT | ป้องกันการเขียนทับ symlink ระหว่างดาวน์โหลดโมเดล | `origin/main` ยืนยัน SHA `91c3809c32d18757b554098a637cf057c880251e` |
+| `ca6b4da` | 2026-11-27 17:18:03 ICT | ขยายการตรวจทานหลายภาษา เพิ่ม grammar/suggestions และข้อมูลภาษาเช็ก บัลแกเรีย อิตาลี โปรตุเกส และรัสเซีย | `origin/main` ยืนยัน SHA `ca6b4daad7730609a25254a351a350a39c221151` |
+| `19ae28f` | 2026-11-27 23:17:49 ICT | เปิดใช้ grammar checking หลายภาษา | `origin/main` ยืนยัน SHA `19ae28fc5288f6b51dfdca5fc90efc90ed037137` |
+| `09300be` | 2026-11-27 23:26:42 ICT | ปรับคำแนะนำสะกดให้ทำงานกับ affix dictionary ของแต่ละภาษา | `origin/main` ยืนยัน SHA `09300be8e387ae990354763359c8523ab773c394` |
+| `8a2fb4d` | 2026-11-28 00:12:39 ICT | เพิ่มการกู้คืนเอกสารที่ยังไม่บันทึกบนเดสก์ท็อปอย่างปลอดภัย | `origin/main` ยืนยัน SHA `8a2fb4daf22eda152446afee58f70ed92b7ac2ad` |
+| `bf564fc` | 2026-11-28 08:15:31 ICT | เพิ่ม preset ระยะห่างตัวอักษรบน Ribbon | `origin/main` ยืนยัน SHA `bf564fc98e147f1ae55d00cd0c750e0a3b4fbfee` |
+| `efe29b7` | 2026-11-28 09:36:55 ICT | แสดงขนาดและตำแหน่งวัตถุขณะจัดวาง | `origin/main` ยืนยัน SHA `efe29b79409c254c791c7e7f7473a41e06d4e8e3` |
+| `b8bb7d7` | 2026-11-28 09:49:39 ICT | เพิ่มช่องตัวเลขพร้อม spinner สำหรับป้อนค่าระยะและขนาด | `origin/main` ยืนยัน SHA `b8bb7d7273fc1f072e95685945d044728d5c67fd` |
+| `64e6009` | 2026-11-28 10:15:41 ICT | เพิ่มการตั้งค่าหน้าหนังสือเล่มเล็กและ imposition สำหรับ PDF | `origin/main` ยืนยัน SHA `64e60094d2b697173446c6911d4c2204185d8ff3` |
+| `4fc6bc8` | 2026-11-28 10:24:38 ICT | แสดงตัวอย่างรูปแบบเส้นใต้ในเมนู | `origin/main` ยืนยัน SHA `4fc6bc8495abf0dd8e3360f8c13b905e9fcf08f1` |
+| `781787e` | 2026-11-28 10:42:35 ICT | รักษาคุณสมบัติ paragraph และ section เพิ่มเติมเมื่ออ่าน/เขียน DOCX | `origin/main` ยืนยัน SHA `781787ef965021db1f40a0e981efd9799535cabd` |
+| `fe480c1` | 2026-11-28 11:16:30 ICT | เพิ่มคำแนะนำเมื่อฟอนต์ขาดและรหัส Alt สำหรับอักขระ | `origin/main` ยืนยัน SHA `fe480c100c768d4b254fdd54c2679f1b5593933c` |
+| `e38a1f2` | 2026-11-28 11:50:45 ICT | ปรับการจัดบรรทัดและความกว้าง fallback font ให้ตรงกับผลตรวจ UP16 | `origin/main` ยืนยัน SHA `e38a1f2fa2086ed5d24c65b032cc8b21ac1eded6` |
+| `3d5b0e5` | 2026-11-28 11:59:55 ICT | เพิ่ม rich clipboard บน macOS สำหรับคัดลอก/วางเนื้อหาจัดรูปแบบ | `origin/main` ยืนยัน SHA `3d5b0e526e63791006681404e9a577930b265a42` |
+| `380a1b7` | 2026-11-28 12:05:51 ICT | Add a session-only view mode | `origin/main` ยืนยัน SHA `380a1b77d66939079aee0feb35239c6885d26579` |
+| `efee91f` | 2026-11-28 12:30:36 ICT | Port remaining navigation and list features | `origin/main` ยืนยัน SHA `efee91ff83d18d1be4d7080e025ce4dcc806175b` |
+| `ddc07f1` | 2026-11-28 13:12:14 ICT | Port remaining list and page number features | `origin/main` ยืนยัน SHA `ddc07f1940555638417e0e57cfd82edd3b03ff7d` |
+| `093da12` | 2026-11-28 13:30:56 ICT | Port full style editor from Khiankrub | `origin/main` ยืนยัน SHA `093da124b1915c6e4cba73bcaa2c3f3f22208960` |
+| `c8e344e` | 2026-11-28 13:54:31 ICT | Add Undo History to the Quick Access Toolbar | `origin/main` ยืนยัน SHA `c8e344e9da29116881c60928416edd397cd6fe80` |
+| `d42436e` | 2026-11-28 13:58:17 ICT | Add native Full Screen view command | `origin/main` ยืนยัน SHA `d42436e81872399c207e48ffc5b98154669cca6e` |
+| `46962fe` | 2026-11-28 14:05:10 ICT | Add document renaming | `origin/main` ยืนยัน SHA `46962feb79fc20e20bc35db457f5a47afe881e0e` |
+| `868a07c` | 2026-11-28 14:13:47 ICT | Add drag and drop for selected text | `origin/main` ยืนยัน SHA `868a07c21488d66d70d3d630cf75a71c392e78b4` |
+| `2f95c82` | 2026-11-28 14:25:12 ICT | Add table selection and mouse operations | `origin/main` ยืนยัน SHA `2f95c82e72c430d17dc9725e5b31058dd36d617a` |
+| `a3e7f4b` | 2026-11-28 14:27:56 ICT | Add copy by dragging selected objects | `origin/main` ยืนยัน SHA `a3e7f4b3e79502219d9cb5620fb4e3f477c9803a` |
+| `0768b4a` | 2026-11-28 14:33:26 ICT | Add save as picture | `origin/main` ยืนยัน SHA `0768b4a2e7ae2aa35d484a1e9398ad06d9a917f9` |
+| `b26606c` | 2026-11-28 14:56:25 ICT | Port search, internal links, and line endpoint tools | `origin/main` ยืนยัน SHA `b26606cbe62985853f27a1086069da5e5d33e5a9` |
 | `fd75ccb` | 2026-11-28 16:20:21 ICT | พอร์ต 22 ช่องว่างที่เหลือและปรับ UI ให้เข้ากับ Doc4Me | push 2026-11-28 16:20 ICT; `origin/main` ยืนยัน SHA `fd75ccb4bee4622a59df53d736350d4fee9dc429` |
 | `6215d03` | 2026-11-28 20:19:45 ICT | เพิ่มการตั้ง region/หน่วย/รูปแบบตัวเลขตาม locale, table ruler และ tab-stop ruler; ปรับการ import เอกสารให้รับ region | push 2026-11-28 20:19 ICT; `origin/main` ยืนยัน SHA `6215d03b08568a2042a5433ca60486b203e45511` |
 | `bd5a2c7` | 2026-11-28 20:26:18 ICT | เพิ่ม middle-click auto-scroll บน canvas ใน Windows/Linux; กดล้อเริ่ม/หยุด, Escape และปุ่มอื่นยกเลิก, ระยะจากจุดยึดกำหนดความเร็ว | push 2026-11-28 20:26 ICT; `origin/main` ยืนยัน SHA `bd5a2c7476d1aa29136baae2c01d50e4d26bed20` |
@@ -146,7 +164,7 @@ flowchart LR
 | `d372c42` | 2026-11-28 22:07:04 ICT | เพิ่มแผง Formatting แบบปรับขนาดได้สำหรับ Text, Paragraph, Page และ Design; เปิด/ปิดจาก View และใช้ command เดิม | push 2026-11-28 22:07:23 ICT; `origin/main` ยืนยัน SHA `d372c4264aadda3126193210edbaabbfd033a553` |
 | `b5818c2` | 2026-11-28 22:25:47 ICT | เพิ่ม Table Pane และ Object Pane; แสดงคำสั่งตาม selection และใช้ command handlers เดิม | push 2026-11-28 22:25:53 ICT; `origin/main` ยืนยัน SHA `b5818c296f4f2bba815dfac5fa277ed76ca5dffb` |
 | `97f3a94` | 2026-11-28 22:49:14 ICT | เพิ่มลายไทยบนแถบ, custom pointer, ภาพตัวอย่าง line style และปุ่มรายงานปัญหา | push 2026-11-28 22:49:26 ICT; `origin/main` ยืนยัน SHA `97f3a9473b7c2d22ab6aacacbe2f23ea8b0ec93a` |
-| `2a9b7be` | 2026-11-29 11:27:47 ICT | พอร์ต Khiankrub Web 0.22.0 / KrubOffice 0.9.0: แม่แบบบันทึกข้อความและบัญชีวัด, ฟอนต์เริ่มต้น, จัดลำดับวัตถุ และปรับหน้าพิมพ์ | push 2026-11-29 11:32:04 ICT; `origin/main` ยืนยัน SHA `a3bc93132f63f7bfa7d88f4603e8422f72a8181d` |
+| `2a9b7be` | 2026-11-29 11:27:47 ICT | พอร์ต Khiankrub Web 0.22.0 / KrubOffice 0.9.0: แม่แบบบันทึกข้อความและบัญชีวัด, ฟอนต์เริ่มต้น, จัดลำดับวัตถุ และปรับหน้าพิมพ์ | push 2026-11-29 11:32:04 ICT; `origin/main` ยืนยัน SHA `2a9b7be7284924cd0af84db66679660f09b656bb` |
 | `a3bc931` | 2026-11-29 11:31:56 ICT | อัปเดตรายงานฟีเจอร์, changelog และ release notes | push 2026-11-29 11:32:04 ICT; `origin/main` ยืนยัน SHA `a3bc93132f63f7bfa7d88f4603e8422f72a8181d` |
 | `3c9c407` | 2026-11-29 15:41:25 ICT | รวม Print Markup ไว้ในแผงตั้งค่าพิมพ์จุดเดียว พร้อม test กันการแสดงซ้ำ | push 2026-11-29 15:41:42 ICT; `origin/main` ยืนยัน SHA `3c9c407051af2f3093e565143a20be5bc9a5aab9` |
 | `b317539` | 2026-11-29 15:48:49 ICT | อัปเดต README สำหรับ v1.2.0 พร้อมภาพแกลเลอรีแม่แบบ และปรับ release notes | push 2026-11-29 15:48:51 ICT; `origin/main` ยืนยัน SHA `b3175395b1635edb4e1e7431aa9b185d8ff49a27` |
@@ -157,11 +175,41 @@ flowchart LR
 | `15452d3` | 2026-12-02 10:58:02 ICT | เพิ่มการบันทึกเอกสารกลับ Google Drive และ OneDrive โดยตรง พร้อมตรวจสิทธิ์และสถานะไฟล์ | `origin/main` ยืนยัน SHA `15452d3ac75a1dee12ceac4fcced3a2b41b5fca3` |
 | `f3be10f` | 2026-12-02 11:13:07 ICT | แก้การบันทึก Google Docs ให้เขียนกลับเอกสารต้นฉบับใน Drive แทนการสร้างไฟล์แยก | `origin/main` ยืนยัน SHA `f3be10fb045fab6d8987744768509400960d832e` |
 | `594c72c` | 2026-12-02 17:57:18 ICT | เพิ่มฟอนต์ภาษาไทยใน Web build เพื่อให้เอกสารไทยแสดงผลได้โดยไม่พึ่งฟอนต์ที่ติดตั้งในเครื่อง | `origin/main` ยืนยัน SHA `594c72c88b4008f751c4a096d496e1c47e5f94d4` |
-| `c2ea03b` | 2026-12-02 21:55:54 ICT | เพิ่มการเปิด/เรียกดูไฟล์ Google Drive และ OneDrive จาก Web App พร้อม OAuth บนเบราว์เซอร์ | `origin/main` ยืนยัน SHA `c2ea03b47aeb92a85e4aa343b9ad30eccc7d5b32` |
+| `c2ea03b` | 2026-12-02 21:57:09 ICT | เพิ่มการเปิด/เรียกดูไฟล์ Google Drive และ OneDrive จาก Web App พร้อม OAuth บนเบราว์เซอร์ | `origin/main` ยืนยัน SHA `c2ea03b47aeb92a85e4aa343b9ad30eccc7d5b32` |
+| `31f389a` | 2026-12-02 23:02:51 ICT | เตรียม OAuth client สำหรับ Web App ใน workflow เผยแพร่ GitHub Pages | `origin/main` ยืนยัน SHA `31f389a7361db58b2a58d07131c0532551a629a2` |
+| `47d63a3` | 2026-12-02 23:08:22 ICT | ใช้ค่า OAuth จาก environment variables ที่กำหนดใน Pages build | `origin/main` ยืนยัน SHA `47d63a392fc6aefa98965ddab9be953eb7878c00` |
+| `ac597d2` | 2026-12-03 09:16:09 ICT | ให้ Web App เลือก OAuth client ID ที่ตั้งค่าไว้ก่อนค่าที่ผู้ใช้ป้อนเอง | `origin/main` ยืนยัน SHA `ac597d28b2a72932a1d560439b312910d9198754` |
+| `b42c808` | 2026-12-03 09:24:15 ICT | ซ่อนช่อง OAuth client ID เมื่อ build มีค่า client ID พร้อมใช้งาน | `origin/main` ยืนยัน SHA `b42c808f865bfa9ce8fe4aa99306a406321de845` |
+| `cbe71c3` | 2026-12-03 13:56:38 ICT | แก้ authority ที่ใช้ทำ OneDrive OAuth ใน Web App | `origin/main` ยืนยัน SHA `cbe71c355e9f4919b6de3d075a49303be5b608b7` |
+| `088de4b` | 2026-12-03 14:01:43 ICT | แก้ authority ที่ใช้ทำ Microsoft OAuth บนเดสก์ท็อป | `origin/main` ยืนยัน SHA `088de4b738e017b36ad5af3c3c294aac48d16144` |
+| `770f892` | 2026-12-03 16:39:21 ICT | กำหนด OAuth clients สำหรับ release builds และ GitHub Pages | `origin/main` ยืนยัน SHA `770f8927833a40c1030278db84578533c8ad3e25` |
+| `7e31f64` | 2026-12-03 16:54:26 ICT | แก้ loopback callback ของ Google OAuth บนเดสก์ท็อป | `origin/main` ยืนยัน SHA `7e31f643e87cd3974f6e26c00e06cbd3ef8bbc8b` |
+| `ee2a2cf` | 2026-12-03 19:16:10 ICT | แก้ Microsoft OAuth callback ของ Web App บน GitHub Pages | `origin/main` ยืนยัน SHA `ee2a2cfb4cffd6f3ec9276fc2644a64f4607d517` |
+| `43f8f0b` | 2026-12-03 19:28:56 ICT | แก้การแลก Google OAuth token บนเดสก์ท็อป | `origin/main` ยืนยัน SHA `43f8f0b619da2c732c2787404e96575881bcf779` |
+| `13c883a` | 2026-12-04 08:54:56 ICT | เพิกเฉยการเชื่อมต่อ callback เปล่าระหว่าง Google OAuth บนเดสก์ท็อป | `origin/main` ยืนยัน SHA `13c883aa2d4a43eab90c3b0cfacc35db43697736` |
+| `2dba420` | 2026-12-04 10:08:57 ICT | แก้การดาวน์โหลดเอกสาร OneDrive ผ่าน Microsoft Graph ทั้งบนเดสก์ท็อปและเว็บ | `origin/main` ยืนยัน SHA `2dba420a2ee35bc9deb20c426a0779aaf0c9c8bb` |
+| `7b7dc4b` | 2026-12-04 11:01:52 ICT | เพิ่ม fallback สำหรับ host ดาวน์โหลด OneDrive ที่ไม่รู้จัก | `origin/main` ยืนยัน SHA `7b7dc4be7feda25511090c3d11ca1a411f8dafc7` |
+| `4522858` | 2026-12-04 11:08:25 ICT | ยอมรับ host ดาวน์โหลด OneDrive ที่ Microsoft Graph ส่งกลับ | `origin/main` ยืนยัน SHA `4522858fe16222612e8095c9907bfbd3b33b8fe8` |
+| `ca53e66` | 2026-12-04 12:43:56 ICT | แก้การตรวจสิทธิ์เขียนของ Google Drive ก่อนบันทึก | `origin/main` ยืนยัน SHA `ca53e6617499ecd1a021a3c07bbc32c77809277c` |
 | `976a8bc` | 2026-12-04 12:59:27 ICT | แก้ OneDrive save conflict โดยไม่ส่ง ETag เก่าตอนอัปเดต และเปลี่ยนชื่อไฟล์ใหม่เมื่อชื่อเป้าหมายซ้ำ | `origin/main` ยืนยัน SHA `976a8bc10303635c718a1cda25242a3297862d88` |
 | `e459638` | 2026-12-04 13:38:27 ICT | แสดงข้อผิดพลาดจาก Google Drive API ให้ผู้ใช้เห็นตรงตามสาเหตุ แทนข้อความว่าข้อมูลตอบกลับอ่านไม่ได้ | `origin/main` ยืนยัน SHA `e4596382e8c38c9b3261d46e0523fd8b10b60797` |
+| `8f0584a` | 2026-12-07 20:36:44 ICT | เพิ่มความสามารถ v1.2.3: สูตรตาราง ตราประทับใช้ซ้ำ Word 2003 XML, Excel XLS, MathML, การปรับปรุง DOCX และพจนานุกรมตรวจคำสะกด | `origin/main` ยืนยัน SHA `8f0584a28871483a84f03c62df2c82326bc89796` |
+| `e0ba023` | 2026-12-11 18:51:07 ICT | เชื่อมการค้นหาเครื่องพิมพ์และส่งงานพิมพ์ native เข้ากับแอปเดสก์ท็อป Doc4Me พร้อมรอให้งานพิมพ์ค้างเสร็จก่อนปิดแอป | `origin/main` ยืนยัน SHA `e0ba02306a4f71ae7fc10ab7ae97ffb43f89f192` |
 
 เวลาที่แสดงเป็นเขตเวลาไทย (Asia/Bangkok); SHA ในรายการข้างต้นตรวจยืนยันว่าอยู่ในประวัติ `origin/main` ด้วย `git merge-base --is-ancestor <SHA> origin/main` และตรวจหัวสาขาด้วย `git ls-remote origin refs/heads/main`.
+
+### รายการความสามารถที่เพิ่มใน `e0ba023`
+
+- **พิมพ์จากเดสก์ท็อป:** เชื่อมการค้นหาเครื่องพิมพ์และการส่งงานพิมพ์ native เข้ากับแอป Doc4Me; ทำงานพิมพ์ผ่าน worker แยกและรอรายการที่ค้างก่อนปิดแอป.
+- **การรวมแอป:** ปรับการเชื่อมต่อและแพ็กเกจเดสก์ท็อปให้ใช้แอป Doc4Me พร้อมทำความสะอาดไฟล์และ assets ที่ไม่ใช้.
+
+### รายการความสามารถที่เพิ่มใน `8f0584a`
+
+- **สูตรในตาราง:** เพิ่มการคำนวณสูตรและการแสดงผลลัพธ์ในเซลล์ตาราง.
+- **ตราประทับที่ใช้ซ้ำ:** เพิ่มตราประทับสำเร็จรูปและการบันทึกตราประทับจากเอกสาร พร้อมเปลี่ยนชื่อ ลบ นำเข้า และส่งออก.
+- **รูปแบบเอกสาร:** รองรับเอกสาร Word 97–2003 ที่ป้องกันด้วยรหัสผ่าน, การเขียน Word 2003 XML, Excel `.xls` และ MathML.
+- **ความเข้ากันได้ของ DOCX:** ปรับการอ่าน/เขียนข้อมูลอ้างอิง ขนาดฟอนต์ เลขหน้า metadata และข้อความภาษาไทย.
+- **การตรวจคำสะกด:** เพิ่มพจนานุกรมภาษาเช็ก โครเอเชีย อิตาลี โปรตุเกส และรัสเซีย.
 
 ### รายการความสามารถที่เพิ่มใน `f462f42`
 
@@ -433,6 +481,213 @@ sequenceDiagram
 ### รายการความสามารถที่เพิ่มใน `e459638`
 
 - **แสดงข้อผิดพลาดจาก Google Drive:** เก็บ HTTP error response จาก API เพื่อแสดงข้อความสาเหตุที่บริการส่งกลับ แทนการรายงานผิดว่า response อ่านไม่ได้.
+
+### รายการความสามารถที่เพิ่มใน `ca53e66`
+
+- **สิทธิ์เขียน Google Drive:** ตรวจ scope ของ OAuth token ให้ตรงกับสิทธิ์เขียนก่อนส่งคำขอบันทึก เพื่อไม่ใช้ token แบบอ่านอย่างเดียวกับการแก้ไขไฟล์.
+
+### รายการความสามารถที่เพิ่มใน `4522858`
+
+- **ดาวน์โหลด OneDrive บนเว็บ:** ตรวจ URL ดาวน์โหลดจาก Graph ว่าใช้ HTTPS และไม่มี user-info ก่อนเรียก URL โดยตรง และไม่ส่ง OAuth bearer token ไปยัง file host.
+
+### รายการความสามารถที่เพิ่มใน `7b7dc4b`
+
+- **OneDrive download fallback:** เมื่อไม่มี URL ดาวน์โหลดหรือ host ที่รู้จักใช้ไม่ได้ ให้เรียก Graph `/content` แล้วตาม redirect โดยตัด bearer token ก่อนส่งต่อไปยัง file host.
+
+### รายการความสามารถที่เพิ่มใน `2dba420`
+
+- **ดึงไฟล์จาก Microsoft Graph:** แก้การอ่านผลดาวน์โหลดของ OneDrive บนเดสก์ท็อปและเว็บ รวมทั้งจัดการ redirect/response ของ Graph ให้ได้ bytes ของเอกสาร.
+
+### รายการความสามารถที่เพิ่มใน `13c883a`
+
+- **OAuth callback บนเดสก์ท็อป:** ละเว้น connection เปล่าที่เกิดระหว่าง callback แทนการทำให้กระบวนการลงชื่อเข้าใช้ล้มเหลว.
+
+### รายการความสามารถที่เพิ่มใน `43f8f0b`
+
+- **แลก Google OAuth token:** ปรับคำขอและการตั้งค่าของ desktop app ให้การแลก authorization code เป็น token สำเร็จ.
+
+### รายการความสามารถที่เพิ่มใน `ee2a2cf`
+
+- **Microsoft OAuth บน Pages:** ปรับ callback page และ browser handler ให้ส่งผลการยืนยันตัวตนกลับไปยัง Web App ได้ถูกต้อง.
+
+### รายการความสามารถที่เพิ่มใน `7e31f64`
+
+- **Google OAuth loopback:** แก้การรับ callback ผ่าน loopback server ของ desktop app และจัดการข้อมูล callback ที่ได้รับ.
+
+### รายการความสามารถที่เพิ่มใน `770f892`
+
+- **OAuth ใน release builds:** ตั้งค่า public client IDs สำหรับ release packages และ GitHub Pages แทนการให้ผู้ใช้กำหนดค่าเองใน build ที่เผยแพร่.
+
+### รายการความสามารถที่เพิ่มใน `088de4b`
+
+- **Microsoft OAuth บนเดสก์ท็อป:** ใช้ authority ที่ถูกต้องสำหรับ flow ของ OneDrive/Microsoft account ใน desktop app.
+
+### รายการความสามารถที่เพิ่มใน `cbe71c3`
+
+- **OneDrive OAuth บนเว็บ:** ใช้ Microsoft authority ที่ถูกต้องใน browser flow เพื่อให้การยืนยันตัวตนของ Web App ทำงานกับ OneDrive.
+
+### รายการความสามารถที่เพิ่มใน `b42c808`
+
+- **ตั้งค่า OAuth บนเว็บ:** ซ่อนช่องกรอก client ID เมื่อ build มีค่า OAuth ที่ตั้งไว้ และคงช่องตั้งค่าที่จำเป็นสำหรับ build ที่ผู้ใช้กำหนดเอง.
+
+### รายการความสามารถที่เพิ่มใน `ac597d2`
+
+- **เลือก OAuth client ID:** ให้ Web App ใช้ client ID ที่กำหนดใน build ก่อนค่าที่กรอกใน Options เพื่อให้การตั้งค่าของ release มีผลตามที่ตั้งใจ.
+
+### รายการความสามารถที่เพิ่มใน `47d63a3`
+
+- **ตัวแปร OAuth ของ Pages:** ส่งต่อค่า OAuth environment variables ที่กำหนดไว้ใน workflow ไปยัง Web App ที่เผยแพร่.
+
+### รายการความสามารถที่เพิ่มใน `31f389a`
+
+- **เตรียม client สำหรับเว็บ:** preload OAuth client IDs ในขั้นตอนสร้าง GitHub Pages เพื่อให้ Google Drive และ OneDrive ใช้งานได้ใน Web App ที่เผยแพร่.
+
+### รายการความสามารถที่เพิ่มใน `30c47db`
+
+- **เปิดเอกสารจาก Cloud drive บนเดสก์ท็อป:** เรียกดู Google Drive/OneDrive จาก File › Open หรือเปิดเอกสารที่รองรับจากลิงก์; ใช้ system browser กับ PKCE และเก็บ access token ในหน่วยความจำระหว่างใช้งาน.
+
+### รายการความสามารถที่เพิ่มใน `3c9c407`
+
+- **ตั้งค่าการพิมพ์:** รวม Print Markup ไว้ในแผงการตั้งค่าหน้า Print เพียงตำแหน่งเดียว เพื่อไม่ให้ตัวเลือกเดียวกันแสดงซ้ำ.
+
+### รายการความสามารถที่เพิ่มใน `63e30d4`
+
+- **ปรับแม่แบบใน File › New:** นำแม่แบบบัญชีวัดออกจากเมนูสร้างเอกสารและ command schema พร้อมไม่รวมไฟล์แม่แบบดังกล่าวใน build ต่อไป; แม่แบบบันทึกข้อความยังคงอยู่.
+
+### รายการความสามารถที่เพิ่มใน `98bf46b`
+
+- **ปรับ About และการรายงานปัญหา:** นำข้อมูล Contributors/Models และปุ่ม/คำสั่งเปิดแบบฟอร์มรายงานปัญหาออกจาก UI ตามขอบเขตผลิตภัณฑ์ที่กำหนด.
+
+### รายการความสามารถที่เพิ่มใน `d5f41a9`
+
+- **แพ็กเกจ Linux/Windows:** sync `Cargo.lock` กับ dependencies หลังถอด UI build dependencies เพื่อให้ release ที่ใช้ `--locked` สร้างได้.
+
+### รายการความสามารถที่เพิ่มใน `fd75ccb`
+
+- **แผนภูมิและวัตถุ:** เพิ่ม model, DOCX round-trip และแผง Chart Format; เติมคำสั่งจัดการ connector, chart และวัตถุในเอกสาร.
+- **References และจดหมายเวียน:** เติม Table of Contents/รายการภาพและตาราง, citation/bibliography, page-number, header/footer และคำสั่งจัดการ recipients ของ Mailings.
+- **DOCX และฟอนต์:** เพิ่มการฝังฟอนต์และรักษาข้อมูลประกอบที่เกี่ยวข้องเมื่ออ่าน/เขียน DOCX.
+- **Layout และ UI:** เติมรายการ/คำสั่งที่ขาดจาก port audit, hit testing และ pane/ribbon controls ให้ทำงานผ่าน command architecture ของ Doc4Me.
+
+### รายการความสามารถที่เพิ่มใน `b26606c`
+
+- **ค้นหาและลิงก์:** เพิ่มการค้นหาข้อความ/การนำทางผลลัพธ์ และการแทรกหรือติดตาม internal links; ขยายเครื่องมือ connector ให้แก้ปลายเส้นได้.
+
+### รายการความสามารถที่เพิ่มใน `0768b4a`
+
+- **บันทึกรูปภาพ:** เพิ่ม Save as Picture สำหรับวัตถุภาพที่เลือก พร้อมบันทึกเป็นไฟล์ภาพผ่าน file dialog.
+
+### รายการความสามารถที่เพิ่มใน `a3e7f4b`
+
+- **คัดลอกวัตถุด้วยการลาก:** เพิ่ม gesture คัดลอกแทนย้ายเมื่อผู้ใช้ลากวัตถุที่เลือกด้วยปุ่ม modifier.
+
+### รายการความสามารถที่เพิ่มใน `2f95c82`
+
+- **เลือกและปรับตารางด้วยเมาส์:** เลือก cell/row/column และช่วงตารางบน canvas; ปรับขนาดแถวและคอลัมน์ด้วย handles โดยใช้คำสั่ง table ของ engine.
+
+### รายการความสามารถที่เพิ่มใน `868a07c`
+
+- **ย้ายข้อความด้วย drag-and-drop:** ลากช่วงข้อความที่เลือกไปตำแหน่งใหม่ในเอกสาร โดยบันทึกการย้ายผ่าน edit command และคง selection/caret ตามผลการแก้ไข.
+
+### รายการความสามารถที่เพิ่มใน `46962fe`
+
+- **เปลี่ยนชื่อเอกสาร:** เปลี่ยนชื่อเอกสารปัจจุบันจาก Backstage และบันทึกชื่อ/ตำแหน่งใหม่ผ่าน file access layer.
+
+### รายการความสามารถที่เพิ่มใน `d42436e`
+
+- **เต็มหน้าจอ:** เพิ่มคำสั่ง native Full Screen และการสลับจาก UI/คีย์บอร์ด โดยให้ state ของหน้าต่างตรงกับสถานะคำสั่ง.
+
+### รายการความสามารถที่เพิ่มใน `c8e344e`
+
+- **ประวัติ Undo:** เพิ่ม Undo History บน Quick Access Toolbar ให้ตรวจรายการแก้ไขและย้อนกลับไปยังจุดที่เลือกได้.
+
+### รายการความสามารถที่เพิ่มใน `093da12`
+
+- **Style editor:** เพิ่มหน้าต่างจัดการ styles สำหรับสร้าง แก้ไข และจัดรูปแบบ style พร้อมตัวอย่าง; เก็บการแก้ไขผ่านคำสั่ง paragraph/style ของ engine.
+
+### รายการความสามารถที่เพิ่มใน `ddc07f1`
+
+- **รายการและเลขหน้า:** เพิ่มตัวเลือก list formats และ dialog สำหรับเลขหน้า/รูปแบบเลข พร้อมเชื่อมคำสั่ง insertion และการแก้ไขรายการ.
+
+### รายการความสามารถที่เพิ่มใน `efee91f`
+
+- **Navigation และ lists:** เติมการนำทาง/ค้นหาตำแหน่งในเอกสารและคำสั่งรายการที่พอร์ตไม่ครบ พร้อม hit testing ของ list labels และ interaction บน canvas.
+
+### รายการความสามารถที่เพิ่มใน `380a1b7`
+
+- **มุมมองเฉพาะ session:** เพิ่มการสลับ view mode สำหรับ session ปัจจุบัน โดยไม่เขียนทับค่ามุมมองถาวรของเอกสาร.
+
+### รายการความสามารถที่เพิ่มใน `3d5b0e5`
+
+- **Rich clipboard บน macOS:** รองรับข้อมูลคัดลอกแบบจัดรูปแบบผ่าน system clipboard เพื่อให้คัดลอก/วางเนื้อหาที่มีรูปแบบระหว่างแอปได้.
+
+### รายการความสามารถที่เพิ่มใน `e38a1f2`
+
+- **การจัดบรรทัด:** ปรับ line breaking และการวัด fallback font ตามผลทดสอบ UP16 เพื่อให้การจัดแนวเอกสารใกล้เคียงผลอ้างอิงมากขึ้น.
+
+### รายการความสามารถที่เพิ่มใน `fe480c1`
+
+- **อักขระและฟอนต์ที่ขาด:** เพิ่ม `text.typeCode` สำหรับป้อนอักขระด้วย Alt code ตาม ANSI/OEM code page และ `font.missing` สำหรับแสดงฟอนต์ที่เอกสารร้องขอ ฟอนต์ทดแทน ความเข้ากันได้ของ metrics และแหล่งดาวน์โหลดที่มีข้อมูลกำกับ.
+
+### รายการความสามารถที่เพิ่มใน `781787e`
+
+- **รักษาคุณสมบัติ DOCX:** อ่านและเขียน paragraph/section properties เพิ่มเติม เพื่อไม่ให้คุณสมบัติที่ยังแก้ไม่ได้สูญหายเมื่อเปิดแล้วบันทึกเอกสาร.
+
+### รายการความสามารถที่เพิ่มใน `4fc6bc8`
+
+- **ตัวอย่างเส้นใต้:** แสดงเส้นตัวอย่างรูปแบบ underline ในเมนู Ribbon เพื่อช่วยเลือกชนิดเส้นโดยไม่เปลี่ยนรูปแบบคำสั่งเดิม.
+
+### รายการความสามารถที่เพิ่มใน `64e6009`
+
+- **พิมพ์หนังสือเล่มเล็ก:** เพิ่ม Page Setup สำหรับ booklet และจัดหน้า PDF แบบ imposition พร้อมเก็บค่าหน้ากระดาษใน DOCX.
+
+### รายการความสามารถที่เพิ่มใน `b8bb7d7`
+
+- **ช่องตัวเลขพร้อม spinner:** เพิ่ม widget ป้อนตัวเลขที่แก้ด้วยคีย์บอร์ดหรือปุ่มเพิ่ม/ลด และนำไปใช้กับช่องตัวเลขใน dialogs.
+
+### รายการความสามารถที่เพิ่มใน `efe29b7`
+
+- **วัดตำแหน่งวัตถุ:** แสดง readout ของขนาด/ตำแหน่งขณะลากจัดวางวัตถุ เพื่อให้จัดวัตถุได้แม่นยำขึ้น.
+
+### รายการความสามารถที่เพิ่มใน `bf564fc`
+
+- **ระยะห่างตัวอักษรบน Ribbon:** เพิ่ม preset สำหรับระยะปกติ ขยาย และบีบ เพื่อใช้ร่วมกับการตั้ง character spacing.
+
+### รายการความสามารถที่เพิ่มใน `8a2fb4d`
+
+- **กู้คืนเอกสารบนเดสก์ท็อป:** เพิ่ม recovery สำหรับเอกสารที่ยังไม่บันทึกและ entry point สำหรับกู้คืนหลังแอปปิดผิดปกติ โดยเก็บข้อมูลในพื้นที่ recovery ของแอป.
+
+### รายการความสามารถที่เพิ่มใน `09300be`
+
+- **คำแนะนำสะกด:** ปรับตัวสร้าง suggestions ให้ประมวลผล affix dictionary ได้ถูกต้องสำหรับภาษาที่มีรูปผันคำ.
+
+### รายการความสามารถที่เพิ่มใน `19ae28f`
+
+- **ตรวจไวยากรณ์หลายภาษา:** เปิดใช้ grammar checks ตามภาษาที่กำหนดของข้อความ และเชื่อมผลตรวจเข้ากับ proofing API.
+
+### รายการความสามารถที่เพิ่มใน `ca6b4da`
+
+- **ตรวจทานหลายภาษา:** เพิ่มข้อมูลและ logic สำหรับ grammar/suggestions ภาษาบัลแกเรียและเช็ก พร้อมเพิ่มข้อมูล hyphenation ภาษาอิตาลี/โปรตุเกสและคำเสริมภาษารัสเซีย.
+
+### รายการความสามารถที่เพิ่มใน `91c3809`
+
+- **ความปลอดภัยของการดาวน์โหลด:** ป้องกันการเขียนไฟล์โมเดลทับ symlink และตรวจเส้นทางดาวน์โหลดก่อนเปิดไฟล์ปลายทาง.
+
+### รายการความสามารถที่เพิ่มใน `135392d`
+
+- **Release และ Web publishing:** คืน workflows สำหรับสร้างแพ็กเกจ Linux/macOS/Windows และเผยแพร่ Web App ไปยัง GitHub Pages.
+
+### รายการความสามารถที่เพิ่มใน `edba3bd`
+
+- **การสร้าง Release:** ปรับการเตรียม release notes ให้ทำงานได้เมื่อไม่มี changelog entry และใช้ source revision เป็นข้อมูลสำรองสำหรับ build.
+
+### รายการความสามารถที่เพิ่มใน `948fcb7`
+
+- **ความปลอดภัยของ dependencies:** อัปเดต dependency ใน lockfile ไปยังรุ่นแก้ไขช่องโหว่ โดยไม่เปลี่ยนรูปแบบเอกสาร.
+
+### รายการความสามารถที่เพิ่มใน `ebcb60c`
+
+- **ความถูกต้องของ Dictate cache:** ตรวจ checksum ของโมเดลที่ cache ก่อนนำกลับมาใช้ และปรับ URL ของโมเดลให้ตรงแหล่งดาวน์โหลด.
 
 ผลตรวจความสามารถที่พอร์ตแล้ว; command catalog 783 รายการเป็นรายการคำสั่ง ณ code commit `2a9b7be`.
 
