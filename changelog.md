@@ -31,6 +31,10 @@ flowchart LR
 
 ## [Unreleased]
 
+### เปลี่ยนแปลง
+
+- **Google Drive OAuth:** เปลี่ยน scope ตอนเปิดไฟล์จาก `drive.readonly` เป็น `drive.file` ทั้งเดสก์ท็อปและเว็บ เพื่อลดขอบเขตไฟล์ที่เข้าถึง (`apps/doc4me/src/cloud_drive.rs`, `apps/doc4me-web/src/web/cloud_drive.rs`, `crates/ui-egui/src/cloud_drive.rs`); ไฟล์เดิมหรือลิงก์อาจเปิดไม่ได้หากยังไม่ได้ให้สิทธิ์แก่แอป และตัวเลือกไฟล์ปัจจุบันไม่มี Google Picker ส่วนการบันทึกยังขอ `drive` ตามเดิม ไม่เปลี่ยนรูปแบบ DOCX การติดตั้งทับ หรือการจัดการภาษาไทย; `cargo test -p doc4me-ui-egui --lib google_drive_scopes_for_opening_and_saving` ผ่าน 1/1 และ `cargo check -p doc4me` กับ `cargo check -p doc4me-web --target wasm32-unknown-unknown` ผ่าน; `cargo xtask ci` หยุดที่ fmt เนื่องจากรูปแบบโค้ดเดิมไม่ตรงกับ rustfmt ในสภาพแวดล้อมนี้
+
 ## v1.2.3 · ฟีเจอร์และการเปลี่ยนแปลง · 2026-12-11
 
 - **พิมพ์จากเดสก์ท็อป:** ค้นหาเครื่องพิมพ์ที่ใช้งานได้และส่งงานพิมพ์จากแอปได้โดยตรง

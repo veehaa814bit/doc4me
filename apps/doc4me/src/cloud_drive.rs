@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use base64::Engine;
 use doc4me_ui_egui::cloud_drive::{
-    CloudDriveAction, CloudDriveAnswer, CloudDriveHook, CloudDriveRequest, CloudDriveResponse, CloudFile, CloudProvider,
+    CloudDriveAction, CloudDriveAnswer, CloudDriveHook, CloudDriveRequest, CloudDriveResponse, CloudFile, CloudProvider, google_drive_scope,
 };
 use doc4me_ui_egui::net::{FetchRequest, HttpMethod};
 use serde_json::Value;
@@ -161,8 +161,7 @@ fn authorize(provider: CloudProvider, client_id: &str, write_access: bool) -> Re
     let state = random_url_token(32)?;
     let challenge = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
     let scope = match provider {
-        CloudProvider::GoogleDrive if write_access => "https://www.googleapis.com/auth/drive".to_string(),
-        CloudProvider::GoogleDrive => "https://www.googleapis.com/auth/drive.readonly".to_string(),
+        CloudProvider::GoogleDrive => google_drive_scope(write_access).to_string(),
         CloudProvider::OneDrive if write_access => "openid profile offline_access https://graph.microsoft.com/Files.ReadWrite".to_string(),
         CloudProvider::OneDrive => "openid profile offline_access https://graph.microsoft.com/Files.Read".to_string(),
     };

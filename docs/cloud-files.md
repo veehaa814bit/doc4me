@@ -9,6 +9,11 @@ The cloud link field accepts Google Drive file and Google Docs links, OneDrive s
 SharePoint-hosted OneDrive links. The provider browser lists up to 100 supported documents from the
 account's root folder. Use a share link for files in another folder or a shared folder.
 
+For Google Drive, opening requests `drive.file`, which limits access to files created by or
+explicitly shared with the app. Existing Drive files and pasted links may not be accessible under
+this permission; the current file browser does not provide a Google Picker to grant access to them.
+Saving separately requests the broader `drive` permission.
+
 ## Save changes
 
 OneDrive `.docx` files save back to the same file. Google Drive represents Google Docs as native
@@ -57,7 +62,7 @@ these workflow values and continues to use the client ID fields in **File › Op
    at `http://127.0.0.1:<temporary-port>`.
 4. Keep **Allow Doc4Me to use online services** on when opening a cloud file.
 
-Desktop requests `drive.readonly` to open files and the broader `drive` permission to save. It uses
+Desktop requests `drive.file` to open files and the broader `drive` permission to save. It uses
 PKCE with Google's desktop loopback redirect. Google's documentation marks the Desktop app client
 secret optional, but some Google token endpoint responses require it. If the response says
 `client_secret is missing`, add the Desktop app's generated client secret as the repository Actions

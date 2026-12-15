@@ -9,6 +9,10 @@ pub enum CloudProvider {
     OneDrive,
 }
 
+pub fn google_drive_scope(write_access: bool) -> &'static str {
+    if write_access { "https://www.googleapis.com/auth/drive" } else { "https://www.googleapis.com/auth/drive.file" }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CloudFile {
     pub provider: CloudProvider,
@@ -93,5 +97,16 @@ impl State {
         }?;
         self.pending = None;
         Some(result)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::google_drive_scope;
+
+    #[test]
+    fn google_drive_scopes_for_opening_and_saving() {
+        assert_eq!(google_drive_scope(false), "https://www.googleapis.com/auth/drive.file");
+        assert_eq!(google_drive_scope(true), "https://www.googleapis.com/auth/drive");
     }
 }

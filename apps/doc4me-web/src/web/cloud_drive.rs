@@ -5,7 +5,7 @@ use std::{cell::RefCell, collections::HashMap, rc::Rc, sync::mpsc};
 
 use base64::Engine as _;
 use doc4me_ui_egui::cloud_drive::{
-    CloudDriveAction, CloudDriveAnswer, CloudDriveHook, CloudDriveRequest, CloudDriveResponse, CloudFile, CloudProvider,
+    CloudDriveAction, CloudDriveAnswer, CloudDriveHook, CloudDriveRequest, CloudDriveResponse, CloudFile, CloudProvider, google_drive_scope,
 };
 use js_sys::{Function, Object, Promise, Reflect, Uint8Array};
 use serde_json::{Value, json};
@@ -259,12 +259,7 @@ fn begin_google_auth(client_id: &str, write_access: bool) -> Result<GoogleAuth, 
     });
     let options = Object::new();
     Reflect::set(&options, &JsValue::from_str("client_id"), &JsValue::from_str(client_id)).map_err(js_error)?;
-    Reflect::set(
-        &options,
-        &JsValue::from_str("scope"),
-        &JsValue::from_str(if write_access { "https://www.googleapis.com/auth/drive" } else { "https://www.googleapis.com/auth/drive.readonly" }),
-    )
-    .map_err(js_error)?;
+    Reflect::set(&options, &JsValue::from_str("scope"), &JsValue::from_str(google_drive_scope(write_access))).map_err(js_error)?;
     Reflect::set(&options, &JsValue::from_str("include_granted_scopes"), &JsValue::TRUE).map_err(js_error)?;
     if write_access {
         Reflect::set(&options, &JsValue::from_str("prompt"), &JsValue::from_str("consent")).map_err(js_error)?;
