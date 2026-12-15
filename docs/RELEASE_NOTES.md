@@ -2,9 +2,9 @@
 
 ## [Unreleased]
 
-### New in v1.2.3
+### New in v1.2.3.1
 
-### v1.2.3 highlights
+### v1.2.3.1 highlights
 
 The following describes the current source checkout and corrects the summary recorded below. The released entry remains unchanged as a historical record.
 
