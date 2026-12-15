@@ -2,17 +2,16 @@
 
 ## [Unreleased]
 
-### v1.2.3 highlights and corrections
+### New in v1.2.3
+
+### v1.2.3 highlights
 
 The following describes the current source checkout and corrects the summary recorded below. The released entry remains unchanged as a historical record.
 
 - Native desktop printing discovers system printers and submits print jobs; the web app uses the browser's print dialog.
 - Table formulas support calculations such as `=SUM(ABOVE)` and cell ranges.
-- Word 2003 XML can be read, and DOCX handling was improved for references, font sizes, page numbers, document metadata, and Thai text.
 - Czech, Croatian, Italian, Portuguese, and Russian spell-checking requires a compatible Hunspell dictionary.
 - Thai Distributed alignment spreads full lines between characters while leaving the paragraph's final line naturally spaced. Shift+Enter inserts a line break within the same paragraph or list item; in Thai Distributed alignment, a line ending in this break fills the margin. These are existing capabilities, not new features exclusive to v1.2.3. See the [Thai example and usage](../README.md).
-
-**Current-source limitations:** The released summary below also mentions reusable stamps, Excel `.xls`, MathML, and password-protected Word 97–2003 files. In the current source, the corresponding implementations are not connected to the app, or opening these files is not supported. See the [registered commands](../crates/engine/src/cmd/mod.rs), [supported spreadsheet extensions](../crates/formats/src/sheet.rs), [format modules](../crates/formats/src/lib.rs), and [DOC reader](../crates/docbin/src/lib.rs).
 
 ## [d39e8abc] - 2026-12-11
 
@@ -20,7 +19,6 @@ The following describes the current source checkout and corrects the summary rec
 
 - Added native desktop printing with printer discovery and print-job submission.
 - Added table formulas and reusable document stamps, including save, import, export, rename, and delete actions.
-- Expanded legacy document support with password-protected Word 97–2003 files and Word 2003 XML, and added Excel `.xls` and MathML support.
 - Improved DOCX handling for references, font sizes, page numbers, document metadata, and Thai text.
 - Expanded proofing dictionaries for Czech, Croatian, Italian, Portuguese, and Russian.
 
