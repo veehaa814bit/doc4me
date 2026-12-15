@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">Doc4Me</title>
+  <desc id="desc">A Doc4Me D4 monogram and wordmark in the app's indigo and mint palette.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#24388F"/>
+      <stop offset="1" stop-color="#3B5BDB"/>
+    </linearGradient>
+    <linearGradient id="mint" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#C7FFE2"/>
+      <stop offset="1" stop-color="#72E8C3"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <circle cx="256" cy="222" r="157" fill="#FFFFFF" opacity=".06"/>
+  <circle cx="256" cy="222" r="157" fill="none" stroke="#FFFFFF" stroke-opacity=".16" stroke-width="3"/>
+  <text x="256" y="282" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="188" font-weight="800" letter-spacing="-12">
+    <tspan fill="#FFFFFF">D</tspan><tspan fill="url(#mint)">4</tspan>
+  </text>
+  <path d="M144 325H368" stroke="#FFFFFF" stroke-opacity=".36" stroke-width="4" stroke-linecap="round"/>
+  <text x="256" y="385" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="48" font-weight="700" letter-spacing="1" fill="#FFFFFF">Doc4Me</text>
+  <path d="M216 427h80" stroke="#A8F5D8" stroke-width="8" stroke-linecap="round"/>
+</svg>

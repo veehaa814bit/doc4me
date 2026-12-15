@@ -1,0 +1,243 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1710" viewBox="0 0 1600 1710" role="img" aria-labelledby="title desc"><title id="title">Doc4Me v1.2.1 Web App — ฟีเจอร์บน GitHub Pages</title><desc id="desc">สรุปความสามารถของรุ่นเว็บ 9 หมวดพร้อมวิธีใช้งานและข้อจำกัด อ้างอิงซอร์ส 594c72c8</desc><defs><linearGradient id="header" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#203B97"/><stop offset="1" stop-color="#3B5BDB"/></linearGradient><linearGradient id="paper" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#F1F4FD"/><stop offset="1" stop-color="#F9F9F9"/></linearGradient></defs>
+<rect x="0" y="0" width="1600" height="1710" rx="0" fill="url(#paper)"/>
+<rect x="0" y="0" width="1600" height="296" rx="0" fill="url(#header)"/>
+<circle cx="1480" cy="45" r="180" fill="none" stroke="#FFFFFF" stroke-opacity=".08" stroke-width="2"/>
+<circle cx="1480" cy="45" r="238" fill="none" stroke="#FFFFFF" stroke-opacity=".08" stroke-width="2"/>
+<circle cx="1480" cy="45" r="296" fill="none" stroke="#FFFFFF" stroke-opacity=".08" stroke-width="2"/>
+<rect x="0" y="290" width="1600" height="6" rx="0" fill="#7A93F0"/>
+<g transform="translate(52 42) scale(.28515625)"><rect width="512" height="512" rx="112" fill="#3B5BDB"/><rect x="10" y="10" width="492" height="492" rx="102" fill="none" stroke="#7A93F0" stroke-width="4"/><g transform="rotate(-6 256 256)"><path d="M124 79H305L377 151V409Q377 427 359 427H142Q124 427 124 409Z" fill="#2B47B5" transform="translate(0 12)"/><path d="M124 79H305L377 151V409Q377 427 359 427H142Q124 427 124 409Z" fill="#F9F9F9" stroke="#242424" stroke-width="12" stroke-linejoin="round"/><path d="M305 79V151H377Z" fill="#DDE3F8" stroke="#242424" stroke-width="12" stroke-linejoin="round"/><g fill="none" stroke-linecap="round" stroke-width="15"><path d="M163 194H274" stroke="#3B5BDB"/><path d="M163 238H338 M163 281H338 M163 324H268" stroke="#424242"/></g><rect x="162" y="355" width="78" height="24" rx="6" fill="#DDE3F8"/><path d="M174 367H228" stroke="#2B47B5" stroke-width="7" stroke-linecap="round"/></g><g stroke="#242424" stroke-width="11" stroke-linejoin="round"><path d="M284 411L408 287L441 320L317 444L275 454Z" fill="#7A93F0"/><path d="M408 287L424 271Q430 265 436 271L457 292Q463 298 457 304L441 320Z" fill="#F9F9F9"/><path d="M284 411L317 444L275 454Z" fill="#242424"/><path d="M300 427L424 303" fill="none" stroke="#DDE3F8" stroke-width="7" stroke-linecap="round"/></g></g>
+<text x="224" y="78" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="62" font-weight="700" fill="#FFFFFF" text-anchor="start">Doc4Me</text>
+<rect x="225" y="97" width="157" height="40" rx="20" fill="#DDE3F8"/>
+<text x="303.5" y="125" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="23" font-weight="700" fill="#2B47B5" text-anchor="middle">v1.2.1</text>
+<text x="400" y="126" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="23" font-weight="700" fill="#E5EAFF" text-anchor="start">WEB APP  /  GITHUB PAGES</text>
+<text x="224" y="185" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="32" font-weight="700" fill="#FFFFFF" text-anchor="start">สร้างและแก้ไขเอกสารภาษาไทยบนเบราว์เซอร์</text>
+<text x="53" y="254" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="25" font-weight="400" fill="#E8ECFF" text-anchor="start">Rust + WebAssembly  •  ไม่ต้องติดตั้งโปรแกรม  •  สถานะ Alpha</text>
+<rect x="1122" y="52" width="422" height="205" rx="18" fill="#1A307D"/>
+<rect x="1114" y="44" width="422" height="205" rx="18" fill="#FFFFFF"/>
+<rect x="1114" y="44" width="422" height="37" rx="18" fill="#DDE3F8"/>
+<rect x="1114" y="66" width="422" height="15" rx="0" fill="#DDE3F8"/>
+<circle cx="1137" cy="62" r="5" fill="#2B47B5"/>
+<circle cx="1157" cy="62" r="5" fill="#7A93F0"/>
+<circle cx="1177" cy="62" r="5" fill="#AAB7EC"/>
+<rect x="1210" y="53" width="304" height="17" rx="8" fill="#F9FAFF"/>
+<text x="1230" y="66" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="12" font-weight="400" fill="#2B47B5" text-anchor="start">veevie55.github.io/doc4me</text>
+<rect x="1124" y="86" width="402" height="25" rx="4" fill="#3B5BDB"/>
+<text x="1138" y="104" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="start">Doc4Me   •   File   Home   Insert   Layout</text>
+<rect x="1124" y="116" width="402" height="31" rx="4" fill="#F1F3FC"/>
+<rect x="1134" y="124" width="21" height="14" rx="3" fill="#B8C6F4"/>
+<rect x="1164" y="124" width="21" height="14" rx="3" fill="#B8C6F4"/>
+<rect x="1194" y="124" width="21" height="14" rx="3" fill="#B8C6F4"/>
+<rect x="1224" y="124" width="21" height="14" rx="3" fill="#B8C6F4"/>
+<rect x="1254" y="124" width="21" height="14" rx="3" fill="#B8C6F4"/>
+<rect x="1284" y="124" width="21" height="14" rx="3" fill="#B8C6F4"/>
+<rect x="1314" y="124" width="21" height="14" rx="3" fill="#B8C6F4"/>
+<rect x="1344" y="124" width="21" height="14" rx="3" fill="#B8C6F4"/>
+<rect x="1124" y="152" width="402" height="87" rx="4" fill="#E3E7F1"/>
+<rect x="1244" y="156" width="156" height="79" rx="3" fill="#FFFFFF"/>
+<rect x="1257" y="170" width="115" height="4" rx="2" fill="#7A93F0"/>
+<rect x="1257" y="182" width="115" height="4" rx="2" fill="#C3C9DA"/>
+<rect x="1257" y="194" width="115" height="4" rx="2" fill="#C3C9DA"/>
+<rect x="1257" y="206" width="67" height="4" rx="2" fill="#C3C9DA"/>
+<text x="52" y="348" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="35" font-weight="700" fill="#2B47B5" text-anchor="start">9 หมวดความสามารถบนเว็บ</text>
+<text x="1548" y="348" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="20" font-weight="700" fill="#5F677B" text-anchor="end">WEB FEATURES</text>
+<rect x="54" y="380" width="480" height="246" rx="18" fill="#E0E5F2"/>
+<rect x="52" y="375" width="480" height="246" rx="18" fill="#FFFFFF" stroke="#D9DFED" stroke-width="1.5"/>
+<rect x="71" y="393" width="58" height="58" rx="14" fill="#DDE3F8"/>
+<g transform="translate(74 396)">
+<path d="M12 5H31L43 17V46H12Z M31 5V17H43 M19 25H35 M19 32H35 M19 39H29" fill="none" stroke="#2B47B5" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="143" y="418" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="27" font-weight="700" fill="#242424" text-anchor="start">เปิดและสร้างเอกสาร</text>
+<text x="143" y="442" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="16" font-weight="700" fill="#5F677B" text-anchor="start">FILE &amp; TEMPLATES</text>
+<text x="508" y="413" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="18" font-weight="700" fill="#3B5BDB" text-anchor="end">01</text>
+<path d="M72 463H512" fill="none" stroke="#DDE3F0" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="80" cy="486" r="3.6" fill="#3B5BDB"/>
+<text x="95" y="494" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="24" font-weight="400" fill="#242424" text-anchor="start">เปิดไฟล์จากเครื่อง / ลากวาง</text>
+<circle cx="80" cy="520" r="3.6" fill="#3B5BDB"/>
+<text x="95" y="528" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="24" font-weight="400" fill="#242424" text-anchor="start">DOCX · DOC · RTF · ODT</text>
+<circle cx="80" cy="554" r="3.6" fill="#3B5BDB"/>
+<text x="95" y="562" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="24" font-weight="400" fill="#242424" text-anchor="start">MD · HTML · TXT · LaTeX</text>
+<circle cx="80" cy="588" r="3.6" fill="#3B5BDB"/>
+<text x="95" y="596" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="24" font-weight="400" fill="#242424" text-anchor="start">แม่แบบเอกสารและบันทึกข้อความ</text>
+<rect x="562" y="380" width="480" height="246" rx="18" fill="#E0E5F2"/>
+<rect x="560" y="375" width="480" height="246" rx="18" fill="#FFFFFF" stroke="#D9DFED" stroke-width="1.5"/>
+<rect x="579" y="393" width="58" height="58" rx="14" fill="#DDE3F8"/>
+<g transform="translate(582 396)">
+<path d="M10 37L35 12L43 20L18 45L8 47Z M31 16L39 24 M10 37L18 45" fill="none" stroke="#2B47B5" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="651" y="418" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="27" font-weight="700" fill="#242424" text-anchor="start">เขียนและจัดรูปแบบ</text>
+<text x="651" y="442" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="16" font-weight="700" fill="#5F677B" text-anchor="start">EDIT &amp; FORMAT</text>
+<text x="1016" y="413" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="18" font-weight="700" fill="#3B5BDB" text-anchor="end">02</text>
+<path d="M580 463H1020" fill="none" stroke="#DDE3F0" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="588" cy="486" r="3.6" fill="#3B5BDB"/>
+<text x="603" y="494" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="24" font-weight="400" fill="#242424" text-anchor="start">ฟอนต์ · สไตล์ · ย่อหน้า</text>
+<circle cx="588" cy="520" r="3.6" fill="#3B5BDB"/>
+<text x="603" y="528" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="24" font-weight="400" fill="#242424" text-anchor="start">ค้นหาและแทนที่ · รายการลำดับ</text>
+<circle cx="588" cy="554" r="3.6" fill="#3B5BDB"/>
+<text x="603" y="562" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="24" font-weight="400" fill="#242424" text-anchor="start">คัดลอก/วาง · Undo / Redo</text>
+<circle cx="588" cy="588" r="3.6" fill="#3B5BDB"/>
+<text x="603" y="596" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="24" font-weight="400" fill="#242424" text-anchor="start">ปรับระยะตัวอักษรและเคิร์นนิง</text>
+<rect x="1070" y="380" width="480" height="246" rx="18" fill="#E0E5F2"/>
+<rect x="1068" y="375" width="480" height="246" rx="18" fill="#FFFFFF" stroke="#D9DFED" stroke-width="1.5"/>
+<rect x="1087" y="393" width="58" height="58" rx="14" fill="#DDE3F8"/>
+<g transform="translate(1090 396)">
+<path d="M7 10H45V42H7Z M13 19H30 M13 27H39 M13 35H27" fill="none" stroke="#2B47B5" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="1159" y="418" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="27" font-weight="700" fill="#242424" text-anchor="start">ภาษาไทยและฟอนต์</text>
+<text x="1159" y="442" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="16" font-weight="700" fill="#5F677B" text-anchor="start">THAI &amp; TYPOGRAPHY</text>
+<text x="1524" y="413" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="18" font-weight="700" fill="#3B5BDB" text-anchor="end">03</text>
+<path d="M1088 463H1528" fill="none" stroke="#DDE3F0" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1096" cy="486" r="3.6" fill="#3B5BDB"/>
+<text x="1111" y="494" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="24" font-weight="400" fill="#242424" text-anchor="start">Sarabun และฟอนต์ไทยในแอป</text>
+<circle cx="1096" cy="520" r="3.6" fill="#3B5BDB"/>
+<text x="1111" y="528" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="24" font-weight="400" fill="#242424" text-anchor="start">ตัดคำไทย · จัดกระจายอักษร</text>
+<circle cx="1096" cy="554" r="3.6" fill="#3B5BDB"/>
+<text x="1111" y="562" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="24" font-weight="400" fill="#242424" text-anchor="start">เลขไทยอัตโนมัติ (AutoFormat)</text>
+<circle cx="1096" cy="588" r="3.6" fill="#3B5BDB"/>
+<text x="1111" y="596" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="24" font-weight="400" fill="#242424" text-anchor="start">เพิ่มฟอนต์และเก็บใน IndexedDB</text>
+<rect x="54" y="646" width="480" height="246" rx="18" fill="#E0E5F2"/>
+<rect x="52" y="641" width="480" height="246" rx="18" fill="#FFFFFF" stroke="#D9DFED" stroke-width="1.5"/>
+<rect x="71" y="659" width="58" height="58" rx="14" fill="#DDE3F8"/>
+<g transform="translate(74 662)">
+<path d="M8 7H44V45H8Z M15 14H37V38H15Z M25 14V38" fill="none" stroke="#2B47B5" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="143" y="684" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="27" font-weight="700" fill="#242424" text-anchor="start">จัดหน้าและออกแบบ</text>
+<text x="143" y="708" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="16" font-weight="700" fill="#5F677B" text-anchor="start">PAGE LAYOUT</text>
+<text x="508" y="679" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="18" font-weight="700" fill="#3B5BDB" text-anchor="end">04</text>
+<path d="M72 729H512" fill="none" stroke="#DDE3F0" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="80" cy="752" r="3.6" fill="#3B5BDB"/>
+<text x="95" y="760" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="24" font-weight="400" fill="#242424" text-anchor="start">ขนาดกระดาษ · ระยะขอบ</text>
+<circle cx="80" cy="786" r="3.6" fill="#3B5BDB"/>
+<text x="95" y="794" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="24" font-weight="400" fill="#242424" text-anchor="start">แนวกระดาษ · คอลัมน์ · Sections</text>
+<circle cx="80" cy="820" r="3.6" fill="#3B5BDB"/>
+<text x="95" y="828" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="24" font-weight="400" fill="#242424" text-anchor="start">หัว/ท้ายกระดาษ · เลขหน้า</text>
+<circle cx="80" cy="854" r="3.6" fill="#3B5BDB"/>
+<text x="95" y="862" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="24" font-weight="400" fill="#242424" text-anchor="start">ธีม สไตล์ และมุมมองเอกสาร</text>
+<rect x="562" y="646" width="480" height="246" rx="18" fill="#E0E5F2"/>
+<rect x="560" y="641" width="480" height="246" rx="18" fill="#FFFFFF" stroke="#D9DFED" stroke-width="1.5"/>
+<rect x="579" y="659" width="58" height="58" rx="14" fill="#DDE3F8"/>
+<g transform="translate(582 662)">
+<path d="M7 9H45V43H7Z M7 20H45 M7 31H45 M20 9V43 M32 9V43" fill="none" stroke="#2B47B5" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="651" y="684" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="27" font-weight="700" fill="#242424" text-anchor="start">ตาราง ภาพ และวัตถุ</text>
+<text x="651" y="708" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="16" font-weight="700" fill="#5F677B" text-anchor="start">INSERT &amp; OBJECTS</text>
+<text x="1016" y="679" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="18" font-weight="700" fill="#3B5BDB" text-anchor="end">05</text>
+<path d="M580 729H1020" fill="none" stroke="#DDE3F0" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="588" cy="752" r="3.6" fill="#3B5BDB"/>
+<text x="603" y="760" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="24" font-weight="400" fill="#242424" text-anchor="start">ตาราง · เซลล์ · เส้นขอบ</text>
+<circle cx="588" cy="786" r="3.6" fill="#3B5BDB"/>
+<text x="603" y="794" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="24" font-weight="400" fill="#242424" text-anchor="start">แทรกภาพ รูปร่าง กล่องข้อความ</text>
+<circle cx="588" cy="820" r="3.6" fill="#3B5BDB"/>
+<text x="603" y="828" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="24" font-weight="400" fill="#242424" text-anchor="start">สมการ · แผนภูมิ · SmartArt</text>
+<circle cx="588" cy="854" r="3.6" fill="#3B5BDB"/>
+<text x="603" y="862" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="24" font-weight="400" fill="#242424" text-anchor="start">Crop และจัดลำดับวัตถุ</text>
+<rect x="1070" y="646" width="480" height="246" rx="18" fill="#E0E5F2"/>
+<rect x="1068" y="641" width="480" height="246" rx="18" fill="#FFFFFF" stroke="#D9DFED" stroke-width="1.5"/>
+<rect x="1087" y="659" width="58" height="58" rx="14" fill="#DDE3F8"/>
+<g transform="translate(1090 662)">
+<path d="M6 10H20Q26 10 26 16V44Q22 39 17 39H6Z M26 16Q30 10 35 10H46V39H35Q30 39 26 44" fill="none" stroke="#2B47B5" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="1159" y="684" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="27" font-weight="700" fill="#242424" text-anchor="start">อ้างอิงและจดหมายเวียน</text>
+<text x="1159" y="708" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="16" font-weight="700" fill="#5F677B" text-anchor="start">REFERENCES &amp; MAILINGS</text>
+<text x="1524" y="679" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="18" font-weight="700" fill="#3B5BDB" text-anchor="end">06</text>
+<path d="M1088 729H1528" fill="none" stroke="#DDE3F0" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1096" cy="752" r="3.6" fill="#3B5BDB"/>
+<text x="1111" y="760" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="24" font-weight="400" fill="#242424" text-anchor="start">สารบัญ · เชิงอรรถ · ดัชนี</text>
+<circle cx="1096" cy="786" r="3.6" fill="#3B5BDB"/>
+<text x="1111" y="794" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="24" font-weight="400" fill="#242424" text-anchor="start">อ้างอิง · บรรณานุกรม · ฟิลด์</text>
+<circle cx="1096" cy="820" r="3.6" fill="#3B5BDB"/>
+<text x="1111" y="828" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="24" font-weight="400" fill="#242424" text-anchor="start">จดหมายเวียนจากไฟล์ข้อมูล</text>
+<circle cx="1096" cy="854" r="3.6" fill="#3B5BDB"/>
+<text x="1111" y="862" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="24" font-weight="400" fill="#242424" text-anchor="start">CSV · TSV · XLSX · ODS</text>
+<rect x="54" y="912" width="480" height="246" rx="18" fill="#E0E5F2"/>
+<rect x="52" y="907" width="480" height="246" rx="18" fill="#FFFFFF" stroke="#D9DFED" stroke-width="1.5"/>
+<rect x="71" y="925" width="58" height="58" rx="14" fill="#DDE3F8"/>
+<g transform="translate(74 928)">
+<path d="M26 5L44 12V26Q42 39 26 47Q10 39 8 26V12Z M16 26L23 33L36 20" fill="none" stroke="#2B47B5" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="143" y="950" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="27" font-weight="700" fill="#242424" text-anchor="start">ตรวจทานเอกสาร</text>
+<text x="143" y="974" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="16" font-weight="700" fill="#5F677B" text-anchor="start">REVIEW</text>
+<text x="508" y="945" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="18" font-weight="700" fill="#3B5BDB" text-anchor="end">07</text>
+<path d="M72 995H512" fill="none" stroke="#DDE3F0" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="80" cy="1018" r="3.6" fill="#3B5BDB"/>
+<text x="95" y="1026" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="24" font-weight="400" fill="#242424" text-anchor="start">ความคิดเห็น · Track Changes</text>
+<circle cx="80" cy="1052" r="3.6" fill="#3B5BDB"/>
+<text x="95" y="1060" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="24" font-weight="400" fill="#242424" text-anchor="start">ยอมรับ/ปฏิเสธการแก้ไข</text>
+<circle cx="80" cy="1086" r="3.6" fill="#3B5BDB"/>
+<text x="95" y="1094" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="24" font-weight="400" fill="#242424" text-anchor="start">ตรวจคำสะกดตามภาษาที่รองรับ</text>
+<circle cx="80" cy="1120" r="3.6" fill="#3B5BDB"/>
+<text x="95" y="1128" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="24" font-weight="400" fill="#242424" text-anchor="start">เปรียบเทียบและจำกัดการแก้ไข</text>
+<rect x="562" y="912" width="480" height="246" rx="18" fill="#E0E5F2"/>
+<rect x="560" y="907" width="480" height="246" rx="18" fill="#FFFFFF" stroke="#D9DFED" stroke-width="1.5"/>
+<rect x="579" y="925" width="58" height="58" rx="14" fill="#DDE3F8"/>
+<g transform="translate(582 928)">
+<path d="M9 8H43V44H9Z M16 8V22H36V8 M16 44V30H36V44" fill="none" stroke="#2B47B5" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="651" y="950" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="27" font-weight="700" fill="#242424" text-anchor="start">บันทึก ส่งออก และพิมพ์</text>
+<text x="651" y="974" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="16" font-weight="700" fill="#5F677B" text-anchor="start">SAVE &amp; EXPORT</text>
+<text x="1016" y="945" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="18" font-weight="700" fill="#3B5BDB" text-anchor="end">08</text>
+<path d="M580 995H1020" fill="none" stroke="#DDE3F0" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="588" cy="1018" r="3.6" fill="#3B5BDB"/>
+<text x="603" y="1026" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="24" font-weight="400" fill="#242424" text-anchor="start">บันทึกด้วยตัวเลือกของเบราว์เซอร์</text>
+<circle cx="588" cy="1052" r="3.6" fill="#3B5BDB"/>
+<text x="603" y="1060" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="24" font-weight="400" fill="#242424" text-anchor="start">ดาวน์โหลดไฟล์เมื่อไม่รองรับ picker</text>
+<circle cx="588" cy="1086" r="3.6" fill="#3B5BDB"/>
+<text x="603" y="1094" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="24" font-weight="400" fill="#242424" text-anchor="start">ส่งออก PDF · PNG · JPEG</text>
+<circle cx="588" cy="1120" r="3.6" fill="#3B5BDB"/>
+<text x="603" y="1128" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="24" font-weight="400" fill="#242424" text-anchor="start">พิมพ์ผ่านหน้าต่างของเบราว์เซอร์</text>
+<rect x="1070" y="912" width="480" height="246" rx="18" fill="#E0E5F2"/>
+<rect x="1068" y="907" width="480" height="246" rx="18" fill="#FFFFFF" stroke="#D9DFED" stroke-width="1.5"/>
+<rect x="1087" y="925" width="58" height="58" rx="14" fill="#DDE3F8"/>
+<g transform="translate(1090 928)">
+<path d="M5 10H47V43H5Z M5 18H47 M12 14H12.1 M18 14H18.1 M15 28L21 34L15 40 M27 39H39" fill="none" stroke="#2B47B5" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="1159" y="950" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="27" font-weight="700" fill="#242424" text-anchor="start">การใช้งานบนเบราว์เซอร์</text>
+<text x="1159" y="974" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="16" font-weight="700" fill="#5F677B" text-anchor="start">BROWSER EXPERIENCE</text>
+<text x="1524" y="945" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="18" font-weight="700" fill="#3B5BDB" text-anchor="end">09</text>
+<path d="M1088 995H1528" fill="none" stroke="#DDE3F0" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1096" cy="1018" r="3.6" fill="#3B5BDB"/>
+<text x="1111" y="1026" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="24" font-weight="400" fill="#242424" text-anchor="start">WebGPU / WebGL2 สำรอง</text>
+<circle cx="1096" cy="1052" r="3.6" fill="#3B5BDB"/>
+<text x="1111" y="1060" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="24" font-weight="400" fill="#242424" text-anchor="start">ธีมสว่างและมืด · Clipboard</text>
+<circle cx="1096" cy="1086" r="3.6" fill="#3B5BDB"/>
+<text x="1111" y="1094" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="24" font-weight="400" fill="#242424" text-anchor="start">จำค่าตั้งค่าใน localStorage</text>
+<circle cx="1096" cy="1120" r="3.6" fill="#3B5BDB"/>
+<text x="1111" y="1128" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="24" font-weight="400" fill="#242424" text-anchor="start">เตือนก่อนออกเมื่อมีงานไม่บันทึก</text>
+<rect x="52" y="1186" width="1496" height="160" rx="18" fill="#FFFFFF" stroke="#D9DFED" stroke-width="1.5"/>
+<text x="76" y="1222" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="27" font-weight="700" fill="#2B47B5" text-anchor="start">ขั้นตอนใช้งาน</text>
+<rect x="76" y="1244" width="258" height="69" rx="12" fill="#EDF1FD"/>
+<circle cx="102" cy="1278" r="14" fill="#2B47B5"/>
+<text x="102" y="1285" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="18" font-weight="700" fill="#FFFFFF" text-anchor="middle">1</text>
+<text x="124" y="1287" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="24" font-weight="700" fill="#2B47B5" text-anchor="start">เปิดเว็บ</text>
+<path d="M341 1278h20 m-7 -6 l7 6 -7 6" fill="none" stroke="#3B5BDB" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="370" y="1244" width="258" height="69" rx="12" fill="#EDF1FD"/>
+<circle cx="396" cy="1278" r="14" fill="#2B47B5"/>
+<text x="396" y="1285" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="18" font-weight="700" fill="#FFFFFF" text-anchor="middle">2</text>
+<text x="418" y="1287" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="24" font-weight="700" fill="#2B47B5" text-anchor="start">สร้างหรือเปิดไฟล์</text>
+<path d="M635 1278h20 m-7 -6 l7 6 -7 6" fill="none" stroke="#3B5BDB" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="664" y="1244" width="258" height="69" rx="12" fill="#EDF1FD"/>
+<circle cx="690" cy="1278" r="14" fill="#2B47B5"/>
+<text x="690" y="1285" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="18" font-weight="700" fill="#FFFFFF" text-anchor="middle">3</text>
+<text x="712" y="1287" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="24" font-weight="700" fill="#2B47B5" text-anchor="start">แก้ไข / จัดหน้า</text>
+<path d="M929 1278h20 m-7 -6 l7 6 -7 6" fill="none" stroke="#3B5BDB" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="958" y="1244" width="258" height="69" rx="12" fill="#EDF1FD"/>
+<circle cx="984" cy="1278" r="14" fill="#2B47B5"/>
+<text x="984" y="1285" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="18" font-weight="700" fill="#FFFFFF" text-anchor="middle">4</text>
+<text x="1006" y="1287" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="24" font-weight="700" fill="#2B47B5" text-anchor="start">ตรวจทาน</text>
+<path d="M1223 1278h20 m-7 -6 l7 6 -7 6" fill="none" stroke="#3B5BDB" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="1252" y="1244" width="258" height="69" rx="12" fill="#2B47B5"/>
+<circle cx="1278" cy="1278" r="14" fill="#DDE3F8"/>
+<text x="1278" y="1285" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="18" font-weight="700" fill="#2B47B5" text-anchor="middle">5</text>
+<text x="1300" y="1287" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="24" font-weight="700" fill="#FFFFFF" text-anchor="start">บันทึก / ส่งออก</text>
+<rect x="52" y="1362" width="1496" height="206" rx="18" fill="#DDE3F8"/>
+<text x="76" y="1402" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="28" font-weight="700" fill="#2B47B5" text-anchor="start">สิ่งที่ควรทราบสำหรับรุ่นเว็บ</text>
+<text x="76" y="1440" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="24" font-weight="400" fill="#242424" text-anchor="start">• ทำงานในเบราว์เซอร์ ไม่มีเซิร์ฟเวอร์ประมวลผลเอกสารของ Doc4Me</text>
+<text x="76" y="1474" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="24" font-weight="400" fill="#242424" text-anchor="start">• แปลผ่าน MyMemory และค้นภาพ Openverse ต้องใช้อินเทอร์เน็ตและเปิดบริการออนไลน์</text>
+<text x="76" y="1508" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="24" font-weight="400" fill="#242424" text-anchor="start">• การเชื่อมและบันทึกกลับ Google Drive / OneDrive, Dictate แบบ whisper.cpp และ AutoRecover ในเครื่อง</text>
+<text x="99" y="1542" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="24" font-weight="400" fill="#242424" text-anchor="start">รวมถึง CLI / MCP เป็นความสามารถของรุ่นเดสก์ท็อปหรือเครื่องมือภายนอก ไม่ใช่บริการของเว็บนี้</text>
+<rect x="52" y="1590" width="1496" height="76" rx="16" fill="#2B47B5"/>
+<text x="76" y="1620" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="20" font-weight="400" fill="#DDE3F8" text-anchor="start">เปิดใช้งานฟรีผ่าน GitHub Pages</text>
+<text x="76" y="1650" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="29" font-weight="700" fill="#FFFFFF" text-anchor="start">veevie55.github.io/doc4me/</text>
+<text x="1524" y="1620" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="17" font-weight="700" fill="#DDE3F8" text-anchor="end">WEB BUILD 594c72c8  •  02 DEC 2026</text>
+<text x="1524" y="1650" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="20" font-weight="400" fill="#FFFFFF" text-anchor="end">อ้างอิงซอร์สโค้ด • ไม่ใช่ผลทดสอบทุกฟีเจอร์</text>
+<text x="52" y="1695" font-family="Noto Sans Thai, Noto Sans, sans-serif" font-size="18" font-weight="400" fill="#5F677B" text-anchor="start">ภาพสรุปจาก repository veevie55/doc4me  |  ภาพหน้าต่างด้านบนเป็นภาพจำลอง</text>
+</svg>
