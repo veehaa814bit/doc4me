@@ -2,16 +2,16 @@
 
 ## [Unreleased]
 
-### New in v1.2.3.1
+### New in v1.2.4
 
-### v1.2.3.1 highlights
+### v1.2.4 highlights
 
 The following describes the current source checkout and corrects the summary recorded below. The released entry remains unchanged as a historical record.
 
 - Native desktop printing discovers system printers and submits print jobs; the web app uses the browser's print dialog.
 - Table formulas support calculations such as `=SUM(ABOVE)` and cell ranges.
 - Czech, Croatian, Italian, Portuguese, and Russian spell-checking requires a compatible Hunspell dictionary.
-- Thai Distributed alignment spreads full lines between characters while leaving the paragraph's final line naturally spaced. Shift+Enter inserts a line break within the same paragraph or list item; in Thai Distributed alignment, a line ending in this break fills the margin. These are existing capabilities, not new features exclusive to v1.2.3. See the [Thai example and usage](../README.md).
+- Thai Distributed alignment spreads full lines between characters while leaving the paragraph's final line naturally spaced. Shift+Enter inserts a line break within the same paragraph or list item; in Thai Distributed alignment, a line ending in this break fills the margin. These are existing capabilities, not new features exclusive to v1.2.4. See the [Thai example and usage](../README.md).
 
 ## [d39e8abc] - 2026-12-11
 
