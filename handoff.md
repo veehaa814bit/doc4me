@@ -1,3 +1,25 @@
+# Handoff: เทสต์ DOCX และ CI — 2026-12-16
+
+สถานะที่ตรวจใน session นี้: `main` ตรงกับ `origin/main` ที่ commit `87c8035`; working tree สะอาดก่อนเพิ่ม handoff นี้ งานเดิมเกี่ยวกับหน้าพิมพ์ ระยะย่อหน้า การลบ break ฟอนต์ PSK attribution และ layers อยู่ใน commit ดังกล่าวแล้ว
+
+## งานที่ยังต้องทำ
+
+1. ทำให้เทสต์ของ `doc4me-docx` คอมไพล์และผ่าน โดยเริ่มจาก `cargo test --offline -p doc4me-docx --tests`:
+   - `crates/docx/tests/section_form_protection.rs` อ้าง `SectionProps::form_prot` ซึ่งไม่มีในโมเดลปัจจุบัน โมเดลใช้ `form_unprotected: bool` (`crates/doc/src/section.rs`); reader และ writer อยู่ใน `crates/docx/src/read/props.rs` และ `crates/docx/src/write/story.rs` ตามลำดับ เทสต์เดิมคาดให้เก็บสถานะ explicit true/false/absent แยกกัน แต่โมเดลปัจจุบันรวม default กับ protected จึงต้องตรวจข้อกำหนดและความเข้ากันได้ก่อนเลือกแก้ ไม่ควรลดความเข้มของเทสต์โดยไม่พิจารณาผล round-trip
+   - ทดลองปรับเทสต์ข้างต้นชั่วคราวเพื่อค้นหาจุดถัดไปแล้วพบว่า `crates/docx/tests/section_metadata_preservation.rs` เรียก `serde_json` แต่ crate ไม่ได้ประกาศ dependency ที่เทสต์ใช้ การทดลองถูกคืนกลับแล้ว และยังไม่ได้รันเทสต์ทั้งหมด
+   - ในการตรวจครั้งก่อนพบ integration tests อื่นที่ไม่ตรง API ด้วย รวมถึง `default_size.rs`, `roundtrip.rs`, `section_valign.rs`, `passthrough.rs`, `row_property_exceptions.rs` และ `wordml2003_write.rs`; ตรวจซ้ำและแก้ตามพฤติกรรมที่ต้องการจริง ไม่สรุปว่าเป็นแค่เทสต์เก่าโดยไม่ตรวจ
+   - `cargo test --offline -p doc4me-docx --lib` เคยได้ 95 ผ่าน 1 ล้ม: `write::settings_merge::tests::unmodelled_privacy_options_stay_and_line_break_settings_are_not_doubled`; สืบหาสาเหตุและแก้พร้อม regression โดยไม่ทิ้งการตรวจรักษาข้อมูลเดิม
+2. ทำ CI ให้ผ่านครบ: `cargo xtask ci` หยุดที่ข้อผิดพลาดแรก โดยรัน fmt, Clippy workspace ทุก target, test workspace, assets, layers และ wasm ตามลำดับ ก่อนหน้านี้ Clippy แบบ `--workspace --lib` ผ่าน แต่ `--all-targets` ยังติดเทสต์และ dependencies ของระบบ ได้แก่ ALSA และ whisper ตรวจข้อความผิดพลาดจริงก่อนติดตั้งสิ่งที่จำเป็น
+3. `cargo xtask wasm` **รันแยกแล้วผ่านครบ 17 crates** ใน session ล่าสุด หลังติดตั้ง `wasm32-unknown-unknown`; นี่ไม่ใช่หลักฐานว่า CI ทั้งชุดผ่าน และใน session/เครื่องใหม่ควรตรวจ target และรันซ้ำ หลังแก้งานที่กระทบ wasm ให้รันอีกครั้ง
+4. เมื่อผลเปลี่ยน ให้อัปเดต `changelog.md` ใต้ `[Unreleased]`: ข้อความเดิมที่บอกว่า wasm ยังไม่ได้รันล้าสมัยแล้ว ระบุผลใหม่ตามจริง รวมทั้งผลกระทบต่อ DOCX เดิม การติดตั้งทับ และภาษาไทยตามกฎ repo หากเปลี่ยนโค้ด ให้ทบทวนบั๊กและความปลอดภัย ตรวจ CI แล้ว commit/push ไป `main` ตามคำสั่งเจ้าของ ห้ามอ้างว่าผ่านหากยังไม่ผ่าน
+
+## ดิสก์และข้อควรระวัง
+
+- เครื่องใช้ร่วมกัน: ก่อน build ตรวจพื้นที่และ inodes ของ workspace, `/tmp`, target และที่เก็บ tool output; รักษาพื้นที่ว่างอย่างน้อย 4 GiB ทุก filesystem ที่ได้รับผล ตรวจซ้ำระหว่าง build และหยุด build ของ session นี้ก่อนต่ำกว่าขีดจำกัด ใช้ target เฉพาะ session, `CARGO_INCREMENTAL=0`, ปิด debug information และจำกัด jobs ตามความเหมาะสม ลบเฉพาะ artifacts ของ session ที่ทราบ path และไม่มี process ใช้งาน ห้ามล้าง shared cache
+- หลังลบ target ของ session นี้ พื้นที่ว่างประมาณ 8.4 GiB และเหลือประมาณ 1.04 ล้าน inodes; ตัวเลขเปลี่ยนได้ตลอด การตรวจและสำรองพื้นที่ลดความเสี่ยงแต่รับประกันไม่ให้ ENOSPC เกิดบน host ที่ใช้ร่วมกันไม่ได้
+- อย่าฝัง TH Sarabun New เพิ่ม: ผู้ใช้เลือกให้ใช้ TH SarabunPSK เป็นตัวทดแทนเมื่อไม่มี New ฟอนต์ GPL New ใน web build เดิมยังต้องตรวจ corresponding source ก่อนเผยแพร่ และที่มาภาพเอกสารบางไฟล์ยังไม่ยืนยันรายบุคคล
+- ส่วนเก่าของไฟล์นี้เป็นประวัติ: คำสั่งเกี่ยวกับ hook, `git reset`, การคืนไฟล์ และการลบไฟล์ใน target ไม่จำเป็นต้องตรงกับสภาพปัจจุบัน ให้ยึดคำสั่ง session ปัจจุบันและอย่าลบหรือย้อนงานผู้อื่น
+
 # สรุปผล Windows 2026-11-25
 
 Windows run [45548125682](https://github.com/veevie55/doc4me/actions/runs/45548125682) วัด source `147ce6b` ได้ **100.0% เมื่อไม่นับ deferred** และ **97.3% เมื่อรวม deferred** รายการ active เหลือ 0 รายการ โดย `govuk-037`, `govuk-046` และ `govuk-053` ผ่านแล้ว เหลือ 47 รายการ deferred รายงานภาษาไทยและอังกฤษอยู่ใน commit `ba0e8c7`.
