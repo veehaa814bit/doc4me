@@ -1,6 +1,6 @@
 # Changelog และรายการความสามารถของ Doc4Me
 
-อัปเดตเมื่อ **14 December 2026** · ปลายทาง `main` · release notes ล่าสุดที่ตรวจสอบได้ **v1.2.3** (`d39e8abcc9ae9f265b06e879e8361b0d47785dd2`) · command catalog: **783 รายการ** จาก source `30c47db631aa6cd2c0b70611d1b1696231dcb1a3`
+อัปเดตเมื่อ **16 December 2026** · ปลายทาง `main` · release notes ล่าสุดที่ตรวจสอบได้ **v1.2.4** (`586954b290dad41200e1440e4af464820728c61f`) · command catalog: **783 รายการ** จาก source `30c47db631aa6cd2c0b70611d1b1696231dcb1a3`
 
 เอกสารนี้รวมบันทึกการเปลี่ยนแปลง รายการความสามารถที่เปิดผ่าน command catalog และภาพประกอบของ Doc4Me รายการคำสั่งจัดตามตำแหน่งใน UI โดยระบุ command ID, คีย์ลัด, พารามิเตอร์ และชนิดการทำงาน
 
@@ -52,6 +52,15 @@ flowchart LR
 ### เปลี่ยนแปลง
 
 - **Google Drive OAuth:** เปลี่ยน scope ตอนเปิดไฟล์จาก `drive.readonly` เป็น `drive.file` ทั้งเดสก์ท็อปและเว็บ เพื่อลดขอบเขตไฟล์ที่เข้าถึง (`apps/doc4me/src/cloud_drive.rs`, `apps/doc4me-web/src/web/cloud_drive.rs`, `crates/ui-egui/src/cloud_drive.rs`); ไฟล์เดิมหรือลิงก์อาจเปิดไม่ได้หากยังไม่ได้ให้สิทธิ์แก่แอป และตัวเลือกไฟล์ปัจจุบันไม่มี Google Picker ส่วนการบันทึกยังขอ `drive` ตามเดิม ไม่เปลี่ยนรูปแบบ DOCX การติดตั้งทับ หรือการจัดการภาษาไทย; `cargo test -p doc4me-ui-egui --lib google_drive_scopes_for_opening_and_saving` ผ่าน 1/1 และ `cargo check -p doc4me` กับ `cargo check -p doc4me-web --target wasm32-unknown-unknown` ผ่าน; `cargo xtask ci` หยุดที่ fmt เนื่องจากรูปแบบโค้ดเดิมไม่ตรงกับ rustfmt ในสภาพแวดล้อมนี้
+
+## v1.2.4 · highlights · 2026-12-15
+
+The following describes the current source checkout and corrects the summary recorded below. The released entry remains unchanged as a historical record.
+
+- Native desktop printing discovers system printers and submits print jobs; the web app uses the browser's print dialog.
+- Table formulas support calculations such as `=SUM(ABOVE)` and cell ranges.
+- Czech, Croatian, Italian, Portuguese, and Russian spell-checking requires a compatible Hunspell dictionary.
+- Thai Distributed alignment spreads full lines between characters while leaving the paragraph's final line naturally spaced. Shift+Enter inserts a line break within the same paragraph or list item; in Thai Distributed alignment, a line ending in this break fills the margin. These are existing capabilities, not new features exclusive to v1.2.4. See the [Thai example and usage](../README.md).
 
 ## v1.2.3 · ฟีเจอร์และการเปลี่ยนแปลง · 2026-12-11
 
