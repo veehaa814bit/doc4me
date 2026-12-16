@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### New & Fixed in v1.2.5
+
+## [586954b2] - 2026-12-15
+
 ### New in v1.2.4
 
 ### v1.2.4 highlights
