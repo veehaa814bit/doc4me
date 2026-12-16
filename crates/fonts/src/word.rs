@@ -83,8 +83,8 @@ fn substitutes(family: &str) -> &'static [&'static str] {
         "DejaVu Serif",
         "Source Serif 4",
     ];
-    // Thai document fonts (TH Sarabun New / PSK and the other national fonts, the Windows UPC
-    // families, Google's Thai families): the bundled Sarabun draws them.
+    // PSK is the closest substitute for TH Sarabun New; other Thai document fonts use Sarabun.
+    const TH_SARABUN_NEW: &[&str] = &["TH SarabunPSK", "Sarabun"];
     const THAI: &[&str] = &["Sarabun"];
     // Overpass is available in variable weights in the pinned corpus font input; unknown platform
     // builds fall back to the closest bundled office sans fonts.
@@ -99,6 +99,9 @@ fn substitutes(family: &str) -> &'static [&'static str] {
     const APTOS_SERIF: &[&str] =
         &["Intos Serif", "Caladea", "Times New Roman", "Liberation Serif", "Georgia", "Noto Serif", "DejaVu Serif", "Source Serif 4"];
     let f = family.to_ascii_lowercase();
+    if f.chars().filter(|c| !c.is_whitespace()).eq("thsarabunnew".chars()) {
+        return TH_SARABUN_NEW;
+    }
     if is_thai_document_font(&f) {
         return THAI;
     }
@@ -534,6 +537,20 @@ pub fn is_known_face(family: &str) -> bool {
     db.has_family(family) || open_substitute(family).is_some_and(|open| db.has_family(open))
 }
 
+fn choose_family(db: &FontDb, family: &str) -> (String, bool) {
+    if let Some(open) = open_substitute(family).filter(|name| db.has_family(name)) {
+        (open.to_string(), !open.eq_ignore_ascii_case(family))
+    } else if db.has_family(family) {
+        (family.to_string(), false)
+    } else if family.chars().filter(|c| !c.is_whitespace()).flat_map(char::to_lowercase).eq("thsarabunnew".chars()) && db.has_family("TH Sarabun New")
+    {
+        ("TH Sarabun New".into(), false)
+    } else {
+        let s = substitutes(family).iter().find(|s| db.has_family(s)).copied().unwrap_or(crate::FALLBACK_FAMILY);
+        (s.to_string(), true)
+    }
+}
+
 pub fn resolve(family: &str, bold: bool, italic: bool) -> Resolved {
     let cache = resolve_cache();
     let db = FontDb::global();
@@ -564,14 +581,7 @@ pub fn resolve(family: &str, bold: bool, italic: bool) -> Resolved {
         }
         return r;
     }
-    let (fam, substituted) = if let Some(open) = open_substitute(family).filter(|name| db.has_family(name)) {
-        (open.to_string(), !open.eq_ignore_ascii_case(family))
-    } else if db.has_family(family) {
-        (family.to_string(), false)
-    } else {
-        let s = substitutes(family).iter().find(|s| db.has_family(s)).copied().unwrap_or(crate::FALLBACK_FAMILY);
-        (s.to_string(), true)
-    };
+    let (fam, substituted) = choose_family(db, family);
     if let Some(weight) = overpass_weight(family) {
         let style = if italic { format!("Italic{{wght:{weight}}}") } else { format!("Regular{{wght:{weight}}}") };
         let face = db.face(&fam, &style);
@@ -1492,6 +1502,10 @@ mod tests {
     #[test]
     fn th_sarabun_fonts_fit_sarabun_to_their_metrics() {
         for name in ["TH Sarabun New", "TH SarabunPSK", "th sarabun new", "THSarabunNew", "TH Sarabun PSK"] {
+            if resolve(name, false, false).face.family != "Sarabun" {
+                assert!(metric_fit(name, false, false).is_none(), "{name}: the selected face needs no Sarabun scaling");
+                continue;
+            }
             let f = metric_fit(name, false, false).unwrap_or_else(|| panic!("{name}"));
             assert_eq!(f.advance('ก'), Some(0.386), "{name}");
             assert_eq!(f.advance('\u{0E48}'), Some(0.0), "{name}: tone marks take no width");
@@ -1502,9 +1516,10 @@ mod tests {
             assert_eq!(f.line(), (0.874, 0.457));
         }
         // Bold has its own widths and Thai scale (ก 407 high against Sarabun Bold's 586).
-        let b = metric_fit("TH Sarabun New", true, false).unwrap();
-        assert!((b.scale(true) - 407.0 / 586.0).abs() < 1e-5);
-        assert_ne!(b.advance('ก'), Some(0.386));
+        if let Some(b) = metric_fit("TH Sarabun New", true, false) {
+            assert!((b.scale(true) - 407.0 / 586.0).abs() < 1e-5);
+            assert_ne!(b.advance('ก'), Some(0.386));
+        }
         // Other families, and fonts that are themselves available, are drawn as they are; TH
         // SarabunIT๙ has no metrics here and is drawn with Sarabun at its own size.
         for name in ["Sarabun", "Arial", "TH Niramit AS", "TH SarabunIT๙", "TH SarabunIT9", "", "T", "THX", "ทดสอบ"] {
@@ -1597,9 +1612,11 @@ mod tests {
 
     #[test]
     fn thai_document_fonts_are_drawn_with_the_bundled_sarabun() {
-        for name in ["TH Sarabun New", "TH SarabunPSK", "TH SarabunIT๙", "TH Niramit AS", "Angsana New", "AngsanaUPC", "Cordia New", "Noto Sans Thai"]
-        {
+        for name in ["TH SarabunPSK", "TH SarabunIT๙", "TH Niramit AS", "Angsana New", "AngsanaUPC", "Cordia New", "Noto Sans Thai"] {
             assert_eq!(substitutes(name), &["Sarabun"], "{name}");
+        }
+        for name in ["TH Sarabun New", "THSarabunNew", "th sarabun new"] {
+            assert_eq!(substitutes(name), &["TH SarabunPSK", "Sarabun"], "{name}");
         }
         // Other families keep their substitutes ("Thai" only in a name like "Noto Sans Thai").
         assert_eq!(substitutes("Garamond").first(), Some(&"Tinos"));
@@ -1612,6 +1629,26 @@ mod tests {
         let b = resolve("Sarabun", true, false);
         assert!(!b.substituted && !b.synth_bold);
         assert_eq!(b.face.style, "Bold");
+    }
+
+    #[test]
+    #[cfg(not(target_arch = "wasm32"))]
+    fn sarabun_new_uses_psk_only_when_the_original_is_missing() {
+        let db = FontDb::with_font_dirs(vec![]);
+        assert_eq!(choose_family(&db, "TH Sarabun New"), ("TH SarabunPSK".into(), true));
+        assert_eq!(choose_family(&db, "THSarabunNew"), ("TH SarabunPSK".into(), true));
+        for (style, bytes) in [
+            ("Regular", include_bytes!("../../../assets/fonts/thai/THSarabun.ttf").as_slice()),
+            ("Bold", include_bytes!("../../../assets/fonts/thai/THSarabun Bold.ttf").as_slice()),
+            ("Italic", include_bytes!("../../../assets/fonts/thai/THSarabun Italic.ttf").as_slice()),
+            ("Bold Italic", include_bytes!("../../../assets/fonts/thai/THSarabun Bold Italic.ttf").as_slice()),
+        ] {
+            assert_eq!(db.face(&choose_family(&db, "TH Sarabun New").0, style).data(), bytes);
+        }
+        db.add_font(include_bytes!("../../../assets/fonts/thai/THSarabunNew.ttf").to_vec());
+        assert_eq!(choose_family(&db, "TH Sarabun New"), ("TH Sarabun New".into(), false));
+        assert_eq!(choose_family(&db, "THSarabunNew"), ("TH Sarabun New".into(), false));
+        assert_eq!(db.face("TH Sarabun New", "Regular").data(), include_bytes!("../../../assets/fonts/thai/THSarabunNew.ttf"));
     }
 
     #[test]

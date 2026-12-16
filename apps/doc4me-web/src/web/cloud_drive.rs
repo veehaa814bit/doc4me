@@ -370,11 +370,7 @@ async fn wait_for_oauth_reply(popup: &web_sys::Window, origin: &str, expected_st
             return;
         }
         if let Some(error) = string_property(&data, "error").ok().flatten().filter(|error| !error.trim().is_empty()) {
-            let detail = string_property(&data, "error_description")
-                .ok()
-                .flatten()
-                .filter(|detail| !detail.trim().is_empty())
-                .unwrap_or(error);
+            let detail = string_property(&data, "error_description").ok().flatten().filter(|detail| !detail.trim().is_empty()).unwrap_or(error);
             *received.borrow_mut() = Some(Err(format!("Microsoft sign-in failed: {}", detail.chars().take(240).collect::<String>())));
             return;
         }
@@ -740,12 +736,7 @@ fn microsoft_download_select_url(endpoint: &str, parameter: &str, fields: &str) 
     Ok(url.to_string())
 }
 
-async fn ensure_microsoft_download_url(
-    token: &str,
-    endpoint: &str,
-    item: &mut Value,
-    extra: &[(String, String)],
-) -> Result<(), String> {
+async fn ensure_microsoft_download_url(token: &str, endpoint: &str, item: &mut Value, extra: &[(String, String)]) -> Result<(), String> {
     if item.get("@microsoft.graph.downloadUrl").and_then(Value::as_str).is_some_and(|url| !url.is_empty()) {
         return Ok(());
     }
@@ -754,10 +745,7 @@ async fn ensure_microsoft_download_url(
     for parameter in ["select", "$select"] {
         let url = microsoft_download_select_url(endpoint, parameter, "id,@microsoft.graph.downloadUrl")?;
         if let Ok(value) = get_json(&url, token, extra).await
-            && let Some(download_url) = value
-                .get("@microsoft.graph.downloadUrl")
-                .and_then(Value::as_str)
-                .filter(|url| !url.is_empty())
+            && let Some(download_url) = value.get("@microsoft.graph.downloadUrl").and_then(Value::as_str).filter(|url| !url.is_empty())
         {
             if let Some(object) = item.as_object_mut() {
                 object.insert("@microsoft.graph.downloadUrl".into(), Value::String(download_url.to_string()));

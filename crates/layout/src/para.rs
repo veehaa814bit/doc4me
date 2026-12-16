@@ -2887,7 +2887,7 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, mark_style: u16, level: Optio
                     // An explicit baseline offset on a blank run does not raise the line.
                     // Word keeps the same line spacing around the raised spaces after footnote
                     // references in govuk-037.
-                    let shift = if c.kind == ClKind::Space || c.blank { st.shift - st.rc.position } else { st.shift };
+                    let shift = if (c.kind == ClKind::Space || c.blank) && st.rc.position > 0.0 { st.shift - st.rc.position } else { st.shift };
                     ((st.ascent + shift).max(c.obj_h + shift), (st.descent + (-shift).max(0.0)).max(c.obj_d))
                 };
                 asc = asc.max(a);

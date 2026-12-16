@@ -95,14 +95,14 @@ pub fn specs() -> Vec<CommandSpec> {
         })
         .params(r#"{"before"?: pt, "after"?: pt}"#),
         CommandSpec::new("para.addSpaceBefore", "Add Space Before Paragraph", "Home › Paragraph › Line Spacing", |s, _| {
-            let has = cur(s).space_before > 0.0;
+            let has = current_para(s).space_before > 0.0;
             fmt(s, &|p| {
                 p.space_before = Some(if has { 0.0 } else { 12.0 });
                 p.space_before_auto = Some(false);
             })
         }),
         CommandSpec::new("para.removeSpaceAfter", "Remove Space After Paragraph", "Home › Paragraph › Line Spacing", |s, _| {
-            let has = cur(s).space_after > 0.0;
+            let has = current_para(s).space_after > 0.0;
             fmt(s, &|p| {
                 p.space_after = Some(if has { 0.0 } else { 8.0 });
                 p.space_after_auto = Some(false);
@@ -231,8 +231,8 @@ pub fn specs() -> Vec<CommandSpec> {
     ]
 }
 
-/// Resolved paragraph props at the caret.
-fn cur(s: &Session) -> doc4me_doc::resolve::ResolvedPara {
+/// Resolved paragraph props for the last paragraph affected by the selection.
+pub fn current_para(s: &Session) -> doc4me_doc::resolve::ResolvedPara {
     // A selection ending at the next paragraph's start doesn't format that paragraph (#418), so
     // its state comes from the last paragraph it does cover.
     let (a, b) = s.sel.ordered();
@@ -260,7 +260,7 @@ pub fn fmt(s: &mut Session, f: &dyn Fn(&mut ParaProps)) -> CmdResult {
 /// `a` is the alignment as seen on the page (the buttons): in a right-to-left paragraph
 /// Align Left is its end edge.
 fn align(s: &mut Session, a: Align) -> CmdResult {
-    let r = cur(s);
+    let r = current_para(s);
     // Clicking the active alignment again returns to the start edge (Word).
     let logical = a.visual(r.bidi);
     let target = if r.align == logical && logical != Align::Left { None } else { Some(a) };
@@ -273,7 +273,7 @@ fn align(s: &mut Session, a: Align) -> CmdResult {
 
 /// Set the alignment as seen on the page in every selected paragraph, in its own direction.
 fn set_align(s: &mut Session, a: Align) -> CmdResult {
-    let focus_rtl = cur(s).bidi;
+    let focus_rtl = current_para(s).bidi;
     fmt(s, &|p| p.align = Some(a.visual(p.bidi.unwrap_or(focus_rtl))))
 }
 
@@ -288,7 +288,7 @@ fn direction(s: &mut Session, v: &Value, rtl: bool) -> CmdResult {
 
 fn tog(s: &mut Session, v: &Value, get: fn(&ParaProps) -> Option<bool>, set: fn(&mut ParaProps, bool)) -> CmdResult {
     let on = p::bool(v, "value").unwrap_or_else(|| {
-        let r = cur(s);
+        let r = current_para(s);
         let props = s.doc.para_at(&s.sel.focus).map(|p| p.props.clone()).unwrap_or_default();
         let _ = r;
         !get(&props).unwrap_or(false)
@@ -319,7 +319,7 @@ fn asian_typography(s: &mut Session, v: &Value) -> CmdResult {
     } else {
         sel_result(s)?
     };
-    let r = cur(s);
+    let r = current_para(s);
     if let Some(o) = out.as_object_mut() {
         o.insert(
             "asianTypography".into(),

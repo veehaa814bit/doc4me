@@ -243,12 +243,8 @@ fn accept_callback(listener: &TcpListener, expected_state: &str) -> Result<Optio
     // callback on a blocking stream with a short timeout, and collect the full HTTP header: the
     // browser may deliver it in more than one packet. Browsers and local proxies can also open a
     // connection without sending an HTTP request; ignore that probe and keep waiting for OAuth.
-    stream
-        .set_nonblocking(false)
-        .map_err(|e| format!("couldn't prepare the OAuth callback: {e}"))?;
-    stream
-        .set_read_timeout(Some(Duration::from_secs(2)))
-        .map_err(|e| format!("couldn't set the OAuth callback timeout: {e}"))?;
+    stream.set_nonblocking(false).map_err(|e| format!("couldn't prepare the OAuth callback: {e}"))?;
+    stream.set_read_timeout(Some(Duration::from_secs(2))).map_err(|e| format!("couldn't set the OAuth callback timeout: {e}"))?;
     let mut request = Vec::with_capacity(2048);
     let mut chunk = [0u8; 2048];
     loop {
@@ -345,9 +341,7 @@ fn refresh_access_token(provider: CloudProvider, client_id: &str, refresh_token:
     }
     let value = post_form(token_endpoint(provider), &fields)?;
     let write_access = match provider {
-        CloudProvider::GoogleDrive => scope
-            .split_ascii_whitespace()
-            .any(|granted| granted == "https://www.googleapis.com/auth/drive"),
+        CloudProvider::GoogleDrive => scope.split_ascii_whitespace().any(|granted| granted == "https://www.googleapis.com/auth/drive"),
         CloudProvider::OneDrive => scope.split_ascii_whitespace().any(|granted| granted.ends_with("/Files.ReadWrite")),
     };
     token_from_response(value, provider, client_id, scope, write_access, Some(refresh_token))
@@ -397,9 +391,7 @@ fn token_from_response(
     let expires = value.get("expires_in").and_then(Value::as_u64).unwrap_or(3600).clamp(60, 24 * 60 * 60);
     let granted_scope = value.get("scope").and_then(Value::as_str).unwrap_or(scope).to_string();
     let granted_write_access = match provider {
-        CloudProvider::GoogleDrive => granted_scope
-            .split_ascii_whitespace()
-            .any(|granted| granted == "https://www.googleapis.com/auth/drive"),
+        CloudProvider::GoogleDrive => granted_scope.split_ascii_whitespace().any(|granted| granted == "https://www.googleapis.com/auth/drive"),
         CloudProvider::OneDrive => granted_scope.split_ascii_whitespace().any(|granted| granted.ends_with("/Files.ReadWrite")),
     };
     if write_access && !granted_write_access {
@@ -877,7 +869,8 @@ fn onedrive_share_metadata(token: &str, link: &str, include_download: bool) -> R
     let share_id = format!("u!{}", URL_SAFE_NO_PAD.encode(link.as_bytes()));
     let encoded = path_escape(&share_id);
     let endpoint = format!("https://graph.microsoft.com/v1.0/shares/{encoded}/driveItem");
-    let select = if include_download { "id,name,file,parentReference,eTag,@microsoft.graph.downloadUrl" } else { "id,name,file,parentReference,eTag" };
+    let select =
+        if include_download { "id,name,file,parentReference,eTag,@microsoft.graph.downloadUrl" } else { "id,name,file,parentReference,eTag" };
     let url = microsoft_download_select_url(&endpoint, "$select", select)?;
     let extra = [("Prefer".into(), "redeemSharingLink".into())];
     let mut metadata = get_json(&url, token, &extra)?;
@@ -966,12 +959,7 @@ fn microsoft_download_select_url(endpoint: &str, parameter: &str, fields: &str) 
     Ok(url.to_string())
 }
 
-fn ensure_microsoft_download_url(
-    token: &str,
-    endpoint: &str,
-    item: &mut Value,
-    extra: &[(String, String)],
-) -> Result<(), String> {
+fn ensure_microsoft_download_url(token: &str, endpoint: &str, item: &mut Value, extra: &[(String, String)]) -> Result<(), String> {
     if item.get("@microsoft.graph.downloadUrl").and_then(Value::as_str).is_some_and(|url| !url.is_empty()) {
         return Ok(());
     }
@@ -980,10 +968,7 @@ fn ensure_microsoft_download_url(
     for parameter in ["select", "$select"] {
         let url = microsoft_download_select_url(endpoint, parameter, "id,@microsoft.graph.downloadUrl")?;
         if let Ok(value) = get_json(&url, token, extra)
-            && let Some(download_url) = value
-                .get("@microsoft.graph.downloadUrl")
-                .and_then(Value::as_str)
-                .filter(|url| !url.is_empty())
+            && let Some(download_url) = value.get("@microsoft.graph.downloadUrl").and_then(Value::as_str).filter(|url| !url.is_empty())
         {
             if let Some(object) = item.as_object_mut() {
                 object.insert("@microsoft.graph.downloadUrl".into(), Value::String(download_url.to_string()));
@@ -1000,13 +985,8 @@ fn onedrive_item_content_url(item: &Value, fallback: &CloudFile) -> Result<Strin
         return Err("The OneDrive file ID is not valid.".into());
     }
     let drive_id = item.pointer("/parentReference/driveId").and_then(Value::as_str).or(fallback.drive_id.as_deref());
-    let collection = drive_id
-        .map(|drive| format!("/drives/{}/items", path_escape(drive)))
-        .unwrap_or_else(|| "/me/drive/items".into());
-    Ok(format!(
-        "https://graph.microsoft.com/v1.0{collection}/{}/content",
-        path_escape(id)
-    ))
+    let collection = drive_id.map(|drive| format!("/drives/{}/items", path_escape(drive))).unwrap_or_else(|| "/me/drive/items".into());
+    Ok(format!("https://graph.microsoft.com/v1.0{collection}/{}/content", path_escape(id)))
 }
 
 fn onedrive_share_content_url(link: &str) -> String {
@@ -1017,17 +997,9 @@ fn onedrive_share_content_url(link: &str) -> String {
 
 /// Prefer a known Microsoft preauthenticated download URL. If it is absent, untrusted, or fails,
 /// the desktop HTTP client can follow Graph's `/content` redirect without forwarding the token.
-fn microsoft_download(
-    item: &Value,
-    token: &str,
-    content_url: &str,
-    redeem_sharing_link: bool,
-) -> Result<Vec<u8>, String> {
-    if let Some(parsed) = item
-        .get("@microsoft.graph.downloadUrl")
-        .and_then(Value::as_str)
-        .filter(|url| !url.is_empty())
-        .and_then(|url| Url::parse(url).ok())
+fn microsoft_download(item: &Value, token: &str, content_url: &str, redeem_sharing_link: bool) -> Result<Vec<u8>, String> {
+    if let Some(parsed) =
+        item.get("@microsoft.graph.downloadUrl").and_then(Value::as_str).filter(|url| !url.is_empty()).and_then(|url| Url::parse(url).ok())
     {
         let host = parsed.host_str().unwrap_or_default().to_ascii_lowercase();
         let trusted_host = host.ends_with(".sharepoint.com")

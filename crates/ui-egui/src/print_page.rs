@@ -193,9 +193,20 @@ fn settings_panel(app: &mut WordApp, ui: &mut Ui, panel: Rect, lay: &DocLayout, 
             ui.set_width(body.width());
             ui.label(egui::RichText::new(tl!("Print")).font(medium(20.0)));
             ui.add_space(8.0);
-            let hook = app.services.print.is_some();
+            let native = app.services.print_native.is_some();
+            if native {
+                app.ui.print.copies = app.printing.settings.copies;
+                ui.label(tl!("Printer settings"));
+                if let Some(discover) = app.services.printers.as_ref() {
+                    crate::printing::show(&mut app.printing, ui, discover, |text| tl!(text).to_string());
+                } else {
+                    ui.label(tl!("Native printer settings are unavailable here."));
+                }
+                ui.add_space(8.0);
+            }
+            let hook = native || app.services.print.is_some();
             ui.horizontal(|ui| {
-                if hook && ui.button(tl!("Print")).clicked() {
+                if hook && ui.add_enabled(!native || app.printing.ready(), egui::Button::new(tl!("Print"))).clicked() {
                     let params = app.ui.print.params();
                     let _ = app.run("ui.print", params);
                 }
@@ -203,19 +214,25 @@ fn settings_panel(app: &mut WordApp, ui: &mut Ui, panel: Rect, lay: &DocLayout, 
                     app.print_pdf_dialog();
                 }
             });
-            if hook {
+            if !native && hook {
                 ui.label(
                     egui::RichText::new(tl!("The printer, two-sided printing and pages per sheet are chosen in that dialog.")).color(t.text_dim),
                 );
-            } else {
+            } else if !native {
                 ui.label(egui::RichText::new(tl!("Printing goes through a PDF you can print from any viewer.")).color(t.text_dim));
             }
             ui.add_space(8.0);
             ui.label(egui::RichText::new(tl!("Copies")).font(medium(13.0)));
             ui.horizontal(|ui| {
                 let mut copies = app.ui.print.copies;
-                ui.add(egui::DragValue::new(&mut copies).range(1..=doc4me_engine::print::MAX_COPIES).clamp_existing_to_range(false).speed(0.2));
+                ui.add_enabled(
+                    !native || !app.printing.busy(),
+                    egui::DragValue::new(&mut copies).range(1..=doc4me_engine::print::MAX_COPIES).clamp_existing_to_range(false).speed(0.2),
+                );
                 app.ui.print.copies = copies.clamp(1, doc4me_engine::print::MAX_COPIES);
+                if native {
+                    app.printing.settings.copies = app.ui.print.copies;
+                }
                 if copies > 1 {
                     ui.checkbox(&mut app.ui.print.collate, tl!("Collate copies"));
                 }
@@ -350,7 +367,7 @@ fn preview(app: &mut WordApp, ui: &mut Ui, lay: &DocLayout, total: usize) {
     let t = Tokens::get(ui.ctx());
     let ctx = ui.ctx().clone();
     preview_keys(app, &ctx, total);
-    let width = ui.available_width().max(140.0).min(620.0);
+    let width = ui.available_width().clamp(140.0, 620.0);
     let page = app.ui.print.preview.min(total.saturating_sub(1));
     app.ui.print.preview = page;
     let aspect = lay.pages.get(page).map_or(11.0 / 8.5, |p| p.h.max(1.0) / p.w.max(1.0)).clamp(0.2, 5.0);

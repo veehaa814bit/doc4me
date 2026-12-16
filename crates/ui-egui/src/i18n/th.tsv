@@ -97,6 +97,7 @@
 	Add Row	เพิ่มแถว
 	Add Series	เพิ่มชุดข้อมูล
 	Add Shape	เพิ่มรูปร่าง
+	Add Space After Paragraph	เพิ่มระยะห่างหลังย่อหน้า
 	Add Space Before Paragraph	เพิ่มระยะห่างก่อนย่อหน้า
 	Add space between Asian and Latin text	เพิ่มระยะห่างระหว่างข้อความเอเชียตะวันออกกับข้อความละติน
 	Add space between Asian text and numbers	เพิ่มระยะห่างระหว่างข้อความเอเชียตะวันออกกับตัวเลข
@@ -1780,6 +1781,7 @@
 	Remove row	เอาแถวออก
 	Remove series	เอาชุดข้อมูลออก
 	Remove Space After Paragraph	เอาระยะห่างหลังย่อหน้าออก
+	Remove Space Before Paragraph	เอาระยะห่างก่อนย่อหน้าออก
 	Remove Table of Contents	เอาสารบัญออก
 	Remove the control once edited	เอาตัวควบคุมออกเมื่อแก้ไขแล้ว
 	Remove the space before the punctuation	เอาช่องว่างหน้าเครื่องหมายวรรคตอนออก

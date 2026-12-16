@@ -834,8 +834,7 @@ fn edit_hf(s: &mut Session, v: &Value, header: bool) -> CmdResult {
                 .into_iter()
                 .find(|(end, _)| block <= *end)
                 .or_else(|| s.doc.sections().pop())
-                .map(|(_, section)| if header { section.headers.default } else { section.footers.default })
-                .flatten()
+                .and_then(|(_, section)| if header { section.headers.default } else { section.footers.default })
                 .filter(|id| s.doc.parts.contains_key(id))
         }
     };

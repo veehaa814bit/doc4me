@@ -65,13 +65,15 @@ static BUNDLED: &[&[u8]] = &[
 ];
 
 /// More bundled fonts (OFL), on the desktop only (the web build keeps to its size budget):
-/// metric-compatible stand-ins for Word's core fonts, so documents keep Word's line and page
-/// breaks where those aren't installed: Carlito (Calibri), Caladea (Cambria), Arimo (Arial),
-/// Tinos (Times New Roman) and Cousine (Courier New). Corpus alternatives are supplied through
-/// the pinned optional craft-fonts checkout. Each face is selected by Word substitution rules
-/// rather than added here, so unrelated documents keep their current font choices.
+/// TH SarabunPSK and metric-compatible stand-ins for Word's core fonts: Carlito (Calibri),
+/// Caladea (Cambria), Arimo (Arial), Tinos (Times New Roman) and Cousine (Courier New).
+/// Corpus alternatives are supplied through the pinned optional craft-fonts checkout.
 #[cfg(not(target_arch = "wasm32"))]
 static DESKTOP_BUNDLED: &[&[u8]] = &[
+    include_bytes!("../../../assets/fonts/thai/THSarabun.ttf"),
+    include_bytes!("../../../assets/fonts/thai/THSarabun Bold.ttf"),
+    include_bytes!("../../../assets/fonts/thai/THSarabun Italic.ttf"),
+    include_bytes!("../../../assets/fonts/thai/THSarabun Bold Italic.ttf"),
     include_bytes!("../../../assets/fonts/Carlito-Regular.ttf"),
     include_bytes!("../../../assets/fonts/Carlito-Bold.ttf"),
     include_bytes!("../../../assets/fonts/Carlito-Italic.ttf"),

@@ -572,15 +572,6 @@ fn versions(app: &mut WordApp, ui: &mut Ui) {
 
 fn export_page(app: &mut WordApp, ui: &mut Ui) {
     if app.ui.backstage_page == "print" {
-        heading(ui, "Print");
-        ui.add_space(12.0);
-        ui.label(tl!("Printer settings"));
-        if let Some(discover) = app.services.printers.as_ref() {
-            crate::printing::show(&mut app.printing, ui, discover, |text| tl!(text).to_string());
-        } else {
-            ui.label(tl!("Native printer settings are unavailable here."));
-        }
-        ui.separator();
         crate::print_page::show(app, ui);
         return;
     }

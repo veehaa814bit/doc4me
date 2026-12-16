@@ -121,6 +121,7 @@ fn special_menu(ui: &mut Ui, extra: &FindExtra) -> Option<&'static str> {
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(tag = "dialog", rename_all = "camelCase")]
+#[allow(clippy::large_enum_variant)]
 pub enum Dialog {
     RenameDocument {
         name: String,
@@ -1802,6 +1803,7 @@ fn spacing_kind(points: f32) -> usize {
 
 /// The "By" amount after one click of its ▲ or ▼ arrow: a tenth of a point either way, within
 /// Word's 0 to 1584 pt (rounded to a hundredth, so repeated clicks don't drift).
+#[cfg(test)]
 fn step_spacing_by(by: f32, up: bool) -> f32 {
     let by = if by.is_finite() { by } else { 0.0 };
     (((by + if up { 0.1 } else { -0.1 }) * 100.0).round() / 100.0).clamp(0.0, 1584.0)

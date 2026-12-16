@@ -475,10 +475,10 @@ pub fn specs() -> Vec<CommandSpec> {
                     if let Some(t) = transparency {
                         extra.fill_transparency = t;
                     }
-                } else if let Some(style) = super::canvas::style_mut(o) {
-                    if set_color {
-                        style.fill = c;
-                    }
+                } else if let Some(style) = super::canvas::style_mut(o)
+                    && set_color
+                {
+                    style.fill = c;
                 }
             })
         })

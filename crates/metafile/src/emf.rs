@@ -242,7 +242,7 @@ fn create_font(cv: &mut Canvas, r: Bytes) -> Option<()> {
     let weight = r.i32(28)?;
     let italic = r.slice(32, 1)?.first().is_some_and(|b| *b != 0);
     let name = r.slice(40, 64).unwrap_or(&[]);
-    let units: Vec<u16> = name.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|u| *u != 0).collect();
+    let units: Vec<u16> = name.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).take_while(|u| *u != 0).collect();
     let face = String::from_utf16_lossy(&units);
     cv.create_font(slot, Font { height, escapement, weight, italic, face });
     Some(())
@@ -264,7 +264,7 @@ fn ext_text_out_w(cv: &mut Canvas, r: Bytes) -> Option<()> {
     if options & ETO_GLYPH_INDEX != 0 || n == 0 {
         return Some(());
     }
-    let units: Vec<u16> = r.slice(off, n.checked_mul(2)?)?.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+    let units: Vec<u16> = r.slice(off, n.checked_mul(2)?)?.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect();
     let text = String::from_utf16_lossy(&units);
     let off_dx = r.u32(72)? as usize;
     let step = if options & ETO_PDY != 0 { 8 } else { 4 };

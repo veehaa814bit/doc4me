@@ -52,6 +52,7 @@ cp "$BIN" "$APP/Contents/MacOS/Doc4Me"
 # third-party credits and the ATTRIBUTION list it points to, and the licences of the embedded fonts (OFL).
 cp "$ROOT/LICENSE-MIT" "$ROOT/LICENSE-APACHE" "$ROOT/NOTICE" "$ROOT/ATTRIBUTION.md" "$APP/Contents/Resources/"
 cp "$ROOT"/assets/fonts/OFL-*.txt "$ROOT/assets/app-icon/OFL-Sarabun.txt" "$APP/Contents/Resources/"
+cp "$ROOT/assets/fonts/thai/licenses/THSarabunPSK-SIL-OFL-1.1.txt" "$APP/Contents/Resources/OFL-THSarabunPSK.txt"
 sed -e "s/@VERSION@/$VERSION/g" -e "s/@SHORT_VERSION@/$SHORT_VERSION/g" -e "s/@BUILD_SHA@/$SHA/g" \
   "$HERE/Info.plist.in" >"$APP/Contents/Info.plist"
 plutil -lint "$APP/Contents/Info.plist"

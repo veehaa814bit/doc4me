@@ -145,11 +145,9 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, form: &mut DefineBulletForm) -> bool
     preview(ui, form);
     let enabled = form.ch.chars().count() == 1 && !form.ch.chars().any(char::is_control);
     let (ok, cancel) = crate::dialogs_insert::buttons(ui, "OK", "Cancel", enabled);
-    if ok {
-        if let Err(error) = app.run("para.defineBullet", form.params()) {
-            app.status(error);
-            return false;
-        }
+    if ok && let Err(error) = app.run("para.defineBullet", form.params()) {
+        app.status(error);
+        return false;
     }
     ok || cancel
 }

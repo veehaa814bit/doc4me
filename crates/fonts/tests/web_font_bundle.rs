@@ -5,6 +5,22 @@ use doc4me_fonts::{DocumentFont, FontDb};
 use std::path::PathBuf;
 
 #[test]
+#[cfg(not(target_arch = "wasm32"))]
+fn desktop_bundles_the_four_sarabun_psk_faces() {
+    let db = FontDb::with_font_dirs(vec![]);
+    for (style, bytes) in [
+        ("Regular", include_bytes!("../../../assets/fonts/thai/THSarabun.ttf").as_slice()),
+        ("Bold", include_bytes!("../../../assets/fonts/thai/THSarabun Bold.ttf").as_slice()),
+        ("Italic", include_bytes!("../../../assets/fonts/thai/THSarabun Italic.ttf").as_slice()),
+        ("Bold Italic", include_bytes!("../../../assets/fonts/thai/THSarabun Bold Italic.ttf").as_slice()),
+    ] {
+        let face = db.face("TH SarabunPSK", style);
+        assert!(face.named("TH SarabunPSK"), "{style}");
+        assert_eq!(face.data(), bytes, "{style}");
+    }
+}
+
+#[test]
 fn web_document_fonts_use_the_exact_original_faces() {
     let Some(dir) = std::env::var_os("DOC4ME_WEB_FONTS_DIR").map(PathBuf::from) else {
         eprintln!("external font bundle not supplied; set DOC4ME_WEB_FONTS_DIR to validate it");
@@ -12,7 +28,6 @@ fn web_document_fonts_use_the_exact_original_faces() {
     };
     let db = FontDb::with_font_dirs(vec![]);
     assert!(!db.has_family("TH Sarabun New"));
-    assert!(!db.has_family("TH SarabunPSK"));
     let mut originals = Vec::new();
     for (family, prefix) in [("TH Sarabun New", "THSarabunNew"), ("TH SarabunPSK", "THSarabunPSK")] {
         for (style, suffix) in [("Regular", "Regular"), ("Bold", "Bold"), ("Italic", "Italic"), ("Bold Italic", "BoldItalic")] {
@@ -29,7 +44,9 @@ fn web_document_fonts_use_the_exact_original_faces() {
             data: bytes.clone(),
         })
         .collect();
-    assert_eq!(db.add_document_fonts(document_fonts, true), 8);
+    let unchanged =
+        originals.iter().filter(|(family, style, bytes)| db.has_family(family) && db.face(family, style).data() == bytes.as_slice()).count();
+    assert_eq!(db.add_document_fonts(document_fonts, true), 8 - unchanged);
     for (family, style, bytes) in originals {
         let face = db.face(family, style);
         assert!(face.named(family), "{family} {style} was substituted");

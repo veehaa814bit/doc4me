@@ -340,7 +340,7 @@ fn ink_bounds(r: &doc4me_render::Rendered) -> Option<(u32, u32, u32, u32)> {
         return None;
     }
     let (mut x0, mut y0, mut x1, mut y1) = (usize::MAX, usize::MAX, 0usize, 0usize);
-    for (i, px) in r.pixels.chunks_exact(4).enumerate() {
+    for (i, px) in r.pixels.as_chunks::<4>().0.iter().enumerate() {
         if px.get(..3).is_some_and(|c| c.iter().all(|&v| v >= 250)) {
             continue;
         }

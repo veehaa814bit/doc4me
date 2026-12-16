@@ -242,6 +242,7 @@ foreach ($f in 'README.md', 'LICENSE', 'LICENSE-MIT', 'LICENSE-APACHE', 'LICENSE
 # The fonts compiled into doc4me.exe (Sarabun, Inter, Source Sans 3 / Serif 4, JetBrains Mono):
 # the OFL asks every copy to carry its license.
 Copy-Item (Join-Path $Root 'assets\fonts\OFL-*.txt') $Portable
+Copy-Item (Join-Path $Root 'assets\fonts\thai\licenses\THSarabunPSK-SIL-OFL-1.1.txt') (Join-Path $Portable 'OFL-THSarabunPSK.txt')
 # Builds made with craft-fonts (CRAFT_FONTS_DIR) embed its fonts: ship their licences.
 if ($env:CRAFT_FONTS_DIR) {
   foreach ($ofl in Get-ChildItem -Path (Join-Path $env:CRAFT_FONTS_DIR 'fonts\*\OFL.txt') -ErrorAction SilentlyContinue) {

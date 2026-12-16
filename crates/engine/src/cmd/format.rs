@@ -977,7 +977,7 @@ fn set(s: &mut Session, v: &Value) -> CmdResult {
                 "shading" => c.shading = None,
                 "border" => c.border = None,
                 "underlineColor" => c.underline_color = None,
-                _ => unreachable!("validated above"),
+                _ => {}
             }
         }
     })

@@ -892,8 +892,9 @@ fn home(app: &mut WordApp, ui: &mut Ui) {
                         mi(ui, app, &format!("{v}"), "para.lineSpacing", json!({"value": v}));
                     }
                     ui.separator();
-                    mi(ui, app, "Add Space Before Paragraph", "para.addSpaceBefore", json!({}));
-                    mi(ui, app, "Remove Space After Paragraph", "para.removeSpaceAfter", json!({}));
+                    let (before, after) = spacing_labels(&app.session);
+                    mi(ui, app, before, "para.addSpaceBefore", json!({}));
+                    mi(ui, app, after, "para.removeSpaceAfter", json!({}));
                     mi(ui, app, "Line Spacing Options…", "para.dialog", json!({}));
                 });
                 split(ui, app, "shading", "Shading", "para.shading", json!({"color": app.canvas.last_shading.clone()}), false, None, |ui, app| {
@@ -2859,10 +2860,52 @@ fn table_layout(app: &mut WordApp, ui: &mut Ui) {
     });
 }
 
+fn spacing_labels(session: &doc4me_engine::Session) -> (&'static str, &'static str) {
+    let para = doc4me_engine::cmd::para::current_para(session);
+    (
+        if para.space_before > 0.0 { "Remove Space Before Paragraph" } else { "Add Space Before Paragraph" },
+        if para.space_after > 0.0 { "Remove Space After Paragraph" } else { "Add Space After Paragraph" },
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use doc4me_engine::Session;
+
+    #[test]
+    fn spacing_labels_follow_the_paragraph_commands_and_selection() {
+        let mut s = Session::new(doc4me_doc::Document::from_text("first\nsecond"));
+        s.run("select.text", &json!({"text": "first"})).unwrap();
+        s.run("para.spacing", &json!({"before": 0, "after": 0})).unwrap();
+        assert_eq!(spacing_labels(&s), ("Add Space Before Paragraph", "Add Space After Paragraph"));
+        s.run("para.addSpaceBefore", &json!({})).unwrap();
+        s.run("para.removeSpaceAfter", &json!({})).unwrap();
+        assert_eq!(spacing_labels(&s), ("Remove Space Before Paragraph", "Remove Space After Paragraph"));
+        s.run("select.text", &json!({"text": "second"})).unwrap();
+        s.run("para.spacing", &json!({"before": 0, "after": 0})).unwrap();
+        assert_eq!(spacing_labels(&s), ("Add Space Before Paragraph", "Add Space After Paragraph"));
+        s.run("select.text", &json!({"text": "first"})).unwrap();
+        assert_eq!(spacing_labels(&s), ("Remove Space Before Paragraph", "Remove Space After Paragraph"));
+        s.run("para.addSpaceBefore", &json!({})).unwrap();
+        s.run("para.removeSpaceAfter", &json!({})).unwrap();
+        assert_eq!(spacing_labels(&s), ("Add Space Before Paragraph", "Add Space After Paragraph"));
+    }
+
+    #[test]
+    fn spacing_labels_ignore_a_selection_end_at_the_next_paragraph_start() {
+        let mut s = Session::new(doc4me_doc::Document::from_text("first\nsecond"));
+        s.run("select.text", &json!({"text": "first"})).unwrap();
+        s.run("para.spacing", &json!({"before": 0, "after": 0})).unwrap();
+        s.run("select.text", &json!({"text": "second"})).unwrap();
+        s.run("para.spacing", &json!({"before": 12, "after": 8})).unwrap();
+        let at = |index| doc4me_doc::Pos { story: doc4me_doc::StoryRef::Body, path: doc4me_doc::Path::top(index), off: 0 };
+        s.sel = doc4me_engine::Selection { anchor: at(0), focus: at(1) };
+        assert_eq!(spacing_labels(&s), ("Add Space Before Paragraph", "Add Space After Paragraph"));
+        s.run("para.addSpaceBefore", &json!({})).unwrap();
+        s.run("para.removeSpaceAfter", &json!({})).unwrap();
+        assert_eq!(spacing_labels(&s), ("Remove Space Before Paragraph", "Remove Space After Paragraph"));
+    }
 
     fn png_data() -> String {
         let img = image::RgbaImage::from_fn(20, 10, |x, y| {

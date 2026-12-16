@@ -1197,7 +1197,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                     };
                     tag(&painter, &hf_label(&label), true);
                     if linked {
-                        tag(&painter, &tl!("Same as Previous"), false);
+                        tag(&painter, tl!("Same as Previous"), false);
                     }
                 }
             }

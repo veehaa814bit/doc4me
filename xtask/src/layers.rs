@@ -35,6 +35,7 @@ impl Class {
 pub const TABLE: &[(&str, Class)] = &[
     ("geom", Class::Layer(0)),
     ("control-key", Class::Standalone),
+    ("chart-format", Class::Standalone),
     ("doc", Class::Layer(1)),
     ("fonts", Class::Layer(1)),
     ("metafile", Class::Layer(1)),
@@ -250,6 +251,14 @@ mod tests {
             c("doc4me-cli", &[("doc4me-ui-egui", Normal, true)]),
         ];
         assert!(check(&g).is_empty(), "{:?}", check(&g));
+    }
+
+    #[test]
+    fn chart_format_is_a_standalone_foundation() {
+        assert!(
+            check(&[c("doc4me-chart-format", &[("serde", Normal, false)]), c("doc4me-doc", &[("doc4me-chart-format", Normal, true)])]).is_empty()
+        );
+        assert!(matches!(check(&[c("doc4me-chart-format", &[("doc4me-geom", Normal, true)])])[..], [Violation::StandaloneHasWorkspaceDep { .. }]));
     }
 
     #[test]

@@ -6,7 +6,7 @@ use doc4me_doc::props::{BorderStyle, VertAlign};
 use doc4me_doc::{Pos, StoryRef};
 use serde_json::json;
 
-use crate::Session;
+use crate::{Selection, Session};
 
 fn s() -> Session {
     Session::new(doc4me_doc::Document::new())
@@ -47,6 +47,42 @@ fn typed(keys: &str) -> Session {
     let mut s = s();
     typ(&mut s, keys);
     s
+}
+
+#[test]
+fn deleting_inserted_page_and_section_breaks() {
+    let mut page = typed("text");
+    run(&mut page, "text.pageBreak", json!({}));
+    run(&mut page, "text.backspace", json!({}));
+    assert_eq!(paras(&page), vec![para("text", None)]);
+    run(&mut page, "edit.undo", json!({}));
+    assert!(page.doc.body.first().and_then(|b| b.as_para()).unwrap().text.contains(doc4me_doc::para::PAGE_BREAK));
+    page.sel = Selection::caret(Pos { story: StoryRef::Body, path: doc4me_doc::Path::top(0), off: 4 });
+    run(&mut page, "text.delete", json!({}));
+    assert_eq!(paras(&page), vec![para("text", None)]);
+
+    let mut middle = typed("abcd");
+    middle.sel = Selection::caret(Pos { story: StoryRef::Body, path: doc4me_doc::Path::top(0), off: 2 });
+    run(&mut middle, "text.pageBreak", json!({}));
+    run(&mut middle, "text.backspace", json!({}));
+    assert_eq!(paras(&middle), vec![para("abcd", None)]);
+
+    for kind in ["nextPage", "continuous", "evenPage", "oddPage"] {
+        let mut section = typed("text");
+        run(&mut section, "layout.break", json!({"kind": kind}));
+        assert_eq!(section.doc.sections().len(), 2);
+        run(&mut section, "text.backspace", json!({}));
+        assert_eq!(section.doc.sections().len(), 1, "{kind}");
+        assert_eq!(paras(&section), vec![para("text", None)]);
+        let reopened = doc4me_docx::read(&doc4me_docx::write(&section.doc).unwrap()).unwrap();
+        assert_eq!(reopened.sections().len(), 1, "{kind} after DOCX round trip");
+        run(&mut section, "edit.undo", json!({}));
+        assert_eq!(section.doc.sections().len(), 2, "{kind} undo");
+        section.sel = Selection::caret(Pos { story: StoryRef::Body, path: doc4me_doc::Path::top(0), off: 4 });
+        run(&mut section, "text.delete", json!({}));
+        assert_eq!(section.doc.sections().len(), 1, "{kind} forward delete");
+        assert_eq!(paras(&section), vec![para("text", None)]);
+    }
 }
 
 #[test]

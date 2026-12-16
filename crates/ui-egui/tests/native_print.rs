@@ -106,6 +106,7 @@ fn print_settings_are_visible_in_a_narrow_window() {
         sender.send(Ok("queued".into())).unwrap();
         receiver
     }));
+    app.run("ui.printSettings", json!({"copies": 3})).unwrap();
     app.ui.backstage = true;
     app.ui.backstage_page = "print".into();
     let mut harness = egui_kittest::Harness::builder().with_size(egui::vec2(800.0, 700.0)).build_ui_state(
@@ -116,6 +117,8 @@ fn print_settings_are_visible_in_a_narrow_window() {
         app,
     );
     harness.run_steps(5);
+    assert_eq!(harness.state().ui.print.copies, 3, "the page follows native settings");
+    assert_eq!(harness.query_all(egui_kittest::kittest::By::new().role(egui::accesskit::Role::Slider)).count(), 0, "no duplicate copies slider");
     assert!(!harness.get_by_label("Refresh printers").accesskit_node().is_disabled());
     assert!(!harness.get_by_label("Grayscale").accesskit_node().is_disabled());
     harness.get_by_label("Grayscale").click();

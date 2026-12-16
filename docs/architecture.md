@@ -2,7 +2,7 @@
 
 **Earlier font/section-marker study · 2026-11-15 (Windows confirmed):** [Font/section-marker audit](readiness/latin-metrics-2026-11-15.md): prepared-font corpus page-count matches improve 187→189/220, with zenodo-095 and zenodo-149 newly matching and no page-count regression among previously passing documents. Full CI passes 6/6 (2,554 native tests; one existing ignored); prepared-font tests 83/83. ALSA development setup is repaired. Windows run 43727351543 confirms 190/220 page-count matches and 95.3% excluding deferred; no criteria, references, exclusions or deferred rows changed.
 
-> **Last reviewed:** 2026-11-16 · **Last updated:** 2026-11-16 · **Change:** added manual Windows x86 and x64 artifact workflows; latest official Windows run 43804632296, source `093eaba`, report `15584f5`: 93.4% overall / 95.3% without 22 deferred; page counts 199/220, boundaries 104/220. Criteria, corpus membership and exclusions unchanged.
+> **Last reviewed:** 2026-11-16 · **Last updated:** 2026-12-16 · **Change:** registered `chart-format` as a standalone L0 crate; latest official Windows run 43804632296, source `093eaba`, report `15584f5`: 93.4% overall / 95.3% without 22 deferred; page counts 199/220, boundaries 104/220. Criteria, corpus membership and exclusions unchanged.
 
 **Windows verification · 2026-11-16:** ผลทางการจาก [run 43804632296](https://github.com/veevie55/doc4me/actions/runs/43804632296), source `093eaba`, report `15584f5`: **93.4% รวม / 95.3% ไม่นับ 22 deferred**; pages **199/220**, boundaries **104/220**, open/round-trip/stability **220/220**. ไม่ผ่าน pagination 21 page-count และ 116 page-boundary rows; [รายการพร้อมผลวัดภาษาไทย](readiness/blockers-2026-11-14.th.md) และ [English](readiness/blockers-2026-11-14.md) ตรงกับ run นี้. เกณฑ์, deferred และ excluded คงเดิม; เป้าหมาย 100% ยังไม่ถึง.
 
@@ -21,6 +21,7 @@ winit or rfd.
 | Layer | Crate | Lines | Job |
 |---|---|---|---|
 | L0 | `geom` | 1.0k | Units (points, twips, EMU, inches, cm), rectangles, measurement parsing |
+| L0 standalone | `chart-format` | — | Chart appearance model and DrawingML formatting; no workspace dependencies |
 | L1 | `doc` | 20.5k | Document model: stories, paragraphs, runs, tables, sections, styles, numbering, fields, notes, comments, revisions, equations (OMML-shaped math tree, linear/LaTeX input); edit primitives; bidi |
 | L1 | `fonts` | 7.3k | Font database (bundled OFL + system fonts), metrics, outlines, shaping with HarfRust, Word font substitution (`word.rs`: Carlito ↔ Calibri, Caladea ↔ Cambria, Liberation ↔ Arial/Times/Courier), OpenType MATH |
 | L1 | `metafile` | 3.6k | Windows Metafile (WMF/EMF) parser to neutral paths and bitmap model |
@@ -75,6 +76,7 @@ winit or rfd.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-16 | minor | Registered `chart-format` as standalone L0 and tested the dependency rule. |
 | 2026-11-16 | minor | Windows run 43804632296, engine 093eaba, report 15584f5: 199/220 page counts (zenodo-067 and zenodo-115 newly match after the Overpass line and Garamond metrics), 104/220 boundaries, 93.4% overall / 95.3% without deferred; no newly failing row versus report 3fca7cd. Criteria, corpus, exclusions and deferred unchanged. |
 | 2026-11-16 | minor | Windows runs 43794297193 (engine 02a6aa9: 195/220 pages, govuk-068 and zenodo-091 newly match) and 43796305956 (engine df4f160, report 3fca7cd: 197/220 pages, 103/220 boundaries, zenodo-156 and govuk-043 newly match), 93.3% overall / 95.2% without deferred; no newly failing row in either. Criteria, corpus, exclusions and deferred unchanged. |
 | 2026-11-16 | minor | Windows run 43792165925, engine 6d4976c, report 5f362a3: 193/220 page counts (zenodo-082 newly matches after the Cambria Math line fix), 102/220 boundaries (zenodo-032/073/082 newly match), 93.2% overall / 95.1% without deferred; no newly failing row versus report 7e50321. Criteria, corpus, exclusions and deferred unchanged. |

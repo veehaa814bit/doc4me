@@ -85,6 +85,7 @@
         <File Id="NoticeTxt" Source="$(var.RootDir)\NOTICE" Name="NOTICE.txt" KeyPath="yes" />
         <File Id="LicenseUnicode" Source="$(var.RootDir)\LICENSE-UNICODE" Name="LICENSE-UNICODE.txt" />
         <File Id="OflSarabun" Source="$(var.RootDir)\assets\fonts\OFL-Sarabun.txt" />
+        <File Id="OflTHSarabunPSK" Source="$(var.RootDir)\assets\fonts\thai\licenses\THSarabunPSK-SIL-OFL-1.1.txt" Name="OFL-THSarabunPSK.txt" />
         <File Id="OflInter" Source="$(var.RootDir)\assets\fonts\OFL-Inter.txt" />
         <File Id="OflSourceSans3" Source="$(var.RootDir)\assets\fonts\OFL-SourceSans3.txt" />
         <File Id="OflSourceSerif4" Source="$(var.RootDir)\assets\fonts\OFL-SourceSerif4.txt" />

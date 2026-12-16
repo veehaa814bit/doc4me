@@ -141,23 +141,19 @@ impl State {
             self.refresh(discover);
         }
         ui.add_enabled_ui(!self.busy(), |ui| {
-            ui.horizontal(|ui| {
-                ui.label(&labels.printer);
-                egui::ComboBox::from_id_salt("doc4me_print_printer")
-                    .selected_text(if self.settings.printer.is_empty() { &labels.select_printer } else { &self.settings.printer })
-                    .show_ui(ui, |ui| {
-                        for printer in &self.printers {
-                            ui.selectable_value(&mut self.settings.printer, printer.name.clone(), &printer.name);
-                        }
-                    });
-                if ui.add_enabled(!self.discovering(), egui::Button::new(&labels.refresh)).clicked() {
-                    self.refresh(discover);
-                }
-            });
-            ui.horizontal(|ui| {
-                ui.label(&labels.copies);
-                ui.add(egui::Slider::new(&mut self.settings.copies, 1..=999));
-            });
+            ui.label(&labels.printer);
+            egui::ComboBox::from_id_salt("doc4me_print_printer")
+                .width(ui.available_width())
+                .selected_text(if self.settings.printer.is_empty() { &labels.select_printer } else { &self.settings.printer })
+                .show_ui(ui, |ui| {
+                    for printer in &self.printers {
+                        ui.selectable_value(&mut self.settings.printer, printer.name.clone(), &printer.name);
+                    }
+                });
+            if ui.add_enabled(!self.discovering(), egui::Button::new(&labels.refresh)).clicked() {
+                self.refresh(discover);
+            }
+            ui.label(&labels.duplex);
             egui::ComboBox::from_id_salt("doc4me_print_duplex")
                 .selected_text(match self.settings.duplex {
                     None => &labels.printer_default,
@@ -180,7 +176,6 @@ struct Labels {
     printer: String,
     select_printer: String,
     refresh: String,
-    copies: String,
     duplex: String,
     printer_default: String,
     one_sided: String,
@@ -208,7 +203,6 @@ pub fn show(state: &mut State, ui: &mut egui::Ui, discover: &Discover, translate
         printer: translate("Printer"),
         select_printer: translate("Select a printer"),
         refresh: translate("Refresh printers"),
-        copies: translate("Copies"),
         duplex: translate("Two-sided printing"),
         printer_default: translate("Printer default"),
         one_sided: translate("One-sided"),
@@ -216,7 +210,6 @@ pub fn show(state: &mut State, ui: &mut egui::Ui, discover: &Discover, translate
         short_edge: translate("Two-sided: short edge"),
         grayscale: translate("Grayscale"),
     };
-    ui.label(&labels.duplex);
     state.show(ui, discover, &labels);
     if let Some(message) = &state.message {
         ui.label(feedback(message, translate));

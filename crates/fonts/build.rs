@@ -50,9 +50,8 @@ fn main() {
     }
 }
 
-/// The Thai typefaces supplied in `assets/fonts/thai` are embedded by WebAssembly builds only.
-/// Keeping their list generated makes every font added to that directory part of both the web
-/// app and Pages builds without increasing native application binaries.
+/// WebAssembly builds embed every Thai typeface supplied in `assets/fonts/thai`. Native builds
+/// separately include the selected PSK faces in `fontdb.rs`.
 fn web_fonts() -> Result<String, String> {
     let wasm = std::env::var("CARGO_CFG_TARGET_ARCH").is_ok_and(|a| a == "wasm32");
     let manifest_dir = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap_or_default());

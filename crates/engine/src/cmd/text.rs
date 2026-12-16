@@ -729,7 +729,14 @@ fn backspace_inner(s: &mut Session, _: &Value) -> CmdResult {
     let prev_path = f.path.with_last(i - 1);
     match s.doc.block(f.story, &prev_path) {
         Some(Block::Para(prev)) => {
-            let a = Pos { story: f.story, path: prev_path, off: prev.len() };
+            let break_at_end = prev.text.ends_with(PAGE_BREAK);
+            let off = if break_at_end { prev.len().saturating_sub(PAGE_BREAK.len_utf8()) } else { prev.len() };
+            let a = Pos { story: f.story, path: prev_path, off };
+            if break_at_end {
+                s.sel = Selection { anchor: a, focus: f };
+                delete_selection(s)?;
+                return sel_result(s);
+            }
             // An empty paragraph before a non-empty one takes the latter's formatting (Word).
             if s.doc.settings.track_changes {
                 // Tracked: the paragraph mark above is marked deleted (or removed, when this
@@ -802,6 +809,15 @@ fn delete_inner(s: &mut Session, _: &Value) -> CmdResult {
         }
     }
     if f.off < para.len() {
+        let next = f.path.with_last(f.path.last().saturating_add(1));
+        if para.text.get(f.off..).is_some_and(|suffix| suffix.len() == PAGE_BREAK.len_utf8() && suffix.starts_with(PAGE_BREAK))
+            && matches!(s.doc.block(f.story, &next), Some(Block::Para(_)))
+        {
+            let b = Pos { story: f.story, path: next, off: 0 };
+            s.sel = Selection { anchor: f, focus: b };
+            delete_selection(s)?;
+            return sel_result(s);
+        }
         let b = Pos { off: para.next_boundary(f.off), ..f.clone() };
         s.sel = Selection { anchor: f, focus: b };
         delete_selection(s)?;

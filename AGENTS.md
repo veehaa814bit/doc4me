@@ -48,6 +48,11 @@ People trust Doc4Me with their writing; a crash loses their work. **This outrank
 ## Quality gates
 Before every commit: `cargo xtask ci` (fmt, clippy -D warnings, tests, assets, layers, wasm). Commit after every arc of work that builds, with a task id in the message (`M2.1: line spacing dialog`).
 
+## Disk safety for agent sessions
+- Before builds or commands likely to produce large output, check free space **and inodes** on the workspace, temporary directory, build target and tool-output storage filesystems. Leave at least 4 GiB free on each affected filesystem, or more when the expected operation needs it; check again during long builds and stop the session's own build before the reserve is exhausted.
+- Prefer targeted tests, bounded command output and a session-owned `CARGO_TARGET_DIR`; disable incremental compilation and debug information when appropriate. Remove only artifacts whose ownership and path are known, after their processes stop. Never clean shared caches, other sessions' files or broad directories.
+- These measures reduce risk but cannot guarantee space on a shared host: other processes and the agent runtime can consume storage independently. Report that limitation and stop large operations if safe headroom cannot be maintained.
+
 ## Typing behaves like Word
 Typing, Enter, Backspace, Tab, lists, AutoCorrect and AutoFormat follow Word's observed behaviour in [`docs/typing-parity.md`](docs/typing-parity.md), pinned by `crates/engine/src/tests_typing.rs` (keys go through the same commands as the keyboard). Change behaviour, doc and tests together; a typing fix lands with a test there. Compare headlessly (`ui_shot`); don't drive GUIs with keystrokes on the shared machine.
 

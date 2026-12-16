@@ -1,6 +1,6 @@
 # Localization parity with Microsoft Word
 
-> **Last reviewed:** 2026-11-16 · **Last updated:** 2026-11-16 · **Change:** minor (latest official Windows run 43804632296, source `093eaba`, report `15584f5`: 93.4% / 95.3% without 22 deferred; 220-document corpus, pages 199/220, boundaries 104/220, languages 95/95. Language key coverage does not measure translation quality.) · **Target:** Microsoft Word (Microsoft 365) for Windows
+> **Last reviewed:** 2026-11-16 · **Last updated:** 2026-12-16 · **Change:** Desktop embeds the four existing OFL TH SarabunPSK 2.0 faces and uses them when TH Sarabun New is unavailable. Windows readiness figures below are unchanged. · **Target:** Microsoft Word (Microsoft 365) for Windows
 
 Every culture row of the readiness catalog now has a registered interface catalog: 22 catalogs
 were added in November 2026 as AI-generated drafts (among them Hindi, Arabic, Korean, Persian, Urdu,
@@ -97,10 +97,11 @@ document and interface font, so Thai draws the same everywhere, shaped through H
 mark stacking (`layout::tests_complex::thai_is_drawn_with_the_bundled_sarabun_by_default`). Thai,
 Lao and Khmer lines wrap between dictionary words (ICU4X, `doc::cluster::dictionary_breaks`), and
 double-click, Ctrl+arrows and the word count use the same word boundaries; tone marks and ์ stay
-inside their word. TH Sarabun New and TH SarabunPSK are drawn with Sarabun when not
-installed, scaled to their letter height and set on their own advance widths, kerning and 1.331 em
-line spacing, so lines and pages break as with the real font (`fonts::thsarabun`, measured from
-the font files); the other Thai document fonts are drawn with Sarabun at its own size, and when an
+inside their word. Desktop includes the four TH SarabunPSK faces and uses them for TH Sarabun New
+when the requested font is unavailable; an installed or document-supplied TH Sarabun New takes
+precedence. Where neither family is available, Sarabun is scaled to their letter height and set
+on measured advance widths, kerning and 1.331 em line spacing (`fonts::thsarabun`); the other Thai
+document fonts are drawn with Sarabun at its own size, and when an
 opened document uses TH SarabunIT๙ and the computer doesn't have it, a notice says the
 document is shown with Sarabun (`cmd::file::unmatched_fonts`). Single line spacing follows Word
 for Windows (OS/2 win metrics plus external leading: Sarabun 1.853 em). Thai digits, ฿ and
@@ -147,6 +148,7 @@ allows); all other text is written from the meaning of the English. No Italian p
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-16 | minor | Desktop includes four TH SarabunPSK faces and substitutes them for an unavailable TH Sarabun New. |
 | 2026-11-16 | minor | Windows run 43804632296, engine 093eaba, report 15584f5: 199/220 page counts (zenodo-067 and zenodo-115 newly match after the Overpass line and Garamond metrics), 104/220 boundaries, 93.4% overall / 95.3% without deferred; no newly failing row versus report 3fca7cd. Criteria, corpus, exclusions and deferred unchanged. |
 | 2026-11-16 | minor | Windows runs 43794297193 (engine 02a6aa9: 195/220 pages, govuk-068 and zenodo-091 newly match) and 43796305956 (engine df4f160, report 3fca7cd: 197/220 pages, 103/220 boundaries, zenodo-156 and govuk-043 newly match), 93.3% overall / 95.2% without deferred; no newly failing row in either. Criteria, corpus, exclusions and deferred unchanged. |
 | 2026-11-16 | minor | Windows run 43792165925, engine 6d4976c, report 5f362a3: 193/220 page counts (zenodo-082 newly matches after the Cambria Math line fix), 102/220 boundaries (zenodo-032/073/082 newly match), 93.2% overall / 95.1% without deferred; no newly failing row versus report 7e50321. Criteria, corpus, exclusions and deferred unchanged. |

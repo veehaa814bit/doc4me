@@ -285,14 +285,21 @@ fn sarabun_lines_are_spaced_like_word_for_windows() {
     assert!((pl.lines[0].height - 16.0 * 1.853).abs() < 0.01, "{}", pl.lines[0].height);
 }
 
-/// TH Sarabun New and TH SarabunPSK (not installed here) are drawn with the bundled Sarabun at
-/// their own letter height, on their own widths and line spacing, so a page holds the same text as
-/// with the real font.
+/// TH Sarabun New and PSK use an available face without scaling, or the measured Sarabun fit
+/// when neither face is available.
 #[test]
-fn th_sarabun_new_keeps_its_size_widths_and_line_spacing_when_drawn_with_sarabun() {
+fn th_sarabun_uses_the_selected_faces_metrics() {
     for font in ["TH Sarabun New", "TH SarabunPSK"] {
         let l = lay(&doc_in(font, 16.0, "กขค ABC", |_| {}));
         let pl = para_layout(&l, 0);
+        let resolved = doc4me_fonts::word::resolve(font, false, false);
+        if resolved.face.family != "Sarabun" {
+            let actual = lay(&doc_in(&resolved.face.family, 16.0, "กขค ABC", |_| {}));
+            let actual = para_layout(&actual, 0);
+            assert_eq!(pl.clusters.iter().map(|c| c.adv).collect::<Vec<_>>(), actual.clusters.iter().map(|c| c.adv).collect::<Vec<_>>());
+            assert!(pl.styles.iter().all(|s| s.face.family == resolved.face.family && s.fit.is_none() && s.glyph_scale == 1.0));
+            continue;
+        }
         // hhea 844/-457 with a 30 gap, usWin 844/457: 1.331 em.
         assert!((pl.lines[0].height - 16.0 * 1.331).abs() < 0.01, "{font}: {}", pl.lines[0].height);
         // TH Sarabun New's advance widths (ems): ก ข ค, space, A B C.
@@ -325,15 +332,16 @@ fn th_sarabun_new_keeps_its_size_widths_and_line_spacing_when_drawn_with_sarabun
     assert_eq!(pl.glyphs[0].gid, st.face.glyph_for('1'));
     let l = lay(&doc_in("TH Sarabun New", 16.0, "12", |_| {}));
     let pl = para_layout(&l, 0);
-    assert!((pl.clusters[0].adv - 0.362 * 16.0).abs() < 0.001);
+    if doc4me_fonts::word::metric_fit("TH Sarabun New", false, false).is_some() {
+        assert!((pl.clusters[0].adv - 0.362 * 16.0).abs() < 0.001);
+    }
     // Fonts that resolve to themselves are left alone.
     let l = lay(&doc_in("Sarabun", 16.0, "ก", |_| {}));
     let st = &para_layout(&l, 0).styles[0];
     assert!(st.fit.is_none() && st.glyph_scale == 1.0);
 }
 
-/// Text in a chart or diagram set in TH Sarabun New (drawn with Sarabun) scales Thai and Latin
-/// letters apart and sets each letter on the original font's width, as a paragraph does.
+/// Text in a chart uses the selected TH Sarabun face or the measured Sarabun fallback.
 #[test]
 fn drawing_text_in_th_sarabun_is_sized_like_the_original() {
     let doc = doc_in("TH Sarabun New", 16.0, "x", |_| {});
@@ -347,16 +355,21 @@ fn drawing_text_in_th_sarabun_is_sized_like_the_original() {
         font: Some(font.into()),
     };
     let r = Rect::new(0.0, 0.0, 200.0, 30.0);
-    let fit = doc4me_fonts::word::metric_fit("TH Sarabun New", false, false).expect("a fit");
     let draws = display::text_glyphs(&doc, r, &item("TH Sarabun New"), 1.0, 1.0);
-    let sizes: Vec<f32> = draws.iter().filter_map(|d| if let Draw::Glyphs { size, .. } = d { Some(*size) } else { None }).collect();
-    assert_eq!(sizes.len(), 2, "a Latin run and a Thai run");
-    assert!((sizes[0] - 20.0 * fit.scale(false)).abs() < 1e-3 && (sizes[1] - 20.0 * fit.scale(true)).abs() < 1e-3, "{sizes:?}");
-    // The Thai run starts after the Latin letter's width in the original font.
-    let Some(Draw::Glyphs { glyphs, .. }) = draws.get(1) else { panic!("no Thai run") };
-    let want = fit.advance('A').expect("A") * 20.0;
-    // (the letter is centred in its own width, so it may sit a little either side of the start)
-    assert!(glyphs.first().is_some_and(|g| (g.1 - want).abs() < 1.0), "{glyphs:?} after {want}");
+    if let Some(fit) = doc4me_fonts::word::metric_fit("TH Sarabun New", false, false) {
+        let sizes: Vec<f32> = draws.iter().filter_map(|d| if let Draw::Glyphs { size, .. } = d { Some(*size) } else { None }).collect();
+        assert_eq!(sizes.len(), 2, "a Latin run and a Thai run");
+        assert!((sizes[0] - 20.0 * fit.scale(false)).abs() < 1e-3 && (sizes[1] - 20.0 * fit.scale(true)).abs() < 1e-3, "{sizes:?}");
+        let Some(Draw::Glyphs { glyphs, .. }) = draws.get(1) else { panic!("no Thai run") };
+        let want = fit.advance('A').expect("A") * 20.0;
+        assert!(glyphs.first().is_some_and(|g| (g.1 - want).abs() < 1.0), "{glyphs:?} after {want}");
+    } else {
+        let resolved = doc4me_fonts::word::resolve("TH Sarabun New", false, false);
+        assert!(!draws.is_empty());
+        assert!(
+            draws.iter().all(|d| matches!(d, Draw::Glyphs { face, size, .. } if face.family == resolved.face.family && (*size - 20.0).abs() < 1e-3))
+        );
+    }
     // Any other font stays one run at its own size.
     let draws = display::text_glyphs(&doc, r, &item("Sarabun"), 1.0, 1.0);
     assert!(draws.iter().all(|d| matches!(d, Draw::Glyphs { size, .. } if (*size - 20.0).abs() < 1e-3)));

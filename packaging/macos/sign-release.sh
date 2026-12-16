@@ -111,6 +111,8 @@ prefix = f"{destination.name}/"
 expected_names = {
     "doc4me-cli", "README.md", "LICENSE", "LICENSE-MIT", "LICENSE-APACHE",
     "LICENSE-UNICODE", "COPYRIGHT", "NOTICE",
+    "DIP-SIPA-Font-Computer-Program-License.txt", "GPL-2.0.txt",
+    "THSarabunNew-GPL-2.0-font-exception.txt", "THSarabunPSK-SIL-OFL-1.1.txt",
 }
 names = set()
 with ZipFile(sys.argv[1]) as archive:

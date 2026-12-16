@@ -273,10 +273,8 @@ fn write(doc: &Document, lay: &DocLayout, opts: &PdfOptions, pages: &[usize], ou
         links: Vec::new(),
         bookmarks: std::cell::OnceCell::new(),
     };
-    if !impose {
-        if let Some(o) = ex.outline(pages) {
-            pdf.set_outline(o);
-        }
+    if !impose && let Some(o) = ex.outline(pages) {
+        pdf.set_outline(o);
     }
     if impose {
         let sheets = booklet_sheets(pages, doc.settings.book_fold_sheets);

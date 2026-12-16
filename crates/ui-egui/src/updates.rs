@@ -106,10 +106,13 @@ pub fn tick(app: &mut WordApp) {
         app.ui.update_asked = true;
         app.dialog = Some(crate::dialogs::Dialog::UpdatePermission);
     }
-    if available(app) && app.ui.check_updates && app.ui.update_asked && app.ui.update_checked_on != today() {
-        if let Err(e) = start(app, false) {
-            log::debug!("couldn't check for Doc4Me updates: {e}");
-        }
+    if available(app)
+        && app.ui.check_updates
+        && app.ui.update_asked
+        && app.ui.update_checked_on != today()
+        && let Err(e) = start(app, false)
+    {
+        log::debug!("couldn't check for Doc4Me updates: {e}");
     }
     let Some(answer) = app.updates.pending.as_ref().and_then(crate::net::Pending::poll) else { return };
     app.updates.pending = None;

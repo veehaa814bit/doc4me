@@ -537,6 +537,9 @@ impl Document {
             tail.props = ParaProps::default();
             let pa = self.para_mut(a.story, &a.path)?;
             let keep_props = pa.props.clone();
+            // Deleting the paragraph mark removes its section break; the joined paragraph
+            // belongs to the section ending on the tail, if any.
+            pa.section = None;
             pa.append(tail);
             pa.props = keep_props;
             return Ok(a);
@@ -1006,6 +1009,19 @@ mod tests {
         let at = d.delete_range(&Pos::body(0, 5), &Pos::body(1, 0)).unwrap();
         assert_eq!(at, Pos::body(0, 5));
         assert_eq!(d.plain_text(StoryRef::Body), "Hello world");
+    }
+
+    #[test]
+    fn joining_across_section_break_keeps_the_following_section() {
+        let mut d = doc(&["first", "second", "third"]);
+        let first = crate::section::SectionProps { page_w: 400.0, ..Default::default() };
+        let second = crate::section::SectionProps { page_w: 500.0, ..Default::default() };
+        d.para_mut(StoryRef::Body, &Path::top(0)).unwrap().section = Some(Box::new(first));
+        d.para_mut(StoryRef::Body, &Path::top(1)).unwrap().section = Some(Box::new(second));
+        d.delete_range(&Pos::body(0, 5), &Pos::body(1, 0)).unwrap();
+        assert_eq!(d.plain_text(StoryRef::Body), "firstsecond\nthird");
+        assert_eq!(d.sections().len(), 2);
+        assert_eq!(d.para(StoryRef::Body, &Path::top(0)).unwrap().section.as_ref().unwrap().page_w, 500.0);
     }
 
     #[test]

@@ -538,7 +538,7 @@ pub fn check_grammar_in_with(text: &str, lang: ProofLang, rules: &GrammarRules) 
 /// Classify their stable message prefixes here so Writing Style settings still apply.
 fn grammar_rule_enabled(issue: &Issue, rules: &GrammarRules) -> bool {
     let m = issue.message.as_str();
-    let category = match issue.lang {
+    match issue.lang {
         ProofLang::Hr if m.starts_with("Ponovljena riječ") => rules.repeated,
         ProofLang::Hr if m.starts_with("Dvostruki razmak") => rules.spacing,
         ProofLang::Hr if m.starts_with("Rečenica treba") => rules.capitalization,
@@ -566,8 +566,7 @@ fn grammar_rule_enabled(issue: &Issue, rules: &GrammarRules) -> bool {
         ProofLang::Cs if m.starts_with("Dvojitá mezera") => rules.spacing,
         ProofLang::Cs => rules.punctuation,
         _ => true,
-    };
-    category
+    }
 }
 
 /// Spelling and grammar issues in a paragraph whose text is in several languages, in order.
