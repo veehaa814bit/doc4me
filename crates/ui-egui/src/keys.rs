@@ -842,6 +842,82 @@ mod tests {
     use super::*;
 
     #[test]
+    fn ctrl_c_and_ctrl_v_transfer_a_single_selected_shape_between_documents() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+
+        use doc4me_engine::clip_transfer::{ExportOptions, SystemClip};
+
+        let contents = Rc::new(RefCell::new(None::<SystemClip>));
+        let services = || {
+            let (put, get) = (contents.clone(), contents.clone());
+            crate::Services {
+                system_clipboard: Some(crate::system_clipboard::SystemClipboard {
+                    formats: ExportOptions::default(),
+                    set: Box::new(move |clip| {
+                        *put.borrow_mut() = Some(clip.clone());
+                        Ok(())
+                    }),
+                    get: Box::new(move || crate::system_clipboard::RichClipboard {
+                        html: get.borrow().as_ref().map(|clip| clip.html.clone()),
+                        rtf: None,
+                    }),
+                }),
+                ..Default::default()
+            }
+        };
+
+        let mut source = crate::WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::new()), services());
+        source.run("insert.shape", json!({"kind": "star", "fill": "C00000", "width": 72.0, "height": 48.0})).unwrap();
+        source.run("select.objects", json!({"index": 0})).unwrap();
+        source
+            .run("shape.format", json!({"fill": "13579B", "line": "2468AC", "lineWidth": 2.5, "rotation": 15.0, "alt": "A star", "title": "Star"}))
+            .unwrap();
+        source.run("select.objects", json!({"index": 0})).unwrap();
+        let ctrl = Modifiers { ctrl: true, command: true, ..Default::default() };
+        assert!(dispatch(&mut source, Key::C, ctrl), "Ctrl+C resolves to Copy");
+
+        let expected = source
+            .session
+            .clipboard
+            .as_ref()
+            .unwrap()
+            .blocks
+            .iter()
+            .filter_map(doc4me_doc::Block::as_para)
+            .flat_map(|p| &p.objects)
+            .find(|o| matches!(o, doc4me_doc::InlineObject::Shape { .. }))
+            .unwrap()
+            .clone();
+        assert!(contents.borrow().as_ref().is_some_and(|clip| clip.html.contains(doc4me_engine::clip_transfer::MARKER)));
+
+        let mut target = crate::WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::new()), services());
+        assert!(dispatch(&mut target, Key::V, ctrl), "Ctrl+V resolves to Paste");
+        let pasted = target
+            .session
+            .doc
+            .body
+            .iter()
+            .filter_map(|b| b.as_para())
+            .flat_map(|p| &p.objects)
+            .find(|o| matches!(o, doc4me_doc::InlineObject::Shape { .. }))
+            .unwrap();
+        let (doc4me_doc::InlineObject::Shape { float: expected_float, .. }, doc4me_doc::InlineObject::Shape { float: pasted_float, .. }) =
+            (&expected, pasted)
+        else {
+            panic!("Ctrl+V inserts the selected shape")
+        };
+        for (expected, pasted) in expected_float.effect.iter().zip(pasted_float.effect) {
+            assert!((expected - pasted).abs() < 0.0001, "derived effect extent differs by less than one EMU: {expected} vs {pasted}");
+        }
+        let mut normalized = expected.clone();
+        if let doc4me_doc::InlineObject::Shape { float, .. } = &mut normalized {
+            float.effect = pasted_float.effect;
+        }
+        assert_eq!(pasted, &normalized, "the shortcut round trip preserves all persisted shape properties");
+    }
+
+    #[test]
     fn shift_enter_dispatches_the_manual_line_break_command() {
         let mut app = crate::WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::new()), crate::Services::default());
         let modifiers = Modifiers { shift: true, ..Default::default() };

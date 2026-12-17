@@ -95,6 +95,126 @@ fn every_kind_of_object_reaches_another_doc4me_window_editable() {
 }
 
 #[test]
+fn one_selected_shape_copies_and_pastes_with_all_its_properties() {
+    let mut source = Session::new(Document::new());
+    run(&mut source, "insert.shape", json!({"kind": "star", "fill": "C00000", "width": 72.0, "height": 48.0}));
+    run(&mut source, "select.objects", json!({"index": 0}));
+    run(
+        &mut source,
+        "shape.format",
+        json!({"fill": "13579B", "line": "2468AC", "lineWidth": 2.5, "width": 72.0, "height": 48.0, "rotation": 15.0, "alt": "A star", "title": "Star", "decorative": false}),
+    );
+    run(&mut source, "select.objects", json!({"index": 0}));
+    assert_eq!(crate::cmd::objects::picked_objects(&source).len(), 1);
+
+    let copied = run(&mut source, "edit.copy", json!({}));
+    assert_eq!(copied["copied"], true, "Copy must handle one selected drawing");
+    let fragment = source.clipboard.as_ref().unwrap();
+    let expected =
+        fragment.blocks.iter().filter_map(Block::as_para).flat_map(|p| &p.objects).find(|o| matches!(o, InlineObject::Shape { .. })).unwrap().clone();
+    let original =
+        source.doc.body.iter().filter_map(|b| b.as_para()).flat_map(|p| &p.objects).find(|o| matches!(o, InlineObject::Shape { .. })).unwrap();
+    assert_eq!(original, &expected, "the Copy command keeps the selected drawing unchanged");
+
+    run(&mut source, "caret.docEnd", json!({}));
+    run(&mut source, "edit.paste", json!({}));
+    let same_document = source
+        .doc
+        .body
+        .iter()
+        .filter_map(|b| b.as_para())
+        .flat_map(|p| &p.objects)
+        .filter(|o| matches!(o, InlineObject::Shape { .. }))
+        .nth(1)
+        .unwrap();
+    assert_eq!(same_document, &expected, "an in-document paste uses the exact fragment");
+
+    let clip = clip_transfer::export(&mut source, ExportOptions { rtf: true, png: true }).unwrap();
+
+    let mut target = Session::new(Document::new());
+    run(&mut target, "edit.paste", json!({"text": clip.text, "html": clip.html}));
+    let pasted =
+        target.doc.body.iter().filter_map(|b| b.as_para()).flat_map(|p| &p.objects).find(|o| matches!(o, InlineObject::Shape { .. })).unwrap();
+    let (InlineObject::Shape { float: expected_float, .. }, InlineObject::Shape { float: pasted_float, .. }) = (&expected, pasted) else {
+        panic!("the selected shape survives cross-document paste")
+    };
+    for (expected, pasted) in expected_float.effect.iter().zip(pasted_float.effect) {
+        assert!((expected - pasted).abs() < 0.0001, "derived effect extent differs by less than one EMU: {expected} vs {pasted}");
+    }
+    let mut normalized = expected.clone();
+    if let InlineObject::Shape { float, .. } = &mut normalized {
+        float.effect = pasted_float.effect;
+    }
+    assert_eq!(pasted, &normalized, "all persisted shape properties survive the DOCX clipboard round trip");
+}
+
+#[test]
+fn one_selected_text_box_copies_its_story_and_formatting() {
+    let mut source = Session::new(Document::new());
+    run(&mut source, "insert.textBox", json!({"text": "boxed text"}));
+    let story = source
+        .doc
+        .body
+        .iter()
+        .filter_map(|b| b.as_para())
+        .flat_map(|p| &p.objects)
+        .find_map(|o| match o {
+            InlineObject::Shape { story: Some(id), .. } => Some(*id),
+            _ => None,
+        })
+        .unwrap();
+    let part = StoryRef::Part(story);
+    let path = doc4me_doc::Path::top(0);
+    source.sel = crate::Selection {
+        anchor: doc4me_doc::Pos { story: part, path: path.clone(), off: 0 },
+        focus: doc4me_doc::Pos { story: part, path, off: source.doc.plain_text(part).len() },
+    };
+    run(&mut source, "format.bold", json!({}));
+    run(&mut source, "select.objects", json!({"index": 0}));
+
+    let copied = run(&mut source, "edit.copy", json!({}));
+    assert_eq!(copied["copied"], true, "Copy must handle one selected text box");
+    let clip = clip_transfer::export(&mut source, ExportOptions::default()).unwrap();
+    let mut target = Session::new(Document::new());
+    run(&mut target, "edit.paste", json!({"text": clip.text, "html": clip.html}));
+
+    let target_story = target
+        .doc
+        .body
+        .iter()
+        .filter_map(|b| b.as_para())
+        .flat_map(|p| &p.objects)
+        .find_map(|o| match o {
+            InlineObject::Shape { story: Some(id), .. } => Some(*id),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(target.doc.plain_text(StoryRef::Part(target_story)), "boxed text");
+    let target_para = target.doc.para(StoryRef::Part(target_story), &doc4me_doc::Path::top(0)).unwrap();
+    assert_eq!(target_para.props_of_char(0).bold, Some(true), "text box character formatting survives");
+}
+
+#[test]
+fn cut_removes_one_selected_drawing_after_copying_it() {
+    let mut s = Session::new(Document::new());
+    run(&mut s, "insert.shape", json!({"kind": "star"}));
+    run(&mut s, "caret.docEnd", json!({}));
+    run(&mut s, "insert.shape", json!({"kind": "heart"}));
+    run(&mut s, "select.objects", json!({"index": 0}));
+    assert_eq!(crate::cmd::objects::picked_objects(&s).len(), 1);
+
+    let cut = run(&mut s, "edit.cut", json!({}));
+    assert_eq!(cut["copied"], true);
+    let remaining = kinds(&s.doc);
+    assert_eq!(remaining, vec!["shape"], "only the picked drawing is removed");
+    let copied = s.clipboard.as_ref().unwrap();
+    assert_eq!(
+        copied.blocks.iter().filter_map(Block::as_para).flat_map(|p| &p.objects).filter(|o| matches!(o, InlineObject::Shape { .. })).count(),
+        1
+    );
+}
+
+#[test]
 fn text_boxes_wordart_and_tables_keep_their_text_and_formatting_across_windows() {
     let mut s = Session::new(Document::from_text("ก่อน before"));
     run(&mut s, "select.all", json!({}));
