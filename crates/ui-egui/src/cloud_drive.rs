@@ -10,7 +10,7 @@ pub enum CloudProvider {
 }
 
 pub fn google_drive_scope(write_access: bool) -> &'static str {
-    if write_access { "https://www.googleapis.com/auth/drive" } else { "https://www.googleapis.com/auth/drive.file" }
+    if write_access { "https://www.googleapis.com/auth/drive" } else { "https://www.googleapis.com/auth/drive.readonly" }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -106,7 +106,7 @@ mod tests {
 
     #[test]
     fn google_drive_scopes_for_opening_and_saving() {
-        assert_eq!(google_drive_scope(false), "https://www.googleapis.com/auth/drive.file");
+        assert_eq!(google_drive_scope(false), "https://www.googleapis.com/auth/drive.readonly");
         assert_eq!(google_drive_scope(true), "https://www.googleapis.com/auth/drive");
     }
 }

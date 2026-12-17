@@ -128,7 +128,7 @@ fn curl_config(req: &FetchRequest) -> Result<CurlConfig, String> {
     }
     config.push_str("max-redirs = 5\nproto = \"=https\"\nproto-redir = \"=https\"\nconnect-timeout = 20\nmax-time = ");
     config.push_str(MAX_SECONDS);
-    config.push_str("\n");
+    config.push('\n');
     config.push_str(&format!("max-filesize = {}\n", req.max_bytes));
     config.push_str(&format!("user-agent = {}\n", curl_quoted(&user_agent)));
     config.push_str(&format!("url = {}\n", curl_quoted(&req.url)));

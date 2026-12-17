@@ -17,8 +17,13 @@ mod read;
 mod smart_art;
 mod units;
 mod wordml2003;
+mod wordml2003_write;
 mod write;
 mod xml;
+
+pub(crate) fn normalized_durable_id(value: &str) -> Option<String> {
+    (value.len() == 8 && value.bytes().all(|byte| byte.is_ascii_hexdigit())).then(|| value.to_ascii_uppercase())
+}
 
 pub use chart_spec::{chart_items, chart_xml};
 pub use crypt::{
@@ -28,6 +33,7 @@ pub use crypt::{
 pub use flat::{XmlKind, sniff_xml, write as write_flat};
 pub use read::read;
 pub use smart_art::smart_art_items;
+pub use wordml2003_write::write as write_wordml2003;
 pub use write::{EmbedFont, write, write_as, write_as_embedding};
 
 /// Largest `.xml` file read as a Word XML document.

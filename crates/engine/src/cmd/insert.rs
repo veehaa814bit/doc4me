@@ -685,8 +685,9 @@ fn remove_bookmark(s: &mut Session, name: &str) -> Result<bool, CmdError> {
 
 fn hf_part(s: &mut Session, header: bool) -> u32 {
     let block = s.sel.focus.path.0.first().copied().unwrap_or(0) as usize;
-    let sect = s.doc.section_mut(block).clone();
-    let existing = if header { sect.headers.default } else { sect.footers.default };
+    let sections = s.doc.sections();
+    let sect = sections.iter().find(|(end, _)| block <= *end).or_else(|| sections.last()).map(|(_, section)| *section);
+    let existing = sect.and_then(|section| if header { section.headers.default } else { section.footers.default });
     if let Some(id) = existing.filter(|id| s.doc.parts.contains_key(id)) {
         return id;
     }
@@ -859,10 +860,10 @@ fn page_number(s: &mut Session, v: &Value) -> CmdResult {
         _ => Align::Center,
     };
     let x_of_y = p::str(v, "format").is_some_and(|f| f.contains("of"));
-    // With AutoFormat on, the page numbers show Thai digits.
-    super::format::auto_thai_page_numbers(s);
     let field = InlineObject::Field { instr: "PAGE".into(), result: "1".into(), locked: false, code: false, form: None };
     if position == "current" {
+        // With AutoFormat on, the page numbers show Thai digits.
+        super::format::auto_thai_page_numbers(s);
         let props = s.typing_props();
         let at = delete_selection(s)?;
         let end = s.doc.insert_object(&at, field, &props)?;
@@ -885,14 +886,8 @@ fn page_number(s: &mut Session, v: &Value) -> CmdResult {
                 [false, true]
                     .into_iter()
                     .any(|x_of_y| {
-                        page_number_paragraph(style, align, x_of_y, &numpages).is_ok_and(|mut sample| {
-                            if sample.objects.len() != existing.objects.len() {
-                                return false;
-                            }
-                            sample.mark = existing.mark.clone();
-                            copy_page_number_results(&mut sample, existing);
-                            *existing == sample
-                        })
+                        page_number_paragraph(style, align, x_of_y, &numpages)
+                            .is_ok_and(|mut sample| matches_generated_page_number(&mut sample, existing))
                     })
                     .then_some((i, existing))
             })
@@ -901,15 +896,21 @@ fn page_number(s: &mut Session, v: &Value) -> CmdResult {
             && !story_has_page_field(&s.doc, story, Some(i))
         {
             para.mark = existing.mark.clone();
+            para.rev = existing.rev;
             copy_page_number_results(&mut para, existing);
-            let replacement = para_block(para);
-            if s.doc.story(story).and_then(|blocks| blocks.get(i)) != Some(&replacement) {
+            if !matches_generated_page_number(&mut para, existing) {
+                // Only change the section numbering when replacing an existing generated number.
+                super::format::auto_thai_page_numbers(s);
                 let block = s.doc.story_mut(story)?.get_mut(i).ok_or_else(|| CmdError::Failed("page-number paragraph is missing".into()))?;
-                *block = replacement;
+                *block = para_block(para);
             }
         }
         return Ok(json!({"story": id}));
     }
+    // With AutoFormat on, the page numbers show Thai digits. Do this only when adding a number or
+    // changing one already generated here; a command that merely finds an existing user field
+    // or repeats the same generated number is a true no-op.
+    super::format::auto_thai_page_numbers(s);
     let blocks = s.doc.story_mut(story)?;
     if let [block] = blocks.as_slice()
         && let Block::Para(existing) = &**block
@@ -987,6 +988,42 @@ fn copy_page_number_results(to: &mut Paragraph, from: &Paragraph) {
     }
 }
 
+/// Compare a reopened page-number paragraph without treating derived complex-script properties
+/// or edit revision counters as user formatting. DOCX writing makes inherited complex-script
+/// properties explicit, and reading a field advances the paragraph's internal revision counter.
+fn matches_generated_page_number(sample: &mut Paragraph, existing: &Paragraph) -> bool {
+    if sample.objects.len() != existing.objects.len() {
+        return false;
+    }
+    sample.mark = existing.mark.clone();
+    sample.rev = existing.rev;
+    copy_page_number_results(sample, existing);
+    let normalize = |para: &mut Paragraph| {
+        let canonicalize = |props: &mut CharProps| {
+            if props.font_cs == props.font {
+                props.font_cs = None;
+            }
+            if props.size_cs == props.size {
+                props.size_cs = None;
+            }
+            if props.bold_cs == props.bold {
+                props.bold_cs = None;
+            }
+            if props.italic_cs == props.italic {
+                props.italic_cs = None;
+            }
+        };
+        canonicalize(&mut para.mark);
+        for run in &mut para.runs {
+            canonicalize(&mut run.props);
+        }
+    };
+    let mut existing = existing.clone();
+    normalize(sample);
+    normalize(&mut existing);
+    existing == *sample
+}
+
 /// Width of a framed page number: enough for any ordinary page number.
 const PAGE_NUMBER_FRAME_W: f32 = 72.0;
 
@@ -1027,8 +1064,9 @@ pub fn page_number_section(s: &mut Session) -> doc4me_doc::section::SectionProps
 
 /// Get or create the default header or footer of the specified section.
 fn hf_part_at(s: &mut Session, block: usize, header: bool) -> u32 {
-    let section = s.doc.section_mut(block).clone();
-    let existing = if header { section.headers.default } else { section.footers.default };
+    let sections = s.doc.sections();
+    let section = sections.iter().find(|(end, _)| block <= *end).or_else(|| sections.last()).map(|(_, section)| *section);
+    let existing = section.and_then(|section| if header { section.headers.default } else { section.footers.default });
     if let Some(id) = existing.filter(|id| s.doc.parts.contains_key(id)) {
         return id;
     }

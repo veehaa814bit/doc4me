@@ -50,8 +50,9 @@ fn main() {
     }
 }
 
-/// WebAssembly builds embed every Thai typeface supplied in `assets/fonts/thai`. Native builds
-/// separately include the selected PSK faces in `fontdb.rs`.
+/// WebAssembly builds embed every Thai typeface supplied in `assets/fonts/thai`, including the
+/// four TH SarabunPSK faces and the four TH Sarabun New 1.35 faces. Native builds select the
+/// bundled families in `fontdb.rs`.
 fn web_fonts() -> Result<String, String> {
     let wasm = std::env::var("CARGO_CFG_TARGET_ARCH").is_ok_and(|a| a == "wasm32");
     let manifest_dir = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap_or_default());

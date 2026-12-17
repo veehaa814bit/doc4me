@@ -295,10 +295,10 @@ pub fn canvas_events(app: &mut WordApp, ctx: &egui::Context) {
                 egui::Event::Key { key: Key::End, pressed: true, modifiers, .. } if modifiers.is_none() => {
                     crate::canvas::go_to_read_page(app, usize::MAX)
                 }
-                egui::Event::Key { key, pressed: true, modifiers, .. } if modifiers.is_none() && digit(*key).is_some() => {
-                    if app.canvas.read_goto.len() < 6 {
-                        app.canvas.read_goto.extend(digit(*key));
-                    }
+                egui::Event::Key { key, pressed: true, modifiers, .. }
+                    if modifiers.is_none() && digit(*key).is_some() && app.canvas.read_goto.len() < 6 =>
+                {
+                    app.canvas.read_goto.extend(digit(*key));
                 }
                 egui::Event::Key { key: Key::Backspace, pressed: true, .. } => {
                     app.canvas.read_goto.pop();
@@ -341,6 +341,18 @@ pub fn canvas_events(app: &mut WordApp, ctx: &egui::Context) {
             egui::Event::WindowFocused(false) => app.canvas.alt_code.clear(),
             _ => {}
         }
+        // With NumLock off, Windows reports physical Numpad5 as logical Clear. egui-winit maps
+        // that uncommon pair to (logical Num0, physical Num5); Alt+that pair selects the table.
+        // Check before Alt-code input, which also uses Alt plus keypad digits.
+        if let egui::Event::Key { key: Key::Num0, physical_key: Some(Key::Num5), pressed: true, modifiers, .. } = &e
+            && modifiers.alt
+            && !modifiers.ctrl
+            && !modifiers.command
+            && !modifiers.shift
+        {
+            let _ = app.run("table.selectTable", json!({}));
+            continue;
+        }
         if alt_codes && app.session.math.is_none() && alt_code_event(app, &e) {
             continue;
         }
@@ -370,17 +382,6 @@ pub fn canvas_events(app: &mut WordApp, ctx: &egui::Context) {
             && app.session.view.mode == doc4me_layout::ViewMode::Outline
         {
             let _ = app.run("outline.showFormatting", json!({}));
-            continue;
-        }
-        // With NumLock off, Windows reports physical Numpad5 as logical Clear. egui-winit maps
-        // that uncommon pair to (logical Num0, physical Num5); Alt+that pair selects the table.
-        if let egui::Event::Key { key: Key::Num0, physical_key: Some(Key::Num5), pressed: true, modifiers, .. } = &e
-            && modifiers.alt
-            && !modifiers.ctrl
-            && !modifiers.command
-            && !modifiers.shift
-        {
-            let _ = app.run("table.selectTable", json!({}));
             continue;
         }
         // Word's Alt+Shift+F12 selects the options button on a Table of Contents content

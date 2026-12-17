@@ -430,7 +430,7 @@ fn picture(app: &mut WordApp, ui: &mut Ui) {
                 let mut value = crop[index] * 100.0;
                 ui.horizontal(|ui| {
                     ui.label(tl!(label));
-                    if ui.add(egui::DragValue::new(&mut value).range(0.0..=45.0).suffix("%")).changed() {
+                    if ui.add(egui::DragValue::new(&mut value).range(0.0..=45.0).clamp_existing_to_range(false).suffix("%")).changed() {
                         let mut values = crop;
                         values[index] = (value / 100.0).clamp(0.0, 0.45);
                         let _ = app.run("picture.crop", json!({"left": values[0], "top": values[1], "right": values[2], "bottom": values[3]}));
@@ -483,7 +483,7 @@ fn chart(app: &mut WordApp, ui: &mut Ui) {
                 let mut value = initial;
                 ui.horizontal(|ui| {
                     ui.label(tl!(label));
-                    if ui.add(egui::DragValue::new(&mut value).range(24.0..=2000.0).suffix(" pt")).changed() {
+                    if ui.add(egui::DragValue::new(&mut value).range(24.0..=2000.0).clamp_existing_to_range(false).suffix(" pt")).changed() {
                         let _ = app.run("picture.size", json!({key: value, "lockAspect": false}));
                     }
                 });

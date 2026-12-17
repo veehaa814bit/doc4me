@@ -255,7 +255,7 @@ pub fn define_bullet(s: &mut Session, v: &Value) -> CmdResult {
 
     let numbering = std::sync::Arc::make_mut(&mut s.doc.numbering);
     let abstract_id = numbering.abstracts.iter().map(|a| a.id.saturating_add(1)).max().unwrap_or(0);
-    numbering.abstracts.push(AbstractNum { id: abstract_id, name: None, levels });
+    numbering.abstracts.push(AbstractNum { id: abstract_id, name: None, levels, ..Default::default() });
     let num_id = numbering.nums.iter().map(|n| n.id.saturating_add(1)).max().unwrap_or(1).max(1);
     numbering.nums.push(Num { id: num_id, abstract_id, ..Default::default() });
 
@@ -319,7 +319,7 @@ fn define(s: &mut Session, v: &Value) -> CmdResult {
                 l.format = super::format::auto_num_format(s, l.format);
             }
             let aid = s.doc.numbering.abstracts.iter().map(|a| a.id.saturating_add(1)).max().unwrap_or(0);
-            std::sync::Arc::make_mut(&mut s.doc.numbering).abstracts.push(AbstractNum { id: aid, name, levels });
+            std::sync::Arc::make_mut(&mut s.doc.numbering).abstracts.push(AbstractNum { id: aid, name, levels, ..Default::default() });
             let nid = s.doc.numbering.nums.iter().map(|n| n.id.saturating_add(1)).max().unwrap_or(1).max(1);
             std::sync::Arc::make_mut(&mut s.doc.numbering).nums.push(Num { id: nid, abstract_id: aid, ..Default::default() });
             nid

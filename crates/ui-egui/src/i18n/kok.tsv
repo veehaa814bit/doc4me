@@ -3046,3 +3046,292 @@
 	Web	वेब
 	XML	XML
 	The interface can't draw {language} correctly yet: letters that join or change order, and right-to-left text, may look wrong. Use it anyway?	इंटरफेस अजून {language} बरोबर दाखोवंक शकना: जोडटा वा क्रम बदलता अशीं अक्षरां आनी उजव्यान दाव्यान बरयल्लो मजकूर चुकीचो दिसूं येता. तरी वापरूंक जाय?
+
+# English fallback entries: replace with native translations in a future localization pass.
+	1 font not installed	1 font not installed
+	A booklet is printed on landscape sheets with two pages side by side, then folded.	A booklet is printed on landscape sheets with two pages side by side, then folded.
+	Add Space After Paragraph	Add Space After Paragraph
+	Applies to new blank documents. Open documents and templates keep their own fonts.	Applies to new blank documents. Open documents and templates keep their own fonts.
+	Black arrow	Black arrow
+	Book fold	Book fold
+	Bookmarks	Bookmarks
+	Bottom edge	Bottom edge
+	Bring in Front of Text	Bring in Front of Text
+	Bring to Front	Bring to Front
+	Browse Google Drive…	Browse Google Drive…
+	Browse OneDrive…	Browse OneDrive…
+	Bullet character	Bullet character
+	Caption label	Caption label
+	Cat	Cat
+	Centred across the page.	Centred across the page.
+	Changes only the arrow. The pointers for typing text, links and resizing stay the system's.	Changes only the arrow. The pointers for typing text, links and resizing stay the system's.
+	Check Automatically	Check Automatically
+	Check for Updates	Check for Updates
+	Check for updates automatically?	Check for updates automatically?
+	Check for updates when Doc4Me starts	Check for updates when Doc4Me starts
+	Check for\nUpdates	Check for\nUpdates
+	Check the internet connection, then try again from Help › Check for Updates.	Check the internet connection, then try again from Help › Check for Updates.
+	Checking for updates…	Checking for updates…
+	Chick	Chick
+	Choose a document to open	Choose a document to open
+	Clear all	Clear all
+	Comes with Windows; not offered on its own	Comes with Windows; not offered on its own
+	Complex-script font:	Complex-script font:
+	Complex-script language:	Complex-script language:
+	Complex-script size:	Complex-script size:
+	Complex-script style:	Complex-script style:
+	Connecting to cloud storage…	Connecting to cloud storage…
+	Contents	Contents
+	Continue Numbering	Continue Numbering
+	Continue without restoring	Continue without restoring
+	Corner Radius	Corner Radius
+	Couldn't check for updates	Couldn't check for updates
+	Couldn't save {name} to cloud storage: {error}	Couldn't save {name} to cloud storage: {error}
+	Couldn't save {name}, so it is still open and nothing was lost: {error}	Couldn't save {name}, so it is still open and nothing was lost: {error}
+	Default font:	Default font:
+	Different first page	Different first page
+	Discard recovery copy	Discard recovery copy
+	Discard the recovery copy of {name}?	Discard the recovery copy of {name}?
+	Distance:	Distance:
+	Doc4Me can ask GitHub once a day when it starts whether a newer version has been released, then offer the download.	Doc4Me can ask GitHub once a day when it starts whether a newer version has been released, then offer the download.
+	Doc4Me doesn't remember the documents you open. Turn it on in File › Options › Advanced.	Doc4Me doesn't remember the documents you open. Turn it on in File › Options › Advanced.
+	Doc4Me {version} is available.	Doc4Me {version} is available.
+	Doc4Me {version} is the latest version.	Doc4Me {version} is the latest version.
+	Don't Check	Don't Check
+	Don't show on the first page of the section	Don't show on the first page of the section
+	Dot dot dash	Dot dot dash
+	Dot-dot-dash	Dot-dot-dash
+	Double wave	Double wave
+	Download	Download
+	Download from {publisher}	Download from {publisher}
+	Download the font, unpack the .zip file, then pick the font files:	Download the font, unpack the .zip file, then pick the font files:
+	Each line shows	Each line shows
+	Elephant	Elephant
+	Facing pages	Facing pages
+	Figures	Figures
+	Font Effects	Font Effects
+	Font in the document	Font in the document
+	Font size:	Font size:
+	Fonts come with licence terms. Read the publisher's terms on the download page: following them is up to you.	Fonts come with licence terms. Read the publisher's terms on the download page: following them is up to you.
+	For the web app, register a Google Web application client and a Microsoft Single-page application redirect URI. The GitHub Pages redirect URI is https://veevie55.github.io/doc4me/oauth-callback.html; on another host use <site-base>/oauth-callback.html. Doc4Me uses PKCE for Microsoft sign-in, keeps access tokens only in browser memory, and stores only public client IDs in browser preferences. Saving requests the provider's write permission.	For the web app, register a Google Web application client and a Microsoft Single-page application redirect URI. The GitHub Pages redirect URI is https://veevie55.github.io/doc4me/oauth-callback.html; on another host use <site-base>/oauth-callback.html. Doc4Me uses PKCE for Microsoft sign-in, keeps access tokens only in browser memory, and stores only public client IDs in browser preferences. Saving requests the provider's write permission.
+	Formatting Pane	Formatting Pane
+	Get it from	Get it from
+	Get the Missing Fonts	Get the Missing Fonts
+	Get the Missing Fonts…	Get the Missing Fonts…
+	Gold arrow	Gold arrow
+	Google Drive OAuth client ID	Google Drive OAuth client ID
+	Grey boxes are level numbers; add one from Include level number from. Type anything around them, such as a dot or ข้อ.	Grey boxes are level numbers; add one from Include level number from. Type anything around them, such as a dot or a Thai list marker.
+	Gutter:	Gutter:
+	Heading levels	Heading levels
+	Hyphens	Hyphens
+	In the document	In the document
+	Insert at Cursor	Insert at Cursor
+	Its licence limits who may use it: read the terms first.	Its licence limits who may use it: read the terms first.
+	Kan Khod	Kan Khod
+	Krajang	Krajang
+	Label, number and title	Label, number and title
+	Language:	Language:
+	Large arrow	Large arrow
+	Later	Later
+	Line Arrangement	Line Arrangement
+	Link to:	Link to:
+	List name:	List name:
+	List settings are unavailable.	List settings are unavailable.
+	Local recovery is unavailable or still loading.	Local recovery is unavailable or still loading.
+	Measured from the left edge to the start of the number.	Measured from the left edge to the start of the number.
+	Measured from the right edge to the end of the number.	Measured from the right edge to the end of the number.
+	Measured to the baseline of the number.	Measured to the baseline of the number.
+	Mirror margins	Mirror margins
+	More Underlines…	More Underlines…
+	Mouse pointer:	Mouse pointer:
+	Multiple pages:	Multiple pages:
+	My Lists	My Lists
+	No downloadable fonts are listed for this document.	No downloadable fonts are listed for this document.
+	No recovery copies.	No recovery copies.
+	No supported documents were found in the cloud folder.	No supported documents were found in the cloud folder.
+	Not in the document yet	Not in the document yet
+	Not installed — shown as	Not installed — shown as
+	Number only	Number only
+	Object order	Object order
+	Object Pane	Object Pane
+	Objects	Objects
+	Official memo	Official memo
+	OneDrive OAuth client ID	OneDrive OAuth client ID
+	Online Pictures (Openverse), Translate (MyMemory or your LibreTranslate server), Get Add-ins, Dictate's speech model, and Google Drive and OneDrive connect only when you use them. Turned off, Doc4Me makes no connection of its own.	Online Pictures (Openverse), Translate (MyMemory or your LibreTranslate server), Get Add-ins, Dictate's speech model, and Google Drive and OneDrive connect only when you use them. Turned off, Doc4Me makes no connection of its own.
+	Only the release request is sent. No document or personal information is included. Change this in File › Options › General.	Only the release request is sent. No document or personal information is included. Change this in File › Options › General.
+	Open from Google Drive or OneDrive	Open from Google Drive or OneDrive
+	Open link	Open link
+	Open recovery copies…	Open recovery copies…
+	Or install it for every app: copy the font files to the .local/share/fonts folder in your home folder, then restart Doc4Me.	Or install it for every app: copy the font files to the .local/share/fonts folder in your home folder, then restart Doc4Me.
+	Or install it for every app: double-click each font file and choose Install in Font Book, then restart Doc4Me.	Or install it for every app: double-click each font file and choose Install in Font Book, then restart Doc4Me.
+	Or install it for every app: select the font files, right-click and choose Install, then restart Doc4Me.	Or install it for every app: select the font files, right-click and choose Install, then restart Doc4Me.
+	Order	Order
+	page	page
+	Page Number Position	Page Number Position
+	Page Number Position…	Page Number Position…
+	Page Setup…	Page Setup…
+	Paste a Google Drive or OneDrive link	Paste a Google Drive or OneDrive link
+	Pha khao ma	Pha khao ma
+	Pikul flowers	Pikul flowers
+	Place in This Document	Place in This Document
+	Place the cursor in a table to apply a table style.	Place the cursor in a table to apply a table style.
+	Place the cursor in a table to edit table style options.	Place the cursor in a table to edit table style options.
+	Place the page number at a set distance from the edges of the paper.	Place the page number at a set distance from the edges of the paper.
+	Prajam Yam	Prajam Yam
+	Rabbit	Rabbit
+	Raise (+) or lower (−) by (pt):	Raise (+) or lower (−) by (pt):
+	Recover documents	Recover documents
+	Recovery copy	Recovery copy
+	Recovery is disabled while this document has a password.	Recovery is disabled while this document has a password.
+	Remember recently opened documents	Remember recently opened documents
+	Remove from list	Remove from list
+	Remove from My Lists	Remove from My Lists
+	Remove Space Before Paragraph	Remove Space Before Paragraph
+	Restore an unsaved copy after Doc4Me closes unexpectedly.	Restore an unsaved copy after Doc4Me closes unexpectedly.
+	Restore opens an unsaved copy. Your original file stays unchanged.	Restore opens an unsaved copy. Your original file stays unchanged.
+	Save a copy as	Save a copy as
+	Save as Picture…	Save as Picture…
+	Save in My Lists, for every document	Save in My Lists, for every document
+	Saved {name} to {provider}.	Saved {name} to {provider}.
+	Saving {name} to cloud storage…	Saving {name} to cloud storage…
+	Saving {name} was cancelled, so it is still open and nothing was lost.	Saving {name} was cancelled, so it is still open and nothing was lost.
+	Scale and Spacing	Scale and Spacing
+	Scale width (%):	Scale width (%):
+	Select a picture, shape, chart or SmartArt graphic to edit its formatting.	Select a picture, shape, chart or SmartArt graphic to edit its formatting.
+	Select a place in this document:	Select a place in this document:
+	Send Behind Text	Send Behind Text
+	Send to Back	Send to Back
+	Set up a Google desktop OAuth client	Set up a Google desktop OAuth client
+	Set up a Google web OAuth client	Set up a Google web OAuth client
+	Set up a Microsoft desktop app	Set up a Microsoft desktop app
+	Set up a Microsoft web app	Set up a Microsoft web app
+	Shading behind the selected characters (not the highlight color).	Shading behind the selected characters (not the highlight color).
+	Sheets in booklet:	Sheets in booklet:
+	Show caption label over number column	Show caption label over number column
+	Shown in substitute fonts. Click for details.	Shown in substitute fonts. Click for details.
+	Shown with	Shown with
+	Single pages	Single pages
+	Skip this version	Skip this version
+	Start-up	Start-up
+	System pointer	System pointer
+	Tab leader	Tab leader
+	Table Pane	Table Pane
+	Take every document off this list. The files stay where they are.	Take every document off this list. The files stay where they are.
+	Tell me where to get a document's missing fonts	Tell me where to get a document's missing fonts
+	Text Boundaries	Text Boundaries
+	Text boundaries around the page text	Text boundaries around the page text
+	Text Decoration	Text Decoration
+	Thai report	Thai report
+	The cloud copy was saved; newer local edits still need saving.	The cloud copy was saved; newer local edits still need saving.
+	Their text is shown in another font, so it may not look as it was written.	Their text is shown in another font, so it may not look as it was written.
+	This cannot be undone. Your original file stays unchanged.	This cannot be undone. Your original file stays unchanged.
+	This document uses fonts that aren't installed	This document uses fonts that aren't installed
+	Title only	Title only
+	Top bar motif:	Top bar motif:
+	Top edge	Top edge
+	Top of the Document	Top of the Document
+	Underlining:	Underlining:
+	Unsaved copies can be recovered from File › Recover.	Unsaved copies can be recovered from File › Recover.
+	Update All	Update All
+	Update checks are unavailable in this build.	Update checks are unavailable in this build.
+	Updates	Updates
+	Use a public desktop app registration and PKCE. Google may require its Desktop app client secret during token exchange; if configured, it is included in the built app as a public, extractable value and is not saved in preferences. OAuth tokens stay in memory and in a private, temporary curl config that is removed after each request; tokens aren't saved in preferences. Saving asks for write access (Google Drive: drive; OneDrive: Files.ReadWrite). Doc4Me uses it to save the document you choose.	Use a public desktop app registration and PKCE. Google may require its Desktop app client secret during token exchange; if configured, it is included in the built app as a public, extractable value and is not saved in preferences. OAuth tokens stay in memory and in a private, temporary curl config that is removed after each request; tokens aren't saved in preferences. Saving asks for write access (Google Drive: drive; OneDrive: Files.ReadWrite). Doc4Me uses it to save the document you choose.
+	Use Doc4Me's default font	Use Doc4Me's default font
+	View only — no changes or suggestions	View only — no changes or suggestions
+	Waiting for the save to finish…	Waiting for the save to finish…
+	When creating new documents	When creating new documents
+	White arrow	White arrow
+	You have {version}. The download page has what's new and how to install it.	You have {version}. The download page has what's new and how to install it.
+	You're up to date	You're up to date
+	{n} fonts not installed	{n} fonts not installed
+	…and {n} more	…and {n} more
+
+# Command registry label fallbacks: replace with native translations in a future localization pass.
+	AutoFit Column by Double-Clicking	AutoFit Column by Double-Clicking
+	Book Fold	Book Fold
+	Context Menu	Context Menu
+	Copy to	Copy to
+	Current Selection	Current Selection
+	Delete Bookmark	Delete Bookmark
+	Drag Selected Text	Drag Selected Text
+	Embed Fonts in the File	Embed Fonts in the File
+	Filter Recipients	Filter Recipients
+	Font Embedding Settings	Font Embedding Settings
+	Format Chart	Format Chart
+	Format Selection	Format Selection
+	Full Screen	Full Screen
+	Header & Footer State	Header & Footer State
+	Hide Page Number on This Page	Hide Page Number on This Page
+	Insert Row or Column by Clicking	Insert Row or Column by Clicking
+	Load System Installed Fonts…	Load System Installed Fonts…
+	Lock	Lock
+	Missing Fonts	Missing Fonts
+	Move Line Ends	Move Line Ends
+	Move Table by Dragging	Move Table by Dragging
+	Page Number on Page	Page Number on Page
+	Panes	Panes
+	Privacy Options	Privacy Options
+	Privacy Settings	Privacy Settings
+	Remove Empty New Headers and Footers	Remove Empty New Headers and Footers
+	Rename Document	Rename Document
+	Save as Picture	Save as Picture
+	Select Table Cells by Clicking	Select Table Cells by Clicking
+	Show Document Text	Show Document Text
+	Sort Recipients	Sort Recipients
+	Table of Contents Settings	Table of Contents Settings
+	Tables of Contents	Tables of Contents
+	Title Bar	Title Bar
+	Turn on Landscape Pages	Turn on Landscape Pages
+	Type Character Code	Type Character Code
+	Undo Actions	Undo Actions
+	Undo History	Undo History
+	View only	View only
+
+# Audit-visible English fallback entries: localize in a future session.
+	Automatic follows the system region for new blank documents, default units, and decimal separators.	Automatic follows the system region for new blank documents, default units, and decimal separators.
+	Back to the formatting the text had when this opened	Back to the formatting the text had when this opened
+	Background	Background
+	Border	Border
+	Bulgarian	Bulgarian
+	Chart Area	Chart Area
+	Croatian	Croatian
+	Data and Type	Data and Type
+	Dictionaries	Dictionaries
+	Dictionaries folder:	Dictionaries folder:
+	Do not embed common system fonts	Do not embed common system fonts
+	Embed fonts in the file	Embed fonts in the file
+	Embed only the characters used in the document (best for reducing file size)	Embed only the characters used in the document (best for reducing file size)
+	Envelope #10   4.12" × 9.5"	Envelope #10   4.12" × 9.5"
+	Executive   7.25" × 10.5"	Executive   7.25" × 10.5"
+	Existing File or Web Page	Existing File or Web Page
+	Fill and Line	Fill and Line
+	Full\nScreen	Full\nScreen
+	Horizontal Axis	Horizontal Axis
+	Hunspell .aff and .dic files here are searched before the system's usual places.	Hunspell .aff and .dic files here are searched before the system's usual places.
+	Leave out the date and time of comments and tracked changes when saving	Leave out the date and time of comments and tracked changes when saving
+	Legal   8.5" × 14"	Legal   8.5" × 14"
+	Letter   8.5" × 11"	Letter   8.5" × 11"
+	Loose	Loose
+	Manage Lists	Manage Lists
+	Manage Tables of Contents…	Manage Tables of Contents…
+	Narrow  {size} all	Narrow  {size} all
+	Normal  {size} all	Normal  {size} all
+	Not installed	Not installed
+	Not set: the system's usual places	Not set: the system's usual places
+	Object Formatting	Object Formatting
+	Off, File › Home and Open list no documents, and the list is cleared.	Off, File › Home and Open list no documents, and the list is cleared.
+	People who open the document see its text in the fonts you used, even without them installed. A font whose licence doesn't allow embedding is left out.	People who open the document see its text in the fonts you used, even without them installed. A font whose licence doesn't allow embedding is left out.
+	Plot Area	Plot Area
+	Preserve fidelity when sharing this document	Preserve fidelity when sharing this document
+	Privacy for this document	Privacy for this document
+	Region:	Region:
+	Remove my name from comments, changes and file properties when saving	Remove my name from comments, changes and file properties when saving
+	Rows and Columns	Rows and Columns
+	Shape	Shape
+	Size and Position	Size and Position
+	Snap objects to alignment guides	Snap objects to alignment guides
+	Statement   5.5" × 8.5"	Statement   5.5" × 8.5"
+	Tabloid   11" × 17"	Tabloid   11" × 17"
+	The document you are editing keeps the names and dates; only the saved file leaves them out.	The document you are editing keeps the names and dates; only the saved file leaves them out.
+	Vertical Axis	Vertical Axis
+	While moving or resizing a picture or shape, snap to page edges, margins, centres, and nearby objects. Hold Alt to move freely.	While moving or resizing a picture or shape, snap to page edges, margins, centres, and nearby objects. Hold Alt to move freely.

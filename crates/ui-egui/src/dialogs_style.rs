@@ -1375,7 +1375,7 @@ fn drop_cap_page(ui: &mut Ui, f: &mut StyleForm) {
     if enabled {
         ui.horizontal(|ui| {
             ui.label(tl!("Lines:"));
-            ui.add(egui::DragValue::new(&mut f.drop_cap).range(2..=10));
+            ui.add(egui::DragValue::new(&mut f.drop_cap).range(2..=10).clamp_existing_to_range(false));
         });
     }
 }

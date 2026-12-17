@@ -380,7 +380,11 @@ fn reopened_cached_page_numbers_keep_noops_and_gallery_changes() {
                 assert_eq!(s.doc.story(story).unwrap()[0], kept);
                 assert_eq!(s.sel, selection);
                 assert_eq!(s.doc.para(story, &Path::top(1)).unwrap().mark, mark);
-                assert_eq!(s.doc.para(story, &Path::top(1)).unwrap().props.align, Some(if align == "right" { Align::Right } else { Align::Left }));
+                assert_eq!(
+                    s.doc.para(story, &Path::top(1)).unwrap().props.align,
+                    Some(if align == "right" { Align::Right } else { Align::Left }),
+                    "generated page number alignment should update after reopen"
+                );
                 assert_eq!(fields(&s.doc, story, "PAGE"), 1);
                 assert_eq!(fields(&s.doc, story, "NUMPAGES"), usize::from(next_format == "x of y"));
                 assert_eq!(cached(&s, "PAGE").as_deref(), Some("7"));

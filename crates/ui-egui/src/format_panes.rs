@@ -26,8 +26,9 @@ fn section(ui: &mut Ui, id: &str, title: &str, add: impl FnOnce(&mut Ui)) {
 
 fn bullet_list_items(ui: &mut Ui, app: &mut WordApp) {
     ui.separator();
-    for c in ["•", "○", "▪", "◆", "➢", "✓", "–"] {
-        if ui.button(egui::RichText::new(c).size(16.0)).clicked() {
+    // The arrow bullet remains U+27A2 in the document, where a document font can draw it.
+    for (c, shown) in [("•", "•"), ("○", "○"), ("▪", "▪"), ("◆", "◆"), ("\u{27A2}", "▶"), ("✓", "✓"), ("–", "–")] {
+        if ui.button(egui::RichText::new(shown).size(16.0)).clicked() {
             let _ = app.run("para.bullets", json!({"kind": c}));
             ui.close();
         }

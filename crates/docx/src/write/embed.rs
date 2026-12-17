@@ -60,6 +60,9 @@ impl<'d> EmbedWriter<'d> {
             "word/endnotes.xml",
             "word/comments.xml",
             "word/commentsextended.xml",
+            "docProps/core.xml",
+            "docProps/app.xml",
+            "docProps/custom.xml",
             "[content_types].xml",
         ]
         .iter()
@@ -100,8 +103,8 @@ impl<'d> EmbedWriter<'d> {
     /// Names this writer may give its own parts later (headers, footers, package parts).
     fn reserved(lower: &str) -> bool {
         lower.ends_with(".rels")
-            || lower.starts_with("docprops/")
             || lower.starts_with("_rels/")
+            || (lower.starts_with("docprops/") && !lower.starts_with("docprops/thumbnail."))
             || ((lower.starts_with("word/header") || lower.starts_with("word/footer")) && lower.ends_with(".xml"))
     }
 
@@ -180,6 +183,28 @@ impl<'d> EmbedWriter<'d> {
                 continue;
             }
             if let Some(name) = self.copy_tree(target, &mut memo, &mut written) {
+                let source_part = if owner == "P" { "" } else { STORY_PART };
+                rels.add(kind, &relative(source_part, &name), false);
+            }
+        }
+        self.first = memo;
+    }
+
+    /// Reattach unmodelled relationships from the package root or main document. Their targets
+    /// and nested relationships are copied from the bounded embedded-parts manifest.
+    pub fn opaque_rels(&mut self, owner: &str, rels: &mut PartRels) {
+        let Some(roots) = self.passthrough.get(crate::package::OPAQUE_RELS).cloned() else { return };
+        let mut memo = std::mem::take(&mut self.first);
+        let mut written = Vec::new();
+        for line in String::from_utf8_lossy(&roots).lines().take(MAX_EMBEDDED_RELS * 2) {
+            let fields: Vec<&str> = line.split('\t').collect();
+            let [source, _id, kind, target, external] = fields.as_slice() else { continue };
+            if *source != owner || ![kind, target].iter().all(|field| crate::package::manifest_field_ok(field)) {
+                continue;
+            }
+            if *external == "1" {
+                rels.add(kind, target, true);
+            } else if let Some(name) = self.copy_tree(target, &mut memo, &mut written) {
                 let source_part = if owner == "P" { "" } else { STORY_PART };
                 rels.add(kind, &relative(source_part, &name), false);
             }

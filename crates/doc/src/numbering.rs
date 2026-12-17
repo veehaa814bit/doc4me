@@ -74,6 +74,15 @@ impl Default for Level {
 pub struct AbstractNum {
     pub id: u32,
     pub name: Option<String>,
+    /// Word's stable identity for this abstract numbering definition (`w:nsid`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nsid: Option<String>,
+    /// Numbering mode (`singleLevel`, `multilevel`, or `hybridMultilevel`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub multi_level_type: Option<String>,
+    /// Word's template identity (`w:tmpl`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub template: Option<String>,
     pub levels: Vec<Level>,
 }
 
@@ -229,7 +238,7 @@ impl Numbering {
     /// Create a new list of `kind`; returns the `num` id.
     pub fn add_list(&mut self, kind: ListKind) -> u32 {
         let aid = self.abstracts.iter().map(|a| a.id + 1).max().unwrap_or(0);
-        self.abstracts.push(AbstractNum { id: aid, name: None, levels: levels_for(kind) });
+        self.abstracts.push(AbstractNum { id: aid, name: None, levels: levels_for(kind), ..Default::default() });
         let nid = self.nums.iter().map(|n| n.id + 1).max().unwrap_or(1).max(1);
         self.nums.push(Num { id: nid, abstract_id: aid, ..Default::default() });
         nid

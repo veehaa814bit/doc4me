@@ -8,13 +8,17 @@ use doc4me_doc::section::{LineNumberRestart, NoteProps, SectionProps, SectionSta
 use doc4me_doc::table::Table;
 use doc4me_doc::{Block, Blocks, InlineObject, Paragraph, RevisionKind};
 
-use super::props::{ChangeAttrs, borders, open_change, ppr_inner, rpr, rpr_inner, tblpr, tcpr, trpr};
+use super::props::{ChangeAttrs, borders, open_change, ppr_inner, rpr, rpr_inner, tblpr, tblpr_ex, tcpr, trpr};
 use super::{PartRels, Writer};
 use crate::package::rt;
 use crate::units::{emu, n, twips};
 use crate::xml::W;
 
 const MAX_DEPTH: usize = 24;
+
+fn is_thai(c: char) -> bool {
+    ('\u{0E00}'..='\u{0E7F}').contains(&c)
+}
 
 enum Piece<'a> {
     Text(String),
@@ -228,13 +232,31 @@ impl Writer<'_> {
         // Taken first: a text box in this paragraph writes paragraphs of its own.
         let inline = std::mem::take(&mut self.inline_controls);
         // Split into pieces with their props.
-        let mut pieces: Vec<(Piece, &CharProps)> = Vec::new();
+        let mut pieces: Vec<(Piece, &CharProps, bool)> = Vec::new();
         let mut k = 0usize;
         for (range, props) in p.run_ranges() {
             let base = range.start;
             let Some(text) = p.text.get(range) else { continue };
             let mut buf = String::new();
-            for (ci, c) in text.char_indices() {
+            let mut buf_cs = false;
+            let chars: Vec<(usize, char)> = text.char_indices().collect();
+            let mut thai = vec![false; chars.len()];
+            let mut class_i = 0;
+            while class_i < chars.len() {
+                if chars[class_i].1.is_whitespace() {
+                    let start = class_i;
+                    while class_i < chars.len() && chars[class_i].1.is_whitespace() {
+                        class_i += 1;
+                    }
+                    let previous_is_thai = start.checked_sub(1).and_then(|i| chars.get(i)).is_some_and(|(_, previous)| is_thai(*previous));
+                    let next_is_thai = chars.get(class_i).is_some_and(|(_, next)| is_thai(*next));
+                    thai[start..class_i].fill(previous_is_thai && next_is_thai);
+                } else {
+                    thai[class_i] = is_thai(chars[class_i].1);
+                    class_i += 1;
+                }
+            }
+            for (char_i, &(ci, c)) in chars.iter().enumerate() {
                 let special = match c {
                     '\t' => Some(Piece::Tab),
                     '\n' => Some(Piece::Br(None)),
@@ -255,23 +277,41 @@ impl Writer<'_> {
                 match special {
                     Some(sp) => {
                         if !buf.is_empty() {
-                            pieces.push((Piece::Text(std::mem::take(&mut buf)), props));
+                            pieces.push((Piece::Text(std::mem::take(&mut buf)), props, buf_cs));
                         }
-                        pieces.push((sp, props));
+                        buf_cs = false;
+                        pieces.push((sp, props, false));
                     }
-                    None => buf.push(c),
+                    None => {
+                        // Word needs Thai runs marked with its complex-script properties to
+                        // break lines within words. In new documents mark Thai explicitly; files
+                        // we read keep their own choice of run properties. Attach a space to the
+                        // complex run only when it sits between Thai characters.
+                        let complex = !self.doc.complex_script_from_file && props.cs.is_none() && thai[char_i];
+                        if !buf.is_empty() && complex != buf_cs {
+                            pieces.push((Piece::Text(std::mem::take(&mut buf)), props, buf_cs));
+                        }
+                        buf_cs = complex;
+                        buf.push(c);
+                    }
                 }
             }
             if !buf.is_empty() {
-                pieces.push((Piece::Text(buf), props));
+                pieces.push((Piece::Text(buf), props, buf_cs));
             }
         }
 
         let mut open_link: Option<String> = None;
         let mut i = 0;
         while i < pieces.len() {
-            let Some((piece, props)) = pieces.get(i) else { break };
-            let props: &CharProps = props;
+            let Some((piece, original_props, complex_script)) = pieces.get(i) else { break };
+            let props = if *complex_script && original_props.cs.is_none() {
+                let mut p = (*original_props).clone();
+                p.cs = Some(true);
+                p
+            } else {
+                (*original_props).clone()
+            };
             // Content control boundaries: written inline when the plan says so (else they are
             // written around the paragraph, or were left without a partner). A hyperlink never
             // crosses one.
@@ -306,25 +346,25 @@ impl Writer<'_> {
             }
             match piece {
                 Piece::Obj(o, _) => {
-                    self.object(w, o, props, rels, depth);
+                    self.object(w, o, &props, rels, depth);
                     i += 1;
                 }
                 _ => {
                     // Gather simple pieces sharing these props into one run.
                     let mut j = i;
-                    while let Some((pc, pr)) = pieces.get(j) {
-                        if matches!(pc, Piece::Obj(..)) || !(std::ptr::eq(*pr, props) || *pr == props) {
+                    while let Some((pc, pr, cs)) = pieces.get(j) {
+                        if matches!(pc, Piece::Obj(..)) || *cs != *complex_script || !(std::ptr::eq(*pr, *original_props) || *pr == *original_props) {
                             break;
                         }
                         j += 1;
                     }
-                    let del = self.is_del(props);
-                    let moves = self.moves_of(props);
+                    let del = self.is_del(&props);
+                    let moves = self.moves_of(&props);
                     self.move_ranges(w, &moves);
-                    self.rev_open(w, props);
+                    self.rev_open(w, &props);
                     w.open("w:r", &[]);
-                    self.rpr(w, props);
-                    for (pc, _) in pieces.get(i..j).unwrap_or(&[]) {
+                    self.rpr(w, &props);
+                    for (pc, _, _) in pieces.get(i..j).unwrap_or(&[]) {
                         match pc {
                             Piece::Text(t) if !t.is_empty() => w.leaf(if del { "w:delText" } else { "w:t" }, &[("xml:space", "preserve")], t),
                             Piece::Tab => w.empty("w:tab", &[]),
@@ -336,7 +376,7 @@ impl Writer<'_> {
                         }
                     }
                     w.close("w:r");
-                    self.rev_close(w, props);
+                    self.rev_close(w, &props);
                     i = j.max(i + 1);
                 }
             }
@@ -464,7 +504,17 @@ impl Writer<'_> {
                     w.empty("w:commentRangeEnd", &[("w:id", &s)]);
                     w.open("w:r", &[]);
                     w.open("w:rPr", &[]);
-                    w.val("w:rStyle", "CommentReference");
+                    let style = self
+                        .doc
+                        .styles
+                        .styles
+                        .iter()
+                        .find(|style| {
+                            style.kind == doc4me_doc::styles::StyleKind::Character && style.name.eq_ignore_ascii_case("annotation reference")
+                        })
+                        .map(|style| style.id.as_str())
+                        .unwrap_or("CommentReference");
+                    w.val("w:rStyle", style);
                     w.close("w:rPr");
                     w.empty("w:commentReference", &[("w:id", &s)]);
                     w.close("w:r");
@@ -1209,6 +1259,9 @@ impl Writer<'_> {
                 open_rows += 1;
             }
             w.open("w:tr", &[]);
+            if let Some(exceptions) = &r.props.exceptions {
+                tblpr_ex(w, exceptions);
+            }
             let chg = r.props.fmt_change.as_ref().map(|c| self.change_attrs(c.rev));
             trpr(w, &r.props, chg.as_ref());
             let mut open_cells = 0u32;
@@ -1337,7 +1390,8 @@ fn sectpr_body(w: &mut W, s: &SectionProps, fold: bool) {
             let refs: Vec<(&str, &str)> = a.iter().map(|(k, v)| (*k, v.as_str())).collect();
             w.empty("w:lnNumType", &refs);
         }
-        if s.page_num_start.is_some()
+        if s.page_num_type_present
+            || s.page_num_start.is_some()
             || s.page_num_format != doc4me_doc::section::NumFormat::Decimal
             || s.chapter_style.is_some()
             || s.chapter_sep.is_some()
@@ -1378,12 +1432,16 @@ fn sectpr_body(w: &mut W, s: &SectionProps, fold: bool) {
             w.empty("w15:footnoteColumns", &[("w:val", &count.clamp(1, 45).to_string())]);
         }
         // After w:cols, before w:vAlign (CT_SectPr's order).
-        if s.form_unprotected {
-            w.val("w:formProt", "0");
+        match s.form_prot {
+            Some(true) => w.empty("w:formProt", &[]),
+            Some(false) => w.val("w:formProt", "0"),
+            None if s.form_unprotected => w.val("w:formProt", "0"),
+            None => {}
         }
         match s.valign {
             doc4me_doc::props::VAlign::Top => {}
             doc4me_doc::props::VAlign::Center => w.val("w:vAlign", "center"),
+            doc4me_doc::props::VAlign::Justify => w.val("w:vAlign", "both"),
             doc4me_doc::props::VAlign::Bottom => w.val("w:vAlign", "bottom"),
         }
         if let Some(on) = s.no_endnote {

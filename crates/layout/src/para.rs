@@ -2632,7 +2632,7 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, mark_style: u16, level: Optio
                 || c.kind == ClKind::Marker
                 || slack_until.is_some_and(|e| j <= e);
             // A word that only fits by shrinking the spaces may not stick out too far.
-            if fits && squeezed && !matches!(c.kind, ClKind::Space | ClKind::Marker) && !slack_until.is_some_and(|e| j <= e) {
+            if fits && squeezed && !matches!(c.kind, ClKind::Space | ClKind::Marker) && slack_until.is_none_or(|e| j > e) {
                 let ws = last_break.filter(|b| *b >= c0).map_or(c0, |b| b + 1);
                 fits = overhang_fits(pl, (c0, ws, j), x, xs.get(ws.saturating_sub(c0)).copied().unwrap_or(x), right_edge);
             }

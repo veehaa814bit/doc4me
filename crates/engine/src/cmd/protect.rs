@@ -48,7 +48,10 @@ fn protect_sections(s: &mut Session, v: &Value) -> CmdResult {
             return Err(CmdError::Params(format!("the document has {} sections", ends.len())));
         }
         for (end, on) in ends.into_iter().zip(list) {
-            s.doc.section_mut(end).form_unprotected = !on.as_bool().unwrap_or(true);
+            let section = s.doc.section_mut(end);
+            let protected = on.as_bool().unwrap_or(true);
+            section.form_unprotected = !protected;
+            section.form_prot = Some(protected);
         }
     }
     Ok(json!({"sections": s.doc.sections().iter().map(|(_, sp)| !sp.form_unprotected).collect::<Vec<_>>()}))

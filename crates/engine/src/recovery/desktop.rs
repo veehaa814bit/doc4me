@@ -802,11 +802,32 @@ mod tests {
         let mut s = session(&root);
         s.run("file.open", &json!({"path": file})).unwrap();
         s.run("text.insert", &json!({"text": "Unsaved edit. "})).unwrap();
+        assert!(s.dirty, "typing into the opened document should mark it dirty");
         save_now(&mut s);
+        let recovery_documents = s.recovery_documents();
+        assert_eq!(
+            recovery_documents.len(),
+            1,
+            "existing-file recovery copy was not saved: dirty={}, path={:?}, status={}, error={:?}",
+            s.dirty,
+            s.path,
+            s.status,
+            s.recovery_error()
+        );
         let expected = s.doc.clone();
         drop(s);
         let mut s = session(&root);
-        let id = s.recovery_documents()[0].id.clone();
+        let recovery_documents = s.recovery_documents();
+        assert_eq!(
+            recovery_documents.len(),
+            1,
+            "existing-file recovery copy was not saved: dirty={}, path={:?}, status={}, error={:?}",
+            s.dirty,
+            s.path,
+            s.status,
+            s.recovery_error()
+        );
+        let id = recovery_documents[0].id.clone();
         s.run("file.recover", &json!({"restore": id})).unwrap();
         settle(&mut s);
         assert_eq!(s.doc, expected);

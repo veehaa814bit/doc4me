@@ -333,6 +333,9 @@ pub struct Comment {
     /// The same moment in UTC (Word's `w16cex:dateUtc`), when known; empty otherwise.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub date_utc: String,
+    /// Word's stable `w16cid:durableId`, used to associate the comment with its UTC date.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub durable_id: Option<String>,
     /// Reply to this comment id.
     pub parent: Option<u32>,
     pub resolved: bool,
@@ -935,11 +938,11 @@ pub struct Document {
     pub font_aliases: BTreeMap<String, FontAlias>,
     /// Fonts the file embeds (Word › Options › Save › Embed fonts), as plain font files (the
     /// package's obfuscation undone): opening the document makes them available for its text,
-    /// as Word does. Not saved back (yet).
-    #[serde(skip)]
+    /// as Word does. Preserved in native JSON and recovery copies; not saved back to Word packages.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub embedded_fonts: Vec<EmbeddedFont>,
     /// The embedded fonts hold only the characters the document uses (`w:saveSubsetFonts`).
-    #[serde(skip)]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub embedded_fonts_subset: bool,
     pub core: CoreProps,
     /// Bibliography sources (References › Manage Sources).
@@ -953,14 +956,14 @@ pub struct Document {
     #[serde(skip_serializing_if = "NoteSeparators::is_empty")]
     pub endnote_separators: NoteSeparators,
     /// Embedded media (images) by key.
-    #[serde(skip)]
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub media: BTreeMap<String, Arc<Vec<u8>>>,
     /// Lookup cache for [`Document::add_media`]; not part of the document (never saved, ignored
     /// by `==`).
     #[serde(skip)]
     media_index: MediaIndex,
     /// Source-format parts we keep verbatim for round-trip (e.g. custom XML), by part name.
-    #[serde(skip)]
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub passthrough: BTreeMap<String, Arc<Vec<u8>>>,
     /// The complex-script run properties (`w:cs`, `w:szCs`, `w:bCs`, `w:iCs`) are a file's own and
     /// inherit by Word's rules: set when a .docx is read, which then saves them back as they are.
@@ -969,8 +972,8 @@ pub struct Document {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub complex_script_from_file: bool,
     /// What reading the file had to repair or leave out (Word's Show Repairs), in the order met.
-    /// Not saved; empty for a document read without trouble or made here.
-    #[serde(skip)]
+    /// Empty for a document read without trouble or made here.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub repairs: Vec<Repair>,
 }
 
@@ -1017,7 +1020,7 @@ impl std::fmt::Debug for MediaIndex {
 /// A `w:font` name and its `w:altName`, retained for font substitution during layout and save.
 /// A font the document embeds, by the name and style its font table gives it (Word renames the
 /// font file's own family, `___WRD_EMBED_SUB_44`), as a plain font file.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct EmbeddedFont {
     pub family: String,
     pub bold: bool,

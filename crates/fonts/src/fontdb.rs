@@ -64,8 +64,9 @@ static BUNDLED: &[&[u8]] = &[
     include_bytes!("../../../assets/fonts/IntosDisplay-BoldItalic.ttf"),
 ];
 
-/// More bundled fonts (OFL), on the desktop only (the web build keeps to its size budget):
-/// TH SarabunPSK and metric-compatible stand-ins for Word's core fonts: Carlito (Calibri),
+/// More bundled fonts on the desktop only (the web build keeps to its size budget):
+/// TH SarabunPSK (OFL), TH Sarabun New (GPL-2.0 with font exception), and metric-compatible
+/// stand-ins for Word's core fonts: Carlito (Calibri),
 /// Caladea (Cambria), Arimo (Arial), Tinos (Times New Roman) and Cousine (Courier New).
 /// Corpus alternatives are supplied through the pinned optional craft-fonts checkout.
 #[cfg(not(target_arch = "wasm32"))]
@@ -74,6 +75,10 @@ static DESKTOP_BUNDLED: &[&[u8]] = &[
     include_bytes!("../../../assets/fonts/thai/THSarabun Bold.ttf"),
     include_bytes!("../../../assets/fonts/thai/THSarabun Italic.ttf"),
     include_bytes!("../../../assets/fonts/thai/THSarabun Bold Italic.ttf"),
+    include_bytes!("../../../assets/fonts/thai/THSarabunNew.ttf"),
+    include_bytes!("../../../assets/fonts/thai/THSarabunNew Bold.ttf"),
+    include_bytes!("../../../assets/fonts/thai/THSarabunNew Italic.ttf"),
+    include_bytes!("../../../assets/fonts/thai/THSarabunNew BoldItalic.ttf"),
     include_bytes!("../../../assets/fonts/Carlito-Regular.ttf"),
     include_bytes!("../../../assets/fonts/Carlito-Bold.ttf"),
     include_bytes!("../../../assets/fonts/Carlito-Italic.ttf"),

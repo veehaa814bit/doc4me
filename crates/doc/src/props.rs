@@ -5,6 +5,9 @@
 
 use serde::{Deserialize, Serialize};
 
+/// Character-size fallback used when document defaults do not specify a size.
+pub const DEFAULT_FONT_SIZE: f32 = 11.0;
+
 /// An sRGB colour.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 pub struct Rgb(pub u8, pub u8, pub u8);
@@ -1144,6 +1147,8 @@ pub enum VAlign {
     #[default]
     Top,
     Center,
+    /// Justified vertically (`w:vAlign w:val="both"` in a section or table cell).
+    Justify,
     Bottom,
 }
 
@@ -1252,6 +1257,7 @@ pub fn anchor_ooxml(a: VAlign) -> &'static str {
     match a {
         VAlign::Top => "t",
         VAlign::Center => "ctr",
+        VAlign::Justify => "t",
         VAlign::Bottom => "b",
     }
 }
@@ -1355,6 +1361,9 @@ pub enum HeightRule {
 #[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct RowProps {
+    /// Row-specific table properties from `w:tblPrEx`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exceptions: Option<TableProps>,
     /// Points (meaning depends on `height_rule`).
     pub height: Option<f32>,
     pub height_rule: HeightRule,

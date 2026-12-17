@@ -51,79 +51,93 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
             ui.separator();
             ui.horizontal(|ui| {
                 for (i, name) in ["Contents", "Figures", "Tables"].iter().enumerate() {
-                    ui.selectable_value(&mut pane.kind, i, *name);
+                    ui.selectable_value(&mut pane.kind, i, tl!(name));
                 }
             });
             let i = pane.kind.min(2);
             let kind = KINDS[i];
             let info = list_state(app, kind);
             if info.is_null() {
-                ui.label("List settings are unavailable.");
+                ui.label(tl!("List settings are unavailable."));
                 app.lists_pane = pane;
                 return;
             }
             if info.get("inDocument").and_then(Value::as_bool) == Some(true) {
                 let page = info.get("page").and_then(Value::as_str).unwrap_or("");
-                ui.label(if page.is_empty() { "In the document".to_string() } else { format!("In the document · page {page}") });
+                ui.label(if page.is_empty() {
+                    tl!("In the document").to_string()
+                } else {
+                    format!("{} · {} {page}", tl!("In the document"), tl!("page"))
+                });
             } else {
-                ui.label("Not in the document yet");
+                ui.label(tl!("Not in the document yet"));
             }
 
             let mut layout = info.get("layout").and_then(Value::as_str).unwrap_or("general").to_string();
-            egui::ComboBox::from_label("Layout").selected_text(if layout == "report" { "Report" } else { "General" }).show_ui(ui, |ui| {
-                ui.selectable_value(&mut layout, "general".into(), "General");
-                ui.selectable_value(&mut layout, "report".into(), "Thai report");
-            });
+            egui::ComboBox::from_label(tl!("Layout")).selected_text(if layout == "report" { tl!("Report") } else { tl!("General") }).show_ui(
+                ui,
+                |ui| {
+                    ui.selectable_value(&mut layout, "general".into(), tl!("General"));
+                    ui.selectable_value(&mut layout, "report".into(), tl!("Thai report"));
+                },
+            );
             if info.get("layout").and_then(Value::as_str) != Some(&layout) {
                 change(app, &mut pane, kind, &info, "layout", json!(layout));
             }
 
             if kind == "contents" {
                 let mut levels = info.get("levels").and_then(Value::as_u64).unwrap_or(3).clamp(1, 9) as u8;
-                if ui.add(egui::Slider::new(&mut levels, 1..=9).text("Heading levels")).changed() {
+                if ui.add(egui::Slider::new(&mut levels, 1..=9).text(tl!("Heading levels"))).changed() {
                     change(app, &mut pane, kind, &info, "levels", json!(levels));
                 }
             } else {
                 let choices: &[&str] =
                     if kind == "tables" { &["Table", "ตารางที่"] } else { &["Figure", "ภาพที่", "รูปที่"] };
                 let mut label = info.get("label").and_then(Value::as_str).unwrap_or(choices[0]).to_string();
-                egui::ComboBox::from_label("Caption label").selected_text(&label).show_ui(ui, |ui| {
+                egui::ComboBox::from_label(tl!("Caption label")).selected_text(tl!(&label)).show_ui(ui, |ui| {
                     for choice in choices {
-                        ui.selectable_value(&mut label, (*choice).to_string(), *choice);
+                        ui.selectable_value(&mut label, (*choice).to_string(), tl!(choice));
                     }
                 });
                 if info.get("label").and_then(Value::as_str) != Some(&label) {
                     change(app, &mut pane, kind, &info, "label", json!(label));
                 }
                 let mut mode = info.get("show").and_then(Value::as_str).unwrap_or("full").to_string();
-                egui::ComboBox::from_label("Each line shows")
+                egui::ComboBox::from_label(tl!("Each line shows"))
                     .selected_text(match mode.as_str() {
-                        "number" => "Number only",
-                        "none" => "Title only",
-                        _ => "Label, number and title",
+                        "number" => tl!("Number only"),
+                        "none" => tl!("Title only"),
+                        _ => tl!("Label, number and title"),
                     })
                     .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut mode, "full".into(), "Label, number and title");
-                        ui.selectable_value(&mut mode, "number".into(), "Number only");
-                        ui.selectable_value(&mut mode, "none".into(), "Title only");
+                        ui.selectable_value(&mut mode, "full".into(), tl!("Label, number and title"));
+                        ui.selectable_value(&mut mode, "number".into(), tl!("Number only"));
+                        ui.selectable_value(&mut mode, "none".into(), tl!("Title only"));
                     });
                 if info.get("show").and_then(Value::as_str) != Some(&mode) {
                     change(app, &mut pane, kind, &info, "show", json!(mode));
                 }
                 if layout == "report" {
                     let mut column = info.get("columnHeading").and_then(Value::as_bool).unwrap_or(false);
-                    if ui.checkbox(&mut column, "Show caption label over number column").changed() {
+                    if ui.checkbox(&mut column, tl!("Show caption label over number column")).changed() {
                         change(app, &mut pane, kind, &info, "columnHeading", json!(column));
                     }
                 }
             }
 
             let mut leader = info.get("leader").and_then(Value::as_str).unwrap_or("dot").to_string();
-            egui::ComboBox::from_label("Tab leader").selected_text(&leader).show_ui(ui, |ui| {
-                for (value, label) in [("dot", "Dots"), ("hyphen", "Hyphens"), ("underscore", "Underline"), ("none", "None")] {
-                    ui.selectable_value(&mut leader, value.into(), label);
-                }
-            });
+            egui::ComboBox::from_label(tl!("Tab leader"))
+                .selected_text(tl!(match leader.as_str() {
+                    "dot" => "Dots",
+                    "hyphen" => "Hyphens",
+                    "underscore" => "Underline",
+                    _ => "None",
+                }))
+                .show_ui(ui, |ui| {
+                    for (value, label) in [("dot", "Dots"), ("hyphen", "Hyphens"), ("underscore", "Underline"), ("none", "None")] {
+                        ui.selectable_value(&mut leader, value.into(), tl!(label));
+                    }
+                });
             if info.get("leader").and_then(Value::as_str) != Some(&leader) {
                 change(app, &mut pane, kind, &info, "leader", json!(leader));
             }
@@ -131,15 +145,15 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
             ui.separator();
             ui.horizontal(|ui| {
                 if info.get("inDocument").and_then(Value::as_bool) == Some(true) {
-                    if ui.button("Remove").clicked() {
+                    if ui.button(tl!("Remove")).clicked() {
                         let _ = app.run("references.list", json!({"kind": kind, "remove": true}));
                     }
-                } else if ui.button("Insert at Cursor").clicked() {
+                } else if ui.button(tl!("Insert at Cursor")).clicked() {
                     let mut params = pane.pending[i].clone();
                     params.insert("kind".into(), json!(kind));
                     let _ = app.run("references.list", Value::Object(params));
                 }
-                if ui.button("Update All").clicked() {
+                if ui.button(tl!("Update All")).clicked() {
                     let _ = app.run("references.updateLists", json!({}));
                 }
             });

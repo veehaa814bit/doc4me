@@ -2347,7 +2347,7 @@ fn shape_format(app: &mut WordApp, ui: &mut Ui) {
             let (mut value, max) = radius;
             ui.horizontal(|ui| {
                 ui.label(tl!("Corner Radius:"));
-                if ui.add(egui::DragValue::new(&mut value).speed(0.5).range(0.0..=max).suffix(" pt")).changed() {
+                if ui.add(egui::DragValue::new(&mut value).speed(0.5).range(0.0..=max).clamp_existing_to_range(false).suffix(" pt")).changed() {
                     let _ = app.run("shape.cornerRadius", json!({"radius": value}));
                 }
             });

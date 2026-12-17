@@ -6,7 +6,8 @@ use doc4me_doc::numbering::ListKind;
 use doc4me_doc::para::{Anchor, Float, FloatAlign, NoteKind, ShapeKind, Wrap};
 use doc4me_doc::props::{
     Align, Border, BorderStyle, Borders, CharProps, CombineBrackets, EastAsianLayout, FrameProps, FrameWrap, HeightRule, Highlight, LineSpacing,
-    NumRef, ParaProps, Rgb, RowProps, TabAlign, TabLeader, TabStop, TableLook, TextColor, TextDirection, Underline, VAlign, VMerge, VertAlign,
+    NumRef, ParaProps, Rgb, RowProps, TabAlign, TabLeader, TabStop, TableLook, TextAlignment, TextColor, TextDirection, Underline, VAlign, VMerge,
+    VertAlign,
 };
 use doc4me_doc::section::{Columns, DocGrid, DocGridType, LineNumberRestart, LineNumbering, NumFormat, SectionProps, SectionStart};
 use doc4me_doc::styles::{Style, StyleKind};
@@ -180,6 +181,7 @@ fn every_para_prop_round_trips() {
     let pp = ParaProps {
         style: Some("Heading1".into()),
         align: Some(Align::Justify),
+        text_alignment: Some(TextAlignment::Center),
         indent_left: Some(36.0),
         indent_right: Some(18.0),
         indent_first: Some(-18.0),
@@ -193,6 +195,7 @@ fn every_para_prop_round_trips() {
         line_spacing: Some(LineSpacing::Multiple(1.5)),
         contextual_spacing: Some(true),
         mirror_indents: Some(true),
+        adjust_right_indent: Some(true),
         keep_next: Some(true),
         keep_lines: Some(false),
         page_break_before: Some(true),
@@ -354,6 +357,7 @@ fn tables_with_merges_round_trip() {
         header: true,
         cant_split: true,
         hidden: true,
+        exceptions: None,
         fmt_change: None,
     };
     t.rows[1].props = RowProps { height: Some(15.0), height_rule: HeightRule::AtLeast, ..Default::default() };
@@ -448,7 +452,8 @@ fn sections_headers_footers_round_trip() {
     let r = rt(&d);
     let secs = r.sections();
     assert_eq!(secs.len(), 3);
-    let strip = |s: &SectionProps| SectionProps { headers: Default::default(), footers: Default::default(), ..s.clone() };
+    let strip =
+        |s: &SectionProps| SectionProps { headers: Default::default(), footers: Default::default(), page_num_type_present: false, ..s.clone() };
     assert_eq!(strip(secs[0].1), strip(&s1));
     assert_eq!(strip(secs[1].1), strip(&s2));
     assert_eq!(strip(secs[2].1), strip(&s3));
@@ -568,6 +573,7 @@ fn comments_round_trip() {
             date: "2026-01-02T03:04:05Z".into(),
             // Written to commentsExtensible (by durable id, through commentsIds) and read back.
             date_utc: "2026-01-01T20:04:05Z".into(),
+            durable_id: Some("5A1B2C3D".into()),
             parent: None,
             resolved: true,
             part: c0,
@@ -580,6 +586,7 @@ fn comments_round_trip() {
             initials: "B".into(),
             date: "2026-01-03T00:00:00Z".into(),
             date_utc: String::new(),
+            durable_id: None,
             parent: Some(0),
             resolved: false,
             part: c1,
@@ -597,6 +604,11 @@ fn comments_round_trip() {
         let g = r.comments.get(id).expect("comment");
         assert_eq!((&g.author, &g.initials, &g.date, g.parent, g.resolved), (&c.author, &c.initials, &c.date, c.parent, c.resolved));
         assert_eq!(g.date_utc, c.date_utc, "comment {id}");
+        if let Some(durable_id) = c.durable_id.as_deref() {
+            assert_eq!(g.durable_id.as_deref(), Some(durable_id), "comment {id}");
+        } else {
+            assert!(g.durable_id.is_some(), "comment {id} gets a durable id on save");
+        }
         assert_eq!(part_text(&r, Some(g.part)), part_text(&d, Some(c.part)));
         assert_eq!(r.parts.get(&g.part).unwrap().kind, PartKind::Comment);
     }

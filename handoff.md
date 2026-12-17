@@ -2,7 +2,23 @@
 
 สถานะที่ตรวจใน session นี้: `main` ตรงกับ `origin/main` ที่ commit `87c8035`; working tree สะอาดก่อนเพิ่ม handoff นี้ งานเดิมเกี่ยวกับหน้าพิมพ์ ระยะย่อหน้า การลบ break ฟอนต์ PSK attribution และ layers อยู่ใน commit ดังกล่าวแล้ว
 
-## งานที่ยังต้องทำ
+## ผลงานต่อและสถานะปัจจุบัน · 2026-12-23
+
+ผู้ใช้สั่งให้เปลี่ยน Google Drive read scope เป็น `drive.readonly` ทั้ง desktop/web และให้ฝัง TH Sarabun PSK กับ TH Sarabun New หลังตรวจแหล่งอ้างอิง คำสั่งนี้มีผลเหนือบันทึกการตัดสินใจเก่าเรื่องไม่ฝัง Sarabun New
+
+- **OAuth:** helper ที่ใช้ร่วมกันขอ `drive.readonly` ตอนอ่าน/เปิด และ `drive` ตอนบันทึก; ไม่พบ scope `drive.file` เหลือในแหล่งโค้ด และ test `google_drive_scopes_for_opening_and_saving` ผ่าน
+- **ฟอนต์:** PSK อ้างไฟล์ repository ที่ commit `fdc9e83`, embedded metadata และใบอนุญาต SIL OFL 1.1; Sarabun New ทั้งสี่หน้าตาตรงกับ Sarabun New 1.35 archive จาก F0nt ตาม SHA-256 และใช้ GPL-2.0-or-later พร้อม document font exception. ฝังใน desktop database และ web bundle พร้อมใบอนุญาตใน `ATTRIBUTION.md`
+- **DOCX และ parser:** งาน DOCX library/integration ที่ค้างผ่านใน workspace test run; เพิ่ม regression test นำเข้า RTF section (`rtf_sections`) และ ODT section ซึ่งผ่าน
+- **Localization:** เติมคีย์ที่เคยขาดใน 90 catalogs จนแต่ละไฟล์มี 3,319 plain source keys; `en-gb` ใช้ British English และภาษาที่ไม่มีคำแปลท้องถิ่นใช้ English fallback. การแปล fallback เป็นภาษาเจ้าของภาษายังเป็นงานของ session ถัดไปตามคำสั่งผู้ใช้.
+- **CI:** หลังเติม 39 command-registry labels และ 47 audit-visible strings ที่เดิมไม่มีใน catalog ใด, i18n tests ผ่าน 65/65 และ `doc4me-ui-egui` ผ่าน 486/486. `cargo xtask ci` บน Rust 1.95 ผ่านครบ 6 gates (fmt, Clippy `-D warnings`, workspace tests, assets 255 files, layers 21 crates, WASM 17 crates). WASM check มี non-fatal `unreachable statement` warning ที่ `crates/engine/src/cmd/file.rs:242`.
+- **Test timing:** การวัด CPU ของ note conversion ล้มหนึ่งครั้งที่ ratio 24.18 (เกณฑ์ 24) และผ่านเมื่อรันซ้ำที่ 15.86.
+- **gates แยก:** `cargo xtask assets` ผ่าน 255 ไฟล์, `cargo xtask layers` ผ่าน 21 crates, `cargo xtask wasm` ผ่านครบ 17 crates หลัง `cargo fetch --target wasm32-unknown-unknown --locked`; `cargo run --locked -p doc4me-cli -- --help` ผ่าน
+- **Onboarding:** บันทึก draft ให้ติดตั้ง Rust 1.95.0 พร้อม clippy/rustfmt และ wasm target; draft ยังต้อง review/publish ใน Environment settings. ติดตั้ง Rust 1.95.0, clippy, rustfmt และ `wasm32-unknown-unknown` ใน session นี้แล้ว.
+- **สถานะ:** ทำงานบน branch `work` จาก `origin/main`; ผู้ใช้สั่ง commit และ push ไป `main` เมื่อการตรวจเสร็จ. ก่อนหน้านี้เหลือพื้นที่ 4.2 GiB; environment รอบนี้มีพื้นที่เหลือ 58 GiB. ห้ามล้าง shared caches.
+
+**งานค้างสำหรับ session ถัดไป:** แทน English fallback ใน catalog ต่าง ๆ ด้วยคำแปลที่ตรวจตามภาษานั้น. ตอนนี้ coverage keys เต็มแล้ว; คง fallback English ไว้จนกว่าจะมีคำแปลที่เหมาะสม และอย่าลด coverage assertions.
+
+## งานที่ค้างก่อน session นี้ (บันทึกประวัติ · 2026-12-16)
 
 1. ทำให้เทสต์ของ `doc4me-docx` คอมไพล์และผ่าน โดยเริ่มจาก `cargo test --offline -p doc4me-docx --tests`:
    - `crates/docx/tests/section_form_protection.rs` อ้าง `SectionProps::form_prot` ซึ่งไม่มีในโมเดลปัจจุบัน โมเดลใช้ `form_unprotected: bool` (`crates/doc/src/section.rs`); reader และ writer อยู่ใน `crates/docx/src/read/props.rs` และ `crates/docx/src/write/story.rs` ตามลำดับ เทสต์เดิมคาดให้เก็บสถานะ explicit true/false/absent แยกกัน แต่โมเดลปัจจุบันรวม default กับ protected จึงต้องตรวจข้อกำหนดและความเข้ากันได้ก่อนเลือกแก้ ไม่ควรลดความเข้มของเทสต์โดยไม่พิจารณาผล round-trip
@@ -17,7 +33,7 @@
 
 - เครื่องใช้ร่วมกัน: ก่อน build ตรวจพื้นที่และ inodes ของ workspace, `/tmp`, target และที่เก็บ tool output; รักษาพื้นที่ว่างอย่างน้อย 4 GiB ทุก filesystem ที่ได้รับผล ตรวจซ้ำระหว่าง build และหยุด build ของ session นี้ก่อนต่ำกว่าขีดจำกัด ใช้ target เฉพาะ session, `CARGO_INCREMENTAL=0`, ปิด debug information และจำกัด jobs ตามความเหมาะสม ลบเฉพาะ artifacts ของ session ที่ทราบ path และไม่มี process ใช้งาน ห้ามล้าง shared cache
 - หลังลบ target ของ session นี้ พื้นที่ว่างประมาณ 8.4 GiB และเหลือประมาณ 1.04 ล้าน inodes; ตัวเลขเปลี่ยนได้ตลอด การตรวจและสำรองพื้นที่ลดความเสี่ยงแต่รับประกันไม่ให้ ENOSPC เกิดบน host ที่ใช้ร่วมกันไม่ได้
-- อย่าฝัง TH Sarabun New เพิ่ม: ผู้ใช้เลือกให้ใช้ TH SarabunPSK เป็นตัวทดแทนเมื่อไม่มี New ฟอนต์ GPL New ใน web build เดิมยังต้องตรวจ corresponding source ก่อนเผยแพร่ และที่มาภาพเอกสารบางไฟล์ยังไม่ยืนยันรายบุคคล
+- **บันทึกตัดสินใจเก่า (ถูกแทนที่ 2026-12-23):** เดิมเลือกไม่ฝัง TH Sarabun New แต่ผู้ใช้สั่งให้ฝังทั้ง desktop และ web หลังตรวจแหล่งอ้างอิงใน session นี้
 - ส่วนเก่าของไฟล์นี้เป็นประวัติ: คำสั่งเกี่ยวกับ hook, `git reset`, การคืนไฟล์ และการลบไฟล์ใน target ไม่จำเป็นต้องตรงกับสภาพปัจจุบัน ให้ยึดคำสั่ง session ปัจจุบันและอย่าลบหรือย้อนงานผู้อื่น
 
 # สรุปผล Windows 2026-11-25

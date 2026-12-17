@@ -505,7 +505,7 @@ fn adopt_embedded(doc: &Document, frag: &Fragment, roots: &BTreeSet<&str>, bytes
         let Some(data) = frag.passthrough.get(&key) else { continue };
         let Some(part) = src.parts.get(&key) else { continue };
         let target = map.get(&key).cloned().unwrap_or_else(|| key.clone());
-        if !out.get(&target).is_some_and(|d| d == data) {
+        if out.get(&target).is_none_or(|d| d != data) {
             *bytes = bytes.saturating_add(data.len());
             if *bytes > MAX_MEDIA_BYTES {
                 return Err(DocError::Invalid("copied objects exceed the 128 MiB paste limit".into()));

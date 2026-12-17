@@ -954,7 +954,7 @@ fn no_line_break_after_a_slash_before_a_sign_or_before_a_joined_bracket() {
                     lines += 1;
                     let (before, after) = (&text[..line.start], &text[line.start..]);
                     assert!(
-                        !before.ends_with('/') && !(after.starts_with('[') && before.ends_with('.')),
+                        !(before.ends_with('/') || (after.starts_with('[') && before.ends_with('.'))),
                         "line starts at {:?}",
                         &text[line.start..line.stop]
                     );

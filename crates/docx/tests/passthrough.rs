@@ -114,7 +114,6 @@ fn unmodelled_parts_are_carried_with_relationships_and_content_types() {
     let files = save(&doc);
     let input = unzip(&bytes);
     for part in [
-        "word/webSettings.xml",
         "word/stylesWithEffects.xml",
         "word/people.xml",
         "word/unknownPart.xml",
@@ -124,6 +123,8 @@ fn unmodelled_parts_are_carried_with_relationships_and_content_types() {
     ] {
         assert_eq!(files.get(part), input.get(part), "{part} not carried verbatim");
     }
+    let web_settings = text(&files, "word/webSettings.xml");
+    assert!(web_settings.contains("<w:optimizeForBrowser") && web_settings.contains("<w:allowPNG"), "{web_settings}");
     let doc_rels = text(&files, "word/_rels/document.xml.rels");
     for ty in ["/webSettings\"", "/stylesWithEffects\"", "/people\"", "urn:example:future-relationship"] {
         assert_eq!(doc_rels.matches(ty).count(), 1, "{ty}: {doc_rels}");
@@ -144,7 +145,7 @@ fn unmodelled_parts_are_carried_with_relationships_and_content_types() {
     }
     // Saved again: the same parts, still once each (`unzip` rejects duplicates).
     let again = save(&doc4me_docx::read(&doc4me_docx::write(&doc).unwrap()).unwrap());
-    assert_eq!(again.get("word/webSettings.xml"), input.get("word/webSettings.xml"));
+    assert_eq!(again.get("word/webSettings.xml"), files.get("word/webSettings.xml"));
     assert_eq!(text(&again, "word/_rels/document.xml.rels").matches("/webSettings\"").count(), 1);
 }
 
@@ -211,7 +212,7 @@ fn comment_durable_ids_and_utc_dates_survive_and_match_the_written_paragraph_ids
     let doc = doc4me_docx::read(&comments_package(true)).unwrap();
     let c: Vec<_> = doc.comments.values().collect();
     assert_eq!(c[0].durable_id.as_deref(), Some("5A1B2C3D"));
-    assert_eq!(c[1].date_utc.as_deref(), Some("2026-01-03T10:00:00Z"));
+    assert_eq!(c[1].date_utc, "2026-01-03T10:00:00Z");
     let files = save(&doc);
     let (ids, dates) = written_ids(&files);
     assert_eq!(ids.iter().map(|(_, d)| d.as_str()).collect::<Vec<_>>(), ["5A1B2C3D", "0F00BA12"]);
@@ -257,7 +258,7 @@ fn comment_references_use_the_documents_annotation_reference_style() {
     assert!(!body.contains(r#"w:val="CommentReference""#), "{body}");
     // A document without that style keeps the English id.
     let mut doc = doc4me_doc::Document::new();
-    doc.styles.styles.retain(|s| !s.name.eq_ignore_ascii_case("annotation reference"));
+    std::sync::Arc::make_mut(&mut doc.styles).styles.retain(|s| !s.name.eq_ignore_ascii_case("annotation reference"));
     let rebuilt = doc4me_docx::read(&comments_package(true)).unwrap();
     doc.body = rebuilt.body.clone();
     doc.parts = rebuilt.parts.clone();
@@ -299,7 +300,7 @@ fn list_identities_survive_and_a_copied_definition_gets_none() {
     // A copy of the definition (as the engine makes when restarting a list) doesn't reuse the nsid.
     let mut copy = doc.numbering.abstracts[0].clone();
     copy.id = 7;
-    doc.numbering.abstracts.push(copy);
+    std::sync::Arc::make_mut(&mut doc.numbering).abstracts.push(copy);
     let n = text(&save(&doc), "word/numbering.xml");
     assert_eq!(n.matches("1F2E3D4C").count(), 1, "{n}");
 }
@@ -334,10 +335,11 @@ fn extended_properties_are_kept_without_words_counts_and_personal_ones_follow_th
     ] {
         assert!(a.contains(kept), "{kept}: {a}");
     }
-    for gone in ["Pages", "Characters", "Lines", "TotalTime", "AppVersion", "Microsoft Office Word", "40000"] {
+    for gone in ["Pages", "Characters", "Lines", "TotalTime", "Microsoft Office Word", "40000"] {
         assert!(!a.contains(gone), "{gone}: {a}");
     }
     assert!(a.contains("<Application>Doc4Me</Application>"));
+    assert!(a.contains("<AppVersion>16.0000</AppVersion>"), "the version is regenerated from the layout setting: {a}");
     let private = make(SETTINGS);
     assert!(!private.contains("Company") && !private.contains("Manager"), "{private}");
     assert!(private.contains("<Template>Normal.dotm</Template>"));

@@ -14,7 +14,7 @@ use doc4me_doc::graphic::{Embedded, EmbeddedRef};
 
 use super::Reader;
 use crate::package::{
-    CUSTOM_XML_ROOTS, ContentTypes, MAX_EMBEDDED_PARTS, MAX_EMBEDDED_RELS, MAX_EMBEDDED_XML, Rel, Rels, manifest_field_ok, rel_is, rt,
+    CUSTOM_XML_ROOTS, ContentTypes, MAX_EMBEDDED_PARTS, MAX_EMBEDDED_RELS, MAX_EMBEDDED_XML, OPAQUE_RELS, Rel, Rels, manifest_field_ok, rel_is, rt,
 };
 use crate::xml::{El, MAX_DEPTH, NAMESPACES, esc};
 
@@ -22,6 +22,40 @@ use crate::xml::{El, MAX_DEPTH, NAMESPACES, esc};
 const MAX_IDS: usize = 64;
 
 impl Reader<'_> {
+    /// Keep unmodelled package and main-document relationships when their markup doesn't refer
+    /// to them. This carries forward extension parts while dropping relations to markup that the
+    /// reader itself discarded.
+    pub(super) fn keep_unmodelled_related_parts(&mut self, package: &Rels, document: &Rels, main: &El) {
+        let mut referenced = Vec::new();
+        let complete = rel_ids(main, &mut referenced, 0).is_some();
+        let mut roots = String::new();
+        for (owner, rels) in [("P", package), ("D", document)] {
+            let mut kept = 0;
+            for rel in &rels.list {
+                if kept >= MAX_EMBEDDED_RELS
+                    || rel_is(&rel.kind, rt::OFFICE_DOC)
+                    || rel_is(&rel.kind, rt::CORE)
+                    || rel_is(&rel.kind, rt::APP)
+                    || rel_is(&rel.kind, rt::CUSTOM)
+                    || rel_is(&rel.kind, rt::CUSTOM_XML)
+                    || rel_is(&rel.kind, rt::VBA_PROJECT)
+                    || (owner == "D" && (!complete || referenced.contains(&rel.id) || writer_owns_relation(&rel.kind)))
+                    || ![&rel.id, &rel.kind, &rel.target].iter().all(|field| manifest_field_ok(field))
+                {
+                    continue;
+                }
+                if !rel.external && !self.keep_part_tree(&rel.target) {
+                    continue;
+                }
+                roots.push_str(&format!("{owner}\t{}\t{}\t{}\t{}\n", rel.id, rel.kind, rel.target, u8::from(rel.external)));
+                kept += 1;
+            }
+        }
+        if !roots.is_empty() {
+            self.doc.passthrough.insert(OPAQUE_RELS.into(), Arc::new(roots.into_bytes()));
+        }
+    }
+
     /// Keep custom XML stores reached from the main document or package, without evaluating
     /// bindings. A bibliography already loaded into the source model belongs to its writer.
     pub(super) fn keep_custom_xml(&mut self, package: &Rels, document: &Rels) {
@@ -157,6 +191,27 @@ fn rel_ids(e: &El, out: &mut Vec<String>, depth: usize) -> Option<()> {
         rel_ids(c, out, depth + 1)?;
     }
     Some(())
+}
+
+fn writer_owns_relation(kind: &str) -> bool {
+    [
+        rt::STYLES,
+        rt::FONT_TABLE,
+        rt::NUMBERING,
+        rt::SETTINGS,
+        rt::WEB_SETTINGS,
+        rt::THEME,
+        rt::FOOTNOTES,
+        rt::ENDNOTES,
+        rt::COMMENTS,
+        rt::COMMENTS_EX,
+        rt::COMMENTS_IDS,
+        rt::COMMENTS_EXTENSIBLE,
+        rt::HEADER,
+        rt::FOOTER,
+    ]
+    .iter()
+    .any(|owned| rel_is(kind, owned))
 }
 
 /// `e` as a standalone element: its XML with the namespace declarations its canonical prefixes

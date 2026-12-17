@@ -74,7 +74,7 @@ impl TurnedMerge {
 fn turn_items(items: &mut [Placed], turn: TextDirection, left: f32, top: f32, width: f32, len: f32, valign: VAlign, across: f32) {
     let off = match valign {
         VAlign::Top => 0.0,
-        VAlign::Center => ((width - across) / 2.0).max(0.0),
+        VAlign::Center | VAlign::Justify => ((width - across) / 2.0).max(0.0),
         VAlign::Bottom => (width - across).max(0.0),
     };
     let (x, y) = match turn {
@@ -91,7 +91,7 @@ impl MergedSpan {
     pub fn room(&self) -> f32 {
         match self.valign {
             VAlign::Top => self.content,
-            VAlign::Center => self.content + 2.0 * self.dy,
+            VAlign::Center | VAlign::Justify => self.content + 2.0 * self.dy,
             VAlign::Bottom => self.content + self.dy,
         }
     }
@@ -110,7 +110,7 @@ impl RowLayout {
             let room = visible(m);
             let dy = match m.valign {
                 VAlign::Top => continue,
-                VAlign::Center => ((room - m.content) / 2.0).max(0.0),
+                VAlign::Center | VAlign::Justify => ((room - m.content) / 2.0).max(0.0),
                 VAlign::Bottom => (room - m.content).max(0.0),
             };
             let shift = dy - m.dy;
@@ -976,7 +976,7 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
             }
             let mut dy = match c.valign {
                 VAlign::Top => 0.0,
-                VAlign::Center => ((span_h - c.h) / 2.0).max(0.0),
+                VAlign::Center | VAlign::Justify => ((span_h - c.h) / 2.0).max(0.0),
                 VAlign::Bottom => (span_h - c.h).max(0.0),
             };
             let mut cell_items = c.items;

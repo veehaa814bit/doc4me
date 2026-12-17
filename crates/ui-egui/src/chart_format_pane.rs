@@ -272,7 +272,14 @@ fn chart_ui(app: &mut WordApp, ui: &mut Ui, chart: &doc4me_doc::chart::ChartSpec
             for (label, key, current) in [("Width", "width", width), ("Height", "height", height)] {
                 let mut value = current;
                 if ui
-                    .add(egui::DragValue::new(&mut value).speed(0.5).range(36.0..=2000.0).suffix(" pt").prefix(format!("{}: ", tl!(label))))
+                    .add(
+                        egui::DragValue::new(&mut value)
+                            .speed(0.5)
+                            .range(36.0..=2000.0)
+                            .clamp_existing_to_range(false)
+                            .suffix(" pt")
+                            .prefix(format!("{}: ", tl!(label))),
+                    )
                     .changed()
                 {
                     let _ = app.run("picture.size", json!({key: value, "lockAspect": false}));

@@ -112,7 +112,16 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
             ui.horizontal(|ui| {
                 ui.label(tl!(label));
                 let unit = crate::options::unit();
-                if ui.add(egui::DragValue::new(&mut value).range(0.0..=300.0 / unit.pt_per_unit()).speed(0.5).measure(unit).max_decimals(2)).changed()
+                if ui
+                    .add(
+                        egui::DragValue::new(&mut value)
+                            .range(0.0..=300.0 / unit.pt_per_unit())
+                            .clamp_existing_to_range(false)
+                            .speed(0.5)
+                            .measure(unit)
+                            .max_decimals(2),
+                    )
+                    .changed()
                 {
                     let _ = app.run("hf.position", json!({(key): value}));
                 }
@@ -144,7 +153,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
         }
         if !continues {
             let mut start = state.get("pageNumberStart").and_then(Value::as_u64).unwrap_or(1).min(100_000) as u32;
-            if ui.add(egui::DragValue::new(&mut start).range(0..=100_000).prefix(tl!("Start at "))).changed() {
+            if ui.add(egui::DragValue::new(&mut start).range(0..=100_000).clamp_existing_to_range(false).prefix(tl!("Start at "))).changed() {
                 let _ = app.run("layout.pageNumberFormat", json!({"start": start}));
             }
         }

@@ -171,7 +171,7 @@ pub(crate) fn box_items(ctx: &mut Ctx, id: u32, rect: Rect, depth: usize) -> Vec
 fn place(mut items: Vec<Placed>, body: &TextBody, rect: Rect, across: f32) -> Vec<Placed> {
     let used = extent(&items);
     let off = match body.anchor {
-        VAlign::Top => 0.0,
+        VAlign::Top | VAlign::Justify => 0.0,
         VAlign::Center => ((across - used) / 2.0).max(0.0),
         VAlign::Bottom => (across - used).max(0.0),
     };

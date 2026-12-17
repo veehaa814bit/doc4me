@@ -640,6 +640,7 @@ pub fn tcpr(pc: &PropCtx, e: &El) -> (CellProps, bool) {
             "w:vAlign" => {
                 c.valign = match k.attr("w:val") {
                     Some("center") => VAlign::Center,
+                    Some("both") => VAlign::Justify,
                     Some("bottom") => VAlign::Bottom,
                     _ => VAlign::Top,
                 }
@@ -738,10 +739,15 @@ pub fn sectpr(e: &El) -> (SectionProps, Vec<HfRef>) {
             "w:footnotePr" => s.footnote_pr = note_pr(k, true),
             "w:endnotePr" => s.endnote_pr = note_pr(k, true),
             "w:titlePg" => s.title_page = on_off(k),
-            "w:formProt" => s.form_unprotected = !on_off(k),
+            "w:formProt" => {
+                let protected = on_off(k);
+                s.form_prot = Some(protected);
+                s.form_unprotected = !protected;
+            }
             "w:bidi" => s.rtl = on_off(k),
             "w:textDirection" => s.text_direction = doc4me_doc::props::TextDirection::from_ooxml(k.attr("w:val").unwrap_or("")),
             "w:pgNumType" => {
+                s.page_num_type_present = true;
                 s.page_num_start = k.attr("w:start").and_then(u32_of);
                 if let Some(f) = k.attr("w:fmt") {
                     s.page_num_format = NumFormat::from_ooxml(f);
@@ -767,7 +773,8 @@ pub fn sectpr(e: &El) -> (SectionProps, Vec<HfRef>) {
             }
             "w:vAlign" => {
                 s.valign = match k.attr("w:val") {
-                    Some("center") | Some("both") => VAlign::Center,
+                    Some("center") => VAlign::Center,
+                    Some("both") => VAlign::Justify,
                     Some("bottom") => VAlign::Bottom,
                     _ => VAlign::Top,
                 }

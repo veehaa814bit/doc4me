@@ -2832,6 +2832,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                     80.0,
                     egui::DragValue::new(gutter)
                         .range(0.0..=1000.0)
+                        .clamp_existing_to_range(false)
                         .speed(3.6 / crate::options::unit().pt_per_unit())
                         .measure(crate::options::unit())
                         .max_decimals(2),

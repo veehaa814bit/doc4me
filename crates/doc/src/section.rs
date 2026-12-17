@@ -775,6 +775,9 @@ pub struct SectionProps {
     /// Different first page header/footer.
     pub title_page: bool,
     pub page_num_start: Option<u32>,
+    /// Whether the source section explicitly had `w:pgNumType`, even when it uses defaults.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub page_num_type_present: bool,
     /// Heading style level and separator for chapter-numbered page numbers.
     pub chapter_style: Option<u8>,
     pub chapter_sep: Option<ChapterSep>,
@@ -809,6 +812,9 @@ pub struct SectionProps {
     /// w:val="0"`, Restrict Editing › Select sections…); sections are protected by default.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub form_unprotected: bool,
+    /// The explicit `w:formProt` state, kept separately to preserve absent, true, and false.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub form_prot: Option<bool>,
 }
 
 impl Default for SectionProps {
@@ -831,6 +837,7 @@ impl Default for SectionProps {
             footers: HeaderSet::default(),
             title_page: false,
             page_num_start: None,
+            page_num_type_present: false,
             chapter_style: None,
             chapter_sep: None,
             page_num_format: NumFormat::Decimal,
@@ -848,6 +855,7 @@ impl Default for SectionProps {
             no_endnote: None,
             footnote_columns: None,
             form_unprotected: false,
+            form_prot: None,
         }
     }
 }

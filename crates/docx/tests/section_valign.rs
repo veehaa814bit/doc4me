@@ -3,7 +3,7 @@
 
 use std::io::{Read, Write};
 
-use doc4me_doc::section::PageVAlign;
+use doc4me_doc::props::VAlign;
 
 fn docx(body: &str) -> Vec<u8> {
     let root = r#"<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#;
@@ -38,8 +38,8 @@ fn section_vertical_alignment_round_trips_with_justified() {
         sect("sideways")
     );
     let d = doc4me_docx::read(&docx(&body)).unwrap();
-    let got: Vec<PageVAlign> = d.sections().iter().map(|(_, s)| s.valign).collect();
-    let want = vec![PageVAlign::Justify, PageVAlign::Center, PageVAlign::Bottom, PageVAlign::Top, PageVAlign::Top];
+    let got: Vec<VAlign> = d.sections().iter().map(|(_, s)| s.valign).collect();
+    let want = vec![VAlign::Justify, VAlign::Center, VAlign::Bottom, VAlign::Top, VAlign::Top];
     assert_eq!(got, want);
     let out = doc4me_docx::write(&d).unwrap();
     let xml = document_xml(&out);

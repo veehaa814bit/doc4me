@@ -424,14 +424,27 @@ pub fn look_attrs(l: &TableLook) -> Vec<(&'static str, String)> {
 /// `w:tblPr`, with the properties before a tracked change last when `change` gives its attributes.
 pub fn tblpr(w: &mut W, t: &TableProps, change: Option<&ChangeAttrs>) {
     w.open("w:tblPr", &[]);
-    tblpr_inner(w, t);
+    tblpr_inner(w, t, true);
     if let (Some(a), Some(ch)) = (change, &t.fmt_change) {
-        change_el(w, "w:tblPrChange", "w:tblPr", a, |w| tblpr_inner(w, &ch.old));
+        change_el(w, "w:tblPrChange", "w:tblPr", a, |w| tblpr_inner(w, &ch.old, true));
     }
     w.close("w:tblPr");
 }
 
-fn tblpr_inner(w: &mut W, t: &TableProps) {
+/// `w:tblPrEx`, the table properties applied to one row.
+pub fn tblpr_ex(w: &mut W, t: &TableProps) {
+    if *t == TableProps::default() {
+        w.empty("w:tblPrEx", &[]);
+    } else {
+        w.open("w:tblPrEx", &[]);
+        // A row exception has no table-wide default look. Keep an explicitly meaningful
+        // non-default look, but don't introduce the writer's default table look here.
+        tblpr_inner(w, t, t.look != doc4me_doc::props::TableLook::default());
+        w.close("w:tblPrEx");
+    }
+}
+
+fn tblpr_inner(w: &mut W, t: &TableProps, write_look: bool) {
     if let Some(s) = &t.style {
         w.val("w:tblStyle", s);
     }
@@ -469,9 +482,11 @@ fn tblpr_inner(w: &mut W, t: &TableProps) {
     if let Some(m) = &t.cell_margins {
         margins(w, "w:tblCellMar", m);
     }
-    let look = look_attrs(&t.look);
-    let refs: Vec<(&str, &str)> = look.iter().map(|(k, v)| (*k, v.as_str())).collect();
-    w.empty("w:tblLook", &refs);
+    if write_look {
+        let look = look_attrs(&t.look);
+        let refs: Vec<(&str, &str)> = look.iter().map(|(k, v)| (*k, v.as_str())).collect();
+        w.empty("w:tblLook", &refs);
+    }
     if let Some(c) = &t.caption {
         w.val("w:tblCaption", c);
     }
@@ -571,6 +586,7 @@ fn tcpr_inner(w: &mut W, c: &CellProps) {
     match c.valign {
         VAlign::Top => {}
         VAlign::Center => w.val("w:vAlign", "center"),
+        VAlign::Justify => w.val("w:vAlign", "both"),
         VAlign::Bottom => w.val("w:vAlign", "bottom"),
     }
     // CT_TcPr: hideMark comes after vAlign.

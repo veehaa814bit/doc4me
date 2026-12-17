@@ -1063,7 +1063,8 @@ fn drop_down_options(ui: &mut Ui, f: &mut OptionsForm) {
         let r = ui.add(crate::widgets::text_line(&mut f.new_entry).char_limit(doc4me_doc::form::MAX_ENTRY).desired_width(200.0));
         let can_add = !f.new_entry.trim().is_empty() && f.entries.len() < doc4me_doc::form::MAX_ENTRIES;
         let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        if (ui.add_enabled(can_add, egui::Button::new(tl!("Add >>"))).clicked() || (enter && can_add)) && can_add {
+        let clicked = ui.add_enabled(can_add, egui::Button::new(tl!("Add >>"))).clicked();
+        if (clicked || enter) && can_add {
             f.entries.push(f.new_entry.trim().to_string());
             f.new_entry.clear();
             f.selected = Some(f.entries.len() - 1);

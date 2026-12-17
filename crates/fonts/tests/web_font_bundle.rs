@@ -6,16 +6,20 @@ use std::path::PathBuf;
 
 #[test]
 #[cfg(not(target_arch = "wasm32"))]
-fn desktop_bundles_the_four_sarabun_psk_faces() {
+fn desktop_bundles_psk_and_new_sarabun_faces() {
     let db = FontDb::with_font_dirs(vec![]);
-    for (style, bytes) in [
-        ("Regular", include_bytes!("../../../assets/fonts/thai/THSarabun.ttf").as_slice()),
-        ("Bold", include_bytes!("../../../assets/fonts/thai/THSarabun Bold.ttf").as_slice()),
-        ("Italic", include_bytes!("../../../assets/fonts/thai/THSarabun Italic.ttf").as_slice()),
-        ("Bold Italic", include_bytes!("../../../assets/fonts/thai/THSarabun Bold Italic.ttf").as_slice()),
+    for (family, style, bytes) in [
+        ("TH SarabunPSK", "Regular", include_bytes!("../../../assets/fonts/thai/THSarabun.ttf").as_slice()),
+        ("TH SarabunPSK", "Bold", include_bytes!("../../../assets/fonts/thai/THSarabun Bold.ttf").as_slice()),
+        ("TH SarabunPSK", "Italic", include_bytes!("../../../assets/fonts/thai/THSarabun Italic.ttf").as_slice()),
+        ("TH SarabunPSK", "Bold Italic", include_bytes!("../../../assets/fonts/thai/THSarabun Bold Italic.ttf").as_slice()),
+        ("TH Sarabun New", "Regular", include_bytes!("../../../assets/fonts/thai/THSarabunNew.ttf").as_slice()),
+        ("TH Sarabun New", "Bold", include_bytes!("../../../assets/fonts/thai/THSarabunNew Bold.ttf").as_slice()),
+        ("TH Sarabun New", "Italic", include_bytes!("../../../assets/fonts/thai/THSarabunNew Italic.ttf").as_slice()),
+        ("TH Sarabun New", "Bold Italic", include_bytes!("../../../assets/fonts/thai/THSarabunNew BoldItalic.ttf").as_slice()),
     ] {
-        let face = db.face("TH SarabunPSK", style);
-        assert!(face.named("TH SarabunPSK"), "{style}");
+        let face = db.face(family, style);
+        assert!(face.named(family), "{family} {style}");
         assert_eq!(face.data(), bytes, "{style}");
     }
 }
@@ -27,7 +31,6 @@ fn web_document_fonts_use_the_exact_original_faces() {
         return;
     };
     let db = FontDb::with_font_dirs(vec![]);
-    assert!(!db.has_family("TH Sarabun New"));
     let mut originals = Vec::new();
     for (family, prefix) in [("TH Sarabun New", "THSarabunNew"), ("TH SarabunPSK", "THSarabunPSK")] {
         for (style, suffix) in [("Regular", "Regular"), ("Bold", "Bold"), ("Italic", "Italic"), ("Bold Italic", "BoldItalic")] {

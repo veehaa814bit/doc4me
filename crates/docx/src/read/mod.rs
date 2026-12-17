@@ -277,6 +277,7 @@ pub(crate) fn read_opened(pkg: &Package) -> Result<Document, DocxError> {
         r.read_vba_related(&v);
     }
     r.keep_custom_xml(&root_rels, &rels);
+    r.keep_unmodelled_related_parts(&root_rels, &rels, &root);
     if !r.embedded.parts.is_empty() {
         let manifest = r.embedded.to_bytes();
         r.doc.passthrough.insert(EMBEDDED_PARTS.into(), Arc::new(manifest));
@@ -820,6 +821,11 @@ impl Reader<'_> {
 
     fn read_styles(&mut self, path: &str) -> Result<(), DocxError> {
         let Some(root) = self.xml(path)? else { return Ok(()) };
+        if root.child("w:latentStyles").is_some()
+            && let Some(bytes) = self.pkg.get(path).filter(|bytes| bytes.len() <= 1_048_576)
+        {
+            self.doc.passthrough.insert(crate::package::STYLES_ORIG.into(), Arc::new(bytes.to_vec()));
+        }
         // The default paragraph style must be called `Normal` in our model.
         let has_normal = root.children("w:style").any(|s| s.attr("w:styleId") == Some("Normal"));
         if !has_normal
@@ -864,12 +870,21 @@ impl Reader<'_> {
                 priority: s.child_val("w:uiPriority").and_then(u32_of),
                 quick: flag(s, "w:qFormat").unwrap_or(false),
                 hidden: flag(s, "w:semiHidden").unwrap_or(false) || flag(s, "w:hidden").unwrap_or(false),
-                builtin: !s.attr("w:customStyle").is_some_and(|v| v == "1" || v == "true"),
+                builtin: !s.attr("w:customStyle").is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "on")),
                 locked: flag(s, "w:locked").unwrap_or(false),
                 ..Default::default()
             };
             if let Some(p) = s.child("w:pPr") {
                 st.para = self.pc.ppr(p).0;
+            }
+            // Word assigns an outline level to its built-in Heading 1 through Heading 9 styles
+            // even when older producers omit `w:outlineLvl`. A custom style with the same name
+            // does not get this built-in behavior, and an explicit level always takes priority.
+            if kind == StyleKind::Paragraph && st.builtin && st.para.outline_level.is_none() {
+                let name = st.name.trim().to_ascii_lowercase();
+                if let Some(level) = name.strip_prefix("heading ").and_then(|n| n.parse::<u8>().ok()).filter(|n| (1..=9).contains(n)) {
+                    st.para.outline_level = Some(level - 1);
+                }
             }
             if let Some(rp) = s.child("w:rPr") {
                 st.chr = self.pc.rpr(rp);
@@ -980,7 +995,15 @@ impl Reader<'_> {
             if let Some(link) = a.child_val("w:numStyleLink") {
                 links.push((id, link.to_string()));
             }
-            abstracts.push(AbstractNum { id, name: a.child_val("w:name").map(str::to_string), levels });
+            let valid_hex =
+                |value: &str| (value.len() == 8 && value.bytes().all(|byte| byte.is_ascii_hexdigit())).then(|| value.to_ascii_uppercase());
+            let nsid = a.child_val("w:nsid").and_then(valid_hex);
+            let multi_level_type = a.child_val("w:multiLevelType").and_then(|value| {
+                let default = if a.children("w:lvl").take(2).count() > 1 { "multilevel" } else { "singleLevel" };
+                (matches!(value, "singleLevel" | "multilevel" | "hybridMultilevel") && value != default).then(|| value.to_string())
+            });
+            let template = a.child_val("w:tmpl").and_then(valid_hex);
+            abstracts.push(AbstractNum { id, name: a.child_val("w:name").map(str::to_string), nsid, multi_level_type, template, levels });
         }
         let mut nums = Vec::new();
         for n in root.children("w:num").take(10_000) {
@@ -1319,6 +1342,7 @@ impl Reader<'_> {
                     initials: c.attr("w:initials").unwrap_or("").to_string(),
                     date: c.attr("w:date").unwrap_or("").to_string(),
                     date_utc: String::new(),
+                    durable_id: None,
                     parent: None,
                     resolved: false,
                     part,
@@ -1347,18 +1371,25 @@ impl Reader<'_> {
             ("w16cex", "http://schemas.microsoft.com/office/word/2018/wordml/cex"),
         ];
         let parse = |p: &str| self.pkg.get(p).and_then(|b| crate::xml::parse_ns(b, NS).ok());
-        if let (Some(ids), Some(cex)) = utc
-            && let (Some(ids), Some(cex)) = (parse(ids), parse(cex))
-        {
-            let durable: HashMap<String, u32> = ids
-                .els()
-                .filter(|e| e.local() == "commentId")
-                .filter_map(|e| Some((e.attr("w16cid:durableId")?.to_ascii_uppercase(), *by_para.get(e.attr("w16cid:paraId")?)?)))
-                .collect();
+        let mut durable = HashMap::new();
+        if let Some(ids) = utc.0.and_then(parse) {
+            for e in ids.els().filter(|e| e.local() == "commentId") {
+                let (Some(raw), Some(cid)) = (e.attr("w16cid:durableId"), e.attr("w16cid:paraId").and_then(|p| by_para.get(p))) else { continue };
+                let Some(id) = crate::normalized_durable_id(raw) else { continue };
+                if let std::collections::hash_map::Entry::Vacant(entry) = durable.entry(id.clone()) {
+                    entry.insert(*cid);
+                    if let Some(comment) = entries.get_mut(cid) {
+                        comment.durable_id = Some(id);
+                    }
+                }
+            }
+        }
+        if let Some(cex) = utc.1.and_then(parse) {
             for e in cex.els().filter(|e| e.local() == "commentExtensible") {
                 let (Some(d), Some(when)) = (e.attr("w16cex:durableId"), e.attr("w16cex:dateUtc")) else { continue };
+                let Some(d) = crate::normalized_durable_id(d) else { continue };
                 if looks_iso(when)
-                    && let Some(c) = durable.get(&d.to_ascii_uppercase()).and_then(|id| entries.get_mut(id))
+                    && let Some(c) = durable.get(&d).and_then(|id| entries.get_mut(id))
                 {
                     c.date_utc = when.to_string();
                 }
@@ -1498,6 +1529,10 @@ impl Reader<'_> {
         let Ok(Some(root)) = self.xml(path) else { return };
         let version = root.els().find(|k| k.name.rsplit(':').next() == Some("AppVersion")).map(|k| k.text());
         self.doc.settings.app_version = version.and_then(|v| v.trim().split('.').next()?.parse::<u16>().ok()).filter(|v| (1..=99).contains(v));
+        let bytes = root.to_xml().into_bytes();
+        if bytes.len() <= 1_048_576 {
+            self.doc.passthrough.insert(crate::package::APP_PROPERTIES_ORIG.into(), Arc::new(bytes));
+        }
     }
 
     fn read_core(&mut self, path: &str) {

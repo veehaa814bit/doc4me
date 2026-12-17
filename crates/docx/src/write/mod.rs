@@ -10,11 +10,11 @@ mod sdt;
 mod story;
 mod wordart;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use doc4me_doc::numbering::{Level, LevelSuffix};
 use doc4me_doc::styles::{Style, StyleKind};
-use doc4me_doc::{Blocks, Document, PartKind};
+use doc4me_doc::{Blocks, Document, PartKind, StoryRef};
 
 use crate::package::{FONT_TABLE_PART, MAX_VBA_RELATED, VBA_PROJECT_PART, VBA_RELATED, rt, zip_entries};
 use crate::xml::{self, W};
@@ -155,10 +155,21 @@ fn write_parts_with(doc: &Document, flavor: Flavor, fonts: Option<&[EmbedFont]>)
     };
     // Word formats Thai and the other complex scripts with their own font and size properties;
     // spell out the ones that fall back to the Latin values here.
+    let needs_complex_script = doc.complex_script_falls_back();
+    let infer_thai = !doc.complex_script_from_file
+        && doc.styles.default_chr.lang_bidi.is_none()
+        && std::iter::once(StoryRef::Body)
+            .chain(doc.parts.keys().copied().map(StoryRef::Part))
+            .any(|story| doc.plain_text(story).chars().any(|ch| ('\u{0E00}'..='\u{0E7F}').contains(&ch)));
     let explicit;
-    let doc = if doc.complex_script_falls_back() {
+    let doc = if needs_complex_script || infer_thai {
         let mut d = doc.clone();
-        d.make_complex_script_explicit();
+        if needs_complex_script {
+            d.make_complex_script_explicit();
+        }
+        if infer_thai {
+            std::sync::Arc::make_mut(&mut d.styles).default_chr.lang_bidi = Some("th-TH".into());
+        }
         explicit = d;
         &explicit
     } else {
@@ -371,15 +382,29 @@ fn write_parts_with(doc: &Document, flavor: Flavor, fonts: Option<&[EmbedFont]>)
             PartRels::default(),
         );
 
-        // Word 2019 and later: each comment's durable id (commentsIds, by the paragraph id of its
-        // last paragraph) and its UTC time (commentsExtensible, by durable id), so Word shows the
-        // time in the reader's time zone; `w:date` is the author's local time.
-        if !doc.settings.remove_date_time && doc.comments.values().any(|c| !c.date_utc.is_empty()) {
+        // Word 2019 and later associate each comment's UTC date with its stable durable id. Keep
+        // existing ids and give comments without one a unique value for their next round trip.
+        if !doc.settings.remove_date_time {
+            let mut used = HashSet::new();
             let ids: Vec<(u32, String, String)> = doc
                 .comments
                 .keys()
                 .enumerate()
-                .filter_map(|(i, cid)| Some((*cid, pid_of(*cid)?, format!("{:08X}", 0x1000_0000u32.saturating_add(i as u32)))))
+                .filter_map(|(i, cid)| {
+                    let pid = pid_of(*cid)?;
+                    let saved = doc.comments.get(cid).and_then(|c| c.durable_id.as_deref()).and_then(crate::normalized_durable_id);
+                    let durable = saved.filter(|id| used.insert(id.clone())).unwrap_or_else(|| {
+                        let mut candidate = 0x1000_0000u32.saturating_add(i as u32);
+                        loop {
+                            let id = format!("{candidate:08X}");
+                            if used.insert(id.clone()) {
+                                break id;
+                            }
+                            candidate = candidate.saturating_add(1);
+                        }
+                    });
+                    Some((*cid, pid, durable))
+                })
                 .collect();
             let mut w = W::new();
             w.open("w16cid:commentsIds", &[("xmlns:w16cid", W16CID)]);
@@ -500,6 +525,8 @@ fn write_parts_with(doc: &Document, flavor: Flavor, fonts: Option<&[EmbedFont]>)
 
     wr.embeds.custom_xml_rels("D", &mut rels);
     wr.embeds.custom_xml_rels("P", &mut root);
+    wr.embeds.opaque_rels("D", &mut rels);
+    wr.embeds.opaque_rels("P", &mut root);
     // Parts of embedded objects and custom XML stores kept from the file.
     for (name, bytes, ct, prels) in std::mem::take(&mut wr.embeds.parts) {
         push_part(&mut entries, &mut overrides, &name, bytes, &ct, prels);
@@ -768,7 +795,14 @@ fn styles_xml(doc: &Document) -> Vec<u8> {
     w.open("w:docDefaults", &[]);
     w.open("w:rPrDefault", &[]);
     w.open("w:rPr", &[]);
-    props::rpr_inner(&mut w, &s.default_chr);
+    let default_chr = if s.default_chr.size.is_none() {
+        let mut props = s.default_chr.clone();
+        props.size = Some(doc4me_doc::props::DEFAULT_FONT_SIZE);
+        props
+    } else {
+        s.default_chr.clone()
+    };
+    props::rpr_inner(&mut w, &default_chr);
     w.close("w:rPr");
     w.close("w:rPrDefault");
     if s.default_para_present || s.default_para != doc4me_doc::props::ParaProps::default() {
@@ -779,6 +813,14 @@ fn styles_xml(doc: &Document) -> Vec<u8> {
         w.close("w:pPrDefault");
     }
     w.close("w:docDefaults");
+    if let Some(latent) = doc
+        .passthrough
+        .get(crate::package::STYLES_ORIG)
+        .and_then(|bytes| xml::parse(bytes).ok())
+        .and_then(|root| root.child("w:latentStyles").map(|el| el.to_xml()))
+    {
+        w.raw(&latent);
+    }
     for st in &s.styles {
         style_xml(&mut w, st);
     }
@@ -816,7 +858,9 @@ fn style_xml(w: &mut W, st: &Style) {
             | (StyleKind::Character, "DefaultParagraphFont")
             | (StyleKind::Table, "TableNormal")
             | (StyleKind::Numbering, "NoList")
-    );
+    ) || matches!(st.kind, StyleKind::Character) && st.name.eq_ignore_ascii_case("Default Paragraph Font")
+        || matches!(st.kind, StyleKind::Table) && st.name.eq_ignore_ascii_case("Normal Table")
+        || matches!(st.kind, StyleKind::Numbering) && st.name.eq_ignore_ascii_case("No List");
     let mut a = vec![("w:type", ty), ("w:styleId", st.id.as_str())];
     if is_default {
         a.push(("w:default", "1"));
@@ -924,9 +968,16 @@ fn numbering_xml(doc: &Document) -> Vec<u8> {
     let ns = xml::body_ns();
     let ns_refs: Vec<(&str, &str)> = ns.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
     w.open("w:numbering", &ns_refs);
+    let mut nsids = HashSet::new();
     for a in &doc.numbering.abstracts {
         w.open("w:abstractNum", &[("w:abstractNumId", &a.id.to_string())]);
-        w.val("w:multiLevelType", if a.levels.len() > 1 { "multilevel" } else { "singleLevel" });
+        if let Some(nsid) = a.nsid.as_deref().filter(|value| nsids.insert(value.to_ascii_uppercase())) {
+            w.empty("w:nsid", &[("w:val", nsid)]);
+        }
+        w.val("w:multiLevelType", a.multi_level_type.as_deref().unwrap_or(if a.levels.len() > 1 { "multilevel" } else { "singleLevel" }));
+        if let Some(template) = &a.template {
+            w.empty("w:tmpl", &[("w:val", template)]);
+        }
         if let Some(n) = &a.name {
             w.val("w:name", n);
         }
@@ -1302,6 +1353,25 @@ fn app_xml(doc: &Document) -> Vec<u8> {
     // (`Settings::app_version`).
     if let Some(v) = doc.settings.app_version {
         w.leaf("AppVersion", &[], &format!("{v}.0000"));
+    }
+    // Keep user-supplied extended properties that have no model field. Derived counts and
+    // software/version fields are regenerated above, and personal fields follow the privacy
+    // setting.
+    if let Some(root) = doc.passthrough.get(crate::package::APP_PROPERTIES_ORIG).and_then(|bytes| xml::parse(bytes).ok()) {
+        const KEEP: &[&str] = &["Template", "Manager", "Company", "HyperlinkBase", "ScaleCrop", "LinksUpToDate", "SharedDoc", "HyperlinksChanged"];
+        for item in root.els() {
+            let name = item.local();
+            if !KEEP.contains(&name) {
+                continue;
+            }
+            if doc.settings.remove_personal_info && matches!(name, "Manager" | "Company") {
+                continue;
+            }
+            let value = item.text();
+            if !value.is_empty() {
+                w.leaf(name, &[], &value);
+            }
+        }
     }
     w.close("Properties");
     w.into_bytes()

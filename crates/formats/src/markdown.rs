@@ -43,7 +43,7 @@ pub fn parse(text: &str) -> model::Flow {
     if blocks.is_empty() {
         blocks.push(FBlock::Para(Para::default()));
     }
-    model::Flow { blocks, meta: Default::default(), frameset: None }
+    model::Flow { blocks, meta: Default::default(), frameset: None, section_starts: Vec::new(), section_stories: Vec::new() }
 }
 
 /// Table cells a Markdown document makes in all, header rows included (hostile input). A short

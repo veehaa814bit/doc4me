@@ -92,8 +92,11 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, form: &mut DefineBulletForm) -> bool
     ui.horizontal(|ui| {
         ui.add(crate::widgets::text_line(&mut form.ch).desired_width(70.0).char_limit(8));
         ui.menu_button(tl!("More Symbols…"), |ui| {
-            for ch in ["•", "○", "▪", "◆", "★", "✓", "➢", "–", "†", "❖"] {
-                if ui.button(egui::RichText::new(ch).size(17.0)).clicked() {
+            // Keep the document's arrow bullet value; show the closest available interface glyph.
+            for (ch, shown) in
+                [("•", "•"), ("○", "○"), ("▪", "▪"), ("◆", "◆"), ("★", "★"), ("✓", "✓"), ("\u{27A2}", "▶"), ("–", "–"), ("†", "†"), ("❖", "❖")]
+            {
+                if ui.button(egui::RichText::new(shown).size(17.0)).clicked() {
                     form.ch = ch.into();
                     ui.close();
                 }

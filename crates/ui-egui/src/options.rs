@@ -642,7 +642,7 @@ fn advanced(app: &mut WordApp, ui: &mut Ui) {
         ui.label(tl!("Region:"));
         let system = &app.session.system_region;
         let system_tag = if system.territory.is_empty() { system.language.clone() } else { format!("{}-{}", system.language, system.territory) };
-        let automatic = format!("{} ({system_tag})", tl!("Automatic"));
+        let automatic = crate::i18n::fmt(tl!("Automatic ({language})"), &[("language", &system_tag)]);
         let selected_region = pr.region.clone().unwrap_or_else(|| automatic.clone());
         egui::ComboBox::from_id_salt("options_region").selected_text(selected_region).width(200.0).show_ui(ui, |ui| {
             if ui.selectable_label(pr.region.is_none(), automatic).clicked() {

@@ -56,7 +56,7 @@ fn latin_text_adds_no_complex_script_language() {
 #[test]
 fn a_document_with_its_own_complex_script_language_keeps_it() {
     let mut d = doc(THAI, Align::ThaiDistribute);
-    d.styles.default_chr.lang_bidi = Some("ar-SA".into());
+    std::sync::Arc::make_mut(&mut d.styles).default_chr.lang_bidi = Some("ar-SA".into());
     let styles = part(&doc4me_docx::write(&d).unwrap(), "word/styles.xml");
     assert!(doc_defaults(&styles).contains(r#"w:bidi="ar-SA""#), "{styles}");
     assert!(!styles.contains("th-TH"), "{styles}");

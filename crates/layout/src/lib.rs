@@ -2046,7 +2046,9 @@ impl PageBuilder<'_> {
     fn apply_valign(&mut self) {
         let k = match self.sect.valign {
             doc4me_doc::props::VAlign::Top => return,
-            doc4me_doc::props::VAlign::Center => 0.5,
+            // `both` vertical alignment is not yet distributed across paragraph spacing; center
+            // the section contents until that layout is supported.
+            doc4me_doc::props::VAlign::Center | doc4me_doc::props::VAlign::Justify => 0.5,
             doc4me_doc::props::VAlign::Bottom => 1.0,
         };
         if self.web {

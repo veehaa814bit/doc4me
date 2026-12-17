@@ -65,6 +65,12 @@ pub const CUSTOM_XML_ROOTS: &str = "doc4me:customXml.roots";
 /// The original `word/settings.xml` when it holds settings the model doesn't (merged into on
 /// save by `write::settings_merge`). Not a package part: Doc4Me's own bookkeeping.
 pub const SETTINGS_ORIG: &str = "doc4me:settings.orig";
+/// Original extended properties, from which non-computed metadata can be written back.
+pub const APP_PROPERTIES_ORIG: &str = "doc4me:appProperties.orig";
+/// Original style part used to retain Word's latent-style catalog.
+pub const STYLES_ORIG: &str = "doc4me:styles.orig";
+/// Unmodelled package and main-document relationships, one tab-delimited row per root.
+pub const OPAQUE_RELS: &str = "doc4me:opaqueRels";
 /// Longest markup we keep for one embedded object.
 pub const MAX_EMBEDDED_XML: usize = 1024 * 1024;
 

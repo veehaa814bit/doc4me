@@ -1633,22 +1633,18 @@ mod tests {
 
     #[test]
     #[cfg(not(target_arch = "wasm32"))]
-    fn sarabun_new_uses_psk_only_when_the_original_is_missing() {
+    fn sarabun_new_is_bundled_and_preferred_when_requested() {
         let db = FontDb::with_font_dirs(vec![]);
-        assert_eq!(choose_family(&db, "TH Sarabun New"), ("TH SarabunPSK".into(), true));
-        assert_eq!(choose_family(&db, "THSarabunNew"), ("TH SarabunPSK".into(), true));
+        assert_eq!(choose_family(&db, "TH Sarabun New"), ("TH Sarabun New".into(), false));
+        assert_eq!(choose_family(&db, "THSarabunNew"), ("TH Sarabun New".into(), false));
         for (style, bytes) in [
-            ("Regular", include_bytes!("../../../assets/fonts/thai/THSarabun.ttf").as_slice()),
-            ("Bold", include_bytes!("../../../assets/fonts/thai/THSarabun Bold.ttf").as_slice()),
-            ("Italic", include_bytes!("../../../assets/fonts/thai/THSarabun Italic.ttf").as_slice()),
-            ("Bold Italic", include_bytes!("../../../assets/fonts/thai/THSarabun Bold Italic.ttf").as_slice()),
+            ("Regular", include_bytes!("../../../assets/fonts/thai/THSarabunNew.ttf").as_slice()),
+            ("Bold", include_bytes!("../../../assets/fonts/thai/THSarabunNew Bold.ttf").as_slice()),
+            ("Italic", include_bytes!("../../../assets/fonts/thai/THSarabunNew Italic.ttf").as_slice()),
+            ("Bold Italic", include_bytes!("../../../assets/fonts/thai/THSarabunNew BoldItalic.ttf").as_slice()),
         ] {
             assert_eq!(db.face(&choose_family(&db, "TH Sarabun New").0, style).data(), bytes);
         }
-        db.add_font(include_bytes!("../../../assets/fonts/thai/THSarabunNew.ttf").to_vec());
-        assert_eq!(choose_family(&db, "TH Sarabun New"), ("TH Sarabun New".into(), false));
-        assert_eq!(choose_family(&db, "THSarabunNew"), ("TH Sarabun New".into(), false));
-        assert_eq!(db.face("TH Sarabun New", "Regular").data(), include_bytes!("../../../assets/fonts/thai/THSarabunNew.ttf"));
     }
 
     #[test]

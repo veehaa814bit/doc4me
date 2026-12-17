@@ -15,9 +15,12 @@
 
 use std::collections::HashMap;
 
-use doc4me_doc::{Align, Document, Rgb};
+use doc4me_doc::{
+    Align, Document, Rgb,
+    section::{SectionProps, SectionStart},
+};
 
-use crate::model::{self, Cell, FBlock, FTable, Flow, Fmt, Inline, Kind, ListInfo, Meta, Para, make_img};
+use crate::model::{self, Cell, FBlock, FTable, Flow, Fmt, Inline, Kind, ListInfo, Meta, Para, SectionStories, make_img};
 use crate::txt::cp1252;
 
 /// Deepest group nesting we track; deeper groups share the innermost state.
@@ -483,6 +486,8 @@ fn export_with(m: &Meta, w: &Writer, body: &str, sec: &doc4me_doc::SectionProps)
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Dest {
     Body,
+    Header,
+    Footer,
     Skip,
     FontTbl,
     ColorTbl,
@@ -576,6 +581,13 @@ struct Reader {
     pending_high: Option<u16>,
     // Output.
     body: Vec<FBlock>,
+    story: Vec<FBlock>,
+    section_defaults: SectionProps,
+    section: SectionProps,
+    section_active: bool,
+    section_start: usize,
+    section_starts: Vec<(usize, SectionProps)>,
+    section_stories: Vec<SectionStories>,
     para: Para,
     para_has: bool,
     table: Vec<Vec<Cell>>,
@@ -593,6 +605,144 @@ struct Reader {
 impl Reader {
     fn depth(&self) -> usize {
         self.stack.len()
+    }
+
+    fn in_story(&self) -> bool {
+        matches!(self.st.dest, Dest::Header | Dest::Footer)
+    }
+
+    fn push_block(&mut self, block: FBlock) {
+        if self.in_story() {
+            self.story.push(block);
+        } else {
+            self.body.push(block);
+        }
+    }
+
+    fn sync_section(&mut self) {
+        if let Some((_, props)) = self.section_starts.iter_mut().rev().find(|(start, _)| *start == self.section_start) {
+            *props = self.section.clone();
+        }
+    }
+
+    fn update_section(&mut self, f: impl FnOnce(&mut SectionProps)) {
+        if self.section_active {
+            f(&mut self.section);
+            self.sync_section();
+        } else {
+            f(&mut self.section_defaults);
+            self.section = self.section_defaults.clone();
+        }
+    }
+
+    fn begin_section(&mut self) {
+        self.section = self.section_defaults.clone();
+        self.section.start = SectionStart::NextPage;
+        self.section_start = self.body.len();
+        self.section_active = true;
+        if let Some((start, props)) = self.section_starts.last_mut()
+            && *start == self.section_start
+        {
+            *props = self.section.clone();
+        } else {
+            self.section_starts.push((self.section_start, self.section.clone()));
+        }
+    }
+
+    fn section_word(&mut self, w: &str, pv: i32) -> bool {
+        let section_word = matches!(
+            w,
+            "sectd"
+                | "paperw"
+                | "paperh"
+                | "pgwsxn"
+                | "pghsxn"
+                | "margl"
+                | "margr"
+                | "margt"
+                | "margb"
+                | "marglsxn"
+                | "margrsxn"
+                | "margtsxn"
+                | "margbsxn"
+                | "headery"
+                | "footery"
+                | "gutter"
+                | "guttersxn"
+                | "cols"
+                | "colsx"
+                | "linebetcol"
+                | "lndscpsxn"
+                | "landscape"
+                | "pgnrestart"
+                | "pgnstarts"
+                | "sbknone"
+                | "sbkpage"
+                | "sbkeven"
+                | "sbkodd"
+                | "sbkcol"
+        );
+        if !section_word || self.st.dest != Dest::Body {
+            return section_word;
+        }
+        if w == "sectd" {
+            self.begin_section();
+            return true;
+        }
+        let twips = (pv.clamp(0, 31_680) as f32) / 20.0;
+        self.update_section(|s| match w {
+            "paperw" | "pgwsxn" => s.page_w = twips,
+            "paperh" | "pghsxn" => s.page_h = twips,
+            "margl" | "marglsxn" => s.margin_left = twips,
+            "margr" | "margrsxn" => s.margin_right = twips,
+            "margt" | "margtsxn" => s.margin_top = twips,
+            "margb" | "margbsxn" => s.margin_bottom = twips,
+            "headery" => s.header = twips,
+            "footery" => s.footer = twips,
+            "gutter" | "guttersxn" => s.gutter = twips,
+            "cols" => s.columns.count = pv.clamp(1, 45) as u32,
+            "colsx" => s.columns.space = twips,
+            "linebetcol" => s.columns.separator = true,
+            "lndscpsxn" | "landscape" => s.landscape = true,
+            "pgnrestart" => {
+                s.page_num_start = Some(1);
+                s.page_num_type_present = true;
+            }
+            "pgnstarts" => {
+                s.page_num_start = Some(pv.clamp(1, 32_767) as u32);
+                s.page_num_type_present = true;
+            }
+            "sbknone" => s.start = SectionStart::Continuous,
+            "sbkpage" => s.start = SectionStart::NextPage,
+            "sbkeven" => s.start = SectionStart::EvenPage,
+            "sbkodd" => s.start = SectionStart::OddPage,
+            "sbkcol" => s.start = SectionStart::NextColumn,
+            _ => {}
+        });
+        true
+    }
+
+    fn finish_story(&mut self, dest: Dest) {
+        if self.para_has || !self.para.inlines.is_empty() {
+            self.end_para(false);
+        }
+        self.close_table();
+        let blocks = std::mem::take(&mut self.story);
+        if let Some(stories) = self.section_stories.iter_mut().find(|s| s.start == self.section_start) {
+            match dest {
+                Dest::Header => stories.header = Some(blocks),
+                Dest::Footer => stories.footer = Some(blocks),
+                _ => {}
+            }
+        } else {
+            let mut stories = SectionStories { start: self.section_start, ..Default::default() };
+            match dest {
+                Dest::Header => stories.header = Some(blocks),
+                Dest::Footer => stories.footer = Some(blocks),
+                _ => {}
+            }
+            self.section_stories.push(stories);
+        }
     }
 
     fn open(&mut self) {
@@ -644,6 +794,9 @@ impl Reader {
                 self.para_has = true;
             }
         }
+        if matches!(closing, Dest::Header | Dest::Footer) {
+            self.finish_story(closing);
+        }
         self.st = prev;
     }
 
@@ -681,7 +834,7 @@ impl Reader {
 
     fn text(&mut self, s: &str) {
         match self.st.dest {
-            Dest::Body => {
+            Dest::Body | Dest::Header | Dest::Footer => {
                 if self.st.hidden {
                     return;
                 }
@@ -836,7 +989,7 @@ impl Reader {
             self.cell.push(FBlock::Para(p));
         } else {
             self.close_table();
-            self.body.push(FBlock::Para(p));
+            self.push_block(FBlock::Para(p));
         }
     }
 
@@ -887,7 +1040,7 @@ impl Reader {
         }
         if !self.table.is_empty() {
             let rows = std::mem::take(&mut self.table);
-            self.body.push(FBlock::Table(FTable { rows, widths: Vec::new(), borderless: false }));
+            self.push_block(FBlock::Table(FTable { rows, widths: Vec::new(), borderless: false }));
         }
     }
 
@@ -915,6 +1068,8 @@ impl Reader {
             "colortbl" => Some(Dest::ColorTbl),
             "stylesheet" => Some(Dest::StyleSheet),
             "info" => Some(Dest::Skip),
+            "header" | "headerl" | "headerr" | "headerf" => Some(Dest::Header),
+            "footer" | "footerl" | "footerr" | "footerf" => Some(Dest::Footer),
             "title" if self.st.dest == Dest::Skip && self.in_info() => Some(Dest::Info(1)),
             "author" if self.in_info() => Some(Dest::Info(2)),
             "subject" if self.in_info() => Some(Dest::Info(3)),
@@ -927,14 +1082,12 @@ impl Reader {
             "shppict" => return,
             "pict" => Some(Dest::Pict),
             "bkmkstart" => Some(Dest::Bookmark),
-            "header" | "footer" | "headerl" | "headerr" | "headerf" | "footerl" | "footerr" | "footerf" | "footnote" | "annotation" | "pntext"
-            | "listtext" | "object" | "nonshppict" | "xe" | "tc" | "txe" | "private" | "bkmkend" | "atnid" | "atnauthor" | "comment" | "shpinst"
-            | "do" | "operator" | "company" | "manager" | "category" | "hlinkbase" | "revtime" | "printim" | "buptim" | "version" | "nofpages"
-            | "nofwords" | "nofchars" | "edmins" | "vern" | "themedata" | "colorschememapping" | "latentstyles" | "datastore" | "xmlnstbl"
-            | "rsidtbl" | "generator" | "mmathPr" | "pgdsctbl" | "filetbl" | "revtbl" | "listpicture" | "userprops" | "docvar" | "objdata"
-            | "fontemb" | "fontfile" | "panose" | "falt" | "mhtmltag" | "htmltag" | "pnseclvl" | "background" | "sp" | "pn" | "pgptbl" => {
-                Some(Dest::Skip)
-            }
+            "footnote" | "annotation" | "pntext" | "listtext" | "object" | "nonshppict" | "xe" | "tc" | "txe" | "private" | "bkmkend" | "atnid"
+            | "atnauthor" | "comment" | "shpinst" | "do" | "operator" | "company" | "manager" | "category" | "hlinkbase" | "revtime" | "printim"
+            | "buptim" | "version" | "nofpages" | "nofwords" | "nofchars" | "edmins" | "vern" | "themedata" | "colorschememapping"
+            | "latentstyles" | "datastore" | "xmlnstbl" | "rsidtbl" | "generator" | "mmathPr" | "pgdsctbl" | "filetbl" | "revtbl" | "listpicture"
+            | "userprops" | "docvar" | "objdata" | "fontemb" | "fontfile" | "panose" | "falt" | "mhtmltag" | "htmltag" | "pnseclvl"
+            | "background" | "sp" | "pn" | "pgptbl" => Some(Dest::Skip),
             "creatim" if self.in_info() => {
                 self.in_creatim = true;
                 Some(Dest::Skip)
@@ -968,6 +1121,9 @@ impl Reader {
                 self.st.dest = Dest::Skip;
                 return;
             }
+        }
+        if self.section_word(w, pv) {
+            return;
         }
         match self.st.dest {
             Dest::Skip => {
@@ -1077,11 +1233,23 @@ impl Reader {
             // Text destinations take Unicode escapes (with fallback skipping) like the body.
             Dest::Info(_) | Dest::FldInst | Dest::Bookmark if !matches!(w, "u" | "uc") => return,
             Dest::Info(_) | Dest::FldInst | Dest::Bookmark => {}
+            Dest::Header | Dest::Footer if !matches!(w, "u" | "uc") => return,
+            Dest::Header | Dest::Footer => {}
             Dest::Body => {}
         }
         match w {
             "par" => self.end_para(false),
-            "sect" => self.end_para(false),
+            "sect" => {
+                if self.st.dest == Dest::Body {
+                    if self.para_has || !self.para.inlines.is_empty() {
+                        self.end_para(false);
+                    } else {
+                        self.close_table();
+                    }
+                } else {
+                    self.end_para(false);
+                }
+            }
             "cell" => self.end_cell(),
             "nestcell" => self.end_para(true),
             "row" => self.end_row(),
@@ -1311,7 +1479,7 @@ pub fn parse(bytes: &[u8]) -> Result<Flow, String> {
                         r.info_depth = Some(r.depth());
                     }
                     if r.skip_chars > 0
-                        && matches!(r.st.dest, Dest::Body | Dest::Info(_) | Dest::FldInst | Dest::Bookmark)
+                        && matches!(r.st.dest, Dest::Body | Dest::Header | Dest::Footer | Dest::Info(_) | Dest::FldInst | Dest::Bookmark)
                         && !matches!(word, "par" | "pard" | "cell" | "row")
                     {
                         r.skip_chars -= 1;
@@ -1411,7 +1579,10 @@ pub fn parse(bytes: &[u8]) -> Result<Flow, String> {
     if blocks.is_empty() {
         blocks.push(FBlock::Para(Para::default()));
     }
-    Ok(Flow { blocks, meta: r.meta, frameset: None })
+    if r.section_starts.is_empty() {
+        r.section_starts.push((0, r.section_defaults.clone()));
+    }
+    Ok(Flow { blocks, meta: r.meta, frameset: None, section_starts: r.section_starts, section_stories: r.section_stories })
 }
 
 /// Parse RTF bytes into a document.

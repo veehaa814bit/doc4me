@@ -3240,3 +3240,112 @@ spacing	Normal	ปกติ
 	Set up a Microsoft desktop app	ตั้งค่าแอปเดสก์ท็อปของ Microsoft
 	Online Pictures (Openverse), Translate (MyMemory or your LibreTranslate server), Get Add-ins, Dictate's speech model, and Google Drive and OneDrive connect only when you use them. Turned off, Doc4Me makes no connection of its own.	รูปภาพออนไลน์ (Openverse), แปลภาษา (MyMemory หรือเซิร์ฟเวอร์ LibreTranslate ของคุณ), ส่วนเสริม, โมเดลถอดเสียงตามคำบอก และ Google Drive กับ OneDrive จะเชื่อมต่อเมื่อคุณใช้งานเท่านั้น หากปิดไว้ Doc4Me จะไม่เชื่อมต่ออินเทอร์เน็ตเอง
 	Use a public desktop app registration and PKCE. Google may require its Desktop app client secret during token exchange; if configured, it is included in the built app as a public, extractable value and is not saved in preferences. OAuth tokens stay in memory and in a private, temporary curl config that is removed after each request; tokens aren't saved in preferences. Saving asks for write access (Google Drive: drive; OneDrive: Files.ReadWrite). Doc4Me uses it to save the document you choose.	ใช้การลงทะเบียนแอปเดสก์ท็อปแบบสาธารณะและ PKCE Google อาจต้องใช้ client secret ของแอป Desktop ระหว่างแลก token หากตั้งค่าไว้ secret จะถูกรวมในตัวแอปที่ build ซึ่งเปิดเผยและถอดออกได้ และไม่ได้บันทึกในค่ากำหนด โทเค็น OAuth จะอยู่ในหน่วยความจำและไฟล์กำหนดค่า curl ชั่วคราวที่จำกัดสิทธิ์ ซึ่งลบหลังคำขอเสร็จสิ้น โดยไม่บันทึกโทเค็นในค่ากำหนด เมื่อบันทึก ระบบจะขอสิทธิ์เขียน (Google Drive: drive; OneDrive: Files.ReadWrite) และใช้เพื่อบันทึกเอกสารที่คุณเลือก
+# References › Lists pane
+	Caption label	ป้ายคำบรรยาย
+	Contents	สารบัญ
+	Each line shows	แต่ละบรรทัดแสดง
+	Figures	รูปภาพ
+	Heading levels	ระดับหัวเรื่อง
+	Hyphens	ยัติภังค์
+	In the document	ในเอกสาร
+	Insert at Cursor	แทรกที่เคอร์เซอร์
+	Label, number and title	ป้ายกำกับ หมายเลข และชื่อเรื่อง
+	List settings are unavailable.	การตั้งค่ารายการไม่พร้อมใช้งาน
+	Number only	หมายเลขเท่านั้น
+	Not in the document yet	ยังไม่มีในเอกสาร
+	page	หน้า
+	Show caption label over number column	แสดงป้ายคำบรรยายเหนือคอลัมน์หมายเลข
+	Tab leader	ตัวเติมแท็บ
+	Thai report	รายงานไทย
+	Title only	ชื่อเรื่องเท่านั้น
+	Update All	อัปเดตทั้งหมด
+
+# Command registry label fallbacks: replace with native translations in a future localization pass.
+	AutoFit Column by Double-Clicking	AutoFit Column by Double-Clicking
+	Book Fold	Book Fold
+	Context Menu	Context Menu
+	Copy to	Copy to
+	Current Selection	Current Selection
+	Delete Bookmark	Delete Bookmark
+	Drag Selected Text	Drag Selected Text
+	Embed Fonts in the File	Embed Fonts in the File
+	Filter Recipients	Filter Recipients
+	Font Embedding Settings	Font Embedding Settings
+	Format Chart	Format Chart
+	Format Selection	Format Selection
+	Full Screen	Full Screen
+	Header & Footer State	Header & Footer State
+	Hide Page Number on This Page	Hide Page Number on This Page
+	Insert Row or Column by Clicking	Insert Row or Column by Clicking
+	Load System Installed Fonts…	Load System Installed Fonts…
+	Lock	Lock
+	Missing Fonts	Missing Fonts
+	Move Line Ends	Move Line Ends
+	Move Table by Dragging	Move Table by Dragging
+	Page Number on Page	Page Number on Page
+	Panes	Panes
+	Privacy Options	Privacy Options
+	Privacy Settings	Privacy Settings
+	Remove Empty New Headers and Footers	Remove Empty New Headers and Footers
+	Rename Document	Rename Document
+	Save as Picture	Save as Picture
+	Select Table Cells by Clicking	Select Table Cells by Clicking
+	Show Document Text	Show Document Text
+	Sort Recipients	Sort Recipients
+	Table of Contents Settings	Table of Contents Settings
+	Tables of Contents	Tables of Contents
+	Title Bar	Title Bar
+	Turn on Landscape Pages	Turn on Landscape Pages
+	Type Character Code	Type Character Code
+	Undo Actions	Undo Actions
+	Undo History	Undo History
+	View only	View only
+
+# Audit-visible English fallback entries: localize in a future session.
+	Automatic follows the system region for new blank documents, default units, and decimal separators.	Automatic follows the system region for new blank documents, default units, and decimal separators.
+	Back to the formatting the text had when this opened	Back to the formatting the text had when this opened
+	Background	Background
+	Border	Border
+	Bulgarian	Bulgarian
+	Chart Area	Chart Area
+	Croatian	Croatian
+	Data and Type	Data and Type
+	Dictionaries	Dictionaries
+	Dictionaries folder:	Dictionaries folder:
+	Do not embed common system fonts	Do not embed common system fonts
+	Embed fonts in the file	Embed fonts in the file
+	Embed only the characters used in the document (best for reducing file size)	Embed only the characters used in the document (best for reducing file size)
+	Envelope #10   4.12" × 9.5"	Envelope #10   4.12" × 9.5"
+	Executive   7.25" × 10.5"	Executive   7.25" × 10.5"
+	Existing File or Web Page	Existing File or Web Page
+	Fill and Line	Fill and Line
+	Full\nScreen	Full\nScreen
+	Horizontal Axis	Horizontal Axis
+	Hunspell .aff and .dic files here are searched before the system's usual places.	Hunspell .aff and .dic files here are searched before the system's usual places.
+	Leave out the date and time of comments and tracked changes when saving	Leave out the date and time of comments and tracked changes when saving
+	Legal   8.5" × 14"	Legal   8.5" × 14"
+	Letter   8.5" × 11"	Letter   8.5" × 11"
+	Loose	Loose
+	Manage Lists	Manage Lists
+	Manage Tables of Contents…	Manage Tables of Contents…
+	Narrow  {size} all	Narrow  {size} all
+	Normal  {size} all	Normal  {size} all
+	Not installed	Not installed
+	Not set: the system's usual places	Not set: the system's usual places
+	Object Formatting	Object Formatting
+	Off, File › Home and Open list no documents, and the list is cleared.	Off, File › Home and Open list no documents, and the list is cleared.
+	People who open the document see its text in the fonts you used, even without them installed. A font whose licence doesn't allow embedding is left out.	People who open the document see its text in the fonts you used, even without them installed. A font whose licence doesn't allow embedding is left out.
+	Plot Area	Plot Area
+	Preserve fidelity when sharing this document	Preserve fidelity when sharing this document
+	Privacy for this document	Privacy for this document
+	Region:	Region:
+	Remove my name from comments, changes and file properties when saving	Remove my name from comments, changes and file properties when saving
+	Rows and Columns	Rows and Columns
+	Shape	Shape
+	Size and Position	Size and Position
+	Snap objects to alignment guides	Snap objects to alignment guides
+	Statement   5.5" × 8.5"	Statement   5.5" × 8.5"
+	Tabloid   11" × 17"	Tabloid   11" × 17"
+	The document you are editing keeps the names and dates; only the saved file leaves them out.	The document you are editing keeps the names and dates; only the saved file leaves them out.
+	Vertical Axis	Vertical Axis
+	While moving or resizing a picture or shape, snap to page edges, margins, centres, and nearby objects. Hold Alt to move freely.	While moving or resizing a picture or shape, snap to page edges, margins, centres, and nearby objects. Hold Alt to move freely.

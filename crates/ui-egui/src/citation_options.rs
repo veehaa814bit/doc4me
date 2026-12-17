@@ -62,7 +62,7 @@ pub fn caret_in_citation_content(app: &WordApp) -> bool {
             return true;
         }
         if i == 0
-            || (i != block && !app.session.doc.body.get(i).and_then(|b| b.as_para()).is_some_and(|p| p.props.style.as_deref() == Some("ListEntry")))
+            || (i != block && app.session.doc.body.get(i).and_then(|b| b.as_para()).is_none_or(|p| p.props.style.as_deref() != Some("ListEntry")))
         {
             return false;
         }

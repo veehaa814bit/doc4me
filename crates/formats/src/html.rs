@@ -1191,7 +1191,7 @@ impl<'r> Builder<'r> {
         if let Some(frameset) = &mut frameset {
             frameset.sanitize();
         }
-        Flow { blocks, meta: self.meta, frameset }
+        Flow { blocks, meta: self.meta, frameset, section_starts: Vec::new(), section_stories: Vec::new() }
     }
 }
 

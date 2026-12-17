@@ -2,14 +2,15 @@
 //! quote, code…), list membership, alignment and formatted inline spans; tables of cells holding
 //! blocks. [`to_doc`] and [`from_doc`] convert between it and the full [`Document`].
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use doc4me_doc::numbering::{AbstractNum, Level, ListKind, Num, levels_for};
 use doc4me_doc::para::{InlineObject, OBJ, PAGE_BREAK, Run};
 use doc4me_doc::props::{Border, BorderStyle, Borders, CellProps, CharProps, NumRef, ParaProps, RowProps, TextColor, Underline, VMerge, VertAlign};
-use doc4me_doc::section::NumFormat;
+use doc4me_doc::section::{NumFormat, SectionProps};
 use doc4me_doc::styles::{Style, StyleKind};
-use doc4me_doc::{Align, Block, Blocks, Document, Paragraph, Rgb, Table, para_block};
+use doc4me_doc::{Align, Block, Blocks, Document, Paragraph, PartKind, Rgb, Table, para_block};
 
 /// Font used for code spans and code blocks.
 pub const MONO_FONT: &str = "Courier New";
@@ -311,6 +312,19 @@ pub struct Flow {
     pub meta: Meta,
     /// HTML frameset page settings, used only by the HTML reader/writer.
     pub frameset: Option<doc4me_doc::HtmlFrameset>,
+    /// Page-section properties effective from each top-level block index. Importers that do not
+    /// model sections leave this empty; ODT uses it for page styles and text sections.
+    pub section_starts: Vec<(usize, SectionProps)>,
+    /// Header and footer stories that belong to a section start. RTF currently supplies these;
+    /// other importers leave this empty.
+    pub section_stories: Vec<SectionStories>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SectionStories {
+    pub start: usize,
+    pub header: Option<Vec<FBlock>>,
+    pub footer: Option<Vec<FBlock>>,
 }
 
 /// `inlines` with equations as their linear text (default formatting), for formats that have no
@@ -509,7 +523,7 @@ impl Builder<'_> {
             .collect();
         let numbering = std::sync::Arc::make_mut(&mut self.doc.numbering);
         let aid = numbering.abstracts.iter().map(|a| a.id + 1).max().unwrap_or(0);
-        numbering.abstracts.push(AbstractNum { id: aid, name: None, levels });
+        numbering.abstracts.push(AbstractNum { id: aid, name: None, levels, ..Default::default() });
         let nid = numbering.nums.iter().map(|n| n.id + 1).max().unwrap_or(1).max(1);
         numbering.nums.push(Num { id: nid, abstract_id: aid, ..Default::default() });
         nid
@@ -630,7 +644,7 @@ pub fn to_doc(flow: &Flow) -> Document {
 /// Build a document on a caller-supplied page, used by formats without page-size metadata.
 pub fn to_doc_in(flow: &Flow, section: doc4me_doc::section::SectionProps) -> Document {
     let mut doc = Document::new();
-    doc.last_section = section;
+    doc.last_section = section.clone();
     doc.numbering = Default::default();
     let uses_code = uses_kind(&flow.blocks, Kind::Code, 0);
     if uses_code {
@@ -638,6 +652,55 @@ pub fn to_doc_in(flow: &Flow, section: doc4me_doc::section::SectionProps) -> Doc
     }
     let body = Builder { doc: &mut doc, run_strings: 0 }.blocks(&flow.blocks, 0);
     doc.body = body;
+    if !flow.section_starts.is_empty() || !flow.section_stories.is_empty() {
+        let mut starts = BTreeMap::new();
+        for (block, props) in &flow.section_starts {
+            starts.insert(*block, props.clone());
+        }
+        for stories in &flow.section_stories {
+            let props = starts.entry(stories.start).or_insert_with(|| if stories.start == 0 { section.clone() } else { SectionProps::default() });
+            if let Some(header) = &stories.header {
+                let mut blocks = Builder { doc: &mut doc, run_strings: 0 }.blocks(header, 0);
+                if blocks.is_empty() {
+                    blocks.push(para_block(Paragraph::new()));
+                }
+                props.headers.default = Some(doc.add_part(PartKind::Header, blocks));
+            }
+            if let Some(footer) = &stories.footer {
+                let mut blocks = Builder { doc: &mut doc, run_strings: 0 }.blocks(footer, 0);
+                if blocks.is_empty() {
+                    blocks.push(para_block(Paragraph::new()));
+                }
+                props.footers.default = Some(doc.add_part(PartKind::Footer, blocks));
+            }
+        }
+        let mut active = section;
+        let mut inserted = 0usize;
+        for (block, next) in starts {
+            if block == 0 {
+                active = next;
+                continue;
+            }
+            let at = block.saturating_add(inserted).min(doc.body.len());
+            if at > 0 {
+                let end = at - 1;
+                if matches!(doc.body.get(end).map(AsRef::as_ref), Some(Block::Para(_))) {
+                    if let Block::Para(p) = Arc::make_mut(&mut doc.body[end]) {
+                        p.section = Some(Box::new(active.clone()));
+                    }
+                } else {
+                    // Word stores a section break on a paragraph. Keep a table at the end of its
+                    // section by placing the required empty marker after it.
+                    let mut marker = Paragraph::new();
+                    marker.section = Some(Box::new(active.clone()));
+                    doc.body.insert(at, para_block(marker));
+                    inserted += 1;
+                }
+            }
+            active = next;
+        }
+        doc.last_section = active;
+    }
     doc.settings.html_frameset = flow.frameset.clone().map(|mut fs| {
         fs.sanitize();
         fs
@@ -913,6 +976,8 @@ pub fn from_doc(doc: &Document) -> Flow {
             created: c.created.clone(),
         },
         frameset: doc.settings.html_frameset.clone(),
+        section_starts: Vec::new(),
+        section_stories: Vec::new(),
     }
 }
 

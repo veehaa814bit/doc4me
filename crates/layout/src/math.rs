@@ -2176,13 +2176,15 @@ mod tests {
     /// PDF of zenodo-085 sets "Estimated percent" 2.64 pt + the italic correction apart at 12 pt.
     #[test]
     fn a_typed_space_is_the_fonts_space() {
+        let (face, table) = doc4me_fonts::math::resolve_math("Cambria Math");
         let x_of = |text: &str, ch: &str| {
             let nodes = vec![MNode::Run(MRun::new(text))];
             let m = lay_in(&Math { nodes, ..Default::default() }, "", false, 400.0, &MathProps::default());
+            let italic = ch.chars().map(|c| math_alnum(c, false, true, MScr::Roman)).collect::<String>();
             m.items
                 .iter()
                 .find_map(|it| match it {
-                    MItem::Glyphs { glyphs, text, .. } if text.ends_with(ch) => glyphs.last().map(|g| g.1),
+                    MItem::Glyphs { glyphs, text, .. } if text.ends_with(ch) || text.ends_with(&italic) => glyphs.last().map(|g| g.1),
                     _ => None,
                 })
                 .expect("the glyph")
@@ -2190,13 +2192,21 @@ mod tests {
         let size = rc().size;
         let (with, without) = (x_of("a b", "b"), x_of("ab", "b"));
         let space = with - without;
-        assert!(space > 0.1 * size && space < 0.35 * size, "space {space} at {size} pt");
+        let gid = face.glyph_for(' ');
+        let advance = if gid == 0 { 0.25 } else { (face.advance(gid) / face.upem.max(1.0)) as f32 };
+        let a = math_alnum('a', false, true, MScr::Roman);
+        let a = if face.covers(a) { a } else { 'a' };
+        let italic = table.as_ref().and_then(|t| t.italics.get(&face.glyph_for(a))).copied().unwrap_or(0.0) / face.upem.max(1.0) as f32;
+        let expected = (advance + italic) * size;
+        assert!((space - expected).abs() < size * 0.05, "space {space}, expected {expected}, at {size} pt in {}", face.family);
     }
 
     /// Script sizes are whole half points, rounded down, as in Word's PDFs: 12 pt text's
     /// scripts are 8.5 pt (zenodo-044), 10 pt's 7 pt (zenodo-108).
     #[test]
     fn script_sizes_are_whole_half_points() {
+        let (face, table) = doc4me_fonts::math::resolve_math("Cambria Math");
+        let percent = table.as_ref().map(|t| t.script_percent).filter(|p| (30.0..=100.0).contains(p)).unwrap_or(70.0);
         let size_of = |base: f32, text: &str| {
             let mut c = rc();
             c.size = base;
@@ -2211,7 +2221,13 @@ mod tests {
         };
         for base in [10.0f32, 11.0, 12.0] {
             let s = size_of(base, "2");
-            assert!((s * 2.0 - (s * 2.0).round()).abs() < 1e-4 && s < base * 0.75 && s > base * 0.6, "{base}: {s}");
+            let expected = ((base * percent / 100.0 * 2.0).floor() / 2.0).max(0.5);
+            assert!((s - expected).abs() < 1e-4, "{base}: {s}, expected {expected} in {}", face.family);
+            assert!((s * 2.0 - (s * 2.0).round()).abs() < 1e-4, "{base}: {s} is not a half point");
+        }
+        if face.family.eq_ignore_ascii_case("Cambria Math") {
+            assert_eq!(size_of(12.0, "2"), 8.5);
+            assert_eq!(size_of(10.0, "2"), 7.0);
         }
     }
 
@@ -2455,17 +2471,19 @@ mod tests {
     }
 
     #[test]
-    fn the_spacing_overline_is_an_accent_glyph_and_the_combining_one_a_rule() {
-        // zenodo-044's Q̄ (‾, U+203E) is Cambria Math's ‾ glyph in Word's PDF; zenodo-017's
-        // combining overline (U+0305) stays a rule.
+    fn overlines_use_the_spacing_glyph_and_a_math_font_combining_glyph_when_available() {
+        // zenodo-044's Q̄ (‾, U+203E) is Cambria Math's ‾ glyph in Word's PDF. For the combining
+        // overline, use a math font's construction when it has one; otherwise draw a rule.
         use doc4me_doc::math::*;
+        let (face, table) = doc4me_fonts::math::resolve_math("Cambria Math");
         let rules = |chr: char| {
             let math = Math { nodes: vec![MNode::Acc { chr, e: vec![MNode::Run(MRun::new("Q"))] }], ..Default::default() };
             let l = layout_equation(&math, "", &rc(), false, 400.0, &MathProps::default(), &mut 0);
             l.items.iter().filter(|i| matches!(i, MItem::Rect { .. })).count()
         };
         assert_eq!(rules('\u{203E}'), 0);
-        assert_eq!(rules('\u{305}'), 1);
+        let has_math_glyph = table.is_some() && face.glyph_for('\u{305}') != 0;
+        assert_eq!(rules('\u{305}'), usize::from(!has_math_glyph));
     }
 
     #[test]

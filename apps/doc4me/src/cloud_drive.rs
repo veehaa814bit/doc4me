@@ -1069,6 +1069,64 @@ fn supported_name(name: &str) -> bool {
     )
 }
 
+fn name_hint(url: &Url) -> Option<&str> {
+    url.path_segments()?.next_back().filter(|name| supported_name(name))
+}
+
+fn infer_document_name(hint: Option<&str>, bytes: &[u8], fallback: &str) -> Result<String, String> {
+    if looks_like_html(bytes) {
+        return Err("The cloud link returned a web page instead of a document.".into());
+    }
+    let mut name = hint.map(|name| name.rsplit(['/', '\\']).next().unwrap_or(name).to_string()).unwrap_or_default();
+    if name.is_empty() {
+        name = fallback.to_string();
+    }
+    if !supported_name(&name) {
+        if std::path::Path::new(&name).extension().is_some() {
+            return Err("That cloud file format isn't supported by Doc4Me.".into());
+        }
+        let extension = if bytes.starts_with(b"PK\x03\x04") {
+            "docx"
+        } else if bytes.starts_with(&[0xD0, 0xCF, 0x11, 0xE0]) {
+            "doc"
+        } else if bytes.starts_with(b"{\\rtf") {
+            "rtf"
+        } else if std::str::from_utf8(bytes).is_ok() {
+            "txt"
+        } else {
+            return Err("Doc4Me couldn't identify a supported document in this cloud file.".into());
+        };
+        name.push('.');
+        name.push_str(extension);
+    }
+    if name.chars().any(char::is_control) || name.len() > 240 {
+        return Err("The cloud file has an invalid name.".into());
+    }
+    Ok(name)
+}
+
+fn looks_like_html(bytes: &[u8]) -> bool {
+    let start = bytes.iter().take(256).copied().skip_while(u8::is_ascii_whitespace).take(24).collect::<Vec<_>>();
+    let start = String::from_utf8_lossy(&start).to_ascii_lowercase();
+    start.starts_with("<html") || start.starts_with("<!doctype") || start.starts_with("<head")
+}
+
+fn query_escape(text: &str) -> String {
+    url::form_urlencoded::byte_serialize(text.as_bytes()).collect()
+}
+
+fn path_escape(text: &str) -> String {
+    let mut out = String::new();
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            out.push(byte as char);
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1166,62 +1224,4 @@ mod tests {
         assert!(!request.headers.iter().any(|(name, _)| name == "If-Match"));
         assert_eq!(request.body, Some((GOOGLE_DOCX.into(), b"docx-bytes".to_vec())));
     }
-}
-
-fn name_hint(url: &Url) -> Option<&str> {
-    url.path_segments()?.next_back().filter(|name| supported_name(name))
-}
-
-fn infer_document_name(hint: Option<&str>, bytes: &[u8], fallback: &str) -> Result<String, String> {
-    if looks_like_html(bytes) {
-        return Err("The cloud link returned a web page instead of a document.".into());
-    }
-    let mut name = hint.map(|name| name.rsplit(['/', '\\']).next().unwrap_or(name).to_string()).unwrap_or_default();
-    if name.is_empty() {
-        name = fallback.to_string();
-    }
-    if !supported_name(&name) {
-        if std::path::Path::new(&name).extension().is_some() {
-            return Err("That cloud file format isn't supported by Doc4Me.".into());
-        }
-        let extension = if bytes.starts_with(b"PK\x03\x04") {
-            "docx"
-        } else if bytes.starts_with(&[0xD0, 0xCF, 0x11, 0xE0]) {
-            "doc"
-        } else if bytes.starts_with(b"{\\rtf") {
-            "rtf"
-        } else if std::str::from_utf8(bytes).is_ok() {
-            "txt"
-        } else {
-            return Err("Doc4Me couldn't identify a supported document in this cloud file.".into());
-        };
-        name.push('.');
-        name.push_str(extension);
-    }
-    if name.chars().any(char::is_control) || name.len() > 240 {
-        return Err("The cloud file has an invalid name.".into());
-    }
-    Ok(name)
-}
-
-fn looks_like_html(bytes: &[u8]) -> bool {
-    let start = bytes.iter().take(256).copied().skip_while(u8::is_ascii_whitespace).take(24).collect::<Vec<_>>();
-    let start = String::from_utf8_lossy(&start).to_ascii_lowercase();
-    start.starts_with("<html") || start.starts_with("<!doctype") || start.starts_with("<head")
-}
-
-fn query_escape(text: &str) -> String {
-    url::form_urlencoded::byte_serialize(text.as_bytes()).collect()
-}
-
-fn path_escape(text: &str) -> String {
-    let mut out = String::new();
-    for byte in text.bytes() {
-        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
-            out.push(byte as char);
-        } else {
-            out.push_str(&format!("%{byte:02X}"));
-        }
-    }
-    out
 }

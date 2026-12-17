@@ -475,12 +475,12 @@ mod tests {
         assert_eq!(out.matches("doNotUseHTMLParagraphAutoSpacing").count(), 1, "{out}");
     }
 
-    /// Doc4Me: the privacy options the model doesn't hold stay the file's; the East Asian
-    /// line-breaking settings the model writes aren't doubled.
+    /// Doc4Me: model-owned privacy options follow the generated settings, and East Asian
+    /// line-breaking settings aren't doubled.
     #[test]
-    fn unmodelled_privacy_options_stay_and_line_break_settings_are_not_doubled() {
+    fn modelled_privacy_options_and_line_break_settings_merge_once() {
         let orig = r#"<w:settings xmlns:w="w" xmlns:m="m" xmlns:r="r"><w:removePersonalInformation/><w:removeDateAndTime/><w:strictFirstAndLastChars/><w:noLineBreaksAfter w:lang="ja-JP" w:val="("/><w:rsids/></w:settings>"#;
-        let gen_s = r#"<w:settings xmlns:w="w" xmlns:m="m" xmlns:r="r"><w:zoom w:percent="100"/><w:strictFirstAndLastChars/><w:noLineBreaksAfter w:lang="ja-JP" w:val="(["/></w:settings>"#;
+        let gen_s = r#"<w:settings xmlns:w="w" xmlns:m="m" xmlns:r="r"><w:zoom w:percent="100"/><w:removePersonalInformation/><w:removeDateAndTime/><w:strictFirstAndLastChars/><w:noLineBreaksAfter w:lang="ja-JP" w:val="(["/></w:settings>"#;
         let out = String::from_utf8(merge(orig.as_bytes(), gen_s.as_bytes()).unwrap()).unwrap();
         assert_eq!(out.matches("removePersonalInformation").count(), 1, "{out}");
         assert_eq!(out.matches("removeDateAndTime").count(), 1, "{out}");

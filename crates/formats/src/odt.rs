@@ -14,6 +14,7 @@
 use std::collections::HashMap;
 use std::io::{Cursor, Read, Write};
 
+use doc4me_doc::section::{Columns, SectionProps, SectionStart};
 use doc4me_doc::{Align, Document, Rgb};
 use quick_xml::XmlVersion;
 use quick_xml::events::{BytesStart, Event};
@@ -635,6 +636,9 @@ impl FmtDelta {
 struct StyleInfo {
     parent: Option<String>,
     display: Option<String>,
+    master_page: Option<String>,
+    page_num_start: Option<u32>,
+    section_columns: Option<Columns>,
     auto: bool,
     fmt: FmtDelta,
     align: Option<Align>,
@@ -663,6 +667,34 @@ fn length(v: &str) -> Option<f32> {
         num(n).map(|x| x * 0.75)
     } else {
         num(&v)
+    }
+}
+
+fn read_page_layout(props: &mut SectionProps, a: &Attrs) {
+    let width = get(a, "fo:page-width").and_then(length).filter(|v| *v >= 18.0 && *v <= 20_000.0);
+    let height = get(a, "fo:page-height").and_then(length).filter(|v| *v >= 18.0 && *v <= 20_000.0);
+    let landscape = match get(a, "style:print-orientation") {
+        Some("landscape") => true,
+        Some("portrait") => false,
+        _ => width.zip(height).is_some_and(|(w, h)| w > h),
+    };
+    if let Some((mut w, mut h)) = width.zip(height) {
+        if landscape && w < h || !landscape && w > h {
+            std::mem::swap(&mut w, &mut h);
+        }
+        props.page_w = w;
+        props.page_h = h;
+    }
+    props.landscape = landscape;
+    for (name, slot) in [
+        ("fo:margin-top", &mut props.margin_top),
+        ("fo:margin-bottom", &mut props.margin_bottom),
+        ("fo:margin-left", &mut props.margin_left),
+        ("fo:margin-right", &mut props.margin_right),
+    ] {
+        if let Some(v) = get(a, name).and_then(length).filter(|v| *v >= 0.0 && *v <= 20_000.0) {
+            *slot = v;
+        }
     }
 }
 
@@ -735,6 +767,10 @@ fn events(xml: &[u8], mut f: impl FnMut(Ev)) {
 struct Styles {
     map: HashMap<String, StyleInfo>,
     lists: HashMap<String, Vec<bool>>,
+    page_layouts: HashMap<String, SectionProps>,
+    master_pages: HashMap<String, SectionProps>,
+    default_master: Option<String>,
+    default_section: SectionProps,
 }
 
 impl Styles {
@@ -742,19 +778,59 @@ impl Styles {
         let mut in_auto = false;
         let mut cur: Option<(String, StyleInfo)> = None;
         let mut list: Option<(String, Vec<bool>)> = None;
+        let mut page_layout: Option<(String, SectionProps)> = None;
+        let mut master_page: Option<(String, String)> = None;
+        let mut master_layouts = Vec::new();
         events(xml, |ev| match ev {
             Ev::Start(q, a) => match local(&q) {
                 "automatic-styles" => in_auto = true,
+                "page-layout" if q.starts_with("style:") => {
+                    page_layout = get(&a, "style:name").map(|name| (name.to_string(), SectionProps::default()));
+                }
+                "page-layout-properties" if page_layout.is_some() => {
+                    if let Some((_, props)) = &mut page_layout {
+                        read_page_layout(props, &a);
+                    }
+                }
+                "master-page" if q.starts_with("style:") => {
+                    master_page =
+                        Some((get(&a, "style:name").unwrap_or("").to_string(), get(&a, "style:page-layout-name").unwrap_or("").to_string()));
+                }
                 "style" if q.starts_with("style:") => {
                     if let Some(name) = get(&a, "style:name") {
                         let info = StyleInfo {
                             parent: get(&a, "style:parent-style-name").map(String::from),
                             display: get(&a, "style:display-name").map(String::from),
+                            master_page: get(&a, "style:master-page-name").map(String::from),
                             auto: in_auto && auto_section_is_auto,
                             outline: get(&a, "style:default-outline-level").and_then(|v| v.parse::<u8>().ok()),
                             ..Default::default()
                         };
                         cur = Some((name.to_string(), info));
+                    }
+                }
+                "section-properties" => {
+                    if let Some((_, s)) = &mut cur {
+                        s.section_columns = Some(Columns::default());
+                    }
+                }
+                "columns" => {
+                    if let Some((_, s)) = &mut cur
+                        && let Some(columns) = &mut s.section_columns
+                    {
+                        if let Some(n) = get(&a, "fo:column-count").and_then(|v| v.parse::<u32>().ok()) {
+                            columns.count = n.clamp(1, 45);
+                        }
+                        if let Some(gap) = get(&a, "fo:column-gap").and_then(length).filter(|v| *v >= 0.0 && *v <= 10_000.0) {
+                            columns.space = gap;
+                        }
+                    }
+                }
+                "column-sep" => {
+                    if let Some((_, s)) = &mut cur
+                        && let Some(columns) = &mut s.section_columns
+                    {
+                        columns.separator = get(&a, "style:width").and_then(length).is_some_and(|w| w > 0.0);
                     }
                 }
                 "text-properties" => {
@@ -821,6 +897,7 @@ impl Styles {
                         if get(&a, "fo:break-before") == Some("page") {
                             s.page_break = true;
                         }
+                        s.page_num_start = get(&a, "style:page-number").and_then(|v| v.parse::<u32>().ok()).filter(|n| (1..=32_767).contains(n));
                         if get(&a, "fo:border-bottom").is_some_and(|b| b != "none") {
                             s.border_bottom = true;
                         }
@@ -840,6 +917,21 @@ impl Styles {
             },
             Ev::End(q) => match local(&q) {
                 "automatic-styles" => in_auto = false,
+                "page-layout" if q.starts_with("style:") => {
+                    if let Some((name, props)) = page_layout.take()
+                        && self.page_layouts.len() < 10_000
+                    {
+                        self.page_layouts.insert(name, props);
+                    }
+                }
+                "master-page" if q.starts_with("style:") => {
+                    if let Some((name, layout)) = master_page.take()
+                        && !name.is_empty()
+                        && !layout.is_empty()
+                    {
+                        master_layouts.push((name, layout));
+                    }
+                }
                 "style" if q.starts_with("style:") => {
                     if let Some((n, s)) = cur.take()
                         && self.map.len() < 100_000
@@ -856,6 +948,30 @@ impl Styles {
             },
             Ev::Text(_) => {}
         });
+        for (name, layout) in master_layouts {
+            if let Some(props) = self.page_layouts.get(&layout).cloned()
+                && self.master_pages.len() < 10_000
+            {
+                if self.default_master.is_none() {
+                    self.default_master = Some(name.clone());
+                    self.default_section = props.clone();
+                }
+                self.master_pages.insert(name, props);
+            }
+        }
+    }
+
+    fn page_section(&self, name: &str) -> Option<(String, SectionProps)> {
+        let chain = self.chain(name);
+        let master = chain.iter().find_map(|(_, s)| s.master_page.as_deref())?;
+        let mut props = self.master_pages.get(master)?.clone();
+        props.page_num_start = chain.iter().find_map(|(_, s)| s.page_num_start);
+        props.page_num_type_present = props.page_num_start.is_some();
+        Some((master.to_string(), props))
+    }
+
+    fn section_columns(&self, name: &str) -> Option<Columns> {
+        self.chain(name).iter().find_map(|(_, s)| s.section_columns.clone())
     }
 
     fn chain<'a>(&'a self, name: &'a str) -> Vec<(&'a str, &'a StyleInfo)> {
@@ -943,6 +1059,10 @@ struct TableB {
 struct Body<'a> {
     styles: &'a Styles,
     zip: &'a mut dyn FnMut(&str) -> Option<Vec<u8>>,
+    current_master: Option<String>,
+    current_section: SectionProps,
+    section_stack: Vec<SectionProps>,
+    section_starts: Vec<(usize, SectionProps)>,
     containers: Vec<Vec<FBlock>>,
     fmt: Vec<Fmt>,
     para: Option<Para>,
@@ -976,12 +1096,34 @@ impl Body<'_> {
         &mut self.containers[n]
     }
 
+    fn record_section(&mut self, props: SectionProps) {
+        let block = self.container().len();
+        if let Some((last_block, last_props)) = self.section_starts.last_mut()
+            && *last_block == block
+        {
+            *last_props = props;
+        } else {
+            self.section_starts.push((block, props));
+        }
+    }
+
     fn cur_fmt(&self) -> Fmt {
         self.fmt.last().cloned().unwrap_or_default()
     }
 
     fn start_para(&mut self, style: Option<&str>, heading: Option<u8>) {
         self.end_para();
+        if self.containers.len() == 1
+            && self.tables.is_empty()
+            && let Some(name) = style
+            && let Some((master, mut section)) = self.styles.page_section(name)
+            && (self.current_master.as_deref() != Some(master.as_str()) || section.page_num_start.is_some())
+        {
+            section.start = SectionStart::NextPage;
+            self.current_master = Some(master);
+            self.current_section = section.clone();
+            self.record_section(section);
+        }
         let (mut kind, align, pb, rule, base) = style.map(|s| self.styles.para(s)).unwrap_or((Kind::Normal, None, false, false, Fmt::default()));
         if let Some(h) = heading {
             kind = Kind::Heading(h.clamp(1, 6));
@@ -1121,6 +1263,22 @@ impl Body<'_> {
                 let h = if local(q) == "h" { Some(get(a, "text:outline-level").and_then(|v| v.parse::<u8>().ok()).unwrap_or(1)) } else { None };
                 self.start_para(get(a, "text:style-name"), h);
             }
+            "section" if q.starts_with("text:") => {
+                self.end_para();
+                if self.containers.len() == 1 && self.tables.is_empty() {
+                    self.section_stack.push(self.current_section.clone());
+                    if let Some(columns) = get(a, "text:style-name").and_then(|name| self.styles.section_columns(name)) {
+                        let mut section = self.current_section.clone();
+                        // Page-number restarts belong to a page style, not to an ODF text section.
+                        section.page_num_start = None;
+                        section.page_num_type_present = false;
+                        section.columns = columns;
+                        section.start = SectionStart::Continuous;
+                        self.current_section = section.clone();
+                        self.record_section(section);
+                    }
+                }
+            }
             "span" => {
                 let base = self.cur_fmt();
                 let f = match get(a, "text:style-name") {
@@ -1246,6 +1404,16 @@ impl Body<'_> {
         }
         match local(q) {
             "p" | "h" if !self.in_desc => self.end_para(),
+            "section" if q.starts_with("text:") => {
+                self.end_para();
+                if self.containers.len() == 1
+                    && self.tables.is_empty()
+                    && let Some(section) = self.section_stack.pop()
+                {
+                    self.current_section = section.clone();
+                    self.record_section(section);
+                }
+            }
             "span" | "a" if self.fmt.len() > usize::from(self.para.is_some()) => {
                 self.fmt.pop();
             }
@@ -1420,9 +1588,16 @@ pub fn parse(bytes: &[u8]) -> Result<Flow, String> {
         // A frame may point at any entry, as often as it likes: `Pictures` keeps that bounded.
         pictures.get(&mut z, path)
     };
+    let current_master = styles.default_master.clone();
+    let current_section = styles.default_section.clone();
+    let section_starts = if current_master.is_some() { vec![(0, current_section.clone())] } else { Vec::new() };
     let mut body = Body {
         styles: &styles,
         zip: &mut fetch,
+        current_master,
+        current_section,
+        section_stack: Vec::new(),
+        section_starts,
         containers: vec![Vec::new()],
         fmt: Vec::new(),
         para: None,
@@ -1470,7 +1645,7 @@ pub fn parse(bytes: &[u8]) -> Result<Flow, String> {
     if blocks.is_empty() {
         blocks.push(FBlock::Para(Para::default()));
     }
-    Ok(Flow { blocks, meta, frameset: None })
+    Ok(Flow { blocks, meta, frameset: None, section_starts: std::mem::take(&mut body.section_starts), section_stories: Vec::new() })
 }
 
 /// Parse an `.odt` package into a document.
