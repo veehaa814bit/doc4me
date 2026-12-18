@@ -1,5 +1,7 @@
 # Doc4Me roadmap
 
+**Ribbon display · 2026-12-18.** Users can show the full 3-row Ribbon, compact controls into 2 rows, or hide commands and keep the tab strip in 1 row. The selection is saved, and the full layout is one menu choice away.
+
 **Multi-object clipboard · 2026-12-17.** Copy/Cut processes each uniquely selected picture, shape or text box once. Ctrl+C/Ctrl+V regression coverage checks cross-document appearance and text box formatting; tables, equations and symbols retain their rich clipboard path.
 
 **Release signing · 2026-11-25.** The manual Release workflow can sign Windows x86, x64 and ARM64 packages with Authenticode and notarize Developer ID-signed macOS packages. A signed release requires configured publisher credentials and environment approval. [Release setup](docs/releasing.md#code-signing-credentials)
@@ -342,6 +344,7 @@ Ranked, to beta (detail and remaining milestones in [docs/roadmap.md](docs/roadm
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-18 | minor | Added persistent 3/2/1-row Ribbon layouts and an action to restore the full layout. |
 | 2026-12-17 | minor | Copy/Cut transfers multiple unique selected objects; rich clipboard shortcut regressions cover shape and text box formatting. |
 | 2026-11-25 | minor | Added a manual Release option to sign Windows and macOS packages using a protected signing environment. |
 | 2026-11-18 | minor | Count the final empty paragraph in populated legacy table cells even with hideMark. govuk-045 passes all 23 boundaries in the isolated Linux comparison. |

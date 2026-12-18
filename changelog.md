@@ -33,6 +33,7 @@ flowchart LR
 
 ### เพิ่ม
 
+- **Ribbon 3/2/1 แถว:** เพิ่มเมนู Ribbon สำหรับแสดงคำสั่งครบ 3 แถว, แบบกระชับ 2 แถวที่ซ่อนป้ายชื่อกลุ่ม, หรือซ่อนแถบคำสั่งเหลือแท็บ 1 แถว; เลือกคืนรูปแบบเดิมได้ และจำการตั้งค่าไว้ข้ามการเปิดแอปทั้งเดสก์ท็อปและเว็บ (`crates/ui-egui/src/lib.rs`, `crates/ui-egui/src/ribbon.rs`, `crates/ui-egui/src/widgets.rs`)
 - **TH SarabunPSK และ TH Sarabun New บนเดสก์ท็อปและเว็บ:** ฝังฟอนต์ทั้งสี่หน้าตาใน desktop font database และ web bundle (`crates/fonts/src/fontdb.rs`, `crates/fonts/build.rs`, `assets/fonts/thai`); PSK อ้างอิงไฟล์ใน repository ที่ commit `fdc9e83` และ metadata ของฟอนต์ พร้อม SIL OFL 1.1 ส่วนไฟล์ New ทั้งสี่ตรงกับ Sarabun New 1.35 archive จาก F0nt ตาม SHA-256 ที่บันทึกใน `ATTRIBUTION.md` และใช้ GPL-2.0-or-later พร้อม font exception; เก็บใบอนุญาตไว้กับฟอนต์ในแพ็กเกจ ไม่เปลี่ยนชื่อฟอนต์หรือข้อมูล DOCX การจัดหน้าอาจต่างจากระบบที่เดิมไม่มีฟอนต์จริง
 - **ความครบถ้วนของ catalog:** เติม `en-gb` และอีก 89 ภาษาให้มี source keys ครบ 3,319 รายการ รวม command registry และข้อความที่ UI audit พบ; `en-gb` ใช้อังกฤษสหราชอาณาจักร ส่วนช่องที่ยังไม่มีคำแปลท้องถิ่นใน catalog อื่นใช้ English fallback พร้อมคงคำแปลเดิมและ placeholders ไว้ การแปล fallback ตามภาษายังเป็นงานต่อสำหรับ session ถัดไป (`crates/ui-egui/src/i18n`)
 

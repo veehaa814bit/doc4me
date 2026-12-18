@@ -227,6 +227,10 @@ pub struct UiState {
     #[serde(skip)]
     pub print: print_page::PrintSettings,
     pub ribbon_collapsed: bool,
+    /// Ribbon rows to show (1: tabs, 2: compact commands, 3: commands and group labels). `None`
+    /// keeps the old `ribbon_collapsed` setting working and means the default three rows.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "deserialize_ribbon_rows")]
+    pub ribbon_rows: Option<u8>,
     pub recent: Vec<String>,
     /// Whether to remember paths opened or saved for File › Home and Open.
     pub remember_recent: bool,
@@ -379,6 +383,7 @@ impl Default for UiState {
             backstage_page: "home".into(),
             print: print_page::PrintSettings::default(),
             ribbon_collapsed: false,
+            ribbon_rows: None,
             recent: Vec::new(),
             remember_recent: true,
             saved_lists: Vec::new(),
@@ -446,10 +451,31 @@ impl UiState {
         v.is_object().then(|| options::lenient(&v))
     }
 
+    /// Current ribbon height, with older preferences using only `ribbonCollapsed` still honored.
+    pub fn ribbon_rows(&self) -> u8 {
+        self.ribbon_rows.filter(|rows| (1..=3).contains(rows)).unwrap_or(if self.ribbon_collapsed { 1 } else { 3 })
+    }
+
+    /// Set the 1–3 row display while keeping the old collapse flag compatible with existing code
+    /// and saved preferences.
+    pub fn set_ribbon_rows(&mut self, rows: u8) {
+        let rows = rows.clamp(1, 3);
+        self.ribbon_rows = Some(rows);
+        self.ribbon_collapsed = rows == 1;
+    }
+
     /// How many recent documents to list.
     pub fn recent_shown(&self) -> usize {
         self.recent_count.min(MAX_RECENT)
     }
+}
+
+fn deserialize_ribbon_rows<'de, D>(deserializer: D) -> Result<Option<u8>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = Value::deserialize(deserializer)?;
+    Ok(value.as_u64().filter(|rows| (1..=3).contains(rows)).map(|rows| rows as u8))
 }
 
 /// The application.
@@ -1380,7 +1406,12 @@ impl WordApp {
             self.quit_requested = true;
         }
         if req.get("ui").and_then(Value::as_str) == Some("collapseRibbon") {
-            self.ui.ribbon_collapsed = !self.ui.ribbon_collapsed;
+            let rows = req
+                .get("rows")
+                .and_then(Value::as_u64)
+                .filter(|rows| (1..=3).contains(rows))
+                .map_or_else(|| if self.ui.ribbon_rows() == 3 { 1 } else { 3 }, |rows| rows as u8);
+            self.ui.set_ribbon_rows(rows);
         }
         if let Some(edge) = req.get("caretScreen").and_then(Value::as_str) {
             canvas::caret_to_window_edge(self, edge == "bottom", req.get("extend").and_then(Value::as_bool).unwrap_or(false));
@@ -1479,8 +1510,18 @@ impl WordApp {
                 Err(e) => return Some(Err(e)),
             },
             "ui.collapseRibbon" => {
-                self.ui.ribbon_collapsed = !self.ui.ribbon_collapsed;
-                json!({"collapsed": self.ui.ribbon_collapsed})
+                let rows = if let Some(value) = p.get("rows") {
+                    let Some(rows) = value.as_u64().filter(|rows| (1..=3).contains(rows)) else {
+                        return Some(Err("`rows` must be 1, 2 or 3".into()));
+                    };
+                    rows as u8
+                } else if self.ui.ribbon_rows() == 3 {
+                    1
+                } else {
+                    3
+                };
+                self.ui.set_ribbon_rows(rows);
+                json!({"collapsed": rows == 1, "rows": rows})
             }
             "ui.tocOptions" => {
                 if !crate::toc_options::caret_in_toc_control(self) {
@@ -4610,6 +4651,29 @@ mod tests {
         let mut second = app();
         second.apply_prefs(serde_json::from_slice(&saved).unwrap());
         assert!(second.session.view.dark_mode);
+    }
+
+    #[test]
+    fn ribbon_rows_compact_hide_restore_and_survive_restart() {
+        let mut first = app();
+        assert_eq!(first.ui.ribbon_rows(), 3);
+        assert_eq!(first.run("ui.collapseRibbon", json!({"rows": 2})).unwrap()["rows"], 2);
+        assert_eq!(first.ui.ribbon_rows(), 2);
+        assert!(first.run("ui.collapseRibbon", json!({"rows": 0})).is_err());
+        assert_eq!(first.ui.ribbon_rows(), 2, "an invalid row count leaves the setting alone");
+
+        let saved = serde_json::to_vec(&first.prefs()).unwrap();
+        let mut second = app();
+        second.apply_prefs(UiState::from_json(&saved).unwrap());
+        assert_eq!(second.ui.ribbon_rows(), 2);
+
+        assert_eq!(second.run("ui.collapseRibbon", json!({"rows": 1})).unwrap()["collapsed"], true);
+        assert_eq!(second.ui.ribbon_rows(), 1, "one row keeps the tabs and hides the command area");
+        assert_eq!(second.run("ui.collapseRibbon", json!({})).unwrap()["rows"], 3);
+        assert_eq!(second.ui.ribbon_rows(), 3, "the legacy toggle restores all three rows");
+
+        let legacy: UiState = serde_json::from_str(r#"{"ribbonCollapsed": true}"#).unwrap();
+        assert_eq!(legacy.ribbon_rows(), 1, "older saved ribbon preferences remain readable");
     }
 
     #[test]

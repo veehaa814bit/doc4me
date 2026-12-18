@@ -7,6 +7,7 @@
 - Google Drive file opening now requests read-only access on desktop and web. Saving keeps its existing write permission flow.
 - Bundled TH SarabunPSK and TH Sarabun New across desktop and web builds, with their license notices included in the packages.
 - Completed all 90 language catalogs with 3,319 source keys. `en-gb` uses British English; untranslated entries in other catalogs use English fallback text.
+- Added a Ribbon display menu with full 3-row, compact 2-row, and tabs-only 1-row layouts. The choice persists on desktop and web, and the full layout restores the original Ribbon.
 - Improved document recovery and section preservation when reading DOCX, ODT, and RTF, and fixed page-break deletion and print settings behavior.
 - Improved the UI translations and document editing workflow while preserving existing document data and file compatibility.
 

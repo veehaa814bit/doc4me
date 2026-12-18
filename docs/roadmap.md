@@ -29,6 +29,8 @@ Opus 5.5 agent wall-clock.
 
 **Copy/Cut follow-up · 2026-12-17:** Multiple selected pictures, shapes and text boxes are copied or cut once per unique selection; shortcut regressions check cross-document style and text box preservation. The existing table, equation and symbol clipboard route remains covered.
 
+**Ribbon display · 2026-12-18:** The tab strip offers full 3-row, compact 2-row, and tabs-only 1-row modes, with the setting kept between runs and a menu action to restore the full layout.
+
 งานล่าสุด 2026-11-13: แก้ body contextual spacing ให้ลบ space after จากช่องว่างที่รวมแล้ว ตามตัวอย่าง ECMA-376 17.3.1.9; คง additive spacing และขอบเขตตาราง/หัวกระดาษเดิม CI 6/6, native 2,508 และ Linux ทั้งห้าชุดตรวจตรง baseline ทุกแถว (189/220 page counts, 104/220 boundaries). ผล Windows ล่าสุด 94.8% ไม่นับ deferred ดู [spacing audit](readiness/contextual-spacing-2026-11-13.md)
 
 1. **Review relevant upstream WordCraft changes before duplicating work.** Check individual patches
@@ -175,6 +177,7 @@ languages, screen-reader access.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-18 | minor | Added persistent 3/2/1-row Ribbon layouts and a menu action to restore the full Ribbon. |
 | 2026-12-17 | minor | Copy/Cut transfers multiple unique selected drawings; Ctrl+C/Ctrl+V regression covers cross-document shape and text box formatting. |
 | 2026-11-25 | minor | M14 records the manual Windows and macOS Release signing option. |
 | 2026-11-16 | minor | Windows run 43804632296, engine 093eaba, report 15584f5: 199/220 page counts (zenodo-067 and zenodo-115 newly match after the Overpass line and Garamond metrics), 104/220 boundaries, 93.4% overall / 95.3% without deferred; no newly failing row versus report 3fca7cd. Criteria, corpus, exclusions and deferred unchanged. |

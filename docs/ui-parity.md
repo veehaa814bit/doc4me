@@ -1,6 +1,6 @@
 # UI parity with Microsoft Word
 
-> **Last reviewed:** 2026-11-16 · **Last updated:** 2026-12-17 · **Change:** Copy/Cut handles multiple uniquely selected drawings through Ctrl+C/Ctrl+V, preserving shape and text box formatting. Windows readiness figures below are unchanged.
+> **Last reviewed:** 2026-11-16 · **Last updated:** 2026-12-18 · **Change:** Ribbon display offers full, compact and tabs-only layouts; multi-object Copy/Cut preserves shape and text box formatting. Windows readiness figures below are unchanged.
 
 **Windows verification · 2026-11-16:** ผลทางการจาก [run 43804632296](https://github.com/veevie55/doc4me/actions/runs/43804632296), source `093eaba`, report `15584f5`: **93.4% รวม / 95.3% ไม่นับ 22 deferred**; pages **199/220**, boundaries **104/220**, open/round-trip/stability **220/220**. ไม่ผ่าน pagination 21 page-count และ 116 page-boundary rows; [รายการพร้อมผลวัดภาษาไทย](readiness/blockers-2026-11-14.th.md) และ [English](readiness/blockers-2026-11-14.md) ตรงกับ run นี้. เกณฑ์, deferred และ excluded คงเดิม; เป้าหมาย 100% ยังไม่ถึง.
 
@@ -16,6 +16,7 @@ own (`AGENTS.md`: no Microsoft iconography, ever).
 | Area | Doc4Me | Word | Parity | Hours |
 |---|---|---|---|---|
 | Ribbon tabs and groups | All Word tabs including contextual Table Design/Layout, Picture Format, Shape Format, Header & Footer, Equation, Outlining (Outline view, #493); ribbon overflow (#43, #129). Draw tab: Select, Eraser, Pen, Pencil, Highlighter with colour and thickness (#307); Lasso (drag to move, Delete, recolour), Add Pen gallery (right-click to remove), Ink to Shape, Ink Replay with play/pause/rewind/forward bar (#395); missing: Ink to Math | Same plus Draw | 85% | (Draw in features) |
+| Ribbon display | Full 3-row ribbon, compact 2-row controls without group labels, or tabs-only 1-row mode; saved between runs with a menu to restore the full ribbon | ✅ | 85% | — |
 | Keytips (Alt / F10) | Ribbon badges (#43) and numbered Quick Access Toolbar badges in the user's button order (#620); File › Options › Advanced › Display switch saved per user (`ui.keytips`); Alt leaves macOS Option typing alone | ✅ | 85% | 1–2 |
 | Mini-toolbar on selection | ✅ (#43, two rows #535) | ✅ | 80% | 1–2 |
 | Mini-toolbar on selection | ✅ (#43) | ✅ | 80% | 1–2 |
@@ -49,6 +50,7 @@ own (`AGENTS.md`: no Microsoft iconography, ever).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-18 | minor | Ribbon display menu sets 3/2/1 rows and persists the choice; the previous full layout can be restored. |
 | 2026-12-17 | minor | Copy/Cut sends each uniquely selected picture, shape or text box through the rich clipboard; Ctrl+C/Ctrl+V across documents keeps shape properties and text box formatting. Tables, equations and symbols retain their existing clipboard path. |
 | 2026-12-16 | minor | Print printer controls moved into the settings panel; the duplicate copies slider was removed. |
 | 2026-12-16 | trivial | Paragraph spacing menu shows Add or Remove according to resolved spacing for the affected paragraph. |

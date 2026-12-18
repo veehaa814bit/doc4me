@@ -9,6 +9,12 @@ use crate::widgets::{CONTENT_H, LABEL_H, big, big_toggle, combo, group, menu_but
 use crate::{WordApp, icons, options::MeasureExt as _};
 
 pub const TABS: [&str; 13] = doc4me_engine::ribbon::TABS;
+const GROUP_LABELS_ID: &str = "doc4me_ribbon_group_labels";
+
+/// The two-row compact ribbon hides the group-title row while retaining the controls.
+pub(crate) fn group_labels_visible(ctx: &egui::Context) -> bool {
+    ctx.data(|data| data.get_temp::<bool>(egui::Id::new(GROUP_LABELS_ID)).unwrap_or(true))
+}
 
 /// True when the caret/selection touches a picture (#147).
 pub fn has_picture_selected(s: &doc4me_engine::Session) -> bool {
@@ -171,6 +177,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
         reading_toolbar(app, ui, t);
         return;
     }
+    let ribbon_rows = app.ui.ribbon_rows();
     // Editing an equation brings up the Equation tab; leaving it goes back.
     if app.session.math.is_some() {
         if app.equation_prev_tab.is_none() {
@@ -288,14 +295,26 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                     if crate::widgets::icon_text_button(ui, "comment", tl!("Comments"), regular(12.0)).clicked() {
                         let _ = app.run("view.commentsPane", json!({}));
                     }
+                    ui.menu_button(tl!("Ribbon"), |ui| {
+                        ui.set_min_width(220.0);
+                        let selected = app.ui.ribbon_rows();
+                        for (rows, label) in [(3, "Show full Ribbon (3 rows)"), (2, "Compact Ribbon (2 rows)"), (1, "Hide Ribbon commands (1 row)")] {
+                            if ui.selectable_label(selected == rows, tl!(label)).clicked() {
+                                let _ = app.run("ui.collapseRibbon", json!({"rows": rows}));
+                                ui.close();
+                            }
+                        }
+                    });
                 });
             });
         });
-    if app.ui.ribbon_collapsed {
+    if ribbon_rows == 1 {
         return;
     }
+    let labels_visible = ribbon_rows == 3;
+    ui.ctx().data_mut(|data| data.insert_temp(egui::Id::new(GROUP_LABELS_ID), labels_visible));
     egui::Panel::top("ribbon")
-        .exact_size(CONTENT_H + LABEL_H + 10.0)
+        .exact_size(CONTENT_H + if labels_visible { LABEL_H } else { 0.0 } + 10.0)
         .frame(
             egui::Frame::NONE.fill(t.ribbon).inner_margin(egui::Margin { left: 8, right: 8, top: 4, bottom: 4 }).stroke(Stroke::new(1.0, t.border)),
         )

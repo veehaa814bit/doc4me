@@ -108,6 +108,7 @@ The same gaps grouped the way the parity documents are, for agents working in on
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-18 | minor | Added persistent Ribbon display choices for full 3-row, compact 2-row, and tabs-only 1-row modes, with a restore-to-full menu action. |
 | 2026-12-17 | minor | Multi-object Copy/Cut removes duplicate selection positions; regressions cover cross-document shortcuts, shape properties and text box formatting. Existing table, equation and symbol clipboard routes remain covered. |
 | 2026-11-18 | minor | Count the final empty paragraph in populated legacy table cells even with hideMark. govuk-045 passes all 23 boundaries in the isolated Linux comparison. |
 | 2026-11-18 | minor | Nested-table final mark, Verdana advance fitting and source-aware PDF ActualText: Linux govuk-017/zenodo-027 newly pass, 128→130/219 boundaries, counts unchanged. Partial losses and reader interoperability are documented; Windows run 44224006895 confirms 129/219 boundaries and 219/219 page counts. |
