@@ -918,6 +918,120 @@ mod tests {
     }
 
     #[test]
+    fn ctrl_c_and_ctrl_v_transfer_multiple_unique_drawings_between_documents() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+
+        use doc4me_engine::clip_transfer::{ExportOptions, SystemClip};
+
+        let contents = Rc::new(RefCell::new(None::<SystemClip>));
+        let services = || {
+            let (put, get) = (contents.clone(), contents.clone());
+            crate::Services {
+                system_clipboard: Some(crate::system_clipboard::SystemClipboard {
+                    formats: ExportOptions::default(),
+                    set: Box::new(move |clip| {
+                        *put.borrow_mut() = Some(clip.clone());
+                        Ok(())
+                    }),
+                    get: Box::new(move || crate::system_clipboard::RichClipboard {
+                        html: get.borrow().as_ref().map(|clip| clip.html.clone()),
+                        rtf: None,
+                    }),
+                }),
+                ..Default::default()
+            }
+        };
+
+        let mut source = crate::WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::new()), services());
+        source.run("insert.shape", json!({"kind": "star", "fill": "C00000", "width": 72.0, "height": 48.0})).unwrap();
+        source.run("caret.docEnd", json!({})).unwrap();
+        source.run("insert.textBox", json!({"text": "boxed text"})).unwrap();
+        let story = source
+            .session
+            .doc
+            .body
+            .iter()
+            .filter_map(|b| b.as_para())
+            .flat_map(|p| &p.objects)
+            .find_map(|o| match o {
+                doc4me_doc::InlineObject::Shape { story: Some(id), .. } => Some(*id),
+                _ => None,
+            })
+            .unwrap();
+        let part = doc4me_doc::StoryRef::Part(story);
+        let path = doc4me_doc::Path::top(0);
+        source.session.sel = doc4me_engine::Selection {
+            anchor: doc4me_doc::Pos { story: part, path: path.clone(), off: 0 },
+            focus: doc4me_doc::Pos { story: part, path, off: source.session.doc.plain_text(part).len() },
+        };
+        source.run("format.bold", json!({})).unwrap();
+        source.session.sel = doc4me_engine::Selection::caret(source.session.doc.end_of(doc4me_doc::StoryRef::Body));
+        source.run("insert.shape", json!({"kind": "heart", "fill": "00A050", "width": 56.0, "height": 42.0})).unwrap();
+        source.run("select.objects", json!({"index": 0})).unwrap();
+        source
+            .run("shape.format", json!({"fill": "13579B", "line": "2468AC", "lineWidth": 2.5, "rotation": 15.0, "alt": "A star", "title": "Star"}))
+            .unwrap();
+        source.run("select.objects", json!({"index": 2})).unwrap();
+        source
+            .run("shape.format", json!({"fill": "8642AC", "line": "135724", "lineWidth": 1.75, "rotation": 30.0, "alt": "A heart", "title": "Heart"}))
+            .unwrap();
+        source.run("select.objects", json!({"index": 0})).unwrap();
+        source.run("select.addObject", json!({"index": 1})).unwrap();
+        source.run("select.addObject", json!({"index": 2})).unwrap();
+        let duplicate_added = source.session.also_selected[0].clone();
+        source.session.also_selected.push(duplicate_added);
+        source.session.also_selected.push(source.session.sel.anchor.clone());
+
+        let ctrl = Modifiers { ctrl: true, command: true, ..Default::default() };
+        assert!(dispatch(&mut source, Key::C, ctrl), "Ctrl+C resolves to Copy");
+        assert!(contents.borrow().as_ref().is_some_and(|clip| clip.html.contains(doc4me_engine::clip_transfer::MARKER)));
+        let copied_count = source
+            .session
+            .clipboard
+            .as_ref()
+            .unwrap()
+            .blocks
+            .iter()
+            .filter_map(doc4me_doc::Block::as_para)
+            .flat_map(|p| &p.objects)
+            .filter(|o| matches!(o, doc4me_doc::InlineObject::Shape { .. }))
+            .count();
+        assert_eq!(copied_count, 3, "the shortcut copies each selected object once");
+
+        let mut target = crate::WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::new()), services());
+        assert!(dispatch(&mut target, Key::V, ctrl), "Ctrl+V resolves to Paste");
+        let pasted: Vec<_> = target
+            .session
+            .doc
+            .body
+            .iter()
+            .filter_map(|b| b.as_para())
+            .flat_map(|p| &p.objects)
+            .filter(|o| matches!(o, doc4me_doc::InlineObject::Shape { .. }))
+            .collect();
+        assert_eq!(pasted.len(), 3, "the shortcut transfers each selected drawing once");
+        let pasted_text_box = pasted
+            .iter()
+            .find_map(|o| match o {
+                doc4me_doc::InlineObject::Shape { story: Some(id), .. } => Some(*id),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(target.session.doc.plain_text(doc4me_doc::StoryRef::Part(pasted_text_box)), "boxed text");
+        let para = target.session.doc.para(doc4me_doc::StoryRef::Part(pasted_text_box), &doc4me_doc::Path::top(0)).unwrap();
+        assert_eq!(para.props_of_char(0).bold, Some(true), "Ctrl+C/Ctrl+V keeps text box formatting");
+        let fills: Vec<_> = pasted
+            .iter()
+            .filter_map(|o| match o {
+                doc4me_doc::InlineObject::Shape { fill, story: None, .. } => Some(*fill),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(fills, vec![Some(doc4me_doc::props::Rgb(19, 87, 155)), Some(doc4me_doc::props::Rgb(134, 66, 172))]);
+    }
+
+    #[test]
     fn shift_enter_dispatches_the_manual_line_break_command() {
         let mut app = crate::WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::new()), crate::Services::default());
         let modifiers = Modifiers { shift: true, ..Default::default() };

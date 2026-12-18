@@ -195,6 +195,103 @@ fn one_selected_text_box_copies_its_story_and_formatting() {
 }
 
 #[test]
+fn multiple_selected_unique_shapes_and_text_boxes_copy_with_their_formatting() {
+    let mut source = Session::new(Document::new());
+    run(&mut source, "insert.shape", json!({"kind": "star", "fill": "C00000", "width": 72.0, "height": 48.0}));
+    run(&mut source, "caret.docEnd", json!({}));
+    run(&mut source, "insert.textBox", json!({"text": "boxed text"}));
+    let story = source
+        .doc
+        .body
+        .iter()
+        .filter_map(|b| b.as_para())
+        .flat_map(|p| &p.objects)
+        .find_map(|o| match o {
+            InlineObject::Shape { story: Some(id), .. } => Some(*id),
+            _ => None,
+        })
+        .unwrap();
+    let part = StoryRef::Part(story);
+    let path = doc4me_doc::Path::top(0);
+    source.sel = crate::Selection {
+        anchor: doc4me_doc::Pos { story: part, path: path.clone(), off: 0 },
+        focus: doc4me_doc::Pos { story: part, path, off: source.doc.plain_text(part).len() },
+    };
+    run(&mut source, "format.bold", json!({}));
+    source.sel = crate::Selection::caret(source.doc.end_of(StoryRef::Body));
+    run(&mut source, "insert.shape", json!({"kind": "heart", "fill": "00A050", "width": 56.0, "height": 42.0}));
+
+    run(&mut source, "select.objects", json!({"index": 0}));
+    run(
+        &mut source,
+        "shape.format",
+        json!({"fill": "13579B", "line": "2468AC", "lineWidth": 2.5, "width": 72.0, "height": 48.0, "rotation": 15.0, "alt": "A star", "title": "Star", "decorative": false}),
+    );
+    run(&mut source, "select.objects", json!({"index": 2}));
+    run(
+        &mut source,
+        "shape.format",
+        json!({"fill": "8642AC", "line": "135724", "lineWidth": 1.75, "width": 56.0, "height": 42.0, "rotation": 30.0, "alt": "A heart", "title": "Heart", "decorative": false}),
+    );
+    run(&mut source, "select.objects", json!({"index": 0}));
+    run(&mut source, "select.addObject", json!({"index": 1}));
+    run(&mut source, "select.addObject", json!({"index": 2}));
+
+    // Duplicate entries can arrive from stale or repeated selection state; Copy must emit each
+    // selected object just once.
+    let duplicate_added = source.also_selected[0].clone();
+    source.also_selected.push(duplicate_added);
+    source.also_selected.push(source.sel.anchor.clone());
+    assert_eq!(crate::cmd::objects::picked_objects(&source).len(), 3);
+
+    let copied = run(&mut source, "edit.copy", json!({}));
+    assert_eq!(copied["copied"], true);
+    let expected: Vec<_> = source
+        .clipboard
+        .as_ref()
+        .unwrap()
+        .blocks
+        .iter()
+        .filter_map(Block::as_para)
+        .flat_map(|p| &p.objects)
+        .filter(|o| matches!(o, InlineObject::Shape { .. }))
+        .cloned()
+        .collect();
+    assert_eq!(expected.len(), 3, "duplicate picks do not duplicate copied objects");
+
+    let clip = clip_transfer::export(&mut source, ExportOptions { rtf: true, png: true }).unwrap();
+    let mut target = Session::new(Document::new());
+    run(&mut target, "edit.paste", json!({"text": clip.text, "html": clip.html}));
+    let pasted: Vec<_> =
+        target.doc.body.iter().filter_map(|b| b.as_para()).flat_map(|p| &p.objects).filter(|o| matches!(o, InlineObject::Shape { .. })).collect();
+    assert_eq!(pasted.len(), 3, "every unique selected drawing reaches the other document once");
+    for (expected, pasted) in expected.iter().zip(pasted) {
+        let (
+            InlineObject::Shape { float: expected_float, story: expected_story, .. },
+            InlineObject::Shape { float: pasted_float, story: pasted_story, .. },
+        ) = (expected, pasted)
+        else {
+            panic!("the selected drawing survives cross-document paste")
+        };
+        for (expected_extent, pasted_extent) in expected_float.effect.iter().zip(pasted_float.effect) {
+            assert!((expected_extent - pasted_extent).abs() < 0.0001, "derived effect extent differs by less than one EMU");
+        }
+        let mut normalized = pasted.clone();
+        if let InlineObject::Shape { float, story, .. } = &mut normalized {
+            float.effect = expected_float.effect;
+            *story = *expected_story;
+        }
+        assert_eq!(expected, &normalized, "all persisted drawing properties survive the DOCX clipboard round trip");
+        if expected_story.is_some() {
+            let target_story = pasted_story.expect("the text box keeps its story");
+            assert_eq!(target.doc.plain_text(StoryRef::Part(target_story)), "boxed text");
+            let para = target.doc.para(StoryRef::Part(target_story), &doc4me_doc::Path::top(0)).unwrap();
+            assert_eq!(para.props_of_char(0).bold, Some(true), "text box formatting survives");
+        }
+    }
+}
+
+#[test]
 fn cut_removes_one_selected_drawing_after_copying_it() {
     let mut s = Session::new(Document::new());
     run(&mut s, "insert.shape", json!({"kind": "star"}));
@@ -212,6 +309,38 @@ fn cut_removes_one_selected_drawing_after_copying_it() {
         copied.blocks.iter().filter_map(Block::as_para).flat_map(|p| &p.objects).filter(|o| matches!(o, InlineObject::Shape { .. })).count(),
         1
     );
+}
+
+#[test]
+fn cut_removes_each_selected_unique_drawing_once() {
+    let mut s = Session::new(Document::new());
+    for (kind, fill) in [("star", "C00000"), ("heart", "00A050"), ("ellipse", "13579B")] {
+        run(&mut s, "caret.docEnd", json!({}));
+        run(&mut s, "insert.shape", json!({"kind": kind, "fill": fill}));
+    }
+    run(&mut s, "select.objects", json!({"index": 0}));
+    run(&mut s, "select.addObject", json!({"index": 1}));
+    let duplicate_added = s.also_selected[0].clone();
+    s.also_selected.push(duplicate_added);
+    s.also_selected.push(s.sel.anchor.clone());
+
+    let cut = run(&mut s, "edit.cut", json!({}));
+    assert_eq!(cut["copied"], true);
+    let copied_count = s
+        .clipboard
+        .as_ref()
+        .unwrap()
+        .blocks
+        .iter()
+        .filter_map(Block::as_para)
+        .flat_map(|p| &p.objects)
+        .filter(|o| matches!(o, InlineObject::Shape { .. }))
+        .count();
+    assert_eq!(copied_count, 2, "Cut copies each unique picked shape once");
+    assert_eq!(kinds(&s.doc), vec!["shape"], "the unselected drawing remains after the cut");
+    let remaining_shape =
+        s.doc.body.iter().filter_map(|b| b.as_para()).flat_map(|p| &p.objects).find(|o| matches!(o, InlineObject::Shape { .. })).unwrap();
+    assert!(matches!(remaining_shape, InlineObject::Shape { fill, .. } if *fill == Some(doc4me_doc::props::Rgb(19, 87, 155))));
 }
 
 #[test]

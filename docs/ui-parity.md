@@ -1,6 +1,6 @@
 # UI parity with Microsoft Word
 
-> **Last reviewed:** 2026-11-16 · **Last updated:** 2026-12-16 · **Change:** Print settings share the right panel, and paragraph spacing labels follow the resolved paragraph affected by the command. Windows readiness figures below are unchanged.
+> **Last reviewed:** 2026-11-16 · **Last updated:** 2026-12-17 · **Change:** Copy/Cut handles multiple uniquely selected drawings through Ctrl+C/Ctrl+V, preserving shape and text box formatting. Windows readiness figures below are unchanged.
 
 **Windows verification · 2026-11-16:** ผลทางการจาก [run 43804632296](https://github.com/veevie55/doc4me/actions/runs/43804632296), source `093eaba`, report `15584f5`: **93.4% รวม / 95.3% ไม่นับ 22 deferred**; pages **199/220**, boundaries **104/220**, open/round-trip/stability **220/220**. ไม่ผ่าน pagination 21 page-count และ 116 page-boundary rows; [รายการพร้อมผลวัดภาษาไทย](readiness/blockers-2026-11-14.th.md) และ [English](readiness/blockers-2026-11-14.md) ตรงกับ run นี้. เกณฑ์, deferred และ excluded คงเดิม; เป้าหมาย 100% ยังไม่ถึง.
 
@@ -28,7 +28,7 @@ own (`AGENTS.md`: no Microsoft iconography, ever).
 | Context menus (right-click) | text, spelling suggestions, fields (Update Field, Edit Field…, Toggle Field Codes, #339); right-click selects a picture, shape or text box and offers Wrap Text (styles, Move with Text / Fix Position on Page, #513); tables partial | rich per context | 60% | 3–5 |
 | Backstage (Home, New, Open, Info, Save As, Print, Share, Export, Options) | Home and New separate (#254), Info properties kept (#268), Options in Word's panes with working settings (#485), Print page with preview, page range and copies (#641) | | 68% | 4–6 |
 | Rulers: indents, tabs, margins, table columns | indents draggable (one undo, #62); tabs; table column drag pending (#49) | ✅ | 70% | 2–3 |
-| On-canvas objects: select, drag, resize handles, nudge | ✅ tested (#228) | ✅ | 75% | — |
+| On-canvas objects: select, drag, resize handles, nudge | ✅ tested (#228); Shift+click selects multiple pictures, shapes and text boxes; Copy/Cut and Ctrl+C/Ctrl+V transfer each selected object once with its appearance and text box formatting | ✅ | 75% | — |
 | Tables on the page: drag column and row borders, resize handle past the bottom-right corner | ✅ resize cursors, dashed guide, one undo step per drag, selection kept; Shift moves one column; Esc cancels (#217). Missing: Ctrl and Alt drags, the left edge, borders of selected cells only, double-click AutoFit | ✅ | 80% | 1–2 |
 | Rotation handle, crop handles on canvas, alignment guides, smart guides | rotation handle (Shift: 15° steps), turned frames resize along their axes (#332); crop handles and guides missing | ✅ | 25% | 3–5 |
 | Selection: word/sentence/paragraph clicks, dragging after a double-click/triple-click/Ctrl+click extends by whole words/paragraphs/sentences (#549), Shift extend, F8 extend mode, column (Alt+drag, #237) | ✅ | ✅ | 90% | 1 |
@@ -49,6 +49,7 @@ own (`AGENTS.md`: no Microsoft iconography, ever).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-17 | minor | Copy/Cut sends each uniquely selected picture, shape or text box through the rich clipboard; Ctrl+C/Ctrl+V across documents keeps shape properties and text box formatting. Tables, equations and symbols retain their existing clipboard path. |
 | 2026-12-16 | minor | Print printer controls moved into the settings panel; the duplicate copies slider was removed. |
 | 2026-12-16 | trivial | Paragraph spacing menu shows Add or Remove according to resolved spacing for the affected paragraph. |
 | 2026-11-16 | minor | Windows run 43804632296, engine 093eaba, report 15584f5: 199/220 page counts (zenodo-067 and zenodo-115 newly match after the Overpass line and Garamond metrics), 104/220 boundaries, 93.4% overall / 95.3% without deferred; no newly failing row versus report 3fca7cd. Criteria, corpus, exclusions and deferred unchanged. |

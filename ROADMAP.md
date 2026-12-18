@@ -1,5 +1,7 @@
 # Doc4Me roadmap
 
+**Multi-object clipboard · 2026-12-17.** Copy/Cut processes each uniquely selected picture, shape or text box once. Ctrl+C/Ctrl+V regression coverage checks cross-document appearance and text box formatting; tables, equations and symbols retain their rich clipboard path.
+
 **Release signing · 2026-11-25.** The manual Release workflow can sign Windows x86, x64 and ARM64 packages with Authenticode and notarize Developer ID-signed macOS packages. A signed release requires configured publisher credentials and environment approval. [Release setup](docs/releasing.md#code-signing-credentials)
 
 **Positioned tables · 2026-11-24.** Preserving a fitting grid with turned labels and keeping a minimum-height row together at the page end brings zenodo-053 to 58 matching page boundaries on Linux. The 219-document comparison found one new pass and no newly failing corpus checks.
@@ -340,6 +342,7 @@ Ranked, to beta (detail and remaining milestones in [docs/roadmap.md](docs/roadm
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-17 | minor | Copy/Cut transfers multiple unique selected objects; rich clipboard shortcut regressions cover shape and text box formatting. |
 | 2026-11-25 | minor | Added a manual Release option to sign Windows and macOS packages using a protected signing environment. |
 | 2026-11-18 | minor | Count the final empty paragraph in populated legacy table cells even with hideMark. govuk-045 passes all 23 boundaries in the isolated Linux comparison. |
 | 2026-11-18 | minor | Nested-table final mark, Verdana advance fitting and source-aware PDF ActualText: Linux govuk-017/zenodo-027 newly pass, 128→130/219 boundaries, counts unchanged. Partial losses and reader interoperability are documented; Windows run 44224006895 confirms 129/219 boundaries and 219/219 page counts. |

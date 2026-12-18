@@ -249,10 +249,11 @@ pub fn specs() -> Vec<CommandSpec> {
 fn copy(s: &mut Session, _: &Value) -> CmdResult {
     let (a, b) = s.sel.ordered();
     let mut picked = super::objects::picked_objects(s);
+    picked.sort();
+    picked.dedup();
     let f = if let Some(f) = super::table::copy_selection(s)? {
         f
     } else if !picked.is_empty() {
-        picked.sort();
         let mut blocks = Vec::new();
         let mut previous = None;
         for pos in picked {
@@ -289,9 +290,10 @@ fn copy(s: &mut Session, _: &Value) -> CmdResult {
 
 fn cut(s: &mut Session, v: &Value) -> CmdResult {
     let mut picked = super::objects::picked_objects(s);
+    picked.sort();
+    picked.dedup();
     let r = copy(s, v)?;
     if !picked.is_empty() {
-        picked.sort();
         for pos in &picked {
             let end = Pos { off: pos.off.saturating_add(doc4me_doc::para::OBJ.len_utf8()), ..pos.clone() };
             super::controls::check_delete(s, pos, &end)?;
