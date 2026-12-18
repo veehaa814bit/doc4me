@@ -3159,6 +3159,7 @@
 	OneDrive OAuth client ID	OneDrive OAuth client ID
 	Online Pictures (Openverse), Translate (MyMemory or your LibreTranslate server), Get Add-ins, Dictate's speech model, and Google Drive and OneDrive connect only when you use them. Turned off, Doc4Me makes no connection of its own.	Online Pictures (Openverse), Translate (MyMemory or your LibreTranslate server), Get Add-ins, Dictate's speech model, and Google Drive and OneDrive connect only when you use them. Turned off, Doc4Me makes no connection of its own.
 	Only the release request is sent. No document or personal information is included. Change this in File › Options › General.	Only the release request is sent. No document or personal information is included. Change this in File › Options › General.
+	Open from Google Drive	Open from Google Drive
 	Open from Google Drive or OneDrive	Open from Google Drive or OneDrive
 	Open link	Open link
 	Open recovery copies…	Open recovery copies…
@@ -3170,6 +3171,7 @@
 	Page Number Position	Page Number Position
 	Page Number Position…	Page Number Position…
 	Page Setup…	Page Setup…
+	Paste a Google Drive link	Paste a Google Drive link
 	Paste a Google Drive or OneDrive link	Paste a Google Drive or OneDrive link
 	Pha khao ma	Pha khao ma
 	Pikul flowers	Pikul flowers

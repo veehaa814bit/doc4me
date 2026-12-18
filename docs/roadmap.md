@@ -16,7 +16,7 @@
 
 **Earlier font/section-marker study · 2026-11-15 (Windows confirmed):** [Font/section-marker audit](readiness/latin-metrics-2026-11-15.md): prepared-font corpus page-count matches improve 187→189/220, with zenodo-095 and zenodo-149 newly matching and no page-count regression among previously passing documents. Full CI passes 6/6 (2,554 native tests; one existing ignored); prepared-font tests 83/83. ALSA development setup is repaired. Windows run 43727351543 confirms 190/220 page-count matches and 95.3% excluding deferred; no criteria, references, exclusions or deferred rows changed.
 
-> **Last reviewed** 2026-11-25 · **Last updated** 2026-11-25 · Updated the packaging and signing milestone with the manual Release workflow.
+> **Last reviewed** 2026-12-18 · **Last updated** 2026-12-18 · Web App legal-footer controls and Google Drive-only web Open are complete; desktop cloud support remains unchanged.
 
 **Windows verification · 2026-11-16:** ผลทางการจาก [run 43804632296](https://github.com/veevie55/doc4me/actions/runs/43804632296), source `093eaba`, report `15584f5`: **93.4% รวม / 95.3% ไม่นับ 22 deferred**; pages **199/220**, boundaries **104/220**, open/round-trip/stability **220/220**. ไม่ผ่าน pagination 21 page-count และ 116 page-boundary rows; [รายการพร้อมเหตุผลภาษาไทย](readiness/blockers-2026-11-14.th.md) และ [English](readiness/blockers-2026-11-14.md) ครบทุกแถวและไม่เปลี่ยนเกณฑ์, deferred หรือ excluded. เป้าหมาย 100% ยังไม่ถึง.
 
@@ -26,6 +26,9 @@ Forward-looking plan. The summary is [`ROADMAP.md`](../ROADMAP.md); the ranked w
 Opus 5.5 agent wall-clock.
 
 ## Current focus (toward beta, ~150–230 h)
+
+**Web distribution · 2026-12-18:** The Web App can hide or restore its legal footer and remembers the choice. The browser Open flow is Google Drive-only; desktop OneDrive controls remain unchanged.
+
 
 **Copy/Cut follow-up · 2026-12-17:** Multiple selected pictures, shapes and text boxes are copied or cut once per unique selection; shortcut regressions check cross-document style and text box preservation. The existing table, equation and symbol clipboard route remains covered.
 
@@ -177,6 +180,7 @@ languages, screen-reader access.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-18 | minor | Web App footer can be hidden/restored with a saved preference; removed web references and setup for the no-longer-supported cloud provider while retaining desktop support. |
 | 2026-12-18 | minor | Added persistent 3/2/1-row Ribbon layouts and a menu action to restore the full Ribbon. |
 | 2026-12-17 | minor | Copy/Cut transfers multiple unique selected drawings; Ctrl+C/Ctrl+V regression covers cross-document shape and text box formatting. |
 | 2026-11-25 | minor | M14 records the manual Windows and macOS Release signing option. |

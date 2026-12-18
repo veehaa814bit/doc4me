@@ -2064,6 +2064,9 @@ impl WordApp {
 
         match result {
             Ok(target) if same_document && current_revision == save.revision => {
+                #[cfg(target_arch = "wasm32")]
+                let provider = "Google Drive";
+                #[cfg(not(target_arch = "wasm32"))]
                 let provider = match target.provider {
                     cloud_drive::CloudProvider::GoogleDrive => "Google Drive",
                     cloud_drive::CloudProvider::OneDrive => "OneDrive",

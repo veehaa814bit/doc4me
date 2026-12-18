@@ -50,9 +50,9 @@ Doc4Me ยังอยู่ในระยะ **alpha**
 
 **[เปิดใช้งาน Doc4Me บนเว็บ](https://veevie55.github.io/doc4me/)** · ไม่ต้องติดตั้งโปรแกรม · Rust + WebAssembly · สถานะ Alpha
 
-[ซอร์ส Web App](apps/doc4me-web/) · [คู่มือเชื่อม Google Drive และ OneDrive](docs/cloud-files.md) · [workflow สำหรับเผยแพร่ GitHub Pages](https://github.com/veevie55/doc4me/actions/workflows/build-web-pages.yml)
+[ซอร์ส Web App](apps/doc4me-web/) · [คู่มือเชื่อม Google Drive บนเว็บ และ Google Drive/OneDrive บนเดสก์ท็อป](docs/cloud-files.md) · [workflow สำหรับเผยแพร่ GitHub Pages](https://github.com/veevie55/doc4me/actions/workflows/build-web-pages.yml)
 
-เว็บแอปทำงานในเบราว์เซอร์และแก้ไขเอกสารได้ เปิดไฟล์จากเครื่องหรือ Google Drive/OneDrive แล้วบันทึกกลับ cloud ได้เมื่อบัญชีอนุญาต ใช้ฟอนต์ไทย 49 แบบที่รวมใน build โดย public OAuth client IDs มาจาก GitHub Pages workflow/Repository Variables หน้าเว็บเผยแพร่ Privacy Policy และ Terms of Service
+เว็บแอปทำงานในเบราว์เซอร์และแก้ไขเอกสารได้ เปิดไฟล์จากเครื่องหรือ Google Drive แล้วบันทึกกลับ cloud ได้เมื่อบัญชีอนุญาต ใช้ฟอนต์ไทย 49 แบบที่รวมใน build โดย public Google OAuth client ID มาจาก GitHub Pages workflow/Repository Variables หน้าเว็บเผยแพร่ Privacy Policy และ Terms of Service
 
 <details>
 <summary><b>ความสามารถเฉพาะ Web App</b></summary>
@@ -67,21 +67,21 @@ Doc4Me ยังอยู่ในระยะ **alpha**
 | อ้างอิงและจดหมายเวียน | สารบัญ เชิงอรรถ ดัชนี บรรณานุกรม ฟิลด์ และจดหมายเวียนจากไฟล์ข้อมูล CSV, TSV, XLSX, ODS ที่รองรับ |
 | ตรวจทาน | ความคิดเห็น Track Changes ยอมรับ/ปฏิเสธการแก้ไข ตรวจสะกดตามภาษาที่รองรับ เปรียบเทียบและจำกัดการแก้ไข |
 | บันทึก ส่งออก และพิมพ์ | บันทึกลง cloud หรือดาวน์โหลดไฟล์ในเครื่อง ส่งออก PDF, PNG, JPEG และพิมพ์ผ่านเบราว์เซอร์ |
-| เอกสารบนคลาวด์ | เรียกดูไฟล์หรือเปิดลิงก์แชร์จาก Google Drive และ OneDrive; บันทึก DOCX กลับไฟล์เดิมและ Google Docs กลับเอกสาร native; DOC สร้าง DOCX ใหม่ในโฟลเดอร์เดิม; ตรวจเวอร์ชันก่อนเขียนทับและจำกัดไฟล์เว็บที่ 128 MiB |
+| เอกสารบนคลาวด์ | เรียกดูไฟล์หรือเปิดลิงก์แชร์จาก Google Drive; บันทึก DOCX กลับไฟล์เดิมและ Google Docs กลับเอกสาร native; DOC สร้าง DOCX ใหม่ในโฟลเดอร์เดิม; ตรวจเวอร์ชันก่อนเขียนทับและจำกัดไฟล์เว็บที่ 128 MiB |
 | ประสบการณ์บนเว็บ | WebGPU หรือ WebGL2 สำรอง ธีมสว่าง/มืด คลิปบอร์ด เก็บค่าตั้งใน localStorage และเตือนเมื่อออกจากหน้าที่มีงานยังไม่บันทึก |
 
 </details>
 
-**การตั้งค่า cloud:** GitHub Pages รับ public OAuth client ID ของ Google และ Microsoft จากช่อง `google_client_id` / `onedrive_client_id` ใน workflow **Build Web App on GitHub Pages** (หรือ repository Actions variables ตาม [คู่มือ](docs/cloud-files.md)) และฝังไว้เฉพาะ Pages build; Trust Center บน Pages ไม่มีช่องกรอก client ID ส่วน web build แบบแยกยังตั้ง ID ใน **File › Options › Trust Center** ได้ตามเดิม เว็บจะขอสิทธิ์เมื่อเชื่อมต่อหรือบันทึก และเก็บ access token ในหน่วยความจำของหน้าเว็บเท่านั้น ความสามารถขึ้นกับสิทธิ์บัญชี เบราว์เซอร์ และรูปแบบไฟล์
+**การตั้งค่า cloud:** GitHub Pages รับ public Google OAuth client ID จากช่อง `google_client_id` ใน workflow **Build Web App on GitHub Pages** (หรือ repository Actions variable ตาม [คู่มือ](docs/cloud-files.md)) และฝังไว้เฉพาะ Pages build; Trust Center บน Pages ไม่มีช่องกรอก client ID ส่วน web build แบบแยกยังตั้ง Google client ID ใน **File › Options › Trust Center** ได้ เว็บจะขอสิทธิ์เมื่อเชื่อมต่อหรือบันทึก และเก็บ access token ในหน่วยความจำของหน้าเว็บเท่านั้น ความสามารถขึ้นกับสิทธิ์บัญชี เบราว์เซอร์ และรูปแบบไฟล์
 
 ## ไฮไลต์ v1.2.1
 
 - **รายการที่ถอดออก:** แม่แบบบัญชีสามแบบ, แท็บ Contributors และ Models ใน About และช่องทางรายงานปัญหาภายในแอปถูกถอดออกแล้วตามบันทึก Release นี้
 
-![แผนภาพการเปิดและแก้ไขเอกสารจาก Google Drive หรือ OneDrive](docs/images/cloud-storage.svg)
+![แผนภาพการเปิดและแก้ไขเอกสารจาก Google Drive และ OneDrive บนเดสก์ท็อป](docs/images/cloud-storage.svg)
 
-- **เปิดเอกสารจาก Google Drive และ OneDrive บนเดสก์ท็อปและเว็บ:** เรียกดูไฟล์หรือวางลิงก์จากหน้า File › Open แล้วเปิดเอกสารที่รองรับเพื่อแก้ไขใน Doc4Me บันทึก DOCX กลับไฟล์เดิม และ Google Docs กลับเอกสาร native เดิมเมื่อมีสิทธิ์; DOC สร้าง DOCX ใหม่ในโฟลเดอร์เดิมโดยไม่ทับต้นฉบับ
-- **เชื่อมต่อเมื่อผู้ใช้เลือก:** เปิดใช้บริการออนไลน์และใส่ public OAuth client ID ใน File › Options › Trust Center เดสก์ท็อปใช้เบราว์เซอร์ระบบกับ PKCE; เว็บใช้ Google Identity Services หรือ Microsoft SPA authorization-code flow with PKCE และเก็บ access token ไว้ในหน่วยความจำเท่านั้น ดู [การตั้งค่า OAuth สำหรับ desktop และ web](docs/cloud-files.md)
+- **เปิดเอกสารจาก Google Drive บนเดสก์ท็อปและเว็บ; OneDrive บนเดสก์ท็อป:** เรียกดูไฟล์หรือวางลิงก์จากหน้า File › Open แล้วเปิดเอกสารที่รองรับเพื่อแก้ไขใน Doc4Me บันทึก DOCX กลับไฟล์เดิม และ Google Docs กลับเอกสาร native เดิมเมื่อมีสิทธิ์; DOC สร้าง DOCX ใหม่ในโฟลเดอร์เดิมโดยไม่ทับต้นฉบับ
+- **เชื่อมต่อเมื่อผู้ใช้เลือก:** เปิดใช้บริการออนไลน์และใส่ public OAuth client ID ใน File › Options › Trust Center เดสก์ท็อปใช้เบราว์เซอร์ระบบกับ PKCE; เว็บใช้ Google Identity Services และเก็บ access token ไว้ในหน่วยความจำเท่านั้น ดู [การตั้งค่า OAuth สำหรับ desktop และ web](docs/cloud-files.md)
 
 ## ภาพรวมความสามารถ
 
@@ -104,7 +104,7 @@ Doc4Me ยังอยู่ในระยะ **alpha**
 | **ตรวจทานและป้องกัน** | ความคิดเห็น ติดตามการเปลี่ยนแปลง ยอมรับ/ปฏิเสธ เปรียบเทียบเอกสาร ตรวจคำสะกดและไวยากรณ์ ตรวจการเข้าถึง/ข้อมูลเอกสาร จำกัดการแก้ไขเป็นส่วนและการจัดรูปแบบ; เข้ารหัสไฟล์ตามชนิดที่รองรับ |
 | **เครื่องมือและฟอร์ม** | พิมพ์ด้วยเสียงผ่าน whisper.cpp (เดสก์ท็อปและโมเดลที่ดาวน์โหลด) แปลเอกสารผ่านบริการที่ตั้งค่า รูปภาพออนไลน์ Openverse สมการลายมือ Add-ins ฟอร์มและ Content Controls XML และ AutoSummarize แบบเลือกประโยคบนเครื่องโดยไม่ใช้ AI |
 | **เปิด บันทึก ส่งออก** | เปิด/บันทึก DOCX, RTF, ODT, HTML, Markdown, LaTeX, TXT; อ่าน DOC รุ่นเก่า ส่งออก PDF, PNG, JPEG; พิมพ์พร้อม preview ช่วงหน้าและ Print Markup; AutoRecover บนเครื่องสำหรับเอกสารที่เข้าเงื่อนไข; บันทึกบน SMB ที่ไม่รองรับ chmod/fsync |
-| **เอกสารบนคลาวด์** | เดสก์ท็อปและเว็บเปิดจากลิงก์แชร์หรือเรียกดูไฟล์ (สูงสุด 100 รายการ); Google Docs ส่งออกมาแก้ไขเป็น DOCX แล้วบันทึกกลับ native เดิม, DOCX บันทึกทับเมื่อมีสิทธิ์; DOC สร้าง DOCX ใหม่ในโฟลเดอร์เดียวกัน; OAuth, PKCE สำหรับ Microsoft web flow, ตรวจเวอร์ชันก่อนเขียน และจำกัดขนาดเว็บที่ 128 MiB |
+| **เอกสารบนคลาวด์** | เดสก์ท็อปเปิดจาก Google Drive และ OneDrive; เว็บเปิดจาก Google Drive เท่านั้น (สูงสุด 100 รายการ); Google Docs ส่งออกมาแก้ไขเป็น DOCX แล้วบันทึกกลับ native เดิม, DOCX บันทึกทับเมื่อมีสิทธิ์; DOC สร้าง DOCX ใหม่ในโฟลเดอร์เดียวกัน; OAuth, PKCE สำหรับ desktop flow, ตรวจเวอร์ชันก่อนเขียน และจำกัดขนาดเว็บที่ 128 MiB |
 | **ระบบอัตโนมัติ** | CLI แปลง/แก้ไขแบบ headless, MCP stdio และควบคุมแอปที่เปิดอยู่ผ่าน local control/key; จำกัดขอบเขตอ่านเขียน; ธีมสว่าง/มืด/ระบบ ปรับ UI หน่วย ภูมิภาค ตัวชี้เมาส์ และการตั้งค่าการเข้าถึง |
 
 </details>

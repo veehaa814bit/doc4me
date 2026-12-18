@@ -349,11 +349,17 @@ fn open_page(app: &mut WordApp, ui: &mut Ui) {
     if app.services.cloud_drive.is_some() {
         ui.add_space(14.0);
         ui.separator();
+        #[cfg(target_arch = "wasm32")]
+        ui.label(egui::RichText::new(tl!("Open from Google Drive")).font(medium(15.0)));
+        #[cfg(not(target_arch = "wasm32"))]
         ui.label(egui::RichText::new(tl!("Open from Google Drive or OneDrive")).font(medium(15.0)));
         ui.add_space(6.0);
         let can_request = app.cloud_drive.pending.is_none();
         ui.horizontal(|ui| {
             let field_width = (ui.available_width() - 100.0).max(160.0);
+            #[cfg(target_arch = "wasm32")]
+            ui.add_sized([field_width, 30.0], egui::TextEdit::singleline(&mut app.cloud_drive.link).hint_text(tl!("Paste a Google Drive link")));
+            #[cfg(not(target_arch = "wasm32"))]
             ui.add_sized(
                 [field_width, 30.0],
                 egui::TextEdit::singleline(&mut app.cloud_drive.link).hint_text(tl!("Paste a Google Drive or OneDrive link")),
@@ -369,6 +375,7 @@ fn open_page(app: &mut WordApp, ui: &mut Ui) {
             if ui.add_enabled(can_request, egui::Button::new(tl!("Browse Google Drive…"))).clicked() {
                 app.request_cloud_drive(crate::cloud_drive::CloudDriveAction::List(crate::cloud_drive::CloudProvider::GoogleDrive));
             }
+            #[cfg(not(target_arch = "wasm32"))]
             if ui.add_enabled(can_request, egui::Button::new(tl!("Browse OneDrive…"))).clicked() {
                 app.request_cloud_drive(crate::cloud_drive::CloudDriveAction::List(crate::cloud_drive::CloudProvider::OneDrive));
             }

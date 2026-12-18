@@ -6,7 +6,7 @@
 //!
 //! Differences from the desktop app: no TCP control channel; Open and Insert › Pictures use the
 //! browser file picker (bytes arrive through `Services::inbox`); local Save and Export download,
-//! while cloud documents use the browser's Google Drive or OneDrive connection.
+//! while cloud documents use the browser's Google Drive connection.
 //! URL flags: `?webgl` forces WebGL2; `?sample` opens the sample document.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 

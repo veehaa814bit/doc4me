@@ -4,14 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
   <meta name="google-site-verification" content="izJ8HxJJi6hKOaUIEMIbPA30-98rx3F66eslKXg9oh8">
-  <meta name="description" content="Doc4Me is a browser-based word processor for creating, editing, and exporting documents. Open local files or, with your permission, open and save files in Google Drive and OneDrive.">
+  <meta name="description" content="Doc4Me is a browser-based word processor for creating, editing, and exporting documents. Open local files or, with your permission, open and save files in Google Drive.">
   <meta property="og:title" content="Doc4Me — Browser Word Processor">
-  <meta property="og:description" content="Create, edit, and export documents in your browser. Connect Google Drive or OneDrive to open and save your files.">
+  <meta property="og:description" content="Create, edit, and export documents in your browser. Connect Google Drive to open and save your files.">
   <title>Doc4Me — Browser Word Processor</title>
   <link rel="icon" href="./doc4me-web-brand.png">
   <link data-trunk rel="copy-file" href="../../docs/images/doc4me-web-brand.png" />
   <link data-trunk rel="rust" data-bin="doc4me-web" data-wasm-opt="z" data-weak-refs />
-  <link data-trunk rel="copy-file" href="oauth-callback.html" />
   <script defer src="https://accounts.google.com/gsi/client"></script>
   <style>
     html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #e6e6e6; }
@@ -24,15 +23,24 @@
     #doc4me_summary { max-width: 920px; }
     #doc4me_summary h1 { margin: 0; color: #252b38; font-size: 15px; line-height: 1.3; }
     #doc4me_summary p { margin: 4px 0 0; color: #475064; font-size: 11px; line-height: 1.4; }
-    #doc4me_legal nav { display: flex; flex: none; gap: 18px; }
+    #doc4me_legal nav { display: flex; flex: none; align-items: center; gap: 18px; }
     #doc4me_legal a { color: #2849a8; text-decoration: underline; text-underline-offset: 2px; }
     #doc4me_legal a:focus-visible { outline: 2px solid #2849a8; outline-offset: 2px; }
+    #doc4me_legal button, #doc4me_show_legal_footer { border: 1px solid #c7ccda; border-radius: 5px; background: #fff;
+      color: #252b38; cursor: pointer; font: 12px system-ui, sans-serif; padding: 5px 8px; }
+    #doc4me_legal button:focus-visible, #doc4me_show_legal_footer:focus-visible { outline: 2px solid #2849a8; outline-offset: 2px; }
+    #doc4me_show_legal_footer { display: none; position: absolute; z-index: 2; right: 12px; bottom: 12px; }
+    body[data-doc4me-legal-footer="hidden"] #doc4me_canvas,
+    body[data-doc4me-legal-footer="hidden"] #doc4me_loading { inset: 0; height: 100%; }
+    body[data-doc4me-legal-footer="hidden"] #doc4me_legal { display: none; }
+    body[data-doc4me-legal-footer="hidden"] #doc4me_show_legal_footer { display: block; }
     @media (max-width: 680px) {
-      #doc4me_canvas, #doc4me_loading { inset: 0 0 112px; height: calc(100% - 112px); }
-      #doc4me_legal { min-height: 112px; flex-direction: column; align-items: flex-start; justify-content: center; gap: 6px; padding: 10px 14px; }
+      #doc4me_canvas, #doc4me_loading { inset: 0 0 120px; height: calc(100% - 120px); }
+      #doc4me_legal { min-height: 120px; flex-direction: column; align-items: flex-start; justify-content: center; gap: 6px; padding: 28px 14px 10px; }
       #doc4me_summary h1 { font-size: 13px; }
       #doc4me_summary p { font-size: 10px; }
-      #doc4me_legal nav { align-self: flex-end; }
+      #doc4me_legal nav { align-self: flex-start; }
+      #doc4me_hide_legal_footer { position: absolute; right: 14px; top: 8px; }
     }
   </style>
 </head>
@@ -42,12 +50,14 @@
   <footer id="doc4me_legal">
     <section id="doc4me_summary" aria-labelledby="doc4me_purpose">
       <h1 id="doc4me_purpose">Doc4Me is a word processor for your browser</h1>
-      <p>Create, edit, and export documents in your browser. Open local files or, with your permission, browse, open, and save documents in Google Drive and OneDrive.</p>
+      <p>Create, edit, and export documents in your browser. Open local files or, with your permission, browse, open, and save documents in Google Drive.</p>
     </section>
     <nav aria-label="Legal information">
       <a href="./privacy-policy.html">Privacy Policy</a>
       <a href="./terms-of-service.html">Terms of Service</a>
+      <button id="doc4me_hide_legal_footer" type="button" aria-controls="doc4me_legal" title="Hide footer">Hide footer</button>
     </nav>
   </footer>
+  <button id="doc4me_show_legal_footer" type="button" aria-controls="doc4me_legal" title="Show footer">Show footer</button>
 </body>
 </html>

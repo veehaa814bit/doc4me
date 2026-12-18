@@ -9,7 +9,7 @@ use doc4me_ui_egui::{
     Inbox, Services, WordApp,
     async_saves::{AsyncSaves, SaveOutcome},
 };
-use wasm_bindgen::JsCast as _;
+use wasm_bindgen::{JsCast as _, closure::Closure};
 
 const DOC_EXTS: &[&str] = &["docx", "docm", "dotx", "dotm", "doc", "dot", "odt", "rtf", "txt", "md", "html", "htm", "tex", "json", "xml"];
 const IMAGE_EXTS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "bmp"];
@@ -20,11 +20,8 @@ mod font_store;
 const CANVAS_ID: &str = "doc4me_canvas";
 const LOADING_ID: &str = "doc4me_loading";
 const CLOUD_SETTINGS_KEY: &str = "doc4me-cloud-settings-v1";
+const LEGAL_FOOTER_STORAGE_KEY: &str = "doc4me-legal-footer-hidden-v1";
 const PAGES_GOOGLE_CLIENT_ID: &str = match option_env!("DOC4ME_WEB_GOOGLE_CLIENT_ID") {
-    Some(value) => value,
-    None => "",
-};
-const PAGES_ONEDRIVE_CLIENT_ID: &str = match option_env!("DOC4ME_WEB_ONEDRIVE_CLIENT_ID") {
     Some(value) => value,
     None => "",
 };
@@ -36,6 +33,7 @@ pub fn start() {
             log::error!("no document");
             return;
         };
+        setup_legal_footer(&document);
         let Some(canvas) = document.get_element_by_id(CANVAS_ID).and_then(|e| e.dyn_into::<web_sys::HtmlCanvasElement>().ok()) else {
             log::error!("missing <canvas id=\"{CANVAS_ID}\">");
             return;
@@ -88,6 +86,47 @@ pub fn start() {
 
 fn query() -> String {
     web_sys::window().and_then(|w| w.location().search().ok()).unwrap_or_default()
+}
+
+/// Let readers reclaim the full viewport while keeping a small control to restore the legal links.
+/// The preference belongs to this browser and never leaves localStorage.
+fn setup_legal_footer(document: &web_sys::Document) {
+    let hidden = web_sys::window()
+        .and_then(|window| window.local_storage().ok().flatten())
+        .and_then(|storage| storage.get_item(LEGAL_FOOTER_STORAGE_KEY).ok().flatten())
+        .is_some_and(|value| value == "hidden");
+    set_legal_footer_hidden(document, hidden);
+
+    for (button_id, hide) in [("doc4me_hide_legal_footer", true), ("doc4me_show_legal_footer", false)] {
+        let Some(button) = document.get_element_by_id(button_id) else {
+            log::error!("missing footer control {button_id}");
+            continue;
+        };
+        let document = document.clone();
+        let callback = Closure::<dyn FnMut(web_sys::Event)>::new(move |event: web_sys::Event| {
+            event.prevent_default();
+            set_legal_footer_hidden(&document, hide);
+        });
+        if let Err(error) = button.add_event_listener_with_callback("click", callback.as_ref().unchecked_ref()) {
+            log::error!("couldn't install footer control {button_id}: {error:?}");
+            continue;
+        }
+        callback.forget();
+    }
+}
+
+fn set_legal_footer_hidden(document: &web_sys::Document, hidden: bool) {
+    let value = if hidden { "hidden" } else { "shown" };
+    if let Some(body) = document.body()
+        && let Err(error) = body.set_attribute("data-doc4me-legal-footer", value)
+    {
+        log::error!("couldn't update the legal footer display: {error:?}");
+    }
+    if let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten())
+        && let Err(error) = storage.set_item(LEGAL_FOOTER_STORAGE_KEY, value)
+    {
+        log::warn!("couldn't save the legal footer preference: {error:?}");
+    }
 }
 
 /// Wraps the app to read dropped files asynchronously (browsers can't read them synchronously)
@@ -224,13 +263,13 @@ fn services(inbox: Inbox, ctx: egui::Context, dirty: Rc<Cell<bool>>, saves: Asyn
 /// Keep only the public client IDs and online-services preference between browser visits. OAuth
 /// access tokens stay in memory and are deliberately absent from this browser storage record.
 fn restore_cloud_settings(app: &mut WordApp) -> String {
-    // The GitHub Pages workflow's configured IDs are authoritative so an old browser preference
-    // cannot silently select a different Entra/Google application. Standalone Web App builds leave
-    // these empty and continue to restore IDs entered in the Trust Center.
+    // The GitHub Pages workflow's configured Google ID is authoritative so an old browser
+    // preference cannot silently select a different OAuth application. Standalone Web App builds
+    // leave it empty and continue to restore the ID entered in the Trust Center.
     app.ui.google_drive_client_id_managed = !PAGES_GOOGLE_CLIENT_ID.is_empty();
-    app.ui.onedrive_client_id_managed = !PAGES_ONEDRIVE_CLIENT_ID.is_empty();
     app.ui.google_drive_client_id = PAGES_GOOGLE_CLIENT_ID.to_string();
-    app.ui.onedrive_client_id = PAGES_ONEDRIVE_CLIENT_ID.to_string();
+    app.ui.onedrive_client_id_managed = false;
+    app.ui.onedrive_client_id.clear();
     let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten()) else { return String::new() };
     let Ok(Some(saved)) = storage.get_item(CLOUD_SETTINGS_KEY) else { return String::new() };
     if let Ok(value) = serde_json::from_str::<serde_json::Value>(&saved) {
@@ -238,11 +277,6 @@ fn restore_cloud_settings(app: &mut WordApp) -> String {
             && let Some(client_id) = value.get("googleClientId").and_then(serde_json::Value::as_str).filter(|id| !id.trim().is_empty())
         {
             app.ui.google_drive_client_id = client_id.to_string();
-        }
-        if PAGES_ONEDRIVE_CLIENT_ID.is_empty()
-            && let Some(client_id) = value.get("onedriveClientId").and_then(serde_json::Value::as_str).filter(|id| !id.trim().is_empty())
-        {
-            app.ui.onedrive_client_id = client_id.to_string();
         }
         app.ui.online_services = value.get("onlineServices").and_then(serde_json::Value::as_bool).unwrap_or(true);
     }
@@ -252,7 +286,6 @@ fn restore_cloud_settings(app: &mut WordApp) -> String {
 fn persist_cloud_settings(app: &WordApp, last_saved: &mut String) {
     let snapshot = serde_json::json!({
         "googleClientId": app.ui.google_drive_client_id,
-        "onedriveClientId": app.ui.onedrive_client_id,
         "onlineServices": app.ui.online_services,
     })
     .to_string();

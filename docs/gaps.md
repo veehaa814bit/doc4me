@@ -32,7 +32,7 @@
 
 **Earlier font/section-marker study · 2026-11-15 (Windows confirmed):** [Font/section-marker audit](readiness/latin-metrics-2026-11-15.md): prepared-font corpus page-count matches improve 187→189/220, with zenodo-095 and zenodo-149 newly matching and no page-count regression among previously passing documents. Full CI passes 6/6 (2,554 native tests; one existing ignored); prepared-font tests 83/83. ALSA development setup is repaired. Windows run 43727351543 confirms 190/220 page-count matches and 95.3% excluding deferred; no criteria, references, exclusions or deferred rows changed.
 
-> **Last reviewed:** 2026-11-18 · **Last updated:** 2026-11-18 · **Change:** minor — the legacy table mark correction restores govuk-045 in the isolated Linux comparison (130→131/219). Windows run 44224006895 confirms 219/219 page counts and 129/219 boundaries; 90 failures remain. Criteria unchanged.
+> **Last reviewed:** 2026-12-18 · **Last updated:** 2026-12-18 · **Change:** minor — web distribution adds a saved legal-footer visibility setting and removes obsolete provider references from the browser app; document-parity gaps, corpus results, and readiness criteria are unchanged.
 
 **Windows verification · 2026-11-16:** ผลทางการจาก [run 43804632296](https://github.com/veevie55/doc4me/actions/runs/43804632296), source `093eaba`, report `15584f5`: **93.4% รวม / 95.3% ไม่นับ 22 deferred**; pages **199/220**, boundaries **104/220**, open/round-trip/stability **220/220**. ไม่ผ่าน pagination 21 page-count และ 116 page-boundary rows; [รายการพร้อมผลวัดภาษาไทย](readiness/blockers-2026-11-14.th.md) และ [English](readiness/blockers-2026-11-14.md) ตรงกับ run นี้. เกณฑ์, deferred และ excluded คงเดิม; เป้าหมาย 100% ยังไม่ถึง.
 
@@ -108,6 +108,7 @@ The same gaps grouped the way the parity documents are, for agents working in on
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-18 | minor | Updated the web shell and GitHub Pages content; this presentation and cloud-connection cleanup does not change document-parity gaps or readiness measurements. |
 | 2026-12-18 | minor | Added persistent Ribbon display choices for full 3-row, compact 2-row, and tabs-only 1-row modes, with a restore-to-full menu action. |
 | 2026-12-17 | minor | Multi-object Copy/Cut removes duplicate selection positions; regressions cover cross-document shortcuts, shape properties and text box formatting. Existing table, equation and symbol clipboard routes remain covered. |
 | 2026-11-18 | minor | Count the final empty paragraph in populated legacy table cells even with hideMark. govuk-045 passes all 23 boundaries in the isolated Linux comparison. |

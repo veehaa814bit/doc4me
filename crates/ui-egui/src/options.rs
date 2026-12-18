@@ -782,6 +782,12 @@ fn advanced(app: &mut WordApp, ui: &mut Ui) {
 fn trust_center(app: &mut WordApp, ui: &mut Ui) {
     section(ui, "Trust Center");
     ui.checkbox(&mut app.ui.online_services, tl!("Allow Doc4Me to use online services"));
+    #[cfg(target_arch = "wasm32")]
+    note(
+        ui,
+        "Online Pictures (Openverse), Translate (MyMemory or your LibreTranslate server), Get Add-ins, Dictate's speech model, and Google Drive connect only when you use them. Turned off, Doc4Me makes no connection of its own.",
+    );
+    #[cfg(not(target_arch = "wasm32"))]
     note(
         ui,
         "Online Pictures (Openverse), Translate (MyMemory or your LibreTranslate server), Get Add-ins, Dictate's speech model, and Google Drive and OneDrive connect only when you use them. Turned off, Doc4Me makes no connection of its own.",
@@ -798,25 +804,23 @@ fn trust_center(app: &mut WordApp, ui: &mut Ui) {
             ui.hyperlink_to(tl!("Set up a Google desktop OAuth client"), "https://console.cloud.google.com/apis/credentials");
         }
     }
+    #[cfg(not(target_arch = "wasm32"))]
+    onedrive_trust_center(app, ui);
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn onedrive_trust_center(app: &mut WordApp, ui: &mut Ui) {
     ui.add_space(8.0);
     if app.ui.onedrive_client_id_managed {
         note(ui, "The OneDrive OAuth client ID is configured by this build.");
     } else {
         ui.label(tl!("OneDrive OAuth client ID"));
         ui.text_edit_singleline(&mut app.ui.onedrive_client_id);
-        if cfg!(target_arch = "wasm32") {
-            ui.hyperlink_to(tl!("Set up a Microsoft web app"), "https://entra.microsoft.com/");
-            note(
-                ui,
-                "For the web app, register a Google Web application client and a Microsoft Single-page application redirect URI. The GitHub Pages redirect URI is https://veevie55.github.io/doc4me/oauth-callback.html; on another host use <site-base>/oauth-callback.html. Doc4Me uses PKCE for Microsoft sign-in, keeps access tokens only in browser memory, and stores only public client IDs in browser preferences. Saving requests the provider's write permission.",
-            );
-        } else {
-            ui.hyperlink_to(tl!("Set up a Microsoft desktop app"), "https://entra.microsoft.com/");
-            note(
-                ui,
-                "Use a public desktop app registration and PKCE. Google may require its Desktop app client secret during token exchange; if configured, it is included in the built app as a public, extractable value and is not saved in preferences. OAuth tokens stay in memory and in a private, temporary curl config that is removed after each request; tokens aren't saved in preferences. Saving asks for write access (Google Drive: drive; OneDrive: Files.ReadWrite). Doc4Me uses it to save the document you choose.",
-            );
-        }
+        ui.hyperlink_to(tl!("Set up a Microsoft desktop app"), "https://entra.microsoft.com/");
+        note(
+            ui,
+            "Use a public desktop app registration and PKCE. Google may require its Desktop app client secret during token exchange; if configured, it is included in the built app as a public, extractable value and is not saved in preferences. OAuth tokens stay in memory and in a private, temporary curl config that is removed after each request; tokens aren't saved in preferences. Saving asks for write access (Google Drive: drive; OneDrive: Files.ReadWrite). Doc4Me uses it to save the document you choose.",
+        );
     }
 }
 
