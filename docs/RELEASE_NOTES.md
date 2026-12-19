@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### New & Fixed in v1.2.6
+
+### New & Fixed in v1.2.6-rc.2
+
+### New & Fixed in v1.2.6-rc.1
+
 ### New & Fixed in v1.2.5
 
 - Google Drive file opening now requests read-only access on desktop and web. Saving keeps its existing write permission flow.
