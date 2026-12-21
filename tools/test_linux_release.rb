@@ -77,6 +77,8 @@ class PlatformReleaseTest < Minitest::Test
       .find { |step| step["name"] == "Replace the tag and the Release" }.fetch("run")
     @collect_script = @workflow.fetch("jobs").fetch("publish").fetch("steps")
       .find { |step| step["name"] == "Collect the release files" }.fetch("run")
+    @notes_script = @workflow.fetch("jobs").fetch("publish").fetch("steps")
+      .find { |step| step["name"] == "Write the release notes" }.fetch("run")
     @target = WORKFLOW_NAME == "Release for Linux.yml" ? "linux-x86_64" : "windows-x64"
   end
 
@@ -205,6 +207,28 @@ class PlatformReleaseTest < Minitest::Test
     assert_equal SHA, File.read("#{@dir}/ref")
     assert File.exist?("#{@dir}/created")
     assert_includes File.read("#{@dir}/calls"), "--verify-tag"
+    assert_includes File.read("#{@dir}/calls"), "--notes-file #{@dir}/notes.md"
+  end
+
+  def test_missing_release_notes_do_not_block_publish
+    FileUtils.rm_f("#{@dir}/notes.md")
+    FileUtils.mkdir_p("#{@dir}/workflow/tools")
+    FileUtils.cp(File.join(__dir__, "release_notes.py"), "#{@dir}/workflow/tools/release_notes.py")
+    File.write("#{@dir}/workflow/tools/test_release_notes.py", "")
+    File.write("#{@dir}/bin/ruby", "#!/bin/sh\nexit 0\n")
+    FileUtils.chmod(0o755, "#{@dir}/bin/ruby")
+    out, err, status = Open3.capture3(@env, "bash", "--noprofile", "--norc", "-eo", "pipefail",
+                                      stdin_data: @notes_script, chdir: @dir)
+    assert status.success?, err
+    assert_includes out, "No release notes found"
+    refute File.exist?("#{@dir}/notes.md")
+    FileUtils.rm_f("#{@dir}/bin/ruby")
+    _, err, status = run_publish
+    assert status.success?, err
+    assert File.exist?("#{@dir}/created")
+    calls = File.read("#{@dir}/calls")
+    assert_includes calls, "--notes "
+    refute_includes calls, "--notes-file"
   end
 
   def test_replaces_existing_tag_and_release

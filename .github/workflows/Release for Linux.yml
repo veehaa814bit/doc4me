@@ -195,13 +195,15 @@ jobs:
           python3 workflow/tools/release_notes.py "$SHA" "$RUNNER_TEMP/notes.md" \
             --repo "$GITHUB_REPOSITORY" --server "$GITHUB_SERVER_URL" --commit "$SHA" \
             --changelog source/docs/RELEASE_NOTES.md --unreleased-as "$VERSION · ${SHA:0:8}" \
-            --version "$VERSION" --readme source/README.md
-          printf '\n\nSummary based on source commit [`%s`](%s/%s/commit/%s).\n' \
-            "$SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$SHA" >> "$RUNNER_TEMP/notes.md"
-          printf "\n\n---\n\nBuilt from commit \`%s\`. \`SHA256SUMS.txt\` lists the SHA-256 of every file.\n" "$SHA" >> "$RUNNER_TEMP/notes.md"
-          if [ -s "$RUNNER_TEMP/signing-notes.md" ]; then
-            printf '\n### Signing status\n\n' >> "$RUNNER_TEMP/notes.md"
-            cat "$RUNNER_TEMP/signing-notes.md" >> "$RUNNER_TEMP/notes.md"
+            --version "$VERSION" --readme source/README.md --allow-missing
+          if [ -f "$RUNNER_TEMP/notes.md" ]; then
+            printf '\n\nSummary based on source commit [`%s`](%s/%s/commit/%s).\n' \
+              "$SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$SHA" >> "$RUNNER_TEMP/notes.md"
+            printf "\n\n---\n\nBuilt from commit \`%s\`. \`SHA256SUMS.txt\` lists the SHA-256 of every file.\n" "$SHA" >> "$RUNNER_TEMP/notes.md"
+            if [ -s "$RUNNER_TEMP/signing-notes.md" ]; then
+              printf '\n### Signing status\n\n' >> "$RUNNER_TEMP/notes.md"
+              cat "$RUNNER_TEMP/signing-notes.md" >> "$RUNNER_TEMP/notes.md"
+            fi
           fi
       - name: Replace the tag and the Release
         shell: bash
@@ -214,6 +216,8 @@ jobs:
         run: |
           flags=(--latest)
           if [ "$PRERELEASE" = true ]; then flags=(--prerelease --latest=false); fi
+          notes=(--notes '')
+          if [ -f "$RUNNER_TEMP/notes.md" ]; then notes=(--notes-file "$RUNNER_TEMP/notes.md"); fi
           ref_endpoint="repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG"
           if result=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" 2>&1); then
             gh api --method PATCH "$ref_endpoint" -f sha="$SHA" -F force=true --silent
@@ -239,5 +243,5 @@ jobs:
             exit 1
           fi
           gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "Doc4Me $VERSION" --notes-file "$RUNNER_TEMP/notes.md" "${flags[@]}"
+            --title "Doc4Me $VERSION" "${notes[@]}" "${flags[@]}"
           printf '\nPublished [%s](%s/%s/releases/tag/%s)\n' "$TAG" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$TAG" >> "$GITHUB_STEP_SUMMARY"

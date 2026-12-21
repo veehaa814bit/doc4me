@@ -55,6 +55,10 @@ def unreleased(changelog: str) -> str:
     return ""
 
 
+def has_content(body: str) -> bool:
+    return any(line.strip() and not line.lstrip().startswith("#") for line in body.splitlines())
+
+
 def matches(heading: str, commit: str) -> bool:
     """A heading names this release when one commit is a prefix of the other (short or full)."""
     heading = heading.lower()
@@ -96,6 +100,7 @@ def main() -> None:
     parser.add_argument("--version", help="released version; requires a matching README highlights section")
     parser.add_argument("--readme", type=Path, default=Path("README.md"))
     parser.add_argument("--unreleased-as", help="title for the [Unreleased] entries when no section names this commit")
+    parser.add_argument("--allow-missing", action="store_true", help="skip output when release notes are missing")
     parser.add_argument("--date", help="date for --unreleased-as (YYYY-MM-DD, default today in UTC)")
     args = parser.parse_args()
 
@@ -104,17 +109,10 @@ def main() -> None:
         parser.error("release must be a commit SHA (7 to 40 hex digits)")
     if not COMMIT.fullmatch(args.commit.lower()):
         parser.error("--commit must be a commit SHA")
-    if args.version is not None:
-        try:
-            readme = args.readme.read_text(encoding="utf-8")
-        except FileNotFoundError:
-            parser.error(f"README not found: {args.readme}")
-        if not has_readme_highlights(readme, args.version):
-            parser.error(f"README must contain one non-empty '## ไฮไลต์ v{args.version}' section")
     try:
         text = args.changelog.read_text(encoding="utf-8")
     except FileNotFoundError:
-        if args.unreleased_as is None:
+        if args.unreleased_as is None and not args.allow_missing:
             parser.error(f"changelog not found: {args.changelog}")
         text = ""
     found = sections(text)
@@ -122,6 +120,9 @@ def main() -> None:
     start = next((i for i, (heading, _) in enumerate(found) if matches(heading, release)), None)
     if start is not None:
         found = [found[start]]
+        if args.allow_missing and not has_content(found[0][1]):
+            print("::notice::No release notes found; publishing without notes.")
+            return
     elif args.unreleased_as is not None:
         title = args.unreleased_as.strip()
         if not TITLE.fullmatch(title):
@@ -130,12 +131,26 @@ def main() -> None:
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
             parser.error("--date must be YYYY-MM-DD")
         body = unreleased(text)
-        if not body:
+        if not body or (args.allow_missing and not has_content(body)):
+            if args.allow_missing:
+                print("::notice::No release notes found; publishing without notes.")
+                return
             parser.error("the [Unreleased] section is empty; add verified notes for this release")
         found = [(title, f"## [{title}] - {date}\n\n{body}")]
         synthetic = title
     else:
+        if args.allow_missing:
+            print("::notice::No release notes found; publishing without notes.")
+            return
         parser.error(f"CHANGELOG.md has no section headed [{release}]")
+
+    if args.version is not None:
+        try:
+            readme = args.readme.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            parser.error(f"README not found: {args.readme}")
+        if not has_readme_highlights(readme, args.version):
+            parser.error(f"README must contain one non-empty '## ไฮไลต์ v{args.version}' section")
 
     full = "\n\n---\n\n".join(body for _, body in found)
     if len(full.encode("utf-8")) <= LIMIT:

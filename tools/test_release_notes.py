@@ -14,14 +14,16 @@ COMMIT = "0123456789abcdef0123456789abcdef01234567"
 
 class ReleaseNotesTests(unittest.TestCase):
     def run_generator(
-        self, changelog: str, readme: str = "## ไฮไลต์ v1.2.4\n\n- Verified highlight.\n"
+        self, changelog: str | None, readme: str = "## ไฮไลต์ v1.2.4\n\n- Verified highlight.\n",
+        allow_missing: bool = False,
     ) -> tuple[subprocess.CompletedProcess[str], str]:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source = root / "notes.md"
             readme_source = root / "README.md"
             output = root / "release.md"
-            source.write_text(changelog, encoding="utf-8")
+            if changelog is not None:
+                source.write_text(changelog, encoding="utf-8")
             readme_source.write_text(readme, encoding="utf-8")
             result = subprocess.run(
                 [
@@ -43,7 +45,7 @@ class ReleaseNotesTests(unittest.TestCase):
                     "1.2.4 · 01234567",
                     "--date",
                     "2026-12-11",
-                ],
+                ] + (["--allow-missing"] if allow_missing else []),
                 check=False,
                 capture_output=True,
                 text=True,
@@ -78,6 +80,25 @@ class ReleaseNotesTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("the [Unreleased] section is empty", result.stderr)
         self.assertEqual(output, "")
+
+    def test_optional_missing_notes_are_skipped(self) -> None:
+        for changelog in (
+            None,
+            "",
+            "## [Unreleased]\n\n## [1.2.3] - 2026-12-11\n\n- Older release.\n",
+            "## [Unreleased]\n\n### Fixed\n",
+            "## [0123456] - 2026-12-11\n\n### Fixed\n",
+        ):
+            with self.subTest(changelog=changelog):
+                result, output = self.run_generator(changelog, "", allow_missing=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("No release notes found", result.stdout)
+                self.assertEqual(output, "")
+
+    def test_optional_notes_still_require_valid_readme_when_present(self) -> None:
+        result, _ = self.run_generator("## [Unreleased]\n\n- Change this release.\n", "", allow_missing=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("README must contain", result.stderr)
 
     def test_missing_readme_highlights_blocks_release_notes(self) -> None:
         result, output = self.run_generator("## [Unreleased]\n\n- Change this release.\n", "")

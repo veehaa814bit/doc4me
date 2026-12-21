@@ -119,8 +119,10 @@ including versions entered with or without the leading `v`.
 Replacing a tag and Release is not atomic: permission, tag-protection, immutable-release or
 network failures can leave the tag moved or the old Release deleted without a new Release.
 Inspect the tag and Release before retrying. The workflow requires the repository variables
-`DOC4ME_DESKTOP_GOOGLE_DRIVE_CLIENT_ID` and `DOC4ME_ONEDRIVE_CLIENT_ID`, and a matching
-`## ไฮไลต์ v<version>` section in the selected commit's README.
+`DOC4ME_DESKTOP_GOOGLE_DRIVE_CLIENT_ID` and `DOC4ME_ONEDRIVE_CLIENT_ID`. If release notes are
+present, the selected commit's README must also contain a matching non-empty
+`## ไฮไลต์ v<version>` section. If the notes file or applicable section is missing or empty, the
+workflows publish without release notes and report a notice; other errors still fail the run.
 
 ### Multi-platform release
 
