@@ -531,7 +531,21 @@ fn save(app: &mut WordApp, ui: &mut Ui) {
 fn language(app: &mut WordApp, ui: &mut Ui) {
     section(ui, "Interface language");
     language_picker(app, ui);
-    // #414 (detect the document's language) goes here.
+    ui.add_space(8.0);
+    section(ui, "Default proofing language for new documents");
+    let chosen = app.session.prefs.default_language.clone();
+    let label = chosen.as_deref().map(|tag| crate::ribbon::language_name(Some(tag))).unwrap_or_else(|| tl!("Use editing language").to_string());
+    egui::ComboBox::from_id_salt("default_proofing_language").selected_text(label).width(270.0).show_ui(ui, |ui| {
+        if ui.selectable_label(chosen.is_none(), tl!("Use editing language")).clicked() {
+            set(app, json!({"defaultLanguage": "auto"}));
+        }
+        for (tag, name) in crate::ribbon::PROOFING_LANGUAGES {
+            if ui.selectable_label(chosen.as_deref().is_some_and(|x| x.eq_ignore_ascii_case(tag)), tl!(name)).clicked() {
+                set(app, json!({"defaultLanguage": tag}));
+            }
+        }
+    });
+    note(ui, "Applies to new blank documents; open documents keep their current language.");
     ui.add_space(8.0);
     section(ui, "Proofing language");
     note(ui, "Spelling and grammar are checked in English (United States).");
@@ -750,10 +764,14 @@ fn advanced(app: &mut WordApp, ui: &mut Ui) {
         ui.end_row();
     });
     ui.add_space(8.0);
-    // Word's File Locations: the folders Open and Save As, and Insert Picture, start in.
+    // File Locations: Open/Save As, Insert Picture, and personal templates.
     section(ui, "File locations");
     egui::Grid::new("options_locations").num_columns(3).spacing(vec2(8.0, 6.0)).show(ui, |ui| {
-        for (label, key, current) in [("Documents:", "documents", pr.documents_dir.clone()), ("Pictures:", "pictures", pr.pictures_dir.clone())] {
+        for (label, key, current) in [
+            ("Documents:", "documents", pr.documents_dir.clone()),
+            ("Pictures:", "pictures", pr.pictures_dir.clone()),
+            ("User templates:", "userTemplates", pr.user_templates_folder.clone()),
+        ] {
             ui.label(tl!(label));
             let current = current.unwrap_or_default();
             let id = ui.id().with(("file_location", key));

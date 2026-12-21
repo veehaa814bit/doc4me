@@ -245,13 +245,77 @@ fn new_page(app: &mut WordApp, ui: &mut Ui) {
     ui.add_space(18.0);
     let found = matching_templates(&query);
     if found.is_empty() {
-        ui.label(egui::RichText::new(tl!("No templates match your search.")).color(t.text_dim));
+        ui.label(egui::RichText::new(tl!("No built-in templates match your search.")).color(t.text_dim));
+    } else {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(18.0, 18.0);
+            for (label, template) in found {
+                template_tile(ui, app, label, template);
+            }
+        });
+    }
+    personal_templates(app, ui, &query);
+}
+
+/// File › New lists personal `.dotx`/`.dotm` files from the folder in File Locations.
+fn personal_templates(app: &mut WordApp, ui: &mut Ui, query: &str) {
+    use doc4me_engine::cmd::user_templates::{Listing, PersonalTemplate};
+    let Some(dir) = app.session.prefs.user_templates_folder.clone() else { return };
+    let cache_id = egui::Id::new("backstage_personal_templates");
+    let cached = ui.ctx().data(|d| d.get_temp::<(String, Result<Listing, String>)>(cache_id));
+    let result = match cached {
+        Some((cached_dir, listing)) if cached_dir == dir => listing,
+        _ => {
+            let listing = doc4me_engine::cmd::user_templates::list_templates(&dir).map_err(|e| e.to_string());
+            ui.ctx().data_mut(|d| d.insert_temp(cache_id, (dir.clone(), listing.clone())));
+            listing
+        }
+    };
+    ui.add_space(22.0);
+    ui.separator();
+    ui.add_space(8.0);
+    ui.horizontal(|ui| {
+        ui.label(egui::RichText::new(tl!("Personal templates")).font(semibold(18.0)));
+        if ui.button(tl!("Refresh")).clicked() {
+            let listing = doc4me_engine::cmd::user_templates::list_templates(&dir).map_err(|e| e.to_string());
+            ui.ctx().data_mut(|d| d.insert_temp(cache_id, (dir.clone(), listing)));
+        }
+    });
+    let listing = match ui.ctx().data(|d| d.get_temp::<(String, Result<Listing, String>)>(cache_id)).map(|(_, value)| value) {
+        Some(Ok(listing)) => listing,
+        Some(Err(error)) => {
+            ui.label(egui::RichText::new(error).color(Tokens::get(ui.ctx()).text_dim));
+            return;
+        }
+        None => return,
+    };
+    let truncated = listing.truncated;
+    let query = query.trim().to_lowercase();
+    let templates: Vec<PersonalTemplate> = listing.templates.into_iter().filter(|t| {
+        query.is_empty()
+            || t.label.to_lowercase().contains(&query)
+            || t.title.as_deref().is_some_and(|x| x.to_lowercase().contains(&query))
+            || t.category.to_lowercase().contains(&query)
+    }).collect();
+    if templates.is_empty() {
+        ui.label(egui::RichText::new(tl!("No personal templates found.")).color(Tokens::get(ui.ctx()).text_dim));
         return;
     }
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = vec2(18.0, 18.0);
-        for (label, template) in found {
-            template_tile(ui, app, label, template);
+    ui.vertical(|ui| {
+        for template in templates {
+            let caption = if template.category.is_empty() { template.label.clone() } else { format!("{} · {}", template.category, template.label) };
+            let response = ui.button(&caption);
+            if response.clicked() {
+                let _ = app.run("file.newFromTemplate", serde_json::json!({"path": template.path}));
+                app.ui.backstage = false;
+                app.canvas.want_focus = true;
+            }
+            if let Some(title) = template.title.as_deref() {
+                response.on_hover_text(title);
+            }
+        }
+        if truncated {
+            ui.label(egui::RichText::new(tl!("Some templates were omitted. Narrow the folder or remove old templates.")).color(Tokens::get(ui.ctx()).text_dim));
         }
     });
 }

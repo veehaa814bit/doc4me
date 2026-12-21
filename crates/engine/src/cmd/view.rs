@@ -68,6 +68,9 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("view.objectPane", "Object Pane", "View › Panes", |s, v| toggle(s, v, |x| &mut x.object_pane))
             .params(r#"{"value"?: bool}"#)
             .pure(),
+        CommandSpec::new("view.formatShapePane", "Format Shape Pane", "Shape Format › Shape Styles", |s, v| toggle(s, v, |x| &mut x.format_pane))
+            .params(r#"{"value"?: bool}"#)
+            .pure(),
         CommandSpec::new("view.zoom", "Zoom", "View › Zoom", zoom)
             .params(r#"{"value": percent (10-500) | "pageWidth" | "onePage" | "multiplePages"}"#)
             .pure(),
@@ -120,6 +123,10 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("view.fullScreen", "Full Screen", "View › Window", |s, v| toggle(s, v, |x| &mut x.full_screen))
             .params(r#"{"value"?: bool}"#)
             .key("F11")
+            .when(full_screen_available)
+            .pure(),
+        CommandSpec::new("view.fullScreenView", "Full Screen View", "View › Immersive", |s, v| toggle(s, v, |x| &mut x.full_screen))
+            .params(r#"{"value"?: bool}"#)
             .when(full_screen_available)
             .pure(),
         CommandSpec::new("view.restoreWindow", "Restore Down", "View › Window", |s, _| window(s, json!({"window": "restore"})))

@@ -28,6 +28,29 @@ pub fn selected_video(s: &Session) -> Option<std::sync::Arc<doc4me_doc::video::W
 fn has_object(s: &Session) -> Option<&'static str> {
     if selected(s).is_some() { None } else { Some("select a picture or shape first") }
 }
+fn has_embedded_file(s: &Session) -> Option<&'static str> {
+    embedded_file(s).err()
+}
+
+fn embedded_file(s: &Session) -> Result<(String, std::sync::Arc<Vec<u8>>), &'static str> {
+    const PACKAGE: &str = "/relationships/package";
+    const OLE_OBJECT: &str = "/relationships/oleObject";
+    let Some((_, InlineObject::Image { ole: Some(object), .. })) = selected(s) else {
+        return Err("select an embedded object first");
+    };
+    let package = object.refs.iter().filter(|r| !r.external && r.kind.ends_with(PACKAGE)).find_map(|r| {
+        let part = r.target.trim_start_matches('/');
+        s.doc.passthrough.get(part).map(|bytes| (part, std::sync::Arc::clone(bytes)))
+    });
+    if let Some((part, bytes)) = package {
+        return Ok((part.to_string(), bytes));
+    }
+    match object.refs.iter().filter(|r| r.kind.ends_with(OLE_OBJECT)).map(|r| r.external).reduce(|a, b| a || b) {
+        Some(true) => Err("this object is linked to a file outside the document, not stored in it"),
+        Some(false) => Err("this object is stored in an older format whose file can't be saved yet"),
+        None => Err("this picture holds no embedded file"),
+    }
+}
 fn has_floating(s: &Session) -> Option<&'static str> {
     match selected(s) {
         Some((_, InlineObject::Graphic { .. })) => Some(FROZEN),
@@ -136,6 +159,12 @@ pub fn object_lock_refuses(s: &Session, id: &str) -> bool {
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("picture.size", "Size", "Picture Format › Size", size).params(r#"{"width"?: pt, "height"?: pt, "lockAspect"?: bool, "scale"?: percent}"#).when(has_sizable),
+        CommandSpec::new("shape.size", "Size", "Shape Format › Size", size)
+            .params(r#"{"width"?: pt, "height"?: pt, "lockAspect"?: bool, "scale"?: percent}"#)
+            .when(has_sizable),
+        CommandSpec::new("shape.rotation", "Rotation", "Shape Format › Arrange", rotation)
+            .params(r#"{"degrees": number, "flipH"?: bool, "flipV"?: bool}"#)
+            .when(has_movable),
         // Word's Format Picture and Format Shape: several settings at once, one undo step.
         CommandSpec::new("picture.format", "Format Picture", "Picture Format › Picture Styles", format_picture)
             .params(r#"{"width"?: pt, "height"?: pt, "lockAspect"?: bool, "crop"?: {"left"?, "top"?, "right"?, "bottom"? (fractions 0–0.45)}, "brightness"?: -100..100, "contrast"?: -100..100, "transparency"?: 0..100, "rotation"?: degrees, "alt"?: string, "title"?: string, "decorative"?: bool} (brightness, contrast and transparency change the picture from how it is now; without settings it returns the current ones)"#)
@@ -284,6 +313,10 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("picture.save", "Save as Picture", "Picture › Context Menu", save_picture)
             .params(r#"{"path": string (the extension of the picture's own format is added when missing)} → {"path", "format", "bytes"}"#)
             .when(has_picture),
+        CommandSpec::new("object.saveEmbedded", "Save Embedded File As", "Agents", save_embedded)
+            .params(r#"{"path": string} — write the file carried by the selected embedded object"#)
+            .when(has_embedded_file)
+            .pure(),
         // Online Video (Insert › Media): Word plays the video in place; Doc4Me opens it in the
         // browser (`doc4me_doc::video::WebVideo::watch_url`).
         CommandSpec::new("picture.playVideo", "Play Video", "Picture Format", |s, _| {
@@ -339,14 +372,7 @@ pub fn specs() -> Vec<CommandSpec> {
         })
         .params(r#"{"direction": "right|left|flipVertical|flipHorizontal"}  (turns 90° or mirrors the selected picture, shape or text box; its pixels are kept)"#)
         .when(has_movable),
-        CommandSpec::new("arrange.rotation", "Rotation", "Layout › Arrange", |s, v| {
-            let deg = p::req_f32(v, "degrees")?;
-            let (fh, fv) = (p::bool(v, "flipH"), p::bool(v, "flipV"));
-            with_float(s, |f| {
-                let cur = f.spin();
-                f.set_spin(Spin::new(deg, fh.unwrap_or(cur.flip_h), fv.unwrap_or(cur.flip_v)));
-            })
-        })
+        CommandSpec::new("arrange.rotation", "Rotation", "Layout › Arrange", rotation)
         .params(r#"{"degrees": number, "flipH"?: bool, "flipV"?: bool}  (the exact angle, clockwise, of the selected picture, shape or text box; normalised to 0–360)"#)
         .when(has_movable),
         CommandSpec::new("arrange.wrap", "Wrap Text", "Layout › Arrange", |s, v| {
@@ -599,6 +625,15 @@ pub fn specs() -> Vec<CommandSpec> {
             _ => Some("select a text box linked to another first"),
         }),
     ]
+}
+
+fn rotation(s: &mut Session, v: &Value) -> CmdResult {
+    let deg = p::req_f32(v, "degrees")?;
+    let (fh, fv) = (p::bool(v, "flipH"), p::bool(v, "flipV"));
+    with_float(s, |f| {
+        let cur = f.spin();
+        f.set_spin(Spin::new(deg, fh.unwrap_or(cur.flip_h), fv.unwrap_or(cur.flip_v)));
+    })
 }
 
 const NO_TEXT_BOX: &str = "select a text box first";
@@ -1585,6 +1620,27 @@ fn save_picture(s: &mut Session, v: &Value) -> CmdResult {
     let path = if has_ext { path.to_string() } else { format!("{path}.{format}") };
     crate::io::write_file(&path, &bytes).map_err(CmdError::Failed)?;
     Ok(json!({"path": path, "format": format, "bytes": bytes.len()}))
+}
+
+fn save_embedded(s: &mut Session, v: &Value) -> CmdResult {
+    let (part, bytes) = embedded_file(s).map_err(|why| CmdError::Disabled(why.into()))?;
+    let path = p::req_str(v, "path")?;
+    let destination = std::path::Path::new(path);
+    if let Some(open) = &s.path {
+        let destination = destination.canonicalize().unwrap_or_else(|_| destination.to_path_buf());
+        let open = open.canonicalize().unwrap_or_else(|_| open.to_path_buf());
+        let same = if cfg!(windows) {
+            destination.to_string_lossy().eq_ignore_ascii_case(&open.to_string_lossy())
+        } else {
+            destination == open
+        };
+        if same {
+            return Err(CmdError::Failed("the embedded file can't replace the open document".into()));
+        }
+    }
+    crate::io::write_file(path, &bytes).map_err(CmdError::Failed)?;
+    let name = std::path::Path::new(&part).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| part.clone());
+    Ok(json!({"saved": true, "path": path, "name": name, "part": part, "bytes": bytes.len()}))
 }
 
 fn recolor(img: image::DynamicImage, mode: &str, sat: f32) -> image::DynamicImage {

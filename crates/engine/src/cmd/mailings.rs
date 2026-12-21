@@ -125,6 +125,15 @@ pub fn specs() -> Vec<CommandSpec> {
         .when(has_recipients),
         CommandSpec::new("mailings.next", "Next Record", "Mailings › Preview Results", |s, _| step(s, 1)).when(has_recipients),
         CommandSpec::new("mailings.previous", "Previous Record", "Mailings › Preview Results", |s, _| step(s, -1)).when(has_recipients),
+        CommandSpec::new("mailings.first", "First Record", "Mailings › Preview Results", |s, _| go_to_record(s, 0)).when(has_recipients),
+        CommandSpec::new("mailings.last", "Last Record", "Mailings › Preview Results", |s, _| go_to_record(s, i64::MAX)).when(has_recipients),
+        CommandSpec::new("mailings.goToRecord", "Go to Record", "Mailings › Preview Results", |s, v| {
+            let record = v.get("record").and_then(|r| r.as_i64().or_else(|| r.as_str().and_then(|t| t.trim().parse().ok())));
+            let record = record.ok_or_else(|| CmdError::Params("`record` must be a record number (1 = the first)".into()))?;
+            go_to_record(s, record.saturating_sub(1))
+        })
+        .params(r#"{"record": n (1 = the first; past either end goes to the first or last record)}"#)
+        .when(has_recipients),
         CommandSpec::new("mailings.findRecipient", "Find Recipient", "Mailings › Preview Results", |s, v| {
             let q = p::req_str(v, "text")?.to_lowercase();
             let idx = s
@@ -162,6 +171,18 @@ pub fn specs() -> Vec<CommandSpec> {
             Ok(r)
         })
         .params(r#"{"from"?: n, "to"?: n, "current"?: bool, "blankLines"?: bool (as for mailings.finish)}"#)
+        .key(super::non_mac("Alt+Shift+M"))
+        .when(has_recipients),
+        CommandSpec::new("mailings.printDocuments", "Print Documents", "Mailings › Finish › Finish & Merge", |s, v| {
+            let mut params = v.clone();
+            if let Some(object) = params.as_object_mut() {
+                object.remove("path");
+            }
+            let r = finish(s, &params)?;
+            s.push_ui_request(json!({"open": "print"}));
+            Ok(r)
+        })
+        .params(r#"{"from"?: n, "to"?: n, "current"?: bool, "blankLines"?: bool} — merge and open Print"#)
         .key(super::non_mac("Alt+Shift+M"))
         .when(has_recipients),
         CommandSpec::new("mailings.query", "Filter and Sort", "Mailings › Edit Recipient List", query)
@@ -799,6 +820,15 @@ fn step(s: &mut Session, d: i64) -> CmdResult {
     s.merge.preview = true;
     refresh(s);
     Ok(json!({"record": s.merge.record + 1, "of": n}))
+}
+
+fn go_to_record(s: &mut Session, index: i64) -> CmdResult {
+    let n = s.merge.rows.len().max(1);
+    let index = usize::try_from(index.max(0)).unwrap_or(usize::MAX).min(n - 1);
+    s.merge.record = index;
+    s.merge.preview = true;
+    refresh(s);
+    Ok(json!({"record": index + 1, "of": n}))
 }
 
 /// Field names used by MERGEFIELD fields in the document (body, headers and footers).

@@ -39,7 +39,9 @@ pub fn specs() -> Vec<CommandSpec> {
             .pure(),
         CommandSpec::new("text.backspace", "Backspace", "Editing", backspace).key("Backspace"),
         CommandSpec::new("text.delete", "Delete", "Editing", delete).key("Delete"),
+        CommandSpec::new("text.insertTab", "Insert Tab Character", "Editing", |s, _| ins_char(s, '\t')),
         CommandSpec::new("text.deleteWordBack", "Delete Previous Word", "Editing", delete_word_back).key("Mod+Backspace / Alt+Backspace"),
+        CommandSpec::new("text.deleteSentenceBack", "Delete Previous Sentence", "Editing", delete_sentence_back).key("Mod+Shift+Backspace"),
         CommandSpec::new("text.deleteWordForward", "Delete Next Word", "Editing", delete_word_fwd).key("Mod+Delete / Alt+Delete"),
         CommandSpec::new("text.nbsp", "Nonbreaking Space", "Insert › Symbols", |s, _| ins_char(s, NBSP)).key("Mod+Shift+Space"),
         // Microsoft's list: Alt+Shift+Minus (Ctrl+Shift+Minus is Subscript, Ctrl+Minus Zoom Out).
@@ -853,6 +855,25 @@ fn delete_inner(s: &mut Session, _: &Value) -> CmdResult {
         }
     }
     sel_result(s)
+}
+
+/// Deletes back to the start of the sentence containing the character before the caret. It
+/// keeps paragraph and cell boundaries intact and uses the same protected-content and tracked
+/// deletion path as ordinary Delete.
+fn delete_sentence_back(s: &mut Session, v: &Value) -> CmdResult {
+    if !s.sel.is_collapsed() || s.selected_table_cells().is_some() {
+        return backspace(s, v);
+    }
+    let mut focus = s.sel.focus.clone();
+    let Some(para) = s.doc.para_at(&focus) else { return sel_result(s) };
+    focus.off = para.clamp(focus.off);
+    let Some((previous, _)) = para.text.get(..focus.off).and_then(|text| text.char_indices().next_back()) else { return sel_result(s) };
+    let start = para.sentence_at(previous).0;
+    if start >= focus.off {
+        return sel_result(s);
+    }
+    s.sel = Selection { anchor: Pos { off: start, ..focus.clone() }, focus };
+    delete(s, v)
 }
 
 fn delete_word_back(s: &mut Session, v: &Value) -> CmdResult {

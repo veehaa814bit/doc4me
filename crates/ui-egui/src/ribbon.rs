@@ -871,6 +871,11 @@ fn home(app: &mut WordApp, ui: &mut Ui) {
                     mi(ui, app, "1. 1.1. 1.1.1.", "para.multilevel", json!({"kind": "legal"}));
                     mi(ui, app, "I. A. 1. a.", "para.multilevel", json!({"kind": "outline"}));
                     ui.separator();
+                    mi(ui, app, "Heading numbers: 1 / 1.1 / 1.1.1", "list.multilevelPreset", json!({"preset": "headings"}));
+                    mi(ui, app, "Article I / Section 1.01 / (a)", "list.multilevelPreset", json!({"preset": "article"}));
+                    mi(ui, app, "Outline I / A / 1", "list.multilevelPreset", json!({"preset": "outlineHeadings"}));
+                    mi(ui, app, "Chapter 1", "list.multilevelPreset", json!({"preset": "chapter"}));
+                    ui.separator();
                     mi(ui, app, "Define New Multilevel List…", "list.define", json!({}));
                     ui.separator();
                     for lv in 0..5u64 {
@@ -883,6 +888,18 @@ fn home(app: &mut WordApp, ui: &mut Ui) {
                 small(ui, app, "indent", None, "Increase Indent", "para.indent", json!({}), false);
                 ui.add_space(4.0);
                 small(ui, app, "sort", None, "Sort", "para.sort", json!({}), false);
+                ui.menu_button(tl!("Paragraph Tools"), |ui| {
+                    mi(ui, app, "Convert Line Breaks to Paragraphs", "para.convertBreaks", json!({}));
+                    mi(ui, app, "Insert Blank Paragraphs Between", "para.blankBetween", json!({}));
+                    mi(ui, app, "Separate Paragraphs", "para.separateParagraphs", json!({}));
+                    ui.separator();
+                    mi(ui, app, "Delete Blank Paragraphs", "para.removeBlank", json!({}));
+                    mi(ui, app, "Remove Leading Spaces", "para.trimLeadingSpaces", json!({}));
+                    mi(ui, app, "Remove Extra Spaces", "para.removeExtraSpaces", json!({}));
+                    mi(ui, app, "Convert Spaces to Indentation", "para.spacesToIndent", json!({}));
+                    mi(ui, app, "Convert Indentation to Spaces", "para.indentToSpaces", json!({}));
+                    mi(ui, app, "Remove Line Breaks", "para.removeLineBreaks", json!({}));
+                });
                 let marks = app.session.view.marks;
                 small(ui, app, "pilcrow", None, "Show/Hide ¶", "view.marks", json!({}), marks);
             });
@@ -1329,6 +1346,13 @@ fn design(app: &mut WordApp, ui: &mut Ui) {
                     mi_text(ui, app, text, "design.paragraphSpacing", json!({"value": v}));
                 }
             });
+            menu_button(ui, app, "scaleFontSizes", Some("Scale Font Sizes"), "Scale Font Sizes", false, "design.scaleFontSizes", |ui, app| {
+                mi(ui, app, "Increase by 1 pt", "design.scaleFontSizes", json!({"delta": 1}));
+                mi(ui, app, "Decrease by 1 pt", "design.scaleFontSizes", json!({"delta": -1}));
+                ui.separator();
+                mi(ui, app, "Increase by 10%", "design.scaleFontSizes", json!({"percent": 10}));
+                mi(ui, app, "Decrease by 10%", "design.scaleFontSizes", json!({"percent": -10}));
+            });
             small(ui, app, "effectsDesign", Some("Effects"), "Effects", "design.effects", json!({}), false);
             small(ui, app, "setDefault", Some("Set as Default"), "Set as Default", "design.setDefault", json!({}), false);
         });
@@ -1743,8 +1767,20 @@ fn mailings(app: &mut WordApp, ui: &mut Ui) {
         big(ui, app, "preview", "Preview\nResults", "mailings.preview", json!({}), false);
         stack(ui, |ui| {
             crate::widgets::row(ui, |ui| {
+                small(ui, app, "first", None, "First Record", "mailings.first", json!({}), false);
                 small(ui, app, "previous", None, "Previous Record", "mailings.previous", json!({}), false);
+                let rows = app.session.merge.rows.len();
+                let maximum = rows.max(1);
+                let mut record = app.session.merge.record.saturating_add(1).min(maximum);
+                let changed = ui
+                    .add_enabled(rows > 0, egui::DragValue::new(&mut record).range(1..=maximum))
+                    .on_hover_text("Go to Record")
+                    .changed();
+                if changed {
+                    let _ = app.run("mailings.goToRecord", json!({"record": record}));
+                }
                 small(ui, app, "next", None, "Next Record", "mailings.next", json!({}), false);
+                small(ui, app, "last", None, "Last Record", "mailings.last", json!({}), false);
             });
             small(ui, app, "find", Some("Find Recipient"), "Find Recipient", "mailings.findRecipient", json!({}), false);
             small(ui, app, "checkErrors", Some("Check for Errors"), "Check for Errors", "mailings.checkErrors", json!({}), false);
@@ -1837,10 +1873,12 @@ fn review(app: &mut WordApp, ui: &mut Ui) {
     group(ui, "Changes", None, app, |ui, app| {
         menu_button(ui, app, "accept", Some("Accept"), "Accept", true, "review.accept", |ui, app| {
             mi(ui, app, "Accept This Change", "review.accept", json!({}));
+            mi(ui, app, "Accept and Move to Next", "review.acceptAndNext", json!({}));
             mi(ui, app, "Accept All Changes", "review.acceptAll", json!({}));
         });
         menu_button(ui, app, "reject", Some("Reject"), "Reject", true, "review.reject", |ui, app| {
             mi(ui, app, "Reject Change", "review.reject", json!({}));
+            mi(ui, app, "Reject and Move to Next", "review.rejectAndNext", json!({}));
             mi(ui, app, "Reject All Changes", "review.rejectAll", json!({}));
         });
         stack(ui, |ui| {

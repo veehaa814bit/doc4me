@@ -130,8 +130,13 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("edit.pasteSpike", "Paste Spike", "Editing", paste_spike)
             .key("Mod+Shift+F3")
             .when(|s| if s.building_blocks.contains_key(SPIKE) { None } else { Some("the Spike is empty") }),
+        CommandSpec::new("edit.insertSpike", "Insert Spike", "Editing", paste_spike)
+            .key("Mod+Shift+F3")
+            .when(|s| if s.building_blocks.contains_key(SPIKE) { None } else { Some("the Spike is empty") }),
         CommandSpec::new("edit.copy", "Copy", "Home › Clipboard", copy).key("Mod+C").pure(),
         CommandSpec::new("edit.paste", "Paste", "Home › Clipboard", paste).key("Mod+V").params(r#"{"text"?: string, "html"?: string, "rtf"?: string}"#),
+        CommandSpec::new("edit.pasteNestedTable", "Paste as Nested Table", "Home › Clipboard › Paste", paste_nested)
+            .params(r#"{"text"?: string, "html"?: string, "rtf"?: string} (a copied table is inserted inside the destination cell)"#),
         CommandSpec::new("edit.pasteText", "Paste: Keep Text Only", "Home › Clipboard › Paste", paste_text)
             .params(r#"{"text"?: string}"#)
             // Word for Windows (Microsoft 365): Ctrl+Shift+V pastes text only.
@@ -446,6 +451,22 @@ fn paste(s: &mut Session, v: &Value) -> CmdResult {
         return paste_text(s, &json!({"text": text}));
     }
     super::paste::insert(s, frag)?;
+    sel_result(s)
+}
+
+/// Paste without replacing the destination cell contents with a table's rows.
+fn paste_nested(s: &mut Session, v: &Value) -> CmdResult {
+    super::paste::check_sizes(v, &["html", "rtf"])?;
+    let frag = match super::paste::from_system(s, v) {
+        Some((frag, _)) => frag,
+        None => match (p::str(v, "text"), &s.clipboard) {
+            (Some(text), Some(frag)) if frag.plain_text() == text.replace("\r\n", "\n") => frag.clone(),
+            (Some(text), _) => Fragment::from_text(&text.replace("\r\n", "\n")),
+            (None, Some(frag)) => frag.clone(),
+            (None, None) => return Err(CmdError::Failed("the clipboard is empty".into())),
+        },
+    };
+    super::paste::insert_nested(s, frag)?;
     sel_result(s)
 }
 

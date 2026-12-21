@@ -162,6 +162,11 @@ pub fn specs() -> Vec<CommandSpec> {
         })
         .key("Mod+W / Mod+F4")
         .pure(),
+        CommandSpec::new("file.closeDocument", "Close Document", "File", |s, _| {
+            s.push_ui_request(json!({"close": true}));
+            sel_result(s)
+        })
+        .pure(),
         // Alt+F4: Word's Exit. Doc4Me has one document per window, so it closes it, asking first
         // about unsaved changes, as Close does.
         CommandSpec::new("file.exit", "Exit", "File", |s, _| {
@@ -258,7 +263,7 @@ fn new(s: &mut Session, v: &Value) -> CmdResult {
         _ => {
             // A blank document is written in the editing language (the templates' text is English).
             let mut d = s.blank_document();
-            if let Some(lang) = &s.editing_lang {
+            if s.prefs.default_language.is_none() && let Some(lang) = &s.editing_lang {
                 std::sync::Arc::make_mut(&mut d.styles).default_chr.lang = Some(lang.clone());
             }
             // Options › Advanced › Bidirectional text › Default direction: right to left.
@@ -295,8 +300,7 @@ fn open(s: &mut Session, v: &Value) -> CmdResult {
         std::sync::Arc::make_mut(&mut doc.styles).default_chr.lang = Some(lang.clone());
     }
     if matches!(ext.as_str(), "txt" | "text" | "md" | "markdown") {
-        let (font, size) = s.prefs.user_default_font();
-        doc.apply_user_default_font(font, size);
+        super::defaults::apply(&mut doc, &s.prefs);
     }
     s.set_document(doc);
     if remote {

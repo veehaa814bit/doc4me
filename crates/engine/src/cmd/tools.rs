@@ -632,6 +632,9 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("review.language", "Language", "Review › Language", language).params(
             r#"{"lang"?: "en-US|en-GB|pl-PL|fr-FR|…" (BCP 47; default en-US), "noProof"?: bool, "detect"?: bool (detect language automatically, a preference), "default"?: bool (also the document's default language)}"#,
         ),
+        CommandSpec::new("review.language.preferred", "Set as Default Language", "File › Options › Language", preferred_language)
+            .params(r#"{"lang": BCP 47 language tag} — saved for new blank documents without changing the open document"#)
+            .pure(),
         CommandSpec::new("review.showMarkup", "Show Markup", "Review › Tracking", |s, v| {
             s.view.show_markup = p::bool(v, "value").unwrap_or(!s.view.show_markup);
             s.relayout();
@@ -748,6 +751,15 @@ fn language(s: &mut Session, v: &Value) -> CmdResult {
             c.no_proof = Some(np);
         }
     })
+}
+
+/// Save the proofing language for new blank documents without changing the open document.
+fn preferred_language(s: &mut Session, v: &Value) -> CmdResult {
+    let raw = p::req_str(v, "lang")?;
+    let lang = doc4me_proof::lang::normalize_tag(raw)
+        .ok_or_else(|| CmdError::Params(format!("`lang` must be a language tag such as pl-PL or en-US, not {raw:?}")))?;
+    s.prefs.default_language = Some(lang.clone());
+    Ok(json!({"preferred": lang}))
 }
 
 /// `tools.search`: command discovery for the title-bar search box and automation clients.

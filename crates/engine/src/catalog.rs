@@ -15,12 +15,15 @@ File|Backstage|Save As|file.saveAs
 File|Backstage|Print|file.print
 File|Backstage|Print Markup|file.printMarkup
 File|Backstage|Close|file.close
+File|Agents|Close Document|file.closeDocument
 File|Backstage|Info|file.info
 File|Backstage|Properties|file.properties
 File|Backstage|Export PDF|file.exportPdf
 File|Backstage|Export Image|file.exportPng
 File|Backstage|Options|file.options
+File|New|Personal Templates|file.listTemplates
 File|Options|Numerals|view.numeral
+File|Options|Reset Default Formatting|defaults.reset
 File|Backstage|Share|file.share
 File|Backstage|Protect Document|file.protect
 File|Backstage|Inspect Document|file.inspect
@@ -35,6 +38,7 @@ Quick Access|Toolbar|Redo|edit.redo
 Quick Access|Toolbar|Repeat|edit.repeat
 Quick Access|Toolbar|AutoSave|file.autosave
 Home|Clipboard|Paste|edit.paste
+Home|Clipboard|Paste as Nested Table|edit.pasteNestedTable
 Home|Clipboard|Paste Keep Text Only|edit.pasteText
 Home|Clipboard|Paste Merge Formatting|edit.pasteMerge
 Home|Clipboard|Paste Special|edit.pasteSpecial
@@ -43,6 +47,7 @@ Home|Clipboard|Copy|edit.copy
 Home|Clipboard|Format Painter|edit.formatPainter
 Home|Clipboard|Copy Formatting|edit.copyFormat
 Home|Clipboard|Paste Formatting|edit.pasteFormat
+Home|Clipboard|Insert Spike|edit.insertSpike
 Home|Clipboard|Clipboard Pane|edit.clipboardPane
 Home|Font|Font|format.font
 Home|Font|Font Size|format.size
@@ -53,6 +58,7 @@ Home|Font|Clear All Formatting|format.clear
 Home|Font|Bold|format.bold
 Home|Font|Italic|format.italic
 Home|Font|Underline|format.underline
+Home|Font|Underline Color|format.underlineColor
 Home|Font|Double Underline|format.doubleUnderline
 Home|Font|Strikethrough|format.strikethrough
 Home|Font|Subscript|format.subscript
@@ -74,12 +80,24 @@ Home|Font|Character Spacing|format.spacing
 Home|Font|Character Scale|format.scale
 Home|Font|Character Position|format.position
 Home|Font|Character Border|format.border
+Home|Font|Set as Default|format.setDefault
 Home|Font|Phonetic Guide|format.phonetic
 Home|Font|Enclose Characters|format.enclose
 Home|Paragraph|Bullets|para.bullets
 Home|Paragraph|Numbering|para.numbering
 Home|Paragraph|Multilevel List|para.multilevel
 Home|Paragraph|Define New Multilevel List|list.define
+Home|Paragraph|Multilevel List Library|list.multilevelPreset
+Home|Paragraph|Set as Default|para.setDefault
+Home|Paragraph Tools|Convert Line Breaks to Paragraphs|para.convertBreaks
+Home|Paragraph Tools|Insert Blank Paragraphs Between|para.blankBetween
+Home|Paragraph Tools|Separate Paragraphs|para.separateParagraphs
+Home|Paragraph Tools|Delete Blank Paragraphs|para.removeBlank
+Home|Paragraph Tools|Remove Leading Spaces|para.trimLeadingSpaces
+Home|Paragraph Tools|Remove Extra Spaces|para.removeExtraSpaces
+Home|Paragraph Tools|Convert Spaces to Indentation|para.spacesToIndent
+Home|Paragraph Tools|Convert Indentation to Spaces|para.indentToSpaces
+Home|Paragraph Tools|Remove Line Breaks|para.removeLineBreaks
 Home|Paragraph|Change List Level|para.listLevel
 Home|Paragraph|Restart Numbering|para.restartNumbering
 Home|Paragraph|Define New Bullet|para.defineBullet
@@ -126,6 +144,7 @@ Home|Styles|Style Inspector|styles.inspector
 Home|Styles|Manage Styles|styles.manage
 Home|Styles|Apply Styles|styles.apply
 Home|Styles|Character Style|format.charStyle
+Home|Styles|New Documents Based on This Template|styles.setDefault
 Home|Editing|Find|edit.find
 Home|Editing|Find Next|edit.findNext
 Home|Editing|Find Previous|edit.findPrevious
@@ -147,6 +166,7 @@ Insert|Tables|Convert Text to Table|table.fromText
 Insert|Tables|Excel Spreadsheet|insert.spreadsheet
 Insert|Tables|Quick Tables|table.quick
 Insert|Illustrations|Pictures|insert.picture
+Insert|Illustrations|Save Embedded File As|object.saveEmbedded
 Insert|Illustrations|Online Pictures|insert.onlinePicture
 Insert|Illustrations|Shapes|insert.shape
 Insert|Illustrations|Icons|insert.icon
@@ -187,11 +207,13 @@ Insert|Text|Date & Time|insert.dateTime
 Insert|Text|Object|insert.object
 Insert|Text|Text from File|insert.textFromFile
 Insert|Symbols|Equation|insert.equation
+Equation|Editing|Delete Around Caret|equation.deleteSurrounding
 Insert|Symbols|Ink Equation|insert.inkEquation
 Insert|Symbols|Symbol|insert.symbol
 Insert|Symbols|Nonbreaking Space|text.nbsp
 Insert|Symbols|Nonbreaking Hyphen|text.nbHyphen
 Insert|Symbols|Optional Hyphen|text.optionalHyphen
+Insert|Symbols|Tab Character|text.insertTab
 Insert|Symbols|En Dash|text.enDash
 Draw|Tools|Select|draw.select
 Draw|Tools|Lasso Select|draw.lasso
@@ -209,6 +231,7 @@ Design|Document Formatting|Style Set|design.styleSet
 Design|Document Formatting|Colors|design.themeColors
 Design|Document Formatting|Fonts|design.themeFonts
 Design|Document Formatting|Paragraph Spacing|design.paragraphSpacing
+Design|Document Formatting|Scale Font Sizes|design.scaleFontSizes
 Design|Document Formatting|Effects|design.effects
 Design|Document Formatting|Set as Default|design.setDefault
 Design|Page Background|Watermark|design.watermark
@@ -223,6 +246,7 @@ Layout|Page Setup|Breaks|layout.break
 Layout|Page Setup|Line Numbers|layout.lineNumbers
 Layout|Page Setup|Hyphenation|layout.hyphenation
 Layout|Page Setup|Page Setup Dialog|layout.pageSetup
+Layout|Page Setup|Set as Default|layout.setDefault
 Layout|Page Setup|Vertical Alignment|layout.verticalAlign
 Layout|Page Setup|Document Grid|layout.documentGrid
 Layout|Page Setup|Section Direction|layout.sectionRtl
@@ -280,6 +304,10 @@ Mailings|Write & Insert Fields|Match Fields|mailings.matchFields
 Mailings|Preview Results|Preview Results|mailings.preview
 Mailings|Preview Results|Next Record|mailings.next
 Mailings|Preview Results|Previous Record|mailings.previous
+Mailings|Preview Results|First Record|mailings.first
+Mailings|Preview Results|Last Record|mailings.last
+Mailings|Preview Results|Go to Record|mailings.goToRecord
+Mailings|Finish|Print Documents|mailings.printDocuments
 Mailings|Preview Results|Find Recipient|mailings.findRecipient
 Mailings|Preview Results|Check for Errors|mailings.checkErrors
 Mailings|Finish|Finish & Merge|mailings.finish
@@ -291,6 +319,7 @@ Review|Accessibility|Check Accessibility|file.accessibility
 Review|Accessibility|Alt Text|view.altTextPane
 Review|Language|Translate|review.translate
 Review|Language|Language|review.language
+Review|Language|Set as Default Language|review.language.preferred
 Review|Comments|New Comment|review.newComment
 Review|Comments|Delete|review.deleteComment
 Review|Comments|Previous|review.previousComment
@@ -305,6 +334,8 @@ Review|Tracking|Reviewing Pane|review.changes
 Review|Tracking|Track Changes Options|review.trackingOptions
 Review|Changes|Accept|review.accept
 Review|Changes|Reject|review.reject
+Review|Changes|Accept and Move to Next|review.acceptAndNext
+Review|Changes|Reject and Move to Next|review.rejectAndNext
 Review|Changes|Accept All|review.acceptAll
 Review|Changes|Reject All|review.rejectAll
 Review|Changes|Previous Change|review.previousChange
@@ -329,6 +360,7 @@ View|Show|Navigation Pane|view.navigationPane
 View|Panes|Formatting Pane|view.formatPane
 View|Panes|Table Pane|view.tablePane
 View|Panes|Object Pane|view.objectPane
+View|Panes|Format Shape Pane|view.formatShapePane
 View|Zoom|Zoom|view.zoom
 View|Zoom|100%|view.zoom100
 View|Zoom|One Page|view.onePage
@@ -340,6 +372,9 @@ View|Dark Mode|Switch Modes|view.darkMode
 View|Window|New Window|view.newWindow
 View|Window|Arrange All|view.arrangeAll
 View|Window|Split|view.split
+View|Immersive|Full Screen View|view.fullScreenView
+Shape Format|Size|Size|shape.size
+Shape Format|Arrange|Rotation|shape.rotation
 View|Window|View Side by Side|view.sideBySide
 View|Window|Synchronous Scrolling|view.syncScroll
 View|Window|Switch Windows|view.switchWindows
@@ -486,6 +521,7 @@ Editing|Keyboard|Tab|text.tab
 Editing|Keyboard|Backspace|text.backspace
 Editing|Keyboard|Delete|text.delete
 Editing|Keyboard|Delete Previous Word|text.deleteWordBack
+Editing|Keyboard|Delete Previous Sentence|text.deleteSentenceBack
 Editing|Keyboard|Delete Next Word|text.deleteWordForward
 Editing|Keyboard|Move Paragraph Up|para.moveUp
 Editing|Keyboard|Move Paragraph Down|para.moveDown

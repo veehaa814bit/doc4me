@@ -23,7 +23,68 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("list.get", "List Definition", "Home › Paragraph › Multilevel List", get)
             .params(r#"{"num"?: list id (default: the caret's list)} → {"num", "levels": [as list.define]}"#)
             .pure(),
+        CommandSpec::new("list.multilevelPreset", "Multilevel List Library", "Home › Paragraph › Multilevel List", preset)
+            .params(r#"{"preset": "headings" | "article" | "outlineHeadings" | "chapter"} — a new list linked to Heading 1–9"#),
     ]
+}
+
+/// The heading-linked lists in the Multilevel List library, by preset id.
+fn preset_levels(preset: &str) -> Option<Vec<Level>> {
+    use NumFormat as F;
+    (0..LEVELS)
+        .map(|i| {
+            let n = i + 1;
+            let at = |indent| Level { indent, hanging: indent, style: Some(format!("Heading{n}")), ..Level::default() };
+            let (format, text, indent) = match preset {
+                "headings" => (F::Decimal, (1..=n).map(|k| format!("%{k}")).collect::<Vec<_>>().join("."), 21.6 + 7.2 * i as f32),
+                "article" => match i {
+                    0 => (F::UpperRoman, "Article %1.".to_string(), 0.0),
+                    1 => (F::DecimalZero, "Section %1.%2".to_string(), 0.0),
+                    _ => {
+                        let f = [F::LowerLetter, F::LowerRoman, F::Decimal, F::LowerLetter, F::LowerRoman, F::LowerLetter, F::LowerRoman];
+                        let t = if i < 4 { format!("(%{n})") } else if i < 7 { format!("%{n})") } else { format!("%{n}.") };
+                        (f.get(i - 2).copied().unwrap_or(F::Decimal), t, 36.0 + 7.2 * (i - 2) as f32)
+                    }
+                },
+                "outlineHeadings" => {
+                    let f = [F::UpperRoman, F::UpperLetter, F::Decimal, F::LowerLetter, F::Decimal, F::LowerLetter, F::LowerRoman, F::LowerLetter, F::LowerRoman];
+                    let t = match i {
+                        0..=2 => format!("%{n}."),
+                        3 => format!("%{n})"),
+                        _ => format!("(%{n})"),
+                    };
+                    (f.get(i).copied().unwrap_or(F::Decimal), t, 36.0 * n as f32)
+                }
+                "chapter" if i == 0 => (F::Decimal, "Chapter %1".to_string(), 0.0),
+                "chapter" => (F::None, String::new(), 0.0),
+                _ => return None,
+            };
+            Some(Level { format, text, legal: preset == "article" && i == 1, ..at(indent) })
+        })
+        .collect()
+}
+
+fn preset(s: &mut Session, v: &Value) -> CmdResult {
+    let id = p::req_str(v, "preset")?;
+    let levels = preset_levels(id).ok_or_else(|| CmdError::Params("`preset` must be headings, article, outlineHeadings or chapter".into()))?;
+    let levels: Vec<Value> = levels.iter().map(level_json).collect();
+    let created = define(s, &json!({"levels": levels, "apply": false, "name": id}))?;
+    let num = created.get("num").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()).ok_or_else(|| CmdError::Failed("the multilevel list could not be created".into()))?;
+    let linked: Vec<String> = (1..=LEVELS).map(|i| format!("Heading{i}")).filter(|id| s.doc.styles.get(id).is_some()).collect();
+    super::para::fmt(s, &|pp| {
+        if !pp.style.as_ref().is_some_and(|style| linked.contains(style)) {
+            pp.style = linked.first().cloned();
+        }
+        let level = pp.style.as_deref().and_then(|style| style.strip_prefix("Heading")).and_then(|n| n.parse::<u8>().ok()).unwrap_or(1).saturating_sub(1).min(8);
+        pp.numbering = Some(NumRef { num, level });
+        pp.indent_left = None;
+        pp.indent_first = None;
+        pp.indent_left_chars = None;
+        pp.indent_first_chars = None;
+    })?;
+    let mut result = sel_result(s)?;
+    result["num"] = json!(num);
+    Ok(result)
 }
 
 /// A level as `list.define` takes it.

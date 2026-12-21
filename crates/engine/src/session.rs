@@ -573,6 +573,8 @@ pub struct Prefs {
     pub documents_dir: Option<String>,
     /// File Locations › Pictures: the folder Insert Picture starts in.
     pub pictures_dir: Option<String>,
+    /// File Locations › User Templates: the personal template folder listed in File › New.
+    pub user_templates_folder: Option<String>,
     /// Custom XML editor: show namespace URIs beside element and schema names.
     pub xml_show_namespaces: bool,
     /// Custom XML editor: ask before removing a schema reference from a document.
@@ -583,6 +585,17 @@ pub struct Prefs {
     /// Font and body size used for new blank documents; None keeps Doc4Me's defaults.
     pub default_font: Option<String>,
     pub default_font_size: Option<f32>,
+    /// Formatting saved from the Font and Paragraph dialogs for future blank documents.
+    pub default_char: Option<doc4me_doc::props::CharProps>,
+    pub default_para: Option<doc4me_doc::props::ParaProps>,
+    /// Page layout and style sheet saved for future blank documents.
+    pub default_section: Option<doc4me_doc::section::SectionProps>,
+    pub default_styles: Option<doc4me_doc::styles::StyleSheet>,
+    pub default_numbering: Option<doc4me_doc::numbering::Numbering>,
+    pub default_mirror_margins: Option<bool>,
+    pub default_even_odd_headers: Option<bool>,
+    /// Proofing language to use in new blank documents.
+    pub default_language: Option<String>,
 }
 
 pub const MAX_DEFAULT_FONT_CHARS: usize = 255;
@@ -640,11 +653,20 @@ impl Default for Prefs {
             rtl_default: false,
             documents_dir: None,
             pictures_dir: None,
+            user_templates_folder: None,
             xml_show_namespaces: false,
             xml_confirm_schema_removal: true,
             auto_thai_digits: false,
             default_font: None,
             default_font_size: None,
+            default_char: None,
+            default_para: None,
+            default_section: None,
+            default_styles: None,
+            default_numbering: None,
+            default_mirror_margins: None,
+            default_even_odd_headers: None,
+            default_language: None,
         }
     }
 }
@@ -798,15 +820,23 @@ impl Session {
     /// A blank document on the current region's paper.
     pub fn blank_document(&self) -> Document {
         let mut doc = blank_document(&self.region());
-        let (font, size) = self.prefs.user_default_font();
-        doc.apply_user_default_font(font, size);
+        crate::cmd::defaults::apply(&mut doc, &self.prefs);
         doc
     }
 
     /// Apply preferences restored after the initial empty session was created.
     pub fn apply_default_font_to_blank(&mut self) {
         let (font, size) = self.prefs.user_default_font();
-        if (font.is_some() || size.is_some())
+        if (font.is_some()
+            || size.is_some()
+            || self.prefs.default_char.is_some()
+            || self.prefs.default_para.is_some()
+            || self.prefs.default_section.is_some()
+            || self.prefs.default_styles.is_some()
+            || self.prefs.default_numbering.is_some()
+            || self.prefs.default_mirror_margins.is_some()
+            || self.prefs.default_even_odd_headers.is_some()
+            || self.prefs.default_language.is_some())
             && self.path.is_none()
             && !self.dirty
             && self.history.is_empty()
@@ -814,7 +844,7 @@ impl Session {
             && self.doc.plain_text(StoryRef::Body).trim().is_empty()
             && self.doc.paragraph_count() <= 1
         {
-            self.doc.apply_user_default_font(font, size);
+            crate::cmd::defaults::apply(&mut self.doc, &self.prefs);
             self.rev = self.rev.wrapping_add(1);
             self.relayout();
         }

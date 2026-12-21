@@ -67,6 +67,8 @@ pub fn specs() -> Vec<CommandSpec> {
             .params(r#"{"name": "default|basic|lines|shaded|casual|centered|minimalist|title"}"#),
         CommandSpec::new("design.paragraphSpacing", "Paragraph Spacing", "Design › Document Formatting", para_spacing)
             .params(r#"{"value": "default|none|compact|tight|open|relaxed|double"}"#),
+        CommandSpec::new("design.scaleFontSizes", "Scale Font Sizes", "Design › Document Formatting", scale_font_sizes)
+            .params(r#"{"delta": pt (-1638..1638, not 0) | "percent": number (-99..1000, not 0)} (exactly one; scales explicit style sizes and the document default; direct run formatting stays as is)"#),
         CommandSpec::new("design.watermark", "Watermark", "Design › Page Background", watermark)
             .params(r#"{"text"?: string, "remove"?: bool, "diagonal"?: bool, "color"?: "RRGGBB"}"#),
         CommandSpec::new("design.pageColor", "Page Color", "Design › Page Background", |s, v| {
@@ -101,6 +103,41 @@ fn set_default(s: &mut Session, _: &Value) -> CmdResult {
     s.status = "These settings will be used for new documents.".into();
     let (font, size) = super::options::new_document_font(s);
     Ok(json!({"defaultFont": font, "defaultFontSize": size}))
+}
+
+/// Grow or shrink every explicit style font size at once. Styles that inherit a size follow;
+/// direct run formatting remains unchanged, matching the existing style-based design controls.
+fn scale_font_sizes(s: &mut Session, v: &Value) -> CmdResult {
+    let (delta, percent) = (p::f32(v, "delta"), p::f32(v, "percent"));
+    if (v.get("delta").is_some() && delta.is_none()) || (v.get("percent").is_some() && percent.is_none()) {
+        return Err(CmdError::Params("`delta` and `percent` must be numbers".into()));
+    }
+    if delta.is_some() == percent.is_some() {
+        return Err(CmdError::Params("give exactly one of `delta` (points) or `percent`".into()));
+    }
+    if delta.is_some_and(|d| !(-1638.0..=1638.0).contains(&d) || d == 0.0)
+        || percent.is_some_and(|x| !(-99.0..=1000.0).contains(&x) || x == 0.0)
+    {
+        return Err(CmdError::Params("`delta` must be non-zero within ±1638 pt and `percent` non-zero within -99..1000".into()));
+    }
+    let factor = 1.0 + percent.unwrap_or(0.0) / 100.0;
+    let scale = |size: f32| ((size * factor + delta.unwrap_or(0.0)).clamp(1.0, 1638.0) * 2.0).round() / 2.0;
+    let scale_char = |c: &mut doc4me_doc::props::CharProps| {
+        c.size = c.size.map(scale);
+        c.size_cs = c.size_cs.map(scale);
+    };
+    let styles = std::sync::Arc::make_mut(&mut s.doc.styles);
+    styles.default_chr.size = Some(scale(styles.default_chr.size.unwrap_or(doc4me_doc::props::DEFAULT_FONT_SIZE)));
+    styles.default_chr.size_cs = styles.default_chr.size_cs.map(scale);
+    for style in &mut styles.styles {
+        scale_char(&mut style.chr);
+        if let Some(table) = style.table.as_mut() {
+            for props in [&mut table.header_chr, &mut table.band_chr, &mut table.first_col_chr, &mut table.last_col_chr, &mut table.total_chr, &mut table.col_band_chr] {
+                scale_char(props);
+            }
+        }
+    }
+    sel_result(s)
 }
 
 fn set_fonts(s: &mut Session, heading: &str, body: &str) {

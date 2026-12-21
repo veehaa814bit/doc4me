@@ -46,6 +46,9 @@ pub fn specs() -> Vec<CommandSpec> {
             .params(r#"{"dir": "left|right|up|down|home|end|next|prev"}"#),
         CommandSpec::new("equation.backspace", "Delete Back in Equation", "Equation", |s, _| delete(s, true)).when(editing),
         CommandSpec::new("equation.delete", "Delete in Equation", "Equation", |s, _| delete(s, false)).when(editing),
+        CommandSpec::new("equation.deleteSurrounding", "Delete Around Caret in Equation", "Equation", delete_surrounding)
+            .when(editing)
+            .params(r#"{"before": n, "after": n} (equation units removed on each side of the caret)"#),
         CommandSpec::new("equation.enter", "Enter in Equation", "Equation", enter).when(editing),
         CommandSpec::new("equation.convert", "Convert", "Equation › Conversions", convert)
             .when(near_equation_or_all)
@@ -86,6 +89,8 @@ pub fn specs() -> Vec<CommandSpec> {
 const MAX_FUNCTIONS: usize = 300;
 /// Longest function name, in letters.
 const MAX_FUNCTION_LEN: usize = 24;
+/// Most equation units one delete-around-caret command can remove on either side.
+const MAX_DELETE_SURROUNDING: usize = 10_000;
 
 /// Equation Options › Recognized Functions: add, remove or restore the names (kept with the
 /// user's preferences, like Word keeps them with Math AutoCorrect).
@@ -507,6 +512,50 @@ fn delete(s: &mut Session, back: bool) -> CmdResult {
     with_eq(s, &m.at, |math, _| {
         pos = if back { me::delete_back(&mut math.nodes, &pos) } else { me::delete_forward(&mut math.nodes, &pos) };
     })?;
+    if let Some(m) = s.math.as_mut() {
+        m.pos = pos;
+    }
+    result(s)
+}
+
+/// Delete a bounded number of equation units before and after the active equation caret.
+fn delete_surrounding(s: &mut Session, v: &Value) -> CmdResult {
+    let m = current(s)?;
+    let before = p::u64(v, "before").and_then(|n| usize::try_from(n).ok()).unwrap_or(usize::MAX);
+    let after = p::u64(v, "after").and_then(|n| usize::try_from(n).ok()).unwrap_or(usize::MAX);
+    if before.saturating_add(after) == 0 {
+        return Err(CmdError::Params("nothing to delete".into()));
+    }
+    if before > MAX_DELETE_SURROUNDING || after > MAX_DELETE_SURROUNDING {
+        return Err(CmdError::Params(format!("at most {MAX_DELETE_SURROUNDING} units on each side")));
+    }
+    let mut nodes = nodes_of(s, &m.at).ok_or_else(|| CmdError::Failed("no equation there".into()))?;
+    let mut pos = m.pos.clone();
+    for _ in 0..before {
+        let previous = nodes.clone();
+        let previous_pos = pos.clone();
+        pos = me::delete_back(&mut nodes, &pos);
+        if nodes == previous {
+            return Err(CmdError::Failed(if pos == previous_pos {
+                "the equation cannot delete that many units".into()
+            } else {
+                "the equation delete made no progress".into()
+            }));
+        }
+    }
+    for _ in 0..after {
+        let previous = nodes.clone();
+        let previous_pos = pos.clone();
+        pos = me::delete_forward(&mut nodes, &pos);
+        if nodes == previous {
+            return Err(CmdError::Failed(if pos == previous_pos {
+                "the equation cannot delete that many units".into()
+            } else {
+                "the equation delete made no progress".into()
+            }));
+        }
+    }
+    with_eq(s, &m.at, |math, _| math.nodes = nodes)?;
     if let Some(m) = s.math.as_mut() {
         m.pos = pos;
     }

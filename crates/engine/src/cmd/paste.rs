@@ -211,9 +211,19 @@ fn paste_special(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 /// Replace the selection with `frag`, marking it as an insertion under Track Changes.
-pub fn insert(s: &mut Session, mut frag: Fragment) -> Result<(), CmdError> {
+pub fn insert(s: &mut Session, frag: Fragment) -> Result<(), CmdError> {
+    insert_with(s, frag, true)
+}
+
+/// Paste the fragment as-is, so a table pasted into a cell becomes a nested table rather than
+/// replacing the destination cells with its rows.
+pub(crate) fn insert_nested(s: &mut Session, frag: Fragment) -> Result<(), CmdError> {
+    insert_with(s, frag, false)
+}
+
+fn insert_with(s: &mut Session, mut frag: Fragment, prepare_table: bool) -> Result<(), CmdError> {
     super::controls::prepare_edit(s)?;
-    if frag.blocks.len() == 1 && matches!(frag.blocks.first(), Some(Block::Table(_))) {
+    if prepare_table && frag.blocks.len() == 1 && matches!(frag.blocks.first(), Some(Block::Table(_))) {
         super::table::prepare_replacement(s)?;
     }
     let at = delete_selection(s)?;

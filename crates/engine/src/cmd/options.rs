@@ -21,7 +21,7 @@ pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("file.options", "Options", "File", options)
             .params(
-                r#"{"pane"?: "general|display|proofing|save|typography|language|accessibility|advanced|trustCenter|agents", "author"?: string, "initials"?: string, "units"?: "inches|centimeters|millimeters|points|picas|auto" (auto: follows the region), "region"?: string (locale tag such as pl-PL; auto follows the system), "dictionariesFolder"?: string (folder of Hunspell .aff/.dic files searched first; auto searches the system locations), "defaultFont"?: font name | "auto", "defaultFontSize"?: points 1–1638 | "auto" (new blank documents), "typingReplacesSelection"?: bool, "insertKeyOvertype"?: bool, "overtype"?: bool, "marks"?: {"tabs"?: bool, "spaces"?: bool, "paragraphs"?: bool, "hidden"?: bool}, "checkSpelling"?: bool, "markGrammar"?: bool, "ignoreUppercase"?: bool, "ignoreNumbers"?: bool, "ignoreInternet"?: bool, "addWords"?: [string], "removeWords"?: [string], "pasteSame"|"pasteBetween"|"pasteOther"?: "keep|merge|text" (Paste within this document, between documents, from other programs), "logicalCursor"?: bool, "rtlDefault"?: bool (Bidirectional text), "grammarRules"?: {"capitalization"|"repeated"|"wordForms"|"punctuation"|"spacing"?: bool} (Writing Style › Settings)} — with any setting it changes them and opens nothing; without, it opens File › Options (at `pane`). Returns the settings."#,
+                r#"{"pane"?: "general|display|proofing|save|typography|language|accessibility|advanced|trustCenter|agents", "author"?: string, "initials"?: string, "units"?: "inches|centimeters|millimeters|points|picas|auto" (auto: follows the region), "region"?: string (locale tag such as pl-PL; auto follows the system), "dictionariesFolder"?: string (folder of Hunspell .aff/.dic files searched first; auto searches the system locations), "userTemplatesFolder"?: folder | null (File › New's personal templates), "defaultFont"?: font name | "auto", "defaultFontSize"?: points 1–1638 | "auto" (new blank documents), "defaultLanguage"?: BCP 47 tag | "auto" (new blank documents), "typingReplacesSelection"?: bool, "insertKeyOvertype"?: bool, "overtype"?: bool, "marks"?: {"tabs"?: bool, "spaces"?: bool, "paragraphs"?: bool, "hidden"?: bool}, "checkSpelling"?: bool, "markGrammar"?: bool, "ignoreUppercase"?: bool, "ignoreNumbers"?: bool, "ignoreInternet"?: bool, "addWords"?: [string], "removeWords"?: [string], "pasteSame"|"pasteBetween"|"pasteOther"?: "keep|merge|text" (Paste within this document, between documents, from other programs), "logicalCursor"?: bool, "rtlDefault"?: bool (Bidirectional text), "grammarRules"?: {"capitalization"|"repeated"|"wordForms"|"punctuation"|"spacing"?: bool} (Writing Style › Settings)} — with any setting it changes them and opens nothing; without, it opens File › Options (at `pane`). Returns the settings."#,
             )
             .pure(),
         CommandSpec::new("text.overtype", "Overtype", "File › Options › Advanced", |s, v| {
@@ -31,7 +31,7 @@ pub fn specs() -> Vec<CommandSpec> {
         .params(r#"{"value"?: bool (default: toggle)}"#)
         .pure(),
         CommandSpec::new("file.fileLocations", "File Locations", "File › Options › Advanced", file_locations)
-            .params(r#"{"documents"?: folder | null, "pictures"?: folder | null} — the folders Open and Save As, and Insert Picture, start in (null: the system's choice); without either, opens File › Options › Advanced"#)
+            .params(r#"{"documents"?: folder | null, "pictures"?: folder | null, "userTemplates"?: folder | null} — folders for Open/Save As, Insert Picture and File › New's personal templates (null: the system's choice); without a setting, opens File › Options › Advanced"#)
             .pure(),
         CommandSpec::new("file.bidiOptions", "Bidirectional Text", "File › Options › Advanced", bidi_options)
             .params(r#"{"cursorMovement"?: "logical|visual", "defaultDirection"?: "ltr|rtl" (new blank documents)} — without either, opens File › Options › Advanced"#)
@@ -98,17 +98,24 @@ fn dictionaries_folder(v: &Value) -> Result<Option<Option<String>>, CmdError> {
 fn file_locations(s: &mut Session, v: &Value) -> CmdResult {
     let documents = folder_param(v, "documents")?;
     let pictures = folder_param(v, "pictures")?;
-    let opened = documents.is_none() && pictures.is_none();
+    let user_templates = folder_param(v, "userTemplates")?;
+    if let Some(Some(path)) = &user_templates {
+        super::user_templates::check_dir(path)?;
+    }
+    let opened = documents.is_none() && pictures.is_none() && user_templates.is_none();
     if let Some(d) = documents {
         s.prefs.documents_dir = d;
     }
     if let Some(p) = pictures {
         s.prefs.pictures_dir = p;
     }
+    if let Some(folder) = user_templates {
+        s.prefs.user_templates_folder = folder;
+    }
     if opened {
         s.push_ui_request(json!({"open": "options", "pane": "advanced"}));
     }
-    Ok(json!({"documents": s.prefs.documents_dir, "pictures": s.prefs.pictures_dir, "opened": opened}))
+    Ok(json!({"documents": s.prefs.documents_dir, "pictures": s.prefs.pictures_dir, "userTemplates": s.prefs.user_templates_folder, "opened": opened}))
 }
 
 /// Word's bidirectional (complex scripts) options: Cursor movement and Default direction.
@@ -221,6 +228,10 @@ fn options(s: &mut Session, v: &Value) -> CmdResult {
         Some(_) => return Err(CmdError::Params("`region` must be a locale tag or `auto`".into())),
     };
     let dictionaries_folder = dictionaries_folder(v)?;
+    let user_templates_folder = folder_param(v, "userTemplatesFolder")?;
+    if let Some(Some(path)) = &user_templates_folder {
+        super::user_templates::check_dir(path)?;
+    }
     let default_font = match v.get("defaultFont") {
         None | Some(Value::Null) => None,
         Some(Value::String(f)) if f.trim().eq_ignore_ascii_case("auto") => Some(None),
@@ -237,6 +248,16 @@ fn options(s: &mut Session, v: &Value) -> CmdResult {
                 .and_then(crate::session::default_font_size)
                 .ok_or_else(|| CmdError::Params("`defaultFontSize` must be 1 to 1638 points or auto".into()))?,
         )),
+    };
+    let default_language = match v.get("defaultLanguage") {
+        None => None,
+        Some(Value::Null) => Some(None),
+        Some(Value::String(lang)) if lang.trim().is_empty() || lang.trim().eq_ignore_ascii_case("auto") => Some(None),
+        Some(Value::String(lang)) => Some(Some(
+            doc4me_proof::lang::normalize_tag(lang)
+                .ok_or_else(|| CmdError::Params("`defaultLanguage` must be a BCP 47 tag or auto".into()))?,
+        )),
+        Some(_) => return Err(CmdError::Params("`defaultLanguage` must be a BCP 47 tag or auto".into())),
     };
     let mut flag_values = Vec::new();
     for (k, f) in flags() {
@@ -292,6 +313,7 @@ fn options(s: &mut Session, v: &Value) -> CmdResult {
         || units.is_some()
         || region.is_some()
         || dictionaries_folder.is_some()
+        || user_templates_folder.is_some()
         || !flag_values.is_empty()
         || !mark_values.is_empty()
         || check_spelling.is_some()
@@ -300,7 +322,8 @@ fn options(s: &mut Session, v: &Value) -> CmdResult {
         || !add.is_empty()
         || !remove.is_empty()
         || default_font.is_some()
-        || default_font_size.is_some();
+        || default_font_size.is_some()
+        || default_language.is_some();
     if let Some(name) = author {
         super::file::set_author(s, &json!({"name": name}))?;
     }
@@ -323,11 +346,17 @@ fn options(s: &mut Session, v: &Value) -> CmdResult {
         s.prefs.dictionaries_folder = folder;
         doc4me_proof::set_dictionaries_folder(s.prefs.dictionaries_folder.as_deref().map(std::path::PathBuf::from));
     }
+    if let Some(folder) = user_templates_folder {
+        s.prefs.user_templates_folder = folder;
+    }
     if let Some(font) = default_font {
         s.prefs.default_font = font;
     }
     if let Some(size) = default_font_size {
         s.prefs.default_font_size = size;
+    }
+    if let Some(lang) = default_language {
+        s.prefs.default_language = lang;
     }
     for (f, b) in flag_values {
         *f(&mut s.prefs) = b;
@@ -378,9 +407,11 @@ pub fn current(s: &Session) -> Value {
         "region": pr.region,
         "effectiveRegion": effective_region,
         "dictionariesFolder": pr.dictionaries_folder,
+        "userTemplatesFolder": pr.user_templates_folder,
         "defaultFont": new_document_font(s).0,
         "defaultFontSize": new_document_font(s).1,
         "defaultFontChosen": pr.user_default_font().0.is_some(),
+        "defaultLanguage": pr.default_language,
         "typingReplacesSelection": pr.typing_replaces_selection,
         "insertKeyOvertype": pr.insert_key_overtype,
         "overtype": pr.overtype,

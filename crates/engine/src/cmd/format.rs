@@ -45,6 +45,16 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("format.underline", "Underline", "Home › Font", underline)
             .key("Mod+U")
             .params(r#"{"value"?: bool, "style"?: "single|double|thick|dotted|dash|dotDash|dotDotDash|wave|words"}"#),
+        CommandSpec::new("format.underlineColor", "Underline Color", "Home › Font › Underline", |s, v| {
+            let value = p::req_str(v, "color")?;
+            let color = if value.eq_ignore_ascii_case("auto") {
+                None
+            } else {
+                Some(Rgb::parse(value).ok_or_else(|| CmdError::Params("`color` must be RRGGBB or auto".into()))?)
+            };
+            apply(s, &|props| props.underline_color = color)
+        })
+        .params(r#"{"color": "RRGGBB" | "auto"} (auto follows the text colour)"#),
         CommandSpec::new("format.doubleUnderline", "Double Underline", "Home › Font › Underline", |s, _| {
             underline(s, &json!({"style": "double"}))
         })
