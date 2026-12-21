@@ -4,7 +4,8 @@
 
 ### Fixed
 
-- Fixed the manual Linux Release workflow's Bash syntax and OAuth Client ID wiring, so its release-preparation job can validate versions and pass the configured repository Client IDs to the Linux build. The publish step now refuses a tag or Release created during the build instead of deleting and replacing it. This changes release automation only; existing `.docx` files, installed builds, package contents, and Thai text behavior are unchanged. Checked by parsing the workflow YAML, running `bash -n` on all embedded Bash steps, passing all 6 release-notes tests, and `git diff --check`; `actionlint` was unavailable.
+- The Linux-only Release workflow now replaces an existing version tag and Release, including ones created during the build. Its new Release contains only the newly built Linux assets; all assets attached to the previous Release are removed. Tag and Release replacement is not atomic if an API operation fails.
+- Fixed the manual Linux Release workflow's Bash syntax and OAuth Client ID wiring, so its release-preparation job can validate versions and pass the configured repository Client IDs to the Linux build. This changes release automation only; existing `.docx` files, installed builds, package contents, and Thai text behavior are unchanged. Checked by parsing the workflow YAML, running `bash -n` on all embedded Bash steps, passing all 6 release-notes tests, and `git diff --check`; `actionlint` was unavailable.
 
 ### ไฮไลต์ v1.2.6
 

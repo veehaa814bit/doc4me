@@ -1,6 +1,6 @@
 # Building and releasing Doc4Me
 
-> **Last reviewed** 2026-12-11 · **Last updated** 2026-12-11 · Release descriptions must be verified against the selected source code.
+> **Last reviewed** 2026-12-21 · **Last updated** 2026-12-21 · Linux-only releases replace an existing tag and Release; descriptions must be verified against the selected source code.
 
 ## Build a chosen commit
 
@@ -103,6 +103,24 @@ The same pinned input is used for Windows readiness so the measurement matches t
 builds. Other platform workflows continue to use their regular font inputs.
 
 ## Publishing a GitHub Release
+
+### Linux-only release
+
+[Release for Linux](../.github/workflows/Release%20for%20Linux.yml) builds from the workflow
+revision selected in Actions and publishes the Linux packages under `v<version>`. If that tag
+already exists, it is force-updated to the build's commit. An existing Release for the tag is
+deleted and recreated with the new Linux files, notes and checksums; **all its previous assets,
+including packages for other platforms, are removed**. This also applies if the tag or Release
+appears while the build is running. Versions entered with or without the leading `v` use the same
+workflow concurrency group.
+
+Replacing a tag and Release is not atomic: permission, tag-protection, immutable-release or
+network failures can leave the tag moved or the old Release deleted without a new Release.
+Inspect the tag and Release before retrying. The workflow requires the repository variables
+`DOC4ME_DESKTOP_GOOGLE_DRIVE_CLIENT_ID` and `DOC4ME_ONEDRIVE_CLIENT_ID`, and a matching
+`## ไฮไลต์ v<version>` section in the selected commit's README.
+
+### Multi-platform release
 
 [Release](../.github/workflows/release.yml) tags and publishes a Release. Like every workflow here it
 starts only from **Run workflow** (keep **Use workflow from: main**). Its form:
@@ -242,6 +260,7 @@ remain the owner's chosen upstream URLs.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-21 | minor | Documented Linux-only Release tag and Release replacement, asset deletion, and non-atomic failure recovery. |
 | 2026-12-11 | minor | Require release descriptions and README highlights to be verified against the exact source code being released. |
 | 2026-11-25 | minor | Documented publication with missing signing credentials and reporting for each platform. |
 | 2026-11-25 | minor | Documented the manual Release signing option, environment setup and signature verification. |
