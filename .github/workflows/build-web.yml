@@ -40,6 +40,10 @@ on:
   # The Release workflow (release.yml) calls this build with the commit and version it resolved.
   workflow_call:
     inputs:
+      disable-cache:
+        description: 'Build without a shared Rust cache'
+        type: boolean
+        default: false
       ref:
         description: 'Source commit SHA to build'
         required: true
@@ -65,7 +69,6 @@ permissions:
 
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -167,6 +170,7 @@ jobs:
           targets: wasm32-unknown-unknown
 
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        if: ${{ !inputs.disable-cache }}
         with:
           shared-key: web
 

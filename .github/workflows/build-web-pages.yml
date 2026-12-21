@@ -33,6 +33,10 @@ on:
         default: ''
   workflow_call:
     inputs:
+      disable-cache:
+        description: 'Build without a shared Rust cache'
+        type: boolean
+        default: false
       ref:
         description: 'Source branch, tag, or commit SHA to build'
         required: true
@@ -160,6 +164,7 @@ jobs:
           targets: wasm32-unknown-unknown
 
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        if: ${{ !inputs.disable-cache }}
         with:
           shared-key: web
 

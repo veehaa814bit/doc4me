@@ -4,8 +4,9 @@
 
 ## Build a chosen commit
 
-All current workflows start only from `workflow_dispatch` (the platform builds can also be called by
-the Release workflow). Pushing code or a tag does not start a build, deployment, or release. The
+The workflows start from `workflow_dispatch`; the artifact build workflows can also be called by
+another workflow, irrespective of the caller's event. Pushing code or a tag does not itself start a
+build, deployment, or release. The
 platform build workflows upload artifacts, the separate Pages workflow publishes the selected Web App
 to GitHub Pages, and the [Release](../.github/workflows/release.yml) workflow publishes a GitHub
 Release only when someone runs it (see below).
@@ -72,14 +73,23 @@ carries it as its file and product version strings.
 |---|---|---|
 | [Build Windows x86](../.github/workflows/build-windows-x86.yml) | Windows x64; x64-hosted x86 MSVC toolchain | 32-bit x86 MSI, portable ZIP (also runs on compatible 64-bit Windows) |
 | [Build Windows x64](../.github/workflows/build-windows-x64.yml) | Windows x64; native x86_64 MSVC | 64-bit MSI, portable ZIP |
+| [Build Windows ARM64](../.github/workflows/build-windows-arm64.yml) | Windows x64; cross-compiled to ARM64 MSVC | ARM64 MSI, portable ZIP |
+| [Build macOS](../.github/workflows/build-macos.yml) | macOS; Apple Silicon, Intel, or universal | DMG, CLI ZIP |
 | [Build Linux](../.github/workflows/build-linux.yml) | Ubuntu 22.04; x86_64, glibc 2.35+ | AppImage and zsync, DEB, RPM, tar.gz |
+| [Build Web App](../.github/workflows/build-web.yml) | Linux; wasm32-unknown-unknown | Static site ZIP |
+
+Reusable build callers may set `disable-cache: true` to skip the shared Rust cache. Desktop callers
+may pass `google-client-id`, `onedrive-client-id` and the optional `google_client_secret` to embed
+their own OAuth configuration; macOS and Windows ARM64 receive the secret only when explicitly
+passed. The standalone web ZIP continues to use its own Trust Center configuration, while Pages
+uses the separately configured web OAuth client.
 
 ### GitHub Pages deployment
 
 [Build Web App on GitHub Pages](../.github/workflows/build-web-pages.yml) builds and deploys the selected
 `ref` to [https://veevie55.github.io/doc4me/](https://veevie55.github.io/doc4me/). Start it manually
-from **Use workflow from: main**; the workflow only accepts deployments whose workflow definition is
-running from `main`. It runs the same pinned Trunk build and validates the static output with
+from **Use workflow from: main**; manual deployments require the workflow definition to run from
+`main`. A reusable caller must explicitly set `deploy-pages: true`. It runs the same pinned Trunk build and validates the static output with
 `packaging/web/package.sh --skip-build`, records the source SHA in `SOURCE_COMMIT.txt`, and uploads
 the site artifact to the `github-pages` environment. A successful deployment replaces the current
 Pages site.

@@ -40,6 +40,10 @@ on:
   # The Release workflow (release.yml) calls this build with the commit and version it resolved.
   workflow_call:
     inputs:
+      disable-cache:
+        description: 'Build without a shared Rust cache'
+        type: boolean
+        default: false
       ref:
         description: 'Source commit SHA to build'
         required: true
@@ -73,13 +77,15 @@ on:
       google_client_secret:
         description: 'Optional Google Desktop OAuth client secret for the token exchange'
         required: false
+      DOC4ME_DESKTOP_GOOGLE_DRIVE_CLIENT_SECRET:
+        description: 'Repository secret fallback for manual builds'
+        required: false
 
 permissions:
   contents: read
 
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-22.04
     timeout-minutes: 120
     steps:
@@ -101,10 +107,12 @@ jobs:
           GOOGLE_CLIENT_SECRET: ${{ secrets.google_client_secret || secrets.DOC4ME_DESKTOP_GOOGLE_DRIVE_CLIENT_SECRET }}
         run: |
           commit=$(git rev-parse HEAD)
-          if [[ "$GOOGLE_CLIENT_SECRET" == *$'\n'* || "$GOOGLE_CLIENT_SECRET" == *$'\r'* ]]; then
-            echo '::error::Google Desktop OAuth client secret must be a single-line value.'
-            exit 1
-          fi
+          for value in "$GOOGLE_CLIENT_ID" "$ONEDRIVE_CLIENT_ID" "$GOOGLE_CLIENT_SECRET"; do
+            if [[ "$value" == *$'\n'* || "$value" == *$'\r'* ]]; then
+              echo '::error::Desktop OAuth client IDs and secret must be single-line values.'
+              exit 1
+            fi
+          done
           printf 'sha=%s\n' "$commit" >> "$GITHUB_OUTPUT"
           printf 'DOC4ME_BUILD_SHA=%s\n' "$commit" >> "$GITHUB_ENV"
           printf 'DOC4ME_DESKTOP_GOOGLE_DRIVE_CLIENT_ID=%s\n' "$GOOGLE_CLIENT_ID" >> "$GITHUB_ENV"
@@ -197,6 +205,7 @@ jobs:
           toolchain: stable
 
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        if: ${{ !inputs.disable-cache }}
         with:
           shared-key: linux-x86_64
 
