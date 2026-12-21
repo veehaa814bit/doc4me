@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Added a manual Windows x64 Release workflow that publishes an unsigned MSI and portable ZIP. Like the Linux-only workflow, it replaces the version tag and Release, removing all previous release assets.
+
 ### Fixed
 
 - The Linux-only Release workflow now replaces an existing version tag and Release, including ones created during the build. Its new Release contains only the newly built Linux assets; all assets attached to the previous Release are removed. Tag and Release replacement is not atomic if an API operation fails.

@@ -1,6 +1,6 @@
 # Building and releasing Doc4Me
 
-> **Last reviewed** 2026-12-21 · **Last updated** 2026-12-21 · Linux-only releases replace an existing tag and Release; descriptions must be verified against the selected source code.
+> **Last reviewed** 2026-12-21 · **Last updated** 2026-12-21 · Single-platform releases replace an existing tag and Release; descriptions must be verified against the selected source code.
 
 ## Build a chosen commit
 
@@ -104,15 +104,17 @@ builds. Other platform workflows continue to use their regular font inputs.
 
 ## Publishing a GitHub Release
 
-### Linux-only release
+### Linux-only and Windows x64-only releases
 
-[Release for Linux](../.github/workflows/Release%20for%20Linux.yml) builds from the workflow
-revision selected in Actions and publishes the Linux packages under `v<version>`. If that tag
-already exists, it is force-updated to the build's commit. An existing Release for the tag is
-deleted and recreated with the new Linux files, notes and checksums; **all its previous assets,
-including packages for other platforms, are removed**. This also applies if the tag or Release
-appears while the build is running. Versions entered with or without the leading `v` use the same
-workflow concurrency group.
+[Release for Linux](../.github/workflows/Release%20for%20Linux.yml) and
+[Release for Windows x64](../.github/workflows/release%20for%20windows%20x64.yml) build from the
+workflow revision selected in Actions and publish their platform's packages under `v<version>`.
+The Windows workflow publishes an unsigned MSI and portable ZIP. If that tag already exists, it
+is force-updated to the build's commit. An existing Release for the tag is deleted and recreated
+with the selected platform's files, notes and checksums; **all its previous assets, including
+packages for other platforms, are removed**. This also applies if the tag or Release appears
+while the build is running. Both workflows share a concurrency group for the same version,
+including versions entered with or without the leading `v`.
 
 Replacing a tag and Release is not atomic: permission, tag-protection, immutable-release or
 network failures can leave the tag moved or the old Release deleted without a new Release.
@@ -260,6 +262,7 @@ remain the owner's chosen upstream URLs.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-21 | minor | Added the Windows x64-only Release workflow and its unsigned packages and replacement behavior. |
 | 2026-12-21 | minor | Documented Linux-only Release tag and Release replacement, asset deletion, and non-atomic failure recovery. |
 | 2026-12-11 | minor | Require release descriptions and README highlights to be verified against the exact source code being released. |
 | 2026-11-25 | minor | Documented publication with missing signing credentials and reporting for each platform. |

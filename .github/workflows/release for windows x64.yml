@@ -1,0 +1,249 @@
+name: Release for Windows x64
+run-name: "Release for Windows x64 ${{ inputs.version }}"
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version number, e.g. 1.2.0 or 1.2.0-rc.1 (tag v<version>; --version; About and file names as chosen)'
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ startsWith(inputs.version, 'v') && inputs.version || format('v{0}', inputs.version) }}
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      sha: ${{ steps.check.outputs.sha }}
+      version: ${{ steps.check.outputs.version }}
+      tag: ${{ steps.check.outputs.tag }}
+      prerelease: ${{ steps.check.outputs.prerelease }}
+      google-client-id: ${{ steps.check.outputs.google-client-id }}
+      onedrive-client-id: ${{ steps.check.outputs.onedrive-client-id }}
+    steps:
+      - name: Check out the selected source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - name: Check the version and resolve client IDs
+        id: check
+        shell: bash
+        env:
+          REQUESTED_VERSION: ${{ inputs.version }}
+          GOOGLE_CLIENT_ID_SOURCE: repository-variable
+          GOOGLE_CLIENT_ID_INPUT: ''
+          GOOGLE_CLIENT_ID_VARIABLE: ${{ vars.DOC4ME_DESKTOP_GOOGLE_DRIVE_CLIENT_ID }}
+          ONEDRIVE_CLIENT_ID_SOURCE: repository-variable
+          ONEDRIVE_CLIENT_ID_INPUT: ''
+          ONEDRIVE_CLIENT_ID_VARIABLE: ${{ vars.DOC4ME_ONEDRIVE_CLIENT_ID }}
+        run: |
+          version="${REQUESTED_VERSION#v}"
+          semver='^(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
+          if [ "${#version}" -gt 64 ] || ! [[ "$version" =~ $semver ]] ||
+            [ "${BASH_REMATCH[1]}" -gt 255 ] || [ "${BASH_REMATCH[2]}" -gt 255 ] || [ "${BASH_REMATCH[3]}" -gt 65535 ]; then
+            echo '::error::version must look like 1.2.3 or 1.2.3-rc.1 (major and minor up to 255, patch up to 65535)'
+            exit 1
+          fi
+          resolve_client_id() {
+            local provider="$1" source="$2" entered="$3" variable="$4" selected=""
+            case "$source" in
+              input)
+                selected="$entered"
+                if [ -z "$selected" ]; then
+                  echo "::error::$provider Client ID source is input, but the Client ID field is empty."
+                  exit 1
+                fi
+                ;;
+              repository-variable)
+                selected="$variable"
+                if [ -z "$selected" ]; then
+                  echo "::error::$provider Client ID source is repository-variable, but the repository variable is empty or missing."
+                  exit 1
+                fi
+                ;;
+              none) ;;
+              *) echo "::error::unsupported $provider Client ID source '$source'"; exit 1 ;;
+            esac
+            if [[ "$selected" == *$'\n'* || "$selected" == *$'\r'* ]]; then
+              echo "::error::$provider Client ID must be a single line."
+              exit 1
+            fi
+            if [ "$provider" = 'Google Drive' ]; then
+              GOOGLE_CLIENT_ID_RESOLVED="$selected"
+            else
+              ONEDRIVE_CLIENT_ID_RESOLVED="$selected"
+            fi
+          }
+          resolve_client_id 'Google Drive' "$GOOGLE_CLIENT_ID_SOURCE" "$GOOGLE_CLIENT_ID_INPUT" "$GOOGLE_CLIENT_ID_VARIABLE"
+          resolve_client_id OneDrive "$ONEDRIVE_CLIENT_ID_SOURCE" "$ONEDRIVE_CLIENT_ID_INPUT" "$ONEDRIVE_CLIENT_ID_VARIABLE"
+          case "$version" in
+            *-*) prerelease=true ;;
+            *) prerelease=false ;;
+          esac
+          tag="v$version"
+          commit=$(git rev-parse HEAD)
+          {
+            printf 'sha=%s\n' "$commit"
+            printf 'version=%s\n' "$version"
+            printf 'tag=%s\n' "$tag"
+            printf 'prerelease=%s\n' "$prerelease"
+            printf 'google-client-id=%s\n' "$GOOGLE_CLIENT_ID_RESOLVED"
+            printf 'onedrive-client-id=%s\n' "$ONEDRIVE_CLIENT_ID_RESOLVED"
+          } >> "$GITHUB_OUTPUT"
+          printf "### Release %s\n\nSource commit: \`%s\`\n\nPre-release: %s\n" \
+            "$tag" "$commit" "$prerelease" >> "$GITHUB_STEP_SUMMARY"
+          printf '\nGoogle Drive Client ID source: %s\nOneDrive Client ID source: %s\n' \
+            "$GOOGLE_CLIENT_ID_SOURCE" "$ONEDRIVE_CLIENT_ID_SOURCE" >> "$GITHUB_STEP_SUMMARY"
+  windows:
+    needs: prepare
+    if: true
+    uses: ./.github/workflows/build-windows-x64.yml
+    with:
+      ref: ${{ needs.prepare.outputs.sha }}
+      version: ${{ needs.prepare.outputs.version }}
+      file-name: version
+      about: version-commit
+      google-client-id: ${{ needs.prepare.outputs.google-client-id }}
+      onedrive-client-id: ${{ needs.prepare.outputs.onedrive-client-id }}
+    secrets:
+      google_client_secret: ${{ secrets.DOC4ME_DESKTOP_GOOGLE_DRIVE_CLIENT_SECRET }}
+  publish:
+    needs: [prepare, windows]
+    if: >-
+      always() && needs.prepare.result == 'success' &&
+      !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - name: Check out the release tools (this workflow's revision)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: workflow
+          persist-credentials: false
+      - name: Check out the released source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          path: source
+          persist-credentials: false
+      - name: Download the build artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          path: artifacts
+          pattern: doc4me-*-${{ needs.prepare.outputs.sha }}
+      - name: Collect the release files
+        shell: bash
+        env:
+          SHA: ${{ needs.prepare.outputs.sha }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          WINDOWS: true
+        run: |
+          mkdir -p release
+          targets=()
+          if [ "$WINDOWS" = true ]; then targets+=(windows-x64); fi
+          : > "$RUNNER_TEMP/signing-notes.md"
+          for target in "${targets[@]}"; do
+            dir="artifacts/doc4me-$target-$SHA/"
+            if [ ! -d "$dir" ]; then
+              echo "::error::Missing release artifact for $target"
+              exit 1
+            fi
+            if [ "$(tr -d '\r\n' < "$dir/SOURCE_COMMIT.txt")" != "$SHA" ]; then
+              echo "::error::$dir was not built from $SHA"
+              exit 1
+            fi
+            if [ "$(tr -d '\r\n' < "$dir/VERSION.txt")" != "$VERSION" ]; then
+              echo "::error::$dir does not carry version $VERSION"
+              exit 1
+            fi
+            for expected in "doc4me-$VERSION-windows-x64.msi" "doc4me-$VERSION-windows-x64-portable.zip"; do
+              if [ ! -s "$dir$expected" ]; then
+                echo "::error::Missing or empty Windows package $dir$expected"
+                exit 1
+              fi
+            done
+            for file in "$dir"*; do
+              name=$(basename "$file")
+              case "$name" in
+                SOURCE_COMMIT.txt | VERSION.txt) continue ;;
+                BINARY_INFO.txt) build=$(basename "$dir"); build=${build#doc4me-}; name="BINARY_INFO-${build%-"$SHA"}.txt" ;;
+              esac
+              if [ -e "release/$name" ]; then
+                echo "::error::two builds produced $name"
+                exit 1
+              fi
+              cp "$file" "release/$name"
+            done
+          done
+          if [ -z "$(ls -A release)" ]; then
+            echo '::error::no build files to release'
+            exit 1
+          fi
+          printf '%s\n' "$SHA" > release/SOURCE_COMMIT.txt
+          (cd release && sha256sum -- * > "$RUNNER_TEMP/SHA256SUMS.txt" && mv "$RUNNER_TEMP/SHA256SUMS.txt" SHA256SUMS.txt)
+          ls -l release
+      - name: Write the release notes
+        shell: bash
+        env:
+          SHA: ${{ needs.prepare.outputs.sha }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          DOC4ME_RELEASE_WORKFLOW='release for windows x64.yml' ruby workflow/tools/test_linux_release.rb
+          python3 workflow/tools/test_release_notes.py
+          python3 workflow/tools/release_notes.py "$SHA" "$RUNNER_TEMP/notes.md" \
+            --repo "$GITHUB_REPOSITORY" --server "$GITHUB_SERVER_URL" --commit "$SHA" \
+            --changelog source/docs/RELEASE_NOTES.md --unreleased-as "$VERSION · ${SHA:0:8}" \
+            --version "$VERSION" --readme source/README.md
+          printf '\n\nSummary based on source commit [`%s`](%s/%s/commit/%s).\n' \
+            "$SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$SHA" >> "$RUNNER_TEMP/notes.md"
+          printf "\n\n---\n\nBuilt from commit \`%s\`. \`SHA256SUMS.txt\` lists the SHA-256 of every file.\n" "$SHA" >> "$RUNNER_TEMP/notes.md"
+          if [ -s "$RUNNER_TEMP/signing-notes.md" ]; then
+            printf '\n### Signing status\n\n' >> "$RUNNER_TEMP/notes.md"
+            cat "$RUNNER_TEMP/signing-notes.md" >> "$RUNNER_TEMP/notes.md"
+          fi
+      - name: Replace the tag and the Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.prepare.outputs.sha }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+        run: |
+          flags=(--latest)
+          if [ "$PRERELEASE" = true ]; then flags=(--prerelease --latest=false); fi
+          ref_endpoint="repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG"
+          if result=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" 2>&1); then
+            gh api --method PATCH "$ref_endpoint" -f sha="$SHA" -F force=true --silent
+          elif [[ "$result" == *"(HTTP 404)"* ]]; then
+            if result=$(gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+              -f ref="refs/tags/$TAG" -f sha="$SHA" 2>&1); then
+              :
+            elif [[ "$result" == *"(HTTP 422)"* ]] &&
+              gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --silent; then
+              gh api --method PATCH "$ref_endpoint" -f sha="$SHA" -F force=true --silent
+            else
+              printf '%s\n' "$result" >&2
+              exit 1
+            fi
+          else
+            printf '%s\n' "$result" >&2
+            exit 1
+          fi
+          if release_id=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq .id 2>&1); then
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/$release_id" --silent
+          elif [[ "$release_id" != *"(HTTP 404)"* ]]; then
+            printf '%s\n' "$release_id" >&2
+            exit 1
+          fi
+          gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Doc4Me $VERSION" --notes-file "$RUNNER_TEMP/notes.md" "${flags[@]}"
+          printf '\nPublished [%s](%s/%s/releases/tag/%s)\n' "$TAG" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$TAG" >> "$GITHUB_STEP_SUMMARY"

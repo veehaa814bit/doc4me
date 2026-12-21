@@ -4,8 +4,9 @@ require "tmpdir"
 require "fileutils"
 require "yaml"
 
-class LinuxReleaseTest < Minitest::Test
-  WORKFLOW = File.expand_path("../.github/workflows/Release for Linux.yml", __dir__)
+class PlatformReleaseTest < Minitest::Test
+  WORKFLOW_NAME = ENV.fetch("DOC4ME_RELEASE_WORKFLOW", "Release for Linux.yml")
+  WORKFLOW = File.expand_path("../.github/workflows/#{WORKFLOW_NAME}", __dir__)
   SHA = "0123456789abcdef0123456789abcdef01234567"
 
   def setup
@@ -65,13 +66,18 @@ class LinuxReleaseTest < Minitest::Test
       "SHA" => SHA,
       "TAG" => "v1.2.3",
       "VERSION" => "1.2.3",
-      "PRERELEASE" => "false"
+      "PRERELEASE" => "false",
+      "LINUX" => "true",
+      "WINDOWS" => "true"
     }
-    workflow = YAML.load_file(WORKFLOW, aliases: true)
-    @prepare_script = workflow.fetch("jobs").fetch("prepare").fetch("steps")
+    @workflow = YAML.load_file(WORKFLOW, aliases: true)
+    @prepare_script = @workflow.fetch("jobs").fetch("prepare").fetch("steps")
       .find { |step| step["id"] == "check" }.fetch("run")
-    @script = workflow.fetch("jobs").fetch("publish").fetch("steps")
+    @script = @workflow.fetch("jobs").fetch("publish").fetch("steps")
       .find { |step| step["name"] == "Replace the tag and the Release" }.fetch("run")
+    @collect_script = @workflow.fetch("jobs").fetch("publish").fetch("steps")
+      .find { |step| step["name"] == "Collect the release files" }.fetch("run")
+    @target = WORKFLOW_NAME == "Release for Linux.yml" ? "linux-x86_64" : "windows-x64"
   end
 
   def teardown
@@ -81,6 +87,96 @@ class LinuxReleaseTest < Minitest::Test
   def run_publish
     Open3.capture3(@env, "bash", "--noprofile", "--norc", "-eo", "pipefail",
                    stdin_data: @script, chdir: @dir)
+  end
+
+  def run_collect
+    FileUtils.rm_f("#{@dir}/release/package")
+    Open3.capture3(@env, "bash", "--noprofile", "--norc", "-eo", "pipefail",
+                   stdin_data: @collect_script, chdir: @dir)
+  end
+
+  def create_artifact(commit: SHA, version: "1.2.3")
+    dir = "#{@dir}/artifacts/doc4me-#{@target}-#{SHA}"
+    FileUtils.mkdir_p(dir)
+    File.write("#{dir}/SOURCE_COMMIT.txt", "#{commit}\n")
+    File.write("#{dir}/VERSION.txt", "#{version}\n")
+    File.write("#{dir}/package", "package")
+    File.write("#{dir}/BINARY_INFO.txt", "build info")
+    if @target == "windows-x64"
+      File.write("#{dir}/doc4me-#{version}-windows-x64.msi", "installer")
+      File.write("#{dir}/doc4me-#{version}-windows-x64-portable.zip", "portable")
+    end
+  end
+
+  def test_platform_build_is_wired_to_release
+    job = @target == "windows-x64" ? "windows" : "linux"
+    build = @workflow.fetch("jobs").fetch(job)
+    assert_equal "./.github/workflows/build-#{job == "windows" ? "windows-x64" : "linux"}.yml", build.fetch("uses")
+    assert_includes @workflow.fetch("jobs").fetch("publish").fetch("needs"), job
+    assert_equal "${{ needs.prepare.outputs.sha }}", build.fetch("with").fetch("ref")
+    assert_equal "${{ needs.prepare.outputs.version }}", build.fetch("with").fetch("version")
+    assert_equal "${{ needs.prepare.outputs.google-client-id }}", build.fetch("with").fetch("google-client-id")
+    assert_equal "${{ needs.prepare.outputs.onedrive-client-id }}", build.fetch("with").fetch("onedrive-client-id")
+  end
+
+  def test_collects_matching_artifact_and_checksums
+    create_artifact
+    _, err, status = run_collect
+    assert status.success?, err
+    assert_equal "package", File.read("#{@dir}/release/package")
+    assert_equal "build info", File.read("#{@dir}/release/BINARY_INFO-#{@target}.txt")
+    _, checksum_err, checksum_status = Open3.capture3(
+      "sha256sum", "--check", "SHA256SUMS.txt", chdir: "#{@dir}/release"
+    )
+    assert checksum_status.success?, checksum_err
+  end
+
+  def test_missing_artifact_blocks_collection
+    _, err, status = run_collect
+    refute status.success?, err
+  end
+
+  def test_mismatched_commit_blocks_collection
+    create_artifact(commit: "wrong-commit")
+    _, err, status = run_collect
+    refute status.success?, err
+    refute File.exist?("#{@dir}/release/package")
+  end
+
+  def test_mismatched_version_blocks_collection
+    create_artifact(version: "1.2.4")
+    _, err, status = run_collect
+    refute status.success?, err
+    refute File.exist?("#{@dir}/release/package")
+  end
+
+  if WORKFLOW_NAME == "release for windows x64.yml"
+    def test_windows_and_linux_share_version_concurrency
+      linux = YAML.load_file(File.expand_path("../.github/workflows/Release for Linux.yml", __dir__), aliases: true)
+      assert_equal linux.fetch("concurrency").fetch("group"), @workflow.fetch("concurrency").fetch("group")
+    end
+
+    def test_collects_prerelease_windows_packages
+      @env["VERSION"] = "1.2.3-rc.1"
+      create_artifact(version: @env.fetch("VERSION"))
+      _, err, status = run_collect
+      assert status.success?, err
+      assert File.exist?("#{@dir}/release/doc4me-1.2.3-rc.1-windows-x64.msi")
+      assert File.exist?("#{@dir}/release/doc4me-1.2.3-rc.1-windows-x64-portable.zip")
+    end
+
+    def test_missing_or_empty_windows_package_blocks_collection
+      ["doc4me-1.2.3-windows-x64.msi", "doc4me-1.2.3-windows-x64-portable.zip"].each do |name|
+        create_artifact
+        path = "#{@dir}/artifacts/doc4me-#{@target}-#{SHA}/#{name}"
+        FileUtils.rm_f(path)
+        _, _, missing = run_collect
+        refute missing.success?, "#{name} must be present"
+        File.write(path, "")
+        _, _, empty = run_collect
+        refute empty.success?, "#{name} must not be empty"
+      end
+    end
   end
 
   def test_prepare_accepts_existing_tag_and_release
