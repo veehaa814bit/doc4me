@@ -2,11 +2,77 @@
 
 ## [Unreleased]
 
+### ไฮไลต์ v1.2.6
+
+v1.2.6
+
+## ไฮไลต์ v1.2.6
+
+v1.2.6
+
+### v1.2.6 highlights
+
+v1.2.6
+
+## v1.2.6 highlights
+
+v1.2.6
+
 ### New & Fixed in v1.2.6
+
+v1.2.6
+
+## New & Fixed in v1.2.6
+
+v1.2.6
+
+### ไฮไลต์ v1.2.6-rc.2
+
+v1.2.6-rc.2
+
+## ไฮไลต์ v1.2.6-rc.2
+
+v1.2.6-rc.2
+
+### v1.2.6-rc.2 highlights
+
+v1.2.6-rc.2
+
+## v1.2.6-rc.2 highlights
+
+v1.2.6-rc.2
 
 ### New & Fixed in v1.2.6-rc.2
 
+v1.2.6-rc.2
+
+## New & Fixed in v1.2.6-rc.2
+
+v1.2.6-rc.2
+
+### ไฮไลต์ v1.2.6-rc.1
+
+v1.2.6-rc.1
+
+## ไฮไลต์ v1.2.6-rc.1
+
+v1.2.6-rc.1
+
+### v1.2.6-rc.1 highlights
+
+v1.2.6-rc.1
+
+## v1.2.6-rc.1 highlights
+
+v1.2.6-rc.1
+
 ### New & Fixed in v1.2.6-rc.1
+
+v1.2.6-rc.1
+
+## New & Fixed in v1.2.6-rc.1
+
+v1.2.6-rc.1
 
 ### New & Fixed in v1.2.5
 
