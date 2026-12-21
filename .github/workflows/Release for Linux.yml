@@ -36,6 +36,12 @@ jobs:
         env:
           REQUESTED_VERSION: ${{ inputs.version }}
           GH_TOKEN: ${{ github.token }}
+          GOOGLE_CLIENT_ID_SOURCE: repository-variable
+          GOOGLE_CLIENT_ID_INPUT: ''
+          GOOGLE_CLIENT_ID_VARIABLE: ${{ vars.DOC4ME_DESKTOP_GOOGLE_DRIVE_CLIENT_ID }}
+          ONEDRIVE_CLIENT_ID_SOURCE: repository-variable
+          ONEDRIVE_CLIENT_ID_INPUT: ''
+          ONEDRIVE_CLIENT_ID_VARIABLE: ${{ vars.DOC4ME_ONEDRIVE_CLIENT_ID }}
         run: |
           version="${REQUESTED_VERSION#v}"
           semver='^(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
@@ -43,7 +49,7 @@ jobs:
             [ "${BASH_REMATCH[1]}" -gt 255 ] || [ "${BASH_REMATCH[2]}" -gt 255 ] || [ "${BASH_REMATCH[3]}" -gt 65535 ]; then
             echo '::error::version must look like 1.2.3 or 1.2.3-rc.1 (major and minor up to 255, patch up to 65535)'
             exit 1
-          done
+          fi
           resolve_client_id() {
             local provider="$1" source="$2" entered="$3" variable="$4" selected=""
             case "$source" in
@@ -82,10 +88,8 @@ jobs:
           esac
           tag="v$version"
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --silent 2>/dev/null; then
-            if [ "$REPLACE_EXISTING" != true ] || ! gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --silent 2>/dev/null; then
-              echo "::error::tag $tag already exists; choose another version or request replace-existing"
-              exit 1
-            fi
+            echo "::error::tag $tag already exists; choose another version"
+            exit 1
           elif gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --silent 2>/dev/null; then
             echo "::error::a Release for $tag exists without its tag; repair it before publishing"
             exit 1
@@ -112,8 +116,8 @@ jobs:
       version: ${{ needs.prepare.outputs.version }}
       file-name: version
       about: version-commit
-      google-client-id: repository-variable
-      onedrive-client-id: repository-variable
+      google-client-id: ${{ needs.prepare.outputs.google-client-id }}
+      onedrive-client-id: ${{ needs.prepare.outputs.onedrive-client-id }}
     secrets:
       google_client_secret: ${{ secrets.DOC4ME_DESKTOP_GOOGLE_DRIVE_CLIENT_SECRET }}
   publish:
@@ -213,16 +217,15 @@ jobs:
           TAG: ${{ needs.prepare.outputs.tag }}
           VERSION: ${{ needs.prepare.outputs.version }}
           PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
-          REPLACE_EXISTING: true
         run: |
           flags=(--latest)
           if [ "$PRERELEASE" = true ]; then flags=(--prerelease --latest=false); fi
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --silent 2>/dev/null; then
-            if [ "$REPLACE_EXISTING" != true ] || ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-              echo "::error::tag $TAG was created while the builds ran; nothing was published"
-              exit 1
-            fi
-            gh release delete "$TAG" --cleanup-tag --yes --repo "$GITHUB_REPOSITORY"
+            echo "::error::tag $TAG was created while the builds ran; nothing was published"
+            exit 1
+          elif gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --silent 2>/dev/null; then
+            echo "::error::a Release for $TAG was created while the builds ran; nothing was published"
+            exit 1
           fi
           gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" --target "$SHA" \
             --title "Doc4Me $VERSION" --notes-file "$RUNNER_TEMP/notes.md" "${flags[@]}"
