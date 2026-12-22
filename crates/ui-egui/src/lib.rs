@@ -80,7 +80,8 @@ pub mod i18n;
 pub mod icons;
 pub mod ink;
 pub mod keys;
-pub mod keytips;
+mod keytips;
+pub mod language_packs;
 mod line_looks;
 pub mod lists_pane;
 pub mod mini_toolbar;
@@ -168,6 +169,7 @@ pub struct Services {
     /// model): make `req` and answer on the returned channel, waking the UI. The desktop app uses
     /// the system's `curl`, the web app the browser. See [`net`].
     pub fetch: Option<Box<dyn Fn(net::FetchRequest) -> std::sync::mpsc::Receiver<net::FetchAnswer>>>,
+    pub language_pack_root: Option<std::path::PathBuf>,
     /// Browse and open Google Drive or OneDrive documents. OAuth and network access remain in the
     /// host (desktop system browser or browser OAuth in the web app); this hook answers asynchronously.
     pub cloud_drive: Option<cloud_drive::CloudDriveHook>,
@@ -480,6 +482,7 @@ where
 
 /// The application.
 pub struct WordApp {
+    language_pack_download: Option<language_packs::Download>,
     pub session: Session,
     pub ui: UiState,
     pub services: Services,
@@ -763,6 +766,7 @@ impl WordApp {
             key_frames: 0,
             frame_cpu_ms: 0.0,
             sent_title: String::new(),
+            language_pack_download: None,
             sent_full_screen: false,
             seen_full_screen: None,
             quit_requested: false,
@@ -847,6 +851,7 @@ impl WordApp {
         }
         self.session.prefs = std::mem::take(&mut self.ui.editing);
         self.session.apply_default_font_to_blank();
+        doc4me_engine::proof::set_local_packs(self.session.prefs.proof_packs.clone());
         doc4me_engine::proof::set_dictionaries_folder(self.session.prefs.dictionaries_folder.as_deref().map(std::path::PathBuf::from));
         self.session.read_aloud.set_rate(self.ui.read_aloud_rate);
         self.session.read_aloud.skip_citations = self.ui.read_aloud_skip_citations;
@@ -975,6 +980,12 @@ impl WordApp {
         }
         if let Some(r) = self.ui_command(id, &params) {
             return r;
+        }
+        if let Some(result) = language_packs::command(self, id, &params) {
+            if let Err(error) = &result {
+                self.status(error.clone());
+            }
+            return result;
         }
         if id == "file.autosave" {
             return self.set_autosave(&params);
@@ -1563,7 +1574,7 @@ impl WordApp {
                 self.ui.theme = if dark { theme::Appearance::Dark } else { theme::Appearance::Light };
                 json!({"dark": dark, "theme": self.ui.theme.code()})
             }
-            "ui.theme" => {
+            "ui.theme" | "view.interfaceTheme" => {
                 // `light`, `dark` or `system` (follow the OS appearance); no value reads it.
                 if let Some(v) = s("value") {
                     match theme::Appearance::from_code(v) {
@@ -2159,6 +2170,7 @@ impl WordApp {
         online_pictures::poll(self, ctx);
         translator::poll(self, ctx);
         get_addins::poll(self, ctx);
+        language_packs::poll(self);
         dictate::poll(self, ctx);
         self.clear_stale_change_picture();
         let _ = self.poll_file_dialog();
@@ -2332,14 +2344,19 @@ impl WordApp {
         if self.ui.backstage {
             backstage::show(self, ui);
         } else {
-            chrome::title_bar(self, ui);
-            ribbon::show(self, ui);
-            if !self.session.view.focus_mode {
-                updates::bar(self, ui);
+            if !self.session.view.full_screen_view {
+                chrome::title_bar(self, ui);
+                ribbon::show(self, ui);
+                if !self.session.view.focus_mode {
+                    updates::bar(self, ui);
+                }
+                chrome::status_bar(self, ui);
+                panes::show(self, ui);
             }
-            chrome::status_bar(self, ui);
-            panes::show(self, ui);
             egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.canvas)).show(ui, |ui| {
+                if self.session.view.full_screen_view && ui.button(tl!("Exit Full Screen View")).clicked() {
+                    let _ = self.run("view.fullScreenView", json!({"value": false}));
+                }
                 windows::document_area(self, ui);
             });
         }
@@ -2716,13 +2733,19 @@ fn input_dialog(id: &str, params: &Value) -> Option<&'static str> {
 /// document (`add`) leave it alone.
 pub(crate) fn discards_document(id: &str, params: &Value) -> bool {
     match id {
-        "file.new" | "file.close" | "mailings.labels" | "review.translateDocument" | "tools.listCommands" => true,
+        "file.new"
+        | "file.newFromTemplate"
+        | "file.close"
+        | "file.closeDocument"
+        | "mailings.labels"
+        | "review.translateDocument"
+        | "tools.listCommands" => true,
         "mailings.envelopes" => params.get("add").and_then(Value::as_bool) != Some(true),
         "file.open" => params.get("path").is_some(),
         // The Letter Wizard writes its letter in place of the document (without fields it only opens).
         "file.letterWizard" => params.as_object().is_some_and(|m| m.values().any(|v| !v.is_null())),
         "mailings.finish" => params.get("path").and_then(Value::as_str).is_none(),
-        "mailings.print" => true,
+        "mailings.print" | "mailings.printDocuments" => true,
         "tools.autoSummarize" => params.get("type").and_then(Value::as_str) == Some("newDocument"),
         _ => false,
     }
@@ -4349,6 +4372,26 @@ mod tests {
         a.run("mailings.recipients", json!({"csv": "Name\nAda"})).unwrap();
         a.run("mailings.finish", json!({"path": null})).unwrap();
         assert_eq!(prompt(&a), Some("saveChanges"));
+    }
+
+    #[test]
+    fn ported_commands_preserve_unsaved_work_on_cancel() {
+        for (id, params) in [
+            ("file.newFromTemplate", json!({"path": "personal.dotx"})),
+            ("file.closeDocument", json!({})),
+            ("mailings.printDocuments", json!({"path": "ignored.docx"})),
+        ] {
+            let mut a = typed();
+            a.run("mailings.recipients", json!({"csv": "Name\nAda"})).unwrap();
+            let document = a.session.document_id();
+            a.run(id, params).unwrap();
+            assert_eq!(prompt(&a), Some("saveChanges"), "{id}");
+            a.run("ui.saveChanges", json!({"answer": "cancel"})).unwrap();
+            assert_eq!(a.session.document_id(), document, "{id}");
+            assert!(body_text(&a).contains(UNSAVED));
+            assert!(a.session.dirty);
+            assert!(!a.quit_requested);
+        }
     }
 
     /// A clean document is replaced straight away, like New; a merge written to a file

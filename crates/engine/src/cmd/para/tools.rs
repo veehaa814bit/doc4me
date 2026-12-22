@@ -35,15 +35,15 @@ fn scope_all(s: &mut Session, v: &Value) -> Result<(), CmdError> {
 /// on whole paragraphs, so checking each full paragraph also covers controls outside the exact
 /// selection offsets in a selected paragraph.
 fn check_target_edits(s: &mut Session, story: StoryRef, paths: &[Path]) -> Result<(), CmdError> {
-    let ranges: Vec<(Pos, Pos)> = paths
-        .iter()
-        .filter_map(|path| {
-            let len = s.doc.para(story, path)?.len();
-            Some((Pos { story, path: path.clone(), off: 0 }, Pos { story, path: path.clone(), off: len }))
-        })
-        .collect();
-    for (a, b) in ranges {
-        crate::cmd::controls::check_edit(s, &a, &b)?;
+    let controls = s.doc.control_ranges(story);
+    if controls.iter().any(|r| {
+        !r.control.lock.can_edit()
+            && paths.iter().any(|path| {
+                let len = s.doc.para(story, path).map_or(0, |p| p.len());
+                (path, 0) <= (&r.end.path, r.end.off) && (path, len) >= (&r.start.path, r.start.off)
+            })
+    }) {
+        return Err(CmdError::Disabled("a selected paragraph contains locked content".into()));
     }
     Ok(())
 }
@@ -249,7 +249,6 @@ pub(super) fn spaces_to_indent(s: &mut Session, v: &Value) -> CmdResult {
     scope_all(s, v)?;
     let (story, paths) = targets(s)?;
     check_target_edits(s, story, &paths)?;
-    let tracker = crate::cmd::fmt_revisions::ParaPropTracker::new(s);
     for path in paths {
         let Some(para) = s.doc.para(story, &path) else { continue };
         let live = live_leading_spaces(para);
@@ -266,7 +265,6 @@ pub(super) fn spaces_to_indent(s: &mut Session, v: &Value) -> CmdResult {
         let mut after = before.clone();
         after.indent_first = Some(current + represented as f32 * 72.0);
         after.cancel_char_indents(false, false, true);
-        after.fmt_change = tracker.changed(s, &before, &after);
         {
             let p = s.doc.para_mut(story, &path)?;
             p.props = after;
@@ -284,7 +282,6 @@ pub(super) fn indent_to_spaces(s: &mut Session, v: &Value) -> CmdResult {
     scope_all(s, v)?;
     let (story, paths) = targets(s)?;
     check_target_edits(s, story, &paths)?;
-    let tracker = crate::cmd::fmt_revisions::ParaPropTracker::new(s);
     for path in paths {
         let Some(para) = s.doc.para(story, &path) else { continue };
         let pts = para.props.indent_left.unwrap_or(0.0) + para.props.indent_first.unwrap_or(0.0);
@@ -307,7 +304,6 @@ pub(super) fn indent_to_spaces(s: &mut Session, v: &Value) -> CmdResult {
         after.indent_first = Some(0.0);
         after.indent_left = Some(0.0);
         after.cancel_char_indents(true, false, true);
-        after.fmt_change = tracker.changed(s, &before, &after);
         let p = s.doc.para_mut(story, &path)?;
         if n > 0 {
             p.insert_text(0, &" ".repeat(n), &props)?;

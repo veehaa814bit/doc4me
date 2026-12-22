@@ -267,6 +267,10 @@ impl Vector {
 
 /// The metafile picture for a media key. None when the bytes are not a metafile or do not parse, so
 /// the caller falls back to the raster path (and the grey box).
+pub fn can_render_picture(doc: &Document, key: &str) -> bool {
+    vector_for(doc, key).is_some() || pixmap_for(doc, key).is_some()
+}
+
 fn vector_for(doc: &Document, key: &str) -> Option<Arc<Vector>> {
     let bytes = doc.media.get(key)?;
     if !doc4me_metafile::is_metafile(bytes) {
@@ -419,11 +423,15 @@ pub struct RenderOptions {
     pub display: DisplayOptions,
     /// Paper colour (page colour from Design › Page Color, else white).
     pub paper: Rgb,
+    /// Optional screen paper color, independent of the exported document background.
+    pub screen_paper: Option<Rgb>,
     /// Colour for formatting marks.
     pub mark_color: Rgb,
     /// Thicken glyphs slightly the way macOS draws text on screen ("font smoothing"), so pages
     /// look like they do in other Mac apps. For on-screen rasters only: exports stay exact.
     pub text_darkening: bool,
+    /// Apply RGB subpixel antialiasing at native screen pixel scale.
+    pub lcd_text: bool,
     /// Dark page (View › Switch Modes): every colour but pictures has its lightness inverted, so
     /// white paper turns black and black text white while hues stay the same. Screen only.
     pub dark: bool,
@@ -462,8 +470,10 @@ impl Default for RenderOptions {
         RenderOptions {
             display: DisplayOptions::default(),
             paper: Rgb::WHITE,
+            screen_paper: None,
             mark_color: Rgb(0x2B, 0x57, 0x9A),
             text_darkening: false,
+            lcd_text: false,
             dark: false,
             dark_paper: DARK_PAPER,
         }
@@ -509,9 +519,24 @@ fn render_region_capped(doc: &Document, page: &Page, w: u32, h: u32, view: Affin
     let (cw, ch) = doc4me_geom::fit_pixels(w, h, max_pixels);
     let view = if (cw, ch) == (w, h) { view } else { Affine::scale_non_uniform(cw as f64 / w as f64, ch as f64 / h as f64) * view };
     let (w16, h16) = (cw as u16, ch as u16);
+    let mut pixels = raster_page(doc, page, (w16, h16), view, opts, 0.0);
+    if opts.lcd_text && (cw, ch) == (w, h) && u64::from(w) * u64::from(h) <= 4_000_000 {
+        for (channel, shift) in [(0, 1.0 / 3.0), (2, -1.0 / 3.0)] {
+            let side = raster_page(doc, page, (w16, h16), view, opts, shift);
+            for (pixel, shifted) in pixels.as_chunks_mut::<4>().0.iter_mut().zip(side.as_chunks::<4>().0) {
+                if let (Some(sample), Some(target)) = (shifted.get(channel), pixel.get_mut(channel)) {
+                    *target = *sample;
+                }
+            }
+        }
+    }
+    Rendered { width: w16 as u32, height: h16 as u32, pixels }
+}
+
+fn raster_page(doc: &Document, page: &Page, (w16, h16): (u16, u16), view: Affine, opts: &RenderOptions, shift: f64) -> Vec<u8> {
     let mut ctx = RenderContext::new_with(w16, h16, vello_cpu::RenderSettings { num_threads: default_threads(), ..Default::default() });
     ctx.set_transform(Affine::IDENTITY);
-    ctx.set_paint(color(opts.ink(doc.settings.page_color.unwrap_or(opts.paper)), 1.0));
+    ctx.set_paint(color(opts.ink(opts.screen_paper.or(doc.settings.page_color).unwrap_or(opts.paper)), 1.0));
     ctx.fill_rect(&kurbo::Rect::new(0.0, 0.0, w16 as f64, h16 as f64));
     let items = page_display(doc, page, &opts.display);
     let visible = view.inverse().transform_rect_bbox(kurbo::Rect::new(0.0, 0.0, w16 as f64, h16 as f64)).inflate(40.0, 40.0);
@@ -519,7 +544,7 @@ fn render_region_capped(doc: &Document, page: &Page, w: u32, h: u32, view: Affin
         draw_watermark(&mut ctx, view, page, wm, opts);
     }
     for it in &items {
-        draw(&mut ctx, doc, it, view, &visible, opts);
+        draw_shifted(&mut ctx, doc, it, view, &visible, opts, shift);
     }
     ctx.flush();
     let mut pixels = vec![0u8; w16 as usize * h16 as usize * 4];
@@ -527,7 +552,7 @@ fn render_region_capped(doc: &Document, page: &Page, w: u32, h: u32, view: Affin
     if let Some(pm) = vello_cpu::PixmapMut::new(w16, h16, &mut pixels) {
         ctx.render(pm, &mut res);
     }
-    Rendered { width: w16 as u32, height: h16 as u32, pixels }
+    pixels
 }
 
 /// One line of `text` in `face` at `size` points, black on white, in a `w`×`h` point raster at
@@ -630,6 +655,18 @@ fn wave_path(a: f64, b: f64, y: f64, amp: f64) -> BezPath {
         up = !up;
     }
     p
+}
+
+fn draw_shifted(ctx: &mut RenderContext, doc: &Document, item: &Draw, view: Affine, visible: &kurbo::Rect, opts: &RenderOptions, shift: f64) {
+    match item {
+        Draw::Figure { draws, .. } => {
+            for item in draws {
+                draw_shifted(ctx, doc, item, view, visible, opts, shift);
+            }
+        }
+        Draw::Glyphs { .. } => draw(ctx, doc, item, Affine::translate((shift, 0.0)) * view, visible, opts),
+        _ => draw(ctx, doc, item, view, visible, opts),
+    }
 }
 
 fn draw(ctx: &mut RenderContext, doc: &Document, it: &Draw, view: Affine, visible: &kurbo::Rect, opts: &RenderOptions) {

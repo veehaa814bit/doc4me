@@ -1410,6 +1410,9 @@ fn alt_text(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 fn with_obj(s: &mut Session, f: impl Fn(&mut InlineObject)) -> CmdResult {
+    if let Some(result) = super::canvas::edit_selected_member(s, &f) {
+        return result;
+    }
     let (pos, _) = selected(s).ok_or_else(|| CmdError::Disabled("no picture or shape selected".into()))?;
     let o = edit_obj(s, &pos, f)?;
     Ok(json!({"object": serde_json::to_value(o).unwrap_or(Value::Null)}))
@@ -1629,11 +1632,7 @@ fn save_embedded(s: &mut Session, v: &Value) -> CmdResult {
     if let Some(open) = &s.path {
         let destination = destination.canonicalize().unwrap_or_else(|_| destination.to_path_buf());
         let open = open.canonicalize().unwrap_or_else(|_| open.to_path_buf());
-        let same = if cfg!(windows) {
-            destination.to_string_lossy().eq_ignore_ascii_case(&open.to_string_lossy())
-        } else {
-            destination == open
-        };
+        let same = if cfg!(windows) { destination.to_string_lossy().eq_ignore_ascii_case(&open.to_string_lossy()) } else { destination == open };
         if same {
             return Err(CmdError::Failed("the embedded file can't replace the open document".into()));
         }

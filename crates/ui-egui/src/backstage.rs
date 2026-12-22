@@ -263,7 +263,7 @@ fn personal_templates(app: &mut WordApp, ui: &mut Ui, query: &str) {
     let Some(dir) = app.session.prefs.user_templates_folder.clone() else { return };
     let cache_id = egui::Id::new("backstage_personal_templates");
     let cached = ui.ctx().data(|d| d.get_temp::<(String, Result<Listing, String>)>(cache_id));
-    let result = match cached {
+    let mut result = match cached {
         Some((cached_dir, listing)) if cached_dir == dir => listing,
         _ => {
             let listing = doc4me_engine::cmd::user_templates::list_templates(&dir).map_err(|e| e.to_string());
@@ -277,26 +277,29 @@ fn personal_templates(app: &mut WordApp, ui: &mut Ui, query: &str) {
     ui.horizontal(|ui| {
         ui.label(egui::RichText::new(tl!("Personal templates")).font(semibold(18.0)));
         if ui.button(tl!("Refresh")).clicked() {
-            let listing = doc4me_engine::cmd::user_templates::list_templates(&dir).map_err(|e| e.to_string());
-            ui.ctx().data_mut(|d| d.insert_temp(cache_id, (dir.clone(), listing)));
+            result = doc4me_engine::cmd::user_templates::list_templates(&dir).map_err(|e| e.to_string());
+            ui.ctx().data_mut(|d| d.insert_temp(cache_id, (dir.clone(), result.clone())));
         }
     });
-    let listing = match ui.ctx().data(|d| d.get_temp::<(String, Result<Listing, String>)>(cache_id)).map(|(_, value)| value) {
-        Some(Ok(listing)) => listing,
-        Some(Err(error)) => {
+    let listing = match result {
+        Ok(listing) => listing,
+        Err(error) => {
             ui.label(egui::RichText::new(error).color(Tokens::get(ui.ctx()).text_dim));
             return;
         }
-        None => return,
     };
     let truncated = listing.truncated;
     let query = query.trim().to_lowercase();
-    let templates: Vec<PersonalTemplate> = listing.templates.into_iter().filter(|t| {
-        query.is_empty()
-            || t.label.to_lowercase().contains(&query)
-            || t.title.as_deref().is_some_and(|x| x.to_lowercase().contains(&query))
-            || t.category.to_lowercase().contains(&query)
-    }).collect();
+    let templates: Vec<PersonalTemplate> = listing
+        .templates
+        .into_iter()
+        .filter(|t| {
+            query.is_empty()
+                || t.label.to_lowercase().contains(&query)
+                || t.title.as_deref().is_some_and(|x| x.to_lowercase().contains(&query))
+                || t.category.to_lowercase().contains(&query)
+        })
+        .collect();
     if templates.is_empty() {
         ui.label(egui::RichText::new(tl!("No personal templates found.")).color(Tokens::get(ui.ctx()).text_dim));
         return;
@@ -315,7 +318,10 @@ fn personal_templates(app: &mut WordApp, ui: &mut Ui, query: &str) {
             }
         }
         if truncated {
-            ui.label(egui::RichText::new(tl!("Some templates were omitted. Narrow the folder or remove old templates.")).color(Tokens::get(ui.ctx()).text_dim));
+            ui.label(
+                egui::RichText::new(tl!("Some templates were omitted. Narrow the folder or remove old templates."))
+                    .color(Tokens::get(ui.ctx()).text_dim),
+            );
         }
     });
 }

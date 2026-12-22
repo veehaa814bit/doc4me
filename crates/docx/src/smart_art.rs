@@ -88,6 +88,7 @@ enum Paint {
     Accent(usize, Option<u32>),
     /// The theme's light background colour.
     Light,
+    Custom(doc4me_doc::Rgb),
 }
 
 /// One shape of a laid-out graphic, in points from the graphic's top-left corner.
@@ -114,6 +115,13 @@ struct Sh {
 
 impl Sh {
     /// A filled node shape with a thin light outline.
+    fn item_color(mut self, spec: &SmartArtSpec, index: usize) -> Self {
+        if let Some(color) = spec.items.get(index).and_then(|item| item.color) {
+            self.fill = Paint::Custom(color);
+        }
+        self
+    }
+
     fn node(prst: &'static str, b: [f32; 4], accent: usize) -> Sh {
         Sh {
             prst,
@@ -226,7 +234,7 @@ fn basic_list(spec: &SmartArtSpec, w: f32, h: f32) -> Vec<Sh> {
         let in_row = if r + 1 == rows { n - r * cols } else { cols };
         let x0 = (w - (in_row as f32 * bw + (in_row - 1) as f32 * gx)) / 2.0;
         let b = [x0 + c as f32 * (bw + gx), y0 + r as f32 * (bh + gy), bw, bh];
-        out.push(Sh::node("rect", b, spec.colors.accent(k)).with_text(paras(spec, i, true)));
+        out.push(Sh::node("rect", b, spec.colors.accent(k)).item_color(spec, i).with_text(paras(spec, i, true)));
     }
     out
 }
@@ -251,7 +259,7 @@ fn process(spec: &SmartArtSpec, w: f32, h: f32) -> Vec<Sh> {
     }
     for (k, &i) in tops.iter().enumerate() {
         let b = [k as f32 * (nw + gap), y, nw, nh];
-        out.push(Sh::node("roundRect", b, spec.colors.accent(k)).with_text(paras(spec, i, true)));
+        out.push(Sh::node("roundRect", b, spec.colors.accent(k)).item_color(spec, i).with_text(paras(spec, i, true)));
     }
     out
 }
@@ -301,7 +309,7 @@ fn cycle(spec: &SmartArtSpec, w: f32, h: f32) -> Vec<Sh> {
     for (k, &i) in tops.iter().enumerate() {
         let (x, y) = if n == 1 { (cx, cy) } else { polar(cx, cy, r, angle(k, n)) };
         let b = [x - d / 2.0, y - d / 2.0, d, d];
-        out.push(Sh::node("ellipse", b, spec.colors.accent(k)).with_text(paras(spec, i, true)).text_box(inset(b, ROUND_INSET)));
+        out.push(Sh::node("ellipse", b, spec.colors.accent(k)).item_color(spec, i).with_text(paras(spec, i, true)).text_box(inset(b, ROUND_INSET)));
     }
     out
 }
@@ -372,7 +380,7 @@ fn hierarchy(spec: &SmartArtSpec, w: f32, h: f32) -> Vec<Sh> {
     }
     for i in 0..n {
         let b = [cx(i) - nw / 2.0, top(i), nw, nh];
-        out.push(Sh::node("roundRect", b, spec.colors.accent(i)).with_text(paras(spec, i, false)));
+        out.push(Sh::node("roundRect", b, spec.colors.accent(i)).item_color(spec, i).with_text(paras(spec, i, false)));
     }
     out
 }
@@ -400,7 +408,7 @@ fn pyramid(spec: &SmartArtSpec, w: f32, h: f32) -> Vec<Sh> {
             let mid_w = (top_w + bot_w) / 2.0 * 0.8;
             s.text_box([w / 2.0 - mid_w / 2.0, b[1] + bh * 0.08, mid_w, bh * 0.84])
         };
-        out.push(sh.with_text(paras(spec, i, true)));
+        out.push(sh.item_color(spec, i).with_text(paras(spec, i, true)));
     }
     out
 }
@@ -418,7 +426,7 @@ fn radial(spec: &SmartArtSpec, w: f32, h: f32) -> Vec<Sh> {
     if n == 0 {
         let d = m * 0.5;
         let b = [cx - d / 2.0, cy - d / 2.0, d, d];
-        out.push(Sh::node("ellipse", b, spec.colors.accent(0)).with_text(paras(spec, 0, false)).text_box(inset(b, ROUND_INSET)));
+        out.push(Sh::node("ellipse", b, spec.colors.accent(0)).item_color(spec, 0).with_text(paras(spec, 0, false)).text_box(inset(b, ROUND_INSET)));
         return out;
     }
     let step = if n == 1 { 1.0 } else { (std::f32::consts::PI / n as f32).sin() };
@@ -435,11 +443,13 @@ fn radial(spec: &SmartArtSpec, w: f32, h: f32) -> Vec<Sh> {
         out.push(Sh::line(cx, cy, x, y, spec.colors.accent(0)));
     }
     let bc = [cx - dc / 2.0, cy - dc / 2.0, dc, dc];
-    out.push(Sh::node("ellipse", bc, spec.colors.accent(0)).with_text(paras(spec, 0, false)).text_box(inset(bc, ROUND_INSET)));
+    out.push(Sh::node("ellipse", bc, spec.colors.accent(0)).item_color(spec, 0).with_text(paras(spec, 0, false)).text_box(inset(bc, ROUND_INSET)));
     for (k, &i) in spokes.iter().enumerate() {
         let (x, y) = at(k);
         let b = [x - ds / 2.0, y - ds / 2.0, ds, ds];
-        out.push(Sh::node("ellipse", b, spec.colors.accent(k + 1)).with_text(paras(spec, i, true)).text_box(inset(b, ROUND_INSET)));
+        out.push(
+            Sh::node("ellipse", b, spec.colors.accent(k + 1)).item_color(spec, i).with_text(paras(spec, i, true)).text_box(inset(b, ROUND_INSET)),
+        );
     }
     out
 }
@@ -457,7 +467,7 @@ fn matrix(spec: &SmartArtSpec, w: f32, h: f32) -> Vec<Sh> {
     for (k, &i) in tops.iter().enumerate() {
         let (r, c) = (k / cols, k % cols);
         let b = [x0 + c as f32 * cell + gap / 2.0, y0 + r as f32 * cell + gap / 2.0, cell - gap, cell - gap];
-        out.push(Sh::node("roundRect", b, spec.colors.accent(k)).with_text(paras(spec, i, true)).text_box(inset(b, 0.1)));
+        out.push(Sh::node("roundRect", b, spec.colors.accent(k)).item_color(spec, i).with_text(paras(spec, i, true)).text_box(inset(b, 0.1)));
     }
     out
 }
@@ -478,20 +488,20 @@ fn venn(spec: &SmartArtSpec, w: f32, h: f32) -> Vec<Sh> {
         (x, y, deg)
     };
     let mut out = Vec::new();
-    for (j, _) in tops.iter().enumerate() {
+    for (j, &i) in tops.iter().enumerate() {
         let (x, y, _) = place(j);
         let mut s = Sh::node("ellipse", [x - r, y - r, 2.0 * r, 2.0 * r], spec.colors.accent(j));
-        s.fill = Paint::Accent(spec.colors.accent(j), Some(40_000));
+        s.fill = spec.items.get(i).and_then(|item| item.color).map_or(Paint::Accent(spec.colors.accent(j), Some(40_000)), Paint::Custom);
         s.alpha = Some(60_000);
         s.line = Paint::None;
         out.push(s);
     }
     // Every outline over every fill, so each circle shows whole.
-    for (j, _) in tops.iter().enumerate() {
+    for (j, &i) in tops.iter().enumerate() {
         let (x, y, _) = place(j);
         let mut s = Sh::node("ellipse", [x - r, y - r, 2.0 * r, 2.0 * r], spec.colors.accent(j));
         s.fill = Paint::None;
-        s.line = Paint::Accent(spec.colors.accent(j), None);
+        s.line = spec.items.get(i).and_then(|item| item.color).map_or(Paint::Accent(spec.colors.accent(j), None), Paint::Custom);
         s.line_w = 1.5;
         out.push(s);
     }
@@ -500,7 +510,7 @@ fn venn(spec: &SmartArtSpec, w: f32, h: f32) -> Vec<Sh> {
         let (tx, ty) = if n == 1 { (x, y) } else { polar(x, y, r * 0.35, deg) };
         let (bw, bh) = (r * 1.1, r * 0.8);
         let b = [tx - bw / 2.0, ty - bh / 2.0, bw, bh];
-        let mut s = Sh::node("rect", b, spec.colors.accent(j)).with_text(paras(spec, i, true)).text_box(b);
+        let mut s = Sh::node("rect", b, spec.colors.accent(j)).item_color(spec, i).with_text(paras(spec, i, true)).text_box(b);
         s.fill = Paint::None;
         s.line = Paint::None;
         s.dark_text = true;
@@ -552,6 +562,17 @@ fn paint(w: &mut W, p: Paint, alpha: Option<u32>) {
         Paint::Light => {
             w.open("a:solidFill", &[]);
             w.empty("a:schemeClr", &[("val", "lt1")]);
+            w.close("a:solidFill");
+        }
+        Paint::Custom(color) => {
+            w.open("a:solidFill", &[]);
+            if let Some(alpha) = alpha {
+                w.open("a:srgbClr", &[("val", &color.hex())]);
+                w.empty("a:alpha", &[("val", &alpha.to_string())]);
+                w.close("a:srgbClr");
+            } else {
+                w.empty("a:srgbClr", &[("val", &color.hex())]);
+            }
             w.close("a:solidFill");
         }
         Paint::Accent(n, tint) => {
@@ -743,7 +764,13 @@ pub fn data_xml(spec: &SmartArtSpec, drawing_rel: &str) -> String {
         let (node, cxn, par, sib) = item_ids(i);
         w.open("dgm:pt", &[("modelId", &node)]);
         w.empty("dgm:prSet", &[]);
-        w.empty("dgm:spPr", &[]);
+        if let Some(color) = it.color {
+            w.open("dgm:spPr", &[]);
+            paint(&mut w, Paint::Custom(color), None);
+            w.close("dgm:spPr");
+        } else {
+            w.empty("dgm:spPr", &[]);
+        }
         w.open("dgm:t", &[]);
         w.empty("a:bodyPr", &[]);
         w.empty("a:lstStyle", &[]);
@@ -1032,7 +1059,13 @@ pub(crate) fn spec_of(data: &El) -> Option<SmartArtSpec> {
         .zip(&levels)
         .map(|(p, l)| {
             let text: String = p.child("dgm:t")?.child("a:p")?.children("a:r").filter_map(|r| r.child("a:t")).map(|t| t.text()).collect();
-            Some(SmartArtItem { text, level: (*l)? })
+            let color = p
+                .child("dgm:spPr")
+                .and_then(|sp| sp.child("a:solidFill"))
+                .and_then(|fill| fill.child("a:srgbClr"))
+                .and_then(|color| color.attr("val"))
+                .and_then(doc4me_doc::Rgb::parse);
+            Some(SmartArtItem { text, level: (*l)?, color })
         })
         .collect::<Option<Vec<_>>>()?;
     let spec = SmartArtSpec { layout, items, colors }.sanitized();
@@ -1106,6 +1139,14 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn custom_item_color_is_rendered_and_round_trips() {
+        let mut spec = SmartArtSpec::sample(SmartArtLayout::Process);
+        spec.items[0].color = Some(doc4me_doc::Rgb(0x21, 0x43, 0x65));
+        assert!(drawing_xml(&spec, 400.0, 250.0).contains("214365"));
+        assert_eq!(spec_of(&parse(&data_xml(&spec, "rId9"))), Some(spec));
     }
 
     #[test]

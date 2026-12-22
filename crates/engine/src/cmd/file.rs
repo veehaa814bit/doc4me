@@ -54,17 +54,23 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("file.encrypt", "Encrypt with Password", "File › Info › Protect Document", encrypt)
             .params(r#"{"password": string (Word documents are saved encrypted with it) | null or "" (saved unencrypted)}"#)
             .pure(),
+        CommandSpec::new("file.strictReport", "Strict Export Report", "File › Export", strict_report)
+            .params(r#"{"page"?: n (1-based), "markup"?: bool} — reports missing glyphs and unreadable pictures"#)
+            .pure(),
         CommandSpec::new("file.exportPdf", "Export PDF", "File › Export", |s, v| {
             let path = p::req_str(v, "path")?;
             let path = if path.to_ascii_lowercase().ends_with(".pdf") { path.to_string() } else { format!("{path}.pdf") };
             let opts = export_options(s, v);
+            if p::bool(v, "strict") == Some(true) {
+                require_strict(s, opts, None)?;
+            }
             crate::io::save_path_with(std::path::Path::new(&path), &s.doc, None, &opts).map_err(CmdError::Failed)?;
             Ok(json!({"path": path, "markup": opts.markup}))
         })
-        .params(r#"{"path": string, "markup"?: bool (Print Markup: tracked changes marked up and each page scaled down beside the comments in balloons; default file.printMarkup)}"#)
+        .params(r#"{"path": string, "strict"?: bool, "markup"?: bool (Print Markup: tracked changes marked up and each page scaled down beside the comments in balloons; default file.printMarkup)}"#)
         .pure(),
         CommandSpec::new("file.exportPng", "Export Page as PNG", "File › Export", export_png)
-            .params(r#"{"path": string, "page"?: n (1-based), "scale"?: px per pt, "markup"?: bool (the page with its comments in balloons beside it; default file.printMarkup)}"#)
+            .params(r#"{"path": string, "page"?: n (1-based), "scale"?: px per pt, "strict"?: bool, "markup"?: bool (the page with its comments in balloons beside it; default file.printMarkup)}"#)
             .pure(),
         CommandSpec::new("file.exportJpeg", "Export Page as JPEG", "File › Export", export_jpeg)
             .params(
@@ -263,7 +269,9 @@ fn new(s: &mut Session, v: &Value) -> CmdResult {
         _ => {
             // A blank document is written in the editing language (the templates' text is English).
             let mut d = s.blank_document();
-            if s.prefs.default_language.is_none() && let Some(lang) = &s.editing_lang {
+            if s.prefs.default_language.is_none()
+                && let Some(lang) = &s.editing_lang
+            {
                 std::sync::Arc::make_mut(&mut d.styles).default_chr.lang = Some(lang.clone());
             }
             // Options › Advanced › Bidirectional text › Default direction: right to left.
@@ -797,6 +805,86 @@ pub fn export_options(s: &Session, v: &Value) -> crate::io::ExportOptions {
     crate::io::ExportOptions { markup, comments: markup && s.prefs.markup.comments }
 }
 
+fn strict_report(s: &mut Session, v: &Value) -> CmdResult {
+    let page = p::u64(v, "page").map(p::page_index);
+    Ok(export_diagnostics(s, export_options(s, v), page)?.1)
+}
+
+fn require_strict(s: &Session, options: crate::io::ExportOptions, page: Option<usize>) -> Result<(), CmdError> {
+    let (passed, report) = export_diagnostics(s, options, page)?;
+    if passed { Ok(()) } else { Err(CmdError::Failed(format!("strict export: {report}"))) }
+}
+
+fn export_diagnostics(s: &Session, options: crate::io::ExportOptions, page: Option<usize>) -> Result<(bool, Value), CmdError> {
+    use doc4me_layout::display::{DisplayOptions, Draw, page_display};
+    use std::collections::BTreeMap;
+    let pdf = page.is_none();
+    let (output, pdf_layout);
+    let raster_layout;
+    let (doc, layout) = if pdf {
+        let opts = doc4me_pdf::PdfOptions { include_markup: options.markup, comments: options.comments, ..Default::default() };
+        (output, pdf_layout) = doc4me_pdf::prepare_export(&s.doc, &opts);
+        (&output, &pdf_layout)
+    } else {
+        raster_layout = s.export_layout_with(options.markup);
+        (&s.doc, raster_layout.as_ref())
+    };
+    let pages = match page {
+        Some(n) => std::slice::from_ref(layout.pages.get(n).ok_or_else(|| CmdError::Params(format!("no page {}", n.saturating_add(1))))?),
+        None => layout.pages.as_slice(),
+    };
+    let display =
+        if page.is_some() { DisplayOptions::default() } else { DisplayOptions { markup: options.markup, dim_header: false, ..Default::default() } };
+    let mut glyphs = BTreeMap::<char, u64>::new();
+    let mut pictures = BTreeMap::<String, Option<&str>>::new();
+    let mut unidentified = 0u64;
+    for page in pages {
+        let mut pending = page_display(doc, page, &display);
+        while let Some(draw) = pending.pop() {
+            match draw {
+                Draw::Figure { draws, .. } => pending.extend(draws),
+                Draw::Glyphs { glyphs: drawn, text, ranges, alpha, .. } if alpha > 0.0 => {
+                    for (i, _) in drawn.iter().enumerate().filter(|(_, (id, _, _))| *id == 0 || (pdf && *id > u32::from(u16::MAX))) {
+                        if let Some(chars) = ranges.get(i).and_then(|range| text.get(range.clone())).filter(|text| !text.is_empty()) {
+                            for ch in chars.chars() {
+                                *glyphs.entry(ch).or_default() += 1;
+                            }
+                        } else {
+                            unidentified += 1;
+                        }
+                    }
+                }
+                Draw::Image { media, .. } => {
+                    pictures.entry(media.clone()).or_insert_with(|| {
+                        if !doc.media.contains_key(&media) {
+                            return Some("missing");
+                        }
+                        let decodes = if pdf { doc4me_pdf::can_embed_picture(doc, &media) } else { doc4me_render::can_render_picture(doc, &media) };
+                        (!decodes).then_some("undecodable")
+                    });
+                }
+                _ => {}
+            }
+        }
+    }
+    let missing_pictures = pictures.iter().filter_map(|(key, reason)| reason.map(|reason| (key, reason))).collect::<Vec<_>>();
+    let passed = glyphs.is_empty() && missing_pictures.is_empty() && unidentified == 0;
+    let cap = 256;
+    Ok((
+        passed,
+        json!({
+            "schema": 1,
+            "strict": if passed { "passed" } else { "failed" },
+            "missing_glyphs": glyphs.iter().take(cap).map(|(ch, count)| json!({"cp": format!("U+{:04X}", *ch as u32), "count": count})).collect::<Vec<_>>(),
+            "missing_pictures": missing_pictures.iter().take(cap).map(|(key, reason)| json!({"part": key, "reason": reason})).collect::<Vec<_>>(),
+            "total_missing_glyphs": glyphs.len(),
+            "total_missing_pictures": missing_pictures.len(),
+            "unidentified_glyphs": unidentified,
+            "truncated": glyphs.len() > cap || missing_pictures.len() > cap
+        }),
+    ))
+}
+
 fn export_png(s: &mut Session, v: &Value) -> CmdResult {
     // Only `.png` paths, so automation can't replace other files with page images
     // (WordCraft #3696).
@@ -819,7 +907,11 @@ fn export_page(s: &mut Session, v: &Value, jpeg: Option<u8>) -> CmdResult {
     let path = if jpeg.is_some() && !lower.ends_with(".jpg") && !lower.ends_with(".jpeg") { format!("{path}.jpg") } else { path.to_string() };
     let page = crate::p::page_index(p::u64(v, "page").unwrap_or(1));
     let scale = p::f32(v, "scale").unwrap_or(2.0).clamp(0.1, 8.0);
-    let l = s.export_layout_with(export_options(s, v).markup);
+    let options = export_options(s, v);
+    if p::bool(v, "strict") == Some(true) {
+        require_strict(s, options, Some(page))?;
+    }
+    let l = s.export_layout_with(options.markup);
     let pg = l.pages.get(page).ok_or_else(|| CmdError::Params(format!("no page {}", page + 1)))?;
     let img = doc4me_render::render_page(&s.doc, pg, scale, &Default::default());
     let (bytes, format) = match jpeg {
@@ -1059,5 +1151,29 @@ mod font_substitution_tests {
         let InlineObject::Equation { math, .. } = &equation_para.objects[0] else { panic!("saved equation is retained") };
         let MNode::Run(run) = &math.nodes[0] else { panic!("saved equation run is retained") };
         assert_eq!(run.font.as_deref(), Some("Source Sans 3"), "the converted font survives DOCX round-trip");
+    }
+    #[test]
+    fn pdf_strict_report_uses_the_pdf_image_decoder_without_editing_the_document() {
+        use doc4me_doc::para::InlineObject;
+        let mut doc = Document::new();
+        let at = doc.start_of(StoryRef::Body);
+        let media = doc.add_media(b"corrupt PNG".to_vec(), "png");
+        let image = InlineObject::Image {
+            media: media.clone(),
+            w: 36.0,
+            h: 36.0,
+            alt: String::new(),
+            float: Default::default(),
+            crop: [0.0; 4],
+            ole: None,
+            video: None,
+        };
+        doc.insert_object(&at, image, &Default::default()).unwrap();
+        let mut session = Session::new(doc.clone());
+        let report = session.run("file.strictReport", &json!({"markup": false})).unwrap();
+        assert_eq!(report["strict"], "failed");
+        assert_eq!(report["missing_pictures"][0], json!({"part": media, "reason": "undecodable"}));
+        assert_eq!(session.doc, doc);
+        assert!(!session.dirty);
     }
 }

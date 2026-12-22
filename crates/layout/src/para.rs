@@ -824,7 +824,13 @@ impl<'a> Builder<'a> {
             (None, Some(line)) => (line, 1.0),
             (None, None) => (doc4me_fonts::word::line_metrics(&face), size as f64 / face.upem.max(1.0)),
         };
-        let (ascent, descent) = ((a * k) as f32, (d * k) as f32);
+        let (mut ascent, mut descent) = ((a * k) as f32, (d * k) as f32);
+        use doc4me_doc::props::EmphasisMark as E;
+        match rc.emphasis {
+            E::None => {}
+            E::UnderDot => descent = descent.max(size * 0.42),
+            _ => ascent = ascent.max(size * 1.33),
+        }
         // The display list reads every run's format (link target, strike kind, underline colour,
         // baseline shift…) from its StyleRun, so runs share one only when their formats are equal.
         // Keyed by a hash of the commonly varying fields (no allocation: this runs for every shaped

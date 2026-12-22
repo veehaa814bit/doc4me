@@ -1,0 +1,47 @@
+# English command label, followed by existing localized terms, separated by tabs.
+# Used for compact command captions where a dedicated translation is unavailable.
+Accept and Move to Next	Accept	Next Change
+Close Document	Document	Close
+Convert Indents to Spaces	Convert	Indent	Spaces
+Convert Line Breaks to Paragraphs	Convert	Line Break	Paragraphs
+Convert Spaces to Indentation	Convert	Spaces	Indent
+Delete Around Caret in Equation	Delete in Equation	Around
+Delete Blank Paragraphs	Delete	Blank	Paragraphs
+Delete Previous Sentence	Delete	Previous Sentence
+Emphasis Mark	Emphasis	Mark
+First Record	Merge records	First
+Fit One Page	Fit	One Page
+Format Shape Pane	Format Shape	Object Pane
+Full Screen View	View	Full Screen
+Go to Record	Go To	Merge Record #
+Insert Blank Paragraphs Between	Insert	Blank	Paragraphs	Between
+Insert Spike	Paste Spike
+Insert Tab Character	Insert	Tab Character
+Install Language Pack	Language	Add
+Item Color	Selection	Color
+Language Packs	Language	Proofing
+Last Record	Merge records	Last
+Multilevel List Library	Multilevel List	Gallery
+New Documents Based on This Template	New from Template	Set as Default
+Paragraph Tools	Paragraph	Tools
+Paste as Nested Table	Paste	Table	Inside
+Personal Templates	Templates	Personalize
+Reject and Move to Next	Reject	Next Change
+Remove Extra Spaces	Remove	Extra space
+Remove Language Pack	Language	Remove
+Remove Leading Spaces	Remove	Space before	Paragraph
+Remove Line Breaks	Remove	Line Break
+Reset Default Formatting	Formatting	Restore Defaults
+Save Embedded File As	Object	Save As
+Scale Font Sizes	Font Size	Scale
+Screen Paper Color	Display	Page Color
+Screen Text Smoothing	Display	Text	Soft Edges
+Select Canvas Member	Select	Canvas Member
+Separate Paragraphs	Split	Paragraphs
+Set as Default (Font)	Font	Set as Default
+Set as Default (Page Setup)	Page Setup	Set as Default
+Set as Default (Paragraph)	Paragraph	Set as Default
+Set as Default Language	Language	Set as Default
+Strict Export Report	Export	Report
+Styles Pane Position	Styles Pane	Position
+Underline Color	Underline color

@@ -159,7 +159,7 @@ pub fn specs() -> Vec<CommandSpec> {
         })
         .pure(),
         CommandSpec::new("mailings.finish", "Finish & Merge", "Mailings › Finish", finish)
-            .params(r#"{"path"?: string (save the merged document), "from"?: n, "to"?: n, "current"?: bool (only the record Preview Results shows), "blankLines"?: bool (default false: a paragraph whose merge fields came out empty, with nothing else in it, is left out — Word's "Don't print blank lines when data fields are empty")}"#)
+            .params(r#"{"path"?: string (save the merged document), "from"?: n, "to"?: n, "records"?: "all|current", "current"?: bool (only the record Preview Results shows), "blankLines"?: bool (default false: a paragraph whose merge fields came out empty, with nothing else in it, is left out — Word's "Don't print blank lines when data fields are empty")}"#)
             .key(super::non_mac("Alt+Shift+N"))
             .when(has_recipients),
         // Word's Merge to Printer (Alt+Shift+M): the merged letters, then the Print page. Doc4Me
@@ -182,8 +182,7 @@ pub fn specs() -> Vec<CommandSpec> {
             s.push_ui_request(json!({"open": "print"}));
             Ok(r)
         })
-        .params(r#"{"from"?: n, "to"?: n, "current"?: bool, "blankLines"?: bool} — merge and open Print"#)
-        .key(super::non_mac("Alt+Shift+M"))
+        .params(r#"{"from"?: n, "to"?: n, "records"?: "all|current", "current"?: bool, "blankLines"?: bool} — merge and open Print"#)
         .when(has_recipients),
         CommandSpec::new("mailings.query", "Filter and Sort", "Mailings › Edit Recipient List", query)
             .params(r#"{"filter"?: [{"field": name, "op": "eq|ne|lt|gt|le|ge|blank|notBlank|contains|notContains", "value"?: string, "or"?: bool (joined to the rule before by Or; And binds first)}], "sort"?: [{"field": name, "descending"?: bool}], "clear"?: true} → {"records", "of", "query"}: the records the merge uses and their order (numbers compare as numbers, text without regard to case); no parameters returns the query in effect"#)
@@ -1043,7 +1042,13 @@ const MAX_MERGED_BLOCKS: usize = 200_000;
 /// header/footer copies.
 fn finish(s: &mut Session, v: &Value) -> CmdResult {
     let n = s.merge.rows.len();
-    let (from, to) = if p::bool(v, "current") == Some(true) {
+    let current = match p::str(v, "records") {
+        Some("current") => true,
+        Some("all") => false,
+        Some(_) => return Err(CmdError::Params("`records` must be all or current".into())),
+        None => p::bool(v, "current") == Some(true),
+    };
+    let (from, to) = if current {
         // Merge the current record: the one Preview Results shows.
         let r = s.merge.record.min(n.saturating_sub(1));
         (r, (r + 1).min(n))

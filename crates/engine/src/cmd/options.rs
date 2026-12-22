@@ -115,7 +115,9 @@ fn file_locations(s: &mut Session, v: &Value) -> CmdResult {
     if opened {
         s.push_ui_request(json!({"open": "options", "pane": "advanced"}));
     }
-    Ok(json!({"documents": s.prefs.documents_dir, "pictures": s.prefs.pictures_dir, "userTemplates": s.prefs.user_templates_folder, "opened": opened}))
+    Ok(
+        json!({"documents": s.prefs.documents_dir, "pictures": s.prefs.pictures_dir, "userTemplates": s.prefs.user_templates_folder, "opened": opened}),
+    )
 }
 
 /// Word's bidirectional (complex scripts) options: Cursor movement and Default direction.
@@ -254,8 +256,7 @@ fn options(s: &mut Session, v: &Value) -> CmdResult {
         Some(Value::Null) => Some(None),
         Some(Value::String(lang)) if lang.trim().is_empty() || lang.trim().eq_ignore_ascii_case("auto") => Some(None),
         Some(Value::String(lang)) => Some(Some(
-            doc4me_proof::lang::normalize_tag(lang)
-                .ok_or_else(|| CmdError::Params("`defaultLanguage` must be a BCP 47 tag or auto".into()))?,
+            doc4me_proof::lang::normalize_tag(lang).ok_or_else(|| CmdError::Params("`defaultLanguage` must be a BCP 47 tag or auto".into()))?,
         )),
         Some(_) => return Err(CmdError::Params("`defaultLanguage` must be a BCP 47 tag or auto".into())),
     };

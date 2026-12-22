@@ -31,6 +31,7 @@ File|Backstage|Check Accessibility|file.accessibility
 File|Backstage|Check Compatibility|file.compatibility
 File|Backstage|Version History|file.versions
 File|Backstage|Recover Unsaved|file.recover
+File|Export|Strict Export Report|file.strictReport
 File|Backstage|New from Template|file.newFromTemplate
 File|Backstage|Save as Template|file.saveTemplate
 Quick Access|Toolbar|Undo|edit.undo
@@ -58,6 +59,7 @@ Home|Font|Clear All Formatting|format.clear
 Home|Font|Bold|format.bold
 Home|Font|Italic|format.italic
 Home|Font|Underline|format.underline
+Home|Font|Emphasis Mark|format.emphasisMark
 Home|Font|Underline Color|format.underlineColor
 Home|Font|Double Underline|format.doubleUnderline
 Home|Font|Strikethrough|format.strikethrough
@@ -246,6 +248,7 @@ Layout|Page Setup|Breaks|layout.break
 Layout|Page Setup|Line Numbers|layout.lineNumbers
 Layout|Page Setup|Hyphenation|layout.hyphenation
 Layout|Page Setup|Page Setup Dialog|layout.pageSetup
+Layout|Page Setup|Fit One Page|layout.fitOnePage
 Layout|Page Setup|Set as Default|layout.setDefault
 Layout|Page Setup|Vertical Alignment|layout.verticalAlign
 Layout|Page Setup|Document Grid|layout.documentGrid
@@ -368,6 +371,8 @@ View|Zoom|Multiple Pages|view.multiplePages
 View|Zoom|Page Width|view.pageWidth
 View|Zoom|Zoom In|view.zoomIn
 View|Zoom|Zoom Out|view.zoomOut
+View|Display|Screen Paper Color|view.paperColor
+View|Display|Screen Text Smoothing|view.textSmoothing
 View|Dark Mode|Switch Modes|view.darkMode
 View|Window|New Window|view.newWindow
 View|Window|Arrange All|view.arrangeAll
@@ -491,6 +496,7 @@ SmartArt Design|Create Graphic|Promote|smartArt.promote
 SmartArt Design|Create Graphic|Demote|smartArt.demote
 SmartArt Design|Create Graphic|Text Pane|smartArt.textPane
 SmartArt Design|Layouts|Layouts|smartArt.layout
+SmartArt Design|SmartArt Styles|Item Color|smartArt.itemColor
 SmartArt Design|SmartArt Styles|Change Colors|smartArt.colors
 SmartArt Design|Reset|Reset Graphic|smartArt.reset
 Chart Design|Type|Change Chart Type|chart.type

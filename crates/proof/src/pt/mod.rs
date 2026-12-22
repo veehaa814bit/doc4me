@@ -23,7 +23,7 @@ pub use suggest::suggest;
 static DICT: RwLock<Option<Arc<AffixDict>>> = RwLock::new(None);
 
 /// File names of a Portuguese Hunspell dictionary.
-const NAMES: &[&str] = &["pt_BR", "pt-BR", "pt"];
+pub(crate) const NAMES: &[&str] = &["pt_BR", "pt-BR", "pt"];
 
 /// The Portuguese dictionary: the installed Hunspell `pt_BR` (read on first use), one given with
 /// [`install_dictionary`], or an empty one when none is available (Portuguese spelling is off

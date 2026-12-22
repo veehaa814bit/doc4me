@@ -227,6 +227,7 @@ impl PropCtx {
                 "w:outline" => c.outline = Some(on_off(k)),
                 "w:shadow" => c.shadow = Some(on_off(k)),
                 "w:emboss" => c.emboss = Some(on_off(k)),
+                "w:em" => c.emphasis = k.attr("w:val").map(doc4me_doc::props::EmphasisMark::from_ooxml),
                 "w:imprint" => c.engrave = Some(on_off(k)),
                 "w:noProof" => c.no_proof = Some(on_off(k)),
                 "w:vanish" => c.hidden = Some(on_off(k)),

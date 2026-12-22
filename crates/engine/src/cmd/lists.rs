@@ -42,12 +42,28 @@ fn preset_levels(preset: &str) -> Option<Vec<Level>> {
                     1 => (F::DecimalZero, "Section %1.%2".to_string(), 0.0),
                     _ => {
                         let f = [F::LowerLetter, F::LowerRoman, F::Decimal, F::LowerLetter, F::LowerRoman, F::LowerLetter, F::LowerRoman];
-                        let t = if i < 4 { format!("(%{n})") } else if i < 7 { format!("%{n})") } else { format!("%{n}.") };
+                        let t = if i < 4 {
+                            format!("(%{n})")
+                        } else if i < 7 {
+                            format!("%{n})")
+                        } else {
+                            format!("%{n}.")
+                        };
                         (f.get(i - 2).copied().unwrap_or(F::Decimal), t, 36.0 + 7.2 * (i - 2) as f32)
                     }
                 },
                 "outlineHeadings" => {
-                    let f = [F::UpperRoman, F::UpperLetter, F::Decimal, F::LowerLetter, F::Decimal, F::LowerLetter, F::LowerRoman, F::LowerLetter, F::LowerRoman];
+                    let f = [
+                        F::UpperRoman,
+                        F::UpperLetter,
+                        F::Decimal,
+                        F::LowerLetter,
+                        F::Decimal,
+                        F::LowerLetter,
+                        F::LowerRoman,
+                        F::LowerLetter,
+                        F::LowerRoman,
+                    ];
                     let t = match i {
                         0..=2 => format!("%{n}."),
                         3 => format!("%{n})"),
@@ -69,13 +85,24 @@ fn preset(s: &mut Session, v: &Value) -> CmdResult {
     let levels = preset_levels(id).ok_or_else(|| CmdError::Params("`preset` must be headings, article, outlineHeadings or chapter".into()))?;
     let levels: Vec<Value> = levels.iter().map(level_json).collect();
     let created = define(s, &json!({"levels": levels, "apply": false, "name": id}))?;
-    let num = created.get("num").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()).ok_or_else(|| CmdError::Failed("the multilevel list could not be created".into()))?;
+    let num = created
+        .get("num")
+        .and_then(Value::as_u64)
+        .and_then(|n| u32::try_from(n).ok())
+        .ok_or_else(|| CmdError::Failed("the multilevel list could not be created".into()))?;
     let linked: Vec<String> = (1..=LEVELS).map(|i| format!("Heading{i}")).filter(|id| s.doc.styles.get(id).is_some()).collect();
     super::para::fmt(s, &|pp| {
         if !pp.style.as_ref().is_some_and(|style| linked.contains(style)) {
             pp.style = linked.first().cloned();
         }
-        let level = pp.style.as_deref().and_then(|style| style.strip_prefix("Heading")).and_then(|n| n.parse::<u8>().ok()).unwrap_or(1).saturating_sub(1).min(8);
+        let level = pp
+            .style
+            .as_deref()
+            .and_then(|style| style.strip_prefix("Heading"))
+            .and_then(|n| n.parse::<u8>().ok())
+            .unwrap_or(1)
+            .saturating_sub(1)
+            .min(8);
         pp.numbering = Some(NumRef { num, level });
         pp.indent_left = None;
         pp.indent_first = None;

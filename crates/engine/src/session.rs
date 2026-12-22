@@ -95,6 +95,8 @@ pub struct ViewState {
     pub mode: ViewMode,
     pub read_mode: bool,
     pub focus_mode: bool,
+    #[serde(default)]
+    pub full_screen_view: bool,
     pub marks: bool,
     pub ruler: bool,
     /// View › Show › Gridlines: the drawing grid over the page's text area (on screen only).
@@ -107,6 +109,8 @@ pub struct ViewState {
     pub table_gridlines: bool,
     pub nav_pane: bool,
     pub styles_pane: bool,
+    #[serde(default)]
+    pub styles_pane_dock: Option<String>,
     /// View › Show › Formatting Pane (session UI preference).
     #[serde(default)]
     pub format_pane: bool,
@@ -219,6 +223,7 @@ impl Default for ViewState {
             mode: ViewMode::Print,
             read_mode: false,
             focus_mode: false,
+            full_screen_view: false,
             marks: false,
             ruler: true,
             gridlines: false,
@@ -226,6 +231,7 @@ impl Default for ViewState {
             table_gridlines: true,
             nav_pane: false,
             styles_pane: false,
+            styles_pane_dock: None,
             format_pane: false,
             table_pane: false,
             object_pane: false,
@@ -298,6 +304,7 @@ pub struct FindState {
 struct Undo {
     label: String,
     doc: Document,
+    fit_budget: (f32, f32),
     sel: Selection,
     table_selection: Option<Arc<TableSelection>>,
     /// Formatting waiting at the caret (Bold with nothing selected), so Undo takes it back too.
@@ -310,6 +317,7 @@ struct Undo {
 /// [`Session::edit_snapshot`].
 pub struct EditSnapshot {
     doc: Document,
+    fit_budget: (f32, f32),
     sel: Selection,
     table_selection: Option<Arc<TableSelection>>,
     history_len: usize,
@@ -349,7 +357,10 @@ pub const MAX_UI_REQUESTS: usize = 64;
 /// An editing session.
 pub struct Session {
     pub doc: Document,
+    /// Font reduction in points and spacing factor from Fit One Page in this session.
+    pub(crate) fit_budget: (f32, f32),
     pub sel: Selection,
+    pub member: Option<crate::cmd::canvas::CanvasMember>,
     pub view: ViewState,
     /// Session-only Editing menu mode that refuses document edits without changing protection.
     pub view_only: bool,
@@ -596,6 +607,9 @@ pub struct Prefs {
     pub default_even_odd_headers: Option<bool>,
     /// Proofing language to use in new blank documents.
     pub default_language: Option<String>,
+    pub screen_paper: Option<String>,
+    pub screen_text_smoothing: Option<String>,
+    pub proof_packs: std::collections::BTreeMap<String, String>,
 }
 
 pub const MAX_DEFAULT_FONT_CHARS: usize = 255;
@@ -667,6 +681,9 @@ impl Default for Prefs {
             default_mirror_margins: None,
             default_even_odd_headers: None,
             default_language: None,
+            screen_paper: None,
+            screen_text_smoothing: None,
+            proof_packs: Default::default(),
         }
     }
 }
@@ -733,7 +750,9 @@ impl Session {
         let bib_style = doc_bib_style(&doc);
         Session {
             doc,
+            fit_budget: (0.0, 1.0),
             sel: Selection::caret(start),
+            member: None,
             view: ViewState::default(),
             view_only: false,
             pending: None,
@@ -1127,6 +1146,7 @@ impl Session {
         self.history.push(Arc::new(Undo {
             label: label.to_string(),
             doc: self.doc.clone(),
+            fit_budget: self.fit_budget,
             sel: self.sel.clone(),
             table_selection: self.table_selection.clone(),
             pending: self.pending.clone(),
@@ -1140,7 +1160,14 @@ impl Session {
     /// Record `doc`/`sel` as their own undo step after the fact and close the typing group, so
     /// Undo right after an automatic change (AutoFormat, AutoCorrect) reverts only that change.
     pub fn push_undo(&mut self, label: &str, doc: Document, sel: Selection) {
-        self.history.push(Arc::new(Undo { label: label.to_string(), doc, sel, table_selection: None, pending: self.pending.clone() }));
+        self.history.push(Arc::new(Undo {
+            label: label.to_string(),
+            doc,
+            fit_budget: self.fit_budget,
+            sel,
+            table_selection: None,
+            pending: self.pending.clone(),
+        }));
         if self.history.len() > MAX_UNDO {
             self.history.remove(0);
             self.undo_evicted += 1;
@@ -1211,6 +1238,7 @@ impl Session {
         let cur = Undo {
             label: u.label.clone(),
             doc: std::mem::replace(&mut self.doc, u.doc),
+            fit_budget: std::mem::replace(&mut self.fit_budget, u.fit_budget),
             sel: std::mem::replace(&mut self.sel, u.sel),
             table_selection: std::mem::replace(&mut self.table_selection, u.table_selection),
             pending: std::mem::replace(&mut self.pending, u.pending),
@@ -1230,6 +1258,7 @@ impl Session {
         let cur = Undo {
             label: u.label.clone(),
             doc: std::mem::replace(&mut self.doc, u.doc),
+            fit_budget: std::mem::replace(&mut self.fit_budget, u.fit_budget),
             sel: std::mem::replace(&mut self.sel, u.sel),
             table_selection: std::mem::replace(&mut self.table_selection, u.table_selection),
             pending: std::mem::replace(&mut self.pending, u.pending),
@@ -1247,6 +1276,8 @@ impl Session {
 
     /// Replace the document (open/new).
     pub fn set_document(&mut self, doc: Document) {
+        self.fit_budget = (0.0, 1.0);
+        self.member = None;
         self.document_id = self.document_id.wrapping_add(1);
         self.bib_style = doc_bib_style(&doc);
         self.doc = doc;
@@ -1291,7 +1322,9 @@ impl Session {
     pub fn edit_snapshot(&self) -> EditSnapshot {
         let Session {
             doc,
+            fit_budget,
             sel,
+            member: _,
             view: _,
             view_only: _,
             pending: _,
@@ -1370,6 +1403,7 @@ impl Session {
         let head = if history.len() + SNAPSHOT_HEAD > MAX_UNDO { history.iter().take(SNAPSHOT_HEAD).cloned().collect() } else { Vec::new() };
         EditSnapshot {
             doc: doc.clone(),
+            fit_budget: *fit_budget,
             sel: sel.clone(),
             table_selection: table_selection.clone(),
             history_len: history.len(),
@@ -1386,7 +1420,7 @@ impl Session {
     /// selection or undo/redo (undo steps the limit pushed out meanwhile come back). The layout
     /// is recomputed.
     pub fn restore(&mut self, snap: EditSnapshot) {
-        let EditSnapshot { doc, sel, table_selection, history_len, evicted, head, redo, typing_open, join_next, dirty } = snap;
+        let EditSnapshot { doc, fit_budget, sel, table_selection, history_len, evicted, head, redo, typing_open, join_next, dirty } = snap;
         let gone = usize::try_from(self.undo_evicted.saturating_sub(evicted)).unwrap_or(usize::MAX);
         if gone > 0 {
             let back = gone.min(head.len());
@@ -1394,6 +1428,7 @@ impl Session {
         }
         self.undo_evicted = evicted;
         self.doc = doc;
+        self.fit_budget = fit_budget;
         self.sel = sel;
         self.also_selected.clear();
         self.table_selection = table_selection;
@@ -1501,6 +1536,7 @@ impl Session {
                 self.undo_evicted,
                 self.column.clone(),
                 self.table_selection.clone(),
+                self.fit_budget,
             ))
         } else {
             None
@@ -1542,8 +1578,13 @@ impl Session {
         // Equations build up with the user's recognized function names.
         let functions = if id.starts_with("equation.") || id.starts_with("insert.") { self.prefs.math_functions.clone() } else { None };
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            doc4me_doc::math_linear::with_functions(functions.as_deref(), || crate::cmd::column::dispatch(self, id, mutates, run, params))
+            doc4me_doc::math_linear::with_functions(functions.as_deref(), || {
+                crate::cmd::canvas::member_command(self, id).unwrap_or_else(|| crate::cmd::column::dispatch(self, id, mutates, run, params))
+            })
         }));
+        if self.sel != sel_before || matches!(id, "edit.undo" | "edit.redo") {
+            self.member = None;
+        }
         let only_read = std::mem::take(&mut self.only_read);
         let mut result = match result {
             Ok(r) => r,
@@ -1612,7 +1653,8 @@ impl Session {
                 }
             }
             Err(e) => {
-                if let Some((d, s, h, r, t, ev, c, table)) = before_doc {
+                if let Some((d, s, h, r, t, ev, c, table, fit_budget)) = before_doc {
+                    self.fit_budget = fit_budget;
                     self.doc = d;
                     self.sel = s;
                     self.history = h;

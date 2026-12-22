@@ -35,7 +35,7 @@ pub use suggest::suggest;
 static DICT: RwLock<Option<Arc<AffixDict>>> = RwLock::new(None);
 
 /// File names of a Russian Hunspell dictionary.
-const NAMES: &[&str] = &["ru_RU", "ru-RU", "ru"];
+pub(crate) const NAMES: &[&str] = &["ru_RU", "ru-RU", "ru"];
 
 /// The Russian dictionary: the installed Hunspell `ru_RU` (read on first use), one given with
 /// [`install_dictionary`], or an empty one when none is available (Russian spelling is off then;

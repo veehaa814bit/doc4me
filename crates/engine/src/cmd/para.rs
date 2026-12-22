@@ -8,7 +8,10 @@ use doc4me_doc::{Block, CharProps, Pos};
 use serde_json::{Value, json};
 
 mod tools;
-use tools::{blank_between, convert_breaks, indent_to_spaces, remove_blank, remove_extra_spaces, remove_line_breaks, separate_paragraphs, spaces_to_indent, trim_leading};
+use tools::{
+    blank_between, convert_breaks, indent_to_spaces, remove_blank, remove_extra_spaces, remove_line_breaks, separate_paragraphs, spaces_to_indent,
+    trim_leading,
+};
 
 use super::sel_result;
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};

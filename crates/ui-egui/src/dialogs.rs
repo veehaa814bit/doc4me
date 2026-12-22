@@ -3351,7 +3351,17 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                             || crate::i18n::lowercase(&crate::i18n::location(c.location)).contains(&localized_q))
                 })
                 .collect();
-            // Keep common Insert actions visible when a new symbol command matches the same path.
+            // Keep an exact command ID and common Insert actions above broad matches on the
+            // Insert location, even when additional commands are registered.
+            hits.sort_by_key(|c| {
+                if c.id.eq_ignore_ascii_case(&q) {
+                    0
+                } else if q == "insert" && matches!(c.id, "insert.table" | "insert.picture" | "insert.shape") {
+                    1
+                } else {
+                    2
+                }
+            });
             hits.truncate(15);
             let mut close = false;
             for c in hits {

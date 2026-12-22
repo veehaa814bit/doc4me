@@ -30,6 +30,8 @@ pub fn specs() -> Vec<CommandSpec> {
             Ok(json!({"on": s.doc.settings.book_fold, "sheets": s.doc.settings.book_fold_sheets}))
         })
         .params(r#"{"on"?: bool, "sheets"?: 0-15 (0 = all sheets)}"#),
+        CommandSpec::new("layout.fitOnePage", "Fit One Page", "Layout › Page Setup", fit_one_page)
+            .params(r#"{"maxDeltaPt"?: points (0–3), "stepPt"?: points (0.25–1), "adjustSpacing"?: bool} — reduce the print page count by one"#),
         CommandSpec::new("layout.size", "Size", "Layout › Page Setup", size).params(r#"{"name"?: "Letter|Legal|A4|…", "width"?: pt, "height"?: pt}"#),
         CommandSpec::new("layout.columns", "Columns", "Layout › Page Setup", columns)
             .params(
@@ -603,8 +605,122 @@ fn shifted_by_split(p: &Pos, at: &Pos, new: &Pos) -> Pos {
     q
 }
 
+fn fit_one_page(s: &mut Session, v: &Value) -> CmdResult {
+    use doc4me_layout::{LayoutCache, LayoutOptions, layout};
+    if s.doc.settings.protect_formatting {
+        return Err(CmdError::Disabled("Fit One Page is unavailable when formatting is restricted".into()));
+    }
+    if s.doc.settings.track_changes {
+        return Err(CmdError::Disabled("Fit One Page is unavailable while tracking changes".into()));
+    }
+    let max = p::f32(v, "maxDeltaPt").unwrap_or(2.0);
+    let step = p::f32(v, "stepPt").unwrap_or(0.5);
+    if !(0.0..=3.0).contains(&max) || !(0.25..=1.0).contains(&step) {
+        return Err(CmdError::Params("maxDeltaPt must be 0–3 and stepPt 0.25–1".into()));
+    }
+    let spacing = p::bool(v, "adjustSpacing").unwrap_or(true);
+    let mut paths = Vec::new();
+    for story in s.doc.counted_stories() {
+        for path in s.doc.para_paths(story) {
+            if paths.len() >= 10_000 {
+                return Err(CmdError::Failed("this document has too many paragraphs to fit in one operation".into()));
+            }
+            if story == StoryRef::Body
+                && s.doc.para(story, &path).is_some_and(|para| {
+                    para.text.contains(doc4me_doc::para::PAGE_BREAK)
+                        || s.doc.styles.resolve_para(&para.props).page_break_before
+                        || para.section.as_ref().is_some_and(|section| section.start != SectionStart::Continuous)
+                })
+            {
+                return Err(CmdError::Failed("explicit page or section breaks prevent fitting".into()));
+            }
+            paths.push((story, path));
+        }
+    }
+    let pages = s.export_layout().pages.len();
+    if pages <= 1 {
+        return Err(CmdError::Failed("the document already fits on one page".into()));
+    }
+    let options = LayoutOptions::default();
+    let mut candidates = Vec::new();
+    if spacing {
+        candidates.extend([(0.0, 0.94), (0.0, 0.90)]);
+    }
+    for n in 1..=(max / step).floor() as u32 {
+        candidates.push((n as f32 * step, 1.0));
+        if spacing {
+            candidates.push((n as f32 * step, 0.90));
+        }
+    }
+    let (previous_delta, previous_spacing) = s.fit_budget;
+    for (delta, factor) in candidates {
+        if (delta > 0.0 && previous_delta > 0.0 && previous_delta + delta > 1.0)
+            || (factor < 1.0 && previous_spacing < 1.0 && previous_spacing * factor < 0.94)
+        {
+            continue;
+        }
+        let mut candidate = s.doc.clone();
+        let scale = |size: f32| (size - delta).max(size.min(8.5));
+        if delta > 0.0 {
+            super::design::scale_style_fonts(&mut candidate, scale);
+        }
+        if factor < 1.0 {
+            let styles = std::sync::Arc::make_mut(&mut candidate.styles);
+            shrink_spacing(&mut styles.default_para, factor);
+            for style in &mut styles.styles {
+                shrink_spacing(&mut style.para, factor);
+            }
+        }
+        for (story, path) in &paths {
+            let para = candidate.para_mut(*story, path)?;
+            if delta > 0.0 {
+                for props in para.runs.iter_mut().map(|run| &mut run.props).chain(std::iter::once(&mut para.mark)) {
+                    if props.vert_align.is_none() {
+                        props.size = props.size.map(scale);
+                        props.size_cs = props.size_cs.map(scale);
+                    }
+                }
+            }
+            shrink_spacing(&mut para.props, factor);
+            para.touch();
+        }
+        let after = layout(&candidate, &mut LayoutCache::new(), &options).pages.len();
+        if after == pages - 1 {
+            s.doc = candidate;
+            s.fit_budget = (previous_delta + delta, previous_spacing * factor);
+            return Ok(json!({"before": pages, "after": after, "delta": delta, "spacing": factor}));
+        }
+    }
+    Err(CmdError::Failed("the document does not fit on one fewer page within the formatting limits".into()))
+}
+
+fn shrink_spacing(props: &mut doc4me_doc::props::ParaProps, factor: f32) {
+    use doc4me_doc::props::LineSpacing;
+    if factor >= 1.0 {
+        return;
+    }
+    props.space_before = props.space_before.map(|pts| pts * factor);
+    props.space_after = props.space_after.map(|pts| pts * factor);
+    if let Some(LineSpacing::Multiple(multiple)) = props.line_spacing {
+        props.line_spacing = Some(LineSpacing::Multiple((multiple * factor).max(multiple.min(0.94))));
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn fit_budget_follows_undo_redo_and_the_open_document() {
+        let mut session = crate::Session::new(doc4me_doc::Document::new());
+        session.checkpoint("Fit One Page");
+        session.fit_budget = (0.5, 0.94);
+        assert!(session.undo());
+        assert_eq!(session.fit_budget, (0.0, 1.0));
+        assert!(session.redo());
+        assert_eq!(session.fit_budget, (0.5, 0.94));
+        session.set_document(doc4me_doc::Document::new());
+        assert_eq!(session.fit_budget, (0.0, 1.0));
+    }
+
     use super::*;
 
     fn doc() -> Session {

@@ -19,6 +19,8 @@ use crate::affix::AffixDict;
 const MAX_FILE: u64 = 64 << 20;
 
 /// An extra directory searched first (a setting), set by the front end.
+pub(crate) static PACK_DIRS: RwLock<std::collections::BTreeMap<String, String>> = RwLock::new(std::collections::BTreeMap::new());
+
 static EXTRA_DIR: RwLock<Option<PathBuf>> = RwLock::new(None);
 
 /// Search `dir` before the system locations (a "dictionaries folder" setting); `None` clears it.
@@ -83,7 +85,12 @@ pub fn search_dirs() -> Vec<PathBuf> {
 /// The first `<name>.aff`/`<name>.dic` pair found for any of `names` (`pl_PL`, `pl`), searching
 /// [`search_dirs`].
 pub fn find(names: &[&str]) -> Option<(PathBuf, PathBuf)> {
-    search_dirs().into_iter().find_map(|dir| find_in(&dir, names))
+    let packs = PACK_DIRS.read().unwrap_or_else(|e| e.into_inner());
+    let installed = names
+        .last()
+        .and_then(|name| packs.get(*name))
+        .and_then(|dir| find_in(Path::new(dir), names).or_else(|| find_in(Path::new(dir), &["spelling"])));
+    installed.or_else(|| search_dirs().into_iter().find_map(|dir| find_in(&dir, names)))
 }
 
 /// The first `<name>.aff`/`<name>.dic` pair for any of `names` in `dir`.

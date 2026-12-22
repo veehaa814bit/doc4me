@@ -337,7 +337,19 @@ pub static LANGUAGES: [LangInfo; 91] = [
 impl LangInfo {
     fn catalog(&self) -> &Catalog {
         self.catalog.get_or_init(|| {
-            let (catalog, errors) = Catalog::parse(self.source);
+            let port = include_str!("ports/wordcraft.tsv")
+                .lines()
+                .filter_map(|line| line.split_once('\t'))
+                .filter_map(|(locale, label)| (locale == self.code).then_some(label));
+            let mut source = self.source.to_string();
+            source.push('\n');
+            for label in port {
+                source.push('\t');
+                source.push_str(label);
+                source.push('\n');
+            }
+            let (mut catalog, errors) = Catalog::parse(&source);
+            catalog.add_compound_labels(include_str!("ports/wordcraft-labels.tsv"));
             for error in errors {
                 log::warn!("{} interface catalog: {error}; that entry shows in English", self.code);
             }

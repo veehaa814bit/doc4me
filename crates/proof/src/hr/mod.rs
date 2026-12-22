@@ -16,7 +16,7 @@ pub use suggest::suggest;
 static DICT: RwLock<Option<Arc<AffixDict>>> = RwLock::new(None);
 
 /// File names of a Croatian Hunspell dictionary.
-const NAMES: &[&str] = &["hr_HR", "hr-HR", "hr"];
+pub(crate) const NAMES: &[&str] = &["hr_HR", "hr-HR", "hr"];
 
 /// The Croatian dictionary: the installed Hunspell `hr_HR` (read on first use), one given with
 /// [`install_dictionary`], or an empty one when none is available (Croatian spelling is off

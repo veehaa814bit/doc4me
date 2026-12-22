@@ -43,8 +43,6 @@ pub enum Phase {
 /// Which ribbon item a letter is bound to, and what pressing it does.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Target {
-    /// Switch to a tab (and show its command badges).
-    Tab(&'static str),
     /// Run a command, optionally with parameters.
     Cmd { id: &'static str, params: serde_json::Value },
     /// Open a dialog by name.
@@ -56,9 +54,6 @@ pub enum Target {
 impl Target {
     fn run(self, app: &mut WordApp) {
         match self {
-            Target::Tab(tab) => {
-                let _ = app.run("ui.tab", serde_json::json!({ "tab": tab }));
-            }
             Target::Cmd { id, params } => {
                 let _ = app.run(id, params);
             }
@@ -452,7 +447,6 @@ fn letters_for(app: &WordApp, tab: &str) -> Vec<String> {
     let id_of = |ctl: &Control| match &ctl.target {
         Target::Cmd { id, .. } => *id,
         Target::Dialog { .. } => "ui.dialog",
-        Target::Tab(_) => "ui.tab",
         Target::Menu(_) => "ui.menu",
     };
 
@@ -534,7 +528,6 @@ pub fn controls_public(tab: &str) -> Vec<ControlInfo> {
             id: match &c.target {
                 Target::Cmd { id, .. } => id,
                 Target::Dialog { .. } => "ui.dialog",
-                Target::Tab(_) => "ui.tab",
                 Target::Menu(_) => "ui.menu",
             },
         })
@@ -563,22 +556,6 @@ pub fn record_tab(rect: Rect, tab: &str, out: &mut Vec<(Rect, String)>) {
     if !l.is_empty() {
         out.push((rect, l.to_string()));
     }
-}
-
-/// Record a control badge over the control's real rect. `index` is the control's position in
-/// the tab's drawing order, which is exactly the order `letters_for` assigns letters in.
-pub fn record_control(rect: Rect, letter: String, out: &mut Vec<(Rect, String)>) {
-    out.push((rect, letter));
-}
-
-/// The badge letter for the `index`th control of a tab.
-pub fn letter_for(app: &WordApp, index: usize) -> String {
-    letters_for(app, &app.ui.tab).get(index).cloned().unwrap_or_default()
-}
-
-/// The number of badgeable controls on a tab (so callers can index them in drawing order).
-pub fn control_count(tab: &str) -> usize {
-    controls(tab).len()
 }
 
 /// Handle a key while keytips are showing. Returns true when the key was consumed.

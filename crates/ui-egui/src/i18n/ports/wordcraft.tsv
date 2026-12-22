@@ -1,0 +1,781 @@
+# Locale, English label, translation (one tab between columns).
+# Matching translations from storytold/craft-i18n f6bf38b4737a2ad98b571baa2f33fa7904981c2b, MIT OR Apache-2.0.
+# Additional Thai labels were translated for this port.
+ar	Accept and Move to Next	قبول والانتقال إلى التالي
+ar	Close Document	إغلاق المستند
+ar	Convert Indents to Spaces	تحويل المسافات البادئة إلى مسافات
+ar	Convert Line Breaks to Paragraphs	تحويل فواصل الأسطر إلى فقرات
+ar	Convert Spaces to Indentation	تحويل المسافات إلى مسافات بادئة
+ar	Delete Around Caret in Equation	حذف حول مؤشر الكتابة في المعادلة
+ar	Delete Blank Paragraphs	حذف الفقرات الفارغة
+ar	Delete Previous Sentence	حذف الجملة السابقة
+ar	Emphasis Mark	علامة التوكيد
+ar	First Record	السجل الأول
+ar	Fit One Page	احتواء في صفحة واحدة
+ar	Format Shape Pane	جزء تنسيق الشكل
+ar	Full Screen View	عرض ملء الشاشة
+ar	Go to Record	الانتقال إلى السجل
+ar	Insert Blank Paragraphs Between	إدراج فقرات فارغة بين الفقرات
+ar	Insert Spike	إدراج حافظة التجميع
+ar	Install Language Pack	تثبيت حزمة لغة
+ar	Item Color	لون العنصر
+ar	Language Packs	حزم اللغات
+ar	Last Record	السجل الأخير
+ar	Multilevel List Library	مكتبة القوائم متعددة المستويات
+ar	New Documents Based on This Template	المستندات الجديدة المستندة إلى هذا القالب
+ar	Paragraph Tools	أدوات الفقرة
+ar	Paste as Nested Table	لصق كجدول متداخل
+ar	Personal Templates	القوالب الشخصية
+ar	Reject and Move to Next	رفض والانتقال إلى التالي
+ar	Remove Extra Spaces	إزالة المسافات الزائدة
+ar	Remove Language Pack	إزالة حزمة لغة
+ar	Remove Leading Spaces	إزالة المسافات في بداية السطر
+ar	Remove Line Breaks	إزالة فواصل الأسطر
+ar	Reset Default Formatting	إعادة تعيين التنسيق الافتراضي
+ar	Scale Font Sizes	تحجيم أحجام الخطوط
+ar	Screen Paper Color	لون الورق على الشاشة
+ar	Select Canvas Member	تحديد عنصر من اللوحة
+ar	Separate Paragraphs	فصل الفقرات
+ar	Set as Default Language	تعيين كلغة افتراضية
+ar	Strict Export Report	تقرير التصدير بالوضع الصارم
+ar	Styles Pane Position	موضع جزء الأنماط
+ar	Underline Color	لون التسطير
+bg	Delete Around Caret in Equation	Изтриване около курсора в уравнението
+bg	First Record	Първи запис
+bg	Format Shape Pane	Екран „Форматиране на фигура“
+bg	Full Screen View	Изглед на цял екран
+bg	Go to Record	Отиване до запис
+bg	Insert Spike	Вмъкване на натрупаното
+bg	Last Record	Последен запис
+bg	Multilevel List Library	Библиотека с многостепенни списъци
+bg	New Documents Based on This Template	Нови документи, базирани на този шаблон
+bg	Personal Templates	Лични шаблони
+bg	Reset Default Formatting	Нулиране на форматирането по подразбиране
+bg	Set as Default Language	Задаване като език по подразбиране
+bg	Underline Color	Цвят на подчертаването
+bn	Accept and Move to Next	গ্রহণ করে পরবর্তীতে যান
+bn	Set as Default Language	ডিফল্ট ভাষা হিসেবে সেট করুন
+bs	Accept and Move to Next	Prihvati i pređi na sljedeću
+bs	Close Document	Zatvori dokument
+bs	Delete Around Caret in Equation	Izbriši oko kursora u jednačini
+bs	First Record	Prvi zapis
+bs	Format Shape Pane	Okno oblikovanja oblika
+bs	Full Screen View	Prikaz preko cijelog ekrana
+bs	Go to Record	Idi na zapis
+bs	Insert Spike	Umetni sakupljeno
+bs	Last Record	Posljednji zapis
+bs	Multilevel List Library	Biblioteka lista s više nivoa
+bs	New Documents Based on This Template	Novi dokumenti zasnovani na ovom predlošku
+bs	Personal Templates	Lični predlošci
+bs	Reject and Move to Next	Odbij i pređi na sljedeću
+bs	Reset Default Formatting	Vrati zadano oblikovanje na početno
+bs	Scale Font Sizes	Skaliraj veličine fonta
+bs	Set as Default Language	Postavi kao zadani jezik
+bs	Styles Pane Position	Položaj okna stilova
+bs	Underline Color	Boja podvlačenja
+cs	Delete Around Caret in Equation	Smazat okolo kurzoru v rovnici
+cs	First Record	První záznam
+cs	Format Shape Pane	Podokno Formát obrazce
+cs	Full Screen View	Zobrazení na celou obrazovku
+cs	Go to Record	Přejít na záznam
+cs	Insert Spike	Vložit ze sběrače
+cs	Last Record	Poslední záznam
+cs	Multilevel List Library	Knihovna víceúrovňových seznamů
+cs	New Documents Based on This Template	Nové dokumenty založené na této šabloně
+cs	Personal Templates	Osobní šablony
+cs	Reset Default Formatting	Obnovit výchozí formátování
+cs	Set as Default Language	Nastavit jako výchozí jazyk
+cs	Underline Color	Barva podtržení
+da	Delete Around Caret in Equation	Slet omkring markøren i formlen
+da	First Record	Første post
+da	Go to Record	Gå til post
+da	Insert Spike	Indsæt klippekartotek
+da	Last Record	Sidste post
+da	Multilevel List Library	Listebibliotek med flere niveauer
+da	New Documents Based on This Template	Nye dokumenter baseret på denne skabelon
+da	Reset Default Formatting	Nulstil standardformatering
+da	Set as Default Language	Brug som standardsprog
+de	Delete Around Caret in Equation	In der Formel um die Einfügemarke herum löschen
+de	First Record	Erster Datensatz
+de	Format Shape Pane	Bereich „Form formatieren“
+de	Full Screen View	Vollbildansicht
+de	Go to Record	Gehe zu Datensatz
+de	Insert Spike	Sammlung einfügen
+de	Last Record	Letzter Datensatz
+de	Multilevel List Library	Bibliothek mehrstufiger Listen
+de	New Documents Based on This Template	Neue Dokumente, die auf dieser Vorlage basieren
+de	Personal Templates	Persönliche Vorlagen
+de	Reset Default Formatting	Standardformatierung zurücksetzen
+de	Set as Default Language	Als Standardsprache festlegen
+de	Underline Color	Unterstreichungsfarbe
+el	Accept and Move to Next	Αποδοχή και μετακίνηση στο επόμενο
+el	Delete Around Caret in Equation	Διαγραφή γύρω από τον δρομέα στην εξίσωση
+el	First Record	Πρώτη εγγραφή
+el	Format Shape Pane	Παράθυρο μορφής σχήματος
+el	Full Screen View	Προβολή πλήρους οθόνης
+el	Go to Record	Μετάβαση σε εγγραφή
+el	Insert Spike	Εισαγωγή συλλογής
+el	Last Record	Τελευταία εγγραφή
+el	Multilevel List Library	Βιβλιοθήκη λιστών πολλών επιπέδων
+el	Personal Templates	Προσωπικά πρότυπα
+el	Reject and Move to Next	Απόρριψη και μετακίνηση στο επόμενο
+el	Reset Default Formatting	Επαναφορά προεπιλεγμένης μορφοποίησης
+el	Underline Color	Χρώμα υπογράμμισης
+es	Delete Around Caret in Equation	Eliminar alrededor del cursor en la ecuación
+es	First Record	Primer registro
+es	Format Shape Pane	Panel Formato de forma
+es	Full Screen View	Vista de pantalla completa
+es	Go to Record	Ir al registro
+es	Insert Spike	Insertar acumulador
+es	Last Record	Último registro
+es	Multilevel List Library	Biblioteca de listas multinivel
+es	New Documents Based on This Template	Documentos nuevos basados en esta plantilla
+es	Personal Templates	Plantillas personales
+es	Reset Default Formatting	Restablecer formato predeterminado
+es	Set as Default Language	Establecer como idioma predeterminado
+es	Underline Color	Color de subrayado
+et	Delete Around Caret in Equation	Kustuta võrrandis tekstikursori ümbrus
+et	First Record	Esimene kirje
+et	Format Shape Pane	Kujundi vormindamise paan
+et	Full Screen View	Täisekraanvaade
+et	Go to Record	Mine kirjele
+et	Insert Spike	Lisa kogujast
+et	Last Record	Viimane kirje
+et	Multilevel List Library	Mitmetasemeliste loendite teek
+et	New Documents Based on This Template	Uued dokumendid, mis põhinevad sellel mallil
+et	Personal Templates	Isiklikud mallid
+et	Reset Default Formatting	Lähtesta vaikevorming
+et	Set as Default Language	Määra vaikekeeleks
+et	Underline Color	Allajoone värv
+fa	Delete Around Caret in Equation	حذف پیرامون نشانگر در معادله
+fa	First Record	رکورد اول
+fa	Format Shape Pane	پنجرهٔ قالب‌بندی شکل
+fa	Full Screen View	نمای تمام‌صفحه
+fa	Go to Record	رفتن به رکورد
+fa	Insert Spike	درج به واژه‌بانک
+fa	Last Record	رکورد آخر
+fa	Multilevel List Library	کتابخانهٔ فهرست چندسطحی
+fa	Personal Templates	قالب‌های شخصی
+fa	Set as Default Language	تنظیم به‌عنوان زبان پیش‌فرض
+fa	Underline Color	رنگ زیرخط
+fr	Delete Around Caret in Equation	Supprimer autour du point d’insertion dans l’équation
+fr	First Record	Premier enregistrement
+fr	Format Shape Pane	Volet Mise en forme de la forme
+fr	Full Screen View	Affichage plein écran
+fr	Go to Record	Atteindre l’enregistrement
+fr	Insert Spike	Insérer le pique-notes
+fr	Last Record	Dernier enregistrement
+fr	Multilevel List Library	Bibliothèque de listes à plusieurs niveaux
+fr	New Documents Based on This Template	Nouveaux documents basés sur ce modèle
+fr	Personal Templates	Modèles personnels
+fr	Reset Default Formatting	Réinitialiser la mise en forme par défaut
+fr	Set as Default Language	Définir comme langue par défaut
+fr	Underline Color	Couleur de soulignement
+he	Delete Around Caret in Equation	מחיקה סביב הסמן במשוואה
+he	First Record	הרשומה הראשונה
+he	Format Shape Pane	חלונית עיצוב צורה
+he	Full Screen View	תצוגת מסך מלא
+he	Go to Record	מעבר לרשומה
+he	Insert Spike	הוספת אוסף הגזירות
+he	Last Record	הרשומה האחרונה
+he	Multilevel List Library	ספריית רשימות מרובות רמות
+he	Personal Templates	תבניות אישיות
+he	Set as Default Language	הגדר כשפת ברירת מחדל
+he	Underline Color	צבע קו תחתון
+hi	Accept and Move to Next	स्वीकार करें और अगले पर जाएँ
+hi	Close Document	दस्तावेज़ बंद करें
+hi	Convert Indents to Spaces	इंडेंट को स्पेस में बदलें
+hi	Convert Line Breaks to Paragraphs	लाइन ब्रेक को अनुच्छेदों में बदलें
+hi	Convert Spaces to Indentation	स्पेस को इंडेंट में बदलें
+hi	Delete Around Caret in Equation	समीकरण में कैरेट के आसपास हटाएँ
+hi	Delete Blank Paragraphs	खाली अनुच्छेद हटाएँ
+hi	Delete Previous Sentence	पिछला वाक्य हटाएँ
+hi	Emphasis Mark	ज़ोर चिह्न
+hi	First Record	पहला रिकॉर्ड
+hi	Fit One Page	एक पृष्ठ में फ़िट करें
+hi	Format Shape Pane	आकृति फ़ॉर्मेट फलक
+hi	Full Screen View	फ़ुल स्क्रीन व्यू
+hi	Go to Record	रिकॉर्ड पर जाएँ
+hi	Insert Blank Paragraphs Between	बीच में खाली अनुच्छेद डालें
+hi	Insert Spike	संग्रह प्रविष्ट करें
+hi	Install Language Pack	भाषा पैक इंस्टॉल करें
+hi	Item Color	आइटम का रंग
+hi	Language Packs	भाषा पैक
+hi	Last Record	अंतिम रिकॉर्ड
+hi	Multilevel List Library	मल्टीलेवल सूची लाइब्रेरी
+hi	New Documents Based on This Template	इस टेम्पलेट पर आधारित नए दस्तावेज़
+hi	Paragraph Tools	अनुच्छेद टूल
+hi	Paste as Nested Table	नेस्टेड तालिका के रूप में पेस्ट करें
+hi	Personal Templates	व्यक्तिगत टेम्पलेट
+hi	Reject and Move to Next	अस्वीकार करें और अगले पर जाएँ
+hi	Remove Extra Spaces	अतिरिक्त स्पेस हटाएँ
+hi	Remove Language Pack	भाषा पैक हटाएँ
+hi	Remove Leading Spaces	शुरुआती स्पेस हटाएँ
+hi	Remove Line Breaks	लाइन ब्रेक हटाएँ
+hi	Reset Default Formatting	डिफ़ॉल्ट फ़ॉर्मेटिंग रीसेट करें
+hi	Scale Font Sizes	फ़ॉन्ट आकार स्केल करें
+hi	Screen Paper Color	स्क्रीन पर पेपर का रंग
+hi	Screen Text Smoothing	स्क्रीन पर टेक्स्ट स्मूदिंग
+hi	Select Canvas Member	कैनवास का सदस्य चुनें
+hi	Separate Paragraphs	अनुच्छेद अलग करें
+hi	Set as Default Language	डिफ़ॉल्ट भाषा के रूप में सेट करें
+hi	Strict Export Report	सख़्त एक्सपोर्ट रिपोर्ट
+hi	Styles Pane Position	शैली फलक की स्थिति
+hi	Underline Color	अधोरेखन रंग
+hr	Delete Around Caret in Equation	Izbriši oko kursora u jednadžbi
+hr	First Record	Prvi zapis
+hr	Format Shape Pane	Okno Oblikovanje oblika
+hr	Full Screen View	Prikaz preko cijelog zaslona
+hr	Go to Record	Idi na zapis
+hr	Insert Spike	Umetni iz skupljača
+hr	Last Record	Posljednji zapis
+hr	Multilevel List Library	Biblioteka višerazinskih popisa
+hr	New Documents Based on This Template	Novi dokumenti temeljeni na ovom predlošku
+hr	Personal Templates	Osobni predlošci
+hr	Reset Default Formatting	Vrati zadano oblikovanje
+hr	Set as Default Language	Postavi kao zadani jezik
+hr	Underline Color	Boja podcrtavanja
+hu	Accept and Move to Next	Elfogadás és ugrás a következőre
+hu	Applies to new blank documents; open documents keep their current language.	Az új üres dokumentumokra vonatkozik. A megnyitott dokumentumok nyelve változatlan marad.
+hu	Article I / Section 1.01 / (a)	I. cikk / 1.01. szakasz / (a)
+hu	Chapter 1	1. fejezet
+hu	Convert Indentation to Spaces	Behúzás átalakítása szóközökké
+hu	Convert Line Breaks to Paragraphs	Sortörések átalakítása bekezdésekké
+hu	Convert Spaces to Indentation	Szóközök átalakítása behúzássá
+hu	Cream	Krém
+hu	Decrease by 1 pt	Csökkentés 1 ponttal
+hu	Decrease by 10%	Csökkentés 10%-kal
+hu	Default proofing language for new documents	Új dokumentumok alapértelmezett nyelvi ellenőrzési nyelve
+hu	Delete Around Caret in Equation	Törlés az egyenletben a kurzor körül
+hu	Delete Blank Paragraphs	Üres bekezdések törlése
+hu	Emphasis Mark	Kiemelőjel
+hu	Exit Full Screen View	Kilépés a teljes képernyős nézetből
+hu	First Record	Első rekord
+hu	Fit One Page	Egy oldalra igazítás
+hu	Format Shape Pane	Alakzat formázása munkaablak
+hu	Full Screen View	Teljes képernyős nézet
+hu	Full Screen\nView	Teljes képernyős\nnézet
+hu	Go to Record	Ugrás rekordra
+hu	Gray	Szürke
+hu	Grayscale	Szürkeárnyalatos
+hu	Green	Zöld
+hu	Heading numbers: 1 / 1.1 / 1.1.1	Címsorok számozása: 1 / 1.1 / 1.1.1
+hu	Increase by 1 pt	Növelés 1 ponttal
+hu	Increase by 10%	Növelés 10%-kal
+hu	Insert Blank Paragraphs Between	Üres bekezdések beszúrása a bekezdések közé
+hu	Insert Spike	Beszúrás a gyűjtőből
+hu	Install	Telepítés
+hu	Language Packs	Nyelvi csomagok
+hu	Last Record	Utolsó rekord
+hu	Local Hunspell dictionary folder	Helyi Hunspell-szótár mappája
+hu	Multilevel List Library	Többszintű listák tára
+hu	New Documents Based on This Template	Az ezen a sablonon alapuló új dokumentumokban
+hu	Outline I / A / 1	Vázlat I / A / 1
+hu	Paper Color	Papírszín
+hu	Paragraph Tools	Bekezdéseszközök
+hu	Personal Templates	Saját sablonok
+hu	Portuguese	Portugál
+hu	Reject and Move to Next	Elutasítás és ugrás a következőre
+hu	Remove Extra Spaces	Felesleges szóközök eltávolítása
+hu	Remove Leading Spaces	Kezdő szóközök eltávolítása
+hu	Remove Line Breaks	Sortörések eltávolítása
+hu	Reset Default Formatting	Alapértelmezett formázás visszaállítása
+hu	Scale Font Sizes	Betűméretek átméretezése
+hu	Screen Paper Color	Papírszín a képernyőn
+hu	Screen Text Smoothing	Képernyőszöveg élsimítása
+hu	Separate Paragraphs	Bekezdések szétválasztása
+hu	Set as Default Language	Beállítás alapértelmezett nyelvként
+hu	Subpixel	Szubpixel
+hu	Text Smoothing	Szövegélsimítás
+hu	Underline Color	Aláhúzás színe
+hu	Use editing language	A szerkesztési nyelv használata
+hu	User templates:	Felhasználói sablonok:
+id	Format Shape Pane	Panel Format Bentuk
+id	Full Screen View	Tampilan Layar Penuh
+id	Insert Spike	Sisipkan Spike
+id	Multilevel List Library	Pustaka Daftar Bertingkat
+id	Personal Templates	Templat Pribadi
+id	Set as Default Language	Jadikan bahasa default
+it	Delete Around Caret in Equation	Elimina intorno al cursore nell'equazione
+it	First Record	Primo record
+it	Format Shape Pane	Riquadro Formato forma
+it	Full Screen View	Visualizzazione a schermo intero
+it	Go to Record	Vai al record
+it	Insert Spike	Inserisci raccoglitore
+it	Last Record	Ultimo record
+it	Multilevel List Library	Raccolta elenchi a più livelli
+it	New Documents Based on This Template	Nuovi documenti basati su questo modello
+it	Personal Templates	Modelli personali
+it	Reset Default Formatting	Reimposta formattazione predefinita
+it	Set as Default Language	Imposta come lingua predefinita
+it	Underline Color	Colore sottolineatura
+ja	Delete Around Caret in Equation	数式内でカーソル周辺を削除
+ja	First Record	最初のレコード
+ja	Format Shape Pane	図形の書式設定ウィンドウ
+ja	Full Screen View	全画面ビュー
+ja	Go to Record	レコードへ移動
+ja	Insert Spike	スパイクの挿入
+ja	Last Record	最後のレコード
+ja	Multilevel List Library	アウトライン ライブラリ
+ja	New Documents Based on This Template	このテンプレートを基にした新しい文書
+ja	Personal Templates	個人用テンプレート
+ja	Reset Default Formatting	既定の書式のリセット
+ja	Set as Default Language	既定の言語に設定
+ja	Underline Color	下線の色
+ka	Accept and Move to Next	მიღება და შემდეგზე გადასვლა
+ka	Close Document	დოკუმენტის დახურვა
+ka	Delete Around Caret in Equation	განტოლებაში კურსორის გარშემო წაშლა
+ka	First Record	პირველი ჩანაწერი
+ka	Format Shape Pane	ფიგურის ფორმატირების პანელი
+ka	Full Screen View	მთელ ეკრანზე ხედი
+ka	Go to Record	ჩანაწერზე გადასვლა
+ka	Insert Spike	კრებულის ჩასმა
+ka	Install Language Pack	ენის პაკეტის დაინსტალირება
+ka	Language Packs	ენის პაკეტები
+ka	Last Record	ბოლო ჩანაწერი
+ka	Multilevel List Library	მრავალდონიანი სიების ნაკრები
+ka	New Documents Based on This Template	ამ შაბლონზე დაფუძნებული ახალი დოკუმენტები
+ka	Personal Templates	პირადი შაბლონები
+ka	Reject and Move to Next	უარყოფა და შემდეგზე გადასვლა
+ka	Remove Language Pack	ენის პაკეტის წაშლა
+ka	Reset Default Formatting	ნაგულისხმევი ფორმატირების ჩამოყრა
+ka	Scale Font Sizes	შრიფტის ზომების მასშტაბირება
+ka	Set as Default Language	ნაგულისხმევ ენად დაყენება
+ka	Styles Pane Position	სტილების პანელის პოზიცია
+ka	Underline Color	ხაზგასმის ფერი
+ko	Delete Around Caret in Equation	수식에서 커서 주변 삭제
+ko	First Record	첫 레코드
+ko	Format Shape Pane	도형 서식 창
+ko	Full Screen View	전체 화면 보기
+ko	Go to Record	레코드로 이동
+ko	Insert Spike	스파이크 삽입
+ko	Last Record	마지막 레코드
+ko	Multilevel List Library	다단계 목록 라이브러리
+ko	New Documents Based on This Template	이 서식 파일을 기반으로 하는 새 문서
+ko	Personal Templates	개인 서식 파일
+ko	Reset Default Formatting	기본 서식 재설정
+ko	Set as Default Language	기본 언어로 설정
+ko	Underline Color	밑줄 색
+lv	Accept and Move to Next	Pieņemt un pāriet uz nākamo
+lv	Close Document	Aizvērt dokumentu
+lv	Delete Around Caret in Equation	Dzēst ap kursoru vienādojumā
+lv	First Record	Pirmais ieraksts
+lv	Format Shape Pane	Figūras formatēšanas rūts
+lv	Full Screen View	Pilnekrāna skats
+lv	Go to Record	Pāriet uz ierakstu
+lv	Insert Spike	Ievietot krājumu
+lv	Last Record	Pēdējais ieraksts
+lv	Multilevel List Library	Vairāklīmeņu sarakstu bibliotēka
+lv	New Documents Based on This Template	Jauni dokumenti, kas balstīti uz šo veidni
+lv	Personal Templates	Personīgās veidnes
+lv	Reject and Move to Next	Noraidīt un pāriet uz nākamo
+lv	Reset Default Formatting	Atiestatīt noklusējuma formatējumu
+lv	Scale Font Sizes	Mērogot fontu lielumus
+lv	Set as Default Language	Iestatīt kā noklusējuma valodu
+lv	Styles Pane Position	Stilu rūts novietojums
+lv	Underline Color	Pasvītrojuma krāsa
+nb	Accept and Move to Next	Godta og gå til neste
+nb	Close Document	Lukk dokumentet
+nb	Delete Around Caret in Equation	Slett rundt markøren i formelen
+nb	First Record	Første post
+nb	Format Shape Pane	Rute for figurformatering
+nb	Full Screen View	Fullskjermvisning
+nb	Go to Record	Gå til post
+nb	Insert Spike	Sett inn samlebunken
+nb	Last Record	Siste post
+nb	Multilevel List Library	Bibliotek for lister med flere nivåer
+nb	Personal Templates	Personlige maler
+nb	Reject and Move to Next	Avvis og gå til neste
+nb	Scale Font Sizes	Skaler skriftstørrelser
+nb	Set as Default Language	Bruk som standardspråk
+nb	Styles Pane Position	Plassering av stilruten
+nb	Underline Color	Understrekingsfarge
+nl	Delete Around Caret in Equation	Rond de invoegcursor in de vergelijking verwijderen
+nl	First Record	Eerste record
+nl	Go to Record	Ga naar record
+nl	Insert Spike	Verzamelbak invoegen
+nl	Last Record	Laatste record
+nl	Multilevel List Library	Bibliotheek met lijsten met meerdere niveaus
+nl	New Documents Based on This Template	Nieuwe documenten op basis van dit sjabloon
+nl	Reset Default Formatting	Standaardopmaak opnieuw instellen
+nl	Set as Default Language	Instellen als standaardtaal
+pl	Accept and Move to Next	Zaakceptuj i przejdź do następnej
+pl	Close Document	Zamknij dokument
+pl	Delete Around Caret in Equation	Usuń wokół kursora w równaniu
+pl	First Record	Pierwszy rekord
+pl	Format Shape Pane	Okienko Formatowanie kształtu
+pl	Full Screen View	Widok pełnoekranowy
+pl	Go to Record	Przejdź do rekordu
+pl	Insert Spike	Wstaw ze zbieracza
+pl	Last Record	Ostatni rekord
+pl	Multilevel List Library	Biblioteka list wielopoziomowych
+pl	New Documents Based on This Template	Nowe dokumenty oparte na tym szablonie
+pl	Personal Templates	Szablony osobiste
+pl	Reject and Move to Next	Odrzuć i przejdź do następnej
+pl	Reset Default Formatting	Resetuj formatowanie domyślne
+pl	Scale Font Sizes	Skaluj rozmiary czcionek
+pl	Set as Default Language	Ustaw jako język domyślny
+pl	Styles Pane Position	Położenie okienka stylów
+pl	Underline Color	Kolor podkreślenia
+pt-br	Accept and Move to Next	Aceitar e ir para a próxima
+pt-br	Close Document	Fechar documento
+pt-br	Delete Around Caret in Equation	Excluir ao redor do ponto de inserção na equação
+pt-br	Emphasis Mark	Marca de ênfase
+pt-br	First Record	Primeiro registro
+pt-br	Format Shape Pane	Painel Formatar Forma
+pt-br	Full Screen View	Modo de tela inteira
+pt-br	Go to Record	Ir para o registro
+pt-br	Insert Spike	Inserir coletor
+pt-br	Install Language Pack	Instalar pacote de idiomas
+pt-br	Item Color	Cor do item
+pt-br	Language Packs	Pacotes de idiomas
+pt-br	Last Record	Último registro
+pt-br	Multilevel List Library	Biblioteca de listas de vários níveis
+pt-br	New Documents Based on This Template	Novos documentos baseados neste modelo
+pt-br	Personal Templates	Modelos pessoais
+pt-br	Reject and Move to Next	Rejeitar e ir para a próxima
+pt-br	Remove Language Pack	Remover pacote de idiomas
+pt-br	Reset Default Formatting	Redefinir formatação padrão
+pt-br	Scale Font Sizes	Dimensionar tamanhos de fonte
+pt-br	Select Canvas Member	Selecionar item da tela
+pt-br	Set as Default Language	Definir como idioma padrão
+pt-br	Styles Pane Position	Posição do painel de estilos
+pt-br	Underline Color	Cor do sublinhado
+ro	Delete Around Caret in Equation	Ștergere în jurul cursorului în ecuație
+ro	First Record	Prima înregistrare
+ro	Format Shape Pane	Panou Formatare formă
+ro	Full Screen View	Vizualizare ecran complet
+ro	Go to Record	Salt la înregistrare
+ro	Insert Spike	Inserare în spike
+ro	Last Record	Ultima înregistrare
+ro	Multilevel List Library	Bibliotecă de liste pe mai multe niveluri
+ro	New Documents Based on This Template	Documente noi bazate pe acest șablon
+ro	Personal Templates	Șabloane personale
+ro	Reset Default Formatting	Resetare formatare implicită
+ro	Set as Default Language	Setează ca limbă implicită
+ro	Underline Color	Culoare subliniere
+ru	Accept and Move to Next	Принять и перейти к следующему
+ru	Applies to new blank documents; open documents keep their current language.	Применяется к новым пустым документам. Язык открытых документов не меняется.
+ru	Article I / Section 1.01 / (a)	Статья I / Раздел 1.01 / (а)
+ru	Chapter 1	Глава 1
+ru	Convert Indentation to Spaces	Заменить отступы пробелами
+ru	Convert Line Breaks to Paragraphs	Заменить разрывы строк абзацами
+ru	Convert Spaces to Indentation	Заменить пробелы отступами
+ru	Cream	Кремовый
+ru	Decrease by 1 pt	Уменьшить на 1 пт
+ru	Decrease by 10%	Уменьшить на 10%
+ru	Default proofing language for new documents	Язык проверки правописания по умолчанию для новых документов
+ru	Delete Around Caret in Equation	Удалить вокруг курсора в уравнении
+ru	Delete Blank Paragraphs	Удалить пустые абзацы
+ru	Emphasis Mark	Знак акцента
+ru	Exit Full Screen View	Выйти из полноэкранного режима
+ru	First Record	Первая запись
+ru	Fit One Page	Подогнать под одну страницу
+ru	Format Shape Pane	Область «Формат фигуры»
+ru	Full Screen View	Полноэкранный режим
+ru	Full Screen\nView	Полноэкранный\nрежим
+ru	Go to Record	Перейти к записи
+ru	Gray	Серый
+ru	Grayscale	Оттенки серого
+ru	Green	Зелёный
+ru	Heading numbers: 1 / 1.1 / 1.1.1	Нумерация заголовков: 1 / 1.1 / 1.1.1
+ru	Increase by 1 pt	Увеличить на 1 пт
+ru	Increase by 10%	Увеличить на 10%
+ru	Insert Blank Paragraphs Between	Вставить пустые абзацы между абзацами
+ru	Insert Spike	Вставить из копилки
+ru	Install	Установить
+ru	Language Packs	Языковые пакеты
+ru	Last Record	Последняя запись
+ru	Local Hunspell dictionary folder	Папка локального словаря Hunspell
+ru	Multilevel List Library	Библиотека многоуровневых списков
+ru	New Documents Based on This Template	В новых документах на основе этого шаблона
+ru	Outline I / A / 1	Структура I / А / 1
+ru	Paper Color	Цвет бумаги
+ru	Paragraph Tools	Инструменты абзаца
+ru	Personal Templates	Личные шаблоны
+ru	Portuguese	Португальский
+ru	Reject and Move to Next	Отклонить и перейти к следующему
+ru	Remove Extra Spaces	Удалить лишние пробелы
+ru	Remove Leading Spaces	Удалить пробелы в начале строк
+ru	Remove Line Breaks	Удалить разрывы строк
+ru	Reset Default Formatting	Сброс форматирования по умолчанию
+ru	Scale Font Sizes	Масштабировать размеры шрифтов
+ru	Screen Paper Color	Цвет бумаги на экране
+ru	Screen Text Smoothing	Сглаживание текста на экране
+ru	Separate Paragraphs	Разделить абзацы
+ru	Set as Default Language	Сделать языком по умолчанию
+ru	Subpixel	Субпиксельное
+ru	Text Smoothing	Сглаживание текста
+ru	Underline Color	Цвет подчёркивания
+ru	Use editing language	Использовать язык редактирования
+ru	User templates:	Шаблоны пользователя:
+sk	Accept and Move to Next	Prijať a prejsť na ďalšiu zmenu
+sk	Close Document	Zavrieť dokument
+sk	Convert Indents to Spaces	Previesť odsadenia na medzery
+sk	Convert Line Breaks to Paragraphs	Previesť zlomy riadkov na odseky
+sk	Convert Spaces to Indentation	Previesť medzery na odsadenie
+sk	Delete Around Caret in Equation	Vymazať okolie kurzora v rovnici
+sk	Delete Blank Paragraphs	Odstrániť prázdne odseky
+sk	Delete Previous Sentence	Odstrániť predchádzajúcu vetu
+sk	Emphasis Mark	Značka zvýraznenia
+sk	First Record	Prvý záznam
+sk	Fit One Page	Prispôsobiť na jednu stranu
+sk	Format Shape Pane	Podokno Formát tvaru
+sk	Full Screen View	Zobrazenie na celú obrazovku
+sk	Go to Record	Prejsť na záznam
+sk	Insert Blank Paragraphs Between	Vložiť medzi ne prázdne odseky
+sk	Insert Spike	Vložiť obsah zásobníka výstrižkov
+sk	Install Language Pack	Nainštalovať jazykový balík
+sk	Item Color	Farba položky
+sk	Language Packs	Jazykové balíky
+sk	Last Record	Posledný záznam
+sk	Multilevel List Library	Knižnica viacúrovňových zoznamov
+sk	New Documents Based on This Template	Nové dokumenty založené na tejto šablóne
+sk	Paragraph Tools	Nástroje odseku
+sk	Paste as Nested Table	Prilepiť ako vnorenú tabuľku
+sk	Personal Templates	Osobné šablóny
+sk	Reject and Move to Next	Odmietnuť a prejsť na ďalšiu zmenu
+sk	Remove Extra Spaces	Odstrániť nadbytočné medzery
+sk	Remove Language Pack	Odstrániť jazykový balík
+sk	Remove Leading Spaces	Odstrániť úvodné medzery
+sk	Remove Line Breaks	Odstrániť zlomy riadkov
+sk	Reset Default Formatting	Obnoviť predvolené formátovanie
+sk	Scale Font Sizes	Meniť mierku veľkostí písma
+sk	Screen Paper Color	Farba papiera na obrazovke
+sk	Screen Text Smoothing	Vyhladzovanie textu na obrazovke
+sk	Select Canvas Member	Vybrať prvok plátna
+sk	Separate Paragraphs	Oddeliť odseky
+sk	Set as Default Language	Nastaviť ako predvolený jazyk
+sk	Strict Export Report	Správa o prísnom exporte
+sk	Styles Pane Position	Poloha tably štýlov
+sk	Underline Color	Farba podčiarknutia
+sl	Delete Around Caret in Equation	Izbriši okoli kazalca v enačbi
+sl	First Record	Prvi zapis
+sl	Go to Record	Pojdi na zapis
+sl	Last Record	Zadnji zapis
+sl	New Documents Based on This Template	Novi dokumenti, ki temeljijo na tej predlogi
+sl	Reset Default Formatting	Ponastavi privzeto oblikovanje
+sl	Set as Default Language	Nastavi kot privzeti jezik
+sr	Delete Around Caret in Equation	Обриши око курсора у формули
+sr	First Record	Први запис
+sr	Format Shape Pane	Окно „Формат облика“
+sr	Full Screen View	Приказ преко целог екрана
+sr	Go to Record	Иди на запис
+sr	Insert Spike	Уметни из сакупљача
+sr	Last Record	Последњи запис
+sr	Multilevel List Library	Библиотека вишенивоских листа
+sr	New Documents Based on This Template	Нови документи засновани на овом шаблону
+sr	Personal Templates	Лични шаблони
+sr	Reset Default Formatting	Врати подразумевано обликовање
+sr	Set as Default Language	Постави као подразумевани језик
+sr	Underline Color	Боја подвлачења
+sr-latn	Delete Around Caret in Equation	Obriši oko kursora u formuli
+sr-latn	First Record	Prvi zapis
+sr-latn	Format Shape Pane	Okno „Format oblika“
+sr-latn	Full Screen View	Prikaz preko celog ekrana
+sr-latn	Go to Record	Idi na zapis
+sr-latn	Insert Spike	Umetni iz sakupljača
+sr-latn	Last Record	Poslednji zapis
+sr-latn	Multilevel List Library	Biblioteka višenivoskih lista
+sr-latn	New Documents Based on This Template	Novi dokumenti zasnovani na ovom šablonu
+sr-latn	Personal Templates	Lični šabloni
+sr-latn	Reset Default Formatting	Vrati podrazumevano oblikovanje
+sr-latn	Set as Default Language	Postavi kao podrazumevani jezik
+sr-latn	Underline Color	Boja podvlačenja
+sv	Accept and Move to Next	Acceptera och gå till nästa
+sv	Close Document	Stäng dokumentet
+sv	Delete Around Caret in Equation	Ta bort runt markören i ekvationen
+sv	First Record	Första post
+sv	Format Shape Pane	Fönstret Formatera form
+sv	Full Screen View	Helskärmsvisning
+sv	Go to Record	Gå till post
+sv	Insert Spike	Infoga samlare
+sv	Last Record	Sista post
+sv	Multilevel List Library	Bibliotek med listor med flera nivåer
+sv	New Documents Based on This Template	Nya dokument som baseras på den här mallen
+sv	Personal Templates	Personliga mallar
+sv	Reject and Move to Next	Avvisa och gå till nästa
+sv	Reset Default Formatting	Återställ standardformatering
+sv	Scale Font Sizes	Skala teckenstorlekarna
+sv	Set as Default Language	Ange som standardspråk
+sv	Styles Pane Position	Stilpanelens placering
+sv	Underline Color	Understrykningsfärg
+th	Accept and Move to Next	ยอมรับแล้วไปยังรายการถัดไป
+th	Applies to new blank documents; open documents keep their current language.	ใช้กับเอกสารเปล่าที่สร้างใหม่ เอกสารที่เปิดอยู่จะใช้ภาษาเดิม
+th	Article I / Section 1.01 / (a)	มาตรา I / ส่วน 1.01 / (ก)
+th	Chapter 1	บทที่ 1
+th	Close Document	ปิดเอกสาร
+th	Convert Indentation to Spaces	แปลงการเยื้องเป็นช่องว่าง
+th	Convert Indents to Spaces	แปลงการเยื้องเป็นช่องว่าง
+th	Convert Line Breaks to Paragraphs	แปลงการขึ้นบรรทัดเป็นย่อหน้า
+th	Convert Spaces to Indentation	แปลงช่องว่างเป็นการเยื้อง
+th	Cream	สีครีม
+th	Decrease by 1 pt	ลดลง 1 พอยต์
+th	Decrease by 10%	ลดลง 10%
+th	Default proofing language for new documents	ภาษาเริ่มต้นสำหรับตรวจการสะกดในเอกสารใหม่
+th	Delete Around Caret in Equation	ลบรอบเคอร์เซอร์ในสมการ
+th	Delete Blank Paragraphs	ลบย่อหน้าว่าง
+th	Delete Previous Sentence	ลบประโยคก่อนหน้า
+th	Emphasis Mark	เครื่องหมายเน้นอักขระ
+th	Exit Full Screen View	ออกจากมุมมองเต็มหน้าจอ
+th	First Record	ระเบียนแรก
+th	Fit One Page	ย่อให้เหลือหนึ่งหน้าน้อยลง
+th	Format Shape Pane	บานหน้าต่างจัดรูปแบบรูปร่าง
+th	Full Screen View	มุมมองเต็มหน้าจอ
+th	Full Screen\nView	มุมมอง\nเต็มหน้าจอ
+th	Go to Record	ไปยังระเบียน
+th	Gray	สีเทา
+th	Grayscale	ระดับสีเทา
+th	Green	สีเขียว
+th	Heading numbers: 1 / 1.1 / 1.1.1	เลขหัวเรื่อง: 1 / 1.1 / 1.1.1
+th	Increase by 1 pt	เพิ่มขึ้น 1 พอยต์
+th	Increase by 10%	เพิ่มขึ้น 10%
+th	Insert Blank Paragraphs Between	แทรกย่อหน้าว่างระหว่างย่อหน้า
+th	Insert Spike	แทรกข้อความจาก Spike
+th	Insert Tab Character	แทรกอักขระแท็บ
+th	Install	ติดตั้ง
+th	Install Language Pack	ติดตั้งชุดภาษา
+th	Item Color	สีของรายการ
+th	Language Packs	ชุดภาษา
+th	Last Record	ระเบียนสุดท้าย
+th	Local Hunspell dictionary folder	โฟลเดอร์พจนานุกรม Hunspell ในเครื่อง
+th	Multilevel List Library	คลังรายการหลายระดับ
+th	New Documents Based on This Template	เอกสารใหม่จากเทมเพลตนี้
+th	Outline I / A / 1	โครงร่าง I / A / 1
+th	Paper Color	สีกระดาษ
+th	Paragraph Tools	เครื่องมือย่อหน้า
+th	Paste as Nested Table	วางเป็นตารางซ้อน
+th	Personal Templates	เทมเพลตส่วนตัว
+th	Portuguese	โปรตุเกส
+th	Reject and Move to Next	ปฏิเสธแล้วไปยังรายการถัดไป
+th	Remove Extra Spaces	ลบช่องว่างส่วนเกิน
+th	Remove Language Pack	นำชุดภาษาออก
+th	Remove Leading Spaces	ลบช่องว่างต้นย่อหน้า
+th	Remove Line Breaks	ลบการขึ้นบรรทัด
+th	Reset Default Formatting	รีเซ็ตการจัดรูปแบบเริ่มต้น
+th	Save Embedded File As	บันทึกไฟล์ที่ฝังเป็น
+th	Scale Font Sizes	ปรับสัดส่วนขนาดแบบอักษร
+th	Screen Paper Color	สีกระดาษบนหน้าจอ
+th	Screen Text Smoothing	การเกลี่ยขอบตัวอักษรบนหน้าจอ
+th	Select Canvas Member	เลือกสมาชิกในพื้นที่วาด
+th	Separate Paragraphs	แยกย่อหน้า
+th	Set as Default (Font)	ตั้งแบบอักษรเป็นค่าเริ่มต้น
+th	Set as Default (Page Setup)	ตั้งค่าหน้ากระดาษเป็นค่าเริ่มต้น
+th	Set as Default (Paragraph)	ตั้งย่อหน้าเป็นค่าเริ่มต้น
+th	Set as Default Language	ตั้งเป็นภาษาเริ่มต้น
+th	Strict Export Report	รายงานการตรวจสอบก่อนส่งออก
+th	Styles Pane Position	ตำแหน่งบานหน้าต่างสไตล์
+th	Subpixel	ซับพิกเซล
+th	Text Smoothing	การเกลี่ยขอบตัวอักษร
+th	Underline Color	สีเส้นใต้
+th	Use Style Color	ใช้สีของสไตล์
+th	Use editing language	ใช้ภาษาที่ใช้แก้ไขเอกสาร
+th	User templates:	เทมเพลตของผู้ใช้:
+th	Whole Canvas	พื้นที่วาดทั้งหมด
+tr	Accept and Move to Next	Kabul et ve sonrakine geç
+tr	Applies to new blank documents; open documents keep their current language.	Yeni boş belgeler için geçerlidir. Açık belgelerin dili değişmez.
+tr	Article I / Section 1.01 / (a)	Madde I / Bölüm 1.01 / (a)
+tr	Chapter 1	Bölüm 1
+tr	Convert Indentation to Spaces	Girintiyi boşluklara dönüştür
+tr	Convert Line Breaks to Paragraphs	Satır sonlarını paragraflara dönüştür
+tr	Convert Spaces to Indentation	Boşlukları girintiye dönüştür
+tr	Cream	Krem
+tr	Decrease by 1 pt	1 punto azalt
+tr	Decrease by 10%	%10 azalt
+tr	Default proofing language for new documents	Yeni belgeler için varsayılan yazım denetimi dili
+tr	Delete Around Caret in Equation	Denklemde İmlecin Çevresini Sil
+tr	Delete Blank Paragraphs	Boş paragrafları sil
+tr	Emphasis Mark	Vurgu işareti
+tr	Exit Full Screen View	Tam ekran görünümünden çık
+tr	First Record	İlk Kayıt
+tr	Fit One Page	Tek sayfaya sığdır
+tr	Format Shape Pane	Şekli Biçimlendir bölmesi
+tr	Full Screen View	Tam Ekran Görünümü
+tr	Full Screen\nView	Tam ekran\ngörünümü
+tr	Go to Record	Kayda Git
+tr	Gray	Gri
+tr	Grayscale	Gri tonlama
+tr	Green	Yeşil
+tr	Heading numbers: 1 / 1.1 / 1.1.1	Başlık numaraları: 1 / 1.1 / 1.1.1
+tr	Increase by 1 pt	1 punto artır
+tr	Increase by 10%	%10 artır
+tr	Insert Blank Paragraphs Between	Paragrafların arasına boş paragraf ekle
+tr	Insert Spike	Biriktiriciyi Ekle
+tr	Install	Yükle
+tr	Language Packs	Dil paketleri
+tr	Last Record	Son Kayıt
+tr	Local Hunspell dictionary folder	Yerel Hunspell sözlük klasörü
+tr	Multilevel List Library	Çok Düzeyli Liste Kitaplığı
+tr	New Documents Based on This Template	Bu şablonu temel alan yeni belgeler
+tr	Outline I / A / 1	Anahat I / A / 1
+tr	Paper Color	Kâğıt rengi
+tr	Paragraph Tools	Paragraf araçları
+tr	Personal Templates	Kişisel şablonlar
+tr	Portuguese	Portekizce
+tr	Reject and Move to Next	Reddet ve sonrakine geç
+tr	Remove Extra Spaces	Fazla boşlukları kaldır
+tr	Remove Leading Spaces	Baştaki boşlukları kaldır
+tr	Remove Line Breaks	Satır sonlarını kaldır
+tr	Reset Default Formatting	Varsayılan Biçimlendirmeyi Sıfırla
+tr	Scale Font Sizes	Yazı tipi boyutlarını ölçeklendir
+tr	Screen Paper Color	Ekrandaki kâğıt rengi
+tr	Screen Text Smoothing	Ekran metnini yumuşatma
+tr	Separate Paragraphs	Paragrafları ayır
+tr	Set as Default Language	Varsayılan dil yap
+tr	Subpixel	Alt piksel
+tr	Text Smoothing	Metin yumuşatma
+tr	Underline Color	Alt Çizgi Rengi
+tr	Use editing language	Düzenleme dilini kullan
+tr	User templates:	Kullanıcı şablonları:
+uk	Delete Around Caret in Equation	Видалити навколо каретки в рівнянні
+uk	First Record	Перший запис
+uk	Format Shape Pane	Область «Формат фігури»
+uk	Full Screen View	Повноекранний режим
+uk	Go to Record	Перейти до запису
+uk	Insert Spike	Вставити з накопичувача
+uk	Last Record	Останній запис
+uk	Multilevel List Library	Бібліотека багаторівневих списків
+uk	New Documents Based on This Template	У нових документах на основі цього шаблону
+uk	Personal Templates	Особисті шаблони
+uk	Reset Default Formatting	Скидання типового форматування
+uk	Set as Default Language	Зробити типовою мовою
+uk	Underline Color	Колір підкреслення
+vi	Delete Around Caret in Equation	Xóa xung quanh con trỏ trong phương trình
+vi	First Record	Bản ghi đầu tiên
+vi	Format Shape Pane	Ngăn Định dạng hình
+vi	Full Screen View	Chế độ xem toàn màn hình
+vi	Go to Record	Đi tới bản ghi
+vi	Insert Spike	Chèn bộ gom
+vi	Last Record	Bản ghi cuối cùng
+vi	Multilevel List Library	Thư viện danh sách đa cấp
+vi	New Documents Based on This Template	Tài liệu mới dựa trên mẫu này
+vi	Personal Templates	Mẫu cá nhân
+vi	Reset Default Formatting	Đặt lại định dạng mặc định
+vi	Set as Default Language	Đặt làm ngôn ngữ mặc định
+vi	Underline Color	Màu gạch chân
+zh-hans	Delete Around Caret in Equation	在公式中删除光标周围内容
+zh-hans	First Record	第一条记录
+zh-hans	Format Shape Pane	设置形状格式窗格
+zh-hans	Full Screen View	全屏视图
+zh-hans	Go to Record	转到记录
+zh-hans	Insert Spike	插入图文场
+zh-hans	Last Record	最后一条记录
+zh-hans	Multilevel List Library	多级列表库
+zh-hans	New Documents Based on This Template	基于此模板的新文档
+zh-hans	Personal Templates	个人模板
+zh-hans	Reset Default Formatting	重置默认格式
+zh-hans	Set as Default Language	设为默认语言
+zh-hans	Underline Color	下划线颜色
+zh-hant	Delete Around Caret in Equation	在方程式中刪除游標周圍內容
+zh-hant	First Record	第一筆記錄
+zh-hant	Format Shape Pane	設定圖形格式窗格
+zh-hant	Full Screen View	全螢幕檢視
+zh-hant	Go to Record	移至記錄
+zh-hant	Insert Spike	插入收集區
+zh-hant	Last Record	最後一筆記錄
+zh-hant	Multilevel List Library	多層次清單庫
+zh-hant	New Documents Based on This Template	以此範本為基礎的新文件
+zh-hant	Personal Templates	個人範本
+zh-hant	Reset Default Formatting	重設預設格式設定
+zh-hant	Set as Default Language	設為預設語言
+zh-hant	Underline Color	底線色彩

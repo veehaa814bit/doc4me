@@ -115,29 +115,38 @@ fn scale_font_sizes(s: &mut Session, v: &Value) -> CmdResult {
     if delta.is_some() == percent.is_some() {
         return Err(CmdError::Params("give exactly one of `delta` (points) or `percent`".into()));
     }
-    if delta.is_some_and(|d| !(-1638.0..=1638.0).contains(&d) || d == 0.0)
-        || percent.is_some_and(|x| !(-99.0..=1000.0).contains(&x) || x == 0.0)
-    {
+    if delta.is_some_and(|d| !(-1638.0..=1638.0).contains(&d) || d == 0.0) || percent.is_some_and(|x| !(-99.0..=1000.0).contains(&x) || x == 0.0) {
         return Err(CmdError::Params("`delta` must be non-zero within ±1638 pt and `percent` non-zero within -99..1000".into()));
     }
     let factor = 1.0 + percent.unwrap_or(0.0) / 100.0;
     let scale = |size: f32| ((size * factor + delta.unwrap_or(0.0)).clamp(1.0, 1638.0) * 2.0).round() / 2.0;
+    scale_style_fonts(&mut s.doc, scale);
+    sel_result(s)
+}
+
+pub(super) fn scale_style_fonts(doc: &mut doc4me_doc::Document, scale: impl Fn(f32) -> f32) {
     let scale_char = |c: &mut doc4me_doc::props::CharProps| {
-        c.size = c.size.map(scale);
-        c.size_cs = c.size_cs.map(scale);
+        c.size = c.size.map(&scale);
+        c.size_cs = c.size_cs.map(&scale);
     };
-    let styles = std::sync::Arc::make_mut(&mut s.doc.styles);
+    let styles = std::sync::Arc::make_mut(&mut doc.styles);
     styles.default_chr.size = Some(scale(styles.default_chr.size.unwrap_or(doc4me_doc::props::DEFAULT_FONT_SIZE)));
-    styles.default_chr.size_cs = styles.default_chr.size_cs.map(scale);
+    styles.default_chr.size_cs = styles.default_chr.size_cs.map(&scale);
     for style in &mut styles.styles {
         scale_char(&mut style.chr);
         if let Some(table) = style.table.as_mut() {
-            for props in [&mut table.header_chr, &mut table.band_chr, &mut table.first_col_chr, &mut table.last_col_chr, &mut table.total_chr, &mut table.col_band_chr] {
+            for props in [
+                &mut table.header_chr,
+                &mut table.band_chr,
+                &mut table.first_col_chr,
+                &mut table.last_col_chr,
+                &mut table.total_chr,
+                &mut table.col_band_chr,
+            ] {
                 scale_char(props);
             }
         }
     }
-    sel_result(s)
 }
 
 fn set_fonts(s: &mut Session, heading: &str, body: &str) {

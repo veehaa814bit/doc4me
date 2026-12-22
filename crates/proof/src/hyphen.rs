@@ -108,11 +108,43 @@ fn is_word_char(c: char) -> bool {
     c.is_alphabetic() || is_apostrophe(c)
 }
 
+const PACK_PATTERN_LIMIT: u64 = 512 * 1024;
+type PackPatterns = std::collections::BTreeMap<ProofLang, std::sync::Arc<Patterns>>;
+static PACK_PATTERNS: std::sync::RwLock<PackPatterns> = std::sync::RwLock::new(PackPatterns::new());
+
+pub(crate) fn load_pack_patterns(packs: &std::collections::BTreeMap<String, String>) {
+    use std::io::Read;
+    let mut loaded = PackPatterns::new();
+    for (locale, folder) in packs.iter().filter(|(locale, _)| crate::PACK_LOCALES.contains(&locale.as_str())) {
+        let path = std::path::Path::new(folder).join("hyphenation.pat");
+        if !path.is_file() {
+            continue;
+        }
+        let Ok(file) = std::fs::File::open(path) else { continue };
+        let mut text = String::new();
+        if file.take(PACK_PATTERN_LIMIT + 1).read_to_string(&mut text).is_ok() && text.len() as u64 <= PACK_PATTERN_LIMIT {
+            let patterns = Patterns::parse(&text);
+            if !patterns.is_empty() {
+                loaded.insert(ProofLang::from_tag(Some(locale)), std::sync::Arc::new(patterns));
+            }
+        }
+    }
+    *PACK_PATTERNS.write().unwrap_or_else(|e| e.into_inner()) = loaded;
+}
+
+pub fn has_pack_patterns(tag: &str) -> bool {
+    PACK_PATTERNS.read().unwrap_or_else(|e| e.into_inner()).contains_key(&ProofLang::from_tag(Some(tag)))
+}
+
 /// Unrestricted break points of one lowercase core (letters and `'` only, no leading/trailing `'`).
 fn core_breaks(core: &[char], lang: ProofLang) -> (Vec<usize>, Source) {
     let n = core.len();
     if n < 2 {
         return (vec![], Source::None);
+    }
+    let patterns = PACK_PATTERNS.read().unwrap_or_else(|e| e.into_inner()).get(&lang).cloned();
+    if let Some(patterns) = patterns {
+        return core_breaks_patterns(core, &patterns);
     }
     if lang == ProofLang::Pl {
         return core_breaks_pl(core);

@@ -84,6 +84,9 @@ pub fn rpr_inner(w: &mut W, c: &CharProps) {
     if let Some(h) = c.highlight {
         w.val("w:highlight", if h == Highlight::None { "none" } else { h.ooxml() });
     }
+    if let Some(mark) = c.emphasis {
+        w.empty("w:em", &[("w:val", mark.ooxml())]);
+    }
     match (c.underline, c.underline_color) {
         (Some(u), Some(col)) => w.empty("w:u", &[("w:val", u.ooxml()), ("w:color", &col.hex())]),
         (Some(u), None) => w.val("w:u", u.ooxml()),

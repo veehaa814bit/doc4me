@@ -131,7 +131,6 @@ pub fn specs() -> Vec<CommandSpec> {
             .key("Mod+Shift+F3")
             .when(|s| if s.building_blocks.contains_key(SPIKE) { None } else { Some("the Spike is empty") }),
         CommandSpec::new("edit.insertSpike", "Insert Spike", "Editing", paste_spike)
-            .key("Mod+Shift+F3")
             .when(|s| if s.building_blocks.contains_key(SPIKE) { None } else { Some("the Spike is empty") }),
         CommandSpec::new("edit.copy", "Copy", "Home › Clipboard", copy).key("Mod+C").pure(),
         CommandSpec::new("edit.paste", "Paste", "Home › Clipboard", paste).key("Mod+V").params(r#"{"text"?: string, "html"?: string, "rtf"?: string}"#),
@@ -284,6 +283,10 @@ fn copy(s: &mut Session, _: &Value) -> CmdResult {
         }
         s.doc.copy_range(&a, &b)
     };
+    store_copy(s, f)
+}
+
+pub(super) fn store_copy(s: &mut Session, f: doc4me_doc::edit::Fragment) -> CmdResult {
     s.clipboard_text = f.plain_text();
     s.clip_history.push(&f, &s.clipboard_text);
     s.clipboard = Some(f);

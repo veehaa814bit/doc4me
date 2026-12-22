@@ -117,6 +117,12 @@ impl Default for PdfOptions {
 /// deletions are left out, as in Word's "No Markup" view. With `comments` each page carries the
 /// markup area with the comment balloons.
 pub fn export(doc: &Document, opts: &PdfOptions) -> Result<Vec<u8>, PdfError> {
+    let (output, lay) = prepare_export(doc, opts);
+    export_layout(&output, &lay, opts)
+}
+
+/// Prepare the same document and layout used by PDF export, including refreshed page references.
+pub fn prepare_export(doc: &Document, opts: &PdfOptions) -> (Document, DocLayout) {
     let lo = LayoutOptions { hide_deleted: !opts.include_markup, comment_balloons: opts.comments, ..Default::default() };
     let mut cache = LayoutCache::new();
     let mut lay = layout(doc, &mut cache, &lo);
@@ -129,7 +135,7 @@ pub fn export(doc: &Document, opts: &PdfOptions) -> Result<Vec<u8>, PdfError> {
         }
         lay = layout(&output, &mut cache, &lo);
     }
-    export_layout(&output, &lay, opts)
+    (output, lay)
 }
 
 /// Refresh absolute page references for the export copy.
@@ -1698,6 +1704,11 @@ fn path_from(b: &kurbo::BezPath) -> Option<Path> {
     let mut pb = PathBuilder::new();
     append_path(&mut pb, b);
     pb.finish()
+}
+
+/// Check a picture with the same vector and raster decoders as the PDF writer.
+pub fn can_embed_picture(doc: &Document, key: &str) -> bool {
+    doc.media.get(key).is_some_and(|bytes| (doc4me_metafile::is_metafile(bytes) && build_vector(bytes).is_some()) || load_image(bytes).is_some())
 }
 
 /// Decode a picture for embedding (validated with the `image` crate first, so a broken file

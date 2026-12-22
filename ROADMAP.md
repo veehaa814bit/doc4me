@@ -40,7 +40,7 @@
 
 **Stage: alpha** · latest official readiness is **95.0%** ([`docs/readiness.md`](docs/readiness.md), Windows run 44224006895, 2026-11-18; source `cedff9f`, all 219 documents); **96.9% without 22 deferred rows**. Page-count checks pass 219/219 documents; page-boundary checks pass 129/219, leaving 90 boundary failures. All other dimensions pass without deferred rows. See the [bilingual blocker assessment](docs/readiness/blockers-2026-11-14.md). Catalog-key coverage does not establish translation accuracy; 22 catalogs remain AI drafts awaiting native-speaker review. Earlier dated snapshots below preserve their historical measurements.
 
-> **Last reviewed** 2026-12-18 · **Last updated** 2026-12-18 · Web App now offers a persistent legal-footer toggle and uses Google Drive only; desktop cloud providers are unchanged.
+> **Last reviewed** 2026-12-22 · **Last updated** 2026-12-22 · Added the WordCraft follow-up for document editing, display, proofing and export.
 
 **2026-11-14 update:** The readiness report listed the non-passing layout rows with English and Thai blocker assessments. Earlier dated progress entries retain their historical values.
 
@@ -211,6 +211,7 @@ Ranked, to beta (detail and remaining milestones in [docs/roadmap.md](docs/roadm
 
 | Date | What landed |
 |---|---|
+| 2026-12-22 | WordCraft follow-up covers canvas member editing, emphasis marks, individual SmartArt colors, Fit One Page, strict PDF diagnostics, language packs and view controls. New document-replacing commands use Doc4Me's Save Changes dialog. [Comparison and remaining gaps](docs/gaps.md). |
 | 2026-12-18 | Web App: hide/show the legal footer with a saved browser preference; remove cloud-provider mentions and OAuth setup for the removed provider from web Open, policies and Pages workflow. Desktop support stays unchanged. |
 | 2026-11-19 | System clipboard for objects (text boxes, pictures, shapes, icons, tables, charts, 3D models, SmartArt, equations, symbols, WordArt) across files, Doc4Me windows and other programs; fixes for stale clipboard after object copies and ribbon/menu Cut, and for Select All flattening a leading table. See `docs/readiness/system-clipboard-2026-11-19.md`. |
 | 2026-11-17 | Reject failed PDF extraction rather than accepting an empty page; preserve valid blank-page comparisons. Audit five documents (52 pages), all still failing; official Windows result remains 127/219 boundaries. See extraction-order audit. |
@@ -345,6 +346,7 @@ Ranked, to beta (detail and remaining milestones in [docs/roadmap.md](docs/roadm
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-22 | minor | Recorded the WordCraft feature follow-up and the remaining differences. |
 | 2026-12-18 | minor | Web App can hide/show its legal footer and remembers the choice; the web Open page and GitHub Pages content no longer mention the removed cloud provider. Desktop support remains. |
 | 2026-12-18 | minor | Added persistent 3/2/1-row Ribbon layouts and an action to restore the full layout. |
 | 2026-12-17 | minor | Copy/Cut transfers multiple unique selected objects; rich clipboard shortcut regressions cover shape and text box formatting. |

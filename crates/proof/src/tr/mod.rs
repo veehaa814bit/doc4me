@@ -25,7 +25,7 @@ pub use suggest::suggest;
 static DICT: RwLock<Option<Arc<TrDict>>> = RwLock::new(None);
 
 /// File names of a Turkish Hunspell dictionary.
-const NAMES: &[&str] = &["tr_TR", "tr-TR", "tr"];
+pub(crate) const NAMES: &[&str] = &["tr_TR", "tr-TR", "tr"];
 
 /// The Turkish dictionary: the installed Hunspell `tr_TR` (read on first use), one given with
 /// [`install_dictionary`], or an empty one when none is available.

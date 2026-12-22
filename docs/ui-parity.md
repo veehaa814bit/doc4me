@@ -1,6 +1,8 @@
 # UI parity with Microsoft Word
 
-> **Last reviewed:** 2026-12-18 · **Last updated:** 2026-12-18 · **Change:** Ribbon display and multi-object Copy/Cut updates are recorded below; the Web App now has a hideable legal footer and a Google Drive-only Open flow. Desktop cloud support is unchanged; Windows readiness figures below are unchanged.
+> **Last reviewed:** 2026-12-22 · **Last updated:** 2026-12-22 · **Change:** Added WordCraft-derived controls and protection for unsaved edits.
+
+The existing Save Changes dialog protects unsaved edits when closing a document, creating one from a personal template or printing merged records. The view controls add paper color, text smoothing, immersive display and Styles Pane placement. Canvas commands expose members within the current drawing canvas, and the SmartArt dialog can color each node separately. [WordCraft comparison](gaps.md).
 
 **Windows verification · 2026-11-16:** ผลทางการจาก [run 43804632296](https://github.com/veevie55/doc4me/actions/runs/43804632296), source `093eaba`, report `15584f5`: **93.4% รวม / 95.3% ไม่นับ 22 deferred**; pages **199/220**, boundaries **104/220**, open/round-trip/stability **220/220**. ไม่ผ่าน pagination 21 page-count และ 116 page-boundary rows; [รายการพร้อมผลวัดภาษาไทย](readiness/blockers-2026-11-14.th.md) และ [English](readiness/blockers-2026-11-14.md) ตรงกับ run นี้. เกณฑ์, deferred และ excluded คงเดิม; เป้าหมาย 100% ยังไม่ถึง.
 
@@ -50,6 +52,7 @@ own (`AGENTS.md`: no Microsoft iconography, ever).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-22 | minor | Documented Save Changes coverage, view settings, canvas member editing and per-node SmartArt colors. |
 | 2026-12-18 | minor | Web shell adds a persistent hide/show control for the legal footer; the browser Open page no longer exposes the removed cloud provider. Desktop controls remain available. |
 | 2026-12-18 | minor | Ribbon display menu sets 3/2/1 rows and persists the choice; the previous full layout can be restored. |
 | 2026-12-17 | minor | Copy/Cut sends each uniquely selected picture, shape or text box through the rich clipboard; Ctrl+C/Ctrl+V across documents keeps shape properties and text box formatting. Tables, equations and symbols retain their existing clipboard path. |

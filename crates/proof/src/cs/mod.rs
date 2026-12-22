@@ -14,7 +14,7 @@ pub use suggest::suggest;
 static DICT: RwLock<Option<Arc<AffixDict>>> = RwLock::new(None);
 
 /// File names of a Czech Hunspell dictionary.
-const NAMES: &[&str] = &["cs_CZ", "cs-CZ", "cs"];
+pub(crate) const NAMES: &[&str] = &["cs_CZ", "cs-CZ", "cs"];
 
 /// The Czech dictionary: the installed Hunspell `cs_CZ` (read on first use), one given with
 /// [`install_dictionary`], or an empty one when none is available (Czech spelling is off

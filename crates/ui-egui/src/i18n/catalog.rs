@@ -151,6 +151,21 @@ impl Catalog {
         (catalog, errors)
     }
 
+    /// Use existing localized terms for a compact caption when the catalog has no dedicated
+    /// translation. Each component must be available in this language.
+    pub(super) fn add_compound_labels(&mut self, rows: &str) {
+        for row in rows.lines().filter(|row| !row.starts_with('#')) {
+            let Some((label, components)) = row.split_once('\t') else { continue };
+            if self.plain.contains_key(label) {
+                continue;
+            }
+            let parts: Option<Vec<_>> = components.split('\t').map(|part| self.plain(part)).collect();
+            if let Some(parts) = parts {
+                self.plain.insert(label.to_owned(), parts.join(" · "));
+            }
+        }
+    }
+
     pub fn plain(&self, s: &str) -> Option<&str> {
         self.plain.get(s).map(String::as_str)
     }

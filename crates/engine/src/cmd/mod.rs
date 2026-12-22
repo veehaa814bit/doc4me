@@ -42,6 +42,7 @@ pub mod moves;
 pub mod objects;
 pub mod options;
 pub mod outline;
+mod packs;
 pub mod page;
 pub mod page_number;
 pub mod para;
@@ -140,6 +141,7 @@ pub fn registry() -> Registry {
     v.extend(autoformat::specs());
     v.extend(templates::specs());
     v.extend(user_templates::specs());
+    v.extend(packs::specs());
     v.extend(protect::specs());
     v.extend(translate::specs());
     v.extend(addins::specs());

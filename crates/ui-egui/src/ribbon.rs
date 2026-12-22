@@ -753,6 +753,11 @@ fn home(app: &mut WordApp, ui: &mut Ui) {
                     }
                     mi(ui, app, "Words only", "format.underline", json!({"style": "words"}));
                     ui.separator();
+                    ui.menu_button(tl!("Emphasis Mark"), |ui| {
+                        for (name, mark) in [("None", "none"), ("Dot", "dot"), ("Comma", "comma"), ("Circle", "circle"), ("Under Dot", "underDot")] {
+                            mi(ui, app, name, "format.emphasisMark", json!({"mark": mark}));
+                        }
+                    });
                     mi(ui, app, "More Underlines…", "format.fontDialog", json!({}));
                 });
                 small(ui, app, "strike", None, "Strikethrough", "format.strikethrough", json!({}), flag("strike"));
@@ -1377,6 +1382,7 @@ fn design(app: &mut WordApp, ui: &mut Ui) {
 
 fn layout(app: &mut WordApp, ui: &mut Ui) {
     group(ui, "Page Setup", Some("layout.pageSetup"), app, |ui, app| {
+        small(ui, app, "onePage", Some("Fit One Page"), "Fit One Page", "layout.fitOnePage", json!({}), false);
         // Text Direction works on what the caret is in: table cells, a text box, else the section.
         let dir = doc4me_engine::cmd::page::text_direction_at(&app.session);
         menu_button(ui, app, "textDirection", Some("Text\nDirection"), "Text Direction", true, "layout.textDirection", |ui, app| {
@@ -1773,7 +1779,7 @@ fn mailings(app: &mut WordApp, ui: &mut Ui) {
                 let maximum = rows.max(1);
                 let mut record = app.session.merge.record.saturating_add(1).min(maximum);
                 let changed = ui
-                    .add_enabled(rows > 0, egui::DragValue::new(&mut record).range(1..=maximum))
+                    .add_enabled(rows > 0, egui::DragValue::new(&mut record).range(1..=maximum).clamp_existing_to_range(false))
                     .on_hover_text("Go to Record")
                     .changed();
                 if changed {
@@ -2027,6 +2033,16 @@ fn view(app: &mut WordApp, ui: &mut Ui) {
     });
     group(ui, "Dark Mode", None, app, |ui, app| {
         big(ui, app, "darkMode", "Switch\nModes", "view.darkMode", json!({}), false);
+        menu_button(ui, app, "pageColor", Some("Paper Color"), "Screen Paper Color", true, "", |ui, app| {
+            for (label, value) in [("Document", "document"), ("Green", "green"), ("Cream", "cream"), ("Gray", "gray")] {
+                mi(ui, app, label, "view.paperColor", json!({"value": value}));
+            }
+        });
+        menu_button(ui, app, "font", Some("Text Smoothing"), "Screen Text Smoothing", true, "", |ui, app| {
+            for (label, value) in [("System", "system"), ("Grayscale", "grayscale"), ("Subpixel", "subpixel")] {
+                mi(ui, app, label, "view.textSmoothing", json!({"value": value}));
+            }
+        });
         menu_button(ui, app, "interfaceTheme", Some("Interface\nTheme"), "Interface Theme", true, "", |ui, app| {
             for a in crate::theme::Appearance::ALL {
                 if ui.add(egui::Button::selectable(app.ui.theme == a, tl!(a.label())).min_size(vec2(200.0, 0.0))).clicked() {
@@ -2035,6 +2051,9 @@ fn view(app: &mut WordApp, ui: &mut Ui) {
                 }
             }
         });
+    });
+    group(ui, "Immersive", None, app, |ui, app| {
+        big(ui, app, "fullScreen", "Full Screen\nView", "view.fullScreenView", json!({}), v.full_screen_view);
     });
     group(ui, "Window", None, app, |ui, app| {
         big(ui, app, "newWindow", "New\nWindow", "view.newWindow", json!({}), false);
@@ -2330,6 +2349,21 @@ fn shape_format(app: &mut WordApp, ui: &mut Ui) {
     if doc4me_engine::cmd::canvas::selected_canvas(&app.session).is_some() {
         group(ui, "Drawing Canvas", None, app, |ui, app| {
             menu_button(ui, app, "canvas", Some("Drawing\nCanvas"), "Drawing Canvas", true, "", |ui, app| {
+                crate::ribbon_keys::sub_menu(ui, tl!("Select Member"), |ui| {
+                    mi(ui, app, "Whole Canvas", "select.member", json!({"index": null}));
+                    let indices = match doc4me_engine::cmd::canvas::selected_canvas(&app.session) {
+                        Some((_, doc4me_doc::para::InlineObject::Group { children, .. })) => children
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, child)| doc4me_engine::cmd::canvas::pickable(child))
+                            .map(|(i, _)| i)
+                            .collect::<Vec<_>>(),
+                        _ => Vec::new(),
+                    };
+                    for i in indices {
+                        mi(ui, app, &format!("{} {}", tl!("Member"), i + 1), "select.member", json!({"index": i}));
+                    }
+                });
                 mi(ui, app, "Fit", "canvas.fit", json!({}));
                 mi(ui, app, "Expand", "canvas.expand", json!({}));
                 crate::ribbon_keys::sub_menu(ui, tl!("Scale Drawing"), |ui| {

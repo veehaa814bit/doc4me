@@ -45,7 +45,14 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("view.hideWhiteSpace", "Hide White Space", "View › Show", |s, v| toggle(s, v, |x| &mut x.hide_white_space))
             .params(r#"{"value"?: bool}"#)
             .pure(),
-        CommandSpec::new("view.focus", "Focus", "View › Immersive", |s, v| toggle(s, v, |x| &mut x.focus_mode)).pure(),
+        CommandSpec::new("view.focus", "Focus", "View › Immersive", |s, v| {
+            let result = toggle(s, v, |x| &mut x.focus_mode);
+            if s.view.focus_mode {
+                s.view.full_screen_view = false;
+            }
+            result
+        })
+        .pure(),
         CommandSpec::new("view.ruler", "Ruler", "View › Show", |s, v| toggle(s, v, |x| &mut x.ruler)).pure(),
         // The drawing grid over the page (screen only; never printed or exported).
         CommandSpec::new("view.gridlines", "Gridlines", "View › Show", |s, v| toggle(s, v, |x| &mut x.gridlines))
@@ -92,6 +99,40 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("view.pageWidth", "Page Width", "View › Zoom", |s, _| zoom(s, &json!({"value": "pageWidth"}))).pure(),
         CommandSpec::new("view.darkMode", "Switch Modes", "View › Dark Mode", |s, v| toggle(s, v, |x| &mut x.dark_mode)).pure(),
         CommandSpec::new("view.stylesPane", "Styles Pane", "Home › Styles", |s, v| toggle(s, v, |x| &mut x.styles_pane)).pure(),
+        CommandSpec::new("view.stylesPaneDock", "Styles Pane Position", "Home › Styles", |s, v| {
+            if let Some(dock) = v.get("dock") {
+                match dock.as_str() {
+                    Some(d @ ("left" | "right" | "float")) => s.view.styles_pane_dock = Some(d.into()),
+                    _ => return Err(CmdError::Params("dock must be left, right or float".into())),
+                }
+            }
+            Ok(json!({"dock": s.view.styles_pane_dock.as_deref().unwrap_or("right")}))
+        })
+        .params(r#"{"dock"?: "left|right|float"}"#)
+        .pure(),
+        CommandSpec::new("view.textSmoothing", "Screen Text Smoothing", "View › Display", |s, v| {
+            match p::str(v, "value") {
+                Some("system") => s.prefs.screen_text_smoothing = None,
+                Some(mode @ ("grayscale" | "subpixel")) => s.prefs.screen_text_smoothing = Some(mode.into()),
+                _ => return Err(CmdError::Params("text smoothing must be system, grayscale or subpixel".into())),
+            }
+            Ok(json!({"textSmoothing": s.prefs.screen_text_smoothing.as_deref().unwrap_or("system")}))
+        })
+        .params(r#"{"value": "system|grayscale|subpixel"}"#)
+        .pure(),
+        CommandSpec::new("view.paperColor", "Screen Paper Color", "View › Display", |s, v| {
+            match p::str(v, "value") {
+                Some("document") => s.prefs.screen_paper = None,
+                Some(color @ ("green" | "cream" | "gray")) => {
+                    s.prefs.screen_paper = Some(color.into());
+                    s.view.dark_mode = false;
+                }
+                _ => return Err(CmdError::Params("paper color must be document, green, cream or gray".into())),
+            }
+            Ok(json!({"paperColor": s.prefs.screen_paper.as_deref().unwrap_or("document")}))
+        })
+        .params(r#"{"value": "document|green|cream|gray"}"#)
+        .pure(),
         CommandSpec::new("view.commentsPane", "Comments Pane", "Review › Comments", |s, v| toggle(s, v, |x| &mut x.comments_pane)).pure(),
         // Review › Reviewing Pane: every revision and comment in a list; Alt+Shift+C closes it.
         CommandSpec::new("view.reviewingPane", "Reviewing Pane", "Review › Tracking", |s, v| toggle(s, v, |x| &mut x.track_changes_pane))
@@ -125,10 +166,15 @@ pub fn specs() -> Vec<CommandSpec> {
             .key("F11")
             .when(full_screen_available)
             .pure(),
-        CommandSpec::new("view.fullScreenView", "Full Screen View", "View › Immersive", |s, v| toggle(s, v, |x| &mut x.full_screen))
-            .params(r#"{"value"?: bool}"#)
-            .when(full_screen_available)
-            .pure(),
+        CommandSpec::new("view.fullScreenView", "Full Screen View", "View › Immersive", |s, v| {
+            let result = toggle(s, v, |x| &mut x.full_screen_view);
+            if s.view.full_screen_view {
+                s.view.focus_mode = false;
+            }
+            result
+        })
+        .params(r#"{"value"?: bool}"#)
+        .pure(),
         CommandSpec::new("view.restoreWindow", "Restore Down", "View › Window", |s, _| window(s, json!({"window": "restore"})))
             .key(super::non_mac("Alt+F5"))
             .pure(),

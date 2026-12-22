@@ -147,6 +147,10 @@ pub fn dictionary_generation() -> u64 {
 /// caches. The generation change invalidates proofing results that used the old folder.
 pub fn set_dictionaries_folder(dir: Option<std::path::PathBuf>) {
     hunspell::set_dictionary_dir(dir);
+    reload_dictionaries();
+}
+
+fn reload_dictionaries() {
     pl::reload_dictionary();
     pt::reload_dictionary();
     it::reload_dictionary();
@@ -155,6 +159,28 @@ pub fn set_dictionaries_folder(dir: Option<std::path::PathBuf>) {
     ru::reload_dictionary();
     cs::reload_dictionary();
     DICTIONARY_GENERATION.fetch_add(1, Ordering::Relaxed);
+}
+
+pub const PACK_LOCALES: &[&str] = &["cs", "hr", "it", "pl", "pt", "ru", "tr"];
+
+pub fn pack_files(locale: &str, folder: &std::path::Path) -> Option<(std::path::PathBuf, std::path::PathBuf)> {
+    let names = match locale {
+        "cs" => cs::NAMES,
+        "hr" => hr::NAMES,
+        "it" => it::NAMES,
+        "pl" => pl::NAMES,
+        "pt" => pt::NAMES,
+        "ru" => ru::NAMES,
+        "tr" => tr::NAMES,
+        _ => return None,
+    };
+    hunspell::find_in(folder, names).or_else(|| hunspell::find_in(folder, &["spelling"]))
+}
+
+pub fn set_local_packs(packs: std::collections::BTreeMap<String, String>) {
+    hyphen::load_pack_patterns(&packs);
+    *hunspell::PACK_DIRS.write().unwrap_or_else(|e| e.into_inner()) = packs;
+    reload_dictionaries();
 }
 
 /// Each language that uses an installed Hunspell dictionary, with the `.dic` file found now.

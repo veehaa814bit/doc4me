@@ -12,15 +12,20 @@ use crate::{CmdError, CmdResult, CommandSpec, Session};
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("format.setDefault", "Set as Default (Font)", "Home › Font › Font", set_character)
-            .params(r#"{"props": CharProps} — saved for new blank documents"#),
+            .params(r#"{"props": CharProps} — saved for new blank documents"#)
+            .pure(),
         CommandSpec::new("para.setDefault", "Set as Default (Paragraph)", "Home › Paragraph › Paragraph", set_paragraph)
-            .params(r#"{"props": ParaProps} — saved for new blank documents"#),
+            .params(r#"{"props": ParaProps} — saved for new blank documents"#)
+            .pure(),
         CommandSpec::new("layout.setDefault", "Set as Default (Page Setup)", "Layout › Page Setup", set_page)
-            .params(r#"{"section"?: SectionProps} — saves the current section, or the supplied section, for new blank documents"#),
+            .params(r#"{"section"?: SectionProps} — saves the current section, or the supplied section, for new blank documents"#)
+            .pure(),
         CommandSpec::new("styles.setDefault", "New Documents Based on This Template", "Home › Styles › Modify Style", set_styles)
-            .params(r#"{} — saves this document's style sheet for new blank documents"#),
+            .params(r#"{} — saves this document's style sheet for new blank documents"#)
+            .pure(),
         CommandSpec::new("defaults.reset", "Reset Default Formatting", "File › Options › Advanced", reset)
-            .params(r#"{} — clears Doc4Me's saved font, paragraph, page and style defaults for new blank documents"#),
+            .params(r#"{} — clears Doc4Me's saved font, paragraph, page and style defaults for new blank documents"#)
+            .pure(),
     ]
 }
 
@@ -111,5 +116,25 @@ pub(crate) fn apply(doc: &mut Document, prefs: &crate::Prefs) {
         {
             normal.chr.lang = Some(lang.clone());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn setting_defaults_does_not_modify_the_open_document() {
+        let mut s = Session::new(Document::new());
+        let styles = s.doc.styles.clone();
+        s.run("format.setDefault", &json!({"props": {"size": 16}})).unwrap();
+        s.run("para.setDefault", &json!({"props": {"spaceAfter": 5}})).unwrap();
+        s.run("layout.setDefault", &json!({})).unwrap();
+        assert_eq!(s.doc.styles, styles);
+        assert!(!s.dirty);
+        assert_eq!(s.undo_depth(), 0);
+        let blank = s.blank_document();
+        assert_eq!(blank.styles.default_chr.size, Some(16.0));
+        assert_eq!(blank.styles.default_para.space_after, Some(5.0));
     }
 }

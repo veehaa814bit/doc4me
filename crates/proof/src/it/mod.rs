@@ -25,7 +25,7 @@ pub use suggest::suggest;
 static DICT: RwLock<Option<Arc<AffixDict>>> = RwLock::new(None);
 
 /// File names of an Italian Hunspell dictionary (Italy first, then Switzerland).
-const NAMES: &[&str] = &["it_IT", "it_CH", "it-IT", "it"];
+pub(crate) const NAMES: &[&str] = &["it_IT", "it_CH", "it-IT", "it"];
 
 /// The Italian dictionary: the installed Hunspell `it_IT` (read on first use), one given with
 /// [`install_dictionary`], or an empty one when none is available (Italian spelling is off

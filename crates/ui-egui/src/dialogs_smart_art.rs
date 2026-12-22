@@ -244,8 +244,12 @@ pub fn picker_ui(app: &mut WordApp, ui: &mut Ui, f: &mut SmartArtForm) -> bool {
 
 /// The `smartArt.items` params for `g` with item `i`'s text replaced by `text`.
 pub fn items_with(g: &SmartArtSpec, i: usize, text: &str) -> Value {
-    let items: Vec<Value> =
-        g.items.iter().enumerate().map(|(j, it)| json!({"text": if j == i { text } else { it.text.as_str() }, "level": it.level})).collect();
+    let items: Vec<Value> = g
+        .items
+        .iter()
+        .enumerate()
+        .map(|(j, it)| json!({"text": if j == i { text } else { it.text.as_str() }, "level": it.level, "color": it.color.map(Rgb::hex)}))
+        .collect();
     json!({"items": items})
 }
 
@@ -257,7 +261,7 @@ pub fn items_without(g: &SmartArtSpec, i: usize) -> Value {
         .iter()
         .enumerate()
         .filter(|(j, _)| *j != i)
-        .map(|(j, it)| json!({"text": it.text, "level": if under.contains(&j) { it.level.saturating_sub(1) } else { it.level }}))
+        .map(|(j, it)| json!({"text": it.text, "level": if under.contains(&j) { it.level.saturating_sub(1) } else { it.level }, "color": it.color.map(Rgb::hex)}))
         .collect();
     json!({"items": items})
 }
@@ -325,6 +329,16 @@ pub fn text_pane(app: &mut WordApp, ui: &mut Ui) {
         if ui.button(tl!("Demote")).clicked() {
             app.smart_art_typing = None;
             let _ = app.run("smartArt.demote", idx);
+        }
+        if let Some(i) = current.filter(|&i| g.style_accent(i).is_some()) {
+            ui.menu_button(tl!("Item Color"), |ui| {
+                let theme = app.session.doc.settings.theme_colors.clone();
+                crate::colors::menu(ui, app, &theme, crate::colors::Target::at("smartArt.itemColor", json!({"index": i}), "/color"));
+                if ui.button(tl!("Use Style Color")).clicked() {
+                    let _ = app.run("smartArt.itemColor", json!({"index": i, "color": null}));
+                    ui.close();
+                }
+            });
         }
         if ui.add_enabled(current.is_some() && g.items.len() > 1, egui::Button::new(tl!("Remove"))).clicked()
             && let Some(i) = current

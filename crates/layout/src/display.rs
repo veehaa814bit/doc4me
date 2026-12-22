@@ -951,6 +951,42 @@ fn lines(
                     out.push(Draw::Line { x0, y0: sy, x1, y1: sy, width: thick, color, stroke, alpha });
                 }
             }
+            use doc4me_doc::props::EmphasisMark as E;
+            if rc.emphasis != E::None {
+                for kk in run_start..end_k {
+                    if pl.clusters.get(kk).is_none_or(|c| c.kind != ClKind::Text) {
+                        continue;
+                    }
+                    let (Some(left), Some(right)) = (line.cl_left(kk), line.cl_right(kk)) else { continue };
+                    let cx = x + (left + right) * 0.5;
+                    let cy = base - st.shift + st.size * if rc.emphasis == E::UnderDot { 0.32 } else { -1.2 };
+                    let r = st.size * 0.07;
+                    if rc.emphasis == E::Comma {
+                        out.push(Draw::Line {
+                            x0: cx + r * 0.4,
+                            y0: cy - r,
+                            x1: cx - r * 0.4,
+                            y1: cy + r,
+                            width: r,
+                            color,
+                            stroke: Stroke::Solid,
+                            alpha,
+                        });
+                    } else {
+                        let hollow = rc.emphasis == E::Circle;
+                        out.push(Draw::Shape {
+                            rect: Rect::new(cx - r, cy - r, r * 2.0, r * 2.0),
+                            kind: ShapeKind::Ellipse,
+                            fill: (!hollow).then_some(color),
+                            stroke: hollow.then_some(color),
+                            stroke_width: r * 0.4,
+                            corner: None,
+                            effects: Default::default(),
+                            look: ShapeLook::default(),
+                        });
+                    }
+                }
+            }
         }
         // Proofing squiggles.
         for (a, b, grammar) in &pl.issues {

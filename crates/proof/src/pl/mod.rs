@@ -27,7 +27,7 @@ pub use suggest::suggest;
 static DICT: RwLock<Option<Arc<AffixDict>>> = RwLock::new(None);
 
 /// File names of a Polish Hunspell dictionary.
-const NAMES: &[&str] = &["pl_PL", "pl-PL", "pl"];
+pub(crate) const NAMES: &[&str] = &["pl_PL", "pl-PL", "pl"];
 
 /// The Polish dictionary: the installed Hunspell `pl_PL` (read on first use), one given with
 /// [`install_dictionary`], or an empty one when none is available (Polish spelling is off then;

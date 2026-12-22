@@ -675,6 +675,8 @@ fn page_sig(app: &WordApp, page: &Page, scale_px: f32, dim_body: bool) -> PageSi
         .hash(&mut h);
     app.session.prefs.markup.hash(&mut h);
     dim_body.hash(&mut h);
+    app.session.prefs.screen_paper.hash(&mut h);
+    app.session.prefs.screen_text_smoothing.hash(&mut h);
     format!("{:?}{:?}", app.session.doc.settings.page_color, app.session.doc.settings.watermark).hash(&mut h);
     (page.w.to_bits(), page.h.to_bits()).hash(&mut h);
     for list in [&page.header, &page.footer] {
@@ -1087,7 +1089,21 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                 // Ink Replay draws the ink itself, stroke by stroke, over pages without it.
                 opts.display.hide_ink = app.session.view.hide_ink || app.session.view.draw.replay;
                 opts.display.revisions = app.session.prefs.markup.clone();
+                match app.session.prefs.screen_text_smoothing.as_deref() {
+                    Some("grayscale") => opts.text_darkening = false,
+                    Some("subpixel") => {
+                        opts.text_darkening = false;
+                        opts.lcd_text = (scale_px - geo.scale * ppp).abs() < 0.001;
+                    }
+                    _ => {}
+                }
                 opts.dark = dark_page;
+                opts.screen_paper = match app.session.prefs.screen_paper.as_deref() {
+                    Some("green") => Some(doc4me_doc::Rgb(218, 236, 218)),
+                    Some("cream") => Some(doc4me_doc::Rgb(250, 240, 215)),
+                    Some("gray") => Some(doc4me_doc::Rgb(224, 224, 224)),
+                    _ => None,
+                };
                 opts.dark_paper = dark_paper;
                 opts.display.dim_header = !dim_body;
                 opts.display.dim_body = dim_body;

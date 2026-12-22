@@ -169,27 +169,18 @@ pub fn list_templates(dir: &str) -> Result<Listing, CmdError> {
 /// entry cap cut the listing short. An unreadable folder has none.
 #[cfg(not(target_arch = "wasm32"))]
 fn entries(dir: &std::path::Path) -> (Vec<crate::io::DirEntry>, Vec<std::path::PathBuf>, bool) {
-    let Ok(list) = std::fs::read_dir(dir) else { return (Vec::new(), Vec::new(), false) };
+    let Ok((entries, cut)) = crate::io::list_dir_capped(&dir.to_string_lossy(), MAX_ENTRIES) else {
+        return (Vec::new(), Vec::new(), false);
+    };
     let (mut files, mut folders) = (Vec::new(), Vec::new());
-    let mut cut = false;
-    for (index, entry) in list.enumerate() {
-        if index >= MAX_ENTRIES {
-            cut = true;
-            break;
-        }
-        let Ok(entry) = entry else { continue };
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with('.') || name.starts_with("~$") {
+    for entry in entries {
+        if entry.name.starts_with('.') || entry.name.starts_with("~$") {
             continue;
         }
-        let Ok(kind) = entry.file_type() else { continue };
-        if kind.is_dir() {
-            folders.push(entry.path());
-        } else if kind.is_file() && is_template_name(&name) {
-            let path = entry.path();
-            let Ok(metadata) = entry.metadata() else { continue };
-            let modified = metadata.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|t| t.as_secs());
-            files.push(crate::io::DirEntry { path, name, is_dir: false, is_file: true, len: metadata.len(), modified });
+        if entry.is_dir {
+            folders.push(entry.path);
+        } else if entry.is_file && is_template_name(&entry.name) {
+            files.push(entry);
         }
     }
     (files, folders, cut)
@@ -219,22 +210,7 @@ pub fn is_template_name(name: &str) -> bool {
 /// [`MAX_CORE_XML`] bytes of the part; `None` for anything else.
 #[cfg(not(target_arch = "wasm32"))]
 fn title_of(path: &std::path::Path) -> Option<String> {
-    use std::io::Read;
-    crate::file_access::check_read(&path.to_string_lossy()).ok()?;
-    if std::fs::metadata(path).ok()?.len() > MAX_TITLE_FILE {
-        return None;
-    }
-    let file = std::fs::File::open(path).ok()?;
-    let mut package = zip::ZipArchive::new(file).ok()?;
-    let mut core = package.by_name("docProps/core.xml").ok()?;
-    if core.size() > MAX_CORE_XML {
-        return None;
-    }
-    let mut xml = Vec::new();
-    core.take(MAX_CORE_XML + 1).read_to_end(&mut xml).ok()?;
-    if xml.len() as u64 > MAX_CORE_XML {
-        return None;
-    }
+    let xml = crate::io::read_package_part(path, MAX_TITLE_FILE, "docProps/core.xml", MAX_CORE_XML)?;
     let mut reader = quick_xml::Reader::from_reader(xml.as_slice());
     reader.config_mut().trim_text(true);
     let mut in_title = false;

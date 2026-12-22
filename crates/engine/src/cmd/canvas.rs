@@ -14,6 +14,29 @@ use super::objects::object_selection;
 use super::{delete_selection, sel_result};
 use crate::{CmdError, CmdResult, CommandSpec, Selection, Session, p};
 
+/// A member of the selected canvas picked on its own: its index, and the selection it was picked
+/// in (it counts only while that selection stands).
+#[derive(Clone, Debug, PartialEq)]
+pub struct CanvasMember {
+    sel: Selection,
+    pub index: usize,
+}
+
+/// The canvas member picked on its own: the canvas's position, the member's index and the member.
+pub fn selected_member(s: &Session) -> Option<(Pos, usize, &InlineObject)> {
+    let m = s.member.as_ref().filter(|m| m.sel == s.sel)?;
+    let (pos, canvas) = selected_canvas(s)?;
+    let InlineObject::Group { children, .. } = canvas else { return None };
+    let c = children.get(m.index).filter(|c| pickable(c))?;
+    Some((pos, m.index, &c.obj))
+}
+
+/// Whether a member can be picked on its own: a picture, shape or text box that is drawn (a
+/// group inside a canvas isn't, nor a hidden member).
+pub fn pickable(c: &GroupChild) -> bool {
+    c.obj.is_drawing() && !matches!(c.obj, InlineObject::Group { .. })
+}
+
 /// Largest canvas side and member offset, points (well past any page).
 const MAX_SIDE: f32 = 4000.0;
 /// Smallest canvas side, points.
@@ -47,6 +70,10 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("canvas.scale", "Scale Drawing", "Shape Format › Drawing Canvas", scale)
             .params(r#"{"factor": number (0.1–10)}  (scales the frame and every member together)"#)
             .when(has_canvas),
+        CommandSpec::new("select.member", "Select Canvas Member", "Shape Format › Drawing Canvas", select_member)
+            .params(r#"{"index"?: n|null} — selects a member by index, or clears the member selection"#)
+            .when(has_canvas)
+            .pure(),
         CommandSpec::new("canvas.member", "Canvas Member", "Shape Format › Drawing Canvas", member)
             .params(r#"{"index": n, "x"?: pt, "y"?: pt, "width"?: pt, "height"?: pt, "delete"?: bool}  (moves, resizes or removes member `index` of the selected canvas; x/y from the canvas's top-left; with no change, returns the members)"#)
             .when(has_canvas),
@@ -183,7 +210,7 @@ fn scale(s: &mut Session, v: &Value) -> CmdResult {
 /// `canvas.member`: move, resize or remove one member; with no change, list the members.
 fn member(s: &mut Session, v: &Value) -> CmdResult {
     let pos = canvas_pos(s)?;
-    let Some(i) = p::u64(v, "index").and_then(|i| usize::try_from(i).ok()) else {
+    let Some(i) = p::u64(v, "index").and_then(|i| usize::try_from(i).ok()).or_else(|| selected_member(s).map(|(_, i, _)| i)) else {
         let Some((_, InlineObject::Group { children, .. })) = selected_canvas(s) else {
             return Err(CmdError::Disabled("select a drawing canvas first".into()));
         };
@@ -224,7 +251,84 @@ fn member(s: &mut Session, v: &Value) -> CmdResult {
             c.obj.set_size(nw.unwrap_or(w0).clamp(1.0, MAX_SIDE), nh.unwrap_or(h0).clamp(1.0, MAX_SIDE));
         }
     })?;
+    if delete {
+        s.member = None;
+    }
     result(&o)
+}
+
+/// `select.member`: pick a member of the selected canvas on its own, or (`null`) the canvas again.
+fn select_member(s: &mut Session, v: &Value) -> CmdResult {
+    let Some((_, InlineObject::Group { children, .. })) = selected_canvas(s) else {
+        return Err(CmdError::Disabled("select a drawing canvas first".into()));
+    };
+    let index = match v.get("index") {
+        None | Some(Value::Null) => None,
+        Some(_) => {
+            Some(p::u64(v, "index").and_then(|i| usize::try_from(i).ok()).ok_or_else(|| CmdError::Params("`index` is a member number".into()))?)
+        }
+    };
+    let Some(i) = index else {
+        s.member = None;
+        return sel_result(s);
+    };
+    let count = children.len();
+    let c = children.get(i).ok_or_else(|| CmdError::Params(format!("no member {i} (the canvas has {count})")))?;
+    if !pickable(c) {
+        return Err(CmdError::Params(format!("member {i} can't be selected on its own")));
+    }
+    let (w, h) = c.obj.frame().map(|(w, h, _)| (w, h)).unwrap_or((0.0, 0.0));
+    let out = json!({"index": i, "x": c.x, "y": c.y, "width": w, "height": h, "object": serde_json::to_value(&c.obj).unwrap_or(Value::Null)});
+    s.member = Some(CanvasMember { sel: s.sel.clone(), index: i });
+    Ok(out)
+}
+
+/// Route editing keys so an operation on the picked member cannot replace the canvas.
+pub(crate) fn member_command(s: &mut Session, id: &str) -> Option<CmdResult> {
+    let (pos, index, object) = selected_member(s)?;
+    match id {
+        "edit.copy" | "edit.cut" => {
+            let object = object.clone();
+            let end = Pos { off: pos.off.saturating_add(doc4me_doc::para::OBJ.len_utf8()), ..pos.clone() };
+            let mut fragment = s.doc.copy_range(&pos, &end);
+            let Some(doc4me_doc::Block::Para(para)) = fragment.blocks.first_mut() else {
+                return Some(Err(CmdError::Failed("the member could not be copied".into())));
+            };
+            let Some(slot) = para.objects.first_mut() else {
+                return Some(Err(CmdError::Failed("the member could not be copied".into())));
+            };
+            *slot = object;
+            let fragment = s.doc.blocks_fragment(fragment.blocks);
+            Some(super::edit::store_copy(s, fragment).and_then(|copied| {
+                if id == "edit.cut" {
+                    member(s, &json!({"index": index, "delete": true}))?;
+                }
+                Ok(copied)
+            }))
+        }
+        "text.delete" | "text.backspace" | "text.deleteWordBack" | "text.deleteWordForward" => {
+            Some(member(s, &json!({"index": index, "delete": true})))
+        }
+        _ if id.starts_with("edit.paste") || (id.starts_with("text.") && id != "text.overtype") => {
+            Some(Err(CmdError::Disabled("a shape inside a drawing canvas is selected".into())))
+        }
+        _ => None,
+    }
+}
+
+pub(super) fn edit_selected_member(s: &mut Session, f: &impl Fn(&mut InlineObject)) -> Option<CmdResult> {
+    let (pos, index, _) = selected_member(s)?;
+    let mut changed = None;
+    let result = edit_canvas(s, &pos, |_, _, children| {
+        if let Some(member) = children.get_mut(index) {
+            f(&mut member.obj);
+            changed = Some(member.obj.clone());
+        }
+    });
+    Some(result.and_then(|_| {
+        let object = changed.ok_or_else(|| CmdError::Failed("the member vanished".into()))?;
+        Ok(json!({"object": object}))
+    }))
 }
 
 /// Shape Fill and Shape Outline on a selected canvas colour its background and border.
@@ -292,6 +396,23 @@ mod tests {
         // Laid out: the background, then the members clipped to the frame.
         let pages = s.layout().pages.clone();
         assert!(!pages.is_empty());
+    }
+
+    #[test]
+    fn deleting_a_selected_member_keeps_the_canvas_and_its_other_members() {
+        let mut s = Session::new(doc4me_doc::Document::new());
+        s.run("insert.canvas", &json!({})).unwrap();
+        s.run("insert.shape", &json!({"kind": "rectangle"})).unwrap();
+        s.run("insert.shape", &json!({"kind": "ellipse"})).unwrap();
+        s.run("select.member", &json!({"index": 0})).unwrap();
+        assert!(s.run("text.insert", &json!({"text": "no"})).is_err());
+        s.run("shape.fill", &json!({"color": "214365"})).unwrap();
+        assert!(matches!(selected_member(&s), Some((_, 0, InlineObject::Shape { fill: Some(doc4me_doc::Rgb(0x21, 0x43, 0x65)), .. }))));
+        s.run("text.delete", &json!({})).unwrap();
+        assert_eq!(members(&canvas(&s)).len(), 1);
+        assert!(selected_member(&s).is_none());
+        s.run("edit.undo", &json!({})).unwrap();
+        assert_eq!(members(&canvas_in_text(&s)).len(), 2);
     }
 
     /// Fit shrinks the frame to the drawing and moves the drawing to its corner; Expand grows it;

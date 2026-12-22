@@ -547,8 +547,36 @@ fn language(app: &mut WordApp, ui: &mut Ui) {
     });
     note(ui, "Applies to new blank documents; open documents keep their current language.");
     ui.add_space(8.0);
-    section(ui, "Proofing language");
-    note(ui, "Spelling and grammar are checked in English (United States).");
+    section(ui, "Language Packs");
+    if !cfg!(target_arch = "wasm32") {
+        let mut folder = ui.data(|data| data.get_temp::<String>(egui::Id::new("proof_pack_folder"))).unwrap_or_default();
+        ui.add(crate::widgets::text_line(&mut folder).hint_text(tl!("Local Hunspell dictionary folder")));
+        ui.data_mut(|data| data.insert_temp(egui::Id::new("proof_pack_folder"), folder.clone()));
+        for &locale in doc4me_engine::proof::PACK_LOCALES {
+            let installed = app.session.prefs.proof_packs.contains_key(locale);
+            ui.horizontal(|ui| {
+                ui.label(tl!(&crate::ribbon::language_name(Some(locale))));
+                if installed {
+                    if ui.button(tl!("Remove")).clicked() {
+                        let _ = app.run("proof.removePack", json!({"locale": locale}));
+                    }
+                } else {
+                    if ui.add_enabled(!folder.trim().is_empty(), egui::Button::new(tl!("Install"))).clicked() {
+                        let _ = app.run("proof.installPack", json!({"locale": locale, "folder": folder}));
+                    }
+                    if ui
+                        .add_enabled(
+                            app.ui.online_services && app.services.language_pack_root.is_some() && app.language_pack_download.is_none(),
+                            egui::Button::new(tl!("Download")),
+                        )
+                        .clicked()
+                    {
+                        let _ = app.run("proof.installPack", json!({"locale": locale}));
+                    }
+                }
+            });
+        }
+    }
 }
 
 fn accessibility(app: &mut WordApp, ui: &mut Ui) {

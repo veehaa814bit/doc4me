@@ -1,5 +1,7 @@
 //! File format dispatch by extension. Format crates plug in here.
 
+pub mod proof_packs;
+
 use doc4me_doc::Document;
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -548,9 +550,16 @@ pub struct DirEntry {
 /// there is one). Entries that can't be read are left out.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn list_dir(path: &str) -> Result<Vec<DirEntry>, String> {
+    list_dir_capped(path, usize::MAX).map(|(entries, _)| entries)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn list_dir_capped(path: &str, cap: usize) -> Result<(Vec<DirEntry>, bool), String> {
     crate::file_access::check_read(path)?;
-    let mut out: Vec<DirEntry> = std::fs::read_dir(path)
-        .map_err(|e| format!("{path}: {e}"))?
+    let mut dir = std::fs::read_dir(path).map_err(|e| format!("{path}: {e}"))?;
+    let mut out: Vec<DirEntry> = dir
+        .by_ref()
+        .take(cap)
         .flatten()
         .filter_map(|e| {
             let ft = e.file_type().ok()?;
@@ -566,7 +575,25 @@ pub fn list_dir(path: &str) -> Result<Vec<DirEntry>, String> {
         })
         .collect();
     out.sort_by(|a, b| a.name.cmp(&b.name));
-    Ok(out)
+    Ok((out, dir.next().is_some()))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn read_package_part(path: &std::path::Path, max_file: u64, part: &str, max_part: u64) -> Option<Vec<u8>> {
+    use std::io::Read;
+    crate::file_access::check_read(&path.to_string_lossy()).ok()?;
+    let (file, meta) = open_regular_file(path).ok()?;
+    if meta.len() > max_file {
+        return None;
+    }
+    let mut package = zip::ZipArchive::new(file).ok()?;
+    let entry = package.by_name(part).ok()?;
+    if entry.size() > max_part {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    entry.take(max_part.saturating_add(1)).read_to_end(&mut bytes).ok()?;
+    (bytes.len() as u64 <= max_part).then_some(bytes)
 }
 
 #[cfg(target_arch = "wasm32")]

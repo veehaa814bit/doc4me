@@ -101,14 +101,25 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
             });
     }
     if app.session.view.styles_pane {
-        egui::Panel::right("styles_pane")
-            .default_size(250.0)
-            .resizable(true)
-            .frame(egui::Frame::NONE.fill(t.panel).inner_margin(10).stroke(Stroke::new(1.0, t.border)))
-            .show(ui, |ui| {
-                crate::ribbon_keys::stop(ui, crate::ribbon_keys::Region::Pane, ui.max_rect());
-                styles(app, ui)
-            });
+        if app.session.view.styles_pane_dock.as_deref() == Some("float") {
+            let mut open = true;
+            egui::Window::new(tl!("Styles")).id(egui::Id::new("styles_pane_float")).open(&mut open).show(ui.ctx(), |ui| styles(app, ui));
+            app.session.view.styles_pane &= open;
+        } else {
+            let panel = if app.session.view.styles_pane_dock.as_deref() == Some("left") {
+                egui::Panel::left("styles_pane")
+            } else {
+                egui::Panel::right("styles_pane")
+            };
+            panel
+                .default_size(250.0)
+                .resizable(true)
+                .frame(egui::Frame::NONE.fill(t.panel).inner_margin(10).stroke(Stroke::new(1.0, t.border)))
+                .show(ui, |ui| {
+                    crate::ribbon_keys::stop(ui, crate::ribbon_keys::Region::Pane, ui.max_rect());
+                    styles(app, ui)
+                });
+        }
     }
     if app.session.view.style_inspector {
         egui::Panel::right("style_inspector")
@@ -587,6 +598,15 @@ fn clipboard(app: &mut WordApp, ui: &mut Ui) {
 }
 
 fn styles(app: &mut WordApp, ui: &mut Ui) {
+    ui.menu_button(tl!("Position"), |ui| {
+        for (label, dock) in [("Left", "left"), ("Right", "right"), ("Floating", "float")] {
+            if ui.button(tl!(label)).clicked() {
+                let _ = app.run("view.stylesPaneDock", json!({"dock": dock}));
+                ui.close();
+            }
+        }
+    });
+
     if header(ui, "Styles") {
         let _ = app.run("view.stylesPane", json!({"value": false}));
         return;
