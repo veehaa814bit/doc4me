@@ -9,8 +9,10 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("proof.packs", "Language Packs", "File › Options › Language", |s, _| {
             let installed = &s.prefs.proof_packs;
             Ok(json!({
-                "packs": doc4me_proof::PACK_LOCALES.iter().map(|locale| {
-                    json!({"locale": locale, "installed": installed.contains_key(*locale), "spelling": true, "hyphenation": installed.contains_key(*locale) && doc4me_proof::hyphen::has_pack_patterns(locale)})
+                "packs": doc4me_proof::packs::PACKS.iter().map(|pack| {
+                    let locale = pack.locale;
+                    let installed = installed.contains_key(locale) || (locale == "pt-br" && installed.contains_key("pt"));
+                    json!({"locale": locale, "installed": installed, "spelling": pack.spelling, "hyphenation": installed && doc4me_proof::hyphen::has_pack_patterns(locale)})
                 }).collect::<Vec<_>>(),
                 "installed": installed.iter().map(|(locale, folder)| json!({"locale": locale, "folder": folder})).collect::<Vec<_>>(),
                 "available": !cfg!(target_arch = "wasm32"),
@@ -34,12 +36,8 @@ fn native(_: &Session) -> Option<&'static str> {
     cfg!(target_arch = "wasm32").then_some("language packs require local files")
 }
 
-fn locale(v: &Value) -> Result<String, CmdError> {
-    let locale = p::req_str(v, "locale")?.to_ascii_lowercase();
-    if !doc4me_proof::PACK_LOCALES.contains(&locale.as_str()) {
-        return Err(CmdError::Params("unsupported local spelling pack locale".into()));
-    }
-    Ok(locale)
+fn locale(v: &Value) -> Result<&'static str, CmdError> {
+    doc4me_proof::packs::install_locale(p::req_str(v, "locale")?).ok_or_else(|| CmdError::Params("unsupported local spelling pack locale".into()))
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -54,20 +52,19 @@ fn install(s: &mut Session, v: &Value) -> CmdResult {
     super::user_templates::check_dir(folder)?;
     crate::file_access::check_read(folder).map_err(CmdError::Failed)?;
     let folder = std::path::Path::new(folder);
-    let (aff, dic) = doc4me_proof::pack_files(&locale, folder).ok_or_else(|| CmdError::Params(format!("no matching Hunspell pair for {locale}")))?;
-    for file in [aff, dic] {
-        let path = file.to_string_lossy();
-        let bytes = crate::io::read_file_capped(&path, 64 << 20, "dictionary file").map_err(CmdError::Failed)?;
-        if bytes.is_empty() {
-            return Err(CmdError::Failed("dictionary files must be nonempty".into()));
-        }
-    }
+    let (aff, dic) = doc4me_proof::pack_files(locale, folder).ok_or_else(|| CmdError::Params(format!("no matching Hunspell pair for {locale}")))?;
+    let read = |file: &std::path::Path| crate::io::read_file_capped(&file.to_string_lossy(), 64 << 20, "dictionary file").map_err(CmdError::Failed);
+    doc4me_proof::packs::parse_dictionary(locale, &read(&aff)?, &read(&dic)?).map_err(CmdError::Failed)?;
     let patterns = folder.join("hyphenation.pat");
     if patterns.exists() {
-        let bytes = crate::io::read_file_capped(&patterns.to_string_lossy(), 512 * 1024, "hyphenation patterns").map_err(CmdError::Failed)?;
+        let bytes = crate::io::read_file_capped(&patterns.to_string_lossy(), doc4me_proof::hyphen::MAX_PACK_PATTERN_BYTES, "hyphenation patterns")
+            .map_err(CmdError::Failed)?;
         std::str::from_utf8(&bytes).map_err(|_| CmdError::Params("hyphenation patterns must be UTF-8".into()))?;
     }
-    s.prefs.proof_packs.insert(locale.clone(), folder.to_string_lossy().into_owned());
+    if locale == "pt-br" {
+        s.prefs.proof_packs.remove("pt");
+    }
+    s.prefs.proof_packs.insert(locale.into(), folder.to_string_lossy().into_owned());
     doc4me_proof::set_local_packs(s.prefs.proof_packs.clone());
     s.relayout();
     Ok(json!({"locale": locale, "installed": true}))
@@ -75,7 +72,9 @@ fn install(s: &mut Session, v: &Value) -> CmdResult {
 
 fn remove(s: &mut Session, v: &Value) -> CmdResult {
     let locale = locale(v)?;
-    if s.prefs.proof_packs.remove(&locale).is_some() {
+    let removed = s.prefs.proof_packs.remove(locale).is_some();
+    let removed_legacy = locale == "pt-br" && s.prefs.proof_packs.remove("pt").is_some();
+    if removed || removed_legacy {
         doc4me_proof::set_local_packs(s.prefs.proof_packs.clone());
         s.relayout();
     }

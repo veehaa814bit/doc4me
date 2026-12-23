@@ -975,6 +975,11 @@ pub struct Document {
     /// Empty for a document read without trouble or made here.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub repairs: Vec<Repair>,
+    /// Picture references the importer could not turn into document media.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub missing_pictures: Vec<MissingPicture>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub missing_pictures_truncated: bool,
 }
 
 /// [`Document::media`] by content, so adding media is linear in the bytes added rather than a
@@ -1048,6 +1053,23 @@ pub struct Repair {
     pub message: String,
     pub what: String,
 }
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MissingPicture {
+    pub part: String,
+    pub source_part: String,
+    pub reason: MissingPictureReason,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MissingPictureReason {
+    MissingPart,
+    ExternalTarget,
+    LinkOnly,
+}
+
+pub const MAX_MISSING_PICTURES: usize = 256;
 
 /// At most this many repairs are listed for one file (a badly damaged one may have thousands).
 pub const MAX_REPAIRS: usize = 200;
@@ -1128,6 +1150,8 @@ impl Document {
             passthrough: BTreeMap::new(),
             complex_script_from_file: false,
             repairs: Vec::new(),
+            missing_pictures: Vec::new(),
+            missing_pictures_truncated: false,
         }
     }
 

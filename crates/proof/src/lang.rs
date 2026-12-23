@@ -31,6 +31,8 @@ pub enum ProofLang {
     Ru,
     /// Czech (`cs`, `cs-CZ`): spelling and suggestions when a Hunspell dictionary is installed.
     Cs,
+    /// A language or regional variant supplied by an optional Hunspell pack.
+    Pack(&'static str),
     /// A language without proofing tools here (`fr-FR`, `ja-JP`, `x-none`…). Like Word without
     /// the language's proofing tools: no spelling or grammar marks, so its words are never
     /// flagged as English misspellings. Hyphenation keeps using the English patterns, as before
@@ -47,6 +49,16 @@ impl ProofLang {
     /// counts. No tag (or an empty one) is English, Doc4Me's default editing language.
     pub fn from_tag(tag: Option<&str>) -> ProofLang {
         let Some(tag) = tag.map(str::trim).filter(|t| !t.is_empty()) else { return ProofLang::En };
+        if tag.len() <= 35 && tag.contains(['-', '_']) {
+            let tag = tag.replace('_', "-").to_ascii_lowercase();
+            let mut regional = if tag == "ca-es-valencia" { "ca-valencia" } else { &tag };
+            while let Some((parent, _)) = regional.rsplit_once('-') {
+                if let Some(pack) = crate::packs::find(regional) {
+                    return ProofLang::Pack(pack.locale);
+                }
+                regional = parent;
+            }
+        }
         let primary = tag.split(['-', '_']).next().unwrap_or("");
         if primary.eq_ignore_ascii_case("en") || primary.eq_ignore_ascii_case("eng") {
             ProofLang::En
@@ -68,6 +80,8 @@ impl ProofLang {
             ProofLang::Ru
         } else if primary.eq_ignore_ascii_case("cs") || primary.eq_ignore_ascii_case("ces") || primary.eq_ignore_ascii_case("cze") {
             ProofLang::Cs
+        } else if primary.len() <= 8 {
+            crate::packs::find(&primary.to_ascii_lowercase()).map_or(ProofLang::Other, |pack| ProofLang::Pack(pack.locale))
         } else {
             ProofLang::Other
         }
@@ -87,13 +101,21 @@ impl ProofLang {
             ProofLang::Tr => "tr",
             ProofLang::Ru => "ru",
             ProofLang::Cs => "cs",
+            ProofLang::Pack(tag) => tag,
             ProofLang::Other => "",
         }
     }
 
     /// Does Doc4Me have spelling proofing for this language?
     pub fn is_proofed(self) -> bool {
-        Self::PROOFED.contains(&self)
+        Self::PROOFED.contains(&self) || crate::packs::dictionary(self).is_some() || self.fallback().is_some_and(Self::is_proofed)
+    }
+
+    pub(crate) fn fallback(self) -> Option<Self> {
+        match self {
+            ProofLang::Pack(tag) => tag.split_once('-').map(|(primary, _)| Self::from_tag(Some(primary))),
+            _ => None,
+        }
     }
 }
 
@@ -166,7 +188,7 @@ mod tests {
         for t in ["th", "th-TH", "TH_th", "tha"] {
             assert_eq!(ProofLang::from_tag(Some(t)), ProofLang::Th, "{t}");
         }
-        for t in ["fr-FR", "de", "x-none", "ja-JP", "plx", "e", "-", "thx"] {
+        for t in ["x-none", "ja-JP", "plx", "e", "-", "thx"] {
             assert_eq!(ProofLang::from_tag(Some(t)), ProofLang::Other, "{t}");
         }
         assert_eq!(ProofLang::from_tag(None), ProofLang::En);
@@ -174,5 +196,11 @@ mod tests {
         assert_eq!(ProofLang::from_tag(Some("  ")), ProofLang::En);
         assert!(ProofLang::Pl.is_proofed() && !ProofLang::Other.is_proofed());
         assert_eq!(ProofLang::Pl.code(), "pl");
+        assert_eq!(ProofLang::from_tag(Some("fr-FR")), ProofLang::Pack("fr"));
+        assert_eq!(ProofLang::from_tag(Some("de_CH")), ProofLang::Pack("de-ch"));
+        assert_eq!(ProofLang::from_tag(Some("pt-BR")), ProofLang::Pack("pt-br"));
+        assert_eq!(ProofLang::from_tag(Some("pt-PT")), ProofLang::Pack("pt-pt"));
+        assert_eq!(ProofLang::from_tag(Some("sr-Latn-RS")), ProofLang::Pack("sr-latn"));
+        assert_eq!(ProofLang::from_tag(Some("ca-ES-valencia")), ProofLang::Pack("ca-valencia"));
     }
 }

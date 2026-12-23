@@ -1,74 +1,6 @@
-//! Fixed entries from the WordCraft language-packs-2 release index.
-//! Index SHA-256: b35c7aef0591177f18233b551da16035dcd615549ff874e169ffd19f16fea74b.
+//! Install pinned WordCraft archives with the desktop host.
 
-#[derive(Clone, Copy, Debug, serde::Serialize)]
-pub struct DownloadPack {
-    pub locale: &'static str,
-    pub name: &'static str,
-    pub url: &'static str,
-    pub sha256: &'static str,
-    pub size: u64,
-    pub licence: &'static str,
-}
-
-pub const PACKS: &[DownloadPack] = &[
-    DownloadPack {
-        locale: "cs",
-        name: "Čeština",
-        url: "https://github.com/storytold/craft-i18n/releases/download/language-packs-2/cs.tar.zst",
-        sha256: "6d3789e9908cdd114fa1eb4dad95a82149d3e49309acb537de48f67c87c027cf",
-        size: 841476,
-        licence: "GPL-2.0-only AND GPL-2.0-or-later",
-    },
-    DownloadPack {
-        locale: "hr",
-        name: "Hrvatski",
-        url: "https://github.com/storytold/craft-i18n/releases/download/language-packs-2/hr.tar.zst",
-        sha256: "f304e92b1b87348ec1919e412646be78fcf0b57174804276be57cde7066a1013",
-        size: 222172,
-        licence: "(GPL-2.0-only OR LGPL-2.1-only OR MPL-1.1) AND LPPL-1.3c",
-    },
-    DownloadPack {
-        locale: "it",
-        name: "Italiano",
-        url: "https://github.com/storytold/craft-i18n/releases/download/language-packs-2/it.tar.zst",
-        sha256: "e8117470e64f7dfcf6158d32f80235733ac1191bb3f73863633b3be41fd1a0d8",
-        size: 325186,
-        licence: "GPL-3.0-only AND MIT",
-    },
-    DownloadPack {
-        locale: "pl",
-        name: "Polski",
-        url: "https://github.com/storytold/craft-i18n/releases/download/language-packs-2/pl.tar.zst",
-        sha256: "41dcb6f74911776cdd284f91f6df3a67e2853a50db38821a2192c6b5a234b89f",
-        size: 1118443,
-        licence: "Apache-2.0 AND MIT",
-    },
-    DownloadPack {
-        locale: "pt",
-        name: "Português (Brasil)",
-        url: "https://github.com/storytold/craft-i18n/releases/download/language-packs-2/pt-br.tar.zst",
-        sha256: "14ce880350496c624ff277d7b855d43bb4fc90cf1b827249d09bfec16a6d7cab",
-        size: 1183325,
-        licence: "MPL-2.0 AND BSD-3-Clause",
-    },
-    DownloadPack {
-        locale: "ru",
-        name: "Русский",
-        url: "https://github.com/storytold/craft-i18n/releases/download/language-packs-2/ru.tar.zst",
-        sha256: "862bce34075d1e61b033ba7b519e0bbe5917de8138bca0b49ac7a435442061f5",
-        size: 506685,
-        licence: "LicenseRef-BSD-Lebedev AND LPPL-1.3c",
-    },
-    DownloadPack {
-        locale: "tr",
-        name: "Türkçe",
-        url: "https://github.com/storytold/craft-i18n/releases/download/language-packs-2/tr.tar.zst",
-        sha256: "056c2d156dbe2e4d02eae7bf991fc778fdfbe51afa44d071e9ac2336eb88ab5f",
-        size: 1760692,
-        licence: "MIT AND LPPL-1.3c",
-    },
-];
+pub use doc4me_proof::packs::{DownloadPack, PACKS};
 
 /// Unpack only the dictionaries, patterns and licence texts of a pinned release.
 #[cfg(not(target_arch = "wasm32"))]
@@ -97,11 +29,11 @@ fn unpack(pack: &DownloadPack, bytes: &[u8]) -> Result<std::collections::BTreeMa
         let Some(name) = path.to_str() else { continue };
         let cap = match name {
             "spelling.aff" | "spelling.dic" => 64 << 20,
-            "hyphenation.pat" => 512 << 10,
+            "hyphenation.pat" => doc4me_proof::hyphen::MAX_PACK_PATTERN_BYTES,
             "pack.toml" => 64 << 10,
-            name if name.strip_prefix("LICENCES/").is_some_and(|leaf| {
-                !leaf.is_empty() && leaf.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-')) && leaf.ends_with(".txt")
-            }) =>
+            name if name
+                .strip_prefix("LICENCES/")
+                .is_some_and(|leaf| !leaf.is_empty() && leaf.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))) =>
             {
                 256 << 10
             }
@@ -153,7 +85,7 @@ mod tests {
     #[test]
     fn only_verified_archives_supply_dictionary_files() {
         let mut archive = tar::Builder::new(Vec::new());
-        for (name, contents) in [("spelling.aff", "SET UTF-8\n"), ("spelling.dic", "1\nword\n"), ("LICENCES/MIT.txt", "MIT")] {
+        for (name, contents) in [("spelling.aff", "SET UTF-8\n"), ("spelling.dic", "1\nword\n"), ("LICENCES/COPYING", "MIT")] {
             let mut header = tar::Header::new_gnu();
             header.set_mode(0o600);
             header.set_size(contents.len() as u64);
@@ -165,7 +97,7 @@ mod tests {
         let pack = DownloadPack { size: bytes.len() as u64, sha256: checksum.leak(), ..PACKS[0] };
         let files = unpack(&pack, &bytes).unwrap();
         assert_eq!(files.get("spelling.dic").map(Vec::as_slice), Some(b"1\nword\n".as_slice()));
-        assert!(files.contains_key("LICENCES_MIT.txt"));
+        assert!(files.contains_key("LICENCES_COPYING"));
         bytes[0] ^= 1;
         assert!(unpack(&pack, &bytes).unwrap_err().contains("checksum"));
     }

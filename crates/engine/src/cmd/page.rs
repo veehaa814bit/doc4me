@@ -605,6 +605,19 @@ fn shifted_by_split(p: &Pos, at: &Pos, new: &Pos) -> Pos {
     q
 }
 
+const FIT_BUDGET_PROPERTY: &str = "Doc4Me.FitOnePageBudget.v1";
+
+fn fit_budget(doc: &doc4me_doc::Document) -> (f32, f32) {
+    doc.custom_prop(FIT_BUDGET_PROPERTY)
+        .and_then(|value| {
+            let (delta, spacing) = value.split_once(',')?;
+            let delta = delta.parse().ok()?;
+            let spacing = spacing.parse().ok()?;
+            ((0.0..=3.0).contains(&delta) && (0.90..=1.0).contains(&spacing)).then_some((delta, spacing))
+        })
+        .unwrap_or((0.0, 1.0))
+}
+
 fn fit_one_page(s: &mut Session, v: &Value) -> CmdResult {
     use doc4me_layout::{LayoutCache, LayoutOptions, layout};
     if s.doc.settings.protect_formatting {
@@ -652,7 +665,7 @@ fn fit_one_page(s: &mut Session, v: &Value) -> CmdResult {
             candidates.push((n as f32 * step, 0.90));
         }
     }
-    let (previous_delta, previous_spacing) = s.fit_budget;
+    let (previous_delta, previous_spacing) = fit_budget(&s.doc);
     for (delta, factor) in candidates {
         if (delta > 0.0 && previous_delta > 0.0 && previous_delta + delta > 1.0)
             || (factor < 1.0 && previous_spacing < 1.0 && previous_spacing * factor < 0.94)
@@ -686,8 +699,8 @@ fn fit_one_page(s: &mut Session, v: &Value) -> CmdResult {
         }
         let after = layout(&candidate, &mut LayoutCache::new(), &options).pages.len();
         if after == pages - 1 {
+            candidate.set_custom_prop(FIT_BUDGET_PROPERTY, &format!("{},{}", previous_delta + delta, previous_spacing * factor));
             s.doc = candidate;
-            s.fit_budget = (previous_delta + delta, previous_spacing * factor);
             return Ok(json!({"before": pages, "after": after, "delta": delta, "spacing": factor}));
         }
     }
@@ -709,16 +722,35 @@ fn shrink_spacing(props: &mut doc4me_doc::props::ParaProps, factor: f32) {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn fit_budget_follows_undo_redo_and_the_open_document() {
-        let mut session = crate::Session::new(doc4me_doc::Document::new());
-        session.checkpoint("Fit One Page");
-        session.fit_budget = (0.5, 0.94);
+    fn fit_budget_follows_undo_redo_and_the_saved_document() {
+        let mut doc = doc4me_doc::Document::from_text(&"A line of text\n".repeat(16));
+        let (mut too_short, mut fits) = (220.0, 720.0);
+        for _ in 0..12 {
+            let height = (too_short + fits) / 2.0;
+            doc.last_section.page_h = height;
+            if Session::new(doc.clone()).export_layout().pages.len() == 1 {
+                fits = height;
+            } else {
+                too_short = height;
+            }
+        }
+        doc.last_section.page_h = too_short;
+        let mut session = Session::new(doc);
+        let result = session.run("layout.fitOnePage", &json!({})).unwrap();
+        assert_eq!(result["after"], 1);
+        let budget = fit_budget(&session.doc);
+        assert_ne!(budget, (0.0, 1.0));
         assert!(session.undo());
-        assert_eq!(session.fit_budget, (0.0, 1.0));
+        assert_eq!(fit_budget(&session.doc), (0.0, 1.0));
         assert!(session.redo());
-        assert_eq!(session.fit_budget, (0.5, 0.94));
+        assert_eq!(fit_budget(&session.doc), budget);
+        let bytes = doc4me_docx::write(&session.doc).unwrap();
+        session.set_document(doc4me_docx::read(&bytes).unwrap());
+        assert_eq!(fit_budget(&session.doc), budget);
         session.set_document(doc4me_doc::Document::new());
-        assert_eq!(session.fit_budget, (0.0, 1.0));
+        assert_eq!(fit_budget(&session.doc), (0.0, 1.0));
+        session.doc.set_custom_prop(FIT_BUDGET_PROPERTY, "NaN,0");
+        assert_eq!(fit_budget(&session.doc), (0.0, 1.0));
     }
 
     use super::*;

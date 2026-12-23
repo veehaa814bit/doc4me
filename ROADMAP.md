@@ -211,6 +211,7 @@ Ranked, to beta (detail and remaining milestones in [docs/roadmap.md](docs/roadm
 
 | Date | What landed |
 |---|---|
+| 2026-12-22 | Completed the pinned 75-entry proofing catalog, persisted Fit One Page limits in DOCX, and added DOCX import picture diagnostics to strict PDF export. [Details](docs/gaps.md). |
 | 2026-12-22 | WordCraft follow-up covers canvas member editing, emphasis marks, individual SmartArt colors, Fit One Page, strict PDF diagnostics, language packs and view controls. New document-replacing commands use Doc4Me's Save Changes dialog. [Comparison and remaining gaps](docs/gaps.md). |
 | 2026-12-18 | Web App: hide/show the legal footer with a saved browser preference; remove cloud-provider mentions and OAuth setup for the removed provider from web Open, policies and Pages workflow. Desktop support stays unchanged. |
 | 2026-11-19 | System clipboard for objects (text boxes, pictures, shapes, icons, tables, charts, 3D models, SmartArt, equations, symbols, WordArt) across files, Doc4Me windows and other programs; fixes for stale clipboard after object copies and ribbon/menu Cut, and for Select All flattening a leading table. See `docs/readiness/system-clipboard-2026-11-19.md`. |
@@ -346,6 +347,7 @@ Ranked, to beta (detail and remaining milestones in [docs/roadmap.md](docs/roadm
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-22 | minor | Recorded the full proofing catalog and DOCX persistence and export diagnostics. |
 | 2026-12-22 | minor | Recorded the WordCraft feature follow-up and the remaining differences. |
 | 2026-12-18 | minor | Web App can hide/show its legal footer and remembers the choice; the web Open page and GitHub Pages content no longer mention the removed cloud provider. Desktop support remains. |
 | 2026-12-18 | minor | Added persistent 3/2/1-row Ribbon layouts and an action to restore the full layout. |

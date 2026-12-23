@@ -11,7 +11,10 @@ workspace = true
 [dependencies]
 icu_segmenter = { workspace = true }
 log = { workspace = true }
+serde = { workspace = true }
 miniz_oxide = "0.8"
+spellbook = "0.4.2"
+unicode-general-category = "1.1"
 
 [dev-dependencies]
 proptest = { workspace = true }

@@ -38,6 +38,7 @@ pub mod hunspell;
 pub mod hyphen;
 pub mod it;
 pub mod lang;
+pub mod packs;
 pub mod patterns;
 pub mod pl;
 pub mod pt;
@@ -151,6 +152,7 @@ pub fn set_dictionaries_folder(dir: Option<std::path::PathBuf>) {
 }
 
 fn reload_dictionaries() {
+    packs::clear_dictionaries();
     pl::reload_dictionary();
     pt::reload_dictionary();
     it::reload_dictionary();
@@ -161,20 +163,22 @@ fn reload_dictionaries() {
     DICTIONARY_GENERATION.fetch_add(1, Ordering::Relaxed);
 }
 
-pub const PACK_LOCALES: &[&str] = &["cs", "hr", "it", "pl", "pt", "ru", "tr"];
-
 pub fn pack_files(locale: &str, folder: &std::path::Path) -> Option<(std::path::PathBuf, std::path::PathBuf)> {
+    let locale = packs::install_locale(locale)?;
     let names = match locale {
         "cs" => cs::NAMES,
         "hr" => hr::NAMES,
         "it" => it::NAMES,
         "pl" => pl::NAMES,
-        "pt" => pt::NAMES,
+        "pt-br" => pt::NAMES,
         "ru" => ru::NAMES,
         "tr" => tr::NAMES,
-        _ => return None,
+        _ => &[],
     };
-    hunspell::find_in(folder, names).or_else(|| hunspell::find_in(folder, &["spelling"]))
+    let tag = locale.replace('-', "_");
+    let (base, region) = tag.split_once('_').unwrap_or((&tag, ""));
+    let regional = format!("{base}_{}", region.to_ascii_uppercase());
+    hunspell::find_in(folder, &["spelling", locale, &tag, &regional]).or_else(|| hunspell::find_in(folder, names))
 }
 
 pub fn set_local_packs(packs: std::collections::BTreeMap<String, String>) {
@@ -413,12 +417,15 @@ fn damerau(a: &[char], b: &str) -> usize {
 
 /// Words in `text`: (byte start, byte end).
 pub fn words(text: &str) -> Vec<(usize, usize)> {
+    use unicode_general_category::{GeneralCategory, get_general_category};
     let mut out = Vec::new();
     let mut start: Option<usize> = None;
     let is_w = |c: char| c.is_alphanumeric() || c == '\'' || c == '’' || c == '-';
     let mut prev: Option<char> = None;
     for (i, c) in text.char_indices() {
-        match (start, is_w(c)) {
+        let mark = start.is_some()
+            && matches!(get_general_category(c), GeneralCategory::NonspacingMark | GeneralCategory::SpacingMark | GeneralCategory::EnclosingMark);
+        match (start, is_w(c) || mark) {
             (None, true) => start = Some(i),
             (Some(s), false) => {
                 out.push((s, i));
@@ -426,7 +433,7 @@ pub fn words(text: &str) -> Vec<(usize, usize)> {
             }
             // Thai written against Latin with no space (ส่งemailหาครู): two words, so the Latin
             // one is spelled by itself and the Thai one is left to `th::check`.
-            (Some(s), true) if prev.is_some_and(|p| th::is_thai(p) != th::is_thai(c)) => {
+            (Some(s), true) if !mark && prev.is_some_and(|p| th::is_thai(p) != th::is_thai(c)) => {
                 out.push((s, i));
                 start = Some(i);
             }
@@ -503,6 +510,9 @@ pub fn is_correct_in(word: &str, lang: ProofLang) -> bool {
 
 /// [`is_correct_in`] with the File › Options › Proofing choices.
 pub fn is_correct_in_with(word: &str, lang: ProofLang, opts: &Options) -> bool {
+    if let Some(dict) = packs::dictionary(lang) {
+        return word.chars().count() <= 1 || accepted_by_options(word, opts) || in_user_dictionary(&word.to_lowercase()) || dict.check(word);
+    }
     match lang {
         ProofLang::En => is_correct_with(word, opts),
         ProofLang::Pl => accepted_by_options(word, opts) || pl::is_correct(word),
@@ -516,11 +526,20 @@ pub fn is_correct_in_with(word: &str, lang: ProofLang, opts: &Options) -> bool {
         ProofLang::Th => is_correct_with(word, opts),
         ProofLang::Bg => true,
         ProofLang::Other => true,
+        ProofLang::Pack(_) => lang.fallback().is_none_or(|fallback| is_correct_in_with(word, fallback, opts)),
     }
 }
 
 /// Spelling suggestions for a word misspelled in `lang` (best first, at most `max`).
 pub fn suggest_in(word: &str, max: usize, lang: ProofLang) -> Vec<String> {
+    if let Some(dict) = packs::dictionary(lang) {
+        let mut suggestions = Vec::new();
+        if max > 0 && word.len() <= affix::MAX_WORD_BYTES {
+            dict.suggest(word, &mut suggestions);
+            suggestions.truncate(max);
+        }
+        return suggestions;
+    }
     match lang {
         ProofLang::En => suggest(word, max),
         ProofLang::Pl => pl::suggest(word, max),
@@ -534,6 +553,7 @@ pub fn suggest_in(word: &str, max: usize, lang: ProofLang) -> Vec<String> {
         ProofLang::Th if word.chars().any(th::is_thai) => th::suggest(word).into_iter().take(max).collect(),
         ProofLang::Th => suggest(word, max),
         ProofLang::Other => Vec::new(),
+        ProofLang::Pack(_) => lang.fallback().map_or_else(Vec::new, |fallback| suggest_in(word, max, fallback)),
     }
 }
 
@@ -556,6 +576,11 @@ pub fn check_grammar_in_with(text: &str, lang: ProofLang, rules: &GrammarRules) 
         ProofLang::Ru => ru::grammar::check(text),
         ProofLang::Cs => cs::grammar::check(text),
         ProofLang::Th | ProofLang::Bg | ProofLang::Other => Vec::new(),
+        ProofLang::Pack(_) => {
+            return lang.fallback().map_or_else(Vec::new, |fallback| {
+                check_grammar_in_with(text, fallback, rules).into_iter().map(|issue| Issue { lang, ..issue }).collect()
+            });
+        }
     };
     issues.into_iter().filter(|issue| grammar_rule_enabled(issue, rules)).collect()
 }

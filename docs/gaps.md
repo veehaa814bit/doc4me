@@ -32,7 +32,7 @@
 
 **Earlier font/section-marker study · 2026-11-15 (Windows confirmed):** [Font/section-marker audit](readiness/latin-metrics-2026-11-15.md): prepared-font corpus page-count matches improve 187→189/220, with zenodo-095 and zenodo-149 newly matching and no page-count regression among previously passing documents. Full CI passes 6/6 (2,554 native tests; one existing ignored); prepared-font tests 83/83. ALSA development setup is repaired. Windows run 43727351543 confirms 190/220 page-count matches and 95.3% excluding deferred; no criteria, references, exclusions or deferred rows changed.
 
-> **Last reviewed:** 2026-12-22 · **Last updated:** 2026-12-22 · **Change:** Updated the WordCraft port inventory with localization, save protection, and the known limits of PDF diagnostics, Fit One Page, and language packs.
+> **Last reviewed:** 2026-12-22 · **Last updated:** 2026-12-22 · **Change:** Updated the language pack catalog, DOCX Fit One Page persistence, and PDF diagnostics for DOCX picture import.
 
 **Windows verification · 2026-11-16:** ผลทางการจาก [run 43804632296](https://github.com/veevie55/doc4me/actions/runs/43804632296), source `093eaba`, report `15584f5`: **93.4% รวม / 95.3% ไม่นับ 22 deferred**; pages **199/220**, boundaries **104/220**, open/round-trip/stability **220/220**. ไม่ผ่าน pagination 21 page-count และ 116 page-boundary rows; [รายการพร้อมผลวัดภาษาไทย](readiness/blockers-2026-11-14.th.md) และ [English](readiness/blockers-2026-11-14.md) ตรงกับ run นี้. เกณฑ์, deferred และ excluded คงเดิม; เป้าหมาย 100% ยังไม่ถึง.
 
@@ -42,7 +42,7 @@ The work list. One entry per shortfall, ranked by how much it stops a Word user 
 wall-clock estimate, and which parity document tracks it. Agents: pick from the top, check open PRs
 first (`gh pr list`), and update this file and the parity doc when a gap closes.
 
-**WordCraft comparison · 2026-12-22:** The follow-up is based on WordCraft `8edd3f0ab`. It adds canvas member selection and editing commands, export diagnostics, DOCX emphasis marks, per-item SmartArt colors, immersive view, screen paper color, text smoothing and Styles Pane placement. Fit One Page tries bounded font and spacing adjustments and applies a candidate that removes one print page. The search covers the body and reachable text boxes, footnotes and endnotes. The cumulative shrink budget applies for the current editing session and follows undo and redo. WordCraft also saves its budget across sessions. Language Packs can register a local Hunspell pair or fetch a pinned release from the WordCraft catalog in the desktop app. Both paths reuse the existing spelling engines and can load matching hyphenation patterns. The download catalog currently covers seven languages. Additional WordCraft proofing languages remain a gap. PDF export diagnostics use the PDF layout and image decoders. Additional WordCraft checks, including imported pictures already removed before layout, remain open. Opening a personal template, closing via the compatibility command and printing merged documents all pass through the existing Save Changes flow.
+**WordCraft comparison · 2026-12-22:** The follow-up is based on WordCraft `8edd3f0ab`. Language Packs offer all 75 entries from the pinned release, including regional dictionaries and hyphenation in the 68 packs that advertise it. Doc4Me reuses its existing built-in proofing when a pack is absent. Fit One Page keeps its cumulative font and spacing limits with the document in a versioned custom property. The state travels with DOCX files and follows undo and redo. Strict PDF diagnostics include picture references lost during DOCX import, with their source part and failure reason, as well as pictures the output decoder cannot embed. Opening a personal template, closing via the compatibility command, and printing merged documents pass through the existing Save Changes flow.
 
 Native save reliability: synthetic cases on macOS reproduced loss through the predictable temporary-file name. Saves now use owned, exclusively created siblings, synchronize before replacement and clean up on failure; originals survive pre-replacement errors. This narrows save-path reliability under gap #3; the listed field failures and broader stability work remain open. See [save-path guarantees](file-format-parity.md#native-save-path-guarantees).
 
@@ -110,7 +110,7 @@ The same gaps grouped the way the parity documents are, for agents working in on
 
 | Date | Change | Summary |
 |---|---|---|
-| 2026-12-22 | minor | Updated the WordCraft port inventory and recorded the remaining differences in proofing, Fit One Page and PDF diagnostics. |
+| 2026-12-22 | minor | Recorded all 75 catalog entries, the DOCX Fit One Page budget, and PDF reporting of missing DOCX pictures. |
 | 2026-12-18 | minor | Updated the web shell and GitHub Pages content; this presentation and cloud-connection cleanup does not change document-parity gaps or readiness measurements. |
 | 2026-12-18 | minor | Added persistent Ribbon display choices for full 3-row, compact 2-row, and tabs-only 1-row modes, with a restore-to-full menu action. |
 | 2026-12-17 | minor | Multi-object Copy/Cut removes duplicate selection positions; regressions cover cross-document shortcuts, shape properties and text box formatting. Existing table, equation and symbol clipboard routes remain covered. |

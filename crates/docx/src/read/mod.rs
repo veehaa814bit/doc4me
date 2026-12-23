@@ -647,14 +647,22 @@ impl Reader<'_> {
 
     /// Media key for an image relationship (loads the bytes once).
     pub fn media_for(&mut self, rels: &Rels, id: &str) -> Option<String> {
-        let rel = rels.by_id(id)?;
+        use doc4me_doc::MissingPictureReason;
+        let Some(rel) = rels.by_id(id) else {
+            self.missing_picture(rels, id, MissingPictureReason::MissingPart);
+            return None;
+        };
         if rel.external {
+            self.missing_picture(rels, id, MissingPictureReason::ExternalTarget);
             return None;
         }
         if let Some(k) = self.media_by_path.get(&rel.target) {
             return Some(k.clone());
         }
-        let bytes = self.pkg.get(&rel.target)?;
+        let Some(bytes) = self.pkg.get(&rel.target) else {
+            self.missing_picture(rels, &rel.target, MissingPictureReason::MissingPart);
+            return None;
+        };
         let base: String =
             rel.target.rsplit('/').next().unwrap_or("image").chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-')).collect();
         let base = if base.is_empty() || base.starts_with('.') { format!("image{base}") } else { base };
@@ -670,6 +678,18 @@ impl Reader<'_> {
         self.doc.media.insert(key.clone(), Arc::new(bytes.to_vec()));
         self.media_by_path.insert(rel.target.clone(), key.clone());
         Some(key)
+    }
+
+    fn missing_picture(&mut self, rels: &Rels, part: &str, reason: doc4me_doc::MissingPictureReason) {
+        let bounded = |s: &str| s.chars().take(1024).collect::<String>();
+        let picture = doc4me_doc::MissingPicture { part: bounded(part), source_part: bounded(&rels.source_part), reason };
+        if !self.doc.missing_pictures.contains(&picture) {
+            if self.doc.missing_pictures.len() < doc4me_doc::MAX_MISSING_PICTURES {
+                self.doc.missing_pictures.push(picture);
+            } else {
+                self.doc.missing_pictures_truncated = true;
+            }
+        }
     }
 
     /// A chart or diagram part, parsed once however often it's referenced (`None` when unreadable).

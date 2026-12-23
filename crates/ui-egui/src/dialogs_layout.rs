@@ -626,13 +626,24 @@ impl LanguageForm {
 
 /// A language's name in the interface language (the tag itself when we don't know it).
 fn language_name(tag: &str) -> String {
-    LANGUAGES.iter().find(|(t, _)| t.eq_ignore_ascii_case(tag)).map(|(_, n)| tl!(n).to_string()).unwrap_or_else(|| tag.to_string())
+    LANGUAGES
+        .iter()
+        .find(|(t, _)| t.eq_ignore_ascii_case(tag))
+        .map(|(_, n)| tl!(n).to_string())
+        .or_else(|| doc4me_engine::proof::packs::find(&tag.to_ascii_lowercase()).map(|pack| pack.name.to_string()))
+        .unwrap_or_else(|| tag.to_string())
 }
 
 fn language_ui(app: &mut WordApp, ui: &mut Ui, f: &mut LanguageForm) -> bool {
     ui.label(tl!("Mark selected text as:"));
     let mut list: Vec<(String, String)> = LANGUAGES.iter().map(|(t, _)| (t.to_string(), language_name(t))).collect();
-    if !LANGUAGES.iter().any(|(t, _)| t.eq_ignore_ascii_case(&f.lang)) {
+    list.extend(
+        doc4me_engine::proof::packs::PACKS
+            .iter()
+            .filter(|pack| !LANGUAGES.iter().any(|(tag, _)| tag.eq_ignore_ascii_case(pack.locale)))
+            .map(|pack| (pack.locale.to_string(), pack.name.to_string())),
+    );
+    if !list.iter().any(|(tag, _)| tag.eq_ignore_ascii_case(&f.lang)) {
         list.push((f.lang.clone(), f.lang.clone()));
     }
     list.sort_by_key(|a| a.1.to_lowercase());

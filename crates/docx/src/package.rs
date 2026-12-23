@@ -229,7 +229,7 @@ impl Package {
     pub fn rels(&self, part: &str) -> Rels {
         let (dir, file) = split_dir(part);
         let path = if dir.is_empty() { format!("_rels/{file}.rels") } else { format!("{dir}/_rels/{file}.rels") };
-        let mut rels = Rels::default();
+        let mut rels = Rels { source_part: part.into(), ..Rels::default() };
         let root = match self.xml(&path) {
             Ok(Some(root)) => root,
             Ok(None) => return rels,
@@ -300,6 +300,7 @@ pub type Rel = doc4me_doc::graphic::EmbeddedRef;
 
 #[derive(Clone, Debug, Default)]
 pub struct Rels {
+    pub source_part: String,
     pub list: Vec<Rel>,
 }
 

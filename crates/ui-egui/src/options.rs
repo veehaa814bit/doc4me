@@ -552,10 +552,11 @@ fn language(app: &mut WordApp, ui: &mut Ui) {
         let mut folder = ui.data(|data| data.get_temp::<String>(egui::Id::new("proof_pack_folder"))).unwrap_or_default();
         ui.add(crate::widgets::text_line(&mut folder).hint_text(tl!("Local Hunspell dictionary folder")));
         ui.data_mut(|data| data.insert_temp(egui::Id::new("proof_pack_folder"), folder.clone()));
-        for &locale in doc4me_engine::proof::PACK_LOCALES {
+        for pack in doc4me_engine::proof::packs::PACKS {
+            let locale = pack.locale;
             let installed = app.session.prefs.proof_packs.contains_key(locale);
             ui.horizontal(|ui| {
-                ui.label(tl!(&crate::ribbon::language_name(Some(locale))));
+                ui.label(pack.name);
                 if installed {
                     if ui.button(tl!("Remove")).clicked() {
                         let _ = app.run("proof.removePack", json!({"locale": locale}));

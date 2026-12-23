@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 use crate::WordApp;
 use crate::net::{self, FetchRequest, Pending};
-use doc4me_engine::io::proof_packs::{DownloadPack, PACKS};
+use doc4me_engine::io::proof_packs::DownloadPack;
 
 pub(crate) struct Download {
     pack: DownloadPack,
@@ -16,11 +16,9 @@ pub(crate) fn command(app: &mut WordApp, id: &str, params: &Value) -> Option<Res
     match id {
         "proof.installPack" if params.get("folder").is_none() => Some(start(app, params.get("locale").and_then(Value::as_str).unwrap_or_default())),
         "proof.removePack" => {
-            if app
-                .language_pack_download
-                .as_ref()
-                .is_some_and(|job| params.get("locale").and_then(Value::as_str).is_some_and(|locale| job.pack.locale.eq_ignore_ascii_case(locale)))
-            {
+            if app.language_pack_download.as_ref().is_some_and(|job| {
+                params.get("locale").and_then(Value::as_str).and_then(doc4me_engine::proof::packs::install_locale) == Some(job.pack.locale)
+            }) {
                 app.language_pack_download = None;
             }
             None
@@ -39,10 +37,9 @@ pub(crate) fn command(app: &mut WordApp, id: &str, params: &Value) -> Option<Res
 }
 
 fn start(app: &mut WordApp, locale: &str) -> Result<Value, String> {
-    let pack = PACKS
-        .iter()
+    let pack = doc4me_engine::proof::packs::install_locale(locale)
+        .and_then(doc4me_engine::proof::packs::find)
         .copied()
-        .find(|pack| pack.locale.eq_ignore_ascii_case(locale))
         .ok_or_else(|| tl!("This language pack is unavailable.").to_string())?;
     let root = app.services.language_pack_root.as_ref().ok_or_else(|| tl!("Language pack downloads require the desktop app.").to_string())?;
     let directory = root.join("language-packs");
@@ -76,8 +73,14 @@ pub(crate) fn poll(app: &mut WordApp) {
 fn install(app: &mut WordApp, pack: &DownloadPack, bytes: &[u8]) -> Result<(), String> {
     let root = app.services.language_pack_root.as_deref().ok_or_else(|| "no language pack folder".to_string())?;
     let folder = doc4me_engine::io::proof_packs::install(root, pack, bytes)?;
-    app.session.run("proof.installPack", &json!({"locale": pack.locale, "folder": folder.to_string_lossy()})).map_err(|error| error.to_string())?;
-    Ok(())
+    match app.session.run("proof.installPack", &json!({"locale": pack.locale, "folder": folder.to_string_lossy()})) {
+        Ok(_) => Ok(()),
+        Err(error) => {
+            // The installer created this unique directory for this request.
+            let _ = std::fs::remove_dir_all(folder);
+            Err(error.to_string())
+        }
+    }
 }
 
 #[cfg(target_arch = "wasm32")]

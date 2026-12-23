@@ -867,8 +867,11 @@ fn export_diagnostics(s: &Session, options: crate::io::ExportOptions, page: Opti
             }
         }
     }
+    let imported = if pdf { doc.missing_pictures.as_slice() } else { &[] };
     let missing_pictures = pictures.iter().filter_map(|(key, reason)| reason.map(|reason| (key, reason))).collect::<Vec<_>>();
-    let passed = glyphs.is_empty() && missing_pictures.is_empty() && unidentified == 0;
+    let picture_count = imported.len() + missing_pictures.len();
+    let pictures_truncated = (pdf && doc.missing_pictures_truncated) || picture_count > 256;
+    let passed = glyphs.is_empty() && picture_count == 0 && !pictures_truncated && unidentified == 0;
     let cap = 256;
     Ok((
         passed,
@@ -876,11 +879,12 @@ fn export_diagnostics(s: &Session, options: crate::io::ExportOptions, page: Opti
             "schema": 1,
             "strict": if passed { "passed" } else { "failed" },
             "missing_glyphs": glyphs.iter().take(cap).map(|(ch, count)| json!({"cp": format!("U+{:04X}", *ch as u32), "count": count})).collect::<Vec<_>>(),
-            "missing_pictures": missing_pictures.iter().take(cap).map(|(key, reason)| json!({"part": key, "reason": reason})).collect::<Vec<_>>(),
+            "missing_pictures": imported.iter().map(|picture| json!(picture))
+                .chain(missing_pictures.iter().map(|(key, reason)| json!({"part": key, "reason": reason}))).take(cap).collect::<Vec<_>>(),
             "total_missing_glyphs": glyphs.len(),
-            "total_missing_pictures": missing_pictures.len(),
+            "total_missing_pictures": picture_count,
             "unidentified_glyphs": unidentified,
-            "truncated": glyphs.len() > cap || missing_pictures.len() > cap
+            "truncated": glyphs.len() > cap || pictures_truncated
         }),
     ))
 }
@@ -1174,6 +1178,45 @@ mod font_substitution_tests {
         assert_eq!(report["strict"], "failed");
         assert_eq!(report["missing_pictures"][0], json!({"part": media, "reason": "undecodable"}));
         assert_eq!(session.doc, doc);
+        assert!(!session.dirty);
+    }
+
+    #[test]
+    fn pdf_strict_report_includes_a_picture_that_docx_import_could_not_load() {
+        use doc4me_doc::para::InlineObject;
+        use std::io::{Cursor, Read, Write};
+        let mut doc = Document::new();
+        let media = doc.add_media(b"image".to_vec(), "png");
+        let at = doc.start_of(StoryRef::Body);
+        doc.insert_object(
+            &at,
+            InlineObject::Image { media, w: 36.0, h: 36.0, alt: String::new(), float: Default::default(), crop: [0.0; 4], ole: None, video: None },
+            &Default::default(),
+        )
+        .unwrap();
+        let saved = doc4me_docx::write(&doc).unwrap();
+        let mut original = zip::ZipArchive::new(Cursor::new(saved)).unwrap();
+        let mut damaged = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        let mut omitted_path = None;
+        for index in 0..original.len() {
+            let mut part = original.by_index(index).unwrap();
+            let name = part.name().unwrap().into_owned();
+            if name.starts_with("word/media/") {
+                omitted_path = Some(name);
+                continue;
+            }
+            let mut data = Vec::new();
+            part.read_to_end(&mut data).unwrap();
+            damaged.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+            damaged.write_all(&data).unwrap();
+        }
+        let omitted_path = omitted_path.unwrap();
+        let doc = doc4me_docx::read(&damaged.finish().unwrap().into_inner()).unwrap();
+        assert!(doc.media.is_empty());
+        let mut session = Session::new(doc);
+        let report = session.run("file.strictReport", &json!({})).unwrap();
+        assert_eq!(report["strict"], "failed");
+        assert_eq!(report["missing_pictures"], json!([{"part": omitted_path, "source_part": "word/document.xml", "reason": "missing_part"}]));
         assert!(!session.dirty);
     }
 }

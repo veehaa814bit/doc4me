@@ -134,22 +134,48 @@ pub fn load(aff: &Path, dic: &Path) -> Result<AffixDict, String> {
 /// ISO 8859-2 code points 0xA0..=0xFF (0x00..=0x9F map to themselves).
 const ISO_8859_2_HIGH: &str = "\u{a0}Ą˘Ł¤ĽŚ§¨ŠŞŤŹ\u{ad}ŽŻ°ą˛ł´ľśˇ¸šşťź˝žżŔÁÂĂÄĹĆÇČÉĘËĚÍÎĎĐŃŇÓÔŐÖ×ŘŮÚŰÜÝŢßŕáâăäĺćçčéęëěíîďđńňóôőö÷řůúűüýţ˙";
 
-fn decode_latin2(bytes: &[u8]) -> String {
-    let high: Vec<char> = ISO_8859_2_HIGH.chars().collect();
+const ISO_8859_7_HIGH: &str = "\u{a0}‘’£€₯¦§¨©ͺ«¬\u{ad}�―°±²³΄΅Ά·ΈΉΊ»Ό½ΎΏΐΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡ�ΣΤΥΦΧΨΩΪΫάέήίΰαβγδεζηθικλμνξοπρςστυφχψωϊϋόύώ�";
+const ISO_8859_15_HIGH: &str = "\u{a0}¡¢£€¥Š§š©ª«¬\u{ad}®¯°±²³Žµ¶·ž¹º»ŒœŸ¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖ×ØÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõö÷øùúûüýþÿ";
+
+fn decode_single_byte(bytes: &[u8], high: &str) -> String {
+    let high: Vec<char> = high.chars().collect();
     bytes.iter().map(|&b| if b < 0xa0 { char::from(b) } else { high.get(usize::from(b - 0xa0)).copied().unwrap_or('\u{fffd}') }).collect()
 }
 
+/// The published Hungarian affix file mixes legacy single-byte flags with UTF-8 words.
+pub(crate) fn decode_hungarian_affixes(bytes: &[u8]) -> String {
+    let high: Vec<char> = ISO_8859_2_HIGH.chars().collect();
+    let mut decoded = String::with_capacity(bytes.len());
+    for chunk in bytes.utf8_chunks() {
+        decoded.push_str(chunk.valid());
+        decoded.extend(
+            chunk.invalid().iter().map(|&b| if b < 0xa0 { char::from(b) } else { high.get(usize::from(b - 0xa0)).copied().unwrap_or('\u{fffd}') }),
+        );
+    }
+    decoded
+}
+
 /// Decode an `.aff`/`.dic` pair to UTF-8 from the encoding the `.aff`'s `SET` line names
-/// (UTF-8 when there is none; ISO 8859-2 is the other one Polish dictionaries use).
+/// (UTF-8 when there is none). The pinned packs also use ISO 8859-1, -2, -7 and -15.
 pub fn decode(aff: &[u8], dic: &[u8]) -> Result<(String, String), String> {
     let head = String::from_utf8_lossy(aff.get(..aff.len().min(8192)).unwrap_or_default()).to_string();
-    let set = head.lines().find_map(|l| l.trim_start_matches('\u{feff}').strip_prefix("SET ")).map(str::trim).unwrap_or("UTF-8").to_ascii_uppercase();
+    let set = head
+        .lines()
+        .find_map(|l| l.trim_start_matches('\u{feff}').strip_prefix("SET").filter(|v| v.starts_with(char::is_whitespace)))
+        .map(str::trim)
+        .unwrap_or("UTF-8")
+        .to_ascii_uppercase();
     match set.as_str() {
         "UTF-8" | "UTF8" => {
             let text = |b: &[u8], what: &str| String::from_utf8(b.to_vec()).map_err(|e| format!("{what}: not UTF-8: {e}"));
-            Ok((text(aff, ".aff")?, text(dic, ".dic")?))
+            let aff = text(aff, ".aff")?;
+            let dic = text(dic, ".dic")?;
+            Ok((aff.trim_start_matches('\u{feff}').to_string(), dic.trim_start_matches('\u{feff}').to_string()))
         }
-        "ISO8859-2" | "ISO-8859-2" => Ok((decode_latin2(aff), decode_latin2(dic))),
+        "ISO8859-1" | "ISO-8859-1" => Ok((aff.iter().copied().map(char::from).collect(), dic.iter().copied().map(char::from).collect())),
+        "ISO8859-2" | "ISO-8859-2" => Ok((decode_single_byte(aff, ISO_8859_2_HIGH), decode_single_byte(dic, ISO_8859_2_HIGH))),
+        "ISO8859-7" | "ISO-8859-7" => Ok((decode_single_byte(aff, ISO_8859_7_HIGH), decode_single_byte(dic, ISO_8859_7_HIGH))),
+        "ISO8859-15" | "ISO-8859-15" => Ok((decode_single_byte(aff, ISO_8859_15_HIGH), decode_single_byte(dic, ISO_8859_15_HIGH))),
         other => Err(format!("unsupported encoding {other}")),
     }
 }

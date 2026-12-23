@@ -304,7 +304,6 @@ pub struct FindState {
 struct Undo {
     label: String,
     doc: Document,
-    fit_budget: (f32, f32),
     sel: Selection,
     table_selection: Option<Arc<TableSelection>>,
     /// Formatting waiting at the caret (Bold with nothing selected), so Undo takes it back too.
@@ -317,7 +316,6 @@ struct Undo {
 /// [`Session::edit_snapshot`].
 pub struct EditSnapshot {
     doc: Document,
-    fit_budget: (f32, f32),
     sel: Selection,
     table_selection: Option<Arc<TableSelection>>,
     history_len: usize,
@@ -357,8 +355,6 @@ pub const MAX_UI_REQUESTS: usize = 64;
 /// An editing session.
 pub struct Session {
     pub doc: Document,
-    /// Font reduction in points and spacing factor from Fit One Page in this session.
-    pub(crate) fit_budget: (f32, f32),
     pub sel: Selection,
     pub member: Option<crate::cmd::canvas::CanvasMember>,
     pub view: ViewState,
@@ -750,7 +746,6 @@ impl Session {
         let bib_style = doc_bib_style(&doc);
         Session {
             doc,
-            fit_budget: (0.0, 1.0),
             sel: Selection::caret(start),
             member: None,
             view: ViewState::default(),
@@ -1146,7 +1141,6 @@ impl Session {
         self.history.push(Arc::new(Undo {
             label: label.to_string(),
             doc: self.doc.clone(),
-            fit_budget: self.fit_budget,
             sel: self.sel.clone(),
             table_selection: self.table_selection.clone(),
             pending: self.pending.clone(),
@@ -1160,14 +1154,7 @@ impl Session {
     /// Record `doc`/`sel` as their own undo step after the fact and close the typing group, so
     /// Undo right after an automatic change (AutoFormat, AutoCorrect) reverts only that change.
     pub fn push_undo(&mut self, label: &str, doc: Document, sel: Selection) {
-        self.history.push(Arc::new(Undo {
-            label: label.to_string(),
-            doc,
-            fit_budget: self.fit_budget,
-            sel,
-            table_selection: None,
-            pending: self.pending.clone(),
-        }));
+        self.history.push(Arc::new(Undo { label: label.to_string(), doc, sel, table_selection: None, pending: self.pending.clone() }));
         if self.history.len() > MAX_UNDO {
             self.history.remove(0);
             self.undo_evicted += 1;
@@ -1238,7 +1225,6 @@ impl Session {
         let cur = Undo {
             label: u.label.clone(),
             doc: std::mem::replace(&mut self.doc, u.doc),
-            fit_budget: std::mem::replace(&mut self.fit_budget, u.fit_budget),
             sel: std::mem::replace(&mut self.sel, u.sel),
             table_selection: std::mem::replace(&mut self.table_selection, u.table_selection),
             pending: std::mem::replace(&mut self.pending, u.pending),
@@ -1258,7 +1244,6 @@ impl Session {
         let cur = Undo {
             label: u.label.clone(),
             doc: std::mem::replace(&mut self.doc, u.doc),
-            fit_budget: std::mem::replace(&mut self.fit_budget, u.fit_budget),
             sel: std::mem::replace(&mut self.sel, u.sel),
             table_selection: std::mem::replace(&mut self.table_selection, u.table_selection),
             pending: std::mem::replace(&mut self.pending, u.pending),
@@ -1276,7 +1261,6 @@ impl Session {
 
     /// Replace the document (open/new).
     pub fn set_document(&mut self, doc: Document) {
-        self.fit_budget = (0.0, 1.0);
         self.member = None;
         self.document_id = self.document_id.wrapping_add(1);
         self.bib_style = doc_bib_style(&doc);
@@ -1322,7 +1306,6 @@ impl Session {
     pub fn edit_snapshot(&self) -> EditSnapshot {
         let Session {
             doc,
-            fit_budget,
             sel,
             member: _,
             view: _,
@@ -1403,7 +1386,6 @@ impl Session {
         let head = if history.len() + SNAPSHOT_HEAD > MAX_UNDO { history.iter().take(SNAPSHOT_HEAD).cloned().collect() } else { Vec::new() };
         EditSnapshot {
             doc: doc.clone(),
-            fit_budget: *fit_budget,
             sel: sel.clone(),
             table_selection: table_selection.clone(),
             history_len: history.len(),
@@ -1420,7 +1402,7 @@ impl Session {
     /// selection or undo/redo (undo steps the limit pushed out meanwhile come back). The layout
     /// is recomputed.
     pub fn restore(&mut self, snap: EditSnapshot) {
-        let EditSnapshot { doc, fit_budget, sel, table_selection, history_len, evicted, head, redo, typing_open, join_next, dirty } = snap;
+        let EditSnapshot { doc, sel, table_selection, history_len, evicted, head, redo, typing_open, join_next, dirty } = snap;
         let gone = usize::try_from(self.undo_evicted.saturating_sub(evicted)).unwrap_or(usize::MAX);
         if gone > 0 {
             let back = gone.min(head.len());
@@ -1428,7 +1410,6 @@ impl Session {
         }
         self.undo_evicted = evicted;
         self.doc = doc;
-        self.fit_budget = fit_budget;
         self.sel = sel;
         self.also_selected.clear();
         self.table_selection = table_selection;
@@ -1536,7 +1517,6 @@ impl Session {
                 self.undo_evicted,
                 self.column.clone(),
                 self.table_selection.clone(),
-                self.fit_budget,
             ))
         } else {
             None
@@ -1653,8 +1633,7 @@ impl Session {
                 }
             }
             Err(e) => {
-                if let Some((d, s, h, r, t, ev, c, table, fit_budget)) = before_doc {
-                    self.fit_budget = fit_budget;
+                if let Some((d, s, h, r, t, ev, c, table)) = before_doc {
                     self.doc = d;
                     self.sel = s;
                     self.history = h;

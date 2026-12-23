@@ -1,6 +1,6 @@
 # Localization parity with Microsoft Word
 
-> **Last reviewed:** 2026-11-16 · **Last updated:** 2026-12-16 · **Change:** Desktop embeds the four existing OFL TH SarabunPSK 2.0 faces and uses them when TH Sarabun New is unavailable. Windows readiness figures below are unchanged. · **Target:** Microsoft Word (Microsoft 365) for Windows
+> **Last reviewed:** 2026-12-22 · **Last updated:** 2026-12-22 · **Change:** Desktop Language Packs cover the 75 entries in the pinned WordCraft release. · **Target:** Microsoft Word (Microsoft 365) for Windows
 
 Every culture row of the readiness catalog now has a registered interface catalog: 22 catalogs
 were added in November 2026 as AI-generated drafts (among them Hindi, Arabic, Korean, Persian, Urdu,
@@ -122,18 +122,18 @@ certainly wrong (see the table below).
 | English (`en`, any region; text with no language) | Moby word list (public domain, ~160k words) with inflection rules | edit distance | repeated word, `a`/`an`, sentence capital, space before punctuation, double space | Moby dictionary, our Liang patterns, heuristic |
 | Polish (`pl`) | The Hunspell `pl_PL` dictionary installed on the system (OS package, Homebrew, LibreOffice, or the `DOC4ME_DICTIONARIES` folder; not bundled, so no Polish spelling marks without it), read at runtime by a Hunspell-style affix engine (`crates/proof/src/affix.rs`); names capitalized, compounds part by part, `Kennedy'ego` | missing diacritics first (`zolw` → `żółw`), the dictionary's confusion table (`żeka` → `rzeka`, `chuśtawka` → `huśtawka`), missing space (`napewno` → `na pewno`), one typo, then a stem scan within two typos | Polish messages: repeated word, space before punctuation, double space, sentence capital (knows `np.`, `r.`, initials, ordinals, dialogue dashes), missing comma before `że`/`który`/`ponieważ`/`gdyż`/`aby`/`żeby`/`jeśli`/`jeżeli`/`gdyby`/`lecz` (not after `mimo`, `chyba`, `tak`, prepositions…), `we`/`ze` (`we wtorek`, `ze szkoły`), doubled punctuation | TeX Polish patterns (Kołodziejska, Jackowski, Ryćko; MIT option) with their 20 exception words; a Polish syllable heuristic for letters outside the alphabet |
 | Thai (any Thai text, whatever the run's language) | Precision first: characters typed in an order no Thai word has (เเ for แ, ํา for ำ, a tone mark or ์ before the vowel, a tone mark after ำ, a doubled mark, two tone marks) and common misspellings marked only when ICU4X's dictionary sees them as a whole word (`assets/spelling/th-misspellings.tsv`: อนุญาติ, กระเพรา, อีเมล์…); unknown words are never marked | the word typed in order; the Royal Society spelling | — | — (Thai isn't hyphenated; lines wrap between words) |
-| Any other | — (no marks) | — | — | the English patterns, as before |
+| Installed language pack | 75 downloadable Hunspell dictionaries with regional variants, selected by the run’s language | From the active Hunspell dictionary | Built-in rules for supported languages | Matching patterns in 68 packs |
+| Other languages without an installed pack | — | — | — | Existing English fallback patterns |
 
 Measured with the SJP.PL dictionary: every one of the ~4.5 million forms an independent expansion of its affix file
 produces is accepted, and 200,000 one-edit mutations that aren't words are all rejected; a check
-takes ~1 µs, a suggestion list 1–35 ms (release build). Not yet: other languages' dictionaries,
-a thesaurus for Polish, Word's style and clarity refinements, Polish-specific AutoCorrect.
+takes ~1 µs, a suggestion list 1–35 ms (release build). A Polish thesaurus, Polish-specific AutoCorrect and Word's style and clarity refinements remain open.
 
 Italian (`it`, #594) follows `it`, `it-IT` and `it-CH` system locales. Its catalog has every key of
 the others plus 51 strings that are wrapped in `tl!` but were in no catalog yet (File › Info
 properties, the File › Home greeting, list levels, Equation tab gallery and tooltips). Ribbon tabs,
 groups and command names use the names Italian Word users know (feature names, as `AGENTS.md`
-allows); all other text is written from the meaning of the English. No Italian proofing yet.
+allows). Italian spelling is available through its Language Pack.
 ## Shared work (not in the per-language hours)
 
 | Item | Hours | Notes |
@@ -148,6 +148,7 @@ allows); all other text is written from the meaning of the English. No Italian p
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-22 | minor | Recorded 75 downloadable dictionaries and 68 sets of hyphenation patterns. |
 | 2026-12-16 | minor | Desktop includes four TH SarabunPSK faces and substitutes them for an unavailable TH Sarabun New. |
 | 2026-11-16 | minor | Windows run 43804632296, engine 093eaba, report 15584f5: 199/220 page counts (zenodo-067 and zenodo-115 newly match after the Overpass line and Garamond metrics), 104/220 boundaries, 93.4% overall / 95.3% without deferred; no newly failing row versus report 3fca7cd. Criteria, corpus, exclusions and deferred unchanged. |
 | 2026-11-16 | minor | Windows runs 43794297193 (engine 02a6aa9: 195/220 pages, govuk-068 and zenodo-091 newly match) and 43796305956 (engine df4f160, report 3fca7cd: 197/220 pages, 103/220 boundaries, zenodo-156 and govuk-043 newly match), 93.3% overall / 95.2% without deferred; no newly failing row in either. Criteria, corpus, exclusions and deferred unchanged. |

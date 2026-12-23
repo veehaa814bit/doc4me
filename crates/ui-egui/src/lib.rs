@@ -850,6 +850,9 @@ impl WordApp {
             }
         }
         self.session.prefs = std::mem::take(&mut self.ui.editing);
+        if let Some(folder) = self.session.prefs.proof_packs.remove("pt") {
+            self.session.prefs.proof_packs.entry("pt-br".into()).or_insert(folder);
+        }
         self.session.apply_default_font_to_blank();
         doc4me_engine::proof::set_local_packs(self.session.prefs.proof_packs.clone());
         doc4me_engine::proof::set_dictionaries_folder(self.session.prefs.dictionaries_folder.as_deref().map(std::path::PathBuf::from));
