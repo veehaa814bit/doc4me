@@ -362,6 +362,8 @@ pub struct Session {
     pub view_only: bool,
     /// Formatting picked with a collapsed caret, applied to the next typed text.
     pub pending: Option<CharProps>,
+    /// Most recent text highlight palette color in this session.
+    pub last_highlight: doc4me_doc::props::Highlight,
     pub path: Option<std::path::PathBuf>,
     /// Name chosen for a document not saved yet; a file name, not document metadata or undo state.
     pub file_name: Option<String>,
@@ -751,6 +753,7 @@ impl Session {
             view: ViewState::default(),
             view_only: false,
             pending: None,
+            last_highlight: doc4me_doc::props::Highlight::Yellow,
             path: None,
             file_name: None,
             dirty: false,
@@ -1311,6 +1314,7 @@ impl Session {
             view: _,
             view_only: _,
             pending: _,
+            last_highlight: _,
             path: _,
             file_name: _,
             dirty,

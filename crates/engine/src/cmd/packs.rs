@@ -6,20 +6,35 @@ use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        CommandSpec::new("proof.packs", "Language Packs", "File › Options › Language", |s, _| {
+        CommandSpec::new("proof.packs", "Language Packs", "File › Options › Language", |s, v| {
+            if v.get("refresh").is_some_and(|flag| !flag.is_boolean()) {
+                return Err(CmdError::Params("refresh must be a boolean".into()));
+            }
+            if p::bool(v, "refresh") == Some(true) {
+                return Err(CmdError::Disabled("refreshing the language pack index requires the desktop host".into()));
+            }
             let installed = &s.prefs.proof_packs;
             Ok(json!({
                 "packs": doc4me_proof::packs::PACKS.iter().map(|pack| {
                     let locale = pack.locale;
                     let installed = installed.contains_key(locale) || (locale == "pt-br" && installed.contains_key("pt"));
-                    json!({"locale": locale, "installed": installed, "spelling": pack.spelling, "hyphenation": installed && doc4me_proof::hyphen::has_pack_patterns(locale)})
+                    json!({
+                        "locale": locale, "name": pack.name, "size": pack.size, "licence": pack.licence, "class": pack.class, "source": pack.source,
+                        "archive": pack.url, "installed": installed, "spelling": pack.spelling, "providesHyphenation": pack.hyphenation,
+                        "hyphenation": installed && doc4me_proof::hyphen::has_pack_patterns(locale)
+                    })
                 }).collect::<Vec<_>>(),
                 "installed": installed.iter().map(|(locale, folder)| json!({"locale": locale, "folder": folder})).collect::<Vec<_>>(),
                 "available": !cfg!(target_arch = "wasm32"),
                 "network": false,
+                "installing": [],
+                "refreshing": false,
+                "errors": {},
+                "index_override": Value::Null,
                 "downloads": crate::io::proof_packs::PACKS,
             }))
         })
+        .params(r#"{"refresh"?: bool (desktop only; requests the pinned catalog through online services)}"#)
         .pure(),
         CommandSpec::new("proof.installPack", "Install Language Pack", "File › Options › Language", install)
             .params(r#"{"locale": string, "folder": absolute local folder containing a matching Hunspell .aff and .dic pair and optional hyphenation.pat}"#)

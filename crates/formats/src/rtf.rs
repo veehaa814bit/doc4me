@@ -148,7 +148,7 @@ impl Writer {
             let i = self.t.color(c);
             ctl.push_str(&format!("\\cf{i}"));
         }
-        if let Some(c) = f.background {
+        if let Some(c) = f.highlight.and_then(|highlight| highlight.rgb()).or(f.background) {
             let i = self.t.color(c);
             ctl.push_str(&format!("\\chcbpat{i}"));
         }

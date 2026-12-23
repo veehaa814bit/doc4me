@@ -61,6 +61,8 @@ pub struct CanvasState {
     /// unit first selected, and the last position the pointer hit.
     unit_drag: Option<UnitDrag>,
     pub last_highlight: String,
+    pub highlighter: bool,
+    highlight_press: Option<Pos2>,
     pub last_font_color: String,
     pub last_shading: String,
     pub open_url: Option<String>,
@@ -202,6 +204,8 @@ impl Default for CanvasState {
             last_press: None,
             unit_drag: None,
             last_highlight: "yellow".into(),
+            highlighter: false,
+            highlight_press: None,
             last_font_color: "C00000".into(),
             last_shading: "FFF2CC".into(),
             open_url: None,
@@ -2156,7 +2160,9 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
         return;
     }
     // The press already selected the word or paragraph (and a drag may have grown it).
-    let released_clicks = if resp.triple_clicked() {
+    let released_clicks = if app.canvas.highlighter {
+        0
+    } else if resp.triple_clicked() {
         3
     } else if resp.double_clicked() {
         2
@@ -2169,7 +2175,7 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
         return;
     }
     // Double-click in the header/footer area edits it; double-click in the body leaves it.
-    if resp.double_clicked() {
+    if resp.double_clicked() && !app.canvas.highlighter {
         if let Some((s, header)) = layout.header_footer_zone(page, x, y)
             && story == StoryRef::Body
         {
@@ -2199,7 +2205,7 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
         let _ = app.run("select.word", json!({}));
         return;
     }
-    if resp.triple_clicked() {
+    if resp.triple_clicked() && !app.canvas.highlighter {
         let _ = app.run("select.paragraph", json!({}));
         return;
     }
@@ -2207,9 +2213,10 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
     if pressed {
         let now = ui.input(|i| i.time);
         let (delay, dist) = ui.ctx().options(|o| (o.input_options.max_double_click_delay, o.input_options.max_click_dist));
-        let clicks = press_count(app.canvas.last_press, now, p, delay, dist);
+        let clicks = if app.canvas.highlighter { 1 } else { press_count(app.canvas.last_press, now, p, delay, dist) };
         app.canvas.last_press = Some((now, p, clicks));
         app.canvas.unit_drag = None;
+        app.canvas.highlight_press = None;
         app.canvas.number_sel = None;
         // A double-click that enters or leaves a header/footer is handled on release.
         let hf_switch = (layout.header_footer_zone(page, x, y).is_some() && story == StoryRef::Body)
@@ -2270,6 +2277,7 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
         // selection in place. A press that never crosses the drag threshold is an ordinary click.
         let copy_key = drop_copies(ui);
         if clicks == 1
+            && !app.canvas.highlighter
             && !mods.shift
             && (!mods.alt || copy_key)
             && (!mods.command || copy_key)
@@ -2298,7 +2306,10 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
             return;
         }
         app.canvas.column_drag = None;
-        let _ = app.run("caret.set", json!({"pos": pj, "extend": mods.shift}));
+        let set = app.run("caret.set", json!({"pos": pj, "extend": mods.shift}));
+        if set.is_ok() && app.canvas.highlighter && clicks == 1 && mods.is_none() {
+            app.canvas.highlight_press = Some(p);
+        }
         // Double-click selects a word, triple-click a paragraph, Ctrl/⌘+click a sentence; holding
         // the button and dragging then extends by whole units (Word, #549).
         let unit = match clicks {
@@ -2391,7 +2402,10 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
         app.canvas.dragging = false;
         app.canvas.column_drag = None;
         app.canvas.unit_drag = None;
-        if app.session.painter.is_some() && !app.session.sel.is_collapsed() {
+        let drag = app.canvas.highlight_press.take().is_some_and(|press| (p - press).length() > ui.ctx().options(|o| o.input_options.max_click_dist));
+        if drag && app.canvas.highlighter && !app.session.sel.is_collapsed() {
+            let _ = app.run("format.highlight", json!({"color": app.canvas.last_highlight}));
+        } else if app.session.painter.is_some() && !app.session.sel.is_collapsed() {
             let _ = app.run("edit.pasteFormat", json!({}));
         }
     }

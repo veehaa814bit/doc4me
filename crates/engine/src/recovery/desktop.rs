@@ -222,6 +222,33 @@ impl Store {
         }
         Ok(used)
     }
+    /// Remove older generations only when a newer, readable, app-owned recovery copy remains.
+    fn reclaim(&mut self) -> Result<usize, String> {
+        let mut reclaimed = 0;
+        for (id, entry) in &self.entries {
+            if self.locks.contains_key(id) {
+                continue;
+            }
+            let Ok(_guard) = self.lock(id) else { continue };
+            let Some(keep) = generation(&entry.path) else { continue };
+            if !read_snapshot(&entry.path).is_ok_and(|s| s.info.id == *id && s.generation == keep) {
+                continue;
+            }
+            let Some(dir) = entry.path.parent() else { continue };
+            for candidate in Self::files(dir)? {
+                if let Some(old) = generation(&candidate)
+                    && old < keep
+                    && read_snapshot(&candidate).is_ok_and(|s| s.info.id == *id && s.generation == old)
+                {
+                    fs::remove_file(&candidate).map_err(|e| format!("could not reclaim a recovery backup after removing {reclaimed}: {e}"))?;
+                    reclaimed += 1;
+                }
+            }
+            sync_dir(dir).map_err(|e| e.to_string())?;
+        }
+        Ok(reclaimed)
+    }
+
     fn save(&mut self, s: Snapshot) -> Result<(), String> {
         let id = s.info.id.clone();
         let result = self.write_snapshot(s);
@@ -346,12 +373,14 @@ impl<W: Write> Write for Limited<W> {
 enum Job {
     Save(Box<Snapshot>),
     Scan,
+    Reclaim,
     Load(String, (u64, u64)),
     Discard(String),
 }
 enum Outcome {
     Done,
     Discarded(String),
+    Reclaimed(usize),
     Loaded(Box<Snapshot>, (u64, u64)),
 }
 struct Event {
@@ -365,6 +394,7 @@ pub(crate) struct Recovery {
     pub ready: bool,
     pub busy: bool,
     pub error: Option<String>,
+    pub reclaimed: Option<usize>,
     document: Option<u64>,
     id: Option<String>,
     revision: Option<u64>,
@@ -395,6 +425,7 @@ impl Recovery {
                     let result = match job {
                         Job::Save(s) => store.save(*s).map(|_| Outcome::Done),
                         Job::Scan => store.scan().map(|_| Outcome::Done),
+                        Job::Reclaim => store.reclaim().map(Outcome::Reclaimed),
                         Job::Load(id, expected) => store.load(&id).map(|s| Outcome::Loaded(Box::new(s), expected)),
                         Job::Discard(id) => store.discard(&id).map(|_| Outcome::Discarded(id)),
                     };
@@ -412,6 +443,7 @@ impl Recovery {
             ready: false,
             busy: true,
             error: None,
+            reclaimed: None,
             document: None,
             id: None,
             revision: None,
@@ -439,6 +471,10 @@ impl Recovery {
                 self.documents = e.documents;
                 match e.outcome {
                     Ok(Outcome::Done) => None,
+                    Ok(Outcome::Reclaimed(count)) => {
+                        self.reclaimed = Some(count);
+                        None
+                    }
                     Ok(Outcome::Discarded(id)) => {
                         if self.id.as_deref() == Some(&id) {
                             self.id = None;
@@ -524,6 +560,11 @@ impl Recovery {
         if self.id.as_deref() == Some(id) {
             self.revision = Some(current.1);
         }
+        Ok(())
+    }
+    pub fn reclaim(&mut self) -> Result<(), String> {
+        self.queue(Job::Reclaim)?;
+        self.reclaimed = None;
         Ok(())
     }
     pub fn refresh(&mut self) -> Result<(), String> {
@@ -626,6 +667,25 @@ mod tests {
         s.recovery.as_mut().unwrap().due = Instant::now();
         s.recovery_tick();
         settle(s);
+    }
+
+    #[test]
+    fn reclaim_removes_only_valid_older_generations_from_unowned_records() {
+        let temp = Temp::new();
+        let free = new_id().unwrap();
+        let active = new_id().unwrap();
+        let mut store = Store::new(temp.0.clone()).unwrap();
+        for id in [&free, &active] {
+            store.save(snapshot(id, "Old")).unwrap();
+            store.save(snapshot(id, "New")).unwrap();
+        }
+        let unrelated = temp.0.join(&free).join("snapshot-0.json");
+        fs::write(&unrelated, b"unrelated").unwrap();
+        store.locks.remove(&free);
+        assert_eq!(store.reclaim().unwrap(), 1);
+        assert!(unrelated.exists());
+        assert_eq!(Store::files(&temp.0.join(&active)).unwrap().len(), 2);
+        assert_eq!(load_retrying(&mut store, &free).document.plain_text(doc4me_doc::StoryRef::Body), "New");
     }
 
     #[test]

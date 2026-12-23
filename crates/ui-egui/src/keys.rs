@@ -534,6 +534,10 @@ pub fn canvas_events(app: &mut WordApp, ctx: &egui::Context) {
                     let _ = app.run("select.floatingShapes", json!({"next": true, "back": modifiers.shift}));
                     continue;
                 }
+                if key == Key::Escape && app.canvas.highlighter {
+                    app.canvas.highlighter = false;
+                    continue;
+                }
                 if key == Key::Escape && app.session.painter.is_some() {
                     app.session.painter = None;
                     continue;

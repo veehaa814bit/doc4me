@@ -56,7 +56,8 @@ pub struct Fmt {
     pub size: Option<f32>,
     /// Shared, as `link`.
     pub font: Option<Arc<str>>,
-    /// Background (highlight / shading).
+    pub highlight: Option<doc4me_doc::props::Highlight>,
+    /// Background shading.
     pub background: Option<Rgb>,
     /// Pair kerning from this size up, points (`w:kern`, RTF `\kerning`, `.doc` sprmCHpsKern);
     /// `Some(0.0)` is "off", `None` leaves the default.
@@ -371,6 +372,7 @@ pub fn char_props(f: &Fmt) -> CharProps {
         size: f.size.filter(|s| s.is_finite() && *s >= 1.0 && *s <= 1638.0),
         font: if f.code { Some(MONO_FONT.to_string()) } else { f.font.as_deref().filter(|s| !s.is_empty()).map(str::to_string) },
         shading: f.background,
+        highlight: f.highlight,
         kern: f.kern.filter(|k| k.is_finite() && (0.0..=1638.0).contains(k)),
         ..Default::default()
     }
@@ -776,7 +778,8 @@ fn fmt_of(doc: &Document, cp: &CharProps, in_code: bool) -> Fmt {
         },
         size: e.size,
         font: if code || in_code { None } else { e.font.as_deref().map(Arc::from) },
-        background: e.highlight.and_then(|h| h.rgb()).or(e.shading),
+        highlight: e.highlight,
+        background: e.shading,
         kern: e.kern,
     }
 }

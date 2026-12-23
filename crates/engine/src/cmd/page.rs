@@ -31,11 +31,11 @@ pub fn specs() -> Vec<CommandSpec> {
         })
         .params(r#"{"on"?: bool, "sheets"?: 0-15 (0 = all sheets)}"#),
         CommandSpec::new("layout.fitOnePage", "Fit One Page", "Layout › Page Setup", fit_one_page)
-            .params(r#"{"maxDeltaPt"?: points (0–3), "stepPt"?: points (0.25–1), "adjustSpacing"?: bool} — reduce the print page count by one"#),
+            .params(r#"{"maxDeltaPt"?: points (0–10), "stepPt"?: positive points, "adjustSpacing"?: bool} — reduce the print page count by one"#),
         CommandSpec::new("layout.size", "Size", "Layout › Page Setup", size).params(r#"{"name"?: "Letter|Legal|A4|…", "width"?: pt, "height"?: pt}"#),
         CommandSpec::new("layout.columns", "Columns", "Layout › Page Setup", columns)
             .params(
-                r#"{"count": 1-12, "space"?: pt, "separator"?: bool, "preset"?: "left|right", "widths"?: [[width pt, space after pt], …] (unequal columns; sets the count), "apply"?: "section|document|forward"}"#,
+                r#"{"count": 1-12, "space"?: pt, "separator"?: bool, "preset"?: "left|right", "widths"?: [[width pt, space after pt], …] (unequal columns; sets the count), "apply"?: "section|document|forward|selection"}"#,
             ),
         // Align › Grid Settings…: Word's Drawing Grid dialog (the spacing the gridlines are drawn
         // at, saved in the document as w:drawingGridHorizontalSpacing / VerticalSpacing).
@@ -496,7 +496,8 @@ fn columns(s: &mut Session, v: &Value) -> CmdResult {
     // Equal columns keep one spacing; unequal ones remember the first gap for a later switch back.
     let space = widths.first().map(|w| w.1).unwrap_or(space);
     let cols = Columns { count: count as u32, space, separator: sep, widths };
-    match p::str(v, "apply").unwrap_or("section") {
+    let default = if selection_sectionable(s) { "selection" } else { "section" };
+    match p::str(v, "apply").unwrap_or(default) {
         "section" => with_sect(s, |x| x.columns = cols.clone()),
         "document" => {
             let ends: Vec<usize> = s.doc.sections().iter().map(|(e, _)| *e).collect();
@@ -512,8 +513,62 @@ fn columns(s: &mut Session, v: &Value) -> CmdResult {
             breaks(s, &json!({"kind": "continuous"}))?;
             with_sect(s, |x| x.columns = cols.clone())
         }
-        x => Err(CmdError::Params(format!("unknown apply `{x}` (section, document or forward)"))),
+        "selection" => {
+            let (first, last) = section_selected_text(s)?;
+            let ends: Vec<_> = s.doc.sections().into_iter().map(|(end, _)| end).filter(|end| *end >= first && *end <= last).collect();
+            for end in ends {
+                let section = s.doc.section_mut(end);
+                let width: f32 = cols.widths.iter().map(|(w, gap)| w + gap).sum();
+                if width > section.text_width() + 1.0
+                    || cols.widths.is_empty() && cols.count > 1 && cols.space * (cols.count - 1) as f32 >= section.text_width()
+                {
+                    return Err(CmdError::Params("the columns are wider than the selected section".into()));
+                }
+                section.columns = cols.clone();
+            }
+            Ok(serde_json::to_value(sect(s)).unwrap_or(Value::Null))
+        }
+        x => Err(CmdError::Params(format!("unknown apply `{x}` (section, document, forward or selection)"))),
     }
+}
+
+/// The Columns gallery can isolate a selection with continuous section breaks.
+pub fn selection_sectionable(s: &Session) -> bool {
+    let (a, b) = s.sel.ordered();
+    a != b && [&a, &b].into_iter().all(|p| p.story == StoryRef::Body && p.path.depth() == 0 && s.doc.para_at(p).is_some())
+}
+
+fn section_selected_text(s: &mut Session) -> Result<(usize, usize), CmdError> {
+    if !selection_sectionable(s) {
+        return Err(CmdError::Params("select text in the main story outside tables".into()));
+    }
+    let forward = s.sel.anchor <= s.sel.focus;
+    let (a, mut b) = s.sel.ordered();
+    let ends_with_break = |s: &Session, i: usize| s.doc.body.get(i).and_then(|block| block.as_para()).is_some_and(|p| p.section.is_some());
+    if b.off == 0 && b.path.last() > a.path.last() && ends_with_break(s, b.path.last() - 1) {
+        b.path = b.path.with_last(b.path.last() - 1);
+        b.off = s.doc.para_at(&b).map_or(0, |p| p.len());
+    }
+    if a == b {
+        return Err(CmdError::Params("select text to format with columns".into()));
+    }
+    let at_end = s.doc.para_at(&b).is_some_and(|p| p.len() == b.off);
+    if !(at_end && (ends_with_break(s, b.path.last()) || b.path.last() + 1 == s.doc.body.len())) {
+        s.sel = Selection::caret(b.clone());
+        breaks(s, &json!({"kind": "continuous"}))?;
+    }
+    let (first, last) = if a.off == 0 && (a.path.last() == 0 || ends_with_break(s, a.path.last() - 1)) {
+        (a, b)
+    } else {
+        s.sel = Selection::caret(a.clone());
+        breaks(s, &json!({"kind": "continuous"}))?;
+        let start = s.sel.focus.clone();
+        let end = shifted_by_split(&b, &a, &start);
+        (start, end)
+    };
+    let blocks = (first.path.last(), last.path.last());
+    s.sel = if forward { Selection { anchor: first, focus: last } } else { Selection { anchor: last, focus: first } };
+    Ok(blocks)
 }
 
 /// `[[width, space after], …]` in points: 1–12 columns, each at least 0.25", that fit the text
@@ -606,6 +661,87 @@ fn shifted_by_split(p: &Pos, at: &Pos, new: &Pos) -> Pos {
 }
 
 const FIT_BUDGET_PROPERTY: &str = "Doc4Me.FitOnePageBudget.v1";
+const FIT_BASELINE_PROPERTY: &str = "Doc4Me.FitOnePageTypography.v1";
+const FIT_BASELINE_MAX_BYTES: usize = 1024 * 1024;
+
+/// Resolved typography uses the units DOCX stores, so save and reopen preserves matching.
+/// Paragraph contents identify the same formatting across a reorder without storing the text
+/// in the metadata. If document edits prevent matching, leave the corresponding budget charged.
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+struct FitTypography {
+    fonts: Option<Vec<FitParagraphFont>>,
+    spacing: Option<Vec<(u64, [i32; 4])>>,
+}
+
+#[derive(PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+struct FitParagraphFont {
+    text_key: u64,
+    sizes: Vec<(usize, [i32; 2])>,
+}
+
+impl FitTypography {
+    fn read(doc: &doc4me_doc::Document) -> Self {
+        doc.custom_prop(FIT_BASELINE_PROPERTY)
+            .filter(|value| value.len() <= FIT_BASELINE_MAX_BYTES)
+            .and_then(|value| serde_json::from_str(value).ok())
+            .unwrap_or_default()
+    }
+
+    fn collect(doc: &doc4me_doc::Document, paths: &[(StoryRef, doc4me_doc::Path)]) -> Self {
+        use doc4me_doc::props::LineSpacing;
+        use std::hash::BuildHasher;
+        let mut fonts = Vec::new();
+        let mut spacing = Vec::new();
+        let mut remaining_runs = 40_000usize;
+        let units = |n: f32, scale: f32| (n * scale).round() as i32;
+        let hash = std::hash::BuildHasherDefault::<std::hash::DefaultHasher>::default();
+        for (story, path) in paths {
+            let Some(para) = doc.para(*story, path) else { continue };
+            let text_key = hash.hash_one(&para.text);
+            let props = doc.styles.resolve_para(&para.props);
+            let (rule, line) = match props.line_spacing {
+                LineSpacing::Multiple(m) => (0, units(m, 240.0)),
+                LineSpacing::AtLeast(p) => (1, units(p, 20.0)),
+                LineSpacing::Exactly(p) => (2, units(p, 20.0)),
+            };
+            spacing.push((text_key, [units(props.space_before, 20.0), units(props.space_after, 20.0), rule, line]));
+            let mut end = 0;
+            let mut sizes: Vec<(usize, [i32; 2])> = Vec::new();
+            if let Some(remaining) = remaining_runs.checked_sub(para.runs.len() + 1) {
+                remaining_runs = remaining;
+                let style = para.props.style.as_deref();
+                let font = |c| {
+                    let resolved = doc.styles.resolve_char(style, c);
+                    [units(resolved.size, 2.0), units(resolved.size_cs, 2.0)]
+                };
+                for run in &para.runs {
+                    end += run.len;
+                    let size = font(&run.props);
+                    if let Some((prev, before)) = sizes.last_mut()
+                        && *before == size
+                    {
+                        *prev = end;
+                    } else {
+                        sizes.push((end, size));
+                    }
+                }
+                sizes.push((para.len().saturating_add(1), font(&para.mark)));
+                fonts.push(FitParagraphFont { text_key, sizes });
+            } else {
+                remaining_runs = 0;
+            }
+        }
+        fonts.sort_unstable();
+        spacing.sort_unstable();
+        Self { fonts: (remaining_runs > 0).then_some(fonts), spacing: Some(spacing) }
+    }
+
+    fn active_budget(&self, current: &Self, (delta, spacing): (f32, f32)) -> (f32, f32) {
+        let fonts_restored = self.fonts.is_some() && self.fonts == current.fonts;
+        let spacing_restored = self.spacing.is_some() && self.spacing == current.spacing;
+        (if fonts_restored { 0.0 } else { delta }, if spacing_restored { 1.0 } else { spacing })
+    }
+}
 
 fn fit_budget(doc: &doc4me_doc::Document) -> (f32, f32) {
     doc.custom_prop(FIT_BUDGET_PROPERTY)
@@ -613,7 +749,7 @@ fn fit_budget(doc: &doc4me_doc::Document) -> (f32, f32) {
             let (delta, spacing) = value.split_once(',')?;
             let delta = delta.parse().ok()?;
             let spacing = spacing.parse().ok()?;
-            ((0.0..=3.0).contains(&delta) && (0.90..=1.0).contains(&spacing)).then_some((delta, spacing))
+            ((0.0..=10.0).contains(&delta) && (0.90..=1.0).contains(&spacing)).then_some((delta, spacing))
         })
         .unwrap_or((0.0, 1.0))
 }
@@ -628,8 +764,8 @@ fn fit_one_page(s: &mut Session, v: &Value) -> CmdResult {
     }
     let max = p::f32(v, "maxDeltaPt").unwrap_or(2.0);
     let step = p::f32(v, "stepPt").unwrap_or(0.5);
-    if !(0.0..=3.0).contains(&max) || !(0.25..=1.0).contains(&step) {
-        return Err(CmdError::Params("maxDeltaPt must be 0–3 and stepPt 0.25–1".into()));
+    if !(0.0..=10.0).contains(&max) || !step.is_finite() || step <= 0.0 {
+        return Err(CmdError::Params("maxDeltaPt must be 0–10 and stepPt must be positive".into()));
     }
     let spacing = p::bool(v, "adjustSpacing").unwrap_or(true);
     let mut paths = Vec::new();
@@ -659,13 +795,25 @@ fn fit_one_page(s: &mut Session, v: &Value) -> CmdResult {
     if spacing {
         candidates.extend([(0.0, 0.94), (0.0, 0.90)]);
     }
-    for n in 1..=(max / step).floor() as u32 {
-        candidates.push((n as f32 * step, 1.0));
+    let steps = (max / step).floor().min(24.0) as u32;
+    let fine = (1..=steps).map(|n| n as f32 * step);
+    let coarse_start = if max / step > 24.0 { ((steps as f32 * step * 2.0).floor() as u32) + 1 } else { 21 };
+    let coarse = (coarse_start..=(max * 2.0).floor() as u32).map(|n| n as f32 * 0.5);
+    for delta in fine.chain(coarse).filter(|d| *d <= max) {
+        candidates.push((delta, 1.0));
         if spacing {
-            candidates.push((n as f32 * step, 0.90));
+            candidates.push((delta, 0.90));
         }
     }
-    let (previous_delta, previous_spacing) = fit_budget(&s.doc);
+    let mut baseline = FitTypography::read(&s.doc);
+    let current = FitTypography::collect(&s.doc, &paths);
+    let (previous_delta, previous_spacing) = baseline.active_budget(&current, fit_budget(&s.doc));
+    if previous_delta == 0.0 {
+        baseline.fonts = current.fonts;
+    }
+    if previous_spacing == 1.0 {
+        baseline.spacing = current.spacing;
+    }
     for (delta, factor) in candidates {
         if (delta > 0.0 && previous_delta > 0.0 && previous_delta + delta > 1.0)
             || (factor < 1.0 && previous_spacing < 1.0 && previous_spacing * factor < 0.94)
@@ -700,6 +848,9 @@ fn fit_one_page(s: &mut Session, v: &Value) -> CmdResult {
         let after = layout(&candidate, &mut LayoutCache::new(), &options).pages.len();
         if after == pages - 1 {
             candidate.set_custom_prop(FIT_BUDGET_PROPERTY, &format!("{},{}", previous_delta + delta, previous_spacing * factor));
+            if let Ok(value) = serde_json::to_string(&baseline) {
+                candidate.set_custom_prop(FIT_BASELINE_PROPERTY, if value.len() <= FIT_BASELINE_MAX_BYTES { &value } else { "{}" });
+            }
             s.doc = candidate;
             return Ok(json!({"before": pages, "after": after, "delta": delta, "spacing": factor}));
         }
@@ -751,6 +902,30 @@ mod tests {
         assert_eq!(fit_budget(&session.doc), (0.0, 1.0));
         session.doc.set_custom_prop(FIT_BUDGET_PROPERTY, "NaN,0");
         assert_eq!(fit_budget(&session.doc), (0.0, 1.0));
+    }
+
+    #[test]
+    fn fit_budget_restores_font_and_spacing_independently_after_reopen_and_reorder() {
+        let mut doc = doc4me_doc::Document::from_text("First\nSecond");
+        let paths: Vec<_> = doc.para_paths(StoryRef::Body).into_iter().map(|path| (StoryRef::Body, path)).collect();
+        let original_styles = doc.styles.clone();
+        let baseline = FitTypography::collect(&doc, &paths);
+        doc.set_custom_prop(FIT_BASELINE_PROPERTY, &serde_json::to_string(&baseline).unwrap());
+        doc.set_custom_prop(FIT_BUDGET_PROPERTY, "1,0.94");
+        super::super::design::scale_style_fonts(&mut doc, |n| n - 1.0);
+        std::sync::Arc::make_mut(&mut doc.styles).default_para.line_spacing = Some(doc4me_doc::props::LineSpacing::Multiple(0.94));
+        doc.body.swap(0, 1);
+        let doc = doc4me_docx::read(&doc4me_docx::write(&doc).unwrap()).unwrap();
+        let active = |doc: &doc4me_doc::Document| FitTypography::read(doc).active_budget(&FitTypography::collect(doc, &paths), fit_budget(doc));
+        assert_eq!(active(&doc), (1.0, 0.94));
+        let mut fonts = doc.clone();
+        let reduced_spacing = fonts.styles.default_para.line_spacing;
+        fonts.styles = original_styles.clone();
+        std::sync::Arc::make_mut(&mut fonts.styles).default_para.line_spacing = reduced_spacing;
+        assert_eq!(active(&fonts), (0.0, 0.94));
+        let mut spacing = doc;
+        std::sync::Arc::make_mut(&mut spacing.styles).default_para.line_spacing = original_styles.default_para.line_spacing;
+        assert_eq!(active(&spacing), (1.0, 1.0));
     }
 
     use super::*;
@@ -863,6 +1038,23 @@ mod tests {
         assert_eq!(counts, vec![1, 2]);
         assert_eq!(s.doc.last_section.start, SectionStart::Continuous);
         assert!(s.run("layout.columns", &json!({"count": 2, "apply": "elsewhere"})).is_err());
+    }
+
+    #[test]
+    fn columns_apply_to_selected_text_and_survive_reopening() {
+        let mut s = Session::new(doc4me_doc::Document::from_text("Before Selected After"));
+        let pos = |off| json!({"story": "body", "path": [0], "off": off});
+        s.run("select.range", &json!({"anchor": pos(15), "focus": pos(7)})).unwrap();
+        s.run("layout.columns", &json!({"count": 2})).unwrap();
+        assert_eq!(s.selected_text(), "Selected");
+        assert!(s.sel.anchor > s.sel.focus);
+        let counts = |doc: &doc4me_doc::Document| doc.sections().into_iter().map(|(_, sp)| sp.columns.count).collect::<Vec<_>>();
+        assert_eq!(counts(&s.doc), vec![1, 2, 1]);
+        let doc = doc4me_docx::read(&doc4me_docx::write(&s.doc).unwrap()).unwrap();
+        assert_eq!(counts(&doc), vec![1, 2, 1]);
+        assert!(s.undo());
+        assert_eq!(s.doc.body[0].as_para().unwrap().text, "Before Selected After");
+        assert_eq!(counts(&s.doc), vec![1]);
     }
 
     /// #407 Line Numbers options: start, count by, distance and restart; options alone keep the

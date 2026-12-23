@@ -2,18 +2,32 @@
 
 pub use doc4me_proof::packs::{DownloadPack, PACKS};
 
+pub const INDEX_URL: &str = "https://github.com/storytold/craft-i18n/releases/download/language-packs-2/index.json";
+pub const INDEX_LIMIT: u64 = 128 << 10;
+
+/// The release catalog is bundled. Refresh confirms the published index still matches it.
+pub fn verify_index(bytes: &[u8]) -> Result<(), String> {
+    const INDEX_SHA256: &str = "b35c7aef0591177f18233b551da16035dcd615549ff874e169ffd19f16fea74b";
+    if bytes.len() as u64 > INDEX_LIMIT || checksum(bytes) != INDEX_SHA256 {
+        return Err("the published language pack index does not match this build".into());
+    }
+    Ok(())
+}
+
+fn checksum(bytes: &[u8]) -> String {
+    use sha2::Digest;
+    sha2::Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
 /// Unpack only the dictionaries, patterns and licence texts of a pinned release.
 #[cfg(not(target_arch = "wasm32"))]
 fn unpack(pack: &DownloadPack, bytes: &[u8]) -> Result<std::collections::BTreeMap<String, Vec<u8>>, String> {
-    use sha2::Digest;
     use std::io::Read;
 
     if bytes.len() as u64 != pack.size {
         return Err("the language pack does not match the published size".into());
     }
-    let sum = sha2::Sha256::digest(bytes);
-    let hex: String = sum.iter().map(|byte| format!("{byte:02x}")).collect();
-    if hex != pack.sha256 {
+    if checksum(bytes) != pack.sha256 {
         return Err("the language pack does not match the published checksum".into());
     }
 

@@ -413,7 +413,7 @@ pub fn specs() -> Vec<CommandSpec> {
         .params(r#"{"save"?: label, "restore"?: index}"#)
         .pure(),
         CommandSpec::new("file.recover", "Recover Unsaved Documents", "File › Info", |s, v| s.recover(v))
-            .params(r#"{"restore"?: recoveryId, "discard"?: recoveryId, "refresh"?: true}; desktop only"#)
+            .params(r#"{"restore"?: recoveryId, "discard"?: recoveryId, "refresh"?: true, "reclaim"?: true}; desktop only"#)
             .pure(),
         CommandSpec::new("file.newFromTemplate", "New from Template", "File › New", |s, v| {
             let path = p::req_str(v, "path")?;
@@ -460,10 +460,11 @@ pub fn specs() -> Vec<CommandSpec> {
             Ok(json!({"hint": "Save or export a copy (PDF, Word document) to share it."}))
         })
         .pure(),
-        CommandSpec::new("insert.quickParts", "Quick Parts", "Insert › Text", quick_parts)
+        CommandSpec::new("insert.quickParts", "Quick Parts", "Insert › Text", |s, v| quick_parts(s, v, false))
             .key("Alt+F3")
-            .params(r#"{"save"?: name (from the selection), "insert"?: name, "delete"?: name} → list"#),
-        CommandSpec::new("insert.autoText", "AutoText", "Insert › Text › Quick Parts", quick_parts).params(r#"{"save"?: name, "insert"?: name}"#),
+            .params(r#"{"save"?: name (from the selection), "insert"?: name, "delete"?: name, "in"?: "session|document"} → {"parts": [], "document": []}"#),
+        CommandSpec::new("insert.autoText", "AutoText", "Insert › Text › Quick Parts", |s, v| quick_parts(s, v, true))
+            .params(r#"{"save"?: name, "insert"?: name, "delete"?: name, "in"?: "session|document"} → {"parts": [], "document": []}"#),
         CommandSpec::new("insert.autoTextComplete", "AutoComplete", "Insert › Text › Quick Parts", autotext_complete)
             .params(r#"{"apply"?: true} → {"name"} of the AutoText entry the word before the caret begins (four letters or more), or null; with apply, that entry replaces the letters typed"#),
         CommandSpec::new("insert.docProperty", "Document Property", "Insert › Text › Quick Parts", |s, v| {
@@ -1438,32 +1439,104 @@ fn inspect_doc(s: &mut Session, v: &Value) -> CmdResult {
     Ok(json!({"found": report, "removed": remove}))
 }
 
-fn quick_parts(s: &mut Session, v: &Value) -> CmdResult {
+const DOCUMENT_PARTS: &str = "Doc4Me.QuickParts.v1";
+const AUTOTEXT_PARTS: &str = "Doc4Me.AutoText.v1";
+const STORED_PARTS_LIMIT: usize = 8 << 20;
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct StoredPart {
+    blocks: usize,
+    docx: String,
+}
+
+type DocumentParts = std::collections::BTreeMap<String, StoredPart>;
+
+fn document_parts(doc: &doc4me_doc::Document, property: &str) -> DocumentParts {
+    doc.custom_prop(property).filter(|v| v.len() <= STORED_PARTS_LIMIT).and_then(|v| serde_json::from_str(v).ok()).unwrap_or_default()
+}
+
+/// Names in the Quick Parts gallery; session entries keep precedence over duplicates.
+pub fn quick_part_names(s: &Session) -> Vec<String> {
+    let mut names: Vec<_> = s.building_blocks.keys().cloned().collect();
+    names.extend(document_parts(&s.doc, DOCUMENT_PARTS).into_keys().filter(|name| !s.building_blocks.contains_key(name)));
+    names
+}
+
+fn quick_parts(s: &mut Session, v: &Value, autotext: bool) -> CmdResult {
+    let scope = v.get("in").map(|_| p::req_str(v, "in")).transpose()?;
+    if !matches!(scope, None | Some("session" | "document")) {
+        return Err(CmdError::Params("in must be session or document".into()));
+    }
+    let in_document = scope == Some("document");
+    let property = if autotext { AUTOTEXT_PARTS } else { DOCUMENT_PARTS };
+    let alternate = if autotext { DOCUMENT_PARTS } else { AUTOTEXT_PARTS };
+    let mut own = document_parts(&s.doc, property);
+    let mut other = document_parts(&s.doc, alternate);
+    let mut own_changed = false;
+    let mut other_changed = false;
     if let Some(name) = p::str(v, "save") {
         let (a, b) = s.sel.ordered();
         if a == b {
             return Err(CmdError::Params("select the content to save".into()));
         }
         let frag = s.doc.copy_range(&a, &b);
-        s.building_blocks.insert(name.to_string(), frag);
+        if in_document {
+            if name.trim().is_empty() || name.len() > 1024 {
+                return Err(CmdError::Params("a building block needs a name of at most 1024 bytes".into()));
+            }
+            let bytes = crate::io::save_bytes("quick-part.docx", &crate::clip_transfer::fragment_document(&frag)).map_err(CmdError::Failed)?;
+            if bytes.len() > STORED_PARTS_LIMIT / 2 {
+                return Err(CmdError::Failed("this building block is too large to save in the document".into()));
+            }
+            own.insert(name.to_string(), StoredPart { blocks: frag.blocks.len(), docx: super::insert::base64_encode(&bytes) });
+            own_changed = true;
+        } else {
+            s.building_blocks.insert(name.to_string(), frag);
+        }
     }
     if let Some(name) = p::str(v, "delete") {
-        s.building_blocks.remove(name);
+        let session_deleted = !in_document && s.building_blocks.remove(name).is_some();
+        if scope != Some("session") && !session_deleted {
+            if own.remove(name).is_some() {
+                own_changed = true;
+            } else if other.remove(name).is_some() {
+                other_changed = true;
+            }
+        }
     }
     if let Some(name) = p::str(v, "insert") {
-        let frag = s.building_blocks.get(name).cloned().ok_or_else(|| CmdError::Params(format!("no Quick Part `{name}`")))?;
+        let frag = if let Some(fragment) = s.building_blocks.get(name).filter(|_| !in_document) {
+            fragment.clone()
+        } else {
+            let entry = own.get(name).or_else(|| other.get(name)).filter(|_| scope != Some("session"));
+            let entry = entry.ok_or_else(|| CmdError::Params(format!("no Quick Part `{name}`")))?;
+            let docx = super::insert::base64_decode(&entry.docx).ok_or_else(|| CmdError::Failed("the stored building block is damaged".into()))?;
+            crate::clip_transfer::fragment_from_payload(&crate::clip_transfer::Payload { token: String::new(), blocks: entry.blocks, docx })
+                .map_err(CmdError::Failed)?
+        };
         let at = delete_selection(s)?;
         let end = s.doc.insert_fragment(&at, &frag)?;
         s.sel = Selection::caret(end);
     }
-    Ok(json!({"parts": s.building_blocks.keys().collect::<Vec<_>>()}))
+    for (changed, key, entries) in [(own_changed, property, &own), (other_changed, alternate, &other)] {
+        if changed {
+            let value = serde_json::to_string(entries).map_err(|e| CmdError::Failed(e.to_string()))?;
+            if value.len() > STORED_PARTS_LIMIT {
+                return Err(CmdError::Failed("the document's building block storage is full".into()));
+            }
+            s.doc.set_custom_prop(key, &value);
+        }
+    }
+    let mut parts: Vec<_> = s.building_blocks.keys().collect();
+    parts.extend(own.keys().filter(|name| !s.building_blocks.contains_key(*name)));
+    Ok(json!({"parts": parts, "document": own.keys().collect::<Vec<_>>()}))
 }
 
 /// Word's AutoComplete for AutoText: the entry whose name the word before the caret begins, once
 /// four letters or more are typed (the first in name order when several do), and where that word
 /// starts.
 fn autotext_prefix(s: &Session) -> Option<(String, Pos)> {
-    if !s.sel.is_collapsed() || s.building_blocks.is_empty() {
+    if !s.sel.is_collapsed() {
         return None;
     }
     let caret = &s.sel.focus;
@@ -1475,7 +1548,8 @@ fn autotext_prefix(s: &Session) -> Option<(String, Pos)> {
         return None;
     }
     let lower = word.to_lowercase();
-    let name = s.building_blocks.keys().find(|n| n.chars().count() > typed && n.to_lowercase().starts_with(&lower))?;
+    let entries = document_parts(&s.doc, AUTOTEXT_PARTS);
+    let name = s.building_blocks.keys().chain(entries.keys()).filter(|n| n.chars().count() > typed && n.to_lowercase().starts_with(&lower)).min()?;
     Some((name.clone(), Pos { off: start, ..caret.clone() }))
 }
 
@@ -1487,7 +1561,7 @@ fn autotext_complete(s: &mut Session, v: &Value) -> CmdResult {
     }
     let (name, start) = found.ok_or_else(|| CmdError::Disabled("no AutoText entry begins with the word before the caret".into()))?;
     s.sel = Selection { anchor: start, focus: s.sel.focus.clone() };
-    quick_parts(s, &json!({"insert": name}))?;
+    quick_parts(s, &json!({"insert": name}), true)?;
     Ok(json!({"name": name}))
 }
 
@@ -1828,6 +1902,30 @@ mod tests {
     }
 
     /// ks-109: the first letters of an AutoText entry's name, then Enter, insert the entry.
+    #[test]
+    fn document_quick_parts_reopen_and_keep_session_scope_distinct() {
+        let mut s = Session::new(doc4me_doc::Document::from_text("First\tSecond"));
+        s.run("select.all", &json!({})).unwrap();
+        s.run("table.fromText", &json!({})).unwrap();
+        s.run("select.all", &json!({})).unwrap();
+        let result = s.run("insert.quickParts", &json!({"save": "Sample", "in": "document"})).unwrap();
+        assert_eq!(result["document"], json!(["Sample"]));
+        let bytes = doc4me_docx::write(&s.doc).unwrap();
+        let mut reopened = Session::new(doc4me_docx::read(&bytes).unwrap());
+        assert_eq!(quick_part_names(&reopened), vec!["Sample"]);
+        reopened.building_blocks.insert("Sample".into(), doc4me_doc::edit::Fragment::from_text("Session scope"));
+        reopened.run("caret.docEnd", &json!({})).unwrap();
+        reopened.run("insert.quickParts", &json!({"insert": "Sample"})).unwrap();
+        assert!(reopened.doc.plain_text(StoryRef::Body).ends_with("Session scope"));
+        reopened.run("caret.docEnd", &json!({})).unwrap();
+        reopened.run("insert.quickParts", &json!({"insert": "Sample", "in": "document"})).unwrap();
+        assert_eq!(reopened.doc.body.iter().filter(|b| b.as_table().is_some()).count(), 2);
+        reopened.run("insert.quickParts", &json!({"delete": "Sample", "in": "document"})).unwrap();
+        assert_eq!(reopened.run("insert.quickParts", &json!({})).unwrap()["document"], json!([]));
+        assert_eq!(quick_part_names(&reopened), vec!["Sample"]);
+        assert!(quick_part_names(&Session::new_blank()).is_empty());
+    }
+
     #[test]
     fn autotext_autocomplete_after_four_letters() {
         let mut s = Session::new(Document::from_text("Kind regards"));

@@ -229,6 +229,7 @@ pub struct UiState {
     #[serde(skip)]
     pub print: print_page::PrintSettings,
     pub ribbon_collapsed: bool,
+    pub quick_access_toolbar: bool,
     /// Ribbon rows to show (1: tabs, 2: compact commands, 3: commands and group labels). `None`
     /// keeps the old `ribbon_collapsed` setting working and means the default three rows.
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "deserialize_ribbon_rows")]
@@ -385,6 +386,7 @@ impl Default for UiState {
             backstage_page: "home".into(),
             print: print_page::PrintSettings::default(),
             ribbon_collapsed: false,
+            quick_access_toolbar: true,
             ribbon_rows: None,
             recent: Vec::new(),
             remember_recent: true,
@@ -483,6 +485,8 @@ where
 /// The application.
 pub struct WordApp {
     language_pack_download: Option<language_packs::Download>,
+    language_pack_refresh: Option<net::Pending>,
+    language_pack_errors: std::collections::BTreeMap<String, String>,
     pub session: Session,
     pub ui: UiState,
     pub services: Services,
@@ -767,6 +771,8 @@ impl WordApp {
             frame_cpu_ms: 0.0,
             sent_title: String::new(),
             language_pack_download: None,
+            language_pack_refresh: None,
+            language_pack_errors: Default::default(),
             sent_full_screen: false,
             seen_full_screen: None,
             quit_requested: false,
@@ -1617,6 +1623,27 @@ impl WordApp {
             }
             "ui.checkForUpdates" => return Some(updates::command(self, &json!({"action": "check"}))),
             "ui.update" => return Some(updates::command(self, p)),
+            "ui.contextMenu" => {
+                if self.ui.backstage || self.dialog.is_some() {
+                    return Some(Err("the document canvas must be visible".into()));
+                }
+                self.canvas.context_from_keys = true;
+                self.canvas.want_focus = true;
+                json!({"pending": "contextMenu"})
+            }
+            "ui.quickAccessToolbar" => {
+                self.ui.quick_access_toolbar = match p.get("value") {
+                    None => !self.ui.quick_access_toolbar,
+                    Some(Value::Bool(show)) => *show,
+                    _ => return Some(Err("value must be a boolean".into())),
+                };
+                json!({"quickAccessToolbar": self.ui.quick_access_toolbar})
+            }
+            "ui.printPage" => return Some(print_page::command(self, p)),
+            "ui.resetInterfaceSize" => {
+                self.ui.interface_size = theme::InterfaceSize::default();
+                json!({"percent": self.ui.interface_size.percent()})
+            }
             "ui.interfaceSize" => {
                 // Interface size in percent, 80–200 (clamped); no value reads it. Document zoom is
                 // `view.zoom` and stays as it is.
@@ -1665,6 +1692,45 @@ impl WordApp {
                     return Some(Err("`answer` must be save, dontSave or cancel".into()));
                 };
                 return Some(self.answer_save_changes(choice));
+            }
+            "ui.highlighter" => {
+                if !widgets::enabled(self, id) {
+                    return Some(Err(tl!("Editing is disabled").into()));
+                }
+                self.canvas.want_focus = true;
+                if let Some(value) = p.get("value") {
+                    let Some(value) = value.as_bool() else { return Some(Err("value must be a boolean".into())) };
+                    self.canvas.highlighter = value;
+                } else if self.canvas.highlighter || self.session.sel.is_collapsed() {
+                    self.canvas.highlighter = !self.canvas.highlighter;
+                } else {
+                    return Some(self.execute("format.highlight", json!({"color": self.canvas.last_highlight})));
+                }
+                if self.canvas.highlighter {
+                    self.session.painter = None;
+                }
+                json!({"active": self.canvas.highlighter})
+            }
+            "ui.recoveryReclaim" => {
+                let Some(answer) = s("answer") else {
+                    if self.dialog.is_some() || !self.session.recovery_ready() || self.session.recovery_busy() {
+                        return Some(Err("recovery is unavailable or busy".into()));
+                    }
+                    self.dialog = Some(dialogs::Dialog::ReclaimRecovery);
+                    return Some(Ok(json!({"pending": "reclaimBackups"})));
+                };
+                if !matches!(self.dialog, Some(dialogs::Dialog::ReclaimRecovery)) {
+                    return Some(Err("no recovery reclaim is pending".into()));
+                }
+                if answer == "reclaim" {
+                    if let Err(error) = self.execute("file.recover", json!({"reclaim": true})) {
+                        return Some(Err(error));
+                    }
+                } else if answer != "cancel" {
+                    return Some(Err("`answer` must be reclaim or cancel".into()));
+                }
+                self.dialog = None;
+                json!({"answered": answer})
             }
             "ui.recoveryDiscard" => {
                 let Some(answer) = s("answer") else { return Some(Err("`answer` must be discard or cancel".into())) };
@@ -2821,6 +2887,16 @@ mod tests {
 
     fn app() -> WordApp {
         WordApp::new(Session::new(doc4me_doc::Document::new()), Services::default())
+    }
+
+    #[test]
+    fn highlighter_mode_does_not_change_the_document_when_toggled() {
+        let mut app = app();
+        assert_eq!(app.execute("ui.highlighter", json!({})).unwrap()["active"], true);
+        assert_eq!(app.run("ui.highlighter", json!({})).unwrap()["active"], false);
+        assert!(!app.session.dirty);
+        app.session.view_only = true;
+        assert!(app.run("ui.highlighter", json!({"value": true})).is_err());
     }
 
     fn cloud_file(provider: cloud_drive::CloudProvider, name: &str, remote_name: &str, mime_type: Option<&str>) -> cloud_drive::CloudFile {

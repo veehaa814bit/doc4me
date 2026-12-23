@@ -32,7 +32,11 @@
 
 **Earlier font/section-marker study · 2026-11-15 (Windows confirmed):** [Font/section-marker audit](readiness/latin-metrics-2026-11-15.md): prepared-font corpus page-count matches improve 187→189/220, with zenodo-095 and zenodo-149 newly matching and no page-count regression among previously passing documents. Full CI passes 6/6 (2,554 native tests; one existing ignored); prepared-font tests 83/83. ALSA development setup is repaired. Windows run 43727351543 confirms 190/220 page-count matches and 95.3% excluding deferred; no criteria, references, exclusions or deferred rows changed.
 
-> **Last reviewed:** 2026-12-22 · **Last updated:** 2026-12-22 · **Change:** Updated the language pack catalog, DOCX Fit One Page persistence, and PDF diagnostics for DOCX picture import.
+> **Last reviewed:** 2026-12-23 · **Last updated:** 2026-12-23 · **Change:** Tracked the WordCraft command and document-format follow-up.
+
+**WordCraft follow-up · 2026-12-23.** Added text highlighting, semantic HTML highlights, columns scoped to selected text, table text conversion and row splitting, relative page navigation, and document Quick Parts. Fit One Page tracks original typography by component. Strict PDF tracks omitted pictures and separate truncation flags. Language packs report download progress and can check the pinned index. Recovery can reclaim redundant generations from Doc4Me's recovery store.
+
+Remaining comparison work includes WordCraft's alternative Fit One Page search and scope, glossary interoperability with Word, the retained-save-backup workflow, language pack removal of owned download files, print cancellation before spooling, and the still-unverified command and platform differences in the audit.
 
 **Windows verification · 2026-11-16:** ผลทางการจาก [run 43804632296](https://github.com/veevie55/doc4me/actions/runs/43804632296), source `093eaba`, report `15584f5`: **93.4% รวม / 95.3% ไม่นับ 22 deferred**; pages **199/220**, boundaries **104/220**, open/round-trip/stability **220/220**. ไม่ผ่าน pagination 21 page-count และ 116 page-boundary rows; [รายการพร้อมผลวัดภาษาไทย](readiness/blockers-2026-11-14.th.md) และ [English](readiness/blockers-2026-11-14.md) ตรงกับ run นี้. เกณฑ์, deferred และ excluded คงเดิม; เป้าหมาย 100% ยังไม่ถึง.
 
@@ -110,6 +114,7 @@ The same gaps grouped the way the parity documents are, for agents working in on
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-23 | minor | Recorded the new WordCraft-derived behavior and remaining command, format and desktop work. |
 | 2026-12-22 | minor | Recorded all 75 catalog entries, the DOCX Fit One Page budget, and PDF reporting of missing DOCX pictures. |
 | 2026-12-18 | minor | Updated the web shell and GitHub Pages content; this presentation and cloud-connection cleanup does not change document-parity gaps or readiness measurements. |
 | 2026-12-18 | minor | Added persistent Ribbon display choices for full 3-row, compact 2-row, and tabs-only 1-row modes, with a restore-to-full menu action. |

@@ -250,7 +250,7 @@ pub struct ColumnsForm {
     pub cols: Vec<(f32, f32)>,
     /// Line between columns.
     pub separator: bool,
-    /// `section`, `document` or `forward` (this point forward).
+    /// Scope for applying column settings.
     pub apply: String,
     /// The section's text width, in the interface unit.
     pub text_width: f32,
@@ -274,7 +274,14 @@ impl ColumnsForm {
             equal: true,
             cols: Vec::new(),
             separator: c.separator,
-            apply: if sections { "section" } else { "document" }.into(),
+            apply: if doc4me_engine::cmd::page::selection_sectionable(&app.session) {
+                "selection"
+            } else if sections {
+                "section"
+            } else {
+                "document"
+            }
+            .into(),
             text_width: sp.text_width() / k,
             sections,
         };
@@ -585,6 +592,9 @@ fn columns_ui(app: &mut WordApp, ui: &mut Ui, f: &mut ColumnsForm) -> bool {
         let mut options = vec![("document", "Whole document"), ("forward", "This point forward")];
         if f.sections {
             options.insert(0, ("section", "This section"));
+        }
+        if doc4me_engine::cmd::page::selection_sectionable(&app.session) {
+            options.insert(0, ("selection", "Selected text"));
         }
         let shown = options.iter().find(|(k, _)| *k == f.apply).map(|(_, l)| *l).unwrap_or("This section");
         egui::ComboBox::from_id_salt("columns_apply").selected_text(tl!(shown)).width(180.0).show_ui(ui, |ui| {

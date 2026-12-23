@@ -856,11 +856,13 @@ fn export_diagnostics(s: &Session, options: crate::io::ExportOptions, page: Opti
                 }
                 Draw::Image { media, .. } => {
                     pictures.entry(media.clone()).or_insert_with(|| {
-                        if !doc.media.contains_key(&media) {
-                            return Some("missing");
+                        if pdf {
+                            doc4me_pdf::picture_omission(doc, &media)
+                        } else if !doc.media.contains_key(&media) {
+                            Some("missing")
+                        } else {
+                            (!doc4me_render::can_render_picture(doc, &media)).then_some("undecodable")
                         }
-                        let decodes = if pdf { doc4me_pdf::can_embed_picture(doc, &media) } else { doc4me_render::can_render_picture(doc, &media) };
-                        (!decodes).then_some("undecodable")
                     });
                 }
                 _ => {}
@@ -869,7 +871,8 @@ fn export_diagnostics(s: &Session, options: crate::io::ExportOptions, page: Opti
     }
     let imported = if pdf { doc.missing_pictures.as_slice() } else { &[] };
     let missing_pictures = pictures.iter().filter_map(|(key, reason)| reason.map(|reason| (key, reason))).collect::<Vec<_>>();
-    let picture_count = imported.len() + missing_pictures.len();
+    let import_count = if pdf { doc.missing_pictures_total.max(imported.len()) } else { 0 };
+    let picture_count = import_count.saturating_add(missing_pictures.len());
     let pictures_truncated = (pdf && doc.missing_pictures_truncated) || picture_count > 256;
     let passed = glyphs.is_empty() && picture_count == 0 && !pictures_truncated && unidentified == 0;
     let cap = 256;
@@ -884,6 +887,8 @@ fn export_diagnostics(s: &Session, options: crate::io::ExportOptions, page: Opti
             "total_missing_glyphs": glyphs.len(),
             "total_missing_pictures": picture_count,
             "unidentified_glyphs": unidentified,
+            "glyphs_truncated": glyphs.len() > cap,
+            "pictures_truncated": pictures_truncated,
             "truncated": glyphs.len() > cap || pictures_truncated
         }),
     ))
@@ -1173,10 +1178,27 @@ mod font_substitution_tests {
             video: None,
         };
         doc.insert_object(&at, image, &Default::default()).unwrap();
+        let svg = doc.add_media(br#"<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12"/>"#.to_vec(), "svg");
+        doc.insert_object(
+            &at,
+            InlineObject::Image {
+                media: svg.clone(),
+                w: 36.0,
+                h: 36.0,
+                alt: String::new(),
+                float: Default::default(),
+                crop: [0.0; 4],
+                ole: None,
+                video: None,
+            },
+            &Default::default(),
+        )
+        .unwrap();
         let mut session = Session::new(doc.clone());
         let report = session.run("file.strictReport", &json!({"markup": false})).unwrap();
         assert_eq!(report["strict"], "failed");
         assert_eq!(report["missing_pictures"][0], json!({"part": media, "reason": "undecodable"}));
+        assert_eq!(report["missing_pictures"][1], json!({"part": svg, "reason": "unsupported_format"}));
         assert_eq!(session.doc, doc);
         assert!(!session.dirty);
     }
@@ -1186,23 +1208,34 @@ mod font_substitution_tests {
         use doc4me_doc::para::InlineObject;
         use std::io::{Cursor, Read, Write};
         let mut doc = Document::new();
-        let media = doc.add_media(b"image".to_vec(), "png");
         let at = doc.start_of(StoryRef::Body);
-        doc.insert_object(
-            &at,
-            InlineObject::Image { media, w: 36.0, h: 36.0, alt: String::new(), float: Default::default(), crop: [0.0; 4], ole: None, video: None },
-            &Default::default(),
-        )
-        .unwrap();
+        for n in (0u32..300).rev().chain([299]) {
+            let media = doc.add_media(n.to_le_bytes().to_vec(), "png");
+            doc.insert_object(
+                &at,
+                InlineObject::Image {
+                    media,
+                    w: 36.0,
+                    h: 36.0,
+                    alt: String::new(),
+                    float: Default::default(),
+                    crop: [0.0; 4],
+                    ole: None,
+                    video: None,
+                },
+                &Default::default(),
+            )
+            .unwrap();
+        }
         let saved = doc4me_docx::write(&doc).unwrap();
         let mut original = zip::ZipArchive::new(Cursor::new(saved)).unwrap();
         let mut damaged = zip::ZipWriter::new(Cursor::new(Vec::new()));
-        let mut omitted_path = None;
+        let mut omitted_paths = std::collections::HashSet::new();
         for index in 0..original.len() {
             let mut part = original.by_index(index).unwrap();
             let name = part.name().unwrap().into_owned();
             if name.starts_with("word/media/") {
-                omitted_path = Some(name);
+                omitted_paths.insert(name);
                 continue;
             }
             let mut data = Vec::new();
@@ -1210,13 +1243,20 @@ mod font_substitution_tests {
             damaged.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
             damaged.write_all(&data).unwrap();
         }
-        let omitted_path = omitted_path.unwrap();
+        assert_eq!(omitted_paths.len(), 300);
         let doc = doc4me_docx::read(&damaged.finish().unwrap().into_inner()).unwrap();
         assert!(doc.media.is_empty());
         let mut session = Session::new(doc);
         let report = session.run("file.strictReport", &json!({})).unwrap();
         assert_eq!(report["strict"], "failed");
-        assert_eq!(report["missing_pictures"], json!([{"part": omitted_path, "source_part": "word/document.xml", "reason": "missing_part"}]));
+        let samples = report["missing_pictures"].as_array().unwrap();
+        assert_eq!(samples.len(), 256);
+        assert_eq!(report["total_missing_pictures"], 300);
+        assert_eq!(report["pictures_truncated"], true);
+        assert_eq!(report["glyphs_truncated"], false);
+        assert!(samples.iter().all(|p| p["source_part"] == "word/document.xml"
+            && p["reason"] == "missing_part"
+            && omitted_paths.contains(p["part"].as_str().unwrap())));
         assert!(!session.dirty);
     }
 }

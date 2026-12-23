@@ -1,6 +1,8 @@
 # UI parity with Microsoft Word
 
-> **Last reviewed:** 2026-12-22 · **Last updated:** 2026-12-22 · **Change:** Added WordCraft-derived controls and protection for unsaved edits.
+> **Last reviewed:** 2026-12-23 · **Last updated:** 2026-12-23 · **Change:** Added highlighter, document Quick Parts, and additional window controls.
+
+The Ribbon's text highlighter applies the selected color to successive text drags. Quick Parts can save building blocks in the document. Print Preview exposes page navigation and zoom to connected commands. Recovery backs up active work and asks for confirmation before reclaiming older generations. [WordCraft comparison](gaps.md).
 
 The existing Save Changes dialog protects unsaved edits when closing a document, creating one from a personal template or printing merged records. The view controls add paper color, text smoothing, immersive display and Styles Pane placement. Canvas commands expose members within the current drawing canvas, and the SmartArt dialog can color each node separately. [WordCraft comparison](gaps.md).
 
@@ -52,6 +54,7 @@ own (`AGENTS.md`: no Microsoft iconography, ever).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-23 | minor | Documented the text highlighter, document Quick Parts, Print Preview commands and recovery confirmation. |
 | 2026-12-22 | minor | Documented Save Changes coverage, view settings, canvas member editing and per-node SmartArt colors. |
 | 2026-12-18 | minor | Web shell adds a persistent hide/show control for the legal footer; the browser Open page no longer exposes the removed cloud provider. Desktop controls remain available. |
 | 2026-12-18 | minor | Ribbon display menu sets 3/2/1 rows and persists the choice; the previous full layout can be restored. |

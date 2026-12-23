@@ -607,6 +607,9 @@ fn recovery_page(app: &mut WordApp, ui: &mut Ui) {
         if ui.add_enabled(!busy && app.session.recovery_ready(), egui::Button::new(tl!("Refresh"))).clicked() {
             let _ = app.run("file.recover", json!({"refresh": true}));
         }
+        if ui.add_enabled(!busy && app.session.recovery_ready(), egui::Button::new(tl!("Reclaim backups…"))).clicked() {
+            let _ = app.run("ui.recoveryReclaim", json!({}));
+        }
     });
 }
 

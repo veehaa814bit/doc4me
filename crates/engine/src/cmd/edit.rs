@@ -208,7 +208,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .params(r#"{"text": string, "with": string (^p ^t ^& ^c …; \\1 with wildcards), …options of edit.find}"#),
         CommandSpec::new("edit.goto", "Go To", "Home › Editing › Find", goto)
             .key(super::mac_or("Mod+Alt+G / F5", "Mod+G / Mod+Alt+G / F5"))
-            .params(r#"{"page"?: n, "bookmark"?: string, "paragraph"?: n, "to"?: "p3" | "s2" | "l10" | "s2p3" | "p3l4" | "+2" | "-1" | "%50" (Word's Go To destinations; a bare number is a page)}"#)
+            .params(r#"{"page"?: n, "pageBy"?: integer, "bookmark"?: string, "paragraph"?: n, "to"?: "p3" | "s2" | "l10" | "s2p3" | "p3l4" | "+2" | "-1" | "%50" (Word's Go To destinations; a bare number is a page)}"#)
             .pure(),
         CommandSpec::new("edit.goBack", "Go Back", "Navigation", |s, _| {
             let p = s.go_back().ok_or_else(|| CmdError::Failed("no edits to go back to yet".into()))?;
@@ -1010,8 +1010,8 @@ fn parse_destination(t: &str) -> Option<Vec<Dest>> {
 
 /// Where a destination is: the start of the line it names (the first line of the page or
 /// section it names), with that line's page.
-fn destination(s: &mut Session, to: &[Dest]) -> Option<(Pos, usize)> {
-    let l = s.layout();
+fn destination(s: &mut Session, to: &[Dest], print: bool) -> Option<(Pos, usize)> {
+    let l = if print { s.export_layout() } else { s.layout() };
     // Every body line in order: (page, start).
     let mut lines: Vec<(usize, Pos)> = Vec::new();
     for (pi, page) in l.pages.iter().enumerate() {
@@ -1029,7 +1029,8 @@ fn destination(s: &mut Session, to: &[Dest]) -> Option<(Pos, usize)> {
         return None;
     }
     let pages = l.pages.len();
-    let current = s.page_hint.min(pages.saturating_sub(1));
+    let hint = s.page_hint.min(pages.saturating_sub(1));
+    let current = if print { l.caret_on(&s.sel.focus, hint).map_or(hint, |caret| caret.page) } else { hint };
     // The pages the destination narrows to, then the line within them.
     let (mut first, mut last) = (0usize, pages.saturating_sub(1));
     let mut line = None;
@@ -1054,7 +1055,7 @@ fn destination(s: &mut Session, to: &[Dest]) -> Option<(Pos, usize)> {
                 (first, last) = (p, p);
             }
             Dest::Relative(n) => {
-                let p = (current as i64 + n).clamp(0, pages as i64 - 1) as usize;
+                let p = (current as i64).saturating_add(n).clamp(0, pages as i64 - 1) as usize;
                 (first, last) = (p, p);
             }
             Dest::Percent(pc) => {
@@ -1075,7 +1076,17 @@ fn destination(s: &mut Session, to: &[Dest]) -> Option<(Pos, usize)> {
 fn goto(s: &mut Session, v: &Value) -> CmdResult {
     if let Some(t) = p::str(v, "to") {
         let to = parse_destination(t).ok_or_else(|| CmdError::Params(format!("{t:?} isn't a destination (p3, s2, l10, s2p3, +2, -1, %50)")))?;
-        if let Some((at, page)) = destination(s, &to) {
+        if let Some((at, page)) = destination(s, &to, false) {
+            s.sel = Selection::caret(at);
+            s.page_hint = page;
+            s.goal_x = None;
+        }
+        s.push_ui_request(json!({"scrollTo": "caret"}));
+        return sel_result(s);
+    }
+    if let Some(relative) = v.get("pageBy") {
+        let offset = relative.as_i64().ok_or_else(|| CmdError::Params("pageBy must be an integer".into()))?;
+        if let Some((at, page)) = destination(s, &[Dest::Relative(offset)], true) {
             s.sel = Selection::caret(at);
             s.page_hint = page;
             s.goal_x = None;

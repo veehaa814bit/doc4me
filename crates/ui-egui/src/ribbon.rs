@@ -791,8 +791,7 @@ fn home(app: &mut WordApp, ui: &mut Ui) {
                     mi(ui, app, "All Caps", "format.allCaps", json!({}));
                     mi(ui, app, "Double Strikethrough", "format.doubleStrikethrough", json!({}));
                 });
-                let hl = app.canvas.last_highlight.clone();
-                split(ui, app, "highlight", "Text Highlight Color", "format.highlight", json!({"color": hl}), false, None, |ui, app| {
+                split(ui, app, "highlight", "Text Highlight Color", "ui.highlighter", json!({}), app.canvas.highlighter, None, |ui, app| {
                     let grid = doc4me_doc::props::Highlight::ALL;
                     egui::Grid::new("hl").spacing(vec2(3.0, 3.0)).show(ui, |ui| {
                         for (i, h) in grid.iter().enumerate().skip(1) {
@@ -1113,12 +1112,23 @@ fn insert(app: &mut WordApp, ui: &mut Ui) {
         big(ui, app, "textBox", "Text\nBox", "insert.textBox", json!({}), false);
         stack(ui, |ui| {
             menu_button(ui, app, "quickParts", Some("Quick Parts"), "Quick Parts", false, "insert.quickParts", |ui, app| {
-                let parts: Vec<String> = app.session.building_blocks.keys().cloned().collect();
-                for name in parts {
+                for name in doc4me_engine::cmd::tools::quick_part_names(&app.session) {
                     if ui.button(&name).clicked() {
                         let _ = app.run("insert.quickParts", json!({"insert": name}));
                         ui.close();
                     }
+                }
+                if !app.session.sel.is_collapsed() {
+                    let id = ui.id().with("document_quick_part");
+                    let mut name = ui.data(|data| data.get_temp::<String>(id)).unwrap_or_default();
+                    ui.add(crate::widgets::text_line(&mut name).hint_text(tl!("Name")));
+                    if ui.add_enabled(!name.trim().is_empty(), egui::Button::new(tl!("Save to Document"))).clicked()
+                        && app.run("insert.quickParts", json!({"save": name, "in": "document"})).is_ok()
+                    {
+                        name.clear();
+                        ui.close();
+                    }
+                    ui.data_mut(|data| data.insert_temp(id, name));
                 }
                 mi(ui, app, "Field…", "ui.dialog", json!({"name": "field"}));
             });

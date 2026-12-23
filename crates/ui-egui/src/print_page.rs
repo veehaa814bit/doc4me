@@ -28,8 +28,8 @@ pub struct PrintSettings {
     pub collate: bool,
     /// The page shown in the preview (0-based).
     pub preview: usize,
-    /// The preview is zoomed in (twice the size), showing the part at `pan` (0–1 across and down).
-    pub zoomed: bool,
+    /// A preview magnification from 0.1 to 5. None fits the page.
+    pub zoom: Option<f32>,
     pub pan: egui::Vec2,
     /// Chosen format for the Print page's Save a copy as control.
     pub export_format: String,
@@ -46,7 +46,7 @@ impl Default for PrintSettings {
             copies: 1,
             collate: true,
             preview: 0,
-            zoomed: false,
+            zoom: None,
             pan: egui::Vec2::ZERO,
             export_format: "docx".into(),
             orientation: "auto".into(),
@@ -67,6 +67,59 @@ impl PrintSettings {
 
 const RANGES: [(&str, &str); 4] = [("all", "All pages"), ("current", "Current page"), ("selection", "Selected pages"), ("custom", "Custom range")];
 const PARITIES: [(&str, &str); 3] = [("all", "All pages in the range"), ("odd", "Odd pages only"), ("even", "Even pages only")];
+
+/// Read or change the current document's print preview without submitting anything.
+pub(crate) fn command(app: &mut WordApp, params: &Value) -> Result<Value, String> {
+    let p = params.as_object().ok_or("print page settings must be an object")?;
+    let allowed = ["range", "pages", "parity", "preview", "zoom"];
+    if p.keys().any(|key| !allowed.contains(&key.as_str())) {
+        return Err("unknown print page setting".into());
+    }
+    let mut next = app.ui.print.clone();
+    let mode = |key, choices: &[(&str, &str)]| -> Result<Option<String>, String> {
+        p.get(key)
+            .map(|value| {
+                let value = value.as_str().filter(|v| choices.iter().any(|(id, _)| id == v)).ok_or_else(|| format!("invalid {key}"))?;
+                Ok(value.to_owned())
+            })
+            .transpose()
+    };
+    if let Some(range) = mode("range", &RANGES)? {
+        next.range = range;
+    }
+    if let Some(parity) = mode("parity", &PARITIES)? {
+        next.parity = parity;
+    }
+    if let Some(pages) = p.get("pages") {
+        next.pages = pages
+            .as_str()
+            .filter(|v| v.chars().count() <= doc4me_engine::print::MAX_SPEC_CHARS)
+            .ok_or("pages must be a page list of at most 500 characters")?
+            .into();
+    }
+    if next.range != app.ui.print.range || next.pages != app.ui.print.pages || next.parity != app.ui.print.parity {
+        next.preview = 0;
+        next.pan = egui::Vec2::ZERO;
+    }
+    let page_count = if let Some(ctx) = app.ctx.as_ref() { layout_of(app, ctx).pages.len() } else { app.session.export_layout().pages.len() };
+    if let Some(page) = p.get("preview") {
+        next.preview = page.as_u64().and_then(|n| usize::try_from(n).ok()).filter(|&n| n < page_count).ok_or("no such preview page (0-based)")?;
+        next.pan = egui::Vec2::ZERO;
+    }
+    if let Some(zoom) = p.get("zoom") {
+        next.zoom = if zoom.is_null() {
+            None
+        } else {
+            Some(zoom.as_f64().filter(|v| (0.1..=5.0).contains(v)).ok_or("zoom must be 0.1–5 or null to fit")? as f32)
+        };
+        next.pan = egui::Vec2::ZERO;
+    }
+    next.preview = next.preview.min(page_count.saturating_sub(1));
+    let result =
+        json!({"preview": next.preview, "range": next.range, "pages": next.pages, "parity": next.parity, "zoom": next.zoom, "pageCount": page_count});
+    app.ui.print = next;
+    Ok(result)
+}
 
 /// A choice list over `(id, label)` pairs; true when the choice changed.
 fn choice(ui: &mut Ui, salt: &str, current: &mut String, items: &[(&str, &str)]) -> bool {
@@ -350,7 +403,7 @@ pub fn preview_keys(app: &mut WordApp, ctx: &egui::Context, total: usize) {
             (egui::Key::ArrowDown, 0.0, step),
         ] {
             if i.consume_key(egui::Modifiers::NONE, key) {
-                if s.zoomed {
+                if s.zoom.is_some_and(|zoom| zoom > 1.0) {
                     s.pan = (s.pan + vec2(dx, dy)).clamp(egui::Vec2::ZERO, vec2(1.0, 1.0));
                 } else if dx + dy > 0.0 {
                     s.preview = (s.preview + 1).min(last);
@@ -376,19 +429,18 @@ fn preview(app: &mut WordApp, ui: &mut Ui, lay: &DocLayout, total: usize) {
     ui.painter().rect(r, 0.0, egui::Color32::WHITE, Stroke::new(1.0, t.border_strong), egui::StrokeKind::Inside);
     // Zoomed in, half the page across and down shows, from `pan` (rendered at twice the width).
     let s = &app.ui.print;
-    let (scale, uv) = if s.zoomed {
-        let min = pos2(s.pan.x * 0.5, s.pan.y * 0.5);
-        (2.0, Rect::from_min_max(min, min + vec2(0.5, 0.5)))
-    } else {
-        (1.0, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)))
-    };
+    let scale = s.zoom.unwrap_or(1.0);
+    let span = 1.0 / scale.max(1.0);
+    let min = pos2(s.pan.x * (1.0 - span), s.pan.y * (1.0 - span));
+    let uv = Rect::from_min_max(min, min + vec2(span, span));
     if let Some(tex) = page_texture(app, &ctx, lay, page, width * scale, "print_page_texture") {
-        ui.painter().image(tex.id(), r, uv, egui::Color32::WHITE);
+        let painted = Rect::from_center_size(r.center(), r.size() * scale.min(1.0));
+        ui.painter().image(tex.id(), painted, uv, egui::Color32::WHITE);
     }
-    let tip = if app.ui.print.zoomed { tl!("Zoom to Page") } else { tl!("Zoom In") };
+    let tip = if app.ui.print.zoom.is_some() { tl!("Zoom to Page") } else { tl!("Zoom In") };
     if resp.on_hover_text(tip).clicked() {
         let s = &mut app.ui.print;
-        s.zoomed = !s.zoomed;
+        s.zoom = s.zoom.is_none().then_some(2.0);
         s.pan = egui::Vec2::ZERO;
     }
     ui.add_space(6.0);
@@ -439,6 +491,22 @@ pub fn export_formats(app: &mut WordApp, ui: &mut Ui) {
 mod tests {
     use super::*;
 
+    #[test]
+    fn preview_command_validates_atomically_and_keeps_unsaved_edits() {
+        let mut app = WordApp::new(doc4me_engine::Session::new_blank(), crate::Services::default());
+        app.run("text.insert", json!({"text": "First"})).unwrap();
+        app.run("insert.pageBreak", json!({})).unwrap();
+        app.run("text.insert", json!({"text": "Second"})).unwrap();
+        let reply = app.execute("ui.printPage", json!({"preview": 1, "zoom": 3.0})).unwrap();
+        assert_eq!(reply["preview"], 1);
+        assert_eq!(reply["zoom"], 3.0);
+        let before = app.ui.print.clone();
+        assert!(app.execute("ui.printPage", json!({"preview": 2, "zoom": 1.5})).is_err());
+        assert_eq!(app.ui.print, before);
+        assert!(app.session.dirty);
+        assert!(app.session.doc.plain_text(doc4me_doc::StoryRef::Body).contains("Second"));
+    }
+
     /// Word's preview keys on File › Print: Page Down / Page Up step through the pages, Ctrl+End
     /// and Ctrl+Home go to the last and first, the arrows step through pages, or move around the
     /// page once it's zoomed in.
@@ -469,7 +537,7 @@ mod tests {
         assert_eq!(a.ui.print.preview, 0);
         press(&mut a, egui::Key::ArrowRight, egui::Modifiers::NONE);
         assert_eq!(a.ui.print.preview, 1, "an arrow moves a page when not zoomed");
-        a.ui.print.zoomed = true;
+        a.ui.print.zoom = Some(2.0);
         press(&mut a, egui::Key::ArrowRight, egui::Modifiers::NONE);
         press(&mut a, egui::Key::ArrowDown, egui::Modifiers::NONE);
         assert_eq!((a.ui.print.preview, a.ui.print.pan), (1, egui::vec2(0.25, 0.25)), "zoomed in, the arrows move around the page");

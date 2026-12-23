@@ -295,7 +295,9 @@ pub fn title_bar(app: &mut WordApp, ui: &mut Ui) {
                     press_autoformat(app);
                 }
                 ui.add_space(8.0);
-                quick_access(ui, app);
+                if app.ui.quick_access_toolbar {
+                    quick_access(ui, app);
+                }
                 qat_end = ui.min_rect().max.x;
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     // Account / community.

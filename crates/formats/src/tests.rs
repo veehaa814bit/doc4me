@@ -264,6 +264,23 @@ fn html_round_trip() {
 }
 
 #[test]
+fn html_mark_round_trips_separately_from_background_shading() {
+    use doc4me_doc::props::Highlight;
+    let src = br#"<p><mark><span style="background-color:#123456">both</span></mark><span style="background-color:#123456">background</span><mark style="background-color:#00ff00">green</mark></p>"#;
+    let doc = import("html", src).unwrap().unwrap();
+    let properties = |doc: &Document| doc.body[0].as_para().unwrap().run_ranges().map(|(_, c)| (c.highlight, c.shading)).collect::<Vec<_>>();
+    let original = properties(&doc);
+    assert_eq!(original[0].0, Some(Highlight::Yellow));
+    assert_eq!(original[1].0, None);
+    assert!(original[0].1.is_some());
+    assert_eq!(original[1].1, original[0].1);
+    assert_eq!(original[2], (Some(Highlight::BrightGreen), None));
+    let html = export("html", &doc).unwrap().unwrap();
+    assert!(std::str::from_utf8(&html).unwrap().contains("<mark>"));
+    assert_eq!(properties(&import("html", &html).unwrap().unwrap()), original);
+}
+
+#[test]
 fn rtf_round_trip() {
     check_round_trip("rtf", true);
     let back = import("rtf", &export("rtf", &sample()).unwrap().unwrap()).unwrap().unwrap();

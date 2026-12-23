@@ -980,6 +980,9 @@ pub struct Document {
     pub missing_pictures: Vec<MissingPicture>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub missing_pictures_truncated: bool,
+    /// Distinct import diagnostics counted before the reader’s tracking limit.
+    #[serde(default, skip_serializing_if = "is_zero_usize")]
+    pub missing_pictures_total: usize,
 }
 
 /// [`Document::media`] by content, so adding media is linear in the bytes added rather than a
@@ -1054,14 +1057,18 @@ pub struct Repair {
     pub what: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+fn is_zero_usize(n: &usize) -> bool {
+    *n == 0
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct MissingPicture {
     pub part: String,
     pub source_part: String,
     pub reason: MissingPictureReason,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MissingPictureReason {
     MissingPart,
@@ -1152,6 +1159,7 @@ impl Document {
             repairs: Vec::new(),
             missing_pictures: Vec::new(),
             missing_pictures_truncated: false,
+            missing_pictures_total: 0,
         }
     }
 

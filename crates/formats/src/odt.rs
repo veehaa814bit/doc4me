@@ -102,7 +102,7 @@ fn text_props(f: &Fmt) -> String {
     if let Some(c) = f.color {
         p.push_str(&format!(" fo:color=\"#{}\"", c.hex().to_ascii_lowercase()));
     }
-    if let Some(c) = f.background {
+    if let Some(c) = f.highlight.and_then(|highlight| highlight.rgb()).or(f.background) {
         p.push_str(&format!(" fo:background-color=\"#{}\"", c.hex().to_ascii_lowercase()));
     }
     if let Some(s) = f.size {

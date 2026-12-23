@@ -1072,7 +1072,6 @@ impl<'r> Builder<'r> {
             "sub" => fmt.sub = true,
             "small" => fmt.size = Some(fmt.size.map_or(10.0, |s| (s * 0.833).max(1.0))),
             "big" => fmt.size = Some(fmt.size.map_or(14.0, |s| (s * 1.2).min(1638.0))),
-            "mark" => fmt.background = Some(doc4me_doc::Rgb(255, 255, 0)),
             "font" => {
                 if let Some(c) = attr(attrs, "color").and_then(parse_color) {
                     fmt.color = Some(c);
@@ -1108,8 +1107,15 @@ impl<'r> Builder<'r> {
         if name == "center" {
             align = Some(Align::Center);
         }
+        let background = if name == "mark" { fmt.background.take() } else { None };
         if let Some(st) = attr(attrs, "style") {
             apply_style(st, &mut fmt, &mut align, &mut preserve, &mut page_break);
+        }
+        if name == "mark" {
+            use doc4me_doc::props::Highlight;
+            let palette_color = fmt.background.and_then(|color| Highlight::ALL.into_iter().find(|h| h.rgb() == Some(color)));
+            fmt.highlight = Some(palette_color.unwrap_or(Highlight::Yellow));
+            fmt.background = if palette_color.is_some() { background } else { fmt.background.or(background) };
         }
         if kind == ElKind::Pre {
             preserve = true;
@@ -1385,6 +1391,15 @@ pub fn inlines_html(inlines: &[Inline]) -> String {
                 }
                 if f.code {
                     tag("<code>", "</code>");
+                }
+                match f.highlight {
+                    Some(doc4me_doc::props::Highlight::Yellow) => tag("<mark>", "</mark>"),
+                    Some(h) => {
+                        if let Some(color) = h.rgb() {
+                            tag(&format!("<mark style=\"background-color:#{}\">", color.hex()), "</mark>");
+                        }
+                    }
+                    None => {}
                 }
                 let mut css = Vec::new();
                 if let Some(c) = f.color {

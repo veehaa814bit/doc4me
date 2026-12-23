@@ -552,11 +552,25 @@ fn language(app: &mut WordApp, ui: &mut Ui) {
         let mut folder = ui.data(|data| data.get_temp::<String>(egui::Id::new("proof_pack_folder"))).unwrap_or_default();
         ui.add(crate::widgets::text_line(&mut folder).hint_text(tl!("Local Hunspell dictionary folder")));
         ui.data_mut(|data| data.insert_temp(egui::Id::new("proof_pack_folder"), folder.clone()));
+        let refresh = app.ui.online_services && app.services.fetch.is_some() && app.language_pack_refresh.is_none();
+        if ui.add_enabled(refresh, egui::Button::new(tl!("Refresh"))).clicked() {
+            let _ = app.run("proof.packs", json!({"refresh": true}));
+        }
+        if let Some(error) = app.language_pack_errors.get("") {
+            ui.label(error);
+        }
         for pack in doc4me_engine::proof::packs::PACKS {
             let locale = pack.locale;
             let installed = app.session.prefs.proof_packs.contains_key(locale);
             ui.horizontal(|ui| {
                 ui.label(pack.name);
+                if let Some((done, total)) = app.language_pack_download.as_ref().and_then(|job| job.bytes(locale)) {
+                    ui.add(egui::ProgressBar::new(done as f32 / total as f32).show_percentage());
+                    ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
+                }
+                if let Some(error) = app.language_pack_errors.get(locale) {
+                    ui.label(error);
+                }
                 if installed {
                     if ui.button(tl!("Remove")).clicked() {
                         let _ = app.run("proof.removePack", json!({"locale": locale}));
@@ -745,6 +759,10 @@ fn advanced(app: &mut WordApp, ui: &mut Ui) {
             let _ = app.run("tools.customizeKeyboard", json!({}));
         }
     });
+    let mut show_qat = app.ui.quick_access_toolbar;
+    if ui.checkbox(&mut show_qat, tl!("Quick Access Toolbar")).changed() {
+        let _ = app.run("ui.quickAccessToolbar", json!({"value": show_qat}));
+    }
     ui.horizontal(|ui| {
         ui.label(tl!("Ribbon and Quick Access Toolbar:"));
         if ui.button(tl!("Customize…")).clicked() {

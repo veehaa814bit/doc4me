@@ -120,10 +120,12 @@ impl Session {
     pub(crate) fn recover(&mut self, v: &Value) -> CmdResult {
         let restore = v.get("restore");
         let discard = v.get("discard");
-        if restore.is_some() && discard.is_some() {
-            return Err(CmdError::Params("choose restore or discard".into()));
+        let reclaim = v.get("reclaim");
+        let refresh = v.get("refresh");
+        if [restore, discard, reclaim, refresh].into_iter().flatten().count() > 1 {
+            return Err(CmdError::Params("choose one recovery action".into()));
         }
-        if restore.is_some() || discard.is_some() || v.get("refresh").is_some() {
+        if restore.is_some() || discard.is_some() || reclaim.is_some() || refresh.is_some() {
             #[cfg(not(target_arch = "wasm32"))]
             {
                 let expected = (self.document_id(), self.rev());
@@ -134,7 +136,12 @@ impl Session {
                 } else if let Some(id) = discard {
                     r.discard(id.as_str().ok_or_else(|| CmdError::Params("discard must be a recovery id".into()))?, expected)
                         .map_err(CmdError::Failed)?;
-                } else if v.get("refresh").and_then(Value::as_bool) == Some(true) {
+                } else if let Some(value) = reclaim {
+                    if value.as_bool() != Some(true) {
+                        return Err(CmdError::Params("reclaim must be true".into()));
+                    }
+                    r.reclaim().map_err(CmdError::Failed)?;
+                } else if refresh.and_then(Value::as_bool) == Some(true) {
                     r.refresh().map_err(CmdError::Failed)?;
                 } else {
                     return Err(CmdError::Params("refresh must be true".into()));
@@ -143,8 +150,13 @@ impl Session {
             #[cfg(target_arch = "wasm32")]
             return Err(CmdError::Disabled("local recovery is available on desktop only".into()));
         }
-        Ok(
-            json!({"enabled": self.recovery_ready(), "busy": self.recovery_busy(), "documents": self.recovery_documents(), "error": self.recovery_error()}),
-        )
+        #[cfg(not(target_arch = "wasm32"))]
+        let reclaimed = self.recovery.as_ref().and_then(|recovery| recovery.reclaimed);
+        #[cfg(target_arch = "wasm32")]
+        let reclaimed: Option<usize> = None;
+        Ok(json!({
+            "enabled": self.recovery_ready(), "busy": self.recovery_busy(), "documents": self.recovery_documents(),
+            "error": self.recovery_error(), "reclaimedBackups": reclaimed
+        }))
     }
 }

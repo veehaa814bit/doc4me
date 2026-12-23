@@ -424,6 +424,7 @@ pub enum Dialog {
         id: String,
         name: String,
     },
+    ReclaimRecovery,
     /// Mailings › Select Recipients / Edit Recipient List: a table of recipients to type or
     /// edit (field names on top), or a file to load instead (#240).
     RecipientList {
@@ -994,6 +995,7 @@ impl Dialog {
             Dialog::FontDownload { .. } => "fontDownload",
             Dialog::SaveChanges { .. } => "saveChanges",
             Dialog::DiscardRecovery { .. } => "discardRecovery",
+            Dialog::ReclaimRecovery => "reclaimBackups",
             Dialog::RecipientList { .. } => "recipientList",
             Dialog::SelectTable { .. } => "selectTable",
             Dialog::InsertMergeField { .. } => "insertMergeField",
@@ -1567,6 +1569,7 @@ pub fn show(app: &mut WordApp, ctx: &egui::Context) {
         Dialog::FontDownload { .. } => "Get the Missing Fonts",
         Dialog::SaveChanges { .. } => "Doc4Me",
         Dialog::DiscardRecovery { .. } => "Discard recovery copy",
+        Dialog::ReclaimRecovery => "Reclaim recovery backups",
         Dialog::RecipientList { .. } => "Recipient List",
         Dialog::SelectTable { .. } => "Select Table",
         Dialog::InsertMergeField { .. } => "Insert Merge Field",
@@ -3476,6 +3479,16 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             app.dialog = Some(d.clone());
             let _ = app.run("ui.saveChanges", json!({"answer": answer}));
             true
+        }
+        Dialog::ReclaimRecovery => {
+            ui.label(tl!("Remove older recovery backups while keeping the most recent readable copy?"));
+            ui.label(tl!("This cannot be undone. Your original file stays unchanged."));
+            let (reclaim, cancel) = buttons(ui, "Reclaim");
+            if !reclaim && !cancel {
+                return false;
+            }
+            app.dialog = Some(d.clone());
+            app.run("ui.recoveryReclaim", json!({"answer": if reclaim { "reclaim" } else { "cancel" }})).is_ok()
         }
         Dialog::DiscardRecovery { name, .. } => {
             ui.label(crate::i18n::fmt(tl!("Discard the recovery copy of {name}?"), &[("name", name)]));

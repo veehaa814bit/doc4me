@@ -1708,7 +1708,25 @@ fn path_from(b: &kurbo::BezPath) -> Option<Path> {
 
 /// Check a picture with the same vector and raster decoders as the PDF writer.
 pub fn can_embed_picture(doc: &Document, key: &str) -> bool {
-    doc.media.get(key).is_some_and(|bytes| (doc4me_metafile::is_metafile(bytes) && build_vector(bytes).is_some()) || load_image(bytes).is_some())
+    picture_omission(doc, key).is_none()
+}
+
+/// Why the PDF writer omits a picture, using the same decoders as export.
+pub fn picture_omission(doc: &Document, key: &str) -> Option<&'static str> {
+    use doc4me_geom::picture::{Refusal, probe};
+    let Some(bytes) = doc.media.get(key) else { return Some("missing") };
+    if doc4me_metafile::is_metafile(bytes) && build_vector(bytes).is_some() || load_image(bytes).is_some() {
+        return None;
+    }
+    let explicitly_unsupported = match probe(bytes) {
+        Err(Refusal::Unsupported(_)) => true,
+        Err(Refusal::NotAPicture) => {
+            image::guess_format(bytes).is_ok()
+                || key.rsplit_once('.').is_some_and(|(_, ext)| ["svg", "svgz", "heic", "heif"].iter().any(|svg| ext.eq_ignore_ascii_case(svg)))
+        }
+        _ => false,
+    };
+    Some(if explicitly_unsupported { "unsupported_format" } else { "undecodable" })
 }
 
 /// Decode a picture for embedding (validated with the `image` crate first, so a broken file

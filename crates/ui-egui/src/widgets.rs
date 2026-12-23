@@ -150,6 +150,7 @@ pub fn enabled(app: &WordApp, id: &str) -> bool {
         None if id.starts_with("ui.zotero.") => app.zotero.busy.is_none() && !cfg!(target_arch = "wasm32"),
         None if id == "ui.linkTextBox" => enabled(app, "shape.link"),
         None if id == "ui.crop" => crate::crop::can_toggle(app),
+        None if id == "ui.highlighter" => !app.session.view_only && enabled(app, "format.highlight"),
         None => id.starts_with("ui."),
     }
 }
@@ -448,6 +449,7 @@ pub fn command_icon(id: &str) -> &str {
         ("format.shrinkFont", "shrink"),
         ("format.strikethrough", "strike"),
         ("format.highlight", "highlight"),
+        ("ui.highlighter", "highlight"),
         ("insert.signatureLine", "signature"),
         ("mailings.envelopes", "envelope"),
         ("mailings.insertField", "mergeField"),

@@ -75,7 +75,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .when(has_canvas)
             .pure(),
         CommandSpec::new("canvas.member", "Canvas Member", "Shape Format › Drawing Canvas", member)
-            .params(r#"{"index": n, "x"?: pt, "y"?: pt, "width"?: pt, "height"?: pt, "delete"?: bool}  (moves, resizes or removes member `index` of the selected canvas; x/y from the canvas's top-left; with no change, returns the members)"#)
+            .params(r#"{"index"?: n, "x"?: pt, "y"?: pt, "width"?: pt, "height"?: pt, "delete"?: bool}  (moves, resizes or removes member `index` of the selected canvas; x/y from the canvas's top-left; with no change, returns the members)"#)
             .when(has_canvas),
     ]
 }
@@ -210,7 +210,12 @@ fn scale(s: &mut Session, v: &Value) -> CmdResult {
 /// `canvas.member`: move, resize or remove one member; with no change, list the members.
 fn member(s: &mut Session, v: &Value) -> CmdResult {
     let pos = canvas_pos(s)?;
-    let Some(i) = p::u64(v, "index").and_then(|i| usize::try_from(i).ok()).or_else(|| selected_member(s).map(|(_, i, _)| i)) else {
+    let index = v
+        .get("index")
+        .map(|v| v.as_u64().and_then(|i| usize::try_from(i).ok()).ok_or_else(|| CmdError::Params("index must be a non-negative integer".into())))
+        .transpose()?;
+    let changes = ["x", "y", "width", "height"].iter().any(|key| v.get(key).is_some()) || p::bool(v, "delete") == Some(true);
+    if index.is_none() && !changes {
         let Some((_, InlineObject::Group { children, .. })) = selected_canvas(s) else {
             return Err(CmdError::Disabled("select a drawing canvas first".into()));
         };
@@ -222,8 +227,10 @@ fn member(s: &mut Session, v: &Value) -> CmdResult {
                 json!({"index": i, "x": c.x, "y": c.y, "width": w, "height": h})
             })
             .collect();
+        s.only_read();
         return Ok(json!({"members": list}));
-    };
+    }
+    let i = index.or_else(|| selected_member(s).map(|(_, i, _)| i)).ok_or_else(|| CmdError::Params("select a member or supply its index".into()))?;
     let count = match selected_canvas(s) {
         Some((_, InlineObject::Group { children, .. })) => children.len(),
         _ => 0,
@@ -373,6 +380,13 @@ mod tests {
         assert_eq!(m.len(), 2);
         assert_eq!(m[0], (166.0, 83.0, 100.0, 50.0), "centred in the canvas");
         assert_eq!((m[1].2, m[1].3), (60.0, 60.0));
+        s.run("select.member", &json!({"index": 1})).unwrap();
+        let depth = s.undo_depth();
+        let listed = s.run("canvas.member", &json!({})).unwrap();
+        assert_eq!(listed["members"].as_array().unwrap().len(), 2);
+        assert_eq!(s.undo_depth(), depth);
+        assert!(s.run("canvas.member", &json!({"index": -1})).is_err());
+        s.run("select.member", &json!({"index": null})).unwrap();
         // Only the canvas sits in the text.
         let para = s.doc.body.first().and_then(|b| b.as_para()).unwrap();
         assert_eq!(para.objects.len(), 1);

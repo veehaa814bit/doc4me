@@ -4662,6 +4662,50 @@ fn table_texts(s: &Session) -> Vec<Vec<String>> {
 }
 
 #[test]
+fn convert_table_and_text_with_a_custom_character() {
+    let mut s = Session::new(doc4me_doc::Document::from_text("Left◆Right\nOne◆Two"));
+    run(&mut s, "select.all", json!({}));
+    assert!(s.run("table.fromText", &json!({"separator": "other", "char": "◆◆"})).is_err());
+    let args = json!({"separator": "other", "char": "◆"});
+    run(&mut s, "table.fromText", args.clone());
+    assert_eq!(table_texts(&s), vec![vec!["Left", "Right"], vec!["One", "Two"]]);
+    run(&mut s, "table.toText", args);
+    assert_eq!(text(&s).trim_end_matches('\n'), "Left◆Right\nOne◆Two");
+}
+
+#[test]
+fn split_cells_adds_rows_and_keeps_adjacent_content_in_one_cell() {
+    use doc4me_doc::props::VMerge;
+    let mut s = table_from("First\tAdjacent");
+    run(&mut s, "table.split", json!({"columns": 2, "rows": 2}));
+    let table = s.doc.body[0].as_table().unwrap();
+    assert_eq!(table.rows.len(), 2);
+    assert!(table.rows.iter().all(|row| row.cells.len() == 3));
+    assert_eq!(table.rows[0].cells[2].props.vmerge, VMerge::Restart);
+    assert_eq!(table.rows[1].cells[2].props.vmerge, VMerge::Continue);
+    assert_eq!(table_texts(&s), vec![vec!["First", "", "Adjacent"], vec!["", "", ""]]);
+    assert!(s.undo());
+    assert_eq!(table_texts(&s), vec![vec!["First", "Adjacent"]]);
+}
+
+#[test]
+fn convert_only_selected_table_rows_and_group_paragraphs_into_columns() {
+    let mut s = Session::new(doc4me_doc::Document::from_text("A\nB\nC\nD\nE\nF"));
+    run(&mut s, "select.all", json!({}));
+    run(&mut s, "table.fromText", json!({"separator": "paragraph", "columns": 2, "autofit": "fixed", "width": 75}));
+    assert_eq!(table_texts(&s), vec![vec!["A", "B"], vec!["C", "D"], vec!["E", "F"]]);
+    assert_eq!(s.doc.body[0].as_table().unwrap().grid, [75.0, 75.0]);
+    let at = |c, off| json!({"story": "body", "path": [0, 1, c, 0], "off": off});
+    run(&mut s, "select.range", json!({"anchor": at(0, 0), "focus": at(1, 1)}));
+    run(&mut s, "table.toText", json!({"separator": "comma"}));
+    assert_eq!(s.doc.body[0].as_table().unwrap().rows.len(), 1);
+    assert_eq!(s.doc.body[1].as_para().unwrap().text, "C,D");
+    assert_eq!(s.doc.body[2].as_table().unwrap().rows.len(), 1);
+    assert!(s.undo());
+    assert_eq!(table_texts(&s), vec![vec!["A", "B"], vec!["C", "D"], vec!["E", "F"]]);
+}
+
+#[test]
 fn convert_text_to_table_refuses_to_drop_content() {
     // Issue #1318: a 64th field and a table between the selected paragraphs were silently lost.
     {
@@ -5420,6 +5464,22 @@ fn opening_a_document_in_an_unmatched_font_tells_the_user() {
 /// Word's Highlight Changes, Accept or Reject Changes and List Commands: the settings the first
 /// sets, the dialog request and change count of the second, and the third's table of commands.
 #[test]
+fn highlight_without_color_toggles_the_last_used_palette_color() {
+    use doc4me_doc::props::Highlight;
+    let mut s = Session::new(doc4me_doc::Document::from_text("First\nSecond"));
+    let at = |path, off| json!({"story": "body", "path": [path], "off": off});
+    run(&mut s, "select.range", json!({"anchor": at(0, 0), "focus": at(0, 5)}));
+    run(&mut s, "format.highlight", json!({"color": "darkGreen"}));
+    run(&mut s, "select.range", json!({"anchor": at(1, 0), "focus": at(1, 6)}));
+    for expected in [Highlight::Green, Highlight::None] {
+        run(&mut s, "format.highlight", json!({}));
+        let p = s.doc.body[1].as_para().unwrap();
+        assert_eq!(p.run_ranges().next().unwrap().1.highlight, Some(expected));
+    }
+    assert!(s.run("format.highlight", &json!({"color": 42})).is_err());
+}
+
+#[test]
 fn highlight_accept_reject_and_list_commands() {
     let mut s = s();
     run(&mut s, "text.insert", json!({"text": "Kilns"}));
@@ -6120,6 +6180,12 @@ fn go_to_takes_word_s_destinations() {
     assert_eq!(at(&mut s, "s2p2").0, 2, "page 2 of section 2");
     assert_eq!(at(&mut s, "+1").0, 3, "a page on");
     assert_eq!(at(&mut s, "-2").0, 1, "two back");
+    s.page_hint = 0;
+    run(&mut s, "edit.goto", json!({"pageBy": 2}));
+    assert_eq!(s.page_hint, 3);
+    run(&mut s, "edit.goto", json!({"pageBy": i64::MIN}));
+    assert_eq!(s.page_hint, 0);
+    assert!(s.run("edit.goto", &json!({"pageBy": 1.5})).is_err());
     assert_eq!(at(&mut s, "l2").1, "Line 1", "the document's second line");
     assert_eq!(at(&mut s, "S2L3").1, "Line 3", "line 3 of section 2, any case");
     assert_eq!(at(&mut s, "s๒p๒").0, 2, "Thai digits");

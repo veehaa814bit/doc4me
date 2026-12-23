@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+- The Ribbon highlighter can color successive text selections and exits with Escape. Highlight commands reuse the last chosen color. HTML imports preserve highlights and background shading separately.
+- Added columns for selected text and relative page navigation. Text-to-table conversion supports paragraph and custom character separators, column count, and AutoFit. You can also convert selected table rows back to text and merge cells before splitting them into rows or columns.
+- Strict PDF reports count omitted images beyond the display limit, distinguish unsupported picture formats, and flag image and glyph truncation separately.
+- Fit One Page restores font and spacing limits independently when the original formatting is restored, including after reopening the DOCX.
+- Drawing Canvas can list all members while one is selected. Listing leaves the document and undo history intact.
+- Added commands for the caret context menu, resetting interface size, showing or hiding the Quick Access Toolbar, and navigating Print Preview.
+- Recovery can reclaim older backup generations after confirmation. Connected command discovery lists Interface Theme, Text Highlighter, and Reclaim Recovery Backups.
+- Quick Parts and AutoText can be saved in the current DOCX. Document Quick Parts appear in the Quick Parts menu.
+- Language Packs show download progress, per-language errors, and source information. Refresh checks the pinned catalog through Online Services.
+- Code changes are recorded in both the changelog and these release notes.
+
 ## [1.2.5 · 209ac95d] - 2026-12-18
 
 ### New & Fixed in v1.2.5

@@ -1,15 +1,27 @@
 //! Downloads the pinned proofing data through the host's existing online services.
 
+use std::sync::{
+    Arc,
+    atomic::{AtomicU64, Ordering},
+};
+
 use serde_json::{Value, json};
 
 use crate::WordApp;
 use crate::net::{self, FetchRequest, Pending};
-use doc4me_engine::io::proof_packs::DownloadPack;
+use doc4me_engine::io::proof_packs::{self, DownloadPack};
 
 pub(crate) struct Download {
     pack: DownloadPack,
     request: Pending,
+    progress: Arc<AtomicU64>,
     roots: Option<std::sync::Arc<doc4me_engine::file_access::AutomationRoots>>,
+}
+
+impl Download {
+    pub(crate) fn bytes(&self, locale: &str) -> Option<(u64, u64)> {
+        (self.pack.locale == locale).then(|| (self.progress.load(Ordering::Relaxed), self.pack.size))
+    }
 }
 
 pub(crate) fn command(app: &mut WordApp, id: &str, params: &Value) -> Option<Result<Value, String>> {
@@ -24,12 +36,36 @@ pub(crate) fn command(app: &mut WordApp, id: &str, params: &Value) -> Option<Res
             None
         }
         "proof.packs" => {
-            let mut result = match app.session.run(id, params) {
+            let mut query = params.clone();
+            if params.get("refresh").and_then(Value::as_bool) == Some(true) {
+                if app.language_pack_refresh.is_none() {
+                    if app.services.language_pack_root.is_none() {
+                        return Some(Err(tl!("Language pack downloads require the desktop app.").into()));
+                    }
+                    let fetch = net::start(app, FetchRequest::get(proof_packs::INDEX_URL, proof_packs::INDEX_LIMIT));
+                    match fetch {
+                        Ok(rx) => {
+                            app.language_pack_errors.remove("");
+                            app.language_pack_refresh = Some(Pending::new(rx));
+                        }
+                        Err(error) => {
+                            app.language_pack_errors.insert(String::new(), error.clone());
+                            return Some(Err(error));
+                        }
+                    }
+                }
+                query = json!({});
+            }
+            let mut result = match app.session.run(id, &query) {
                 Ok(result) => result,
                 Err(error) => return Some(Err(error.to_string())),
             };
             result["network"] = json!(app.ui.online_services && app.services.fetch.is_some() && app.services.language_pack_root.is_some());
-            result["installing"] = json!(app.language_pack_download.as_ref().map(|job| vec![json!({"locale": job.pack.locale})]).unwrap_or_default());
+            if let Some(job) = &app.language_pack_download {
+                result["installing"] = json!([{"locale": job.pack.locale, "done": job.progress.load(Ordering::Relaxed), "total": job.pack.size}]);
+            }
+            result["refreshing"] = json!(app.language_pack_refresh.is_some());
+            result["errors"] = json!(app.language_pack_errors);
             Some(Ok(result))
         }
         _ => None,
@@ -51,12 +87,29 @@ fn start(app: &mut WordApp, locale: &str) -> Result<Value, String> {
     if app.language_pack_download.is_some() {
         return Err(tl!("A language pack is already downloading.").to_string());
     }
-    let request = Pending::new(net::start(app, FetchRequest::get(pack.url, pack.size))?);
-    app.language_pack_download = Some(Download { pack, request, roots: doc4me_engine::file_access::current() });
+    let mut fetch = FetchRequest::get(pack.url, pack.size);
+    let progress = Arc::new(AtomicU64::new(0));
+    fetch.progress = Some(progress.clone());
+    let request = match net::start(app, fetch) {
+        Ok(rx) => Pending::new(rx),
+        Err(error) => {
+            app.language_pack_errors.insert(pack.locale.into(), error.clone());
+            return Err(error);
+        }
+    };
+    app.language_pack_errors.remove(pack.locale);
+    app.language_pack_download = Some(Download { pack, request, progress, roots: doc4me_engine::file_access::current() });
     Ok(json!({"locale": pack.locale, "started": true}))
 }
 
 pub(crate) fn poll(app: &mut WordApp) {
+    if let Some(answer) = app.language_pack_refresh.as_ref().and_then(Pending::poll) {
+        app.language_pack_refresh = None;
+        if let Err(error) = answer.and_then(|bytes| proof_packs::verify_index(&bytes)) {
+            app.language_pack_errors.insert(String::new(), error.clone());
+            app.status(error);
+        }
+    }
     let Some(job) = app.language_pack_download.as_ref() else { return };
     let Some(answer) = job.request.poll() else { return };
     let pack = job.pack;
@@ -65,7 +118,10 @@ pub(crate) fn poll(app: &mut WordApp) {
     let result = answer.and_then(|bytes| doc4me_engine::file_access::confine(roots.as_ref(), || install(app, &pack, &bytes)));
     match result {
         Ok(()) => app.status(tl!("Language pack installed.")),
-        Err(error) => app.status(error),
+        Err(error) => {
+            app.language_pack_errors.insert(pack.locale.into(), error.clone());
+            app.status(error);
+        }
     }
 }
 
@@ -86,4 +142,47 @@ fn install(app: &mut WordApp, pack: &DownloadPack, bytes: &[u8]) -> Result<(), S
 #[cfg(target_arch = "wasm32")]
 fn install(_: &mut WordApp, _: &DownloadPack, _: &[u8]) -> Result<(), String> {
     Err(tl!("Language pack downloads require the desktop app.").to_string())
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reports_download_bytes_and_index_errors_through_the_app() {
+        let (keep, replies) = std::sync::mpsc::channel();
+        let mailbox = std::cell::RefCell::new(Some(replies));
+        let services = crate::Services {
+            language_pack_root: Some(std::env::temp_dir()),
+            fetch: Some(Box::new(move |req| {
+                if let Some(progress) = req.progress {
+                    progress.store(1200, Ordering::Relaxed);
+                    mailbox.borrow_mut().take().unwrap()
+                } else {
+                    assert_eq!(req.url, proof_packs::INDEX_URL);
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    tx.send(Ok(b"invalid index".to_vec())).unwrap();
+                    rx
+                }
+            })),
+            ..Default::default()
+        };
+        let mut app = WordApp::new(doc4me_engine::Session::new_blank(), services);
+        app.ui.online_services = false;
+        assert!(app.execute("proof.packs", json!({"refresh": true})).is_err());
+        app.ui.online_services = true;
+        app.execute("proof.installPack", json!({"locale": "af"})).unwrap();
+        let list = app.execute("proof.packs", json!({})).unwrap();
+        assert_eq!(list["installing"][0]["done"], 1200);
+        assert_eq!(list["installing"][0]["total"], proof_packs::PACKS[0].size);
+        let list = app.execute("proof.packs", json!({"refresh": true})).unwrap();
+        assert_eq!(list["refreshing"], true);
+        keep.send(Err("test download failed".into())).unwrap();
+        poll(&mut app);
+        let list = app.execute("proof.packs", json!({})).unwrap();
+        assert_eq!(list["errors"]["af"], "test download failed");
+        assert!(list["errors"][""].as_str().unwrap().contains("does not match"));
+        assert_eq!(list["installing"], json!([]));
+        assert_eq!(list["refreshing"], false);
+    }
 }

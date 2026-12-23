@@ -68,6 +68,7 @@ pub(crate) struct Reader<'p> {
     /// Move ranges (`w:moveFromRangeStart` …) seen so far.
     pub moves: MoveCtx,
     media_by_path: HashMap<String, String>,
+    unlisted_missing_pictures: HashSet<u64>,
     hf_by_path: HashMap<String, u32>,
     /// Header/footer parts being read right now (see [`MAX_HF_DEPTH`]).
     hf_depth: usize,
@@ -147,6 +148,7 @@ pub(crate) fn read_opened(pkg: &Package) -> Result<Document, DocxError> {
         revs: HashMap::new(),
         moves: MoveCtx::default(),
         media_by_path: HashMap::new(),
+        unlisted_missing_pictures: HashSet::new(),
         hf_by_path: HashMap::new(),
         hf_depth: 0,
         footnotes: HashMap::new(),
@@ -683,13 +685,26 @@ impl Reader<'_> {
     fn missing_picture(&mut self, rels: &Rels, part: &str, reason: doc4me_doc::MissingPictureReason) {
         let bounded = |s: &str| s.chars().take(1024).collect::<String>();
         let picture = doc4me_doc::MissingPicture { part: bounded(part), source_part: bounded(&rels.source_part), reason };
-        if !self.doc.missing_pictures.contains(&picture) {
-            if self.doc.missing_pictures.len() < doc4me_doc::MAX_MISSING_PICTURES {
-                self.doc.missing_pictures.push(picture);
-            } else {
-                self.doc.missing_pictures_truncated = true;
+        if self.doc.missing_pictures.contains(&picture) {
+            return;
+        }
+        if self.doc.missing_pictures.len() < doc4me_doc::MAX_MISSING_PICTURES {
+            self.doc.missing_pictures.push(picture);
+        } else {
+            self.doc.missing_pictures_truncated = true;
+            // Track distinct reports beyond the display limit without retaining all their paths.
+            if self.unlisted_missing_pictures.len() >= 65_536
+                || !self.unlisted_missing_pictures.insert({
+                    use std::hash::{Hash, Hasher};
+                    let mut hash = std::hash::DefaultHasher::new();
+                    picture.hash(&mut hash);
+                    hash.finish()
+                })
+            {
+                return;
             }
         }
+        self.doc.missing_pictures_total += 1;
     }
 
     /// A chart or diagram part, parsed once however often it's referenced (`None` when unreadable).

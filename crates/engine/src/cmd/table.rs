@@ -29,7 +29,7 @@ pub fn specs() -> Vec<CommandSpec> {
         t(CommandSpec::new("table.deleteCells", "Delete Cells", "Table Layout › Rows & Columns › Delete", delete_cells)),
         t(CommandSpec::new("table.merge", "Merge Cells", "Table Layout › Merge", merge)),
         t(CommandSpec::new("table.split", "Split Cells", "Table Layout › Merge", split_cells)
-        .params(r#"{"columns"?: n}"#)),
+        .params(r#"{"columns"?: n (default 2), "rows"?: n (default 1), "mergeFirst"?: bool (default true)}"#)),
         t(CommandSpec::new("table.splitTable", "Split Table", "Table Layout › Merge", split_table)),
         t(CommandSpec::new("table.style", "Table Styles", "Table Design › Table Styles", |s, v| {
             let st = p::req_str(v, "style")?;
@@ -136,7 +136,7 @@ pub fn specs() -> Vec<CommandSpec> {
         .params(r#"{"text"?: string, "title"?: string} (empty clears)"#)),
         t(CommandSpec::new("table.sort", "Sort", "Table Layout › Data", sort_table)
             .params(r#"{"column"?: n, "descending"?: bool, "header"?: bool}"#)),
-        t(CommandSpec::new("table.toText", "Convert to Text", "Table Layout › Data", to_text).params(r#"{"separator"?: "tab|comma|paragraph"}"#)),
+        t(CommandSpec::new("table.toText", "Convert to Text", "Table Layout › Data", to_text).params(r#"{"separator"?: "tab|comma|paragraph|other", "char"?: string (one character for other)}"#)),
         t(CommandSpec::new("table.formula", "Formula", "Table Layout › Data", formula).params(r#"{"formula"?: "=SUM(ABOVE)"}"#)),
         t(CommandSpec::new("table.selectTable", "Select Table", "Table Layout › Table › Select", |s, _| {
             let (tp, _, _) = cell(s)?;
@@ -174,7 +174,9 @@ pub fn specs() -> Vec<CommandSpec> {
         t(CommandSpec::new("table.positioning", "Table Positioning", "Table Layout › Table › Properties", positioning).params(
             r#"{"around"?: bool (false puts the table back in the text), "horizontal"?: "left|center|right|inside|outside"|pt, "horizontalFrom"?: "column|margin|page", "vertical"?: "top|center|bottom|inside|outside"|pt, "verticalFrom"?: "paragraph|margin|page", "top"?, "bottom"?, "left"?, "right"? (pt from the text around it), "overlap"?: bool} (without settings it returns the current ones)"#,
         )),
-        CommandSpec::new("table.fromText", "Convert Text to Table", "Insert › Tables", from_text).params(r#"{"separator"?: "tab|comma"}"#),
+        CommandSpec::new("table.fromText", "Convert Text to Table", "Insert › Tables", from_text).params(
+            r#"{"separator"?: "tab|comma|paragraph|other", "char"?: string, "columns"?: 1-63, "autofit"?: "initial|fixed|contents|window", "width"?: pt}"#,
+        ),
         CommandSpec::new("table.quick", "Quick Tables", "Insert › Tables", quick_table).params(r#"{"kind"?: "calendar|tabular|matrix"}"#),
     ]
 }
@@ -883,40 +885,96 @@ fn merge(s: &mut Session, _: &Value) -> CmdResult {
 }
 
 fn split_cells(s: &mut Session, v: &Value) -> CmdResult {
-    let n = p::u64(v, "columns").unwrap_or(2).clamp(1, doc4me_doc::table::MAX_COLS as u64) as usize;
-    let (tp, r, c) = cell(s)?;
-    if selected_cells(s).len() > 1 {
-        return Err(CmdError::Disabled("select one cell to split".into()));
+    let cols = p::u64(v, "columns").unwrap_or(2).clamp(1, doc4me_doc::table::MAX_COLS as u64) as usize;
+    let rows = p::u64(v, "rows").unwrap_or(1).clamp(1, 63) as usize;
+    let mut cells = selected_cells(s);
+    if cells.len() > 1 && p::bool(v, "mergeFirst").unwrap_or(true) {
+        let row_count = cells.iter().map(|(r, _)| *r).collect::<std::collections::BTreeSet<_>>().len();
+        if rows > row_count {
+            return Err(CmdError::Params(format!("the selected cells cover only {row_count} rows")));
+        }
+        merge(s, &json!({}))?;
+        cells.clear();
     }
+    let (tp, r, c) = cell(s)?;
     let t = s.doc.table_mut(s.sel.focus.story, &tp)?;
-    let g = t.grid_col(r, c);
-    let span = t.rows.get(r).and_then(|row| row.cells.get(c)).map_or(1, doc4me_doc::Cell::span);
-    let (r0, r1) = super::table_draw::vgroup(t, r, c);
-    let merged = t.rows.get(r).and_then(|row| row.cells.get(c)).is_some_and(|c| c.props.vmerge != doc4me_doc::props::VMerge::None);
+    if cells.is_empty() {
+        cells.push((r, c));
+    }
+    let mut targets: Vec<_> = cells.iter().map(|&(r, c)| (t.grid_col(r, c), super::table_draw::vgroup(t, r, c).0)).collect();
+    targets.sort_unstable();
+    targets.dedup();
+    if targets.len() > 1 && rows > 1 {
+        return Err(CmdError::Params("choose Merge before splitting to split several cells into rows".into()));
+    }
+    let (first_grid, first_row) = targets.first().copied().unwrap_or((t.grid_col(r, c), r));
+    // Work from right to left so refining the grid never shifts a later target.
+    for (grid, top) in targets.into_iter().rev() {
+        split_cell_parts(t, top, grid, cols, rows)?;
+    }
+    sync_cell_widths(t);
+    let caret = t.cell_at_grid(first_row, first_grid).unwrap_or(c);
+    fix_caret(s, &tp, first_row, caret)
+}
+
+fn split_cell_parts(t: &mut Table, top: usize, grid: usize, cols: usize, rows: usize) -> Result<(), CmdError> {
+    use doc4me_doc::props::VMerge;
+    let c = t.cell_at_grid(top, grid).ok_or_else(|| CmdError::Failed("the cell has no grid column".into()))?;
+    let (_, mut bottom) = super::table_draw::vgroup(t, top, c);
+    let span = t.rows[top].cells[c].span();
+    let merged = t.rows[top].cells[c].props.vmerge != VMerge::None;
     if merged {
-        for rr in r0..=r1 {
-            let cell = t.cell_at_grid(rr, g).and_then(|cc| t.rows.get(rr).and_then(|row| row.cells.get(cc)));
-            if cell.is_none_or(|cell| cell.span() != span || (rr == r0 && cell.props.vmerge != doc4me_doc::props::VMerge::Restart)) {
+        for r in top..=bottom {
+            let cell = t.cell_at_grid(r, grid).and_then(|i| t.rows[r].cells.get(i));
+            if cell.is_none_or(|cell| cell.span() != span || (r == top && cell.props.vmerge != VMerge::Restart)) {
                 return Err(CmdError::Disabled("repair the inconsistent vertical merge before splitting it".into()));
             }
         }
     }
-    for rr in r0..=r1 {
-        let cc = t.cell_at_grid(rr, g).ok_or_else(|| CmdError::Failed("the merged cell has no grid column".into()))?;
-        let count = t.rows.get(rr).map_or(0, |row| row.cells.len());
-        t.split_cell(rr, cc, n);
-        if t.rows.get(rr).is_none_or(|row| row.cells.len() != count.saturating_add(n.saturating_sub(1))) {
-            return Err(CmdError::Params("too many table grid columns for an equal split".into()));
+    if rows > 1 && bottom == top && !merged {
+        if t.rows.len() + rows - 1 > doc4me_doc::table::MAX_ROWS {
+            return Err(CmdError::Params("too many table rows".into()));
         }
-        if merged && let Some(row) = t.rows.get_mut(rr) {
-            for cell in row.cells.iter_mut().skip(cc).take(n) {
-                cell.props.vmerge = if rr == r0 { doc4me_doc::props::VMerge::Restart } else { doc4me_doc::props::VMerge::Continue };
+        if !t.rows[top].controls.open.is_empty() || t.rows[top].controls.close != 0 {
+            return Err(CmdError::Disabled("move the enclosing row control before splitting into rows".into()));
+        }
+        for r in top + 1..top + rows {
+            t.insert_row(r, top);
+            for (i, cell) in t.rows[r].cells.iter_mut().enumerate() {
+                cell.props.vmerge = if i == c { VMerge::None } else { VMerge::Continue };
             }
         }
+        for (i, cell) in t.rows[top].cells.iter_mut().enumerate() {
+            if i != c && cell.props.vmerge == VMerge::None {
+                cell.props.vmerge = VMerge::Restart;
+            }
+        }
+        bottom = top + rows - 1;
     }
-    sync_cell_widths(t);
-    let caret = t.cell_at_grid(r0, g).unwrap_or(c);
-    fix_caret(s, &tp, r0, caret)
+    let height = bottom - top + 1;
+    if !height.is_multiple_of(rows) {
+        return Err(CmdError::Params(format!("the number of rows must divide the height of the cell ({height})")));
+    }
+    let group_height = height / rows;
+    for r in top..=bottom {
+        let ci = t.cell_at_grid(r, grid).ok_or_else(|| CmdError::Failed("the merged cell has no grid column".into()))?;
+        let count = t.rows[r].cells.len();
+        t.split_cell(r, ci, cols);
+        if t.rows[r].cells.len() != count + cols - 1 {
+            return Err(CmdError::Params("too many table grid columns for an equal split".into()));
+        }
+        let merge = if group_height == 1 {
+            VMerge::None
+        } else if (r - top).is_multiple_of(group_height) {
+            VMerge::Restart
+        } else {
+            VMerge::Continue
+        };
+        for cell in t.rows[r].cells.iter_mut().skip(ci).take(cols) {
+            cell.props.vmerge = merge;
+        }
+    }
+    Ok(())
 }
 
 fn split_table(s: &mut Session, _: &Value) -> CmdResult {
@@ -1246,27 +1304,43 @@ fn sort_table(s: &mut Session, v: &Value) -> CmdResult {
 
 fn to_text(s: &mut Session, v: &Value) -> CmdResult {
     let (tp, _, _) = cell(s)?;
-    let sep = match p::str(v, "separator").unwrap_or("tab") {
-        "comma" => ",",
-        "paragraph" => "\n",
-        "tab" => "\t",
-        x => return Err(CmdError::Params(format!("unknown separator `{x}`"))),
-    };
+    let separator = text_separator(v)?;
+    let mut encoded = [0; 4];
+    let sep: Option<&str> = if let Some(ch) = separator { Some(ch.encode_utf8(&mut encoded)) } else { None };
     let story = s.sel.focus.story;
-    let t = s.doc.table(story, &tp).cloned().ok_or_else(|| CmdError::Failed("no table".into()))?;
+    let mut t = s.doc.table(story, &tp).cloned().ok_or_else(|| CmdError::Failed("no table".into()))?;
     let wrapped = |w: &doc4me_doc::ControlWrap| !w.open.is_empty() || w.close != 0;
     if wrapped(&t.controls) || t.rows.iter().any(|r| wrapped(&r.controls) || r.cells.iter().any(|c| wrapped(&c.controls))) {
         return Err(CmdError::Disabled("remove the enclosing content control before converting this table".into()));
     }
+    let cells = selected_cells(s);
+    let selected = cells.len() > 1 || s.selected_table_cells().is_some();
+    let first = if selected { cells.iter().map(|(r, _)| *r).min().unwrap_or(0) } else { 0 };
+    let end = if selected { cells.iter().map(|(r, _)| r + 1).max().unwrap_or(t.rows.len()) } else { t.rows.len() };
+    for boundary in [first, end] {
+        if boundary > 0 && t.rows.get(boundary).is_some_and(|r| r.cells.iter().any(|c| c.props.vmerge == doc4me_doc::props::VMerge::Continue)) {
+            return Err(CmdError::Disabled("select all rows in a vertical merge before converting them".into()));
+        }
+    }
+    let tail_rows = t.rows.split_off(end);
+    let rows = t.rows.split_off(first);
+    let mut tail = Table { props: t.props.clone(), grid: t.grid.clone(), rows: tail_rows, controls: Default::default() };
     let mut out = Vec::new();
-    for row in &t.rows {
+    if !t.rows.is_empty() {
+        tail.props.float = None;
+        out.push(Block::Table(t));
+    }
+    let converted = out.len();
+    for row in &rows {
         let mut row_blocks = Vec::new();
         for (c, cell) in row.cells.iter().enumerate() {
             let mut blocks: Vec<Block> = cell.blocks.iter().map(|b| (**b).clone()).collect();
             if blocks.is_empty() {
                 blocks.push(Block::Para(Paragraph::new()));
             }
-            if c > 0 && sep != "\n" {
+            if c > 0
+                && let Some(sep) = sep
+            {
                 if let Some(Block::Para(left)) = row_blocks.last_mut() {
                     left.insert_text(left.len(), sep, &CharProps::default())?;
                     if matches!(blocks.first(), Some(Block::Para(_)))
@@ -1282,15 +1356,18 @@ fn to_text(s: &mut Session, v: &Value) -> CmdResult {
         }
         out.extend(row_blocks);
     }
-    if out.is_empty() {
+    if out.len() == converted {
         out.push(Block::Para(Paragraph::new()));
+    }
+    if !tail.rows.is_empty() {
+        out.push(Block::Table(tail));
     }
     let blocks = s.doc.container_mut(story, &tp)?;
     if tp.last() >= blocks.len() {
         return Err(CmdError::Disabled("the table is gone".into()));
     }
     blocks.splice(tp.last()..tp.last() + 1, out.into_iter().map(std::sync::Arc::new));
-    s.sel = Selection::caret(s.doc.clamp(&Pos { story, path: tp, off: 0 }));
+    s.sel = Selection::caret(s.doc.clamp(&Pos { story, path: tp.with_last(tp.last() + converted), off: 0 }));
     s.table_selection = None;
     sel_result(s)
 }
@@ -1499,12 +1576,25 @@ pub(crate) fn prepare_replacement(s: &mut Session) -> Result<(), CmdError> {
     Ok(())
 }
 
+fn text_separator(v: &Value) -> Result<Option<char>, CmdError> {
+    match p::str(v, "separator").unwrap_or("tab") {
+        "tab" => Ok(Some('\t')),
+        "comma" => Ok(Some(',')),
+        "paragraph" => Ok(None),
+        "other" => {
+            let text = p::req_str(v, "char")?;
+            let mut chars = text.chars();
+            match (chars.next(), chars.next()) {
+                (Some(ch), None) if !ch.is_control() && ch != doc4me_doc::para::OBJ => Ok(Some(ch)),
+                _ => Err(CmdError::Params("char must contain one printable character".into())),
+            }
+        }
+        x => Err(CmdError::Params(format!("unknown separator `{x}`"))),
+    }
+}
+
 fn from_text(s: &mut Session, v: &Value) -> CmdResult {
-    let sep = match p::str(v, "separator").unwrap_or("tab") {
-        "tab" => '\t',
-        "comma" => ',',
-        x => return Err(CmdError::Params(format!("unknown separator `{x}`"))),
-    };
+    let sep = text_separator(v)?;
     let (a, b) = s.sel.ordered();
     if a.path.parent() != b.path.parent() || a.story != b.story {
         return Err(CmdError::Failed("select paragraphs to convert".into()));
@@ -1521,25 +1611,61 @@ fn from_text(s: &mut Session, v: &Value) -> CmdResult {
         }
         paragraphs.push(p.clone());
     }
-    let cols = paragraphs.iter().map(|p| p.text.chars().filter(|c| *c == sep).count().saturating_add(1)).max().unwrap_or(1);
-    if cols > doc4me_doc::table::MAX_COLS {
+    let max_cols = doc4me_doc::table::MAX_COLS;
+    let cols = if let Some(value) = v.get("columns") {
+        value.as_u64().filter(|n| (1..=max_cols as u64).contains(n)).ok_or_else(|| CmdError::Params("columns must be 1–63".into()))? as usize
+    } else {
+        sep.map_or(1, |sep| paragraphs.iter().map(|p| p.text.matches(sep).count() + 1).max().unwrap_or(1))
+    };
+    if cols > max_cols {
         return Err(CmdError::Failed("a table can have at most 63 columns".into()));
     }
-    let width = super::page::sect(s).text_width();
-    let mut t = Table::new(paragraphs.len().max(1), cols, width);
-    for (r, mut p) in paragraphs.into_iter().enumerate() {
-        let mut c = 0;
-        while let Some(at) = p.text.find(sep) {
-            let mut tail = p.split_off(at)?;
-            tail.delete(0, sep.len_utf8())?;
-            if let Some(cell) = t.rows.get_mut(r).and_then(|r| r.cells.get_mut(c)) {
-                cell.blocks = vec![para_block(p)];
-            }
-            p = tail;
-            c += 1;
+    let fit = match p::str(v, "autofit").unwrap_or("initial") {
+        "initial" => None,
+        mode @ ("fixed" | "contents" | "window") => Some(mode),
+        mode => return Err(CmdError::Params(format!("unknown AutoFit behavior `{mode}`"))),
+    };
+    let column_width = match v.get("width") {
+        Some(value) if !value.is_null() && !matches!(fit, Some("contents" | "window")) => {
+            value.as_f64().filter(|w| (0.0..=1584.0).contains(w)).ok_or_else(|| CmdError::Params("width must be 0–1584 pt".into()))? as f32
         }
-        if let Some(cell) = t.rows.get_mut(r).and_then(|r| r.cells.get_mut(c)) {
-            cell.blocks = vec![para_block(p)];
+        _ => 0.0,
+    };
+    let mut rows = Vec::new();
+    let mut row = Vec::new();
+    for mut para in paragraphs {
+        while let Some((at, sep)) = sep.and_then(|ch| para.text.find(ch).map(|at| (at, ch))) {
+            let mut tail = para.split_off(at)?;
+            tail.delete(0, sep.len_utf8())?;
+            row.push(para);
+            para = tail;
+            if row.len() == cols {
+                rows.push(std::mem::take(&mut row));
+            }
+            if rows.len() >= doc4me_doc::table::MAX_ROWS {
+                return Err(CmdError::Failed("too many rows to convert to a table".into()));
+            }
+        }
+        row.push(para);
+        if sep.is_some() || row.len() == cols {
+            rows.push(std::mem::take(&mut row));
+        }
+    }
+    if !row.is_empty() {
+        rows.push(row);
+    }
+    if rows.len() > doc4me_doc::table::MAX_ROWS {
+        return Err(CmdError::Failed("too many rows to convert to a table".into()));
+    }
+    let width = super::page::sect(s).text_width();
+    let mut t = Table::new(rows.len().max(1), cols, width);
+    if column_width > 0.0 {
+        t.grid.fill(column_width);
+        sync_cell_widths(&mut t);
+    }
+    for (row, paras) in t.rows.iter_mut().zip(rows) {
+        for (cell, para) in row.cells.iter_mut().zip(paras) {
+            cell.blocks = vec![para_block(para)];
         }
     }
     let blocks = s.doc.container_mut(a.story, &a.path)?;
@@ -1554,7 +1680,7 @@ fn from_text(s: &mut Session, v: &Value) -> CmdResult {
     first.extend([0, 0, 0]);
     s.sel = Selection::caret(Pos { story: a.story, path: Path(first), off: 0 });
     s.table_selection = None;
-    sel_result(s)
+    if let Some(mode) = fit { autofit(s, &json!({"mode": mode})) } else { sel_result(s) }
 }
 
 fn quick_table(s: &mut Session, v: &Value) -> CmdResult {
