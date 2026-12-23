@@ -5,7 +5,9 @@ Previous records remain in [`CHANGELOG.new.md`](CHANGELOG.new.md) and
 
 ## [Unreleased]
 
-### เพิ่ม
+### v1.2.6 · ฟีเจอร์และการเปลี่ยนแปลง · 2026-12-23
+
+#### เพิ่ม
 
 - **ชุดภาษาและความครบถ้วนของเอกสาร:** Language Packs รองรับทั้ง 75 รายการจาก WordCraft รวมพจนานุกรมตามภูมิภาคและกฎแบ่งคำตามที่ประกาศในแต่ละแพ็ก Fit One Page เก็บขีดจำกัดสะสมในคุณสมบัติภายในของ DOCX จึงใช้ต่อได้หลังปิดและเปิดไฟล์หรือย้อนการแก้ไข รายงาน Strict PDF แสดงภาพที่ DOCX นำเข้าไม่ได้พร้อมชื่อพาร์ตต้นทางและสาเหตุ ตรวจติดตั้งแพ็กเผยแพร่ครบ 75 ชุด และผ่าน `cargo xtask ci` ทั้ง 6 ขั้น โดยเทสต์ workspace ผ่าน 2,906 กรณี และข้าม 1 กรณีตามที่ชุดทดสอบกำหนด
 - **ต่อยอดฟีเจอร์จาก WordCraft:** เพิ่มการตรวจ glyph และภาพก่อนส่งออก, Fit One Page ที่ปรับขนาดตัวอักษรและระยะย่อหน้าเพื่อลดจำนวนหน้าลงหนึ่งหน้า, เครื่องหมายเน้นอักขระ, สีรายชิ้น SmartArt, คำสั่งเลือกชิ้นงานใน Drawing Canvas, มุมมองเต็มหน้าต่าง และตัวเลือกสีพื้นกระดาษ การเกลี่ยขอบตัวอักษร และตำแหน่ง Styles Pane. Language Packs ใช้ไฟล์ Hunspell ในเครื่องหรือดาวน์โหลดจากรายการเผยแพร่ของ WordCraft ที่ล็อกเวอร์ชันและตรวจสอบ checksum ผ่านบริการออนไลน์เดิมของ Doc4Me รองรับเจ็ดภาษาและโหลดกฎแบ่งคำเมื่อมีไฟล์ hyphenation.pat.
@@ -16,7 +18,7 @@ Previous records remain in [`CHANGELOG.new.md`](CHANGELOG.new.md) and
 
 - **Windows x64 Release:** เพิ่ม `.github/workflows/release for windows x64.yml` โดยอ้างอิง workflow Linux และเรียก `build-windows-x64.yml` เพื่อเผยแพร่ MSI ที่ไม่มีลายเซ็นและ portable ZIP พร้อมตรวจไฟล์ทั้งคู่, commit, เวอร์ชัน และ checksum ก่อนเผยแพร่ หาก tag/Release มีอยู่จะย้าย tag และสร้าง Release ใหม่โดยลบไฟล์แนบเดิมทั้งหมดรวมแพลตฟอร์มอื่น การแทนที่ไม่เป็น atomic; การติดตั้งและไฟล์ `.docx` เดิมรวมภาษาไทยใช้พฤติกรรมเดิม ตรวจด้วย `DOC4ME_RELEASE_WORKFLOW='release for windows x64.yml' ruby tools/test_linux_release.rb` (18 ผ่าน), เทสต์ Linux เดิม (15 ผ่าน), `python3 tools/test_release_notes.py` (6 ผ่าน), `actionlint -shellcheck=` ทั้งสอง workflow, ตรวจ YAML, `bash -n` และ `git diff --check` ผ่าน; `cargo xtask ci` ผ่าน fmt แต่หมดเวลาระหว่าง clippy และยังไม่ได้ build หรือเผยแพร่จริงบน Windows
 
-### เปลี่ยนแปลง
+#### เปลี่ยนแปลง
 
 - **Build workflows:** ปรับ workflow build ทั้งหกแพลตฟอร์มให้เรียกซ้ำได้จากทุก event ของ caller และให้ทุก workflow รวม Pages รองรับ `disable-cache` เมื่อเรียกซ้ำ; macOS และ Windows ARM64 รับค่า OAuth จาก caller ได้เช่นเดียวกับ desktop อื่น โดยรับ secret เฉพาะเมื่อส่งมาอย่างชัดเจน และทุก desktop ตรวจว่า OAuth client ID และ secret ไม่มีขึ้นบรรทัดใหม่ก่อนส่งให้ build รูปแบบแพ็กเกจและเงื่อนไขเผยแพร่ Pages ไม่เปลี่ยน ดูรายละเอียดใน `docs/releasing.md` และตรวจสัญญา workflow ด้วย `ruby tools/test_build_workflows.rb` ยังไม่ได้รัน build บน GitHub Actions จริง
 
