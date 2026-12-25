@@ -1060,6 +1060,21 @@ impl Session {
         self.rev
     }
     /// Which document is open (see `document_id`): lets a caller tell an edit from a replacement.
+    /// Pasted radio groups copied from another document become groups of their own: their forms
+    /// get numbers no other form has here, in an undo step or in what is copied from this document.
+    pub(crate) fn separate_radio_forms(&self, f: &mut Fragment) -> doc4me_doc::Result<()> {
+        if f.radio_source.is_none_or(|source| source == self.document_id) || f.radio_forms().is_empty() {
+            return Ok(());
+        }
+        let docs = std::iter::once(&self.doc).chain(self.history.iter().chain(&self.redo).map(|entry| &entry.doc));
+        let mut used = doc4me_doc::edit::document_radio_forms(docs);
+        let copies = self.clipboard.iter().chain(self.clip_history.items().iter().map(|item| &item.fragment)).chain(self.building_blocks.values());
+        for copy in copies.filter(|c| c.radio_source.is_none_or(|source| source == self.document_id)) {
+            used.extend(copy.radio_forms());
+        }
+        f.renumber_radio_forms(used)
+    }
+
     pub fn document_id(&self) -> u64 {
         self.document_id
     }
@@ -1091,6 +1106,11 @@ impl Session {
             && !v.multi_page
             && v.mode == ViewMode::Print
             && self.prefs.markup.balloons != doc4me_layout::display::BalloonMode::Inline
+    }
+
+    /// How digits look, with the system setting resolved.
+    pub(crate) fn resolved_numeral(&self) -> doc4me_layout::NumeralMode {
+        self.view.numeral.resolve(SYSTEM_LOCALE.get().map(String::as_str))
     }
 
     /// Show revisions in balloons, with the balloons on screen: tracked deletions in the body leave
@@ -1142,7 +1162,7 @@ impl Session {
             hide_marked,
             deletions_in_balloons: deleted.1,
             proofing: self.view.proofing,
-            numeral: self.view.numeral.resolve(SYSTEM_LOCALE.get().map(String::as_str)),
+            numeral: self.resolved_numeral(),
             comment_balloons: false,
             field_codes: self.view.field_codes,
             form_shading: self.view.form_shading,
@@ -1531,6 +1551,17 @@ impl Session {
             self.ui_requests.remove(0);
         }
         self.ui_requests.push(req);
+    }
+
+    /// Whether [`Session::run`] would start command `id` here: it is known and enabled, and neither
+    /// a view-only session, a locked object nor the document's protection refuses it.
+    pub fn accepts(&self, id: &str) -> bool {
+        self.registry.get(id).is_some_and(|spec| {
+            (spec.enabled)(self).is_none()
+                && !self.view_blocks(id, spec.mutates)
+                && !(spec.mutates
+                    && (crate::cmd::objects::object_lock_refuses(self, id) || crate::cmd::protect::check_before(self, id, &Value::Null).is_err()))
+        })
     }
 
     pub fn run(&mut self, id: &str, params: &Value) -> Result<Value, CmdError> {

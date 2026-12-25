@@ -201,6 +201,8 @@ pub fn fragment_from_payload(p: &Payload) -> Result<Fragment, String> {
         }
     }
     let mut f = doc.body_fragment();
+    // Another program window's document, or a stored entry.
+    f.radio_source = Some(0);
     for b in &mut f.blocks {
         if let Block::Para(p) = b {
             p.section = None;

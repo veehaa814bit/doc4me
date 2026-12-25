@@ -3523,3 +3523,24 @@ spacing	Normal	Обычный
 	Corner Radius:	Corner Radius:
 	OpenDocument Text Template (*.ott)	Шаблон текста OpenDocument (*.ott)
 	Flat OpenDocument Text (*.fodt)	Текст OpenDocument одним XML-файлом (*.fodt)
+	Merge cells before split	Merge cells before split
+	The number must be between 1 and {max}.	The number must be between 1 and {max}.
+	The number must be a divisor of {max}.	The number must be a divisor of {max}.
+	Highlighter off: {error}	Highlighter off: {error}
+	Word files cannot keep editable radio groups. Make a copy with the choices as locked labels? This document stays as it is; save it as ODT to keep the groups.	Word files cannot keep editable radio groups. Make a copy with the choices as locked labels? This document stays as it is; save it as ODT to keep the groups.
+	The document changed. Choose Export again to confirm the current document.	The document changed. Choose Export again to confirm the current document.
+	Radio choices in the Word copy are locked labels. Save as ODT to keep editable groups.	Radio choices in the Word copy are locked labels. Save as ODT to keep editable groups.
+	The document already fits on one page.	Документ уже помещается на одной странице.
+	Unable to fit document to one page: content on the final page exceeds limits for aesthetic page reduction.	Не удалось уместить документ на одной странице: на последней странице слишком много содержимого.
+	Unable to fit document to one page: explicit page or section breaks prevent page reduction.	Не удалось уместить документ на одной странице: мешают разрывы страниц или разделов.
+	Unable to fit document to one page: no permitted typography adjustment could remove a page.	Не удалось уместить документ на одной странице: допустимых изменений шрифта и интервалов недостаточно.
+	Unable to shrink document further without reducing text beyond readability limits.	Дальнейшее уменьшение сделает текст нечитаемым.
+	Table size	Размер таблицы
+	AutoFit behavior	Автоподбор ширины столбцов
+	Initial column width:	Начальная ширина столбцов:
+	AutoFit to contents	По содержимому
+	AutoFit to window	По ширине окна
+	Separate text at	Разделитель текста
+	Separate text with	Разделять текст знаком
+	Commas	Запятые
+	Other:	Другой:

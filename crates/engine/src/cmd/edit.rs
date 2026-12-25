@@ -291,7 +291,8 @@ fn copy(s: &mut Session, _: &Value) -> CmdResult {
     store_copy(s, f)
 }
 
-pub(super) fn store_copy(s: &mut Session, f: doc4me_doc::edit::Fragment) -> CmdResult {
+pub(super) fn store_copy(s: &mut Session, mut f: doc4me_doc::edit::Fragment) -> CmdResult {
+    f.radio_source = Some(s.document_id());
     s.clipboard_text = f.plain_text();
     s.clip_history.push(&f, &s.clipboard_text);
     s.clipboard = Some(f);
@@ -947,8 +948,18 @@ fn step(s: &mut Session, dir: i64) -> CmdResult {
     Ok(json!({"index": idx, "count": n}))
 }
 
+/// A replace with no `text` and no search before it is a mistake, not "0 matches".
+fn need_query(s: &Session, v: &Value) -> Result<(), CmdError> {
+    if s.find.query.is_empty() && v.get("text").and_then(Value::as_str).is_none() {
+        Err(CmdError::Params("`text` (string) is required".into()))
+    } else {
+        Ok(())
+    }
+}
+
 fn replace(s: &mut Session, v: &Value) -> CmdResult {
     read_opts(s, v);
+    need_query(s, v)?;
     let story = s.sel.focus.story;
     let results = search_full(s, story, true)?;
     let (a, b) = s.sel.ordered();
@@ -974,6 +985,7 @@ fn replace(s: &mut Session, v: &Value) -> CmdResult {
 /// paragraph. Locked content or too many matches in any story stop it before anything changes.
 fn replace_all(s: &mut Session, v: &Value) -> CmdResult {
     read_opts(s, v);
+    need_query(s, v)?;
     let here = s.sel.focus.story;
     let mut stories = s.doc.shown_stories();
     // A story nothing shows (a comment being edited) is searched too when the caret is in it.
@@ -1056,6 +1068,8 @@ fn parse_destination(t: &str) -> Option<Vec<Dest>> {
         .filter(|c| !c.is_whitespace())
         .map(|c| match c {
             '๐'..='๙' => char::from(b'0' + (c as u32 - '๐' as u32) as u8),
+            // A typographic minus, as some keyboards and autocorrections type it.
+            '\u{2212}' => '-',
             c => c.to_ascii_lowercase(),
         })
         .collect();

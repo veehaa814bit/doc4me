@@ -41,6 +41,11 @@ pub enum MiscDialog {
     InsertCells {
         shift: String,
     },
+    SplitCells(SplitForm),
+    /// Convert Text to Table: the rows it gives, and the settings.
+    TextToTable(TextTableForm),
+    /// Convert to Text: what sets a row's cells apart.
+    TableToText(Separator),
     /// The number as typed and the format (an index into [`NUMBER_FORMATS`]).
     InsertNumber {
         number: String,
@@ -73,6 +78,9 @@ impl MiscDialog {
             MiscDialog::FontSubstitution { .. } => "fontSubstitution",
             MiscDialog::InsertRows { .. } => "insertRows",
             MiscDialog::InsertCells { .. } => "insertCells",
+            MiscDialog::SplitCells(_) => "splitCells",
+            MiscDialog::TextToTable(_) => "textToTable",
+            MiscDialog::TableToText(_) => "tableToText",
             MiscDialog::InsertNumber { .. } => "insertNumber",
             MiscDialog::Placeholder { .. } => "placeholderName",
             MiscDialog::CellOptions { .. } => "cellOptions",
@@ -88,11 +96,164 @@ impl MiscDialog {
             MiscDialog::FontSubstitution { .. } => "Font Substitution",
             MiscDialog::InsertRows { .. } => "Insert Rows",
             MiscDialog::InsertCells { .. } => "Insert Cells",
+            MiscDialog::SplitCells(_) => "Split Cells",
+            MiscDialog::TextToTable(_) => "Convert Text to Table",
+            MiscDialog::TableToText(_) => "Convert to Text",
             MiscDialog::InsertNumber { .. } => "Number",
             MiscDialog::Placeholder { .. } => "Placeholder Name",
             MiscDialog::CellOptions { .. } => "Cell Options",
             MiscDialog::TablePositioning { .. } => "Table Positioning",
         }
+    }
+}
+
+/// Split Cells: the counts, Merge cells before split, and the selection they are checked against.
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SplitForm {
+    pub columns: u32,
+    pub rows: u32,
+    pub merge_first: bool,
+    /// Merging is on offer: several cells, or one that is merged across columns.
+    pub several: bool,
+    cells: u32,
+    height: u32,
+    max_rows: u32,
+    default_columns: u32,
+}
+
+impl SplitForm {
+    /// Starts with twice the selected columns and the selected rows, as Word does.
+    fn new(i: doc4me_engine::cmd::table::SplitInfo) -> SplitForm {
+        let several = i.cells > 1 || i.span > 1;
+        let max_rows = if i.cells > 1 { i.rows.clamp(1, 63) as u32 } else { 1 };
+        let default_columns = i.per_row.saturating_mul(2).clamp(2, 63) as u32;
+        SplitForm {
+            columns: default_columns,
+            rows: max_rows,
+            merge_first: several,
+            several,
+            cells: i.cells.clamp(1, 63 * 63) as u32,
+            height: i.height.clamp(1, 32_767) as u32,
+            max_rows,
+            default_columns,
+        }
+    }
+
+    /// Ticks or unticks Merge cells before split; unticked, each cell splits into two columns.
+    fn set_merge(&mut self, on: bool) {
+        self.merge_first = on && self.several;
+        (self.columns, self.rows) = if self.merge_first { (self.default_columns, self.max_rows) } else { (2, 1) };
+    }
+
+    /// Why the row count can't be used: a merged selection splits into 1 to its rows, a merged
+    /// cell into a divisor of its height (the engine refuses the same counts).
+    fn check(&self) -> Option<String> {
+        let limit = match (self.cells > 1, self.merge_first) {
+            (true, true) => self.max_rows,
+            (false, _) if self.height > 1 => self.height,
+            _ => return None,
+        };
+        if !(1..=limit).contains(&self.rows) {
+            return Some(crate::i18n::fmt(tl!("The number must be between 1 and {max}."), &[("max", &limit.to_string())]));
+        }
+        let divides = self.cells > 1 || self.height.is_multiple_of(self.rows);
+        (!divides).then(|| crate::i18n::fmt(tl!("The number must be a divisor of {max}."), &[("max", &self.height.to_string())]))
+    }
+
+    fn params(&self) -> Value {
+        json!({"columns": self.columns, "rows": self.rows, "mergeFirst": self.several && self.merge_first})
+    }
+}
+
+/// Where text is, or is to be, separated: `paragraph`, `tab`, `comma`, or `other` with `character`.
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+pub struct Separator {
+    pub kind: String,
+    pub character: String,
+}
+
+impl Separator {
+    fn new(kind: &str) -> Separator {
+        Separator { kind: kind.into(), character: "-".into() }
+    }
+
+    /// The character itself; none at paragraph marks, or while Other has none.
+    fn char(&self) -> Option<char> {
+        match self.kind.as_str() {
+            "tab" => Some('\t'),
+            "comma" => Some(','),
+            "other" => self.character.chars().next(),
+            _ => None,
+        }
+    }
+
+    fn is_complete(&self) -> bool {
+        self.kind != "other" || self.char().is_some()
+    }
+
+    fn params(&self) -> Value {
+        match self.kind.as_str() {
+            "other" => json!({"separator": "other", "char": self.character}),
+            kind => json!({"separator": kind}),
+        }
+    }
+
+    /// The choices, in one row of radio buttons each; typing a character chooses Other.
+    fn show(&mut self, ui: &mut Ui, paragraphs: &str) {
+        for (kind, label) in [("paragraph", tl!(paragraphs)), ("comma", tl!("Commas")), ("tab", tl!("Tabs"))] {
+            ui.radio_value(&mut self.kind, kind.to_string(), label);
+        }
+        ui.horizontal(|ui| {
+            ui.radio_value(&mut self.kind, "other".to_string(), tl!("Other:"));
+            if ui.add(crate::widgets::text_line(&mut self.character).desired_width(32.0)).changed() {
+                // One character only: the last one typed.
+                self.character = self.character.chars().next_back().map(String::from).unwrap_or_default();
+                self.kind = "other".into();
+            }
+        });
+    }
+}
+
+/// Convert Text to Table: the settings, and the row count they give.
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+pub struct TextTableForm {
+    pub columns: u32,
+    pub rows: usize,
+    /// `initial`, `contents` or `window`.
+    pub autofit: String,
+    /// The column width in the interface unit; 0 shares the text width out.
+    pub width: f32,
+    pub separator: Separator,
+}
+
+impl TextTableForm {
+    /// Starts at tabs when the text has them, else at paragraphs, as Word does.
+    fn new(s: &doc4me_engine::Session) -> Option<TextTableForm> {
+        let tabs = doc4me_engine::cmd::table::text_table_shape(s, None, None)?.tabs;
+        let separator = Separator::new(if tabs { "tab" } else { "paragraph" });
+        let mut f = TextTableForm { columns: 1, rows: 0, autofit: "initial".into(), width: 0.0, separator };
+        f.recount(s, true);
+        Some(f)
+    }
+
+    /// Counts the rows again; with `guess`, the columns come from the text too.
+    fn recount(&mut self, s: &doc4me_engine::Session, guess: bool) {
+        let columns = (!guess).then_some(self.columns as usize);
+        if let Some(shape) = doc4me_engine::cmd::table::text_table_shape(s, self.separator.char(), columns) {
+            self.rows = shape.rows;
+            self.columns = shape.columns as u32;
+        }
+    }
+
+    fn params(&self) -> Value {
+        let mut p = self.separator.params();
+        p["columns"] = json!(self.columns);
+        p["autofit"] = json!(self.autofit);
+        if self.autofit == "initial" && self.width > 0.0 {
+            p["width"] = json!((self.width * crate::options::unit().pt_per_unit()).min(1584.0));
+        }
+        p
     }
 }
 
@@ -125,6 +286,12 @@ pub fn open(name: &str, app: &mut WordApp) -> Option<MiscDialog> {
         }
         "insertRows" => MiscDialog::InsertRows { count: 1, below: false },
         "insertCells" => MiscDialog::InsertCells { shift: "down".into() },
+        "splitCells" => MiscDialog::SplitCells(SplitForm::new(doc4me_engine::cmd::table::split_info(&app.session)?)),
+        "textToTable" => MiscDialog::TextToTable(TextTableForm::new(&app.session)?),
+        "tableToText" => {
+            app.session.sel.focus.path.cell()?;
+            MiscDialog::TableToText(Separator::new("tab"))
+        }
         "insertNumber" => MiscDialog::InsertNumber { number: String::new(), format: 0 },
         "placeholderName" => {
             let n = (1..).find(|i| !app.session.doc.sources.iter().any(|s| s.tag == format!("Placeholder{i}"))).unwrap_or(1);
@@ -270,6 +437,82 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, d: &mut MiscDialog) -> bool {
             let (ok, cancel) = buttons(ui, true);
             if ok {
                 return run(app, "table.insertCells", json!({"shift": shift}));
+            }
+            cancel
+        }
+        MiscDialog::SplitCells(f) => {
+            // Several cells split one by one keep their rows.
+            let rows_on = f.cells <= 1 || f.merge_first;
+            ui.horizontal(|ui| {
+                ui.label(tl!("Number of columns:"));
+                ui.add(egui::DragValue::new(&mut f.columns).range(1..=63).clamp_existing_to_range(false));
+            });
+            ui.horizontal(|ui| {
+                ui.label(tl!("Number of rows:"));
+                ui.add_enabled(rows_on, egui::DragValue::new(&mut f.rows).range(1..=63).clamp_existing_to_range(false));
+            });
+            let mut merge = f.merge_first;
+            if ui.add_enabled(f.several, egui::Checkbox::new(&mut merge, tl!("Merge cells before split"))).changed() {
+                f.set_merge(merge);
+            }
+            let error = f.check();
+            if let Some(e) = &error {
+                ui.colored_label(ui.visuals().error_fg_color, e);
+            }
+            let (ok, cancel) = buttons(ui, error.is_none());
+            if ok {
+                return run(app, "table.split", f.params());
+            }
+            cancel
+        }
+        MiscDialog::TextToTable(f) => {
+            let before = (f.separator.clone(), f.columns);
+            heading(ui, "Table size");
+            ui.horizontal(|ui| {
+                ui.label(tl!("Number of columns:"));
+                ui.add(egui::DragValue::new(&mut f.columns).range(1..=63).clamp_existing_to_range(false));
+            });
+            ui.label(format!("{} {}", tl!("Number of rows:"), f.rows));
+            heading(ui, "AutoFit behavior");
+            ui.horizontal(|ui| {
+                ui.radio_value(&mut f.autofit, "initial".to_string(), tl!("Initial column width:"));
+                let auto = f.width <= 0.0;
+                let field = if auto {
+                    // Auto stands alone, without the unit the field adds after a number.
+                    let unit = crate::options::unit();
+                    let parse = move |t: &str| doc4me_geom::parse_measure(t.trim(), unit).map(|pt| f64::from(pt / unit.pt_per_unit()));
+                    egui::DragValue::new(&mut f.width)
+                        .speed(0.01)
+                        .range(0.0..=1584.0 / unit.pt_per_unit())
+                        .clamp_existing_to_range(false)
+                        .custom_formatter(|_, _| tl!("Auto").to_string())
+                        .custom_parser(parse)
+                } else {
+                    length(&mut f.width, 0.0, 1584.0)
+                };
+                ui.add_enabled(f.autofit == "initial", field);
+            });
+            ui.radio_value(&mut f.autofit, "contents".to_string(), tl!("AutoFit to contents"));
+            ui.radio_value(&mut f.autofit, "window".to_string(), tl!("AutoFit to window"));
+            heading(ui, "Separate text at");
+            f.separator.show(ui, "Paragraphs");
+            if f.separator != before.0 {
+                f.recount(&app.session, true);
+            } else if f.columns != before.1 {
+                f.recount(&app.session, false);
+            }
+            let (ok, cancel) = buttons(ui, f.separator.is_complete());
+            if ok {
+                return run(app, "table.fromText", f.params());
+            }
+            cancel
+        }
+        MiscDialog::TableToText(separator) => {
+            heading(ui, "Separate text with");
+            separator.show(ui, "Paragraph marks");
+            let (ok, cancel) = buttons(ui, separator.is_complete());
+            if ok {
+                return run(app, "table.toText", separator.params());
             }
             cancel
         }
@@ -466,6 +709,111 @@ mod tests {
     fn form(a: &mut WordApp) -> MiscDialog {
         let Some(Dialog::Misc(d)) = a.dialog.take() else { panic!("no dialog: {:?}", a.dialog) };
         *d
+    }
+
+    /// Split Cells starts from the selection, checks the row count as the engine does, and its
+    /// parameters split the cells.
+    #[test]
+    fn split_cells_dialog_follows_the_selection() {
+        let cell = |r: u32, c: u32| json!({"story": "body", "path": [0, r, c, 0], "off": 0});
+        let table = || {
+            let mut a = WordApp::new(Session::new(doc4me_doc::Document::new()), Services::default());
+            a.run("insert.table", json!({"rows": 3, "cols": 3})).unwrap();
+            a
+        };
+        let open = |a: &mut WordApp| {
+            assert_eq!(a.run("table.split", json!({})).unwrap(), json!({"pending": "splitCells"}));
+            let MiscDialog::SplitCells(f) = form(a) else { panic!() };
+            f
+        };
+        let start = |anchor: Value, focus: Value| {
+            let mut a = table();
+            a.run("select.range", json!({"anchor": anchor, "focus": focus})).unwrap();
+            open(&mut a)
+        };
+        let f = start(cell(1, 1), cell(1, 1));
+        assert_eq!((f.columns, f.rows, f.several, f.merge_first), (2, 1, false, false), "one cell");
+        let f = start(cell(0, 0), cell(1, 0));
+        assert_eq!((f.columns, f.rows, f.merge_first), (2, 2, true), "two cells in a column");
+        let f = start(cell(0, 0), cell(0, 2));
+        assert_eq!((f.columns, f.rows, f.merge_first), (6, 1, true), "a row of three");
+        let mut f = start(cell(0, 0), cell(1, 2));
+        assert_eq!((f.columns, f.rows, f.merge_first, f.max_rows), (6, 2, true, 2), "two rows of three");
+        f.rows = 3;
+        assert_eq!(f.check().as_deref(), Some("The number must be between 1 and 2."));
+        f.set_merge(false);
+        assert_eq!((f.columns, f.rows, f.check()), (2, 1, None), "each cell on its own");
+        assert_eq!(f.params()["mergeFirst"], false);
+
+        // One cell merged down is one cell; its rows split only into a divisor of its height.
+        let mut a = table();
+        a.run("select.range", json!({"anchor": cell(0, 0), "focus": cell(2, 0)})).unwrap();
+        a.run("table.merge", json!({})).unwrap();
+        a.run("select.range", json!({"anchor": cell(0, 0), "focus": cell(2, 0)})).unwrap();
+        let mut f = open(&mut a);
+        assert_eq!((f.columns, f.rows, f.several, f.height), (2, 1, false, 3));
+        for (rows, ok) in [(0, false), (1, true), (2, false), (3, true), (4, false)] {
+            f.rows = rows;
+            assert_eq!(f.check().is_none(), ok, "rows {rows}");
+        }
+        f.rows = 2;
+        assert_eq!(f.check().as_deref(), Some("The number must be a divisor of 3."));
+        let undo = a.session.undo_depth();
+        assert!(a.run("table.split", f.params()).is_err());
+        assert_eq!(a.session.undo_depth(), undo, "a refused count changes nothing");
+        f.rows = 3;
+        a.run("table.split", f.params()).unwrap();
+        let shape: Vec<usize> = a.session.doc.body.iter().find_map(|b| b.as_table()).unwrap().rows.iter().map(|r| r.cells.len()).collect();
+        assert_eq!(shape, [4, 4, 4]);
+        // Outside a table there is no dialog to open.
+        let mut a = WordApp::new(Session::new(doc4me_doc::Document::new()), Services::default());
+        assert!(super::open("splitCells", &mut a).is_none());
+    }
+
+    /// Convert Text to Table guesses the separator and the columns from the text, counts the rows
+    /// the engine then makes, and Convert to Text puts the text back.
+    #[test]
+    fn text_and_table_dialogs_convert_both_ways() {
+        let open = |text: &str| {
+            let mut a = WordApp::new(Session::new(doc4me_doc::Document::from_text(text)), Services::default());
+            a.run("select.all", json!({})).unwrap();
+            assert_eq!(a.run("table.fromText", json!({})).unwrap(), json!({"pending": "textToTable"}));
+            let MiscDialog::TextToTable(f) = form(&mut a) else { panic!() };
+            (a, f)
+        };
+        let rows = |a: &WordApp| {
+            let t = a.session.doc.body.iter().find_map(|b| b.as_table()).unwrap();
+            (t.rows.len(), t.rows.iter().map(|r| r.cells.len()).max().unwrap())
+        };
+        let (mut a, mut f) = open("หนึ่ง\tสอง\tสาม\n1\t2");
+        assert_eq!((f.separator.kind.as_str(), f.columns, f.rows), ("tab", 3, 2));
+        f.columns = 2;
+        f.recount(&a.session, false);
+        assert_eq!((f.columns, f.rows), (2, 3), "the third piece starts a row");
+        a.run("table.fromText", f.params()).unwrap();
+        assert_eq!(rows(&a), (3, 2));
+
+        let (mut a, mut f) = open("a/b\nc/d\ne/f");
+        assert_eq!((f.separator.kind.as_str(), f.columns, f.rows), ("paragraph", 1, 3));
+        f.separator = Separator { kind: "other".into(), character: String::new() };
+        assert!(!f.separator.is_complete(), "Other needs a character");
+        f.separator.character = "/".into();
+        f.recount(&a.session, true);
+        assert_eq!((f.columns, f.rows), (2, 3));
+        a.run("table.fromText", f.params()).unwrap();
+        assert_eq!(rows(&a), (3, 2));
+        a.run("table.selectTable", json!({})).unwrap();
+        assert_eq!(a.run("table.toText", json!({})).unwrap(), json!({"pending": "tableToText"}));
+        let MiscDialog::TableToText(mut sep) = form(&mut a) else { panic!() };
+        assert_eq!(sep.kind, "tab");
+        sep = Separator { kind: "other".into(), character: "/".into() };
+        a.run("table.toText", sep.params()).unwrap();
+        assert!(a.session.doc.plain_text(doc4me_doc::StoryRef::Body).starts_with("a/b\nc/d\ne/f"));
+        // A selection with a table in it, and a caret outside one, have no dialog.
+        assert!(super::open("tableToText", &mut a).is_none());
+        a.run("insert.table", json!({"rows": 2, "cols": 2})).unwrap();
+        a.run("select.all", json!({})).unwrap();
+        assert!(super::open("textToTable", &mut a).is_none());
     }
 
     /// Each command without its input opens its dialog, which shows the current settings.

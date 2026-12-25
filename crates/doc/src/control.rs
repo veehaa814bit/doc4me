@@ -15,6 +15,7 @@
 //! it); writers call [`Document::balance_controls`] so a saved file always has whole controls.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
@@ -218,6 +219,17 @@ impl ControlKind {
     }
 }
 
+/// The ODF form and group of a radio choice. Its current state is the check box's `checked`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct RadioState {
+    /// The form it belongs to: groups of the same name in two forms are separate.
+    pub form: u32,
+    pub group: String,
+    /// Selected when the form is reset.
+    pub default_selected: bool,
+}
+
 /// A content control's properties (`w:sdtPr`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default, rename_all = "camelCase")]
@@ -237,6 +249,9 @@ pub struct ContentControl {
     /// The control goes away once its content is edited (`w:temporary`).
     pub temporary: bool,
     pub kind: ControlKind,
+    /// Set on a check box that is one choice of a radio group (from an ODF form).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub radio: Option<RadioState>,
     /// The text shown while the control is empty.
     pub placeholder_text: String,
     /// Around whole paragraphs rather than inside one.
@@ -256,7 +271,26 @@ pub struct ContentControl {
     pub end_pr_xml: String,
 }
 
+/// How a radio choice shows, selected and not.
+pub const RADIO_ON: char = '\u{25C9}';
+pub const RADIO_OFF: char = '\u{25CB}';
+
 impl ContentControl {
+    /// The radio group a check box belongs to (`radio` means nothing on another kind).
+    pub fn radio_state(&self) -> Option<&RadioState> {
+        if matches!(self.kind, ControlKind::CheckBox { .. }) { self.radio.as_ref() } else { None }
+    }
+    /// A radio choice, shown as a circle.
+    pub fn new_radio(state: RadioState, checked: bool) -> ContentControl {
+        let kind = ControlKind::CheckBox {
+            checked,
+            checked_char: RADIO_ON,
+            checked_font: String::new(),
+            unchecked_char: RADIO_OFF,
+            unchecked_font: String::new(),
+        };
+        ContentControl { radio: Some(state), ..ContentControl::new(kind) }
+    }
     pub fn new(kind: ControlKind) -> ContentControl {
         let placeholder_text = kind.default_placeholder().to_string();
         ContentControl { kind, placeholder_text, ..Default::default() }
@@ -487,6 +521,29 @@ impl Document {
         std::iter::once(StoryRef::Body).chain(self.parts.keys().map(|k| StoryRef::Part(*k))).collect()
     }
 
+    /// Whether the document holds choices of a radio group, which Word files have no form for.
+    pub fn has_radio_controls(&self) -> bool {
+        self.control_stories().into_iter().filter_map(|story| self.story(story)).any(|blocks| {
+            let mut found = false;
+            walk_controls(blocks, &mut |control| found |= control.radio_state().is_some());
+            found
+        })
+    }
+
+    /// Turn radio choices into locked text showing which one is selected and its label, for a
+    /// copy in a format without radio groups.
+    pub fn flatten_radio_controls(&mut self) {
+        let mut flatten = |b: &mut Arc<Block>| {
+            let mut any = false;
+            crate::edit::each_para(b, 0, &mut |p| any |= has_radio(p));
+            if any {
+                crate::edit::each_para_mut(Arc::make_mut(b), 0, &mut |p| flatten_radios(p));
+            }
+        };
+        self.body.iter_mut().for_each(&mut flatten);
+        self.parts.values_mut().flat_map(|part| part.blocks.iter_mut()).for_each(&mut flatten);
+    }
+
     /// The whole content controls of a story (around paragraph content), in the order they close.
     pub fn control_ranges(&self, story: StoryRef) -> Vec<ControlRange> {
         let mut out = Vec::new();
@@ -712,6 +769,45 @@ impl Document {
         }
         p.clone()
     }
+}
+
+fn has_radio(p: &crate::Paragraph) -> bool {
+    p.objects.iter().any(|o| matches!(o, InlineObject::ControlStart { control } if control.radio_state().is_some()))
+}
+
+fn flatten_radios(p: &mut crate::Paragraph) {
+    if !has_radio(p) {
+        return;
+    }
+    let marks: Vec<usize> = p.text.char_indices().filter(|(_, c)| *c == crate::para::OBJ).map(|(i, _)| i).collect();
+    // Labels to add before a control's end, last first so the earlier offsets stay right.
+    let mut labels = Vec::new();
+    for k in 0..p.objects.len() {
+        // Imported choices hold their mark alone, so the next object ends the control.
+        let end = matches!(p.objects.get(k + 1), Some(InlineObject::ControlEnd)).then(|| marks.get(k + 1).copied()).flatten();
+        let Some(InlineObject::ControlStart { control }) = p.objects.get_mut(k) else { continue };
+        if control.radio_state().is_none() {
+            continue;
+        }
+        control.radio = None;
+        control.kind = ControlKind::RichText;
+        control.lock = ControlLock::SdtContentLocked;
+        control.showing_placeholder = false;
+        if let Some(end) = end
+            && !control.title.is_empty()
+        {
+            let label = format!(" {}", control.title);
+            let after = p.text.get(end + crate::para::OBJ.len_utf8()..).unwrap_or("");
+            if !after.starts_with(&label) {
+                labels.push((end, label));
+            }
+        }
+    }
+    for (at, label) in labels.into_iter().rev() {
+        let props = p.props_at(at).clone();
+        let _ = p.insert_text(at, &label, &props);
+    }
+    p.touch();
 }
 
 /// Every control in `bl` (and its tables), for walks that need them all.

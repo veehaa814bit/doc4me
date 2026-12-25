@@ -912,3 +912,75 @@ fn odt_text_s_spaces_have_a_budget_for_the_whole_document() {
     assert!(text.len() <= (4 << 20) + 10_000 + 2, "{}", text.len());
     assert!(text.len() > 4 << 20, "spaces up to the budget are kept");
 }
+
+/// Container `background-color` imports and round-trips as paragraph shading (including mixed
+/// inline highlights and blank lines), while an inline `<span style="background-color:...">` stays
+/// character shading and a `<mark>` is a yellow highlighter mark, as Word reads it.
+#[test]
+fn html_container_shading_is_paragraph_shading_while_inline_highlight_stays_on_runs() {
+    let html = concat!(
+        r#"<div style="background-color:#1e1e1e"><p><span style="color:#569cd6">const</span> x = 1;</p></div>"#,
+        r#"<p><span style="background-color:#ffff00">highlighted</span></p>"#,
+        r#"<p><mark>marked</mark></p>"#,
+        r#"<div style="background-color:#1e1e1e"><p>text <code style="background-color:#eeeeee">x</code></p></div>"#,
+        r#"<div style="background-color:#1e1e1e"><div>a</div><div>&nbsp;</div><div>b</div></div>"#,
+    );
+    let doc = crate::html::import(html);
+    assert_eq!(doc.body.len(), 7);
+
+    let Block::Para(code) = &*doc.body[0] else { panic!("expected code paragraph") };
+    assert_eq!(code.props.shading, Some(doc4me_doc::Rgb(0x1e, 0x1e, 0x1e)));
+    assert!(code.runs.iter().all(|r| r.props.shading.is_none()), "container background must not leak to runs");
+
+    let Block::Para(span_hl) = &*doc.body[1] else { panic!("expected highlighted paragraph") };
+    assert_eq!(span_hl.props.shading, None, "inline span highlight must not become paragraph shading");
+    assert_eq!(span_hl.runs.first().and_then(|r| r.props.shading), Some(doc4me_doc::Rgb(0xff, 0xff, 0x00)));
+
+    let Block::Para(mark_hl) = &*doc.body[2] else { panic!("expected mark paragraph") };
+    assert_eq!(mark_hl.props.shading, None, "inline <mark> must not become paragraph shading");
+    assert_eq!(mark_hl.runs.first().and_then(|r| r.props.shading), None, "<mark> is a highlight, not run shading");
+    assert_eq!(mark_hl.runs.first().and_then(|r| r.props.highlight), Some(doc4me_doc::props::Highlight::Yellow));
+
+    let Block::Para(mixed) = &*doc.body[3] else { panic!("expected mixed paragraph") };
+    assert_eq!(mixed.props.shading, Some(doc4me_doc::Rgb(0x1e, 0x1e, 0x1e)));
+    assert_eq!(mixed.props_of_char(0).shading, None, "unhighlighted text in shaded container has no run shading");
+    assert_eq!(mixed.props_of_char(5).shading, Some(doc4me_doc::Rgb(0xee, 0xee, 0xee)), "inline <code> keeps its own run shading");
+
+    for idx in [4, 5, 6] {
+        let Block::Para(line) = &*doc.body[idx] else { panic!("expected block {idx}") };
+        assert_eq!(line.props.shading, Some(doc4me_doc::Rgb(0x1e, 0x1e, 0x1e)), "line {idx} (blank included) keeps container shading");
+    }
+
+    let exported = crate::html::export(&doc);
+    let back = crate::html::import(&exported);
+    let Block::Para(p0) = &*back.body[0] else { panic!("expected paragraph 0") };
+    let Block::Para(p1) = &*back.body[1] else { panic!("expected paragraph 1") };
+    let Block::Para(p2) = &*back.body[2] else { panic!("expected paragraph 2") };
+    assert_eq!(p0.props.shading, Some(doc4me_doc::Rgb(0x1e, 0x1e, 0x1e)), "{exported}");
+    assert!(p0.runs.iter().all(|r| r.props.shading.is_none()), "{exported}");
+    assert_eq!(p1.props.shading, None, "{exported}");
+    assert_eq!(p1.runs.first().and_then(|r| r.props.shading), Some(doc4me_doc::Rgb(0xff, 0xff, 0x00)), "{exported}");
+    assert_eq!(p2.props.shading, None, "<p><mark>x</mark></p> round-trips as a highlight: {exported}");
+    assert_eq!(p2.runs.first().and_then(|r| r.props.shading), None, "{exported}");
+    assert_eq!(p2.runs.first().and_then(|r| r.props.highlight), Some(doc4me_doc::props::Highlight::Yellow), "{exported}");
+}
+
+/// A list item's own background leaves the items inside it alone, code keeps one, a page's isn't
+/// the text's, and a block's reaches the cells of a table in it.
+#[test]
+fn html_block_backgrounds_stay_on_their_own_paragraphs() {
+    let grey = Some(doc4me_doc::Rgb(0x1e, 0x1e, 0x1e));
+    let shades =
+        |d: &Document| -> Vec<_> { d.body.iter().filter_map(|b| if let Block::Para(p) = &**b { Some(p.props.shading) } else { None }).collect() };
+    let mut doc = crate::html::import(
+        r#"<body style="background:#1e1e1e"><ul><li><p style="background:#1e1e1e">a</p><ul><li>b</li></ul></li></ul><pre style="background-color:#1e1e1e">c</pre><pre>d</pre></body>"#,
+    );
+    for _ in 0..2 {
+        assert_eq!(shades(&doc), [grey, None, grey, None]);
+        assert!(doc.body.iter().all(|b| b.as_para().is_none_or(|p| p.runs.iter().all(|r| r.props.shading.is_none()))));
+        doc = crate::html::import(&crate::html::export(&doc));
+    }
+    let doc = crate::html::import(r#"<div style="background:#1e1e1e"><table><tr><td>x</td></tr></table></div>"#);
+    let table = doc.body.iter().find_map(|b| b.as_table()).unwrap();
+    assert_eq!(table.rows[0].cells[0].props.shading, grey);
+}

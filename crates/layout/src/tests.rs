@@ -3,7 +3,7 @@ use doc4me_doc::para::InlineObject;
 use doc4me_doc::props::{Align, Border, BorderStyle, Borders, FrameProps, FrameWrap, ParaProps, TextDirection};
 use doc4me_doc::{Pos, Table};
 
-fn lay(doc: &Document) -> DocLayout {
+pub(crate) fn lay(doc: &Document) -> DocLayout {
     let mut c = LayoutCache::new();
     layout(doc, &mut c, &LayoutOptions::default())
 }
@@ -4104,7 +4104,7 @@ fn lines_with_tabs_never_shrink() {
     }
 }
 
-fn rect_shape(w: f32, h: f32, float: doc4me_doc::para::Float) -> InlineObject {
+pub(crate) fn rect_shape(w: f32, h: f32, float: doc4me_doc::para::Float) -> InlineObject {
     InlineObject::Shape {
         kind: doc4me_doc::para::ShapeKind::Rectangle,
         w,
@@ -4120,7 +4120,7 @@ fn rect_shape(w: f32, h: f32, float: doc4me_doc::para::Float) -> InlineObject {
     }
 }
 
-fn shapes(items: &[Placed]) -> Vec<Rect> {
+pub(crate) fn shapes(items: &[Placed]) -> Vec<Rect> {
     items.iter().filter_map(|i| if let Placed::Shape { rect, .. } = i { Some(*rect) } else { None }).collect()
 }
 

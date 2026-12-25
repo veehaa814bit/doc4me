@@ -591,6 +591,37 @@ mod tests {
         assert!(inside.id != sub && inside.rect.left() >= h.ctx.read_response(sub).unwrap().rect.right() - 1.0, "the focus moved into the submenu");
     }
 
+    fn type_text(h: &mut Harness<'_, WordApp>, text: &str) {
+        h.input_mut().events.push(egui::Event::Text(text.into()));
+        h.run_steps(2);
+    }
+
+    /// Typing goes on in the document after a click on a ribbon tab.
+    #[test]
+    fn typing_after_a_click_on_a_tab_goes_into_the_document() {
+        let mut h = harness("Body");
+        h.state_mut().run("caret.docEnd", json!({})).unwrap();
+        let tab = recorded(&h).tabs.iter().find(|t| t.1 == "References").map(|t| t.0).unwrap();
+        let at = h.ctx.read_response(tab).unwrap().rect.center();
+        h.input_mut().events.push(egui::Event::PointerMoved(at));
+        h.step();
+        for pressed in [true, false] {
+            h.input_mut().events.push(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: NONE });
+            h.step();
+        }
+        h.run_steps(2);
+        assert_eq!(h.state().ui.tab, "References");
+        type_text(&mut h, " text");
+        assert_eq!(h.state().session.doc.plain_text(doc4me_doc::StoryRef::Body), "Body text");
+        // The footnote its button makes gets the typing next.
+        h.state_mut().run("references.footnote", json!({})).unwrap();
+        h.run_steps(2);
+        type_text(&mut h, "A note");
+        let note = h.state().session.sel.focus.story;
+        assert_ne!(note, doc4me_doc::StoryRef::Body);
+        assert!(h.state().session.doc.plain_text(note).contains("A note"));
+    }
+
     /// ks-295, ks-296: F6 goes round the document, the task pane, the status bar and the ribbon;
     /// Shift+F6 the other way.
     #[test]

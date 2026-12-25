@@ -350,6 +350,7 @@ fn insert_with(s: &mut Session, mut frag: Fragment, prepare_table: bool, spaced:
         props.link = None;
         p.insert_text(0, " ", &props)?;
     }
+    s.separate_radio_forms(&mut frag)?;
     let end = s.doc.insert_fragment(&at, &frag)?;
     // The paragraph marks the paste added are inserted too, so rejecting it joins the
     // paragraphs again. The last paragraph ends with the original mark and keeps it.
@@ -495,5 +496,5 @@ fn adopt(s: &mut Session, src: Document) -> Fragment {
     }
     // Text box stories the imported shapes show; pasting gives each a new story of its own.
     let parts = src.parts.into_iter().filter(|(_, p)| p.kind == doc4me_doc::PartKind::TextBox).collect();
-    Fragment { blocks, parts, ..Default::default() }
+    Fragment { blocks, parts, radio_source: Some(0), ..Default::default() }
 }

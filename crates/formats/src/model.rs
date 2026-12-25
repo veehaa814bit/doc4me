@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use doc4me_doc::control::{ContentControl, ControlKind};
 use doc4me_doc::numbering::{AbstractNum, Level, ListKind, Num, levels_for};
 use doc4me_doc::para::{InlineObject, OBJ, PAGE_BREAK, Run};
 use doc4me_doc::props::{Border, BorderStyle, Borders, CellProps, CharProps, NumRef, ParaProps, RowProps, TextColor, Underline, VMerge, VertAlign};
@@ -91,6 +92,17 @@ pub enum Inline {
         linear: String,
         display: bool,
     },
+    /// A check box or radio choice, for the formats that keep it as one (OpenDocument).
+    Control(Box<FormControl>),
+    TextBox(Box<TextBox>),
+}
+
+/// A form control and the mark it shows.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FormControl {
+    pub control: ContentControl,
+    pub text: String,
+    pub fmt: Fmt,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -120,8 +132,36 @@ pub struct Para {
     pub list: Option<ListInfo>,
     pub align: Option<Align>,
     pub page_break: bool,
+    /// The paragraph's own background (the text's is [`Fmt::background`]).
+    pub shading: Option<Rgb>,
+    /// Set right to left (or, against its style, left to right).
+    pub bidi: Option<bool>,
     pub inlines: Vec<Inline>,
 }
+
+/// A text box: the shape (its story left out) and what is in it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TextBox {
+    pub shape: InlineObject,
+    pub blocks: Vec<FBlock>,
+}
+
+/// The text boxes being written: their stories so far, each once, and how many are open. A writer
+/// that keeps only text has none.
+#[derive(Default)]
+pub struct OpenStories {
+    seen: std::cell::RefCell<std::collections::HashSet<u32>>,
+    depth: std::cell::Cell<usize>,
+}
+
+impl OpenStories {
+    /// Whether story `id` may be written here: not again, and not too deep in other boxes.
+    fn enter(&self, id: u32) -> bool {
+        self.depth.get() < MAX_DEPTH && self.seen.borrow_mut().insert(id)
+    }
+}
+
+type Stories<'a> = Option<&'a OpenStories>;
 
 impl Para {
     pub fn new(kind: Kind) -> Para {
@@ -146,7 +186,8 @@ impl Para {
         for i in &self.inlines {
             match i {
                 Inline::Text(t, _) | Inline::Equation { linear: t, .. } => s.push_str(t),
-                Inline::Image(_) | Inline::Anchor(_) | Inline::Figure(_) => {}
+                Inline::Control(c) => s.push_str(&c.text),
+                Inline::Image(_) | Inline::TextBox(_) | Inline::Anchor(_) | Inline::Figure(_) => {}
             }
         }
         s
@@ -163,7 +204,8 @@ impl Para {
                     _ => text.push_str(value),
                 },
                 Inline::Equation { linear, .. } => text.push_str(linear),
-                Inline::Image(_) | Inline::Anchor(_) | Inline::Figure(_) => {}
+                Inline::Control(c) => text.push_str(&c.text),
+                Inline::Image(_) | Inline::TextBox(_) | Inline::Anchor(_) | Inline::Figure(_) => {}
             }
         }
         text
@@ -240,6 +282,8 @@ pub struct FTable {
     pub widths: Vec<f32>,
     /// The source table had no borders (HTML default); the document table gets no grid style.
     pub borderless: bool,
+    /// Its columns run from right to left.
+    pub bidi: bool,
 }
 
 impl FTable {
@@ -419,6 +463,8 @@ struct Builder<'a> {
     doc: &'a mut Document,
     /// Link and font bytes given to runs so far ([`MAX_RUN_STRINGS`]).
     run_strings: usize,
+    /// The last content control id given out.
+    next_control: i64,
 }
 
 impl Builder<'_> {
@@ -453,6 +499,8 @@ impl Builder<'_> {
             out.props.numbering = Some(NumRef { num, level: li.level.min(8) });
         }
         out.props.align = p.align;
+        out.props.shading = p.shading;
+        out.props.bidi = p.bidi;
         if p.page_break {
             out.props.page_break_before = Some(true);
         }
@@ -488,6 +536,27 @@ impl Builder<'_> {
                     append(&mut out, "", &CharProps::default(), Some(InlineObject::BookmarkEnd { name: name.clone() }));
                 }
                 Inline::Figure(_) => {}
+                Inline::TextBox(b) => {
+                    let mut blocks = self.blocks(&b.blocks, 0);
+                    if !matches!(blocks.last().map(|b| &**b), Some(Block::Para(_))) {
+                        blocks.push(para_block(Paragraph::new()));
+                    }
+                    let id = self.doc.add_part(PartKind::TextBox, blocks);
+                    let mut shape = b.shape.clone();
+                    if let InlineObject::Shape { story, .. } = &mut shape {
+                        *story = Some(id);
+                    }
+                    append(&mut out, "", &CharProps::default(), Some(shape));
+                }
+                Inline::Control(c) => {
+                    let mut control = c.control.clone();
+                    self.next_control += 1;
+                    control.id = Some(self.next_control);
+                    let props = self.budget(char_props(&c.fmt));
+                    append(&mut out, "", &props, Some(InlineObject::ControlStart { control: Box::new(control) }));
+                    append(&mut out, &clean_text(&c.text), &props, None);
+                    append(&mut out, "", &props, Some(InlineObject::ControlEnd));
+                }
                 Inline::Equation { linear, display } => {
                     let linear = clean_text(linear);
                     if !linear.is_empty() {
@@ -596,6 +665,7 @@ impl Builder<'_> {
         if t.borderless {
             tb.props.style = None;
         }
+        tb.props.bidi_visual = t.bidi;
         if t.widths.len() == cols && t.widths.iter().all(|w| w.is_finite() && *w > 1.0) {
             tb.grid = t.widths.iter().map(|w| w.clamp(6.0, 1584.0)).collect();
         }
@@ -652,7 +722,7 @@ pub fn to_doc_in(flow: &Flow, section: doc4me_doc::section::SectionProps) -> Doc
     if uses_code {
         std::sync::Arc::make_mut(&mut doc.styles).upsert(code_style());
     }
-    let body = Builder { doc: &mut doc, run_strings: 0 }.blocks(&flow.blocks, 0);
+    let body = Builder { doc: &mut doc, run_strings: 0, next_control: 0 }.blocks(&flow.blocks, 0);
     doc.body = body;
     if !flow.section_starts.is_empty() || !flow.section_stories.is_empty() {
         let mut starts = BTreeMap::new();
@@ -662,14 +732,14 @@ pub fn to_doc_in(flow: &Flow, section: doc4me_doc::section::SectionProps) -> Doc
         for stories in &flow.section_stories {
             let props = starts.entry(stories.start).or_insert_with(|| if stories.start == 0 { section.clone() } else { SectionProps::default() });
             if let Some(header) = &stories.header {
-                let mut blocks = Builder { doc: &mut doc, run_strings: 0 }.blocks(header, 0);
+                let mut blocks = Builder { doc: &mut doc, run_strings: 0, next_control: 0 }.blocks(header, 0);
                 if blocks.is_empty() {
                     blocks.push(para_block(Paragraph::new()));
                 }
                 props.headers.default = Some(doc.add_part(PartKind::Header, blocks));
             }
             if let Some(footer) = &stories.footer {
-                let mut blocks = Builder { doc: &mut doc, run_strings: 0 }.blocks(footer, 0);
+                let mut blocks = Builder { doc: &mut doc, run_strings: 0, next_control: 0 }.blocks(footer, 0);
                 if blocks.is_empty() {
                     blocks.push(para_block(Paragraph::new()));
                 }
@@ -721,7 +791,7 @@ pub fn to_doc_in(flow: &Flow, section: doc4me_doc::section::SectionProps) -> Doc
 fn uses_kind(blocks: &[FBlock], k: Kind, depth: usize) -> bool {
     depth <= MAX_DEPTH
         && blocks.iter().any(|b| match b {
-            FBlock::Para(p) => p.kind == k,
+            FBlock::Para(p) => p.kind == k || p.inlines.iter().any(|i| matches!(i, Inline::TextBox(b) if uses_kind(&b.blocks, k, depth + 1))),
             FBlock::Table(t) => t.rows.iter().flatten().any(|c| uses_kind(&c.blocks, k, depth + 1)),
         })
 }
@@ -824,22 +894,47 @@ fn media_ext(key: &str, data: &[u8]) -> String {
 
 /// A document paragraph as flow paragraphs: a page break character inside the text ends the
 /// paragraph, and the text after it starts a new one that carries `page_break`.
-pub fn flow_paras(doc: &Document, p: &Paragraph) -> Vec<Para> {
+pub fn flow_paras(doc: &Document, p: &Paragraph, stories: Stories) -> Vec<Para> {
     let (kind, list) = para_kind(doc, p);
     let mut done: Vec<Para> = Vec::new();
-    let mut out = Para { kind, list, align: p.props.align, page_break: p.props.page_break_before.unwrap_or(false), inlines: Vec::new() };
+    let mut out = Para {
+        kind,
+        list,
+        align: p.props.align,
+        page_break: p.props.page_break_before.unwrap_or(false),
+        shading: p.props.shading,
+        bidi: p.props.bidi,
+        inlines: Vec::new(),
+    };
     let in_code = kind == Kind::Code;
     let mut k = 0usize;
+    // The text being read is the mark of the control just pushed.
+    let mut in_control = false;
     for (range, props) in p.run_ranges() {
         let Some(text) = p.text.get(range.clone()) else { continue };
         let hidden = props.hidden.unwrap_or(false) || props.del.is_some();
         let f = fmt_of(doc, props, in_code);
         let mut buf = String::new();
         for c in text.chars() {
+            if in_control && c != OBJ {
+                if !hidden && let Some(Inline::Control(held)) = out.inlines.last_mut() {
+                    held.text.push(c);
+                    held.fmt = f.clone();
+                }
+                continue;
+            }
             if c == PAGE_BREAK {
                 if !hidden {
                     out.push_text(&std::mem::take(&mut buf), &f);
-                    let next = Para { kind, list: None, align: p.props.align, page_break: true, inlines: Vec::new() };
+                    let next = Para {
+                        kind,
+                        list: None,
+                        align: p.props.align,
+                        page_break: true,
+                        shading: p.props.shading,
+                        bidi: p.props.bidi,
+                        inlines: Vec::new(),
+                    };
                     let prev = std::mem::replace(&mut out, next);
                     if prev.inlines.is_empty() {
                         out.page_break |= prev.page_break;
@@ -856,10 +951,25 @@ pub fn flow_paras(doc: &Document, p: &Paragraph) -> Vec<Para> {
             }
             let obj = p.objects.get(k);
             k += 1;
+            // Only its end follows a control's mark.
+            if std::mem::take(&mut in_control) {
+                continue;
+            }
             if hidden {
                 continue;
             }
             match obj {
+                // A check box holding its mark alone; a hidden or unusual one goes as its text.
+                Some(InlineObject::ControlStart { control })
+                    if stories.is_some()
+                        && matches!(control.kind, ControlKind::CheckBox { .. })
+                        && matches!(p.objects.get(k), Some(InlineObject::ControlEnd)) =>
+                {
+                    out.push_text(&std::mem::take(&mut buf), &f);
+                    let held = FormControl { control: (**control).clone(), text: String::new(), fmt: f.clone() };
+                    out.inlines.push(Inline::Control(Box::new(held)));
+                    in_control = true;
+                }
                 Some(InlineObject::Image { media, w, h, alt, .. }) => {
                     if !buf.is_empty() {
                         out.push_text(&std::mem::take(&mut buf), &f);
@@ -895,6 +1005,18 @@ pub fn flow_paras(doc: &Document, p: &Paragraph) -> Vec<Para> {
                     }
                     out.inlines.push(Inline::Anchor(name.clone()));
                 }
+                Some(InlineObject::Shape { story: Some(id), .. }) if doc.parts.contains_key(id) && stories.is_some_and(|open| open.enter(*id)) => {
+                    out.push_text(&std::mem::take(&mut buf), &f);
+                    let nest = |by: isize| stories.iter().for_each(|open| open.depth.set(open.depth.get().saturating_add_signed(by)));
+                    nest(1);
+                    let blocks = doc.parts.get(id).map(|part| flow_blocks(doc, &part.blocks, 0, stories)).unwrap_or_default();
+                    nest(-1);
+                    let mut shape = obj.cloned().unwrap_or_else(|| InlineObject::BookmarkEnd { name: String::new() });
+                    if let InlineObject::Shape { story, .. } = &mut shape {
+                        *story = None;
+                    }
+                    out.inlines.push(Inline::TextBox(Box::new(TextBox { shape, blocks })));
+                }
                 Some(o) => buf.push_str(o.plain_text()),
                 None => {}
             }
@@ -907,16 +1029,16 @@ pub fn flow_paras(doc: &Document, p: &Paragraph) -> Vec<Para> {
     done
 }
 
-fn flow_blocks(doc: &Document, bl: &Blocks, depth: usize) -> Vec<FBlock> {
+fn flow_blocks(doc: &Document, bl: &Blocks, depth: usize, stories: Stories) -> Vec<FBlock> {
     let mut out = Vec::new();
     for b in bl {
         match &**b {
-            Block::Para(p) => out.extend(flow_paras(doc, p).into_iter().map(FBlock::Para)),
-            Block::Table(t) if depth < MAX_DEPTH => out.push(FBlock::Table(flow_table(doc, t, depth))),
+            Block::Para(p) => out.extend(flow_paras(doc, p, stories).into_iter().map(FBlock::Para)),
+            Block::Table(t) if depth < MAX_DEPTH => out.push(FBlock::Table(flow_table(doc, t, depth, stories))),
             Block::Table(t) => {
                 for r in &t.rows {
                     for c in &r.cells {
-                        out.extend(flow_blocks(doc, &c.blocks, depth));
+                        out.extend(flow_blocks(doc, &c.blocks, depth, stories));
                     }
                 }
             }
@@ -925,7 +1047,7 @@ fn flow_blocks(doc: &Document, bl: &Blocks, depth: usize) -> Vec<FBlock> {
     out
 }
 
-fn flow_table(doc: &Document, t: &Table, depth: usize) -> FTable {
+fn flow_table(doc: &Document, t: &Table, depth: usize, stories: Stories) -> FTable {
     let mut rows = Vec::new();
     for (ri, r) in t.rows.iter().enumerate() {
         let header = r.props.header || (ri == 0 && t.props.look.header_row && t.rows.len() > 1);
@@ -946,7 +1068,7 @@ fn flow_table(doc: &Document, t: &Table, depth: usize) -> FTable {
                 }
             }
             cells.push(Cell {
-                blocks: flow_blocks(doc, &c.blocks, depth + 1),
+                blocks: flow_blocks(doc, &c.blocks, depth + 1, stories),
                 colspan: c.span() as u32,
                 rowspan,
                 covered: c.props.vmerge == VMerge::Continue,
@@ -962,14 +1084,24 @@ fn flow_table(doc: &Document, t: &Table, depth: usize) -> FTable {
     let visible = |b: &Option<doc4me_doc::props::Borders>| b.as_ref().is_some_and(|b| b.any_visible());
     let borderless =
         t.props.style.is_none() && !visible(&t.props.borders) && t.rows.iter().flat_map(|r| &r.cells).all(|c| !visible(&c.props.borders));
-    FTable { rows, widths: t.grid.clone(), borderless }
+    FTable { rows, widths: t.grid.clone(), borderless, bidi: t.props.bidi_visual }
 }
 
 /// The document body as a flow.
 pub fn from_doc(doc: &Document) -> Flow {
+    from_doc_with(doc, None)
+}
+
+/// [`from_doc`] for a format with form controls and text boxes: check boxes and radio choices
+/// stay controls instead of text, and text boxes keep theirs.
+pub fn from_doc_rich(doc: &Document) -> Flow {
+    from_doc_with(doc, Some(&Default::default()))
+}
+
+fn from_doc_with(doc: &Document, stories: Stories) -> Flow {
     let c = &doc.core;
     Flow {
-        blocks: flow_blocks(doc, &doc.body, 0),
+        blocks: flow_blocks(doc, &doc.body, 0, stories),
         meta: Meta {
             title: c.title.clone(),
             author: c.creator.clone(),
@@ -1306,8 +1438,12 @@ mod tests {
     fn insert_covered_is_bounded_on_hostile_rowspan() {
         // Many rows each carrying the maximum rowspan would be O(rows × rowspan) covered cells;
         // the work cap must keep insertion bounded (and quick) instead of exhausting memory.
-        let mut t =
-            FTable { rows: (0..20_000).map(|_| vec![Cell { rowspan: 1000, ..Default::default() }]).collect(), widths: Vec::new(), borderless: false };
+        let mut t = FTable {
+            rows: (0..20_000).map(|_| vec![Cell { rowspan: 1000, ..Default::default() }]).collect(),
+            widths: Vec::new(),
+            borderless: false,
+            bidi: false,
+        };
         t.insert_covered();
         assert!(t.rows.iter().all(|r| r.len() <= 64), "a row grew past the column cap");
     }
@@ -1357,6 +1493,7 @@ mod tests {
             rows: vec![vec![Cell { rowspan: 2, ..Default::default() }, Cell::default()], vec![Cell::default()]],
             widths: vec![],
             borderless: false,
+            bidi: false,
         };
         t.insert_covered();
         assert_eq!(t.rows[1].len(), 2);

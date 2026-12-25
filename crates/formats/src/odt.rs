@@ -11,9 +11,11 @@
 //! resolved, both automatic and common styles), skipping notes, annotations, text boxes and
 //! tracked-change records.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::{Cursor, Read, Write};
 
+use doc4me_doc::control::{ContentControl, ControlKind, ControlLock, RadioState};
+use doc4me_doc::para::{Anchor, Float, FloatAlign, InlineObject, ShapeKind, Wrap};
 use doc4me_doc::section::{Columns, SectionProps, SectionStart};
 use doc4me_doc::{Align, Document, Rgb};
 use quick_xml::XmlVersion;
@@ -64,6 +66,7 @@ const NS: &str = concat!(
     "xmlns:dc=\"http://purl.org/dc/elements/1.1/\" ",
     "xmlns:meta=\"urn:oasis:names:tc:opendocument:xmlns:meta:1.0\" ",
     "xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" ",
+    "xmlns:form=\"urn:oasis:names:tc:opendocument:xmlns:form:1.0\" ",
     "office:version=\"1.3\""
 );
 
@@ -80,11 +83,74 @@ struct Writer {
     para_styles: Vec<((String, String), String)>,
     /// List styles: level kinds.
     list_styles: Vec<[bool; 9]>,
-    /// Table styles: (name, column widths).
-    tables: Vec<Vec<f32>>,
+    /// Table styles: column widths, and whether they run from right to left.
+    tables: Vec<(Vec<f32>, bool)>,
     /// Cell styles by shading.
     cell_styles: Vec<Option<Rgb>>,
+    /// Form controls written so far, and the XML of each form's (0: check boxes in no group).
+    controls: usize,
+    forms: BTreeMap<u32, String>,
     pictures: Vec<(String, std::sync::Arc<Vec<u8>>, String)>,
+    /// Text boxes' frame styles: properties XML → name.
+    frame_styles: Vec<String>,
+    frames: usize,
+}
+
+/// `style:graphic-properties` of a text box: its fill, outline, wrapping and what its place is
+/// measured from.
+fn frame_props(fill: Option<Rgb>, stroke: Option<Rgb>, stroke_width: f32, float: &Float) -> String {
+    let mut p = match fill {
+        Some(c) => format!(" draw:fill=\"solid\" draw:fill-color=\"#{0}\" fo:background-color=\"#{0}\"", c.hex().to_ascii_lowercase()),
+        None => " draw:fill=\"none\" fo:background-color=\"transparent\"".to_string(),
+    };
+    match stroke {
+        Some(c) => p.push_str(&format!(" fo:border=\"{} solid #{}\"", pt(stroke_width.clamp(0.05, 100.0)), c.hex().to_ascii_lowercase())),
+        None => p.push_str(" fo:border=\"none\""),
+    }
+    p.push_str(" fo:padding=\"3.6pt\"");
+    if float.wrap == Wrap::Inline {
+        p.push_str(" style:vertical-pos=\"top\" style:vertical-rel=\"baseline\"");
+        return p;
+    }
+    p.push_str(match float.wrap {
+        Wrap::TopAndBottom => " style:wrap=\"none\"",
+        Wrap::BehindText => " style:wrap=\"run-through\" style:run-through=\"background\"",
+        Wrap::InFrontOfText => " style:wrap=\"run-through\" style:run-through=\"foreground\"",
+        _ => " style:wrap=\"parallel\"",
+    });
+    let h_rel = match float.h_rel {
+        Anchor::Page => "page",
+        Anchor::Margin => "page-content",
+        _ => "paragraph",
+    };
+    let v_rel = match float.v_rel {
+        Anchor::Page => "page",
+        Anchor::Margin => "page-content",
+        _ => "paragraph",
+    };
+    let h_pos = match float.h_align {
+        Some(FloatAlign::Start) => "left",
+        Some(FloatAlign::Center) => "center",
+        Some(FloatAlign::End) => "right",
+        _ => "from-left",
+    };
+    let v_pos = match float.v_align {
+        Some(FloatAlign::Start) => "top",
+        Some(FloatAlign::Center) => "middle",
+        Some(FloatAlign::End) => "bottom",
+        _ => "from-top",
+    };
+    p.push_str(&format!(
+        " style:horizontal-pos=\"{h_pos}\" style:horizontal-rel=\"{h_rel}\" style:vertical-pos=\"{v_pos}\" style:vertical-rel=\"{v_rel}\""
+    ));
+    let m = |v: f32| pt(if v.is_finite() { v.clamp(0.0, 1584.0) } else { 0.0 });
+    p.push_str(&format!(
+        " fo:margin-left=\"{0}\" fo:margin-right=\"{0}\" fo:margin-top=\"{1}\" fo:margin-bottom=\"{2}\"",
+        m(float.dist),
+        m(float.dist_top),
+        m(float.dist_bottom)
+    ));
+    p
 }
 
 fn text_props(f: &Fmt) -> String {
@@ -171,6 +237,12 @@ impl Writer {
         if p.kind == Kind::Rule {
             props.push_str(" fo:border-bottom=\"0.75pt solid #a0a0a0\" fo:padding-bottom=\"1pt\"");
         }
+        if let Some(c) = p.shading {
+            props.push_str(&format!(" fo:background-color=\"#{}\"", c.hex().to_ascii_lowercase()));
+        }
+        if let Some(rtl) = p.bidi {
+            props.push_str(if rtl { " style:writing-mode=\"rl-tb\"" } else { " style:writing-mode=\"lr-tb\"" });
+        }
         if props.is_empty() {
             return parent;
         }
@@ -190,11 +262,115 @@ impl Writer {
         name
     }
 
+    /// A check box or radio choice; `label` is the text beside it that the control carries.
+    fn control(&mut self, c: &model::FormControl, label: Option<&str>, out: &mut String) {
+        let ControlKind::CheckBox { checked, .. } = &c.control.kind else { return };
+        self.controls += 1;
+        let (id, title) = (format!("control{}", self.controls), x(&c.control.title));
+        let mut common = format!("form:id=\"{id}\" xml:id=\"{id}\" form:label=\"{}\"", x(label.unwrap_or("")));
+        if !title.is_empty() {
+            common.push_str(&format!(" form:title=\"{title}\""));
+        }
+        if !c.control.lock.can_edit() {
+            common.push_str(" form:disabled=\"true\"");
+        }
+        let (form, xml) = match c.control.radio_state() {
+            Some(r) => {
+                let group = x(&r.group);
+                let xml = format!(
+                    "<form:radio {common} form:name=\"{group}\" form:selected=\"{}\" form:current-selected=\"{checked}\"/>",
+                    r.default_selected
+                );
+                (r.form, xml)
+            }
+            None => {
+                let name = if c.control.tag.is_empty() { id.clone() } else { x(&c.control.tag) };
+                let state = if *checked { "checked" } else { "unchecked" };
+                (0, format!("<form:checkbox {common} form:name=\"{name}\" form:state=\"unchecked\" form:current-state=\"{state}\"/>"))
+            }
+        };
+        self.forms.entry(form).or_default().push_str(&xml);
+        let width = (14.0 + 6.5 * label.unwrap_or("").chars().count() as f32).min(450.0);
+        out.push_str(&format!(
+            "<draw:control text:anchor-type=\"as-char\" draw:control=\"{id}\" svg:width=\"{}\" svg:height=\"{}\" draw:z-index=\"0\"/>",
+            pt(width),
+            pt(14.0)
+        ));
+    }
+
+    /// `office:forms` with every control written.
+    fn forms_xml(&self) -> String {
+        if self.forms.is_empty() {
+            return String::new();
+        }
+        let mut out = String::from("<office:forms form:automatic-focus=\"false\" form:apply-design-mode=\"false\">");
+        for (form, controls) in &self.forms {
+            out.push_str(&format!("<form:form form:name=\"Form{form}\">{controls}</form:form>"));
+        }
+        out.push_str("</office:forms>\n");
+        out
+    }
+
+    /// A text box as a frame around its paragraphs.
+    fn text_box(&mut self, b: &model::TextBox, out: &mut String) {
+        let InlineObject::Shape { w, h, fill, stroke, stroke_width, float, .. } = &b.shape else { return };
+        let props = frame_props(*fill, *stroke, *stroke_width, float);
+        let style = match self.frame_styles.iter().position(|p| *p == props) {
+            Some(k) => k,
+            None => {
+                self.frame_styles.push(props);
+                self.frame_styles.len() - 1
+            }
+        } + 1;
+        self.frames += 1;
+        let size = |v: f32| pt(if v.is_finite() { v.clamp(1.0, 1584.0) } else { 72.0 });
+        out.push_str(&format!(
+            "<draw:frame draw:style-name=\"Frame{style}\" draw:name=\"TextBox{}\" svg:width=\"{}\" svg:height=\"{}\" draw:z-index=\"{}\"",
+            self.frames,
+            size(*w),
+            size(*h),
+            float.z_order
+        ));
+        if float.wrap == Wrap::Inline {
+            out.push_str(" text:anchor-type=\"as-char\">");
+        } else {
+            let at = |v: f32| pt(if v.is_finite() { v.clamp(-1584.0, 1584.0) } else { 0.0 });
+            out.push_str(&format!(" text:anchor-type=\"paragraph\" svg:x=\"{}\" svg:y=\"{}\">", at(float.x), at(float.y)));
+        }
+        out.push_str("<draw:text-box>");
+        if b.blocks.is_empty() {
+            out.push_str("<text:p text:style-name=\"Standard\"/>");
+        }
+        self.blocks(&b.blocks, out, 0);
+        out.push_str("</draw:text-box>");
+        if !float.alt.title.is_empty() {
+            out.push_str(&format!("<svg:title>{}</svg:title>", x(&float.alt.title)));
+        }
+        if !float.alt.text.is_empty() {
+            out.push_str(&format!("<svg:desc>{}</svg:desc>", x(&float.alt.text)));
+        }
+        out.push_str("</draw:frame>");
+    }
+
     fn inlines(&mut self, inl: &[Inline], out: &mut String) {
         let mut prev_space = true;
         let inl = model::equations_as_text(inl);
-        for i in inl.iter() {
+        // Text a control carries as its own label.
+        let mut taken = None;
+        for (n, i) in inl.iter().enumerate() {
+            if taken == Some(n) {
+                continue;
+            }
             match i {
+                Inline::Control(c) => {
+                    let label = match inl.get(n + 1) {
+                        Some(Inline::Text(t, _)) => t.strip_prefix(' ').filter(|t| !t.is_empty() && *t == c.control.title),
+                        _ => None,
+                    };
+                    taken = label.map(|_| n + 1);
+                    self.control(c, label, out);
+                    prev_space = false;
+                }
                 Inline::Text(t, f) => {
                     let mut body = String::new();
                     let mut spaces = 0usize;
@@ -259,6 +435,10 @@ impl Writer {
                         out.push_str(&format!("<svg:desc>{}</svg:desc>", x(&img.alt)));
                     }
                     out.push_str("</draw:frame>");
+                    prev_space = false;
+                }
+                Inline::TextBox(b) => {
+                    self.text_box(b, out);
                     prev_space = false;
                 }
                 Inline::Anchor(a) => out.push_str(&format!("<text:bookmark text:name=\"{}\"/>", x(a))),
@@ -383,7 +563,7 @@ impl Writer {
         } else {
             vec![468.0 / cols as f32; cols]
         };
-        self.tables.push(widths);
+        self.tables.push((widths, t.bidi));
         let tn = self.tables.len();
         out.push_str(&format!("<table:table table:name=\"Table{tn}\" table:style-name=\"Table{tn}\">"));
         for c in 0..cols {
@@ -465,12 +645,13 @@ impl Writer {
             }
             s.push_str("</text:list-style>");
         }
-        for (i, widths) in self.tables.iter().enumerate() {
+        for (i, (widths, bidi)) in self.tables.iter().enumerate() {
             let tn = i + 1;
             let total: f32 = widths.iter().sum();
             s.push_str(&format!(
-                "<style:style style:name=\"Table{tn}\" style:family=\"table\"><style:table-properties style:width=\"{}\" table:align=\"margins\"/></style:style>",
-                pt(total)
+                "<style:style style:name=\"Table{tn}\" style:family=\"table\"><style:table-properties style:width=\"{}\" table:align=\"margins\"{}/></style:style>",
+                pt(total),
+                if *bidi { " style:writing-mode=\"rl-tb\"" } else { "" }
             ));
             for (c, w) in widths.iter().enumerate() {
                 s.push_str(&format!(
@@ -484,6 +665,12 @@ impl Writer {
             let bg = sh.map(|c| format!(" fo:background-color=\"#{}\"", c.hex().to_ascii_lowercase())).unwrap_or_default();
             s.push_str(&format!(
                 "<style:style style:name=\"Cell{}\" style:family=\"table-cell\"><style:table-cell-properties fo:padding=\"4pt\" fo:border=\"0.5pt solid #000000\"{bg}/></style:style>",
+                i + 1
+            ));
+        }
+        for (i, props) in self.frame_styles.iter().enumerate() {
+            s.push_str(&format!(
+                "<style:style style:name=\"Frame{}\" style:family=\"graphic\"><style:graphic-properties{props}/></style:style>",
                 i + 1
             ));
         }
@@ -581,13 +768,14 @@ pub fn import_flat(bytes: &[u8]) -> Result<Document, String> {
 }
 
 fn parts(doc: &Document) -> Parts {
-    let flow = model::from_doc(doc);
+    let flow = model::from_doc_rich(doc);
     let mut w = Writer::default();
     let mut body = String::new();
     w.blocks(&flow.blocks, &mut body, 0);
     let content = format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-content {NS}>{}<office:body><office:text>\n{body}</office:text></office:body></office:document-content>\n",
-        w.automatic_styles()
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-content {NS}>{}<office:body><office:text>\n{}{body}</office:text></office:body></office:document-content>\n",
+        w.automatic_styles(),
+        w.forms_xml()
     );
     let body_font = doc.styles.default_chr.font.clone().unwrap_or_else(|| doc4me_doc::styles::BODY_FONT.to_string());
     let styles = styles_xml(&doc.last_section, &body_font);
@@ -687,6 +875,21 @@ struct StyleInfo {
     border_bottom: bool,
     /// `fo:background-color` of a table-cell style's `style:table-cell-properties`.
     cell_background: Option<Rgb>,
+    /// `fo:background-color` of a paragraph style.
+    para_background: Option<Rgb>,
+    /// `style:writing-mode` of a paragraph or table style: right to left?
+    rtl: Option<bool>,
+    /// A frame style's `style:graphic-properties`.
+    graphic: Option<Attrs>,
+}
+
+/// Whether a `style:writing-mode` runs from right to left; `None` when it follows its surroundings.
+fn writes_rtl(v: Option<&str>) -> Option<bool> {
+    match v? {
+        "rl-tb" | "rl" => Some(true),
+        "lr-tb" | "lr" => Some(false),
+        _ => None,
+    }
 }
 
 /// Length → points.
@@ -925,8 +1128,20 @@ impl Styles {
                         s.cell_background = Some(c);
                     }
                 }
+                "table-properties" => {
+                    if let Some((_, s)) = &mut cur {
+                        s.rtl = writes_rtl(get(&a, "style:writing-mode"));
+                    }
+                }
+                "graphic-properties" => {
+                    if let Some((_, s)) = &mut cur {
+                        s.graphic = Some(a);
+                    }
+                }
                 "paragraph-properties" => {
                     if let Some((_, s)) = &mut cur {
+                        s.rtl = writes_rtl(get(&a, "style:writing-mode")).or(s.rtl);
+                        s.para_background = get(&a, "fo:background-color").and_then(model::parse_color).or(s.para_background);
                         s.align = match get(&a, "fo:text-align") {
                             Some("center") => Some(Align::Center),
                             Some("end") | Some("right") => Some(Align::Right),
@@ -1040,6 +1255,16 @@ impl Styles {
         f
     }
 
+    /// The writing direction of a paragraph or table style (whole chain).
+    fn rtl(&self, name: &str) -> Option<bool> {
+        self.chain(name).iter().find_map(|(_, s)| s.rtl)
+    }
+
+    /// Property `key` of a frame style (whole chain).
+    fn graphic<'a>(&'a self, name: &'a str, key: &str) -> Option<&'a str> {
+        self.chain(name).iter().find_map(|(_, s)| s.graphic.as_ref().and_then(|a| get(a, key)))
+    }
+
     /// Background colour of a table-cell style (whole chain).
     fn cell_background(&self, name: &str) -> Option<Rgb> {
         self.chain(name).iter().find_map(|(_, s)| s.cell_background)
@@ -1090,14 +1315,71 @@ impl Styles {
 }
 
 struct TableB {
+    bidi: bool,
     rows: Vec<Vec<Cell>>,
     row: Vec<Cell>,
     /// Covered cells still owed to the previous cell's column span.
     hcover: usize,
 }
 
+/// Most form controls read from a file, and the longest label or name kept.
+const MAX_FORM_CONTROLS: usize = 20_000;
+const MAX_FORM_TEXT: usize = 255;
+
+/// The check boxes and radio choices of `office:forms`, by id: each control and its label.
+fn read_forms(xml: &[u8]) -> HashMap<String, (ContentControl, String)> {
+    let mut out = HashMap::new();
+    // The numbers of the forms being read, innermost last. A form in another is one of its own.
+    let (mut inside, mut open, mut forms) = (false, Vec::<u32>::new(), 0u32);
+    events(xml, |ev| match ev {
+        Ev::Start(q, _) if q == "office:forms" => inside = true,
+        Ev::End(q) if q == "office:forms" => {
+            inside = false;
+            open.clear();
+        }
+        Ev::Start(q, _) if inside && q == "form:form" => {
+            forms = forms.saturating_add(1);
+            open.push(forms);
+        }
+        Ev::End(q) if q == "form:form" => {
+            open.pop();
+        }
+        Ev::Start(q, a) if inside && out.len() < MAX_FORM_CONTROLS && matches!(q.as_str(), "form:radio" | "form:checkbox") => {
+            let text =
+                |k: &str| get(&a, k).map(|v| v.chars().filter(|c| !c.is_control()).take(MAX_FORM_TEXT).collect::<String>()).unwrap_or_default();
+            let yes = |k: &str| get(&a, k).map(|v| v == "true");
+            let mut c = if q == "form:radio" {
+                let default_selected = yes("form:selected").unwrap_or(false);
+                let state = RadioState { form: open.last().copied().unwrap_or(0).max(1), group: text("form:name"), default_selected };
+                ContentControl::new_radio(state, yes("form:current-selected").unwrap_or(default_selected))
+            } else {
+                let on = get(&a, "form:current-state").or_else(|| get(&a, "form:state")) == Some("checked");
+                let mut c = ContentControl::new(ControlKind::check_box());
+                if let ControlKind::CheckBox { checked, .. } = &mut c.kind {
+                    *checked = on;
+                }
+                c.tag = text("form:name");
+                c
+            };
+            let label = text("form:label");
+            c.title = if label.is_empty() { text("form:title") } else { label.clone() };
+            if yes("form:disabled") == Some(true) {
+                c.lock = ControlLock::ContentLocked;
+            }
+            for id in ["form:id", "xml:id"] {
+                if let Some(id) = get(&a, id) {
+                    out.entry(id.to_string()).or_insert_with(|| (c.clone(), label.clone()));
+                }
+            }
+        }
+        _ => {}
+    });
+    out
+}
+
 struct Body<'a> {
     styles: &'a Styles,
+    forms: HashMap<String, (ContentControl, String)>,
     zip: &'a mut dyn FnMut(&str) -> Option<Vec<u8>>,
     current_master: Option<String>,
     current_section: SectionProps,
@@ -1117,17 +1399,168 @@ struct Body<'a> {
     in_text: bool,
     skip: usize,
     depth: usize,
-    frame: Option<(Option<f32>, Option<f32>, Option<Vec<u8>>, String)>,
+    frame: Option<Frame>,
+    /// What was being read outside the text boxes that are open.
+    outside: Vec<Outside>,
     in_desc: bool,
     /// What is left of [`MAX_EXTRA_SPACES`].
     spaces_left: usize,
+    /// What is left of [`MAX_TEXT_BOXES`].
+    boxes_left: usize,
 }
+
+fn new_frame(a: &Attrs) -> Frame {
+    Frame { w: get(a, "svg:width").and_then(length), h: get(a, "svg:height").and_then(length), attrs: a.clone(), ..Default::default() }
+}
+
+/// A `draw:frame` being read, or a drawn shape with text.
+#[derive(Default)]
+struct Frame {
+    w: Option<f32>,
+    h: Option<f32>,
+    picture: Option<Vec<u8>>,
+    alt: String,
+    title: String,
+    in_title: bool,
+    /// What its text box holds.
+    text: Option<Vec<FBlock>>,
+    attrs: Attrs,
+}
+
+struct Outside {
+    frame: Option<Frame>,
+    para: Option<Para>,
+    para_cont: bool,
+    fmt: Vec<Fmt>,
+    lists: Vec<(Option<String>, bool)>,
+    item_used: Vec<bool>,
+}
+
+/// Most text boxes read from one file.
+const MAX_TEXT_BOXES: usize = 20_000;
 
 /// Most spaces the document's `text:s` elements add beyond the one each stands for: each says
 /// how many spaces it is, so many small elements would expand a small file into gigabytes.
 const MAX_EXTRA_SPACES: usize = 4 << 20;
 
 impl Body<'_> {
+    /// The text box in a frame starts: what is around it waits.
+    fn open_box(&mut self) -> bool {
+        if self.outside.len() >= model::MAX_DEPTH || self.boxes_left == 0 || self.frame.is_none() {
+            return false;
+        }
+        self.boxes_left -= 1;
+        self.outside.push(Outside {
+            frame: self.frame.take(),
+            para: self.para.take(),
+            para_cont: std::mem::take(&mut self.para_cont),
+            fmt: std::mem::take(&mut self.fmt),
+            lists: std::mem::take(&mut self.lists),
+            item_used: std::mem::take(&mut self.item_used),
+        });
+        self.containers.push(Vec::new());
+        true
+    }
+
+    fn close_box(&mut self) {
+        let Some(outside) = self.outside.pop() else { return };
+        self.end_para();
+        let blocks = if self.containers.len() > 1 { self.containers.pop().unwrap_or_default() } else { Vec::new() };
+        Outside { frame: self.frame, para: self.para, para_cont: self.para_cont, fmt: self.fmt, lists: self.lists, item_used: self.item_used } =
+            outside;
+        if let Some(fr) = &mut self.frame {
+            fr.text = Some(blocks);
+        }
+    }
+
+    /// The shape of a frame's text box, as its style draws and places it.
+    fn box_shape(&self, fr: &Frame) -> InlineObject {
+        let style = get(&fr.attrs, "draw:style-name").unwrap_or("");
+        let prop = |k: &str| self.styles.graphic(style, k);
+        let side = |v: Option<f32>, d: f32| v.filter(|v| v.is_finite()).unwrap_or(d).clamp(1.0, 1584.0);
+        let fill = match prop("draw:fill") {
+            Some("none") => None,
+            _ => prop("draw:fill-color").or_else(|| prop("fo:background-color")).and_then(model::parse_color),
+        };
+        // `0.75pt solid #000000`, or the stroke of a drawn shape.
+        let border = prop("fo:border").or_else(|| prop("fo:border-top")).filter(|b| *b != "none");
+        let (stroke, stroke_width) = match border {
+            Some(b) => (b.split_whitespace().find_map(model::parse_color), b.split_whitespace().find_map(length).unwrap_or(0.75)),
+            None if prop("draw:stroke") == Some("solid") => {
+                (prop("svg:stroke-color").and_then(model::parse_color), prop("svg:stroke-width").and_then(length).unwrap_or(0.75))
+            }
+            None => (None, 0.0),
+        };
+        let mut float = Float::default();
+        if get(&fr.attrs, "text:anchor-type") != Some("as-char") {
+            let at = |k: &str| get(&fr.attrs, k).and_then(length).filter(|v| v.is_finite()).unwrap_or(0.0).clamp(-1584.0, 1584.0);
+            let on_page = get(&fr.attrs, "text:anchor-type") == Some("page");
+            let rel = |k: &str, own: Anchor| match prop(k) {
+                Some("page") => Anchor::Page,
+                Some("page-content") => Anchor::Margin,
+                None if on_page => Anchor::Page,
+                _ => own,
+            };
+            float.wrap = match (prop("style:wrap"), prop("style:run-through")) {
+                (Some("none"), _) => Wrap::TopAndBottom,
+                (Some("run-through"), Some("background")) => Wrap::BehindText,
+                (Some("run-through"), _) => Wrap::InFrontOfText,
+                _ => Wrap::Square,
+            };
+            (float.x, float.y) = (at("svg:x"), at("svg:y"));
+            (float.h_rel, float.v_rel) = (rel("style:horizontal-rel", Anchor::Column), rel("style:vertical-rel", Anchor::Paragraph));
+            float.h_align = match prop("style:horizontal-pos") {
+                Some("left") => Some(FloatAlign::Start),
+                Some("center") => Some(FloatAlign::Center),
+                Some("right") => Some(FloatAlign::End),
+                _ => None,
+            };
+            float.v_align = match prop("style:vertical-pos") {
+                Some("top") => Some(FloatAlign::Start),
+                Some("middle") => Some(FloatAlign::Center),
+                Some("bottom") => Some(FloatAlign::End),
+                _ => None,
+            };
+            let dist = |k: &str| prop(k).and_then(length).filter(|v| v.is_finite()).unwrap_or(0.0).clamp(0.0, 1584.0);
+            (float.dist, float.dist_top, float.dist_bottom) = (dist("fo:margin-left"), dist("fo:margin-top"), dist("fo:margin-bottom"));
+        }
+        float.z_order = get(&fr.attrs, "draw:z-index").and_then(|v| v.parse().ok()).unwrap_or(0);
+        let alt = |s: &str| s.trim().chars().take(doc4me_doc::para::MAX_ALT_TEXT).collect::<String>();
+        (float.alt.text, float.alt.title) = (alt(&fr.alt), alt(&fr.title));
+        InlineObject::Shape {
+            kind: ShapeKind::TextBox,
+            w: side(fr.w, 144.0),
+            h: side(fr.h, 36.0),
+            fill,
+            stroke,
+            stroke_width: if stroke.is_some() { stroke_width.clamp(0.05, 100.0) } else { 0.0 },
+            float,
+            story: None,
+            freeform: None,
+            effects: Default::default(),
+            extra: Default::default(),
+        }
+    }
+
+    /// The frame ends: its picture or text box goes into the paragraph.
+    fn close_frame(&mut self) {
+        let Some(mut fr) = self.frame.take() else { return };
+        let inline = if let Some(blocks) = fr.text.take() {
+            let shape = self.box_shape(&fr);
+            Some(Inline::TextBox(Box::new(model::TextBox { shape, blocks })))
+        } else {
+            let alt = if fr.alt.trim().is_empty() { fr.title.trim() } else { fr.alt.trim() };
+            fr.picture.take().and_then(|data| make_img(data, fr.w, fr.h, alt)).map(Inline::Image)
+        };
+        let Some(inline) = inline else { return };
+        if self.para.is_none() {
+            self.start_para(None, None);
+        }
+        if let Some(p) = &mut self.para {
+            p.inlines.push(inline);
+        }
+    }
+
     fn container(&mut self) -> &mut Vec<FBlock> {
         if self.containers.is_empty() {
             self.containers.push(Vec::new());
@@ -1169,6 +1602,10 @@ impl Body<'_> {
             kind = Kind::Heading(h.clamp(1, 6));
         }
         let mut p = Para { kind, align, page_break: pb, ..Default::default() };
+        if let Some(name) = style {
+            p.bidi = self.styles.rtl(name);
+            p.shading = self.styles.chain(name).iter().find_map(|(_, s)| s.para_background);
+        }
         if rule && kind == Kind::Normal {
             p.kind = Kind::Rule;
         }
@@ -1243,7 +1680,7 @@ impl Body<'_> {
         }
         if self.in_desc {
             if let Some(fr) = &mut self.frame {
-                fr.3.push_str(t);
+                if fr.in_title { fr.title.push_str(t) } else { fr.alt.push_str(t) }
             }
             return;
         }
@@ -1290,7 +1727,6 @@ impl Body<'_> {
             "note"
             | "annotation"
             | "tracked-changes"
-            | "text-box"
             | "sequence-decls"
             | "forms"
             | "variable-decls"
@@ -1380,7 +1816,12 @@ impl Body<'_> {
                     self.skip = 1;
                     return;
                 }
-                self.tables.push(TableB { rows: Vec::new(), row: Vec::new(), hcover: 0 });
+                self.tables.push(TableB {
+                    rows: Vec::new(),
+                    row: Vec::new(),
+                    hcover: 0,
+                    bidi: get(a, "table:style-name").and_then(|n| self.styles.rtl(n)).unwrap_or(false),
+                });
             }
             "table-row" => {
                 if let Some(t) = self.tables.last_mut() {
@@ -1410,20 +1851,56 @@ impl Body<'_> {
                 }
             }
             "frame" => {
-                let w = get(a, "svg:width").and_then(length);
-                let h = get(a, "svg:height").and_then(length);
-                self.frame = Some((w, h, None, String::new()));
+                self.frame = Some(new_frame(a));
+            }
+            "text-box" => {
+                if let Some(fr) = &mut self.frame
+                    && fr.h.is_none()
+                {
+                    fr.h = get(a, "fo:min-height").and_then(length);
+                }
+                if !self.open_box() {
+                    self.skip = 1;
+                }
+            }
+            // A drawn shape's text is its own, not the paragraph's.
+            "custom-shape" | "rect" | "ellipse" | "circle" if q.starts_with("draw:") => {
+                self.frame = Some(new_frame(a));
+                if !self.open_box() {
+                    self.skip = 1;
+                }
             }
             "image" => {
                 if let Some(href) = get(a, "xlink:href")
                     && let Some(fr) = &mut self.frame
-                    && fr.2.is_none()
+                    && fr.picture.is_none()
                 {
                     let path = href.trim_start_matches("./");
-                    fr.2 = (self.zip)(path);
+                    fr.picture = (self.zip)(path);
                 }
             }
-            "desc" | "title" if self.frame.is_some() => self.in_desc = true,
+            "control" if q == "draw:control" => {
+                let Some((control, label)) = get(a, "draw:control").and_then(|id| self.forms.get(id)).cloned() else { return };
+                let ControlKind::CheckBox { checked, checked_char, unchecked_char, .. } = &control.kind else { return };
+                let text = if *checked { *checked_char } else { *unchecked_char }.to_string();
+                if self.para.is_none() {
+                    self.start_para(None, None);
+                }
+                let fmt = self.cur_fmt();
+                if let Some(p) = &mut self.para {
+                    p.inlines.push(Inline::Control(Box::new(model::FormControl { control, text, fmt })));
+                    // The label shows beside the mark; saving puts it back in the control.
+                    if !label.is_empty() {
+                        p.inlines.push(Inline::Text(format!(" {label}"), Fmt::default()));
+                    }
+                }
+            }
+            "desc" | "title" if self.frame.is_some() => {
+                self.in_desc = true;
+                if let Some(fr) = &mut self.frame {
+                    fr.in_title = local(q) == "title";
+                }
+            }
             _ => {}
         }
     }
@@ -1502,22 +1979,19 @@ impl Body<'_> {
                 if let Some(t) = self.tables.pop()
                     && !t.rows.is_empty()
                 {
-                    self.container().push(FBlock::Table(FTable { rows: t.rows, widths: Vec::new(), borderless: false }));
+                    self.container().push(FBlock::Table(FTable { rows: t.rows, widths: Vec::new(), borderless: false, bidi: t.bidi }));
                 }
             }
             "desc" | "title" => self.in_desc = false,
-            "frame" => {
-                if let Some((w, h, Some(data), alt)) = self.frame.take()
-                    && let Some(img) = make_img(data, w, h, alt.trim())
-                {
-                    if self.para.is_none() {
-                        self.start_para(None, None);
-                    }
-                    if let Some(p) = &mut self.para {
-                        p.inlines.push(Inline::Image(img));
-                    }
+            "frame" => self.close_frame(),
+            "text-box" => self.close_box(),
+            "custom-shape" | "rect" | "ellipse" | "circle" if q.starts_with("draw:") => {
+                self.close_box();
+                let blank = |b: &FBlock| matches!(b, FBlock::Para(p) if p.is_empty());
+                if self.frame.as_ref().and_then(|fr| fr.text.as_ref()).is_some_and(|t| t.iter().all(blank)) {
+                    self.frame = None;
                 }
-                self.frame = None;
+                self.close_frame();
             }
             _ => {}
         }
@@ -1633,6 +2107,7 @@ pub fn parse(bytes: &[u8]) -> Result<Flow, String> {
     let section_starts = if current_master.is_some() { vec![(0, current_section.clone())] } else { Vec::new() };
     let mut body = Body {
         styles: &styles,
+        forms: read_forms(&content),
         zip: &mut fetch,
         current_master,
         current_section,
@@ -1653,6 +2128,8 @@ pub fn parse(bytes: &[u8]) -> Result<Flow, String> {
         frame: None,
         in_desc: false,
         spaces_left: MAX_EXTRA_SPACES,
+        outside: Vec::new(),
+        boxes_left: MAX_TEXT_BOXES,
     };
     events(&content, |ev| match ev {
         Ev::Start(q, a) => {
@@ -1671,6 +2148,10 @@ pub fn parse(bytes: &[u8]) -> Result<Flow, String> {
         }
         Ev::Text(t) => body.text(&t),
     });
+    while !body.outside.is_empty() {
+        body.close_box();
+        body.close_frame();
+    }
     body.end_para();
     while body.containers.len() > 1 {
         let c = body.containers.pop().unwrap_or_default();
@@ -1679,7 +2160,7 @@ pub fn parse(bytes: &[u8]) -> Result<Flow, String> {
     let mut blocks = body.containers.pop().unwrap_or_default();
     for t in body.tables.drain(..) {
         if !t.rows.is_empty() {
-            blocks.push(FBlock::Table(FTable { rows: t.rows, widths: Vec::new(), borderless: false }));
+            blocks.push(FBlock::Table(FTable { rows: t.rows, widths: Vec::new(), borderless: false, bidi: t.bidi }));
         }
     }
     if blocks.is_empty() {
@@ -1696,6 +2177,147 @@ pub fn import(bytes: &[u8]) -> Result<Document, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn boxes(d: &Document) -> Vec<(InlineObject, String)> {
+        let shapes = d.body.iter().filter_map(|b| b.as_para()).flat_map(|p| p.objects.iter()).filter(|o| o.text_box().is_some());
+        shapes.map(|o| (o.clone(), d.plain_text(doc4me_doc::StoryRef::Part(o.text_box().unwrap())))).collect()
+    }
+
+    fn add_box(d: &mut Document, off: usize, float: Float, text: &str) -> u32 {
+        let blocks = text.lines().map(|t| doc4me_doc::para_block(doc4me_doc::Paragraph::with_text(t, Default::default()))).collect();
+        let id = d.add_part(doc4me_doc::PartKind::TextBox, blocks);
+        let shape = InlineObject::Shape {
+            kind: ShapeKind::TextBox,
+            w: 120.0,
+            h: 48.0,
+            fill: Some(Rgb(0xff, 0xee, 0xdd)),
+            stroke: Some(Rgb(0, 0x40, 0x80)),
+            stroke_width: 1.5,
+            float,
+            story: Some(id),
+            freeform: None,
+            effects: Default::default(),
+            extra: Default::default(),
+        };
+        d.insert_object(&doc4me_doc::Pos::body(0, off), shape, &Default::default()).unwrap();
+        id
+    }
+
+    /// Text boxes keep their text, size, colours, place and wrapping, and the paragraph around
+    /// them stays one, through `.odt` and `.fodt`.
+    #[test]
+    fn text_boxes_keep_their_text_and_place() {
+        let mut d = Document::from_text("Before after");
+        let place = Float {
+            wrap: Wrap::Square,
+            h_rel: Anchor::Margin,
+            v_rel: Anchor::Page,
+            x: 20.0,
+            y: 100.0,
+            dist: 9.0,
+            alt: doc4me_doc::para::AltText { text: "A note".into(), title: "Note".into(), decorative: false },
+            ..Default::default()
+        };
+        add_box(&mut d, 7, place, "กล่องข้อความ\nสองย่อหน้า");
+        add_box(&mut d, 0, Float::default(), "Inline");
+        add_box(
+            &mut d,
+            0,
+            Float { wrap: Wrap::TopAndBottom, v_rel: Anchor::Paragraph, h_align: Some(FloatAlign::Center), ..Default::default() },
+            "Centred",
+        );
+        for back in [import(&export(&d).unwrap()).unwrap(), import_flat(&export_flat(&d).unwrap()).unwrap()] {
+            assert_eq!(back.plain_text(doc4me_doc::StoryRef::Body).trim_end(), "Before after");
+            let (now, was) = (boxes(&back), boxes(&d));
+            assert_eq!(now.len(), 3);
+            for ((a, at), (b, bt)) in now.iter().zip(&was) {
+                assert_eq!(at, bt);
+                let (InlineObject::Shape { .. }, mut b) = (a, b.clone()) else { panic!() };
+                if let (InlineObject::Shape { story: s, .. }, InlineObject::Shape { story, .. }) = (&mut b, a) {
+                    *s = *story;
+                }
+                assert_eq!(*a, b);
+            }
+        }
+    }
+
+    /// A drawn shape's text stays in the shape: the paragraph around it isn't cut in two. A shape
+    /// without text, and a story that holds itself, do no harm.
+    #[test]
+    fn drawn_shapes_keep_their_text_apart_from_the_paragraph() {
+        let xml = format!(
+            r#"<office:document-content {NS_T}><office:body><office:text><text:p>One <draw:custom-shape text:anchor-type="as-char" svg:width="2in" svg:height="1in"><text:p>In the shape</text:p></draw:custom-shape><draw:custom-shape svg:width="1in"><text:p/></draw:custom-shape><draw:frame svg:width="1in"><draw:text-box fo:min-height="1in"><text:list><text:list-item><text:p>Item</text:p></text:list-item></text:list><table:table><table:table-row><table:table-cell><text:p>Cell</text:p></table:table-cell></table:table-row></table:table></draw:text-box></draw:frame> two</text:p></office:text></office:body></office:document-content>"#
+        );
+        let d = import(&package(&xml, None)).unwrap();
+        assert_eq!(d.body.len(), 1);
+        assert_eq!(d.plain_text(doc4me_doc::StoryRef::Body), "One  two");
+        let b = boxes(&d);
+        assert_eq!(b.len(), 2);
+        assert_eq!(b[0].1, "In the shape");
+        assert!(b[1].1.contains("Item") && b[1].1.contains("Cell"), "{:?}", b[1].1);
+
+        let mut own = Document::from_text("Loop");
+        let id = add_box(&mut own, 0, Float::default(), "x");
+        let shape = own.body[0].as_para().unwrap().objects[0].clone();
+        let part = own.parts.get_mut(&id).unwrap();
+        let doc4me_doc::Block::Para(p) = std::sync::Arc::make_mut(&mut part.blocks[0]) else { panic!() };
+        p.insert_object(0, shape, &Default::default()).unwrap();
+        assert_eq!(boxes(&import(&export(&own).unwrap()).unwrap()).len(), 1);
+
+        // Boxes in boxes thousands deep are written as far as they are read.
+        let mut deep = Document::from_text("Deep");
+        let mut inner = add_box(&mut deep, 0, Float::default(), "0");
+        let shape = deep.body[0].as_para().unwrap().objects[0].clone();
+        for n in 1..5000 {
+            let mut p = doc4me_doc::Paragraph::with_text(&n.to_string(), Default::default());
+            let mut shape = shape.clone();
+            if let InlineObject::Shape { story, .. } = &mut shape {
+                *story = Some(inner);
+            }
+            p.insert_object(0, shape, &Default::default()).unwrap();
+            inner = deep.add_part(doc4me_doc::PartKind::TextBox, vec![doc4me_doc::para_block(p)]);
+        }
+        let doc4me_doc::Block::Para(p) = std::sync::Arc::make_mut(&mut deep.body[0]) else { panic!() };
+        if let Some(InlineObject::Shape { story, .. }) = p.objects.first_mut() {
+            *story = Some(inner);
+        }
+        assert_eq!(boxes(&import(&export(&deep).unwrap()).unwrap())[0].1, "4999");
+    }
+
+    /// Boxes in boxes without end, and boxes cut off by the end of the file.
+    #[test]
+    fn hostile_text_boxes_open_without_harm() {
+        let nest = "<draw:frame><draw:text-box><text:p>a".repeat(3000);
+        for inner in [nest.as_str(), "<draw:frame><draw:text-box><text:p>cut", "<draw:text-box><text:p>no frame</text:p></draw:text-box>"] {
+            let xml = format!("<office:document-content {NS_T}><office:body><office:text><text:p>Kept {inner}");
+            if let Ok(d) = import(&package(&xml, None)) {
+                assert!(d.plain_text(doc4me_doc::StoryRef::Body).contains("Kept"), "{}", d.plain_text(doc4me_doc::StoryRef::Body));
+                export(&d).unwrap();
+            }
+        }
+    }
+
+    /// Right-to-left tables and paragraphs, and a paragraph's background, survive.
+    #[test]
+    fn right_to_left_tables_and_paragraphs_round_trip() {
+        let mut d = Document::from_text("שלום\nleft\nplain");
+        let set = |d: &mut Document, i: usize, bidi, shading| {
+            let p = d.para_mut(doc4me_doc::StoryRef::Body, &doc4me_doc::Path::top(i)).unwrap();
+            (p.props.bidi, p.props.shading) = (bidi, shading);
+        };
+        set(&mut d, 0, Some(true), Some(Rgb(1, 2, 3)));
+        set(&mut d, 1, Some(false), None);
+        for bidi in [true, false] {
+            let mut t = doc4me_doc::Table::new(1, 2, 200.0);
+            t.props.bidi_visual = bidi;
+            d.body.push(std::sync::Arc::new(doc4me_doc::Block::Table(t)));
+        }
+        let back = import(&export(&d).unwrap()).unwrap();
+        let paras: Vec<_> = back.body.iter().filter_map(|b| b.as_para()).map(|p| (p.props.bidi, p.props.shading)).take(3).collect();
+        assert_eq!(paras, [(Some(true), Some(Rgb(1, 2, 3))), (Some(false), None), (None, None)]);
+        let tables: Vec<_> = back.body.iter().filter_map(|b| b.as_table()).map(|t| t.props.bidi_visual).collect();
+        assert_eq!(tables, [true, false]);
+    }
 
     #[test]
     fn escaper_drops_noncharacters() {

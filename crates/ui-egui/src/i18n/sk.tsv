@@ -3491,3 +3491,24 @@
 	Corner Radius:	Corner Radius:
 	OpenDocument Text Template (*.ott)	OpenDocument Text Template (*.ott)
 	Flat OpenDocument Text (*.fodt)	Flat OpenDocument Text (*.fodt)
+	Merge cells before split	Merge cells before split
+	The number must be between 1 and {max}.	The number must be between 1 and {max}.
+	The number must be a divisor of {max}.	The number must be a divisor of {max}.
+	Highlighter off: {error}	Highlighter off: {error}
+	Word files cannot keep editable radio groups. Make a copy with the choices as locked labels? This document stays as it is; save it as ODT to keep the groups.	Word files cannot keep editable radio groups. Make a copy with the choices as locked labels? This document stays as it is; save it as ODT to keep the groups.
+	The document changed. Choose Export again to confirm the current document.	The document changed. Choose Export again to confirm the current document.
+	Radio choices in the Word copy are locked labels. Save as ODT to keep editable groups.	Radio choices in the Word copy are locked labels. Save as ODT to keep editable groups.
+	The document already fits on one page.	The document already fits on one page.
+	Unable to fit document to one page: content on the final page exceeds limits for aesthetic page reduction.	Unable to fit document to one page: content on the final page exceeds limits for aesthetic page reduction.
+	Unable to fit document to one page: explicit page or section breaks prevent page reduction.	Unable to fit document to one page: explicit page or section breaks prevent page reduction.
+	Unable to fit document to one page: no permitted typography adjustment could remove a page.	Unable to fit document to one page: no permitted typography adjustment could remove a page.
+	Unable to shrink document further without reducing text beyond readability limits.	Unable to shrink document further without reducing text beyond readability limits.
+	Table size	Table size
+	AutoFit behavior	AutoFit behavior
+	Initial column width:	Initial column width:
+	AutoFit to contents	AutoFit to contents
+	AutoFit to window	AutoFit to window
+	Separate text at	Separate text at
+	Separate text with	Separate text with
+	Commas	Commas
+	Other:	Other:

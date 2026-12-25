@@ -46,7 +46,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .pure(),
         CommandSpec::new("file.save", "Save", "File", save)
             .key("Mod+S / Shift+F12 / Alt+Shift+F2")
-            .params(r#"{"path"?: string, "password"?: string (encrypt this and later saves with it, as file.encrypt does), "markup"?: bool (Print Markup for a PDF, PNG, HTML, Markdown or text copy: comments shown; default file.printMarkup), "format"?: "wordml2003" (an .xml file as a Word 2003 XML Document) | "flatopc" (as a Word XML Document, the default; saving over a Word 2003 XML file keeps that format), "strict"?: bool (a .pdf or .png only: refuse, writing nothing, if a character can't be drawn or a picture is missing; see file.strictReport), "metricFontNotices"?: bool (.pdf: include [core family, drawn family] pairs in the result), "flattenRadioControls"?: bool (accepted for WordCraft scripts; Doc4Me documents hold no radio groups, so nothing changes), "copy"?: bool (write a copy at `path`: the document keeps its own file, unsaved changes and save stamps; not with `password`), "ifUnchanged"?: bool (refuse, writing nothing, if the document's own file was changed or removed by another program since it was opened or saved here; AutoSave uses it)}"#)
+            .params(r#"{"path"?: string, "password"?: string (encrypt this and later saves with it, as file.encrypt does), "markup"?: bool (Print Markup for a PDF, PNG, HTML, Markdown or text copy: comments shown; default file.printMarkup), "format"?: "wordml2003" (an .xml file as a Word 2003 XML Document) | "flatopc" (as a Word XML Document, the default; saving over a Word 2003 XML file keeps that format), "strict"?: bool (a .pdf or .png only: refuse, writing nothing, if a character can't be drawn or a picture is missing; see file.strictReport), "metricFontNotices"?: bool (.pdf: include [core family, drawn family] pairs in the result), "flattenRadioControls"?: bool (a Word document copy only: a document with radio groups, which Word and RTF files cannot keep editable, is refused unless this and `copy` are both set; the copy then holds locked labels), "copy"?: bool (write a copy at `path`: the document keeps its own file, unsaved changes and save stamps; not with `password`), "ifUnchanged"?: bool (refuse, writing nothing, if the document's own file was changed or removed by another program since it was opened or saved here; AutoSave uses it)}"#)
             .pure(),
         CommandSpec::new("file.saveAs", "Save As", "File", save_as).key("F12").params(r#"{"path": string, "password"?: string, "markup"?: bool, "format"?: string, "strict"?: bool, "metricFontNotices"?: bool, "flattenRadioControls"?: bool (as file.save), "copy"?: bool (all as file.save)}"#).pure(),
         // Pure: the password must not land in Repeat or a recorded macro, and it isn't an edit
@@ -841,6 +841,10 @@ fn save(s: &mut Session, v: &Value) -> CmdResult {
     }
     // AutoSave never writes over the document's own file once another program changed it. Checked
     // here so a changed file costs no serializing, and again just before the bytes replace it.
+    let radio_warning = radio_export_warning(&s.doc, &path.to_string_lossy(), v).map_err(CmdError::Params)?;
+    if radio_warning.is_some() && (p::bool(v, "ifUnchanged") == Some(true) || s.path.as_deref().is_some_and(|open| same_file(open, &path))) {
+        return Err(CmdError::Params("Export the radio choices to a separate file.".into()));
+    }
     let conditional = p::bool(v, "ifUnchanged") == Some(true) && s.path.as_deref() == Some(path.as_path());
     let unchanged = if conditional { s.disk_stamp } else { None };
     if conditional && (unchanged.is_none() || crate::io::file_stamp(&path) != unchanged) {
@@ -882,6 +886,9 @@ fn save(s: &mut Session, v: &Value) -> CmdResult {
         s.status = report;
     }
     let mut result = json!({"saved": true, "path": path.to_string_lossy(), "encrypted": encrypted});
+    if let Some(warning) = radio_warning {
+        result["warning"] = json!(warning);
+    }
     if ext == "pdf" && p::bool(v, "metricFontNotices") == Some(true) {
         result["metricFontNotices"] = json!(font_substitution_rows(&s.doc));
     }
@@ -901,6 +908,28 @@ fn save(s: &mut Session, v: &Value) -> CmdResult {
     Ok(result)
 }
 
+fn same_file(a: &std::path::Path, b: &std::path::Path) -> bool {
+    a == b || a.canonicalize().is_ok_and(|a| b.canonicalize().is_ok_and(|b| a == b))
+}
+
+/// Radio groups have no form in Word or RTF files: saving a document that has them as one is
+/// refused, before anything changes. A separate Word copy may hold them as locked labels once
+/// that is asked for; the warning to show is returned.
+pub fn radio_export_warning(doc: &doc4me_doc::Document, name: &str, params: &Value) -> Result<Option<&'static str>, String> {
+    let ext = crate::io::ext_of(name);
+    let word_package = crate::io::is_word_package(&ext);
+    if !(word_package || matches!(ext.as_str(), "xml" | "rtf")) || !doc.has_radio_controls() {
+        return Ok(None);
+    }
+    if word_package && p::bool(params, "copy") == Some(true) && p::bool(params, "flattenRadioControls") == Some(true) {
+        return Ok(Some("Radio choices in the Word copy are locked labels. Save as ODT to keep editable groups."));
+    }
+    let what = if ext == "rtf" { "RTF files" } else { "Word files" };
+    Err(format!(
+        "{what} cannot keep editable radio groups. Save as ODT, or use File › Export to make a .docx copy with locked radio choices (automation: set `copy` and `flattenRadioControls`)."
+    ))
+}
+
 fn save_as(s: &mut Session, v: &Value) -> CmdResult {
     if p::str(v, "path").is_none() {
         s.push_ui_request(json!({"open": "saveAs"}));
@@ -913,7 +942,12 @@ fn save_as(s: &mut Session, v: &Value) -> CmdResult {
 /// setting (`file.printMarkup`); comments as Track Changes Options show them.
 pub fn export_options(s: &Session, v: &Value) -> crate::io::ExportOptions {
     let markup = p::bool(v, "markup").unwrap_or(s.prefs.print_markup);
-    crate::io::ExportOptions { markup, comments: markup && s.prefs.markup.comments, word2003: false }
+    crate::io::ExportOptions {
+        markup,
+        comments: markup && s.prefs.markup.comments,
+        word2003: false,
+        flatten_radio_controls: p::bool(v, "flattenRadioControls") == Some(true),
+    }
 }
 
 fn strict_report(s: &mut Session, v: &Value) -> CmdResult {
@@ -977,6 +1011,18 @@ fn export_diagnostics(s: &Session, options: crate::io::ExportOptions, page: Opti
                     });
                 }
                 _ => {}
+            }
+        }
+    }
+    // The watermark is drawn under the pages' own items.
+    if !pages.is_empty()
+        && let Some(wm) = doc.settings.watermark.as_ref().filter(|wm| !wm.text.trim().is_empty())
+    {
+        let text: String = wm.text.chars().take(200).collect();
+        let face = doc4me_fonts::word::resolve_for_text(&wm.font, &text).face;
+        for g in doc4me_fonts::shape(&face, &text, &[], |c| c).iter().filter(|g| g.gid == 0) {
+            if let Some(ch) = text.get(g.cluster..).and_then(|t| t.chars().next()) {
+                *glyphs.entry(ch).or_default() += 1;
             }
         }
     }

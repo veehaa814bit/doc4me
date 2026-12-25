@@ -503,7 +503,15 @@ fn merged_cell_widths_cover_the_grid_and_copied_continuations_keep_their_content
     assert_eq!(copied.rows[0].cells[0].props.vmerge, VMerge::Restart);
     assert!(cell_text(copied, 0, 0).contains("r0c0"));
     assert_eq!(table(&s).rows[1].cells[0].props.vmerge, VMerge::Continue);
-    assert!(s.run("table.splitTable", &json!({})).is_err());
+    // Splitting the table through a merged cell ends the merge on both sides and loses no text.
+    let before = s.doc.clone();
+    run(&mut s, "table.splitTable", json!({}));
+    let parts: Vec<Table> = s.doc.body.iter().filter_map(|b| b.as_table()).cloned().collect();
+    assert_eq!(parts.iter().map(|t| t.rows.len()).collect::<Vec<_>>(), [1, 2]);
+    assert!(parts.iter().flat_map(|t| &t.rows).flat_map(|r| &r.cells).all(|c| c.props.vmerge == VMerge::None));
+    assert!(cell_text(&parts[0], 0, 0).contains("r0c0"));
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!(s.doc, before);
     run(&mut s, "file.new", json!({}));
     run(&mut s, "edit.paste", json!({}));
     let d = roundtrip(&s.doc);

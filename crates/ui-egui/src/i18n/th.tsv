@@ -3503,3 +3503,24 @@ spacing	Normal	ปกติ
 	Corner Radius:	รัศมีมุม:
 	OpenDocument Text Template (*.ott)	เทมเพลตข้อความ OpenDocument (*.ott)
 	Flat OpenDocument Text (*.fodt)	ข้อความ OpenDocument แบบไฟล์ XML เดียว (*.fodt)
+	Merge cells before split	ผสานเซลล์ก่อนแยก
+	The number must be between 1 and {max}.	ตัวเลขต้องอยู่ระหว่าง 1 ถึง {max}
+	The number must be a divisor of {max}.	ตัวเลขต้องหาร {max} ลงตัว
+	Highlighter off: {error}	ปิดปากกาเน้นข้อความแล้ว: {error}
+	Word files cannot keep editable radio groups. Make a copy with the choices as locked labels? This document stays as it is; save it as ODT to keep the groups.	ไฟล์ Word เก็บกลุ่มปุ่มเลือกที่แก้ไขได้ไม่ได้ ต้องการสร้างสำเนาโดยให้ตัวเลือกเป็นข้อความที่ล็อกไว้หรือไม่ เอกสารนี้จะคงเดิม หากต้องการเก็บกลุ่มปุ่มเลือกให้บันทึกเป็น ODT
+	The document changed. Choose Export again to confirm the current document.	เอกสารมีการเปลี่ยนแปลง เลือกส่งออกอีกครั้งเพื่อยืนยันเอกสารปัจจุบัน
+	Radio choices in the Word copy are locked labels. Save as ODT to keep editable groups.	ตัวเลือกในสำเนา Word เป็นข้อความที่ล็อกไว้ บันทึกเป็น ODT เพื่อเก็บกลุ่มที่แก้ไขได้
+	The document already fits on one page.	เอกสารพอดีหนึ่งหน้าอยู่แล้ว
+	Unable to fit document to one page: content on the final page exceeds limits for aesthetic page reduction.	จัดให้พอดีหนึ่งหน้าไม่ได้: เนื้อหาในหน้าสุดท้ายมากเกินกว่าจะย่อให้ยังอ่านสวยงาม
+	Unable to fit document to one page: explicit page or section breaks prevent page reduction.	จัดให้พอดีหนึ่งหน้าไม่ได้: มีตัวแบ่งหน้าหรือตัวแบ่งส่วนอยู่
+	Unable to fit document to one page: no permitted typography adjustment could remove a page.	จัดให้พอดีหนึ่งหน้าไม่ได้: ปรับขนาดตัวอักษรและระยะห่างเท่าที่อนุญาตแล้วยังเกินหนึ่งหน้า
+	Unable to shrink document further without reducing text beyond readability limits.	ย่อเอกสารต่อไม่ได้โดยที่ตัวอักษรยังอ่านออก
+	Table size	ขนาดตาราง
+	AutoFit behavior	ลักษณะการปรับพอดีอัตโนมัติ
+	Initial column width:	ความกว้างคอลัมน์เริ่มต้น:
+	AutoFit to contents	ปรับพอดีกับเนื้อหา
+	AutoFit to window	ปรับพอดีกับหน้าต่าง
+	Separate text at	แยกข้อความที่
+	Separate text with	แยกข้อความด้วย
+	Commas	จุลภาค
+	Other:	อื่นๆ:

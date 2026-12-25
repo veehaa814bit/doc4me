@@ -2,7 +2,7 @@
 //! paragraphs and tables, apply character/paragraph formatting, copy a range to a fragment and
 //! paste a fragment.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -29,9 +29,51 @@ pub struct Fragment {
     pub styles: Option<Arc<crate::styles::StyleSheet>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub numbering: Option<Arc<crate::numbering::Numbering>>,
+    /// The open document it was copied from, as the program numbers them: 0 for a file, unknown
+    /// when `None`. Radio groups pasted into another document become groups of their own.
+    #[serde(skip)]
+    pub radio_source: Option<u64>,
 }
 
 impl Fragment {
+    /// The radio forms in these blocks and their text boxes.
+    pub fn radio_forms(&self) -> BTreeSet<u32> {
+        radio_form_ids(self.blocks.iter().chain(self.parts.values().flat_map(|part| part.blocks.iter().map(Arc::as_ref))))
+    }
+
+    /// Give every radio form a number not in `used`, so its groups don't join the ones there.
+    pub fn renumber_radio_forms(&mut self, mut used: BTreeSet<u32>) -> Result<()> {
+        let mut map = BTreeMap::new();
+        for form in self.radio_forms() {
+            // The numbers 1..=n+1 can't all be taken by n forms.
+            let id = (1..=u32::MAX).take(used.len().saturating_add(1)).find(|id| !used.contains(id));
+            let id = id.ok_or_else(|| DocError::Invalid("no free radio form number".into()))?;
+            used.insert(id);
+            map.insert(form, id);
+        }
+        if map.is_empty() {
+            return Ok(());
+        }
+        for b in self.blocks.iter_mut().chain(self.parts.values_mut().flat_map(|part| part.blocks.iter_mut().map(Arc::make_mut))) {
+            each_para_mut(b, 0, &mut |p| {
+                let mut changed = false;
+                for object in &mut p.objects {
+                    if let InlineObject::ControlStart { control } = object
+                        && let Some(radio) = &mut control.radio
+                        && let Some(&id) = map.get(&radio.form)
+                    {
+                        changed |= radio.form != id;
+                        radio.form = id;
+                    }
+                }
+                if changed {
+                    p.touch();
+                }
+            });
+        }
+        Ok(())
+    }
+
     /// Conservative retained-content estimate for bounded clipboard history. The live clipboard
     /// may hold a larger item; the history must also charge shared images and object stories.
     pub fn retained_bytes(&self, limit: usize) -> usize {
@@ -193,6 +235,31 @@ fn serialized_len<T: serde::Serialize>(v: &T) -> usize {
     }
     let mut c = Count(0);
     if serde_json::to_writer(&mut c, v).is_err() { usize::MAX } else { c.0 }
+}
+
+/// The radio forms in documents and their undo snapshots. A block shared by many snapshots is
+/// walked once.
+pub fn document_radio_forms<'a>(documents: impl Iterator<Item = &'a Document>) -> BTreeSet<u32> {
+    let mut seen = HashSet::new();
+    let stories = documents.flat_map(|doc| std::iter::once(&doc.body).chain(doc.parts.values().map(|part| &part.blocks)));
+    let blocks = stories.flatten().filter(|block| seen.insert(Arc::as_ptr(block)));
+    radio_form_ids(blocks.map(Arc::as_ref))
+}
+
+fn radio_form_ids<'a>(blocks: impl Iterator<Item = &'a Block>) -> BTreeSet<u32> {
+    let mut ids = BTreeSet::new();
+    for b in blocks {
+        each_para(b, 0, &mut |p| {
+            for object in &p.objects {
+                if let InlineObject::ControlStart { control } = object
+                    && let Some(radio) = control.radio_state()
+                {
+                    ids.insert(radio.form);
+                }
+            }
+        });
+    }
+    ids
 }
 
 /// Call `f` on every paragraph of a block, in document order, however deep its tables nest. The
@@ -630,7 +697,7 @@ impl Document {
         let parts = self.fragment_parts(&blocks);
         let media = crate::clipboard::copied_media(self, &blocks, &parts);
         let passthrough = crate::clipboard::copied_embedded(self, &blocks, &parts);
-        Fragment { blocks, parts, media, passthrough, styles: Some(self.styles.clone()), numbering: Some(self.numbering.clone()) }
+        Fragment { blocks, parts, media, passthrough, styles: Some(self.styles.clone()), numbering: Some(self.numbering.clone()), radio_source: None }
     }
 
     /// The whole body as a fragment (with its text boxes), to insert into another document.

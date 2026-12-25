@@ -1,6 +1,6 @@
 //! Table Design and Table Layout tabs.
 
-use doc4me_doc::props::{Align, Border, BorderStyle, Borders, CharProps, HeightRule, Rgb, TextDirection, VAlign};
+use doc4me_doc::props::{Align, Border, BorderStyle, Borders, HeightRule, Rgb, TextDirection, VAlign};
 use doc4me_doc::{Block, Paragraph, Path, Pos, StoryRef, Table, para_block};
 use serde_json::{Value, json};
 
@@ -935,14 +935,67 @@ fn merge(s: &mut Session, _: &Value) -> CmdResult {
     fix_caret(s, &tp, r0, c0)
 }
 
+/// The selected cells as Split Cells sees them: one (top row, grid column) per cell, a vertically
+/// merged cell once.
+fn split_targets(t: &Table, cells: &[(usize, usize)]) -> Vec<(usize, usize)> {
+    let mut v: Vec<_> = cells
+        .iter()
+        .filter(|&&(r, c)| t.rows.get(r).is_some_and(|row| c < row.cells.len()))
+        .map(|&(r, c)| (super::table_draw::vgroup(t, r, c).0, t.grid_col(r, c)))
+        .collect();
+    v.sort_unstable();
+    v.dedup();
+    v
+}
+
+/// What the Split Cells dialog starts from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SplitInfo {
+    /// The selected cells, a vertically merged cell counted once.
+    pub cells: usize,
+    /// The selected rows.
+    pub rows: usize,
+    /// The most cells selected in one row.
+    pub per_row: usize,
+    /// The rows a single selected cell covers (more than 1 when it is merged down).
+    pub height: usize,
+    /// The grid columns a single selected cell covers.
+    pub span: usize,
+}
+
+/// The selection as Split Cells sees it; none outside a table.
+pub fn split_info(s: &Session) -> Option<SplitInfo> {
+    let (tp, _, _) = cell(s).ok()?;
+    let t = s.doc.table(s.sel.focus.story, &tp)?;
+    let selected = selected_cells(s);
+    let targets = split_targets(t, &selected);
+    let mut per_row = std::collections::BTreeMap::<usize, usize>::new();
+    for (r, _) in &selected {
+        *per_row.entry(*r).or_default() += 1;
+    }
+    let (height, span) = match targets.as_slice() {
+        [(top, grid)] => t
+            .cell_at_grid(*top, *grid)
+            .map(|c| {
+                let (a, b) = super::table_draw::vgroup(t, *top, c);
+                (b.saturating_sub(a) + 1, t.rows.get(*top).and_then(|row| row.cells.get(c)).map_or(1, |c| c.span()))
+            })
+            .unwrap_or((1, 1)),
+        _ => (1, 1),
+    };
+    Some(SplitInfo { cells: targets.len().max(1), rows: per_row.len().max(1), per_row: per_row.values().copied().max().unwrap_or(1), height, span })
+}
+
 fn split_cells(s: &mut Session, v: &Value) -> CmdResult {
     let cols = p::u64(v, "columns").unwrap_or(2).clamp(1, doc4me_doc::table::MAX_COLS as u64) as usize;
     let rows = p::u64(v, "rows").unwrap_or(1).clamp(1, 63) as usize;
     let mut cells = selected_cells(s);
-    if cells.len() > 1 && p::bool(v, "mergeFirst").unwrap_or(true) {
+    // One merged cell is one cell, wherever in it the selection is: there is nothing to merge.
+    let several = split_info(s).is_some_and(|i| i.cells > 1);
+    if several && p::bool(v, "mergeFirst").unwrap_or(true) {
         let row_count = cells.iter().map(|(r, _)| *r).collect::<std::collections::BTreeSet<_>>().len();
         if rows > row_count {
-            return Err(CmdError::Params(format!("the selected cells cover only {row_count} rows")));
+            return Err(CmdError::Params(format!("The number must be between 1 and {row_count}.")));
         }
         merge(s, &json!({}))?;
         cells.clear();
@@ -952,9 +1005,8 @@ fn split_cells(s: &mut Session, v: &Value) -> CmdResult {
     if cells.is_empty() {
         cells.push((r, c));
     }
-    let mut targets: Vec<_> = cells.iter().map(|&(r, c)| (t.grid_col(r, c), super::table_draw::vgroup(t, r, c).0)).collect();
+    let mut targets: Vec<_> = split_targets(t, &cells).into_iter().map(|(top, grid)| (grid, top)).collect();
     targets.sort_unstable();
-    targets.dedup();
     if targets.len() > 1 && rows > 1 {
         return Err(CmdError::Params("choose Merge before splitting to split several cells into rows".into()));
     }
@@ -1003,8 +1055,15 @@ fn split_cell_parts(t: &mut Table, top: usize, grid: usize, cols: usize, rows: u
         bottom = top + rows - 1;
     }
     let height = bottom - top + 1;
+    if rows > height {
+        return Err(CmdError::Params(format!("the number of rows must be between 1 and {height}")));
+    }
     if !height.is_multiple_of(rows) {
-        return Err(CmdError::Params(format!("the number of rows must divide the height of the cell ({height})")));
+        return Err(CmdError::Params(format!("the number of rows must be a divisor of {height}, the height of the cell")));
+    }
+    // One cell stays as it is, merged rows included.
+    if cols == 1 && rows == 1 {
+        return Ok(());
     }
     let group_height = height / rows;
     for r in top..=bottom {
@@ -1035,14 +1094,8 @@ fn split_table(s: &mut Session, _: &Value) -> CmdResult {
     }
     let story = s.sel.focus.story;
     let t = s.doc.table_mut(story, &tp)?;
-    if t.rows.get(r).is_some_and(|row| row.cells.iter().any(|c| c.props.vmerge == doc4me_doc::props::VMerge::Continue)) {
-        return Err(CmdError::Disabled("split the vertically merged cells before splitting the table".into()));
-    }
-    let tail_rows = t.rows.split_off(r);
-    // Content controls closing after the table now close after its second part.
-    let close = std::mem::take(&mut t.controls.close);
-    let controls = doc4me_doc::ControlWrap { open: Vec::new(), close };
-    let tail = Table { props: t.props.clone(), grid: t.grid.clone(), rows: tail_rows, controls };
+    // A vertical merge or row control across the cut ends above it and starts again below.
+    let tail = t.split_off(r);
     let after = tp.with_last(tp.last() + 1);
     s.doc.insert_block(story, &after, Block::Para(Paragraph::new()))?;
     s.doc.insert_block(story, &after.with_last(after.last() + 1), Block::Table(tail))?;
@@ -1362,74 +1415,144 @@ fn sort_table(s: &mut Session, v: &Value) -> CmdResult {
     })
 }
 
+/// Table Layout › Data › Convert to Text: the selected rows, or the whole table with the caret
+/// in one cell, become paragraphs. Each row is one paragraph with its cells set apart by the
+/// separator (a tab, a comma or another character); with `paragraph` each cell paragraph
+/// stays a separate paragraph. The text keeps its formatting and objects, a table nested in a cell stays
+/// a table, and rows above and below the selected ones stay a table each.
 fn to_text(s: &mut Session, v: &Value) -> CmdResult {
     let (tp, _, _) = cell(s)?;
-    let separator = text_separator(v)?;
-    let mut encoded = [0; 4];
-    let sep: Option<&str> = if let Some(ch) = separator { Some(ch.encode_utf8(&mut encoded)) } else { None };
+    let sep = text_separator(v)?;
     let story = s.sel.focus.story;
     let mut t = s.doc.table(story, &tp).cloned().ok_or_else(|| CmdError::Failed("no table".into()))?;
-    let wrapped = |w: &doc4me_doc::ControlWrap| !w.open.is_empty() || w.close != 0;
-    if wrapped(&t.controls) || t.rows.iter().any(|r| wrapped(&r.controls) || r.cells.iter().any(|c| wrapped(&c.controls))) {
-        return Err(CmdError::Disabled("remove the enclosing content control before converting this table".into()));
-    }
+    // Several cells selected: their rows. A caret (or a selection inside one cell): every row.
     let cells = selected_cells(s);
-    let selected = cells.len() > 1 || s.selected_table_cells().is_some();
-    let first = if selected { cells.iter().map(|(r, _)| *r).min().unwrap_or(0) } else { 0 };
-    let end = if selected { cells.iter().map(|(r, _)| r + 1).max().unwrap_or(t.rows.len()) } else { t.rows.len() };
-    for boundary in [first, end] {
-        if boundary > 0 && t.rows.get(boundary).is_some_and(|r| r.cells.iter().any(|c| c.props.vmerge == doc4me_doc::props::VMerge::Continue)) {
-            return Err(CmdError::Disabled("select all rows in a vertical merge before converting them".into()));
-        }
-    }
-    let tail_rows = t.rows.split_off(end);
-    let rows = t.rows.split_off(first);
-    let mut tail = Table { props: t.props.clone(), grid: t.grid.clone(), rows: tail_rows, controls: Default::default() };
-    let mut out = Vec::new();
+    let (r0, r1) = match (cells.iter().map(|x| x.0).min(), cells.iter().map(|x| x.0).max()) {
+        (Some(a), Some(b)) if cells.len() > 1 || s.selected_table_cells().is_some() => (a, b.min(t.rows.len().saturating_sub(1))),
+        _ => (0, t.rows.len().saturating_sub(1)),
+    };
+    // `split_off` ends the vertical merges and row content controls that a cut crosses, and opens
+    // them again (without their ids) below it.
+    let mut tail = t.split_off(r1 + 1);
+    let rows = t.split_off(r0).rows;
+    t.controls.close = std::mem::take(&mut tail.controls.close);
+    let mut blocks = Vec::new();
     if !t.rows.is_empty() {
-        tail.props.float = None;
-        out.push(Block::Table(t));
+        let mut head = Table { props: t.props.clone(), grid: t.grid.clone(), rows: std::mem::take(&mut t.rows), controls: Default::default() };
+        head.controls.open = std::mem::take(&mut t.controls.open);
+        blocks.push(Block::Table(head));
     }
-    let converted = out.len();
-    for row in &rows {
-        let mut row_blocks = Vec::new();
-        for (c, cell) in row.cells.iter().enumerate() {
-            let mut blocks: Vec<Block> = cell.blocks.iter().map(|b| (**b).clone()).collect();
-            if blocks.is_empty() {
-                blocks.push(Block::Para(Paragraph::new()));
-            }
-            if c > 0
-                && let Some(sep) = sep
-            {
-                if let Some(Block::Para(left)) = row_blocks.last_mut() {
-                    left.insert_text(left.len(), sep, &CharProps::default())?;
-                    if matches!(blocks.first(), Some(Block::Para(_)))
-                        && let Block::Para(right) = blocks.remove(0)
-                    {
-                        left.append(right);
-                    }
-                } else {
-                    row_blocks.push(Block::Para(Paragraph::with_text(sep, CharProps::default())));
-                }
-            }
-            row_blocks.extend(blocks);
-        }
-        out.extend(row_blocks);
+    let text_from = blocks.len();
+    for row in rows {
+        row_to_text(row, sep, &mut blocks);
     }
-    if out.len() == converted {
-        out.push(Block::Para(Paragraph::new()));
+    // Rows without cells (only from a damaged file) still leave a paragraph in their place.
+    if blocks.len() == text_from {
+        blocks.push(Block::Para(Paragraph::new()));
     }
+    // The caret goes to the first converted paragraph (into a nested table when there is none).
+    let caret = match blocks.iter().enumerate().skip(text_from).find(|(_, b)| matches!(b, Block::Para(_))) {
+        Some((k, _)) => tp.with_last(tp.last() + k),
+        None => Path(tp.with_last(tp.last() + text_from).0.into_iter().chain([0, 0, 0]).collect()),
+    };
     if !tail.rows.is_empty() {
-        out.push(Block::Table(tail));
+        tail.controls.close = std::mem::take(&mut t.controls.close);
+        // A floating table keeps its position in the part above; the part below goes in the text
+        // flow.
+        if text_from > 0 {
+            tail.props.float = None;
+        }
+        blocks.push(Block::Table(tail));
     }
-    let blocks = s.doc.container_mut(story, &tp)?;
-    if tp.last() >= blocks.len() {
-        return Err(CmdError::Disabled("the table is gone".into()));
+    // A content control around the table keeps both ends: on the text where no table part is
+    // left to carry them.
+    let (open, close) = (std::mem::take(&mut t.controls.open), std::mem::take(&mut t.controls.close));
+    match blocks.get_mut(text_from) {
+        Some(Block::Para(p)) => {
+            for (k, mut control) in open.into_iter().enumerate() {
+                control.block = true;
+                let start = doc4me_doc::InlineObject::ControlStart { control: Box::new(control) };
+                p.insert_object(k * doc4me_doc::para::OBJ.len_utf8(), start, &Default::default())?;
+            }
+        }
+        Some(Block::Table(x)) => {
+            let inner = std::mem::replace(&mut x.controls.open, open);
+            x.controls.open.extend(inner);
+        }
+        None => {}
     }
-    blocks.splice(tp.last()..tp.last() + 1, out.into_iter().map(std::sync::Arc::new));
-    s.sel = Selection::caret(s.doc.clamp(&Pos { story, path: tp.with_last(tp.last() + converted), off: 0 }));
+    match blocks.last_mut() {
+        Some(Block::Para(p)) => {
+            // The count is read from the file; at most 1,024 ends go onto the text.
+            for _ in 0..close.min(1024) {
+                let end = p.len();
+                p.insert_object(end, doc4me_doc::InlineObject::ControlEnd, &Default::default())?;
+            }
+        }
+        Some(Block::Table(x)) => x.controls.close = x.controls.close.saturating_add(close),
+        None => {}
+    }
+    s.doc.remove_block(story, &tp)?;
+    for (k, b) in blocks.into_iter().enumerate() {
+        s.doc.insert_block(story, &tp.with_last(tp.last() + k), b)?;
+    }
+    s.sel = Selection::caret(s.doc.clamp(&Pos { story, path: caret, off: 0 }));
     s.table_selection = None;
     sel_result(s)
+}
+
+/// One row of Convert to Text as blocks: a paragraph per row (and per further paragraph in a
+/// cell) with the cells set apart by `sep`, or each cell's blocks as they are without one.
+fn row_to_text(row: doc4me_doc::Row, sep: Option<char>, out: &mut Vec<Block>) {
+    let Some(sep) = sep else {
+        for b in row.cells.into_iter().flat_map(|c| c.blocks) {
+            out.push(match std::sync::Arc::unwrap_or_clone(b) {
+                Block::Para(mut para) => {
+                    para.section = None;
+                    para.touch();
+                    Block::Para(para)
+                }
+                other => other,
+            });
+        }
+        return;
+    };
+    let mut line: Option<Paragraph> = None;
+    for (ci, cell) in row.cells.into_iter().enumerate() {
+        if ci > 0 {
+            // The separator takes no formatting from the text before it.
+            line.get_or_insert_with(Paragraph::new).append(Paragraph::with_text(sep.encode_utf8(&mut [0; 4]), Default::default()));
+        }
+        let mut first = true;
+        for b in cell.blocks {
+            match std::sync::Arc::unwrap_or_clone(b) {
+                Block::Para(mut para) => {
+                    para.section = None;
+                    match line.as_mut() {
+                        Some(p) if first => p.append(para),
+                        _ => {
+                            if let Some(done) = line.take() {
+                                out.push(Block::Para(done));
+                            }
+                            para.touch();
+                            line = Some(para);
+                        }
+                    }
+                }
+                other => {
+                    // A nested table stays a table between the row's paragraphs.
+                    if let Some(done) = line.take() {
+                        out.push(Block::Para(done));
+                    }
+                    out.push(other);
+                }
+            }
+            first = false;
+        }
+    }
+    if let Some(done) = line {
+        out.push(Block::Para(done));
+    }
 }
 
 /// `=SUM(ABOVE)`, `=SUM(LEFT)`, `=AVERAGE(ABOVE)`, `=COUNT(...)`, `=MAX`, `=MIN`, `=PRODUCT`.
@@ -1679,6 +1802,42 @@ fn text_separator(v: &Value) -> Result<Option<char>, CmdError> {
     }
 }
 
+/// The table `table.fromText` would make of the selected paragraphs, for the dialog.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TextTableShape {
+    pub rows: usize,
+    pub columns: usize,
+    /// The selection has tabs, so they are where Word offers to separate it.
+    pub tabs: bool,
+}
+
+/// The rows and columns the selected paragraphs give, separated at `sep` (`None`: only at
+/// paragraph ends), in `columns` columns or as many as the text needs. `None` when the selection
+/// can't be converted.
+pub fn text_table_shape(s: &Session, sep: Option<char>, columns: Option<usize>) -> Option<TextTableShape> {
+    let (a, b) = s.sel.ordered();
+    if a.path.parent() != b.path.parent() || a.story != b.story {
+        return None;
+    }
+    let (first, last) = (a.path.last(), b.path.last());
+    if last.saturating_sub(first) >= doc4me_doc::table::MAX_ROWS {
+        return None;
+    }
+    let mut pieces = Vec::new();
+    let mut tabs = false;
+    for i in first..=last {
+        let p = s.doc.para(a.story, &a.path.with_last(i))?;
+        tabs |= p.text.contains('\t');
+        pieces.push(sep.map_or(1, |sep| p.text.matches(sep).count() + 1));
+    }
+    let columns = columns.unwrap_or_else(|| pieces.iter().copied().max().unwrap_or(1)).clamp(1, doc4me_doc::table::MAX_COLS);
+    let rows = match sep {
+        Some(_) => pieces.iter().map(|n| n.div_ceil(columns)).fold(0usize, usize::saturating_add),
+        None => pieces.len().div_ceil(columns),
+    };
+    Some(TextTableShape { rows, columns, tabs })
+}
+
 fn from_text(s: &mut Session, v: &Value) -> CmdResult {
     let sep = text_separator(v)?;
     let (a, b) = s.sel.ordered();
@@ -1699,7 +1858,7 @@ fn from_text(s: &mut Session, v: &Value) -> CmdResult {
     }
     let max_cols = doc4me_doc::table::MAX_COLS;
     let cols = if let Some(value) = v.get("columns") {
-        value.as_u64().filter(|n| (1..=max_cols as u64).contains(n)).ok_or_else(|| CmdError::Params("columns must be 1–63".into()))? as usize
+        value.as_u64().filter(|n| *n > 0).map(|n| n.min(max_cols as u64)).ok_or_else(|| CmdError::Params("columns must be 1–63".into()))? as usize
     } else {
         sep.map_or(1, |sep| paragraphs.iter().map(|p| p.text.matches(sep).count() + 1).max().unwrap_or(1))
     };

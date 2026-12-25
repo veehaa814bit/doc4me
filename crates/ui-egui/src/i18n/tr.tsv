@@ -3522,3 +3522,24 @@ spacing	Normal	Normal
 	Corner Radius:	Corner Radius:
 	OpenDocument Text Template (*.ott)	OpenDocument Metin Şablonu (*.ott)
 	Flat OpenDocument Text (*.fodt)	Tek XML dosyalı OpenDocument Metni (*.fodt)
+	Merge cells before split	Merge cells before split
+	The number must be between 1 and {max}.	The number must be between 1 and {max}.
+	The number must be a divisor of {max}.	The number must be a divisor of {max}.
+	Highlighter off: {error}	Highlighter off: {error}
+	Word files cannot keep editable radio groups. Make a copy with the choices as locked labels? This document stays as it is; save it as ODT to keep the groups.	Word files cannot keep editable radio groups. Make a copy with the choices as locked labels? This document stays as it is; save it as ODT to keep the groups.
+	The document changed. Choose Export again to confirm the current document.	The document changed. Choose Export again to confirm the current document.
+	Radio choices in the Word copy are locked labels. Save as ODT to keep editable groups.	Radio choices in the Word copy are locked labels. Save as ODT to keep editable groups.
+	The document already fits on one page.	Belge zaten bir sayfaya sığıyor.
+	Unable to fit document to one page: content on the final page exceeds limits for aesthetic page reduction.	Belge bir sayfaya sığdırılamadı: son sayfada çok fazla içerik var.
+	Unable to fit document to one page: explicit page or section breaks prevent page reduction.	Belge bir sayfaya sığdırılamadı: sayfa veya bölüm sonları engelliyor.
+	Unable to fit document to one page: no permitted typography adjustment could remove a page.	Belge bir sayfaya sığdırılamadı: izin verilen yazı ve aralık ayarları yetmedi.
+	Unable to shrink document further without reducing text beyond readability limits.	Metin okunabilirliğini yitirmeden belge daha fazla küçültülemez.
+	Table size	Tablo boyutu
+	AutoFit behavior	Otomatik sığdırma davranışı
+	Initial column width:	İlk sütun genişliği:
+	AutoFit to contents	İçeriğe sığdır
+	AutoFit to window	Pencereye sığdır
+	Separate text at	Metni ayırma yeri
+	Separate text with	Metni ayırma işareti
+	Commas	Virgüller
+	Other:	Diğer:

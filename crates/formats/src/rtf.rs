@@ -204,6 +204,8 @@ impl Writer {
                     let a = esc(a);
                     out.push_str(&format!("{{\\*\\bkmkstart {a}}}{{\\*\\bkmkend {a}}}"));
                 }
+                Inline::TextBox(_) => {}
+                Inline::Control(c) => self.run(&c.text, &c.fmt, out),
                 Inline::Figure(_) | Inline::Equation { .. } => {}
             }
         }
@@ -1040,7 +1042,7 @@ impl Reader {
         }
         if !self.table.is_empty() {
             let rows = std::mem::take(&mut self.table);
-            self.push_block(FBlock::Table(FTable { rows, widths: Vec::new(), borderless: false }));
+            self.push_block(FBlock::Table(FTable { rows, widths: Vec::new(), borderless: false, bidi: false }));
         }
     }
 

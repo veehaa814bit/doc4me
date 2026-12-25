@@ -1727,7 +1727,7 @@ impl Exporter<'_> {
     }
 
     fn watermark(&mut self, s: &mut Surface, wm: &doc4me_doc::Watermark, w: f32, h: f32) {
-        let r = doc4me_fonts::word::resolve(&wm.font, false, false);
+        let r = doc4me_fonts::word::resolve_for_text(&wm.font, &wm.text);
         let face = r.face;
         let text: String = wm.text.chars().take(200).collect();
         let shaped = doc4me_fonts::shape(&face, &text, &[], |c| c);

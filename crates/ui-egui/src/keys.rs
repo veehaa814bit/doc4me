@@ -534,11 +534,9 @@ pub fn canvas_events(app: &mut WordApp, ctx: &egui::Context) {
                     let _ = app.run("select.floatingShapes", json!({"next": true, "back": modifiers.shift}));
                     continue;
                 }
-                if key == Key::Escape && app.canvas.highlighter {
-                    app.canvas.highlighter = false;
-                    continue;
-                }
-                if key == Key::Escape && app.session.painter.is_some() {
+                // One Escape puts down both the highlighter and the Format Painter.
+                if key == Key::Escape && (app.canvas.highlighter.is_some() || app.session.painter.is_some()) {
+                    app.canvas.highlighter = None;
                     app.session.painter = None;
                     continue;
                 }

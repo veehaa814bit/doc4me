@@ -8,6 +8,8 @@ use doc4me_doc::{Block, Pos, StoryRef};
 use serde_json::{Value, json};
 
 use super::sel_result;
+
+mod fit_page;
 use crate::{CmdError, CmdResult, CommandSpec, Selection, Session, p};
 
 /// A page's shortest and longest side (0.1 and 22 inches), as Word takes them.
@@ -39,8 +41,8 @@ pub fn specs() -> Vec<CommandSpec> {
             Ok(json!({"on": s.doc.settings.book_fold, "sheets": s.doc.settings.book_fold_sheets}))
         })
         .params(r#"{"on"?: bool, "sheets"?: 0-15 (0 = all sheets)}"#),
-        CommandSpec::new("layout.fitOnePage", "Fit One Page", "Layout › Page Setup", fit_one_page)
-            .params(r#"{"maxDeltaPt"?: points (0–10), "stepPt"?: positive points, "adjustSpacing"?: bool} — reduce the print page count by one"#),
+        CommandSpec::new("layout.fitOnePage", "Fit One Page", "Layout › Page Setup", fit_page::fit_one_page)
+            .params(r#"{"maxDeltaPt"?: 0–10 points (default 2), "stepPt"?: positive points (default: a built-in table of steps; when given, up to 20 fine steps), "adjustSpacing"?: bool (default true)} → {"before", "after": pages, "delta": points taken off, "spacing": factor} — reduce the print page count by one; refused when the last page holds more than 12 lines or is over 30% full"#),
         CommandSpec::new("layout.size", "Size", "Layout › Page Setup", size).params(r#"{"name"?: "Letter|Legal|A4|…", "width"?: pt, "height"?: pt} (each side is kept within 7.2–1584 pt, 0.1–22 in; the section keeps its orientation)"#),
         CommandSpec::new("layout.columns", "Columns", "Layout › Page Setup", columns)
             .params(
@@ -589,6 +591,10 @@ fn columns(s: &mut Session, v: &Value) -> CmdResult {
         (None, Some("right")) => vec![((tw - space) * 2.0 / 3.0, space), ((tw - space) / 3.0, 0.0)],
         _ => Vec::new(),
     };
+    // A preset on narrow text must not store columns that custom widths would refuse.
+    if widths.iter().any(|(w, _)| !w.is_finite() || *w < MIN_COLUMN_WIDTH) {
+        return Err(CmdError::Params(format!("the text ({tw:.0} pt) is too narrow for these columns: each must be at least 0.25\" wide")));
+    }
     // Equal columns keep one spacing; unequal ones remember the first gap for a later switch back.
     let space = widths.first().map(|w| w.1).unwrap_or(space);
     let cols = Columns { count: count as u32, space, separator: sep, widths };
@@ -667,6 +673,9 @@ fn section_selected_text(s: &mut Session) -> Result<(usize, usize), CmdError> {
     Ok(blocks)
 }
 
+/// The narrowest text column, 0.25 in, points.
+const MIN_COLUMN_WIDTH: f32 = 18.0;
+
 /// `[[width, space after], …]` in points: 1–12 columns, each at least 0.25", that fit the text
 /// width (`tw`).
 fn column_widths(v: &Value, tw: f32) -> Result<Vec<(f32, f32)>, CmdError> {
@@ -678,7 +687,7 @@ fn column_widths(v: &Value, tw: f32) -> Result<Vec<(f32, f32)>, CmdError> {
         let w = num(0).ok_or_else(bad)?;
         // The last column has no space after it.
         let sp = if i + 1 == a.len() { 0.0 } else { num(1).unwrap_or(0.0) };
-        if w < 18.0 || !(0.0..=300.0).contains(&sp) {
+        if w < MIN_COLUMN_WIDTH || !(0.0..=300.0).contains(&sp) {
             return Err(CmdError::Params("each column must be at least 0.25\" wide, with 0–300 pt after it".into()));
         }
         out.push((w, sp));
@@ -756,274 +765,8 @@ fn shifted_by_split(p: &Pos, at: &Pos, new: &Pos) -> Pos {
     q
 }
 
-const FIT_BUDGET_PROPERTY: &str = "Doc4Me.FitOnePageBudget.v1";
-const FIT_BASELINE_PROPERTY: &str = "Doc4Me.FitOnePageTypography.v1";
-const FIT_BASELINE_MAX_BYTES: usize = 1024 * 1024;
-
-/// Resolved typography uses the units DOCX stores, so save and reopen preserves matching.
-/// Paragraph contents identify the same formatting across a reorder without storing the text
-/// in the metadata. If document edits prevent matching, leave the corresponding budget charged.
-#[derive(Default, serde::Serialize, serde::Deserialize)]
-struct FitTypography {
-    fonts: Option<Vec<FitParagraphFont>>,
-    spacing: Option<Vec<(u64, [i32; 4])>>,
-}
-
-#[derive(PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
-struct FitParagraphFont {
-    text_key: u64,
-    sizes: Vec<(usize, [i32; 2])>,
-}
-
-impl FitTypography {
-    fn read(doc: &doc4me_doc::Document) -> Self {
-        doc.custom_prop(FIT_BASELINE_PROPERTY)
-            .filter(|value| value.len() <= FIT_BASELINE_MAX_BYTES)
-            .and_then(|value| serde_json::from_str(value).ok())
-            .unwrap_or_default()
-    }
-
-    fn collect(doc: &doc4me_doc::Document, paths: &[(StoryRef, doc4me_doc::Path)]) -> Self {
-        use doc4me_doc::props::LineSpacing;
-        use std::hash::BuildHasher;
-        let mut fonts = Vec::new();
-        let mut spacing = Vec::new();
-        let mut remaining_runs = 40_000usize;
-        let units = |n: f32, scale: f32| (n * scale).round() as i32;
-        let hash = std::hash::BuildHasherDefault::<std::hash::DefaultHasher>::default();
-        for (story, path) in paths {
-            let Some(para) = doc.para(*story, path) else { continue };
-            let text_key = hash.hash_one(&para.text);
-            let props = doc.styles.resolve_para(&para.props);
-            let (rule, line) = match props.line_spacing {
-                LineSpacing::Multiple(m) => (0, units(m, 240.0)),
-                LineSpacing::AtLeast(p) => (1, units(p, 20.0)),
-                LineSpacing::Exactly(p) => (2, units(p, 20.0)),
-            };
-            spacing.push((text_key, [units(props.space_before, 20.0), units(props.space_after, 20.0), rule, line]));
-            let mut end = 0;
-            let mut sizes: Vec<(usize, [i32; 2])> = Vec::new();
-            if let Some(remaining) = remaining_runs.checked_sub(para.runs.len() + 1) {
-                remaining_runs = remaining;
-                let style = para.props.style.as_deref();
-                let font = |c| {
-                    let resolved = doc.styles.resolve_char(style, c);
-                    [units(resolved.size, 2.0), units(resolved.size_cs, 2.0)]
-                };
-                for run in &para.runs {
-                    end += run.len;
-                    let size = font(&run.props);
-                    if let Some((prev, before)) = sizes.last_mut()
-                        && *before == size
-                    {
-                        *prev = end;
-                    } else {
-                        sizes.push((end, size));
-                    }
-                }
-                sizes.push((para.len().saturating_add(1), font(&para.mark)));
-                fonts.push(FitParagraphFont { text_key, sizes });
-            } else {
-                remaining_runs = 0;
-            }
-        }
-        fonts.sort_unstable();
-        spacing.sort_unstable();
-        Self { fonts: (remaining_runs > 0).then_some(fonts), spacing: Some(spacing) }
-    }
-
-    fn active_budget(&self, current: &Self, (delta, spacing): (f32, f32)) -> (f32, f32) {
-        let fonts_restored = self.fonts.is_some() && self.fonts == current.fonts;
-        let spacing_restored = self.spacing.is_some() && self.spacing == current.spacing;
-        (if fonts_restored { 0.0 } else { delta }, if spacing_restored { 1.0 } else { spacing })
-    }
-}
-
-fn fit_budget(doc: &doc4me_doc::Document) -> (f32, f32) {
-    doc.custom_prop(FIT_BUDGET_PROPERTY)
-        .and_then(|value| {
-            let (delta, spacing) = value.split_once(',')?;
-            let delta = delta.parse().ok()?;
-            let spacing = spacing.parse().ok()?;
-            ((0.0..=10.0).contains(&delta) && (0.90..=1.0).contains(&spacing)).then_some((delta, spacing))
-        })
-        .unwrap_or((0.0, 1.0))
-}
-
-fn fit_one_page(s: &mut Session, v: &Value) -> CmdResult {
-    use doc4me_layout::{LayoutCache, LayoutOptions, layout};
-    if s.doc.settings.protect_formatting {
-        return Err(CmdError::Disabled("Fit One Page is unavailable when formatting is restricted".into()));
-    }
-    if s.doc.settings.track_changes {
-        return Err(CmdError::Disabled("Fit One Page is unavailable while tracking changes".into()));
-    }
-    let max = p::f32(v, "maxDeltaPt").unwrap_or(2.0);
-    let step = p::f32(v, "stepPt").unwrap_or(0.5);
-    if !(0.0..=10.0).contains(&max) || !step.is_finite() || step <= 0.0 {
-        return Err(CmdError::Params("maxDeltaPt must be 0–10 and stepPt must be positive".into()));
-    }
-    let spacing = p::bool(v, "adjustSpacing").unwrap_or(true);
-    let mut paths = Vec::new();
-    for story in s.doc.counted_stories() {
-        for path in s.doc.para_paths(story) {
-            if paths.len() >= 10_000 {
-                return Err(CmdError::Failed("this document has too many paragraphs to fit in one operation".into()));
-            }
-            if story == StoryRef::Body
-                && s.doc.para(story, &path).is_some_and(|para| {
-                    para.text.contains(doc4me_doc::para::PAGE_BREAK)
-                        || s.doc.styles.resolve_para(&para.props).page_break_before
-                        || para.section.as_ref().is_some_and(|section| section.start != SectionStart::Continuous)
-                })
-            {
-                return Err(CmdError::Failed("explicit page or section breaks prevent fitting".into()));
-            }
-            paths.push((story, path));
-        }
-    }
-    let pages = s.export_layout().pages.len();
-    if pages <= 1 {
-        return Err(CmdError::Failed("the document already fits on one page".into()));
-    }
-    let options = LayoutOptions::default();
-    let mut candidates = Vec::new();
-    if spacing {
-        candidates.extend([(0.0, 0.94), (0.0, 0.90)]);
-    }
-    let steps = (max / step).floor().min(24.0) as u32;
-    let fine = (1..=steps).map(|n| n as f32 * step);
-    let coarse_start = if max / step > 24.0 { ((steps as f32 * step * 2.0).floor() as u32) + 1 } else { 21 };
-    let coarse = (coarse_start..=(max * 2.0).floor() as u32).map(|n| n as f32 * 0.5);
-    for delta in fine.chain(coarse).filter(|d| *d <= max) {
-        candidates.push((delta, 1.0));
-        if spacing {
-            candidates.push((delta, 0.90));
-        }
-    }
-    let mut baseline = FitTypography::read(&s.doc);
-    let current = FitTypography::collect(&s.doc, &paths);
-    let (previous_delta, previous_spacing) = baseline.active_budget(&current, fit_budget(&s.doc));
-    if previous_delta == 0.0 {
-        baseline.fonts = current.fonts;
-    }
-    if previous_spacing == 1.0 {
-        baseline.spacing = current.spacing;
-    }
-    for (delta, factor) in candidates {
-        if (delta > 0.0 && previous_delta > 0.0 && previous_delta + delta > 1.0)
-            || (factor < 1.0 && previous_spacing < 1.0 && previous_spacing * factor < 0.94)
-        {
-            continue;
-        }
-        let mut candidate = s.doc.clone();
-        let scale = |size: f32| (size - delta).max(size.min(8.5));
-        if delta > 0.0 {
-            super::design::scale_style_fonts(&mut candidate, scale);
-        }
-        if factor < 1.0 {
-            let styles = std::sync::Arc::make_mut(&mut candidate.styles);
-            shrink_spacing(&mut styles.default_para, factor);
-            for style in &mut styles.styles {
-                shrink_spacing(&mut style.para, factor);
-            }
-        }
-        for (story, path) in &paths {
-            let para = candidate.para_mut(*story, path)?;
-            if delta > 0.0 {
-                for props in para.runs.iter_mut().map(|run| &mut run.props).chain(std::iter::once(&mut para.mark)) {
-                    if props.vert_align.is_none() {
-                        props.size = props.size.map(scale);
-                        props.size_cs = props.size_cs.map(scale);
-                    }
-                }
-            }
-            shrink_spacing(&mut para.props, factor);
-            para.touch();
-        }
-        let after = layout(&candidate, &mut LayoutCache::new(), &options).pages.len();
-        if after == pages - 1 {
-            candidate.set_custom_prop(FIT_BUDGET_PROPERTY, &format!("{},{}", previous_delta + delta, previous_spacing * factor));
-            if let Ok(value) = serde_json::to_string(&baseline) {
-                candidate.set_custom_prop(FIT_BASELINE_PROPERTY, if value.len() <= FIT_BASELINE_MAX_BYTES { &value } else { "{}" });
-            }
-            s.doc = candidate;
-            return Ok(json!({"before": pages, "after": after, "delta": delta, "spacing": factor}));
-        }
-    }
-    Err(CmdError::Failed("the document does not fit on one fewer page within the formatting limits".into()))
-}
-
-fn shrink_spacing(props: &mut doc4me_doc::props::ParaProps, factor: f32) {
-    use doc4me_doc::props::LineSpacing;
-    if factor >= 1.0 {
-        return;
-    }
-    props.space_before = props.space_before.map(|pts| pts * factor);
-    props.space_after = props.space_after.map(|pts| pts * factor);
-    if let Some(LineSpacing::Multiple(multiple)) = props.line_spacing {
-        props.line_spacing = Some(LineSpacing::Multiple((multiple * factor).max(multiple.min(0.94))));
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn fit_budget_follows_undo_redo_and_the_saved_document() {
-        let mut doc = doc4me_doc::Document::from_text(&"A line of text\n".repeat(16));
-        let (mut too_short, mut fits) = (220.0, 720.0);
-        for _ in 0..12 {
-            let height = (too_short + fits) / 2.0;
-            doc.last_section.page_h = height;
-            if Session::new(doc.clone()).export_layout().pages.len() == 1 {
-                fits = height;
-            } else {
-                too_short = height;
-            }
-        }
-        doc.last_section.page_h = too_short;
-        let mut session = Session::new(doc);
-        let result = session.run("layout.fitOnePage", &json!({})).unwrap();
-        assert_eq!(result["after"], 1);
-        let budget = fit_budget(&session.doc);
-        assert_ne!(budget, (0.0, 1.0));
-        assert!(session.undo());
-        assert_eq!(fit_budget(&session.doc), (0.0, 1.0));
-        assert!(session.redo());
-        assert_eq!(fit_budget(&session.doc), budget);
-        let bytes = doc4me_docx::write(&session.doc).unwrap();
-        session.set_document(doc4me_docx::read(&bytes).unwrap());
-        assert_eq!(fit_budget(&session.doc), budget);
-        session.set_document(doc4me_doc::Document::new());
-        assert_eq!(fit_budget(&session.doc), (0.0, 1.0));
-        session.doc.set_custom_prop(FIT_BUDGET_PROPERTY, "NaN,0");
-        assert_eq!(fit_budget(&session.doc), (0.0, 1.0));
-    }
-
-    #[test]
-    fn fit_budget_restores_font_and_spacing_independently_after_reopen_and_reorder() {
-        let mut doc = doc4me_doc::Document::from_text("First\nSecond");
-        let paths: Vec<_> = doc.para_paths(StoryRef::Body).into_iter().map(|path| (StoryRef::Body, path)).collect();
-        let original_styles = doc.styles.clone();
-        let baseline = FitTypography::collect(&doc, &paths);
-        doc.set_custom_prop(FIT_BASELINE_PROPERTY, &serde_json::to_string(&baseline).unwrap());
-        doc.set_custom_prop(FIT_BUDGET_PROPERTY, "1,0.94");
-        super::super::design::scale_style_fonts(&mut doc, |n| n - 1.0);
-        std::sync::Arc::make_mut(&mut doc.styles).default_para.line_spacing = Some(doc4me_doc::props::LineSpacing::Multiple(0.94));
-        doc.body.swap(0, 1);
-        let doc = doc4me_docx::read(&doc4me_docx::write(&doc).unwrap()).unwrap();
-        let active = |doc: &doc4me_doc::Document| FitTypography::read(doc).active_budget(&FitTypography::collect(doc, &paths), fit_budget(doc));
-        assert_eq!(active(&doc), (1.0, 0.94));
-        let mut fonts = doc.clone();
-        let reduced_spacing = fonts.styles.default_para.line_spacing;
-        fonts.styles = original_styles.clone();
-        std::sync::Arc::make_mut(&mut fonts.styles).default_para.line_spacing = reduced_spacing;
-        assert_eq!(active(&fonts), (0.0, 0.94));
-        let mut spacing = doc;
-        std::sync::Arc::make_mut(&mut spacing.styles).default_para.line_spacing = original_styles.default_para.line_spacing;
-        assert_eq!(active(&spacing), (1.0, 1.0));
-    }
-
     use super::*;
 
     fn doc() -> Session {

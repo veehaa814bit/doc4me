@@ -18,11 +18,24 @@ const MAX_FRAMED: usize = 400;
 #[derive(Default)]
 pub struct ControlUi {
     /// Clickable check boxes shown this frame: (screen rect, where the content starts).
-    checks: Vec<(Rect, Pos)>,
+    checks: Vec<Check>,
     /// The list/calendar button of the control the caret is in.
     button: Option<(Rect, Pos)>,
     /// The open list or calendar.
     popup: Option<Popup>,
+}
+
+/// A check box or radio choice shown this frame.
+#[derive(Clone)]
+struct Check {
+    rect: Rect,
+    /// Where its content starts.
+    at: Pos,
+    /// Its name for assistive technology.
+    label: String,
+    radio: bool,
+    checked: bool,
+    locked: bool,
 }
 
 struct Popup {
@@ -72,9 +85,17 @@ pub fn paint(app: &mut WordApp, painter: &egui::Painter, t: &Tokens, layout: &Do
     };
     // Check boxes are clickable wherever they are, framed or not.
     let all = if app.session.view.design_mode { shown.clone() } else { app.session.doc.control_ranges(story) };
-    for r in all.iter().filter(|r| matches!(r.control.kind, ControlKind::CheckBox { .. })).take(MAX_FRAMED) {
-        if let Some(f) = frames(app, layout, rects, scale, r).first() {
-            app.controls.checks.push((*f, r.content_start()));
+    let mut found = 0;
+    for r in &all {
+        let ControlKind::CheckBox { checked, .. } = r.control.kind else { continue };
+        found += 1;
+        if found > MAX_FRAMED {
+            break;
+        }
+        if let Some(rect) = frames(app, layout, rects, scale, r).first().copied() {
+            let label = if r.control.title.is_empty() { tl!("Check box").to_string() } else { r.control.title.clone() };
+            let radio = r.control.radio_state().is_some();
+            app.controls.checks.push(Check { rect, at: r.content_start(), label, radio, checked, locked: !r.control.lock.can_edit() });
         }
     }
     shown.sort_by_key(|r| r.depth);
@@ -121,6 +142,10 @@ pub fn paint(app: &mut WordApp, painter: &egui::Painter, t: &Tokens, layout: &Do
 
 /// After the canvas handled the pointer: a click ticks a check box or opens a list/calendar.
 pub fn clicks(app: &mut WordApp, resp: &egui::Response) {
+    if let Some(at) = access(&app.controls.checks, resp) {
+        toggle(app, &at);
+        return;
+    }
     if !resp.clicked() {
         return;
     }
@@ -133,10 +158,42 @@ pub fn clicks(app: &mut WordApp, resp: &egui::Response) {
         app.controls.popup = if app.controls.popup.is_some() { None } else { Some(Popup { at, anchor: b, month }) };
         return;
     }
-    if let Some((_, at)) = app.controls.checks.iter().find(|(r, _)| r.contains(p)).cloned() {
-        let at = serde_json::to_value(&at).unwrap_or_default();
-        let _ = app.run("developer.toggleCheckBox", json!({"at": at}));
+    if let Some(at) = app.controls.checks.iter().find(|c| c.rect.contains(p)).map(|c| c.at.clone()) {
+        toggle(app, &at);
     }
+}
+
+fn toggle(app: &mut WordApp, at: &Pos) {
+    let at = serde_json::to_value(at).unwrap_or_default();
+    let _ = app.run("developer.toggleCheckBox", json!({"at": at}));
+}
+
+/// Tells assistive technology about the check boxes and radio choices on the page; returns the
+/// one it asked to press.
+fn access(checks: &[Check], resp: &egui::Response) -> Option<Pos> {
+    use egui::accesskit::{Action, Rect as Bounds, Role, Toggled};
+    let mut pressed = None;
+    for (i, c) in checks.iter().enumerate() {
+        let id = resp.id.with(("content_check", i));
+        let node = resp.ctx.accesskit_node_builder(id, |n| {
+            n.set_role(if c.radio { Role::RadioButton } else { Role::CheckBox });
+            n.set_label(c.label.as_str());
+            n.set_toggled(if c.checked { Toggled::True } else { Toggled::False });
+            let r = c.rect;
+            n.set_bounds(Bounds { x0: r.min.x.into(), y0: r.min.y.into(), x1: r.max.x.into(), y1: r.max.y.into() });
+            if c.locked {
+                n.set_disabled();
+            } else {
+                n.add_action(Action::Click);
+            }
+        });
+        // Without a listener there is nothing to tell.
+        node?;
+        if !c.locked && resp.ctx.input(|input| input.has_accesskit_action_request(id, Action::Click)) {
+            pressed = Some(c.at.clone());
+        }
+    }
+    pressed
 }
 
 fn date_of(app: &WordApp, at: &Pos) -> Option<(i64, u32, u32)> {
@@ -241,4 +298,63 @@ fn calendar(ui: &mut Ui, t: &Tokens, month: &mut (i64, u32)) -> Option<u32> {
         }
     });
     picked
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::accesskit::{Role, Toggled};
+    use egui_kittest::kittest::{NodeT, Queryable};
+
+    /// A click, from the pointer or a screen reader, selects a radio choice of an imported form
+    /// in one undo step; its label shows beside it.
+    #[test]
+    fn pointer_and_screen_reader_clicks_select_a_radio_choice() {
+        let input = br#"<office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+            xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:form="urn:oasis:names:tc:opendocument:xmlns:form:1.0"
+            xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0"
+            office:mimetype="application/vnd.oasis.opendocument.text" office:version="1.3">
+            <office:body><office:text><office:forms><form:form form:name="Form">
+                <form:radio form:id="north" form:name="Direction" form:label="North" form:selected="true" form:current-selected="false"/>
+                <form:radio form:id="south" form:name="Direction" form:label="South" form:selected="false" form:current-selected="true"/>
+            </form:form></office:forms><text:p><draw:control text:anchor-type="as-char" draw:control="north"/></text:p>
+            <text:p><draw:control text:anchor-type="as-char" draw:control="south"/></text:p></office:text></office:body></office:document>"#;
+        let document = doc4me_engine::io::open_bytes("choices.fodt", input).unwrap();
+        let app = WordApp::new(doc4me_engine::Session::new(document), Default::default());
+        let mut h = egui_kittest::Harness::builder().with_size(vec2(1440.0, 900.0)).build_ui_state(
+            |ui, app: &mut WordApp| {
+                let ctx = ui.ctx().clone();
+                app.logic(&ctx);
+                app.ui(ui);
+            },
+            app,
+        );
+        h.run_steps(6);
+        let check = |h: &egui_kittest::Harness<'_, WordApp>, selected: &str| {
+            let node = h.get_by_role_and_label(Role::RadioButton, selected);
+            assert_eq!(node.accesskit_node().toggled(), Some(Toggled::True));
+            let ranges = h.state().session.doc.control_ranges(doc4me_doc::StoryRef::Body);
+            let on: Vec<_> = ranges.iter().filter(|r| matches!(r.control.kind, ControlKind::CheckBox { checked: true, .. })).collect();
+            assert_eq!(on.iter().map(|r| r.control.title.as_str()).collect::<Vec<_>>(), [selected]);
+        };
+        check(&h, "South");
+        let depth = h.state().session.undo_depth();
+        let north = h.get_by_role_and_label(Role::RadioButton, "North").rect().center();
+        h.event(egui::Event::PointerMoved(north));
+        h.step();
+        for pressed in [true, false] {
+            h.event(egui::Event::PointerButton { pos: north, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() });
+            h.step();
+        }
+        h.run_steps(3);
+        check(&h, "North");
+        assert_eq!(h.state().session.undo_depth(), depth + 1);
+        h.state_mut().run("edit.undo", json!({})).unwrap();
+        h.run_steps(3);
+        check(&h, "South");
+        h.get_by_role_and_label(Role::RadioButton, "North").click_accesskit();
+        h.run_steps(3);
+        check(&h, "North");
+        assert_eq!(h.state().session.undo_depth(), depth + 1);
+    }
 }

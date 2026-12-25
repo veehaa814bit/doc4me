@@ -697,6 +697,45 @@ mod tests {
         assert!(MAC_CONTENT_LEFT <= f32::from(i8::MAX));
     }
 
+    /// The status bar shows the zoom the Zoom dialog or a View command set, without another event.
+    #[test]
+    fn the_status_bar_follows_a_zoom_command() {
+        let app = WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::from_text("Text")), crate::Services::default());
+        let mut h = egui_kittest::Harness::builder().with_size(vec2(1440.0, 900.0)).build_ui_state(
+            |ui, app: &mut WordApp| {
+                let ctx = ui.ctx().clone();
+                app.logic(&ctx);
+                app.ui(ui);
+            },
+            app,
+        );
+        h.run_steps(4);
+        for (value, shown) in [(150.0, "150%"), (70.0, "70%")] {
+            h.state_mut().run("view.zoom", json!({"value": value})).unwrap();
+            // The page asks for the frame in which the bar catches up.
+            h.step();
+            let delay = h.output().viewport_output.get(&egui::ViewportId::ROOT).map(|v| v.repaint_delay);
+            assert_eq!(delay, Some(std::time::Duration::ZERO));
+            h.step();
+            let z = h.state().canvas.scale / crate::canvas::PX_PER_PT * 100.0;
+            assert_eq!(format!("{}%", z.round()), shown);
+            assert!(painted_text(&h).iter().any(|t| t == shown), "{shown}: {:?}", painted_text(&h));
+        }
+    }
+
+    fn painted_text(h: &egui_kittest::Harness<'_, WordApp>) -> Vec<String> {
+        fn walk(shape: &egui::Shape, out: &mut Vec<String>) {
+            match shape {
+                egui::Shape::Text(t) => out.push(t.galley.text().to_string()),
+                egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        h.output().shapes.iter().for_each(|s| walk(&s.shape, &mut out));
+        out
+    }
+
     /// The zoom slider's rail took the input fill, the status bar's own colour in the dark
     /// theme, so only its knob showed.
     #[test]

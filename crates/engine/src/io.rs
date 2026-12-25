@@ -37,7 +37,7 @@ pub const SAVE_EXTS: &[&str] =
 
 /// The extension of a file name or path, lower-case; empty when the file name has none (a dot
 /// in a folder name doesn't count).
-fn ext_of(name: &str) -> String {
+pub(crate) fn ext_of(name: &str) -> String {
     let file = name.rsplit(['/', '\\']).next().unwrap_or(name);
     file.rsplit_once('.').map(|(_, ext)| ext.to_ascii_lowercase()).unwrap_or_default()
 }
@@ -59,6 +59,8 @@ pub struct ExportOptions {
     /// An .xml file is written as a Word 2003 XML Document rather than a Word XML Document
     /// (Flat OPC).
     pub word2003: bool,
+    /// Radio groups become locked text (for a Word copy the user agreed to).
+    pub flatten_radio_controls: bool,
 }
 
 /// A document password: wiped from memory when dropped, never printed (`Debug` shows `***`).
@@ -288,6 +290,11 @@ pub fn save_bytes(name: &str, doc: &Document) -> Result<Vec<u8>, String> {
 /// [`save_bytes`] with export options (Print Markup).
 pub fn save_bytes_opts(name: &str, doc: &Document, opts: &ExportOptions) -> Result<Vec<u8>, String> {
     let ext = ext_of(name);
+    if opts.flatten_radio_controls && is_word_package(&ext) && doc.has_radio_controls() {
+        let mut flat = doc.clone();
+        flat.flatten_radio_controls();
+        return save_bytes_opts(name, &flat, &ExportOptions { flatten_radio_controls: false, ..*opts });
+    }
     match ext.as_str() {
         // List paragraphs get their label and a tab, as in Word's plain-text save.
         "txt" | "text" => {

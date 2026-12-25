@@ -10,10 +10,12 @@
 mod chart_spec;
 mod crypt;
 mod custom;
+mod fit;
 mod flat;
 mod form;
 pub mod glossary;
 mod package;
+mod radio;
 mod read;
 mod smart_art;
 mod units;

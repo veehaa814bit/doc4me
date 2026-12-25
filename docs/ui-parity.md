@@ -1,6 +1,6 @@
 # UI parity with Microsoft Word
 
-> **Last reviewed:** 2026-12-23 · **Last updated:** 2026-12-23 · **Change:** Added highlighter, document Quick Parts, and additional window controls.
+> **Last reviewed:** 2026-12-25 · **Last updated:** 2026-12-25 · **Change:** Added radio groups and the table conversion dialogs.
 
 The Ribbon's text highlighter applies the selected color to successive text drags. Quick Parts can save building blocks in the document. Print Preview exposes page navigation and zoom to connected commands. Recovery backs up active work and asks for confirmation before reclaiming older generations. [WordCraft comparison](gaps.md).
 
@@ -54,6 +54,7 @@ own (`AGENTS.md`: no Microsoft iconography, ever).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-25 | minor | Radio groups, Convert Text to Table and Convert to Text dialogs; typing goes on in the document after a click on a Ribbon tab. |
 | 2026-12-23 | minor | Documented the text highlighter, document Quick Parts, Print Preview commands and recovery confirmation. |
 | 2026-12-22 | minor | Documented Save Changes coverage, view settings, canvas member editing and per-node SmartArt colors. |
 | 2026-12-18 | minor | Web shell adds a persistent hide/show control for the legal footer; the browser Open page no longer exposes the removed cloud provider. Desktop controls remain available. |

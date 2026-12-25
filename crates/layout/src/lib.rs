@@ -379,6 +379,24 @@ impl Placed {
         Some(turn_rect(*turn, *x, *y, Rect::new(0.0, 0.0, len, last.top + last.height - first.top)))
     }
 
+    /// The item's top and bottom on the page. Items side by side report overlapping extents.
+    pub fn vertical_span(&self) -> (f32, f32) {
+        if let Some(r) = self.turned_bounds() {
+            return (r.y, r.y + r.h);
+        }
+        match self {
+            Placed::Lines { para, l0, l1, y, .. } => (*y, item_bottom(*y, para, *l0, *l1).unwrap_or(*y)),
+            Placed::Fill { rect, .. }
+            | Placed::Image { rect, .. }
+            | Placed::Shape { rect, .. }
+            | Placed::Graphic { rect, .. }
+            | Placed::Clip { rect, .. }
+            | Placed::Cell { rect, .. }
+            | Placed::Object { rect, .. } => (rect.y, rect.y + rect.h),
+            Placed::Rule { y0, y1, .. } => (y0.min(*y1), y0.max(*y1)),
+        }
+    }
+
     /// Move an item laid out in a turned frame (a table cell's text running `turn`) onto the
     /// page, the frame's origin landing on page point (`x`, `y`).
     fn turn(&mut self, turn: TextDirection, x: f32, y: f32) {
@@ -732,7 +750,8 @@ struct Ctx<'a> {
     /// Section/header selection and header wrap areas, shared by all body paragraphs on a page.
     sections: Vec<(usize, &'a SectionProps)>,
     heads: Vec<HeaderSet>,
-    header_wraps: HashMap<(usize, u32, bool), Arc<Vec<WrapArea>>>,
+    feet: Vec<HeaderSet>,
+    page_wraps: HashMap<(usize, u32, bool), Arc<PageWraps>>,
 }
 
 impl Ctx<'_> {
@@ -1012,6 +1031,70 @@ fn layout_box(
     layout_blocks(ctx, story, blocks, prefix, 0..blocks.len(), width, table, depth, frame, frames)
 }
 
+/// Whether `story` is a header in a document of Word 2010's layout or older (compatibility mode
+/// below 15), whose text keeps its place beside the header's own floating objects.
+fn is_legacy_header(ctx: &Ctx, story: StoryRef) -> bool {
+    ctx.doc.settings.compat_mode < doc4me_doc::COMPAT_MODE_CURRENT
+        && matches!(story, StoryRef::Part(id) if ctx.doc.parts.get(&id).is_some_and(|p| p.kind == doc4me_doc::PartKind::Header))
+}
+
+fn is_footer(ctx: &Ctx, story: StoryRef) -> bool {
+    matches!(story, StoryRef::Part(id) if ctx.doc.parts.get(&id).is_some_and(|p| p.kind == doc4me_doc::PartKind::Footer))
+}
+
+/// Whether `story` is a footer in a document of Word 2007 to Word 2010's layout (compatibility
+/// modes 12 to 14), whose text keeps its place beside the footer's own floating objects.
+/// Word 2003's layout (mode 11) places them otherwise, not modelled here.
+fn is_legacy_footer(ctx: &Ctx, story: StoryRef) -> bool {
+    matches!(ctx.doc.settings.compat_mode, 12..=14) && is_footer(ctx, story)
+}
+
+/// How far a top and bottom object at `r` in such a footer, with its distance above, reaches
+/// above the footer's text (whose top is 0); zero for one starting lower, which takes no room.
+fn legacy_footer_reach_of(float: &doc4me_doc::para::Float, r: Rect) -> f32 {
+    let above = if float.dist_top.is_finite() { float.dist_top.clamp(0.0, 1584.0) } else { 0.0 };
+    let top = r.y;
+    if float.wrap == Wrap::TopAndBottom && top < 0.0 { (above - top).max(0.0) } else { 0.0 }
+}
+
+/// Whether an object wrapped `wrap` leaves a legacy header's or footer's own text in place:
+/// Square and Top and Bottom ones in every legacy mode (`legacy`), Tight and Through ones in the
+/// mode measured for them (`contours`, mode 14).
+fn keeps_legacy_text(legacy: bool, contours: bool, wrap: Wrap) -> bool {
+    (legacy && matches!(wrap, Wrap::TopAndBottom | Wrap::Square)) || (contours && matches!(wrap, Wrap::Tight | Wrap::Through))
+}
+
+/// Place an object of a legacy footer set at `r`: placed on the page (`frame`), one reaching past
+/// its bottom edge is moved up to end there (the box ends the footer distance above it). Returns
+/// how far it reaches above the footer's text, measured where it was set.
+fn place_legacy_footer_object(frame: Option<PageFrame>, float: &doc4me_doc::para::Float, r: &mut Rect) -> f32 {
+    let reach = legacy_footer_reach_of(float, *r);
+    if let Some(frame) = frame {
+        let page_bottom = frame.sect.page_h - frame.origin.1;
+        if r.bottom() > page_bottom {
+            r.y = page_bottom - r.h;
+        }
+    }
+    reach
+}
+
+/// Where a top and bottom object at `r` starts and ends for such a header.
+/// The distance below it counts (Word: 14.4 pt more for 14.4 pt); the one above neither moves it
+/// nor makes the header taller.
+fn legacy_reach_of(float: &doc4me_doc::para::Float, r: Rect) -> Option<(f32, f32)> {
+    let below = if float.dist_bottom.is_finite() { float.dist_bottom.clamp(0.0, 1584.0) } else { 0.0 };
+    let bounds = r;
+    (float.wrap == Wrap::TopAndBottom).then_some((bounds.y, bounds.bottom() + below))
+}
+
+/// The bottom of the lowest top and bottom object (`reach`) that starts above `text_bottom`, the
+/// end of the header's text with the space after its last paragraph (Word counts an object
+/// starting in it). Word also counts one starting a little further down (about 25 pt below one
+/// line of text), not modelled here. Zero when there is none.
+fn legacy_header_reach(text_bottom: f32, reach: &[(f32, f32)]) -> f32 {
+    reach.iter().filter(|(top, _)| *top < text_bottom).map(|(_, bottom)| *bottom).fold(0.0, f32::max)
+}
+
 /// [`layout_box`] for `blocks[range]` (paths still count from the start of `blocks`); `frames`:
 /// paragraphs in a text frame stand at the frame's position, out of the flow.
 #[allow(clippy::too_many_arguments)]
@@ -1036,8 +1119,20 @@ fn layout_blocks(
     let mut excl: Vec<WrapArea> = Vec::new();
     // Areas of the box's floating tables, which other floating tables may have to avoid.
     let mut float_tables: Vec<Rect> = Vec::new();
+    let mut page_tables: Vec<Rect> = Vec::new();
     // Where the box's floating objects that text wraps around end (in a table cell).
     let mut objects_bottom = 0.0f32;
+    // A header or footer of Word 2010's layout or older: its text keeps its place beside its own
+    // floating objects. In a header only a top and bottom object reaching down from the text
+    // takes room below; in a footer only one starting above the text takes room above. Contour
+    // wraps were measured in mode 14; earlier modes keep the rule they had.
+    let mode_14 = ctx.doc.settings.compat_mode == 14;
+    let (legacy_header, legacy_footer) =
+        if table.is_none() && depth == 0 { (is_legacy_header(ctx, story), is_legacy_footer(ctx, story)) } else { (false, false) };
+    let mut legacy_reach: Vec<(f32, f32)> = Vec::new();
+    let mut reach_above = 0.0f32;
+    // Areas that don't move the box's own text but still keep the body's text clear.
+    let mut own_wraps: Vec<WrapArea> = Vec::new();
     let mut y = 0.0f32;
     let mut prev_after = 0.0f32;
     // Where the last paragraph's lines ended, for the gap a border box runs through.
@@ -1142,7 +1237,14 @@ fn layout_blocks(
                     if table.is_some() && area.is_some() && (matches!(float.v_rel, Anchor::Paragraph | Anchor::Line) || in_cell_from_margin) {
                         objects_bottom = objects_bottom.max(r.bottom());
                     }
-                    excl.extend(area);
+                    if keeps_legacy_text(legacy_header, legacy_header && mode_14, float.wrap) {
+                        legacy_reach.extend(legacy_reach_of(float, r));
+                        own_wraps.extend(area);
+                    } else if keeps_legacy_text(legacy_footer, legacy_footer && mode_14, float.wrap) {
+                        reach_above = reach_above.max(place_legacy_footer_object(frame, float, &mut r));
+                    } else {
+                        excl.extend(area);
+                    }
                     floats.insert(oi, r);
                 }
                 let rel = rel_exclusions(&excl, 0.0, y + bx.top);
@@ -1192,8 +1294,16 @@ fn layout_blocks(
                     Some(f) => {
                         let legacy = if ctx.doc.settings.compat_mode < 15 { table::first_cell_left_margin(ctx, t) } else { 0.0 };
                         let (r, area) = box_float_table_rect(frame, width, y, &tl, &f, legacy, &float_tables);
-                        excl.push((area, false, None, WrapText::BothSides));
-                        float_tables.push(area);
+                        // A footer measured for its height has no page yet, so a table placed from
+                        // the page isn't beside its text: it makes the footer no taller.
+                        let from_page = matches!(f.v_rel, Anchor::Page | Anchor::Margin);
+                        if frame.is_some() || !from_page || table.is_some() || !is_footer(ctx, story) {
+                            excl.push((area, false, None, WrapText::BothSides));
+                            float_tables.push(area);
+                        }
+                        if frame.is_some() && from_page {
+                            page_tables.push(area);
+                        }
                         (r.x, r.y)
                     }
                     // A table in the text flow starts below the floating objects in its way,
@@ -1222,9 +1332,11 @@ fn layout_blocks(
             }
         }
     }
+    y = y.max(legacy_header_reach(y, &legacy_reach));
+    excl.extend(own_wraps);
     let floats_bottom = float_tables.iter().map(|r| r.bottom()).fold(objects_bottom, f32::max);
     ctx.hide_deleted = outer_hide;
-    BoxLayout { items: stack_objects(items, layers), height: y.max(0.0), floats_bottom, wraps: excl }
+    BoxLayout { items: stack_objects(items, layers), height: y.max(0.0), reach_above, floats_bottom, wraps: excl, page_tables }
 }
 
 /// A laid-out box: items relative to its top-left, the height of its text flow, and where its
@@ -1232,8 +1344,21 @@ fn layout_blocks(
 struct BoxLayout {
     items: Vec<Placed>,
     height: f32,
+    /// How far a legacy footer's top and bottom object set above its text reaches over the box's
+    /// top and takes room there. The text stays where `height` puts it.
+    reach_above: f32,
     floats_bottom: f32,
     wraps: Vec<WrapArea>,
+    /// The areas of its floating tables placed from the page or its margins.
+    page_tables: Vec<Rect>,
+}
+
+/// What a page's header and footer keep clear of the body's text, in page coordinates.
+#[derive(Default)]
+struct PageWraps {
+    areas: Vec<WrapArea>,
+    /// The floating tables among them, which a body table that may not overlap keeps clear of.
+    tables: Vec<Rect>,
 }
 
 /// Where floating table `tl` goes in a box `width` wide whose next paragraph starts at `y`, and
@@ -2303,13 +2428,15 @@ fn layout_pass(
         track_totals: true,
         sections: sections.clone(),
         heads: Vec::new(),
-        header_wraps: HashMap::new(),
+        feet: Vec::new(),
+        page_wraps: HashMap::new(),
         cell_end: None,
         float_drops: Vec::new(),
         cell_neighbours: None,
     };
     let (all_heads, all_feet) = (linked_all(&sections, |s| s.headers), linked_all(&sections, |s| s.footers));
     ctx.heads = all_heads.clone();
+    ctx.feet = all_feet.clone();
     let web = matches!(opts.view, ViewMode::Web | ViewMode::Draft | ViewMode::Outline);
     let read = opts.view == ViewMode::Read;
     let reflow = web || read;
@@ -2955,68 +3082,101 @@ fn foot_top_for(ctx: &mut Ctx, sect: &SectionProps, footer: Option<u32>) -> f32 
                 .then(|| ctx.resolved(blank).space_before.max(0.0) / 4.0)
         })
         .unwrap_or(0.0);
-    sect.page_h - sect.footer - (bl.height - trailing - frame_padding).max(wraps_bottom.min(sect.page_h))
+    sect.page_h
+        - sect.footer
+        - (bl.height - trailing - frame_padding).max(wraps_bottom.min(sect.page_h)).max(if bl.reach_above > 0.0 {
+            bl.height + bl.reach_above
+        } else {
+            0.0
+        })
 }
 
-/// Wrapping drawings in a header also keep the body clear of their contour. Keep the layout
-/// once per page, without advancing the body's lists, equation numbers or text-box budget.
-fn header_wrap_areas(ctx: &mut Ctx, pb: &PageBuilder) -> Arc<Vec<WrapArea>> {
+/// Wrapping drawings and tables in a header also keep the body clear of their contour, and so do
+/// a footer's floating tables placed from the page. Keep the layout once per page, without
+/// advancing the body's lists, equation numbers or text-box budget.
+fn page_wraps(ctx: &mut Ctx, pb: &PageBuilder) -> Arc<PageWraps> {
     if pb.web || ctx.opts.view == ViewMode::Read {
         return Arc::default();
     }
     let Some(page) = pb.pages.last() else { return Arc::default() };
     let first = pb.pages.iter().rev().nth(1).is_none_or(|prev| prev.section != page.section) && starts_its_own_page(&ctx.sections, page.section);
     let key = (page.section, page.number, first);
-    if let Some(areas) = ctx.header_wraps.get(&key) {
-        return areas.clone();
+    if let Some(wraps) = ctx.page_wraps.get(&key) {
+        return wraps.clone();
     }
     let Some((_, sect)) = ctx.sections.get(page.section).copied() else { return Arc::default() };
     if sect.text_direction.is_turned() {
         return Arc::default();
     }
-    let set = ctx.heads.get(page.section).copied().unwrap_or_default();
-    let id = if sect.title_page && first {
-        set.first
-    } else if ctx.doc.settings.even_odd_headers && page.number % 2 == 0 {
-        set.even.or(set.default)
-    } else {
-        set.default
-    };
-    if id.is_none_or(|id| !ctx.doc.parts.contains_key(&id)) {
-        return Arc::default();
-    }
-    let mut areas = Vec::new();
-    if let Some(id) = id
-        && let Some(part) = ctx.doc.parts.get(&id)
-    {
-        let blocks = part.blocks.clone();
-        let x = sect.margin_left + sect.gutter;
-        let frame = PageFrame { sect, origin: (x, sect.header) };
-        let counters = std::mem::take(&mut ctx.counters);
-        let boxes = std::mem::take(&mut ctx.boxes);
-        let chains = std::mem::take(&mut ctx.chains);
-        let grid = std::mem::take(&mut ctx.grid);
-        let fields = ctx.fields.clone();
-        let eq_count = ctx.eq_count;
-        let track = std::mem::replace(&mut ctx.track_totals, false);
-        ctx.fields.page = page.number;
-        ctx.fields.page_format = sect.page_num_format;
-        areas = layout_box(ctx, StoryRef::Part(id), &blocks, &[], sect.text_width(), None, 0, Some(frame)).wraps;
-        ctx.counters = counters;
-        ctx.boxes = boxes;
-        ctx.chains = chains;
-        ctx.grid = grid;
-        ctx.fields = fields;
-        ctx.eq_count = eq_count;
-        ctx.track_totals = track;
-        for (r, _, _, _) in &mut areas {
-            r.x += x;
-            r.y += sect.header;
+    let even = ctx.doc.settings.even_odd_headers && page.number % 2 == 0;
+    let pick = |sets: &[HeaderSet]| {
+        let set = sets.get(page.section).copied().unwrap_or_default();
+        if sect.title_page && first {
+            set.first
+        } else if even {
+            set.even.or(set.default)
+        } else {
+            set.default
         }
+    };
+    let (header, footer) = (pick(&ctx.heads), pick(&ctx.feet));
+    let mut wraps = PageWraps::default();
+    if let Some(id) = header {
+        part_wraps(ctx, id, sect, page.number, false, &mut wraps);
     }
-    let areas = Arc::new(areas);
-    ctx.header_wraps.insert(key, areas.clone());
-    areas
+    if let Some(id) = footer {
+        part_wraps(ctx, id, sect, page.number, true, &mut wraps);
+    }
+    let wraps = Arc::new(wraps);
+    ctx.page_wraps.insert(key, wraps.clone());
+    wraps
+}
+
+/// Add what header or footer `id` keeps clear on page `number` to `wraps` ([`page_wraps`]).
+fn part_wraps(ctx: &mut Ctx, id: u32, sect: &SectionProps, number: u32, footer: bool, wraps: &mut PageWraps) {
+    let Some(part) = ctx.doc.parts.get(&id) else { return };
+    let from_page = |b: &Arc<Block>| {
+        let float = b.as_table().and_then(|t| t.props.float);
+        float.is_some_and(|f| matches!(f.v_rel, Anchor::Page | Anchor::Margin))
+    };
+    if footer && !part.blocks.iter().any(from_page) {
+        return;
+    }
+    let blocks = part.blocks.clone();
+    let x = sect.margin_left + sect.gutter;
+    let counters = std::mem::take(&mut ctx.counters);
+    let boxes = std::mem::take(&mut ctx.boxes);
+    let chains = std::mem::take(&mut ctx.chains);
+    let grid = std::mem::take(&mut ctx.grid);
+    let fields = ctx.fields.clone();
+    let eq_count = ctx.eq_count;
+    let track = std::mem::replace(&mut ctx.track_totals, false);
+    ctx.fields.page = number;
+    ctx.fields.page_format = sect.page_num_format;
+    let mut lay = |frame| layout_box(ctx, StoryRef::Part(id), &blocks, &[], sect.text_width(), None, 0, frame);
+    // A footer stands as [`headers_footers`] places it.
+    let top = if footer { sect.page_h - sect.footer - lay(None).height } else { sect.header };
+    let laid = lay(Some(PageFrame { sect, origin: (x, top) }));
+    ctx.counters = counters;
+    ctx.boxes = boxes;
+    ctx.chains = chains;
+    ctx.grid = grid;
+    ctx.fields = fields;
+    ctx.eq_count = eq_count;
+    ctx.track_totals = track;
+    let on_page = |mut r: Rect| {
+        r.x += x;
+        r.y += top;
+        r
+    };
+    let tables = laid.page_tables.into_iter().map(on_page);
+    let first = wraps.tables.len();
+    wraps.tables.extend(tables);
+    if footer {
+        wraps.areas.extend(wraps.tables.iter().skip(first).map(|r| (*r, false, None, WrapText::BothSides)));
+    } else {
+        wraps.areas.extend(laid.wraps.into_iter().map(|(r, a, b, c)| (on_page(r), a, b, c)));
+    }
 }
 
 /// Whether the paragraph before was a list item, and whether its space after is automatic (HTML):
@@ -3250,7 +3410,7 @@ fn anchor_floats(
         }
     }
     let mut rel = rel_exclusions(&pb.excl, col_x, y0 + band);
-    rel.extend(rel_exclusions(&header_wrap_areas(ctx, pb), col_x, y0 + band));
+    rel.extend(rel_exclusions(&page_wraps(ctx, pb).areas, col_x, y0 + band));
     (rects, ctx.para_labelled(p, width, None, &rel, label.clone()))
 }
 
@@ -3729,8 +3889,8 @@ fn place_para(ctx: &mut Ctx, pb: &mut PageBuilder, p: &Paragraph, block: usize, 
             && pb.at_top()
             && let Some(line) = pl.lines.get(l0)
         {
-            let areas = header_wrap_areas(ctx, pb);
-            let rel = rel_exclusions(&areas, pb.col_x(), 0.0);
+            let wraps = page_wraps(ctx, pb);
+            let rel = rel_exclusions(&wraps.areas, pb.col_x(), 0.0);
             (para::full_width_wrap_top(&rel, pb.y, line.height, pb.col_w()) - pb.y).max(0.0)
         } else {
             0.0
@@ -4499,7 +4659,7 @@ fn place_table(ctx: &mut Ctx, pb: &mut PageBuilder, t: &doc4me_doc::Table, block
             && !pb.at_top()
             && pb.y + f.y + h > pb.bottom + 0.01;
         if fits && !runs_off {
-            place_floating_table(pb, &tl, &f, legacy, block, body_top);
+            place_floating_table(ctx, pb, &tl, &f, legacy, block, body_top);
             return;
         }
         // Placed from the text, it starts a new page below its anchor's first line: govuk-067's
@@ -5064,7 +5224,7 @@ fn table_notes(ctx: &mut Ctx, pb: &mut PageBuilder, items: &[Placed]) {
 
 /// Place floating table `tl` (`w:tblpPr`): at its own position, which takes no room in the text
 /// flow; the text after it wraps around it.
-fn place_floating_table(pb: &mut PageBuilder, tl: &table::TableLayout, f: &TableFloat, legacy: f32, block: usize, body_top: f32) {
+fn place_floating_table(ctx: &mut Ctx, pb: &mut PageBuilder, tl: &table::TableLayout, f: &TableFloat, legacy: f32, block: usize, body_top: f32) {
     let h: f32 = tl.rows.iter().map(|r| r.height).sum::<f32>().clamp(0.0, 100_000.0);
     let w = tl.width.clamp(1.0, 100_000.0);
     let [dl, dt, dr, db] = f.dist_from_text();
@@ -5078,7 +5238,9 @@ fn place_floating_table(pb: &mut PageBuilder, tl: &table::TableLayout, f: &Table
             _ => (pb.y, 0.0),
         };
         let x = float_table_x(pb, w, f, legacy);
-        let r = clear_of_float_tables(Rect::new(x, align_in(v_area, f.y, h, f.v_align), w, h), f, legacy, h_area.0, &pb.float_tables);
+        let mut others = pb.float_tables.clone();
+        others.extend_from_slice(&page_wraps(ctx, pb).tables);
+        let r = clear_of_float_tables(Rect::new(x, align_in(v_area, f.y, h, f.v_align), w, h), f, legacy, h_area.0, &others);
         // Like Word, a table that doesn't fit below the text before it moves to the next page with
         // its anchor: one placed relative to the paragraph when it would run off the page, one
         // placed on the page or margin when it would also cover the text already on the page.
@@ -5323,7 +5485,11 @@ mod tests_budget;
 #[cfg(test)]
 mod tests_complex;
 #[cfg(test)]
+mod tests_footer_legacy_float;
+#[cfg(test)]
 mod tests_grid;
+#[cfg(test)]
+mod tests_header_legacy_float;
 #[cfg(test)]
 mod tests_keep_chain;
 #[cfg(test)]
@@ -5332,6 +5498,8 @@ mod tests_linear;
 mod tests_numeral;
 #[cfg(test)]
 mod tests_pages;
+#[cfg(test)]
+mod tests_table_floats;
 #[cfg(test)]
 mod tests_textbox;
 #[cfg(test)]

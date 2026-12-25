@@ -279,6 +279,8 @@ pub(crate) fn read_opened(pkg: &Package) -> Result<Document, DocxError> {
         r.read_vba_related(&v);
     }
     r.keep_custom_xml(&root_rels, &rels);
+    crate::fit::take(&mut r.doc);
+    crate::radio::take(&mut r.doc);
     r.keep_unmodelled_related_parts(&root_rels, &rels, &root);
     if !r.embedded.parts.is_empty() {
         let manifest = r.embedded.to_bytes();

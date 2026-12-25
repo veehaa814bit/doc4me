@@ -40,6 +40,7 @@ pub mod para;
 pub mod props;
 pub mod resolve;
 pub mod section;
+pub mod shrink;
 pub mod smart_art;
 pub mod styles;
 pub mod symbol_fonts;
@@ -990,6 +991,10 @@ pub struct Document {
     /// Distinct import diagnostics counted before the reader’s tracking limit.
     #[serde(default, skip_serializing_if = "is_zero_usize")]
     pub missing_pictures_total: usize,
+    /// What Fit One Page has reduced so far, so repeating it can't shrink the text past its limits.
+    /// Kept out of the custom properties people see.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fit_state: Option<shrink::FitState>,
 }
 
 /// [`Document::media`] by content, so adding media is linear in the bytes added rather than a
@@ -1167,6 +1172,7 @@ impl Document {
             missing_pictures: Vec::new(),
             missing_pictures_truncated: false,
             missing_pictures_total: 0,
+            fit_state: None,
         }
     }
 

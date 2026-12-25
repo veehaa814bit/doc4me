@@ -61,8 +61,8 @@ pub struct CanvasState {
     /// unit first selected, and the last position the pointer hit.
     unit_drag: Option<UnitDrag>,
     pub last_highlight: String,
-    pub highlighter: bool,
-    highlight_press: Option<Pos2>,
+    pub highlighter: Option<String>,
+    highlight_press: bool,
     pub last_font_color: String,
     pub last_shading: String,
     pub open_url: Option<String>,
@@ -204,8 +204,8 @@ impl Default for CanvasState {
             last_press: None,
             unit_drag: None,
             last_highlight: "yellow".into(),
-            highlighter: false,
-            highlight_press: None,
+            highlighter: None,
+            highlight_press: false,
             last_font_color: "C00000".into(),
             last_shading: "FFF2CC".into(),
             open_url: None,
@@ -1605,7 +1605,13 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
         ui.ctx().set_cursor_icon(c);
     } else if resp.hovered() || app.canvas.obj_drag.is_some() {
         let over_object = ui.input(|i| i.pointer.latest_pos()).and_then(|p| crate::objects::cursor(app, &layout, &rects, geo.scale, p));
-        ui.ctx().set_cursor_icon(over_object.unwrap_or(egui::CursorIcon::Text));
+        let pen = app.canvas.highlighter.as_deref().filter(|_| over_object.is_none() && app.session.painter.is_none());
+        if let Some((color, p)) = pen.zip(ui.input(|i| i.pointer.latest_pos())) {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::None);
+            paint_highlighter_pen(ui, p, color);
+        } else {
+            ui.ctx().set_cursor_icon(over_object.unwrap_or(egui::CursorIcon::Text));
+        }
     }
     crate::table_resize::cursor(app, ui, &resp, &layout, &rects, geo.scale);
     crate::table_mouse::cursor(app, ui, &resp, &layout, &rects, geo.scale);
@@ -2190,9 +2196,7 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
         return;
     }
     // The press already selected the word or paragraph (and a drag may have grown it).
-    let released_clicks = if app.canvas.highlighter {
-        0
-    } else if resp.triple_clicked() {
+    let released_clicks = if resp.triple_clicked() {
         3
     } else if resp.double_clicked() {
         2
@@ -2202,10 +2206,11 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
     if released_clicks > 0 && app.canvas.unit_drag.as_ref().is_some_and(|d| d.clicks == released_clicks) {
         app.canvas.unit_drag = None;
         app.canvas.dragging = false;
+        finish_selection(app);
         return;
     }
     // Double-click in the header/footer area edits it; double-click in the body leaves it.
-    if resp.double_clicked() && !app.canvas.highlighter {
+    if resp.double_clicked() {
         if let Some((s, header)) = layout.header_footer_zone(page, x, y)
             && story == StoryRef::Body
         {
@@ -2233,20 +2238,24 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
             return;
         }
         let _ = app.run("select.word", json!({}));
+        app.canvas.dragging = false;
+        finish_selection(app);
         return;
     }
-    if resp.triple_clicked() && !app.canvas.highlighter {
+    if resp.triple_clicked() {
         let _ = app.run("select.paragraph", json!({}));
+        app.canvas.dragging = false;
+        finish_selection(app);
         return;
     }
     let pressed = ui.input(|i| i.pointer.primary_pressed()) && resp.contains_pointer();
     if pressed {
         let now = ui.input(|i| i.time);
         let (delay, dist) = ui.ctx().options(|o| (o.input_options.max_double_click_delay, o.input_options.max_click_dist));
-        let clicks = if app.canvas.highlighter { 1 } else { press_count(app.canvas.last_press, now, p, delay, dist) };
+        let clicks = press_count(app.canvas.last_press, now, p, delay, dist);
         app.canvas.last_press = Some((now, p, clicks));
         app.canvas.unit_drag = None;
-        app.canvas.highlight_press = None;
+        app.canvas.highlight_press = false;
         app.canvas.number_sel = None;
         // A double-click that enters or leaves a header/footer is handled on release.
         let hf_switch = (layout.header_footer_zone(page, x, y).is_some() && story == StoryRef::Body)
@@ -2307,7 +2316,7 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
         // selection in place. A press that never crosses the drag threshold is an ordinary click.
         let copy_key = drop_copies(ui);
         if clicks == 1
-            && !app.canvas.highlighter
+            && app.canvas.highlighter.is_none()
             && !mods.shift
             && (!mods.alt || copy_key)
             && (!mods.command || copy_key)
@@ -2337,9 +2346,7 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
         }
         app.canvas.column_drag = None;
         let set = app.run("caret.set", json!({"pos": pj, "extend": mods.shift}));
-        if set.is_ok() && app.canvas.highlighter && clicks == 1 && mods.is_none() {
-            app.canvas.highlight_press = Some(p);
-        }
+        app.canvas.highlight_press = set.is_ok();
         // Double-click selects a word, triple-click a paragraph, Ctrl/⌘+click a sentence; holding
         // the button and dragging then extends by whole units (Word, #549).
         let unit = match clicks {
@@ -2432,12 +2439,7 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
         app.canvas.dragging = false;
         app.canvas.column_drag = None;
         app.canvas.unit_drag = None;
-        let drag = app.canvas.highlight_press.take().is_some_and(|press| (p - press).length() > ui.ctx().options(|o| o.input_options.max_click_dist));
-        if drag && app.canvas.highlighter && !app.session.sel.is_collapsed() {
-            let _ = app.run("format.highlight", json!({"color": app.canvas.last_highlight}));
-        } else if app.session.painter.is_some() && !app.session.sel.is_collapsed() {
-            let _ = app.run("edit.pasteFormat", json!({}));
-        }
+        finish_selection(app);
     }
     // Hover a link: show its target.
     if resp.hovered()
@@ -2450,6 +2452,42 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
         egui::Tooltip::always_open(ui.ctx().clone(), ui.layer_id(), egui::Id::new("link_tip"), egui::PopupAnchor::Pointer).show(|ui| {
             ui.label(tip);
         });
+    }
+}
+
+/// Highlighter mode's pointer: the highlight icon with its nib at `p`, in the mode's colour.
+fn paint_highlighter_pen(ui: &Ui, p: Pos2, color: &str) {
+    let ink = doc4me_engine::cmd::format::highlight_color(color).and_then(|h| h.rgb());
+    let (dark, light) = (Color32::from_gray(40), Color32::WHITE);
+    let accent = ink.map_or(light, |c| Color32::from_rgb(c.0, c.1, c.2));
+    let painter = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::new("highlighter_pen")));
+    let r = Rect::from_min_size(p - vec2(4.0, 18.0), vec2(24.0, 24.0));
+    painter.circle_filled(r.center(), 13.0, light.gamma_multiply(0.75));
+    crate::icons::paint(&painter, r, "highlight", dark, accent);
+}
+
+/// The pointer finished selecting text: an armed Format Painter formats it, else highlighter mode
+/// highlights it. A click that made no selection of its own (one in the header band beside an
+/// earlier selection) highlights nothing.
+fn finish_selection(app: &mut WordApp) {
+    let selected = std::mem::take(&mut app.canvas.highlight_press);
+    if app.session.sel.is_collapsed() {
+        return;
+    }
+    if app.session.painter.is_some() {
+        let _ = app.run("edit.pasteFormat", json!({}));
+    } else if selected {
+        apply_highlighter(app);
+    }
+}
+
+/// Highlights the selection in highlighter mode. Where highlighting is refused the mode goes off
+/// and says why, so the pen doesn't go on doing nothing.
+fn apply_highlighter(app: &mut WordApp) {
+    let Some(color) = app.canvas.highlighter.clone() else { return };
+    if let Err(e) = app.run("format.highlight", json!({ "color": color })) {
+        app.canvas.highlighter = None;
+        app.status(crate::i18n::fmt(tl!("Highlighter off: {error}"), &[("error", &e)]));
     }
 }
 
@@ -3141,6 +3179,10 @@ fn link_under(app: &WordApp, layout: &DocLayout, page: usize, x: f32, y: f32, po
 fn is_followable_link(url: &str) -> bool {
     doc4me_doc::link::is_web_or_mail_link(url)
 }
+
+#[cfg(test)]
+#[path = "canvas_highlighter_tests.rs"]
+mod highlighter_tests;
 
 #[cfg(test)]
 mod tests {

@@ -1216,6 +1216,8 @@ fn inlines_md_impl(inlines: &[Inline], in_table: bool) -> String {
             }
             Inline::Figure(alt) => pieces.push((String::new(), Fmt::default(), Some(format!("![{}]()", escape(alt))))),
             Inline::Equation { .. } => {}
+            Inline::TextBox(_) => {}
+            Inline::Control(c) => pieces.push((c.text.clone(), c.fmt.clone(), None)),
         }
     }
     let mut out = String::new();

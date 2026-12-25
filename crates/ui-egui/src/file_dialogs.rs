@@ -277,6 +277,9 @@ impl WordApp {
             }
             AfterPick::Export { ext } => {
                 let Some(path) = picked else { return Ok(json!({"cancelled": true})) };
+                if let Some(asked) = self.ask_radio_export(&path) {
+                    return Ok(asked);
+                }
                 let r = match ext.as_str() {
                     "png" => self.run("file.exportPng", json!({"path": path})),
                     "jpg" | "jpeg" => self.run("file.exportJpeg", json!({"path": path})),
@@ -298,6 +301,11 @@ impl WordApp {
                 r
             }
             AfterPick::SaveAs(after) => {
+                if matches!(after, AfterSave::Nothing)
+                    && let Some(asked) = picked.as_deref().and_then(|path| self.ask_radio_export(path))
+                {
+                    return Ok(asked);
+                }
                 let saved = picked.is_some_and(|path| {
                     self.run("file.save", json!({"path": path}))
                         .is_ok_and(|v| v.get("saved").and_then(Value::as_bool) == Some(true) || v.get("downloaded").is_some())
@@ -357,6 +365,35 @@ impl WordApp {
             Asked::Done(r) => r,
             Asked::Pending => Ok(json!({"pending": "saveEmbedded"})),
             Asked::Busy => Ok(json!({"done": false})),
+        }
+    }
+
+    /// A Word file chosen for a document with radio groups: ask before writing a copy without them.
+    fn ask_radio_export(&mut self, path: &str) -> Option<Value> {
+        let copy = json!({"copy": true, "flattenRadioControls": true});
+        if !matches!(doc4me_engine::cmd::file::radio_export_warning(&self.session.doc, path, &copy), Ok(Some(_))) {
+            return None;
+        }
+        let (document, revision) = (self.session.document_id(), self.session.rev());
+        self.ui.backstage = false;
+        self.dialog = Some(crate::dialogs::Dialog::ExportRadioChoices { path: path.to_string(), document, revision });
+        Some(json!({"pending": "exportRadioChoices"}))
+    }
+
+    /// Write the Word copy, only of the document and revision the question was about.
+    pub(crate) fn finish_radio_export(&mut self, document: u64, revision: u64, path: &str) {
+        if (self.session.document_id(), self.session.rev()) != (document, revision) {
+            self.status(tl!("The document changed. Choose Export again to confirm the current document."));
+            return;
+        }
+        // A refusal is on the status bar already.
+        if let Ok(result) = self.run("file.saveAs", json!({"path": path, "copy": true, "flattenRadioControls": true})) {
+            let done = crate::i18n::fmt(tl!("Exported {path}"), &[("path", path)]);
+            let warning = result
+                .get("warning")
+                .and_then(Value::as_str)
+                .unwrap_or("Radio choices in the Word copy are locked labels. Save as ODT to keep editable groups.");
+            self.status(format!("{done}. {}", tl!(warning)));
         }
     }
 
@@ -468,6 +505,39 @@ mod tests {
 
     fn saved_text(path: &std::path::Path) -> String {
         doc4me_engine::io::open_path(path).unwrap().plain_text(doc4me_doc::StoryRef::Body)
+    }
+
+    /// The save picker chooses where; a separate answer agrees to losing the radio groups, and
+    /// only for the document as it was when asked.
+    #[test]
+    fn a_word_copy_of_radio_choices_is_confirmed_first() {
+        use crate::dialogs::Dialog;
+        use doc4me_doc::StoryRef;
+        use doc4me_doc::control::RadioState;
+        let dir = std::env::temp_dir().join(format!("doc4me-radio-export-dialog-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let output = dir.join("copy.docx");
+        let mut a = WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::new()), crate::Services::default());
+        a.run("developer.checkBox", json!({"title": "Direction"})).unwrap();
+        let start = a.session.doc.control_ranges(StoryRef::Body)[0].start.clone();
+        a.session.doc.control_mut(&start).unwrap().radio = Some(RadioState { form: 1, group: "Direction".into(), default_selected: false });
+        let ask = |a: &mut WordApp, after: AfterPick| {
+            let r = a.finish_pick(after, Some(output.to_string_lossy().into_owned())).unwrap();
+            assert_eq!(r["pending"], "exportRadioChoices");
+            assert!(!output.exists());
+            let Some(Dialog::ExportRadioChoices { path, document, revision }) = a.dialog.take() else { panic!("no question") };
+            (document, revision, path)
+        };
+        let (document, revision, path) = ask(&mut a, AfterPick::Export { ext: "docx".into() });
+        a.run("text.insert", json!({"text": "Changed after the question"})).unwrap();
+        a.finish_radio_export(document, revision, &path);
+        assert!(!output.exists(), "an answer about an earlier revision writes nothing");
+        let (document, revision, path) = ask(&mut a, AfterPick::SaveAs(AfterSave::Nothing));
+        a.finish_radio_export(document, revision, &path);
+        assert!(output.is_file());
+        assert!(a.session.path.is_none(), "the copy is not the document's file");
+        assert!(a.session.doc.has_radio_controls());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

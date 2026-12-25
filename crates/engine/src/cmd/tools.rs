@@ -1929,7 +1929,7 @@ fn quick_parts(s: &mut Session, v: &Value, autotext: bool) -> CmdResult {
         if a == b {
             return Err(CmdError::Params("select the content to save".into()));
         }
-        let frag = s.doc.copy_range(&a, &b);
+        let mut frag = s.doc.copy_range(&a, &b);
         if in_document {
             if name.trim().is_empty() || name.len() > 1024 {
                 return Err(CmdError::Params("a building block needs a name of at most 1024 bytes".into()));
@@ -1942,6 +1942,7 @@ fn quick_parts(s: &mut Session, v: &Value, autotext: bool) -> CmdResult {
             doc4me_docx::glossary::put(&mut s.doc, &entry, &frag).map_err(|e| CmdError::Failed(e.to_string()))?;
             own_changed = own.remove(name).is_some();
         } else {
+            frag.radio_source = Some(s.document_id());
             s.building_blocks.insert(name.to_string(), frag);
         }
     }
@@ -1971,7 +1972,9 @@ fn quick_parts(s: &mut Session, v: &Value, autotext: bool) -> CmdResult {
             crate::clip_transfer::fragment_from_payload(&crate::clip_transfer::Payload { token: String::new(), blocks: entry.blocks, docx })
                 .map_err(CmdError::Failed)?
         };
+        let mut frag = frag;
         let at = delete_selection(s)?;
+        s.separate_radio_forms(&mut frag)?;
         let end = s.doc.insert_fragment(&at, &frag)?;
         s.sel = Selection::caret(end);
     }

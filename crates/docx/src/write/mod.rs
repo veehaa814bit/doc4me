@@ -153,6 +153,16 @@ fn write_parts_with(doc: &Document, flavor: Flavor, fonts: Option<&[EmbedFont]>)
     } else {
         doc
     };
+    let with_fit;
+    let doc = if doc.fit_state.is_some() || doc.has_radio_controls() {
+        let mut d = doc.clone();
+        crate::fit::put(&mut d)?;
+        crate::radio::put(&mut d)?;
+        with_fit = d;
+        &with_fit
+    } else {
+        doc
+    };
     // Word formats Thai and the other complex scripts with their own font and size properties;
     // spell out the ones that fall back to the Latin values here.
     let needs_complex_script = doc.complex_script_falls_back();

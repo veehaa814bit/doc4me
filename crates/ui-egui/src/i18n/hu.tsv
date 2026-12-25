@@ -3496,3 +3496,24 @@ spacing	Normal	Normál
 	Corner Radius:	Corner Radius:
 	OpenDocument Text Template (*.ott)	OpenDocument-szövegsablon (*.ott)
 	Flat OpenDocument Text (*.fodt)	OpenDocument-szöveg egyetlen XML-fájlban (*.fodt)
+	Merge cells before split	Merge cells before split
+	The number must be between 1 and {max}.	The number must be between 1 and {max}.
+	The number must be a divisor of {max}.	The number must be a divisor of {max}.
+	Highlighter off: {error}	Highlighter off: {error}
+	Word files cannot keep editable radio groups. Make a copy with the choices as locked labels? This document stays as it is; save it as ODT to keep the groups.	Word files cannot keep editable radio groups. Make a copy with the choices as locked labels? This document stays as it is; save it as ODT to keep the groups.
+	The document changed. Choose Export again to confirm the current document.	The document changed. Choose Export again to confirm the current document.
+	Radio choices in the Word copy are locked labels. Save as ODT to keep editable groups.	Radio choices in the Word copy are locked labels. Save as ODT to keep editable groups.
+	The document already fits on one page.	A dokumentum már elfér egy oldalon.
+	Unable to fit document to one page: content on the final page exceeds limits for aesthetic page reduction.	A dokumentum nem fér el egy oldalon: az utolsó oldalon túl sok a tartalom.
+	Unable to fit document to one page: explicit page or section breaks prevent page reduction.	A dokumentum nem fér el egy oldalon: oldal- vagy szakasztörések akadályozzák.
+	Unable to fit document to one page: no permitted typography adjustment could remove a page.	A dokumentum nem fér el egy oldalon: a megengedett betű- és térközmódosítások nem elegendők.
+	Unable to shrink document further without reducing text beyond readability limits.	A dokumentum nem kicsinyíthető tovább úgy, hogy a szöveg olvasható maradjon.
+	Table size	Táblázat mérete
+	AutoFit behavior	Automatikus méretezés
+	Initial column width:	Kezdő oszlopszélesség:
+	AutoFit to contents	A tartalomhoz igazítás
+	AutoFit to window	Az ablakhoz igazítás
+	Separate text at	Szöveg felosztása itt
+	Separate text with	Szöveg elválasztása ezzel
+	Commas	Vesszők
+	Other:	Egyéb:

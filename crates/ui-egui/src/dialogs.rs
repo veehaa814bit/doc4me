@@ -419,6 +419,15 @@ pub enum Dialog {
         /// Why a cancelled or failed save left the document open.
         message: String,
     },
+    /// Radio groups go into a Word copy as locked labels: asked for the document and revision the
+    /// copy was chosen for, before anything is written.
+    ExportRadioChoices {
+        path: String,
+        #[serde(skip)]
+        document: u64,
+        #[serde(skip)]
+        revision: u64,
+    },
     /// Confirm before permanently removing an unsaved recovery copy.
     DiscardRecovery {
         id: String,
@@ -999,6 +1008,7 @@ impl Dialog {
             Dialog::UpdatePermission => "updatePermission",
             Dialog::FontDownload { .. } => "fontDownload",
             Dialog::SaveChanges { .. } => "saveChanges",
+            Dialog::ExportRadioChoices { .. } => "exportRadioChoices",
             Dialog::DiscardRecovery { .. } => "discardRecovery",
             Dialog::ReclaimRecovery => "reclaimBackups",
             Dialog::EmbeddedFile { .. } => "embeddedFile",
@@ -1574,6 +1584,7 @@ pub fn show(app: &mut WordApp, ctx: &egui::Context) {
         Dialog::UpdatePermission => "Updates",
         Dialog::FontDownload { .. } => "Get the Missing Fonts",
         Dialog::SaveChanges { .. } => "Doc4Me",
+        Dialog::ExportRadioChoices { .. } => "Export",
         Dialog::DiscardRecovery { .. } => "Discard recovery copy",
         Dialog::ReclaimRecovery => "Reclaim recovery backups",
         Dialog::EmbeddedFile { .. } => "Embedded File",
@@ -2740,10 +2751,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             });
             let (ok, cancel) = buttons(ui, tl!("Go To"));
             // Word's destinations as well as a page number: p3, s2, l10, s2p3, +2, -1, %50.
-            if ok
-                && !page.trim().is_empty()
-                && let Err(e) = app.run("edit.goto", json!({"to": page.trim()}))
-            {
+            if ok && let Err(e) = app.run("edit.goto", goto_params(page)) {
                 app.status(e);
                 return false;
             }
@@ -3444,6 +3452,15 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
         }
         Dialog::UpdateStatus { status } => crate::updates::status_box(app, ui, status),
         Dialog::UpdatePermission => crate::updates::permission_box(app, ui),
+        Dialog::ExportRadioChoices { path, document, revision } => {
+            ui.set_max_width(440.0);
+            ui.label(tl!("Word files cannot keep editable radio groups. Make a copy with the choices as locked labels? This document stays as it is; save it as ODT to keep the groups."));
+            let (ok, cancel) = buttons(ui, tl!("Export"));
+            if ok {
+                app.finish_radio_export(*document, *revision, path);
+            }
+            ok || cancel
+        }
         Dialog::SaveChanges { name, message, .. } => {
             ui.label(egui::RichText::new(crate::i18n::fmt(tl!("Do you want to save changes to {name}?"), &[("name", name)])).font(semibold(15.0)));
             ui.label(tl!("Your changes will be lost if you don't save them."));
@@ -4380,9 +4397,40 @@ fn bounded_field<'a>(width: f32, widget: impl egui::Widget + 'a) -> impl egui::W
     }
 }
 
+/// Go To's page box as `edit.goto` parameters: empty goes to the next page, as in Word.
+fn goto_params(page: &str) -> Value {
+    match page.trim() {
+        "" => json!({"pageBy": 1}),
+        to => json!({ "to": to }),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Go To's page box: a page, +n / -n from the current page (a typographic minus too), empty
+    /// for the next page; anything else is refused.
+    #[test]
+    fn go_to_reads_its_page_box() {
+        let mut a = WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::new()), crate::Services::default());
+        for i in 1..=5 {
+            a.run("text.insert", json!({"text": format!("Page {i}")})).unwrap();
+            if i < 5 {
+                a.run("insert.pageBreak", json!({})).unwrap();
+            }
+        }
+        a.run("edit.goto", json!({"page": 1})).unwrap();
+        let mut go = |to: &str| a.run("edit.goto", goto_params(to)).map(|_| a.session.page_hint + 1);
+        assert_eq!(go(""), Ok(2), "the next page");
+        assert_eq!(go(" +2 "), Ok(4));
+        assert_eq!(go("-1"), Ok(3));
+        assert_eq!(go("\u{2212}2"), Ok(1));
+        assert_eq!(go("5"), Ok(5));
+        for junk in ["abc", "+x", "1.5", "99999999999999999999999"] {
+            assert!(go(junk).is_err(), "{junk}");
+        }
+    }
     use doc4me_doc::Pos;
     use doc4me_doc::props::Align;
     use doc4me_engine::Session;

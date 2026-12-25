@@ -4,7 +4,7 @@
 
 use doc4me_doc::numbering::Counters;
 use doc4me_doc::props::{Align, Border, Borders, CharProps, HeightRule, Rgb, TextDirection, VAlign, VMerge};
-use doc4me_doc::styles::{TableStyleParts, TableStyleProps};
+use doc4me_doc::styles::{Region, TableStyleParts, TableStyleProps, banded, region_of};
 use doc4me_doc::{Block, Blocks, Paragraph, StoryRef, Table};
 use doc4me_geom::Rect;
 
@@ -518,7 +518,11 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
     let no_style = CellText::default();
     let ncols = t.cols().max(1);
     // Column widths.
-    let mut grid: Vec<f32> = if t.grid.len() == ncols {
+    let mut grid: Vec<f32> = if t.grid.len() == ncols && t.grid.iter().all(|w| *w > 0.0 && *w < 4.0) {
+        // A grid of proportions, too small for widths: it keeps them.
+        let least = t.grid.iter().fold(4.0f32, |a, b| a.min(*b));
+        t.grid.iter().map(|w| (f64::from(*w) / f64::from(least) * 4.0).min(100_000.0) as f32).collect()
+    } else if t.grid.len() == ncols {
         t.grid.iter().map(|w| if w.is_finite() { w.max(4.0) } else { 72.0 }).collect()
     } else {
         vec![avail / ncols as f32; ncols]
@@ -1613,50 +1617,9 @@ fn split_rect(r: Rect, cut: f32, shift: f32) -> (Option<Rect>, Option<Rect>) {
     (above, below)
 }
 
-/// A cell's region for table-style conditional formatting: (header row, total row, first column,
-/// last column, banded row, banded column).
-type Region = (bool, bool, bool, bool, bool, bool);
-
-/// The region of the cell at grid column `g` spanning `span` of `ncols` columns in row `ri`.
-fn region_of(t: &Table, style: Option<&TableStyleProps>, ri: usize, g: usize, span: usize, ncols: usize) -> Region {
-    let (look, nrows) = (&t.props.look, t.rows.len());
-    let first_col = look.first_column && g == 0;
-    let last_col = look.last_column && g.saturating_add(span) >= ncols && ncols > 1;
-    let col_band = look.banded_columns && !first_col && g.saturating_sub(usize::from(look.first_column)).is_multiple_of(2);
-    (look.header_row && ri == 0, look.total_row && ri + 1 == nrows && nrows > 1, first_col, last_col, banded(t, style, ri), col_band)
-}
-
-/// Whether row `ri` is in an odd band of the table style's banded rows (bands of the style's
-/// band size, counted below the header row).
-fn banded(t: &Table, style: Option<&TableStyleProps>, ri: usize) -> bool {
-    let look = &t.props.look;
-    let size = style.and_then(|s| s.parts.band_size).unwrap_or(1).clamp(1, 1000) as usize;
-    look.banded_rows && !(look.header_row && ri == 0) && (ri.saturating_sub(usize::from(look.header_row)) / size).is_multiple_of(2)
-}
-
-/// The table style's text formatting in `region`: the whole table's, then the column band's, the
-/// row band's, the first/last column's and the header/total row's (later regions win,
-/// ECMA-376 §17.7.6).
-fn region_text(st: &TableStyleProps, (header, total, first_col, last_col, band, col_band): Region) -> CellText {
-    let mut chr = st.chr.clone();
-    if col_band {
-        chr.overlay(&st.parts.col_band_chr);
-    }
-    if band {
-        chr.overlay(&st.parts.band_chr);
-    }
-    if first_col {
-        chr.overlay(&st.parts.first_col_chr);
-    }
-    if last_col {
-        chr.overlay(&st.parts.last_col_chr);
-    }
-    if header {
-        chr.overlay(&st.parts.header_chr);
-    } else if total {
-        chr.overlay(&st.parts.total_chr);
-    }
-    CellText { para: st.para.clone(), chr }
+/// The table style's text formatting in `region`.
+fn region_text(st: &TableStyleProps, region: Region) -> CellText {
+    CellText { para: st.para.clone(), chr: doc4me_doc::styles::region_chr(st, region) }
 }
 
 /// Each column's narrowest and widest content, cell margins included: its longest word and its

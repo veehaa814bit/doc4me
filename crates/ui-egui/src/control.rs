@@ -196,7 +196,7 @@ pub fn handle(app: &mut WordApp, ctx: &egui::Context, req: &ControlRequest) -> O
                 json!({"id": "view.interfaceTheme", "label": "Interface Theme", "location": "File › Options", "shortcut": null,
                     "params": r#"{"value"?: "light|dark|system"}"#, "enabled": true}),
                 json!({"id": "ui.highlighter", "label": "Text Highlight Color", "location": "Home › Font", "shortcut": null,
-                    "params": r#"{"value"?: bool}"#, "enabled": crate::widgets::enabled(app, "ui.highlighter")}),
+                    "params": r#"{"value"?: bool, "color"?: string (a highlight colour name; default the last one)}"#, "enabled": crate::widgets::enabled(app, "ui.highlighter")}),
                 json!({"id": "ui.recoveryReclaim", "label": "Reclaim recovery backups", "location": "File › Info", "shortcut": null,
                     "params": r#"{"answer"?: "reclaim|cancel"}"#, "enabled": app.session.recovery_ready() && !app.session.recovery_busy()}),
             ]);

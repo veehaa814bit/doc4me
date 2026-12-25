@@ -185,14 +185,20 @@ mod tests_bidi;
 #[cfg(test)]
 mod tests_clip_transfer;
 #[cfg(test)]
+mod tests_fit_one_page;
+#[cfg(test)]
 mod tests_fonts;
 #[cfg(test)]
 mod tests_forms;
 #[cfg(test)]
 mod tests_frames;
 #[cfg(test)]
+mod tests_radio_groups;
+#[cfg(test)]
 mod tests_tables;
 #[cfg(test)]
 mod tests_typing;
 #[cfg(test)]
 mod tests_wordart;
+#[cfg(test)]
+mod tests_wordcraft_edges;

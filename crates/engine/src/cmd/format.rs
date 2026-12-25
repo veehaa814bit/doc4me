@@ -212,6 +212,17 @@ fn column_rows(s: &Session) -> Option<Vec<(Pos, Pos)>> {
 
 /// Apply a change to the selection (or the pending caret formatting).
 pub fn apply(s: &mut Session, f: &dyn Fn(&mut CharProps)) -> CmdResult {
+    apply_to(s, target, f)
+}
+
+/// The selection only, not the word at a caret: what highlighting formats.
+fn selection(s: &Session) -> Option<(Pos, Pos)> {
+    let (a, b) = s.sel.ordered();
+    (a != b).then_some((a, b))
+}
+
+/// [`apply`], with `target` choosing what a non-column selection formats.
+fn apply_to(s: &mut Session, target: fn(&Session) -> Option<(Pos, Pos)>, f: &dyn Fn(&mut CharProps)) -> CmdResult {
     // A column selection formats each row's piece.
     if let Some(rows) = column_rows(s) {
         for (a, b) in rows {
@@ -227,6 +238,12 @@ pub fn apply(s: &mut Session, f: &dyn Fn(&mut CharProps)) -> CmdResult {
     match target(s) {
         Some((a, b)) => {
             s.doc.format_range(&a, &b, f)?;
+            // The word at a caret took the change: so does formatting waiting for typing.
+            if s.sel.is_collapsed()
+                && let Some(pend) = s.pending.as_mut()
+            {
+                f(pend);
+            }
         }
         None => {
             let mut pend = s.typing_props();
@@ -393,25 +410,91 @@ fn color(s: &mut Session, v: &Value) -> CmdResult {
     apply(s, &|x| x.color = Some(tc))
 }
 
+/// Test the entire highlight target without the formatting-state query's run cap.
+/// Resolve one run at a time and stop at the first mismatch, without collecting them.
+fn target_has_highlight(s: &Session, h: Highlight) -> bool {
+    let matches = |style: Option<&str>, props: &CharProps| s.doc.styles.resolve_char(style, props).highlight == h.rgb();
+    let mut seen = false;
+    if let Some(rows) = column_rows(s) {
+        for (a, b) in rows {
+            let Some(p) = s.doc.para_at(&a) else { continue };
+            let mark = a == b || s.selected_table_cells().is_some() || (a.off == 0 && b.off == p.len());
+            if !span_matches(p, mark, a.off, b.off, &matches, &mut seen) {
+                return false;
+            }
+        }
+        if seen {
+            return true;
+        }
+    }
+    if let Some((a, b)) = selection(s) {
+        for path in s.doc.paths_between(&a, &b) {
+            let Some(p) = s.doc.para(a.story, &path) else { continue };
+            let from = if path == a.path { a.off } else { 0 };
+            let to = if path == b.path { b.off } else { p.len() };
+            // Match format_range: fully selected paragraphs include their mark.
+            let mark = to == p.len() && (from == 0 || path != a.path);
+            if !span_matches(p, mark, from, to, &matches, &mut seen) {
+                return false;
+            }
+        }
+    }
+    // No runs: retain the caret/pending rule. A caret checks
+    // what is typed next, not the word it's in.
+    if selection(s).is_none() {
+        let style = s.doc.para_at(&s.sel.focus).and_then(|p| p.props.style.as_deref());
+        return seen || matches(style, &s.typing_props());
+    }
+    seen || resolved(s).iter().all(|r| r.highlight == h.rgb())
+}
+
+/// Whether the paragraph's mark (when `mark`) and the runs overlapping `from..to` all match
+/// `matches`; `seen` records that something was checked.
+fn span_matches(
+    p: &doc4me_doc::Paragraph,
+    mark: bool,
+    from: usize,
+    to: usize,
+    matches: &impl Fn(Option<&str>, &CharProps) -> bool,
+    seen: &mut bool,
+) -> bool {
+    let style = p.props.style.as_deref();
+    if mark {
+        *seen = true;
+        if !matches(style, &p.mark) {
+            return false;
+        }
+    }
+    for (r, c) in p.run_ranges() {
+        if r.end > from && r.start < to {
+            *seen = true;
+            if !matches(style, c) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// The highlight colour `name` names: its display name, variant or OOXML value.
+pub fn highlight_color(name: &str) -> Option<Highlight> {
+    let normalized = name.replace(['-', ' ', '%'], "");
+    Highlight::ALL.iter().copied().find(|h| {
+        h.ooxml().eq_ignore_ascii_case(name)
+            || h.name().replace(['-', ' ', '%'], "").eq_ignore_ascii_case(&normalized)
+            || format!("{h:?}").eq_ignore_ascii_case(name)
+    })
+}
+
 fn highlight(s: &mut Session, v: &Value) -> CmdResult {
     let color = v.get("color").map(|_| p::req_str(v, "color")).transpose()?;
     let h = match color {
         None => s.last_highlight,
-        Some(c) => {
-            let normalized = c.replace(['-', ' ', '%'], "");
-            Highlight::ALL
-                .iter()
-                .copied()
-                .find(|h| {
-                    h.ooxml().eq_ignore_ascii_case(c)
-                        || h.name().replace(['-', ' ', '%'], "").eq_ignore_ascii_case(&normalized)
-                        || format!("{h:?}").eq_ignore_ascii_case(c)
-                })
-                .ok_or_else(|| CmdError::Params(format!("unknown highlight colour `{c}`")))?
-        }
+        Some(c) => highlight_color(c).ok_or_else(|| CmdError::Params(format!("unknown highlight colour `{c}`")))?,
     };
-    let value = if color.is_none() && resolved(s).iter().all(|r| r.highlight == h.rgb()) { Highlight::None } else { h };
-    let result = apply(s, &|x| x.highlight = Some(value))?;
+    let value = if color.is_none() && target_has_highlight(s, h) { Highlight::None } else { h };
+    // A caret highlights what is typed next, not the word it's in, as in Word.
+    let result = apply_to(s, selection, &|x| x.highlight = Some(value))?;
     s.last_highlight = h;
     Ok(result)
 }

@@ -378,6 +378,8 @@ struct El {
     align: Option<Align>,
     preserve: bool,
     page_break: bool,
+    /// A block's own background: its paragraphs' shading, not their text's.
+    shading: Option<doc4me_doc::Rgb>,
     /// Li: a paragraph of this item was already emitted.
     used: bool,
 }
@@ -660,6 +662,9 @@ impl<'r> Builder<'r> {
                     }
                     _ => {}
                 }
+                if p.shading.is_none() {
+                    p.shading = e.shading;
+                }
                 if p.align.is_none() && e.align.is_some() && e.kind != ElKind::Inline {
                     p.align = e.align;
                 }
@@ -852,7 +857,7 @@ impl<'r> Builder<'r> {
                     // Keep at most MAX_ROWS rows (the model drops the rest anyway): bounds the
                     // O(rows × rowspan) work of `insert_covered` on a table of millions of `<tr>`.
                     let rows: Vec<_> = t.rows.into_iter().filter(|r| !r.is_empty()).take(doc4me_doc::table::MAX_ROWS).collect();
-                    let mut ft = FTable { rows, widths: Vec::new(), borderless };
+                    let mut ft = FTable { rows, widths: Vec::new(), borderless, bidi: false };
                     if !ft.rows.is_empty() {
                         ft.insert_covered();
                         self.container().push(FBlock::Table(ft));
@@ -1108,6 +1113,10 @@ impl<'r> Builder<'r> {
             align = Some(Align::Center);
         }
         let background = if name == "mark" { fmt.background.take() } else { None };
+        // A block's background is its paragraphs' shading. The page's own (on `html` and `body`) is
+        // neither theirs nor their text's; a table's goes to its cells.
+        let block = matches!(kind, ElKind::Block | ElKind::Heading(_) | ElKind::Quote | ElKind::Pre | ElKind::List(_) | ElKind::Li);
+        let behind = if block { fmt.background.take() } else { None };
         if let Some(st) = attr(attrs, "style") {
             apply_style(st, &mut fmt, &mut align, &mut preserve, &mut page_break);
         }
@@ -1117,6 +1126,8 @@ impl<'r> Builder<'r> {
             fmt.highlight = Some(palette_color.unwrap_or(Highlight::Yellow));
             fmt.background = if palette_color.is_some() { background } else { fmt.background.or(background) };
         }
+        let shading = if block { std::mem::replace(&mut fmt.background, behind) } else { None };
+        let shading = shading.filter(|_| !matches!(name, "html" | "body"));
         if kind == ElKind::Pre {
             preserve = true;
         }
@@ -1144,7 +1155,10 @@ impl<'r> Builder<'r> {
                     t.row = Some(Vec::new());
                 }
                 let num = |k: &str| attr(attrs, k).and_then(|v| v.trim().parse::<u32>().ok()).map(|v| v.clamp(1, 63));
-                let shading = attr(attrs, "bgcolor").and_then(parse_color).or(fmt.background);
+                let shading = attr(attrs, "bgcolor")
+                    .and_then(parse_color)
+                    .or(fmt.background)
+                    .or_else(|| self.stack.iter().rev().take_while(|e| e.kind != ElKind::Cell).find_map(|e| e.shading));
                 self.cells.push(Cell {
                     blocks: Vec::new(),
                     colspan: num("colspan").unwrap_or(1),
@@ -1158,7 +1172,7 @@ impl<'r> Builder<'r> {
             }
             _ => {}
         }
-        self.stack.push(El { name: name.to_string(), kind, fmt, align, preserve, page_break, used: false });
+        self.stack.push(El { name: name.to_string(), kind, fmt, align, preserve, page_break, shading, used: false });
     }
 
     fn end(&mut self, name: &str) {
@@ -1438,6 +1452,8 @@ pub fn inlines_html(inlines: &[Inline]) -> String {
             // No picture to show: the browser shows the alt text in its place.
             Inline::Figure(alt) => o.push_str(&format!("<img alt=\"{}\">", esc(alt))),
             Inline::Equation { .. } => {}
+            Inline::TextBox(_) => {}
+            Inline::Control(c) => o.push_str(&esc(&c.text)),
         }
     }
     o
@@ -1449,12 +1465,15 @@ fn trim_num(v: f32) -> String {
 }
 
 fn para_attrs(p: &Para) -> String {
-    let mut css: Vec<&str> = Vec::new();
+    let mut css: Vec<String> = Vec::new();
     if let Some(a) = align_css(p.align) {
-        css.push(a);
+        css.push(a.to_string());
     }
     if p.page_break {
-        css.push("break-before:page;page-break-before:always");
+        css.push("break-before:page;page-break-before:always".to_string());
+    }
+    if let Some(s) = p.shading {
+        css.push(format!("background-color:#{}", s.hex()));
     }
     if css.is_empty() { String::new() } else { format!(" style=\"{}\"", css.join(";")) }
 }
@@ -1495,7 +1514,7 @@ fn table_html(t: &FTable, out: &mut String, depth: usize) {
                 css.push(format!("background-color:#{}", s.hex()));
             }
             let single = match c.blocks.as_slice() {
-                [FBlock::Para(p)] if p.kind == Kind::Normal && p.list.is_none() && !p.page_break => Some(p),
+                [FBlock::Para(p)] if p.kind == Kind::Normal && p.list.is_none() && !p.page_break && p.shading.is_none() => Some(p),
                 _ => None,
             };
             if let Some(a) = single.and_then(|p| align_css(p.align)) {
@@ -1556,7 +1575,12 @@ fn blocks_html(blocks: &[FBlock], out: &mut String, depth: usize) {
                     }
                     let body = inlines_html(&q.inlines);
                     let attrs = para_attrs(q);
-                    out.push_str(&format!("<li{attrs}>{body}"));
+                    if q.shading.is_some() {
+                        // Its own block, so the shading leaves the lists inside the item alone.
+                        out.push_str(&format!("<li><p{attrs}>{body}</p>"));
+                    } else {
+                        out.push_str(&format!("<li{attrs}>{body}"));
+                    }
                     i += 1;
                 }
                 while !stack.is_empty() {
@@ -1565,10 +1589,13 @@ fn blocks_html(blocks: &[FBlock], out: &mut String, depth: usize) {
                 out.push('\n');
             }
             FBlock::Para(p) if p.kind == Kind::Code => {
-                out.push_str("<pre><code>");
+                match p.shading {
+                    Some(s) => out.push_str(&format!("<pre style=\"background-color:#{}\"><code>", s.hex())),
+                    None => out.push_str("<pre><code>"),
+                }
                 let mut first = true;
                 while let Some(FBlock::Para(q)) = blocks.get(i) {
-                    if q.kind != Kind::Code || q.list.is_some() {
+                    if q.kind != Kind::Code || q.list.is_some() || q.shading != p.shading {
                         break;
                     }
                     if !first {

@@ -268,6 +268,8 @@ impl Writer {
                 }
                 Inline::Anchor(name) => o.push_str(&format!("\\hypertarget{{{}}}{{}}", escape_url(name))),
                 Inline::Figure(_) => {}
+                Inline::TextBox(_) => {}
+                Inline::Control(c) => o.push_str(&escape_text(&c.text)),
                 Inline::Equation { linear, display } => {
                     self.uses.math = true;
                     let src = linear_to_latex(linear);
@@ -2653,7 +2655,7 @@ fn table(toks: &[Tok], spec: &str, depth: usize) -> FTable {
     if !row.is_empty() {
         rows.push(row);
     }
-    let mut out = FTable { rows: Vec::new(), widths: Vec::new(), borderless: !has_rules };
+    let mut out = FTable { rows: Vec::new(), widths: Vec::new(), borderless: !has_rules, bidi: false };
     // Rows still covered by a `\multirow` above, per grid column.
     let mut covering: Vec<u32> = Vec::new();
     for r in rows {
@@ -3128,7 +3130,7 @@ Caf\'e na\"ive \c{c}a \v{s}\'{e} and {\bfseries grouped bold} after.
 
     #[test]
     fn exported_tables_size_their_columns() {
-        let mut t = FTable { rows: Vec::new(), widths: vec![100.0, 200.0], borderless: false };
+        let mut t = FTable { rows: Vec::new(), widths: vec![100.0, 200.0], borderless: false, bidi: false };
         let cell = |s: &str| Cell {
             blocks: vec![FBlock::Para({
                 let mut p = Para::default();
@@ -3151,7 +3153,7 @@ Caf\'e na\"ive \c{c}a \v{s}\'{e} and {\bfseries grouped bold} after.
 
     #[test]
     fn exported_borderless_tables_omit_rules() {
-        let mut t = FTable { rows: Vec::new(), widths: vec![100.0, 200.0], borderless: true };
+        let mut t = FTable { rows: Vec::new(), widths: vec![100.0, 200.0], borderless: true, bidi: false };
         let cell = |s: &str| Cell {
             blocks: vec![FBlock::Para({
                 let mut p = Para::default();

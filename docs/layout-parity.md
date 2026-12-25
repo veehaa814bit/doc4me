@@ -148,6 +148,7 @@ The [justification review](readiness/justification-review-2026-11-13.md) records
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-25 | minor | Body text and floating tables keep clear of page-anchored objects in headers and footers. Helvetica lines are as tall as Arial's. |
 | 2026-12-16 | minor | Desktop uses bundled TH SarabunPSK for missing TH Sarabun New; retained the Sarabun metric fit as a fallback. |
 | 2026-11-18 | minor | Count the final empty paragraph in populated legacy table cells even with hideMark. govuk-045 passes all 23 boundaries in the isolated Linux comparison. |
 | 2026-11-18 | minor | Nested-table final mark, Verdana advance fitting and source-aware PDF ActualText: Linux govuk-017/zenodo-027 newly pass, 128→130/219 boundaries, counts unchanged. Partial losses and reader interoperability are documented; Windows run 44224006895 confirms 129/219 boundaries and 219/219 page counts. |

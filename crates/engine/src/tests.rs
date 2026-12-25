@@ -1339,7 +1339,7 @@ fn tracked_split_gives_the_new_paragraph_mark_to_its_author() {
     }
 }
 
-fn body_texts(s: &Session) -> Vec<String> {
+pub(crate) fn body_texts(s: &Session) -> Vec<String> {
     s.doc.body.iter().filter_map(|b| b.as_para()).map(|p| p.text.clone()).collect()
 }
 
@@ -2615,7 +2615,7 @@ fn html_pictures_load_relative_to_the_file() {
 
 /// A fresh, empty scratch folder for one test.
 #[cfg(not(target_arch = "wasm32"))]
-fn scratch_dir(name: &str) -> std::path::PathBuf {
+pub(crate) fn scratch_dir(name: &str) -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!("doc4me-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -4648,7 +4648,7 @@ fn replace_all_splits_paragraphs_at_a_paragraph_mark_in_the_replacement() {
 }
 
 /// A one-row table converted from tab-separated `text`.
-fn table_from(text: &str) -> Session {
+pub(crate) fn table_from(text: &str) -> Session {
     let mut s = s();
     run(&mut s, "document.setText", json!({"text": text}));
     run(&mut s, "select.all", json!({}));
@@ -4656,7 +4656,7 @@ fn table_from(text: &str) -> Session {
     s
 }
 
-fn table_texts(s: &Session) -> Vec<Vec<String>> {
+pub(crate) fn table_texts(s: &Session) -> Vec<Vec<String>> {
     let t = s.doc.body.iter().find_map(|b| b.as_table()).expect("a table");
     t.rows.iter().map(|r| r.cells.iter().map(|c| c.blocks.iter().filter_map(|b| b.as_para()).map(|p| p.text.clone()).collect()).collect()).collect()
 }

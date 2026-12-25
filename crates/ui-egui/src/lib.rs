@@ -1056,6 +1056,7 @@ impl WordApp {
         if self.services.download.is_some() && matches!(id, "file.save" | "file.saveAs" | "file.exportPdf" | "file.exportPng" | "file.exportJpeg") {
             let name = params.get("path").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| self.default_save_name());
             let name = if id == "file.exportPdf" && !name.ends_with(".pdf") { format!("{name}.pdf") } else { name };
+            let radio_warning = doc4me_engine::cmd::file::radio_export_warning(&self.session.doc, &name, &params)?;
             let lower = name.to_ascii_lowercase();
             let name = if id == "file.exportJpeg" && !lower.ends_with(".jpg") && !lower.ends_with(".jpeg") { format!("{name}.jpg") } else { name };
             // A save with a password encrypts this and later saves (`file.save`'s `password`).
@@ -1095,7 +1096,7 @@ impl WordApp {
             }
             // An export is a copy, and so is a save in a format that doesn't keep everything (a
             // page image, plain text): the document itself still has unsaved changes.
-            let marked_saved = matches!(id, "file.save" | "file.saveAs") && keeps_everything(&name);
+            let marked_saved = matches!(id, "file.save" | "file.saveAs") && keeps_everything(&name) && radio_warning.is_none();
             if marked_saved {
                 self.session.dirty = false;
             }
@@ -1743,18 +1744,36 @@ impl WordApp {
                     return Some(Err(tl!("Editing is disabled").into()));
                 }
                 self.canvas.want_focus = true;
-                if let Some(value) = p.get("value") {
-                    let Some(value) = value.as_bool() else { return Some(Err("value must be a boolean".into())) };
-                    self.canvas.highlighter = value;
-                } else if self.canvas.highlighter || self.session.sel.is_collapsed() {
-                    self.canvas.highlighter = !self.canvas.highlighter;
+                let value = match p.get("value") {
+                    None => None,
+                    Some(value) => match value.as_bool() {
+                        Some(on) => Some(on),
+                        None => return Some(Err("value must be a boolean".into())),
+                    },
+                };
+                // Turning the mode off needs no colour; anything else refuses one it doesn't know.
+                let color = match p.get("color") {
+                    _ if value == Some(false) => String::new(),
+                    None => self.canvas.last_highlight.clone(),
+                    Some(c) => match c.as_str().and_then(doc4me_engine::cmd::format::highlight_color) {
+                        Some(h) => h.ooxml().to_string(),
+                        None => return Some(Err(format!("unknown highlight colour {c}"))),
+                    },
+                };
+                // A selection is highlighted at once; `value` sets the mode, no `value` toggles it.
+                if value.is_none() && self.canvas.highlighter.is_none() && !self.session.sel.is_collapsed() {
+                    return Some(self.execute("format.highlight", json!({ "color": color })).map(|_| json!({"active": false})));
+                }
+                if value.unwrap_or(self.canvas.highlighter.is_none()) {
+                    // The mode doesn't turn on where it couldn't highlight.
+                    if !self.session.accepts("format.highlight") {
+                        return Some(Err(tl!("Editing is disabled").into()));
+                    }
+                    self.canvas.highlighter = Some(color);
                 } else {
-                    return Some(self.execute("format.highlight", json!({"color": self.canvas.last_highlight})));
+                    self.canvas.highlighter = None;
                 }
-                if self.canvas.highlighter {
-                    self.session.painter = None;
-                }
-                json!({"active": self.canvas.highlighter})
+                json!({"active": self.canvas.highlighter.is_some()})
             }
             "ui.recoveryReclaim" => {
                 let Some(answer) = s("answer") else {
@@ -2099,6 +2118,7 @@ impl WordApp {
         let Some(name) = Self::cloud_save_name(&target) else {
             return Err("Save this cloud file as a Word document (.docx) on your computer.".into());
         };
+        doc4me_engine::cmd::file::radio_export_warning(&self.session.doc, &name, &json!({}))?;
         self.session.stamp_save();
         let options = doc4me_engine::cmd::file::export_options(&self.session, params);
         let bytes = doc4me_engine::io::save_bytes_with(&name, &self.session.doc_to_save(), None, &options)?;
@@ -2826,6 +2846,10 @@ fn input_dialog(id: &str, params: &Value) -> Option<&'static str> {
         }
         "file.fontSubstitution" if !has("convert") => Some("fontSubstitution"),
         "table.insertCells" if !has("shift") => Some("insertCells"),
+        "table.split" if params.as_object().is_none_or(|m| m.is_empty()) => Some("splitCells"),
+        // Convert Text to Table and Convert to Text without settings.
+        "table.fromText" if params.as_object().is_none_or(|m| m.is_empty()) => Some("textToTable"),
+        "table.toText" if params.as_object().is_none_or(|m| m.is_empty()) => Some("tableToText"),
         "insert.number" if !has("number") => Some("insertNumber"),
         "references.placeholder" if !has("name") => Some("placeholderName"),
         "references.autoCaption" if !has("set") => Some("autoCaption"),

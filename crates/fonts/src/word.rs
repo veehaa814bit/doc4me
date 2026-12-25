@@ -21,6 +21,19 @@ pub struct Resolved {
     pub substituted: bool,
 }
 
+/// [`resolve`] for a line drawn in one face, such as a watermark: when the family lacks one of
+/// the letters of `text` (a Latin font asked to draw Thai), the first fallback face that has them
+/// all takes its place.
+pub fn resolve_for_text(family: &str, text: &str) -> Resolved {
+    let own = resolve(family, false, false);
+    let drawn = |c: &char| !c.is_whitespace() && !c.is_control();
+    let Some(missing) = text.chars().take(200).filter(drawn).find(|c| !own.face.covers(*c)) else { return own };
+    match FontDb::global().fallback_for(missing, own.face.id()) {
+        Some(face) if text.chars().take(200).filter(drawn).all(|c| face.covers(c)) => Resolved { face: FaceRef::of(&face), substituted: true, ..own },
+        _ => own,
+    }
+}
+
 /// Substitutes to try, in order, for a family that isn't installed. Bundled open fonts come before
 /// proprietary system fonts, so the same document gets the same freely licensed face on Windows
 /// and Linux. Intos ↔ Aptos, Carlito ↔ Calibri, Caladea ↔ Cambria, Arimo ↔ Arial, and Tinos ↔
@@ -750,6 +763,9 @@ fn requested_line(family: &str) -> Option<(f64, f64)> {
         // The classic Mac PostScript faces use their Windows Word counterparts' line pitch:
         // Times New Roman for Times, and Courier New for Courier (#3241).
         "times" => Some((1912.0 / 2048.0, 443.0 / 2048.0)),
+        // Word for Windows draws Helvetica in Arial (win 1854 / 434, gap 67: 1.150 em), as its open
+        // substitutes do; Apple's own Helvetica is one em tall and would set the pages closer.
+        "helvetica" => Some((1921.0 / 2048.0, 434.0 / 2048.0)),
         "courier new" | "courier" => Some((1705.0 / 2048.0, 615.0 / 2048.0)),
         // OS/2 Win metrics observed in the original fonts embedded by Word in govuk-068
         // (Nyala) and zenodo-095 (Gotham Book/Medium); no outlines or font programs copied.
@@ -855,10 +871,10 @@ fn is_aptos(family: &str) -> bool {
 pub fn single_line(family: &str, face: &crate::FontFace, substituted: bool, size: f64) -> (f64, f64) {
     // "Arial Bold" spaces lines as Arial does.
     let family = face_name(family).map_or(family, |(base, ..)| base);
-    let classic_postscript = matches!(family.trim().to_ascii_lowercase().as_str(), "times" | "courier");
+    let classic_postscript = matches!(family.trim().to_ascii_lowercase().as_str(), "times" | "courier" | "helvetica");
     // Aptos's, Cambria Math's and the open variable Overpass's own win metrics aren't what Word
-    // spaces them by, so their lines hold when they are installed. Times and Courier take the
-    // same line pitch as their Windows counterparts on macOS too.
+    // spaces them by, so their lines hold when they are installed. Times, Courier and Helvetica
+    // take the same line pitch as their Windows counterparts on macOS too.
     if let Some((a, d)) =
         requested_line(family).filter(|_| substituted || is_aptos(family) || is_cambria_math(family) || is_overpass(family) || classic_postscript)
     {
@@ -1357,6 +1373,19 @@ mod tests {
         }
         assert_eq!(substitutes("Helvetica").get(1), Some(&"Arial"));
         assert_eq!(substitutes("Times").get(1), Some(&"Times New Roman"));
+    }
+
+    /// Helvetica's lines are Arial's, whichever face draws them: Apple's own one, an em tall, too.
+    #[test]
+    fn helvetica_lines_are_as_tall_as_arials() {
+        let arimo = resolve("Arial", false, false).face;
+        for substituted in [true, false] {
+            let (a, d) = single_line("Helvetica", &arimo, substituted, 2048.0);
+            assert_eq!((a, d), (1921.0, 434.0), "{substituted}");
+        }
+        let arial = single_line("Arial", &arimo, true, 2048.0);
+        assert!((arial.0 + arial.1 - 2355.0).abs() < 1.0, "{arial:?}");
+        assert_eq!(requested_line("Helvetica Neue"), None);
     }
 
     #[test]

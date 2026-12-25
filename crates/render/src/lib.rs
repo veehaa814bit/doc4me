@@ -611,7 +611,7 @@ pub fn render_text_line(face: &doc4me_fonts::FontFace, text: &str, size: f32, w:
 }
 
 fn draw_watermark(ctx: &mut RenderContext, view: Affine, page: &Page, wm: &doc4me_doc::Watermark, opts: &RenderOptions) {
-    let r = doc4me_fonts::word::resolve(&wm.font, false, false);
+    let r = doc4me_fonts::word::resolve_for_text(&wm.font, &wm.text);
     let face = r.face;
     let glyphs = doc4me_fonts::shape(&face, &wm.text, &[], |c| c);
     let upem = face.upem.max(1.0);

@@ -43,7 +43,7 @@ fn para(text: &str, level: Option<u8>) -> (String, Option<u8>, bool) {
     (text.to_string(), level, level.is_some())
 }
 
-fn typed(keys: &str) -> Session {
+pub(crate) fn typed(keys: &str) -> Session {
     let mut s = s();
     typ(&mut s, keys);
     s
@@ -666,7 +666,7 @@ fn indic_and_khmer_backspace_removes_one_character() {
 }
 
 /// Press a shortcut the way the keyboard does: run the command bound to it.
-fn press(s: &mut Session, combo: &str) -> Result<serde_json::Value, crate::CmdError> {
+pub(crate) fn press(s: &mut Session, combo: &str) -> Result<serde_json::Value, crate::CmdError> {
     let id = s.registry.by_shortcut(combo).map(|c| c.id).unwrap_or_else(|| panic!("nothing bound to {combo}"));
     s.run(id, &json!({}))
 }

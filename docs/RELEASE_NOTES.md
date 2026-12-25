@@ -22,6 +22,15 @@
 - Shape gradients, dashes and line caps are kept in DOCX files.
 - On network folders that refuse to replace a file, saving moves the previous version aside first and puts it back if the save fails.
 - Script commands accept the options that WordCraft's do. Existing scripts keep their defaults, except paste spacing, and except that saving a password-protected document in a format without passwords is now refused unless you write a copy.
+- Typing right after clicking a Ribbon tab goes into the document again.
+- Radio button groups: pick one choice per group. They are kept in OpenDocument files. Word and RTF files cannot hold editable groups, so saving to them is refused; File › Export asks first, then writes a Word copy with locked labels.
+- Text boxes, text in shapes, and right-to-left paragraphs and tables are kept in OpenDocument files. Text boxes were dropped before.
+- Convert Text to Table and Convert to Text open dialogs with the separator, column count and AutoFit choices.
+- Split Cells starts from your selection and explains a row count it cannot use.
+- Body text and floating tables keep clear of pictures and tables anchored in headers and footers. Documents with these may paginate differently, as may documents set in Helvetica, whose line height now matches Arial.
+- The highlighter stays off in documents you cannot edit, and says why when it turns itself off.
+- Backgrounds in pasted or opened HTML stay on the paragraph or text they belong to.
+- Fit One Page explains why a document cannot be reduced.
 - Not yet tested on real devices: Open With on Windows and Linux desktops, Wayland, network shares, and cancelling on a physical printer.
 - The Ribbon highlighter can color successive text selections and exits with Escape. Highlight commands reuse the last chosen color. HTML imports preserve highlights and background shading separately.
 - Added columns for selected text and relative page navigation. Text-to-table conversion supports paragraph and custom character separators, column count, and AutoFit. You can also convert selected table rows back to text and merge cells before splitting them into rows or columns.
