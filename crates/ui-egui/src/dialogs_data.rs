@@ -5,6 +5,7 @@
 //! `format.autoFormatReview`), so scripts and agents get the same result without the dialog.
 //! Shown through [`crate::dialogs::Dialog::Data`].
 
+use crate::widgets::SteadyPick as _;
 use egui::{Ui, vec2};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -271,7 +272,7 @@ fn math_functions(app: &mut WordApp, ui: &mut Ui, list: &mut Vec<String>, name: 
         ui.set_min_width(260.0);
         egui::ScrollArea::vertical().id_salt("math_functions").max_height(200.0).show(ui, |ui| {
             for n in list.iter() {
-                if ui.selectable_label(*n == typed, n.as_str()).clicked() {
+                if ui.pick_label(*n == typed, n.as_str()).clicked() {
                     *name = n.clone();
                 }
             }
@@ -325,7 +326,7 @@ fn insert_database(app: &mut WordApp, ui: &mut Ui, d: &mut DataDialog) -> bool {
             let before = sheet.clone();
             egui::ComboBox::from_id_salt("database_sheet").selected_text(sheet.as_str()).show_ui(ui, |ui| {
                 for s in sheets.iter() {
-                    ui.selectable_value(sheet, s.clone(), s.as_str());
+                    ui.pick_value(sheet, s.clone(), s.as_str());
                 }
             });
             reload |= *sheet != before;
@@ -414,9 +415,9 @@ fn load_fields(v: Result<Value, String>, fields: &mut Vec<(String, bool)>, recor
 fn field_combo(ui: &mut Ui, id: (&str, usize), fields: &[String], value: &mut String) {
     let shown = if value.is_empty() { tl!("(none)").to_string() } else { value.clone() };
     egui::ComboBox::from_id_salt(id).width(150.0).selected_text(shown).show_ui(ui, |ui| {
-        ui.selectable_value(value, String::new(), tl!("(none)"));
+        ui.pick_value(value, String::new(), tl!("(none)"));
         for f in fields {
-            ui.selectable_value(value, f.clone(), f.as_str());
+            ui.pick_value(value, f.clone(), f.as_str());
         }
     });
 }
@@ -425,8 +426,8 @@ fn field_combo(ui: &mut Ui, id: (&str, usize), fields: &[String], value: &mut St
 /// empties both.
 fn filter_sort(app: &mut WordApp, ui: &mut Ui, tab: &mut u8, fields: &[String], rules: &mut [Rule], sort: &mut [(String, bool)]) -> bool {
     ui.horizontal(|ui| {
-        ui.selectable_value(tab, 0, tl!("Filter Records"));
-        ui.selectable_value(tab, 1, tl!("Sort Records"));
+        ui.pick_value(tab, 0, tl!("Filter Records"));
+        ui.pick_value(tab, 1, tl!("Sort Records"));
     });
     ui.separator();
     if *tab == 0 {
@@ -443,8 +444,8 @@ fn filter_sort(app: &mut WordApp, ui: &mut Ui, tab: &mut u8, fields: &[String], 
                     egui::ComboBox::from_id_salt(("rule_join", i)).width(60.0).selected_text(tl!(if r.or { "Or" } else { "And" })).show_ui(
                         ui,
                         |ui| {
-                            ui.selectable_value(&mut r.or, false, tl!("And"));
-                            ui.selectable_value(&mut r.or, true, tl!("Or"));
+                            ui.pick_value(&mut r.or, false, tl!("And"));
+                            ui.pick_value(&mut r.or, true, tl!("Or"));
                         },
                     );
                 }
@@ -452,7 +453,7 @@ fn filter_sort(app: &mut WordApp, ui: &mut Ui, tab: &mut u8, fields: &[String], 
                 let name = COMPARISONS.iter().find(|(k, _)| *k == r.op).map_or("Equal to", |(_, n)| n);
                 egui::ComboBox::from_id_salt(("rule_op", i)).width(150.0).selected_text(tl!(name)).show_ui(ui, |ui| {
                     for (k, n) in COMPARISONS {
-                        ui.selectable_value(&mut r.op, k.to_string(), tl!(n));
+                        ui.pick_value(&mut r.op, k.to_string(), tl!(n));
                     }
                 });
                 let needs_value = !matches!(r.op.as_str(), "blank" | "notBlank");
@@ -509,7 +510,7 @@ fn table_autoformat(app: &mut WordApp, ui: &mut Ui, styles: &[(String, String)],
         ui.set_min_width(280.0);
         egui::ScrollArea::vertical().id_salt("autoformat_styles").max_height(220.0).show(ui, |ui| {
             for (i, (_, name)) in styles.iter().enumerate() {
-                if ui.selectable_label(*style == i, name.as_str()).clicked() {
+                if ui.pick_label(*style == i, name.as_str()).clicked() {
                     *style = i;
                 }
             }
@@ -577,7 +578,7 @@ fn autoformat_review(app: &mut WordApp, ui: &mut Ui, changes: &mut Vec<(String, 
             review_action(app, changes, "rejectAll");
             close = true;
         }
-        if ui.selectable_label(*reviewing, tl!("Review Changes…")).clicked() {
+        if ui.pick_label(*reviewing, tl!("Review Changes…")).clicked() {
             *reviewing = !*reviewing;
             if *reviewing {
                 review_action(app, changes, "next");
@@ -671,8 +672,8 @@ fn merge(
         ui.horizontal(|ui| {
             ui.label(tl!("Merge to:"));
             egui::ComboBox::from_id_salt("merge_to").selected_text(if *printer { tl!("Printer") } else { tl!("New document") }).show_ui(ui, |ui| {
-                ui.selectable_value(printer, false, tl!("New document"));
-                ui.selectable_value(printer, true, tl!("Printer"));
+                ui.pick_value(printer, false, tl!("New document"));
+                ui.pick_value(printer, true, tl!("Printer"));
             });
         });
     }
@@ -903,7 +904,7 @@ fn header_source(
             ui.set_min_width(200.0);
             egui::ScrollArea::vertical().id_salt("header_fields").max_height(180.0).show(ui, |ui| {
                 for (i, f) in fields.iter().enumerate() {
-                    if ui.selectable_label(*selected == Some(i), f.as_str()).clicked() {
+                    if ui.pick_label(*selected == Some(i), f.as_str()).clicked() {
                         *selected = Some(i);
                     }
                 }

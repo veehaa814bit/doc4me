@@ -5,6 +5,7 @@
 //! command list next to the toolbar's commands. Every change runs `tools.customizeRibbon`, so
 //! agents get the same result without the dialog; the layout persists with the preferences.
 
+use crate::widgets::SteadyPick as _;
 use egui::{Ui, vec2};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -87,7 +88,7 @@ fn label_of(app: &WordApp, id: &str) -> String {
 pub fn customize_ribbon(app: &mut WordApp, ui: &mut Ui, f: &mut RibbonForm) -> bool {
     ui.horizontal(|ui| {
         for (page, name) in [(Page::Ribbon, "Ribbon"), (Page::QuickAccess, "Quick Access Toolbar")] {
-            if ui.selectable_label(f.page == page, tl!(name)).clicked() && f.page != page {
+            if ui.pick_label(f.page == page, tl!(name)).clicked() && f.page != page {
                 f.page = page;
                 f.renaming = None;
                 f.confirm_reset = false;

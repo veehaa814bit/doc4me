@@ -43,6 +43,7 @@ pub fn open_filters(purpose: &str) -> &'static [(&'static str, &'static [&'stati
     match purpose {
         "picture" => &[("Pictures", PICTURES)],
         "model3d" => &[("3D Models", doc4me_engine::model3d::EXTENSIONS)],
+        "stamps" => &[("Stamps", &[doc4me_engine::cmd::stamps::FILE_EXT])],
         "font" => &[("Fonts", doc4me_fonts::FONT_FILE_EXTS)],
         "recipients" => &[("Recipient lists", &["csv", "tsv", "txt", "xlsx", "xlsm", "xls", "ods"]), ("All files", &["*"])],
         _ => &[("Documents", DOCUMENTS), ("Word document", &["docx"]), ("All files", &["*"])],
@@ -67,6 +68,10 @@ pub(crate) enum AfterPick {
     SavePicture,
     /// Save the selected embedded object's file there.
     SaveEmbedded,
+    /// Write the person's own stamps there (Insert › Stamp › Export My Stamps).
+    ExportStamps,
+    /// Add the stamps in the picked file to the person's own (Insert › Stamp › Import Stamps).
+    ImportStamps,
     /// Save the document there as a template (`.dotx` unless the name says otherwise).
     SaveTemplate,
     /// Write the PDF of these print settings there (File › Print › Save these pages as PDF).
@@ -239,6 +244,18 @@ impl WordApp {
                 let Some(path) = picked else { return Ok(json!({"cancelled": true})) };
                 self.run("object.saveEmbedded", json!({"path": path}))
             }
+            AfterPick::ExportStamps => {
+                let Some(path) = picked else { return Ok(json!({"cancelled": true})) };
+                let r = self.run("stamp.export", json!({"path": path}));
+                if r.is_ok() {
+                    self.status(crate::i18n::fmt(tl!("Exported {path}"), &[("path", &path)]));
+                }
+                r
+            }
+            AfterPick::ImportStamps => {
+                let Some(path) = picked else { return Ok(json!({"cancelled": true})) };
+                self.run("stamp.import", json!({"path": path}))
+            }
             AfterPick::SaveTemplate => {
                 let Some(mut path) = picked else { return Ok(json!({"cancelled": true})) };
                 let template =
@@ -366,6 +383,25 @@ impl WordApp {
             Asked::Pending => Ok(json!({"pending": "saveEmbedded"})),
             Asked::Busy => Ok(json!({"done": false})),
         }
+    }
+
+    /// Insert › Stamp › Export My Stamps: ask where to write them (the web app downloads the file).
+    pub(crate) fn export_stamps(&mut self) {
+        let name = format!("stamps.{}", doc4me_engine::cmd::stamps::FILE_EXT);
+        if self.services.download.is_some() {
+            let Ok(r) = self.run("stamp.export", json!({})) else { return };
+            let text = r.get("file").and_then(Value::as_str).unwrap_or_default();
+            if let Some(Err(e)) = self.services.download.as_ref().map(|d| d(&name, text.as_bytes())) {
+                self.status(e);
+            }
+            return;
+        }
+        let _ = self.ask_file(FileDialogRequest::Save { name, dir: None }, AfterPick::ExportStamps);
+    }
+
+    /// Insert › Stamp › Import Stamps: ask for a stamps file and add its stamps.
+    pub(crate) fn import_stamps(&mut self) {
+        let _ = self.ask_file(FileDialogRequest::Open { purpose: "stamps".into(), dir: None }, AfterPick::ImportStamps);
     }
 
     /// A Word file chosen for a document with radio groups: ask before writing a copy without them.

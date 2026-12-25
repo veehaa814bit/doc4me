@@ -948,7 +948,8 @@ fn lines(
             }
             // WordArt effects draw the letters from their outlines; the glyphs stay, invisible,
             // for the PDF's text.
-            let art = rc.text_effects.as_ref().filter(|_| ins.is_none() && del.is_none() && !glyphs.is_empty());
+            // Colour glyphs (emoji) have no outlines to draw effects from.
+            let art = rc.text_effects.as_ref().filter(|_| ins.is_none() && del.is_none() && !glyphs.is_empty() && !st.face.has_color_glyphs());
             if let Some(fx) = art {
                 let path = crate::wordart::glyph_path(&st.face, st.glyph_size(), &glyphs, st.synth_italic);
                 out.push(Draw::Art { path, fx: fx.clone(), color, alpha });

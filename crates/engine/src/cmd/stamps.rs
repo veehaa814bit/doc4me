@@ -1,18 +1,18 @@
-//! Insert › Text › Stamp (ตรายาง, STAMP.1, owner 2026-12-05): the blue boxes Thai government
+//! Insert › Text › Stamp (ตรายาง): the blue boxes Thai government
 //! offices stamp on official documents (receive stamp เลขรับ/วันที่/เวลา, ร่าง/พิมพ์/ทาน, routing
 //! and assignment check boxes…), as ordinary floating text boxes in front of the text: the text
 //! stays editable, the check boxes are check box content controls that tick with a click, and Word
 //! opens them as text boxes. Our own layouts, written from the everyday forms of
 //! ระเบียบสำนักนายกรัฐมนตรีว่าด้วยงานสารบรรณ; nothing copied from any product.
 //!
-//! The unit name (`{unit}`) comes from File › Options (`file.options` `stampUnit`, saved) or the
+//! The unit name (`{unit}`) comes from `stamp.options` (saved) or the
 //! command's `unit`; without one the stamp shows "(ชื่อหน่วยงาน)" to type over.
 
-use serde_json::{Value, json};
 use doc4me_doc::control::{ContentControl, ControlKind};
 use doc4me_doc::para::{Anchor, Float, FloatAlign, InlineObject, ShapeKind, Wrap};
 use doc4me_doc::props::{Align, CharProps, LineSpacing, ParaProps, Rgb, TabAlign, TabLeader, TabStop, TextColor};
 use doc4me_doc::{Paragraph, PartKind, StoryRef, TextBody, para_block};
+use serde_json::{Value, json};
 
 use super::sel_result;
 use crate::{CmdError, CmdResult, CommandSpec, Selection, Session, p};
@@ -267,15 +267,18 @@ pub fn caret_in_text_box(s: &Session) -> bool {
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("insert.stamp", "Stamp", "Insert › Text", insert)
-            .params(r#"{"id"?: string (a built-in stamp), "mine"?: name (one of your own), "unit"?: string (the unit name; default: File › Options' stamp unit), "place"?: "topRight|bottomRight|bottomLeft" (default: the Stamp pane's, else the stamp's own), "ink"?: "blue|red|black" (default: the Stamp pane's, else blue)} — with neither, lists the stamps"#)
+            .params(r#"{"id"?: string (a built-in stamp), "mine"?: name (one of your own), "unit"?: string (the unit name; default: stamp.options' unit), "place"?: "topRight|bottomRight|bottomLeft" (default: the Stamp pane's, else the stamp's own), "ink"?: "blue|red|black" (default: the Stamp pane's, else blue)} — with neither, lists the stamps"#)
             .when(in_text_box),
+        CommandSpec::new("stamp.options", "Stamp Options", "Insert › Text › Stamp", options)
+            .params(r#"{"unit"?: string (the unit name on the built-in stamps), "place"?: "topRight|bottomRight|bottomLeft|auto", "ink"?: "blue|red|black|auto"} — kept with the settings; without any, the current ones"#)
+            .pure(),
         CommandSpec::new("stamp.save", "Save Selection as Stamp", "Insert › Text › Stamp", save)
             .params(r#"{"name": string, "category"?: string} — the selected text box, shape, picture or group (or the text box the caret is in), or the selected text; a stamp of that name is replaced"#)
             .when(|s| if stamp_source(s).is_none() { Some("select a text box, shape or picture first") } else { None }),
         CommandSpec::new("stamp.rename", "Rename Stamp", "Insert › Text › Stamp", rename).params(r#"{"name": string, "to": string}"#),
         CommandSpec::new("stamp.delete", "Delete Stamp", "Insert › Text › Stamp", delete).params(r#"{"name": string}"#),
         CommandSpec::new("stamp.export", "Export My Stamps", "Insert › Text › Stamp", export)
-            .params(r#"{"names"?: [string] (default: all)} → {"file": text of a .doc4mestamp file, "count"}"#)
+            .params(r#"{"names"?: [string] (default: all), "path"?: string (write the file there)} → {"file": text of a .doc4mestamp file, "count"}, or {"path", "count"}"#)
             .pure(),
         CommandSpec::new("stamp.import", "Import Stamps", "Insert › Text › Stamp", import)
             .params(r#"{"data": text of a .doc4mestamp file} | {"path": string} — added to your stamps; a name you already have gets a number"#),
@@ -283,7 +286,7 @@ pub fn specs() -> Vec<CommandSpec> {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The person's own stamps (STAMP.2)
+// The person's own stamps
 
 /// The category the person's own stamps go in unless they name one.
 pub const MY_CATEGORY: &str = "My Stamps";
@@ -302,7 +305,7 @@ pub const FILE_EXT: &str = "doc4mestamp";
 const MAX_FILE_BYTES: u64 = 32 << 20;
 
 /// A stamp the person saved: its name, category, what it holds (as
-/// [`super::paste::keep_payload`] keeps it) and enough to draw it in the gallery.
+/// [`keep_payload`] keeps it) and enough to draw it in the gallery.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, Default)]
 #[serde(default, rename_all = "camelCase")]
 pub struct UserStamp {
@@ -338,21 +341,10 @@ fn clean_stamps(v: &Value) -> Vec<UserStamp> {
                 *l = l.chars().take(PREVIEW_CHARS).collect();
             }
             st.aspect = if st.aspect.is_finite() { st.aspect.clamp(0.0, 20.0) } else { 0.0 };
-            (st.data.len() <= MAX_STAMP_BYTES && super::paste::is_clip_html(&st.data)).then_some(st)
+            (st.data.len() <= MAX_STAMP_BYTES && is_kept(&st.data)).then_some(st)
         })
         .take(MAX_USER_STAMPS)
         .collect()
-}
-
-/// Saved Quick Parts, dropping what can't be read.
-pub fn lenient_parts<'de, D: serde::Deserializer<'de>>(d: D) -> Result<std::collections::BTreeMap<String, String>, D::Error> {
-    let v = <Value as serde::Deserialize>::deserialize(d)?;
-    let map: std::collections::BTreeMap<String, String> = serde_json::from_value(v).unwrap_or_default();
-    Ok(map
-        .into_iter()
-        .filter(|(k, v)| !k.trim().is_empty() && v.len() <= MAX_STAMP_BYTES && super::paste::is_clip_html(v))
-        .take(MAX_USER_STAMPS)
-        .collect())
 }
 
 /// A name as kept: trimmed, one line, at most [`MAX_NAME_CHARS`]; None when empty.
@@ -433,8 +425,8 @@ fn preview(f: &doc4me_doc::edit::Fragment) -> (Vec<String>, bool, Option<String>
 }
 
 /// Keep `frag` (from this document) as stamp `name`.
-fn keep(s: &Session, frag: &doc4me_doc::edit::Fragment, name: String, category: String) -> Result<UserStamp, CmdError> {
-    let data = super::paste::keep_payload(&s.doc, frag).ok_or_else(|| CmdError::Failed("this is too large to keep as a stamp".into()))?;
+fn keep(frag: &doc4me_doc::edit::Fragment, name: String, category: String) -> Result<UserStamp, CmdError> {
+    let data = keep_payload(frag).ok_or_else(|| CmdError::Failed("this is too large to keep as a stamp".into()))?;
     if data.len() > MAX_STAMP_BYTES {
         return Err(CmdError::Failed(format!("a stamp can be at most {} KB (pictures included)", MAX_STAMP_BYTES / 1024)));
     }
@@ -463,7 +455,7 @@ fn save(s: &mut Session, v: &Value) -> CmdResult {
     let category = p::str(v, "category").and_then(clean_name).unwrap_or_else(|| MY_CATEGORY.into());
     let (a, b) = stamp_source(s).ok_or_else(|| CmdError::Disabled("select a text box, shape or picture first".into()))?;
     let frag = s.doc.copy_range(&a, &b);
-    let st = keep(s, &frag, name.clone(), category)?;
+    let st = keep(&frag, name.clone(), category)?;
     put(s, st)?;
     Ok(json!({"saved": name, "mine": mine(s)}))
 }
@@ -501,7 +493,15 @@ fn export(s: &mut Session, v: &Value) -> CmdResult {
     if picked.is_empty() {
         return Err(CmdError::Failed("there are no stamps of yours to export".into()));
     }
-    Ok(json!({"file": file_text(&picked), "count": picked.len()}))
+    let text = file_text(&picked);
+    if let Some(path) = p::str(v, "path").filter(|x| !x.trim().is_empty()) {
+        // Always a stamps file, so a mistyped path never replaces a document.
+        let named = std::path::Path::new(path).extension().is_some_and(|e| e.eq_ignore_ascii_case(FILE_EXT));
+        let path = if named { path.to_string() } else { format!("{path}.{FILE_EXT}") };
+        crate::io::write_file(&path, text.as_bytes()).map_err(CmdError::Failed)?;
+        return Ok(json!({"path": path, "count": picked.len()}));
+    }
+    Ok(json!({"file": text, "count": picked.len()}))
 }
 
 fn import(s: &mut Session, v: &Value) -> CmdResult {
@@ -546,10 +546,18 @@ fn import(s: &mut Session, v: &Value) -> CmdResult {
 fn insert_mine(s: &mut Session, name: &str) -> CmdResult {
     let data =
         s.prefs.user_stamps.iter().find(|x| x.name == name).map(|x| x.data.clone()).ok_or_else(|| CmdError::Params(format!("no stamp `{name}`")))?;
-    let frag = super::paste::kept_fragment(s, &data).ok_or_else(|| CmdError::Failed(format!("stamp `{name}` can't be read")))?;
-    let _ = super::insert_point(s)?;
-    super::paste::insert_pasted(s, frag)?;
-    let _ = super::objects::restack(s, super::objects::Restack::Front);
+    let frag = kept_fragment(&data).ok_or_else(|| CmdError::Failed(format!("stamp `{name}` can't be read")))?;
+    let at = insert_point(s)?;
+    s.sel = Selection::caret(at);
+    super::paste::insert_spaced(s, frag)?;
+    // A stamp that is one drawing is left selected, ready to drag into place.
+    let end = s.sel.focus.clone();
+    if let Some(off) = end.off.checked_sub(doc4me_doc::para::OBJ.len_utf8())
+        && s.doc.para_at(&end).and_then(|p| p.object_at(off)).is_some_and(InlineObject::is_drawing)
+    {
+        s.sel = Selection { anchor: doc4me_doc::Pos { off, ..end.clone() }, focus: end };
+        to_front(s);
+    }
     sel_result(s)
 }
 
@@ -563,6 +571,67 @@ pub fn clean_unit(u: &str) -> Option<String> {
     let t: String = u.trim().chars().filter(|c| !c.is_control()).take(MAX_UNIT_CHARS).collect();
     let t = t.trim().to_string();
     (!t.is_empty()).then_some(t)
+}
+
+/// Where a stamp goes in: after the selection, which stays (the last stamp put in is selected).
+fn insert_point(s: &mut Session) -> Result<doc4me_doc::Pos, CmdError> {
+    super::controls::prepare_edit(s)?;
+    Ok(s.sel.ordered().1)
+}
+
+/// Put the selected drawing on top of its page's other floating objects.
+fn to_front(s: &mut Session) {
+    let sel = s.sel.clone();
+    if let Err(e) = super::objects::bring_to_front(s) {
+        log::debug!("the stamp keeps its place in the stack: {e}");
+    }
+    s.sel = sel;
+}
+
+/// A stamp's content as text: the clipboard's lossless copy (a Word document in a comment).
+fn keep_payload(frag: &doc4me_doc::edit::Fragment) -> Option<String> {
+    crate::clip_transfer::marker(frag, "stamp")
+}
+
+/// Is `data` a stamp's content as [`keep_payload`] writes it?
+fn is_kept(data: &str) -> bool {
+    data.starts_with(&format!("<!--{} v1 ", crate::clip_transfer::MARKER)) && data.ends_with("-->")
+}
+
+fn kept_fragment(data: &str) -> Option<doc4me_doc::edit::Fragment> {
+    let payload = crate::clip_transfer::payload_from_html(data)?;
+    crate::clip_transfer::fragment_from_payload(&payload).ok()
+}
+
+/// `stamp.options`: the unit name, place and ink the built-in stamps use; "auto" clears one.
+fn options(s: &mut Session, v: &Value) -> CmdResult {
+    let auto = |t: &str| t.trim().is_empty() || t.trim().eq_ignore_ascii_case("auto");
+    let place = match p::str(v, "place") {
+        Some(n) if auto(n) => Some(None),
+        Some(n) => {
+            let known = PLACES.iter().find(|(k, _)| k.eq_ignore_ascii_case(n.trim()));
+            Some(Some(known.ok_or_else(|| CmdError::Params(format!("no place `{n}`: topRight, bottomRight, bottomLeft or auto")))?.0.to_string()))
+        }
+        None => None,
+    };
+    let ink = match p::str(v, "ink") {
+        Some(n) if auto(n) => Some(None),
+        Some(n) => {
+            let known = INKS.iter().find(|(k, _)| k.eq_ignore_ascii_case(n.trim()));
+            Some(Some(known.ok_or_else(|| CmdError::Params(format!("no ink `{n}`: blue, red, black or auto")))?.0.to_string()))
+        }
+        None => None,
+    };
+    if let Some(u) = p::str(v, "unit") {
+        s.prefs.stamp_unit = if auto(u) { None } else { clean_unit(u) };
+    }
+    if let Some(place) = place {
+        s.prefs.stamp_place = place;
+    }
+    if let Some(ink) = ink {
+        s.prefs.stamp_ink = ink;
+    }
+    Ok(json!({"unit": s.prefs.stamp_unit, "place": s.prefs.stamp_place, "ink": s.prefs.stamp_ink}))
 }
 
 fn list(s: &Session) -> Value {
@@ -687,7 +756,7 @@ fn insert(s: &mut Session, v: &Value) -> CmdResult {
         None => s.prefs.stamp_place.as_deref().and_then(place_named).unwrap_or(st.corner),
     };
     let paras = paragraphs(st, unit.as_deref(), ink, &mut ids)?;
-    let part = s.doc.try_add_part(PartKind::TextBox, paras.into_iter().map(para_block).collect())?;
+    let part = s.doc.add_part(PartKind::TextBox, paras.into_iter().map(para_block).collect());
     if let Some(p) = s.doc.parts.get_mut(&part) {
         p.body = TextBody { auto_fit: true, ..Default::default() };
     }
@@ -718,12 +787,12 @@ fn insert(s: &mut Session, v: &Value) -> CmdResult {
         extra: Default::default(),
     };
     let props = s.typing_props();
-    let at = super::insert_point(s)?;
+    let at = insert_point(s)?;
     let end = s.doc.insert_object(&at, obj, &props)?;
     // The new stamp is selected, ready to drag into place, and on top of the page's other
     // floating objects (a template's title box, an earlier stamp).
     s.sel = Selection { anchor: at, focus: end };
-    let _ = super::objects::restack(s, super::objects::Restack::Front);
+    to_front(s);
     let mut out = sel_result(s)?;
     if let Some(o) = out.as_object_mut() {
         o.insert("story".into(), json!(part));
@@ -806,7 +875,7 @@ mod tests {
         let (f, stroke) = placed(&s, v["story"].as_u64().unwrap() as u32);
         assert_eq!((f.h_align, f.v_align), (Some(FloatAlign::End), Some(FloatAlign::Start)));
         assert_eq!(stroke, Some(INK));
-        s.run("file.options", &json!({"stampPlace": "BOTTOMLEFT", "stampInk": "red"})).unwrap();
+        s.run("stamp.options", &json!({"place": "BOTTOMLEFT", "ink": "red"})).unwrap();
         assert_eq!(s.prefs.stamp_place.as_deref(), Some("bottomLeft"));
         let v = s.run("insert.stamp", &json!({"id": "receive"})).unwrap();
         let part = v["story"].as_u64().unwrap() as u32;
@@ -821,8 +890,8 @@ mod tests {
         assert_eq!((f.h_align, f.v_align), (Some(FloatAlign::End), Some(FloatAlign::End)));
         assert_eq!(stroke, ink_named("black"));
         assert!(s.run("insert.stamp", &json!({"id": "receive", "ink": "green"})).is_err());
-        assert!(s.run("file.options", &json!({"stampPlace": "middle"})).is_err());
-        s.run("file.options", &json!({"stampPlace": "auto", "stampInk": "auto"})).unwrap();
+        assert!(s.run("stamp.options", &json!({"place": "middle"})).is_err());
+        s.run("stamp.options", &json!({"place": "auto", "ink": "auto"})).unwrap();
         assert_eq!((s.prefs.stamp_place.clone(), s.prefs.stamp_ink.clone()), (None, None));
     }
 
@@ -831,13 +900,13 @@ mod tests {
         let mut s = session();
         let v = s.run("insert.stamp", &json!({"id": "receive"})).unwrap();
         assert!(box_text(&s, v["story"].as_u64().unwrap() as u32).starts_with(NO_UNIT));
-        s.run("file.options", &json!({"stampUnit": "  โรงเรียนบ้านลิมุด  "})).unwrap();
+        s.run("stamp.options", &json!({"unit": "  โรงเรียนบ้านลิมุด  "})).unwrap();
         assert_eq!(s.prefs.stamp_unit.as_deref(), Some("โรงเรียนบ้านลิมุด"));
         let v = s.run("insert.stamp", &json!({"id": "receive"})).unwrap();
         assert!(box_text(&s, v["story"].as_u64().unwrap() as u32).starts_with("โรงเรียนบ้านลิมุด"));
         let v = s.run("insert.stamp", &json!({"id": "toDirector"})).unwrap();
         assert!(box_text(&s, v["story"].as_u64().unwrap() as u32).starts_with("เรียน ผู้อำนวยการโรงเรียนบ้านลิมุด"));
-        s.run("file.options", &json!({"stampUnit": "auto"})).unwrap();
+        s.run("stamp.options", &json!({"unit": "auto"})).unwrap();
         assert_eq!(s.prefs.stamp_unit, None);
         let v = s.run("insert.stamp", &json!({"id": "toDirector"})).unwrap();
         assert!(box_text(&s, v["story"].as_u64().unwrap() as u32).starts_with("เรียน ผู้อำนวยการ\n"));
@@ -881,7 +950,7 @@ mod tests {
     #[test]
     fn stamps_survive_a_word_round_trip() {
         let mut s = session();
-        s.run("file.options", &json!({"stampUnit": "โรงเรียนบ้านลิมุด"})).unwrap();
+        s.run("stamp.options", &json!({"unit": "โรงเรียนบ้านลิมุด"})).unwrap();
         for st in STAMPS {
             s.sel = Selection::caret(s.doc.end_of(StoryRef::Body));
             s.run("insert.stamp", &json!({"id": st.id})).unwrap();
@@ -1010,26 +1079,10 @@ mod mine_tests {
 
     #[test]
     fn damaged_saved_stamps_read_as_none() {
-        let p: crate::session::Prefs = serde_json::from_value(json!({"userStamps": "oops", "quickParts": 7})).unwrap();
-        assert!(p.user_stamps.is_empty() && p.quick_parts.is_empty());
+        let p: crate::session::Prefs = serde_json::from_value(json!({"userStamps": "oops"})).unwrap();
+        assert!(p.user_stamps.is_empty());
         let p: crate::session::Prefs =
             serde_json::from_value(json!({"userStamps": [{"name": "", "data": "x"}, {"name": "ok", "data": "not a copy"}, 5]})).unwrap();
         assert!(p.user_stamps.is_empty());
-    }
-
-    #[test]
-    fn quick_parts_are_there_after_a_restart() {
-        let mut s = session();
-        s.run("select.all", &json!({})).unwrap();
-        s.run("insert.quickParts", &json!({"save": "ลายเซ็น"})).unwrap();
-        let saved = serde_json::to_string(&s.prefs).unwrap();
-        let mut t = Session::new(Document::from_text(""));
-        t.prefs = serde_json::from_str(&saved).unwrap();
-        let v = t.run("insert.quickParts", &json!({})).unwrap();
-        assert_eq!(v["parts"][0], "ลายเซ็น");
-        t.run("insert.quickParts", &json!({"insert": "ลายเซ็น"})).unwrap();
-        assert!(t.doc.plain_text(StoryRef::Body).contains("ข้อความ"));
-        t.run("insert.quickParts", &json!({"delete": "ลายเซ็น"})).unwrap();
-        assert!(t.prefs.quick_parts.is_empty());
     }
 }

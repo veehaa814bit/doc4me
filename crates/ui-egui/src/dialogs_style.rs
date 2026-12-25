@@ -24,11 +24,11 @@ trait SteadyUi {
 
 impl SteadyUi for Ui {
     fn steady_label(&mut self, selected: bool, text: impl Into<egui::WidgetText>) -> egui::Response {
-        self.selectable_label(selected, text)
+        crate::widgets::SteadyPick::pick_label(self, selected, text)
     }
 
     fn steady_value<T: PartialEq>(&mut self, current: &mut T, value: T, text: impl Into<egui::WidgetText>) -> egui::Response {
-        self.selectable_value(current, value, text)
+        crate::widgets::SteadyPick::pick_value(self, current, value, text)
     }
 }
 

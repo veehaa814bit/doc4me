@@ -209,6 +209,9 @@ impl Writer<'_> {
             w.empty(mark, &[]);
             w.raw("</w:r>");
         }
+        if let Some(run) = self.pending_watermark.take() {
+            w.raw(&run);
+        }
         // Taken before the content so a nested story (a text box in an entry) can't claim them.
         if std::mem::take(&mut self.toc_begin_here)
             && let Some((instr, locked, props)) = self.toc_field.take()

@@ -578,6 +578,12 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
             pen.lines(11.0, 17.0, &[4.0, 8.0, 12.0]);
             pen.lines(3.0, 17.0, &[16.0]);
         }
+        "stamp" => {
+            pen.fcircle(10.0, 5.0, 2.6, a);
+            pen.frect(8.8, 6.0, 11.2, 11.0, a);
+            pen.rect(4.0, 11.0, 16.0, 14.5, c);
+            pen.line(&[(3.0, 17.0), (17.0, 17.0)]);
+        }
         "signature" => {
             pen.line_c(&[(3.0, 13.0), (6.0, 7.0), (8.0, 12.0), (11.0, 6.0), (13.0, 12.0)], a);
             pen.line(&[(3.0, 16.5), (17.0, 16.5)]);

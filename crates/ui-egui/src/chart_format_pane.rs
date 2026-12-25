@@ -1,5 +1,6 @@
 //! Format the selected chart's areas, text and effects through the shared chart model.
 
+use crate::widgets::SteadyPick as _;
 use doc4me_chart_format::{Compound, Dash, Edit, Fill, Format, Kind, Part};
 use egui::Ui;
 use serde_json::json;
@@ -59,9 +60,9 @@ fn fill(ui: &mut Ui, label: &str, fill: Fill, theme: &[doc4me_doc::Rgb], id: &st
             Kind::Solid => tl!("Solid"),
         })
         .show_ui(ui, |ui| {
-            ui.selectable_value(&mut kind, Kind::Auto, tl!("Automatic"));
-            ui.selectable_value(&mut kind, Kind::None, tl!("None"));
-            ui.selectable_value(&mut kind, Kind::Solid, tl!("Solid"));
+            ui.pick_value(&mut kind, Kind::Auto, tl!("Automatic"));
+            ui.pick_value(&mut kind, Kind::None, tl!("None"));
+            ui.pick_value(&mut kind, Kind::Solid, tl!("Solid"));
         });
     if kind != fill.kind() {
         edits.push(if id == "text" { Edit::TextFill(kind) } else { Edit::Fill(kind) });
@@ -93,9 +94,9 @@ fn style_ui(ui: &mut Ui, tab: usize, part: Part, format: Format, rounded: bool, 
                     Kind::Solid => tl!("Solid"),
                 })
                 .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut kind, Kind::Auto, tl!("Automatic"));
-                    ui.selectable_value(&mut kind, Kind::None, tl!("No line"));
-                    ui.selectable_value(&mut kind, Kind::Solid, tl!("Solid"));
+                    ui.pick_value(&mut kind, Kind::Auto, tl!("Automatic"));
+                    ui.pick_value(&mut kind, Kind::None, tl!("No line"));
+                    ui.pick_value(&mut kind, Kind::Solid, tl!("Solid"));
                 });
             if kind != format.border.kind() {
                 edits.push(Edit::Border(kind));
@@ -116,7 +117,7 @@ fn style_ui(ui: &mut Ui, tab: usize, part: Part, format: Format, rounded: bool, 
             let mut compound = l.compound;
             egui::ComboBox::from_label(tl!("Compound type")).selected_text(tl!(compound.name())).show_ui(ui, |ui| {
                 for c in Compound::ALL {
-                    ui.selectable_value(&mut compound, c, tl!(c.name()));
+                    ui.pick_value(&mut compound, c, tl!(c.name()));
                 }
             });
             if compound != l.compound {
@@ -125,7 +126,7 @@ fn style_ui(ui: &mut Ui, tab: usize, part: Part, format: Format, rounded: bool, 
             let mut dash = l.dash;
             egui::ComboBox::from_label(tl!("Dash type")).selected_text(tl!(dash.name())).show_ui(ui, |ui| {
                 for d in Dash::ALL {
-                    ui.selectable_value(&mut dash, d, tl!(d.name()));
+                    ui.pick_value(&mut dash, d, tl!(d.name()));
                 }
             });
             if dash != l.dash {
@@ -240,7 +241,7 @@ fn chart_ui(app: &mut WordApp, ui: &mut Ui, chart: &doc4me_doc::chart::ChartSpec
         };
         egui::ComboBox::from_label(tl!("Legend")).selected_text(legend_label).show_ui(ui, |ui| {
             for (id, name) in [("none", "None"), ("right", "Right"), ("left", "Left"), ("top", "Top"), ("bottom", "Bottom")] {
-                ui.selectable_value(&mut legend, id.to_string(), tl!(name));
+                ui.pick_value(&mut legend, id.to_string(), tl!(name));
             }
         });
         if legend != chart.legend.map(|x| x.id()).unwrap_or("none") {
@@ -255,7 +256,7 @@ fn chart_ui(app: &mut WordApp, ui: &mut Ui, chart: &doc4me_doc::chart::ChartSpec
         let mut kind = chart.kind;
         egui::ComboBox::from_label(tl!("Chart Type")).selected_text(tl!(kind.label())).show_ui(ui, |ui| {
             for option in doc4me_doc::chart::ChartType::ALL {
-                ui.selectable_value(&mut kind, option, tl!(option.label()));
+                ui.pick_value(&mut kind, option, tl!(option.label()));
             }
         });
         if kind != chart.kind {
@@ -322,7 +323,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
             let mut tab = ui.data(|d| d.get_temp::<usize>(egui::Id::new(TAB))).unwrap_or(0).min(3);
             ui.horizontal_wrapped(|ui| {
                 for (i, label) in ["Chart", "Fill and Line", "Effects", "Text"].iter().enumerate() {
-                    if ui.selectable_label(tab == i, tl!(label)).clicked() {
+                    if ui.pick_label(tab == i, tl!(label)).clicked() {
                         tab = i;
                     }
                 }
@@ -341,7 +342,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                 .selected_text(parts.iter().find(|(p, _)| *p == chosen).map(|(_, name)| name.as_str()).unwrap_or("Chart Area"))
                 .show_ui(ui, |ui| {
                     for (part, label) in &parts {
-                        ui.selectable_value(&mut chosen, *part, label);
+                        ui.pick_value(&mut chosen, *part, label);
                     }
                 });
             ui.data_mut(|d| d.insert_temp(egui::Id::new(PART), doc4me_chart_format::part_id(chosen)));

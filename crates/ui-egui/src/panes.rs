@@ -2,6 +2,7 @@
 //! Accessibility and Alt Text (see `a11y_pane`), Restrict Editing ([`crate::dialogs_review`]), Comments,
 //! the Reviewing Pane and the SmartArt Text Pane.
 
+use crate::widgets::SteadyPick as _;
 use doc4me_doc::{Pos, StoryRef};
 use egui::{Stroke, Ui, vec2};
 use serde_json::{Value, json};
@@ -143,7 +144,7 @@ fn show_formatting(app: &mut WordApp, ui: &mut Ui) {
             let mut tab = ui.ctx().data_mut(|d| d.get_persisted::<usize>(id)).unwrap_or(0).min(3);
             ui.horizontal_wrapped(|ui| {
                 for (i, title) in ["Text", "Paragraph", "Page", "Design"].into_iter().enumerate() {
-                    if ui.selectable_value(&mut tab, i, tl!(title)).changed() {
+                    if ui.pick_value(&mut tab, i, tl!(title)).changed() {
                         ui.ctx().data_mut(|d| d.insert_persisted(id, tab));
                     }
                 }
@@ -283,7 +284,7 @@ fn nav(app: &mut WordApp, ui: &mut Ui) {
     ui.add_space(4.0);
     ui.horizontal(|ui| {
         for (k, l) in [("headings", "Headings"), ("pages", "Pages"), ("objects", "Objects"), ("results", "Results")] {
-            if ui.selectable_label(app.ui.nav_tab == k, tl!(l)).clicked() {
+            if ui.pick_label(app.ui.nav_tab == k, tl!(l)).clicked() {
                 app.ui.nav_tab = k.into();
             }
         }
@@ -490,10 +491,10 @@ fn pages_columns_toggle(app: &WordApp, ui: &mut Ui) {
     let two = two_columns(app, ui.ctx());
     ui.horizontal(|ui| {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.selectable_label(two, tl!("Facing pages")).clicked() {
+            if ui.pick_label(two, tl!("Facing pages")).clicked() {
                 set_two_columns(ui.ctx(), true);
             }
-            if ui.selectable_label(!two, tl!("Single pages")).clicked() {
+            if ui.pick_label(!two, tl!("Single pages")).clicked() {
                 set_two_columns(ui.ctx(), false);
             }
         });
@@ -707,7 +708,7 @@ fn styles(app: &mut WordApp, ui: &mut Ui) {
     if ui.button(tl!("Manage Styles…")).clicked() {
         let _ = app.run("styles.manage", json!({}));
     }
-    if ui.selectable_label(app.session.view.style_inspector, tl!("Style Inspector")).clicked() {
+    if ui.pick_label(app.session.view.style_inspector, tl!("Style Inspector")).clicked() {
         let _ = app.run("styles.inspector", json!({}));
     }
     ui.separator();
@@ -724,7 +725,7 @@ fn styles(app: &mut WordApp, ui: &mut Ui) {
     egui::ScrollArea::vertical().show(ui, |ui| {
         for (id, name, is_char) in list {
             ui.horizontal(|ui| {
-                let r = ui.selectable_label(id == cur, &name);
+                let r = ui.pick_label(id == cur, &name);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.label(egui::RichText::new(if is_char { "a" } else { "¶" }).weak());
                 });

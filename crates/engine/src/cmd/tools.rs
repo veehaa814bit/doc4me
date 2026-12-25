@@ -702,16 +702,10 @@ pub fn specs() -> Vec<CommandSpec> {
         })
         .params(r#"{"value": n}"#),
         CommandSpec::new("para.defineBullet", "Define New Bullet", "Home › Paragraph › Bullets", |s, v| {
-            // Keep the original command's character-only toggle for existing callers. The
-            // extended parameters are used by Define New Bullet and create a private list
-            // definition with that character's formatting.
-            if ["font", "size", "bold", "italic", "color", "align"].iter().any(|k| v.get(k).is_some()) {
-                super::lists::define_bullet(s, v)
-            } else {
-                s.run("para.bullets", &json!({"kind": p::str(v, "char").unwrap_or("★")}))
-            }
+            // Always a definition: defining the bullet a list already has keeps it (Bullets toggles).
+            super::lists::define_bullet(s, v)
         })
-        .params(r#"{"char"?: one character (default ★), "font"?: family (empty = paragraph font), "size"?: pt, "bold"?: bool, "italic"?: bool, "color"?: "RRGGBB" | "auto", "align"?: "left|center|right"} (extended settings create a private list; char-only calls keep their existing toggle behavior)"#),
+        .params(r#"{"char"?: one character (default ★), "font"?: family (empty = paragraph font), "size"?: pt, "bold"?: bool, "italic"?: bool, "color"?: "RRGGBB" | "auto", "align"?: "left|center|right"} — the selection gets a list of its own with this bullet"#),
         CommandSpec::new("para.defineNumber", "Define New Number Format", "Home › Paragraph › Numbering", |s, v| {
             // With AutoFormat on (`file.autoFormat`), decimal numbers are Thai digits.
             let fmt = super::format::auto_num_format(s, doc4me_doc::section::NumFormat::from_ooxml(p::str(v, "format").unwrap_or("decimal")));
@@ -1175,13 +1169,13 @@ fn prev_token(before: &str) -> String {
 }
 
 /// Turkish, Azerbaijani and Crimean Tatar map `i`/`İ` and `ı`/`I` as pairs.
-fn is_turkic(lang: Option<&str>) -> bool {
+pub(crate) fn is_turkic(lang: Option<&str>) -> bool {
     let primary = lang.unwrap_or("").trim().split(['-', '_']).next().unwrap_or("");
     ["tr", "tur", "az", "aze", "crh"].iter().any(|c| primary.eq_ignore_ascii_case(c))
 }
 
 /// A letter in capitals: `i` → `İ` in Turkic languages, otherwise the Unicode default.
-fn upper_char(c: char, turkic: bool) -> String {
+pub(crate) fn upper_char(c: char, turkic: bool) -> String {
     if turkic && c == 'i' {
         return "\u{130}".to_string();
     }
@@ -1190,7 +1184,7 @@ fn upper_char(c: char, turkic: bool) -> String {
 
 /// A letter in lowercase: `I` → `ı` in Turkic languages. `İ` is always the single letter `i`,
 /// never `i` plus a combining dot.
-fn lower_char(c: char, turkic: bool) -> String {
+pub(crate) fn lower_char(c: char, turkic: bool) -> String {
     match c {
         'I' if turkic => "\u{131}".to_string(),
         '\u{130}' => "i".to_string(),

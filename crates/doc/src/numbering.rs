@@ -286,6 +286,17 @@ struct LevelFlags {
 }
 
 impl Counters {
+    /// The value each level of list `num` has counted to, `None` for a level not counted yet.
+    pub fn counted_values(&self, numbering: &Numbering, num: u32) -> [Option<u32>; 9] {
+        let Some(abs) = numbering.abstract_of(num) else { return [None; 9] };
+        let (Some(values), Some(flags)) = (self.state.get(&abs.id), self.flags.get(&abs.id)) else { return [None; 9] };
+        let mut out = [None; 9];
+        for ((o, v), f) in out.iter_mut().zip(values).zip(flags) {
+            *o = f.started.then_some(*v);
+        }
+        out
+    }
+
     /// Advance the counter for `num`/`level` and return the label (`"1."`, `"a)"`, `"•"`).
     pub fn next_label(&mut self, numbering: &Numbering, num: u32, level: u8) -> Option<(String, Level)> {
         let n = numbering.num(num)?;

@@ -112,21 +112,28 @@ pub fn export(s: &mut Session, opts: ExportOptions) -> Option<SystemClip> {
 pub fn export_fragment(f: &Fragment, token: &str, opts: ExportOptions) -> SystemClip {
     let doc = fragment_document(f);
     let text = f.plain_text();
-    // The lossless copy: a Word document. Too big (or unwritable) leaves the shared formats only.
-    let payload = crate::io::save_bytes("clipboard.docx", &doc).ok().filter(|b| b.len() <= MAX_PAYLOAD_BYTES);
     // Other programs: objects they can't read become pictures of themselves.
     let mut shared = doc.clone();
     draw_objects_as_pictures(&mut shared);
     let mut html = String::new();
-    if let Some(bytes) = &payload {
-        html.push_str(&format!("<!--{MARKER} v1 id={token} blocks={} docx=", f.blocks.len()));
-        html.push_str(&crate::cmd::insert::base64_encode(bytes));
-        html.push_str("-->");
+    // The lossless copy: a Word document. Too big (or unwritable) leaves the shared formats only.
+    if let Some(m) = document_marker(&doc, f.blocks.len(), token) {
+        html.push_str(&m);
     }
     html.push_str(&html_body(&doc4me_formats::html::export(&shared)));
     let rtf = opts.rtf.then(|| doc4me_formats::rtf::export(&shared));
     let png = if opts.png { single_object_png(&doc) } else { None };
     SystemClip { text, html, rtf, png, token: token.to_string() }
+}
+
+/// `f` whole, as the [`MARKER`] comment [`payload_from_html`] reads back.
+pub(crate) fn marker(f: &Fragment, token: &str) -> Option<String> {
+    document_marker(&fragment_document(f), f.blocks.len(), token)
+}
+
+fn document_marker(doc: &Document, blocks: usize, token: &str) -> Option<String> {
+    let bytes = crate::io::save_bytes("clipboard.docx", doc).ok().filter(|b| b.len() <= MAX_PAYLOAD_BYTES)?;
+    Some(format!("<!--{MARKER} v1 id={token} blocks={blocks} docx={}-->", crate::cmd::insert::base64_encode(&bytes)))
 }
 
 /// The inside of an HTML document's `<body>` (all of it when there is no body).

@@ -1091,7 +1091,13 @@ impl<'a> Builder<'a> {
             }
             let shape_text = if substituted { mapped.as_str() } else { sub };
             let fit = st.fit;
-            let map = |c: char| if upper { c.to_uppercase().next().unwrap_or(c) } else { c };
+            // Word sets a no-break space as wide as a space; some fonts draw their own U+00A0
+            // glyph wider. Only the shaping changes: line breaking reads the text.
+            let map = |c: char| match c {
+                '\u{a0}' => ' ',
+                c if upper => c.to_uppercase().next().unwrap_or(c),
+                c => c,
+            };
             let features = run_features(rc, fit.is_some(), key.complex, fit.is_some_and(|f| f.tabular_digits()));
             let shaped = if use_levels {
                 doc4me_fonts::shape_run(&st.face, shape_text, &features, map, key.rtl)

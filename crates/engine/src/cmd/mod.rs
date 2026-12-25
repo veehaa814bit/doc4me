@@ -57,6 +57,7 @@ pub mod review;
 mod shape_fill;
 pub mod smart_art;
 pub mod speech;
+pub mod stamps;
 pub mod summarize;
 pub mod table;
 pub mod table_draw;
@@ -149,6 +150,7 @@ pub fn registry() -> Registry {
     v.extend(translate::specs());
     v.extend(addins::specs());
     v.extend(speech::specs());
+    v.extend(stamps::specs());
     v.extend(controls::specs());
     v.extend(forms::specs());
     v.extend(chinese::specs());

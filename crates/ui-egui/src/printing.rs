@@ -1,4 +1,5 @@
 //! Localized print-page wording around the shared, backend-independent controls.
+use crate::widgets::SteadyPick as _;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -188,7 +189,7 @@ impl State {
                 .selected_text(if self.settings.printer.is_empty() { &labels.select_printer } else { &self.settings.printer })
                 .show_ui(ui, |ui| {
                     for printer in &self.printers {
-                        ui.selectable_value(&mut self.settings.printer, printer.name.clone(), &printer.name);
+                        ui.pick_value(&mut self.settings.printer, printer.name.clone(), &printer.name);
                     }
                 });
             if ui.add_enabled(!self.discovering(), egui::Button::new(&labels.refresh)).clicked() {
@@ -203,10 +204,10 @@ impl State {
                     Some(Duplex::ShortEdge) => &labels.short_edge,
                 })
                 .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut self.settings.duplex, None, &labels.printer_default);
-                    ui.selectable_value(&mut self.settings.duplex, Some(Duplex::Off), &labels.one_sided);
-                    ui.selectable_value(&mut self.settings.duplex, Some(Duplex::LongEdge), &labels.long_edge);
-                    ui.selectable_value(&mut self.settings.duplex, Some(Duplex::ShortEdge), &labels.short_edge);
+                    ui.pick_value(&mut self.settings.duplex, None, &labels.printer_default);
+                    ui.pick_value(&mut self.settings.duplex, Some(Duplex::Off), &labels.one_sided);
+                    ui.pick_value(&mut self.settings.duplex, Some(Duplex::LongEdge), &labels.long_edge);
+                    ui.pick_value(&mut self.settings.duplex, Some(Duplex::ShortEdge), &labels.short_edge);
                 });
             ui.checkbox(&mut self.settings.grayscale, &labels.grayscale);
         });

@@ -6,6 +6,7 @@
 //! `insert.number`, `references.placeholder`), so scripts and agents get the same result without
 //! the dialog. Shown through [`crate::dialogs::Dialog::Misc`].
 
+use crate::widgets::SteadyPick as _;
 use doc4me_engine::cmd::insert::NUMBER_FORMATS;
 use egui::{Ui, vec2};
 use serde::Serialize;
@@ -649,15 +650,15 @@ fn axis(ui: &mut Ui, id: &str, a: &mut (String, f32, String), aligns: &[(&str, &
     ui.label(tl!("Position:"));
     egui::ComboBox::from_id_salt((id, "at")).selected_text(tl!(label(at, aligns))).show_ui(ui, |ui| {
         for (v, l) in aligns {
-            ui.selectable_value(at, v.to_string(), tl!(l));
+            ui.pick_value(at, v.to_string(), tl!(l));
         }
-        ui.selectable_value(at, String::new(), tl!("Custom"));
+        ui.pick_value(at, String::new(), tl!("Custom"));
     });
     ui.add_enabled(at.is_empty(), length(off, -1584.0, 1584.0));
     ui.label(tl!("Relative to:"));
     egui::ComboBox::from_id_salt((id, "from")).selected_text(tl!(label(from, froms))).show_ui(ui, |ui| {
         for (v, l) in froms {
-            ui.selectable_value(from, v.to_string(), tl!(l));
+            ui.pick_value(from, v.to_string(), tl!(l));
         }
     });
     ui.end_row();

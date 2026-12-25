@@ -25,6 +25,9 @@ pub struct FieldCtx {
     /// Styles the body's paragraphs use, by lower-case id and name, for STYLEREF; `None` when
     /// not known (a STYLEREF then keeps its result).
     pub styles_used: Option<Arc<std::collections::HashSet<String>>>,
+    /// Body paragraphs for STYLEREF fields in headers and footers, and where the page being
+    /// drawn is among them (set only while laying out headers and footers that need it).
+    pub styleref: Option<(Arc<crate::styleref::StyleIndex>, crate::styleref::At)>,
 }
 
 /// A footnote's or endnote's number, as its section's options give it.
@@ -49,6 +52,23 @@ impl FieldCtx {
     /// A key for caches: the parts of the context a page-dependent paragraph depends on.
     pub fn page_key(&self) -> (u32, u32, u32, u32) {
         (self.page, self.pages, self.section_pages, self.section)
+    }
+    /// A key for caches of paragraph `p` with STYLEREF fields (0 when they show their stored
+    /// result): a hash of the results its STYLEREF fields have on this page, so an edit to body
+    /// text that no STYLEREF shows leaves header paragraphs cached.
+    pub fn styleref_key(&self, p: &doc4me_doc::Paragraph) -> u64 {
+        let Some((ix, at)) = &self.styleref else { return 0 };
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        let mut any = false;
+        for o in &p.objects {
+            if let doc4me_doc::para::InlineObject::Field { instr, .. } = o
+                && field_name(instr) == "STYLEREF"
+            {
+                any = true;
+                std::hash::Hash::hash(&ix.eval(instr, *at), &mut h);
+            }
+        }
+        if any { std::hash::Hasher::finish(&h).max(1) } else { 0 }
     }
 }
 
@@ -114,10 +134,12 @@ pub fn field_text(instr: &str, result: &str, ctx: &FieldCtx) -> (String, bool) {
         // zenodo-157's footnote `MACROBUTTON NoMacro author@institute.xxx`, written with no
         // result, reads "author@institute.xxx" in Word's PDF.
         "MACROBUTTON" | "GOTOBUTTON" if result.is_empty() => (button_text(instr).to_string(), false),
+        // In a header or footer: the page's own result.
+        "STYLEREF" if let Some((ix, at)) = &ctx.styleref => (ix.eval(instr, *at), true),
         // A style no paragraph uses: Word's result when it updates the field (zenodo-021's
         // captions number by `STYLEREF 1 \s`, but no paragraph is in Heading 1).
         "STYLEREF" if ctx.styles_used.as_ref().is_some_and(|used| styleref_target(instr).is_some_and(|t| !used.contains(&t))) => {
-            ("Error! No text of specified style in document.".to_string(), false)
+            (crate::styleref::NO_TEXT.to_string(), false)
         }
         _ => (result.to_string(), false),
     }

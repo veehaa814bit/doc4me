@@ -260,8 +260,7 @@ fn default_level(i: usize) -> Level {
 
 /// Define a new bullet list with its own character formatting. Only the levels used by the
 /// selected paragraphs get the chosen character, so multilevel bullets retain their indentation
-/// and list level. This command is called when `para.defineBullet` includes any extended setting;
-/// character-only callers retain the older toggle behavior in `cmd::tools`.
+/// and list level.
 pub fn define_bullet(s: &mut Session, v: &Value) -> CmdResult {
     let ch = match v.get("char") {
         None => '★',

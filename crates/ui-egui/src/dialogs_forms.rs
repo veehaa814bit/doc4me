@@ -4,6 +4,7 @@
 //! same result without them. Macros named in a field are kept in the file but never run, so the
 //! dialogs don't offer them.
 
+use crate::widgets::SteadyPick as _;
 use egui::Ui;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -367,8 +368,8 @@ fn frame_body(app: &mut WordApp, ui: &mut Ui, f: &mut FrameForm) -> bool {
         ui.label(tl!("Width:"));
         let shown = if f.width_auto { tl!("Auto") } else { tl!("Exactly") };
         egui::ComboBox::from_id_salt("frame_width").selected_text(shown).show_ui(ui, |ui| {
-            ui.selectable_value(&mut f.width_auto, true, tl!("Auto"));
-            ui.selectable_value(&mut f.width_auto, false, tl!("Exactly"));
+            ui.pick_value(&mut f.width_auto, true, tl!("Auto"));
+            ui.pick_value(&mut f.width_auto, false, tl!("Exactly"));
         });
         ui.label(tl!("At:"));
         pt(ui, &mut f.width, !f.width_auto);
@@ -381,7 +382,7 @@ fn frame_body(app: &mut WordApp, ui: &mut Ui, f: &mut FrameForm) -> bool {
         };
         egui::ComboBox::from_id_salt("frame_height").selected_text(label(&f.height_rule)).show_ui(ui, |ui| {
             for r in ["auto", "atLeast", "exact"] {
-                ui.selectable_value(&mut f.height_rule, r.to_string(), label(r));
+                ui.pick_value(&mut f.height_rule, r.to_string(), label(r));
             }
         });
         ui.label(tl!("At:"));
@@ -403,12 +404,12 @@ fn frame_body(app: &mut WordApp, ui: &mut Ui, f: &mut FrameForm) -> bool {
             };
             egui::ComboBox::from_id_salt(if horizontal { "frame_hpos" } else { "frame_vpos" }).selected_text(name(pos)).show_ui(ui, |ui| {
                 for a in FRAME_ALIGNS {
-                    ui.selectable_value(pos, a.1.to_string(), name(a.0));
+                    ui.pick_value(pos, a.1.to_string(), name(a.0));
                 }
                 if !horizontal {
-                    ui.selectable_value(pos, "inline".to_string(), name("inline"));
+                    ui.pick_value(pos, "inline".to_string(), name("inline"));
                 }
-                ui.selectable_value(pos, "at".to_string(), name("at"));
+                ui.pick_value(pos, "at".to_string(), name("at"));
             });
             ui.label(tl!("At:"));
             ui.add_enabled(*pos == "at", egui::DragValue::new(at).range(-1584.0..=1584.0).clamp_existing_to_range(false).speed(0.5).suffix(" pt"));
@@ -422,7 +423,7 @@ fn frame_body(app: &mut WordApp, ui: &mut Ui, f: &mut FrameForm) -> bool {
             let shown = rels.iter().find(|r| r.0 == rel.as_str()).map_or("", |r| tl!(r.1));
             egui::ComboBox::from_id_salt(if horizontal { "frame_hrel" } else { "frame_vrel" }).selected_text(shown).show_ui(ui, |ui| {
                 for (k, l) in rels {
-                    ui.selectable_value(rel, k.to_string(), tl!(l));
+                    ui.pick_value(rel, k.to_string(), tl!(l));
                 }
             });
             ui.label(tl!("Distance from text:"));
@@ -673,11 +674,11 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, d: &mut FormDialog) -> bool {
                         // 0 keeps the syllable; 1.. are its Hanja.
                         let shown = if pick == 0 { syl.to_string() } else { options.get(pick - 1).cloned().unwrap_or_else(|| syl.to_string()) };
                         egui::ComboBox::from_id_salt(("hanja", i)).selected_text(shown).width(48.0).show_ui(ui, |ui| {
-                            if ui.selectable_label(pick == 0, syl.to_string()).clicked() {
+                            if ui.pick_label(pick == 0, syl.to_string()).clicked() {
                                 chosen[i] = 0;
                             }
                             for (k, h) in options.iter().enumerate() {
-                                if ui.selectable_label(pick == k + 1, h.as_str()).clicked() {
+                                if ui.pick_label(pick == k + 1, h.as_str()).clicked() {
                                     chosen[i] = k + 1;
                                 }
                             }
@@ -851,7 +852,7 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, d: &mut FormDialog) -> bool {
                 let shown = summary_length_label(SUMMARY_LENGTHS[(*length).min(SUMMARY_LENGTHS.len() - 1)]);
                 egui::ComboBox::from_id_salt("summary_length").selected_text(shown).show_ui(ui, |ui| {
                     for (i, l) in SUMMARY_LENGTHS.iter().enumerate() {
-                        ui.selectable_value(length, i, summary_length_label(*l));
+                        ui.pick_value(length, i, summary_length_label(*l));
                     }
                 });
             });
@@ -968,8 +969,8 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, d: &mut FormDialog) -> bool {
         }
         FormDialog::Help { at, form, back } => {
             ui.horizontal(|ui| {
-                ui.selectable_value(&mut form.tab, 0, tl!("Status Bar"));
-                ui.selectable_value(&mut form.tab, 1, tl!("Help Key (F1)"));
+                ui.pick_value(&mut form.tab, 0, tl!("Status Bar"));
+                ui.pick_value(&mut form.tab, 1, tl!("Help Key (F1)"));
             });
             ui.separator();
             let limit = if form.tab == 0 { doc4me_doc::form::MAX_STATUS } else { doc4me_doc::form::MAX_HELP };
@@ -1010,7 +1011,7 @@ fn text_options(ui: &mut Ui, f: &mut OptionsForm) {
         let shown = TEXT_TYPES.iter().find(|(k, _)| *k == f.text_type).map(|(_, l)| *l).unwrap_or("Regular text");
         egui::ComboBox::from_id_salt("ff_text_type").width(200.0).selected_text(tl!(shown)).show_ui(ui, |ui| {
             for (k, label) in TEXT_TYPES {
-                if ui.selectable_label(f.text_type == k, tl!(label)).clicked() && f.text_type != k {
+                if ui.pick_label(f.text_type == k, tl!(label)).clicked() && f.text_type != k {
                     f.text_type = k.to_string();
                     f.format.clear();
                 }
@@ -1077,7 +1078,7 @@ fn drop_down_options(ui: &mut Ui, f: &mut OptionsForm) {
             ui.set_min_size(egui::vec2(200.0, 120.0));
             egui::ScrollArea::vertical().id_salt("ff_entries").max_height(160.0).show(ui, |ui| {
                 for (i, e) in f.entries.iter().enumerate() {
-                    if ui.selectable_label(f.selected == Some(i), e.as_str()).clicked() {
+                    if ui.pick_label(f.selected == Some(i), e.as_str()).clicked() {
                         f.selected = Some(i);
                     }
                 }

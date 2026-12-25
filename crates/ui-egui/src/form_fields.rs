@@ -4,6 +4,7 @@
 //! Outside protection a double-click opens the field's Options. Everything ends in a
 //! `developer.*` command.
 
+use crate::widgets::SteadyPick as _;
 use doc4me_doc::Pos;
 use doc4me_doc::form::{FormKind, TextType};
 use doc4me_doc::para::OBJ;
@@ -178,7 +179,7 @@ pub fn popup(app: &mut WordApp, ctx: &egui::Context) {
                 ui.set_min_width(anchor.width().max(160.0));
                 egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
                     for (i, e) in entries.iter().enumerate() {
-                        if ui.selectable_label(f.chosen() == Some(i), e.as_str()).clicked() {
+                        if ui.pick_label(f.chosen() == Some(i), e.as_str()).clicked() {
                             commit = Some(None);
                             pop.text = Some(i.to_string());
                         }

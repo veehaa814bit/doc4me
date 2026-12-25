@@ -1594,6 +1594,11 @@ fn keep_rotated_room(o: &mut InlineObject, before: Option<doc4me_geom::Spin>) {
 
 /// Move one position in the selected drawing's page/story/box layer. Renumber that layer so even
 /// duplicate values and u32::MAX have room to move, without changing text wrapping or anchors.
+/// Bring the selected floating object to the front of its page's others.
+pub(crate) fn bring_to_front(s: &mut Session) -> CmdResult {
+    reorder(s, true, true)
+}
+
 fn reorder(s: &mut Session, forward: bool, extreme: bool) -> CmdResult {
     let (pos, object) = selected(s).ok_or_else(|| CmdError::Disabled("no object selected".into()))?;
     let (_, _, float) = object.frame().ok_or_else(|| CmdError::Disabled("no floating object selected".into()))?;

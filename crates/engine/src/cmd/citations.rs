@@ -1050,9 +1050,13 @@ fn rebuild_generated_where(s: &mut Session, leader: Option<TabLeader>, wanted: i
     Ok(())
 }
 
-fn page_of(s: &mut Session, pos: &Pos) -> u32 {
+/// The page the text at `pos` (after its leading page breaks) is on: its index in the layout, to
+/// order and tell pages apart by, and its number as its footer shows it (`ii`).
+fn page_of(s: &mut Session, pos: &Pos) -> (usize, String) {
+    let formats = super::references::page_formats(s);
     let l = s.layout();
-    l.caret(pos).and_then(|c| l.pages.get(c.page)).map(|p| p.number).unwrap_or(1)
+    let off = pos.off.max(leading_breaks(&s.doc, pos));
+    super::references::page_label_or_first(&l, &formats, &Pos { off, ..pos.clone() })
 }
 
 /// Entry lines (text, hanging indent) for a generated list.
@@ -1084,7 +1088,7 @@ fn entries_for(s: &mut Session, kind: &str) -> Vec<(String, bool)> {
             }
         }
     }
-    let mut grouped: std::collections::BTreeMap<String, Vec<u32>> = Default::default();
+    let mut grouped: std::collections::BTreeMap<String, Vec<(usize, String)>> = Default::default();
     for (e, pos) in marks {
         let pg = page_of(s, &pos);
         let pages = grouped.entry(e).or_default();
@@ -1102,7 +1106,7 @@ fn entries_for(s: &mut Session, kind: &str) -> Vec<(String, bool)> {
                 out.push((l.to_string(), false));
             }
         }
-        let list = pages.iter().map(|p| p.to_string()).collect::<Vec<_>>().join(", ");
+        let list = pages.iter().map(|p| p.1.as_str()).collect::<Vec<_>>().join(", ");
         out.push((format!("{e}, {list}"), true));
     }
     out
@@ -1161,7 +1165,7 @@ fn figure_entries(s: &mut Session, f: &super::references::FieldCode) -> Vec<(Str
             }
         }
     }
-    found.into_iter().map(|(t, pos)| (with_page(f, &t, &page_of(s, &pos).to_string()), false)).collect()
+    found.into_iter().map(|(t, pos)| (with_page(f, &t, &page_of(s, &pos).1), false)).collect()
 }
 
 /// Word's Table of Authorities categories.
@@ -1216,7 +1220,7 @@ fn authority_entries(s: &mut Session, f: &super::references::FieldCode) -> Vec<(
             }
         }
     }
-    let mut grouped: std::collections::BTreeMap<String, (String, Vec<u32>)> = Default::default();
+    let mut grouped: std::collections::BTreeMap<String, (String, Vec<(usize, String)>)> = Default::default();
     for (long, pos) in marks {
         let pg = page_of(s, &pos);
         let (_, pages) = grouped.entry(long.to_lowercase()).or_insert_with(|| (long.clone(), Vec::new()));
@@ -1229,7 +1233,7 @@ fn authority_entries(s: &mut Session, f: &super::references::FieldCode) -> Vec<(
         .map(|(long, mut pages)| {
             pages.sort_unstable();
             let list =
-                if f.has('p') && pages.len() >= 5 { "passim".to_string() } else { pages.iter().map(u32::to_string).collect::<Vec<_>>().join(", ") };
+                if f.has('p') && pages.len() >= 5 { "passim".to_string() } else { pages.iter().map(|p| p.1.as_str()).collect::<Vec<_>>().join(", ") };
             // TOA's `\p` is passim, not a separator: the pages always follow a tab.
             (format!("{long}\t{list}"), false)
         })
@@ -1380,9 +1384,9 @@ fn cross_ref(s: &mut Session, v: &Value) -> CmdResult {
     let find = |ts: Vec<(String, Pos)>| ts.into_iter().find(|(t, _)| t == target || t.starts_with(target));
     let (text, pos) = find(targets).ok_or_else(|| CmdError::Params(format!("no {to} `{target}`")))?;
     let show = p::str(v, "show").unwrap_or("text");
-    let page = page_of(s, &pos);
+    let page = page_of(s, &pos).1;
     let result = match show {
-        "page" => page.to_string(),
+        "page" => page,
         "number" => text.split(':').next().unwrap_or(&text).trim().to_string(),
         "aboveBelow" => {
             if pos < s.sel.focus {
@@ -1449,6 +1453,22 @@ fn ref_targets(s: &Session, to: &str) -> Vec<(String, Pos)> {
     targets
 }
 
+/// The offset just past the page breaks at the start of the paragraph at `pos`, skipping bookmark
+/// marks among them (a `_Ref` bookmark may start before the breaks): its text starts there.
+fn leading_breaks(doc: &Document, pos: &Pos) -> usize {
+    let Some(p) = doc.para(pos.story, &pos.path) else { return 0 };
+    let mut after = 0;
+    for (i, c) in p.text.char_indices() {
+        if c == '\u{0C}' {
+            after = i.saturating_add(c.len_utf8());
+        } else if c != doc4me_doc::para::OBJ || !matches!(p.object_at(i), Some(InlineObject::BookmarkStart { .. } | InlineObject::BookmarkEnd { .. }))
+        {
+            break;
+        }
+    }
+    after
+}
+
 /// The hidden `_Ref` bookmark around the target paragraph at `pos` (its label and number only
 /// when `number_only`), reusing one already there. Returns its name and `at` moved past the
 /// bookmark marks inserted before it.
@@ -1456,16 +1476,22 @@ fn ref_bookmark(s: &mut Session, pos: &Pos, number_only: bool, mut at: Pos) -> R
     const MARK: usize = doc4me_doc::para::OBJ.len_utf8();
     let para = s.doc.para(pos.story, &pos.path).ok_or_else(|| CmdError::Params("cross-reference target is gone".into()))?;
     let end = if number_only { para.text.find(':').unwrap_or(para.len()) } else { para.len() };
-    if let Some(InlineObject::BookmarkStart { name }) = para.object_at(0)
-        && name.starts_with("_Ref")
-    {
-        // Reuse it when it covers the same extent: up to the colon, or the whole paragraph.
-        let same = para.object_offsets().into_iter().any(|o| {
-            matches!(para.object_at(o), Some(InlineObject::BookmarkEnd { name: n }) if n == name)
-                && para.text.get(o.saturating_add(MARK)..).is_some_and(|rest| if number_only { rest.starts_with(':') } else { rest.is_empty() })
-        });
-        if same {
-            return Ok((name.clone(), at));
+    // The bookmark starts after the leading page breaks, so `PAGEREF` reads the page the text is on.
+    let start = leading_breaks(&s.doc, pos).min(end);
+    // Reuse one that starts there or at the paragraph's start (before the breaks): the field's
+    // result still reads the page the text is on.
+    for from in [start, 0] {
+        if let Some(InlineObject::BookmarkStart { name }) = para.object_at(from)
+            && name.starts_with("_Ref")
+        {
+            // Reuse it when it covers the same extent: up to the colon, or the whole paragraph.
+            let same = para.object_offsets().into_iter().any(|o| {
+                matches!(para.object_at(o), Some(InlineObject::BookmarkEnd { name: n }) if n == name)
+                    && para.text.get(o.saturating_add(MARK)..).is_some_and(|rest| if number_only { rest.starts_with(':') } else { rest.is_empty() })
+            });
+            if same {
+                return Ok((name.clone(), at));
+            }
         }
     }
     let next =
@@ -1473,11 +1499,11 @@ fn ref_bookmark(s: &mut Session, pos: &Pos, number_only: bool, mut at: Pos) -> R
     let name = format!("_Ref{next:09}");
     let props = CharProps::default();
     s.doc.insert_object(&Pos { off: end, ..pos.clone() }, InlineObject::BookmarkEnd { name: name.clone() }, &props)?;
-    s.doc.insert_object(&Pos { off: 0, ..pos.clone() }, InlineObject::BookmarkStart { name: name.clone() }, &props)?;
+    s.doc.insert_object(&Pos { off: start, ..pos.clone() }, InlineObject::BookmarkStart { name: name.clone() }, &props)?;
     if at.story == pos.story && at.path == pos.path {
         if at.off >= end {
             at.off = at.off.saturating_add(2 * MARK);
-        } else if at.off > 0 {
+        } else if at.off > start {
             at.off = at.off.saturating_add(MARK);
         }
     }

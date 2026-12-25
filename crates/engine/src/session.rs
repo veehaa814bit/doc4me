@@ -654,6 +654,13 @@ pub struct Prefs {
     pub screen_paper: Option<String>,
     pub screen_text_smoothing: Option<String>,
     pub proof_packs: std::collections::BTreeMap<String, String>,
+    /// Insert › Text › Stamp: the unit name, where stamps go and their ink (`stamp.options`), and
+    /// the person's own stamps.
+    pub stamp_unit: Option<String>,
+    pub stamp_place: Option<String>,
+    pub stamp_ink: Option<String>,
+    #[serde(deserialize_with = "crate::cmd::stamps::lenient_stamps")]
+    pub user_stamps: Vec<crate::cmd::stamps::UserStamp>,
 }
 
 pub const MAX_DEFAULT_FONT_CHARS: usize = 255;
@@ -731,6 +738,10 @@ impl Default for Prefs {
             screen_paper: None,
             screen_text_smoothing: None,
             proof_packs: Default::default(),
+            stamp_unit: None,
+            stamp_place: None,
+            stamp_ink: None,
+            user_stamps: Vec::new(),
         }
     }
 }

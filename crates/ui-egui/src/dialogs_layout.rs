@@ -7,6 +7,7 @@
 //! same result without the dialog. Shown through
 //! [`crate::dialogs::Dialog::Layout`].
 
+use crate::widgets::SteadyPick as _;
 use egui::{Ui, vec2};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -538,7 +539,7 @@ fn manual_ui(app: &mut WordApp, ui: &mut Ui, f: &mut ManualForm) -> bool {
         let mut from = 0;
         for pt in f.points.clone() {
             ui.label(egui::RichText::new(f.word.chars().skip(from).take(pt.saturating_sub(from)).collect::<String>()).size(16.0));
-            if ui.selectable_label(f.choice == pt, egui::RichText::new("-").size(16.0)).clicked() {
+            if ui.pick_label(f.choice == pt, egui::RichText::new("-").size(16.0)).clicked() {
                 f.choice = pt;
             }
             from = pt;
@@ -652,7 +653,7 @@ fn language_ui(app: &mut WordApp, ui: &mut Ui, f: &mut LanguageForm) -> bool {
             ui.set_min_width(300.0);
             for (tag, name) in &list {
                 let on = f.lang.eq_ignore_ascii_case(tag);
-                let r = ui.selectable_label(on, name.as_str());
+                let r = ui.pick_label(on, name.as_str());
                 if r.clicked() {
                     f.lang = tag.clone();
                 }
@@ -750,7 +751,7 @@ fn envelopes_ui(app: &mut WordApp, ui: &mut Ui, f: &mut EnvelopeForm) -> bool {
         let label = |i: usize| ENVELOPE_SIZES.get(i).map(|(n, w, h)| envelope_label(n, *w, *h)).unwrap_or_default();
         egui::ComboBox::from_id_salt("env_size").selected_text(label(f.size)).width(220.0).show_ui(ui, |ui| {
             for i in 0..ENVELOPE_SIZES.len() {
-                ui.selectable_value(&mut f.size, i, label(i));
+                ui.pick_value(&mut f.size, i, label(i));
             }
         });
     });
@@ -849,7 +850,7 @@ fn labels_ui(app: &mut WordApp, ui: &mut Ui, f: &mut LabelsForm) -> bool {
         ui.label(tl!("Label:"));
         egui::ComboBox::from_id_salt("label_product").selected_text(product_label(f.product)).width(300.0).show_ui(ui, |ui| {
             for i in 0..LABEL_PRODUCTS.len() {
-                ui.selectable_value(&mut f.product, i, product_label(i));
+                ui.pick_value(&mut f.product, i, product_label(i));
             }
         });
     });

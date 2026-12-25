@@ -6,6 +6,7 @@
 //! `dialogs_keyboard`, Customize Ribbon in `dialogs_ribbon`). Every dialog ends by running a
 //! command (or shows one's result), so agents get the same result without the dialog.
 
+use crate::widgets::SteadyPick as _;
 use egui::{Sense, Ui, vec2};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -1980,7 +1981,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             };
             ui.horizontal_wrapped(|ui| {
                 for (name, k) in [("Font", 0_u8), ("Advanced", 1), ("Font Effects", 2), ("Position", 3), ("Background", 4), ("Border", 5)] {
-                    if ui.selectable_label(*tab == k, tl!(name)).clicked() {
+                    if ui.pick_label(*tab == k, tl!(name)).clicked() {
                         *tab = k;
                     }
                 }
@@ -2054,11 +2055,11 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                         .find(|(tag, _)| tag.eq_ignore_ascii_case(lang))
                         .map_or_else(|| if lang.is_empty() { tl!("Automatic").to_string() } else { lang.clone() }, |(_, name)| tl!(name).to_string());
                     egui::ComboBox::from_id_salt("fontdlg_language").selected_text(lang_name).show_ui(ui, |ui| {
-                        if ui.selectable_label(lang.is_empty(), tl!("Automatic")).clicked() {
+                        if ui.pick_label(lang.is_empty(), tl!("Automatic")).clicked() {
                             lang.clear();
                         }
                         for (tag, name) in crate::dialogs_layout::LANGUAGES {
-                            ui.selectable_value(lang, tag.to_string(), tl!(name));
+                            ui.pick_value(lang, tag.to_string(), tl!(name));
                         }
                     });
                     ui.end_row();
@@ -2070,7 +2071,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                     );
                     egui::ComboBox::from_id_salt("fontdlg_complex_language").selected_text(complex_name).show_ui(ui, |ui| {
                         for (tag, name) in complex_languages {
-                            ui.selectable_value(lang_bidi, tag.to_string(), tl!(name));
+                            ui.pick_value(lang_bidi, tag.to_string(), tl!(name));
                         }
                     });
                     ui.end_row();
@@ -2114,7 +2115,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                         let names = [crate::i18n::tc("spacing", "Normal"), tl!("Expanded"), tl!("Condensed")];
                         egui::ComboBox::from_id_salt("fontdlg_spacing").selected_text(names[kind]).show_ui(ui, |ui| {
                             for (k, n) in names.iter().enumerate() {
-                                ui.selectable_value(&mut kind, k, *n);
+                                ui.pick_value(&mut kind, k, *n);
                             }
                         });
                         let mut by = spacing.abs();
@@ -2170,7 +2171,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                         .unwrap_or_else(|| ligatures.clone());
                     egui::ComboBox::from_id_salt("fontdlg_ligatures").selected_text(shown).show_ui(ui, |ui| {
                         for (v, n) in ligature_names {
-                            ui.selectable_value(ligatures, v.to_string(), n);
+                            ui.pick_value(ligatures, v.to_string(), n);
                         }
                     });
                     ui.end_row();
@@ -2209,7 +2210,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                     };
                     egui::ComboBox::from_id_salt("fontdlg_strike").selected_text(tl!(["(none)", "Single", "Double"][kind])).show_ui(ui, |ui| {
                         for (value, label) in ["(none)", "Single", "Double"].into_iter().enumerate() {
-                            ui.selectable_value(&mut kind, value, tl!(label));
+                            ui.pick_value(&mut kind, value, tl!(label));
                         }
                     });
                     *strike = kind == 1;
@@ -2275,10 +2276,10 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             } else if *tab == 4 {
                 ui.label(egui::RichText::new(tl!("Background")).font(semibold(12.5)));
                 ui.horizontal(|ui| {
-                    if ui.selectable_label(shading.is_empty(), tl!("None")).clicked() {
+                    if ui.pick_label(shading.is_empty(), tl!("None")).clicked() {
                         shading.clear();
                     }
-                    if ui.selectable_label(!shading.is_empty(), tl!("Color")).clicked() && shading.is_empty() {
+                    if ui.pick_label(!shading.is_empty(), tl!("Color")).clicked() && shading.is_empty() {
                         *shading = "D9D9D9".into();
                     }
                 });
@@ -2295,10 +2296,10 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             } else {
                 ui.label(egui::RichText::new(tl!("Line Arrangement")).font(semibold(12.5)));
                 ui.horizontal(|ui| {
-                    if ui.selectable_label(!*border_enabled, tl!("None")).clicked() {
+                    if ui.pick_label(!*border_enabled, tl!("None")).clicked() {
                         *border_enabled = false;
                     }
-                    if ui.selectable_label(*border_enabled, tl!("Box")).clicked() {
+                    if ui.pick_label(*border_enabled, tl!("Box")).clicked() {
                         *border_enabled = true;
                     }
                 });
@@ -2329,7 +2330,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                             .selected_text(format!("{} {}", border_width, tl!("pt")))
                             .show_ui(ui, |ui| {
                                 for width in widths {
-                                    ui.selectable_value(border_width, width, format!("{width} {}", tl!("pt")));
+                                    ui.pick_value(border_width, width, format!("{width} {}", tl!("pt")));
                                 }
                             });
                         ui.end_row();
@@ -2480,7 +2481,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
         } => {
             ui.horizontal(|ui| {
                 for (k, name) in ["Indents and Spacing", "Line and Page Breaks", "Asian Typography"].into_iter().enumerate() {
-                    if ui.selectable_label(*tab as usize == k, tl!(name)).clicked() {
+                    if ui.pick_label(*tab as usize == k, tl!(name)).clicked() {
                         *tab = k as u8;
                     }
                 }
@@ -2507,7 +2508,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                         let shown = ALIGNS.iter().find(|(v, _)| v == align).map_or(align.as_str(), |(_, l)| tl!(l));
                         egui::ComboBox::from_id_salt("para_align").selected_text(shown).show_ui(ui, |ui| {
                             for (v, l) in ALIGNS {
-                                ui.selectable_value(align, v.to_string(), tl!(l));
+                                ui.pick_value(align, v.to_string(), tl!(l));
                             }
                         });
                     });
@@ -2620,10 +2621,10 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
         Dialog::Borders { form } => crate::dialogs_para::borders(app, ui, form),
         Dialog::Find { query, replace, match_case, whole_word, regex, extra, replace_mode, message } => {
             ui.horizontal(|ui| {
-                if ui.selectable_label(!*replace_mode, tl!("Find")).clicked() {
+                if ui.pick_label(!*replace_mode, tl!("Find")).clicked() {
                     *replace_mode = false;
                 }
-                if ui.selectable_label(*replace_mode, tl!("Replace")).clicked() {
+                if ui.pick_label(*replace_mode, tl!("Replace")).clicked() {
                     *replace_mode = true;
                 }
             });
@@ -2651,7 +2652,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                 ui.checkbox(&mut extra.wildcards, tl!("Use wildcards"));
             });
             let arrow = if extra.more { "▾" } else { "▸" };
-            if ui.selectable_label(extra.more, format!("{arrow} {}", tl!("Search Options"))).clicked() {
+            if ui.pick_label(extra.more, format!("{arrow} {}", tl!("Search Options"))).clicked() {
                 extra.more = !extra.more;
             }
             if extra.more {
@@ -2704,7 +2705,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             if !*replace_mode {
                 ui.horizontal(|ui| {
                     let lit = app.session.find.highlight;
-                    if ui.selectable_label(lit, tl!("Reading Highlight")).clicked() {
+                    if ui.pick_label(lit, tl!("Reading Highlight")).clicked() {
                         let mut v = opts.clone();
                         v["highlight"] = json!(!lit);
                         match app.run("edit.advancedFind", v) {
@@ -2776,7 +2777,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                 ui.vertical(|ui| {
                     ui.label(tl!("Enclosure"));
                     for (v, l) in [("circle", "Circle"), ("square", "Square"), ("triangle", "Triangle"), ("diamond", "Diamond")] {
-                        ui.add_enabled_ui(style != "none", |ui| ui.selectable_value(shape, v.to_string(), tl!(l)));
+                        ui.add_enabled_ui(style != "none", |ui| ui.pick_value(shape, v.to_string(), tl!(l)));
                     }
                 });
             });
@@ -2867,13 +2868,13 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                     tl!("Normal")
                 };
                 egui::ComboBox::from_id_salt("ps_multiple").selected_text(selected).show_ui(ui, |ui| {
-                    if ui.selectable_label(!*mirror && !*book_fold, tl!("Normal")).clicked() {
+                    if ui.pick_label(!*mirror && !*book_fold, tl!("Normal")).clicked() {
                         (*mirror, *book_fold) = (false, false);
                     }
-                    if ui.selectable_label(*mirror && !*book_fold, tl!("Mirror margins")).clicked() {
+                    if ui.pick_label(*mirror && !*book_fold, tl!("Mirror margins")).clicked() {
                         (*mirror, *book_fold) = (true, false);
                     }
-                    if ui.selectable_label(*book_fold, tl!("Book fold")).clicked() {
+                    if ui.pick_label(*book_fold, tl!("Book fold")).clicked() {
                         (*mirror, *book_fold) = (true, true);
                     }
                 });
@@ -2883,11 +2884,11 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                     ui.label(tl!("Sheets in booklet:"));
                     let shown = if *sheets == 0 { tl!("All").to_string() } else { sheets.to_string() };
                     egui::ComboBox::from_id_salt("ps_sheets").selected_text(shown).show_ui(ui, |ui| {
-                        if ui.selectable_label(*sheets == 0, tl!("All")).clicked() {
+                        if ui.pick_label(*sheets == 0, tl!("All")).clicked() {
                             *sheets = 0;
                         }
                         for n in 1..=doc4me_doc::MAX_BOOK_FOLD_SHEETS {
-                            if ui.selectable_label(*sheets == n, n.to_string()).clicked() {
+                            if ui.pick_label(*sheets == n, n.to_string()).clicked() {
                                 *sheets = n;
                             }
                         }
@@ -2956,8 +2957,8 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
         Dialog::Link { url, text, place, targets, pick } => {
             ui.horizontal(|ui| {
                 ui.label(tl!("Link to:"));
-                ui.selectable_value(place, false, tl!("Existing File or Web Page"));
-                if ui.selectable_value(place, true, tl!("Place in This Document")).clicked() && targets.is_none() {
+                ui.pick_value(place, false, tl!("Existing File or Web Page"));
+                if ui.pick_value(place, true, tl!("Place in This Document")).clicked() && targets.is_none() {
                     *targets = app.run("link.targets", json!({})).ok();
                 }
             });
@@ -2980,7 +2981,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                     egui::ScrollArea::vertical().max_height(220.0).min_scrolled_height(160.0).auto_shrink([false, true]).show(ui, |ui| {
                         let is = |key: &str, value: &Value| pick.as_ref().is_some_and(|(params, _)| params.get(key) == Some(value));
                         let top = tl!("Top of the Document").to_string();
-                        if ui.selectable_label(is("top", &json!(true)), &top).clicked() {
+                        if ui.pick_label(is("top", &json!(true)), &top).clicked() {
                             chosen = Some((json!({"top": true}), top));
                         }
                         let headings = targets.as_ref().and_then(|t| t.get("headings")).and_then(Value::as_array).cloned().unwrap_or_default();
@@ -2993,7 +2994,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                             let label = heading.get("text").and_then(Value::as_str).unwrap_or_default().to_string();
                             ui.horizontal(|ui| {
                                 ui.add_space(14.0 * level.saturating_sub(1).min(8) as f32 + 8.0);
-                                if ui.selectable_label(is("heading", &block), &label).clicked() {
+                                if ui.pick_label(is("heading", &block), &label).clicked() {
                                     chosen = Some((json!({"heading": block}), label));
                                 }
                             });
@@ -3005,7 +3006,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                         for name in bookmarks.iter().filter_map(Value::as_str) {
                             ui.horizontal(|ui| {
                                 ui.add_space(8.0);
-                                if ui.selectable_label(is("bookmark", &json!(name)), name).clicked() {
+                                if ui.pick_label(is("bookmark", &json!(name)), name).clicked() {
                                     chosen = Some((json!({"bookmark": name}), name.to_string()));
                                 }
                             });
@@ -3038,7 +3039,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             ui.add(crate::widgets::text_line(name));
             let marks = app.session.doc.bookmarks();
             for (n, _) in &marks {
-                if ui.selectable_label(false, n).clicked() {
+                if ui.pick_label(false, n).clicked() {
                     let _ = app.run("edit.goto", json!({"bookmark": n}));
                 }
             }
@@ -3141,7 +3142,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                 let shown = ALIGNS.iter().find(|(k, _)| k == align).map_or("Center", |(_, l)| l);
                 egui::ComboBox::from_id_salt("phonetic_align").selected_text(tl!(shown)).show_ui(ui, |ui| {
                     for (k, l) in ALIGNS {
-                        ui.selectable_value(align, k.to_string(), tl!(l));
+                        ui.pick_value(align, k.to_string(), tl!(l));
                     }
                 });
                 ui.end_row();
@@ -3206,7 +3207,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                         let shown = PAIRS.iter().find(|(k, _)| k == brackets).map_or("( )", |(_, l)| l);
                         egui::ComboBox::from_id_salt("two_lines_brackets").selected_text(shown).show_ui(ui, |ui| {
                             for (k, l) in PAIRS {
-                                ui.selectable_value(brackets, k.to_string(), l);
+                                ui.pick_value(brackets, k.to_string(), l);
                             }
                         });
                     });
@@ -3280,7 +3281,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                 ui.label(tl!("Style based on:"));
                 egui::ComboBox::from_id_salt("tstyle_base").width(200.0).selected_text(base_name).show_ui(ui, |ui| {
                     for (sid, sname) in &styles {
-                        if ui.selectable_label(sid == based_on, sname).clicked() && sid != based_on {
+                        if ui.pick_label(sid == based_on, sname).clicked() && sid != based_on {
                             *based_on = sid.clone();
                             rebased = true;
                         }
@@ -3293,7 +3294,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                     .selected_text(tl!(REGION_LABELS.get(*region).copied().unwrap_or("Whole Table")))
                     .show_ui(ui, |ui| {
                         for (i, n) in REGION_LABELS.iter().enumerate() {
-                            ui.selectable_value(region, i, tl!(n));
+                            ui.pick_value(region, i, tl!(n));
                         }
                     });
                 ui.end_row();
@@ -3571,7 +3572,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                 ui.label(tl!("Fields:"));
                 egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
                     for f in fields.iter() {
-                        let resp = ui.selectable_label(field == f, f);
+                        let resp = ui.pick_label(field == f, f);
                         if resp.clicked() {
                             field.clone_from(f);
                         }
@@ -3722,7 +3723,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                 ui.set_min_width(300.0);
                 egui::ScrollArea::vertical().id_salt("select_table").max_height(220.0).show(ui, |ui| {
                     for (i, name) in sheets.iter().enumerate() {
-                        let r = ui.selectable_label(*selected == i, name.as_str());
+                        let r = ui.pick_label(*selected == i, name.as_str());
                         if r.clicked() || r.double_clicked() {
                             *selected = i;
                         }
@@ -3789,7 +3790,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                 } else {
                     egui::ComboBox::from_id_salt("merge_rule_field").selected_text(field.as_str()).width(200.0).show_ui(ui, |ui| {
                         for f in fields.iter() {
-                            ui.selectable_value(field, f.clone(), f);
+                            ui.pick_value(field, f.clone(), f);
                         }
                     });
                 }
@@ -4007,8 +4008,8 @@ fn table_properties(ui: &mut Ui, f: &mut TableForm) -> Option<&'static str> {
             ui.add_enabled(f.row_height_on, len(&mut f.row_height, 0.02, unit));
             ui.add_enabled_ui(f.row_height_on, |ui| {
                 egui::ComboBox::from_id_salt("tp_rule").selected_text(tl!(if f.row_exact { "Exactly" } else { "At least" })).show_ui(ui, |ui| {
-                    ui.selectable_value(&mut f.row_exact, false, tl!("At least"));
-                    ui.selectable_value(&mut f.row_exact, true, tl!("Exactly"));
+                    ui.pick_value(&mut f.row_exact, false, tl!("At least"));
+                    ui.pick_value(&mut f.row_exact, true, tl!("Exactly"));
                 });
             });
         });
@@ -4114,8 +4115,8 @@ fn manage_styles(app: &mut WordApp, ui: &mut Ui, alphabetical: &mut bool, select
         egui::ComboBox::from_id_salt("manage_styles_sort")
             .selected_text(if *alphabetical { tl!("Alphabetical") } else { tl!("As Recommended") })
             .show_ui(ui, |ui| {
-                ui.selectable_value(alphabetical, false, tl!("As Recommended"));
-                ui.selectable_value(alphabetical, true, tl!("Alphabetical"));
+                ui.pick_value(alphabetical, false, tl!("As Recommended"));
+                ui.pick_value(alphabetical, true, tl!("Alphabetical"));
             });
     });
     let t = Tokens::get(ui.ctx());
@@ -4136,7 +4137,7 @@ fn manage_styles(app: &mut WordApp, ui: &mut Ui, alphabetical: &mut bool, select
                 if hidden {
                     name = name.weak();
                 }
-                let r = ui.selectable_label(*selected == id, name);
+                let r = ui.pick_label(*selected == id, name);
                 // Bring the selection into view once, when it changes (opening, New Style…).
                 if *selected == id && ui.data(|d| d.get_temp::<String>(shown)).as_deref() != Some(id.as_str()) {
                     r.scroll_to_me(Some(egui::Align::Center));
@@ -4272,11 +4273,11 @@ fn icons_body(app: &mut WordApp, ui: &mut Ui, query: &mut String, category: &mut
     ui.add_space(4.0);
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
-        if ui.selectable_label(category.is_empty(), tl!("All")).clicked() {
+        if ui.pick_label(category.is_empty(), tl!("All")).clicked() {
             category.clear();
         }
         for c in Category::ALL {
-            if ui.selectable_label(*category == c.name(), tl!(c.name())).clicked() {
+            if ui.pick_label(*category == c.name(), tl!(c.name())).clicked() {
                 *category = c.name().to_string();
             }
         }

@@ -10,6 +10,7 @@
 //! the colour back to a dialog's field. The colour a command takes is any `RRGGBB`, so a custom
 //! colour needs nothing new below the UI.
 
+use crate::widgets::SteadyPick as _;
 use doc4me_doc::Rgb;
 use egui::{Color32, Id, Pos2, Rect, Sense, Stroke, Ui, pos2, vec2};
 use serde_json::{Value, json};
@@ -487,7 +488,7 @@ fn body(ui: &mut Ui, d: &mut ColorsDialog) -> Option<bool> {
     ui.add_space(6.0);
     ui.horizontal(|ui| {
         for (tab, label) in [(ColorsTab::Standard, "Standard"), (ColorsTab::Custom, "Custom")] {
-            if ui.selectable_label(d.tab == tab, tl!(label)).clicked() {
+            if ui.pick_label(d.tab == tab, tl!(label)).clicked() {
                 d.tab = tab;
             }
         }
@@ -676,8 +677,8 @@ fn custom(ui: &mut Ui, d: &mut ColorsDialog) {
             })
             .width(90.0)
             .show_ui(ui, |ui| {
-                ui.selectable_value(&mut d.model, Model::Rgb, "RGB");
-                ui.selectable_value(&mut d.model, Model::Hsl, "HSL");
+                ui.pick_value(&mut d.model, Model::Rgb, "RGB");
+                ui.pick_value(&mut d.model, Model::Hsl, "HSL");
             });
         ui.end_row();
         match d.model {

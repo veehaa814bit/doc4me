@@ -31,6 +31,8 @@ pub struct CanvasState {
     textures: HashMap<usize, (u64, TextureHandle)>,
     /// What each page texture was rendered from ([`PageSig`]).
     page_sigs: HashMap<usize, PageSig>,
+    /// What each page of the current layout holds, fingerprinted once per layout.
+    pub(crate) page_keys: PageKeys,
     /// A gesture on a touchscreen over the document ([`touch_input`]).
     touch: Option<TouchGesture>,
     pub scroll_to_caret: bool,
@@ -168,6 +170,12 @@ impl CanvasState {
     pub(crate) fn page_texture(&self, page: usize) -> Option<&TextureHandle> {
         self.textures.get(&page).map(|(_, t)| t)
     }
+
+    /// Pages holding a rendering.
+    #[cfg(test)]
+    pub(crate) fn texture_count(&self) -> usize {
+        self.textures.len()
+    }
 }
 
 impl CanvasState {
@@ -188,6 +196,7 @@ impl Default for CanvasState {
         CanvasState {
             textures: HashMap::new(),
             page_sigs: HashMap::new(),
+            page_keys: PageKeys::default(),
             touch: None,
             scroll_to_caret: true,
             nav_to_caret: false,
@@ -617,17 +626,76 @@ pub fn sync_fit_zoom(app: &mut WordApp, scale: f32) {
 #[derive(Clone, Debug, Default, PartialEq)]
 struct PageSig {
     base: u64,
+    content: std::rc::Rc<PageContent>,
+}
+
+/// The part of a [`PageSig`] that comes from the layout alone.
+#[derive(Debug, Default, PartialEq)]
+struct PageContent {
+    /// The page's size, header and footer.
+    frame: u64,
     items: Vec<(u64, Option<[f32; 4]>)>,
+    /// `items` as one number.
+    items_key: u64,
+}
+
+impl PageContent {
+    fn of(page: &Page) -> Self {
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        (page.w.to_bits(), page.h.to_bits()).hash(&mut h);
+        for list in [&page.header, &page.footer] {
+            list.len().hash(&mut h);
+            for it in list.iter() {
+                item_hash(it, &mut h);
+            }
+        }
+        let mut all = std::collections::hash_map::DefaultHasher::new();
+        let items = page
+            .items
+            .iter()
+            .map(|it| {
+                let mut ih = std::collections::hash_map::DefaultHasher::new();
+                item_hash(it, &mut ih);
+                let k = ih.finish();
+                k.hash(&mut all);
+                (k, item_area(it, page))
+            })
+            .collect();
+        PageContent { frame: h.finish(), items, items_key: all.finish() }
+    }
+}
+
+/// The [`PageContent`] of the pages seen so far of one layout. Working one out walks every item of
+/// the page (thousands of cell borders in a big table), too slow to do again every frame.
+#[derive(Default)]
+pub(crate) struct PageKeys {
+    /// The layout they describe. Held weakly: while this points at it, its address isn't reused.
+    layout: std::sync::Weak<DocLayout>,
+    pages: HashMap<usize, std::rc::Rc<PageContent>>,
+    /// How many pages were fingerprinted so far.
+    pub(crate) hashed: usize,
+}
+
+impl PageKeys {
+    fn get(&mut self, layout: &std::sync::Arc<DocLayout>, i: usize, page: &Page) -> std::rc::Rc<PageContent> {
+        if !std::ptr::eq(self.layout.as_ptr(), std::sync::Arc::as_ptr(layout)) {
+            self.layout = std::sync::Arc::downgrade(layout);
+            self.pages.clear();
+        }
+        let hashed = &mut self.hashed;
+        let content = self.pages.entry(i).or_insert_with(|| {
+            *hashed = hashed.saturating_add(1);
+            std::rc::Rc::new(PageContent::of(page))
+        });
+        std::rc::Rc::clone(content)
+    }
 }
 
 impl PageSig {
     /// The texture cache's key: all of it.
     fn key(&self) -> u64 {
         let mut h = std::collections::hash_map::DefaultHasher::new();
-        self.base.hash(&mut h);
-        for (k, _) in &self.items {
-            k.hash(&mut h);
-        }
+        (self.base, self.content.items_key).hash(&mut h);
         h.finish()
     }
 }
@@ -671,7 +739,7 @@ fn item_area(it: &Placed, page: &Page) -> Option<[f32; 4]> {
     }
 }
 
-fn page_sig(app: &WordApp, page: &Page, scale_px: f32, dim_body: bool) -> PageSig {
+fn page_sig(app: &WordApp, content: std::rc::Rc<PageContent>, scale_px: f32, dim_body: bool) -> PageSig {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     scale_px.to_bits().hash(&mut h);
     let v = &app.session.view;
@@ -682,24 +750,9 @@ fn page_sig(app: &WordApp, page: &Page, scale_px: f32, dim_body: bool) -> PageSi
     app.session.prefs.screen_paper.hash(&mut h);
     app.session.prefs.screen_text_smoothing.hash(&mut h);
     format!("{:?}{:?}", app.session.doc.settings.page_color, app.session.doc.settings.watermark).hash(&mut h);
-    (page.w.to_bits(), page.h.to_bits()).hash(&mut h);
-    for list in [&page.header, &page.footer] {
-        list.len().hash(&mut h);
-        for it in list.iter() {
-            item_hash(it, &mut h);
-        }
-    }
     app.session.doc.media.len().hash(&mut h);
-    let items = page
-        .items
-        .iter()
-        .map(|it| {
-            let mut ih = std::collections::hash_map::DefaultHasher::new();
-            item_hash(it, &mut ih);
-            (ih.finish(), item_area(it, page))
-        })
-        .collect();
-    PageSig { base: h.finish(), items }
+    content.frame.hash(&mut h);
+    PageSig { base: h.finish(), content }
 }
 
 /// What changed between two renders of a page, as the page area to redraw (points, with room for
@@ -709,10 +762,10 @@ fn dirty_area(old: &PageSig, new: &PageSig, page: &Page) -> Option<[f32; 4]> {
     if old.base != new.base {
         return None;
     }
-    let had: std::collections::HashSet<u64> = old.items.iter().map(|(k, _)| *k).collect();
-    let has: std::collections::HashSet<u64> = new.items.iter().map(|(k, _)| *k).collect();
+    let had: std::collections::HashSet<u64> = old.content.items.iter().map(|(k, _)| *k).collect();
+    let has: std::collections::HashSet<u64> = new.content.items.iter().map(|(k, _)| *k).collect();
     let mut area: Option<[f32; 4]> = None;
-    let changed = new.items.iter().filter(|(k, _)| !had.contains(k)).chain(old.items.iter().filter(|(k, _)| !has.contains(k)));
+    let changed = new.content.items.iter().filter(|(k, _)| !had.contains(k)).chain(old.content.items.iter().filter(|(k, _)| !has.contains(k)));
     for (_, a) in changed {
         let a = (*a)?;
         area = Some(match area {
@@ -1077,7 +1130,8 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                 rects.push(sr);
                 continue;
             }
-            let sig = page_sig(app, page, scale_px, dim_body);
+            let content = app.canvas.page_keys.get(&layout, i, page);
+            let sig = page_sig(app, content, scale_px, dim_body);
             let key = sig.key();
             let mut fresh = app.canvas.textures.get(&i).is_some_and(|(k, _)| *k == key);
             // Hide White Space shows only a band of the page; everything below paints into it.
@@ -1280,10 +1334,14 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
         if rendered > 0 {
             app.canvas.render_ms = crate::now_ms() - t0;
         }
-        // Drop textures of pages that no longer exist.
+        // Keep the renderings of the pages near the view (a page's takes several megabytes), and
+        // drop the rest and those of pages that no longer exist.
+        let clip = ui.clip_rect();
+        let near = clip.expand2(vec2(clip.width() + 200.0, clip.height() + 200.0));
         let n = layout.pages.len();
-        app.canvas.textures.retain(|k, _| *k < n);
-        app.canvas.page_sigs.retain(|k, _| *k < n);
+        let keep = |k: &usize| *k < n && rects.get(*k).is_some_and(|r| r.intersects(near));
+        app.canvas.textures.retain(|k, _| keep(k));
+        app.canvas.page_sigs.retain(|k, _| keep(k));
         app.canvas.page_rects = rects.clone();
         balloons(app, ui, &painter, &rects, &layout, geo.scale);
         // Find › Reading Highlight.
@@ -3217,7 +3275,7 @@ mod tests {
         let mut a = WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::from_text(&text)), crate::Services::default());
         let sig = |a: &mut WordApp| {
             let l = a.session.layout();
-            (page_sig(a, &l.pages[0], 2.0, false), l.pages[0].clone())
+            (page_sig(a, std::rc::Rc::new(PageContent::of(&l.pages[0])), 2.0, false), l.pages[0].clone())
         };
         let (before, _) = sig(&mut a);
         a.run("select.text", serde_json::json!({"text": "Paragraph 7"})).unwrap();
@@ -3239,7 +3297,13 @@ mod tests {
             assert_eq!(dirty_area(&after, &with_header, &page), None);
         }
         // Most of the page changed: everything.
-        let all = PageSig { base: after.base, items: after.items.iter().map(|(k, r)| (k.wrapping_add(1), *r)).collect() };
+        let all = PageSig {
+            base: after.base,
+            content: std::rc::Rc::new(PageContent {
+                items: after.content.items.iter().map(|(k, r)| (k.wrapping_add(1), *r)).collect(),
+                ..Default::default()
+            }),
+        };
         assert_eq!(dirty_area(&after, &all, &page), None);
     }
 

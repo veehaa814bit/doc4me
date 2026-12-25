@@ -10,6 +10,7 @@ mod parity;
 mod readiness;
 mod stats;
 mod version;
+mod visual_diff;
 mod window;
 
 use sha2::Digest;
@@ -33,6 +34,8 @@ commands:
                   docs/readiness.md); --download fetches the real-world corpus into
                   corpus/readiness (SHA-256 checked), --corpus checks it (needs pdfinfo/pdftotext);
                   --diagnostics prints every corpus failure to stdout without enlarging the report
+  visual-diff REF.pdf TEST.pdf OUTDIR [--private] [--dpi N]
+                  compare two PDFs of one document page by page (needs pdftoppm/pdftotext)
   window <soak|fonts|save|typing|scroll|touch> [--app PATH] [--cli PATH] [--out DIR] [--hours H]
                   readiness hand checks in the app's real window, driven through its control
                   channel (on Linux without a display: xvfb-run -a cargo xtask window …)
@@ -54,6 +57,7 @@ fn main() -> ExitCode {
         Some("stats") => stats::run(&root(), rest.contains(&"--exact")),
         Some("parity") => parity::run(&root()),
         Some("readiness") => readiness::run(&root(), &rest),
+        Some("visual-diff") => visual_diff::run(&rest),
         Some("window") => window::run(&root(), &rest),
         Some("ico") => ico::run(&rest),
         Some("version") => version::run(&root(), &rest),

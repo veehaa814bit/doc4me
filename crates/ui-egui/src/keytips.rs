@@ -249,6 +249,7 @@ fn controls(tab: &str) -> Vec<Control> {
             c("Signature Line", "insert.signatureLine"),
             c("Date & Time", "insert.dateTime"),
             c("Object", "insert.object"),
+            m("Stamp", "insert.stamp"),
             c("Equation", "insert.equation"),
             m("Symbol", "insert.symbol"),
         ],

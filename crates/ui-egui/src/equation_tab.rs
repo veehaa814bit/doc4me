@@ -4,6 +4,7 @@
 //! limits and logs, operators, matrices). Tiles and button pictures are rendered by the math
 //! engine itself.
 
+use crate::widgets::SteadyPick as _;
 use doc4me_doc::math::parse_linear;
 use doc4me_engine::math_gallery::{BUILT_INS, STRUCTURES, SYMBOL_SETS, Template};
 use egui::{Align2, Rect, Sense, Stroke, Ui, pos2, vec2};
@@ -224,7 +225,7 @@ fn symbols(ui: &mut Ui, app: &mut WordApp) {
             ui.set_width(420.0);
             ui.horizontal_wrapped(|ui| {
                 for (i, (name, _)) in SYMBOL_SETS.iter().enumerate() {
-                    if ui.selectable_label(i == set, tl!(name)).clicked() {
+                    if ui.pick_label(i == set, tl!(name)).clicked() {
                         ui.data_mut(|d| {
                             d.insert_temp(id, i);
                             d.insert_temp(start_id, 0usize);

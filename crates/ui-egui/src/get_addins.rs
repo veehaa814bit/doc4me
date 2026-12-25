@@ -6,6 +6,7 @@
 //! **My Add-ins** runs or removes them. Installed packs are kept with the preferences and
 //! installed again at start-up.
 
+use crate::widgets::SteadyPick as _;
 use doc4me_engine::cmd::addins::{self, Entry};
 use serde_json::json;
 
@@ -155,8 +156,8 @@ pub(crate) fn show(app: &mut WordApp, ctx: &egui::Context) {
             let Some(store) = app.addins_store.as_mut() else { return };
             ui.set_width(560.0);
             ui.horizontal(|ui| {
-                ui.selectable_value(&mut store.mine, false, tl!("Store"));
-                ui.selectable_value(&mut store.mine, true, tl!("My Add-ins"));
+                ui.pick_value(&mut store.mine, false, tl!("Store"));
+                ui.pick_value(&mut store.mine, true, tl!("My Add-ins"));
             });
             ui.separator();
             egui::ScrollArea::vertical().max_height(340.0).auto_shrink([false, true]).show(ui, |ui| {

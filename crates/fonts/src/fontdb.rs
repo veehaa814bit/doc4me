@@ -238,13 +238,22 @@ impl FontFace {
     /// Glyph `gid`'s outline in font units, y-down (flipped), uncached: for faces the database
     /// doesn't keep (font list previews); others go through [`FontDb::outline`]'s cache.
     pub fn glyph_outline(&self, gid: u32) -> BezPath {
-        let mut pen = FlipPen(BezPath::new());
+        self.draw_outline(gid, usize::MAX).path
+    }
+    /// [`Self::glyph_outline`], or `None` when it takes more than `max_elements` path elements: a
+    /// colour glyph's clip shapes, which a hostile font could repeat without end.
+    pub fn glyph_outline_capped(&self, gid: u32, max_elements: usize) -> Option<BezPath> {
+        let pen = self.draw_outline(gid, max_elements);
+        (!pen.over).then_some(pen.path)
+    }
+    fn draw_outline(&self, gid: u32, max_elements: usize) -> FlipPen {
+        let mut pen = FlipPen { path: BezPath::new(), room: max_elements, over: false };
         if let Some(f) = self.skrifa()
             && let Some(g) = f.outline_glyphs().get(GlyphId::new(gid))
         {
             let _ = g.draw(DrawSettings::unhinted(Size::unscaled(), self.location()), &mut pen);
         }
-        pen.0
+        pen
     }
     /// Is `family` this face's typographic or legacy family name?
     pub fn named(&self, family: &str) -> bool {
@@ -1764,23 +1773,43 @@ impl FontDb {
     }
 }
 
-struct FlipPen(BezPath);
+/// Collects an outline with y pointing down, up to `room` elements; `over` once it had to stop.
+struct FlipPen {
+    path: BezPath,
+    room: usize,
+    over: bool,
+}
+
+impl FlipPen {
+    fn push(&mut self, el: kurbo::PathEl) {
+        if self.path.elements().len() < self.room {
+            self.path.push(el);
+        } else {
+            self.over = true;
+        }
+    }
+}
+
+/// A font point with y pointing down.
+fn flip(x: f32, y: f32) -> kurbo::Point {
+    kurbo::Point::new(x as f64, -y as f64)
+}
 
 impl OutlinePen for FlipPen {
     fn move_to(&mut self, x: f32, y: f32) {
-        self.0.move_to((x as f64, -y as f64));
+        self.push(kurbo::PathEl::MoveTo(flip(x, y)));
     }
     fn line_to(&mut self, x: f32, y: f32) {
-        self.0.line_to((x as f64, -y as f64));
+        self.push(kurbo::PathEl::LineTo(flip(x, y)));
     }
     fn quad_to(&mut self, cx0: f32, cy0: f32, x: f32, y: f32) {
-        self.0.quad_to((cx0 as f64, -cy0 as f64), (x as f64, -y as f64));
+        self.push(kurbo::PathEl::QuadTo(flip(cx0, cy0), flip(x, y)));
     }
     fn curve_to(&mut self, cx0: f32, cy0: f32, cx1: f32, cy1: f32, x: f32, y: f32) {
-        self.0.curve_to((cx0 as f64, -cy0 as f64), (cx1 as f64, -cy1 as f64), (x as f64, -y as f64));
+        self.push(kurbo::PathEl::CurveTo(flip(cx0, cy0), flip(cx1, cy1), flip(x, y)));
     }
     fn close(&mut self) {
-        self.0.close_path();
+        self.push(kurbo::PathEl::ClosePath);
     }
 }
 

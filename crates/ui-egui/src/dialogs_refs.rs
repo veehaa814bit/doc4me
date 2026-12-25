@@ -5,6 +5,7 @@
 //! `references.markTocEntry`, `references.sources`, `references.citation`), so agents get the
 //! same result without the dialog. Shown through [`crate::dialogs::Dialog::Refs`].
 
+use crate::widgets::SteadyPick as _;
 use doc4me_doc::{Block, Source, StyleKind};
 use doc4me_engine::cmd::references::FieldCode;
 use egui::{Sense, Ui, vec2};
@@ -198,7 +199,7 @@ fn choice<T: PartialEq + Clone>(ui: &mut Ui, id: &str, value: &mut T, options: &
     let label = options.iter().find(|(v, _)| v == value).map(|(_, l)| tl!(l).to_string()).unwrap_or_default();
     egui::ComboBox::from_id_salt(id).selected_text(label).width(150.0).show_ui(ui, |ui| {
         for (v, l) in options {
-            ui.selectable_value(value, v.clone(), tl!(l));
+            ui.pick_value(value, v.clone(), tl!(l));
         }
     });
 }
@@ -358,7 +359,7 @@ fn caption_ui(app: &mut WordApp, ui: &mut Ui, f: &mut CaptionForm) -> Next {
         let labels: Vec<(String, &str)> = f.labels.iter().map(|l| (l.clone(), l.as_str())).collect();
         egui::ComboBox::from_id_salt("cap_label").selected_text(tl!(&f.label)).width(150.0).show_ui(ui, |ui| {
             for (v, l) in &labels {
-                ui.selectable_value(&mut f.label, v.clone(), tl!(l));
+                ui.pick_value(&mut f.label, v.clone(), tl!(l));
             }
         });
         ui.end_row();
@@ -412,7 +413,7 @@ fn numbering_ui(ui: &mut Ui, f: &mut CaptionForm, was: &CaptionForm) -> Next {
             let shown = opts.iter().find(|(l, _)| *l == f.chapter_level).map(|(_, s)| s.clone()).unwrap_or_default();
             egui::ComboBox::from_id_salt("cap_level").selected_text(shown).width(150.0).show_ui(ui, |ui| {
                 for (l, s) in &opts {
-                    ui.selectable_value(&mut f.chapter_level, *l, s);
+                    ui.pick_value(&mut f.chapter_level, *l, s);
                 }
             });
             ui.end_row();
@@ -473,7 +474,7 @@ fn auto_caption_ui(app: &mut WordApp, ui: &mut Ui, rows: &mut [AutoCaptionRow], 
             ui.add_enabled_ui(r.on, |ui| {
                 egui::ComboBox::from_id_salt(("autocap_label", r.object.as_str())).selected_text(tl!(&r.label)).width(130.0).show_ui(ui, |ui| {
                     for l in labels {
-                        ui.selectable_value(&mut r.label, l.clone(), tl!(l));
+                        ui.pick_value(&mut r.label, l.clone(), tl!(l));
                     }
                 });
             });
@@ -690,7 +691,7 @@ fn mark_ui(app: &mut WordApp, ui: &mut Ui, f: &mut MarkForm) -> Next {
             let opts: Vec<(String, &str)> = f.bookmarks.iter().map(|b| (b.clone(), b.as_str())).collect();
             egui::ComboBox::from_id_salt("xe_bm").selected_text(f.bookmark.clone()).width(140.0).show_ui(ui, |ui| {
                 for (v, l) in &opts {
-                    ui.selectable_value(&mut f.bookmark, v.clone(), *l);
+                    ui.pick_value(&mut f.bookmark, v.clone(), *l);
                 }
             });
         });
@@ -755,7 +756,7 @@ fn mark_toc_ui(app: &mut WordApp, ui: &mut Ui, f: &mut MarkTocForm) -> Next {
         ui.label(tl!("Table identifier:"));
         egui::ComboBox::from_id_salt("tc_id").selected_text(f.identifier.clone()).width(60.0).show_ui(ui, |ui| {
             for id in TABLE_IDS {
-                ui.selectable_value(&mut f.identifier, id.to_string(), id);
+                ui.pick_value(&mut f.identifier, id.to_string(), id);
             }
         });
         ui.end_row();
@@ -851,7 +852,7 @@ fn figures_ui(app: &mut WordApp, ui: &mut Ui, f: &mut FiguresForm) -> Next {
             ui.label(tl!("Caption label:"));
             egui::ComboBox::from_id_salt("tof_label").selected_text(tl!(f.label.as_str())).width(120.0).show_ui(ui, |ui| {
                 for l in FIGURE_LABELS {
-                    ui.selectable_value(&mut f.label, l.to_string(), tl!(l));
+                    ui.pick_value(&mut f.label, l.to_string(), tl!(l));
                 }
             });
         });
@@ -895,7 +896,7 @@ fn figures_options_ui(app: &mut WordApp, ui: &mut Ui, f: &mut FiguresForm, was: 
             egui::ComboBox::from_id_salt("tof_style").selected_text(f.style.clone()).width(160.0).show_ui(ui, |ui| {
                 egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
                     for n in names {
-                        ui.selectable_value(&mut f.style, n.clone(), n);
+                        ui.pick_value(&mut f.style, n.clone(), n);
                     }
                 });
             });
@@ -907,7 +908,7 @@ fn figures_options_ui(app: &mut WordApp, ui: &mut Ui, f: &mut FiguresForm, was: 
             ui.label(tl!("Table identifier:"));
             egui::ComboBox::from_id_salt("tof_id").selected_text(f.identifier.clone()).width(60.0).show_ui(ui, |ui| {
                 for id in TABLE_IDS {
-                    ui.selectable_value(&mut f.identifier, id.to_string(), id);
+                    ui.pick_value(&mut f.identifier, id.to_string(), id);
                 }
             });
         });
@@ -946,10 +947,10 @@ fn category_combo(ui: &mut Ui, id: &str, value: &mut u8, names: &[String], all: 
     let shown = if *value == 0 { tl!("All").to_string() } else { names.get(*value as usize - 1).cloned().unwrap_or_default() };
     egui::ComboBox::from_id_salt(id).selected_text(shown).width(200.0).show_ui(ui, |ui| {
         if all {
-            ui.selectable_value(value, 0, tl!("All"));
+            ui.pick_value(value, 0, tl!("All"));
         }
         for (i, n) in names.iter().enumerate() {
-            ui.selectable_value(value, i as u8 + 1, n.as_str());
+            ui.pick_value(value, i as u8 + 1, n.as_str());
         }
     });
 }
@@ -1049,7 +1050,7 @@ fn edit_category_ui(app: &mut WordApp, ui: &mut Ui, back: &mut MarkCitationForm,
         ui.set_min_width(240.0);
         egui::ScrollArea::vertical().id_salt("toa_categories").max_height(200.0).show(ui, |ui| {
             for (i, n) in names.iter().enumerate() {
-                if ui.selectable_label(*selected == i, format!("{}  {n}", i + 1)).clicked() {
+                if ui.pick_label(*selected == i, format!("{}  {n}", i + 1)).clicked() {
                     *selected = i;
                     *name = n.clone();
                 }
@@ -1250,7 +1251,7 @@ fn toc_styles_ui(app: &mut WordApp, ui: &mut Ui, f: &mut TocForm, level: &mut u8
     egui::ScrollArea::vertical().max_height(200.0).show(ui, |ui| {
         for l in 1..=9u8 {
             let name = app.session.doc.styles.get(&format!("TOC{l}")).map(|s| s.name.clone()).unwrap_or_else(|| format!("TOC {l}"));
-            ui.selectable_value(level, l, name);
+            ui.pick_value(level, l, name);
         }
     });
     ui.add_space(6.0);
@@ -1416,7 +1417,7 @@ fn source_ui(app: &mut WordApp, ui: &mut Ui, f: &mut SourceForm) -> Next {
         let shown = SOURCE_TYPES.iter().find(|(k, ..)| *k == f.source.kind).map(|(_, l, _)| tl!(l).to_string()).unwrap_or_default();
         egui::ComboBox::from_id_salt("src_kind").selected_text(shown).width(200.0).show_ui(ui, |ui| {
             for (k, l, _) in SOURCE_TYPES {
-                ui.selectable_value(&mut f.source.kind, k.to_string(), tl!(l));
+                ui.pick_value(&mut f.source.kind, k.to_string(), tl!(l));
             }
         });
         ui.end_row();
@@ -1471,7 +1472,7 @@ fn sources_ui(app: &mut WordApp, ui: &mut Ui, selected: &mut Option<usize>) -> N
                 ui.label(egui::RichText::new(tl!("No sources yet.")).color(t.text_dim));
             }
             for (i, l) in list.iter().enumerate() {
-                if ui.selectable_label(*selected == Some(i), l).clicked() {
+                if ui.pick_label(*selected == Some(i), l).clicked() {
                     *selected = Some(i);
                 }
             }

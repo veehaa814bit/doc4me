@@ -1,6 +1,7 @@
 //! Optional selection-aware controls for pictures, shapes, charts and SmartArt. The pane reuses
 //! the same command IDs and object models as Doc4Me's contextual ribbon tabs.
 
+use crate::widgets::SteadyPick as _;
 use egui::{Ui, vec2};
 use serde_json::json;
 
@@ -511,7 +512,7 @@ fn smart_art(app: &mut WordApp, ui: &mut Ui) {
     section(ui, "Layouts", |ui| {
         egui::Grid::new("object_pane_smart_art_layouts").num_columns(3).spacing(vec2(4.0, 4.0)).show(ui, |ui| {
             for (i, layout) in doc4me_doc::smart_art::SmartArtLayout::ALL.into_iter().enumerate() {
-                if ui.selectable_label(graphic.layout == layout, tl!(layout.label())).clicked() && graphic.layout != layout {
+                if ui.pick_label(graphic.layout == layout, tl!(layout.label())).clicked() && graphic.layout != layout {
                     let _ = app.run("smartArt.layout", json!({"layout": layout.id()}));
                 }
                 if i % 3 == 2 {
@@ -524,7 +525,7 @@ fn smart_art(app: &mut WordApp, ui: &mut Ui) {
         crate::widgets::menu_button(ui, app, "smartArtColors", Some("Change Colors"), "Change Colors", false, "smartArt.colors", |ui, app| {
             for colors in doc4me_doc::smart_art::SmartArtColors::ALL {
                 let label = crate::dialogs_smart_art::colors_label(colors);
-                if ui.selectable_label(graphic.colors == colors, label).clicked() {
+                if ui.pick_label(graphic.colors == colors, label).clicked() {
                     let _ = app.run("smartArt.colors", json!({"variant": colors.id()}));
                     ui.close();
                 }

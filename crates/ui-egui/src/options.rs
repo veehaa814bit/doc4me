@@ -4,6 +4,7 @@
 //! goes into its pane's function. Settings agents can change too go through `file.options`; the
 //! rest live in [`crate::UiState`] (saved in `ui.json`).
 
+use crate::widgets::SteadyPick as _;
 use std::cell::Cell;
 
 use doc4me_engine::cmd::options::{MAX_WORD_CHARS, PANES};
@@ -267,7 +268,7 @@ fn new_document_font(app: &mut WordApp, ui: &mut Ui) {
         ui.label(tl!("Default font:"));
         egui::ComboBox::from_id_salt("options_default_font").selected_text(&font).width(220.0).height(320.0).show_ui(ui, |ui| {
             for family in &families {
-                if ui.selectable_label(family.eq_ignore_ascii_case(&font), family).clicked() {
+                if ui.pick_label(family.eq_ignore_ascii_case(&font), family).clicked() {
                     set(app, json!({"defaultFont": family}));
                 }
             }
@@ -276,7 +277,7 @@ fn new_document_font(app: &mut WordApp, ui: &mut Ui) {
         ui.label(tl!("Font size:"));
         egui::ComboBox::from_id_salt("options_default_font_size").selected_text(shown(size)).width(80.0).show_ui(ui, |ui| {
             for value in DEFAULT_FONT_SIZES {
-                if ui.selectable_label(value == size, shown(value)).clicked() {
+                if ui.pick_label(value == size, shown(value)).clicked() {
                     set(app, json!({"defaultFontSize": value}));
                 }
             }
@@ -558,11 +559,11 @@ fn language(app: &mut WordApp, ui: &mut Ui) {
     let chosen = app.session.prefs.default_language.clone();
     let label = chosen.as_deref().map(|tag| crate::ribbon::language_name(Some(tag))).unwrap_or_else(|| tl!("Use editing language").to_string());
     egui::ComboBox::from_id_salt("default_proofing_language").selected_text(label).width(270.0).show_ui(ui, |ui| {
-        if ui.selectable_label(chosen.is_none(), tl!("Use editing language")).clicked() {
+        if ui.pick_label(chosen.is_none(), tl!("Use editing language")).clicked() {
             set(app, json!({"defaultLanguage": "auto"}));
         }
         for (tag, name) in crate::ribbon::PROOFING_LANGUAGES {
-            if ui.selectable_label(chosen.as_deref().is_some_and(|x| x.eq_ignore_ascii_case(tag)), tl!(name)).clicked() {
+            if ui.pick_label(chosen.as_deref().is_some_and(|x| x.eq_ignore_ascii_case(tag)), tl!(name)).clicked() {
                 set(app, json!({"defaultLanguage": tag}));
             }
         }
@@ -659,7 +660,7 @@ fn advanced(app: &mut WordApp, ui: &mut Ui) {
             let name = MODES.iter().find(|(m, _)| *m == current).map_or("Keep Source Formatting", |(_, n)| n);
             egui::ComboBox::from_id_salt(("options_paste", key)).selected_text(tl!(name)).width(200.0).show_ui(ui, |ui| {
                 for (m, n) in MODES {
-                    if ui.selectable_label(current == m, tl!(n)).clicked() {
+                    if ui.pick_label(current == m, tl!(n)).clicked() {
                         set(app, json!({ key: m }));
                     }
                 }
@@ -709,11 +710,11 @@ fn advanced(app: &mut WordApp, ui: &mut Ui) {
         let label = UNITS.iter().find(|(u, _)| *u == current_unit).map_or("Inches", |(_, n)| n);
         let shown = if pr.units_auto { format!("{} ({})", tl!("Automatic"), tl!(label)) } else { tl!(label).to_string() };
         egui::ComboBox::from_id_salt("options_units").selected_text(shown).width(180.0).show_ui(ui, |ui| {
-            if ui.selectable_label(pr.units_auto, tl!("Automatic")).clicked() {
+            if ui.pick_label(pr.units_auto, tl!("Automatic")).clicked() {
                 set(app, json!({"units": "auto"}));
             }
             for (u, label) in UNITS {
-                if ui.selectable_label(!pr.units_auto && pr.units == u, tl!(label)).clicked() {
+                if ui.pick_label(!pr.units_auto && pr.units == u, tl!(label)).clicked() {
                     set(app, json!({"units": u}));
                 }
             }
@@ -725,11 +726,11 @@ fn advanced(app: &mut WordApp, ui: &mut Ui) {
         let automatic = crate::i18n::fmt(tl!("Automatic ({language})"), &[("language", &system_tag)]);
         let selected_region = pr.region.clone().unwrap_or_else(|| automatic.clone());
         egui::ComboBox::from_id_salt("options_region").selected_text(selected_region).width(200.0).show_ui(ui, |ui| {
-            if ui.selectable_label(pr.region.is_none(), automatic).clicked() {
+            if ui.pick_label(pr.region.is_none(), automatic).clicked() {
                 set(app, json!({"region": "auto"}));
             }
             for region in REGIONS {
-                if ui.selectable_label(pr.region.as_deref() == Some(region), region).clicked() {
+                if ui.pick_label(pr.region.as_deref() == Some(region), region).clicked() {
                     set(app, json!({"region": region}));
                 }
             }
@@ -812,11 +813,11 @@ fn advanced(app: &mut WordApp, ui: &mut Ui) {
         ui.label(tl!("Screen size:"));
         let shown = web.target_screen.clone().unwrap_or_else(|| tl!("Default").to_string());
         egui::ComboBox::from_id_salt("options_web_screen").selected_text(shown).width(160.0).show_ui(ui, |ui| {
-            if ui.selectable_label(web.target_screen.is_none(), tl!("Default")).clicked() {
+            if ui.pick_label(web.target_screen.is_none(), tl!("Default")).clicked() {
                 let _ = app.run("file.webOptions", json!({"targetScreen": null}));
             }
             for t in doc4me_doc::TARGET_SCREENS {
-                if ui.selectable_label(web.target_screen.as_deref() == Some(t), t).clicked() {
+                if ui.pick_label(web.target_screen.as_deref() == Some(t), t).clicked() {
                     let _ = app.run("file.webOptions", json!({"targetScreen": t}));
                 }
             }
@@ -826,7 +827,7 @@ fn advanced(app: &mut WordApp, ui: &mut Ui) {
         let ppi = web.pixels_per_inch.unwrap_or(96);
         egui::ComboBox::from_id_salt("options_web_ppi").selected_text(ppi.to_string()).width(160.0).show_ui(ui, |ui| {
             for n in [19u32, 72, 96, 120] {
-                if ui.selectable_label(ppi == n, n.to_string()).clicked() {
+                if ui.pick_label(ppi == n, n.to_string()).clicked() {
                     let _ = app.run("file.webOptions", json!({"pixelsPerInch": n}));
                 }
             }
@@ -875,7 +876,7 @@ fn advanced(app: &mut WordApp, ui: &mut Ui) {
             ui.label(tl!(label));
             egui::ComboBox::from_id_salt(id).selected_text(tl!(current.label())).width(200.0).show_ui(ui, |ui| {
                 for s in ScrollSpeed::ALL {
-                    if ui.selectable_label(s == current, tl!(s.label())).clicked() {
+                    if ui.pick_label(s == current, tl!(s.label())).clicked() {
                         let _ = app.run(id, json!({"value": s.code()}));
                     }
                 }
@@ -886,7 +887,7 @@ fn advanced(app: &mut WordApp, ui: &mut Ui) {
         let current = app.ui.status_count;
         egui::ComboBox::from_id_salt("ui.statusCount").selected_text(tl!(current.label())).width(200.0).show_ui(ui, |ui| {
             for c in crate::ui_commands::StatusCount::ALL {
-                if ui.selectable_label(c == current, tl!(c.label())).clicked() {
+                if ui.pick_label(c == current, tl!(c.label())).clicked() {
                     let _ = app.run("ui.statusCount", json!({"value": c.code()}));
                 }
             }
@@ -897,7 +898,7 @@ fn advanced(app: &mut WordApp, ui: &mut Ui) {
             let current = app.ui.display_server;
             egui::ComboBox::from_id_salt("ui.displayServer").selected_text(tl!(current.label())).width(200.0).show_ui(ui, |ui| {
                 for d in crate::ui_commands::DisplayServer::ALL {
-                    if ui.selectable_label(d == current, tl!(d.label())).clicked() {
+                    if ui.pick_label(d == current, tl!(d.label())).clicked() {
                         let _ = app.run("ui.displayServer", json!({"value": d.code()}));
                     }
                 }
@@ -971,7 +972,7 @@ fn band_motif_picker(app: &mut WordApp, ui: &mut Ui) {
                     let tokens = crate::theme::Tokens::get(ui.ctx());
                     ui.painter().rect_filled(rect, 3.0, tokens.title_bar);
                     crate::band_motifs::paint_sample(&ui.painter().with_clip_rect(rect), rect, motif);
-                    ui.selectable_label(current == motif, tl!(motif.label()))
+                    ui.pick_label(current == motif, tl!(motif.label()))
                 });
                 if row.inner.clicked() {
                     let _ = app.run("ui.bandMotif", json!({"value": motif.code()}));
@@ -994,7 +995,7 @@ fn pointer_picker(app: &mut WordApp, ui: &mut Ui) {
             for pointer in Pointer::ALL {
                 let row = ui.horizontal(|ui| {
                     pointer.preview(ui, 20.0);
-                    ui.selectable_label(current == pointer, tl!(pointer.label()))
+                    ui.pick_label(current == pointer, tl!(pointer.label()))
                 });
                 if row.inner.clicked() {
                     let _ = app.run("ui.pointer", json!({"value": pointer.code()}));
@@ -1012,7 +1013,7 @@ fn theme_picker(app: &mut WordApp, ui: &mut Ui) {
         ui.label(tl!("Interface theme:"));
         egui::ComboBox::from_id_salt("interface_theme").selected_text(tl!(app.ui.theme.label())).width(220.0).show_ui(ui, |ui| {
             for a in Appearance::ALL {
-                if ui.selectable_label(app.ui.theme == a, tl!(a.label())).clicked() {
+                if ui.pick_label(app.ui.theme == a, tl!(a.label())).clicked() {
                     let _ = app.run("ui.theme", json!({"value": a.code()}));
                 }
             }
@@ -1028,7 +1029,7 @@ fn interface_size_picker(app: &mut WordApp, ui: &mut Ui) {
         ui.label(tl!("Interface size:"));
         egui::ComboBox::from_id_salt("interface_size").selected_text(format!("{current}%")).width(220.0).show_ui(ui, |ui| {
             for pct in InterfaceSize::PRESETS {
-                if ui.selectable_label(current == pct, format!("{pct}%")).clicked() {
+                if ui.pick_label(current == pct, format!("{pct}%")).clicked() {
                     let _ = app.run("ui.interfaceSize", json!({"percent": pct}));
                 }
             }
@@ -1051,7 +1052,7 @@ fn animations_picker(app: &mut WordApp, ui: &mut Ui) {
         ui.label(tl!("Animation effects:"));
         egui::ComboBox::from_id_salt("animation_effects").selected_text(tl!(app.ui.animations.label())).width(220.0).show_ui(ui, |ui| {
             for a in Animations::ALL {
-                if ui.selectable_label(app.ui.animations == a, tl!(a.label())).clicked() {
+                if ui.pick_label(app.ui.animations == a, tl!(a.label())).clicked() {
                     let _ = app.run("ui.animations", json!({"value": a.code()}));
                 }
             }
@@ -1079,11 +1080,11 @@ fn language_picker(app: &mut WordApp, ui: &mut Ui) {
     ui.horizontal(|ui| {
         ui.label(tl!("Interface language:"));
         egui::ComboBox::from_id_salt("interface_language").selected_text(current).width(220.0).show_ui(ui, |ui| {
-            if ui.selectable_label(app.ui.language == AUTO, auto_label.as_str()).clicked() {
+            if ui.pick_label(app.ui.language == AUTO, auto_label.as_str()).clicked() {
                 let _ = app.run("ui.language", json!({"value": AUTO}));
             }
             for lang in Lang::for_picker() {
-                if ui.selectable_label(app.ui.language == lang.code(), lang.name()).clicked() {
+                if ui.pick_label(app.ui.language == lang.code(), lang.name()).clicked() {
                     pick_language(app, lang);
                 }
             }
@@ -1219,7 +1220,7 @@ fn numeral_picker(app: &mut WordApp, ui: &mut Ui) {
         let mut sel = app.session.view.numeral;
         egui::ComboBox::from_id_salt("numerals").selected_text(crate::i18n::tc("numeral", sel.label())).width(220.0).show_ui(ui, |ui| {
             for m in [NumeralMode::Arabic, NumeralMode::Hindi, NumeralMode::Context, NumeralMode::System] {
-                ui.selectable_value(&mut sel, m, crate::i18n::tc("numeral", m.label()));
+                ui.pick_value(&mut sel, m, crate::i18n::tc("numeral", m.label()));
             }
         });
         if sel != app.session.view.numeral {

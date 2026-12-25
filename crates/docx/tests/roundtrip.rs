@@ -1448,10 +1448,74 @@ fn settings_core_theme_round_trip() {
     let r = rt(&d);
     assert_eq!(r.settings, d.settings);
     assert_eq!(r.core, d.core);
-    // Watermarks aren't stored in DOCX by this crate (yet).
+    // The watermark is written as a VML text shape in the headers and read back.
     let mut w = d.clone();
     w.settings.watermark = Some(Watermark::default());
-    assert_eq!(rt(&w).settings.watermark, None);
+    assert_eq!(rt(&w).settings.watermark, w.settings.watermark);
+}
+
+fn header_count(doc: &Document) -> usize {
+    doc.parts.values().filter(|p| p.kind == PartKind::Header).count()
+}
+
+fn shapes_in(bytes: &[u8], part: &str) -> usize {
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+    let mut x = String::new();
+    std::io::Read::read_to_string(&mut z.by_name(part).unwrap(), &mut x).unwrap();
+    x.matches("<v:shape ").count()
+}
+
+/// A watermark round-trips whatever its text, font and look, and adds nothing to the document.
+#[test]
+fn watermark_roundtrips() {
+    for wm in [
+        Watermark::default(),
+        Watermark {
+            text: "ลับมาก <1> & \"2\"".into(),
+            font: "Ends \"with\" ; \\".into(),
+            color: Rgb(0x80, 0x10, 0x20),
+            diagonal: false,
+            semitransparent: false,
+        },
+    ] {
+        let mut d = Document::from_text("Body");
+        d.settings.watermark = Some(wm.clone());
+        let bytes = doc4me_docx::write(&d).unwrap();
+        assert_eq!(shapes_in(&bytes, "word/header1.xml"), 1);
+        let r = doc4me_docx::read(&bytes).unwrap();
+        assert_eq!(r.settings.watermark, Some(wm));
+        assert_eq!((header_count(&r), r.last_section.headers), (0, Default::default()), "the header added for it is dropped");
+        assert_eq!(rt(&r).settings.watermark, d.settings.watermark, "and saves again");
+    }
+    let mut d = Document::from_text("Body");
+    d.settings.watermark = Some(Watermark { text: "  ".into(), ..Default::default() });
+    let r = rt(&d);
+    assert_eq!((&r.settings.watermark, header_count(&r)), (&None, 0), "nothing to write");
+}
+
+/// Headers keep their own text; the pages without one (title page, even pages) get the watermark
+/// too, and later sections stay linked.
+#[test]
+fn watermark_joins_the_headers_and_covers_the_pages_without_one() {
+    let mut d = Document::new();
+    let h = d.add_part(PartKind::Header, vec![para_block(Paragraph::with_text("Head", CharProps::default()))]);
+    let mut s1 = SectionProps::default();
+    s1.headers.default = Some(h);
+    s1.title_page = true;
+    let mut p1 = Paragraph::with_text("One", CharProps::default());
+    p1.section = Some(Box::new(s1));
+    d.body = vec![para_block(p1), para_block(Paragraph::with_text("Two", CharProps::default()))];
+    d.settings.even_odd_headers = true;
+    d.settings.watermark = Some(Watermark::default());
+    let bytes = doc4me_docx::write(&d).unwrap();
+    assert_eq!((shapes_in(&bytes, "word/header1.xml"), shapes_in(&bytes, "word/header2.xml")), (1, 1));
+    let r = doc4me_docx::read(&bytes).unwrap();
+    assert_eq!(r.settings.watermark, d.settings.watermark);
+    let secs = r.sections();
+    let head = secs[0].1.headers.default.unwrap();
+    assert_eq!(r.parts[&head].blocks[0].as_para().unwrap().text, "Head");
+    assert_eq!((secs[0].1.headers.first, secs[0].1.headers.even), (None, None));
+    assert_eq!((secs[1].1.headers, header_count(&r)), (Default::default(), 1));
 }
 
 /// A document that uses everything, for second-generation stability checks.

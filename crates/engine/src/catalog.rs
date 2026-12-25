@@ -204,6 +204,13 @@ Insert|Text|Document Property|insert.docProperty
 Insert|Text|Field|insert.field
 Insert|Text|WordArt|insert.wordArt
 Insert|Text|Drop Cap|insert.dropCap
+Insert|Text|Stamp|insert.stamp
+Insert|Stamp|Stamp Options|stamp.options
+Insert|Stamp|Save Selection as Stamp|stamp.save
+Insert|Stamp|Rename Stamp|stamp.rename
+Insert|Stamp|Delete Stamp|stamp.delete
+Insert|Stamp|Export My Stamps|stamp.export
+Insert|Stamp|Import Stamps|stamp.import
 Insert|Text|Signature Line|insert.signatureLine
 Insert|Text|Date & Time|insert.dateTime
 Insert|Text|Object|insert.object

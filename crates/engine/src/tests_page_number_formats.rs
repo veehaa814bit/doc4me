@@ -2,9 +2,9 @@
 //! format of the page's section (`w:pgNumType w:fmt`), as Word does (#3856). The front matter is
 //! numbered i, ii; the body restarts at 1.
 
-use serde_json::{Value, json};
 use doc4me_doc::StoryRef;
 use doc4me_doc::para::InlineObject;
+use serde_json::{Value, json};
 
 use crate::Session;
 

@@ -1,5 +1,6 @@
 //! Header & Footer controls shown while editing a header or footer.
 
+use crate::widgets::SteadyPick as _;
 use egui::{Stroke, Ui};
 use serde_json::{Value, json};
 
@@ -140,7 +141,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                 ("thaiNumbers", "Thai Numbers"),
                 ("thaiLetters", "Thai Letters"),
             ] {
-                ui.selectable_value(&mut format, value.to_string(), tl!(label));
+                ui.pick_value(&mut format, value.to_string(), tl!(label));
             }
         });
         if state.get("pageNumberFormat").and_then(Value::as_str) != Some(&format) {

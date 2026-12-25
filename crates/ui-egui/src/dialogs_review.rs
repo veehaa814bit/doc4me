@@ -6,6 +6,7 @@
 //! `review.restrict`), so scripts and agents get the same result without them. Shown through [`crate::dialogs::Dialog::Review`] and
 //! [`crate::panes`].
 
+use crate::widgets::SteadyPick as _;
 use doc4me_engine::Password;
 use doc4me_engine::cmd::tools::AutoCorrectPrefs;
 use egui::{Ui, vec2};
@@ -568,7 +569,7 @@ fn list_change(app: &mut WordApp, f: &mut AutoCorrectForm, params: Value) -> boo
 fn autocorrect_ui(app: &mut WordApp, ui: &mut Ui, f: &mut AutoCorrectForm) -> bool {
     ui.horizontal(|ui| {
         for (i, l) in ["AutoCorrect", "AutoFormat As You Type", "Math AutoCorrect", "AutoFormat"].into_iter().enumerate() {
-            if ui.selectable_label(f.tab == i as u8, tl!(l)).clicked() {
+            if ui.pick_label(f.tab == i as u8, tl!(l)).clicked() {
                 f.tab = i as u8;
             }
         }
@@ -905,7 +906,7 @@ fn setup_ui(app: &mut WordApp, ui: &mut Ui, st: &mut RestrictPane) {
         let current = EDIT_MODES.get(st.mode).map(|m| m.1).unwrap_or("");
         egui::ComboBox::from_id_salt("restrict_mode").selected_text(tl!(current)).width(220.0).show_ui(ui, |ui| {
             for (i, (_, label)) in EDIT_MODES.iter().enumerate() {
-                ui.selectable_value(&mut st.mode, i, tl!(label));
+                ui.pick_value(&mut st.mode, i, tl!(label));
             }
         });
     });

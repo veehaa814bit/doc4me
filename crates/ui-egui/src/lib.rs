@@ -2911,6 +2911,11 @@ pub fn now_ms() -> f64 {
 }
 
 #[cfg(test)]
+mod hover_stability;
+#[cfg(test)]
+mod tests_perf;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use egui_kittest::kittest::Queryable;

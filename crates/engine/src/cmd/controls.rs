@@ -190,6 +190,11 @@ fn content_props(doc: &doc4me_doc::Document, base: &CharProps) -> CharProps {
 
 /// An id no control in the document has.
 fn new_id(s: &Session) -> i64 {
+    new_ids(s, 1).first().copied().unwrap_or(1_000_000)
+}
+
+/// `n` different ids no control in the document has.
+pub(crate) fn new_ids(s: &Session, n: usize) -> Vec<i64> {
     let mut used = std::collections::BTreeSet::new();
     let mut add = |bl: &doc4me_doc::Blocks| {
         doc4me_doc::control::walk_controls(bl, &mut |c| {
@@ -203,10 +208,14 @@ fn new_id(s: &Session) -> i64 {
         add(&p.blocks);
     }
     let mut id = 1_000_000 + used.len() as i64;
-    while used.contains(&id) {
+    let mut out = Vec::with_capacity(n);
+    while out.len() < n {
+        if !used.contains(&id) {
+            out.push(id);
+        }
         id += 1;
     }
-    id
+    out
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -361,6 +370,19 @@ pub fn check_delete(s: &mut Session, a: &Pos, b: &Pos) -> Result<(), CmdError> {
         Some(m) => Err(locked(s, m)),
         None => Ok(()),
     }
+}
+
+/// Before an edit of the text `a..b` that keeps controls whole: refuse in content that can't be
+/// edited.
+pub fn check_edit(s: &mut Session, a: &Pos, b: &Pos) -> Result<(), CmdError> {
+    if a.story != b.story {
+        return Ok(());
+    }
+    let refused = s.doc.control_ranges(a.story).into_iter().any(|r| {
+        let cs = r.content_start();
+        !r.control.lock.can_edit() && (&a.path, a.off) < (&r.end.path, r.end.off) && (&b.path, b.off) > (&cs.path, cs.off)
+    });
+    if refused { Err(locked(s, CANT_EDIT)) } else { Ok(()) }
 }
 
 /// After the user deleted something: a control left empty shows its placeholder again.

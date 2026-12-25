@@ -6459,3 +6459,8 @@ fn undo_steps_share_the_style_sheet_and_lists_until_a_command_changes_them() {
     run(&mut s, "edit.undo", json!({}));
     assert!(Arc::ptr_eq(&lists, &s.doc.numbering));
 }
+
+/// Finding text typed with smart quotes.
+mod find_apostrophes;
+/// Font size commands on mixed runs.
+mod font_sizes;

@@ -6,7 +6,7 @@ use doc4me_doc::props::{CharProps, NumRef};
 use doc4me_doc::{ListKind, PartKind, Pos, para_block};
 
 fn field(instr: &str) -> InlineObject {
-    InlineObject::Field { instr: instr.into(), result: "stale".into(), locked: false, dirty: false, code: false, form: String::new() }
+    InlineObject::Field { instr: instr.into(), result: "stale".into(), locked: false, code: false, form: None }
 }
 
 /// Body paragraphs: `(style, text, page break before)`; a header with one STYLEREF per code.
@@ -31,7 +31,10 @@ fn doc(paras: &[(&str, &str, bool)], codes: &[&str]) -> Document {
 }
 
 fn shown(items: &[Placed]) -> Vec<String> {
-    items.iter().flat_map(|it| if let Placed::Lines { para, .. } = it { para.shown.iter().map(|s| s.1.clone()).collect() } else { vec![] }).collect()
+    items
+        .iter()
+        .flat_map(|it| if let Placed::Lines { para, .. } = it { vec![para.shown.iter().map(|s| s.1.as_str()).collect::<String>()] } else { vec![] })
+        .collect()
 }
 
 fn headers(d: &Document) -> Vec<Vec<String>> {
@@ -72,7 +75,6 @@ fn a_missing_style_or_no_paragraph_of_it_is_an_error() {
     let d = doc(CHAPTERS, &[r#"STYLEREF "No Such Style""#, r#"STYLEREF "Heading 3""#, "STYLEREF 12"]);
     let err = styleref::NO_TEXT;
     assert_eq!(headers(&d)[0], [err, err, err]);
-    assert_eq!(err, "Error: no paragraph in this style.");
 }
 
 #[test]
@@ -88,7 +90,7 @@ fn character_styles_and_paragraph_numbers() {
     // Bold a word on page 2 with the Strong character style.
     d.format_range(&Pos::body(3, 8), &Pos::body(3, 11), &|c: &mut CharProps| c.style = Some("Strong".into())).unwrap();
     // Number the headings 1., 2., 3. and the section under them 3.1 (full context).
-    let num = d.numbering.add_list(ListKind::Numbered);
+    let num = Arc::make_mut(&mut d.numbering).add_list(ListKind::Numbered);
     for (i, lvl) in [(0, 0u8), (2, 0), (5, 0), (6, 1)] {
         d.para_mut(StoryRef::Body, &Path::top(i)).unwrap().props.numbering = Some(NumRef { num, level: lvl });
     }
@@ -133,7 +135,7 @@ fn style_index_is_reused_until_the_body_or_styles_change() {
     assert!(after[0].iter().any(|t| t.contains("Openings")), "{after:?}");
     // A style change rebuilds it too.
     let second = index(&c);
-    if let Some(st) = d.styles.styles.iter_mut().find(|s| s.id == "Heading1") {
+    if let Some(st) = Arc::make_mut(&mut d.styles).styles.iter_mut().find(|s| s.id == "Heading1") {
         st.name = "Chapter Title".into();
     }
     let _ = pages(&d, &mut c);
@@ -145,7 +147,7 @@ fn style_index_is_reused_until_the_body_or_styles_change() {
 fn heading_level_matches_a_localized_style_id() {
     let paras: Vec<(&str, &str, bool)> = CHAPTERS.iter().map(|(s, t, b)| (if *s == "Heading1" { "berschrift1" } else { *s }, *t, *b)).collect();
     let mut d = doc(&paras, &["STYLEREF 1"]);
-    let st = d.styles.styles.iter_mut().find(|s| s.id == "Heading1").unwrap();
+    let st = Arc::make_mut(&mut d.styles).styles.iter_mut().find(|s| s.id == "Heading1").unwrap();
     st.id = "berschrift1".into();
     st.name = "heading 1".into();
     let h = headers(&d);

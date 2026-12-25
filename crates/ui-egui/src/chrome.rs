@@ -1,5 +1,6 @@
 //! Title bar (Quick Access Toolbar, title, search, account) and status bar.
 
+use crate::widgets::SteadyPick as _;
 use doc4me_doc::StoryRef;
 use egui::{Align2, Rect, Sense, Stroke, Ui, pos2, vec2};
 use serde_json::json;
@@ -311,17 +312,17 @@ pub fn title_bar(app: &mut WordApp, ui: &mut Ui) {
                         ui.separator();
                         let view_only = app.session.view_only;
                         let track = app.session.doc.settings.track_changes;
-                        if ui.selectable_label(!view_only && !track, tl!("Editing — edit the document directly")).clicked() {
+                        if ui.pick_label(!view_only && !track, tl!("Editing — edit the document directly")).clicked() {
                             let _ = app.run("review.viewOnly", json!({"value": false}));
                             let _ = app.run("review.trackChanges", json!({"value": false}));
                             ui.close();
                         }
-                        if ui.selectable_label(!view_only && track, tl!("Reviewing — edits become suggestions")).clicked() {
+                        if ui.pick_label(!view_only && track, tl!("Reviewing — edits become suggestions")).clicked() {
                             let _ = app.run("review.viewOnly", json!({"value": false}));
                             let _ = app.run("review.trackChanges", json!({"value": true}));
                             ui.close();
                         }
-                        if ui.selectable_label(view_only, tl!("View only — no changes or suggestions")).clicked() {
+                        if ui.pick_label(view_only, tl!("View only — no changes or suggestions")).clicked() {
                             let _ = app.run("review.viewOnly", json!({"value": true}));
                             ui.close();
                         }

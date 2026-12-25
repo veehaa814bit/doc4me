@@ -2,6 +2,7 @@
 //! control in Design Mode), check boxes that tick on click, and the list or calendar of a
 //! drop-down, combo box or date picker. Everything ends in a `developer.*` command.
 
+use crate::widgets::SteadyPick as _;
 use doc4me_doc::Pos;
 use doc4me_doc::control::{ControlKind, ControlRange};
 use doc4me_layout::DocLayout;
@@ -231,7 +232,7 @@ pub fn popup(app: &mut WordApp, ctx: &egui::Context) {
                 ControlKind::ComboBox { items, .. } | ControlKind::DropDown { items, .. } => {
                     egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
                         for (i, item) in items.iter().enumerate() {
-                            if ui.selectable_label(false, &item.display).clicked() {
+                            if ui.pick_label(false, &item.display).clicked() {
                                 let _ = app.run("developer.chooseItem", json!({"at": at_json, "index": i}));
                                 close = true;
                             }

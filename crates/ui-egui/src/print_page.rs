@@ -5,6 +5,7 @@
 //! `ui.print` / `file.printPdf` as params (see `doc4me_engine::print`). The printer, two-sided
 //! printing are chosen in the system print dialog that opens next. The preview takes Word's keys ([`preview_keys`]) and zooms in on a click.
 
+use crate::widgets::SteadyPick as _;
 use std::sync::Arc;
 
 use doc4me_layout::DocLayout;
@@ -159,7 +160,7 @@ fn choice(ui: &mut Ui, salt: &str, current: &mut String, items: &[(&str, &str)])
     let mut changed = false;
     egui::ComboBox::from_id_salt(salt).width(260.0).selected_text(tl!(shown)).show_ui(ui, |ui| {
         for (id, label) in items {
-            if ui.selectable_label(current == id, tl!(label)).clicked() && current != id {
+            if ui.pick_label(current == id, tl!(label)).clicked() && current != id {
                 *current = (*id).to_string();
                 changed = true;
             }
@@ -404,7 +405,7 @@ fn format_picker(app: &mut WordApp, ui: &mut Ui) {
                 let (rect, _) = ui.allocate_exact_size(vec2(24.0, 20.0), Sense::hover());
                 ui.painter().rect_filled(rect, 2.0, egui::Color32::from_rgb(r, g, b));
                 ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, tag, regular(7.0), egui::Color32::WHITE);
-                if ui.selectable_label(app.ui.print.export_format == ext, tl!(label)).clicked() {
+                if ui.pick_label(app.ui.print.export_format == ext, tl!(label)).clicked() {
                     app.ui.print.export_format = ext.into();
                 }
             });

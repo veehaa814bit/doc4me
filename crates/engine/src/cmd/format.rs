@@ -4,10 +4,11 @@ use doc4me_doc::eq::{EncloseShape, EncloseStyle, Enclosure};
 use doc4me_doc::props::{Border, CharProps, Highlight, Rgb, TextColor, Underline, VertAlign};
 use doc4me_doc::resolve::ResolvedChar;
 use doc4me_doc::section::NumFormat;
-use doc4me_doc::{Pos, StoryRef};
+use doc4me_doc::{Pos, RevisionKind, StoryRef};
 use serde_json::{Value, json};
 
 use super::sel_result;
+use super::tools::{is_turkic, lower_char, upper_char};
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
 /// Word's font size list.
@@ -177,6 +178,9 @@ pub fn specs() -> Vec<CommandSpec> {
 /// The selection to format: the selection, or the word around a collapsed caret (Word
 /// formats the whole word when the caret is inside one). `None` = caret between words.
 fn target(s: &Session) -> Option<(Pos, Pos)> {
+    if let Some(all) = selected_text_box(s) {
+        return Some(all);
+    }
     let (a, b) = s.sel.ordered();
     if a != b {
         return Some((a, b));
@@ -218,7 +222,15 @@ pub fn apply(s: &mut Session, f: &dyn Fn(&mut CharProps)) -> CmdResult {
 /// The selection only, not the word at a caret: what highlighting formats.
 fn selection(s: &Session) -> Option<(Pos, Pos)> {
     let (a, b) = s.sel.ordered();
-    (a != b).then_some((a, b))
+    selected_text_box(s).or_else(|| (a != b).then_some((a, b)))
+}
+
+/// A text box selected as an object (its frame, not text in it): all its text, which the Font
+/// group formats then, instead of the box's anchor in the text around it.
+fn selected_text_box(s: &Session) -> Option<(Pos, Pos)> {
+    let (_, doc4me_doc::para::InlineObject::Shape { story: Some(id), .. }) = super::objects::object_selection(s)? else { return None };
+    let story = StoryRef::Part(*id);
+    s.doc.parts.get(id).filter(|p| p.kind == doc4me_doc::PartKind::TextBox).map(|_| (s.doc.start_of(story), s.doc.end_of(story)))
 }
 
 /// [`apply`], with `target` choosing what a non-column selection formats.
@@ -382,26 +394,62 @@ fn current_size(s: &Session) -> f32 {
 }
 
 fn step_size(s: &mut Session, dir: i32) -> CmdResult {
-    let cur = current_size(s);
-    let next = if dir > 0 {
-        SIZES.iter().copied().find(|x| *x > cur + 0.01).unwrap_or(((cur / 10.0).floor() + 1.0) * 10.0)
-    } else {
-        SIZES.iter().rev().copied().find(|x| *x < cur - 0.01).unwrap_or(1.0)
-    };
-    let next = next.clamp(1.0, 1638.0);
-    // Each run steps from its own size when the selection mixes sizes.
-    apply(s, &|c| {
-        c.size = Some(next);
-        c.size_cs = Some(next);
+    resize(s, &|cur| {
+        if dir > 0 {
+            SIZES.iter().copied().find(|x| *x > cur + 0.01).unwrap_or(((cur / 10.0).floor() + 1.0) * 10.0)
+        } else {
+            SIZES.iter().rev().copied().find(|x| *x < cur - 0.01).unwrap_or(1.0)
+        }
     })
 }
 
 fn nudge_size(s: &mut Session, d: f32) -> CmdResult {
-    let next = (current_size(s) + d).clamp(1.0, 1638.0);
-    apply(s, &|c| {
-        c.size = Some(next);
-        c.size_cs = Some(next);
-    })
+    resize(s, &|cur| cur + d)
+}
+
+/// Each run steps from its own size, inherited ones included, so a selection that mixes sizes
+/// keeps the mix. Formats what [`apply`] formats, for Latin and complex scripts alike.
+fn resize(s: &mut Session, next: &dyn Fn(f32) -> f32) -> CmdResult {
+    let set = |c: &mut CharProps, size: f32| {
+        let size = next(size).clamp(1.0, 1638.0);
+        c.size = Some(size);
+        c.size_cs = Some(size);
+    };
+    let Some(ranges) = column_rows(s).or_else(|| target(s).map(|range| vec![range])) else {
+        // Pending typing props and an empty paragraph's mark get the same single change.
+        let size = current_size(s);
+        return apply(s, &|c| set(c, size));
+    };
+    // The word at a caret: formatting waiting for typing steps with it.
+    let pending_size = current_size(s);
+    if s.sel.is_collapsed()
+        && let Some(pend) = s.pending.as_mut()
+    {
+        set(pend, pending_size);
+    }
+    // Resolved against one snapshot while formatting splits and joins runs.
+    let styles = s.doc.styles.clone();
+    for (a, b) in ranges {
+        for path in s.doc.paths_between(&a, &b) {
+            let p = s.doc.para_mut(a.story, &path)?;
+            let style = p.props.style.clone();
+            let from = if path == a.path { a.off } else { 0 };
+            let to = if path == b.path { b.off } else { p.len() };
+            let format = |c: &mut CharProps| set(c, styles.resolve_char(style.as_deref(), c).size);
+            p.format(from, to, &format)?;
+            // The paragraph mark, as `format_range` does it: a link ends before the mark.
+            if to == p.len() && (from == 0 || path != a.path) {
+                let style = p.mark.style.clone();
+                format(&mut p.mark);
+                if p.mark.link.take().is_some() {
+                    p.mark.style = style.filter(|s| s != "Hyperlink");
+                }
+            }
+            // An empty cell has only its mark, which needs a new layout too.
+            p.touch();
+        }
+    }
+    sel_result(s)
 }
 
 fn color(s: &mut Session, v: &Value) -> CmdResult {
@@ -499,13 +547,29 @@ fn highlight(s: &mut Session, v: &Value) -> CmdResult {
     Ok(result)
 }
 
+/// `format.changeCase`: `mode` (lower, upper, title, sentence, toggle), or Shift+F3's cycle
+/// without one. Works on the selection, the word at the caret.
 fn change_case(s: &mut Session, v: &Value) -> CmdResult {
-    let (a, b) = s.sel.ordered();
-    let (a, b) = if a == b { target(s).unwrap_or((a, b)) } else { (a, b) };
+    let (a, b) = target(s).unwrap_or_else(|| s.sel.ordered());
     if a == b {
         return sel_result(s);
     }
-    let text = s.doc.copy_range(&a, &b).plain_text();
+    // Changing case rewrites the characters: refused in content locked against editing.
+    super::controls::check_edit(s, &a, &b)?;
+    // Only text that isn't a tracked deletion counts, for the mode and the conversion: after a
+    // tracked change of case the old letters are still there, deleted (#1329).
+    let text: String = s
+        .doc
+        .paths_between(&a, &b)
+        .iter()
+        .filter_map(|path| {
+            let p = s.doc.para(a.story, path)?;
+            let from = if *path == a.path { a.off } else { 0 };
+            let to = if *path == b.path { b.off } else { p.len() };
+            Some(live_chars(p, from, to).into_iter().map(|(_, c)| c).collect::<String>())
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
     let mode = p::str(v, "mode").map(str::to_string).unwrap_or_else(|| {
         // Shift+F3 cycles: lower → UPPER → Title → lower.
         if text.chars().any(char::is_lowercase) && text.chars().any(char::is_uppercase) && !is_title(&text) {
@@ -524,28 +588,73 @@ fn change_case(s: &mut Session, v: &Value) -> CmdResult {
             let Some(p) = s.doc.para(a.story, &path) else { continue };
             let from = if path == a.path { a.off } else { 0 };
             let to = if path == b.path { b.off } else { p.len() };
-            let Some(src) = p.text.get(from..to) else { continue };
-            case_groups(p, from, src, &convert_chars(src, &mode, from == 0))
+            let chars = live_chars(p, from, to);
+            let src: String = chars.iter().map(|(_, c)| c).collect();
+            // Turkish, Azerbaijani and Crimean Tatar text follows the same case mapping as
+            // AutoCorrect (#1923); each run's own language decides (#3479).
+            let turkic: Vec<bool> = chars
+                .iter()
+                .map(|(off, _)| {
+                    let lang = s.doc.styles.resolve_char(p.props.style.as_deref(), p.props_of_char(*off)).lang;
+                    is_turkic(lang.as_deref().or(s.editing_lang.as_deref()))
+                })
+                .collect();
+            case_groups(p, &chars, &convert_chars(&src, &mode, from == 0, &turkic))
         };
         if groups.is_empty() {
             continue;
         }
+        // With Track Changes on, a changed stretch is a tracked deletion of the old characters
+        // followed by a tracked insertion of the new, so Reject All restores the old case (#1329).
+        // Text this author inserted is rewritten in place (it stays one insertion); text already
+        // deleted isn't in the stretches.
+        let tracked = s.doc.settings.track_changes;
+        let kinds: Vec<Tracked> = {
+            let Some(p) = s.doc.para(a.story, &path) else { continue };
+            groups
+                .iter()
+                .map(|(start, _, _)| {
+                    let c = p.props_of_char(*start);
+                    let own = c.ins.and_then(|i| s.doc.revisions.get(i as usize)).is_some_and(|rv| rv.author == s.author);
+                    if tracked && !own { Tracked::Replace } else { Tracked::No }
+                })
+                .collect()
+        };
+        let revs = if kinds.contains(&Tracked::Replace) {
+            Some((super::new_revision(s, RevisionKind::Delete), super::new_revision(s, RevisionKind::Insert)))
+        } else {
+            None
+        };
         // Each stretch keeps its own run's formatting (#421); right to left so offsets hold.
         let para = s.doc.para_mut(a.story, &path)?;
-        for (start, end, new) in groups.iter().rev() {
-            if new.len() == end - start {
-                if para.text.get(*start..*end).is_some() {
-                    para.text.replace_range(*start..*end, new);
+        let mut spans: Vec<(usize, usize, usize)> = Vec::with_capacity(groups.len());
+        for ((start, end, new), kind) in groups.iter().zip(&kinds).rev() {
+            let old_len = end.saturating_sub(*start);
+            match (kind, revs) {
+                (Tracked::Replace, Some((del, ins))) => {
+                    let mut props = para.props_of_char(*start).clone();
+                    para.format(*start, *end, &|c| c.del = Some(del))?;
+                    (props.ins, props.del, props.fmt_change) = (Some(ins), None, None);
+                    para.insert_text(*end, new, &props)?;
+                    spans.push((*start, *end, old_len.saturating_add(new.len())));
                 }
-            } else {
-                let props = para.props_of_char(*start).clone();
-                para.delete(*start, *end)?;
-                para.insert_text(*start, new, &props)?;
+                _ => {
+                    if new.len() == old_len {
+                        if para.text.get(*start..*end).is_some() {
+                            para.text.replace_range(*start..*end, new);
+                        }
+                    } else {
+                        let props = para.props_of_char(*start).clone();
+                        para.delete(*start, *end)?;
+                        para.insert_text(*start, new, &props)?;
+                    }
+                    spans.push((*start, *end, new.len()));
+                }
             }
         }
+        spans.reverse();
         para.touch();
         // The selection keeps covering the converted text when its length changed (#420).
-        let spans: Vec<(usize, usize, usize)> = groups.iter().map(|(x, y, n)| (*x, *y, n.len())).collect();
         for end in [&mut s.sel.anchor, &mut s.sel.focus] {
             if end.story == a.story && end.path == path {
                 end.off = map_offset(&spans, end.off);
@@ -553,6 +662,30 @@ fn change_case(s: &mut Session, v: &Value) -> CmdResult {
         }
     }
     sel_result(s)
+}
+
+/// How Change Case rewrites one stretch under Track Changes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tracked {
+    /// In place: tracking is off, or the text is this author's own insertion.
+    No,
+    /// A tracked deletion of the old text and a tracked insertion of the new.
+    Replace,
+}
+
+/// The characters of `p` in `from..to` that aren't tracked deletions, with their offsets.
+fn live_chars(p: &doc4me_doc::Paragraph, from: usize, to: usize) -> Vec<(usize, char)> {
+    let mut out = Vec::new();
+    for (r, c) in p.run_ranges() {
+        let (x, y) = (r.start.max(from), r.end.min(to));
+        if c.del.is_some() || x >= y {
+            continue;
+        }
+        if let Some(t) = p.text.get(x..y) {
+            out.extend(t.char_indices().map(|(i, ch)| (x + i, ch)));
+        }
+    }
+    out
 }
 
 /// The other script's form of a digit: 0–9 → ๐–๙ when `thai`, ๐–๙ → 0–9 otherwise.
@@ -693,7 +826,8 @@ pub(crate) fn map_chars(s: &mut Session, a: &Pos, b: &Pos, map: &dyn Fn(char) ->
                     _ => c.to_string(),
                 })
                 .collect();
-            case_groups(p, from, src, &conv)
+            let chars: Vec<(usize, char)> = src.char_indices().map(|(i, c)| (from + i, c)).collect();
+            case_groups(p, &chars, &conv)
         };
         if groups.is_empty() {
             continue;
@@ -927,14 +1061,15 @@ fn convert_generated_numbers(s: &mut Session, a: &Pos, b: &Pos, thai: bool) -> R
     Ok(())
 }
 
-/// Group the characters of `src` (at `from` in `p`) whose converted form `conv` differs into
-/// stretches that stay inside one run: `(start, end, replacement)`, in text order.
-fn case_groups(p: &doc4me_doc::Paragraph, from: usize, src: &str, conv: &[String]) -> Vec<(usize, usize, String)> {
+/// Group the characters `chars` (offsets in `p`) whose converted form `conv` differs into
+/// stretches of adjacent characters that stay inside one run: `(start, end, replacement)`, in
+/// text order.
+fn case_groups(p: &doc4me_doc::Paragraph, chars: &[(usize, char)], conv: &[String]) -> Vec<(usize, usize, String)> {
     let runs: Vec<std::ops::Range<usize>> = p.run_ranges().map(|(r, _)| r).collect();
     let run_of = |off: usize| runs.iter().position(|r| r.contains(&off));
     let mut out: Vec<(usize, usize, String, Option<usize>)> = Vec::new();
-    for ((i, c), new) in src.char_indices().zip(conv) {
-        let (start, end) = (from + i, from + i + c.len_utf8());
+    for (&(start, c), new) in chars.iter().zip(conv) {
+        let end = start + c.len_utf8();
         let mut buf = [0u8; 4];
         if new.as_str() == c.encode_utf8(&mut buf) {
             continue;
@@ -971,58 +1106,81 @@ fn is_title(t: &str) -> bool {
 
 #[cfg(test)]
 fn convert(src: &str, mode: &str, para_start: bool) -> String {
-    convert_chars(src, mode, para_start).concat()
+    let turkic = vec![false; src.chars().count()];
+    convert_chars(src, mode, para_start, &turkic).concat()
+}
+
+fn convert_title_char(c: char, i: usize, up: &mut bool, upper: impl Fn(char) -> String, lower: impl Fn(usize, char) -> String) -> String {
+    let n = if *up && c.is_alphabetic() {
+        *up = false;
+        upper(c)
+    } else {
+        lower(i, c)
+    };
+    if c.is_whitespace() {
+        *up = true;
+    }
+    n
+}
+
+fn convert_sentence_char(
+    c: char,
+    i: usize,
+    up: &mut bool,
+    chars: &[char],
+    upper: impl Fn(char) -> String,
+    lower: impl Fn(usize, char) -> String,
+) -> String {
+    let n = if *up && c.is_alphabetic() {
+        *up = false;
+        upper(c)
+    } else {
+        lower(i, c)
+    };
+    let is_decimal = c == '.'
+        && i.checked_sub(1).and_then(|j| chars.get(j)).is_some_and(char::is_ascii_digit)
+        && chars.get(i + 1).is_some_and(char::is_ascii_digit);
+    if matches!(c, '!' | '?') || (c == '.' && !is_decimal) {
+        *up = true;
+    }
+    n
 }
 
 /// The case-converted form of each character of `src`, in order (one entry per char, so a
-/// change of length such as ß → SS or İ → i̇ can be applied run by run).
-fn convert_chars(src: &str, mode: &str, para_start: bool) -> Vec<String> {
+/// change of length such as ß → SS or İ → i̇ can be applied run by run). `turkic` is one flag
+/// per char: true when that character's run is Turkish, Azerbaijani or Crimean Tatar.
+fn convert_chars(src: &str, mode: &str, para_start: bool, turkic: &[bool]) -> Vec<String> {
     let chars: Vec<char> = src.chars().collect();
     // Greek capital sigma lowers to the final form at the end of a word (as `str::to_lowercase`).
     let lower = |i: usize, c: char| -> String {
         let prev = i.checked_sub(1).and_then(|j| chars.get(j)).is_some_and(|p| p.is_alphabetic());
         let next = chars.get(i + 1).is_some_and(|n| n.is_alphabetic());
-        if c == 'Σ' && prev && !next { "ς".to_string() } else { c.to_lowercase().collect() }
+        if c == 'Σ' && prev && !next {
+            "ς".to_string()
+        } else if turkic.get(i).copied().unwrap_or(false) {
+            lower_char(c, true)
+        } else {
+            c.to_lowercase().collect()
+        }
     };
     // Title case capitalises the first word of any selection; sentence case only at a paragraph start.
     let mut up = mode == "title" || para_start;
     let mut out = Vec::with_capacity(chars.len());
     for (i, &c) in chars.iter().enumerate() {
+        let turkic = turkic.get(i).copied().unwrap_or(false);
+        let upper = |c: char| upper_char(c, turkic);
         let new = match mode {
-            "upper" => c.to_uppercase().collect(),
+            "upper" => upper(c),
             "lower" => lower(i, c),
             "toggle" => {
                 if c.is_uppercase() {
                     lower(i, c)
                 } else {
-                    c.to_uppercase().collect()
+                    upper(c)
                 }
             }
-            "title" => {
-                let n = if up && c.is_alphabetic() {
-                    up = false;
-                    c.to_uppercase().collect()
-                } else {
-                    lower(i, c)
-                };
-                if c.is_whitespace() {
-                    up = true;
-                }
-                n
-            }
-            _ => {
-                // Sentence case.
-                let n = if up && c.is_alphabetic() {
-                    up = false;
-                    c.to_uppercase().collect()
-                } else {
-                    lower(i, c)
-                };
-                if matches!(c, '.' | '!' | '?') {
-                    up = true;
-                }
-                n
-            }
+            "title" => convert_title_char(c, i, &mut up, upper, lower),
+            _ => convert_sentence_char(c, i, &mut up, &chars, upper, lower),
         };
         out.push(new);
     }

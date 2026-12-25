@@ -801,6 +801,17 @@ impl<'r> Builder<'r> {
         self.start_para().push_text(&s, &f);
     }
 
+    /// A MathML equation, in the text.
+    fn equation(&mut self, math: &crate::mathml::El) {
+        if self.in_head() {
+            return;
+        }
+        if let Some((linear, display)) = crate::mathml::read(math) {
+            self.note_edge(false);
+            self.start_para().inlines.push(Inline::Equation { linear, display });
+        }
+    }
+
     /// Record whether text about to be added keeps its white space (see `pre_lead`).
     fn note_edge(&mut self, preserved: bool) {
         if self.para.as_ref().is_none_or(|p| p.inlines.is_empty()) {
@@ -1238,12 +1249,83 @@ pub fn parse_with(s: &str, images: ImageLoader) -> Flow {
                     lx.skip_past_end_tag(&name);
                     continue;
                 }
+                if crate::mathml::local(&name) == "math" {
+                    if !self_close {
+                        b.equation(&math_element(&mut lx, name, attrs));
+                    }
+                    continue;
+                }
                 b.start(&name, &attrs, self_close);
             }
             Tok::End(name) => b.end(&name),
         }
     }
     b.finish()
+}
+
+/// The `<math>` element whose start tag was just read, up to its end tag. An HTML block inside it
+/// means the end tag is missing: the element ends there, as browsers end it. Past
+/// [`MAX_NODES`](crate::mathml::MAX_NODES) elements the rest is skipped, and elements nested deeper
+/// than equations go are left out.
+fn math_element(lx: &mut Lexer, name: String, attrs: Vec<(String, String)>) -> crate::mathml::El {
+    use crate::mathml::{El as M, Item, MAX_NODES, local};
+    const MAX_OPEN: usize = 4 * doc4me_doc::math::MAX_DEPTH;
+    let end = name.clone();
+    let mut root = M { name, attrs, children: Vec::new() };
+    // Open elements inside the root, and how many more are open past the depth limit.
+    let mut open: Vec<M> = Vec::new();
+    let mut deeper = 0usize;
+    let mut nodes = 0usize;
+    fn close(root: &mut M, open: &mut Vec<M>) {
+        if let Some(e) = open.pop() {
+            open.last_mut().unwrap_or(root).children.push(Item::El(e));
+        }
+    }
+    loop {
+        let at = lx.pos;
+        match lx.next() {
+            None => break,
+            Some(Tok::Text(t)) => {
+                if deeper == 0 && !t.is_empty() {
+                    open.last_mut().unwrap_or(&mut root).children.push(Item::Text(t));
+                }
+            }
+            Some(Tok::Start { name, .. }) if block_kind(&name).is_some() => {
+                lx.pos = at;
+                break;
+            }
+            Some(Tok::Start { name, attrs, self_close }) => {
+                nodes += 1;
+                if nodes > MAX_NODES {
+                    lx.skip_past_end_tag(&end);
+                    break;
+                }
+                let el = M { name, attrs, children: Vec::new() };
+                if deeper > 0 || open.len() >= MAX_OPEN {
+                    deeper += usize::from(!self_close);
+                } else {
+                    open.push(el);
+                    if self_close {
+                        close(&mut root, &mut open);
+                    }
+                }
+            }
+            Some(Tok::End(n)) if local(&n) == "math" => break,
+            Some(Tok::End(n)) => {
+                if deeper > 0 {
+                    deeper -= 1;
+                } else if let Some(k) = open.iter().rposition(|e| e.name == n) {
+                    while open.len() > k {
+                        close(&mut root, &mut open);
+                    }
+                }
+            }
+        }
+    }
+    while !open.is_empty() {
+        close(&mut root, &mut open);
+    }
+    root
 }
 
 /// Parse HTML into a document.
@@ -1371,8 +1453,7 @@ fn text_html(t: &str) -> String {
 /// Inline spans → HTML.
 pub fn inlines_html(inlines: &[Inline]) -> String {
     let mut o = String::new();
-    let inlines = crate::model::equations_as_text(inlines);
-    for i in inlines.iter() {
+    for i in inlines {
         match i {
             Inline::Text(t, f) => {
                 let mut open = String::new();
@@ -1451,7 +1532,7 @@ pub fn inlines_html(inlines: &[Inline]) -> String {
             Inline::Anchor(a) => o.push_str(&format!("<a id=\"{}\"></a>", esc(a))),
             // No picture to show: the browser shows the alt text in its place.
             Inline::Figure(alt) => o.push_str(&format!("<img alt=\"{}\">", esc(alt))),
-            Inline::Equation { .. } => {}
+            Inline::Equation { linear, display } => o.push_str(&crate::mathml::linear_to_mathml(linear, *display)),
             Inline::TextBox(_) => {}
             Inline::Control(c) => o.push_str(&esc(&c.text)),
         }

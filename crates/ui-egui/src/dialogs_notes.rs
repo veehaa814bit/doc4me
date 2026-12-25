@@ -3,6 +3,7 @@
 //! The form ends in commands (`references.noteOptions`, `references.convertNotes`,
 //! `references.footnote` / `references.endnote`), so agents get the same result without it.
 
+use crate::widgets::SteadyPick as _;
 use egui::{Ui, vec2};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -72,7 +73,7 @@ fn choice(ui: &mut Ui, id: &str, value: &mut String, options: &[(&str, &str)], t
     let label = options.iter().find(|(v, _)| *v == value.as_str()).map(|(_, l)| show(l)).unwrap_or_default();
     egui::ComboBox::from_id_salt(id).selected_text(label).width(170.0).show_ui(ui, |ui| {
         for (v, l) in options {
-            ui.selectable_value(value, v.to_string(), show(l));
+            ui.pick_value(value, v.to_string(), show(l));
         }
     });
 }

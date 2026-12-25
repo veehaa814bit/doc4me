@@ -4,6 +4,7 @@
 //! attributes dialog edits one attribute on one element path. Both leave unknown XML content
 //! intact and rely on the engine commands for validation and undo.
 
+use crate::widgets::SteadyPick as _;
 use egui::Ui;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -286,7 +287,7 @@ fn attributes_body(
                     for index in range {
                         let Some(element) = store.elements.get(index) else { continue };
                         let label = qualified_label(&element.name, element.namespace.as_deref(), show_namespaces);
-                        if ui.selectable_label(*selected_path == element.path, label).on_hover_text(&element.path).clicked() {
+                        if ui.pick_label(*selected_path == element.path, label).on_hover_text(&element.path).clicked() {
                             picked_path = Some(element.path.clone());
                         }
                     }
@@ -309,7 +310,7 @@ fn attributes_body(
                                 qualified_label(&attribute.name, attribute.namespace.as_deref(), show_namespaces),
                                 attribute.value
                             );
-                            if ui.selectable_label(*name == attribute.name, label).clicked() {
+                            if ui.pick_label(*name == attribute.name, label).clicked() {
                                 *name = attribute.name.clone();
                                 *value = attribute.value.clone();
                             }
@@ -393,7 +394,7 @@ fn store_picker(ui: &mut Ui, id: &'static str, stores: &[XmlStore], selected: &m
     let shown = stores.iter().find(|store| store.id == *selected).map_or("", |store| store.id.as_str());
     egui::ComboBox::from_id_salt(id).selected_text(shown).show_ui(ui, |ui| {
         for store in stores {
-            ui.selectable_value(selected, store.id.clone(), store.id.as_str());
+            ui.pick_value(selected, store.id.clone(), store.id.as_str());
         }
     });
     *selected != before

@@ -1,5 +1,6 @@
 //! The ribbon: tab strip and every tab's groups. Each control runs a command by id.
 
+use crate::widgets::SteadyPick as _;
 use egui::{Align2, Rect, Sense, Stroke, Ui, pos2, vec2};
 use serde_json::{Value, json};
 
@@ -48,7 +49,7 @@ fn reading_toolbar(app: &mut WordApp, ui: &mut Ui, t: Tokens) {
                 };
                 ui.menu_button(format!("{}: {}", tl!("Column width"), tl!(active)), |ui| {
                     for (name, value) in [("Auto", "auto"), ("Narrow", "narrow"), ("Medium", "medium"), ("Wide", "wide"), ("Page", "page")] {
-                        if ui.selectable_label(active == name, tl!(name)).clicked() {
+                        if ui.pick_label(active == name, tl!(name)).clicked() {
                             let _ = app.run("view.readColumnWidth", json!({"value": value}));
                             ui.close();
                         }
@@ -58,7 +59,7 @@ fn reading_toolbar(app: &mut WordApp, ui: &mut Ui, t: Tokens) {
                 let pct = (app.session.view.read_zoom * 100.0).round() as u32;
                 ui.menu_button(format!("{}: {pct}%", tl!("Text size")), |ui| {
                     for percent in [75, 90, 100, 110, 125, 150] {
-                        if ui.selectable_label(pct == percent, format!("{percent}%")).clicked() {
+                        if ui.pick_label(pct == percent, format!("{percent}%")).clicked() {
                             let _ = app.run("view.readTextSize", json!({"value": percent}));
                             ui.close();
                         }
@@ -73,7 +74,7 @@ fn reading_toolbar(app: &mut WordApp, ui: &mut Ui, t: Tokens) {
                 };
                 ui.menu_button(format!("{}: {}", tl!("Page Color"), tl!(color_name)), |ui| {
                     for (name, value) in [("No Color", "none"), ("Sepia", "sepia"), ("Inverse", "inverse")] {
-                        if ui.selectable_label(color_name == name, tl!(name)).clicked() {
+                        if ui.pick_label(color_name == name, tl!(name)).clicked() {
                             let _ = app.run("view.readPageColor", json!({"value": value}));
                             ui.close();
                         }
@@ -84,7 +85,7 @@ fn reading_toolbar(app: &mut WordApp, ui: &mut Ui, t: Tokens) {
                 let layout_name = if layout == doc4me_engine::ReadLayout::OnePage { "One Page" } else { "Columns" };
                 ui.menu_button(format!("{}: {}", tl!("Layout"), tl!(layout_name)), |ui| {
                     for (name, value) in [("Columns", "columns"), ("One Page", "onePage")] {
-                        if ui.selectable_label(layout_name == name, tl!(name)).clicked() {
+                        if ui.pick_label(layout_name == name, tl!(name)).clicked() {
                             let _ = app.run("view.readLayout", json!({"value": value}));
                             ui.close();
                         }
@@ -94,12 +95,12 @@ fn reading_toolbar(app: &mut WordApp, ui: &mut Ui, t: Tokens) {
                 let spacing = app.session.view.read_line_spacing;
                 let label = spacing.map_or_else(|| tl!("Document").to_owned(), |v| format!("{v}×"));
                 ui.menu_button(format!("{}: {}", tl!("Line spacing"), label), |ui| {
-                    if ui.selectable_label(spacing.is_none(), tl!("Document")).clicked() {
+                    if ui.pick_label(spacing.is_none(), tl!("Document")).clicked() {
                         let _ = app.run("view.readLineSpacing", json!({"value": "document"}));
                         ui.close();
                     }
                     for value in [1.0, 1.25, 1.5, 2.0] {
-                        if ui.selectable_label(spacing == Some(value), format!("{value}×")).clicked() {
+                        if ui.pick_label(spacing == Some(value), format!("{value}×")).clicked() {
                             let _ = app.run("view.readLineSpacing", json!({"value": value}));
                             ui.close();
                         }
@@ -287,11 +288,11 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                     let mode =
                         crate::widgets::icon_text_menu_button(ui, "pencil", if track { tl!("Reviewing") } else { tl!("Editing") }, regular(12.0));
                     egui::Popup::menu(&mode).show(|ui| {
-                        if ui.selectable_label(!track, tl!(tl!("Editing — edit the document directly"))).clicked() {
+                        if ui.pick_label(!track, tl!(tl!("Editing — edit the document directly"))).clicked() {
                             let _ = app.run("review.trackChanges", json!({"value": false}));
                             ui.close();
                         }
-                        if ui.selectable_label(track, tl!(tl!("Reviewing — edits become suggestions"))).clicked() {
+                        if ui.pick_label(track, tl!(tl!("Reviewing — edits become suggestions"))).clicked() {
                             let _ = app.run("review.trackChanges", json!({"value": true}));
                             ui.close();
                         }
@@ -304,7 +305,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                         ui.set_min_width(220.0);
                         let selected = app.ui.ribbon_rows();
                         for (rows, label) in [(3, "Show full Ribbon (3 rows)"), (2, "Compact Ribbon (2 rows)"), (1, "Hide Ribbon commands (1 row)")] {
-                            if ui.selectable_label(selected == rows, tl!(label)).clicked() {
+                            if ui.pick_label(selected == rows, tl!(label)).clicked() {
                                 let _ = app.run("ui.collapseRibbon", json!({"rows": rows}));
                                 ui.close();
                             }
@@ -1162,6 +1163,9 @@ fn insert(app: &mut WordApp, ui: &mut Ui) {
             small(ui, app, "dateTime", None, "Date & Time", "insert.dateTime", json!({}), false);
             small(ui, app, "object", None, "Object", "insert.object", json!({}), false);
         });
+        stack(ui, |ui| {
+            menu_button(ui, app, "stamp", Some("Stamp"), "Stamp", false, "insert.stamp", stamp_menu);
+        });
     });
     group(ui, "Symbols", None, app, |ui, app| {
         crate::equation_tab::insert_button(ui, app);
@@ -1197,6 +1201,88 @@ fn insert(app: &mut WordApp, ui: &mut Ui) {
             mi(ui, app, "More Symbols…", "ui.dialog", json!({"name": "symbol"}));
         });
     });
+}
+
+/// Insert › Text › Stamp: the built-in office stamps by category, the person's own, and the unit
+/// name, place and ink the built-in ones use.
+fn stamp_menu(ui: &mut Ui, app: &mut WordApp) {
+    use doc4me_engine::cmd::stamps;
+    for category in stamps::CATEGORIES {
+        ui.menu_button(tl!(category), |ui| {
+            for st in stamps::STAMPS.iter().filter(|st| st.category == category) {
+                mi(ui, app, st.name, "insert.stamp", json!({"id": st.id}));
+            }
+        });
+    }
+    let mine: Vec<String> = app.session.prefs.user_stamps.iter().map(|st| st.name.clone()).collect();
+    ui.menu_button(tl!(stamps::MY_CATEGORY), |ui| {
+        for name in &mine {
+            mi_text(ui, app, name, "insert.stamp", json!({"mine": name}));
+        }
+        if mine.is_empty() {
+            ui.weak(tl!("No stamps saved yet"));
+        } else {
+            ui.separator();
+            ui.menu_button(tl!("Delete"), |ui| {
+                for name in &mine {
+                    mi_text(ui, app, name, "stamp.delete", json!({"name": name}));
+                }
+            });
+            if ui.button(tl!("Export My Stamps…")).clicked() {
+                app.export_stamps();
+                ui.close();
+            }
+        }
+        // The browser can't hand a stamps file over; a page there is asked for documents only.
+        if app.services.open_async.is_none() && ui.button(tl!("Import Stamps…")).clicked() {
+            app.import_stamps();
+            ui.close();
+        }
+    });
+    ui.separator();
+    if crate::widgets::enabled(app, "stamp.save") {
+        let id = ui.id().with("stamp_name");
+        let mut name = ui.data(|data| data.get_temp::<String>(id)).unwrap_or_default();
+        ui.add(crate::widgets::text_line(&mut name).hint_text(tl!("Name")));
+        if ui.add_enabled(!name.trim().is_empty(), egui::Button::new(tl!("Save Selection as Stamp"))).clicked()
+            && app.run("stamp.save", json!({"name": name})).is_ok()
+        {
+            name.clear();
+            ui.close();
+        }
+        ui.data_mut(|data| data.insert_temp(id, name));
+        ui.separator();
+    }
+    ui.label(tl!("Unit name on stamps"));
+    let id = ui.id().with("stamp_unit");
+    let mut unit = ui.data(|data| data.get_temp::<String>(id)).unwrap_or_else(|| app.session.prefs.stamp_unit.clone().unwrap_or_default());
+    let field = ui.add(crate::widgets::text_line(&mut unit).hint_text(stamps::NO_UNIT));
+    if field.changed() {
+        let _ = app.run("stamp.options", json!({"unit": unit}));
+    }
+    // Asked before the memory is locked: both take the context's lock.
+    let editing = field.has_focus();
+    ui.data_mut(|data| {
+        if editing {
+            data.insert_temp(id, unit);
+        } else {
+            data.remove::<String>(id);
+        }
+    });
+    let choice = |ui: &mut Ui, app: &mut WordApp, title: &str, key: &str, now: Option<String>, items: &[(&str, &str)]| {
+        ui.menu_button(tl!(title), |ui| {
+            for (value, label) in std::iter::once(&("auto", "Automatic")).chain(items) {
+                let on = now.as_deref().unwrap_or("auto") == *value;
+                if ui.pick_label(on, tl!(label)).clicked() {
+                    let _ = app.run("stamp.options", json!({key: value}));
+                    ui.close();
+                }
+            }
+        });
+    };
+    let (place, ink) = (app.session.prefs.stamp_place.clone(), app.session.prefs.stamp_ink.clone());
+    choice(ui, app, "Stamp Place", "place", place, &[("topRight", "Top Right"), ("bottomRight", "Bottom Right"), ("bottomLeft", "Bottom Left")]);
+    choice(ui, app, "Stamp Ink", "ink", ink, &[("blue", "Blue"), ("red", "Red"), ("black", "Black")]);
 }
 
 fn draw(app: &mut WordApp, ui: &mut Ui) {

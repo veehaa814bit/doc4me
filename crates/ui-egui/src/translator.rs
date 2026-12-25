@@ -13,6 +13,7 @@
 //!   Mail Merge's Finish does (Doc4Me shows one document a window); unsaved changes are asked
 //!   about first.
 
+use crate::widgets::SteadyPick as _;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -317,7 +318,7 @@ fn language_combo(ui: &mut egui::Ui, id: &str, value: &mut String) {
     let shown = LANGUAGES.iter().find(|(c, _, _)| c == value).map(|(_, _, n)| tl!(n).to_string()).unwrap_or_default();
     egui::ComboBox::from_id_salt(id).selected_text(shown).width(190.0).show_ui(ui, |ui| {
         for (code, _, name) in LANGUAGES {
-            ui.selectable_value(value, (*code).to_string(), tl!(name));
+            ui.pick_value(value, (*code).to_string(), tl!(name));
         }
     });
 }
@@ -347,8 +348,8 @@ pub(crate) fn show(app: &mut WordApp, ctx: &egui::Context) {
             ui.set_width(320.0);
             let busy = t.pending.is_some();
             ui.horizontal(|ui| {
-                ui.selectable_value(&mut t.document, false, tl!("Selection"));
-                ui.selectable_value(&mut t.document, true, tl!("Document"));
+                ui.pick_value(&mut t.document, false, tl!("Selection"));
+                ui.pick_value(&mut t.document, true, tl!("Document"));
             });
             ui.add_space(4.0);
             egui::Grid::new("translator-langs").num_columns(2).show(ui, |ui| {

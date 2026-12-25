@@ -69,7 +69,10 @@ pub(crate) struct Reader<'p> {
     pub moves: MoveCtx,
     media_by_path: HashMap<String, String>,
     unlisted_missing_pictures: HashSet<u64>,
-    hf_by_path: HashMap<String, u32>,
+    /// `None`: a header written only for the document's watermark, which isn't kept.
+    hf_by_path: HashMap<String, Option<u32>>,
+    /// The header being read holds the watermark and was written only for it.
+    watermark_header: bool,
     /// Header/footer parts being read right now (see [`MAX_HF_DEPTH`]).
     hf_depth: usize,
     pub footnotes: HashMap<i64, u32>,
@@ -150,6 +153,7 @@ pub(crate) fn read_opened(pkg: &Package) -> Result<Document, DocxError> {
         media_by_path: HashMap::new(),
         unlisted_missing_pictures: HashSet::new(),
         hf_by_path: HashMap::new(),
+        watermark_header: false,
         hf_depth: 0,
         footnotes: HashMap::new(),
         endnotes: HashMap::new(),
@@ -721,7 +725,7 @@ impl Reader<'_> {
 
     pub fn load_header_footer(&mut self, path: &str, footer: bool) -> Option<u32> {
         if let Some(id) = self.hf_by_path.get(path) {
-            return Some(*id);
+            return *id;
         }
         if self.doc.parts.len() >= MAX_PARTS || self.hf_depth >= MAX_HF_DEPTH {
             return None;
@@ -729,7 +733,8 @@ impl Reader<'_> {
         // Reserve the id first so a (malformed) self-reference can't recurse.
         let kind = if footer { PartKind::Footer } else { PartKind::Header };
         let id = self.doc.add_part(kind, Blocks::new());
-        self.hf_by_path.insert(path.to_string(), id);
+        self.hf_by_path.insert(path.to_string(), Some(id));
+        self.watermark_header = false;
         let root = match self.xml(path) {
             Ok(Some(r)) => r,
             _ => return Some(id),
@@ -741,6 +746,12 @@ impl Reader<'_> {
         self.read_blocks(&mut sc, &root, &rels, &mut blocks, 0);
         self.hf_depth = self.hf_depth.saturating_sub(1);
         self.flush_pending(&mut sc, &mut blocks);
+        // Unless another program wrote something into it since.
+        if std::mem::take(&mut self.watermark_header) && !footer && matches!(&blocks[..], [b] if b.as_para().is_some_and(Paragraph::is_empty)) {
+            self.doc.parts.remove(&id);
+            self.hf_by_path.insert(path.to_string(), None);
+            return None;
+        }
         if let Some(p) = self.doc.parts.get_mut(&id)
             && !blocks.is_empty()
         {

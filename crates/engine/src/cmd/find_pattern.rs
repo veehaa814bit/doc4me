@@ -219,6 +219,16 @@ fn code_char(n: u32) -> Option<char> {
     })
 }
 
+/// A Windows-1252 code as its Unicode scalar: 128–159 hold typographic characters there (151 is
+/// an em dash); the undefined slots and every other code stay as they are.
+fn ansi(n: u32) -> u32 {
+    const HIGH: [u32; 32] = [
+        0x20AC, 0x81, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0x8D, 0x017D, 0x8F, 0x90, 0x2018,
+        0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x9D, 0x017E, 0x0178,
+    ];
+    n.checked_sub(128).and_then(|k| HIGH.get(k as usize)).copied().unwrap_or(n)
+}
+
 /// Read a numeric code after `^` (`13`, `0151`, `u8212`) starting at `chars[i]`; returns the
 /// character and how many characters it took.
 fn numeric_code(chars: &[char], i: usize) -> Option<(char, usize)> {
@@ -228,6 +238,8 @@ fn numeric_code(chars: &[char], i: usize) -> Option<(char, usize)> {
         return None;
     }
     let n: u32 = digits.parse().ok()?;
+    // `^0nnn` is a Windows-1252 (ANSI) code; `^nnn` and `^unnnn` are Unicode.
+    let n = if start == i && digits.starts_with('0') { ansi(n) } else { n };
     Some((code_char(n)?, start - i + digits.chars().count()))
 }
 
@@ -299,7 +311,14 @@ fn special(query: &str, o: &Opts) -> (String, bool) {
         if (o.ignore_punct && is_punct(c)) || (o.ignore_space && is_space(c)) {
             continue;
         }
-        atoms.push(if o.fuzzy.on { fuzzy_atom(c, &o.fuzzy) } else { lit(c) });
+        // A keyboard apostrophe or double quote also finds the curly ones smart quotes type. A
+        // character given by its code, and literal, regex and wildcard searches, stay exact.
+        atoms.push(match c {
+            '\'' => "['‘’]".into(),
+            '"' => "[\"“”]".into(),
+            _ if o.fuzzy.on => fuzzy_atom(c, &o.fuzzy),
+            _ => lit(c),
+        });
     }
     let filler = match (o.ignore_punct, o.ignore_space) {
         (true, true) => r"[\p{P} \t\x{A0}]*",
@@ -681,5 +700,21 @@ mod fuzzy_tests {
         assert!(!finds("ア", "あ", Fuzzy { kana: false, width: false, ..on }));
         // Other text is unchanged.
         assert!(finds("漢字", "漢字", on) && !finds("漢字", "漢子", on));
+    }
+}
+
+#[cfg(test)]
+mod code_tests {
+    use super::{Opts, compile};
+
+    #[test]
+    fn ansi_codes_128_to_159_are_windows_1252() {
+        let finds = |query: &str, hay: &str| regex::Regex::new(&compile(query, &Opts::default()).unwrap().pattern).unwrap().is_match(hay);
+        for (code, ch) in [("^0151", "\u{2014}"), ("^0150", "\u{2013}"), ("^0128", "\u{20AC}"), ("^0145", "\u{2018}")] {
+            assert!(finds(code, ch), "{code} finds {ch}");
+        }
+        assert!(finds("^0065", "A") && finds("^13", "a\rb"));
+        // Without the leading zero the code isn't Windows-1252.
+        assert!(!finds("^151", "\u{2014}"));
     }
 }

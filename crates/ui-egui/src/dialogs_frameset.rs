@@ -1,6 +1,7 @@
 //! Legacy HTML Frameset Properties. The form stays local until Save, when the validated values
 //! are sent through `web.frameset` so undo, HTML export and automation use the same edit path.
 
+use crate::widgets::SteadyPick as _;
 use egui::Ui;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -219,9 +220,9 @@ pub(crate) fn body(app: &mut WordApp, ui: &mut Ui, dialog: &mut FramesetDialog) 
                 _ => "Default",
             }))
             .show_ui(ui, |ui| {
-                ui.selectable_value(&mut form.frame_border, 0, crate::tl!("Default"));
-                ui.selectable_value(&mut form.frame_border, 1, crate::tl!("Show"));
-                ui.selectable_value(&mut form.frame_border, 2, crate::tl!("Hide"));
+                ui.pick_value(&mut form.frame_border, 0, crate::tl!("Default"));
+                ui.pick_value(&mut form.frame_border, 1, crate::tl!("Show"));
+                ui.pick_value(&mut form.frame_border, 2, crate::tl!("Hide"));
             });
         ui.end_row();
         ui.label(crate::tl!("Frame spacing:"));
@@ -263,10 +264,10 @@ pub(crate) fn body(app: &mut WordApp, ui: &mut Ui, dialog: &mut FramesetDialog) 
                             _ => "Default",
                         }))
                         .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut frame.scrolling, 0, crate::tl!("Default"));
-                            ui.selectable_value(&mut frame.scrolling, 1, crate::tl!("Auto"));
-                            ui.selectable_value(&mut frame.scrolling, 2, crate::tl!("Yes"));
-                            ui.selectable_value(&mut frame.scrolling, 3, crate::tl!("No"));
+                            ui.pick_value(&mut frame.scrolling, 0, crate::tl!("Default"));
+                            ui.pick_value(&mut frame.scrolling, 1, crate::tl!("Auto"));
+                            ui.pick_value(&mut frame.scrolling, 2, crate::tl!("Yes"));
+                            ui.pick_value(&mut frame.scrolling, 3, crate::tl!("No"));
                         });
                 });
                 ui.horizontal(|ui| {

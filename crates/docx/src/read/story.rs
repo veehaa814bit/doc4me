@@ -1409,6 +1409,14 @@ impl Reader<'_> {
     /// Legacy VML pictures, text boxes, lines, rectangles and ovals (best effort).
     fn read_vml(&mut self, sc: &mut StoryCtx, pict: &El, rels: &Rels) -> Option<InlineObject> {
         let shape = pict.els().find(|e| e.name.starts_with("v:") && e.local() != "shapetype")?;
+        // Our own watermark (Design › Watermark) goes back to the document's settings.
+        if self.hf_depth > 0
+            && let Some((wm, only)) = crate::write::watermark::read(shape)
+        {
+            self.watermark_header |= only;
+            self.doc.settings.watermark.get_or_insert(wm);
+            return None;
+        }
         let style = shape.attr("style").unwrap_or("");
         let len = |k: &str| vml_style(style, k).and_then(|v| measure(v, 1.0)).unwrap_or(0.0).clamp(0.0, crate::units::MAX_LEN_PT);
         let (mut w, mut h) = (len("width"), len("height"));

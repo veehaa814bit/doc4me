@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+- Watermarks are now saved in DOCX files. Before, a watermark added in Doc4Me was lost on saving.
+- With Track Changes on, deleting table cells, rows, columns or whole tables, and changing case, can be rejected. Before, those changes were final.
+- Locked content controls also hold against changing case, unlinking fields and deleting table rows.
+- Tables of contents, indexes, tables of figures and page cross-references show page numbers as the section does, such as ii, ข or ๑.
+- Insert › Text › Stamp adds Thai office stamps, with your unit's name, place and ink color. Save, export and import your own.
+- Color emoji are drawn in color.
+- STYLEREF fields in headers and footers show the page's heading. Equations in HTML files stay equations.
+- Long documents scroll more smoothly and use less memory.
+- Increase and Decrease Font Size step each part of mixed text from its own size.
+- Finding ' or " also finds the curly forms.
 - OpenDocument text files can be saved and opened with a password. Added `.ott` templates and flat `.fodt` files.
 - Older password-protected `.doc` files open with their password, and their title, author and dates are read. `.xls` workbooks work as mail merge recipient lists.
 - Print several pages per sheet or a booklet, choose the paper to scale to, and cancel a job before it reaches the printer.

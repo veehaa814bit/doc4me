@@ -8,6 +8,7 @@ mod math;
 mod props;
 mod sdt;
 mod story;
+pub(crate) mod watermark;
 mod wordart;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -87,6 +88,8 @@ pub(crate) struct Writer<'d> {
     para_ids: HashMap<usize, String>,
     /// A note reference mark to put at the start of the next paragraph.
     pending_mark: Option<&'static str>,
+    /// The watermark's run (XML), to put at the start of the header's first paragraph.
+    pending_watermark: Option<String>,
     /// The note being written (is footnote, part id): its reference to itself is the mark above.
     current_note: Option<(bool, u32)>,
     /// Writing a TOC heading: its TOC field is held back so the entries become the field's result.
@@ -143,6 +146,12 @@ pub(crate) fn write_parts(doc: &Document, flavor: Flavor) -> Result<Vec<(String,
 }
 
 fn write_parts_with(doc: &Document, flavor: Flavor, fonts: Option<&[EmbedFont]>) -> Result<Vec<(String, Vec<u8>)>, DocxError> {
+    // The watermark is drawn from the headers: every page needs one.
+    let marked = watermark::with_headers(doc);
+    let (doc, watermark_only) = match &marked {
+        Some((d, id)) => (d, Some(*id)),
+        None => (doc, None),
+    };
     // A range field must be whole in the file: drop markers that lost their partner in editing.
     let balanced;
     let doc = if doc.has_unbalanced_field_ranges() {
@@ -200,6 +209,7 @@ fn write_parts_with(doc: &Document, flavor: Flavor, fonts: Option<&[EmbedFont]>)
         hf: Vec::new(),
         para_ids: HashMap::new(),
         pending_mark: None,
+        pending_watermark: None,
         current_note: None,
         toc_hold_end: false,
         toc_field: None,
@@ -261,7 +271,17 @@ fn write_parts_with(doc: &Document, flavor: Flavor, fonts: Option<&[EmbedFont]>)
         let tag = if footer { "w:ftr" } else { "w:hdr" };
         w.open(tag, &ns_refs);
         let blocks: Blocks = doc.parts.get(&id).map(|p| p.blocks.clone()).unwrap_or_default();
+        wr.pending_watermark = match &doc.settings.watermark {
+            Some(wm) if !footer => watermark::run(wm, done, watermark_only == Some(id), &doc.last_section),
+            _ => None,
+        };
         wr.blocks(&mut w, &blocks, &mut prels, false, 0);
+        // A header without a paragraph of its own.
+        if let Some(run) = wr.pending_watermark.take() {
+            w.open("w:p", &[]);
+            w.raw(&run);
+            w.close("w:p");
+        }
         w.close(tag);
         push_part(
             &mut entries,

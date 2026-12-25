@@ -507,6 +507,30 @@ pub fn customize_menu_items(ui: &mut Ui, app: &mut WordApp) {
     }
 }
 
+/// Selectable labels that keep their size. egui's own draws a frame only while hovered or selected,
+/// and takes that frame's line out of the padding also when there is none, so every item grew by a
+/// pixel under the pointer and moved its neighbours. Without the line the size is always the same;
+/// the fill shows the state.
+pub(crate) trait SteadyPick {
+    fn pick_label<'a>(&mut self, selected: bool, text: impl egui::IntoAtoms<'a>) -> Response;
+    fn pick_value<'a, V: PartialEq>(&mut self, current: &mut V, value: V, text: impl egui::IntoAtoms<'a>) -> Response;
+}
+
+impl SteadyPick for Ui {
+    fn pick_label<'a>(&mut self, selected: bool, text: impl egui::IntoAtoms<'a>) -> Response {
+        self.add(egui::Button::selectable(selected, text).stroke(Stroke::NONE))
+    }
+
+    fn pick_value<'a, V: PartialEq>(&mut self, current: &mut V, value: V, text: impl egui::IntoAtoms<'a>) -> Response {
+        let mut response = self.pick_label(*current == value, text);
+        if response.clicked() && *current != value {
+            *current = value;
+            response.mark_changed();
+        }
+        response
+    }
+}
+
 /// A row of small buttons (used inside a vertical stack).
 pub fn row(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
     ui.horizontal(|ui| {
@@ -890,7 +914,7 @@ fn list_rows<'a>(
                     }
                     p(ui, it).clicked()
                 }
-                None => ui.selectable_label(if highlight.is_some() { lit } else { it == current }, it.as_str()).clicked(),
+                None => ui.pick_label(if highlight.is_some() { lit } else { it == current }, it.as_str()).clicked(),
             };
             if clicked {
                 out = Some(it.clone());

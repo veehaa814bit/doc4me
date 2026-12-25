@@ -1,5 +1,6 @@
 //! Settings for the table of contents, list of figures and list of tables.
 
+use crate::widgets::SteadyPick as _;
 use egui::Ui;
 use serde_json::{Map, Value, json};
 
@@ -45,7 +46,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
         ui.separator();
         ui.horizontal(|ui| {
             for (i, name) in ["Contents", "Figures", "Tables"].iter().enumerate() {
-                ui.selectable_value(&mut pane.kind, i, tl!(name));
+                ui.pick_value(&mut pane.kind, i, tl!(name));
             }
         });
         let i = pane.kind.min(2);
@@ -69,8 +70,8 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
 
         let mut layout = info.get("layout").and_then(Value::as_str).unwrap_or("general").to_string();
         egui::ComboBox::from_label(tl!("Layout")).selected_text(if layout == "report" { tl!("Report") } else { tl!("General") }).show_ui(ui, |ui| {
-            ui.selectable_value(&mut layout, "general".into(), tl!("General"));
-            ui.selectable_value(&mut layout, "report".into(), tl!("Thai report"));
+            ui.pick_value(&mut layout, "general".into(), tl!("General"));
+            ui.pick_value(&mut layout, "report".into(), tl!("Thai report"));
         });
         if info.get("layout").and_then(Value::as_str) != Some(&layout) {
             change(app, &mut pane, kind, &info, "layout", json!(layout));
@@ -87,7 +88,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
             let mut label = info.get("label").and_then(Value::as_str).unwrap_or(choices[0]).to_string();
             egui::ComboBox::from_label(tl!("Caption label")).selected_text(tl!(&label)).show_ui(ui, |ui| {
                 for choice in choices {
-                    ui.selectable_value(&mut label, (*choice).to_string(), tl!(choice));
+                    ui.pick_value(&mut label, (*choice).to_string(), tl!(choice));
                 }
             });
             if info.get("label").and_then(Value::as_str) != Some(&label) {
@@ -101,9 +102,9 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                     _ => tl!("Label, number and title"),
                 })
                 .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut mode, "full".into(), tl!("Label, number and title"));
-                    ui.selectable_value(&mut mode, "number".into(), tl!("Number only"));
-                    ui.selectable_value(&mut mode, "none".into(), tl!("Title only"));
+                    ui.pick_value(&mut mode, "full".into(), tl!("Label, number and title"));
+                    ui.pick_value(&mut mode, "number".into(), tl!("Number only"));
+                    ui.pick_value(&mut mode, "none".into(), tl!("Title only"));
                 });
             if info.get("show").and_then(Value::as_str) != Some(&mode) {
                 change(app, &mut pane, kind, &info, "show", json!(mode));
@@ -126,7 +127,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
             }))
             .show_ui(ui, |ui| {
                 for (value, label) in [("dot", "Dots"), ("hyphen", "Hyphens"), ("underscore", "Underline"), ("none", "None")] {
-                    ui.selectable_value(&mut leader, value.into(), tl!(label));
+                    ui.pick_value(&mut leader, value.into(), tl!(label));
                 }
             });
         if info.get("leader").and_then(Value::as_str) != Some(&leader) {

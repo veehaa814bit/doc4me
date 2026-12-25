@@ -7,6 +7,7 @@
 //! at pauses and sends the text of each stretch; this module types it at the insertion point,
 //! as if typed, and shows what dictation is doing.
 
+use crate::widgets::SteadyPick as _;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError};
@@ -226,7 +227,7 @@ pub(crate) fn show(app: &mut WordApp, ctx: &egui::Context) {
                 let shown = LANGUAGES.iter().find(|(c, _)| *c == language).map(|(_, n)| tl!(n).to_string()).unwrap_or_default();
                 egui::ComboBox::from_id_salt("dictation-language").selected_text(shown).show_ui(ui, |ui| {
                     for (code, name) in LANGUAGES {
-                        ui.selectable_value(&mut language, (*code).to_string(), tl!(name));
+                        ui.pick_value(&mut language, (*code).to_string(), tl!(name));
                     }
                 });
             });

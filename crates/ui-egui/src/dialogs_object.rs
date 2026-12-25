@@ -4,6 +4,7 @@
 //! step), so scripts and agents get the same result without the dialog. Shown through
 //! [`crate::dialogs::Dialog::Object`].
 
+use crate::widgets::SteadyPick as _;
 use egui::{Ui, vec2};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
@@ -375,7 +376,7 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, d: &mut ObjectDialog) -> bool {
 fn tabs(ui: &mut Ui, tab: &mut usize, names: &[&str]) {
     ui.horizontal(|ui| {
         for (i, n) in names.iter().enumerate() {
-            if ui.selectable_label(*tab == i, tl!(n)).clicked() {
+            if ui.pick_label(*tab == i, tl!(n)).clicked() {
                 *tab = i;
             }
         }
@@ -399,7 +400,7 @@ fn choice(ui: &mut Ui, id: &str, value: &mut String, options: &[(&str, &str)]) {
     let shown = options.iter().find(|(v, _)| *v == value.as_str()).map_or("", |(_, l)| *l);
     egui::ComboBox::from_id_salt(id).selected_text(tl!(shown)).width(150.0).show_ui(ui, |ui| {
         for (v, l) in options {
-            ui.selectable_value(value, v.to_string(), tl!(l));
+            ui.pick_value(value, v.to_string(), tl!(l));
         }
     });
 }

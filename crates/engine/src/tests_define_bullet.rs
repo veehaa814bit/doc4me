@@ -2,8 +2,8 @@
 //! the selection a list of its own, with the bullet's character, font, size, weight, colour and
 //! alignment. Upstream's test, plus a Thai text check.
 
-use serde_json::{Value, json};
 use doc4me_doc::Pos;
+use serde_json::{Value, json};
 
 use crate::Session;
 
@@ -54,8 +54,9 @@ fn define_bullet_gives_the_selection_a_bullet_of_its_own() {
     assert_eq!(l.chr.color, doc4me_doc::props::TextColor::parse("C00000"));
     // A paragraph numbered only by its style keeps the style's level (review of #2860).
     let mut s2 = Session::new(doc4me_doc::Document::from_text("Styled"));
-    let styled = s2.doc.numbering.try_add_list(doc4me_doc::ListKind::Bullet).unwrap();
-    s2.doc.styles.get_mut("ListParagraph").unwrap().para.numbering = Some(doc4me_doc::props::NumRef { num: styled, level: 1 });
+    let styled = std::sync::Arc::make_mut(&mut s2.doc.numbering).add_list(doc4me_doc::ListKind::Bullet);
+    std::sync::Arc::make_mut(&mut s2.doc.styles).get_mut("ListParagraph").unwrap().para.numbering =
+        Some(doc4me_doc::props::NumRef { num: styled, level: 1 });
     s2.doc.para_mut(doc4me_doc::StoryRef::Body, &doc4me_doc::Path::top(0)).unwrap().props.style = Some("ListParagraph".into());
     assert!(s2.doc.para_at(&Pos::body(0, 0)).unwrap().props.numbering.is_none(), "no numbering of its own");
     s2.sel = crate::Selection::caret(Pos::body(0, 0));

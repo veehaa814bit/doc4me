@@ -185,6 +185,8 @@ mod tests_bidi;
 #[cfg(test)]
 mod tests_clip_transfer;
 #[cfg(test)]
+mod tests_define_bullet;
+#[cfg(test)]
 mod tests_fit_one_page;
 #[cfg(test)]
 mod tests_fonts;
@@ -193,7 +195,11 @@ mod tests_forms;
 #[cfg(test)]
 mod tests_frames;
 #[cfg(test)]
+mod tests_page_number_formats;
+#[cfg(test)]
 mod tests_radio_groups;
+#[cfg(test)]
+mod tests_revision_checks;
 #[cfg(test)]
 mod tests_tables;
 #[cfg(test)]

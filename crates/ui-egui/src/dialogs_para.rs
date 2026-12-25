@@ -2,6 +2,7 @@
 //! (`para.tabs`; `para.borders`, `para.shading`, `format.set`, `format.shading`,
 //! `design.pageBorders`) as one undo step, so agents get the same result without the dialog.
 
+use crate::widgets::SteadyPick as _;
 use doc4me_doc::props::{Border, BorderStyle, Borders, Rgb, TabAlign, TabLeader, TabStop};
 use egui::{Rect, Sense, Stroke, Ui, pos2, vec2};
 use serde::Serialize;
@@ -136,7 +137,7 @@ pub fn tabs(app: &mut WordApp, ui: &mut Ui, f: &mut TabsForm) -> bool {
                 ui.set_min_size(vec2(150.0, 96.0));
                 egui::ScrollArea::vertical().max_height(96.0).show(ui, |ui| {
                     for (i, t) in f.stops.iter().enumerate() {
-                        if ui.selectable_label(f.selected == Some(i), u.format_with(t.pos, crate::options::decimal())).clicked() {
+                        if ui.pick_label(f.selected == Some(i), u.format_with(t.pos, crate::options::decimal())).clicked() {
                             pick = Some(i);
                         }
                     }
@@ -432,7 +433,7 @@ impl BordersForm {
 pub fn borders(app: &mut WordApp, ui: &mut Ui, f: &mut BordersForm) -> bool {
     ui.horizontal(|ui| {
         for (i, l) in ["Borders", "Page Border", "Shading"].into_iter().enumerate() {
-            if ui.selectable_label(f.tab == i as u8, tl!(l)).clicked() {
+            if ui.pick_label(f.tab == i as u8, tl!(l)).clicked() {
                 f.tab = i as u8;
             }
         }
@@ -518,7 +519,7 @@ fn lines(ui: &mut Ui, id: &str, l: &mut LineForm, theme: &[Rgb], fill: Option<Rg
                 .width(120.0)
                 .show_ui(ui, |ui| {
                     for w in WIDTHS {
-                        ui.selectable_value(&mut l.width, w, crate::i18n::fmt(tl!("{n} pt"), &[("n", &w.to_string())]));
+                        ui.pick_value(&mut l.width, w, crate::i18n::fmt(tl!("{n} pt"), &[("n", &w.to_string())]));
                     }
                 });
         });
@@ -535,7 +536,7 @@ fn lines(ui: &mut Ui, id: &str, l: &mut LineForm, theme: &[Rgb], fill: Option<Rg
                     sides.push((BETWEEN, "Between"));
                 }
                 for (i, n) in sides {
-                    if ui.selectable_label(l.sides.get(i).copied().unwrap_or(false), tl!(n)).clicked() {
+                    if ui.pick_label(l.sides.get(i).copied().unwrap_or(false), tl!(n)).clicked() {
                         l.toggle(i);
                     }
                 }

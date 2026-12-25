@@ -1,6 +1,7 @@
 //! Home › Paragraph › Bullets › Define New Bullet. The dialog creates a private list definition
 //! through `para.defineBullet`, so it does not mutate other lists that happen to use the same mark.
 
+use crate::widgets::SteadyPick as _;
 use egui::{Align2, FontFamily, FontId, Sense, Ui, pos2, vec2};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -110,13 +111,13 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, form: &mut DefineBulletForm) -> bool
         ui.add(crate::widgets::text_line(&mut form.font).hint_text(tl!("Default Paragraph Font")).desired_width(175.0));
         let families = app.previews.families();
         egui::ComboBox::from_id_salt("defineBulletFontPicker").selected_text(tl!("Fonts")).show_ui(ui, |ui| {
-            if ui.selectable_label(form.font.is_empty(), tl!("Default Paragraph Font")).clicked() {
+            if ui.pick_label(form.font.is_empty(), tl!("Default Paragraph Font")).clicked() {
                 form.font.clear();
                 ui.close();
             }
             for family in families {
                 let selected = app.previews.font_shown(&form.font) == family;
-                if ui.selectable_label(selected, family.as_str()).clicked() {
+                if ui.pick_label(selected, family.as_str()).clicked() {
                     form.font = app.previews.font_stored(&family);
                     ui.close();
                 }
