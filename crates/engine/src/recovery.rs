@@ -120,7 +120,7 @@ impl Session {
     pub(crate) fn recover(&mut self, v: &Value) -> CmdResult {
         let restore = v.get("restore");
         let discard = v.get("discard");
-        let reclaim = v.get("reclaim");
+        let reclaim = v.get("reclaimBackups").or_else(|| v.get("reclaim"));
         let refresh = v.get("refresh");
         if [restore, discard, reclaim, refresh].into_iter().flatten().count() > 1 {
             return Err(CmdError::Params("choose one recovery action".into()));
@@ -154,9 +154,13 @@ impl Session {
         let reclaimed = self.recovery.as_ref().and_then(|recovery| recovery.reclaimed);
         #[cfg(target_arch = "wasm32")]
         let reclaimed: Option<usize> = None;
+        #[cfg(not(target_arch = "wasm32"))]
+        let retained = self.recovery.as_ref().map(|recovery| recovery.retained()).unwrap_or(0);
+        #[cfg(target_arch = "wasm32")]
+        let retained = 0;
         Ok(json!({
             "enabled": self.recovery_ready(), "busy": self.recovery_busy(), "documents": self.recovery_documents(),
-            "error": self.recovery_error(), "reclaimedBackups": reclaimed
+            "error": self.recovery_error(), "reclaimedBackups": reclaimed, "retainedBackupCount": retained
         }))
     }
 }

@@ -322,6 +322,8 @@ impl PropCtx {
                 "w:framePr" => {
                     if matches!(k.attr("w:dropCap"), Some("drop") | Some("margin")) {
                         p.drop_cap = Some(k.attr("w:lines").and_then(u32_of).unwrap_or(3).clamp(1, 10) as u8);
+                        p.drop_cap_margin = (k.attr("w:dropCap") == Some("margin")).then_some(true);
+                        p.drop_cap_distance = k.attr("w:hSpace").and_then(u32_of).map(|t| doc4me_geom::twips(i64::from(t.min(31_680))));
                     } else {
                         p.frame = Some(frame(k));
                     }

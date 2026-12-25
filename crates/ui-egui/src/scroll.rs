@@ -150,6 +150,8 @@ impl Momentum {
 /// the part of a zoom step the wheel has turned so far.
 #[derive(Clone, Debug, Default)]
 pub struct CanvasScroll {
+    /// Touchpad travel is multiplied by this (0, the default, counts as 1).
+    pub touchpad: f32,
     momentum: Momentum,
     /// Wheel distance still to scroll, eased out over a few frames.
     pending: Vec2,
@@ -201,6 +203,9 @@ impl CanvasScroll {
                 Event::Key { pressed: true, .. } | Event::PointerButton { pressed: true, .. } | Event::Text(_) => stop = true,
                 _ => {}
             }
+        }
+        if self.touchpad.is_finite() && self.touchpad > 0.0 {
+            touchpad *= self.touchpad.clamp(0.1, 10.0);
         }
         now += touchpad;
         let fed = touchpad != Vec2::ZERO;
@@ -315,6 +320,61 @@ pub fn unsmoothed_scroll(input: &egui::InputState, opts: &InputOptions) -> Vec2 
         }
     }
     if total.is_finite() { total } else { Vec2::ZERO }
+}
+
+/// How far the wheel or touchpad moves the document, relative to the normal distance.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(from = "String", into = "&'static str")]
+pub enum ScrollSpeed {
+    Slow,
+    #[default]
+    Normal,
+    Fast,
+}
+
+impl ScrollSpeed {
+    pub const ALL: [Self; 3] = [Self::Slow, Self::Normal, Self::Fast];
+
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::Slow => "slow",
+            Self::Normal => "normal",
+            Self::Fast => "fast",
+        }
+    }
+
+    pub fn from_code(code: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|s| s.code().eq_ignore_ascii_case(code.trim()))
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Slow => "Slow",
+            Self::Normal => "Normal",
+            Self::Fast => "Fast",
+        }
+    }
+
+    pub const fn factor(self) -> f32 {
+        match self {
+            Self::Slow => 0.5,
+            Self::Normal => 1.0,
+            Self::Fast => 2.0,
+        }
+    }
+}
+
+/// A saved value this version doesn't know reads as the normal speed.
+impl From<String> for ScrollSpeed {
+    fn from(code: String) -> Self {
+        Self::from_code(&code).unwrap_or_default()
+    }
+}
+
+impl From<ScrollSpeed> for &'static str {
+    fn from(s: ScrollSpeed) -> Self {
+        s.code()
+    }
 }
 
 /// Points per wheel notch at `zoom` (1.0 = 100%): more when zoomed in, less when zoomed out, but

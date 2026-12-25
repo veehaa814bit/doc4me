@@ -26,7 +26,7 @@ pub fn finish_pending_jobs() {
 }
 
 pub fn submit() -> Submit {
-    Box::new(|bytes, settings: Settings, collate, options| {
+    Box::new(|bytes, settings: Settings, collate, options, handover| {
         let (sender, receiver) = std::sync::mpsc::channel();
         let worker_sender = sender.clone();
         let worker = std::thread::Builder::new().name("print-submit".into()).spawn(move || {
@@ -44,6 +44,10 @@ pub fn submit() -> Submit {
                 title: "Doc4Me document".into(),
                 options,
             };
+            // Cancelled meanwhile: nothing is sent, and nobody waits for an answer.
+            if !handover.send() {
+                return;
+            }
             let _ = worker_sender.send(craft_print::submit(&bytes, &job).map_err(|error| error.to_string()));
         });
         match worker {

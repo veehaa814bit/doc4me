@@ -9,178 +9,250 @@ use serde_json::{Value, json};
 use crate::WordApp;
 use crate::theme::{Tokens, regular, semibold};
 
-pub fn show(app: &mut WordApp, ui: &mut Ui) {
-    let t = Tokens::get(ui.ctx());
-    crate::table_pane::show(app, ui);
-    crate::object_pane::show(app, ui);
-    if app.session.view.format_pane {
-        egui::Panel::right("formatting_pane")
-            .default_size(300.0)
-            .resizable(true)
-            .frame(egui::Frame::NONE.fill(t.panel).inner_margin(10).stroke(Stroke::new(1.0, t.border)))
-            .show(ui, |ui| {
-                crate::ribbon_keys::stop(ui, crate::ribbon_keys::Region::Pane, ui.max_rect());
-                if header(ui, "Formatting") {
-                    let _ = app.run("view.formatPane", json!({"value": false}));
-                    return;
-                }
-                let id = egui::Id::new("formatting_pane_tab");
-                let mut tab = ui.ctx().data_mut(|d| d.get_persisted::<usize>(id)).unwrap_or(0).min(3);
-                ui.horizontal_wrapped(|ui| {
-                    for (i, title) in ["Text", "Paragraph", "Page", "Design"].into_iter().enumerate() {
-                        if ui.selectable_value(&mut tab, i, tl!(title)).changed() {
-                            ui.ctx().data_mut(|d| d.insert_persisted(id, tab));
-                        }
-                    }
-                });
-                ui.separator();
-                match tab {
-                    0 => crate::format_panes::text(app, ui),
-                    1 => crate::format_panes::paragraph(app, ui),
-                    2 => crate::format_panes::page(app, ui),
-                    _ => crate::format_panes::design(app, ui),
-                }
-            });
-    }
-    if crate::hf_pane::wanted(app, ui.ctx()) {
-        egui::Panel::right("hf_pane")
-            .default_size(290.0)
-            .resizable(true)
-            .frame(egui::Frame::NONE.fill(t.panel).inner_margin(10).stroke(Stroke::new(1.0, t.border)))
-            .show(ui, |ui| {
-                crate::ribbon_keys::stop(ui, crate::ribbon_keys::Region::Pane, ui.max_rect());
-                crate::hf_pane::show(app, ui);
-            });
-    }
-    crate::lists_pane::show(app, ui);
-    crate::chart_format_pane::show(app, ui);
-    // SmartArt Design › Text Pane, while a SmartArt graphic Doc4Me can edit is selected.
-    if app.session.view.smart_art_pane && doc4me_engine::cmd::smart_art::selected_smart_art(&app.session).is_some() {
-        egui::Panel::left("smart_art_pane")
-            .default_size(250.0)
-            .resizable(true)
-            .frame(egui::Frame::NONE.fill(t.panel).inner_margin(10).stroke(Stroke::new(1.0, t.border)))
-            .show(ui, |ui| {
-                crate::ribbon_keys::stop(ui, crate::ribbon_keys::Region::Pane, ui.max_rect());
-                if header(ui, "Text Pane") {
-                    let _ = app.run("smartArt.textPane", json!({"value": false}));
-                    return;
-                }
-                crate::dialogs_smart_art::text_pane(app, ui);
-            });
-    }
-    // Review › Reviewing Pane (Word's vertical one, on the left).
-    if app.session.view.track_changes_pane {
-        egui::Panel::left("reviewing_pane")
-            .default_size(270.0)
-            .resizable(true)
-            .frame(egui::Frame::NONE.fill(t.panel).inner_margin(10).stroke(Stroke::new(1.0, t.border)))
-            .show(ui, |ui| {
-                crate::ribbon_keys::stop(ui, crate::ribbon_keys::Region::Pane, ui.max_rect());
-                reviewing(app, ui)
-            });
-    }
-    if app.session.view.nav_pane {
-        egui::Panel::left("nav_pane")
-            .default_size(260.0)
-            .resizable(true)
-            .frame(egui::Frame::NONE.fill(t.panel).inner_margin(10).stroke(Stroke::new(1.0, t.border)))
-            .show(ui, |ui| {
-                crate::ribbon_keys::stop(ui, crate::ribbon_keys::Region::Pane, ui.max_rect());
-                nav(app, ui)
-            });
-    }
-    if app.session.view.clipboard_pane {
-        egui::Panel::left("clipboard_pane")
-            .default_size(250.0)
-            .resizable(true)
-            .frame(egui::Frame::NONE.fill(t.panel).inner_margin(10).stroke(Stroke::new(1.0, t.border)))
-            .show(ui, |ui| {
-                crate::ribbon_keys::stop(ui, crate::ribbon_keys::Region::Pane, ui.max_rect());
-                clipboard(app, ui)
-            });
-    }
-    if app.session.view.styles_pane {
-        if app.session.view.styles_pane_dock.as_deref() == Some("float") {
-            let mut open = true;
-            egui::Window::new(tl!("Styles")).id(egui::Id::new("styles_pane_float")).open(&mut open).show(ui.ctx(), |ui| styles(app, ui));
-            app.session.view.styles_pane &= open;
-        } else {
-            let panel = if app.session.view.styles_pane_dock.as_deref() == Some("left") {
-                egui::Panel::left("styles_pane")
-            } else {
-                egui::Panel::right("styles_pane")
-            };
-            panel
-                .default_size(250.0)
-                .resizable(true)
-                .frame(egui::Frame::NONE.fill(t.panel).inner_margin(10).stroke(Stroke::new(1.0, t.border)))
-                .show(ui, |ui| {
-                    crate::ribbon_keys::stop(ui, crate::ribbon_keys::Region::Pane, ui.max_rect());
-                    styles(app, ui)
-                });
+type Show = fn(&mut WordApp, &mut Ui);
+
+/// The task panes by key, in the order they take their places: the first one of a side is the
+/// outermost.
+const PANES: [(&str, Show); 16] = [
+    ("table", crate::table_pane::show),
+    ("formatShape", crate::object_pane::show),
+    ("formatting", show_formatting),
+    ("headerFooter", show_header_footer),
+    ("lists", crate::lists_pane::show),
+    ("chart", crate::chart_format_pane::show),
+    ("smartArtText", show_smart_art_text),
+    ("reviewing", show_reviewing),
+    ("navigation", show_navigation),
+    ("clipboard", show_clipboard),
+    ("styles", show_styles),
+    ("styleInspector", show_style_inspector),
+    ("accessibility", show_accessibility),
+    ("altText", show_alt_text),
+    ("restrictEditing", show_restrict_editing),
+    ("comments", show_comments),
+];
+
+/// The pane keys in the order the user put them.
+fn order(app: &WordApp) -> Vec<&'static str> {
+    let known: Vec<&'static str> = PANES.iter().map(|(k, _)| *k).collect();
+    let mut order: Vec<&'static str> = Vec::with_capacity(known.len());
+    for key in app.ui.pane_order.iter().filter_map(|k| known.iter().find(|x| *x == k)).chain(&known) {
+        if !order.contains(key) {
+            order.push(key);
         }
     }
-    if app.session.view.style_inspector {
-        egui::Panel::right("style_inspector")
-            .default_size(240.0)
-            .resizable(true)
-            .frame(egui::Frame::NONE.fill(t.panel).inner_margin(10).stroke(Stroke::new(1.0, t.border)))
-            .show(ui, |ui| {
-                crate::ribbon_keys::stop(ui, crate::ribbon_keys::Region::Pane, ui.max_rect());
-                inspector(app, ui)
-            });
+    order
+}
+
+pub fn show(app: &mut WordApp, ui: &mut Ui) {
+    for key in order(app) {
+        if let Some((_, show)) = PANES.iter().find(|(k, _)| *k == key) {
+            show(app, ui);
+        }
     }
-    if app.session.view.accessibility_pane {
-        egui::Panel::right("accessibility_pane")
-            .default_size(280.0)
-            .resizable(true)
-            .frame(egui::Frame::NONE.fill(t.panel).inner_margin(10).stroke(Stroke::new(1.0, t.border)))
-            .show(ui, |ui| {
-                crate::ribbon_keys::stop(ui, crate::ribbon_keys::Region::Pane, ui.max_rect());
-                crate::a11y_pane::accessibility(app, ui)
-            });
+}
+
+/// Where a task pane is: where the user put it, else its usual side.
+fn place<'a>(app: &'a WordApp, key: &str, usual: &'a str) -> &'a str {
+    let saved = if key == "styles" { app.session.view.styles_pane_dock.as_deref() } else { app.ui.pane_docks.get(key).map(String::as_str) };
+    saved.filter(|d| matches!(*d, "left" | "right" | "float")).unwrap_or(usual)
+}
+
+fn put(app: &mut WordApp, key: &str, dock: &str) {
+    if key == "styles" {
+        let _ = app.run("view.stylesPaneDock", json!({"dock": dock}));
+    } else {
+        app.ui.pane_docks.insert(key.into(), dock.into());
     }
-    if app.session.view.alt_text_pane {
-        egui::Panel::right("alt_text_pane")
-            .default_size(260.0)
+}
+
+fn dock_request() -> egui::Id {
+    egui::Id::new("task_pane_dock_request")
+}
+
+/// Show a task pane where the user keeps it: docked on the left or right, or floating over the
+/// document. `usual` is its side until it is moved.
+pub(crate) fn dock(app: &mut WordApp, ui: &mut Ui, key: &'static str, usual: &str, width: f32, add: impl FnOnce(&mut WordApp, &mut Ui)) {
+    let t = Tokens::get(ui.ctx());
+    let frame = egui::Frame::NONE.fill(t.panel).inner_margin(10).stroke(Stroke::new(1.0, t.border));
+    let place = place(app, key, usual).to_string();
+    let contents = |ui: &mut Ui| {
+        crate::ribbon_keys::stop(ui, crate::ribbon_keys::Region::Pane, ui.max_rect());
+        add(app, ui);
+    };
+    if place == "float" {
+        let screen = ui.ctx().content_rect();
+        egui::Window::new(key)
+            .id(egui::Id::new(("task_pane_float", key)))
+            .title_bar(false)
             .resizable(true)
-            .frame(egui::Frame::NONE.fill(t.panel).inner_margin(10).stroke(Stroke::new(1.0, t.border)))
-            .show(ui, |ui| {
-                crate::ribbon_keys::stop(ui, crate::ribbon_keys::Region::Pane, ui.max_rect());
-                crate::a11y_pane::alt_text(app, ui)
-            });
+            .default_pos(egui::pos2((screen.center().x - width / 2.0).max(screen.min.x), screen.min.y + 160.0))
+            .default_size(vec2(width, 420.0))
+            .constrain_to(screen)
+            .frame(frame.corner_radius(6).shadow(ui.style().visuals.window_shadow))
+            .show(ui.ctx(), contents);
+    } else {
+        // Each side keeps its own width.
+        let id = egui::Id::new((key, place == "left"));
+        let panel = if place == "left" { egui::Panel::left(id) } else { egui::Panel::right(id) };
+        panel.default_size(width).resizable(true).frame(frame).show(ui, contents);
     }
-    if app.restrict.open {
-        egui::Panel::right("restrict_pane")
-            .default_size(270.0)
-            .resizable(true)
-            .frame(egui::Frame::NONE.fill(t.panel).inner_margin(10).stroke(Stroke::new(1.0, t.border)))
-            .show(ui, |ui| {
-                crate::ribbon_keys::stop(ui, crate::ribbon_keys::Region::Pane, ui.max_rect());
-                if header(ui, "Restrict Editing") {
-                    app.restrict.open = false;
-                    return;
+    // The header's menu asked to move it.
+    if let Some(to) = ui.ctx().data_mut(|d| d.remove_temp::<&'static str>(dock_request())) {
+        put(app, key, to);
+        ui.ctx().request_repaint();
+    }
+}
+
+/// `ui.paneDock`: where a task pane is, or move it.
+pub(crate) fn dock_command(app: &mut WordApp, p: &Value) -> Result<Value, String> {
+    let known = |k: &str| PANES.iter().map(|(x, _)| *x).find(|x| *x == k);
+    let keys = || PANES.iter().map(|(k, _)| *k).collect::<Vec<_>>().join(", ");
+    let key = p.get("pane").and_then(Value::as_str).and_then(known).ok_or_else(|| format!("`pane` must be one of {}", keys()))?;
+    let to = match p.get("dock") {
+        None => None,
+        Some(d) => Some(d.as_str().filter(|d| matches!(*d, "left" | "right" | "float")).ok_or("`dock` must be left, right or float")?),
+    };
+    let before = match p.get("before") {
+        None => None,
+        Some(Value::Null) => Some(None),
+        Some(b) => Some(Some(b.as_str().and_then(known).filter(|b| *b != key).ok_or("`before` must be another task pane's key or null")?)),
+    };
+    if let Some(before) = before {
+        let mut keys = order(app);
+        keys.retain(|k| *k != key);
+        let at = before.and_then(|b| keys.iter().position(|k| *k == b)).unwrap_or(keys.len());
+        keys.insert(at, key);
+        app.ui.pane_order = keys.into_iter().map(str::to_string).collect();
+    }
+    if let Some(to) = to {
+        put(app, key, to);
+    }
+    let usual = if matches!(key, "smartArtText" | "reviewing" | "navigation" | "clipboard" | "lists") { "left" } else { "right" };
+    Ok(json!({"pane": key, "dock": place(app, key, usual)}))
+}
+
+fn show_formatting(app: &mut WordApp, ui: &mut Ui) {
+    if app.session.view.format_pane {
+        crate::panes::dock(app, ui, "formatting", "right", 300.0, |app, ui| {
+            if header(ui, "Formatting") {
+                let _ = app.run("view.formatPane", json!({"value": false}));
+                return;
+            }
+            let id = egui::Id::new("formatting_pane_tab");
+            let mut tab = ui.ctx().data_mut(|d| d.get_persisted::<usize>(id)).unwrap_or(0).min(3);
+            ui.horizontal_wrapped(|ui| {
+                for (i, title) in ["Text", "Paragraph", "Page", "Design"].into_iter().enumerate() {
+                    if ui.selectable_value(&mut tab, i, tl!(title)).changed() {
+                        ui.ctx().data_mut(|d| d.insert_persisted(id, tab));
+                    }
                 }
-                crate::dialogs_review::restrict_pane(app, ui);
             });
+            ui.separator();
+            match tab {
+                0 => crate::format_panes::text(app, ui),
+                1 => crate::format_panes::paragraph(app, ui),
+                2 => crate::format_panes::page(app, ui),
+                _ => crate::format_panes::design(app, ui),
+            }
+        });
     }
+}
+
+fn show_header_footer(app: &mut WordApp, ui: &mut Ui) {
+    if crate::hf_pane::wanted(app, ui.ctx()) {
+        crate::panes::dock(app, ui, "headerFooter", "right", 290.0, |app, ui| {
+            crate::hf_pane::show(app, ui);
+        });
+    }
+}
+
+/// SmartArt Design › Text Pane, while a SmartArt graphic Doc4Me can edit is selected.
+fn show_smart_art_text(app: &mut WordApp, ui: &mut Ui) {
+    if app.session.view.smart_art_pane && doc4me_engine::cmd::smart_art::selected_smart_art(&app.session).is_some() {
+        crate::panes::dock(app, ui, "smartArtText", "left", 250.0, |app, ui| {
+            if header(ui, "Text Pane") {
+                let _ = app.run("smartArt.textPane", json!({"value": false}));
+                return;
+            }
+            crate::dialogs_smart_art::text_pane(app, ui);
+        });
+    }
+}
+
+/// Review › Reviewing Pane (Word's vertical one, on the left).
+fn show_reviewing(app: &mut WordApp, ui: &mut Ui) {
+    if app.session.view.track_changes_pane {
+        crate::panes::dock(app, ui, "reviewing", "left", 270.0, reviewing);
+    }
+}
+
+fn show_navigation(app: &mut WordApp, ui: &mut Ui) {
+    if app.session.view.nav_pane {
+        crate::panes::dock(app, ui, "navigation", "left", 260.0, nav);
+    }
+}
+
+fn show_clipboard(app: &mut WordApp, ui: &mut Ui) {
+    if app.session.view.clipboard_pane {
+        crate::panes::dock(app, ui, "clipboard", "left", 250.0, clipboard);
+    }
+}
+
+fn show_styles(app: &mut WordApp, ui: &mut Ui) {
+    if app.session.view.styles_pane {
+        dock(app, ui, "styles", "right", 250.0, styles);
+    }
+}
+
+fn show_style_inspector(app: &mut WordApp, ui: &mut Ui) {
+    if app.session.view.style_inspector {
+        crate::panes::dock(app, ui, "styleInspector", "right", 240.0, inspector);
+    }
+}
+
+fn show_accessibility(app: &mut WordApp, ui: &mut Ui) {
+    if app.session.view.accessibility_pane {
+        crate::panes::dock(app, ui, "accessibility", "right", 280.0, crate::a11y_pane::accessibility);
+    }
+}
+
+fn show_alt_text(app: &mut WordApp, ui: &mut Ui) {
+    if app.session.view.alt_text_pane {
+        crate::panes::dock(app, ui, "altText", "right", 260.0, crate::a11y_pane::alt_text);
+    }
+}
+
+fn show_restrict_editing(app: &mut WordApp, ui: &mut Ui) {
+    if app.restrict.open {
+        crate::panes::dock(app, ui, "restrictEditing", "right", 270.0, |app, ui| {
+            if header(ui, "Restrict Editing") {
+                app.restrict.open = false;
+                return;
+            }
+            crate::dialogs_review::restrict_pane(app, ui);
+        });
+    }
+}
+
+fn show_comments(app: &mut WordApp, ui: &mut Ui) {
     if app.session.view.comments_pane {
-        egui::Panel::right("comments_pane")
-            .default_size(290.0)
-            .resizable(true)
-            .frame(egui::Frame::NONE.fill(t.panel).inner_margin(10).stroke(Stroke::new(1.0, t.border)))
-            .show(ui, |ui| {
-                crate::ribbon_keys::stop(ui, crate::ribbon_keys::Region::Pane, ui.max_rect());
-                comments(app, ui)
-            });
+        crate::panes::dock(app, ui, "comments", "right", 290.0, comments);
     }
 }
 
 pub(crate) fn header(ui: &mut Ui, title: &str) -> bool {
     let mut close = false;
     ui.horizontal(|ui| {
-        ui.label(egui::RichText::new(tl!(title)).font(semibold(15.0)));
+        let title = ui.add(egui::Label::new(egui::RichText::new(tl!(title)).font(semibold(15.0))).sense(egui::Sense::click()));
+        title.on_hover_text(tl!("Right-click to move this pane")).context_menu(|ui| {
+            for (dock, label) in [("left", "Dock on the Left"), ("right", "Dock on the Right"), ("float", "Float")] {
+                if ui.button(tl!(label)).clicked() {
+                    ui.ctx().data_mut(|d| d.insert_temp::<&'static str>(dock_request(), dock));
+                    ui.close();
+                }
+            }
+        });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             // Drawn, not the "✕" character: the interface fonts have no glyph for it.
             if crate::widgets::icon_button(ui, "close", tl!("Close")).clicked() {
@@ -904,7 +976,13 @@ pub(crate) fn reply_editor(app: &mut WordApp, ui: &mut Ui, id: u32, font: Option
     if r.changed() {
         ui.data_mut(|d| d.insert_temp(key, text));
     }
-    if r.lost_focus() {
+    // Ctrl+Enter (Cmd+Enter) sends it; Enter alone starts a new line. The draft is taken when it
+    // is posted, so losing the focus afterwards can't post it again.
+    let send = r.has_focus() && ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Enter));
+    if send {
+        r.surrender_focus();
+    }
+    if send || r.lost_focus() {
         commit_reply(app, ui.ctx(), id);
         return true;
     }
@@ -1221,5 +1299,60 @@ mod navigation_tests {
         h.state_mut().run("view.closeReviewingPane", json!({})).unwrap();
         h.run_steps(2);
         assert!(h.query_by_label("No revisions").is_none(), "closed");
+    }
+
+    /// Enter starts a new line in a reply; Ctrl+Enter posts it once and leaves the body alone. A
+    /// middle click on a style applies nothing.
+    #[test]
+    fn a_reply_is_sent_with_ctrl_enter_and_a_middle_click_applies_no_style() {
+        use egui_kittest::kittest::Queryable;
+        let mut a = WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::from_text("Alpha one.")), Default::default());
+        a.run("select.text", json!({"text": "Alpha"})).unwrap();
+        a.run("review.newComment", json!({"text": "Parent."})).unwrap();
+        a.run("view.commentsPane", json!({"value": true})).unwrap();
+        let id = a.session.doc.comments.keys().next().copied().unwrap();
+        let mut h = egui_kittest::Harness::builder().with_size(vec2(1440.0, 900.0)).build_ui_state(
+            |ui, app: &mut WordApp| {
+                let ctx = ui.ctx().clone();
+                app.logic(&ctx);
+                app.ui(ui);
+            },
+            a,
+        );
+        h.run_steps(3);
+        h.get_by_label("Reply").click();
+        h.run_steps(4);
+        let key = |h: &mut egui_kittest::Harness<'_, WordApp>, modifiers| {
+            for pressed in [true, false] {
+                h.event(egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed, repeat: false, modifiers });
+            }
+            h.run_steps(3);
+        };
+        h.event(egui::Event::Text("one".into()));
+        h.run_steps(2);
+        key(&mut h, egui::Modifiers::NONE);
+        h.event(egui::Event::Text("two".into()));
+        h.run_steps(2);
+        assert_eq!(h.state().session.doc.comments.len(), 1, "still a draft");
+        key(&mut h, egui::Modifiers { ctrl: true, command: true, ..Default::default() });
+        h.run_steps(3);
+        let doc = &h.state().session.doc;
+        let replies: Vec<_> = doc.comments.values().filter(|c| c.parent == Some(id)).collect();
+        assert_eq!(replies.len(), 1, "posted once");
+        assert_eq!(doc.plain_text(doc4me_doc::StoryRef::Part(replies[0].part)).lines().collect::<Vec<_>>(), ["one", "two"]);
+        assert_eq!(doc.plain_text(doc4me_doc::StoryRef::Body), "Alpha one.");
+
+        h.state_mut().run("view.commentsPane", json!({"value": false})).unwrap();
+        h.state_mut().run("view.stylesPane", json!({"value": true})).unwrap();
+        h.run_steps(3);
+        let undo = h.state().session.undo_depth();
+        let over = h.get_by_label("Manage Styles…").rect().center() - vec2(0.0, 150.0);
+        h.event(egui::Event::PointerMoved(over));
+        h.run_steps(1);
+        for pressed in [true, false] {
+            h.event(egui::Event::PointerButton { pos: over, button: egui::PointerButton::Middle, pressed, modifiers: Default::default() });
+            h.run_steps(1);
+        }
+        assert_eq!(h.state().session.undo_depth(), undo, "a middle click changes nothing");
     }
 }

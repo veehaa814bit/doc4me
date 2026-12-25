@@ -37,10 +37,36 @@ pub enum Feedback {
     Submitted(String),
     Failed(String),
     WorkerStopped,
+    Cancelled,
 }
 
 pub type Discover = Box<dyn Fn() -> Receiver<Result<Vec<Printer>, String>>>;
-pub type Submit = Box<dyn Fn(Vec<u8>, Settings, bool, Vec<(String, String)>) -> Receiver<Result<String, String>>>;
+pub type Submit = Box<dyn Fn(Vec<u8>, Settings, bool, Vec<(String, String)>, Handover) -> Receiver<Result<String, String>>>;
+
+/// Who gets a print job first: its worker, handing it to the printer, or the user cancelling it.
+/// Whichever is second learns it was too late, so a cancelled job is never sent.
+#[derive(Clone, Debug, Default)]
+pub struct Handover(std::sync::Arc<std::sync::atomic::AtomicU8>);
+
+impl Handover {
+    const SENT: u8 = 1;
+    const CANCELLED: u8 = 2;
+
+    fn take(&self, as_: u8) -> bool {
+        use std::sync::atomic::Ordering::SeqCst;
+        self.0.compare_exchange(0, as_, SeqCst, SeqCst).is_ok()
+    }
+
+    /// The worker is about to hand the job to the printer: false when it was cancelled.
+    pub fn send(&self) -> bool {
+        self.take(Self::SENT)
+    }
+
+    /// Cancel the job: false when it is already with the printer.
+    pub fn cancel(&self) -> bool {
+        self.take(Self::CANCELLED)
+    }
+}
 
 #[derive(Default)]
 pub struct State {
@@ -49,6 +75,7 @@ pub struct State {
     pub message: Option<Feedback>,
     discovery: Option<Receiver<Result<Vec<Printer>, String>>>,
     submission: Option<Receiver<Result<String, String>>>,
+    handover: Handover,
 }
 
 impl State {
@@ -80,6 +107,20 @@ impl State {
         self.submission = Some(receiver);
         self.message = Some(Feedback::Submitting);
         Ok(())
+    }
+
+    /// Take back the job being submitted. True when it won't be printed: the panel is free again
+    /// at once. False when the printer already has it; it stays in the system's print queue.
+    pub fn cancel(&mut self) -> Result<bool, &'static str> {
+        if !self.busy() {
+            return Err("no print job is being submitted");
+        }
+        if !self.handover.cancel() {
+            return Ok(false);
+        }
+        self.submission = None;
+        self.message = Some(Feedback::Cancelled);
+        Ok(true)
     }
 
     pub fn poll(&mut self, ctx: &egui::Context) {
@@ -194,6 +235,8 @@ pub fn commands(app: &crate::WordApp) -> Vec<serde_json::Value> {
             "params":"printer?: discovered name; copies?: integer 1..999; duplex?: printerDefault|off|longEdge|shortEdge|null; grayscale?: bool; refresh?: bool. Empty params inspect printer/copies/duplex/grayscale, printers, busy/discovering/ready and status/detail. Updates are atomic; refresh discovers only on native hosts. Never submits or opens a dialog.",
             "enabled":true}),
         json!({"id":"ui.printSubmit", "label":"Submit print job", "location":"File › Print", "shortcut":null, "params":submit_params, "enabled":enabled}),
+        json!({"id":"ui.printCancel", "label":"Cancel printing", "location":"File › Print", "shortcut":null,
+            "params":"Takes back the job being submitted. → {\"cancelled\": bool} (false: the printer already has it)", "enabled":app.printing.busy()}),
         json!({"id":"ui.print", "label":"Print (alias of ui.printSubmit)", "location":"File › Print", "shortcut":null, "params":submit_params, "enabled":enabled}),
     ]
 }
@@ -269,6 +312,7 @@ pub fn settings(state: &mut State, params: &serde_json::Value, discover: Option<
         Some(Feedback::Submitted(receipt)) => ("submitted", receipt.as_str()),
         Some(Feedback::Failed(error)) => ("failed", error.as_str()),
         Some(Feedback::WorkerStopped) => ("workerStopped", ""),
+        Some(Feedback::Cancelled) => ("cancelled", ""),
     };
     Ok(json!({
         "printer": state.settings.printer, "copies": state.settings.copies,
@@ -288,6 +332,7 @@ pub fn feedback(message: &Feedback, translate: impl Fn(&str) -> String) -> Strin
         Feedback::Submitted(receipt) if receipt.trim().is_empty() => translate("Print job submitted."),
         Feedback::Submitted(receipt) => translate("Print job submitted: {receipt}").replace("{receipt}", receipt),
         Feedback::Failed(error) => translate("Print failed: {error}").replace("{error}", error),
+        Feedback::Cancelled => translate("Printing cancelled. Nothing was sent to the printer."),
         Feedback::WorkerStopped => translate("Print failed: the printing worker stopped."),
     }
 }
@@ -347,7 +392,11 @@ pub fn submit(app: &mut crate::WordApp, params: &serde_json::Value) -> Result<se
             } else {
                 print_options.push(("orientation-requested".into(), "3".into()));
             }
-            app.printing.begin(submit(bytes, settings, collate, print_options)).map_err(str::to_owned)?;
+            if app.printing.busy() {
+                return Err("a print job is already being submitted".into());
+            }
+            app.printing.handover = Handover::default();
+            app.printing.begin(submit(bytes, settings, collate, print_options, app.printing.handover.clone())).map_err(str::to_owned)?;
             app.print_feedback_seen = None;
         } else if let Some(print) = &app.services.print {
             print(&bytes)?;

@@ -223,8 +223,13 @@ impl Store {
         Ok(used)
     }
     /// Remove older generations only when a newer, readable, app-owned recovery copy remains.
+    /// How many copies are kept beside each record's newest one.
+    fn older(&self) -> usize {
+        self.entries.values().filter_map(|e| Self::files(e.path.parent()?).ok()).map(|f| f.len().saturating_sub(1)).sum()
+    }
+
     fn reclaim(&mut self) -> Result<usize, String> {
-        let mut reclaimed = 0;
+        let mut reclaimed = crate::io::safe_save::reclaim_left_backups();
         for (id, entry) in &self.entries {
             if self.locks.contains_key(id) {
                 continue;
@@ -385,6 +390,8 @@ enum Outcome {
 }
 struct Event {
     documents: Vec<RecoveryInfo>,
+    /// Older copies that `Reclaim` would look at.
+    older: usize,
     outcome: Result<Outcome, String>,
 }
 pub(crate) struct Recovery {
@@ -395,6 +402,7 @@ pub(crate) struct Recovery {
     pub busy: bool,
     pub error: Option<String>,
     pub reclaimed: Option<usize>,
+    older: usize,
     document: Option<u64>,
     id: Option<String>,
     revision: Option<u64>,
@@ -411,13 +419,13 @@ impl Recovery {
                 let mut store = match Store::new(root) {
                     Ok(s) => s,
                     Err(e) => {
-                        let _ = events.send(Event { documents: Vec::new(), outcome: Err(e) });
+                        let _ = events.send(Event { documents: Vec::new(), older: 0, outcome: Err(e) });
                         wake();
                         return;
                     }
                 };
                 let initial = store.scan().map(|_| Outcome::Done);
-                if events.send(Event { documents: store.inventory(), outcome: initial }).is_err() {
+                if events.send(Event { documents: store.inventory(), older: store.older(), outcome: initial }).is_err() {
                     return;
                 }
                 wake();
@@ -429,7 +437,7 @@ impl Recovery {
                         Job::Load(id, expected) => store.load(&id).map(|s| Outcome::Loaded(Box::new(s), expected)),
                         Job::Discard(id) => store.discard(&id).map(|_| Outcome::Discarded(id)),
                     };
-                    if events.send(Event { documents: store.inventory(), outcome: result }).is_err() {
+                    if events.send(Event { documents: store.inventory(), older: store.older(), outcome: result }).is_err() {
                         break;
                     }
                     wake();
@@ -444,6 +452,7 @@ impl Recovery {
             busy: true,
             error: None,
             reclaimed: None,
+            older: 0,
             document: None,
             id: None,
             revision: None,
@@ -469,6 +478,7 @@ impl Recovery {
                 self.busy = false;
                 self.ready = true;
                 self.documents = e.documents;
+                self.older = e.older;
                 match e.outcome {
                     Ok(Outcome::Done) => None,
                     Ok(Outcome::Reclaimed(count)) => {
@@ -561,6 +571,10 @@ impl Recovery {
             self.revision = Some(current.1);
         }
         Ok(())
+    }
+    /// Previous versions still kept: older recovery copies, and those saves couldn't remove.
+    pub fn retained(&self) -> usize {
+        self.older.saturating_add(crate::io::safe_save::left_backups())
     }
     pub fn reclaim(&mut self) -> Result<(), String> {
         self.queue(Job::Reclaim)?;

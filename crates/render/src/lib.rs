@@ -10,6 +10,7 @@ use doc4me_doc::props::Rgb;
 use doc4me_fonts::FontDb;
 use doc4me_layout::Page;
 use doc4me_layout::display::{DisplayOptions, Draw, Stroke, page_display};
+use doc4me_layout::paint::Paint;
 use doc4me_layout::wordart::ArtPaint;
 use doc4me_metafile::{Item, Picture, PlacedItem, Seg};
 use vello_cpu::kurbo::{self, Affine, BezPath, Shape};
@@ -122,6 +123,22 @@ impl Rendered {
         }
         let un = |c: u8| ((c as u32 * 255 + a / 2) / a).min(255) as u8;
         [un(p[0]), un(p[1]), un(p[2]), p[3]]
+    }
+}
+
+/// Paint `p` as the context's paint (gradients in page points, under the view transform).
+fn set_paint(ctx: &mut RenderContext, p: &Paint, opts: &RenderOptions) {
+    let stops = |stops: &[(f32, Rgb, f32)]| -> Vec<peniko::ColorStop> {
+        stops.iter().map(|(o, c, a)| peniko::ColorStop::from((o.clamp(0.0, 1.0), color(opts.ink(*c), *a)))).collect()
+    };
+    match p {
+        Paint::Solid(c, a) => ctx.set_paint(color(opts.ink(*c), *a)),
+        Paint::Linear { p0, p1, stops: s } => ctx.set_paint(
+            peniko::Gradient::new_linear((f64::from(p0.0), f64::from(p0.1)), (f64::from(p1.0), f64::from(p1.1))).with_stops(stops(s).as_slice()),
+        ),
+        Paint::Radial { c, r, stops: s } => {
+            ctx.set_paint(peniko::Gradient::new_radial((f64::from(c.0), f64::from(c.1)), *r).with_stops(stops(s).as_slice()))
+        }
     }
 }
 
@@ -843,14 +860,14 @@ fn draw(ctx: &mut RenderContext, doc: &Document, it: &Draw, view: Affine, visibl
             }
             ctx.set_transform(view);
             if let Some(f) = fill {
-                ctx.set_paint(color(opts.ink(*f), look.fill_alpha));
+                set_paint(ctx, &look.fill_paint(*f), opts);
                 ctx.fill_path(&path);
             }
             if let Some(s) = stroke {
                 // Width 0 (or none) is a hairline.
                 let w = if stroke_width.is_finite() && *stroke_width > 0.0 { stroke_width.clamp(0.25, 200.0) } else { 0.75 };
                 ctx.set_paint(color(opts.ink(*s), look.stroke_alpha));
-                ctx.set_stroke(dashed(kurbo::Stroke::new(w as f64), w, look.dash));
+                ctx.set_stroke(dashed(kurbo::Stroke::new(w as f64), w, look));
                 ctx.stroke_path(&path);
             }
         }
@@ -930,23 +947,23 @@ fn draw(ctx: &mut RenderContext, doc: &Document, it: &Draw, view: Affine, visibl
             // Soft edges: the fill fades out toward the outline (which fades with it).
             if let (Some(rad), Some(f), true) = (fx.soft_edge, fill, can_fill) {
                 let rad = rad.min(rect.w.min(rect.h) / 2.0).max(0.0);
-                for (g, a) in doc4me_doc::effects::bands(-rad, 0.0, look.fill_alpha) {
+                for (g, p) in look.fill_paint(*f).soft_bands(rad) {
                     let rr = r.inflate(g as f64, g as f64);
                     if rr.width() > 0.0 && rr.height() > 0.0 {
-                        ctx.set_paint(color(opts.ink(*f), a));
+                        set_paint(ctx, &p, opts);
                         ctx.fill_path(&shape_path_with_corner(*kind, rr, *corner));
                     }
                 }
                 return;
             }
             if let Some(f) = fill {
-                ctx.set_paint(color(opts.ink(*f), look.fill_alpha));
+                set_paint(ctx, &look.fill_paint(*f), opts);
                 ctx.fill_path(&path);
             }
             if let Some(s) = stroke {
                 let width = if stroke_width.is_finite() { stroke_width.clamp(0.25, 200.0) } else { 0.75 };
                 ctx.set_paint(color(opts.ink(*s), look.stroke_alpha));
-                ctx.set_stroke(dashed(kurbo::Stroke::new(width as f64), width, look.dash));
+                ctx.set_stroke(dashed(kurbo::Stroke::new(width as f64), width, look));
                 ctx.stroke_path(&path);
             }
         }
@@ -1007,13 +1024,15 @@ pub fn shape_path(kind: ShapeKind, r: kurbo::Rect) -> BezPath {
     shape_path_with_corner(kind, r, None)
 }
 
-fn dashed(stroke: kurbo::Stroke, width: f32, dash: doc4me_doc::connector::LineDash) -> kurbo::Stroke {
-    let pattern = dash.pattern();
-    if pattern.is_empty() {
-        return stroke;
-    }
-    let width = f64::from(width.max(0.25));
-    stroke.with_dashes(0.0, pattern.iter().map(|part| f64::from(*part) * width))
+fn dashed(stroke: kurbo::Stroke, width: f32, look: &doc4me_layout::display::ShapeLook) -> kurbo::Stroke {
+    use doc4me_doc::connector::LineCap;
+    let stroke = stroke.with_caps(match look.cap {
+        LineCap::Flat => kurbo::Cap::Butt,
+        LineCap::Square => kurbo::Cap::Square,
+        LineCap::Round => kurbo::Cap::Round,
+    });
+    let lengths = look.dash.lengths(width, look.cap);
+    if lengths.is_empty() { stroke } else { stroke.with_dashes(0.0, lengths.into_iter().map(f64::from)) }
 }
 
 fn shape_path_with_corner(kind: ShapeKind, r: kurbo::Rect, corner: Option<u32>) -> BezPath {

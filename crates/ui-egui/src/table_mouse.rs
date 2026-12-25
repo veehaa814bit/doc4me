@@ -29,6 +29,8 @@ pub(crate) struct TableDrag {
     /// Cmd/Ctrl was held at the press: the column joined (or left) the selection once; moving
     /// the pointer doesn't toggle it again.
     add: bool,
+    /// The row a Shift+click extends from, read at the press.
+    anchor_row: Option<usize>,
 }
 
 /// Whether the table mouse is in reach: when resizing is, and not while a border is dragged.
@@ -57,7 +59,10 @@ pub fn pointer(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect]
             d.to = ((p.x - r.min.x) / sc, (p.y - r.min.y) / sc);
         }
         let down = ui.input(|i| i.pointer.primary_down());
-        let at = json!({"page": d.page, "x": d.from.0, "y": d.from.1, "reach": d.reach, "toX": d.to.0, "toY": d.to.1});
+        let mut at = json!({"page": d.page, "x": d.from.0, "y": d.from.1, "reach": d.reach, "toX": d.to.0, "toY": d.to.1});
+        if let Some(row) = d.anchor_row {
+            (at["extend"], at["anchorRow"]) = (json!(true), json!(row));
+        }
         if d.target.spot == Spot::Handle {
             if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                 return true;
@@ -100,7 +105,15 @@ pub fn pointer(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect]
     let Some((page, x, y, reach, target)) = target_at(app, layout, rects, scale, p) else { return false };
     // Cmd (macOS) / Ctrl on a column's area adds it to the columns already selected.
     let add = ui.input(|i| i.modifiers.command) && matches!(target.spot, Spot::Column(_));
-    let at = json!({"page": page, "x": x, "y": y, "reach": reach, "add": add});
+    // Shift on a row's area takes the rows from the selected ones' anchor, kept while dragging.
+    let anchor_row = match target.spot {
+        Spot::Row(r) if ui.input(|i| i.modifiers.shift) => Some(table_mouse::anchor_row(&app.session, &target.geom.table, r)),
+        _ => None,
+    };
+    let mut at = json!({"page": page, "x": x, "y": y, "reach": reach, "add": add});
+    if let Some(row) = anchor_row {
+        (at["extend"], at["anchorRow"]) = (json!(true), json!(row));
+    }
     match target.spot {
         Spot::InsertRow(_) | Spot::InsertColumn(_) => {
             if let Err(e) = app.run("table.insertAt", at) {
@@ -114,7 +127,7 @@ pub fn pointer(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect]
             {
                 app.status(e);
             }
-            app.canvas.table_drag = Some(TableDrag { page, from: (x, y), to: (x, y), sent: (x, y), reach, target, add });
+            app.canvas.table_drag = Some(TableDrag { page, from: (x, y), to: (x, y), sent: (x, y), reach, target, add, anchor_row });
         }
     }
     true

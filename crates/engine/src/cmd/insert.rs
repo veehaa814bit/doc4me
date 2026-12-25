@@ -104,7 +104,7 @@ pub fn specs() -> Vec<CommandSpec> {
             s.doc.last_section.footers = Default::default();
             sel_result(s)
         }),
-        CommandSpec::new("insert.dateTime", "Date & Time", "Insert › Text", date_time).params(r#"{"format"?: "M/d/yyyy", "update"?: bool}"#),
+        CommandSpec::new("insert.dateTime", "Date & Time", "Insert › Text", date_time).params(r#"{"format"?: "M/d/yyyy", "update"?: bool, "language"?: BCP 47 tag of the month and day names (th, en, pt, es, fr, de; default the text's own language, else English)}"#),
         CommandSpec::new("insert.symbol", "Symbol", "Insert › Symbols", symbol).params(r#"{"char": string, "font"?: family (the symbol's own font)}"#),
         CommandSpec::new("insert.field", "Field", "Insert › Text › Quick Parts", field).key("Mod+F9").params(r#"{"instr": string, "result"?: string}"#),
         // Word's Ctrl+Alt+L: a LISTNUM field (numbering within a paragraph).
@@ -124,11 +124,8 @@ pub fn specs() -> Vec<CommandSpec> {
             .key(super::mac_or("Ctrl+Shift+T", "Alt+Shift+T")),
         CommandSpec::new("insert.pageField", "Insert Page Field", "Insert › Text › Quick Parts", |s, _| field(s, &json!({"instr": "PAGE"})))
             .key(super::mac_or("Ctrl+Shift+P", "Alt+Shift+P")),
-        CommandSpec::new("insert.dropCap", "Drop Cap", "Insert › Text", |s, v| {
-            let lines = p::u64(v, "lines").unwrap_or(3).min(10) as u8;
-            super::para::fmt(s, &|p| p.drop_cap = Some(lines))
-        })
-        .params(r#"{"lines"?: n (0 = none)}"#),
+        CommandSpec::new("insert.dropCap", "Drop Cap", "Insert › Text", drop_cap)
+            .params(r#"{"position"?: "none" | "dropped" | "margin" (default dropped), "lines"?: 1–10 (default 3; 0 = none), "distance"?: pt from the text (0–1584), "font"?: family (the letter's font; omit to leave it), "keep"?: bool (true: a paragraph that has a drop cap keeps its own lines and distance unless given here)}"#),
         CommandSpec::new("insert.horizontalLine", "Horizontal Line", "Home › Paragraph › Borders", |s, _| {
             super::para::fmt(s, &|p| {
                 p.borders = Some(doc4me_doc::props::Borders { bottom: Some(doc4me_doc::props::Border::single(1.5)), ..Default::default() })
@@ -230,7 +227,7 @@ pub fn base64_encode(b: &[u8]) -> String {
     out
 }
 
-fn picture(s: &mut Session, v: &Value) -> CmdResult {
+pub(crate) fn picture(s: &mut Session, v: &Value) -> CmdResult {
     let bytes = if let Some(d) = p::str(v, "data") {
         base64_decode(d).ok_or_else(|| CmdError::Params("bad base64 data".into()))?
     } else if let Some(path) = p::str(v, "path") {
@@ -597,6 +594,8 @@ fn link(s: &mut Session, v: &Value) -> CmdResult {
         return Err(CmdError::Params("bad url".into()));
     }
     let style = Some("Hyperlink".to_string());
+    // A selection becomes the link and keeps its own text.
+    let kept = !s.sel.is_collapsed() && p::str(v, "text").is_some_and(|t| t != s.selected_text());
     if s.sel.is_collapsed() {
         let text = p::str(v, "text").unwrap_or(&label).to_string();
         let mut props = s.typing_props();
@@ -613,7 +612,11 @@ fn link(s: &mut Session, v: &Value) -> CmdResult {
             c.style = style.clone();
         })?;
     }
-    sel_result(s)
+    let mut result = sel_result(s)?;
+    if kept {
+        result["warning"] = json!("the selection keeps its own text; `text` is used only when nothing is selected");
+    }
+    Ok(result)
 }
 
 fn bookmark(s: &mut Session, v: &Value) -> CmdResult {
@@ -704,6 +707,7 @@ fn hf_part(s: &mut Session, header: bool) -> u32 {
 }
 
 fn create_hf(s: &mut Session, v: &Value, header: bool) -> CmdResult {
+    let made = s.new_header_parts.len();
     let id = match p::u64(v, "page") {
         Some(page) => {
             let page = usize::try_from(page).unwrap_or(usize::MAX);
@@ -712,6 +716,9 @@ fn create_hf(s: &mut Session, v: &Value, header: bool) -> CmdResult {
         }
         None => hf_part(s, header),
     };
+    if s.new_header_parts.len() == made {
+        s.only_read();
+    }
     s.sel = Selection::caret(s.doc.end_of(StoryRef::Part(id)));
     Ok(json!({"story": id}))
 }
@@ -847,7 +854,8 @@ fn edit_hf(s: &mut Session, v: &Value, header: bool) -> CmdResult {
     if let Some(page) = page {
         s.page_hint = page;
     }
-    s.touch();
+    // Going into a header that exists changes nothing to save or undo.
+    s.only_read();
     s.sel = Selection::caret(s.doc.end_of(StoryRef::Part(id)));
     Ok(json!({"story": id}))
 }
@@ -1237,11 +1245,103 @@ fn section_first_has_own(section: &doc4me_doc::section::SectionProps, header: bo
     if header { section.headers.first.is_some() } else { section.footers.first.is_some() }
 }
 
+fn drop_cap(s: &mut Session, v: &Value) -> CmdResult {
+    let position = p::str(v, "position").unwrap_or("dropped");
+    if !["none", "dropped", "margin"].contains(&position) {
+        return Err(CmdError::Params(format!("unknown position `{position}` (none|dropped|margin)")));
+    }
+    let lines = p::u64(v, "lines").map(|l| l.min(10) as u8);
+    let distance = p::f32(v, "distance").map(|d| d.clamp(0.0, 1584.0));
+    let font = p::str(v, "font").map(str::trim).filter(|f| !f.is_empty());
+    if font.is_some_and(|f| f.chars().count() > 64) {
+        return Err(CmdError::Params("`font` is a family name (up to 64 characters)".into()));
+    }
+    let none = position == "none" || lines == Some(0);
+    let margin = (position == "margin").then_some(true);
+    let keep = p::bool(v, "keep") == Some(true);
+    if let (Some(font), false) = (font, none) {
+        // The letter's own font: a run property of the first character, as Word stores it.
+        let story = s.sel.focus.story;
+        for path in s.selected_paragraph_paths() {
+            let Some(end) = s.doc.para(story, &path).and_then(|p| p.text.chars().next()).filter(|c| *c != doc4me_doc::para::OBJ).map(char::len_utf8)
+            else {
+                continue;
+            };
+            let (a, b) = (Pos { story, path: path.clone(), off: 0 }, Pos { story, path, off: end });
+            s.doc.format_range(&a, &b, &|c| c.font = Some(font.to_string()))?;
+        }
+    }
+    super::para::fmt(s, &|p| {
+        if none {
+            // Explicit, so a style's drop cap stays off too.
+            (p.drop_cap, p.drop_cap_margin, p.drop_cap_distance) = (Some(0), None, None);
+            return;
+        }
+        let own = keep && p.drop_cap.is_some_and(|l| l > 0);
+        p.drop_cap = lines.or(if own { p.drop_cap } else { None }).or(Some(3));
+        p.drop_cap_margin = margin;
+        p.drop_cap_distance = distance.or(if own { p.drop_cap_distance } else { None });
+    })
+}
+
+/// The month and day names of `lang`'s dates: full and short months, then full and short days
+/// from Sunday. English for a language not listed.
+type DateNames = ([&'static str; 12], [&'static str; 12], [&'static str; 7], [&'static str; 7]);
+
+fn date_names(lang: Option<&str>) -> DateNames {
+    let primary = lang.unwrap_or("en").split(['-', '_']).next().unwrap_or("en").to_ascii_lowercase();
+    match primary.as_str() {
+        "th" => (
+            ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"],
+            ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."],
+            ["อาทิตย์", "จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์"],
+            ["อา.", "จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส."],
+        ),
+        "pt" => (
+            ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"],
+            ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"],
+            ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"],
+            ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"],
+        ),
+        "es" => (
+            ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"],
+            ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"],
+            ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"],
+            ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"],
+        ),
+        "fr" => (
+            ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"],
+            ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."],
+            ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"],
+            ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."],
+        ),
+        "de" => (
+            ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"],
+            ["Jan", "Feb", "Mrz", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"],
+            ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"],
+            ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"],
+        ),
+        _ => (
+            ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+            ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+            ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
+            ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+        ),
+    }
+}
+
 fn date_time(s: &mut Session, v: &Value) -> CmdResult {
     let fmt = p::str(v, "format").unwrap_or("M/d/yyyy");
-    let text = format_date(fmt);
+    let language = p::str(v, "language").map(str::trim).filter(|l| !l.is_empty());
+    if language.is_some_and(|l| l.len() > 35 || !l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')) {
+        return Err(CmdError::Params("`language` is a language tag like th-TH".into()));
+    }
+    let mut props = s.typing_props();
+    if let Some(l) = language {
+        props.lang = Some(l.to_string());
+    }
+    let text = format_date_in(fmt, props.lang.as_deref().or(s.doc.styles.default_chr.lang.as_deref()));
     if p::bool(v, "update").unwrap_or(false) {
-        let props = s.typing_props();
         let at = delete_selection(s)?;
         let end = s.doc.insert_object(
             &at,
@@ -1249,6 +1349,12 @@ fn date_time(s: &mut Session, v: &Value) -> CmdResult {
             &props,
         )?;
         s.sel = Selection::caret(end);
+    } else if language.is_some() {
+        // The date is marked in its language; typing goes on in the text's own.
+        let base = s.typing_props();
+        s.pending = Some(props);
+        type_text(s, &text)?;
+        s.pending = Some(base);
     } else {
         type_text(s, &text)?;
     }
@@ -1257,6 +1363,11 @@ fn date_time(s: &mut Session, v: &Value) -> CmdResult {
 
 /// Format today's date with a Word picture (`M/d/yyyy`, `MMMM d, yyyy`, `yyyy-MM-dd`, `dddd`…).
 pub fn format_date(fmt: &str) -> String {
+    format_date_in(fmt, None)
+}
+
+/// [`format_date`] with the month and day names of `lang` (English for one not listed).
+pub fn format_date_in(fmt: &str, lang: Option<&str>) -> String {
     // The computer's local date and time, not UTC.
     let now = super::now_local();
     let iso = super::iso_from_unix_secs(now);
@@ -1266,16 +1377,22 @@ pub fn format_date(fmt: &str) -> String {
     let hh: u32 = iso.get(11..13).and_then(|x| x.parse().ok()).unwrap_or(0);
     let mm: u32 = iso.get(14..16).and_then(|x| x.parse().ok()).unwrap_or(0);
     let ss: u32 = iso.get(17..19).and_then(|x| x.parse().ok()).unwrap_or(0);
-    format_date_parts(fmt, y, m, d, (hh, mm, ss), (now / 86_400) as i64)
+    format_date_parts_in(fmt, lang, y, m, d, (hh, mm, ss), (now / 86_400) as i64)
 }
 
 /// Format a date and time with a Word picture; `days_since` (days since 1970-01-01) gives the weekday.
-pub fn format_date_parts(fmt: &str, y: i64, m: usize, d: u32, (hh, mm, ss): (u32, u32, u32), days_since: i64) -> String {
-    const MONTHS: [&str; 12] =
-        ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-    const DAYS: [&str; 7] = ["Thursday", "Friday", "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday"];
-    let month = MONTHS.get(m.saturating_sub(1)).copied().unwrap_or("January");
-    let day = DAYS.get(days_since.rem_euclid(7) as usize).copied().unwrap_or("Monday");
+pub fn format_date_parts(fmt: &str, y: i64, m: usize, d: u32, time: (u32, u32, u32), days_since: i64) -> String {
+    format_date_parts_in(fmt, None, y, m, d, time, days_since)
+}
+
+/// [`format_date_parts`] with the month and day names of `lang`.
+pub fn format_date_parts_in(fmt: &str, lang: Option<&str>, y: i64, m: usize, d: u32, (hh, mm, ss): (u32, u32, u32), days_since: i64) -> String {
+    let (months, short_months, days, short_days) = date_names(lang);
+    let at = m.saturating_sub(1);
+    let (month, short_month) = (months.get(at).copied().unwrap_or(months[0]), short_months.get(at).copied().unwrap_or(short_months[0]));
+    // 1970-01-01 was a Thursday; the names start on Sunday.
+    let at = days_since.saturating_add(4).rem_euclid(7) as usize;
+    let (day, short_day) = (days.get(at).copied().unwrap_or(days[0]), short_days.get(at).copied().unwrap_or(short_days[0]));
     let mut out = String::new();
     let chars: Vec<char> = fmt.chars().collect();
     let mut i = 0;
@@ -1295,11 +1412,11 @@ pub fn format_date_parts(fmt: &str, y: i64, m: usize, d: u32, (hh, mm, ss): (u32
             ('y' | 'Y', 4..) => out.push_str(&format!("{y:04}")),
             ('y' | 'Y', _) => out.push_str(&format!("{:02}", y % 100)),
             ('M', 4..) => out.push_str(month),
-            ('M', 3) => out.push_str(month.get(..3).unwrap_or(month)),
+            ('M', 3) => out.push_str(short_month),
             ('M', 2) => out.push_str(&format!("{m:02}")),
             ('M', 1) => out.push_str(&m.to_string()),
             ('d' | 'D', 4..) => out.push_str(day),
-            ('d' | 'D', 3) => out.push_str(day.get(..3).unwrap_or(day)),
+            ('d' | 'D', 3) => out.push_str(short_day),
             ('d' | 'D', 2) => out.push_str(&format!("{d:02}")),
             ('d' | 'D', 1) => out.push_str(&d.to_string()),
             ('H', 2..) => out.push_str(&format!("{hh:02}")),

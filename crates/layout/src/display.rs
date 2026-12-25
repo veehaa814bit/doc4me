@@ -23,24 +23,47 @@ pub enum Stroke {
     Wave,
 }
 
-/// Opacity and dash applied to a drawing's fill and outline.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// Opacity, gradient and dash applied to a drawing's fill and outline.
+#[derive(Clone, Debug, PartialEq)]
 pub struct ShapeLook {
     pub fill_alpha: f32,
     pub stroke_alpha: f32,
     pub dash: doc4me_doc::connector::LineDash,
+    pub cap: doc4me_doc::connector::LineCap,
+    /// Painted instead of the fill's colour, where there is a fill.
+    pub gradient: Option<std::sync::Arc<crate::paint::Paint>>,
 }
 
 impl Default for ShapeLook {
     fn default() -> Self {
-        ShapeLook { fill_alpha: 1.0, stroke_alpha: 1.0, dash: doc4me_doc::connector::LineDash::Solid }
+        ShapeLook { fill_alpha: 1.0, stroke_alpha: 1.0, dash: Default::default(), cap: Default::default(), gradient: None }
     }
 }
 
 impl ShapeLook {
     pub fn of(extra: &doc4me_doc::connector::ShapeExtra) -> ShapeLook {
         let alpha = |transparency: f32| if transparency.is_finite() { 1.0 - transparency.clamp(0.0, 100.0) / 100.0 } else { 1.0 };
-        ShapeLook { fill_alpha: alpha(extra.fill_transparency), stroke_alpha: alpha(extra.line_transparency), dash: extra.dash }
+        ShapeLook {
+            fill_alpha: alpha(extra.fill_transparency),
+            stroke_alpha: alpha(extra.line_transparency),
+            dash: extra.dash,
+            cap: extra.cap,
+            gradient: None,
+        }
+    }
+
+    /// [`ShapeLook::of`] for a shape filled within `frame`, with its gradient.
+    pub fn filled(extra: &doc4me_doc::connector::ShapeExtra, frame: Rect) -> ShapeLook {
+        let gradient = extra.gradient.as_ref().and_then(|g| crate::paint::gradient_paint(g, frame)).map(std::sync::Arc::new);
+        ShapeLook { gradient, ..ShapeLook::of(extra) }
+    }
+
+    /// What paints the inside of a drawing whose fill colour is `fill`.
+    pub fn fill_paint(&self, fill: Rgb) -> crate::paint::Paint {
+        match &self.gradient {
+            Some(g) => g.as_ref().clone(),
+            None => crate::paint::Paint::Solid(fill, self.fill_alpha),
+        }
     }
 }
 
@@ -291,6 +314,10 @@ named! {
         Hash = "hash",
         Underline = "underline",
         ColorOnly = "colorOnly",
+        None = "none",
+        Bold = "bold",
+        Italic = "italic",
+        DoubleUnderline = "doubleUnderline",
     }
 }
 
@@ -321,6 +348,17 @@ named! {
     }
 }
 
+named! {
+    /// Which comments show in the margin beside the page.
+    CommentDisplay {
+        /// Every comment.
+        #[default]
+        Margin = "margin",
+        /// Only those at the caret or in the selection.
+        Selected = "selected",
+    }
+}
+
 /// Track Changes Options: what markup shows and how revisions are drawn. A per-user preference,
 /// as in Word (saved with the interface settings, not the document).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
@@ -331,6 +369,7 @@ pub struct MarkupOptions {
     pub insertions_deletions: bool,
     pub formatting: bool,
     pub balloons: BalloonMode,
+    pub comment_display: CommentDisplay,
     pub insert_mark: InsertMark,
     /// `None` = by author.
     pub insert_color: Option<Rgb>,
@@ -342,6 +381,14 @@ pub struct MarkupOptions {
     pub changed_lines_color: Option<Rgb>,
     /// Record formatting changes while tracking.
     pub track_formatting: bool,
+    /// How text a tracked move took away is marked.
+    pub move_from_mark: DeleteMark,
+    /// `None` = by author.
+    pub move_from_color: Option<Rgb>,
+    /// How moved text is marked where it went.
+    pub move_to_mark: InsertMark,
+    /// `None` = by author.
+    pub move_to_color: Option<Rgb>,
 }
 
 impl Default for MarkupOptions {
@@ -352,6 +399,7 @@ impl Default for MarkupOptions {
             insertions_deletions: true,
             formatting: true,
             balloons: BalloonMode::default(),
+            comment_display: CommentDisplay::default(),
             insert_mark: InsertMark::default(),
             insert_color: None,
             delete_mark: DeleteMark::default(),
@@ -359,18 +407,29 @@ impl Default for MarkupOptions {
             changed_lines: ChangeBar::default(),
             changed_lines_color: None,
             track_formatting: true,
+            move_from_mark: DeleteMark::DoubleStrikethrough,
+            move_from_color: Some(MOVE_COLOR),
+            move_to_mark: InsertMark::DoubleUnderline,
+            move_to_color: Some(MOVE_COLOR),
         }
     }
 }
 
 impl MarkupOptions {
-    /// Tracked deletions take no room: they are hidden, or insertions and deletions aren't shown.
-    pub fn hides_deletions(&self) -> bool {
-        !self.insertions_deletions || self.delete_mark == DeleteMark::Hidden
+    /// Do tracked deletions (or, `moved_from`, the text a move took away) take no room: hidden,
+    /// or insertions and deletions not shown?
+    pub fn hides_deletion(&self, moved_from: bool) -> bool {
+        let mark = if moved_from { self.move_from_mark } else { self.delete_mark };
+        !self.insertions_deletions || mark == DeleteMark::Hidden
+    }
+
+    /// The tracked deletions these options leave out of the layout.
+    pub fn hidden_deletions(&self) -> crate::HideDeleted {
+        crate::HideDeleted { plain: self.hides_deletion(false), moved_from: self.hides_deletion(true) }
     }
 }
 
-/// Colour of moved text (both ends of a tracked move).
+/// Default colour of moved text (both ends of a tracked move).
 pub const MOVE_COLOR: Rgb = Rgb(0x1A, 0x7F, 0x37);
 
 /// Colour for revisions by author index.
@@ -829,25 +888,29 @@ fn lines(
             let m = &opts.revisions;
             // Without markup a deletion is never drawn as ordinary text, even in a layout that
             // kept it; nor when deletions are hidden.
-            if rc.del.is_some() && (!opts.markup || m.hides_deletions()) {
+            if rc.del.is_some() && (!opts.markup || m.hides_deletion(doc.move_name(rc.del).is_some())) {
                 continue;
             }
             let shown = opts.markup && m.insertions_deletions;
             let del = rc.del.filter(|_| shown);
             let ins = rc.ins.filter(|_| shown && del.is_none());
             let author = |r: u32| revision_color(doc.revisions.get(r as usize).map(|v| author_index(doc, &v.author)).unwrap_or(0));
-            // Moved text: green, double strikethrough where it was, double underline where it went.
+            // Moved text: the Moves marks and colours (by default green, double strikethrough where
+            // it was, double underline where it went).
             let moved_to = doc.move_name(ins).is_some();
             let moved_from = del.is_some() && doc.move_name(del).is_some();
+            // Moved text marked (none) is plain text, its colour setting aside.
+            let plain_move = (moved_from && m.move_from_mark == DeleteMark::None) || (moved_to && m.move_to_mark == InsertMark::None);
             let color = match (ins, del) {
-                (_, Some(_)) if moved_from => MOVE_COLOR,
-                (Some(_), _) if moved_to => MOVE_COLOR,
+                _ if plain_move => text_color(&rc.color, rc.shading.or(rc.highlight)),
+                (_, Some(r)) if moved_from => m.move_from_color.unwrap_or_else(|| author(r)),
+                (Some(r), _) if moved_to => m.move_to_color.unwrap_or_else(|| author(r)),
                 (Some(r), _) => m.insert_color.unwrap_or_else(|| author(r)),
                 (None, Some(r)) => m.delete_color.unwrap_or_else(|| author(r)),
                 _ => text_color(&rc.color, rc.shading.or(rc.highlight)),
             };
-            let ins_mark = ins.map(|_| if moved_to { InsertMark::DoubleUnderline } else { m.insert_mark });
-            let del_mark = del.map(|_| if moved_from { DeleteMark::DoubleStrikethrough } else { m.delete_mark });
+            let ins_mark = ins.map(|_| if moved_to { m.move_to_mark } else { m.insert_mark });
+            let del_mark = del.map(|_| if moved_from { m.move_from_mark } else { m.delete_mark });
             if del_mark == Some(DeleteMark::Caret) {
                 // A caret where the text was, instead of the text.
                 if let Some(cx) = line.cl_left(run_start).map(|c| x + c) {
@@ -897,8 +960,8 @@ fn lines(
                     glyphs,
                     color,
                     alpha: if art.is_some() { 0.0 } else { alpha },
-                    synth_bold: st.synth_bold || ins_mark == Some(InsertMark::Bold),
-                    synth_italic: st.synth_italic || ins_mark == Some(InsertMark::Italic),
+                    synth_bold: st.synth_bold || ins_mark == Some(InsertMark::Bold) || del_mark == Some(DeleteMark::Bold),
+                    synth_italic: st.synth_italic || ins_mark == Some(InsertMark::Italic) || del_mark == Some(DeleteMark::Italic),
                     text,
                     link: rc.link.clone(),
                     ranges,
@@ -917,7 +980,7 @@ fn lines(
             let thick = (st.size / 18.0).max(0.5);
             let underline = match (ins_mark, del_mark) {
                 (Some(InsertMark::Underline), _) | (_, Some(DeleteMark::Underline)) => Underline::Single,
-                (Some(InsertMark::DoubleUnderline), _) => Underline::Double,
+                (Some(InsertMark::DoubleUnderline), _) | (_, Some(DeleteMark::DoubleUnderline)) => Underline::Double,
                 _ => rc.underline,
             };
             let double = rc.double_strike || del_mark == Some(DeleteMark::DoubleStrikethrough);
@@ -1168,7 +1231,14 @@ fn lines(
                 // A tracked (inserted or deleted) paragraph mark is drawn in its author's colour.
                 let m = &opts.revisions;
                 let color = para.filter(|_| opts.markup && m.insertions_deletions).and_then(|p| match (p.mark.ins, p.mark.del) {
-                    (ins, del) if doc.move_name(del).is_some() || (del.is_none() && doc.move_name(ins).is_some()) => Some(MOVE_COLOR),
+                    (_, Some(r)) if doc.move_name(Some(r)).is_some() => Some(
+                        m.move_from_color
+                            .unwrap_or_else(|| revision_color(doc.revisions.get(r as usize).map(|v| author_index(doc, &v.author)).unwrap_or(0))),
+                    ),
+                    (Some(r), None) if doc.move_name(Some(r)).is_some() => Some(
+                        m.move_to_color
+                            .unwrap_or_else(|| revision_color(doc.revisions.get(r as usize).map(|v| author_index(doc, &v.author)).unwrap_or(0))),
+                    ),
                     (_, Some(r)) => Some(
                         m.delete_color
                             .unwrap_or_else(|| revision_color(doc.revisions.get(r as usize).map(|v| author_index(doc, &v.author)).unwrap_or(0))),
@@ -1385,7 +1455,7 @@ fn shape_draws(
         return;
     }
     let Some(f) = freeform.filter(|_| kind == ShapeKind::Freeform) else {
-        out.push(Draw::Shape { rect, kind, fill, stroke, stroke_width, corner: extra.corner, effects, look: ShapeLook::of(extra) });
+        out.push(Draw::Shape { rect, kind, fill, stroke, stroke_width, corner: extra.corner, effects, look: ShapeLook::filled(extra, rect) });
         return;
     };
     if f.is_ink() && opts.hide_ink {
@@ -1416,7 +1486,7 @@ fn shape_draws(
         if closed {
             segs.push(PathSeg::Close);
         }
-        out.push(Draw::Path { segs, fill: if closed { fill } else { None }, stroke, stroke_width: width, look: ShapeLook::of(extra) });
+        out.push(Draw::Path { segs, fill: if closed { fill } else { None }, stroke, stroke_width: width, look: ShapeLook::filled(extra, rect) });
         if !closed
             && extra.arrow_end
             && let Some(color) = stroke

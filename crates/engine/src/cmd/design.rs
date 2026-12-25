@@ -62,7 +62,8 @@ pub fn specs() -> Vec<CommandSpec> {
             let t = THEMES.iter().find(|t| t.0.eq_ignore_ascii_case(name)).ok_or_else(|| CmdError::Params(format!("unknown colours `{name}`")))?;
             set_accent(s, t.3[0]);
             sel_result(s)
-        }),
+        })
+        .params(r#"{"name": string (a theme's name; see design.themes)}"#),
         CommandSpec::new("design.styleSet", "Style Set", "Design › Document Formatting", style_set)
             .params(r#"{"name": "default|basic|lines|shaded|casual|centered|minimalist|title"}"#),
         CommandSpec::new("design.paragraphSpacing", "Paragraph Spacing", "Design › Document Formatting", para_spacing)
@@ -80,7 +81,7 @@ pub fn specs() -> Vec<CommandSpec> {
             r#"{"kind"?: "box|none", "width"?: pt, "color"?: "RRGGBB", "style"?: "single|double|dotted|dashed|thick|triple|dotDash|wave", "sides"?: {"top"|"left"|"bottom"|"right": {"style"?, "width"?: pt, "color"?: "RRGGBB"} | null} (exactly these sides, instead of `kind`), "applyTo"?: "section|document"}"#,
         ),
         CommandSpec::new("design.setDefault", "Set as Default", "Design › Document Formatting", set_default)
-            .params(r#"{} — save this document's body font and size as the defaults for new documents"#)
+            .params(r#"{"scope"?: "document" (changes nothing) | "new" (the whole design: styles, document defaults and paragraph spacing, theme fonts and colors)} — without scope only this document's body font and size become the defaults for new documents"#)
             .pure(),
         CommandSpec::new("design.themes", "Theme List", "Design › Document Formatting", |_, _| {
             Ok(json!(THEMES.iter().map(|t| t.0).collect::<Vec<_>>()))
@@ -89,7 +90,19 @@ pub fn specs() -> Vec<CommandSpec> {
     ]
 }
 
-fn set_default(s: &mut Session, _: &Value) -> CmdResult {
+fn set_default(s: &mut Session, v: &Value) -> CmdResult {
+    let scope = super::defaults::Scope::of(v)?;
+    if scope == super::defaults::Scope::Document {
+        return Ok(scope.result());
+    }
+    if v.get("scope").is_some_and(|x| !x.is_null()) {
+        // An explicit "new" takes the whole design: styles, document defaults, theme fonts and
+        // colours, and paragraph spacing.
+        s.run("styles.setDefault", &json!({}))?;
+        s.prefs.default_char = None;
+        s.prefs.default_para = None;
+        s.prefs.default_theme = Some(crate::session::DefaultTheme::of(&s.doc.settings));
+    }
     let d = &s.doc.styles.default_chr;
     let font = d.font.as_deref().or(Some(s.doc.settings.minor_font.as_str())).and_then(crate::session::default_font_name).map(str::to_string);
     let normal = s.doc.styles.get("Normal").and_then(|style| style.chr.size);

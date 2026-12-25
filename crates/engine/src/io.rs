@@ -5,7 +5,7 @@ pub mod proof_packs;
 use doc4me_doc::Document;
 
 #[cfg(not(target_arch = "wasm32"))]
-mod safe_save;
+pub(crate) mod safe_save;
 
 /// Formats Doc4Me opens.
 pub const OPEN_EXTS: &[&str] = &[
@@ -22,6 +22,8 @@ pub const OPEN_EXTS: &[&str] = &[
     "htm",
     "rtf",
     "odt",
+    "ott",
+    "fodt",
     "tex",
     "latex",
     "ltx",
@@ -31,7 +33,7 @@ pub const OPEN_EXTS: &[&str] = &[
 ];
 /// Formats Doc4Me saves (Save As).
 pub const SAVE_EXTS: &[&str] =
-    &["docx", "docm", "dotx", "dotm", "pdf", "txt", "md", "html", "rtf", "odt", "tex", "png", "jpg", "jpeg", "json", "xml"];
+    &["docx", "docm", "dotx", "dotm", "pdf", "txt", "md", "html", "rtf", "odt", "ott", "fodt", "tex", "png", "jpg", "jpeg", "json", "xml"];
 
 /// The extension of a file name or path, lower-case; empty when the file name has none (a dot
 /// in a folder name doesn't count).
@@ -54,6 +56,9 @@ pub struct ExportOptions {
     pub markup: bool,
     /// With `markup`, show the comments (Track Changes Options › Comments).
     pub comments: bool,
+    /// An .xml file is written as a Word 2003 XML Document rather than a Word XML Document
+    /// (Flat OPC).
+    pub word2003: bool,
 }
 
 /// A document password: wiped from memory when dropped, never printed (`Debug` shows `***`).
@@ -92,9 +97,36 @@ pub fn wrong_password(err: &str) -> bool {
     err.contains(doc4me_docx::WRONG_PASSWORD)
 }
 
-/// Can files with this extension be saved with a password (Word's packages)?
+/// Can files with this extension be saved with a password (Word's and OpenDocument's packages)?
 pub fn can_encrypt(name: &str) -> bool {
-    is_word_package(&ext_of(name))
+    let ext = ext_of(name);
+    is_word_package(&ext) || is_odf_package(&ext)
+}
+
+fn is_odf_package(ext: &str) -> bool {
+    matches!(ext, "odt" | "ott")
+}
+
+/// Open a password-protected OpenDocument package. The errors for a missing or wrong password
+/// are the `.docx` reader's, so [`needs_password`] and [`wrong_password`] recognise them.
+fn open_encrypted_odt(bytes: &[u8], password: Option<&str>, page: &doc4me_doc::section::SectionProps) -> Result<Document, String> {
+    let password = password.ok_or(doc4me_docx::PASSWORD_REQUIRED)?;
+    let plain = doc4me_formats::odt::decrypt(bytes, password).map_err(|e| match e {
+        doc4me_formats::odt::CryptError::WrongPassword => doc4me_docx::WRONG_PASSWORD.to_string(),
+        other => other.to_string(),
+    })?;
+    crate::io_ext::open("odt", &plain, page).unwrap_or_else(|| Err("no reader for OpenDocument text".into()))
+}
+
+/// Open a Word 97-2003 file, with its password when it has one.
+fn open_binary_doc(bytes: &[u8], password: Option<&str>) -> Result<(Document, bool), String> {
+    use doc4me_docbin::DocbinError;
+    match doc4me_docbin::read_with_password(bytes, password) {
+        Ok(doc) => Ok((doc, doc4me_docbin::is_encrypted(bytes))),
+        Err(DocbinError::PasswordRequired) => Err(doc4me_docx::PASSWORD_REQUIRED.to_string()),
+        Err(DocbinError::WrongPassword) => Err(doc4me_docx::WRONG_PASSWORD.to_string()),
+        Err(e) => Err(e.to_string()),
+    }
 }
 
 /// Parse a document from bytes; `name` gives the format by extension.
@@ -144,6 +176,16 @@ fn open_bytes_read(name: &str, bytes: &[u8], password: Option<&str>, page: &doc4
     let ext = ext_of(name);
     if matches!(ext.as_str(), "docx" | "docm" | "dotx" | "dotm" | "doc" | "dot") && doc4me_docx::is_encrypted(bytes) {
         let mut doc = doc4me_docx::read_with_password(bytes, password).map_err(|e| e.to_string())?;
+        doc.ensure_nonempty();
+        return Ok((doc, true));
+    }
+    if is_odf_package(&ext) && doc4me_formats::odt::is_encrypted(bytes) {
+        let mut doc = open_encrypted_odt(bytes, password, page)?;
+        doc.ensure_nonempty();
+        return Ok((doc, true));
+    }
+    if matches!(ext.as_str(), "doc" | "dot") && doc4me_docbin::is_encrypted(bytes) {
+        let (mut doc, _) = open_binary_doc(bytes, password)?;
         doc.ensure_nonempty();
         return Ok((doc, true));
     }
@@ -223,7 +265,8 @@ fn open_by_content(
     } else if bytes.starts_with(ZIP) {
         (doc4me_docx::read(bytes).map_err(|e| format!("{name}: not a document Doc4Me can open ({e})"))?, false)
     } else if bytes.starts_with(OLE) {
-        (doc4me_docbin::read(bytes).map_err(|e| format!("{name}: not a document Doc4Me can open ({e})"))?, false)
+        open_binary_doc(bytes, password)
+            .map_err(|e| if needs_password(&e) || wrong_password(&e) { e } else { format!("{name}: not a document Doc4Me can open ({e})") })?
     } else if bytes.starts_with(b"{\\rtf") {
         (doc4me_formats::rtf::import(bytes)?, false)
     } else if doc4me_formats::txt::is_text(bytes) {
@@ -259,11 +302,12 @@ pub fn save_bytes_opts(name: &str, doc: &Document, opts: &ExportOptions) -> Resu
     }
 }
 
-/// [`save_bytes`], encrypted with `password` when there is one and the format is a Word package
-/// (other formats are copies and are written as they are).
+/// [`save_bytes`], encrypted with `password` when there is one and the format is a Word or
+/// OpenDocument package (other formats are copies and are written as they are).
 pub fn save_bytes_with(name: &str, doc: &Document, password: Option<&str>, opts: &ExportOptions) -> Result<Vec<u8>, String> {
     let bytes = save_bytes_opts(name, doc, opts)?;
     match password {
+        Some(pw) if is_odf_package(&ext_of(name)) => doc4me_formats::odt::encrypt(&bytes, pw).map_err(|e| e.to_string()),
         Some(pw) if can_encrypt(name) => doc4me_docx::encrypt(&bytes, pw).map_err(|e| e.to_string()),
         _ => Ok(bytes),
     }
@@ -611,6 +655,44 @@ pub fn open_path_in(path: &std::path::Path, _password: Option<&str>, _region: &d
     Err(format!("{}: files are opened through the browser on the web", path.display()))
 }
 
+/// A file's length and modified time: enough to see that another program wrote it since. A
+/// writer that keeps both goes unseen (no content is read, so AutoSave stays cheap).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FileStamp {
+    len: u64,
+    modified: Option<std::time::SystemTime>,
+}
+
+/// The [`FileStamp`] of the file at `path`; `None` when there is none or it can't be looked at.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn file_stamp(path: &std::path::Path) -> Option<FileStamp> {
+    let meta = std::fs::metadata(path).ok().filter(std::fs::Metadata::is_file)?;
+    Some(FileStamp { len: meta.len(), modified: meta.modified().ok() })
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn file_stamp(_path: &std::path::Path) -> Option<FileStamp> {
+    None
+}
+
+/// Does `path` hold a Word 2003 XML Document already (so a plain save keeps that format)?
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn is_word_2003_file(path: &std::path::Path) -> bool {
+    use std::io::Read;
+    if crate::file_access::check_read(&path.to_string_lossy()).is_err() {
+        return false;
+    }
+    // The root element and its namespaces come first.
+    let Ok((file, _)) = open_regular_file(path) else { return false };
+    let mut head = Vec::new();
+    file.take(64 * 1024).read_to_end(&mut head).is_ok() && doc4me_docx::sniff_xml(&head) == doc4me_docx::XmlKind::WordMl2003
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn is_word_2003_file(_path: &std::path::Path) -> bool {
+    false
+}
+
 pub fn save_path(path: &std::path::Path, doc: &Document) -> Result<(), String> {
     save_path_with(path, doc, None, &ExportOptions::default())
 }
@@ -618,9 +700,44 @@ pub fn save_path(path: &std::path::Path, doc: &Document) -> Result<(), String> {
 /// [`save_path`], encrypted with `password` as [`save_bytes_with`] does.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn save_path_with(path: &std::path::Path, doc: &Document, password: Option<&str>, opts: &ExportOptions) -> Result<(), String> {
+    save_path_unchanged(path, doc, password, opts, None).map(|_| ())
+}
+
+/// [`save_path_with`], returning the written file's stamp. With `unchanged` the file at `path`
+/// must still have that stamp once the new bytes are ready, just before they replace it;
+/// otherwise nothing is written.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn save_path_unchanged(
+    path: &std::path::Path,
+    doc: &Document,
+    password: Option<&str>,
+    opts: &ExportOptions,
+    unchanged: Option<FileStamp>,
+) -> Result<Option<FileStamp>, String> {
     crate::file_access::check_write(&path.to_string_lossy())?;
     let bytes = save_bytes_with(&path.to_string_lossy(), doc, password, opts)?;
-    safe_save::write(path, &bytes).map_err(|e| format!("{}: {e}", path.display()))
+    if unchanged.is_some() && file_stamp(path) != unchanged {
+        return Err(changed_on_disk(path));
+    }
+    safe_save::write(path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(file_stamp(path))
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn save_path_unchanged(
+    path: &std::path::Path,
+    doc: &Document,
+    password: Option<&str>,
+    opts: &ExportOptions,
+    _unchanged: Option<FileStamp>,
+) -> Result<Option<FileStamp>, String> {
+    save_path_with(path, doc, password, opts).map(|()| None)
+}
+
+/// Why a save that may write only over an unchanged file wrote nothing.
+pub(crate) fn changed_on_disk(path: &std::path::Path) -> String {
+    let name = path.file_name().map_or_else(|| path.to_string_lossy(), |n| n.to_string_lossy());
+    format!("{name} was changed or removed by another program after it was opened or saved here")
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -628,8 +745,8 @@ pub fn save_path_with(path: &std::path::Path, _doc: &Document, _password: Option
     Err(format!("{}: files are saved through the browser on the web", path.display()))
 }
 
-/// Decode text bytes: UTF-8 (with or without BOM), UTF-16 LE/BE (BOM or sniffed), else
-/// Windows-1252 (see [`doc4me_formats::txt::decode`]).
+/// Decode text bytes: UTF-8 (with or without BOM), UTF-16 LE/BE (BOM or sniffed), else the
+/// legacy encoding they look like (see [`doc4me_formats::txt::decode`]).
 pub fn decode_text(b: &[u8]) -> String {
     doc4me_formats::txt::decode(b)
 }

@@ -19,7 +19,7 @@ fn control_print_discovery_reports_metadata_without_host_side_effects() {
         receiver
     }));
     let observed = submissions.clone();
-    app.services.print_native = Some(Box::new(move |_, _, _, _| {
+    app.services.print_native = Some(Box::new(move |_, _, _, _, _| {
         observed.set(observed.get() + 1);
         let (_, receiver) = std::sync::mpsc::channel();
         receiver
@@ -61,7 +61,7 @@ fn native_print_uses_selected_settings_and_reports_spool_errors() {
     app.run("text.insert", json!({"text": "A document to print"})).unwrap();
     let jobs = Rc::new(RefCell::new(Vec::new()));
     let observed = jobs.clone();
-    app.services.print_native = Some(Box::new(move |bytes, settings, collate, _| {
+    app.services.print_native = Some(Box::new(move |bytes, settings, collate, _, _| {
         observed.borrow_mut().push((bytes, settings, collate));
         let (sender, receiver) = std::sync::mpsc::channel();
         sender.send(Err("printer is offline".into())).unwrap();
@@ -101,7 +101,7 @@ fn print_settings_are_visible_in_a_narrow_window() {
         sender.send(Ok(vec![Printer { name: "Test queue".into(), default: true }])).unwrap();
         receiver
     }));
-    app.services.print_native = Some(Box::new(|_, _, _, _| {
+    app.services.print_native = Some(Box::new(|_, _, _, _, _| {
         let (sender, receiver) = std::sync::mpsc::channel();
         sender.send(Ok("queued".into())).unwrap();
         receiver
@@ -155,7 +155,7 @@ fn repeated_fast_jobs_each_surface_an_identical_receipt() {
     let mut app = WordApp::new(Session::new(doc4me_doc::Document::new()), Services::default());
     app.printing.printers.push(Printer { name: "Queue".into(), default: true });
     app.run("ui.printSettings", json!({"printer":"Queue"})).unwrap();
-    app.services.print_native = Some(Box::new(|_, _, _, _| {
+    app.services.print_native = Some(Box::new(|_, _, _, _, _| {
         let (sender, receiver) = std::sync::mpsc::channel();
         sender.send(Ok("same receipt".into())).unwrap();
         receiver
@@ -191,7 +191,7 @@ fn native_ranges_and_parity_do_not_duplicate_spooler_copies() {
     app.run("ui.printSettings", json!({"printer":"Queue","copies":3})).unwrap();
     let jobs = Rc::new(RefCell::new(Vec::new()));
     let observed = jobs.clone();
-    app.services.print_native = Some(Box::new(move |bytes, settings, collate, _| {
+    app.services.print_native = Some(Box::new(move |bytes, settings, collate, _, _| {
         observed.borrow_mut().push((bytes, settings, collate));
         let (sender, receiver) = std::sync::mpsc::channel();
         sender.send(Ok("queued".into())).unwrap();
@@ -221,7 +221,7 @@ fn native_print_passes_orientation_options_to_spooler() {
     app.run("ui.printSettings", json!({"printer":"Queue"})).unwrap();
     let jobs = Rc::new(RefCell::new(Vec::new()));
     let observed = jobs.clone();
-    app.services.print_native = Some(Box::new(move |bytes, settings, collate, options| {
+    app.services.print_native = Some(Box::new(move |bytes, settings, collate, options, _| {
         observed.borrow_mut().push((bytes, settings, collate, options));
         let (sender, receiver) = std::sync::mpsc::channel();
         sender.send(Ok("queued".into())).unwrap();
@@ -259,7 +259,7 @@ fn native_print_job_leaves_out_link_annotations() {
     app.run("ui.printSettings", json!({"printer":"Queue"})).unwrap();
     let jobs = Rc::new(RefCell::new(Vec::new()));
     let observed = jobs.clone();
-    app.services.print_native = Some(Box::new(move |bytes, _, _, _| {
+    app.services.print_native = Some(Box::new(move |bytes, _, _, _, _| {
         observed.borrow_mut().push(bytes);
         let (sender, receiver) = std::sync::mpsc::channel();
         sender.send(Ok("queued".into())).unwrap();

@@ -33,7 +33,7 @@ pub(crate) fn command(app: &mut WordApp, id: &str, params: &Value) -> Option<Res
             }) {
                 app.language_pack_download = None;
             }
-            None
+            Some(remove(app, params))
         }
         "proof.packs" => {
             let mut query = params.clone();
@@ -70,6 +70,28 @@ pub(crate) fn command(app: &mut WordApp, id: &str, params: &Value) -> Option<Res
         }
         _ => None,
     }
+}
+
+/// Unregister the pack, then delete its files if Doc4Me downloaded them.
+fn remove(app: &mut WordApp, params: &Value) -> Result<Value, String> {
+    let locale = params.get("locale").and_then(Value::as_str).and_then(doc4me_engine::proof::packs::install_locale);
+    let folder = locale.and_then(|l| app.session.prefs.proof_packs.get(l).cloned());
+    #[allow(unused_mut)]
+    let mut result = app.session.run("proof.removePack", params).map_err(|e| e.to_string())?;
+    #[cfg(not(target_arch = "wasm32"))]
+    if let (Some(locale), Some(folder), Some(root)) = (locale, folder, app.services.language_pack_root.as_deref()) {
+        match proof_packs::remove(root, locale, std::path::Path::new(&folder)) {
+            Ok(deleted) => result["filesDeleted"] = json!(deleted),
+            // The pack is out of use; its files are only taking up space.
+            Err(error) => {
+                app.language_pack_errors.insert(locale.into(), error);
+                result["filesDeleted"] = json!(false);
+            }
+        }
+    }
+    #[cfg(target_arch = "wasm32")]
+    let _ = folder;
+    Ok(result)
 }
 
 fn start(app: &mut WordApp, locale: &str) -> Result<Value, String> {
@@ -184,5 +206,24 @@ mod tests {
         assert!(list["errors"][""].as_str().unwrap().contains("does not match"));
         assert_eq!(list["installing"], json!([]));
         assert_eq!(list["refreshing"], false);
+    }
+
+    #[test]
+    fn removing_a_pack_deletes_only_what_was_downloaded() {
+        let root = std::env::temp_dir().join(format!("doc4me-remove-pack-{}", std::process::id()));
+        let ours = root.join("language-packs").join("nl-0123456789abcdef");
+        let own = root.join("my dictionaries");
+        for dir in [&ours, &own] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        let services = crate::Services { language_pack_root: Some(root.clone()), ..Default::default() };
+        let mut app = WordApp::new(doc4me_engine::Session::new_blank(), services);
+        for (dir, deleted) in [(&own, false), (&ours, true)] {
+            app.session.prefs.proof_packs.insert("nl".into(), dir.to_string_lossy().into_owned());
+            assert_eq!(app.execute("proof.removePack", json!({"locale": "nl"})).unwrap()["filesDeleted"], deleted);
+            assert_eq!(dir.exists(), !deleted);
+            assert!(app.session.prefs.proof_packs.is_empty());
+        }
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }

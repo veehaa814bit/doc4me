@@ -53,7 +53,7 @@ pub fn specs() -> Vec<CommandSpec> {
         .params(r#"{"kind": "letters|emails|envelopes|labels|directory|normal"}"#)
         .pure(),
         CommandSpec::new("mailings.recipients", "Select Recipients", "Mailings › Start Mail Merge", recipients)
-            .params(r#"{"csv"?: string, "path"?: string (.csv/.tsv/.txt, or a .xlsx/.xlsm/.ods workbook), "data"?: base64 (a file's bytes, as for path), "sheet"?: name | number (1 = first; a workbook with several sheets and no sheet answers {"sheets": [...], "chooseSheet": true} and loads nothing), "headers"?: bool (default true: the first non-blank row names the fields; false: fields are Column 1…N), "rows"?: [{field: value}] | [[value]], "fields"?: [string] (column order; required with array rows), "headerSource"?: path | "headerFields"?: [string] (Header Options: the field names, from a header source's first row or listed; every data row is then a record)}"#)
+            .params(r#"{"csv"?: string, "path"?: string (.csv/.tsv/.txt, or a .xlsx/.xlsm/.xls/.ods workbook), "data"?: base64 (a file's bytes, as for path), "encoding"?: string (a text list's encoding, such as "windows-874", "gbk", "shift_jis" or "utf-16le"; default: detected), "sheet"?: name | number (1 = first; a workbook with several sheets and no sheet answers {"sheets": [...], "chooseSheet": true} and loads nothing), "headers"?: bool (default true: the first non-blank row names the fields; false: fields are Column 1…N), "rows"?: [{field: value}] | [[value]], "fields"?: [string] (column order; required with array rows), "headerSource"?: path | "headerFields"?: [string] (Header Options: the field names, from a header source's first row or listed; every data row is then a record)}"#)
             .pure(),
         CommandSpec::new("mailings.headerSource", "Header Options", "Mailings › Mail Merge Helper", header_source)
             .params(r#"{"path": string, "fields"?: [string]} — with fields: create a header source (one row of field names; .tsv/.txt tab-separated, else CSV); without: read its field names"#)
@@ -147,6 +147,7 @@ pub fn specs() -> Vec<CommandSpec> {
             refresh(s);
             Ok(json!({"record": idx + 1}))
         })
+        .params(r#"{"text": string (any field, ignoring case)}"#)
         .when(has_recipients),
         CommandSpec::new("mailings.checkErrors", "Check for Errors", "Mailings › Finish", |s, _| {
             let mut missing = Vec::new();
@@ -198,7 +199,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .when(has_list)
             .pure(),
         CommandSpec::new("insert.database", "Insert Database", "Customize Ribbon › All Commands", database).params(
-            r#"{"csv"?: string, "path"?: string (.csv/.tsv/.txt, or a .xlsx/.xlsm/.ods workbook), "data"?: base64, "sheet"?: name | number, "headers"?: bool (the first row names the fields; default true), "fields"?: [name] (the columns, in order; default all), "from"?: n, "to"?: n (the records; default all), "preview"?: true (only the source's {"fields", "records"})} → {"rows", "cols"}: the data as a table at the caret, field names in a header row; a workbook with several sheets and none chosen returns {"sheets", "chooseSheet": true}"#,
+            r#"{"csv"?: string, "path"?: string (.csv/.tsv/.txt, or a .xlsx/.xlsm/.xls/.ods workbook), "data"?: base64, "sheet"?: name | number, "headers"?: bool (the first row names the fields; default true), "fields"?: [name] (the columns, in order; default all), "from"?: n, "to"?: n (the records; default all), "preview"?: true (only the source's {"fields", "records"})} → {"rows", "cols"}: the data as a table at the caret, field names in a header row; a workbook with several sheets and none chosen returns {"sheets", "chooseSheet": true}"#,
         ),
         CommandSpec::new("mailings.envelopes", "Envelopes", "Mailings › Create", envelopes).params(
             r#"{"delivery": string, "return"?: string, "size"?: "Envelope #10|#9|Monarch|DL|C4|C5|C6|B5", "width"?: pt, "height"?: pt, "add"?: bool (add to this document instead of a new one)}"#,
@@ -325,7 +326,7 @@ fn table_from_rows(fields: Option<&Vec<Value>>, arr: &[Value]) -> Result<(Vec<St
 }
 
 /// A data source's rows, from `csv` text, a file's `path`, or its bytes as base64 `data`
-/// (CSV/TSV/text, or a .xlsx/.xlsm/.ods workbook and its `sheet`): `Ok((rows, sheet chosen))`,
+/// (CSV/TSV/text, or a .xlsx/.xlsm/.xls/.ods workbook and its `sheet`): `Ok((rows, sheet chosen))`,
 /// or the workbook's sheet names when it has several and none was chosen.
 type SourceRows = Result<(Vec<Vec<String>>, Value), Vec<String>>;
 
@@ -343,7 +344,11 @@ fn read_source(v: &Value) -> Result<SourceRows, CmdError> {
     };
     let spreadsheet = ext.as_deref().is_some_and(doc4me_formats::sheet::is_extension) || doc4me_formats::sheet::detect(&bytes).is_some();
     if !spreadsheet {
-        return Ok(Ok((parse_csv(&crate::io::decode_text(&bytes)), Value::Null)));
+        let text = match p::str(v, "encoding").map(str::trim).filter(|e| !e.is_empty()) {
+            Some(label) => doc4me_formats::txt::decode_as(&bytes, label).ok_or_else(|| CmdError::Params(format!("unknown `encoding` `{label}`")))?,
+            None => crate::io::decode_text(&bytes),
+        };
+        return Ok(Ok((parse_csv(&text), Value::Null)));
     }
     use doc4me_formats::sheet::{Pick, read_rows, sheet_names};
     let pick = match v.get("sheet") {

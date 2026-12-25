@@ -24,6 +24,7 @@ pub mod effects;
 pub mod encoding;
 pub mod eq;
 pub mod fields;
+pub mod fill;
 pub mod form;
 pub mod freeform;
 pub mod graphic;
@@ -421,6 +422,9 @@ pub struct CustomProp {
     /// the property's XML content kept verbatim (vectors, blobs).
     pub kind: String,
     pub value: String,
+    /// The bookmark this property is linked to (`linkTarget`), kept without evaluating it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub link_target: Option<String>,
 }
 
 /// Document properties (File › Info).
@@ -443,6 +447,8 @@ pub struct CoreProps {
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
     pub track_changes: bool,
+    /// Record a tracked cut and paste as a move (off: `w:doNotTrackMoves`).
+    pub track_moves: bool,
     /// Remove personal names from annotations and document properties when saving (`w:removePersonalInformation`).
     pub remove_personal_info: bool,
     /// Remove dates and times from annotations when saving (`w:removeDateAndTime`).
@@ -869,6 +875,7 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             track_changes: false,
+            track_moves: true,
             remove_personal_info: false,
             remove_date_time: false,
             embed_fonts: false,
@@ -1500,6 +1507,40 @@ impl Document {
         })
     }
 
+    /// Every story a reader sees, in reading order: the main text with its text boxes, footnotes
+    /// and endnotes, then the headers and footers the sections use with their text boxes. Comments
+    /// and stories nothing points at aren't included; each story comes once.
+    pub fn shown_stories(&self) -> Vec<StoryRef> {
+        let follow = |o: &InlineObject| -> Vec<(u32, &'static [PartKind])> {
+            match o {
+                InlineObject::NoteRef { id, .. } => vec![(*id, &[PartKind::Footnote, PartKind::Endnote][..])],
+                o => o.text_boxes().into_iter().map(|id| (id, &[PartKind::TextBox][..])).collect(),
+            }
+        };
+        let mut roots = Vec::new();
+        for (_, sect) in self.sections() {
+            for set in [&sect.headers, &sect.footers] {
+                // A first-page or even-page header the settings don't show stays out.
+                let first = set.first.filter(|_| sect.title_page);
+                let even = set.even.filter(|_| self.settings.even_odd_headers);
+                for id in [first, set.default, even].into_iter().flatten() {
+                    let story = StoryRef::Part(id);
+                    if self.parts.contains_key(&id) && !roots.contains(&story) {
+                        roots.push(story);
+                    }
+                }
+            }
+        }
+        let mut out = self.reachable(vec![StoryRef::Body], &follow);
+        let mut seen: std::collections::BTreeSet<StoryRef> = out.iter().copied().collect();
+        for story in self.reachable(roots, &follow) {
+            if seen.insert(story) {
+                out.push(story);
+            }
+        }
+        out
+    }
+
     /// Drop the text box stories no box shows any more (a deleted or cut box's text), nested
     /// ones too. Undo snapshots and the clipboard keep their own copies. Free for a document
     /// without text boxes; otherwise one pass over its paragraphs. Returns how many went.
@@ -1846,7 +1887,7 @@ impl Document {
                 p.kind = "lpwstr".into();
                 p.value = value.to_string();
             }
-            None => self.custom_props.push(CustomProp { name: name.to_string(), kind: "lpwstr".into(), value: value.to_string() }),
+            None => self.custom_props.push(CustomProp { name: name.to_string(), kind: "lpwstr".into(), value: value.to_string(), link_target: None }),
         }
     }
 

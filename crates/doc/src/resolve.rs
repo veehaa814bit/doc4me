@@ -216,6 +216,10 @@ pub struct ResolvedPara {
     pub borders: Option<Borders>,
     pub bidi: bool,
     pub drop_cap: u8,
+    /// The drop cap hangs in the margin.
+    pub drop_cap_margin: bool,
+    /// Its distance from the text, points, when one is set.
+    pub drop_cap_distance: Option<f32>,
     /// The text frame the paragraph is in (not for a drop cap, which has its own).
     pub frame: Option<crate::props::FrameProps>,
     pub suppress_hyphens: bool,
@@ -299,6 +303,8 @@ impl ResolvedPara {
             borders: p.borders.filter(Borders::any_visible),
             bidi: p.bidi.unwrap_or(false),
             drop_cap: p.drop_cap.unwrap_or(0).min(10),
+            drop_cap_margin: p.drop_cap_margin == Some(true),
+            drop_cap_distance: p.drop_cap_distance.filter(|d| d.is_finite()).map(|d| d.clamp(0.0, 1584.0)),
             frame: p.frame.filter(|f| !f.off && p.drop_cap.unwrap_or(0) == 0).map(crate::props::FrameProps::clamped),
             suppress_hyphens: p.suppress_hyphens.unwrap_or(false),
             suppress_line_numbers: p.suppress_line_numbers.unwrap_or(false),

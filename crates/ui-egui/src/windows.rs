@@ -34,6 +34,8 @@ pub struct Windows {
     pub others: Vec<DocWindow>,
     /// View Side by Side is on.
     pub side_by_side: bool,
+    /// The window side by side with the first one (`None`: the next one opened).
+    compare_with: Option<u32>,
     /// Synchronous Scrolling is on (it only acts while side by side).
     pub sync_scroll: bool,
     /// Scroll offset of each window (by number) last frame, for Synchronous Scrolling.
@@ -53,6 +55,7 @@ impl Default for Windows {
             split_ratio: 0.5,
             others: Vec::new(),
             side_by_side: false,
+            compare_with: None,
             sync_scroll: true,
             last_offsets: Vec::new(),
             following: Vec::new(),
@@ -135,6 +138,7 @@ pub(crate) fn request(app: &mut WordApp, req: &Value) {
                 if w.others.is_empty() {
                     w.open();
                 }
+                w.compare_with = req.get("with").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()).filter(|n| *n > 1);
                 w.arrange = Some(Arrange::SideBySide);
             }
         }
@@ -255,7 +259,13 @@ pub(crate) fn show_others(app: &mut WordApp, ui: &mut Ui) {
 fn arrange(app: &WordApp, ctx: &egui::Context, how: Arrange) {
     let Some(size) = ctx.input(|i| i.viewport().monitor_size) else { return };
     let screen = Rect::from_min_size(egui::Pos2::ZERO, size);
-    let numbers = app.windows.numbers();
+    let mut numbers = app.windows.numbers();
+    // View Side by Side with a window the caller named: this one and that one.
+    if matches!(how, Arrange::SideBySide)
+        && let Some(with) = app.windows.compare_with.filter(|n| numbers.contains(n))
+    {
+        numbers = vec![1, with];
+    }
     let places: Vec<Rect> = match how {
         Arrange::All => tiles(screen, numbers.len()),
         Arrange::SideBySide => halves(screen).to_vec(),

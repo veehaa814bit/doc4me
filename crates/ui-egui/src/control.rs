@@ -146,11 +146,15 @@ fn discard_refused(app: &WordApp, id: &str, params: &Value) -> Option<&'static s
     if !app.session.dirty || !crate::discards_document(id, params) {
         return None;
     }
+    // Close with `save` writes the document first, and stays open when that fails.
+    if id == "file.close" && params.get("save").and_then(Value::as_bool) == Some(true) {
+        return None;
+    }
     (params.get("force").and_then(Value::as_bool) != Some(true)).then_some(UNSAVED)
 }
 
 /// `app.quit` with unsaved changes: the interactive path asks, a programmatic call refuses.
-fn quit_refused(app: &WordApp, params: &Value) -> Option<&'static str> {
+pub(crate) fn quit_refused(app: &WordApp, params: &Value) -> Option<&'static str> {
     if !app.session.dirty {
         return None;
     }
@@ -185,9 +189,10 @@ pub fn handle(app: &mut WordApp, ctx: &egui::Context, req: &ControlRequest) -> O
                     .map(|c| json!({"id": c.id, "label": c.label, "location": c.location, "shortcut": c.shortcut, "params": c.params, "enabled": (c.enabled)(&app.session).is_none()}))
                     .collect();
             commands.extend(crate::printing::commands(app));
+            commands.extend(crate::ui_commands::commands(app));
             commands.extend([
                 json!({"id": "ui.printPage", "label": "Print Preview", "location": "File › Print", "shortcut": null,
-                    "params": r#"{"preview"?: 0-based page, "range"?: "all|current|selection|custom", "pages"?: string, "parity"?: "all|odd|even", "zoom"?: 0.1–5 or null}"#, "enabled": true}),
+                    "params": r#"{"preview"?: 0-based page, "range"?: "all|current|selection|custom", "pages"?: string, "parity"?: "all|odd|even", "zoom"?: 0.1–5 or null, "pagesPerSheet"?: 1|2|4|6|9|16|"booklet"|"bookletReverse", "paper"?: "none|A3|A4|A5|B5|Letter|Legal"}"#, "enabled": true}),
                 json!({"id": "view.interfaceTheme", "label": "Interface Theme", "location": "File › Options", "shortcut": null,
                     "params": r#"{"value"?: "light|dark|system"}"#, "enabled": true}),
                 json!({"id": "ui.highlighter", "label": "Text Highlight Color", "location": "Home › Font", "shortcut": null,

@@ -17,6 +17,7 @@ pub mod kinsoku;
 pub mod math;
 mod metafile_text;
 pub mod outline;
+pub mod paint;
 pub mod para;
 mod substituted;
 mod table;
@@ -146,6 +147,8 @@ pub struct LayoutOptions {
     pub show_hidden: bool,
     /// Final text ("No Markup"): tracked deletions take no space and draw nothing.
     pub hide_deleted: bool,
+    /// Without `hide_deleted`, the deletions whose Track Changes mark is Hidden.
+    pub hide_marked: HideDeleted,
     /// Show revisions in balloons: tracked deletions in the body take no space and draw nothing
     /// (the editor shows them in balloons beside the page). Headers, footers, notes and text
     /// boxes get no balloons, so their deletions stay inline.
@@ -186,9 +189,29 @@ impl Default for ProofOptions {
 }
 
 impl LayoutOptions {
-    /// Whether tracked deletions in `story` take no space and draw nothing.
-    pub fn hides_deleted(&self, story: StoryRef) -> bool {
-        self.hide_deleted || (self.deletions_in_balloons && story == StoryRef::Body)
+    /// Which tracked deletions in `story` take no space and draw nothing.
+    pub fn hides_deleted(&self, story: StoryRef) -> HideDeleted {
+        if self.hide_deleted || (self.deletions_in_balloons && story == StoryRef::Body) { HideDeleted::ALL } else { self.hide_marked }
+    }
+}
+
+/// Which tracked deletions are left out of the layout: ordinary ones, and the text a tracked
+/// move took away (the source of a move, `w:moveFrom`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct HideDeleted {
+    pub plain: bool,
+    pub moved_from: bool,
+}
+
+impl HideDeleted {
+    pub const ALL: HideDeleted = HideDeleted { plain: true, moved_from: true };
+    /// Whether any deletion is left out.
+    pub fn any(self) -> bool {
+        self.plain || self.moved_from
+    }
+    /// Whether text deleted by revision `del` (`None`: not deleted) is left out.
+    pub fn hides(self, doc: &Document, del: Option<u32>) -> bool {
+        del.is_some() && if doc.move_name(del).is_some() { self.moved_from } else { self.plain }
     }
 }
 
@@ -511,7 +534,7 @@ struct Key {
     read_spacing: Option<u32>,
     grid: (u32, u32, u32, bool),
     fit: bool,
-    hide_deleted: bool,
+    hide_deleted: HideDeleted,
 }
 
 /// Pictures' outlines by media key, bytes (address and length) and crop: see
@@ -588,7 +611,7 @@ fn env_hash(doc: &Document, opts: &LayoutOptions) -> u64 {
     hash_of(&(
         s,
         opts.show_hidden,
-        opts.hide_deleted,
+        (opts.hide_deleted, opts.hide_marked),
         opts.deletions_in_balloons,
         opts.proofing,
         opts.numeral,
@@ -700,7 +723,7 @@ struct Ctx<'a> {
     cell_neighbours: Option<(Option<String>, Option<String>)>,
     /// Whether tracked deletions are left out in the story being laid out
     /// ([`LayoutOptions::hides_deleted`]): the body's, or the story of the [`layout_box`] at work.
-    hide_deleted: bool,
+    hide_deleted: HideDeleted,
     /// Whether body text (or its notes) laid out so far shows a page total (`NUMPAGES`,
     /// `SECTIONPAGES`), which is only known once the whole body is paginated.
     uses_totals: bool,
@@ -743,7 +766,7 @@ impl Ctx<'_> {
             show_hidden: false,
             field_codes: false,
             form_shading: false,
-            hide_deleted: false,
+            hide_deleted: HideDeleted::default(),
             table: None,
             proofing: None,
             numeral: self.opts.numeral,
@@ -851,14 +874,20 @@ impl Ctx<'_> {
 /// text unless `show_hidden`, or in a tracked deletion with `hide_deleted`. `table_chr` is the
 /// cell's table-style character formatting ([`para::CellText::chr`]), resolved as the paragraph is
 /// laid out with (`StyleSheet::resolve_char_in`).
-fn left_out_objects(doc: &Document, p: &Paragraph, table_chr: Option<&CharProps>, show_hidden: bool, hide_deleted: bool) -> impl Fn(usize) -> bool {
+fn left_out_objects(
+    doc: &Document,
+    p: &Paragraph,
+    table_chr: Option<&CharProps>,
+    show_hidden: bool,
+    hide_deleted: HideDeleted,
+) -> impl Fn(usize) -> bool {
     let mut left = Vec::new();
     // Nothing can be left out with hidden text shown and markup on.
-    if (hide_deleted || !show_hidden) && !p.objects.is_empty() {
+    if (hide_deleted.any() || !show_hidden) && !p.objects.is_empty() {
         let style = p.props.style.as_deref();
         let is_left = |c: &CharProps| {
             let rc = doc.styles.resolve_char_in(style, table_chr, c);
-            para::left_out(&rc, show_hidden, hide_deleted)
+            para::left_out(doc, &rc, show_hidden, hide_deleted)
         };
         // Runs and objects are both in order: one walk finds each object's run (past the last run,
         // the paragraph mark, as `props_of_char` gives), resolving a run's formatting only once.
@@ -888,7 +917,7 @@ fn left_out_objects(doc: &Document, p: &Paragraph, table_chr: Option<&CharProps>
 /// section or (footnotes) on each page. `pages` gives the page each footnote was placed on by an
 /// earlier pass (empty: numbered on). With `hide_deleted`, notes whose reference mark is a
 /// tracked deletion are left out, as in the final text.
-fn note_info(doc: &Document, hide_deleted: bool, pages: &HashMap<u32, usize>) -> HashMap<u32, fields::NoteNum> {
+fn note_info(doc: &Document, hide_deleted: HideDeleted, pages: &HashMap<u32, usize>) -> HashMap<u32, fields::NoteNum> {
     use doc4me_doc::section::NoteRestart;
     let sections = doc.sections();
     let opts: Vec<[doc4me_doc::section::NoteOptions; 2]> =
@@ -943,7 +972,7 @@ fn note_info(doc: &Document, hide_deleted: bool, pages: &HashMap<u32, usize>) ->
 
 /// Note part ids → numbers, numbered on (see [`note_info`]).
 #[cfg(test)]
-fn note_numbers(doc: &Document, hide_deleted: bool) -> HashMap<u32, u32> {
+fn note_numbers(doc: &Document, hide_deleted: HideDeleted) -> HashMap<u32, u32> {
     note_info(doc, hide_deleted, &HashMap::new()).into_iter().map(|(id, n)| (id, n.n)).collect()
 }
 
@@ -1027,7 +1056,7 @@ fn layout_blocks(
         path.push(i as u32);
         match &**b {
             Block::Para(p) => {
-                if ctx.hide_deleted && wholly_deleted(p) {
+                if wholly_deleted(ctx.doc, p, ctx.hide_deleted) {
                     continue;
                 }
                 if frames && let Some(f) = ctx.resolved(p).frame.filter(|f| !is_flow_frame(f)) {
@@ -3489,14 +3518,14 @@ fn styles_used(doc: &Document) -> std::collections::HashSet<String> {
 
 /// With tracked deletions hidden, a paragraph whose text and end mark were deleted
 /// disappears with its list label. A section-ending paragraph still carries the section break.
-fn wholly_deleted(p: &Paragraph) -> bool {
-    p.mark.del.is_some()
+fn wholly_deleted(doc: &Document, p: &Paragraph, hide: HideDeleted) -> bool {
+    hide.hides(doc, p.mark.del)
         && p.section.is_none()
-        && p.run_ranges().all(|(range, props)| range.is_empty() || props.del.is_some() || table::markers_only(p, range))
+        && p.run_ranges().all(|(range, props)| range.is_empty() || hide.hides(doc, props.del) || table::markers_only(p, range))
 }
 
 fn place_para(ctx: &mut Ctx, pb: &mut PageBuilder, p: &Paragraph, block: usize, body_top: f32) {
-    if ctx.opts.hides_deleted(StoryRef::Body) && wholly_deleted(p) {
+    if wholly_deleted(ctx.doc, p, ctx.opts.hides_deleted(StoryRef::Body)) {
         return;
     }
     // A text frame: placed with its first paragraph (in a web page, in the text).
@@ -3636,13 +3665,14 @@ fn place_para(ctx: &mut Ctx, pb: &mut PageBuilder, p: &Paragraph, block: usize, 
     // notes too, as when it is placed (see `place_para`): govuk-036's Heading 3 goes on with it.
     let after_clear = !pb.notes.is_empty() && ctx.doc.settings.compat_mode >= doc4me_doc::COMPAT_MODE_CURRENT;
     let keep_leading = keep_next && pb.bottom >= pb.sect.page_h - pb.sect.margin_bottom - 0.01 && pb.notes.is_empty() && !has_notes(ctx.doc, p);
+    let room = pb.uncapped_bottom() - pb.top;
     if keep_next && !pl.rp.keep_lines && may_split(&pl) && !breaks(&pl) {
-        keep_tail = Some(keep_next_need(ctx, block, width, pl.rp.space_after, keep_leading, after_clear));
+        keep_tail = Some(keep_next_need(ctx, block, width, pl.rp.space_after, keep_leading, after_clear, room));
     } else if !section_marker && (pl.rp.keep_lines || keep_next) && !breaks(&pl) {
         let need = bx.top
             + pl.height
             + bx.bottom
-            + if keep_next { keep_next_need(ctx, block, width, pl.rp.space_after, keep_leading, after_clear) } else { 0.0 };
+            + if keep_next { keep_next_need(ctx, block, width, pl.rp.space_after, keep_leading, after_clear, room) } else { 0.0 };
         // The paragraphs before it that keep with it already stand on this page: moving it on
         // only helps when the whole run fits on a page. zenodo-128's Heading 1 paragraphs (one
         // picture each, empty ones between) all keep with the next; Word leaves the run where it
@@ -4132,19 +4162,28 @@ fn mirror_shift(rp: &doc4me_doc::resolve::ResolvedPara, number: u32, web: bool) 
     right - left
 }
 
+/// Most paragraphs a keep-with-next chain is followed over (thousands of empty hidden ones take
+/// no room, so the page doesn't end the search).
+const MAX_KEEP_CHAIN: usize = 128;
+
 /// Height of the first line of the block after `block` (for keep-with-next).
 /// How much of what follows block `block` has to stand on the same page for Keep with next:
 /// the paragraphs after it that keep with the next one in turn, whole, then the start of the one
 /// after them — its first line, or its first two with widow control (Word won't leave one there)
 /// — or a table's header/body prefix. Between paragraphs, the larger of the space after and the space
-/// before, as they are placed; `after` is the space after block `block`.
-fn keep_next_need(ctx: &mut Ctx, block: usize, width: f32, after: f32, mut margin_leading: bool, after_clear: bool) -> f32 {
+/// before, as they are placed; `after` is the space after block `block`. Stops once more than
+/// `room`, a whole page's, is needed: such a chain is not carried over.
+fn keep_next_need(ctx: &mut Ctx, block: usize, width: f32, after: f32, mut margin_leading: bool, after_clear: bool, room: f32) -> f32 {
     let mut need = 0.0;
     let mut after = after.max(0.0);
-    for b in block + 1..block + 9 {
+    let mut prev = ctx.doc.body.get(block).and_then(|b| b.as_para()).map(|p| ctx.resolved(p)).map(|rp| (rp.style.clone(), rp.contextual_spacing));
+    for b in block + 1..block.saturating_add(MAX_KEEP_CHAIN) {
+        if need > room {
+            break;
+        }
         match ctx.doc.body.get(b).map(|b| &**b) {
             Some(Block::Para(p)) => {
-                if ctx.opts.hides_deleted(StoryRef::Body) && wholly_deleted(p) {
+                if wholly_deleted(ctx.doc, p, ctx.opts.hides_deleted(StoryRef::Body)) {
                     continue;
                 }
                 let pl = lookahead_para(ctx, p, width);
@@ -4153,12 +4192,22 @@ fn keep_next_need(ctx: &mut Ctx, block: usize, width: f32, after: f32, mut margi
                 if pl.rp.page_break_before || pl.lines.iter().any(|l| matches!(l.end, para::LineEnd::PageBreak | para::LineEnd::ColumnBreak)) {
                     break;
                 }
-                let gap = if ctx.doc.settings.add_para_spacing { pl.rp.space_before.max(0.0) + after } else { pl.rp.space_before.max(after) };
+                // Contextual spacing drops each paragraph's own side between two of one style.
+                let mut before = pl.rp.space_before;
+                if let Some((style, contextual)) = prev.take()
+                    && style == pl.rp.style
+                {
+                    after = if contextual { 0.0 } else { after };
+                    before = if pl.rp.contextual_spacing { 0.0 } else { before };
+                }
+                let gap = if ctx.doc.settings.add_para_spacing { before.max(0.0) + after } else { before.max(after) };
+                let bx = body_border_box(ctx, p, b);
                 // One that keeps with the next in turn and can't break across pages stands here
                 // whole, and so does the start of what follows it.
                 if pl.rp.keep_next && (pl.rp.keep_lines || !may_split(&pl)) && b + 1 < ctx.doc.body.len() && p.section.is_none() {
-                    need += gap + pl.height;
+                    need += gap + bx.top + pl.height + bx.bottom;
                     after = pl.rp.space_after.max(0.0);
+                    prev = Some((pl.rp.style.clone(), pl.rp.contextual_spacing));
                     continue;
                 }
                 // One that can't break across pages (Keep lines together, or too short to leave
@@ -4176,7 +4225,10 @@ fn keep_next_need(ctx: &mut Ctx, block: usize, width: f32, after: f32, mut margi
                 // paragraph, and zenodo-113's Heading 2 whose next line (1.15 spacing) ends 2 pt
                 // into the margin with its leading on Word's page 3 (zenodo-146 alike).
                 let trailing = pl.lines.get(lines - 1).map_or(0.0, |l| l.height - l.fit_height(pl.rp.line_spacing, margin_leading));
-                need += gap + pl.lines.iter().take(lines).map(|l| l.height).sum::<f32>() - trailing;
+                need += gap + bx.top + pl.lines.iter().take(lines).map(|l| l.height).sum::<f32>() - trailing;
+                if lines >= pl.lines.len() {
+                    need += bx.bottom;
+                }
                 if after_clear && lines >= pl.lines.len() {
                     need += pl.rp.space_after.max(0.0);
                 }
@@ -4636,7 +4688,7 @@ fn place_table(ctx: &mut Ctx, pb: &mut PageBuilder, t: &doc4me_doc::Table, block
             let to_end = keeps.get(k) == Some(&true) && k + 1 == tl.rows.len() && t.props.float.is_none();
             if to_end {
                 need += tl.rows.get(k).map_or(0.0, |r| r.height);
-                need += keep_next_need(ctx, block, pb.col_w(), 0.0, false, false);
+                need += keep_next_need(ctx, block, pb.col_w(), 0.0, false, false, pb.uncapped_bottom() - pb.top);
             }
             if k > ri || to_end {
                 let next_start = if to_end {
@@ -5272,6 +5324,8 @@ mod tests_budget;
 mod tests_complex;
 #[cfg(test)]
 mod tests_grid;
+#[cfg(test)]
+mod tests_keep_chain;
 #[cfg(test)]
 mod tests_linear;
 #[cfg(test)]

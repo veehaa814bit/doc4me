@@ -281,7 +281,7 @@ pub fn measure_table_columns(doc: &doc4me_doc::Document, t: &Table) -> Vec<(f32,
                 show_hidden: false,
                 field_codes: false,
                 form_shading: false,
-                hide_deleted: false,
+                hide_deleted: crate::HideDeleted::default(),
                 table: text.as_ref(),
                 proofing: None,
                 // Measurement uses a fixed environment (like show_hidden/proofing above).

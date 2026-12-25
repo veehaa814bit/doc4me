@@ -22,11 +22,13 @@ mod file_dialogs;
 #[cfg(any(target_os = "windows", test))]
 mod graphics;
 mod logging;
-mod print;
 #[cfg(not(target_arch = "wasm32"))]
+mod open_with;
+mod print;
 mod print_spooler;
 mod region;
 mod screen_clip;
+mod shared_prefs;
 mod system_clipboard;
 
 use doc4me_engine::Session;
@@ -279,6 +281,9 @@ fn load_prefs(app: &mut WordApp) {
     {
         app.apply_prefs(ui);
     }
+    if let Ok(ours) = serde_json::to_value(app.prefs()) {
+        shared_prefs::loaded(ours);
+    }
 }
 
 /// Fonts the user added (#582) live in `fonts` in the settings folder: load them, and store fonts
@@ -296,24 +301,33 @@ fn load_user_fonts() {
 
 /// The saved window geometry, read before the window opens (`load_prefs` runs after).
 fn saved_window() -> Option<WindowGeometry> {
+    saved_ui()?.window?.sanitized()
+}
+
+/// The saved preferences, for what is needed before the window opens.
+fn saved_ui() -> Option<UiState> {
     if !prefs_enabled() {
         return None;
     }
-    let bytes = std::fs::read(prefs_path()?).ok()?;
-    UiState::from_json(&bytes)?.window?.sanitized()
+    UiState::from_json(&std::fs::read(prefs_path()?).ok()?)
+}
+
+/// Whether to run through X11: File › Options › Advanced decides, except that `DOC4ME_WAYLAND`
+/// always asks for Wayland. `x11`: there is an X server.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn use_x11(choice: doc4me_ui_egui::ui_commands::DisplayServer, x11: bool, force_wayland: bool) -> bool {
+    x11 && !force_wayland && choice != doc4me_ui_egui::ui_commands::DisplayServer::Wayland
 }
 
 fn save_prefs(app: &WordApp) {
     if !prefs_enabled() {
         return;
     }
-    if let Some(p) = prefs_path() {
-        if let Some(dir) = p.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        if let Ok(bytes) = serde_json::to_vec_pretty(&app.prefs()) {
-            let _ = std::fs::write(&p, bytes);
-        }
+    if let Some(p) = prefs_path()
+        && let Ok(ours) = serde_json::to_value(app.prefs())
+        && let Err(e) = shared_prefs::save(&p, ours)
+    {
+        log::warn!("settings not saved: {e}");
     }
 }
 
@@ -327,6 +341,7 @@ fn services(file_dialog: file_dialogs::Hook, ctx: &egui::Context) -> Services {
         print: Some(print::hook()),
         printers: Some(print_spooler::discover()),
         print_native: Some(print_spooler::submit()),
+        open_with: open_with::hook(ctx),
         clipboard_picture: Some(Box::new(clipboard_picture)),
         screen_clip: screen_clip::hook(ctx),
         fetch: Some(fetch::hook(ctx)),
@@ -442,7 +457,11 @@ fn main() -> eframe::Result {
     // winit has no file drag-and-drop on Wayland (only on X11), so dropping files from the file
     // manager showed a "no" cursor. Run through XWayland when it's there; DOC4ME_WAYLAND=1
     // keeps the native Wayland backend.
-    if std::env::var_os("DISPLAY").is_some() && std::env::var_os("DOC4ME_WAYLAND").is_none() {
+    if use_x11(
+        saved_ui().map(|ui| ui.display_server).unwrap_or_default(),
+        std::env::var_os("DISPLAY").is_some(),
+        std::env::var_os("DOC4ME_WAYLAND").is_some(),
+    ) {
         options.event_loop_builder = Some(Box::new(|b| {
             use winit::platform::x11::EventLoopBuilderExtX11;
             b.with_x11();
@@ -485,6 +504,10 @@ fn main() -> eframe::Result {
             {
                 app = app.with_control(rx);
                 key_file = file;
+            }
+            // Without a document, File › Home first, when the user wants it.
+            if app.ui.start_screen && files.is_empty() && !sample {
+                let _ = app.run("ui.backstage", serde_json::json!({"value": true, "page": "home"}));
             }
             for f in files {
                 if let Err(e) = app.run("file.open", serde_json::json!({"path": f})) {

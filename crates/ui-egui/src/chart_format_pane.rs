@@ -304,59 +304,49 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
     }
     let theme = app.session.doc.settings.theme_colors.clone();
     let parts = chart_parts(&chart);
-    egui::Panel::right("chart_format_pane")
-        .default_size(310.0)
-        .resizable(true)
-        .frame(
-            egui::Frame::NONE
-                .fill(crate::theme::Tokens::get(ui.ctx()).panel)
-                .inner_margin(10)
-                .stroke(egui::Stroke::new(1.0, crate::theme::Tokens::get(ui.ctx()).border)),
-        )
-        .show(ui, |ui| {
-            crate::ribbon_keys::stop(ui, crate::ribbon_keys::Region::Pane, ui.max_rect());
-            if crate::panes::header(ui, "Chart") {
-                ui.data_mut(|d| d.insert_temp(closed, selection.clone()));
+    crate::panes::dock(app, ui, "chart", "right", 310.0, |app, ui| {
+        if crate::panes::header(ui, "Chart") {
+            ui.data_mut(|d| d.insert_temp(closed, selection.clone()));
+            return;
+        }
+        let locked = doc4me_engine::cmd::objects::selection_locked(&app.session);
+        if locked {
+            ui.horizontal(|ui| {
+                ui.label(tl!("Locked: it can't be moved, resized or edited."));
+                if ui.button(tl!("Unlock")).clicked() {
+                    let _ = app.run("shape.lock", json!({"locked": false}));
+                }
+            });
+        }
+        ui.add_enabled_ui(!locked, |ui| {
+            let mut tab = ui.data(|d| d.get_temp::<usize>(egui::Id::new(TAB))).unwrap_or(0).min(3);
+            ui.horizontal_wrapped(|ui| {
+                for (i, label) in ["Chart", "Fill and Line", "Effects", "Text"].iter().enumerate() {
+                    if ui.selectable_label(tab == i, tl!(label)).clicked() {
+                        tab = i;
+                    }
+                }
+            });
+            ui.data_mut(|d| d.insert_temp(egui::Id::new(TAB), tab));
+            if tab == 0 {
+                chart_ui(app, ui, &chart);
                 return;
             }
-            let locked = doc4me_engine::cmd::objects::selection_locked(&app.session);
-            if locked {
-                ui.horizontal(|ui| {
-                    ui.label(tl!("Locked: it can't be moved, resized or edited."));
-                    if ui.button(tl!("Unlock")).clicked() {
-                        let _ = app.run("shape.lock", json!({"locked": false}));
+            let mut chosen = ui
+                .data(|d| d.get_temp::<String>(egui::Id::new(PART)))
+                .and_then(|id| doc4me_chart_format::part_from_id(&id))
+                .filter(|p| parts.iter().any(|(part, _)| p == part))
+                .unwrap_or(Part::ChartArea);
+            egui::ComboBox::from_label(tl!("Format"))
+                .selected_text(parts.iter().find(|(p, _)| *p == chosen).map(|(_, name)| name.as_str()).unwrap_or("Chart Area"))
+                .show_ui(ui, |ui| {
+                    for (part, label) in &parts {
+                        ui.selectable_value(&mut chosen, *part, label);
                     }
                 });
-            }
-            ui.add_enabled_ui(!locked, |ui| {
-                let mut tab = ui.data(|d| d.get_temp::<usize>(egui::Id::new(TAB))).unwrap_or(0).min(3);
-                ui.horizontal_wrapped(|ui| {
-                    for (i, label) in ["Chart", "Fill and Line", "Effects", "Text"].iter().enumerate() {
-                        if ui.selectable_label(tab == i, tl!(label)).clicked() {
-                            tab = i;
-                        }
-                    }
-                });
-                ui.data_mut(|d| d.insert_temp(egui::Id::new(TAB), tab));
-                if tab == 0 {
-                    chart_ui(app, ui, &chart);
-                    return;
-                }
-                let mut chosen = ui
-                    .data(|d| d.get_temp::<String>(egui::Id::new(PART)))
-                    .and_then(|id| doc4me_chart_format::part_from_id(&id))
-                    .filter(|p| parts.iter().any(|(part, _)| p == part))
-                    .unwrap_or(Part::ChartArea);
-                egui::ComboBox::from_label(tl!("Format"))
-                    .selected_text(parts.iter().find(|(p, _)| *p == chosen).map(|(_, name)| name.as_str()).unwrap_or("Chart Area"))
-                    .show_ui(ui, |ui| {
-                        for (part, label) in &parts {
-                            ui.selectable_value(&mut chosen, *part, label);
-                        }
-                    });
-                ui.data_mut(|d| d.insert_temp(egui::Id::new(PART), doc4me_chart_format::part_id(chosen)));
-                let edits = style_ui(ui, tab, chosen, chart.format.get(chosen), chart.format.rounded_corners, &theme);
-                apply(app, chosen, edits);
-            });
+            ui.data_mut(|d| d.insert_temp(egui::Id::new(PART), doc4me_chart_format::part_id(chosen)));
+            let edits = style_ui(ui, tab, chosen, chart.format.get(chosen), chart.format.rounded_corners, &theme);
+            apply(app, chosen, edits);
         });
+    });
 }

@@ -3345,3 +3345,152 @@
 	Show full Ribbon (3 rows)	Show full Ribbon (3 rows)
 	Compact Ribbon (2 rows)	Compact Ribbon (2 rows)
 	Hide Ribbon commands (1 row)	Hide Ribbon commands (1 row)
+	Open Embedded File With…	Open Embedded File With…
+	Save Embedded File As…	Save Embedded File As…
+	Save as Word Template…	Save as Word Template…
+	What do you want to do with {name}?	What do you want to do with {name}?
+	Files inside a document can come from anyone. Open only those you trust.	Files inside a document can come from anyone. Open only those you trust.
+	Open With…	Open With…
+	Save As…	Save As…
+	Embedded File	Embedded File
+	Show only the comment at the cursor	Show only the comment at the cursor
+	Moved from:	Moved from:
+	Moved to:	Moved to:
+	Add a period with double-space	Add a period with double-space
+	Set left- and first-indent with tabs and backspaces	Set left- and first-indent with tabs and backspaces
+	Correct TWo INitial CApitals	Correct TWo INitial CApitals
+	Correct accidental use of cAPS LOCK key	Correct accidental use of cAPS LOCK key
+	Keep these initial capitals:	Keep these initial capitals:
+	Automatically add words to list	Automatically add words to list
+	Automatically as you type	Automatically as you type
+	Show File › Home when Doc4Me starts	Show File › Home when Doc4Me starts
+	Dictionary file:	Dictionary file:
+	Not set: kept with the settings	Not set: kept with the settings
+	A text file with one word per line, such as CUSTOM.DIC, that other programs can share.	A text file with one word per line, such as CUSTOM.DIC, that other programs can share.
+	Adjust sentence and word spacing when pasting	Adjust sentence and word spacing when pasting
+	Scrolling and status bar	Scrolling and status bar
+	Mouse wheel speed:	Mouse wheel speed:
+	Touchpad speed:	Touchpad speed:
+	The status bar counts:	The status bar counts:
+	Linux display server (next start):	Linux display server (next start):
+	Slow	Slow
+	Fast	Fast
+	Wayland	Wayland
+	X11	X11
+	{words} characters	{words} characters
+	{selected} of {words} characters	{selected} of {words} characters
+	Right-click to move this pane	Right-click to move this pane
+	Dock on the Left	Dock on the Left
+	Dock on the Right	Dock on the Right
+	Float	Float
+	Pages per sheet	Pages per sheet
+	Scale to paper size	Scale to paper size
+	1 page per sheet	1 page per sheet
+	2 pages per sheet	2 pages per sheet
+	4 pages per sheet	4 pages per sheet
+	6 pages per sheet	6 pages per sheet
+	9 pages per sheet	9 pages per sheet
+	16 pages per sheet	16 pages per sheet
+	Booklet	Booklet
+	Booklet, right to left	Booklet, right to left
+	No scaling	No scaling
+	Cancel printing	Cancel printing
+	Printing cancelled. Nothing was sent to the printer.	Printing cancelled. Nothing was sent to the printer.
+	The printer already has this job. Cancel it in the system's print queue.	The printer already has this job. Cancel it in the system's print queue.
+	Embedded files can't be opened on this system yet. Save a copy instead.	Embedded files can't be opened on this system yet. Save a copy instead.
+	This kind of file can only be saved, not opened from the document.	This kind of file can only be saved, not opened from the document.
+	Choose an app to open the file with.	Choose an app to open the file with.
+	Couldn't show the app chooser: {error}	Couldn't show the app chooser: {error}
+	Show Ribbon	Show Ribbon
+	No built-in templates match your search.	No built-in templates match your search.
+	Personal templates	Personal templates
+	No personal templates found.	No personal templates found.
+	Some templates were omitted. Narrow the folder or remove old templates.	Some templates were omitted. Narrow the folder or remove old templates.
+	Discard…	Discard…
+	Reclaim backups…	Reclaim backups…
+	Same as Previous	Same as Previous
+	{kind} -Section {n}-	{kind} -Section {n}-
+	The page starts right after a table, so its page number can't be hidden on its own.	The page starts right after a table, so its page number can't be hidden on its own.
+	The page starts in the middle of a paragraph, so its page number can't be hidden on its own.	The page starts in the middle of a paragraph, so its page number can't be hidden on its own.
+	Series	Series
+	Solid	Solid
+	No line	No line
+	Compound type	Compound type
+	Dash type	Dash type
+	Rounded corners	Rounded corners
+	Gridlines have no effects.	Gridlines have no effects.
+	Automatic font size	Automatic font size
+	This part shows no text.	This part shows no text.
+	Reset to Automatic	Reset to Automatic
+	Chart Type	Chart Type
+	Undo 1 Action	Undo 1 Action
+	Undo {n} Actions	Undo {n} Actions
+	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes
+	Document name	Document name
+	Rename	Rename
+	Strikethrough:	Strikethrough:
+	Word files keep one border all round the characters, so there are no separate sides.	Word files keep one border all round the characters, so there are no separate sides.
+	Remove older recovery backups while keeping the most recent readable copy?	Remove older recovery backups while keeping the most recent readable copy?
+	Discard	Discard
+	Item Color	Item Color
+	Use Style Color	Use Style Color
+	Reset to Parent	Reset to Parent
+	Based on:	Based on:
+	Style for following paragraph:	Style for following paragraph:
+	Style type:	Style type:
+	Thai text like Latin text	Thai text like Latin text
+	Copy the Latin font, size, bold and italic to Thai text	Copy the Latin font, size, bold and italic to Thai text
+	Underline color:	Underline color:
+	Character spacing (pt):	Character spacing (pt):
+	Kerning for fonts (pt) and up:	Kerning for fonts (pt) and up:
+	(no tab stops)	(no tab stops)
+	Delete All	Delete All
+	Special:	Special:
+	Hanging	Hanging
+	Before (pt):	Before (pt):
+	Multiple	Multiple
+	After (pt):	After (pt):
+	Lines:	Lines:
+	Points:	Points:
+	Between paragraphs	Between paragraphs
+	Width (pt):	Width (pt):
+	Distance from text (pt):	Distance from text (pt):
+	Body text	Body text
+	Level	Level
+	Number paragraphs in this style with:	Number paragraphs in this style with:
+	(no numbering)	(no numbering)
+	New list: {sample}	New list: {sample}
+	The level is linked to this style, as Define New Multilevel List's Link level to style does.	The level is linked to this style, as Define New Multilevel List's Link level to style does.
+	Display drop caps	Display drop caps
+	Don't show this again	Don't show this again
+	Picture from File	Picture from File
+	Go to Header	Go to Header
+	Go to Footer	Go to Footer
+	Continue from Previous Section	Continue from Previous Section
+	Start at 	Start at
+	Language pack downloads require the desktop app.	Language pack downloads require the desktop app.
+	This language pack is unavailable.	This language pack is unavailable.
+	A language pack is already downloading.	A language pack is already downloading.
+	Language pack installed.	Language pack installed.
+	Editing is disabled	Editing is disabled
+	Select a picture first.	Select a picture first.
+	Exit Full Screen View	Exit Full Screen View
+	Unlock	Unlock
+	Once a day, Doc4Me asks GitHub whether a newer version has been released, then offers its download page. Only the request is sent.	Once a day, Doc4Me asks GitHub whether a newer version has been released, then offers its download page. Only the request is sent.
+	Use editing language	Use editing language
+	Local Hunspell dictionary folder	Local Hunspell dictionary folder
+	Install	Install
+	Printer settings	Printer settings
+	Native printer settings are unavailable here.	Native printer settings are unavailable here.
+	Printing goes through a PDF you can print from any viewer.	Printing goes through a PDF you can print from any viewer.
+	Submitting print job…	Submitting print job…
+	Emphasis Mark	Emphasis Mark
+	Paragraph Tools	Paragraph Tools
+	Save to Document	Save to Document
+	Locked: it can't be moved, resized or edited.	Locked: it can't be moved, resized or edited.
+	Dash	Dash
+	Select Member	Select Member
+	Member	Member
+	Corner Radius:	Corner Radius:
+	OpenDocument Text Template (*.ott)	OpenDocument Text Template (*.ott)
+	Flat OpenDocument Text (*.fodt)	Flat OpenDocument Text (*.fodt)

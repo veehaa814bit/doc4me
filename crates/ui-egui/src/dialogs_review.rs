@@ -494,6 +494,8 @@ pub struct AutoCorrectForm {
     /// Exceptions shown, and the exception being typed.
     pub show_exceptions: bool,
     pub exception: String,
+    /// A word to keep its two initial capitals.
+    pub initial_caps: String,
     /// Math AutoCorrect filter.
     pub math_filter: String,
     pub message: String,
@@ -508,6 +510,7 @@ impl AutoCorrectForm {
             to: String::new(),
             show_exceptions: false,
             exception: String::new(),
+            initial_caps: String::new(),
             math_filter: String::new(),
             message: String::new(),
         }
@@ -529,6 +532,14 @@ impl AutoCorrectForm {
             "bullets": o.bullets,
             "numbering": o.numbering,
             "borderLines": o.border_lines,
+            "twoInitialCaps": o.two_initial_caps,
+            "capsLock": o.caps_lock,
+            "boldItalic": o.bold_italic,
+            "tabIndent": o.tab_indent,
+            "headingStyles": o.heading_styles,
+            "doubleSpacePeriod": o.double_space_period,
+            "autoAddFirstLetter": o.auto_add_first_letter,
+            "autoAddInitialCaps": o.auto_add_initial_caps,
             "autoFormat": o.autoformat,
         })
     }
@@ -543,6 +554,7 @@ fn list_change(app: &mut WordApp, f: &mut AutoCorrectForm, params: Value) -> boo
             f.options.removed = now.removed;
             f.options.exceptions = now.exceptions;
             f.options.exceptions_removed = now.exceptions_removed;
+            f.options.initial_caps_exceptions = now.initial_caps_exceptions;
             f.message.clear();
             true
         }
@@ -572,10 +584,15 @@ fn autocorrect_ui(app: &mut WordApp, ui: &mut Ui, f: &mut AutoCorrectForm) -> bo
             ui.checkbox(&mut o.ordinals, tl!("Ordinals (1st) as superscript"));
             ui.checkbox(&mut o.dashes, tl!("Hyphens (--) as dashes (—)"));
             ui.checkbox(&mut o.links, tl!("Internet addresses as links"));
+            ui.checkbox(&mut o.bold_italic, tl!("*Bold* and _italic_ with real formatting"));
+            ui.checkbox(&mut o.double_space_period, tl!("Add a period with double-space"));
             heading(ui, "Apply as you type");
             ui.checkbox(&mut o.bullets, tl!("Automatic bulleted lists"));
             ui.checkbox(&mut o.numbering, tl!("Automatic numbered lists"));
             ui.checkbox(&mut o.border_lines, tl!("Border lines"));
+            ui.checkbox(&mut o.heading_styles, tl!("Built-in Heading styles"));
+            heading(ui, "Automatically as you type");
+            ui.checkbox(&mut o.tab_indent, tl!("Set left- and first-indent with tabs and backspaces"));
         }
         2 => math_tab(ui, f),
         _ => {
@@ -650,6 +667,7 @@ fn autoformat_tab(app: &mut WordApp, ui: &mut Ui, f: &mut AutoCorrectForm) -> Op
 
 fn autocorrect_tab(app: &mut WordApp, ui: &mut Ui, f: &mut AutoCorrectForm) {
     let o = &mut f.options;
+    ui.checkbox(&mut o.two_initial_caps, tl!("Correct TWo INitial CApitals"));
     ui.checkbox(&mut o.cap_sentences, tl!("Capitalize first letter of sentences"));
     ui.horizontal(|ui| {
         ui.add_space(18.0);
@@ -663,6 +681,7 @@ fn autocorrect_tab(app: &mut WordApp, ui: &mut Ui, f: &mut AutoCorrectForm) {
     let o = &mut f.options;
     ui.checkbox(&mut o.cap_cells, tl!("Capitalize first letter of table cells"));
     ui.checkbox(&mut o.cap_days, tl!("Capitalize names of days"));
+    ui.checkbox(&mut o.caps_lock, tl!("Correct accidental use of cAPS LOCK key"));
     ui.checkbox(&mut o.replace_text, tl!("Replace text as you type"));
     egui::Grid::new("ac_boxes").num_columns(2).spacing(vec2(8.0, 2.0)).show(ui, |ui| {
         ui.label(tl!("Replace:"));
@@ -744,6 +763,32 @@ fn exceptions(app: &mut WordApp, ui: &mut Ui, f: &mut AutoCorrectForm) {
                 }
             }
         });
+        ui.separator();
+        ui.label(tl!("Keep these initial capitals:"));
+        let mut remove = None;
+        ui.horizontal_wrapped(|ui| {
+            for w in &f.options.initial_caps_exceptions {
+                if ui.small_button(format!("{w} ×")).on_hover_text(tl!("Delete")).clicked() {
+                    remove = Some(w.clone());
+                }
+            }
+        });
+        if let Some(w) = remove {
+            list_change(app, f, json!({"deleteInitialCapsException": w}));
+        }
+        ui.horizontal(|ui| {
+            ui.add(crate::widgets::text_line(&mut f.initial_caps).desired_width(110.0));
+            if ui.add_enabled(!f.initial_caps.trim().is_empty(), egui::Button::new(tl!("Add")).small()).clicked() {
+                let p = json!({"addInitialCapsException": f.initial_caps});
+                if list_change(app, f, p) {
+                    f.initial_caps.clear();
+                }
+            }
+        });
+        let mut auto = f.options.auto_add_first_letter && f.options.auto_add_initial_caps;
+        if ui.checkbox(&mut auto, tl!("Automatically add words to list")).changed() {
+            (f.options.auto_add_first_letter, f.options.auto_add_initial_caps) = (auto, auto);
+        }
     });
 }
 

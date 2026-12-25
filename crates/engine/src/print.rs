@@ -2,13 +2,15 @@
 //!
 //! Doc4Me prints through a PDF (the host opens it in the system's print flow), so the settings
 //! that can be delivered are the ones that shape the PDF: the page range, odd/even pages, copies
-//! and collation. Printer choice, duplex and pages per sheet belong to the OS print dialog.
+//! collation, several pages per sheet, booklets and scaling to other paper. Printer choice and
+//! duplex belong to the OS print dialog.
 //!
 //! Page ranges and copies come from users and control channels, so they are bounded: a range
 //! text is at most [`MAX_SPEC_CHARS`] long, copies are clamped to [`MAX_COPIES`], and the
 //! resulting page list never exceeds [`MAX_PRINT_PAGES`].
 
 use doc4me_layout::DocLayout;
+pub use doc4me_pdf::imposition::{Imposition, Sheet};
 use serde_json::{Value, json};
 
 use crate::{CmdError, Session, p};
@@ -131,6 +133,75 @@ pub fn plan(v: &Value, total: usize, current: (usize, usize)) -> Result<PrintPla
     Ok(PrintPlan { pages: out, chosen, copies })
 }
 
+/// The `paper` param of a print job: the standard paper (see [`doc4me_geom::PAPER_SIZES`]) to
+/// scale every page to (Scale to paper size), or `None` to print the document's own page
+/// sizes (absent, null, `""`, `none` or `document`). Any other value is an error.
+pub fn paper(v: &Value) -> Result<Option<(&'static str, f32, f32)>, CmdError> {
+    match v.get("paper") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(name)) if name.trim().is_empty() || ["none", "document"].contains(&name.trim().to_ascii_lowercase().as_str()) => Ok(None),
+        Some(Value::String(name)) => doc4me_geom::paper_by_name(name).map(Some).ok_or_else(|| {
+            let names: Vec<&str> = doc4me_geom::PAPER_SIZES.iter().map(|(n, _, _)| *n).collect();
+            CmdError::Params(format!("unknown paper `{}`; use none or one of {}", name.chars().take(40).collect::<String>(), names.join(", ")))
+        }),
+        Some(_) => Err(CmdError::Params("paper must be a paper size name or none".into())),
+    }
+}
+
+/// Physical output dimensions from a system queue's form or a standard document paper.
+fn paper_size(v: &Value) -> Result<Option<(f32, f32)>, CmdError> {
+    if let Some(Value::Array(size)) = v.get("paper") {
+        let invalid = || CmdError::Params("paper must be [width, height] in points, both from 1 to 14400".into());
+        let side = |value: &Value| value.as_f64().filter(|n| (1.0..=14_400.0).contains(n)).map(|n| n as f32).ok_or_else(invalid);
+        return match size.as_slice() {
+            [width, height] => Ok(Some((side(width)?, side(height)?))),
+            _ => Err(invalid()),
+        };
+    }
+    Ok(paper(v)?.map(|(_, width, height)| (width, height)))
+}
+
+/// Validate the physical sheet layout without touching document page setup.
+pub fn imposition(v: &Value) -> Result<doc4me_pdf::imposition::Imposition, CmdError> {
+    match v.get("pagesPerSheet") {
+        None => Ok(Imposition::Single),
+        Some(Value::Number(n)) => match n.as_u64() {
+            Some(1) => Ok(Imposition::Single),
+            Some(n @ (2 | 4 | 6 | 9 | 16)) => Ok(Imposition::NUp(n as u8)),
+            _ => Err(CmdError::Params("pagesPerSheet must be 1, 2, 4, 6, 9, 16, booklet or bookletReverse".into())),
+        },
+        Some(Value::String(s)) if s == "booklet" || s == "bookletReverse" => Ok(Imposition::Booklet { reverse: s == "bookletReverse" }),
+        _ => Err(CmdError::Params("pagesPerSheet must be 1, 2, 4, 6, 9, 16, booklet or bookletReverse".into())),
+    }
+}
+
+/// Resolve physical paper orientation for imposed jobs; ordinary export keeps its existing policy.
+fn imposed_paper(v: &Value, lay: &DocLayout, pages: &[usize]) -> Result<Option<(f32, f32)>, CmdError> {
+    let paper = paper_size(v)?;
+    if imposition(v)? == Imposition::Single {
+        return Ok(paper);
+    }
+    let own = pages.first().and_then(|p| lay.pages.get(*p)).map(|p| (p.w - p.markup, p.h));
+    let Some((w, h)) = paper.or(own) else { return Ok(paper) };
+    match v.get("orientation").and_then(Value::as_str).unwrap_or("auto") {
+        "auto" => Ok(paper),
+        "portrait" => Ok(Some((w.min(h), w.max(h)))),
+        "landscape" => Ok(Some((w.max(h), w.min(h)))),
+        _ => Err(CmdError::Params("orientation must be auto, portrait or landscape".into())),
+    }
+}
+
+/// Plan physical sheet sides for one copy, using the same selection and geometry as printing.
+pub fn sheets(v: &Value, lay: &DocLayout, current: (usize, usize)) -> Result<Vec<doc4me_pdf::imposition::Sheet>, CmdError> {
+    if !v.is_object() {
+        return Err(CmdError::Params("print settings must be an object".into()));
+    }
+    let mut single = v.clone();
+    single["copies"] = json!(1);
+    let pages = plan(&single, lay.pages.len(), current)?.pages;
+    imposition(v)?.sheets(lay, &pages, imposed_paper(v, lay, &pages)?).map_err(|e| CmdError::Failed(e.to_string()))
+}
+
 impl Session {
     /// The pages the caret (or selection) is on, in the output layout: (first, last).
     pub fn current_pages(&self, lay: &DocLayout) -> (usize, usize) {
@@ -153,12 +224,31 @@ impl Session {
     }
 
     fn print_pdf_with_links(&self, v: &Value, include_links: bool) -> Result<(Vec<u8>, PrintPlan), CmdError> {
+        if !v.is_object() {
+            return Err(CmdError::Params("print settings must be an object".into()));
+        }
         // Print Markup (File › Print) decides whether tracked changes and comments print.
         let markup = crate::cmd::file::export_options(self, v);
         let lay = self.export_layout_with(markup.markup);
         let plan = plan(v, lay.pages.len(), self.current_pages(&lay))?;
+        // Pages per sheet and Scale to paper size plan one copy, then repeat its sheets.
+        let mut mode = imposition(v)?;
+        let mut single = v.clone();
+        single["copies"] = json!(1);
+        let one_copy = self::plan(&single, lay.pages.len(), self.current_pages(&lay))?.pages;
+        let paper = imposed_paper(v, &lay, &one_copy)?;
+        // A Book fold document stays a booklet when it is scaled to other paper.
+        if paper.is_some() && mode == Imposition::Single && self.doc.settings.book_fold {
+            mode = Imposition::Booklet { reverse: false };
+        }
+        let physical = mode != Imposition::Single || paper.is_some();
         let opts = doc4me_pdf::PdfOptions {
-            pages: Some(plan.pages.clone()),
+            pages: Some(if physical { one_copy } else { plan.pages.clone() }),
+            imposition: mode,
+            paper,
+            sheet_copies: plan.copies,
+            sheet_collate: p::bool(v, "collate").unwrap_or(true),
+            compress: p::bool(v, "compress").unwrap_or(true),
             // Repeated pages would repeat the structure tree's entries too.
             tagged: plan.copies <= 1,
             include_markup: markup.markup,
@@ -232,6 +322,40 @@ mod tests {
         assert!(r, "printPdf needs a path");
     }
 
+    /// Scale to paper size: the PDF goes on the chosen paper; the document keeps its size.
+    #[test]
+    fn print_pdf_scales_to_the_chosen_paper() {
+        // Page dictionaries are written uncompressed: `/MediaBox[0 0 w h]`.
+        let media = |bytes: &[u8]| {
+            let raw = String::from_utf8_lossy(bytes).into_owned();
+            raw.split("/MediaBox[")
+                .skip(1)
+                .filter_map(|r| r.split(']').next())
+                .map(|r| r.split_whitespace().filter_map(|n| n.parse::<f32>().ok()).collect::<Vec<_>>())
+                .map(|n| (n[2].round(), n[3].round()))
+                .collect::<Vec<_>>()
+        };
+        let s = Session::new(crate::sample::sample_document());
+        let (w, h) = (s.doc.last_section.page_w, s.doc.last_section.page_h);
+        let rev = s.rev();
+        let (own, _) = s.print_pdf(&json!({"range": "current"})).unwrap();
+        assert_eq!(media(&own), vec![(w.round(), h.round())]);
+        for (name, want) in [("A4", (595.0, 842.0)), ("letter", (612.0, 792.0)), ("Legal", (612.0, 1008.0))] {
+            let (bytes, _) = s.print_pdf(&json!({"range": "current", "paper": name})).unwrap();
+            assert_eq!(media(&bytes), vec![want], "{name}");
+        }
+        let (custom, _) = s.print_pdf(&json!({"range": "current", "paper": [421.0, 639.0]})).unwrap();
+        assert_eq!(media(&custom), vec![(421.0, 639.0)]);
+        for none in [json!(null), json!(""), json!("none"), json!("Document")] {
+            let (bytes, _) = s.print_pdf(&json!({"range": "current", "paper": none})).unwrap();
+            assert_eq!(media(&bytes), media(&own));
+        }
+        for bad in [json!("Quarto"), json!(5), json!({"w": 1}), json!("x".repeat(10_000)), json!([421.0]), json!([0, 639]), json!([421, 14401])] {
+            assert!(s.print_pdf(&json!({"paper": bad})).is_err(), "{bad}");
+        }
+        assert_eq!((s.doc.last_section.page_w, s.doc.last_section.page_h, s.rev()), (w, h, rev), "the document is unchanged");
+    }
+
     /// `file.printPdf` writes only inside the automation write root when there is one (#769).
     #[cfg(not(target_arch = "wasm32"))]
     #[test]
@@ -257,5 +381,33 @@ mod tests {
         s.run("file.printPdf", &json!({"path": outside})).unwrap();
         assert!(base.join("outside/job.pdf").is_file());
         let _ = std::fs::remove_dir_all(&base);
+    }
+}
+
+#[cfg(test)]
+mod imposition_tests {
+    use super::*;
+    /// Sheet printing leaves document bytes, dirty state, selection and undo history untouched.
+    #[test]
+    fn print_imposition_is_pure_and_rejects_hostile_modes() {
+        let s = Session::new(doc4me_doc::Document::from_text("one\u{c}two\u{c}three\u{c}four\u{c}five"));
+        let before = (s.rev(), s.dirty, s.sel.clone(), serde_json::to_value(&s.doc).unwrap());
+        for (mode, sides) in
+            [(json!(2), 3), (json!(4), 2), (json!(6), 1), (json!(9), 1), (json!(16), 1), (json!("booklet"), 4), (json!("bookletReverse"), 4)]
+        {
+            let params = json!({"pagesPerSheet":mode, "copies":2});
+            let lay = s.export_layout();
+            assert_eq!(sheets(&params, &lay, s.current_pages(&lay)).unwrap().len(), sides);
+            let (bytes, plan) = s.print_pdf(&params).unwrap();
+            assert_eq!(plan.copies, 2);
+            assert_eq!(String::from_utf8_lossy(&bytes).matches("/MediaBox[").count(), sides * 2);
+        }
+        for bad in [json!(0), json!(3), json!(-1), json!(1.5), json!(true), json!(null), json!({}), json!("2"), json!("x".repeat(10000))] {
+            assert!(s.print_pdf(&json!({"pagesPerSheet":bad})).is_err());
+        }
+        for params in [json!(null), json!([]), json!(false)] {
+            assert!(s.print_pdf(&params).is_err());
+        }
+        assert_eq!((s.rev(), s.dirty, s.sel.clone(), serde_json::to_value(&s.doc).unwrap()), before);
     }
 }

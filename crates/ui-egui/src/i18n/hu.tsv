@@ -3347,3 +3347,152 @@ spacing	Normal	Normál
 	Show full Ribbon (3 rows)	Show full Ribbon (3 rows)
 	Compact Ribbon (2 rows)	Compact Ribbon (2 rows)
 	Hide Ribbon commands (1 row)	Hide Ribbon commands (1 row)
+	Open Embedded File With…	Beágyazott fájl megnyitása ezzel…
+	Save Embedded File As…	Beágyazott fájl mentése másként…
+	Save as Word Template…	Mentés Word-sablonként…
+	What do you want to do with {name}?	Mit szeretne tenni ezzel: {name}?
+	Files inside a document can come from anyone. Open only those you trust.	A dokumentumban lévő fájlok bárkitől származhatnak. Csak azt nyissa meg, amelyben megbízik.
+	Open With…	Megnyitás ezzel…
+	Save As…	Mentés másként…
+	Embedded File	Beágyazott fájl
+	Show only the comment at the cursor	Csak a kurzornál lévő megjegyzés látszik
+	Moved from:	Áthelyezve innen:
+	Moved to:	Áthelyezve ide:
+	Add a period with double-space	Pont beszúrása dupla szóközzel
+	Set left- and first-indent with tabs and backspaces	Bal és első sori behúzás tabulátorral és visszatörléssel
+	Correct TWo INitial CApitals	KÉt KEzdő NAgybetű javítása
+	Correct accidental use of cAPS LOCK key	A véletlenül bekapcsolt cAPS LOCK javítása
+	Keep these initial capitals:	Ezek a kezdő nagybetűk maradnak:
+	Automatically add words to list	Szavak automatikus felvétele a listára
+	Automatically as you type	Automatikusan beírás közben
+	Show File › Home when Doc4Me starts	Fájl › Kezdőlap megjelenítése a Doc4Me indításakor
+	Dictionary file:	Szótárfájl:
+	Not set: kept with the settings	Nincs megadva: a beállításokkal együtt tárolva
+	A text file with one word per line, such as CUSTOM.DIC, that other programs can share.	Soronként egy szót tartalmazó szövegfájl, például CUSTOM.DIC, amelyet más programok is használhatnak.
+	Adjust sentence and word spacing when pasting	Mondat- és szóköz igazítása beillesztéskor
+	Scrolling and status bar	Görgetés és állapotsor
+	Mouse wheel speed:	Egérgörgő sebessége:
+	Touchpad speed:	Érintőpad sebessége:
+	The status bar counts:	Az állapotsor ezt számolja:
+	Linux display server (next start):	Linux megjelenítő kiszolgáló (a következő indítástól):
+	Slow	Lassú
+	Fast	Gyors
+	Wayland	Wayland
+	X11	X11
+	{words} characters	{words} karakter
+	{selected} of {words} characters	{selected} / {words} karakter
+	Right-click to move this pane	Kattintson a jobb gombbal az ablaktábla áthelyezéséhez
+	Dock on the Left	Rögzítés balra
+	Dock on the Right	Rögzítés jobbra
+	Float	Lebegő
+	Pages per sheet	Oldal laponként
+	Scale to paper size	Méretezés papírmérethez
+	1 page per sheet	1 oldal laponként
+	2 pages per sheet	2 oldal laponként
+	4 pages per sheet	4 oldal laponként
+	6 pages per sheet	6 oldal laponként
+	9 pages per sheet	9 oldal laponként
+	16 pages per sheet	16 oldal laponként
+	Booklet	Füzet
+	Booklet, right to left	Füzet, jobbról balra
+	No scaling	Nincs méretezés
+	Cancel printing	Nyomtatás megszakítása
+	Printing cancelled. Nothing was sent to the printer.	A nyomtatás megszakítva. A nyomtató nem kapott semmit.
+	The printer already has this job. Cancel it in the system's print queue.	A nyomtató már megkapta ezt a feladatot. Szakítsa meg a rendszer nyomtatási sorában.
+	Embedded files can't be opened on this system yet. Save a copy instead.	Ezen a rendszeren még nem nyithatók meg a beágyazott fájlok. Mentsen inkább másolatot.
+	This kind of file can only be saved, not opened from the document.	Ez a fájltípus csak menthető, a dokumentumból nem nyitható meg.
+	Choose an app to open the file with.	Válasszon alkalmazást a fájl megnyitásához.
+	Couldn't show the app chooser: {error}	Nem jeleníthető meg az alkalmazásválasztó: {error}
+	Show Ribbon	Menüszalag megjelenítése
+	No built-in templates match your search.	No built-in templates match your search.
+	Personal templates	Personal templates
+	No personal templates found.	No personal templates found.
+	Some templates were omitted. Narrow the folder or remove old templates.	Some templates were omitted. Narrow the folder or remove old templates.
+	Discard…	Discard…
+	Reclaim backups…	Reclaim backups…
+	Same as Previous	Same as Previous
+	{kind} -Section {n}-	{kind} -Section {n}-
+	The page starts right after a table, so its page number can't be hidden on its own.	The page starts right after a table, so its page number can't be hidden on its own.
+	The page starts in the middle of a paragraph, so its page number can't be hidden on its own.	The page starts in the middle of a paragraph, so its page number can't be hidden on its own.
+	Series	Series
+	Solid	Solid
+	No line	No line
+	Compound type	Compound type
+	Dash type	Dash type
+	Rounded corners	Rounded corners
+	Gridlines have no effects.	Gridlines have no effects.
+	Automatic font size	Automatic font size
+	This part shows no text.	This part shows no text.
+	Reset to Automatic	Reset to Automatic
+	Chart Type	Chart Type
+	Undo 1 Action	Undo 1 Action
+	Undo {n} Actions	Undo {n} Actions
+	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes
+	Document name	Document name
+	Rename	Rename
+	Strikethrough:	Strikethrough:
+	Word files keep one border all round the characters, so there are no separate sides.	Word files keep one border all round the characters, so there are no separate sides.
+	Remove older recovery backups while keeping the most recent readable copy?	Remove older recovery backups while keeping the most recent readable copy?
+	Discard	Discard
+	Item Color	Item Color
+	Use Style Color	Use Style Color
+	Reset to Parent	Reset to Parent
+	Based on:	Based on:
+	Style for following paragraph:	Style for following paragraph:
+	Style type:	Style type:
+	Thai text like Latin text	Thai text like Latin text
+	Copy the Latin font, size, bold and italic to Thai text	Copy the Latin font, size, bold and italic to Thai text
+	Underline color:	Underline color:
+	Character spacing (pt):	Character spacing (pt):
+	Kerning for fonts (pt) and up:	Kerning for fonts (pt) and up:
+	(no tab stops)	(no tab stops)
+	Delete All	Delete All
+	Special:	Special:
+	Hanging	Hanging
+	Before (pt):	Before (pt):
+	Multiple	Multiple
+	After (pt):	After (pt):
+	Lines:	Lines:
+	Points:	Points:
+	Between paragraphs	Between paragraphs
+	Width (pt):	Width (pt):
+	Distance from text (pt):	Distance from text (pt):
+	Body text	Body text
+	Level	Level
+	Number paragraphs in this style with:	Number paragraphs in this style with:
+	(no numbering)	(no numbering)
+	New list: {sample}	New list: {sample}
+	The level is linked to this style, as Define New Multilevel List's Link level to style does.	The level is linked to this style, as Define New Multilevel List's Link level to style does.
+	Display drop caps	Display drop caps
+	Don't show this again	Don't show this again
+	Picture from File	Picture from File
+	Go to Header	Go to Header
+	Go to Footer	Go to Footer
+	Continue from Previous Section	Continue from Previous Section
+	Start at 	Start at
+	Language pack downloads require the desktop app.	Language pack downloads require the desktop app.
+	This language pack is unavailable.	This language pack is unavailable.
+	A language pack is already downloading.	A language pack is already downloading.
+	Language pack installed.	Language pack installed.
+	Editing is disabled	Editing is disabled
+	Select a picture first.	Select a picture first.
+	Exit Full Screen View	Exit Full Screen View
+	Unlock	Unlock
+	Once a day, Doc4Me asks GitHub whether a newer version has been released, then offers its download page. Only the request is sent.	Once a day, Doc4Me asks GitHub whether a newer version has been released, then offers its download page. Only the request is sent.
+	Use editing language	Use editing language
+	Local Hunspell dictionary folder	Local Hunspell dictionary folder
+	Install	Install
+	Printer settings	Printer settings
+	Native printer settings are unavailable here.	Native printer settings are unavailable here.
+	Printing goes through a PDF you can print from any viewer.	Printing goes through a PDF you can print from any viewer.
+	Submitting print job…	Submitting print job…
+	Emphasis Mark	Emphasis Mark
+	Paragraph Tools	Paragraph Tools
+	Save to Document	Save to Document
+	Locked: it can't be moved, resized or edited.	Locked: it can't be moved, resized or edited.
+	Dash	Dash
+	Select Member	Select Member
+	Member	Member
+	Corner Radius:	Corner Radius:
+	OpenDocument Text Template (*.ott)	OpenDocument-szövegsablon (*.ott)
+	Flat OpenDocument Text (*.fodt)	OpenDocument-szöveg egyetlen XML-fájlban (*.fodt)

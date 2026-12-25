@@ -2,6 +2,27 @@
 
 ## [Unreleased]
 
+- OpenDocument text files can be saved and opened with a password. Added `.ott` templates and flat `.fodt` files.
+- Older password-protected `.doc` files open with their password, and their title, author and dates are read. `.xls` workbooks work as mail merge recipient lists.
+- Print several pages per sheet or a booklet, choose the paper to scale to, and cancel a job before it reaches the printer.
+- AutoCorrect fixes two initial capitals and accidental Caps Lock, and turns a double space into a period. Each has its own switch.
+- Task panes can be docked on either side or left floating. Focus hides the Ribbon until you ask for it.
+- Options now set wheel and touchpad speed, what the status bar counts, whether Doc4Me starts on File › Home, and the display server on Linux.
+- Embedded files can be opened with an app you choose on Linux and Windows. Programs and files with macros can only be saved.
+- Pasting adjusts the spaces around words and sentences, as Word does. Turn it off in File › Options › Advanced.
+- Text files and recipient lists in older encodings, including Thai windows-874, are detected.
+- Quick Parts and AutoText saved in a document are now stored as a Word glossary, and the ones in files from Word are listed. Earlier Doc4Me builds do not see entries saved this way.
+- Removing a language pack also deletes the files Doc4Me downloaded for it.
+- Your dictionary can live in a text file shared with other programs.
+- Compare keeps fields live, so they can still be updated, and keeps pictures that sit beside edited text.
+- Paragraphs set to keep with next move to the next page together when they fit on one page, however many there are. Longer runs break at the bottom of the page. Some documents may paginate differently.
+- Ctrl+Enter (Cmd+Enter on macOS) sends a comment reply. Enter starts a new line.
+- When several copies of Doc4Me run at once, closing one no longer overwrites the settings and recent files of the others.
+- Going into an existing header or footer no longer marks the document as changed.
+- Shape gradients, dashes and line caps are kept in DOCX files.
+- On network folders that refuse to replace a file, saving moves the previous version aside first and puts it back if the save fails.
+- Script commands accept the options that WordCraft's do. Existing scripts keep their defaults, except paste spacing, and except that saving a password-protected document in a format without passwords is now refused unless you write a copy.
+- Not yet tested on real devices: Open With on Windows and Linux desktops, Wayland, network shares, and cancelling on a physical printer.
 - The Ribbon highlighter can color successive text selections and exits with Escape. Highlight commands reuse the last chosen color. HTML imports preserve highlights and background shading separately.
 - Added columns for selected text and relative page navigation. Text-to-table conversion supports paragraph and custom character separators, column count, and AutoFit. You can also convert selected table rows back to text and merge cells before splitting them into rows or columns.
 - Strict PDF reports count omitted images beyond the display limit, distinguish unsupported picture formats, and flag image and glyph truncation separately.

@@ -3354,3 +3354,152 @@ spacing	Normal	ปกติ
 	Show full Ribbon (3 rows)	Show full Ribbon (3 rows)
 	Compact Ribbon (2 rows)	Compact Ribbon (2 rows)
 	Hide Ribbon commands (1 row)	Hide Ribbon commands (1 row)
+	Open Embedded File With…	เปิดไฟล์ที่ฝังด้วย…
+	Save Embedded File As…	บันทึกไฟล์ที่ฝังเป็น…
+	Save as Word Template…	บันทึกเป็นเทมเพลต Word…
+	What do you want to do with {name}?	ต้องการทำอะไรกับ {name}
+	Files inside a document can come from anyone. Open only those you trust.	ไฟล์ในเอกสารอาจมาจากใครก็ได้ เปิดเฉพาะไฟล์ที่เชื่อถือ
+	Open With…	เปิดด้วย…
+	Save As…	บันทึกเป็น…
+	Embedded File	ไฟล์ที่ฝัง
+	Show only the comment at the cursor	แสดงเฉพาะข้อคิดเห็นที่เคอร์เซอร์
+	Moved from:	ย้ายจาก:
+	Moved to:	ย้ายไป:
+	Add a period with double-space	เคาะวรรคสองครั้งเพื่อใส่จุด
+	Set left- and first-indent with tabs and backspaces	ตั้งระยะเยื้องซ้ายและบรรทัดแรกด้วย Tab และ Backspace
+	Correct TWo INitial CApitals	แก้ตัวพิมพ์ใหญ่สองตัวแรก (TWo INitial CApitals)
+	Correct accidental use of cAPS LOCK key	แก้เมื่อเผลอเปิดปุ่ม cAPS LOCK
+	Keep these initial capitals:	คงตัวพิมพ์ใหญ่ของคำเหล่านี้:
+	Automatically add words to list	เพิ่มคำลงรายการอัตโนมัติ
+	Automatically as you type	อัตโนมัติขณะพิมพ์
+	Show File › Home when Doc4Me starts	แสดง ไฟล์ › หน้าแรก เมื่อเปิด Doc4Me
+	Dictionary file:	ไฟล์พจนานุกรม:
+	Not set: kept with the settings	ยังไม่กำหนด: เก็บรวมกับการตั้งค่า
+	A text file with one word per line, such as CUSTOM.DIC, that other programs can share.	ไฟล์ข้อความบรรทัดละหนึ่งคำ เช่น CUSTOM.DIC ที่ใช้ร่วมกับโปรแกรมอื่นได้
+	Adjust sentence and word spacing when pasting	ปรับระยะห่างประโยคและคำเมื่อวาง
+	Scrolling and status bar	การเลื่อนและแถบสถานะ
+	Mouse wheel speed:	ความเร็วล้อเมาส์:
+	Touchpad speed:	ความเร็วทัชแพด:
+	The status bar counts:	แถบสถานะนับ:
+	Linux display server (next start):	เซิร์ฟเวอร์แสดงผล Linux (มีผลเมื่อเปิดครั้งถัดไป):
+	Slow	ช้า
+	Fast	เร็ว
+	Wayland	Wayland
+	X11	X11
+	{words} characters	{words} อักขระ
+	{selected} of {words} characters	{selected} จาก {words} อักขระ
+	Right-click to move this pane	คลิกขวาเพื่อย้ายบานหน้าต่างนี้
+	Dock on the Left	ตรึงไว้ด้านซ้าย
+	Dock on the Right	ตรึงไว้ด้านขวา
+	Float	ลอย
+	Pages per sheet	หน้าต่อแผ่น
+	Scale to paper size	ปรับขนาดตามกระดาษ
+	1 page per sheet	1 หน้าต่อแผ่น
+	2 pages per sheet	2 หน้าต่อแผ่น
+	4 pages per sheet	4 หน้าต่อแผ่น
+	6 pages per sheet	6 หน้าต่อแผ่น
+	9 pages per sheet	9 หน้าต่อแผ่น
+	16 pages per sheet	16 หน้าต่อแผ่น
+	Booklet	สมุดเล่มเล็ก
+	Booklet, right to left	สมุดเล่มเล็ก เปิดจากขวาไปซ้าย
+	No scaling	ไม่ปรับขนาด
+	Cancel printing	ยกเลิกการพิมพ์
+	Printing cancelled. Nothing was sent to the printer.	ยกเลิกการพิมพ์แล้ว ไม่ได้ส่งอะไรไปที่เครื่องพิมพ์
+	The printer already has this job. Cancel it in the system's print queue.	เครื่องพิมพ์ได้รับงานนี้แล้ว ให้ยกเลิกที่คิวพิมพ์ของระบบ
+	Embedded files can't be opened on this system yet. Save a copy instead.	ระบบนี้ยังเปิดไฟล์ที่ฝังไม่ได้ ให้บันทึกสำเนาแทน
+	This kind of file can only be saved, not opened from the document.	ไฟล์ชนิดนี้บันทึกได้อย่างเดียว เปิดจากเอกสารไม่ได้
+	Choose an app to open the file with.	เลือกแอปที่จะใช้เปิดไฟล์
+	Couldn't show the app chooser: {error}	แสดงหน้าต่างเลือกแอปไม่ได้: {error}
+	Show Ribbon	แสดง Ribbon
+	No built-in templates match your search.	ไม่มีเทมเพลตในตัวที่ตรงกับการค้นหา
+	Personal templates	เทมเพลตส่วนตัว
+	No personal templates found.	ไม่พบเทมเพลตส่วนตัว
+	Some templates were omitted. Narrow the folder or remove old templates.	บางเทมเพลตไม่ได้แสดง ให้เลือกโฟลเดอร์ที่เล็กลงหรือลบเทมเพลตเก่า
+	Discard…	ละทิ้ง…
+	Reclaim backups…	ล้างรุ่นสำรองเก่า…
+	Same as Previous	เหมือนส่วนก่อนหน้า
+	{kind} -Section {n}-	{kind} -ส่วนที่ {n}-
+	The page starts right after a table, so its page number can't be hidden on its own.	หน้านี้เริ่มต่อจากตารางทันที จึงซ่อนเลขหน้าเฉพาะหน้านี้ไม่ได้
+	The page starts in the middle of a paragraph, so its page number can't be hidden on its own.	หน้านี้เริ่มกลางย่อหน้า จึงซ่อนเลขหน้าเฉพาะหน้านี้ไม่ได้
+	Series	ชุดข้อมูล
+	Solid	เส้นทึบ
+	No line	ไม่มีเส้น
+	Compound type	ชนิดเส้นประกอบ
+	Dash type	ชนิดเส้นประ
+	Rounded corners	มุมมน
+	Gridlines have no effects.	เส้นตารางไม่มีเอฟเฟกต์
+	Automatic font size	ขนาดตัวอักษรอัตโนมัติ
+	This part shows no text.	ส่วนนี้ไม่แสดงข้อความ
+	Reset to Automatic	คืนค่าเป็นอัตโนมัติ
+	Chart Type	ชนิดแผนภูมิ
+	Undo 1 Action	เลิกทำ 1 การกระทำ
+	Undo {n} Actions	เลิกทำ {n} การกระทำ
+	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes	ครอบตัดบนหน้าใช้ได้กับภาพที่ไม่หมุน: ตั้งการหมุนเป็น 0° ก่อน หรือใช้ช่องครอบตัด
+	Document name	ชื่อเอกสาร
+	Rename	เปลี่ยนชื่อ
+	Strikethrough:	ขีดทับ:
+	Word files keep one border all round the characters, so there are no separate sides.	ไฟล์ Word เก็บเส้นขอบอักขระเป็นเส้นเดียวรอบด้าน จึงไม่มีด้านแยกกัน
+	Remove older recovery backups while keeping the most recent readable copy?	ลบรุ่นสำรองกู้คืนที่เก่ากว่า โดยเก็บสำเนาล่าสุดที่อ่านได้ไว้หรือไม่
+	Discard	ละทิ้ง
+	Item Color	สีของรายการ
+	Use Style Color	ใช้สีของสไตล์
+	Reset to Parent	คืนค่าตามสไตล์แม่
+	Based on:	อ้างอิงจาก:
+	Style for following paragraph:	สไตล์ของย่อหน้าถัดไป:
+	Style type:	ชนิดสไตล์:
+	Thai text like Latin text	ข้อความไทยเหมือนข้อความละติน
+	Copy the Latin font, size, bold and italic to Thai text	คัดลอกฟอนต์ ขนาด ตัวหนา และตัวเอียงของละตินไปยังข้อความไทย
+	Underline color:	สีขีดเส้นใต้:
+	Character spacing (pt):	ระยะห่างอักขระ (pt):
+	Kerning for fonts (pt) and up:	จัดช่องไฟฟอนต์ขนาด (pt) ขึ้นไป:
+	(no tab stops)	(ไม่มีแท็บหยุด)
+	Delete All	ลบทั้งหมด
+	Special:	พิเศษ:
+	Hanging	ลอยบรรทัดแรก
+	Before (pt):	ก่อน (pt):
+	Multiple	หลายเท่า
+	After (pt):	หลัง (pt):
+	Lines:	บรรทัด:
+	Points:	พอยต์:
+	Between paragraphs	ระหว่างย่อหน้า
+	Width (pt):	ความกว้าง (pt):
+	Distance from text (pt):	ระยะห่างจากข้อความ (pt):
+	Body text	เนื้อความ
+	Level	ระดับ
+	Number paragraphs in this style with:	ใส่เลขย่อหน้าของสไตล์นี้ด้วย:
+	(no numbering)	(ไม่มีลำดับเลข)
+	New list: {sample}	รายการใหม่: {sample}
+	The level is linked to this style, as Define New Multilevel List's Link level to style does.	ระดับนี้ลิงก์กับสไตล์นี้ เหมือนตัวเลือกลิงก์ระดับกับสไตล์ในหน้าต่างกำหนดรายการหลายระดับใหม่
+	Display drop caps	แสดงตัวขึ้นต้นขนาดใหญ่
+	Don't show this again	ไม่ต้องแสดงอีก
+	Picture from File	รูปภาพจากไฟล์
+	Go to Header	ไปที่หัวกระดาษ
+	Go to Footer	ไปที่ท้ายกระดาษ
+	Continue from Previous Section	ต่อจากส่วนก่อนหน้า
+	Start at 	เริ่มที่
+	Language pack downloads require the desktop app.	การดาวน์โหลดชุดภาษาต้องใช้แอปเดสก์ท็อป
+	This language pack is unavailable.	ชุดภาษานี้ใช้ไม่ได้
+	A language pack is already downloading.	กำลังดาวน์โหลดชุดภาษาอยู่แล้ว
+	Language pack installed.	ติดตั้งชุดภาษาแล้ว
+	Editing is disabled	ปิดการแก้ไขอยู่
+	Select a picture first.	เลือกรูปภาพก่อน
+	Exit Full Screen View	ออกจากมุมมองเต็มจอ
+	Unlock	ปลดล็อก
+	Once a day, Doc4Me asks GitHub whether a newer version has been released, then offers its download page. Only the request is sent.	วันละครั้ง Doc4Me จะถาม GitHub ว่ามีรุ่นใหม่หรือไม่ แล้วเสนอหน้าดาวน์โหลด ส่งเฉพาะคำขอเท่านั้น
+	Use editing language	ใช้ภาษาที่แก้ไข
+	Local Hunspell dictionary folder	โฟลเดอร์พจนานุกรม Hunspell ในเครื่อง
+	Install	ติดตั้ง
+	Printer settings	การตั้งค่าเครื่องพิมพ์
+	Native printer settings are unavailable here.	ที่นี่ใช้การตั้งค่าเครื่องพิมพ์ของระบบไม่ได้
+	Printing goes through a PDF you can print from any viewer.	การพิมพ์ทำผ่าน PDF ซึ่งพิมพ์จากโปรแกรมดูใดก็ได้
+	Submitting print job…	กำลังส่งงานพิมพ์…
+	Emphasis Mark	เครื่องหมายเน้น
+	Paragraph Tools	เครื่องมือย่อหน้า
+	Save to Document	บันทึกลงเอกสาร
+	Locked: it can't be moved, resized or edited.	ล็อกอยู่: ย้าย ปรับขนาด หรือแก้ไขไม่ได้
+	Dash	เส้นประ
+	Select Member	เลือกสมาชิก
+	Member	สมาชิก
+	Corner Radius:	รัศมีมุม:
+	OpenDocument Text Template (*.ott)	เทมเพลตข้อความ OpenDocument (*.ott)
+	Flat OpenDocument Text (*.fodt)	ข้อความ OpenDocument แบบไฟล์ XML เดียว (*.fodt)

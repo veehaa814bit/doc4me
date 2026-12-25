@@ -205,8 +205,7 @@ pub fn paint(app: &WordApp, painter: &egui::Painter, t: &Tokens, layout: &DocLay
     if let Some(d) = &app.canvas.table_resize {
         let tg = &d.target;
         let plan = d.plan(painter.ctx());
-        let (left, top) = (tg.left() + plan.indent_by.unwrap_or(0.0), tg.top());
-        let right = plan.widths.as_ref().map_or(tg.right(), |w| left + w.iter().sum::<f32>());
+        let ((left, right), top) = (tg.planned_edges(&plan), tg.top());
         let bottom = top + tg.rows.iter().map(|r| plan.heights.iter().find(|(i, _)| *i == r.row).map_or(r.bottom - r.top, |(_, h)| *h)).sum::<f32>();
         let line = |a: Option<Pos2>, b: Option<Pos2>| {
             if let (Some(a), Some(b)) = (a, b) {

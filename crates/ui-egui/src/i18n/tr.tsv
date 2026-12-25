@@ -3373,3 +3373,152 @@ spacing	Normal	Normal
 	Show full Ribbon (3 rows)	Show full Ribbon (3 rows)
 	Compact Ribbon (2 rows)	Compact Ribbon (2 rows)
 	Hide Ribbon commands (1 row)	Hide Ribbon commands (1 row)
+	Open Embedded File With…	Gömülü Dosyayı Birlikte Aç…
+	Save Embedded File As…	Gömülü Dosyayı Farklı Kaydet…
+	Save as Word Template…	Word Şablonu Olarak Kaydet…
+	What do you want to do with {name}?	{name} ile ne yapmak istiyorsunuz?
+	Files inside a document can come from anyone. Open only those you trust.	Belgedeki dosyalar herhangi birinden gelebilir. Yalnızca güvendiklerinizi açın.
+	Open With…	Birlikte Aç…
+	Save As…	Farklı Kaydet…
+	Embedded File	Gömülü Dosya
+	Show only the comment at the cursor	Yalnızca imleçteki açıklamayı göster
+	Moved from:	Taşındığı yer:
+	Moved to:	Taşındığı hedef:
+	Add a period with double-space	Çift boşlukla nokta ekle
+	Set left- and first-indent with tabs and backspaces	Sol ve ilk satır girintisini sekme ve geri al tuşuyla ayarla
+	Correct TWo INitial CApitals	İKi BÜyük HArfle BAşlamayı düzelt
+	Correct accidental use of cAPS LOCK key	Yanlışlıkla açılan cAPS LOCK tuşunu düzelt
+	Keep these initial capitals:	Bu ilk büyük harfleri koru:
+	Automatically add words to list	Sözcükleri listeye otomatik ekle
+	Automatically as you type	Yazarken otomatik olarak
+	Show File › Home when Doc4Me starts	Doc4Me başlarken Dosya › Giriş'i göster
+	Dictionary file:	Sözlük dosyası:
+	Not set: kept with the settings	Ayarlanmadı: ayarlarla birlikte saklanır
+	A text file with one word per line, such as CUSTOM.DIC, that other programs can share.	CUSTOM.DIC gibi, her satırında bir sözcük bulunan ve diğer programlarla paylaşılabilen metin dosyası.
+	Adjust sentence and word spacing when pasting	Yapıştırırken cümle ve sözcük aralığını ayarla
+	Scrolling and status bar	Kaydırma ve durum çubuğu
+	Mouse wheel speed:	Fare tekerleği hızı:
+	Touchpad speed:	Dokunmatik yüzey hızı:
+	The status bar counts:	Durum çubuğu şunu sayar:
+	Linux display server (next start):	Linux görüntü sunucusu (sonraki başlatmada):
+	Slow	Yavaş
+	Fast	Hızlı
+	Wayland	Wayland
+	X11	X11
+	{words} characters	{words} karakter
+	{selected} of {words} characters	{selected} / {words} karakter
+	Right-click to move this pane	Bu bölmeyi taşımak için sağ tıklayın
+	Dock on the Left	Sola Yerleştir
+	Dock on the Right	Sağa Yerleştir
+	Float	Kayan
+	Pages per sheet	Yaprak başına sayfa
+	Scale to paper size	Kağıt boyutuna ölçekle
+	1 page per sheet	Yaprak başına 1 sayfa
+	2 pages per sheet	Yaprak başına 2 sayfa
+	4 pages per sheet	Yaprak başına 4 sayfa
+	6 pages per sheet	Yaprak başına 6 sayfa
+	9 pages per sheet	Yaprak başına 9 sayfa
+	16 pages per sheet	Yaprak başına 16 sayfa
+	Booklet	Kitapçık
+	Booklet, right to left	Kitapçık, sağdan sola
+	No scaling	Ölçekleme yok
+	Cancel printing	Yazdırmayı iptal et
+	Printing cancelled. Nothing was sent to the printer.	Yazdırma iptal edildi. Yazıcıya hiçbir şey gönderilmedi.
+	The printer already has this job. Cancel it in the system's print queue.	Yazıcı bu işi zaten aldı. Sistemin yazdırma kuyruğundan iptal edin.
+	Embedded files can't be opened on this system yet. Save a copy instead.	Gömülü dosyalar bu sistemde henüz açılamıyor. Bunun yerine bir kopya kaydedin.
+	This kind of file can only be saved, not opened from the document.	Bu tür dosyalar yalnızca kaydedilebilir, belgeden açılamaz.
+	Choose an app to open the file with.	Dosyayı açacak uygulamayı seçin.
+	Couldn't show the app chooser: {error}	Uygulama seçici gösterilemedi: {error}
+	Show Ribbon	Şeridi Göster
+	No built-in templates match your search.	No built-in templates match your search.
+	Personal templates	Personal templates
+	No personal templates found.	No personal templates found.
+	Some templates were omitted. Narrow the folder or remove old templates.	Some templates were omitted. Narrow the folder or remove old templates.
+	Discard…	Discard…
+	Reclaim backups…	Reclaim backups…
+	Same as Previous	Same as Previous
+	{kind} -Section {n}-	{kind} -Section {n}-
+	The page starts right after a table, so its page number can't be hidden on its own.	The page starts right after a table, so its page number can't be hidden on its own.
+	The page starts in the middle of a paragraph, so its page number can't be hidden on its own.	The page starts in the middle of a paragraph, so its page number can't be hidden on its own.
+	Series	Series
+	Solid	Solid
+	No line	No line
+	Compound type	Compound type
+	Dash type	Dash type
+	Rounded corners	Rounded corners
+	Gridlines have no effects.	Gridlines have no effects.
+	Automatic font size	Automatic font size
+	This part shows no text.	This part shows no text.
+	Reset to Automatic	Reset to Automatic
+	Chart Type	Chart Type
+	Undo 1 Action	Undo 1 Action
+	Undo {n} Actions	Undo {n} Actions
+	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes
+	Document name	Document name
+	Rename	Rename
+	Strikethrough:	Strikethrough:
+	Word files keep one border all round the characters, so there are no separate sides.	Word files keep one border all round the characters, so there are no separate sides.
+	Remove older recovery backups while keeping the most recent readable copy?	Remove older recovery backups while keeping the most recent readable copy?
+	Discard	Discard
+	Item Color	Item Color
+	Use Style Color	Use Style Color
+	Reset to Parent	Reset to Parent
+	Based on:	Based on:
+	Style for following paragraph:	Style for following paragraph:
+	Style type:	Style type:
+	Thai text like Latin text	Thai text like Latin text
+	Copy the Latin font, size, bold and italic to Thai text	Copy the Latin font, size, bold and italic to Thai text
+	Underline color:	Underline color:
+	Character spacing (pt):	Character spacing (pt):
+	Kerning for fonts (pt) and up:	Kerning for fonts (pt) and up:
+	(no tab stops)	(no tab stops)
+	Delete All	Delete All
+	Special:	Special:
+	Hanging	Hanging
+	Before (pt):	Before (pt):
+	Multiple	Multiple
+	After (pt):	After (pt):
+	Lines:	Lines:
+	Points:	Points:
+	Between paragraphs	Between paragraphs
+	Width (pt):	Width (pt):
+	Distance from text (pt):	Distance from text (pt):
+	Body text	Body text
+	Level	Level
+	Number paragraphs in this style with:	Number paragraphs in this style with:
+	(no numbering)	(no numbering)
+	New list: {sample}	New list: {sample}
+	The level is linked to this style, as Define New Multilevel List's Link level to style does.	The level is linked to this style, as Define New Multilevel List's Link level to style does.
+	Display drop caps	Display drop caps
+	Don't show this again	Don't show this again
+	Picture from File	Picture from File
+	Go to Header	Go to Header
+	Go to Footer	Go to Footer
+	Continue from Previous Section	Continue from Previous Section
+	Start at 	Start at
+	Language pack downloads require the desktop app.	Language pack downloads require the desktop app.
+	This language pack is unavailable.	This language pack is unavailable.
+	A language pack is already downloading.	A language pack is already downloading.
+	Language pack installed.	Language pack installed.
+	Editing is disabled	Editing is disabled
+	Select a picture first.	Select a picture first.
+	Exit Full Screen View	Exit Full Screen View
+	Unlock	Unlock
+	Once a day, Doc4Me asks GitHub whether a newer version has been released, then offers its download page. Only the request is sent.	Once a day, Doc4Me asks GitHub whether a newer version has been released, then offers its download page. Only the request is sent.
+	Use editing language	Use editing language
+	Local Hunspell dictionary folder	Local Hunspell dictionary folder
+	Install	Install
+	Printer settings	Printer settings
+	Native printer settings are unavailable here.	Native printer settings are unavailable here.
+	Printing goes through a PDF you can print from any viewer.	Printing goes through a PDF you can print from any viewer.
+	Submitting print job…	Submitting print job…
+	Emphasis Mark	Emphasis Mark
+	Paragraph Tools	Paragraph Tools
+	Save to Document	Save to Document
+	Locked: it can't be moved, resized or edited.	Locked: it can't be moved, resized or edited.
+	Dash	Dash
+	Select Member	Select Member
+	Member	Member
+	Corner Radius:	Corner Radius:
+	OpenDocument Text Template (*.ott)	OpenDocument Metin Şablonu (*.ott)
+	Flat OpenDocument Text (*.fodt)	Tek XML dosyalı OpenDocument Metni (*.fodt)

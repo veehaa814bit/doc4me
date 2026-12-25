@@ -290,7 +290,7 @@ pub fn style(name: &str) -> &'static CiteStyle {
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("references.sources", "Manage Sources", "References › Citations & Bibliography", sources)
-            .params(r#"{"add"?: Source, "remove"?: tag} → list"#),
+            .params(r#"{"add"?: Source, "remove"?: tag, "import"?: path (a Word bibliography file, such as Word's own Sources.xml: its sources are added, and one whose tag is here already is left as it is)} → list"#),
         CommandSpec::new("references.citation", "Insert Citation", "References › Citations & Bibliography", citation).params(r#"{"tag"?: string, "source"?: Source (added if new), "pages"?: string}"#),
         // Insert Citation › Add New Placeholder…: cite a source known only by its name for now.
         CommandSpec::new("references.placeholder", "Add New Placeholder", "References › Citations & Bibliography", |s, v| {
@@ -325,7 +325,7 @@ pub fn specs() -> Vec<CommandSpec> {
         })
         .params(r#"{"title"?: string}"#),
         CommandSpec::new("references.tableOfFigures", "Insert Table of Figures", "References › Captions", table_of_figures).params(
-            r#"{"label"?: string (captions with this label; default Figure), "style"?: string (Options › Style: paragraphs of this style instead), "identifier"?: "A"-"Z" (Options › Table entry fields: TC fields with this \f letter), "includeLabel"?: bool (default true: "Figure 1: …"; false drops the label and number), "pages"?: bool (default true), "rightAlign"?: bool (default true), "leader"?: "dot|hyphen|underscore|middleDot|none"}"#,
+            r#"{"label"?: string (captions with this label; default Figure), "style"?: string (Options › Style: paragraphs of this style instead), "identifier"?: "A"-"Z" (Options › Table entry fields: TC fields with this \f letter), "includeLabel"?: bool (default true: "Figure 1: …"; false drops the label and number), "pages"?: bool (default true; also `pageNumbers`), "rightAlign"?: bool (default true), "leader"?: "dot|hyphen|underscore|middleDot|none" (also `tabLeader`)}"#,
         ),
         CommandSpec::new("references.updateFigures", "Update Table", "References › Captions", |s, _| {
             update_generated(s)?;
@@ -349,7 +349,7 @@ pub fn specs() -> Vec<CommandSpec> {
             sel_result(s)
         }),
         CommandSpec::new("insert.crossReference", "Cross-reference", "Insert › Links", cross_ref)
-            .params(r#"{"to": "heading|bookmark|figure|table", "target": string (text / name / number), "show"?: "text|page|number|aboveBelow"} or {} to list targets"#),
+            .params(r#"{"to": "heading|bookmark|figure|table|equation|label:<Name> (a caption label of your own)", "target": string (text / name / number), "show"?: "text|page|number|aboveBelow"} or {} to list targets"#),
         CommandSpec::new("references.noteOptions", "Footnote and Endnote", "References › Footnotes", super::references::note_options).params(
             r#"{"kind"?: "footnote|endnote", "pos"?: "pageBottom|beneathText" (footnotes) | "sectEnd|docEnd" (endnotes), "numFmt"?: "decimal|lowerRoman|upperRoman|lowerLetter|upperLetter|…", "numStart"?: 1-32767, "numRestart"?: "continuous|eachSect|eachPage" (each page: footnotes only), "scope"?: "document|section", "footnoteFormat"?: …, "endnoteFormat"?: …} — no settings: the options in effect at the caret"#,
         ),
@@ -538,12 +538,7 @@ pub fn entry(src: &Source, style_name: &str, n: usize) -> String {
 /// The tag a new source gets, as Word makes it: the first three letters of the first author's
 /// name and the last two digits of the year (`Smi20`), with `1`, `2`… added while it is taken.
 fn auto_tag(doc: &Document, src: &Source) -> String {
-    let name: String =
-        authors(&src.author).first().map(|x| x.0.clone()).unwrap_or_default().chars().filter(|c| c.is_alphanumeric()).take(3).collect();
-    let name = if name.is_empty() { "Src".to_string() } else { name };
-    let digits: Vec<char> = src.year.chars().filter(char::is_ascii_digit).collect();
-    let year: String = digits.get(digits.len().saturating_sub(2)..).unwrap_or_default().iter().collect();
-    let base = format!("{name}{year}");
+    let base = auto_tag_base(src);
     let taken = |t: &str| doc.sources.iter().any(|x| x.tag == t);
     if !taken(&base) {
         return base;
@@ -551,41 +546,128 @@ fn auto_tag(doc: &Document, src: &Source) -> String {
     (1u32..).map(|n| format!("{base}{n}")).find(|t| !taken(t)).unwrap_or(base)
 }
 
+/// The stem of a new source's tag, before a number is added while it is taken.
+fn auto_tag_base(src: &Source) -> String {
+    let name: String =
+        authors(&src.author).first().map(|x| x.0.clone()).unwrap_or_default().chars().filter(|c| c.is_alphanumeric()).take(3).collect();
+    let name = if name.is_empty() { "Src".to_string() } else { name };
+    let digits: Vec<char> = src.year.chars().filter(char::is_ascii_digit).collect();
+    let year: String = digits.get(digits.len().saturating_sub(2)..).unwrap_or_default().iter().collect();
+    format!("{name}{year}")
+}
+
+/// Who a source is by, for matching untagged ones: its author, else its editor.
+#[cfg(not(target_arch = "wasm32"))]
+fn author_of(x: &Source) -> &str {
+    if x.author.is_empty() { &x.editor } else { &x.author }
+}
+
+/// The largest bibliography sources file imported from disk.
+#[cfg(not(target_arch = "wasm32"))]
+const MAX_SOURCES_FILE: u64 = 32 << 20;
+
+/// Import the sources of a Word bibliography file (`b:Sources`: Word's own `Sources.xml`) into
+/// this document. A tag already here is left alone — an import never overwrites an
+/// edited source; a source with no tag is matched to an existing one by title and author, and
+/// otherwise gets a tag the way a new source does.
+fn import_sources(s: &mut Session, path: &str) -> Result<(), CmdError> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = (s, path);
+        return Err(CmdError::Failed("reading files by path isn't available on the web".into()));
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        // Through `io`, which keeps automation inside its read root.
+        let bytes = crate::io::read_file_capped(path, MAX_SOURCES_FILE, "sources file").map_err(CmdError::Failed)?;
+        let file = doc4me_docx::read_sources(&bytes).map_err(|e| CmdError::Failed(e.to_string()))?;
+        let mut added = false;
+        // The tags and (title, author-or-editor) keys already here, once: an import of thousands
+        // of untagged sources must not rescan the list per source. Tags follow `auto_tag`: the
+        // stem, then 1, 2… while taken.
+        let mut tags: std::collections::HashSet<String> = s.doc.sources.iter().map(|x| x.tag.clone()).collect();
+        let mut keys: std::collections::HashSet<(String, String)> =
+            s.doc.sources.iter().map(|x| (x.title.clone(), author_of(x).to_string())).collect();
+        let mut next: std::collections::HashMap<String, u32> = std::collections::HashMap::new();
+        for mut src in file {
+            if s.doc.sources.len() >= doc4me_docx::MAX_SOURCES {
+                break;
+            }
+            if src.tag.is_empty() {
+                // A source with no tag is matched to one already here by its title and author (or
+                // editor), as repeated parts of a document are; otherwise it gets a tag the way a
+                // new source does.
+                if keys.contains(&(src.title.clone(), author_of(&src).to_string())) {
+                    continue;
+                }
+                let base = auto_tag_base(&src);
+                let n = next.entry(base.clone()).or_insert(0);
+                let mut tag = if *n == 0 { base.clone() } else { format!("{base}{}", *n) };
+                while tags.contains(&tag) {
+                    *n += 1;
+                    tag = format!("{base}{}", *n);
+                }
+                *n = n.saturating_add(1);
+                src.tag = tag;
+            }
+            if !tags.insert(src.tag.clone()) {
+                continue;
+            }
+            keys.insert((src.title.clone(), author_of(&src).to_string()));
+            s.doc.sources.push(src);
+            added = true;
+        }
+        if added {
+            s.touch();
+        }
+        Ok(())
+    }
+}
+
+/// Adds a source, or edits the one with its tag, and returns that tag.
+fn add_source(s: &mut Session, a: &Value) -> Result<String, CmdError> {
+    let mut src: Source = serde_json::from_value(a.clone()).map_err(|e| CmdError::Params(e.to_string()))?;
+    // A new source's tag is made from its author and year; an edit keeps the tag it has.
+    if src.tag.is_empty() {
+        src.tag = auto_tag(&s.doc, &src);
+    }
+    let tag = src.tag.clone();
+    // Edit Source keeps the source's place in the list and refreshes its citations.
+    match s.doc.sources.iter().position(|x| x.tag == src.tag) {
+        Some(i) => {
+            if let Some(x) = s.doc.sources.get_mut(i) {
+                *x = src;
+            }
+            update_citations(s)?;
+        }
+        None => s.doc.sources.push(src),
+    }
+    s.touch();
+    Ok(tag)
+}
+
 fn sources(s: &mut Session, v: &Value) -> CmdResult {
     if let Some(a) = v.get("add") {
-        let mut src: Source = serde_json::from_value(a.clone()).map_err(|e| CmdError::Params(e.to_string()))?;
-        // A new source's tag is made from its author and year; an edit keeps the tag it has.
-        if src.tag.is_empty() {
-            src.tag = auto_tag(&s.doc, &src);
-        }
-        // Edit Source keeps the source's place in the list and refreshes its citations.
-        match s.doc.sources.iter().position(|x| x.tag == src.tag) {
-            Some(i) => {
-                if let Some(x) = s.doc.sources.get_mut(i) {
-                    *x = src;
-                }
-                update_citations(s)?;
-            }
-            None => s.doc.sources.push(src),
-        }
-        s.touch();
+        add_source(s, a)?;
     }
     if let Some(t) = p::str(v, "remove") {
         s.doc.sources.retain(|x| x.tag != t);
+    }
+    if let Some(path) = p::str(v, "import") {
+        import_sources(s, path)?;
     }
     Ok(serde_json::to_value(&s.doc.sources).unwrap_or(Value::Null))
 }
 
 fn citation(s: &mut Session, v: &Value) -> CmdResult {
-    if v.get("source").is_some() {
-        sources(s, &json!({"add": v.get("source")}))?;
-    }
+    // Without `tag`, the source just added or edited is the one cited, wherever it sits in the list.
+    let added = match v.get("source") {
+        Some(a) => Some(add_source(s, a)?),
+        None => None,
+    };
     let tag = match p::str(v, "tag") {
         Some(t) => t.to_string(),
-        None => match v.get("source") {
-            Some(_) => s.doc.sources.last().map(|x| x.tag.clone()).unwrap_or_default(),
-            None => return Err(CmdError::Params("give `tag` or `source`".into())),
-        },
+        None => added.ok_or_else(|| CmdError::Params("give `tag` or `source`".into()))?,
     };
     let src = s.doc.sources.iter().find(|x| x.tag == tag).cloned().ok_or_else(|| CmdError::Params(format!("no source `{tag}`")))?;
     let pages = p::str(v, "pages").unwrap_or("").to_string();
@@ -1190,12 +1272,12 @@ fn table_of_figures(s: &mut Session, v: &Value) -> CmdResult {
         }
         instr += " \\c";
     }
-    if p::bool(v, "pages") == Some(false) {
+    if p::bool(v, "pages").or_else(|| p::bool(v, "pageNumbers")) == Some(false) {
         instr += " \\n";
     } else if p::bool(v, "rightAlign") == Some(false) {
         instr += " \\p \" \"";
     }
-    let leader = p::str(v, "leader").map(super::references::leader);
+    let leader = p::str(v, "leader").or_else(|| p::str(v, "tabLeader")).map(super::references::leader);
     generated_lists(s, &[(instr, String::new())], leader)?;
     sel_result(s)
 }
@@ -1288,6 +1370,9 @@ fn table_of_authorities(s: &mut Session, v: &Value) -> CmdResult {
 
 fn cross_ref(s: &mut Session, v: &Value) -> CmdResult {
     let to = p::str(v, "to").unwrap_or("heading");
+    if !["heading", "bookmark", "figure", "table", "equation"].contains(&to) && !to.starts_with("label:") {
+        return Err(CmdError::Params(format!("unknown cross-reference type `{}`", to.chars().take(40).collect::<String>())));
+    }
     let targets = ref_targets(s, to);
     let Some(target) = p::str(v, "target") else {
         return Ok(Value::Array(targets.iter().map(|(t, _)| json!(t)).collect()));
@@ -1329,12 +1414,16 @@ fn cross_ref(s: &mut Session, v: &Value) -> CmdResult {
 /// Cross-reference targets of a kind: (shown text or bookmark name, position).
 fn ref_targets(s: &Session, to: &str) -> Vec<(String, Pos)> {
     let mut targets: Vec<(String, Pos)> = Vec::new();
+    // `label:<Name>`: the captions of a label of the user's own.
+    let own_label = to.strip_prefix("label:").map(str::trim).filter(|l| !l.is_empty()).unwrap_or("\u{0}");
+    let to = if to.starts_with("label:") { "label" } else { to };
     match to {
         "bookmark" => targets = s.doc.bookmarks(),
-        "figure" | "table" | "equation" => {
+        "figure" | "table" | "equation" | "label" => {
             let label = match to {
                 "table" => "Table",
                 "equation" => "Equation",
+                "label" => own_label,
                 _ => "Figure",
             };
             for path in s.doc.para_paths(StoryRef::Body) {

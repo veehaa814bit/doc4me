@@ -43,6 +43,9 @@ pub fn is_xls(bytes: &[u8]) -> bool {
     if !bytes.starts_with(&MAGIC) {
         return false;
     }
+    if doc4me_doc::cfb_guard::check(bytes).is_err() {
+        return false;
+    }
     let Ok(comp) = cfb::CompoundFile::open(Cursor::new(bytes)) else { return false };
     comp.is_stream("/Workbook") || comp.is_stream("/Book")
 }
@@ -64,6 +67,7 @@ pub fn read_rows(bytes: &[u8], pick: super::Pick<'_>) -> Result<(Vec<String>, Ve
 }
 
 fn workbook_stream(bytes: &[u8]) -> Result<Vec<u8>, String> {
+    doc4me_doc::cfb_guard::check(bytes)?;
     let mut comp = cfb::CompoundFile::open(Cursor::new(bytes)).map_err(|e| format!("not a valid Excel 97–2003 workbook ({e})"))?;
     if !comp.is_stream("/Workbook") {
         if comp.is_stream("/Book") {
@@ -397,7 +401,8 @@ fn sheet_rows(stream: &[u8], offset: usize, g: &Globals) -> Result<Vec<Vec<Strin
 /// read as numbers are NUMBER records, a cell `date:<serial>` is a NUMBER with a date format,
 /// everything else goes through the shared-string table (as UTF-16 when it isn't Latin-1).
 #[doc(hidden)]
-pub fn build(sheets: &[(&str, Vec<Vec<String>>)]) -> Result<Vec<u8>, String> {
+#[cfg(test)]
+fn build(sheets: &[(&str, Vec<Vec<String>>)]) -> Result<Vec<u8>, String> {
     fn rec(out: &mut Vec<u8>, kind: u16, data: &[u8]) {
         out.extend_from_slice(&kind.to_le_bytes());
         out.extend_from_slice(&(data.len().min(usize::from(u16::MAX)) as u16).to_le_bytes());

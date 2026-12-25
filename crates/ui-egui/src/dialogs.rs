@@ -425,6 +425,11 @@ pub enum Dialog {
         name: String,
     },
     ReclaimRecovery,
+    /// What to do with the selected embedded object's file: open it with another app or save it.
+    EmbeddedFile {
+        name: String,
+        open_with: bool,
+    },
     /// Mailings › Select Recipients / Edit Recipient List: a table of recipients to type or
     /// edit (field names on top), or a file to load instead (#240).
     RecipientList {
@@ -996,6 +1001,7 @@ impl Dialog {
             Dialog::SaveChanges { .. } => "saveChanges",
             Dialog::DiscardRecovery { .. } => "discardRecovery",
             Dialog::ReclaimRecovery => "reclaimBackups",
+            Dialog::EmbeddedFile { .. } => "embeddedFile",
             Dialog::RecipientList { .. } => "recipientList",
             Dialog::SelectTable { .. } => "selectTable",
             Dialog::InsertMergeField { .. } => "insertMergeField",
@@ -1570,6 +1576,7 @@ pub fn show(app: &mut WordApp, ctx: &egui::Context) {
         Dialog::SaveChanges { .. } => "Doc4Me",
         Dialog::DiscardRecovery { .. } => "Discard recovery copy",
         Dialog::ReclaimRecovery => "Reclaim recovery backups",
+        Dialog::EmbeddedFile { .. } => "Embedded File",
         Dialog::RecipientList { .. } => "Recipient List",
         Dialog::SelectTable { .. } => "Select Table",
         Dialog::InsertMergeField { .. } => "Insert Merge Field",
@@ -3478,6 +3485,28 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             // `ui.saveChanges` reads the prompt from `app.dialog`, which `show` has taken out.
             app.dialog = Some(d.clone());
             let _ = app.run("ui.saveChanges", json!({"answer": answer}));
+            true
+        }
+        Dialog::EmbeddedFile { name, open_with } => {
+            ui.label(crate::i18n::fmt(tl!("What do you want to do with {name}?"), &[("name", name)]));
+            ui.label(tl!("Files inside a document can come from anyone. Open only those you trust."));
+            let answer = ui
+                .horizontal(|ui| {
+                    let open = ui.add_enabled(*open_with, egui::Button::new(tl!("Open With…"))).clicked();
+                    let save = ui.button(tl!("Save As…")).clicked();
+                    let cancel = ui.button(tl!("Cancel")).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape));
+                    if cancel {
+                        Some("cancel")
+                    } else if open {
+                        Some("openWith")
+                    } else {
+                        save.then_some("saveAs")
+                    }
+                })
+                .inner;
+            let Some(answer) = answer else { return false };
+            app.dialog = Some(d.clone());
+            let _ = app.run("ui.embeddedFile", json!({"answer": answer}));
             true
         }
         Dialog::ReclaimRecovery => {

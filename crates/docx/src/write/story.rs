@@ -135,7 +135,7 @@ impl Writer<'_> {
                 head.props.drop_cap = Some(lines);
                 head.section = None;
                 self.para_inner(w, &head, rels, false, depth, true);
-                tail.props.drop_cap = None;
+                (tail.props.drop_cap, tail.props.drop_cap_margin, tail.props.drop_cap_distance) = (None, None, None);
                 tail.section = p.section.clone();
                 self.inline_controls = inline.iter().filter_map(|o| o.checked_sub(first.len_utf8())).collect();
                 self.para_inner(w, &tail, rels, top, depth, false);
@@ -1053,8 +1053,10 @@ impl Writer<'_> {
         let opaque = |transparency: f32| if transparency.is_finite() { 1.0 - transparency.clamp(0.0, 100.0) / 100.0 } else { 1.0 };
         let fill_alpha = opaque(extra.fill_transparency);
         let alpha = alpha * opaque(extra.line_transparency);
-        match fill.filter(|_| !ink && !kind.is_open()) {
-            Some(c) => {
+        let gradient = extra.gradient.as_ref().and_then(|g| g.sanitized());
+        match (fill.filter(|_| !ink && !kind.is_open()), gradient) {
+            (Some(_), Some(g)) => gradient_fill(w, &g),
+            (Some(c), None) => {
                 w.open("a:solidFill", &[]);
                 if fill_alpha < 1.0 {
                     w.open("a:srgbClr", &[("val", &c.hex())]);
@@ -1065,12 +1067,18 @@ impl Writer<'_> {
                 }
                 w.close("a:solidFill");
             }
-            None => w.empty("a:noFill", &[]),
+            (None, _) => w.empty("a:noFill", &[]),
         }
         match stroke {
             Some(c) => {
                 let width = emu(stroke_width.clamp(0.0, 100.0));
-                let ln: &[(&str, &str)] = if ink { &[("w", width.as_str()), ("cap", "rnd")] } else { &[("w", width.as_str())] };
+                let ln: &[(&str, &str)] = if ink {
+                    &[("w", width.as_str()), ("cap", "rnd")]
+                } else if extra.cap.is_flat() {
+                    &[("w", width.as_str())]
+                } else {
+                    &[("w", width.as_str()), ("cap", extra.cap.ooxml())]
+                };
                 w.open("a:ln", ln);
                 w.open("a:solidFill", &[]);
                 if alpha < 1.0 {
@@ -1744,4 +1752,57 @@ pub(super) fn note_pr_inner(w: &mut W, pr: &NoteProps) {
     if let Some(r) = pr.num_restart {
         w.val("w:numRestart", r.ooxml());
     }
+}
+
+/// A shape's gradient (`a:gradFill`, ECMA-376 §20.1.8.33).
+fn gradient_fill(w: &mut W, g: &doc4me_doc::fill::Gradient) {
+    use doc4me_doc::fill::{GradientFlip, GradientKind, PathShape};
+    let pct = |v: f32| n((f64::from(v) * 1000.0).round() as i64);
+    let rect = |w: &mut W, name: &str, [l, t, r, b]: [f32; 4]| {
+        w.empty(name, &[("l", &pct(l)), ("t", &pct(t)), ("r", &pct(r)), ("b", &pct(b))]);
+    };
+    let turns = if g.rot_with_shape { "1" } else { "0" };
+    let flip = match g.flip {
+        GradientFlip::None => None,
+        GradientFlip::X => Some("x"),
+        GradientFlip::Y => Some("y"),
+        GradientFlip::Xy => Some("xy"),
+    };
+    match flip {
+        Some(f) => w.open("a:gradFill", &[("flip", f), ("rotWithShape", turns)]),
+        None => w.open("a:gradFill", &[("rotWithShape", turns)]),
+    }
+    w.open("a:gsLst", &[]);
+    for s in &g.stops {
+        w.open("a:gs", &[("pos", &pct(s.pos))]);
+        if s.transparency > 0.0 {
+            w.open("a:srgbClr", &[("val", &s.color.hex())]);
+            w.empty("a:alpha", &[("val", &pct(100.0 - s.transparency))]);
+            w.close("a:srgbClr");
+        } else {
+            w.empty("a:srgbClr", &[("val", &s.color.hex())]);
+        }
+        w.close("a:gs");
+    }
+    w.close("a:gsLst");
+    match g.kind {
+        GradientKind::Linear { angle, scaled } => {
+            let ang = n((f64::from(angle) * 60_000.0).round().clamp(0.0, 21_599_999.0) as i64);
+            w.empty("a:lin", &[("ang", &ang), ("scaled", if scaled { "1" } else { "0" })]);
+        }
+        GradientKind::Path { shape, focus } => {
+            let path = match shape {
+                PathShape::Circle => "circle",
+                PathShape::Rect => "rect",
+                PathShape::Shape => "shape",
+            };
+            w.open("a:path", &[("path", path)]);
+            rect(w, "a:fillToRect", focus);
+            w.close("a:path");
+        }
+    }
+    if let Some(t) = g.tile {
+        rect(w, "a:tileRect", t);
+    }
+    w.close("a:gradFill");
 }

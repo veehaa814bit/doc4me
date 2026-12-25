@@ -216,6 +216,8 @@ fn every_para_prop_round_trips() {
         suppress_line_numbers: Some(true),
         bidi: Some(false),
         drop_cap: None,
+        drop_cap_margin: None,
+        drop_cap_distance: None,
         kinsoku: Some(false),
         word_wrap: Some(false),
         overflow_punct: Some(false),

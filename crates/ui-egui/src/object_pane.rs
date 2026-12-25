@@ -53,43 +53,37 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
         Some(Kind::SmartArt) => "SmartArt",
         None => "Object Formatting",
     };
-    let t = crate::theme::Tokens::get(ui.ctx());
-    egui::Panel::right("object_context_pane")
-        .default_size(310.0)
-        .resizable(true)
-        .frame(egui::Frame::NONE.fill(t.panel).inner_margin(10.0).stroke(egui::Stroke::new(1.0, t.border)))
-        .show(ui, |ui| {
-            crate::ribbon_keys::stop(ui, crate::ribbon_keys::Region::Pane, ui.max_rect());
-            if crate::panes::header(ui, title) {
-                if text_box.is_some() && !app.session.view.object_pane {
-                    ui.ctx().data_mut(|data| data.insert_temp(closed_id, true));
-                } else {
-                    let _ = app.run("view.objectPane", json!({"value": false}));
-                }
-                return;
+    crate::panes::dock(app, ui, "formatShape", "right", 310.0, |app, ui| {
+        if crate::panes::header(ui, title) {
+            if text_box.is_some() && !app.session.view.object_pane {
+                ui.ctx().data_mut(|data| data.insert_temp(closed_id, true));
+            } else {
+                let _ = app.run("view.objectPane", json!({"value": false}));
             }
-            let Some(kind) = kind else {
-                ui.label(tl!("Select a picture, shape, chart or SmartArt graphic to edit its formatting."));
-                return;
-            };
-            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                let previous = text_box.as_ref().map(|boxed| std::mem::replace(&mut app.session.sel, boxed.clone()));
-                let had_dialog = app.dialog.is_some();
-                arrange_order(app, ui);
-                match kind {
-                    Kind::Shape => shape(app, ui),
-                    Kind::Picture => picture(app, ui),
-                    Kind::Chart => chart(app, ui),
-                    Kind::SmartArt => smart_art(app, ui),
-                }
-                if let (Some(boxed), Some(caret)) = (&text_box, previous)
-                    && app.session.sel == *boxed
-                    && (had_dialog || app.dialog.is_none())
-                {
-                    app.session.sel = caret;
-                }
-            });
+            return;
+        }
+        let Some(kind) = kind else {
+            ui.label(tl!("Select a picture, shape, chart or SmartArt graphic to edit its formatting."));
+            return;
+        };
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            let previous = text_box.as_ref().map(|boxed| std::mem::replace(&mut app.session.sel, boxed.clone()));
+            let had_dialog = app.dialog.is_some();
+            arrange_order(app, ui);
+            match kind {
+                Kind::Shape => shape(app, ui),
+                Kind::Picture => picture(app, ui),
+                Kind::Chart => chart(app, ui),
+                Kind::SmartArt => smart_art(app, ui),
+            }
+            if let (Some(boxed), Some(caret)) = (&text_box, previous)
+                && app.session.sel == *boxed
+                && (had_dialog || app.dialog.is_none())
+            {
+                app.session.sel = caret;
+            }
         });
+    });
 }
 
 fn arrange_order(app: &mut WordApp, ui: &mut Ui) {

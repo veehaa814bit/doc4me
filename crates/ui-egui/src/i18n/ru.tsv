@@ -3374,3 +3374,152 @@ spacing	Normal	Обычный
 	Show full Ribbon (3 rows)	Show full Ribbon (3 rows)
 	Compact Ribbon (2 rows)	Compact Ribbon (2 rows)
 	Hide Ribbon commands (1 row)	Hide Ribbon commands (1 row)
+	Open Embedded File With…	Открыть вложенный файл с помощью…
+	Save Embedded File As…	Сохранить вложенный файл как…
+	Save as Word Template…	Сохранить как шаблон Word…
+	What do you want to do with {name}?	Что сделать с {name}?
+	Files inside a document can come from anyone. Open only those you trust.	Файлы внутри документа могут быть от кого угодно. Открывайте только те, которым доверяете.
+	Open With…	Открыть с помощью…
+	Save As…	Сохранить как…
+	Embedded File	Вложенный файл
+	Show only the comment at the cursor	Показывать только примечание у курсора
+	Moved from:	Перемещено из:
+	Moved to:	Перемещено в:
+	Add a period with double-space	Добавлять точку двойным пробелом
+	Set left- and first-indent with tabs and backspaces	Отступы слева и первой строки клавишами Tab и Backspace
+	Correct TWo INitial CApitals	Исправлять ДВе ПРописные буквы в начале слова
+	Correct accidental use of cAPS LOCK key	Исправлять случайное нажатие cAPS LOCK
+	Keep these initial capitals:	Не исправлять прописные в словах:
+	Automatically add words to list	Автоматически добавлять слова в список
+	Automatically as you type	Автоматически при вводе
+	Show File › Home when Doc4Me starts	Показывать «Файл › Главная» при запуске Doc4Me
+	Dictionary file:	Файл словаря:
+	Not set: kept with the settings	Не задан: хранится с настройками
+	A text file with one word per line, such as CUSTOM.DIC, that other programs can share.	Текстовый файл с одним словом в строке, например CUSTOM.DIC, общий с другими программами.
+	Adjust sentence and word spacing when pasting	Настраивать интервалы между предложениями и словами при вставке
+	Scrolling and status bar	Прокрутка и строка состояния
+	Mouse wheel speed:	Скорость колеса мыши:
+	Touchpad speed:	Скорость сенсорной панели:
+	The status bar counts:	В строке состояния считать:
+	Linux display server (next start):	Сервер отображения Linux (со следующего запуска):
+	Slow	Медленно
+	Fast	Быстро
+	Wayland	Wayland
+	X11	X11
+	{words} characters	{words} зн.
+	{selected} of {words} characters	{selected} из {words} зн.
+	Right-click to move this pane	Щёлкните правой кнопкой, чтобы переместить панель
+	Dock on the Left	Закрепить слева
+	Dock on the Right	Закрепить справа
+	Float	Плавающая
+	Pages per sheet	Страниц на листе
+	Scale to paper size	Масштаб по размеру бумаги
+	1 page per sheet	1 страница на листе
+	2 pages per sheet	2 страницы на листе
+	4 pages per sheet	4 страницы на листе
+	6 pages per sheet	6 страниц на листе
+	9 pages per sheet	9 страниц на листе
+	16 pages per sheet	16 страниц на листе
+	Booklet	Брошюра
+	Booklet, right to left	Брошюра справа налево
+	No scaling	Без масштабирования
+	Cancel printing	Отменить печать
+	Printing cancelled. Nothing was sent to the printer.	Печать отменена. На принтер ничего не отправлено.
+	The printer already has this job. Cancel it in the system's print queue.	Принтер уже получил это задание. Отмените его в очереди печати системы.
+	Embedded files can't be opened on this system yet. Save a copy instead.	В этой системе вложенные файлы пока нельзя открыть. Сохраните копию.
+	This kind of file can only be saved, not opened from the document.	Файл этого типа можно только сохранить, но не открыть из документа.
+	Choose an app to open the file with.	Выберите приложение, чтобы открыть файл.
+	Couldn't show the app chooser: {error}	Не удалось показать выбор приложения: {error}
+	Show Ribbon	Показать ленту
+	No built-in templates match your search.	No built-in templates match your search.
+	Personal templates	Personal templates
+	No personal templates found.	No personal templates found.
+	Some templates were omitted. Narrow the folder or remove old templates.	Some templates were omitted. Narrow the folder or remove old templates.
+	Discard…	Discard…
+	Reclaim backups…	Reclaim backups…
+	Same as Previous	Same as Previous
+	{kind} -Section {n}-	{kind} -Section {n}-
+	The page starts right after a table, so its page number can't be hidden on its own.	The page starts right after a table, so its page number can't be hidden on its own.
+	The page starts in the middle of a paragraph, so its page number can't be hidden on its own.	The page starts in the middle of a paragraph, so its page number can't be hidden on its own.
+	Series	Series
+	Solid	Solid
+	No line	No line
+	Compound type	Compound type
+	Dash type	Dash type
+	Rounded corners	Rounded corners
+	Gridlines have no effects.	Gridlines have no effects.
+	Automatic font size	Automatic font size
+	This part shows no text.	This part shows no text.
+	Reset to Automatic	Reset to Automatic
+	Chart Type	Chart Type
+	Undo 1 Action	Undo 1 Action
+	Undo {n} Actions	Undo {n} Actions
+	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes
+	Document name	Document name
+	Rename	Rename
+	Strikethrough:	Strikethrough:
+	Word files keep one border all round the characters, so there are no separate sides.	Word files keep one border all round the characters, so there are no separate sides.
+	Remove older recovery backups while keeping the most recent readable copy?	Remove older recovery backups while keeping the most recent readable copy?
+	Discard	Discard
+	Item Color	Item Color
+	Use Style Color	Use Style Color
+	Reset to Parent	Reset to Parent
+	Based on:	Based on:
+	Style for following paragraph:	Style for following paragraph:
+	Style type:	Style type:
+	Thai text like Latin text	Thai text like Latin text
+	Copy the Latin font, size, bold and italic to Thai text	Copy the Latin font, size, bold and italic to Thai text
+	Underline color:	Underline color:
+	Character spacing (pt):	Character spacing (pt):
+	Kerning for fonts (pt) and up:	Kerning for fonts (pt) and up:
+	(no tab stops)	(no tab stops)
+	Delete All	Delete All
+	Special:	Special:
+	Hanging	Hanging
+	Before (pt):	Before (pt):
+	Multiple	Multiple
+	After (pt):	After (pt):
+	Lines:	Lines:
+	Points:	Points:
+	Between paragraphs	Between paragraphs
+	Width (pt):	Width (pt):
+	Distance from text (pt):	Distance from text (pt):
+	Body text	Body text
+	Level	Level
+	Number paragraphs in this style with:	Number paragraphs in this style with:
+	(no numbering)	(no numbering)
+	New list: {sample}	New list: {sample}
+	The level is linked to this style, as Define New Multilevel List's Link level to style does.	The level is linked to this style, as Define New Multilevel List's Link level to style does.
+	Display drop caps	Display drop caps
+	Don't show this again	Don't show this again
+	Picture from File	Picture from File
+	Go to Header	Go to Header
+	Go to Footer	Go to Footer
+	Continue from Previous Section	Continue from Previous Section
+	Start at 	Start at
+	Language pack downloads require the desktop app.	Language pack downloads require the desktop app.
+	This language pack is unavailable.	This language pack is unavailable.
+	A language pack is already downloading.	A language pack is already downloading.
+	Language pack installed.	Language pack installed.
+	Editing is disabled	Editing is disabled
+	Select a picture first.	Select a picture first.
+	Exit Full Screen View	Exit Full Screen View
+	Unlock	Unlock
+	Once a day, Doc4Me asks GitHub whether a newer version has been released, then offers its download page. Only the request is sent.	Once a day, Doc4Me asks GitHub whether a newer version has been released, then offers its download page. Only the request is sent.
+	Use editing language	Use editing language
+	Local Hunspell dictionary folder	Local Hunspell dictionary folder
+	Install	Install
+	Printer settings	Printer settings
+	Native printer settings are unavailable here.	Native printer settings are unavailable here.
+	Printing goes through a PDF you can print from any viewer.	Printing goes through a PDF you can print from any viewer.
+	Submitting print job…	Submitting print job…
+	Emphasis Mark	Emphasis Mark
+	Paragraph Tools	Paragraph Tools
+	Save to Document	Save to Document
+	Locked: it can't be moved, resized or edited.	Locked: it can't be moved, resized or edited.
+	Dash	Dash
+	Select Member	Select Member
+	Member	Member
+	Corner Radius:	Corner Radius:
+	OpenDocument Text Template (*.ott)	Шаблон текста OpenDocument (*.ott)
+	Flat OpenDocument Text (*.fodt)	Текст OpenDocument одним XML-файлом (*.fodt)

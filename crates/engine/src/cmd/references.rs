@@ -92,11 +92,18 @@ pub fn specs() -> Vec<CommandSpec> {
             .params(r#"{"set"?: [{"object": "table|picture", "label"?: string (default Table or Figure), "position"?: "above|below"}] (replaces the list; [] turns AutoCaption off; without it returns the list)}"#)
             .pure(),
         // F9: update fields; the selected ones that showed their code show their result again.
-        CommandSpec::new("references.updateFields", "Update Field", "References", |s, _| {
-            update_fields(s)?;
+        CommandSpec::new("references.updateFields", "Update Field", "References", |s, v| {
+            let mut stories = vec![StoryRef::Body];
+            if p::bool(v, "all") == Some(true) {
+                stories.extend(s.doc.shown_stories().into_iter().filter(|st| *st != StoryRef::Body));
+            } else if s.sel.focus.story != StoryRef::Body {
+                stories.push(s.sel.focus.story);
+            }
+            update_fields_in(s, &stories)?;
             super::fields::show_results(s)?;
             sel_result(s)
         })
+        .params(r#"{"all"?: bool (every header, footer, note and text box too; default: the body and the story the caret is in)}"#)
         .key("F9"),
     ]
 }
@@ -1035,6 +1042,11 @@ fn has_switch(instr: &str, sw: char) -> bool {
 
 /// Update fields in the body: dates, SEQ numbering, cross-references, TOC.
 pub fn update_fields(s: &mut Session) -> Result<(), CmdError> {
+    update_fields_in(s, &[StoryRef::Body])
+}
+
+/// Recalculates the fields of `stories`, then the citations and tables of contents.
+pub fn update_fields_in(s: &mut Session, stories: &[StoryRef]) -> Result<(), CmdError> {
     update_seq(s)?;
     let mut pages: std::collections::HashMap<String, (u32, NumFormat)> = Default::default();
     let formats: Vec<NumFormat> = s.doc.sections().into_iter().map(|(_, sec)| sec.page_num_format).collect();
@@ -1051,8 +1063,9 @@ pub fn update_fields(s: &mut Session) -> Result<(), CmdError> {
             .unwrap_or((1, NumFormat::Decimal));
         pages.entry(name).or_insert(page_info);
     }
-    for path in s.doc.para_paths(StoryRef::Body) {
-        let Some(p) = s.doc.para(StoryRef::Body, &path) else { continue };
+    let paras: Vec<_> = stories.iter().flat_map(|st| s.doc.para_paths(*st).into_iter().map(|path| (*st, path))).collect();
+    for (story, path) in paras {
+        let Some(p) = s.doc.para(story, &path) else { continue };
         if !p.objects.iter().any(|o| matches!(o, InlineObject::Field { .. })) {
             continue;
         }
@@ -1061,7 +1074,7 @@ pub fn update_fields(s: &mut Session) -> Result<(), CmdError> {
             let InlineObject::Field { instr, locked: false, .. } = o else { continue };
             if instr.trim_start().starts_with('=') {
                 if let Some((table_path, row, cell)) = path.cell()
-                    && let Some(table) = s.doc.table(StoryRef::Body, &table_path)
+                    && let Some(table) = s.doc.table(story, &table_path)
                 {
                     let lang = super::default_lang(s);
                     let result = super::table_formula::evaluate_field_with(table, Some(&s.doc), lang.as_deref(), row, cell, instr)
@@ -1074,7 +1087,9 @@ pub fn update_fields(s: &mut Session) -> Result<(), CmdError> {
             match name.as_str() {
                 "DATE" | "TIME" | "CREATEDATE" | "SAVEDATE" | "PRINTDATE" => {
                     let pic = date_picture(instr).unwrap_or_else(|| if name == "TIME" { "h:mm am/pm".into() } else { "M/d/yyyy".into() });
-                    updates.push((k, super::insert::format_date(&pic)));
+                    let lang = p.props_of_char(p.object_offsets().get(k).copied().unwrap_or(0)).lang.clone();
+                    let lang = lang.or_else(|| s.doc.styles.default_chr.lang.clone());
+                    updates.push((k, super::insert::format_date_in(&pic, lang.as_deref())));
                 }
                 "REF" | "PAGEREF" => {
                     let f = FieldCode::parse(instr);
@@ -1102,7 +1117,7 @@ pub fn update_fields(s: &mut Session) -> Result<(), CmdError> {
         if updates.is_empty() {
             continue;
         }
-        let para = s.doc.para_mut(StoryRef::Body, &path)?;
+        let para = s.doc.para_mut(story, &path)?;
         for (k, r) in updates {
             if let Some(InlineObject::Field { result, .. }) = para.objects.get_mut(k) {
                 *result = r;
@@ -1128,18 +1143,21 @@ pub(crate) fn refresh_open_date_fields(doc: &mut doc4me_doc::Document) -> Result
     let mut stories = Vec::with_capacity(doc.parts.len() + 1);
     stories.push(StoryRef::Body);
     stories.extend(doc.parts.keys().copied().map(StoryRef::Part));
+    let default_lang = doc.styles.default_chr.lang.clone();
     for story in stories {
         for path in doc.para_paths(story) {
             let para = doc.para_mut(story, &path).map_err(|error| error.to_string())?;
             let mut changed = false;
-            for object in &mut para.objects {
+            let langs: Vec<Option<String>> = para.object_offsets().into_iter().map(|off| para.props_of_char(off).lang.clone()).collect();
+            for (k, object) in para.objects.iter_mut().enumerate() {
                 let InlineObject::Field { instr, result, locked: false, .. } = object else { continue };
                 let name = doc4me_layout::fields::field_name(instr);
                 if !matches!(name.as_str(), "DATE" | "TIME") {
                     continue;
                 }
                 let picture = date_picture(instr).unwrap_or_else(|| if name == "TIME" { "h:mm am/pm".into() } else { "M/d/yyyy".into() });
-                *result = super::insert::format_date(&picture);
+                let lang = langs.get(k).cloned().flatten().or_else(|| default_lang.clone());
+                *result = super::insert::format_date_in(&picture, lang.as_deref());
                 changed = true;
             }
             if changed {

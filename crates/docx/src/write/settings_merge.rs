@@ -23,6 +23,7 @@ const OWNED: &[&str] = &[
     "w:attachedTemplate",
     "w:linkStyles",
     "w:trackRevisions",
+    "w:doNotTrackMoves",
     "w:removePersonalInformation",
     "w:removeDateAndTime",
     "w:documentProtection",

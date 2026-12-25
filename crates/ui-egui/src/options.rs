@@ -209,6 +209,10 @@ fn general(app: &mut WordApp, ui: &mut Ui) {
         let _ = app.run("view.textBoundaries", json!({"value": text_boundaries}));
     }
     default_app_button(app, ui);
+    let mut start = app.ui.start_screen;
+    if ui.checkbox(&mut start, tl!("Show File › Home when Doc4Me starts")).changed() {
+        let _ = app.run("ui.startScreen", json!({"value": start}));
+    }
     if crate::updates::available(app) {
         ui.add_space(8.0);
         section(ui, "Start-up");
@@ -430,6 +434,24 @@ fn custom_dictionary(app: &mut WordApp, ui: &mut Ui) {
         }
     });
     ui.data_mut(|d| d.insert_temp(id, word));
+    ui.add_space(4.0);
+    let saved = app.session.prefs.custom_dictionary.clone().unwrap_or_default();
+    let id = egui::Id::new("options_dictionary_file");
+    let mut file = ui.data(|d| d.get_temp::<String>(id)).unwrap_or_else(|| saved.clone());
+    ui.label(tl!("Dictionary file:"));
+    ui.horizontal(|ui| {
+        ui.add(crate::widgets::text_line(&mut file).desired_width(320.0).hint_text(tl!("Not set: kept with the settings")));
+        let changed = file.trim() != saved;
+        if ui.add_enabled(changed, egui::Button::new(tl!("Apply"))).clicked() {
+            set(app, json!({"customDictionary": file.trim()}));
+        }
+        if ui.add_enabled(!saved.is_empty(), egui::Button::new(tl!("Clear"))).clicked() {
+            set(app, json!({"customDictionary": "auto"}));
+            file.clear();
+        }
+    });
+    ui.data_mut(|d| d.insert_temp(id, file));
+    note(ui, "A text file with one word per line, such as CUSTOM.DIC, that other programs can share.");
 }
 
 /// Search a user-selected folder for Hunspell dictionaries before the system locations.
@@ -623,6 +645,7 @@ fn advanced(app: &mut WordApp, ui: &mut Ui) {
     ui.add_space(8.0);
     // What Paste keeps by default (Word's Cut, copy, and paste options).
     section(ui, "Cut, copy, and paste");
+    flag(app, ui, "Adjust sentence and word spacing when pasting", "pasteAdjustsSpacing", pr.paste_adjusts_spacing);
     egui::Grid::new("options_paste").num_columns(2).spacing(vec2(8.0, 6.0)).show(ui, |ui| {
         use doc4me_engine::PasteMode;
         const MODES: [(PasteMode, &str); 3] =
@@ -838,6 +861,47 @@ fn advanced(app: &mut WordApp, ui: &mut Ui) {
             if ui.add_enabled(!current.is_empty(), egui::Button::new(tl!("Reset"))).clicked() {
                 let _ = app.run("file.fileLocations", json!({ key: null }));
             }
+            ui.end_row();
+        }
+    });
+    ui.add_space(8.0);
+    section(ui, "Scrolling and status bar");
+    egui::Grid::new("options_scroll").num_columns(2).spacing(vec2(8.0, 6.0)).show(ui, |ui| {
+        use crate::scroll::ScrollSpeed;
+        for (label, id, current) in [
+            ("Mouse wheel speed:", "ui.scrollSpeed", app.ui.scroll_speed),
+            ("Touchpad speed:", "ui.touchpadScrollSpeed", app.ui.touchpad_scroll_speed),
+        ] {
+            ui.label(tl!(label));
+            egui::ComboBox::from_id_salt(id).selected_text(tl!(current.label())).width(200.0).show_ui(ui, |ui| {
+                for s in ScrollSpeed::ALL {
+                    if ui.selectable_label(s == current, tl!(s.label())).clicked() {
+                        let _ = app.run(id, json!({"value": s.code()}));
+                    }
+                }
+            });
+            ui.end_row();
+        }
+        ui.label(tl!("The status bar counts:"));
+        let current = app.ui.status_count;
+        egui::ComboBox::from_id_salt("ui.statusCount").selected_text(tl!(current.label())).width(200.0).show_ui(ui, |ui| {
+            for c in crate::ui_commands::StatusCount::ALL {
+                if ui.selectable_label(c == current, tl!(c.label())).clicked() {
+                    let _ = app.run("ui.statusCount", json!({"value": c.code()}));
+                }
+            }
+        });
+        ui.end_row();
+        if cfg!(all(unix, not(target_os = "macos"))) {
+            ui.label(tl!("Linux display server (next start):"));
+            let current = app.ui.display_server;
+            egui::ComboBox::from_id_salt("ui.displayServer").selected_text(tl!(current.label())).width(200.0).show_ui(ui, |ui| {
+                for d in crate::ui_commands::DisplayServer::ALL {
+                    if ui.selectable_label(d == current, tl!(d.label())).clicked() {
+                        let _ = app.run("ui.displayServer", json!({"value": d.code()}));
+                    }
+                }
+            });
             ui.end_row();
         }
     });

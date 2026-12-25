@@ -84,6 +84,9 @@ pub struct ResizeTarget {
     pub rows: Vec<DrawnRow>,
     /// Whether the table's last row is on this page (the handle is shown only then).
     pub ends_here: bool,
+    /// Whether the table runs right to left (`w:bidiVisual`): its first column is drawn at the
+    /// right.
+    pub rtl: bool,
     /// For a border of selected cells, their rows and the grid lines at their cell borders.
     pub only: Vec<(usize, Vec<usize>)>,
 }
@@ -118,13 +121,44 @@ impl ResizeTarget {
     pub fn widths(&self) -> Vec<f32> {
         self.cols.windows(2).map(|w| (w[1] - w[0]).max(0.0)).collect()
     }
-    /// The resize handle's square (page points).
+    /// The resize handle's square (page points): past the bottom-right corner, or the bottom-left
+    /// one of a right-to-left table.
     pub fn handle(&self) -> Rect {
-        Rect::new(self.right() + 1.0, self.bottom() + 1.0, HANDLE, HANDLE)
+        let x = if self.rtl { self.left() - 1.0 - HANDLE } else { self.right() + 1.0 };
+        Rect::new(x, self.bottom() + 1.0, HANDLE, HANDLE)
+    }
+    /// The grid line that drawn line `line` (`cols`' index) is, or the other way round: the same
+    /// in a left-to-right table, counted from the other edge in a right-to-left one.
+    pub fn grid_line(&self, line: usize) -> usize {
+        if self.rtl { self.cols.len().saturating_sub(1).saturating_sub(line) } else { line }
+    }
+    /// The table as it would be drawn left to right: a right-to-left table's geometry mirrored
+    /// (x negated), so its lines count from its start edge as its grid does, and its edge is the
+    /// same border.
+    fn mirrored_to_start(&self) -> ResizeTarget {
+        let n = self.cols.len().saturating_sub(1);
+        let edge = match self.edge {
+            Edge::Column(line) => Edge::Column(self.grid_line(line)),
+            e => e,
+        };
+        let rows = self.rows.iter().map(|r| DrawnRow { edges: r.edges.iter().map(|e| n.saturating_sub(*e)).collect(), ..r.clone() }).collect();
+        ResizeTarget { edge, cols: self.cols.iter().rev().map(|x| -x).collect(), rows, rtl: false, ..self.clone() }
     }
 
-    /// The new widths and heights a drag that moved the pointer by (`dx`, `dy`) points gives.
+    /// The table's grid lines (page x) measured from its start edge: as drawn, or a right-to-left
+    /// table's mirrored, so each is the grid line of its index.
+    fn start_cols(&self) -> Vec<f32> {
+        if self.rtl { self.cols.iter().rev().map(|x| -x).collect() } else { self.cols.clone() }
+    }
+
+    /// The new widths and heights a drag that moved the pointer by (`dx`, `dy`) points gives;
+    /// `share` says who makes up a column border's move (`true`: Shift is held). Widths are in
+    /// grid order, from the table's start edge, and `indent_by` moves that edge: a right-to-left
+    /// table's drag is planned mirrored.
     pub fn plan(&self, dx: f32, dy: f32, share: impl Into<Share>) -> Plan {
+        if self.rtl {
+            return self.mirrored_to_start().plan(if dx.is_finite() { -dx } else { 0.0 }, dy, share);
+        }
         let share = share.into();
         let (dx, dy) =
             (if dx.is_finite() { dx.clamp(-MAX_LEN, MAX_LEN) } else { 0.0 }, if dy.is_finite() { dy.clamp(-MAX_LEN, MAX_LEN) } else { 0.0 });
@@ -180,14 +214,20 @@ impl ResizeTarget {
         }
     }
 
-    /// Page x of grid line `line` once `plan` is applied.
+    /// Page x of grid line `line` once `plan` is applied: in row `row`, when that row's border
+    /// moves on its own (`Plan::cells`), else in every row.
     pub fn planned_x(&self, plan: &Plan, row: Option<usize>, line: usize) -> f32 {
+        if self.rtl {
+            return -self.mirrored_to_start().planned_x(plan, row, self.grid_line(line));
+        }
         let left = self.left() + plan.indent_by.unwrap_or(0.0);
         if let Some(r) = row
             && let Some((_, w)) = plan.cells.iter().find(|(c, _)| *c == r)
             && let Some(k) = self.only.iter().find(|(o, _)| *o == r).and_then(|(_, lines)| lines.iter().position(|g| *g == line))
         {
-            return left + w.iter().take(k).sum::<f32>();
+            // The row's first border is where it starts, after the grid columns it skips.
+            let start = self.only.iter().find(|(o, _)| *o == r).and_then(|(_, lines)| lines.first()).and_then(|g| self.cols.get(*g)).copied();
+            return start.unwrap_or(left) + w.iter().take(k).sum::<f32>();
         }
         match &plan.widths {
             Some(w) => left + w.iter().take(line).sum::<f32>(),
@@ -195,10 +235,18 @@ impl ResizeTarget {
         }
     }
 
+    /// The table's left and right edges (page x) once `plan` is applied.
+    pub fn planned_edges(&self, plan: &Plan) -> (f32, f32) {
+        let last = self.cols.len().saturating_sub(1);
+        (self.planned_x(plan, None, 0), self.planned_x(plan, None, last))
+    }
+
     /// Limit a selected-cell border drag to rows covered by the selected cells.
     pub fn limit_to_selection(&mut self, s: &Session, y: f32) {
         self.only.clear();
         let Edge::Column(line) = self.edge else { return };
+        // The selection's cells count grid lines, from the table's start edge.
+        let line = self.grid_line(line);
         if line == 0 {
             return;
         }
@@ -321,12 +369,16 @@ fn geometry(t: &Table, boxes: &[&CellBox]) -> Option<(Vec<f32>, Vec<DrawnRow>)> 
     if n == 0 || n > doc4me_doc::table::MAX_COLS || boxes.is_empty() {
         return None;
     }
+    // Lines are counted from the left as drawn. A right-to-left table's grid runs from its right
+    // edge, so a cell's left edge is the grid line it ends at, counted from the right.
+    let rtl = t.props.bidi_visual;
     let mut lines: Vec<Option<f32>> = vec![None; n + 1];
     let mut rows: Vec<DrawnRow> = Vec::new();
     for b in boxes {
         let g = t.grid_col(b.row, b.cell);
         let span = t.rows.get(b.row).and_then(|r| r.cells.get(b.cell)).map_or(1, doc4me_doc::Cell::span);
         let end = g.saturating_add(span).min(n);
+        let (g, end) = if rtl { (n.saturating_sub(end), n.saturating_sub(g)) } else { (g, end) };
         if let Some(x) = lines.get_mut(g) {
             x.get_or_insert(b.rect.x);
         }
@@ -346,7 +398,10 @@ fn geometry(t: &Table, boxes: &[&CellBox]) -> Option<(Vec<f32>, Vec<DrawnRow>)> 
     }
     // A line no cell on this page ends at: between its drawn neighbours, as the grid shares it.
     let (first, last) = (lines.first().copied().flatten()?, lines.last().copied().flatten()?);
-    let weight = |i: usize| t.grid.get(i).copied().filter(|w| t.grid.len() == n && w.is_finite() && *w > 0.0).unwrap_or(1.0);
+    let weight = |i: usize| {
+        let i = if rtl { n.saturating_sub(1).saturating_sub(i) } else { i };
+        t.grid.get(i).copied().filter(|w| t.grid.len() == n && w.is_finite() && *w > 0.0).unwrap_or(1.0)
+    };
     let mut cols = Vec::with_capacity(n + 1);
     let mut prev = (0usize, first);
     for i in 0..=n {
@@ -393,7 +448,7 @@ pub(crate) fn tables_on(l: &DocLayout, doc: &Document, page: usize) -> Vec<Resiz
             let mine: Vec<&CellBox> = boxes.iter().filter(|b| b.story == story && b.table == *path).collect();
             let (cols, rows) = geometry(t, &mine)?;
             let ends_here = rows.last().is_some_and(|r| r.row + 1 == t.rows.len());
-            Some(ResizeTarget { edge: Edge::Corner, story, table: path.clone(), cols, rows, ends_here, only: Vec::new() })
+            Some(ResizeTarget { edge: Edge::Corner, story, table: path.clone(), cols, rows, ends_here, rtl: t.props.bidi_visual, only: Vec::new() })
         })
         .collect()
 }
@@ -480,6 +535,9 @@ fn resize_drag(s: &mut Session, v: &Value) -> CmdResult {
         return sel_result(s);
     }
     let t = s.doc.table_mut(target.story, &target.table)?;
+    // A floating table placed at an offset keeps its start edge where it is when only its width
+    // changes; the offset places its left edge, so a right-to-left table's has to move.
+    let keep_start = plan.indent_by.is_none() && (plan.widths.is_some() || !plan.cells.is_empty()) && placed_at_offset(t);
     if let Some(widths) = plan.widths {
         set_widths(t, widths);
     }
@@ -491,18 +549,21 @@ fn resize_drag(s: &mut Session, v: &Value) -> CmdResult {
             }
         }
     }
-    let moved = plan.indent_by.is_some_and(|d| move_left_edge(t, d));
+    let moved = plan.indent_by.is_some_and(|d| move_start_edge(t, d, true));
     if !plan.cells.is_empty() {
-        regrid(t, &target.cols, &plan.cells)?;
+        regrid(t, &target.start_cols(), &plan.cells)?;
     }
     touch(s, &target)?;
     if moved
         && let Some(d) = plan.indent_by
-        && let Some(got) = drawn_left(&s.layout(), page, &target)
-        && (got - (target.left() + d)).abs() > 0.05
+        && let Some(got) = drawn_start_in(&s.layout(), page, &target)
+        && (got - d).abs() > 0.05
     {
-        move_left_edge(s.doc.table_mut(target.story, &target.table)?, target.left() + d - got);
+        move_start_edge(s.doc.table_mut(target.story, &target.table)?, d - got, false);
         touch(s, &target)?;
+    }
+    if keep_start {
+        keep_start_edge(s, page, &target)?;
     }
     if plan.heights.is_empty() {
         return sel_result(s);
@@ -541,13 +602,24 @@ fn resize_drag(s: &mut Session, v: &Value) -> CmdResult {
     sel_result(s)
 }
 
-/// Move `t`'s left edge by `by` points: its indent, or a floating table's offset. Centred and
-/// right-aligned tables keep their alignment by changing the first column alone.
-fn move_left_edge(t: &mut Table, by: f32) -> bool {
+/// Moves `t`'s start edge (left, or a right-to-left table's right) in by `by` points: its indent,
+/// or a floating table's offset; whether it did. With `first_narrows` its first column narrows
+/// by as much, so its other borders stay put; without, the whole table moves. A centred or
+/// end-aligned table keeps its alignment, as in Word: the first column's new width is all that
+/// changes.
+fn move_start_edge(t: &mut Table, by: f32, first_narrows: bool) -> bool {
+    let rtl = t.props.bidi_visual;
     match t.props.float.as_mut() {
         Some(f) => {
             f.h_align = None;
-            f.x = (f.x + by).clamp(-MAX_LEN, MAX_LEN);
+            // The offset places the table's left edge, a right-to-left table's too: its start edge
+            // moves in with its first column's narrowing alone.
+            let dx = match (rtl, first_narrows) {
+                (false, _) => by,
+                (true, true) => 0.0,
+                (true, false) => -by,
+            };
+            f.x = (f.x + dx).clamp(-MAX_LEN, MAX_LEN);
             true
         }
         None if matches!(t.props.align, Some(Align::Center | Align::Right)) => false,
@@ -619,9 +691,65 @@ fn regrid(t: &mut Table, cols: &[f32], rows: &[(usize, Vec<f32>)]) -> Result<(),
     Ok(())
 }
 
-/// The page x of the target table's left edge as drawn.
-fn drawn_left(l: &DocLayout, page: usize, target: &ResizeTarget) -> Option<f32> {
-    cell_boxes(l, page).iter().filter(|b| b.story == target.story && b.table == target.table).map(|b| b.rect.x).min_by(f32::total_cmp)
+/// Whether `t` floats placed by an offset, which sets its left edge: a right-to-left one's start
+/// edge moves when its width changes, unless put back (`keep_start_edge`).
+pub(crate) fn placed_at_offset(t: &Table) -> bool {
+    t.props.float.as_ref().is_some_and(|f| f.h_align.is_none())
+}
+
+/// After `target`'s width changed, moves a right-to-left table back so its start edge (its
+/// right) is drawn where it was: the offset places its left edge, so the right edge moves by the
+/// change in the table's width. A left-to-right table's offset places its start edge already,
+/// and the change can take it to another text column or page, where the same offset is right.
+pub(crate) fn keep_start_edge(s: &mut Session, page: usize, target: &ResizeTarget) -> Result<(), CmdError> {
+    if !target.rtl {
+        return Ok(());
+    }
+    if let Some(now) = drawn_width(&s.layout(), page, target)
+        && let grew = now - (target.right() - target.left())
+        && grew.abs() > 0.05
+    {
+        // The right edge moved out by `grew`: move the table back in by as much.
+        move_start_edge(s.doc.table_mut(target.story, &target.table)?, grew, false);
+        touch(s, target)?;
+    }
+    Ok(())
+}
+
+/// How wide `target`'s table is drawn now, on `page` or the page a change moved it to.
+fn drawn_width(l: &DocLayout, page: usize, target: &ResizeTarget) -> Option<f32> {
+    let boxes = cell_boxes(l, drawn_page(l, page, target));
+    let mine: Vec<_> = boxes.iter().filter(|b| b.story == target.story && b.table == target.table).collect();
+    let left = mine.iter().map(|b| b.rect.x).min_by(f32::total_cmp)?;
+    let right = mine.iter().map(|b| b.rect.right()).max_by(f32::total_cmp)?;
+    Some(right - left)
+}
+
+/// The page the table `target` was drawn on at `page` is drawn on now: that page, or when a
+/// change moved it off there (a taller row that no longer fits), the nearest one it's on.
+fn drawn_page(l: &DocLayout, page: usize, target: &ResizeTarget) -> usize {
+    let on = |p: usize| cell_boxes(l, p).iter().any(|b| b.story == target.story && b.table == target.table);
+    if on(page) {
+        return page;
+    }
+    (1..l.pages.len())
+        .flat_map(|d| [page.checked_add(d), page.checked_sub(d)])
+        .flatten()
+        .filter(|p| *p < l.pages.len())
+        .find(|p| on(*p))
+        .unwrap_or(page)
+}
+
+/// How far in from where `target` had it the table's start edge (left, or a right-to-left
+/// table's right) is drawn now: on `page`, or the page the change moved it to.
+fn drawn_start_in(l: &DocLayout, page: usize, target: &ResizeTarget) -> Option<f32> {
+    let boxes = cell_boxes(l, drawn_page(l, page, target));
+    let mine = boxes.iter().filter(|b| b.story == target.story && b.table == target.table);
+    if target.rtl {
+        mine.map(|b| b.rect.right()).max_by(f32::total_cmp).map(|right| target.right() - right)
+    } else {
+        mine.map(|b| b.rect.x).min_by(f32::total_cmp).map(|left| left - target.left())
+    }
 }
 
 /// Make `widths` the table's column widths; no preferred table width scales them again.

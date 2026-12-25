@@ -10,7 +10,8 @@ use crate::{CmdError, CmdResult, CommandSpec, Selection, Session, p};
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        CommandSpec::new("text.insert", "Type Text", "Editing", insert).params(r#"{"text": string}"#),
+        CommandSpec::new("text.insert", "Type Text", "Editing", insert)
+            .params(r#"{"text": string, "raw"?: bool (no AutoCorrect or AutoFormat), "paragraphs"?: bool} (paragraphs: each line a paragraph, one undo step, at most 10000 lines)"#),
         CommandSpec::new("text.newParagraph", "New Paragraph", "Editing", new_paragraph).key("Enter"),
         CommandSpec::new("text.lineBreak", "Line Break", "Editing", |s, _| ins_char(s, '\n')).key("Shift+Enter"),
         CommandSpec::new("text.pageBreak", "Page Break", "Insert › Pages", page_break).key("Mod+Enter"),
@@ -79,11 +80,16 @@ fn autoformat(s: &mut Session, text: &str) -> Option<String> {
     let f = &s.sel.focus;
     let para = s.doc.para_at(f)?;
     let before = para.text.get(..f.off)?;
-    let prev = before.chars().next_back();
+    smart_quote(before.chars().next_back(), c).map(str::to_string)
+}
+
+/// The curly quote a straight `quote` becomes after `prev` (`None` at a paragraph's start);
+/// `None` for any other character.
+pub(crate) fn smart_quote(prev: Option<char>, quote: char) -> Option<&'static str> {
     let opening = prev.is_none_or(|p| p.is_whitespace() || "([{<\u{2014}\u{2013}".contains(p));
-    match c {
-        '"' => Some(if opening { "\u{201C}" } else { "\u{201D}" }.into()),
-        '\'' => Some(if opening { "\u{2018}" } else { "\u{2019}" }.into()),
+    match quote {
+        '"' => Some(if opening { "\u{201C}" } else { "\u{201D}" }),
+        '\'' => Some(if opening { "\u{2018}" } else { "\u{2019}" }),
         _ => None,
     }
 }
@@ -119,6 +125,10 @@ fn insert(s: &mut Session, v: &Value) -> CmdResult {
     let digits = super::format::typed_digits(s, text);
     let text = digits.as_ref();
     let raw = p::bool(v, "raw").unwrap_or(false);
+    if p::bool(v, "paragraphs") == Some(true) {
+        return insert_paragraphs(s, text);
+    }
+    let was_collapsed = s.sel.is_collapsed();
     typing_options(s, text);
     let t = if raw { None } else { autoformat(s, text) };
     type_text(s, t.as_deref().unwrap_or(text))?;
@@ -137,6 +147,9 @@ fn insert(s: &mut Session, v: &Value) -> CmdResult {
     if text == " " && !listed && s.prefs.autocorrect.enabled && s.prefs.autocorrect.dashes {
         dash_autoformat(s)?;
     }
+    if text == " " && !listed && was_collapsed && s.prefs.autocorrect.enabled && s.prefs.autocorrect.double_space_period {
+        double_space_period(s)?;
+    }
     if let Some((para, sel)) = typed
         && s.doc.para_at(&f) != Some(&para)
     {
@@ -145,8 +158,28 @@ fn insert(s: &mut Session, v: &Value) -> CmdResult {
             *p = para;
             p.touch();
             s.push_undo("AutoFormat", doc, sel);
+            // Undo right after it makes the capitalised word an exception.
+            let depth = s.undo_steps_so_far();
+            if let Some(c) = s.autocap.as_mut().filter(|c| c.depth == u64::MAX) {
+                c.depth = depth;
+            }
         }
     }
+    s.autocap.take_if(|c| c.depth == u64::MAX);
+    sel_result(s)
+}
+
+/// `text.insert` with `paragraphs`: each line of `text` becomes a paragraph, as pasting it does,
+/// in one undo step of its own.
+fn insert_paragraphs(s: &mut Session, text: &str) -> CmdResult {
+    const MAX_LINES: usize = 10_000;
+    let text = text.replace("\r\n", "\n").replace(['\r', '\u{2029}'], "\n");
+    if text.split('\n').take(MAX_LINES + 1).count() > MAX_LINES {
+        return Err(CmdError::Params(format!("at most {MAX_LINES} lines")));
+    }
+    super::paste_text(s, &text.replace('\n', "\r"))?;
+    // Typing after it starts a new undo step.
+    s.close_typing();
     sel_result(s)
 }
 
@@ -195,6 +228,27 @@ fn list_autoformat(s: &mut Session) -> Result<bool, CmdError> {
     Ok(true)
 }
 
+/// "word" + two spaces → "word. ": the second Space turns the first into a period, after a
+/// letter, a digit or a closing bracket or quote; not after other punctuation, at the start of a
+/// paragraph, after a tab, or for a third space (the text before them ends in a period by then).
+fn double_space_period(s: &mut Session) -> Result<(), CmdError> {
+    let f = s.sel.focus.clone();
+    let Some(para) = s.doc.para_at(&f) else { return Ok(()) };
+    let Some(before) = para.text.get(..f.off) else { return Ok(()) };
+    let Some(word) = before.strip_suffix("  ") else { return Ok(()) };
+    if !word.chars().next_back().is_some_and(|c| c.is_alphanumeric() || ")]}\"'\u{201D}\u{2019}\u{00BB}\u{203A}".contains(c)) {
+        return Ok(());
+    }
+    // The period takes the formatting of the space it replaces.
+    let at = word.len();
+    let p = s.doc.para_mut(f.story, &f.path)?;
+    let props = p.props_at(at + 1).clone();
+    p.delete(at, at + 1)?;
+    p.insert_text(at, ".", &props)?;
+    s.sel = Selection::caret(f);
+    Ok(())
+}
+
 /// "word -- word" → en dash, "word--word" → em dash (on the space after).
 fn dash_autoformat(s: &mut Session) -> Result<(), CmdError> {
     let f = s.sel.focus.clone();
@@ -239,6 +293,70 @@ enum EnterAutoFormat {
     Border(Border),
     /// "+---+-----+": a one-row table; the dash count of each column.
     Table(Vec<usize>),
+    /// A short line and two Enters: a heading of this level.
+    Heading(u8),
+}
+
+/// AutoFormat Built-in Heading styles: Enter in an empty body paragraph whose previous paragraph
+/// is a line of Normal text with one to five words that ends in a letter or digit and holds no
+/// tracked deletion. The line becomes Heading 1, or Heading 2 or 3 when it starts with one or
+/// two tabs.
+fn heading_line(s: &Session, at: &Pos) -> Option<u8> {
+    let ac = &s.prefs.autocorrect;
+    let cur = s.doc.para_at(at)?;
+    let i = at.path.last();
+    if !ac.enabled || !ac.heading_styles || at.story != StoryRef::Body || at.path.0.len() != 1 || i == 0 || !cur.is_empty() {
+        return None;
+    }
+    let Some(Block::Para(prev)) = s.doc.block(at.story, &at.path.with_last(i - 1)) else { return None };
+    // Normal and outside a list, also one the style sheet gives (a numbered Normal style), with
+    // no outline level: resolving drops the body-text level 9 and above.
+    let plain = |p: &doc4me_doc::Paragraph| {
+        let r = s.doc.styles.resolve_para(&p.props);
+        p.props.style.as_deref().is_none_or(|st| st == "Normal") && r.numbering.is_none_or(|n| n.num == 0) && r.outline_level.is_none()
+    };
+    let text = prev.text.trim_start_matches('\t');
+    let tabs = prev.text.len() - text.len();
+    if !plain(cur)
+        || !plain(prev)
+        || !prev.objects.is_empty()
+        || prev.section.is_some()
+        || prev.run_ranges().any(|(_, c)| c.del.is_some())
+        || tabs > 2
+        || !(1..=5).contains(&text.split_whitespace().count())
+        || text.starts_with(char::is_whitespace)
+        || text.contains(char::is_control)
+        || !text.ends_with(char::is_alphanumeric)
+    {
+        return None;
+    }
+    let level = tabs as u8 + 1;
+    // Formatting limited to the document's styles: a locked heading style isn't applied.
+    let id = format!("Heading{level}");
+    if super::protect::enforced(&s.doc) && s.doc.settings.protect_formatting && s.doc.styles.get(&id).is_some_and(|st| st.locked) {
+        return None;
+    }
+    Some(level)
+}
+
+/// Give the paragraph before the empty one at `at` Heading `level` without its leading tabs;
+/// the caret stays in the empty paragraph. With Track Changes on, the tabs are marked deleted
+/// (or removed, when this author typed them) and the style change is a formatting revision.
+fn apply_heading_line(s: &mut Session, at: &Pos, level: u8) -> Result<(), CmdError> {
+    let prev = at.path.with_last(at.path.last().saturating_sub(1));
+    let Some(before) = s.doc.para(at.story, &prev).cloned() else { return Ok(()) };
+    let tabs = before.text.len() - before.text.trim_start_matches('\t').len();
+    let start = Pos { story: at.story, path: prev.clone(), off: 0 };
+    s.sel = Selection { anchor: start.clone(), focus: Pos { off: tabs, ..start } };
+    delete_selection(s)?;
+    super::para::set_heading(s, at.story, &prev, Some(level))?;
+    // Removed tabs change the text, and the formatting comparison after the command only looks
+    // at paragraphs that keep theirs, so the style change is recorded here.
+    if s.doc.para(at.story, &prev).is_some_and(|p| p.text != before.text) {
+        super::fmt_revisions::record_para_props(s, at.story, &prev, &before.props)?;
+    }
+    s.sel = Selection::caret(at.clone());
+    Ok(())
 }
 
 /// AutoFormat border lines: Enter after "---", "___", "===", "***", "~~~" or "###".
@@ -522,7 +640,10 @@ fn new_paragraph(s: &mut Session, _: &Value) -> CmdResult {
     }
     super::controls::prepare_edit(s)?;
     let mut at = delete_selection(s)?;
-    let auto = border_line(s, &at).map(EnterAutoFormat::Border).or_else(|| table_line(s, &at).map(EnterAutoFormat::Table));
+    let auto = border_line(s, &at)
+        .map(EnterAutoFormat::Border)
+        .or_else(|| table_line(s, &at).map(EnterAutoFormat::Table))
+        .or_else(|| heading_line(s, &at).map(EnterAutoFormat::Heading));
     if let Some(auto) = auto {
         // Word: Undo right after reverts only the AutoFormat, so the typed characters come back
         // and the Enter stays. Record that plain Enter as its own undo step.
@@ -534,6 +655,7 @@ fn new_paragraph(s: &mut Session, _: &Value) -> CmdResult {
         match auto {
             EnterAutoFormat::Border(line) => apply_border_line(s, &at, line)?,
             EnterAutoFormat::Table(cols) => apply_table_line(s, &at, &cols)?,
+            EnterAutoFormat::Heading(level) => apply_heading_line(s, &at, level)?,
         }
         s.goal_x = None;
         s.push_undo("AutoFormat", plain_doc, plain_sel);
@@ -542,6 +664,8 @@ fn new_paragraph(s: &mut Session, _: &Value) -> CmdResult {
     // Enter finishes a word like a space does ("teh" → "the", sentence capitals, links).
     if s.sel.is_collapsed() && at.off > 0 {
         super::tools::autocorrect_word(s, true)?;
+        // Undo takes the Enter back with the correction, so it says nothing about the capital.
+        s.autocap = None;
         at = s.sel.focus.clone();
     }
     let new = split_para(s, &at)?;
@@ -585,11 +709,61 @@ fn tab(s: &mut Session, _: &Value) -> CmdResult {
         para.touch();
         return sel_result(s);
     }
+    if s.sel.is_collapsed() && tab_indent_on(s) && tab_indents(s, &f) {
+        return indent_by_tab(s, &f);
+    }
     if !s.sel.is_collapsed() && s.sel.anchor.path != s.sel.focus.path {
         // Multiple paragraphs selected: increase indent.
         return super::para::indent(s, &Value::Null);
     }
     ins_char(s, '\t')
+}
+
+/// Is AutoFormat As You Type's "Set left- and first-indent with tabs and backspaces" on? Not
+/// while the document limits formatting to its styles: the indents are direct formatting.
+fn tab_indent_on(s: &Session) -> bool {
+    let ac = &s.prefs.autocorrect;
+    ac.enabled && ac.tab_indent && !(super::protect::enforced(&s.doc) && s.doc.settings.protect_formatting)
+}
+
+/// Does Tab at `f` indent instead of typing a tab? Only at the start of a line of a paragraph
+/// with text. Not before the first line of a list item numbered by its style, where Tab types a
+/// tab character as with the option off.
+fn tab_indents(s: &mut Session, f: &Pos) -> bool {
+    let Some(para) = s.doc.para_at(f).filter(|p| !p.is_empty()) else { return false };
+    if f.off == 0 {
+        return s.doc.styles.resolve_para(&para.props).numbering.is_none_or(|n| n.num == 0);
+    }
+    let l = s.layout();
+    l.line_bounds(f, s.page_hint).is_some_and(|(a, _)| a == *f)
+}
+
+/// Tab before the first line indents the first line by one default tab stop; before any other
+/// line, or when the first line is indented or hanging already, it indents the whole paragraph.
+/// Before a later line of a list item, numbered directly or by its style, it takes the item down
+/// a level.
+fn indent_by_tab(s: &mut Session, f: &Pos) -> CmdResult {
+    let Some(para) = s.doc.para_at(f) else { return sel_result(s) };
+    let r = s.doc.styles.resolve_para(&para.props);
+    if f.off > 0
+        && para.props.numbering.is_none()
+        && let Some(n) = r.numbering.filter(|n| n.num != 0)
+    {
+        let p = s.doc.para_mut(f.story, &f.path)?;
+        let level = n.level.saturating_add(1).min(8);
+        p.props.numbering = Some(NumRef { num: n.num, level });
+        p.touch();
+        return sel_result(s);
+    }
+    if f.off == 0 && r.indent_first == 0.0 && r.indent_chars[2] == 0.0 {
+        let tab = s.doc.settings.default_tab.max(1.0);
+        let p = s.doc.para_mut(f.story, &f.path)?;
+        p.props.indent_first = Some(tab);
+        p.props.cancel_char_indents(false, false, true);
+        p.touch();
+        return sel_result(s);
+    }
+    super::para::indent(s, &Value::Null)
 }
 
 /// Select a cell's content, as Tab and Shift+Tab do in Word.
@@ -687,6 +861,9 @@ fn backspace_inner(s: &mut Session, _: &Value) -> CmdResult {
     let Some(para) = s.doc.para_at(&f) else { return sel_result(s) };
     if f.off > 0 {
         let a = Pos { off: para.backspace_from(f.off), ..f.clone() };
+        if let Some(c) = s.autocap.as_mut() {
+            c.note_backspace(&a, &f);
+        }
         s.sel = Selection { anchor: a, focus: f };
         delete_selection(s)?;
         return sel_result(s);
@@ -723,6 +900,11 @@ fn backspace_inner(s: &mut Session, _: &Value) -> CmdResult {
         p.props.cancel_char_indents(false, false, true);
         p.touch();
         return sel_result(s);
+    }
+    if tab_indent_on(s) && (para.props.indent_left.is_some_and(|x| x > 0.0) || para.props.indent_left_chars.is_some_and(|x| x > 0.0)) {
+        // Set left- and first-indent with tabs and backspaces: the paragraph's own left indent
+        // goes back one tab stop at a time before the paragraphs join.
+        return super::para::outdent(s, &Value::Null);
     }
     let i = f.path.last();
     if i == 0 {

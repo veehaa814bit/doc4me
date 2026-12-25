@@ -80,12 +80,30 @@ impl SubDocs {
     }
 }
 
+/// The flags and the encryption key field of the FIB's start, which is never encrypted.
+pub(crate) fn base(word: &[u8]) -> Option<(u16, u32)> {
+    let flags = u16::from_le_bytes(word.get(OFF_FLAGS..OFF_FLAGS + 2)?.try_into().ok()?);
+    Some((flags, u32::from_le_bytes(word.get(0x0E..0x12)?.try_into().ok()?)))
+}
+
+/// Is this the start of a Word 97-2003 document?
+pub(crate) fn check_base(word: &[u8]) -> Result<(), DocbinError> {
+    if word.len() < OFF_RGLW + 88 {
+        return Err(DocbinError::NotWord(format!("WordDocument stream is {} bytes", word.len())));
+    }
+    let w_ident = u16::from_le_bytes([word.first().copied().unwrap_or(0), word.get(1).copied().unwrap_or(0)]);
+    if w_ident == 0xA5DC {
+        return Err(DocbinError::NotWord("Word 6.0/95 format, only Word 97-2003 is supported".into()));
+    }
+    if w_ident != W_IDENT {
+        return Err(DocbinError::NotWord(format!("magic 0x{w_ident:04X}, expected 0x{W_IDENT:04X}")));
+    }
+    Ok(())
+}
+
 /// The parsed FIB.
 #[derive(Clone, Debug)]
 pub(crate) struct Fib {
-    pub(crate) encrypted: bool,
-    /// Selects 1Table (true) or 0Table (false).
-    pub(crate) which_tbl_stm: bool,
     pub(crate) ccp: SubDocs,
     /// The `RgFcLcb` pairs flattened as fc₀, lcb₀, fc₁, lcb₁, …
     pub(crate) pairs: Vec<u32>,
@@ -110,17 +128,7 @@ impl Fib {
                 word.get(at + 3).copied().unwrap_or(0),
             ])
         };
-        if word.len() < OFF_RGLW + 88 {
-            return Err(DocbinError::NotWord(format!("WordDocument stream is {} bytes", word.len())));
-        }
-        let w_ident = u16le(0);
-        if w_ident == 0xA5DC {
-            return Err(DocbinError::NotWord("Word 6.0/95 format, only Word 97-2003 is supported".into()));
-        }
-        if w_ident != W_IDENT {
-            return Err(DocbinError::NotWord(format!("magic 0x{w_ident:04X}, expected 0x{W_IDENT:04X}")));
-        }
-        let flags = u16le(OFF_FLAGS);
+        check_base(word)?;
         let nfib = u16le(2);
         if u16le(OFF_CSW) != CSW {
             return Err(DocbinError::NotWord(format!("csw is 0x{:04X}", u16le(OFF_CSW))));
@@ -157,6 +165,6 @@ impl Fib {
             pairs.push(u32le(blob_off + i * 4));
         }
 
-        Ok(Fib { encrypted: flags & 0x0100 != 0, which_tbl_stm: flags & 0x0200 != 0, ccp: sub, pairs })
+        Ok(Fib { ccp: sub, pairs })
     }
 }

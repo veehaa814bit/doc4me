@@ -29,7 +29,7 @@ pub(crate) fn set_author(s: &mut Session, v: &Value) -> CmdResult {
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("file.rename", "Rename Document", "File › Info", rename)
-            .params(r#"{"name": string (document name without its extension)}"#)
+            .params(r#"{"name": string (document name; its extension is kept, so the name may be given with or without it)}"#)
             .pure(),
         CommandSpec::new("file.new", "New", "File", new).key("Mod+N")
             .params(r#"{"template"?: "blank|sample|letter|resume|report|memo"}"#)
@@ -46,13 +46,13 @@ pub fn specs() -> Vec<CommandSpec> {
             .pure(),
         CommandSpec::new("file.save", "Save", "File", save)
             .key("Mod+S / Shift+F12 / Alt+Shift+F2")
-            .params(r#"{"path"?: string, "password"?: string (encrypt this and later saves with it, as file.encrypt does), "markup"?: bool (Print Markup for a PDF, PNG, HTML, Markdown or text copy: comments shown; default file.printMarkup)}"#)
+            .params(r#"{"path"?: string, "password"?: string (encrypt this and later saves with it, as file.encrypt does), "markup"?: bool (Print Markup for a PDF, PNG, HTML, Markdown or text copy: comments shown; default file.printMarkup), "format"?: "wordml2003" (an .xml file as a Word 2003 XML Document) | "flatopc" (as a Word XML Document, the default; saving over a Word 2003 XML file keeps that format), "strict"?: bool (a .pdf or .png only: refuse, writing nothing, if a character can't be drawn or a picture is missing; see file.strictReport), "metricFontNotices"?: bool (.pdf: include [core family, drawn family] pairs in the result), "flattenRadioControls"?: bool (accepted for WordCraft scripts; Doc4Me documents hold no radio groups, so nothing changes), "copy"?: bool (write a copy at `path`: the document keeps its own file, unsaved changes and save stamps; not with `password`), "ifUnchanged"?: bool (refuse, writing nothing, if the document's own file was changed or removed by another program since it was opened or saved here; AutoSave uses it)}"#)
             .pure(),
-        CommandSpec::new("file.saveAs", "Save As", "File", save_as).key("F12").params(r#"{"path": string, "password"?: string, "markup"?: bool (as file.save)}"#).pure(),
+        CommandSpec::new("file.saveAs", "Save As", "File", save_as).key("F12").params(r#"{"path": string, "password"?: string, "markup"?: bool, "format"?: string, "strict"?: bool, "metricFontNotices"?: bool, "flattenRadioControls"?: bool (as file.save), "copy"?: bool (all as file.save)}"#).pure(),
         // Pure: the password must not land in Repeat or a recorded macro, and it isn't an edit
         // to undo; it marks the document as changed itself.
         CommandSpec::new("file.encrypt", "Encrypt with Password", "File › Info › Protect Document", encrypt)
-            .params(r#"{"password": string (Word documents are saved encrypted with it) | null or "" (saved unencrypted)}"#)
+            .params(r#"{"password": string (Word packages and OpenDocument text files (.odt, .ott) are saved encrypted with it; a save in another format is refused, a `copy` is not) | null or "" (saved unencrypted)}"#)
             .pure(),
         CommandSpec::new("file.strictReport", "Strict Export Report", "File › Export", strict_report)
             .params(r#"{"page"?: n (1-based), "markup"?: bool} — reports missing glyphs and unreadable pictures"#)
@@ -86,7 +86,7 @@ pub fn specs() -> Vec<CommandSpec> {
         .pure(),
         CommandSpec::new("file.printPdf", "Print to PDF", "File › Print", crate::print::print_pdf_to_file)
             .params(
-                r#"{"path": string, "range"?: "all" | "current" | "selection" (the pages the selection touches) | "custom", "pages"?: "1-3,5" (implies custom), "parity"?: "all" | "odd" | "even", "copies"?: 1-999, "collate"?: bool (default true)}"#,
+                r#"{"path": string, "range"?: "all" | "current" | "selection" (the pages the selection touches) | "custom", "pages"?: "1-3,5" (implies custom), "parity"?: "all" | "odd" | "even", "copies"?: 1-999, "collate"?: bool (default true), "pagesPerSheet"?: 1 | 2 | 4 | 6 | 9 | 16 | "booklet" | "bookletReverse", "paper"?: "none" | Layout › Size name | [width, height] in points (scale every page to this paper, centred; the document keeps its size), "orientation"?: "auto" | "portrait" | "landscape" (the sheet, with pagesPerSheet), "compress"?: bool (default true: compress the PDF's content streams)}"#,
             )
             .pure(),
         CommandSpec::new("file.print", "Print", "File", |s, _| {
@@ -162,16 +162,12 @@ pub fn specs() -> Vec<CommandSpec> {
         })
         .key("F1")
         .pure(),
-        CommandSpec::new("file.close", "Close", "File", |s, _| {
-            s.push_ui_request(json!({"close": true}));
-            sel_result(s)
-        })
+        CommandSpec::new("file.close", "Close", "File", close)
+            .params(r#"{"save"?: bool (save the document first; an error, and it stays open, when it has no file), "force"?: bool (discard unsaved changes; without save or force the app asks, and its control channel refuses)}"#)
         .key("Mod+W / Mod+F4")
         .pure(),
-        CommandSpec::new("file.closeDocument", "Close Document", "File", |s, _| {
-            s.push_ui_request(json!({"close": true}));
-            sel_result(s)
-        })
+        CommandSpec::new("file.closeDocument", "Close Document", "File", close_document)
+            .params(r#"{"id"?: n (the open document, see view.switchWindows), "force"?: bool (discard unsaved changes; without it a document with unsaved changes is an error and stays open)} → with either, {"closed": id, "active": id, "documents": [{"id", "title", "path", "dirty", "active"}]}: a new blank document takes its place. Without them the app closes its window, asking about unsaved changes"#)
         .pure(),
         // Alt+F4: Word's Exit. Doc4Me has one document per window, so it closes it, asking first
         // about unsaved changes, as Close does.
@@ -182,7 +178,7 @@ pub fn specs() -> Vec<CommandSpec> {
         .key(super::non_mac("Alt+F4"))
         .pure(),
         CommandSpec::new("file.properties", "Properties", "File › Info", properties)
-            .params(r#"{"title"?, "subject"?, "author"?, "keywords"?, "comments"?, "category"?, "custom"?: {name: string | null (removes)}}"#),
+            .params(r#"{"title"?, "subject"?, "author"?, "keywords"?, "comments"?, "category"?, "custom"?: {name: string | {"value": string, "linkTarget"?: string | null} | null (removes)}}; text values and bookmark targets are at most 1 MiB; a string keeps an existing target, an object replaces it (omitted/null target unlinks)"#),
         CommandSpec::new("file.info", "Info", "File", info).pure(),
         CommandSpec::new("file.setAuthor", "User Name", "File › Options › General", set_author)
             .params(r#"{"name": string (author of new tracked changes and comments)}"#)
@@ -193,7 +189,7 @@ pub fn specs() -> Vec<CommandSpec> {
             Ok(json!({"text": s.doc.plain_text(story)}))
         })
         .pure(),
-        CommandSpec::new("document.paragraph", "Paragraph Details", "Agents", paragraph).params(r#"{"path": [n], "story"?: Story}"#).pure(),
+        CommandSpec::new("document.paragraph", "Paragraph Details", "Agents", paragraph).params(r#"{"path": [n], "story"?: Story} → {"paragraph", "resolved", "revisionSpans"?: [{"start": byte, "end": byte, "ins"?: revision id, "del"?: revision id}]} (half-open UTF-8 byte ranges of paragraph.text; an inline object is three bytes)"#).pure(),
         CommandSpec::new("document.selection", "Selection", "Agents", |s, _| {
             let mut r = sel_result(s)?;
             if let Some(o) = r.as_object_mut() {
@@ -241,15 +237,19 @@ fn rename(s: &mut Session, v: &Value) -> CmdResult {
     }
     if let Some(path) = &s.path {
         let mut destination = path.with_file_name(name);
-        // Keep the format, including macro/template formats.
+        // Keep the format, including macro/template formats. A name that already ends in that
+        // extension is the whole file name; the extension alone (".docx") is a stem.
         if let Some(ext) = path.extension() {
-            destination.set_file_name(format!("{name}.{}", ext.to_string_lossy()));
+            let ext = ext.to_string_lossy();
+            let given = name.rsplit_once('.').is_some_and(|(stem, suffix)| !stem.is_empty() && suffix.eq_ignore_ascii_case(ext.as_ref()));
+            destination.set_file_name(if given { name.to_string() } else { format!("{name}.{ext}") });
         }
         if destination != *path {
             #[cfg(not(target_arch = "wasm32"))]
             crate::io::rename_file(path, &destination).map_err(CmdError::Failed)?;
-            #[cfg(target_arch = "wasm32")]
-            return Err(CmdError::Failed("Files are renamed through the browser on the web.".into()));
+            if cfg!(target_arch = "wasm32") {
+                return Err(CmdError::Failed("Files are renamed through the browser on the web.".into()));
+            }
             s.path = Some(destination);
         }
     } else {
@@ -294,6 +294,9 @@ fn open(s: &mut Session, v: &Value) -> CmdResult {
     let remote = p::bool(v, "remote").unwrap_or(false);
     let password = p::str(v, "password");
     let region = s.region();
+    // How the file looks before it is read (none for bytes passed in): one another program
+    // replaces meanwhile then no longer matches, and AutoSave leaves it alone.
+    let disk_stamp = if p::str(v, "data").is_none() && !remote { crate::io::file_stamp(std::path::Path::new(path)) } else { None };
     let (mut doc, encrypted) = if let Some(data) = p::str(v, "data") {
         let bytes = super::insert::base64_decode(data).ok_or_else(|| CmdError::Params("bad base64".into()))?;
         crate::io::open_bytes_in(path, &bytes, password, &region).map_err(CmdError::Failed)?
@@ -321,6 +324,7 @@ fn open(s: &mut Session, v: &Value) -> CmdResult {
     if encrypted {
         s.password = password.map(crate::io::Password::new);
     }
+    s.disk_stamp = disk_stamp;
     let substituted = unmatched_fonts(&s.doc);
     if !substituted.is_empty() {
         s.push_ui_request(json!({"fontsSubstituted": substituted, "with": "Sarabun"}));
@@ -756,7 +760,59 @@ fn encrypt(s: &mut Session, v: &Value) -> CmdResult {
     Ok(json!({"encrypted": s.password.is_some()}))
 }
 
+/// `file.close`: close the window, saving first with `save`.
+fn close(s: &mut Session, v: &Value) -> CmdResult {
+    if p::bool(v, "save") == Some(true) && s.dirty {
+        if s.path.is_none() {
+            return Err(CmdError::Failed("the document has no file yet: save it with a `path` first".into()));
+        }
+        save(s, &json!({}))?;
+        if s.dirty {
+            return Err(CmdError::Failed("this format doesn't keep the whole document: save it as a document first, or pass \"force\": true".into()));
+        }
+    }
+    s.push_ui_request(json!({"close": true}));
+    sel_result(s)
+}
+
+/// `file.closeDocument`: with `id` or `force`, close the document here (agents and headless
+/// sessions, which have nobody to ask); without them, the window's own Close.
+fn close_document(s: &mut Session, v: &Value) -> CmdResult {
+    let id = v.get("id").filter(|x| !x.is_null());
+    if id.is_none() && v.get("force").is_none() {
+        s.push_ui_request(json!({"close": true}));
+        return sel_result(s);
+    }
+    if let Some(id) = id {
+        let n = id.as_u64().ok_or_else(|| CmdError::Params("`id` must be an open document's id".into()))?;
+        if n != s.document_id() {
+            return Err(CmdError::Params(format!("no open document has id {n}")));
+        }
+    }
+    if s.dirty && p::bool(v, "force") != Some(true) {
+        return Err(CmdError::Failed("the document has unsaved changes: save it first, or pass \"force\": true to discard them".into()));
+    }
+    let closed = s.document_id();
+    new(s, &json!({}))?;
+    Ok(json!({"closed": closed, "active": s.document_id(), "documents": super::view::documents(s)}))
+}
+
+/// Formats that keep the document, so a save in one makes that file the document's own.
+const DOCUMENT_EXTS: [&str; 10] = ["docx", "docm", "dotx", "dotm", "odt", "ott", "fodt", "rtf", "json", "xml"];
+const FORMAT_WORD_2003: &str = "wordml2003";
+const FORMAT_FLAT_OPC: &str = "flatopc";
+
 fn save(s: &mut Session, v: &Value) -> CmdResult {
+    // A copy is written and nothing else: the document keeps its own file, unsaved changes and
+    // save stamps. It never opens the Save As picker, whose answer would adopt the file.
+    let as_copy = p::bool(v, "copy") == Some(true);
+    if as_copy && p::str(v, "path").is_none() {
+        return Err(CmdError::Params("`copy` needs a `path`: the copy has to go somewhere".into()));
+    }
+    let new_password = v.get("password").filter(|pw| !pw.is_null());
+    if as_copy && new_password.is_some() {
+        return Err(CmdError::Params("`password` changes the document's own saves, so it can't come with `copy` (use file.encrypt)".into()));
+    }
     let path = match p::str(v, "path").map(std::path::PathBuf::from).or_else(|| s.path.clone()) {
         Some(p) => p,
         None => {
@@ -764,30 +820,85 @@ fn save(s: &mut Session, v: &Value) -> CmdResult {
             return Ok(json!({"saved": false}));
         }
     };
-    if let Some(pw) = v.get("password").filter(|pw| !pw.is_null()) {
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    let mut opts = export_options(s, v);
+    match v.get("format").filter(|f| !f.is_null()) {
+        // Saving over a Word 2003 XML file (one opened as such, say) keeps its format.
+        None => opts.word2003 = ext == "xml" && crate::io::is_word_2003_file(&path),
+        Some(f) if ext == "xml" && f.as_str() == Some(FORMAT_WORD_2003) => opts.word2003 = true,
+        Some(f) if ext == "xml" && f.as_str() == Some(FORMAT_FLAT_OPC) => {}
+        Some(_) => {
+            return Err(CmdError::Params(format!("`format` is \"{FORMAT_WORD_2003}\" or \"{FORMAT_FLAT_OPC}\", and only for an .xml file")));
+        }
+    }
+    if p::bool(v, "strict") == Some(true) {
+        let page = match ext.as_str() {
+            "pdf" => None,
+            "png" => Some(0),
+            _ => return Err(CmdError::Params("`strict` applies to a .pdf or .png output only".into())),
+        };
+        require_strict(s, opts, page)?;
+    }
+    // AutoSave never writes over the document's own file once another program changed it. Checked
+    // here so a changed file costs no serializing, and again just before the bytes replace it.
+    let conditional = p::bool(v, "ifUnchanged") == Some(true) && s.path.as_deref() == Some(path.as_path());
+    let unchanged = if conditional { s.disk_stamp } else { None };
+    if conditional && (unchanged.is_none() || crate::io::file_stamp(&path) != unchanged) {
+        return Err(CmdError::Failed(crate::io::changed_on_disk(&path)));
+    }
+    if let Some(pw) = new_password {
         let Some(pw) = pw.as_str().filter(|pw| !pw.is_empty()) else {
             return Err(CmdError::Params("`password` must be a non-empty string (file.encrypt removes a password)".into()));
         };
         if !crate::io::can_encrypt(&path.to_string_lossy()) {
-            return Err(CmdError::Params("only Word documents (.docx, .docm, .dotx, .dotm) can be saved with a password".into()));
+            return Err(CmdError::Params(
+                "only Word documents (.docx, .docm, .dotx, .dotm) and OpenDocument text (.odt, .ott) can be saved with a password".into(),
+            ));
         }
         doc4me_docx::check_password(pw).map_err(|e| CmdError::Params(e.to_string()))?;
+    }
+    let saves_document = DOCUMENT_EXTS.contains(&ext.as_str());
+    // The document's own file never loses its password without a word.
+    if saves_document && !as_copy && s.password.is_some() && !crate::io::can_encrypt(&path.to_string_lossy()) {
+        return Err(CmdError::Params(format!(
+            ".{ext} files can't keep the document's password: remove it first (Encrypt with Password), or write a copy (\"copy\": true)"
+        )));
+    }
+    if let Some(pw) = new_password.and_then(Value::as_str) {
         s.clear_recovery_before_password()?;
         s.password = Some(crate::io::Password::new(pw));
     }
+    // Undone if the write fails, or for a copy: the stamps belong to a save that happened.
+    let before = (s.doc.core.last_modified_by.clone(), s.doc.core.created.clone(), s.doc.core.modified.clone(), s.doc.core.revision);
     s.stamp_save();
     let password = s.password.as_ref().map(crate::io::Password::as_str);
-    crate::io::save_path_with(&path, &s.doc_to_save(), password, &export_options(s, v)).map_err(CmdError::Failed)?;
+    let encrypted = password.is_some() && crate::io::can_encrypt(&path.to_string_lossy());
+    let written = crate::io::save_path_unchanged(&path, &s.doc_to_save(), password, &opts, unchanged);
+    if written.is_err() || as_copy {
+        (s.doc.core.last_modified_by, s.doc.core.created, s.doc.core.modified, s.doc.core.revision) = before;
+    }
+    let stamp = written.map_err(CmdError::Failed)?;
     if let Some(report) = crate::embed_fonts::take_report() {
         s.status = report;
     }
-    let encrypted = password.is_some() && crate::io::can_encrypt(&path.to_string_lossy());
-    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-    if ["docx", "docm", "dotx", "dotm", "odt", "rtf", "json", "xml"].contains(&ext.as_str()) {
-        s.path = Some(path.clone());
-        s.dirty = false;
+    let mut result = json!({"saved": true, "path": path.to_string_lossy(), "encrypted": encrypted});
+    if ext == "pdf" && p::bool(v, "metricFontNotices") == Some(true) {
+        result["metricFontNotices"] = json!(font_substitution_rows(&s.doc));
     }
-    Ok(json!({"saved": true, "path": path.to_string_lossy(), "encrypted": encrypted}))
+    let own_file = s.path.as_deref() == Some(path.as_path());
+    if as_copy {
+        if own_file {
+            s.disk_stamp = stamp;
+        }
+        result["copy"] = json!(true);
+    } else if saves_document {
+        s.path = Some(path);
+        s.disk_stamp = stamp;
+        s.dirty = false;
+    } else if own_file {
+        s.disk_stamp = stamp;
+    }
+    Ok(result)
 }
 
 fn save_as(s: &mut Session, v: &Value) -> CmdResult {
@@ -802,7 +913,7 @@ fn save_as(s: &mut Session, v: &Value) -> CmdResult {
 /// setting (`file.printMarkup`); comments as Track Changes Options show them.
 pub fn export_options(s: &Session, v: &Value) -> crate::io::ExportOptions {
     let markup = p::bool(v, "markup").unwrap_or(s.prefs.print_markup);
-    crate::io::ExportOptions { markup, comments: markup && s.prefs.markup.comments }
+    crate::io::ExportOptions { markup, comments: markup && s.prefs.markup.comments, word2003: false }
 }
 
 fn strict_report(s: &mut Session, v: &Value) -> CmdResult {
@@ -951,16 +1062,38 @@ fn properties(s: &mut Session, v: &Value) -> CmdResult {
         let Some(m) = custom.as_object() else {
             return Err(CmdError::Params("`custom` must be an object of name → string or null".into()));
         };
-        for (name, val) in m {
+        // Removals first: a case-only rename sends the old spelling as null and the new one with
+        // its value, and names match case-insensitively.
+        for (name, _) in m.iter().filter(|(_, val)| val.is_null()) {
+            s.doc.remove_custom_prop(name);
+        }
+        for (name, val) in m.iter().filter(|(_, val)| !val.is_null()) {
             if name.trim().is_empty() || name.chars().count() > MAX_CUSTOM_NAME {
                 return Err(CmdError::Params(format!("custom property names are 1–{MAX_CUSTOM_NAME} characters")));
             }
-            match val {
-                Value::Null => {
-                    s.doc.remove_custom_prop(name);
+            let bad =
+                || CmdError::Params(format!("custom property `{name}` must be text (≤ {MAX_CUSTOM_VALUE} bytes), a linked text value, or null"));
+            let (value, target) = match val {
+                Value::String(x) => (x.as_str(), None),
+                Value::Object(o) if o.keys().all(|k| k == "value" || k == "linkTarget") => {
+                    let value = o.get("value").and_then(Value::as_str).ok_or_else(bad)?;
+                    let target = match o.get("linkTarget") {
+                        None | Some(Value::Null) => None,
+                        Some(Value::String(t)) if t.len() <= MAX_CUSTOM_VALUE => Some(t.clone()).filter(|t| !t.is_empty()),
+                        Some(_) => return Err(bad()),
+                    };
+                    (value, Some(target))
                 }
-                Value::String(x) if x.len() <= MAX_CUSTOM_VALUE => s.doc.set_custom_prop(name, x),
-                _ => return Err(CmdError::Params(format!("custom property `{name}` must be a string (≤ {MAX_CUSTOM_VALUE} bytes) or null"))),
+                _ => return Err(bad()),
+            };
+            if value.len() > MAX_CUSTOM_VALUE {
+                return Err(bad());
+            }
+            s.doc.set_custom_prop(name, value);
+            if let Some(target) = target
+                && let Some(prop) = s.doc.custom_props.iter_mut().find(|p| p.name.eq_ignore_ascii_case(name))
+            {
+                prop.link_target = target;
             }
         }
     }
@@ -1066,7 +1199,25 @@ fn paragraph(s: &mut Session, v: &Value) -> CmdResult {
     let story = super::story_param(s, v);
     let p = s.doc.para(story, &doc4me_doc::Path(path)).ok_or_else(|| CmdError::Params("no paragraph there".into()))?;
     let resolved = s.doc.styles.resolve_para(&p.props);
-    Ok(json!({"paragraph": p, "resolved": resolved}))
+    let mut result = json!({"paragraph": p, "resolved": resolved});
+    let spans: Vec<Value> = p
+        .run_ranges()
+        .filter(|(range, props)| !range.is_empty() && (props.ins.is_some() || props.del.is_some()))
+        .map(|(range, props)| {
+            let mut span = json!({"start": range.start, "end": range.end});
+            if let Some(id) = props.ins {
+                span["ins"] = json!(id);
+            }
+            if let Some(id) = props.del {
+                span["del"] = json!(id);
+            }
+            span
+        })
+        .collect();
+    if !spans.is_empty() {
+        result["revisionSpans"] = json!(spans);
+    }
+    Ok(result)
 }
 
 fn layout_summary(s: &mut Session, _: &Value) -> CmdResult {

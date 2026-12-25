@@ -8,12 +8,14 @@
 //! capped), so hostile input yields an error or a best-effort document, never a panic.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
+mod crypt;
 mod drawing;
 mod fib;
 mod fkp;
 mod fmt;
 mod list;
 mod media;
+mod metadata;
 mod notes;
 mod officeart;
 mod piece;
@@ -156,8 +158,14 @@ pub enum DocbinError {
     #[error("not a Word 97-2003 document: {0}")]
     NotWord(String),
     /// The document is password-protected (XOR obfuscation or RC4 encryption).
-    #[error("encrypted or password-protected .doc files are not supported")]
-    Encrypted,
+    #[error("the file is password-protected: a password is needed")]
+    PasswordRequired,
+    /// The password doesn't match the file's verifier.
+    #[error("the password is wrong")]
+    WrongPassword,
+    /// The file is encrypted in a way this reader doesn't know.
+    #[error("this kind of .doc encryption isn't supported: {0}")]
+    Encryption(String),
     /// The input exceeds a safety limit (stream size, piece count…).
     #[error("limit exceeded: {0}")]
     Limit(String),
@@ -168,32 +176,60 @@ pub enum DocbinError {
 
 /// Read a `.doc` (Word 97-2003 binary) file into a [`Document`].
 pub fn read(bytes: &[u8]) -> Result<Document, DocbinError> {
-    read_limited(bytes, MAX_PARAGRAPHS)
+    read_with_password(bytes, None)
+}
+
+/// [`read`] for a file that may be password-protected (XOR obfuscation, RC4 or RC4 CryptoAPI).
+/// The password is checked before anything is decrypted; a file without one ignores it.
+pub fn read_with_password(bytes: &[u8], password: Option<&str>) -> Result<Document, DocbinError> {
+    read_limited(bytes, MAX_PARAGRAPHS, password)
+}
+
+/// Is this a Word 97-2003 file with a password?
+pub fn is_encrypted(bytes: &[u8]) -> bool {
+    if doc4me_doc::cfb_guard::check(bytes).is_err() {
+        return false;
+    }
+    let Ok(mut comp) = cfb::CompoundFile::open(std::io::Cursor::new(bytes)) else { return false };
+    let Ok(word) = comp.open_stream("/WordDocument") else { return false };
+    let mut base = Vec::new();
+    word.take(32).read_to_end(&mut base).is_ok() && fib::base(&base).is_some_and(|(flags, _)| flags & crypt::F_ENCRYPTED != 0)
 }
 
 /// [`read`] with the paragraph cap as a parameter, so tests need not build a file of
 /// [`MAX_PARAGRAPHS`] marks (WordCraft #5476).
-fn read_limited(bytes: &[u8], max_paragraphs: usize) -> Result<Document, DocbinError> {
+fn read_limited(bytes: &[u8], max_paragraphs: usize, password: Option<&str>) -> Result<Document, DocbinError> {
     // `cfb` builds the whole FAT the DIFAT lists before checking it: a small file listing one
     // sector thousands of times took hundreds of megabytes (WordCraft #3642).
     doc4me_doc::cfb_guard::check(bytes).map_err(DocbinError::Container)?;
     let mut comp = cfb::CompoundFile::open(std::io::Cursor::new(bytes)).map_err(|e| DocbinError::Container(e.to_string()))?;
-    let word = stream(&mut comp, "WordDocument").ok_or_else(|| DocbinError::NotWord("no WordDocument stream".into()))?;
+    let mut word = stream(&mut comp, "WordDocument").ok_or_else(|| DocbinError::NotWord("no WordDocument stream".into()))?;
     if word.len() as u64 > MAX_STREAM {
         return Err(DocbinError::Limit(format!("WordDocument stream is {} bytes", word.len())));
     }
-    let fib = fib::Fib::parse(&word)?;
-    if fib.encrypted {
-        return Err(DocbinError::Encrypted);
-    }
+    // The first bytes are never encrypted; the rest of the FIB is, so it is read once decrypted.
+    fib::check_base(&word)?;
+    let (flags, key) = fib::base(&word).unwrap_or_default();
+    let encrypted = flags & crypt::F_ENCRYPTED != 0;
+    let password = match password {
+        None if encrypted => return Err(DocbinError::PasswordRequired),
+        p => p.unwrap_or_default(),
+    };
     // The FIB names the Table stream (0Table or 1Table); fall back to whichever exists,
     // since files written by other writers sometimes carry the wrong bit.
-    let named = if fib.which_tbl_stm { "1Table" } else { "0Table" };
-    let other = if fib.which_tbl_stm { "0Table" } else { "1Table" };
-    let table = stream(&mut comp, named).or_else(|| stream(&mut comp, other)).unwrap_or_default();
+    let which_tbl_stm = flags & 0x0200 != 0;
+    let named = if which_tbl_stm { "1Table" } else { "0Table" };
+    let other = if which_tbl_stm { "0Table" } else { "1Table" };
+    let mut table = stream(&mut comp, named).or_else(|| stream(&mut comp, other)).unwrap_or_default();
     if table.len() as u64 > MAX_STREAM {
         return Err(DocbinError::Limit(format!("Table stream is {} bytes", table.len())));
     }
+    let cipher = if encrypted { Some(crypt::Cipher::open(flags, key, &table, password)?) } else { None };
+    if let Some(c) = &cipher {
+        c.decrypt_word(&mut word);
+        c.decrypt_table(&mut table);
+    }
+    let fib = fib::Fib::parse(&word)?;
 
     // The piece table locates every character in the WordDocument stream.
     let (fc_clx, lcb_clx) =
@@ -215,13 +251,20 @@ fn read_limited(bytes: &[u8], max_paragraphs: usize) -> Result<Document, DocbinE
         None => Bins::parse(&[], 0, 0)?,
     };
 
-    let data = stream(&mut comp, "Data").unwrap_or_default();
+    let mut data = stream(&mut comp, "Data").unwrap_or_default();
     if data.len() as u64 > MAX_STREAM {
         return Err(DocbinError::Limit(format!("Data stream is {} bytes", data.len())));
+    }
+    if let Some(c) = &cipher {
+        c.decrypt_data(&mut data);
     }
 
     let mut doc = Document::new();
     doc.body.clear();
+    // Title, author and dates. In a protected file they may be encrypted too, and are left out.
+    if let Some(core) = metadata::read(&mut comp) {
+        doc.core = core;
+    }
     doc.styles = std::sync::Arc::new(fmt::stylesheet(&raw_styles, &fonts));
     doc.numbering = std::sync::Arc::new(list::parse(&table, &fib, &fonts));
     let sheet: StyleSheet = StyleSheet::clone(&doc.styles);

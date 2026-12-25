@@ -442,6 +442,11 @@ pub struct TrackForm {
     /// Hex, empty = automatic.
     pub changed_lines_color: String,
     pub track_formatting: bool,
+    pub comment_display: String,
+    pub move_from_mark: String,
+    pub move_from_color: String,
+    pub move_to_mark: String,
+    pub move_to_color: String,
 }
 
 impl TrackForm {
@@ -463,6 +468,11 @@ impl TrackForm {
             changed_lines: s("changedLines"),
             changed_lines_color: c("changedLinesColor"),
             track_formatting: b("trackFormatting"),
+            comment_display: s("commentDisplay"),
+            move_from_mark: s("moveFromMark"),
+            move_from_color: c("moveFromColor"),
+            move_to_mark: s("moveToMark"),
+            move_to_color: c("moveToColor"),
         }
     }
 
@@ -482,6 +492,11 @@ impl TrackForm {
             "changedLines": self.changed_lines,
             "changedLinesColor": or(&self.changed_lines_color, "auto"),
             "trackFormatting": self.track_formatting,
+            "commentDisplay": self.comment_display,
+            "moveFromMark": self.move_from_mark,
+            "moveFromColor": or(&self.move_from_color, "byAuthor"),
+            "moveToMark": self.move_to_mark,
+            "moveToColor": or(&self.move_to_color, "byAuthor"),
         })
     }
 }
@@ -530,6 +545,29 @@ fn color(ui: &mut Ui, theme: &[doc4me_doc::Rgb], value: &mut String, none_label:
     });
 }
 
+const INSERT_MARKS: &[(&str, &str)] = &[
+    ("underline", "Underline"),
+    ("doubleUnderline", "Double Underline"),
+    ("bold", "Bold"),
+    ("italic", "Italic"),
+    ("strikethrough", "Strikethrough"),
+    ("colorOnly", "Color only"),
+    ("none", "None"),
+];
+const DELETE_MARKS: &[(&str, &str)] = &[
+    ("strikethrough", "Strikethrough"),
+    ("doubleStrikethrough", "Double Strikethrough"),
+    ("hidden", "Hidden"),
+    ("caret", "^"),
+    ("hash", "#"),
+    ("underline", "Underline"),
+    ("doubleUnderline", "Double Underline"),
+    ("bold", "Bold"),
+    ("italic", "Italic"),
+    ("colorOnly", "Color only"),
+    ("none", "None"),
+];
+
 /// Track Changes Options. Returns true to close.
 pub fn track_options(app: &mut WordApp, ui: &mut Ui, f: &mut TrackForm) -> bool {
     let theme = app.session.doc.settings.theme_colors.clone();
@@ -554,40 +592,18 @@ pub fn track_options(app: &mut WordApp, ui: &mut Ui, f: &mut TrackForm) -> bool 
     ] {
         ui.radio_value(&mut f.balloons, v.to_string(), tl!(l));
     }
+    let mut selected = f.comment_display == "selected";
+    if ui.checkbox(&mut selected, tl!("Show only the comment at the cursor")).changed() {
+        f.comment_display = if selected { "selected" } else { "margin" }.into();
+    }
     heading(ui, "Advanced");
     egui::Grid::new("tco_advanced").num_columns(3).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
         ui.label(tl!("Insertions:"));
-        choice(
-            ui,
-            "tco_ins",
-            &mut f.insert_mark,
-            &[
-                ("underline", "Underline"),
-                ("doubleUnderline", "Double Underline"),
-                ("bold", "Bold"),
-                ("italic", "Italic"),
-                ("strikethrough", "Strikethrough"),
-                ("colorOnly", "Color only"),
-                ("none", "None"),
-            ],
-        );
+        choice(ui, "tco_ins", &mut f.insert_mark, INSERT_MARKS);
         color(ui, &theme, &mut f.insert_color, "By author", None);
         ui.end_row();
         ui.label(tl!("Deletions:"));
-        choice(
-            ui,
-            "tco_del",
-            &mut f.delete_mark,
-            &[
-                ("strikethrough", "Strikethrough"),
-                ("doubleStrikethrough", "Double Strikethrough"),
-                ("hidden", "Hidden"),
-                ("caret", "^"),
-                ("hash", "#"),
-                ("underline", "Underline"),
-                ("colorOnly", "Color only"),
-            ],
-        );
+        choice(ui, "tco_del", &mut f.delete_mark, DELETE_MARKS);
         color(ui, &theme, &mut f.delete_color, "By author", None);
         ui.end_row();
         ui.label(tl!("Changed lines:"));
@@ -598,6 +614,14 @@ pub fn track_options(app: &mut WordApp, ui: &mut Ui, f: &mut TrackForm) -> bool 
             &[("outside", "Outside border"), ("left", "Left border"), ("right", "Right border"), ("none", "None")],
         );
         color(ui, &theme, &mut f.changed_lines_color, "Automatic", Some(doc4me_layout::display::CHANGE_BAR));
+        ui.end_row();
+        ui.label(tl!("Moved from:"));
+        choice(ui, "tco_move_from", &mut f.move_from_mark, DELETE_MARKS);
+        color(ui, &theme, &mut f.move_from_color, "By author", None);
+        ui.end_row();
+        ui.label(tl!("Moved to:"));
+        choice(ui, "tco_move_to", &mut f.move_to_mark, INSERT_MARKS);
+        color(ui, &theme, &mut f.move_to_color, "By author", None);
         ui.end_row();
     });
     ui.add_space(4.0);

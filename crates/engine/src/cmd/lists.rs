@@ -360,16 +360,27 @@ pub fn define_bullet(s: &mut Session, v: &Value) -> CmdResult {
     })
 }
 
+/// `num`: a list id. Anything but a whole number in range is refused, never read as another list.
+fn list_id(v: &Value) -> Result<Option<u32>, CmdError> {
+    match v.get("num") {
+        None | Some(Value::Null) => Ok(None),
+        Some(n) => n
+            .as_u64()
+            .and_then(|n| u32::try_from(n).ok())
+            .map(Some)
+            .ok_or_else(|| CmdError::Params("`num` must be a non-negative 32-bit integer".into())),
+    }
+}
+
 fn get(s: &mut Session, v: &Value) -> CmdResult {
-    let num =
-        p::u64(v, "num").map(|n| n.min(u32::MAX as u64) as u32).or_else(|| caret_list(s)).ok_or_else(|| CmdError::Failed("not in a list".into()))?;
+    let num = list_id(v)?.or_else(|| caret_list(s)).ok_or_else(|| CmdError::Failed("not in a list".into()))?;
     let levels = levels_of(s, num).ok_or_else(|| CmdError::Params("no such list".into()))?;
     Ok(json!({"num": num, "levels": levels.iter().map(level_json).collect::<Vec<_>>()}))
 }
 
 fn define(s: &mut Session, v: &Value) -> CmdResult {
     let given = v.get("levels").and_then(Value::as_array).ok_or_else(|| CmdError::Params("`levels` (array) is required".into()))?;
-    let target = p::u64(v, "num").map(|n| n.min(u32::MAX as u64) as u32);
+    let target = list_id(v)?;
     let base = match target {
         Some(n) => levels_of(s, n).ok_or_else(|| CmdError::Params("no such list".into()))?,
         None => (0..LEVELS).map(default_level).collect(),

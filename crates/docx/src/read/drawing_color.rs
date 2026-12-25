@@ -24,6 +24,52 @@ pub(crate) fn paint(e: &El, theme: &[Rgb]) -> Option<Rgb> {
     }
 }
 
+/// A gradient fill (`a:gradFill`) with its stops, direction and tile; `None` when it has too few
+/// readable stops to be one.
+pub(crate) fn gradient(e: &El, theme: &[Rgb]) -> Option<doc4me_doc::fill::Gradient> {
+    use doc4me_doc::fill::{Gradient, GradientFlip, GradientKind, PathShape};
+    use doc4me_doc::wordart::{GradStop, MAX_STOPS};
+    let pct = |v: &str| -> Option<f32> {
+        match v.trim().strip_suffix('%') {
+            Some(p) => p.trim().parse::<f32>().ok().filter(|p| p.is_finite()),
+            None => int(v).map(|v| (v as f64 / 1000.0) as f32),
+        }
+    };
+    let rect = |r: &El| ["l", "t", "r", "b"].map(|k| r.attr(k).and_then(pct).unwrap_or(0.0));
+    let on = |v: Option<&str>| matches!(v, Some("1" | "true" | "on"));
+    let stops = e
+        .child("a:gsLst")?
+        .children("a:gs")
+        .take(MAX_STOPS)
+        .filter_map(|gs| {
+            let c = gs.els().find(|c| is_color(c))?;
+            let opacity = c.child("a:alpha").and_then(|a| a.attr("val")).and_then(pct).unwrap_or(100.0);
+            Some(GradStop { pos: gs.attr("pos").and_then(pct).unwrap_or(0.0), color: color(c, theme)?, transparency: 100.0 - opacity })
+        })
+        .collect();
+    let kind = match (e.child("a:path"), e.child("a:lin")) {
+        (Some(p), _) => GradientKind::Path {
+            shape: match p.attr("path") {
+                Some("circle") => PathShape::Circle,
+                Some("shape") => PathShape::Shape,
+                _ => PathShape::Rect,
+            },
+            focus: p.child("a:fillToRect").map(rect).unwrap_or_default(),
+        },
+        (None, lin) => GradientKind::Linear {
+            angle: lin.and_then(|l| l.attr("ang")).and_then(int).map_or(0.0, |v| (v as f64 / 60_000.0) as f32),
+            scaled: on(lin.and_then(|l| l.attr("scaled"))),
+        },
+    };
+    let flip = match e.attr("flip") {
+        Some("x") => GradientFlip::X,
+        Some("y") => GradientFlip::Y,
+        Some("xy") => GradientFlip::Xy,
+        _ => GradientFlip::None,
+    };
+    Gradient { stops, kind, tile: e.child("a:tileRect").map(rect), rot_with_shape: on(e.attr("rotWithShape")), flip }.sanitized()
+}
+
 /// The fill of a `…Pr` or `a:ln` element (its first solid, gradient or pattern fill), as [`paint`].
 pub(crate) fn fill_colour(e: &El, theme: &[Rgb]) -> Option<Rgb> {
     let f = e.els().find(|c| matches!(c.name.as_str(), "a:solidFill" | "a:gradFill" | "a:pattFill"))?;

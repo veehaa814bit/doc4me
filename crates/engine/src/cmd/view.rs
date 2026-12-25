@@ -52,6 +52,7 @@ pub fn specs() -> Vec<CommandSpec> {
             }
             result
         })
+        .params(r#"{"value"?: bool (default: switch it)}"#)
         .pure(),
         CommandSpec::new("view.ruler", "Ruler", "View › Show", |s, v| toggle(s, v, |x| &mut x.ruler)).pure(),
         // The drawing grid over the page (screen only; never printed or exported).
@@ -179,9 +180,9 @@ pub fn specs() -> Vec<CommandSpec> {
             .key(super::non_mac("Alt+F5"))
             .pure(),
         CommandSpec::new("view.sideBySide", "View Side by Side", "View › Window", |s, v| {
-            window(s, json!({"window": "sideBySide", "value": v.get("value")}))
+            window(s, json!({"window": "sideBySide", "value": v.get("value"), "with": v.get("window")}))
         })
-        .params(r#"{"value"?: bool} (omit to toggle; with one window open, a second one opens to compare with)"#)
+        .params(r#"{"value"?: bool (omit to toggle), "window"?: n (the window to compare with; default the next one, and with one window open a second opens)}"#)
         .pure(),
         CommandSpec::new("view.syncScroll", "Synchronous Scrolling", "View › Window", |s, v| {
             window(s, json!({"window": "syncScroll", "value": v.get("value")}))
@@ -189,9 +190,18 @@ pub fn specs() -> Vec<CommandSpec> {
         .params(r#"{"value"?: bool} (omit to toggle; scrolls the windows shown side by side together)"#)
         .pure(),
         CommandSpec::new("view.switchWindows", "Switch Windows", "View › Window", |s, v| {
-            window(s, json!({"window": "switch", "to": v.get("window")}))
+            if let Some(id) = v.get("id").filter(|x| !x.is_null()) {
+                let n = id.as_u64().ok_or_else(|| CmdError::Params("`id` must be an open document's id".into()))?;
+                if n != s.document_id() {
+                    return Err(CmdError::Params(format!("no open document has id {n}")));
+                }
+            }
+            if v.get("window").is_some_and(|x| !x.is_null()) {
+                window(s, json!({"window": "switch", "to": v.get("window")}))?;
+            }
+            Ok(json!({"active": s.document_id(), "documents": documents(s)}))
         })
-        .params(r#"{"window": n} (1 is the first window; New Window opens 2, 3…)"#)
+        .params(r#"{"window"?: n (1 is the first window; New Window opens 2, 3…), "id"?: n (an open document)} → {"active": id, "documents": [{"id", "title", "path", "dirty", "active"}]} (the app holds one document per process; its windows show that document)"#)
         .pure(),
         CommandSpec::new("view.nextWindow", "Next Window", "View › Window", |s, _| window(s, json!({"window": "switch", "to": "next"})))
             .key("Mod+F6")
@@ -331,4 +341,16 @@ fn zoom(s: &mut Session, v: &Value) -> CmdResult {
 fn window(s: &mut Session, req: Value) -> CmdResult {
     s.push_ui_request(req);
     sel_result(s)
+}
+
+/// The open documents as `view.switchWindows` and `file.closeDocument` list them: this session's.
+pub(crate) fn documents(s: &Session) -> Value {
+    let title = s
+        .path
+        .as_ref()
+        .and_then(|p| p.file_name())
+        .map(|n| n.to_string_lossy().into_owned())
+        .or_else(|| s.file_name.clone())
+        .unwrap_or_else(|| "Document1".into());
+    json!([{"id": s.document_id(), "title": title, "path": s.path, "dirty": s.dirty, "active": true}])
 }

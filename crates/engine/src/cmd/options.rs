@@ -21,7 +21,7 @@ pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("file.options", "Options", "File", options)
             .params(
-                r#"{"pane"?: "general|display|proofing|save|typography|language|accessibility|advanced|trustCenter|agents", "author"?: string, "initials"?: string, "units"?: "inches|centimeters|millimeters|points|picas|auto" (auto: follows the region), "region"?: string (locale tag such as pl-PL; auto follows the system), "dictionariesFolder"?: string (folder of Hunspell .aff/.dic files searched first; auto searches the system locations), "userTemplatesFolder"?: folder | null (File › New's personal templates), "defaultFont"?: font name | "auto", "defaultFontSize"?: points 1–1638 | "auto" (new blank documents), "defaultLanguage"?: BCP 47 tag | "auto" (new blank documents), "typingReplacesSelection"?: bool, "insertKeyOvertype"?: bool, "overtype"?: bool, "marks"?: {"tabs"?: bool, "spaces"?: bool, "paragraphs"?: bool, "hidden"?: bool}, "checkSpelling"?: bool, "markGrammar"?: bool, "ignoreUppercase"?: bool, "ignoreNumbers"?: bool, "ignoreInternet"?: bool, "addWords"?: [string], "removeWords"?: [string], "pasteSame"|"pasteBetween"|"pasteOther"?: "keep|merge|text" (Paste within this document, between documents, from other programs), "logicalCursor"?: bool, "rtlDefault"?: bool (Bidirectional text), "grammarRules"?: {"capitalization"|"repeated"|"wordForms"|"punctuation"|"spacing"?: bool} (Writing Style › Settings)} — with any setting it changes them and opens nothing; without, it opens File › Options (at `pane`). Returns the settings."#,
+                r#"{"pane"?: "general|display|proofing|save|typography|language|accessibility|advanced|trustCenter|agents", "author"?: string, "initials"?: string, "units"?: "inches|centimeters|millimeters|points|picas|auto" (auto: follows the region), "region"?: string (locale tag such as pl-PL; auto follows the system), "dictionariesFolder"?: string (folder of Hunspell .aff/.dic files searched first; auto searches the system locations), "userTemplatesFolder"?: folder | null (File › New's personal templates), "defaultFont"?: font name | "auto", "defaultFontSize"?: points 1–1638 | "auto" (new blank documents), "defaultLanguage"?: BCP 47 tag | "auto" (new blank documents), "typingReplacesSelection"?: bool, "insertKeyOvertype"?: bool, "overtype"?: bool, "marks"?: {"tabs"?: bool, "spaces"?: bool, "paragraphs"?: bool, "hidden"?: bool}, "checkSpelling"?: bool, "markGrammar"?: bool, "ignoreUppercase"?: bool, "ignoreNumbers"?: bool, "ignoreInternet"?: bool, "addWords"?: [string], "removeWords"?: [string], "pasteSame"|"pasteBetween"|"pasteOther"?: "keep|merge|text" (Paste within this document, between documents, from other programs), "logicalCursor"?: bool, "pasteAdjustsSpacing"?: bool (default true: words pasted right after a sentence get the space it is missing), "customDictionary"?: path | "auto" (a text file with one word per line, such as CUSTOM.DIC, that keeps the user dictionary; its words are added and later changes saved to it), "defaultFileLocation"?: folder | "auto" (where Open and Save As start; the same as `documents` of file.fileLocations), "rtlDefault"?: bool (Bidirectional text), "grammarRules"?: {"capitalization"|"repeated"|"wordForms"|"punctuation"|"spacing"?: bool} (Writing Style › Settings)} — with any setting it changes them and opens nothing; without, it opens File › Options (at `pane`). Returns the settings."#,
             )
             .pure(),
         CommandSpec::new("text.overtype", "Overtype", "File › Options › Advanced", |s, v| {
@@ -149,7 +149,7 @@ fn bidi_options(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 /// The on/off settings by their `file.options` name.
-fn flags() -> [(&'static str, fn(&mut Prefs) -> &mut bool); 9] {
+fn flags() -> [(&'static str, fn(&mut Prefs) -> &mut bool); 10] {
     [
         ("typingReplacesSelection", |p| &mut p.typing_replaces_selection),
         ("insertKeyOvertype", |p| &mut p.insert_key_overtype),
@@ -160,6 +160,7 @@ fn flags() -> [(&'static str, fn(&mut Prefs) -> &mut bool); 9] {
         ("ignoreInternet", |p| &mut p.ignore_internet),
         ("logicalCursor", |p| &mut p.logical_cursor),
         ("rtlDefault", |p| &mut p.rtl_default),
+        ("pasteAdjustsSpacing", |p| &mut p.paste_adjusts_spacing),
     ]
 }
 
@@ -234,6 +235,20 @@ fn options(s: &mut Session, v: &Value) -> CmdResult {
     if let Some(Some(path)) = &user_templates_folder {
         super::user_templates::check_dir(path)?;
     }
+    let default_location = match v.get("defaultFileLocation") {
+        Some(Value::String(f)) if f.trim().eq_ignore_ascii_case("auto") => Some(None),
+        _ => folder_param(v, "defaultFileLocation")?,
+    };
+    let custom_dictionary = match v.get("customDictionary") {
+        None => None,
+        Some(Value::Null) => Some(None),
+        Some(Value::String(f)) if f.trim().is_empty() || f.trim().eq_ignore_ascii_case("auto") => Some(None),
+        Some(Value::String(f)) => {
+            let path = std::path::PathBuf::from(f.trim());
+            Some(Some((crate::custom_dict::load(&path)?, path)))
+        }
+        Some(_) => return Err(CmdError::Params("`customDictionary` must be a file path or auto".into())),
+    };
     let default_font = match v.get("defaultFont") {
         None | Some(Value::Null) => None,
         Some(Value::String(f)) if f.trim().eq_ignore_ascii_case("auto") => Some(None),
@@ -315,6 +330,8 @@ fn options(s: &mut Session, v: &Value) -> CmdResult {
         || region.is_some()
         || dictionaries_folder.is_some()
         || user_templates_folder.is_some()
+        || default_location.is_some()
+        || custom_dictionary.is_some()
         || !flag_values.is_empty()
         || !mark_values.is_empty()
         || check_spelling.is_some()
@@ -325,6 +342,27 @@ fn options(s: &mut Session, v: &Value) -> CmdResult {
         || default_font.is_some()
         || default_font_size.is_some()
         || default_language.is_some();
+    // The one step that can fail comes first, so a file that can't be written changes nothing.
+    let dictionary_file = match &custom_dictionary {
+        Some(file) => file.as_ref().map(|(_, path)| path.clone()),
+        None => s.prefs.custom_dictionary.as_deref().map(std::path::PathBuf::from),
+    };
+    if let Some(path) = &dictionary_file
+        && !(add.is_empty() && remove.is_empty())
+    {
+        crate::custom_dict::save(path, &add, &remove)?;
+    }
+    if let Some(file) = custom_dictionary {
+        s.prefs.custom_dictionary = file.map(|(words, path)| {
+            for w in &words {
+                doc4me_proof::add_word(w);
+            }
+            path.to_string_lossy().into_owned()
+        });
+    }
+    if let Some(folder) = default_location {
+        s.prefs.documents_dir = folder;
+    }
     if let Some(name) = author {
         super::file::set_author(s, &json!({"name": name}))?;
     }
@@ -427,6 +465,9 @@ pub fn current(s: &Session) -> Value {
         "pasteOther": pr.paste_other,
         "logicalCursor": pr.logical_cursor,
         "rtlDefault": pr.rtl_default,
+        "pasteAdjustsSpacing": pr.paste_adjusts_spacing,
+        "customDictionary": pr.custom_dictionary,
+        "defaultFileLocation": pr.documents_dir,
         "grammarRules": GRAMMAR_RULES.iter().map(|k| (k.to_string(), json!(!pr.grammar_off.iter().any(|x| x == k)))).collect::<serde_json::Map<_, _>>(),
         "dictionary": doc4me_proof::user_dictionary(),
         "dictionaries": doc4me_proof::installed_dictionaries().into_iter().map(|(lang, file)| {

@@ -21,6 +21,13 @@ use quick_xml::events::{BytesStart, Event};
 
 use crate::model::{self, Cell, FBlock, FTable, Flow, Fmt, Inline, Kind, ListInfo, Meta, Para, make_img, mime_of};
 
+pub use crate::odt_crypt::{CryptError, decrypt, encrypt, is_encrypted};
+
+/// What a text document's package says it is.
+pub const TEXT_MIME: &str = "application/vnd.oasis.opendocument.text";
+/// The same for a template (`.ott`).
+pub const TEMPLATE_MIME: &str = "application/vnd.oasis.opendocument.text-template";
+
 /// Largest zip entry we inflate.
 const MAX_ENTRY: u64 = 256 << 20;
 /// Deepest element nesting handled in content.xml.
@@ -544,8 +551,36 @@ fn meta_xml(m: &Meta) -> String {
     s
 }
 
+/// The files of a document's package.
+pub(crate) struct Parts {
+    pub(crate) content: String,
+    pub(crate) styles: String,
+    pub(crate) meta: String,
+    /// (path, bytes, media type)
+    pub(crate) pictures: Vec<(String, std::sync::Arc<Vec<u8>>, String)>,
+}
+
 /// Write an `.odt` package.
 pub fn export(doc: &Document) -> Result<Vec<u8>, String> {
+    package(parts(doc), TEXT_MIME)
+}
+
+/// Write an `.ott` package: the same files, declared as a template.
+pub fn export_template(doc: &Document) -> Result<Vec<u8>, String> {
+    package(parts(doc), TEMPLATE_MIME)
+}
+
+/// Write one flat XML file (`.fodt`).
+pub fn export_flat(doc: &Document) -> Result<Vec<u8>, String> {
+    crate::odt_flat::write(parts(doc))
+}
+
+/// Read a flat XML file (`.fodt`).
+pub fn import_flat(bytes: &[u8]) -> Result<Document, String> {
+    import(&crate::odt_flat::package(bytes)?)
+}
+
+fn parts(doc: &Document) -> Parts {
     let flow = model::from_doc(doc);
     let mut w = Writer::default();
     let mut body = String::new();
@@ -557,10 +592,15 @@ pub fn export(doc: &Document) -> Result<Vec<u8>, String> {
     let body_font = doc.styles.default_chr.font.clone().unwrap_or_else(|| doc4me_doc::styles::BODY_FONT.to_string());
     let styles = styles_xml(&doc.last_section, &body_font);
     let meta = meta_xml(&flow.meta);
-    let mut manifest = String::from(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<manifest:manifest xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" manifest:version=\"1.3\">\n<manifest:file-entry manifest:full-path=\"/\" manifest:version=\"1.3\" manifest:media-type=\"application/vnd.oasis.opendocument.text\"/>\n<manifest:file-entry manifest:full-path=\"content.xml\" manifest:media-type=\"text/xml\"/>\n<manifest:file-entry manifest:full-path=\"styles.xml\" manifest:media-type=\"text/xml\"/>\n<manifest:file-entry manifest:full-path=\"meta.xml\" manifest:media-type=\"text/xml\"/>\n",
+    Parts { content, styles, meta, pictures: w.pictures }
+}
+
+fn package(p: Parts, mime: &str) -> Result<Vec<u8>, String> {
+    let Parts { content, styles, meta, pictures } = p;
+    let mut manifest = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<manifest:manifest xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" manifest:version=\"1.3\">\n<manifest:file-entry manifest:full-path=\"/\" manifest:version=\"1.3\" manifest:media-type=\"{mime}\"/>\n<manifest:file-entry manifest:full-path=\"content.xml\" manifest:media-type=\"text/xml\"/>\n<manifest:file-entry manifest:full-path=\"styles.xml\" manifest:media-type=\"text/xml\"/>\n<manifest:file-entry manifest:full-path=\"meta.xml\" manifest:media-type=\"text/xml\"/>\n",
     );
-    for (name, _, mime) in &w.pictures {
+    for (name, _, mime) in &pictures {
         manifest.push_str(&format!("<manifest:file-entry manifest:full-path=\"{}\" manifest:media-type=\"{mime}\"/>\n", x(name)));
     }
     manifest.push_str("</manifest:manifest>\n");
@@ -571,7 +611,7 @@ pub fn export(doc: &Document) -> Result<Vec<u8>, String> {
     let stored = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
     let deflated = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
     z.start_file("mimetype", stored).map_err(err)?;
-    z.write_all(b"application/vnd.oasis.opendocument.text").map_err(ioerr)?;
+    z.write_all(mime.as_bytes()).map_err(ioerr)?;
     for (name, data) in [
         ("META-INF/manifest.xml", manifest.as_bytes()),
         ("content.xml", content.as_bytes()),
@@ -581,7 +621,7 @@ pub fn export(doc: &Document) -> Result<Vec<u8>, String> {
         z.start_file(name, deflated).map_err(err)?;
         z.write_all(data).map_err(ioerr)?;
     }
-    for (name, data, _) in &w.pictures {
+    for (name, data, _) in &pictures {
         z.start_file(name.as_str(), stored).map_err(err)?;
         z.write_all(data).map_err(ioerr)?;
     }

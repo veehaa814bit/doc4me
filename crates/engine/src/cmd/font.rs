@@ -20,7 +20,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("font.remove", "Remove Added Font", "Home › Font", remove).params(r#"{"family": string}"#).pure(),
         CommandSpec::new("font.loadSystem", "Load System Installed Fonts…", "Home › Font", load_system).pure(),
         CommandSpec::new("font.missing", "Missing Fonts", "Status Bar", missing)
-            .params(r#"{} → {"missing": [{"font": string, "shownAs": [string], "metricCompatible": bool, "download"?: object}]} — fonts absent from the current layout"#)
+            .params(r#"{} → {"missing": [{"font": string, "shownAs": [string], "metricCompatible": bool, "download"?: {"name", "publisher", "url", "restricted"} (its publisher's download page)}]} — fonts absent from the current layout"#)
             .pure(),
     ]
 }

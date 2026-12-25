@@ -973,7 +973,8 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
     // before drawing, so it shows this frame. In reading mode, wheel and touchpad events turn
     // whole columns instead.
     let hovered = ui.rect_contains_pointer(area) && ui.ctx().dragged_id().is_none();
-    let notch = crate::scroll::notch_px(app.canvas.scale / PX_PER_PT);
+    let notch = crate::scroll::notch_px(app.canvas.scale / PX_PER_PT) * app.ui.scroll_speed.factor();
+    app.canvas.wheel.touchpad = app.ui.touchpad_scroll_speed.factor();
     let wheel_delta = if app.session.view.read_mode {
         let turns = ui.input(|i| read_wheel_turns(&i.events, hovered, &mut app.canvas.read_wheel_accum));
         for _ in 0..turns.unsigned_abs() {
@@ -1475,6 +1476,10 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
         });
     }
     app.canvas.focused = resp.has_focus();
+    // Focus: back in the text, the ribbon goes away again.
+    if resp.clicked() {
+        app.ribbon_dropped = false;
+    }
     // Screen readers: the document under the canvas, with the caret (#488).
     crate::a11y::expose(app, ui.ctx(), resp.id, &layout, &rects, area);
     // Double-click the space between two pages (or the line between them) to hide or show it.
@@ -1653,6 +1658,25 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
     }
 }
 
+/// The comment whose text the caret is in, or that the selection starts or ends in; a reply shows
+/// with the comment it answers.
+fn comment_at_selection(s: &doc4me_engine::Session) -> Option<u32> {
+    use doc4me_doc::InlineObject;
+    let mut open: Vec<u32> = Vec::new();
+    let f = &s.sel.focus;
+    let p = s.doc.para_at(f)?;
+    for off in p.object_offsets() {
+        match p.object_at(off) {
+            Some(InlineObject::CommentStart { id }) if off <= f.off => open.push(*id),
+            // Just after the last commented letter still counts, as with a selection's end.
+            Some(InlineObject::CommentEnd { id }) if off < f.off => open.retain(|x| x != id),
+            _ => {}
+        }
+    }
+    let id = open.last().copied()?;
+    Some(s.doc.comments.get(&id).and_then(|c| c.parent).unwrap_or(id))
+}
+
 /// Comment balloons in the markup area right of each page, joined to their anchors, with each
 /// comment's replies under it. Clicking a balloon selects it, like Word: its text becomes editable
 /// in place, with Reply, Resolve and Delete (the same commands as the Comments pane).
@@ -1681,8 +1705,14 @@ fn balloons(app: &mut WordApp, ui: &mut Ui, painter: &egui::Painter, rects: &[Re
     let mut by_page: HashMap<usize, Vec<(f32, f32, Balloon, Pos)>> = HashMap::new();
     let m = &app.session.prefs.markup;
     let comments = if m.comments { doc4me_engine::cmd::review::comment_list(&app.session) } else { Vec::new() };
+    // Track Changes Options can show only the comment at the caret (or the one being edited).
+    let only = (m.comment_display == doc4me_layout::display::CommentDisplay::Selected)
+        .then(|| app.canvas.balloon.or_else(|| comment_at_selection(&app.session)));
     for (id, pos) in comments {
         let Some(pos) = pos else { continue };
+        if only.is_some_and(|shown| shown != Some(id)) {
+            continue;
+        }
         if app.session.doc.comments.get(&id).is_some_and(is_reply) {
             continue;
         }
@@ -3024,6 +3054,11 @@ fn context_menu(app: &mut WordApp, ui: &mut Ui) {
         item(ui, app, tl!("Update Field"), "references.updateFields", json!({}));
         item(ui, app, tl!("Edit Field…"), "fields.setCode", json!({}));
         item(ui, app, tl!("Toggle Field Codes"), "fields.toggleCode", json!({}));
+    }
+    if doc4me_engine::cmd::objects::selected_embedded_file(&app.session).is_ok() {
+        ui.separator();
+        item(ui, app, "Open Embedded File With…", "ui.openEmbeddedWith", json!({}));
+        item(ui, app, "Save Embedded File As…", "object.saveEmbedded", json!({}));
     }
     let selected_object = doc4me_engine::cmd::objects::selected(&app.session).is_some();
     if selected_object || app.session.sel.focus.path.cell().is_some() {

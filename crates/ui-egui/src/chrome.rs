@@ -422,13 +422,14 @@ pub fn status_bar(app: &mut WordApp, ui: &mut Ui) {
                 {
                     let _ = app.run("ui.dialog", json!({"name": "goto"}));
                 }
-                let words = app.cached_word_count();
+                let words = app.cached_status_count();
+                let kind = app.ui.status_count;
                 // A selected picture/shape/text box isn't a text selection: show the total.
                 let wtxt = if app.session.sel.is_collapsed() || crate::objects::selected(app).is_some() {
-                    crate::i18n::fmt(tl!("{words} words"), &[("words", &words.to_string())])
+                    crate::i18n::fmt(tl!(kind.total()), &[("words", &words.to_string())])
                 } else {
-                    let sw = doc4me_doc::count_words(&app.session.selected_text());
-                    crate::i18n::fmt(tl!("{selected} of {words} words"), &[("selected", &sw.to_string()), ("words", &words.to_string())])
+                    let sw = kind.count(&app.session.selected_text());
+                    crate::i18n::fmt(tl!(kind.selected()), &[("selected", &sw.to_string()), ("words", &words.to_string())])
                 };
                 if st(ui, &wtxt).clicked() {
                     let _ = app.run("ui.dialog", json!({"name": "wordCount"}));
@@ -654,6 +655,21 @@ impl WordApp {
         }
         let shown = ahead.then(|| doc4me_engine::cmd::font::shown_as(font)).flatten()?;
         doc4me_engine::cmd::font::warns(font, &shown).then_some(shown)
+    }
+
+    /// The status bar's count (words or characters), recomputed only when the document changes.
+    pub fn cached_status_count(&mut self) -> usize {
+        if self.ui.status_count == crate::ui_commands::StatusCount::Words {
+            return self.cached_word_count();
+        }
+        let key = (self.session.rev(), self.session.prefs.count_notes, self.ui.status_count);
+        if self.char_count.0 != Some(key) {
+            let with_spaces = self.ui.status_count == crate::ui_commands::StatusCount::Characters;
+            let stats = self.session.run("review.wordCount", &json!({})).unwrap_or_default();
+            let n = stats.get(if with_spaces { "charactersWithSpaces" } else { "characters" }).and_then(serde_json::Value::as_u64).unwrap_or(0);
+            self.char_count = (Some(key), usize::try_from(n).unwrap_or(usize::MAX));
+        }
+        self.char_count.1
     }
 
     /// Word count, recomputed only when the document changes.

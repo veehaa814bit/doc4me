@@ -3,8 +3,7 @@
 //! Doc4Me prints through a PDF that the host opens in the system's print flow, so the settings
 //! here are the ones that shape that PDF: which pages, odd/even, copies and collation. They go to
 //! `ui.print` / `file.printPdf` as params (see `doc4me_engine::print`). The printer, two-sided
-//! printing and pages per sheet are chosen in the system print dialog that opens next. The
-//! preview takes Word's keys ([`preview_keys`]) and zooms in on a click.
+//! printing are chosen in the system print dialog that opens next. The preview takes Word's keys ([`preview_keys`]) and zooms in on a click.
 
 use std::sync::Arc;
 
@@ -35,6 +34,10 @@ pub struct PrintSettings {
     pub export_format: String,
     /// `auto`, `portrait` or `landscape`.
     pub orientation: String,
+    /// Pages per sheet: `1` to `16`, `booklet` or `bookletReverse`.
+    pub per_sheet: String,
+    /// The paper every sheet is scaled to; `none` keeps the document's.
+    pub paper: String,
 }
 
 impl Default for PrintSettings {
@@ -50,6 +53,8 @@ impl Default for PrintSettings {
             pan: egui::Vec2::ZERO,
             export_format: "docx".into(),
             orientation: "auto".into(),
+            per_sheet: "1".into(),
+            paper: "none".into(),
         }
     }
 }
@@ -61,6 +66,14 @@ impl PrintSettings {
         if self.range == "custom" {
             v["pages"] = json!(self.pages);
         }
+        match self.per_sheet.parse::<u32>() {
+            Ok(1) => {}
+            Ok(n) => v["pagesPerSheet"] = json!(n),
+            Err(_) => v["pagesPerSheet"] = json!(self.per_sheet),
+        }
+        if self.paper != "none" {
+            v["paper"] = json!(self.paper);
+        }
         v
     }
 }
@@ -68,10 +81,23 @@ impl PrintSettings {
 const RANGES: [(&str, &str); 4] = [("all", "All pages"), ("current", "Current page"), ("selection", "Selected pages"), ("custom", "Custom range")];
 const PARITIES: [(&str, &str); 3] = [("all", "All pages in the range"), ("odd", "Odd pages only"), ("even", "Even pages only")];
 
+const PER_SHEET: [(&str, &str); 8] = [
+    ("1", "1 page per sheet"),
+    ("2", "2 pages per sheet"),
+    ("4", "4 pages per sheet"),
+    ("6", "6 pages per sheet"),
+    ("9", "9 pages per sheet"),
+    ("16", "16 pages per sheet"),
+    ("booklet", "Booklet"),
+    ("bookletReverse", "Booklet, right to left"),
+];
+const PAPERS: [(&str, &str); 7] =
+    [("none", "No scaling"), ("A3", "A3"), ("A4", "A4"), ("A5", "A5"), ("B5", "B5"), ("Letter", "Letter"), ("Legal", "Legal")];
+
 /// Read or change the current document's print preview without submitting anything.
 pub(crate) fn command(app: &mut WordApp, params: &Value) -> Result<Value, String> {
     let p = params.as_object().ok_or("print page settings must be an object")?;
-    let allowed = ["range", "pages", "parity", "preview", "zoom"];
+    let allowed = ["range", "pages", "parity", "preview", "zoom", "pagesPerSheet", "paper"];
     if p.keys().any(|key| !allowed.contains(&key.as_str())) {
         return Err("unknown print page setting".into());
     }
@@ -89,6 +115,13 @@ pub(crate) fn command(app: &mut WordApp, params: &Value) -> Result<Value, String
     }
     if let Some(parity) = mode("parity", &PARITIES)? {
         next.parity = parity;
+    }
+    if let Some(n) = p.get("pagesPerSheet") {
+        let code = n.as_u64().map(|n| n.to_string()).or_else(|| n.as_str().map(str::to_owned)).unwrap_or_default();
+        next.per_sheet = PER_SHEET.iter().find(|(id, _)| *id == code).ok_or("invalid pagesPerSheet")?.0.into();
+    }
+    if let Some(paper) = mode("paper", &PAPERS)? {
+        next.paper = paper;
     }
     if let Some(pages) = p.get("pages") {
         next.pages = pages
@@ -115,8 +148,7 @@ pub(crate) fn command(app: &mut WordApp, params: &Value) -> Result<Value, String
         next.pan = egui::Vec2::ZERO;
     }
     next.preview = next.preview.min(page_count.saturating_sub(1));
-    let result =
-        json!({"preview": next.preview, "range": next.range, "pages": next.pages, "parity": next.parity, "zoom": next.zoom, "pageCount": page_count});
+    let result = json!({"preview": next.preview, "range": next.range, "pages": next.pages, "parity": next.parity, "zoom": next.zoom, "pagesPerSheet": next.per_sheet, "paper": next.paper, "pageCount": page_count});
     app.ui.print = next;
     Ok(result)
 }
@@ -257,6 +289,9 @@ fn settings_panel(app: &mut WordApp, ui: &mut Ui, panel: Rect, lay: &DocLayout, 
                 }
                 ui.add_space(8.0);
             }
+            if native && app.printing.busy() && ui.button(tl!("Cancel printing")).clicked() {
+                let _ = app.run("ui.printCancel", json!({}));
+            }
             let hook = native || app.services.print.is_some();
             ui.horizontal(|ui| {
                 if hook && ui.add_enabled(!native || app.printing.ready(), egui::Button::new(tl!("Print"))).clicked() {
@@ -303,6 +338,10 @@ fn settings_panel(app: &mut WordApp, ui: &mut Ui, panel: Rect, lay: &DocLayout, 
                 );
             }
             choice(ui, "print_parity", &mut app.ui.print.parity, &PARITIES);
+            ui.label(egui::RichText::new(tl!("Pages per sheet")).font(medium(13.0)));
+            choice(ui, "print_sheet", &mut app.ui.print.per_sheet, &PER_SHEET);
+            ui.label(egui::RichText::new(tl!("Scale to paper size")).font(medium(13.0)));
+            choice(ui, "print_paper", &mut app.ui.print.paper, &PAPERS);
             let mut markup = app.session.prefs.print_markup;
             if ui
                 .checkbox(&mut markup, tl!("Print Markup"))
@@ -472,6 +511,8 @@ pub fn export_formats(app: &mut WordApp, ui: &mut Ui) {
         ("Word document (*.docx)", "docx"),
         ("Word XML Document (*.xml)", "xml"),
         ("OpenDocument Text (*.odt)", "odt"),
+        ("OpenDocument Text Template (*.ott)", "ott"),
+        ("Flat OpenDocument Text (*.fodt)", "fodt"),
         ("Rich Text Format (*.rtf)", "rtf"),
         ("Web page (*.html)", "html"),
         ("Markdown (*.md)", "md"),

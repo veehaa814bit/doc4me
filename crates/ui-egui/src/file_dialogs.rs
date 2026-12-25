@@ -33,7 +33,8 @@ pub enum FileDialogRequest {
 pub type FileDialogAnswer = Result<Option<String>, String>;
 
 const PICTURES: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "bmp"];
-const DOCUMENTS: &[&str] = &["docx", "docm", "dotx", "dotm", "doc", "dot", "odt", "rtf", "txt", "md", "html", "htm", "tex", "json", "xml"];
+const DOCUMENTS: &[&str] =
+    &["docx", "docm", "dotx", "dotm", "doc", "dot", "odt", "ott", "fodt", "rtf", "txt", "md", "html", "htm", "tex", "json", "xml"];
 
 /// The file types Open offers, as (label, extensions; `*` is any file): pictures for Insert/Change
 /// Picture, recipient lists for Select Recipients › Use an Existing List…, documents otherwise.
@@ -43,7 +44,7 @@ pub fn open_filters(purpose: &str) -> &'static [(&'static str, &'static [&'stati
         "picture" => &[("Pictures", PICTURES)],
         "model3d" => &[("3D Models", doc4me_engine::model3d::EXTENSIONS)],
         "font" => &[("Fonts", doc4me_fonts::FONT_FILE_EXTS)],
-        "recipients" => &[("Recipient lists", &["csv", "tsv", "txt", "xlsx", "xlsm", "ods"]), ("All files", &["*"])],
+        "recipients" => &[("Recipient lists", &["csv", "tsv", "txt", "xlsx", "xlsm", "xls", "ods"]), ("All files", &["*"])],
         _ => &[("Documents", DOCUMENTS), ("Word document", &["docx"]), ("All files", &["*"])],
     }
 }
@@ -64,6 +65,10 @@ pub(crate) enum AfterPick {
     Export { ext: String },
     /// Save the selected picture there in its original image format.
     SavePicture,
+    /// Save the selected embedded object's file there.
+    SaveEmbedded,
+    /// Save the document there as a template (`.dotx` unless the name says otherwise).
+    SaveTemplate,
     /// Write the PDF of these print settings there (File › Print › Save these pages as PDF).
     PrintPdf { settings: Value },
     /// Load the picked CSV/TSV/text file or spreadsheet as the mail-merge recipients (#240, #334).
@@ -230,6 +235,19 @@ impl WordApp {
                 let Some(path) = picked else { return Ok(json!({"cancelled": true})) };
                 self.run("picture.save", json!({"path": path}))
             }
+            AfterPick::SaveEmbedded => {
+                let Some(path) = picked else { return Ok(json!({"cancelled": true})) };
+                self.run("object.saveEmbedded", json!({"path": path}))
+            }
+            AfterPick::SaveTemplate => {
+                let Some(mut path) = picked else { return Ok(json!({"cancelled": true})) };
+                let template =
+                    std::path::Path::new(&path).extension().is_some_and(|e| ["dotx", "dotm", "ott"].iter().any(|t| e.eq_ignore_ascii_case(t)));
+                if !template {
+                    path.push_str(".dotx");
+                }
+                self.run("file.saveAs", json!({"path": path}))
+            }
             AfterPick::Model3d => {
                 let Some(path) = picked else { return Ok(json!({"cancelled": true})) };
                 self.run("insert.model3d", json!({"path": path}))
@@ -316,6 +334,30 @@ impl WordApp {
     pub(crate) fn save_as(&mut self, after: AfterSave) -> Asked {
         let name = self.default_save_name();
         self.ask_file(FileDialogRequest::Save { name, dir: None }, AfterPick::SaveAs(after))
+    }
+
+    /// File › Save As › Word Template: ask where, starting in the personal templates folder.
+    pub(crate) fn save_as_template_dialog(&mut self) -> Result<Value, String> {
+        let name = format!("{}.dotx", self.title_stem());
+        let dir = self.session.prefs.user_templates_folder.clone().filter(|d| std::path::Path::new(d).is_dir());
+        match self.ask_file(FileDialogRequest::Save { name, dir: dir.clone() }, AfterPick::SaveTemplate) {
+            Asked::Done(r) => r,
+            Asked::Pending => Ok(json!({"pending": "saveAsTemplate", "dir": dir})),
+            Asked::Busy => Ok(json!({"done": false})),
+        }
+    }
+
+    /// Save the selected embedded object's file: ask where.
+    pub(crate) fn save_embedded_dialog(&mut self) -> Result<Value, String> {
+        let file = doc4me_engine::cmd::objects::selected_embedded_file(&self.session).map_err(str::to_string)?;
+        if let Some(download) = &self.services.download {
+            return download(&file.name, &file.bytes).map(|()| json!({"downloaded": file.name, "bytes": file.bytes.len()}));
+        }
+        match self.ask_file(FileDialogRequest::Save { name: file.name, dir: None }, AfterPick::SaveEmbedded) {
+            Asked::Done(r) => r,
+            Asked::Pending => Ok(json!({"pending": "saveEmbedded"})),
+            Asked::Busy => Ok(json!({"done": false})),
+        }
     }
 
     /// File › Export: ask where to save a copy in this format, then write it.

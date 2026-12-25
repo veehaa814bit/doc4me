@@ -365,6 +365,9 @@ pub struct Session {
     /// Most recent text highlight palette color in this session.
     pub last_highlight: doc4me_doc::props::Highlight,
     pub path: Option<std::path::PathBuf>,
+    /// How the document's own file looked when it was opened or last saved here, so AutoSave can
+    /// tell that another program changed it ([`crate::io::file_stamp`]).
+    pub disk_stamp: Option<crate::io::FileStamp>,
     /// Name chosen for a document not saved yet; a file name, not document metadata or undo state.
     pub file_name: Option<String>,
     pub dirty: bool,
@@ -407,6 +410,8 @@ pub struct Session {
     history: Vec<Arc<Undo>>,
     /// Undo steps dropped so far because of the undo limit.
     undo_evicted: u64,
+    /// The newest automatic capital, whose undo makes an AutoCorrect exception.
+    pub(crate) autocap: Option<crate::cmd::tools::AutoCap>,
     redo: Vec<Arc<Undo>>,
     /// Typing is coalesced into one undo step until something else happens.
     typing_open: bool,
@@ -497,6 +502,41 @@ const EDIT_MARKS: usize = 4;
 /// How many hyperlink jumps Back and Forward remember.
 const LINK_HISTORY: usize = 32;
 
+/// A document's theme as Design › Set as Default saves it for new documents.
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DefaultTheme {
+    pub name: String,
+    pub major_font: String,
+    pub minor_font: String,
+    pub colors: Vec<doc4me_doc::Rgb>,
+}
+
+impl DefaultTheme {
+    pub(crate) fn of(s: &doc4me_doc::Settings) -> DefaultTheme {
+        DefaultTheme {
+            name: s.theme_name.clone(),
+            major_font: s.major_font.clone(),
+            minor_font: s.minor_font.clone(),
+            colors: s.theme_colors.clone(),
+        }
+    }
+
+    /// Gives `s` this theme. Settings files can be edited by hand: a blank font or a colour list
+    /// of the wrong length keeps the built-in one.
+    pub(crate) fn apply(&self, s: &mut doc4me_doc::Settings) {
+        let usable = |v: &str| !v.trim().is_empty() && v.len() <= 255 && !v.chars().any(char::is_control);
+        for (to, from) in [(&mut s.theme_name, &self.name), (&mut s.major_font, &self.major_font), (&mut s.minor_font, &self.minor_font)] {
+            if usable(from) {
+                to.clone_from(from);
+            }
+        }
+        if self.colors.len() == s.theme_colors.len() {
+            s.theme_colors.clone_from(&self.colors);
+        }
+    }
+}
+
 /// Word's hidden bookmark at the last edit, written on save: Shift+F5 right after opening goes
 /// there.
 pub const GO_BACK_MARK: &str = "_GoBack";
@@ -541,6 +581,10 @@ pub struct Prefs {
     /// A folder searched for Hunspell dictionaries before the system locations; `None` searches
     /// only the system locations.
     pub dictionaries_folder: Option<String>,
+    /// The text file that keeps the user dictionary (one word per line), when one is chosen.
+    pub custom_dictionary: Option<String>,
+    /// Words pasted right after a sentence get the space it is missing.
+    pub paste_adjusts_spacing: bool,
     /// Formatting marks shown even while Show/Hide ¶ is off.
     pub marks: doc4me_layout::display::FormattingMarks,
     /// Mark grammar errors as you type (with Check spelling as you type on).
@@ -605,6 +649,8 @@ pub struct Prefs {
     pub default_even_odd_headers: Option<bool>,
     /// Proofing language to use in new blank documents.
     pub default_language: Option<String>,
+    /// The theme (Design › Set as Default) of new blank documents.
+    pub default_theme: Option<DefaultTheme>,
     pub screen_paper: Option<String>,
     pub screen_text_smoothing: Option<String>,
     pub proof_packs: std::collections::BTreeMap<String, String>,
@@ -647,6 +693,8 @@ impl Default for Prefs {
             units_auto: false,
             region: None,
             dictionaries_folder: None,
+            custom_dictionary: None,
+            paste_adjusts_spacing: true,
             marks: Default::default(),
             mark_grammar: true,
             ignore_uppercase: true,
@@ -679,6 +727,7 @@ impl Default for Prefs {
             default_mirror_margins: None,
             default_even_odd_headers: None,
             default_language: None,
+            default_theme: None,
             screen_paper: None,
             screen_text_smoothing: None,
             proof_packs: Default::default(),
@@ -755,6 +804,7 @@ impl Session {
             pending: None,
             last_highlight: doc4me_doc::props::Highlight::Yellow,
             path: None,
+            disk_stamp: None,
             file_name: None,
             dirty: false,
             clipboard: None,
@@ -777,6 +827,7 @@ impl Session {
             status: String::new(),
             history: Vec::new(),
             undo_evicted: 0,
+            autocap: None,
             redo: Vec::new(),
             typing_open: false,
             join_next: false,
@@ -853,7 +904,8 @@ impl Session {
             || self.prefs.default_numbering.is_some()
             || self.prefs.default_mirror_margins.is_some()
             || self.prefs.default_even_odd_headers.is_some()
-            || self.prefs.default_language.is_some())
+            || self.prefs.default_language.is_some()
+            || self.prefs.default_theme.is_some())
             && self.path.is_none()
             && !self.dirty
             && self.history.is_empty()
@@ -1063,7 +1115,8 @@ impl Session {
         let spacing = if self.view.read_mode { self.view.read_line_spacing.map(f32::to_bits) } else { None };
         // Deletions in balloons depend on the view (the Comments pane, Read Mode, side by side), so
         // a view change that moves them in or out of the text lays it out again.
-        let hide_deleted = !self.view.show_markup || self.prefs.markup.hides_deletions();
+        let hide_deleted = !self.view.show_markup;
+        let hide_marked = self.prefs.markup.hidden_deletions();
         let deleted = (hide_deleted, self.revisions_in_balloons());
         let outline = (mode == ViewMode::Outline).then(|| self.view.outline.view());
         if let Some((r, w, h, m, sp, l, pf, o, hd, n)) = &self.layout
@@ -1086,6 +1139,7 @@ impl Session {
             read_line_spacing: spacing.map(f32::from_bits),
             show_hidden: self.view.marks || self.prefs.marks.hidden,
             hide_deleted,
+            hide_marked,
             deletions_in_balloons: deleted.1,
             proofing: self.view.proofing,
             numeral: self.view.numeral.resolve(SYSTEM_LOCALE.get().map(String::as_str)),
@@ -1191,6 +1245,10 @@ impl Session {
     pub fn close_typing(&mut self) {
         self.typing_open = false;
     }
+    /// Undo steps recorded so far, those the limit pushed out included.
+    pub(crate) fn undo_steps_so_far(&self) -> u64 {
+        self.undo_evicted.saturating_add(self.history.len() as u64)
+    }
     pub fn can_undo(&self) -> bool {
         !self.history.is_empty()
     }
@@ -1224,6 +1282,11 @@ impl Session {
     }
     pub fn undo(&mut self) -> bool {
         self.typing_open = false;
+        // Undoing an automatic capital right after it makes it an exception.
+        let steps = self.undo_steps_so_far();
+        if let Some(c) = self.autocap.take().filter(|c| c.depth == steps) {
+            c.add_exceptions(&mut self.prefs.autocorrect);
+        }
         let Some(u) = self.history.pop().map(Arc::unwrap_or_clone) else { return false };
         let cur = Undo {
             label: u.label.clone(),
@@ -1260,6 +1323,7 @@ impl Session {
         self.history.clear();
         self.redo.clear();
         self.typing_open = false;
+        self.autocap = None;
     }
 
     /// Replace the document (open/new).
@@ -1271,6 +1335,7 @@ impl Session {
         self.new_header_parts.clear();
         self.doc.ensure_nonempty();
         self.password = None;
+        self.disk_stamp = None;
         self.file_name = None;
         self.sel = Selection::caret(self.doc.start_of(StoryRef::Body));
         self.pending = None;
@@ -1316,6 +1381,7 @@ impl Session {
             pending: _,
             last_highlight: _,
             path: _,
+            disk_stamp: _,
             file_name: _,
             dirty,
             clipboard: _,
@@ -1340,6 +1406,8 @@ impl Session {
             status: _,
             history,
             undo_evicted,
+            // Only decides what an Undo adds to the AutoCorrect exceptions.
+            autocap: _,
             redo,
             typing_open,
             join_next,
@@ -1483,8 +1551,11 @@ impl Session {
         if spec.mutates && self.doc.settings.protection.as_deref() == Some("trackedChanges") {
             self.doc.settings.track_changes = true;
         }
-        // Macro recording and Repeat.
+        // Macro recording and Repeat. Set as Default and Reset change saved preferences: Repeat or
+        // a macro must not redo them.
+        let template_command = id.ends_with(".setDefault") || id == "defaults.reset";
         let record = !matches!(id, "tools.recordMacro" | "tools.macros" | "edit.undo" | "edit.redo" | "edit.repeat")
+            && !template_command
             && (spec.mutates || id.starts_with("caret.") || id.starts_with("select."));
         // A password never lands in a recorded macro or Repeat.
         let kept = || {
@@ -1494,11 +1565,12 @@ impl Session {
             }
             p
         };
+        let steps_before = self.recording.as_ref().map(|(_, steps)| steps.len());
         if record && let Some((_, steps)) = self.recording.as_mut() {
             steps.push((id.to_string(), kept()));
         }
         let last_command = spec.mutates.then(|| self.last_command.clone());
-        if spec.mutates && !matches!(id, "edit.undo" | "edit.redo" | "edit.repeat") {
+        if spec.mutates && !template_command && !matches!(id, "edit.undo" | "edit.redo" | "edit.repeat") {
             self.last_command = Some((id.to_string(), kept()));
         }
         // Typing, caret movement and selection outside the equation commands leave the equation.
@@ -1593,6 +1665,12 @@ impl Session {
                     self.typing_open = t;
                     self.undo_evicted = ev;
                 }
+                self.clamp_selection();
+                if self.sel != sel_before {
+                    self.typing_open = false;
+                    self.also_selected.clear();
+                    self.table_selection = None;
+                }
                 if let Some(last) = last_command {
                     self.last_command = last;
                 }
@@ -1647,6 +1725,16 @@ impl Session {
                     self.undo_evicted = ev;
                     self.column = c;
                     self.table_selection = table;
+                    // A refused edit did nothing: Repeat still means the command before it, and a
+                    // macro being recorded doesn't keep the step. Other failures stay repeatable.
+                    if matches!(e, CmdError::Disabled(_)) {
+                        if let Some(last) = last_command {
+                            self.last_command = last;
+                        }
+                        if let (Some(len), Some((_, steps))) = (steps_before, self.recording.as_mut()) {
+                            steps.truncate(len);
+                        }
+                    }
                 }
                 self.status = e.to_string();
             }

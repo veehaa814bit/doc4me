@@ -63,6 +63,13 @@ Windows/Linux keys are given first, macOS second.
 
 ## AutoCorrect and AutoFormat as you type
 
+These have a switch each in AutoCorrect Options and are pinned by `crates/engine/tests/wordcraft_parity.rs`:
+two initial capitals and accidental Caps Lock (`two_initial_capitals_and_caps_lock_are_corrected`), exceptions learned
+from Undo or retyping (`undoing_an_automatic_capital_adds_an_exception`), `*bold*` and `_italic_`
+(`emphasis_marks_become_formatting`), and a period from a double space, Tab indents and heading lines
+(`double_space_tab_indents_and_heading_lines`). Pasting adds or drops the spaces around words and sentences
+(`pasting_after_a_sentence_adds_its_space`).
+
 Applied when a word is finished by a space, punctuation **or Enter** (`enter_finishes_a_word_for_autocorrect`):
 
 - First letter of a sentence (paragraph or list item start, after `. ! ?`) is capitalised; not

@@ -482,6 +482,9 @@ fn save_as_page(app: &mut WordApp, ui: &mut Ui) {
     if ui.button(egui::RichText::new(tl!("Browse…")).font(medium(14.0))).clicked() {
         app.save_as_dialog();
     }
+    if ui.button(tl!("Save as Word Template…")).clicked() {
+        let _ = app.run("ui.saveAsTemplate", json!({}));
+    }
 }
 
 fn info_page(app: &mut WordApp, ui: &mut Ui) {

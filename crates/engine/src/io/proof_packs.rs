@@ -91,9 +91,50 @@ pub fn install(root: &std::path::Path, requested: &DownloadPack, bytes: &[u8]) -
     Ok(dir)
 }
 
+/// Delete the folder [`install`] made for `locale`. A folder the person chose, or anything else
+/// that isn't exactly `<root>/language-packs/<locale>-<16 hex digits>`, is left alone.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn remove(root: &std::path::Path, locale: &str, folder: &std::path::Path) -> Result<bool, String> {
+    let ours = folder.parent() == Some(root.join("language-packs").as_path())
+        && folder
+            .file_name()
+            .and_then(|n| n.to_str())
+            .and_then(|n| n.strip_prefix(locale)?.strip_prefix('-'))
+            .is_some_and(|n| n.len() == 16 && n.bytes().all(|b| b.is_ascii_hexdigit()));
+    if !ours || !std::fs::symlink_metadata(folder).is_ok_and(|m| m.is_dir()) {
+        return Ok(false);
+    }
+    crate::file_access::check_write(&folder.to_string_lossy())?;
+    std::fs::remove_dir_all(folder).map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_folders_the_installer_made_are_deleted() {
+        let mut nonce = [0u8; 8];
+        getrandom::fill(&mut nonce).unwrap();
+        let root = std::env::temp_dir().join(format!("doc4me-packs-{:016x}", u64::from_ne_bytes(nonce)));
+        let packs = root.join("language-packs");
+        let ours = packs.join("nl-0123456789abcdef");
+        let kept = [root.join("nl-0123456789abcdef"), packs.join("nl"), packs.join("nl-0123456789abcdeg"), packs.join("de-0123456789abcdef")];
+        for dir in kept.iter().chain([&ours]) {
+            std::fs::create_dir_all(dir).unwrap();
+            std::fs::write(dir.join("spelling.dic"), "1\nx\n").unwrap();
+        }
+        for dir in &kept {
+            assert_eq!(remove(&root, "nl", dir), Ok(false));
+            assert!(dir.join("spelling.dic").exists());
+        }
+        assert_eq!(remove(&root, "nl", &packs.join("../language-packs/nl-0123456789abcdef")), Ok(false));
+        assert_eq!(remove(&root, "nl", &ours), Ok(true));
+        assert!(!ours.exists());
+        assert_eq!(remove(&root, "nl", &ours), Ok(false), "already gone");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
     use sha2::Digest;
 
     #[test]

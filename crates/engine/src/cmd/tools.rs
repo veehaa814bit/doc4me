@@ -71,12 +71,16 @@ pub struct AutoCorrectPrefs {
     pub enabled: bool,
     /// Replace text as you type (the replacement list).
     pub replace_text: bool,
+    /// Correct TWo INitial CApitals.
+    pub two_initial_caps: bool,
     /// Capitalize the first letter of sentences.
     pub cap_sentences: bool,
     /// Capitalize the first letter of table cells.
     pub cap_cells: bool,
     /// Capitalize names of days.
     pub cap_days: bool,
+    /// Correct accidental use of the cAPS LOCK key.
+    pub caps_lock: bool,
     /// AutoFormat As You Type: "straight quotes" with “smart quotes”.
     pub smart_quotes: bool,
     /// Fractions (1/2) with fraction characters (½).
@@ -93,6 +97,18 @@ pub struct AutoCorrectPrefs {
     pub numbering: bool,
     /// Border lines.
     pub border_lines: bool,
+    /// *Bold* and _italic_ with real formatting.
+    pub bold_italic: bool,
+    /// Set left- and first-indent with tabs and backspaces.
+    pub tab_indent: bool,
+    /// Built-in Heading styles: a short line followed by two Enters becomes a heading.
+    pub heading_styles: bool,
+    /// Add a period with double-space.
+    pub double_space_period: bool,
+    /// Undoing an automatic sentence capital adds the abbreviation before it to the exceptions.
+    pub auto_add_first_letter: bool,
+    /// Undoing a TWo INitial CApitals fix adds the word to its exceptions.
+    pub auto_add_initial_caps: bool,
     /// The user's entries: added, or replacing a built-in one.
     pub entries: Vec<(String, String)>,
     /// Built-in entries the user deleted.
@@ -101,6 +117,8 @@ pub struct AutoCorrectPrefs {
     pub exceptions: Vec<String>,
     /// Built-in abbreviations the user deleted from the exceptions.
     pub exceptions_removed: Vec<String>,
+    /// Words that keep their two initial capitals.
+    pub initial_caps_exceptions: Vec<String>,
     /// The AutoFormat tab: what AutoFormat (Ctrl+Alt+K) changes.
     pub autoformat: super::autoformat::AutoFormatPrefs,
 }
@@ -110,9 +128,11 @@ impl Default for AutoCorrectPrefs {
         AutoCorrectPrefs {
             enabled: true,
             replace_text: true,
+            two_initial_caps: true,
             cap_sentences: true,
             cap_cells: true,
             cap_days: true,
+            caps_lock: true,
             smart_quotes: true,
             fractions: true,
             ordinals: true,
@@ -121,10 +141,17 @@ impl Default for AutoCorrectPrefs {
             bullets: true,
             numbering: true,
             border_lines: true,
+            bold_italic: false,
+            tab_indent: false,
+            heading_styles: false,
+            double_space_period: false,
+            auto_add_first_letter: true,
+            auto_add_initial_caps: true,
             entries: Vec::new(),
             removed: Vec::new(),
             exceptions: Vec::new(),
             exceptions_removed: Vec::new(),
+            initial_caps_exceptions: Vec::new(),
             autoformat: Default::default(),
         }
     }
@@ -148,7 +175,7 @@ impl AutoCorrectPrefs {
         let mut seen = std::collections::HashSet::new();
         self.entries.retain(|(a, b)| ok(a, MAX_FROM) && b.chars().count() <= MAX_TO && !b.contains(['\n', '\r']) && seen.insert(a.clone()));
         self.entries.truncate(MAX_ENTRIES);
-        for list in [&mut self.removed, &mut self.exceptions, &mut self.exceptions_removed] {
+        for list in [&mut self.removed, &mut self.exceptions, &mut self.exceptions_removed, &mut self.initial_caps_exceptions] {
             let mut seen = std::collections::HashSet::new();
             list.retain(|a| ok(a, MAX_FROM) && seen.insert(a.clone()));
             list.truncate(MAX_ENTRIES);
@@ -192,6 +219,30 @@ impl AutoCorrectPrefs {
         v
     }
 
+    /// Add a First Letter exception (lowercase; one the built-in list has just stops being deleted).
+    pub(super) fn add_exception(&mut self, e: String) {
+        if !plain_word(&e) {
+            return;
+        }
+        self.exceptions_removed.retain(|r| *r != e);
+        if !NOT_SENTENCE_END.contains(&e.as_str()) && !self.exceptions.contains(&e) && self.exceptions.len() < MAX_ENTRIES {
+            self.exceptions.push(e);
+        }
+    }
+
+    /// Add a word that keeps its two initial capitals.
+    fn add_initial_caps_exception(&mut self, w: &str) {
+        if !plain_word(w) {
+            return;
+        }
+        if !INITIAL_CAPS_EXCEPTIONS.contains(&w)
+            && !self.initial_caps_exceptions.iter().any(|e| e == w)
+            && self.initial_caps_exceptions.len() < MAX_ENTRIES
+        {
+            self.initial_caps_exceptions.push(w.to_string());
+        }
+    }
+
     /// Abbreviations after which a sentence doesn't end, lowercase.
     pub fn exception_list(&self) -> Vec<String> {
         let mut v: Vec<String> = NOT_SENTENCE_END
@@ -219,6 +270,7 @@ fn autocorrect_options(s: &mut Session, v: &Value) -> CmdResult {
     for (k, f) in [
         ("enabled", &mut ac.enabled as &mut bool),
         ("replaceText", &mut ac.replace_text),
+        ("twoInitialCaps", &mut ac.two_initial_caps),
         ("capSentences", &mut ac.cap_sentences),
         ("capCells", &mut ac.cap_cells),
         ("capDays", &mut ac.cap_days),
@@ -230,6 +282,13 @@ fn autocorrect_options(s: &mut Session, v: &Value) -> CmdResult {
         ("bullets", &mut ac.bullets),
         ("numbering", &mut ac.numbering),
         ("borderLines", &mut ac.border_lines),
+        ("capsLock", &mut ac.caps_lock),
+        ("boldItalic", &mut ac.bold_italic),
+        ("tabIndent", &mut ac.tab_indent),
+        ("headingStyles", &mut ac.heading_styles),
+        ("doubleSpacePeriod", &mut ac.double_space_period),
+        ("autoAddFirstLetter", &mut ac.auto_add_first_letter),
+        ("autoAddInitialCaps", &mut ac.auto_add_initial_caps),
     ] {
         if let Some(b) = p::bool(v, k) {
             *f = b;
@@ -275,10 +334,7 @@ fn autocorrect_options(s: &mut Session, v: &Value) -> CmdResult {
         if bad(&e, MAX_FROM) || e.contains(char::is_whitespace) {
             return Err(CmdError::Params("an exception is one abbreviation, like \"approx.\"".into()));
         }
-        ac.exceptions_removed.retain(|r| *r != e);
-        if !NOT_SENTENCE_END.contains(&e.as_str()) && !ac.exceptions.contains(&e) && ac.exceptions.len() < MAX_ENTRIES {
-            ac.exceptions.push(e);
-        }
+        ac.add_exception(e);
     }
     if let Some(e) = p::str(v, "deleteException") {
         let e = e.trim().to_lowercase();
@@ -287,9 +343,33 @@ fn autocorrect_options(s: &mut Session, v: &Value) -> CmdResult {
             ac.exceptions_removed.push(e);
         }
     }
+    if let Some(w) = p::str(v, "addInitialCapsException") {
+        let w = w.trim();
+        if !plain_word(w) {
+            return Err(CmdError::Params("an exception is one word, like \"IDs\"".into()));
+        }
+        ac.add_initial_caps_exception(w);
+    }
+    if let Some(w) = p::str(v, "deleteInitialCapsException") {
+        let w = w.trim();
+        let n = ac.initial_caps_exceptions.len();
+        ac.initial_caps_exceptions.retain(|e| e != w);
+        if n == ac.initial_caps_exceptions.len() {
+            return Err(CmdError::Params("no such exception (the built-in ones stay)".into()));
+        }
+    }
     let ac = &s.prefs.autocorrect;
     Ok(json!({
         "enabled": ac.enabled,
+        "twoInitialCaps": ac.two_initial_caps,
+        "capsLock": ac.caps_lock,
+        "boldItalic": ac.bold_italic,
+        "tabIndent": ac.tab_indent,
+        "headingStyles": ac.heading_styles,
+        "doubleSpacePeriod": ac.double_space_period,
+        "autoAddFirstLetter": ac.auto_add_first_letter,
+        "autoAddInitialCaps": ac.auto_add_initial_caps,
+        "initialCapsExceptions": INITIAL_CAPS_EXCEPTIONS.iter().map(ToString::to_string).chain(ac.initial_caps_exceptions.iter().cloned()).collect::<Vec<_>>(),
         "replaceText": ac.replace_text,
         "capSentences": ac.cap_sentences,
         "capCells": ac.cap_cells,
@@ -368,7 +448,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .pure(),
         CommandSpec::new("tools.autocorrect", "AutoCorrect Options", "File › Options › Proofing", autocorrect_options)
             .params(
-                r#"{"enabled"?: bool (all of AutoCorrect), "replaceText"|"capSentences"|"capCells"|"capDays"|"smartQuotes"|"fractions"|"ordinals"|"dashes"|"links"|"bullets"|"numbering"|"borderLines"?: bool, "autoFormat"?: {"headings"|"lists"|"bullets"|"otherStyles"|"quotes"|"ordinals"|"fractions"|"dashes"|"emphasis"|"links"|"preserveStyles"?: bool} (the AutoFormat tab), "add"?: {"from": string, "to": string} (adds or replaces an entry), "delete"?: string (an entry's "from", built in or added), "addException"?: string, "deleteException"?: string} → options, entries and exceptions"#,
+                r#"{"enabled"?: bool (all of AutoCorrect), "replaceText"|"capSentences"|"capCells"|"capDays"|"smartQuotes"|"fractions"|"ordinals"|"dashes"|"links"|"bullets"|"numbering"|"borderLines"?: bool, "autoFormat"?: {"headings"|"lists"|"bullets"|"otherStyles"|"quotes"|"ordinals"|"fractions"|"dashes"|"emphasis"|"links"|"preserveStyles"?: bool} (the AutoFormat tab), "add"?: {"from": string, "to": string} (adds or replaces an entry), "delete"?: string (an entry's "from", built in or added), "twoInitialCaps"|"capsLock"?: bool, "boldItalic"?: bool (*bold* and _italic_ with real formatting; default false), "tabIndent"?: bool (set left- and first-indent with tabs and backspaces; default false), "headingStyles"?: bool (a short line and two Enters make a heading; default false), "doubleSpacePeriod"?: bool (default false), "autoAddFirstLetter"|"autoAddInitialCaps"?: bool (undoing an automatic capital adds an exception; default true), "addException"?: string, "deleteException"?: string, "addInitialCapsException"?: string (keeps TWo INitial CApitals, like "IDs"), "deleteInitialCapsException"?: string} → options, entries and exceptions"#,
             )
             .pure(),
         CommandSpec::new("tools.smartTags", "AutoCorrect Options", "File › Options › Proofing", smart_tags_options)
@@ -387,13 +467,13 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("review.compare", "Compare", "Review › Compare", compare).params(COMPARE_PARAMS),
         CommandSpec::new("review.combine", "Combine", "Review › Compare", compare).params(COMPARE_PARAMS),
         CommandSpec::new("file.accessibility", "Check Accessibility", "Review › Accessibility", accessibility).pure(),
-        CommandSpec::new("file.inspect", "Inspect Document", "File › Info", inspect_doc)
-            .params(r#"{"remove"?: ["comments", "revisions", "properties", "hidden", "headers"]}"#),
+        CommandSpec::new("file.inspect", "Inspect Document", "File › Info", super::inspect_doc::inspect_doc)
+            .params(r#"{"remove"?: ["comments", "revisions", "properties", "hidden", "headers"]} → {"found": {"comments": n, "revisions": n, "properties": bool, "hiddenText": bool, "hiddenCount": n, "hidden": [{"story": "body|header|footer|footnote|endnote|comment|textBox", "part"?: id, "text"}] (at most 1000), "truncated": bool, "unsupported": [{"story", "object": "table|opaque", …}] (hidden text it can't reach), "headers": n}, "removed", "residual": [hidden text a removal left], "removedNotes": [{"kind", "part", "text"}] (notes whose hidden reference went)} (hidden text is looked for in every story, whatever hides it; removing hidden text or headers is refused while changes are tracked)"#),
         CommandSpec::new("file.protect", "Protect Document", "File › Info", |s, v| {
             let mode = p::str(v, "mode").unwrap_or("readOnly");
             s.run("review.restrict", &json!({"mode": mode}))
         })
-        .params(r#"{"mode": "none|readOnly|comments|trackedChanges"}"#),
+        .params(r#"{"mode": "none|readOnly|comments|trackedChanges"} (starts enforcement; "none" stops it when there is no password; see review.restrict)"#),
         CommandSpec::new("file.versions", "Version History", "File › Info", |s, v| {
             if let Some(label) = p::str(v, "save") {
                 s.versions.push((label.to_string(), super::now_iso(), s.doc.clone()));
@@ -413,17 +493,28 @@ pub fn specs() -> Vec<CommandSpec> {
         .params(r#"{"save"?: label, "restore"?: index}"#)
         .pure(),
         CommandSpec::new("file.recover", "Recover Unsaved Documents", "File › Info", |s, v| s.recover(v))
-            .params(r#"{"restore"?: recoveryId, "discard"?: recoveryId, "refresh"?: true, "reclaim"?: true}; desktop only"#)
+            .params(r#"{"restore"?: recoveryId, "discard"?: recoveryId, "refresh"?: true, "reclaimBackups"?: true (also spelled "reclaim")}; desktop only; returns {enabled, busy, documents, retainedBackupCount, reclaimedBackups, error}; restore loads asynchronously, without a file path"#)
             .pure(),
         CommandSpec::new("file.newFromTemplate", "New from Template", "File › New", |s, v| {
             let path = p::req_str(v, "path")?;
-            let doc = crate::io::open_path(std::path::Path::new(path)).map_err(CmdError::Failed)?;
+            let (password, region) = (p::str(v, "password"), s.region());
+            let (mut doc, _) = if let Some(data) = p::str(v, "data") {
+                let bytes = super::insert::base64_decode(data).ok_or_else(|| CmdError::Params("bad base64".into()))?;
+                crate::io::open_bytes_in(path, &bytes, password, &region)
+            } else {
+                crate::io::open_path_in(std::path::Path::new(path), password, &region)
+            }
+            .map_err(CmdError::Failed)?;
+            // A new document attached to its template: not created when the template was, and a
+            // protected template's password doesn't come along.
+            doc.settings.attached_template = Some(path.to_string());
+            doc.core.created.clear();
             s.set_document(doc);
             s.path = None;
             s.dirty = true;
             sel_result(s)
         })
-        .params(r#"{"path": string}"#)
+        .params(r#"{"path": string, "data"?: base64 (the template's bytes; `path` then only names it), "password"?: string (for a password-protected template), "replaceBlank"?: bool (accepted for WordCraft scripts; a window holds one document, so the new one always takes its place)} → a new, untitled document from the template, attached to it"#)
         .pure(),
         CommandSpec::new("file.saveTemplate", "Save as Template", "File › Save As", |s, v| {
             let path = p::req_str(v, "path")?;
@@ -517,12 +608,23 @@ pub fn specs() -> Vec<CommandSpec> {
         })
         .params(r#"{"path": string}"#),
         CommandSpec::new("insert.spreadsheet", "Spreadsheet Table", "Insert › Tables", |s, v| {
-            let csv = p::str(v, "csv").unwrap_or("A,B,C\n1,2,3\n4,5,6");
-            let rows = super::mailings::parse_csv(csv);
-            let cols = rows.iter().map(Vec::len).max().unwrap_or(1).clamp(1, 63);
-            s.run("insert.table", &json!({"rows": rows.len().max(1), "cols": cols, "style": "GridTable1Light"}))?;
+            let rows = match v.get("values") {
+                Some(values) => cell_values(values)?,
+                None => super::mailings::parse_csv(p::str(v, "csv").unwrap_or("A,B,C\n1,2,3\n4,5,6")),
+            };
+            let cols = rows.iter().map(Vec::len).max().unwrap_or(1).max(1);
+            if rows.len() > MAX_SHEET_ROWS || cols > doc4me_doc::table::MAX_COLS {
+                return Err(CmdError::Params(format!("a table holds at most {MAX_SHEET_ROWS} rows and {} columns", doc4me_doc::table::MAX_COLS)));
+            }
+            let style = p::str(v, "style").unwrap_or("GridTable1Light");
+            s.run("insert.table", &json!({"rows": rows.len().max(1), "cols": cols, "style": style}))?;
             let Some((tp, _, _)) = s.sel.focus.path.cell() else { return sel_result(s) };
             let t = s.doc.table_mut(s.sel.focus.story, &tp)?;
+            if p::bool(v, "header") == Some(true)
+                && let Some(first) = t.rows.first_mut()
+            {
+                first.props.header = true;
+            }
             for (r, row) in rows.iter().enumerate() {
                 for (c, val) in row.iter().enumerate() {
                     if let Some(cell) = t.rows.get_mut(r).and_then(|x| x.cells.get_mut(c)) {
@@ -532,7 +634,7 @@ pub fn specs() -> Vec<CommandSpec> {
             }
             sel_result(s)
         })
-        .params(r#"{"csv"?: string}"#),
+        .params(r#"{"csv"?: string, "values"?: [[cell, …], …] (rows of equal length, at most 1000 rows × 63 columns; wins over csv), "header"?: bool (first row repeats on each page), "style"?: table style name}"#),
         CommandSpec::new("layout.linkToPrevious", "Link to Previous", "Header & Footer › Navigation", super::hf::link_to_previous)
             .key("Alt+Shift+R")
             .params(
@@ -631,10 +733,10 @@ pub fn specs() -> Vec<CommandSpec> {
         })
         .params(r#"{"format": "decimal|upperRoman|lowerLetter…", "text"?: "%1.", "start"?: n}"#),
         CommandSpec::new("review.language", "Language", "Review › Language", language).params(
-            r#"{"lang"?: "en-US|en-GB|pl-PL|fr-FR|…" (BCP 47; default en-US), "noProof"?: bool, "detect"?: bool (detect language automatically, a preference), "default"?: bool (also the document's default language)}"#,
+            r#"{"lang"?: "en-US|en-GB|pl-PL|fr-FR|…" (BCP 47; default en-US), "noProof"?: bool, "detect"?: bool (detect language automatically, a preference), "default"?: bool (also the document's default and the saved language for new blank documents), "scope"?: "selection" (default) | "document" (all text and paragraph marks of every story: body, headers, footers, notes, comments, text boxes and tables; one undo step, the selection stays)}"#,
         ),
         CommandSpec::new("review.language.preferred", "Set as Default Language", "File › Options › Language", preferred_language)
-            .params(r#"{"lang": BCP 47 language tag} — saved for new blank documents without changing the open document"#)
+            .params(r#"{"lang": BCP 47 language tag} — saved for new blank documents without changing the open document. Returns {"preferred": tag}"#)
             .pure(),
         CommandSpec::new("review.showMarkup", "Show Markup", "Review › Tracking", |s, v| {
             s.view.show_markup = p::bool(v, "value").unwrap_or(!s.view.show_markup);
@@ -643,7 +745,9 @@ pub fn specs() -> Vec<CommandSpec> {
         })
         .pure(),
         CommandSpec::new("review.editor", "Editor", "Home › Editor", |s, v| s.run("review.spelling", v)).pure(),
-        CommandSpec::new("select.similar", "Select Text with Similar Formatting", "Home › Editing › Select", select_similar).pure(),
+        CommandSpec::new("select.similar", "Select Text with Similar Formatting", "Home › Editing › Select", select_similar)
+            .params(r#"{} → {"runs": n, "ranges": [{"anchor": Pos, "focus": Pos}, …] (at most 500, in document order), "truncated": bool (more runs matched than ranges returned)}; selects from the first matching run to the last in the current story; edit ranges in reverse document order"#)
+            .pure(),
         CommandSpec::new("select.extend", "Extend Selection", "Editing › Selection", |s, _| {
             // F8 turns on Extend mode (the arrow keys and clicks then extend the selection, until
             // Esc); pressed again it grows the selection: word → sentence → paragraph → document.
@@ -715,6 +819,16 @@ pub fn specs() -> Vec<CommandSpec> {
 /// or (`default`) the document's default language; `detect` is the per-user preference.
 /// Nothing at all sets US English, as before.
 fn language(s: &mut Session, v: &Value) -> CmdResult {
+    let whole = match v.get("scope") {
+        None | Some(Value::Null) => false,
+        Some(Value::String(x)) if x == "selection" => false,
+        Some(Value::String(x)) if x == "document" => true,
+        Some(_) => return Err(CmdError::Params("`scope` must be \"selection\" or \"document\"".into())),
+    };
+    // Protection leaves only its exceptions editable, so the whole document can't be one.
+    if whole && s.doc.settings.protection.is_some() {
+        return Err(CmdError::Disabled("review.language: stop protection before changing the whole document's language".into()));
+    }
     let lang = match p::str(v, "lang") {
         Some(t) => Some(
             doc4me_proof::lang::normalize_tag(t)
@@ -734,8 +848,9 @@ fn language(s: &mut Session, v: &Value) -> CmdResult {
         if let Some(n) = std::sync::Arc::make_mut(&mut s.doc.styles).styles.iter_mut().find(|x| x.id == "Normal")
             && n.chr.lang.is_some()
         {
-            n.chr.lang = Some(l);
+            n.chr.lang = Some(l.clone());
         }
+        s.prefs.default_language = Some(l);
     }
     let lang = match (lang, no_proof, detect) {
         (None, None, None) => Some("en-US".to_string()),
@@ -744,14 +859,33 @@ fn language(s: &mut Session, v: &Value) -> CmdResult {
     if lang.is_none() && no_proof.is_none() {
         return Ok(json!({"detect": s.prefs.detect_language}));
     }
-    super::format::apply(s, &|c| {
+    let change = |c: &mut CharProps| {
         if let Some(l) = &lang {
             c.lang = Some(l.clone());
         }
         if let Some(np) = no_proof {
             c.no_proof = Some(np);
         }
-    })
+    };
+    if !whole {
+        return super::format::apply(s, &change);
+    }
+    let stories: Vec<StoryRef> = std::iter::once(StoryRef::Body).chain(s.doc.parts.keys().map(|k| StoryRef::Part(*k))).collect();
+    for story in stories {
+        for path in s.doc.para_paths(story) {
+            let para = s.doc.para_mut(story, &path)?;
+            let len = para.len();
+            para.format(0, len, &change)?;
+            change(&mut para.mark);
+            para.touch();
+        }
+    }
+    if let Some(pending) = s.pending.as_mut() {
+        change(pending);
+    }
+    let mut r = sel_result(s)?;
+    r["scope"] = json!("document");
+    Ok(r)
 }
 
 /// Save the proofing language for new blank documents without changing the open document.
@@ -871,8 +1005,10 @@ pub fn autocorrect_word(s: &mut Session, on_enter: bool) -> Result<(), CmdError>
     if !s.prefs.autocorrect.enabled {
         return Ok(());
     }
+    // The word without its marks goes on through the steps below ("*teh* " → "The ").
+    let outside = emphasis_autoformat(s, on_enter)?;
     let ac = s.prefs.autocorrect.clone();
-    let f = s.sel.focus.clone();
+    let mut f = s.sel.focus.clone();
     let Some(text) = s.doc.para_at(&f).map(|p| p.text.clone()) else { return Ok(()) };
     let Some(before) = text.get(..f.off) else { return Ok(()) };
     let Some(last) = before.chars().next_back() else { return Ok(()) };
@@ -881,10 +1017,53 @@ pub fn autocorrect_word(s: &mut Session, on_enter: bool) -> Result<(), CmdError>
     }
     let trigger = if on_enter { 0 } else { last.len_utf8() };
     let Some(body) = before.get(..before.len() - trigger) else { return Ok(()) };
-    let start = body.rfind(char::is_whitespace).map(|i| i + 1).unwrap_or(0);
-    let Some(word) = body.get(start..).map(str::to_string) else { return Ok(()) };
+    // The word starts after the last white space, whatever its width (a no-break space is two
+    // bytes, an ideographic space three).
+    let mut start = body.char_indices().rev().find(|(_, c)| c.is_whitespace()).map(|(i, c)| i + c.len_utf8()).unwrap_or(0);
+    let Some(mut word) = body.get(start..).map(str::to_string) else { return Ok(()) };
     if word.is_empty() {
         return Ok(());
+    }
+    // The opening mark of a `*bold*` or `_italic_` span is not part of the word, so the first
+    // word of a span of several words is corrected as it is typed ("*teh end*" → "*the end*").
+    let mark = word.chars().next().filter(|c| ac.bold_italic && (*c == '*' || *c == '_'));
+    let mut opened = false;
+    if let Some(rest) = mark.and_then(|m| word.get(1..).filter(|r| !r.is_empty() && !r.contains(m))) {
+        start += 1;
+        word = rest.to_string();
+        opened = true;
+    }
+    let lang = s.doc.para_at(&f).and_then(|p| s.doc.styles.resolve_char(p.props.style.as_deref(), p.props_of_char(start)).lang.clone());
+    let turkic = is_turkic(lang.as_deref());
+    // TWo INitial CApitals and cAPS LOCK come first, so "TEh" is still a replacement's typo.
+    if let Some((at, reps)) = case_fix(&ac, &word, turkic) {
+        let para = s.doc.para_mut(f.story, &f.path)?;
+        let letters = word.get(at..).unwrap_or("").chars().take(reps.len()).collect::<String>();
+        let mut end = start + at + letters.len();
+        for (c, rep) in letters.chars().rev().zip(reps.iter().rev()) {
+            let from = end.saturating_sub(c.len_utf8());
+            if rep.chars().ne(std::iter::once(c)) {
+                let props = para.props_of_char(from).clone();
+                para.delete(from, end)?;
+                para.insert_text(from, rep, &props)?;
+            }
+            end = from;
+        }
+        let mut capitals = letters.chars().map(char::is_uppercase);
+        let two = ac.two_initial_caps && capitals.next() == Some(true) && capitals.next() == Some(true);
+        s.autocap = Some(AutoCap {
+            depth: u64::MAX,
+            story: f.story,
+            path: f.path.clone(),
+            start,
+            prev: String::new(),
+            two_caps: two.then(|| letters.clone()),
+            backspaced: false,
+        });
+        let fixed: String = reps.concat();
+        f.off = (f.off + fixed.len()).saturating_sub(letters.len());
+        s.sel = Selection::caret(f.clone());
+        word = format!("{}{fixed}{}", word.get(..at).unwrap_or(""), word.get(at + letters.len()..).unwrap_or(""));
     }
     // A whole-word replacement, else "wait..." → "wait…".
     let found = if ac.replace_text { ac.replacement(&word) } else { None };
@@ -898,6 +1077,7 @@ pub fn autocorrect_word(s: &mut Session, on_enter: bool) -> Result<(), CmdError>
         },
         None => (start, None),
     };
+    let replaced = rep.is_some();
     let mut caret = f.off;
     if let Some(rep) = rep {
         let end = start + word.len();
@@ -926,14 +1106,16 @@ pub fn autocorrect_word(s: &mut Session, on_enter: bool) -> Result<(), CmdError>
             c.link = Some(href.clone());
             c.style = Some("Hyperlink".into());
         })?;
-        // Typing after the link isn't part of it (but keeps the text's other formatting).
-        let mut after = s.doc.para_at(&f).map(|p| p.props_of_char(start).clone()).unwrap_or_default();
+        // Typing after the link isn't part of it (but keeps the text's other formatting, or the
+        // formatting outside a `*bold*` or `_italic_` span).
+        let mut after = outside.unwrap_or_else(|| s.doc.para_at(&f).map(|p| p.props_of_char(start).clone()).unwrap_or_default());
         after.link = None;
         after.style = None;
         s.pending = Some(after);
         return Ok(());
     }
-    let before_word = text.get(..start).unwrap_or("");
+    // A sentence starts before the opening mark, as for the word without it.
+    let before_word = text.get(..start - usize::from(opened)).unwrap_or("");
     // The first word in a table cell follows its own option; other sentences the sentence one.
     let sentence_on = if before_word.trim().is_empty() && f.path.cell().is_some() { ac.cap_cells } else { ac.cap_sentences };
     let exceptions = ac.exception_list();
@@ -946,20 +1128,236 @@ pub fn autocorrect_word(s: &mut Session, on_enter: bool) -> Result<(), CmdError>
     } else {
         last
     };
-    let sentence = sentence_on && starts_sentence(before_word, &exceptions) && should_capitalize(first, next);
+    let mut sentence = sentence_on && starts_sentence(before_word, &exceptions) && should_capitalize(first, next);
+    let prev = if sentence { prev_token(before_word) } else { String::new() };
+    // Typing the word again after backspacing an automatic capital: the user doesn't want it
+    // (Word's "Automatically add words to list"); an exception, so no capital this time either.
+    if sentence
+        && !prev.is_empty()
+        && ac.auto_add_first_letter
+        && s.autocap.take_if(|c| c.backspaced && c.story == f.story && c.path == f.path && c.start == start && c.prev == prev).is_some()
+    {
+        s.prefs.autocorrect.add_exception(prev.clone());
+        sentence = false;
+    }
     let day = ac.cap_days && DAYS.contains(&first);
     if sentence || day {
         let para = s.doc.para_mut(f.story, &f.path)?;
         if let Some(c) = word.chars().next() {
-            let up: String = c.to_uppercase().collect();
+            let up = upper_char(c, turkic);
             let props = para.props_of_char(start).clone();
             para.delete(start, start + c.len_utf8())?;
             para.insert_text(start, &up, &props)?;
             let off = (caret + up.len()).saturating_sub(c.len_utf8());
-            s.sel = Selection::caret(Pos { off, ..f });
+            s.sel = Selection::caret(Pos { off, ..f.clone() });
+            if sentence && !prev.is_empty() && !replaced {
+                match s.autocap.as_mut().filter(|c| c.depth == u64::MAX) {
+                    Some(c) => c.prev = prev,
+                    None => {
+                        s.autocap = Some(AutoCap { depth: u64::MAX, story: f.story, path: f.path, start, prev, two_caps: None, backspaced: false })
+                    }
+                }
+            }
         }
     }
     Ok(())
+}
+
+/// The lowercase token before a word that starts a sentence ("there." in "there. world"), as
+/// [`starts_sentence`] reads it; empty at the start of a paragraph.
+fn prev_token(before: &str) -> String {
+    let t = before.trim_end().trim_end_matches(|c: char| "\"'”’)]".contains(c));
+    // Only full stops: Word's exception was observed with "there." (`there?` isn't added).
+    if !t.ends_with('.') {
+        return String::new();
+    }
+    t.rsplit(char::is_whitespace).next().unwrap_or("").trim_start_matches(|c: char| "\"'“‘([".contains(c)).to_lowercase()
+}
+
+/// Turkish, Azerbaijani and Crimean Tatar map `i`/`İ` and `ı`/`I` as pairs.
+fn is_turkic(lang: Option<&str>) -> bool {
+    let primary = lang.unwrap_or("").trim().split(['-', '_']).next().unwrap_or("");
+    ["tr", "tur", "az", "aze", "crh"].iter().any(|c| primary.eq_ignore_ascii_case(c))
+}
+
+/// A letter in capitals: `i` → `İ` in Turkic languages, otherwise the Unicode default.
+fn upper_char(c: char, turkic: bool) -> String {
+    if turkic && c == 'i' {
+        return "\u{130}".to_string();
+    }
+    c.to_uppercase().collect()
+}
+
+/// A letter in lowercase: `I` → `ı` in Turkic languages. `İ` is always the single letter `i`,
+/// never `i` plus a combining dot.
+fn lower_char(c: char, turkic: bool) -> String {
+    match c {
+        'I' if turkic => "\u{131}".to_string(),
+        '\u{130}' => "i".to_string(),
+        _ => c.to_lowercase().collect(),
+    }
+}
+
+/// Built-in words that keep their two initial capitals (plurals of two-letter abbreviations).
+const INITIAL_CAPS_EXCEPTIONS: &[&str] = &["CDs", "IDs", "PCs", "TVs", "DJs", "GBs", "KBs", "MBs", "TBs", "VMs"];
+
+/// Words with a lowercase first letter and the rest in capitals that aren't cAPS LOCK slips.
+const CAPS_LOCK_EXCEPTIONS: &[&str] = &["iOS", "mRNA", "tRNA", "rRNA", "cDNA", "eSIM", "eSATA", "iSCSI", "vCPU"];
+
+/// The capitalisation fix for a finished word: TWo INitial CApitals ("WOrd" → "Word") or cAPS
+/// LOCK ("wORD" → "Word"). Returns the byte offset of the word's letters and each letter's
+/// replacement. Only words of three or more letters, optionally in quotes or brackets.
+fn case_fix(caps: &AutoCorrectPrefs, word: &str, turkic: bool) -> Option<(usize, Vec<String>)> {
+    if !caps.two_initial_caps && !caps.caps_lock {
+        return None;
+    }
+    let at = word.find(char::is_alphabetic)?;
+    let rest = word.get(at..)?;
+    let letters = rest.get(..rest.find(|c: char| !c.is_alphabetic()).unwrap_or(rest.len()))?;
+    let tail = rest.get(letters.len()..)?;
+    if !word.get(..at)?.chars().all(|c| "\"'“‘([".contains(c)) || !tail.chars().all(|c| "\"'”’)]".contains(c)) {
+        return None;
+    }
+    let cs: Vec<char> = letters.chars().collect();
+    let (&a, &b, more) = match cs.as_slice() {
+        [a, b, more @ ..] if !more.is_empty() => (a, b, more),
+        _ => return None,
+    };
+    let one = |c: char| c.to_string();
+    let lower = |c: char| lower_char(c, turkic);
+    if caps.two_initial_caps
+        && a.is_uppercase()
+        && b.is_uppercase()
+        && more.iter().all(|c| c.is_lowercase())
+        && !INITIAL_CAPS_EXCEPTIONS.contains(&letters)
+        && !caps.initial_caps_exceptions.iter().any(|e| e == letters)
+    {
+        return Some((at, std::iter::once(one(a)).chain(std::iter::once(lower(b))).chain(more.iter().map(|&c| one(c))).collect()));
+    }
+    if caps.caps_lock && a.is_lowercase() && b.is_uppercase() && more.iter().all(|c| c.is_uppercase()) && !CAPS_LOCK_EXCEPTIONS.contains(&letters) {
+        let up = upper_char(a, turkic);
+        return Some((at, std::iter::once(up).chain(std::iter::once(lower(b))).chain(more.iter().map(|&c| lower(c))).collect()));
+    }
+    None
+}
+
+/// *Bold* and _italic_ with real formatting, for the word ending at the caret (`on_enter` as for
+/// [`autocorrect_word`]): the two marks are removed and the text between them is made bold or
+/// italic, for plain and complex-script text. Returns the closing mark's formatting, which is
+/// the formatting outside the span, when anything changed.
+fn emphasis_autoformat(s: &mut Session, on_enter: bool) -> Result<Option<doc4me_doc::props::CharProps>, CmdError> {
+    let Some((open, close, bold)) = emphasis_at_caret(s, on_enter) else { return Ok(None) };
+    let f = s.sel.focus.clone();
+    let para = s.doc.para_mut(f.story, &f.path)?;
+    let outside = para.props_of_char(close).clone();
+    para.delete(close, close + 1)?;
+    para.delete(open, open + 1)?;
+    para.format(open, close - 1, &|c| {
+        if bold {
+            c.bold = Some(true);
+            c.bold_cs = Some(true);
+        } else {
+            c.italic = Some(true);
+            c.italic_cs = Some(true);
+        }
+    })?;
+    s.sel = Selection::caret(Pos { off: f.off.saturating_sub(2), ..f });
+    Ok(Some(outside))
+}
+
+/// The `*bold*` or `_italic_` span ending at the caret (see [`emphasis_span`]) when the option is
+/// on. With Track Changes on, only the current author's tracked insertions are converted, since
+/// removing the marks from other text would not be tracked. Nothing is converted while the
+/// document limits formatting to its styles.
+fn emphasis_at_caret(s: &Session, on_enter: bool) -> Option<(usize, usize, bool)> {
+    // Formatting limited to the document's styles allows no direct bold or italic.
+    let styles_only = super::protect::enforced(&s.doc) && s.doc.settings.protect_formatting;
+    if !(s.prefs.autocorrect.enabled && s.prefs.autocorrect.bold_italic) || styles_only {
+        return None;
+    }
+    let f = &s.sel.focus;
+    let para = s.doc.para_at(f)?;
+    let before = para.text.get(..f.off)?;
+    let trigger = match before.chars().next_back() {
+        _ if on_enter => 0,
+        Some(c) if c == ' ' || ",.;:!?".contains(c) => c.len_utf8(),
+        _ => return None,
+    };
+    let span = before.get(..before.len() - trigger).and_then(emphasis_span)?;
+    let tracked = |(open, close, _): &(usize, usize, bool)| {
+        !s.doc.settings.track_changes
+            || para
+                .run_ranges()
+                .filter(|(r, _)| r.start <= *close && r.end > *open)
+                .all(|(_, p)| p.del.is_none() && p.ins.and_then(|i| s.doc.revisions.get(i as usize)).is_some_and(|rv| rv.author == s.author))
+    };
+    Some(span).filter(tracked)
+}
+
+/// The marks of a `*bold*` or `_italic_` span that `text` ends with: the byte offsets of the
+/// opening and closing mark, and whether it is bold. The opening mark starts a word (it follows
+/// the paragraph start, white space or an opening bracket or quote), the text between the marks
+/// holds a letter or digit and neither starts nor ends with white space, so `2*3*`, `file_name_`
+/// and `*?!*` stay as typed. Text holding an object (a picture, field or content control) is left
+/// alone.
+fn emphasis_span(text: &str) -> Option<(usize, usize, bool)> {
+    let mark = text.chars().next_back().filter(|c| *c == '*' || *c == '_')?;
+    let close = text.len() - 1;
+    let open = text.get(..close)?.rfind(mark)?;
+    let inner = text.get(open + 1..close)?;
+    let edge_ok = |c: Option<char>| c.is_some_and(|c| !c.is_whitespace());
+    if !edge_ok(inner.chars().next())
+        || !edge_ok(inner.chars().next_back())
+        || !inner.chars().any(char::is_alphanumeric)
+        || inner.contains(doc4me_doc::para::OBJ)
+    {
+        return None;
+    }
+    let starts_word = text.get(..open)?.chars().next_back().is_none_or(|c| c.is_whitespace() || "([{\"'“‘".contains(c));
+    starts_word.then_some((open, close, mark == '*'))
+}
+
+/// The newest automatic capital (of a sentence, or a TWo INitial CApitals fix), kept so that
+/// undoing it, or backspacing it and typing the word again, makes an exception.
+#[derive(Clone, Debug)]
+pub struct AutoCap {
+    /// Undo steps pushed (ever) right after the change; `u64::MAX` until its step is pushed.
+    pub(crate) depth: u64,
+    story: doc4me_doc::StoryRef,
+    path: doc4me_doc::Path,
+    /// Byte offset of the word in its paragraph.
+    start: usize,
+    /// The token before a sentence capital's word, lowercase ("there."); empty when none.
+    prev: String,
+    /// The TWo INitial CApitals word as typed.
+    two_caps: Option<String>,
+    /// The user backspaced into the word after the change.
+    backspaced: bool,
+}
+
+impl AutoCap {
+    pub(crate) fn add_exceptions(self, ac: &mut AutoCorrectPrefs) {
+        if ac.auto_add_first_letter && !self.prev.is_empty() {
+            ac.add_exception(self.prev);
+        }
+        if ac.auto_add_initial_caps
+            && let Some(w) = self.two_caps
+        {
+            ac.add_initial_caps_exception(&w);
+        }
+    }
+
+    /// A Backspace deleted `a..f`; did it reach back over the capitalised word's first letter?
+    pub(crate) fn note_backspace(&mut self, a: &Pos, f: &Pos) {
+        if f.story == self.story && f.path == self.path && a.off <= self.start && f.off > self.start {
+            self.backspaced = true;
+        }
+    }
+}
+
+/// Is `w` a word an exception list may hold: one short line, no spaces or object characters?
+fn plain_word(w: &str) -> bool {
+    !w.trim().is_empty() && w.chars().count() <= MAX_FROM && !w.contains(|c: char| c.is_whitespace() || c == doc4me_doc::para::OBJ)
 }
 
 /// Byte length of an ordinal suffix to superscript ("1st" → 2), if `word` is a correct ordinal.
@@ -1347,11 +1745,95 @@ fn tokens(s: &str, characters: bool) -> Vec<String> {
     v
 }
 
+/// One unit of a paragraph comparison: some text, or one object standing whole.
+struct Token {
+    key: String,
+    text: String,
+    object: Option<doc4me_doc::InlineObject>,
+}
+
+/// A paragraph's text and objects in order.
+enum Piece<'a> {
+    Text(&'a str),
+    Object(&'a doc4me_doc::InlineObject),
+}
+
+fn pieces(p: &Paragraph) -> Vec<Piece<'_>> {
+    let mut out = Vec::new();
+    let mut from = 0;
+    for (at, object) in p.objects_with_offsets() {
+        out.extend(p.text.get(from..at).filter(|t| !t.is_empty()).map(Piece::Text));
+        out.push(Piece::Object(object));
+        from = at + '\u{fffc}'.len_utf8();
+    }
+    out.extend(p.text.get(from..).filter(|t| !t.is_empty()).map(Piece::Text));
+    out
+}
+
+fn is_field(p: &Piece<'_>) -> bool {
+    matches!(p, Piece::Object(doc4me_doc::InlineObject::Field { .. }))
+}
+
+/// The revised side as plain text shows only what a field says: where that text is unchanged, the
+/// field of the original stands in it.
+fn adopt_fields<'a>(original: &[Piece<'a>], revised: Vec<Piece<'a>>) -> Vec<Piece<'a>> {
+    if revised.iter().any(is_field) {
+        return revised;
+    }
+    let mut out = revised;
+    let mut from = 0;
+    for piece in original.iter().filter(|p| is_field(p)) {
+        let Piece::Object(field) = piece else { continue };
+        let shown = field.plain_text();
+        let found = out.iter().enumerate().skip(from).find_map(|(i, p)| match p {
+            Piece::Text(t) if !shown.is_empty() => {
+                let word = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+                t.match_indices(shown)
+                    .find(|(at, _)| {
+                        !word(t.get(..*at).and_then(|b| b.chars().next_back())) && !word(t.get(at + shown.len()..).and_then(|b| b.chars().next()))
+                    })
+                    .and_then(|(at, _)| Some((i, t.get(..at)?, t.get(at + shown.len()..)?)))
+            }
+            _ => None,
+        });
+        if let Some((i, before, after)) = found {
+            let parts = [Piece::Text(before), Piece::Object(field), Piece::Text(after)];
+            out.splice(i..=i, parts.into_iter().filter(|p| !matches!(p, Piece::Text(""))));
+            from = i + usize::from(!before.is_empty()) + 1;
+        }
+    }
+    out
+}
+
+/// What two objects are matched by: a field by what it shows (its code may differ), an object
+/// that is all in the paragraph by its text, any other by its kind.
+fn object_key(o: &doc4me_doc::InlineObject, opts: &CompareOptions) -> String {
+    use doc4me_doc::InlineObject as O;
+    match o {
+        O::Field { .. } => format!("\u{0}field\u{0}{}", opts.key(o.plain_text())),
+        O::Equation { .. } | O::Ruby { .. } => format!("\u{0}text\u{0}{}", opts.key(o.plain_text())),
+        _ => format!("\u{0}{:?}", std::mem::discriminant(o)),
+    }
+}
+
+fn piece_tokens(pieces: &[Piece<'_>], chars: bool, opts: &CompareOptions) -> Vec<Token> {
+    let mut out = Vec::new();
+    for piece in pieces {
+        match piece {
+            Piece::Text(t) => out.extend(tokens(t, chars).into_iter().map(|text| Token { key: opts.key(&text), text, object: None })),
+            Piece::Object(o) => out.push(Token { key: object_key(o, opts), text: String::new(), object: Some((*o).clone()) }),
+        }
+    }
+    out
+}
+
 fn word_diff(a: &Paragraph, b: &Paragraph, ins: u32, del: u32, opts: &CompareOptions, budget: &mut u64) -> Paragraph {
-    let (at, bt) = (a.plain_text(), b.plain_text());
-    let chars = opts.characters && at.chars().count().max(bt.chars().count()) <= MAX_CHAR_DIFF;
-    let (ta, tb) = (tokens(&at, chars), tokens(&bt, chars));
-    let ops = lcs_ops(&ta.iter().map(|t| opts.key(t)).collect::<Vec<_>>(), &tb.iter().map(|t| opts.key(t)).collect::<Vec<_>>(), budget);
+    use doc4me_doc::InlineObject as O;
+    let chars = opts.characters && a.plain_text().chars().count().max(b.plain_text().chars().count()) <= MAX_CHAR_DIFF;
+    let pa = pieces(a);
+    let pb = adopt_fields(&pa, pieces(b));
+    let (ta, tb) = (piece_tokens(&pa, chars, opts), piece_tokens(&pb, chars, opts));
+    let ops = lcs_ops(&ta.iter().map(|t| t.key.as_str()).collect::<Vec<_>>(), &tb.iter().map(|t| t.key.as_str()).collect::<Vec<_>>(), budget);
     // Only at character granularity: a matched whole word almost never happens by coincidence,
     // but a matched single character very often does (digits, punctuation), so only there does
     // a short interior match need folding back into its surrounding edit.
@@ -1359,22 +1841,34 @@ fn word_diff(a: &Paragraph, b: &Paragraph, ins: u32, del: u32, opts: &CompareOpt
     let mut p = Paragraph::new();
     p.props = b.props.clone();
     let base = a.runs.first().map(|r| r.props.clone()).unwrap_or_default();
+    let mut put = |t: Option<&Token>, props: &CharProps| {
+        let at = p.len();
+        match t {
+            Some(Token { object: Some(o), .. }) => drop(p.insert_object(at, o.clone(), props)),
+            Some(t) => drop(p.insert_text(at, &t.text, props)),
+            None => {}
+        }
+    };
+    let whole =
+        |t: Option<&Token>| t.and_then(|t| t.object.as_ref()).is_none_or(|o| matches!(o, O::Field { .. } | O::Equation { .. } | O::Ruby { .. }));
     let (mut i, mut j) = (0, 0);
     for op in ops {
-        let at = p.len();
         match op {
             Op::Same => {
-                // Equal as compared (perhaps up to case or spacing): the revised text.
-                let _ = p.insert_text(at, tb.get(j).map(String::as_str).unwrap_or(""), &base);
+                // Equal as compared (perhaps up to case, spacing or a field's code): the revised
+                // side. An object whose content is elsewhere (a picture, a note) stays the
+                // original's, whose document holds that content.
+                let revised = tb.get(j);
+                put(if whole(revised) { revised } else { ta.get(i) }, &base);
                 i += 1;
                 j += 1;
             }
             Op::Del => {
-                let _ = p.insert_text(at, ta.get(i).map(String::as_str).unwrap_or(""), &CharProps { del: Some(del), ..base.clone() });
+                put(ta.get(i), &CharProps { del: Some(del), ..base.clone() });
                 i += 1;
             }
             Op::Ins => {
-                let _ = p.insert_text(at, tb.get(j).map(String::as_str).unwrap_or(""), &CharProps { ins: Some(ins), ..base.clone() });
+                put(tb.get(j).filter(|t| whole(Some(t))), &CharProps { ins: Some(ins), ..base.clone() });
                 j += 1;
             }
         }
@@ -1385,58 +1879,6 @@ fn word_diff(a: &Paragraph, b: &Paragraph, ins: u32, del: u32, opts: &CompareOpt
 fn accessibility(s: &mut Session, _: &Value) -> CmdResult {
     let issues = super::accessibility::check(&s.doc);
     Ok(json!({"ok": issues.is_empty(), "issues": issues}))
-}
-
-fn inspect_doc(s: &mut Session, v: &Value) -> CmdResult {
-    let remove: Vec<String> =
-        v.get("remove").and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default();
-    let has_hidden = s
-        .doc
-        .para_paths(StoryRef::Body)
-        .iter()
-        .any(|p| s.doc.para(StoryRef::Body, p).is_some_and(|x| x.runs.iter().any(|r| r.props.hidden == Some(true))));
-    let report = json!({
-        "comments": s.doc.comments.len(),
-        "revisions": s.doc.para_paths(StoryRef::Body).iter().filter(|p| s.doc.para(StoryRef::Body, p).is_some_and(|x| x.runs.iter().any(|r| r.props.ins.is_some() || r.props.del.is_some()))).count(),
-        "properties": !s.doc.core.creator.is_empty() || !s.doc.core.last_modified_by.is_empty(),
-        "hiddenText": has_hidden,
-        "headers": s.doc.parts.values().filter(|p| matches!(p.kind, doc4me_doc::PartKind::Header | doc4me_doc::PartKind::Footer)).count(),
-    });
-    for r in &remove {
-        match r.as_str() {
-            "comments" => {
-                s.run("review.deleteComment", &json!({"all": true}))?;
-            }
-            "revisions" => {
-                s.run("review.acceptAll", &json!({}))?;
-            }
-            "properties" => {
-                let title = s.doc.core.title.clone();
-                s.doc.core = Default::default();
-                s.doc.core.title = title;
-            }
-            "hidden" => {
-                for path in s.doc.para_paths(StoryRef::Body) {
-                    let ranges: Vec<(usize, usize)> = s
-                        .doc
-                        .para(StoryRef::Body, &path)
-                        .map(|p| p.run_ranges().filter(|(_, c)| c.hidden == Some(true)).map(|(r, _)| (r.start, r.end)).collect())
-                        .unwrap_or_default();
-                    let para = s.doc.para_mut(StoryRef::Body, &path)?;
-                    for (a, b) in ranges.into_iter().rev() {
-                        para.delete(a, b)?;
-                    }
-                }
-            }
-            "headers" => {
-                s.run("insert.removeHeader", &json!({}))?;
-                s.run("insert.removeFooter", &json!({}))?;
-            }
-            _ => {}
-        }
-    }
-    s.clamp_selection();
-    Ok(json!({"found": report, "removed": remove}))
 }
 
 const DOCUMENT_PARTS: &str = "Doc4Me.QuickParts.v1";
@@ -1455,10 +1897,18 @@ fn document_parts(doc: &doc4me_doc::Document, property: &str) -> DocumentParts {
     doc.custom_prop(property).filter(|v| v.len() <= STORED_PARTS_LIMIT).and_then(|v| serde_json::from_str(v).ok()).unwrap_or_default()
 }
 
+/// The names of the document's own building blocks: its glossary's, and those Doc4Me kept in a
+/// custom property before it wrote a glossary.
+fn document_names(doc: &doc4me_doc::Document, autotext: bool) -> std::collections::BTreeSet<String> {
+    let stored = document_parts(doc, if autotext { AUTOTEXT_PARTS } else { DOCUMENT_PARTS });
+    let listed = doc4me_docx::glossary::entries(doc).into_iter().filter(|e| e.autotext == autotext).map(|e| e.name);
+    stored.into_keys().chain(listed).collect()
+}
+
 /// Names in the Quick Parts gallery; session entries keep precedence over duplicates.
 pub fn quick_part_names(s: &Session) -> Vec<String> {
     let mut names: Vec<_> = s.building_blocks.keys().cloned().collect();
-    names.extend(document_parts(&s.doc, DOCUMENT_PARTS).into_keys().filter(|name| !s.building_blocks.contains_key(name)));
+    names.extend(document_names(&s.doc, false).into_iter().filter(|name| !s.building_blocks.contains_key(name)));
     names
 }
 
@@ -1488,8 +1938,9 @@ fn quick_parts(s: &mut Session, v: &Value, autotext: bool) -> CmdResult {
             if bytes.len() > STORED_PARTS_LIMIT / 2 {
                 return Err(CmdError::Failed("this building block is too large to save in the document".into()));
             }
-            own.insert(name.to_string(), StoredPart { blocks: frag.blocks.len(), docx: super::insert::base64_encode(&bytes) });
-            own_changed = true;
+            let entry = doc4me_docx::glossary::GlossaryEntry { name: name.to_string(), autotext };
+            doc4me_docx::glossary::put(&mut s.doc, &entry, &frag).map_err(|e| CmdError::Failed(e.to_string()))?;
+            own_changed = own.remove(name).is_some();
         } else {
             s.building_blocks.insert(name.to_string(), frag);
         }
@@ -1497,16 +1948,22 @@ fn quick_parts(s: &mut Session, v: &Value, autotext: bool) -> CmdResult {
     if let Some(name) = p::str(v, "delete") {
         let session_deleted = !in_document && s.building_blocks.remove(name).is_some();
         if scope != Some("session") && !session_deleted {
-            if own.remove(name).is_some() {
-                own_changed = true;
-            } else if other.remove(name).is_some() {
-                other_changed = true;
+            let mut drop = |autotext| {
+                let entry = doc4me_docx::glossary::GlossaryEntry { name: name.to_string(), autotext };
+                doc4me_docx::glossary::remove(&mut s.doc, &entry).map_err(|e| CmdError::Failed(e.to_string()))
+            };
+            own_changed = own.remove(name).is_some();
+            if !drop(autotext)? && !own_changed {
+                other_changed = other.remove(name).is_some();
+                drop(!autotext)?;
             }
         }
     }
     if let Some(name) = p::str(v, "insert") {
         let frag = if let Some(fragment) = s.building_blocks.get(name).filter(|_| !in_document) {
             fragment.clone()
+        } else if let Some(fragment) = glossary_fragment(s, name, autotext, scope)? {
+            fragment
         } else {
             let entry = own.get(name).or_else(|| other.get(name)).filter(|_| scope != Some("session"));
             let entry = entry.ok_or_else(|| CmdError::Params(format!("no Quick Part `{name}`")))?;
@@ -1518,6 +1975,9 @@ fn quick_parts(s: &mut Session, v: &Value, autotext: bool) -> CmdResult {
         let end = s.doc.insert_fragment(&at, &frag)?;
         s.sel = Selection::caret(end);
     }
+    if !["save", "delete", "insert"].iter().any(|k| p::str(v, k).is_some()) {
+        s.only_read();
+    }
     for (changed, key, entries) in [(own_changed, property, &own), (other_changed, alternate, &other)] {
         if changed {
             let value = serde_json::to_string(entries).map_err(|e| CmdError::Failed(e.to_string()))?;
@@ -1528,8 +1988,22 @@ fn quick_parts(s: &mut Session, v: &Value, autotext: bool) -> CmdResult {
         }
     }
     let mut parts: Vec<_> = s.building_blocks.keys().collect();
-    parts.extend(own.keys().filter(|name| !s.building_blocks.contains_key(*name)));
-    Ok(json!({"parts": parts, "document": own.keys().collect::<Vec<_>>()}))
+    let own = document_names(&s.doc, autotext);
+    parts.extend(own.iter().filter(|name| !s.building_blocks.contains_key(*name)));
+    Ok(json!({"parts": parts, "document": own}))
+}
+
+/// The document's glossary entry `name`, from this command's gallery first.
+fn glossary_fragment(s: &Session, name: &str, autotext: bool, scope: Option<&str>) -> Result<Option<doc4me_doc::edit::Fragment>, CmdError> {
+    if scope == Some("session") {
+        return Ok(None);
+    }
+    for gallery in [autotext, !autotext] {
+        if let Some(f) = doc4me_docx::glossary::fragment(&s.doc, name, gallery).map_err(|e| CmdError::Failed(e.to_string()))? {
+            return Ok(Some(f));
+        }
+    }
+    Ok(None)
 }
 
 /// Word's AutoComplete for AutoText: the entry whose name the word before the caret begins, once
@@ -1548,8 +2022,8 @@ fn autotext_prefix(s: &Session) -> Option<(String, Pos)> {
         return None;
     }
     let lower = word.to_lowercase();
-    let entries = document_parts(&s.doc, AUTOTEXT_PARTS);
-    let name = s.building_blocks.keys().chain(entries.keys()).filter(|n| n.chars().count() > typed && n.to_lowercase().starts_with(&lower)).min()?;
+    let entries = document_names(&s.doc, true);
+    let name = s.building_blocks.keys().chain(entries.iter()).filter(|n| n.chars().count() > typed && n.to_lowercase().starts_with(&lower)).min()?;
     Some((name.clone(), Pos { off: start, ..caret.clone() }))
 }
 
@@ -1565,17 +2039,27 @@ fn autotext_complete(s: &mut Session, v: &Value) -> CmdResult {
     Ok(json!({"name": name}))
 }
 
+/// Most ranges `select.similar` lists.
+const MAX_SIMILAR_RANGES: usize = 500;
+
 fn select_similar(s: &mut Session, _: &Value) -> CmdResult {
     let f = s.sel.ordered().0;
     let target = s.doc.para_at(&f).map(|p| p.props_of_char(f.off).clone()).unwrap_or_default();
     let mut first: Option<Pos> = None;
     let mut last: Option<Pos> = None;
-    let mut count = 0;
+    let mut count = 0usize;
+    let mut ranges: Vec<Selection> = Vec::new();
     for path in s.doc.para_paths(f.story) {
         let Some(p) = s.doc.para(f.story, &path) else { continue };
         for (r, c) in p.run_ranges() {
             if *c == target {
                 count += 1;
+                if ranges.len() < MAX_SIMILAR_RANGES {
+                    ranges.push(Selection {
+                        anchor: Pos { story: f.story, path: path.clone(), off: r.start },
+                        focus: Pos { story: f.story, path: path.clone(), off: r.end },
+                    });
+                }
                 if first.is_none() {
                     first = Some(Pos { story: f.story, path: path.clone(), off: r.start });
                 }
@@ -1586,7 +2070,8 @@ fn select_similar(s: &mut Session, _: &Value) -> CmdResult {
     if let (Some(a), Some(b)) = (first, last) {
         s.sel = Selection { anchor: a, focus: b };
     }
-    Ok(json!({"runs": count}))
+    let ranges: Vec<Value> = ranges.iter().map(|r| json!({"anchor": super::pos_json(&r.anchor), "focus": super::pos_json(&r.focus)})).collect();
+    Ok(json!({"runs": count, "truncated": count > ranges.len(), "ranges": ranges}))
 }
 
 /// Tools › Customize Keyboard: read and change the custom keyboard shortcuts ([`crate::KeyMap`]).
@@ -1709,6 +2194,38 @@ fn customize_ribbon(s: &mut Session, v: &Value) -> CmdResult {
         s.push_ui_request(json!({"open": "customizeRibbon"}));
     }
     Ok(Value::Object(out))
+}
+
+/// Most rows `insert.spreadsheet` makes.
+const MAX_SHEET_ROWS: usize = 1000;
+
+/// `insert.spreadsheet`'s `values`: rows of equal length of text, numbers, booleans or null.
+fn cell_values(v: &Value) -> Result<Vec<Vec<String>>, CmdError> {
+    let bad = |m: String| CmdError::Params(m);
+    let rows = v
+        .as_array()
+        .filter(|r| !r.is_empty() && r.len() <= MAX_SHEET_ROWS)
+        .ok_or_else(|| bad(format!("`values` is 1–{MAX_SHEET_ROWS} rows of cells")))?;
+    let mut out: Vec<Vec<String>> = Vec::with_capacity(rows.len());
+    for (i, row) in rows.iter().enumerate() {
+        let n = i.saturating_add(1);
+        let cells = row.as_array().filter(|c| !c.is_empty()).ok_or_else(|| bad(format!("`values` row {n} is not a list of cells")))?;
+        if out.first().is_some_and(|first| first.len() != cells.len()) {
+            return Err(bad(format!("`values` row {n} is not as long as the first")));
+        }
+        let mut texts = Vec::with_capacity(cells.len());
+        for cell in cells {
+            texts.push(match cell {
+                Value::String(t) => t.clone(),
+                Value::Number(x) => x.to_string(),
+                Value::Bool(b) => b.to_string(),
+                Value::Null => String::new(),
+                _ => return Err(bad(format!("`values` row {n} holds a cell that is not text, a number, a boolean or null"))),
+            });
+        }
+        out.push(texts);
+    }
+    Ok(out)
 }
 
 #[cfg(test)]

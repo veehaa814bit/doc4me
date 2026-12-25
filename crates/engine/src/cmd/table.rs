@@ -164,7 +164,7 @@ pub fn specs() -> Vec<CommandSpec> {
         })
         .params(r#"{"value"?: bool} (true: the first column stands at the right; without a value it toggles)"#)),
         t(CommandSpec::new("table.properties", "Properties", "Table Layout › Table", properties).params(
-            r#"{"align"?: "left|center|right", "rtl"?: bool, "width"?: pt|null, "widthPct"?: percent, "indent"?: pt, "rowHeight"?: pt|null, "rowHeightRule"?: "atLeast|exact", "allowBreak"?: bool, "headerRow"?: bool, "columnWidth"?: pt, "cellWidth"?: pt|null, "valign"?: "top|center|bottom"} (row, column and cell settings apply to the caret's; without settings it returns the current ones)"#,
+            r#"{"align"?: "left|center|right", "rtl"?: bool, "width"?: pt|null, "widthPct"?: percent, "indent"?: pt, "rowHeight"?: pt|null, "rowHeightRule"?: "atLeast|exact", "allowBreak"?: bool, "headerRow"?: bool, "columnWidth"?: pt, "cellWidth"?: pt|null, "valign"?: "top|center|bottom", "wrapping"?: "none|around"} (row, column and cell settings apply to the selected rows, columns and cells, or the caret's; without settings it returns the caret's current ones)"#,
         )),
         // Word's Cell Options (Table Properties › Cell › Options…) and Table Positioning (Table ›
         // Text wrapping › Positioning…) dialogs.
@@ -319,23 +319,26 @@ fn distribute_rows(s: &mut Session, _: &Value) -> CmdResult {
     })
 }
 
-fn set_column_width(t: &mut Table, r: usize, c: usize, w: f32) {
-    let g = t.grid_col(r, c);
-    if let Some(x) = t.grid.get_mut(g) {
-        *x = w;
-        t.props.width = None;
-        t.props.width_pct = None;
-        sync_cell_widths(t);
+/// Horizontal float alignment corresponding to table alignment and direction.
+fn float_align_for_table(align: Option<Align>, bidi: bool) -> Option<doc4me_doc::para::FloatAlign> {
+    match (align, bidi) {
+        (Some(Align::Center), _) => Some(doc4me_doc::para::FloatAlign::Center),
+        (Some(Align::Right), false) => Some(doc4me_doc::para::FloatAlign::End),
+        (Some(Align::Right), true) => None,
+        (_, true) => Some(doc4me_doc::para::FloatAlign::End),
+        (_, false) => None,
     }
 }
 
 /// Table Properties: table, row, column and cell settings in one undoable step. Row, column and
-/// cell settings apply to the caret's. Without any setting it returns the current values.
+/// cell settings apply to the selected rows, columns and cells, or the caret's when nothing is
+/// selected. Without any setting it returns the caret's current values.
 fn properties(s: &mut Session, v: &Value) -> CmdResult {
     let (tp, r, c) = cell(s)?;
     let keys = [
         "align",
         "rtl",
+        "wrapping",
         "width",
         "widthPct",
         "indent",
@@ -353,6 +356,7 @@ fn properties(s: &mut Session, v: &Value) -> CmdResult {
         let row = t.rows.get(r);
         let cl = row.and_then(|x| x.cells.get(c));
         if let Some(o) = out.as_object_mut() {
+            o.insert("wrapping".into(), json!(if t.props.float.is_some() { "around" } else { "none" }));
             o.insert("row".into(), row.map(|x| serde_json::to_value(&x.props).unwrap_or(Value::Null)).unwrap_or(Value::Null));
             o.insert("columnWidth".into(), t.grid.get(t.grid_col(r, c)).map_or(Value::Null, |w| json!(w)));
             o.insert("cell".into(), cl.map(|x| serde_json::to_value(&x.props).unwrap_or(Value::Null)).unwrap_or(Value::Null));
@@ -395,6 +399,21 @@ fn properties(s: &mut Session, v: &Value) -> CmdResult {
     let column_width = p::f32(v, "columnWidth").map(|x| x.clamp(6.0, 1584.0));
     let cell_width = size("cellWidth", 6.0, 1584.0);
     let rtl = p::bool(v, "rtl");
+    let wrapping = match v.get("wrapping") {
+        None => None,
+        Some(Value::Null) => Some(false),
+        Some(w) => match w.as_str() {
+            Some("none") => Some(false),
+            Some("around") => Some(true),
+            _ => return Err(CmdError::Params("table text wrapping is `none` or `around`".into())),
+        },
+    };
+    if wrapping == Some(true) && !(s.sel.focus.story == doc4me_doc::StoryRef::Body && tp.0.len() == 1) {
+        return Err(CmdError::Disabled("only top-level tables in the body text can wrap text".into()));
+    }
+    // The selected cells (a whole table, rows, a column…), else the caret's.
+    let cells = Some(selected_cells(s)).filter(|c| !c.is_empty()).unwrap_or_else(|| vec![(r, c)]);
+    let rows: std::collections::BTreeSet<usize> = cells.iter().map(|&(r, _)| r).collect();
     with_table(s, |t| {
         if let Some(a) = align {
             t.props.align = Some(a);
@@ -405,8 +424,38 @@ fn properties(s: &mut Session, v: &Value) -> CmdResult {
         if let Some(i) = indent {
             t.props.indent = Some(i);
         }
+        if let Some(w) = wrapping {
+            if !w {
+                t.props.float = None;
+            } else if t.props.float.is_none() {
+                // Reuse existing float settings when present; only initialize a default when float is None.
+                let h_align = float_align_for_table(t.props.align, t.props.bidi_visual);
+                t.props.float = Some(doc4me_doc::props::TableFloat {
+                    h_rel: doc4me_doc::para::Anchor::Column,
+                    v_rel: doc4me_doc::para::Anchor::Paragraph,
+                    h_align,
+                    x: if h_align.is_none() { t.props.indent.unwrap_or(0.0) } else { 0.0 },
+                    dist: [9.0, 0.0, 9.0, 0.0],
+                    overlap: true,
+                    ..Default::default()
+                });
+            }
+        }
+        if (align.is_some() || rtl.is_some())
+            && let Some(f) = &mut t.props.float
+        {
+            f.h_align = float_align_for_table(t.props.align, t.props.bidi_visual);
+            if f.h_align.is_none() {
+                f.x = t.props.indent.unwrap_or(0.0);
+            }
+        } else if let Some(i) = indent
+            && let Some(f) = &mut t.props.float
+            && f.h_align.is_none()
+        {
+            f.x = i;
+        }
         if let Some(cw) = column_width {
-            set_column_width(t, r, c, cw);
+            set_column_widths(t, &cells, cw);
         }
         if let Some(w) = width {
             t.props.width = w;
@@ -415,7 +464,8 @@ fn properties(s: &mut Session, v: &Value) -> CmdResult {
         if let Some(pct) = width_pct {
             t.props.width_pct = Some(pct);
         }
-        if let Some(row) = t.rows.get_mut(r) {
+        for r in &rows {
+            let Some(row) = t.rows.get_mut(*r) else { continue };
             if let Some(h) = row_height {
                 row.props.height = h;
                 row.props.height_rule = if h.is_some() { rule.unwrap_or(HeightRule::AtLeast) } else { HeightRule::Auto };
@@ -430,13 +480,14 @@ fn properties(s: &mut Session, v: &Value) -> CmdResult {
             if let Some(h) = header {
                 row.props.header = h;
             }
-            if let Some(cl) = row.cells.get_mut(c) {
-                if let Some(w) = cell_width {
-                    cl.props.width = w;
-                }
-                if let Some(va) = valign {
-                    cl.props.valign = va;
-                }
+        }
+        for &(r, c) in &cells {
+            let Some(cl) = t.rows.get_mut(r).and_then(|row| row.cells.get_mut(c)) else { continue };
+            if let Some(w) = cell_width {
+                cl.props.width = w;
+            }
+            if let Some(va) = valign {
+                cl.props.valign = va;
             }
         }
     })
@@ -1075,7 +1126,12 @@ pub(crate) fn paint_border(s: &mut Session, v: &Value) -> CmdResult {
     Ok(json!({"paintedEdges":count}))
 }
 
-fn borders(s: &mut Session, v: &Value) -> CmdResult {
+/// Shade the selected cells (`para.shading` with cells selected).
+pub(crate) fn shade_cells(s: &mut Session, color: Option<Rgb>) -> CmdResult {
+    with_cells(s, |cl| cl.props.shading = color)
+}
+
+pub(crate) fn borders(s: &mut Session, v: &Value) -> CmdResult {
     let kind = p::str(v, "kind").unwrap_or("all");
     if !["all", "outside", "inside", "insideHorizontal", "insideVertical", "none", "top", "bottom", "left", "right"].contains(&kind) {
         return Err(CmdError::Params(format!("unknown border kind `{kind}`")));
@@ -1238,7 +1294,11 @@ fn cell_lang(doc: &doc4me_doc::Document, cell: &doc4me_doc::Cell) -> Option<Stri
 }
 
 fn sort_table(s: &mut Session, v: &Value) -> CmdResult {
-    let col = usize::try_from(p::u64(v, "column").unwrap_or(0)).map_err(|_| CmdError::Params("column is outside the table".into()))?;
+    let col = match v.get("column") {
+        None | Some(Value::Null) => 0,
+        Some(c) => c.as_u64().ok_or_else(|| CmdError::Params("`column` is a whole number from 0".into()))?,
+    };
+    let col = usize::try_from(col).map_err(|_| CmdError::Params("column is outside the table".into()))?;
     let desc = p::bool(v, "descending").unwrap_or(false);
     let header = p::bool(v, "header");
     let (tp, _, _) = cell(s)?;
@@ -1406,6 +1466,32 @@ fn select_cells(s: &mut Session, tp: &Path, which: Option<(usize, Option<usize>)
         })
         .collect();
     set_cell_selection(s, tp, cells, which.is_none())
+}
+
+/// Select All growing step by step inside a table: the caret's cell, its row, the table, then the
+/// cell around a nested table. `None` outside a table (the whole story is next).
+pub(crate) fn grow_select_all(s: &mut Session) -> Option<CmdResult> {
+    let picked = s.selected_table_cells().map(|sel| (sel.story, sel.table.clone(), sel.cells.clone()));
+    if let Some((story, tp, cells)) = picked.filter(|(story, ..)| *story == s.sel.focus.story) {
+        let t = s.doc.table(story, &tp)?;
+        let total: usize = t.rows.iter().map(|r| r.cells.len()).sum();
+        if cells.len() >= total {
+            // The whole table: the outer cell, or the story.
+            let (outer, r, c) = tp.cell()?;
+            return Some(select_cells(s, &outer, Some((r, Some(c)))));
+        }
+        let &(row, _) = cells.first()?;
+        if cells.len() == 1 && t.rows.get(row).is_some_and(|r| r.cells.len() > 1) {
+            return Some(select_cells(s, &tp, Some((row, None))));
+        }
+        return Some(select_cells(s, &tp, None));
+    }
+    let (a, b) = s.sel.ordered();
+    let (tp, r, c) = a.path.cell()?;
+    if b.path.cell() != Some((tp.clone(), r, c)) {
+        return None;
+    }
+    Some(select_cells(s, &tp, Some((r, Some(c)))))
 }
 
 fn select_column(s: &mut Session, _: &Value) -> CmdResult {

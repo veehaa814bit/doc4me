@@ -24,7 +24,7 @@ const MAX_READ_BYTES: u64 = 50 * 1024 * 1024;
 /// Longest name pattern or text to find, in characters.
 const MAX_PATTERN: usize = 255;
 /// The documents a search finds when no name is given.
-const DOCUMENT_EXTS: &[&str] = &["docx", "docm", "dotx", "dotm", "doc", "dot", "odt", "rtf", "txt", "md", "html", "htm"];
+const DOCUMENT_EXTS: &[&str] = &["docx", "docm", "dotx", "dotm", "doc", "dot", "odt", "ott", "fodt", "rtf", "txt", "md", "html", "htm"];
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![

@@ -45,9 +45,52 @@ pub struct ShapeExtra {
     /// Outline dash; solid when absent.
     #[serde(skip_serializing_if = "LineDash::is_solid")]
     pub dash: LineDash,
+    /// How the outline's dashes and open ends finish.
+    #[serde(skip_serializing_if = "LineCap::is_flat")]
+    pub cap: LineCap,
+    /// A gradient painted instead of the shape's fill colour, which stands for it wherever one
+    /// colour is needed. Ignored for a shape without a fill.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gradient: Option<std::sync::Arc<crate::fill::Gradient>>,
 }
 
-/// An outline's dash pattern, matching the presets offered by Word.
+/// DrawingML outline ends (ST_LineCap); missing and unknown values use flat ends.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LineCap {
+    #[default]
+    Flat,
+    Square,
+    Round,
+}
+
+impl LineCap {
+    /// Read an ST_LineCap value; absent or unrecognized values use the flat default.
+    pub fn from_ooxml(value: &str) -> Self {
+        match value {
+            "sq" => Self::Square,
+            "rnd" => Self::Round,
+            _ => Self::Flat,
+        }
+    }
+
+    /// Return the canonical DrawingML spelling used when saving the outline.
+    pub fn ooxml(self) -> &'static str {
+        match self {
+            Self::Flat => "flat",
+            Self::Square => "sq",
+            Self::Round => "rnd",
+        }
+    }
+
+    /// Whether the cap can be omitted from older-compatible serialized shape properties.
+    pub fn is_flat(&self) -> bool {
+        *self == Self::Flat
+    }
+}
+
+/// An outline's dash pattern: DrawingML's presets (`a:prstDash`). `Dot` and `Dash` are its
+/// `sysDot` and `sysDash`; its own `dot` and `dash` are `WideDot` and `MediumDash`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum LineDash {
@@ -57,33 +100,46 @@ pub enum LineDash {
     Dash,
     LongDash,
     DashDot,
+    WideDot,
+    MediumDash,
+    LongDashDot,
+    LongDashDotDot,
+    SystemDashDot,
+    SystemDashDotDot,
 }
 
 impl LineDash {
-    pub const ALL: [LineDash; 5] = [LineDash::Solid, LineDash::Dot, LineDash::Dash, LineDash::LongDash, LineDash::DashDot];
+    /// Every dash with its command name and `a:prstDash` value.
+    const NAMES: [(LineDash, &'static str, &'static str); 11] = [
+        (LineDash::Solid, "solid", "solid"),
+        (LineDash::Dot, "dot", "sysDot"),
+        (LineDash::Dash, "dash", "sysDash"),
+        (LineDash::LongDash, "longDash", "lgDash"),
+        (LineDash::DashDot, "dashDot", "dashDot"),
+        (LineDash::WideDot, "wideDot", "dot"),
+        (LineDash::MediumDash, "mediumDash", "dash"),
+        (LineDash::LongDashDot, "longDashDot", "lgDashDot"),
+        (LineDash::LongDashDotDot, "longDashDotDot", "lgDashDotDot"),
+        (LineDash::SystemDashDot, "systemDashDot", "sysDashDot"),
+        (LineDash::SystemDashDotDot, "systemDashDotDot", "sysDashDotDot"),
+    ];
 
     pub fn is_solid(&self) -> bool {
         *self == LineDash::Solid
     }
 
+    /// The dash with this command name, or this DrawingML name where the two don't clash.
+    pub fn from_name(name: &str) -> Option<LineDash> {
+        let by = |f: fn(&(LineDash, &'static str, &'static str)) -> &'static str| Self::NAMES.iter().find(|n| f(n) == name).map(|n| n.0);
+        by(|n| n.1).or_else(|| by(|n| n.2))
+    }
+
     pub fn ooxml(self) -> &'static str {
-        match self {
-            LineDash::Solid => "solid",
-            LineDash::Dot => "sysDot",
-            LineDash::Dash => "sysDash",
-            LineDash::LongDash => "lgDash",
-            LineDash::DashDot => "dashDot",
-        }
+        Self::NAMES.iter().find(|n| n.0 == self).map_or("solid", |n| n.2)
     }
 
     pub fn from_ooxml(value: &str) -> LineDash {
-        match value {
-            "sysDot" | "dot" => LineDash::Dot,
-            "sysDash" | "dash" => LineDash::Dash,
-            "lgDash" | "lgDashDot" | "lgDashDotDot" => LineDash::LongDash,
-            "dashDot" | "sysDashDot" | "sysDashDotDot" => LineDash::DashDot,
-            _ => LineDash::Solid,
-        }
+        Self::NAMES.iter().find(|n| n.2 == value).map_or(LineDash::Solid, |n| n.0)
     }
 
     /// The on/off lengths in multiples of the outline width; empty for a solid line.
@@ -94,7 +150,22 @@ impl LineDash {
             LineDash::Dash => &[3.0, 1.0],
             LineDash::LongDash => &[8.0, 3.0],
             LineDash::DashDot => &[4.0, 3.0, 1.0, 3.0],
+            LineDash::WideDot => &[1.0, 3.0],
+            LineDash::MediumDash => &[4.0, 3.0],
+            LineDash::LongDashDot => &[8.0, 3.0, 1.0, 3.0],
+            LineDash::LongDashDotDot => &[8.0, 3.0, 1.0, 3.0, 1.0, 3.0],
+            LineDash::SystemDashDot => &[3.0, 1.0, 1.0, 1.0],
+            LineDash::SystemDashDotDot => &[3.0, 1.0, 1.0, 1.0, 1.0, 1.0],
         }
+    }
+
+    /// The on/off lengths in points for an outline `width` wide drawn with `cap`. Word keeps a
+    /// round or square cap inside its dash, while the painters add it past each end, which would
+    /// close a dotted line's gaps: each dash is shortened by the width, each gap widened by it.
+    pub fn lengths(self, width: f32, cap: LineCap) -> Vec<f32> {
+        let width = if width.is_finite() { width.clamp(0.25, 200.0) } else { 0.75 };
+        let ext = if cap.is_flat() { 0.0 } else { width };
+        self.pattern().iter().enumerate().map(|(i, v)| if i % 2 == 0 { (v * width - ext).max(0.01) } else { v * width + ext }).collect()
     }
 }
 

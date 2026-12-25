@@ -22,6 +22,8 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
 
+pub mod imposition;
+
 use std::collections::{HashMap, HashSet};
 use std::num::NonZeroU16;
 use std::sync::Arc;
@@ -32,9 +34,11 @@ use doc4me_doc::{Document, Path as DocPath, Rgb, StoryRef};
 use doc4me_fonts::FaceRef;
 use doc4me_geom::Rect;
 use doc4me_layout::display::{DisplayOptions, Draw, Stroke as LineStyle, page_display};
+use doc4me_layout::paint::Paint;
 use doc4me_layout::wordart::ArtPaint;
 use doc4me_layout::{DocLayout, LayoutCache, LayoutOptions, Page, Placed, layout};
 use doc4me_metafile::{Picture, PlacedItem};
+use imposition::Imposition;
 use krilla::action::{Action, LinkAction};
 use krilla::annotation::{Annotation, LinkAnnotation, Target};
 use krilla::color::rgb;
@@ -95,6 +99,23 @@ pub struct PdfOptions {
     pub compress: bool,
     /// Impose Book fold documents as landscape sheets when enabled.
     pub booklet: bool,
+    /// How document pages are placed on each side of a sheet (Print › Pages per sheet). Anything
+    /// but [`Imposition::Single`] replaces the Book fold sheets `booklet` asks for.
+    pub imposition: Imposition,
+    /// Scale every page to this paper (width, height in points), centred; the document keeps its
+    /// size.
+    pub paper: Option<(f32, f32)>,
+    /// Copies of the planned sheets (1–999), used with `imposition` or `paper`.
+    pub sheet_copies: u32,
+    /// With several copies: whole sets one after another (true) or each sheet repeated.
+    pub sheet_collate: bool,
+}
+
+impl PdfOptions {
+    /// Are sheets planned (imposed or scaled to paper) rather than one PDF page per layout page?
+    fn physical(&self) -> bool {
+        self.imposition != Imposition::Single || self.paper.is_some()
+    }
 }
 
 impl Default for PdfOptions {
@@ -109,6 +130,10 @@ impl Default for PdfOptions {
             include_links: true,
             compress: true,
             booklet: true,
+            imposition: Imposition::Single,
+            paper: None,
+            sheet_copies: 1,
+            sheet_collate: true,
         }
     }
 }
@@ -192,7 +217,7 @@ pub fn export_layout(doc: &Document, lay: &DocLayout, opts: &PdfOptions) -> Resu
     // Comment balloons live in a side area outside the page. Booklet sheets print the document
     // pages themselves, so rebuild only this layout without that area when given a marked layout.
     let imposed_layout;
-    let lay = if doc.settings.book_fold && opts.booklet && lay.pages.iter().any(|page| page.markup > 0.0) {
+    let lay = if doc.settings.book_fold && opts.booklet && !opts.physical() && lay.pages.iter().any(|page| page.markup > 0.0) {
         let mut cache = LayoutCache::new();
         imposed_layout = layout(doc, &mut cache, &LayoutOptions { hide_deleted: !opts.include_markup, ..Default::default() });
         &imposed_layout
@@ -252,7 +277,7 @@ pub fn booklet_sheets(pages: &[usize], sheets: u32) -> Vec<[Option<usize>; 2]> {
 }
 
 fn write(doc: &Document, lay: &DocLayout, opts: &PdfOptions, pages: &[usize], outlined: &HashSet<u32>) -> Result<Attempt, PdfError> {
-    let impose = doc.settings.book_fold && opts.booklet;
+    let impose = doc.settings.book_fold && opts.booklet && !opts.physical();
     let imposed_opts;
     let opts = if impose {
         imposed_opts = PdfOptions { tagged: false, comments: false, booklet: false, ..opts.clone() };
@@ -260,6 +285,23 @@ fn write(doc: &Document, lay: &DocLayout, opts: &PdfOptions, pages: &[usize], ou
     } else {
         opts
     };
+    let sheets = if opts.physical() { planned_sheets(lay, opts, pages)? } else { Vec::new() };
+    // Where each layout page lands: its output page and how it is scaled there.
+    let mut destinations: HashMap<usize, (usize, Fit)> = HashMap::new();
+    if opts.physical() {
+        for (output, sheet) in sheets.iter().enumerate() {
+            for slot in &sheet.slots {
+                let page = lay.pages.get(slot.page).ok_or(PdfError::BadPage(slot.page.saturating_add(1)))?;
+                destinations.entry(slot.page).or_insert((output, Fit::in_slot(page, *slot)));
+            }
+        }
+    } else {
+        for (output, p) in pages.iter().enumerate() {
+            if let Some(page) = lay.pages.get(*p) {
+                destinations.insert(*p, (output, Fit::of(page)));
+            }
+        }
+    }
     let settings = krilla::SerializeSettings { compress_content_streams: opts.compress, enable_tagging: opts.tagged, ..Default::default() };
     let mut pdf = krilla::Document::new_with(settings);
     pdf.set_metadata(metadata(doc, opts));
@@ -268,7 +310,7 @@ fn write(doc: &Document, lay: &DocLayout, opts: &PdfOptions, pages: &[usize], ou
         doc,
         lay,
         opts,
-        out_index: pages.iter().enumerate().map(|(o, p)| (*p, o)).collect(),
+        out_index: destinations,
         fonts: HashMap::new(),
         outlined,
         cmaps: HashMap::new(),
@@ -282,7 +324,38 @@ fn write(doc: &Document, lay: &DocLayout, opts: &PdfOptions, pages: &[usize], ou
     if !impose && let Some(o) = ex.outline(pages) {
         pdf.set_outline(o);
     }
-    if impose {
+    if opts.physical() {
+        for sheet in &sheets {
+            let size = Size::from_wh(clamp_side(sheet.width), clamp_side(sheet.height)).ok_or(PdfError::NoPages)?;
+            let mut kp = pdf.start_page_with(PageSettings::new(size));
+            let mut annotations = Vec::new();
+            let mut s = kp.surface();
+            for slot in &sheet.slots {
+                let page = lay.pages.get(slot.page).ok_or(PdfError::BadPage(slot.page.saturating_add(1)))?;
+                let fit = Fit::in_slot(page, *slot);
+                ex.links.clear();
+                // Nothing a page draws past its edge reaches the page beside it.
+                let clip = rect_path(&Rect::new(slot.x, slot.y, slot.width, slot.height));
+                if let Some(clip) = &clip {
+                    s.push_clip_path(clip, &FillRule::NonZero);
+                }
+                s.push_transform(&Transform::from_row(fit.k, 0.0, 0.0, fit.k, fit.dx, fit.dy));
+                ex.page(&mut s, page, clamp_side(page.w - page.markup), clamp_side(page.h));
+                s.pop();
+                if clip.is_some() {
+                    s.pop();
+                }
+                if opts.include_links {
+                    annotations.extend(ex.annotations(fit));
+                }
+            }
+            s.finish();
+            for a in annotations {
+                kp.add_annotation(a);
+            }
+            kp.finish();
+        }
+    } else if impose {
         let sheets = booklet_sheets(pages, doc.settings.book_fold_sheets);
         let first = pages.first().and_then(|p| lay.pages.get(*p)).ok_or(PdfError::NoPages)?;
         let first_fit = Fit::of(first);
@@ -358,24 +431,72 @@ fn write(doc: &Document, lay: &DocLayout, opts: &PdfOptions, pages: &[usize], ou
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Fit {
     paper_w: f32,
+    paper_h: f32,
     k: f32,
+    dx: f32,
     dy: f32,
 }
+
+/// The sheets of every copy of an imposed or scaled job, in print order.
+fn planned_sheets(lay: &DocLayout, opts: &PdfOptions, pages: &[usize]) -> Result<Vec<imposition::Sheet>, PdfError> {
+    let one_copy = opts.imposition.sheets(lay, pages, opts.paper)?;
+    let copies = opts.sheet_copies.clamp(1, 999) as usize;
+    if one_copy.len().checked_mul(copies).is_none_or(|n| n > MAX_SHEET_SIDES) {
+        return Err(PdfError::Write(format!("the print job exceeds {MAX_SHEET_SIDES} sheet sides")));
+    }
+    Ok(if opts.sheet_collate {
+        (0..copies).flat_map(|_| one_copy.iter().cloned()).collect()
+    } else if matches!(opts.imposition, Imposition::Booklet { .. }) {
+        // A booklet's front and back stay one physical sheet even without collation.
+        one_copy.chunks(2).flat_map(|pair| (0..copies).flat_map(move |_| pair.iter().cloned())).collect()
+    } else {
+        one_copy.iter().flat_map(|s| std::iter::repeat_n(s.clone(), copies)).collect()
+    })
+}
+
+/// Most sheet sides one imposed print job writes.
+const MAX_SHEET_SIDES: usize = 5000;
 
 impl Fit {
     fn of(page: &Page) -> Fit {
         let paper_w = page.w - page.markup;
         if page.markup > 0.0 && ok(page.markup) && ok(page.w) && paper_w > 1.0 {
             let k = paper_w / page.w;
-            Fit { paper_w, k, dy: page.h * (1.0 - k) / 2.0 }
+            Fit { paper_w, paper_h: page.h, k, dx: 0.0, dy: page.h * (1.0 - k) / 2.0 }
         } else {
-            Fit { paper_w: page.w, k: 1.0, dy: 0.0 }
+            Fit { paper_w: page.w, paper_h: page.h, k: 1.0, dx: 0.0, dy: 0.0 }
+        }
+    }
+
+    /// The sheet for `page` on its own: its size, or the chosen paper turned the page's way.
+    fn sheet_size(page: &Page, paper: Option<(f32, f32)>) -> (f32, f32) {
+        let own = Self::of(page);
+        match paper {
+            Some((w, h)) => {
+                let f = doc4me_geom::fit_to_paper(own.paper_w, own.paper_h, w, h);
+                (f.paper_w, f.paper_h)
+            }
+            None => (own.paper_w, own.paper_h),
+        }
+    }
+
+    /// The whole page (with its markup area) scaled into one cell of a sheet and centred there.
+    fn in_slot(page: &Page, slot: imposition::Slot) -> Fit {
+        let own = Self::of(page);
+        let k = (slot.width / page.w.max(1.0)).min(slot.height / page.h.max(1.0));
+        let k = if k.is_finite() && k > 0.0 { k } else { 1.0 };
+        Fit {
+            paper_w: own.paper_w,
+            paper_h: own.paper_h,
+            k,
+            dx: slot.x + (slot.width - page.w * k) / 2.0,
+            dy: slot.y + (slot.height - page.h * k) / 2.0,
         }
     }
 
     /// A layout point on the PDF page.
     fn point(self, x: f32, y: f32) -> (f32, f32) {
-        (x * self.k, y * self.k + self.dy)
+        (x * self.k + self.dx, y * self.k + self.dy)
     }
 }
 
@@ -499,13 +620,60 @@ fn norm(v: f32) -> NormalizedF32 {
     NormalizedF32::new(if v.is_finite() { v.clamp(0.0, 1.0) } else { 1.0 }).unwrap_or(NormalizedF32::ONE)
 }
 
-fn dash_of(dash: doc4me_doc::connector::LineDash, width: f32) -> Option<StrokeDash> {
-    let pattern = dash.pattern();
-    (!pattern.is_empty()).then(|| StrokeDash { array: pattern.iter().map(|part| *part * width.max(0.25)).collect(), offset: 0.0 })
+fn dash_of(look: &doc4me_layout::display::ShapeLook, width: f32) -> Option<StrokeDash> {
+    let array = look.dash.lengths(width, look.cap);
+    (!array.is_empty()).then_some(StrokeDash { array, offset: 0.0 })
+}
+
+fn cap_of(look: &doc4me_layout::display::ShapeLook) -> LineCap {
+    use doc4me_doc::connector::LineCap as Cap;
+    match look.cap {
+        Cap::Flat => LineCap::Butt,
+        Cap::Square => LineCap::Square,
+        Cap::Round => LineCap::Round,
+    }
 }
 
 fn fill(c: Rgb, alpha: f32) -> Fill {
     Fill { paint: rgb::Color::new(c.0, c.1, c.2).into(), opacity: norm(alpha), rule: FillRule::NonZero }
+}
+
+/// A fill in paint `p`: a colour with its opacity, or a gradient whose stops carry theirs.
+fn paint_fill(p: &Paint) -> Fill {
+    let stops = |stops: &[(f32, Rgb, f32)]| -> Vec<krilla::paint::Stop> {
+        stops
+            .iter()
+            .map(|(o, c, a)| krilla::paint::Stop { offset: norm(*o), color: rgb::Color::new(c.0, c.1, c.2).into(), opacity: norm(*a) })
+            .collect()
+    };
+    let paint: krilla::paint::Paint = match p {
+        Paint::Solid(c, a) => return fill(*c, *a),
+        Paint::Linear { p0, p1, stops: st } => krilla::paint::LinearGradient {
+            x1: p0.0,
+            y1: p0.1,
+            x2: p1.0,
+            y2: p1.1,
+            transform: Transform::default(),
+            spread_method: krilla::paint::SpreadMethod::Pad,
+            stops: stops(st),
+            anti_alias: true,
+        }
+        .into(),
+        Paint::Radial { c, r, stops: st } => krilla::paint::RadialGradient {
+            fx: c.0,
+            fy: c.1,
+            fr: 0.0,
+            cx: c.0,
+            cy: c.1,
+            cr: *r,
+            transform: Transform::default(),
+            spread_method: krilla::paint::SpreadMethod::Pad,
+            stops: stops(st),
+            anti_alias: true,
+        }
+        .into(),
+    };
+    Fill { paint, opacity: NormalizedF32::ONE, rule: FillRule::NonZero }
 }
 
 fn ok(v: f32) -> bool {
@@ -678,7 +846,7 @@ struct Exporter<'a> {
     lay: &'a DocLayout,
     opts: &'a PdfOptions,
     /// Layout page index → output page index.
-    out_index: HashMap<usize, usize>,
+    out_index: HashMap<usize, (usize, Fit)>,
     /// Embedded fonts by face id (`None`: krilla can't read it).
     fonts: HashMap<(u32, bool), (FaceRef, Option<Font>)>,
     /// Faces whose glyphs are drawn as outlines because krilla can't subset them.
@@ -968,13 +1136,14 @@ impl Exporter<'_> {
                 let mut pb = PathBuilder::new();
                 append_path(&mut pb, &doc4me_layout::display::seg_path(segs));
                 let Some(p) = pb.finish() else { return };
-                s.set_fill(f.map(|c| fill(c, look.fill_alpha)));
+                s.set_fill(f.map(|c| paint_fill(&look.fill_paint(c))));
                 let width = if stroke_width.is_finite() && *stroke_width > 0.0 { stroke_width.clamp(0.25, 200.0) } else { 0.75 };
                 s.set_stroke(stroke.map(|c| Stroke {
                     paint: rgb::Color::new(c.0, c.1, c.2).into(),
                     width,
                     opacity: norm(look.stroke_alpha),
-                    dash: dash_of(look.dash, width),
+                    dash: dash_of(look, width),
+                    line_cap: cap_of(look),
                     ..Default::default()
                 }));
                 if f.is_some() || stroke.is_some() {
@@ -1024,22 +1193,23 @@ impl Exporter<'_> {
                 if let (Some(rad), Some(c), true) = (fx.soft_edge, f, can_fill) {
                     let rad = rad.min(rect.w.min(rect.h) / 2.0).max(0.0);
                     s.set_stroke(None);
-                    for (g, a) in doc4me_doc::effects::bands(-rad, 0.0, look.fill_alpha) {
+                    for (g, paint) in look.fill_paint(*c).soft_bands(rad) {
                         if let Some(p) = shape_path(*kind, &grown(rect, g, 0.0, 0.0), *corner) {
-                            s.set_fill(Some(fill(*c, a)));
+                            s.set_fill(Some(paint_fill(&paint)));
                             s.draw_path(&p);
                         }
                     }
                     s.set_fill(None);
                     return;
                 }
-                s.set_fill(f.filter(|_| can_fill).map(|c| fill(c, look.fill_alpha)));
+                s.set_fill(f.filter(|_| can_fill).map(|c| paint_fill(&look.fill_paint(c))));
                 let width = if stroke_width.is_finite() { stroke_width.clamp(0.25, 200.0) } else { 0.75 };
                 s.set_stroke(stroke.map(|c| Stroke {
                     paint: rgb::Color::new(c.0, c.1, c.2).into(),
                     width,
                     opacity: norm(look.stroke_alpha),
-                    dash: dash_of(look.dash, width),
+                    dash: dash_of(look, width),
+                    line_cap: cap_of(look),
                     ..Default::default()
                 }));
                 if f.is_some() && can_fill || stroke.is_some() {
@@ -1443,7 +1613,7 @@ impl Exporter<'_> {
         });
         let pos = marks.get(name)?.clone();
         if let Some(c) = self.lay.caret(&pos)
-            && let Some(out) = self.out_index.get(&c.page)
+            && let Some((out, fit)) = self.out_index.get(&c.page)
         {
             // The left edge of the paragraph's piece on that page, at the top of the line.
             let x = self
@@ -1458,7 +1628,8 @@ impl Exporter<'_> {
                     _ => None,
                 })
                 .unwrap_or(c.x);
-            return Some((*out, x, c.top));
+            let (x, y) = fit.point(x, c.top);
+            return Some((*out, x, y));
         }
         self.locate(pos.story, &pos.path)
     }
@@ -1467,10 +1638,10 @@ impl Exporter<'_> {
     fn locate(&self, story: StoryRef, path: &DocPath) -> Option<(usize, f32, f32)> {
         let places = self.lay.index.get(&(story, path.clone()))?;
         for (pi, ii) in places {
-            let Some(out) = self.out_index.get(pi) else { continue };
+            let Some((out, fit)) = self.out_index.get(pi) else { continue };
             let Some(page) = self.lay.pages.get(*pi) else { continue };
             let (x, y) = match page.items.get(*ii) {
-                Some(Placed::Lines { x, y, .. }) => Fit::of(page).point(*x, *y),
+                Some(Placed::Lines { x, y, .. }) => fit.point(*x, *y),
                 _ => (0.0, 0.0),
             };
             return Some((*out, x, y));
@@ -1506,8 +1677,8 @@ impl Exporter<'_> {
     /// The outline from body headings (outline levels 1–9) on the exported pages.
     fn outline(&self, pages: &[usize]) -> Option<Outline> {
         let mut flat: Vec<(u8, String, usize, f32, f32)> = Vec::new();
-        for (out, pi) in pages.iter().enumerate() {
-            let Some(page) = self.lay.pages.get(*pi) else { continue };
+        for pi in pages {
+            let (Some(page), Some((out, fit))) = (self.lay.pages.get(*pi), self.out_index.get(pi)) else { continue };
             for it in &page.items {
                 let Placed::Lines { story: StoryRef::Body, path, para, l0: 0, x, y, .. } = it else { continue };
                 let Some(p) = self.doc.para(StoryRef::Body, path) else { continue };
@@ -1516,8 +1687,8 @@ impl Exporter<'_> {
                 if title.is_empty() {
                     continue;
                 }
-                let (x, y) = Fit::of(page).point(*x, *y);
-                flat.push((level.min(8), title, out, x, y));
+                let (x, y) = fit.point(*x, *y);
+                flat.push((level.min(8), title, *out, x, y));
             }
         }
         if flat.is_empty() {

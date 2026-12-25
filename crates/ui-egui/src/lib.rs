@@ -115,6 +115,7 @@ pub mod table_ruler;
 pub mod theme;
 pub mod toc_options;
 pub mod translator;
+pub mod ui_commands;
 pub mod updates;
 pub mod widgets;
 pub mod window_geometry;
@@ -162,6 +163,9 @@ pub struct Services {
     pub printers: Option<printing::Discover>,
     /// Submit a prepared PDF to the selected system printer.
     pub print_native: Option<printing::Submit>,
+    /// Desktop: show the system's app chooser for a copy of a file (its name and contents) taken
+    /// from the document; the answer says why it couldn't. The host makes the copy.
+    pub open_with: Option<ui_commands::OpenWith>,
     /// Desktop: the picture on the system clipboard, if any — egui's paste only carries text
     /// (#45). Read when Paste finds no text; see [`paste_picture`].
     pub clipboard_picture: Option<Box<dyn Fn() -> Option<paste_picture::ClipboardPicture>>>,
@@ -304,6 +308,19 @@ pub struct UiState {
     /// fades, as Word's does on Windows (on, the default), or it jumps and blinks on and off
     /// (off).
     pub caret_animation: bool,
+    /// How far the mouse wheel and the touchpad move the document.
+    pub scroll_speed: scroll::ScrollSpeed,
+    pub touchpad_scroll_speed: scroll::ScrollSpeed,
+    /// What the status bar counts.
+    pub status_count: ui_commands::StatusCount,
+    /// Show File › Home when Doc4Me starts without a document.
+    pub start_screen: bool,
+    /// Linux: the display server to use from the next start.
+    pub display_server: ui_commands::DisplayServer,
+    /// Where the user put the task panes: `left`, `right` or `float` by pane key.
+    pub pane_docks: std::collections::BTreeMap<String, String>,
+    /// Task panes the user moved in front of others, by key; the rest keep their usual order.
+    pub pane_order: Vec<String>,
     /// Snap selected pictures and shapes to nearby page, margin and object edges.
     pub alignment_guides: bool,
     /// Custom keyboard shortcuts (Customize Keyboard, #368); the session owns them while running.
@@ -417,6 +434,13 @@ impl Default for UiState {
             dark_page: false,
             text_boundaries: false,
             caret_animation: true,
+            scroll_speed: Default::default(),
+            touchpad_scroll_speed: Default::default(),
+            status_count: Default::default(),
+            start_screen: false,
+            display_server: Default::default(),
+            pane_docks: Default::default(),
+            pane_order: Vec::new(),
             alignment_guides: true,
             keyboard: doc4me_engine::KeyMap::default(),
             wp_help: dialogs_wphelp::HelpOptions::default(),
@@ -602,6 +626,11 @@ pub struct WordApp {
     pub quit_requested: bool,
     pub autosave: bool,
     pub word_count: (u64, usize),
+    pub(crate) char_count: (Option<(u64, bool, ui_commands::StatusCount)>, usize),
+    /// Focus: the ribbon is dropped down over the hidden one's place.
+    pub(crate) ribbon_dropped: bool,
+    /// App choosers being shown for embedded files.
+    pub(crate) open_with: Vec<std::sync::mpsc::Receiver<Result<(), String>>>,
     /// Missing fonts for the current layout, shared by the status bar and font boxes.
     pub missing_fonts: crate::chrome::MissingFontsMemo,
     last_autosave: f64,
@@ -778,6 +807,9 @@ impl WordApp {
             quit_requested: false,
             autosave: true,
             word_count: (0, 0),
+            char_count: (None, 0),
+            ribbon_dropped: false,
+            open_with: Vec::new(),
             missing_fonts: Default::default(),
             last_autosave: 0.0,
             dirty_since: None,
@@ -862,6 +894,14 @@ impl WordApp {
         self.session.apply_default_font_to_blank();
         doc4me_engine::proof::set_local_packs(self.session.prefs.proof_packs.clone());
         doc4me_engine::proof::set_dictionaries_folder(self.session.prefs.dictionaries_folder.as_deref().map(std::path::PathBuf::from));
+        // Words other programs added to the dictionary file since; a missing or damaged file costs
+        // nothing but those.
+        if let Some(file) = &self.session.prefs.custom_dictionary {
+            match doc4me_engine::custom_dict::load(std::path::Path::new(file)) {
+                Ok(words) => words.iter().for_each(|w| doc4me_engine::proof::add_word(w)),
+                Err(e) => log::warn!("the custom dictionary: {e}"),
+            }
+        }
         self.session.read_aloud.set_rate(self.ui.read_aloud_rate);
         self.session.read_aloud.skip_citations = self.ui.read_aloud_skip_citations;
         self.session.view.dark_mode = self.ui.dark_page;
@@ -1401,6 +1441,11 @@ impl WordApp {
                     self.save_as_dialog();
                 }
                 "insertPicture" => self.pick_picture(),
+                "saveEmbedded" => {
+                    if let Err(e) = self.save_embedded_dialog() {
+                        self.status(e);
+                    }
+                }
                 "insertModel3d" => self.pick_model3d(),
                 "screenClipping" => screen_clip::start(self),
                 "onlinePictures" => online_pictures::open(self),
@@ -1836,7 +1881,7 @@ impl WordApp {
                 self.status(tl!("Click the empty text box the text should continue in (Esc cancels)"));
                 json!({"pending": "link"})
             }
-            _ => return None,
+            _ => return ui_commands::run(self, id, p),
         }))
     }
 
@@ -2364,7 +2409,8 @@ impl WordApp {
         if rested && (paused || now - since >= AUTOSAVE_MAX_WAIT_MS) {
             self.last_autosave = now;
             self.dirty_since = None;
-            if let Err(e) = self.session.run("file.save", &json!({})) {
+            // Never over a file another program changed since it was opened or saved here.
+            if let Err(e) = self.session.run("file.save", &json!({"ifUnchanged": true})) {
                 log::warn!("AutoSave failed: {e}");
                 self.autosave_path = None;
                 self.status(i18n::fmt(tl!("AutoSave failed: {error}. Save the document to turn AutoSave back on."), &[("error", &e.to_string())]));
@@ -2415,7 +2461,11 @@ impl WordApp {
         } else {
             if !self.session.view.full_screen_view {
                 chrome::title_bar(self, ui);
-                ribbon::show(self, ui);
+                if ui_commands::ribbon_hidden(self) {
+                    ui_commands::focus_strip(self, ui);
+                } else {
+                    ribbon::show(self, ui);
+                }
                 if !self.session.view.focus_mode {
                     updates::bar(self, ui);
                 }
@@ -2444,6 +2494,7 @@ impl WordApp {
         font_notice::show(self, &ctx);
         crate::keytips::show(self, &ctx, ui);
         crate::toc_options::show(self, &ctx);
+        ui_commands::poll(self);
         crate::citation_options::show(self, &ctx);
         keys::global_shortcuts(self, &ctx);
         windows::show_others(self, ui);
@@ -2651,7 +2702,7 @@ impl AutoSaveBlock {
 /// copy that leaves it unsaved. AutoSave writes only these formats.
 pub fn keeps_everything(name: &str) -> bool {
     let ext = std::path::Path::new(name).extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
-    matches!(ext.as_str(), "docx" | "docm" | "dotx" | "dotm" | "odt" | "rtf" | "json" | "xml")
+    matches!(ext.as_str(), "docx" | "docm" | "dotx" | "dotm" | "odt" | "ott" | "fodt" | "rtf" | "json" | "xml")
 }
 
 /// The dialog a user-run command opens when it lacks the input it needs (scripts and agents get

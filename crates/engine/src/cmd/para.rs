@@ -87,6 +87,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("para.oneAndHalf", "1.5 Line Spacing", "Home › Paragraph › Line Spacing", |s, _| ls(s, LineSpacing::Multiple(1.5))).key("Mod+5"),
         CommandSpec::new("para.spacing", "Paragraph Spacing", "Layout › Paragraph", |s, v| {
             let (b, a) = (p::f32(v, "before"), p::f32(v, "after"));
+            let (b_auto, a_auto) = (p::bool(v, "beforeAuto"), p::bool(v, "afterAuto"));
             fmt(s, &|p| {
                 // A set amount replaces automatic spacing.
                 if let Some(x) = b {
@@ -97,9 +98,15 @@ pub fn specs() -> Vec<CommandSpec> {
                     p.space_after = Some(x.clamp(0.0, 1584.0));
                     p.space_after_auto = Some(false);
                 }
+                if let Some(on) = b_auto {
+                    p.space_before_auto = Some(on);
+                }
+                if let Some(on) = a_auto {
+                    p.space_after_auto = Some(on);
+                }
             })
         })
-        .params(r#"{"before"?: pt, "after"?: pt}"#),
+        .params(r#"{"before"?: pt, "after"?: pt, "beforeAuto"?: bool, "afterAuto"?: bool (automatic, HTML-style spacing: 14 pt)}"#),
         CommandSpec::new("para.addSpaceBefore", "Add Space Before Paragraph", "Home › Paragraph › Line Spacing", |s, _| {
             let has = current_para(s).space_before > 0.0;
             fmt(s, &|p| {
@@ -118,7 +125,7 @@ pub fn specs() -> Vec<CommandSpec> {
         // membership and drop cap stay. ⌘Q quits on macOS, so Word for Mac uses ⌃Q.
         CommandSpec::new("para.reset", "Reset Paragraph Formatting", "Home › Paragraph", |s, _| {
             fmt(s, &|p| {
-                *p = ParaProps { style: p.style.take(), numbering: p.numbering.take(), drop_cap: p.drop_cap.take(), ..Default::default() }
+                *p = ParaProps { style: p.style.take(), numbering: p.numbering.take(), drop_cap: p.drop_cap.take(), drop_cap_margin: p.drop_cap_margin.take(), drop_cap_distance: p.drop_cap_distance.take(), ..Default::default() }
             })
         })
         .key(super::mac_or("Ctrl+Q", "Mod+Q")),
@@ -129,7 +136,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("para.heading3", "Heading 3", "Home › Styles", |s, _| apply_style(s, &json!({"style": "Heading3"}))).key("Mod+Alt+3"),
         CommandSpec::new("para.bullets", "Bullets", "Home › Paragraph", |s, v| list(s, v, ListKind::Bullet)).params(r#"{"kind"?: "bullet" | single char, "off"?: bool}"#).key("Mod+Shift+L"),
         CommandSpec::new("para.numbering", "Numbering", "Home › Paragraph", |s, v| list(s, v, ListKind::Numbered))
-            .params(r#"{"kind"?: "numbered|numberedParen|upperLetter|lowerLetter|lowerRoman|outline|thaiNumbers|thaiLetters|thaiCounting", "off"?: bool}"#),
+            .params(r#"{"kind"?: "numbered|numberedParen|upperLetter|lowerLetter|lowerLetterDot|lowerRoman|outline|thaiNumbers|thaiLetters|thaiCounting", "off"?: bool}"#),
         CommandSpec::new("para.multilevel", "Multilevel List", "Home › Paragraph", |s, v| list(s, v, ListKind::Legal)).params(r#"{"kind"?: "legal|outline"}"#),
         CommandSpec::new("para.listLevel", "Change List Level", "Home › Paragraph › Bullets", |s, v| {
             let lvl = p::u64(v, "level").unwrap_or(0).min(8) as u8;
@@ -152,11 +159,23 @@ pub fn specs() -> Vec<CommandSpec> {
             .key(if cfg!(target_os = "macos") { "Ctrl+Shift+Right" } else { "Alt+Shift+Right" }),
         CommandSpec::new("para.shading", "Shading", "Home › Paragraph", |s, v| {
             let c = p::str(v, "color").and_then(Rgb::parse);
+            if p::bool(v, "paragraph") != Some(true) {
+                // Text selected within one paragraph is shaded itself, as in Word, so No Color
+                // takes off the shading a file gave it.
+                if shades_text(s) {
+                    return super::format::apply(s, &|x| x.shading = c);
+                }
+                // Whole cells are shaded to their edges; No Color also clears their paragraphs.
+                if s.selected_table_cells().is_some() {
+                    super::table::shade_cells(s, c)?;
+                    return if c.is_none() { fmt(s, &|p| p.shading = None) } else { sel_result(s) };
+                }
+            }
             fmt(s, &|p| p.shading = c)
         })
-        .params(r#"{"color": "RRGGBB" | null}"#),
+        .params(r#"{"color": "RRGGBB" | null, "paragraph"?: bool} (text selected inside one paragraph is shaded itself, as in Word; selected table cells are shaded to their edges; `paragraph: true` shades the paragraphs instead, as Borders and Shading › Apply to: Paragraph)"#),
         CommandSpec::new("para.borders", "Borders", "Home › Paragraph", borders).params(
-            r#"{"kind": "bottom|top|left|right|none|all|outside|inside|horizontalLine", "width"?: pt, "color"?: "RRGGBB", "style"?: "single|double|dotted|dashed|thick|triple|dotDash|wave", "sides"?: Sides} where Sides = {"top"|"left"|"bottom"|"right"|"between": {"style"?, "width"?: pt, "color"?: "RRGGBB"} | null}: exactly these sides (others off), instead of `kind`"#,
+            r#"{"kind": "bottom|top|left|right|none|all|outside|inside|horizontalLine", "width"?: pt, "color"?: "RRGGBB", "style"?: "single|double|dotted|dashed|thick|triple|dotDash|wave", "sides"?: Sides} where Sides = {"top"|"left"|"bottom"|"right"|"between": {"style"?, "width"?: pt, "color"?: "RRGGBB"} | null}: exactly these sides (others off), instead of `kind` (with whole table cells selected, `kind` borders the cells as a block instead of their paragraphs)"#,
         ),
         CommandSpec::new("para.sort", "Sort", "Home › Paragraph", sort).params(r#"{"descending"?: bool}"#),
         CommandSpec::new("para.keepNext", "Keep with Next", "Home › Paragraph › Line and Page Breaks", |s, v| tog(s, v, |p| p.keep_next, |p, b| p.keep_next = Some(b)))
@@ -183,9 +202,37 @@ pub fn specs() -> Vec<CommandSpec> {
         }),
         CommandSpec::new("para.set", "Set Paragraph Formatting", "Home › Paragraph › Paragraph", |s, v| {
             let props: ParaProps = serde_json::from_value(v.get("props").cloned().unwrap_or(Value::Null)).map_err(|e| CmdError::Params(e.to_string()))?;
-            fmt(s, &|p| p.overlay(&props))
+            let page = v.get("onPage").cloned().unwrap_or(Value::Null);
+            let align = match p::str(&page, "align") {
+                None => None,
+                Some("left") => Some(Align::Left),
+                Some("center") => Some(Align::Center),
+                Some("right") => Some(Align::Right),
+                Some("justify" | "both") => Some(Align::Justify),
+                Some("distribute") => Some(Align::Distribute),
+                Some(x) => return Err(CmdError::Params(format!("unknown alignment `{x}`"))),
+            };
+            let indent = |k: &str| p::f32(&page, k).map(|x| x.clamp(-1584.0, 1584.0));
+            let (left, right) = (indent("left"), indent("right"));
+            let styles = s.doc.styles.clone();
+            fmt(s, &|p| {
+                p.overlay(&props);
+                let rtl = styles.resolve_para(p).bidi;
+                if let Some(a) = align {
+                    p.align = Some(a.visual(rtl));
+                }
+                let (start, end) = if rtl { (right, left) } else { (left, right) };
+                if let Some(x) = start {
+                    p.indent_left = Some(x);
+                    p.indent_left_chars = None;
+                }
+                if let Some(x) = end {
+                    p.indent_right = Some(x);
+                    p.indent_right_chars = None;
+                }
+            })
         })
-        .params(r#"{"props": ParaProps}"#),
+        .params(r#"{"props": ParaProps, "onPage"?: {"align"?: "left|center|right|justify|distribute", "left"?: pt, "right"?: pt} (alignment and indents as seen on the page: each paragraph's own direction, after `props`, says which edge is its start)}"#),
         CommandSpec::new("para.dialog", "Paragraph Settings", "Home › Paragraph", |s, _| {
             s.push_ui_request(json!({"open": "paragraph"}));
             sel_result(s)
@@ -233,7 +280,8 @@ pub fn specs() -> Vec<CommandSpec> {
                 st.quick = on;
             }
             sel_result(s)
-        }),
+        })
+        .params(r#"{"style": string (id or name), "value"?: bool (default true; false takes it out)}"#),
         CommandSpec::new("para.convertBreaks", "Convert Line Breaks to Paragraphs", "Home › Paragraph › Paragraph Tools", convert_breaks)
             .params(r#"{"scope"?: "selection|all"}"#),
         CommandSpec::new("para.blankBetween", "Insert Blank Paragraphs Between", "Home › Paragraph › Paragraph Tools", blank_between)
@@ -872,7 +920,24 @@ fn outline_step(s: &mut Session, promote: bool) -> CmdResult {
     sel_result(s)
 }
 
+/// Would `para.shading` shade the selected text rather than its paragraph? A selection within one
+/// paragraph, short of the whole last paragraph of its container (which stands for the paragraph
+/// with its mark), and not an object.
+pub(crate) fn shades_text(s: &Session) -> bool {
+    let (a, b) = s.sel.ordered();
+    if a == b || a.story != b.story || a.path != b.path || super::objects::selected(s).is_some() {
+        return false;
+    }
+    s.doc.para_at(&a).is_some_and(|p| a.off > 0 || b.off < p.len())
+}
+
 fn borders(s: &mut Session, v: &Value) -> CmdResult {
+    let table_kind = matches!(p::str(v, "kind"), Some("all" | "outside" | "inside" | "none" | "top" | "bottom" | "left" | "right"));
+    if v.get("sides").is_none() && table_kind && s.selected_table_cells().is_some() {
+        let mut params = v.clone();
+        params["scope"] = json!("selection");
+        return super::table::borders(s, &params);
+    }
     if let Some(sides) = v.get("sides") {
         let b = border_sides(sides, 1.0, 4.0)?;
         // An explicit empty set keeps a style's borders off.

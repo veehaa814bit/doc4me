@@ -51,6 +51,25 @@ fn embedded_file(s: &Session) -> Result<(String, std::sync::Arc<Vec<u8>>), &'sta
         None => Err("this picture holds no embedded file"),
     }
 }
+
+/// The file the selected embedded object holds: its name and contents.
+#[derive(Clone, Debug)]
+pub struct EmbeddedFile {
+    pub name: String,
+    pub bytes: std::sync::Arc<Vec<u8>>,
+}
+
+/// The selected embedded object's file, or why there is none to save or open.
+pub fn selected_embedded_file(s: &Session) -> Result<EmbeddedFile, &'static str> {
+    let (part, bytes) = embedded_file(s)?;
+    Ok(EmbeddedFile { name: file_name(&part), bytes })
+}
+
+/// A package part's file name, whatever separators its path uses.
+fn file_name(part: &str) -> String {
+    part.rsplit(['/', '\\', ':']).next().filter(|n| !n.is_empty() && *n != "..").unwrap_or("embedded").to_string()
+}
+
 fn has_floating(s: &Session) -> Option<&'static str> {
     match selected(s) {
         Some((_, InlineObject::Graphic { .. })) => Some(FROZEN),
@@ -158,7 +177,7 @@ pub fn object_lock_refuses(s: &Session, id: &str) -> bool {
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        CommandSpec::new("picture.size", "Size", "Picture Format › Size", size).params(r#"{"width"?: pt, "height"?: pt, "lockAspect"?: bool, "scale"?: percent}"#).when(has_sizable),
+        CommandSpec::new("picture.size", "Size", "Picture Format › Size", size).params(r#"{"width"?: pt, "height"?: pt, "lockAspect"?: bool, "scale"?: percent, "original"?: bool} (scale: of the current size, or with original of the picture's original size, its pixels at 96 ppi less what is cropped; original alone restores that size)"#).when(has_sizable),
         CommandSpec::new("shape.size", "Size", "Shape Format › Size", size)
             .params(r#"{"width"?: pt, "height"?: pt, "lockAspect"?: bool, "scale"?: percent}"#)
             .when(has_sizable),
@@ -173,14 +192,24 @@ pub fn specs() -> Vec<CommandSpec> {
             .params(r#"{"fill"?: "RRGGBB"|null, "line"?: "RRGGBB"|null, "lineWidth"?: pt, "width"?: pt, "height"?: pt, "rotation"?: degrees, "alt"?: string, "title"?: string, "decorative"?: bool} (without settings it returns the current ones)"#)
             .when(has_shape_or_canvas),
         CommandSpec::new("picture.crop", "Crop", "Picture Format › Size", |s, v| {
-            let c = [p::f32(v, "left"), p::f32(v, "top"), p::f32(v, "right"), p::f32(v, "bottom")].map(|x| x.unwrap_or(0.0).clamp(0.0, 0.45));
+            let c = [p::f32(v, "left"), p::f32(v, "top"), p::f32(v, "right"), p::f32(v, "bottom")].map(|x| x.unwrap_or(0.0).clamp(0.0, 0.95));
+            // The two sides of an axis keep at least 5% of the picture between them.
+            let mut c = c;
+            for (lo, hi) in [(0, 2), (1, 3)] {
+                let sum = c[lo] + c[hi];
+                if sum > 0.95 {
+                    c[lo] *= 0.95 / sum;
+                    c[hi] *= 0.95 / sum;
+                }
+            }
+            let c = c;
             let size = |k: &str| p::f32(v, k).map(|x| x.clamp(1.0, 4000.0));
             let (nw, nh) = (size("width"), size("height"));
             with_obj(s, |o| {
                 if let InlineObject::Image { crop, w, h, float, .. } = o {
                     // When resizing along with a crop, move a floating picture by the amount
                     // trimmed from its left/top edge so the visible part stays in place.
-                    let full = |len: f32, lo: f32, hi: f32| len / (1.0 - lo - hi).max(0.1);
+                    let full = |len: f32, lo: f32, hi: f32| len / (1.0 - lo - hi).max(0.05);
                     let (left, top) = (if float.flip_h { 2 } else { 0 }, if float.flip_v { 3 } else { 1 });
                     if let Some(nw) = nw {
                         if float.wrap != Wrap::Inline && float.h_align.is_none() {
@@ -198,7 +227,7 @@ pub fn specs() -> Vec<CommandSpec> {
                 }
             })
         })
-        .params(r#"{"left"?, "top"?, "right"?, "bottom"? (fractions 0–0.45), "width"?: pt, "height"?: pt (new display size in the same undo step)}"#)
+        .params(r#"{"left"?, "top"?, "right"?, "bottom"? (fractions of the source 0–0.95; the two sides of an axis keep at least 5% between them), "width"?: pt, "height"?: pt (new display size in the same undo step; a floating picture also moves by what a left/top crop trims, so the visible part stays put)}"#)
         .when(has_picture),
         // Kept for scripts written before every object had alt text: `object.altText` on a picture.
         CommandSpec::new("picture.altText", "Alt Text", "Picture Format › Accessibility", |s, v| {
@@ -259,6 +288,20 @@ pub fn specs() -> Vec<CommandSpec> {
         .when(has_picture),
         CommandSpec::new("picture.effects", "Artistic Effects", "Picture Format › Adjust", |s, v| {
             let e = p::str(v, "effect").unwrap_or("blur").to_string();
+            // None: the bitmap the adjustments started from, keeping the crop.
+            if e == "none" {
+                let (_, o) = selected(s).ok_or_else(|| CmdError::Disabled("no picture".into()))?;
+                let InlineObject::Image { media, .. } = o else { return Err(CmdError::Disabled("not a picture".into())) };
+                let orig = s.originals.get(&media).cloned().unwrap_or(media);
+                return with_obj(s, |o| {
+                    if let InlineObject::Image { media, .. } = o {
+                        *media = orig.clone();
+                    }
+                });
+            }
+            if !["blur", "sharpen", "invert", "posterize", "pixelate"].contains(&e.as_str()) {
+                return Err(CmdError::Params(format!("unknown effect `{e}` (blur|sharpen|invert|posterize|pixelate|none)")));
+            }
             adjust(s, move |img| match e.as_str() {
                 "blur" => img.blur(3.0),
                 "sharpen" => img.unsharpen(2.0, 2),
@@ -283,7 +326,7 @@ pub fn specs() -> Vec<CommandSpec> {
                 _ => img,
             })
         })
-        .params(r#"{"effect": "blur|sharpen|invert|posterize|pixelate"}"#)
+        .params(r#"{"effect": "blur|sharpen|invert|posterize|pixelate|none"} (none gives back the picture as it was before its adjustments)"#)
         .when(has_picture),
         CommandSpec::new("picture.transparency", "Transparency", "Picture Format › Adjust", |s, v| {
             let t = p::f32(v, "percent").unwrap_or(50.0).clamp(0.0, 100.0);
@@ -314,7 +357,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .params(r#"{"path": string (the extension of the picture's own format is added when missing)} → {"path", "format", "bytes"}"#)
             .when(has_picture),
         CommandSpec::new("object.saveEmbedded", "Save Embedded File As", "Agents", save_embedded)
-            .params(r#"{"path": string} — write the file carried by the selected embedded object"#)
+            .params(r#"{"path"?: string (without it the window's Save dialog opens)} — write the file carried by the selected embedded object. → {"saved", "path", "name", "part", "bytes"}, or {"saved": false, "dialog", …} when the dialog opens"#)
             .when(has_embedded_file)
             .pure(),
         // Online Video (Insert › Media): Word plays the video in place; Doc4Me opens it in the
@@ -443,10 +486,10 @@ pub fn specs() -> Vec<CommandSpec> {
         .when(has_movable),
         CommandSpec::new("arrange.selectionPane", "Selection Pane", "Layout › Arrange", objects_list).key("Alt+F10").pure(),
         CommandSpec::new("arrange.bounds", "Move or Resize", "Layout › Arrange", bounds)
-            .params(r#"{"width"?: pt, "height"?: pt, "x"?: pt, "y"?: pt, "page"?: n}  (x/y: the top-left on page `page` (0-based, default its page); moving an inline object floats it)"#)
+            .params(r#"{"width"?: pt, "height"?: pt, "x"?: pt, "y"?: pt, "page"?: n}  (x/y: the top-left on page `page` (0-based, default its page); moving an inline object floats it), or "to": Pos (an In Line with Text object moves to that text position and stays inline)"#)
             .when(has_movable),
         CommandSpec::new("arrange.copyTo", "Copy to", "Layout › Arrange", copy_to)
-            .params(r#"{"x": pt, "y": pt, "page"?: n} (Ctrl+drag: copy the selected object to this page point; the original and clipboard stay unchanged)"#)
+            .params(r#"{"x": pt, "y": pt, "page"?: n} (Ctrl+drag: copy the selected object to this page point; the original and clipboard stay unchanged) | {"to": Pos} (a copy of an In Line with Text object at that text position)"#)
             .when(has_movable),
         // Word's Layout dialog (Format Object): Position, Text Wrapping and Size together.
         CommandSpec::new("arrange.layout", "Layout", "Layout › Arrange › Position", layout_options)
@@ -493,10 +536,22 @@ pub fn specs() -> Vec<CommandSpec> {
             let set_color = v.get("color").is_some();
             let c = p::str(v, "color").and_then(Rgb::parse);
             let transparency = p::f32(v, "transparency").map(|t| t.clamp(0.0, 100.0));
+            let gradient = v.get("gradient").filter(|g| !g.is_null()).map(super::shape_fill::gradient).transpose()?;
+            if gradient.is_some() && !matches!(selected(s), Some((_, InlineObject::Shape { .. }))) {
+                return Err(CmdError::Disabled("a gradient fills a shape or text box: select one first".into()));
+            }
             with_obj(s, |o| {
                 if let InlineObject::Shape { fill, extra, .. } = o {
+                    if let Some(g) = &gradient {
+                        // The fill keeps one colour of it, for what paints with a single colour.
+                        *fill = Some(g.main_color());
+                        extra.fill_transparency = 0.0;
+                        extra.gradient = Some(std::sync::Arc::new(g.clone()));
+                        return;
+                    }
                     if set_color {
                         *fill = c;
+                        extra.gradient = None;
                     }
                     if let Some(t) = transparency {
                         extra.fill_transparency = t;
@@ -508,7 +563,7 @@ pub fn specs() -> Vec<CommandSpec> {
                 }
             })
         })
-        .params(r#"{"color"?: "RRGGBB" | null, "transparency"?: %}  (a selected drawing canvas: its background color)"#)
+        .params(r#"{"color"?: "RRGGBB" | null, "transparency"?: %} | {"gradient": {"stops": [{"pos": %, "color": "RRGGBB", "transparency"?: %}, …] (two or more), "type"?: "linear|radial|rectangular|path", "angle"?: deg (linear only; 0 = left to right, 90 = top to bottom, the default), "scaled"?: bool (the angle follows the shape's proportions), "focus"?: [left, top, right, bottom] (percent insets of where a radial, rectangular or path gradient starts; default its center), "tile"?: [left, top, right, bottom], "rotateWithShape"?: bool}}  (a color replaces a gradient; a selected drawing canvas: its background color)"#)
         .when(has_shape_or_canvas),
         CommandSpec::new("shape.outline", "Shape Outline", "Shape Format › Shape Styles", |s, v| {
             let set_color = v.get("color").is_some();
@@ -516,12 +571,12 @@ pub fn specs() -> Vec<CommandSpec> {
             let w = p::f32(v, "width").map(|w| w.clamp(0.0, 72.0));
             let transparency = p::f32(v, "transparency").map(|t| t.clamp(0.0, 100.0));
             let dash = match p::str(v, "dash") {
-                Some(d) => Some(
-                    doc4me_doc::connector::LineDash::ALL
-                        .into_iter()
-                        .find(|x| serde_json::to_value(x).ok().and_then(|j| j.as_str().map(|value| value == d)).unwrap_or(false))
-                        .ok_or_else(|| CmdError::Params(format!("`dash`: solid, dot, dash, longDash or dashDot, not `{d}`")))?,
-                ),
+                Some(d) => Some(doc4me_doc::connector::LineDash::from_name(d).ok_or_else(|| CmdError::Params(format!("`dash`: unknown dash `{d}`")))?),
+                None => None,
+            };
+            let cap = match p::str(v, "cap") {
+                Some(c @ ("flat" | "rnd" | "sq")) => Some(doc4me_doc::connector::LineCap::from_ooxml(c)),
+                Some(c) => return Err(CmdError::Params(format!("`cap`: flat, rnd or sq, not `{c}`"))),
                 None => None,
             };
             let (arrow_start, arrow_end) = (p::bool(v, "arrowStart"), p::bool(v, "arrowEnd"));
@@ -539,6 +594,9 @@ pub fn specs() -> Vec<CommandSpec> {
                     if let Some(d) = dash {
                         extra.dash = d;
                     }
+                    if let Some(c) = cap {
+                        extra.cap = c;
+                    }
                     if let Some(value) = arrow_start {
                         extra.arrow_start = value;
                     }
@@ -555,7 +613,7 @@ pub fn specs() -> Vec<CommandSpec> {
                 }
             })
         })
-        .params(r#"{"color"?: "RRGGBB" | null, "width"?: pt, "transparency"?: %, "dash"?: "solid|dot|dash|longDash|dashDot", "arrowStart"?: bool, "arrowEnd"?: bool}  (a selected drawing canvas: its border color and width)"#)
+        .params(r#"{"color"?: "RRGGBB" | null, "width"?: pt, "transparency"?: %, "dash"?: "solid|dot|dash|longDash|dashDot|wideDot|mediumDash|longDashDot|longDashDotDot|systemDashDot|systemDashDotDot" (or the DrawingML names lgDash, lgDashDot, lgDashDotDot, sysDash, sysDot, sysDashDot, sysDashDotDot), "cap"?: "flat|rnd|sq", "arrowStart"?: bool, "arrowEnd"?: bool}  (a selected drawing canvas: its border color and width)"#)
         .when(has_shape_or_canvas),
         CommandSpec::new("shape.effects", "Shape Effects", "Shape Format › Shape Styles", shape_effects)
             .params(
@@ -868,6 +926,10 @@ const MAX_OFFSET: f32 = 4000.0;
 /// Resize and/or move the selected object (dragging its frame or handles).
 fn bounds(s: &mut Session, v: &Value) -> CmdResult {
     let (pos, obj) = selected(s).ok_or_else(|| CmdError::Disabled("no picture or shape selected".into()))?;
+    let in_text = text_target(v, &obj)?;
+    if let Some(at) = &in_text {
+        landing(s, &pos, at)?;
+    }
     let to = match (p::f32(v, "x"), p::f32(v, "y")) {
         (Some(x), Some(y)) => Some((x, y)),
         (None, None) => None,
@@ -881,6 +943,10 @@ fn bounds(s: &mut Session, v: &Value) -> CmdResult {
         with_obj(s, |o| o.set_size(w, h))?;
     }
     let pos = match to {
+        _ if in_text.is_some() => match &in_text {
+            Some(at) => move_in_text(s, pos, at)?,
+            None => pos,
+        },
         Some((x, y)) => move_object(s, pos, p::u64(v, "page"), x, y, (w, h))?,
         None => pos,
     };
@@ -889,9 +955,65 @@ fn bounds(s: &mut Session, v: &Value) -> CmdResult {
     Ok(json!({"object": serde_json::to_value(o).unwrap_or(Value::Null), "pos": super::pos_json(&pos)}))
 }
 
+/// The `to` text position of an In Line with Text object's move or copy.
+fn text_target(v: &Value, obj: &InlineObject) -> Result<Option<Pos>, CmdError> {
+    let Some(to) = v.get("to").filter(|t| !t.is_null()) else { return Ok(None) };
+    if obj.is_floating() {
+        return Err(CmdError::Params("`to` places an In Line with Text object; move a floating one by `x` and `y`".into()));
+    }
+    if p::f32(v, "x").is_some() || p::f32(v, "y").is_some() {
+        return Err(CmdError::Params("`to` or `x`/`y`, not both".into()));
+    }
+    super::parse_pos(to).map(Some).ok_or_else(|| CmdError::Params("bad `to`".into()))
+}
+
+/// The text position `to` an inline object at `pos` can land at: in the object's own story,
+/// clamped to a character.
+fn landing(s: &Session, pos: &Pos, to: &Pos) -> Result<Pos, CmdError> {
+    if pos.path.depth() > 0 || !movable_story(s, pos.story) {
+        return Err(CmdError::Disabled("only objects in the body text, headers and footers can be moved".into()));
+    }
+    if to.story != pos.story || s.doc.para_at(to).is_none() {
+        return Err(CmdError::Params("`to` must be a position in the object's own text".into()));
+    }
+    Ok(s.doc.clamp(to))
+}
+
+/// Move the inline object at `pos` to the text position `to`, where it stays in line, keeping its
+/// character formatting (Word's drag of an inline picture). Dropped on itself nothing changes.
+fn move_in_text(s: &mut Session, pos: Pos, to: &Pos) -> Result<Pos, CmdError> {
+    let mut at = landing(s, &pos, to)?;
+    let len = doc4me_doc::para::OBJ.len_utf8();
+    let same_para = at.path == pos.path;
+    if same_para && (at.off == pos.off || at.off == pos.off + len) {
+        return Ok(pos);
+    }
+    let gone = || CmdError::Failed("object vanished".into());
+    let para = s.doc.para_at(&pos).ok_or_else(gone)?;
+    let obj = para.object_at(pos.off).cloned().ok_or_else(gone)?;
+    let props = para.props_of_char(pos.off).clone();
+    s.doc.delete_range(&pos, &Pos { off: pos.off + len, ..pos.clone() })?;
+    if same_para && at.off > pos.off {
+        at.off = at.off.saturating_sub(len);
+    }
+    let at = s.doc.clamp(&at);
+    s.doc.insert_object(&at, obj, &props)?;
+    Ok(at)
+}
+
 /// Copy a selected object at (`x`, `y`), leaving the source in place and selecting the copy.
 fn copy_to(s: &mut Session, v: &Value) -> CmdResult {
-    let (pos, _) = selected(s).ok_or_else(|| CmdError::Disabled("no picture or shape selected".into()))?;
+    let (pos, obj) = selected(s).ok_or_else(|| CmdError::Disabled("no picture or shape selected".into()))?;
+    if let Some(to) = text_target(v, &obj)? {
+        let at = landing(s, &pos, &to)?;
+        let len = doc4me_doc::para::OBJ.len_utf8();
+        let frag = s.doc.copy_range(&pos, &Pos { off: pos.off + len, ..pos.clone() });
+        s.sel = Selection::caret(at.clone());
+        super::paste::insert(s, frag)?;
+        s.sel = Selection { anchor: at.clone(), focus: Pos { off: at.off + len, ..at.clone() } };
+        let o = s.doc.para_at(&at).and_then(|p| p.object_at(at.off)).cloned();
+        return Ok(json!({"object": serde_json::to_value(o).unwrap_or(Value::Null), "pos": super::pos_json(&at)}));
+    }
     if p::f32(v, "x").is_none() || p::f32(v, "y").is_none() {
         return Err(CmdError::Params("`x` and `y` are required".into()));
     }
@@ -1515,11 +1637,29 @@ fn reorder(s: &mut Session, forward: bool, extreme: bool) -> CmdResult {
     Ok(json!({"object": object}))
 }
 
+/// A picture's original size in points, less what is cropped: the pixels, at 96 per inch, of the
+/// bitmap its adjustments started from.
+fn original_size(s: &Session, o: &InlineObject) -> Option<(f32, f32)> {
+    let InlineObject::Image { media, crop, .. } = o else { return None };
+    let key = s.originals.get(media).unwrap_or(media);
+    let bytes = s.doc.media.get(key).or_else(|| s.doc.media.get(media))?;
+    let (w, h) = doc4me_render::image_size(bytes)?;
+    let part = |lo: f32, hi: f32| (1.0 - lo - hi).max(0.05);
+    let (w, h) = (w as f32 * 0.75 * part(crop[0], crop[2]), h as f32 * 0.75 * part(crop[1], crop[3]));
+    // Past the largest size both sides shrink together.
+    let k = (4000.0 / w.max(h).max(1.0)).min(1.0);
+    Some((w * k, h * k))
+}
+
 fn size(s: &mut Session, v: &Value) -> CmdResult {
     let (_, o) = selected(s).ok_or_else(|| CmdError::Disabled("no object".into()))?;
     let (w0, h0) = obj_size(&o);
     let lock = p::bool(v, "lockAspect").unwrap_or(true);
     let (mut w, mut h) = (w0, h0);
+    if p::bool(v, "original") == Some(true) {
+        (w, h) = original_size(s, &o).ok_or_else(|| CmdError::Disabled("only a picture that can be read has an original size".into()))?;
+    }
+    let (w0, h0) = (w, h);
     if let Some(sc) = p::f32(v, "scale") {
         w *= sc / 100.0;
         h *= sc / 100.0;
@@ -1627,7 +1767,12 @@ fn save_picture(s: &mut Session, v: &Value) -> CmdResult {
 
 fn save_embedded(s: &mut Session, v: &Value) -> CmdResult {
     let (part, bytes) = embedded_file(s).map_err(|why| CmdError::Disabled(why.into()))?;
-    let path = p::req_str(v, "path")?;
+    let name = file_name(&part);
+    // Without a path the window asks for one, as Save As does.
+    let Some(path) = p::str(v, "path").filter(|x| !x.trim().is_empty()) else {
+        s.push_ui_request(json!({"open": "saveEmbedded"}));
+        return Ok(json!({"saved": false, "dialog": "saveEmbedded", "name": name, "part": part, "bytes": bytes.len()}));
+    };
     let destination = std::path::Path::new(path);
     if let Some(open) = &s.path {
         let destination = destination.canonicalize().unwrap_or_else(|_| destination.to_path_buf());
@@ -1638,7 +1783,6 @@ fn save_embedded(s: &mut Session, v: &Value) -> CmdResult {
         }
     }
     crate::io::write_file(path, &bytes).map_err(CmdError::Failed)?;
-    let name = std::path::Path::new(&part).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| part.clone());
     Ok(json!({"saved": true, "path": path, "name": name, "part": part, "bytes": bytes.len()}))
 }
 

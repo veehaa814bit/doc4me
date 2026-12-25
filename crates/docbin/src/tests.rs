@@ -8,6 +8,8 @@ use proptest::prelude::*;
 use super::read;
 
 mod drawing;
+mod encrypted;
+mod metadata;
 
 /// Offset in the WordDocument stream where test text pieces are placed (past the FIB).
 const TEXT_FC: u32 = 0x600;
@@ -186,7 +188,7 @@ fn word_6_95_rejected() {
 fn encrypted_rejected() {
     let spec = FibSpec { flags: 0x1100, ..Default::default() };
     let f = cfb_file(&[("WordDocument", &fib_bytes(&spec))]);
-    assert!(matches!(read(&f), Err(super::DocbinError::Encrypted)));
+    assert!(matches!(read(&f), Err(super::DocbinError::PasswordRequired)));
 }
 
 #[test]
@@ -267,9 +269,9 @@ fn marks_doc(mark: char, n: usize) -> Vec<u8> {
 /// until the machine runs out. A document exactly at the cap still opens.
 #[test]
 fn a_flood_of_paragraph_marks_is_refused() {
-    let at_cap = super::read_limited(&marks_doc('\r', 1000), 1000).expect("opens");
+    let at_cap = super::read_limited(&marks_doc('\r', 1000), 1000, None).expect("opens");
     assert_eq!(at_cap.body.len(), 1000);
-    let over = super::read_limited(&marks_doc('\r', 1001), 1000);
+    let over = super::read_limited(&marks_doc('\r', 1001), 1000, None);
     assert!(matches!(over, Err(crate::DocbinError::Limit(_))), "{over:?}");
 }
 
@@ -291,19 +293,19 @@ fn the_paragraph_cap_is_shared_by_the_body_and_a_footnote() {
             &[(2, &refs), (3, &txt)],
         )
     };
-    let at_cap = super::read_limited(&doc_of(600, 400), 1000).expect("opens");
+    let at_cap = super::read_limited(&doc_of(600, 400), 1000, None).expect("opens");
     assert_eq!(at_cap.body.len(), 600);
     assert_eq!(at_cap.parts.len(), 1);
-    let over = super::read_limited(&doc_of(600, 401), 1000);
+    let over = super::read_limited(&doc_of(600, 401), 1000, None);
     assert!(matches!(over, Err(crate::DocbinError::Limit(_))), "{over:?}");
-    let over = super::read_limited(&doc_of(601, 400), 1000);
+    let over = super::read_limited(&doc_of(601, 400), 1000, None);
     assert!(matches!(over, Err(crate::DocbinError::Limit(_))), "{over:?}");
 }
 
 /// Cell marks are paragraph marks too: a never-closed row of them is refused the same way.
 #[test]
 fn a_flood_of_cell_marks_is_refused() {
-    let over = super::read_limited(&marks_doc('\u{7}', 5000), 1000);
+    let over = super::read_limited(&marks_doc('\u{7}', 5000), 1000, None);
     assert!(matches!(over, Err(crate::DocbinError::Limit(_))), "{over:?}");
 }
 

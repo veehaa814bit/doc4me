@@ -21,23 +21,36 @@ pub const MAX_PASTE_BYTES: usize = 16 << 20;
 const MAX_DEPTH: usize = 64;
 
 /// The formats, in the order the dialog lists them: (id, label).
-pub const FORMATS: [(&str, &str); 4] =
-    [("formatted", "Formatted Text"), ("rtf", "Rich Text Format (RTF)"), ("html", "HTML Format"), ("text", "Unformatted Text")];
+pub const FORMATS: [(&str, &str); 5] = [
+    ("formatted", "Formatted Text"),
+    ("rtf", "Rich Text Format (RTF)"),
+    ("html", "HTML Format"),
+    ("picture", "Picture"),
+    ("text", "Unformatted Text"),
+];
+/// Largest base64 picture Paste Special accepts, in bytes.
+const MAX_PICTURE_BYTES: usize = 64 << 20;
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("edit.pasteSpecial", "Paste Special", "Home › Clipboard › Paste", paste_special)
             // Word for Mac's key; on Windows Ctrl+Alt+V pastes formatting now.
             .key(super::mac_or("Mod+Ctrl+V", ""))
-            .params(r#"{"as"?: "formatted"|"rtf"|"html"|"text", "text"?: string, "html"?: string, "rtf"?: string}"#),
+            .params(r#"{"as"?: "formatted"|"rtf"|"html"|"picture"|"text", "text"?: string, "html"?: string, "rtf"?: string, "picture"?: base64, "privateClipboard"?: bool (false: another program owns the clipboard)}"#),
     ]
+}
+
+/// This session's own copy, unless the caller knows another program owns the clipboard
+/// (`privateClipboard: false`).
+pub(crate) fn own_copy<'a>(s: &'a Session, v: &Value) -> Option<&'a Fragment> {
+    s.clipboard.as_ref().filter(|_| p::bool(v, "privateClipboard") != Some(false))
 }
 
 /// Clipboard text from the params (system clipboard), else Doc4Me's own copy.
 fn clip_text(s: &Session, v: &Value) -> Option<String> {
     match p::str(v, "text") {
         Some(t) => Some(t.replace("\r\n", "\n")),
-        None => s.clipboard.as_ref().map(Fragment::plain_text),
+        None => own_copy(s, v).map(Fragment::plain_text),
     }
 }
 
@@ -58,7 +71,7 @@ fn source(s: &Session, v: &Value, fmt: &str) -> Option<String> {
             if marked_copy(s, v).is_some() {
                 return Some(String::new());
             }
-            let f = s.clipboard.as_ref()?;
+            let f = own_copy(s, v)?;
             // System clipboard text that isn't our own copy means someone else copied since.
             match p::str(v, "text") {
                 Some(t) if f.plain_text() != t.replace("\r\n", "\n") => None,
@@ -67,6 +80,7 @@ fn source(s: &Session, v: &Value, fmt: &str) -> Option<String> {
         }
         "rtf" => p::str(v, "rtf").map(str::to_string).or_else(|| clip_text(s, v).filter(|t| looks_like_rtf(t))).and_then(non_empty),
         "html" => p::str(v, "html").map(str::to_string).or_else(|| clip_text(s, v).filter(|t| looks_like_html(t))).and_then(non_empty),
+        "picture" => p::str(v, "picture").map(str::to_string).and_then(non_empty),
         "text" => clip_text(s, v).and_then(non_empty),
         _ => None,
     }
@@ -164,14 +178,20 @@ fn names_local_pictures(html: &str) -> bool {
 
 fn paste_special(s: &mut Session, v: &Value) -> CmdResult {
     check_sizes(v, &["text", "html", "rtf"])?;
+    if p::str(v, "picture").is_some_and(|t| t.len() > MAX_PICTURE_BYTES) {
+        return Err(CmdError::Params(format!("`picture` is larger than {} MB", MAX_PICTURE_BYTES >> 20)));
+    }
     let ids = available(s, v);
     let Some(fmt) = p::str(v, "as") else {
         // No format chosen: list them and ask a front end (if any) to show the dialog.
         let mut req = json!({"open": "pasteSpecial", "formats": ids});
-        for k in ["text", "html", "rtf"] {
+        for k in ["text", "html", "rtf", "picture"] {
             if let Some(t) = p::str(v, k) {
                 req[k] = json!(t);
             }
+        }
+        if let Some(own) = p::bool(v, "privateClipboard") {
+            req["privateClipboard"] = json!(own);
         }
         s.push_ui_request(req);
         return Ok(json!({"formats": formats_json(&ids)}));
@@ -180,8 +200,9 @@ fn paste_special(s: &mut Session, v: &Value) -> CmdResult {
         "formatted" | "keep" | "doc4me" => "formatted",
         "rtf" => "rtf",
         "html" => "html",
+        "picture" | "png" | "image" => "picture",
         "text" | "unformatted" | "plain" => "text",
-        other => return Err(CmdError::Params(format!("unknown format `{other}` (formatted, rtf, html or text)"))),
+        other => return Err(CmdError::Params(format!("unknown format `{other}` (formatted, rtf, html, picture or text)"))),
     };
     let Some(src) = source(s, v, fmt) else {
         return Err(CmdError::Failed(if ids.is_empty() {
@@ -194,6 +215,11 @@ fn paste_special(s: &mut Session, v: &Value) -> CmdResult {
         "text" => {
             super::paste_text(s, &src.replace("\r\n", "\r").replace('\n', "\r"))?;
             let mut r = sel_result(s)?;
+            r["pastedAs"] = json!(fmt);
+            return Ok(r);
+        }
+        "picture" => {
+            let mut r = super::insert::picture(s, &json!({"data": src}))?;
             r["pastedAs"] = json!(fmt);
             return Ok(r);
         }
@@ -212,20 +238,91 @@ fn paste_special(s: &mut Session, v: &Value) -> CmdResult {
 
 /// Replace the selection with `frag`, marking it as an insertion under Track Changes.
 pub fn insert(s: &mut Session, frag: Fragment) -> Result<(), CmdError> {
-    insert_with(s, frag, true)
+    insert_with(s, frag, true, false)
+}
+
+/// [`insert`], for text pasted from the clipboard: words pasted right after the end of a sentence
+/// get the space they are missing (see [`wants_space`]).
+pub(crate) fn insert_spaced(s: &mut Session, frag: Fragment) -> Result<(), CmdError> {
+    insert_with(s, frag, true, true)
+}
+
+/// The first character a fragment shows, when it starts with text.
+fn first_char(frag: &Fragment) -> Option<char> {
+    match frag.blocks.first()? {
+        Block::Para(p) => p.text.chars().next(),
+        _ => None,
+    }
+}
+
+/// Smart spacing (`pasteAdjustsSpacing`): a word about to be pasted right after `.`, `!` or `?`
+/// wants the space the sentence end is missing, as in Word. Not in front of a digit (`3.` + `14`),
+/// a script written without spaces between words (Thai, Lao, Khmer, Myanmar, Chinese, Japanese),
+/// inside a word, after punctuation that doesn't follow a word (`...`), or when the pasted text
+/// replaces a word (`com` in `www.example.com`). Tracked deletions and zero-width markers are
+/// read over. Call it before the selection is deleted.
+pub(crate) fn wants_space(s: &Session, first: Option<char>) -> bool {
+    if !s.prefs.paste_adjusts_spacing || !first.is_some_and(|c| c.is_alphabetic() && !unspaced_script(c)) {
+        return false;
+    }
+    let (a, b) = s.sel.ordered();
+    let before = shown_near(s, &a, false, 2);
+    let word = |c: Option<&char>| c.is_some_and(|c| c.is_alphanumeric());
+    let ends_sentence = matches!(before.first(), Some('.' | '!' | '?'))
+        && before.get(1).is_some_and(|c| c.is_alphanumeric() || matches!(c, ')' | ']' | '}' | '"' | '\u{201D}' | '\u{2019}'));
+    ends_sentence && !(a != b && word(shown_near(s, &a, true, 1).first())) && !word(shown_near(s, &b, true, 1).first())
+}
+
+/// Is `c` from a script that doesn't put spaces between words?
+fn unspaced_script(c: char) -> bool {
+    matches!(u32::from(c),
+        0x0E00..=0x0EFF // Thai, Lao
+        | 0x1000..=0x109F | 0x1780..=0x17FF // Myanmar, Khmer
+        | 0x3040..=0x30FF | 0x31F0..=0x31FF | 0xFF66..=0xFF9D // Japanese kana
+        | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF | 0x20000..=0x3FFFF) // Han
+}
+
+/// Up to `n` characters a reader sees next to `at` in its paragraph, nearest first: after it with
+/// `ahead`, else before it.
+fn shown_near(s: &Session, at: &doc4me_doc::Pos, ahead: bool, n: usize) -> Vec<char> {
+    let Some(p) = s.doc.para_at(at) else { return Vec::new() };
+    let deleted = p.deleted_ranges();
+    let mut objects = p.objects.iter();
+    let mut shown: Vec<(usize, char)> = Vec::new();
+    // Read a bounded stretch: a paragraph may be very long.
+    for (i, c) in p.text.char_indices() {
+        let marker = c == '\u{fffc}' && objects.next().is_some_and(doc4me_doc::InlineObject::is_marker);
+        if marker || deleted.get(deleted.partition_point(|r| r.end <= i)).is_some_and(|r| r.start <= i) {
+            continue;
+        }
+        if ahead && i >= at.off {
+            shown.push((i, c));
+            if shown.len() >= n {
+                break;
+            }
+        } else if !ahead {
+            if i >= at.off {
+                break;
+            }
+            shown.insert(0, (i, c));
+            shown.truncate(n);
+        }
+    }
+    shown.into_iter().map(|(_, c)| c).collect()
 }
 
 /// Paste the fragment as-is, so a table pasted into a cell becomes a nested table rather than
 /// replacing the destination cells with its rows.
 pub(crate) fn insert_nested(s: &mut Session, frag: Fragment) -> Result<(), CmdError> {
-    insert_with(s, frag, false)
+    insert_with(s, frag, false, false)
 }
 
-fn insert_with(s: &mut Session, mut frag: Fragment, prepare_table: bool) -> Result<(), CmdError> {
+fn insert_with(s: &mut Session, mut frag: Fragment, prepare_table: bool, spaced: bool) -> Result<(), CmdError> {
     super::controls::prepare_edit(s)?;
     if prepare_table && frag.blocks.len() == 1 && matches!(frag.blocks.first(), Some(Block::Table(_))) {
         super::table::prepare_replacement(s)?;
     }
+    let space = spaced && wants_space(s, first_char(&frag));
     let at = delete_selection(s)?;
     let track = s.doc.settings.track_changes;
     let mut rid = None;
@@ -248,6 +345,11 @@ fn insert_with(s: &mut Session, mut frag: Fragment, prepare_table: bool) -> Resu
             });
         }
     }
+    if space && let Some(Block::Para(p)) = frag.blocks.first_mut() {
+        let mut props = p.props_at(0).clone();
+        props.link = None;
+        p.insert_text(0, " ", &props)?;
+    }
     let end = s.doc.insert_fragment(&at, &frag)?;
     // The paragraph marks the paste added are inserted too, so rejecting it joins the
     // paragraphs again. The last paragraph ends with the original mark and keeps it.
@@ -265,6 +367,48 @@ fn insert_with(s: &mut Session, mut frag: Fragment, prepare_table: bool) -> Resu
     }
     s.sel = Selection::caret(end);
     Ok(())
+}
+
+/// Merge Formatting: the pasted text takes the formatting where it lands (the paragraph's and the
+/// caret's), keeping only its emphasis (bold, italic, underline, strikethrough), its links and
+/// its tracked changes.
+pub(crate) fn merge_formatting(s: &Session, frag: &mut Fragment) {
+    let mut base = s.typing_props();
+    base.ins = None;
+    base.del = None;
+    base.fmt_change = None;
+    let para = s.doc.para_at(&s.sel.ordered().0).map(|p| p.props.clone()).unwrap_or_default();
+    let styles = frag.styles.clone().unwrap_or_else(|| s.doc.styles.clone());
+    for b in &mut frag.blocks {
+        each_para(b, 0, &mut |p| {
+            p.props = para.clone();
+            for run in &mut p.runs {
+                let src = std::mem::replace(&mut run.props, base.clone());
+                // A character style's emphasis counts, a paragraph style's (a bold heading) doesn't.
+                let mut e = doc4me_doc::props::CharProps::default();
+                for st in src.style.as_deref().map(|id| styles.chain(id)).unwrap_or_default() {
+                    e.overlay(&st.chr);
+                }
+                e.overlay(&src);
+                if e.bold == Some(true) {
+                    run.props.bold = Some(true);
+                }
+                if e.italic == Some(true) {
+                    run.props.italic = Some(true);
+                }
+                if e.underline.is_some_and(|u| u != doc4me_doc::props::Underline::None) {
+                    run.props.underline = e.underline;
+                }
+                if e.strike == Some(true) {
+                    run.props.strike = Some(true);
+                }
+                run.props.link = src.link;
+                run.props.ins = src.ins;
+                run.props.del = src.del;
+            }
+            p.touch();
+        });
+    }
 }
 
 /// Every paragraph in a block, tables included (bounded depth).

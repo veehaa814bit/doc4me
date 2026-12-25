@@ -12,6 +12,7 @@ mod crypt;
 mod custom;
 mod flat;
 mod form;
+pub mod glossary;
 mod package;
 mod read;
 mod smart_art;
@@ -151,3 +152,12 @@ pub enum DocxError {
     #[error("encrypted document: {0}")]
     Encryption(String),
 }
+
+/// The sources of a bibliography file (`b:Sources`, such as Word's own `Sources.xml`): at most
+/// `MAX_SOURCES`, and those without any content left out.
+pub fn read_sources(bytes: &[u8]) -> Result<Vec<doc4me_doc::Source>, DocxError> {
+    read::read_sources_file(bytes)
+}
+
+/// Most bibliography sources a document keeps.
+pub const MAX_SOURCES: usize = read::MAX_SOURCES;

@@ -56,7 +56,9 @@ list (author, source, license) is in ATTRIBUTION.md.
 - All UI icons are drawn in code (crates/ui-egui/src/icons.rs) and are original work, MIT OR Apache-2.0.
 
 Rust dependencies (egui, eframe, vello_cpu, skrifa, harfrust, krilla, quick-xml, zip, image, …)
-are permissively licensed (MIT/Apache-2.0/BSD/ISC/Zlib) and fetched through crates.io. The Thai,
+are permissively licensed (MIT/Apache-2.0/BSD/ISC/Zlib) and fetched through crates.io. Text files in
+legacy encodings are read with encoding_rs ((Apache-2.0 OR MIT) AND BSD-3-Clause, Copyright Mozilla
+Foundation; its tables come from the WHATWG Encoding Standard) and chardetng (Apache-2.0 OR MIT). The Thai,
 Lao and Khmer word dictionaries come with ICU4X (icu_segmenter and its data crates), Copyright ©
 2020-2024 Unicode, Inc., under the Unicode License v3 (Unicode-3.0): see LICENSE-UNICODE.
 

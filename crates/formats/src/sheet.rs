@@ -17,6 +17,8 @@
 //! all), sheets, rows, columns, cells and string lengths are capped, repeat counts are clamped to
 //! what is left, and nothing recurses, so XML depth costs nothing.
 
+mod xls;
+
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{Cursor, Read};
 
@@ -24,7 +26,7 @@ use quick_xml::XmlVersion;
 use quick_xml::events::{BytesStart, Event};
 
 /// File extensions read as spreadsheets.
-pub const EXTENSIONS: &[&str] = &["xlsx", "xlsm", "ods"];
+pub const EXTENSIONS: &[&str] = &["xlsx", "xlsm", "xls", "ods"];
 
 /// Largest zip entry inflated.
 pub const MAX_ENTRY: u64 = 64 << 20;
@@ -55,6 +57,8 @@ const MAX_XML_DEPTH: usize = 256;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Xlsx,
+    /// Excel 97–2003 (`.xls`, BIFF8).
+    Xls,
     Ods,
 }
 
@@ -76,7 +80,7 @@ pub fn is_extension(ext: &str) -> bool {
 /// What kind of spreadsheet `bytes` holds, from the package contents (`None`: not one).
 pub fn detect(bytes: &[u8]) -> Option<Kind> {
     if !bytes.starts_with(b"PK") {
-        return None;
+        return xls::is_xls(bytes).then_some(Kind::Xls);
     }
     let mut pkg = Package::open(bytes).ok()?;
     pkg.kind()
@@ -84,8 +88,12 @@ pub fn detect(bytes: &[u8]) -> Option<Kind> {
 
 /// The sheet names, in workbook order.
 pub fn sheet_names(bytes: &[u8]) -> Result<Vec<String>, String> {
+    if xls::is_xls(bytes) {
+        return xls::sheet_names(bytes);
+    }
     let mut pkg = Package::open(bytes)?;
     match pkg.kind().ok_or("not an Excel or OpenDocument spreadsheet")? {
+        Kind::Xls => Err("not an Excel or OpenDocument spreadsheet".into()),
         Kind::Xlsx => Ok(xlsx_sheets(&mut pkg)?.into_iter().map(|s| s.name).collect()),
         Kind::Ods => Ok(ods_read(&pkg.read("content.xml")?, None)?.0),
     }
@@ -94,8 +102,12 @@ pub fn sheet_names(bytes: &[u8]) -> Result<Vec<String>, String> {
 /// One sheet's non-blank rows of display strings (trailing blank cells trimmed), with the
 /// workbook's sheet names.
 pub fn read_rows(bytes: &[u8], pick: Pick<'_>) -> Result<(Vec<String>, Vec<Vec<String>>), String> {
+    if xls::is_xls(bytes) {
+        return xls::read_rows(bytes, pick);
+    }
     let mut pkg = Package::open(bytes)?;
     match pkg.kind().ok_or("not an Excel or OpenDocument spreadsheet")? {
+        Kind::Xls => Err("not an Excel or OpenDocument spreadsheet".into()),
         Kind::Xlsx => {
             let sheets = xlsx_sheets(&mut pkg)?;
             let names: Vec<String> = sheets.iter().map(|s| s.name.clone()).collect();

@@ -271,10 +271,10 @@ impl Reader<'_> {
                         && p.props.drop_cap.is_none()
                         && let Some(Block::Para(mut first)) = out.pop().map(|b| (*b).clone())
                     {
-                        let lines = first.props.drop_cap;
+                        let (lines, margin, distance) = (first.props.drop_cap, first.props.drop_cap_margin, first.props.drop_cap_distance);
                         let mut props = p.props.clone();
                         first.append(p);
-                        props.drop_cap = lines;
+                        (props.drop_cap, props.drop_cap_margin, props.drop_cap_distance) = (lines, margin, distance);
                         first.props = props;
                         out.push(para_block(first));
                         continue;
@@ -1062,7 +1062,7 @@ impl Reader<'_> {
         } else {
             let mut obj = self.read_wsp(sc, wsp?, rels, w, h, float);
             // A freeform: its custom geometry, and whether it's ink Doc4Me wrote.
-            if let InlineObject::Shape { kind, freeform, .. } = &mut obj
+            if let InlineObject::Shape { kind, freeform, extra, .. } = &mut obj
                 && let Some(sppr) = wsp.and_then(|shape| shape.child("wps:spPr"))
                 && let Some(mut f) = super::freeform::cust_geom(sppr, w, h)
             {
@@ -1070,6 +1070,10 @@ impl Reader<'_> {
                 let name = c.child("wp:docPr").and_then(|p| p.attr("name"));
                 f.ink = name.and_then(super::freeform::ink_tool);
                 f.order = name.filter(|_| f.ink.is_some()).and_then(super::freeform::ink_order);
+                // Ink is always drawn with round ends: they aren't a setting of its outline.
+                if f.is_ink() {
+                    extra.cap = Default::default();
+                }
                 *kind = ShapeKind::Freeform;
                 *freeform = Some(Arc::new(f));
             }
@@ -1359,6 +1363,11 @@ impl Reader<'_> {
         let solid_alpha = |e: Option<&El>| e.and_then(|e| e.child("a:solidFill")).map_or(0.0, |fill| effect_color(fill).1);
         extra.fill_transparency = solid_alpha(sppr);
         extra.line_transparency = solid_alpha(ln);
+        if fill.is_some() {
+            let theme = &self.doc.settings.theme_colors;
+            extra.gradient = sppr.and_then(|s| s.child("a:gradFill")).and_then(|g| super::drawing_color::gradient(g, theme)).map(std::sync::Arc::new);
+        }
+        extra.cap = ln.and_then(|l| l.attr("cap")).map(doc4me_doc::connector::LineCap::from_ooxml).unwrap_or_default();
         extra.dash = ln
             .and_then(|line| line.child("a:prstDash"))
             .and_then(|dash| dash.attr("val"))

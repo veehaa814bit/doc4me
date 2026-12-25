@@ -26,6 +26,7 @@ pub fn save(ext: &str, doc: &Document, opts: &crate::io::ExportOptions) -> Optio
         return Some(crate::embed_fonts::write(doc, flavor));
     }
     match ext {
+        "xml" if opts.word2003 => Some(doc4me_docx::write_wordml2003(doc).map_err(|e| e.to_string())),
         "xml" => Some(doc4me_docx::write_flat(doc).map_err(|e| e.to_string())),
         "png" => Some(render_png(doc, 0, 2.0, opts)),
         "jpg" | "jpeg" => Some(render_jpeg(doc, 0, 2.0, JPEG_QUALITY, opts)),

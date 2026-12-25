@@ -244,10 +244,15 @@ pub fn ppr_inner(w: &mut W, p: &ParaProps, framed: bool, num_change: Option<&Cha
     toggle(w, "w:keepLines", p.keep_lines);
     toggle(w, "w:pageBreakBefore", p.page_break_before);
     if framed && let Some(lines) = p.drop_cap.filter(|l| *l > 0) {
-        w.empty(
-            "w:framePr",
-            &[("w:dropCap", "drop"), ("w:lines", &n(lines.min(10) as i64)), ("w:wrap", "around"), ("w:vAnchor", "text"), ("w:hAnchor", "text")],
-        );
+        let margin = p.drop_cap_margin == Some(true);
+        let lines = n(lines.min(10) as i64);
+        let space = p.drop_cap_distance.filter(|d| d.is_finite()).map(|d| n(doc4me_geom::to_twips(d.clamp(0.0, 1584.0))));
+        let mut attrs = vec![("w:dropCap", if margin { "margin" } else { "drop" }), ("w:lines", lines.as_str())];
+        if let Some(space) = &space {
+            attrs.push(("w:hSpace", space));
+        }
+        attrs.extend([("w:wrap", "around"), ("w:vAnchor", "text"), ("w:hAnchor", if margin { "page" } else { "text" })]);
+        w.empty("w:framePr", &attrs);
     } else if p.drop_cap.is_none_or(|l| l == 0)
         && let Some(f) = p.frame.filter(|f| !f.off)
     {

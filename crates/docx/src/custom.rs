@@ -24,12 +24,13 @@ pub fn read(root: &El) -> Vec<CustomProp> {
         let Some(name) = p.attr("name").filter(|n| !n.is_empty()) else { continue };
         let Some(v) = p.els().next() else { continue };
         let kind = v.local();
+        let link_target = p.attr("linkTarget").filter(|t| !t.is_empty()).map(str::to_string);
         let prop = if SIMPLE.contains(&kind) {
-            CustomProp { name: name.to_string(), kind: kind.to_string(), value: v.text() }
+            CustomProp { name: name.to_string(), kind: kind.to_string(), value: v.text(), link_target }
         } else {
             let mut xml = String::new();
             el_xml(v, &mut xml, 0);
-            CustomProp { name: name.to_string(), kind: "raw".into(), value: xml }
+            CustomProp { name: name.to_string(), kind: "raw".into(), value: xml, link_target }
         };
         out.push(prop);
     }
@@ -51,7 +52,12 @@ pub fn write(props: &[CustomProp]) -> Vec<u8> {
         if p.kind == "raw" && !raw_is_wellformed(&p.value) {
             continue;
         }
-        w.open("property", &[("fmtid", FMTID), ("pid", &pid.to_string()), ("name", &p.name)]);
+        let pid = pid.to_string();
+        let mut attrs = vec![("fmtid", FMTID), ("pid", pid.as_str()), ("name", p.name.as_str())];
+        if let Some(target) = p.link_target.as_deref().filter(|t| !t.is_empty()) {
+            attrs.push(("linkTarget", target));
+        }
+        w.open("property", &attrs);
         if p.kind == "raw" {
             w.raw(&p.value);
         } else {

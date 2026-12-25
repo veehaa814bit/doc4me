@@ -12,33 +12,27 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
     if !app.session.view.table_pane {
         return;
     }
-    let t = crate::theme::Tokens::get(ui.ctx());
-    egui::Panel::right("table_context_pane")
-        .default_size(310.0)
-        .resizable(true)
-        .frame(egui::Frame::NONE.fill(t.panel).inner_margin(10).stroke(egui::Stroke::new(1.0, t.border)))
-        .show(ui, |ui| {
-            crate::ribbon_keys::stop(ui, crate::ribbon_keys::Region::Pane, ui.max_rect());
-            if crate::panes::header(ui, "Table") {
-                let _ = app.run("view.tablePane", json!({"value": false}));
-                return;
-            }
-            let id = egui::Id::new("table_context_pane_tab");
-            let mut tab = ui.ctx().data_mut(|d| d.get_persisted::<usize>(id)).unwrap_or(0).min(2);
-            ui.horizontal_wrapped(|ui| {
-                for (i, title) in ["Styles", "Borders", "Rows and Columns"].into_iter().enumerate() {
-                    if ui.selectable_value(&mut tab, i, tl!(title)).changed() {
-                        ui.ctx().data_mut(|d| d.insert_persisted(id, tab));
-                    }
+    crate::panes::dock(app, ui, "table", "right", 310.0, |app, ui| {
+        if crate::panes::header(ui, "Table") {
+            let _ = app.run("view.tablePane", json!({"value": false}));
+            return;
+        }
+        let id = egui::Id::new("table_context_pane_tab");
+        let mut tab = ui.ctx().data_mut(|d| d.get_persisted::<usize>(id)).unwrap_or(0).min(2);
+        ui.horizontal_wrapped(|ui| {
+            for (i, title) in ["Styles", "Borders", "Rows and Columns"].into_iter().enumerate() {
+                if ui.selectable_value(&mut tab, i, tl!(title)).changed() {
+                    ui.ctx().data_mut(|d| d.insert_persisted(id, tab));
                 }
-            });
-            ui.separator();
-            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| match tab {
-                0 => styles(app, ui),
-                1 => borders(app, ui),
-                _ => rows_columns(app, ui),
-            });
+            }
         });
+        ui.separator();
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| match tab {
+            0 => styles(app, ui),
+            1 => borders(app, ui),
+            _ => rows_columns(app, ui),
+        });
+    });
 }
 
 fn section(ui: &mut Ui, name: &str, add: impl FnOnce(&mut Ui)) {

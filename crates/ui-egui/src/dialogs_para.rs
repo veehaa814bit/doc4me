@@ -412,7 +412,7 @@ impl BordersForm {
         }
         if self.fill != b.fill || self.fill_to_text != b.fill_to_text {
             let color = Rgb::parse(&self.fill).map(|c| json!(c.hex())).unwrap_or(Value::Null);
-            out.push((if self.fill_to_text { "format.shading" } else { "para.shading" }, json!({"color": color})));
+            out.push((if self.fill_to_text { "format.shading" } else { "para.shading" }, json!({"color": color, "paragraph": true})));
         }
         out
     }

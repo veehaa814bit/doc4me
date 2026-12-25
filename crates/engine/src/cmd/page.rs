@@ -1,11 +1,20 @@
 //! Layout tab: page setup (margins, orientation, size, columns), breaks, line numbers, hyphenation.
 
-use doc4me_doc::section::{Columns, DocGrid, DocGridType, LineNumbering, MAX_CHAR_SPACE, MAX_GRID_PITCH, MIN_GRID_PITCH, SectionProps, SectionStart};
+use doc4me_doc::props::{Border, Borders};
+use doc4me_doc::section::{
+    Columns, DocGrid, DocGridType, LineNumbering, MAX_CHAR_SPACE, MAX_GRID_PITCH, MAX_NOTE_START, MIN_GRID_PITCH, SectionProps, SectionStart,
+};
 use doc4me_doc::{Block, Pos, StoryRef};
 use serde_json::{Value, json};
 
 use super::sel_result;
 use crate::{CmdError, CmdResult, CommandSpec, Selection, Session, p};
+
+/// A page's shortest and longest side (0.1 and 22 inches), as Word takes them.
+const MIN_PAGE_SIDE: f32 = 7.2;
+const MAX_PAGE_SIDE: f32 = 1584.0;
+/// Least width and height margins leave for text.
+const MIN_TEXT_ROOM: f32 = 36.0;
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
@@ -32,7 +41,7 @@ pub fn specs() -> Vec<CommandSpec> {
         .params(r#"{"on"?: bool, "sheets"?: 0-15 (0 = all sheets)}"#),
         CommandSpec::new("layout.fitOnePage", "Fit One Page", "Layout › Page Setup", fit_one_page)
             .params(r#"{"maxDeltaPt"?: points (0–10), "stepPt"?: positive points, "adjustSpacing"?: bool} — reduce the print page count by one"#),
-        CommandSpec::new("layout.size", "Size", "Layout › Page Setup", size).params(r#"{"name"?: "Letter|Legal|A4|…", "width"?: pt, "height"?: pt}"#),
+        CommandSpec::new("layout.size", "Size", "Layout › Page Setup", size).params(r#"{"name"?: "Letter|Legal|A4|…", "width"?: pt, "height"?: pt} (each side is kept within 7.2–1584 pt, 0.1–22 in; the section keeps its orientation)"#),
         CommandSpec::new("layout.columns", "Columns", "Layout › Page Setup", columns)
             .params(
                 r#"{"count": 1-12, "space"?: pt, "separator"?: bool, "preset"?: "left|right", "widths"?: [[width pt, space after pt], …] (unequal columns; sets the count), "apply"?: "section|document|forward|selection"}"#,
@@ -72,13 +81,14 @@ pub fn specs() -> Vec<CommandSpec> {
             .pure(),
         CommandSpec::new("layout.pageSetup", "Page Setup", "Layout › Page Setup", |s, v| {
             if let Some(props) = v.get("section") {
-                let new: SectionProps = serde_json::from_value(props.clone()).map_err(|e| CmdError::Params(e.to_string()))?;
+                let mut new: SectionProps = serde_json::from_value(props.clone()).map_err(|e| CmdError::Params(e.to_string()))?;
+                validate_section(&mut new)?;
                 return with_sect(s, |x| *x = new.clone());
             }
             s.push_ui_request(json!({"open": "pageSetup"}));
             Ok(serde_json::to_value(sect(s)).unwrap_or(Value::Null))
         })
-        .params(r#"{"section"?: SectionProps}"#),
+        .params(r#"{"section"?: SectionProps} (replaces the whole section, headers and footers included; checked as Size, Margins, Columns, Line Numbers and Page Borders are: numbers that aren't finite and margins that leave no room for text are refused, the rest is clamped to those commands' ranges; negative top and bottom margins stay, as exact margins)"#),
         CommandSpec::new("layout.verticalAlign", "Vertical Alignment", "Layout › Page Setup › Layout", |s, v| {
             let va = match p::str(v, "value") {
                 Some("center") => doc4me_doc::props::VAlign::Center,
@@ -86,7 +96,8 @@ pub fn specs() -> Vec<CommandSpec> {
                 _ => doc4me_doc::props::VAlign::Top,
             };
             with_sect(s, |x| x.valign = va)
-        }),
+        })
+        .params(r#"{"value": "top|center|bottom"}"#),
         CommandSpec::new("layout.sectionRtl", "Right-to-Left Section", "Layout › Page Setup", |s, v| {
             let on = p::bool(v, "value").unwrap_or(!sect(s).rtl);
             with_sect(s, |x| x.rtl = on)
@@ -446,6 +457,90 @@ fn margins(s: &mut Session, v: &Value) -> CmdResult {
     })
 }
 
+/// Checks a whole section handed to `layout.pageSetup` by the rules of Size, Margins, Columns,
+/// Line Numbers, Footnotes and Page Borders: a non-finite number or margins that leave no room
+/// for text is an error; the rest is clamped to the ranges those commands use.
+fn validate_section(x: &mut SectionProps) -> Result<(), CmdError> {
+    let bad = |what: &str| CmdError::Params(format!("section: {what} must be a finite number"));
+    let finite = [x.page_w, x.page_h, x.margin_top, x.margin_bottom, x.margin_left, x.margin_right, x.header, x.footer, x.gutter, x.columns.space];
+    if finite.iter().any(|n| !n.is_finite()) {
+        return Err(bad("sizes, margins, distances and column gaps"));
+    }
+    if x.columns.widths.iter().any(|(w, sp)| !w.is_finite() || !sp.is_finite()) {
+        return Err(bad("column widths"));
+    }
+    if x.line_numbers.as_ref().is_some_and(|l| !l.distance.is_finite()) {
+        return Err(bad("the line number distance"));
+    }
+    if x.doc_grid.as_ref().is_some_and(|g| !g.line_pitch.is_finite()) {
+        return Err(bad("the grid pitch"));
+    }
+    if x.page_borders.as_ref().is_some_and(|b| border_sides(b).any(|d| !d.width.is_finite() || !d.space.is_finite())) {
+        return Err(bad("page border widths and distances"));
+    }
+    x.page_w = x.page_w.clamp(MIN_PAGE_SIDE, MAX_PAGE_SIDE);
+    x.page_h = x.page_h.clamp(MIN_PAGE_SIDE, MAX_PAGE_SIDE);
+    // Like Size, the orientation follows the sides.
+    if x.page_w != x.page_h {
+        x.landscape = x.page_w > x.page_h;
+    }
+    // Negative top/bottom margins encode Word's exact (fixed) margins and must survive round-trips.
+    x.margin_left = x.margin_left.max(0.0);
+    x.margin_right = x.margin_right.max(0.0);
+    x.header = x.header.clamp(0.0, x.page_h);
+    x.footer = x.footer.clamp(0.0, x.page_h);
+    x.gutter = x.gutter.clamp(0.0, MAX_PAGE_SIDE);
+    // A page narrower than the usual text room (the smallest is 0.1") needs only margins that
+    // leave the whole of it: zero margins, gutter included.
+    let room = |side: f32| MIN_TEXT_ROOM.min(side);
+    if x.margin_left + x.margin_right + x.gutter > x.page_w - room(x.page_w) || x.margin_top.abs() + x.margin_bottom.abs() > x.page_h - room(x.page_h)
+    {
+        return Err(CmdError::Params("margins leave no room for text".into()));
+    }
+    x.columns.space = x.columns.space.clamp(0.0, 300.0);
+    x.columns.widths.truncate(12);
+    for (w, sp) in &mut x.columns.widths {
+        *w = w.clamp(18.0, MAX_PAGE_SIDE);
+        *sp = sp.clamp(0.0, 300.0);
+    }
+    // As in Columns: custom widths set the count; a single width is no custom layout.
+    if x.columns.widths.len() > 1 {
+        x.columns.count = x.columns.widths.len() as u32;
+    } else {
+        x.columns.widths.clear();
+        x.columns.count = x.columns.count.clamp(1, 12);
+    }
+    if let Some(l) = &mut x.line_numbers {
+        l.start = l.start.clamp(1, 32_767);
+        l.count_by = l.count_by.clamp(1, 100);
+        l.distance = l.distance.clamp(0.0, 1584.0);
+    }
+    if let Some(g) = &mut x.doc_grid {
+        g.line_pitch = g.line_pitch.clamp(MIN_GRID_PITCH, MAX_GRID_PITCH);
+        g.char_space = g.char_space.clamp(-MAX_CHAR_SPACE, MAX_CHAR_SPACE);
+    }
+    x.page_num_start = x.page_num_start.map(|n| n.min(100_000));
+    for n in [&mut x.footnote_pr, &mut x.endnote_pr] {
+        n.num_start = n.num_start.map(|v| v.clamp(1, MAX_NOTE_START));
+    }
+    // Page Borders: width 0.25–6 pt, distance from the text 0–31 pt.
+    if let Some(b) = &mut x.page_borders {
+        for d in border_sides_mut(b) {
+            d.width = d.width.clamp(0.25, 6.0);
+            d.space = d.space.clamp(0.0, 31.0);
+        }
+    }
+    Ok(())
+}
+
+fn border_sides(b: &Borders) -> impl Iterator<Item = &Border> {
+    [&b.top, &b.left, &b.bottom, &b.right, &b.between, &b.inside_v].into_iter().flatten()
+}
+
+fn border_sides_mut(b: &mut Borders) -> impl Iterator<Item = &mut Border> {
+    [&mut b.top, &mut b.left, &mut b.bottom, &mut b.right, &mut b.between, &mut b.inside_v].into_iter().flatten()
+}
+
 fn size(s: &mut Session, v: &Value) -> CmdResult {
     let (w, h) = if let Some(n) = p::str(v, "name") {
         let (_, w, h) = doc4me_geom::PAPER_SIZES
@@ -456,9 +551,10 @@ fn size(s: &mut Session, v: &Value) -> CmdResult {
     } else {
         (p::req_f32(v, "width")?, p::req_f32(v, "height")?)
     };
-    if !(72.0..=1584.0).contains(&w) || !(72.0..=1584.0).contains(&h) {
-        return Err(CmdError::Params("page size must be 1\"–22\"".into()));
+    if !w.is_finite() || !h.is_finite() || w <= 0.0 || h <= 0.0 {
+        return Err(CmdError::Params("a page's sides are positive numbers of points".into()));
     }
+    let (w, h) = (w.clamp(MIN_PAGE_SIDE, MAX_PAGE_SIDE), h.clamp(MIN_PAGE_SIDE, MAX_PAGE_SIDE));
     with_sect(s, |x| {
         let (pw, ph) = if x.landscape { (w.max(h), w.min(h)) } else { (w.min(h), w.max(h)) };
         x.page_w = pw;

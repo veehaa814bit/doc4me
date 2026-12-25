@@ -18,6 +18,7 @@ pub mod defaults;
 pub mod design;
 pub mod draw;
 pub mod edit;
+pub mod embedded;
 pub mod equation;
 pub mod fields;
 pub mod file;
@@ -35,6 +36,7 @@ pub mod hf;
 pub mod index;
 pub mod ink_shape;
 pub mod insert;
+mod inspect_doc;
 pub mod inspector;
 pub mod lists;
 pub mod mailings;
@@ -52,6 +54,7 @@ pub mod protect;
 pub mod ref_lists;
 pub mod references;
 pub mod review;
+mod shape_fill;
 pub mod smart_art;
 pub mod speech;
 pub mod summarize;
@@ -319,10 +322,15 @@ pub fn type_text(s: &mut Session, text: &str) -> Result<(), CmdError> {
 /// being transferred, not Enter key presses: an empty list item between them stays (Enter on
 /// one would end the list).
 pub fn paste_text(s: &mut Session, text: &str) -> Result<(), CmdError> {
-    insert_text(s, text, false)
+    insert_text_as(s, text, false, true)
 }
 
 fn insert_text(s: &mut Session, text: &str, enter: bool) -> Result<(), CmdError> {
+    insert_text_as(s, text, enter, false)
+}
+
+/// [`insert_text`]; `spaced` adds the space pasted words want (see `paste::wants_space`).
+fn insert_text_as(s: &mut Session, text: &str, enter: bool, spaced: bool) -> Result<(), CmdError> {
     let mut props = s.typing_props();
     if s.sel.is_collapsed() {
         s.sel = crate::Selection::caret(s.doc.past_field_ends(&s.sel.focus));
@@ -331,6 +339,7 @@ fn insert_text(s: &mut Session, text: &str, enter: bool) -> Result<(), CmdError>
     if let Some(p) = controls::prepare_edit(s)? {
         props = p;
     }
+    let text: std::borrow::Cow<str> = if spaced && paste::wants_space(s, text.chars().next()) { format!(" {text}").into() } else { text.into() };
     delete_selection(s)?;
     // Typed text is new: never deleted, and not a formatting change of the text around it.
     props.fmt_change = None;

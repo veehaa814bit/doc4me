@@ -1,4 +1,6 @@
-//! Plain text: UTF-8 (with or without BOM), UTF-16 LE/BE (BOM or sniffed), else Windows-1252.
+//! Plain text: UTF-8 (with or without BOM), UTF-16 LE/BE (BOM or sniffed), else the legacy encoding the
+//! bytes look like (Thai, Chinese, Japanese, Korean, Windows code pages…), Windows-1252 when
+//! nothing fits better.
 //! Export writes UTF-8 with CRLF line ends; list paragraphs get their label and a tab, table
 //! cells are separated by tabs.
 
@@ -60,8 +62,39 @@ pub fn is_text(b: &[u8]) -> bool {
     sample.iter().filter(|c| odd(u32::from(**c))).count().saturating_mul(100) <= sample.len()
 }
 
-/// Decode text bytes: BOMs first, then UTF-16 without BOM (by its zero bytes), UTF-8, and
-/// Windows-1252 as the last resort.
+/// How much of a file the encoding detector reads.
+const DETECT_BYTES: usize = 1 << 20;
+
+/// Fewest bytes beyond ASCII worth guessing an encoding from: fewer say too little, and are read
+/// as Windows-1252.
+const MIN_LEGACY_BYTES: usize = 6;
+
+/// Text in the legacy encoding its bytes look like; `None` for Windows-1252 and anything unclear.
+fn legacy(b: &[u8]) -> Option<String> {
+    let sample = b.get(..b.len().min(DETECT_BYTES)).unwrap_or(b);
+    if sample.iter().filter(|c| !c.is_ascii()).count() < MIN_LEGACY_BYTES {
+        return None;
+    }
+    let mut detector = chardetng::EncodingDetector::new(chardetng::Iso2022JpDetection::Deny);
+    detector.feed(sample, sample.len() == b.len());
+    let enc = detector.guess(None, chardetng::Utf8Detection::Deny);
+    if enc == encoding_rs::WINDOWS_1252 {
+        return None;
+    }
+    let (text, _, bad) = enc.decode(b);
+    // A guess the bytes don't bear out is worse than Windows-1252, which keeps every letter.
+    (!bad).then(|| text.into_owned())
+}
+
+/// Decode bytes in a named encoding: a WHATWG label such as `windows-874`, `tis-620`, `gbk`,
+/// `big5`, `shift_jis`, `euc-kr`, `utf-16le` or `windows-1251`. `None` for an unknown one.
+pub fn decode_as(b: &[u8], label: &str) -> Option<String> {
+    let enc = encoding_rs::Encoding::for_label(label.trim().to_ascii_lowercase().as_bytes())?;
+    Some(enc.decode(b).0.into_owned())
+}
+
+/// Decode text bytes: BOMs first, then UTF-16 without BOM (by its zero bytes), UTF-8, the legacy
+/// encoding they look like, and Windows-1252 as the last resort.
 pub fn decode(b: &[u8]) -> String {
     if let Some(rest) = b.strip_prefix(&[0xEF, 0xBB, 0xBF]) {
         return String::from_utf8_lossy(rest).into_owned();
@@ -77,7 +110,7 @@ pub fn decode(b: &[u8]) -> String {
     }
     match std::str::from_utf8(b) {
         Ok(s) => s.to_string(),
-        Err(_) => b.iter().map(|c| cp1252(*c)).collect(),
+        Err(_) => legacy(b).unwrap_or_else(|| b.iter().map(|c| cp1252(*c)).collect()),
     }
 }
 
@@ -139,4 +172,37 @@ pub fn export(doc: &Document) -> Vec<u8> {
     let mut lines = Vec::new();
     blocks_text(&flow.blocks, &mut lines, &mut ListCounter::default(), 0);
     lines.join("\r\n").into_bytes()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn legacy_encodings_are_recognised() {
+        let thai = "ชื่อ,ที่อยู่\nสมชาย ใจดี,กรุงเทพมหานคร\nสมหญิง รักเรียน,เชียงใหม่\n";
+        let (tis, _, bad) = encoding_rs::WINDOWS_874.encode(thai);
+        assert!(!bad);
+        assert_eq!(decode(&tis), thai);
+        assert_eq!(decode_as(&tis, "TIS-620").as_deref(), Some(thai));
+        for (enc, text) in [
+            (encoding_rs::GBK, "姓名,城市\n王小明,北京市海淀区中关村大街\n李华,上海市浦东新区世纪大道\n"),
+            (encoding_rs::SHIFT_JIS, "氏名,住所\n山田太郎,東京都千代田区\n鈴木花子,大阪府大阪市\n"),
+        ] {
+            let (b, _, _) = enc.encode(text);
+            assert_eq!(decode(&b), text, "{}", enc.name());
+        }
+        assert!(decode_as(&tis, "klingon").is_none());
+    }
+
+    #[test]
+    fn western_text_stays_windows_1252() {
+        assert_eq!(decode(b"caf\xe9 \x93ok\x94"), "café \u{201C}ok\u{201D}");
+        let (b, _, _) = encoding_rs::WINDOWS_1252.encode("Müller, Straße, façade, naïve, déjà vu, señor, coöperate, Ærø");
+        assert_eq!(decode(&b), "Müller, Straße, façade, naïve, déjà vu, señor, coöperate, Ærø");
+        // Nothing here panics or loses the file.
+        for n in 0..=255u8 {
+            let _ = decode(&[n; 9]);
+        }
+    }
 }

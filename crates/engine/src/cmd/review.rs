@@ -11,14 +11,24 @@ pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("review.newComment", "New Comment", "Review › Comments", new_comment).key("Mod+Alt+M").params(r#"{"text": string}"#),
         CommandSpec::new("review.reply", "Reply", "Review › Comments", reply).params(r#"{"id": n, "text": string}"#),
-        CommandSpec::new("review.editComment", "Edit Comment", "Review › Comments", edit_comment).params(r#"{"id": n, "text": string}"#),
-        CommandSpec::new("review.deleteComment", "Delete", "Review › Comments", delete_comment).params(r#"{"id"?: n, "all"?: bool}"#),
+        CommandSpec::new("review.editComment", "Edit Comment", "Review › Comments", edit_comment)
+            .params(r#"{"id": n, "text": string (at most 10,000 paragraphs)}"#),
+        CommandSpec::new("review.deleteComment", "Delete", "Review › Comments", delete_comment)
+            .params(r#"{"id"?: n (omit to use the caret), "all"?: bool (every comment), "resolved"?: bool (every resolved comment, with its replies; wins over all)}"#),
         CommandSpec::new("review.resolveComment", "Resolve", "Review › Comments", |s, v| {
-            let id = p::u64(v, "id").map(|x| x as u32).or_else(|| comment_at_caret(s)).ok_or_else(|| CmdError::Params("`id` required".into()))?;
-            let c = s.doc.comments.get_mut(&id).ok_or_else(|| CmdError::Params("no such comment".into()))?;
-            c.resolved = p::bool(v, "value").unwrap_or(!c.resolved);
+            let id = comment_id(v)?.or_else(|| comment_at_caret(s)).ok_or_else(|| CmdError::Params("`id` required".into()))?;
+            // A thread is resolved as a whole: a reply stands for the comment it answers.
+            let root = thread_root(s, id);
+            let c = s.doc.comments.get(&root).filter(|_| s.doc.comments.contains_key(&id)).ok_or_else(|| CmdError::Params("no such comment".into()))?;
+            let resolved = p::bool(v, "value").unwrap_or(!c.resolved);
+            for id in threads_of(s, &[root]) {
+                if let Some(c) = s.doc.comments.get_mut(&id) {
+                    c.resolved = resolved;
+                }
+            }
             sel_result(s)
-        }),
+        })
+        .params(r#"{"id"?: n (a comment or reply; omit to use the caret), "value"?: bool (omit to toggle the whole thread)}"#),
         CommandSpec::new("review.nextComment", "Next", "Review › Comments", |s, _| nav_comment(s, 1)).pure(),
         CommandSpec::new("review.previousComment", "Previous", "Review › Comments", |s, _| nav_comment(s, -1)).pure(),
         CommandSpec::new("review.comments", "Show Comments", "Review › Comments", list_comments).pure(),
@@ -34,10 +44,14 @@ pub fn specs() -> Vec<CommandSpec> {
         })
         .pure()
         .params(r#"{"value"?: bool (omit to toggle)} → view only: document edits, comments and suggestions are refused"#),
-        CommandSpec::new("review.acceptAll", "Accept All Changes", "Review › Changes", |s, _| resolve_all(s, true)),
-        CommandSpec::new("review.rejectAll", "Reject All Changes", "Review › Changes", |s, _| resolve_all(s, false)),
-        CommandSpec::new("review.accept", "Accept", "Review › Changes", |s, _| resolve_sel(s, true)),
-        CommandSpec::new("review.reject", "Reject", "Review › Changes", |s, _| resolve_sel(s, false)),
+        CommandSpec::new("review.acceptAll", "Accept All Changes", "Review › Changes", |s, v| resolve_all_with(s, v, true))
+            .params(r#"{"stopTracking"?: bool (also turn Track Changes off)}"#),
+        CommandSpec::new("review.rejectAll", "Reject All Changes", "Review › Changes", |s, v| resolve_all_with(s, v, false))
+            .params(r#"{"stopTracking"?: bool (also turn Track Changes off)}"#),
+        CommandSpec::new("review.accept", "Accept", "Review › Changes", |s, v| resolve_sel_with(s, v, true))
+            .params(r#"{"next"?: bool (then select the next change)}"#),
+        CommandSpec::new("review.reject", "Reject", "Review › Changes", |s, v| resolve_sel_with(s, v, false))
+            .params(r#"{"next"?: bool (then select the next change)}"#),
         CommandSpec::new("review.acceptAndNext", "Accept and Move to Next", "Review › Changes", |s, _| {
             resolve_sel(s, true)?;
             nav_change(s, 1)
@@ -79,7 +93,7 @@ pub fn specs() -> Vec<CommandSpec> {
         .pure(),
         CommandSpec::new("review.trackingOptions", "Track Changes Options", "Review › Tracking", tracking_options)
             .params(
-                r#"{"comments"?: bool, "ink"?: bool, "insertionsDeletions"?: bool, "formatting"?: bool, "balloons"?: "revisions|inline|commentsAndFormatting", "insertMark"?: "underline|doubleUnderline|bold|italic|strikethrough|colorOnly|none", "insertColor"?: "byAuthor" | "RRGGBB", "deleteMark"?: "strikethrough|doubleStrikethrough|hidden|caret|hash|underline|colorOnly", "deleteColor"?: "byAuthor" | "RRGGBB", "changedLines"?: "outside|left|right|none", "changedLinesColor"?: "auto" | "RRGGBB", "trackFormatting"?: bool} → the options (omit all to read them)"#,
+                r#"{"comments"?: bool, "ink"?: bool, "insertionsDeletions"?: bool, "formatting"?: bool, "balloons"?: "revisions|inline|commentsAndFormatting", "insertMark"?: "underline|doubleUnderline|bold|italic|strikethrough|colorOnly|none", "insertColor"?: "byAuthor" | "RRGGBB", "deleteMark"?: "strikethrough|doubleStrikethrough|hidden|caret|hash|underline|doubleUnderline|bold|italic|colorOnly|none", "deleteColor"?: "byAuthor" | "RRGGBB", "changedLines"?: "outside|left|right|none", "changedLinesColor"?: "auto" | "RRGGBB", "trackFormatting"?: bool, "commentDisplay"?: "margin|selected" (selected: only the comments at the caret or in the selection), "moveFromMark"?: (as deleteMark; none = plain text, no colour), "moveFromColor"?: "byAuthor" | "RRGGBB", "moveToMark"?: (as insertMark; none = plain text, no colour), "moveToColor"?: "byAuthor" | "RRGGBB", "trackMoves"?: bool (the document's setting; off = a cut and paste is a deletion and an insertion, not a move)} → the options (omit all to read them)"#,
             )
             .pure(),
         CommandSpec::new("review.wordCount", "Word Count", "Review › Proofing", word_count)
@@ -88,7 +102,10 @@ pub fn specs() -> Vec<CommandSpec> {
             .key(super::non_mac("Mod+Shift+G"))
             .pure(),
         CommandSpec::new("review.changes", "Reviewing Pane", "Review › Tracking", list_changes).pure(),
-        CommandSpec::new("review.spelling", "Spelling & Grammar", "Review › Proofing", next_issue).key("F7 / Alt+F7").pure(),
+        CommandSpec::new("review.spelling", "Spelling & Grammar", "Review › Proofing", next_issue)
+            .key("F7 / Alt+F7")
+            .params(r#"{"wrap"?: bool (default true; false stops at the end of the current story)}"#)
+            .pure(),
         CommandSpec::new("review.issues", "Proofing Issues", "Review › Proofing", all_issues).pure(),
         CommandSpec::new("review.suggestions", "Spelling Suggestions", "Review › Proofing", suggestions).params(r#"{"pos"?: Pos}"#).pure(),
         CommandSpec::new("review.addToDictionary", "Add to Dictionary", "Review › Proofing", |s, v| {
@@ -100,6 +117,9 @@ pub fn specs() -> Vec<CommandSpec> {
             };
             if w.is_empty() {
                 return Err(CmdError::Params("no word".into()));
+            }
+            if let Some(file) = &s.prefs.custom_dictionary {
+                crate::custom_dict::save(std::path::Path::new(file), std::slice::from_ref(&w), &[])?;
             }
             doc4me_proof::add_word(&w);
             s.relayout();
@@ -260,15 +280,66 @@ fn remove_anchors(s: &mut Session, ids: &[u32]) -> Result<(), CmdError> {
     Ok(())
 }
 
+/// The `id` parameter: absent, or a comment id. Anything else is refused rather than wrapped to
+/// another comment's id.
+fn comment_id(v: &Value) -> Result<Option<u32>, CmdError> {
+    match v.get("id") {
+        None | Some(Value::Null) => Ok(None),
+        Some(x) => x
+            .as_u64()
+            .and_then(|x| u32::try_from(x).ok())
+            .map(Some)
+            .ok_or_else(|| CmdError::Params("`id` must be a non-negative 32-bit integer".into())),
+    }
+}
+
+/// The comment that starts the thread `id` is in.
+fn thread_root(s: &Session, id: u32) -> u32 {
+    let mut root = id;
+    // A damaged file can hold a loop of parents: no more steps than there are comments.
+    for _ in 0..s.doc.comments.len() {
+        match s.doc.comments.get(&root).and_then(|c| c.parent).filter(|p| s.doc.comments.contains_key(p)) {
+            Some(parent) => root = parent,
+            None => break,
+        }
+    }
+    root
+}
+
+/// `roots` with every reply below them, each once.
+fn threads_of(s: &Session, roots: &[u32]) -> Vec<u32> {
+    let mut out: Vec<u32> = Vec::new();
+    let mut seen: std::collections::BTreeSet<u32> = Default::default();
+    let mut queue: std::collections::VecDeque<u32> = roots.iter().copied().collect();
+    let mut replies: std::collections::BTreeMap<u32, Vec<u32>> = Default::default();
+    for (id, c) in &s.doc.comments {
+        if let Some(parent) = c.parent {
+            replies.entry(parent).or_default().push(*id);
+        }
+    }
+    while let Some(id) = queue.pop_front() {
+        if seen.insert(id) {
+            out.push(id);
+            queue.extend(replies.get(&id).into_iter().flatten());
+        }
+    }
+    out
+}
+
 fn delete_comment(s: &mut Session, v: &Value) -> CmdResult {
-    let ids: Vec<u32> = if p::bool(v, "all").unwrap_or(false) {
+    let id = comment_id(v)?;
+    let ids: Vec<u32> = if p::bool(v, "resolved") == Some(true) {
+        let resolved: Vec<u32> = s.doc.comments.iter().filter(|(_, c)| c.resolved).map(|(k, _)| *k).collect();
+        threads_of(s, &resolved)
+    } else if p::bool(v, "all").unwrap_or(false) {
         s.doc.comments.keys().copied().collect()
     } else {
-        let id = p::u64(v, "id").map(|x| x as u32).or_else(|| comment_at_caret(s)).ok_or_else(|| CmdError::Params("no comment here".into()))?;
+        let id = id.or_else(|| comment_at_caret(s)).ok_or_else(|| CmdError::Params("no comment here".into()))?;
+        if !s.doc.comments.contains_key(&id) {
+            return Err(CmdError::Params("no such comment".into()));
+        }
         // The comment and its replies.
-        let mut v = vec![id];
-        v.extend(s.doc.comments.iter().filter(|(_, c)| c.parent == Some(id)).map(|(k, _)| *k));
-        v
+        threads_of(s, &[id])
     };
     remove_anchors(s, &ids)?;
     for id in &ids {
@@ -474,6 +545,19 @@ pub fn move_changes(s: &Session) -> Vec<(Pos, String, bool)> {
         }
     }
     out
+}
+
+fn resolve_all_with(s: &mut Session, v: &Value, accept: bool) -> CmdResult {
+    let r = resolve_all(s, accept)?;
+    if p::bool(v, "stopTracking") == Some(true) {
+        s.doc.settings.track_changes = false;
+    }
+    Ok(r)
+}
+
+fn resolve_sel_with(s: &mut Session, v: &Value, accept: bool) -> CmdResult {
+    let r = resolve_sel(s, accept)?;
+    if p::bool(v, "next") == Some(true) { nav_change(s, 1) } else { Ok(r) }
 }
 
 fn resolve_all(s: &mut Session, accept: bool) -> CmdResult {
@@ -862,15 +946,19 @@ fn issue_json(s: &Session, a: &Pos, b: &Pos, i: &doc4me_proof::Issue) -> Value {
 }
 
 /// F7: select the next issue after the caret and return it with suggestions.
-fn next_issue(s: &mut Session, _: &Value) -> CmdResult {
+fn next_issue(s: &mut Session, v: &Value) -> CmdResult {
+    let wrap = p::bool(v, "wrap").unwrap_or(true);
     let caret = s.sel.ordered().1;
     let story = caret.story;
     let paths = s.doc.para_paths(story);
     let start = paths.iter().position(|p| *p == caret.path).unwrap_or(0);
-    for k in 0..paths.len() {
-        let Some(path) = paths.get((start + k) % paths.len().max(1)) else { break };
+    // From the caret to the end of the story, then (wrapping) from its start back to the caret.
+    // Without wrapping a check ends, so Ignore Once can finish a story.
+    let ahead = paths.iter().skip(start).map(|p| (p, false));
+    let back = paths.iter().take(if wrap { start.saturating_add(1) } else { 0 }).map(|p| (p, true));
+    for (path, before) in ahead.chain(back) {
         for (a, b, i) in para_issues(s, story, path) {
-            if k == 0 && a.off < caret.off && start + k < paths.len() && paths.len() > 1 {
+            if *path == caret.path && (a.off < caret.off) != before {
                 continue;
             }
             let r = issue_json(s, &a, &b, &i);
@@ -952,7 +1040,7 @@ fn thesaurus(s: &mut Session, v: &Value) -> CmdResult {
 /// Track Changes Options: change the fields given, return them all. A per-user preference.
 fn tracking_options(s: &mut Session, v: &Value) -> CmdResult {
     use doc4me_doc::Rgb;
-    use doc4me_layout::display::{BalloonMode, ChangeBar, DeleteMark, InsertMark};
+    use doc4me_layout::display::{BalloonMode, ChangeBar, CommentDisplay, DeleteMark, InsertMark};
     let mut m = s.prefs.markup.clone();
     let color = |k: &str, auto: &str, cur: Option<Rgb>| -> Result<Option<Rgb>, CmdError> {
         match p::str(v, k) {
@@ -976,6 +1064,15 @@ fn tracking_options(s: &mut Session, v: &Value) -> CmdResult {
     if let Some(x) = pick("balloons") {
         m.balloons = BalloonMode::parse(x).ok_or_else(|| CmdError::Params("`balloons`: revisions|inline|commentsAndFormatting".into()))?;
     }
+    if let Some(x) = pick("commentDisplay") {
+        m.comment_display = CommentDisplay::parse(x).ok_or_else(|| CmdError::Params("`commentDisplay`: margin|selected".into()))?;
+    }
+    if let Some(x) = pick("moveFromMark") {
+        m.move_from_mark = DeleteMark::parse(x).ok_or_else(|| CmdError::Params("unknown `moveFromMark`".into()))?;
+    }
+    if let Some(x) = pick("moveToMark") {
+        m.move_to_mark = InsertMark::parse(x).ok_or_else(|| CmdError::Params("unknown `moveToMark`".into()))?;
+    }
     if let Some(x) = pick("insertMark") {
         m.insert_mark = InsertMark::parse(x).ok_or_else(|| CmdError::Params("unknown `insertMark`".into()))?;
     }
@@ -988,12 +1085,33 @@ fn tracking_options(s: &mut Session, v: &Value) -> CmdResult {
     m.insert_color = color("insertColor", "byAuthor", m.insert_color)?;
     m.delete_color = color("deleteColor", "byAuthor", m.delete_color)?;
     m.changed_lines_color = color("changedLinesColor", "auto", m.changed_lines_color)?;
+    m.move_from_color = color("moveFromColor", "byAuthor", m.move_from_color)?;
+    m.move_to_color = color("moveToColor", "byAuthor", m.move_to_color)?;
+    // Track moves is the document's (`w:doNotTrackMoves`), so changing it is an undo step; the
+    // command is pure, so it records the step itself, once every parameter has been accepted.
+    // The other options are the user's own, so the command stays available under Restrict
+    // Editing; this one edits the document, so it passes the same check as an edit and isn't
+    // limited to an exception.
+    if let Some(b) = p::bool(v, "trackMoves")
+        && b != s.doc.settings.track_moves
+    {
+        if super::protect::check_before(s, "review.trackingOptions", &json!({}))? {
+            return Err(CmdError::Disabled(
+                "review.trackingOptions: the document is protected; stop protection to change whether moves are tracked".into(),
+            ));
+        }
+        s.checkpoint("Track Changes Options");
+        s.doc.settings.track_moves = b;
+        s.touch();
+    }
     if m != s.prefs.markup {
         s.prefs.markup = m;
         // Hidden deletions leave the layout.
         s.relayout();
     }
-    Ok(tracking_json(&s.prefs.markup))
+    let mut out = tracking_json(&s.prefs.markup);
+    out["trackMoves"] = json!(s.doc.settings.track_moves);
+    Ok(out)
 }
 
 /// The Track Changes Options as `review.trackingOptions` takes them.
@@ -1012,6 +1130,11 @@ pub fn tracking_json(m: &doc4me_layout::display::MarkupOptions) -> Value {
         "changedLines": m.changed_lines.name(),
         "changedLinesColor": hex(m.changed_lines_color, "auto"),
         "trackFormatting": m.track_formatting,
+        "commentDisplay": m.comment_display.name(),
+        "moveFromMark": m.move_from_mark.name(),
+        "moveFromColor": hex(m.move_from_color, "byAuthor"),
+        "moveToMark": m.move_to_mark.name(),
+        "moveToColor": hex(m.move_to_color, "byAuthor"),
     })
 }
 
