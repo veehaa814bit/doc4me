@@ -4,8 +4,10 @@
 //! between its ends; a closed one is an ellipse when its points sit on the ellipse inscribed in
 //! its bounds (low RMS of the normalised radius), else a polygon from its corners (the closed
 //! path simplified with Ramer–Douglas–Peucker, near-straight and crowded corners merged) when
-//! that polygon stays close to every point. An arrow is a line-like shaft plus a head of two barbs
-//! drawn in the same stroke (shaft first or head first). Anything else (scribbles, curves, letters) stays ink.
+//! that polygon stays close to every point. An arrow is a line-like shaft plus a head drawn in the
+//! same stroke (shaft first or head first): two barbs, or a small closed triangle round the tip.
+//! [`pair_arrow`] makes one arrow of two strokes: a line, and a head (an open V or a small closed
+//! triangle) whose apex sits at one of its ends. Anything else (scribbles, curves, letters) stays ink.
 
 use doc4me_doc::freeform::MAX_POINTS;
 
@@ -55,15 +57,17 @@ const MIN_SIZE: f32 = 6.0;
 /// Most corners a polygon may have.
 pub const MAX_CORNERS: usize = 8;
 
+#[cfg(test)]
+thread_local! {
+    /// How many times [`recognise`] ran on this thread (tests check the work stays bounded).
+    pub static RECOGNISED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// The shape `pts` draws, if it is one.
 pub fn recognise(pts: &[[f32; 2]]) -> Option<InkShape> {
-    // Finite points only, without repeats.
-    let mut p: Vec<[f32; 2]> = Vec::with_capacity(pts.len().min(MAX_POINTS));
-    for q in pts.iter().take(MAX_POINTS).filter(|[x, y]| x.is_finite() && y.is_finite() && x.abs() < 1e6 && y.abs() < 1e6) {
-        if p.last() != Some(q) {
-            p.push(*q);
-        }
-    }
+    #[cfg(test)]
+    RECOGNISED.with(|c| c.set(c.get().saturating_add(1)));
+    let p = clean(pts);
     let (first, last) = (*p.first()?, *p.last()?);
     if p.len() < 2 {
         return None;
@@ -83,8 +87,10 @@ pub fn recognise(pts: &[[f32; 2]]) -> Option<InkShape> {
             return Some(InkShape::Line { a: first, b: last });
         }
     }
-    // An arrow: a shaft and a head with both barbs, drawn in one stroke (either end first).
-    if let Some(arrow) = arrow(&p).or_else(|| arrow(&p.iter().rev().copied().collect::<Vec<_>>())) {
+    // An arrow: a shaft and a head (both barbs, or a closed triangle), drawn in one stroke
+    // (either end first).
+    let rev: Vec<[f32; 2]> = p.iter().rev().copied().collect();
+    if let Some(arrow) = arrow(&p).or_else(|| arrow(&rev)).or_else(|| closed_arrow(&p)).or_else(|| closed_arrow(&rev)) {
         return Some(arrow);
     }
     // Other shapes are closed: the stroke ends near where it began and goes around.
@@ -126,27 +132,7 @@ const BARB_ANGLE: (f32, f32) = (15.0, 75.0);
 /// similar angles and lengths. (A stroke drawn head first is tried reversed by the caller.)
 fn arrow(p: &[[f32; 2]]) -> Option<InkShape> {
     let tail = *p.first()?;
-    // The tip: start at the first point about as far from the start as any (a return that
-    // overshoots it by a point or two must not move it), then follow the stroke on while it still
-    // moves away from the start (densely sampled strokes have shaft points inside that window).
-    // The first barb heads back, so the walk stops at the real tip and never reaches an overshoot;
-    // jitter of under half a point doesn't stop it early.
-    let dmax = p.iter().map(|q| dist(tail, *q)).fold(0.0, f32::max);
-    let mut ti = p.iter().position(|q| dist(tail, *q) >= dmax - (0.03 * dmax).max(2.0))?;
-    let mut best = dist(tail, *p.get(ti)?);
-    for (i, q) in p.iter().enumerate().skip(ti + 1) {
-        let d = dist(tail, *q);
-        if d >= best {
-            (ti, best) = (i, d);
-        } else if d < best - 0.5 {
-            break;
-        }
-    }
-    let tip = *p.get(ti)?;
-    let shaft = dist(tail, tip);
-    if shaft < MIN_SIZE || p.get(..=ti)?.iter().any(|q| seg_distance(tail, tip, *q) > (0.06 * shaft).max(1.5)) {
-        return None;
-    }
+    let (ti, tip, shaft) = shaft_tip(p)?;
     // The head: the stroke after the tip leaves it twice, once for each barb.
     let head = p.get(ti..)?;
     let reach = head.iter().map(|q| dist(tip, *q)).fold(0.0, f32::max);
@@ -172,20 +158,166 @@ fn arrow(p: &[[f32; 2]]) -> Option<InkShape> {
     }
     let &[(l1, b1), (l2, b2)] = barbs.as_slice() else { return None };
     // The pen returns to the tip between the barbs.
-    if gap > 0.35 * l1.min(l2) {
+    if gap > 0.35 * l1.min(l2) || shaft <= 0.0 {
         return None;
     }
-    // Each barb as a vector from the tip, against the direction back along the shaft.
+    head_fits(tail, tip, tip, b1, b2).then_some(InkShape::Arrow { a: tail, b: tip, head_at_end: true, head_at_start: false })
+}
+
+/// An arrow with a closed triangle head, drawn shaft first: the shaft runs from the start to the
+/// tip like [`arrow`]'s, then the pen goes round a small triangle (tip, one barb end, the other)
+/// and ends back at the tip. (Drawn head first, the caller tries it reversed.)
+fn closed_arrow(p: &[[f32; 2]]) -> Option<InkShape> {
+    let tail = *p.first()?;
+    let (ti, tip, _) = shaft_tip(p)?;
+    let head = p.get(ti..)?;
+    // The corners: the point farthest from the tip, then the one farthest from that side.
+    let b1 = head.iter().copied().fold(tip, |m, q| if dist(tip, q) > dist(tip, m) { q } else { m });
+    let b2 = head.iter().copied().fold(tip, |m, q| if seg_distance(tip, b1, q) > seg_distance(tip, b1, m) { q } else { m });
+    let (l1, l2) = (dist(tip, b1), dist(tip, b2));
+    if l1.min(l2) <= 0.0 || dist(*head.last()?, tip) > 0.35 * l1.min(l2) {
+        return None;
+    }
+    // Every point of the head is on the triangle.
+    let tri = [tip, b1, b2];
+    if head.iter().any(|q| polygon_distance(&tri, *q) > (0.15 * l1).max(1.5)) {
+        return None;
+    }
+    head_fits(tail, tip, tip, b1, b2).then_some(InkShape::Arrow { a: tail, b: tip, head_at_end: true, head_at_start: false })
+}
+
+/// Whether a head whose barbs run from `apex` to `b1` and `b2` fits a shaft from `tail` to `tip`:
+/// barbs 5–50 % of the shaft, each 15–75° off the way back along it, on opposite sides of it,
+/// and of similar length and angle.
+fn head_fits(tail: [f32; 2], tip: [f32; 2], apex: [f32; 2], b1: [f32; 2], b2: [f32; 2]) -> bool {
+    let shaft = dist(tail, tip);
+    let (l1, l2) = (dist(apex, b1), dist(apex, b2));
+    if !(shaft > 0.0 && l1 > 0.0 && l2 > 0.0) {
+        return false;
+    }
+    // Each barb as a vector from the apex, against the direction back along the shaft.
     let back = [tail[0] - tip[0], tail[1] - tip[1]];
     let angle_side = |e: [f32; 2], len: f32| {
-        let u = [e[0] - tip[0], e[1] - tip[1]];
+        let u = [e[0] - apex[0], e[1] - apex[1]];
         let angle = ((back[0] * u[0] + back[1] * u[1]) / (shaft * len)).clamp(-1.0, 1.0).acos().to_degrees();
         (angle, back[0] * u[1] - back[1] * u[0])
     };
     let ((a1, s1), (a2, s2)) = (angle_side(b1, l1), angle_side(b2, l2));
     let ok = |l: f32, a: f32| (BARB_LEN.0 * shaft..=BARB_LEN.1 * shaft).contains(&l) && (BARB_ANGLE.0..=BARB_ANGLE.1).contains(&a);
     let similar = l1.max(l2) <= 2.5 * l1.min(l2) && (a1 - a2).abs() <= 35.0;
-    (ok(l1, a1) && ok(l2, a2) && s1 * s2 < 0.0 && similar).then_some(InkShape::Arrow { a: tail, b: tip, head_at_end: true, head_at_start: false })
+    ok(l1, a1) && ok(l2, a2) && s1 * s2 < 0.0 && similar
+}
+
+/// How far a two-stroke arrow's head apex may sit from the line's end, as a fraction of the line.
+const PAIR_REACH: f32 = 0.12;
+
+/// What a stroke can be in a two-stroke arrow, worked out once (one recognition): the ends of the
+/// straight line it is, if it is one, and the ways it can be an arrowhead on its own.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ArrowParts {
+    pub line: Option<([f32; 2], [f32; 2])>,
+    pub heads: Vec<[[f32; 2]; 3]>,
+}
+
+/// `pts` as a possible half of a two-stroke arrow (see [`pair_parts`]).
+pub fn arrow_parts(pts: &[[f32; 2]]) -> ArrowParts {
+    let p = clean(pts);
+    let found = recognise(&p);
+    let line = match found {
+        Some(InkShape::Line { a, b }) => Some((a, b)),
+        _ => None,
+    };
+    ArrowParts { line, heads: heads(&p, found.as_ref()) }
+}
+
+/// One arrow from two strokes: `line`, a straight stroke, and `head`, an open V (one barb end,
+/// the apex, the other end) or a small closed triangle, whose apex is at one end of the line and
+/// whose barbs point back along it (the single-stroke head limits). The arrow runs from the
+/// line's other end to that end; `None` when they don't make one.
+pub fn pair_arrow(line: &[[f32; 2]], head: &[[f32; 2]]) -> Option<InkShape> {
+    pair_parts(&arrow_parts(line), &arrow_parts(head))
+}
+
+/// [`pair_arrow`] on strokes already recognised by [`arrow_parts`]: cheap geometry only.
+pub fn pair_parts(line: &ArrowParts, head: &ArrowParts) -> Option<InkShape> {
+    let (a, b) = line.line?;
+    let mut best: Option<(f32, InkShape)> = None;
+    for &[apex, b1, b2] in &head.heads {
+        for (tail, tip) in [(a, b), (b, a)] {
+            let off = dist(apex, tip);
+            let near = off <= (PAIR_REACH * dist(tail, tip)).max(3.0);
+            if near && best.as_ref().is_none_or(|(d, _)| off < *d) && head_fits(tail, tip, apex, b1, b2) {
+                best = Some((off, InkShape::Arrow { a: tail, b: tip, head_at_end: true, head_at_start: false }));
+            }
+        }
+    }
+    best.map(|(_, arrow)| arrow)
+}
+
+/// The ways the cleaned points `p` (which recognise as `found`) can be an arrowhead on their own,
+/// as `[apex, barb end, barb end]`: each corner of a closed triangle, or the corner of an open V
+/// whose two arms are straight.
+fn heads(p: &[[f32; 2]], found: Option<&InkShape>) -> Vec<[[f32; 2]; 3]> {
+    if let Some(InkShape::Polygon(c)) = found
+        && let &[x, y, z] = c.as_slice()
+    {
+        return vec![[x, y, z], [y, z, x], [z, x, y]];
+    }
+    let (Some(&f), Some(&l)) = (p.first(), p.last()) else { return Vec::new() };
+    // The apex: the point farthest from the chord between the ends.
+    let Some((ai, apex)) = p.iter().copied().enumerate().fold(None, |m: Option<(usize, [f32; 2])>, (i, q)| match m {
+        Some((_, b)) if seg_distance(f, l, b) >= seg_distance(f, l, q) => m,
+        _ => Some((i, q)),
+    }) else {
+        return Vec::new();
+    };
+    let straight = |a: [f32; 2], b: [f32; 2], arm: Option<&[[f32; 2]]>| {
+        let len = dist(a, b);
+        len >= 1.0 && arm.is_some_and(|arm| arm.iter().all(|q| seg_distance(a, b, *q) <= (0.12 * len).max(1.5)))
+    };
+    if ai == 0 || ai + 1 >= p.len() || !straight(f, apex, p.get(..=ai)) || !straight(apex, l, p.get(ai..)) {
+        return Vec::new();
+    }
+    vec![[apex, f, l]]
+}
+
+/// Finite, not absurdly far points only (at most [`MAX_POINTS`]), without repeats.
+fn clean(pts: &[[f32; 2]]) -> Vec<[f32; 2]> {
+    let mut p: Vec<[f32; 2]> = Vec::with_capacity(pts.len().min(MAX_POINTS));
+    for q in pts.iter().take(MAX_POINTS).filter(|[x, y]| x.is_finite() && y.is_finite() && x.abs() < 1e6 && y.abs() < 1e6) {
+        if p.last() != Some(q) {
+            p.push(*q);
+        }
+    }
+    p
+}
+
+/// A shaft drawn from the start of `p`: the index of its tip, the tip and the shaft's length;
+/// `None` when it is too short or not straight.
+fn shaft_tip(p: &[[f32; 2]]) -> Option<(usize, [f32; 2], f32)> {
+    let tail = *p.first()?;
+    // The tip: start at the first point about as far from the start as any (a return that
+    // overshoots it by a point or two must not move it), then follow the stroke on while it still
+    // moves away from the start (densely sampled strokes have shaft points inside that window).
+    // The first barb heads back, so the walk stops at the real tip and never reaches an overshoot;
+    // jitter of under half a point doesn't stop it early.
+    let dmax = p.iter().map(|q| dist(tail, *q)).fold(0.0, f32::max);
+    let mut ti = p.iter().position(|q| dist(tail, *q) >= dmax - (0.03 * dmax).max(2.0))?;
+    let mut best = dist(tail, *p.get(ti)?);
+    for (i, q) in p.iter().enumerate().skip(ti + 1) {
+        let d = dist(tail, *q);
+        if d >= best {
+            (ti, best) = (i, d);
+        } else if d < best - 0.5 {
+            break;
+        }
+    }
+    let tip = *p.get(ti)?;
+    let shaft = dist(tail, tip);
+    if shaft < MIN_SIZE || p.get(..=ti)?.iter().any(|q| seg_distance(tail, tip, *q) > (0.06 * shaft).max(1.5)) {
+        return None;
+    }
+    Some((ti, tip, shaft))
 }
 
 /// Left, top, width and height of `pts` (zero for none).
@@ -687,3 +819,7 @@ mod tests {
         assert!(b.is_some_and(|b| dist(b, tip) < 1.0), "overshoot head first: {b:?}");
     }
 }
+
+#[cfg(test)]
+#[path = "../parity/ink_shape.rs"]
+mod parity;

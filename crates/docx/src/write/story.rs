@@ -20,6 +20,35 @@ fn is_thai(c: char) -> bool {
     ('\u{0E00}'..='\u{0E7F}').contains(&c)
 }
 
+/// The script marking a run's text gets when it has none of its own.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Script {
+    Plain,
+    /// `w:cs`, for Thai.
+    Thai,
+    /// `w:rtl`, for Arabic, Hebrew and the other right-to-left scripts.
+    Rtl,
+}
+
+/// Marks `flags` for the characters `of` picks and for the white space between two of them.
+fn script_runs(chars: &[(usize, char)], of: impl Fn(char) -> bool) -> Vec<bool> {
+    let mut flags: Vec<bool> = chars.iter().map(|&(_, c)| of(c)).collect();
+    let mut last: Option<usize> = None;
+    let mut blank_only = true;
+    for i in 0..chars.len() {
+        if flags.get(i) == Some(&true) {
+            if let Some(gap) = last.filter(|_| blank_only).and_then(|l| flags.get_mut(l + 1..i)) {
+                gap.fill(true);
+            }
+            last = Some(i);
+            blank_only = true;
+        } else if !chars.get(i).is_some_and(|(_, c)| c.is_whitespace()) {
+            blank_only = false;
+        }
+    }
+    flags
+}
+
 enum Piece<'a> {
     Text(String),
     Tab,
@@ -235,30 +264,20 @@ impl Writer<'_> {
         // Taken first: a text box in this paragraph writes paragraphs of its own.
         let inline = std::mem::take(&mut self.inline_controls);
         // Split into pieces with their props.
-        let mut pieces: Vec<(Piece, &CharProps, bool)> = Vec::new();
+        let mut pieces: Vec<(Piece, &CharProps, Script)> = Vec::new();
         let mut k = 0usize;
         for (range, props) in p.run_ranges() {
             let base = range.start;
             let Some(text) = p.text.get(range) else { continue };
             let mut buf = String::new();
-            let mut buf_cs = false;
+            let mut buf_cs = Script::Plain;
             let chars: Vec<(usize, char)> = text.char_indices().collect();
-            let mut thai = vec![false; chars.len()];
-            let mut class_i = 0;
-            while class_i < chars.len() {
-                if chars[class_i].1.is_whitespace() {
-                    let start = class_i;
-                    while class_i < chars.len() && chars[class_i].1.is_whitespace() {
-                        class_i += 1;
-                    }
-                    let previous_is_thai = start.checked_sub(1).and_then(|i| chars.get(i)).is_some_and(|(_, previous)| is_thai(*previous));
-                    let next_is_thai = chars.get(class_i).is_some_and(|(_, next)| is_thai(*next));
-                    thai[start..class_i].fill(previous_is_thai && next_is_thai);
-                } else {
-                    thai[class_i] = is_thai(chars[class_i].1);
-                    class_i += 1;
-                }
-            }
+            let thai = script_runs(&chars, is_thai);
+            let rtl = if props.rtl.is_none() && !self.doc.unmarked_rtl_from_file {
+                script_runs(&chars, doc4me_doc::bidi::is_rtl_script)
+            } else {
+                Vec::new()
+            };
             for (char_i, &(ci, c)) in chars.iter().enumerate() {
                 let special = match c {
                     '\t' => Some(Piece::Tab),
@@ -282,15 +301,24 @@ impl Writer<'_> {
                         if !buf.is_empty() {
                             pieces.push((Piece::Text(std::mem::take(&mut buf)), props, buf_cs));
                         }
-                        buf_cs = false;
-                        pieces.push((sp, props, false));
+                        buf_cs = Script::Plain;
+                        pieces.push((sp, props, Script::Plain));
                     }
                     None => {
                         // Word needs Thai runs marked with its complex-script properties to
                         // break lines within words. In new documents mark Thai explicitly; files
                         // we read keep their own choice of run properties. Attach a space to the
                         // complex run only when it sits between Thai characters.
-                        let complex = !self.doc.complex_script_from_file && props.cs.is_none() && thai[char_i];
+                        let at = |v: &[bool]| v.get(char_i).copied().unwrap_or(false);
+                        // Typed right-to-left text has no direction of its own in the model: its
+                        // letters give it, as on screen.
+                        let complex = if at(&rtl) {
+                            Script::Rtl
+                        } else if !self.doc.complex_script_from_file && props.cs.is_none() && at(&thai) {
+                            Script::Thai
+                        } else {
+                            Script::Plain
+                        };
                         if !buf.is_empty() && complex != buf_cs {
                             pieces.push((Piece::Text(std::mem::take(&mut buf)), props, buf_cs));
                         }
@@ -308,13 +336,12 @@ impl Writer<'_> {
         let mut i = 0;
         while i < pieces.len() {
             let Some((piece, original_props, complex_script)) = pieces.get(i) else { break };
-            let props = if *complex_script && original_props.cs.is_none() {
-                let mut p = (*original_props).clone();
-                p.cs = Some(true);
-                p
-            } else {
-                (*original_props).clone()
-            };
+            let mut props = (*original_props).clone();
+            match complex_script {
+                Script::Thai if props.cs.is_none() => props.cs = Some(true),
+                Script::Rtl if props.rtl.is_none() => props.rtl = Some(true),
+                _ => {}
+            }
             // Content control boundaries: written inline when the plan says so (else they are
             // written around the paragraph, or were left without a partner). A hyperlink never
             // crosses one.

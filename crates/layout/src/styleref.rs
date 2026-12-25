@@ -170,6 +170,8 @@ impl StyleIndex {
             styles.insert(st.id.to_lowercase(), v);
         }
         let mut counters = Counters::default();
+        // The paragraph before ended a section: the lists that start over there do.
+        let mut section_ended = false;
         let mut ordinals: HashMap<String, u32> = HashMap::new();
         let mut entries = Vec::new();
         let mut by_path = HashMap::new();
@@ -177,6 +179,9 @@ impl StyleIndex {
         let mut char_entries: HashMap<String, Vec<usize>> = HashMap::new();
         for path in doc.para_paths(StoryRef::Body) {
             let Some(p) = doc.para(StoryRef::Body, &path) else { continue };
+            if std::mem::replace(&mut section_ended, p.section.is_some()) {
+                counters.section_break(&doc.numbering);
+            }
             let style = p.props.style.clone().unwrap_or_else(|| "Normal".to_string());
             let ord = ordinals.entry(style.clone()).or_insert(0);
             *ord = ord.saturating_add(1);

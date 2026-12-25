@@ -1000,7 +1000,12 @@ fn numbering_xml(doc: &Document) -> Vec<u8> {
     w.open("w:numbering", &ns_refs);
     let mut nsids = HashSet::new();
     for a in &doc.numbering.abstracts {
-        w.open("w:abstractNum", &[("w:abstractNumId", &a.id.to_string())]);
+        let id = a.id.to_string();
+        let mut attrs = vec![("w:abstractNumId", id.as_str())];
+        if a.restart_after_section_break {
+            attrs.push(("w15:restartNumberingAfterBreak", "1"));
+        }
+        w.open("w:abstractNum", &attrs);
         if let Some(nsid) = a.nsid.as_deref().filter(|value| nsids.insert(value.to_ascii_uppercase())) {
             w.empty("w:nsid", &[("w:val", nsid)]);
         }

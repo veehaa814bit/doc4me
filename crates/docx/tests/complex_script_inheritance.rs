@@ -133,3 +133,18 @@ fn tracked_formatting_keeps_independent_complex_script_values() {
         assert_eq!(overlaid.fmt_change, c.fmt_change);
     });
 }
+
+#[test]
+fn hebrew_typed_into_a_file_that_marks_its_hebrew_is_marked_too() {
+    use doc4me_doc::{CharProps, StoryRef};
+    let saved_rtl = |run: &str| {
+        let mut d = doc4me_docx::read(&package(run, "", "", "")).unwrap();
+        let path = d.para_paths(StoryRef::Body)[0].clone();
+        let end = d.para(StoryRef::Body, &path).unwrap().text.len();
+        d.para_mut(StoryRef::Body, &path).unwrap().insert_text(end, "עוד", &CharProps::default()).unwrap();
+        let back = doc4me_docx::read(&doc4me_docx::write(&d).unwrap()).unwrap();
+        paragraph(&back).runs.last().unwrap().props.rtl
+    };
+    assert_eq!(saved_rtl("<w:rtl/>"), Some(true));
+    assert_eq!(saved_rtl(""), None, "a file that leaves its Hebrew unmarked stays as it was");
+}

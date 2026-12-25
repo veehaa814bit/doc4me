@@ -23,7 +23,7 @@ use doc4me_doc::para::OBJ;
 use doc4me_doc::props::Rgb;
 use doc4me_doc::section::NumFormat;
 use doc4me_doc::styles::{Style, StyleKind, StyleSheet, TableStyleParts};
-use doc4me_doc::{Block, Blocks, Comment, Document, InlineObject, Paragraph, PartKind, Revision, RevisionKind, para_block};
+use doc4me_doc::{Block, Blocks, Comment, Document, InlineObject, Paragraph, PartKind, Revision, RevisionKind, StoryRef, para_block};
 
 use crate::DocxError;
 use crate::package::{ContentTypes, EMBEDDED_PARTS, EmbeddedManifest, MAX_VBA_RELATED, Package, Rels, VBA_PROJECT_PART, VBA_RELATED, rel_is, rt};
@@ -297,6 +297,7 @@ pub(crate) fn read_opened(pkg: &Package) -> Result<Document, DocxError> {
         keep_glued_ids(&mut r.doc, &r.glued);
     }
     let mut doc = r.doc;
+    doc.unmarked_rtl_from_file = has_unmarked_rtl(&doc);
     doc.halve_book_fold_sheets();
     doc.ensure_nonempty();
     // Show Repairs: what the package and its parts had to leave out.
@@ -379,6 +380,17 @@ impl Reader<'_> {
             }
         }
     }
+}
+
+/// Whether some run has right-to-left letters but doesn't say it is right-to-left.
+fn has_unmarked_rtl(doc: &Document) -> bool {
+    std::iter::once(StoryRef::Body).chain(doc.parts.keys().map(|id| StoryRef::Part(*id))).any(|story| {
+        doc.para_paths(story).iter().filter_map(|path| doc.para(story, path)).any(|p| {
+            !p.text.is_ascii()
+                && p.run_ranges()
+                    .any(|(range, props)| props.rtl.is_none() && p.text.get(range).is_some_and(|t| t.chars().any(doc4me_doc::bidi::is_rtl_script)))
+        })
+    })
 }
 
 /// Link the text boxes read as (id, seq, part) into chains (see [`Reader::txbx_links`]): each
@@ -1051,7 +1063,16 @@ impl Reader<'_> {
                 (matches!(value, "singleLevel" | "multilevel" | "hybridMultilevel") && value != default).then(|| value.to_string())
             });
             let template = a.child_val("w:tmpl").and_then(valid_hex);
-            abstracts.push(AbstractNum { id, name: a.child_val("w:name").map(str::to_string), nsid, multi_level_type, template, levels });
+            let restart_after_section_break = a.attr("w15:restartNumberingAfterBreak").is_some_and(|v| matches!(v, "1" | "true" | "on"));
+            abstracts.push(AbstractNum {
+                id,
+                name: a.child_val("w:name").map(str::to_string),
+                nsid,
+                multi_level_type,
+                template,
+                levels,
+                restart_after_section_break,
+            });
         }
         let mut nums = Vec::new();
         for n in root.children("w:num").take(10_000) {

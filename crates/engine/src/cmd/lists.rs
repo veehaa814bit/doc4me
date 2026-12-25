@@ -95,15 +95,8 @@ fn preset(s: &mut Session, v: &Value) -> CmdResult {
         if !pp.style.as_ref().is_some_and(|style| linked.contains(style)) {
             pp.style = linked.first().cloned();
         }
-        let level = pp
-            .style
-            .as_deref()
-            .and_then(|style| style.strip_prefix("Heading"))
-            .and_then(|n| n.parse::<u8>().ok())
-            .unwrap_or(1)
-            .saturating_sub(1)
-            .min(8);
-        pp.numbering = Some(NumRef { num, level });
+        // The number comes from the style, so every heading, and every one added later, has it.
+        pp.numbering = None;
         pp.indent_left = None;
         pp.indent_first = None;
         pp.indent_left_chars = None;
@@ -341,9 +334,9 @@ pub fn define_bullet(s: &mut Session, v: &Value) -> CmdResult {
     }
 
     let numbering = std::sync::Arc::make_mut(&mut s.doc.numbering);
-    let abstract_id = numbering.abstracts.iter().map(|a| a.id.saturating_add(1)).max().unwrap_or(0);
+    let abstract_id = numbering.next_abstract_id();
     numbering.abstracts.push(AbstractNum { id: abstract_id, name: None, levels, ..Default::default() });
-    let num_id = numbering.nums.iter().map(|n| n.id.saturating_add(1)).max().unwrap_or(1).max(1);
+    let num_id = numbering.next_num_id();
     numbering.nums.push(Num { id: num_id, abstract_id, ..Default::default() });
 
     super::para::fmt(s, &|props| {
@@ -416,9 +409,9 @@ fn define(s: &mut Session, v: &Value) -> CmdResult {
             for l in &mut levels {
                 l.format = super::format::auto_num_format(s, l.format);
             }
-            let aid = s.doc.numbering.abstracts.iter().map(|a| a.id.saturating_add(1)).max().unwrap_or(0);
+            let aid = s.doc.numbering.next_abstract_id();
             std::sync::Arc::make_mut(&mut s.doc.numbering).abstracts.push(AbstractNum { id: aid, name, levels, ..Default::default() });
-            let nid = s.doc.numbering.nums.iter().map(|n| n.id.saturating_add(1)).max().unwrap_or(1).max(1);
+            let nid = s.doc.numbering.next_num_id();
             std::sync::Arc::make_mut(&mut s.doc.numbering).nums.push(Num { id: nid, abstract_id: aid, ..Default::default() });
             nid
         }

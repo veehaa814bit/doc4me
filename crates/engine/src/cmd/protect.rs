@@ -13,8 +13,10 @@
 //! `review.protectSections`), which edit as usual; everything else stays as it is.
 
 use doc4me_doc::para::{InlineObject, OBJ};
-use doc4me_doc::props::CharProps;
-use doc4me_doc::{Document, PermRange, Pos, StoryRef};
+use std::collections::HashSet;
+
+use doc4me_doc::props::{CellProps, CharProps, RowProps, TableProps};
+use doc4me_doc::{Block, Blocks, Document, Path, PermRange, Pos, StoryRef};
 use serde_json::{Value, json};
 
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
@@ -198,7 +200,7 @@ fn add_exception(s: &mut Session) -> Result<(), CmdError> {
     if a == b || a.story != b.story {
         return Err(CmdError::Params("select the text that stays editable".into()));
     }
-    let id = s.doc.perm_ranges().iter().map(|r| r.id).max().map_or(0, |m| m.saturating_add(1));
+    let id = doc4me_doc::free_id(s.doc.perm_ranges().iter().map(|r| r.id), 0);
     let props = CharProps::default();
     // The end first: inserting it can't move the start.
     s.doc.insert_object(&b, InlineObject::PermEnd { id }, &props)?;
@@ -243,9 +245,35 @@ fn remove_exceptions(s: &mut Session, all: bool) -> Result<(), CmdError> {
     Ok(())
 }
 
-/// Commands always allowed in a protected document: protection itself, file commands, undo.
-fn always_allowed(id: &str) -> bool {
-    id == "review.restrict" || id.starts_with("file.") || id == "edit.undo" || id == "edit.redo"
+/// Commands always allowed in a protected document: protection itself, undo, and the file
+/// commands that don't change the open document. A `file.*` command that does change it is
+/// checked like any other, so the protection holds for it too: the privacy options and the
+/// properties are document settings, and the inspector removes content.
+fn always_allowed(id: &str, params: &Value) -> bool {
+    if id == "review.restrict" || id == "edit.undo" || id == "edit.redo" {
+        return true;
+    }
+    if !id.starts_with("file.") {
+        return false;
+    }
+    match id {
+        "file.privacyOptions" => false,
+        // Without anything to set it only reads them.
+        "file.properties" => params.as_object().is_none_or(|o| o.is_empty()),
+        // The inspector reads the document; its removals change it.
+        "file.inspect" => params.get("remove").and_then(Value::as_array).is_none_or(|a| a.is_empty()),
+        _ => true,
+    }
+}
+
+/// Refuse what the protection has to stop first, for commands that don't edit through
+/// [`check_before`]: the user name (it says who may edit a named exception and who revisions
+/// belong to) and restoring a version (it replaces the protected content, protection included).
+pub(crate) fn check_not_enforced(s: &Session, what: &str) -> Result<(), CmdError> {
+    if enforced(&s.doc) {
+        return Err(CmdError::Disabled(format!("stop protection before {what}")));
+    }
+    Ok(())
 }
 
 /// What a protected document lets command `id` do before it runs: `Err` refuses it; `Ok(true)`
@@ -253,26 +281,38 @@ fn always_allowed(id: &str) -> bool {
 /// [`outside_unchanged`]).
 pub(crate) fn check_before(s: &Session, id: &str, params: &Value) -> Result<bool, CmdError> {
     let Some(mode) = s.doc.settings.protection.as_deref() else { return Ok(false) };
-    // File commands are let through below, but two of them change the document: its properties,
-    // and the Document Inspector's removals (comments, revisions, hidden text, headers…). They
-    // aren't tracked, so under any protection mode they would change a protected document, or
-    // one that tracks changes with no revision to show for it (WordCraft #1327 follow-up,
-    // `f87ab00a`, `ec1b5393`). Reading the properties or inspecting without removing still works.
-    let changes = |key: Option<&str>| match key {
-        Some(k) => params.get(k).is_some_and(|v| v.as_array().is_none_or(|a| !a.is_empty())),
-        None => params.as_object().is_some_and(|o| !o.is_empty()),
-    };
-    match id {
-        "file.properties" if changes(None) => {
-            return Err(CmdError::Disabled(format!("{id}: stop protection before changing the document's properties")));
-        }
-        "file.inspect" if changes(Some("remove")) => {
-            return Err(CmdError::Disabled(format!("{id}: stop protection before removing content with the inspector")));
-        }
-        _ => {}
-    }
-    if always_allowed(id) {
+    if always_allowed(id, params) {
         return Ok(false);
+    }
+    // Document-wide state that isn't tracked: under tracked changes it would change the document
+    // with no revision to show for it, and under the other modes the document may not change.
+    let why = match id {
+        "file.properties" => Some("changing the document's properties"),
+        "file.privacyOptions" => Some("changing the privacy options"),
+        "file.inspect" => Some("removing content with the inspector"),
+        // A control's lock says what filling in the form may change.
+        "developer.properties" if params.get("lockEdit").is_some() || params.get("lockDelete").is_some() => {
+            Some("changing a content control's locks")
+        }
+        _ => None,
+    };
+    if let Some(why) = why {
+        return Err(CmdError::Disabled(format!("{id}: stop protection before {why}")));
+    }
+    // A document whose changes stay tracked: nobody settles them, or stops the tracking.
+    if mode == "trackedChanges"
+        && matches!(
+            id,
+            "review.accept"
+                | "review.reject"
+                | "review.acceptAndNext"
+                | "review.rejectAndNext"
+                | "review.acceptAll"
+                | "review.rejectAll"
+                | "review.trackChanges"
+        )
+    {
+        return Err(CmdError::Disabled(format!("{id}: changes to this document are tracked")));
     }
     if s.doc.settings.protect_formatting {
         check_formatting(s, id, params)?;
@@ -321,7 +361,7 @@ pub(crate) fn check_before(s: &Session, id: &str, params: &Value) -> Result<bool
 /// Formatting limited to a selection of styles: no direct formatting, and no locked style.
 fn check_formatting(s: &Session, id: &str, params: &Value) -> Result<(), CmdError> {
     let style = match id {
-        "para.style" | "format.charStyle" => p::str(params, "style"),
+        "para.style" | "format.charStyle" | "table.style" => p::str(params, "style"),
         "para.normal" => Some("Normal"),
         "para.heading1" => Some("Heading1"),
         "para.heading2" => Some("Heading2"),
@@ -339,18 +379,66 @@ fn check_formatting(s: &Session, id: &str, params: &Value) -> Result<(), CmdErro
         || id.starts_with("styles.modify")
         || id.starts_with("styles.update")
         || id.starts_with("styles.delete")
-        // Copies style definitions in from another file, locked flags included (WordCraft #3692).
-        || id == "styles.copyFrom";
+        // Direct formatting outside the prefixes: Paste Formatting, and table and cell formatting.
+        || matches!(
+            id,
+            "edit.pasteFormat"
+                | "layout.fitOnePage"
+                | "table.shading"
+                | "table.borders"
+                | "table.borderPainter"
+                | "table.paintBorder"
+                | "table.cellAlign"
+                | "table.cellMargins"
+                | "table.textDirection"
+                | "table.properties"
+                | "table.rowHeight"
+                | "table.newStyle"
+                | "table.modifyStyle"
+                | "table.deleteStyle"
+                | "tools.updateStyles"
+                // Copies style definitions in from another file, locked flags included.
+                | "styles.copyFrom"
+        )
+        // Attach Template updates the styles from it when asked.
+        || (id == "tools.attachTemplate" && p::bool(params, "update") == Some(true));
     if direct {
         return Err(CmdError::Disabled(format!("{id}: formatting is limited to the document's styles")));
     }
     Ok(())
 }
 
-/// Did a command leave everything outside the exceptions as it was? Compares the text, run
-/// formatting and paragraph formatting outside the ranges `author` may edit, in every story.
+/// Did a command leave everything outside the editable regions as it was? Compares the text, run
+/// formatting and paragraph formatting outside them in every story, the formatting of every table,
+/// row and cell holding any of it, and what reaches the whole document: page setup, the defaults
+/// and the existing styles (applying a style may add one), the settings and the metadata.
 pub(crate) fn outside_unchanged(before: &Document, after: &Document, author: &str) -> bool {
-    outside(before, author) == outside(after, author)
+    let (b, a) = (&before.styles, &after.styles);
+    before.last_section == after.last_section
+        && sections(before) == sections(after)
+        && b.default_chr == a.default_chr
+        && b.default_para == a.default_para
+        && b.styles.iter().all(|st| a.get(&st.id) == Some(st))
+        && before.settings == after.settings
+        && before.core == after.core
+        && before.custom_props == after.custom_props
+        // Something new may be added inside an editable region (a list, a citation).
+        && before.comments.iter().all(|(id, c)| after.comments.get(id).is_some_and(|x| x.resolved == c.resolved))
+        && before.numbering.abstracts.iter().all(|x| after.numbering.abstracts.contains(x))
+        && before.numbering.nums.iter().all(|x| after.numbering.nums.contains(x))
+        && before.sources.iter().all(|x| after.sources.contains(x))
+        && outside(before, author) == outside(after, author)
+}
+
+/// The section properties paragraphs end, in order (not of sections open for editing).
+fn sections(doc: &Document) -> Vec<&doc4me_doc::SectionProps> {
+    let open = open_sections(doc);
+    (0..doc.body.len()).filter(|i| open.get(*i) != Some(&true)).filter_map(|i| doc.body.get(i)?.as_para()?.section.as_deref()).collect()
+}
+
+/// Body blocks of the sections left unprotected while the document is protected for filling in forms.
+fn open_sections(doc: &Document) -> Vec<bool> {
+    if doc.settings.protection.as_deref() == Some("forms") { unprotected_blocks(doc) } else { Vec::new() }
 }
 
 /// One piece of protected content: text with its formatting, or a paragraph mark's formatting.
@@ -359,6 +447,11 @@ enum Piece {
     Text(String, CharProps),
     Object(Option<InlineObject>),
     Mark(Box<doc4me_doc::ParaProps>, CharProps),
+    /// Tables nested deeper than the paragraph walk reaches, compared as a whole.
+    Deep(Blocks),
+    Table(Box<TableProps>, Vec<f32>),
+    Row(Box<RowProps>),
+    Cell(Box<CellProps>),
     /// A form's field, whose value may change when the form is filled in: what it is, not what
     /// it holds.
     Field(String),
@@ -368,7 +461,7 @@ enum Piece {
 fn outside(doc: &Document, author: &str) -> Vec<Piece> {
     let editable: Vec<u32> = doc.perm_ranges().iter().filter(|r| editable_by(r, author)).map(|r| r.id).collect();
     let forms = doc.settings.protection.as_deref() == Some("forms");
-    let open_blocks = if forms { unprotected_blocks(doc) } else { Vec::new() };
+    let open_blocks = open_sections(doc);
     let mut out = Vec::new();
     let stories = std::iter::once(StoryRef::Body).chain(doc.parts.keys().map(|k| StoryRef::Part(*k)));
     for story in stories {
@@ -376,12 +469,23 @@ fn outside(doc: &Document, author: &str) -> Vec<Piece> {
         // Content controls being filled in (forms): their content may change. Tracked as a
         // permission range would be, under ids no range has.
         let mut controls = 0u32;
+        // Only markers that pair open and close one: after a stray start the text stays protected.
+        let paired: HashSet<(Path, usize)> = if forms {
+            doc.control_ranges(story).into_iter().flat_map(|r| [(r.start.path, r.start.off), (r.end.path, r.end.off)]).collect()
+        } else {
+            HashSet::new()
+        };
+        // The paragraphs with protected content, and every table, row and cell above them.
+        let mut protected: HashSet<Vec<u32>> = HashSet::new();
+        let mut holding: HashSet<Vec<u32>> = HashSet::new();
         for path in doc.para_paths(story) {
             // A section left unprotected for filling in forms may change throughout.
             if story == StoryRef::Body && path.0.first().is_some_and(|i| open_blocks.get(*i as usize) == Some(&true)) {
+                holding.extend((1..path.0.len()).filter_map(|n| path.0.get(..n)).map(<[u32]>::to_vec));
                 continue;
             }
             let Some(p) = doc.para(story, &path) else { continue };
+            let pieces = out.len();
             let mut k = 0;
             for (r, props) in p.run_ranges() {
                 let Some(text) = p.text.get(r.clone()) else { continue };
@@ -390,6 +494,7 @@ fn outside(doc: &Document, author: &str) -> Vec<Piece> {
                     if c == OBJ {
                         let obj = p.objects.get(k);
                         k += 1;
+                        let pairs = || paired.contains(&(path.clone(), r.start + i));
                         match obj {
                             Some(InlineObject::PermStart { id, .. }) if editable.contains(id) => {
                                 flush(&mut out, &mut piece, props, &open);
@@ -403,7 +508,7 @@ fn outside(doc: &Document, author: &str) -> Vec<Piece> {
                                 }
                                 continue;
                             }
-                            Some(InlineObject::ControlStart { control }) if forms && control.lock.can_edit() => {
+                            Some(InlineObject::ControlStart { control }) if forms && control.lock.can_edit() && pairs() => {
                                 flush(&mut out, &mut piece, props, &open);
                                 if open.is_empty() {
                                     out.push(Piece::Field(format!("control {:?} {:?} {}", control.tag, control.title, control.kind.name())));
@@ -412,7 +517,7 @@ fn outside(doc: &Document, author: &str) -> Vec<Piece> {
                                 open.push(u32::MAX - controls);
                                 continue;
                             }
-                            Some(InlineObject::ControlEnd) if forms && open.last() == Some(&(u32::MAX - controls)) && controls > 0 => {
+                            Some(InlineObject::ControlEnd) if controls > 0 && open.last() == Some(&(u32::MAX - controls)) && pairs() => {
                                 flush(&mut out, &mut piece, props, &open);
                                 open.pop();
                                 controls -= 1;
@@ -434,7 +539,6 @@ fn outside(doc: &Document, author: &str) -> Vec<Piece> {
                             flush(&mut out, &mut piece, props, &open);
                             out.push(Piece::Object(obj.cloned()));
                         }
-                        let _ = i;
                         continue;
                     }
                     if open.is_empty() {
@@ -446,9 +550,54 @@ fn outside(doc: &Document, author: &str) -> Vec<Piece> {
             if open.is_empty() {
                 out.push(Piece::Mark(Box::new(p.props.clone()), p.mark.clone()));
             }
+            let ancestors = (1..path.0.len()).filter_map(|n| path.0.get(..n));
+            if out.len() > pieces {
+                protected.extend(ancestors.clone().map(<[u32]>::to_vec));
+            }
+            holding.extend(ancestors.map(<[u32]>::to_vec));
+        }
+        if let Some(blocks) = doc.story(story) {
+            structure(blocks, &mut Vec::new(), &protected, &holding, &mut out, 0);
         }
     }
     out
+}
+
+/// The formatting of every table, row and cell in `blocks` that holds protected content (or no
+/// paragraph at all): an exception covering only some of it can't reformat the rest.
+fn structure(blocks: &Blocks, prefix: &mut Vec<u32>, protected: &HashSet<Vec<u32>>, holding: &HashSet<Vec<u32>>, out: &mut Vec<Piece>, depth: usize) {
+    // `Document::para_paths` stops at the same depth; deeper nesting can't hold an editable
+    // exception, so any change below it counts as a change to protected content.
+    if depth > 16 {
+        if !blocks.is_empty() {
+            out.push(Piece::Deep(blocks.clone()));
+        }
+        return;
+    }
+    let guarded = |at: &Vec<u32>| protected.contains(at) || !holding.contains(at);
+    for (i, b) in blocks.iter().enumerate() {
+        let Block::Table(t) = &**b else { continue };
+        prefix.push(u32::try_from(i).unwrap_or(u32::MAX));
+        if guarded(prefix) {
+            out.push(Piece::Table(Box::new(t.props.clone()), t.grid.clone()));
+        }
+        for (r, row) in t.rows.iter().enumerate() {
+            prefix.push(u32::try_from(r).unwrap_or(u32::MAX));
+            if guarded(prefix) {
+                out.push(Piece::Row(Box::new(row.props.clone())));
+            }
+            for (c, cell) in row.cells.iter().enumerate() {
+                prefix.push(u32::try_from(c).unwrap_or(u32::MAX));
+                if guarded(prefix) {
+                    out.push(Piece::Cell(Box::new(cell.props.clone())));
+                }
+                structure(&cell.blocks, prefix, protected, holding, out, depth + 1);
+                prefix.pop();
+            }
+            prefix.pop();
+        }
+        prefix.pop();
+    }
 }
 
 fn flush(out: &mut Vec<Piece>, piece: &mut String, props: &CharProps, open: &[u32]) {
@@ -464,9 +613,81 @@ pub(crate) fn protection_lifted(before: &Document, after: &Document) -> bool {
     b.protection.is_some() && (a.protection != b.protection || a.protect_formatting != b.protect_formatting || a.protect_hash != b.protect_hash)
 }
 
+/// Where typing at the caret `p` goes in a document that is read only or open to comments only: a
+/// caret right before the start of an exception this author may edit goes inside it, and one right
+/// after its end goes back inside it. The markers take no room, so the start of a line that an
+/// exception starts, and the end of a line that one ends, are those carets.
+pub(crate) fn typing_pos(s: &Session, p: &Pos) -> Pos {
+    if !matches!(s.doc.settings.protection.as_deref(), Some("readOnly" | "comments")) {
+        return p.clone();
+    }
+    let Some(para) = s.doc.para_at(p) else { return p.clone() };
+    if para.objects.is_empty() {
+        return p.clone();
+    }
+    let Some(before) = para.text.get(..p.off) else { return p.clone() };
+    let Some(after) = para.text.get(p.off..) else { return p.clone() };
+    if !before.ends_with(OBJ) && !after.starts_with(OBJ) {
+        return p.clone();
+    }
+    let editable: HashSet<u32> = s.doc.perm_ranges().iter().filter(|r| editable_by(r, &s.author)).map(|r| r.id).collect();
+    // Count the preceding objects once. Each adjacent marker can then use the matching
+    // object directly, forwards for starts and backwards for ends, even with short storage.
+    let index = before.chars().filter(|c| *c == OBJ).count();
+    let w = OBJ.len_utf8();
+    let mut off = p.off;
+    for (ch, object) in after.chars().zip(para.objects.iter().skip(index)) {
+        if ch != OBJ || !matches!(object, InlineObject::PermStart { id, .. } if editable.contains(id)) {
+            break;
+        }
+        off += w;
+    }
+    if off > p.off {
+        return Pos { off, ..p.clone() };
+    }
+    if let Some(objects) = para.objects.get(..index) {
+        for (ch, object) in before.chars().rev().zip(objects.iter().rev()) {
+            if ch != OBJ || !matches!(object, InlineObject::PermEnd { id } if editable.contains(id)) {
+                break;
+            }
+            off -= w;
+        }
+    }
+    Pos { off, ..p.clone() }
+}
+
+/// The ranges, in any story, that a document protected as read only, comments only or forms lets
+/// this author edit; `None` when the protection doesn't limit where edits may land. A command that
+/// searches the whole document keeps only its matches inside them.
+pub(crate) fn editable_ranges(s: &Session) -> Option<Vec<(Pos, Pos)>> {
+    let mode = s.doc.settings.protection.as_deref()?;
+    if matches!(mode, "readOnly" | "comments") {
+        return Some(s.doc.perm_ranges().into_iter().filter(|r| editable_by(r, &s.author)).map(|r| (r.start, r.end)).collect());
+    }
+    if mode != "forms" {
+        return None;
+    }
+    let stories = std::iter::once(StoryRef::Body).chain(s.doc.parts.keys().map(|k| StoryRef::Part(*k)));
+    let mut out: Vec<(Pos, Pos)> =
+        stories.flat_map(|story| s.doc.control_ranges(story)).filter(|r| r.control.lock.can_edit()).map(|r| (r.content_start(), r.end)).collect();
+    // Sections left unprotected edit as usual.
+    let open = unprotected_blocks(&s.doc);
+    for path in s.doc.para_paths(StoryRef::Body) {
+        if path.0.first().is_some_and(|i| open.get(*i as usize) == Some(&true)) {
+            let len = s.doc.para(StoryRef::Body, &path).map_or(0, doc4me_doc::Paragraph::len);
+            out.push((Pos { story: StoryRef::Body, path: path.clone(), off: 0 }, Pos { story: StoryRef::Body, path, off: len }));
+        }
+    }
+    out.sort();
+    Some(out)
+}
+
 /// The first position in an editable range after `from` (wrapping round), for Find Next Region
 /// I Can Edit; with it, the range's end.
 pub fn next_region(s: &Session, from: &Pos) -> Option<(Pos, Pos)> {
+    if let Some(ranges) = editable_ranges(s).filter(|_| s.doc.settings.protection.as_deref() == Some("forms")) {
+        return ranges.iter().find(|r| r.0 > *from).or_else(|| ranges.first()).cloned();
+    }
     let ranges: Vec<PermRange> = s.doc.perm_ranges().into_iter().filter(|r| editable_by(r, &s.author)).collect();
     let next = ranges.iter().find(|r| r.start > *from).or_else(|| ranges.first())?;
     Some((next.start.clone(), next.end.clone()))
@@ -629,3 +850,7 @@ mod tests {
         assert!(s.doc.settings.protection.is_none());
     }
 }
+
+#[cfg(test)]
+#[path = "../parity/protect.rs"]
+mod parity;

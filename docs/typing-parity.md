@@ -1,6 +1,6 @@
 # Typing parity with Word
 
-> **Last reviewed:** 2026-11-18 · **Last updated:** 2026-12-16 · **Change:** Backspace and Delete remove an adjacent section break with its paragraph mark; previous changes include Shift+Enter line height and Thai list AutoFormat. · **Target:** Microsoft Word (Microsoft 365) for Windows (measured until 2026-10-21 against Word for Mac 16.113.4; not re-measured on Windows yet)
+> **Last reviewed:** 2026-11-18 · **Last updated:** 2026-12-25 · **Change:** page breaks take their own paragraph, the word being typed gets no squiggle, and `crates/engine/src/parity/typing.rs` pins more keys; before that, Backspace and Delete remove an adjacent section break with its paragraph mark; previous changes include Shift+Enter line height and Thai list AutoFormat. · **Target:** Microsoft Word (Microsoft 365) for Windows (measured until 2026-10-21 against Word for Mac 16.113.4; not re-measured on Windows yet)
 
 What Word does when you type, observed black-box (same keystrokes typed into Word and
 Doc4Me, results read back paragraph by paragraph) and pinned by tests in
@@ -13,6 +13,12 @@ overall picture is in [`target-app-parity.md`](target-app-parity.md).
 Shift+Enter after text preserves the preceding text line’s height even when the break uses a larger font. The following text keeps its own size. Blank lines retain their break’s font height. This is pinned by `shift_enter_in_a_larger_font_keeps_the_previous_line_small` and layout tests for body paragraphs and table cells in compatibility modes 14/15. Evidence and corpus limits: [manual-break audit](readiness/manual-break-2026-11-18.md).
 
 Backspace immediately after a page or section break and Delete immediately before it remove the break; undo restores it. Section deletion is checked with change tracking off by `deleting_inserted_page_and_section_breaks`.
+
+Ctrl+Enter in the middle of a paragraph puts the page break in a paragraph of its own, as Word 2013 and later do. In a table cell, a header or a one-line content control the break stays in the paragraph. Pinned by `a_page_break_ends_its_paragraph_like_word` and `a_page_break_stays_in_a_table_cell_and_a_one_line_control`.
+
+## The word being typed
+
+A misspelled word gets its squiggle when the caret leaves it, not while it is typed. F7 still reports it. Pinned by `the_word_being_typed_is_not_marked_until_it_ends`. Left and Right skip text whose tracked deletion the view hides.
 
 ## Lists
 
@@ -172,6 +178,7 @@ The title bar's **AutoFormat** switch (Thai: รูปแบบอัตโน�
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-25 | major | AutoCorrect, smart quotes, automatic lists, borders, tabs and indents matched key by key; page breaks and the word being typed; `parity/typing.rs` |
 | 2026-12-16 | minor | Removing a section's paragraph mark also removes its section break; page and section deletion and undo have regression coverage. |
 | 2026-11-18 | minor | Shift+Enter with a larger pending font preserves the preceding text line’s height; empty lines retain break formatting. Command and body/table regressions added. |
 | 2026-11-16 | minor | AutoFormat on: lists pasted from elsewhere number in Thai digits; off, they keep their own format |

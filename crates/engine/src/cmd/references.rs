@@ -1,5 +1,6 @@
 //! References tab: table of contents, footnotes/endnotes, captions; field updates.
 
+use doc4me_doc::numbering::{Counters, LevelSuffix};
 use doc4me_doc::para::{InlineObject, NoteKind, OBJ};
 use doc4me_doc::props::{CharProps, TabAlign, TabLeader, TabStop};
 use doc4me_doc::section::NumFormat;
@@ -8,6 +9,13 @@ use serde_json::{Value, json};
 
 use super::{delete_selection, sel_result};
 use crate::{CmdError, CmdResult, CommandSpec, Selection, Session, p};
+
+mod fields;
+mod numbers;
+mod properties;
+
+pub use fields::{REFERENCE_NOT_FOUND, output_fields, refresh_date_fields, update_fields_in, update_seq};
+pub use properties::{bookmark_text, date_picture};
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
@@ -26,9 +34,7 @@ pub fn specs() -> Vec<CommandSpec> {
         .pure(),
         CommandSpec::new("references.removeToc", "Remove Table of Contents", "References › Table of Contents", |s, _| {
             if let Some((start, end)) = toc_range(s) {
-                for i in (start..=end).rev() {
-                    s.doc.remove_block(StoryRef::Body, &Path::top(i))?;
-                }
+                remove_toc(s, start, end)?;
                 s.clamp_selection();
             }
             sel_result(s)
@@ -145,44 +151,55 @@ impl FieldCode {
         self.switches.iter().any(|(k, _)| *k == c)
     }
 
+    /// A table of figures (`TOC \\c` or `TOC \\a`, ECMA-376 §17.16.5.68), not a table of contents.
+    pub fn is_table_of_figures(&self) -> bool {
+        self.name == "TOC" && (self.has('c') || self.has('a'))
+    }
+
     /// The argument of switch `c`, if the switch is there with one.
     pub fn arg(&self, c: char) -> Option<&str> {
         self.switches.iter().find(|(k, _)| *k == c).and_then(|(_, a)| a.as_deref())
     }
 }
 
-/// The words of a field instruction, each with whether it was quoted: quoted text stays whole
-/// (without the quotes; `\"` and `\\` inside it are a quote and a backslash).
+/// A field instruction's words, each with whether it was quoted (see [`FieldCode`]).
 pub fn field_words(instr: &str) -> Vec<(String, bool)> {
-    let mut words: Vec<(String, bool)> = Vec::new();
-    let mut chars = instr.chars().peekable();
-    while let Some(&c) = chars.peek() {
-        if c.is_whitespace() {
-            chars.next();
-        } else if c == '"' {
-            chars.next();
-            let mut w = String::new();
-            while let Some(c) = chars.next() {
+    field_words_with_offsets(instr).map(|word| (word.text, word.quoted)).collect()
+}
+
+pub(super) struct FieldWord {
+    pub(super) text: String,
+    pub(super) quoted: bool,
+    /// Byte offset of the word in the instruction, including the opening quote, if any.
+    pub(super) start: usize,
+}
+
+pub(super) fn field_words_with_offsets(instr: &str) -> impl Iterator<Item = FieldWord> + '_ {
+    let mut chars = instr.char_indices().peekable();
+    std::iter::from_fn(move || {
+        let (start, first) = chars.find(|(_, c)| !c.is_whitespace())?;
+        let quoted = first == '"';
+        let mut text = String::new();
+        if quoted {
+            while let Some((_, c)) = chars.next() {
                 match c {
                     '"' => break,
-                    '\\' if matches!(chars.peek(), Some('"' | '\\')) => w.extend(chars.next()),
-                    c => w.push(c),
+                    '\\' if chars.peek().is_some() => text.extend(chars.next().map(|(_, c)| c)),
+                    c => text.push(c),
                 }
             }
-            words.push((w, true));
         } else {
-            let mut w = String::new();
-            while let Some(&c) = chars.peek() {
-                if c.is_whitespace() || (c == '"' && !w.is_empty()) {
+            text.push(first);
+            while let Some(&(_, c)) = chars.peek() {
+                if c.is_whitespace() || c == '"' {
                     break;
                 }
-                w.push(c);
+                text.push(c);
                 chars.next();
             }
-            words.push((w, false));
         }
-    }
-    words
+        Some(FieldWord { text, quoted, start })
+    })
 }
 
 /// `s` as a quoted field-code argument: `"` and `\` escaped, as [`FieldCode::parse`] reads them.
@@ -312,11 +329,29 @@ fn toc_entries(s: &Session, f: &FieldCode) -> Vec<TocEntry> {
     let tc = f.has('f').then(|| f.arg('f').unwrap_or("").to_ascii_uppercase());
     let tc_levels = f.arg('l').and_then(level_range).unwrap_or((1, 9));
     let mut v = Vec::new();
+    // Every numbered paragraph advances the list counters, so an entry carries the number its
+    // heading shows (`1.1`), followed by the level's separator, as Word writes it.
+    let mut counters = Counters::default();
+    // The paragraph before ended a section: the lists that start over there do.
+    let mut section_ended = false;
     for path in s.doc.para_paths(StoryRef::Body) {
-        if path.depth() > 0 {
-            continue;
+        if std::mem::take(&mut section_ended) {
+            counters.section_break(&s.doc.numbering);
         }
         let Some(p) = s.doc.para(StoryRef::Body, &path) else { continue };
+        section_ended = p.section.is_some();
+        let number = p
+            .props
+            .numbering
+            .or_else(|| s.doc.styles.resolve_para(&p.props).numbering)
+            .filter(|n| n.num != 0)
+            .and_then(|n| counters.next_label(&s.doc.numbering, n.num, n.level))
+            .filter(|(label, def)| !label.is_empty() && !matches!(def.format, NumFormat::Bullet | NumFormat::None))
+            .map(|(label, def)| match def.suffix {
+                LevelSuffix::Tab => format!("{label}\t"),
+                LevelSuffix::Space => format!("{label} "),
+                LevelSuffix::Nothing => label,
+            });
         let style = p.props.style.as_deref().unwrap_or("Normal");
         if style.starts_with("TOC") {
             continue;
@@ -336,7 +371,8 @@ fn toc_entries(s: &Session, f: &FieldCode) -> Vec<TocEntry> {
         if let Some(l) = by_style.or(by_outline).or(if hidden { None } else { by_heading }) {
             let t = p.plain_text().replace(['\u{000C}', '\n', '\t'], " ").trim().to_string();
             if !t.is_empty() {
-                v.push(TocEntry { path: path.clone(), level: l - 1, text: t, lead });
+                let text = number.map_or_else(|| t.clone(), |n| format!("{n}{t}"));
+                v.push(TocEntry { path: path.clone(), level: l - 1, text, lead });
             }
         }
         if let Some(id) = &tc {
@@ -358,10 +394,11 @@ fn toc_entries(s: &Session, f: &FieldCode) -> Vec<TocEntry> {
     v
 }
 
-/// Body headings in document order for Insert › Link › Place in This Document.
+/// The headings of the body, in document order, as (body block, level 1–9, text, leading page
+/// breaks): what Insert › Link › Place in This Document lists.
 pub(crate) fn headings(s: &Session) -> Vec<(usize, u8, String, usize)> {
-    let field = FieldCode::parse(r#"TOC \o "1-9" \u"#);
-    toc_entries(s, &field).into_iter().map(|entry| (entry.path.last(), entry.level.saturating_add(1), entry.text, entry.lead)).collect()
+    let f = FieldCode::parse("TOC \\o \"1-9\" \\u");
+    toc_entries(s, &f).into_iter().filter(|e| e.path.depth() == 0).map(|e| (e.path.last(), e.level.saturating_add(1), e.text, e.lead)).collect()
 }
 
 /// The TOC block range in the body: the paragraph holding the TOC field and the TOC entries after
@@ -389,22 +426,42 @@ pub(crate) fn range_toc_to_field(s: &mut Session) -> Result<(), CmdError> {
     if toc_range(s).is_some() {
         return Ok(());
     }
-    let is_toc = |instr: &str| {
-        let field = FieldCode::parse(instr);
-        field.name == "TOC" && !field.has('c')
-    };
-    let Some(r) = s
-        .doc
-        .field_ranges(StoryRef::Body)
-        .into_iter()
-        .find(|r| r.depth == 0 && !r.locked && is_toc(&r.instr) && r.start.path.depth() == 0 && r.end.path.depth() == 0)
-    else {
+    let Some(r) = s.doc.field_ranges(StoryRef::Body).into_iter().find(|r| convertible_toc_range(s, r)) else {
         return Ok(());
     };
     let Some(after_end) = r.end.off.checked_add(OBJ.len_utf8()) else { return Ok(()) };
     let end = Pos { off: after_end, ..r.end.clone() };
     let props = s.doc.para_at(&r.start).map(|p| p.props_of_char(r.start.off).clone()).unwrap_or_default();
-    let at = s.doc.delete_range(&r.start, &end)?;
+    let mut at = s.doc.delete_range(&r.start, &end)?;
+    // A range that filled its own paragraphs right under a TOC heading (as Word and other writers
+    // lay it out) leaves an empty paragraph behind, which would show as a blank line above the
+    // entries. The field goes at the end of the heading instead, as `insert_toc` places it.
+    let i = at.path.last();
+    // Or one holding only the end of Word's TOC control, still styled as an entry: Update Table
+    // would delete it with the old entries anyway.
+    let leftover = |p: &Paragraph| {
+        p.is_empty()
+            || (p.objects.iter().all(|o| matches!(o, InlineObject::ControlEnd))
+                && p.text.chars().all(|c| c == OBJ)
+                && p.props.style.as_deref().is_some_and(|st| st.starts_with("TOC") && st != "TOCHeading"))
+    };
+    if at.path.depth() == 0
+        && i > 0
+        && s.doc.para_at(&at).is_some_and(leftover)
+        // The paragraph before may also be the empty one the writer leaves where the engine's TOC
+        // field was (the field is saved opening in the first entry), so the next save and update
+        // doesn't add a blank line each time. A blank line the user typed right above a
+        // range TOC is reused the same way, so deleting it later deletes the TOC field. So is one
+        // ending the section before, as above entries in columns.
+        && s.doc.body.get(i - 1).and_then(|b| b.as_para()).is_some_and(|p| {
+            p.props.style.as_deref() == Some("TOCHeading") || (p.is_empty() && p.objects.is_empty())
+        })
+    {
+        s.doc.remove_block(StoryRef::Body, &at.path)?;
+        let heading = Path::top(i - 1);
+        let len = s.doc.para(StoryRef::Body, &heading).map_or(0, |p| p.len());
+        at = Pos { story: StoryRef::Body, path: heading, off: len };
+    }
     let field = InlineObject::Field { instr: r.instr.trim().to_string(), result: String::new(), locked: false, code: false, form: None };
     let after = s.doc.insert_object(&at, field, &props)?;
     if s.doc.para_at(&after).is_some_and(|p| after.off < p.len()) {
@@ -419,13 +476,16 @@ pub(crate) fn toc_field(p: &Paragraph) -> Option<String> {
     p.objects.iter().find_map(|o| match o {
         InlineObject::Field { instr, .. } => {
             let f = FieldCode::parse(instr);
-            (f.name == "TOC" && !f.has('c')).then(|| instr.clone())
+            (f.name == "TOC" && !f.is_table_of_figures()).then(|| instr.clone())
         }
         _ => None,
     })
 }
 
 pub(crate) fn insert_toc(s: &mut Session, v: &Value) -> CmdResult {
+    let report = report_label(v);
+    let title = checked_title(v)?.unwrap_or(if report.is_some() { "สารบัญ" } else { "Contents" }).to_string();
+    let tabs = cached_toc_tabs(s);
     range_toc_to_field(s)?;
     let replace = v.as_object().is_some_and(|m| !m.is_empty());
     // Replacing a table puts the new one where the old one was, in place of an empty paragraph.
@@ -433,13 +493,19 @@ pub(crate) fn insert_toc(s: &mut Session, v: &Value) -> CmdResult {
     let at = match toc_range(s) {
         // `{}` updates the table there; settings replace it where it is.
         Some(_) if !replace => {
-            update_toc(s)?;
+            regenerate_toc(s, None, None, &tabs)?;
+            return sel_result(s);
+        }
+        // Word's table with its title above a section break (entries in columns): replacing it
+        // keeps that layout. The title stays above the break (retitled when a title is given), the
+        // field takes the new settings, and the new entries follow in their columns.
+        Some((start, _)) if report.is_none() && title_above_break(s, start).is_some() => {
+            replace_toc_above_break(s, v, start, &tabs)?;
+            caret_after_toc(s)?;
             return sel_result(s);
         }
         Some((start, end)) => {
-            for i in (start..=end).rev() {
-                s.doc.remove_block(StoryRef::Body, &Path::top(i))?;
-            }
+            let start = remove_toc(s, start, end)?;
             s.doc.insert_block(StoryRef::Body, &Path::top(start), Block::Para(Paragraph::new()))?;
             placeholder = true;
             s.sel = Selection::caret(Pos { story: StoryRef::Body, path: Path::top(start), off: 0 });
@@ -447,12 +513,11 @@ pub(crate) fn insert_toc(s: &mut Session, v: &Value) -> CmdResult {
         }
         None => delete_selection(s)?,
     };
-    let report = report_label(v);
-    let title = p::str(v, "title").unwrap_or(if report.is_some() { "สารบัญ" } else { "Contents" }).to_string();
     if at.story != StoryRef::Body || at.path.depth() > 0 {
         return Err(CmdError::Failed("a table of contents goes in the main text".into()));
     }
     // Title paragraph carrying the TOC field marker.
+    super::para::ensure_builtin_style(s, "TOCHeading");
     let mut head = if report.is_some() {
         let (para, chr) = super::continued::heading_look(s);
         let mut h = Paragraph::with_text(&title, chr.clone());
@@ -472,6 +537,8 @@ pub(crate) fn insert_toc(s: &mut Session, v: &Value) -> CmdResult {
             s.doc.remove_block(StoryRef::Body, &at.path)?;
         }
         at.path.last()
+    } else if at.off == 0 {
+        at.path.last()
     } else {
         s.doc.split_paragraph(&at)?.path.last()
     };
@@ -480,8 +547,8 @@ pub(crate) fn insert_toc(s: &mut Session, v: &Value) -> CmdResult {
     if report.is_some() {
         report_toc_styles(s);
     }
-    regenerate_toc(s, Some(leader), Some(report))?;
-    s.clamp_selection();
+    regenerate_toc(s, Some(leader), Some(report), &tabs)?;
+    caret_after_toc(s)?;
     sel_result(s)
 }
 
@@ -507,8 +574,204 @@ fn report_toc_styles(s: &mut Session) {
 /// A hidden `_Toc` bookmark around the heading at body block `i` (after its leading page breaks),
 /// reusing one already there; its name.
 pub(crate) fn toc_bookmark(s: &mut Session, i: usize, lead: usize) -> Result<String, CmdError> {
+    bookmark_heading(s, &Path::top(i), lead)
+}
+
+fn checked_title(v: &Value) -> Result<Option<&str>, CmdError> {
+    let Some(title) = p::str(v, "title") else { return Ok(None) };
+    if title.chars().count() > MAX_TOC_TITLE {
+        return Err(CmdError::Params(format!("`title` is longer than {MAX_TOC_TITLE} characters")));
+    }
+    Ok(Some(title))
+}
+
+/// The TOC title Word's table keeps above a section break: the TOC field's paragraph at
+/// `start` holds nothing but the field (Word's blank paragraph ending the title's one-column
+/// section, which the field moves into), and a TOC Heading paragraph of its own sits just above
+/// it. The title's block.
+fn title_above_break(s: &Session, start: usize) -> Option<usize> {
+    let field = s.doc.body.get(start)?.as_para()?;
+    let blank = field.text.chars().all(|c| c == OBJ)
+        && field.objects.iter().all(|o| match o {
+            InlineObject::Field { instr, .. } => {
+                let f = FieldCode::parse(instr);
+                f.name == "TOC" && !f.is_table_of_figures()
+            }
+            InlineObject::BookmarkStart { .. } | InlineObject::BookmarkEnd { .. } | InlineObject::ControlEnd => true,
+            _ => false,
+        });
+    if field.section.is_none() || !blank {
+        return None;
+    }
+    let i = start.checked_sub(1)?;
+    let title = s.doc.body.get(i)?.as_para()?;
+    (title.props.style.as_deref() == Some("TOCHeading") && title.section.is_none() && toc_field(title).is_none()).then_some(i)
+}
+
+/// Removes the TOC blocks `start..=end` and returns where the TOC was. A field paragraph that ends
+/// a section stays, emptied, so its section break isn't lost. A heading paragraph of its
+/// own just above the field's paragraph (Word's tables start the field after their heading) goes
+/// with the table. When that heading is above a section break that the field's otherwise blank
+/// paragraph ends (Word's table over entries in columns), the blank paragraph and its break go
+/// too, as Word's Remove Table of Contents takes everything in its control: the text
+/// before then belongs to the section after.
+fn remove_toc(s: &mut Session, start: usize, end: usize) -> Result<usize, CmdError> {
+    for i in (start + 1..=end).rev() {
+        s.doc.remove_block(StoryRef::Body, &Path::top(i))?;
+    }
+    if let Some(title) = title_above_break(s, start) {
+        s.doc.remove_block(StoryRef::Body, &Path::top(start))?;
+        s.doc.remove_block(StoryRef::Body, &Path::top(title))?;
+        return Ok(title);
+    }
+    let at = match s.doc.para_mut(StoryRef::Body, &Path::top(start)) {
+        Ok(p) if p.section.is_some() => {
+            *p = Paragraph { section: p.section.take(), ..Paragraph::new() };
+            start + 1
+        }
+        _ => {
+            s.doc.remove_block(StoryRef::Body, &Path::top(start))?;
+            start
+        }
+    };
+    let titled = start
+        .checked_sub(1)
+        .and_then(|i| s.doc.body.get(i))
+        .and_then(|b| b.as_para())
+        .is_some_and(|p| p.props.style.as_deref() == Some("TOCHeading") && p.section.is_none() && toc_field(p).is_none());
+    if titled {
+        s.doc.remove_block(StoryRef::Body, &Path::top(start - 1))?;
+        return Ok(at - 1);
+    }
+    Ok(at)
+}
+
+/// The caret is in the table of contents (its heading or an entry), where Word's context menu
+/// offers Update Field for the whole table.
+pub fn caret_in_toc(s: &Session) -> bool {
+    let at = &s.sel.focus;
+    if at.story != StoryRef::Body || at.path.depth() != 0 {
+        return false;
+    }
+    if toc_range(s).is_some_and(|(start, end)| (start..=end).contains(&at.path.last())) {
+        return true;
+    }
+    // A saved or imported TOC is a range field spanning its entries until Update Table turns it
+    // into the engine's TOC (#2182, a save and reopen; not the flow in the report). Only the
+    // range Update Table would convert counts, so the menu never refreshes a different TOC.
+    s.doc.field_ranges(StoryRef::Body).into_iter().find(|r| convertible_toc_range(s, r)).is_some_and(|r| {
+        // The caret at the field's own marker (offset 0 of the first entry) and at the end of
+        // the last entry belong to the range as well.
+        (r.start.path.last()..=r.end.path.last()).contains(&at.path.last())
+    })
+}
+
+/// The range field `range_toc_to_field` converts: an unlocked, top-level TOC (not a table of
+/// figures) when the body has no engine TOC yet.
+fn convertible_toc_range(s: &Session, r: &doc4me_doc::FieldRange) -> bool {
+    let field = FieldCode::parse(&r.instr);
+    toc_range(s).is_none()
+        && field.name == "TOC"
+        && !field.is_table_of_figures()
+        && r.depth == 0
+        && !r.locked
+        && r.start.path.depth() == 0
+        && r.end.path.depth() == 0
+}
+
+/// The first cached number-separator tab formatting at each TOC level.
+fn cached_toc_tabs(s: &Session) -> Vec<(String, Vec<TabStop>)> {
+    let span = toc_range(s).map(|(start, end)| (start.saturating_add(1), end)).or_else(|| {
+        s.doc.field_ranges(StoryRef::Body).into_iter().find_map(|r| {
+            let f = FieldCode::parse(&r.instr);
+            (r.depth == 0 && !r.locked && r.start.path.depth() == 0 && r.end.path.depth() == 0 && f.name == "TOC" && !f.is_table_of_figures())
+                .then_some((r.start.path.last(), r.end.path.last()))
+        })
+    });
+    let Some(blocks) = span.and_then(|(start, end)| s.doc.body.get(start..=end)) else { return Vec::new() };
+    let mut tabs: Vec<(String, Vec<TabStop>)> = Vec::new();
+    for p in blocks.iter().filter_map(|b| b.as_para()) {
+        let Some(style) = &p.props.style else { continue };
+        let Some(direct) = &p.props.tabs else { continue };
+        if !direct.iter().any(|t| matches!(t.align, TabAlign::Left | TabAlign::Center | TabAlign::Decimal)) {
+            continue;
+        }
+        if !style.starts_with("TOC") || style == "TOCHeading" || tabs.iter().any(|(id, _)| id == style) {
+            continue;
+        }
+        tabs.push((style.clone(), direct.clone()));
+    }
+    tabs
+}
+
+/// Like Word, the caret lands in the paragraph right after the table, ready to keep typing — not
+/// inside the table's own title or entries, where typing (or Enter) would corrupt them. When a
+/// table (or nothing) follows, or another generated list's title/field paragraph starts there, a
+/// paragraph is added first, and the entries are rebuilt so their page numbers count it.
+fn caret_after_toc(s: &mut Session) -> Result<(), CmdError> {
+    if let Some((_, end)) = toc_range(s) {
+        let after = end + 1;
+        let next = s.doc.body.get(after);
+        let starts_list = next.and_then(|b| b.as_para()).is_some_and(crate::cmd::citations::starts_generated_list);
+        if starts_list || !next.is_some_and(|b| b.as_para().is_some()) {
+            s.doc.insert_block(StoryRef::Body, &Path::top(after), Block::Para(Paragraph::new()))?;
+            // Rebuilt as they now are (their leader and tabs), only the page numbers can change.
+            let tabs = cached_toc_tabs(s);
+            regenerate_toc(s, None, None, &tabs)?;
+        }
+        if let Some((_, end)) = toc_range(s) {
+            // Past the markers the paragraph starts with (a heading's `_Toc` bookmark, which its
+            // entry links to): Delete there takes the first character, not the bookmark.
+            let off = s.doc.body.get(end + 1).and_then(|b| b.as_para()).map_or(0, |p| {
+                let mut off = 0;
+                for (at, o) in p.objects_with_offsets() {
+                    if at != off || !o.is_marker() {
+                        break;
+                    }
+                    off += OBJ.len_utf8();
+                }
+                off
+            });
+            s.sel = Selection::caret(Pos { story: StoryRef::Body, path: Path::top(end + 1), off });
+        }
+    }
+    s.clamp_selection();
+    Ok(())
+}
+
+/// Replaces a TOC whose title sits above the section break its field's paragraph ends
+/// (`title_above_break`): the field takes `v`'s settings, the title `v`'s `title` if one is given
+/// (otherwise it is kept, as Word's Insert Table of Contents keeps it), and the entries are rebuilt.
+fn replace_toc_above_break(s: &mut Session, v: &Value, start: usize, tabs: &[(String, Vec<TabStop>)]) -> Result<(), CmdError> {
+    let new_title = checked_title(v)?;
+    let instr = toc_instr(v);
+    let field = s.doc.para_mut(StoryRef::Body, &Path::top(start))?;
+    for o in &mut field.objects {
+        if let InlineObject::Field { instr: old, result, .. } = o {
+            let f = FieldCode::parse(old);
+            if f.name == "TOC" && !f.is_table_of_figures() {
+                old.clone_from(&instr);
+                result.clear();
+            }
+        }
+    }
+    field.touch();
+    if let (Some(title), Some(i)) = (new_title, start.checked_sub(1)) {
+        let old = s.doc.para_mut(StoryRef::Body, &Path::top(i))?;
+        let mut head = Paragraph::with_text(title, old.props_of_char(0).clone());
+        head.props = old.props.clone();
+        head.mark = old.mark.clone();
+        *old = head;
+    }
+    let leader = leader(p::str(v, "tabLeader").unwrap_or("dot"));
+    regenerate_toc(s, Some(leader), None, tabs)?;
+    s.clamp_selection();
+    Ok(())
+}
+
+fn bookmark_heading(s: &mut Session, path: &Path, lead: usize) -> Result<String, CmdError> {
     const MARK: usize = doc4me_doc::para::OBJ.len_utf8();
-    let para = s.doc.para(StoryRef::Body, &Path::top(i)).ok_or_else(|| CmdError::Failed("heading is gone".into()))?;
+    let para = s.doc.para(StoryRef::Body, path).ok_or_else(|| CmdError::Failed("heading is gone".into()))?;
     if let Some(InlineObject::BookmarkStart { name }) = para.object_at(lead)
         && name.starts_with("_Toc")
     {
@@ -519,12 +782,12 @@ pub(crate) fn toc_bookmark(s: &mut Session, i: usize, lead: usize) -> Result<Str
     let name = format!("_Toc{next:09}");
     let end = para.len();
     let props = CharProps::default();
-    let pos = |off| Pos { story: StoryRef::Body, path: Path::top(i), off };
+    let pos = |off| Pos { story: StoryRef::Body, path: path.clone(), off };
     s.doc.insert_object(&pos(end), InlineObject::BookmarkEnd { name: name.clone() }, &props)?;
     s.doc.insert_object(&pos(lead), InlineObject::BookmarkStart { name: name.clone() }, &props)?;
     // The caret in that paragraph stays on the same text.
     let shift = |p: &mut Pos| {
-        if p.story == StoryRef::Body && p.path == Path::top(i) {
+        if p.story == StoryRef::Body && &p.path == path {
             if p.off > end {
                 p.off = p.off.saturating_add(2 * MARK);
             } else if p.off >= lead && p.off > 0 {
@@ -537,14 +800,58 @@ pub(crate) fn toc_bookmark(s: &mut Session, i: usize, lead: usize) -> Result<Str
     Ok(name)
 }
 
+/// The tab stops of a numbered entry (`1.1<tab>Title`) whose number's tab has no stop to go to
+/// before the page-number stop at `limit`, neither in `direct` (the cached entry's stops) nor in
+/// its style, nor a hanging indent past the number: `direct` and a left stop 11 pt past the
+/// number. Without one the title goes to the page-number stop and the page number wraps. The 11 pt is
+/// measured from a Word-written TOC (a bench fixture): its 50 numbered level-2 entries have a
+/// left stop at indent + number width + 220 twips, one per number width ("4.1" and "4.10" each
+/// get their own), with the number in 10 pt Arial, so the gap is not an em of the number's font.
+fn number_tab(s: &Session, props: &doc4me_doc::ParaProps, direct: &[TabStop], text: &str, limit: f32) -> Option<Vec<TabStop>> {
+    // Resolved with `direct`, as layout resolves the entry: a direct stop (a Clear too) replaces
+    // the style's stop at its place, and Clear stops are gone.
+    let para = doc4me_doc::ParaProps { style: props.style.clone(), tabs: Some(direct.to_vec()), ..Default::default() };
+    let style = s.doc.styles.resolve_para(&para);
+    let number = text.split('\t').next()?;
+    let c = s.doc.styles.resolve_char(props.style.as_deref(), &CharProps::default());
+    let face = doc4me_fonts::word::resolve(&c.font, c.bold, c.italic).face;
+    // As layout measures it: kerned only when the run's kerning covers its size, advances at the
+    // character scale, plus the character spacing after every character.
+    let kern_off = [doc4me_fonts::feature_value(b"kern", 0)];
+    let features = if c.kerned() { &[][..] } else { &kern_off[..] };
+    let k = c.size / face.upem.max(1.0) as f32 * c.scale / 100.0;
+    let advances: f32 = doc4me_fonts::shape(&face, number, features, |c| c).iter().map(|g| g.x_advance as f32 * k).sum();
+    let spacing = c.spacing * doc4me_doc::cluster::cluster_starts(number).len() as f32;
+    let end = style.indent_left + style.indent_first + advances + spacing;
+    let usable = |t: &TabStop| matches!(t.align, TabAlign::Left | TabAlign::Center | TabAlign::Decimal) && t.pos > end && t.pos < limit;
+    // A hanging indent's implicit stop serves while the number ends before it.
+    let hanging = (style.indent_first < 0.0).then_some(TabStop { pos: style.indent_left, align: TabAlign::Left, leader: TabLeader::None });
+    if style.tabs.iter().chain(&hanging).any(usable) {
+        return None;
+    }
+    let mut tabs = direct.to_vec();
+    tabs.push(TabStop { pos: end + 11.0, align: TabAlign::Left, leader: TabLeader::None });
+    Some(tabs)
+}
+
+/// A table-of-contents title is a heading, not document body: longer titles are rejected
+/// instead of laying out megabytes of text.
+const MAX_TOC_TITLE: usize = 1024;
+
 /// Regenerate the TOC entries with page numbers (two layout passes: entries change pagination).
 pub fn update_toc(s: &mut Session) -> Result<(), CmdError> {
-    regenerate_toc(s, None, None)
+    let tabs = cached_toc_tabs(s);
+    regenerate_toc(s, None, None, &tabs)
 }
 
 /// Rebuild the entries the TOC field's switches ask for. The tab leader is `leader`, or the one
 /// the entries had (Word keeps it in the entries' tab stops, not in the field).
-fn regenerate_toc(s: &mut Session, leader: Option<TabLeader>, report: Option<Option<String>>) -> Result<(), CmdError> {
+fn regenerate_toc(
+    s: &mut Session,
+    leader: Option<TabLeader>,
+    report: Option<Option<String>>,
+    tabs: &[(String, Vec<TabStop>)],
+) -> Result<(), CmdError> {
     use super::continued;
     range_toc_to_field(s)?;
     let Some((start, end)) = toc_range(s) else { return Ok(()) };
@@ -554,7 +861,7 @@ fn regenerate_toc(s: &mut Session, leader: Option<TabLeader>, report: Option<Opt
         for o in &mut p.objects {
             if let InlineObject::Field { instr, result, .. } = o {
                 let f = FieldCode::parse(instr);
-                if f.name == "TOC" && !f.has('c') {
+                if f.name == "TOC" && !f.is_table_of_figures() {
                     result.clear();
                 }
             }
@@ -569,27 +876,34 @@ fn regenerate_toc(s: &mut Session, leader: Option<TabLeader>, report: Option<Opt
             .take(end + 1)
             .skip(start + 1)
             .filter_map(|b| b.as_para())
-            .find(|p| !continued::is_part(p, continued::TOC))
-            .and_then(|p| p.props.tabs.as_ref()?.last().map(|t| t.leader))
+            .filter(|p| !continued::is_part(p, continued::TOC))
+            .find_map(|p| p.props.tabs.as_ref()?.iter().rev().find(|t| matches!(t.align, TabAlign::Right)).map(|t| t.leader))
             .unwrap_or(TabLeader::Dot)
     });
     for i in (start + 1..=end).rev() {
         s.doc.remove_block(StoryRef::Body, &Path::top(i))?;
     }
-    let section = s.doc.section_index_of(start);
-    let width = s.doc.sections().get(section).map_or_else(|| super::page::sect(s).text_width(), |(_, x)| x.text_width());
+    // The column width of the TOC's own section, not the caret's: in columns, the first column's;
+    // after a field paragraph ending a section, the next section's.
+    let after_break = s.doc.body.get(start).and_then(|b| b.as_para()).is_some_and(|p| p.section.is_some());
+    let section = s.doc.section_index_of(start + usize::from(after_break));
+    let column = |x: &doc4me_doc::SectionProps| x.column_boxes().first().map_or(x.text_width(), |(_, w)| *w);
+    let width = s.doc.sections().get(section).map_or_else(|| column(&super::page::sect(s)), |(_, x)| column(x));
     let mut entries = toc_entries(s, &f);
     if report.is_some() {
         for e in &mut entries {
             e.text = e.text.replacen('\t', " ", 1);
         }
     }
+    for level in entries.iter().map(|e| e.level + 1).collect::<std::collections::BTreeSet<_>>() {
+        super::para::ensure_builtin_style(s, &format!("TOC{level}"));
+    }
     let links: Vec<Option<String>> = if f.has('h') {
         let mut v = Vec::new();
         for e in &entries {
             // TC fields link to their paragraph's start.
             let lead = s.doc.para(StoryRef::Body, &e.path).map_or(0, |p| p.text.bytes().take_while(|b| *b == 0x0C).count());
-            v.push(Some(format!("#{}", toc_bookmark(s, e.path.last(), lead)?)));
+            v.push(Some(format!("#{}", bookmark_heading(s, &e.path, lead)?)));
         }
         v
     } else {
@@ -615,7 +929,12 @@ fn regenerate_toc(s: &mut Session, leader: Option<TabLeader>, report: Option<Opt
                 .collect()
         };
         for (k, e) in entries.iter().enumerate() {
-            let target = Path::top(e.path.last() + if e.path.last() > start { added } else { 0 });
+            let mut target = e.path.clone();
+            if let Some(top) = target.0.first_mut()
+                && (*top as usize) > start
+            {
+                *top = top.saturating_add(u32::try_from(added).unwrap_or(u32::MAX));
+            }
             let page = page_label_or_first(&l, &formats, &Pos { story: StoryRef::Body, path: target, off: e.lead }).1;
             let show_page = no_pages.is_none_or(|(a, b)| !(a..=b).contains(&(e.level + 1)));
             let link = links.get(k).cloned().flatten();
@@ -631,6 +950,10 @@ fn regenerate_toc(s: &mut Session, leader: Option<TabLeader>, report: Option<Opt
                 para.insert_object(para.len(), InlineObject::Field { instr, result: page.clone(), locked: false, code: false, form: None }, &props)?;
             }
             para.mark = CharProps::default();
+            if e.text.contains('\t') {
+                let cached = tabs.iter().find(|(style, _)| Some(style) == para.props.style.as_ref()).map(|(_, tabs)| tabs.clone());
+                para.props.tabs = number_tab(s, &para.props, cached.as_deref().unwrap_or_default(), &e.text, width - 0.5).or(cached);
+            }
             if show_page && sep.contains('\t') {
                 para.props.tabs = Some(entry_tabs(s, &para.props, &e.text, TabStop { pos: width - 0.5, align: TabAlign::Right, leader }));
             }
@@ -654,10 +977,16 @@ fn regenerate_toc(s: &mut Session, leader: Option<TabLeader>, report: Option<Opt
     Ok(())
 }
 
-fn entry_tabs(s: &Session, props: &ParaProps, text: &str, right: TabStop) -> Vec<TabStop> {
-    let mut tabs = Vec::new();
+/// The tab stops of a TOC entry: the right-aligned stop for its page number, and, when the
+/// entry text itself has no tab, Clear stops for the left, centre and decimal stops its style
+/// sets before that. Those stops are for a number set off by a tab (`1.1<tab>Title`); with the
+/// number set off by a space, or no number, a short entry's page tab would stop at one of them
+/// (without the leader), and so would the tab on the last line of an entry that wraps.
+fn entry_tabs(s: &Session, props: &doc4me_doc::ParaProps, text: &str, right: TabStop) -> Vec<TabStop> {
+    let mut tabs = props.tabs.clone().unwrap_or_default();
+    tabs.retain(|t| t.pos < right.pos - 0.5 && !matches!(t.align, TabAlign::Right | TabAlign::Bar));
     if !text.contains('\t') {
-        let style = s.doc.styles.resolve_para(&ParaProps { style: props.style.clone(), ..Default::default() });
+        let style = s.doc.styles.resolve_para(&doc4me_doc::ParaProps { style: props.style.clone(), ..Default::default() });
         for t in style.tabs {
             if t.pos < right.pos - 0.5 && !matches!(t.align, TabAlign::Right | TabAlign::Bar) {
                 tabs.push(TabStop { pos: t.pos, align: TabAlign::Clear, leader: TabLeader::None });
@@ -906,13 +1235,127 @@ pub(crate) fn auto_caption(s: &mut Session, object: &str) -> Result<(), CmdError
     Ok(())
 }
 
+/// Insert a caption paragraph below (or above) the caret's paragraph, table or object: the label,
+/// a chapter number (`STYLEREF n \s` and a separator) and a `SEQ label \* format \s n` number
+/// (ECMA-376 §17.16.5.56, §17.16.5.59).
 fn caption(s: &mut Session, v: &Value) -> CmdResult {
+    let placement = caption_placement(s, v);
+    let text = p::str(v, "text").unwrap_or("");
+    crate::cmd::para::ensure_builtin_style(s, "Caption");
+    let (story, at) = insert_caption(&mut s.doc, &placement, caption_paragraph(v, text)?)?;
+    update_seq(s)?;
+    let off = s.doc.para(story, &at).map_or(0, |p| p.len());
+    s.sel = Selection::caret(Pos { story, path: at, off });
+    sel_result(s)
+}
+
+/// Number a prospective caption at its insertion site without changing the document or selection.
+pub fn caption_preview(s: &Session, v: &Value) -> Result<String, CmdError> {
+    let placement = caption_placement(s, v);
+    let mut doc = s.doc.clone();
+    let (story, at) = insert_caption(&mut doc, &placement, caption_paragraph(v, "")?)?;
+    fields::update_seq_in(&mut doc)?;
+    Ok(doc.para(story, &at).map_or_else(String::new, Paragraph::plain_text))
+}
+
+fn insert_caption(doc: &mut doc4me_doc::Document, placement: &CaptionPlacement, mut caption: Paragraph) -> Result<(StoryRef, Path), CmdError> {
+    match placement {
+        CaptionPlacement::Block { story, at } => {
+            doc.insert_block(*story, at, Block::Para(caption))?;
+            Ok((*story, at.clone()))
+        }
+        CaptionPlacement::InlinePictureAtStart { story, paragraph, above: true, .. } => {
+            caption.props.keep_next = Some(true);
+            doc.insert_block(*story, paragraph, Block::Para(caption))?;
+            Ok((*story, paragraph.clone()))
+        }
+        CaptionPlacement::InlinePictureAtStart { story, paragraph, split_after, above: false } => {
+            let has_tail = doc.para(*story, paragraph).is_some_and(|p| p.len() > *split_after);
+            // The tail continues this paragraph, so do not repeat its break before the picture.
+            // Resolve first to cover a break inherited from the paragraph's style too.
+            let tail_needs_page_break_override =
+                has_tail && doc.para(*story, paragraph).is_some_and(|p| doc.styles.resolve_para(&p.props).page_break_before);
+            // Likewise the tail is not a new list item: the split copies the numbering, which
+            // would renumber every later item of the list.
+            let tail_needs_numbering_override = has_tail
+                && doc
+                    .para(*story, paragraph)
+                    .is_some_and(|p| p.props.numbering.or_else(|| doc.styles.resolve_para(&p.props).numbering).is_some_and(|n| n.num != 0));
+            let at = if has_tail {
+                doc.split_paragraph(&Pos { story: *story, path: paragraph.clone(), off: *split_after })?.path
+            } else {
+                paragraph.with_last(paragraph.last().saturating_add(1))
+            };
+            if tail_needs_page_break_override || tail_needs_numbering_override {
+                let tail = doc.para_mut(*story, &at)?;
+                if tail_needs_page_break_override {
+                    tail.props.page_break_before = Some(false);
+                }
+                if tail_needs_numbering_override {
+                    tail.props.numbering = Some(doc4me_doc::props::NumRef { num: 0, level: 0 });
+                }
+                tail.touch();
+            }
+            let picture = doc.para_mut(*story, paragraph)?;
+            picture.props.keep_next = Some(true);
+            picture.touch();
+            doc.insert_block(*story, &at, Block::Para(caption))?;
+            Ok((*story, at))
+        }
+    }
+}
+
+fn caption_placement(s: &Session, v: &Value) -> CaptionPlacement {
+    let above = p::str(v, "position") == Some("above");
+    // The verified inline case is a selected picture at the start of a body paragraph. Keep the
+    // existing placement for other objects and leave mid-paragraph semantics to a separate check.
+    if let Some((pos, InlineObject::Image { float, .. })) = crate::cmd::objects::object_selection(s)
+        && pos.story == StoryRef::Body
+        && pos.path.depth() == 0
+        && pos.off == 0
+        && float.wrap == doc4me_doc::para::Wrap::Inline
+    {
+        return CaptionPlacement::InlinePictureAtStart {
+            story: pos.story,
+            paragraph: pos.path,
+            split_after: doc4me_doc::para::OBJ.len_utf8(),
+            above,
+        };
+    }
+    let (story, at) = caption_site(s, v);
+    CaptionPlacement::Block { story, at }
+}
+
+#[derive(Clone)]
+enum CaptionPlacement {
+    Block { story: StoryRef, at: Path },
+    InlinePictureAtStart { story: StoryRef, paragraph: Path, split_after: usize, above: bool },
+}
+
+fn caption_site(s: &Session, v: &Value) -> (StoryRef, Path) {
+    // A selected picture, shape or chart: next to the paragraph holding it, in the same cell or
+    // text box. Otherwise next to the caret's top-level block: a paragraph, or the whole
+    // table it is in.
+    let f = &s.sel.focus;
+    let above = p::str(v, "position") == Some("above");
+    let at = match crate::cmd::objects::object_selection(s) {
+        Some((pos, _)) => {
+            let k = pos.path.last();
+            pos.path.with_last(if above { k } else { k.saturating_add(1) })
+        }
+        None => {
+            let top = f.path.0.first().copied().unwrap_or(0) as usize;
+            Path::top(if above { top } else { top.saturating_add(1) })
+        }
+    };
+    (f.story, at)
+}
+
+fn caption_paragraph(v: &Value, text: &str) -> Result<Paragraph, CmdError> {
     let label: String = p::str(v, "label").unwrap_or("Figure").chars().filter(|c| !matches!(c, '"' | '\\') && !c.is_control()).take(40).collect();
     let label = if label.trim().is_empty() { "Figure".to_string() } else { label.trim().to_string() };
     // SEQ identifiers are one word: Word joins a multi-word label with underscores.
     let ident = label.split_whitespace().collect::<Vec<_>>().join("_");
-    let text = p::str(v, "text").unwrap_or("").to_string();
-    let above = p::str(v, "position") == Some("above");
     let format = seq_format(p::str(v, "format").unwrap_or("ARABIC"));
     let chapter = p::u64(v, "chapter").filter(|l| (1..=9).contains(l));
     let sep = p::str(v, "separator").and_then(|x| CHAPTER_SEPARATORS.iter().find(|s| **s == x)).copied().unwrap_or("-");
@@ -931,105 +1374,26 @@ fn caption(s: &mut Session, v: &Value) -> CmdResult {
     if !text.is_empty() {
         para.insert_text(para.len(), &format!(": {text}"), &CharProps::default())?;
     }
-    // Next to the caret's top-level block: a paragraph, or the whole table it is in.
-    let f = s.sel.focus.clone();
-    let top = f.path.0.first().copied().unwrap_or(0) as usize;
-    let i = if above { top } else { top.saturating_add(1) };
-    s.doc.insert_block(f.story, &Path::top(i), Block::Para(para))?;
-    update_seq(s)?;
-    let off = s.doc.para(f.story, &Path::top(i)).map_or(0, |p| p.len());
-    s.sel = Selection::caret(Pos { story: f.story, path: Path::top(i), off });
-    sel_result(s)
+    Ok(para)
 }
 
-/// The number part of a heading's list label (`Chapter 2.` → `2`).
-fn chapter_number(label: &str) -> String {
-    let word = label.split_whitespace().last().unwrap_or("");
-    word.trim_matches(|c: char| !c.is_alphanumeric()).to_string()
+/// The page holding `pos` in `l`: its index in the layout, its number, and its section's page
+/// number format (`formats` from [`page_formats`]). `None` when no page holds it.
+pub(crate) fn page_at(l: &doc4me_layout::DocLayout, formats: &[NumFormat], pos: &Pos) -> Option<(usize, u32, NumFormat)> {
+    let c = l.caret(pos)?;
+    let page = l.pages.get(c.page)?;
+    Some((c.page, page.number, formats.get(page.section).copied().unwrap_or_default()))
 }
 
-/// Renumber the body's SEQ fields in document order, honouring `\* format`, `\s level` (restart
-/// after each heading of that level), `\r n` (reset to n), `\c` (repeat) and `\h` (hide), and
-/// fill chapter-number `STYLEREF n \s` fields with the last level-n heading's number (its list
-/// label, or its count when the heading isn't numbered).
-pub fn update_seq(s: &mut Session) -> Result<(), CmdError> {
-    let mut counters = doc4me_doc::numbering::Counters::default();
-    let mut headings = [0u32; 9];
-    let mut chapter: [String; 9] = Default::default();
-    let mut heading_text: [String; 9] = Default::default();
-    let mut seq: std::collections::HashMap<String, (u32, u32)> = Default::default();
-    for path in s.doc.para_paths(StoryRef::Body) {
-        let Some(p) = s.doc.para(StoryRef::Body, &path) else { continue };
-        let label = p
-            .props
-            .numbering
-            .or_else(|| s.doc.styles.resolve_para(&p.props).numbering)
-            .filter(|n| n.num != 0)
-            .and_then(|n| counters.next_label(&s.doc.numbering, n.num, n.level))
-            .map(|(l, _)| l);
-        if let Some(l) = heading_style_level(p)
-            && let Some(k) = (l as usize).checked_sub(1)
-            && let Some(count) = headings.get_mut(k)
-        {
-            *count = count.saturating_add(1);
-            let n = label.map(|l| chapter_number(&l)).filter(|n| !n.is_empty()).unwrap_or_else(|| count.to_string());
-            if let Some(c) = chapter.get_mut(k) {
-                *c = n;
-            }
-            if let Some(t) = heading_text.get_mut(k) {
-                *t = p.plain_text().trim().to_string();
-            }
-        }
-        let mut updates: Vec<(usize, String)> = Vec::new();
-        for (k, o) in p.objects.iter().enumerate() {
-            let InlineObject::Field { instr, locked: false, .. } = o else { continue };
-            let f = FieldCode::parse(instr);
-            match f.name.as_str() {
-                "SEQ" => {
-                    let Some(id) = f.args.first() else { continue };
-                    let restart =
-                        f.arg('s').and_then(|l| l.parse::<usize>().ok()).and_then(|l| l.checked_sub(1)).and_then(|l| headings.get(l)).copied();
-                    let n = seq.entry(id.clone()).or_insert((0, 0));
-                    if let Some(epoch) = restart
-                        && n.1 != epoch
-                    {
-                        *n = (0, epoch);
-                    }
-                    if let Some(r) = f.arg('r').and_then(|r| r.parse::<u32>().ok()) {
-                        n.0 = r;
-                    } else if !f.has('c') {
-                        n.0 = n.0.saturating_add(1);
-                    }
-                    let fmt = doc4me_layout::fields::format_switch(instr).unwrap_or_default();
-                    updates.push((k, if f.has('h') { String::new() } else { fmt.format(n.0) }));
-                }
-                "STYLEREF" => {
-                    let level = f
-                        .args
-                        .first()
-                        .and_then(|a| a.strip_prefix("Heading").unwrap_or(a).trim().parse::<usize>().ok())
-                        .and_then(|l| l.checked_sub(1));
-                    let Some(level) = level else { continue };
-                    let r = if f.has('s') || f.has('n') { chapter.get(level) } else { heading_text.get(level) };
-                    if let Some(r) = r {
-                        updates.push((k, r.clone()));
-                    }
-                }
-                _ => {}
-            }
-        }
-        if updates.is_empty() {
-            continue;
-        }
-        let para = s.doc.para_mut(StoryRef::Body, &path)?;
-        for (k, r) in updates {
-            if let Some(InlineObject::Field { result, .. }) = para.objects.get_mut(k) {
-                *result = r;
-            }
-        }
-        para.touch();
+/// Where `PAGEREF` reads bookmark `name` (starting at `pos`): a hidden `_Ref` bookmark from the
+/// start of a heading that starts with page breaks reads the page its text is on, as when its
+/// cross-reference was inserted.
+fn bookmark_page_pos(doc: &doc4me_doc::Document, name: &str, pos: Pos) -> Pos {
+    if pos.off == 0 && name.starts_with("_Ref") {
+        let off = crate::cmd::citations::leading_breaks(doc, &pos);
+        return Pos { off, ..pos };
     }
-    Ok(())
+    pos
 }
 
 /// Whether `instr` has the one-letter switch `\sw`, also run together with another (`\p\h`).
@@ -1043,142 +1407,6 @@ fn has_switch(instr: &str, sw: char) -> bool {
 /// Update fields in the body: dates, SEQ numbering, cross-references, TOC.
 pub fn update_fields(s: &mut Session) -> Result<(), CmdError> {
     update_fields_in(s, &[StoryRef::Body])
-}
-
-/// Recalculates the fields of `stories`, then the citations and tables of contents.
-pub fn update_fields_in(s: &mut Session, stories: &[StoryRef]) -> Result<(), CmdError> {
-    update_seq(s)?;
-    let mut pages: std::collections::HashMap<String, (u32, NumFormat)> = Default::default();
-    let formats: Vec<NumFormat> = s.doc.sections().into_iter().map(|(_, sec)| sec.page_num_format).collect();
-    let marks = s.doc.bookmarks();
-    for (name, pos) in marks {
-        let l = s.layout();
-        let page_info = l
-            .caret(&pos)
-            .and_then(|c| l.pages.get(c.page))
-            .map(|p| {
-                let format = formats.get(p.section).copied().unwrap_or_default();
-                (p.number, format)
-            })
-            .unwrap_or((1, NumFormat::Decimal));
-        pages.entry(name).or_insert(page_info);
-    }
-    let paras: Vec<_> = stories.iter().flat_map(|st| s.doc.para_paths(*st).into_iter().map(|path| (*st, path))).collect();
-    for (story, path) in paras {
-        let Some(p) = s.doc.para(story, &path) else { continue };
-        if !p.objects.iter().any(|o| matches!(o, InlineObject::Field { .. })) {
-            continue;
-        }
-        let mut updates: Vec<(usize, String)> = Vec::new();
-        for (k, o) in p.objects.iter().enumerate() {
-            let InlineObject::Field { instr, locked: false, .. } = o else { continue };
-            if instr.trim_start().starts_with('=') {
-                if let Some((table_path, row, cell)) = path.cell()
-                    && let Some(table) = s.doc.table(story, &table_path)
-                {
-                    let lang = super::default_lang(s);
-                    let result = super::table_formula::evaluate_field_with(table, Some(&s.doc), lang.as_deref(), row, cell, instr)
-                        .map_err(|error| CmdError::Failed(format!("table formula field: {error}")))?;
-                    updates.push((k, result));
-                }
-                continue;
-            }
-            let name = doc4me_layout::fields::field_name(instr);
-            match name.as_str() {
-                "DATE" | "TIME" | "CREATEDATE" | "SAVEDATE" | "PRINTDATE" => {
-                    let pic = date_picture(instr).unwrap_or_else(|| if name == "TIME" { "h:mm am/pm".into() } else { "M/d/yyyy".into() });
-                    let lang = p.props_of_char(p.object_offsets().get(k).copied().unwrap_or(0)).lang.clone();
-                    let lang = lang.or_else(|| s.doc.styles.default_chr.lang.clone());
-                    updates.push((k, super::insert::format_date_in(&pic, lang.as_deref())));
-                }
-                "REF" | "PAGEREF" => {
-                    let f = FieldCode::parse(instr);
-                    let target = f.args.first().map(|s| s.split('\\').next().unwrap_or("").trim_matches('"')).unwrap_or("");
-                    let r = if name == "REF" {
-                        if !has_switch(instr, 'p') { bookmark_text(&s.doc, target) } else { None }
-                    } else if !has_switch(instr, 'p') {
-                        pages.get(target).map(|(num, page_fmt)| {
-                            let fmt = doc4me_layout::fields::format_switch(instr).unwrap_or(*page_fmt);
-                            fmt.format(*num)
-                        })
-                    } else {
-                        None
-                    };
-                    if let Some(r) = r {
-                        updates.push((k, r));
-                    }
-                }
-                "TITLE" => updates.push((k, s.doc.core.title.clone())),
-                "AUTHOR" => updates.push((k, s.doc.core.creator.clone())),
-                "NUMWORDS" => updates.push((k, s.doc.word_count().to_string())),
-                _ => {}
-            }
-        }
-        if updates.is_empty() {
-            continue;
-        }
-        let para = s.doc.para_mut(story, &path)?;
-        for (k, r) in updates {
-            if let Some(InlineObject::Field { result, .. }) = para.objects.get_mut(k) {
-                *result = r;
-            }
-        }
-        para.touch();
-    }
-    super::citations::update_citations(s)?;
-    update_toc(s)
-}
-
-/// A field's `\@` date picture: the quoted text after it (switches may follow), or one word.
-pub fn date_picture(instr: &str) -> Option<String> {
-    let rest = instr.split_once("\\@")?.1.trim_start();
-    let pic = match rest.strip_prefix('"') {
-        Some(q) => q.split('"').next().unwrap_or(""),
-        None => rest.split_whitespace().next().unwrap_or(""),
-    };
-    (!pic.is_empty()).then(|| pic.to_string())
-}
-
-pub(crate) fn refresh_open_date_fields(doc: &mut doc4me_doc::Document) -> Result<(), String> {
-    let mut stories = Vec::with_capacity(doc.parts.len() + 1);
-    stories.push(StoryRef::Body);
-    stories.extend(doc.parts.keys().copied().map(StoryRef::Part));
-    let default_lang = doc.styles.default_chr.lang.clone();
-    for story in stories {
-        for path in doc.para_paths(story) {
-            let para = doc.para_mut(story, &path).map_err(|error| error.to_string())?;
-            let mut changed = false;
-            let langs: Vec<Option<String>> = para.object_offsets().into_iter().map(|off| para.props_of_char(off).lang.clone()).collect();
-            for (k, object) in para.objects.iter_mut().enumerate() {
-                let InlineObject::Field { instr, result, locked: false, .. } = object else { continue };
-                let name = doc4me_layout::fields::field_name(instr);
-                if !matches!(name.as_str(), "DATE" | "TIME") {
-                    continue;
-                }
-                let picture = date_picture(instr).unwrap_or_else(|| if name == "TIME" { "h:mm am/pm".into() } else { "M/d/yyyy".into() });
-                let lang = langs.get(k).cloned().flatten().or_else(|| default_lang.clone());
-                *result = super::insert::format_date_in(&picture, lang.as_deref());
-                changed = true;
-            }
-            if changed {
-                para.touch();
-            }
-        }
-    }
-    Ok(())
-}
-
-/// The text a bookmark marks (field results included), up to its end in the same paragraph or
-/// the paragraph's end. `None` when there is no such bookmark.
-pub fn bookmark_text(doc: &doc4me_doc::Document, name: &str) -> Option<String> {
-    let (_, start) = doc.bookmarks().into_iter().find(|(n, _)| n == name)?;
-    let para = doc.para(start.story, &start.path)?;
-    let end = para
-        .object_offsets()
-        .into_iter()
-        .find(|o| *o > start.off && matches!(para.object_at(*o), Some(InlineObject::BookmarkEnd { name: n }) if n == name))
-        .unwrap_or(para.len());
-    Some(doc.copy_range(&start, &Pos { off: end, ..start.clone() }).plain_text().trim().to_string())
 }
 
 #[cfg(test)]
@@ -1282,3 +1510,7 @@ mod tests {
         assert_eq!(res[4], ("REF TargetMark \\p".into(), "above".into()));
     }
 }
+
+#[cfg(test)]
+#[path = "../parity/references.rs"]
+mod parity;

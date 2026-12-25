@@ -308,6 +308,16 @@ struct Undo {
     table_selection: Option<Arc<TableSelection>>,
     /// Formatting waiting at the caret (Bold with nothing selected), so Undo takes it back too.
     pending: Option<CharProps>,
+    /// [`Session::pending_at`] then.
+    pending_at: Option<Pos>,
+}
+
+/// A footnote or endnote number is raised by its character style; text typed after it is body text.
+fn without_note_style(mut props: CharProps) -> CharProps {
+    if matches!(props.style.as_deref(), Some("FootnoteReference" | "EndnoteReference")) {
+        props.style = None;
+    }
+    props
 }
 
 /// What [`Session::restore`] needs to take commands back exactly: the document, the selection,
@@ -362,6 +372,9 @@ pub struct Session {
     pub view_only: bool,
     /// Formatting picked with a collapsed caret, applied to the next typed text.
     pub pending: Option<CharProps>,
+    /// Where `pending` applies, when Backspace carried it over from the character it deleted: text
+    /// typed there takes that formatting, as in Word. `None` for formatting set at the caret.
+    pub(crate) pending_at: Option<Pos>,
     /// Most recent text highlight palette color in this session.
     pub last_highlight: doc4me_doc::props::Highlight,
     pub path: Option<std::path::PathBuf>,
@@ -415,6 +428,10 @@ pub struct Session {
     redo: Vec<Arc<Undo>>,
     /// Typing is coalesced into one undo step until something else happens.
     typing_open: bool,
+    /// The word being typed ([`LayoutOptions::typing_word`]).
+    typing: Option<TypedWord>,
+    /// Whether the running command left an equation: an arrow key then moves on past it.
+    pub(crate) math_left: bool,
     /// The next mutating command joins the previous undo step (later frames of a drag).
     join_next: bool,
     /// The command running now only read its settings ([`Session::only_read`]).
@@ -427,8 +444,18 @@ pub struct Session {
     /// (revision, width, read height, view, read line spacing, layout, proofing, outline,
     /// (deletions left out, body deletions in balloons), numeral display).
     #[allow(clippy::type_complexity)]
-    layout:
-        Option<(u64, f32, f32, ViewMode, Option<u32>, Arc<DocLayout>, bool, Option<doc4me_layout::outline::OutlineView>, (bool, bool), NumeralMode)>,
+    layout: Option<(
+        u64,
+        f32,
+        f32,
+        ViewMode,
+        Option<u32>,
+        Arc<DocLayout>,
+        bool,
+        Option<doc4me_layout::outline::OutlineView>,
+        (bool, bool),
+        (NumeralMode, Option<doc4me_layout::TypingWord>),
+    )>,
     /// Picture edits: edited media key → original media key (Reset Picture).
     pub originals: std::collections::HashMap<String, String>,
     /// Last mutating command (Repeat).
@@ -813,6 +840,7 @@ impl Session {
             view: ViewState::default(),
             view_only: false,
             pending: None,
+            pending_at: None,
             last_highlight: doc4me_doc::props::Highlight::Yellow,
             path: None,
             disk_stamp: None,
@@ -841,6 +869,8 @@ impl Session {
             autocap: None,
             redo: Vec::new(),
             typing_open: false,
+            typing: None,
+            math_left: false,
             join_next: false,
             only_read: false,
             rev: 1,
@@ -1138,8 +1168,68 @@ impl Session {
         if set.is_empty() { self.author.split_whitespace().filter_map(|w| w.chars().next()).collect() } else { set.to_string() }
     }
 
+    /// The document's file name and full path, for `FILENAME` fields. A document never saved has the
+    /// name it would be saved under.
+    pub fn resolved_filenames(&self) -> (String, String) {
+        if let Some(path) = &self.path {
+            let full = path.to_string_lossy().to_string();
+            return (path.file_name().map_or_else(|| full.clone(), |n| n.to_string_lossy().to_string()), full);
+        }
+        let name = self.file_name.clone().unwrap_or_else(|| "Document1".into());
+        (name.clone(), name)
+    }
+
+    /// Which tracked deletions the editor leaves out of this story.
+    pub(crate) fn layout_hides_deleted(&self, story: StoryRef) -> doc4me_layout::HideDeleted {
+        LayoutOptions {
+            hide_deleted: !self.view.show_markup,
+            hide_marked: self.prefs.markup.hidden_deletions(),
+            deletions_in_balloons: self.revisions_in_balloons(),
+            ..LayoutOptions::default()
+        }
+        .hides_deleted(story)
+    }
+
+    /// The recorded word while the caret and the word are as typing left them; else drops it.
+    fn typing_word(&mut self) -> Option<doc4me_layout::TypingWord> {
+        let t = self.typing.as_ref()?;
+        let p = if self.sel.is_collapsed() && self.sel.focus == t.at { self.doc.para_at(&t.at) } else { None };
+        match p {
+            Some(p) if typed_range(&p.text, t.at.off) == Some((t.start, t.end)) => {
+                Some(doc4me_layout::TypingWord { rev: p.rev, start: t.start, end: t.end })
+            }
+            _ => {
+                self.typing = None;
+                None
+            }
+        }
+    }
+
+    /// After a successful command: a `text.*` edit at the caret records the word being typed;
+    /// any other caret move ends it.
+    fn note_typing(&mut self, id: &str, before: Option<&Document>, sel_before: &Selection) {
+        let at = &self.sel.focus;
+        let edited = || before.is_some_and(|d| d.para_at(at).map(|p| &p.text) != self.doc.para_at(at).map(|p| &p.text));
+        if id.starts_with("text.") && edited() {
+            self.typing = self.word_being_typed();
+        } else if self.sel != *sel_before {
+            self.typing = None;
+        }
+    }
+
+    /// The word the collapsed caret ends or sits in, as [`TypedWord`].
+    fn word_being_typed(&self) -> Option<TypedWord> {
+        if !self.sel.is_collapsed() {
+            return None;
+        }
+        let at = self.sel.focus.clone();
+        let (start, end) = typed_range(&self.doc.para_at(&at)?.text, at.off)?;
+        Some(TypedWord { at, start, end })
+    }
+
     /// The current layout (recomputed when the document or view changed).
     pub fn layout(&mut self) -> Arc<DocLayout> {
+        let typing = self.typing_word();
         let mode = if self.view.read_mode { ViewMode::Read } else { self.view.mode };
         let width = if self.view.read_mode { self.view.read_width } else { self.view.web_width };
         let height = if self.view.read_mode { self.view.read_height } else { 0.0 };
@@ -1150,7 +1240,7 @@ impl Session {
         let hide_marked = self.prefs.markup.hidden_deletions();
         let deleted = (hide_deleted, self.revisions_in_balloons());
         let outline = (mode == ViewMode::Outline).then(|| self.view.outline.view());
-        if let Some((r, w, h, m, sp, l, pf, o, hd, n)) = &self.layout
+        if let Some((r, w, h, m, sp, l, pf, o, hd, (n, ty))) = &self.layout
             && *r == self.rev
             && (*w == width || mode == ViewMode::Print)
             && *h == height
@@ -1158,6 +1248,7 @@ impl Session {
             && *sp == spacing
             && *pf == self.view.proofing
             && *n == self.view.numeral
+            && *ty == typing
             && *hd == deleted
             && *o == outline
         {
@@ -1179,9 +1270,10 @@ impl Session {
             form_shading: self.view.form_shading,
             outline: outline.clone(),
             proof: doc4me_layout::ProofOptions { grammar: self.prefs.mark_grammar, spelling: self.prefs.spelling() },
+            typing_word: typing,
         };
         let l = Arc::new(doc4me_layout::layout(&self.doc, &mut self.cache, &opts));
-        self.layout = Some((self.rev, width, height, mode, spacing, l.clone(), self.view.proofing, outline, deleted, self.view.numeral));
+        self.layout = Some((self.rev, width, height, mode, spacing, l.clone(), self.view.proofing, outline, deleted, (self.view.numeral, typing)));
         l
     }
     /// A layout for output (PDF, images, print): no proofing marks, print view.
@@ -1190,10 +1282,21 @@ impl Session {
     }
 
     /// [`Session::export_layout`]; with `markup` (Print Markup) each page also has the markup
-    /// area with the comments in balloons.
+    /// area with the comments in balloons. Fields Word fills in for output show their fresh results
+    /// ([`Session::output_doc`]).
     pub fn export_layout_with(&self, markup: bool) -> Arc<DocLayout> {
+        self.export_layout_of(&self.output_doc(), markup)
+    }
+
+    /// The document as it prints and exports ([`crate::cmd::references::output_fields`]).
+    pub fn output_doc(&self) -> std::borrow::Cow<'_, Document> {
+        crate::cmd::references::output_fields(&self.doc).map_or(std::borrow::Cow::Borrowed(&self.doc), std::borrow::Cow::Owned)
+    }
+
+    /// [`Session::export_layout_with`] of `doc`, this document as it is output.
+    pub(crate) fn export_layout_of(&self, doc: &Document, markup: bool) -> Arc<DocLayout> {
         let opts = LayoutOptions { view: ViewMode::Print, comment_balloons: markup && self.prefs.markup.comments, ..Default::default() };
-        Arc::new(doc4me_layout::layout(&self.doc, &mut LayoutCache::new(), &opts))
+        Arc::new(doc4me_layout::layout(doc, &mut LayoutCache::new(), &opts))
     }
 
     /// Invalidate the cached layout (fonts changed etc.).
@@ -1232,6 +1335,7 @@ impl Session {
             sel: self.sel.clone(),
             table_selection: self.table_selection.clone(),
             pending: self.pending.clone(),
+            pending_at: self.pending_at.clone(),
         }));
         if self.history.len() > MAX_UNDO {
             self.history.remove(0);
@@ -1242,7 +1346,14 @@ impl Session {
     /// Record `doc`/`sel` as their own undo step after the fact and close the typing group, so
     /// Undo right after an automatic change (AutoFormat, AutoCorrect) reverts only that change.
     pub fn push_undo(&mut self, label: &str, doc: Document, sel: Selection) {
-        self.history.push(Arc::new(Undo { label: label.to_string(), doc, sel, table_selection: None, pending: self.pending.clone() }));
+        self.history.push(Arc::new(Undo {
+            label: label.to_string(),
+            doc,
+            sel,
+            table_selection: None,
+            pending: self.pending.clone(),
+            pending_at: self.pending_at.clone(),
+        }));
         if self.history.len() > MAX_UNDO {
             self.history.remove(0);
             self.undo_evicted += 1;
@@ -1311,6 +1422,24 @@ impl Session {
         }
         done
     }
+    /// Drop formatting Backspace carried over, wherever the caret is: it is for typing, and a
+    /// paste is not typing, so pasted text takes the formatting where it lands.
+    pub(crate) fn forget_carried(&mut self) {
+        if self.pending_at.take().is_some() {
+            self.pending = None;
+        }
+    }
+
+    /// Forget the automatic "I" a Backspace could restore once the caret has moved on.
+    fn drop_stale_pronoun(&mut self) {
+        if let Some(c) = self.autocap.as_mut() {
+            c.drop_stale_pronoun(&self.sel);
+            if c.is_empty() {
+                self.autocap = None;
+            }
+        }
+    }
+
     pub fn undo(&mut self) -> bool {
         self.typing_open = false;
         // Undoing an automatic capital right after it makes it an exception.
@@ -1325,6 +1454,7 @@ impl Session {
             sel: std::mem::replace(&mut self.sel, u.sel),
             table_selection: std::mem::replace(&mut self.table_selection, u.table_selection),
             pending: std::mem::replace(&mut self.pending, u.pending),
+            pending_at: std::mem::replace(&mut self.pending_at, u.pending_at),
         };
         self.redo.push(Arc::new(cur));
         self.touch();
@@ -1344,6 +1474,7 @@ impl Session {
             sel: std::mem::replace(&mut self.sel, u.sel),
             table_selection: std::mem::replace(&mut self.table_selection, u.table_selection),
             pending: std::mem::replace(&mut self.pending, u.pending),
+            pending_at: std::mem::replace(&mut self.pending_at, u.pending_at),
         };
         self.history.push(Arc::new(cur));
         self.touch();
@@ -1410,6 +1541,7 @@ impl Session {
             view: _,
             view_only: _,
             pending: _,
+            pending_at: _,
             last_highlight: _,
             path: _,
             disk_stamp: _,
@@ -1441,6 +1573,9 @@ impl Session {
             autocap: _,
             redo,
             typing_open,
+            // Checked against the caret and the text before each use.
+            typing: _,
+            math_left: _,
             join_next,
             only_read: _,
             rev: _,
@@ -1519,6 +1654,7 @@ impl Session {
         self.history.truncate(history_len);
         self.redo = redo;
         self.typing_open = typing_open;
+        self.typing = None;
         self.join_next = join_next;
         self.touch();
         self.dirty = dirty;
@@ -1575,8 +1711,50 @@ impl Session {
         })
     }
 
+    /// The formatting waiting for the next typed text, unless Backspace carried it over at a place
+    /// the caret has since left, or a selection stands there.
+    pub fn waiting(&self) -> Option<&CharProps> {
+        let p = self.pending.as_ref()?;
+        match &self.pending_at {
+            Some(at) if !self.sel.is_collapsed() || self.sel.focus != *at => None,
+            _ => Some(p),
+        }
+    }
+
+    /// Forget formatting Backspace carried over once it no longer applies: whatever moved the
+    /// caret (a click, Find, a paste) leaves the next typed text the formatting of where it lands.
+    pub(crate) fn drop_stale_carried(&mut self) {
+        if self.waiting().is_none() {
+            if self.pending_at.is_some() {
+                self.pending = None;
+            }
+            self.pending_at = None;
+        }
+    }
+
+    /// Run a command by id with JSON params (the single entry point for the UI, CLI, MCP and
+    /// control channel). A failed command leaves the document as it was; a panic becomes an error.
     pub fn run(&mut self, id: &str, params: &Value) -> Result<Value, CmdError> {
+        self.drop_stale_carried();
+        let document = self.document_id;
+        let before = (self.pending.clone(), self.pending_at.clone());
+        let result = self.run_command(id, params);
+        if result.is_ok() {
+            // Carried formatting the command changed (Bold) is for the caret it left; one it left
+            // alone stays only if the caret did.
+            if before.1.is_some() && self.pending_at == before.1 && self.pending != before.0 {
+                self.pending_at = Some(self.sel.focus.clone());
+            }
+            self.drop_stale_carried();
+        } else if self.document_id == document {
+            (self.pending, self.pending_at) = before;
+        }
+        result
+    }
+
+    fn run_command(&mut self, id: &str, params: &Value) -> Result<Value, CmdError> {
         let join = std::mem::take(&mut self.join_next);
+        self.drop_stale_pronoun();
         let reg = self.registry.clone();
         let Some(spec) = reg.get(id) else { return Err(CmdError::Unknown(id.to_string())) };
         if let Some(why) = (spec.enabled)(self) {
@@ -1616,12 +1794,14 @@ impl Session {
             self.last_command = Some((id.to_string(), kept()));
         }
         // Typing, caret movement and selection outside the equation commands leave the equation.
+        self.math_left = false;
         if self.math.is_some()
             && (id.starts_with("text.") || id.starts_with("caret.") || id.starts_with("select.") || id.starts_with("edit.paste"))
             && let Some(m) = self.math.take()
         {
             let off = m.at.off + doc4me_doc::para::OBJ.len_utf8();
             self.sel = Selection::caret(Pos { off, ..m.at });
+            self.math_left = true;
         }
         // The undo stacks are snapshotted whole, not as a length: commands run nested commands,
         // whose checkpoints, undos and redos (and evictions at the limit) must be put back too.
@@ -1635,6 +1815,7 @@ impl Session {
                 self.undo_evicted,
                 self.column.clone(),
                 self.table_selection.clone(),
+                self.dirty,
             ))
         } else {
             None
@@ -1669,7 +1850,11 @@ impl Session {
         {
             self.move_text = None;
         }
+        // The Spike belongs to no document: a refused Spike command puts it back on its own.
+        let blocks_before = matches!(id, "edit.spike" | "edit.insertSpike").then(|| self.building_blocks.clone());
         let sel_before = self.sel.clone();
+        let document_id = self.document_id;
+        let waiting = (self.pending.clone(), self.pending_at.clone());
         let run = spec.run;
         let mutates = spec.mutates;
         self.only_read = false;
@@ -1684,6 +1869,17 @@ impl Session {
             self.member = None;
         }
         let only_read = std::mem::take(&mut self.only_read);
+        // A command that changed nothing (Backspace at the start, an alignment the paragraph
+        // already has) is not an edit: no undo step, the redo stack and the unsaved flag stay.
+        let nothing_changed = result.as_ref().is_ok_and(|r| r.is_ok())
+            && !matches!(id, "edit.undo" | "edit.redo" | "edit.undoTo" | "edit.repeat")
+            && !id.starts_with("file.")
+            && document_id == self.document_id
+            && self.sel == sel_before
+            && (&self.pending, &self.pending_at) == (&waiting.0, &waiting.1)
+            && before_doc.as_ref().is_some_and(|(doc, _, _, _, _, _, column, table, _)| {
+                *column == self.column && *table == self.table_selection && doc.same_content(&self.doc)
+            });
         let mut result = match result {
             Ok(r) => r,
             Err(p) => {
@@ -1720,6 +1916,21 @@ impl Session {
                     steps.pop();
                 }
             }
+            Ok(_) if nothing_changed => {
+                if let Some((doc, _, h, r, t, ev, _, _, dirty)) = before_doc {
+                    // The same content: the blocks the undo steps share.
+                    self.doc = doc;
+                    self.history = h;
+                    self.redo = r;
+                    self.typing_open = t;
+                    self.undo_evicted = ev;
+                    self.dirty = dirty;
+                }
+                // Selected ink stays selected: it was kept for the revision an edit would reach.
+                let rev = self.rev;
+                crate::cmd::draw::rekey_lasso(self, rev, rev);
+                self.also_selected.clear();
+            }
             Ok(_) => {
                 if spec.mutates {
                     // Formatting changed while tracking becomes a formatting revision.
@@ -1735,6 +1946,7 @@ impl Session {
                     }
                 }
                 self.clamp_selection();
+                self.note_typing(id, before_doc.as_ref().map(|b| &b.0), &sel_before);
                 // A selection command that moves the insertion point ends the typing group, like
                 // caret movement: typing, Select, typing are two undo steps (#419).
                 if !spec.mutates && self.sel != sel_before {
@@ -1757,7 +1969,7 @@ impl Session {
                 }
             }
             Err(e) => {
-                if let Some((d, s, h, r, t, ev, c, table)) = before_doc {
+                if let Some((d, s, h, r, t, ev, c, table, _)) = before_doc {
                     self.doc = d;
                     self.sel = s;
                     self.history = h;
@@ -1767,6 +1979,9 @@ impl Session {
                     self.undo_evicted = ev;
                     self.column = c;
                     self.table_selection = table;
+                    if let Some(blocks) = blocks_before {
+                        self.building_blocks = blocks;
+                    }
                     // A refused edit did nothing: Repeat still means the command before it, and a
                     // macro being recorded doesn't keep the step. Other failures stay repeatable.
                     if matches!(e, CmdError::Disabled(_)) {
@@ -1794,8 +2009,17 @@ impl Session {
 
     /// Formatting typing would use at the caret.
     pub fn typing_props(&self) -> CharProps {
-        if let Some(p) = &self.pending {
+        if let Some(p) = self.waiting() {
             return p.clone();
+        }
+        // Over a selection, typing takes the first selected character's formatting, whichever way
+        // the selection was made; the new text is not part of its link or note number.
+        let (a, _) = self.sel.ordered();
+        if !self.sel.is_collapsed()
+            && let Some(p) = self.doc.para_at(&a).filter(|p| a.off < p.len())
+        {
+            let props = p.props_of_char(a.off);
+            return without_note_style(if props.link.is_some() { props.unlinked() } else { props.clone() });
         }
         let f = &self.sel.focus;
         let Some(p) = self.doc.para_at(f) else { return CharProps::default() };
@@ -1803,7 +2027,7 @@ impl Session {
         // As in Word, text typed at either end of a hyperlink isn't part of it; only typing
         // inside the link extends it.
         let inside_link = props.link.is_some() && f.off > 0 && f.off < p.len() && p.props_of_char(f.off).link == props.link;
-        if props.link.is_some() && !inside_link { props.unlinked() } else { props.clone() }
+        without_note_style(if props.link.is_some() && !inside_link { props.unlinked() } else { props.clone() })
     }
 
     /// Words in the document, as the status bar shows them (see [`Prefs::count_notes`]).
@@ -1819,4 +2043,26 @@ impl Session {
         let (a, b) = self.sel.ordered();
         self.doc.copy_range(&a, &b).plain_text()
     }
+}
+
+/// The word being typed, left without a spelling squiggle until the caret leaves it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct TypedWord {
+    /// Where the caret was when the word was typed.
+    at: Pos,
+    /// The word's byte range in its paragraph.
+    start: usize,
+    end: usize,
+}
+
+/// The citation style a document records (References › Style), APA when it records none or
+/// one we don't know.
+/// The byte range of the word the caret at `off` ends or sits in, counting apostrophes and
+/// hyphens as the spelling check does; `None` unless a letter or digit comes before the caret.
+fn typed_range(text: &str, off: usize) -> Option<(usize, usize)> {
+    let in_word = |c: char| doc4me_doc::bidi::is_word_char(c) || matches!(c, '’' | '-');
+    let before = text.get(..off)?;
+    let start = before.char_indices().rev().take_while(|&(_, c)| in_word(c)).last().map(|(i, _)| i)?;
+    let end = off.saturating_add(text.get(off..)?.chars().take_while(|&c| in_word(c)).map(char::len_utf8).sum::<usize>());
+    text.get(start..off)?.chars().any(char::is_alphanumeric).then_some((start, end))
 }

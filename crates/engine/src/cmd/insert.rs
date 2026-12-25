@@ -7,18 +7,16 @@ use doc4me_doc::props::{Align, CharProps, FrameProps, FrameWrap, Rgb, TabAlign, 
 use doc4me_doc::{Block, Paragraph, PartKind, Path, Pos, StoryRef, Table, para_block};
 use serde_json::{Value, json};
 
-use super::{delete_selection, sel_result, split_para, type_text};
+use super::{delete_selection, sel_result, type_text};
 use crate::{CmdError, CmdResult, CommandSpec, Selection, Session, p};
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("insert.pageBreak", "Page Break", "Insert › Pages", super::text::page_break),
         CommandSpec::new("insert.blankPage", "Blank Page", "Insert › Pages", |s, _| {
-            type_text(s, "\u{000C}")?;
-            let at = s.sel.focus.clone();
-            let at = split_para(s, &at)?;
-            s.doc.insert_text(&at, "\u{000C}", &CharProps::default())?;
-            s.sel = Selection::caret(at);
+            // Two breaks: the second one fills the page the first one starts.
+            super::text::page_break(s, &Value::Null)?;
+            super::text::page_break(s, &Value::Null)?;
             sel_result(s)
         }),
         CommandSpec::new("insert.coverPage", "Cover Page", "Insert › Pages", cover_page).params(r#"{"title"?: string, "subtitle"?: string, "author"?: string}"#),
@@ -166,15 +164,71 @@ pub(crate) fn insert_block_at_caret(s: &mut Session, block: Block) -> Result<Pat
     Ok(insert_at)
 }
 
-fn table(s: &mut Session, v: &Value) -> CmdResult {
-    let rows = p::u64(v, "rows").unwrap_or(2).clamp(1, 1000) as usize;
-    let cols = p::u64(v, "cols").unwrap_or(2).clamp(1, 63) as usize;
-    let width = s.doc.sections().first().map(|(_, sp)| sp.text_width()).unwrap_or(468.0);
-    let mut t = Table::new(rows, cols, width);
-    if let Some(st) = p::str(v, "style") {
-        let id = s.doc.styles.find(st).map(|x| x.id.clone()).ok_or_else(|| CmdError::Params(format!("no table style `{st}`")))?;
-        t.props.style = Some(id);
+/// Most rows an inserted table has. The table model holds more, but an inserted table starts
+/// small: the command that inserts one clamps to this, so the others read it rather than
+/// repeating the number.
+pub const MAX_TABLE_ROWS: usize = 1_000;
+
+/// The width a new table's columns share, as in Word: the text width of the section the
+/// caret is in, or in a section set in columns, the width of the caret's column. Headers,
+/// footers and notes take their section's text width.
+fn table_width_at_caret(s: &mut Session) -> f32 {
+    let sect = crate::cmd::page::sect(s);
+    let boxes = sect.column_boxes();
+    let Some(&(_, first)) = boxes.first().filter(|_| boxes.len() > 1 && s.sel.focus.story == StoryRef::Body) else {
+        return sect.text_width();
+    };
+    if boxes.iter().all(|(_, w)| (w - first).abs() < 0.01) {
+        return first;
     }
+    // Unequal columns: the one the caret is laid out in (the first when it isn't laid out). The
+    // caret's lines start at their column's left edge whatever their direction; the caret's own x
+    // can't tell touching columns apart, as the start of one column is the end of the other.
+    let focus = s.sel.focus.clone();
+    // Draft, Web, Outline and Read views lay the text out in one column, so the columns are read
+    // from a print-view layout of the document, whatever the view.
+    let l = if !s.view.read_mode && s.view.mode == doc4me_layout::ViewMode::Print { s.layout() } else { s.export_layout_of(&s.doc, false) };
+    let Some((caret, page)) = l.caret(&focus).and_then(|c| Some((c, l.pages.get(c.page)?))) else { return first };
+    let lines_x = page.items.iter().find_map(|it| match it {
+        doc4me_layout::Placed::Lines { story: StoryRef::Body, path, para, l0, l1, x, .. }
+            if *path == focus.path && (*l0..*l1).contains(&para.line_of(focus.off)) =>
+        {
+            Some(*x)
+        }
+        _ => None,
+    });
+    let x = lines_x.unwrap_or(caret.x) - page.body.x;
+    // The column with the rightmost left edge at or before x. `column_boxes` is in reading order,
+    // which in a right-to-left section runs leftwards, so pick by edge, not by position in it.
+    boxes.iter().filter(|(cx, _)| x >= cx - 0.5).max_by(|a, b| a.0.total_cmp(&b.0)).map_or(first, |(_, w)| *w)
+}
+
+fn table(s: &mut Session, v: &Value) -> CmdResult {
+    let rows = p::u64(v, "rows").unwrap_or(2).clamp(1, MAX_TABLE_ROWS as u64) as usize;
+    let cols = p::u64(v, "cols").unwrap_or(2).clamp(1, 63) as usize;
+    let style = match p::str(v, "style") {
+        Some(st) => Some(s.doc.styles.find(st).map(|x| x.id.clone()).ok_or_else(|| CmdError::Params(format!("no table style `{st}`")))?),
+        None => None,
+    };
+    // Like Word, a table inserted in a right-to-left paragraph is a right-to-left table:
+    // its first cell stands at the right, so Tab, which follows reading order, moves leftwards.
+    let bidi = s.doc.para_at(&s.sel.focus).is_some_and(|p| s.doc.styles.resolve_para(&p.props).bidi);
+    // The font, size and language of the text the table replaces, read before deleting it.
+    let typing = s.typing_props();
+    // The table replaces the selection: sized for where it goes once the selection is deleted, as
+    // a selection across a section break leaves one section's properties.
+    delete_selection(s)?;
+    // A new revision, so the caret's column is read from the document after the deletion, not
+    // from pages laid out before it.
+    s.touch();
+    let mut t = Table::new(rows, cols, table_width_at_caret(s));
+    if style.is_some() {
+        t.props.style = style;
+    }
+    if bidi {
+        t.props.bidi_visual = true;
+    }
+    format_cell_marks(&mut t, &typing);
     let story = s.sel.focus.story;
     let path = insert_block_at_caret(s, Block::Table(t))?;
     let mut first = path.0.clone();
@@ -184,6 +238,42 @@ fn table(s: &mut Session, v: &Value) -> CmdResult {
     // The table's path after a caption above it.
     let at = s.sel.focus.path.cell().map_or(path.0, |(tp, _, _)| tp.0);
     Ok(json!({"table": at}))
+}
+
+/// Text subsequently typed in each new cell takes its paragraph mark's formatting. Carry the
+/// caret's direct font and size, and its proofing languages and no-proof flag.
+/// Unset properties remain inherited, so the document and table styles can still supply them.
+fn format_cell_marks(t: &mut Table, at: &CharProps) {
+    for cell in t.rows.iter_mut().flat_map(|r| r.cells.iter_mut()) {
+        for b in &mut cell.blocks {
+            if let Block::Para(p) = std::sync::Arc::make_mut(b) {
+                let mark = &mut p.mark;
+                for (to, from) in [
+                    (&mut mark.font, &at.font),
+                    (&mut mark.font_cs, &at.font_cs),
+                    (&mut mark.font_ea, &at.font_ea),
+                    (&mut mark.lang, &at.lang),
+                    (&mut mark.lang_bidi, &at.lang_bidi),
+                ] {
+                    if from.is_some() {
+                        to.clone_from(from);
+                    }
+                }
+                if at.font_ea.is_some() || at.hint_ea.is_some() {
+                    mark.hint_ea = at.hint_ea;
+                }
+                if at.size.is_some() {
+                    mark.size = at.size;
+                }
+                if at.size_cs.is_some() {
+                    mark.size_cs = at.size_cs;
+                }
+                if at.no_proof.is_some() {
+                    mark.no_proof = at.no_proof;
+                }
+            }
+        }
+    }
 }
 
 /// Minimal base64 (standard alphabet, padding optional, whitespace ignored).
@@ -585,7 +675,7 @@ fn link(s: &mut Session, v: &Value) -> CmdResult {
     let (url, label) = match p::str(v, "url") {
         Some(url) => (url.to_string(), url.to_string()),
         None => match place_target(s, v)? {
-            Some(target) => target,
+            Some(t) => t,
             None => {
                 s.push_ui_request(json!({"open": "link"}));
                 return sel_result(s);
@@ -593,11 +683,9 @@ fn link(s: &mut Session, v: &Value) -> CmdResult {
         },
     };
     if url.is_empty() || url.len() > 4096 {
-        return Err(CmdError::Params("bad url".into()));
+        return Err(CmdError::Params("`url` must be non-empty and at most 4096 UTF-8 bytes".into()));
     }
     let style = Some("Hyperlink".to_string());
-    // A selection becomes the link and keeps its own text.
-    let kept = !s.sel.is_collapsed() && p::str(v, "text").is_some_and(|t| t != s.selected_text());
     if s.sel.is_collapsed() {
         let text = p::str(v, "text").unwrap_or(&label).to_string();
         let mut props = s.typing_props();
@@ -607,34 +695,107 @@ fn link(s: &mut Session, v: &Value) -> CmdResult {
         let end = s.doc.insert_text(&at, &text, &props)?;
         s.sel = Selection::caret(end);
         s.pending = Some(CharProps::default());
+    } else if let Some(text) = retyped_text(s, v) {
+        // Text to display changed: the selection is retyped with it, then linked (as in Word).
+        crate::cmd::paste_text(s, &text)?;
+        let end = s.sel.focus.clone();
+        let start = Pos { off: end.off.saturating_sub(text.len()), ..end.clone() };
+        s.doc.format_range(&start, &end, &|c| {
+            c.link = Some(url.clone());
+            c.style = style.clone();
+        })?;
+        s.sel = Selection::caret(end);
+        s.pending = Some(CharProps::default());
     } else {
+        // A Text to display that differs from the selection but can't retype it is not applied:
+        // the caller is told so rather than left to think it was.
+        let kept = p::str(v, "text").is_some_and(|t| !t.is_empty() && one_line_selection(s) != Some(t) && s.selected_text() != t);
         let (a, b) = s.sel.ordered();
         s.doc.format_range(&a, &b, &|c| {
             c.link = Some(url.clone());
             c.style = style.clone();
         })?;
+        if kept {
+            const KEPT: &str = "Text to display was not applied: the selection is linked with its own text.";
+            s.status = KEPT.into();
+            let mut out = sel_result(s)?;
+            out["warning"] = json!(KEPT);
+            return Ok(out);
+        }
     }
-    let mut result = sel_result(s)?;
-    if kept {
-        result["warning"] = json!("the selection keeps its own text; `text` is used only when nothing is selected");
+    sel_result(s)
+}
+
+/// What can't stand in one line of text: breaks, and pictures or fields.
+const NOT_ONE_LINE: [char; 7] = {
+    use doc4me_doc::para::{COLUMN_BREAK, LINE_BREAK, OBJ, PAGE_BREAK};
+    [LINE_BREAK, '\r', '\u{2029}', '\u{b}', PAGE_BREAK, COLUMN_BREAK, OBJ]
+};
+
+/// The raw text of the selection when it is one run of one paragraph without breaks, pictures or fields.
+fn one_line_selection(s: &Session) -> Option<&str> {
+    // A column (block) selection has both ends in one paragraph but holds a piece of each line it
+    // covers: it isn't one line of text.
+    if s.column_segments().is_some_and(|segs| !segs.is_empty()) {
+        return None;
     }
-    Ok(result)
+    let (a, b) = s.sel.ordered();
+    if a.story != b.story || a.path != b.path {
+        return None;
+    }
+    s.doc.para(a.story, &a.path)?.text.get(a.off..b.off).filter(|t| !t.contains(NOT_ONE_LINE))
+}
+
+/// Whether the selection is plain text in one line of one paragraph: otherwise (as Word shows
+/// `<<Selection in Document>>`) Text to display can't show it and linking keeps its content.
+pub fn selection_is_one_line(s: &Session) -> bool {
+    one_line_selection(s).is_some()
+}
+
+/// The `text` to retype a selection with before linking it: only when it differs from the selected
+/// text and both fit in one line of one paragraph without pictures or fields, outside any field's
+/// result. Otherwise (as Word shows `<<Selection in Document>>`) the selection keeps its text.
+fn retyped_text(s: &Session, v: &Value) -> Option<String> {
+    let text = p::str(v, "text").filter(|t| !t.is_empty() && t.len() <= 4096)?;
+    if text.contains(NOT_ONE_LINE) {
+        return None;
+    }
+    let shown = one_line_selection(s)?;
+    if shown == text {
+        return None;
+    }
+    let (a, b) = s.sel.ordered();
+    // A selection in a field's result (between its markers, which it doesn't hold) is retyped by
+    // the next update of the field, not here.
+    if s.doc.field_ranges(a.story).iter().any(|r| r.start < b && a <= r.end) {
+        return None;
+    }
+    Some(text.to_string())
+}
+/// Whether `name` can name a bookmark: starts with a letter or underscore, contains only letters (with the
+/// marks Thai and other scripts write over them), digits or underscores, and is at most 40 characters. Word allows leading underscores for hidden bookmarks (_Toc, _Ref).
+pub fn bookmark_name_ok(name: &str) -> bool {
+    let mut chars = name.chars();
+    chars.next().is_some_and(|c| c.is_alphabetic() || c == '_')
+        && chars.all(|c| c.is_alphanumeric() || c == '_' || matches!(c, '\u{E47}'..='\u{E4E}'))
+        && name.chars().count() <= 40
+}
+
+pub(crate) fn bookmark_end_in_paragraph(para: &doc4me_doc::Paragraph, name: &str, after: Option<usize>) -> Option<usize> {
+    para.objects_with_offsets().find_map(|(off, obj)| {
+        (after.is_none_or(|start| off > start) && matches!(obj, InlineObject::BookmarkEnd { name: found } if found == name)).then_some(off)
+    })
 }
 
 fn bookmark(s: &mut Session, v: &Value) -> CmdResult {
     let name = p::req_str(v, "name")?.trim().to_string();
-    if name.is_empty() || name.contains(' ') || name.len() > 40 || name.chars().next().is_some_and(|c| c.is_ascii_digit()) {
-        return Err(CmdError::Params("bookmark names start with a letter, have no spaces and at most 40 characters".into()));
+    if !bookmark_name_ok(&name) {
+        return Err(CmdError::Params(
+            "bookmark names start with a letter or underscore, contain only letters, numbers or underscores, and have at most 40 characters".into(),
+        ));
     }
     // Replace an existing bookmark of the same name.
-    for (_, pos) in s.doc.bookmarks().into_iter().filter(|(n, _)| *n == name).rev() {
-        let para = s.doc.para_mut(pos.story, &pos.path)?;
-        para.delete(pos.off, pos.off + doc4me_doc::para::OBJ.len_utf8())?;
-        let offs: Vec<usize> = para.object_offsets();
-        if let Some(e) = offs.into_iter().find(|o| matches!(para.object_at(*o), Some(InlineObject::BookmarkEnd { name: n }) if *n == name)) {
-            para.delete(e, e + doc4me_doc::para::OBJ.len_utf8())?;
-        }
-    }
+    remove_bookmark(s, &name)?;
     let (a, b) = s.sel.ordered();
     let props = CharProps::default();
     let end = s.doc.insert_object(&b, InlineObject::BookmarkEnd { name: name.clone() }, &props)?;
@@ -1291,7 +1452,15 @@ fn drop_cap(s: &mut Session, v: &Value) -> CmdResult {
 type DateNames = ([&'static str; 12], [&'static str; 12], [&'static str; 7], [&'static str; 7]);
 
 fn date_names(lang: Option<&str>) -> DateNames {
-    let primary = lang.unwrap_or("en").split(['-', '_']).next().unwrap_or("en").to_ascii_lowercase();
+    let primary = primary_subtag(lang);
+    // Austria writes January as Jänner.
+    if primary == "de" && lang.is_some_and(|l| l.split(['-', '_']).skip(1).any(|r| r.eq_ignore_ascii_case("AT"))) {
+        let (mut months, mut short, days, short_days) = date_names(Some("de"));
+        if let (Some(m), Some(s)) = (months.first_mut(), short.first_mut()) {
+            (*m, *s) = ("Jänner", "Jän");
+        }
+        return (months, short, days, short_days);
+    }
     match primary.as_str() {
         "th" => (
             ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"],
@@ -1371,7 +1540,13 @@ pub fn format_date(fmt: &str) -> String {
 /// [`format_date`] with the month and day names of `lang` (English for one not listed).
 pub fn format_date_in(fmt: &str, lang: Option<&str>) -> String {
     // The computer's local date and time, not UTC.
-    let now = super::now_local();
+    format_date_at_in(fmt, lang, super::now_unix(), super::local_offset_secs())
+}
+
+/// The instant `unix` (seconds since the epoch, UTC) in the zone `offset` seconds east of UTC,
+/// with a Word picture and the month and day names of `lang`.
+pub fn format_date_at_in(fmt: &str, lang: Option<&str>, unix: u64, offset: i64) -> String {
+    let now = super::shift_secs(unix, offset);
     let iso = super::iso_from_unix_secs(now);
     let y: i64 = iso.get(0..4).and_then(|x| x.parse().ok()).unwrap_or(2026);
     let m: usize = iso.get(5..7).and_then(|x| x.parse().ok()).unwrap_or(1);
@@ -1379,7 +1554,26 @@ pub fn format_date_in(fmt: &str, lang: Option<&str>) -> String {
     let hh: u32 = iso.get(11..13).and_then(|x| x.parse().ok()).unwrap_or(0);
     let mm: u32 = iso.get(14..16).and_then(|x| x.parse().ok()).unwrap_or(0);
     let ss: u32 = iso.get(17..19).and_then(|x| x.parse().ok()).unwrap_or(0);
-    format_date_parts_in(fmt, lang, y, m, d, (hh, mm, ss), (now / 86_400) as i64)
+    format_date_parts_in(fmt, lang, y, m, d, (hh, mm, ss), i64::try_from(now / 86_400).unwrap_or(0))
+}
+
+/// The picture of a `DATE` field with no `\@` switch, in the field's language.
+pub fn default_date_picture(lang: Option<&str>) -> &'static str {
+    match primary_subtag(lang).as_str() {
+        "de" => "dd.MM.yyyy",
+        "pt" | "es" | "fr" => "dd/MM/yyyy",
+        "th" => "d/M/yyyy",
+        _ => "M/d/yyyy",
+    }
+}
+
+/// The picture of a `TIME` field with no `\@` switch, in the field's language.
+pub fn default_time_picture(lang: Option<&str>) -> &'static str {
+    if matches!(primary_subtag(lang).as_str(), "de" | "fr" | "es" | "th") { "HH:mm" } else { "h:mm am/pm" }
+}
+
+fn primary_subtag(lang: Option<&str>) -> String {
+    lang.unwrap_or("en").trim().split(['-', '_']).next().unwrap_or("en").to_ascii_lowercase()
 }
 
 /// Format a date and time with a Word picture; `days_since` (days since 1970-01-01) gives the weekday.
@@ -1400,10 +1594,39 @@ pub fn format_date_parts_in(fmt: &str, lang: Option<&str>, y: i64, m: usize, d: 
     let mut i = 0;
     while i < chars.len() {
         let c = chars.get(i).copied().unwrap_or(' ');
+        // Text in single quotes is shown as it is; two quotes in a row are one, inside quoted
+        // text or out of it.
+        if c == '\'' && chars.get(i + 1) == Some(&'\'') {
+            out.push('\'');
+            i += 2;
+            continue;
+        }
+        if c == '\'' {
+            i += 1;
+            while let Some(&q) = chars.get(i) {
+                i += 1;
+                if q != '\'' {
+                    out.push(q);
+                } else if chars.get(i) == Some(&'\'') {
+                    out.push('\'');
+                    i += 1;
+                } else {
+                    break;
+                }
+            }
+            continue;
+        }
         // `am/pm` (any case) is one token: AM or PM.
         if chars.get(i..i + 5).is_some_and(|w| w.iter().collect::<String>().eq_ignore_ascii_case("am/pm")) {
             out.push_str(if hh < 12 { "AM" } else { "PM" });
             i += 5;
+            continue;
+        }
+        // `A/P` or `a/p` (any case) is the same day-period token as `am/pm`: Word displays the
+        // Windows default, usually AM or PM, not a single letter.
+        if chars.get(i..i + 3).is_some_and(|w| w.iter().collect::<String>().eq_ignore_ascii_case("a/p")) {
+            out.push_str(if hh < 12 { "AM" } else { "PM" });
+            i += 3;
             continue;
         }
         let mut n = 1;
@@ -1423,12 +1646,13 @@ pub fn format_date_parts_in(fmt: &str, lang: Option<&str>, y: i64, m: usize, d: 
             ('d' | 'D', 1) => out.push_str(&d.to_string()),
             ('H', 2..) => out.push_str(&format!("{hh:02}")),
             ('H', _) => out.push_str(&hh.to_string()),
+            ('h', 2..) => out.push_str(&format!("{:02}", if hh.is_multiple_of(12) { 12 } else { hh % 12 })),
             ('h', _) => out.push_str(&(if hh.is_multiple_of(12) { 12 } else { hh % 12 }).to_string()),
             ('m', 2..) => out.push_str(&format!("{mm:02}")),
             ('m', _) => out.push_str(&mm.to_string()),
             ('s', 2..) => out.push_str(&format!("{ss:02}")),
             ('s', _) => out.push_str(&ss.to_string()),
-            ('a' | 'A', _) => out.push_str(if hh < 12 { "AM" } else { "PM" }),
+            // A bare `a` is text; the day period is the `am/pm` or `A/P` token.
             _ => {
                 for _ in 0..n {
                     out.push(c);
@@ -1597,3 +1821,7 @@ mod tests {
         assert_eq!(date_picture("DATE"), None);
     }
 }
+
+#[cfg(test)]
+#[path = "../parity/insert.rs"]
+mod parity;

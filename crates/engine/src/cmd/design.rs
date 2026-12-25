@@ -258,6 +258,9 @@ fn style_set(s: &mut Session, v: &Value) -> CmdResult {
     sel_result(s)
 }
 
+/// Design › Paragraph Spacing: a named preset sets the space before, space after and line spacing
+/// on the document defaults and built-in paragraph styles, clearing or cancelling any spacing in
+/// lines so the preset's points win.
 fn para_spacing(s: &mut Session, v: &Value) -> CmdResult {
     let (before, after, line) = match p::req_str(v, "value")? {
         "none" => (0.0, 0.0, 1.0),
@@ -268,9 +271,41 @@ fn para_spacing(s: &mut Session, v: &Value) -> CmdResult {
         "double" => (0.0, 8.0, 2.0),
         _ => (0.0, 8.0, 1.15),
     };
-    std::sync::Arc::make_mut(&mut s.doc.styles).default_para.space_before = Some(before);
-    std::sync::Arc::make_mut(&mut s.doc.styles).default_para.space_after = Some(after);
-    std::sync::Arc::make_mut(&mut s.doc.styles).default_para.line_spacing = Some(LineSpacing::Multiple(line));
+    let st = std::sync::Arc::make_mut(&mut s.doc.styles);
+    let apply = |p: &mut doc4me_doc::props::ParaProps| {
+        p.space_before = Some(before);
+        p.space_after = Some(after);
+        (p.space_before_lines, p.space_after_lines) = (None, None);
+        p.line_spacing = Some(LineSpacing::Multiple(line));
+    };
+    apply(&mut st.default_para);
+    for style in st.styles.iter_mut().filter(|style| style.builtin && style.kind == doc4me_doc::StyleKind::Paragraph) {
+        apply(&mut style.para);
+    }
+    // A built-in style based on a custom style still inherits that custom style's spacing in lines
+    // when cleared with `None`; cancel any remaining inherited lines with `Some(0.0)` so the
+    // preset's points win.
+    let has_lines = |l: Option<f32>| l.is_some_and(|l| l.is_finite() && l > 0.0);
+    let cancel: Vec<(usize, bool, bool)> = st
+        .styles
+        .iter()
+        .enumerate()
+        .filter(|(_, style)| style.builtin && style.kind == doc4me_doc::StyleKind::Paragraph)
+        .filter_map(|(i, style)| {
+            let p = st.para_style_props(&style.id).0;
+            let (b, a) = (has_lines(p.space_before_lines), has_lines(p.space_after_lines));
+            (b || a).then_some((i, b, a))
+        })
+        .collect();
+    for (i, cancel_before, cancel_after) in cancel {
+        let p = &mut st.styles[i].para;
+        if cancel_before {
+            p.space_before_lines = Some(0.0);
+        }
+        if cancel_after {
+            p.space_after_lines = Some(0.0);
+        }
+    }
     sel_result(s)
 }
 

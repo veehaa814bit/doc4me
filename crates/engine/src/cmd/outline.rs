@@ -504,3 +504,28 @@ pub(crate) fn after_command(s: &mut Session, before: &Selection) {
         s.sel = Selection::caret(t);
     }
 }
+/// In Outline view, the nearest place the outline shows to body position `pos`, which it doesn't
+/// show (in collapsed text, or past a body paragraph's first line), going on (`forward`) or back
+/// from it. `None` outside Outline view and the body, or when no paragraph shows that way.
+pub(crate) fn shown_pos(s: &mut Session, pos: &Pos, forward: bool) -> Option<Pos> {
+    if s.view.mode != ViewMode::Outline || pos.story != StoryRef::Body {
+        return None;
+    }
+    let block = *pos.path.0.first()? as usize;
+    let levels = ol::levels(&s.doc);
+    let hidden = ol::hidden(&levels, &s.view.outline.view());
+    let layout = s.layout();
+    let shown_para = |j: usize| !hidden.get(j).copied().unwrap_or(true) && matches!(s.doc.body.get(j).map(|b| &**b), Some(Block::Para(_)));
+    let next = (block + 1..levels.len()).find(|j| shown_para(*j)).map(|j| Pos::body(j, 0));
+    let prev = || {
+        if shown_para(block) {
+            return Some(Pos::body(block, 0));
+        }
+        // The end of the paragraph before, if it shows (not past a first line).
+        let j = (0..block).rev().find(|j| shown_para(*j))?;
+        let end = block_end(&s.doc, j);
+        Some(if layout.caret(&end).is_some() { end } else { Pos::body(j, 0) })
+    };
+    let target = if forward { next.or_else(prev) } else { prev().or(next) };
+    target.map(|t| s.doc.clamp(&t))
+}

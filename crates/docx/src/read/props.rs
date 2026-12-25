@@ -348,6 +348,12 @@ impl PropCtx {
                     if let Some(v) = tw(k, "w:after") {
                         p.space_after = Some(v.max(0.0));
                     }
+                    // Hundredths of a line; 0 cancels an inherited value.
+                    let lines = |a: &str| {
+                        k.attr(a).and_then(|v| v.trim().parse::<f32>().ok()).filter(|v| v.is_finite()).map(|v| (v / 100.0).clamp(0.0, 132.0))
+                    };
+                    p.space_before_lines = lines("w:beforeLines").or(p.space_before_lines);
+                    p.space_after_lines = lines("w:afterLines").or(p.space_after_lines);
                     // ST_OnOff attributes: on unless 0 / false / off.
                     let auto = |a: &str| k.attr(a).map(|v| !matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "false" | "off"));
                     if let Some(on) = auto("w:beforeAutospacing") {

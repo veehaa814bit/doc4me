@@ -35,6 +35,15 @@ pub fn is_word_char(c: char) -> bool {
         || matches!(u32::from(c), 0x0E31 | 0x0E34..=0x0E3A | 0x0E47..=0x0E4E | 0x0EB1 | 0x0EB4..=0x0EBC | 0x0EC8..=0x0ECE | 0x17B4..=0x17D3 | 0x17DD)
 }
 
+/// A character that attaches to the one before it in one grapheme cluster (a combining mark:
+/// Arabic harakat, Hebrew points, accents; a joiner). It has no direction of its own, so it takes
+/// the direction of the letter it is typed after.
+pub fn attaches_to_previous(c: char) -> bool {
+    use unicode_segmentation::UnicodeSegmentation;
+    let pair: String = ['a', c].iter().collect();
+    pair.graphemes(true).count() == 1
+}
+
 /// Does `text` contain a right-to-left character?
 pub fn has_rtl(text: &str) -> bool {
     text.chars().any(is_rtl_script)

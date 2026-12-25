@@ -272,6 +272,44 @@ fn nearest_turned(page: &Page, story: StoryRef, x: f32, y: f32) -> Option<Pos> {
     Some(Pos { story, path: path.clone(), off: para.off_at_x(li, u) })
 }
 
+/// Whether line `l` is above (`dir < 0`) or below the caret `c`: past the caret's middle, and
+/// not the caret's own line.
+fn beyond(l: &LineHit, c: &Caret, dir: i32) -> bool {
+    let (mid, cur_mid) = ((l.top + l.bottom) / 2.0, c.top + c.height / 2.0);
+    if dir < 0 { mid < cur_mid - 1.0 && l.bottom <= cur_mid } else { mid > cur_mid + 1.0 && l.top >= cur_mid }
+}
+
+/// Of `lines`, the one nearest the caret moving up (`dir < 0`) or down: the lowest above it or
+/// the highest below it.
+fn nearest<'a, 'b>(lines: &[&'b LineHit<'a>], dir: i32) -> Option<&'b LineHit<'a>> {
+    if dir < 0 { lines.iter().copied().max_by(|a, b| a.top.total_cmp(&b.top)) } else { lines.iter().copied().min_by(|a, b| a.top.total_cmp(&b.top)) }
+}
+
+/// The line of `lines` to go to: of the nearest one and the lines of the other cells in its table
+/// row, the one across page x `gx` (else the one horizontally nearest it), on a tie the nearer.
+fn in_row<'a, 'b>(lines: &[&'b LineHit<'a>], gx: f32, dir: i32) -> Option<&'b LineHit<'a>> {
+    let n = nearest(lines, dir)?;
+    let off = |l: &LineHit| (l.left - gx).max(gx - l.right).max(0.0);
+    lines
+        .iter()
+        .copied()
+        .filter(|l| (l.path == n.path && l.li == n.li) || beside(n.path, l.path))
+        .min_by(|a, b| off(a).total_cmp(&off(b)).then(if dir < 0 { b.top.total_cmp(&a.top) } else { a.top.total_cmp(&b.top) }))
+}
+
+/// Whether paragraph `l` comes between paragraphs `a` and `b` (either way round) in document
+/// order, not in another cell of a table row either of them is in (that stands beside it).
+fn between(a: &Path, b: &Path, l: &Path) -> bool {
+    let (lo, hi) = if a <= b { (a, b) } else { (b, a) };
+    lo < l && l < hi && !beside(a, l) && !beside(b, l)
+}
+
+/// Whether paragraph `l` is in another cell of the table row paragraph `p` is in: where their
+/// paths part is a cell index (`[block, row, cell, block, …]`).
+fn beside(p: &Path, l: &Path) -> bool {
+    p.0.iter().zip(&l.0).position(|(x, y)| x != y).is_some_and(|i| i % 3 == 2)
+}
+
 /// How far `v` is outside the band `top..top + h`.
 fn band_dist(v: f32, top: f32, h: f32) -> f32 {
     if v < top {
@@ -529,36 +567,88 @@ impl DocLayout {
         None
     }
 
+    /// The text direction of the lines holding `pos`; `None` for upright (horizontal) text.
+    pub fn turn_at(&self, pos: &Pos, page_hint: usize) -> Option<TextDirection> {
+        self.pieces(pos.story, &pos.path, page_hint).into_iter().find_map(|(_, it)| match it {
+            Placed::Lines { para, l0, l1, turn, .. } if turn.is_turned() && (*l0..*l1).contains(&para.line_of(pos.off)) => Some(*turn),
+            _ => None,
+        })
+    }
+
+    /// In turned text, the position on the next (`next`) or previous line in reading order, at
+    /// `goal` along the line (its own frame; `None` keeps the caret's). Returns it with that
+    /// along-line coordinate. Only lines of the same flow count (the paragraphs of one story
+    /// level or of one table cell, not another cell's). In the body the step crosses page
+    /// boundaries, so `None` only at the first/last line of the flow; in any other story (laid
+    /// out again on every page) it stops at the first/last line on the page.
+    pub fn turned_line(&self, pos: &Pos, goal: Option<f32>, next: bool, page_hint: usize) -> Option<(Pos, f32)> {
+        // Only the body flows from page to page: a header, a footer or a text box in one is laid
+        // out again on every page, so the adjacent page holds the caret's own lines again.
+        let crosses_pages = pos.story == StoryRef::Body;
+        let page_lines = |page_idx: usize| -> Vec<(&Path, &std::sync::Arc<ParaLayout>, usize)> {
+            let Some(page) = self.pages.get(page_idx) else { return Vec::new() };
+            items_of(page, pos.story)
+                .filter_map(|it| match it {
+                    Placed::Lines { story, path, para, l0, l1, turn, .. }
+                        if *story == pos.story && turn.is_turned() && path.parent() == pos.path.parent() =>
+                    {
+                        Some((path, para, *l0, *l1))
+                    }
+                    _ => None,
+                })
+                .flat_map(|(path, para, l0, l1)| (l0..l1).map(move |li| (path, para, li)))
+                .collect()
+        };
+        let c = self.caret_on(pos, page_hint)?;
+        let lines = page_lines(c.page);
+        let here = lines.iter().position(|(path, para, li)| *path == &pos.path && *li == para.line_of(pos.off))?;
+        let adjacent;
+        let current = (&pos.path, lines[here].2);
+        // A repeated table heading lays out the same paths and line indexes on the adjacent page.
+        // Look for a line past the current one in reading order, including another line of this paragraph.
+        let (path, para, li) = if next {
+            if let Some(t) = lines.get(here + 1) {
+                t
+            } else {
+                adjacent = if crosses_pages { page_lines(c.page + 1) } else { Vec::new() };
+                adjacent.iter().find(|(path, _, li)| (*path, *li) > current)?
+            }
+        } else if let Some(prev) = here.checked_sub(1).and_then(|i| lines.get(i)) {
+            prev
+        } else {
+            adjacent = if crosses_pages { page_lines(c.page.checked_sub(1)?) } else { Vec::new() };
+            adjacent.iter().rfind(|(path, _, li)| (*path, *li) < current)?
+        };
+        let gx = match goal {
+            Some(g) => g,
+            None => lines[here].1.x_of(lines[here].2, pos.off)?,
+        };
+        let off = para.off_at_x(*li, gx);
+        Some((Pos { story: pos.story, path: (*path).clone(), off }, gx))
+    }
+
     /// The position one line up (`dir < 0`) or down from `pos`, keeping `goal_x` (page x).
     pub fn vertical(&self, pos: &Pos, goal_x: Option<f32>, dir: i32, page_hint: usize) -> Option<(Pos, f32)> {
         let c = self.caret_on(pos, page_hint)?;
         let gx = goal_x.unwrap_or(c.x);
         let page = self.pages.get(c.page)?;
         let lines = page_lines(page, pos.story);
-        let cur_mid = c.top + c.height / 2.0;
-        let cands: Vec<&LineHit> = lines
-            .iter()
-            .filter(|l| {
-                let mid = (l.top + l.bottom) / 2.0;
-                if dir < 0 {
-                    mid < cur_mid - 1.0 && l.bottom <= c.top + c.height * 0.5
-                } else {
-                    mid > cur_mid + 1.0 && l.top >= c.top + c.height * 0.5
-                }
-            })
-            .collect();
-        let target = if dir < 0 {
-            cands
-                .iter()
-                .filter(|l| gx >= l.left - 2.0 && gx <= l.right + 2.0)
-                .max_by(|a, b| a.top.total_cmp(&b.top))
-                .or_else(|| cands.iter().max_by(|a, b| a.top.total_cmp(&b.top)))
-        } else {
-            cands
-                .iter()
-                .filter(|l| gx >= l.left - 2.0 && gx <= l.right + 2.0)
-                .min_by(|a, b| a.top.total_cmp(&b.top))
-                .or_else(|| cands.iter().min_by(|a, b| a.top.total_cmp(&b.top)))
+        let cands: Vec<&LineHit> = lines.iter().filter(|l| beyond(l, &c, dir)).collect();
+        let across: Vec<&LineHit> = cands.iter().copied().filter(|l| gx >= l.left - 2.0 && gx <= l.right + 2.0).collect();
+        let target = match nearest(&across, dir) {
+            // The nearest line across `gx`, unless lines between the caret's paragraph and that
+            // line's in document order come before it on the way: a table row whose cells' text
+            // `gx` misses (left of the table, or in the gap between two cells) is the next line,
+            // as in Word.
+            Some(t) => {
+                let skipped: Vec<&LineHit> = cands
+                    .iter()
+                    .copied()
+                    .filter(|l| (if dir < 0 { l.top > t.top } else { l.top < t.top }) && between(&pos.path, t.path, l.path))
+                    .collect();
+                if skipped.is_empty() { Some(t) } else { in_row(&skipped, gx, dir) }
+            }
+            None => in_row(&cands, gx, dir),
         };
         if let Some(l) = target {
             let off = l.para.off_at_x(l.li, gx - l.x);
@@ -571,6 +661,39 @@ impl DocLayout {
         let l = if dir < 0 { lines.iter().max_by(|a, b| a.top.total_cmp(&b.top))? } else { lines.iter().min_by(|a, b| a.top.total_cmp(&b.top))? };
         let off = l.para.off_at_x(l.li, gx - l.x);
         Some((Pos { story: l.story, path: l.path.clone(), off }, gx))
+    }
+
+    /// Page Up (`dir < 0`) or Page Down within the caret's page: of the lines above (or below)
+    /// the caret at `pos`, the one nearest page height `y`, on a tie the one horizontally nearest
+    /// page x `x`; the position at `x` on it. Unlike [`DocLayout::hit`], how far the lines are
+    /// sideways never keeps the caret on its own line. `None` when no line is that way.
+    pub fn line_toward(&self, pos: &Pos, page_hint: usize, x: f32, y: f32, dir: i32) -> Option<Pos> {
+        let c = self.caret_on(pos, page_hint)?;
+        let page = self.pages.get(c.page)?;
+        let lines = page_lines(page, pos.story);
+        let dy = |l: &LineHit| band_dist(y, l.top, l.bottom - l.top);
+        let dx = |l: &LineHit| (l.left - x).max(x - l.right).max(0.0);
+        let l = lines.iter().filter(|l| beyond(l, &c, dir)).min_by(|a, b| dy(a).total_cmp(&dy(b)).then(dx(a).total_cmp(&dx(b))))?;
+        let off = l.para.off_at_x(l.li, x - l.x);
+        Some(Pos { story: l.story, path: l.path.clone(), off })
+    }
+
+    /// The whole visual line holding `pos`, trailing spaces and break included: (start, end,
+    /// whether it is the paragraph's last line). What a click in the selection bar selects.
+    pub fn line_span(&self, pos: &Pos, page_hint: usize) -> Option<(Pos, Pos, bool)> {
+        for (_, it) in self.pieces(pos.story, &pos.path, page_hint) {
+            let Placed::Lines { para, l0, l1, .. } = it else { continue };
+            let li = para.line_of(pos.off);
+            if li < *l0 || li >= *l1 {
+                continue;
+            }
+            let l = para.lines.get(li)?;
+            let next = para.lines.get(li.saturating_add(1));
+            let end = next.map_or(l.stop, |n| n.start).max(l.start);
+            let mk = |off| Pos { story: pos.story, path: pos.path.clone(), off };
+            return Some((mk(l.start), mk(end), next.is_none()));
+        }
+        None
     }
 
     /// Start and end of the visual line holding `pos` (Home / End).

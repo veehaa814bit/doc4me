@@ -15,6 +15,28 @@ fn utf16(b: &[u8], le: bool) -> String {
     String::from_utf16_lossy(&units)
 }
 
+const UTF32_LE_BOM: &[u8] = &[0xFF, 0xFE, 0x00, 0x00];
+const UTF32_BE_BOM: &[u8] = &[0x00, 0x00, 0xFE, 0xFF];
+
+fn utf32(b: &[u8], le: bool) -> String {
+    let (units, tail) = b.as_chunks::<4>();
+    units
+        .iter()
+        .map(|c| {
+            let u = if le { u32::from_le_bytes(*c) } else { u32::from_be_bytes(*c) };
+            char::from_u32(u).unwrap_or('\u{FFFD}')
+        })
+        .chain((!tail.is_empty()).then_some(char::REPLACEMENT_CHARACTER))
+        .collect()
+}
+
+fn decode_utf32_bom(b: &[u8]) -> Option<String> {
+    if let Some(rest) = b.strip_prefix(UTF32_LE_BOM) {
+        return Some(utf32(rest, true));
+    }
+    b.strip_prefix(UTF32_BE_BOM).map(|rest| utf32(rest, false))
+}
+
 /// UTF-16 without a BOM, told by its zero bytes: `Some(true)` little-endian, `Some(false)`
 /// big-endian.
 fn unmarked_utf16(b: &[u8]) -> Option<bool> {
@@ -41,7 +63,7 @@ fn unmarked_utf16(b: &[u8]) -> Option<bool> {
 /// other control characters in its first 64 KB. PDFs are refused by their signature (they
 /// start as text). An empty file is text.
 pub fn is_text(b: &[u8]) -> bool {
-    if b.starts_with(&[0xEF, 0xBB, 0xBF]) || b.starts_with(&[0xFF, 0xFE]) || b.starts_with(&[0xFE, 0xFF]) {
+    if b.starts_with(UTF32_BE_BOM) || b.starts_with(&[0xEF, 0xBB, 0xBF]) || b.starts_with(&[0xFF, 0xFE]) || b.starts_with(&[0xFE, 0xFF]) {
         return true;
     }
     if b.starts_with(b"%PDF-") {
@@ -86,16 +108,28 @@ fn legacy(b: &[u8]) -> Option<String> {
     (!bad).then(|| text.into_owned())
 }
 
-/// Decode bytes in a named encoding: a WHATWG label such as `windows-874`, `tis-620`, `gbk`,
-/// `big5`, `shift_jis`, `euc-kr`, `utf-16le` or `windows-1251`. `None` for an unknown one.
+/// Decode bytes in a named encoding (a WHATWG label such as `windows-874`, `tis-620`, `gbk`, `gb18030`, `big5`,
+/// `shift_jis`, `euc-kr`, `utf-16le`, `windows-1251`); `None` when the label isn't known.
+/// The generic `utf-32` label honors either BOM and defaults to little-endian without one.
 pub fn decode_as(b: &[u8], label: &str) -> Option<String> {
-    let enc = encoding_rs::Encoding::for_label(label.trim().to_ascii_lowercase().as_bytes())?;
+    let clean = label.trim().to_ascii_lowercase();
+    match clean.as_str() {
+        "utf-32" => return Some(decode_utf32_bom(b).unwrap_or_else(|| utf32(b, true))),
+        "utf-32le" => return Some(utf32(b.strip_prefix(UTF32_LE_BOM).unwrap_or(b), true)),
+        "utf-32be" => return Some(utf32(b.strip_prefix(UTF32_BE_BOM).unwrap_or(b), false)),
+        _ => {}
+    }
+    let enc = encoding_rs::Encoding::for_label(clean.as_bytes())?;
     Some(enc.decode(b).0.into_owned())
 }
 
 /// Decode text bytes: BOMs first, then UTF-16 without BOM (by its zero bytes), UTF-8, the legacy
 /// encoding they look like, and Windows-1252 as the last resort.
 pub fn decode(b: &[u8]) -> String {
+    // Before UTF-16: a little-endian UTF-32 mark starts with UTF-16's.
+    if let Some(text) = decode_utf32_bom(b) {
+        return text;
+    }
     if let Some(rest) = b.strip_prefix(&[0xEF, 0xBB, 0xBF]) {
         return String::from_utf8_lossy(rest).into_owned();
     }

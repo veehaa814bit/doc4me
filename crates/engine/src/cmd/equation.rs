@@ -304,6 +304,11 @@ fn insert_nodes_as_equation(s: &mut Session, nodes: Arg, v: &Value) -> CmdResult
 }
 
 fn edit(s: &mut Session, v: &Value) -> CmdResult {
+    edit_at(s, v.get("pos").and_then(|p| serde_json::from_value::<MathPos>(p.clone()).ok()))
+}
+
+/// [`edit`] at `pos` in the equation, or at its end without one.
+pub(super) fn edit_at(s: &mut Session, pos: Option<MathPos>) -> CmdResult {
     let at = equation_at_caret(s).ok_or_else(|| CmdError::Disabled("no equation at the caret".into()))?;
     let nodes = match s.doc.para_at(&at).and_then(|p| p.object_at(at.off)) {
         Some(InlineObject::Equation { math, linear, .. }) => {
@@ -315,8 +320,7 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
         }
         _ => return Err(CmdError::Failed("no equation there".into())),
     };
-    let pos =
-        v.get("pos").and_then(|p| serde_json::from_value::<MathPos>(p.clone()).ok()).unwrap_or_else(|| MathPos::new(Vec::new(), me::units(&nodes)));
+    let pos = pos.unwrap_or_else(|| MathPos::new(Vec::new(), me::units(&nodes)));
     s.sel = Selection::caret(at.clone());
     s.math = Some(MathEdit { pos: me::clamp(&nodes, &pos), at });
     result(s)
@@ -1045,3 +1049,7 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../parity/equation.rs"]
+mod parity;

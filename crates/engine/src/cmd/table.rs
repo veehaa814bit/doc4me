@@ -1275,6 +1275,15 @@ pub(crate) fn paint_border(s: &mut Session, v: &Value) -> CmdResult {
     Ok(json!({"paintedEdges":count}))
 }
 
+/// Whether the selection is inside one table: both its ends in cells of the same table, or whole cells of the
+/// caret's table (a selected cell that starts with a nested table has one end in that table).
+pub(crate) fn in_one_table(s: &Session) -> bool {
+    if s.selected_table_cells().is_some() {
+        return true;
+    }
+    matches!((s.sel.anchor.path.cell(), s.sel.focus.path.cell()), (Some((a, ..)), Some((b, ..))) if a == b) && s.sel.anchor.story == s.sel.focus.story
+}
+
 /// Shade the selected cells (`para.shading` with cells selected).
 pub(crate) fn shade_cells(s: &mut Session, color: Option<Rgb>) -> CmdResult {
     with_cells(s, |cl| cl.props.shading = color)
@@ -1651,23 +1660,56 @@ fn row_to_text(row: doc4me_doc::Row, sep: Option<char>, out: &mut Vec<Block>) {
     }
 }
 
-/// `=SUM(ABOVE)`, `=SUM(LEFT)`, `=AVERAGE(ABOVE)`, `=COUNT(...)`, `=MAX`, `=MIN`, `=PRODUCT`.
+/// Table Layout › Data › Formula: inserts a formula field at the caret, evaluated now and again
+/// by Update Field. What a formula can use is described in [`super::table_formula`]. A formula
+/// that doesn't evaluate (an unknown function, a syntax error) is an error and inserts nothing.
 fn formula(s: &mut Session, v: &Value) -> CmdResult {
     let (tp, r, c) = cell(s)?;
-    let f = p::str(v, "formula").unwrap_or("=SUM(ABOVE)").to_ascii_uppercase();
-    let t = s.doc.table(s.sel.focus.story, &tp).cloned().ok_or_else(|| CmdError::Failed("no table".into()))?;
-    let lang = super::default_lang(s);
-    let val = super::table_formula::evaluate_with(&t, Some(&s.doc), lang.as_deref(), r, c, &f)?;
-    let text = super::table_formula::format_result(val);
+    let raw = p::str(v, "formula").unwrap_or("=SUM(ABOVE)");
+    let t = s.doc.table(s.sel.focus.story, &tp).ok_or_else(|| CmdError::Failed("no table".into()))?;
+    let default_lang = super::default_lang(s);
+    let instr = auto_formula_instr(t, r, c, raw, default_lang.as_deref());
+    let text = super::table_formula::evaluate_field_with(t, Some(&s.doc), default_lang.as_deref(), r, c, &instr)?;
     let props = s.typing_props();
     let at = s.sel.focus.clone();
     let end = s.doc.insert_object(
         &at,
-        doc4me_doc::InlineObject::Field { instr: f.clone(), result: text.clone(), locked: false, code: false, form: None },
+        doc4me_doc::InlineObject::Field { instr: instr.clone(), result: text.clone(), locked: false, code: false, form: None },
         &props,
     )?;
     s.sel = Selection::caret(end);
-    Ok(json!({"result": text}))
+    Ok(json!({"result": text, "formula": instr}))
+}
+
+/// A formula as a field stores it: upper case, with one leading `=`. The `\#` numeric picture and
+/// the `\*` switches are kept as typed.
+pub(crate) fn formula_instr(raw: &str) -> String {
+    let body = raw.trim();
+    let body = body.strip_prefix('=').unwrap_or(body);
+    match super::table_formula::split_switch(body) {
+        (formula, Some(switch)) => format!("={} {switch}", formula.trim().to_ascii_uppercase()),
+        (formula, None) => format!("={}", formula.trim().to_ascii_uppercase()),
+    }
+}
+
+/// A bare function name (`=SUM`, no parentheses) takes its direction from the cell: ABOVE when a
+/// cell above holds a number, else LEFT.
+fn auto_formula_instr(t: &Table, r: usize, c: usize, raw: &str, lang: Option<&str>) -> String {
+    let instr = formula_instr(raw);
+    let body = instr.strip_prefix('=').unwrap_or(&instr);
+    if !body.contains('(') && matches!(body, "SUM" | "AVERAGE" | "COUNT" | "MAX" | "MIN" | "PRODUCT") {
+        let g = t.grid_col(r, c);
+        let has_above = (0..r).rev().any(|row| {
+            t.cell_at_grid(row, g)
+                .and_then(|ci| t.rows.get(row)?.cells.get(ci))
+                .and_then(|cl| super::table_formula::cell_number_in(cl, lang))
+                .is_some()
+        });
+        let dir = if has_above { "ABOVE" } else { "LEFT" };
+        format!("={body}({dir})")
+    } else {
+        instr
+    }
 }
 
 fn select_cells(s: &mut Session, tp: &Path, which: Option<(usize, Option<usize>)>) -> CmdResult {
@@ -1810,6 +1852,27 @@ pub(crate) fn copy_selection(s: &Session) -> Result<Option<doc4me_doc::edit::Fra
     Ok(Some(s.doc.blocks_fragment(vec![Block::Table(copied)])))
 }
 
+/// Backspace with whole cells selected, as in Word: whole rows go like Delete Rows (every row: the
+/// table), whole columns like Delete Columns. `None` for any other block of cells, and for a
+/// single cell of a table with more (Backspace then clears them, as Delete does).
+pub(crate) fn backspace_cells(s: &mut Session) -> Option<CmdResult> {
+    let sel = s.selected_table_cells()?.clone();
+    let t = s.doc.table(sel.story, &sel.table)?;
+    let count: usize = t.rows.iter().map(|row| row.cells.len()).sum();
+    if count > 1 && sel.cells.len() <= 1 {
+        return None;
+    }
+    if sel.whole_table || sel.cells.len() >= count {
+        return Some(remove_selected_table(s).and_then(|_| sel_result(s)));
+    }
+    let rows: std::collections::BTreeSet<usize> = sel.cells.iter().map(|(r, _)| *r).collect();
+    let whole_rows = rows.iter().all(|r| t.rows.get(*r).is_some_and(|row| (0..row.cells.len()).all(|c| sel.cells.contains(&(*r, c)))));
+    if whole_rows {
+        return Some(del_row(s, &Value::Null));
+    }
+    (rows.len() == t.rows.len()).then(|| del_col(s, &Value::Null))
+}
+
 /// Delete cell contents without joining adjacent cells or flattening the table.
 pub(crate) fn clear_selection(s: &mut Session) -> Result<Option<Pos>, CmdError> {
     if s.selected_table_cells().is_none() {
@@ -1843,7 +1906,7 @@ pub(crate) fn clear_selection(s: &mut Session) -> Result<Option<Pos>, CmdError> 
         for &(r, c) in &sel.cells {
             if let Some(cell) = t.rows.get_mut(r).and_then(|r| r.cells.get_mut(c)) {
                 let mut empty = Paragraph::new();
-                if let Some(p) = cell.blocks.iter().find_map(|b| b.as_para()) {
+                if let Some(p) = cell.blocks.iter().rev().find_map(|b| b.as_para()) {
                     empty.props = p.props.clone();
                     empty.mark = p.mark.clone();
                 }

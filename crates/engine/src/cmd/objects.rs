@@ -1090,6 +1090,9 @@ fn move_object(s: &mut Session, pos: Pos, page: Option<u64>, x: f32, y: f32, (w,
         f.x = (x - origin.x).clamp(-MAX_OFFSET, MAX_OFFSET);
         f.y = (y - origin.y).clamp(-MAX_OFFSET, MAX_OFFSET);
     })?;
+    if let Some(offset) = shifted_float_offset(s, &at, page, y, origin.y) {
+        edit_float(s, &at, |f| f.y = offset.clamp(-MAX_OFFSET, MAX_OFFSET))?;
+    }
     Ok(at)
 }
 
@@ -1541,7 +1544,7 @@ fn with_obj(s: &mut Session, f: impl Fn(&mut InlineObject)) -> CmdResult {
 }
 
 /// Change the object at `pos`; returns it afterwards.
-fn edit_obj(s: &mut Session, pos: &Pos, f: impl Fn(&mut InlineObject)) -> Result<InlineObject, CmdError> {
+pub(crate) fn edit_obj(s: &mut Session, pos: &Pos, f: impl Fn(&mut InlineObject)) -> Result<InlineObject, CmdError> {
     let para = s.doc.para_mut(pos.story, &pos.path)?;
     let o = para.object_at_mut(pos.off).ok_or_else(|| CmdError::Failed("object vanished".into()))?;
     f(o);
@@ -2292,6 +2295,23 @@ fn objects_list(s: &mut Session, _: &Value) -> CmdResult {
             })
             .collect(),
     ))
+}
+
+/// A page-to-paragraph conversion can make a float move from the unpushed paragraph top to
+/// the pushed first line. Once layout has resolved that choice, offset from the origin it used.
+/// Leave other layout effects, such as wrapping settlement or a change of page, to the caller.
+pub(crate) fn shifted_float_offset(s: &mut Session, at: &Pos, page: usize, y: f32, old_origin: f32) -> Option<f32> {
+    let offset = y - old_origin;
+    if offset >= 0.0
+        || at.story != StoryRef::Body
+        || at.path.depth() != 0
+        || (!s.view.read_mode && !matches!(s.view.mode, doc4me_layout::ViewMode::Print | doc4me_layout::ViewMode::Read))
+    {
+        return None;
+    }
+    s.touch();
+    let hit = s.layout().object(at, page)?;
+    (hit.page == page && hit.origin.y > old_origin + 0.01 && (hit.rect.y - hit.origin.y - offset).abs() < 0.01).then_some(y - hit.origin.y)
 }
 
 #[cfg(test)]

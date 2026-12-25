@@ -865,6 +865,18 @@ fn generated_lists(s: &mut Session, lists: &[(String, String)], leader: Option<T
     rebuild_generated(s, leader)
 }
 
+/// Whether a generated list (bibliography, index, table of figures or authorities) starts at `p`:
+/// its heading with the field, or the first paragraph a field opened by another program covers.
+pub(crate) fn starts_generated_list(p: &Paragraph) -> bool {
+    list_kind(p).is_some()
+        || p.objects.iter().any(|o| {
+            matches!(o, InlineObject::FieldStart { instr, .. } if {
+                let f = super::references::FieldCode::parse(instr);
+                matches!(f.name.as_str(), "BIBLIOGRAPHY" | "INDEX" | "TOA") || f.is_table_of_figures()
+            })
+        })
+}
+
 /// The generated list a paragraph's field makes: BIBLIOGRAPHY, INDEX, TOA, or a TOC with `\c`
 /// (a table of figures; a TOC without it is the table of contents).
 pub(crate) fn list_kind(p: &Paragraph) -> Option<String> {
@@ -1455,7 +1467,7 @@ fn ref_targets(s: &Session, to: &str) -> Vec<(String, Pos)> {
 
 /// The offset just past the page breaks at the start of the paragraph at `pos`, skipping bookmark
 /// marks among them (a `_Ref` bookmark may start before the breaks): its text starts there.
-fn leading_breaks(doc: &Document, pos: &Pos) -> usize {
+pub(crate) fn leading_breaks(doc: &Document, pos: &Pos) -> usize {
     let Some(p) = doc.para(pos.story, &pos.path) else { return 0 };
     let mut after = 0;
     for (i, c) in p.text.char_indices() {

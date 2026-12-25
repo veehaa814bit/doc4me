@@ -1,5 +1,7 @@
 //! Paragraph formatting, lists and styles (Home › Paragraph, Home › Styles).
 
+use std::sync::Arc;
+
 use doc4me_doc::collate::{SortKey, sort_key};
 use doc4me_doc::numbering::ListKind;
 use doc4me_doc::props::{Align, Border, BorderStyle, Borders, LineSpacing, NumRef, ParaProps, Rgb, TabAlign, TabLeader, TabStop};
@@ -88,6 +90,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("para.spacing", "Paragraph Spacing", "Layout › Paragraph", |s, v| {
             let (b, a) = (p::f32(v, "before"), p::f32(v, "after"));
             let (b_auto, a_auto) = (p::bool(v, "beforeAuto"), p::bool(v, "afterAuto"));
+            let (b_set, a_set) = (b.is_some(), a.is_some());
             fmt(s, &|p| {
                 // A set amount replaces automatic spacing.
                 if let Some(x) = b {
@@ -104,7 +107,8 @@ pub fn specs() -> Vec<CommandSpec> {
                 if let Some(on) = a_auto {
                     p.space_after_auto = Some(on);
                 }
-            })
+            })?;
+            cancel_line_spacing(s, b_set, a_set)
         })
         .params(r#"{"before"?: pt, "after"?: pt, "beforeAuto"?: bool, "afterAuto"?: bool (automatic, HTML-style spacing: 14 pt)}"#),
         CommandSpec::new("para.addSpaceBefore", "Add Space Before Paragraph", "Home › Paragraph › Line Spacing", |s, _| {
@@ -112,14 +116,16 @@ pub fn specs() -> Vec<CommandSpec> {
             fmt(s, &|p| {
                 p.space_before = Some(if has { 0.0 } else { 12.0 });
                 p.space_before_auto = Some(false);
-            })
+            })?;
+            cancel_line_spacing(s, true, false)
         }),
         CommandSpec::new("para.removeSpaceAfter", "Remove Space After Paragraph", "Home › Paragraph › Line Spacing", |s, _| {
             let has = current_para(s).space_after > 0.0;
             fmt(s, &|p| {
                 p.space_after = Some(if has { 0.0 } else { 8.0 });
                 p.space_after_auto = Some(false);
-            })
+            })?;
+            cancel_line_spacing(s, false, true)
         }),
         // Back to the paragraph style: direct indents, spacing, alignment… go; the style, list
         // membership and drop cap stay. ⌘Q quits on macOS, so Word for Mac uses ⌃Q.
@@ -130,10 +136,10 @@ pub fn specs() -> Vec<CommandSpec> {
         })
         .key(super::mac_or("Ctrl+Q", "Mod+Q")),
         CommandSpec::new("para.style", "Apply Style", "Home › Styles", apply_style).params(r#"{"style": string (name or id)}"#),
-        CommandSpec::new("para.normal", "Normal Style", "Home › Styles", |s, _| apply_style(s, &json!({"style": "Normal"}))).key("Mod+Shift+N"),
-        CommandSpec::new("para.heading1", "Heading 1", "Home › Styles", |s, _| apply_style(s, &json!({"style": "Heading1"}))).key("Mod+Alt+1"),
-        CommandSpec::new("para.heading2", "Heading 2", "Home › Styles", |s, _| apply_style(s, &json!({"style": "Heading2"}))).key("Mod+Alt+2"),
-        CommandSpec::new("para.heading3", "Heading 3", "Home › Styles", |s, _| apply_style(s, &json!({"style": "Heading3"}))).key("Mod+Alt+3"),
+        CommandSpec::new("para.normal", "Normal Style", "Home › Styles", |s, _| apply_paragraph_style(s, "Normal")).key("Mod+Shift+N"),
+        CommandSpec::new("para.heading1", "Heading 1", "Home › Styles", |s, _| apply_paragraph_style(s, "Heading1")).key("Mod+Alt+1"),
+        CommandSpec::new("para.heading2", "Heading 2", "Home › Styles", |s, _| apply_paragraph_style(s, "Heading2")).key("Mod+Alt+2"),
+        CommandSpec::new("para.heading3", "Heading 3", "Home › Styles", |s, _| apply_paragraph_style(s, "Heading3")).key("Mod+Alt+3"),
         CommandSpec::new("para.bullets", "Bullets", "Home › Paragraph", |s, v| list(s, v, ListKind::Bullet)).params(r#"{"kind"?: "bullet" | single char, "off"?: bool}"#).key("Mod+Shift+L"),
         CommandSpec::new("para.numbering", "Numbering", "Home › Paragraph", |s, v| list(s, v, ListKind::Numbered))
             .params(r#"{"kind"?: "numbered|numberedParen|upperLetter|lowerLetter|lowerLetterDot|lowerRoman|outline|thaiNumbers|thaiLetters|thaiCounting", "off"?: bool}"#),
@@ -142,7 +148,11 @@ pub fn specs() -> Vec<CommandSpec> {
             let lvl = p::u64(v, "level").unwrap_or(0).min(8) as u8;
             fmt(s, &|p| {
                 if let Some(n) = p.numbering.as_mut() {
+                    let moved = n.level != lvl;
                     n.level = lvl;
+                    if moved {
+                        drop_direct_indents(p);
+                    }
                 }
             })
         })
@@ -166,7 +176,7 @@ pub fn specs() -> Vec<CommandSpec> {
                     return super::format::apply(s, &|x| x.shading = c);
                 }
                 // Whole cells are shaded to their edges; No Color also clears their paragraphs.
-                if s.selected_table_cells().is_some() {
+                if shades_cells(s) {
                     super::table::shade_cells(s, c)?;
                     return if c.is_none() { fmt(s, &|p| p.shading = None) } else { sel_result(s) };
                 }
@@ -200,38 +210,7 @@ pub fn specs() -> Vec<CommandSpec> {
             let l = p::u64(v, "level").map(|x| x.min(9) as u8);
             fmt(s, &|p| p.outline_level = l)
         }),
-        CommandSpec::new("para.set", "Set Paragraph Formatting", "Home › Paragraph › Paragraph", |s, v| {
-            let props: ParaProps = serde_json::from_value(v.get("props").cloned().unwrap_or(Value::Null)).map_err(|e| CmdError::Params(e.to_string()))?;
-            let page = v.get("onPage").cloned().unwrap_or(Value::Null);
-            let align = match p::str(&page, "align") {
-                None => None,
-                Some("left") => Some(Align::Left),
-                Some("center") => Some(Align::Center),
-                Some("right") => Some(Align::Right),
-                Some("justify" | "both") => Some(Align::Justify),
-                Some("distribute") => Some(Align::Distribute),
-                Some(x) => return Err(CmdError::Params(format!("unknown alignment `{x}`"))),
-            };
-            let indent = |k: &str| p::f32(&page, k).map(|x| x.clamp(-1584.0, 1584.0));
-            let (left, right) = (indent("left"), indent("right"));
-            let styles = s.doc.styles.clone();
-            fmt(s, &|p| {
-                p.overlay(&props);
-                let rtl = styles.resolve_para(p).bidi;
-                if let Some(a) = align {
-                    p.align = Some(a.visual(rtl));
-                }
-                let (start, end) = if rtl { (right, left) } else { (left, right) };
-                if let Some(x) = start {
-                    p.indent_left = Some(x);
-                    p.indent_left_chars = None;
-                }
-                if let Some(x) = end {
-                    p.indent_right = Some(x);
-                    p.indent_right_chars = None;
-                }
-            })
-        })
+        CommandSpec::new("para.set", "Set Paragraph Formatting", "Home › Paragraph › Paragraph", set_props)
         .params(r#"{"props": ParaProps, "onPage"?: {"align"?: "left|center|right|justify|distribute", "left"?: pt, "right"?: pt} (alignment and indents as seen on the page: each paragraph's own direction, after `props`, says which edge is its start)}"#),
         CommandSpec::new("para.dialog", "Paragraph Settings", "Home › Paragraph", |s, _| {
             s.push_ui_request(json!({"open": "paragraph"}));
@@ -319,6 +298,100 @@ pub fn current_para(s: &Session) -> doc4me_doc::resolve::ResolvedPara {
     s.doc.styles.resolve_para(&props)
 }
 
+/// The paragraph formatting of the table style of the table the paragraph at `path` is in, as
+/// layout resolves the paragraph with it (`None` outside a table, or for a table without a style).
+fn table_style_para(doc: &doc4me_doc::Document, story: doc4me_doc::StoryRef, path: &doc4me_doc::Path) -> Option<ParaProps> {
+    // [.., table, row, cell, block]: the innermost table is the path less its last three steps.
+    let table = path.0.len().checked_sub(3).filter(|&n| n > 0).and_then(|n| doc.table(story, &doc4me_doc::Path(path.0[..n].to_vec())))?;
+    Some(doc.styles.table_style(table.props.style.as_deref()?)?.para)
+}
+
+/// After setting the space before/after in points in the selected paragraphs: keep spacing in
+/// lines (each paragraph's own or inherited, from its style or its table's style) from winning
+/// over it, as Word does (`w:beforeLines="0"`). Paragraphs without spacing in lines are left as
+/// they are.
+fn cancel_line_spacing(s: &mut Session, before: bool, after: bool) -> CmdResult {
+    let story = s.sel.focus.story;
+    for path in s.selected_paragraph_paths() {
+        let Some(para) = s.doc.para(story, &path) else { continue };
+        let table = table_style_para(&s.doc, story, &path);
+        let [b, a] = s.doc.styles.resolve_para_in(&para.props, table.as_ref()).space_lines;
+        let (b, a) = (before && b != 0.0, after && a != 0.0);
+        if b || a {
+            let para = s.doc.para_mut(story, &path)?;
+            for (on, lines) in [(b, &mut para.props.space_before_lines), (a, &mut para.props.space_after_lines)] {
+                if on {
+                    *lines = Some(0.0);
+                }
+            }
+            para.touch();
+        }
+    }
+    sel_result(s)
+}
+
+/// Set Paragraph Formatting, the Paragraph dialog's OK as one undo step: `props` on
+/// every selected paragraph, then `onPage`'s alignment and indents as seen on the page, each
+/// paragraph's own direction (once `props` is applied) saying which edge is its start.
+fn set_props(s: &mut Session, v: &Value) -> CmdResult {
+    let props: ParaProps = p::props(v, "props")?.ok_or_else(|| CmdError::Params("`props` is required".into()))?;
+    let page = v.get("onPage").cloned().unwrap_or(Value::Null);
+    let align = match p::str(&page, "align") {
+        None => None,
+        Some("left") => Some(Align::Left),
+        Some("center") => Some(Align::Center),
+        Some("right") => Some(Align::Right),
+        Some("justify" | "both") => Some(Align::Justify),
+        Some("distribute") => Some(Align::Distribute),
+        Some(x) => return Err(CmdError::Params(format!("unknown alignment `{x}`"))),
+    };
+    let indent = |k: &str| p::f32(&page, k).map(|x| x.clamp(-1584.0, 1584.0));
+    let (left, right) = (indent("left"), indent("right"));
+    let story = s.sel.focus.story;
+    for path in s.selected_paragraph_paths() {
+        let Some(para) = s.doc.para(story, &path) else { continue };
+        let rtl = s.doc.styles.resolve_para(&para.props.clone().overlaid(&props)).bidi;
+        let para = s.doc.para_mut(story, &path)?;
+        para.props.overlay(&props);
+        if let Some(a) = align {
+            para.props.align = Some(a.visual(rtl));
+        }
+        let (start, end) = if rtl { (right, left) } else { (left, right) };
+        if let Some(x) = start {
+            para.props.indent_left = Some(x);
+        }
+        if let Some(x) = end {
+            para.props.indent_right = Some(x);
+        }
+        para.touch();
+        // An indent given in points wins over one in characters, the paragraph's own or its
+        // style's, unless `props` gives the characters too: Word's dialog writes
+        // `w:firstLineChars="0"` (and the like) for it. Paragraphs without one stay as they are.
+        let points = |pt: bool, chars: Option<f32>| pt && chars.is_none();
+        let set = [
+            points(props.indent_left.is_some() || start.is_some(), props.indent_left_chars),
+            points(props.indent_right.is_some() || end.is_some(), props.indent_right_chars),
+            points(props.indent_first.is_some(), props.indent_first_chars),
+        ];
+        let Some(para) = s.doc.para(story, &path) else { continue };
+        let chars = s.doc.styles.resolve_para(&para.props).indent_chars;
+        let [l, r, f] = [0, 1, 2].map(|i| set[i] && chars[i] != 0.0);
+        if l || r || f {
+            s.doc.para_mut(story, &path)?.props.cancel_char_indents(l, r, f);
+        }
+    }
+    // The space given in points (the dialog's Before/After) wins over spacing in lines, unless
+    // `props` gives the lines too.
+    let points_only = |pt: Option<f32>, lines: Option<f32>| pt.is_some() && lines.is_none();
+    cancel_line_spacing(s, points_only(props.space_before, props.space_before_lines), points_only(props.space_after, props.space_after_lines))
+}
+
+/// Whether Shading (`para.shading` without `paragraph: true`) shades table cells: the selection is inside one
+/// table and is not text within one paragraph ([`shades_text`]). What reads the colour in effect asks this too.
+pub fn shades_cells(s: &Session) -> bool {
+    !shades_text(s) && super::table::in_one_table(s)
+}
+
 pub fn fmt(s: &mut Session, f: &dyn Fn(&mut ParaProps)) -> CmdResult {
     let story = s.sel.focus.story;
     for path in s.selected_paragraph_paths() {
@@ -404,8 +477,18 @@ fn asian_typography(s: &mut Session, v: &Value) -> CmdResult {
     Ok(out)
 }
 
+/// A list item that moves to another level takes that level's indents: a direct indent (a ruler
+/// drag, a pasted block, a Word file's `w:ind`) would otherwise win over them and leave the item
+/// out of line with its level.
+pub(crate) fn drop_direct_indents(p: &mut ParaProps) {
+    p.indent_left = None;
+    p.indent_first = None;
+    p.indent_left_chars = None;
+    p.indent_first_chars = None;
+}
+
 pub fn indent(s: &mut Session, _: &Value) -> CmdResult {
-    let (a, _) = s.sel.ordered();
+    let a = s.sel.ordered().0;
     let paths = s.selected_paragraph_paths();
     let tab = s.doc.settings.default_tab.max(1.0);
     for path in paths {
@@ -415,7 +498,13 @@ pub fn indent(s: &mut Session, _: &Value) -> CmdResult {
         };
         let para = s.doc.para_mut(a.story, &path)?;
         match num {
-            Some(n) => para.props.numbering = Some(NumRef { num: n.num, level: (n.level + 1).min(8) }),
+            Some(n) => {
+                let level = n.level.saturating_add(1).min(8);
+                para.props.numbering = Some(NumRef { num: n.num, level });
+                if level != n.level {
+                    drop_direct_indents(&mut para.props);
+                }
+            }
             None => {
                 para.props.indent_left = Some(((left / tab).floor() + 1.0) * tab);
                 para.props.cancel_char_indents(true, false, false);
@@ -427,7 +516,7 @@ pub fn indent(s: &mut Session, _: &Value) -> CmdResult {
 }
 
 pub fn outdent(s: &mut Session, _: &Value) -> CmdResult {
-    let (a, _) = s.sel.ordered();
+    let a = s.sel.ordered().0;
     let paths = s.selected_paragraph_paths();
     let tab = s.doc.settings.default_tab.max(1.0);
     for path in paths {
@@ -437,7 +526,13 @@ pub fn outdent(s: &mut Session, _: &Value) -> CmdResult {
         };
         let para = s.doc.para_mut(a.story, &path)?;
         match num {
-            Some(n) => para.props.numbering = Some(NumRef { num: n.num, level: n.level.saturating_sub(1) }),
+            Some(n) => {
+                let level = n.level.saturating_sub(1);
+                para.props.numbering = Some(NumRef { num: n.num, level });
+                if level != n.level {
+                    drop_direct_indents(&mut para.props);
+                }
+            }
             None => {
                 para.props.indent_left = Some((((left / tab).ceil() - 1.0) * tab).max(0.0));
                 para.props.cancel_char_indents(true, false, false);
@@ -482,76 +577,416 @@ fn apply_styles(s: &mut Session, v: &Value) -> CmdResult {
     }
 }
 
-fn apply_style(s: &mut Session, v: &Value) -> CmdResult {
-    let name = p::req_str(v, "style")?;
+/// The dedicated paragraph style shortcuts always target paragraphs.
+fn apply_paragraph_style(s: &mut Session, name: &str) -> CmdResult {
+    apply_named_style(s, name, false)
+}
+
+fn apply_named_style(s: &mut Session, name: &str, use_linked_char: bool) -> CmdResult {
     let id = style_id(s, name)?;
-    let kind = s.doc.styles.get(&id).map(|x| x.kind).unwrap_or_default();
+    let style = s.doc.styles.get(&id);
+    let kind = style.map(|x| x.kind).unwrap_or_default();
     if kind == StyleKind::Character {
         return super::format::apply(s, &|c| c.style = Some(id.clone()));
     }
     let (a, b) = s.sel.ordered();
+    if use_linked_char
+        && kind == StyleKind::Paragraph
+        && let Some(linked) = style.and_then(|st| st.linked.as_deref()).and_then(|id| s.doc.styles.get(id))
+        && linked.kind == StyleKind::Character
+        && partial_text_selection(s, &a, &b)
+    {
+        let id = linked.id.clone();
+        // The outer command checks the requested style. Check the character style it will apply as well.
+        super::protect::check_before(s, "format.charStyle", &json!({"style": id}))?;
+        return super::format::apply(s, &|c| c.style = Some(id.clone()));
+    }
+    // A style linked to a list level (a heading in a numbered-headings list) brings its number.
+    let numbered = s.doc.styles.resolve_para(&ParaProps { style: Some(id.clone()), ..Default::default() }).numbering.is_some();
     fmt(s, &|p| {
         p.style = Some(id.clone());
-        // Applying a heading or Normal removes direct list numbering (except list styles).
-        if (id.starts_with("Heading") || id == "Title" || id == "Normal") && p.numbering.is_some_and(|n| n.num != 0) {
+        // Applying a heading or Normal removes direct list numbering (except list styles); a
+        // numbered style's own number replaces any direct numbering, even numbering switched off.
+        if numbered || ((id.starts_with("Heading") || id == "Title" || id == "Normal") && p.numbering.is_some_and(|n| n.num != 0)) {
             p.numbering = None;
         }
     })?;
-    // A paragraph style resets direct character formatting that matches nothing (Word keeps
-    // direct formatting unless it covers most of the paragraph; we clear font/size/colour).
-    if a.path == b.path || a == b {
-        let paths = s.doc.paths_between(&a, &b);
-        for path in paths {
-            let para = s.doc.para_mut(a.story, &path)?;
-            let len = para.len();
-            para.format(0, len, &|c| {
-                c.font = None;
-                c.font_cs = None;
-                c.font_ea = None;
-                c.size = None;
-                c.size_cs = None;
-                c.color = None;
-            })?;
-            para.mark.font = None;
-            para.mark.font_cs = None;
-            para.mark.font_ea = None;
-            para.mark.size = None;
-            para.mark.size_cs = None;
-            para.mark.color = None;
-        }
-    }
+    reset_direct_formatting(s)?;
     s.pending = None;
     sel_result(s)
 }
 
+/// A nonempty stream of text within one paragraph, short of selecting all its text.
+fn partial_text_selection(s: &Session, a: &Pos, b: &Pos) -> bool {
+    a.story == b.story
+        && a.path == b.path
+        && a.off < b.off
+        && s.selected_table_cells().is_none()
+        && super::objects::object_selection(s).is_none()
+        && s.doc.para_at(a).is_some_and(|p| b.off <= p.len() && (a.off > 0 || b.off < p.len()))
+}
+
+/// A character property a paragraph style can reset: whether a run sets it directly, and how to
+/// clear it.
+type Reset = (fn(&CharProps) -> bool, fn(&mut CharProps));
+
+/// The direct character formatting applying a paragraph style can reset, as observed in Word.
+/// Word keeps highlight, superscript and subscript, scale, shading, borders, the underline's
+/// colour, language, no-proof and the character style whatever they cover, so they are not here.
+const RESETS: [Reset; 24] = [
+    (|c| c.font.is_some(), |c| c.font = None),
+    (|c| c.font_cs.is_some(), |c| c.font_cs = None),
+    (
+        |c| c.font_ea.is_some() || c.hint_ea.is_some(),
+        |c| {
+            c.font_ea = None;
+            c.hint_ea = None;
+        },
+    ),
+    (|c| c.size.is_some(), |c| c.size = None),
+    (|c| c.size_cs.is_some(), |c| c.size_cs = None),
+    (|c| c.color.is_some(), |c| c.color = None),
+    (|c| c.bold.is_some(), |c| c.bold = None),
+    (|c| c.bold_cs.is_some(), |c| c.bold_cs = None),
+    (|c| c.italic.is_some(), |c| c.italic = None),
+    (|c| c.italic_cs.is_some(), |c| c.italic_cs = None),
+    (|c| c.underline.is_some(), |c| c.underline = None),
+    (|c| c.strike.is_some(), |c| c.strike = None),
+    (|c| c.double_strike.is_some(), |c| c.double_strike = None),
+    (|c| c.caps.is_some(), |c| c.caps = None),
+    (|c| c.small_caps.is_some(), |c| c.small_caps = None),
+    (|c| c.spacing.is_some(), |c| c.spacing = None),
+    (|c| c.position.is_some(), |c| c.position = None),
+    (|c| c.kern.is_some(), |c| c.kern = None),
+    (|c| c.hidden.is_some(), |c| c.hidden = None),
+    (|c| c.emboss.is_some(), |c| c.emboss = None),
+    (|c| c.engrave.is_some(), |c| c.engrave = None),
+    (|c| c.outline.is_some(), |c| c.outline = None),
+    (|c| c.shadow.is_some(), |c| c.shadow = None),
+    (|c| c.emphasis.is_some(), |c| c.emphasis = None),
+];
+
+/// Clear `resets` in `a..b` of `para` (bytes), and in its mark when `mark`.
+fn clear_resets(para: &mut doc4me_doc::Paragraph, a: usize, b: usize, mark: bool, resets: &[fn(&mut CharProps)]) -> Result<(), CmdError> {
+    if resets.is_empty() {
+        return Ok(());
+    }
+    let reset = |c: &mut CharProps| {
+        for f in resets {
+            f(c);
+        }
+    };
+    para.format(a, b, &reset)?;
+    if mark {
+        reset(&mut para.mark);
+    }
+    para.touch();
+    Ok(())
+}
+
+/// What applying a paragraph style does to direct character formatting, as observed in Word:
+/// - A caret, or a selection of a whole paragraph or of several paragraphs: the selection from its
+///   start to the end of its first paragraph decides, the paragraph mark counted as one character
+///   (the whole paragraph for a caret). Each property in [`RESETS`] set directly on at least half
+///   of those characters is reset in every selected paragraph, text and mark. One set on less
+///   stays everywhere, even where it covers a whole later paragraph.
+/// - A selection inside one paragraph: only the selection loses that formatting. Outside it,
+///   nothing changes, however much of the paragraph it covers.
+fn reset_direct_formatting(s: &mut Session) -> Result<(), CmdError> {
+    let story = s.sel.focus.story;
+    let (a, b) = s.sel.ordered();
+    let paths = s.selected_paragraph_paths();
+    let Some(first) = paths.first() else { return Ok(()) };
+    let all: Vec<fn(&mut CharProps)> = RESETS.iter().map(|(_, clear)| *clear).collect();
+    if a != b && a.path == b.path && paths.len() == 1 {
+        let para = s.doc.para_mut(story, first)?;
+        let (from, to) = (para.clamp(a.off), para.clamp(b.off));
+        if from > 0 || to < para.len() {
+            return clear_resets(para, from, to, false, &all);
+        }
+    }
+    // Characters of the first paragraph from `start`, the mark included, and how many of them set
+    // each property.
+    let para = s.doc.para(story, first).ok_or_else(|| CmdError::Failed("the selected paragraph is gone".into()))?;
+    let start = if a != b && a.path == *first { para.clamp(a.off) } else { 0 };
+    let total = para.text.get(start..).map_or(0, |t| t.chars().count()).saturating_add(1);
+    let mut set = [0usize; RESETS.len()];
+    let runs = para.run_ranges().map(|(r, c)| (para.text.get(r.start.max(start)..r.end.max(start)).map_or(0, |t| t.chars().count()), c));
+    for (n, c) in runs.chain(std::iter::once((1, &para.mark))) {
+        for (count, (has, _)) in set.iter_mut().zip(RESETS.iter()) {
+            if has(c) {
+                *count = count.saturating_add(n);
+            }
+        }
+    }
+    let reset: Vec<fn(&mut CharProps)> =
+        set.iter().zip(RESETS.iter()).filter(|(count, _)| count.saturating_mul(2) >= total).map(|(_, (_, clear))| *clear).collect();
+    for path in &paths {
+        let para = s.doc.para_mut(story, path)?;
+        let len = para.len();
+        clear_resets(para, 0, len, true, &reset)?;
+    }
+    Ok(())
+}
+
+/// Deserialize `T` from `v`, rejecting unknown fields on `T` and any nested structs.
+fn deserialize_strict<T: serde::de::DeserializeOwned>(section: &str, v: &Value) -> Result<T, CmdError> {
+    use serde::de::{DeserializeSeed, EnumAccess, IntoDeserializer, MapAccess, SeqAccess, VariantAccess, Visitor};
+
+    struct StrictDe<'a> {
+        value: &'a Value,
+        path: String,
+    }
+    struct StrictSeq<'a> {
+        iter: std::slice::Iter<'a, Value>,
+        path: &'a str,
+        index: usize,
+    }
+    struct StrictMap<'a> {
+        iter: serde_json::map::Iter<'a>,
+        path: &'a str,
+        current_key: Option<&'a str>,
+        pending: Option<&'a Value>,
+    }
+    struct StrictEnum<'a> {
+        variant: &'a str,
+        value: &'a Value,
+        path: String,
+    }
+
+    fn format_expected(fields: &[&str]) -> String {
+        match fields {
+            [] => "there are no fields".into(),
+            [one] => format!("expected `{one}`"),
+            [a, b] => format!("expected `{a}` or `{b}`"),
+            _ => {
+                let list = fields.iter().map(|f| format!("`{f}`")).collect::<Vec<_>>().join(", ");
+                format!("expected one of {list}")
+            }
+        }
+    }
+
+    // Internally tagged enums buffer their fields before decoding them, bypassing StrictMap.
+    fn validate_text_fill(path: &str, fill: &Value) -> Result<(), serde_json::Error> {
+        let fill_path = format!("{path}.fill");
+        let tag = fill.get("type").or_else(|| fill.get(0));
+        // Serde's numeric variant indices follow the TextFill declaration order.
+        let fields: &[_] = match (tag.and_then(Value::as_str), tag.and_then(Value::as_u64)) {
+            (Some("none"), _) | (_, Some(0)) => &["type"],
+            (Some("solid"), _) | (_, Some(1)) => &["type", "color", "transparency"],
+            (Some("gradient"), _) | (_, Some(2)) => &["type", "stops", "angle"],
+            _ => return Ok(()), // The regular decoder reports missing or unknown tags.
+        };
+        let stops = if let Some(map) = fill.as_object() {
+            if let Some(key) = map.keys().find(|key| !fields.contains(&key.as_str())) {
+                return Err(serde::de::Error::custom(format!("`{fill_path}`: unknown field `{key}`, {}", format_expected(fields))));
+            }
+            map.get("stops")
+        } else if fields.contains(&"stops") {
+            fill.get(1)
+        } else {
+            None
+        };
+        if let Some(stops) = stops.and_then(Value::as_array) {
+            for (i, stop) in stops.iter().enumerate() {
+                let stop_path = format!("{fill_path}.stops[{i}]");
+                <doc4me_doc::wordart::GradStop as serde::Deserialize>::deserialize(StrictDe { value: stop, path: stop_path.clone() })
+                    .map_err(|e| with_path(&stop_path, e))?;
+            }
+        }
+        Ok(())
+    }
+
+    fn has_path_prefix(msg: &str, path: &str) -> bool {
+        msg.strip_prefix('`').and_then(|rest| rest.strip_prefix(path)).is_some_and(|rest| matches!(rest.chars().next(), Some('`' | '.' | '[')))
+    }
+
+    fn with_path(path: &str, err: serde_json::Error) -> serde_json::Error {
+        let msg = err.to_string();
+        if has_path_prefix(&msg, path) { err } else { serde::de::Error::custom(format!("`{path}`: {msg}")) }
+    }
+
+    impl<'de> SeqAccess<'de> for StrictSeq<'_> {
+        type Error = serde_json::Error;
+        fn next_element_seed<S: DeserializeSeed<'de>>(&mut self, seed: S) -> Result<Option<S::Value>, Self::Error> {
+            let Some(v) = self.iter.next() else { return Ok(None) };
+            let idx = self.index;
+            self.index += 1;
+            let child = format!("{}[{idx}]", self.path);
+            seed.deserialize(StrictDe { value: v, path: child.clone() }).map(Some).map_err(|e| with_path(&child, e))
+        }
+    }
+
+    impl<'de> MapAccess<'de> for StrictMap<'_> {
+        type Error = serde_json::Error;
+        fn next_key_seed<K: DeserializeSeed<'de>>(&mut self, seed: K) -> Result<Option<K::Value>, Self::Error> {
+            let Some((k, v)) = self.iter.next() else { return Ok(None) };
+            self.current_key = Some(k.as_str());
+            self.pending = Some(v);
+            seed.deserialize(k.as_str().into_deserializer()).map(Some)
+        }
+        fn next_value_seed<V: DeserializeSeed<'de>>(&mut self, seed: V) -> Result<V::Value, Self::Error> {
+            let v = self.pending.take().ok_or_else(|| serde::de::Error::custom("missing map value"))?;
+            let key = self.current_key.take().unwrap_or("");
+            let child = format!("{}.{key}", self.path);
+            seed.deserialize(StrictDe { value: v, path: child.clone() }).map_err(|e| with_path(&child, e))
+        }
+    }
+
+    impl<'de> VariantAccess<'de> for StrictEnum<'_> {
+        type Error = serde_json::Error;
+        fn unit_variant(self) -> Result<(), Self::Error> {
+            serde::Deserialize::deserialize(self.value)
+        }
+        fn newtype_variant_seed<T: DeserializeSeed<'de>>(self, seed: T) -> Result<T::Value, Self::Error> {
+            let child = format!("{}.{}", self.path, self.variant);
+            seed.deserialize(StrictDe { value: self.value, path: child.clone() }).map_err(|e| with_path(&child, e))
+        }
+        fn tuple_variant<V: Visitor<'de>>(self, len: usize, visitor: V) -> Result<V::Value, Self::Error> {
+            let child = format!("{}.{}", self.path, self.variant);
+            serde::Deserializer::deserialize_tuple(StrictDe { value: self.value, path: child.clone() }, len, visitor)
+                .map_err(|e| with_path(&child, e))
+        }
+        fn struct_variant<V: Visitor<'de>>(self, fields: &'static [&'static str], visitor: V) -> Result<V::Value, Self::Error> {
+            let child = format!("{}.{}", self.path, self.variant);
+            serde::Deserializer::deserialize_struct(StrictDe { value: self.value, path: child.clone() }, "", fields, visitor)
+                .map_err(|e| with_path(&child, e))
+        }
+    }
+
+    impl<'de> EnumAccess<'de> for StrictEnum<'_> {
+        type Error = serde_json::Error;
+        type Variant = Self;
+        fn variant_seed<V: DeserializeSeed<'de>>(self, seed: V) -> Result<(V::Value, Self::Variant), Self::Error> {
+            let val = seed.deserialize(self.variant.into_deserializer()).map_err(|e| with_path(&self.path, e))?;
+            Ok((val, self))
+        }
+    }
+
+    impl<'de> serde::Deserializer<'de> for StrictDe<'_> {
+        type Error = serde_json::Error;
+
+        fn deserialize_any<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Self::Error> {
+            match self.value {
+                Value::Null => visitor.visit_unit(),
+                Value::Bool(b) => visitor.visit_bool(*b),
+                Value::Number(n) => n.deserialize_any(visitor),
+                Value::String(s) => visitor.visit_str(s),
+                Value::Array(arr) => visitor.visit_seq(StrictSeq { iter: arr.iter(), path: &self.path, index: 0 }),
+                Value::Object(map) => visitor.visit_map(StrictMap { iter: map.iter(), path: &self.path, current_key: None, pending: None }),
+            }
+        }
+
+        fn deserialize_option<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Self::Error> {
+            if self.value.is_null() { visitor.visit_none() } else { visitor.visit_some(self) }
+        }
+
+        fn deserialize_newtype_struct<V: Visitor<'de>>(self, _name: &'static str, visitor: V) -> Result<V::Value, Self::Error> {
+            visitor.visit_newtype_struct(self)
+        }
+
+        fn deserialize_enum<V: Visitor<'de>>(
+            self,
+            _name: &'static str,
+            _variants: &'static [&'static str],
+            visitor: V,
+        ) -> Result<V::Value, Self::Error> {
+            match self.value {
+                Value::String(s) => visitor.visit_enum(s.as_str().into_deserializer()).map_err(|e| with_path(&self.path, e)),
+                Value::Object(map) if map.len() == 1 => {
+                    if let Some((k, v)) = map.iter().next() {
+                        visitor.visit_enum(StrictEnum { variant: k, value: v, path: self.path })
+                    } else {
+                        self.deserialize_any(visitor)
+                    }
+                }
+                _ => self.deserialize_any(visitor),
+            }
+        }
+
+        fn deserialize_struct<V: Visitor<'de>>(
+            self,
+            name: &'static str,
+            fields: &'static [&'static str],
+            visitor: V,
+        ) -> Result<V::Value, Self::Error> {
+            if name == "TextEffects" {
+                let fill = match self.value {
+                    Value::Array(values) => fields.iter().position(|&field| field == "fill").and_then(|index| values.get(index)),
+                    _ => self.value.get("fill"),
+                };
+                if let Some(fill) = fill {
+                    validate_text_fill(&self.path, fill)?;
+                }
+            }
+            if let Value::Object(map) = self.value {
+                for key in map.keys() {
+                    if !fields.contains(&key.as_str()) {
+                        return Err(serde::de::Error::custom(format!("`{}`: unknown field `{key}`, {}", self.path, format_expected(fields))));
+                    }
+                }
+                return visitor.visit_map(StrictMap { iter: map.iter(), path: &self.path, current_key: None, pending: None });
+            }
+            self.deserialize_any(visitor)
+        }
+
+        serde::forward_to_deserialize_any! {
+            bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string bytes byte_buf
+            unit unit_struct seq tuple tuple_struct map identifier ignored_any
+        }
+    }
+
+    T::deserialize(StrictDe { value: v, path: section.to_string() }).map_err(|e| {
+        let msg = e.to_string();
+        if has_path_prefix(&msg, section) { CmdError::Params(msg) } else { CmdError::Params(format!("`{section}`: {msg}")) }
+    })
+}
+
+fn apply_style(s: &mut Session, v: &Value) -> CmdResult {
+    apply_named_style(s, p::req_str(v, "style")?, true)
+}
+
+/// Toggle lists using effective paragraph numbering; an explicit off request removes numbering.
 fn list(s: &mut Session, v: &Value, default: ListKind) -> CmdResult {
     let kind = p::str(v, "kind").and_then(ListKind::parse).unwrap_or(default);
     let off = p::bool(v, "off").unwrap_or(false);
-    let (a, _) = s.sel.ordered();
+    let a = s.sel.ordered().0;
     // Toggle: if every selected paragraph already has this kind of list, remove it.
-    let current: Vec<Option<NumRef>> =
-        s.selected_paragraph_paths().iter().map(|p| s.doc.para(a.story, p).and_then(|x| x.props.numbering).filter(|n| n.num != 0)).collect();
+    let current: Vec<Option<NumRef>> = s
+        .selected_paragraph_paths()
+        .iter()
+        .map(|p| s.doc.para(a.story, p).and_then(|x| s.doc.styles.resolve_para(&x.props).numbering).filter(|n| n.num != 0))
+        .collect();
     let same_kind = |n: &NumRef| {
-        s.doc.numbering.level(n.num, 0).is_some_and(|l| {
-            let want = doc4me_doc::numbering::levels_for(kind);
-            want.first().is_some_and(|w| {
+        let want = doc4me_doc::numbering::levels_for(kind);
+        // Is the list's level `i` (with this list's own overrides) the preset's level `i`?
+        let level_is = |i: u8, with_text: bool| match (s.doc.numbering.level(n.num, i), want.get(usize::from(i))) {
+            (Some(l), Some(w)) => {
                 (w.format == doc4me_doc::section::NumFormat::Bullet) == (l.format == doc4me_doc::section::NumFormat::Bullet)
-                    // A chosen kind matches only its own number format and text: "%1." is
-                    // decimal, Thai digits, Thai letters… alike.
-                    // With AutoFormat on, the kind's decimal numbers are Thai digits.
-                    && (p::str(v, "kind").is_none() || (super::format::auto_num_format(s, w.format) == l.format && w.text == l.text))
-            })
-        })
+                    // A named preset is the same one only in its number style and text: "1." and "A." are
+                    // both `%1.`, so picking one over the other changes the list, not switches it off.
+                    && (!with_text || (w.text == l.text && super::format::auto_num_format(s, w.format) == l.format))
+            }
+            _ => false,
+        };
+        let named = p::str(v, "kind").is_some();
+        // A named preset is told by its first level as well as the paragraph's own, as deeper levels of
+        // two presets can look alike; unless the list starts with the other kind of marker (a bullet
+        // above numbers, or the reverse), where the paragraph's own level decides.
+        let is_bullet = |i: u8| s.doc.numbering.level(n.num, i).map(|l| l.format == doc4me_doc::section::NumFormat::Bullet);
+        let one_kind_throughout = is_bullet(0) == is_bullet(n.level);
+        level_is(n.level, named) && (!named || !one_kind_throughout || level_is(0, true))
     };
     let remove = off || (!current.is_empty() && current.iter().all(|n| n.as_ref().is_some_and(same_kind)));
     if remove {
+        let keep_list_style = s.doc.styles.resolve_para(&ParaProps { style: Some("ListParagraph".into()), ..Default::default() }).numbering.is_some();
         return fmt(s, &|p| {
             p.numbering = Some(NumRef { num: 0, level: 0 });
             p.indent_left = None;
             p.indent_first = None;
             p.indent_left_chars = None;
             p.indent_first_chars = None;
-            if p.style.as_deref() == Some("ListParagraph") {
+            if p.style.as_deref() == Some("ListParagraph") && !keep_list_style {
                 p.style = None;
             }
         });
@@ -561,13 +996,14 @@ fn list(s: &mut Session, v: &Value, default: ListKind) -> CmdResult {
         .doc
         .prev_para(a.story, &a.path)
         .and_then(|q| s.doc.para(a.story, &q).and_then(|x| x.props.numbering))
-        .filter(|n| n.num != 0 && same_kind(n));
+        .filter(|n| n.num != 0 && same_kind(&NumRef { level: 0, ..*n }));
     let num = match prev_num {
         Some(n) => n.num,
         None => match kind {
-            ListKind::Bullet | ListKind::BulletChar(_) => {
-                s.doc.numbering.find_kind(kind).unwrap_or_else(|| std::sync::Arc::make_mut(&mut s.doc.numbering).add_list(kind))
-            }
+            ListKind::Bullet | ListKind::BulletChar(_) => match s.doc.numbering.find_kind(kind) {
+                Some(n) => n,
+                None => Arc::make_mut(&mut s.doc.numbering).add_list(kind),
+            },
             _ => super::format::new_list(s, kind),
         },
     };
@@ -890,6 +1326,8 @@ fn outline_step(s: &mut Session, promote: bool) -> CmdResult {
                 if level != n.level {
                     let para = s.doc.para_mut(a.story, &path)?;
                     para.props.numbering = Some(NumRef { num: n.num, level });
+                    // As Tab / Shift+Tab: the item takes the new level's indents.
+                    drop_direct_indents(&mut para.props);
                     para.touch();
                     changed = true;
                 }
@@ -920,15 +1358,22 @@ fn outline_step(s: &mut Session, promote: bool) -> CmdResult {
     sel_result(s)
 }
 
-/// Would `para.shading` shade the selected text rather than its paragraph? A selection within one
-/// paragraph, short of the whole last paragraph of its container (which stands for the paragraph
-/// with its mark), and not an object.
+/// Whether Shading applies to the selected text rather than to paragraphs: a selection inside one
+/// paragraph, short of its mark. A selection reaching past the mark ends at the next paragraph's
+/// start, so all of a paragraph's text is still text, except in the last paragraph of its story,
+/// cell or box, where it stands for the paragraph with its mark. A selected picture, shape or text
+/// box is its object character, not text (a field's object character is).
 pub(crate) fn shades_text(s: &Session) -> bool {
     let (a, b) = s.sel.ordered();
-    if a == b || a.story != b.story || a.path != b.path || super::objects::selected(s).is_some() {
+    if a == b || a.story != b.story || a.path != b.path {
         return false;
     }
-    s.doc.para_at(&a).is_some_and(|p| a.off > 0 || b.off < p.len())
+    let Some(p) = s.doc.para_at(&a) else { return false };
+    if super::objects::object_selection(s).is_some() {
+        return false;
+    }
+    let last = s.doc.next_para(a.story, &a.path).is_none_or(|q| q.parent() != a.path.parent());
+    !(last && a.off == 0 && b.off >= p.len())
 }
 
 fn borders(s: &mut Session, v: &Value) -> CmdResult {
@@ -974,32 +1419,74 @@ fn borders(s: &mut Session, v: &Value) -> CmdResult {
     })
 }
 
-/// Sort the selected paragraphs (same container) alphabetically.
+/// Sort the selected paragraphs in one container, without moving section breaks: a break on the
+/// last selected paragraph stays at the end of the range, and one before it refuses the sort.
 fn sort(s: &mut Session, v: &Value) -> CmdResult {
     let desc = p::bool(v, "descending").unwrap_or(false);
     let (a, b) = s.sel.ordered();
     if a.path.parent() != b.path.parent() {
         return Err(CmdError::Failed("select paragraphs in one place to sort".into()));
     }
-    let (i0, i1) = (a.path.last(), b.path.last());
-    let lang = s.doc.para(a.story, &a.path).and_then(|para| super::para_lang(&s.doc, para)).or_else(|| super::default_lang(s));
+    let (i0, mut i1) = (a.path.last(), b.path.last());
+    if i1 > i0 && b.off == 0 {
+        i1 -= 1;
+    }
+    let lang = s.doc.para(a.story, &a.path).and_then(|p| super::para_lang(&s.doc, p)).or_else(|| super::default_lang(s));
     let bl = s.doc.container_mut(a.story, &a.path)?;
     let Some(slice) = bl.get_mut(i0..=i1) else { return Err(CmdError::Failed("bad range".into())) };
     if slice.iter().any(|b| !matches!(**b, Block::Para(_))) {
         return Err(CmdError::Failed("sorting tables isn't supported here; use Table › Sort".into()));
     }
-    let mut keyed: Vec<_> = slice
-        .iter()
-        .map(|block| (natural_key(&block.as_para().map(|para| para.plain_text()).unwrap_or_default(), lang.as_deref()), block.clone()))
-        .collect();
-    keyed.sort_by(|(a, _), (b, _)| {
-        let o = natural_cmp(a, b);
+    // A section's page setup belongs to its boundary, not to the paragraph's sort key. A break
+    // on the last paragraph ends the sorted range and stays on whichever paragraph ends up last.
+    let last = slice.len() - 1;
+    if slice[..last].iter().any(|b| b.as_para().is_some_and(|p| p.section.is_some())) {
+        return Err(CmdError::Failed("select paragraphs without section breaks to sort".into()));
+    }
+    // A control's markers must travel together. Local pairs and paragraphs inside a larger
+    // control are safe, but moving a boundary apart loses the control when the file is saved.
+    if slice.iter().filter_map(|b| b.as_para()).any(|p| {
+        let mut depth = 0usize;
+        for object in &p.objects {
+            match object {
+                doc4me_doc::InlineObject::ControlStart { .. } => depth = depth.saturating_add(1),
+                doc4me_doc::InlineObject::ControlEnd => {
+                    let Some(remaining) = depth.checked_sub(1) else { return true };
+                    depth = remaining;
+                }
+                _ => {}
+            }
+        }
+        depth != 0
+    }) {
+        return Err(CmdError::Failed("select paragraphs without cross-paragraph content control boundaries to sort".into()));
+    }
+    let section = if slice[last].as_para().is_some_and(|p| p.section.is_some()) {
+        match Arc::make_mut(&mut slice[last]) {
+            Block::Para(p) => {
+                p.touch();
+                p.section.take()
+            }
+            Block::Table(_) => None,
+        }
+    } else {
+        None
+    };
+    let mut keyed: Vec<_> =
+        slice.iter().map(|b| (natural_key(&b.as_para().map(|p| p.plain_text()).unwrap_or_default(), lang.as_deref()), b.clone())).collect();
+    keyed.sort_by(|(x, _), (y, _)| {
+        let o = natural_cmp(x, y);
         if desc { o.reverse() } else { o }
     });
-    for (dst, (_, block)) in slice.iter_mut().zip(keyed) {
-        *dst = block;
+    for (dst, (_, blk)) in slice.iter_mut().zip(keyed) {
+        *dst = blk;
     }
-    // Keep a section break on the last paragraph of the range where it was.
+    if section.is_some()
+        && let Block::Para(p) = Arc::make_mut(&mut slice[last])
+    {
+        p.section = section;
+        p.touch();
+    }
     s.sel = crate::Selection { anchor: Pos { off: 0, ..a }, focus: b };
     sel_result(s)
 }
@@ -1062,11 +1549,26 @@ fn create_style(s: &mut Session, v: &Value) -> CmdResult {
 
 fn modify_style(s: &mut Session, v: &Value) -> CmdResult {
     let id = style_id(s, p::req_str(v, "style")?)?;
-    let chr: Option<CharProps> = v.get("chr").map(|c| serde_json::from_value(c.clone())).transpose().map_err(|e| CmdError::Params(e.to_string()))?;
-    let para: Option<ParaProps> =
-        v.get("para").map(|c| serde_json::from_value(c.clone())).transpose().map_err(|e| CmdError::Params(e.to_string()))?;
+    let chr: Option<CharProps> = v.get("chr").map(|c| deserialize_strict("chr", c)).transpose()?;
+    let para: Option<ParaProps> = v.get("para").map(|c| deserialize_strict("para", c)).transpose()?;
     let next = p::str(v, "next").map(str::to_string);
-    let name = p::str(v, "name").map(str::to_string);
+    let name = p::str(v, "name").map(str::trim).filter(|n| !n.is_empty()).map(str::to_string);
+    // A new name can't be another style's.
+    if let Some(n) = name.as_deref()
+        && s.doc.styles.name_taken(&id, n)
+    {
+        return Err(CmdError::Failed(format!("a style named `{n}` already exists")));
+    }
+    // The space before/after given in points wins over the style's spacing in lines, its own or
+    // inherited, unless the lines are given too: as for a paragraph, `w:beforeLines="0"`.
+    let cancel = para.as_ref().map(|pp| {
+        let inherited = s.doc.styles.para_style_props(&id).0;
+        let points_only = |pt: Option<f32>, lines: Option<f32>, have: Option<f32>| pt.is_some() && lines.is_none() && have.is_some_and(|l| l != 0.0);
+        (
+            points_only(pp.space_before, pp.space_before_lines, inherited.space_before_lines),
+            points_only(pp.space_after, pp.space_after_lines, inherited.space_after_lines),
+        )
+    });
     // Based on another style (null: none). Never on itself, or on a style based on it.
     let based_on = match v.get("basedOn") {
         None => None,
@@ -1155,6 +1657,19 @@ fn modify_style(s: &mut Session, v: &Value) -> CmdResult {
     }
     if let Some(pp) = para {
         st.para.overlay(&pp);
+        st.para.cancel_char_indents(
+            pp.indent_left.is_some() && pp.indent_left_chars.is_none(),
+            pp.indent_right.is_some() && pp.indent_right_chars.is_none(),
+            pp.indent_first.is_some() && pp.indent_first_chars.is_none(),
+        );
+    }
+    if let Some((before, after)) = cancel {
+        if before {
+            st.para.space_before_lines = Some(0.0);
+        }
+        if after {
+            st.para.space_after_lines = Some(0.0);
+        }
     }
     if let Some(n) = next {
         st.next = Some(n);
@@ -1162,7 +1677,7 @@ fn modify_style(s: &mut Session, v: &Value) -> CmdResult {
     if let Some(b) = based_on {
         st.based_on = b;
     }
-    if let Some(n) = name.filter(|n| !n.trim().is_empty()) {
+    if let Some(n) = name {
         st.name = n;
     }
     // Every paragraph's layout depends on styles: bump all revisions.
@@ -1451,4 +1966,28 @@ pub fn list_buttons(doc: &doc4me_doc::Document, numbering: Option<NumRef>) -> Li
     };
     let multilevel = (0..9u8).any(joined);
     ListButtons { bullets, numbering: !bullets, multilevel }
+}
+/// Make sure the built-in style `id` is in the document, with the styles it is based on and
+/// linked to, for a file that didn't bring it: a paragraph a command puts in that style
+/// otherwise names a style the document doesn't have. A style of the file's own with that id or
+/// name is left as it is.
+pub(crate) fn ensure_builtin_style(s: &mut Session, id: &str) {
+    if s.doc.styles.get(id).is_some() {
+        return;
+    }
+    let builtin = doc4me_doc::styles::StyleSheet::builtin();
+    let mut wanted = vec![id.to_string()];
+    let mut added = false;
+    while let Some(sid) = wanted.pop() {
+        let Some(st) = builtin.get(&sid) else { continue };
+        if s.doc.styles.get(&sid).is_some() || s.doc.styles.find(&st.name).is_some() {
+            continue;
+        }
+        wanted.extend(st.based_on.iter().chain(&st.linked).cloned());
+        std::sync::Arc::make_mut(&mut s.doc.styles).upsert(st.clone());
+        added = true;
+    }
+    if added {
+        touch_all(s);
+    }
 }

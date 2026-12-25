@@ -366,13 +366,19 @@ fn p_len(s: &Session) -> usize {
 }
 
 #[test]
-fn links_warn_when_the_selection_keeps_its_text() {
+fn link_text_replaces_the_selection_or_warns() {
+    // Within a line, a different Text to display retypes the selection, as in Word.
     let mut s = session("read this now");
     s.run("select.text", &json!({"text": "this"})).unwrap();
     let r = s.run("insert.link", &json!({"url": "https://example.com", "text": "other"})).unwrap();
-    assert!(r["warning"].is_string());
-    let r = s.run("insert.link", &json!({"url": "https://example.com", "text": "this"})).unwrap();
     assert!(r.get("warning").is_none());
+    assert_eq!(text_of(&s), "read other now");
+    // Over several paragraphs it can't: they keep their text, are linked, and the caller is told.
+    let mut s = session("one\ntwo");
+    s.run("select.all", &json!({})).unwrap();
+    let r = s.run("insert.link", &json!({"url": "https://example.com", "text": "other"})).unwrap();
+    assert!(r["warning"].is_string());
+    assert_eq!(s.doc.plain_text(StoryRef::Body), "one\ntwo");
 }
 
 #[test]

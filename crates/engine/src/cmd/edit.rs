@@ -635,7 +635,7 @@ fn paste_text(s: &mut Session, v: &Value) -> CmdResult {
         Some(t) => t.to_string(),
         None => super::paste::own_copy(s, v).map(Fragment::plain_text).unwrap_or_default(),
     };
-    super::paste_text(s, &text.replace("\r\n", "\r").replace('\n', "\r"))?;
+    super::paste_text_spaced(s, &text.replace("\r\n", "\r").replace('\n', "\r"))?;
     sel_result(s)
 }
 
@@ -993,10 +993,19 @@ fn replace_all(s: &mut Session, v: &Value) -> CmdResult {
         stories.push(here);
     }
     let mut found = Vec::new();
+    // A protected document only lets its editable regions change: matches elsewhere stay as they
+    // are instead of failing the whole command.
+    let editable = super::protect::editable_ranges(s);
     for story in stories {
-        let results = search_full(s, story, true)?;
+        let mut results = search_full(s, story, true)?;
         if results.len() >= MAX_MATCHES {
             return Err(CmdError::Failed(format!("Replace All exceeded {MAX_MATCHES} replacements per story. No text was changed.")));
+        }
+        if let Some(ranges) = &editable {
+            results.retain(|f| {
+                let after = ranges.partition_point(|(start, _)| *start <= f.a);
+                ranges.get(..after).is_some_and(|r| r.iter().rev().take(64).any(|(_, end)| f.b <= *end))
+            });
         }
         let edits: Vec<(Pos, Pos, String)> =
             results.into_iter().filter(|f| !f.keep).map(|Found { a, b, rep, .. }| (a, b, rep.unwrap_or_default())).collect();

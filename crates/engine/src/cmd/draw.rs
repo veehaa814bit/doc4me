@@ -22,7 +22,7 @@ use doc4me_layout::{DocLayout, Placed};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
 
-use super::ink_shape::{InkShape, recognise};
+use super::ink_shape::{ArrowParts, InkShape, arrow_parts, pair_parts, recognise};
 
 mod page_objects;
 use super::pos_json;
@@ -466,9 +466,26 @@ fn stroke(s: &mut Session, v: &Value) -> CmdResult {
         extra: Default::default(),
     };
     let at = place(s, &layout, obj, page, (fx, fy), (first[0], first[1]))?;
-    // Ink to Shape: a stroke that looks like a shape becomes it (in the same undo step).
-    let shape = if s.view.draw.ink_to_shape && tool != InkTool::Highlighter { convert_at(s, &at)? } else { None };
-    Ok(json!({"pos": pos_json(&at), "page": page, "rect": [fx, fy, fw, fh], "shape": shape}))
+    // Ink to Shape: a stroke that looks like a shape becomes it, and a line and a head drawn as two
+    // strokes become one arrow (in the same undo step).
+    let (at, shape, rect) = if s.view.draw.ink_to_shape && tool != InkTool::Highlighter {
+        match pair_with_neighbour(s, page, &at)? {
+            Some(arrow) => {
+                // The arrow is the line drawn earlier (or just now): its frame, not the stroke's.
+                s.touch();
+                let r = s.layout().object(&arrow, page).map(|o| o.rect);
+                let rect = r.map_or([fx, fy, fw, fh], |r| [r.x, r.y, r.w, r.h]);
+                (arrow, Some("arrow"), rect)
+            }
+            None => {
+                let shape = convert_at(s, &at)?;
+                (at, shape, [fx, fy, fw, fh])
+            }
+        }
+    } else {
+        (at, None, [fx, fy, fw, fh])
+    };
+    Ok(json!({"pos": pos_json(&at), "page": page, "rect": rect, "shape": shape}))
 }
 
 /// Insert floating `obj` with its top-left at `(x, y)` on `page`, anchored to the body paragraph
@@ -505,6 +522,13 @@ fn place(s: &mut Session, layout: &DocLayout, obj: InlineObject, page: usize, (x
         float.y = y - origin.y;
     }
     para.touch();
+    if !on_page && let Some(offset) = super::objects::shifted_float_offset(s, &at, page, y, origin.y) {
+        super::objects::edit_obj(s, &at, |o| {
+            if let Some(float) = o.float_mut() {
+                float.y = offset;
+            }
+        })?;
+    }
     Ok(at)
 }
 
@@ -682,19 +706,43 @@ fn lasso_color(s: &mut Session, v: &Value) -> CmdResult {
 
 // --- Ink to Shape --------------------------------------------------------------------------
 
-/// Turn the lasso-selected strokes that look like shapes into those shapes (one undo step).
+/// Turn the lasso-selected strokes that look like shapes into those shapes, and a selected line
+/// and arrowhead drawn as two strokes into one arrow (one undo step).
 fn convert_selection(s: &mut Session, _: &Value) -> CmdResult {
     let sel = lasso_required(s)?;
-    let mut converted = Vec::new();
-    for pos in &sel.items {
+    let layout = s.layout();
+    let pieces = arrow_pieces(s, &layout, sel.page, |pos, _| sel.items.contains(pos));
+    let (mut used, mut heads, mut converted): (Vec<Pos>, Vec<Pos>, Vec<(Pos, &'static str)>) = (Vec::new(), Vec::new(), Vec::new());
+    // Each piece was recognised once; pairing them is cheap geometry, even for a crowded page.
+    for line in pieces.iter().filter(|k| k.parts.line.is_some()) {
+        for head in pieces.iter().filter(|k| !k.parts.heads.is_empty()) {
+            if line.pos == head.pos || used.contains(&line.pos) || used.contains(&head.pos) || !near(line.rect, head.rect) {
+                continue;
+            }
+            if let Some(arrow) = pair_parts(&line.parts, &head.parts) {
+                set_shape(s, &line.pos, &local_to(&arrow, line.rect))?;
+                used.extend([line.pos.clone(), head.pos.clone()]);
+                heads.push(head.pos.clone());
+                converted.push((line.pos.clone(), "arrow"));
+            }
+        }
+    }
+    for pos in sel.items.iter().filter(|p| !used.contains(p)) {
         if let Some(name) = convert_at(s, pos)? {
-            converted.push(json!({"pos": pos_json(pos), "shape": name}));
+            converted.push((pos.clone(), name));
         }
     }
     if converted.is_empty() {
         return Err(CmdError::Failed("none of the selected strokes looks like a shape".into()));
     }
-    keep_lasso(s, sel);
+    // The heads went into their arrows; last first, so the earlier ones keep their place.
+    heads.sort();
+    for pos in heads.iter().rev() {
+        delete_object(s, pos)?;
+    }
+    let items = sel.items.iter().filter(|p| !heads.contains(p)).map(|p| after_deleting(p, &heads)).collect();
+    let converted: Vec<Value> = converted.iter().map(|(p, name)| json!({"pos": pos_json(&after_deleting(p, &heads)), "shape": name})).collect();
+    keep_lasso(s, LassoSelection { items, ..sel });
     Ok(json!({"count": converted.len(), "converted": converted}))
 }
 
@@ -702,8 +750,7 @@ fn convert_selection(s: &mut Session, _: &Value) -> CmdResult {
 /// where it was drawn. `None` (nothing changed) when it isn't a pen or pencil stroke, it is
 /// turned or flipped, or it doesn't look like a shape.
 fn convert_at(s: &mut Session, pos: &Pos) -> Result<Option<&'static str>, CmdError> {
-    let para = s.doc.para_mut(pos.story, &pos.path)?;
-    let Some(InlineObject::Shape { kind, w, h, fill, float, freeform, extra, .. }) = para.object_at_mut(pos.off) else { return Ok(None) };
+    let Some(InlineObject::Shape { w, h, float, freeform, .. }) = s.doc.para_at(pos).and_then(|p| p.object_at(pos.off)) else { return Ok(None) };
     let Some(f) = freeform.as_deref().filter(|f| matches!(f.ink, Some(InkTool::Pen | InkTool::Pencil)) && f.paths.len() == 1) else {
         return Ok(None);
     };
@@ -713,13 +760,115 @@ fn convert_at(s: &mut Session, pos: &Pos) -> Result<Option<&'static str>, CmdErr
     // The stroke in its frame's own points (the frame may have been resized since).
     let Some((pts, _)) = f.placed(0.0, 0.0, *w, *h).into_iter().next() else { return Ok(None) };
     let Some(found) = recognise(&pts) else { return Ok(None) };
+    set_shape(s, pos, &found)?;
+    Ok(Some(found.name()))
+}
+
+/// Where `pos` is once the objects at `deleted` (none of them `pos`) are gone.
+fn after_deleting(pos: &Pos, deleted: &[Pos]) -> Pos {
+    let before = deleted.iter().filter(|d| d.story == pos.story && d.path == pos.path && d.off < pos.off).count();
+    Pos { off: pos.off.saturating_sub(before.saturating_mul(OBJ.len_utf8())), ..pos.clone() }
+}
+
+/// A stroke (or an Ink to Shape line or triangle) on a page that may be one half of a two-stroke
+/// arrow: where it is, when it was drawn (ink's drawing order) and what it can be in an arrow.
+struct ArrowPiece {
+    pos: Pos,
+    rect: Rect,
+    order: Option<u32>,
+    parts: ArrowParts,
+}
+
+/// Whether two objects laid out at `a` and `b` are close enough to make an arrow (a cheap test
+/// before recognising them).
+fn near(a: Rect, b: Rect) -> bool {
+    let reach = 0.2 * a.w.max(a.h).max(b.w).max(b.h);
+    reach.is_finite() && a.expand(reach).intersects(&b.expand(reach))
+}
+
+/// The pieces of two-stroke arrows on `page` that `keep` (given the position and laid-out rect)
+/// accepts: unturned, unflipped pen and pencil strokes, and the open two-point lines and closed
+/// triangles Ink to Shape makes. `keep` runs first, so only kept pieces are recognised.
+fn arrow_pieces(s: &Session, layout: &DocLayout, page: usize, keep: impl Fn(&Pos, &Rect) -> bool) -> Vec<ArrowPiece> {
+    let Some(pg) = layout.pages.get(page) else { return Vec::new() };
+    let mut out = Vec::new();
+    let mut objects = PageObjects::new(&s.doc);
+    for it in &pg.items {
+        let Placed::Object { rect, spin, story, path, off, .. } = it else { continue };
+        let pos = Pos { story: *story, path: path.clone(), off: *off };
+        if !spin.is_identity() || !keep(&pos, rect) {
+            continue;
+        }
+        let Some(InlineObject::Shape { kind, freeform: Some(f), float, .. }) = objects.get(&pos) else { continue };
+        let Some(fp) = f.paths.first().filter(|_| f.paths.len() == 1) else { continue };
+        let pen = matches!(f.ink, Some(InkTool::Pen | InkTool::Pencil)) && !s.view.hide_ink;
+        let shape = f.ink.is_none() && *kind == ShapeKind::Freeform && matches!((fp.pts.len(), fp.closed), (2, false) | (3, true));
+        if !(pen || shape) || float.rot != 0.0 || float.flip_h || float.flip_v {
+            continue;
+        }
+        let Some((mut pts, closed)) = f.placed(rect.x, rect.y, rect.w, rect.h).into_iter().next() else { continue };
+        if closed && let Some(&first) = pts.first() {
+            pts.push(first);
+        }
+        out.push(ArrowPiece { pos, rect: *rect, order: f.order, parts: arrow_parts(&pts) });
+    }
+    out
+}
+
+/// Ink to Shape while drawing: when the stroke just drawn at `new` and another on the page are a
+/// line and an arrowhead (either drawn first), make the line an arrow and drop the head. Returns
+/// where the arrow is.
+fn pair_with_neighbour(s: &mut Session, page: usize, new: &Pos) -> Result<Option<Pos>, CmdError> {
+    s.touch(); // lay out the new stroke where it was just placed
+    let layout = s.layout();
+    let Some(mine) = layout.object(new, page).map(|o| o.rect) else { return Ok(None) };
+    // Only the new stroke and its neighbours are recognised, not the whole page.
+    let mut pieces = arrow_pieces(s, &layout, page, |pos, rect| pos == new || near(mine, *rect));
+    let Some(at) = pieces.iter().position(|k| k.pos == *new) else { return Ok(None) };
+    let me = pieces.swap_remove(at);
+    // The most recently drawn first (ink records its drawing order; shapes and ink from files
+    // don't, and come after, latest on the page first), so the winner doesn't depend on layout.
+    pieces.sort_by(|a, b| b.order.cmp(&a.order).then_with(|| b.pos.cmp(&a.pos)));
+    for other in &pieces {
+        for (line, head) in [(other, &me), (&me, other)] {
+            if let Some(arrow) = pair_parts(&line.parts, &head.parts) {
+                set_shape(s, &line.pos, &local_to(&arrow, line.rect))?;
+                delete_object(s, &head.pos)?;
+                return Ok(Some(after_deleting(&line.pos, std::slice::from_ref(&head.pos))));
+            }
+        }
+    }
+    Ok(None)
+}
+
+/// `shape` (in page points) in the frame of the object laid out at `rect`.
+fn local_to(shape: &InkShape, rect: Rect) -> InkShape {
+    let m = |[x, y]: [f32; 2]| [x - rect.x, y - rect.y];
+    match shape {
+        InkShape::Arrow { a, b, head_at_end, head_at_start } => {
+            InkShape::Arrow { a: m(*a), b: m(*b), head_at_end: *head_at_end, head_at_start: *head_at_start }
+        }
+        InkShape::Line { a, b } => InkShape::Line { a: m(*a), b: m(*b) },
+        InkShape::Rectangle { x, y, w, h } => InkShape::Rectangle { x: x - rect.x, y: y - rect.y, w: *w, h: *h },
+        InkShape::Ellipse { x, y, w, h } => InkShape::Ellipse { x: x - rect.x, y: y - rect.y, w: *w, h: *h },
+        InkShape::Polygon(c) => InkShape::Polygon(c.iter().copied().map(m).collect()),
+    }
+}
+
+/// Make the drawing at `pos` the shape `found` (given in the drawing's own frame), keeping its
+/// colour and thickness, where it is.
+fn set_shape(s: &mut Session, pos: &Pos, found: &InkShape) -> Result<(), CmdError> {
+    let para = s.doc.para_mut(pos.story, &pos.path)?;
+    let Some(InlineObject::Shape { kind, w, h, fill, float, freeform, extra, .. }) = para.object_at_mut(pos.off) else {
+        return Err(CmdError::Failed("no drawing there".into()));
+    };
     let [bx, by, bw, bh] = found.bounds();
     let (bw, bh) = (bw.max(1.0), bh.max(1.0));
     let outline = |pts: Vec<[f32; 2]>, closed: bool| {
         Some(Arc::new(Freeform { w: bw, h: bh, paths: vec![FreePath { pts, closed }], ..Default::default() }.sanitized()))
     };
     let local = |c: &[[f32; 2]]| c.iter().map(|[x, y]| [x - bx, y - by]).collect::<Vec<_>>();
-    let (new_kind, geometry) = match &found {
+    let (new_kind, geometry) = match found {
         InkShape::Rectangle { .. } => (ShapeKind::Rectangle, None),
         InkShape::Ellipse { .. } => (ShapeKind::Ellipse, None),
         InkShape::Line { a, b } => (ShapeKind::Freeform, outline(local(&[*a, *b]), false)),
@@ -741,7 +890,17 @@ fn convert_at(s: &mut Session, pos: &Pos) -> Result<Option<&'static str>, CmdErr
     float.x += bx;
     float.y += by;
     para.touch();
-    Ok(Some(found.name()))
+    Ok(())
+}
+
+/// After a command that changed nothing, which puts the revision back from `touched` to `rev`: a
+/// lasso selection the command kept for the revision it would have reached stays selected.
+pub(crate) fn rekey_lasso(s: &mut Session, touched: u64, rev: u64) {
+    if let Some(l) = s.view.draw.lasso.as_mut()
+        && (l.rev == touched || l.rev == touched.wrapping_add(1))
+    {
+        l.rev = rev;
+    }
 }
 
 // --- Ink Replay ----------------------------------------------------------------------------
@@ -1066,3 +1225,7 @@ mod tests {
         assert_eq!(back.pens, d.pens);
     }
 }
+
+#[cfg(test)]
+#[path = "../parity/draw.rs"]
+mod parity;

@@ -218,9 +218,15 @@ fn freeze_para_formatting(
         let resolved_p = styles.resolve_para_in(&p.props, table_para);
         if p.props.space_before.is_none() {
             p.props.space_before = Some(resolved_p.space_before);
+            if resolved_p.space_lines[0] != 0.0 {
+                p.props.space_before_lines = Some(0.0);
+            }
         }
         if p.props.space_after.is_none() {
             p.props.space_after = Some(resolved_p.space_after);
+            if resolved_p.space_lines[1] != 0.0 {
+                p.props.space_after_lines = Some(0.0);
+            }
         }
         if p.props.line_spacing.is_none() {
             p.props.line_spacing = Some(resolved_p.line_spacing);

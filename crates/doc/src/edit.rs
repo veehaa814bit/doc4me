@@ -104,6 +104,19 @@ impl Fragment {
     }
 }
 
+/// Whether block `b`, in a block list the paragraph walk reaches at `depth`, has cells the walk
+/// skips ([`crate::PARA_WALK_DEPTH`]). Bounded by that depth.
+fn deeper_than_walk(b: &Block, depth: usize) -> bool {
+    match b {
+        Block::Para(_) => false,
+        Block::Table(t) => t
+            .rows
+            .iter()
+            .flat_map(|r| &r.cells)
+            .any(|c| depth + 1 > crate::PARA_WALK_DEPTH || c.blocks.iter().any(|x| deeper_than_walk(x, depth + 1))),
+    }
+}
+
 fn order(a: &Pos, b: &Pos) -> (Pos, Pos) {
     if a <= b { (a.clone(), b.clone()) } else { (b.clone(), a.clone()) }
 }
@@ -555,7 +568,13 @@ impl Document {
         }
         // Content control markers whose partner is outside the range stay (the control is
         // emptied, not broken).
-        let kept = self.kept_control_markers(&a, &b);
+        let mut kept = self.kept_control_markers(&a, &b);
+        // The walk below groups `kept` by paragraph (`chunk_by`) and looks offsets up
+        // (`binary_search`), so it must be sorted; `kept_control_markers` returns it so, and this
+        // keeps a change there from quietly losing markers.
+        if !kept.is_sorted() {
+            kept.sort();
+        }
         let kept_in = |path: &Path| -> Vec<usize> { kept.iter().filter(|(p, _)| p == path).map(|(_, o)| *o).collect() };
         if a.path == b.path {
             self.para_mut(a.story, &a.path)?.delete_except(a.off, b.off, &kept_in(&a.path))?;
@@ -564,9 +583,13 @@ impl Document {
         if a.path.parent() == b.path.parent() {
             // Same container: trim the ends, drop the blocks between, join.
             let (ia, ib) = (a.path.last(), b.path.last());
+            // Removing an already-empty paragraph must not impose its style or mark formatting
+            // on the following content. Test before trimming: deleting actual heading text is
+            // still an ordinary merge that keeps the first paragraph's properties.
+            let empty_start = self.para(a.story, &a.path).is_some_and(Paragraph::is_empty);
             // Kept markers of the paragraphs in between move to the join.
             let mut moved: Vec<(InlineObject, CharProps)> = Vec::new();
-            // `kept` is sorted: one walk of each paragraph's objects and runs (#3614).
+            // `kept` is sorted: one walk of each paragraph's objects and runs.
             for group in kept.chunk_by(|x, y| x.0 == y.0) {
                 let Some((path, _)) = group.first() else { continue };
                 if *path == a.path || *path == b.path {
@@ -598,21 +621,45 @@ impl Document {
                 pb.clone()
             };
             let bl = self.container_mut(a.story, &a.path)?;
+            // Section breaks on the marks in between go with their paragraphs.
+            let between: Vec<_> = bl
+                .get(ia + 1..ib)
+                .unwrap_or_default()
+                .iter()
+                .filter_map(|b| match &**b {
+                    Block::Para(p) => p.section.clone(),
+                    Block::Table(_) => None,
+                })
+                .collect();
             if ib < bl.len() && ia < ib {
                 bl.drain(ia + 1..=ib);
             }
-            tail.props = ParaProps::default();
+            // The deleted marks include `a`'s, so a section break there goes too: the joined
+            // paragraph ends where `b`'s mark did, and its text takes the following section's
+            // setup, as in Word.
+            let sect = tail.section.take();
             let pa = self.para_mut(a.story, &a.path)?;
-            let keep_props = pa.props.clone();
-            // Deleting the paragraph mark removes its section break; the joined paragraph
-            // belongs to the section ending on the tail, if any.
-            pa.section = None;
+            let keep_props = if empty_start { tail.props.clone() } else { pa.props.clone() };
+            let keep_mark = empty_start.then(|| tail.mark.clone());
             pa.append(tail);
             pa.props = keep_props;
+            if let Some(mark) = keep_mark {
+                pa.mark = mark;
+            }
+            let before = std::mem::replace(&mut pa.section, sect);
+            if a.story == crate::StoryRef::Body && a.path.0.len() == 1 {
+                // Nearest first, as "link to previous" resolved them before the delete.
+                let following = self.section_mut(a.path.last());
+                for s in between.iter().rev().chain(before.iter()) {
+                    following.absorb(s);
+                }
+            }
             return Ok(a);
         }
         // Different containers (range enters or leaves a table): clear text in every paragraph
-        // inside; remove whole tables that are entirely covered when at the same level as `a`.
+        // inside, then remove the tables it covers whole (below).
+        // Whether `b` is at its paragraph's end, before that paragraph is trimmed.
+        let b_at_end = self.para(b.story, &b.path).is_some_and(|p| p.len() == b.off);
         let paths = self.paths_between(&a, &b);
         for p in paths.iter().rev() {
             let (from, to) = {
@@ -623,20 +670,68 @@ impl Document {
             };
             self.para_mut(a.story, p)?.delete_except(from, to, &kept_in(p))?;
         }
-        // Drop top-level tables strictly between a and b at a's level.
-        if a.path.depth() == 0 && b.path.depth() > 0 {
-            let first_b = b.path.0.first().copied().unwrap_or(0) as usize;
-            let ia = a.path.last();
-            let bl = self.container_mut(a.story, &a.path)?;
-            let mut i = first_b;
-            while i > ia + 1 {
-                i -= 1;
+        // Tables the range covers whole, in the innermost container holding both ends, go (#1198,
+        // #1844): those strictly between the ends, the one `a` is in when it starts at that
+        // table's very start, and the one `b` is in when it ends at that table's very end. A range
+        // that is one table and nothing else only empties it (Word's Delete keeps the table).
+        let common = a.path.0.iter().zip(&b.path.0).take_while(|(x, y)| x == y).count();
+        let level = common - common % 3;
+        let (Some(&ia), Some(&ib)) = (a.path.0.get(level), b.path.0.get(level)) else { return Ok(a) };
+        let (ia, ib) = (ia as usize, ib as usize);
+        if ia >= ib {
+            return Ok(a);
+        }
+        let prefix = a.path.0.get(..level).unwrap_or_default().to_vec();
+        let block_path = |i: usize| {
+            let mut v = prefix.clone();
+            v.push(i as u32);
+            Path(v)
+        };
+        // Paragraphs inside the block at index `i` of the container, in document order.
+        let paths = self.para_paths(a.story);
+        let inside = |i: usize| -> Vec<&Path> {
+            let pre = block_path(i);
+            paths.iter().filter(|q| q.0.len() > pre.0.len() && q.0.starts_with(&pre.0)).collect()
+        };
+        // A table with cells deeper than the paragraph walk goes has paragraphs `inside` never
+        // lists, so where it starts or ends isn't known: it is never taken as covered.
+        let walked = |i: usize| self.container(a.story, &block_path(i)).and_then(|bl| bl.get(i)).is_some_and(|b| !deeper_than_walk(b, level / 3));
+        let a_covers = a.path.0.len() > level + 1 && a.off == 0 && walked(ia) && inside(ia).first() == Some(&&a.path);
+        let b_covers = b.path.0.len() > level + 1 && walked(ib) && inside(ib).last() == Some(&&b.path) && b_at_end;
+        let first = if a_covers { ia } else { ia + 1 };
+        let last = if b_covers { ib } else { ib - 1 };
+        let mut removed = 0;
+        {
+            let bl = self.container_mut(a.story, &block_path(ia))?;
+            for i in (first..=last.min(bl.len().saturating_sub(1))).rev() {
                 if matches!(bl.get(i).map(|b| &**b), Some(Block::Table(_))) {
                     bl.remove(i);
+                    removed += 1;
                 }
             }
+            if removed == 0 {
+                return Ok(a);
+            }
+            // A story or cell always ends with a paragraph.
+            if bl.is_empty() || matches!(bl.last().map(|b| &**b), Some(Block::Table(_))) {
+                bl.push(para_block(Paragraph::new()));
+            }
         }
-        Ok(a)
+        // The paragraphs left between the ends join, as in a range within one container.
+        let at = if a_covers { Pos { story: a.story, path: block_path(ia), off: 0 } } else { a.clone() };
+        let end = if b_covers {
+            Pos { story: a.story, path: block_path((ib + 1).saturating_sub(removed)), off: 0 }
+        } else {
+            Pos { story: a.story, path: block_path(ib.saturating_sub(removed)), off: 0 }
+        };
+        let paras = |p: &Pos| p.path.0.len() == level + 1 && self.para(p.story, &p.path).is_some();
+        if paras(&at) && paras(&end) && at.path <= end.path {
+            return self.delete_range(&at, &end);
+        }
+        if self.para(at.story, &at.path).is_some() {
+            return Ok(at);
+        }
+        Ok(self.clamp(&at))
     }
 
     /// Apply `f` to the character formatting of `a..b`. A collapsed range changes nothing (the

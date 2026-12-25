@@ -175,7 +175,7 @@ fn new_comment(s: &mut Session, v: &Value) -> CmdResult {
         (a, b)
     };
     let part = s.doc.add_part(PartKind::Comment, vec![para_block(Paragraph::with_text(&text, Default::default()))]);
-    let id = s.doc.comments.keys().next_back().map(|k| k + 1).unwrap_or(0);
+    let id = doc4me_doc::free_id(s.doc.comments.keys().copied(), 0);
     let initials = s.user_initials();
     s.doc.comments.insert(
         id,
@@ -204,7 +204,7 @@ fn reply(s: &mut Session, v: &Value) -> CmdResult {
     }
     let text = p::req_str(v, "text")?;
     let part = s.doc.add_part(PartKind::Comment, vec![para_block(Paragraph::with_text(text, Default::default()))]);
-    let id = s.doc.comments.keys().next_back().map(|k| k + 1).unwrap_or(0);
+    let id = doc4me_doc::free_id(s.doc.comments.keys().copied(), 0);
     let initials = s.user_initials();
     s.doc.comments.insert(
         id,
@@ -1481,3 +1481,7 @@ mod tests {
         assert!(s.run("review.changes", &json!({})).unwrap().as_array().unwrap().is_empty());
     }
 }
+
+#[cfg(test)]
+#[path = "../parity/review.rs"]
+mod parity;

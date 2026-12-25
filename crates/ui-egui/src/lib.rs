@@ -2236,6 +2236,7 @@ impl WordApp {
         self.frame_start = now_ms();
         let lang = i18n::Lang::from_pref(&self.ui.language);
         i18n::set_current(lang);
+        doc4me_engine::set_reference_error(i18n::tr(i18n::current(), "Error! Reference source not found."));
         self.poll_cloud_drive();
         self.poll_printing(ctx);
         // New documents are written in the interface's language when Doc4Me can proof it
@@ -2459,6 +2460,7 @@ impl WordApp {
         let t0 = now_ms();
         let ctx = ui.ctx().clone();
         i18n::set_current(i18n::Lang::from_pref(&self.ui.language));
+        doc4me_engine::set_reference_error(i18n::tr(i18n::current(), "Error! Reference source not found."));
         // Animation effects off: egui's scroll areas get a wheel notch whole, not eased in.
         if !self.animations_on() {
             let opts = ctx.options(|o| o.input_options);

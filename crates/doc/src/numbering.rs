@@ -84,6 +84,10 @@ pub struct AbstractNum {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub template: Option<String>,
     pub levels: Vec<Level>,
+    /// The list starts over after each section break, continuous or not (Word 2013's
+    /// `w15:restartNumberingAfterBreak`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub restart_after_section_break: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
@@ -97,6 +101,13 @@ pub struct Num {
     /// definition): Word's `w:lvlOverride/w:lvl`.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub level_overrides: Vec<(u8, Level)>,
+}
+
+impl Num {
+    /// This list's own definition of `level`, else its abstract list's.
+    fn level<'a>(&'a self, abstract_num: Option<&'a AbstractNum>, level: u8) -> Option<&'a Level> {
+        self.level_overrides.iter().find(|(i, _)| *i == level).map(|(_, l)| l).or_else(|| abstract_num?.levels.get(level as usize))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
@@ -237,18 +248,26 @@ impl Numbering {
     }
     /// Create a new list of `kind`; returns the `num` id.
     pub fn add_list(&mut self, kind: ListKind) -> u32 {
-        let aid = self.abstracts.iter().map(|a| a.id + 1).max().unwrap_or(0);
+        let aid = self.next_abstract_id();
         self.abstracts.push(AbstractNum { id: aid, name: None, levels: levels_for(kind), ..Default::default() });
-        let nid = self.nums.iter().map(|n| n.id + 1).max().unwrap_or(1).max(1);
+        let nid = self.next_num_id();
         self.nums.push(Num { id: nid, abstract_id: aid, ..Default::default() });
         nid
+    }
+    /// An id no list definition has.
+    pub fn next_abstract_id(&self) -> u32 {
+        crate::free_id(self.abstracts.iter().map(|a| a.id), 0)
+    }
+    /// An id no list has (0 means "no list").
+    pub fn next_num_id(&self) -> u32 {
+        crate::free_id(self.nums.iter().map(|n| n.id), 1)
     }
     /// A new `num` that restarts numbering of an existing list.
     pub fn restart(&mut self, num: u32) -> Option<u32> {
         let source = self.num(num)?;
         let a = source.abstract_id;
         let level_overrides = source.level_overrides.clone();
-        let nid = self.nums.iter().map(|n| n.id + 1).max().unwrap_or(1).max(1);
+        let nid = self.next_num_id();
         // Every level starts again at its own effective start, so a level this list defines itself keeps its start.
         let levels = self.abstracts.iter().find(|x| x.id == a).map_or(0, |x| x.levels.len());
         let start_overrides = (0..levels).filter_map(|i| self.level(num, i as u8).map(|l| (i as u8, l.start))).collect();
@@ -267,61 +286,118 @@ impl Numbering {
 }
 
 /// Running list counters while walking a document in order.
-#[derive(Default, Debug, Clone)]
+#[derive(Default, Debug, Clone, PartialEq)]
 pub struct Counters {
     /// Per abstract list: current value per level.
     state: HashMap<u32, [u32; 9]>,
-    /// Which nums have started (to apply start overrides once).
-    seen: HashMap<u32, bool>,
+    /// Which levels of which nums have started: a num's start override for a level applies on
+    /// first use and again at each restart by that list (ECMA-376 Part 1, 17.9.27 startOverride).
+    seen: HashMap<(u32, u8), bool>,
     /// Per abstract list: whether each level has counted yet (a value of 0 can be a real count when a
     /// level starts at 0).
     flags: HashMap<u32, [LevelFlags; 9]>,
+    /// The last explicitly rendered label and template at each abstract-list level.
+    labels: HashMap<(u32, u8), CountedLabel>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct CountedLabel {
+    label: Option<String>,
+    levels: Vec<usize>,
 }
 
 /// Whether a level has counted yet, and the value its next item takes if a start override says so.
-#[derive(Default, Debug, Clone, Copy)]
+#[derive(Default, Debug, Clone, Copy, PartialEq)]
 struct LevelFlags {
     started: bool,
     first: Option<u32>,
 }
 
 impl Counters {
-    /// The value each level of list `num` has counted to, `None` for a level not counted yet.
-    pub fn counted_values(&self, numbering: &Numbering, num: u32) -> [Option<u32>; 9] {
-        let Some(abs) = numbering.abstract_of(num) else { return [None; 9] };
-        let (Some(values), Some(flags)) = (self.state.get(&abs.id), self.flags.get(&abs.id)) else { return [None; 9] };
-        let mut out = [None; 9];
-        for ((o, v), f) in out.iter_mut().zip(values).zip(flags) {
-            *o = f.started.then_some(*v);
-        }
-        out
+    /// The current value of each level of `num`'s list (0 for a level not counted yet).
+    pub fn values(&self, numbering: &Numbering, num: u32) -> Option<[u32; 9]> {
+        let abs = numbering.abstract_of(num)?;
+        Some(self.state.get(&abs.id).copied().unwrap_or([0; 9]))
     }
 
     /// Advance the counter for `num`/`level` and return the label (`"1."`, `"a)"`, `"•"`).
     pub fn next_label(&mut self, numbering: &Numbering, num: u32, level: u8) -> Option<(String, Level)> {
         let n = numbering.num(num)?;
-        let abs = numbering.abstract_of(num)?;
+        let abs = numbering.abstracts.iter().find(|a| a.id == n.abstract_id)?;
+        self.next_label_from(n, abs, level)
+    }
+
+    /// A section ends: the lists that start over after a section break
+    /// ([`AbstractNum::restart_after_section_break`]) do, every level, as if not used yet. A
+    /// list's start overrides aren't applied again: after the break it counts from its levels'
+    /// starts (measured in Word for Windows). Walks that count labels in document order
+    /// call it after each paragraph that ends a section.
+    pub fn section_break(&mut self, numbering: &Numbering) {
+        for a in numbering.abstracts.iter().filter(|a| a.restart_after_section_break) {
+            self.state.remove(&a.id);
+            self.flags.remove(&a.id);
+            self.labels.retain(|(id, _), _| *id != a.id);
+        }
+    }
+
+    /// The values counted so far for `num`, including implicitly counted ancestors and zero starts.
+    /// An unstarted level has no value even when its definition has a default start.
+    pub fn counted_values(&self, numbering: &Numbering, num: u32) -> [Option<u32>; 9] {
+        let Some(abs) = numbering.abstract_of(num) else { return [None; 9] };
+        let (Some(values), Some(flags)) = (self.state.get(&abs.id), self.flags.get(&abs.id)) else { return [None; 9] };
+        std::array::from_fn(|level| flags[level].started.then_some(values[level]))
+    }
+
+    fn next_label_from(&mut self, n: &Num, abs: &AbstractNum, level: u8) -> Option<(String, Level)> {
+        let num = n.id;
         let lv = (level as usize).min(8);
         // This list's own definition of a level wins over its abstract list's.
-        let level_def = |k: usize| numbering.level(num, k as u8);
+        let level_def = |k: usize| n.level(Some(abs), k as u8);
+        // A "none" level (Word's numFmt none) still counts and restarts the levels below it; only
+        // its number reads as nothing, so its literal text ("RESPONSE:") shows.
         let def = level_def(lv)?.clone();
-        // A "none" level shows no label at all (Word's numFmt none) — not even its text.
-        if def.format == NumFormat::None {
-            return None;
-        }
+        // A level not restarted yet counts from its abstract list's start: one this list defines
+        // itself counts on with the abstract list. A level a paragraph of this list restarts, by
+        // counting above it, starts again at this list's start override for it, every time, or
+        // else at the start of this list's definition of it (measured in Word for Windows).
+        let start_of = |k: usize| abs.levels.get(k).or_else(|| level_def(k)).map_or(1, |l| l.start);
+        let restart_at =
+            |k: usize| n.start_overrides.iter().find(|(l, _)| *l as usize == k).map(|(_, s)| *s).or_else(|| level_def(k).map(|l| l.start));
         let st = self.state.entry(abs.id).or_insert([0; 9]);
         let fl = self.flags.entry(abs.id).or_default();
-        if let std::collections::hash_map::Entry::Vacant(e) = self.seen.entry(num) {
+        // Only this level's override, not the num's others: the counters are shared by every
+        // num of the abstract list, so restarting its other levels here would renumber
+        // paragraphs of the other nums. A heading style can use one num for levels 1-4 and
+        // another, with start overrides on every level, for 5-9; its first level-5 heading
+        // must not restart the chapter count.
+        if let std::collections::hash_map::Entry::Vacant(e) = self.seen.entry((num, lv as u8)) {
             e.insert(true);
-            for (l, start) in &n.start_overrides {
-                if let (Some(s), Some(f)) = (st.get_mut(*l as usize), fl.get_mut(*l as usize)) {
-                    *s = 0;
-                    *f = LevelFlags { started: false, first: Some(*start) };
-                }
+            if let Some((_, start)) = n.start_overrides.iter().find(|(l, _)| *l as usize == lv)
+                && let (Some(s), Some(f)) = (st.get_mut(lv), fl.get_mut(lv))
+            {
+                *s = 0;
+                *f = LevelFlags { started: false, first: Some(*start) };
             }
         }
+        // A level above that hasn't counted yet counts its first number here, as in Word: after
+        // 1.1 and 1.2 with no level-1 item before them, the next level-1 item is 2, whether or not
+        // the deeper level's text shows it.
+        for (k, (v, f)) in st.iter_mut().zip(fl.iter_mut()).enumerate().take(lv) {
+            if f.started {
+                continue;
+            }
+            let start = match self.seen.entry((num, k as u8)) {
+                std::collections::hash_map::Entry::Vacant(e) => {
+                    e.insert(true);
+                    n.start_overrides.iter().find(|(l, _)| *l as usize == k).map(|(_, s)| *s)
+                }
+                std::collections::hash_map::Entry::Occupied(_) => None,
+            };
+            *v = start.or(f.first).unwrap_or_else(|| start_of(k));
+            *f = LevelFlags { started: true, first: None };
+        }
         if let (Some(v), Some(f)) = (st.get_mut(lv), fl.get_mut(lv)) {
-            *v = if f.started { v.saturating_add(1) } else { f.first.unwrap_or(def.start) };
+            *v = if f.started { v.saturating_add(1) } else { f.first.unwrap_or_else(|| start_of(lv)) };
             *f = LevelFlags { started: true, first: None };
         }
         // Deeper levels restart, unless they never restart or only restart after a level above
@@ -330,57 +406,116 @@ impl Counters {
             let restarts = level_def(d).is_none_or(|l| l.restart && l.restart_after.is_none_or(|k| lv < k as usize));
             if restarts {
                 *deeper = 0;
-                *f = LevelFlags::default();
-            }
-        }
-        // A lower level can be the first item of an outline. A parent number displayed
-        // by that item counts as used, so a later item at the parent level advances it.
-        if def.format != NumFormat::Bullet {
-            for (parent, (value, flags)) in st.iter_mut().zip(fl.iter_mut()).enumerate().take(lv) {
-                let marker = [b'%', b'1' + parent as u8];
-                if !flags.started
-                    && def.text.as_bytes().windows(2).any(|pair| pair == marker)
-                    && let Some(level) = level_def(parent)
-                {
-                    *value = flags.first.unwrap_or(level.start);
-                    *flags = LevelFlags { started: true, first: None };
-                }
+                *f = LevelFlags { started: false, first: restart_at(d) };
+                self.labels.remove(&(abs.id, d as u8));
             }
         }
         let vals = *st;
         let started = *fl;
-        if def.format == NumFormat::Bullet {
-            return Some((def.text.clone(), def));
-        }
-        let mut label = String::new();
-        // Word's level text is short; .docx and the lists command already cap it at 64.
-        let mut chars = def.text.chars().take(MAX_LEVEL_TEXT).peekable();
-        while let Some(c) = chars.next() {
-            if c == '%'
-                && let Some(d) = chars.peek().and_then(|d| d.to_digit(10))
-            {
-                chars.next();
-                let k = (d as usize).saturating_sub(1).min(8);
-                let val = vals.get(k).copied().unwrap_or(0);
-                let counted = started.get(k).is_some_and(|f| f.started);
-                let val = if counted { val } else { level_def(k).map(|l| l.start).unwrap_or(1) };
-                // Legal numbering (w:isLgl) shows every level in Arabic digits, whatever its own
-                // format (二 of a Chinese outline becomes 2 in "2.1").
-                let fmt = match level_def(k).map(|l| l.format).unwrap_or(NumFormat::Decimal) {
-                    NumFormat::DecimalZero => NumFormat::DecimalZero,
-                    _ if def.legal => NumFormat::Decimal,
-                    f => f,
-                };
-                label.push_str(&fmt.format(val));
-                if label.len() > MAX_LABEL_BYTES {
-                    break;
-                }
-            } else {
-                label.push(c);
-            }
-        }
+        let numeric = def.format != NumFormat::Bullet;
+        let label = if numeric { render_label(level_def, &def, &vals, &started) } else { def.text.clone() };
+        // A "none" level shows its literal text, but has no number of its own for a reference to
+        // show: it is kept as one that shows none.
+        let counted = if def.format == NumFormat::None {
+            CountedLabel { label: None, levels: Vec::new() }
+        } else {
+            CountedLabel { label: numeric.then(|| label.clone()), levels: template_levels(&def.text) }
+        };
+        self.labels.insert((abs.id, lv as u8), counted);
         Some((label, def))
     }
+    /// Which levels of `num`'s list have counted a paragraph yet (a level never used has no
+    /// number of its own to show in a reference).
+    pub fn started(&self, numbering: &Numbering, num: u32) -> Option<[bool; 9]> {
+        let abs = numbering.abstract_of(num)?;
+        Some(std::array::from_fn(|k| self.labels.get(&(abs.id, k as u8)).is_some_and(|last| last.label.is_some())))
+    }
+
+    /// The label `level` of `num`'s list shows at this point of the walk, without counting: what
+    /// the last paragraph at that level showed (`"14."` while walking clause 14's sub-clauses).
+    /// `None` for a bullet or "none" level, or a level the list doesn't define.
+    pub fn current_label(&self, numbering: &Numbering, num: u32, level: u8) -> Option<String> {
+        let n = numbering.num(num)?;
+        let abs = numbering.abstracts.iter().find(|a| a.id == n.abstract_id)?;
+        if let Some(last) = self.labels.get(&(abs.id, level.min(8))) {
+            return last.label.clone();
+        }
+        // A deeper item can count a level implicitly without rendering a paragraph there.
+        let def = n.level(Some(abs), level.min(8))?;
+        if matches!(def.format, NumFormat::None | NumFormat::Bullet) {
+            return None;
+        }
+        let vals = self.state.get(&abs.id).copied().unwrap_or([0; 9]);
+        let started = self.flags.get(&abs.id).copied().unwrap_or_default();
+        Some(render_label(|k| n.level(Some(abs), k as u8), def, &vals, &started))
+    }
+
+    /// Levels shown by the last rendered label, or the current definition for an implicit level.
+    pub fn current_template_levels(&self, numbering: &Numbering, num: u32, level: u8) -> Vec<usize> {
+        if let Some(abs) = numbering.abstract_of(num)
+            && let Some(last) = self.labels.get(&(abs.id, level.min(8)))
+        {
+            return last.levels.clone();
+        }
+        numbering.level(num, level.min(8)).map(|def| template_levels(&def.text)).unwrap_or_default()
+    }
+}
+
+fn placeholder_level(digit: char) -> Option<usize> {
+    digit.to_digit(10).filter(|d| (1..=9).contains(d)).map(|d| (d - 1) as usize)
+}
+
+/// The zero-based levels a label template shows (`"%1.%2"` → `[0, 1]`, `"(%3)"` → `[2]`).
+pub fn template_levels(text: &str) -> Vec<usize> {
+    let mut out = Vec::new();
+    let mut chars = text.chars().take(MAX_LEVEL_TEXT).peekable();
+    while let Some(c) = chars.next() {
+        if c == '%'
+            && let Some(k) = chars.peek().copied().and_then(placeholder_level)
+        {
+            chars.next();
+            if !out.contains(&k) {
+                out.push(k);
+            }
+        }
+    }
+    out
+}
+
+/// Render a list label without advancing counters, retaining the existing hostile-input caps.
+fn render_label<'a>(level_def: impl Fn(usize) -> Option<&'a Level>, def: &Level, vals: &[u32; 9], started: &[LevelFlags; 9]) -> String {
+    let mut label = String::new();
+    // Word's level text is short; .docx and the lists command already cap it at 64.
+    let mut chars = def.text.chars().take(MAX_LEVEL_TEXT).peekable();
+    while let Some(c) = chars.next() {
+        if c == '%'
+            && let Some(k) = chars.peek().copied().and_then(placeholder_level)
+        {
+            chars.next();
+            let val = vals.get(k).copied().unwrap_or(0);
+            let counted = started.get(k).is_some_and(|f| f.started);
+            let level = level_def(k);
+            let val = if counted { val } else { level.map_or(1, |l| l.start) };
+            // Legal numbering (w:isLgl) shows every level in Arabic digits, whatever its own
+            // format (二 of a Chinese outline becomes 2 in "2.1"); a "none" level stays empty.
+            let fmt = match level.map_or(NumFormat::Decimal, |l| l.format) {
+                f @ (NumFormat::DecimalZero | NumFormat::None) => f,
+                _ if def.legal => NumFormat::Decimal,
+                f => f,
+            };
+            // Word's list formats omit the number above 999,999 for these two formats
+            // (MS-OI29500 §2.1.548(j)). Keep the counter and the rest of the label template.
+            if val <= 999_999 || !matches!(fmt, NumFormat::CardinalText | NumFormat::OrdinalText) {
+                label.push_str(&fmt.format(val));
+            }
+            if label.len() > MAX_LABEL_BYTES {
+                break;
+            }
+        } else {
+            label.push(c);
+        }
+    }
+    label
 }
 
 /// Longest level text (in characters) expanded into a list label.
@@ -398,7 +533,9 @@ mod tests {
         let id = n.add_list(ListKind::Numbered);
         let huge = Level { format: NumFormat::UpperRoman, text: "%1".repeat(30_000), start: u32::MAX, ..Level::default() };
         if let Some(num) = n.nums.iter_mut().find(|x| x.id == id) {
+            // The level's own start counts with a start override (as Word's lvlOverride reads).
             num.level_overrides = vec![(0, huge)];
+            num.start_overrides = vec![(0, u32::MAX)];
         }
         let mut c = Counters::default();
         let label = c.next_label(&n, id, 0).unwrap().0;
@@ -422,8 +559,9 @@ mod tests {
         assert_eq!(c.next_label(&n, id, 2).unwrap().0, "1.02");
         assert_eq!(c.next_label(&n, id, 1).unwrap().0, "");
         assert_eq!(c.next_label(&n, id, 2).unwrap().0, "2.01");
-        // Levels it doesn't define still come from the abstract list.
-        assert_eq!(c.next_label(&n, id, 0).unwrap().0, "1.");
+        // Levels it doesn't define still come from the abstract list; level 0 took its first number
+        // with the first level-1 item, so this is its second.
+        assert_eq!(c.next_label(&n, id, 0).unwrap().0, "2.");
         assert_eq!(n.level(id, 2).map(|l| l.format), Some(NumFormat::DecimalZero));
     }
 

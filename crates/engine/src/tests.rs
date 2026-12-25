@@ -122,7 +122,7 @@ fn page_keys_and_shrink_selection_move_like_word() {
     run(&mut s, "caret.docStart", json!({}));
     // Ctrl+Page Down: the top of the next page; Ctrl+Page Up back to the top of this one.
     run(&mut s, "caret.nextPage", json!({}));
-    assert_eq!(s.sel.focus, Pos::body(1, 0));
+    assert_eq!(s.sel.focus, Pos::body(2, 0));
     run(&mut s, "caret.prevPage", json!({}));
     assert_eq!(s.sel.focus, Pos::body(0, 0));
     // F8 grows word → sentence → paragraph; Shift+F8 steps back down to the caret.
@@ -133,7 +133,7 @@ fn page_keys_and_shrink_selection_move_like_word() {
     }
     run(&mut s, "select.collapse", json!({}));
     let grown = s.sel.ordered();
-    assert_eq!((grown.0.path.clone(), grown.1.path.clone()), (doc4me_doc::Path::top(0), doc4me_doc::Path::top(1)), "the whole document");
+    assert_eq!((grown.0.path.clone(), grown.1.path.clone()), (doc4me_doc::Path::top(0), doc4me_doc::Path::top(2)), "the whole document");
     let mut steps = Vec::new();
     for _ in 0..4 {
         run(&mut s, "select.shrink", json!({}));
@@ -1869,10 +1869,10 @@ fn a_page_break_ends_its_paragraph_like_word() {
         run(&mut s, "caret.set", json!({"pos": {"block": 0, "off": 5}}));
         run(&mut s, id, json!({}));
         let t = text(&s);
-        assert_eq!(t, "Hello\u{c}\n world", "{id}");
+        assert_eq!(t, "Hello\n\u{c}\n world", "{id}: the break has a paragraph of its own");
         // The caret starts the next paragraph, on page two.
         run(&mut s, "text.insert", json!({"text": "X"}));
-        assert_eq!(text(&s), "Hello\u{c}\nX world", "{id}");
+        assert_eq!(text(&s), "Hello\n\u{c}\nX world", "{id}");
         assert_eq!(s.layout().pages.len(), 2, "{id}");
     }
 }
@@ -4591,6 +4591,9 @@ fn list_buttons_follow_the_paragraphs_own_level() {
     run(&mut s, "para.listLevel", json!({"level": 1}));
     assert_eq!(state(&s), ListButtons { bullets: false, numbering: true, multilevel: false });
     run(&mut s, "para.numbering", json!({}));
+    assert_eq!(state(&s), ListButtons::default(), "Numbering toggles off the paragraph's effective numbered level");
+    run(&mut s, "para.numbering", json!({}));
+    run(&mut s, "para.listLevel", json!({"level": 1}));
     assert_eq!(state(&s), ListButtons { bullets: false, numbering: true, multilevel: false }, "1. a. i. is not multilevel");
     // Legal numbering (1. 1.1. 1.1.1.) numbers levels together, even on its first level. (Its
     // first level reads like "1." numbering, which the button would toggle off, so start plain.)
@@ -6464,3 +6467,59 @@ fn undo_steps_share_the_style_sheet_and_lists_until_a_command_changes_them() {
 mod find_apostrophes;
 /// Font size commands on mixed runs.
 mod font_sizes;
+
+/// The document saved as DOCX and opened again.
+fn through_docx(s: &Session) -> doc4me_doc::Document {
+    let bytes = crate::io::save_bytes("again.docx", &s.doc).unwrap();
+    crate::io::open_bytes("again.docx", &bytes).unwrap()
+}
+
+/// Typed text takes no direction of its own in the document, so the file writer has to mark the
+/// right-to-left letters; Latin and Thai typed beside them are not marked.
+#[test]
+fn typed_right_to_left_text_is_marked_in_the_saved_file() {
+    let mut s = s();
+    run(&mut s, "text.insert", json!({"text": "ab \u{05e9}\u{05dc}\u{05d5}\u{05dd} ไทย"}));
+    let d = through_docx(&s);
+    let p = d.para_at(&doc4me_doc::Pos::body(0, 0)).unwrap();
+    assert_eq!(p.text, "ab \u{05e9}\u{05dc}\u{05d5}\u{05dd} ไทย");
+    let rtl = |needle: &str| p.props_of_char(p.text.find(needle).unwrap()).rtl == Some(true);
+    assert!(rtl("\u{05dc}"), "{:?}", p.runs);
+    assert!(!rtl("a") && !rtl("ไ"), "{:?}", p.runs);
+}
+
+/// Spacing given in lines (`w:beforeLines`) used to be dropped when the file was opened.
+#[test]
+fn paragraph_spacing_in_lines_survives_saving() {
+    let mut s = s();
+    run(&mut s, "text.insert", json!({"text": "x"}));
+    let at = s.sel.focus.clone();
+    let p = s.doc.para_mut(at.story, &at.path).unwrap();
+    p.props.space_before_lines = Some(1.0);
+    p.props.space_after_lines = Some(0.5);
+    p.touch();
+    let d = through_docx(&s);
+    let q = d.para_at(&doc4me_doc::Pos::body(0, 0)).unwrap();
+    assert_eq!((q.props.space_before_lines, q.props.space_after_lines), (Some(1.0), Some(0.5)));
+}
+
+/// Thai has no spaces between words: Ctrl+arrow still stops at each word when another paragraph
+/// has tracked deletions that the view hides.
+#[test]
+fn word_steps_in_thai_stay_with_hidden_deletions_elsewhere() {
+    let mut s = s();
+    run(&mut s, "text.insert", json!({"text": "ภาษาไทย\rgone"}));
+    let words = |s: &mut Session| {
+        run(s, "caret.docStart", json!({}));
+        run(s, "caret.wordRight", json!({}));
+        s.sel.focus.off
+    };
+    let before = words(&mut s);
+    assert!(before > 0 && before < "ภาษาไทย".len());
+    run(&mut s, "review.trackChanges", json!({"value": true}));
+    run(&mut s, "select.text", json!({"text": "gone"}));
+    run(&mut s, "text.delete", json!({}));
+    s.view.show_markup = false;
+    s.touch();
+    assert_eq!(words(&mut s), before);
+}

@@ -180,6 +180,8 @@ fn every_char_prop_round_trips() {
 fn every_para_prop_round_trips() {
     let b = Border { style: BorderStyle::Double, width: 0.75, color: Some(Rgb(9, 8, 7)), space: 4.0 };
     let pp = ParaProps {
+        space_before_lines: Some(1.5),
+        space_after_lines: Some(0.5),
         style: Some("Heading1".into()),
         align: Some(Align::Justify),
         text_alignment: Some(TextAlignment::Center),

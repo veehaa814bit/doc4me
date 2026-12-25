@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+- Typing follows Word more closely: AutoCorrect, smart quotes, automatic lists, border lines, and Tab and Backspace with indents.
+- A word gets its spelling squiggle only once you leave it.
+- Ctrl+Enter puts the page break in its own paragraph.
+- Arrow keys skip hidden tracked deletions, follow vertical text and step into equations. Page Up and Page Down move a page in Draft, Web Layout and Outline.
+- New tables fit the column they are inserted in and take the font and direction of the text there.
+- Edit a link's text to display while text is selected.
+- Built-in multilevel lists number every heading, including ones added later.
+- Paragraph spacing given in lines is kept when you open and save a Word file. Before, it was dropped.
+- Table formulas and SEQ, SET and document property fields give Word's results, with the number format of your region.
+- Multilevel lists count like Word: a list that starts at a lower level counts its parent levels, and lists set to restart after a section break do.
+- Commands that change nothing no longer add an undo step or mark the document unsaved.
 - Watermarks are now saved in DOCX files. Before, a watermark added in Doc4Me was lost on saving.
 - With Track Changes on, deleting table cells, rows, columns or whole tables, and changing case, can be rejected. Before, those changes were final.
 - Locked content controls also hold against changing case, unlinking fields and deleting table rows.

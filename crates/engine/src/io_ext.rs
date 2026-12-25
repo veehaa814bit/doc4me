@@ -32,7 +32,8 @@ pub fn save(ext: &str, doc: &Document, opts: &crate::io::ExportOptions) -> Optio
         "jpg" | "jpeg" => Some(render_jpeg(doc, 0, 2.0, JPEG_QUALITY, opts)),
         "pdf" => {
             let pdf = doc4me_pdf::PdfOptions { include_markup: opts.markup, comments: opts.markup && opts.comments, ..Default::default() };
-            Some(doc4me_pdf::export(doc, &pdf).map_err(|e| e.to_string()))
+            let out = crate::cmd::references::output_fields(doc);
+            Some(doc4me_pdf::export(out.as_ref().unwrap_or(doc), &pdf).map_err(|e| e.to_string()))
         }
         other => doc4me_formats::export_with(other, doc, &doc4me_formats::ExportOptions { comments: opts.markup && opts.comments }),
     }
@@ -54,6 +55,8 @@ pub fn render_jpeg(doc: &Document, page: usize, scale: f32, quality: u8, opts: &
 }
 
 fn render(doc: &Document, page: usize, scale: f32, opts: &crate::io::ExportOptions) -> Result<doc4me_render::Rendered, String> {
+    let out = crate::cmd::references::output_fields(doc);
+    let doc = out.as_ref().unwrap_or(doc);
     let lo = doc4me_layout::LayoutOptions { comment_balloons: opts.markup && opts.comments, ..Default::default() };
     let l = doc4me_layout::layout(doc, &mut doc4me_layout::LayoutCache::new(), &lo);
     let p = l.pages.get(page).ok_or_else(|| format!("no page {}", page + 1))?;

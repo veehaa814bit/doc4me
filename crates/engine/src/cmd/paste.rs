@@ -5,11 +5,16 @@
 //! with a richer clipboard) may pass `html` or `rtf` too. Text that is itself RTF or HTML source
 //! can also be pasted as that format.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use doc4me_doc::edit::Fragment;
-use doc4me_doc::{Block, Document, Paragraph};
+use doc4me_doc::para::OBJ;
+use doc4me_doc::resolve::ResolvedChar;
+use doc4me_doc::styles::{StyleKind, StyleSheet};
+use doc4me_doc::{Block, CharProps, Document, InlineObject, Paragraph, Pos};
+use doc4me_layout::fields::FieldCtx;
 use serde_json::{Value, json};
 
 use super::{delete_selection, sel_result};
@@ -158,7 +163,7 @@ pub(crate) fn from_system(s: &mut Session, v: &Value) -> Option<(Fragment, Origi
     // carries them, goes first then.
     let rtf_first = rtf.is_some() && html.is_some_and(names_local_pictures);
     for use_rtf in if rtf_first { [true, false] } else { [false, true] } {
-        let doc = if use_rtf { rtf.and_then(|r| doc4me_formats::rtf::import(r.as_bytes()).ok()) } else { html.map(doc4me_formats::html::import) };
+        let doc = if use_rtf { rtf.and_then(|r| doc4me_formats::rtf::import(r.as_bytes()).ok()) } else { html.map(import_html) };
         if let Some(d) = doc {
             let f = adopt(s, d);
             if has_content(&f) {
@@ -213,7 +218,7 @@ fn paste_special(s: &mut Session, v: &Value) -> CmdResult {
     };
     let frag = match fmt {
         "text" => {
-            super::paste_text(s, &src.replace("\r\n", "\r").replace('\n', "\r"))?;
+            super::paste_text_spaced(s, &src.replace("\r\n", "\r").replace('\n', "\r"))?;
             let mut r = sel_result(s)?;
             r["pastedAs"] = json!(fmt);
             return Ok(r);
@@ -227,7 +232,7 @@ fn paste_special(s: &mut Session, v: &Value) -> CmdResult {
             Some((f, _)) => f,
             None => s.clipboard.clone().ok_or_else(|| CmdError::Failed("the clipboard is empty".into()))?,
         },
-        "html" => adopt(s, doc4me_formats::html::import(&src)),
+        "html" => adopt(s, import_html(&src)),
         _ => adopt(s, doc4me_formats::rtf::import(src.as_bytes()).map_err(|e| CmdError::Failed(format!("bad RTF: {e}")))?),
     };
     insert(s, frag)?;
@@ -247,30 +252,58 @@ pub(crate) fn insert_spaced(s: &mut Session, frag: Fragment) -> Result<(), CmdEr
     insert_with(s, frag, true, true)
 }
 
-/// The first character a fragment shows, when it starts with text.
+/// The first character a reader sees of the text a fragment starts with: tracked deletions and
+/// zero-width markers are skipped, so deleted text in front doesn't hide the first word, and a visible
+/// leading space still means no space is added.
 fn first_char(frag: &Fragment) -> Option<char> {
-    match frag.blocks.first()? {
-        Block::Para(p) => p.text.chars().next(),
+    match frag.blocks.first() {
+        Some(Block::Para(p)) => shown_after(p, &p.deleted_ranges(), 0, usize::MAX, 1).first().copied(),
         _ => None,
     }
 }
 
-/// Smart spacing (`pasteAdjustsSpacing`): a word about to be pasted right after `.`, `!` or `?`
-/// wants the space the sentence end is missing, as in Word. Not in front of a digit (`3.` + `14`),
-/// a script written without spaces between words (Thai, Lao, Khmer, Myanmar, Chinese, Japanese),
-/// inside a word, after punctuation that doesn't follow a word (`...`), or when the pasted text
-/// replaces a word (`com` in `www.example.com`). Tracked deletions and zero-width markers are
-/// read over. Call it before the selection is deleted.
+/// Smart spacing: words pasted right after the end of a sentence get the space the
+/// full stop, `!` or `?` is missing, as Word does with its paste spacing option on (File ›
+/// Options › Advanced, `pasteAdjustsSpacing`; on by default). `first` is the first character about
+/// to be pasted. Call it after [`super::controls::prepare_edit`] (a placeholder about to be
+/// replaced is the selection, not the text before the caret) and before the selection is deleted;
+/// the paste then puts the space in front of the pasted text, in the same revision and undo step.
+///
+/// Nothing is added after `,` `;` `:` (the text goes on within the sentence), before a digit or
+/// symbol (`3.` + `14`), before a letter of a script written without spaces between words (Han,
+/// Hiragana, Katakana, Thai: `你好.` + `世界`), after punctuation that does not follow a word or a
+/// closing bracket or quote (`...`), in front of a letter or digit (inside `e.g`), or when the
+/// selection being replaced starts with a letter or digit (`com` in `www.example.com`; for a
+/// column or cell block, see [`block_starts_with_word`]). Tracked deletions and zero-width markers
+/// (fields, comments, bookmarks, permission ranges, content-control edges) are skipped: the text
+/// is read as it reads with the changes accepted, and a caret just before a field's end marker is
+/// read as just after it, where text goes. A tracked-deleted paragraph mark is skipped too: the
+/// paragraph reads as joined to the next one in its container.
 pub(crate) fn wants_space(s: &Session, first: Option<char>) -> bool {
     if !s.prefs.paste_adjusts_spacing || !first.is_some_and(|c| c.is_alphabetic() && !unspaced_script(c)) {
         return false;
     }
-    let (a, b) = s.sel.ordered();
-    let before = shown_near(s, &a, false, 2);
-    let word = |c: Option<&char>| c.is_some_and(|c| c.is_alphanumeric());
-    let ends_sentence = matches!(before.first(), Some('.' | '!' | '?'))
-        && before.get(1).is_some_and(|c| c.is_alphanumeric() || matches!(c, ')' | ']' | '}' | '"' | '\u{201D}' | '\u{2019}'));
-    ends_sentence && !(a != b && word(shown_near(s, &a, true, 1).first())) && !word(shown_near(s, &b, true, 1).first())
+    let (mut a, mut b) = s.sel.ordered();
+    if a == b {
+        a = s.doc.past_field_ends(&a);
+        b = a.clone();
+    }
+    if s.doc.para_at(&a).is_some() {
+        // The selection is replaced: a word replaced by a word keeps what is around it.
+        if a != b && read_after(&s.doc, &a, Some(&b), 1).first().is_some_and(|c| c.is_alphanumeric()) {
+            return false;
+        }
+        let mut before = read_before(&s.doc, &a, 2).into_iter();
+        if !(matches!(before.next(), Some('.' | '!' | '?'))
+            && before.next().is_some_and(|c| c.is_alphanumeric() || matches!(c, ')' | ']' | '}' | '"' | '\u{201D}' | '\u{2019}')))
+        {
+            return false;
+        }
+    } else {
+        return false;
+    }
+    let inside_word = read_after(&s.doc, &b, None, 1).first().is_some_and(|c| c.is_alphanumeric());
+    !inside_word
 }
 
 /// Is `c` from a script that doesn't put spaces between words?
@@ -282,42 +315,129 @@ fn unspaced_script(c: char) -> bool {
         | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF | 0x20000..=0x3FFFF) // Han
 }
 
-/// Up to `n` characters a reader sees next to `at` in its paragraph, nearest first: after it with
-/// `ahead`, else before it.
-fn shown_near(s: &Session, at: &doc4me_doc::Pos, ahead: bool, n: usize) -> Vec<char> {
-    let Some(p) = s.doc.para_at(at) else { return Vec::new() };
-    let deleted = p.deleted_ranges();
-    let mut objects = p.objects.iter();
-    let mut shown: Vec<(usize, char)> = Vec::new();
-    // Read a bounded stretch: a paragraph may be very long.
-    for (i, c) in p.text.char_indices() {
-        let marker = c == '\u{fffc}' && objects.next().is_some_and(doc4me_doc::InlineObject::is_marker);
-        if marker || deleted.get(deleted.partition_point(|r| r.end <= i)).is_some_and(|r| r.start <= i) {
-            continue;
+/// The paragraph after the one at `at` in the same container, if there is one.
+fn next_sibling(doc: &Document, at: &Pos) -> Option<Pos> {
+    let path = at.path.with_last(at.path.last().saturating_add(1));
+    match doc.block(at.story, &path) {
+        Some(Block::Para(_)) => Some(Pos { story: at.story, path, off: 0 }),
+        _ => None,
+    }
+}
+
+/// Up to `n` shown characters before `at`, nearest first ([`shown_before`]), continuing at the end
+/// of the previous paragraph of the container while that paragraph's mark is tracked-deleted
+/// (accepted, it joins this one). A surviving mark or the container's start ends the walk.
+fn read_before(doc: &Document, at: &Pos, n: usize) -> Vec<char> {
+    let mut at = at.clone();
+    let mut out = Vec::new();
+    while let Some(p) = doc.para_at(&at) {
+        out.extend(shown_before(p, &p.deleted_ranges(), at.off, n - out.len()));
+        if out.len() >= n || at.path.last() == 0 {
+            break;
         }
-        if ahead && i >= at.off {
-            shown.push((i, c));
-            if shown.len() >= n {
-                break;
-            }
-        } else if !ahead {
-            if i >= at.off {
-                break;
-            }
-            shown.insert(0, (i, c));
-            shown.truncate(n);
+        let path = at.path.with_last(at.path.last() - 1);
+        match doc.block(at.story, &path) {
+            Some(Block::Para(q)) if q.mark.del.is_some() => at = Pos { story: at.story, off: q.text.len(), path },
+            _ => break,
         }
     }
-    shown.into_iter().map(|(_, c)| c).collect()
+    out
+}
+
+/// Up to `n` shown characters from `at` on ([`shown_after`]), continuing into the next paragraph
+/// of the container while the paragraph's mark is tracked-deleted. With `end` (the end of a
+/// replaced selection) nothing at or past it is read.
+fn read_after(doc: &Document, at: &Pos, end: Option<&Pos>, n: usize) -> Vec<char> {
+    let mut at = at.clone();
+    let mut out = Vec::new();
+    while let Some(p) = doc.para_at(&at) {
+        let limit = end.filter(|e| e.story == at.story && e.path == at.path).map_or(usize::MAX, |e| e.off);
+        out.extend(shown_after(p, &p.deleted_ranges(), at.off, limit, n - out.len()));
+        if out.len() >= n || limit != usize::MAX || p.mark.del.is_none() {
+            break;
+        }
+        let Some(next) = next_sibling(doc, &at) else { break };
+        at = next;
+    }
+    out
+}
+
+/// Is object `k` of `p` one a reader doesn't see: a zero-width marker (field, comment, bookmark,
+/// permission range or content-control edge)? A control's edges count too: its placeholder is
+/// replaced before the text is read, so what is left of the control is its text, and the edges
+/// around it are no more visible than a field's.
+fn is_hidden_marker(p: &Paragraph, k: usize) -> bool {
+    p.objects.get(k).is_some_and(InlineObject::is_marker)
+}
+
+/// Up to `n` characters of `p` before byte `off`, nearest first, without tracked deletions
+/// (`deleted`, in order) and zero-width markers. It stops once it has them: a long paragraph with many
+/// deletions costs no more than the few characters it reads and the deletions it steps over.
+fn shown_before(p: &Paragraph, deleted: &[std::ops::Range<usize>], off: usize, n: usize) -> Vec<char> {
+    let mut out = Vec::with_capacity(n);
+    let Some(head) = p.text.get(..off) else { return out };
+    let mut j = deleted.partition_point(|r| r.start < off);
+    // The index of the next object back, walked with the characters: one count, not one per marker.
+    let mut k = head.chars().filter(|c| *c == OBJ).count();
+    for (i, c) in head.char_indices().rev() {
+        while j > 0 && deleted[j - 1].start > i {
+            j -= 1;
+        }
+        let marker = c == OBJ && {
+            k -= 1;
+            is_hidden_marker(p, k)
+        };
+        if (j > 0 && deleted[j - 1].end > i) || marker {
+            continue;
+        }
+        out.push(c);
+        if out.len() == n {
+            break;
+        }
+    }
+    out
+}
+
+/// Up to `n` characters of `p` from byte `off` on and before byte `limit`, without tracked
+/// deletions and zero-width markers; the mirror of [`shown_before`].
+fn shown_after(p: &Paragraph, deleted: &[std::ops::Range<usize>], off: usize, limit: usize, n: usize) -> Vec<char> {
+    let mut out = Vec::with_capacity(n);
+    let Some(tail) = p.text.get(off..) else { return out };
+    let mut k = deleted.partition_point(|r| r.end <= off);
+    // The index of the next object, walked with the characters (see `shown_before`).
+    let mut obj = p.text[..off].chars().filter(|c| *c == OBJ).count();
+    for (d, c) in tail.char_indices() {
+        let i = off + d;
+        if i >= limit {
+            break;
+        }
+        while k < deleted.len() && deleted[k].end <= i {
+            k += 1;
+        }
+        let marker = c == OBJ && {
+            obj += 1;
+            is_hidden_marker(p, obj - 1)
+        };
+        if (k < deleted.len() && deleted[k].start <= i) || marker {
+            continue;
+        }
+        out.push(c);
+        if out.len() == n {
+            break;
+        }
+    }
+    out
 }
 
 /// Paste the fragment as-is, so a table pasted into a cell becomes a nested table rather than
 /// replacing the destination cells with its rows.
 pub(crate) fn insert_nested(s: &mut Session, frag: Fragment) -> Result<(), CmdError> {
-    insert_with(s, frag, false, false)
+    insert_with(s, frag, false, true)
 }
 
 fn insert_with(s: &mut Session, mut frag: Fragment, prepare_table: bool, spaced: bool) -> Result<(), CmdError> {
+    // The pasted text keeps its own formatting; what Backspace carried over is not for after it.
+    s.forget_carried();
     super::controls::prepare_edit(s)?;
     if prepare_table && frag.blocks.len() == 1 && matches!(frag.blocks.first(), Some(Block::Table(_))) {
         super::table::prepare_replacement(s)?;
@@ -337,7 +457,7 @@ fn insert_with(s: &mut Session, mut frag: Fragment, prepare_table: bool, spaced:
             each_para(b, 0, &mut |p| {
                 for run in &mut p.runs {
                     run.props.ins = Some(r);
-                    run.props.del = None;
+                    // Text deleted in the source stays deleted: inserted, then deleted.
                     run.props.fmt_change = None;
                 }
                 p.mark.ins = None;
@@ -345,13 +465,30 @@ fn insert_with(s: &mut Session, mut frag: Fragment, prepare_table: bool, spaced:
             });
         }
     }
-    if space && let Some(Block::Para(p)) = frag.blocks.first_mut() {
-        let mut props = p.props_at(0).clone();
-        props.link = None;
-        p.insert_text(0, " ", &props)?;
+    let mut at = at;
+    if space {
+        super::paste_text_in(s, " ", rid)?;
+        at = s.sel.focus.clone();
     }
+    let before_props = track.then(|| s.doc.para_at(&at).map(|p| p.props.clone())).flatten();
     s.separate_radio_forms(&mut frag)?;
     let end = s.doc.insert_fragment(&at, &frag)?;
+    // The first of several pasted paragraphs brings its paragraph mark and formatting.
+    if frag.blocks.len() > 1
+        && let Some(Block::Para(first)) = frag.blocks.first()
+    {
+        let p = s.doc.para_mut(at.story, &at.path)?;
+        p.props = first.props.clone();
+        if let Some(before) = &before_props {
+            // Tracked: the destination's own revisions stay, and the change below records the rest.
+            p.props.fmt_change = before.fmt_change.clone();
+            p.props.num_change = before.num_change.clone();
+        }
+        p.touch();
+    }
+    if track && let Some(before) = before_props {
+        crate::cmd::fmt_revisions::record_para_props(s, at.story, &at.path, &before)?;
+    }
     // The paragraph marks the paste added are inserted too, so rejecting it joins the
     // paragraphs again. The last paragraph ends with the original mark and keeps it.
     if let Some(r) = rid
@@ -370,32 +507,53 @@ fn insert_with(s: &mut Session, mut frag: Fragment, prepare_table: bool, spaced:
     Ok(())
 }
 
-/// Merge Formatting: the pasted text takes the formatting where it lands (the paragraph's and the
-/// caret's), keeping only its emphasis (bold, italic, underline, strikethrough), its links and
-/// its tracked changes.
+/// Merge Formatting: the pasted text takes the formatting where it lands — the paragraph's
+/// and the caret's — keeping only its emphasis (bold, italic, underline, strikethrough).
 pub(crate) fn merge_formatting(s: &Session, frag: &mut Fragment) {
+    let styles = frag.styles.clone().unwrap_or_else(|| s.doc.styles.clone());
+    merge_formatting_from(s, frag, &styles);
+}
+
+fn merge_formatting_from(s: &Session, frag: &mut Fragment, source_styles: &StyleSheet) {
     let mut base = s.typing_props();
     base.ins = None;
     base.del = None;
     base.fmt_change = None;
-    let para = s.doc.para_at(&s.sel.ordered().0).map(|p| p.props.clone()).unwrap_or_default();
-    let styles = frag.styles.clone().unwrap_or_else(|| s.doc.styles.clone());
+    let (start, _) = s.sel.ordered();
+    let para = s.doc.para_at(&start).map(|p| p.props.clone()).unwrap_or_default();
+    let (filename, _) = s.resolved_filenames();
+    let fields = FieldCtx {
+        title: s.doc.core.title.as_str().into(),
+        author: s.doc.core.creator.as_str().into(),
+        filename: filename.into(),
+        ..Default::default()
+    };
     for b in &mut frag.blocks {
         each_para(b, 0, &mut |p| {
+            let (_, source_para) = source_styles.para_style_props(p.props.style.as_deref().unwrap_or("Normal"));
             p.props = para.clone();
+            let mut start: usize = 0;
+            let mut objects = p.objects.as_slice();
             for run in &mut p.runs {
+                let end = start.saturating_add(run.len);
+                let text = p.text.get(start..end).unwrap_or_default();
+                start = end;
+                // Objects are ordered by their placeholders. Split once per run instead of
+                // searching the paragraph again for each field.
+                let count = if objects.is_empty() { 0 } else { text.matches(OBJ).count().min(objects.len()) };
+                let (run_objects, rest) = objects.split_at(count);
+                objects = rest;
                 let src = std::mem::replace(&mut run.props, base.clone());
-                // A character style's emphasis counts, a paragraph style's (a bold heading) doesn't.
-                let mut e = doc4me_doc::props::CharProps::default();
-                for st in src.style.as_deref().map(|id| styles.chain(id)).unwrap_or_default() {
-                    e.overlay(&st.chr);
-                }
-                e.overlay(&src);
-                if e.bold == Some(true) {
+                let e = emphasis_of(source_styles, &src);
+                let (bold, italic) = shown_emphasis(text, run_objects, &e, &source_para, &fields);
+                // Apply visible emphasis to both scripts, as the Bold and Italic buttons do.
+                if bold {
                     run.props.bold = Some(true);
+                    run.props.bold_cs = Some(true);
                 }
-                if e.italic == Some(true) {
+                if italic {
                     run.props.italic = Some(true);
+                    run.props.italic_cs = Some(true);
                 }
                 if e.underline.is_some_and(|u| u != doc4me_doc::props::Underline::None) {
                     run.props.underline = e.underline;
@@ -404,11 +562,75 @@ pub(crate) fn merge_formatting(s: &Session, frag: &mut Fragment) {
                     run.props.strike = Some(true);
                 }
                 run.props.link = src.link;
+                // Tracked changes are not formatting: text deleted in the source stays deleted.
                 run.props.ins = src.ins;
                 run.props.del = src.del;
             }
             p.touch();
         });
+    }
+}
+
+/// Only emphasis from the run and its character style chain can become direct formatting.
+fn emphasis_of(styles: &StyleSheet, src: &CharProps) -> CharProps {
+    let mut e = CharProps::default();
+    if let Some(id) = src.style.as_deref() {
+        for st in styles.chain(id) {
+            if st.kind == StyleKind::Character || st.kind == StyleKind::Paragraph {
+                e.overlay(&st.chr);
+            }
+        }
+    }
+    e.overlay(&CharProps { style: None, ..src.clone() });
+    e
+}
+
+/// Which of the run's own bold and italic its source text and inline objects show.
+/// Paragraph properties can choose the complex-script channel or provide its own toggle,
+/// which prevents borrowing Latin. `fields` gives the document's title, author and file name.
+fn shown_emphasis(text: &str, objects: &[InlineObject], run: &CharProps, para: &CharProps, fields: &FieldCtx) -> (bool, bool) {
+    let shown = ResolvedChar::from(&CharProps {
+        cs: run.cs.or(para.cs),
+        rtl: run.rtl.or(para.rtl),
+        bold: run.bold,
+        italic: run.italic,
+        bold_cs: run.bold_cs.or(para.bold_cs.map(|_| false)),
+        italic_cs: run.italic_cs.or(para.italic_cs.map(|_| false)),
+        ..Default::default()
+    });
+    let (mut bold, mut italic) = (false, false);
+    let field_text: String = objects.iter().filter_map(|o| drawn_text(o, fields)).collect();
+    for ch in text.chars().chain(field_text.chars()).filter(|c| doc4me_layout::para::draws_something(*c)) {
+        if shown.uses_complex(ch) {
+            bold |= shown.bold_cs;
+            italic |= shown.italic_cs;
+        } else {
+            bold |= shown.bold;
+            italic |= shown.italic;
+        }
+        if bold && italic {
+            break;
+        }
+    }
+    (bold, italic)
+}
+
+/// The text an inline object draws in the run's font, as far as the fragment can know it: a
+/// field's stored result, or one digit standing for a mark or a number that layout generates (a
+/// note reference's mark, PAGE, an EQ result), which the fragment cannot reproduce but which
+/// shows the run's emphasis. Other fields draw what layout shows for them with the document's
+/// properties in `fields` (TITLE, AUTHOR and FILENAME with no stored result show the document's
+/// title, author and file name); ASK and SET draw nothing. Fields shown as their code and legacy
+/// form fields are left out: the fragment cannot reproduce how they are displayed.
+fn drawn_text<'a>(object: &'a InlineObject, fields: &FieldCtx) -> Option<Cow<'a, str>> {
+    match object {
+        InlineObject::NoteRef { custom, .. } => Some(Cow::Borrowed(if custom.is_empty() { "1" } else { custom })),
+        InlineObject::Field { instr, result, code: false, .. } => match doc4me_layout::fields::field_name(instr).as_str() {
+            "STYLEREF" if !result.is_empty() => Some(Cow::Borrowed(result.as_str())),
+            "PAGE" | "NUMPAGES" | "SECTION" | "SECTIONPAGES" | "PAGEREF" | "STYLEREF" | "EQ" => Some(Cow::Borrowed("1")),
+            _ => Some(doc4me_layout::fields::field_text(instr, result, fields).0).filter(|t| !t.is_empty()).map(Cow::Owned),
+        },
+        _ => None,
     }
 }
 
@@ -431,6 +653,90 @@ pub(crate) fn each_para(b: &mut Block, depth: usize, f: &mut dyn FnMut(&mut Para
     }
 }
 
+/// Indent each side of a pasted `<blockquote>` whose page gives it no margins, points.
+const BLOCKQUOTE_INDENT: f32 = 36.0;
+
+/// Another program's HTML clipboard payload as a document. A `<blockquote>` there is how
+/// LibreOffice (and many web pages) write a paragraph indented on both sides, not a quotation: it
+/// pastes as a Normal paragraph indented by the page's `blockquote` margins, else half an inch each
+/// side, rather than in the Quote style. Opening an .html file keeps `<blockquote>` as Quote.
+fn import_html(html: &str) -> Document {
+    let mut doc = doc4me_formats::html::import(html_fragment(html));
+    let (left, right) = blockquote_margins(html);
+    for b in &mut doc.body {
+        each_para(std::sync::Arc::make_mut(b), 0, &mut |p| {
+            if p.props.style.as_deref() == Some("Quote") {
+                p.props.style = None;
+                p.props.indent_left.get_or_insert(left);
+                p.props.indent_right.get_or_insert(right);
+                p.touch();
+            }
+        });
+    }
+    doc
+}
+
+/// The left and right margins (points) the payload's `<style>` sheets give `blockquote` — LibreOffice
+/// writes `blockquote { margin-left: 1cm; margin-right: 1cm }` — else [`BLOCKQUOTE_INDENT`].
+fn blockquote_margins(html: &str) -> (f32, f32) {
+    let len = |v: &str| doc4me_formats::html::css_len_pt(v).map(|x| x.clamp(0.0, 1584.0));
+    let (mut left, mut right) = (BLOCKQUOTE_INDENT, BLOCKQUOTE_INDENT);
+    let lower = html.to_ascii_lowercase();
+    let mut rest = lower.as_str();
+    while let Some(at) = rest.find("<style") {
+        let tag = rest.get(at..).unwrap_or("");
+        let sheet = tag.find('>').and_then(|j| tag.get(j + 1..)).unwrap_or("");
+        let end = sheet.find("</style").unwrap_or(sheet.len());
+        for rule in sheet.get(..end).unwrap_or("").split('}') {
+            let Some((sel, decls)) = rule.split_once('{') else { continue };
+            if !sel.split(',').any(|s| s.trim().trim_start_matches("<!--").trim() == "blockquote") {
+                continue;
+            }
+            for d in decls.split(';') {
+                let Some((name, v)) = d.split_once(':') else { continue };
+                match name.trim() {
+                    "margin-left" => left = len(v).unwrap_or(left),
+                    "margin-right" => right = len(v).unwrap_or(right),
+                    "margin" => {
+                        let vals: Vec<&str> = v.split_whitespace().take(4).collect();
+                        let (r, l) = match vals.as_slice() {
+                            [a] => (*a, *a),
+                            [_, h] | [_, h, _] => (*h, *h),
+                            [_, r, _, l] => (*r, *l),
+                            _ => continue,
+                        };
+                        right = len(r).unwrap_or(right);
+                        left = len(l).unwrap_or(left);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        rest = sheet.get(end..).unwrap_or("");
+    }
+    (left, right)
+}
+
+/// The HTML itself from a Windows "HTML Format" (CF_HTML) clipboard payload — a `Version:` header
+/// giving byte offsets — or the text unchanged. Hostile offsets fall back to the text after the
+/// header.
+fn html_fragment(html: &str) -> &str {
+    if !html.starts_with("Version:") {
+        return html;
+    }
+    let offset = |key: &str| -> Option<usize> {
+        let at = html.find(key)?.checked_add(key.len())?;
+        let digits: &str = html.get(at..)?.split(['\r', '\n']).next()?;
+        digits.trim().parse().ok()
+    };
+    if let (Some(a), Some(b)) = (offset("StartFragment:"), offset("EndFragment:"))
+        && let Some(frag) = html.get(a..b)
+    {
+        return frag;
+    }
+    html.find('<').and_then(|i| html.get(i..)).unwrap_or("")
+}
+
 /// Turn an imported document into a fragment of the session's document: bring over the media,
 /// lists and styles it refers to (renumbered so they can't collide with ours).
 fn adopt(s: &mut Session, src: Document) -> Fragment {
@@ -446,19 +752,17 @@ fn adopt(s: &mut Session, src: Document) -> Fragment {
             l.format = super::format::auto_num_format(s, l.format);
         }
     };
-    let next_abs = s.doc.numbering.abstracts.iter().map(|a| a.id.saturating_add(1)).max().unwrap_or(0);
     let mut abs_map = BTreeMap::new();
-    for (i, a) in src.numbering.abstracts.iter().enumerate() {
-        let id = next_abs.saturating_add(i as u32);
+    for a in &src.numbering.abstracts {
+        let id = s.doc.numbering.next_abstract_id();
         abs_map.insert(a.id, id);
         let mut a = doc4me_doc::numbering::AbstractNum { id, ..a.clone() };
         thai(s, &mut a.levels);
         std::sync::Arc::make_mut(&mut s.doc.numbering).abstracts.push(a);
     }
-    let next_num = s.doc.numbering.nums.iter().map(|n| n.id.saturating_add(1)).max().unwrap_or(1).max(1);
     let mut num_map = BTreeMap::new();
-    for (i, n) in src.numbering.nums.iter().enumerate() {
-        let id = next_num.saturating_add(i as u32);
+    for n in &src.numbering.nums {
+        let id = s.doc.numbering.next_num_id();
         num_map.insert(n.id, id);
         let abstract_id = abs_map.get(&n.abstract_id).copied().unwrap_or(n.abstract_id);
         let mut n = doc4me_doc::numbering::Num { id, abstract_id, ..n.clone() };

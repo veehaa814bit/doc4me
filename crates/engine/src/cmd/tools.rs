@@ -48,6 +48,7 @@ pub const AUTOCORRECT: &[(&str, &str)] = &[
     ("(tm)", "™"),
     ("...", "…"),
     ("->", "→"),
+    ("-->", "→"),
     ("<-", "←"),
     ("=>", "⇒"),
     (":)", "☺"),
@@ -59,6 +60,11 @@ pub const AUTOCORRECT: &[(&str, &str)] = &[
     ("1/4", "¼"),
     ("3/4", "¾"),
 ];
+
+/// A built-in entry that is an English word (letters and apostrophes only), not a symbol.
+fn is_english_entry(from: &str) -> bool {
+    from.chars().any(char::is_alphabetic) && from.chars().all(|c| c.is_alphabetic() || c == '\'')
+}
 
 /// Compare and Combine take the same settings.
 const COMPARE_PARAMS: &str = r#"{"path"?: string (revised document), "text"?: string (revised text), "original"?: string (original document; default: this one), "author"?: string (label changes with), "caseChanges"?: bool, "whiteSpace"?: bool, "formatting"?: bool (default true: differences count), "level"?: "word|character", "showIn"?: "original|revised|new" (revised/new: an untitled document), "moves"|"comments"|"tables"|"headersFooters"|"footnotes"|"textBoxes"|"fields"?: bool (accepted; not honoured yet except tables, always compared)}"#;
@@ -186,16 +192,24 @@ impl AutoCorrectPrefs {
     /// The replacement for `word`, if any: the user's entry, else a built-in one not deleted.
     /// Built-in lowercase entries also match a capitalised word ("Teh" → "The").
     pub fn replacement(&self, word: &str) -> Option<String> {
+        self.replacement_in(word, true)
+    }
+
+    /// The replacement for `word` in text that is (`english`) or isn't English: the built-in
+    /// English words ("teh", "i", "dont") apply only to English text, as Word keeps a list per
+    /// language (Polish "i" means "and"); symbols, fractions and the user's entries apply
+    /// whatever the language.
+    pub fn replacement_in(&self, word: &str, english: bool) -> Option<String> {
         if let Some((_, b)) = self.entries.iter().find(|(a, _)| a == word) {
             return Some(b.clone());
         }
         AUTOCORRECT
             .iter()
+            .filter(|(a, _)| english || !is_english_entry(a))
             .filter(|(a, _)| !self.removed.iter().any(|r| r == a) && !self.entries.iter().any(|(e, _)| e == a))
             .filter(|(a, _)| self.fractions || !FRACTIONS.contains(a))
             .find(|(a, _)| {
-                *a == word
-                    || (a.chars().all(|c| c.is_lowercase()) && word.to_lowercase() == *a && word.chars().next().is_some_and(char::is_uppercase))
+                *a == word || (a.chars().all(char::is_lowercase) && word.to_lowercase() == *a && word.chars().next().is_some_and(char::is_uppercase))
             })
             .map(|(a, b)| {
                 if *a != word && b.chars().next().is_some_and(char::is_lowercase) {
@@ -482,6 +496,7 @@ pub fn specs() -> Vec<CommandSpec> {
                 }
             }
             if let Some(i) = p::u64(v, "restore") {
+                super::protect::check_not_enforced(s, "restoring a version")?;
                 let (_, _, d) = s.versions.get(i as usize).cloned().ok_or_else(|| CmdError::Params("no such version".into()))?;
                 s.checkpoint("Restore Version");
                 s.doc = d;
@@ -1011,8 +1026,8 @@ pub fn autocorrect_word(s: &mut Session, on_enter: bool) -> Result<(), CmdError>
     }
     let trigger = if on_enter { 0 } else { last.len_utf8() };
     let Some(body) = before.get(..before.len() - trigger) else { return Ok(()) };
-    // The word starts after the last white space, whatever its width (a no-break space is two
-    // bytes, an ideographic space three).
+    // The word starts after the last white-space character, whatever its width (a no-break
+    // space is two bytes and an ideographic space is three).
     let mut start = body.char_indices().rev().find(|(_, c)| c.is_whitespace()).map(|(i, c)| i + c.len_utf8()).unwrap_or(0);
     let Some(mut word) = body.get(start..).map(str::to_string) else { return Ok(()) };
     if word.is_empty() {
@@ -1027,7 +1042,14 @@ pub fn autocorrect_word(s: &mut Session, on_enter: bool) -> Result<(), CmdError>
         word = rest.to_string();
         opened = true;
     }
-    let lang = s.doc.para_at(&f).and_then(|p| s.doc.styles.resolve_char(p.props.style.as_deref(), p.props_of_char(start)).lang.clone());
+    // The word's language (run, paragraph style, document default) picks the replacement list
+    // and the case mapping. Text with no language at all is in the editing
+    // language (a Polish interface writes Polish), else English.
+    let lang: Option<String> = s.doc.para_at(&f).and_then(|p| {
+        let rc = s.doc.styles.resolve_char(p.props.style.as_deref(), p.props_of_char(start));
+        rc.lang.clone()
+    });
+    let lang = lang.or_else(|| s.editing_lang.clone());
     let turkic = is_turkic(lang.as_deref());
     // TWo INitial CApitals and cAPS LOCK come first, so "TEh" is still a replacement's typo.
     if let Some((at, reps)) = case_fix(&ac, &word, turkic) {
@@ -1043,15 +1065,17 @@ pub fn autocorrect_word(s: &mut Session, on_enter: bool) -> Result<(), CmdError>
             }
             end = from;
         }
-        let mut capitals = letters.chars().map(char::is_uppercase);
-        let two = ac.two_initial_caps && capitals.next() == Some(true) && capitals.next() == Some(true);
         s.autocap = Some(AutoCap {
             depth: u64::MAX,
             story: f.story,
             path: f.path.clone(),
             start,
             prev: String::new(),
-            two_caps: two.then(|| letters.clone()),
+            two_caps: (ac.two_initial_caps
+                && letters.chars().nth(1).is_some_and(char::is_uppercase)
+                && letters.chars().next().is_some_and(char::is_uppercase))
+            .then(|| letters.clone()),
+            pronoun: None,
             backspaced: false,
         });
         let fixed: String = reps.concat();
@@ -1059,8 +1083,12 @@ pub fn autocorrect_word(s: &mut Session, on_enter: bool) -> Result<(), CmdError>
         s.sel = Selection::caret(f.clone());
         word = format!("{}{fixed}{}", word.get(..at).unwrap_or(""), word.get(at + letters.len()..).unwrap_or(""));
     }
-    // A whole-word replacement, else "wait..." → "wait…".
-    let found = if ac.replace_text { ac.replacement(&word) } else { None };
+    // A whole-word replacement, else "wait..." → "wait…". Proofing decides what is English the
+    // same way; every English (en-GB, en-CA…) counts.
+    let english = s.doc.para_at(&f).is_none_or(|_| doc4me_proof::ProofLang::from_tag(lang.as_deref()) == doc4me_proof::ProofLang::En);
+    // A rejected pronoun is kept at this occurrence only, including at the start of a sentence.
+    let keep_i = AutoCap::take_backspaced_pronoun(&mut s.autocap, english, &word, &f, start);
+    let found = if ac.replace_text && !keep_i { ac.replacement_in(&word, english) } else { None };
     let (from, rep) = match found {
         Some(r) => (start, Some(r)),
         None if ac.replace_text && word.len() > 3 && word.ends_with("...") => (start + word.len() - 3, Some("…".to_string())),
@@ -1076,11 +1104,15 @@ pub fn autocorrect_word(s: &mut Session, on_enter: bool) -> Result<(), CmdError>
     if let Some(rep) = rep {
         let end = start + word.len();
         let para = s.doc.para_mut(f.story, &f.path)?;
+        // The replacement is text: a symbol it replaces doesn't give it its symbol font.
         let props = para.props_of_char(from).clone();
         para.delete(from, end)?;
         para.insert_text(from, &rep, &props)?;
         caret = (f.off + rep.len()).saturating_sub(end - from);
         s.sel = Selection::caret(Pos { off: caret, ..f.clone() });
+        if english && word == "i" && rep == "I" {
+            AutoCap::record_pronoun(&mut s.autocap, f.story, f.path.clone(), start, caret);
+        }
     }
     let end = caret.saturating_sub(trigger);
     let Some(word) = s.doc.para_at(&f).and_then(|p| p.text.get(start..end)).map(str::to_string) else { return Ok(()) };
@@ -1100,8 +1132,8 @@ pub fn autocorrect_word(s: &mut Session, on_enter: bool) -> Result<(), CmdError>
             c.link = Some(href.clone());
             c.style = Some("Hyperlink".into());
         })?;
-        // Typing after the link isn't part of it (but keeps the text's other formatting, or the
-        // formatting outside a `*bold*` or `_italic_` span).
+        // Typing after the link isn't part of it (but keeps the text's other formatting, or
+        // the formatting outside a `*bold*` or `_italic_` span).
         let mut after = outside.unwrap_or_else(|| s.doc.para_at(&f).map(|p| p.props_of_char(start).clone()).unwrap_or_default());
         after.link = None;
         after.style = None;
@@ -1122,14 +1154,14 @@ pub fn autocorrect_word(s: &mut Session, on_enter: bool) -> Result<(), CmdError>
     } else {
         last
     };
-    let mut sentence = sentence_on && starts_sentence(before_word, &exceptions) && should_capitalize(first, next);
+    let mut sentence = !keep_i && sentence_on && starts_sentence(before_word, &exceptions) && should_capitalize(first, next);
     let prev = if sentence { prev_token(before_word) } else { String::new() };
     // Typing the word again after backspacing an automatic capital: the user doesn't want it
     // (Word's "Automatically add words to list"); an exception, so no capital this time either.
     if sentence
         && !prev.is_empty()
-        && ac.auto_add_first_letter
         && s.autocap.take_if(|c| c.backspaced && c.story == f.story && c.path == f.path && c.start == start && c.prev == prev).is_some()
+        && ac.auto_add_first_letter
     {
         s.prefs.autocorrect.add_exception(prev.clone());
         sentence = false;
@@ -1148,7 +1180,16 @@ pub fn autocorrect_word(s: &mut Session, on_enter: bool) -> Result<(), CmdError>
                 match s.autocap.as_mut().filter(|c| c.depth == u64::MAX) {
                     Some(c) => c.prev = prev,
                     None => {
-                        s.autocap = Some(AutoCap { depth: u64::MAX, story: f.story, path: f.path, start, prev, two_caps: None, backspaced: false })
+                        s.autocap = Some(AutoCap {
+                            depth: u64::MAX,
+                            story: f.story,
+                            path: f.path,
+                            start,
+                            prev,
+                            two_caps: None,
+                            pronoun: None,
+                            backspaced: false,
+                        });
                     }
                 }
             }
@@ -1168,10 +1209,14 @@ fn prev_token(before: &str) -> String {
     t.rsplit(char::is_whitespace).next().unwrap_or("").trim_start_matches(|c: char| "\"'“‘([".contains(c)).to_lowercase()
 }
 
-/// Turkish, Azerbaijani and Crimean Tatar map `i`/`İ` and `ı`/`I` as pairs.
+/// Turkish, Azerbaijani (and Crimean Tatar) map `i`/`İ` and `ı`/`I` as pairs.
 pub(crate) fn is_turkic(lang: Option<&str>) -> bool {
-    let primary = lang.unwrap_or("").trim().split(['-', '_']).next().unwrap_or("");
-    ["tr", "tur", "az", "aze", "crh"].iter().any(|c| primary.eq_ignore_ascii_case(c))
+    if doc4me_proof::ProofLang::from_tag(lang) == doc4me_proof::ProofLang::Tr {
+        return true; // tr, tur, any region, same normalisation as proofing
+    }
+    let Some(tag) = lang.map(str::trim) else { return false };
+    let primary = tag.split(['-', '_']).next().unwrap_or("");
+    ["az", "aze", "crh"].iter().any(|c| primary.eq_ignore_ascii_case(c))
 }
 
 /// A letter in capitals: `i` → `İ` in Turkic languages, otherwise the Unicode default.
@@ -1239,7 +1284,7 @@ fn case_fix(caps: &AutoCorrectPrefs, word: &str, turkic: bool) -> Option<(usize,
 /// [`autocorrect_word`]): the two marks are removed and the text between them is made bold or
 /// italic, for plain and complex-script text. Returns the closing mark's formatting, which is
 /// the formatting outside the span, when anything changed.
-fn emphasis_autoformat(s: &mut Session, on_enter: bool) -> Result<Option<doc4me_doc::props::CharProps>, CmdError> {
+pub fn emphasis_autoformat(s: &mut Session, on_enter: bool) -> Result<Option<doc4me_doc::props::CharProps>, CmdError> {
     let Some((open, close, bold)) = emphasis_at_caret(s, on_enter) else { return Ok(None) };
     let f = s.sel.focus.clone();
     let para = s.doc.para_mut(f.story, &f.path)?;
@@ -1257,6 +1302,11 @@ fn emphasis_autoformat(s: &mut Session, on_enter: bool) -> Result<Option<doc4me_
     })?;
     s.sel = Selection::caret(Pos { off: f.off.saturating_sub(2), ..f });
     Ok(Some(outside))
+}
+
+/// Would [`emphasis_autoformat`] change the word ending at the caret?
+pub fn has_emphasis(s: &Session, on_enter: bool) -> bool {
+    emphasis_at_caret(s, on_enter).is_some()
 }
 
 /// The `*bold*` or `_italic_` span ending at the caret (see [`emphasis_span`]) when the option is
@@ -1311,25 +1361,103 @@ fn emphasis_span(text: &str) -> Option<(usize, usize, bool)> {
     starts_word.then_some((open, close, mark == '*'))
 }
 
-/// The newest automatic capital (of a sentence, or a TWo INitial CApitals fix), kept so that
-/// undoing it, or backspacing it and typing the word again, makes an exception.
+#[derive(Clone, Debug)]
+pub struct PronounCap {
+    depth: u64,
+    story: doc4me_doc::StoryRef,
+    path: doc4me_doc::Path,
+    start: usize,
+    caret: usize,
+    backspaced: bool,
+}
+
+/// The newest automatic capitalisation (a sentence capital, a TWo INitial CApitals fix), kept so
+/// that undoing it, or backspacing it and typing the word again, makes an exception.
 #[derive(Clone, Debug)]
 pub struct AutoCap {
-    /// Undo steps pushed (ever) right after the change; `u64::MAX` until its step is pushed.
+    /// Undo steps pushed (ever) right after the change (`u64::MAX` until the caller has pushed its step).
     pub(crate) depth: u64,
     story: doc4me_doc::StoryRef,
     path: doc4me_doc::Path,
     /// Byte offset of the word in its paragraph.
     start: usize,
-    /// The token before a sentence capital's word, lowercase ("there."); empty when none.
+    /// The token before a sentence capital's word, lowercase ("there."); empty when none or when
+    /// the capital wasn't a sentence one.
     prev: String,
-    /// The TWo INitial CApitals word as typed.
+    /// The TWo INitial CApitals word as typed ("TWo").
     two_caps: Option<String>,
+    /// The English replacement of lowercase i with uppercase I, kept alongside an earlier sentence
+    /// capital so an automatic `I` does not wipe the pending first-letter exception.
+    pronoun: Option<PronounCap>,
     /// The user backspaced into the word after the change.
     backspaced: bool,
 }
 
 impl AutoCap {
+    pub(crate) fn commit_depth(&mut self, depth: u64) {
+        if self.depth == u64::MAX {
+            self.depth = depth;
+        }
+        if let Some(p) = self.pronoun.as_mut().filter(|p| p.depth == u64::MAX) {
+            p.depth = depth;
+        }
+    }
+
+    pub(crate) fn clear_uncommitted(slot: &mut Option<Self>) {
+        if let Some(c) = slot.as_mut() {
+            if c.pronoun.as_ref().is_some_and(|p| p.depth == u64::MAX) {
+                c.pronoun = None;
+            }
+            if c.depth == u64::MAX {
+                *slot = None;
+            }
+        }
+    }
+
+    fn record_pronoun(slot: &mut Option<Self>, story: doc4me_doc::StoryRef, path: doc4me_doc::Path, start: usize, caret: usize) {
+        let pronoun = PronounCap { depth: u64::MAX, story, path: path.clone(), start, caret, backspaced: false };
+        if let Some(c) = slot.as_mut().filter(|c| !c.prev.is_empty() || c.two_caps.is_some()) {
+            c.pronoun = Some(pronoun);
+        } else {
+            *slot =
+                Some(Self { depth: u64::MAX, story, path, start, prev: String::new(), two_caps: None, pronoun: Some(pronoun), backspaced: false });
+        }
+    }
+
+    fn take_backspaced_pronoun(slot: &mut Option<Self>, english: bool, word: &str, f: &Pos, start: usize) -> bool {
+        let Some(c) = slot.as_mut() else { return false };
+        let Some(p) = c.pronoun.take() else { return false };
+        if c.prev.is_empty() && c.two_caps.is_none() {
+            *slot = None;
+        }
+        english && word == "i" && p.backspaced && p.story == f.story && p.path == f.path && p.start == start
+    }
+
+    /// The start of a just-corrected I when Backspace removes the separator after it.
+    pub(crate) fn pronoun_before_separator(&self, a: &Pos, f: &Pos, undo_steps: u64) -> Option<Pos> {
+        let p = self.pronoun.as_ref()?;
+        (!p.backspaced
+            && p.story == f.story
+            && p.path == f.path
+            && p.start.checked_add(1) == Some(a.off)
+            && p.depth.checked_add(1) == Some(undo_steps))
+        .then(|| Pos { off: p.start, ..f.clone() })
+    }
+
+    /// Drop the pending pronoun restore once the caret moves away or a selection is made.
+    pub(crate) fn drop_stale_pronoun(&mut self, sel: &crate::Selection) {
+        if let Some(p) = &self.pronoun
+            && !p.backspaced
+            && (!sel.is_collapsed() || sel.focus.story != p.story || sel.focus.path != p.path || sel.focus.off != p.caret)
+        {
+            self.pronoun = None;
+        }
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.prev.is_empty() && self.two_caps.is_none() && self.pronoun.is_none()
+    }
+
     pub(crate) fn add_exceptions(self, ac: &mut AutoCorrectPrefs) {
         if ac.auto_add_first_letter && !self.prev.is_empty() {
             ac.add_exception(self.prev);
@@ -1341,10 +1469,18 @@ impl AutoCap {
         }
     }
 
-    /// A Backspace deleted `a..f`; did it reach back over the capitalised word's first letter?
+    /// A Backspace deleted `a..f`; it reached back over the capitalised word's first letter.
     pub(crate) fn note_backspace(&mut self, a: &Pos, f: &Pos) {
         if f.story == self.story && f.path == self.path && a.off <= self.start && f.off > self.start {
             self.backspaced = true;
+        }
+        if let Some(p) = &mut self.pronoun
+            && f.story == p.story
+            && f.path == p.path
+            && a.off <= p.start
+            && f.off > p.start
+        {
+            p.backspaced = true;
         }
     }
 }

@@ -173,6 +173,17 @@ pub struct LayoutOptions {
     pub outline: Option<outline::OutlineView>,
     /// What the spelling check skips, and whether grammar is marked too (File › Options › Proofing).
     pub proof: ProofOptions,
+    /// The word being typed, which gets no spelling squiggle until the caret leaves it.
+    pub typing_word: Option<TypingWord>,
+}
+
+/// The word being typed ([`LayoutOptions::typing_word`]): the paragraph by its revision
+/// ([`Paragraph::rev`]) and the word's byte range in it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct TypingWord {
+    pub rev: u64,
+    pub start: usize,
+    pub end: usize,
 }
 
 /// File › Options › Proofing choices that change the squiggles.
@@ -556,6 +567,8 @@ struct Key {
     hide_deleted: HideDeleted,
     /// STYLEREF results in headers and footers ([`FieldCtx::styleref_key`]).
     sref: u64,
+    /// The word being typed in it ([`LayoutOptions::typing_word`]).
+    typing: Option<(usize, usize)>,
 }
 
 /// Pictures' outlines by media key, bytes (address and length) and crop: see
@@ -799,6 +812,7 @@ impl Ctx<'_> {
         );
         p.props.space_after = Some(0.0);
         p.props.space_before = Some(0.0);
+        (p.props.space_before_lines, p.props.space_after_lines) = (Some(0.0), Some(0.0));
         let env = para::ParaEnv {
             doc: self.doc,
             width: 60.0,
@@ -810,6 +824,7 @@ impl Ctx<'_> {
             hide_deleted: HideDeleted::default(),
             table: None,
             proofing: None,
+            typing_word: None,
             numeral: self.opts.numeral,
             exclusions: &[],
             eq_number: 0,
@@ -837,8 +852,13 @@ impl Ctx<'_> {
     /// The list label of `p`, advancing the list counters: call it once per paragraph, in
     /// document order (only for paragraphs that will show).
     fn next_label(&mut self, p: &Paragraph) -> Option<(String, Level)> {
-        let n = p.props.numbering.or_else(|| self.resolved(p).numbering).filter(|n| n.num != 0)?;
-        self.counters.next_label(&self.doc.numbering, n.num, n.level)
+        let n = p.props.numbering.or_else(|| self.resolved(p).numbering).filter(|n| n.num != 0);
+        let label = n.and_then(|n| self.counters.next_label(&self.doc.numbering, n.num, n.level));
+        // Where the paragraph ends a section, the lists that start over after a section break do.
+        if p.section.is_some() {
+            self.counters.section_break(&self.doc.numbering);
+        }
+        label
     }
 
     /// Lay out `p` with its already counted `label`, so laying a paragraph out again (around
@@ -866,6 +886,7 @@ impl Ctx<'_> {
             .sum();
         let eq_number = self.eq_count;
         self.eq_count = self.eq_count.saturating_add(eq_here);
+        let typing = self.opts.typing_word.filter(|t| t.rev == p.rev).map(|t| (t.start, t.end));
         let key = Key {
             rev: p.rev,
             width: width.to_bits(),
@@ -881,6 +902,7 @@ impl Ctx<'_> {
             fit: self.boxes.inside(),
             hide_deleted: self.hide_deleted,
             sref: self.fields.styleref_key(p),
+            typing,
         };
         self.cache.used.insert(key.clone());
         if let Some(pl) = self.cache.paras.get(&key) {
@@ -899,6 +921,7 @@ impl Ctx<'_> {
             hide_deleted: self.hide_deleted,
             table,
             proofing: self.opts.proofing.then_some(self.opts.proof),
+            typing_word: typing,
             numeral: self.opts.numeral,
             exclusions,
             eq_number,
@@ -4460,6 +4483,7 @@ fn lookahead_para(ctx: &Ctx, p: &doc4me_doc::Paragraph, width: f32) -> para::Par
         hide_deleted: ctx.opts.hides_deleted(StoryRef::Body),
         table: None,
         proofing: None,
+        typing_word: None,
         numeral: ctx.opts.numeral,
         exclusions: &[],
         eq_number: ctx.eq_count,

@@ -154,7 +154,7 @@ pub fn region_page(region: &doc4me_geom::Region) -> doc4me_doc::section::Section
 pub fn open_bytes_in(name: &str, bytes: &[u8], password: Option<&str>, region: &doc4me_geom::Region) -> Result<(Document, bool), String> {
     let page = region_page(region);
     let (mut doc, encrypted) = open_bytes_read(name, bytes, password, &page)?;
-    crate::cmd::references::refresh_open_date_fields(&mut doc)?;
+    crate::cmd::references::refresh_date_fields(&mut doc);
     register_embedded_fonts(&doc);
     Ok((doc, encrypted))
 }
@@ -351,7 +351,7 @@ pub fn open_path_in(path: &std::path::Path, password: Option<&str>, region: &doc
         let mut doc = doc4me_formats::html::import_on(&doc4me_formats::html::decode(&bytes), &|src| images.load(src), &region_page(region));
         fit_pictures(&mut doc);
         doc.ensure_nonempty();
-        crate::cmd::references::refresh_open_date_fields(&mut doc)?;
+        crate::cmd::references::refresh_date_fields(&mut doc);
         return Ok((doc, false));
     }
     open_bytes_in(&name, &bytes, password, region)

@@ -269,6 +269,20 @@ impl NoteSeparators {
     }
 }
 
+/// How deep [`Document::para_paths`] goes into tables nested in cells.
+pub(crate) const PARA_WALK_DEPTH: usize = 16;
+
+/// An id none of `used` has, at least `first`: one past the largest, or, when a file already uses
+/// `u32::MAX`, the lowest free one.
+pub fn free_id(used: impl IntoIterator<Item = u32>, first: u32) -> u32 {
+    let used: std::collections::BTreeSet<u32> = used.into_iter().collect();
+    match used.last() {
+        None => first,
+        // At most `used.len()` candidates are taken, so one of the next ones is free.
+        Some(max) => max.checked_add(1).map_or_else(|| (first..).find(|id| !used.contains(id)).unwrap_or(first), |id| id.max(first)),
+    }
+}
+
 /// A secondary story.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
 pub struct Part {
@@ -979,6 +993,10 @@ pub struct Document {
     /// when saved ([`Document::make_complex_script_explicit`]).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub complex_script_from_file: bool,
+    /// The file has right-to-left text in runs that don't say so (`w:rtl`), as some programs write
+    /// it. Such a file is saved back unmarked; in any other, typed right-to-left text is marked.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub unmarked_rtl_from_file: bool,
     /// What reading the file had to repair or leave out (Word's Show Repairs), in the order met.
     /// Empty for a document read without trouble or made here.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -995,6 +1013,29 @@ pub struct Document {
     /// Kept out of the custom properties people see.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fit_state: Option<shrink::FitState>,
+}
+
+fn same_blocks(a: &Blocks, b: &Blocks) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| Arc::ptr_eq(x, y) || same_block(x, y))
+}
+
+/// A table's cells compare their blocks by address first too: an edit in one cell copies the table.
+fn same_block(a: &Block, b: &Block) -> bool {
+    let (Block::Table(x), Block::Table(y)) = (a, b) else { return a == b };
+    x.props == y.props
+        && x.grid == y.grid
+        && x.controls == y.controls
+        && x.rows.len() == y.rows.len()
+        && x.rows.iter().zip(&y.rows).all(|(r, q)| {
+            r.props == q.props
+                && r.controls == q.controls
+                && r.cells.len() == q.cells.len()
+                && r.cells.iter().zip(&q.cells).all(|(c, d)| c.props == d.props && c.controls == d.controls && same_blocks(&c.blocks, &d.blocks))
+        })
+}
+
+fn same_bytes(a: &BTreeMap<String, Arc<Vec<u8>>>, b: &BTreeMap<String, Arc<Vec<u8>>>) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|((k, x), (l, y))| k == l && (Arc::ptr_eq(x, y) || x == y))
 }
 
 /// [`Document::media`] by content, so adding media is linear in the bytes added rather than a
@@ -1168,6 +1209,7 @@ impl Document {
             media_index: MediaIndex::default(),
             passthrough: BTreeMap::new(),
             complex_script_from_file: false,
+            unmarked_rtl_from_file: false,
             repairs: Vec::new(),
             missing_pictures: Vec::new(),
             missing_pictures_truncated: false,
@@ -1185,6 +1227,70 @@ impl Document {
     }
 
     /// Every story must hold at least one paragraph, and every cell too.
+    /// The same content as `other`. Asked after every command, so blocks, media, styles and lists
+    /// are compared by address first: the document is copy-on-write, and what a command changed
+    /// has another address. Only what was copied is compared by value.
+    pub fn same_content(&self, other: &Document) -> bool {
+        // Every field is listed, so a new one doesn't build until someone decides whether it counts.
+        let Document {
+            body,
+            last_section,
+            parts,
+            styles,
+            numbering,
+            comments,
+            revisions,
+            settings,
+            font_aliases,
+            embedded_fonts,
+            embedded_fonts_subset,
+            core,
+            sources,
+            custom_props,
+            footnote_separators,
+            endnote_separators,
+            media,
+            media_index: _,
+            passthrough,
+            complex_script_from_file,
+            unmarked_rtl_from_file,
+            repairs,
+            missing_pictures,
+            missing_pictures_truncated,
+            missing_pictures_total,
+            fit_state,
+        } = self;
+        same_blocks(body, &other.body)
+            && parts.len() == other.parts.len()
+            && parts
+                .iter()
+                .zip(&other.parts)
+                .all(|((a, p), (b, q))| a == b && p.kind == q.kind && p.body == q.body && same_blocks(&p.blocks, &q.blocks))
+            && *last_section == other.last_section
+            && (Arc::ptr_eq(styles, &other.styles) || styles == &other.styles)
+            && (Arc::ptr_eq(numbering, &other.numbering) || numbering == &other.numbering)
+            && *comments == other.comments
+            && *revisions == other.revisions
+            && *settings == other.settings
+            && *font_aliases == other.font_aliases
+            && *embedded_fonts == other.embedded_fonts
+            && *embedded_fonts_subset == other.embedded_fonts_subset
+            && *core == other.core
+            && *sources == other.sources
+            && *custom_props == other.custom_props
+            && *footnote_separators == other.footnote_separators
+            && *endnote_separators == other.endnote_separators
+            && same_bytes(media, &other.media)
+            && same_bytes(passthrough, &other.passthrough)
+            && *complex_script_from_file == other.complex_script_from_file
+            && *unmarked_rtl_from_file == other.unmarked_rtl_from_file
+            && *repairs == other.repairs
+            && *missing_pictures == other.missing_pictures
+            && *missing_pictures_truncated == other.missing_pictures_truncated
+            && *missing_pictures_total == other.missing_pictures_total
+            && *fit_state == other.fit_state
+    }
+
     pub fn ensure_nonempty(&mut self) {
         fn fix(bl: &mut Blocks) {
             if !bl.iter().any(|b| matches!(**b, Block::Para(_))) || matches!(bl.last().map(|b| &**b), Some(Block::Table(_))) {
@@ -1477,6 +1583,19 @@ impl Document {
             return s;
         }
         &mut self.last_section
+    }
+
+    /// Remove the section break on the mark of top-level body paragraph `block`: its section
+    /// joins the following one ([`SectionProps::absorb`]). False when there is no break there.
+    pub fn remove_section_break(&mut self, block: usize) -> bool {
+        if !matches!(self.body.get(block).map(|b| &**b), Some(Block::Para(p)) if p.section.is_some()) {
+            return false;
+        }
+        let Some(Block::Para(p)) = self.body.get_mut(block).map(Arc::make_mut) else { return false };
+        let Some(before) = p.section.take() else { return false };
+        p.touch();
+        self.section_mut(block).absorb(&before);
+        true
     }
 
     /// Allocate a new part id and insert the part.
@@ -2055,7 +2174,7 @@ fn dictionary_words(token: &str) -> usize {
 }
 
 fn walk(bl: &Blocks, prefix: &mut Vec<u32>, out: &mut Vec<Path>, depth: usize) {
-    if depth > 16 {
+    if depth > PARA_WALK_DEPTH {
         return;
     }
     for (i, b) in bl.iter().enumerate() {

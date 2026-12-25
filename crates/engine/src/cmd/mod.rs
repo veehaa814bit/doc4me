@@ -237,15 +237,14 @@ pub fn has_next_para(s: &Session, story: StoryRef, path: &doc4me_doc::Path) -> b
 /// mark (and that mark's revisions). Returns `false`, changing nothing, when no paragraph follows
 /// in the container (a story's or cell's last mark can't be removed).
 pub fn join_next_para(s: &mut Session, story: StoryRef, path: &doc4me_doc::Path) -> Result<bool, CmdError> {
-    if !has_next_para(s, story, path) {
-        return Ok(false);
-    }
     let next = path.with_last(path.last().saturating_add(1));
+    // The first mark goes away, including its formatting change. The surviving mark's current
+    // formatting and its revision snapshot belong together, even when both marks had one.
+    let Some(mark) = s.doc.para(story, &next).map(|p| p.mark.clone()) else { return Ok(false) };
     let len = s.doc.para(story, path).map(|p| p.len()).unwrap_or(0);
-    let revs = s.doc.para(story, &next).map(|p| (p.mark.ins, p.mark.del)).unwrap_or_default();
     s.doc.delete_range(&Pos { story, path: path.clone(), off: len }, &Pos { story, path: next, off: 0 })?;
     let p = s.doc.para_mut(story, path)?;
-    (p.mark.ins, p.mark.del) = revs;
+    p.mark = mark;
     p.touch();
     Ok(true)
 }
@@ -317,46 +316,102 @@ pub(crate) fn track_delete_as(s: &mut Session, a: &Pos, b: &Pos, rid: u32) -> Re
 
 /// Insert typed text at the caret (replacing the selection), with pending formatting and track changes.
 pub fn type_text(s: &mut Session, text: &str) -> Result<(), CmdError> {
-    insert_text(s, text, true)
+    insert_text(s, text, true, Pasting::default())
 }
 
 /// Insert pasted plain text like [`type_text`], except that its paragraph separators are text
 /// being transferred, not Enter key presses: an empty list item between them stays (Enter on
 /// one would end the list).
 pub fn paste_text(s: &mut Session, text: &str) -> Result<(), CmdError> {
-    insert_text_as(s, text, false, true)
+    insert_text(s, text, false, Pasting::default())
 }
 
-fn insert_text(s: &mut Session, text: &str, enter: bool) -> Result<(), CmdError> {
-    insert_text_as(s, text, enter, false)
+/// [`paste_text`] for a paste that may need the space after sentence punctuation: once a control's
+/// placeholder is gone and the selection deleted, the text gets the same space a pasted fragment
+/// does (see `paste::wants_space`), in the same revision and undo step.
+pub(crate) fn paste_text_spaced(s: &mut Session, text: &str) -> Result<(), CmdError> {
+    insert_text(s, text, false, Pasting { smart_space: true, rev: None })
 }
 
-/// [`insert_text`]; `spaced` adds the space pasted words want (see `paste::wants_space`).
-fn insert_text_as(s: &mut Session, text: &str, enter: bool, spaced: bool) -> Result<(), CmdError> {
+/// [`paste_text`] in the given insertion revision (tracked changes on), for text that belongs to
+/// another paste, such as the space in front of a tracked move.
+pub(crate) fn paste_text_in(s: &mut Session, text: &str, rev: Option<u32>) -> Result<(), CmdError> {
+    insert_text(s, text, false, Pasting { smart_space: false, rev })
+}
+
+/// How [`insert_text`] treats pasted text.
+#[derive(Clone, Copy, Default)]
+struct Pasting {
+    /// Put a space first when the text lands right after sentence punctuation.
+    smart_space: bool,
+    /// The revision of the insertion, instead of a new one.
+    rev: Option<u32>,
+}
+
+/// Inserts typed or pasted text at the caret: resolves field ends and content-control placeholders,
+/// deletes the selection, applies tracked-change insertions, and splits paragraphs at every typed
+/// line break or pasted paragraph separator. A pasted separator keeps the list semantics of pasted
+/// text; a one-line control suppresses typed breaks only. It gives an otherwise undirected paragraph
+/// right-to-left direction when its first strong letter is RTL, and returns whether content or state
+/// changed.
+fn insert_text(s: &mut Session, text: &str, enter: bool, pasting: Pasting) -> Result<(), CmdError> {
+    // Formatting Backspace carried over is for typing at the place it was deleted.
+    if enter {
+        s.drop_stale_carried();
+    } else {
+        s.forget_carried();
+    }
     let mut props = s.typing_props();
     if s.sel.is_collapsed() {
         s.sel = crate::Selection::caret(s.doc.past_field_ends(&s.sel.focus));
     }
     // Content controls: a placeholder is replaced, locked ones refuse.
-    if let Some(p) = controls::prepare_edit(s)? {
+    let prepared = controls::prepare_edit(s)?;
+    if let Some(p) = prepared {
         props = p;
     }
-    let text: std::borrow::Cow<str> = if spaced && paste::wants_space(s, text.chars().next()) { format!(" {text}").into() } else { text.into() };
+    // The space is judged with the placeholder gone from the text before the caret and the
+    // selection still there to read, and goes in once it is deleted.
+    let space = pasting.smart_space && paste::wants_space(s, text.chars().next());
     delete_selection(s)?;
     // Typed text is new: never deleted, and not a formatting change of the text around it.
     props.fmt_change = None;
-    if s.doc.settings.track_changes {
-        props.ins = Some(new_revision(s, RevisionKind::Insert));
+    // Its direction comes from its own letters, as on screen, not from the run it's typed into:
+    // Latin typed into reopened Hebrew must not be saved as right-to-left. The DOCX
+    // writer marks the right-to-left pieces itself. Combining marks alone (a haraka, a Hebrew
+    // point) have no direction of their own: they take the run they are typed into, their
+    // letter's, so the font places them on it; in a run of their own they were shaped
+    // apart, beside the letter.
+    props.rtl = if !text.is_empty() && text.chars().all(doc4me_doc::bidi::attaches_to_previous) { props.rtl } else { None };
+    if s.doc.settings.track_changes && !text.is_empty() {
+        props.ins = Some(pasting.rev.unwrap_or_else(|| new_revision(s, RevisionKind::Insert)));
         props.del = None;
     } else {
         props.ins = None;
         props.del = None;
     }
+    let spaced;
+    let text = if space {
+        spaced = format!(" {text}");
+        &spaced
+    } else {
+        text
+    };
     let mut at = s.sel.focus.clone();
     let mut first = true;
+    // Typed line breaks are the Enter key between the lines: in a one-line control it does
+    // nothing, so the lines run together and the control stays one paragraph (pasted text keeps
+    // its breaks, as before).
+    let no_breaks = enter && controls::refuses_paragraph(s);
     for part in text.split(['\r', '\u{2029}']) {
-        if !first {
-            at = split_para_as(s, &at, enter)?;
+        if !first && !no_breaks {
+            let next = split_para_as(s, &at, enter)?;
+            // A pasted paragraph separator ends the link for the new text. Preserve the
+            // destination's other character formatting and the runs split from the old text.
+            if next.path != at.path && props.link.is_some() {
+                props = props.unlinked();
+            }
+            at = next;
         }
         first = false;
         let part = part.replace('\u{000B}', "\n");
@@ -374,6 +429,10 @@ fn insert_text_as(s: &mut Session, text: &str, enter: bool, spaced: bool) -> Res
                 p.touch();
             }
         }
+    }
+    // Formatting Backspace carried over goes on applying to the text typed after this.
+    if s.pending_at.is_some() {
+        s.pending_at = Some(at.clone());
     }
     s.sel = crate::Selection::caret(at);
     s.goal_x = None;
@@ -432,6 +491,7 @@ fn split_para_as(s: &mut Session, at: &Pos, enter: bool) -> Result<Pos, CmdError
         let para = s.doc.para_mut(at.story, &at.path)?;
         if n.level > 0 {
             para.props.numbering = Some(doc4me_doc::props::NumRef { num: n.num, level: n.level - 1 });
+            para::drop_direct_indents(&mut para.props);
             para.touch();
         } else {
             leave_list(para);
@@ -440,6 +500,11 @@ fn split_para_as(s: &mut Session, at: &Pos, enter: bool) -> Result<Pos, CmdError
     }
     let mark_revs = s.doc.para_at(at).map(|p| (p.mark.ins, p.mark.del)).unwrap_or_default();
     let new = s.doc.split_paragraph(at)?;
+    // Pending formatting can have been set inside a hyperlink. An actual paragraph break
+    // ends that link for future typing, just as it does for the new paragraph's mark.
+    if let Some(pending) = s.pending.as_mut().filter(|p| p.link.is_some()) {
+        *pending = pending.unlinked();
+    }
     if at_end && let Some(st) = style.as_deref() {
         let next = s.doc.styles.get(st).and_then(|x| x.next.clone());
         if let Some(n) = next
@@ -455,7 +520,8 @@ fn split_para_as(s: &mut Session, at: &Pos, enter: bool) -> Result<Pos, CmdError
     if s.doc.settings.track_changes {
         let rid = new_revision(s, RevisionKind::Insert);
         let p = s.doc.para_mut(at.story, &at.path)?;
-        p.mark.ins = Some(rid);
+        // The split adds a new mark, not the deletion of the original mark it copied.
+        (p.mark.ins, p.mark.del) = (Some(rid), None);
         // The paragraph after the split ends with the original mark: it keeps that mark's
         // revisions, never those of the text at the split point (which would credit the split
         // to the author who inserted that text).
@@ -504,6 +570,24 @@ pub fn local_offset_secs() -> i64 {
     #[cfg(target_arch = "wasm32")]
     {
         let m = js_sys::Date::new_0().get_timezone_offset();
+        if m.is_finite() && m.abs() <= 1440.0 { (-m * 60.0) as i64 } else { 0 }
+    }
+}
+
+/// The computer's offset from UTC at the instant `unix`, in seconds: daylight saving time counts
+/// when it was in effect then, not now.
+pub fn local_offset_secs_at(unix: u64) -> i64 {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        use chrono::Offset;
+        i64::try_from(unix)
+            .ok()
+            .and_then(|t| chrono::DateTime::from_timestamp(t, 0))
+            .map_or(0, |t| i64::from(t.with_timezone(&chrono::Local).offset().fix().local_minus_utc()))
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let m = js_sys::Date::new(&((unix as f64) * 1000.0).into()).get_timezone_offset();
         if m.is_finite() && m.abs() <= 1440.0 { (-m * 60.0) as i64 } else { 0 }
     }
 }

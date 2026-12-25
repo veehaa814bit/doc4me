@@ -51,19 +51,19 @@ pub(crate) fn typed(keys: &str) -> Session {
 
 #[test]
 fn deleting_inserted_page_and_section_breaks() {
+    // The break has a paragraph of its own: Backspace takes the break and that paragraph's end.
     let mut page = typed("text");
     run(&mut page, "text.pageBreak", json!({}));
     run(&mut page, "text.backspace", json!({}));
-    assert_eq!(paras(&page), vec![para("text", None)]);
-    run(&mut page, "edit.undo", json!({}));
-    assert!(page.doc.body.first().and_then(|b| b.as_para()).unwrap().text.contains(doc4me_doc::para::PAGE_BREAK));
-    page.sel = Selection::caret(Pos { story: StoryRef::Body, path: doc4me_doc::Path::top(0), off: 4 });
-    run(&mut page, "text.delete", json!({}));
+    assert_eq!(paras(&page), vec![para("text", None), para("", None)]);
+    run(&mut page, "text.backspace", json!({}));
     assert_eq!(paras(&page), vec![para("text", None)]);
 
     let mut middle = typed("abcd");
     middle.sel = Selection::caret(Pos { story: StoryRef::Body, path: doc4me_doc::Path::top(0), off: 2 });
     run(&mut middle, "text.pageBreak", json!({}));
+    run(&mut middle, "text.backspace", json!({}));
+    assert_eq!(paras(&middle), vec![para("ab", None), para("cd", None)]);
     run(&mut middle, "text.backspace", json!({}));
     assert_eq!(paras(&middle), vec![para("abcd", None)]);
 

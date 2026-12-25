@@ -67,10 +67,25 @@ pub fn specs() -> Vec<CommandSpec> {
         .pure(),
         CommandSpec::new("mailings.editRecipients", "Edit Recipient List", "Mailings › Start Mail Merge", |s, v| {
             if v.get("rows").and_then(Value::as_array).is_some() {
-                return recipients(s, &json!({"rows": v.get("rows"), "fields": v.get("fields")}));
+                // Edited records keep the list's filter and sort; what names a removed field goes.
+                let kept = s.merge.query.clone();
+                let r = recipients(s, &json!({"rows": v.get("rows"), "fields": v.get("fields")}))?;
+                let known = |x: &Value| p::str(x, "field").is_some_and(|f| s.merge.headers.iter().any(|h| h.eq_ignore_ascii_case(f)));
+                let still = |k: &str| kept.get(k).and_then(Value::as_array).map(|a| a.iter().filter(|x| known(x)).cloned().collect::<Vec<_>>());
+                let (filter, sort) = (still("filter").unwrap_or_default(), still("sort").unwrap_or_default());
+                if filter.is_empty() && sort.is_empty() {
+                    return Ok(r);
+                }
+                let shown = query(s, &json!({"filter": filter, "sort": sort}))?;
+                return Ok(json!({"fields": r.get("fields"), "records": shown.get("records"), "of": shown.get("of")}));
             }
-            // The whole list, also while Filter and Sort shows part of it; editing it ends the query.
-            Ok(json!({"headers": s.merge.headers, "rows": s.merge.all_rows.as_ref().unwrap_or(&s.merge.rows)}))
+            // The whole list, also while Filter and Sort shows part of it.
+            Ok(json!({
+                "headers": s.merge.headers,
+                "rows": s.merge.all_rows.as_ref().unwrap_or(&s.merge.rows),
+                "records": s.merge.rows.len(),
+                "query": s.merge.query,
+            }))
         })
         .params(r#"{"rows"?: [{field: value}] | [[value]], "fields"?: [string]}"#)
         .key(super::non_mac("Alt+Shift+E"))
@@ -89,7 +104,12 @@ pub fn specs() -> Vec<CommandSpec> {
             insert_field(s, "GREETINGLINE", "«GreetingLine»")
         }),
         CommandSpec::new("mailings.rules", "Rules", "Mailings › Write & Insert Fields", |s, v| {
-            let rule = p::str(v, "rule").unwrap_or("NEXT").to_ascii_uppercase();
+            let rule = match v.get("rule") {
+                None => "NEXT",
+                Some(Value::String(name)) => name.trim(),
+                Some(_) => return Err(CmdError::Params("`rule` must be a string".into())),
+            }
+            .to_ascii_uppercase();
             let instr = match rule.as_str() {
                 "IF" => format!(
                     "IF {{ MERGEFIELD {} }} = {} {} {}",
@@ -101,8 +121,8 @@ pub fn specs() -> Vec<CommandSpec> {
                 "SKIPIF" | "NEXTIF" => {
                     format!("{rule} {{ MERGEFIELD {} }} = {}", field_arg(p::str(v, "field").unwrap_or("Field")), quoted(p::str(v, "value").unwrap_or("")))
                 }
-                "MERGEREC" => "MERGEREC".into(),
-                _ => "NEXT".into(),
+                "MERGEREC" | "NEXT" => rule,
+                _ => return Err(CmdError::Params("`rule` must be IF, SKIPIF, NEXTIF, NEXT or MERGEREC".into())),
             };
             insert_field(s, &instr, "")
         })
@@ -125,12 +145,12 @@ pub fn specs() -> Vec<CommandSpec> {
         .when(has_recipients),
         CommandSpec::new("mailings.next", "Next Record", "Mailings › Preview Results", |s, _| step(s, 1)).when(has_recipients),
         CommandSpec::new("mailings.previous", "Previous Record", "Mailings › Preview Results", |s, _| step(s, -1)).when(has_recipients),
-        CommandSpec::new("mailings.first", "First Record", "Mailings › Preview Results", |s, _| go_to_record(s, 0)).when(has_recipients),
-        CommandSpec::new("mailings.last", "Last Record", "Mailings › Preview Results", |s, _| go_to_record(s, i64::MAX)).when(has_recipients),
+        CommandSpec::new("mailings.first", "First Record", "Mailings › Preview Results", |s, _| go_to(s, 0)).when(has_recipients),
+        CommandSpec::new("mailings.last", "Last Record", "Mailings › Preview Results", |s, _| go_to(s, i64::MAX)).when(has_recipients),
         CommandSpec::new("mailings.goToRecord", "Go to Record", "Mailings › Preview Results", |s, v| {
             let record = v.get("record").and_then(|r| r.as_i64().or_else(|| r.as_str().and_then(|t| t.trim().parse().ok())));
             let record = record.ok_or_else(|| CmdError::Params("`record` must be a record number (1 = the first)".into()))?;
-            go_to_record(s, record.saturating_sub(1))
+            go_to(s, record.saturating_sub(1))
         })
         .params(r#"{"record": n (1 = the first; past either end goes to the first or last record)}"#)
         .when(has_recipients),
@@ -152,7 +172,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("mailings.checkErrors", "Check for Errors", "Mailings › Finish", |s, _| {
             let mut missing = Vec::new();
             for f in merge_fields(&s.doc) {
-                if !s.merge.headers.iter().any(|h| h.eq_ignore_ascii_case(&f)) {
+                if field_column(&s.merge.headers, &f).is_none() {
                     missing.push(f);
                 }
             }
@@ -187,13 +207,16 @@ pub fn specs() -> Vec<CommandSpec> {
         .when(has_recipients),
         CommandSpec::new("mailings.query", "Filter and Sort", "Mailings › Edit Recipient List", query)
             .params(r#"{"filter"?: [{"field": name, "op": "eq|ne|lt|gt|le|ge|blank|notBlank|contains|notContains", "value"?: string, "or"?: bool (joined to the rule before by Or; And binds first)}], "sort"?: [{"field": name, "descending"?: bool}], "clear"?: true} → {"records", "of", "query"}: the records the merge uses and their order (numbers compare as numbers, text without regard to case); no parameters returns the query in effect"#)
-            .when(has_list),
+            .when(has_list)
+            .pure(),
         CommandSpec::new("mailings.filterRecipients", "Filter Recipients", "Mailings › Edit Recipient List", filter_recipients_compat)
             .params(r#"{"rules"?: [{"field": string, "op": "equal|notEqual|less|greater|lessOrEqual|greaterOrEqual|blank|notBlank|contains|notContains", "value"?: string, "join"?: "and|or"}], "sort"?: [{"field": string, "descending"?: bool}]} (Doc4Me-compatible Filter and Sort command)"#)
-            .when(has_list),
+            .when(has_list)
+            .pure(),
         CommandSpec::new("mailings.sortRecipients", "Sort Recipients", "Mailings › Edit Recipient List", sort_recipients_compat)
             .params(r#"{"sort"?: [{"field": string, "descending"?: bool}]} | {"field": string, "descending"?: bool} (keeps the current filter)"#)
-            .when(has_list),
+            .when(has_list)
+            .pure(),
         CommandSpec::new("mailings.manageFields", "Manage Fields", "Mailings › Edit Recipient List", manage_fields)
             .params(r#"{"add"?: name, "remove"?: name, "rename"?: {"from": name, "to": name}} → {"fields"}: the recipient list's fields changed (a new field is blank in every record; a change ends Filter and Sort); none of them opens Edit Recipient List"#)
             .when(has_list)
@@ -332,7 +355,7 @@ type SourceRows = Result<(Vec<Vec<String>>, Value), Vec<String>>;
 
 fn read_source(v: &Value) -> Result<SourceRows, CmdError> {
     if let Some(c) = p::str(v, "csv") {
-        return Ok(Ok((parse_csv(c), Value::Null)));
+        return Ok(Ok((parse_csv(c.strip_prefix('\u{feff}').unwrap_or(c)), Value::Null)));
     }
     let (bytes, ext) = if let Some(d) = p::str(v, "data") {
         let b = super::insert::base64_decode(d.trim()).ok_or_else(|| CmdError::Params("`data` isn't valid base64".into()))?;
@@ -401,7 +424,10 @@ fn recipients(s: &mut Session, v: &Value) -> CmdResult {
     s.merge.all_rows = None;
     s.merge.query = Value::Null;
     s.merge.record = 0;
-    refresh(s);
+    if s.merge.rows.is_empty() {
+        s.merge.preview = false;
+    }
+    refresh_shown(s);
     let mut r = json!({"fields": s.merge.headers, "records": s.merge.rows.len()});
     if !sheet.is_null() {
         r["sheet"] = sheet;
@@ -571,11 +597,38 @@ const MAX_RULES: usize = 6;
 /// Most Sort Records keys (Word offers three).
 const MAX_SORT_KEYS: usize = 3;
 
-/// A value compared as a number when both sides are numbers, as text without case otherwise.
+/// Orders two cells: numbers (compared numerically) before text (compared
+/// case-insensitively). This is a total order, so `sort_by` stays consistent
+/// (and can't panic) on columns that mix numbers and text, such as `9`, `10`, `1A`.
 fn compare_values(a: &str, b: &str) -> std::cmp::Ordering {
-    match (a.trim().parse::<f64>(), b.trim().parse::<f64>()) {
-        (Ok(x), Ok(y)) if x.is_finite() && y.is_finite() => x.total_cmp(&y),
-        _ => a.to_lowercase().cmp(&b.to_lowercase()),
+    use std::cmp::Ordering::{Greater, Less};
+    let number = |s: &str| s.parse::<f64>().ok().filter(|x| x.is_finite());
+    let (a, b) = (a.trim(), b.trim());
+    match (number(a), number(b)) {
+        // A spreadsheet can export -0.00. It ties with 0 for both filtering and sorting.
+        (Some(x), Some(y)) if x == y => std::cmp::Ordering::Equal,
+        (Some(x), Some(y)) => x.total_cmp(&y),
+        (Some(_), None) => Less,
+        (None, Some(_)) => Greater,
+        (None, None) => a.to_lowercase().cmp(&b.to_lowercase()),
+    }
+}
+
+/// [`refresh`] for the non-mutating recipient-list commands: in a protected document the merge
+/// fields' shown results stay as they are, since these commands skip the protection checks and
+/// undo (Preview Results and the record buttons, which mutate, show the new list's values).
+fn refresh_shown(s: &mut Session) {
+    if !crate::cmd::protect::enforced(&s.doc) {
+        refresh(s);
+    }
+}
+
+/// A rule's value as text; a number or a yes/no compares as it is written.
+fn rule_value(rule: &Value) -> String {
+    match rule.get("value") {
+        Some(Value::String(t)) => t.clone(),
+        Some(x @ (Value::Number(_) | Value::Bool(_))) => x.to_string(),
+        _ => String::new(),
     }
 }
 
@@ -601,7 +654,7 @@ fn query(s: &mut Session, v: &Value) -> CmdResult {
         if !["eq", "ne", "lt", "gt", "le", "ge", "blank", "notBlank", "contains", "notContains"].contains(&op) {
             return Err(CmdError::Params(format!("unknown comparison `{op}`")));
         }
-        rules.push((f, op.to_string(), p::str(r, "value").unwrap_or("").to_string(), p::bool(r, "or").unwrap_or(false)));
+        rules.push((f, op.to_string(), rule_value(r), p::bool(r, "or").unwrap_or(false)));
     }
     let mut keys = Vec::new();
     for k in v.get("sort").and_then(Value::as_array).into_iter().flatten() {
@@ -660,7 +713,7 @@ fn query(s: &mut Session, v: &Value) -> CmdResult {
         s.merge.query = json!({"filter": v.get("filter").cloned().unwrap_or(Value::Null), "sort": v.get("sort").cloned().unwrap_or(Value::Null)});
     }
     s.merge.record = 0;
-    refresh(s);
+    refresh_shown(s);
     let of = s.merge.all_rows.as_ref().map_or(s.merge.rows.len(), Vec::len);
     Ok(json!({"records": s.merge.rows.len(), "of": of, "query": s.merge.query}))
 }
@@ -691,7 +744,7 @@ fn filter_recipients_compat(s: &mut Session, v: &Value) -> CmdResult {
             filters.push(json!({
                 "field": p::str(rule, "field").unwrap_or(""),
                 "op": op,
-                "value": p::str(rule, "value").unwrap_or(""),
+                "value": rule_value(rule),
                 "or": or,
             }));
         }
@@ -819,20 +872,16 @@ fn header_split(mut all: Vec<Vec<String>>, headers: bool) -> Result<(Vec<String>
 }
 
 fn step(s: &mut Session, d: i64) -> CmdResult {
+    go_to(s, (s.merge.record as i64).saturating_add(d))
+}
+
+/// Preview record `idx` (0-based), clamped to the list.
+fn go_to(s: &mut Session, idx: i64) -> CmdResult {
     let n = s.merge.rows.len().max(1) as i64;
-    s.merge.record = (s.merge.record as i64 + d).clamp(0, n - 1) as usize;
+    s.merge.record = idx.clamp(0, n - 1) as usize;
     s.merge.preview = true;
     refresh(s);
     Ok(json!({"record": s.merge.record + 1, "of": n}))
-}
-
-fn go_to_record(s: &mut Session, index: i64) -> CmdResult {
-    let n = s.merge.rows.len().max(1);
-    let index = usize::try_from(index.max(0)).unwrap_or(usize::MAX).min(n - 1);
-    s.merge.record = index;
-    s.merge.preview = true;
-    refresh(s);
-    Ok(json!({"record": index + 1, "of": n}))
 }
 
 /// Field names used by MERGEFIELD fields in the document (body, headers and footers).
@@ -842,7 +891,10 @@ fn merge_fields(doc: &Document) -> Vec<String> {
         if let Some(p) = doc.para(story, &path) {
             for o in &p.objects {
                 if let InlineObject::Field { instr, .. } = o
-                    && let Some(name) = mergefield_name(instr)
+                    && let Some(name) = mergefield_name(instr).or_else(|| match keyword(instr).as_str() {
+                        "IF" | "NEXTIF" | "SKIPIF" => rule_field(instr),
+                        _ => None,
+                    })
                     && !v.contains(&name)
                 {
                     v.push(name);
@@ -854,7 +906,12 @@ fn merge_fields(doc: &Document) -> Vec<String> {
 }
 
 fn mergefield_name(instr: &str) -> Option<String> {
-    let rest = instr.trim().strip_prefix("MERGEFIELD")?;
+    // The field type ignores case and ends at a space or a quote, so `MERGEFIELDX` is another field.
+    let t = instr.trim();
+    let (kind, rest) = t.split_at_checked(t.find(|c: char| c.is_whitespace() || c == '"').unwrap_or(t.len()))?;
+    if !kind.eq_ignore_ascii_case("MERGEFIELD") {
+        return None;
+    }
     Some(field_words(rest).into_iter().next().map(|(name, _)| name).unwrap_or_default())
 }
 
@@ -874,8 +931,18 @@ fn address_map(headers: &[String]) -> Value {
     })
 }
 
+fn field_column(headers: &[String], field: &str) -> Option<usize> {
+    headers.iter().position(|header| header.eq_ignore_ascii_case(field)).or_else(|| {
+        // Word-authored fields can use underscores where the recipient header has spaces.
+        let normalize = |byte: u8| if byte == b' ' { b'_' } else { byte.to_ascii_lowercase() };
+        let mut matches = headers.iter().enumerate().filter(|(_, header)| header.bytes().map(normalize).eq(field.bytes().map(normalize)));
+        let (index, _) = matches.next()?;
+        matches.next().is_none().then_some(index)
+    })
+}
+
 fn value(s: &Session, row: usize, field: &str) -> String {
-    let Some(i) = s.merge.headers.iter().position(|h| h.eq_ignore_ascii_case(field)) else { return String::new() };
+    let Some(i) = field_column(&s.merge.headers, field) else { return String::new() };
     s.merge.rows.get(row).and_then(|r| r.get(i)).cloned().unwrap_or_default()
 }
 
@@ -908,20 +975,51 @@ enum Act {
     Skip,
 }
 
+/// The merge field a rule tests: the name in its first nested field, if that is a MERGEFIELD.
+fn rule_field(t: &str) -> Option<String> {
+    mergefield_name(t.split_once('{').and_then(|(_, r)| r.split('}').next())?)
+}
+
+/// The text merge field `instr`, named `name`, shows for `row`: the record's value under the
+/// field's numeric picture when the value is a number, then its capitalization switches. Also
+/// says whether the picture was applied.
+fn merge_field_text(s: &Session, instr: &str, name: &str, row: usize) -> (String, bool) {
+    let raw = value(s, row, name);
+    let picture = super::table_formula::merge_field_picture(instr);
+    // Currency signs and digit grouping are read; a `%` value stays as it is, not losing its sign.
+    let number = picture.as_ref().filter(|_| !raw.contains('%')).and_then(|_| super::table_formula::parse_number(&raw, None));
+    let (text, formatted) = match (&picture, number) {
+        (Some((picture, _)), Some(number)) => (super::table_formula::format_picture(number, picture), true),
+        _ => (raw, false),
+    };
+    let apply_case_switch = doc4me_layout::fields::apply_case_switch;
+    let text = if let Some((_, Some(span))) = picture {
+        // The picture sits between complete switches. Apply both sides in field order.
+        apply_case_switch(&instr[span.end..], apply_case_switch(&instr[..span.start], text))
+    } else {
+        apply_case_switch(instr, text)
+    };
+    (text, formatted)
+}
+
 /// Comparison of a rule condition `{ MERGEFIELD X } op "value" …` (IF, SKIPIF, NEXTIF) for
 /// `row`: whether it holds, and the quoted texts after the value (IF's true / false text).
 fn condition(s: &Session, t: &str, row: usize) -> (bool, Vec<String>) {
-    let inner = t.split_once('{').and_then(|(_, r)| r.split('}').next()).unwrap_or("");
-    let field = mergefield_name(inner).unwrap_or_default();
+    let field = rule_field(t).unwrap_or_default();
     let rest = t.split_once('}').map(|(_, r)| r).unwrap_or("");
-    let op: String = rest.trim_start().chars().take_while(|c| matches!(c, '=' | '<' | '>')).collect();
-    // Quoted texts as field codes read them: `\"` and `\\` inside are a quote and a backslash.
-    let mut texts = field_words(rest).into_iter().filter(|(_, q)| *q).map(|(w, _)| w);
-    let cmp = texts.next().unwrap_or_default();
-    let v = value(s, row, &field);
-    // Numbers compare as numbers (Word: "7" = "7.0"), everything else as text.
-    let ord = match (v.trim().parse::<f64>(), cmp.trim().parse::<f64>()) {
-        (Ok(a), Ok(b)) => a.partial_cmp(&b),
+    let op: String = rest.trim_start().chars().take_while(|c| matches!(c, '<'..='>')).collect();
+    // The value can be bare (e.g. >= 18). Consume it before looking for quoted branches.
+    let operands = rest.trim_start().strip_prefix(&op).unwrap_or_default();
+    let mut words = field_words(operands).into_iter();
+    let cmp = words.next().map(|(w, _)| w).unwrap_or_default();
+    let texts = words.filter(|(_, q)| *q).map(|(w, _)| w);
+    let tested = t.split_once('{').and_then(|(_, r)| r.split('}').next()).unwrap_or("");
+    let (v, formatted) = merge_field_text(s, tested, &field, row);
+    // Numbers compare as numbers (Word: "7" = "7.0"), everything else as text. A numeric picture
+    // may add currency signs, grouping or `%`, which don't make its result text.
+    let number = |x: &str| if formatted { super::table_formula::parse_number(x, None) } else { x.trim().parse::<f64>().ok() };
+    let ord = match (number(&v), number(&cmp)) {
+        (Some(a), Some(b)) => a.partial_cmp(&b),
         _ => Some(v.as_str().cmp(cmp.as_str())),
     };
     use std::cmp::Ordering::{Equal, Greater, Less};
@@ -945,18 +1043,19 @@ fn keyword(instr: &str) -> String {
 fn act(s: &Session, instr: &str, row: usize) -> Option<Act> {
     let t = instr.trim();
     if let Some(n) = mergefield_name(t) {
-        return Some(Act::Text(value(s, row, &n)));
+        return Some(Act::Text(merge_field_text(s, t, &n, row).0));
     }
     Some(match keyword(t).as_str() {
         "ADDRESSBLOCK" => Act::Text(address_block(s, row)),
         "GREETINGLINE" => Act::Text(greeting(s, row)),
         "MERGEREC" => Act::Text(row.saturating_add(1).to_string()),
         "NEXT" => Act::Next,
-        "NEXTIF" if condition(s, t, row).0 => Act::Next,
-        "SKIPIF" if condition(s, t, row).0 => Act::Skip,
+        // Without a merge field to test (e.g. a flattened nested field) a rule never fires.
+        "NEXTIF" if rule_field(t).is_some() && condition(s, t, row).0 => Act::Next,
+        "SKIPIF" if rule_field(t).is_some() && condition(s, t, row).0 => Act::Skip,
         "NEXTIF" | "SKIPIF" => Act::Text(String::new()),
         // IF { MERGEFIELD X } = "v" "then" "else" (an IF on other fields isn't ours to touch).
-        "IF" if t.contains("MERGEFIELD") => {
+        "IF" if rule_field(t).is_some() => {
             let (holds, texts) = condition(s, t, row);
             Act::Text(texts.get(if holds { 0 } else { 1 }).cloned().unwrap_or_default())
         }
@@ -973,7 +1072,7 @@ fn placeholder(instr: &str) -> Option<String> {
         "ADDRESSBLOCK" => Some("«AddressBlock»".into()),
         "GREETINGLINE" => Some("«GreetingLine»".into()),
         "NEXT" | "NEXTIF" | "SKIPIF" | "MERGEREC" => Some(String::new()),
-        "IF" if instr.contains("MERGEFIELD") => Some(String::new()),
+        "IF" if rule_field(instr).is_some() => Some(String::new()),
         _ => None,
     }
 }
@@ -1037,6 +1136,28 @@ pub fn refresh(s: &mut Session) {
     s.touch();
 }
 
+/// The records Finish & Merge and Print Documents take (0-based, end exclusive): `records`
+/// all or current, or `from` and `to` by record number. A range with none is an error.
+fn merge_range(s: &Session, v: &Value) -> Result<(usize, usize), CmdError> {
+    let n = s.merge.rows.len();
+    let given = |key: &str| v.get(key).filter(|x| !x.is_null());
+    let bound = |key: &str, default: usize| -> Result<usize, CmdError> {
+        let Some(value) = given(key) else { return Ok(default) };
+        let number = value.as_u64().filter(|&x| x > 0).ok_or_else(|| CmdError::Params(format!("`{key}` must be a positive record number")))?;
+        Ok(usize::try_from(number).unwrap_or(usize::MAX))
+    };
+    let (from, to) = match given("records").map(|x| x.as_str().unwrap_or_default().trim()) {
+        None if p::bool(v, "current") == Some(true) => (s.merge.record.min(n.saturating_sub(1)), s.merge.record.saturating_add(1).min(n)),
+        Some("current") => (s.merge.record.min(n.saturating_sub(1)), s.merge.record.saturating_add(1).min(n)),
+        None | Some("all") => (bound("from", 1)?.saturating_sub(1), bound("to", n)?.min(n)),
+        Some(_) => return Err(CmdError::Params("`records` must be all or current".into())),
+    };
+    if from >= to {
+        return Err(CmdError::Failed(format!("no records from {} to {to} (the list has {n})", from.saturating_add(1))));
+    }
+    Ok((from, to))
+}
+
 /// Most merged documents' worth of body blocks Finish & Merge builds.
 const MAX_MERGED_BLOCKS: usize = 200_000;
 
@@ -1046,20 +1167,7 @@ const MAX_MERGED_BLOCKS: usize = 200_000;
 /// are merged too: with merge fields in them, each letter becomes its own section with its own
 /// header/footer copies.
 fn finish(s: &mut Session, v: &Value) -> CmdResult {
-    let n = s.merge.rows.len();
-    let current = match p::str(v, "records") {
-        Some("current") => true,
-        Some("all") => false,
-        Some(_) => return Err(CmdError::Params("`records` must be all or current".into())),
-        None => p::bool(v, "current") == Some(true),
-    };
-    let (from, to) = if current {
-        // Merge the current record: the one Preview Results shows.
-        let r = s.merge.record.min(n.saturating_sub(1));
-        (r, (r + 1).min(n))
-    } else {
-        ((p::u64(v, "from").unwrap_or(1).max(1) as usize).saturating_sub(1), (p::u64(v, "to").unwrap_or(n as u64).min(n as u64)) as usize)
-    };
+    let (from, to) = merge_range(s, v)?;
     let blank_lines = p::bool(v, "blankLines").unwrap_or(false);
     let directory = s.merge.kind == "directory";
     let hf: Vec<u32> =
@@ -1190,9 +1298,6 @@ fn has_merge_fields(blocks: &Blocks, depth: usize) -> bool {
         })
 }
 
-/// Replace the merge fields in `blocks` by their text, in document order, starting with record
-/// `*cur`. NEXT moves `*cur` on (records from `end` on are blank). Returns false when a SKIPIF
-/// drops this merged document.
 /// "Don't print blank lines when data fields are empty": drop the paragraphs of a merged copy
 /// that had merge fields and are now blank (`template` is the copy before merging: merging keeps
 /// every block in its place). A table cell keeps its last paragraph, and a paragraph that ends a
@@ -1229,6 +1334,9 @@ fn drop_blank_lines(template: &Blocks, merged: &mut Blocks, depth: usize) {
     }
 }
 
+/// Replace the merge fields in `blocks` by their text, in document order, starting with record
+/// `*cur`. NEXT moves `*cur` on (records from `end` on are blank). Returns false when a SKIPIF
+/// drops this merged document.
 fn merge_blocks(s: &Session, blocks: &mut Blocks, cur: &mut usize, end: usize, depth: usize) -> bool {
     if depth > MAX_DEPTH {
         return true;
@@ -1582,49 +1690,61 @@ fn labels(s: &mut Session, v: &Value) -> CmdResult {
     let grid_cols: Vec<Option<usize>> = (0..cols).flat_map(|c| [Some(c)].into_iter().chain((c + 1 < cols && h_gap > 0.5).then_some(None))).collect();
     let grid_rows: Vec<Option<usize>> = (0..rows).flat_map(|r| [Some(r)].into_iter().chain((r + 1 < rows && v_gap > 0.5).then_some(None))).collect();
     let width: f32 = grid_cols.iter().map(|c| if c.is_some() { prod.width } else { h_gap }).sum();
-    let mut t = Table::new(grid_rows.len(), grid_cols.len(), width);
-    t.props.style = None;
-    t.props.borders = Some(doc4me_doc::props::Borders::default());
-    t.props.fixed = true;
-    t.grid = grid_cols.iter().map(|c| if c.is_some() { prod.width } else { h_gap }).collect();
+    let per_sheet = rows * cols;
+    let sheets = if from_rec { s.merge.rows.len().div_ceil(per_sheet).max(1) } else { 1 };
     let mut k = 0usize;
     let mut made = 0usize;
-    for (row, r) in t.rows.iter_mut().zip(&grid_rows) {
-        row.props.height = Some(if r.is_some() { prod.height } else { v_gap });
-        row.props.height_rule = doc4me_doc::props::HeightRule::Exact;
-        for (cell, c) in row.cells.iter_mut().zip(&grid_cols) {
-            cell.props.width = Some(if c.is_some() { prod.width } else { h_gap });
-            let (Some(r), Some(c)) = (r, c) else { continue };
-            let content = match single {
-                Some((sr, sc)) if (sr, sc) != (r + 1, c + 1) => String::new(),
-                _ if from_rec => {
-                    let rec = if k < s.merge.rows.len() { address_block(s, k) } else { String::new() };
-                    k += 1;
-                    rec
+    d.body.clear();
+    for sheet in 0..sheets {
+        let mut t = Table::new(grid_rows.len(), grid_cols.len(), width);
+        t.props.style = None;
+        t.props.borders = Some(doc4me_doc::props::Borders::default());
+        t.props.fixed = true;
+        t.grid = grid_cols.iter().map(|c| if c.is_some() { prod.width } else { h_gap }).collect();
+        for (row, r) in t.rows.iter_mut().zip(&grid_rows) {
+            row.props.height = Some(if r.is_some() { prod.height } else { v_gap });
+            row.props.height_rule = doc4me_doc::props::HeightRule::Exact;
+            for (cell, c) in row.cells.iter_mut().zip(&grid_cols) {
+                cell.props.width = Some(if c.is_some() { prod.width } else { h_gap });
+                let (Some(r), Some(c)) = (r, c) else { continue };
+                let content = match single {
+                    Some((sr, sc)) if (sr, sc) != (r + 1, c + 1) => String::new(),
+                    _ if from_rec => {
+                        let rec = if k < s.merge.rows.len() { address_block(s, k) } else { String::new() };
+                        k += 1;
+                        rec
+                    }
+                    _ => text.clone(),
+                };
+                if !content.is_empty() {
+                    made += 1;
                 }
-                _ => text.clone(),
-            };
-            if !content.is_empty() {
-                made += 1;
+                cell.props.valign = doc4me_doc::props::VAlign::Center;
+                cell.blocks = content
+                    .split('\n')
+                    .take(20)
+                    .map(|l| {
+                        let mut p = Paragraph::with_text(l, CharProps::default()).styled("NoSpacing");
+                        p.props.align = Some(Align::Left);
+                        p.props.indent_left = Some(9.0);
+                        para_block(p)
+                    })
+                    .collect();
             }
-            cell.props.valign = doc4me_doc::props::VAlign::Center;
-            cell.blocks = content
-                .split('\n')
-                .take(20)
-                .map(|l| {
-                    let mut p = Paragraph::with_text(l, CharProps::default()).styled("NoSpacing");
-                    p.props.align = Some(Align::Left);
-                    p.props.indent_left = Some(9.0);
-                    para_block(p)
-                })
-                .collect();
         }
+        d.body.push(std::sync::Arc::new(Block::Table(t)));
+        let mut end = Paragraph::new();
+        if sheet + 1 < sheets {
+            // End each sheet with the same next-page section, so the next table
+            // starts at the product's top margin without a leading blank line.
+            end.section = Some(Box::new(d.last_section.clone()));
+        }
+        d.body.push(para_block(end));
     }
-    d.body = vec![std::sync::Arc::new(Block::Table(t)), para_block(Paragraph::new())];
     s.set_document(d);
     s.path = None;
     let _ = Pos::body(0, 0);
-    Ok(json!({"labels": if single.is_some() { 1 } else { rows * cols }, "filled": made, "product": prod.id}))
+    Ok(json!({"labels": if single.is_some() { 1 } else { sheets * per_sheet }, "filled": made, "product": prod.id}))
 }
 
 #[cfg(test)]
@@ -1907,7 +2027,10 @@ mod tests {
         assert_eq!(s.merge.kind, "directory", "a rejected kind leaves the current one");
         assert!(matches!(s.run("mailings.editRecipients", &json!({})), Err(CmdError::Disabled(_))));
         s.run("mailings.recipients", &json!({"csv": "Name\nAda"})).unwrap();
-        assert_eq!(s.run("mailings.editRecipients", &json!({})).unwrap(), json!({"headers": ["Name"], "rows": [["Ada"]]}));
+        assert_eq!(
+            s.run("mailings.editRecipients", &json!({})).unwrap(),
+            json!({"headers": ["Name"], "rows": [["Ada"]], "records": 1, "query": null})
+        );
     }
 
     fn merged_text(rule: Option<Value>, rows: Value) -> String {
@@ -2085,3 +2208,7 @@ mod tests {
         assert_eq!(s.doc.plain_text(StoryRef::Body), "Plain");
     }
 }
+
+#[cfg(test)]
+#[path = "../parity/mailings.rs"]
+mod parity;

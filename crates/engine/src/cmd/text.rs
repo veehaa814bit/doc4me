@@ -1,5 +1,6 @@
 //! Typing and deleting.
 
+use doc4me_doc::cluster::{cluster_starts, is_cluster_boundary, next_cluster, prev_cluster};
 use doc4me_doc::para::{COLUMN_BREAK, NB_HYPHEN, NBSP, OBJ, PAGE_BREAK, SOFT_HYPHEN};
 use doc4me_doc::props::{Border, BorderStyle, NumRef};
 use doc4me_doc::{Block, ListKind, Path, Pos, StoryRef, Table};
@@ -13,9 +14,9 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("text.insert", "Type Text", "Editing", insert)
             .params(r#"{"text": string, "raw"?: bool (no AutoCorrect or AutoFormat), "paragraphs"?: bool} (paragraphs: each line a paragraph, one undo step, at most 10000 lines)"#),
         CommandSpec::new("text.newParagraph", "New Paragraph", "Editing", new_paragraph).key("Enter"),
-        CommandSpec::new("text.lineBreak", "Line Break", "Editing", |s, _| ins_char(s, '\n')).key("Shift+Enter"),
+        CommandSpec::new("text.lineBreak", "Line Break", "Editing", line_break).key("Shift+Enter"),
         CommandSpec::new("text.pageBreak", "Page Break", "Insert › Pages", page_break).key("Mod+Enter"),
-        CommandSpec::new("text.columnBreak", "Column Break", "Layout › Breaks", |s, _| ins_char(s, COLUMN_BREAK)).key("Mod+Shift+Enter"),
+        CommandSpec::new("text.columnBreak", "Column Break", "Layout › Breaks", |s, _| insert_break(s, COLUMN_BREAK)).key("Mod+Shift+Enter"),
         CommandSpec::new("text.tab", "Tab", "Editing", tab).key("Tab"),
         CommandSpec::new("text.backTab", "Shift+Tab", "Editing", back_tab).key("Shift+Tab"),
         // In a table Tab moves to the next cell; Ctrl+Tab types a tab character there.
@@ -83,11 +84,17 @@ fn autoformat(s: &mut Session, text: &str) -> Option<String> {
     smart_quote(before.chars().next_back(), c).map(str::to_string)
 }
 
-/// The curly quote a straight `quote` becomes after `prev` (`None` at a paragraph's start);
-/// `None` for any other character.
-pub(crate) fn smart_quote(prev: Option<char>, quote: char) -> Option<&'static str> {
-    let opening = prev.is_none_or(|p| p.is_whitespace() || "([{<\u{2014}\u{2013}".contains(p));
-    match quote {
+/// The curly form of a straight quote `c` that follows `prev` (`None` at a paragraph's start):
+/// opening after a space, an opening bracket, a dash or the other opening quote, else closing.
+/// A quote typed in Replace with goes in by the same rule.
+pub(crate) fn smart_quote(prev: Option<char>, c: char) -> Option<&'static str> {
+    let opening = prev.is_none_or(|p| {
+        p.is_whitespace()
+            || "([{<\u{2014}\u{2013}\u{00AB}\u{2039}\u{201E}\u{201A}".contains(p)
+            || (c == '"' && p == '\u{2018}')
+            || (c == '\'' && p == '\u{201C}')
+    });
+    match c {
         '"' => Some(if opening { "\u{201C}" } else { "\u{201D}" }),
         '\'' => Some(if opening { "\u{2018}" } else { "\u{2019}" }),
         _ => None,
@@ -96,27 +103,77 @@ pub(crate) fn smart_quote(prev: Option<char>, quote: char) -> Option<&'static st
 
 /// File › Options › Advanced before typed text goes in: with "Typing replaces selected text"
 /// off the text goes in front of the selection and leaves it; in overtype the text replaces as
-/// many characters after the caret as it has, up to the paragraph's end or an object (picture,
-/// field), which stay.
-fn typing_options(s: &mut Session, text: &str) {
+/// many character clusters after the caret as it has, up to the paragraph's end or an object (picture,
+/// field), which stay. Returns whether an overtype range was selected.
+fn typing_options(s: &mut Session, text: &str) -> bool {
     if !s.sel.is_collapsed() {
         if !s.prefs.typing_replaces_selection {
             let (start, _) = s.sel.ordered();
             s.sel = Selection::caret(start);
         }
-        return;
+        return false;
     }
     if !s.prefs.overtype || text.contains(['\r', '\n', '\u{2029}', '\u{000B}']) {
-        return;
+        return false;
     }
     let f = s.sel.focus.clone();
-    let Some(rest) = s.doc.para_at(&f).and_then(|p| p.text.get(f.off..)) else { return };
-    let n = text.chars().count();
-    let len: usize = rest.chars().take(n).take_while(|c| *c != OBJ).map(char::len_utf8).sum();
-    if len > 0 {
-        // The caret (focus) stays where typing happens; the characters after it are selected.
-        s.sel = Selection { anchor: Pos { off: f.off + len, ..f.clone() }, focus: f };
+    let Some(para) = s.doc.para_at(&f) else { return false };
+    // Typed text that only extends the cluster before the caret (a vowel sign, a tone mark, a
+    // virama) adds no cluster, so it replaces none.
+    let before = para.text.get(..f.off).unwrap_or_default();
+    let tail = before.get(prev_cluster(before, before.len())..).unwrap_or_default();
+    let count = if text.is_ascii() && tail.is_ascii() {
+        text.len()
+    } else {
+        let joined = format!("{tail}{text}");
+        cluster_starts(&joined).len().saturating_sub(cluster_starts(tail).len())
+    };
+    let mut end = f.off;
+    for _ in 0..count {
+        let next = next_cluster(&para.text, end);
+        let Some(replaced) = para.text.get(end..next) else { break };
+        if replaced.is_empty() || replaced.contains(OBJ) {
+            break;
+        }
+        end = next;
     }
+    if end > f.off {
+        // The caret (focus) stays where typing happens; the characters after it are selected.
+        s.sel = Selection { anchor: Pos { off: end, ..f.clone() }, focus: f };
+        return true;
+    }
+    false
+}
+
+/// Does the cluster that ends at `off` still wait for the next key, like a virama or a coeng
+/// that stacks whatever consonant follows? The caret then stays after it, so the next key
+/// completes the cluster instead of landing after an untouched letter.
+fn awaits_continuation(text: &str, off: usize) -> bool {
+    let Some(before) = text.get(..off) else { return false };
+    let tail = before.get(prev_cluster(before, before.len())..).unwrap_or_default();
+    ['\u{0915}', '\u{1F600}'].into_iter().any(|probe| {
+        let probed = format!("{tail}{probe}");
+        !is_cluster_boundary(&probed, tail.len())
+    })
+}
+
+fn type_with_overtype_caret(s: &mut Session, text: &str, overtyped: bool) -> Result<(), CmdError> {
+    type_text(s, text)?;
+    let at = &s.sel.focus;
+    if overtyped
+        && let Some(para) = s.doc.para_at(at)
+        && !is_cluster_boundary(&para.text, at.off)
+        && !awaits_continuation(&para.text, at.off)
+    {
+        // The inserted text can join the untouched suffix. Keep the caret after the resulting
+        // cluster before AutoCorrect captures its own undo snapshot.
+        let caret = Pos { off: next_cluster(&para.text, at.off), ..at.clone() };
+        if s.pending_at.as_ref() == Some(at) {
+            s.pending_at = Some(caret.clone());
+        }
+        s.sel = Selection::caret(caret);
+    }
+    Ok(())
 }
 
 fn insert(s: &mut Session, v: &Value) -> CmdResult {
@@ -128,10 +185,10 @@ fn insert(s: &mut Session, v: &Value) -> CmdResult {
     if p::bool(v, "paragraphs") == Some(true) {
         return insert_paragraphs(s, text);
     }
-    let was_collapsed = s.sel.is_collapsed();
-    typing_options(s, text);
+    let overtyped = typing_options(s, text);
     let t = if raw { None } else { autoformat(s, text) };
-    type_text(s, t.as_deref().unwrap_or(text))?;
+    let was_collapsed = s.sel.is_collapsed();
+    type_with_overtype_caret(s, t.as_deref().unwrap_or(text), overtyped)?;
     let trigger = text.chars().count() == 1 && text.chars().all(|c| c == ' ' || ",.;:!?".contains(c));
     if raw || !trigger {
         return sel_result(s);
@@ -142,7 +199,7 @@ fn insert(s: &mut Session, v: &Value) -> CmdResult {
     // A list label ("a. ") becomes a list before AutoCorrect could capitalise it.
     let listed = text == " " && s.prefs.autocorrect.enabled && list_autoformat(s)?;
     if !listed {
-        super::tools::autocorrect(s)?;
+        super::tools::autocorrect(s).inspect_err(|_| s.autocap = None)?;
     }
     if text == " " && !listed && s.prefs.autocorrect.enabled && s.prefs.autocorrect.dashes {
         dash_autoformat(s)?;
@@ -160,37 +217,61 @@ fn insert(s: &mut Session, v: &Value) -> CmdResult {
             s.push_undo("AutoFormat", doc, sel);
             // Undo right after it makes the capitalised word an exception.
             let depth = s.undo_steps_so_far();
-            if let Some(c) = s.autocap.as_mut().filter(|c| c.depth == u64::MAX) {
-                c.depth = depth;
+            if let Some(c) = s.autocap.as_mut() {
+                c.commit_depth(depth);
             }
         }
     }
-    s.autocap.take_if(|c| c.depth == u64::MAX);
+    super::tools::AutoCap::clear_uncommitted(&mut s.autocap);
     sel_result(s)
 }
 
-/// `text.insert` with `paragraphs`: each line of `text` becomes a paragraph, as pasting it does,
-/// in one undo step of its own.
+/// Most lines `text.insert` with `paragraphs` types in one call, for every caller (control
+/// channel, CLI, MCP): each line is an Enter, with its AutoFormat and AutoCorrect, so the work
+/// grows with the line count. More is refused before anything is typed.
+const MAX_TYPED_PARAGRAPHS: usize = 10_000;
+
+/// `text.insert` with `paragraphs`: each line typed as it is (`raw`), and between lines the
+/// paragraph break Enter makes ([`enter`]: its AutoFormat and AutoCorrect), all in one command, so
+/// one undo step instead of a command and a whole-document snapshot per line. Where
+/// Enter would do nothing (a one-line control, a check box, a list) the text is refused and,
+/// like any failed command, nothing of it stays. More than [`MAX_TYPED_PARAGRAPHS`] lines are
+/// refused before anything is typed.
 fn insert_paragraphs(s: &mut Session, text: &str) -> CmdResult {
-    const MAX_LINES: usize = 10_000;
-    let text = text.replace("\r\n", "\n").replace(['\r', '\u{2029}'], "\n");
-    if text.split('\n').take(MAX_LINES + 1).count() > MAX_LINES {
-        return Err(CmdError::Params(format!("at most {MAX_LINES} lines")));
+    let text = text.replace("\r\n", "\n");
+    let lines = text.split(['\n', '\r', '\u{2029}']).count();
+    if lines > MAX_TYPED_PARAGRAPHS {
+        return Err(CmdError::Params(format!("text.insert: `text` has {lines} lines; type at most {MAX_TYPED_PARAGRAPHS} paragraphs per call")));
     }
-    super::paste_text(s, &text.replace('\n', "\r"))?;
-    // Typing after it starts a new undo step.
-    s.close_typing();
+    let overtyped = typing_options(s, &text);
+    for (i, line) in text.split(['\n', '\r', '\u{2029}']).enumerate() {
+        if i > 0 {
+            if super::controls::refuses_paragraph(s) {
+                return Err(CmdError::Disabled("text.insert: this content control takes no paragraph breaks".into()));
+            }
+            enter(s, false)?;
+        }
+        if !line.is_empty() {
+            type_with_overtype_caret(s, line, overtyped)?;
+        }
+    }
     sel_result(s)
 }
 
-/// "* " / "- " / "> " → bullets, "1. " / "a) " → numbering, typed at the start of a paragraph.
+/// "* " / "- " / "> " → bullets, "1. " / "a) " → numbering, typed at the start of a paragraph
+/// (Word triggers on the paragraph's first characters, whatever text already follows the caret,
+/// not only when the trigger is the paragraph's entire content — #3352).
 fn list_autoformat(s: &mut Session) -> Result<bool, CmdError> {
     let f = s.sel.focus.clone();
     let Some(para) = s.doc.para_at(&f) else { return Ok(false) };
-    if para.props.numbering.is_some_and(|n| n.num != 0) || f.off != para.len() {
+    // A style-linked list (a heading-linked Multilevel List preset) numbers the paragraph
+    // without `props.numbering` itself being set: resolve it, so autoformat doesn't paper over an
+    // already-numbered heading with a fresh bullet.
+    if s.doc.styles.resolve_para(&para.props).numbering.is_some_and(|n| n.num != 0) {
         return Ok(false);
     }
-    let kind = match para.text.as_str() {
+    let Some(prefix) = para.text.get(..f.off) else { return Ok(false) };
+    let kind = match prefix {
         "* " => ListKind::Bullet,
         "- " => ListKind::BulletChar('-'),
         // Arrow bullets (Word draws these from a symbol font; we use the Unicode arrows).
@@ -220,10 +301,12 @@ fn list_autoformat(s: &mut Session) -> Result<bool, CmdError> {
         None => super::format::new_list(s, kind),
     };
     let para = s.doc.para_mut(f.story, &f.path)?;
-    let len = para.len();
-    para.delete(0, len)?;
+    para.delete(0, f.off)?;
     para.props.numbering = Some(NumRef { num, level: 0 });
-    para.props.style = Some("ListParagraph".into());
+    // A heading stays a heading (Word: "1. " in a Heading 1 gives a numbered Heading 1).
+    if para.props.style.as_deref().is_none_or(|st| st == "Normal") {
+        para.props.style = Some("ListParagraph".into());
+    }
     s.sel = Selection::caret(Pos { off: 0, ..f });
     Ok(true)
 }
@@ -250,10 +333,10 @@ fn double_space_period(s: &mut Session) -> Result<(), CmdError> {
 }
 
 /// "word -- word" → en dash, "word--word" → em dash (on the space after).
-fn dash_autoformat(s: &mut Session) -> Result<(), CmdError> {
+fn dash_autoformat(s: &mut Session) -> Result<bool, CmdError> {
     let f = s.sel.focus.clone();
-    let Some(para) = s.doc.para_at(&f) else { return Ok(()) };
-    let Some(before) = para.text.get(..f.off) else { return Ok(()) };
+    let Some(para) = s.doc.para_at(&f) else { return Ok(false) };
+    let Some(before) = para.text.get(..f.off) else { return Ok(false) };
     if before.ends_with(' ')
         && let Some(i) = before.trim_end().rfind(" -- ")
         && before.trim_end().get(i + 4..).is_some_and(|w| !w.is_empty() && !w.contains(' '))
@@ -264,6 +347,7 @@ fn dash_autoformat(s: &mut Session) -> Result<(), CmdError> {
         p.delete(i + 1, i + 3)?;
         p.insert_text(i + 1, "\u{2013}", &props)?;
         s.sel = Selection::caret(Pos { off: f.off + 1, ..f });
+        return Ok(true);
     } else if before.ends_with(' ')
         && let Some(i) = before.trim_end().rfind(" - ")
         && !before.trim_end()[i + 3..].contains(' ')
@@ -273,6 +357,7 @@ fn dash_autoformat(s: &mut Session) -> Result<(), CmdError> {
         p.delete(i + 1, i + 2)?;
         p.insert_text(i + 1, "\u{2013}", &props)?;
         s.sel = Selection::caret(Pos { off: f.off + 2, ..f });
+        return Ok(true);
     } else if before.ends_with(' ')
         && let Some(i) = before.trim_end().rfind("--")
         && i > 0
@@ -283,8 +368,9 @@ fn dash_autoformat(s: &mut Session) -> Result<(), CmdError> {
         p.delete(i, i + 2)?;
         p.insert_text(i, "\u{2014}", &props)?;
         s.sel = Selection::caret(Pos { off: f.off + 1, ..f });
+        return Ok(true);
     }
-    Ok(())
+    Ok(false)
 }
 
 /// An AutoFormat that Enter applies to the paragraph just finished.
@@ -359,7 +445,8 @@ fn apply_heading_line(s: &mut Session, at: &Pos, level: u8) -> Result<(), CmdErr
     Ok(())
 }
 
-/// AutoFormat border lines: Enter after "---", "___", "===", "***", "~~~" or "###".
+/// AutoFormat border lines: Enter after "---", "___", "===", "***", "~~~" or "###". A line
+/// holding a tracked deletion stays as it is.
 fn border_line(s: &Session, at: &Pos) -> Option<Border> {
     let para = s.doc.para_at(at)?;
     let text = para.text.as_str();
@@ -369,7 +456,8 @@ fn border_line(s: &Session, at: &Pos) -> Option<Border> {
         || at.off != text.len()
         || text.len() < 3
         || !text.chars().all(|x| x == c)
-        || para.props.numbering.is_some_and(|n| n.num != 0)
+        || s.doc.styles.resolve_para(&para.props).numbering.is_some_and(|n| n.num != 0)
+        || para.run_ranges().any(|(_, r)| r.del.is_some())
     {
         return None;
     }
@@ -386,8 +474,8 @@ fn border_line(s: &Session, at: &Pos) -> Option<Border> {
 }
 
 /// AutoFormat tables: a body paragraph that is exactly "+---+-----+" (plus signs around runs
-/// of hyphens). Returns the hyphen count of each column; more columns than a table can hold
-/// leave the text alone.
+/// of hyphens). Returns the hyphen count of each column; more columns than a table can hold,
+/// or a line holding a tracked deletion, leave the text alone.
 fn table_line(s: &Session, at: &Pos) -> Option<Vec<usize>> {
     let para = s.doc.para_at(at)?;
     let text = para.text.as_str();
@@ -395,7 +483,8 @@ fn table_line(s: &Session, at: &Pos) -> Option<Vec<usize>> {
         || at.story != StoryRef::Body
         || at.path.0.len() != 1
         || at.off != text.len()
-        || para.props.numbering.is_some_and(|n| n.num != 0)
+        || s.doc.styles.resolve_para(&para.props).numbering.is_some_and(|n| n.num != 0)
+        || para.run_ranges().any(|(_, c)| c.del.is_some())
     {
         return None;
     }
@@ -411,7 +500,8 @@ fn table_line(s: &Session, at: &Pos) -> Option<Vec<usize>> {
 }
 
 /// Turn the border-line characters into a bottom border on the paragraph above (or this one
-/// at the top of a story).
+/// at the top of a story). With Track Changes on, the characters are marked deleted (or
+/// removed, when this author typed them) and the border is a formatting revision.
 fn apply_border_line(s: &mut Session, at: &Pos, line: Border) -> Result<(), CmdError> {
     let set_bottom = |p: &mut doc4me_doc::Paragraph| {
         let mut b = p.props.borders.unwrap_or_default();
@@ -421,22 +511,25 @@ fn apply_border_line(s: &mut Session, at: &Pos, line: Border) -> Result<(), CmdE
     };
     let i = at.path.last();
     let prev = if i > 0 { Some(at.path.with_last(i - 1)) } else { None };
-    let cur = s.doc.para_mut(at.story, &at.path)?;
-    let len = cur.len();
-    cur.delete(0, len)?;
-    let start = Pos { off: 0, ..at.clone() };
+    let end = delete_typed_line(s, at)?;
     match prev.filter(|q| matches!(s.doc.block(at.story, q), Some(Block::Para(_)))) {
         Some(q) => {
             // The characters' paragraph becomes the one typing continues in.
             set_bottom(s.doc.para_mut(at.story, &q)?);
-            s.sel = Selection::caret(start);
+            s.sel = Selection::caret(end);
         }
         None => {
+            let before = s.doc.para(at.story, &at.path).map(|p| p.props.clone());
             set_bottom(s.doc.para_mut(at.story, &at.path)?);
-            let new = split_para(s, &start)?;
+            let new = split_para(s, &end)?;
             let p = s.doc.para_mut(new.story, &new.path)?;
             p.props.borders = None;
             p.touch();
+            // The split changes the block count, and the formatting comparison after the command
+            // skips a container whose block count changed, so the border is recorded here.
+            if let Some(before) = before {
+                super::fmt_revisions::record_para_props(s, at.story, &at.path, &before)?;
+            }
             s.sel = Selection::caret(new);
         }
     }
@@ -445,7 +538,9 @@ fn apply_border_line(s: &mut Session, at: &Pos, line: Border) -> Result<(), CmdE
 
 /// Replace the "+---+" characters with a one-row table across the text width, each column as
 /// wide as its share of the hyphens; the emptied paragraph stays after the table and the caret
-/// goes into the first cell.
+/// goes into the first cell. With Track Changes on, the characters are marked deleted (or
+/// removed, when this author typed them); the table is inserted untracked, as Insert › Table
+/// inserts one.
 fn apply_table_line(s: &mut Session, at: &Pos, cols: &[usize]) -> Result<(), CmdError> {
     let total = cols.iter().sum::<usize>().max(1) as f32;
     let block = at.path.0.first().copied().unwrap_or(0) as usize;
@@ -460,14 +555,22 @@ fn apply_table_line(s: &mut Session, at: &Pos, cols: &[usize]) -> Result<(), Cmd
             c.props.width = Some(w);
         }
     }
-    let p = s.doc.para_mut(at.story, &at.path)?;
-    let len = p.len();
-    p.delete(0, len)?;
+    delete_typed_line(s, at)?;
     s.doc.insert_block(at.story, &at.path, Block::Table(t))?;
     let mut first = at.path.0.clone();
     first.extend([0, 0, 0]);
     s.sel = Selection::caret(Pos { story: at.story, path: Path(first), off: 0 });
     Ok(())
+}
+
+/// Delete the AutoFormat characters of the paragraph at `at`, tracked when Track Changes is on.
+/// Returns the end of what is left: the paragraph's end, after any characters marked deleted.
+fn delete_typed_line(s: &mut Session, at: &Pos) -> Result<Pos, CmdError> {
+    let len = s.doc.para(at.story, &at.path).map_or(0, |p| p.len());
+    s.sel = Selection { anchor: Pos { off: 0, ..at.clone() }, focus: Pos { off: len, ..at.clone() } };
+    delete_selection(s)?;
+    let left = s.doc.para(at.story, &at.path).map_or(0, |p| p.len());
+    Ok(Pos { off: left, ..at.clone() })
 }
 
 /// Toggle Unicode Character (Alt+X): the hex code before the caret (up to six digits, `U+`
@@ -620,11 +723,25 @@ fn ins_char(s: &mut Session, c: char) -> CmdResult {
     sel_result(s)
 }
 
-/// A page break ends its paragraph, and what follows starts a new one at the top of the next page,
-/// as Word 2013 and later insert it (the paragraph mark stays on the break's page).
-pub(crate) fn page_break(s: &mut Session, v: &Value) -> CmdResult {
-    ins_char(s, PAGE_BREAK)?;
-    new_paragraph(s, v)
+/// A page break in a paragraph of its own ([`type_page_break`]). On a selected picture or shape
+/// it goes in front of it, which then starts the paragraph after the break, still selected.
+pub(crate) fn page_break(s: &mut Session, _: &Value) -> CmdResult {
+    break_before_object(s, type_page_break)
+}
+
+/// A page break, in a paragraph of its own as Word 2013 and later insert it: the paragraph is split
+/// before and after it, and the caret goes on at the top of the next page. At the start of a
+/// paragraph there is nothing to split off before it. In a table cell, a header or a one-line
+/// control, where a break starts no page, it stays inside the paragraph.
+fn type_page_break(s: &mut Session) -> Result<(), CmdError> {
+    let (at, _) = s.sel.ordered();
+    let own = at.story == StoryRef::Body && at.path.depth() == 0 && !super::controls::refuses_paragraph(s);
+    let text = match (own, at.off) {
+        (false, _) => "\u{000C}",
+        (true, 0) => "\u{000C}\r",
+        (true, _) => "\r\u{000C}\r",
+    };
+    type_text(s, text)
 }
 
 fn new_paragraph(s: &mut Session, _: &Value) -> CmdResult {
@@ -634,11 +751,78 @@ fn new_paragraph(s: &mut Session, _: &Value) -> CmdResult {
     {
         return r;
     }
-    // Enter in a one-line plain text control (or a check box or list) does nothing, as in Word.
-    if super::controls::refuses_paragraph(s) {
+    // Enter in a one-line plain text control (or a check box or list), or on a selected picture or
+    // shape, does nothing, as in Word.
+    if super::controls::refuses_paragraph(s) || super::objects::object_selection(s).is_some() {
         return sel_result(s);
     }
+    enter(s, true)?;
+    sel_result(s)
+}
+
+/// Exact sample-text formulas; bounded counts keep typed input from allocating without limit.
+fn sample_text(s: &Session) -> Option<String> {
+    let at = &s.sel.focus;
+    let para = s.doc.para_at(at)?;
+    if !s.sel.is_collapsed() || at.off != para.len() {
+        return None;
+    }
+    let (args, sentences) = if let Some(args) = para.text.strip_prefix("=rand(") {
+        (
+            args,
+            [
+                "A blank page leaves room for a new idea.",
+                "The morning light falls across a notebook on the desk.",
+                "Small changes in spacing can give a story a different rhythm.",
+            ],
+        )
+    } else {
+        (
+            para.text.strip_prefix("=lorem(")?,
+            [
+                "Lorem ipsum dolor sit amet, consectetur adipiscing elit.",
+                "Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.",
+                "Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.",
+            ],
+        )
+    };
+    let args = args.strip_suffix(')')?;
+    if args.contains(['(', ')']) {
+        return None;
+    }
+    let count = |arg: &str| arg.trim().parse::<usize>().ok().filter(|n| (1..=200).contains(n));
+    let counts = if args.is_empty() {
+        Some((5, 3))
+    } else if let Some((p, s)) = args.split_once(',') {
+        count(p).zip(count(s))
+    } else {
+        count(args).map(|p| (p, 3))
+    };
+    let (paragraphs, lines) = counts.unwrap_or((5, 3));
+    let mut text = String::new();
+    for _ in 0..paragraphs {
+        for sentence in sentences.iter().cycle().take(lines) {
+            if !text.is_empty() && !text.ends_with('\r') {
+                text.push(' ');
+            }
+            text.push_str(sentence);
+        }
+        text.push('\r');
+    }
+    Some(text)
+}
+
+/// Enter's paragraph break once a control has allowed it: `=rand()` sample text, AutoFormat of a
+/// border or table line, AutoCorrect of the word it ends, else a plain split. With `undo_step`
+/// an AutoFormat is recorded as its own undo step after the plain Enter, as in Word; without it
+/// (typed paragraphs, one undo step for all) no extra snapshot is taken.
+fn enter(s: &mut Session, undo_step: bool) -> Result<(), CmdError> {
     super::controls::prepare_edit(s)?;
+    if let Some(text) = sample_text(s) {
+        let end = s.sel.focus.clone();
+        s.sel = Selection { anchor: Pos { off: 0, ..end.clone() }, focus: end };
+        return type_text(s, &text);
+    }
     let mut at = delete_selection(s)?;
     let auto = border_line(s, &at)
         .map(EnterAutoFormat::Border)
@@ -647,30 +831,118 @@ fn new_paragraph(s: &mut Session, _: &Value) -> CmdResult {
     if let Some(auto) = auto {
         // Word: Undo right after reverts only the AutoFormat, so the typed characters come back
         // and the Enter stays. Record that plain Enter as its own undo step.
-        let (doc, sel) = (s.doc.clone(), s.sel.clone());
-        let new = split_para(s, &at)?;
-        s.sel = Selection::caret(new);
-        let plain_doc = std::mem::replace(&mut s.doc, doc);
-        let plain_sel = std::mem::replace(&mut s.sel, sel);
+        let plain = if undo_step {
+            let (doc, sel) = (s.doc.clone(), s.sel.clone());
+            let new = split_para(s, &at)?;
+            s.sel = Selection::caret(new);
+            Some((std::mem::replace(&mut s.doc, doc), std::mem::replace(&mut s.sel, sel)))
+        } else {
+            None
+        };
         match auto {
             EnterAutoFormat::Border(line) => apply_border_line(s, &at, line)?,
             EnterAutoFormat::Table(cols) => apply_table_line(s, &at, &cols)?,
             EnterAutoFormat::Heading(level) => apply_heading_line(s, &at, level)?,
         }
         s.goal_x = None;
-        s.push_undo("AutoFormat", plain_doc, plain_sel);
-        return sel_result(s);
+        if let Some((plain_doc, plain_sel)) = plain {
+            s.push_undo("AutoFormat", plain_doc, plain_sel);
+        }
+        return Ok(());
     }
     // Enter finishes a word like a space does ("teh" → "the", sentence capitals, links).
     if s.sel.is_collapsed() && at.off > 0 {
+        // A `*bold*` or `_italic_` word: like the border lines above, Undo right after brings
+        // the marks back and the Enter stays.
+        let plain = super::tools::has_emphasis(s, true).then(|| (s.doc.clone(), s.sel.clone()));
+        if let Some((doc, sel)) = plain {
+            // Removes the marks, then AutoCorrects the word as without them.
+            super::tools::autocorrect_word(s, true)?;
+            super::tools::AutoCap::clear_uncommitted(&mut s.autocap);
+            let (done_doc, done_sel) = (std::mem::replace(&mut s.doc, doc), std::mem::replace(&mut s.sel, sel));
+            let new = split_para(s, &at)?;
+            let c = s.doc.para_at(&new).map(|p| p.mark.clone()).unwrap_or_default();
+            s.sel = Selection::caret(new);
+            let plain_doc = std::mem::replace(&mut s.doc, done_doc);
+            let plain_sel = std::mem::replace(&mut s.sel, done_sel);
+            let new = split_para(s, &s.sel.focus.clone())?;
+            let p = s.doc.para_mut(new.story, &new.path)?;
+            // The new paragraph is formatted as after a plain Enter (the closing mark's
+            // formatting, or none when the next style starts afresh); its mark keeps its revisions.
+            let (ins, del, fmt_change) = (p.mark.ins, p.mark.del, p.mark.fmt_change.take());
+            p.mark = doc4me_doc::props::CharProps { ins, del, fmt_change, ..c };
+            p.touch();
+            s.sel = Selection::caret(new);
+            s.goal_x = None;
+            s.push_undo("AutoFormat", plain_doc, plain_sel);
+            return Ok(());
+        }
+        let typed = undo_step.then(|| (s.doc.clone(), s.sel.clone()));
         super::tools::autocorrect_word(s, true)?;
-        // Undo takes the Enter back with the correction, so it says nothing about the capital.
-        s.autocap = None;
+        let corrected = typed.filter(|(doc, sel)| s.doc.para_at(&sel.focus) != doc.para_at(&sel.focus));
+        if let Some((doc, sel)) = corrected {
+            // Undo right after Enter reverts only the AutoCorrect: the word comes back as typed
+            // and the paragraph break stays, as after a space.
+            let (done_doc, done_sel) = (std::mem::replace(&mut s.doc, doc), std::mem::replace(&mut s.sel, sel.clone()));
+            let new = split_para(s, &sel.focus)?;
+            s.sel = Selection::caret(new);
+            let (plain_doc, plain_sel) = (std::mem::replace(&mut s.doc, done_doc), std::mem::replace(&mut s.sel, done_sel));
+            let at = s.sel.focus.clone();
+            let new = split_para(s, &at)?;
+            s.sel = Selection::caret(new);
+            s.goal_x = None;
+            s.push_undo("AutoFormat", plain_doc, plain_sel);
+            // Undo right after it makes the capitalised word an exception.
+            let depth = s.undo_steps_so_far();
+            if let Some(c) = s.autocap.as_mut() {
+                c.commit_depth(depth);
+            }
+            super::tools::AutoCap::clear_uncommitted(&mut s.autocap);
+            return Ok(());
+        }
+        super::tools::AutoCap::clear_uncommitted(&mut s.autocap);
         at = s.sel.focus.clone();
     }
     let new = split_para(s, &at)?;
     s.sel = Selection::caret(new);
     s.goal_x = None;
+    Ok(())
+}
+
+/// `text.lineBreak`: Shift+Enter. A one-line plain text control (or a check box or list) takes no
+/// line break, as it takes no paragraph break: it stays one line.
+fn line_break(s: &mut Session, _: &Value) -> CmdResult {
+    if super::controls::refuses_paragraph(s) {
+        return sel_result(s);
+    }
+    insert_break(s, '\n')
+}
+
+/// A line or column break. On a selected picture or shape, Word puts the break in front of it and
+/// keeps it selected, rather than replacing it.
+fn insert_break(s: &mut Session, c: char) -> CmdResult {
+    let mut b = [0u8; 4];
+    break_before_object(s, |s| type_text(s, c.encode_utf8(&mut b)))
+}
+
+/// Run `insert` at the caret, or in front of a selected picture or shape, which stays selected.
+fn break_before_object(s: &mut Session, insert: impl FnOnce(&mut Session) -> Result<(), CmdError>) -> CmdResult {
+    let Some((at, object)) = super::objects::object_selection(s).map(|(p, o)| (p, o.clone())) else {
+        insert(s)?;
+        return sel_result(s);
+    };
+    s.sel = Selection::caret(at);
+    insert(s)?;
+    // The break goes in front of the object, or of the content control around it, so the object
+    // is the first one after the caret.
+    let caret = s.sel.focus.clone();
+    let found = s.doc.para_at(&caret).and_then(|p| {
+        let tail = p.text.get(caret.off..)?;
+        tail.match_indices(doc4me_doc::para::OBJ).map(|(i, _)| caret.off + i).find(|off| p.object_at(*off) == Some(&object))
+    });
+    if let Some(off) = found {
+        s.sel = Selection { anchor: Pos { off, ..caret.clone() }, focus: Pos { off: off + OBJ.len_utf8(), ..caret } };
+    }
     sel_result(s)
 }
 
@@ -705,15 +977,23 @@ fn tab(s: &mut Session, _: &Value) -> CmdResult {
         && n.num != 0
     {
         let para = s.doc.para_mut(f.story, &f.path)?;
-        para.props.numbering = Some(NumRef { num: n.num, level: (n.level + 1).min(8) });
+        let level = n.level.saturating_add(1).min(8);
+        para.props.numbering = Some(NumRef { num: n.num, level });
+        if level != n.level {
+            super::para::drop_direct_indents(&mut para.props);
+        }
         para.touch();
         return sel_result(s);
     }
     if s.sel.is_collapsed() && tab_indent_on(s) && tab_indents(s, &f) {
         return indent_by_tab(s, &f);
     }
-    if !s.sel.is_collapsed() && s.sel.anchor.path != s.sel.focus.path {
-        // Multiple paragraphs selected: increase indent.
+    let whole_para = !s.sel.is_collapsed() && s.sel.anchor.path == s.sel.focus.path && {
+        let (a, b) = s.sel.ordered();
+        a.off == 0 && s.doc.para_at(&a).is_some_and(|p| b.off == p.len())
+    };
+    if !s.sel.is_collapsed() && (s.sel.anchor.path != s.sel.focus.path || whole_para) {
+        // Several paragraphs or a whole paragraph selected: increase indent.
         return super::para::indent(s, &Value::Null);
     }
     ins_char(s, '\t')
@@ -752,6 +1032,9 @@ fn indent_by_tab(s: &mut Session, f: &Pos) -> CmdResult {
         let p = s.doc.para_mut(f.story, &f.path)?;
         let level = n.level.saturating_add(1).min(8);
         p.props.numbering = Some(NumRef { num: n.num, level });
+        if level != n.level {
+            super::para::drop_direct_indents(&mut p.props);
+        }
         p.touch();
         return sel_result(s);
     }
@@ -837,7 +1120,11 @@ fn back_tab(s: &mut Session, _: &Value) -> CmdResult {
     let f = s.sel.focus.clone();
     if let Some(n) = s.doc.para_at(&f).and_then(|x| x.props.numbering).filter(|n| n.num != 0) {
         let para = s.doc.para_mut(f.story, &f.path)?;
-        para.props.numbering = Some(NumRef { num: n.num, level: n.level.saturating_sub(1) });
+        let level = n.level.saturating_sub(1);
+        para.props.numbering = Some(NumRef { num: n.num, level });
+        if level != n.level {
+            super::para::drop_direct_indents(&mut para.props);
+        }
         para.touch();
         return sel_result(s);
     }
@@ -845,27 +1132,92 @@ fn back_tab(s: &mut Session, _: &Value) -> CmdResult {
 }
 
 fn backspace(s: &mut Session, v: &Value) -> CmdResult {
-    let r = backspace_inner(s, v)?;
+    let r = match super::table::backspace_cells(s) {
+        Some(r) => {
+            s.table_selection = None;
+            s.pending = None;
+            r?
+        }
+        None => backspace_inner(s, v)?,
+    };
     super::controls::restore_placeholder(s)?;
+    // A content control's placeholder is back: typing replaces it, so nothing is carried.
+    if s.doc.control_at(&s.sel.focus).is_some_and(|r| r.control.showing_placeholder) {
+        s.pending = None;
+        s.pending_at = None;
+    }
     Ok(r)
+}
+
+/// The formatting Backspace carries over from the character between `a` and `f`: only an
+/// ordinary character, not an object, field or anchor marker or a page or column break. With Track
+/// Changes on it carries too, as in Word: the character stays, marked deleted (or goes, when this
+/// author inserted it), and the caret sits before it. Cleaned up the way the caret's own
+/// formatting is: no hyperlink, note-number style or revision marks, so typed text
+/// gets its own insertion mark and never the deletion.
+fn deleted_char_props(s: &Session, a: &Pos, f: &Pos) -> Option<doc4me_doc::props::CharProps> {
+    let p = s.doc.para_at(f)?;
+    let text = p.text.get(a.off..f.off).filter(|t| !t.is_empty())?;
+    if text.contains([OBJ, PAGE_BREAK, COLUMN_BREAK]) {
+        return None;
+    }
+    let mut props = p.props_of_char(a.off).unlinked();
+    if matches!(props.style.as_deref(), Some("FootnoteReference" | "EndnoteReference")) {
+        props.style = None;
+    }
+    props.ins = None;
+    props.del = None;
+    props.fmt_change = None;
+    Some(props)
 }
 
 fn backspace_inner(s: &mut Session, _: &Value) -> CmdResult {
     s.goal_x = None;
-    s.pending = None;
+    // Kept for a Backspace that changes nothing.
+    let kept = (s.pending.take(), s.pending_at.take());
     if !s.sel.is_collapsed() || s.selected_table_cells().is_some() {
         delete_selection(s)?;
         return sel_result(s);
     }
-    let f = s.sel.focus.clone();
+    let mut f = s.sel.focus.clone();
     let Some(para) = s.doc.para_at(&f) else { return sel_result(s) };
+    // Only floating objects and marks before the caret: they are anchors, not characters, so this
+    // is the paragraph's start and the shape stays, as in Word.
+    let before = para.text.get(..f.off).unwrap_or_default();
+    if !before.is_empty() && before.char_indices().all(|(o, c)| c == OBJ && para.object_at(o).is_some_and(|x| x.is_marker() || x.is_floating())) {
+        f.off = 0;
+    }
     if f.off > 0 {
         let a = Pos { off: para.backspace_from(f.off), ..f.clone() };
+        // Backspace over the space or punctuation after an automatic "I" puts the typed "i" back.
+        if let Some(start) = s.autocap.as_ref().and_then(|c| c.pronoun_before_separator(&a, &f, s.undo_steps_so_far()))
+            && matches!(para.text.get(start.off..f.off), Some("I " | "I," | "I." | "I;" | "I:" | "I!" | "I?"))
+        {
+            // This restores a letter in place. Ordinary typing over a selection removes its link.
+            let props = para.props_of_char(start.off);
+            let linked_letter = props.link.as_ref().map(|_| props.clone());
+            let carried = deleted_char_props(s, &a, &f);
+            s.sel = Selection { anchor: start.clone(), focus: f.clone() };
+            s.pending = linked_letter;
+            type_text(s, "i")?;
+            if let Some(c) = &mut s.autocap {
+                c.note_backspace(&start, &f);
+            }
+            s.pending_at = carried.as_ref().map(|_| s.sel.focus.clone());
+            s.pending = carried;
+            return sel_result(s);
+        }
         if let Some(c) = s.autocap.as_mut() {
             c.note_backspace(&a, &f);
         }
-        s.sel = Selection { anchor: a, focus: f };
+        // As in Word, text typed next takes the deleted character's formatting until the caret moves.
+        let carried = deleted_char_props(s, &a, &f);
+        s.sel = Selection { anchor: a.clone(), focus: f };
         delete_selection(s)?;
+        if s.sel == Selection::caret(a.clone()) {
+            s.pending_at = carried.as_ref().map(|_| a);
+            s.pending = carried;
+        }
         return sel_result(s);
     }
     // At the start of a paragraph.
@@ -908,11 +1260,14 @@ fn backspace_inner(s: &mut Session, _: &Value) -> CmdResult {
     }
     let i = f.path.last();
     if i == 0 {
-        return sel_result(s); // start of a story or cell
+        // Start of a story or cell: nothing changes, so formatting waiting at the caret stays.
+        (s.pending, s.pending_at) = kept;
+        return sel_result(s);
     }
     let prev_path = f.path.with_last(i - 1);
     match s.doc.block(f.story, &prev_path) {
         Some(Block::Para(prev)) => {
+            // A page break just before the caret goes with its paragraph mark.
             let break_at_end = prev.text.ends_with(PAGE_BREAK);
             let off = if break_at_end { prev.len().saturating_sub(PAGE_BREAK.len_utf8()) } else { prev.len() };
             let a = Pos { story: f.story, path: prev_path, off };
@@ -929,6 +1284,12 @@ fn backspace_inner(s: &mut Session, _: &Value) -> CmdResult {
                 delete_selection(s)?;
                 return sel_result(s);
             }
+            // Joining moves a content control whose start is at the paragraph edge: the range of the
+            // paragraph mark ends before its contents, so they are checked on their own.
+            for control in s.doc.control_ranges(f.story).into_iter().filter(|r| r.start.path == f.path && r.start.off == f.off) {
+                super::controls::check_edit(s, &control.content_start(), &control.end)?;
+            }
+            super::controls::check_delete(s, &a, &f)?;
             let at = s.doc.delete_range(&a, &f)?;
             s.sel = Selection::caret(at);
         }
@@ -993,6 +1354,7 @@ fn delete_inner(s: &mut Session, _: &Value) -> CmdResult {
         }
     }
     if f.off < para.len() {
+        // So does one just after it.
         let next = f.path.with_last(f.path.last().saturating_add(1));
         if para.text.get(f.off..).is_some_and(|suffix| suffix.len() == PAGE_BREAK.len_utf8() && suffix.starts_with(PAGE_BREAK))
             && matches!(s.doc.block(f.story, &next), Some(Block::Para(_)))
@@ -1002,9 +1364,8 @@ fn delete_inner(s: &mut Session, _: &Value) -> CmdResult {
             delete_selection(s)?;
             return sel_result(s);
         }
-        let b = Pos { off: para.next_boundary(f.off), ..f.clone() };
-        s.sel = Selection { anchor: f, focus: b };
-        delete_selection(s)?;
+        let (len, b) = (para.len(), Pos { off: para.next_boundary(f.off), ..f.clone() });
+        delete_ahead(s, len, f, b)?;
         return sel_result(s);
     }
     // At the end: join with the next paragraph in the same container.
@@ -1035,8 +1396,28 @@ fn delete_inner(s: &mut Session, _: &Value) -> CmdResult {
             path.extend([0, 0, 0]);
             s.sel = Selection::caret(Pos { story: f.story, path: doc4me_doc::Path(path), off: 0 });
         }
+    } else if f.story == StoryRef::Body && f.path.0.len() == 1 && !s.doc.settings.track_changes {
+        // The last paragraph: nothing to join, but a section break on its mark (the last section
+        // then holds no paragraph) still goes, as in Word.
+        s.doc.remove_section_break(f.path.last());
     }
     sel_result(s)
+}
+
+/// Delete `f..b`, ahead of the caret in a paragraph of `len` bytes. Text kept as a tracked
+/// deletion is stepped over, as in Word, so the next Delete goes on after it.
+fn delete_ahead(s: &mut Session, len: usize, f: Pos, b: Pos) -> Result<(), CmdError> {
+    let selected = b.off.saturating_sub(f.off);
+    s.sel = Selection { anchor: f, focus: b };
+    let at = delete_selection(s)?;
+    if s.doc.settings.track_changes
+        && let Some(para) = s.doc.para_at(&at)
+    {
+        // What this author had inserted is gone and no longer counts.
+        let kept = selected.saturating_sub(len.saturating_sub(para.len()));
+        s.sel = Selection::caret(Pos { off: para.clamp(at.off.saturating_add(kept)), ..at });
+    }
+    Ok(())
 }
 
 /// Deletes back to the start of the sentence containing the character before the caret. It
@@ -1068,6 +1449,9 @@ fn delete_word_back(s: &mut Session, v: &Value) -> CmdResult {
         return backspace(s, v);
     }
     let a = Pos { off: para.word_start(f.off), ..f.clone() };
+    // Formatting a Backspace just carried over belongs to that deletion, not this one.
+    s.pending = None;
+    s.pending_at = None;
     s.sel = Selection { anchor: a, focus: f };
     delete_selection(s)?;
     super::controls::restore_placeholder(s)?;
@@ -1083,9 +1467,8 @@ fn delete_word_fwd(s: &mut Session, v: &Value) -> CmdResult {
     if f.off >= para.len() {
         return delete(s, v);
     }
-    let b = Pos { off: para.word_end(f.off), ..f.clone() };
-    s.sel = Selection { anchor: f, focus: b };
-    delete_selection(s)?;
+    let (len, b) = (para.len(), Pos { off: para.word_end(f.off), ..f.clone() });
+    delete_ahead(s, len, f, b)?;
     super::controls::restore_placeholder(s)?;
     sel_result(s)
 }

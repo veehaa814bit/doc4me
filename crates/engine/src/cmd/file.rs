@@ -13,6 +13,7 @@ pub const MAX_AUTHOR_CHARS: usize = 255;
 /// trimmed, stripped of control characters (they can't go into the saved XML) and cut to
 /// [`MAX_AUTHOR_CHARS`]; a blank name is refused so revisions always carry an author.
 pub(crate) fn set_author(s: &mut Session, v: &Value) -> CmdResult {
+    super::protect::check_not_enforced(s, "changing the user name")?;
     let name: String = p::req_str(v, "name")?.trim().chars().filter(|c| !c.is_control()).take(MAX_AUTHOR_CHARS).collect();
     let name = name.trim_end();
     if name.is_empty() {
@@ -966,13 +967,14 @@ fn export_diagnostics(s: &Session, options: crate::io::ExportOptions, page: Opti
     let pdf = page.is_none();
     let (output, pdf_layout);
     let raster_layout;
+    let shown = s.output_doc();
     let (doc, layout) = if pdf {
         let opts = doc4me_pdf::PdfOptions { include_markup: options.markup, comments: options.comments, ..Default::default() };
-        (output, pdf_layout) = doc4me_pdf::prepare_export(&s.doc, &opts);
+        (output, pdf_layout) = doc4me_pdf::prepare_export(&shown, &opts);
         (&output, &pdf_layout)
     } else {
-        raster_layout = s.export_layout_with(options.markup);
-        (&s.doc, raster_layout.as_ref())
+        raster_layout = s.export_layout_of(&shown, options.markup);
+        (&*shown, raster_layout.as_ref())
     };
     let pages = match page {
         Some(n) => std::slice::from_ref(layout.pages.get(n).ok_or_else(|| CmdError::Params(format!("no page {}", n.saturating_add(1))))?),
@@ -1077,9 +1079,10 @@ fn export_page(s: &mut Session, v: &Value, jpeg: Option<u8>) -> CmdResult {
     if p::bool(v, "strict") == Some(true) {
         require_strict(s, options, Some(page))?;
     }
-    let l = s.export_layout_with(options.markup);
+    let doc = s.output_doc();
+    let l = s.export_layout_of(&doc, options.markup);
     let pg = l.pages.get(page).ok_or_else(|| CmdError::Params(format!("no page {}", page + 1)))?;
-    let img = doc4me_render::render_page(&s.doc, pg, scale, &Default::default());
+    let img = doc4me_render::render_page(&doc, pg, scale, &Default::default());
     let (bytes, format) = match jpeg {
         Some(q) => (img.to_jpeg(q), "JPEG"),
         None => (img.to_png(), "PNG"),

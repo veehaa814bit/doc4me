@@ -567,3 +567,7 @@ fn room_after(l: &DocLayout, doc: &Document, page: usize, target: &ResizeTarget)
     let (left, right) = if t.props.bidi_visual { (margins[3], margins[1]) } else { (margins[1], margins[3]) };
     room(if target.rtl { (b.rect.x + left).max(margin) } else { (b.rect.right() - right).min(margin) })
 }
+
+#[cfg(test)]
+#[path = "../parity/table_mouse.rs"]
+mod parity;
