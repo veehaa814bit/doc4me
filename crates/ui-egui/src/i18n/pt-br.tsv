@@ -114,6 +114,10 @@
 	Link level to style:	Vincular nível ao estilo:
 	List Definition	Definição da lista
 	Mark grammar errors as you type	Marcar erros gramaticais enquanto você digita
+	Markdown	Markdown
+	Markdown Source	Texto Markdown
+	Markdown Source Text	Texto Markdown
+	Markdown Source takes up to 2 MB of text	O texto Markdown aceita até 2 MB
 	Measurement units:	Unidades de medida:
 	Millimeters	Milímetros
 	New comments and tracked changes are recorded under this name and these initials.	Novos comentários e alterações controladas são registrados com este nome e estas iniciais.
@@ -163,6 +167,7 @@
 	Border Painter	Pincel de bordas
 	Border\nPainter	Pincel\nde bordas
 	Borders	Bordas
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Salvo. As edições na exibição formatada exigiram reescrever o Markdown, por isso a disposição original não foi mantida.
 	Show the mini toolbar when text is selected	Mostrar a minibarra de ferramentas ao selecionar texto
 	Spaces	Espaços
 	Spelling	Ortografia
@@ -179,6 +184,7 @@
 	Page Border	Borda da página
 	Apply to:	Aplicar a:
 	These marks show even when Show/Hide ¶ is off.	Estas marcas aparecem mesmo com Mostrar/ocultar ¶ desativado.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Este documento tem conteúdo que o Markdown não consegue guardar. Alterar o texto aqui o remove; desfazer uma vez depois o traz de volta.
 	Typing replaces selected text	O que você digita substitui o texto selecionado
 	Update fields before printing	Atualizar campos antes de imprimir
 	Use the Insert key to switch overtype on and off	Usar a tecla Insert para ativar e desativar a sobrescrita

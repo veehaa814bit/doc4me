@@ -63,6 +63,12 @@
 	A table's rows keep the same columns here.	పట్టిక వరుసలు ఇక్కడ అవే నిలువు వరుసలను కలిగి ఉంటాయి.
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	Markdown వచనం
+	Markdown Source Text	Markdown వచనం
+	Markdown Source takes up to 2 MB of text	Markdown వచనం గరిష్ఠంగా 2 MB ఉండవచ్చు
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	సేవ్ చేయబడింది. ఫార్మాట్ చేసిన వీక్షణలో మార్పుల వల్ల Markdown మళ్లీ రాయబడింది, కాబట్టి దాని స్వంత అమరిక ఉంచబడలేదు.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	ఈ పత్రంలో Markdown ఉంచలేని విషయం ఉంది. ఇక్కడ వచనాన్ని మారిస్తే అది తీసివేయబడుతుంది; తర్వాత ఒకసారి రద్దు చేస్తే అది తిరిగి వస్తుంది.
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	అఆఇఈ AaBb
 	AaBbYyZz	అఆహళ AaZz

@@ -87,6 +87,14 @@ pub enum ReadLayout {
     OnePage,
 }
 
+fn default_web_width() -> f32 {
+    800.0
+}
+
+fn styles_dock_or_right<S: serde::Serializer>(dock: &Option<String>, out: S) -> Result<S::Ok, S::Error> {
+    out.serialize_str(dock.as_deref().unwrap_or("right"))
+}
+
 /// View state that commands can change (ribbon View tab, status bar).
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -109,7 +117,8 @@ pub struct ViewState {
     pub table_gridlines: bool,
     pub nav_pane: bool,
     pub styles_pane: bool,
-    #[serde(default)]
+    /// Where the Styles pane sits: `right` (the default), `left` or `float`.
+    #[serde(default, serialize_with = "styles_dock_or_right")]
     pub styles_pane_dock: Option<String>,
     /// View › Show › Formatting Pane (session UI preference).
     #[serde(default)]
@@ -142,6 +151,7 @@ pub struct ViewState {
     pub single_column: bool,
     /// Zoom to fit: "pageWidth", "onePage", "multiplePages", or empty.
     pub fit: String,
+    #[serde(skip, default = "default_web_width")]
     pub web_width: f32,
     /// Transient viewport metrics for reading pagination; never saved in a document or preferences.
     #[serde(skip, default = "default_read_width")]
@@ -244,7 +254,7 @@ impl Default for ViewState {
             multi_page: false,
             single_column: false,
             fit: String::new(),
-            web_width: 800.0,
+            web_width: default_web_width(),
             read_width: default_read_width(),
             read_height: default_read_height(),
             read_column_width: None,
@@ -320,6 +330,25 @@ fn without_note_style(mut props: CharProps) -> CharProps {
     props
 }
 
+/// Whether two cell selections are one and the same (or both none): no command chose cells since.
+fn same_cells(a: &Option<Arc<TableSelection>>, b: &Option<Arc<TableSelection>>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+        (None, None) => true,
+        _ => false,
+    }
+}
+
+/// A selection widened to whole cells or rows (`cmd::table::extend_selection`), and where it
+/// really runs.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Widened {
+    /// The selection it became; this is current while `Session::sel` still equals it.
+    pub sel: Selection,
+    /// Where it was really extended from and to: extending it again goes on from here.
+    pub ends: Selection,
+}
+
 /// What [`Session::restore`] needs to take commands back exactly: the document, the selection,
 /// the undo and redo stacks (also the oldest undo steps the undo limit pushes out meanwhile), the
 /// open typing group, a pending [`Session::join_next_undo`] and the dirty flag. See
@@ -337,6 +366,7 @@ pub struct EditSnapshot {
     redo: Vec<Arc<Undo>>,
     typing_open: bool,
     join_next: bool,
+    joinable: bool,
     dirty: bool,
 }
 
@@ -356,6 +386,19 @@ impl EditSnapshot {
     /// The number of undo steps then.
     pub fn undo_depth(&self) -> usize {
         self.history_len
+    }
+}
+
+/// Most bytes of text the queued front-end requests hold together (the newest is always kept).
+const MAX_UI_REQUEST_BYTES: usize = 2 << 20;
+
+/// About how many bytes `v` holds: its strings, and a few for every other value.
+fn value_bytes(v: &Value) -> usize {
+    match v {
+        Value::String(s) => s.len(),
+        Value::Array(a) => 8 + a.iter().map(value_bytes).sum::<usize>(),
+        Value::Object(o) => 8 + o.iter().map(|(k, v)| k.len() + value_bytes(v)).sum::<usize>(),
+        _ => 8,
     }
 }
 
@@ -409,13 +452,24 @@ pub struct Session {
     pub page_hint: usize,
     /// Header/footer stories created during this session; empty ones can be discarded on close.
     pub(crate) new_header_parts: Vec<u32>,
+    /// The body selection a header or footer was entered from, where Close Header and Footer returns.
+    pub(crate) hf_return: Option<Selection>,
+    /// View › Markdown Source: its text, while it is open.
+    pub md_source: Option<crate::cmd::md_source::MdSource>,
+    /// A Markdown file's own text, so Save can write it unchanged.
+    pub md_file: crate::cmd::md_source::FileText,
+    /// The table change Next / Previous Change selected ([`crate::cmd::review::ReviewTarget`]).
+    pub(crate) review_target: Option<crate::cmd::review::ReviewTarget>,
     pub registry: Arc<Registry>,
     /// Author name for comments and tracked changes.
     pub author: String,
     /// Initials for comments (File › Options › General); empty = the name's initials.
     pub initials: String,
     /// Format painter: copied formatting waiting to be applied (and whether it stays on).
-    pub painter: Option<(CharProps, doc4me_doc::props::ParaProps, bool)>,
+    pub painter: Option<(CharProps, Option<doc4me_doc::props::ParaProps>, bool)>,
+    /// What Copy Formatting (or the brush) last picked up, for Paste Formatting: it stays until
+    /// something else is copied. No paragraph formatting when only part of a paragraph was picked.
+    pub copied_format: Option<(CharProps, Option<doc4me_doc::props::ParaProps>)>,
     /// Last message for the status bar / agents.
     pub status: String,
     /// Undo and redo steps. Shared so `run` can snapshot both stacks cheaply (a pointer per
@@ -433,6 +487,11 @@ pub struct Session {
     /// Whether the running command left an equation: an arrow key then moves on past it.
     pub(crate) math_left: bool,
     /// The next mutating command joins the previous undo step (later frames of a drag).
+    /// Whether the last edit left an undo step a joined one can merge into: one that changed
+    /// nothing leaves none.
+    joinable: bool,
+    /// A command that is an undo step is running: the commands it runs belong to that step.
+    in_step: bool,
     join_next: bool,
     /// The command running now only read its settings ([`Session::only_read`]).
     only_read: bool,
@@ -508,6 +567,8 @@ pub struct Session {
     pub column: Option<ColumnBlock>,
     /// Cell selection made by Table Layout › Select, valid while its endpoints still match.
     pub table_selection: Option<Arc<TableSelection>>,
+    /// A selection widened to whole cells or rows, and where it really runs ([`Session::sel_ends`]).
+    pub(crate) widened: Option<Widened>,
     /// Column selection mode (Ctrl+Shift+F8): caret movement extends the block.
     pub column_mode: bool,
     /// Extend mode (F8): caret movement and clicks extend the selection until Esc or an edit.
@@ -568,6 +629,12 @@ impl DefaultTheme {
 /// there.
 pub const GO_BACK_MARK: &str = "_GoBack";
 
+/// Ignore a malformed saved language tag without discarding the other preferences.
+fn lenient_language<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    let value = serde_json::Value::deserialize(d)?;
+    Ok(value.as_str().and_then(doc4me_proof::lang::normalize_tag))
+}
+
 /// The equation being edited.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MathEdit {
@@ -575,6 +642,8 @@ pub struct MathEdit {
     pub at: Pos,
     /// The caret inside it.
     pub pos: doc4me_doc::math_edit::MathPos,
+    /// Bold chosen at the caret for what is typed next; `None` follows the text before it.
+    pub bold: Option<bool>,
 }
 
 /// Editing preferences that persist between runs (the front end saves and restores them).
@@ -675,6 +744,7 @@ pub struct Prefs {
     pub default_mirror_margins: Option<bool>,
     pub default_even_odd_headers: Option<bool>,
     /// Proofing language to use in new blank documents.
+    #[serde(deserialize_with = "lenient_language")]
     pub default_language: Option<String>,
     /// The theme (Design › Set as Default) of new blank documents.
     pub default_theme: Option<DefaultTheme>,
@@ -859,10 +929,15 @@ impl Session {
             goal_x: None,
             page_hint: 0,
             new_header_parts: Vec::new(),
+            hf_return: None,
+            md_source: None,
+            md_file: Default::default(),
+            review_target: None,
             registry: Arc::new(crate::cmd::registry()),
             author: "Doc4Me User".into(),
             initials: String::new(),
             painter: None,
+            copied_format: None,
             status: String::new(),
             history: Vec::new(),
             undo_evicted: 0,
@@ -871,6 +946,8 @@ impl Session {
             typing_open: false,
             typing: None,
             math_left: false,
+            joinable: false,
+            in_step: false,
             join_next: false,
             only_read: false,
             rev: 1,
@@ -892,6 +969,7 @@ impl Session {
             math_normal_text: false,
             also_selected: Vec::new(),
             table_selection: None,
+            widened: None,
             prefs: Prefs::default(),
             system_region: doc4me_geom::Region::from_locale_vars(|k| std::env::var(k).ok(), || None),
             keymap: crate::KeyMap::default(),
@@ -996,13 +1074,24 @@ impl Session {
         self.edit_marks.last().map(|p| self.doc.clamp(p))
     }
 
+    /// Whether the caret is in a header or footer.
+    pub fn in_header_footer(&self) -> bool {
+        let StoryRef::Part(id) = self.sel.focus.story else { return false };
+        self.doc.parts.get(&id).is_some_and(|p| matches!(p.kind, doc4me_doc::PartKind::Header | doc4me_doc::PartKind::Footer))
+    }
+
     /// The document as Save writes it: with Word's hidden `_GoBack` bookmark at the last edit in
     /// the body (in place of an older one), so Shift+F5 right after opening the file goes back
-    /// there, here and in Word. The open document itself doesn't change.
+    /// there, here and in Word. A header or footer just made and still empty isn't written. The
+    /// open document itself doesn't change.
     pub fn doc_to_save(&self) -> std::borrow::Cow<'_, Document> {
-        let Some(last) = self.edit_marks.last().filter(|p| p.story == StoryRef::Body) else { return std::borrow::Cow::Borrowed(&self.doc) };
+        let base = match crate::cmd::insert::saved_copy(self) {
+            Some(doc) => std::borrow::Cow::Owned(doc),
+            None => std::borrow::Cow::Borrowed(&self.doc),
+        };
+        let Some(last) = self.edit_marks.last().filter(|p| p.story == StoryRef::Body) else { return base };
         let at = self.doc.clamp(last);
-        let mut doc = self.doc.clone();
+        let mut doc = base.clone().into_owned();
         let width = doc4me_doc::para::OBJ.len_utf8();
         for path in doc.para_paths(StoryRef::Body) {
             let Ok(para) = doc.para_mut(StoryRef::Body, &path) else { continue };
@@ -1022,7 +1111,7 @@ impl Session {
         if doc.insert_object(&at, doc4me_doc::InlineObject::BookmarkEnd { name: GO_BACK_MARK.into() }, &props).is_err()
             || doc.insert_object(&at, doc4me_doc::InlineObject::BookmarkStart { name: GO_BACK_MARK.into() }, &props).is_err()
         {
-            return std::borrow::Cow::Borrowed(&self.doc);
+            return base;
         }
         std::borrow::Cow::Owned(doc)
     }
@@ -1057,6 +1146,13 @@ impl Session {
     /// moved since the block was made).
     pub fn column_segments(&self) -> Option<&[(Pos, Pos)]> {
         self.column.as_ref().filter(|c| c.sel == self.sel).map(|c| c.segments.as_slice())
+    }
+
+    /// Where the selection really runs: around tables it's shown widened to whole cells or rows
+    /// (`cmd::table::extend_selection`), while the caret stays where the pointer or the arrow keys
+    /// took it. [`Session::sel`] itself otherwise.
+    pub fn sel_ends(&self) -> &Selection {
+        self.widened.as_ref().filter(|w| w.sel == self.sel).map_or(&self.sel, |w| &w.ends)
     }
 
     /// Explicit cells selected in the current table, including empty cells.
@@ -1231,7 +1327,12 @@ impl Session {
     pub fn layout(&mut self) -> Arc<DocLayout> {
         let typing = self.typing_word();
         let mode = if self.view.read_mode { ViewMode::Read } else { self.view.mode };
-        let width = if self.view.read_mode { self.view.read_width } else { self.view.web_width };
+        // Only Web Layout follows the window: Draft and Outline keep their column.
+        let width = match mode {
+            ViewMode::Read => self.view.read_width,
+            ViewMode::Web => self.view.web_width,
+            _ => crate::ViewState::default().web_width,
+        };
         let height = if self.view.read_mode { self.view.read_height } else { 0.0 };
         let spacing = if self.view.read_mode { self.view.read_line_spacing.map(f32::to_bits) } else { None };
         // Deletions in balloons depend on the view (the Comments pane, Read Mode, side by side), so
@@ -1276,6 +1377,22 @@ impl Session {
         self.layout = Some((self.rev, width, height, mode, spacing, l.clone(), self.view.proofing, outline, deleted, (self.view.numeral, typing)));
         l
     }
+    /// [`Session::layout`] as Print Layout lays the document out, whatever view is showing: where
+    /// page numbers stored in the document come from, since Web Layout, Draft and Outline have one
+    /// continuous page. The view's own layout stays cached.
+    pub(crate) fn page_layout(&mut self) -> Arc<DocLayout> {
+        let view = (self.view.mode, self.view.read_mode);
+        if view == (ViewMode::Print, false) {
+            return self.layout();
+        }
+        (self.view.mode, self.view.read_mode) = (ViewMode::Print, false);
+        let shown = self.layout.take();
+        let l = self.layout();
+        (self.view.mode, self.view.read_mode) = view;
+        self.layout = shown;
+        l
+    }
+
     /// A layout for output (PDF, images, print): no proofing marks, print view.
     pub fn export_layout(&self) -> Arc<DocLayout> {
         self.export_layout_with(false)
@@ -1295,7 +1412,28 @@ impl Session {
 
     /// [`Session::export_layout_with`] of `doc`, this document as it is output.
     pub(crate) fn export_layout_of(&self, doc: &Document, markup: bool) -> Arc<DocLayout> {
-        let opts = LayoutOptions { view: ViewMode::Print, comment_balloons: markup && self.prefs.markup.comments, ..Default::default() };
+        self.output_layout_of(doc, markup, false)
+    }
+
+    /// The layout a print job draws ([`Session::print_pdf`]): with `markup` as
+    /// [`Session::export_layout_with`]; without it the final text, as Word's "No Markup", so
+    /// tracked deletions, which the job doesn't draw, take no space either.
+    pub fn print_layout(&self, markup: bool) -> Arc<DocLayout> {
+        self.output_layout_of(&self.output_doc(), markup, !markup)
+    }
+
+    /// The print-view layout of `doc`, this document as it is output; `final_text` leaves tracked
+    /// deletions out.
+    pub(crate) fn output_layout_of(&self, doc: &Document, markup: bool, final_text: bool) -> Arc<DocLayout> {
+        let opts = LayoutOptions {
+            view: ViewMode::Print,
+            hide_deleted: final_text,
+            // Deletions Track Changes Options mark Hidden take no space, as on screen.
+            hide_marked: self.prefs.markup.hidden_deletions(),
+            comment_balloons: markup && self.prefs.markup.comments,
+            numeral: self.resolved_numeral(),
+            ..Default::default()
+        };
         Arc::new(doc4me_layout::layout(doc, &mut LayoutCache::new(), &opts))
     }
 
@@ -1317,7 +1455,8 @@ impl Session {
         self.editing_lang = tag;
         let untouched = self.path.is_none() && !self.dirty && self.history.is_empty() && self.redo.is_empty();
         if untouched && self.doc.plain_text(StoryRef::Body).trim().is_empty() && self.doc.paragraph_count() <= 1 {
-            std::sync::Arc::make_mut(&mut self.doc.styles).default_chr.lang = Some(self.editing_lang.clone().unwrap_or_else(|| "en-US".into()));
+            std::sync::Arc::make_mut(&mut self.doc.styles).default_chr.lang =
+                Some(self.prefs.default_language.clone().or_else(|| self.editing_lang.clone()).unwrap_or_else(|| "en-US".into()));
             self.rev = self.rev.wrapping_add(1);
             self.relayout();
         }
@@ -1375,6 +1514,8 @@ impl Session {
     /// when it has none) the way Word does on every save. `file.save` calls it, and so does any
     /// front end that writes the bytes itself (the web build's download, #262).
     pub fn stamp_save(&mut self) {
+        // Like Word, the document also keeps the zoom it is shown at.
+        self.doc.settings.zoom = crate::cmd::view::saved_zoom(&self.view);
         let core = &mut self.doc.core;
         core.modified = crate::cmd::now_iso();
         if core.created.is_empty() {
@@ -1495,6 +1636,12 @@ impl Session {
         self.bib_style = doc_bib_style(&doc);
         self.doc = doc;
         self.new_header_parts.clear();
+        self.md_source = None;
+        self.md_file = Default::default();
+        self.hf_return = None;
+        self.review_target = None;
+        // A saved version belongs to the document it was taken from.
+        self.versions.clear();
         self.doc.ensure_nonempty();
         self.password = None;
         self.disk_stamp = None;
@@ -1562,10 +1709,15 @@ impl Session {
             goal_x: _,
             page_hint: _,
             new_header_parts: _,
+            hf_return: _,
+            md_source: _,
+            md_file: _,
+            review_target: _,
             registry: _,
             author: _,
             initials: _,
             painter: _,
+            copied_format: _,
             status: _,
             history,
             undo_evicted,
@@ -1577,6 +1729,8 @@ impl Session {
             typing: _,
             math_left: _,
             join_next,
+            joinable,
+            in_step: _,
             only_read: _,
             rev: _,
             cache: _,
@@ -1610,6 +1764,7 @@ impl Session {
             // Column selection, like `sel`'s shape: valid only while `sel` matches it.
             column: _,
             table_selection,
+            widened: _,
             column_mode: _,
             extend_mode: _,
             // Hyperlink history, like the caret history: not part of the document.
@@ -1632,6 +1787,7 @@ impl Session {
             redo: redo.clone(),
             typing_open: *typing_open,
             join_next: *join_next,
+            joinable: *joinable,
             dirty: *dirty,
         }
     }
@@ -1640,7 +1796,7 @@ impl Session {
     /// selection or undo/redo (undo steps the limit pushed out meanwhile come back). The layout
     /// is recomputed.
     pub fn restore(&mut self, snap: EditSnapshot) {
-        let EditSnapshot { doc, sel, table_selection, history_len, evicted, head, redo, typing_open, join_next, dirty } = snap;
+        let EditSnapshot { doc, sel, table_selection, history_len, evicted, head, redo, typing_open, join_next, joinable, dirty } = snap;
         let gone = usize::try_from(self.undo_evicted.saturating_sub(evicted)).unwrap_or(usize::MAX);
         if gone > 0 {
             let back = gone.min(head.len());
@@ -1656,6 +1812,7 @@ impl Session {
         self.typing_open = typing_open;
         self.typing = None;
         self.join_next = join_next;
+        self.joinable = joinable;
         self.touch();
         self.dirty = dirty;
     }
@@ -1698,13 +1855,25 @@ impl Session {
             self.ui_requests.remove(0);
         }
         self.ui_requests.push(req);
+        // Requests can carry text (Paste Special's preview): the oldest go once they add up.
+        let mut size: usize = self.ui_requests.iter().map(value_bytes).sum();
+        while size > MAX_UI_REQUEST_BYTES && self.ui_requests.len() > 1 {
+            size -= value_bytes(&self.ui_requests.remove(0));
+        }
+    }
+
+    /// Why command `id` can't run now, for greying it out: its own `enabled` check, then what an open
+    /// Markdown Source view refuses. `None` when it can run (or doesn't exist).
+    pub fn why_disabled(&self, id: &str) -> Option<&'static str> {
+        let spec = self.registry.get(id)?;
+        (spec.enabled)(self).or_else(|| crate::cmd::md_source::refusal(self, id, spec.mutates))
     }
 
     /// Whether [`Session::run`] would start command `id` here: it is known and enabled, and neither
     /// a view-only session, a locked object nor the document's protection refuses it.
     pub fn accepts(&self, id: &str) -> bool {
         self.registry.get(id).is_some_and(|spec| {
-            (spec.enabled)(self).is_none()
+            self.why_disabled(id).is_none()
                 && !self.view_blocks(id, spec.mutates)
                 && !(spec.mutates
                     && (crate::cmd::objects::object_lock_refuses(self, id) || crate::cmd::protect::check_before(self, id, &Value::Null).is_err()))
@@ -1735,10 +1904,33 @@ impl Session {
     /// Run a command by id with JSON params (the single entry point for the UI, CLI, MCP and
     /// control channel). A failed command leaves the document as it was; a panic becomes an error.
     pub fn run(&mut self, id: &str, params: &Value) -> Result<Value, CmdError> {
+        if self.md_source.is_some()
+            && let Some(mutates) = self.registry.get(id).map(|spec| spec.mutates)
+        {
+            crate::cmd::md_source::before_command(self, id, mutates)?;
+        }
         self.drop_stale_carried();
         let document = self.document_id;
         let before = (self.pending.clone(), self.pending_at.clone());
+        // A command that edits or moves the selection ends the change Next / Previous Change
+        // selected, unless it is that navigation or the Accept or Reject that follows it.
+        let review = matches!(
+            id,
+            "review.nextChange" | "review.previousChange" | "review.accept" | "review.reject" | "review.acceptAndNext" | "review.rejectAndNext"
+        );
+        let moves = id.starts_with("caret.") || id.starts_with("select.") || self.registry.get(id).is_some_and(|spec| spec.mutates);
+        if !review && moves {
+            self.review_target = None;
+        }
+        let sel_before = (!review && self.review_target.is_some()).then(|| self.sel.clone());
+        let from_body = (self.sel.focus.story == StoryRef::Body).then(|| self.sel.clone());
         let result = self.run_command(id, params);
+        if result.is_ok() && from_body.is_some() && self.in_header_footer() {
+            self.hf_return = from_body;
+        }
+        if sel_before.is_some_and(|sel| sel != self.sel) {
+            self.review_target = None;
+        }
         if result.is_ok() {
             // Carried formatting the command changed (Bold) is for the caret it left; one it left
             // alone stays only if the caret did.
@@ -1752,8 +1944,24 @@ impl Session {
         result
     }
 
+    /// Runs a Markdown Source command, putting the document back if it panics.
+    fn run_source(&mut self, id: &str, run: fn(&mut Session, &Value) -> crate::CmdResult, params: &Value) -> Result<Value, CmdError> {
+        let before = (self.doc.clone(), self.sel.clone(), self.md_source.clone());
+        self.typing_open = false;
+        self.math = None;
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(self, params)))
+            .unwrap_or_else(|_| Err(CmdError::Failed(format!("{id}: internal error"))));
+        if let Err(e) = &result {
+            (self.doc, self.sel, self.md_source) = before;
+            self.status = e.to_string();
+        }
+        self.clamp_selection();
+        result
+    }
+
     fn run_command(&mut self, id: &str, params: &Value) -> Result<Value, CmdError> {
         let join = std::mem::take(&mut self.join_next);
+        let (joinable, in_step) = (self.joinable, self.in_step);
         self.drop_stale_pronoun();
         let reg = self.registry.clone();
         let Some(spec) = reg.get(id) else { return Err(CmdError::Unknown(id.to_string())) };
@@ -1768,8 +1976,10 @@ impl Session {
         }
         // Restrict Editing: refused outright, or allowed as long as it only edits the exceptions.
         let guard = if spec.mutates { crate::cmd::protect::check_before(self, id, params)? } else { false };
-        if spec.mutates && self.doc.settings.protection.as_deref() == Some("trackedChanges") {
-            self.doc.settings.track_changes = true;
+        // Markdown Source takes its own undo step, one for the whole visit, when its text reaches
+        // the document.
+        if crate::cmd::md_source::is_own(id) {
+            return self.run_source(id, spec.run, params);
         }
         // Macro recording and Repeat. Set as Default and Reset change saved preferences: Repeat or
         // a macro must not redo them.
@@ -1796,7 +2006,10 @@ impl Session {
         // Typing, caret movement and selection outside the equation commands leave the equation.
         self.math_left = false;
         if self.math.is_some()
-            && (id.starts_with("text.") || id.starts_with("caret.") || id.starts_with("select.") || id.starts_with("edit.paste"))
+            && (id.starts_with("text.")
+                || id.starts_with("caret.")
+                || id.starts_with("select.")
+                || (id.starts_with("edit.paste") && id != "edit.pasteFormat"))
             && let Some(m) = self.math.take()
         {
             let off = m.at.off + doc4me_doc::para::OBJ.len_utf8();
@@ -1820,15 +2033,20 @@ impl Session {
         } else {
             None
         };
+        // After the snapshot: a command that is refused leaves the setting as it was.
+        if spec.mutates && self.doc.settings.protection.as_deref() == Some("trackedChanges") {
+            self.doc.settings.track_changes = true;
+        }
         let typing = spec.id == "text.insert" || spec.id == "equation.type";
         if spec.mutates && !typing {
             self.typing_open = false;
         }
         if spec.mutates {
             let label = if typing { "Typing" } else { spec.label };
-            if !join || self.history.is_empty() {
+            if !(in_step || join && joinable) || self.history.is_empty() {
                 self.checkpoint(label);
             }
+            self.joinable = true;
         } else if !spec.id.starts_with("caret.") && !spec.id.starts_with("view.") {
             // Non-mutating commands other than caret movement keep the typing group.
         } else if spec.id.starts_with("caret.") {
@@ -1852,12 +2070,18 @@ impl Session {
         }
         // The Spike belongs to no document: a refused Spike command puts it back on its own.
         let blocks_before = matches!(id, "edit.spike" | "edit.insertSpike").then(|| self.building_blocks.clone());
+        // Comparing can put an untitled document here: refused, this one keeps its file and versions.
+        let identity = matches!(id, "review.compare" | "review.combine").then(|| (self.path.clone(), self.file_name.clone(), self.versions.clone()));
+        // A refused default proofing language isn't kept for new documents either.
+        let language = (id == "review.language").then(|| self.prefs.default_language.clone());
         let sel_before = self.sel.clone();
+        let cells_before = self.table_selection.clone();
         let document_id = self.document_id;
         let waiting = (self.pending.clone(), self.pending_at.clone());
         let run = spec.run;
         let mutates = spec.mutates;
         self.only_read = false;
+        self.in_step = in_step || mutates && !matches!(id, "edit.undo" | "edit.redo" | "edit.repeat");
         // Equations build up with the user's recognized function names.
         let functions = if id.starts_with("equation.") || id.starts_with("insert.") { self.prefs.math_functions.clone() } else { None };
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -1865,6 +2089,7 @@ impl Session {
                 crate::cmd::canvas::member_command(self, id).unwrap_or_else(|| crate::cmd::column::dispatch(self, id, mutates, run, params))
             })
         }));
+        self.in_step = in_step;
         if self.sel != sel_before || matches!(id, "edit.undo" | "edit.redo") {
             self.member = None;
         }
@@ -1872,14 +2097,17 @@ impl Session {
         // A command that changed nothing (Backspace at the start, an alignment the paragraph
         // already has) is not an edit: no undo step, the redo stack and the unsaved flag stay.
         let nothing_changed = result.as_ref().is_ok_and(|r| r.is_ok())
-            && !matches!(id, "edit.undo" | "edit.redo" | "edit.undoTo" | "edit.repeat")
+            // Comparing again makes the same document anew, still an edit to save or undo.
+            && !matches!(id, "edit.undo" | "edit.redo" | "edit.undoTo" | "edit.repeat" | "review.compare" | "review.combine")
             && !id.starts_with("file.")
             && document_id == self.document_id
             && self.sel == sel_before
             && (&self.pending, &self.pending_at) == (&waiting.0, &waiting.1)
             && before_doc.as_ref().is_some_and(|(doc, _, _, _, _, _, column, table, _)| {
                 *column == self.column && *table == self.table_selection && doc.same_content(&self.doc)
-            });
+            })
+            // A connector left stale (by a file or an older edit) is rerouted: that is a change.
+            && !(crate::cmd::connectors::reroutes_after(id) && crate::cmd::connectors::reroute(self));
         let mut result = match result {
             Ok(r) => r,
             Err(p) => {
@@ -1925,6 +2153,7 @@ impl Session {
                     self.typing_open = t;
                     self.undo_evicted = ev;
                     self.dirty = dirty;
+                    self.joinable = in_step || join && joinable;
                 }
                 // Selected ink stays selected: it was kept for the revision an edit would reach.
                 let rev = self.rev;
@@ -1963,12 +2192,23 @@ impl Session {
                 }
                 if !id.starts_with("table.select")
                     && !matches!(id, "edit.undo" | "edit.redo")
-                    && ((self.sel != sel_before && self.selected_table_cells().is_none()) || id.starts_with("caret.") || id.starts_with("select."))
+                    && ((self.sel != sel_before && self.selected_table_cells().is_none())
+                        // A caret or selection command that chose cells itself (Select All growing
+                        // from a cell, Shift+arrows across cells) keeps them.
+                        || ((id.starts_with("caret.") || id.starts_with("select.")) && same_cells(&self.table_selection, &cells_before)))
                 {
                     self.table_selection = None;
                 }
             }
             Err(e) => {
+                if let Some(language) = language {
+                    self.prefs.default_language = language;
+                }
+                if let Some((path, name, versions)) = identity {
+                    self.path = path;
+                    self.file_name = name;
+                    self.versions = versions;
+                }
                 if let Some((d, s, h, r, t, ev, c, table, _)) = before_doc {
                     self.doc = d;
                     self.sel = s;

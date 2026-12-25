@@ -69,6 +69,12 @@
 	A table's rows keep the same columns here.	Tabulas rindām šeit ir vienādas kolonnas.
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	Markdown teksts
+	Markdown Source Text	Markdown teksts
+	Markdown Source takes up to 2 MB of text	Markdown teksts var būt līdz 2 MB
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Saglabāts. Formatētajā skatā veikto labojumu dēļ Markdown tika uzrakstīts no jauna, tāpēc tā paša izkārtojums netika saglabāts.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Šajā dokumentā ir saturs, ko Markdown nevar saglabāt. Mainot tekstu šeit, tas tiek noņemts; viena atsaukšana pēc tam to atgriež.
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	AaBbCcDd
 	AaBbYyZz	AaBbYyZz

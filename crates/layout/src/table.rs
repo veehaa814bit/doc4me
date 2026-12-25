@@ -678,6 +678,8 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
         let mut row_insets = 0.0f32;
         // The row's largest top and bottom insets and its tallest cell content (see below).
         let (mut row_top, mut row_bottom, mut content) = (0.0f32, 0.0f32, 0.0f32);
+        // The largest bottom margin the row's cells ask for, without borders or cell spacing.
+        let exact_extra = row.cells.iter().map(|c| c.props.margins.unwrap_or(margins_def)[2]).fold(0.0f32, f32::max);
         let is_header = header_rows && ri == 0;
         let is_total = t.props.look.total_row && ri + 1 == nrows && nrows > 1;
         let band = banded(t, style.as_ref(), ri);
@@ -685,8 +687,8 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
             let span = cell.span();
             let x0 = colx.get(g).copied().unwrap_or(acc);
             let x1 = colx.get((g + span).min(ncols)).copied().unwrap_or(acc);
-            // Right to left: grid columns run from the right edge, and the start (left) margin
-            // is on the cell's right.
+            // Right to left: grid columns run from the right edge. The cell's margins stay on the
+            // sides they name, as in Word.
             let (x0, x1) = if rtl { ((acc - x1).max(0.0), (acc - x0).max(0.0)) } else { (x0, x1) };
             let margins = spaced(cell.props.margins.unwrap_or(margins_def), spacing);
             // The table's own inset from its edge, above the first row and below the last, and
@@ -700,7 +702,6 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
                 margins[2] + if ri + 1 == nrows { spacing + frame(tborders.bottom) } else { 0.0 },
                 margins[3],
             ];
-            let margins = if rtl { [margins[0], margins[3], margins[2], margins[1]] } else { margins };
             let cw = (x1 - x0 - margins[1] - margins[3]).max(4.0);
             let mut fill = cell.props.shading;
             let region = region_of(t, style.as_ref(), ri, g, span, ncols);
@@ -804,7 +805,7 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
                 // in Word's PDF instead of growing.
                 let snap = (ctx.counters.clone(), ctx.eq_count);
                 let len = match (row.props.height, row.props.height_rule) {
-                    (Some(h), HeightRule::Exact) if h > 0.0 => (h - insets).clamp(4.0, TURNED_LIMIT),
+                    (Some(h), HeightRule::Exact) if h > 0.0 => (h + exact_extra - insets).clamp(4.0, TURNED_LIMIT),
                     (Some(h), HeightRule::AtLeast) if h.is_finite() && h - insets >= 4.0 => {
                         let min = (h - insets).min(TURNED_LIMIT);
                         let probe = layout_box(ctx, story, &cell.blocks, &cpath, min, text, depth, None).items;
@@ -892,13 +893,15 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
         rh = rh.max(content + row_top + row_bottom);
         // Word adds the cells' top and bottom margins and border bands to an at-least row height:
         // a 30pt row with 5pt margins and 0.5pt borders is 40.5pt tall even when its text needs less.
+        // An exact height gains only the bottom margin: it runs from the top border to the bottom
+        // of the text area (a 35pt row with 4pt margins steps 39pt).
         let float_rh = match (row.props.height, row.props.height_rule) {
-            (Some(h), HeightRule::Exact) if h > 0.0 => h,
+            (Some(h), HeightRule::Exact) if h > 0.0 => h + exact_extra,
             (Some(h), _) if h > 0.0 => rh.max(h),
             _ => rh,
         };
         let rh = match (row.props.height, row.props.height_rule) {
-            (Some(h), HeightRule::Exact) if h > 0.0 => h,
+            (Some(h), HeightRule::Exact) if h > 0.0 => h + exact_extra,
             (Some(h), _) if h > 0.0 => rh.max(h + row_insets),
             _ => rh,
         };

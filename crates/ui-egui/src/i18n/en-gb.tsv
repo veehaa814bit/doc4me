@@ -61,6 +61,12 @@
 	A table's rows keep the same columns here.	A table's rows keep the same columns here.
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	Markdown Source
+	Markdown Source Text	Markdown Source Text
+	Markdown Source takes up to 2 MB of text	Markdown Source takes up to 2 MB of text
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	AaBbCcDd
 	AaBbYyZz	AaBbYyZz

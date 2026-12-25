@@ -63,6 +63,12 @@
 	A table's rows keep the same columns here.	ইয়াত তালিকাৰ শাৰীবোৰে একেই স্তম্ভ ৰাখে।
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	Markdown পাঠ
+	Markdown Source Text	Markdown পাঠ
+	Markdown Source takes up to 2 MB of text	Markdown পাঠ সৰ্বাধিক 2 MB হ’ব পাৰে
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	সংৰক্ষণ কৰা হ’ল। বিন্যাস কৰা দৃশ্যত সম্পাদনা কৰাৰ বাবে Markdown পুনৰ লিখা হ’ল, সেয়ে ইয়াৰ নিজৰ সজ্জা ৰখা নহ’ল।
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	এই নথিত এনে সমল আছে যিটো Markdown-এ ৰাখিব নোৱাৰে। ইয়াত পাঠ সলনি কৰিলে সেয়া আঁতৰি যায়; পিছত এবাৰ আনডু কৰিলে ঘূৰি আহে।
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	অআইঈ AaBb
 	AaBbYyZz	অআহক্ষ AaZz

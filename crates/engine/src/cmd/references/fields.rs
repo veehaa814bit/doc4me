@@ -248,6 +248,60 @@ pub(crate) fn output_fields_with(doc: &doc4me_doc::Document, ref_error: &str) ->
     if !refs.is_empty() {
         apply_results(out.get_or_insert_with(|| doc.clone()), refs).ok()?;
     }
+    // Page references last: they read the pages the output itself has. New numbers can move the
+    // text (`9` to `10`), so the pages are looked up again until nothing changes.
+    for _ in 0..MAX_PAGE_REF_PASSES {
+        let pages = changed(out.as_ref().unwrap_or(doc), page_ref_results(out.as_ref().unwrap_or(doc)));
+        if pages.is_empty() {
+            break;
+        }
+        apply_results(out.get_or_insert_with(|| doc.clone()), pages).ok()?;
+    }
+    out
+}
+
+/// Most times output looks up the pages its page references show.
+const MAX_PAGE_REF_PASSES: usize = 3;
+
+/// The fresh results of the body's unlocked PAGEREF fields (a table of contents' page numbers
+/// among them) in the printed layout of `doc`, as Word prints them. A reference to a bookmark that
+/// is missing or on no page, and one with `\p` ("above", "on page 3"), keep their stored result.
+fn page_ref_results(doc: &doc4me_doc::Document) -> Vec<FieldResult> {
+    let mut found = Vec::new();
+    for path in doc.para_paths(StoryRef::Body) {
+        let Some(p) = doc.para(StoryRef::Body, &path) else { continue };
+        for (k, o) in p.objects.iter().enumerate() {
+            let InlineObject::Field { instr, locked: false, .. } = o else { continue };
+            if doc4me_layout::fields::field_name(instr) != "PAGEREF" || has_switch(instr, 'p') {
+                continue;
+            }
+            let f = FieldCode::parse(instr);
+            let target = f.args.first().map(|s| s.split('\\').next().unwrap_or("").trim_matches('"')).unwrap_or("");
+            found.push((path.clone(), k, instr.clone(), target.to_string()));
+        }
+    }
+    if found.is_empty() {
+        return Vec::new();
+    }
+    let layout = doc4me_layout::layout(doc, &mut doc4me_layout::LayoutCache::new(), &Default::default());
+    let formats: Vec<_> = doc.sections().into_iter().map(|(_, sec)| sec.page_num_format).collect();
+    let mut starts: std::collections::HashMap<String, Pos> = std::collections::HashMap::new();
+    for (name, start) in doc.bookmarks() {
+        starts.entry(name).or_insert(start);
+    }
+    // One lookup per bookmark, however many entries refer to it.
+    let mut pages = std::collections::HashMap::new();
+    let mut out = Vec::new();
+    for (path, k, instr, target) in found {
+        let page = *pages.entry(target).or_insert_with_key(|target| {
+            let pos = bookmark_page_pos(doc, target, starts.get(target)?.clone());
+            page_at(&layout, &formats, &pos).map(|(_, number, format)| (number, format))
+        });
+        if let Some((number, format)) = page {
+            let format = doc4me_layout::fields::format_switch(&instr).unwrap_or(format);
+            out.push((StoryRef::Body, path, k, doc4me_layout::fields::field_number(&instr, format, number)));
+        }
+    }
     out
 }
 
@@ -326,9 +380,9 @@ pub fn update_fields_in(s: &mut Session, stories: &[StoryRef]) -> Result<(), Cmd
     let mut pages: std::collections::HashMap<String, (u32, NumFormat)> = Default::default();
     let formats = page_formats(s);
     let marks = s.doc.bookmarks();
+    let l = s.page_layout();
     for (name, pos) in marks {
         let pos = bookmark_page_pos(&s.doc, &name, pos);
-        let l = s.layout();
         let page_info = page_at(&l, &formats, &pos).map_or((1, NumFormat::Decimal), |(_, n, fmt)| (n, fmt));
         pages.entry(name).or_insert(page_info);
     }

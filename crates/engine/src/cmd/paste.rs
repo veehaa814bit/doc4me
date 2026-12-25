@@ -163,7 +163,11 @@ pub(crate) fn from_system(s: &mut Session, v: &Value) -> Option<(Fragment, Origi
     // carries them, goes first then.
     let rtf_first = rtf.is_some() && html.is_some_and(names_local_pictures);
     for use_rtf in if rtf_first { [true, false] } else { [false, true] } {
-        let doc = if use_rtf { rtf.and_then(|r| doc4me_formats::rtf::import(r.as_bytes()).ok()) } else { html.map(import_html) };
+        let doc = if use_rtf {
+            rtf.and_then(|r| doc4me_formats::rtf::import(r.as_bytes()).ok())
+        } else {
+            html.map(|h| import_html(h, text.as_deref().filter(|t| t.len() <= MAX_PASTE_BYTES)))
+        };
         if let Some(d) = doc {
             let f = adopt(s, d);
             if has_content(&f) {
@@ -232,10 +236,11 @@ fn paste_special(s: &mut Session, v: &Value) -> CmdResult {
             Some((f, _)) => f,
             None => s.clipboard.clone().ok_or_else(|| CmdError::Failed("the clipboard is empty".into()))?,
         },
-        "html" => adopt(s, import_html(&src)),
+        // Without an HTML flavour `src` is the text itself, which says nothing about its line feeds.
+        "html" => adopt(s, import_html(&src, p::str(v, "html").and(p::str(v, "text")))),
         _ => adopt(s, doc4me_formats::rtf::import(src.as_bytes()).map_err(|e| CmdError::Failed(format!("bad RTF: {e}")))?),
     };
-    insert(s, frag)?;
+    insert_spaced(s, frag)?;
     let mut r = sel_result(s)?;
     r["pastedAs"] = json!(fmt);
     Ok(r)
@@ -313,6 +318,15 @@ fn unspaced_script(c: char) -> bool {
         | 0x1000..=0x109F | 0x1780..=0x17FF // Myanmar, Khmer
         | 0x3040..=0x30FF | 0x31F0..=0x31FF | 0xFF66..=0xFF9D // Japanese kana
         | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF | 0x20000..=0x3FFFF) // Han
+}
+
+/// Does the first non-empty piece of a column block start with a letter or digit? A paste that
+/// replaces the block (deleting it first) then adds no space, as for an ordinary selection.
+pub(super) fn block_starts_with_word(s: &Session, segs: &[(Pos, Pos)]) -> bool {
+    segs.iter()
+        .map(|(a, b)| (s.doc.clamp(a), s.doc.clamp(b)))
+        .find(|(a, b)| a != b && a.story == b.story && a.path == b.path)
+        .is_some_and(|(a, b)| read_after(&s.doc, &a, Some(&b), 1).first().is_some_and(|c| c.is_alphanumeric()))
 }
 
 /// The paragraph after the one at `at` in the same container, if there is one.
@@ -660,8 +674,12 @@ const BLOCKQUOTE_INDENT: f32 = 36.0;
 /// LibreOffice (and many web pages) write a paragraph indented on both sides, not a quotation: it
 /// pastes as a Normal paragraph indented by the page's `blockquote` margins, else half an inch each
 /// side, rather than in the Quote style. Opening an .html file keeps `<blockquote>` as Quote.
-fn import_html(html: &str) -> Document {
-    let mut doc = doc4me_formats::html::import(html_fragment(html));
+///
+/// `text` is the plain text of the same copy: it tells the line breaks of the page from the line
+/// feeds of its source when the HTML came without the page's `white-space`.
+fn import_html(html: &str, text: Option<&str>) -> Document {
+    let fragment = doc4me_formats::html::keep_text_breaks(html_fragment(html), text.unwrap_or_default());
+    let mut doc = doc4me_formats::html::import(&fragment);
     let (left, right) = blockquote_margins(html);
     for b in &mut doc.body {
         each_para(std::sync::Arc::make_mut(b), 0, &mut |p| {
@@ -737,6 +755,21 @@ fn html_fragment(html: &str) -> &str {
     html.find('<').and_then(|i| html.get(i..)).unwrap_or("")
 }
 
+/// Section breaks brought in from another document keep their page, but their header and
+/// footer ids are that document's: clear them (and the different first page that went with
+/// them) so the sections link to the previous section's headers and footers, as in Word.
+pub(super) fn unlink_sections(blocks: &mut [Block]) {
+    for b in blocks {
+        each_para(b, 0, &mut |p| {
+            if let Some(sec) = p.section.as_deref_mut() {
+                sec.headers = Default::default();
+                sec.footers = Default::default();
+                sec.title_page = false;
+            }
+        });
+    }
+}
+
 /// Turn an imported document into a fragment of the session's document: bring over the media,
 /// lists and styles it refers to (renumbered so they can't collide with ours).
 fn adopt(s: &mut Session, src: Document) -> Fragment {
@@ -782,12 +815,25 @@ fn adopt(s: &mut Session, src: Document) -> Fragment {
     for b in &mut blocks {
         crate::io::fit_block_pictures(b, max_w);
     }
+    unlink_sections(&mut blocks);
+    // Tracked changes in the source (RTF) come along, after our own.
+    let base = u32::try_from(s.doc.revisions.len()).unwrap_or(u32::MAX);
+    let revisions = u32::try_from(src.revisions.len()).unwrap_or(u32::MAX);
+    s.doc.revisions.extend(src.revisions.iter().cloned());
+    let moved = |r: &mut Option<u32>| *r = r.filter(|r| *r < revisions).and_then(|r| base.checked_add(r));
     for b in &mut blocks {
         each_para(b, 0, &mut |p| {
             if let Some(n) = p.props.numbering.as_mut()
                 && n.num != 0
             {
                 n.num = num_map.get(&n.num).copied().unwrap_or(0);
+            }
+            moved(&mut p.mark.ins);
+            moved(&mut p.mark.del);
+            for run in &mut p.runs {
+                moved(&mut run.props.ins);
+                moved(&mut run.props.del);
+                bold_face_to_flag(&mut run.props);
             }
             for o in &mut p.objects {
                 if let doc4me_doc::InlineObject::Image { media: key, .. } = o
@@ -801,4 +847,39 @@ fn adopt(s: &mut Session, src: Document) -> Fragment {
     // Text box stories the imported shapes show; pasting gives each a new story of its own.
     let parts = src.parts.into_iter().filter(|(_, p)| p.kind == doc4me_doc::PartKind::TextBox).collect();
     Fragment { blocks, parts, radio_source: Some(0), ..Default::default() }
+}
+
+/// Another program's bold face named as a font ("Arial-BoldMT", "LiberationSans-BoldItalic")
+/// becomes the face's family with the bold (and italic) flags, so the Bold button turns it off
+///. Only when the family has a lighter regular face and with those flags draws
+/// in the very face the name picked.
+fn bold_face_to_flag(c: &mut CharProps) {
+    const BOLD: [&str; 3] = ["-boldmt", "-bold", " bold"];
+    const BOLD_ITALIC: [&str; 7] = ["-bolditalicmt", "-bolditalic", "-boldobliquemt", "-boldoblique", "-boldit", " bold italic", " bold oblique"];
+    let Some(font) = c.font.as_deref() else { return };
+    let lower = font.to_ascii_lowercase();
+    let italic = BOLD_ITALIC.iter().any(|suffix| lower.ends_with(suffix));
+    if !italic && !BOLD.iter().any(|suffix| lower.ends_with(suffix)) {
+        return;
+    }
+    let named = doc4me_fonts::word::resolve(font, false, false);
+    if named.substituted || named.face.weight < 600.0 {
+        return;
+    }
+    let family = named.face.family.to_string();
+    // The face Bold off would draw in (#10993; the italic one for a bold italic name).
+    let unbolded = doc4me_fonts::word::resolve(&family, false, italic).face;
+    if unbolded.weight >= 600.0 {
+        return;
+    }
+    let with_flags = doc4me_fonts::word::resolve(&family, true, italic).face;
+    if with_flags.id() == named.face.id() {
+        c.font = Some(family);
+        c.bold = Some(true);
+        c.bold_cs = Some(true);
+        if italic {
+            c.italic = Some(true);
+            c.italic_cs = Some(true);
+        }
+    }
 }

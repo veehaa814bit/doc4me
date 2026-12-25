@@ -67,6 +67,12 @@
 	A table's rows keep the same columns here.	Safu mlalo za jedwali zinabaki na safu wima zilezile hapa.
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	Maandishi Markdown
+	Markdown Source Text	Maandishi Markdown
+	Markdown Source takes up to 2 MB of text	Maandishi ya Markdown yanaweza kuwa hadi 2 MB
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Imehifadhiwa. Kwa sababu ya mabadiliko katika mwonekano wenye umbizo, Markdown iliandikwa upya, kwa hiyo mpangilio wake haukuhifadhiwa.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Hati hii ina maudhui ambayo Markdown haiwezi kuhifadhi. Kubadilisha maandishi hapa huyaondoa; kutendua mara moja baadaye huyarudisha.
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	AaBbCcDd
 	AaBbYyZz	AaBbYyZz

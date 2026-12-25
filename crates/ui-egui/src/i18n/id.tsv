@@ -68,6 +68,12 @@
 	A table's rows keep the same columns here.	Baris tabel tetap memiliki kolom yang sama di sini.
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	Teks Markdown
+	Markdown Source Text	Teks Markdown
+	Markdown Source takes up to 2 MB of text	Teks Markdown maksimal 2 MB
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Disimpan. Karena pengeditan di tampilan berformat, Markdown ditulis ulang sehingga tata letaknya sendiri tidak dipertahankan.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Dokumen ini memiliki konten yang tidak dapat disimpan Markdown. Mengubah teks di sini akan menghapusnya; satu kali Urungkan setelahnya akan mengembalikannya.
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	AaBbCcDd
 	AaBbYyZz	AaBbYyZz

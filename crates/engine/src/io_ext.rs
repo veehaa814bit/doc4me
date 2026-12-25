@@ -31,7 +31,13 @@ pub fn save(ext: &str, doc: &Document, opts: &crate::io::ExportOptions) -> Optio
         "png" => Some(render_png(doc, 0, 2.0, opts)),
         "jpg" | "jpeg" => Some(render_jpeg(doc, 0, 2.0, JPEG_QUALITY, opts)),
         "pdf" => {
-            let pdf = doc4me_pdf::PdfOptions { include_markup: opts.markup, comments: opts.markup && opts.comments, ..Default::default() };
+            let pdf = doc4me_pdf::PdfOptions {
+                include_markup: opts.markup,
+                comments: opts.markup && opts.comments,
+                revisions: opts.revisions.clone(),
+                numeral: opts.numeral,
+                ..Default::default()
+            };
             let out = crate::cmd::references::output_fields(doc);
             Some(doc4me_pdf::export(out.as_ref().unwrap_or(doc), &pdf).map_err(|e| e.to_string()))
         }
@@ -57,10 +63,25 @@ pub fn render_jpeg(doc: &Document, page: usize, scale: f32, quality: u8, opts: &
 fn render(doc: &Document, page: usize, scale: f32, opts: &crate::io::ExportOptions) -> Result<doc4me_render::Rendered, String> {
     let out = crate::cmd::references::output_fields(doc);
     let doc = out.as_ref().unwrap_or(doc);
-    let lo = doc4me_layout::LayoutOptions { comment_balloons: opts.markup && opts.comments, ..Default::default() };
+    let lo = doc4me_layout::LayoutOptions {
+        comment_balloons: opts.markup && opts.comments,
+        hide_marked: opts.revisions.hidden_deletions(),
+        numeral: opts.numeral,
+        ..Default::default()
+    };
     let l = doc4me_layout::layout(doc, &mut doc4me_layout::LayoutCache::new(), &lo);
     let p = l.pages.get(page).ok_or_else(|| format!("no page {}", page + 1))?;
-    Ok(doc4me_render::render_page(doc, p, scale, &Default::default()))
+    Ok(doc4me_render::render_page(doc, p, scale, &page_image_options(opts)))
+}
+
+/// How a page image is drawn: as the printed page, with headers and footers at full strength
+/// (dimming them is the on-screen cue while the body is edited) and tracked changes marked as
+/// Track Changes Options mark them.
+pub fn page_image_options(opts: &crate::io::ExportOptions) -> doc4me_render::RenderOptions {
+    let mut ro = doc4me_render::RenderOptions::default();
+    ro.display.dim_header = false;
+    ro.display.revisions = opts.revisions.clone();
+    ro
 }
 
 /// The encoders return nothing when they fail (logged).

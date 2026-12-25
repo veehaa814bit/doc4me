@@ -234,6 +234,29 @@ fn label_at(s: &Session, i: usize) -> String {
     s.doc.numbering.level(n.num, n.level).map(|l| l.text.clone()).unwrap_or_default()
 }
 
+/// A heading numbered only through its style's linked Multilevel List keeps "---" and "+--+--+"
+/// as text on Enter, as a paragraph numbered directly does: no border, no table, and at the top
+/// of the document the heading keeps its number.
+#[test]
+fn border_and_table_lines_stay_text_in_a_style_numbered_heading() {
+    for (above, keys) in [("", "---"), ("Above\n", "---"), ("", "+--+--+"), ("Above\n", "+--+--+")] {
+        let mut s = s();
+        typ(&mut s, &format!("{above}{keys}"));
+        run(&mut s, "para.heading1", json!({}));
+        run(&mut s, "list.multilevelPreset", json!({"preset": "headings"}));
+        let at = Pos::body(s.doc.body.len() - 1, 0);
+        assert_eq!(s.doc.para_at(&at).unwrap().props.numbering, None, "numbered through the style, not directly");
+        typ(&mut s, "\nText");
+        assert_eq!(s.doc.plain_text(StoryRef::Body), format!("{above}{keys}\nText"), "{above:?}{keys}");
+        assert!(s.doc.body.iter().all(|b| b.as_para().is_some_and(|p| p.props.borders.is_none())), "{above:?}{keys}");
+        let mut want = vec![num(Some("1"), "Heading1"), num(None, "Normal")];
+        if !above.is_empty() {
+            want.insert(0, num(None, "Normal"));
+        }
+        assert_eq!(numbers(&mut s), want, "{above:?}{keys}");
+    }
+}
+
 /// #3352: typing the trigger at the start of an already-written paragraph (not only a fresh,
 /// empty one) still turns it into a list item, keeping the rest of the paragraph's text — as in
 /// Word, confirmed in Word for Windows 2026-10-21.
@@ -650,6 +673,37 @@ fn links(s: &Session) -> Vec<(String, bool)> {
         .collect()
 }
 
+/// Plain text pasted inside a hyperlink follows that link in the current paragraph, but a
+/// pasted paragraph break, like Enter, ends the link for the newly inserted text.
+#[test]
+fn plain_text_paste_does_not_extend_hyperlink_across_paragraphs() {
+    for (command, params) in [
+        ("edit.pasteText", json!({"text": "X\nY\nZ"})),
+        ("edit.pasteSpecial", json!({"as": "text", "text": "X\nY\nZ"})),
+        ("edit.paste", json!({"text": "X\nY\nZ"})),
+    ] {
+        let mut s = Session::new(doc4me_doc::Document::from_text("site tail\nfollowing"));
+        run(&mut s, "select.range", json!({"anchor": Pos::body(0, 0), "focus": Pos::body(0, 4)}));
+        run(&mut s, "format.bold", json!({"value": true}));
+        run(&mut s, "insert.link", json!({"url": "https://example.org/"}));
+        run(&mut s, "caret.set", json!({"pos": Pos::body(0, 2)}));
+        let before = s.doc.clone();
+        run(&mut s, command, params);
+        assert_eq!(s.doc.plain_text(StoryRef::Body), "siX\nY\nZte tail\nfollowing", "{command}");
+        assert_eq!(links(&s), [("siX".into(), false), (String::new(), false), ("te".into(), false), (String::new(), false)], "{command}");
+        // Destination character formatting survives the break even though the hyperlink does not.
+        for block in [1, 2] {
+            let p = s.doc.para_at(&Pos::body(block, 0)).unwrap();
+            assert_eq!(p.props_of_char(0).bold, Some(true));
+            assert_ne!(p.props_of_char(0).style.as_deref(), Some("Hyperlink"));
+        }
+        assert_eq!(s.sel.focus, Pos::body(2, 1));
+        run(&mut s, "edit.undo", json!({}));
+        assert_eq!(s.doc, before);
+        assert_eq!(s.sel.focus, Pos::body(0, 2));
+    }
+}
+
 #[test]
 fn a_link_on_a_selection_shows_the_text_to_display() {
     // Ctrl+K on selected text with a new Text to display: the selection is retyped with it and
@@ -669,6 +723,31 @@ fn a_link_on_a_selection_shows_the_text_to_display() {
     run(&mut s, "select.text", json!({"text": "now"}));
     run(&mut s, "insert.link", json!({"url": "https://example.org/", "text": "two\nlines"}));
     assert_eq!(texts(&s), ["go see oven! now"]);
+}
+
+#[test]
+fn a_new_selection_drops_the_formatting_left_after_a_link() {
+    // A link leaves plain formatting for what is typed after it. A selection made next doesn't
+    // take it: retyping that selection keeps its own formatting.
+    let bold_run = |s: &Session, text: &str| {
+        let p = s.doc.body.iter().find_map(|b| b.as_para()).unwrap();
+        p.run_ranges().any(|(r, c)| &p.text[r] == text && c.bold == Some(true))
+    };
+    let mut s = typed("kiln");
+    run(&mut s, "select.text", json!({"text": "kiln"}));
+    run(&mut s, "format.bold", json!({}));
+    run(&mut s, "insert.link", json!({"url": "https://example.org/", "text": "Oven"}));
+    run(&mut s, "select.all", json!({}));
+    run(&mut s, "insert.link", json!({"url": "https://example.org/", "text": "Stove"}));
+    assert!(bold_run(&s, "Stove"), "select.all");
+    run(&mut s, "select.word", json!({}));
+    run(&mut s, "insert.link", json!({"url": "https://example.org/", "text": "Range"}));
+    assert!(bold_run(&s, "Range"), "select.word");
+    let anchor = serde_json::to_value(s.doc.start_of(s.sel.focus.story)).unwrap();
+    let focus = serde_json::to_value(s.sel.focus.clone()).unwrap();
+    run(&mut s, "select.range", json!({"anchor": anchor, "focus": focus}));
+    run(&mut s, "insert.link", json!({"url": "https://example.org/", "text": "Hob"}));
+    assert!(bold_run(&s, "Hob"), "select.range");
 }
 
 #[test]
@@ -1031,6 +1110,34 @@ fn arabic_backspace_uses_stored_mark_order_but_delete_keeps_the_cluster() {
         let s = typed(&format!("a{cluster}\u{8}"));
         assert_eq!(paras(&s)[0].0, "a", "unchanged grapheme {cluster}");
     }
+}
+
+#[test]
+fn down_and_up_from_a_line_start_beside_a_table_go_into_it() {
+    let mut s = typed("Intro line\n");
+    run(&mut s, "insert.table", json!({"rows": 2, "cols": 2}));
+    let (table, _, _) = s.sel.focus.path.cell().unwrap();
+    typ(&mut s, "a");
+    let cell = |r: u32, c: u32| {
+        let mut p = table.0.clone();
+        p.extend([r, c, 0]);
+        doc4me_doc::Path(p)
+    };
+    // From the start of the line above, left of the cells' text: the first cell, then the one
+    // below, not the paragraph after the table.
+    run(&mut s, "caret.docStart", json!({}));
+    run(&mut s, "caret.down", json!({}));
+    assert_eq!(s.sel.focus.path, cell(0, 0));
+    run(&mut s, "caret.down", json!({}));
+    assert_eq!(s.sel.focus.path, cell(1, 0), "then the cell below");
+    // Up from the start of the paragraph after it: the last row's first cell.
+    run(&mut s, "caret.docEnd", json!({}));
+    run(&mut s, "caret.up", json!({}));
+    assert_eq!(s.sel.focus.path, cell(1, 0));
+    // Shift+Down from the line above takes the first row, not the whole table.
+    run(&mut s, "caret.docStart", json!({}));
+    run(&mut s, "caret.down", json!({"extend": true}));
+    assert_eq!(s.sel.focus.path, cell(0, 1));
 }
 
 /// Left or Right as the canvas sends it: while an equation is edited the arrows move inside it
@@ -1403,6 +1510,82 @@ fn tracked_replacement_preserves_partial_selection_formatting() {
     }
 }
 
+#[test]
+fn plain_text_paste_keeps_an_empty_paragraph_in_a_list() {
+    // Issue #422: the pasted paragraph separators went through Enter, which ends the list on an
+    // empty item, so `A\n\nB` lost its empty paragraph.
+    // Paste of plain text from another program goes the same way.
+    for (id, v) in [
+        ("edit.pasteText", json!({"text": "A\n\nB"})),
+        ("edit.pasteSpecial", json!({"as": "text", "text": "A\n\nB"})),
+        ("edit.paste", json!({"text": "A\n\nB"})),
+    ] {
+        let mut s = s();
+        run(&mut s, "para.bullets", json!({}));
+        run(&mut s, id, v);
+        assert_eq!(paras(&s), vec![para("A", Some(0)), para("", Some(0)), para("B", Some(0))], "{id}");
+    }
+    // Enter twice still ends the list.
+    let mut s = s();
+    run(&mut s, "para.bullets", json!({}));
+    typ(&mut s, "A\n\nB");
+    assert_eq!(paras(&s), vec![para("A", Some(0)), para("B", None)]);
+}
+
+/// Each body paragraph's text and paragraph formatting.
+fn para_formats(s: &Session) -> Vec<(String, doc4me_doc::props::ParaProps)> {
+    s.doc.body.iter().filter_map(|b| b.as_para()).map(|p| (p.text.clone(), p.props.clone())).collect()
+}
+
+/// Plain text from another program pastes as Keep Text Only does, as in Word: every pasted line
+/// becomes a paragraph formatted like the paragraph it lands in. Paste gave the lines after the
+/// first default formatting, and the text after the caret went with the last line, so a
+/// right-to-left paragraph came out left-to-right from its second line on.
+#[test]
+fn plain_text_paste_gives_every_line_the_formatting_of_its_paragraph() {
+    let mut s = s();
+    run(&mut s, "text.insert", json!({"text": "بداية نهاية", "raw": true}));
+    run(&mut s, "para.rtl", json!({}));
+    run(&mut s, "para.indents", json!({"left": 18, "right": 36}));
+    run(&mut s, "para.spacing", json!({"after": 12}));
+    let before = para_formats(&s);
+    let [(_, props)] = &before[..] else { panic!("{before:?}") };
+    assert_eq!(props.bidi, Some(true));
+    let off = "بداية ".len();
+    for id in ["edit.paste", "edit.pasteText"] {
+        run(&mut s, "caret.set", json!({"pos": {"block": 0, "off": off}}));
+        run(&mut s, id, json!({"text": "سطر أول\r\nسطر ثان\r\nسطر ثالث"}));
+        let want: Vec<(String, _)> = ["بداية سطر أول", "سطر ثان", "سطر ثالثنهاية"].iter().map(|t| (t.to_string(), props.clone())).collect();
+        assert_eq!(para_formats(&s), want, "{id}");
+        // One undo step takes the whole paste out again.
+        run(&mut s, "edit.undo", json!({}));
+        assert_eq!(para_formats(&s), before, "{id}");
+    }
+}
+
+/// Empty lines in pasted plain text come through as empty paragraphs, formatted like the rest,
+/// and so does a line break at the end of the text. The text takes the formatting before the
+/// caret.
+#[test]
+fn plain_text_paste_keeps_empty_lines_as_paragraphs() {
+    let mut s = s();
+    run(&mut s, "text.insert", json!({"text": "Lead ", "raw": true}));
+    run(&mut s, "select.all", json!({}));
+    run(&mut s, "format.bold", json!({}));
+    run(&mut s, "caret.docEnd", json!({}));
+    run(&mut s, "para.alignCenter", json!({}));
+    run(&mut s, "para.spacing", json!({"before": 6, "after": 18}));
+    let props = para_formats(&s)[0].1.clone();
+    run(&mut s, "edit.paste", json!({"text": "Alpha one.\n\nAlpha two.\n\n\nAlpha three.\n"}));
+    let got = para_formats(&s);
+    let texts: Vec<&str> = got.iter().map(|(t, _)| t.as_str()).collect();
+    assert_eq!(texts, ["Lead Alpha one.", "", "Alpha two.", "", "", "Alpha three.", ""]);
+    assert!(got.iter().all(|(_, p)| *p == props), "{got:?}");
+    assert_eq!(s.sel.focus, Pos::body(6, 0), "the caret ends after the pasted text");
+    let bold = s.doc.body.iter().filter_map(|b| b.as_para()).all(|p| p.runs.iter().all(|r| r.props.bold == Some(true)));
+    assert!(bold, "the pasted text takes the bold before the caret");
+}
+
 /// Select All then Delete or Backspace empties the document, tables included (Word, #1198):
 /// whether the text starts with a table or with a paragraph.
 #[test]
@@ -1527,6 +1710,23 @@ fn restoring_a_lowercase_i_preserves_the_deleted_separators_formatting_for_typin
     assert!(!bold_at(&s, 4), "the deleted separator was plain");
 }
 
+#[test]
+fn restoring_a_lowercase_i_keeps_its_hyperlink() {
+    let mut s = typed("so ");
+    run(&mut s, "insert.link", json!({"url": "https://example.org/", "text": "ab"}));
+    run(&mut s, "caret.set", json!({"pos": {"block": 0, "off": 4}}));
+    typ(&mut s, " i ");
+    assert_eq!(s.doc.plain_text(StoryRef::Body), "So a I b");
+    assert_eq!(links(&s), [("a I b".into(), false)]);
+
+    typ(&mut s, "\u{8}");
+    assert_eq!(s.doc.plain_text(StoryRef::Body), "So a ib");
+    assert_eq!(links(&s), [("a ib".into(), false)]);
+    typ(&mut s, "x");
+    assert_eq!(s.doc.plain_text(StoryRef::Body), "So a ixb");
+    assert_eq!(links(&s), [("a ib".into(), false)], "the next letter uses the unlinked separator formatting");
+}
+
 /// Each body paragraph's laid-out number (`None`: none) and its style.
 fn numbers(s: &mut Session) -> Vec<(Option<String>, String)> {
     let l = s.layout();
@@ -1643,6 +1843,23 @@ fn delete_or_backspace_with_the_table_and_the_paragraph_after_selected_removes_t
         run(&mut s, key, json!({}));
         assert_eq!(tables(&s), 0, "{key}: {:?}", table_cells(&s));
         assert_eq!(texts(&s), ["before", ""], "{key}");
+    }
+}
+
+#[test]
+fn delete_or_backspace_with_the_paragraph_before_and_the_table_selected_removes_the_table() {
+    for key in ["text.delete", "text.backspace"] {
+        // From the start of "before" down into the last row: the rows are taken whole.
+        let mut s = table_between(0, 0);
+        run(&mut s, "caret.docStart", json!({}));
+        for _ in 0..3 {
+            run(&mut s, "caret.down", json!({"extend": true}));
+        }
+        assert_eq!(s.sel.focus.path.cell().map(|(_, r, _)| r), Some(2), "{key}: the selection reaches the last row");
+        run(&mut s, key, json!({}));
+        assert_eq!(tables(&s), 0, "{key}: {:?}", table_cells(&s));
+        assert_eq!(texts(&s), ["after"], "{key}");
+        assert_eq!(s.sel.focus, Pos { story: StoryRef::Body, path: doc4me_doc::Path::top(0), off: 0 }, "{key}");
     }
 }
 
@@ -2000,6 +2217,57 @@ fn backspace_cannot_join_into_locked_content_control() {
     assert_eq!(s.doc, before);
 }
 
+/// Type into a new equation one key at a time, as the keyboard does inside an equation; returns
+/// its linear and LaTeX forms.
+fn typed_equation(keys: &str, latex_input: bool) -> (String, String) {
+    let mut s = s();
+    run(&mut s, "insert.equation", json!({}));
+    if latex_input {
+        run(&mut s, "equation.inputFormat", json!({"format": "latex"}));
+    }
+    for c in keys.chars() {
+        run(&mut s, "equation.type", json!({"text": c.to_string()}));
+    }
+    let got = s.run("equation.get", &json!({})).unwrap();
+    (got["linear"].as_str().unwrap_or_default().to_string(), got["latex"].as_str().unwrap_or_default().to_string())
+}
+
+/// #4255: a `\name` becomes its symbol as soon as a character that can't continue it follows, as
+/// in Word; a letter or digit keeps it open. Left as `\sqrt` it stayed literal text inside the
+/// fraction, and the backslash stopped the next build-up altogether. A space that finishes a name
+/// only replaces it, so the radicand is typed after `√` instead of next to an empty radical.
+#[test]
+fn equation_names_finish_where_a_name_cannot_continue() {
+    // The report's equations: the fraction holds a radical, not the text `\sqrt(13)`.
+    for (keys, linear, latex) in
+        [("a=64\\sqrt(13)/13 ", "a=(64√13)/13", "a=\\frac{64\\sqrt{13}}{13}"), ("b=16\\sqrt(13)/13 ", "b=(16√13)/13", "b=\\frac{16\\sqrt{13}}{13}")]
+    {
+        assert_eq!(typed_equation(keys, false), (linear.to_string(), latex.to_string()), "{keys}");
+    }
+    // `\sqrt` then Space: √ to type after, not an empty radical with the radicand beside it.
+    for keys in ["\\sqrt x ", "\\sqrt (x) "] {
+        assert_eq!(typed_equation(keys, false), ("√x".to_string(), "\\sqrt{x}".to_string()), "{keys}");
+    }
+    assert_eq!(typed_equation("\\alpha+\\beta ", false).0, "α+β");
+    assert_eq!(typed_equation("\\alpha+", false).0, "α+");
+    assert_eq!(typed_equation("\\alpha ", false).0, "α");
+    // A name that is the start of a longer one waits for the next character: `\in` then `t` is
+    // `\int`, and `\in` then `fty` is `\infty`.
+    for (keys, linear) in [("\\in ", "∈"), ("\\in+", "∈+"), ("\\int ", "∫"), ("\\int+", "∫+"), ("\\infty ", "∞"), ("\\le+\\leq ", "≤+≤")]
+    {
+        assert_eq!(typed_equation(keys, false).0, linear, "{keys}");
+    }
+    // A name that isn't in the list stays as typed.
+    assert_eq!(typed_equation("\\alp+", false).0, "\\alp+");
+    // The backslash of the next name finishes the one before.
+    assert_eq!(typed_equation("\\alpha\\beta ", false).0, "αβ");
+    // A name followed by a letter or digit is still being typed.
+    assert_eq!(typed_equation("\\alphax", false).0, "\\alphax");
+    assert_eq!(typed_equation("\\alpha1", false).0, "\\alpha1");
+    // LaTeX input keeps its control words for its own parser.
+    assert_eq!(typed_equation("\\sqrt{2} ", true).0, "√2");
+}
+
 // #3693 is an additional editing shortcut, not a claim of Word's default key behaviour.
 
 // English spelling from SCOWL 2026 (CP2): each English reads its own SCOWL dictionary, with
@@ -2095,6 +2363,37 @@ fn changing_a_list_level_drops_a_direct_indent() {
     let before = label_and_text_x(&mut s);
     run(&mut s, "para.indents", json!({"left": 120.0, "firstLine": -6.0}));
     assert_ne!(label_and_text_x(&mut s), before, "the drag moves the item");
+}
+
+/// #6074, Word for Windows (build 16.0.20527): `a^b^c` + Space typed key by key, as the canvas
+/// sends each key to `equation.type` while an equation is edited, builds a^(b^c).
+#[test]
+fn stacked_scripts_typed_key_by_key_nest_to_the_right() {
+    use doc4me_doc::InlineObject;
+    use doc4me_doc::math::{MNode, ScriptKind, parse_linear};
+    let mut s = s();
+    run(&mut s, "insert.equation", json!({}));
+    for c in "a^b^c ".chars() {
+        run(&mut s, "equation.type", json!({"text": c.to_string()}));
+    }
+    let at = s.math.as_ref().expect("still editing the equation").at.clone();
+    let nodes = match s.doc.para_at(&at).and_then(|p| p.object_at(at.off)) {
+        Some(InlineObject::Equation { math, linear, .. }) => {
+            if math.nodes.is_empty() && !math.linear {
+                parse_linear(linear)
+            } else {
+                math.nodes.clone()
+            }
+        }
+        other => panic!("no equation at the caret: {other:?}"),
+    };
+    let [MNode::Script { kind: ScriptKind::Sup, base, sup, .. }] = &nodes[..] else { panic!("{nodes:#?}") };
+    assert!(matches!(base.as_slice(), [MNode::Run(r)] if r.text == "a"), "{nodes:#?}");
+    assert!(
+        matches!(sup.as_slice(), [MNode::Script { kind: ScriptKind::Sup, base, sup, .. }]
+            if matches!(base.as_slice(), [MNode::Run(r)] if r.text == "b") && matches!(sup.as_slice(), [MNode::Run(r)] if r.text == "c")),
+        "{nodes:#?}"
+    );
 }
 
 #[test]
@@ -2231,6 +2530,74 @@ fn arrow_keys_navigate_vertical_text() {
 }
 
 #[test]
+fn pasting_words_right_after_punctuation_adds_the_missing_space() {
+    // Issue #6931: "word3." + paste "word4" gave "word3.word4".
+    let after = |before: &str, id: &str, v: serde_json::Value| {
+        let mut s = s();
+        run(&mut s, "text.insert", json!({"text": before, "raw": true}));
+        run(&mut s, id, v);
+        s.doc.plain_text(StoryRef::Body)
+    };
+    for (id, v) in [
+        ("edit.paste", json!({"text": "word4"})),
+        ("edit.paste", json!({"html": "<p><b>word4</b></p>"})),
+        ("edit.pasteText", json!({"text": "word4"})),
+        ("edit.pasteMerge", json!({"html": "<p><i>word4</i></p>"})),
+        ("edit.pasteSpecial", json!({"as": "text", "text": "word4"})),
+        ("edit.pasteSpecial", json!({"as": "html", "html": "<p>word4</p>"})),
+    ] {
+        assert_eq!(after("word1 word2 word3.", id, v.clone()), "word1 word2 word3. word4", "{id} {v}");
+    }
+    // No space where one would change what the text means.
+    for (before, pasted) in [
+        ("word3. ", "word4"),
+        ("word", "s"),
+        ("3.", "14"),
+        ("(", "word4"),
+        ("...", "word4"),
+        ("word3.", " word4"),
+        ("word3,", "word4"),
+        ("word3;", "word4"),
+        ("word3:", "word4"),
+    ] {
+        assert_eq!(after(before, "edit.paste", json!({"text": pasted})), format!("{before}{pasted}"));
+    }
+    // Inside a word.
+    let mut s = s();
+    run(&mut s, "text.insert", json!({"text": "a.b", "raw": true}));
+    run(&mut s, "caret.set", json!({"pos": {"block": 0, "off": 2}}));
+    run(&mut s, "edit.paste", json!({"text": "x"}));
+    assert_eq!(s.doc.plain_text(StoryRef::Body), "a.xb");
+}
+
+#[test]
+fn the_other_paste_commands_add_the_missing_space_too() {
+    let mut s = s();
+    run(&mut s, "document.setText", json!({"text": "alpha beta word3."}));
+    for (a, b) in [(0, 5), (6, 10)] {
+        run(&mut s, "select.range", json!({"anchor": {"block": 0, "off": a}, "focus": {"block": 0, "off": b}}));
+        run(&mut s, "edit.copy", json!({}));
+    }
+    let base = s.doc.plain_text(StoryRef::Body);
+    let pasted = |s: &mut Session, id: &str, v: serde_json::Value| {
+        run(s, "caret.docEnd", json!({}));
+        run(s, id, v);
+        let t = s.doc.plain_text(StoryRef::Body);
+        run(s, "edit.undo", json!({}));
+        t.strip_prefix(&base).map(str::to_string)
+    };
+    for (id, v) in [
+        ("edit.pasteNestedTable", json!({"html": "<p>word4</p>"})),
+        ("edit.pasteSpecial", json!({"as": "rtf", "rtf": r"{\rtf1\ansi word4}"})),
+        ("edit.pasteClipboardItem", json!({"index": 0})),
+    ] {
+        assert!(pasted(&mut s, id, v.clone()).is_some_and(|t| t.starts_with(' ') && !t.starts_with("  ")), "{id} {v}");
+    }
+    // Paste All: one space before the first item only; the items follow each other as copied.
+    assert_eq!(pasted(&mut s, "edit.pasteAllClipboard", json!({})).as_deref(), Some(" alphabeta"));
+}
+
+#[test]
 fn a_pasted_fragment_is_judged_by_its_first_visible_character() {
     // Copied text that starts with a tracked deletion (`1`) reads from `two`: it gets the space.
     let mut s = s();
@@ -2244,6 +2611,24 @@ fn a_pasted_fragment_is_judged_by_its_first_visible_character() {
     run(&mut s, "edit.paste", json!({}));
     run(&mut s, "review.acceptAll", json!({}));
     assert_eq!(s.doc.plain_text(StoryRef::Body), "two End. two");
+}
+
+#[test]
+fn replacing_a_column_selection_with_a_word_adds_no_space() {
+    // Review of #6931: Alt+drag over `com` in two lines, paste `org`.
+    let mut s = s();
+    run(&mut s, "document.setText", json!({"text": "www.example.com\nwww.example.com"}));
+    run(&mut s, "select.column", json!({"anchor": {"block": 0, "off": 12}, "focus": {"block": 1, "off": 15}}));
+    assert!(s.column_segments().is_some());
+    run(&mut s, "edit.paste", json!({"text": "org"}));
+    let text = s.doc.plain_text(StoryRef::Body);
+    assert!(text.starts_with("www.example.org"), "{text:?}");
+    assert!(!text.contains(". org"), "{text:?}");
+    // A block that starts with a space still gets the space.
+    run(&mut s, "document.setText", json!({"text": "Hello. x\nHello. y"}));
+    run(&mut s, "select.column", json!({"anchor": {"block": 0, "off": 6}, "focus": {"block": 1, "off": 8}}));
+    run(&mut s, "edit.paste", json!({"text": "word"}));
+    assert!(s.doc.plain_text(StoryRef::Body).starts_with("Hello. word"));
 }
 
 #[test]
@@ -2343,6 +2728,40 @@ fn a_page_break_gets_a_paragraph_of_its_own() {
     run(&mut s, "text.pageBreak", json!({}));
     run(&mut s, "edit.undo", json!({}));
     assert_eq!(texts(&s), ["onetwo"]);
+}
+
+/// A break in a table cell starts no page, and a one-line control refuses a paragraph mark: the
+/// break stays inside the paragraph. A selection over the control's edge counts from its start,
+/// whichever way it was made.
+#[test]
+fn a_page_break_stays_in_a_table_cell_and_a_one_line_control() {
+    let brk = doc4me_doc::para::PAGE_BREAK;
+    let mut s = Session::new(doc4me_doc::Document::new());
+    run(&mut s, "insert.table", json!({"rows": 1, "cols": 1}));
+    typ(&mut s, "a");
+    run(&mut s, "text.pageBreak", json!({}));
+    assert_eq!(s.doc.para_at(&s.sel.focus).map(|p| p.text.clone()), Some(format!("a{brk}")));
+    let mut s = Session::new(doc4me_doc::Document::new());
+    run(&mut s, "developer.plainText", json!({}));
+    typ(&mut s, "a");
+    run(&mut s, "text.pageBreak", json!({}));
+    let obj = doc4me_doc::para::OBJ;
+    assert_eq!(texts(&s), [format!("{obj}a{brk}{obj}")]);
+    let w = obj.len_utf8();
+    let (inside, after) = (1 + w + 1, 1 + 2 * w + 2);
+    for (a, b, expect) in [(0, inside, vec![brk.to_string(), format!("{obj}b{obj}y")]), (inside, after, vec![format!("x{obj}a{brk}{obj}y")])] {
+        for (anchor, focus) in [(a, b), (b, a)] {
+            let mut s = Session::new(doc4me_doc::Document::new());
+            typ(&mut s, "x");
+            run(&mut s, "developer.plainText", json!({}));
+            typ(&mut s, "ab");
+            run(&mut s, "caret.docEnd", json!({}));
+            typ(&mut s, "y");
+            s.sel = crate::Selection { anchor: Pos::body(0, anchor), focus: Pos::body(0, focus) };
+            run(&mut s, "text.pageBreak", json!({}));
+            assert_eq!(texts(&s), expect, "{anchor}..{focus}");
+        }
+    }
 }
 
 /// A selection is replaced by the break from its start: selecting a paragraph's first word leaves

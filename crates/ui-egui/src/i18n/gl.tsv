@@ -68,6 +68,12 @@
 	A table's rows keep the same columns here.	Aquí as filas dunha táboa manteñen as mesmas columnas.
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	Texto Markdown
+	Markdown Source Text	Texto Markdown
+	Markdown Source takes up to 2 MB of text	O texto Markdown admite ata 2 MB
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Gardado. Polas edicións na vista con formato volveuse escribir o Markdown, así que non se conservou a súa propia disposición.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Este documento ten contido que Markdown non pode gardar. Se cambia o texto aquí, elimínase; desfacer unha vez despois recupérao.
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	AaBbCcDd
 	AaBbYyZz	AaBbYyZz ÑñÁá

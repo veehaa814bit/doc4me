@@ -63,6 +63,12 @@
 	A table's rows keep the same columns here.	ഒരു പട്ടികയുടെ വരികൾ ഇവിടെ ഒരേ നിരകൾ നിലനിർത്തുന്നു.
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	Markdown ടെക്സ്റ്റ്
+	Markdown Source Text	Markdown ടെക്സ്റ്റ്
+	Markdown Source takes up to 2 MB of text	Markdown ടെക്സ്റ്റ് പരമാവധി 2 MB ആകാം
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	സംരക്ഷിച്ചു. ഫോർമാറ്റ് ചെയ്ത കാഴ്ചയിലെ മാറ്റങ്ങൾ കാരണം Markdown വീണ്ടും എഴുതി, അതിനാൽ അതിന്റെ സ്വന്തം ക്രമീകരണം നിലനിർത്തിയില്ല.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	ഈ പ്രമാണത്തിൽ Markdown-ന് സൂക്ഷിക്കാനാവാത്ത ഉള്ളടക്കമുണ്ട്. ഇവിടെ ടെക്സ്റ്റ് മാറ്റിയാൽ അത് നീക്കപ്പെടും; പിന്നീട് ഒരു തവണ പഴയപടിയാക്കിയാൽ അത് തിരികെ വരും.
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	അആഇഈ AaBb
 	AaBbYyZz	അആഹള AaZz

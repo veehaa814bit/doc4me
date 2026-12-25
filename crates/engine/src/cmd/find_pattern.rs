@@ -257,7 +257,7 @@ pub fn compile(query: &str, o: &Opts) -> Result<Compiled, String> {
         return Err(format!("the Find what text is longer than {MAX_PATTERN} characters"));
     }
     let (pat, spans) = if o.regex {
-        (query.to_string(), false)
+        (query.to_string(), true)
     } else if o.literal {
         (escape(query), false)
     } else if o.wildcards {

@@ -63,6 +63,12 @@
 	A table's rows keep the same columns here.	यहाँ तालिका की पंक्तियाँ समान स्तंभ रखती हैं।
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	Markdown पाठ
+	Markdown Source Text	Markdown पाठ
+	Markdown Source takes up to 2 MB of text	Markdown पाठ अधिकतम 2 MB का हो सकता है
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	सहेजा गया। स्वरूपित दृश्य में संपादन के कारण Markdown फिर से लिखा गया, इसलिए उसका अपना लेआउट नहीं रखा गया।
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	इस दस्तावेज़ में ऐसी सामग्री है जिसे Markdown नहीं रख सकता। यहाँ पाठ बदलने से वह हट जाती है; बाद में एक बार पूर्ववत करने से वह लौट आती है।
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	अआइई AaBb
 	AaBbYyZz	अआहक्ष AaZz

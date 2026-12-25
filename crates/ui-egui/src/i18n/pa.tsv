@@ -63,6 +63,12 @@
 	A table's rows keep the same columns here.	ਇੱਥੇ ਟੇਬਲ ਦੀਆਂ ਕਤਾਰਾਂ ਉਹੀ ਕਾਲਮ ਰੱਖਦੀਆਂ ਹਨ।
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	Markdown ਟੈਕਸਟ
+	Markdown Source Text	Markdown ਟੈਕਸਟ
+	Markdown Source takes up to 2 MB of text	Markdown ਟੈਕਸਟ ਵੱਧ ਤੋਂ ਵੱਧ 2 MB ਹੋ ਸਕਦਾ ਹੈ
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	ਸੰਭਾਲਿਆ ਗਿਆ। ਫਾਰਮੈਟ ਕੀਤੇ ਦ੍ਰਿਸ਼ ਵਿੱਚ ਸੋਧਾਂ ਕਰਕੇ Markdown ਦੁਬਾਰਾ ਲਿਖਿਆ ਗਿਆ, ਇਸ ਲਈ ਇਸਦਾ ਆਪਣਾ ਖਾਕਾ ਨਹੀਂ ਰੱਖਿਆ ਗਿਆ।
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	ਇਸ ਦਸਤਾਵੇਜ਼ ਵਿੱਚ ਅਜਿਹੀ ਸਮੱਗਰੀ ਹੈ ਜੋ Markdown ਨਹੀਂ ਰੱਖ ਸਕਦਾ। ਇੱਥੇ ਟੈਕਸਟ ਬਦਲਣ ਨਾਲ ਉਹ ਹਟ ਜਾਂਦੀ ਹੈ; ਬਾਅਦ ਵਿੱਚ ਇੱਕ ਵਾਰ ਵਾਪਸ ਕਰਨ ਨਾਲ ਉਹ ਮੁੜ ਆਉਂਦੀ ਹੈ।
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	ਅਆਇਈ AaBb
 	AaBbYyZz	ਅਆਹੜ AaZz

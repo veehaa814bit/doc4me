@@ -20,6 +20,9 @@ fn near_equation(s: &Session) -> Option<&'static str> {
     if s.math.is_some() || equation_at_caret(s).is_some() { None } else { Some("no equation at the caret") }
 }
 
+/// Builds the equation command table: insert, edit and exit, typing, structures, symbols, caret
+/// movement, deletion (including bounded surrounding deletion), enter, conversion, input format,
+/// normal text, display, justification, numbering, set and get, gallery and structure actions.
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         // Handwritten math (`crate::ink_math`): from the Ink Equation dialog's strokes, or the
@@ -48,7 +51,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("equation.delete", "Delete in Equation", "Equation", |s, _| delete(s, false)).when(editing),
         CommandSpec::new("equation.deleteSurrounding", "Delete Around Caret in Equation", "Equation", delete_surrounding)
             .when(editing)
-            .params(r#"{"before": n, "after": n} (equation units removed on each side of the caret)"#),
+            .params(r#"{"before": n, "after": n}"#),
         CommandSpec::new("equation.enter", "Enter in Equation", "Equation", enter).when(editing),
         CommandSpec::new("equation.convert", "Convert", "Equation › Conversions", convert)
             .when(near_equation_or_all)
@@ -89,6 +92,8 @@ pub fn specs() -> Vec<CommandSpec> {
 const MAX_FUNCTIONS: usize = 300;
 /// Longest function name, in letters.
 const MAX_FUNCTION_LEN: usize = 24;
+/// Most characters one typing command takes.
+const MAX_TYPE_CHARS: usize = 10_000;
 /// Most equation units one delete-around-caret command can remove on either side.
 const MAX_DELETE_SURROUNDING: usize = 10_000;
 
@@ -151,19 +156,93 @@ fn equation_at_caret(s: &Session) -> Option<Pos> {
     None
 }
 
+/// A conservative nesting budget shared by the math readers. Ordinary structures cost one;
+/// matrices and lists of arguments cost two because their native JSON has extra arrays.
+/// Empty and hidden arguments count as well: filling a slot must remain safe afterwards.
+fn nesting_cost(nodes: &[MNode]) -> usize {
+    let mut deepest = 1;
+    let mut todo = vec![(nodes, 1_usize)];
+    while let Some((nodes, depth)) = todo.pop() {
+        deepest = deepest.max(depth);
+        for node in nodes {
+            match node {
+                MNode::Matrix { rows, .. } => todo.extend(rows.iter().flatten().map(|a| (a.as_slice(), depth.saturating_add(2)))),
+                MNode::Delim { elems, .. } | MNode::EqArr { rows: elems } => {
+                    todo.extend(elems.iter().map(|a| (a.as_slice(), depth.saturating_add(2))));
+                }
+                _ => {
+                    for i in 0..me::child_count(node) {
+                        if let Some(a) = me::child(node, i) {
+                            todo.push((a.as_slice(), depth.saturating_add(1)));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    deepest
+}
+
+/// Nested containers serde_json reads in native JSON (its recursion limit is 128).
+const NATIVE_JSON_DEPTH: usize = 127;
+/// Native JSON containers around an equation's nodes in a secondary story (a body paragraph
+/// takes two fewer).
+const NATIVE_EQUATION_FRAME: usize = 8;
+/// Native JSON containers each enclosing table adds (table, rows, row, cells, cell, blocks).
+const NATIVE_TABLE_COST: usize = 6;
+
+fn check_nesting(before: &[MNode], after: &[MNode], at: &Pos) -> Result<(), CmdError> {
+    // DOCX's math reader spends two levels per fraction, which bounds equations outside
+    // tables. Native JSON spends two containers per nesting level; enclosing tables take
+    // their own containers from the same reader limit, so only deep tables lower the bound.
+    let tables = at.path.depth().saturating_mul(NATIVE_TABLE_COST);
+    let native = NATIVE_JSON_DEPTH.saturating_sub(NATIVE_EQUATION_FRAME).saturating_sub(tables) / 2;
+    let limit = (doc4me_doc::math::MAX_DEPTH / 2).min(native);
+    let depth = nesting_cost(after);
+    if depth > limit && depth >= nesting_cost(before) {
+        return Err(CmdError::Params("equation nesting limit exceeded".into()));
+    }
+    // Existing deeper trees may be reduced; import limits remain unchanged.
+    Ok(())
+}
+
 /// Run `f` on the equation at `at`; keeps its linear text in step and drops the source OMML
 /// (it no longer matches).
+///
+/// The logical before-state is captured *after* lazy `nodes` materialization: an imported
+/// equation that only gets normalized is a state change, never an IME content change.
 fn with_eq<R>(s: &mut Session, at: &Pos, f: impl FnOnce(&mut Math, &mut bool) -> R) -> Result<R, CmdError> {
+    edit_eq(s, at, false, f)
+}
+
+/// [`with_eq`]; `restyle`: `f` only changes the runs' properties, never the tree's shape, so an
+/// equation already deeper than the nesting limit may take it (the limit still holds for one
+/// first built from its linear text).
+fn edit_eq<R>(s: &mut Session, at: &Pos, restyle: bool, f: impl FnOnce(&mut Math, &mut bool) -> R) -> Result<R, CmdError> {
     let para = s.doc.para_mut(at.story, &at.path)?;
     let Some(InlineObject::Equation { linear, display, math }) = para.object_at_mut(at.off) else {
         return Err(CmdError::Failed("no equation there".into()));
     };
-    if math.nodes.is_empty() && !linear.is_empty() && !math.linear {
-        math.nodes = parse_linear(linear);
+    // Work on a candidate: even pure navigation can trigger build-up, and pure commands
+    // have no document rollback snapshot in Session::run.
+    let mut candidate = Math { nodes: math.nodes.clone(), omml: String::new(), jc: math.jc, linear: math.linear };
+    let mut next_display = *display;
+    let normalized = candidate.nodes.is_empty() && !linear.is_empty() && !candidate.linear;
+    if normalized {
+        candidate.nodes = parse_linear(linear);
     }
-    let r = f(math, display);
-    *linear = if math.linear { plain(&math.nodes) } else { to_linear(&math.nodes) };
-    math.omml.clear();
+    let materialized = normalized.then(|| candidate.nodes.clone());
+    let nodes_before = materialized.as_ref().unwrap_or(&math.nodes);
+    let r = f(&mut candidate, &mut next_display);
+    // Materializing cached linear text alone deepens nothing: check only a changed tree.
+    if candidate.nodes != *nodes_before && !(restyle && !normalized) {
+        check_nesting(nodes_before, &candidate.nodes, at)?;
+    }
+    let new_linear = if candidate.linear { plain(&candidate.nodes) } else { to_linear(&candidate.nodes) };
+    *linear = new_linear;
+    candidate.omml.clear();
+    *math = candidate;
+    *display = next_display;
     para.touch();
     Ok(r)
 }
@@ -280,10 +359,14 @@ fn ink_to_math(s: &mut Session, _: &Value) -> CmdResult {
     Ok(r)
 }
 
+/// Clears any editing session, deletes the selection, creates an equation object (display on an
+/// empty line unless the request overrides it), optionally opens editing at the first
+/// placeholder, and reports a content change.
 fn insert_nodes_as_equation(s: &mut Session, nodes: Arg, v: &Value) -> CmdResult {
     s.math = None;
     let props = s.typing_props();
     let at = delete_selection(s)?;
+    check_nesting(&[], &nodes, &at)?;
     // On an empty line it's a display equation, in text an inline one.
     let empty_line = s.doc.para_at(&at).is_none_or(|p| p.text.trim().is_empty());
     let display = p::bool(v, "display").unwrap_or(empty_line);
@@ -296,13 +379,16 @@ fn insert_nodes_as_equation(s: &mut Session, nodes: Arg, v: &Value) -> CmdResult
     let end = s.doc.insert_object(&at, obj, &props)?;
     if p::bool(v, "edit").unwrap_or(true) {
         s.sel = Selection::caret(at.clone());
-        s.math = Some(MathEdit { at, pos: caret });
+        s.math = Some(MathEdit { at, pos: caret, bold: None });
     } else {
         s.sel = Selection::caret(end);
     }
+    // Creating an equation inserts visible content, even when its tree is initially empty.
     result(s)
 }
 
+/// Starts editing the equation at the caret, materializing lazy nodes and clamping the requested
+/// position, and returns the equation and caret.
 fn edit(s: &mut Session, v: &Value) -> CmdResult {
     edit_at(s, v.get("pos").and_then(|p| serde_json::from_value::<MathPos>(p.clone()).ok()))
 }
@@ -322,7 +408,7 @@ pub(super) fn edit_at(s: &mut Session, pos: Option<MathPos>) -> CmdResult {
     };
     let pos = pos.unwrap_or_else(|| MathPos::new(Vec::new(), me::units(&nodes)));
     s.sel = Selection::caret(at.clone());
-    s.math = Some(MathEdit { pos: me::clamp(&nodes, &pos), at });
+    s.math = Some(MathEdit { pos: me::clamp(&nodes, &pos), at, bold: None });
     result(s)
 }
 
@@ -339,20 +425,28 @@ fn current(s: &Session) -> Result<MathEdit, CmdError> {
     s.math.clone().ok_or_else(|| CmdError::Disabled("not editing an equation".into()))
 }
 
+/// Caps typing at `MAX_EQUATION_TYPE_CHARS`; empty text is a classified no-op. Linear form
+/// inserts literal runs, while built-up form applies AutoCorrect and build-up before spaces and
+/// relational characters.
 fn type_text(s: &mut Session, v: &Value) -> CmdResult {
     let text = p::req_str(v, "text")?.to_string();
     let m = current(s)?;
+    if text.is_empty() {
+        // No normalization, no linear-cache rewrite, no revision: an empty commit is a no-op.
+        return result(s);
+    }
     let latex = s.math_latex;
-    let style = TypeStyle { nor: s.math_normal_text };
+    let style = TypeStyle { nor: s.math_normal_text, bold: m.bold };
     let mut pos = m.pos.clone();
     with_eq(s, &m.at, |math, _| {
         if math.linear {
             // Linear form is plain text: no build-up.
-            pos = me::insert_text(&mut math.nodes, &pos, &text, TypeStyle::default());
+            let text: String = text.chars().take(MAX_TYPE_CHARS).collect();
+            pos = me::insert_text(&mut math.nodes, &pos, &text, TypeStyle { bold: style.bold, ..TypeStyle::default() });
             set_literal(&mut math.nodes);
             return;
         }
-        for c in text.chars().take(10_000) {
+        for c in text.chars().take(MAX_TYPE_CHARS) {
             let rel = matches!(doc4me_doc::math::math_class(c), doc4me_doc::math::MClass::Rel);
             if !style.nor && (c == ' ' || c == '\t' || rel) {
                 let mut changed = false;
@@ -360,12 +454,28 @@ fn type_text(s: &mut Session, v: &Value) -> CmdResult {
                     pos = p;
                     changed = true;
                 }
-                if let Some(p) = me::build_up(&mut math.nodes, &pos, latex) {
-                    pos = p;
+                // As in Word, a Space that finishes a `\name` only replaces it. `\int` + Space leaves
+                // ∫ waiting for its limits: `_a^b` and then Space, or Space alone, builds the
+                // operator. `\sqrt` + Space gives √ to type the radicand after, not an empty
+                // radical.
+                let waits = changed && c == ' ';
+                // Only an operator this build-up makes takes the caret: one already there (from
+                // the gallery, say) keeps it after it.
+                let built_before = me::nary_node_before(&math.nodes, &pos);
+                if !waits && let Some(p) = me::build_up(&mut math.nodes, &pos, latex) {
+                    pos = if built_before { p } else { me::into_empty_operand(&math.nodes, &p) };
                     changed = true;
                 }
                 if c == ' ' && changed {
                     continue;
+                }
+            } else if !style.nor && !latex && !c.is_alphanumeric() {
+                // Word corrects `\name` on any character that can't continue it (`\int_`,
+                // `\alpha+`), keeps that character and builds nothing up yet. LaTeX input keeps
+                // its commands (`\sqrt{`). The `\` of a next name finishes the one before
+                // (`\alpha\beta`, #4255).
+                if let Some(p) = me::autocorrect(&mut math.nodes, &pos) {
+                    pos = p;
                 }
             }
             pos = me::insert_text(&mut math.nodes, &pos, &c.to_string(), style);
@@ -376,7 +486,6 @@ fn type_text(s: &mut Session, v: &Value) -> CmdResult {
     }
     result(s)
 }
-
 /// Runs of a linear-form equation are literal text.
 fn set_literal(nodes: &mut Arg) {
     for n in nodes.iter_mut() {
@@ -386,6 +495,8 @@ fn set_literal(nodes: &mut Arg) {
     }
 }
 
+/// Inserts a gallery, linear or LaTeX structure: a new equation when none is being edited,
+/// literal text in linear form, or nodes at the caret in built-up form.
 fn insert_structure(s: &mut Session, v: &Value) -> CmdResult {
     let nodes = nodes_from(v).ok_or_else(|| CmdError::Params("give an id, linear or latex".into()))?;
     let Some(m) = s.math.clone() else {
@@ -407,6 +518,8 @@ fn insert_structure(s: &mut Session, v: &Value) -> CmdResult {
     result(s)
 }
 
+/// Rejects an empty character; outside editing creates an equation, otherwise inserts the
+/// character at the math caret, marked literal in linear form.
 fn insert_symbol(s: &mut Session, v: &Value) -> CmdResult {
     let c = p::req_str(v, "char")?.to_string();
     if c.is_empty() {
@@ -416,7 +529,7 @@ fn insert_symbol(s: &mut Session, v: &Value) -> CmdResult {
         return insert_nodes_as_equation(s, parse_linear(&c), &json!({}));
     };
     let mut pos = m.pos.clone();
-    let style = TypeStyle { nor: s.math_normal_text };
+    let style = TypeStyle { nor: s.math_normal_text, bold: m.bold };
     with_eq(s, &m.at, |math, _| {
         pos = me::insert_text(&mut math.nodes, &pos, &c, style);
         if math.linear {
@@ -429,6 +542,52 @@ fn insert_symbol(s: &mut Session, v: &Value) -> CmdResult {
     result(s)
 }
 
+/// Bold in the equation being edited, with nothing selected in it: what is typed next at the
+/// caret is bold or not, as in Word. Without `value` it turns bold off when the bold waiting at
+/// the caret, or else the run before the caret, is bold.
+pub(super) fn bold_at_caret(s: &mut Session, v: &Value) -> CmdResult {
+    let m = current(s)?;
+    let on = match p::bool(v, "value") {
+        Some(b) => b,
+        None => !bold_shown(s, &m),
+    };
+    if let Some(m) = s.math.as_mut() {
+        m.bold = Some(on);
+    }
+    result(s)
+}
+
+/// Whether what is typed next at the math caret is bold: the bold waiting there, or else that
+/// of the run the typing continues. Bold's button shows it.
+pub(crate) fn bold_shown(s: &Session, m: &MathEdit) -> bool {
+    let style = TypeStyle { nor: s.math_normal_text, bold: m.bold };
+    nodes_of(s, &m.at).map_or(m.bold == Some(true), |n| me::typing_bold(&n, &m.pos, style))
+}
+
+/// Make every equation the selection holds bold or not, all its runs, as Word does when a
+/// selection with equations in it is made bold.
+pub(super) fn bold_selected_equations(s: &mut Session, on: bool) -> Result<(), CmdError> {
+    let (a, b) = s.sel.ordered();
+    if a == b {
+        return Ok(());
+    }
+    let mut at = Vec::new();
+    for path in s.doc.paths_between(&a, &b) {
+        let Some(para) = s.doc.para_at(&Pos { story: a.story, path: path.clone(), off: 0 }) else { continue };
+        let from = if path == a.path { a.off } else { 0 };
+        let to = if path == b.path { b.off } else { para.text.len() };
+        for (off, _) in para.text.match_indices(OBJ).filter(|(off, _)| (from..to).contains(off)) {
+            if matches!(para.object_at(off), Some(InlineObject::Equation { .. })) {
+                at.push(Pos { story: a.story, path: path.clone(), off });
+            }
+        }
+    }
+    for pos in at {
+        edit_eq(s, &pos, true, |math, _| me::set_bold_all(&mut math.nodes, on))?;
+    }
+    Ok(())
+}
+
 fn nodes_of(s: &Session, at: &Pos) -> Option<Arg> {
     match s.doc.para_at(at)?.object_at(at.off)? {
         InlineObject::Equation { math, linear, .. } => {
@@ -438,6 +597,8 @@ fn nodes_of(s: &Session, at: &Pos) -> Option<Arg> {
     }
 }
 
+/// Validates the direction, commits an AutoCorrect or build-up triggered by leaving a slot as one
+/// undoable edit, moves or clamps the math caret, and exits past either end.
 fn move_caret(s: &mut Session, v: &Value) -> CmdResult {
     let m = current(s)?;
     let dir = p::str(v, "dir").unwrap_or("right");
@@ -445,53 +606,61 @@ fn move_caret(s: &mut Session, v: &Value) -> CmdResult {
         return Err(CmdError::Params(format!("unknown direction {dir}")));
     }
     // Leaving a slot finishes what was typed there (AutoCorrect names, build-up). That is worked
-    // out on a copy: plain navigation must leave the equation (and its source OMML) untouched,
-    // and a real change is a document edit — undoable and marking the document dirty (#446, #447).
+    // out on a local copy: plain navigation must leave the equation (and its source OMML)
+    // untouched, and a real change is a document edit — undoable and marking the document dirty
+    //. Any failure happens before the single commit, so no rollback is needed.
     let shown_linear = matches!(
         s.doc.para_at(&m.at).and_then(|p| p.object_at(m.at.off)),
         Some(InlineObject::Equation { math, .. }) if math.linear
     );
-    if !s.math_normal_text
-        && !shown_linear
-        && let Some(before) = nodes_of(s, &m.at)
-    {
+    let mut nodes = nodes_of(s, &m.at).ok_or_else(|| CmdError::Failed("no equation there".into()))?;
+    let mut pos = m.pos.clone();
+    let mut built = false;
+    if !s.math_normal_text && !shown_linear {
         let latex = s.math_latex;
-        let mut nodes = before.clone();
-        let mut pos = m.pos.clone();
+        let before = nodes.clone();
+        let mut candidate = nodes.clone();
+        let mut candidate_pos = pos.clone();
         let mut changed = false;
-        if let Some(p) = me::autocorrect(&mut nodes, &pos) {
-            pos = p;
+        if let Some(p) = me::autocorrect(&mut candidate, &candidate_pos) {
+            candidate_pos = p;
             changed = true;
         }
-        if let Some(p) = me::build_up(&mut nodes, &pos, latex) {
-            pos = p;
+        if let Some(p) = me::build_up(&mut candidate, &candidate_pos, latex) {
+            candidate_pos = p;
             changed = true;
         }
-        if changed && nodes != before {
+        pos = candidate_pos;
+        if changed && candidate != before {
+            check_nesting(&before, &candidate, &m.at)?;
             // `equation.move` is a pure command, so record the edit here.
             s.checkpoint("Build Up");
-            with_eq(s, &m.at, |math, _| math.nodes = nodes)?;
+            with_eq(s, &m.at, |math, _| math.nodes = candidate.clone())?;
+            // `equation.move` is pure for ordinary navigation, so `Session::run` does not touch
+            // the document for us. A build-up is a real edit: mark it dirty and refresh layout.
             s.touch();
-            if let Some(mm) = s.math.as_mut() {
-                mm.pos = pos;
-            }
+            nodes = candidate;
+            built = true;
         }
     }
-    let m = current(s)?;
-    let nodes = nodes_of(s, &m.at).ok_or_else(|| CmdError::Failed("no equation there".into()))?;
     let next = match dir {
-        "left" => me::move_left(&nodes, &m.pos),
-        "right" => me::move_right(&nodes, &m.pos),
-        "up" => Some(me::move_vertical(&nodes, &m.pos, true).unwrap_or(m.pos.clone())),
-        "down" => Some(me::move_vertical(&nodes, &m.pos, false).unwrap_or(m.pos.clone())),
-        "home" => Some(me::home_end(&nodes, &m.pos, false)),
-        "end" => Some(me::home_end(&nodes, &m.pos, true)),
-        "next" | "prev" => Some(me::next_placeholder(&nodes, &m.pos, dir == "prev").unwrap_or(m.pos.clone())),
+        "left" => me::move_left(&nodes, &pos),
+        "right" => me::move_right(&nodes, &pos),
+        "up" => Some(me::move_vertical(&nodes, &pos, true).unwrap_or(pos.clone())),
+        "down" => Some(me::move_vertical(&nodes, &pos, false).unwrap_or(pos.clone())),
+        "home" => Some(me::home_end(&nodes, &pos, false)),
+        "end" => Some(me::home_end(&nodes, &pos, true)),
+        "next" | "prev" => Some(me::next_placeholder(&nodes, &pos, dir == "prev").unwrap_or(pos.clone())),
         other => return Err(CmdError::Params(format!("unknown direction {other}"))),
     };
     match next {
         Some(p) => {
+            // Bold waiting at the caret lasts until the caret moves (a move with nowhere to go,
+            // Up on one line, keeps it).
             if let Some(m) = s.math.as_mut() {
+                if p != pos || built {
+                    m.bold = None;
+                }
                 m.pos = p;
             }
             result(s)
@@ -500,11 +669,12 @@ fn move_caret(s: &mut Session, v: &Value) -> CmdResult {
         None => exit(s, &json!({"before": dir == "left"})),
     }
 }
-
+/// With the caret in an empty equation, removes the whole equation as a content change;
+/// otherwise deletes backward or forward, updates the caret and records the effect.
 fn delete(s: &mut Session, back: bool) -> CmdResult {
     let m = current(s)?;
     let nodes = nodes_of(s, &m.at).ok_or_else(|| CmdError::Failed("no equation there".into()))?;
-    // An empty equation goes away entirely.
+    // An empty equation goes away entirely: removing the object is a content change.
     if nodes.is_empty() {
         s.math = None;
         s.sel = Selection { anchor: m.at.clone(), focus: Pos { off: m.at.off + OBJ.len_utf8(), ..m.at.clone() } };
@@ -522,7 +692,11 @@ fn delete(s: &mut Session, back: bool) -> CmdResult {
     result(s)
 }
 
-/// Delete a bounded number of equation units before and after the active equation caret.
+/// Delete a bounded number of equation units on each side of the caret in one transaction.
+///
+/// The requested steps are simulated on a local tree and caret. Any step that cannot make
+/// progress refuses the whole request before the document is touched; the commit (if any) is a
+/// single command and a single undo step.
 fn delete_surrounding(s: &mut Session, v: &Value) -> CmdResult {
     let m = current(s)?;
     let before = p::u64(v, "before").and_then(|n| usize::try_from(n).ok()).unwrap_or(usize::MAX);
@@ -531,16 +705,19 @@ fn delete_surrounding(s: &mut Session, v: &Value) -> CmdResult {
         return Err(CmdError::Params("nothing to delete".into()));
     }
     if before > MAX_DELETE_SURROUNDING || after > MAX_DELETE_SURROUNDING {
-        return Err(CmdError::Params(format!("at most {MAX_DELETE_SURROUNDING} units on each side")));
+        return Err(CmdError::Params(format!("at most {} units on each side", MAX_DELETE_SURROUNDING)));
     }
     let mut nodes = nodes_of(s, &m.at).ok_or_else(|| CmdError::Failed("no equation there".into()))?;
     let mut pos = m.pos.clone();
     for _ in 0..before {
-        let previous = nodes.clone();
-        let previous_pos = pos.clone();
+        let prev_nodes = nodes.clone();
+        let prev_pos = pos.clone();
         pos = me::delete_back(&mut nodes, &pos);
-        if nodes == previous {
-            return Err(CmdError::Failed(if pos == previous_pos {
+        if nodes == prev_nodes {
+            // Walking into the next argument is not a deletion. A requested unit that only
+            // moves the caret must refuse the whole request, or a later step can apply against
+            // a tree the platform's surrounding snapshot did not describe.
+            return Err(CmdError::Failed(if pos == prev_pos {
                 "the equation cannot delete that many units".into()
             } else {
                 "the equation delete made no progress".into()
@@ -548,11 +725,11 @@ fn delete_surrounding(s: &mut Session, v: &Value) -> CmdResult {
         }
     }
     for _ in 0..after {
-        let previous = nodes.clone();
-        let previous_pos = pos.clone();
+        let prev_nodes = nodes.clone();
+        let prev_pos = pos.clone();
         pos = me::delete_forward(&mut nodes, &pos);
-        if nodes == previous {
-            return Err(CmdError::Failed(if pos == previous_pos {
+        if nodes == prev_nodes {
+            return Err(CmdError::Failed(if pos == prev_pos {
                 "the equation cannot delete that many units".into()
             } else {
                 "the equation delete made no progress".into()
@@ -563,9 +740,10 @@ fn delete_surrounding(s: &mut Session, v: &Value) -> CmdResult {
     if let Some(m) = s.math.as_mut() {
         m.pos = pos;
     }
-    result(s)
+    Ok(json!({"before": before, "after": after, "changed": true}))
 }
-
+/// In built-up form runs AutoCorrect, build-up and equation numbering; when nothing changes,
+/// leaves the equation and splits a new paragraph.
 fn enter(s: &mut Session, _: &Value) -> CmdResult {
     let m = current(s)?;
     let latex = s.math_latex;
@@ -617,6 +795,8 @@ fn convert_math(math: &mut Math, professional: bool, latex: bool) {
     }
 }
 
+/// Converts one equation or all equations between built-up and linear form, honoring LaTeX mode,
+/// merging every effect and resetting the math caret.
 fn convert(s: &mut Session, v: &Value) -> CmdResult {
     let professional = p::str(v, "to").map(|t| !t.eq_ignore_ascii_case("linear")).unwrap_or(true);
     let latex = s.math_latex;
@@ -656,12 +836,15 @@ fn convert(s: &mut Session, v: &Value) -> CmdResult {
     result(s)
 }
 
+/// Toggles or sets the equation's inline or display mode.
 fn set_display(s: &mut Session, v: &Value) -> CmdResult {
     let at = equation_at_caret(s).ok_or_else(|| CmdError::Disabled("no equation at the caret".into()))?;
     with_eq(s, &at, |_, display| *display = p::bool(v, "value").unwrap_or(!*display))?;
     result(s)
 }
 
+/// Maps `jc` to the math justification, with unknown values falling back to center-group, and
+/// forces display mode.
 fn justify(s: &mut Session, v: &Value) -> CmdResult {
     let at = equation_at_caret(s).ok_or_else(|| CmdError::Disabled("no equation at the caret".into()))?;
     let jc = match p::str(v, "jc").unwrap_or("centerGroup") {
@@ -692,7 +875,7 @@ fn number(s: &mut Session, v: &Value) -> CmdResult {
             pos_reset = true;
         } else if !want && numbered {
             // Every row loses its number; a single row stands alone again, several stay an
-            // array (#444).
+            // array.
             if let [MNode::EqArr { rows }] = math.nodes.as_mut_slice() {
                 let mut rows: Vec<Arg> = std::mem::take(rows).into_iter().map(without_number).collect();
                 math.nodes = if rows.len() == 1 { rows.pop().unwrap_or_default() } else { vec![MNode::EqArr { rows }] };
@@ -727,6 +910,8 @@ fn without_number(row: Arg) -> Arg {
     out
 }
 
+/// Replaces the equation's nodes from linear or LaTeX input, forces built-up form, and puts the
+/// caret at the new end.
 fn set(s: &mut Session, v: &Value) -> CmdResult {
     let at = equation_at_caret(s).ok_or_else(|| CmdError::Disabled("no equation at the caret".into()))?;
     let nodes = nodes_from(v).ok_or_else(|| CmdError::Params("give linear or latex".into()))?;
@@ -739,6 +924,18 @@ fn set(s: &mut Session, v: &Value) -> CmdResult {
         m.pos = MathPos::new(Vec::new(), end);
     }
     result(s)
+}
+
+/// The equation at the caret (the one being edited, else one beside the caret) as `(display, linear)`, read without
+/// running a command. A surface that shows the equation's state every frame reads this: a command, even a query,
+/// would consume the replacement an input method's deletion promised (`Session::join_next_equation_edit`), whose
+/// commit can arrive in a later frame.
+pub fn at_caret(s: &Session) -> Option<(bool, &str)> {
+    let at = equation_at_caret(s)?;
+    match s.doc.para_at(&at).and_then(|p| p.object_at(at.off)) {
+        Some(InlineObject::Equation { linear, display, .. }) => Some((*display, linear.as_str())),
+        _ => None,
+    }
 }
 
 fn get(s: &mut Session, _: &Value) -> CmdResult {
@@ -766,6 +963,8 @@ fn structure_actions(s: &mut Session, _: &Value) -> CmdResult {
     Ok(json!({"actions": acts}))
 }
 
+/// Applies a named structure action at an explicit or inferred level, refusing an action that
+/// does not apply at the caret.
 fn structure(s: &mut Session, v: &Value) -> CmdResult {
     let m = current(s)?;
     let action = p::req_str(v, "action")?.to_string();

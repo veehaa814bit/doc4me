@@ -230,7 +230,7 @@ impl Session {
         // Print Markup (File › Print) decides whether tracked changes and comments print.
         let markup = crate::cmd::file::export_options(self, v);
         let doc = self.output_doc();
-        let lay = self.export_layout_of(&doc, markup.markup);
+        let lay = self.output_layout_of(&doc, markup.markup, !markup.markup);
         let plan = plan(v, lay.pages.len(), self.current_pages(&lay))?;
         // Pages per sheet and Scale to paper size plan one copy, then repeat its sheets.
         let mut mode = imposition(v)?;
@@ -254,6 +254,8 @@ impl Session {
             tagged: plan.copies <= 1,
             include_markup: markup.markup,
             comments: markup.comments,
+            revisions: markup.revisions.clone(),
+            numeral: markup.numeral,
             include_links,
             ..Default::default()
         };

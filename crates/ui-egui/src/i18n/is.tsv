@@ -66,6 +66,12 @@
 	A table's rows keep the same columns here.	Raðir töflu halda sömu dálkum hér.
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	Markdown texti
+	Markdown Source Text	Markdown texti
+	Markdown Source takes up to 2 MB of text	Markdown-texti má vera allt að 2 MB
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Vistað. Vegna breytinga í sniðnu sýninni var Markdown skrifað aftur, svo eigin uppsetning þess hélst ekki.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Þetta skjal hefur efni sem Markdown getur ekki geymt. Ef textanum er breytt hér hverfur það; ein afturköllun á eftir færir það til baka.
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	AaBbCcDd
 	AaBbYyZz	AaBbYyZz

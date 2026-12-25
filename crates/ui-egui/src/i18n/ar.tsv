@@ -63,6 +63,12 @@
 	A table's rows keep the same columns here.	تحافظ صفوف الجدول هنا على الأعمدة نفسها.
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	النص Markdown
+	Markdown Source Text	النص Markdown
+	Markdown Source takes up to 2 MB of text	الحد الأقصى لنص Markdown هو 2 ميغابايت
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	تم الحفظ. بسبب التعديلات في العرض المنسق أُعيدت كتابة Markdown، لذلك لم يُحتفظ بتخطيطه الأصلي.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	يحتوي هذا المستند على محتوى لا يستطيع Markdown حفظه. تغيير النص هنا يزيله، والتراجع مرة واحدة بعد ذلك يعيده.
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	أبجد AaBb
 	AaBbYyZz	أبظغ AaZz

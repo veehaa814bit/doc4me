@@ -66,6 +66,12 @@
 	A table's rows keep the same columns here.	Бул жерде таблицанын саптары бирдей мамычаларды сактайт.
 	A xor B	A жокко чыгаруучу ЖЕ B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	Markdown текст
+	Markdown Source Text	Markdown текст
+	Markdown Source takes up to 2 MB of text	Markdown тексти 2 МБга чейин болот
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Сакталды. Форматталган көрүнүштөгү өзгөртүүлөрдөн улам Markdown кайра жазылды, ошондуктан өз жайгашуусу сакталган жок.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Бул документте Markdown сактай албаган мазмун бар. Текстти бул жерден өзгөртүү аны өчүрөт; кийин бир жолу артка кайтаруу аны калыбына келтирет.
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	АаБбВвГг
 	AaBbYyZz	АаБбЮюЯя

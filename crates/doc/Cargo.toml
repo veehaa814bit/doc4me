@@ -9,6 +9,7 @@ description = "Doc4Me document model: stories, paragraphs, runs, tables, section
 workspace = true
 
 [dependencies]
+base64.workspace = true
 doc4me-geom = { workspace = true }
 doc4me-chart-format = { workspace = true }
 serde = { workspace = true }

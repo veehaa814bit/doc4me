@@ -2907,7 +2907,7 @@ fn modify_style_takes_hex_colours_like_format_color() {
     assert_eq!(color(&s), Some(red));
     assert_eq!(s.doc.styles.resolve_char(Some("Heading1"), &CharProps::default()).color, red);
 
-    for bad in [json!("1B16"), json!("not a colour"), json!({"Rgb": "1B1611"}), json!(7)] {
+    for bad in [json!("1B16"), json!("not a colour"), json!({"Rgb": "1B16"}), json!(7)] {
         let r = modify(&mut s, bad.clone());
         assert!(matches!(r, Err(crate::CmdError::Params(_))), "{bad}: {r:?}");
         assert_eq!(color(&s), Some(red), "{bad} leaves the style alone");
@@ -4668,7 +4668,7 @@ pub(crate) fn table_texts(s: &Session) -> Vec<Vec<String>> {
 fn convert_table_and_text_with_a_custom_character() {
     let mut s = Session::new(doc4me_doc::Document::from_text("Left◆Right\nOne◆Two"));
     run(&mut s, "select.all", json!({}));
-    assert!(s.run("table.fromText", &json!({"separator": "other", "char": "◆◆"})).is_err());
+    assert!(s.run("table.fromText", &json!({"separator": "other", "char": "\n"})).is_err());
     let args = json!({"separator": "other", "char": "◆"});
     run(&mut s, "table.fromText", args.clone());
     assert_eq!(table_texts(&s), vec![vec!["Left", "Right"], vec!["One", "Two"]]);

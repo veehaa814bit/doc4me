@@ -15,7 +15,8 @@ pub const MAX_AUTHOR_CHARS: usize = 255;
 pub(crate) fn set_author(s: &mut Session, v: &Value) -> CmdResult {
     super::protect::check_not_enforced(s, "changing the user name")?;
     let name: String = p::req_str(v, "name")?.trim().chars().filter(|c| !c.is_control()).take(MAX_AUTHOR_CHARS).collect();
-    let name = name.trim_end();
+    // Dropping control characters can leave spaces at either end.
+    let name = name.trim();
     if name.is_empty() {
         return Err(CmdError::Params("`name` must not be blank".into()));
     }
@@ -49,7 +50,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .key("Mod+S / Shift+F12 / Alt+Shift+F2")
             .params(r#"{"path"?: string, "password"?: string (encrypt this and later saves with it, as file.encrypt does), "markup"?: bool (Print Markup for a PDF, PNG, HTML, Markdown or text copy: comments shown; default file.printMarkup), "format"?: "wordml2003" (an .xml file as a Word 2003 XML Document) | "flatopc" (as a Word XML Document, the default; saving over a Word 2003 XML file keeps that format), "strict"?: bool (a .pdf or .png only: refuse, writing nothing, if a character can't be drawn or a picture is missing; see file.strictReport), "metricFontNotices"?: bool (.pdf: include [core family, drawn family] pairs in the result), "flattenRadioControls"?: bool (a Word document copy only: a document with radio groups, which Word and RTF files cannot keep editable, is refused unless this and `copy` are both set; the copy then holds locked labels), "copy"?: bool (write a copy at `path`: the document keeps its own file, unsaved changes and save stamps; not with `password`), "ifUnchanged"?: bool (refuse, writing nothing, if the document's own file was changed or removed by another program since it was opened or saved here; AutoSave uses it)}"#)
             .pure(),
-        CommandSpec::new("file.saveAs", "Save As", "File", save_as).key("F12").params(r#"{"path": string, "password"?: string, "markup"?: bool, "format"?: string, "strict"?: bool, "metricFontNotices"?: bool, "flattenRadioControls"?: bool (as file.save), "copy"?: bool (all as file.save)}"#).pure(),
+        CommandSpec::new("file.saveAs", "Save As", "File", save_as).key(super::mac_or("F12 / Mod+Shift+S", "F12 / Alt+F2")).params(r#"{"path": string, "password"?: string, "markup"?: bool, "format"?: string, "strict"?: bool, "metricFontNotices"?: bool, "flattenRadioControls"?: bool (as file.save), "copy"?: bool (all as file.save)}"#).pure(),
         // Pure: the password must not land in Repeat or a recorded macro, and it isn't an edit
         // to undo; it marks the document as changed itself.
         CommandSpec::new("file.encrypt", "Encrypt with Password", "File › Info › Protect Document", encrypt)
@@ -63,7 +64,7 @@ pub fn specs() -> Vec<CommandSpec> {
             let path = if path.to_ascii_lowercase().ends_with(".pdf") { path.to_string() } else { format!("{path}.pdf") };
             let opts = export_options(s, v);
             if p::bool(v, "strict") == Some(true) {
-                require_strict(s, opts, None)?;
+                require_strict(s, opts.clone(), None)?;
             }
             crate::io::save_path_with(std::path::Path::new(&path), &s.doc, None, &opts).map_err(CmdError::Failed)?;
             Ok(json!({"path": path, "markup": opts.markup}))
@@ -187,8 +188,9 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("document.inspect", "Inspect Document", "Agents", inspect).params(r#"{"text"?: bool}"#).pure(),
         CommandSpec::new("document.text", "Document Text", "Agents", |s, v| {
             let story = super::story_param(s, v);
-            Ok(json!({"text": s.doc.plain_text(story)}))
+            Ok(json!({"text": s.doc.final_text(story)}))
         })
+        .params(r#"{"story"?: Story} → {"text": the story as it reads with tracked deletions left out}"#)
         .pure(),
         CommandSpec::new("document.paragraph", "Paragraph Details", "Agents", paragraph).params(r#"{"path": [n], "story"?: Story} → {"paragraph", "resolved", "revisionSpans"?: [{"start": byte, "end": byte, "ins"?: revision id, "del"?: revision id}]} (half-open UTF-8 byte ranges of paragraph.text; an inline object is three bytes)"#).pure(),
         CommandSpec::new("document.selection", "Selection", "Agents", |s, _| {
@@ -259,6 +261,21 @@ fn rename(s: &mut Session, v: &Value) -> CmdResult {
     Ok(json!({"name": name, "path": s.path}))
 }
 
+/// A new blank document as File › New gives: in the editing language and default direction.
+fn new_blank(s: &Session) -> doc4me_doc::Document {
+    let mut d = s.blank_document();
+    if s.prefs.default_language.is_none()
+        && let Some(lang) = &s.editing_lang
+    {
+        std::sync::Arc::make_mut(&mut d.styles).default_chr.lang = Some(lang.clone());
+    }
+    // Options › Advanced › Bidirectional text › Default direction: right to left.
+    if s.prefs.rtl_default {
+        std::sync::Arc::make_mut(&mut d.styles).default_para.bidi = Some(true);
+    }
+    d
+}
+
 fn new(s: &mut Session, v: &Value) -> CmdResult {
     let template = p::str(v, "template").unwrap_or("blank");
     let doc = match template {
@@ -267,20 +284,7 @@ fn new(s: &mut Session, v: &Value) -> CmdResult {
         "resume" => crate::sample::resume(),
         "report" => crate::sample::report(),
         "memo" => crate::sample::docx_template(template).ok_or_else(|| CmdError::Failed("bundled template could not be opened".into()))?,
-        _ => {
-            // A blank document is written in the editing language (the templates' text is English).
-            let mut d = s.blank_document();
-            if s.prefs.default_language.is_none()
-                && let Some(lang) = &s.editing_lang
-            {
-                std::sync::Arc::make_mut(&mut d.styles).default_chr.lang = Some(lang.clone());
-            }
-            // Options › Advanced › Bidirectional text › Default direction: right to left.
-            if s.prefs.rtl_default {
-                std::sync::Arc::make_mut(&mut d.styles).default_para.bidi = Some(true);
-            }
-            d
-        }
+        _ => new_blank(s),
     };
     s.set_document(doc);
     s.path = None;
@@ -300,7 +304,10 @@ fn open(s: &mut Session, v: &Value) -> CmdResult {
     let disk_stamp = if p::str(v, "data").is_none() && !remote { crate::io::file_stamp(std::path::Path::new(path)) } else { None };
     let (mut doc, encrypted) = if let Some(data) = p::str(v, "data") {
         let bytes = super::insert::base64_decode(data).ok_or_else(|| CmdError::Params("bad base64".into()))?;
-        crate::io::open_bytes_in(path, &bytes, password, &region).map_err(CmdError::Failed)?
+        // An empty file opens as a blank document that saves back to it.
+        if bytes.is_empty() { (new_blank(s), false) } else { crate::io::open_bytes_in(path, &bytes, password, &region).map_err(CmdError::Failed)? }
+    } else if !remote && crate::io::is_empty_file(std::path::Path::new(path)) {
+        (new_blank(s), false)
     } else {
         crate::io::open_path_in(std::path::Path::new(path), password, &region).map_err(CmdError::Failed)?
     };
@@ -315,11 +322,22 @@ fn open(s: &mut Session, v: &Value) -> CmdResult {
         super::defaults::apply(&mut doc, &s.prefs);
     }
     s.set_document(doc);
+    // The zoom the document was saved at; one that keeps none opens at 100%, unless a fit mode
+    // is on, which stays.
+    if let Some(z) = s.doc.settings.zoom {
+        super::view::restore_zoom(s, z);
+    } else if s.view.fit.is_empty() {
+        super::view::restore_zoom(s, doc4me_doc::Zoom { percent: 100, fit: None });
+    }
     if remote {
         s.path = None;
         s.file_name = std::path::Path::new(path).file_stem().map(|name| name.to_string_lossy().to_string());
     } else {
         s.path = Some(path.into());
+        // A Markdown file's own text, for the view to show and Save to write back as it is.
+        if super::md_source::is_markdown_file(std::path::Path::new(path)) {
+            s.md_file = markdown_file_text(path, v);
+        }
     }
     // Like Word, a document opened with a password is saved with it again.
     if encrypted {
@@ -342,6 +360,18 @@ fn open(s: &mut Session, v: &Value) -> CmdResult {
         "substitutedFonts": substituted,
         "repairs": s.doc.repairs.len(),
     }))
+}
+
+/// A Markdown file's own text as `file.open` finds it: the bytes the caller hands over (base64 in
+/// `data`), else the file at `path`. `FileText::from_bytes` keeps it only when it can be written
+/// back as it is.
+fn markdown_file_text(path: &str, v: &Value) -> super::md_source::FileText {
+    if let Some(data) = p::str(v, "data") {
+        return super::insert::base64_decode(data).map(|bytes| super::md_source::FileText::from_bytes(&bytes)).unwrap_or_default();
+    }
+    crate::io::read_file_capped(path, super::md_source::MAX_SOURCE_BYTES as u64, "Markdown file")
+        .map(|bytes| super::md_source::FileText::from_bytes(&bytes))
+        .unwrap_or_default()
 }
 
 /// The Letter Wizard's fields by parameter name.
@@ -838,7 +868,7 @@ fn save(s: &mut Session, v: &Value) -> CmdResult {
             "png" => Some(0),
             _ => return Err(CmdError::Params("`strict` applies to a .pdf or .png output only".into())),
         };
-        require_strict(s, opts, page)?;
+        require_strict(s, opts.clone(), page)?;
     }
     // AutoSave never writes over the document's own file once another program changed it. Checked
     // here so a changed file costs no serializing, and again just before the bytes replace it.
@@ -862,9 +892,14 @@ fn save(s: &mut Session, v: &Value) -> CmdResult {
         }
         doc4me_docx::check_password(pw).map_err(|e| CmdError::Params(e.to_string()))?;
     }
-    let saves_document = DOCUMENT_EXTS.contains(&ext.as_str());
-    // The document's own file never loses its password without a word.
-    if saves_document && !as_copy && s.password.is_some() && !crate::io::can_encrypt(&path.to_string_lossy()) {
+    // A save in a format that doesn't keep everything (plain text, a page image) is a copy, except
+    // over the document's own file: a note.txt opened and saved is saved. A Markdown file saved as
+    // another one loses nothing its own save wouldn't: it moves there.
+    let own_file = s.path.as_deref() == Some(path.as_path());
+    let markdown = super::md_source::is_markdown_file;
+    let saves_document = own_file || DOCUMENT_EXTS.contains(&ext.as_str()) || (markdown(&path) && s.path.as_deref().is_some_and(markdown));
+    // No save but a copy puts the document on disk without its password.
+    if !as_copy && s.password.is_some() && !crate::io::can_encrypt(&path.to_string_lossy()) {
         return Err(CmdError::Params(format!(
             ".{ext} files can't keep the document's password: remove it first (Encrypt with Password), or write a copy (\"copy\": true)"
         )));
@@ -874,13 +909,21 @@ fn save(s: &mut Session, v: &Value) -> CmdResult {
         s.password = Some(crate::io::Password::new(pw));
     }
     // Undone if the write fails, or for a copy: the stamps belong to a save that happened.
-    let before = (s.doc.core.last_modified_by.clone(), s.doc.core.created.clone(), s.doc.core.modified.clone(), s.doc.core.revision);
+    let before =
+        (s.doc.settings.zoom, s.doc.core.last_modified_by.clone(), s.doc.core.created.clone(), s.doc.core.modified.clone(), s.doc.core.revision);
     s.stamp_save();
     let password = s.password.as_ref().map(crate::io::Password::as_str);
     let encrypted = password.is_some() && crate::io::can_encrypt(&path.to_string_lossy());
-    let written = crate::io::save_path_unchanged(&path, &s.doc_to_save(), password, &opts, unchanged);
+    // A Markdown file's own text goes back as it is while it still says what the document holds;
+    // once it doesn't (an edit in the formatted view), the document is written out again.
+    let exact = super::md_source::text_to_save(s, &path, opts.markup);
+    let rewritten = exact.is_none() && !s.md_file.is_empty() && markdown(&path);
+    let written = match &exact {
+        Some(text) => crate::io::write_unchanged(&path, text.as_bytes(), unchanged),
+        None => crate::io::save_path_unchanged(&path, &s.doc_to_save(), password, &opts, unchanged),
+    };
     if written.is_err() || as_copy {
-        (s.doc.core.last_modified_by, s.doc.core.created, s.doc.core.modified, s.doc.core.revision) = before;
+        (s.doc.settings.zoom, s.doc.core.last_modified_by, s.doc.core.created, s.doc.core.modified, s.doc.core.revision) = before;
     }
     let stamp = written.map_err(CmdError::Failed)?;
     if let Some(report) = crate::embed_fonts::take_report() {
@@ -893,18 +936,20 @@ fn save(s: &mut Session, v: &Value) -> CmdResult {
     if ext == "pdf" && p::bool(v, "metricFontNotices") == Some(true) {
         result["metricFontNotices"] = json!(font_substitution_rows(&s.doc));
     }
-    let own_file = s.path.as_deref() == Some(path.as_path());
     if as_copy {
         if own_file {
             s.disk_stamp = stamp;
         }
         result["copy"] = json!(true);
     } else if saves_document {
+        // What the file holds now.
+        s.md_file = super::md_source::FileText::saved(exact.filter(|_| markdown(&path)));
         s.path = Some(path);
         s.disk_stamp = stamp;
         s.dirty = false;
-    } else if own_file {
-        s.disk_stamp = stamp;
+    }
+    if !as_copy {
+        result["rewritten"] = json!(rewritten);
     }
     Ok(result)
 }
@@ -948,6 +993,8 @@ pub fn export_options(s: &Session, v: &Value) -> crate::io::ExportOptions {
         comments: markup && s.prefs.markup.comments,
         word2003: false,
         flatten_radio_controls: p::bool(v, "flattenRadioControls") == Some(true),
+        revisions: s.prefs.markup.clone(),
+        numeral: s.resolved_numeral(),
     }
 }
 
@@ -969,7 +1016,13 @@ fn export_diagnostics(s: &Session, options: crate::io::ExportOptions, page: Opti
     let raster_layout;
     let shown = s.output_doc();
     let (doc, layout) = if pdf {
-        let opts = doc4me_pdf::PdfOptions { include_markup: options.markup, comments: options.comments, ..Default::default() };
+        let opts = doc4me_pdf::PdfOptions {
+            include_markup: options.markup,
+            comments: options.comments,
+            revisions: options.revisions.clone(),
+            numeral: options.numeral,
+            ..Default::default()
+        };
         (output, pdf_layout) = doc4me_pdf::prepare_export(&shown, &opts);
         (&output, &pdf_layout)
     } else {
@@ -981,7 +1034,7 @@ fn export_diagnostics(s: &Session, options: crate::io::ExportOptions, page: Opti
         None => layout.pages.as_slice(),
     };
     let display =
-        if page.is_some() { DisplayOptions::default() } else { DisplayOptions { markup: options.markup, dim_header: false, ..Default::default() } };
+        DisplayOptions { markup: page.is_some() || options.markup, dim_header: false, revisions: options.revisions.clone(), ..Default::default() };
     let mut glyphs = BTreeMap::<char, u64>::new();
     let mut pictures = BTreeMap::<String, Option<&str>>::new();
     let mut unidentified = 0u64;
@@ -1077,12 +1130,12 @@ fn export_page(s: &mut Session, v: &Value, jpeg: Option<u8>) -> CmdResult {
     let scale = p::f32(v, "scale").unwrap_or(2.0).clamp(0.1, 8.0);
     let options = export_options(s, v);
     if p::bool(v, "strict") == Some(true) {
-        require_strict(s, options, Some(page))?;
+        require_strict(s, options.clone(), Some(page))?;
     }
     let doc = s.output_doc();
     let l = s.export_layout_of(&doc, options.markup);
     let pg = l.pages.get(page).ok_or_else(|| CmdError::Params(format!("no page {}", page + 1)))?;
-    let img = doc4me_render::render_page(&doc, pg, scale, &Default::default());
+    let img = doc4me_render::render_page(&doc, pg, scale, &crate::io_ext::page_image_options(&options));
     let (bytes, format) = match jpeg {
         Some(q) => (img.to_jpeg(q), "JPEG"),
         None => (img.to_png(), "PNG"),
@@ -1175,6 +1228,96 @@ fn info(s: &mut Session, _: &Value) -> CmdResult {
     }))
 }
 
+/// Deepest nested tables, and most fields, `document.inspect` lists for one story.
+const MAX_STORY_DEPTH: usize = 16;
+const MAX_STORY_FIELDS: usize = 1000;
+
+/// The fields of a story's paragraphs, tables included: the code, the result stored with it, and
+/// whether the page shows a value of its own. A header or footer's text carries the
+/// stored result of a page field (`1` for a PAGE, the page count when it was inserted for a
+/// NUMPAGES); each page shows its own, as the layout draws it. A STYLEREF counts too: the layout
+/// looks its text up from the page it lands on. False when a limit cut the list short.
+fn story_fields(blocks: &doc4me_doc::Blocks, depth: usize, out: &mut Vec<Value>) -> bool {
+    if depth > MAX_STORY_DEPTH {
+        return false;
+    }
+    for b in blocks {
+        match &**b {
+            Block::Para(p) => {
+                for o in &p.objects {
+                    if let doc4me_doc::para::InlineObject::Field { instr, result, .. } = o {
+                        if out.len() >= MAX_STORY_FIELDS {
+                            return false;
+                        }
+                        out.push(field_json(instr, result));
+                    }
+                }
+            }
+            Block::Table(t) => {
+                for cell in t.rows.iter().flat_map(|r| &r.cells) {
+                    if !story_fields(&cell.blocks, depth + 1, out) {
+                        return false;
+                    }
+                }
+            }
+        }
+    }
+    true
+}
+
+/// The range fields of `story` (a `FieldStart` … `FieldEnd` pair: what the DOCX reader makes of a
+/// field whose result has tracked changes of its own or spans paragraphs, and of every TOC),
+/// listed as [`story_fields`] lists inline ones, after them; the result is the text between the
+/// markers as it is, at most [`MAX_RANGE_RESULT`] characters of it (`resultTruncated` when it is
+/// cut: a bibliography or a long TOC). False when a limit cut the list short.
+fn range_fields(doc: &Document, story: StoryRef, out: &mut Vec<Value>) -> bool {
+    for r in doc.field_ranges(story) {
+        if out.len() >= MAX_STORY_FIELDS {
+            return false;
+        }
+        let from = doc4me_doc::Pos { off: r.start.off.saturating_add(doc4me_doc::para::OBJ.len_utf8()), ..r.start.clone() };
+        let text = doc.copy_range(&from, &r.end).plain_text();
+        let mut chars = text.chars().filter(|c| *c != doc4me_doc::para::OBJ);
+        let result: String = chars.by_ref().take(MAX_RANGE_RESULT).collect();
+        let mut field = field_json(&r.instr, &result);
+        if chars.next().is_some() {
+            field["resultTruncated"] = json!(true);
+        }
+        out.push(field);
+    }
+    true
+}
+
+/// Longest result `document.inspect` gives a range field, in characters.
+const MAX_RANGE_RESULT: usize = 2000;
+
+/// A field as `document.inspect` lists it: its code, its stored result, and whether each page
+/// shows a value of its own.
+fn field_json(instr: &str, result: &str) -> Value {
+    let name = doc4me_layout::fields::field_name(instr);
+    let per_page = matches!(name.as_str(), "PAGE" | "NUMPAGES" | "SECTIONPAGES" | "SECTION" | "PAGEREF" | "STYLEREF");
+    json!({"code": instr.trim(), "result": result, "perPage": per_page})
+}
+
+/// Add the effective language over nonempty stored text ranges, including unformatted runs.
+fn inspect_languages(doc: &doc4me_doc::Document, p: &doc4me_doc::Paragraph, block: &mut Value) {
+    let mut ranges = p.run_ranges().filter(|(range, _)| !range.is_empty());
+    let languages: Vec<_> = ranges
+        .by_ref()
+        .take(50)
+        .filter_map(|(range, props)| {
+            let lang = doc.styles.resolve_char(p.props.style.as_deref(), props).lang?;
+            Some(json!({"start": range.start, "end": range.end, "lang": lang}))
+        })
+        .collect();
+    if !languages.is_empty() {
+        block["languageRuns"] = Value::Array(languages);
+    }
+    if ranges.next().is_some() {
+        block["languageRunsTruncated"] = json!(true);
+    }
+}
+
 /// Structure for agents: blocks with text and formatting summary, selection, stats.
 fn inspect(s: &mut Session, v: &Value) -> CmdResult {
     let with_text = p::bool(v, "text").unwrap_or(true);
@@ -1203,11 +1346,34 @@ fn inspect(s: &mut Session, v: &Value) -> CmdResult {
                     o["runs"] = json!(runs);
                 }
                 if !p.objects.is_empty() {
-                    o["objects"] = serde_json::to_value(&p.objects).unwrap_or(Value::Null);
+                    // Each with where it is: positions count an object as one placeholder character,
+                    // while `text` has the text it shows instead (a field's result) or nothing, so
+                    // without these nothing says where in the paragraph a piece of `text` is.
+                    // `off` is its position; `textAt` and `textLen` are the place and length of what
+                    // it shows in `text`. All in UTF-8 bytes, as positions are.
+                    let placeholder = doc4me_doc::para::OBJ.len_utf8();
+                    let mut shown_before = 0;
+                    let objects: Vec<Value> = p
+                        .objects_with_offsets()
+                        .enumerate()
+                        .map(|(k, (off, ob))| {
+                            let shown = ob.plain_text().len();
+                            let mut j = serde_json::to_value(ob).unwrap_or(Value::Null);
+                            if let Some(m) = j.as_object_mut() {
+                                m.insert("off".into(), json!(off));
+                                m.insert("textAt".into(), json!(off - k * placeholder + shown_before));
+                                m.insert("textLen".into(), json!(shown));
+                            }
+                            shown_before += shown;
+                            j
+                        })
+                        .collect();
+                    o["objects"] = json!(objects);
                 }
                 if p.section.is_some() {
                     o["sectionBreak"] = json!(true);
                 }
+                inspect_languages(&s.doc, p, &mut o);
                 blocks.push(o);
             }
             Block::Table(t) => {
@@ -1226,8 +1392,23 @@ fn inspect(s: &mut Session, v: &Value) -> CmdResult {
         }
     }
     let l = s.layout();
-    let parts: Vec<Value> =
-        s.doc.parts.iter().map(|(id, p)| json!({"id": id, "kind": p.kind, "text": s.doc.plain_text(StoryRef::Part(*id))})).collect();
+    let parts: Vec<Value> = s
+        .doc
+        .parts
+        .iter()
+        .map(|(id, p)| {
+            let mut o = json!({"id": id, "kind": p.kind, "text": s.doc.plain_text(StoryRef::Part(*id))});
+            let mut fields = Vec::new();
+            let complete = story_fields(&p.blocks, 0, &mut fields) && range_fields(&s.doc, StoryRef::Part(*id), &mut fields);
+            if !fields.is_empty() {
+                o["fields"] = json!(fields);
+            }
+            if !complete {
+                o["fieldsTruncated"] = json!(true);
+            }
+            o
+        })
+        .collect();
     Ok(json!({
         "blocks": blocks,
         "parts": parts,
@@ -1237,6 +1418,7 @@ fn inspect(s: &mut Session, v: &Value) -> CmdResult {
         "sections": s.doc.sections().iter().map(|(end, sp)| json!({"endBlock": end, "props": sp})).collect::<Vec<_>>(),
         "comments": s.doc.comments.len(),
         "trackChanges": s.doc.settings.track_changes,
+        "defaultLanguage": super::default_lang(s),
         "properties": s.doc.core,
         "canUndo": s.can_undo(),
         "canRedo": s.can_redo(),

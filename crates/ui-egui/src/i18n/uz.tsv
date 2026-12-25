@@ -67,6 +67,12 @@
 	A table's rows keep the same columns here.	Bu yerda jadval qatorlari bir xil ustunlarni saqlaydi.
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	Markdown matn
+	Markdown Source Text	Markdown matn
+	Markdown Source takes up to 2 MB of text	Markdown matni 2 MB gacha bo‘lishi mumkin
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Saqlandi. Formatlangan ko‘rinishdagi tahrirlar sababli Markdown qayta yozildi, shuning uchun o‘z joylashuvi saqlanmadi.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Bu hujjatda Markdown saqlay olmaydigan tarkib bor. Matnni bu yerda o‘zgartirish uni olib tashlaydi; keyin bir marta bekor qilish uni qaytaradi.
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	AaBbDdOʻoʻ
 	AaBbYyZz	AaBbYyZz

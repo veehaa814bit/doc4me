@@ -48,6 +48,9 @@ fn set(clip: &SystemClip) -> Result<(), String> {
     if let Some(rtf) = clip.rtf.as_deref().filter(|rtf| !rtf.is_empty()) {
         macos_rtf::write(rtf);
     }
+    if let Some(mathml) = clip.mathml.as_deref() {
+        macos_rtf::write_mathml(mathml);
+    }
     Ok(())
 }
 
@@ -85,6 +88,18 @@ fn set(clip: &SystemClip) -> Result<(), String> {
         let mut bytes = rtf.as_bytes().to_vec();
         bytes.push(0);
         raw::set_without_clear(f.get(), &bytes).map_err(|e| format!("RTF: {e}"))?;
+    }
+    if let Some(mathml) = &clip.mathml {
+        // The registered names of the W3C's MathML transfer rules, UTF-8 ending with a NUL.
+        let mut bytes = mathml.as_bytes().to_vec();
+        bytes.push(0);
+        for name in ["MathML", "MathML Presentation"] {
+            if let Some(f) = register_format(name)
+                && let Err(e) = raw::set_without_clear(f.get(), &bytes)
+            {
+                log::warn!("clipboard: no {name} ({e})");
+            }
+        }
     }
     if let Some(png) = &clip.png {
         if let Some(f) = register_format("PNG") {
@@ -134,6 +149,17 @@ mod macos_rtf {
     pub fn read() -> Option<Vec<u8>> {
         let data = NSPasteboard::generalPasteboard().dataForType(&NSString::from_str(RTF_TYPE))?;
         Some(data.to_vec())
+    }
+
+    /// Add an equation's MathML beside the formats already written.
+    pub fn write_mathml(mathml: &str) {
+        let pasteboard = NSPasteboard::generalPasteboard();
+        let data = NSData::with_bytes(mathml.as_bytes());
+        for ty in ["public.mathml", "public.mathml.presentation"] {
+            if !pasteboard.setData_forType(Some(&data), &NSString::from_str(ty)) {
+                log::warn!("clipboard: the MathML couldn't be added");
+            }
+        }
     }
 
     /// Add RTF beside the HTML and text arboard has just written. Failure leaves that copy usable.

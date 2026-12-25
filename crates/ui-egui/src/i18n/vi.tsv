@@ -67,6 +67,12 @@
 	A table's rows keep the same columns here.	Các hàng của một bảng giữ cùng các cột ở đây.
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	Văn bản Markdown
+	Markdown Source Text	Văn bản Markdown
+	Markdown Source takes up to 2 MB of text	Văn bản Markdown tối đa 2 MB
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Đã lưu. Do có chỉnh sửa trong chế độ xem định dạng, Markdown đã được viết lại nên cách trình bày riêng của nó không được giữ.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Tài liệu này có nội dung mà Markdown không lưu được. Thay đổi văn bản ở đây sẽ xóa nội dung đó; hoàn tác một lần sau đó sẽ khôi phục.
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	AaBbCcDd
 	AaBbYyZz	AaBbYyZz

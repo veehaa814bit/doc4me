@@ -174,6 +174,10 @@ pub fn state(app: &WordApp) -> Value {
 /// The document area: one canvas, or the two panes of a split window with a bar between them
 /// (drag it to move the split, double-click it to remove the split).
 pub(crate) fn document_area(app: &mut WordApp, ui: &mut Ui) {
+    if app.session.md_source.is_some() {
+        crate::md_source::show(app, ui);
+        return;
+    }
     let Some(mut lower) = app.windows.split.take() else {
         crate::canvas::show(app, ui);
         return;

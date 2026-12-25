@@ -203,6 +203,11 @@
 	Distribute Columns	Rozłóż kolumny
 	Distribute Rows	Rozłóż wiersze
 	Distributed	Rozłożony równomiernie
+	Markdown	Markdown
+	Markdown Source	Tekst Markdown
+	Markdown Source Text	Tekst Markdown
+	Markdown Source takes up to 2 MB of text	Tekst Markdown może mieć do 2 MB
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Zapisano. Z powodu zmian w widoku sformatowanym Markdown zapisano od nowa, więc jego własny układ nie został zachowany.
 	Thai	Tajski
 	Thai Distributed	Rozłożony równomiernie (tajski)
 	Do Not Show in TOC	Nie pokazuj w spisie treści
@@ -742,6 +747,7 @@
 	Themes	Motywy
 	Thesaurus	Słownik synonimów
 	Thick	Grube
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Ten dokument zawiera treść, której Markdown nie przechowa. Zmiana tekstu tutaj ją usunie; jedno cofnięcie potem ją przywróci.
 	Three	Trzy
 	Tight	Ciasne
 	Top Border	Krawędź górna

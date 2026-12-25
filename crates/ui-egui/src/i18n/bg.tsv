@@ -68,6 +68,12 @@
 	A table's rows keep the same columns here.	Редовете на таблицата запазват едни и същи колони тук.
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	Текст Markdown
+	Markdown Source Text	Текст Markdown
+	Markdown Source takes up to 2 MB of text	Текстът в Markdown може да е до 2 MB
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Записано. Заради редакции във форматирания изглед Markdown беше записан наново, затова собственото му оформление не е запазено.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Документът има съдържание, което Markdown не може да запази. Промяната на текста тук го премахва; едно отменяне след това го връща.
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	AaBbCcDd
 	AaBbYyZz	AaBbYyZz

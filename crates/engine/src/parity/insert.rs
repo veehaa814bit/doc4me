@@ -1,5 +1,244 @@
 use super::*;
 
+/// Closing the header or footer (Esc, the ribbon) puts the caret back where it was in the
+/// body, not on page 1.
+#[test]
+fn close_header_returns_to_the_body_selection() {
+    let mut s = Session::new(doc4me_doc::Document::new());
+    s.run("text.insert", &json!({"text": "One"})).unwrap();
+    s.run("insert.pageBreak", &json!({})).unwrap();
+    s.run("text.insert", &json!({"text": "Two words here"})).unwrap();
+    s.run("select.text", &json!({"text": "words"})).unwrap();
+    let before = s.sel.clone();
+    // A header written to stays.
+    s.run("insert.editHeader", &json!({})).unwrap();
+    s.run("text.insert", &json!({"text": "Head"})).unwrap();
+    s.run("insert.closeHeader", &json!({})).unwrap();
+    assert_eq!(s.sel, before);
+    // An empty one made by a double-click on page 2 is taken away again.
+    s.run("insert.editFooter", &json!({"page": 1})).unwrap();
+    s.run("insert.closeHeader", &json!({})).unwrap();
+    assert_eq!(s.sel, before);
+    assert_eq!(s.doc.last_section.footers, Default::default());
+}
+
+/// #960: editing the header of a page that has none creates the one that page shows (first
+/// page, even page or default); typing goes into it, and closing an unwritten one takes it
+/// away again so the saved file stays as it was.
+#[test]
+fn edit_header_on_a_page_creates_its_slot() {
+    let mut s = Session::new(doc4me_doc::Document::new());
+    s.run("text.insert", &json!({"text": "One"})).unwrap();
+    s.run("insert.pageBreak", &json!({})).unwrap();
+    s.run("text.insert", &json!({"text": "Two"})).unwrap();
+    assert_eq!(s.layout().pages.len(), 2);
+    // Plain document: the default header, then closing it unwritten leaves no header.
+    let r = s.run("insert.editHeader", &json!({"page": 1})).unwrap();
+    let id = r["story"].as_u64().unwrap() as u32;
+    assert_eq!(s.sel.focus.story, StoryRef::Part(id));
+    assert_eq!(s.doc.last_section.headers.default, Some(id));
+    s.run("insert.closeHeader", &json!({})).unwrap();
+    assert_eq!(s.doc.last_section.headers, Default::default());
+    assert!(!s.doc.parts.contains_key(&id));
+    let back = doc4me_docx::read(&doc4me_docx::write(&s.doc).unwrap()).unwrap();
+    assert!(back.parts.values().all(|p| !matches!(p.kind, PartKind::Header | PartKind::Footer)), "no empty header saved");
+    // Written footer stays.
+    let r = s.run("insert.editFooter", &json!({"page": 0})).unwrap();
+    let foot = r["story"].as_u64().unwrap() as u32;
+    s.run("text.insert", &json!({"text": "Foot"})).unwrap();
+    s.run("insert.closeHeader", &json!({})).unwrap();
+    assert_eq!(s.doc.last_section.footers.default, Some(foot));
+    assert_eq!(s.layout().pages[1].footer_story, Some(foot));
+    // Different first page: page 0's header is the first-page one, page 1's the default.
+    s.run("layout.differentFirstPage", &json!({"value": true})).unwrap();
+    let first = s.run("insert.editHeader", &json!({"page": 0})).unwrap()["story"].as_u64().unwrap() as u32;
+    s.run("text.insert", &json!({"text": "Cover"})).unwrap();
+    assert_eq!(s.doc.last_section.headers.first, Some(first));
+    assert_eq!(s.doc.last_section.headers.default, None);
+    // Odd & even: page 1 (page number 2) gets the even header.
+    s.run("layout.differentOddEven", &json!({"value": true})).unwrap();
+    let even = s.run("insert.editHeader", &json!({"page": 1})).unwrap()["story"].as_u64().unwrap() as u32;
+    s.run("text.insert", &json!({"text": "Even"})).unwrap();
+    assert_eq!(s.doc.last_section.headers.even, Some(even));
+    // A page that shows a header edits that one; a junk page is an error, not a panic.
+    assert_eq!(s.run("insert.editHeader", &json!({"page": 0})).unwrap()["story"].as_u64(), Some(first as u64));
+    assert!(s.run("insert.editHeader", &json!({"page": 99})).is_err());
+    assert!(s.run("insert.editHeader", &json!({"page": u64::MAX})).is_err());
+}
+
+/// #2826: with Different First Page on, Insert › Header and Edit Header with the caret on
+/// page 1 give page 1 its own header; page 2 keeps the default one.
+#[test]
+fn different_first_page_header_is_reachable_from_page_one() {
+    let mut s = two_pages();
+    s.run("insert.header", &json!({"text": "Head"})).unwrap();
+    s.run("insert.closeHeader", &json!({})).unwrap();
+    let head = s.doc.last_section.headers.default.unwrap();
+    s.run("layout.differentFirstPage", &json!({"value": true})).unwrap();
+    assert_eq!(s.layout().pages[0].header_story, None, "page 1 shows the empty first-page header");
+    s.sel = Selection::caret(s.doc.start_of(StoryRef::Body));
+    let first = s.run("insert.header", &json!({"preset": "title"})).unwrap()["story"].as_u64().unwrap() as u32;
+    assert_ne!(first, head);
+    assert_eq!(s.doc.last_section.headers.first, Some(first));
+    let pages = s.layout().pages.clone();
+    assert_eq!((pages[0].header_story, pages[1].header_story), (Some(first), Some(head)));
+    // Edit Footer from page 1 (no page given): page 1's own footer, not the default.
+    s.run("insert.closeHeader", &json!({})).unwrap();
+    s.sel = Selection::caret(s.doc.start_of(StoryRef::Body));
+    let foot = s.run("insert.editFooter", &json!({})).unwrap()["story"].as_u64().unwrap() as u32;
+    assert_eq!((s.doc.last_section.footers.first, s.doc.last_section.footers.default), (Some(foot), None));
+}
+
+#[test]
+fn removing_a_first_page_header_or_footer_keeps_the_default() {
+    let mut s = two_pages();
+    s.run("layout.differentFirstPage", &json!({"value": true})).unwrap();
+    for (cmd, page, text) in [
+        ("insert.editHeader", 0, "Cover header"),
+        ("insert.editHeader", 1, "Default header"),
+        ("insert.editFooter", 0, "Cover footer"),
+        ("insert.editFooter", 1, "Default footer"),
+    ] {
+        s.run(cmd, &json!({"page": page})).unwrap();
+        s.run("text.insert", &json!({"text": text})).unwrap();
+        s.run("insert.closeHeader", &json!({})).unwrap();
+    }
+    let page_stories = |s: &mut Session| {
+        let pages = &s.layout().pages;
+        assert_eq!(pages.len(), 2);
+        [(pages[0].header_story, pages[0].footer_story), (pages[1].header_story, pages[1].footer_story)]
+    };
+    let [first, default] = page_stories(&mut s);
+    assert!(first.0.is_some() && first.1.is_some());
+    assert!(default.0.is_some() && default.1.is_some());
+    assert_ne!(first, default);
+
+    s.run("insert.editHeader", &json!({"page": 0})).unwrap();
+    s.run("insert.removeHeader", &json!({})).unwrap();
+    assert_eq!(page_stories(&mut s), [(None, first.1), default]);
+    assert_eq!(s.sel.focus.story, StoryRef::Body);
+    s.run("edit.undo", &json!({})).unwrap();
+    assert_eq!(page_stories(&mut s), [first, default]);
+    s.run("insert.closeHeader", &json!({})).unwrap();
+
+    s.run("insert.editFooter", &json!({"page": 0})).unwrap();
+    s.run("insert.removeFooter", &json!({})).unwrap();
+    assert_eq!(page_stories(&mut s), [(first.0, None), default]);
+    assert_eq!(s.sel.focus.story, StoryRef::Body);
+    s.run("edit.undo", &json!({})).unwrap();
+    assert_eq!(page_stories(&mut s), [first, default]);
+}
+
+#[test]
+fn removing_an_inherited_first_page_header_keeps_the_previous_section() {
+    let mut s = two_pages();
+    s.run("layout.differentFirstPage", &json!({"value": true})).unwrap();
+    let first = s.run("insert.editHeader", &json!({"page": 0})).unwrap()["story"].as_u64().unwrap() as u32;
+    s.run("text.insert", &json!({"text": "Cover header"})).unwrap();
+    s.run("insert.closeHeader", &json!({})).unwrap();
+    s.run("layout.break", &json!({"kind": "nextPage"})).unwrap();
+    s.run("text.insert", &json!({"text": "Section two"})).unwrap();
+    s.run("layout.differentFirstPage", &json!({"value": true})).unwrap();
+    // Start with a linked first-page slot in the later section.
+    s.doc.last_section.headers.first = None;
+    s.touch();
+    let page = s.layout().pages.iter().position(|page| page.section == 1).unwrap();
+    assert_eq!(s.layout().pages[page].header_story, Some(first));
+    s.run("insert.editHeader", &json!({"page": page})).unwrap();
+    s.run("insert.removeHeader", &json!({})).unwrap();
+    let blank = s.doc.last_section.headers.first.unwrap();
+    assert_ne!(blank, first);
+    assert_eq!(s.layout().pages[0].header_story, Some(first));
+    assert_eq!(s.layout().pages[page].header_story, Some(blank));
+    assert!(s.doc.para(StoryRef::Part(blank), &Path(vec![0])).unwrap().text.is_empty());
+
+    let saved = doc4me_docx::write(&s.doc).unwrap();
+    let mut reopened = Session::new(doc4me_docx::read(&saved).unwrap());
+    let reopened_layout = reopened.layout();
+    let cover = reopened_layout.pages[0].header_story.unwrap();
+    let blank = reopened_layout.pages.iter().find(|page| page.section == 1).unwrap().header_story.unwrap();
+    assert_eq!(reopened.doc.para(StoryRef::Part(cover), &Path(vec![0])).unwrap().text.as_str(), "Cover header");
+    assert!(reopened.doc.para(StoryRef::Part(blank), &Path(vec![0])).unwrap().text.is_empty());
+}
+
+fn two_pages() -> Session {
+    let mut s = Session::new(doc4me_doc::Document::new());
+    s.run("text.insert", &json!({"text": "One"})).unwrap();
+    s.run("insert.pageBreak", &json!({})).unwrap();
+    s.run("text.insert", &json!({"text": "Two"})).unwrap();
+    s
+}
+
+fn headers(s: &Session) -> usize {
+    s.doc.parts.values().filter(|p| matches!(p.kind, PartKind::Header | PartKind::Footer)).count()
+}
+
+/// #960 review: making a header is an edit — a read-only document refuses it (an existing
+/// header can still be gone into), and Undo takes a made one away again.
+#[test]
+fn creating_a_header_is_an_undoable_protected_edit() {
+    let mut s = two_pages();
+    s.doc.settings.protection = Some("readOnly".into());
+    assert!(s.run("insert.editHeader", &json!({"page": 0})).is_err(), "read only: no new header");
+    assert!(s.run("insert.editFooter", &json!({})).is_err(), "read only: no new footer");
+    assert_eq!(headers(&s), 0);
+    s.doc.settings.protection = None;
+    let id = s.run("insert.editHeader", &json!({"page": 1})).unwrap()["story"].as_u64().unwrap() as u32;
+    assert!(s.doc.parts.contains_key(&id));
+    s.run("edit.undo", &json!({})).unwrap();
+    assert_eq!(headers(&s), 0, "undo takes the new header away");
+    assert_eq!(s.doc.last_section.headers, Default::default());
+    // Going into one that is there is no edit: allowed read-only, and no undo step.
+    let id = s.run("insert.editHeader", &json!({"page": 0})).unwrap()["story"].as_u64().unwrap() as u32;
+    s.run("text.insert", &json!({"text": "Head"})).unwrap();
+    s.run("insert.closeHeader", &json!({})).unwrap();
+    let steps = s.undo_labels().len();
+    s.doc.settings.protection = Some("readOnly".into());
+    assert_eq!(s.run("insert.editHeader", &json!({"page": 1})).unwrap()["story"].as_u64(), Some(id as u64));
+    assert_eq!(s.undo_labels().len(), steps);
+}
+
+/// #960 review: a new header still empty isn't saved, even while it is open; and one an Undo
+/// brings back after closing is taken away on the next close.
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn an_empty_new_header_is_never_saved() {
+    let dir = std::env::temp_dir().join(format!("doc4me-hf960-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("x.docx");
+    let mut s = two_pages();
+    s.run("insert.editHeader", &json!({"page": 0})).unwrap();
+    s.run("file.save", &json!({"path": path.to_string_lossy()})).unwrap();
+    let back = doc4me_docx::read(&std::fs::read(&path).unwrap()).unwrap();
+    assert!(back.parts.values().all(|p| p.kind != PartKind::Header), "no empty header saved");
+    assert_eq!(headers(&s), 1, "still open for typing");
+    s.run("insert.closeHeader", &json!({})).unwrap();
+    assert_eq!(headers(&s), 0);
+    s.run("edit.undo", &json!({})).unwrap();
+    assert_eq!(headers(&s), 1, "undo brings it back");
+    s.run("insert.closeHeader", &json!({})).unwrap();
+    assert_eq!(headers(&s), 0, "and the next close takes it away again");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Edit Header from the body on a later section's page makes the header in the first section,
+/// linked through to every page, as on main: the caret's page selects the page, not the section.
+#[test]
+fn edit_header_from_the_body_links_to_previous_sections() {
+    let mut s = two_pages();
+    s.run("layout.break", &json!({"kind": "nextPage"})).unwrap();
+    s.run("text.insert", &json!({"text": "Three"})).unwrap();
+    let pages = s.layout().pages.len();
+    assert!(pages >= 3 && s.layout().pages[pages - 1].section == 1, "a second section");
+    s.sel = Selection::caret(s.doc.end_of(StoryRef::Body));
+    let id = s.run("insert.editHeader", &json!({})).unwrap()["story"].as_u64().unwrap() as u32;
+    s.run("text.insert", &json!({"text": "Draft"})).unwrap();
+    s.run("insert.closeHeader", &json!({})).unwrap();
+    assert!(s.layout().pages.iter().all(|p| p.header_story == Some(id)), "every page shows it");
+    assert_eq!(s.doc.sections()[0].1.headers.default, Some(id), "made in the first section");
+    assert_eq!(s.doc.sections()[1].1.headers.default, None, "the later section inherits it");
+}
+
 /// Every bookmark mark in the body, in order: (paragraph, start or end, name).
 fn bookmark_marks(s: &Session) -> Vec<(usize, bool, String)> {
     let mut out = Vec::new();
@@ -14,6 +253,28 @@ fn bookmark_marks(s: &Session) -> Vec<(usize, bool, String)> {
         }
     }
     out
+}
+
+/// Insert › Bookmark › Delete: a bookmark across two paragraphs loses both its marks,
+/// the text and the selection stay where they were, and one undo brings it back. Go To
+/// selects the bookmark's text, as in Word.
+#[test]
+fn deleting_a_bookmark_removes_its_start_and_end() {
+    let mut s = Session::new(doc4me_doc::Document::from_text("Alpha beta\ngamma delta"));
+    s.sel = Selection { anchor: Pos::body(0, 6), focus: Pos::body(1, 5) };
+    s.run("insert.bookmark", &json!({"name": "Across"})).unwrap();
+    assert_eq!(bookmark_marks(&s), vec![(0, true, "Across".into()), (1, false, "Across".into())]);
+    s.run("edit.goto", &json!({"bookmark": "Across"})).unwrap();
+    let picked = s.selected_text();
+    assert!(picked.starts_with("beta") && picked.ends_with("gamma"), "{picked:?}");
+    s.run("select.text", &json!({"text": "delta"})).unwrap();
+    s.run("insert.deleteBookmark", &json!({"name": "Across"})).unwrap();
+    assert!(bookmark_marks(&s).is_empty(), "{:?}", bookmark_marks(&s));
+    assert_eq!(s.doc.plain_text(StoryRef::Body), "Alpha beta\ngamma delta");
+    assert_eq!(s.selected_text(), "delta", "the selection stays on its text");
+    assert!(s.run("insert.deleteBookmark", &json!({"name": "Across"})).is_err(), "gone");
+    s.run("edit.undo", &json!({})).unwrap();
+    assert_eq!(bookmark_marks(&s).len(), 2, "one undo step");
 }
 
 /// Adding a bookmark under a name in use moves it, and the old end goes too — it was only

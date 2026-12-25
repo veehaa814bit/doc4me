@@ -66,6 +66,12 @@
 	A table's rows keep the same columns here.	Монда таблица рәтләрендә баганалар бертөрле.
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	Markdown текст
+	Markdown Source Text	Markdown текст
+	Markdown Source takes up to 2 MB of text	Markdown тексты 2 МБ кадәр була ала
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Сакланды. Форматланган күренештәге үзгәртүләр аркасында Markdown яңадан язылды, шуңа күрә үз урнашуы сакланмады.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Бу документта Markdown саклый алмый торган эчтәлек бар. Текстны монда үзгәртү аны бетерә; аннан соң бер тапкыр кире алу аны кайтара.
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	АаӘәБбВв
 	AaBbYyZz	АаӘәҮүЯя

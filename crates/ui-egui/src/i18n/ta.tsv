@@ -63,6 +63,12 @@
 	A table's rows keep the same columns here.	அட்டவணையின் வரிசைகள் இங்கு ஒரே நெடுவரிசைகளைக் கொண்டிருக்கும்.
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	Markdown உரை
+	Markdown Source Text	Markdown உரை
+	Markdown Source takes up to 2 MB of text	Markdown உரை அதிகபட்சம் 2 MB இருக்கலாம்
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	சேமிக்கப்பட்டது. வடிவமைக்கப்பட்ட காட்சியில் செய்த திருத்தங்களால் Markdown மீண்டும் எழுதப்பட்டது, எனவே அதன் சொந்த அமைப்பு வைக்கப்படவில்லை.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	இந்த ஆவணத்தில் Markdown வைத்திருக்க முடியாத உள்ளடக்கம் உள்ளது. இங்கே உரையை மாற்றினால் அது நீக்கப்படும்; பிறகு ஒருமுறை செயல்தவிர்த்தால் அது திரும்பும்.
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	அஆஇஈ AaBb
 	AaBbYyZz	அஆஹள AaZz

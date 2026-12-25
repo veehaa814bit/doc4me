@@ -65,6 +65,12 @@
 	A table's rows keep the same columns here.	Radene i en tabell beholder de samme kolonnene her.
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	Markdown-tekst
+	Markdown Source Text	Markdown-tekst
+	Markdown Source takes up to 2 MB of text	Markdown-tekst kan være opptil 2 MB
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Lagret. Redigering i den formaterte visningen gjorde at Markdown ble skrevet på nytt, så dets eget oppsett ble ikke beholdt.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Dokumentet har innhold som Markdown ikke kan ta vare på. Hvis du endrer teksten her, fjernes det; én angring etterpå henter det tilbake.
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	AaBbCcDd
 	AaBbYyZz	AaBbYyZz

@@ -1015,6 +1015,17 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
             pen.fcircle(10.0, 15.5, 1.2, a);
             pen.line(&[(12.5, 15.5), (17.0, 15.5)]);
         }
+        // A Markdown heading mark over lines of text.
+        "markdownSource" => {
+            pen.line(&[(4.0, 3.0), (4.0, 9.0)]);
+            pen.line(&[(7.5, 3.0), (7.5, 9.0)]);
+            pen.line(&[(2.5, 5.0), (9.0, 5.0)]);
+            pen.line(&[(2.5, 7.0), (9.0, 7.0)]);
+            pen.line(&[(11.0, 4.0), (17.0, 4.0)]);
+            pen.line(&[(11.0, 7.0), (17.0, 7.0)]);
+            pen.line(&[(3.0, 12.0), (17.0, 12.0)]);
+            pen.line(&[(3.0, 15.0), (17.0, 15.0)]);
+        }
         "draft" => pen.lines(3.0, 17.0, &[4.0, 7.0, 10.0, 13.0, 16.0]),
         "focus" => {
             pen.line(&[(3.0, 7.0), (3.0, 3.0), (7.0, 3.0)]);

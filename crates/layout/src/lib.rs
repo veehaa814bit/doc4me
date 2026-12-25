@@ -35,7 +35,7 @@ use doc4me_doc::numbering::{Counters, Level};
 use doc4me_doc::para::{Anchor, Float, FloatAlign, InlineObject, Wrap, WrapText};
 use doc4me_doc::props::{Border, CharProps, FrameProps, FrameWrap, HeightRule, Rgb, TableFloat, TextDirection};
 use doc4me_doc::section::{HeaderSet, SectionProps, SectionStart};
-use doc4me_doc::{Block, Blocks, Document, Paragraph, Path, StoryRef};
+use doc4me_doc::{Block, Blocks, Document, Paragraph, Path, Pos, StoryRef};
 use doc4me_geom::{Point, Rect, Spin};
 
 pub use fields::FieldCtx;
@@ -506,6 +506,8 @@ pub struct Page {
     pub header_story: Option<u32>,
     pub footer_story: Option<u32>,
     pub hf_slot: HfSlot,
+    /// The body tables that float on this page (placed whole, not run across pages).
+    pub float_tables: Vec<Path>,
     /// Top-level body block index at the start of the page.
     pub first_block: usize,
     /// Width of the markup area on the right of `w` that holds comment balloons (Print Markup,
@@ -544,6 +546,9 @@ pub struct DocLayout {
     pub pages: Vec<Page>,
     /// Index: (story, paragraph path) → (page, item index) of each placed piece, in order.
     pub index: foldhash::HashMap<(StoryRef, Path), Vec<(usize, usize)>>,
+    /// Body paragraphs left out with their tracked deletion or move, and where the caret shows
+    /// for a place in one: the start of the paragraph after it, else the end of the one before.
+    pub stand_ins: foldhash::HashMap<Path, Pos>,
     /// Layout time, milliseconds.
     pub ms: f64,
     /// Text box stories laid out (each time a box's text was).
@@ -2792,7 +2797,7 @@ fn layout_pass(
             }
         }
     }
-    let mut lay = DocLayout { pages, index, ms: 0.0, text_boxes: 0 };
+    let mut lay = DocLayout { pages, index, stand_ins: stand_ins(doc, opts.hides_deleted(StoryRef::Body)), ms: 0.0, text_boxes: 0 };
     if opts.comment_balloons && !web {
         balloons::add(&mut ctx, &mut lay);
     }
@@ -3728,6 +3733,34 @@ fn wholly_deleted(doc: &Document, p: &Paragraph, hide: HideDeleted) -> bool {
     hide.hides(doc, p.mark.del)
         && p.section.is_none()
         && p.run_ranges().all(|(range, props)| range.is_empty() || hide.hides(doc, props.del) || table::markers_only(p, range))
+}
+
+/// See [`DocLayout::stand_ins`].
+fn stand_ins(doc: &Document, hide: HideDeleted) -> foldhash::HashMap<Path, Pos> {
+    let mut out: foldhash::HashMap<Path, Pos> = Default::default();
+    if hide == HideDeleted::default() || doc.revisions.is_empty() {
+        return out;
+    }
+    let gone = |i: usize| doc.body.get(i).and_then(|b| b.as_para()).is_some_and(|p| wholly_deleted(doc, p, hide));
+    let mut i = 0;
+    while i < doc.body.len() {
+        if !gone(i) {
+            i += 1;
+            continue;
+        }
+        let first = i;
+        while gone(i) {
+            i += 1;
+        }
+        let para = |at: usize| doc.body.get(at).and_then(|b| b.as_para());
+        let shown = match (para(i), first.checked_sub(1).and_then(|before| Some((before, para(before)?)))) {
+            (Some(_), _) => Pos::body(i, 0),
+            (None, Some((before, p))) => Pos::body(before, p.len()),
+            (None, None) => continue,
+        };
+        out.extend((first..i).map(|at| (Path::top(at), shown.clone())));
+    }
+    out
 }
 
 fn place_para(ctx: &mut Ctx, pb: &mut PageBuilder, p: &Paragraph, block: usize, body_top: f32) {
@@ -5311,6 +5344,7 @@ fn place_floating_table(ctx: &mut Ctx, pb: &mut PageBuilder, tl: &table::TableLa
                 }
                 y += row.height;
             }
+            pg.float_tables.push(Path::top(block));
         }
         let area = r.inset(-dl, -dt, -dr, -db);
         pb.excl.push((area, false, None, WrapText::BothSides));

@@ -2084,6 +2084,8 @@ fn view(app: &mut WordApp, ui: &mut Ui) {
         stack(ui, |ui| {
             small(ui, app, "outline", Some("Outline"), "Outline", "view.outline", json!({}), false);
             small(ui, app, "draft", Some("Draft"), "Draft", "view.draft", json!({}), false);
+            let source = app.session.md_source.is_some();
+            small(ui, app, "markdownSource", Some("Markdown"), "Markdown Source", "view.markdownSource", json!({}), source);
         });
     });
     group(ui, "Immersive", None, app, |ui, app| {

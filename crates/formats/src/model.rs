@@ -63,6 +63,9 @@ pub struct Fmt {
     /// Pair kerning from this size up, points (`w:kern`, RTF `\kerning`, `.doc` sprmCHpsKern);
     /// `Some(0.0)` is "off", `None` leaves the default.
     pub kern: Option<f32>,
+    /// Tracked insertion and deletion: indexes into [`Flow::revisions`].
+    pub ins: Option<u32>,
+    pub del: Option<u32>,
 }
 
 /// An embedded picture.
@@ -363,6 +366,8 @@ pub struct Flow {
     /// Header and footer stories that belong to a section start. RTF currently supplies these;
     /// other importers leave this empty.
     pub section_stories: Vec<SectionStories>,
+    /// The tracked changes the text's [`Fmt::ins`] and [`Fmt::del`] name (RTF supplies these).
+    pub revisions: Vec<doc4me_doc::Revision>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -417,6 +422,8 @@ pub fn char_props(f: &Fmt) -> CharProps {
         font: if f.code { Some(MONO_FONT.to_string()) } else { f.font.as_deref().filter(|s| !s.is_empty()).map(str::to_string) },
         shading: f.background,
         highlight: f.highlight,
+        ins: f.ins,
+        del: f.del,
         kern: f.kern.filter(|k| k.is_finite() && (0.0..=1638.0).contains(k)),
         ..Default::default()
     }
@@ -717,6 +724,7 @@ pub fn to_doc(flow: &Flow) -> Document {
 pub fn to_doc_in(flow: &Flow, section: doc4me_doc::section::SectionProps) -> Document {
     let mut doc = Document::new();
     doc.last_section = section.clone();
+    doc.revisions = flow.revisions.clone();
     doc.numbering = Default::default();
     let uses_code = uses_kind(&flow.blocks, Kind::Code, 0);
     if uses_code {
@@ -851,6 +859,8 @@ fn fmt_of(doc: &Document, cp: &CharProps, in_code: bool) -> Fmt {
         highlight: e.highlight,
         background: e.shading,
         kern: e.kern,
+        ins: None,
+        del: None,
     }
 }
 
@@ -1113,6 +1123,7 @@ fn from_doc_with(doc: &Document, stories: Stories) -> Flow {
         frameset: doc.settings.html_frameset.clone(),
         section_starts: Vec::new(),
         section_stories: Vec::new(),
+        revisions: Vec::new(),
     }
 }
 

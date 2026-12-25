@@ -66,9 +66,11 @@ pub fn specs() -> Vec<CommandSpec> {
             .params(r#"{"vertical"?: "top|bottom", "fromEdge"?: pt (from that paper edge to the number's baseline; default 72), "horizontal"?: "left|center|right", "fromSide"?: pt (from that paper edge to the number's near edge; default 72; centred ignores it), "firstPage"?: bool (false: no number on each section's first page; default true)} — the page number in a frame placed from the paper's edges, in the caret's section; replaces one placed before"#),
         CommandSpec::new("insert.pageNumber", "Page Number", "Insert › Header & Footer", page_number).params(r#"{"position"?: "top|bottom|current", "align"?: "left|center|right", "format"?: "x of y"}"#),
         CommandSpec::new("insert.editHeader", "Edit Header", "Insert › Header & Footer › Header", |s, v| edit_hf(s, v, true))
-            .params(r#"{"page"?: number (0-based; default: the caret's section)} → {story}; enters the header shown on that page, creating it if missing"#),
+            .params(r#"{"page"?: number (0-based; default: the caret's section)} → {story}; enters the header shown on that page, creating it if missing"#)
+            .pure(),
         CommandSpec::new("insert.editFooter", "Edit Footer", "Insert › Header & Footer › Footer", |s, v| edit_hf(s, v, false))
-            .params(r#"{"page"?: number (0-based; default: the caret's section)} → {story}; enters the footer shown on that page, creating it if missing"#),
+            .params(r#"{"page"?: number (0-based; default: the caret's section)} → {story}; enters the footer shown on that page, creating it if missing"#)
+            .pure(),
         CommandSpec::new("insert.createHeader", "Header", "Insert › Header & Footer", |s, v| create_hf(s, v, true))
             .params(r#"{"page"?: number (0-based; default: the caret's section)} → {story}; creates the page's header if missing and enters it"#),
         CommandSpec::new("insert.createFooter", "Footer", "Insert › Header & Footer", |s, v| create_hf(s, v, false))
@@ -82,11 +84,21 @@ pub fn specs() -> Vec<CommandSpec> {
             Ok(json!({"removed": ids.len()}))
         }),
         CommandSpec::new("insert.closeHeader", "Close Header and Footer", "Header & Footer", |s, _| {
-            s.sel = Selection::caret(s.doc.start_of(StoryRef::Body));
+            // Back where the caret was in the body, as Word does, not on page 1.
+            let back = s.hf_return.take().filter(|_| s.in_header_footer());
+            if !new_empty_headers(s).is_empty() {
+                // Its own undo step; a protected document keeps it, and the caret still leaves.
+                let _ = s.run("insert.removeEmptyHeaders", &json!({}));
+            }
+            s.sel = back.unwrap_or_else(|| Selection::caret(s.doc.start_of(StoryRef::Body)));
+            s.clamp_selection();
             sel_result(s)
         })
         .pure(),
         CommandSpec::new("insert.removeHeader", "Remove Header", "Insert › Header & Footer › Header", |s, _| {
+            if remove_first_hf(s, true)? {
+                return sel_result(s);
+            }
             s.doc.last_section.headers = Default::default();
             for path in s.doc.para_paths(StoryRef::Body) {
                 if s.doc.para(StoryRef::Body, &path).is_some_and(|p| p.section.is_some())
@@ -99,7 +111,18 @@ pub fn specs() -> Vec<CommandSpec> {
             sel_result(s)
         }),
         CommandSpec::new("insert.removeFooter", "Remove Footer", "Insert › Header & Footer › Footer", |s, _| {
+            if remove_first_hf(s, false)? {
+                return sel_result(s);
+            }
             s.doc.last_section.footers = Default::default();
+            for path in s.doc.para_paths(StoryRef::Body) {
+                if s.doc.para(StoryRef::Body, &path).is_some_and(|p| p.section.is_some())
+                    && let Ok(p) = s.doc.para_mut(StoryRef::Body, &path)
+                    && let Some(sec) = p.section.as_mut()
+                {
+                    sec.footers = Default::default();
+                }
+            }
             sel_result(s)
         }),
         CommandSpec::new("insert.dateTime", "Date & Time", "Insert › Text", date_time).params(r#"{"format"?: "M/d/yyyy", "update"?: bool, "language"?: BCP 47 tag of the month and day names (th, en, pt, es, fr, de; default the text's own language, else English)}"#),
@@ -134,6 +157,8 @@ pub fn specs() -> Vec<CommandSpec> {
             let doc = crate::io::open_path(std::path::Path::new(path)).map_err(CmdError::Failed)?;
             let mut frag = doc.body_fragment();
             frag.radio_source = Some(0);
+            // The file's header and footer ids mean nothing here: its sections link to ours.
+            super::paste::unlink_sections(&mut frag.blocks);
             let at = delete_selection(s)?;
             s.separate_radio_forms(&mut frag)?;
             let end = s.doc.insert_fragment(&at, &frag)?;
@@ -500,8 +525,15 @@ fn place(s: &mut Session, bytes: Vec<u8>, width: Option<f32>, alt: &str, video: 
     if bytes.len() > 200 << 20 {
         return Err(CmdError::Failed("image is larger than 200 MB".into()));
     }
-    let (pw, ph) = doc4me_render::image_size(&bytes).ok_or_else(|| CmdError::Failed("not a supported image (PNG, JPEG, GIF, WebP, BMP)".into()))?;
+    // Natural size: pixels at 96 ppi, or a metafile's own frame.
+    let metafile = doc4me_render::metafile_size(&bytes);
+    let (mut w, mut h) = match (&metafile, doc4me_render::image_size(&bytes)) {
+        (Some((w, h, _)), _) => (*w, *h),
+        (None, Some((pw, ph))) => (pw as f32 * 0.75, ph as f32 * 0.75),
+        (None, None) => return Err(CmdError::Failed("not a supported image (PNG, JPEG, GIF, WebP, BMP, WMF, EMF)".into())),
+    };
     let ext = match bytes.get(..4) {
+        _ if metafile.is_some() => metafile.map_or("wmf", |(_, _, ext)| ext),
         Some([0x89, b'P', b'N', b'G']) => "png",
         Some([0xFF, 0xD8, ..]) => "jpeg",
         Some([b'G', b'I', b'F', _]) => "gif",
@@ -510,9 +542,8 @@ fn place(s: &mut Session, bytes: Vec<u8>, width: Option<f32>, alt: &str, video: 
         _ => "png",
     };
     let key = s.doc.add_media(bytes, ext);
-    // Natural size at 96 ppi, fitted to the text width.
+    // Fitted to the text width.
     let max_w = s.doc.sections().first().map(|(_, sp)| sp.text_width()).unwrap_or(468.0);
-    let (mut w, mut h) = (pw as f32 * 0.75, ph as f32 * 0.75);
     if let Some(want) = width {
         // At most 22 inches: a huge width made the height of a tall picture infinite.
         let k = want.clamp(4.0, 1584.0) / w.max(1.0);
@@ -812,6 +843,25 @@ fn delete_bookmark(s: &mut Session, v: &Value) -> CmdResult {
     sel_result(s)
 }
 
+/// Where bookmark `name` is: see [`bookmark_span`]. `None` when there is no such bookmark.
+pub fn bookmark_range(doc: &doc4me_doc::Document, name: &str) -> Option<(Pos, Pos)> {
+    let (_, start) = doc.bookmarks().into_iter().find(|(n, _)| n == name)?;
+    Some(bookmark_span(doc, name, &start))
+}
+
+/// The text of bookmark `name` whose start mark is at `start`: from just after that mark to its
+/// end mark — in a later paragraph when it spans several (the start again when it has no end).
+fn bookmark_span(doc: &doc4me_doc::Document, name: &str, start: &Pos) -> (Pos, Pos) {
+    let from = Pos { off: start.off.saturating_add(doc4me_doc::para::OBJ.len_utf8()), ..start.clone() };
+    let end = doc.para_paths(start.story).into_iter().skip_while(|p| *p != start.path).find_map(|path| {
+        let para = doc.para(start.story, &path)?;
+        let off = bookmark_end_in_paragraph(para, name, (path == start.path).then_some(start.off))?;
+        Some(Pos { story: start.story, path, off })
+    });
+    let end = end.unwrap_or_else(|| from.clone());
+    (from, end)
+}
+
 /// Remove a bookmark's marks in any story while keeping the selection on the same text.
 fn remove_bookmark(s: &mut Session, name: &str) -> Result<bool, CmdError> {
     let mark_len = doc4me_doc::para::OBJ.len_utf8();
@@ -849,24 +899,64 @@ fn remove_bookmark(s: &mut Session, name: &str) -> Result<bool, CmdError> {
     Ok(found)
 }
 
+fn slot_of(slot: doc4me_layout::HfSlot, set: &doc4me_doc::section::HeaderSet) -> Option<u32> {
+    match slot {
+        doc4me_layout::HfSlot::First => set.first,
+        doc4me_layout::HfSlot::Even => set.even,
+        doc4me_layout::HfSlot::Default => set.default,
+    }
+}
+
+fn slot_of_mut(slot: doc4me_layout::HfSlot, set: &mut doc4me_doc::section::HeaderSet) -> &mut Option<u32> {
+    match slot {
+        doc4me_layout::HfSlot::First => &mut set.first,
+        doc4me_layout::HfSlot::Even => &mut set.even,
+        doc4me_layout::HfSlot::Default => &mut set.default,
+    }
+}
+
+/// The header (or footer) of the caret's section in the slot the caret's page uses (first page,
+/// even page or the default), made when there is none: with Different First Page on, a header
+/// inserted on page 1 is the one page 1 shows.
 fn hf_part(s: &mut Session, header: bool) -> u32 {
-    let block = s.sel.focus.path.0.first().copied().unwrap_or(0) as usize;
+    let block = super::hf::section_end_of_focus(s);
+    let layout = s.layout();
+    let page = if s.sel.focus.story == StoryRef::Body { layout.page_of(&s.sel.focus) } else { Some(s.page_hint) };
+    let slot = page.and_then(|pg| layout.pages.get(pg)).map(|pg| pg.hf_slot).unwrap_or_default();
     let sections = s.doc.sections();
     let sect = sections.iter().find(|(end, _)| block <= *end).or_else(|| sections.last()).map(|(_, section)| *section);
-    let existing = sect.and_then(|section| if header { section.headers.default } else { section.footers.default });
+    let existing = sect.and_then(|sect| slot_of(slot, if header { &sect.headers } else { &sect.footers }));
     if let Some(id) = existing.filter(|id| s.doc.parts.contains_key(id)) {
         return id;
     }
     let style = if header { "Header" } else { "Footer" };
     let id = s.doc.add_part(if header { PartKind::Header } else { PartKind::Footer }, vec![para_block(Paragraph::new().styled(style))]);
     let sect = s.doc.section_mut(block);
-    if header {
-        sect.headers.default = Some(id);
-    } else {
-        sect.footers.default = Some(id);
-    }
+    *slot_of_mut(slot, if header { &mut sect.headers } else { &mut sect.footers }) = Some(id);
     s.new_header_parts.push(id);
     id
+}
+
+/// The header (or footer) shown on the caret's page/section (including an inherited one from an
+/// earlier section), or a newly created one in the caret's section if none exists yet.
+fn shown_or_create_hf_part(s: &mut Session, header: bool) -> u32 {
+    let sec = super::hf::section_of_focus(s);
+    let slot = {
+        let layout = s.layout();
+        let page = if s.sel.focus.story == StoryRef::Body { layout.page_of(&s.sel.focus) } else { Some(s.page_hint) };
+        page.and_then(|pg| layout.pages.get(pg)).map(|pg| pg.hf_slot).unwrap_or_default()
+    };
+    let sections = s.doc.sections();
+    if let Some(id) = sections
+        .iter()
+        .take(sec + 1)
+        .rev()
+        .find_map(|(_, sp)| slot_of(slot, if header { &sp.headers } else { &sp.footers }))
+        .filter(|id| s.doc.parts.contains_key(id))
+    {
+        return id;
+    }
+    hf_part(s, header)
 }
 
 fn create_hf(s: &mut Session, v: &Value, header: bool) -> CmdResult {
@@ -931,6 +1021,8 @@ fn new_empty_headers(s: &Session) -> Vec<u32> {
         .collect()
 }
 
+/// Takes headers/footers `ids` out of the document and every section that refers to them;
+/// whether anything was taken away.
 fn strip_headers(doc: &mut doc4me_doc::Document, ids: &[u32]) -> bool {
     if ids.is_empty() {
         return false;
@@ -947,10 +1039,10 @@ fn strip_headers(doc: &mut doc4me_doc::Document, ids: &[u32]) -> bool {
     for path in doc.para_paths(StoryRef::Body) {
         if doc.para(StoryRef::Body, &path).is_some_and(|p| p.section.is_some())
             && let Ok(p) = doc.para_mut(StoryRef::Body, &path)
-            && let Some(section) = p.section.as_mut()
+            && let Some(sec) = p.section.as_mut()
         {
-            clear(&mut section.headers);
-            clear(&mut section.footers);
+            clear(&mut sec.headers);
+            clear(&mut sec.footers);
         }
     }
     let mut any = false;
@@ -958,6 +1050,46 @@ fn strip_headers(doc: &mut doc4me_doc::Document, ids: &[u32]) -> bool {
         any |= doc.parts.remove(id).is_some();
     }
     any
+}
+
+/// The document as saved: without the headers/footers just made and still empty, so an unwritten
+/// one is never saved (`None` when there are none, to save the document as it is).
+pub(crate) fn saved_copy(s: &Session) -> Option<doc4me_doc::Document> {
+    let ids = new_empty_headers(s);
+    if ids.is_empty() {
+        return None;
+    }
+    let mut doc = s.doc.clone();
+    strip_headers(&mut doc, &ids).then_some(doc)
+}
+
+/// Remove the first-page variant while it is being edited, keeping the other page variants.
+fn remove_first_hf(s: &mut Session, header: bool) -> Result<bool, CmdError> {
+    let StoryRef::Part(story) = s.sel.focus.story else { return Ok(false) };
+    let page = s.page_hint;
+    let layout = s.layout();
+    let Some(page) = layout.pages.get(page) else { return Ok(false) };
+    let shown = if header { page.header_story } else { page.footer_story };
+    if page.hf_slot != doc4me_layout::HfSlot::First || shown != Some(story) {
+        return Ok(false);
+    }
+    let index = page.section;
+    let sections = s.doc.sections();
+    let Some(&(end, _)) = sections.get(index) else { return Ok(false) };
+    let last = index + 1 == sections.len();
+    let inherits_first = sections[..index].iter().any(|(_, sec)| if header { sec.headers.first.is_some() } else { sec.footers.first.is_some() });
+    // An absent slot would show the previous section's first-page story again.
+    let replacement = if inherits_first {
+        let (kind, style) = if header { (PartKind::Header, "Header") } else { (PartKind::Footer, "Footer") };
+        Some(s.doc.add_part(kind, vec![para_block(Paragraph::new().styled(style))]))
+    } else {
+        None
+    };
+    let section = if last { &mut s.doc.last_section } else { s.doc.section_mut(end) };
+    let set = if header { &mut section.headers } else { &mut section.footers };
+    set.first = replacement;
+    s.sel = s.hf_return.take().unwrap_or_else(|| Selection::caret(s.doc.start_of(StoryRef::Body)));
+    Ok(true)
 }
 
 fn header_footer(s: &mut Session, v: &Value, header: bool) -> CmdResult {
@@ -994,22 +1126,27 @@ fn header_footer(s: &mut Session, v: &Value, header: bool) -> CmdResult {
     Ok(json!({"story": id}))
 }
 
+/// Edit the header or footer shown on `page`, or at the caret's current body position.
 fn edit_hf(s: &mut Session, v: &Value, header: bool) -> CmdResult {
-    let page = p::u64(v, "page").map(|page| usize::try_from(page).unwrap_or(usize::MAX));
+    let mut page = p::u64(v, "page").map(|page| usize::try_from(page).unwrap_or(usize::MAX));
+    if page.is_none() && s.sel.focus.story == StoryRef::Body {
+        // The caret's page: with Different First Page on, page 1 edits its own header.
+        let focus = s.sel.focus.clone();
+        page = s.layout().page_of(&focus);
+    }
     let shown = match page {
         Some(page) => shown_hf(s, page, header)?,
         None => {
-            let block = s.sel.focus.path.0.first().copied().unwrap_or(0) as usize;
-            s.doc
-                .sections()
-                .into_iter()
-                .find(|(end, _)| block <= *end)
-                .or_else(|| s.doc.sections().pop())
-                .and_then(|(_, section)| if header { section.headers.default } else { section.footers.default })
-                .filter(|id| s.doc.parts.contains_key(id))
+            // The caret's section's own, else the one it is linked to from a section before it, as
+            // layout shows it: editing that one keeps the link.
+            let section = super::hf::section_of_focus(s);
+            let sections = s.doc.sections();
+            let set = sections.iter().take(section + 1).rev().find_map(|(_, sp)| if header { sp.headers.default } else { sp.footers.default });
+            set.filter(|id| s.doc.parts.contains_key(id))
         }
     };
     let Some(id) = shown else {
+        // None yet: made by the mutating command, so it is an undo step and protection applies.
         let cmd = if header { "insert.createHeader" } else { "insert.createFooter" };
         let params = page.map_or_else(|| json!({}), |page| json!({ "page": page }));
         return s.run(cmd, &params);
@@ -1017,8 +1154,6 @@ fn edit_hf(s: &mut Session, v: &Value, header: bool) -> CmdResult {
     if let Some(page) = page {
         s.page_hint = page;
     }
-    // Going into a header that exists changes nothing to save or undo.
-    s.only_read();
     s.sel = Selection::caret(s.doc.end_of(StoryRef::Part(id)));
     Ok(json!({"story": id}))
 }
@@ -1042,7 +1177,7 @@ fn page_number(s: &mut Session, v: &Value) -> CmdResult {
         return sel_result(s);
     }
     let header = position == "top";
-    let id = hf_part(s, header);
+    let id = shown_or_create_hf_part(s, header);
     let story = StoryRef::Part(id);
     let style = if header { "Header" } else { "Footer" };
     let numpages = super::format::auto_field_instr(s, "NUMPAGES");

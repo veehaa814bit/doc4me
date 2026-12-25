@@ -457,7 +457,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .params(r#"{"all"?: bool (every command; default: the commands that have a shortcut, as now assigned)}"#)
             .pure(),
         CommandSpec::new("tools.search", "Search", "Title Bar", search_commands)
-            .key("Alt+Q")
+            .key(super::non_mac("Alt+Q"))
             .params(r#"{"query"?: string} → {matches: [{id, label, location, shortcut}]} (every word in label, location or id; at most 50); no query opens Search Commands"#)
             .pure(),
         CommandSpec::new("tools.autocorrect", "AutoCorrect Options", "File › Options › Proofing", autocorrect_options)
@@ -489,15 +489,24 @@ pub fn specs() -> Vec<CommandSpec> {
         })
         .params(r#"{"mode": "none|readOnly|comments|trackedChanges"} (starts enforcement; "none" stops it when there is no password; see review.restrict)"#),
         CommandSpec::new("file.versions", "Version History", "File › Info", |s, v| {
+            // Everything is checked first: a refused restore saves nothing either.
+            let restored = match v.get("restore").filter(|r| !r.is_null()) {
+                None => None,
+                Some(r) => {
+                    let i = r.as_u64().ok_or_else(|| CmdError::Params("bad params: restore (non-negative integer)".into()))?;
+                    let version = usize::try_from(i).ok().and_then(|i| s.versions.get(i));
+                    let doc = version.map(|(_, _, d)| d.clone()).ok_or_else(|| CmdError::Params("no such version".into()))?;
+                    super::protect::check_not_enforced(s, "restoring a version")?;
+                    Some(doc)
+                }
+            };
             if let Some(label) = p::str(v, "save") {
                 s.versions.push((label.to_string(), super::now_iso(), s.doc.clone()));
                 if s.versions.len() > 50 {
                     s.versions.remove(0);
                 }
             }
-            if let Some(i) = p::u64(v, "restore") {
-                super::protect::check_not_enforced(s, "restoring a version")?;
-                let (_, _, d) = s.versions.get(i as usize).cloned().ok_or_else(|| CmdError::Params("no such version".into()))?;
+            if let Some(d) = restored {
                 s.checkpoint("Restore Version");
                 s.doc = d;
                 s.touch();
@@ -534,7 +543,13 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("file.saveTemplate", "Save as Template", "File › Save As", |s, v| {
             let path = p::req_str(v, "path")?;
             let path = if path.ends_with(".dotx") { path.to_string() } else { format!("{path}.dotx") };
-            crate::io::save_path(std::path::Path::new(&path), &s.doc).map_err(CmdError::Failed)?;
+            let file = std::path::Path::new(&path);
+            let stamp =
+                crate::io::save_path_unchanged(file, &s.doc_to_save(), None, &crate::io::ExportOptions::default(), None).map_err(CmdError::Failed)?;
+            // Over the document's own file, the template is what AutoSave finds there from now on.
+            if s.path.as_deref() == Some(file) {
+                s.disk_stamp = stamp;
+            }
             Ok(json!({"path": path}))
         })
         .params(r#"{"path": string}"#)
@@ -567,7 +582,7 @@ pub fn specs() -> Vec<CommandSpec> {
         })
         .pure(),
         CommandSpec::new("insert.quickParts", "Quick Parts", "Insert › Text", |s, v| quick_parts(s, v, false))
-            .key("Alt+F3")
+            .key(super::non_mac("Alt+F3"))
             .params(r#"{"save"?: name (from the selection), "insert"?: name, "delete"?: name, "in"?: "session|document"} → {"parts": [], "document": []}"#),
         CommandSpec::new("insert.autoText", "AutoText", "Insert › Text › Quick Parts", |s, v| quick_parts(s, v, true))
             .params(r#"{"save"?: name, "insert"?: name, "delete"?: name, "in"?: "session|document"} → {"parts": [], "document": []}"#),
@@ -651,7 +666,7 @@ pub fn specs() -> Vec<CommandSpec> {
         })
         .params(r#"{"csv"?: string, "values"?: [[cell, …], …] (rows of equal length, at most 1000 rows × 63 columns; wins over csv), "header"?: bool (first row repeats on each page), "style"?: table style name}"#),
         CommandSpec::new("layout.linkToPrevious", "Link to Previous", "Header & Footer › Navigation", super::hf::link_to_previous)
-            .key("Alt+Shift+R")
+            .key(super::non_mac("Alt+Shift+R"))
             .params(
                 r#"{"value"?: bool (true: use the previous section's; false: give this section its own copy; default: toggle), "footer"?: bool (default: what the caret is in, else the header), "section"?: n (0-based; default: the section being edited, else the caret's)} → {linked, section, story}"#,
             ),
@@ -659,7 +674,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("hf.previous", "Previous Section", "Header & Footer › Navigation", |s, _| super::hf::nav(s, -1)),
         CommandSpec::new("hf.position", "Header/Footer Position", "Header & Footer › Position", |s, v| {
             let (h, f) = (p::f32(v, "header"), p::f32(v, "footer"));
-            let block = s.sel.focus.path.0.first().copied().unwrap_or(0) as usize;
+            let block = super::hf::section_end_of_focus(s);
             let sect = s.doc.section_mut(block);
             if let Some(h) = h {
                 sect.header = h.clamp(0.0, 300.0);
@@ -672,21 +687,21 @@ pub fn specs() -> Vec<CommandSpec> {
         .params(r#"{"header"?: pt, "footer"?: pt}"#),
         CommandSpec::new("table.cellMargins", "Cell Margins", "Table Layout › Alignment", |s, v| {
             let Some((tp, _, _)) = s.sel.focus.path.cell() else { return Err(CmdError::Disabled("not in a table".into())) };
-            let m = [
-                p::f32(v, "top").unwrap_or(0.0),
-                p::f32(v, "left").unwrap_or(5.4),
-                p::f32(v, "bottom").unwrap_or(0.0),
-                p::f32(v, "right").unwrap_or(5.4),
-            ]
-            .map(|x| x.clamp(0.0, 144.0));
             let story = s.sel.focus.story;
+            // A side that isn't given keeps its margin.
+            let mut m = s.doc.table(story, &tp).map_or([0.0, 5.4, 0.0, 5.4], |t| super::table::table_margins(s, t));
+            for (side, k) in m.iter_mut().zip(["top", "left", "bottom", "right"]) {
+                if let Some(x) = p::f32(v, k) {
+                    *side = x.clamp(0.0, 144.0);
+                }
+            }
             s.doc.table_mut(story, &tp)?.props.cell_margins = Some(m);
             for path in s.doc.para_paths(story).into_iter().filter(|p| p.0.starts_with(&tp.0) && p.0.len() > tp.0.len()) {
                 s.doc.para_mut(story, &path)?.touch();
             }
             sel_result(s)
         })
-        .params(r#"{"top"?, "left"?, "bottom"?, "right"? (pt)}"#),
+        .params(r#"{"top"?, "left"?, "bottom"?, "right"? (pt; a side left out keeps its margin)}"#),
         CommandSpec::new("table.borderPainter", "Border Painter", "Table Design › Borders", super::table::paint_border)
             .params(r#"{"page"?: n, "x0"?, "y0"?, "x1"?, "y1"?: pt, "style"?, "width"?, "color"?, "kind"?, "scope"?} (coordinates paint a nearby edge or straight stroke; without coordinates applies table.borders)"#),
         CommandSpec::new("table.paintBorder", "Border Painter", "Table Design › Borders", super::table::paint_border)
@@ -755,7 +770,7 @@ pub fn specs() -> Vec<CommandSpec> {
         .pure(),
         CommandSpec::new("review.editor", "Editor", "Home › Editor", |s, v| s.run("review.spelling", v)).pure(),
         CommandSpec::new("select.similar", "Select Text with Similar Formatting", "Home › Editing › Select", select_similar)
-            .params(r#"{} → {"runs": n, "ranges": [{"anchor": Pos, "focus": Pos}, …] (at most 500, in document order), "truncated": bool (more runs matched than ranges returned)}; selects from the first matching run to the last in the current story; edit ranges in reverse document order"#)
+            .params(r#"{} → {"runs": n, "ranges": [{"anchor": Pos, "focus": Pos}, …] (at most 500, in document order), "truncated": bool (more runs matched than ranges returned)}; selects the first matching run in the current story and returns the others: to change them all, edit the ranges in reverse document order"#)
             .pure(),
         CommandSpec::new("select.extend", "Extend Selection", "Editing › Selection", |s, _| {
             // F8 turns on Extend mode (the arrow keys and clicks then extend the selection, until
@@ -804,12 +819,12 @@ pub fn specs() -> Vec<CommandSpec> {
         }),
         CommandSpec::new("view.immersive", "Immersive Reader", "View › Immersive", |s, _| {
             s.view.read_mode = !s.view.read_mode;
-            s.view.focus_mode = s.view.read_mode;
             Ok(json!({"value": s.view.read_mode}))
         })
         .pure(),
         CommandSpec::new("view.vertical", "Vertical", "View › Page Movement", |s, _| {
             s.view.multi_page = false;
+            s.view.single_column = true;
             s.view.fit.clear();
             Ok(json!({"pageMovement": "vertical"}))
         })
@@ -1692,8 +1707,10 @@ fn compare(s: &mut Session, v: &Value) -> CmdResult {
     s.doc.body = out;
     s.doc.ensure_nonempty();
     if show_in != "original" || p::str(v, "original").is_some() {
-        // The result is a new, untitled document: saving it never overwrites either file.
+        // The result is a new, untitled document: saving it never overwrites either file, and the
+        // versions kept of the document that was here aren't its own.
         s.path = None;
+        s.versions.clear();
     }
     s.sel = Selection::caret(s.doc.start_of(StoryRef::Body));
     Ok(json!({"changes": changes, "author": author, "notHonoured": not_honoured}))
@@ -2178,33 +2195,33 @@ const MAX_SIMILAR_RANGES: usize = 500;
 fn select_similar(s: &mut Session, _: &Value) -> CmdResult {
     let f = s.sel.ordered().0;
     let target = s.doc.para_at(&f).map(|p| p.props_of_char(f.off).clone()).unwrap_or_default();
-    let mut first: Option<Pos> = None;
-    let mut last: Option<Pos> = None;
-    let mut count = 0usize;
-    let mut ranges: Vec<Selection> = Vec::new();
+    let mut ranges = Vec::new();
     for path in s.doc.para_paths(f.story) {
         let Some(p) = s.doc.para(f.story, &path) else { continue };
         for (r, c) in p.run_ranges() {
             if *c == target {
-                count += 1;
-                if ranges.len() < MAX_SIMILAR_RANGES {
-                    ranges.push(Selection {
-                        anchor: Pos { story: f.story, path: path.clone(), off: r.start },
-                        focus: Pos { story: f.story, path: path.clone(), off: r.end },
-                    });
-                }
-                if first.is_none() {
-                    first = Some(Pos { story: f.story, path: path.clone(), off: r.start });
-                }
-                last = Some(Pos { story: f.story, path: path.clone(), off: r.end });
+                ranges.push(Selection {
+                    anchor: Pos { story: f.story, path: path.clone(), off: r.start },
+                    focus: Pos { story: f.story, path: path.clone(), off: r.end },
+                });
             }
         }
     }
-    if let (Some(a), Some(b)) = (first, last) {
-        s.sel = Selection { anchor: a, focus: b };
+    let runs = ranges.len();
+    if let Some(first) = ranges.first() {
+        s.sel = first.clone();
+        // The same corners can belong to an old column or table-cell selection.
+        s.column = None;
+        s.column_mode = false;
+        s.pending = None;
     }
+    if runs > 1 {
+        s.status = format!("Selected the first of {runs} runs with similar formatting; the others are not selected.");
+    }
+    let truncated = runs > MAX_SIMILAR_RANGES;
+    ranges.truncate(MAX_SIMILAR_RANGES);
     let ranges: Vec<Value> = ranges.iter().map(|r| json!({"anchor": super::pos_json(&r.anchor), "focus": super::pos_json(&r.focus)})).collect();
-    Ok(json!({"runs": count, "truncated": count > ranges.len(), "ranges": ranges}))
+    Ok(json!({"runs": runs, "ranges": ranges, "truncated": truncated}))
 }
 
 /// Tools › Customize Keyboard: read and change the custom keyboard shortcuts ([`crate::KeyMap`]).

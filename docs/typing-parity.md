@@ -1,6 +1,6 @@
 # Typing parity with Word
 
-> **Last reviewed:** 2026-11-18 · **Last updated:** 2026-12-25 · **Change:** page breaks take their own paragraph, the word being typed gets no squiggle, and `crates/engine/src/parity/typing.rs` pins more keys; before that, Backspace and Delete remove an adjacent section break with its paragraph mark; previous changes include Shift+Enter line height and Thai list AutoFormat. · **Target:** Microsoft Word (Microsoft 365) for Windows (measured until 2026-10-21 against Word for Mac 16.113.4; not re-measured on Windows yet)
+> **Last reviewed:** 2026-11-18 · **Last updated:** 2026-12-25 · **Change:** selecting into and across tables takes whole rows and cells; page breaks take their own paragraph, the word being typed gets no squiggle, and `crates/engine/src/parity/typing.rs` pins more keys; before that, Backspace and Delete remove an adjacent section break with its paragraph mark; previous changes include Shift+Enter line height and Thai list AutoFormat. · **Target:** Microsoft Word (Microsoft 365) for Windows (measured until 2026-10-21 against Word for Mac 16.113.4; not re-measured on Windows yet)
 
 What Word does when you type, observed black-box (same keystrokes typed into Word and
 Doc4Me, results read back paragraph by paragraph) and pinned by tests in
@@ -64,6 +64,10 @@ Windows/Linux keys are given first, macOS second.
 | Alt+Shift+Left / Right | Promote / Demote: a heading goes up or down one level (Heading 1 and Heading 9 are the ends); promoted body text becomes a heading at the level of the heading before it; a list item changes level like Shift+Tab / Tab | `alt_shift_left_and_right_promote_and_demote_headings_and_list_items` |
 | Outline view: Alt+Shift+Up / Down, Left / Right | as above, but a collapsed heading takes what is hidden under it along: moving passes whole shown paragraphs with their hidden content; promote/demote shifts the hidden subheadings too | `outline_collapse_hides_descendants_and_expand_restores` |
 | Outline view: Alt+Shift+Plus / Minus, Alt+Shift+1–9, Alt+Shift+A | Expand / Collapse the heading (one level at a time); Show Level 1–9; show all levels. The caret never stays in hidden text: it moves on to the next shown paragraph | `outline_show_level_filters_paragraphs` |
+| Shift+arrows, a drag or F8 from text into a table | whole rows are selected, from the first row to the one reached; going back out gives the text selection again | `parity/mod.rs`, `tests_tables.rs` |
+| the same from one cell into another | the block of cells between them | `parity/mod.rs` |
+| Ctrl+A in a table | all of the document, also when it ends in a table | `select_all_keeps_the_whole_story_when_it_ends_in_a_table` |
+| triple-click a cell's last paragraph | the cell, so dragging its border moves only that row | `a_single_selected_cells_borders_move_only_in_its_row` |
 | Shift+F5 | Go Back: the caret cycles through the last four places edited, most recent first | `shift_f5_goes_back_through_the_last_edits` |
 | Alt+X (no macOS default) | the hex code before the caret (up to six digits, `U+` optional) or the selected code becomes its character; otherwise the character before the caret becomes its code (`é` ↔ `00E9`); one undo step | `alt_x_toggles_between_a_character_and_its_code` |
 
@@ -178,6 +182,7 @@ The title bar's **AutoFormat** switch (Thai: รูปแบบอัตโน�
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-25 | minor | Selections that reach into tables take whole rows and cells |
 | 2026-12-25 | major | AutoCorrect, smart quotes, automatic lists, borders, tabs and indents matched key by key; page breaks and the word being typed; `parity/typing.rs` |
 | 2026-12-16 | minor | Removing a section's paragraph mark also removes its section break; page and section deletion and undo have regression coverage. |
 | 2026-11-18 | minor | Shift+Enter with a larger pending font preserves the preceding text line’s height; empty lines retain break formatting. Command and body/table regressions added. |

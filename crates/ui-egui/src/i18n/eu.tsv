@@ -69,6 +69,12 @@
 	A table's rows keep the same columns here.	Hemen, taula baten errenkadek zutabe berberak dituzte.
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	Markdown testua
+	Markdown Source Text	Markdown testua
+	Markdown Source takes up to 2 MB of text	Markdown testuak 2 MB izan ditzake gehienez
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Gordeta. Formatudun ikuspegiko aldaketengatik Markdown berriro idatzi da, eta ez da bere antolaera gorde.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Dokumentu honek Markdown-ek gorde ezin duen edukia du. Hemen testua aldatzeak kendu egiten du; ondoren behin desegiteak berreskuratzen du.
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	AaBbCcDd
 	AaBbYyZz	AaBbYyZz

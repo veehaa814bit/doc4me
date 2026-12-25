@@ -121,8 +121,11 @@ impl From<&CharProps> for ResolvedChar {
             font_ea: c.font_ea.clone(),
             hint_ea: c.hint_ea.unwrap_or(false),
             size_cs: c.size_cs.or(c.size).unwrap_or(11.0).clamp(1.0, 1638.0),
-            bold_cs: c.bold_cs.or(c.bold).unwrap_or(false),
-            italic_cs: c.italic_cs.or(c.italic).unwrap_or(false),
+            // A run marked complex script (`w:cs`) is bold and italic only by `w:bCs` and `w:iCs`:
+            // Word draws Thai with `<w:b/><w:cs/>` and no `w:bCs` plain. Other runs borrow the
+            // Latin values.
+            bold_cs: c.bold_cs.or(c.bold.filter(|_| c.cs != Some(true))).unwrap_or(false),
+            italic_cs: c.italic_cs.or(c.italic.filter(|_| c.cs != Some(true))).unwrap_or(false),
             kern: c.kern.filter(|k| k.is_finite()).unwrap_or(0.0).clamp(0.0, 1638.0),
             // Only values a .docx can hold, so what is drawn is what a save keeps.
             ligatures: c.ligatures.as_deref().and_then(crate::props::ligatures_value).map(str::to_string),

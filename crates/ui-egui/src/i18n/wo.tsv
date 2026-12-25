@@ -55,6 +55,12 @@
 	A table's rows keep the same columns here.	Liiñ yi ci tablo bi dañuy wéy di nekk benn kolon fii.
 	A xor B	A x wala B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	Text Markdown
+	Markdown Source Text	Text Markdown
+	Markdown Source takes up to 2 MB of text	Bindu Markdown mën na àgg ba 2 MB
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Denc nañu ko. Ndax coppite yi ci gis-gis bu ñu tëral, bindaat nañu Markdown, moo tax sax tërëliinam rekk dencuñu ko.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Këyit wii am na lu Markdown mënul denc. Soppi bind bi fii dina ko dindi; neenal benn yoon ginnaaw loolu dina ko delloosi.
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	AaBbCcDd
 	AaBbYyZz	AaBbYyZz

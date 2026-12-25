@@ -95,6 +95,7 @@ pub fn state(s: &Session) -> Value {
         "lockedStyles": s.doc.styles.styles.iter().filter(|x| x.locked).map(|x| x.id.clone()).collect::<Vec<_>>(),
         "exceptions": regions.len(),
         "regions": regions,
+        "formFields": s.doc.fillable_controls(),
     })
 }
 

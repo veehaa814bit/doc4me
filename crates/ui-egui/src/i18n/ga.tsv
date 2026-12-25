@@ -66,6 +66,12 @@
 	A table's rows keep the same columns here.	Coinníonn rónna an tábla na colúin chéanna anseo.
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	Téacs Markdown
+	Markdown Source Text	Téacs Markdown
+	Markdown Source takes up to 2 MB of text	Is féidir le téacs Markdown a bheith suas le 2 MB
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Sábháilte. De bharr athruithe san amharc formáidithe scríobhadh an Markdown arís, mar sin níor coinníodh a leagan amach féin.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Tá ábhar sa doiciméad seo nach féidir le Markdown a choinneáil. Má athraíonn tú an téacs anseo, bainfear é; tugann cealú amháin ina dhiaidh sin ar ais é.
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	AaBbCcDd
 	AaBbYyZz	AaBbYyZz

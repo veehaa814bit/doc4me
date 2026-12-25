@@ -2166,7 +2166,14 @@ pub fn parse(bytes: &[u8]) -> Result<Flow, String> {
     if blocks.is_empty() {
         blocks.push(FBlock::Para(Para::default()));
     }
-    Ok(Flow { blocks, meta, frameset: None, section_starts: std::mem::take(&mut body.section_starts), section_stories: Vec::new() })
+    Ok(Flow {
+        blocks,
+        meta,
+        frameset: None,
+        section_starts: std::mem::take(&mut body.section_starts),
+        section_stories: Vec::new(),
+        revisions: Vec::new(),
+    })
 }
 
 /// Parse an `.odt` package into a document.

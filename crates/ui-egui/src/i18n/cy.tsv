@@ -66,6 +66,12 @@
 	A table's rows keep the same columns here.	Mae rhesi tabl yn cadw'r un colofnau yma.
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	Testun Markdown
+	Markdown Source Text	Testun Markdown
+	Markdown Source takes up to 2 MB of text	Gall testun Markdown fod hyd at 2 MB
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Cadwyd. Oherwydd golygiadau yn yr olwg wedi'i fformatio cafodd y Markdown ei ysgrifennu eto, felly ni chadwyd ei gynllun ei hun.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Mae cynnwys yn y ddogfen hon na all Markdown ei gadw. Mae newid y testun yma yn ei ddileu; bydd dadwneud unwaith wedyn yn dod ag ef yn ôl.
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	AaBbCcDd
 	AaBbYyZz	AaBbYyZz

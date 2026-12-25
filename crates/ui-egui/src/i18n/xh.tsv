@@ -53,6 +53,12 @@
 	A table's rows keep the same columns here.	Umqolo wetafile ugcina imiqolo efanayo apha.
 	A xor B	Okanye B
 	A, B, C, …	A, B, C,……
+	Markdown	Markdown
+	Markdown Source	Isicatshulwa Markdown
+	Markdown Source Text	Isicatshulwa Markdown
+	Markdown Source takes up to 2 MB of text	Isicatshulwa se-Markdown singafikelela kwi-2 MB
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Kugciniwe. Ngenxa yohlelo olwenziwe kwimboniselo efomathiweyo, i-Markdown ibhalwe kwakhona, ngoko ubeko lwayo alugcinwanga.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Olu xwebhu lunomxholo i-Markdown engenakuwugcina. Ukutshintsha isicatshulwa apha kuyawususa; ukurhoxisa kube kanye emva koko kuyawubuyisa.
 	a, b, c, …	a, b, c,……
 	AaBbCcDd	AaBbCcDd
 	AaBbYyZz	AaBbYyZz

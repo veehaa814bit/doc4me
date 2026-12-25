@@ -63,6 +63,12 @@
 	A table's rows keep the same columns here.	여기서는 표의 행이 같은 열을 유지합니다.
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	Markdown 텍스트
+	Markdown Source Text	Markdown 텍스트
+	Markdown Source takes up to 2 MB of text	Markdown 텍스트는 최대 2MB까지 가능합니다
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	저장했습니다. 서식 보기에서 편집하여 Markdown을 다시 썼으므로 원래 배치는 유지되지 않았습니다.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	이 문서에는 Markdown이 저장할 수 없는 내용이 있습니다. 여기서 텍스트를 바꾸면 그 내용이 제거되며, 이후 한 번 실행 취소하면 되돌아옵니다.
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	가나다라 AaBb
 	AaBbYyZz	가나파하 AaZz

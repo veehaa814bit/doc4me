@@ -17,11 +17,24 @@ pub const SIZES: [f32; 17] = [8.0, 9.0, 10.0, 10.5, 11.0, 12.0, 14.0, 16.0, 18.0
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("format.bold", "Bold", "Home › Font", |s, v| {
+            // In an equation being edited, bold is the math text's.
+            if s.math.is_some() {
+                return super::equation::bold_at_caret(s, v);
+            }
+            let on = match p::bool(v, "value") {
+                Some(b) => b,
+                None => turns_on(s, shown_bold),
+            };
             // The button formats both plain and complex-script text explicitly.
-            toggle(s, v, shown_bold, |c, on| {
+            let res = apply(s, &|c| {
                 c.bold = Some(on);
                 c.bold_cs = Some(on);
-            })
+            })?;
+            // Equations take it in their math text, which is what draws them.
+            if column_rows(s).is_none() {
+                super::equation::bold_selected_equations(s, on)?;
+            }
+            Ok(res)
         })
         .key("Mod+B")
         .params(r#"{"value"?: bool}"#),
@@ -65,6 +78,7 @@ pub fn specs() -> Vec<CommandSpec> {
         })
         .key("Mod+Shift+W"),
         CommandSpec::new("format.strikethrough", "Strikethrough", "Home › Font", |s, v| toggle(s, v, |r| r.strike, |c, on| c.strike = Some(on)))
+            .key("Mod+Shift+X")
             .params(r#"{"value"?: bool}"#),
         // Note: off clears the direct property only; a border inherited from a character style stays on.
         CommandSpec::new("format.border", "Character Border", "Home › Font", |s, v| {
@@ -307,9 +321,21 @@ fn resolved(s: &Session) -> Vec<ResolvedChar> {
             break;
         }
     }
+    if out.is_empty() && a.path != b.path && selected_text_box(s).is_none() {
+        // A break belongs to the paragraph it ends: its mark's formatting, not the next
+        // paragraph's. The last paragraph's mark isn't selected.
+        for path in s.doc.paths_between(&a, &b).into_iter().take(10_001).filter(|p| *p != b.path) {
+            if let Some(p) = s.doc.para(a.story, &path) {
+                out.push(s.doc.styles.resolve_char(p.props.style.as_deref(), &p.mark));
+            }
+        }
+    }
     if out.is_empty() {
-        let style = s.doc.para_at(&a).and_then(|p| p.props.style.clone());
-        out.push(s.doc.styles.resolve_char(style.as_deref(), &s.typing_props()));
+        let p = s.doc.para_at(&a);
+        let style = p.and_then(|p| p.props.style.clone());
+        // An empty selected text box has only its paragraph mark, which is what gets formatted.
+        let empty_box = selected_text_box(s).and(p).map(|p| &p.mark);
+        out.push(s.doc.styles.resolve_char(style.as_deref(), empty_box.unwrap_or(&s.typing_props())));
     }
     out
 }
@@ -1235,12 +1261,26 @@ fn reset_char(s: &mut Session, _: &Value) -> CmdResult {
 
 fn char_style(s: &mut Session, v: &Value) -> CmdResult {
     let st = p::req_str(v, "style")?;
-    let id = s.doc.styles.find(st).map(|x| x.id.clone()).ok_or_else(|| CmdError::Params(format!("no style `{st}`")))?;
+    use doc4me_doc::styles::StyleKind;
+    let style = s.doc.styles.find(st).ok_or_else(|| CmdError::Params(format!("no style `{st}`")))?;
+    // A run's style must be a character style (ECMA-376 §17.3.2.29); a linked paragraph style
+    // gives its character half, as Apply Styles does on part of a paragraph.
+    let linked = || style.linked.as_deref().and_then(|l| s.doc.styles.get(l)).filter(|l| l.kind == StyleKind::Character);
+    let id = match style.kind {
+        StyleKind::Character => style.id.clone(),
+        StyleKind::Paragraph if let Some(l) = linked() => {
+            let id = l.id.clone();
+            // The outer command checked the requested style; check the one applied as well.
+            super::protect::check_before(s, "format.charStyle", &json!({"style": id}))?;
+            id
+        }
+        _ => return Err(CmdError::Params(format!("`{st}` is not a character style"))),
+    };
     apply(s, &|c| c.style = Some(id.clone()))
 }
 
 fn set(s: &mut Session, v: &Value) -> CmdResult {
-    let mut props: CharProps = serde_json::from_value(v.get("props").cloned().unwrap_or(Value::Null)).map_err(|e| CmdError::Params(e.to_string()))?;
+    let mut props: CharProps = p::props(v, "props")?.ok_or_else(|| CmdError::Params("`props` is required".into()))?;
     let clear: Vec<String> = match v.get("clear") {
         None => Vec::new(),
         Some(Value::Array(fields)) => fields
@@ -1279,17 +1319,23 @@ pub fn state(s: &Session) -> Value {
         let v0 = f(r);
         if all.iter().all(|r| f(r) == v0) { v0 } else { Value::Null }
     };
-    let style = s.doc.para_at(&s.sel.focus).and_then(|p| p.props.style.clone()).unwrap_or_else(|| "Normal".into());
+    // A selected text box shows its own (first) paragraph's style, like its text's formatting.
+    let at = selected_text_box(s).map_or_else(|| s.sel.focus.clone(), |(a, _)| a);
+    let style = s.doc.para_at(&at).and_then(|p| p.props.style.clone()).unwrap_or_else(|| "Normal".into());
     let style_name = s.doc.styles.get(&style).map(|st| st.name.clone()).unwrap_or(style.clone());
+    let font = same(&|r| json!(r.font));
+    // The font's substitute when it isn't installed: the face its text is drawn in.
+    let shown_as = font.as_str().and_then(super::font::shown_as);
     json!({
-        "font": same(&|r| json!(r.font)),
+        "font": font,
+        "fontShownAs": shown_as,
         "fontCs": same(&|r| json!(r.font_cs)),
         "fontEastAsia": same(&|r| json!(r.font_ea)),
         "size": same(&|r| json!(r.size)),
         "sizeCs": same(&|r| json!(r.size_cs)),
-        "bold": all.iter().all(|r| r.bold),
+        "bold": s.math.as_ref().map_or_else(|| all.iter().all(shown_bold), |m| super::equation::bold_shown(s, m)),
         "boldCs": all.iter().all(|r| r.bold_cs),
-        "italic": all.iter().all(|r| r.italic),
+        "italic": all.iter().all(shown_italic),
         "italicCs": all.iter().all(|r| r.italic_cs),
         "underline": all.iter().all(|r| r.underline != Underline::None),
         "underlineStyle": same(&|r| json!(r.underline)),
@@ -1303,6 +1349,7 @@ pub fn state(s: &Session) -> Value {
         "smallCaps": all.iter().all(|r| r.small_caps),
         "caps": all.iter().all(|r| r.caps),
         "hidden": all.iter().all(|r| r.hidden),
+        "emphasisMark": same(&|r| json!(r.emphasis.ooxml())),
         "spacing": same(&|r| json!(r.spacing)),
         "scale": same(&|r| json!(r.scale)),
         "position": same(&|r| json!(r.position)),

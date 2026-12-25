@@ -1029,3 +1029,7 @@ mod tests {
         assert_eq!(s.recovery_documents().iter().map(|d| &d.id).collect::<Vec<_>>(), left.iter().map(|d| &d.id).collect::<Vec<_>>());
     }
 }
+
+#[cfg(test)]
+#[path = "../parity/desktop.rs"]
+mod parity;

@@ -1,5 +1,16 @@
 use super::*;
 
+#[test]
+fn inline_csv_signature_is_not_a_field_character() {
+    let mut s = Session::new(Document::new());
+    s.run("mailings.recipients", &json!({"csv": "\u{feff}\r\nName,City\r\nAna,Bled"})).unwrap();
+    s.run("mailings.insertField", &json!({"field": "Name"})).unwrap();
+    s.run("mailings.preview", &json!({"value": true})).unwrap();
+    assert_eq!(s.doc.plain_text(StoryRef::Body), "Ana");
+    s.run("mailings.recipients", &json!({"csv": "\u{feff}Ana,Bl\u{feff}ed", "headers": false})).unwrap();
+    assert_eq!(s.merge.rows[0], ["Ana", "Bl\u{feff}ed"]);
+}
+
 /// #4004: finishing a merge to a file saves the merged copy there and leaves the open
 /// document alone: it changes nothing, so it is not an edit.
 #[test]
@@ -392,4 +403,23 @@ fn people() -> Session {
     )
     .unwrap();
     s
+}
+
+fn names(s: &Session) -> Vec<String> {
+    s.merge.rows.iter().map(|r| r[0].clone()).collect()
+}
+
+fn filter(s: &mut Session, rules: Value) -> Vec<String> {
+    s.run("mailings.filterRecipients", &json!({"rules": rules})).unwrap();
+    names(s)
+}
+
+#[test]
+fn recipient_filters_and_sort_treat_signed_zero_as_a_tie() {
+    let mut s = Session::new(Document::new());
+    s.run("mailings.recipients", &json!({"csv": "Name,Balance\nAna,0\nBo,-0.00\nCy,-1"})).unwrap();
+    s.run("mailings.sortRecipients", &json!({"field": "Balance"})).unwrap();
+    assert_eq!(names(&s), ["Cy", "Ana", "Bo"]);
+    assert_eq!(filter(&mut s, json!([{"field": "Balance", "value": 0}])), ["Ana", "Bo"]);
+    assert_eq!(filter(&mut s, json!([{"field": "Balance", "op": "<", "value": 0}])), ["Cy"]);
 }

@@ -11,6 +11,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 pub mod bidi;
+mod byte_store;
 pub mod cfb_guard;
 pub mod chart;
 mod cjk_numbers;
@@ -477,6 +478,10 @@ pub struct Settings {
     /// Include common installed system fonts as well.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub embed_system_fonts: bool,
+    /// The zoom the document was saved at (`w:zoom`), restored when it is opened; `None` for 100%
+    /// without a fit mode.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub zoom: Option<Zoom>,
     /// Default tab stop interval, points.
     pub default_tab: f32,
     pub even_odd_headers: bool,
@@ -886,9 +891,28 @@ pub const THEME_COLORS: [Rgb; 12] = [
 /// The most sheets Word allows in one booklet.
 pub const MAX_BOOK_FOLD_SHEETS: u32 = 15;
 
+/// A saved zoom: a percentage, or a fit mode (the percentage it last came to).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Zoom {
+    /// 10–500.
+    pub percent: u32,
+    pub fit: Option<ZoomFit>,
+}
+
+/// View › Zoom's fit modes a document can be saved in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ZoomFit {
+    OnePage,
+    PageWidth,
+    TextWidth,
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Settings {
+            zoom: None,
             track_changes: false,
             track_moves: true,
             remove_personal_info: false,
@@ -978,14 +1002,14 @@ pub struct Document {
     #[serde(skip_serializing_if = "NoteSeparators::is_empty")]
     pub endnote_separators: NoteSeparators,
     /// Embedded media (images) by key.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", with = "byte_store")]
     pub media: BTreeMap<String, Arc<Vec<u8>>>,
     /// Lookup cache for [`Document::add_media`]; not part of the document (never saved, ignored
     /// by `==`).
     #[serde(skip)]
     media_index: MediaIndex,
     /// Source-format parts we keep verbatim for round-trip (e.g. custom XML), by part name.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", with = "byte_store")]
     pub passthrough: BTreeMap<String, Arc<Vec<u8>>>,
     /// The complex-script run properties (`w:cs`, `w:szCs`, `w:bCs`, `w:iCs`) are a file's own and
     /// inherit by Word's rules: set when a .docx is read, which then saves them back as they are.
@@ -1466,7 +1490,20 @@ impl Document {
     pub fn plain_text(&self, s: StoryRef) -> String {
         let mut out = String::new();
         if let Some(bl) = self.story(s) {
-            text_of(bl, &mut out, 0);
+            text_of(bl, &mut out, 0, false);
+        }
+        if out.ends_with('\n') {
+            out.pop();
+        }
+        out
+    }
+
+    /// [`Self::plain_text`] without the text tracked as deleted. A deleted paragraph mark still
+    /// yields `\n`.
+    pub fn final_text(&self, s: StoryRef) -> String {
+        let mut out = String::new();
+        if let Some(bl) = self.story(s) {
+            text_of(bl, &mut out, 0, true);
         }
         if out.ends_with('\n') {
             out.pop();
@@ -1615,12 +1652,20 @@ impl Document {
 
     /// Count words like Word's status bar (whitespace-separated tokens containing a letter or digit).
     pub fn word_count(&self) -> usize {
-        count_words(&self.plain_text(StoryRef::Body))
+        self.story_word_count(StoryRef::Body)
     }
 
     /// Word's default count: the body plus its text boxes, footnotes and endnotes.
     pub fn word_count_including_notes(&self) -> usize {
-        self.counted_stories().iter().map(|s| count_words(&self.plain_text(*s))).sum()
+        self.counted_stories().iter().map(|s| self.story_word_count(*s)).sum()
+    }
+
+    /// Word count of one story, with the numbers its numbered lists show, as Word counts them
+    /// (a list number is a word but not characters; a bullet is neither).
+    pub fn story_word_count(&self, s: StoryRef) -> usize {
+        let Some(bl) = self.story(s) else { return 0 };
+        let mut counters = numbering::Counters::default();
+        story_word_count_of(bl, &self.numbering, &self.styles, &mut counters, 0)
     }
 
     /// The body, then the text boxes, footnotes and endnotes it shows (nested ones too), in
@@ -1932,6 +1977,11 @@ impl Document {
         fill(&mut styles.default_chr);
         for st in &mut styles.styles {
             fill(&mut st.chr);
+            if let Some(t) = st.table.as_mut() {
+                for c in [&mut t.header_chr, &mut t.band_chr, &mut t.first_col_chr, &mut t.total_chr, &mut t.last_col_chr, &mut t.col_band_chr] {
+                    fill(c);
+                }
+            }
         }
         for a in &mut Arc::make_mut(&mut self.numbering).abstracts {
             for l in &mut a.levels {
@@ -2106,6 +2156,44 @@ fn complex_script_fallbacks(styles: &styles::StyleSheet) -> [bool; 4] {
     [unset(&|c| c.font_cs.is_some()), unset(&|c| c.size_cs.is_some()), unset(&|c| c.bold_cs.is_some()), unset(&|c| c.italic_cs.is_some())]
 }
 
+/// Words in a generated list label: whitespace- or em/en-dash-separated tokens holding a letter
+/// or digit, so a CJK label such as 第十二章 stays one word (how Word counts those is unverified).
+fn count_label_words(s: &str) -> usize {
+    s.split(|c: char| c.is_whitespace() || matches!(c, '\u{2014}' | '\u{2013}')).filter(|w| w.chars().any(char::is_alphanumeric)).count()
+}
+
+fn story_word_count_of(bl: &Blocks, numbering: &Numbering, styles: &styles::StyleSheet, counters: &mut numbering::Counters, depth: usize) -> usize {
+    if depth > 16 {
+        return 0;
+    }
+    let mut total = 0usize;
+    for b in bl {
+        match &**b {
+            Block::Para(p) => {
+                let n = p.props.numbering.or_else(|| styles.resolve_para(&p.props).numbering).filter(|n| n.num != 0);
+                if let Some(n) = n
+                    && let Some((label, def)) = counters.next_label(numbering, n.num, n.level)
+                    && !matches!(def.format, section::NumFormat::Bullet | section::NumFormat::None)
+                {
+                    total = total.saturating_add(count_label_words(&label));
+                }
+                total = total.saturating_add(count_words(&p.plain_text()));
+                if p.section.is_some() {
+                    counters.section_break(numbering);
+                }
+            }
+            Block::Table(t) => {
+                for row in &t.rows {
+                    for c in &row.cells {
+                        total = total.saturating_add(story_word_count_of(&c.blocks, numbering, styles, counters, depth + 1));
+                    }
+                }
+            }
+        }
+    }
+    total
+}
+
 /// Words in `s` (tokens separated by whitespace that contain at least one alphanumeric char).
 pub fn count_words(s: &str) -> usize {
     s.split(|c: char| c.is_whitespace() || c == para::OBJ).filter(|w| w.chars().any(char::is_alphanumeric)).map(dictionary_words).sum()
@@ -2197,14 +2285,14 @@ fn walk(bl: &Blocks, prefix: &mut Vec<u32>, out: &mut Vec<Path>, depth: usize) {
     }
 }
 
-fn text_of(bl: &Blocks, out: &mut String, depth: usize) {
+fn text_of(bl: &Blocks, out: &mut String, depth: usize, final_only: bool) {
     if depth > 16 {
         return;
     }
     for b in bl {
         match &**b {
             Block::Para(p) => {
-                out.push_str(&p.plain_text());
+                out.push_str(&if final_only { p.final_text() } else { p.plain_text() });
                 out.push('\n');
             }
             Block::Table(t) => {
@@ -2212,7 +2300,7 @@ fn text_of(bl: &Blocks, out: &mut String, depth: usize) {
                     let mut cells = Vec::new();
                     for c in &row.cells {
                         let mut s = String::new();
-                        text_of(&c.blocks, &mut s, depth + 1);
+                        text_of(&c.blocks, &mut s, depth + 1, final_only);
                         cells.push(s.trim_end_matches('\n').replace('\n', " "));
                     }
                     out.push_str(&cells.join("\t"));

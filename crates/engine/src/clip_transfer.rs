@@ -56,6 +56,9 @@ pub struct SystemClip {
     pub rtf: Option<String>,
     /// PNG bytes when the copy is a single object (a picture, shape, chart, equation…).
     pub png: Option<Vec<u8>>,
+    /// MathML when the copy is one equation and nothing else. Programs that know the format take
+    /// it before the others, so a copy with text around the equation has none.
+    pub mathml: Option<String>,
     /// The token in the HTML's [`MARKER`]: the same token read back means this copy.
     pub token: String,
 }
@@ -111,7 +114,7 @@ pub fn export(s: &mut Session, opts: ExportOptions) -> Option<SystemClip> {
 /// [`export`] for any fragment, marked with `token`.
 pub fn export_fragment(f: &Fragment, token: &str, opts: ExportOptions) -> SystemClip {
     let doc = fragment_document(f);
-    let text = f.plain_text();
+    let text = f.clipboard_text();
     // Other programs: objects they can't read become pictures of themselves.
     let mut shared = doc.clone();
     draw_objects_as_pictures(&mut shared);
@@ -123,7 +126,8 @@ pub fn export_fragment(f: &Fragment, token: &str, opts: ExportOptions) -> System
     html.push_str(&html_body(&doc4me_formats::html::export(&shared)));
     let rtf = opts.rtf.then(|| doc4me_formats::rtf::export(&shared));
     let png = if opts.png { single_object_png(&doc) } else { None };
-    SystemClip { text, html, rtf, png, token: token.to_string() }
+    let mathml = f.sole_equation().map(|(linear, display)| doc4me_formats::mathml::linear_to_mathml(linear, display));
+    SystemClip { text, html, rtf, png, mathml, token: token.to_string() }
 }
 
 /// `f` whole, as the [`MARKER`] comment [`payload_from_html`] reads back.

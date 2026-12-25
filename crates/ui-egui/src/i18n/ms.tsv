@@ -70,6 +70,12 @@
 	A table's rows keep the same columns here.	Baris jadual mengekalkan lajur yang sama di sini.
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	Teks Markdown
+	Markdown Source Text	Teks Markdown
+	Markdown Source takes up to 2 MB of text	Teks Markdown boleh sehingga 2 MB
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Disimpan. Kerana suntingan dalam paparan berformat, Markdown ditulis semula, jadi susun aturnya sendiri tidak dikekalkan.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Dokumen ini mempunyai kandungan yang tidak dapat disimpan oleh Markdown. Mengubah teks di sini membuangnya; satu buat asal selepas itu mengembalikannya.
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	AaBbCcDd
 	AaBbYyZz	AaBbYyZz

@@ -63,6 +63,12 @@
 	A table's rows keep the same columns here.	ردیف‌های جدول در اینجا همان ستون‌ها را نگه می‌دارند.
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	متن Markdown
+	Markdown Source Text	متن Markdown
+	Markdown Source takes up to 2 MB of text	متن Markdown حداکثر می‌تواند ۲ مگابایت باشد
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	ذخیره شد. به‌دلیل ویرایش در نمای قالب‌بندی‌شده، Markdown دوباره نوشته شد و چیدمان خودش حفظ نشد.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	این سند محتوایی دارد که Markdown نمی‌تواند نگه دارد. تغییر متن در اینجا آن را حذف می‌کند؛ یک بار واگرد پس از آن، آن را برمی‌گرداند.
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	ابپت AaBb
 	AaBbYyZz	ابوی AaZz

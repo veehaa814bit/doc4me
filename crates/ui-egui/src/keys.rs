@@ -820,10 +820,22 @@ pub(crate) fn field_alt_codes(app: &mut WordApp, ctx: &egui::Context) {
     }
 }
 
+/// The keys a text field uses with Ctrl or ⌘ itself.
+fn field_key(key: Key) -> bool {
+    use Key::*;
+    matches!(
+        key,
+        A | C | X | V | Z | Y | Backspace | Delete | Enter | Tab | Home | End | PageUp | PageDown | ArrowLeft | ArrowRight | ArrowUp | ArrowDown
+    )
+}
+
 pub fn global_shortcuts(app: &mut WordApp, ctx: &egui::Context) {
     // Customize Keyboard records the keys pressed; they never run commands meanwhile.
+    // The Markdown Source pane is the document: its field takes the editing keys, Ctrl+S and the
+    // like still run.
+    let source = app.session.md_source.is_some() && ctx.memory(|m| m.has_focus(crate::md_source::field_id(app)));
     if crate::windows::any_canvas_focused(app)
-        || ctx.egui_wants_keyboard_input()
+        || (ctx.egui_wants_keyboard_input() && !source)
         || matches!(app.dialog, Some(crate::dialogs::Dialog::CustomizeKeyboard { .. }))
     {
         return;
@@ -832,6 +844,7 @@ pub fn global_shortcuts(app: &mut WordApp, ctx: &egui::Context) {
     let events = ctx.input(|i| i.events.clone());
     for e in events {
         if let egui::Event::Key { key, pressed: true, modifiers, .. } = e
+            && !(source && field_key(key))
             && (modifiers.command
                 || is_function_key(key)
                 || (key == Key::Escape && (app.session.view.full_screen || app.session.view.full_screen_view)))

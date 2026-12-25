@@ -48,7 +48,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .key("Mod+Alt+F")
             .params(r#"{"text"?: string, "mark"?: string (a custom mark instead of the number)}"#),
         CommandSpec::new("references.endnote", "Insert Endnote", "References › Footnotes", |s, v| note(s, v, NoteKind::Endnote))
-            .key("Mod+Alt+D")
+            .key(super::mac_or("Mod+Alt+E", "Mod+Alt+D"))
             .params(r#"{"text"?: string, "mark"?: string (a custom mark instead of the number)}"#),
         CommandSpec::new("references.convertNotes", "Convert Notes", "References › Footnotes", |s, v| {
             let (foot, end) = match p::req_str(v, "to")? {
@@ -920,7 +920,7 @@ fn regenerate_toc(
     let first_entry = start + 1 + added;
     for pass in 0..2 {
         s.touch();
-        let l = s.layout();
+        let l = s.page_layout();
         let slots: Vec<usize> = if pass == 0 {
             (0..entries.len()).map(|k| first_entry + k).collect()
         } else {

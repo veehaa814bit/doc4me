@@ -301,6 +301,12 @@
 	Deletions:	Odstranění:
 	Description:	Popis:
 	Design	Návrh
+	Markdown	Markdown
+	Markdown Source	Text Markdown
+	Markdown Source Text	Text Markdown
+	Markdown Source takes up to 2 MB of text	Text Markdown může mít nejvýše 2 MB
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Uloženo. Kvůli úpravám ve formátovaném zobrazení byl Markdown zapsán znovu, takže jeho vlastní rozvržení se nezachovalo.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Tento dokument má obsah, který Markdown neumí uchovat. Změna textu zde ho odstraní; jedno vrácení zpět ho poté obnoví.
 	development build	vývojové sestavení
 	Diagonal	Diagonální
 	Diamond	Kosočtverec

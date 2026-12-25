@@ -63,6 +63,12 @@
 	A table's rows keep the same columns here.	ಕೋಷ್ಟಕದ ಸಾಲುಗಳು ಇಲ್ಲಿ ಅದೇ ಕಾಲಮ್‌ಗಳನ್ನು ಹೊಂದಿರುತ್ತವೆ.
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	Markdown ಪಠ್ಯ
+	Markdown Source Text	Markdown ಪಠ್ಯ
+	Markdown Source takes up to 2 MB of text	Markdown ಪಠ್ಯ ಗರಿಷ್ಠ 2 MB ಇರಬಹುದು
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	ಉಳಿಸಲಾಗಿದೆ. ಫಾರ್ಮ್ಯಾಟ್ ಮಾಡಿದ ನೋಟದಲ್ಲಿನ ಬದಲಾವಣೆಗಳಿಂದ Markdown ಅನ್ನು ಮತ್ತೆ ಬರೆಯಲಾಯಿತು, ಆದ್ದರಿಂದ ಅದರ ಸ್ವಂತ ವಿನ್ಯಾಸ ಉಳಿಯಲಿಲ್ಲ.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	ಈ ದಾಖಲೆಯಲ್ಲಿ Markdown ಇಟ್ಟುಕೊಳ್ಳಲಾಗದ ವಿಷಯವಿದೆ. ಇಲ್ಲಿ ಪಠ್ಯ ಬದಲಿಸಿದರೆ ಅದು ತೆಗೆದುಹೋಗುತ್ತದೆ; ನಂತರ ಒಮ್ಮೆ ರದ್ದುಗೊಳಿಸಿದರೆ ಅದು ಮರಳುತ್ತದೆ.
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	ಅಆಇಈ AaBb
 	AaBbYyZz	ಅಆಹಳ AaZz

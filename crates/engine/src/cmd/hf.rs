@@ -68,6 +68,35 @@ pub fn section_end(s: &Session, section: usize) -> Option<usize> {
     s.doc.sections().get(section).map(|(end, _)| *end)
 }
 
+/// The caret's section, for the header and footer commands: while a header or footer is edited, the
+/// section of the page it was opened on (a section linked to the previous one shows that one's).
+pub(crate) fn section_of_focus(s: &mut Session) -> usize {
+    if let Some(ctx) = context(s) {
+        return ctx.section;
+    }
+    // A header or footer no page shows yet: the first section that has it.
+    if let StoryRef::Part(id) = s.sel.focus.story
+        && let Some(i) = s
+            .doc
+            .sections()
+            .iter()
+            .position(|(_, sp)| [&sp.headers, &sp.footers].iter().any(|set| [set.default, set.first, set.even].contains(&Some(id))))
+    {
+        return i;
+    }
+    // A note or text box has blocks of its own: the section of the page the caret was last on.
+    if s.sel.focus.story != StoryRef::Body {
+        return s.layout().pages.get(s.page_hint).map_or(0, |page| page.section);
+    }
+    s.doc.section_index_of(s.sel.focus.path.0.first().copied().unwrap_or(0) as usize)
+}
+
+/// The last body block of the caret's section ([`section_of_focus`]).
+pub(crate) fn section_end_of_focus(s: &mut Session) -> usize {
+    let section = section_of_focus(s);
+    section_end(s, section).unwrap_or(0)
+}
+
 /// The section of the page whose header or footer is being edited.
 pub(crate) fn editing_section_end(s: &mut Session) -> Option<usize> {
     let ctx = context(s)?;

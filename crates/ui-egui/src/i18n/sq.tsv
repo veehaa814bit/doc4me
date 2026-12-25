@@ -66,6 +66,12 @@
 	A table's rows keep the same columns here.	Rreshtat e një tabele mbajnë të njëjtat kolona këtu.
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	Tekst Markdown
+	Markdown Source Text	Tekst Markdown
+	Markdown Source takes up to 2 MB of text	Teksti Markdown mund të jetë deri në 2 MB
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	U ruajt. Për shkak të ndryshimeve në pamjen e formatuar, Markdown u shkrua përsëri, ndaj faqosja e tij nuk u ruajt.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Ky dokument ka përmbajtje që Markdown nuk mund ta ruajë. Ndryshimi i tekstit këtu e heq atë; një zhbërje më pas e kthen.
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	AaBbCcDd
 	AaBbYyZz	AaBbYyZz

@@ -40,6 +40,7 @@ mod inspect_doc;
 pub mod inspector;
 pub mod lists;
 pub mod mailings;
+pub mod md_source;
 pub mod moves;
 pub mod objects;
 pub mod options;
@@ -132,6 +133,7 @@ pub fn registry() -> Registry {
     v.extend(ref_lists::specs());
     v.extend(fields::specs());
     v.extend(mailings::specs());
+    v.extend(md_source::specs());
     v.extend(citations::specs());
     v.extend(index::specs());
     v.extend(objects::specs());

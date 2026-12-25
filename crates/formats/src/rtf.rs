@@ -22,6 +22,7 @@ use doc4me_doc::{
 
 use crate::model::{self, Cell, FBlock, FTable, Flow, Fmt, Inline, Kind, ListInfo, Meta, Para, SectionStories, make_img};
 use crate::txt::cp1252;
+use encoding_rs::Encoding;
 
 /// Deepest group nesting we track; deeper groups share the innermost state.
 const MAX_GROUPS: usize = 512;
@@ -249,8 +250,10 @@ impl Writer {
             let lv = li.level.min(8);
             out.push_str(&format!("\\ls{n}\\ilvl{lv}\\fi-360\\li{}", 720 * (u32::from(lv) + 1)));
             out.push_str(&format!(" {{\\listtext\\pard\\plain {}\\tab}}", esc(label)));
+        } else {
+            // Ends the last control word; after the label's group it would be text.
+            out.push(' ');
         }
-        out.push(' ');
         self.inlines(&p.inlines, out);
         out.push_str(end);
         out.push('\n');
@@ -500,7 +503,57 @@ enum Dest {
     FldInst,
     Pict,
     Bookmark,
+    /// The authors of the tracked changes.
+    RevTbl,
 }
+
+/// The encoding of a font's `\fcharsetN`; `None` for the ANSI ones, which use the file's code page.
+fn charset_encoding(charset: i32) -> Option<&'static Encoding> {
+    Some(match charset {
+        77 => encoding_rs::MACINTOSH,
+        128 => encoding_rs::SHIFT_JIS,
+        129 | 130 => encoding_rs::EUC_KR,
+        134 => encoding_rs::GBK,
+        136 => encoding_rs::BIG5,
+        161 => encoding_rs::WINDOWS_1253,
+        162 => encoding_rs::WINDOWS_1254,
+        163 => encoding_rs::WINDOWS_1258,
+        177 => encoding_rs::WINDOWS_1255,
+        178 => encoding_rs::WINDOWS_1256,
+        186 => encoding_rs::WINDOWS_1257,
+        204 => encoding_rs::WINDOWS_1251,
+        222 => encoding_rs::WINDOWS_874,
+        238 => encoding_rs::WINDOWS_1250,
+        _ => return None,
+    })
+}
+
+/// The encoding of the file's code page (`\ansicpgN`).
+fn page_encoding(page: i32) -> Option<&'static Encoding> {
+    Some(match page {
+        874 => encoding_rs::WINDOWS_874,
+        932 => encoding_rs::SHIFT_JIS,
+        936 => encoding_rs::GBK,
+        949 => encoding_rs::EUC_KR,
+        950 => encoding_rs::BIG5,
+        1250 => encoding_rs::WINDOWS_1250,
+        1251 => encoding_rs::WINDOWS_1251,
+        1253 => encoding_rs::WINDOWS_1253,
+        1254 => encoding_rs::WINDOWS_1254,
+        1255 => encoding_rs::WINDOWS_1255,
+        1256 => encoding_rs::WINDOWS_1256,
+        1257 => encoding_rs::WINDOWS_1257,
+        1258 => encoding_rs::WINDOWS_1258,
+        10000 => encoding_rs::MACINTOSH,
+        65001 => encoding_rs::UTF_8,
+        _ => return None,
+    })
+}
+
+/// Who made a tracked change and when: `\revauthN` and `\revdttmN`.
+type RevAt = (i32, i32);
+/// Most tracked changes one file may hold; text of later ones reads as untracked.
+const MAX_REVISIONS: usize = 100_000;
 
 #[derive(Clone, Debug)]
 struct St {
@@ -517,6 +570,11 @@ struct St {
     outline: Option<u8>,
     pagebb: bool,
     field: Option<usize>,
+    /// `\revised` and `\deleted`: whether each is on, and whose change it is.
+    inserted: (bool, RevAt),
+    deleted: (bool, RevAt),
+    /// How the font reads bytes that aren't ASCII; `None` = in the file's code page.
+    encoding: Option<&'static Encoding>,
 }
 
 impl Default for St {
@@ -534,6 +592,9 @@ impl Default for St {
             outline: None,
             pagebb: false,
             field: None,
+            inserted: Default::default(),
+            deleted: Default::default(),
+            encoding: None,
         }
     }
 }
@@ -602,6 +663,16 @@ struct Reader {
     in_creatim: bool,
     rule_pending: bool,
     info_depth: Option<usize>,
+    authors: Vec<String>,
+    author_cur: String,
+    revisions: Vec<(doc4me_doc::RevisionKind, RevAt)>,
+    revision_ids: HashMap<(bool, RevAt), u32>,
+    /// The file's code page, the encodings of its fonts and the font text without one uses.
+    page: Option<&'static Encoding>,
+    encodings: HashMap<i32, &'static Encoding>,
+    default_font: i32,
+    /// The first bytes of a character of several bytes.
+    lead: Vec<u8>,
 }
 
 impl Reader {
@@ -724,6 +795,37 @@ impl Reader {
         true
     }
 
+    /// The tracked change `at` as the document keeps it.
+    fn revision(&self, kind: doc4me_doc::RevisionKind, (author, dttm): RevAt) -> doc4me_doc::Revision {
+        let name = usize::try_from(author).ok().and_then(|a| self.authors.get(a)).cloned().unwrap_or_default();
+        // DTTM: minute, hour, day, month and years since 1900 packed from the low bits up.
+        let part = |shift: u32, bits: u32| (dttm.cast_unsigned() >> shift) & ((1 << bits) - 1);
+        let (mi, h, d, mo, y) = (part(0, 6), part(6, 5), part(11, 5), part(16, 4), 1900 + part(20, 9));
+        let known = mi < 60 && h < 24 && (1..=31).contains(&d) && (1..=12).contains(&mo);
+        let date = if known { format!("{y:04}-{mo:02}-{d:02}T{h:02}:{mi:02}:00Z") } else { String::new() };
+        doc4me_doc::Revision::new(kind, name, date)
+    }
+
+    /// The text that follows belongs to the tracked changes the state names.
+    fn sync_revisions(&mut self) {
+        let mut id = |del: bool, (on, at): (bool, RevAt)| {
+            if !on {
+                return None;
+            }
+            if let Some(id) = self.revision_ids.get(&(del, at)) {
+                return Some(*id);
+            }
+            let id = u32::try_from(self.revisions.len()).ok().filter(|_| self.revisions.len() < MAX_REVISIONS)?;
+            let kind = if del { doc4me_doc::RevisionKind::Delete } else { doc4me_doc::RevisionKind::Insert };
+            self.revisions.push((kind, at));
+            self.revision_ids.insert((del, at), id);
+            Some(id)
+        };
+        let (ins, del) = (id(false, self.st.inserted), id(true, self.st.deleted));
+        self.st.fmt.ins = ins;
+        self.st.fmt.del = del;
+    }
+
     fn finish_story(&mut self, dest: Dest) {
         if self.para_has || !self.para.inlines.is_empty() {
             self.end_para(false);
@@ -749,6 +851,7 @@ impl Reader {
 
     fn open(&mut self) {
         self.skip_chars = 0;
+        self.lead.clear();
         if self.stack.len() >= MAX_GROUPS {
             self.overflow += 1;
             return;
@@ -758,6 +861,7 @@ impl Reader {
 
     fn close(&mut self) {
         self.skip_chars = 0;
+        self.lead.clear();
         if self.overflow > 0 {
             self.overflow -= 1;
             return;
@@ -840,6 +944,7 @@ impl Reader {
                 if self.st.hidden {
                     return;
                 }
+                self.sync_revisions();
                 let f = self.st.fmt.clone();
                 self.para.push_text(s, &f);
                 self.para_has = true;
@@ -876,6 +981,18 @@ impl Reader {
                 }
             }
             Dest::Info(_) => self.info_text.push_str(s),
+            Dest::RevTbl => {
+                for c in s.chars() {
+                    if c == ';' {
+                        let name = std::mem::take(&mut self.author_cur).trim().to_string();
+                        if self.authors.len() < 4096 {
+                            self.authors.push(name);
+                        }
+                    } else if self.author_cur.len() < 512 {
+                        self.author_cur.push(c);
+                    }
+                }
+            }
             Dest::FldInst => {
                 if let Some(f) = self.st.field.and_then(|i| self.fields.get_mut(i))
                     && f.len() < 4096
@@ -927,6 +1044,24 @@ impl Reader {
         }
         let mut buf = [0u8; 4];
         self.text(c.encode_utf8(&mut buf));
+    }
+
+    /// A byte of text that may not be ASCII (`\'hh`, or as it is in the file).
+    fn byte(&mut self, b: u8) {
+        if self.skip_chars > 0 {
+            self.skip_chars -= 1;
+            return;
+        }
+        let Some(enc) = self.st.encoding.or(self.page) else { return self.ch(cp1252(b)) };
+        self.lead.push(b);
+        if let Some(text) = enc.decode_without_bom_handling_and_without_replacement(&self.lead) {
+            let text = text.into_owned();
+            self.lead.clear();
+            text.chars().for_each(|c| self.ch(c));
+        } else if enc.is_single_byte() || self.lead.len() >= 4 {
+            self.lead.clear();
+            self.ch(cp1252(b));
+        }
     }
 
     fn para_kind(&self) -> Kind {
@@ -1049,6 +1184,7 @@ impl Reader {
     fn word(&mut self, w: &str, p: Option<i32>, starred: bool, first_in_group: bool) {
         let on = p != Some(0);
         let pv = p.unwrap_or(0);
+        self.lead.clear();
         if self.st.dest == Dest::Skip && !(self.in_info() && matches!(w, "title" | "author" | "subject" | "keywords" | "doccomm" | "creatim")) {
             if self.in_creatim {
                 let v = pv.clamp(0, 9999) as u32;
@@ -1084,10 +1220,11 @@ impl Reader {
             "shppict" => return,
             "pict" => Some(Dest::Pict),
             "bkmkstart" => Some(Dest::Bookmark),
+            "revtbl" => Some(Dest::RevTbl),
             "footnote" | "annotation" | "pntext" | "listtext" | "object" | "nonshppict" | "xe" | "tc" | "txe" | "private" | "bkmkend" | "atnid"
             | "atnauthor" | "comment" | "shpinst" | "do" | "operator" | "company" | "manager" | "category" | "hlinkbase" | "revtime" | "printim"
             | "buptim" | "version" | "nofpages" | "nofwords" | "nofchars" | "edmins" | "vern" | "themedata" | "colorschememapping"
-            | "latentstyles" | "datastore" | "xmlnstbl" | "rsidtbl" | "generator" | "mmathPr" | "pgdsctbl" | "filetbl" | "revtbl" | "listpicture"
+            | "latentstyles" | "datastore" | "xmlnstbl" | "rsidtbl" | "generator" | "mmathPr" | "pgdsctbl" | "filetbl" | "listpicture"
             | "userprops" | "docvar" | "objdata" | "fontemb" | "fontfile" | "panose" | "falt" | "mhtmltag" | "htmltag" | "pnseclvl"
             | "background" | "sp" | "pn" | "pgptbl" => Some(Dest::Skip),
             "creatim" if self.in_info() => {
@@ -1147,6 +1284,13 @@ impl Reader {
                 if w == "f" {
                     self.font_cur = pv;
                     self.font_name.clear();
+                }
+                if w == "fcharset"
+                    && let Some(enc) = charset_encoding(pv)
+                    && self.encodings.len() < 4096
+                {
+                    self.encodings.insert(self.font_cur, enc);
+                    self.st.encoding = Some(enc);
                 }
                 // A Unicode character in a font name (`\uN` and its fallback count) is read as in
                 // text; every other word only sets up the entry.
@@ -1233,11 +1377,9 @@ impl Reader {
                 return;
             }
             // Text destinations take Unicode escapes (with fallback skipping) like the body.
-            Dest::Info(_) | Dest::FldInst | Dest::Bookmark if !matches!(w, "u" | "uc") => return,
-            Dest::Info(_) | Dest::FldInst | Dest::Bookmark => {}
-            Dest::Header | Dest::Footer if !matches!(w, "u" | "uc") => return,
-            Dest::Header | Dest::Footer => {}
-            Dest::Body => {}
+            Dest::Info(_) | Dest::FldInst | Dest::Bookmark | Dest::RevTbl if !matches!(w, "u" | "uc") => return,
+            Dest::Info(_) | Dest::FldInst | Dest::Bookmark | Dest::RevTbl => {}
+            Dest::Body | Dest::Header | Dest::Footer => {}
         }
         match w {
             "par" => self.end_para(false),
@@ -1288,11 +1430,23 @@ impl Reader {
             "plain" => {
                 self.st.fmt = Fmt { link: self.st.fmt.link.clone(), ..Default::default() };
                 self.st.hidden = false;
+                self.st.encoding = self.encodings.get(&self.default_font).copied();
+                self.st.inserted = Default::default();
+                self.st.deleted = Default::default();
+            }
+            "revised" | "revauth" | "revdttm" | "deleted" | "revauthdel" | "revdttmdel" => {
+                let del = matches!(w, "deleted" | "revauthdel" | "revdttmdel");
+                let at = if del { &mut self.st.deleted } else { &mut self.st.inserted };
+                match w {
+                    "revised" | "deleted" => at.0 = on,
+                    "revauth" | "revauthdel" => at.1.0 = p.unwrap_or(0),
+                    _ => at.1.1 = p.unwrap_or(0),
+                }
             }
             "pard" => {
                 let field = self.st.field;
-                let (dest, fmt, uc, hidden) = (self.st.dest, self.st.fmt.clone(), self.st.uc, self.st.hidden);
-                self.st = St { dest, fmt, uc, hidden, field, ..Default::default() };
+                let St { dest, fmt, uc, hidden, inserted, deleted, encoding, .. } = std::mem::take(&mut self.st);
+                self.st = St { dest, fmt, uc, hidden, field, inserted, deleted, encoding, ..Default::default() };
             }
             "b" => self.st.fmt.bold = on,
             "i" => self.st.fmt.italic = on,
@@ -1316,7 +1470,10 @@ impl Reader {
             "fs" => self.st.fmt.size = if pv > 0 { Some((pv as f32 / 2.0).clamp(1.0, 1638.0)) } else { None },
             // `\kerningN`: kern from N half-points up; `\kerning0` (or no number) is off.
             "kerning" => self.st.fmt.kern = Some((pv.max(0) as f32 / 2.0).clamp(0.0, 1638.0)),
+            "ansicpg" => self.page = page_encoding(pv),
+            "deff" => self.default_font = pv,
             "f" => {
+                self.st.encoding = self.encodings.get(&pv).copied();
                 let name = self.fonts.get(&pv).cloned();
                 match name {
                     Some(n) if model::is_mono(&n) => {
@@ -1501,7 +1658,7 @@ pub fn parse(bytes: &[u8]) -> Result<Flow, String> {
                                 if r.st.dest == Dest::Pict {
                                     r.text(&format!("{v:02x}"));
                                 } else {
-                                    r.ch(cp1252(v));
+                                    r.byte(v);
                                 }
                                 i += 4;
                             }
@@ -1550,7 +1707,7 @@ pub fn parse(bytes: &[u8]) -> Result<Flow, String> {
                 let skip = r.skip_chars.min(chunk.len());
                 r.skip_chars -= skip;
                 let chunk = chunk.get(skip..).unwrap_or_default();
-                if chunk.is_ascii() {
+                if chunk.is_ascii() && r.lead.is_empty() {
                     if let Ok(s) = std::str::from_utf8(chunk) {
                         r.text(s);
                     }
@@ -1559,7 +1716,7 @@ pub fn parse(bytes: &[u8]) -> Result<Flow, String> {
                         if *b == b';' && r.st.dest == Dest::FontTbl {
                             r.text(";");
                         } else {
-                            r.ch(cp1252(*b));
+                            r.byte(*b);
                         }
                     }
                 }
@@ -1584,7 +1741,8 @@ pub fn parse(bytes: &[u8]) -> Result<Flow, String> {
     if r.section_starts.is_empty() {
         r.section_starts.push((0, r.section_defaults.clone()));
     }
-    Ok(Flow { blocks, meta: r.meta, frameset: None, section_starts: r.section_starts, section_stories: r.section_stories })
+    let revisions = r.revisions.iter().map(|(kind, at)| r.revision(*kind, *at)).collect();
+    Ok(Flow { blocks, meta: r.meta, frameset: None, section_starts: r.section_starts, section_stories: r.section_stories, revisions })
 }
 
 /// Parse RTF bytes into a document.

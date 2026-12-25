@@ -66,6 +66,12 @@
 	A table's rows keep the same columns here.	Мұнда кесте жолдарының бағандары бірдей болады.
 	A xor B	A XOR B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	Markdown мәтін
+	Markdown Source Text	Markdown мәтін
+	Markdown Source takes up to 2 MB of text	Markdown мәтіні 2 МБ-қа дейін бола алады
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Сақталды. Пішімделген көріністегі өзгерістерге байланысты Markdown қайта жазылды, сондықтан өз орналасуы сақталмады.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Бұл құжатта Markdown сақтай алмайтын мазмұн бар. Мәтінді осында өзгерту оны жояды; кейін бір рет болдырмау оны қайтарады.
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	АаӘәБбВв
 	AaBbYyZz	АаБбЮюЯя

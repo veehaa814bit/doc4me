@@ -85,13 +85,15 @@ pub fn take_paste(s: &mut Session, frag: &Fragment) -> Option<u32> {
     Some((s.doc.revisions.len() - 1) as u32)
 }
 
-/// The move names of the insertions and deletions in `a..b` (and of the paragraph marks it
+/// The move names and revision IDs in `a..b` (and on the paragraph marks it
 /// covers; `caret_mark` = the mark of the paragraph at that path, for a caret before it).
-pub fn names_in(s: &Session, a: &Pos, b: &Pos, caret_mark: Option<&doc4me_doc::Path>) -> BTreeSet<String> {
-    let mut out = BTreeSet::new();
+pub fn selected_moves(s: &Session, a: &Pos, b: &Pos, caret_mark: Option<&doc4me_doc::Path>) -> (BTreeSet<String>, BTreeSet<u32>) {
+    let mut names = BTreeSet::new();
+    let mut revisions = BTreeSet::new();
     let mut add = |r: Option<u32>| {
-        if let Some(n) = s.doc.move_name(r) {
-            out.insert(n.to_string());
+        if let (Some(id), Some(n)) = (r, s.doc.move_name(r)) {
+            names.insert(n.to_string());
+            revisions.insert(id);
         }
     };
     for path in s.doc.paths_between(a, b) {
@@ -109,7 +111,7 @@ pub fn names_in(s: &Session, a: &Pos, b: &Pos, caret_mark: Option<&doc4me_doc::P
             add(p.mark.del);
         }
     }
-    out
+    (names, revisions)
 }
 
 /// Accept or reject every end of the moves named `names`: accepting removes the source and

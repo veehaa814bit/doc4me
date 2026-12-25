@@ -22,15 +22,21 @@ pub fn specs() -> Vec<CommandSpec> {
         // Alt+Left and Alt+Right are Back and Forward on Windows and Linux (Word for Windows);
         // on a Mac, Option+arrow moves by word.
         CommandSpec::new("caret.wordLeft", "Word Left", "Navigation", |s, v| mv(s, v, if rtl_para(s) { word_right } else { word_left }))
-            .key(super::mac_or("Mod+Left / Alt+Left", "Mod+Left"))
+            .key(super::mac_or("Alt+Left", "Mod+Left"))
             .params(EXTEND)
             .pure(),
         CommandSpec::new("caret.wordRight", "Word Right", "Navigation", |s, v| mv(s, v, if rtl_para(s) { word_left } else { word_right }))
-            .key(super::mac_or("Mod+Right / Alt+Right", "Mod+Right"))
+            .key(super::mac_or("Alt+Right", "Mod+Right"))
             .params(EXTEND)
             .pure(),
-        CommandSpec::new("caret.home", "Line Start", "Navigation", |s, v| line(s, v, true)).key("Home").params(EXTEND).pure(),
-        CommandSpec::new("caret.end", "Line End", "Navigation", |s, v| line(s, v, false)).key("End").params(EXTEND).pure(),
+        CommandSpec::new("caret.home", "Line Start", "Navigation", |s, v| line(s, v, true))
+            .key(super::mac_or("Home / Mod+Left", "Home"))
+            .params(EXTEND)
+            .pure(),
+        CommandSpec::new("caret.end", "Line End", "Navigation", |s, v| line(s, v, false))
+            .key(super::mac_or("End / Mod+Right", "End"))
+            .params(EXTEND)
+            .pure(),
         CommandSpec::new("caret.paraUp", "Paragraph Up", "Navigation", |s, v| mv(s, v, para_up)).key("Mod+Up / Alt+Up").params(EXTEND).pure(),
         CommandSpec::new("caret.paraDown", "Paragraph Down", "Navigation", |s, v| mv(s, v, para_down))
             .key("Mod+Down / Alt+Down")
@@ -67,7 +73,9 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("select.range", "Select Range", "Navigation", select_range).params(r#"{"anchor": Pos, "focus": Pos}"#).pure(),
         CommandSpec::new("select.word", "Select Word", "Navigation", select_word).pure(),
         CommandSpec::new("select.sentence", "Select Sentence", "Navigation", select_sentence).pure(),
-        CommandSpec::new("select.paragraph", "Select Paragraph", "Navigation", select_paragraph).pure(),
+        CommandSpec::new("select.paragraph", "Select Paragraph", "Navigation", select_paragraph)
+            .params(r#"{"cell"?: bool (a table cell's last paragraph selects the cell, as a triple-click does)}"#)
+            .pure(),
         CommandSpec::new("select.dragUnit", "Extend Selection by Units", "Navigation", drag_unit)
             .params(r#"{"unit": "word|sentence|line|paragraph|document", "start": Pos, "end": Pos, "pos": Pos}"#)
             .pure(),
@@ -597,13 +605,23 @@ fn set(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 fn select_all(s: &mut Session, v: &Value) -> CmdResult {
+    let st = s.sel.focus.story;
+    // The whole story is already selected: it stays so (no growing from a table that ends it).
+    if s.sel.ordered() == (s.doc.start_of(st), s.doc.end_of(st)) {
+        s.column = None;
+        s.column_mode = false;
+        return sel_result(s);
+    }
     if p::bool(v, "whole") == Some(false)
         && let Some(r) = super::table::grow_select_all(s)
     {
         return r;
     }
-    let st = s.sel.focus.story;
     s.sel = Selection { anchor: s.doc.start_of(st), focus: s.doc.end_of(st) };
+    // Formatting picked for the old caret doesn't carry over to a new selection.
+    s.pending = None;
+    s.column = None;
+    s.column_mode = false;
     sel_result(s)
 }
 
@@ -611,6 +629,7 @@ fn select_range(s: &mut Session, v: &Value) -> CmdResult {
     let a = v.get("anchor").and_then(parse_pos).ok_or_else(|| CmdError::Params("bad `anchor`".into()))?;
     let b = v.get("focus").and_then(parse_pos).ok_or_else(|| CmdError::Params("bad `focus`".into()))?;
     s.sel = Selection { anchor: s.doc.clamp(&a), focus: s.doc.clamp(&b) };
+    s.pending = None;
     sel_result(s)
 }
 
@@ -668,6 +687,7 @@ fn select_unit(s: &mut Session, unit: Unit) -> CmdResult {
     if s.doc.para_at(&f).is_some() {
         let (a, b) = unit_range(s, &f, unit);
         s.sel = Selection { anchor: a, focus: b };
+        s.pending = None;
     }
     sel_result(s)
 }
@@ -680,8 +700,23 @@ fn select_sentence(s: &mut Session, _: &Value) -> CmdResult {
     select_unit(s, Unit::Sentence)
 }
 
-fn select_paragraph(s: &mut Session, _: &Value) -> CmdResult {
-    select_unit(s, Unit::Paragraph)
+/// A triple-click (`cell: true`) on the last paragraph of a table cell selects the cell (Word
+/// takes its end mark too), so its borders then move on their own (`table.resizeDrag`). Without
+/// `cell` only the paragraph is selected.
+fn select_paragraph(s: &mut Session, v: &Value) -> CmdResult {
+    let r = select_unit(s, Unit::Paragraph);
+    if p::bool(v, "cell") != Some(true) {
+        return r;
+    }
+    let (a, b) = (s.sel.anchor.clone(), s.sel.focus.clone());
+    if let (Some((tp, row, cell)), Some(other)) = (a.path.cell(), b.path.cell())
+        && other == (tp.clone(), row, cell)
+        && let Some(last) = s.doc.table(a.story, &tp).and_then(|t| t.rows.get(row)?.cells.get(cell)).map(|c| c.blocks.len().saturating_sub(1))
+        && a.path.last() == last
+    {
+        return super::table::set_cell_selection(s, &tp, std::collections::BTreeSet::from([(row, cell)]), false);
+    }
+    r
 }
 
 /// Drag after a double-click (words), triple-click (paragraphs) or Ctrl/⌘+click (sentences):
@@ -739,6 +774,7 @@ fn select_text(s: &mut Session, v: &Value) -> CmdResult {
             if count == n {
                 s.sel =
                     Selection { anchor: Pos { story, path: path.clone(), off: i }, focus: Pos { story, path: path.clone(), off: i + needle.len() } };
+                s.pending = None;
                 return sel_result(s);
             }
         }

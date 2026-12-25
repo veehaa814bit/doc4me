@@ -1190,6 +1190,7 @@ version = "1.1.4"
 name = "doc4me-doc"
 version = "1.1.4"
 dependencies = [
+ "base64",
  "doc4me-chart-format",
  "doc4me-geom",
  "icu_segmenter",

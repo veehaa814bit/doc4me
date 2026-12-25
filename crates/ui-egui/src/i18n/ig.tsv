@@ -53,6 +53,12 @@
 	A table's rows keep the same columns here.	Ahịrị okpokoro na-edobe otu ogidi ebe a.
 	A xor B	A xor B
 	A, B, C, …	A, B, C,…
+	Markdown	Markdown
+	Markdown Source	Ederede Markdown
+	Markdown Source Text	Ederede Markdown
+	Markdown Source takes up to 2 MB of text	Ederede Markdown nwere ike iru 2 MB
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Echekwara. N'ihi mgbanwe e mere n'ụdị ahaziri ahazi, e degharịrị Markdown, ya mere edebeghị nhazi nke ya.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Akwụkwọ a nwere ọdịnaya Markdown na-enweghị ike idebe. Ịgbanwe ederede ebe a na-ewepụ ya; imegharị otu ugboro mgbe nke ahụ gasịrị na-eweghachi ya.
 	a, b, c, …	a, b, c,…
 	AaBbCcDd	AaBbCcDd
 	AaBbYyZz	AaBYyZz

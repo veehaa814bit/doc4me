@@ -119,6 +119,10 @@
 	Link level to style:	Ipele ọna asopọ si ara:
 	List Definition	Akojọ Definition
 	Mark grammar errors as you type	Samisi awọn aṣiṣe girama bi o ṣe tẹ
+	Markdown	Markdown
+	Markdown Source	Ọrọ Markdown
+	Markdown Source Text	Ọrọ Markdown
+	Markdown Source takes up to 2 MB of text	Ọrọ Markdown le to 2 MB
 	Measurement units:	Awọn iwọn wiwọn:
 	Millimeters	Milimita
 	Mirror indents	Digi indents
@@ -160,6 +164,7 @@
 	Right (vertical)	Ọtun (inaro)
 	Ruby text:	Ruby ọrọ:
 	Save documents	Fi awọn iwe aṣẹ pamọ
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	O ti fipamọ. Nitori awọn atunṣe ninu iwo ti a ṣeto, a tun Markdown kọ, nitorinaa a ko tọju iṣeto tirẹ.
 	Search for templates	Wa fun awọn awoṣe
 	Show all revisions inline	Ṣe afihan gbogbo awọn atunyẹwo inline
 	Show documents with their colours inverted, like View › Switch Modes. Saving, printing and PDFs are unchanged.	Ṣe afihan awọn iwe aṣẹ pẹlu awọn awọ wọn ti yipada, bii Wo 4 Awọn ipo Yipada. Fifipamọ, titẹ sita ati awọn PDF ko yipada.
@@ -203,6 +208,7 @@
 	Page Border	Aala Page
 	Apply to:	Waye si:
 	These marks show even when Show/Hide ¶ is off.	Awọn ami wọnyi fihan paapaa nigbati Show/Tọju <TAG5> wa ni pipa.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Iwe yii ni akoonu ti Markdown ko le tọju. Yiyi ọrọ pada nibi yoo yọ ọ kuro; fifagile lẹẹkan lẹhin naa yoo da a pada.
 	Typing replaces selected text	Titẹ rọpo ọrọ ti a yan
 	Update fields before printing	Awọn aaye imudojuiwọn ṣaaju titẹ sita
 	Use the Insert key to switch overtype on and off	Lo bọtini Fi sii lati yi overtype tan ati pa

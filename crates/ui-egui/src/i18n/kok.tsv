@@ -63,6 +63,12 @@
 	A table's rows keep the same columns here.	हांगा कोष्टकाच्यो ओळी तेच स्तंभ दवरतात.
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	Markdown मजकूर
+	Markdown Source Text	Markdown मजकूर
+	Markdown Source takes up to 2 MB of text	Markdown मजकूर चडांत चड 2 MB आसूं येता
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	सांबाळ्ळें. स्वरूपीत दृश्यांतल्या बदलांक लागून Markdown परत बरयलें, देखून ताची स्वताची मांडावळ उरली ना.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	ह्या दस्तावेजांत अशी सामुग्री आसा जी Markdown सांबाळूं शकना. हांगा मजकूर बदलल्यार ती काडटात; उपरांत एक फावट पूर्ववत केल्यार ती परत येता.
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	अआइई AaBb
 	AaBbYyZz	अआहळ AaZz

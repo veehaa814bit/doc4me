@@ -29,6 +29,20 @@ fn replace_all_in_a_protected_document_skips_protected_matches() {
     }
 }
 
+#[test]
+fn replace_all_reaches_an_editable_match_after_the_find_limit_of_protected_matches() {
+    let locked = "x".repeat(100_000);
+    let mut s = Session::new(Document::from_text(&format!("{locked}\nFill x in.")));
+    select(&mut s, "Fill x in.");
+    s.run("review.restrict", &json!({"exception": "add"})).unwrap();
+    s.run("review.restrict", &json!({"mode": "readOnly"})).unwrap();
+
+    let result = s.run("edit.replaceAll", &json!({"text": "x", "with": "Jane"})).unwrap();
+    assert_eq!(result["replaced"], 1);
+    let body = s.doc.plain_text(StoryRef::Body).replace(OBJ, "");
+    assert_eq!(body, format!("{locked}\nFill Jane in."));
+}
+
 /// An exception that starts a line: Home, Left and Down put the caret before its start
 /// marker, and Enter and typing there go inside the exception. A caret after the end marker at
 /// the end of the line goes back inside it too.
@@ -293,4 +307,36 @@ fn read_only_navigation_and_recipients_leave_the_document_alone() {
     assert!(s.run("mailings.next", &json!({})).is_err());
     assert_eq!(s.doc, before);
     assert_eq!(s.undo_depth(), depth);
+}
+
+/// Discoverability in forms mode: the state counts the fillable controls (`formFields`),
+/// and Find Next Region I Can Edit walks their contents in order, wrapping round. Other
+/// modes keep the perm-range behaviour.
+#[test]
+fn form_fields_state_and_find_next_region() {
+    let mut s = Session::new(Document::from_text("Alpha.\nBeta.\n"));
+    select(&mut s, "Alpha.");
+    s.run("developer.richText", &json!({"tag": "first"})).unwrap();
+    select(&mut s, "Beta.");
+    s.run("developer.richText", &json!({"tag": "second"})).unwrap();
+    assert_eq!(state(&s)["formFields"], 2, "the count is reported in every mode");
+    s.run("review.restrict", &json!({"mode": "forms"})).unwrap();
+    assert_eq!(state(&s)["formFields"], 2);
+    let ranges = s.doc.control_ranges(StoryRef::Body);
+    let first = ranges.iter().find(|r| r.control.tag == "first").unwrap();
+    let second = ranges.iter().find(|r| r.control.tag == "second").unwrap();
+    let (start, end) = next_region(&s, &s.doc.start_of(StoryRef::Body)).unwrap();
+    assert_eq!(start, first.content_start());
+    assert_eq!(end, first.end);
+    let (start, end) = next_region(&s, &first.end).unwrap();
+    assert_eq!(start, second.content_start());
+    assert_eq!(end, second.end);
+    let (start, end) = next_region(&s, &second.end).unwrap();
+    assert_eq!(start, first.content_start(), "wraps round to the first control");
+    assert_eq!(end, first.end);
+    // Without forms mode, Find Next Region is about perm ranges: none here, nothing to find.
+    // (The protection is stopped first: the mode of a protected document doesn't change.)
+    s.run("review.restrict", &json!({"stop": true})).unwrap();
+    s.run("review.restrict", &json!({"mode": "readOnly"})).unwrap();
+    assert_eq!(next_region(&s, &s.doc.start_of(StoryRef::Body)), None);
 }

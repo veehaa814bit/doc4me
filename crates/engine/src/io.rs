@@ -20,6 +20,8 @@ pub const OPEN_EXTS: &[&str] = &[
     "markdown",
     "html",
     "htm",
+    "mht",
+    "mhtml",
     "rtf",
     "odt",
     "ott",
@@ -48,7 +50,7 @@ pub fn is_word_package(ext: &str) -> bool {
 }
 
 /// How a copy in another format is written.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ExportOptions {
     /// Print Markup: PDFs show tracked changes marked up and, with `comments`, each page scaled
     /// down beside a markup area with the comments in balloons (page images get the area too);
@@ -61,6 +63,10 @@ pub struct ExportOptions {
     pub word2003: bool,
     /// Radio groups become locked text (for a Word copy the user agreed to).
     pub flatten_radio_controls: bool,
+    /// How tracked changes are marked and coloured in a PDF or page image (Track Changes Options).
+    pub revisions: doc4me_layout::display::MarkupOptions,
+    /// How digits are drawn in a PDF or page image, resolved for this computer.
+    pub numeral: doc4me_layout::NumeralMode,
 }
 
 /// A document password: wiped from memory when dropped, never printed (`Debug` shows `***`).
@@ -191,7 +197,7 @@ fn open_bytes_read(name: &str, bytes: &[u8], password: Option<&str>, page: &doc4
         doc.ensure_nonempty();
         return Ok((doc, true));
     }
-    if ext.is_empty() {
+    if ext.is_empty() || signature_contradicts(&ext, bytes) {
         return open_by_content(name, &ext, bytes, password, page);
     }
     let mut doc = match ext.as_str() {
@@ -199,7 +205,7 @@ fn open_bytes_read(name: &str, bytes: &[u8], password: Option<&str>, page: &doc4
         "txt" | "text" | "" => doc4me_formats::txt::import_on(bytes, page),
         "json" => {
             // Run lengths from a file may overflow, fall short or split a character (WordCraft #1337).
-            let mut d = serde_json::from_slice::<Document>(bytes).map_err(|e| format!("{name}: {e}"))?;
+            let mut d = read_native(bytes).map_err(|e| format!("{name}: {e}"))?;
             d.normalize_runs();
             d
         }
@@ -210,6 +216,69 @@ fn open_bytes_read(name: &str, bytes: &[u8], password: Option<&str>, page: &doc4
     };
     doc.ensure_nonempty();
     Ok((doc, false))
+}
+
+/// Nested JSON containers a native `.json` file may hold. serde_json's own limit (128) is below
+/// what a save can write: Word files open with tables 24 deep (six containers each) and
+/// equations 64 deep, so a save of one went past it and could not be reopened. Reading
+/// recurses once per level, and files open on the UI thread, whose stack is 1 MB on Windows and
+/// in the web build. The test build overflowed 1 MB at about 260 levels of nested tables, so the
+/// bound sits below that: above the roughly 150 levels of 24 nested tables, and short of what
+/// the smallest stack holds, so a deeper file is an error and not a crash.
+const NATIVE_MAX_DEPTH: usize = 192;
+
+#[derive(Default)]
+struct JsonDepth {
+    depth: usize,
+    deepest: usize,
+    in_str: bool,
+    escaped: bool,
+}
+
+impl JsonDepth {
+    fn feed(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            if self.in_str {
+                match b {
+                    _ if self.escaped => self.escaped = false,
+                    b'\\' => self.escaped = true,
+                    b'"' => self.in_str = false,
+                    _ => {}
+                }
+                continue;
+            }
+            match b {
+                b'"' => self.in_str = true,
+                b'[' | b'{' => {
+                    self.depth += 1;
+                    self.deepest = self.deepest.max(self.depth);
+                }
+                b']' | b'}' => self.depth = self.depth.saturating_sub(1),
+                _ => {}
+            }
+        }
+    }
+}
+
+/// The deepest nesting of arrays and objects in `bytes`, read without recursion; strings skipped.
+fn json_depth(bytes: &[u8]) -> usize {
+    let mut scan = JsonDepth::default();
+    scan.feed(bytes);
+    scan.deepest
+}
+
+/// A native `.json` document, nested at most [`NATIVE_MAX_DEPTH`] deep.
+fn read_native(bytes: &[u8]) -> Result<Document, String> {
+    use serde::Deserialize;
+    if json_depth(bytes) > NATIVE_MAX_DEPTH {
+        return Err(format!("nested more than {NATIVE_MAX_DEPTH} levels deep"));
+    }
+    let mut de = serde_json::Deserializer::from_slice(bytes);
+    // The scan above bounds the depth serde_json would otherwise cap at 128.
+    de.disable_recursion_limit();
+    let doc = Document::deserialize(&mut de).map_err(|e| e.to_string())?;
+    de.end().map_err(|e| e.to_string())?;
+    Ok(doc)
 }
 
 /// The narrowest text width of the document's sections, points: what a picture must fit.
@@ -249,10 +318,83 @@ pub(crate) fn fit_pictures(doc: &mut Document) {
     }
 }
 
+/// The first bytes of a ZIP package and of a compound file.
+const ZIP_SIG: &[u8] = b"PK\x03\x04";
+const OLE_SIG: &[u8] = &[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
+
+/// Does the file hold a different document format than its Word or RTF extension says? An RTF
+/// file saved as `.doc` (as accounting systems and report generators often save their
+/// documents), a `.docx` package renamed `.doc`, a Word 97-2003 file renamed `.docx`, a Word XML
+/// Document (2003 or Flat OPC) or a web page (HTML or MHT) saved as `.doc`: Word opens
+/// each by what it holds, so they go through [`open_by_content`] instead of failing.
+fn signature_contradicts(ext: &str, bytes: &[u8]) -> bool {
+    let expected = match ext {
+        "docx" | "docm" | "dotx" | "dotm" => "zip",
+        "doc" | "dot" => "ole",
+        "rtf" => "rtf",
+        _ => return false,
+    };
+    let held = if bytes.starts_with(ZIP_SIG) {
+        "zip"
+    } else if bytes.starts_with(OLE_SIG) {
+        "ole"
+    } else if bytes.starts_with(b"{\\rtf") {
+        "rtf"
+    } else if is_word_xml(bytes) {
+        "xml"
+    } else if looks_like_web_page(bytes) {
+        "html"
+    } else if doc4me_formats::mht::is_mht(bytes) {
+        "mht"
+    } else {
+        return false;
+    };
+    held != expected
+}
+
+/// The bytes after a UTF-8 byte-order mark and leading white space.
+fn after_bom(bytes: &[u8]) -> &[u8] {
+    let b = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF][..]).unwrap_or(bytes);
+    let start = b.iter().position(|c| !c.is_ascii_whitespace()).unwrap_or(b.len());
+    b.get(start..).unwrap_or_default()
+}
+
+/// Is this a Word XML Document: Word 2003 XML (`w:wordDocument`) or Flat OPC (`pkg:package`)?
+/// Only text that starts with markup is parsed (UTF-16 has its byte-order mark).
+fn is_word_xml(bytes: &[u8]) -> bool {
+    let utf16 = bytes.starts_with(&[0xFF, 0xFE]) || bytes.starts_with(&[0xFE, 0xFF]);
+    (utf16 || after_bom(bytes).starts_with(b"<")) && !matches!(doc4me_docx::sniff_xml(bytes), doc4me_docx::XmlKind::Other)
+}
+
+/// Does the file start like a web page (`<!DOCTYPE html …>` or `<html …>`, after an XML
+/// declaration and comments)? Word's Save as Web Page and many report generators write HTML
+/// under a `.doc` name, and Word opens it as a web page.
+fn looks_like_web_page(bytes: &[u8]) -> bool {
+    let head = doc4me_formats::txt::decode(bytes.get(..bytes.len().min(4096)).unwrap_or(bytes)).to_ascii_lowercase();
+    let mut t = head.trim_start_matches(['\u{FEFF}', ' ', '\t', '\r', '\n']);
+    for _ in 0..64 {
+        let skip = if t.starts_with("<!--") {
+            t.find("-->").map(|i| i + 3)
+        } else if t.starts_with("<?") {
+            t.find("?>").map(|i| i + 2)
+        } else {
+            break;
+        };
+        let Some(rest) = skip.and_then(|i| t.get(i..)) else { return false };
+        t = rest.trim_start();
+    }
+    // The tag name ends there: `<htmlish>` is some other XML, not a web page.
+    let tag = |name: &str| {
+        t.strip_prefix(name).is_some_and(|rest| rest.is_empty() || rest.starts_with(|c: char| c.is_ascii_whitespace() || c == '>' || c == '/'))
+    };
+    tag("<!doctype html") || tag("<html")
+}
+
 /// A file whose extension names no format Doc4Me knows (`.m3u`, `.log`, `.ini`, none…),
-/// opened by what it holds, as Word does: a Word document or RTF file by its signature, any
-/// other text through the plain-text import with encoding detection (#569). Anything else is
-/// refused with a clear error rather than shown as garbage.
+/// opened by what it holds, as Word does: a Word document or RTF file by its signature, a Word
+/// XML Document by its root element, a web page under a Word or RTF name as one
+///, any other text through the plain-text import with encoding detection.
+/// Anything else is refused with a clear error rather than shown as garbage.
 fn open_by_content(
     name: &str,
     ext: &str,
@@ -260,17 +402,23 @@ fn open_by_content(
     password: Option<&str>,
     page: &doc4me_doc::section::SectionProps,
 ) -> Result<(Document, bool), String> {
-    const ZIP: &[u8] = b"PK\x03\x04";
-    const OLE: &[u8] = &[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
-    let (mut doc, encrypted) = if bytes.starts_with(OLE) && doc4me_docx::is_encrypted(bytes) {
+    let (mut doc, encrypted) = if bytes.starts_with(OLE_SIG) && doc4me_docx::is_encrypted(bytes) {
         (doc4me_docx::read_with_password(bytes, password).map_err(|e| e.to_string())?, true)
-    } else if bytes.starts_with(ZIP) {
+    } else if bytes.starts_with(ZIP_SIG) {
         (doc4me_docx::read(bytes).map_err(|e| format!("{name}: not a document Doc4Me can open ({e})"))?, false)
-    } else if bytes.starts_with(OLE) {
+    } else if bytes.starts_with(OLE_SIG) {
         open_binary_doc(bytes, password)
             .map_err(|e| if needs_password(&e) || wrong_password(&e) { e } else { format!("{name}: not a document Doc4Me can open ({e})") })?
     } else if bytes.starts_with(b"{\\rtf") {
         (doc4me_formats::rtf::import(bytes)?, false)
+    } else if is_word_xml(bytes) {
+        (doc4me_docx::read_xml(bytes).map_err(|e| format!("{name}: {e}"))?, false)
+    } else if matches!(ext, "doc" | "dot" | "docx" | "docm" | "dotx" | "dotm" | "rtf") && looks_like_web_page(bytes) {
+        let opened = crate::io_ext::open("html", bytes, page).unwrap_or_else(|| Err(format!("{name}: can't open web pages")));
+        (opened?, false)
+    } else if matches!(ext, "doc" | "dot" | "docx" | "docm" | "dotx" | "dotm" | "rtf") && doc4me_formats::mht::is_mht(bytes) {
+        let opened = crate::io_ext::open("mht", bytes, page).unwrap_or_else(|| Err(format!("{name}: can't open web archives")));
+        (opened?, false)
     } else if doc4me_formats::txt::is_text(bytes) {
         (doc4me_formats::txt::import_on(bytes, page), false)
     } else if ext.is_empty() {
@@ -293,7 +441,7 @@ pub fn save_bytes_opts(name: &str, doc: &Document, opts: &ExportOptions) -> Resu
     if opts.flatten_radio_controls && is_word_package(&ext) && doc.has_radio_controls() {
         let mut flat = doc.clone();
         flat.flatten_radio_controls();
-        return save_bytes_opts(name, &flat, &ExportOptions { flatten_radio_controls: false, ..*opts });
+        return save_bytes_opts(name, &flat, &ExportOptions { flatten_radio_controls: false, ..opts.clone() });
     }
     match ext.as_str() {
         // List paragraphs get their label and a tab, as in Word's plain-text save.
@@ -318,6 +466,19 @@ pub fn save_bytes_with(name: &str, doc: &Document, password: Option<&str>, opts:
         Some(pw) if can_encrypt(name) => doc4me_docx::encrypt(&bytes, pw).map_err(|e| e.to_string()),
         _ => Ok(bytes),
     }
+}
+
+/// Whether the file at `path` is there, may be read and has no bytes: what File Explorer's New
+/// menu makes. It opens as a blank document.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn is_empty_file(path: &std::path::Path) -> bool {
+    crate::file_access::check_read(&path.to_string_lossy()).is_ok() && std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() == 0)
+}
+
+/// [`is_empty_file`]: on the web files come through the browser, never by path.
+#[cfg(target_arch = "wasm32")]
+pub fn is_empty_file(_path: &std::path::Path) -> bool {
+    false
 }
 
 pub fn open_path(path: &std::path::Path) -> Result<Document, String> {
@@ -504,6 +665,11 @@ pub fn read_file(path: &str) -> Result<Vec<u8>, String> {
 #[cfg(target_arch = "wasm32")]
 pub fn read_file(path: &str) -> Result<Vec<u8>, String> {
     Err(format!("{path}: files are opened through the browser on the web"))
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn read_file_capped(path: &str, _max: u64, _what: &str) -> Result<Vec<u8>, String> {
+    read_file(path)
 }
 
 /// [`read_file`] for a file that must be a regular file of at most `max` bytes, checked before
@@ -722,12 +888,24 @@ pub(crate) fn save_path_unchanged(
     unchanged: Option<FileStamp>,
 ) -> Result<Option<FileStamp>, String> {
     crate::file_access::check_write(&path.to_string_lossy())?;
-    let bytes = save_bytes_with(&path.to_string_lossy(), doc, password, opts)?;
+    write_unchanged(path, &save_bytes_with(&path.to_string_lossy(), doc, password, opts)?, unchanged)
+}
+
+/// Write `bytes` to `path` the way every save does, only over an unchanged file when `unchanged`
+/// is given (see [`save_path_unchanged`]).
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn write_unchanged(path: &std::path::Path, bytes: &[u8], unchanged: Option<FileStamp>) -> Result<Option<FileStamp>, String> {
+    crate::file_access::check_write(&path.to_string_lossy())?;
     if unchanged.is_some() && file_stamp(path) != unchanged {
         return Err(changed_on_disk(path));
     }
-    safe_save::write(path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+    safe_save::write(path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
     Ok(file_stamp(path))
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn write_unchanged(path: &std::path::Path, _bytes: &[u8], _unchanged: Option<FileStamp>) -> Result<Option<FileStamp>, String> {
+    Err(format!("{}: files are saved through the browser on the web", path.display()))
 }
 
 #[cfg(target_arch = "wasm32")]

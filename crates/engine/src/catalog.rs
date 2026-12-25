@@ -359,6 +359,7 @@ View|Views|Print Layout|view.printLayout
 View|Views|Web Layout|view.webLayout
 View|Views|Outline|view.outline
 View|Views|Draft|view.draft
+View|Views|Markdown Source|view.markdownSource
 View|Immersive|Focus|view.focus
 View|Immersive|Immersive Reader|view.immersive
 View|Page Movement|Vertical|view.vertical

@@ -67,6 +67,12 @@
 	A table's rows keep the same columns here.	Layukan tebur suna riƙe da ginshiƙai iri ɗaya a nan.
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	Rubutu Markdown
+	Markdown Source Text	Rubutu Markdown
+	Markdown Source takes up to 2 MB of text	Rubutun Markdown zai iya kaiwa 2 MB
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	An adana. Saboda gyare-gyare a kallon da aka tsara, an sake rubuta Markdown, don haka ba a riƙe tsarinsa ba.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Wannan takarda tana da abun da Markdown ba zai iya riƙewa ba. Canza rubutu a nan yana cire shi; warwarewa sau ɗaya daga baya yana dawo da shi.
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	AaBbCcDd
 	AaBbYyZz	AaBbYyZz

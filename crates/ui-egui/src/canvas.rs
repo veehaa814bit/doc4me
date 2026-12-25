@@ -978,7 +978,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
             app.canvas.scroll_to_caret = true;
         }
     }
-    let caret = layout.caret_on(&app.session.sel.focus, app.session.page_hint);
+    let caret = layout.caret_on(&app.session.sel_ends().focus, app.session.page_hint);
     // Editing a header/footer (or a note) dims the body; once per frame, for every page.
     let dim_body = dims_body(app, &layout);
     if let Some(c) = caret {
@@ -2301,7 +2301,7 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
         return;
     }
     if resp.triple_clicked() {
-        let _ = app.run("select.paragraph", json!({}));
+        let _ = app.run("select.paragraph", json!({"cell": true}));
         app.canvas.dragging = false;
         finish_selection(app);
         return;
@@ -2485,9 +2485,11 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
         }
     } else if app.canvas.dragging && ui.input(|i| i.pointer.primary_down()) {
         if let Some(pos) = layout.hit(page, x, y, story)
-            && pos != app.session.sel.focus
+            && pos != app.session.sel_ends().focus
         {
-            app.session.sel.focus = pos;
+            // Through the command, so from one table cell into another the drag takes whole cells
+            // (Word); straight to the session, as the app's `run` would scroll on every frame.
+            let _ = app.session.run("caret.set", &json!({"pos": pos, "extend": true}));
             app.session.page_hint = page;
             app.canvas.caret_visible_since = crate::now_ms();
         }
@@ -3130,12 +3132,11 @@ fn context_menu(app: &mut WordApp, ui: &mut Ui) {
         crate::ribbon_keys::sub_menu(ui, tl!("Synonyms"), |ui| {
             for w in syn.iter().filter_map(|x| x.as_str()) {
                 if ui.button(w).clicked() {
-                    let _ = app.run("select.word", json!({}));
-                    let (a, b) = app.session.sel.ordered();
-                    let trimmed = app.session.doc.para_at(&a).and_then(|p| p.text.get(a.off..b.off)).map(|t| t.trim_end().len()).unwrap_or(0);
-                    let end = doc4me_doc::Pos { off: a.off + trimmed, ..b };
-                    app.session.sel = doc4me_engine::Selection { anchor: a, focus: end };
-                    let _ = app.run("text.insert", json!({"text": w, "raw": true}));
+                    // The word that was looked up; quotes around it stay.
+                    if let Some((anchor, focus)) = doc4me_engine::cmd::review::thesaurus_word(&app.session) {
+                        app.session.sel = doc4me_engine::Selection { anchor, focus };
+                        let _ = app.run("text.insert", json!({"text": w, "raw": true}));
+                    }
                     ui.close();
                 }
             }

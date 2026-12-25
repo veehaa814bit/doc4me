@@ -33,6 +33,52 @@ pub fn import_on(text: &str, page: &doc4me_doc::section::SectionProps) -> Docume
     model::to_doc_in(&parse(text), page.clone())
 }
 
+/// Lines looked through for a block's first word: a text whose blocks are written another way (an
+/// escape, a character reference) would otherwise be searched to its end once for each of them.
+const LINE_SEARCH: usize = 1000;
+
+/// [`import_on`] returning the document and the 0-based starting line of each top-level block.
+pub fn import_on_with_lines(text: &str, page: &doc4me_doc::section::SectionProps) -> (doc4me_doc::Document, Vec<usize>) {
+    let doc = import_on(text, page);
+    let src_lines: Vec<&str> = text.strip_prefix('\u{FEFF}').unwrap_or(text).lines().collect();
+    let mut out = Vec::with_capacity(doc.body.len());
+    let mut cursor = 0usize;
+    for block in &doc.body {
+        let needle = match block.as_ref() {
+            doc4me_doc::Block::Para(p) => p.text.split_whitespace().next().unwrap_or(""),
+            doc4me_doc::Block::Table(t) => t
+                .rows
+                .first()
+                .and_then(|r| r.cells.first())
+                .and_then(|c| c.blocks.first())
+                .and_then(|b| match b.as_ref() {
+                    doc4me_doc::Block::Para(p) => p.text.split_whitespace().next(),
+                    _ => None,
+                })
+                .unwrap_or(""),
+        };
+        let mut found = cursor;
+        if !needle.is_empty() {
+            if let Some(rel) = src_lines.iter().skip(cursor).take(LINE_SEARCH).position(|l| l.contains(needle)) {
+                found = cursor + rel;
+                cursor = found + 1;
+                if matches!(block.as_ref(), doc4me_doc::Block::Table(_)) {
+                    while src_lines.get(cursor).is_some_and(|l| l.trim_start().starts_with('|')) {
+                        cursor += 1;
+                    }
+                }
+            }
+        } else if cursor >= src_lines.len() {
+            found = src_lines.len();
+        } else if let Some(rel) = src_lines.iter().skip(cursor).position(|l| !l.trim().is_empty()) {
+            found = cursor + rel;
+            cursor = found + 1;
+        }
+        out.push(found.min(src_lines.len()));
+    }
+    (doc, out)
+}
+
 /// Parse Markdown text into the flow model.
 pub fn parse(text: &str) -> model::Flow {
     let text = text.strip_prefix('\u{FEFF}').unwrap_or(text);
@@ -43,7 +89,7 @@ pub fn parse(text: &str) -> model::Flow {
     if blocks.is_empty() {
         blocks.push(FBlock::Para(Para::default()));
     }
-    model::Flow { blocks, meta: Default::default(), frameset: None, section_starts: Vec::new(), section_stories: Vec::new() }
+    model::Flow { blocks, meta: Default::default(), frameset: None, section_starts: Vec::new(), section_stories: Vec::new(), revisions: Vec::new() }
 }
 
 /// Table cells a Markdown document makes in all, header rows included (hostile input). A short

@@ -889,7 +889,9 @@ impl SectionProps {
         }
         self.landscape = on;
         std::mem::swap(&mut self.page_w, &mut self.page_h);
-        let (t, b, l, r) = (self.margin_top, self.margin_bottom, self.margin_left, self.margin_right);
+        // A negative top or bottom margin is an exact one (text runs under the header); at the
+        // sides only its size means anything.
+        let (t, b, l, r) = (self.margin_top.abs(), self.margin_bottom.abs(), self.margin_left, self.margin_right);
         if on {
             self.margin_top = l;
             self.margin_bottom = r;

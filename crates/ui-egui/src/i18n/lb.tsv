@@ -66,6 +66,12 @@
 	A table's rows keep the same columns here.	D'Reie vun enger Tabell behalen hei déiselwecht Kolonnen.
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	Markdown-Text
+	Markdown Source Text	Markdown-Text
+	Markdown Source takes up to 2 MB of text	Markdown-Text dierf héchstens 2 MB grouss sinn
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Gespäichert. Wéinst Ännerungen an der formatéierter Vue gouf de Markdown nei geschriwwen, sou datt säin eegene Layout net erhale blouf.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Dëst Dokument huet Inhalt, deen de Markdown net kann halen. Wann Dir den Text hei ännert, gëtt e geläscht; eemol Réckgängeg duerno bréngt en zeréck.
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	AaBbCcDd
 	AaBbYyZz	AaBbYyZz

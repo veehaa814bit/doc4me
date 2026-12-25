@@ -20,7 +20,7 @@ pub struct Fragment {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub parts: BTreeMap<u32, Part>,
     /// Referenced picture bytes survive closing the source document. Shared until edited.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", with = "crate::byte_store")]
     pub media: BTreeMap<String, Arc<Vec<u8>>>,
     /// Original package graphs used by copied charts, diagrams and OLE objects.
     #[serde(skip)]
@@ -94,6 +94,40 @@ impl Fragment {
         let mut d = Document::new();
         d.body = self.blocks.iter().cloned().map(Arc::new).collect();
         d.plain_text(crate::StoryRef::Body)
+    }
+    /// The text a copy puts on the clipboard: [`Self::plain_text`] with symbol-font characters
+    /// (Wingdings…) as their Unicode equivalents. A copy of nothing but text boxes gives the
+    /// boxes' text.
+    pub fn clipboard_text(&self) -> String {
+        let mut d = Document::new();
+        d.body = self.blocks.iter().cloned().map(Arc::new).collect();
+        let text = d.shown_text(crate::StoryRef::Body);
+        if text.chars().any(|c| !c.is_whitespace() && c != crate::para::OBJ) || self.parts.is_empty() {
+            return text;
+        }
+        d.parts = self.parts.clone();
+        let boxes: Vec<String> = d.counted_stories().into_iter().skip(1).map(|story| d.shown_text(story)).filter(|t| !t.is_empty()).collect();
+        if boxes.is_empty() { text } else { boxes.join("\n") }
+    }
+    /// The equation (its linear format and whether it is a display equation) when the fragment
+    /// is that one equation and nothing else but white space and empty paragraphs: a copy of it
+    /// also goes on the system clipboard in the MathML formats that equation editors read.
+    pub fn sole_equation(&self) -> Option<(&str, bool)> {
+        let mut found = None;
+        for b in &self.blocks {
+            let Block::Para(p) = b else { return None };
+            for c in p.text.chars().filter(|c| !c.is_whitespace()) {
+                if c != crate::para::OBJ || found.is_some() {
+                    return None;
+                }
+                // The paragraph's only visible character, so its first object.
+                match p.objects.first() {
+                    Some(InlineObject::Equation { linear, display, .. }) => found = Some((linear.as_str(), *display)),
+                    _ => return None,
+                }
+            }
+        }
+        found
     }
     pub fn from_text(s: &str) -> Fragment {
         let lines: Vec<&str> = s.split('\n').collect();
@@ -1059,6 +1093,8 @@ impl Document {
         if self.para_at(pos).is_some_and(|p| pos.off > p.len() || !p.text.is_char_boundary(pos.off)) {
             return Err(DocError::BadOffset(pos.off));
         }
+        let dest_empty = self.para_at(pos).is_some_and(Paragraph::is_empty);
+        let dest_shading = self.para_at(pos).and_then(|p| self.styles.resolve_para(&p.props).shading);
         // Pasted text boxes get stories of their own (never shared with the copy's source).
         let mut budget = BoxBudget::new();
         let resources = (self.media.clone(), self.passthrough.clone(), self.styles.clone(), self.numbering.clone(), self.parts.clone());
@@ -1085,6 +1121,7 @@ impl Document {
             && let Some(Block::Para(src)) = blocks.first()
         {
             let src = src.clone();
+            let src_shading = self.styles.resolve_para(&src.props).shading;
             let target = self.para_mut(pos.story, &pos.path)?;
             let tail = target.split_off(pos.off)?;
             let added = src.len();
@@ -1095,6 +1132,12 @@ impl Document {
             target.append(src);
             target.append(tail);
             target.props = keep;
+            // Paragraph shading is the pasted text's background (an HTML container's becomes
+            // it), so an empty paragraph without one takes the source's; a paste into text
+            // leaves the paragraph's formatting alone.
+            if dest_empty && dest_shading.is_none() && src_shading.is_some() {
+                target.props.shading = src_shading;
+            }
             target.section = sect;
             return Ok(Pos { off: pos.off + added, ..pos.clone() });
         }
@@ -1106,13 +1149,26 @@ impl Document {
         let mut idx = left.last() + 1;
         match first {
             Block::Para(p) => {
+                let src_shading = self.styles.resolve_para(&p.props).shading;
                 let l = self.para_mut(pos.story, &left)?;
                 let keep = l.props.clone();
                 let mut p2 = p;
                 let pprops = p2.props.clone();
-                p2.section = None;
+                // The pasted paragraph's own mark comes along, and a section break with it: only
+                // the body's top level has sections.
+                let sect = p2.section.take().filter(|_| pos.story == crate::StoryRef::Body && left.depth() == 0);
                 l.append(p2);
-                l.props = if keep.is_empty() { pprops } else { keep };
+                let keep_empty = keep.is_empty();
+                l.props = if keep_empty { pprops } else { keep };
+                if dest_shading.is_some() {
+                    // Where the source's style came along, the paragraph keeps its background.
+                    if keep_empty {
+                        l.props.shading = dest_shading;
+                    }
+                } else if dest_empty && !keep_empty && l.props.shading.is_none() {
+                    l.props.shading = src_shading;
+                }
+                l.section = sect;
             }
             t @ Block::Table(_) => {
                 self.insert_block(pos.story, &left.with_last(idx), t)?;

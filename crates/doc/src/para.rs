@@ -566,6 +566,8 @@ pub struct GroupChild {
 
 /// Most members a group keeps (hostile files).
 pub const MAX_GROUP_CHILDREN: usize = 1000;
+/// Deepest nesting of groups in groups looked into.
+const MAX_GROUP_DEPTH: usize = 64;
 
 /// The background fill and outline of a Drawing Canvas (an [`InlineObject::Group`] with `canvas`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -637,25 +639,32 @@ impl InlineObject {
     }
     /// The text box stories this object shows: a text box's, or its group members'.
     pub fn text_boxes(&self) -> Vec<u32> {
-        match self {
-            InlineObject::Shape { story: Some(id), .. } => vec![*id],
-            InlineObject::Group { children, .. } => children.iter().filter_map(|c| c.obj.text_box()).collect(),
-            _ => Vec::new(),
+        // Groups can hold groups: a box in an inner one is shown as well.
+        fn walk(o: &InlineObject, depth: usize, out: &mut Vec<u32>) {
+            match o {
+                InlineObject::Shape { story: Some(id), .. } => out.push(*id),
+                InlineObject::Group { children, .. } if depth < MAX_GROUP_DEPTH => children.iter().for_each(|c| walk(&c.obj, depth + 1, out)),
+                _ => {}
+            }
         }
+        let mut out = Vec::new();
+        walk(self, 0, &mut out);
+        out
     }
     /// The text box story slots of this object and its group members, to repoint.
     pub fn text_box_slots(&mut self) -> Vec<&mut Option<u32>> {
-        match self {
-            InlineObject::Shape { story, .. } => vec![story],
-            InlineObject::Group { children, .. } => children
-                .iter_mut()
-                .filter_map(|c| match &mut c.obj {
-                    InlineObject::Shape { story, .. } => Some(story),
-                    _ => None,
-                })
-                .collect(),
-            _ => Vec::new(),
+        fn walk<'a>(o: &'a mut InlineObject, depth: usize, out: &mut Vec<&'a mut Option<u32>>) {
+            match o {
+                InlineObject::Shape { story, .. } => out.push(story),
+                InlineObject::Group { children, .. } if depth < MAX_GROUP_DEPTH => {
+                    children.iter_mut().for_each(|c| walk(&mut c.obj, depth + 1, out));
+                }
+                _ => {}
+            }
         }
+        let mut out = Vec::new();
+        walk(self, 0, &mut out);
+        out
     }
     /// A group's members placed in a `w` × `h` box at (`x`, `y`): each member's rectangle
     /// (x, y, w, h) and the member. Empty for anything else.
@@ -1326,7 +1335,8 @@ impl Paragraph {
     /// The word around `off` (double-click): (start, end) without trailing space.
     pub fn word_at(&self, off: usize) -> (usize, usize) {
         let off = self.clamp(off);
-        let is_w = |c: char| crate::bidi::is_word_char(c);
+        // Word's word unit takes a typographic apostrophe (’) like `'`, at either end too.
+        let is_w = |c: char| crate::bidi::is_word_char(c) || c == '’';
         let mut a = off;
         for (i, c) in self.text.get(..off).unwrap_or("").char_indices().rev() {
             if !is_w(c) {

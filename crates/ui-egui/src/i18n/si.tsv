@@ -63,6 +63,12 @@
 	A table's rows keep the same columns here.	වගුවක පේළි මෙහි එකම තීරු තබා ගනී.
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	Markdown පෙළ
+	Markdown Source Text	Markdown පෙළ
+	Markdown Source takes up to 2 MB of text	Markdown පෙළ උපරිම 2 MB විය හැක
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	සුරකින ලදී. හැඩතල ගැන්වූ දර්ශනයේ සංස්කරණ නිසා Markdown නැවත ලියන ලදී, එබැවින් එහි පිරිසැලසුම රඳවා නොගැනිණි.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	මෙම ලේඛනයේ Markdown වලට තබා ගත නොහැකි අන්තර්ගතයක් ඇත. මෙහි පෙළ වෙනස් කළ විට එය ඉවත් වේ; පසුව එක් වරක් අහෝසි කළ විට එය ආපසු එයි.
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	අආඉඊ AaBb
 	AaBbYyZz	අආහළ AaZz

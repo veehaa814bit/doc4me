@@ -1066,7 +1066,7 @@ fn rebuild_generated_where(s: &mut Session, leader: Option<TabLeader>, wanted: i
 /// order and tell pages apart by, and its number as its footer shows it (`ii`).
 fn page_of(s: &mut Session, pos: &Pos) -> (usize, String) {
     let formats = super::references::page_formats(s);
-    let l = s.layout();
+    let l = s.page_layout();
     let off = pos.off.max(leading_breaks(&s.doc, pos));
     super::references::page_label_or_first(&l, &formats, &Pos { off, ..pos.clone() })
 }

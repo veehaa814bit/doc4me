@@ -35,6 +35,8 @@ const QAT_MENU: [&str; 10] =
 /// Match the toolbar's enabled state for keyboard activation too.
 pub(crate) fn qat_enabled(app: &WordApp, id: &str) -> bool {
     match id {
+        // In the Markdown Source pane the field undoes its own typing (Ctrl+Z).
+        "edit.undo" | "edit.redo" if app.session.md_source.is_some() => false,
         "edit.undo" => app.session.can_undo(),
         "edit.redo" => app.session.can_redo(),
         "file.save" => true,

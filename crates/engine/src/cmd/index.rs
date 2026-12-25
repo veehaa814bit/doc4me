@@ -194,7 +194,7 @@ fn collect(s: &mut Session, lang: Option<&str>) -> BTreeMap<Vec<SortKey>, Node> 
         }
     }
     let formats = super::references::page_formats(s);
-    let l = s.layout();
+    let l = s.page_layout();
     // A page's index in the layout and its number as its footer shows it (`ii`).
     let page = |pos: &Pos| super::references::page_label_or_first(&l, &formats, pos);
     let bookmark_end = |name: &str| {

@@ -65,6 +65,12 @@
 	A table's rows keep the same columns here.	De rijen van een tabel houden hier dezelfde kolommen.
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	Markdown-tekst
+	Markdown Source Text	Markdown-tekst
+	Markdown Source takes up to 2 MB of text	Markdown-tekst mag maximaal 2 MB zijn
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Opgeslagen. Door bewerkingen in de opgemaakte weergave is de Markdown opnieuw geschreven, dus de eigen indeling is niet bewaard.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Dit document heeft inhoud die Markdown niet kan bewaren. Als u de tekst hier wijzigt, verdwijnt die; één keer Ongedaan maken daarna brengt die terug.
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	AaBbCcDd
 	AaBbYyZz	AaBbYyZz

@@ -63,6 +63,12 @@
 	A table's rows keep the same columns here.	שורות הטבלה שומרות כאן על אותן עמודות.
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	טקסט Markdown
+	Markdown Source Text	טקסט Markdown
+	Markdown Source takes up to 2 MB of text	טקסט Markdown מוגבל ל-2 MB
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	נשמר. בגלל עריכות בתצוגה המעוצבת ה-Markdown נכתב מחדש, ולכן הפריסה המקורית שלו לא נשמרה.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	במסמך זה יש תוכן ש-Markdown לא יכול לשמור. שינוי הטקסט כאן מסיר אותו; ביטול אחד לאחר מכן מחזיר אותו.
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	אבגד AaBb
 	AaBbYyZz	אבשת AaZz

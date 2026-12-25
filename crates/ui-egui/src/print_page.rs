@@ -135,7 +135,11 @@ pub(crate) fn command(app: &mut WordApp, params: &Value) -> Result<Value, String
         next.preview = 0;
         next.pan = egui::Vec2::ZERO;
     }
-    let page_count = if let Some(ctx) = app.ctx.as_ref() { layout_of(app, ctx).pages.len() } else { app.session.export_layout().pages.len() };
+    let page_count = if let Some(ctx) = app.ctx.as_ref() {
+        layout_of(app, ctx).pages.len()
+    } else {
+        app.session.print_layout(app.session.prefs.print_markup).pages.len()
+    };
     if let Some(page) = p.get("preview") {
         next.preview = page.as_u64().and_then(|n| usize::try_from(n).ok()).filter(|&n| n < page_count).ok_or("no such preview page (0-based)")?;
         next.pan = egui::Vec2::ZERO;
@@ -172,23 +176,38 @@ fn choice(ui: &mut Ui, salt: &str, current: &mut String, items: &[(&str, &str)])
 /// The output layout, kept while the document is unchanged (laying out every frame would be slow).
 fn layout_of(app: &WordApp, ctx: &egui::Context) -> Arc<DocLayout> {
     let id = egui::Id::new("print_page_layout");
-    let rev = app.session.rev();
-    if let Some((r, l)) = ctx.data(|d| d.get_temp::<(u64, Arc<DocLayout>)>(id))
-        && r == rev
+    let key = (app.session.rev(), doc4me_engine::cmd::file::export_options(&app.session, &json!({})));
+    if let Some((k, l)) = ctx.data(|d| d.get_temp::<((u64, doc4me_engine::io::ExportOptions), Arc<DocLayout>)>(id))
+        && k == key
     {
         return l;
     }
-    let l = app.session.export_layout();
-    ctx.data_mut(|d| d.insert_temp(id, (rev, l.clone())));
+    let l = app.session.print_layout(key.1.markup);
+    ctx.data_mut(|d| d.insert_temp(id, (key, l.clone())));
     l
+}
+
+/// How the preview draws a page: as the print job does, with headers at full strength and tracked
+/// changes only with Print Markup, marked as Track Changes Options say.
+pub(crate) fn preview_options(app: &WordApp) -> doc4me_render::RenderOptions {
+    let export = doc4me_engine::cmd::file::export_options(&app.session, &json!({}));
+    let mut opts = doc4me_engine::io_ext::page_image_options(&export);
+    opts.display.markup = export.markup;
+    opts
 }
 
 /// The texture of one page, re-rendered only when the document, page or size changes.
 fn page_texture(app: &WordApp, ctx: &egui::Context, lay: &DocLayout, page: usize, width: f32, cache: &str) -> Option<TextureHandle> {
     // Keep preview and visible thumbnails independently, with a bounded number of textures.
     let id = egui::Id::new((cache, page % 16));
-    let key = (app.session.rev(), page, width as u32, (ctx.pixels_per_point() * 100.0) as u32);
-    if let Some((k, t)) = ctx.data(|d| d.get_temp::<((u64, usize, u32, u32), TextureHandle)>(id))
+    let key = (
+        app.session.rev(),
+        doc4me_engine::cmd::file::export_options(&app.session, &json!({})),
+        page,
+        width as u32,
+        (ctx.pixels_per_point() * 100.0) as u32,
+    );
+    if let Some((k, t)) = ctx.data(|d| d.get_temp::<((u64, doc4me_engine::io::ExportOptions, usize, u32, u32), TextureHandle)>(id))
         && k == key
     {
         return Some(t);
@@ -198,7 +217,7 @@ fn page_texture(app: &WordApp, ctx: &egui::Context, lay: &DocLayout, page: usize
     // neither side passes it (the texture is painted into the page's rect, only stretched).
     let max_tex = ctx.input(|i| i.max_texture_side).min(doc4me_render::MAX_SIDE as usize).max(2) as f32 - 1.0;
     let scale = (width / pg.w.max(1.0) * ctx.pixels_per_point()).clamp(0.05, 4.0).min(max_tex / pg.w.max(1.0)).min(max_tex / pg.h.max(1.0));
-    let img = doc4me_render::render_page(&app.session.doc, pg, scale, &Default::default());
+    let img = doc4me_render::render_page(&app.session.doc, pg, scale, &preview_options(app));
     if img.width as f32 > max_tex + 1.0 || img.height as f32 > max_tex + 1.0 {
         return None;
     }

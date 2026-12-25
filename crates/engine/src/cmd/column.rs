@@ -133,7 +133,7 @@ pub(crate) fn dispatch(s: &mut Session, id: &str, mutates: bool, run: fn(&mut Se
             }
             None => params = json!({"extend": true}),
         }
-        return run(s, &params);
+        return extend_caret(s, id, run, &params);
     }
     // A block the selection has moved away from is gone.
     if s.column.as_ref().is_some_and(|c| c.sel != s.sel) {
@@ -156,6 +156,10 @@ pub(crate) fn dispatch(s: &mut Session, id: &str, mutates: bool, run: fn(&mut Se
     if matches!(id, "caret.set" | "select.collapse") || (mutates && !id.starts_with("format.") && !id.starts_with("para.")) {
         s.column_mode = false;
     }
+    // Extending the selection (Shift+arrows, Shift+click, a drag).
+    if id.starts_with("caret.") && p::bool(v, "extend") == Some(true) {
+        return extend_caret(s, id, run, v);
+    }
     let Some(segs) = s.column_segments().map(<[(Pos, Pos)]>::to_vec) else { return run(s, v) };
     match id {
         "edit.copy" => copy(s, &segs),
@@ -170,9 +174,17 @@ pub(crate) fn dispatch(s: &mut Session, id: &str, mutates: bool, run: fn(&mut Se
         }
         "format.changeCase" | "format.thaiDigits" | "format.arabicDigits" | "format.clear" | "format.resetChar" => per_row(s, run, v, &segs),
         _ if id.starts_with("format.") || id.starts_with("para.") || id == "select.column" => run(s, v),
-        _ if mutates && (id.starts_with("text.") || id.starts_with("edit.paste")) => {
+        // Pasting formatting (the format painter) leaves the text alone.
+        _ if mutates && (id.starts_with("text.") || (id.starts_with("edit.paste") && id != "edit.pasteFormat")) => {
+            // A paste that replaces a block of words keeps what is around them, as it does for
+            // an ordinary selection: the text is gone once deleted, so decide first.
+            let replaces_word = id.starts_with("edit.paste") && super::paste::block_starts_with_word(s, &segs);
             delete(s, &segs)?;
-            run(s, v)
+            let adjusts = s.prefs.paste_adjusts_spacing;
+            s.prefs.paste_adjusts_spacing = adjusts && !replaces_word;
+            let r = run(s, v);
+            s.prefs.paste_adjusts_spacing = adjusts;
+            r
         }
         _ if mutates => {
             let at = segs.first().map(|(a, _)| s.doc.clamp(a)).unwrap_or_else(|| s.sel.focus.clone());
@@ -182,6 +194,26 @@ pub(crate) fn dispatch(s: &mut Session, id: &str, mutates: bool, run: fn(&mut Se
         }
         _ => run(s, v),
     }
+}
+
+/// Run a caret command that extends the selection: it goes on from where the selection really
+/// runs, then takes whole cells or rows the way Word does around tables.
+fn extend_caret(s: &mut Session, id: &str, run: fn(&mut Session, &Value) -> CmdResult, v: &Value) -> CmdResult {
+    let shown = s.sel.clone();
+    let cells = s.selected_table_cells().cloned();
+    let real = s.sel_ends().clone();
+    let ends = Selection { anchor: s.doc.clamp(&real.anchor), focus: s.doc.clamp(&real.focus) };
+    s.sel = ends.clone();
+    if let Err(e) = run(s, v) {
+        s.sel = shown;
+        return Err(e);
+    }
+    let to = s.sel.focus.clone();
+    // Shift+Right out of a cell takes the cell alone first.
+    if !(matches!(id, "caret.right" | "caret.left") && super::table::select_cell_first(s, &ends, &to, cells.as_ref())) {
+        super::table::extend_selection(s, to);
+    }
+    super::sel_result(s)
 }
 
 /// Copy: one paragraph per block row (formatting kept); the plain text joins rows with newlines.

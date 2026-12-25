@@ -139,6 +139,10 @@
 	Link level to style:	Poveži nivo sa stilom:
 	List Definition	Definicija liste
 	Mark grammar errors as you type	Označavaj gramatičke greške tokom kucanja
+	Markdown	Markdown
+	Markdown Source	Tekst Markdown
+	Markdown Source Text	Tekst Markdown
+	Markdown Source takes up to 2 MB of text	Markdown tekst može imati do 2 MB
 	Measurement units:	Jedinice mere:
 	Millimeters	Milimetri
 	New comments and tracked changes are recorded under this name and these initials.	Novi komentari i praćene izmene beleže se pod ovim imenom i inicijalima.
@@ -205,6 +209,7 @@
 	Preview	Pregled
 	Remove Password	Ukloni lozinku
 	Save documents	Čuvanje dokumenata
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Sačuvano. Zbog izmena u formatiranom prikazu Markdown je ponovo zapisan, pa njegov raspored nije zadržan.
 	Shadow, glow and soft edges	Senka, sjaj i meke ivice
 	Shape Effects	Efekti oblika
 	Show all revisions inline	Prikaži sve izmene u tekstu
@@ -256,6 +261,7 @@
 	Page Border	Ivica strane
 	Apply to:	Primeni na:
 	These marks show even when Show/Hide ¶ is off.	Ove oznake se prikazuju i kada je Prikaži/sakrij ¶ isključeno.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Ovaj dokument ima sadržaj koji Markdown ne može da sačuva. Promena teksta ovde ga uklanja; jedno opozivanje posle toga ga vraća.
 	Typing replaces selected text	Otkucano zamenjuje izabrani tekst
 	Update fields before printing	Ažuriraj polja pre štampanja
 	Use the Insert key to switch overtype on and off	Taster Insert uključuje i isključuje prepisivanje

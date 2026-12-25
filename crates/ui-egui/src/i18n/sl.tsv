@@ -66,6 +66,12 @@
 	A table's rows keep the same columns here.	Vrstice tabele tukaj ohranijo iste stolpce.
 	A xor B	A xor B
 	A, B, C, …	A, B, C,…
+	Markdown	Markdown
+	Markdown Source	Besedilo Markdown
+	Markdown Source Text	Besedilo Markdown
+	Markdown Source takes up to 2 MB of text	Besedilo Markdown ima lahko največ 2 MB
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Shranjeno. Zaradi urejanja v oblikovanem pogledu je bil Markdown zapisan znova, zato njegova lastna postavitev ni ohranjena.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Ta dokument ima vsebino, ki je Markdown ne more ohraniti. Sprememba besedila tukaj jo odstrani; ena razveljavitev nato jo povrne.
 	a, b, c, …	a, b, c,…
 	AaBbCcDd	AaBbCcDd
 	AaBbYyZz	AaBbYyZz

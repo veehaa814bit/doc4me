@@ -104,6 +104,10 @@
 	Line breaking	Zeilenumbruch
 	Link level to style:	Ebene mit Formatvorlage verknüpfen:
 	List Definition	Listendefinition
+	Markdown	Markdown
+	Markdown Source	Markdown-Text
+	Markdown Source Text	Markdown-Text
+	Markdown Source takes up to 2 MB of text	Der Markdown-Text darf höchstens 2 MB groß sein
 	More templates →	Weitere Vorlagen →
 	No templates match your search.	Keine Vorlagen entsprechen Ihrer Suche.
 	Nothing	Keine
@@ -115,6 +119,7 @@
 	Restart list after:	Liste neu starten nach:
 	Right border	Rechte Rahmenlinie
 	Right Margin	Rechter Rand
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Gespeichert. Wegen Änderungen in der formatierten Ansicht wurde das Markdown neu geschrieben; seine eigene Anordnung blieb nicht erhalten.
 	Search for templates	Vorlagen suchen
 	Show all revisions inline	Alle Änderungen im Text anzeigen
 	Show documents with their colours inverted, like View › Switch Modes. Saving, printing and PDFs are unchanged.	Zeigt Dokumente mit invertierten Farben an, wie Ansicht › Modus wechseln. Speichern, Drucken und PDFs bleiben unverändert.
@@ -152,6 +157,7 @@
 	Set	Festlegen
 	Page Border	Seitenrahmen
 	Apply to:	Übernehmen für:
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Dieses Dokument enthält Inhalte, die Markdown nicht speichern kann. Wenn Sie den Text hier ändern, gehen sie verloren; danach stellt einmal Rückgängig sie wieder her.
 	Whole document	Gesamtes Dokument
 	This section	Dieser Abschnitt
 	Fill	Füllung

@@ -94,6 +94,10 @@
 	Legal style numbering	Numerazione stile legale
 	Link level to style:	Collega livello allo stile:
 	List Definition	Definizione elenco
+	Markdown	Markdown
+	Markdown Source	Testo Markdown
+	Markdown Source Text	Testo Markdown
+	Markdown Source takes up to 2 MB of text	Il testo Markdown può arrivare a 2 MB
 	Nothing	Niente
 	Number alignment:	Allineamento numero:
 	Number format	Formato numero
@@ -127,6 +131,7 @@
 	Border Painter	Copia bordi
 	Border\nPainter	Copia\nbordi
 	Borders	Bordi
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Salvato. Le modifiche nella vista formattata hanno richiesto di riscrivere il Markdown, quindi la sua disposizione non è stata mantenuta.
 	Tab stop position:	Posizione tabulazione:
 	Default tab stops:	Tabulazioni predefinite:
 	Tab stops to be cleared:	Tabulazioni da cancellare:
@@ -137,6 +142,7 @@
 	Set	Imposta
 	Page Border	Bordo pagina
 	Apply to:	Applica a:
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Questo documento ha contenuti che Markdown non può conservare. Modificando qui il testo vengono rimossi; un solo Annulla dopo li ripristina.
 	Whole document	Tutto il documento
 	This section	Questa sezione
 	Fill	Riempimento

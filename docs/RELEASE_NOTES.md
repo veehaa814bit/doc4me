@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+- Edit a Markdown file as text with View › Markdown. Saving an unedited Markdown file keeps it byte for byte.
+- Selecting into or across a table takes whole cells and rows, as in Word. Triple-click selects a cell.
+- Comments and tracked changes in headers, footers, notes and text boxes are listed, and Next, Previous, Accept and Reject reach them. Table and section formatting changes are tracked too.
+- Word files remember their zoom.
+- Insert WMF and EMF pictures.
+- Find and Replace match across paragraphs, with wildcards or regular expressions.
+- RTF files keep tracked changes, headers and footers, and Thai text in older encodings. HTML and `.mht` files in older encodings open correctly.
+- Files open by what they contain, even with the wrong extension.
+- Copy an equation as MathML for other apps.
+- Contents, index and citation page numbers are right in every view, in print and in exports.
+- Bold Thai table headers stay bold in Word.
+- Fixed text lost from text boxes inside nested groups, a caret that vanished inside hidden deletions, and headers mixed up by Text from File.
+- Rows with an exact height, and right-to-left tables with uneven cell margins, now match Word. Some documents may paginate differently.
+- Recovery files are smaller. Earlier Doc4Me builds can't read recovery files or JSON documents saved by this one.
 - Typing follows Word more closely: AutoCorrect, smart quotes, automatic lists, border lines, and Tab and Backspace with indents.
 - A word gets its spelling squiggle only once you leave it.
 - Ctrl+Enter puts the page break in its own paragraph.

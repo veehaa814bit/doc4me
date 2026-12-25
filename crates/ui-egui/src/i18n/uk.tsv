@@ -116,6 +116,10 @@
 	Link level to style:	Зв'язати рівень зі стилем:
 	List Definition	Визначення списку
 	Mark grammar errors as you type	Позначати граматичні помилки під час введення
+	Markdown	Markdown
+	Markdown Source	Текст Markdown
+	Markdown Source Text	Текст Markdown
+	Markdown Source takes up to 2 MB of text	Текст Markdown може займати до 2 МБ
 	Measurement units:	Одиниці виміру:
 	Millimeters	Міліметри
 	New comments and tracked changes are recorded under this name and these initials.	Нові коментарі та відстежувані зміни записуються під цим іменем і цими ініціалами.
@@ -165,6 +169,7 @@
 	Border Painter	Пензель меж
 	Border\nPainter	Пензель\nмеж
 	Borders	Межі
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Збережено. Через зміни в режимі з форматуванням файл Markdown записано заново, тож його власне розташування не збереглося.
 	Show the mini toolbar when text is selected	Показувати міні-панель інструментів під час виділення тексту
 	Spaces	Пробіли
 	Spelling	Правопис
@@ -181,6 +186,7 @@
 	Page Border	Межа сторінки
 	Apply to:	Застосувати до:
 	These marks show even when Show/Hide ¶ is off.	Ці знаки відображаються, навіть коли «Показати/приховати ¶» вимкнено.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Документ містить вміст, який Markdown не може зберегти. Якщо змінити текст тут, його буде вилучено; одне скасування після цього поверне його.
 	Typing replaces selected text	Введення замінює виділений текст
 	Update fields before printing	Оновлювати поля перед друком
 	Use the Insert key to switch overtype on and off	Клавіша Insert вмикає та вимикає режим заміни

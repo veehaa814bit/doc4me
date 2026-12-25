@@ -63,6 +63,12 @@
 	A table's rows keep the same columns here.	ცხრილის მწკრივები აქ ერთსა და იმავე სვეტებს ინარჩუნებენ.
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	Markdown ტექსტი
+	Markdown Source Text	Markdown ტექსტი
+	Markdown Source takes up to 2 MB of text	Markdown ტექსტი შეიძლება იყოს მაქსიმუმ 2 MB
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	შენახულია. ფორმატირებულ ხედში ცვლილებების გამო Markdown ხელახლა ჩაიწერა, ამიტომ მისი განლაგება არ შენარჩუნდა.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	ამ დოკუმენტში არის შიგთავსი, რომელსაც Markdown ვერ ინახავს. ტექსტის აქ შეცვლა მას შლის; შემდეგ ერთხელ გაუქმება აბრუნებს.
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	აბგდ AaBb
 	AaBbYyZz	აბჯჰ AaZz

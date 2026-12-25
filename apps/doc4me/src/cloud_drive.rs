@@ -1065,7 +1065,7 @@ fn supported_name(name: &str) -> bool {
     let extension = std::path::Path::new(name).extension().and_then(|ext| ext.to_str()).unwrap_or("").to_ascii_lowercase();
     matches!(
         extension.as_str(),
-        "docx" | "docm" | "dotx" | "dotm" | "doc" | "dot" | "odt" | "rtf" | "txt" | "md" | "html" | "htm" | "tex" | "json" | "xml"
+        "docx" | "docm" | "dotx" | "dotm" | "doc" | "dot" | "odt" | "rtf" | "txt" | "md" | "html" | "htm" | "mht" | "mhtml" | "tex" | "json" | "xml"
     )
 }
 

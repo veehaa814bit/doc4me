@@ -12,6 +12,9 @@
 //!
 //! Export writes clean semantic HTML with inline CSS and pictures as `data:` URIs.
 
+mod text_breaks;
+pub use text_breaks::keep_text_breaks;
+
 use std::sync::Arc;
 
 use doc4me_doc::{Align, Document, HtmlFrame, HtmlFrameScrolling, HtmlFrameset};
@@ -172,8 +175,8 @@ pub fn unescape(s: &str) -> String {
     out
 }
 
-/// Decode HTML bytes: BOM, then a `charset` in the first 2 KB, else UTF-8 with a Windows-1252
-/// fallback.
+/// Decode HTML bytes: BOM, then UTF-8, then the `charset` named in the first 2 KB, else the legacy
+/// encoding the bytes look like.
 pub fn decode(b: &[u8]) -> String {
     if b.starts_with(&[0xFF, 0xFE]) || b.starts_with(&[0xFE, 0xFF]) || b.starts_with(&[0xEF, 0xBB, 0xBF]) {
         return crate::txt::decode(b);
@@ -183,7 +186,15 @@ pub fn decode(b: &[u8]) -> String {
     if !latin && let Ok(s) = std::str::from_utf8(b) {
         return s.to_string();
     }
-    crate::txt::decode(b)
+    declared_charset(&head).and_then(|label| crate::txt::decode_as(b, label)).unwrap_or_else(|| crate::txt::decode(b))
+}
+
+/// The encoding a page's `<meta charset>` or `<meta http-equiv>` names, in its lower-case head
+/// (the first bytes of a page saved in a legacy encoding are plain ASCII up to there).
+fn declared_charset(head: &str) -> Option<&str> {
+    let after = head.split_once("charset")?.1.trim_start().strip_prefix('=')?.trim_start().trim_start_matches(['"', '\'']);
+    let end = after.find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | ':' | '.'))).unwrap_or(after.len());
+    after.get(..end).filter(|l| !l.is_empty())
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1222,7 +1233,7 @@ impl<'r> Builder<'r> {
         if let Some(frameset) = &mut frameset {
             frameset.sanitize();
         }
-        Flow { blocks, meta: self.meta, frameset, section_starts: Vec::new(), section_stories: Vec::new() }
+        Flow { blocks, meta: self.meta, frameset, section_starts: Vec::new(), section_stories: Vec::new(), revisions: Vec::new() }
     }
 }
 

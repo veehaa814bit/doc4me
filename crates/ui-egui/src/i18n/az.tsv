@@ -66,6 +66,12 @@
 	A table's rows keep the same columns here.	Burada cədvəlin sətirləri eyni sütunları saxlayır.
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	Markdown mətn
+	Markdown Source Text	Markdown mətn
+	Markdown Source takes up to 2 MB of text	Markdown mətni ən çoxu 2 MB ola bilər
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Saxlanıldı. Formatlı görünüşdəki dəyişikliklərə görə Markdown yenidən yazıldı, ona görə öz düzümü saxlanmadı.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Bu sənəddə Markdown-un saxlaya bilmədiyi məzmun var. Mətni burada dəyişmək onu silir; sonra bir dəfə geri almaq onu qaytarır.
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	AaBbCcÇç
 	AaBbYyZz	AaBbYyZz ƏəĞğ

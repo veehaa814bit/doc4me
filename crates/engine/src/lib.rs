@@ -15,7 +15,7 @@ mod embed_fonts;
 pub mod file_access;
 pub mod ink_math;
 pub mod io;
-mod io_ext;
+pub mod io_ext;
 pub mod keymap;
 mod locale;
 pub mod math_gallery;
@@ -222,6 +222,8 @@ mod tests_page_number_formats;
 mod tests_radio_groups;
 #[cfg(test)]
 mod tests_revision_checks;
+#[cfg(test)]
+mod tests_saved_view;
 #[cfg(test)]
 mod tests_tables;
 #[cfg(test)]

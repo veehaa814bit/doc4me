@@ -511,7 +511,7 @@ fn safe_docx_name(name: &str) -> Result<String, String> {
 fn supported_name(name: &str) -> bool {
     matches!(
         extension(name).as_str(),
-        "docx" | "docm" | "dotx" | "dotm" | "doc" | "dot" | "odt" | "rtf" | "txt" | "md" | "html" | "htm" | "tex" | "json" | "xml"
+        "docx" | "docm" | "dotx" | "dotm" | "doc" | "dot" | "odt" | "rtf" | "txt" | "md" | "html" | "htm" | "mht" | "mhtml" | "tex" | "json" | "xml"
     )
 }
 

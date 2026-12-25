@@ -84,6 +84,7 @@ mod keytips;
 pub mod language_packs;
 mod line_looks;
 pub mod lists_pane;
+pub mod md_source;
 pub mod mini_toolbar;
 pub mod net;
 pub mod number_select;
@@ -677,6 +678,8 @@ pub struct WordApp {
     pub(crate) info_editing: Option<(&'static str, u64)>,
     /// Whether the local recovery store has finished its first scan.
     recovery_seen: bool,
+    /// Visits to Markdown Source so far: each has a text field of its own.
+    pub(crate) md_source_visit: u64,
 }
 
 /// The answer to "Do you want to save changes?" (`ui.saveChanges`).
@@ -841,6 +844,7 @@ impl WordApp {
             file_browser: file_browser::State::default(),
             info_editing: None,
             recovery_seen: false,
+            md_source_visit: 0,
         }
     }
 
@@ -1054,6 +1058,8 @@ impl WordApp {
         }
         // Web: saving and exporting become downloads.
         if self.services.download.is_some() && matches!(id, "file.save" | "file.saveAs" | "file.exportPdf" | "file.exportPng" | "file.exportJpeg") {
+            // Text typed in Markdown Source goes into the document first, as for the engine's save.
+            doc4me_engine::cmd::md_source::apply(&mut self.session);
             let name = params.get("path").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| self.default_save_name());
             let name = if id == "file.exportPdf" && !name.ends_with(".pdf") { format!("{name}.pdf") } else { name };
             let radio_warning = doc4me_engine::cmd::file::radio_export_warning(&self.session.doc, &name, &params)?;
@@ -1122,6 +1128,12 @@ impl WordApp {
                 self.dialog = None;
             }
             crate::table_pen::stop(self);
+        }
+        // A Markdown file edited in the formatted view was written out again, not kept as it was.
+        if let Ok(v) = &r
+            && v.get("rewritten").and_then(Value::as_bool) == Some(true)
+        {
+            self.status(tl!("Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept."));
         }
         // An explicit save to the document's own file lets AutoSave keep writing there.
         if let Ok(v) = &r
@@ -2119,6 +2131,7 @@ impl WordApp {
             return Err("Save this cloud file as a Word document (.docx) on your computer.".into());
         };
         doc4me_engine::cmd::file::radio_export_warning(&self.session.doc, &name, &json!({}))?;
+        doc4me_engine::cmd::md_source::apply(&mut self.session);
         self.session.stamp_save();
         let options = doc4me_engine::cmd::file::export_options(&self.session, params);
         let bytes = doc4me_engine::io::save_bytes_with(&name, &self.session.doc_to_save(), None, &options)?;

@@ -63,6 +63,12 @@
 	A table's rows keep the same columns here.	এখানে সারণির সারিগুলো একই কলাম রাখে।
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	Markdown পাঠ্য
+	Markdown Source Text	Markdown পাঠ্য
+	Markdown Source takes up to 2 MB of text	Markdown পাঠ্য সর্বোচ্চ 2 MB হতে পারে
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	সংরক্ষিত হয়েছে। বিন্যাসিত দৃশ্যে সম্পাদনার কারণে Markdown আবার লেখা হয়েছে, তাই এর নিজস্ব সজ্জা রাখা হয়নি।
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	এই নথিতে এমন বিষয়বস্তু আছে যা Markdown রাখতে পারে না। এখানে পাঠ্য বদলালে তা মুছে যায়; পরে একবার পূর্বাবস্থায় ফেরালে তা ফিরে আসে।
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	অআইঈ AaBb
 	AaBbYyZz	অআহক্ষ AaZz

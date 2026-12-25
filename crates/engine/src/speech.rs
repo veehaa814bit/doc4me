@@ -360,6 +360,7 @@ impl ReadAloud {
                     if s.index >= s.queue.len() {
                         s.index = 0;
                     }
+                    s.error = None;
                     State::Playing
                 }
             };
@@ -794,3 +795,7 @@ mod tests {
         assert_eq!(r.state(), State::Stopped);
     }
 }
+
+#[cfg(test)]
+#[path = "parity/speech.rs"]
+mod parity;

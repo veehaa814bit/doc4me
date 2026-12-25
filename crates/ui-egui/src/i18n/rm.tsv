@@ -68,6 +68,12 @@
 	A table's rows keep the same columns here.	Las rangias d'ina tabella mantegnan qua las medemas colonnas.
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	Text Markdown
+	Markdown Source Text	Text Markdown
+	Markdown Source takes up to 2 MB of text	Il text Markdown po avair fin a 2 MB
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Memorisà. Pervi da midadas en la vista formatada è il Markdown vegnì scrit da nov, uschia che sia atgna disposiziun n'è betg vegnida mantegnida.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Quest document ha cuntegn che Markdown na po betg tegnair. Midar il text qua al allontanescha; annullar ina giada suenter al restituescha.
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	AaBbCcDd
 	AaBbYyZz	AaBbYyZz

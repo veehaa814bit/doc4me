@@ -116,6 +116,10 @@
 	Link level to style:	將層級連結到樣式：
 	List Definition	清單定義
 	Mark grammar errors as you type	輸入時標示文法錯誤
+	Markdown	Markdown
+	Markdown Source	Markdown 文字
+	Markdown Source Text	Markdown 文字
+	Markdown Source takes up to 2 MB of text	Markdown 文字最多 2 MB
 	Measurement units:	度量單位：
 	Millimeters	公釐
 	Mirror indents	對稱縮排
@@ -157,6 +161,7 @@
 	Right (vertical)	靠右（直書）
 	Ruby text:	注音文字：
 	Save documents	儲存文件
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	已儲存。由於在格式化檢視中進行了編輯，Markdown 已重新寫出，因此未保留其原有排版。
 	Search for templates	搜尋範本
 	Show all revisions inline	以內嵌方式顯示所有修訂
 	Show documents with their colours inverted, like View › Switch Modes. Saving, printing and PDFs are unchanged.	像「檢視 › 切換模式」一樣以反轉的色彩顯示文件。儲存、列印和 PDF 不受影響。
@@ -200,6 +205,7 @@
 	Page Border	頁面框線設定
 	Apply to:	套用至：
 	These marks show even when Show/Hide ¶ is off.	即使關閉「顯示/隱藏 ¶」，這些標記也會顯示。
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	此文件包含 Markdown 無法保存的內容。在此變更文字會移除這些內容；之後復原一次即可還原。
 	Typing replaces selected text	輸入的內容取代選取的文字
 	Update fields before printing	列印前更新功能變數
 	Use the Insert key to switch overtype on and off	使用 Insert 鍵切換取代模式

@@ -63,6 +63,12 @@
 	A table's rows keep the same columns here.	د جدول قطارونه دلته هماغه ستنې ساتي.
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	متن Markdown
+	Markdown Source Text	متن Markdown
+	Markdown Source takes up to 2 MB of text	د Markdown متن تر 2 MB پورې کېدای شي
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	خوندي شو. په بڼه شوي لید کې د سمونونو له امله Markdown بیا ولیکل شو، نو خپل ترتیب یې ونه ساتل شو.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	دا سند داسې منځپانګه لري چې Markdown یې نه شي ساتلای. دلته د متن بدلول هغه لرې کوي؛ وروسته یو ځل ناکړ کول یې بېرته راولي.
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	ابپت AaBb
 	AaBbYyZz	ابوی AaZz

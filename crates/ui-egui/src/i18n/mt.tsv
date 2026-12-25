@@ -66,6 +66,12 @@
 	A table's rows keep the same columns here.	Ir-ringieli ta' tabella jżommu l-istess kolonni hawn.
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	Test Markdown
+	Markdown Source Text	Test Markdown
+	Markdown Source takes up to 2 MB of text	It-test Markdown jista' jkun sa 2 MB
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Issejvjat. Minħabba tibdil fil-veduta fformattjata l-Markdown inkiteb mill-ġdid, għalhekk it-tqassim tiegħu ma nżammx.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Dan id-dokument għandu kontenut li Markdown ma jistax iżomm. Jekk tibdel it-test hawn jitneħħa; tħassir ta' darba wara jġibu lura.
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	AaBbCcDd
 	AaBbYyZz	AaBbYyZz

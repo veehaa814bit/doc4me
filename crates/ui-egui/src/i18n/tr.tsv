@@ -189,6 +189,12 @@
 	Delete Style	Stili Sil
 	Delete Table	Tabloyu Sil
 	Design	Tasarım
+	Markdown	Markdown
+	Markdown Source	Markdown metin
+	Markdown Source Text	Markdown metin
+	Markdown Source takes up to 2 MB of text	Markdown metni en fazla 2 MB olabilir
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Kaydedildi. Biçimlendirilmiş görünümdeki düzenlemeler nedeniyle Markdown yeniden yazıldı, bu yüzden kendi düzeni korunmadı.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Bu belgede Markdown'ın saklayamadığı içerik var. Metni burada değiştirmek onu kaldırır; sonrasında bir kez geri almak onu geri getirir.
 	development build	geliştirme derlemesi
 	Diagonal	Çapraz
 	Diamond	Eşkenar Dörtgen

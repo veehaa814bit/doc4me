@@ -427,34 +427,36 @@ fn margins(s: &mut Session, v: &Value) -> CmdResult {
         Some("office2003") => (72.0, 72.0, 90.0, 90.0),
         Some(x) => return Err(CmdError::Params(format!("unknown preset `{x}`"))),
         None => {
-            let c = sect(s);
+            // A negative margin given counts as zero, except the exact (negative) top or bottom the
+            // section already has: Page Setup sends every side back, and Word keeps it exact.
+            let c = sect_here(s);
+            let given = |k: &str| p::f32(v, k).map(|m| m.max(0.0));
+            let exact = |k: &str, now: f32| p::f32(v, k).map(|m| if m < 0.0 && (m - now).abs() < 0.05 { now } else { m.max(0.0) });
             (
-                p::f32(v, "top").unwrap_or(c.margin_top),
-                p::f32(v, "bottom").unwrap_or(c.margin_bottom),
-                p::f32(v, "left").unwrap_or(c.margin_left),
-                p::f32(v, "right").unwrap_or(c.margin_right),
+                exact("top", c.margin_top).unwrap_or(c.margin_top),
+                exact("bottom", c.margin_bottom).unwrap_or(c.margin_bottom),
+                given("left").unwrap_or(c.margin_left.max(0.0)),
+                given("right").unwrap_or(c.margin_right.max(0.0)),
             )
         }
     };
-    let gutter = p::f32(v, "gutter");
-    let cur = sect(s);
-    if l + r + gutter.unwrap_or(cur.gutter) > cur.page_w - 36.0 || t + b > cur.page_h - 36.0 {
+    let gutter = p::f32(v, "gutter").map(|g| g.max(0.0));
+    let cur = sect_here(s);
+    if !margins_fit((cur.page_w, cur.page_h), (t.abs(), b.abs(), l, r), gutter.unwrap_or(cur.gutter)) {
         return Err(CmdError::Params("margins leave no room for text".into()));
     }
-    // A preset picks mirrored or not; plain numbers (a ruler drag, an agent) keep the setting.
-    if preset.is_some() {
-        s.doc.settings.mirror_margins = preset == Some("mirrored");
-    }
-    if let Some(mirror) = p::bool(v, "mirror") {
-        s.doc.settings.mirror_margins = mirror;
+    // A preset picks mirrored or not, as does `mirror` (Page Setup's Multiple pages); plain numbers
+    // alone (a ruler drag, an agent) keep the setting.
+    if let Some(on) = p::bool(v, "mirror").or(preset.map(|k| k == "mirrored")) {
+        s.doc.settings.mirror_margins = on;
     }
     with_sect(s, |x| {
-        x.margin_top = t.max(0.0);
-        x.margin_bottom = b.max(0.0);
-        x.margin_left = l.max(0.0);
-        x.margin_right = r.max(0.0);
+        x.margin_top = t;
+        x.margin_bottom = b;
+        x.margin_left = l;
+        x.margin_right = r;
         if let Some(g) = gutter {
-            x.gutter = g.max(0.0);
+            x.gutter = g;
         }
     })
 }
@@ -543,6 +545,17 @@ fn border_sides_mut(b: &mut Borders) -> impl Iterator<Item = &mut Border> {
     [&mut b.top, &mut b.left, &mut b.bottom, &mut b.right, &mut b.between, &mut b.inside_v].into_iter().flatten()
 }
 
+/// Why `layout.size` refuses a page its margins don't fit.
+const MARGINS_DONT_FIT: &str = "The margins don't fit on a page this size; make the margins smaller first.";
+
+/// Whether margins (top, bottom, left, right) and a gutter leave text room on a page (width,
+/// height), all in points: the rule `layout.margins` and `layout.size` both apply, and Page
+/// Setup checks before it runs either.
+fn margins_fit(page: (f32, f32), (t, b, l, r): (f32, f32, f32, f32), gutter: f32) -> bool {
+    l + r + gutter <= page.0 - MIN_TEXT_ROOM && t + b <= page.1 - MIN_TEXT_ROOM
+}
+
+/// Change paper size of the selected section(s) to the given dimensions or preset name.
 fn size(s: &mut Session, v: &Value) -> CmdResult {
     let (w, h) = if let Some(n) = p::str(v, "name") {
         let (_, w, h) = doc4me_geom::PAPER_SIZES
@@ -553,15 +566,28 @@ fn size(s: &mut Session, v: &Value) -> CmdResult {
     } else {
         (p::req_f32(v, "width")?, p::req_f32(v, "height")?)
     };
-    if !w.is_finite() || !h.is_finite() || w <= 0.0 || h <= 0.0 {
+    if w <= 0.0 || h <= 0.0 {
         return Err(CmdError::Params("a page's sides are positive numbers of points".into()));
     }
+    // Word's range per side is 0.1"–22"; `p::f32` already refused NaN and infinities.
     let (w, h) = (w.clamp(MIN_PAGE_SIDE, MAX_PAGE_SIDE), h.clamp(MIN_PAGE_SIDE, MAX_PAGE_SIDE));
-    with_sect(s, |x| {
-        let (pw, ph) = if x.landscape { (w.max(h), w.min(h)) } else { (w.min(h), w.max(h)) };
-        x.page_w = pw;
-        x.page_h = ph;
-    })
+    // Each section keeps its orientation: the long side across in landscape, down in portrait.
+    let oriented = |x: &SectionProps| if x.landscape { (w.max(h), w.min(h)) } else { (w.min(h), w.max(h)) };
+    let ends = match super::hf::editing_section_end(s) {
+        Some(end) => vec![end],
+        None => selected_section_ends(s),
+    };
+    let sections = s.doc.sections();
+    let fits = |block: usize| {
+        sections
+            .iter()
+            .find(|(e, _)| *e == block)
+            .is_none_or(|(_, x)| margins_fit(oriented(x), (x.margin_top.abs(), x.margin_bottom.abs(), x.margin_left, x.margin_right), x.gutter))
+    };
+    if !ends.into_iter().all(fits) {
+        return Err(CmdError::Params(MARGINS_DONT_FIT.into()));
+    }
+    with_sect(s, |x| (x.page_w, x.page_h) = oriented(x))
 }
 
 fn columns(s: &mut Session, v: &Value) -> CmdResult {
@@ -953,3 +979,7 @@ mod tests {
         assert!(s.run("layout.manualHyphenation", &json!({"from": {"block": 999, "off": 0}})).unwrap()["done"] == true);
     }
 }
+
+#[cfg(test)]
+#[path = "../parity/page.rs"]
+mod parity;

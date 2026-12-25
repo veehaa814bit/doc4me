@@ -48,7 +48,7 @@ Weights are the share of a Word user's file traffic (estimate). Read/write: ✅ 
 | Encrypted/password-protected `.docx` | 1% | R/W | ✅ | ✅ | — | — | `crates/docx/src/crypt.rs` (unit tests), `crates/engine/tests/safe_save.rs` | ECMA-376 agile encryption ([MS-OFFCRYPTO]) opened with the password and written when saving with one (`crypt.rs`) |
 | Encrypted/password-protected `.doc` | <1% | R | ❌ | — | 0% | 6–10 | — | RC4/XOR detected and refused (`docbin` FIB); gap #9, issue #55 |
 | `.xlsx`/`.xlsm`/`.ods` as a mail-merge recipient list | — | R (data source) | ✅ | — | ~90% | 1–3 | `crates/formats/src/sheet.rs`, `cmd/mailings.rs` | Read-only, one sheet's cell values (#334): shared/inline/rich strings, numbers, booleans, cached formula results, dates and times as ISO 8601 (`yyyy-mm-dd`) from the cell's number format, sparse cells; ODS value types, repeated rows/columns, covered cells. Select Table picks the sheet. Capped (64 MiB per part, 100,000 rows, 1,000 columns, 2 M cells, 32,767 characters a cell). Not shown: number formats other than dates (currency, percent, thousands separators) in `.xlsx`; no `.xls`, Access or Outlook sources |
-| `.md` Markdown | — | (no) | ✅ | ✅ | — | — | `crates/formats/src/tests.rs` | Beyond Word |
+| `.md` Markdown | — | (no) | ✅ | ✅ | — | — | `crates/formats/src/tests.rs`, `crates/engine/src/cmd/md_source.rs` | Beyond Word. An unedited file is saved back byte for byte; View › Markdown edits its text |
 | `.tex` LaTeX | — | — | ✅ | ✅ | — | — | `crates/formats/src/tests.rs` | Beyond Word (#11), incl. math |
 | `.png` page images | — | (Save as picture, Mac) | — | ✅ | — | — | `io_ext.rs` | |
 | `.json` document model | — | — | ✅ | ✅ | — | — | engine tests | For agents |

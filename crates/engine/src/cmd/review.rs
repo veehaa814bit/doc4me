@@ -1,7 +1,12 @@
 //! Review tab: comments, track changes, word count, spelling (via the proofing hook).
 
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
 use doc4me_doc::para::InlineObject;
-use doc4me_doc::{Comment, Paragraph, PartKind, Pos, StoryRef, para_block};
+use doc4me_doc::props::{CharProps, LineSpacing, ParaProps};
+use doc4me_doc::styles::{Style, StyleKind};
+use doc4me_doc::{Comment, Document, Paragraph, PartKind, Pos, StoryRef, para_block};
 use serde_json::{Value, json};
 
 use super::{fmt_revisions, now_iso, now_word_date, pos_json, sel_result};
@@ -9,26 +14,15 @@ use crate::{CmdError, CmdResult, CommandSpec, Selection, Session, p};
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        CommandSpec::new("review.newComment", "New Comment", "Review › Comments", new_comment).key("Mod+Alt+M").params(r#"{"text": string}"#),
-        CommandSpec::new("review.reply", "Reply", "Review › Comments", reply).params(r#"{"id": n, "text": string}"#),
+        CommandSpec::new("review.newComment", "New Comment", "Review › Comments", new_comment).key(super::mac_or("Mod+Alt+A / Mod+Alt+M", "Mod+Alt+M")).params(r#"{"text": string}"#),
+        CommandSpec::new("review.reply", "Reply", "Review › Comments", reply).params(r#"{"id": n, "text": string}"#).when(comments_change),
         CommandSpec::new("review.editComment", "Edit Comment", "Review › Comments", edit_comment)
-            .params(r#"{"id": n, "text": string (at most 10,000 paragraphs)}"#),
+            .params(r#"{"id": n, "text": string (at most 10,000 paragraphs)}"#)
+            .when(comments_change),
         CommandSpec::new("review.deleteComment", "Delete", "Review › Comments", delete_comment)
             .params(r#"{"id"?: n (omit to use the caret), "all"?: bool (every comment), "resolved"?: bool (every resolved comment, with its replies; wins over all)}"#),
-        CommandSpec::new("review.resolveComment", "Resolve", "Review › Comments", |s, v| {
-            let id = comment_id(v)?.or_else(|| comment_at_caret(s)).ok_or_else(|| CmdError::Params("`id` required".into()))?;
-            // A thread is resolved as a whole: a reply stands for the comment it answers.
-            let root = thread_root(s, id);
-            let c = s.doc.comments.get(&root).filter(|_| s.doc.comments.contains_key(&id)).ok_or_else(|| CmdError::Params("no such comment".into()))?;
-            let resolved = p::bool(v, "value").unwrap_or(!c.resolved);
-            for id in threads_of(s, &[root]) {
-                if let Some(c) = s.doc.comments.get_mut(&id) {
-                    c.resolved = resolved;
-                }
-            }
-            sel_result(s)
-        })
-        .params(r#"{"id"?: n (a comment or reply; omit to use the caret), "value"?: bool (omit to toggle the whole thread)}"#),
+        CommandSpec::new("review.resolveComment", "Resolve", "Review › Comments", resolve_comment)
+            .params(r#"{"id"?: n (a comment or reply; omit to use the caret), "value"?: bool (omit to toggle the whole thread)}"#),
         CommandSpec::new("review.nextComment", "Next", "Review › Comments", |s, _| nav_comment(s, 1)).pure(),
         CommandSpec::new("review.previousComment", "Previous", "Review › Comments", |s, _| nav_comment(s, -1)).pure(),
         CommandSpec::new("review.comments", "Show Comments", "Review › Comments", list_comments).pure(),
@@ -53,12 +47,10 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("review.reject", "Reject", "Review › Changes", |s, v| resolve_sel_with(s, v, false))
             .params(r#"{"next"?: bool (then select the next change)}"#),
         CommandSpec::new("review.acceptAndNext", "Accept and Move to Next", "Review › Changes", |s, _| {
-            resolve_sel(s, true)?;
-            nav_change(s, 1)
+            resolve_sel(s, true, true)
         }),
         CommandSpec::new("review.rejectAndNext", "Reject and Move to Next", "Review › Changes", |s, _| {
-            resolve_sel(s, false)?;
-            nav_change(s, 1)
+            resolve_sel(s, false, true)
         }),
         CommandSpec::new("review.nextChange", "Next Change", "Review › Changes", |s, _| nav_change(s, 1)).pure(),
         CommandSpec::new("review.previousChange", "Previous Change", "Review › Changes", |s, _| nav_change(s, -1)).pure(),
@@ -103,7 +95,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .pure(),
         CommandSpec::new("review.changes", "Reviewing Pane", "Review › Tracking", list_changes).pure(),
         CommandSpec::new("review.spelling", "Spelling & Grammar", "Review › Proofing", next_issue)
-            .key("F7 / Alt+F7")
+            .key(super::mac_or("F7 / Alt+F7 / Mod+Alt+L", "F7 / Alt+F7"))
             .params(r#"{"wrap"?: bool (default true; false stops at the end of the current story)}"#)
             .pure(),
         CommandSpec::new("review.issues", "Proofing Issues", "Review › Proofing", all_issues).pure(),
@@ -111,7 +103,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("review.addToDictionary", "Add to Dictionary", "Review › Proofing", |s, v| {
             let w = match p::str(v, "word") {
                 Some(w) => w.to_string(),
-                None => issue_at(s, &s.sel.focus.clone())
+                None => issue_here(s)
                     .map(|(a, b, _)| s.doc.para_at(&a).and_then(|p| p.text.get(a.off..b.off).map(str::to_string)).unwrap_or_default())
                     .unwrap_or_default(),
             };
@@ -130,7 +122,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("review.ignoreAll", "Ignore All", "Review › Proofing", |s, v| {
             let w = match p::str(v, "word") {
                 Some(w) => w.to_string(),
-                None => issue_at(s, &s.sel.focus.clone())
+                None => issue_here(s)
                     .map(|(a, b, _)| s.doc.para_at(&a).and_then(|p| p.text.get(a.off..b.off).map(str::to_string)).unwrap_or_default())
                     .unwrap_or_default(),
             };
@@ -141,8 +133,7 @@ pub fn specs() -> Vec<CommandSpec> {
         .pure(),
         CommandSpec::new("review.applySuggestion", "Change", "Review › Proofing", |s, v| {
             let text = p::req_str(v, "text")?.to_string();
-            let at = s.sel.focus.clone();
-            if let Some((a, b, _)) = issue_at(s, &at) {
+            if let Some((a, b, _)) = issue_here(s) {
                 s.sel = Selection { anchor: a, focus: b };
             }
             super::type_text(s, &text)?;
@@ -174,7 +165,8 @@ fn new_comment(s: &mut Session, v: &Value) -> CmdResult {
     } else {
         (a, b)
     };
-    let part = s.doc.add_part(PartKind::Comment, vec![para_block(Paragraph::with_text(&text, Default::default()))]);
+    let style = comment_style(s);
+    let part = s.doc.add_part(PartKind::Comment, vec![para_block(comment_para(&text, style.as_deref()))]);
     let id = doc4me_doc::free_id(s.doc.comments.keys().copied(), 0);
     let initials = s.user_initials();
     s.doc.comments.insert(
@@ -184,26 +176,30 @@ fn new_comment(s: &mut Session, v: &Value) -> CmdResult {
             initials,
             date: now_word_date(),
             date_utc: now_iso(),
-            durable_id: None,
             parent: None,
             resolved: false,
             part,
+            ..Default::default()
         },
     );
     let props = Default::default();
     s.doc.insert_object(&b, InlineObject::CommentEnd { id }, &props)?;
     s.doc.insert_object(&a, InlineObject::CommentStart { id }, &props)?;
-    s.view.comments_pane = true;
+    if !s.balloons_shown() || !s.prefs.markup.comments {
+        s.view.comments_pane = true;
+    }
     Ok(json!({"id": id, "story": part}))
 }
 
 fn reply(s: &mut Session, v: &Value) -> CmdResult {
+    validate_comment_id(v)?;
     let parent = p::u64(v, "id").map(|x| x as u32).ok_or_else(|| CmdError::Params("`id` required".into()))?;
     if !s.doc.comments.contains_key(&parent) {
         return Err(CmdError::Params("no such comment".into()));
     }
     let text = p::req_str(v, "text")?;
-    let part = s.doc.add_part(PartKind::Comment, vec![para_block(Paragraph::with_text(text, Default::default()))]);
+    let style = comment_style(s);
+    let part = s.doc.add_part(PartKind::Comment, vec![para_block(comment_para(text, style.as_deref()))]);
     let id = doc4me_doc::free_id(s.doc.comments.keys().copied(), 0);
     let initials = s.user_initials();
     s.doc.comments.insert(
@@ -213,10 +209,10 @@ fn reply(s: &mut Session, v: &Value) -> CmdResult {
             initials,
             date: now_word_date(),
             date_utc: now_iso(),
-            durable_id: None,
             parent: Some(parent),
             resolved: false,
             part,
+            ..Default::default()
         },
     );
     Ok(json!({"id": id}))
@@ -224,16 +220,48 @@ fn reply(s: &mut Session, v: &Value) -> CmdResult {
 
 /// Replace a comment's (or reply's) text; each line becomes a paragraph.
 fn edit_comment(s: &mut Session, v: &Value) -> CmdResult {
+    validate_comment_id(v)?;
     let id = p::u64(v, "id").and_then(|x| u32::try_from(x).ok()).ok_or_else(|| CmdError::Params("`id` required".into()))?;
     let text = p::req_str(v, "text")?;
     let part = s.doc.comments.get(&id).map(|c| c.part).ok_or_else(|| CmdError::Params("no such comment".into()))?;
-    let blocks = text.split('\n').take(10_000).map(|l| para_block(Paragraph::with_text(l.trim_end_matches('\r'), Default::default()))).collect();
+    const MAX_PARAGRAPHS: usize = 10_000;
+    if text.matches('\n').nth(MAX_PARAGRAPHS - 1).is_some() {
+        return Err(CmdError::Params(format!("a comment can have at most {MAX_PARAGRAPHS} paragraphs")));
+    }
+    let style = comment_style(s);
+    let blocks = text.split('\n').map(|l| para_block(comment_para(l.trim_end_matches('\r'), style.as_deref()))).collect();
     s.doc.set_story(StoryRef::Part(part), blocks)?;
     Ok(json!({"id": id}))
 }
 
-/// Comment anchored around the caret.
-fn comment_at_caret(s: &Session) -> Option<u32> {
+/// Whether a comment has a start marker in any story the reader sees.
+fn has_start_marker(s: &Session, id: u32) -> bool {
+    s.doc.shown_stories().into_iter().any(|story| {
+        s.doc.para_paths(story).iter().any(|path| {
+            s.doc.para(story, path).is_some_and(|p| {
+                p.object_offsets().into_iter().any(|o| matches!(p.object_at(o), Some(InlineObject::CommentStart { id: x }) if *x == id))
+            })
+        })
+    })
+}
+
+/// The comment whose end marker, with no start marker anywhere, sits at the caret: the spot
+/// Next and Previous Comment land on for a comment attached to a single point.
+fn lone_end_at_caret(s: &Session) -> Option<u32> {
+    let f = &s.sel.focus;
+    let p = s.doc.para_at(f)?;
+    p.object_offsets().into_iter().filter(|o| *o == f.off).find_map(|o| match p.object_at(o) {
+        Some(InlineObject::CommentEnd { id }) if s.doc.comments.contains_key(id) && !has_start_marker(s, *id) => Some(*id),
+        _ => None,
+    })
+}
+
+/// The comment the caret is on: the lone reference mark at the caret, else the innermost
+/// comment whose range holds the caret.
+pub fn comment_range_at_caret(s: &Session) -> Option<u32> {
+    if let Some(id) = lone_end_at_caret(s) {
+        return Some(id);
+    }
     let f = &s.sel.focus;
     let p = s.doc.para_at(f)?;
     let mut open: Vec<u32> = Vec::new();
@@ -247,7 +275,14 @@ fn comment_at_caret(s: &Session) -> Option<u32> {
             _ => {}
         }
     }
-    open.last().copied().or_else(|| {
+    open.last().copied()
+}
+
+/// Comment anchored around the caret, else the first one in its paragraph.
+fn comment_at_caret(s: &Session) -> Option<u32> {
+    let f = &s.sel.focus;
+    let p = s.doc.para_at(f)?;
+    comment_range_at_caret(s).or_else(|| {
         p.object_offsets().into_iter().find_map(|o| match p.object_at(o) {
             Some(InlineObject::CommentStart { id }) | Some(InlineObject::CommentEnd { id }) => Some(*id),
             _ => None,
@@ -255,8 +290,11 @@ fn comment_at_caret(s: &Session) -> Option<u32> {
     })
 }
 
-fn remove_anchors(s: &mut Session, ids: &[u32]) -> Result<(), CmdError> {
-    for story in [StoryRef::Body] {
+/// Removes the comments' anchors from every story: the body, headers, footers, notes and text
+/// boxes.
+fn remove_anchors(s: &mut Session, ids: &BTreeSet<u32>) -> Result<(), CmdError> {
+    let stories: Vec<StoryRef> = std::iter::once(StoryRef::Body).chain(s.doc.parts.keys().map(|k| StoryRef::Part(*k))).collect();
+    for story in stories {
         for path in s.doc.para_paths(story) {
             let offs: Vec<usize> = s
                 .doc
@@ -280,25 +318,100 @@ fn remove_anchors(s: &mut Session, ids: &[u32]) -> Result<(), CmdError> {
     Ok(())
 }
 
-/// The `id` parameter: absent, or a comment id. Anything else is refused rather than wrapped to
-/// another comment's id.
-fn comment_id(v: &Value) -> Result<Option<u32>, CmdError> {
-    match v.get("id") {
-        None | Some(Value::Null) => Ok(None),
-        Some(x) => x
-            .as_u64()
-            .and_then(|x| u32::try_from(x).ok())
-            .map(Some)
-            .ok_or_else(|| CmdError::Params("`id` must be a non-negative 32-bit integer".into())),
+/// An omitted ID permits caret targeting; an explicit malformed value must not.
+/// Unlike the general numeric parameter helper, comment IDs never coerce floats.
+fn validate_comment_id(v: &Value) -> Result<(), CmdError> {
+    if v.get("id").is_some_and(|id| id.as_u64().is_none_or(|n| u32::try_from(n).is_err())) {
+        return Err(CmdError::Params("`id` must be a non-negative 32-bit JSON integer".into()));
+    }
+    Ok(())
+}
+
+/// Comments can't be written or edited in a document protected as read only or for filling in
+/// forms (the comment fields are read-only there).
+fn comments_change(s: &Session) -> Option<&'static str> {
+    match s.doc.settings.protection.as_deref() {
+        Some("readOnly" | "forms") => Some("the document is protected"),
+        _ => None,
     }
 }
 
-/// The comment that starts the thread `id` is in.
-fn thread_root(s: &Session, id: u32) -> u32 {
+/// The id of the document's comment text style ("annotation text"), adding the style if the
+/// document has none, so comment text doesn't take the body text's look. `None` when
+/// formatting is limited and that style is locked: a locked style isn't applied.
+fn comment_style(s: &mut Session) -> Option<String> {
+    let styles = &s.doc.styles;
+    let found = styles
+        .styles
+        .iter()
+        .find(|st| st.kind == StyleKind::Paragraph && st.name.eq_ignore_ascii_case("annotation text"))
+        .or_else(|| styles.get("CommentText").filter(|st| st.kind == StyleKind::Paragraph));
+    if let Some(st) = found {
+        let locked = st.locked && s.doc.settings.protect_formatting && crate::cmd::protect::enforced(&s.doc);
+        return (!locked).then(|| st.id.clone());
+    }
+    let id = unused_comment_style_id(&s.doc);
+    let based_on = styles.get("Normal").map(|n| n.id.clone());
+    Arc::make_mut(&mut s.doc.styles).upsert(Style {
+        id: id.clone(),
+        name: "annotation text".into(),
+        based_on,
+        para: ParaProps { space_after: Some(0.0), line_spacing: Some(LineSpacing::Multiple(1.0)), ..Default::default() },
+        chr: CharProps { size: Some(10.0), ..Default::default() },
+        priority: Some(99),
+        builtin: true,
+        ..Default::default()
+    });
+    Some(id)
+}
+
+/// `CommentText`, or the first numbered form of it, that no style has and that neither a style's
+/// base nor any text outside the comments names. A file may name a style it doesn't define, and
+/// defining it here would reformat that text, protected or not.
+fn unused_comment_style_id(doc: &Document) -> String {
+    let mut taken: BTreeSet<&str> = doc.styles.styles.iter().flat_map(|st| std::iter::once(st.id.as_str()).chain(st.based_on.as_deref())).collect();
+    let parts = doc.parts.iter().filter(|(_, part)| part.kind != PartKind::Comment).map(|(k, _)| StoryRef::Part(*k));
+    for story in std::iter::once(StoryRef::Body).chain(parts) {
+        for path in doc.para_paths(story) {
+            let Some(para) = doc.para(story, &path) else { continue };
+            let named = [&para.props.style, &para.mark.style].into_iter().chain(para.runs.iter().map(|r| &r.props.style));
+            taken.extend(named.filter_map(|style| style.as_deref()));
+        }
+    }
+    let mut id = "CommentText".to_string();
+    let mut n = 0usize;
+    // Ends: `taken` is finite.
+    while taken.contains(id.as_str()) {
+        n += 1;
+        id = format!("CommentText{n}");
+    }
+    id
+}
+
+/// A paragraph of comment text, in `style` if there is one to give it.
+fn comment_para(text: &str, style: Option<&str>) -> Paragraph {
+    let mut para = Paragraph::with_text(text, Default::default());
+    para.props.style = style.map(str::to_string);
+    para
+}
+
+/// Validates `review.resolveComment` parameters and resolves the target comment id.
+pub fn resolve_comment_target(s: &Session, v: &Value) -> Result<u32, CmdError> {
+    validate_comment_id(v)?;
+    let id = p::u64(v, "id").map(|x| x as u32).or_else(|| comment_at_caret(s)).ok_or_else(|| CmdError::Params("`id` required".into()))?;
+    if !s.doc.comments.contains_key(&id) {
+        return Err(CmdError::Params("no such comment".into()));
+    }
+    Ok(id)
+}
+
+/// The root comment of `id`'s discussion, walking `parent` links until a top-level comment
+/// (or a cycle / missing parent) is reached.
+pub fn discussion_root(doc: &Document, id: u32) -> u32 {
     let mut root = id;
-    // A damaged file can hold a loop of parents: no more steps than there are comments.
-    for _ in 0..s.doc.comments.len() {
-        match s.doc.comments.get(&root).and_then(|c| c.parent).filter(|p| s.doc.comments.contains_key(p)) {
+    let mut seen = BTreeSet::new();
+    while seen.insert(root) {
+        match doc.comments.get(&root).and_then(|c| c.parent).filter(|p| doc.comments.contains_key(p)) {
             Some(parent) => root = parent,
             None => break,
         }
@@ -306,42 +419,60 @@ fn thread_root(s: &Session, id: u32) -> u32 {
     root
 }
 
-/// `roots` with every reply below them, each once.
-fn threads_of(s: &Session, roots: &[u32]) -> Vec<u32> {
-    let mut out: Vec<u32> = Vec::new();
-    let mut seen: std::collections::BTreeSet<u32> = Default::default();
-    let mut queue: std::collections::VecDeque<u32> = roots.iter().copied().collect();
-    let mut replies: std::collections::BTreeMap<u32, Vec<u32>> = Default::default();
-    for (id, c) in &s.doc.comments {
+/// Resolve or reopen the whole discussion, even when the target is a reply. A toggle uses
+/// the target's state, matching its Resolve/Reopen button even in a mixed-state file.
+fn resolve_comment(s: &mut Session, v: &Value) -> CmdResult {
+    let id = resolve_comment_target(s, v)?;
+    let c = &s.doc.comments[&id];
+    let resolved = p::bool(v, "value").unwrap_or(!c.resolved);
+    let root = discussion_root(&s.doc, id);
+    for id in threads_of(s, [root]) {
+        if let Some(c) = s.doc.comments.get_mut(&id) {
+            c.resolved = resolved;
+        }
+    }
+    sel_result(s)
+}
+
+/// The comments and every reply below them, replies to replies included, each once. A
+/// parent cycle from a hostile file ends the walk instead of looping.
+fn threads_of(s: &Session, roots: impl IntoIterator<Item = u32>) -> Vec<u32> {
+    let mut children: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+    for (k, c) in &s.doc.comments {
         if let Some(parent) = c.parent {
-            replies.entry(parent).or_default().push(*id);
+            children.entry(parent).or_default().push(*k);
         }
     }
-    while let Some(id) = queue.pop_front() {
-        if seen.insert(id) {
-            out.push(id);
-            queue.extend(replies.get(&id).into_iter().flatten());
+    let mut seen = BTreeSet::new();
+    let mut ids: Vec<u32> = roots.into_iter().filter(|id| seen.insert(*id)).collect();
+    let mut i = 0;
+    while let Some(&at) = ids.get(i) {
+        for k in children.get(&at).into_iter().flatten() {
+            if seen.insert(*k) {
+                ids.push(*k);
+            }
         }
+        i += 1;
     }
-    out
+    ids
 }
 
 fn delete_comment(s: &mut Session, v: &Value) -> CmdResult {
-    let id = comment_id(v)?;
-    let ids: Vec<u32> = if p::bool(v, "resolved") == Some(true) {
+    validate_comment_id(v)?;
+    let ids: Vec<u32> = if p::bool(v, "resolved").unwrap_or(false) {
+        // Delete All Resolved Comments: each resolved comment goes with its replies.
         let resolved: Vec<u32> = s.doc.comments.iter().filter(|(_, c)| c.resolved).map(|(k, _)| *k).collect();
-        threads_of(s, &resolved)
+        threads_of(s, resolved)
     } else if p::bool(v, "all").unwrap_or(false) {
         s.doc.comments.keys().copied().collect()
     } else {
-        let id = id.or_else(|| comment_at_caret(s)).ok_or_else(|| CmdError::Params("no comment here".into()))?;
+        let id = p::u64(v, "id").map(|x| x as u32).or_else(|| comment_at_caret(s)).ok_or_else(|| CmdError::Params("no comment here".into()))?;
         if !s.doc.comments.contains_key(&id) {
             return Err(CmdError::Params("no such comment".into()));
         }
-        // The comment and its replies.
-        threads_of(s, &[id])
+        threads_of(s, [id])
     };
-    remove_anchors(s, &ids)?;
+    remove_anchors(s, &ids.iter().copied().collect())?;
     for id in &ids {
         if let Some(c) = s.doc.comments.remove(id) {
             s.doc.parts.remove(&c.part);
@@ -351,23 +482,61 @@ fn delete_comment(s: &mut Session, v: &Value) -> CmdResult {
     Ok(json!({"deleted": ids}))
 }
 
-/// Comments in document order with their anchors.
+/// Comments in reading order with their anchors: every story the reader sees, in
+/// `Document::shown_stories` order. A comment with no start marker hangs from its end
+/// marker, the reference mark a file gives it alone (ISO/IEC 29500-1 §17.13.4.3, §17.13.4.5) or
+/// an edit leaves behind, and takes that marker's place in the order. A comment anchored only in
+/// a story nothing shows (a removed header) has no anchor and comes last.
 pub fn comment_list(s: &Session) -> Vec<(u32, Option<Pos>)> {
     let mut found: Vec<(u32, Option<Pos>)> = Vec::new();
-    for path in s.doc.para_paths(StoryRef::Body) {
-        let Some(p) = s.doc.para(StoryRef::Body, &path) else { continue };
-        for o in p.object_offsets() {
-            if let Some(InlineObject::CommentStart { id }) = p.object_at(o) {
-                found.push((*id, Some(Pos { story: StoryRef::Body, path: path.clone(), off: o })));
+    // The balloons ask every frame; most documents have no comments.
+    if s.doc.comments.is_empty() {
+        return found;
+    }
+    // A linked text box shows the text of the box it continues, not its own.
+    let continued: BTreeSet<StoryRef> = s.doc.text_box_chains().into_iter().flat_map(|c| c.into_iter().skip(1).map(StoryRef::Part)).collect();
+    let shown: Vec<StoryRef> = s.doc.shown_stories().into_iter().filter(|story| !continued.contains(story)).collect();
+    let mut ends: BTreeMap<u32, Pos> = BTreeMap::new();
+    for story in shown.iter().copied() {
+        for path in s.doc.para_paths(story) {
+            let Some(p) = s.doc.para(story, &path) else { continue };
+            for o in p.object_offsets() {
+                let at = || Pos { story, path: path.clone(), off: o };
+                match p.object_at(o) {
+                    Some(InlineObject::CommentStart { id }) => found.push((*id, Some(at()))),
+                    Some(InlineObject::CommentEnd { id }) => {
+                        ends.entry(*id).or_insert_with(at);
+                    }
+                    _ => {}
+                }
             }
         }
     }
+    let mut by_end = false;
     for id in s.doc.comments.keys() {
         if !found.iter().any(|(x, _)| x == id) {
-            found.push((*id, None));
+            let at = ends.get(id).cloned();
+            by_end |= at.is_some();
+            found.push((*id, at));
         }
     }
+    if by_end {
+        // The list stays in reading order, which Next and Previous Comment rely on.
+        let rank: BTreeMap<StoryRef, usize> = shown.into_iter().enumerate().map(|(i, story)| (story, i)).collect();
+        found.sort_by(|a, b| match (&a.1, &b.1) {
+            (Some(x), Some(y)) => reading_order(&rank, x, y),
+            (Some(_), None) => std::cmp::Ordering::Less,
+            (None, Some(_)) => std::cmp::Ordering::Greater,
+            (None, None) => std::cmp::Ordering::Equal,
+        });
+    }
     found
+}
+
+/// Where `x` comes against `y` in reading order: the story's place in `Document::shown_stories`,
+/// then the place in the story.
+fn reading_order(rank: &BTreeMap<StoryRef, usize>, x: &Pos, y: &Pos) -> std::cmp::Ordering {
+    (rank.get(&x.story), &x.path, x.off).cmp(&(rank.get(&y.story), &y.path, y.off))
 }
 
 fn list_comments(s: &mut Session, _: &Value) -> CmdResult {
@@ -389,41 +558,61 @@ fn list_comments(s: &mut Session, _: &Value) -> CmdResult {
 
 fn nav_comment(s: &mut Session, dir: i32) -> CmdResult {
     let list: Vec<Pos> = comment_list(s).into_iter().filter_map(|(_, p)| p).collect();
-    let caret = s.sel.focus.clone();
-    let t = if dir > 0 { list.iter().find(|p| **p > caret).or(list.first()) } else { list.iter().rev().find(|p| **p < caret).or(list.last()) };
+    // Reading order: the story's place in `shown_stories`, then the place in the story. Part ids
+    // follow creation, not reading, so `Pos` order won't do across stories.
+    let rank: BTreeMap<StoryRef, usize> = s.doc.shown_stories().into_iter().enumerate().map(|(i, st)| (st, i)).collect();
+    let key = |p: &Pos| rank.get(&p.story).map(|i| (*i, p.path.clone(), p.off));
+    let caret = key(&s.sel.focus);
+    let t = if dir > 0 {
+        list.iter().find(|p| caret.is_some() && key(p) > caret).or(list.first())
+    } else {
+        list.iter().rev().find(|p| caret.is_some() && key(p) < caret).or(list.last())
+    };
     if let Some(p) = t {
         s.sel = Selection::caret(p.clone());
     }
     sel_result(s)
 }
 
-/// Accept or reject a revision range in one paragraph; `mark` includes its paragraph mark (and
-/// the section break on it), `props` the paragraph's own formatting change.
-#[allow(clippy::too_many_arguments)]
-fn resolve_para(
-    s: &mut Session,
-    story: StoryRef,
-    path: &doc4me_doc::Path,
-    from: usize,
-    to: usize,
-    mark: bool,
-    props: bool,
-    accept: bool,
-) -> Result<(), CmdError> {
-    let para = s.doc.para_mut(story, path)?;
+#[derive(Clone, Copy)]
+enum Resolution<'a> {
+    AcceptSelection(&'a std::collections::BTreeSet<u32>),
+    AcceptAll,
+    Reject,
+}
+
+impl Resolution<'_> {
+    fn accepts(self) -> bool {
+        !matches!(self, Self::Reject)
+    }
+
+    fn removes(self, inserted: bool, deletion: Option<u32>) -> bool {
+        match self {
+            // The Reviewing Pane lists a doubly marked range as an insertion.
+            // A move source must still go away when its destination is accepted.
+            Self::AcceptSelection(moves) => deletion.is_some_and(|id| !inserted || moves.contains(&id)),
+            Self::AcceptAll => deletion.is_some(),
+            Self::Reject => inserted,
+        }
+    }
+}
+
+/// Accept or reject the tracked formatting and text of `from..to` in one paragraph (not its mark).
+fn resolve_runs(para: &mut doc4me_doc::Paragraph, from: usize, to: usize, props: bool, resolution: Resolution<'_>) -> Result<(), CmdError> {
+    let accept = resolution.accepts();
     if props && (para.props.fmt_change.is_some() || para.props.num_change.is_some()) {
         fmt_revisions::resolve_para(&mut para.props, accept);
         para.touch();
     }
-    let ranges: Vec<(usize, usize, bool, bool, bool)> = para
+    let ranges: Vec<(usize, usize, bool, Option<u32>, bool)> = para
         .run_ranges()
         .filter(|(r, _)| r.end > from && r.start < to)
-        .map(|(r, c)| (r.start.max(from), r.end.min(to), c.ins.is_some(), c.del.is_some(), c.fmt_change.is_some()))
+        .map(|(r, c)| (r.start.max(from), r.end.min(to), c.ins.is_some(), c.del, c.fmt_change.is_some()))
         .collect();
     for (a, b, ins, del, fmt) in ranges.into_iter().rev() {
-        if (del && accept) || (ins && !accept) {
+        if resolution.removes(ins, del) {
             para.delete(a, b)?;
-        } else if ins || del || fmt {
+        } else if ins || del.is_some() || fmt {
             para.format(a, b, &|c| {
                 c.ins = None;
                 c.del = None;
@@ -431,8 +620,25 @@ fn resolve_para(
             })?;
         }
     }
+    Ok(())
+}
+
+/// Accept or reject a revision range in one paragraph; `mark` includes its paragraph mark (and
+/// the section break on it), `props` the paragraph's own formatting change. If the next
+/// paragraph moves into this path, return how many bytes of this paragraph precede it.
+fn resolve_para(
+    s: &mut Session,
+    story: StoryRef,
+    path: &doc4me_doc::Path,
+    (from, to): (usize, usize),
+    (mark, props): (bool, bool),
+    resolution: Resolution<'_>,
+) -> Result<Option<usize>, CmdError> {
+    let accept = resolution.accepts();
+    let para = s.doc.para_mut(story, path)?;
+    resolve_runs(para, from, to, props, resolution)?;
     if !mark {
-        return Ok(());
+        return Ok(None);
     }
     if para.mark.fmt_change.is_some() || para.section.as_ref().is_some_and(|x| x.fmt_change.is_some()) {
         fmt_revisions::resolve_char(&mut para.mark, accept);
@@ -443,21 +649,115 @@ fn resolve_para(
     }
     let (ins, del) = (para.mark.ins, para.mark.del);
     if ins.is_none() && del.is_none() {
-        return Ok(());
+        return Ok(None);
     }
+    let prefix_len = para.len();
     // An inserted paragraph mark that is rejected, or a deleted one that is accepted, goes away:
     // the next paragraph joins this one (the split is undone). A paragraph left empty goes away
-    // whole, so the next one keeps its own style and numbering, as in Word. The mark at the end
-    // of a story or cell can't go, so it just stops being a revision.
-    if ((del.is_some() && accept) || (ins.is_some() && !accept))
-        && (super::remove_empty_para(s, story, path)? || super::join_next_para(s, story, path)?)
-    {
-        return Ok(());
+    // whole, so the next one keeps its own style and numbering, as in Word. The end mark of a
+    // story or cell has no follower to join here; `resolve_all` removes the whole paragraph
+    // instead when one is left over (see `remove_trailing_para`). An empty paragraph whose mark
+    // carries a section break goes whole too: its section joins the following one, as when the
+    // break is deleted. Joining instead gave the next paragraph its properties.
+    if resolution.removes(ins.is_some(), del) {
+        let sectioned = story == StoryRef::Body
+            && path.0.len() == 1
+            && s.doc.para(story, path).is_some_and(|p| p.is_empty() && p.section.is_some())
+            && crate::cmd::has_next_para(s, story, path);
+        if sectioned {
+            s.doc.remove_section_break(path.last());
+        }
+        if crate::cmd::remove_empty_para(s, story, path)? {
+            return Ok(Some(0));
+        }
+        if crate::cmd::join_next_para(s, story, path)? {
+            return Ok(Some(prefix_len));
+        }
     }
     let para = s.doc.para_mut(story, path)?;
     para.mark.ins = None;
     para.mark.del = None;
     para.touch();
+    Ok(None)
+}
+
+/// Byte offset after resolving the runs in the endpoint's original paragraph.
+fn resolved_offset(s: &Session, end: &Pos, resolution: Resolution<'_>) -> usize {
+    let Some(para) = s.doc.para_at(end) else { return end.off };
+    let removed: usize = para
+        .run_ranges()
+        .filter(|(_, c)| resolution.removes(c.ins.is_some(), c.del))
+        .map(|(range, _)| end.off.min(range.end).saturating_sub(range.start))
+        .sum();
+    end.off - removed
+}
+
+/// The next paragraph has moved into `path` (empty removal) or been appended to its surviving
+/// prefix (join). Later siblings, including a table containing an endpoint, shift one block back.
+fn remap_after_middle_paragraph(s: &mut Session, story: StoryRef, path: &doc4me_doc::Path, prefix_len: usize, offsets: &mut [usize; 2]) {
+    let depth = path.parent().len();
+    for (end, offset) in [&mut s.sel.anchor, &mut s.sel.focus].into_iter().zip(offsets) {
+        if end.story != story || !end.path.0.starts_with(path.parent()) {
+            continue;
+        }
+        let Some(&block) = end.path.0.get(depth) else { continue };
+        if block as usize > path.last() {
+            let mut dest = end.path.clone();
+            dest.0[depth] -= 1;
+            // An endpoint in a terminal paragraph removed earlier still uses terminal clamping.
+            if s.doc.para(story, &dest).is_none() {
+                continue;
+            }
+            if &dest == path {
+                *offset = offset.saturating_add(prefix_len);
+            }
+            end.path = dest;
+        } else if &end.path == path {
+            *offset = (*offset).min(prefix_len);
+        } else {
+            continue;
+        }
+        end.off = *offset;
+    }
+}
+
+/// Remove the whole paragraph at `path` when a whole-paragraph revision on its mark resolved to
+/// removal and it is the last paragraph in its container and carries no section break: it goes
+/// away, as long as the container keeps another paragraph (a story or cell must never end up
+/// with none). `false`, changing nothing, otherwise.
+fn remove_trailing_para(s: &mut Session, story: StoryRef, path: &doc4me_doc::Path) -> Result<bool, CmdError> {
+    let Some(p) = s.doc.para(story, path) else { return Ok(false) };
+    if !p.is_empty() || p.section.is_some() {
+        return Ok(false);
+    }
+    let Some(container) = s.doc.container(story, path) else { return Ok(false) };
+    if container.iter().filter(|b| b.as_para().is_some()).count() <= 1 {
+        return Ok(false);
+    }
+    s.doc.remove_block(story, path)?;
+    Ok(true)
+}
+
+/// Accept or reject the tracked text and paragraph marks of the top-level paragraphs in a block
+/// list that is not a story (a note separator).
+fn resolve_loose_blocks(blocks: &mut doc4me_doc::Blocks, resolution: Resolution<'_>) -> Result<(), CmdError> {
+    let accept = resolution.accepts();
+    for b in blocks.iter_mut() {
+        let doc4me_doc::Block::Para(p) = std::sync::Arc::make_mut(b) else { continue };
+        let len = p.len();
+        resolve_runs(p, 0, len, true, resolution)?;
+        if p.mark.fmt_change.is_some() || p.section.as_ref().is_some_and(|x| x.fmt_change.is_some()) {
+            fmt_revisions::resolve_char(&mut p.mark, accept);
+            if let Some(sec) = p.section.as_deref_mut() {
+                fmt_revisions::resolve_section(sec, accept);
+            }
+        }
+        // A mark can't be removed here (no neighbour to join), so it just stops being a revision.
+        p.mark.ins = None;
+        p.mark.del = None;
+        p.touch();
+    }
+    fmt_revisions::resolve_containers(blocks, accept, 0);
     Ok(())
 }
 
@@ -485,19 +785,41 @@ fn resolve_cell(s: &mut Session, story: StoryRef, path: &doc4me_doc::Path, accep
     Ok(true)
 }
 
+/// Which of the changes at the start of a table cell a change is: the table's formatting, its
+/// row's or the cell's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Scope {
+    Table,
+    Row,
+    Cell,
+}
+
+/// The table's, row's or cell's change Next / Previous Change selected, for the Accept or Reject
+/// that follows, while the selection stays where the navigation left it: several of them share the
+/// start of the cell, where tracked text may start too.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ReviewTarget {
+    document: u64,
+    sel: Selection,
+    rev: u32,
+    scope: Scope,
+}
+
 /// A tracked change, for navigation and the Reviewing Pane: its range, kind (`insert`,
-/// `delete`, `format`), revision, and for a formatting change the properties it set.
+/// `delete`, `format`), revision, for a formatting change the properties it set, and whether it
+/// is a table's, row's or cell's (resolved with the cell, [`resolve_cell`]).
 struct Change {
     a: Pos,
     b: Pos,
     kind: &'static str,
     rev: Option<u32>,
     props: Vec<Value>,
+    scope: Option<Scope>,
 }
 
 impl Change {
     fn format(a: Pos, b: Pos, rev: u32, props: Vec<Value>) -> Change {
-        Change { a, b, kind: "format", rev: Some(rev), props }
+        Change { a, b, kind: "format", rev: Some(rev), props, scope: None }
     }
 }
 
@@ -510,8 +832,12 @@ fn mark_change(s: &Session, story: StoryRef, path: &doc4me_doc::Path) -> Option<
         return None;
     }
     let a = Pos { story, path: path.clone(), off: p.len() };
-    let b = if super::has_next_para(s, story, path) { Pos { story, path: path.with_last(path.last().saturating_add(1)), off: 0 } } else { a.clone() };
-    Some(Change { a, b, kind, rev: p.mark.ins.or(p.mark.del), props: Vec::new() })
+    let b = if crate::cmd::has_next_para(s, story, path) {
+        Pos { story, path: path.with_last(path.last().saturating_add(1)), off: 0 }
+    } else {
+        a.clone()
+    };
+    Some(Change { a, b, kind, rev: p.mark.ins.or(p.mark.del), props: Vec::new(), scope: None })
 }
 
 /// The kind of an insertion / deletion change: `insert`, `delete`, or for one end of a move
@@ -555,31 +881,69 @@ fn resolve_all_with(s: &mut Session, v: &Value, accept: bool) -> CmdResult {
     Ok(r)
 }
 
+/// Accept or Reject at the selection; with `next`, the next change is selected afterwards.
 fn resolve_sel_with(s: &mut Session, v: &Value, accept: bool) -> CmdResult {
-    let r = resolve_sel(s, accept)?;
-    if p::bool(v, "next") == Some(true) { nav_change(s, 1) } else { Ok(r) }
+    resolve_sel(s, accept, p::bool(v, "next") == Some(true))
 }
 
 fn resolve_all(s: &mut Session, accept: bool) -> CmdResult {
+    let resolution = if accept { Resolution::AcceptAll } else { Resolution::Reject };
+    let mut offsets = [&s.sel.anchor, &s.sel.focus].map(|end| resolved_offset(s, end, resolution));
+    s.sel.anchor.off = offsets[0];
+    s.sel.focus.off = offsets[1];
     let stories: Vec<StoryRef> = std::iter::once(StoryRef::Body).chain(s.doc.parts.keys().map(|k| StoryRef::Part(*k))).collect();
     for st in stories {
         for path in s.doc.para_paths(st).into_iter().rev() {
+            // A whole-paragraph mark that resolves to removal at the end of its container takes
+            // the paragraph with it (there is no follower for `resolve_para` to join). A paragraph
+            // followed by a table is not the end: removing it could make two tables adjacent.
+            let is_last = s.doc.block(st, &path.with_last(path.last().saturating_add(1))).is_none();
+            let trailing = is_last && s.doc.para(st, &path).is_some_and(|p| resolution.removes(p.mark.ins.is_some(), p.mark.del));
             let len = s.doc.para(st, &path).map(|p| p.len()).unwrap_or(0);
-            resolve_para(s, st, &path, 0, len, true, true, accept)?;
+            let prefix_len = resolve_para(s, st, &path, (0, len), (true, true), resolution)?;
+            if trailing && remove_trailing_para(s, st, &path)? {
+                // Selection ends in the removed paragraph go to the end of the one before it;
+                // keep that offset through any later remapping when earlier edits resolve.
+                for (end, offset) in [&mut s.sel.anchor, &mut s.sel.focus].into_iter().zip(&mut offsets) {
+                    if end.story == st && end.path == path {
+                        *end = s.doc.clamp(&Pos { off: usize::MAX, ..end.clone() });
+                        *offset = end.off;
+                    }
+                }
+            }
+            if let Some(prefix_len) = prefix_len {
+                remap_after_middle_paragraph(s, st, &path, prefix_len, &mut offsets);
+            }
         }
     }
-    // Tables, rows, cells and sections.
+    // Tables, rows, cells, sections.
     fmt_revisions::resolve_containers(&mut s.doc.body, accept, 0);
     for part in s.doc.parts.values_mut() {
         fmt_revisions::resolve_containers(&mut part.blocks, accept, 0);
     }
     fmt_revisions::resolve_section(&mut s.doc.last_section, accept);
+    // The note separators are block lists of their own, not stories; they must not keep ids of
+    // revisions that are about to be dropped.
+    for sep in [&mut s.doc.footnote_separators, &mut s.doc.endnote_separators] {
+        for blocks in [&mut sep.separator, &mut sep.continuation_separator, &mut sep.continuation_notice].into_iter().flatten() {
+            resolve_loose_blocks(blocks, resolution)?;
+        }
+    }
     s.doc.revisions.clear();
     s.clamp_selection();
     sel_result(s)
 }
 
-fn resolve_sel(s: &mut Session, accept: bool) -> CmdResult {
+fn resolve_sel(s: &mut Session, accept: bool, next: bool) -> CmdResult {
+    // The table's, row's or cell's change Next / Previous Change selected: that one, not the cell's
+    // others nor tracked text that starts there too.
+    let navigated = navigated_target(s);
+    s.review_target = None;
+    if let Some(t) = navigated
+        && resolve_scope(s, t.sel.anchor.story, &t.sel.anchor.path, t.scope, accept)?
+    {
+        return if next { select_next_unresolved(s) } else { sel_result(s) };
+    }
     let (a, b) = s.sel.ordered();
     // A caret right before a tracked paragraph mark (and no tracked text around it): that mark.
     let mut caret_mark = None;
@@ -589,44 +953,7 @@ fn resolve_sel(s: &mut Session, accept: bool) -> CmdResult {
     let (a, b) = if a == b {
         // The change at the caret: the run around it, else the paragraph mark right after it,
         // else the paragraph's formatting, else the table cell's.
-        let found = s.doc.para_at(&a).and_then(|p| {
-            let runs: Vec<_> = p.run_ranges().collect();
-            let i = runs
-                .iter()
-                .position(|(r, c)| r.start <= a.off && a.off <= r.end && (c.ins.is_some() || c.del.is_some() || c.fmt_change.is_some()))?;
-            let (mut start, mut end) = (runs[i].0.start, runs[i].0.end);
-            let key = (runs[i].1.ins, runs[i].1.del);
-            if key == (None, None) {
-                return Some(start..end);
-            }
-            // Comment anchors split a revision's text into several runs; the revision goes on past them.
-            let is_anchor =
-                |k: usize| matches!(p.object_at(runs[k].0.start), Some(InlineObject::CommentStart { .. } | InlineObject::CommentEnd { .. }));
-            let same = |k: usize| (runs[k].1.ins, runs[k].1.del) == key;
-            let mut k = i;
-            while k > 0 {
-                if same(k - 1) {
-                    k -= 1;
-                } else if is_anchor(k - 1) && k > 1 && same(k - 2) {
-                    k -= 2;
-                } else {
-                    break;
-                }
-                start = runs[k].0.start;
-            }
-            let mut k = i;
-            while k + 1 < runs.len() {
-                if same(k + 1) {
-                    k += 1;
-                } else if is_anchor(k + 1) && k + 2 < runs.len() && same(k + 2) {
-                    k += 2;
-                } else {
-                    break;
-                }
-                end = runs[k].0.end;
-            }
-            Some(start..end)
-        });
+        let found = s.doc.para_at(&a).and_then(|p| revision_span(p, a.off));
         let para_fmt = s.doc.para_at(&a).is_some_and(|p| p.props.fmt_change.is_some() || p.props.num_change.is_some());
         let mark_fmt = s.doc.para_at(&a).is_some_and(|p| a.off == p.len() && p.mark.fmt_change.is_some());
         match found {
@@ -641,7 +968,7 @@ fn resolve_sel(s: &mut Session, accept: bool) -> CmdResult {
             }
             None => {
                 if resolve_cell(s, a.story, &a.path, accept)? {
-                    return sel_result(s);
+                    return if next { select_next_unresolved(s) } else { sel_result(s) };
                 }
                 return nav_change(s, 1);
             }
@@ -650,7 +977,8 @@ fn resolve_sel(s: &mut Session, accept: bool) -> CmdResult {
         (a, b)
     };
     // Moves with an end in the range: their other ends go with them.
-    let moves = super::moves::names_in(s, &a, &b, caret_mark.as_ref());
+    let (moves, move_revisions) = crate::cmd::moves::selected_moves(s, &a, &b, caret_mark.as_ref());
+    let resolution = if accept { Resolution::AcceptSelection(&move_revisions) } else { Resolution::Reject };
     for path in s.doc.paths_between(&a, &b).into_iter().rev() {
         let len = s.doc.para(a.story, &path).map(|p| p.len()).unwrap_or(0);
         let from = if path == a.path { a.off } else { 0 };
@@ -658,15 +986,89 @@ fn resolve_sel(s: &mut Session, accept: bool) -> CmdResult {
         // A paragraph's mark is in the selection when the selection goes on past it.
         let mark = path != b.path || caret_mark.as_ref() == Some(&path);
         let props = (ranged && (path != b.path || to > from)) || caret_props.as_ref() == Some(&path);
-        resolve_para(s, a.story, &path, from, to, mark, props, accept)?;
+        let _ = resolve_para(s, a.story, &path, (from, to), (mark, props), resolution)?;
         if ranged {
             resolve_cell(s, a.story, &path, accept)?;
         }
     }
-    super::moves::resolve(s, &moves, accept)?;
+    crate::cmd::moves::resolve(s, &moves, accept)?;
     s.sel = Selection::caret(a);
     s.clamp_selection();
-    sel_result(s)
+    if next { select_next_unresolved(s) } else { sel_result(s) }
+}
+
+/// The span of the tracked change around `off` in `p`: its run, joined across the comment anchors
+/// that split one revision's text into several runs.
+fn revision_span(p: &Paragraph, off: usize) -> Option<std::ops::Range<usize>> {
+    let runs: Vec<_> = p.run_ranges().collect();
+    let i = runs.iter().position(|(r, c)| r.start <= off && off <= r.end && (c.ins.is_some() || c.del.is_some() || c.fmt_change.is_some()))?;
+    let (mut start, mut end) = (runs[i].0.start, runs[i].0.end);
+    let key = (runs[i].1.ins, runs[i].1.del);
+    if key == (None, None) {
+        return Some(start..end);
+    }
+    // Comment anchors split a revision's text into several runs; the revision goes on past them.
+    let is_anchor = |k: usize| matches!(p.object_at(runs[k].0.start), Some(InlineObject::CommentStart { .. } | InlineObject::CommentEnd { .. }));
+    let same = |k: usize| (runs[k].1.ins, runs[k].1.del) == key;
+    let mut k = i;
+    while k > 0 {
+        if same(k - 1) {
+            k -= 1;
+        } else if is_anchor(k - 1) && k > 1 && same(k - 2) {
+            k -= 2;
+        } else {
+            break;
+        }
+        start = runs[k].0.start;
+    }
+    let mut k = i;
+    while k + 1 < runs.len() {
+        if same(k + 1) {
+            k += 1;
+        } else if is_anchor(k + 1) && k + 2 < runs.len() && same(k + 2) {
+            k += 2;
+        } else {
+            break;
+        }
+        end = runs[k].0.end;
+    }
+    Some(start..end)
+}
+
+/// Accept or reject the one table, row or cell change `scope` of the table cell `path` is in.
+/// Returns whether it was still there.
+fn resolve_scope(s: &mut Session, story: StoryRef, path: &doc4me_doc::Path, scope: Scope, accept: bool) -> Result<bool, CmdError> {
+    let Some((tp, r, c)) = path.cell() else { return Ok(false) };
+    let Some(t) = s.doc.table(story, &tp) else { return Ok(false) };
+    let cell = t.rows.get(r).and_then(|x| x.cells.get(c));
+    let there = match scope {
+        Scope::Table => t.props.fmt_change.is_some(),
+        Scope::Row => t.rows.get(r).is_some_and(|x| x.props.fmt_change.is_some()),
+        Scope::Cell => cell.is_some_and(|x| x.props.fmt_change.is_some()),
+    };
+    if !there {
+        return Ok(false);
+    }
+    let t = s.doc.table_mut(story, &tp)?;
+    match scope {
+        Scope::Table => fmt_revisions::resolve_table(t, accept),
+        Scope::Row => {
+            if let Some(row) = t.rows.get_mut(r) {
+                fmt_revisions::resolve_row(row, accept);
+            }
+        }
+        Scope::Cell => {
+            if let Some(cell) = t.rows.get_mut(r).and_then(|x| x.cells.get_mut(c)) {
+                fmt_revisions::resolve_cell(cell, accept);
+            }
+        }
+    }
+    Ok(true)
+}
+
+/// The navigated table, row or cell change, when the selection is still the one navigation made.
+fn navigated_target(s: &Session) -> Option<ReviewTarget> {
+    s.review_target.clone().filter(|t| t.document == s.document_id() && t.sel == s.sel)
 }
 
 fn changes(s: &Session) -> Vec<Change> {
@@ -675,19 +1077,25 @@ fn changes(s: &Session) -> Vec<Change> {
     for path in s.doc.para_paths(StoryRef::Body) {
         let Some(p) = s.doc.para(StoryRef::Body, &path) else { continue };
         // A table's, row's and cell's changes sit at the start of the cell's first paragraph.
-        if path.last() == 0
-            && let Some((tp, r, c)) = path.cell()
+        // At the cell's first paragraph of its own: after a nested table that starts the cell, say.
+        if let Some((tp, r, c)) = path.cell()
             && let Some(t) = s.doc.table(StoryRef::Body, &tp)
+            && let Some(cell) = t.rows.get(r).and_then(|x| x.cells.get(c))
+            && cell.blocks.iter().position(|b| b.as_para().is_some()) == Some(path.last())
         {
             let row = t.rows.get(r);
-            let cell = row.and_then(|x| x.cells.get(c));
+            let cell = Some(cell);
             let found = [
-                (r == 0 && c == 0).then(|| t.props.fmt_change.as_ref().map(|ch| (ch.rev, fmt_revisions::table_diff(&t.props)))).flatten(),
-                (c == 0).then(|| row.and_then(|x| x.props.fmt_change.as_ref().map(|ch| (ch.rev, fmt_revisions::row_diff(&x.props))))).flatten(),
-                cell.and_then(|x| x.props.fmt_change.as_ref().map(|ch| (ch.rev, fmt_revisions::cell_diff(&x.props)))),
+                (r == 0 && c == 0)
+                    .then(|| t.props.fmt_change.as_ref().map(|ch| (Scope::Table, ch.rev, fmt_revisions::table_diff(&t.props))))
+                    .flatten(),
+                (c == 0)
+                    .then(|| row.and_then(|x| x.props.fmt_change.as_ref().map(|ch| (Scope::Row, ch.rev, fmt_revisions::row_diff(&x.props)))))
+                    .flatten(),
+                cell.and_then(|x| x.props.fmt_change.as_ref().map(|ch| (Scope::Cell, ch.rev, fmt_revisions::cell_diff(&x.props)))),
             ];
-            for (rev, props) in found.into_iter().flatten() {
-                out.push(Change::format(mk(&path, 0), mk(&path, 0), rev, props));
+            for (scope, rev, props) in found.into_iter().flatten() {
+                out.push(Change { scope: Some(scope), ..Change::format(mk(&path, 0), mk(&path, 0), rev, props) });
             }
         }
         if let Some(ch) = &p.props.fmt_change {
@@ -696,13 +1104,14 @@ fn changes(s: &Session) -> Vec<Change> {
         for (r, c) in p.run_ranges() {
             let kind = run_kind(&s.doc, c.ins, c.del);
             if !kind.is_empty() {
-                out.push(Change { a: mk(&path, r.start), b: mk(&path, r.end), kind, rev: c.ins.or(c.del), props: Vec::new() });
+                out.push(Change { a: mk(&path, r.start), b: mk(&path, r.end), kind, rev: c.ins.or(c.del), props: Vec::new(), scope: None });
             }
             let Some(ch) = &c.fmt_change else { continue };
             let props = fmt_revisions::char_diff(c);
             // Neighbouring runs changed the same way by the same revision are one change.
-            if let Some(last) =
-                out.last_mut().filter(|l| l.kind == "format" && l.rev == Some(ch.rev) && l.b == mk(&path, r.start) && l.props == props)
+            if let Some(last) = out
+                .last_mut()
+                .filter(|l| l.kind == "format" && l.scope.is_none() && l.rev == Some(ch.rev) && l.b == mk(&path, r.start) && l.props == props)
             {
                 last.b = mk(&path, r.end);
             } else {
@@ -844,15 +1253,41 @@ pub fn has_deletions(doc: &doc4me_doc::Document) -> bool {
 fn nav_change(s: &mut Session, dir: i32) -> CmdResult {
     let list = changes(s);
     let caret = s.sel.ordered();
-    let t = if dir > 0 {
-        list.iter().find(|c| c.a >= caret.1 && (c.a > caret.0 || c.b > caret.1)).or(list.first())
-    } else {
-        list.iter().rev().find(|c| c.b <= caret.0 && (c.b < caret.1 || c.a < caret.0)).or(list.last())
+    // From a navigated table change, the one next to it in the list (they share their anchor).
+    let at = navigated_target(s).and_then(|t| list.iter().position(|c| is_target(c, &t)));
+    let t = match at {
+        Some(i) if dir > 0 && i + 1 < list.len() => list.get(i + 1),
+        Some(i) if dir < 0 && i > 0 => list.get(i - 1),
+        _ if dir > 0 => list.iter().find(|c| c.a >= caret.1 && (c.a > caret.0 || c.b > caret.1)).or(list.first()),
+        _ => list.iter().rev().find(|c| c.b <= caret.0 && (c.b < caret.1 || c.a < caret.0)).or(list.last()),
     };
     if let Some(c) = t {
-        s.sel = Selection { anchor: c.a.clone(), focus: c.b.clone() };
+        select_change(s, c);
     }
     sel_result(s)
+}
+
+/// After a change at the caret is resolved: select the first change from the caret on, including
+/// one that starts and ends there (an empty paragraph's, a paragraph mark's or a table's
+/// formatting), else the first change in the document.
+fn select_next_unresolved(s: &mut Session) -> CmdResult {
+    let list = changes(s);
+    let caret = s.sel.ordered().0;
+    if let Some(c) = list.iter().find(|c| c.a >= caret).or(list.first()) {
+        select_change(s, c);
+    }
+    sel_result(s)
+}
+
+/// Select change `c` and remember which table, row or cell change it is, if it is one.
+fn select_change(s: &mut Session, c: &Change) {
+    s.sel = Selection { anchor: c.a.clone(), focus: c.b.clone() };
+    s.review_target = c.rev.zip(c.scope).map(|(rev, scope)| ReviewTarget { document: s.document_id(), sel: s.sel.clone(), rev, scope });
+}
+
+/// Whether `c` is the change target `t` names.
+fn is_target(c: &Change, t: &ReviewTarget) -> bool {
+    c.rev == Some(t.rev) && c.scope == Some(t.scope) && c.a == t.sel.anchor
 }
 
 fn list_changes(s: &mut Session, _: &Value) -> CmdResult {
@@ -887,12 +1322,9 @@ fn word_count(s: &mut Session, v: &Value) -> CmdResult {
     }
     let stories = if s.prefs.count_notes { s.doc.counted_stories() } else { vec![StoryRef::Body] };
     // A selected picture, shape or text box isn't a text selection: count the document.
-    let text = if s.sel.is_collapsed() || super::objects::object_selection(s).is_some() {
-        stories.iter().map(|st| s.doc.plain_text(*st)).collect::<Vec<_>>().join("\n")
-    } else {
-        s.selected_text()
-    };
-    let words = doc4me_doc::count_words(&text);
+    let whole = s.sel.is_collapsed() || super::objects::object_selection(s).is_some();
+    let text = if whole { stories.iter().map(|st| s.doc.plain_text(*st)).collect::<Vec<_>>().join("\n") } else { s.selected_text() };
+    let words = if whole { stories.iter().map(|st| s.doc.story_word_count(*st)).sum() } else { doc4me_doc::count_words(&text) };
     let chars = text.chars().filter(|c| *c != '\n').count();
     let chars_no_spaces = text.chars().filter(|c| !c.is_whitespace()).count();
     let paragraphs = text.split('\n').filter(|l| !l.trim().is_empty()).count();
@@ -933,6 +1365,20 @@ fn para_issues(s: &Session, story: StoryRef, path: &doc4me_doc::Path) -> Vec<(Po
 /// The issue under a position.
 fn issue_at(s: &Session, at: &Pos) -> Option<(Pos, Pos, doc4me_proof::Issue)> {
     para_issues(s, at.story, &at.path).into_iter().find(|(a, b, _)| a.off <= at.off && at.off <= b.off)
+}
+
+/// The issue proofing acts on: the one the selection covers exactly (F7 selects it), which can
+/// lie inside another ("sentense sentense": each word's spelling, and the repeated word), else the
+/// one at the caret.
+fn issue_here(s: &Session) -> Option<(Pos, Pos, doc4me_proof::Issue)> {
+    let (a, b) = s.sel.ordered();
+    if a != b
+        && a.path == b.path
+        && let Some(found) = para_issues(s, a.story, &a.path).into_iter().find(|(x, y, _)| *x == a && *y == b)
+    {
+        return Some(found);
+    }
+    issue_at(s, &s.sel.focus)
 }
 
 fn issue_json(s: &Session, a: &Pos, b: &Pos, i: &doc4me_proof::Issue) -> Value {
@@ -984,11 +1430,28 @@ fn all_issues(s: &mut Session, _: &Value) -> CmdResult {
 }
 
 fn suggestions(s: &mut Session, v: &Value) -> CmdResult {
-    let at = v.get("pos").and_then(super::parse_pos).unwrap_or_else(|| s.sel.focus.clone());
-    match issue_at(s, &at) {
+    let found = match v.get("pos").and_then(super::parse_pos) {
+        Some(at) => issue_at(s, &at),
+        None => issue_here(s),
+    };
+    match found {
         Some((a, b, i)) => Ok(issue_json(s, &a, &b, &i)),
         None => Ok(Value::Null),
     }
+}
+
+/// The word at the caret that the thesaurus looks up and a chosen synonym replaces: the word unit
+/// without the spaces after it or the quotes around it, so `‘good’` is `good`, and its quotes stay
+/// when it is replaced; an apostrophe inside a word (`don’t`) is kept.
+pub fn thesaurus_word(s: &Session) -> Option<(Pos, Pos)> {
+    let f = &s.sel.focus;
+    let p = s.doc.para_at(f)?;
+    let (a, b) = p.word_at(f.off);
+    let w = p.text.get(a..b)?;
+    let edge = |c: char| c.is_whitespace() || matches!(c, '’' | '‘' | '\'');
+    let start = a + (w.len() - w.trim_start_matches(edge).len());
+    let end = (a + w.trim_end_matches(edge).len()).max(start);
+    Some((Pos { off: start, ..f.clone() }, Pos { off: end, ..f.clone() }))
 }
 
 /// A tiny built-in thesaurus of common words (our own list).
@@ -1027,10 +1490,8 @@ fn thesaurus(s: &mut Session, v: &Value) -> CmdResult {
     let word = match p::str(v, "word") {
         Some(w) => w.to_lowercase(),
         None => {
-            let f = s.sel.focus.clone();
-            let p = s.doc.para_at(&f).ok_or_else(|| CmdError::Failed("no word".into()))?;
-            let (a, b) = p.word_at(f.off);
-            p.text.get(a..b).unwrap_or("").trim().to_lowercase()
+            let (a, b) = thesaurus_word(s).ok_or_else(|| CmdError::Failed("no word".into()))?;
+            s.doc.para_at(&a).and_then(|p| p.text.get(a.off..b.off)).unwrap_or("").to_lowercase()
         }
     };
     let syn = T.iter().find(|(w, _)| *w == word).map(|(_, l)| l.to_vec()).unwrap_or_default();

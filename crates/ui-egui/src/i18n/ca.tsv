@@ -68,6 +68,12 @@
 	A table's rows keep the same columns here.	Aquí les files d'una taula mantenen les mateixes columnes.
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	Text Markdown
+	Markdown Source Text	Text Markdown
+	Markdown Source takes up to 2 MB of text	El text Markdown admet fins a 2 MB
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	S'ha desat. Pels canvis en la vista amb format s'ha tornat a escriure el Markdown, de manera que no se n'ha conservat la disposició.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Aquest document té contingut que Markdown no pot desar. Si canvieu el text aquí, s'elimina; desfer una vegada després el recupera.
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	AaBbCcDd
 	AaBbYyZz	AaBbYyZz

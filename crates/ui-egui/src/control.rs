@@ -186,7 +186,7 @@ pub fn handle(app: &mut WordApp, ctx: &egui::Context, req: &ControlRequest) -> O
             let mut commands: Vec<Value> = reg
                 .all()
                     .iter()
-                    .map(|c| json!({"id": c.id, "label": c.label, "location": c.location, "shortcut": c.shortcut, "params": c.params, "enabled": (c.enabled)(&app.session).is_none()}))
+                    .map(|c| json!({"id": c.id, "label": c.label, "location": c.location, "shortcut": c.shortcut, "params": c.params, "enabled": app.session.why_disabled(c.id).is_none()}))
                     .collect();
             commands.extend(crate::printing::commands(app));
             commands.extend(crate::ui_commands::commands(app));
@@ -388,7 +388,7 @@ fn render_png(app: &WordApp, page: u64, scale: f32) -> Result<Value, String> {
     let page = usize::try_from(page.max(1)).unwrap_or(usize::MAX).saturating_sub(1);
     let l = app.session.export_layout();
     let pg = l.pages.get(page).ok_or_else(|| format!("no page {}", page + 1))?;
-    let img = doc4me_render::render_page(&app.session.doc, pg, scale.clamp(0.1, 8.0), &Default::default());
+    let img = doc4me_render::render_page(&app.session.doc, pg, scale.clamp(0.1, 8.0), &crate::print_page::preview_options(app));
     let png = img.to_png();
     Ok(json!({"png": doc4me_engine::cmd::insert::base64_encode(&png), "width": img.width, "height": img.height, "pages": l.pages.len()}))
 }

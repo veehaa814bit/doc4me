@@ -14,6 +14,7 @@ pub mod html;
 pub mod latex;
 pub mod markdown;
 pub mod mathml;
+pub mod mht;
 pub mod model;
 pub mod odt;
 mod odt_crypt;
@@ -38,6 +39,7 @@ pub fn import(ext: &str, bytes: &[u8]) -> Option<Result<Document, String>> {
         "txt" | "text" => Ok(txt::import(bytes)),
         "md" | "markdown" => Ok(markdown::import(&txt::decode(bytes))),
         "html" | "htm" | "xhtml" => Ok(html::import(&html::decode(bytes))),
+        "mht" | "mhtml" => Ok(mht::import_on(bytes, &doc4me_doc::section::SectionProps::default())),
         "rtf" => rtf::import(bytes),
         "odt" | "ott" => odt::import(bytes),
         "fodt" => odt::import_flat(bytes),
@@ -58,6 +60,7 @@ pub fn import_on(ext: &str, bytes: &[u8], page: &doc4me_doc::section::SectionPro
         "txt" | "text" => Ok(txt::import_on(bytes, page)),
         "md" | "markdown" => Ok(markdown::import_on(&txt::decode(bytes), page)),
         "html" | "htm" | "xhtml" => Ok(html::import_on(&html::decode(bytes), &|_| None, page)),
+        "mht" | "mhtml" => Ok(mht::import_on(bytes, page)),
         _ => return import(&ext, bytes),
     };
     Some(r.map(|mut d| {

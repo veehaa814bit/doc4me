@@ -65,6 +65,12 @@
 	A table's rows keep the same columns here.	Riadky tabuľky tu zachovávajú rovnaké stĺpce.
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	Text Markdown
+	Markdown Source Text	Text Markdown
+	Markdown Source takes up to 2 MB of text	Text Markdown môže mať najviac 2 MB
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Uložené. Pre úpravy vo formátovanom zobrazení bol Markdown zapísaný znova, takže jeho vlastné rozloženie sa nezachovalo.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Tento dokument má obsah, ktorý Markdown nedokáže uchovať. Zmena textu tu ho odstráni; jedno vrátenie späť ho potom obnoví.
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	AaBbCcDd
 	AaBbYyZz	AaBbYyZz

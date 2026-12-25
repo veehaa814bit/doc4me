@@ -984,3 +984,52 @@ fn html_block_backgrounds_stay_on_their_own_paragraphs() {
     let table = doc.body.iter().find_map(|b| b.as_table()).unwrap();
     assert_eq!(table.rows[0].cells[0].props.shading, grey);
 }
+
+/// A page saved in a legacy encoding opens with the one its `meta` names.
+#[test]
+fn html_uses_the_charset_the_page_declares() {
+    let thai = b"<html><head><meta http-equiv=\"Content-Type\" content=\"text/html; charset=windows-874\"></head><p>\xCA\xC7\xD1\xCA\xB4\xD5</p>";
+    assert!(crate::html::decode(thai).contains("สวัสดี"));
+    let utf8 = "<meta charset='tis-620'><p>สวัสดี</p>";
+    assert!(crate::html::decode(utf8.as_bytes()).contains("สวัสดี"), "text that is UTF-8 stays UTF-8");
+    assert!(crate::html::decode(b"<meta charset=nonsense><p>caf\xE9</p>").contains("caf"));
+}
+
+/// Bytes of an RTF file read in the encoding of the font they are in, else in the file's code page.
+#[test]
+fn rtf_reads_text_in_its_fonts_encoding() {
+    let text = |rtf: &[u8]| crate::rtf::import(rtf).unwrap().plain_text(doc4me_doc::StoryRef::Body);
+    // Thai: by the font (Word), by the code page (WordPad), as raw bytes, and beside Western text.
+    assert_eq!(
+        text(b"{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\fcharset0 Arial;}{\\f1\\fcharset222 Cordia New;}}\\f1 \\'ca\\'c7\\'d1\\'ca\\'b4\\'d5\\f0  caf\\'e9}"),
+        "สวัสดี café"
+    );
+    assert_eq!(text(b"{\\rtf1\\ansi\\ansicpg874{\\fonttbl{\\f0 Tahoma;}}\\f0 \\'ca\\'c7 \xD1\xCA}"), "สว ัส");
+    // Characters of two bytes, the second as it is or escaped, and one cut short.
+    assert_eq!(text(b"{\\rtf1\\ansi\\ansicpg932 \\'83A\\'83\\'41\\'83\\b x}"), "アアx");
+    // The text after `\\u` for programs without Unicode is still skipped.
+    assert_eq!(text(b"{\\rtf1\\ansi\\ansicpg874\\uc1 \\u3626\\'ca\\u3623\\'c7}"), "สว");
+    // `\\plain` goes back to the default font.
+    assert_eq!(text(b"{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\fcharset0 Arial;}{\\f1\\fcharset222 X;}}{\\f1 \\'a1\\plain \\'e9}\\'e9}"), "กéé");
+}
+
+/// Tracked insertions and deletions in an RTF file stay tracked, with who made them and when.
+#[test]
+fn rtf_keeps_tracked_changes() {
+    use doc4me_doc::RevisionKind::{Delete, Insert};
+    let doc = crate::rtf::import(
+        b"{\\rtf1\\ansi\\ansicpg1252{\\*\\revtbl {Unknown;}{Alice;}{Zo\\'eb;}}kept {\\revised\\revauth1\\revdttm118006686 new }{\\deleted\\revauthdel2\\revdttmdel0 gone} {\\revised\\revauth1\\revdttm118006686 too}}",
+    )
+    .unwrap();
+    let p = doc.body[0].as_para().unwrap();
+    assert_eq!(p.text, "kept new gone too");
+    let at = |needle: &str| {
+        let c = p.props_at(p.text.find(needle).unwrap() + 1);
+        (c.ins, c.del)
+    };
+    assert_eq!((at("kept"), at("new"), at("gone"), at("too")), ((None, None), (Some(0), None), (None, Some(1)), (Some(0), None)));
+    let who: Vec<_> = doc.revisions.iter().map(|r| (r.kind, r.author.as_str())).collect();
+    assert_eq!(who, [(Insert, "Alice"), (Delete, "Zoë")]);
+    assert_eq!(doc.revisions[0].date, "2012-08-20T14:30:00Z");
+    assert_eq!(doc.revisions[1].date, "", "no date given");
+}

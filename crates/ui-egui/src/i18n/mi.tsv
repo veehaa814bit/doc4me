@@ -67,6 +67,12 @@
 	A table's rows keep the same columns here.	He ōrite tonu ngā tīwae o ngā rārangi o te ripanga i konei.
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	Kuputuhi Markdown
+	Markdown Source Text	Kuputuhi Markdown
+	Markdown Source takes up to 2 MB of text	Ka taea te kuputuhi Markdown te eke ki te 2 MB
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Kua tiakina. Nā ngā whakatikanga i te tirohanga whakahōputu i tuhia anō ai te Markdown, nō reira kāore i pupuritia tōna ake tahora.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	He ihirangi kei tēnei tuhinga kāore e taea e Markdown te pupuri. Mā te huri i te kuputuhi i konei ka tangohia; mā te wete kotahi i muri mai ka hoki mai.
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	AaBbCcDd
 	AaBbYyZz	AaBbYyZz

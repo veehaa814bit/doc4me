@@ -1082,3 +1082,27 @@ fn splitting_a_cell_over_unequal_grid_columns_makes_equal_formatted_cells() {
     assert_eq!(cell_text(table(&s), 1, 0), "r1c1");
     assert!((laid_cell(&mut s, 1, 0).x - x).abs() < 0.01);
 }
+
+#[test]
+fn a_selection_that_reaches_into_a_table_takes_whole_rows() {
+    let mut s = fixture(3, 2);
+    let start = Pos::body(0, 0);
+    let extend_to = |s: &mut Session, pos: &Pos| run(s, "caret.set", json!({"pos": pos, "extend": true}));
+    run(&mut s, "caret.set", json!({"pos": start}));
+    extend_to(&mut s, &at(1, 0));
+    // The drawn ends stay where the pointer went; the selection covers rows 0 and 1.
+    let (a, b) = s.sel.ordered();
+    assert_eq!(a, start);
+    assert_eq!(b.path.cell().map(|(_, r, c)| (r, c)), Some((1, 1)));
+    // Back out of the table: the text selection again, from the same place.
+    extend_to(&mut s, &Pos::body(0, 1));
+    assert_eq!(s.sel.ordered(), (start, Pos::body(0, 1)));
+
+    // From one cell into another: the block between them.
+    focus(&mut s, 0, 0);
+    extend_to(&mut s, &at(1, 1));
+    let cells = s.selected_table_cells().map(|c| c.cells.len());
+    assert_eq!(cells, Some(4));
+    // Nothing but the selection changed.
+    assert_eq!(s.undo_labels(), Vec::<String>::new());
+}

@@ -189,6 +189,12 @@
 	Delete Style	Удалить стиль
 	Delete Table	Удалить таблицу
 	Design	Дизайн
+	Markdown	Markdown
+	Markdown Source	Текст Markdown
+	Markdown Source Text	Текст Markdown
+	Markdown Source takes up to 2 MB of text	Текст Markdown может занимать до 2 МБ
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Сохранено. Из-за правок в режиме с форматированием файл Markdown записан заново, поэтому его собственная разметка не сохранилась.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	В документе есть содержимое, которое Markdown не может сохранить. Если изменить текст здесь, оно будет удалено; одна отмена после этого вернёт его.
 	development build	сборка для разработки
 	Diagonal	Диагональ
 	Diamond	Ромб

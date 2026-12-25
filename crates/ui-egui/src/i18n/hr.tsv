@@ -65,6 +65,12 @@
 	A table's rows keep the same columns here.	Retci tablice ovdje zadržavaju iste stupce.
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	Tekst Markdown
+	Markdown Source Text	Tekst Markdown
+	Markdown Source takes up to 2 MB of text	Markdown tekst može imati do 2 MB
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Spremljeno. Zbog izmjena u oblikovanom prikazu Markdown je ponovno zapisan, pa njegov vlastiti raspored nije zadržan.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Ovaj dokument ima sadržaj koji Markdown ne može spremiti. Promjena teksta ovdje ga uklanja; jedno poništavanje nakon toga ga vraća.
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	AaBbCcDd
 	AaBbYyZz	AaBbYyZz

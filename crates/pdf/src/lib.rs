@@ -33,10 +33,10 @@ use doc4me_doc::para::{InlineObject, ShapeKind};
 use doc4me_doc::{Document, Path as DocPath, Rgb, StoryRef};
 use doc4me_fonts::FaceRef;
 use doc4me_geom::Rect;
-use doc4me_layout::display::{DisplayOptions, Draw, Stroke as LineStyle, page_display};
+use doc4me_layout::display::{DisplayOptions, Draw, MarkupOptions, Stroke as LineStyle, page_display};
 use doc4me_layout::paint::Paint;
 use doc4me_layout::wordart::ArtPaint;
-use doc4me_layout::{DocLayout, LayoutCache, LayoutOptions, Page, Placed, layout};
+use doc4me_layout::{DocLayout, LayoutCache, LayoutOptions, NumeralMode, Page, Placed, layout};
 use doc4me_metafile::{Picture, PlacedItem};
 use imposition::Imposition;
 use krilla::action::{Action, LinkAction};
@@ -109,9 +109,24 @@ pub struct PdfOptions {
     pub sheet_copies: u32,
     /// With several copies: whole sets one after another (true) or each sheet repeated.
     pub sheet_collate: bool,
+    /// With `include_markup`: how tracked changes are marked and coloured (Track Changes Options).
+    pub revisions: MarkupOptions,
+    /// How digits are drawn (File › Options › Numeral), resolved for this computer.
+    pub numeral: NumeralMode,
 }
 
 impl PdfOptions {
+    /// How the document is laid out for these options.
+    fn layout_options(&self) -> LayoutOptions {
+        LayoutOptions {
+            hide_deleted: !self.include_markup,
+            hide_marked: self.revisions.hidden_deletions(),
+            comment_balloons: self.comments,
+            numeral: self.numeral,
+            ..Default::default()
+        }
+    }
+
     /// Are sheets planned (imposed or scaled to paper) rather than one PDF page per layout page?
     fn physical(&self) -> bool {
         self.imposition != Imposition::Single || self.paper.is_some()
@@ -134,6 +149,8 @@ impl Default for PdfOptions {
             paper: None,
             sheet_copies: 1,
             sheet_collate: true,
+            revisions: MarkupOptions::default(),
+            numeral: NumeralMode::default(),
         }
     }
 }
@@ -148,7 +165,7 @@ pub fn export(doc: &Document, opts: &PdfOptions) -> Result<Vec<u8>, PdfError> {
 
 /// Prepare the same document and layout used by PDF export, including refreshed page references.
 pub fn prepare_export(doc: &Document, opts: &PdfOptions) -> (Document, DocLayout) {
-    let lo = LayoutOptions { hide_deleted: !opts.include_markup, comment_balloons: opts.comments, ..Default::default() };
+    let lo = opts.layout_options();
     let mut cache = LayoutCache::new();
     let mut lay = layout(doc, &mut cache, &lo);
     let mut output = doc.clone();
@@ -219,7 +236,7 @@ pub fn export_layout(doc: &Document, lay: &DocLayout, opts: &PdfOptions) -> Resu
     let imposed_layout;
     let lay = if doc.settings.book_fold && opts.booklet && !opts.physical() && lay.pages.iter().any(|page| page.markup > 0.0) {
         let mut cache = LayoutCache::new();
-        imposed_layout = layout(doc, &mut cache, &LayoutOptions { hide_deleted: !opts.include_markup, ..Default::default() });
+        imposed_layout = layout(doc, &mut cache, &LayoutOptions { comment_balloons: false, ..opts.layout_options() });
         &imposed_layout
     } else {
         lay
@@ -997,6 +1014,7 @@ impl Exporter<'_> {
             dim_header: false,
             dim_body: false,
             markup: self.opts.include_markup,
+            revisions: self.opts.revisions.clone(),
             placeholders: false,
             ..Default::default()
         };

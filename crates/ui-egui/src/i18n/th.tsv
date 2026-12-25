@@ -27,6 +27,12 @@
 	(normal text)	(ข้อความปกติ)
 	(not matched)	(ไม่ได้จับคู่)
 	(picture or object)	(รูปภาพหรือวัตถุ)
+	Markdown	Markdown
+	Markdown Source	ข้อความต้นฉบับ Markdown
+	Markdown Source Text	ข้อความต้นฉบับ Markdown
+	Markdown Source takes up to 2 MB of text	ข้อความต้นฉบับ Markdown รองรับข้อความได้ไม่เกิน 2 MB
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	บันทึกแล้ว เนื่องจากแก้ในมุมมองที่จัดรูปแบบ ไฟล์ Markdown จึงถูกเขียนใหม่ และไม่ได้คงการจัดวางเดิมไว้
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	เอกสารนี้มีเนื้อหาที่ Markdown เก็บไม่ได้ ถ้าแก้ข้อความที่นี่เนื้อหานั้นจะหายไป เลิกทำหนึ่งครั้งหลังออกจากมุมมองนี้จะได้กลับมา
 	{w} × {h} in	{w} × {h} นิ้ว
 	{w} × {h} mm	{w} × {h} มม.
 	0 or More Characters	อักขระตั้งแต่ 0 ตัวขึ้นไป

@@ -53,6 +53,12 @@
 	A table's rows keep the same columns here.	Methaladi ya tafola e boloka dikholomo tše di swanago mo.
 	A xor B	A xor B. A xor B
 	A, B, C, …	A, B, C, … .…
+	Markdown	Markdown
+	Markdown Source	Sengwalwa Markdown
+	Markdown Source Text	Sengwalwa Markdown
+	Markdown Source takes up to 2 MB of text	Sengwalwa sa Markdown se ka ba go fihla go 2 MB
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	E bolokilwe. Ka baka la diphetogo ponong ye e fomatilwego, Markdown e ngwadilwe lefsa, ka fao peakanyo ya yona ga se ya bolokwa.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Tokomane ye e na le diteng tšeo Markdown e sa kgonego go di boloka. Go fetola sengwalwa mo go a di tloša; go dirolla gatee ka morago go a di bušetša.
 	a, b, c, …	a, b, c, … .…
 	AaBbCcDd	AaBbCCDd
 	AaBbYyZz	AaBbYyZz ya go swana le yona

@@ -191,6 +191,12 @@
 	Delete Style	Stílus törlése
 	Delete Table	Táblázat törlése
 	Design	Tervezés
+	Markdown	Markdown
+	Markdown Source	Markdown-szöveg
+	Markdown Source Text	Markdown-szöveg
+	Markdown Source takes up to 2 MB of text	A Markdown-szöveg legfeljebb 2 MB lehet
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Mentve. A formázott nézetben végzett módosítások miatt a Markdown újraíródott, ezért a saját elrendezése nem maradt meg.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	A dokumentumban olyan tartalom van, amelyet a Markdown nem tud tárolni. Ha itt módosítja a szöveget, az elvész; utána egyetlen visszavonás visszahozza.
 	development build	fejlesztői kiadás
 	Diagonal	Átlós
 	Diamond	Rombusz

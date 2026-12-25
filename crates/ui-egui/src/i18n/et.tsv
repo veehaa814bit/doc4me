@@ -206,6 +206,11 @@
 	Distribute Columns	Jaota veerud ühtlaselt
 	Distribute Rows	Jaota read ühtlaselt
 	Distributed	Hajutatud
+	Markdown	Markdown
+	Markdown Source	Markdown-tekst
+	Markdown Source Text	Markdown-tekst
+	Markdown Source takes up to 2 MB of text	Markdown-tekst võib olla kuni 2 MB
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Salvestatud. Vormindatud vaates tehtud muudatuste tõttu kirjutati Markdown uuesti, seega selle oma paigutus ei säilinud.
 	Thai	Tai
 	Thai Distributed	Tai hajutatud
 	Do Not Show in TOC	Ära kuva sisukorras
@@ -802,6 +807,7 @@
 	Thesaurus	Sünonüümisõnastik
 	These marks show even when Show/Hide ¶ is off.	Need märgid on nähtavad ka siis, kui Kuva/peida ¶ on välja lülitatud.
 	Thick	Paks
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Selles dokumendis on sisu, mida Markdown ei suuda hoida. Teksti muutmine siin eemaldab selle; üks tagasivõtmine pärast seda toob selle tagasi.
 	Three	Kolm
 	Tight	Tihe
 	TOC Heading	Sisukorra pealkiri

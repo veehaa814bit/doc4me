@@ -649,8 +649,12 @@ fn page_setup_is_checked() {
     assert_eq!(sect(&s).page_w, 1584.0);
     s.run("layout.pageSetup", &with("marginTop", json!(-72.0))).unwrap();
     assert_eq!(sect(&s).margin_top, -72.0, "an exact margin stays");
-    s.run("layout.size", &json!({"width": 1.0, "height": 9000.0})).unwrap();
-    assert_eq!(sect(&s).page_w.min(sect(&s).page_h), 7.2);
+    // A page the margins leave no room on is refused, and nothing changes.
+    let before = sect(&s);
+    assert!(s.run("layout.size", &json!({"width": 1.0, "height": 9000.0})).is_err());
+    assert_eq!(sect(&s), before);
+    s.run("layout.size", &json!({"width": 400.0, "height": 9000.0})).unwrap();
+    assert_eq!((sect(&s).page_w, sect(&s).page_h), (400.0, 1584.0));
     assert!(s.run("layout.size", &json!({"width": -4.0, "height": 90.0})).is_err());
 }
 

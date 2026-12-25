@@ -53,6 +53,12 @@
 	A table's rows keep the same columns here.	Imirongo yumurongo ikomeza inkingi imwe hano.
 	A xor B	A xor B.
 	A, B, C, …	A, B, C,…
+	Markdown	Markdown
+	Markdown Source	Inyandiko Markdown
+	Markdown Source Text	Inyandiko Markdown
+	Markdown Source takes up to 2 MB of text	Inyandiko ya Markdown ishobora kugera kuri 2 MB
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Byabitswe. Kubera impinduka zakozwe mu buryo buteguye, Markdown yongeye kwandikwa, bityo imiterere yayo ntiyagumanywe.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Iyi nyandiko ifite ibirimo Markdown idashobora kubika. Guhindura inyandiko hano birabikuraho; gusubiza inyuma inshuro imwe nyuma yaho birabigarura.
 	a, b, c, …	a, b, c,…
 	AaBbCcDd	AaBbCcDd
 	AaBbYyZz	AaBbYyZz

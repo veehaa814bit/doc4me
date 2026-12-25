@@ -63,6 +63,12 @@
 	A table's rows keep the same columns here.	جدول کی قطاریں یہاں وہی کالم رکھتی ہیں۔
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	متن Markdown
+	Markdown Source Text	متن Markdown
+	Markdown Source takes up to 2 MB of text	Markdown متن زیادہ سے زیادہ 2 MB ہو سکتا ہے
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	محفوظ ہو گیا۔ فارمیٹ شدہ منظر میں ترمیم کی وجہ سے Markdown دوبارہ لکھا گیا، اس لیے اس کی اپنی ترتیب برقرار نہیں رہی۔
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	اس دستاویز میں ایسا مواد ہے جو Markdown نہیں رکھ سکتا۔ یہاں متن بدلنے سے وہ ہٹ جاتا ہے؛ بعد میں ایک بار کالعدم کرنے سے وہ واپس آ جاتا ہے۔
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	ابپت AaBb
 	AaBbYyZz	ابےی AaZz

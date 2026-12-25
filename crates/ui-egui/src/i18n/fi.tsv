@@ -65,6 +65,12 @@
 	A table's rows keep the same columns here.	Taulukon rivit säilyttävät tässä samat sarakkeet.
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	Markdown-teksti
+	Markdown Source Text	Markdown-teksti
+	Markdown Source takes up to 2 MB of text	Markdown-teksti voi olla enintään 2 Mt
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Tallennettu. Muotoillussa näkymässä tehtyjen muutosten vuoksi Markdown kirjoitettiin uudelleen, joten sen oma asettelu ei säilynyt.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Asiakirjassa on sisältöä, jota Markdown ei voi säilyttää. Tekstin muuttaminen tässä poistaa sen; yksi kumoaminen sen jälkeen palauttaa sen.
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	AaBbCcDd
 	AaBbYyZz	AaBbYyZz

@@ -1243,6 +1243,18 @@ impl Reader<'_> {
                 }
                 "m:mathPr" => s.math = Some(math::read_math_pr(k)),
                 "w:mirrorMargins" => s.mirror_margins = on_off(k),
+                "w:zoom" => {
+                    // ST_Zoom: the whole page, the page's width or its text's width.
+                    let fit = match k.attr("w:val") {
+                        Some("fullPage") => Some(doc4me_doc::ZoomFit::OnePage),
+                        Some("bestFit") => Some(doc4me_doc::ZoomFit::PageWidth),
+                        Some("textFit") => Some(doc4me_doc::ZoomFit::TextWidth),
+                        _ => None,
+                    };
+                    // A file may write the percentage with its sign ("120%").
+                    let percent = k.attr("w:percent").and_then(|p| p.trim().trim_end_matches('%').parse::<u32>().ok()).unwrap_or(100).clamp(10, 500);
+                    s.zoom = Some(doc4me_doc::Zoom { percent, fit }).filter(|z| z.percent != 100 || z.fit.is_some());
+                }
                 "w:removePersonalInformation" => s.remove_personal_info = on_off(k),
                 "w:removeDateAndTime" => s.remove_date_time = on_off(k),
                 "w:embedTrueTypeFonts" => s.embed_fonts = on_off(k),

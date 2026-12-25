@@ -355,7 +355,14 @@ type SourceRows = Result<(Vec<Vec<String>>, Value), Vec<String>>;
 
 fn read_source(v: &Value) -> Result<SourceRows, CmdError> {
     if let Some(c) = p::str(v, "csv") {
-        return Ok(Ok((parse_csv(c.strip_prefix('\u{feff}').unwrap_or(c)), Value::Null)));
+        let c = c.strip_prefix('\u{feff}').unwrap_or(c);
+        // Blank lines before the header row; a list without one keeps its blank records.
+        let blank = if p::bool(v, "headers") == Some(false) {
+            0
+        } else {
+            c.split_inclusive(['\n', '\r']).take_while(|line| line.trim().is_empty()).map(str::len).sum()
+        };
+        return Ok(Ok((parse_csv(c.get(blank..).unwrap_or_default()), Value::Null)));
     }
     let (bytes, ext) = if let Some(d) = p::str(v, "data") {
         let b = super::insert::base64_decode(d.trim()).ok_or_else(|| CmdError::Params("`data` isn't valid base64".into()))?;
@@ -650,7 +657,15 @@ fn query(s: &mut Session, v: &Value) -> CmdResult {
             return Err(CmdError::Params(format!("at most {MAX_RULES} filter rules")));
         }
         let f = field(p::str(r, "field").unwrap_or(""))?;
-        let op = p::str(r, "op").unwrap_or("eq");
+        let op = match p::str(r, "op").unwrap_or("eq") {
+            "=" | "==" => "eq",
+            "<>" | "!=" => "ne",
+            "<" => "lt",
+            ">" => "gt",
+            "<=" => "le",
+            ">=" => "ge",
+            op => op,
+        };
         if !["eq", "ne", "lt", "gt", "le", "ge", "blank", "notBlank", "contains", "notContains"].contains(&op) {
             return Err(CmdError::Params(format!("unknown comparison `{op}`")));
         }

@@ -63,6 +63,12 @@
 	A table's rows keep the same columns here.	Աղյուսակի տողերն այստեղ պահպանում են նույն սյունակները։
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	Markdown տեքստ
+	Markdown Source Text	Markdown տեքստ
+	Markdown Source takes up to 2 MB of text	Markdown տեքստը կարող է լինել մինչև 2 ՄԲ
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Պահվեց։ Ձևաչափված տեսքում կատարված խմբագրումների պատճառով Markdown-ը նորից գրվեց, ուստի նրա սեփական դասավորությունը չպահպանվեց։
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Այս փաստաթղթում կա բովանդակություն, որը Markdown-ը չի կարող պահել։ Տեքստն այստեղ փոխելը հեռացնում է այն, իսկ դրանից հետո մեկ հետարկումը վերադարձնում է։
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	ԱաԲբԳգԴդ
 	AaBbYyZz	ԱաԲբՓփՕօ

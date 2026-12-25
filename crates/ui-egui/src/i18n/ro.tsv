@@ -65,6 +65,12 @@
 	A table's rows keep the same columns here.	Rândurile unui tabel păstrează aici aceleași coloane.
 	A xor B	A xor B
 	A, B, C, …	A, B, C, …
+	Markdown	Markdown
+	Markdown Source	Text Markdown
+	Markdown Source Text	Text Markdown
+	Markdown Source takes up to 2 MB of text	Textul Markdown poate avea cel mult 2 MB
+	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Salvat. Din cauza editărilor în vizualizarea formatată, Markdown a fost scris din nou, așa că aranjarea lui nu s-a păstrat.
+	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Acest document are conținut pe care Markdown nu îl poate păstra. Modificarea textului aici îl elimină; o singură anulare după aceea îl aduce înapoi.
 	a, b, c, …	a, b, c, …
 	AaBbCcDd	AaBbCcDd
 	AaBbYyZz	AaBbYyZz

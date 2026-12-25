@@ -107,7 +107,7 @@ fn build_modified(s: &Session, v: &Value) -> Result<Style, CmdError> {
     let id = target(s, v)?;
     let rename = p::str(v, "name").map(str::trim).filter(|n| !n.is_empty()).map(str::to_string);
     if let Some(n) = &rename
-        && s.doc.styles.find(n).is_some_and(|x| x.id != id)
+        && s.doc.styles.name_taken(&id, n)
     {
         return Err(CmdError::Failed(format!("a style named `{n}` already exists")));
     }
@@ -279,8 +279,7 @@ fn edit(st: &mut Style, v: &Value) -> Result<(), CmdError> {
     if let Some(n) = v.get("bandSize") {
         parts.band_size = n.as_u64().map(|n| n.clamp(1, 1000) as u32);
     }
-    if let Some(pp) = v.get("para") {
-        let pp: ParaProps = serde_json::from_value(pp.clone()).map_err(|e| CmdError::Params(format!("para: {e}")))?;
+    if let Some(pp) = p::props::<ParaProps>(v, "para")? {
         st.para.overlay(&pp);
         st.para.style = None;
         st.para.numbering = None;
