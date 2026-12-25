@@ -799,7 +799,7 @@ fn copied_equations_ruby_fields_and_notes_keep_their_models_and_independent_stor
             lang: "ja-JP".into(),
             props: Default::default(),
         },
-        InlineObject::Field { instr: "DATE".into(), result: "saved date".into(), locked: true, code: false, form: None },
+        InlineObject::Field { instr: "DATE".into(), result: "saved date".into(), locked: true, dirty: false, code: false, form: None },
         InlineObject::NoteRef { kind: NoteKind::Footnote, id: foot, custom: String::new() },
         InlineObject::NoteRef { kind: NoteKind::Endnote, id: end, custom: String::new() },
     ] {

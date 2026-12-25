@@ -17,7 +17,7 @@ fn fields(doc: &Document, story: StoryRef, name: &str) -> usize {
 }
 
 fn field(instr: &str) -> InlineObject {
-    InlineObject::Field { instr: instr.into(), result: "1".into(), locked: false, code: false, form: None }
+    InlineObject::Field { instr: instr.into(), result: "1".into(), locked: false, dirty: false, code: false, form: None }
 }
 
 #[test]
@@ -94,7 +94,7 @@ fn existing_range_page_field_is_not_duplicated() {
     let id = s.run("insert.header", &json!({"text": "Keep header"})).unwrap()["story"].as_u64().unwrap() as u32;
     let story = StoryRef::Part(id);
     let para = s.doc.para_mut(story, &Path::top(0)).unwrap();
-    para.insert_object(para.len(), InlineObject::FieldStart { instr: "PAGE".into(), locked: true }, &CharProps::default()).unwrap();
+    para.insert_object(para.len(), InlineObject::FieldStart { instr: "PAGE".into(), locked: true, dirty: false }, &CharProps::default()).unwrap();
     para.insert_text(para.len(), "7", &CharProps::default()).unwrap();
     para.insert_object(para.len(), InlineObject::FieldEnd, &CharProps::default()).unwrap();
     let before = s.doc.clone();

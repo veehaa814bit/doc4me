@@ -202,8 +202,9 @@ fn part_bookmarks(doc: &doc4me_doc::Document) -> Vec<(String, Pos)> {
 fn apply_results(doc: &mut doc4me_doc::Document, results: Vec<FieldResult>) -> Result<(), CmdError> {
     for (story, path, k, r) in results {
         let para = doc.para_mut(story, &path)?;
-        if let Some(InlineObject::Field { result, .. }) = para.objects.get_mut(k) {
+        if let Some(InlineObject::Field { result, dirty, .. }) = para.objects.get_mut(k) {
             *result = r;
+            *dirty = false;
         }
         para.touch();
     }
@@ -530,9 +531,10 @@ pub fn update_fields_in(s: &mut Session, stories: &[StoryRef]) -> Result<(), Cmd
         }
         let para = s.doc.para_mut(story, &path)?;
         for (k, r) in updates {
-            if let Some(InlineObject::Field { result, .. }) = para.objects.get_mut(k) {
+            if let Some(InlineObject::Field { result, dirty, .. }) = para.objects.get_mut(k) {
                 // A computed result is no longer stale: Word's F9 clears `w:dirty` too.
                 *result = r;
+                *dirty = false;
             }
         }
         para.touch();
@@ -574,8 +576,9 @@ pub fn refresh_date_fields(doc: &mut doc4me_doc::Document) {
             }
             let Ok(para) = doc.para_mut(story, &path) else { continue };
             for (k, r) in updates {
-                if let Some(InlineObject::Field { result, .. }) = para.objects.get_mut(k) {
+                if let Some(InlineObject::Field { result, dirty, .. }) = para.objects.get_mut(k) {
                     *result = r;
+                    *dirty = false;
                 }
             }
             para.touch();

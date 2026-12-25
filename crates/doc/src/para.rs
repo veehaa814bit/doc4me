@@ -168,6 +168,44 @@ impl FloatAlign {
     }
 }
 
+/// What an anchored object's relative width or height is a share of (`relativeFrom` of
+/// `wp14:sizeRelH` and `wp14:sizeRelV`, [MS-ODRAWXML]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SizeFrom {
+    /// The page's text area (the page less its margins).
+    Margin,
+    Page,
+    LeftMargin,
+    RightMargin,
+    TopMargin,
+    BottomMargin,
+    InsideMargin,
+    OutsideMargin,
+}
+
+/// An anchored object's width or height as a share of the page or a margin (`wp14:sizeRelH` with
+/// `wp14:pctWidth`, `wp14:sizeRelV` with `wp14:pctHeight`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RelSize {
+    pub from: SizeFrom,
+    /// Thousandths of a percent: 100000 is the whole length. 0 leaves the object its own size, as
+    /// Word does.
+    pub pct: u32,
+}
+
+/// Longest side a share of the page or a margin gives an object, points: ten times the largest
+/// page Word makes (22 inches).
+pub const MAX_SHARE_LEN: f32 = 15_840.0;
+
+impl RelSize {
+    /// The length this share gives of `base` (points), `None` for a share of 0.
+    pub fn of(self, base: f32) -> Option<f32> {
+        (self.pct > 0 && base.is_finite()).then(|| (base.max(0.0) * self.pct as f32 / 100_000.0).min(MAX_SHARE_LEN))
+    }
+}
+
 /// Floating placement (ignored when `wrap` is `Inline`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default, rename_all = "camelCase")]
@@ -220,6 +258,13 @@ pub struct Float {
     /// Whether Word should lock the drawing against moving and resizing.
     #[serde(skip_serializing_if = "is_false")]
     pub locked: bool,
+    /// The width and the height as a share of the page or a margin (`wp14:sizeRelH`,
+    /// `wp14:sizeRelV`), which Word sizes a floating object by instead of its own size: a cover
+    /// page's sidebar is as tall as any page. See [`RelSize`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rel_w: Option<RelSize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rel_h: Option<RelSize>,
 }
 
 /// Longest alternative text kept (characters): hostile files and commands are capped.
@@ -366,6 +411,60 @@ pub fn ruby_raise(offset: f32, base_size: f32, size: f32) -> f32 {
     offset + 0.8 * base_size + 0.2 * size
 }
 
+/// Where a positional tab ([`InlineObject::PositionalTab`]) lands on its line, and how the text
+/// after it lines up there (ECMA-376 `ST_PTabAlignment`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum PTabAlign {
+    #[default]
+    Left,
+    Center,
+    Right,
+}
+
+impl PTabAlign {
+    pub const ALL: [PTabAlign; 3] = [PTabAlign::Left, PTabAlign::Center, PTabAlign::Right];
+
+    /// The OOXML name (`left`, `center`, `right`).
+    pub fn ooxml(self) -> &'static str {
+        match self {
+            PTabAlign::Left => "left",
+            PTabAlign::Center => "center",
+            PTabAlign::Right => "right",
+        }
+    }
+
+    pub fn from_ooxml(v: &str) -> Option<PTabAlign> {
+        PTabAlign::ALL.into_iter().find(|a| a.ooxml() == v)
+    }
+}
+
+/// What a positional tab's place is measured against (ECMA-376 `ST_PTabRelativeTo`): the text
+/// margins, or the paragraph's indents.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum PTabBase {
+    #[default]
+    Margin,
+    Indent,
+}
+
+impl PTabBase {
+    pub const ALL: [PTabBase; 2] = [PTabBase::Margin, PTabBase::Indent];
+
+    /// The OOXML name (`margin`, `indent`).
+    pub fn ooxml(self) -> &'static str {
+        match self {
+            PTabBase::Margin => "margin",
+            PTabBase::Indent => "indent",
+        }
+    }
+
+    pub fn from_ooxml(v: &str) -> Option<PTabBase> {
+        PTabBase::ALL.into_iter().find(|a| a.ooxml() == v)
+    }
+}
+
 /// An inline object anchored at a U+FFFC in the paragraph text.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
@@ -452,6 +551,11 @@ pub enum InlineObject {
         result: String,
         #[serde(default)]
         locked: bool,
+        /// `w:dirty` (ECMA-376 §17.16.5.35): the cached result is stale, as another program that
+        /// changed the document marked it for the next one to update. Kept for saving; an update
+        /// of the field clears it.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        dirty: bool,
         /// Shows its code (`{ PAGE }`) instead of its result, the other way round from the
         /// document-wide View › Field Codes setting (`fields.toggleCode`, Shift+F9). A view
         /// toggle: never written to files.
@@ -470,6 +574,9 @@ pub enum InlineObject {
         instr: String,
         #[serde(default)]
         locked: bool,
+        /// `w:dirty` on the begin marker, as [`InlineObject::Field::dirty`].
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        dirty: bool,
     },
     /// The end of the innermost open [`InlineObject::FieldStart`].
     FieldEnd,
@@ -545,6 +652,17 @@ pub enum InlineObject {
         #[serde(default, skip_serializing_if = "CharProps::is_empty")]
         props: Box<CharProps>,
     },
+    /// A positional tab (Word's alignment tab, `w:ptab`): it goes to the left edge, centre or
+    /// right edge of the margins or of the indents, whatever the paragraph's tab stops, and the
+    /// text after it lines up there. Text already past that place sends it to the next line.
+    PositionalTab {
+        #[serde(default)]
+        align: PTabAlign,
+        #[serde(default)]
+        relative_to: PTabBase,
+        #[serde(default)]
+        leader: crate::props::TabLeader,
+    },
     /// Something we don't model, kept for round-trip (raw XML of the source format).
     Opaque {
         format: String,
@@ -605,7 +723,19 @@ impl InlineObject {
         }
     }
     /// Resize a drawing (a group's members scale with it; a canvas's keep their size and place).
+    ///
+    /// A side whose size changes loses the share of the page or a margin it had (`Float::rel_w`,
+    /// `Float::rel_h`), which would otherwise size it instead.
     pub fn set_size(&mut self, nw: f32, nh: f32) {
+        let old = self.frame().map(|(w, h, _)| (w, h));
+        if let (Some((ow, oh)), Some(f)) = (old, self.float_mut()) {
+            if ow != nw {
+                f.rel_w = None;
+            }
+            if oh != nh {
+                f.rel_h = None;
+            }
+        }
         if let InlineObject::Image { w, h, .. }
         | InlineObject::Graphic { w, h, .. }
         | InlineObject::Shape { w, h, .. }
@@ -761,6 +891,7 @@ impl InlineObject {
             InlineObject::Field { result, .. } => result,
             InlineObject::Equation { linear, .. } => linear,
             InlineObject::Ruby { base, .. } => base,
+            InlineObject::PositionalTab { .. } => "\t",
             InlineObject::Opaque { text, .. } => text,
             _ => "",
         }
@@ -873,7 +1004,7 @@ impl Paragraph {
                 objects += 1;
                 continue;
             }
-            let font = runs.peek().filter(|(range, _)| range.contains(&offset)).and_then(|(_, props)| props.font.as_deref());
+            let font = runs.peek().filter(|(range, _)| range.contains(&offset)).and_then(|(_, props)| props.shown_font());
             out.push(font.and_then(|font| crate::symbol_fonts::symbol_char(font, ch)).unwrap_or(ch));
         }
         out
@@ -1436,7 +1567,7 @@ mod tests {
         let mut p = Paragraph::with_text("añb€c", CharProps::default());
         p.insert_object(
             3,
-            InlineObject::Field { instr: "PAGE".into(), result: "7".into(), locked: false, code: false, form: None },
+            InlineObject::Field { instr: "PAGE".into(), result: "7".into(), locked: false, dirty: false, code: false, form: None },
             &CharProps::default(),
         )
         .unwrap();
@@ -1510,7 +1641,7 @@ mod tests {
         let mut p = Paragraph::with_text("ab", CharProps::default());
         p.insert_object(
             1,
-            InlineObject::Field { instr: "PAGE".into(), result: "1".into(), locked: false, code: false, form: None },
+            InlineObject::Field { instr: "PAGE".into(), result: "1".into(), locked: false, dirty: false, code: false, form: None },
             &CharProps::default(),
         )
         .unwrap();

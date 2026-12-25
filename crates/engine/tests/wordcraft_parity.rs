@@ -697,7 +697,7 @@ fn fields_outside_the_body_update_on_request() {
     let paths = s.doc.para_paths(StoryRef::Part(part));
     let at = doc4me_doc::Pos { story: StoryRef::Part(part), path: paths[0].clone(), off: 0 };
     s.doc.core.title = "The Title".into();
-    let field = doc4me_doc::InlineObject::Field { instr: "TITLE".into(), result: "old".into(), locked: false, code: false, form: None };
+    let field = doc4me_doc::InlineObject::Field { instr: "TITLE".into(), result: "old".into(), locked: false, dirty: false, code: false, form: None };
     s.doc.insert_object(&at, field, &Default::default()).unwrap();
     s.run("select.range", &json!({"anchor": {"block": 0, "off": 0}, "focus": {"block": 0, "off": 4}})).unwrap();
     let shown = |s: &Session| {

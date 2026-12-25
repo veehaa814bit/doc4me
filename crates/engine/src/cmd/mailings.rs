@@ -238,7 +238,7 @@ fn insert_field(s: &mut Session, instr: &str, placeholder: &str) -> CmdResult {
     let at = delete_selection(s)?;
     let end = s.doc.insert_object(
         &at,
-        InlineObject::Field { instr: instr.to_string(), result: placeholder.to_string(), locked: false, code: false, form: None },
+        InlineObject::Field { instr: instr.to_string(), result: placeholder.to_string(), locked: false, dirty: false, code: false, form: None },
         &props,
     )?;
     s.sel = Selection::caret(end);
@@ -1140,8 +1140,9 @@ pub fn refresh(s: &mut Session) {
             }
             if let Ok(p) = s.doc.para_mut(story, &path) {
                 for (k, r) in updates {
-                    if let Some(InlineObject::Field { result, .. }) = p.objects.get_mut(k) {
+                    if let Some(InlineObject::Field { result, dirty, .. }) = p.objects.get_mut(k) {
                         *result = r;
+                        *dirty = false;
                     }
                 }
                 p.touch();

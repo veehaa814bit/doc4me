@@ -1333,7 +1333,7 @@ fn headers_and_page_fields() {
     let mut hp = doc4me_doc::Paragraph::new();
     hp.insert_object(
         0,
-        InlineObject::Field { instr: "PAGE".into(), result: String::new(), locked: false, code: false, form: None },
+        InlineObject::Field { instr: "PAGE".into(), result: String::new(), locked: false, dirty: false, code: false, form: None },
         &Default::default(),
     )
     .unwrap();
@@ -4300,7 +4300,7 @@ fn a_text_box_after_a_page_break_uses_its_destination_page_number() {
         let p = d.para_mut(StoryRef::Part(id), &Path::top(0)).unwrap();
         p.insert_object(
             0,
-            InlineObject::Field { instr: "PAGE".into(), result: "stale".into(), locked: false, code: false, form: None },
+            InlineObject::Field { instr: "PAGE".into(), result: "stale".into(), locked: false, dirty: false, code: false, form: None },
             &Default::default(),
         )
         .unwrap();
@@ -6285,7 +6285,7 @@ fn enclosed_characters_draw_a_shape_around_the_text() {
         let e = Enclosure { shape, style, text: "A".into() };
         d.insert_object(
             &Pos::body(0, 2),
-            InlineObject::Field { instr: e.instr(), result: "A".into(), locked: false, code: false, form: None },
+            InlineObject::Field { instr: e.instr(), result: "A".into(), locked: false, dirty: false, code: false, form: None },
             &Default::default(),
         )
         .unwrap();
@@ -6321,7 +6321,7 @@ fn enclosed_characters_draw_a_shape_around_the_text() {
     let mut d = Document::from_text("x");
     d.insert_object(
         &Pos::body(0, 1),
-        InlineObject::Field { instr: "eq \\o(=,/)".into(), result: String::new(), locked: false, code: false, form: None },
+        InlineObject::Field { instr: "eq \\o(=,/)".into(), result: String::new(), locked: false, dirty: false, code: false, form: None },
         &Default::default(),
     )
     .unwrap();
@@ -6773,7 +6773,7 @@ fn unproofed_languages_and_no_proof_runs_are_not_marked() {
 #[test]
 fn body_page_totals_count_every_page() {
     let mut d = Document::from_text("Body-1\nBody-2\nBody-3");
-    let field = |instr: &str| InlineObject::Field { instr: instr.into(), result: "9".into(), locked: false, code: false, form: None };
+    let field = |instr: &str| InlineObject::Field { instr: instr.into(), result: "9".into(), locked: false, dirty: false, code: false, form: None };
     for i in 0..3 {
         let p = d.para_mut(StoryRef::Body, &Path::top(i)).unwrap();
         p.props.page_break_before = Some(i > 0);
@@ -6865,7 +6865,7 @@ fn east_asian_text_takes_the_asian_font_and_latin_text_the_latin_font() {
 /// the body lay out a second time; one in the body still does.
 #[test]
 fn footer_page_total_needs_one_body_pass() {
-    let field = || InlineObject::Field { instr: "NUMPAGES".into(), result: "9".into(), locked: false, code: false, form: None };
+    let field = || InlineObject::Field { instr: "NUMPAGES".into(), result: "9".into(), locked: false, dirty: false, code: false, form: None };
     let mut d = Document::from_text("Body-1\nBody-2\nBody-3");
     for i in 1..3 {
         d.para_mut(StoryRef::Body, &Path::top(i)).unwrap().props.page_break_before = Some(true);
@@ -6974,7 +6974,7 @@ fn a_footer_page_number_frame_stands_beside_the_text() {
     let mut num = doc4me_doc::Paragraph::new();
     num.insert_object(
         0,
-        InlineObject::Field { instr: "PAGE".into(), result: String::new(), locked: false, code: false, form: None },
+        InlineObject::Field { instr: "PAGE".into(), result: String::new(), locked: false, dirty: false, code: false, form: None },
         &Default::default(),
     )
     .unwrap();
@@ -7351,7 +7351,14 @@ fn form_text_field_result_wraps_between_words() {
     let lines_of = |result: &str| {
         let mut d = Document::from_text("");
         let form = doc4me_doc::form::FormField::text();
-        let field = InlineObject::Field { instr: " FORMTEXT ".into(), result: result.into(), locked: false, code: false, form: Some(Box::new(form)) };
+        let field = InlineObject::Field {
+            instr: " FORMTEXT ".into(),
+            result: result.into(),
+            locked: false,
+            dirty: false,
+            code: false,
+            form: Some(Box::new(form)),
+        };
         d.para_mut(StoryRef::Body, &Path::top(0)).unwrap().insert_object(0, field, &Default::default()).unwrap();
         let l = lay(&d);
         l.pages[0]
@@ -8525,7 +8532,14 @@ fn a_form_check_box_is_a_drawn_square_on_its_texts_line() {
         }
         p.insert_object(
             0,
-            InlineObject::Field { instr: " FORMCHECKBOX ".into(), result: String::new(), locked: false, code: false, form: Some(Box::new(f)) },
+            InlineObject::Field {
+                instr: " FORMCHECKBOX ".into(),
+                result: String::new(),
+                locked: false,
+                dirty: false,
+                code: false,
+                form: Some(Box::new(f)),
+            },
             &props,
         )
         .unwrap();
@@ -8963,4 +8977,278 @@ fn legacy_layout_keeps_room_for_the_continuation_notice_below_the_notes() {
     };
     let (legacy, current) = (note_bottom(14), note_bottom(15));
     assert!(current - legacy > 5.0, "mode 14 ends the notes a notice's height higher: {legacy} against {current}");
+}
+
+/// A paragraph `before` + positional tab + `after`, with left and right indents and a custom
+/// left tab stop at 50 pt that the positional tab must ignore.
+fn ptab_doc(before: &str, after: &str, ptab: InlineObject, indents: (f32, f32)) -> Document {
+    let mut d = Document::from_text(&format!("{before}{after}"));
+    d.format_paragraphs(&Pos::body(0, 0), &Pos::body(0, 0), &|p| {
+        p.indent_left = Some(indents.0);
+        p.indent_right = Some(indents.1);
+        p.tabs = Some(vec![doc4me_doc::props::TabStop { pos: 50.0, align: Default::default(), leader: Default::default() }]);
+    })
+    .unwrap();
+    d.insert_object(&Pos::body(0, before.len()), ptab, &Default::default()).unwrap();
+    d
+}
+
+fn ptab(align: doc4me_doc::para::PTabAlign, relative_to: doc4me_doc::para::PTabBase, leader: doc4me_doc::props::TabLeader) -> InlineObject {
+    InlineObject::PositionalTab { align, relative_to, leader }
+}
+
+/// ECMA-376 §17.3.3.23: a right positional tab relative to the margin ends the text after it on
+/// the right margin, past the right indent, whatever the paragraph's tab stops; its leader fills
+/// the gap.
+#[test]
+fn right_positional_tab_ends_text_on_the_right_margin() {
+    use doc4me_doc::para::{PTabAlign, PTabBase};
+    let d = ptab_doc("Left", "Right", ptab(PTabAlign::Right, PTabBase::Margin, doc4me_doc::props::TabLeader::Dot), (0.0, 36.0));
+    let l = lay(&d);
+    let end = l.caret(&Pos::body(0, d.body[0].as_para().unwrap().len())).unwrap().x;
+    assert!((end - 540.0).abs() < 1.0, "end of the text after the tab: {end}");
+    let para = l.pages[0].items.iter().find_map(|it| if let Placed::Lines { para, .. } = it { Some(para) } else { None }).unwrap();
+    assert!(para.lines[0].leaders.iter().any(|(_, ld)| *ld == doc4me_doc::props::TabLeader::Dot), "{:?}", para.lines[0].leaders);
+}
+
+/// Relative to the indents, a centre positional tab centres the text after it between the left
+/// and right indents, not between the margins.
+#[test]
+fn center_positional_tab_relative_to_indents_centres_between_them() {
+    use doc4me_doc::para::{PTabAlign, PTabBase};
+    let d = ptab_doc("a", "Mid", ptab(PTabAlign::Center, PTabBase::Indent, doc4me_doc::props::TabLeader::None), (36.0, 108.0));
+    let l = lay(&d);
+    let from = l.caret(&Pos::body(0, 1 + doc4me_doc::para::OBJ.len_utf8())).unwrap().x;
+    let to = l.caret(&Pos::body(0, d.body[0].as_para().unwrap().len())).unwrap().x;
+    // Indents at 36 and 468 - 108 = 360 from the margin: centre 198, page x 270.
+    assert!(((from + to) / 2.0 - 270.0).abs() < 1.0, "centre of the text after the tab: {}", (from + to) / 2.0);
+}
+
+/// Text already past the positional tab's place sends it to the next line, where it goes to
+/// that place.
+#[test]
+fn positional_tab_behind_the_text_moves_to_the_next_line() {
+    use doc4me_doc::para::{PTabAlign, PTabBase};
+    let before = "word ".repeat(14);
+    let d = ptab_doc(&before, "X", ptab(PTabAlign::Left, PTabBase::Margin, doc4me_doc::props::TabLeader::None), (0.0, 0.0));
+    let l = lay(&d);
+    let first = l.caret(&Pos::body(0, 0)).unwrap();
+    let x = l.caret(&Pos::body(0, before.len() + doc4me_doc::para::OBJ.len_utf8())).unwrap();
+    assert!(x.top > first.top + 1.0, "X on the next line: {} vs {}", x.top, first.top);
+    assert!((x.x - 72.0).abs() < 0.5, "X at the left margin: {}", x.x);
+}
+
+/// A line holding only markers (a bookmark) before the positional tab is still empty: the tab
+/// doesn't leave it blank to go to the next line, even when its place is behind the indent.
+#[test]
+fn positional_tab_after_only_a_bookmark_stays_on_its_line() {
+    use doc4me_doc::para::{PTabAlign, PTabBase};
+    let mut d = ptab_doc("", "X", ptab(PTabAlign::Left, PTabBase::Margin, doc4me_doc::props::TabLeader::None), (36.0, 0.0));
+    d.insert_object(&Pos::body(0, 0), InlineObject::BookmarkStart { name: "top".into() }, &Default::default()).unwrap();
+    let l = lay(&d);
+    let para = l.pages[0].items.iter().find_map(|it| if let Placed::Lines { para, .. } = it { Some(para) } else { None }).unwrap();
+    assert_eq!(para.lines.len(), 1);
+    let x = l.caret(&Pos::body(0, 2 * doc4me_doc::para::OBJ.len_utf8())).unwrap().x;
+    assert!((x - 108.0).abs() < 0.5, "X at the indent: {x}");
+}
+
+/// A floating object's width or height given as a share of the page or a margin
+/// (`wp14:sizeRelH`, `wp14:sizeRelV`) is that share of it, as measured in Word for Windows: the
+/// page, the text area, a margin; the inside margin across is the right one on an odd page and
+/// the left one on an even page, and both inside and outside down are the top margin on an odd
+/// page and the bottom one on an even page. A share of 0 leaves the object its own size.
+#[test]
+fn a_floats_relative_size_is_a_share_of_the_page_or_a_margin() {
+    use doc4me_doc::para::{RelSize, SizeFrom};
+    let rel = |from, pct| Some(RelSize { from, pct });
+    let mut probe = Document::from_text("x");
+    probe.last_section.margin_left = 90.0;
+    probe.last_section.margin_right = 54.0;
+    probe.last_section.margin_top = 60.0;
+    probe.last_section.margin_bottom = 80.0;
+    let s = probe.last_section.clone();
+    for (even, rel_w, rel_h, want) in [
+        (false, None, rel(SizeFrom::Page, 100_000), (50.0, s.page_h)),
+        (false, rel(SizeFrom::Page, 25_000), rel(SizeFrom::Margin, 50_000), (s.page_w / 4.0, (s.page_h - 140.0) / 2.0)),
+        (false, rel(SizeFrom::Margin, 100_000), None, (s.text_width(), 50.0)),
+        (false, rel(SizeFrom::LeftMargin, 100_000), rel(SizeFrom::BottomMargin, 100_000), (90.0, 80.0)),
+        (false, rel(SizeFrom::InsideMargin, 100_000), rel(SizeFrom::OutsideMargin, 100_000), (54.0, 60.0)),
+        (true, rel(SizeFrom::InsideMargin, 100_000), rel(SizeFrom::InsideMargin, 100_000), (90.0, 80.0)),
+        (true, rel(SizeFrom::OutsideMargin, 100_000), rel(SizeFrom::TopMargin, 100_000), (54.0, 60.0)),
+        (false, rel(SizeFrom::Page, 0), rel(SizeFrom::Page, 0), (50.0, 50.0)),
+        // Past the 4000 pt an object's own size stops at (Word for Windows: 600 % of a margin's height is 4185 pt).
+        (false, None, rel(SizeFrom::Page, 600_000), (50.0, s.page_h * 6.0)),
+    ] {
+        let resized = {
+            // A size set outright replaces the share of the side it changes.
+            let mut o = rect_shape(50.0, 50.0, doc4me_doc::para::Float { rel_w, rel_h, ..page_float(0.0, 0.0) });
+            o.set_size(50.0, 70.0);
+            o.frame().map(|(_, _, f)| (f.rel_w, f.rel_h))
+        };
+        assert_eq!(resized, Some((rel_w, None)), "{rel_w:?} {rel_h:?}: resized");
+        let mut d = probe.clone();
+        d.body = Document::from_text("One\nTwo").body;
+        d.last_section = s.clone();
+        let block = usize::from(even);
+        if even {
+            d.para_mut(StoryRef::Body, &Path::top(1)).unwrap().props.page_break_before = Some(true);
+        }
+        let float = doc4me_doc::para::Float { rel_w, rel_h, ..page_float(0.0, 0.0) };
+        d.insert_object(&Pos::body(block, 3), rect_shape(50.0, 50.0, float), &Default::default()).unwrap();
+        let l = lay(&d);
+        let r = shapes(&l.pages[block].items)[0];
+        assert!((r.w - want.0).abs() < 0.01 && (r.h - want.1).abs() < 0.01, "{rel_w:?} {rel_h:?} (even {even}): {r:?}, not {want:?}");
+    }
+    // With mirror margins the left and right ones swap on an even page, and the inside and outside
+    // follow them (Word for Windows: on page 2, left 54, right 90, inside 54, outside 90).
+    for (from, want) in [(SizeFrom::LeftMargin, 54.0), (SizeFrom::RightMargin, 90.0), (SizeFrom::InsideMargin, 54.0), (SizeFrom::OutsideMargin, 90.0)]
+    {
+        let mut d = probe.clone();
+        d.body = Document::from_text("One\nTwo").body;
+        d.last_section = s.clone();
+        d.settings.mirror_margins = true;
+        d.para_mut(StoryRef::Body, &Path::top(1)).unwrap().props.page_break_before = Some(true);
+        let float = doc4me_doc::para::Float { rel_w: rel(from, 100_000), ..page_float(0.0, 0.0) };
+        d.insert_object(&Pos::body(1, 3), rect_shape(50.0, 50.0, float), &Default::default()).unwrap();
+        let r = shapes(&lay(&d).pages[1].items)[0];
+        assert!((r.w - want).abs() < 0.01, "mirrored {from:?}: {r:?}, not {want}");
+    }
+}
+
+/// a section's vertical alignment (`w:vAlign`, ECMA-376 §17.6.23). Justified shares the
+/// room left on each page out equally between the page's blocks, so the first line stays at the
+/// top margin and the last one sits on the bottom margin (Word for Mac 16.113.4): a partly filled
+/// last page too, and a page ending in a manual page break, where the paragraph holding the break
+/// is the page's last block. A page with one block keeps it at the top.
+#[test]
+fn section_vertical_alignment_top_center_justify_bottom() {
+    use doc4me_doc::props::VAlign as PageVAlign;
+    let para = |text: &str| {
+        let mut p = doc4me_doc::Paragraph::with_text(text, Default::default());
+        p.props = ParaProps { space_before: Some(0.0), space_after: Some(0.0), ..Default::default() };
+        doc4me_doc::para_block(p)
+    };
+    let laid = |texts: &[&str], va: PageVAlign| {
+        let mut d = Document::new();
+        d.body = texts.iter().map(|t| para(t)).collect();
+        d.last_section.valign = va;
+        lay(&d)
+    };
+    let three = ["One", "Two", "Three"];
+    let top = laid(&three, PageVAlign::Top);
+    let body = top.pages[0].body;
+    let (body_top, body_bottom) = (body.y, body.y + body.h);
+    let t = para_boxes(&top);
+    let h: f32 = t[2].3 - t[0].2;
+    assert!((t[0].2 - body_top).abs() < 0.5, "top: at the top margin {t:?} {body:?}");
+    let c = para_boxes(&laid(&three, PageVAlign::Center));
+    let room = body_bottom - body_top - h;
+    assert!((c[0].2 - (body_top + room / 2.0)).abs() < 0.5, "center: {c:?}");
+    assert!((c[1].2 - c[0].3).abs() < 0.05 && (c[2].2 - c[1].3).abs() < 0.05, "center keeps the blocks together: {c:?}");
+    let b = para_boxes(&laid(&three, PageVAlign::Bottom));
+    assert!((b[2].3 - body_bottom).abs() < 0.5, "bottom: {b:?} {body:?}");
+    // Justified: first at the top, last on the bottom margin, equal gaps.
+    let j = para_boxes(&laid(&three, PageVAlign::Justify));
+    assert!((j[0].2 - body_top).abs() < 0.5, "justify: first line at the top margin {j:?}");
+    assert!((j[2].3 - body_bottom).abs() < 0.5, "justify: last line on the bottom margin {j:?} {body:?}");
+    let (g1, g2) = (j[1].2 - j[0].3, j[2].2 - j[1].3);
+    assert!(g1 > 100.0 && (g1 - g2).abs() < 0.05, "justify: equal gaps {g1} {g2}");
+    // One block on the page stays at the top.
+    let one = para_boxes(&laid(&["Only"], PageVAlign::Justify));
+    assert!((one[0].2 - body_top).abs() < 0.5, "a single block stays at the top: {one:?}");
+    // A manual page break: its paragraph is page 1's last block; "Four" alone on page 2 stays up.
+    let brk = doc4me_doc::para::PAGE_BREAK.to_string();
+    let p = para_boxes(&laid(&["One", "Two", "Three", &brk, "Four"], PageVAlign::Justify));
+    assert_eq!(p.iter().map(|e| e.0).collect::<Vec<_>>(), vec![0, 0, 0, 0, 1], "{p:?}");
+    assert!((p[0].2 - body_top).abs() < 0.5, "{p:?}");
+    assert!((p[3].3 - body_bottom).abs() < 0.5, "the break's paragraph sits on the bottom margin: {p:?}");
+    let gaps: Vec<f32> = (1..4).map(|i| p[i].2 - p[i - 1].3).collect();
+    assert!(gaps.iter().all(|g| (g - gaps[0]).abs() < 0.05 && *g > 50.0), "{gaps:?}");
+    assert!((p[4].2 - body_top).abs() < 0.5, "Four keeps to the top of page 2: {p:?}");
+}
+
+/// a section's last page takes that section's vertical alignment, not the next
+/// section's (Justified then Top: spread; Top then Justified: stays at the top).
+#[test]
+fn a_sections_last_page_keeps_its_own_vertical_alignment() {
+    use doc4me_doc::{props::VAlign as PageVAlign, section::SectionProps};
+    let para = |text: &str| {
+        let mut p = doc4me_doc::Paragraph::with_text(text, Default::default());
+        p.props = ParaProps { space_before: Some(0.0), space_after: Some(0.0), ..Default::default() };
+        doc4me_doc::para_block(p)
+    };
+    let laid = |first: PageVAlign, second: PageVAlign| {
+        let mut d = Document::new();
+        d.body = ["One", "Two", "Three", "Next section"].iter().map(|t| para(t)).collect();
+        d.para_mut(StoryRef::Body, &Path::top(2)).unwrap().section = Some(Box::new(SectionProps { valign: first, ..Default::default() }));
+        d.last_section.valign = second;
+        lay(&d)
+    };
+    let l = laid(PageVAlign::Justify, PageVAlign::Top);
+    let body = l.pages[0].body;
+    let b = para_boxes(&l);
+    assert_eq!(b.iter().map(|e| e.0).collect::<Vec<_>>(), vec![0, 0, 0, 1]);
+    assert!((b[0].2 - body.y).abs() < 0.5 && (b[2].3 - (body.y + body.h)).abs() < 0.5, "section 1 justified: {b:?} {body:?}");
+    assert!((b[3].2 - body.y).abs() < 0.5, "section 2 at the top: {b:?}");
+    let b = para_boxes(&laid(PageVAlign::Top, PageVAlign::Justify));
+    assert!((b[1].2 - b[0].3).abs() < 0.05 && (b[2].2 - b[1].3).abs() < 0.05, "section 1 stays at the top: {b:?}");
+}
+
+/// Word for Mac 16.113.4 (user-checked): a justified page keeps its last paragraph's space
+/// after inside the text area, so "Three" with 72 pt after sits 72 pt above the bottom margin.
+#[test]
+fn justified_page_keeps_the_last_paragraphs_space_after() {
+    let mut d = Document::new();
+    d.body = ["One", "Two", "Three"]
+        .iter()
+        .enumerate()
+        .map(|(i, t)| {
+            let mut p = doc4me_doc::Paragraph::with_text(t, Default::default());
+            p.props = ParaProps { space_before: Some(0.0), space_after: Some(if i == 2 { 72.0 } else { 0.0 }), ..Default::default() };
+            doc4me_doc::para_block(p)
+        })
+        .collect();
+    d.last_section.valign = doc4me_doc::props::VAlign::Justify;
+    let l = lay(&d);
+    let body = l.pages[0].body;
+    let b = para_boxes(&l);
+    assert!((b[0].2 - body.y).abs() < 0.5, "{b:?}");
+    assert!((body.y + body.h - b[2].3 - 72.0).abs() < 0.5, "72 pt left under Three: {b:?} {body:?}");
+    assert!((b[1].2 - b[0].3 - (b[2].2 - b[1].3)).abs() < 0.05, "equal gaps: {b:?}");
+}
+
+/// a justified page with several newspaper columns stays at the top (not spread).
+#[test]
+fn justified_multi_column_pages_stay_at_the_top() {
+    let laid = |va| {
+        let mut d = two_column_section(doc4me_doc::section::SectionStart::NextPage, Vec::new());
+        d.para_mut(StoryRef::Body, &Path::top(9)).unwrap().section.as_mut().unwrap().valign = va;
+        para_boxes(&lay(&d))
+    };
+    use doc4me_doc::props::VAlign as PageVAlign;
+    assert_eq!(laid(PageVAlign::Justify), laid(PageVAlign::Top));
+    // The document's last section in two columns.
+    let last = |va| {
+        let mut d = Document::from_text("One\nTwo\nThree\nFour");
+        d.last_section.columns.count = 2;
+        d.last_section.valign = va;
+        para_boxes(&lay(&d))
+    };
+    assert_eq!(last(PageVAlign::Justify), last(PageVAlign::Top));
+}
+
+/// A drawing on a justified page moves with the paragraph it is anchored to.
+#[test]
+fn a_justified_pages_drawings_move_with_their_paragraph() {
+    let mut d = Document::from_text("One\nTwo\nThree");
+    let float = doc4me_doc::para::Float { wrap: doc4me_doc::para::Wrap::InFrontOfText, ..Default::default() };
+    d.insert_object(&Pos::body(1, 0), rect_shape(20.0, 10.0, float), &Default::default()).unwrap();
+    let offset = |d: &Document| {
+        let l = lay(d);
+        (shapes(&l.pages[0].items)[0].y - para_boxes(&l)[1].2, para_boxes(&l)[1].2)
+    };
+    let (top, y0) = offset(&d);
+    d.last_section.valign = doc4me_doc::props::VAlign::Justify;
+    let (moved, y1) = offset(&d);
+    assert!(y1 > y0 + 100.0 && (top - moved).abs() < 0.05, "{top} {moved}, the paragraph {y0} to {y1}");
 }

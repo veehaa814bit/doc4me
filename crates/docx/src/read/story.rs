@@ -7,7 +7,7 @@ use doc4me_doc::control::{ContentControl, ControlKind, ControlWrap};
 use doc4me_doc::effects::{Glow, Shadow, ShapeEffects};
 use doc4me_doc::form::{FormField, FormKind};
 use doc4me_doc::graphic::{Embedded, Graphic, GraphicItem, GraphicKind};
-use doc4me_doc::para::{AltText, Anchor, Float, FloatAlign, NoteKind, ShapeKind, Wrap, WrapText, cap_alt};
+use doc4me_doc::para::{AltText, Anchor, Float, FloatAlign, NoteKind, PTabAlign, PTabBase, RelSize, ShapeKind, SizeFrom, Wrap, WrapText, cap_alt};
 use doc4me_doc::props::{CharProps, NumChange, PropChange, Rgb};
 use doc4me_doc::table::{Cell, MAX_COLS, MAX_ROWS, Row, Table};
 use doc4me_doc::{Block, Blocks, InlineObject, Paragraph, PartKind, RevisionKind, Run, para_block};
@@ -56,7 +56,8 @@ struct FieldState {
     spilled: bool,
     buf: Vec<(Item, CharProps)>,
     props: CharProps,
-    locked: bool,
+    /// Whether it is locked (`w:fldLock`) and marked stale (`w:dirty`).
+    marks: (bool, bool),
     /// Kept as a range field: its result flows into the document as ordinary content between
     /// `FieldStart` and `FieldEnd` markers instead of being buffered.
     range: bool,
@@ -202,7 +203,9 @@ impl PB {
         if s.is_empty() {
             return;
         }
-        let edge = (self.kern_edges || props.kern.is_some_and(|k| k > 0.0))
+        // (A symbol is an element of its own, `w:sym`, not a run's edge.)
+        let edge = props.sym_font.is_none()
+            && (self.kern_edges || props.kern.is_some_and(|k| k > 0.0))
             && self.runs.last().is_some_and(|r| r.props == *props)
             && self.text.chars().next_back().is_some_and(kern_latin)
             && s.chars().next().is_some_and(kern_latin);
@@ -548,7 +551,7 @@ impl Reader<'_> {
             "w:fldSimple" => {
                 let instr = k.attr("w:instr").unwrap_or("").to_string();
                 let props = k.child("w:r").and_then(|r| r.child("w:rPr")).map(|p| self.run_props(p, ctx)).unwrap_or_else(|| self.run_props_none(ctx));
-                self.begin_field(sc, props, instr, on_off_attr(k, "w:fldLock"), None);
+                self.begin_field(sc, props, instr, (on_off_attr(k, "w:fldLock"), on_off_attr(k, "w:dirty")), None);
                 self.separate_field(sc, pb);
                 self.read_inline_children(sc, pb, k, rels, ctx, depth + 1);
                 self.end_field(sc, pb);
@@ -688,7 +691,18 @@ impl Reader<'_> {
                     f.instr.push_str(&k.text());
                 }
             }
-            "w:tab" | "w:ptab" => self.emit_text(sc, pb, "\t", props),
+            "w:tab" => self.emit_text(sc, pb, "\t", props),
+            "w:ptab" => {
+                let align = k.attr("w:alignment").and_then(PTabAlign::from_ooxml);
+                let relative_to = k.attr("w:relativeTo").and_then(PTabBase::from_ooxml);
+                match (align, relative_to) {
+                    (Some(align), Some(relative_to)) => {
+                        let leader = super::props::tab_leader(k);
+                        self.emit_obj(sc, pb, InlineObject::PositionalTab { align, relative_to, leader }, props);
+                    }
+                    _ => self.emit_text(sc, pb, "\t", props),
+                }
+            }
             "w:br" => {
                 let c = match k.attr("w:type") {
                     Some("page") => "\u{000C}",
@@ -705,13 +719,15 @@ impl Reader<'_> {
                 if let Some(ch) = ch {
                     let mut p = props.clone();
                     if let Some(f) = k.attr("w:font").filter(|f| !f.is_empty()) {
-                        p.font = Some(f.to_string());
+                        p.sym_font = Some(f.to_string());
                     }
                     self.emit_text(sc, pb, &ch.to_string(), &p);
                 }
             }
             "w:fldChar" => match k.attr("w:fldCharType") {
-                Some("begin") => self.begin_field(sc, props.clone(), String::new(), on_off_attr(k, "w:fldLock"), k.child("w:ffData")),
+                Some("begin") => {
+                    self.begin_field(sc, props.clone(), String::new(), (on_off_attr(k, "w:fldLock"), on_off_attr(k, "w:dirty")), k.child("w:ffData"))
+                }
                 Some("separate") => self.separate_field(sc, pb),
                 Some("end") => self.end_field(sc, pb),
                 _ => {}
@@ -765,7 +781,7 @@ impl Reader<'_> {
             "w:pgNum" => self.emit_obj(
                 sc,
                 pb,
-                InlineObject::Field { instr: "PAGE".into(), result: String::new(), locked: false, code: false, form: None },
+                InlineObject::Field { instr: "PAGE".into(), result: String::new(), locked: false, dirty: false, code: false, form: None },
                 props,
             ),
             "w:ruby" => self.read_ruby(sc, pb, k, props),
@@ -837,24 +853,14 @@ impl Reader<'_> {
 
     // ---- fields ----
 
-    fn begin_field(&mut self, sc: &mut StoryCtx, props: CharProps, instr: String, locked: bool, ff: Option<&El>) {
+    fn begin_field(&mut self, sc: &mut StoryCtx, props: CharProps, instr: String, marks: (bool, bool), ff: Option<&El>) {
         if sc.fields.len() >= MAX_FIELD_DEPTH || sc.ignored_begins > 0 {
             sc.ignored_begins += 1;
             return;
         }
         // Fields nested deeper than the cap are ignored (their content flows to the enclosing field).
         let ff = ff.map(|e| Box::new(e.clone()));
-        sc.fields.push(FieldState {
-            instr,
-            phase: Phase::Instr,
-            spilled: false,
-            buf: Vec::new(),
-            props,
-            locked,
-            range: false,
-            sizes: Vec::new(),
-            ff,
-        });
+        sc.fields.push(FieldState { instr, phase: Phase::Instr, spilled: false, buf: Vec::new(), props, marks, range: false, sizes: Vec::new(), ff });
     }
 
     /// Whether the field below the innermost one is still collecting its code (a field nested
@@ -877,7 +883,7 @@ impl Reader<'_> {
         f.phase = Phase::Result;
         if !f.spilled && !nested_in_instr && is_range_instr(&f.instr) {
             f.range = true;
-            let (obj, props) = (InlineObject::FieldStart { instr: f.instr.trim().to_string(), locked: f.locked }, f.props.clone());
+            let (obj, props) = (InlineObject::FieldStart { instr: f.instr.trim().to_string(), locked: f.marks.0, dirty: f.marks.1 }, f.props.clone());
             self.emit_obj(sc, pb, obj, &props);
         }
     }
@@ -898,7 +904,7 @@ impl Reader<'_> {
         }
         if f.phase == Phase::Instr && !nested_in_instr && is_range_instr(&f.instr) {
             // A range field with no result yet.
-            self.emit_obj(sc, pb, InlineObject::FieldStart { instr: f.instr.trim().to_string(), locked: f.locked }, &f.props);
+            self.emit_obj(sc, pb, InlineObject::FieldStart { instr: f.instr.trim().to_string(), locked: f.marks.0, dirty: f.marks.1 }, &f.props);
             self.emit_obj(sc, pb, InlineObject::FieldEnd, &f.props);
             return;
         }
@@ -924,7 +930,7 @@ impl Reader<'_> {
         // picture) can't be a text result: keep the field as a range around it so the picture
         // stays in the document and is saved again. The linked source is never read.
         if !nested_in_instr && f.buf.iter().any(|(it, _)| matches!(it, Item::Obj(o) if o.frame().is_some())) {
-            self.emit_obj(sc, pb, InlineObject::FieldStart { instr: f.instr.trim().to_string(), locked: f.locked }, &f.props);
+            self.emit_obj(sc, pb, InlineObject::FieldStart { instr: f.instr.trim().to_string(), locked: f.marks.0, dirty: f.marks.1 }, &f.props);
             for (it, p) in f.buf {
                 match it {
                     Item::Text(t) => self.emit_text(sc, pb, &t, &p),
@@ -952,7 +958,7 @@ impl Reader<'_> {
             Some(d) if !matches!(d.kind, FormKind::Text { .. }) => d.chosen_text().to_string(),
             _ => result,
         };
-        let obj = InlineObject::Field { instr, result, locked: f.locked, code: false, form };
+        let obj = InlineObject::Field { instr, result, locked: f.marks.0, dirty: f.marks.1, code: false, form };
         if let Some(parent) = sc.fields.last_mut()
             && !parent.spilled
             && parent.phase == Phase::Instr
@@ -973,7 +979,14 @@ impl Reader<'_> {
             f.spilled = true;
             let form = form_data(f);
             pb.push_obj(
-                InlineObject::Field { instr: f.instr.trim().to_string(), result: String::new(), locked: f.locked, code: false, form },
+                InlineObject::Field {
+                    instr: f.instr.trim().to_string(),
+                    result: String::new(),
+                    locked: f.marks.0,
+                    dirty: f.marks.1,
+                    code: false,
+                    form,
+                },
                 &f.props,
             );
             for (it, p) in f.buf.drain(..) {
@@ -1748,6 +1761,25 @@ fn drawing_locked(c: &El, gd: &El) -> bool {
     both(frame) || both(pic) || both(sp)
 }
 
+/// A width or height given as a share of the page or a margin ([MS-ODRAWXML] `CT_SizeRelH`,
+/// `CT_SizeRelV`): `tag` holds the share. None for one that can't be read.
+fn rel_size(e: &El, tag: &str) -> Option<RelSize> {
+    let from = match e.attr("relativeFrom")? {
+        "margin" => SizeFrom::Margin,
+        "page" => SizeFrom::Page,
+        "leftMargin" => SizeFrom::LeftMargin,
+        "rightMargin" => SizeFrom::RightMargin,
+        "topMargin" => SizeFrom::TopMargin,
+        "bottomMargin" => SizeFrom::BottomMargin,
+        "insideMargin" => SizeFrom::InsideMargin,
+        "outsideMargin" => SizeFrom::OutsideMargin,
+        _ => return None,
+    };
+    let pct = e.child(tag)?.text().trim().parse::<i64>().ok()?;
+    // 1000 %, the most a share reaches.
+    Some(RelSize { from, pct: u32::try_from(pct.clamp(0, 1_000_000)).ok()? })
+}
+
 fn anchor_float(c: &El) -> Float {
     let mut f = Float { wrap: Wrap::Square, z_order: c.attr("relativeHeight").and_then(|v| v.trim().parse().ok()).unwrap_or(0), ..Float::default() };
     let behind = on_off_attr(c, "behindDoc");
@@ -1793,6 +1825,8 @@ fn anchor_float(c: &El) -> Float {
                     f.y = off;
                 }
             }
+            "wp14:sizeRelH" => f.rel_w = rel_size(k, "wp14:pctWidth"),
+            "wp14:sizeRelV" => f.rel_h = rel_size(k, "wp14:pctHeight"),
             _ => {}
         }
     }

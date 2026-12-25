@@ -840,7 +840,7 @@ fn effective(doc: &Document, cp: &CharProps) -> CharProps {
 
 fn fmt_of(doc: &Document, cp: &CharProps, in_code: bool) -> Fmt {
     let e = effective(doc, cp);
-    let code = !in_code && e.font.as_deref().is_some_and(is_mono);
+    let code = !in_code && e.shown_font().is_some_and(is_mono);
     Fmt {
         bold: e.bold.unwrap_or(false),
         italic: e.italic.unwrap_or(false),
@@ -855,7 +855,7 @@ fn fmt_of(doc: &Document, cp: &CharProps, in_code: bool) -> Fmt {
             _ => None,
         },
         size: e.size,
-        font: if code || in_code { None } else { e.font.as_deref().map(Arc::from) },
+        font: if code || in_code { None } else { e.shown_font().map(Arc::from) },
         highlight: e.highlight,
         background: e.shading,
         kern: e.kern,

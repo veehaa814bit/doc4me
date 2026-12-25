@@ -21,6 +21,17 @@ fn round(v: f32) -> i64 {
     v.round().clamp(-1e9, 1e9) as i64
 }
 
+/// `w:leader`'s value for `l`.
+pub(super) fn tab_leader(l: TabLeader) -> &'static str {
+    match l {
+        TabLeader::None => "none",
+        TabLeader::Dot => "dot",
+        TabLeader::Hyphen => "hyphen",
+        TabLeader::Underscore => "underscore",
+        TabLeader::MiddleDot => "middleDot",
+    }
+}
+
 /// `w:rPr` content (without the wrapper). Link and revision marks are not run properties.
 pub fn rpr_inner(w: &mut W, c: &CharProps) {
     if let Some(s) = &c.style {
@@ -292,15 +303,7 @@ pub fn ppr_inner(w: &mut W, p: &ParaProps, framed: bool, num_change: Option<&Cha
             let pos = twips(t.pos);
             match t.leader {
                 TabLeader::None => w.empty("w:tab", &[("w:val", val), ("w:pos", &pos)]),
-                l => {
-                    let lv = match l {
-                        TabLeader::Dot => "dot",
-                        TabLeader::Hyphen => "hyphen",
-                        TabLeader::Underscore => "underscore",
-                        _ => "middleDot",
-                    };
-                    w.empty("w:tab", &[("w:val", val), ("w:leader", lv), ("w:pos", &pos)]);
-                }
+                l => w.empty("w:tab", &[("w:val", val), ("w:leader", tab_leader(l)), ("w:pos", &pos)]),
             }
         }
         w.close("w:tabs");

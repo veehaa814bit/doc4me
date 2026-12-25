@@ -372,6 +372,10 @@ fn insert_text(s: &mut Session, text: &str, enter: bool, pasting: Pasting) -> Re
     if let Some(p) = prepared {
         props = p;
     }
+    // Pasted text is text: pending properties left by AutoCorrect don't give it a symbol's font.
+    if !enter {
+        props = props.without_symbol();
+    }
     // The space is judged with the placeholder gone from the text before the caret and the
     // selection still there to read, and goes in once it is deleted.
     let space = pasting.smart_space && paste::wants_space(s, text.chars().next());

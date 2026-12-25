@@ -607,7 +607,7 @@ pub fn specs() -> Vec<CommandSpec> {
             };
             let props = s.typing_props();
             let at = delete_selection(s)?;
-            let end = s.doc.insert_object(&at, InlineObject::Field { instr, result: val, locked: false, code: false, form: None }, &props)?;
+            let end = s.doc.insert_object(&at, InlineObject::Field { instr, result: val, locked: false, dirty: false, code: false, form: None }, &props)?;
             s.sel = Selection::caret(end);
             sel_result(s)
         })
@@ -1074,7 +1074,7 @@ pub fn autocorrect_word(s: &mut Session, on_enter: bool) -> Result<(), CmdError>
         for (c, rep) in letters.chars().rev().zip(reps.iter().rev()) {
             let from = end.saturating_sub(c.len_utf8());
             if rep.chars().ne(std::iter::once(c)) {
-                let props = para.props_of_char(from).clone();
+                let props = para.props_of_char(from).clone().without_symbol();
                 para.delete(from, end)?;
                 para.insert_text(from, rep, &props)?;
             }
@@ -1120,7 +1120,7 @@ pub fn autocorrect_word(s: &mut Session, on_enter: bool) -> Result<(), CmdError>
         let end = start + word.len();
         let para = s.doc.para_mut(f.story, &f.path)?;
         // The replacement is text: a symbol it replaces doesn't give it its symbol font.
-        let props = para.props_of_char(from).clone();
+        let props = para.props_of_char(from).clone().without_symbol();
         para.delete(from, end)?;
         para.insert_text(from, &rep, &props)?;
         caret = (f.off + rep.len()).saturating_sub(end - from);
@@ -1186,7 +1186,7 @@ pub fn autocorrect_word(s: &mut Session, on_enter: bool) -> Result<(), CmdError>
         let para = s.doc.para_mut(f.story, &f.path)?;
         if let Some(c) = word.chars().next() {
             let up = upper_char(c, turkic);
-            let props = para.props_of_char(start).clone();
+            let props = para.props_of_char(start).clone().without_symbol();
             para.delete(start, start + c.len_utf8())?;
             para.insert_text(start, &up, &props)?;
             let off = (caret + up.len()).saturating_sub(c.len_utf8());

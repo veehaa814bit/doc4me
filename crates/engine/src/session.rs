@@ -2259,7 +2259,7 @@ impl Session {
             && let Some(p) = self.doc.para_at(&a).filter(|p| a.off < p.len())
         {
             let props = p.props_of_char(a.off);
-            return without_note_style(if props.link.is_some() { props.unlinked() } else { props.clone() });
+            return without_note_style(if props.link.is_some() { props.unlinked() } else { props.clone() }).without_symbol();
         }
         let f = &self.sel.focus;
         let Some(p) = self.doc.para_at(f) else { return CharProps::default() };
@@ -2267,7 +2267,7 @@ impl Session {
         // As in Word, text typed at either end of a hyperlink isn't part of it; only typing
         // inside the link extends it.
         let inside_link = props.link.is_some() && f.off > 0 && f.off < p.len() && p.props_of_char(f.off).link == props.link;
-        without_note_style(if props.link.is_some() && !inside_link { props.unlinked() } else { props.clone() })
+        without_note_style(if props.link.is_some() && !inside_link { props.unlinked() } else { props.clone() }).without_symbol()
     }
 
     /// Words in the document, as the status bar shows them (see [`Prefs::count_notes`]).

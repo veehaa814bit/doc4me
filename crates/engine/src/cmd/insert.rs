@@ -1112,7 +1112,7 @@ fn header_footer(s: &mut Session, v: &Value, header: bool) -> CmdResult {
                 para.props.align = Some(Align::Center);
                 para.insert_object(
                     0,
-                    InlineObject::Field { instr: "PAGE".into(), result: "1".into(), locked: false, code: false, form: None },
+                    InlineObject::Field { instr: "PAGE".into(), result: "1".into(), locked: false, dirty: false, code: false, form: None },
                     &CharProps::default(),
                 )?;
             }
@@ -1166,7 +1166,7 @@ fn page_number(s: &mut Session, v: &Value) -> CmdResult {
         _ => Align::Center,
     };
     let x_of_y = p::str(v, "format").is_some_and(|f| f.contains("of"));
-    let field = InlineObject::Field { instr: "PAGE".into(), result: "1".into(), locked: false, code: false, form: None };
+    let field = InlineObject::Field { instr: "PAGE".into(), result: "1".into(), locked: false, dirty: false, code: false, form: None };
     if position == "current" {
         // With AutoFormat on, the page numbers show Thai digits.
         super::format::auto_thai_page_numbers(s);
@@ -1267,13 +1267,13 @@ fn page_number_paragraph(style: &str, align: Align, x_of_y: bool, numpages: &str
     let mut para = Paragraph::new().styled(style);
     para.props.align = Some(align);
     para.props.tabs = Some(vec![TabStop { pos: 0.0, align: TabAlign::Clear, leader: Default::default() }]);
-    let field = InlineObject::Field { instr: "PAGE".into(), result: "1".into(), locked: false, code: false, form: None };
+    let field = InlineObject::Field { instr: "PAGE".into(), result: "1".into(), locked: false, dirty: false, code: false, form: None };
     if x_of_y {
         para.insert_text(0, "Page  of ", &CharProps::default())?;
         para.insert_object(5, field, &CharProps { bold: Some(true), ..Default::default() })?;
         para.insert_object(
             para.len(),
-            InlineObject::Field { instr: numpages.into(), result: "1".into(), locked: false, code: false, form: None },
+            InlineObject::Field { instr: numpages.into(), result: "1".into(), locked: false, dirty: false, code: false, form: None },
             &CharProps { bold: Some(true), ..Default::default() },
         )?;
     } else {
@@ -1443,7 +1443,7 @@ fn page_number_position(s: &mut Session, v: &Value) -> CmdResult {
         });
         para.insert_object(
             0,
-            InlineObject::Field { instr: "PAGE".into(), result: "1".into(), locked: false, code: false, form: None },
+            InlineObject::Field { instr: "PAGE".into(), result: "1".into(), locked: false, dirty: false, code: false, form: None },
             &CharProps::default(),
         )?;
         Ok(para)
@@ -1651,7 +1651,7 @@ fn date_time(s: &mut Session, v: &Value) -> CmdResult {
         let at = delete_selection(s)?;
         let end = s.doc.insert_object(
             &at,
-            InlineObject::Field { instr: format!("DATE \\@ \"{fmt}\""), result: text, locked: false, code: false, form: None },
+            InlineObject::Field { instr: format!("DATE \\@ \"{fmt}\""), result: text, locked: false, dirty: false, code: false, form: None },
             &props,
         )?;
         s.sel = Selection::caret(end);
@@ -1815,10 +1815,27 @@ fn symbol(s: &mut Session, v: &Value) -> CmdResult {
         return Err(CmdError::Params("font: a family name".into()));
     }
     let base = s.typing_props();
-    let mut props = base.clone();
-    props.font = Some(font.to_string());
-    s.pending = Some(props);
-    let r = type_text(s, c);
+    // A symbol font's character remembers it as its own font (`w:sym`), so changing the text's
+    // font later keeps the symbol; other fonts are ordinary run formatting. `w:sym` holds a 16-bit
+    // code, so a character beyond the Basic Multilingual Plane stays ordinary text in that font.
+    // Each character decides for itself, so a mixed string keeps its symbols and its text apart.
+    let font_is_symbol = doc4me_doc::symbol_fonts::is_symbol_font(font);
+    let mut r = Ok(());
+    let mut buf = [0u8; 4];
+    for ch in c.chars() {
+        let mut props = base.clone();
+        let private_use = ('\u{F020}'..='\u{F0FF}').contains(&ch);
+        if u32::from(ch) <= 0xFFFF && (font_is_symbol || private_use) {
+            props.sym_font = Some(font.to_string());
+        } else {
+            props.font = Some(font.to_string());
+        }
+        s.pending = Some(props);
+        r = type_text(s, ch.encode_utf8(&mut buf));
+        if r.is_err() {
+            break;
+        }
+    }
     // Typing on after the symbol goes on in the text's own font.
     s.pending = Some(base);
     r?;
@@ -1874,7 +1891,7 @@ fn field(s: &mut Session, v: &Value) -> CmdResult {
     }
     let props = s.typing_props();
     let at = delete_selection(s)?;
-    let end = s.doc.insert_object(&at, InlineObject::Field { instr, result, locked: false, code: false, form: None }, &props)?;
+    let end = s.doc.insert_object(&at, InlineObject::Field { instr, result, locked: false, dirty: false, code: false, form: None }, &props)?;
     s.sel = Selection::caret(end);
     let _ = super::references::update_fields(s);
     sel_result(s)

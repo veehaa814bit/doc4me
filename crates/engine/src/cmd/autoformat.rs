@@ -201,7 +201,7 @@ fn replace_in(s: &mut Session, path: &Path, o: &AutoFormatPrefs) -> Result<(), C
             let pos = |off: usize| Pos { story: StoryRef::Body, path: path.clone(), off };
             let para = s.doc.para_mut(StoryRef::Body, path)?;
             let end = if e.text != para.text[e.a..e.b] {
-                let props = para.props_of_char(e.a).clone();
+                let props = para.props_of_char(e.a).clone().without_symbol();
                 para.delete(e.a, e.b)?;
                 para.insert_text(e.a, &e.text, &props)?;
                 e.a + e.text.len()

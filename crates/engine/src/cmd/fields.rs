@@ -654,7 +654,7 @@ mod tests {
 
     fn insert_range_field(s: &mut Session, instr: &str, result: &str) {
         let props = CharProps::default();
-        s.doc.insert_object(&Pos::body(0, 0), InlineObject::FieldStart { instr: instr.into(), locked: false }, &props).unwrap();
+        s.doc.insert_object(&Pos::body(0, 0), InlineObject::FieldStart { instr: instr.into(), locked: false, dirty: false }, &props).unwrap();
         let content = OBJ.len_utf8();
         s.doc.insert_text(&Pos::body(0, content), result, &props).unwrap();
         s.doc.insert_object(&Pos::body(0, content + result.len()), InlineObject::FieldEnd, &props).unwrap();

@@ -9,6 +9,7 @@ use crate::{Session, cmd};
 
 mod bidi;
 mod connectors;
+mod cut_cells;
 mod find_apostrophes;
 mod find_paragraphs;
 mod font_sizes;
@@ -19,8 +20,11 @@ mod page_number_formats_in_lists;
 mod para_tools;
 mod paragraph_sort;
 mod paste_line_breaks;
+mod pushed_line;
+mod relative_size;
 mod revision_checks;
 mod similar;
+mod symbols;
 mod table_sort;
 mod typing;
 

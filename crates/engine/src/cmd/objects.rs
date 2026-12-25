@@ -438,7 +438,7 @@ pub fn specs() -> Vec<CommandSpec> {
             let preset = p::str(v, "preset").unwrap_or("middleCenter").to_string();
             let (x, y) = (p::f32(v, "x"), p::f32(v, "y"));
             let sect = super::page::sect(s);
-            let size = selected(s).map(|(_, o)| obj_size(&o)).unwrap_or((72.0, 72.0));
+            let size = selected_size(s).unwrap_or((72.0, 72.0));
             with_float(s, |f| {
                 if f.wrap == Wrap::Inline {
                     f.wrap = Wrap::Square;
@@ -468,7 +468,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("arrange.align", "Align", "Layout › Arrange", |s, v| {
             let h = p::str(v, "value").unwrap_or("center").to_string();
             let tw = super::page::sect(s).text_width();
-            let w = selected(s).map(|(_, o)| obj_size(&o).0).unwrap_or(72.0);
+            let w = selected_size(s).map_or(72.0, |(w, _)| w);
             with_float(s, |f| {
                 if f.wrap == Wrap::Inline {
                     f.wrap = Wrap::Square;
@@ -935,12 +935,12 @@ fn bounds(s: &mut Session, v: &Value) -> CmdResult {
         (None, None) => None,
         _ => return Err(CmdError::Params("`x` and `y` go together".into())),
     };
-    let (w0, h0) = obj_size(&obj);
+    let (w0, h0) = shown_size(s, &pos, &obj);
     let min = min_size(&obj);
     let w = p::f32(v, "width").unwrap_or(w0).clamp(min, MAX_OFFSET);
     let h = p::f32(v, "height").unwrap_or(h0).clamp(min, MAX_OFFSET);
     if (w, h) != (w0, h0) {
-        with_obj(s, |o| o.set_size(w, h))?;
+        with_obj(s, |o| resize_shown(o, (w0, h0), (w, h)))?;
     }
     let pos = match to {
         _ if in_text.is_some() => match &in_text {
@@ -1116,8 +1116,7 @@ fn alt_params(v: &Value) -> Option<Value> {
 }
 
 /// What Format Picture and Format Shape show of the selected object's frame and alt text.
-fn frame_json(o: &InlineObject) -> serde_json::Map<String, Value> {
-    let (w, h) = obj_size(o);
+fn frame_json(o: &InlineObject, (w, h): (f32, f32)) -> serde_json::Map<String, Value> {
     let f = o.frame().map(|(_, _, f)| f.clone()).unwrap_or_default();
     let mut m = serde_json::Map::new();
     m.insert("width".into(), json!(w));
@@ -1131,10 +1130,10 @@ fn frame_json(o: &InlineObject) -> serde_json::Map<String, Value> {
 
 /// `picture.format`.
 fn format_picture(s: &mut Session, v: &Value) -> CmdResult {
-    let (_, o) = selected(s).ok_or_else(|| CmdError::Disabled("select a picture first".into()))?;
+    let (pos, o) = selected(s).ok_or_else(|| CmdError::Disabled("select a picture first".into()))?;
     let keys = ["width", "height", "lockAspect", "crop", "brightness", "contrast", "transparency", "rotation", "alt", "title", "decorative"];
     if !keys.iter().any(|k| v.get(*k).is_some()) {
-        let mut m = frame_json(&o);
+        let mut m = frame_json(&o, shown_size(s, &pos, &o));
         if let InlineObject::Image { crop, .. } = &o {
             m.insert("crop".into(), json!({"left": crop[0], "top": crop[1], "right": crop[2], "bottom": crop[3]}));
         }
@@ -1180,10 +1179,10 @@ fn shape_colors(o: &InlineObject) -> (Option<Rgb>, Option<Rgb>, f32) {
 
 /// `shape.format`.
 fn format_shape(s: &mut Session, v: &Value) -> CmdResult {
-    let (_, o) = selected(s).ok_or_else(|| CmdError::Disabled("select a shape first".into()))?;
+    let (pos, o) = selected(s).ok_or_else(|| CmdError::Disabled("select a shape first".into()))?;
     let keys = ["fill", "line", "lineWidth", "width", "height", "rotation", "alt", "title", "decorative"];
     if !keys.iter().any(|k| v.get(*k).is_some()) {
-        let mut m = frame_json(&o);
+        let mut m = frame_json(&o, shown_size(s, &pos, &o));
         let hex = |c: Option<Rgb>| c.map_or(Value::Null, |c| json!(c.hex()));
         let (fill, line, lw) = shape_colors(&o);
         m.insert("fill".into(), hex(fill));
@@ -1273,10 +1272,11 @@ const SIDES: [(&str, WrapText); 4] =
 /// (one undo step).
 fn layout_options(s: &mut Session, v: &Value) -> CmdResult {
     use doc4me_doc::para::FloatAlign;
-    let (_, obj) = selected(s).ok_or_else(|| CmdError::Disabled("no picture or shape selected".into()))?;
-    let Some((w0, h0, f0)) = obj.frame().map(|(w, h, f)| (w, h, f.clone())) else {
+    let (at, obj) = selected(s).ok_or_else(|| CmdError::Disabled("no picture or shape selected".into()))?;
+    let Some(f0) = obj.frame().map(|(_, _, f)| f.clone()) else {
         return Err(CmdError::Disabled("the selection has no layout".into()));
     };
+    let (w0, h0) = shown_size(s, &at, &obj);
     let name = |list: &[(&'static str, doc4me_doc::para::Anchor)], a| list.iter().find(|(_, x)| *x == a).map_or("column", |(n, _)| *n);
     let keys = [
         "horizontal",
@@ -1343,7 +1343,7 @@ fn layout_options(s: &mut Session, v: &Value) -> CmdResult {
     let (w, h) = (p::f32(v, "width").map(|w| w.clamp(min, MAX_OFFSET)), p::f32(v, "height").map(|h| h.clamp(min, MAX_OFFSET)));
     with_obj(s, |o| {
         if w.is_some() || h.is_some() {
-            o.set_size(w.unwrap_or(w0), h.unwrap_or(h0));
+            resize_shown(o, (w0, h0), (w.unwrap_or(w0), h.unwrap_or(h0)));
         }
         let Some(f) = o.float_mut() else { return };
         if let Some(wr) = wrap {
@@ -1421,6 +1421,11 @@ fn unalign(s: &mut Session) -> Result<(), CmdError> {
             f.y = oy.clamp(-MAX_OFFSET, MAX_OFFSET);
         }
     })?;
+    if float.v_align.is_some()
+        && let Some(offset) = shifted_float_offset(s, &pos, hit.page, hit.rect.y, hit.origin.y)
+    {
+        edit_float(s, &pos, |f| f.y = offset.clamp(-MAX_OFFSET, MAX_OFFSET))?;
+    }
     Ok(())
 }
 
@@ -1444,11 +1449,14 @@ fn move_with_text(s: &mut Session, with_text: bool) -> CmdResult {
     let hit = s.layout().object(&pos, s.page_hint).ok_or_else(|| CmdError::Failed("the object isn't laid out".into()))?;
     // Paragraph offsets start at the paragraph's top (the hit's origin), page offsets at the page's.
     let y = if with_text { hit.rect.y - hit.origin.y } else { hit.rect.y };
-    let o = edit_float(s, &pos, |f| {
+    let mut o = edit_float(s, &pos, |f| {
         f.v_rel = if with_text { Anchor::Paragraph } else { Anchor::Page };
         f.v_align = None;
         f.y = y.clamp(-MAX_OFFSET, MAX_OFFSET);
     })?;
+    if with_text && let Some(offset) = shifted_float_offset(s, &pos, hit.page, hit.rect.y, hit.origin.y) {
+        o = edit_float(s, &pos, |f| f.y = offset.clamp(-MAX_OFFSET, MAX_OFFSET))?;
+    }
     Ok(json!({"object": serde_json::to_value(o).unwrap_or(Value::Null)}))
 }
 
@@ -1507,6 +1515,40 @@ pub(crate) fn nearest_line(layout: &doc4me_layout::DocLayout, page: usize, y: f3
     })?;
     let off = best.para.lines.get(best.li)?.start;
     Some(Pos { story, path: best.path.clone(), off })
+}
+
+/// The size object `o` at `pos` shows: its own, or the one the page gives a floating one sized as
+/// a share of the page or a margin.
+pub fn shown_size(s: &mut Session, pos: &Pos, o: &InlineObject) -> (f32, f32) {
+    let shared = o.frame().is_some_and(|(_, _, f)| f.wrap != Wrap::Inline && (f.rel_w.is_some() || f.rel_h.is_some()));
+    if shared && let Some(hit) = s.layout().object(pos, s.page_hint) {
+        return (hit.rect.w, hit.rect.h);
+    }
+    obj_size(o)
+}
+
+/// The size the selected object shows, `None` with none selected.
+pub fn selected_size(s: &mut Session) -> Option<(f32, f32)> {
+    let (pos, o) = selected(s)?;
+    Some(shown_size(s, &pos, &o))
+}
+
+/// Give `o`, which shows at the size `shown`, the size `to`. A side that stays as it shows keeps
+/// its share of the page or a margin; one that changes gets the length itself.
+fn resize_shown(o: &mut InlineObject, shown: (f32, f32), to: (f32, f32)) {
+    let Some((ow, oh, f)) = o.frame() else { return };
+    let kept = |rel: bool, shown: f32, to: f32| rel && (shown - to).abs() < 0.05;
+    let keep = (kept(f.rel_w.is_some(), shown.0, to.0), kept(f.rel_h.is_some(), shown.1, to.1));
+    let size = (if keep.0 { ow } else { to.0 }, if keep.1 { oh } else { to.1 });
+    if let Some(f) = o.float_mut() {
+        if !keep.0 {
+            f.rel_w = None;
+        }
+        if !keep.1 {
+            f.rel_h = None;
+        }
+    }
+    o.set_size(size.0, size.1);
 }
 
 fn obj_size(o: &InlineObject) -> (f32, f32) {
@@ -1660,8 +1702,9 @@ fn original_size(s: &Session, o: &InlineObject) -> Option<(f32, f32)> {
 }
 
 fn size(s: &mut Session, v: &Value) -> CmdResult {
-    let (_, o) = selected(s).ok_or_else(|| CmdError::Disabled("no object".into()))?;
-    let (w0, h0) = obj_size(&o);
+    let (pos, o) = selected(s).ok_or_else(|| CmdError::Disabled("no object".into()))?;
+    let shown = shown_size(s, &pos, &o);
+    let (w0, h0) = shown;
     let lock = p::bool(v, "lockAspect").unwrap_or(true);
     let (mut w, mut h) = (w0, h0);
     if p::bool(v, "original") == Some(true) {
@@ -1691,12 +1734,14 @@ fn size(s: &mut Session, v: &Value) -> CmdResult {
         }
         _ => {}
     }
-    let (w, h) = (w.clamp(1.0, 4000.0), h.clamp(1.0, 4000.0));
+    // (A side a share of the page makes longer still stays as it shows.)
+    let fit = |v: f32, shown: f32| if v == shown { v } else { v.clamp(1.0, 4000.0) };
+    let (w, h) = (fit(w, shown.0), fit(h, shown.1));
     // Any drawing: a group's members scale with its frame (its child space is kept); a chart or
     // SmartArt graphic lays itself out again at the new size.
     let theme = s.doc.settings.theme_colors.clone();
     with_obj(s, |o| {
-        o.set_size(w, h);
+        resize_shown(o, shown, (w, h));
         super::chart::redraw(o, &theme);
         super::smart_art::redraw(o, &theme);
     })
@@ -2143,7 +2188,11 @@ fn group(s: &mut Session, _: &Value) -> CmdResult {
         })
         .collect();
     // The group takes the first member's placement; its members keep their own alt text.
-    let mut float = found.first().and_then(|(o, _)| o.frame()).map(|(_, _, f)| Float { alt: Default::default(), ..f.clone() }).unwrap_or_default();
+    let mut float = found
+        .first()
+        .and_then(|(o, _)| o.frame())
+        .map(|(_, _, f)| Float { alt: Default::default(), rel_w: None, rel_h: None, ..f.clone() })
+        .unwrap_or_default();
     float.set_spin(Spin::default());
     let grouped = InlineObject::Group { w, h, float, ch_w: w, ch_h: h, children, canvas: None };
     // Take the members out, last first so the earlier positions hold, and put the group where
@@ -2181,8 +2230,11 @@ fn ungroup(s: &mut Session, _: &Value) -> CmdResult {
         pos
     };
     let obj = s.doc.para_at(&pos).and_then(|p| p.object_at(pos.off)).cloned().ok_or_else(|| CmdError::Failed("object vanished".into()))?;
-    let Some((w, h, float)) = obj.frame() else { return Err(CmdError::Failed("object vanished".into())) };
-    let float = float.clone();
+    // A group sized as a share of the page shows its members at the size it is drawn at: they
+    // take their places and sizes there, not the share (each would be all of it).
+    let (w, h) = shown_size(s, &pos, &obj);
+    let Some((_, _, float)) = obj.frame() else { return Err(CmdError::Failed("object vanished".into())) };
+    let float = Float { rel_w: None, rel_h: None, ..float.clone() };
     // Each member where the group shows it: the group's turn moves its centre about the group's
     // centre and adds to its own turn.
     let members: Vec<InlineObject> = shown_members(&obj, [0.0, 0.0, w, h])

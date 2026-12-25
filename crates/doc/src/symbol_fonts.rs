@@ -22,7 +22,7 @@
 /// The symbol fonts this module knows, by lowercase family name.
 fn table(family: &str) -> Option<&'static [u32; 224]> {
     let f = family.trim();
-    if f.eq_ignore_ascii_case("symbol") {
+    if f.eq_ignore_ascii_case("symbol") || f.eq_ignore_ascii_case("symbol (pcl6)") {
         Some(&SYMBOL)
     } else if f.eq_ignore_ascii_case("wingdings") {
         Some(&WINGDINGS)

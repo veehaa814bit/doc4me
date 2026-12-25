@@ -180,14 +180,14 @@ fn single_entry_toc_keeps_formatted_result_and_nested_page_field() {
     assert_eq!(p[0].plain_text(), "Contents");
     assert_eq!(
         p[0].objects,
-        vec![InlineObject::Field { instr: r#"TOC \o "1-1" \h"#.into(), result: String::new(), locked: true, code: false, form: None }]
+        vec![InlineObject::Field { instr: r#"TOC \o "1-1" \h"#.into(), result: String::new(), locked: true, dirty: false, code: false, form: None }]
     );
     assert_eq!(p[1].plain_text(), "Intro\t1");
     assert_eq!(p[1].props_of_char(0).bold, Some(true));
     assert_eq!(p[1].props_of_char(0).link.as_deref(), Some("#_Toc1"));
     assert_eq!(
         p[1].objects,
-        vec![InlineObject::Field { instr: r#"PAGEREF _Toc1 \h"#.into(), result: "1".into(), locked: false, code: false, form: None }]
+        vec![InlineObject::Field { instr: r#"PAGEREF _Toc1 \h"#.into(), result: "1".into(), locked: false, dirty: false, code: false, form: None }]
     );
 }
 
@@ -206,10 +206,10 @@ fn toc_complex_field_spanning_paragraphs() {
     let p = paras(&d);
     assert_eq!(p.len(), 5);
     assert_eq!(p[0].text, "\u{FFFC}Intro\t\u{FFFC}");
-    assert_eq!(p[0].objects[0], InlineObject::FieldStart { instr: r#"TOC \o "1-3" \h \z \u"#.into(), locked: false });
+    assert_eq!(p[0].objects[0], InlineObject::FieldStart { instr: r#"TOC \o "1-3" \h \z \u"#.into(), locked: false, dirty: false });
     assert_eq!(
         p[0].objects[1],
-        InlineObject::Field { instr: r#"PAGEREF _Toc1 \h"#.into(), result: "1".into(), locked: false, code: false, form: None }
+        InlineObject::Field { instr: r#"PAGEREF _Toc1 \h"#.into(), result: "1".into(), locked: false, dirty: false, code: false, form: None }
     );
     assert_eq!(p[0].props_of_char(3).link.as_deref(), Some("#_Toc1"));
     assert_eq!(p[0].props.style.as_deref(), Some("TOC1"));
@@ -218,7 +218,10 @@ fn toc_complex_field_spanning_paragraphs() {
     assert_eq!(p[2].objects, vec![InlineObject::FieldEnd]);
     assert_eq!(p[3].objects, vec![InlineObject::BookmarkStart { name: "_Toc1".into() }, InlineObject::BookmarkEnd { name: "_Toc1".into() }]);
     assert_eq!(p[4].plain_text(), "Page 7");
-    assert_eq!(p[4].objects[0], InlineObject::Field { instr: "PAGE".into(), result: "7".into(), locked: false, code: false, form: None });
+    assert_eq!(
+        p[4].objects[0],
+        InlineObject::Field { instr: "PAGE".into(), result: "7".into(), locked: false, dirty: false, code: false, form: None }
+    );
     // And it writes back out and reads the same.
     let again = doc4me_docx::read(&doc4me_docx::write(&d).unwrap()).unwrap();
     assert_eq!(again.body, d.body);
@@ -246,7 +249,7 @@ fn hyperlink_runs_and_wrappers() {
     assert_eq!(p[0].props_of_char(0).style.as_deref(), Some("Hyperlink"));
     assert_eq!(p[0].props_of_char(4).link.as_deref(), Some("https://example.org/#frag"));
     let sym_off = p[0].text.find('\u{F04A}').unwrap();
-    assert_eq!(p[0].props_of_char(sym_off).font.as_deref(), Some("Wingdings"));
+    assert_eq!(p[0].props_of_char(sym_off).sym_font.as_deref(), Some("Wingdings"));
     let t = p[0].props_of_char(p[0].text.len() - 1);
     assert_eq!((t.bold, t.italic, t.caps, t.strike, t.color), (Some(false), Some(false), Some(false), Some(true), Some(TextColor::Auto)));
     assert_eq!(p[1].plain_text(), "in block sdt");
@@ -649,7 +652,7 @@ fn unbalanced_fields_and_markers() {
     assert_eq!(p[0].text, "a");
     assert_eq!(
         p[1].objects,
-        vec![InlineObject::Field { instr: "IF X = \"y\"".into(), result: String::new(), locked: false, code: false, form: None }]
+        vec![InlineObject::Field { instr: "IF X = \"y\"".into(), result: String::new(), locked: false, dirty: false, code: false, form: None }]
     );
     assert_eq!(p[2].objects, vec![InlineObject::BookmarkStart { name: "between".into() }, InlineObject::BookmarkEnd { name: "between".into() }]);
     assert_eq!(p[2].plain_text(), "after");
@@ -1637,7 +1640,7 @@ fn includepicture_keeps_its_embedded_picture() {
             let p = paras(d);
             let objs = &p[0].objects;
             assert_eq!(objs.len(), 3, "{objs:?}");
-            assert_eq!(objs[0], InlineObject::FieldStart { instr: "INCLUDEPICTURE \"picture.png\"".into(), locked });
+            assert_eq!(objs[0], InlineObject::FieldStart { instr: "INCLUDEPICTURE \"picture.png\"".into(), locked, dirty: false });
             let InlineObject::Image { media, .. } = &objs[1] else { panic!("{objs:?}") };
             assert_eq!(d.media.get(media).unwrap().as_slice(), png);
             assert_eq!(objs[2], InlineObject::FieldEnd);
@@ -1908,4 +1911,217 @@ fn a_table_styles_cell_spacing_is_read_and_saved() {
         assert_eq!(parts("Pct").cell_spacing, None);
         d = doc4me_docx::read(&doc4me_docx::write(&d).unwrap()).unwrap();
     }
+}
+
+#[test]
+fn symbol_font_text_reads_as_unicode_and_round_trips_unchanged() {
+    // Wingdings stored both ways Word writes it: `w:sym` (private-use code) and a plain code in a
+    // run whose font is Wingdings; plus Symbol and Webdings.
+    let body = r#"
+<w:p>
+ <w:r><w:t xml:space="preserve">Done </w:t></w:r>
+ <w:r><w:sym w:font="Wingdings" w:char="F0FC"/></w:r>
+ <w:r><w:rPr><w:rFonts w:ascii="Wingdings" w:hAnsi="Wingdings"/></w:rPr><w:t>J</w:t></w:r>
+ <w:r><w:sym w:font="Symbol" w:char="F061"/><w:sym w:font="Webdings" w:char="F061"/></w:r>
+</w:p>"#;
+    let d = doc4me_docx::read(&docx(body, &[], &[])).unwrap();
+    let p = paras(&d);
+    // Stored as Word stores it…
+    assert_eq!(p[0].plain_text(), "Done \u{F0FC}J\u{F061}\u{F061}");
+    // …read (copied, exported as text) as the symbols shown.
+    assert_eq!(p[0].shown_text(), "Done \u{2713}\u{263A}\u{3B1}\u{2714}");
+    assert_eq!(d.shown_text(doc4me_doc::StoryRef::Body), "Done \u{2713}\u{263A}\u{3B1}\u{2714}");
+    // A round trip keeps the original characters and fonts.
+    let again = doc4me_docx::read(&doc4me_docx::write(&d).unwrap()).unwrap();
+    let q = paras(&again);
+    assert_eq!(q[0].plain_text(), p[0].plain_text());
+    assert_eq!(q[0].shown_text(), p[0].shown_text());
+}
+
+/// The `w:sym` elements of a document's main part, as written.
+fn sym_elements(bytes: &[u8]) -> Vec<String> {
+    let parts = unzip(bytes);
+    let xml = String::from_utf8_lossy(parts.get("word/document.xml").unwrap()).to_string();
+    xml.match_indices("<w:sym ").map(|(i, _)| xml[i..].split("/>").next().unwrap().to_string() + "/>").collect()
+}
+
+#[test]
+fn a_sym_character_keeps_its_symbol_font_when_the_text_font_changes() {
+    // ECMA-376 §17.3.3.30 — a `w:sym` character's font is its own `w:font`, whatever the
+    // run's font. Setting the whole paragraph in Times New Roman keeps the check mark.
+    let body = r#"<w:p><w:r><w:t>a</w:t></w:r><w:r><w:sym w:font="Wingdings" w:char="F0FC"/></w:r><w:r><w:t>b</w:t></w:r></w:p>"#;
+    let mut d = doc4me_docx::read(&docx(body, &[], &[])).unwrap();
+    let len = paras(&d)[0].text.len();
+    d.format_range(&doc4me_doc::Pos::body(0, 0), &doc4me_doc::Pos::body(0, len), &|c| c.font = Some("Times New Roman".into())).unwrap();
+    let p = paras(&d)[0];
+    assert_eq!(p.plain_text(), "a\u{F0FC}b", "the stored character is unchanged");
+    assert_eq!(p.props_of_char(1).font.as_deref(), Some("Times New Roman"), "the run font did change");
+    assert_eq!(p.shown_text(), "a\u{2713}b");
+    assert_eq!(d.shown_text(doc4me_doc::StoryRef::Body), "a\u{2713}b");
+    // Written back as a `w:sym` in its symbol font, so Word shows the symbol too.
+    let bytes = doc4me_docx::write(&d).unwrap();
+    assert_eq!(sym_elements(&bytes), vec![r#"<w:sym w:font="Wingdings" w:char="F0FC"/>"#.to_string()]);
+    let again = doc4me_docx::read(&bytes).unwrap();
+    let q = paras(&again)[0];
+    assert_eq!(q.plain_text(), "a\u{F0FC}b");
+    assert_eq!(q.shown_text(), "a\u{2713}b");
+    assert_eq!(q.props_of_char(1).font.as_deref(), Some("Times New Roman"));
+}
+
+#[test]
+fn a_sym_character_round_trips_as_w_sym() {
+    let body = r#"<w:p><w:r><w:t xml:space="preserve">Done </w:t></w:r><w:r><w:sym w:font="Wingdings" w:char="F0FC"/><w:sym w:font="Symbol" w:char="F061"/></w:r></w:p>"#;
+    let d = doc4me_docx::read(&docx(body, &[], &[])).unwrap();
+    let bytes = doc4me_docx::write(&d).unwrap();
+    assert_eq!(
+        sym_elements(&bytes),
+        vec![r#"<w:sym w:font="Wingdings" w:char="F0FC"/>"#.to_string(), r#"<w:sym w:font="Symbol" w:char="F061"/>"#.to_string()]
+    );
+    let again = doc4me_docx::read(&bytes).unwrap();
+    assert_eq!(paras(&again)[0].shown_text(), "Done \u{2713}\u{3B1}");
+    assert_eq!(sym_elements(&doc4me_docx::write(&again).unwrap()), sym_elements(&bytes));
+}
+
+#[test]
+fn hostile_sym_fonts_never_panic() {
+    // Built in the model (an XML file couldn't even hold some of these names).
+    let huge = "W".repeat(100_000);
+    for font in ["", " ", "\u{1}", huge.as_str(), "Wingdings\u{FFFF}", "<&\"'>"] {
+        let mut d = Document::from_text("a\u{F0FC}\u{1}\u{1F600}b");
+        let len = paras(&d)[0].text.len();
+        let f = font.to_string();
+        d.format_range(&doc4me_doc::Pos::body(0, 0), &doc4me_doc::Pos::body(0, len), &|c| c.sym_font = Some(f.clone())).unwrap();
+        let _ = d.shown_text(doc4me_doc::StoryRef::Body);
+        let bytes = doc4me_docx::write(&d).unwrap();
+        let _ = doc4me_docx::read(&bytes).unwrap();
+    }
+}
+
+#[test]
+fn only_printable_characters_are_written_as_w_sym() {
+    // `w:sym` holds a character code from U+0020 (the reader drops lower ones), like `w:t`.
+    let mut d = Document::from_text("a\u{7}");
+    d.format_range(&doc4me_doc::Pos::body(0, 0), &doc4me_doc::Pos::body(0, 2), &|c| c.sym_font = Some("Wingdings".into())).unwrap();
+    assert_eq!(sym_elements(&doc4me_docx::write(&d).unwrap()), vec![r#"<w:sym w:font="Wingdings" w:char="0061"/>"#.to_string()]);
+}
+
+#[test]
+fn pcl6_symbol_roundtrip() {
+    let body = r#"<w:p><w:r><w:sym w:font="Symbol (PCL6)" w:char="F0B3"/></w:r></w:p>"#;
+    let d = doc4me_docx::read(&docx(body, &[], &[])).unwrap();
+    let again = doc4me_docx::read(&doc4me_docx::write(&d).unwrap()).unwrap();
+    for doc in [&d, &again] {
+        let p = paras(doc)[0];
+        assert_eq!(p.text, "\u{F0B3}");
+        assert_eq!(p.props_of_char(0).sym_font.as_deref(), Some("Symbol (PCL6)"));
+        assert_eq!(p.shown_text(), "≥");
+    }
+}
+
+/// The main part of a document, as written.
+fn main_xml(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(unzip(bytes).get("word/document.xml").unwrap()).to_string()
+}
+
+fn ptab(relative_to: &str, alignment: &str, leader: &str) -> String {
+    format!(r#"<w:r><w:ptab w:relativeTo="{relative_to}" w:alignment="{alignment}" w:leader="{leader}"/></w:r>"#)
+}
+
+#[test]
+fn positional_tabs_keep_their_alignment_base_and_leader() {
+    let body = format!(
+        r#"<w:p><w:r><w:t>A</w:t></w:r>{}<w:r><w:t>B</w:t></w:r>{}<w:r><w:t>C</w:t></w:r>{}<w:r><w:t>D</w:t></w:r></w:p>"#,
+        ptab("margin", "right", "dot"),
+        ptab("indent", "center", "none"),
+        ptab("margin", "left", "underscore"),
+    );
+    let d = doc4me_docx::read(&docx(&body, &[], &[])).unwrap();
+    let p = d.body.iter().find_map(|b| b.as_para()).unwrap();
+    assert_eq!(p.plain_text(), "A\tB\tC\tD");
+    assert_eq!(
+        p.objects,
+        vec![
+            InlineObject::PositionalTab {
+                align: doc4me_doc::para::PTabAlign::Right,
+                relative_to: doc4me_doc::para::PTabBase::Margin,
+                leader: doc4me_doc::props::TabLeader::Dot
+            },
+            InlineObject::PositionalTab {
+                align: doc4me_doc::para::PTabAlign::Center,
+                relative_to: doc4me_doc::para::PTabBase::Indent,
+                leader: doc4me_doc::props::TabLeader::None
+            },
+            InlineObject::PositionalTab {
+                align: doc4me_doc::para::PTabAlign::Left,
+                relative_to: doc4me_doc::para::PTabBase::Margin,
+                leader: doc4me_doc::props::TabLeader::Underscore
+            },
+        ]
+    );
+    let xml = main_xml(&doc4me_docx::write(&d).unwrap());
+    for (rel, align, leader) in [("margin", "right", "dot"), ("indent", "center", "none"), ("margin", "left", "underscore")] {
+        let want = format!(r#"<w:ptab w:relativeTo="{rel}" w:alignment="{align}" w:leader="{leader}"/>"#);
+        assert!(xml.contains(&want), "{want} missing from {xml}");
+    }
+    assert!(!xml.contains("<w:tab/>"), "{xml}");
+}
+
+/// A positional tab whose alignment or base isn't one the spec defines stays an ordinary tab.
+#[test]
+fn a_positional_tab_with_an_unknown_alignment_is_a_plain_tab() {
+    let body = format!(r#"<w:p><w:r><w:t>A</w:t></w:r>{}<w:r><w:t>B</w:t></w:r></w:p>"#, ptab("margin", "decimal", "none"));
+    let d = doc4me_docx::read(&docx(&body, &[], &[])).unwrap();
+    let p = d.body.iter().find_map(|b| b.as_para()).unwrap();
+    assert_eq!(p.plain_text(), "A\tB");
+    assert!(p.objects.is_empty(), "{:?}", p.objects);
+    let xml = main_xml(&doc4me_docx::write(&d).unwrap());
+    assert!(xml.contains("<w:tab/>") && !xml.contains("w:ptab"), "{xml}");
+}
+
+#[test]
+fn a_drawings_size_as_a_share_of_the_page_round_trips() {
+    use doc4me_doc::para::{RelSize, SizeFrom};
+    let anchor = |rel: &str| {
+        format!(
+            r#"<w:p><w:r><w:drawing><wp:anchor xmlns:wp14="http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="1" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:extent cx="914400" cy="457200"/><wp:wrapNone/><wp:docPr id="1" name="Box"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:cNvSpPr/><wps:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></wps:spPr><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic>{rel}</wp:anchor></w:drawing></w:r></w:p>"#
+        )
+    };
+    let rel = |from, pct| Some(RelSize { from, pct });
+    let h = |from: &str, pct: &str| format!(r#"<wp14:sizeRelH relativeFrom="{from}"><wp14:pctWidth>{pct}</wp14:pctWidth></wp14:sizeRelH>"#);
+    let v = |from: &str, pct: &str| format!(r#"<wp14:sizeRelV relativeFrom="{from}"><wp14:pctHeight>{pct}</wp14:pctHeight></wp14:sizeRelV>"#);
+    for (xml, want) in [
+        (h("page", "25000") + &v("margin", "50000"), (rel(SizeFrom::Page, 25_000), rel(SizeFrom::Margin, 50_000))),
+        (v("topMargin", "0"), (None, rel(SizeFrom::TopMargin, 0))),
+        (h("insideMargin", "100000"), (rel(SizeFrom::InsideMargin, 100_000), None)),
+        // Hostile: capped, or left out.
+        (h("page", "99999999999") + &v("page", "-5"), (rel(SizeFrom::Page, 1_000_000), rel(SizeFrom::Page, 0))),
+        (h("nowhere", "10") + &v("page", "x"), (None, None)),
+        (String::new(), (None, None)),
+    ] {
+        let d = doc4me_docx::read(&docx(&anchor(&xml), &[], &[])).unwrap();
+        let bytes = doc4me_docx::write(&d).unwrap();
+        let again = doc4me_docx::read(&bytes).unwrap();
+        for doc in [&d, &again] {
+            let (w, h, f) = paras(doc)[0].objects[0].frame().unwrap();
+            assert_eq!(((w, h), (f.rel_w, f.rel_h)), ((72.0, 36.0), want), "{xml}");
+        }
+        assert_eq!(main_xml(&bytes).matches("<wp14:sizeRel").count(), usize::from(want.0.is_some()) + usize::from(want.1.is_some()));
+    }
+}
+
+#[test]
+fn a_fields_stale_mark_round_trips() {
+    let body = r#"<w:p><w:r><w:fldChar w:fldCharType="begin" w:dirty="true"/></w:r><w:r><w:instrText>PAGEREF a</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>3</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p><w:p><w:fldSimple w:instr="TITLE" w:dirty="1" w:fldLock="1"><w:r><w:t>T</w:t></w:r></w:fldSimple><w:fldSimple w:instr="AUTHOR"><w:r><w:t>A</w:t></w:r></w:fldSimple></w:p>"#;
+    let d = doc4me_docx::read(&docx(body, &[], &[])).unwrap();
+    let bytes = doc4me_docx::write(&d).unwrap();
+    let again = doc4me_docx::read(&bytes).unwrap();
+    for doc in [&d, &again] {
+        let marks: Vec<(bool, bool)> = paras(doc)
+            .iter()
+            .flat_map(|p| p.objects.iter())
+            .filter_map(|o| if let InlineObject::Field { locked, dirty, .. } = o { Some((*locked, *dirty)) } else { None })
+            .collect();
+        assert_eq!(marks, [(false, true), (true, true), (false, false)]);
+    }
+    assert_eq!(main_xml(&bytes).matches("w:dirty").count(), 2);
 }

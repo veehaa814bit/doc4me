@@ -1125,7 +1125,7 @@ pub(super) fn replace_each(s: &mut Session, edits: Vec<(Pos, Pos, String)>) -> R
             super::paste_text(s, &with)?;
             continue;
         }
-        let props = s.doc.para_at(&a).map(|p| p.props_of_char(a.off).clone()).unwrap_or_default();
+        let props = s.doc.para_at(&a).map(|p| p.props_of_char(a.off).clone().without_symbol()).unwrap_or_default();
         let mut at = s.doc.delete_range(&a, &b)?;
         for (k, part) in with.split(['\r', '\u{2029}']).enumerate() {
             if k > 0 {
@@ -1338,7 +1338,7 @@ fn picked_format(s: &Session) -> (doc4me_doc::props::CharProps, Option<doc4me_do
     let f = s.sel.ordered().0;
     // A symbol's own font isn't formatting to paint onto text.
     // Formatting only: not the source's hyperlink or revision marks.
-    let mut chr = s.doc.para_at(&f).map(|p| p.props_of_char(f.off).formatting()).unwrap_or_default();
+    let mut chr = s.doc.para_at(&f).map(|p| p.props_of_char(f.off).clone().without_symbol().formatting()).unwrap_or_default();
     if chr.font.as_deref().is_some_and(doc4me_doc::symbol_fonts::is_symbol_font) {
         chr.font = None;
     }

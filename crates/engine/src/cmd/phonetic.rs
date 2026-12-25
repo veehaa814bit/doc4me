@@ -82,7 +82,10 @@ fn phonetic(s: &mut Session, v: &Value) -> CmdResult {
     if base.chars().count() > MAX_CHARS {
         return Err(CmdError::Failed(format!("a phonetic guide covers at most {MAX_CHARS} characters")));
     }
-    let props = para.props_of_char(a.off).clone();
+    // The base keeps a symbol's own font only when all of it is that symbol font's.
+    let first = para.props_of_char(a.off).clone();
+    let all_symbols = base.char_indices().all(|(i, _)| para.props_of_char(a.off + i).sym_font == first.sym_font);
+    let props = if all_symbols { first } else { first.without_symbol() };
     let bsz = base_size(s, &a);
     let size = size.unwrap_or_else(|| default_size(bsz));
     let raise = ruby_raise(offset.unwrap_or(0.0), bsz, size).clamp(0.0, 1584.0);

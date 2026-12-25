@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use doc4me_doc::math::MathJc;
 use doc4me_doc::numbering::{Level, LevelSuffix};
-use doc4me_doc::para::{COLUMN_BREAK, InlineObject, LINE_BREAK, NoteKind, OBJ, PAGE_BREAK, RubyAlign, SOFT_HYPHEN, WrapText};
+use doc4me_doc::para::{COLUMN_BREAK, InlineObject, LINE_BREAK, NoteKind, OBJ, PAGE_BREAK, PTabAlign, PTabBase, RubyAlign, SOFT_HYPHEN, WrapText};
 use doc4me_doc::props::{Align, CharProps, LineSpacing, ParaProps, TabAlign, TabLeader, TabStop};
 use doc4me_doc::resolve::{ResolvedChar, ResolvedPara};
 use doc4me_doc::{Document, Paragraph};
@@ -325,6 +325,8 @@ pub struct ParaLayout {
     pub drop_cap_w: f32,
     /// Laid-out equations by object index.
     pub maths: Vec<(usize, Arc<crate::math::MathLayout>)>,
+    /// Positional tabs (`w:ptab`), by cluster index.
+    pub ptabs: Vec<(usize, PTabAlign, PTabBase, TabLeader)>,
     /// Ruby (Phonetic Guide) text over base-text clusters, in cluster order.
     pub rubies: Vec<RubyLayout>,
     /// Display equations (on lines of their own): cluster index and justification.
@@ -1643,6 +1645,7 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
     let mut drop_cap = None;
     let mut drop_cap_w = 0.0;
     let mut maths = Vec::new();
+    let mut ptabs = Vec::new();
     let mut enclosures = Vec::new();
     let mut rubies = Vec::new();
     let mut displays = Vec::new();
@@ -1972,6 +1975,10 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
                             }
                         }
                         Some(InlineObject::Opaque { text, .. }) => b.shape_atomic(text, start, end, &rc),
+                        Some(InlineObject::PositionalTab { align, relative_to, leader }) => {
+                            push(&mut b, ClKind::Tab, 0.0, 0.0);
+                            ptabs.push((b.clusters.len() - 1, *align, *relative_to, *leader));
+                        }
                         _ => push(&mut b, ClKind::Marker, 0.0, 0.0),
                     }
                 }
@@ -2190,6 +2197,7 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
         bidi_levels: b.levels,
         drop_cap_w,
         maths,
+        ptabs,
         rubies,
         displays,
         left_out: Vec::new(),
@@ -2227,6 +2235,21 @@ fn next_tab(x: f32, tabs: &[TabStop], default_tab: f32, hanging_at: Option<f32>)
         let n = if x < -0.01 { ((x - 0.01) / d).ceil() } else { ((x + 0.01) / d).floor() + 1.0 };
         TabStop { pos: (n * d).min(1e6), align: TabAlign::Left, leader: TabLeader::None }
     })
+}
+
+/// A positional tab's stop (column coordinates): the left edge, centre or right edge of the
+/// column (`margin`) or of the space between the indents (`indent`), whatever the tab stops.
+fn ptab_stop(align: PTabAlign, base: PTabBase, leader: TabLeader, width: f32, indents: (f32, f32)) -> TabStop {
+    let (lo, hi) = match base {
+        PTabBase::Margin => (0.0, width),
+        PTabBase::Indent => (indents.0, width - indents.1),
+    };
+    let (pos, align) = match align {
+        PTabAlign::Left => (lo, TabAlign::Left),
+        PTabAlign::Center => ((lo + hi) / 2.0, TabAlign::Center),
+        PTabAlign::Right => (hi, TabAlign::Right),
+    };
+    TabStop { pos, align, leader }
 }
 
 /// How much wider than the font a document asks for its substitute may set a word (a share of the
@@ -2588,7 +2611,18 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, mark_style: u16, level: Optio
                 ClKind::Tab => {
                     has_tab = true;
                     resolve_tab(pl, &mut pending_tab, &mut xs, c0, x, &mut x);
-                    let stop = next_tab(x, &rp.tabs, default_tab, hanging_at);
+                    let ptab = pl
+                        .ptabs
+                        .iter()
+                        .find(|t| t.0 == j)
+                        .map(|&(_, align, base, leader)| ptab_stop(align, base, leader, width, (rp.indent_left, rp.indent_right)));
+                    let stop = ptab.unwrap_or_else(|| next_tab(x, &rp.tabs, default_tab, hanging_at));
+                    // A positional tab whose place the text has passed goes there on the next line
+                    // (ECMA-376 §17.3.3.23); a line with nothing but markers on it is empty.
+                    if ptab.is_some() && stop.pos < x - 0.01 && (c0..j).any(|k| pl.clusters.get(k).is_some_and(|c| c.kind != ClKind::Marker)) {
+                        end = LineEnd::Wrap;
+                        break;
+                    }
                     // A tab whose stop is past a floating object (or frame) in the row goes on
                     // from the far side of it, to its stop there, as in Word.
                     if stop.pos > right_edge + 0.01 && j > c0 && !row_rest.is_empty() {

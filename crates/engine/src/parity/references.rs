@@ -417,3 +417,22 @@ fn a_contents_table_and_a_caption_bring_the_styles_they_use() {
     let indent = |id: &str| s.doc.styles.get(id).and_then(|st| st.para.indent_left).unwrap_or(0.0);
     assert!(indent("TOC3") > indent("TOC2"), "a deeper level is indented further");
 }
+
+/// Updating a field clears the mark another program left on its stale result.
+#[test]
+fn updating_a_field_clears_its_stale_mark() {
+    use doc4me_doc::para::InlineObject;
+    let mut s = Session::new(doc4me_doc::Document::from_text("One two"));
+    s.run("insert.field", &json!({"instr": "NUMWORDS"})).unwrap();
+    let path = doc4me_doc::Path::top(0);
+    for o in &mut s.doc.para_mut(StoryRef::Body, &path).unwrap().objects {
+        if let InlineObject::Field { dirty, .. } = o {
+            *dirty = true;
+        }
+    }
+    let marked =
+        |s: &Session| s.doc.para(StoryRef::Body, &path).unwrap().objects.iter().any(|o| matches!(o, InlineObject::Field { dirty: true, .. }));
+    assert!(marked(&s));
+    s.run("references.updateFields", &json!({})).unwrap();
+    assert!(!marked(&s));
+}

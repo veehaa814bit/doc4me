@@ -140,8 +140,8 @@ pub(crate) fn auto_size(ctx: &mut Ctx, obj: &doc4me_doc::InlineObject, w: f32, h
     let [l, t, r, b] = body.insets_pt();
     let used = extent(&items);
     match body.vert.turn() {
-        TextDirection::Horizontal => (w, h.max(used + t + b).min(4000.0)),
-        _ => (w.max(used + l + r).min(4000.0), h),
+        TextDirection::Horizontal => (w, h.max(used + t + b).min(4000.0f32.max(h))),
+        _ => (w.max(used + l + r).min(doc4me_doc::para::MAX_SHARE_LEN), h),
     }
 }
 

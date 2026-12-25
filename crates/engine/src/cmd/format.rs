@@ -966,7 +966,8 @@ fn convert_fields(s: &mut Session, story: StoryRef, path: &doc4me_doc::Path, tha
             .iter()
             .enumerate()
             .filter_map(|(i, o)| match o {
-                doc4me_doc::InlineObject::Field { instr, locked: false, .. } | doc4me_doc::InlineObject::FieldStart { instr, locked: false }
+                doc4me_doc::InlineObject::Field { instr, locked: false, .. }
+                | doc4me_doc::InlineObject::FieldStart { instr, locked: false, dirty: false }
                     if wanted(instr) =>
                 {
                     swap_field_digits(instr, thai).map(|n| (i, n))
@@ -1478,7 +1479,7 @@ fn enclose(s: &mut Session, v: &Value) -> CmdResult {
         Some(shape) => {
             let style = style.or(t.current.as_ref().map(|e| e.style)).unwrap_or_default();
             let e = Enclosure { shape, style, text: t.text.clone() };
-            let obj = doc4me_doc::InlineObject::Field { instr: e.instr(), result: t.text, locked: false, code: false, form: None };
+            let obj = doc4me_doc::InlineObject::Field { instr: e.instr(), result: t.text, locked: false, dirty: false, code: false, form: None };
             s.doc.insert_object(&at, obj, &t.props)?
         }
         None => s.doc.insert_text(&at, &t.text, &t.props)?,

@@ -462,7 +462,11 @@ fn insert(s: &mut Session, v: &Value) -> CmdResult {
         pos = s.doc.insert_object(&pos, InlineObject::BookmarkStart { name: name.clone() }, &Default::default())?;
     }
     let field_at = pos.clone();
-    pos = s.doc.insert_object(&pos, InlineObject::Field { instr, result, locked: false, code: false, form: Some(Box::new(f)) }, &props)?;
+    pos = s.doc.insert_object(
+        &pos,
+        InlineObject::Field { instr, result, locked: false, dirty: false, code: false, form: Some(Box::new(f)) },
+        &props,
+    )?;
     if !name.is_empty() {
         pos = s.doc.insert_object(&pos, InlineObject::BookmarkEnd { name }, &Default::default())?;
     }

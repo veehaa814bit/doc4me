@@ -5,6 +5,12 @@
 - Edit a Markdown file as text with View › Markdown. Saving an unedited Markdown file keeps it byte for byte.
 - Selecting into or across a table takes whole cells and rows, as in Word. Triple-click selects a cell.
 - Comments and tracked changes in headers, footers, notes and text boxes are listed, and Next, Previous, Accept and Reject reach them. Table and section formatting changes are tracked too.
+- Symbols from Wingdings, Symbol and similar fonts keep their font when you change the font of the text around them.
+- Page numbers and other text set with alignment tabs in headers and footers from Word sit where Word puts them.
+- Pictures, shapes and text boxes sized as a share of the page or a margin show at that size and keep it when saved.
+- Pages with justified vertical alignment spread their paragraphs from top to bottom margin. Before, they were centered.
+- Cutting across table cells keeps exactly the text that was removed.
+- Objects placed above a paragraph may move in documents where another object pushes its first line down, to match Word.
 - Word files remember their zoom.
 - Insert WMF and EMF pictures.
 - Find and Replace match across paragraphs, with wildcards or regular expressions.

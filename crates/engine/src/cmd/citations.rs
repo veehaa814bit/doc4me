@@ -678,7 +678,7 @@ fn citation(s: &mut Session, v: &Value) -> CmdResult {
     let instr = if pages.is_empty() { format!("CITATION {tag}") } else { format!("CITATION {tag} \\p {pages}") };
     let end = s.doc.insert_object(
         &at,
-        InlineObject::Field { instr, result: cite(&src, st.name, n, &pages), locked: false, code: false, form: None },
+        InlineObject::Field { instr, result: cite(&src, st.name, n, &pages), locked: false, dirty: false, code: false, form: None },
         &props,
     )?;
     s.sel = Selection::caret(end);
@@ -780,8 +780,9 @@ fn refresh_citations(s: &mut Session) -> Result<(), CmdError> {
         }
         let para = s.doc.para_mut(StoryRef::Body, &path)?;
         for (k, r) in updates {
-            if let Some(InlineObject::Field { result, .. }) = para.objects.get_mut(k) {
+            if let Some(InlineObject::Field { result, dirty, .. }) = para.objects.get_mut(k) {
                 *result = r;
+                *dirty = false;
             }
         }
         para.touch();
@@ -811,7 +812,7 @@ fn mark_toc_entry(s: &mut Session, v: &Value) -> CmdResult {
     let instr = format!("TC \"{}\" \\f {id} \\l \"{level}\"", entry.replace('\\', "\\\\"));
     s.doc.insert_object(
         &b,
-        InlineObject::Field { instr, result: String::new(), locked: false, code: false, form: None },
+        InlineObject::Field { instr, result: String::new(), locked: false, dirty: false, code: false, form: None },
         &CharProps { hidden: Some(true), ..Default::default() },
     )?;
     Ok(json!({"entry": entry, "identifier": id, "level": level}))
@@ -834,7 +835,7 @@ pub(crate) fn report_list(s: &mut Session, instr: &str, title: &str, label: &str
     head.props = doc4me_doc::ParaProps { style: Some("TOCHeading".into()), ..para };
     head.insert_object(
         head.len(),
-        InlineObject::Field { instr: instr.to_string(), result: String::new(), locked: false, code: false, form: None },
+        InlineObject::Field { instr: instr.to_string(), result: String::new(), locked: false, dirty: false, code: false, form: None },
         &chr,
     )?;
     let i = if s.doc.para_at(&at).is_some_and(|p| p.is_empty()) { at.path.last() } else { s.doc.split_paragraph(&at)?.path.last() };
@@ -857,7 +858,7 @@ fn generated_lists(s: &mut Session, lists: &[(String, String)], leader: Option<T
         let end = head.len();
         head.insert_object(
             end,
-            InlineObject::Field { instr: instr.clone(), result: String::new(), locked: false, code: false, form: None },
+            InlineObject::Field { instr: instr.clone(), result: String::new(), locked: false, dirty: false, code: false, form: None },
             &CharProps::default(),
         )?;
         s.doc.insert_block(StoryRef::Body, &Path::top(i + k), Block::Para(head))?;
@@ -1318,7 +1319,7 @@ fn mark_citation(s: &mut Session, v: &Value) -> CmdResult {
     let instr = format!("TA \\l \"{entry}\" \\s \"{short}\" \\c {category}");
     s.doc.insert_object(
         &b,
-        InlineObject::Field { instr, result: String::new(), locked: false, code: false, form: None },
+        InlineObject::Field { instr, result: String::new(), locked: false, dirty: false, code: false, form: None },
         &CharProps { hidden: Some(true), ..Default::default() },
     )?;
     Ok(json!({"entry": entry, "short": short, "category": category}))
@@ -1422,7 +1423,11 @@ fn cross_ref(s: &mut Session, v: &Value) -> CmdResult {
         ref_bookmark(s, &pos, show == "number", at)?
     };
     let instr = format!("{} {name} \\h", if show == "page" { "PAGEREF" } else { "REF" });
-    let end = s.doc.insert_object(&at, InlineObject::Field { instr, result: result.clone(), locked: false, code: false, form: None }, &props)?;
+    let end = s.doc.insert_object(
+        &at,
+        InlineObject::Field { instr, result: result.clone(), locked: false, dirty: false, code: false, form: None },
+        &props,
+    )?;
     s.sel = Selection::caret(end);
     Ok(json!({"inserted": result}))
 }

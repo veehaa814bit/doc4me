@@ -243,10 +243,10 @@ impl Writer<'_> {
         }
         // Taken before the content so a nested story (a text box in an entry) can't claim them.
         if std::mem::take(&mut self.toc_begin_here)
-            && let Some((instr, locked, props)) = self.toc_field.take()
+            && let Some((instr, marks, props)) = self.toc_field.take()
         {
             self.rev_open(w, &props);
-            self.field_start(w, &instr, locked, None, &props);
+            self.field_start(w, &instr, marks, None, &props);
             self.rev_close(w, &props);
         }
         let toc_end = std::mem::take(&mut self.toc_end_here);
@@ -396,6 +396,17 @@ impl Writer<'_> {
                     self.rpr(w, &props);
                     for (pc, _, _) in pieces.get(i..j).unwrap_or(&[]) {
                         match pc {
+                            // A symbol keeps its own font; a character `w:sym`'s four digits can't hold is text.
+                            Piece::Text(t) if props.sym_font.is_some() => {
+                                let font = props.sym_font.as_deref().unwrap_or_default();
+                                for ch in t.chars() {
+                                    if (0x20..=0xFFFF).contains(&u32::from(ch)) {
+                                        w.empty("w:sym", &[("w:font", font), ("w:char", &format!("{:04X}", u32::from(ch)))]);
+                                    } else {
+                                        w.leaf(if del { "w:delText" } else { "w:t" }, &[("xml:space", "preserve")], ch.encode_utf8(&mut [0; 4]));
+                                    }
+                                }
+                            }
                             Piece::Text(t) if !t.is_empty() => w.leaf(if del { "w:delText" } else { "w:t" }, &[("xml:space", "preserve")], t),
                             Piece::Tab => w.empty("w:tab", &[]),
                             Piece::Br(None) => w.empty("w:br", &[]),
@@ -557,10 +568,10 @@ impl Writer<'_> {
                     None => super::math::write_equation(w, linear, *display, math),
                 }
             }
-            InlineObject::Field { instr, result, locked, form, .. } => self.field(w, instr, result, *locked, form.as_deref(), props),
-            InlineObject::FieldStart { instr, locked } => {
+            InlineObject::Field { instr, result, locked, dirty, form, .. } => self.field(w, instr, result, (*locked, *dirty), form.as_deref(), props),
+            InlineObject::FieldStart { instr, locked, dirty } => {
                 self.rev_open(w, props);
-                self.field_start(w, instr, *locked, None, props);
+                self.field_start(w, instr, (*locked, *dirty), None, props);
                 self.rev_close(w, props);
             }
             InlineObject::FieldEnd => {
@@ -640,7 +651,7 @@ impl Writer<'_> {
                 self.drawing_open(w, float, *gw, *gh, &docpr, &name, alt);
                 frame_locks(w, float.locked);
                 w.raw(&inner);
-                w.close(if float.wrap == Wrap::Inline { "wp:inline" } else { "wp:anchor" });
+                drawing_close(w, float);
                 w.close("w:drawing");
                 w.close("w:r");
                 self.rev_close(w, props);
@@ -672,7 +683,7 @@ impl Writer<'_> {
                 self.pic(w, o, &file, (0.0, 0.0), rels);
                 w.close("a:graphicData");
                 w.close("a:graphic");
-                w.close(if float.wrap == Wrap::Inline { "wp:inline" } else { "wp:anchor" });
+                drawing_close(w, float);
                 w.close("w:drawing");
                 w.close("w:r");
                 self.rev_close(w, props);
@@ -704,7 +715,7 @@ impl Writer<'_> {
                 self.wsp(w, o, None, (0.0, 0.0), rels, depth);
                 w.close("a:graphicData");
                 w.close("a:graphic");
-                w.close(if float.wrap == Wrap::Inline { "wp:inline" } else { "wp:anchor" });
+                drawing_close(w, float);
                 w.close("w:drawing");
                 w.close("w:r");
                 self.rev_close(w, props);
@@ -782,7 +793,7 @@ impl Writer<'_> {
                 w.close(outer);
                 w.close("a:graphicData");
                 w.close("a:graphic");
-                w.close(if float.wrap == Wrap::Inline { "wp:inline" } else { "wp:anchor" });
+                drawing_close(w, float);
                 w.close("w:drawing");
                 w.close("w:r");
                 self.rev_close(w, props);
@@ -819,6 +830,17 @@ impl Writer<'_> {
                 w.close("w:r");
                 self.rev_close(w, props);
             }
+            InlineObject::PositionalTab { align, relative_to, leader } => {
+                self.rev_open(w, props);
+                w.open("w:r", &[]);
+                self.rpr(w, props);
+                w.empty(
+                    "w:ptab",
+                    &[("w:relativeTo", relative_to.ooxml()), ("w:alignment", align.ooxml()), ("w:leader", super::props::tab_leader(*leader))],
+                );
+                w.close("w:r");
+                self.rev_close(w, props);
+            }
             InlineObject::Opaque { format, xml, text } => {
                 if format == "docx" && crate::xml::parse(xml.as_bytes()).is_ok() {
                     w.raw(xml);
@@ -834,16 +856,16 @@ impl Writer<'_> {
         }
     }
 
-    fn field(&mut self, w: &mut W, instr: &str, result: &str, locked: bool, form: Option<&FormField>, props: &CharProps) {
+    fn field(&mut self, w: &mut W, instr: &str, result: &str, marks: (bool, bool), form: Option<&FormField>, props: &CharProps) {
         if self.toc_hold_end && is_toc(instr) {
             // A TOC heading's field opens in the first entry and closes after the last (see `toc_span`).
             self.toc_hold_end = false;
-            self.toc_field = Some((instr.to_string(), locked, props.clone()));
+            self.toc_field = Some((instr.to_string(), marks, props.clone()));
             return;
         }
         if let Some(e) = doc4me_doc::eq::Enclosure::parse(instr) {
             self.rev_open(w, props);
-            self.enclosure(w, &e, locked, props);
+            self.enclosure(w, &e, marks, props);
             self.rev_close(w, props);
             return;
         }
@@ -855,7 +877,7 @@ impl Writer<'_> {
             w.close("w:r");
         };
         self.rev_open(w, props);
-        self.field_start(w, instr, locked, form, props);
+        self.field_start(w, instr, marks, form, props);
         // A form check box or drop-down has no result in the file (Word draws them from the data).
         let result = if form.is_some_and(|f| !matches!(f.kind, FormKind::Text { .. })) { "" } else { result };
         if !result.is_empty() {
@@ -891,7 +913,7 @@ impl Writer<'_> {
     /// Enclosed characters as Word stores them: an `eq \o\ac(○,字)` field with no result, whose
     /// code is split so the symbol and the text get their own sizes: "shrink text" makes the text
     /// smaller (raised to sit in the middle), "enlarge symbol" makes the symbol bigger (lowered).
-    fn enclosure(&self, w: &mut W, e: &doc4me_doc::eq::Enclosure, locked: bool, props: &CharProps) {
+    fn enclosure(&self, w: &mut W, e: &doc4me_doc::eq::Enclosure, marks: (bool, bool), props: &CharProps) {
         use doc4me_doc::eq::EncloseStyle;
         let del = self.is_del(props);
         let tag = if del { "w:delInstrText" } else { "w:instrText" };
@@ -914,13 +936,7 @@ impl Writer<'_> {
             f(w);
             w.close("w:r");
         };
-        run(w, props, &|w| {
-            if locked {
-                w.empty("w:fldChar", &[("w:fldCharType", "begin"), ("w:fldLock", "1")])
-            } else {
-                w.empty("w:fldChar", &[("w:fldCharType", "begin")])
-            }
-        });
+        run(w, props, &|w| w.empty("w:fldChar", &begin_attrs(marks)));
         let code = e.word_instr();
         // `eq \o\ac(` + symbol, `,`, the text, `)`.
         let open = code.find('(').map(|i| i + 1).unwrap_or(0);
@@ -935,7 +951,7 @@ impl Writer<'_> {
     }
 
     /// A field's begin (with a form field's data), instruction and separate runs.
-    fn field_start(&self, w: &mut W, instr: &str, locked: bool, form: Option<&FormField>, props: &CharProps) {
+    fn field_start(&self, w: &mut W, instr: &str, marks: (bool, bool), form: Option<&FormField>, props: &CharProps) {
         let del = self.is_del(props);
         let run = |w: &mut W, f: &dyn Fn(&mut W)| {
             w.open("w:r", &[]);
@@ -944,7 +960,7 @@ impl Writer<'_> {
             w.close("w:r");
         };
         run(w, &|w| {
-            let attrs: &[(&str, &str)] = if locked { &[("w:fldCharType", "begin"), ("w:fldLock", "1")] } else { &[("w:fldCharType", "begin")] };
+            let attrs = &begin_attrs(marks);
             match form {
                 Some(f) => {
                     w.open("w:fldChar", attrs);
@@ -1707,6 +1723,49 @@ fn toc_span(bl: &Blocks) -> Option<(usize, usize)> {
         })
         .count();
     (entries > 0).then_some((start, start + entries))
+}
+
+/// The attributes of a field's begin marker, for one `locked` (`w:fldLock`) and marked stale
+/// (`w:dirty`).
+fn begin_attrs((locked, dirty): (bool, bool)) -> Vec<(&'static str, &'static str)> {
+    let mut attrs = vec![("w:fldCharType", "begin")];
+    if locked {
+        attrs.push(("w:fldLock", "1"));
+    }
+    if dirty {
+        attrs.push(("w:dirty", "1"));
+    }
+    attrs
+}
+
+/// The end of a drawing: an anchored one's width and height as shares of the page or a margin
+/// (`wp14:sizeRelH`, `wp14:sizeRelV`, [MS-ODRAWXML]) come last in it.
+fn drawing_close(w: &mut W, float: &Float) {
+    use doc4me_doc::para::SizeFrom;
+    if float.wrap == Wrap::Inline {
+        w.close("wp:inline");
+        return;
+    }
+    for (rel, across) in [(float.rel_w, true), (float.rel_h, false)] {
+        let Some(rel) = rel else { continue };
+        let (tag, share) = if across { ("wp14:sizeRelH", "wp14:pctWidth") } else { ("wp14:sizeRelV", "wp14:pctHeight") };
+        // Each direction has its own margins; the other direction's have no name there.
+        let from = match (rel.from, across) {
+            (SizeFrom::Margin, _) => "margin",
+            (SizeFrom::Page, _) => "page",
+            (SizeFrom::LeftMargin, true) => "leftMargin",
+            (SizeFrom::RightMargin, true) => "rightMargin",
+            (SizeFrom::TopMargin, false) => "topMargin",
+            (SizeFrom::BottomMargin, false) => "bottomMargin",
+            (SizeFrom::InsideMargin, _) => "insideMargin",
+            (SizeFrom::OutsideMargin, _) => "outsideMargin",
+            _ => "page",
+        };
+        w.open(tag, &[("relativeFrom", from)]);
+        w.leaf(share, &[], &rel.pct.min(1_000_000).to_string());
+        w.close(tag);
+    }
+    w.close("wp:anchor");
 }
 
 /// A drawing's `wp:docPr` (or a group member's `pic:cNvPr`/`wps:cNvPr`, ECMA-376

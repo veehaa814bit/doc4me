@@ -462,7 +462,8 @@ pub(crate) fn range_toc_to_field(s: &mut Session) -> Result<(), CmdError> {
         let len = s.doc.para(StoryRef::Body, &heading).map_or(0, |p| p.len());
         at = Pos { story: StoryRef::Body, path: heading, off: len };
     }
-    let field = InlineObject::Field { instr: r.instr.trim().to_string(), result: String::new(), locked: false, code: false, form: None };
+    let field =
+        InlineObject::Field { instr: r.instr.trim().to_string(), result: String::new(), locked: false, dirty: false, code: false, form: None };
     let after = s.doc.insert_object(&at, field, &props)?;
     if s.doc.para_at(&after).is_some_and(|p| after.off < p.len()) {
         s.doc.split_paragraph(&after)?;
@@ -529,7 +530,7 @@ pub(crate) fn insert_toc(s: &mut Session, v: &Value) -> CmdResult {
     };
     head.insert_object(
         head.len(),
-        InlineObject::Field { instr: toc_instr(v), result: String::new(), locked: false, code: false, form: None },
+        InlineObject::Field { instr: toc_instr(v), result: String::new(), locked: false, dirty: false, code: false, form: None },
         &CharProps::default(),
     )?;
     let i = if s.doc.para_at(&at).is_some_and(|p| p.is_empty()) {
@@ -747,11 +748,12 @@ fn replace_toc_above_break(s: &mut Session, v: &Value, start: usize, tabs: &[(St
     let instr = toc_instr(v);
     let field = s.doc.para_mut(StoryRef::Body, &Path::top(start))?;
     for o in &mut field.objects {
-        if let InlineObject::Field { instr: old, result, .. } = o {
+        if let InlineObject::Field { instr: old, result, dirty, .. } = o {
             let f = FieldCode::parse(old);
             if f.name == "TOC" && !f.is_table_of_figures() {
                 old.clone_from(&instr);
                 result.clear();
+                *dirty = false;
             }
         }
     }
@@ -947,7 +949,11 @@ fn regenerate_toc(
             let props = CharProps { link, ..Default::default() };
             let mut para = Paragraph::with_text(&text, props.clone()).styled(&format!("TOC{}", e.level + 1));
             if let Some(instr) = pageref {
-                para.insert_object(para.len(), InlineObject::Field { instr, result: page.clone(), locked: false, code: false, form: None }, &props)?;
+                para.insert_object(
+                    para.len(),
+                    InlineObject::Field { instr, result: page.clone(), locked: false, dirty: false, code: false, form: None },
+                    &props,
+                )?;
             }
             para.mark = CharProps::default();
             if e.text.contains('\t') {
@@ -1360,7 +1366,7 @@ fn caption_paragraph(v: &Value, text: &str) -> Result<Paragraph, CmdError> {
     let chapter = p::u64(v, "chapter").filter(|l| (1..=9).contains(l));
     let sep = p::str(v, "separator").and_then(|x| CHAPTER_SEPARATORS.iter().find(|s| **s == x)).copied().unwrap_or("-");
     let mut para = Paragraph::new().styled("Caption");
-    let field = |instr: String| InlineObject::Field { instr, result: String::new(), locked: false, code: false, form: None };
+    let field = |instr: String| InlineObject::Field { instr, result: String::new(), locked: false, dirty: false, code: false, form: None };
     if !p::bool(v, "excludeLabel").unwrap_or(false) {
         para.insert_text(0, &format!("{label} "), &CharProps::default())?;
     }

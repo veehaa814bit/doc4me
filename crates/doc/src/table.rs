@@ -224,7 +224,7 @@ impl Table {
         // from, as in Word: that of the first character of the source cell's first paragraph (its
         // mark when it's empty), never a link, revision mark or symbol's own font.
         for (nc, c) in row.cells.iter_mut().zip(&src.cells) {
-            let mark = c.blocks.iter().find_map(|b| b.as_para()).map(|p| p.props_at(0).formatting());
+            let mark = c.blocks.iter().find_map(|b| b.as_para()).map(|p| p.props_at(0).formatting().without_symbol());
             if let Some(mark) = mark
                 && let Some(crate::Block::Para(p)) = nc.blocks.first_mut().map(std::sync::Arc::make_mut)
             {

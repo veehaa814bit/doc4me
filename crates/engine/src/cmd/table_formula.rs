@@ -1269,7 +1269,7 @@ mod tests {
         let fields = [("=r1c2", "3"), ("=B1", "3"), ("=SUM(R1C1:R2C2)", "17"), ("=SUM(A1:B2)", "17")];
         for (col, (instr, _)) in fields.iter().enumerate() {
             let at = Pos::new(StoryRef::Body, Path(vec![0, 2, col as u32, 0]), 0);
-            let field = InlineObject::Field { instr: (*instr).into(), result: "stale".into(), locked: false, code: false, form: None };
+            let field = InlineObject::Field { instr: (*instr).into(), result: "stale".into(), locked: false, dirty: false, code: false, form: None };
             doc.insert_object(&at, field, &Default::default()).unwrap();
         }
         let round_trip = |doc: &Document| {
@@ -1483,7 +1483,7 @@ mod tests {
             let start = Pos::new(StoryRef::Body, Path(vec![0, 0, 0, 0]), OBJ.len_utf8());
             let props = CharProps { style: Some("PolishOperand".into()), ..Default::default() };
             let end = if use_field {
-                let field = InlineObject::Field { instr: "=7/2".into(), result: "3,50".into(), locked: true, code: false, form: None };
+                let field = InlineObject::Field { instr: "=7/2".into(), result: "3,50".into(), locked: true, dirty: false, code: false, form: None };
                 doc.insert_object(&start, field, &props).unwrap()
             } else {
                 let end = Pos { off: start.off + text.len(), ..start.clone() };
@@ -1524,7 +1524,7 @@ mod tests {
             let path = Path(vec![0, 0, (i + 2) as u32, 0]);
             doc.insert_object(
                 &Pos::new(StoryRef::Body, path, 0),
-                InlineObject::Field { instr: (*instr).into(), result: "stale".into(), locked: false, code: false, form: None },
+                InlineObject::Field { instr: (*instr).into(), result: "stale".into(), locked: false, dirty: false, code: false, form: None },
                 &Default::default(),
             )
             .unwrap();
@@ -1580,7 +1580,7 @@ mod tests {
         for (story, col, instr, initial, _, locked) in controls {
             let path = cell_path(col);
             let off = session.doc.para(story, &path).unwrap().len();
-            let field = InlineObject::Field { instr: instr.into(), result: initial.into(), locked, code: false, form: None };
+            let field = InlineObject::Field { instr: instr.into(), result: initial.into(), locked, dirty: false, code: false, form: None };
             session.doc.insert_object(&Pos::new(story, path, off), field, &Default::default()).unwrap();
         }
 

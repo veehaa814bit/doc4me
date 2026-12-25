@@ -2369,7 +2369,7 @@ fn chart_design(app: &mut WordApp, ui: &mut Ui) {
         big(ui, app, "changeChartType", "Change\nChart Type", "chart.type", json!({}), false);
     });
     group(ui, "Size", None, app, |ui, app| {
-        let (w0, h0) = doc4me_engine::cmd::objects::selected(&app.session).and_then(|(_, o)| o.frame().map(|(w, h, _)| (w, h))).unwrap_or((0.0, 0.0));
+        let (w0, h0) = doc4me_engine::cmd::objects::selected_size(&mut app.session).unwrap_or((0.0, 0.0));
         stack(ui, |ui| {
             for (label, key, v0) in [("H:", "height", h0), ("W:", "width", w0)] {
                 crate::widgets::row(ui, |ui| {
@@ -2528,7 +2528,7 @@ fn shape_format(app: &mut WordApp, ui: &mut Ui) {
         });
     });
     group(ui, "Size", None, app, |ui, app| {
-        let (w0, h0) = doc4me_engine::cmd::objects::selected(&app.session).and_then(|(_, o)| o.frame().map(|(w, h, _)| (w, h))).unwrap_or((0.0, 0.0));
+        let (w0, h0) = doc4me_engine::cmd::objects::selected_size(&mut app.session).unwrap_or((0.0, 0.0));
         stack(ui, |ui| {
             crate::widgets::row(ui, |ui| {
                 for (label, key, v0) in [("W:", "width", w0), ("H:", "height", h0)] {

@@ -6,7 +6,7 @@ use doc4me_doc::props::{CharProps, NumRef};
 use doc4me_doc::{ListKind, PartKind, Pos, para_block};
 
 fn field(instr: &str) -> InlineObject {
-    InlineObject::Field { instr: instr.into(), result: "stale".into(), locked: false, code: false, form: None }
+    InlineObject::Field { instr: instr.into(), result: "stale".into(), locked: false, dirty: false, code: false, form: None }
 }
 
 /// Body paragraphs: `(style, text, page break before)`; a header with one STYLEREF per code.

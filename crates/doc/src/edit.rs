@@ -915,7 +915,9 @@ impl Document {
             c += 3;
         }
         let (ia, ib) = (*pa.get(c)? as usize, *pb.get(c)? as usize);
-        if ia > ib {
+        // Text from one cell to another of the same table is the characters between them: the ones
+        // Cut and the Spike take out. (Selected cells and rows are copied by the table commands.)
+        if ia >= ib {
             return None;
         }
         let container = self.container(a.story, &Path(pa.get(..=c)?.to_vec()))?;

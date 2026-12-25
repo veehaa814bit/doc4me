@@ -83,7 +83,7 @@ pub struct ResolvedChar {
 impl From<&CharProps> for ResolvedChar {
     fn from(c: &CharProps) -> ResolvedChar {
         ResolvedChar {
-            font: c.font.clone().unwrap_or_else(|| crate::styles::BODY_FONT.to_string()),
+            font: c.shown_font().unwrap_or(crate::styles::BODY_FONT).to_string(),
             size: c.size.unwrap_or(DEFAULT_FONT_SIZE).clamp(1.0, 1638.0),
             bold: c.bold.unwrap_or(false),
             italic: c.italic.unwrap_or(false),
@@ -117,7 +117,14 @@ impl From<&CharProps> for ResolvedChar {
             lang_bidi: c.lang_bidi.clone(),
             rtl: c.rtl.unwrap_or(false),
             cs: c.cs.unwrap_or(false),
-            font_cs: c.font_cs.clone().or_else(|| c.font.clone()).unwrap_or_else(|| crate::styles::BODY_FONT.to_string()),
+            // (A symbol in right-to-left text still has its own font.)
+            font_cs: c
+                .sym_font
+                .clone()
+                .filter(|f| !f.trim().is_empty())
+                .or_else(|| c.font_cs.clone())
+                .or_else(|| c.font.clone())
+                .unwrap_or_else(|| crate::styles::BODY_FONT.to_string()),
             font_ea: c.font_ea.clone(),
             hint_ea: c.hint_ea.unwrap_or(false),
             size_cs: c.size_cs.or(c.size).unwrap_or(11.0).clamp(1.0, 1638.0),
@@ -449,6 +456,8 @@ impl StyleSheet {
                 }
             }
         }
+        // Only a character itself has a symbol font of its own (`w:sym`); a style never gives one.
+        cp.sym_font = None;
         let mut direct = c.clone();
         direct.style = None;
         cp.overlay(&direct);

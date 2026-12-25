@@ -325,7 +325,7 @@ fn double_space_period(s: &mut Session) -> Result<(), CmdError> {
     // The period takes the formatting of the space it replaces.
     let at = word.len();
     let p = s.doc.para_mut(f.story, &f.path)?;
-    let props = p.props_at(at + 1).clone();
+    let props = p.props_at(at + 1).clone().without_symbol();
     p.delete(at, at + 1)?;
     p.insert_text(at, ".", &props)?;
     s.sel = Selection::caret(f);
@@ -343,7 +343,7 @@ fn dash_autoformat(s: &mut Session) -> Result<bool, CmdError> {
     {
         // "word -- word" → "word – word" once the next word is typed.
         let p = s.doc.para_mut(f.story, &f.path)?;
-        let props = p.props_at(i + 1).clone();
+        let props = p.props_at(i + 1).clone().without_symbol();
         p.delete(i + 1, i + 3)?;
         p.insert_text(i + 1, "\u{2013}", &props)?;
         s.sel = Selection::caret(Pos { off: f.off + 1, ..f });
@@ -353,7 +353,7 @@ fn dash_autoformat(s: &mut Session) -> Result<bool, CmdError> {
         && !before.trim_end()[i + 3..].contains(' ')
     {
         let p = s.doc.para_mut(f.story, &f.path)?;
-        let props = p.props_at(i + 1).clone();
+        let props = p.props_at(i + 1).clone().without_symbol();
         p.delete(i + 1, i + 2)?;
         p.insert_text(i + 1, "\u{2013}", &props)?;
         s.sel = Selection::caret(Pos { off: f.off + 2, ..f });
@@ -364,7 +364,7 @@ fn dash_autoformat(s: &mut Session) -> Result<bool, CmdError> {
         && before.trim_end()[..i].chars().next_back().is_some_and(|c| c != ' ')
     {
         let p = s.doc.para_mut(f.story, &f.path)?;
-        let props = p.props_at(i).clone();
+        let props = p.props_at(i).clone().without_symbol();
         p.delete(i, i + 2)?;
         p.insert_text(i, "\u{2014}", &props)?;
         s.sel = Selection::caret(Pos { off: f.off + 1, ..f });
@@ -1161,7 +1161,7 @@ fn deleted_char_props(s: &Session, a: &Pos, f: &Pos) -> Option<doc4me_doc::props
     if text.contains([OBJ, PAGE_BREAK, COLUMN_BREAK]) {
         return None;
     }
-    let mut props = p.props_of_char(a.off).unlinked();
+    let mut props = p.props_of_char(a.off).unlinked().without_symbol();
     if matches!(props.style.as_deref(), Some("FootnoteReference" | "EndnoteReference")) {
         props.style = None;
     }

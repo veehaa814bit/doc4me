@@ -160,7 +160,7 @@ fn substitutes(family: &str) -> &'static [&'static str] {
         "courier new" | "courier" | "consolas" | "lucida console" | "cascadia code" | "cascadia mono" => MONO,
         "ms mincho" | "ms pmincho" => CJK_SERIF,
         "stzhongsong" | "simsun" | "batang" | "pmingliu" | "ms gothic" | "ms pgothic" | "malgun gothic semilight" => CJK_SANS,
-        "symbol" | "wingdings" | "wingdings 2" | "wingdings 3" | "segoe ui symbol" | "segoe ui emoji" | "webdings" => SYMBOL,
+        "symbol" | "symbol (pcl6)" | "wingdings" | "wingdings 2" | "wingdings 3" | "segoe ui symbol" | "segoe ui emoji" | "webdings" => SYMBOL,
         "verdana" => VERDANA,
         // Source Sans 3 is a fallback for the older family name when its original OFL faces are unavailable.
         "source sans pro" | "source sans pro light" | "source sans pro semibold" => SOURCE_SANS,
@@ -233,7 +233,9 @@ fn open_substitute(family: &str) -> Option<&'static str> {
         "pt serif" => Some("Source Serif 4"),
         "verdana" => Some("Inter"),
         "courier new" | "courier" => Some("Cousine"),
-        "wingdings" | "wingdings 2" | "wingdings 3" | "symbol" | "webdings" | "segoe ui symbol" | "segoe ui emoji" => Some("Noto Sans Symbols"),
+        "wingdings" | "wingdings 2" | "wingdings 3" | "symbol" | "symbol (pcl6)" | "webdings" | "segoe ui symbol" | "segoe ui emoji" => {
+            Some("Noto Sans Symbols")
+        }
         "ms mincho" | "ms pmincho" => Some("Shippori Mincho"),
         "stzhongsong" | "simsun" | "pmingliu" => Some("Noto Sans CJK SC"),
         "ms gothic" | "ms pgothic" => Some("BIZ UDPGothic"),

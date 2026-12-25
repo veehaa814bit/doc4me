@@ -1691,7 +1691,7 @@ fn formula(s: &mut Session, v: &Value) -> CmdResult {
     let at = s.sel.focus.clone();
     let end = s.doc.insert_object(
         &at,
-        doc4me_doc::InlineObject::Field { instr: instr.clone(), result: text.clone(), locked: false, code: false, form: None },
+        doc4me_doc::InlineObject::Field { instr: instr.clone(), result: text.clone(), locked: false, dirty: false, code: false, form: None },
         &props,
     )?;
     s.sel = Selection::caret(end);

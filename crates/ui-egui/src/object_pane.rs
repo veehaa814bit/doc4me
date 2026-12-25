@@ -471,9 +471,7 @@ fn chart(app: &mut WordApp, ui: &mut Ui) {
         });
     });
     section(ui, "Size", |ui| {
-        if let Some((_, object)) = doc4me_engine::cmd::objects::selected(&app.session)
-            && let Some((width, height, _)) = object.frame()
-        {
+        if let Some((width, height)) = doc4me_engine::cmd::objects::selected_size(&mut app.session) {
             for (label, key, initial) in [("Width", "width", width), ("Height", "height", height)] {
                 let mut value = initial;
                 ui.horizontal(|ui| {

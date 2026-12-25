@@ -267,9 +267,7 @@ fn chart_ui(app: &mut WordApp, ui: &mut Ui, chart: &doc4me_doc::chart::ChartSpec
         }
     });
     ui.collapsing(tl!("Size"), |ui| {
-        if let Some((_, object)) = doc4me_engine::cmd::objects::selected(&app.session)
-            && let Some((width, height, _)) = object.frame()
-        {
+        if let Some((width, height)) = doc4me_engine::cmd::objects::selected_size(&mut app.session) {
             for (label, key, current) in [("Width", "width", width), ("Height", "height", height)] {
                 let mut value = current;
                 if ui
