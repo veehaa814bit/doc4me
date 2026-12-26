@@ -85,9 +85,11 @@ pub fn specs() -> Vec<CommandSpec> {
                 "rows": s.merge.all_rows.as_ref().unwrap_or(&s.merge.rows),
                 "records": s.merge.rows.len(),
                 "query": s.merge.query,
+                "rules": rules_of(&s.merge.query),
+                "sort": sort_of(&s.merge.query),
             }))
         })
-        .params(r#"{"rows"?: [{field: value}] | [[value]], "fields"?: [string]}"#)
+        .params(r#"{"rows"?: [{field: value}] | [[value]], "fields"?: [string]} (no params: the list as {headers, rows (every record), records (how many merge), query, rules, sort}; rules and sort as mailings.filterRecipients takes them)"#)
         .key(super::non_mac("Alt+Shift+E"))
         .when(has_list)
         .pure(),
@@ -731,6 +733,34 @@ fn query(s: &mut Session, v: &Value) -> CmdResult {
     refresh_shown(s);
     let of = s.merge.all_rows.as_ref().map_or(s.merge.rows.len(), Vec::len);
     Ok(json!({"records": s.merge.rows.len(), "of": of, "query": s.merge.query}))
+}
+
+/// The filter in effect as `mailings.filterRecipients` takes it.
+fn rules_of(query: &Value) -> Value {
+    let rule = |r: &Value| {
+        let op = match p::str(r, "op").unwrap_or("eq") {
+            "eq" | "=" | "==" => "equal",
+            "ne" | "<>" | "!=" => "notEqual",
+            "lt" | "<" => "less",
+            "gt" | ">" => "greater",
+            "le" | "<=" => "lessOrEqual",
+            "ge" | ">=" => "greaterOrEqual",
+            op => op,
+        };
+        json!({
+            "field": p::str(r, "field").unwrap_or(""),
+            "op": op,
+            "value": rule_value(r),
+            "join": if p::bool(r, "or") == Some(true) { "or" } else { "and" },
+        })
+    };
+    query.get("filter").and_then(Value::as_array).into_iter().flatten().map(rule).collect()
+}
+
+/// The sort in effect as `mailings.sortRecipients` takes it.
+fn sort_of(query: &Value) -> Value {
+    let key = |k: &Value| json!({"field": p::str(k, "field").unwrap_or(""), "descending": p::bool(k, "descending").unwrap_or(false)});
+    query.get("sort").and_then(Value::as_array).into_iter().flatten().map(key).collect()
 }
 
 /// Accept Doc4Me's split filter API while sharing Doc4Me's combined query implementation.
@@ -2043,7 +2073,7 @@ mod tests {
         s.run("mailings.recipients", &json!({"csv": "Name\nAda"})).unwrap();
         assert_eq!(
             s.run("mailings.editRecipients", &json!({})).unwrap(),
-            json!({"headers": ["Name"], "rows": [["Ada"]], "records": 1, "query": null})
+            json!({"headers": ["Name"], "rows": [["Ada"]], "records": 1, "query": null, "rules": [], "sort": []})
         );
     }
 

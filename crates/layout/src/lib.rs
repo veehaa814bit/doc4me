@@ -1307,7 +1307,8 @@ fn layout_blocks(
                 // Pictures, shapes and text boxes: drawn, their areas and text boxes' text.
                 if !p.objects.is_empty() {
                     let at = ObjFrame { page: frame, col: (0.0, width), para_y: y, table_chr: table.map(|t| &t.chr), body_page: None };
-                    let (inline, floating) = place_objects(ctx, story, &path, p, &pl, (0, pl.lines.len()), (0.0, y + lead), &at, &floats, depth);
+                    let (inline, floating) =
+                        place_objects(ctx, story, &path, p, &pl, (0, pl.lines.len()), (0.0, y + lead), &at, (&floats, None), depth);
                     items.extend(inline);
                     layers.extend(floating);
                 }
@@ -3367,7 +3368,7 @@ fn floating(o: &InlineObject) -> Option<(f32, f32, &Float)> {
 /// frame (table cells, text boxes, notes) positions relative to the page or margins fall back
 /// to the box itself. `cell_end`: in a table cell, the cell's end margin (see below).
 fn float_rect(frame: Option<PageFrame>, col: (f32, f32), y0: f32, w: f32, h: f32, float: &Float, cell_end: Option<f32>) -> Rect {
-    let (w, h) = (w.clamp(1.0, doc4me_doc::para::MAX_SHARE_LEN), h.clamp(1.0, doc4me_doc::para::MAX_SHARE_LEN));
+    let (w, h) = (w.clamp(0.0, doc4me_doc::para::MAX_SHARE_LEN), h.clamp(0.0, doc4me_doc::para::MAX_SHARE_LEN));
     // Each axis: the reference area's start and extent, in page coordinates.
     let page_x = |s: &SectionProps| {
         let left = s.margin_left + s.gutter;
@@ -3536,7 +3537,8 @@ fn group_members(o: &InlineObject, rect: Rect) -> Vec<(Rect, &InlineObject)> {
 
 /// Position the floating objects anchored in `p` for a paragraph whose text starts at `y0` in
 /// the current column, add their wrap areas to the page (replacing any from an earlier attempt,
-/// from `excl_mark` on) and lay the paragraph out around them, with its list `label`.
+/// from `excl_mark` on) and lay the paragraph out around them, with its list `label`. The
+/// floats in `skip` go on a later page ([`LateFloats`]) and are left out here.
 fn anchor_floats(
     ctx: &mut Ctx,
     pb: &mut PageBuilder,
@@ -3544,7 +3546,8 @@ fn anchor_floats(
     (y0, band): (f32, f32),
     excl_mark: usize,
     label: &Option<(String, Level)>,
-) -> (AnchoredFloats, Arc<ParaLayout>) {
+    skip: &[usize],
+) -> (AnchoredFloats, Arc<ParaLayout>, Vec<para::Exclusion>) {
     // `y0` is the paragraph's top, where its floats are positioned from; its lines start `band`
     // lower, below its top border.
     pb.excl.truncate(excl_mark);
@@ -3560,7 +3563,7 @@ fn anchor_floats(
         let left_out = left_out_objects(ctx.doc, p, None, ctx.opts.show_hidden, ctx.hide_deleted);
         for (oi, o) in p.objects.iter().enumerate() {
             let Some((w, h, float)) = floating(o) else { continue };
-            if left_out(oi) {
+            if left_out(oi) || skip.contains(&oi) {
                 continue;
             }
             let (w, h) = drawn_size(ctx, Some(frame), o, w, h, float, 0);
@@ -3602,7 +3605,173 @@ fn anchor_floats(
             *placed = (Rect { y, ..r }, Some(y0 + lead));
         }
     }
-    (rects, pl)
+    (rects, pl, rel)
+}
+
+/// A body paragraph's floating objects anchored on a later page than its first line. Word draws
+/// them on the page their anchor's line is on, placed from where the paragraph continues there.
+#[derive(Default)]
+struct LateFloats {
+    /// Those not drawn yet.
+    waiting: Vec<usize>,
+    /// Those placed for the piece being laid out, with their rectangles.
+    here: AnchoredFloats,
+    /// For the piece being laid out: those let go to a later one, and those it keeps although
+    /// their own wrapping moves their anchor past its end.
+    held: Vec<usize>,
+    kept: Vec<usize>,
+    /// The areas the paragraph's lines are broken around, relative to its top.
+    rel: Vec<para::Exclusion>,
+    /// The lines of the piece being laid out were broken again around its floats.
+    broken_again: bool,
+    /// [`anchor_lines`] and the paragraph layout they are for: every page of a long paragraph asks.
+    lines: Option<(Arc<ParaLayout>, Vec<Option<usize>>)>,
+}
+
+impl LateFloats {
+    /// The piece is placed, with the floats it holds.
+    fn next_piece(&mut self) {
+        let here = std::mem::take(&mut self.here);
+        self.waiting.retain(|oi| !here.contains_key(oi));
+        self.held.clear();
+        self.kept.clear();
+        self.broken_again = false;
+    }
+
+    /// [`anchor_lines`] of `p` laid out as `pl`, by object index.
+    fn anchors(&mut self, p: &Paragraph, pl: &Arc<ParaLayout>) -> Vec<Option<usize>> {
+        match &self.lines {
+            Some((of, v)) if Arc::ptr_eq(of, pl) => v.clone(),
+            _ => {
+                let v = anchor_lines(p, pl);
+                self.lines = Some((pl.clone(), v.clone()));
+                v
+            }
+        }
+    }
+
+    /// The floats of `p` (laid out as `pl`) to place with the piece of lines `l0..end`: `true` when
+    /// the piece must be laid out again, some of its floats going on to the next piece or
+    /// coming back. Each float changes at most twice, so a piece settles.
+    fn settle(&mut self, p: &Paragraph, pl: &Arc<ParaLayout>, (l0, end): (usize, usize)) -> bool {
+        if l0 > 0 && self.here.is_empty() && self.held.is_empty() {
+            return false;
+        }
+        let lines = self.anchors(p, pl);
+        let past = |oi: usize| lines.get(oi).copied().flatten().is_some_and(|li| li >= end);
+        let go: Vec<usize> = (0..p.objects.len())
+            .filter(|oi| p.objects.get(*oi).is_some_and(|o| floating(o).is_some()))
+            .filter(|oi| if l0 == 0 { !self.waiting.contains(oi) } else { self.here.contains_key(oi) })
+            .filter(|oi| !self.kept.contains(oi) && past(*oi))
+            .collect();
+        let back: Vec<usize> = self.held.iter().copied().filter(|oi| !past(*oi)).collect();
+        for oi in &go {
+            self.here.remove(oi);
+            self.waiting.push(*oi);
+        }
+        self.held.retain(|oi| !back.contains(oi));
+        self.held.extend(&go);
+        self.waiting.retain(|oi| !back.contains(oi) || l0 > 0);
+        self.kept.extend(&back);
+        !go.is_empty() || !back.is_empty()
+    }
+
+    /// Those to place with the piece starting at line `l0`, whose lines up to `fit` should fit.
+    fn due(&mut self, p: &Paragraph, pl: &Arc<ParaLayout>, fit: usize) -> Vec<usize> {
+        let lines = self.anchors(p, pl);
+        let near = |oi: usize| lines.get(oi).copied().flatten().is_none_or(|li| li < fit);
+        self.waiting.iter().copied().filter(|oi| self.kept.contains(oi) || (!self.held.contains(oi) && near(*oi))).collect()
+    }
+}
+
+/// The line of `pl` each object of `p` goes with (by object index; None when it isn't laid out):
+/// the one holding its anchor. An anchor after a page or column break with nothing but markers
+/// and other anchors on its line goes with the break: Word keeps a cover page's title box on the
+/// cover. With text after it, it is on the new page with that text.
+fn anchor_lines(p: &Paragraph, pl: &ParaLayout) -> Vec<Option<usize>> {
+    let room = |l: &para::Line| pl.clusters.get(l.c0..l.c1).unwrap_or_default().iter().any(para::takes_room);
+    let mut out = vec![None; p.objects.len()];
+    let mut after_break = false;
+    for (li, l) in pl.lines.iter().enumerate() {
+        let clusters = pl.clusters.get(l.c0..l.c1).unwrap_or_default();
+        let lead = after_break && !room(l) && !pl.lines.iter().skip(li + 1).take_while(|n| n.beside).any(room);
+        for c in clusters {
+            let para::ClKind::Object(oi) = c.kind else { continue };
+            if let Some(slot) = out.get_mut(oi).filter(|s| s.is_none()) {
+                *slot = Some(if lead { li.saturating_sub(1) } else { li });
+            }
+        }
+        after_break = matches!(l.end, LineEnd::PageBreak | LineEnd::ColumnBreak);
+    }
+    out
+}
+
+/// The end of the lines of `pl` from `l0` that fit when line `l0` starts at `top` in a column
+/// ending at `bottom`: at least one line, up to a page or column break.
+fn fitting(pl: &ParaLayout, l0: usize, top: f32, bottom: f32) -> usize {
+    let Some(first) = pl.lines.get(l0) else { return l0 };
+    let mut fit = l0 + 1;
+    for (li, l) in pl.lines.iter().enumerate().skip(l0) {
+        if li > l0 && top + (l.top + l.height - first.top) > bottom + LINE_FIT_TOLERANCE {
+            break;
+        }
+        fit = li + 1;
+        if matches!(l.end, LineEnd::PageBreak | LineEnd::ColumnBreak) {
+            break;
+        }
+    }
+    fit
+}
+
+/// Place the late floats `due` of body paragraph `p` on the page, positioned from `top`, where
+/// line `l0` continues the paragraph: their wrap areas join the page's, and the lines from `l0`
+/// on are laid out around them when the ones before stay as they are.
+#[allow(clippy::too_many_arguments)]
+fn place_late(
+    ctx: &mut Ctx,
+    pb: &mut PageBuilder,
+    p: &Paragraph,
+    pl: &mut Arc<ParaLayout>,
+    due: &[usize],
+    (l0, top, eq0): (usize, f32, u32),
+    label: &Option<(String, Level)>,
+    late: &mut LateFloats,
+) {
+    let (col_x, width) = (pb.col_x(), pb.col_w());
+    let frame = PageFrame { sect: pb.sect, origin: (0.0, 0.0), number: pb.number, mirror: ctx.doc.settings.mirror_margins };
+    let mut wraps = false;
+    for oi in due {
+        let Some((o, (w, h, float))) = p.objects.get(*oi).and_then(|o| Some((o, floating(o)?))) else { continue };
+        let (w, h) = drawn_size(ctx, Some(frame), o, w, h, float, 0);
+        let r = float_rect(Some(frame), (col_x, width), top, w, h, float, None);
+        late.here.insert(*oi, (r, None));
+        let outline = ctx.wrap_outline(o);
+        if let Some(area) = wrap_area(r, float, outline.as_deref().map(|v| v.as_slice())) {
+            wraps = true;
+            pb.excl.push(area);
+        }
+    }
+    let Some(c0) = pl.lines.get(l0).filter(|_| wraps || late.broken_again).map(|l| l.c0) else { return };
+    let Some(before) = l0.checked_sub(1).and_then(|k| pl.lines.get(k)) else { return };
+    // The lines before keep what they were broken around; this page's areas start where the
+    // paragraph goes on.
+    let t = before.top + before.height;
+    let mut rel: Vec<para::Exclusion> =
+        late.rel.iter().filter(|e| e.top < t).map(|e| para::Exclusion { bottom: e.bottom.min(t), ..e.clone() }).collect();
+    rel.extend(
+        rel_exclusions(&pb.excl, col_x, top - t)
+            .into_iter()
+            .filter(|e| e.bottom > t)
+            .map(|e| if e.top < t && e.contour.is_none() { para::Exclusion { top: t, ..e } } else { e }),
+    );
+    let eq = std::mem::replace(&mut ctx.eq_count, eq0);
+    let again = ctx.para_labelled(p, width, None, &rel, label.clone());
+    ctx.eq_count = eq;
+    if again.lines.get(l0).is_some_and(|l| l.c0 == c0) {
+        *pl = again;
+        late.rel = rel;
+        late.broken_again = true;
+    }
 }
 
 /// Where a paragraph's floats go, by object index, and the top of the pushed first line for
@@ -3637,7 +3806,7 @@ fn place_objects(
     (l0, l1): (usize, usize),
     (x, y): (f32, f32),
     at: &ObjFrame,
-    floats: &AnchoredFloats,
+    (floats, late): (&AnchoredFloats, Option<&LateFloats>),
     depth: usize,
 ) -> (Vec<Placed>, Vec<ObjectLayer>) {
     let (mut inline, mut layers) = (Vec::new(), Vec::new());
@@ -3662,7 +3831,7 @@ fn place_objects(
         if matches!(line.end, para::LineEnd::PageBreak | para::LineEnd::ColumnBreak) {
             segment = li + 1;
         }
-        if !in_piece && !first && !segment_first {
+        if !in_piece && !first && !segment_first && late.is_none_or(|l| l.here.is_empty()) {
             continue;
         }
         for k in line.c0..line.c1 {
@@ -3675,11 +3844,20 @@ fn place_objects(
             let Some((w, h, float)) = obj.frame() else { continue };
             let floating = float.wrap != Wrap::Inline;
             let follows_break = after_break && float.v_rel == Anchor::Paragraph && matches!(float.wrap, Wrap::InFrontOfText | Wrap::BehindText);
-            let float_first = if follows_break { segment_first } else { first };
+            let float_first = match late {
+                Some(l) if l.here.contains_key(&oi) => true,
+                Some(l) if l.waiting.contains(&oi) => false,
+                _ if follows_break => segment_first,
+                _ => first,
+            };
             if (floating && !float_first) || (!floating && !in_piece) {
                 continue;
             }
-            let placed = if floating && !follows_break { floats.get(&oi).copied() } else { None };
+            let placed = match late.and_then(|l| l.here.get(&oi)) {
+                Some(at) => Some(*at),
+                None if floating && !follows_break => floats.get(&oi).copied(),
+                None => None,
+            };
             let rect = if floating {
                 placed.map(|(rect, _)| rect).unwrap_or_else(|| {
                     let (w, h) = drawn_size(ctx, at.page, obj, w, h, float, depth);
@@ -3945,7 +4123,12 @@ fn place_para(ctx: &mut Ctx, pb: &mut PageBuilder, p: &Paragraph, block: usize, 
     let excl_mark = pb.excl.len();
     let guess = pb.y + space_before;
     let label = ctx.next_label(p);
-    let (mut float_rects, mut pl) = anchor_floats(ctx, pb, p, (guess, bx.top), excl_mark, &label);
+    // Each time the paragraph is laid out here its equations count from the same number.
+    let eq0 = ctx.eq_count;
+    let has_floats = !pb.web && p.objects.iter().any(|o| floating(o).is_some());
+    let mut late = LateFloats::default();
+    let (mut float_rects, mut pl);
+    (float_rects, pl, late.rel) = anchor_floats(ctx, pb, p, (guess, bx.top), excl_mark, &label, &[]);
     // The anchor paragraph's top the floats were placed from.
     let mut anchor_y = guess;
     let spot = |pb: &PageBuilder| (pb.pages.len(), pb.col);
@@ -4077,7 +4260,8 @@ fn place_para(ctx: &mut Ctx, pb: &mut PageBuilder, p: &Paragraph, block: usize, 
     // A different top only matters when there is something to wrap around.
     if spot(pb) != placed_at || ((pb.y - guess).abs() > 0.01 && !pb.excl.is_empty()) {
         let y0 = pb.y;
-        (float_rects, pl) = anchor_floats(ctx, pb, p, (y0, bx.top), excl_mark, &label);
+        ctx.eq_count = eq0;
+        (float_rects, pl, late.rel) = anchor_floats(ctx, pb, p, (y0, bx.top), excl_mark, &label, &[]);
         anchor_y = y0;
     }
     // Word does not give an empty paragraph whose only content is a continuous section break
@@ -4104,7 +4288,15 @@ fn place_para(ctx: &mut Ctx, pb: &mut PageBuilder, p: &Paragraph, block: usize, 
     let picture_only = !p.objects.is_empty()
         && p.objects.iter().all(|o| matches!(o, InlineObject::Image { .. }) && !o.is_floating())
         && p.text.chars().all(|c| c == doc4me_doc::para::OBJ || c.is_whitespace());
+    // The page's wrap areas before those of the piece being laid out.
+    let mut piece_mark = None;
     while l0 < n {
+        if l0 > 0 && !late.waiting.is_empty() && piece_mark.is_none() {
+            piece_mark = Some(pb.excl.len());
+            let due = late.due(p, &pl, fitting(&pl, l0, pb.y, pb.bottom));
+            place_late(ctx, pb, p, &mut pl, &due, (l0, pb.y, eq0), &label, &mut late);
+            n = pl.lines.len();
+        }
         // A continued paragraph keeps its breaks but clears a full-width header here. Keep
         // this in the leading, not pb.y: an oversized first line still needs at_top()'s
         // overflow fallback to make progress on a page whose header takes room.
@@ -4127,7 +4319,9 @@ fn place_para(ctx: &mut Ctx, pb: &mut PageBuilder, p: &Paragraph, block: usize, 
             bx.top -= bx.extra;
             bx.extra = 0.0;
         }
-        let lead = if l0 == 0 { first.top.max(0.0) + bx.top } else { header_lead };
+        // (Below what a float placed with this piece pushes it down by.)
+        let pushed = l0.checked_sub(1).and_then(|k| pl.lines.get(k)).filter(|_| late.broken_again).map_or(0.0, |k| first.top - (k.top + k.height));
+        let lead = if l0 == 0 { first.top.max(0.0) + bx.top } else { header_lead.max(pushed) };
         let mut l1 = l0;
         let mut forced_break = None;
         let mut new_notes: Vec<NoteBox> = Vec::new();
@@ -4303,10 +4497,17 @@ fn place_para(ctx: &mut Ctx, pb: &mut PageBuilder, p: &Paragraph, block: usize, 
             if pb.at_empty_top() {
                 l1 = l0 + 1; // can't fit even one line on an empty page: overflow
             } else {
+                if let Some(mark) = piece_mark.take() {
+                    pb.excl.truncate(mark);
+                }
                 pb.advance(block, body_top);
+                late.here.clear();
+                late.next_piece();
                 if l0 == 0 {
                     let y0 = pb.y;
-                    (float_rects, pl) = anchor_floats(ctx, pb, p, (y0, bx.top), excl_mark, &label);
+                    ctx.eq_count = eq0;
+                    late.waiting.clear();
+                    (float_rects, pl, late.rel) = anchor_floats(ctx, pb, p, (y0, bx.top), excl_mark, &label, &[]);
                     anchor_y = y0;
                     n = pl.lines.len();
                     // A section mark that takes no room still takes none here: zenodo-125's page
@@ -4321,6 +4522,23 @@ fn place_para(ctx: &mut Ctx, pb: &mut PageBuilder, p: &Paragraph, block: usize, 
                 }
                 continue;
             }
+        }
+        // Floats whose anchor isn't on this page after all go on with it.
+        if has_floats && (l1 < n || !late.held.is_empty()) && pb.col + 1 >= pb.cols.len() && late.settle(p, &pl, (l0, l1)) {
+            if l0 == 0 {
+                let y0 = pb.y;
+                ctx.eq_count = eq0;
+                (float_rects, pl, late.rel) = anchor_floats(ctx, pb, p, (y0, bx.top), excl_mark, &label, &late.waiting);
+            } else {
+                if let Some(mark) = piece_mark {
+                    pb.excl.truncate(mark);
+                }
+                late.here.clear();
+                let due = late.due(p, &pl, l1);
+                place_late(ctx, pb, p, &mut pl, &due, (l0, pb.y, eq0), &label, &mut late);
+            }
+            n = pl.lines.len();
+            continue;
         }
         // Keep only the notes of the lines that are placed.
         let placed_end = pl.lines.get(l1.saturating_sub(1)).map(|l| l.c1).unwrap_or(0);
@@ -4357,7 +4575,8 @@ fn place_para(ctx: &mut Ctx, pb: &mut PageBuilder, p: &Paragraph, block: usize, 
             table_chr: None,
             body_page: (!pb.web).then_some(pb.number),
         };
-        let (inline, floating) = place_objects(ctx, StoryRef::Body, &[block as u32], p, &pl, (l0, l1), (x, y), &at, &float_rects, 0);
+        let (inline, floating) = place_objects(ctx, StoryRef::Body, &[block as u32], p, &pl, (l0, l1), (x, y), &at, (&float_rects, Some(&late)), 0);
+        late.next_piece();
         items.extend(inline);
         // Line numbers in the left margin.
         if let Some(ln) = pb.sect.line_numbers.clone().filter(|_| !pb.web && pl.rp.style != "Header" && !pl.rp.suppress_line_numbers)
@@ -4405,6 +4624,7 @@ fn place_para(ctx: &mut Ctx, pb: &mut PageBuilder, p: &Paragraph, block: usize, 
             pb.content_bottom = pb.content_bottom.max(pb.y);
         }
         l0 = l1;
+        piece_mark = None;
         match forced_break {
             // A page break ending a paragraph that ends its section, or that comes just before an
             // empty paragraph only ending its section, when the next section starts on a new page:
@@ -4523,7 +4743,7 @@ fn place_outline_para(ctx: &mut Ctx, pb: &mut PageBuilder, p: &Paragraph, block:
         table_chr: None,
         body_page: None,
     };
-    let (inline, floating) = place_objects(ctx, StoryRef::Body, &[block as u32], &q, &pl, (0, l1), (x, y), &at, &HashMap::new(), 0);
+    let (inline, floating) = place_objects(ctx, StoryRef::Body, &[block as u32], &q, &pl, (0, l1), (x, y), &at, (&HashMap::new(), None), 0);
     items.extend(inline);
     let children = level < outline::BODY && outline::has_children(&o.levels, block);
     // Collapsed, or with something under it hidden by Show Level: the wavy line says so.

@@ -154,7 +154,24 @@ pub fn specs() -> Vec<CommandSpec> {
             .params(r#"{"value"?: bool}"#)
             .pure(),
         // View › Window acts on the app's windows: the commands ask the interface.
-        CommandSpec::new("view.newWindow", "New Window", "View › Window", |s, _| window(s, json!({"window": "new"}))).pure(),
+        // The session can't paint: this asks the app for the theme, which it keeps per user.
+        CommandSpec::new("view.interfaceTheme", "Interface Theme", "File › Options", |s, v| {
+            let value = match v.get("value") {
+                None | Some(Value::Null) => "toggle",
+                Some(Value::String(x)) if matches!(x.as_str(), "light" | "dark" | "system") => x.as_str(),
+                Some(_) => return Err(CmdError::Params("`value` must be light, dark or system".into())),
+            };
+            s.push_ui_request(json!({"interfaceTheme": value}));
+            Ok(json!({"value": value}))
+        })
+        .params(r#"{"value"?: "light|dark|system"} (none: light and dark in turn; in the app, reads the theme → {"theme", "dark"})"#)
+        .pure(),
+        CommandSpec::new("view.newWindow", "New Window", "View › Window", |s, v| {
+            let document = other_document(s, v)?;
+            window(s, json!({"window": "new", "other": document}))
+        })
+        .params(r#"{"document"?: n (another open document, which gets a window of its own where the system opens several, else is shown; default a second window on this one)}"#)
+        .pure(),
         CommandSpec::new("view.split", "Split", "View › Window", |s, v| window(s, json!({"window": "split", "value": v.get("value")})))
             .key("Mod+Alt+S")
             .params(r#"{"value"?: bool} (omit to toggle)"#)
@@ -181,9 +198,10 @@ pub fn specs() -> Vec<CommandSpec> {
             .key(super::non_mac("Alt+F5"))
             .pure(),
         CommandSpec::new("view.sideBySide", "View Side by Side", "View › Window", |s, v| {
-            window(s, json!({"window": "sideBySide", "value": v.get("value"), "with": v.get("window")}))
+            let document = other_document(s, v)?;
+            window(s, json!({"window": "sideBySide", "value": v.get("value"), "with": v.get("window"), "beside": document}))
         })
-        .params(r#"{"value"?: bool (omit to toggle), "window"?: n (the window to compare with; default the next one, and with one window open a second opens)}"#)
+        .params(r#"{"value"?: bool (omit to toggle), "document"?: n (the open document to show beside this one; default the one opened before it), "window"?: n (this document's window to compare with; with one document open the default is the next one, and a second opens if there is none)}"#)
         .pure(),
         CommandSpec::new("view.syncScroll", "Synchronous Scrolling", "View › Window", |s, v| {
             window(s, json!({"window": "syncScroll", "value": v.get("value")}))
@@ -366,6 +384,13 @@ fn zoom(s: &mut Session, v: &Value) -> CmdResult {
 fn window(s: &mut Session, req: Value) -> CmdResult {
     s.push_ui_request(req);
     sel_result(s)
+}
+
+/// `document`: the id of an open document other than the active one.
+fn other_document(s: &Session, v: &Value) -> Result<Option<u64>, CmdError> {
+    let Some(d) = v.get("document").filter(|x| !x.is_null()) else { return Ok(None) };
+    let other = d.as_u64().filter(|d| s.is_open(*d) && *d != s.document_id());
+    other.map(Some).ok_or_else(|| CmdError::Params("`document` must be another open document's id (view.switchWindows lists them)".into()))
 }
 
 /// The open documents as `view.switchWindows` and `file.closeDocument` list them.

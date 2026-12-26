@@ -1,0 +1,591 @@
+//! A window of its own for each document, where the host can open more than one (View › Window ›
+//! Arrange All, or New Window on another document). Each is a whole window: title bar, ribbon,
+//! panes, page, status bar and dialogs.
+//!
+//! One window is the active one: its state is what [`WordApp`] holds and its document is the
+//! session's, so commands, shortcuts and scripts act there. The others keep theirs in a
+//! [`WindowState`]. Drawing one of those trades it with the active window's for the time that
+//! takes ([`WordApp::enter`]); a click, a key or the system's focus in it makes it the active one
+//! for good. A document shows in at most one of these windows.
+
+use egui::{ViewportBuilder, ViewportCommand, ViewportId};
+
+use crate::WordApp;
+
+macro_rules! window_state {
+    ($($(#[$cfg:meta])* $field:ident : $ty:ty),* $(,)?) => {
+        /// What a window that isn't the active one keeps of its own.
+        #[derive(Default)]
+        struct WindowState {
+            $($(#[$cfg])* $field: $ty,)*
+            tab: String,
+            backstage: bool,
+            backstage_page: String,
+        }
+
+        impl WindowState {
+            /// Trade this state with the active window's.
+            fn exchange(&mut self, app: &mut WordApp) {
+                $($(#[$cfg])* std::mem::swap(&mut self.$field, &mut app.$field);)*
+                std::mem::swap(&mut self.tab, &mut app.ui.tab);
+                std::mem::swap(&mut self.backstage, &mut app.ui.backstage);
+                std::mem::swap(&mut self.backstage_page, &mut app.ui.backstage_page);
+            }
+        }
+    };
+}
+
+window_state! {
+    shown_document: u64,
+    canvas: crate::canvas::CanvasState,
+    windows: crate::windows::Windows,
+    beside: Option<crate::compare::Beside>,
+    controls: crate::content_controls::ControlUi,
+    forms: crate::form_fields::FormUi,
+    dialog: Option<crate::dialogs::Dialog>,
+    colors: Option<crate::colors::ColorsDialog>,
+    restrict: crate::dialogs_review::RestrictPane,
+    lists_pane: crate::lists_pane::ListsPane,
+    status_msg: Option<(String, f64)>,
+    change_picture_target: Option<String>,
+    style_scratch: Option<crate::style_format::StyleScratch>,
+    recipient_list_pending: bool,
+    header_source: Option<String>,
+    dialog_pick: Option<String>,
+    keytip_rects: Vec<(egui::Rect, String)>,
+    keytip_menu_at: Option<egui::Pos2>,
+    font_notice: Option<String>,
+    sent_title: String,
+    sent_full_screen: bool,
+    seen_full_screen: Option<bool>,
+    word_count: (u64, usize),
+    char_count: (Option<(u64, bool, crate::ui_commands::StatusCount)>, usize),
+    ribbon_dropped: bool,
+    missing_fonts: crate::chrome::MissingFontsMemo,
+    last_autosave: f64,
+    dirty_since: Option<f64>,
+    equation_prev_tab: Option<String>,
+    outline_prev_tab: Option<String>,
+    smart_art_item: Option<usize>,
+    smart_art_typing: Option<usize>,
+    autosave_path: Option<std::path::PathBuf>,
+    cloud_target: Option<crate::cloud_drive::CloudFile>,
+    awaiting_save: Option<crate::AwaitingSave>,
+    info_editing: Option<(&'static str, u64)>,
+}
+
+struct Window {
+    /// 0 is the app's first window, which can't be closed on its own.
+    id: u64,
+    /// The system said it had the keyboard, last frame.
+    focused: bool,
+    state: WindowState,
+}
+
+/// The windows besides the active one.
+#[derive(Default)]
+pub(crate) struct DocWindows {
+    /// The active window's id.
+    active: u64,
+    active_focused: bool,
+    others: Vec<Window>,
+    opened: u64,
+    /// Bring this window to the front once the windows are drawn.
+    focus: Option<u64>,
+    /// Arrange All waits for the windows it opened to be drawn.
+    arrange: bool,
+    /// A window that isn't the active one is being drawn.
+    pub(crate) visiting: bool,
+}
+
+fn viewport(id: u64) -> ViewportId {
+    if id == 0 { ViewportId::ROOT } else { ViewportId::from_hash_of(("doc4me-document-window", id)) }
+}
+
+impl DocWindows {
+    /// Whether documents have windows of their own.
+    pub(crate) fn any(&self) -> bool {
+        !self.others.is_empty() || self.active != 0
+    }
+
+    /// The viewport of the window being drawn, or of the active one between frames.
+    pub(crate) fn viewport(&self) -> ViewportId {
+        viewport(self.active)
+    }
+
+    fn showing(&self, doc: u64) -> Option<u64> {
+        self.others.iter().find(|w| w.state.shown_document == doc).map(|w| w.id)
+    }
+
+    /// Each window's id and document, the first window first.
+    fn list(&self, active_document: u64) -> Vec<(u64, u64)> {
+        let mut all: Vec<(u64, u64)> = self.others.iter().map(|w| (w.id, w.state.shown_document)).collect();
+        all.push((self.active, active_document));
+        all.sort_unstable();
+        all
+    }
+}
+
+/// Whether the host opens real windows. Inside a page or another window the panes of
+/// [`crate::compare`] show two documents instead.
+fn supported(app: &WordApp) -> bool {
+    app.services.download.is_none() && app.ctx.as_ref().is_some_and(|c| !c.embed_viewports())
+}
+
+impl WordApp {
+    /// The document windows for `ui.windows`: `{"document", "active"}` each, the first one first.
+    pub(crate) fn document_windows(&self) -> Vec<serde_json::Value> {
+        let active = self.doc_windows.active;
+        self.doc_windows.list(self.shown_document).into_iter().map(|(id, doc)| serde_json::json!({"document": doc, "active": id == active})).collect()
+    }
+
+    /// Give open document `doc` a window of its own and make it the active one. False when the
+    /// host can't open one.
+    pub(crate) fn open_document_window(&mut self, doc: u64) -> bool {
+        if !supported(self) || !self.session.is_open(doc) {
+            return false;
+        }
+        if doc == self.shown_document || self.doc_windows.showing(doc).is_some() {
+            self.show_document_window(doc);
+            return true;
+        }
+        if self.beside.as_ref().is_some_and(|b| b.doc == doc) {
+            crate::compare::stop(self);
+        }
+        let mut state = WindowState { shown_document: doc, tab: "home".into(), ..Default::default() };
+        state.canvas.scale = self.canvas.scale;
+        self.unpark(doc, &mut state.canvas, &mut state.windows, &mut state.autosave_path, &mut state.cloud_target);
+        self.doc_windows.opened = self.doc_windows.opened.saturating_add(1);
+        let id = self.doc_windows.opened;
+        self.doc_windows.others.push(Window { id, focused: false, state });
+        self.activate_window(id);
+        self.doc_windows.focus = Some(id);
+        true
+    }
+
+    /// If `doc` shows in another window, make that window the active one and bring it to the front.
+    pub(crate) fn show_document_window(&mut self, doc: u64) -> bool {
+        let Some(id) = self.doc_windows.showing(doc) else { return false };
+        self.activate_window(id);
+        self.doc_windows.focus = Some(id);
+        true
+    }
+
+    /// Give up `doc`'s own window, keeping the document open: it shows in the active one next.
+    pub(crate) fn retire_window_of(&mut self, doc: u64) {
+        let Some(at) = self.doc_windows.others.iter().position(|w| w.state.shown_document == doc) else { return };
+        let gone = self.doc_windows.others.swap_remove(at);
+        let s = gone.state;
+        if self.session.is_open(doc) {
+            self.park(doc, &s.canvas, s.windows, s.autosave_path, s.cloud_target);
+        }
+        self.take_over(gone.id);
+    }
+
+    /// Window `gone` shows nothing any more. The first window can't go: the active one moves there.
+    fn take_over(&mut self, gone: u64) {
+        if gone == 0 {
+            self.doc_windows.active = 0;
+            self.sent_title.clear();
+            self.canvas.want_focus = true;
+            self.doc_windows.focus = Some(0);
+        }
+    }
+
+    /// Trade the active window for window `id`, no more: for the time it takes to draw it.
+    fn enter(&mut self, id: u64) -> bool {
+        let Some(at) = self.doc_windows.others.iter().position(|w| w.id == id) else { return false };
+        let mut w = self.doc_windows.others.swap_remove(at);
+        if self.session.visit_document(w.state.shown_document).is_err() {
+            self.take_over(w.id);
+            return false;
+        }
+        w.state.exchange(self);
+        std::mem::swap(&mut w.id, &mut self.doc_windows.active);
+        std::mem::swap(&mut w.focused, &mut self.doc_windows.active_focused);
+        self.doc_windows.others.push(w);
+        true
+    }
+
+    /// Make window `id` the active one.
+    fn activate_window(&mut self, id: u64) {
+        if id == self.doc_windows.active {
+            return;
+        }
+        self.save_before_leaving(self.shown_document);
+        // Speech goes into the document it was started in.
+        crate::dictate::stop(self);
+        self.dictation = None;
+        self.read_aloud_at = None;
+        self.canvas.focused = false;
+        if self.enter(id) {
+            // A switch by command gave the document the view of the window it came from.
+            self.session.view.full_screen = self.sent_full_screen;
+            self.canvas.want_focus = true;
+            self.canvas.scroll_to_caret = false;
+        }
+    }
+
+    /// The session switched from the document shown to `to`. When that one has a window, it
+    /// becomes the active one; the window left closes if its document did. While documents have
+    /// windows of their own, one that has none gets one.
+    pub(crate) fn follow_to_window(&mut self, to: u64) -> bool {
+        let from = self.shown_document;
+        let paired = self.beside.as_ref().is_some_and(|b| b.doc == to);
+        let new = self.doc_windows.any() && !paired && self.session.is_open(from) && !self.has_window(to);
+        if !(if new { self.open_document_window(to) } else { self.show_document_window(to) }) {
+            return false;
+        }
+        if !self.session.is_open(from) {
+            self.retire_window_of(from);
+        }
+        true
+    }
+
+    /// Do `f` in the window showing `doc`, going back unless `f` left a question there.
+    pub(crate) fn in_window_of(&mut self, doc: u64, f: impl FnOnce(&mut WordApp)) {
+        let home = self.doc_windows.active;
+        if let Some(id) = self.doc_windows.showing(doc).filter(|id| self.enter(*id)) {
+            f(self);
+            if self.dialog.is_some() {
+                self.doc_windows.focus = Some(id);
+            } else if self.doc_windows.active == id {
+                self.enter(home);
+            }
+        }
+    }
+
+    pub(crate) fn has_window(&self, doc: u64) -> bool {
+        self.doc_windows.showing(doc).is_some()
+    }
+
+    /// View › Window › Arrange All with several documents: a window for each, side by side on the
+    /// screen. False when it is about the windows on one document.
+    pub(crate) fn arrange_documents(&mut self) -> bool {
+        let docs: Vec<u64> = self.session.documents().iter().map(|d| d.id).collect();
+        if docs.len() < 2 || !supported(self) {
+            return false;
+        }
+        crate::compare::stop(self);
+        let shown = self.shown_document;
+        for doc in docs {
+            if doc != shown {
+                self.open_document_window(doc);
+            }
+        }
+        self.show_document_window(shown);
+        self.doc_windows.arrange = true;
+        true
+    }
+
+    /// Switch to the document window after (or before) the active one.
+    pub(crate) fn cycle_document_window(&mut self, back: bool) -> bool {
+        let all = self.doc_windows.list(self.shown_document);
+        let Some(at) = all.iter().position(|(id, _)| *id == self.doc_windows.active).filter(|_| all.len() > 1) else { return false };
+        let to = if back { at.checked_sub(1).unwrap_or(all.len().saturating_sub(1)) } else { (at + 1) % all.len() };
+        all.get(to).is_some_and(|(_, doc)| self.show_document_window(*doc))
+    }
+
+    /// The first window's close button with other document windows open: its document closes
+    /// (asking about changes) and another window moves there. True when that is under way.
+    pub(crate) fn close_first_window(&mut self) -> bool {
+        if self.doc_windows.others.is_empty() || self.quit_requested {
+            return false;
+        }
+        self.activate_window(0);
+        self.close_active_window();
+        true
+    }
+
+    fn close_active_window(&mut self) {
+        if self.dialog.is_none()
+            && let Err(e) = self.run("file.close", serde_json::json!({}))
+        {
+            self.status(e);
+        }
+    }
+
+    /// Draw every window: the first in `ui`, the others each in a viewport.
+    pub(crate) fn draw_windows(&mut self, ui: &mut egui::Ui) {
+        self.close_empty_windows();
+        if !self.doc_windows.any() {
+            self.doc_windows.focus = None;
+            self.doc_windows.arrange = false;
+            return self.draw(ui);
+        }
+        let ctx = ui.ctx().clone();
+        self.draw_window(0, ui);
+        for (id, _) in self.doc_windows.list(self.shown_document) {
+            // One drawn before may have closed or moved this one.
+            if id == 0 || !self.doc_windows.list(self.shown_document).iter().any(|(w, _)| *w == id) {
+                continue;
+            }
+            let builder = ViewportBuilder::default().with_inner_size([1200.0, 800.0]).with_min_inner_size([480.0, 320.0]);
+            ctx.show_viewport_immediate(viewport(id), builder, |ui, _| self.draw_window(id, ui));
+        }
+        self.close_empty_windows();
+        if std::mem::take(&mut self.doc_windows.arrange) {
+            let windows = self.doc_windows.list(self.shown_document).into_iter().map(|(id, _)| viewport(id)).collect();
+            crate::windows::tile(&ctx, windows);
+        }
+        if let Some(id) = self.doc_windows.focus.take() {
+            ctx.send_viewport_cmd_to(viewport(id), ViewportCommand::Focus);
+            ctx.request_repaint();
+        }
+    }
+
+    /// Documents can close without their window's help (a script, a macro).
+    fn close_empty_windows(&mut self) {
+        while let Some(doc) = self.doc_windows.others.iter().map(|w| w.state.shown_document).find(|d| !self.session.is_open(*d)) {
+            self.retire_window_of(doc);
+        }
+    }
+
+    fn draw_window(&mut self, id: u64, ui: &mut egui::Ui) {
+        let (focused, input, closing) = ui.ctx().input(|i| {
+            let input = i.events.iter().any(|e| {
+                matches!(e, egui::Event::PointerButton { pressed: true, .. } | egui::Event::Key { pressed: true, .. } | egui::Event::Text(_))
+            });
+            (i.viewport().focused == Some(true), input, i.viewport().close_requested())
+        });
+        if id == self.doc_windows.active {
+            self.doc_windows.active_focused = focused;
+        } else {
+            let Some(w) = self.doc_windows.others.iter_mut().find(|w| w.id == id) else { return };
+            // Focus counts when it arrives: a window switched to by command is active before the
+            // system has moved the keyboard there.
+            let arrived = focused && !std::mem::replace(&mut w.focused, focused);
+            if arrived || input || closing {
+                self.activate_window(id);
+            }
+        }
+        if id == self.doc_windows.active {
+            if closing && id != 0 {
+                self.close_active_window();
+            }
+            // Closing moved the first window's place here.
+            if id == self.doc_windows.active {
+                self.draw(ui);
+            }
+            return;
+        }
+        let home = self.doc_windows.active;
+        if !self.enter(id) {
+            return;
+        }
+        self.canvas.want_focus = false;
+        self.doc_windows.visiting = true;
+        self.draw(ui);
+        self.doc_windows.visiting = false;
+        if self.doc_windows.active == id {
+            self.enter(home);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Services, dialogs::Dialog};
+    use doc4me_doc::StoryRef;
+    use serde_json::json;
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+
+    thread_local! {
+        /// What each viewport besides the first gets next, and those drawn this frame.
+        static INPUT: RefCell<HashMap<ViewportId, (Vec<egui::Event>, egui::ViewportInfo)>> = RefCell::default();
+        static DRAWN: RefCell<Vec<ViewportId>> = RefCell::default();
+    }
+
+    /// A desktop with real windows: each viewport is laid out with input of its own.
+    struct Desktop {
+        ctx: egui::Context,
+        app: WordApp,
+        time: f64,
+    }
+
+    impl Desktop {
+        fn new(app: WordApp) -> Desktop {
+            let ctx = egui::Context::default();
+            ctx.set_embed_viewports(false);
+            egui::Context::set_immediate_viewport_renderer(|ctx, mut v| {
+                let id = v.ids.this;
+                DRAWN.with(|d| d.borrow_mut().push(id));
+                let (events, info) = INPUT.with(|i| i.borrow_mut().remove(&id)).unwrap_or_default();
+                let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0));
+                let mut raw = egui::RawInput { viewport_id: id, screen_rect: Some(screen), events, focused: true, ..Default::default() };
+                raw.viewports.insert(ViewportId::ROOT, Default::default());
+                raw.viewports.insert(id, info);
+                ctx.run_ui(raw, |ui| (v.viewport_ui_cb)(ui)).textures_delta.clear();
+            });
+            let mut d = Desktop { ctx, app, time: 0.0 };
+            d.frames(4);
+            d
+        }
+
+        fn frame(&mut self, events: Vec<egui::Event>) {
+            DRAWN.with(|d| d.borrow_mut().clear());
+            self.time += 0.1;
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0));
+            let raw = egui::RawInput { screen_rect: Some(screen), time: Some(self.time), events, ..Default::default() };
+            let app = &mut self.app;
+            let mut out = self.ctx.clone().run_ui(raw, |ui| {
+                let ctx = ui.ctx().clone();
+                app.logic(&ctx);
+                app.ui(ui);
+            });
+            out.textures_delta.clear();
+        }
+
+        fn frames(&mut self, n: usize) {
+            for _ in 0..n {
+                self.frame(Vec::new());
+            }
+        }
+
+        fn send(&mut self, id: u64, events: Vec<egui::Event>, close: bool) {
+            let mut info = egui::ViewportInfo::default();
+            if close {
+                info.events.push(egui::ViewportEvent::Close);
+            }
+            INPUT.with(|i| i.borrow_mut().insert(viewport(id), (events, info)));
+            self.frames(1);
+        }
+
+        fn drawn(&self) -> usize {
+            DRAWN.with(|d| d.borrow().len())
+        }
+
+        fn windows(&self) -> Vec<(u64, u64)> {
+            self.app.doc_windows.list(self.app.shown_document)
+        }
+    }
+
+    fn click(at: egui::Pos2) -> Vec<egui::Event> {
+        let button = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+        vec![egui::Event::PointerMoved(at), button(true), button(false)]
+    }
+
+    /// Documents "One", "Two" and "Three", the last one active, each in its window.
+    fn three() -> (Desktop, [u64; 3]) {
+        let mut a = WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::from_text("One")), Services::default());
+        a.autosave = false;
+        let mut ids = [a.session.document_id(), 0, 0];
+        for (i, name) in [(1, "Two"), (2, "Three")] {
+            a.run("file.new", json!({})).unwrap();
+            a.run("text.insert", json!({"text": name})).unwrap();
+            ids[i] = a.session.document_id();
+        }
+        let mut d = Desktop::new(a);
+        d.app.run("view.arrangeAll", json!({})).unwrap();
+        d.frames(3);
+        (d, ids)
+    }
+
+    fn text(a: &WordApp) -> String {
+        a.session.doc.plain_text(StoryRef::Body).trim().to_string()
+    }
+
+    /// Arrange All gives each document a window, each with an interface and a page of its own.
+    #[test]
+    fn arrange_all_opens_a_window_for_each_document() {
+        let (d, [one, two, three]) = three();
+        let mut docs: Vec<u64> = d.windows().iter().map(|(_, doc)| *doc).collect();
+        docs.sort_unstable();
+        assert_eq!(docs, [one, two, three]);
+        assert_eq!(d.drawn(), 2, "besides the first window");
+        assert_eq!(d.app.session.document_id(), three, "the active document is the one it was");
+        assert!(!d.app.canvas.page_rects.is_empty());
+        assert!(d.app.doc_windows.others.iter().all(|w| !w.state.canvas.page_rects.is_empty()), "every window drew its page");
+    }
+
+    /// A click in a window makes it the active one, and what is typed goes into its document.
+    #[test]
+    fn a_click_makes_a_window_active() {
+        let (mut d, [one, ..]) = three();
+        let id = d.windows().iter().find(|(_, doc)| *doc == one).map(|(id, _)| *id).unwrap();
+        assert_ne!(id, 0, "the first window kept the document it showed");
+        let page = d.app.doc_windows.others.iter().find(|w| w.id == id).and_then(|w| w.state.canvas.page_rects.first().copied()).unwrap();
+        d.send(id, click(page.min + egui::vec2(200.0, 110.0)), false);
+        assert_eq!(d.app.session.document_id(), one);
+        assert_eq!(d.app.doc_windows.active, id);
+        d.send(id, vec![egui::Event::Text("!".into())], false);
+        d.frames(2);
+        assert!(text(&d.app).contains('!'), "{:?}", text(&d.app));
+        // The ribbon tab of one window isn't the other's.
+        d.app.ui.tab = "view".into();
+        d.app.run("view.nextWindow", json!({})).unwrap();
+        d.frames(2);
+        assert_ne!(d.app.session.document_id(), one, "Ctrl+F6 goes to the next window");
+        assert_ne!(d.app.ui.tab, "view");
+    }
+
+    /// The close button of a window closes its document, asking about changes; the first window's
+    /// does the same and another document moves there.
+    #[test]
+    fn closing_a_window_closes_its_document() {
+        let (mut d, [one, two, three]) = three();
+        let id = d.windows().iter().find(|(_, doc)| *doc == two).map(|(id, _)| *id).unwrap();
+        d.send(id, Vec::new(), true);
+        assert!(matches!(d.app.dialog, Some(Dialog::SaveChanges { document, .. }) if document == two), "it has text: asked in its window");
+        assert_eq!(d.app.doc_windows.active, id);
+        d.app.dialog = None;
+        d.app.session.dirty = false;
+        d.send(id, Vec::new(), true);
+        d.frames(2);
+        assert!(!d.app.session.is_open(two));
+        assert_eq!(d.windows().len(), 2);
+        // The first window.
+        d.app.session.run("view.switchWindows", &json!({"id": three})).unwrap();
+        d.app.session.dirty = false;
+        d.frames(1);
+        assert!(!d.app.close_requested(), "the app stays: another window is open");
+        d.frames(2);
+        assert!(!d.app.session.is_open(three));
+        assert_eq!(d.windows(), [(0, one)], "the last document is in the first window");
+        assert_eq!(d.drawn(), 0);
+        assert!(d.app.close_requested(), "with one window left, closing it quits");
+    }
+
+    /// Switch Windows goes to the document's own window; a document opened while they are in use
+    /// gets one, and one that closes takes its window with it.
+    #[test]
+    fn windows_follow_the_documents() {
+        let (mut d, [one, two, _]) = three();
+        d.app.run("view.switchWindows", json!({"id": one})).unwrap();
+        d.frames(2);
+        assert_eq!((d.app.session.document_id(), d.windows().len()), (one, 3));
+        d.app.run("file.new", json!({})).unwrap();
+        d.frames(2);
+        assert_eq!(d.windows().len(), 4);
+        assert_eq!(d.drawn(), 3);
+        d.app.session.close_document(two).unwrap();
+        d.frames(2);
+        assert_eq!(d.windows().len(), 3);
+        // View Side by Side brings one into this window; its own goes.
+        d.app.run("view.sideBySide", json!({"document": one})).unwrap();
+        d.frames(2);
+        assert_eq!(d.app.beside.as_ref().map(|b| b.doc), Some(one));
+        assert_eq!(d.windows().len(), 2);
+        d.app.run("view.sideBySide", json!({})).unwrap();
+        d.app.run("view.newWindow", json!({"document": one})).unwrap();
+        d.frames(2);
+        assert_eq!((d.windows().len(), d.app.session.document_id()), (3, one));
+    }
+
+    /// AutoSave's file and the caret stay each document's own.
+    #[test]
+    fn each_window_keeps_its_documents_state() {
+        let (mut d, [one, _, three]) = three();
+        d.app.autosave_path = Some("three.docx".into());
+        d.app.run("caret.docEnd", json!({})).unwrap();
+        d.app.run("view.switchWindows", json!({"id": one})).unwrap();
+        d.frames(2);
+        assert_eq!(d.app.autosave_path, None);
+        d.app.run("view.switchWindows", json!({"id": three})).unwrap();
+        d.frames(2);
+        assert_eq!(d.app.autosave_path.as_deref(), Some(std::path::Path::new("three.docx")));
+        assert_eq!(d.app.session.sel.focus.off, "Three".len());
+    }
+}

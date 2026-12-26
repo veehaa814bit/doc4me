@@ -4236,7 +4236,7 @@ fn paragraph_relative_art_follows_an_explicit_column_break() {
 }
 
 #[test]
-fn paragraph_relative_art_stays_on_its_segments_first_page_when_text_wraps() {
+fn paragraph_relative_art_goes_on_the_page_its_anchor_line_wraps_to() {
     use doc4me_doc::para::{Anchor, Float, PAGE_BREAK, Wrap};
     let text = format!("Before{PAGE_BREAK}{}", "continued text ".repeat(100));
     let mut d = Document::from_text(&text);
@@ -4246,10 +4246,11 @@ fn paragraph_relative_art_stays_on_its_segments_first_page_when_text_wraps() {
     let off = text.len();
     d.insert_object(&Pos::body(0, off), rect_shape(40.0, 20.0, f), &Default::default()).unwrap();
     let l = lay(&d);
-    assert!(l.page_of(&Pos::body(0, off)).unwrap() > 1, "the anchor line is on a later page");
+    let at = l.page_of(&Pos::body(0, off)).unwrap();
+    assert!(at > 1, "the anchor line is on a later page");
     for (i, page) in l.pages.iter().enumerate() {
         let rs = shapes(&page.items);
-        assert_eq!(rs.len(), usize::from(i == 1), "art belongs to segment start, page {i}: {rs:?}");
+        assert_eq!(rs.len(), usize::from(i == at), "art goes with its anchor, page {i}: {rs:?}");
         if let Some(r) = rs.first() {
             assert!((r.y - 79.0).abs() < 0.01, "{r:?}");
         }
@@ -9251,4 +9252,102 @@ fn a_justified_pages_drawings_move_with_their_paragraph() {
     d.last_section.valign = doc4me_doc::props::VAlign::Justify;
     let (moved, y1) = offset(&d);
     assert!(y1 > y0 + 100.0 && (top - moved).abs() < 0.05, "{top} {moved}, the paragraph {y0} to {y1}");
+}
+
+/// A text box's text turns with the box, as in Word: drawn turned about the box's centre, found by
+/// a click where it shows, and the frame's own turn is given for the caret. Flipped side to side it
+/// stays readable.
+#[test]
+fn text_turns_with_its_text_box() {
+    use doc4me_doc::para::{Anchor, Float, Wrap};
+    let at = |rot: f32, flip_h: bool| {
+        let mut d = Document::from_text("Body");
+        let float =
+            Float { wrap: Wrap::InFrontOfText, h_rel: Anchor::Page, v_rel: Anchor::Page, x: 200.0, y: 300.0, rot, flip_h, ..Default::default() };
+        let id = text_box(&mut d, 0, "Turned words", 200.0, 60.0, float);
+        (d, id)
+    };
+    let turned_text = |d: &Document, l: &DocLayout| {
+        display::page_display(d, &l.pages[0], &Default::default()).iter().any(|i| {
+            matches!(i, display::Draw::Rotated { items, .. }
+                if items.iter().any(|g| matches!(g, display::Draw::Glyphs { text, .. } if text.contains("Turned"))))
+        })
+    };
+    let (d, id) = at(90.0, false);
+    let l = lay(&d);
+    assert!(turned_text(&d, &l));
+    let story = StoryRef::Part(id);
+    let pos = Pos { story, path: Path(vec![0]), off: 7 };
+    let c = l.caret(&pos).unwrap();
+    let (cx, cy, spin) = l.text_turn(0, story, c.x, c.top).expect("turned");
+    // The box's centre, whichever way it is turned.
+    assert!((cx - 300.0).abs() < 0.1 && (cy - 330.0).abs() < 0.1, "{cx} {cy}");
+    let (x, y) = spin.apply(cx, cy, c.x, c.top + c.height / 2.0);
+    // A quarter turn: the text now runs down the page, away from where it was laid out.
+    assert!((x - c.x).abs() > 20.0 || (y - c.top).abs() > 20.0);
+    assert_eq!(l.story_at(0, x, y), Some(story));
+    assert_eq!(l.hit_drawn(0, x, y, story), Some(pos));
+    assert_eq!(display::turned_boxes(&l.pages[0]), [id]);
+    let (d, id) = at(0.0, true);
+    let l = lay(&d);
+    assert!(!turned_text(&d, &l), "a box flipped side to side keeps its text readable");
+    assert!(l.text_turn(0, StoryRef::Part(id), 250.0, 330.0).is_none());
+}
+
+/// Letters scaled across (`w:w`) say so, for the screen and the PDF to stretch them; All Caps text
+/// reads as the capitals drawn, ß as SS in one place for the caret; borders have Word's tighter
+/// dash patterns.
+#[test]
+fn drawn_text_carries_its_scale_and_capitals() {
+    let props = CharProps { scale: Some(200.0), caps: Some(true), ..Default::default() };
+    let mut d = Document::new();
+    d.body = vec![doc4me_doc::para_block(Paragraph::with_text("Straße", props))];
+    let l = lay(&d);
+    let found = display::page_display(&d, &l.pages[0], &Default::default()).into_iter().find_map(|i| {
+        if let display::Draw::Glyphs { text, x_scale, glyphs, ranges, .. } = i { Some((text, x_scale, glyphs.len(), ranges.len())) } else { None }
+    });
+    assert_eq!(found, Some(("STRASSE".to_string(), 2.0, 7, 7)));
+    // The two S are one character: the caret goes from before ß to after it.
+    let x = |off| l.caret(&Pos::body(0, off)).unwrap().x;
+    assert!(x(4) < x(6) && x(6) < x(7));
+    assert_eq!(display::Stroke::BorderDotted.dashes(), Some(&[1.0, 1.0][..]));
+    assert_eq!(display::Stroke::Solid.dashes(), None);
+}
+
+#[test]
+fn lines_end_where_word_ends_them_at_spaces_slashes_and_hyphens() {
+    let starts = |text: &str, width: f32| -> Vec<String> {
+        let mut d = Document::from_text(text);
+        d.last_section.page_w = 144.0 + width;
+        let l = lay(&d);
+        let Some(Placed::Lines { para, .. }) = l.pages[0].items.iter().find(|i| matches!(i, Placed::Lines { .. })) else { panic!("text") };
+        para.lines.iter().map(|l| text[l.start..l.stop].to_string()).collect()
+    };
+    for width in [90.0, 110.0, 130.0, 150.0] {
+        for line in starts("aaaa /_back_office bbbb /_back_office cccc /_back_office", width).iter() {
+            assert!(line.is_empty() || line.split(' ').all(|w| w.is_empty() || w.len() == 4 || w == "/_back_office"), "{width}: {line:?}");
+        }
+    }
+    // Thai after a slash starts a line; Latin does not.
+    let lines = starts("ปีงบประมาณ 2563/แผนการพัฒนา", 58.0);
+    assert!(lines.iter().any(|l| l.ends_with("2563/")), "{lines:?}");
+    let lines = starts("word word and/or word", 62.0);
+    assert!(lines.iter().all(|l| !l.ends_with("and/")), "{lines:?}");
+}
+
+/// A contents entry whose page number doesn't fit after its text: the tab, its leader and the
+/// number go to the next line together.
+#[test]
+fn a_page_number_that_does_not_fit_takes_its_tab_along() {
+    use doc4me_doc::props::{TabAlign, TabLeader, TabStop};
+    let mut d = Document::from_text("Chapter one two three\t1234567");
+    d.last_section.page_w = 144.0 + 130.0;
+    let p = d.para_mut(StoryRef::Body, &Pos::body(0, 0).path).unwrap();
+    p.props.tabs = Some(vec![TabStop { pos: 130.0, align: TabAlign::Right, leader: TabLeader::Dot }]);
+    p.touch();
+    let l = lay(&d);
+    let Some(Placed::Lines { para, .. }) = l.pages[0].items.iter().find(|i| matches!(i, Placed::Lines { .. })) else { panic!("text") };
+    let last = para.lines.last().unwrap();
+    assert_eq!(&d.para_at(&Pos::body(0, 0)).unwrap().text[last.start..last.stop], "\t1234567");
+    assert_eq!(last.leaders.len(), 1);
 }

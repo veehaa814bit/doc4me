@@ -67,8 +67,8 @@ fn select_column(s: &mut Session, v: &Value) -> CmdResult {
         let (tp, tx, ty) = point(tv, "to")?;
         let story = super::story_param(s, v);
         let l = s.layout();
-        let a = l.hit(fp, fx, fy, story).ok_or_else(|| CmdError::Params("no text at `from`".into()))?;
-        let b = l.hit(tp, tx, ty, story).ok_or_else(|| CmdError::Params("no text at `to`".into()))?;
+        let a = l.hit_drawn(fp, fx, fy, story).ok_or_else(|| CmdError::Params("no text at `from`".into()))?;
+        let b = l.hit_drawn(tp, tx, ty, story).ok_or_else(|| CmdError::Params("no text at `to`".into()))?;
         s.page_hint = tp;
         make(s, a, b, fx, tx);
         return result(s);

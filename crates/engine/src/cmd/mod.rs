@@ -194,6 +194,64 @@ pub fn sel_result(s: &Session) -> CmdResult {
     Ok(json!({"anchor": pos_json(&s.sel.anchor), "focus": pos_json(&s.sel.focus)}))
 }
 
+/// The text boxes command `id` started from (`doc` before it), when it may have deleted linked
+/// ones for good. A cut's box may be pasted back linked, a tracked deletion's may come back, and
+/// a command that brings in another document has ids that mean something else.
+pub(crate) fn boxes_before(id: &str, doc: &doc4me_doc::Document) -> Option<std::collections::BTreeSet<u32>> {
+    let edits = ["text.", "edit.", "para.", "table.", "insert.", "shape.", "arrange.", "picture.", "object.", "list.", "format."];
+    if doc.settings.track_changes
+        || matches!(id, "edit.cut" | "edit.undo" | "edit.undoTo" | "edit.redo" | "edit.spike" | "insert.textFromFile")
+        || !edits.iter().any(|p| id.starts_with(p))
+        || !doc.parts.values().any(|p| p.kind == doc4me_doc::PartKind::TextBox && p.body.next.is_some())
+    {
+        return None;
+    }
+    Some(doc.shown_text_boxes())
+}
+
+/// Promote surviving followers when a chain's head is removed, and reconnect surviving anchors
+/// across newly removed followers. Existing hidden links and aliases of still-anchored boxes
+/// remain untouched.
+pub(crate) fn repair_deleted_text_boxes(s: &mut Session, before: &std::collections::BTreeSet<u32>) {
+    let after = s.doc.shown_text_boxes();
+    // A moved box keeps its links under a new number: what a box still shown links to is taken.
+    let linked: std::collections::BTreeSet<u32> = after.iter().filter_map(|id| s.doc.parts.get(id).and_then(|p| p.body.next)).collect();
+    for chain in s.doc.text_box_chains() {
+        let Some(&head) = chain.first() else { continue };
+        if !before.contains(&head) || after.contains(&head) {
+            continue;
+        }
+        let Some(&succ) = chain.iter().skip(1).find(|id| after.contains(id)) else { continue };
+        if linked.contains(&succ) {
+            continue;
+        }
+        let blocks = s.doc.parts.get_mut(&head).map(|p| std::mem::take(&mut p.blocks)).unwrap_or_default();
+        if let Some(p) = s.doc.parts.get_mut(&head) {
+            p.body.next = None;
+        }
+        if let Some(p) = s.doc.parts.get_mut(&succ) {
+            p.blocks = blocks;
+        }
+    }
+    for id in before.intersection(&after) {
+        let next = s.doc.parts.get(id).and_then(|p| p.body.next);
+        if let Some(next) = next.filter(|n| before.contains(n) && !after.contains(n)) {
+            let mut cursor = Some(next);
+            let mut visited = std::collections::BTreeSet::new();
+            while let Some(n) = cursor {
+                if !before.contains(&n) || after.contains(&n) || !visited.insert(n) {
+                    break;
+                }
+                cursor = s.doc.parts.get(&n).and_then(|p| p.body.next);
+            }
+            let successor = cursor.filter(|n| n != id && !visited.contains(n) && !linked.contains(n));
+            if let Some(part) = s.doc.parts.get_mut(id) {
+                part.body.next = successor;
+            }
+        }
+    }
+}
+
 /// Delete the selection (respecting track changes); returns the collapsed position.
 pub fn delete_selection(s: &mut Session) -> Result<Pos, CmdError> {
     if let Some(at) = table::clear_selection(s)? {
@@ -616,6 +674,12 @@ pub fn now_local() -> u64 {
 /// `Z` all the same (newer Word keeps the UTC time apart, in `dateUtc`).
 pub fn now_word_date() -> String {
     iso_from_unix_secs(now_local())
+}
+
+/// [`now_word_date`] for the UTC time `utc`: the wall clock at that moment. A time that can't be
+/// read stays as it is.
+pub fn word_date_of(utc: &str) -> String {
+    parse_iso(utc).map_or_else(|| utc.to_string(), |t| iso_from_unix_secs(shift_secs(t, local_offset_secs_at(t))))
 }
 
 /// Seconds since the Unix epoch of an ISO-8601 time `YYYY-MM-DDTHH:MM[:SS[.fff]]` followed by

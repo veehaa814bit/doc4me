@@ -12,6 +12,8 @@ use doc4me_doc::{Block, Document, Paragraph, Pos, RevisionKind, StoryRef, para_b
 use super::{delete_selection, sel_result};
 use crate::{CmdError, CmdResult, CommandSpec, Selection, Session, p};
 
+mod compare;
+
 /// Smileys replaced even when typed straight after a word ("ok:)"), as Word does.
 const SMILEYS: &[&str] = &[":-)", ":-(", ":)", ":(", ":|"];
 
@@ -65,9 +67,6 @@ pub const AUTOCORRECT: &[(&str, &str)] = &[
 fn is_english_entry(from: &str) -> bool {
     from.chars().any(char::is_alphabetic) && from.chars().all(|c| c.is_alphabetic() || c == '\'')
 }
-
-/// Compare and Combine take the same settings.
-const COMPARE_PARAMS: &str = r#"{"path"?: string (revised document), "text"?: string (revised text), "original"?: string (original document; default: this one), "author"?: string (label changes with), "caseChanges"?: bool, "whiteSpace"?: bool, "formatting"?: bool (default true: differences count), "level"?: "word|character", "showIn"?: "original|revised|new" (revised/new: an untitled document), "moves"|"comments"|"tables"|"headersFooters"|"footnotes"|"textBoxes"|"fields"?: bool (accepted; not honoured yet except tables, always compared)}"#;
 
 /// AutoCorrect Options (Word keeps them per user; the front end saves them with its preferences).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -478,8 +477,8 @@ pub fn specs() -> Vec<CommandSpec> {
                 r#"{"hide"?: tab, "show"?: tab, "newTab"?: {"name"?, "after"?: tab}, "newGroup"?: {"tab", "name"?}, "add"?: {"tab", "group", "command", "after"?: id}, "remove"?: {"tab", "group"?, "command"?}, "rename"?: {"tab", "group"?, "to"}, "move"?: {"tab", "group"?, "command"?, "by": int}, "qatAdd"?: id, "qatRemove"?: id, "qatMove"?: {"command", "by": int}, "reset"?: true | "ribbon" | "qat", "layout"?: object} → {tabs: [{name, custom?, hidden?, groups?: [{name, commands}]}], qat: [id]}; only custom tabs and groups can be renamed or removed (built-in tabs can be hidden and moved); no params opens the dialog"#,
             )
             .pure(),
-        CommandSpec::new("review.compare", "Compare", "Review › Compare", compare).params(COMPARE_PARAMS),
-        CommandSpec::new("review.combine", "Combine", "Review › Compare", compare).params(COMPARE_PARAMS),
+        CommandSpec::new("review.compare", "Compare", "Review › Compare", compare::compare).params(compare::COMPARE_PARAMS),
+        CommandSpec::new("review.combine", "Combine", "Review › Compare", compare::combine).params(compare::COMBINE_PARAMS),
         CommandSpec::new("file.accessibility", "Check Accessibility", "Review › Accessibility", accessibility).pure(),
         CommandSpec::new("file.inspect", "Inspect Document", "File › Info", super::inspect_doc::inspect_doc)
             .params(r#"{"remove"?: ["comments", "revisions", "properties", "hidden", "headers"]} → {"found": {"comments": n, "revisions": n, "properties": bool, "hiddenText": bool, "hiddenCount": n, "hidden": [{"story": "body|header|footer|footnote|endnote|comment|textBox", "part"?: id, "text"}] (at most 1000), "truncated": bool, "unsupported": [{"story", "object": "table|opaque", …}] (hidden text it can't reach), "headers": n}, "removed", "residual": [hidden text a removal left], "removedNotes": [{"kind", "part", "text"}] (notes whose hidden reference went)} (hidden text is looked for in every story, whatever hides it; removing hidden text or headers is refused while changes are tracked)"#),
@@ -780,7 +779,11 @@ pub fn specs() -> Vec<CommandSpec> {
             }
             let (a, b) = s.sel.ordered();
             let para_len = s.doc.para_at(&a).map(|x| x.len()).unwrap_or(0);
-            let id = if a == b {
+            let id = if a.path.cell().is_some() && a.path == b.path && a.off == 0 && b.off >= para_len && a != b {
+                // Past a paragraph in a table comes the whole document, not the table.
+                s.sel = Selection { anchor: s.doc.start_of(a.story), focus: s.doc.end_of(a.story) };
+                return sel_result(s);
+            } else if a == b {
                 "select.word"
             } else if a.path == b.path && (a.off > 0 || b.off < para_len) {
                 if s.doc.para_at(&a).map(|x| x.sentence_at(a.off)) == Some((a.off, b.off)) { "select.paragraph" } else { "select.sentence" }
@@ -1566,463 +1569,6 @@ fn should_capitalize(word: &str, next: char) -> bool {
         && !word.trim_end_matches('.').contains('.')
 }
 
-/// What Compare / Combine compares (the More >> settings of Word's dialog).
-struct CompareOptions {
-    /// Differences only in letter case count as changes.
-    case: bool,
-    /// Differences only in white space count as changes.
-    white_space: bool,
-    /// Formatting differences become tracked formatting changes.
-    formatting: bool,
-    /// Changed paragraphs are compared character by character (else word by word).
-    characters: bool,
-}
-
-impl CompareOptions {
-    /// The text a comparison sees: case folded and white space collapsed as the options say.
-    fn key(&self, t: &str) -> String {
-        let t = if self.white_space { t.to_string() } else { t.split_whitespace().collect::<Vec<_>>().join(" ") };
-        if self.case { t } else { t.to_lowercase() }
-    }
-}
-
-/// Changed paragraphs longer than this (in characters) are compared word by word even at
-/// character level, so the comparison table stays small.
-const MAX_CHAR_DIFF: usize = 2000;
-
-/// Compare the current document (original, or `original` from a file) with a revised one: the
-/// result shows the differences as tracked insertions, deletions and formatting changes, labelled
-/// with `author`. Options Word offers that the comparison can't honour yet (moves, comments,
-/// headers and footers, footnotes, text boxes, fields) are accepted and listed in the result.
-fn compare(s: &mut Session, v: &Value) -> CmdResult {
-    let revised = if let Some(t) = p::str(v, "text") {
-        Document::from_text(t)
-    } else if let Some(path) = p::str(v, "path") {
-        crate::io::open_path(std::path::Path::new(path)).map_err(CmdError::Failed)?
-    } else {
-        return Err(CmdError::Params("`path` or `text` of the revised document is required".into()));
-    };
-    let show_in = p::str(v, "showIn").unwrap_or("original");
-    if !matches!(show_in, "original" | "revised" | "new") {
-        return Err(CmdError::Params("`showIn` is \"original\", \"revised\" or \"new\"".into()));
-    }
-    if let Some(path) = p::str(v, "original") {
-        let doc = crate::io::open_path(std::path::Path::new(path)).map_err(CmdError::Failed)?;
-        s.doc = doc;
-        s.doc.ensure_nonempty();
-    }
-    let level = p::str(v, "level").unwrap_or("word");
-    let opts = CompareOptions {
-        case: p::bool(v, "caseChanges").unwrap_or(true),
-        white_space: p::bool(v, "whiteSpace").unwrap_or(true),
-        formatting: p::bool(v, "formatting").unwrap_or(true),
-        characters: matches!(level, "character" | "char"),
-    };
-    let not_honoured: Vec<&str> =
-        ["moves", "comments", "headersFooters", "footnotes", "textBoxes", "fields"].into_iter().filter(|k| v.get(*k).is_some()).collect();
-    let author = p::str(v, "author").map(str::trim).filter(|a| !a.is_empty()).map(str::to_string).unwrap_or_else(|| s.author.clone());
-    let date = super::now_word_date();
-    let date_utc = super::now_iso();
-    let old: Vec<Arc<Block>> = s.doc.body.clone();
-    // Its own tracked changes keep their authors.
-    let mut new: Vec<Arc<Block>> = revised.body.clone();
-    s.doc.adopt_block_revisions(&mut new, &revised.revisions);
-    s.doc.revisions.push(doc4me_doc::Revision {
-        kind: RevisionKind::Insert,
-        author: author.clone(),
-        date: date.clone(),
-        date_utc: date_utc.clone(),
-        move_name: None,
-    });
-    let ins = (s.doc.revisions.len() - 1) as u32;
-    s.doc.revisions.push(doc4me_doc::Revision {
-        kind: RevisionKind::Delete,
-        author: author.clone(),
-        date: date.clone(),
-        date_utc: date_utc.clone(),
-        move_name: None,
-    });
-    let del = (s.doc.revisions.len() - 1) as u32;
-    let key = |b: &Arc<Block>| match &**b {
-        Block::Para(p) => opts.key(&p.plain_text()),
-        // Tables match as a whole, by their text.
-        Block::Table(_) => format!("\u{0}table\u{0}{}", opts.key(&block_text(b, 0))),
-    };
-    let mut budget = MAX_COMPARE_CELLS;
-    let ops = lcs_ops(&old.iter().map(key).collect::<Vec<_>>(), &new.iter().map(key).collect::<Vec<_>>(), &mut budget);
-    let mut out: Vec<Arc<Block>> = Vec::new();
-    let (mut i, mut j) = (0usize, 0usize);
-    let mut changes = 0usize;
-    let mut k = 0;
-    while k < ops.len() {
-        match ops.get(k) {
-            Some(Op::Same) => {
-                let (a, b) = (old.get(i), new.get(j));
-                // The revised block, with its formatting changes tracked.
-                if let (Some(Block::Para(pa)), Some(Block::Para(pb))) = (a.map(|x| &**x), b.map(|x| &**x)) {
-                    let mut p = pb.clone();
-                    if opts.formatting && pa.text == pb.text {
-                        let before = s.doc.revisions.len();
-                        super::fmt_revisions::compare_formatting(pa, &mut p, &mut s.doc.revisions, &author, &date);
-                        if s.doc.revisions.len() > before || p != *pb {
-                            changes += 1;
-                        }
-                    }
-                    out.push(para_block(p));
-                } else if let Some(x) = b.or(a) {
-                    out.push(x.clone());
-                }
-                i += 1;
-                j += 1;
-                k += 1;
-            }
-            Some(_) => {
-                // A run of deletions and insertions: changed paragraphs pair up and are diffed
-                // word by word (or by character); the rest are deleted or inserted whole.
-                let run = ops.get(k..).unwrap_or_default().iter().take_while(|o| **o != Op::Same).count();
-                let dels = ops.get(k..k + run).unwrap_or_default().iter().filter(|o| **o == Op::Del).count();
-                let inss = run - dels;
-                for x in 0..dels.max(inss) {
-                    let (a, b) = (if x < dels { old.get(i + x) } else { None }, if x < inss { new.get(j + x) } else { None });
-                    match (a.map(|x| &**x), b.map(|x| &**x)) {
-                        (Some(Block::Para(pa)), Some(Block::Para(pb))) => out.push(para_block(word_diff(pa, pb, ins, del, &opts, &mut budget))),
-                        _ => {
-                            if let Some(x) = a {
-                                out.push(Arc::new(mark_block(x, &|c| c.del = Some(del), 0)));
-                            }
-                            if let Some(x) = b {
-                                out.push(Arc::new(mark_block(x, &|c| c.ins = Some(ins), 0)));
-                            }
-                        }
-                    }
-                    changes += 1;
-                }
-                i += dels;
-                j += inss;
-                k += run.max(1);
-            }
-            None => break,
-        }
-    }
-    s.doc.body = out;
-    s.doc.ensure_nonempty();
-    if show_in != "original" || p::str(v, "original").is_some() {
-        // The result is a new, untitled document: saving it never overwrites either file, and the
-        // versions kept of the document that was here aren't its own.
-        s.path = None;
-        s.versions.clear();
-    }
-    s.sel = Selection::caret(s.doc.start_of(StoryRef::Body));
-    Ok(json!({"changes": changes, "author": author, "notHonoured": not_honoured}))
-}
-
-/// A block's text (a table's cells in order), for matching blocks.
-fn block_text(b: &Block, depth: usize) -> String {
-    match b {
-        Block::Para(p) => p.plain_text(),
-        Block::Table(t) if depth < 16 => {
-            t.rows.iter().flat_map(|r| r.cells.iter()).flat_map(|c| c.blocks.iter()).map(|x| block_text(x, depth + 1)).collect::<Vec<_>>().join("\t")
-        }
-        Block::Table(_) => String::new(),
-    }
-}
-
-/// A copy of the block with every run (in tables, every cell's) changed by `f`.
-fn mark_block(b: &Block, f: &dyn Fn(&mut CharProps), depth: usize) -> Block {
-    match b {
-        Block::Para(p) => {
-            let mut p = p.clone();
-            let len = p.len();
-            let _ = p.format(0, len, f);
-            Block::Para(p)
-        }
-        Block::Table(t) => {
-            let mut t = t.clone();
-            if depth < 16 {
-                for c in t.rows.iter_mut().flat_map(|r| r.cells.iter_mut()) {
-                    c.blocks = c.blocks.iter().map(|x| Arc::new(mark_block(x, f, depth + 1))).collect();
-                }
-            }
-            Block::Table(t)
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Op {
-    Same,
-    Del,
-    Ins,
-}
-
-/// Longest sequence the comparison table is built for; the rest of a longer sequence is
-/// compared as deleted and inserted, never dropped.
-const MAX_LCS: usize = 4000;
-
-/// Comparison table cells one compare may fill over all its tables (blocks and every changed
-/// paragraph pair); once spent, the remaining middles are compared as deleted and inserted.
-const MAX_COMPARE_CELLS: u64 = 50_000_000;
-
-/// LCS edit script between two sequences: the common start and end are matched first, then the
-/// middle (bounded size). The middle's table is charged to `budget`; when it doesn't fit, the
-/// middle is deleted and inserted whole.
-fn lcs_ops<T: PartialEq>(a: &[T], b: &[T], budget: &mut u64) -> Vec<Op> {
-    let pre = a.iter().zip(b).take_while(|(x, y)| x == y).count();
-    let (ra, rb) = (a.get(pre..).unwrap_or_default(), b.get(pre..).unwrap_or_default());
-    let suf = ra.iter().rev().zip(rb.iter().rev()).take_while(|(x, y)| x == y).count();
-    let (a, b) = (ra.get(..ra.len() - suf).unwrap_or_default(), rb.get(..rb.len() - suf).unwrap_or_default());
-    let mut ops = vec![Op::Same; pre];
-    let (mut n, mut m) = (a.len().min(MAX_LCS), b.len().min(MAX_LCS));
-    let cells = (n as u64).saturating_mul(m as u64);
-    if cells > *budget {
-        (n, m) = (0, 0);
-    } else {
-        *budget -= cells;
-    }
-    let mut t = vec![vec![0u32; m + 1]; n + 1];
-    for i in (0..n).rev() {
-        for j in (0..m).rev() {
-            let v = if a.get(i) == b.get(j) {
-                t.get(i + 1).and_then(|r| r.get(j + 1)).copied().unwrap_or(0) + 1
-            } else {
-                t.get(i + 1).and_then(|r| r.get(j)).copied().unwrap_or(0).max(t.get(i).and_then(|r| r.get(j + 1)).copied().unwrap_or(0))
-            };
-            if let Some(c) = t.get_mut(i).and_then(|r| r.get_mut(j)) {
-                *c = v;
-            }
-        }
-    }
-    let (mut i, mut j) = (0, 0);
-    while i < n && j < m {
-        if a.get(i) == b.get(j) {
-            ops.push(Op::Same);
-            i += 1;
-            j += 1;
-        } else if t.get(i + 1).and_then(|r| r.get(j)) >= t.get(i).and_then(|r| r.get(j + 1)) {
-            ops.push(Op::Del);
-            i += 1;
-        } else {
-            ops.push(Op::Ins);
-            j += 1;
-        }
-    }
-    ops.extend(std::iter::repeat_n(Op::Del, a.len() - i));
-    ops.extend(std::iter::repeat_n(Op::Ins, b.len() - j));
-    ops.extend(std::iter::repeat_n(Op::Same, suf));
-    ops
-}
-
-/// How short an interior match can be, inside a run of edits, before it's folded into the
-/// surrounding delete/insert instead of staying its own little island of "same" text. Two short
-/// strings that happen to share a character in a different order (common with digits in dates,
-/// IDs, phone numbers) otherwise come out of `lcs_ops` as a true shortest edit script, but render
-/// as a "ransom note" of alternating single-character deletions and insertions where a reader
-/// (and Word) would expect one clean replacement.
-const NOISE_MATCH_LEN: usize = 1;
-
-/// Folds single-token matches that sit strictly inside a run of edits into the surrounding
-/// delete/insert, so a character-level diff doesn't fragment a replaced run. A matched run that
-/// opens or closes the whole sequence is the genuine common prefix/suffix `lcs_ops` already
-/// stripped before running its table, so it's left untouched regardless of length; only a short
-/// match produced by the table's own backtracking, which can only ever be interior, is a
-/// candidate.
-fn collapse_noise_matches(ops: &[Op]) -> Vec<Op> {
-    #[derive(Clone, Copy, PartialEq)]
-    enum Kind {
-        Keep,
-        Fold,
-    }
-    let mut runs: Vec<(Op, usize, Kind)> = Vec::new();
-    let mut k = 0;
-    while k < ops.len() {
-        let op = ops[k];
-        let len = ops[k..].iter().take_while(|o| **o == op).count();
-        let kind = if op == Op::Same && k != 0 && k + len != ops.len() && len <= NOISE_MATCH_LEN { Kind::Fold } else { Kind::Keep };
-        runs.push((op, len, kind));
-        k += len;
-    }
-    if !runs.iter().any(|(_, _, kind)| *kind == Kind::Fold) {
-        return ops.to_vec();
-    }
-    let mut out = Vec::with_capacity(ops.len());
-    let mut i = 0;
-    while i < runs.len() {
-        if runs[i].0 == Op::Same && runs[i].2 == Kind::Keep {
-            out.extend(std::iter::repeat_n(Op::Same, runs[i].1));
-            i += 1;
-            continue;
-        }
-        let start = i;
-        while i < runs.len() && !(runs[i].0 == Op::Same && runs[i].2 == Kind::Keep) {
-            i += 1;
-        }
-        let region = &runs[start..i];
-        if region.iter().any(|(_, _, kind)| *kind == Kind::Fold) {
-            // Flatten the region: every original character first (in its own order), then every
-            // revised character (in its own order) — one clean delete, one clean insert.
-            let dels: usize = region.iter().map(|(op, len, kind)| if *kind == Kind::Fold || *op == Op::Del { *len } else { 0 }).sum();
-            let inss: usize = region.iter().map(|(op, len, kind)| if *kind == Kind::Fold || *op == Op::Ins { *len } else { 0 }).sum();
-            out.extend(std::iter::repeat_n(Op::Del, dels));
-            out.extend(std::iter::repeat_n(Op::Ins, inss));
-        } else {
-            for (op, len, _) in region {
-                out.extend(std::iter::repeat_n(*op, *len));
-            }
-        }
-    }
-    out
-}
-
-/// Words with the spaces after them ("The ", "cat "), or single characters.
-fn tokens(s: &str, characters: bool) -> Vec<String> {
-    if characters {
-        return s.chars().map(String::from).collect();
-    }
-    let mut v = Vec::new();
-    let mut cur = String::new();
-    for c in s.chars() {
-        cur.push(c);
-        if c == ' ' {
-            v.push(std::mem::take(&mut cur));
-        }
-    }
-    if !cur.is_empty() {
-        v.push(cur);
-    }
-    v
-}
-
-/// One unit of a paragraph comparison: some text, or one object standing whole.
-struct Token {
-    key: String,
-    text: String,
-    object: Option<doc4me_doc::InlineObject>,
-}
-
-/// A paragraph's text and objects in order.
-enum Piece<'a> {
-    Text(&'a str),
-    Object(&'a doc4me_doc::InlineObject),
-}
-
-fn pieces(p: &Paragraph) -> Vec<Piece<'_>> {
-    let mut out = Vec::new();
-    let mut from = 0;
-    for (at, object) in p.objects_with_offsets() {
-        out.extend(p.text.get(from..at).filter(|t| !t.is_empty()).map(Piece::Text));
-        out.push(Piece::Object(object));
-        from = at + '\u{fffc}'.len_utf8();
-    }
-    out.extend(p.text.get(from..).filter(|t| !t.is_empty()).map(Piece::Text));
-    out
-}
-
-fn is_field(p: &Piece<'_>) -> bool {
-    matches!(p, Piece::Object(doc4me_doc::InlineObject::Field { .. }))
-}
-
-/// The revised side as plain text shows only what a field says: where that text is unchanged, the
-/// field of the original stands in it.
-fn adopt_fields<'a>(original: &[Piece<'a>], revised: Vec<Piece<'a>>) -> Vec<Piece<'a>> {
-    if revised.iter().any(is_field) {
-        return revised;
-    }
-    let mut out = revised;
-    let mut from = 0;
-    for piece in original.iter().filter(|p| is_field(p)) {
-        let Piece::Object(field) = piece else { continue };
-        let shown = field.plain_text();
-        let found = out.iter().enumerate().skip(from).find_map(|(i, p)| match p {
-            Piece::Text(t) if !shown.is_empty() => {
-                let word = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
-                t.match_indices(shown)
-                    .find(|(at, _)| {
-                        !word(t.get(..*at).and_then(|b| b.chars().next_back())) && !word(t.get(at + shown.len()..).and_then(|b| b.chars().next()))
-                    })
-                    .and_then(|(at, _)| Some((i, t.get(..at)?, t.get(at + shown.len()..)?)))
-            }
-            _ => None,
-        });
-        if let Some((i, before, after)) = found {
-            let parts = [Piece::Text(before), Piece::Object(field), Piece::Text(after)];
-            out.splice(i..=i, parts.into_iter().filter(|p| !matches!(p, Piece::Text(""))));
-            from = i + usize::from(!before.is_empty()) + 1;
-        }
-    }
-    out
-}
-
-/// What two objects are matched by: a field by what it shows (its code may differ), an object
-/// that is all in the paragraph by its text, any other by its kind.
-fn object_key(o: &doc4me_doc::InlineObject, opts: &CompareOptions) -> String {
-    use doc4me_doc::InlineObject as O;
-    match o {
-        O::Field { .. } => format!("\u{0}field\u{0}{}", opts.key(o.plain_text())),
-        O::Equation { .. } | O::Ruby { .. } => format!("\u{0}text\u{0}{}", opts.key(o.plain_text())),
-        _ => format!("\u{0}{:?}", std::mem::discriminant(o)),
-    }
-}
-
-fn piece_tokens(pieces: &[Piece<'_>], chars: bool, opts: &CompareOptions) -> Vec<Token> {
-    let mut out = Vec::new();
-    for piece in pieces {
-        match piece {
-            Piece::Text(t) => out.extend(tokens(t, chars).into_iter().map(|text| Token { key: opts.key(&text), text, object: None })),
-            Piece::Object(o) => out.push(Token { key: object_key(o, opts), text: String::new(), object: Some((*o).clone()) }),
-        }
-    }
-    out
-}
-
-fn word_diff(a: &Paragraph, b: &Paragraph, ins: u32, del: u32, opts: &CompareOptions, budget: &mut u64) -> Paragraph {
-    use doc4me_doc::InlineObject as O;
-    let chars = opts.characters && a.plain_text().chars().count().max(b.plain_text().chars().count()) <= MAX_CHAR_DIFF;
-    let pa = pieces(a);
-    let pb = adopt_fields(&pa, pieces(b));
-    let (ta, tb) = (piece_tokens(&pa, chars, opts), piece_tokens(&pb, chars, opts));
-    let ops = lcs_ops(&ta.iter().map(|t| t.key.as_str()).collect::<Vec<_>>(), &tb.iter().map(|t| t.key.as_str()).collect::<Vec<_>>(), budget);
-    // Only at character granularity: a matched whole word almost never happens by coincidence,
-    // but a matched single character very often does (digits, punctuation), so only there does
-    // a short interior match need folding back into its surrounding edit.
-    let ops = if chars { collapse_noise_matches(&ops) } else { ops };
-    let mut p = Paragraph::new();
-    p.props = b.props.clone();
-    let base = a.runs.first().map(|r| r.props.clone()).unwrap_or_default();
-    let mut put = |t: Option<&Token>, props: &CharProps| {
-        let at = p.len();
-        match t {
-            Some(Token { object: Some(o), .. }) => drop(p.insert_object(at, o.clone(), props)),
-            Some(t) => drop(p.insert_text(at, &t.text, props)),
-            None => {}
-        }
-    };
-    let whole =
-        |t: Option<&Token>| t.and_then(|t| t.object.as_ref()).is_none_or(|o| matches!(o, O::Field { .. } | O::Equation { .. } | O::Ruby { .. }));
-    let (mut i, mut j) = (0, 0);
-    for op in ops {
-        match op {
-            Op::Same => {
-                // Equal as compared (perhaps up to case, spacing or a field's code): the revised
-                // side. An object whose content is elsewhere (a picture, a note) stays the
-                // original's, whose document holds that content.
-                let revised = tb.get(j);
-                put(if whole(revised) { revised } else { ta.get(i) }, &base);
-                i += 1;
-                j += 1;
-            }
-            Op::Del => {
-                put(ta.get(i), &CharProps { del: Some(del), ..base.clone() });
-                i += 1;
-            }
-            Op::Ins => {
-                put(tb.get(j).filter(|t| whole(Some(t))), &CharProps { ins: Some(ins), ..base.clone() });
-                j += 1;
-            }
-        }
-    }
-    p
-}
-
 fn accessibility(s: &mut Session, _: &Value) -> CmdResult {
     let issues = super::accessibility::check(&s.doc);
     Ok(json!({"ok": issues.is_empty(), "issues": issues}))
@@ -2380,7 +1926,13 @@ fn cell_values(v: &Value) -> Result<Vec<Vec<String>>, CmdError> {
 }
 
 #[cfg(test)]
+mod compare_stage0_tests;
+#[cfg(test)]
+mod compare_tracked_deletions_tests;
+
+#[cfg(test)]
 mod tests {
+    use super::compare::{Op, collapse_noise_matches, lcs_ops};
     use super::*;
 
     #[test]
@@ -2442,11 +1994,14 @@ mod tests {
         // ('1', '.', '0') threaded through what a reader expects to be one clean replacement.
         let ops = lcs_ops(&['0', '1', '.', '0', '9'], &['1', '9', '.', '1', '0'], &mut { u64::MAX });
         assert!(ops.contains(&Op::Same), "the raw LCS does find spurious matches here, or this test proves nothing");
-        assert_eq!(collapse_noise_matches(&ops), vec![Op::Del, Op::Del, Op::Del, Op::Del, Op::Del, Op::Ins, Op::Ins, Op::Ins, Op::Ins, Op::Ins]);
+        assert_eq!(
+            collapse_noise_matches(&ops, |_| false),
+            vec![Op::Del, Op::Del, Op::Del, Op::Del, Op::Del, Op::Ins, Op::Ins, Op::Ins, Op::Ins, Op::Ins]
+        );
         // A plain single-character replacement flanked by a real common prefix and suffix has no
         // interior match to begin with (the DP's middle is pure delete/insert), so it's untouched.
         let ops = lcs_ops(&['a', 'b', 'c', 'x', 'd', 'e', 'f'], &['a', 'b', 'c', 'y', 'd', 'e', 'f'], &mut { u64::MAX });
-        assert_eq!(collapse_noise_matches(&ops), ops);
+        assert_eq!(collapse_noise_matches(&ops, |_| false), ops);
     }
 
     #[test]
@@ -2538,7 +2093,7 @@ mod tests {
         let mut s = Session::new(Document::from_text("locked"));
         s.run("review.restrict", &json!({"mode": "readOnly"})).unwrap();
         assert!(s.run("text.insert", &json!({"text": "x"})).is_err());
-        s.run("review.restrict", &json!({"mode": "none"})).unwrap();
+        s.run("review.restrict", &json!({"stop": true})).unwrap();
         assert!(s.run("text.insert", &json!({"text": "x"})).is_ok());
     }
 

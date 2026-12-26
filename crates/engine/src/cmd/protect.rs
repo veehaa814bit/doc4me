@@ -139,7 +139,13 @@ fn restrict(s: &mut Session, v: &Value) -> CmdResult {
         return Err(CmdError::Params(format!("unknown `mode` {m:?}: none, readOnly, comments, trackedChanges or forms")));
     }
     let formatting = p::bool(v, "formatting");
-    let stop = p::bool(v, "stop") == Some(true) || (mode == Some("none") && formatting != Some(true));
+    let explicit_stop = p::bool(v, "stop") == Some(true);
+    // On a protected document only `{"stop": true}` lifts the protection: a command that merely
+    // names a mode can't strip it (Word asks for Stop Protection first).
+    if mode == Some("none") && formatting != Some(true) && !explicit_stop && enforced(&s.doc) {
+        return Err(CmdError::Disabled("the document is protected: stop protection first (\"stop\": true)".into()));
+    }
+    let stop = explicit_stop || (mode == Some("none") && formatting != Some(true));
     if stop {
         return stop_protection(s, p::str(v, "password").unwrap_or(""));
     }
@@ -147,8 +153,12 @@ fn restrict(s: &mut Session, v: &Value) -> CmdResult {
         // Only the locked styles changed (or nothing): report the state.
         return Ok(state(s));
     }
-    if enforced(&s.doc) && !s.doc.settings.protect_hash.is_empty() {
+    if !s.doc.settings.protect_hash.is_empty() {
         return Err(CmdError::Disabled("the document is protected with a password: stop protection first".into()));
+    }
+    // Formatting restrictions alone don't limit the editing, so protection can be added to them.
+    if s.doc.settings.protection.as_deref().is_some_and(|m| m != "none") {
+        return Err(CmdError::Disabled("the document is protected: stop protection first".into()));
     }
     let formatting = formatting.unwrap_or(false);
     let mode = mode.unwrap_or("none");
@@ -277,6 +287,44 @@ pub(crate) fn check_not_enforced(s: &Session, what: &str) -> Result<(), CmdError
     Ok(())
 }
 
+/// Why protection refuses command `id` whatever its parameters and the selection, so the ribbon
+/// greys it out: with no exception the author may edit (`exceptions`, asked only when it matters),
+/// a document that is read only or open to comments only takes no other edits at all.
+pub(crate) fn greyed_out(s: &Session, id: &str, exceptions: impl FnOnce() -> bool) -> Option<&'static str> {
+    let mode = s.doc.settings.protection.as_deref()?;
+    if always_allowed(id, &Value::Null) {
+        return None;
+    }
+    match mode {
+        "readOnly" => (!exceptions()).then_some("the document is protected (read only)"),
+        "comments" if !is_comment(id) => (!exceptions()).then_some("only comments are allowed in this document"),
+        "trackedChanges" if settles_changes(id) => Some("changes to this document are tracked"),
+        _ => None,
+    }
+}
+
+/// Whether the current author may edit any exception of the protected document.
+pub(crate) fn has_exceptions(s: &Session) -> bool {
+    s.doc.perm_ranges().iter().any(|r| editable_by(r, &s.author))
+}
+
+fn is_comment(id: &str) -> bool {
+    id.starts_with("review.") && (id.contains("Comment") || id == "review.reply")
+}
+
+fn settles_changes(id: &str) -> bool {
+    matches!(
+        id,
+        "review.accept"
+            | "review.reject"
+            | "review.acceptAndNext"
+            | "review.rejectAndNext"
+            | "review.acceptAll"
+            | "review.rejectAll"
+            | "review.trackChanges"
+    )
+}
+
 /// What a protected document lets command `id` do before it runs: `Err` refuses it; `Ok(true)`
 /// lets it run as long as it only changes the exceptions (checked afterwards with
 /// [`outside_unchanged`]).
@@ -301,24 +349,13 @@ pub(crate) fn check_before(s: &Session, id: &str, params: &Value) -> Result<bool
         return Err(CmdError::Disabled(format!("{id}: stop protection before {why}")));
     }
     // A document whose changes stay tracked: nobody settles them, or stops the tracking.
-    if mode == "trackedChanges"
-        && matches!(
-            id,
-            "review.accept"
-                | "review.reject"
-                | "review.acceptAndNext"
-                | "review.rejectAndNext"
-                | "review.acceptAll"
-                | "review.rejectAll"
-                | "review.trackChanges"
-        )
-    {
+    if mode == "trackedChanges" && settles_changes(id) {
         return Err(CmdError::Disabled(format!("{id}: changes to this document are tracked")));
     }
     if s.doc.settings.protect_formatting {
         check_formatting(s, id, params)?;
     }
-    let comment_ok = id.starts_with("review.") && (id.contains("Comment") || id == "review.reply");
+    let comment_ok = is_comment(id);
     // What filling in a form does; checked afterwards to have changed only the fields.
     let fills_form = matches!(
         id,
@@ -339,7 +376,7 @@ pub(crate) fn check_before(s: &Session, id: &str, params: &Value) -> Result<bool
             | "edit.paste"
             | "edit.pasteText"
     );
-    let exceptions = || s.doc.perm_ranges().iter().any(|r| editable_by(r, &s.author));
+    let exceptions = || has_exceptions(s);
     match mode {
         "readOnly" if exceptions() => Ok(true),
         "forms" if fills_form => Ok(true),

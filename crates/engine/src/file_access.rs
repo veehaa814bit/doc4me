@@ -502,6 +502,7 @@ mod tests {
                 || path.starts_with(src.join("io"))
                 // Compiled for tests only, like `tests*.rs`.
                 || path.starts_with(src.join("parity"))
+                || (path.starts_with(src.join("cmd/tools")) && name.ends_with("_tests.rs"))
                 || path == src.join("recovery/desktop.rs")
             {
                 continue;

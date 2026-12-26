@@ -17,10 +17,30 @@ pub enum Stroke {
     Solid,
     Dotted,
     Dashed,
-    DotDash,
     Double,
+    /// Three thin lines side by side (a `triple` border).
     Triple,
     Wave,
+    /// Word's border patterns, tighter than the underlines': dots one width on, one off; dashes
+    /// three on, one off; dash and dot.
+    BorderDotted,
+    BorderDashed,
+    BorderDotDash,
+}
+
+impl Stroke {
+    /// Dash and gap lengths, alternately, in line widths; `None` for the strokes that aren't
+    /// dashed.
+    pub fn dashes(self) -> Option<&'static [f32]> {
+        match self {
+            Stroke::Dotted => Some(&[1.0, 2.0]),
+            Stroke::Dashed => Some(&[4.0, 2.0]),
+            Stroke::BorderDotted => Some(&[1.0, 1.0]),
+            Stroke::BorderDashed => Some(&[3.0, 1.0]),
+            Stroke::BorderDotDash => Some(&[3.0, 1.0, 1.0, 1.0]),
+            Stroke::Solid | Stroke::Double | Stroke::Triple | Stroke::Wave => None,
+        }
+    }
 }
 
 /// Opacity, gradient and dash applied to a drawing's fill and outline.
@@ -86,6 +106,9 @@ pub enum Draw {
         ranges: Vec<std::ops::Range<usize>>,
         /// Font metrics were fitted without intentional tracking; PDF may preserve positioned words.
         preserve_words: bool,
+        /// Horizontal scale of the letters (`w:w`, 1 = 100 %): each glyph is stretched across from
+        /// its pen position. The positions already have the scaled advances.
+        x_scale: f32,
     },
     Fill {
         rect: Rect,
@@ -107,6 +130,12 @@ pub enum Draw {
         media: String,
         crop: [f32; 4],
         alpha: f32,
+        /// The picture's alt text, and whether it is marked decorative (an artifact in tagged PDF,
+        /// which screen readers skip). Not for a floating or diagram picture, which tag themselves.
+        alt: String,
+        decorative: bool,
+        /// The hyperlink of a picture placed in the text or floating beside it.
+        link: Option<String>,
     },
     Shape {
         rect: Rect,
@@ -457,7 +486,9 @@ pub fn page_display(doc: &Document, page: &Page, opts: &DisplayOptions) -> Vec<D
     let body: &[Placed] = if opts.hide_body { &[] } else { &page.items };
     for (items, a) in [(&page.header[..], ha), (&page.footer[..], ha), (body, ba)] {
         let warps = warped_boxes(doc, items);
+        let frames = text_frames(items);
         let mut done: Vec<u32> = Vec::new();
+        let mut turned: Vec<usize> = Vec::new();
         for it in items.iter() {
             match it {
                 Placed::Lines { story: StoryRef::Part(id), .. } if warps.iter().any(|(w, ..)| w == id) => {
@@ -469,10 +500,31 @@ pub fn page_display(doc: &Document, page: &Page, opts: &DisplayOptions) -> Vec<D
                     if let Some((_, rect, warp)) = warps.iter().find(|(w, ..)| w == id) {
                         let lines: Vec<&Placed> =
                             items.iter().filter(|i| matches!(i, Placed::Lines { story: StoryRef::Part(s), .. } if s == id)).collect();
-                        warped_text(doc, &lines, *rect, warp, opts, a, &mut out);
+                        let mut inner = Vec::new();
+                        warped_text(doc, &lines, *rect, warp, opts, a, &mut inner);
+                        let spin = turned_frame(&frames, it).and_then(|k| frames.get(k)).map_or(Spin::default(), |f| f.2);
+                        spun(spin, *rect, inner, &mut out);
                     }
                 }
-                _ => item(doc, it, opts, a, &mut out),
+                _ => match turned_frame(&frames, it) {
+                    // A turned text box's lines are drawn together, turned with it about its
+                    // centre, where its first one is. Linked boxes show one story: each line goes
+                    // with the box it was laid out in.
+                    Some(k) => {
+                        if turned.contains(&k) {
+                            continue;
+                        }
+                        turned.push(k);
+                        if let Some((_, rect, spin)) = frames.get(k) {
+                            let mut inner = Vec::new();
+                            for line in items.iter().filter(|i| turned_frame(&frames, i) == Some(k)) {
+                                item(doc, line, opts, a, &mut inner);
+                            }
+                            spun(*spin, *rect, inner, &mut out);
+                        }
+                    }
+                    None => item(doc, it, opts, a, &mut out),
+                },
             }
         }
     }
@@ -480,6 +532,76 @@ pub fn page_display(doc: &Document, page: &Page, opts: &DisplayOptions) -> Vec<D
         change_bars(doc, page, &opts.revisions, ba, &mut out);
     }
     out
+}
+
+/// What one placed item of `page` draws, as [`page_display`] draws it there: a text box's line turned
+/// or bent with its box (bent text is drawn whole with its first line). For a caller that tags each
+/// item on its own.
+pub fn item_display(doc: &Document, page: &Page, it: &Placed, opts: &DisplayOptions) -> Vec<Draw> {
+    let one =
+        Page { w: page.w, h: page.h, section: page.section, number: page.number, body: page.body, items: vec![it.clone()], ..Default::default() };
+    if let Placed::Lines { story: StoryRef::Part(id), .. } = it {
+        for items in [&page.items, &page.header, &page.footer] {
+            let frames = text_frames(items);
+            if !frames.iter().any(|(f, ..)| f == id) {
+                continue;
+            }
+            let spin = turned_frame(&frames, it).and_then(|k| frames.get(k)).copied();
+            if let Some((_, rect, warp)) = warped_boxes(doc, items).into_iter().find(|(w, ..)| w == id) {
+                let lines: Vec<&Placed> = items.iter().filter(|i| matches!(i, Placed::Lines { story: StoryRef::Part(s), .. } if s == id)).collect();
+                let mut out = Vec::new();
+                if lines.first().is_some_and(|l| std::ptr::eq(*l, it)) {
+                    let mut inner = Vec::new();
+                    warped_text(doc, &lines, rect, &warp, opts, 1.0, &mut inner);
+                    spun(spin.map_or(Spin::default(), |s| s.2), rect, inner, &mut out);
+                }
+                return out;
+            }
+            if let Some((_, rect, spin)) = spin {
+                let mut out = Vec::new();
+                spun(spin, rect, page_display(doc, &one, opts), &mut out);
+                return out;
+            }
+            break;
+        }
+    }
+    page_display(doc, &one, opts)
+}
+
+/// The text boxes among `items`: the story each shows, its frame (unturned) and how its text turns
+/// with it (not at all for most). As in Word, the text turns with the box but isn't mirrored: a box
+/// flipped top to bottom turns its text upside down, one flipped side to side leaves it readable.
+/// Linked boxes all show the first box's story, so a story can have several frames.
+pub(crate) fn text_frames(items: &[Placed]) -> Vec<(u32, Rect, Spin)> {
+    items
+        .iter()
+        .filter_map(|it| {
+            let Placed::Object { rect, spin, text_box: Some(id), .. } = it else { return None };
+            Some((*id, *rect, Spin::new(spin.deg + if spin.flip_v { 180.0 } else { 0.0 }, false, false)))
+        })
+        .collect()
+}
+
+/// The stories of `page`'s text boxes whose text is drawn turned.
+pub fn turned_boxes(page: &Page) -> Vec<u32> {
+    [&page.items, &page.header, &page.footer].into_iter().flat_map(|i| text_frames(i)).filter(|f| !f.2.is_identity()).map(|f| f.0).collect()
+}
+
+/// Which of `frames` the text box line `it` was laid out in, if that frame is turned.
+fn turned_frame(frames: &[(u32, Rect, Spin)], it: &Placed) -> Option<usize> {
+    let Placed::Lines { story: StoryRef::Part(id), x, y, .. } = it else { return None };
+    let k = frame_near(frames, *id, *x, *y)?;
+    frames.get(k).is_some_and(|(.., spin)| !spin.is_identity()).then_some(k)
+}
+
+/// Of the frames showing story `id`, the one (`x`, `y`) is in, or the nearest.
+pub(crate) fn frame_near(frames: &[(u32, Rect, Spin)], id: u32, x: f32, y: f32) -> Option<usize> {
+    let away = |r: &Rect| {
+        let dx = (r.x - x).max(x - r.right()).max(0.0);
+        let dy = (r.y - y).max(y - r.bottom()).max(0.0);
+        dx * dx + dy * dy
+    };
+    frames.iter().enumerate().filter(|(_, (s, ..))| *s == id).min_by(|(_, (_, a, _)), (_, (_, b, _))| away(a).total_cmp(&away(b))).map(|(k, _)| k)
 }
 
 /// The text boxes among `items` whose text is warped (Text Effects › Transform, drawn bent): their
@@ -519,9 +641,9 @@ fn warped_text(
     for d in &raw {
         match d {
             Draw::Art { path, fx, color, alpha } => arts.push((path.clone(), fx.clone(), *color, *alpha)),
-            Draw::Glyphs { face, size, glyphs, color, alpha, synth_italic, .. } => {
+            Draw::Glyphs { face, size, glyphs, color, alpha, synth_italic, x_scale, .. } => {
                 if *alpha > 0.0 {
-                    arts.push((crate::wordart::glyph_path(face, *size, glyphs, *synth_italic), Box::default(), *color, *alpha));
+                    arts.push((crate::wordart::glyph_path(face, *size, *x_scale, glyphs, *synth_italic), Box::default(), *color, *alpha));
                 }
                 let mut g = d.clone();
                 if let Draw::Glyphs { alpha, .. } = &mut g {
@@ -587,9 +709,9 @@ fn change_bars(doc: &Document, page: &Page, m: &MarkupOptions, alpha: f32, out: 
 
 fn border_stroke(s: BorderStyle) -> Stroke {
     match s {
-        BorderStyle::Dotted => Stroke::Dotted,
-        BorderStyle::Dashed => Stroke::Dashed,
-        BorderStyle::DotDash => Stroke::DotDash,
+        BorderStyle::Dotted => Stroke::BorderDotted,
+        BorderStyle::Dashed => Stroke::BorderDashed,
+        BorderStyle::DotDash => Stroke::BorderDotDash,
         BorderStyle::Double => Stroke::Double,
         BorderStyle::Triple => Stroke::Triple,
         BorderStyle::Wave => Stroke::Wave,
@@ -631,8 +753,14 @@ fn item_in(doc: &Document, it: &Placed, opts: &DisplayOptions, alpha: f32, outer
     match it {
         Placed::Fill { rect, color } => out.push(Draw::Fill { rect: *rect, color: *color, alpha }),
         Placed::Rule { x0, y0, x1, y1, border } => out.push(rule(*x0, *y0, *x1, *y1, border, alpha)),
-        Placed::Image { rect, media, crop, spin, .. } => {
-            let mut items = vec![Draw::Image { rect: *rect, media: media.clone(), crop: *crop, alpha }];
+        Placed::Image { rect, media, crop, spin, story, path, off, .. } => {
+            // A floating picture has its anchor character's link, as an inline one has its run's; a
+            // group's members (anchored at the group) have none.
+            let link = doc.para(*story, path).and_then(|p| {
+                let link = p.props_of_char(*off).link.as_ref().filter(|l| !l.is_empty())?;
+                matches!(p.object_at(*off), Some(InlineObject::Image { .. })).then(|| link.clone())
+            });
+            let mut items = vec![Draw::Image { rect: *rect, media: media.clone(), crop: *crop, alpha, alt: String::new(), decorative: false, link }];
             items.extend(crate::metafile_text::draws(doc, media, *rect, *crop, alpha));
             spun(*spin, *rect, items, out)
         }
@@ -654,12 +782,6 @@ fn item_in(doc: &Document, it: &Placed, opts: &DisplayOptions, alpha: f32, outer
         Placed::Lines { story, path, para, l0, l1, x, y, turn } if turn.is_turned() => {
             let mut items = Vec::new();
             lines(doc, *story, path, para, *l0, *l1, 0.0, 0.0, opts, alpha, &mut items);
-            // Link areas are axis-aligned page rectangles: turned text gets none.
-            for d in &mut items {
-                if let Draw::Glyphs { link, .. } = d {
-                    *link = None;
-                }
-            }
             if *turn == TextDirection::Down {
                 items = upright_east_asian(items);
             }
@@ -782,6 +904,7 @@ fn lines(
                     link: None,
                     ranges,
                     preserve_words: st.fit.is_some() && st.rc.spacing == 0.0,
+                    x_scale: st.rc.scale / 100.0,
                 });
             }
         }
@@ -802,6 +925,7 @@ fn lines(
                 link: None,
                 ranges: Vec::new(),
                 preserve_words: st.fit.is_some() && st.rc.spacing == 0.0,
+                x_scale: st.rc.scale / 100.0,
             });
         }
         // Glyph runs grouped by style.
@@ -817,9 +941,12 @@ fn lines(
             let mut text = String::new();
             let mut ranges: Vec<std::ops::Range<usize>> = Vec::new();
             let run_start = k;
+            // On a bidirectional line a run also ends where the direction does, so each piece reads
+            // one way.
+            let level = |k: usize| k.checked_sub(line.c0).and_then(|i| line.vis.get(i)).map(|v| v.level);
             while k < line.c1 {
                 let Some(c) = pl.clusters.get(k) else { break };
-                if c.style != si {
+                if c.style != si || level(k) != level(run_start) {
                     break;
                 }
                 let cx = x + line.cl_left(k).unwrap_or(0.0);
@@ -833,14 +960,22 @@ fn lines(
                     if let Ok(i) = pl.shown.binary_search_by_key(&k, |(i, _, _)| *i)
                         && let Some((_, s, r)) = pl.shown.get(i)
                     {
-                        text.push_str(s);
+                        // All Caps field results read as the capitals drawn. `r` holds byte ranges
+                        // into `s`, so a character whose capital has another length keeps its form.
+                        text.extend(s.chars().map(|ch| {
+                            let up = crate::para::caps_char(&st.rc, ch);
+                            if up.len_utf8() == ch.len_utf8() { up } else { ch }
+                        }));
                         shown = Some(r);
                     } else if let Some(p) = para {
                         let value = p.text.get(c.start..c.end).unwrap_or("");
                         if doc4me_doc::symbol_fonts::is_symbol_font(&st.rc.font) {
                             text.push_str(&doc4me_doc::symbol_fonts::map_text(&st.rc.font, value));
                         } else {
-                            text.push_str(value);
+                            // All Caps and Small Caps read as the capitals drawn.
+                            for ch in value.chars() {
+                                crate::para::push_caps(&st.rc, ch, &mut text);
+                            }
                         }
                     }
                     let b = text.len();
@@ -951,7 +1086,7 @@ fn lines(
             // Colour glyphs (emoji) have no outlines to draw effects from.
             let art = rc.text_effects.as_ref().filter(|_| ins.is_none() && del.is_none() && !glyphs.is_empty() && !st.face.has_color_glyphs());
             if let Some(fx) = art {
-                let path = crate::wordart::glyph_path(&st.face, st.glyph_size(), &glyphs, st.synth_italic);
+                let path = crate::wordart::glyph_path(&st.face, st.glyph_size(), rc.scale / 100.0, &glyphs, st.synth_italic);
                 out.push(Draw::Art { path, fx: fx.clone(), color, alpha });
             }
             if !glyphs.is_empty() {
@@ -967,6 +1102,7 @@ fn lines(
                     link: rc.link.clone(),
                     ranges,
                     preserve_words: st.fit.is_some() && st.rc.spacing == 0.0,
+                    x_scale: st.rc.scale / 100.0,
                 });
             }
             // Decorations across the run (underline skips trailing spaces of the line). Right-to-left
@@ -1102,6 +1238,7 @@ fn lines(
                 link: None,
                 ranges: Vec::new(),
                 preserve_words: false,
+                x_scale: 1.0,
             });
         }
         // Inline objects.
@@ -1117,7 +1254,8 @@ fn lines(
             let spin = obj.and_then(InlineObject::frame).map(|(_, _, f)| f.spin()).unwrap_or_default();
             match obj {
                 Some(o @ (InlineObject::Image { .. } | InlineObject::Shape { .. } | InlineObject::Group { .. })) => {
-                    object_draws(doc, o, rect, Spin::default(), alpha, opts, out)
+                    let link = pl.styles.get(c.style as usize).and_then(|st| st.rc.link.as_ref()).filter(|l| !l.is_empty());
+                    object_draws(doc, o, rect, Spin::default(), alpha, opts, link, out)
                 }
                 Some(InlineObject::Graphic { graphic, alt, .. }) => {
                     let mut draws = Vec::new();
@@ -1184,6 +1322,7 @@ fn lines(
                     link: None,
                     ranges,
                     preserve_words: st.fit.is_some() && st.rc.spacing == 0.0,
+                    x_scale: st.rc.scale / 100.0,
                 });
             }
         }
@@ -1339,6 +1478,7 @@ fn equation(items: &[MItem], x: f32, base: f32, alpha: f32, screen: bool, out: &
                 // Equation text maps back through the font (no per-glyph ranges from the math layout).
                 ranges: Vec::new(),
                 preserve_words: false,
+                x_scale: 1.0,
             }),
             MItem::Rect { x: rx, y, w, h, color } => out.push(Draw::Fill { rect: Rect::new(x + rx, base - y - h, *w, *h), color: *color, alpha }),
             MItem::Line { x0, y0, x1, y1, width, color, dotted } => out.push(Draw::Line {
@@ -1385,7 +1525,15 @@ fn graphic_draws(doc: &Document, g: &Graphic, rect: Rect, alpha: f32) -> Vec<Dra
                 out.push(Draw::Path { segs, fill: *fill, stroke: *stroke, stroke_width: stroke_width * k, look: ShapeLook::default() })
             }
             GraphicItem::Text { rect: r, .. } => out.extend(text_glyphs(doc, inside(r), it, alpha, k)),
-            GraphicItem::Image { rect: r, media } => out.push(Draw::Image { rect: inside(r), media: media.clone(), crop: [0.0; 4], alpha }),
+            GraphicItem::Image { rect: r, media } => out.push(Draw::Image {
+                rect: inside(r),
+                media: media.clone(),
+                crop: [0.0; 4],
+                alpha,
+                alt: String::new(),
+                decorative: false,
+                link: None,
+            }),
         }
     }
     out
@@ -1690,6 +1838,7 @@ pub(crate) fn text_glyphs(doc: &Document, r: Rect, it: &GraphicItem, alpha: f32,
             link: None,
             ranges: Vec::new(),
             preserve_words: false,
+            x_scale: 1.0,
         });
         pen += w;
     }
@@ -1754,11 +1903,29 @@ fn spun(spin: Spin, rect: Rect, items: Vec<Draw>, out: &mut Vec<Draw>) {
 /// A picture, shape or group drawn in `rect` (its unturned frame), turned by its own spin about
 /// the rect's centre; a group's members are turned inside it. `outer` is the spin it is already
 /// drawn inside (its group's). Nothing for anything else.
-fn object_draws(doc: &Document, o: &InlineObject, rect: Rect, outer: Spin, alpha: f32, opts: &DisplayOptions, out: &mut Vec<Draw>) {
+#[allow(clippy::too_many_arguments)]
+fn object_draws(
+    doc: &Document,
+    o: &InlineObject,
+    rect: Rect,
+    outer: Spin,
+    alpha: f32,
+    opts: &DisplayOptions,
+    link: Option<&String>,
+    out: &mut Vec<Draw>,
+) {
     let own = o.frame().map(|(_, _, f)| f.spin()).unwrap_or_default();
     match o {
-        InlineObject::Image { media, crop, .. } => {
-            let mut items = vec![Draw::Image { rect, media: media.clone(), crop: *crop, alpha }];
+        InlineObject::Image { media, crop, alt, .. } => {
+            let mut items = vec![Draw::Image {
+                rect,
+                media: media.clone(),
+                crop: *crop,
+                alpha,
+                alt: alt.clone(),
+                decorative: o.is_decorative(),
+                link: link.cloned(),
+            }];
             items.extend(crate::metafile_text::draws(doc, media, rect, *crop, alpha));
             spun(own, rect, items, out)
         }
@@ -1771,7 +1938,7 @@ fn object_draws(doc: &Document, o: &InlineObject, rect: Rect, outer: Spin, alpha
         InlineObject::Group { .. } => {
             let mut members = Vec::new();
             for ([x, y, w, h], c) in o.group_rects(rect.x, rect.y, rect.w, rect.h) {
-                object_draws(doc, c, Rect::new(x, y, w, h), own.within(outer), alpha, opts, &mut members);
+                object_draws(doc, c, Rect::new(x, y, w, h), own.within(outer), alpha, opts, None, &mut members);
             }
             match o.canvas_style() {
                 // A Drawing Canvas: its background and outline, then its members clipped to its
@@ -1859,13 +2026,13 @@ pub fn upright_in_vertical(c: char) -> bool {
 fn upright_east_asian(items: Vec<Draw>) -> Vec<Draw> {
     let mut out = Vec::with_capacity(items.len());
     for d in items {
-        let Draw::Glyphs { face, size, glyphs, color, alpha, synth_bold, synth_italic, text, link, ranges, preserve_words } = d else {
+        let Draw::Glyphs { face, size, glyphs, color, alpha, synth_bold, synth_italic, text, link, ranges, preserve_words, x_scale } = d else {
             out.push(d);
             continue;
         };
         let up = |k: usize| ranges.get(k).and_then(|r| text.get(r.clone())).and_then(|t| t.chars().next()).is_some_and(upright_in_vertical);
         if ranges.len() != glyphs.len() || !(0..glyphs.len()).any(up) {
-            out.push(Draw::Glyphs { face, size, glyphs, color, alpha, synth_bold, synth_italic, text, link, ranges, preserve_words });
+            out.push(Draw::Glyphs { face, size, glyphs, color, alpha, synth_bold, synth_italic, text, link, ranges, preserve_words, x_scale });
             continue;
         }
         let piece = |k0: usize, k1: usize| -> Draw {
@@ -1874,7 +2041,20 @@ fn upright_east_asian(items: Vec<Draw>) -> Vec<Draw> {
             let (b0, b1) = (rs.iter().map(|r| r.start).min().unwrap_or(0), rs.iter().map(|r| r.end).max().unwrap_or(0));
             let t = text.get(b0..b1).unwrap_or("").to_string();
             let rs = rs.iter().map(|r| r.start.saturating_sub(b0)..r.end.saturating_sub(b0)).collect();
-            Draw::Glyphs { face, size, glyphs: gs, color, alpha, synth_bold, synth_italic, text: t, link: link.clone(), ranges: rs, preserve_words }
+            Draw::Glyphs {
+                face,
+                size,
+                glyphs: gs,
+                color,
+                alpha,
+                synth_bold,
+                synth_italic,
+                text: t,
+                link: link.clone(),
+                ranges: rs,
+                preserve_words,
+                x_scale,
+            }
         };
         let mut k0 = 0;
         while k0 < glyphs.len() {

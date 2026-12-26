@@ -594,7 +594,7 @@ fn set(s: &mut Session, v: &Value) -> CmdResult {
         let l = s.layout();
         let page = usize::try_from(pg).unwrap_or(usize::MAX);
         s.page_hint = page;
-        l.hit(page, x, y, story).ok_or_else(|| CmdError::Params("no text on that page".into()))?
+        l.hit_drawn(page, x, y, story).ok_or_else(|| CmdError::Params("no text on that page".into()))?
     } else {
         return Err(CmdError::Params("`pos` or `page`/`x`/`y` required".into()));
     };

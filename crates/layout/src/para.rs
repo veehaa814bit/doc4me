@@ -283,6 +283,18 @@ pub struct RubyLayout {
     pub raise: f32,
 }
 
+/// The character drawn for `c` in a run formatted `rc`: its capital in All Caps, and in Small Caps
+/// for a small letter.
+pub(crate) fn caps_char(rc: &ResolvedChar, c: char) -> char {
+    if rc.caps || (rc.small_caps && c.is_lowercase()) { c.to_uppercase().next().unwrap_or(c) } else { c }
+}
+
+/// Appends the text drawn for `c` in a run formatted `rc`: like [`caps_char`], but with a letter's
+/// full capital, which can be several characters (ß → SS).
+pub(crate) fn push_caps(rc: &ResolvedChar, c: char, out: &mut String) {
+    if rc.caps || (rc.small_caps && c.is_lowercase()) { out.extend(c.to_uppercase()) } else { out.push(c) }
+}
+
 /// One font run of a list label.
 #[derive(Clone, Debug)]
 pub struct LabelRun {
@@ -1078,10 +1090,13 @@ impl<'a> Builder<'a> {
             let si = self.style_for(rc, key.face, small, key.complex, requested_has, pictographs);
             let Some(st) = self.styles.get(si as usize).cloned() else { continue };
             let upper = rc.caps || small;
-            // Displayed text: numeral substitution is 1 char → 1 char, so codepoints stay
-            // aligned with the document and only byte offsets shift; `orig_of` maps each
-            // displayed char back to its original byte offset (+ a `sub.len()` sentinel).
-            let substituted = sub.char_indices().any(|(i, c)| self.numeral_char(&context, a + i, sym(c), key.rtl) != c);
+            // Displayed text: numeral substitution is 1 char → 1 char and a capital may be several;
+            // `map_starts` holds where each document char's displayed form starts and `orig_of`
+            // maps it back to the char's original byte offset (+ a `sub.len()` sentinel).
+            // All Caps and Small Caps draw a letter's full capital, which can be several characters
+            // (ß → SS, ﬀ → FF, ŉ → ʼN). A symbol font's codes are symbols, never expanded capitals.
+            let expands = upper && !doc4me_doc::symbol_fonts::is_symbol_font(&rc.font) && sub.chars().any(|c| c.to_uppercase().nth(1).is_some());
+            let substituted = expands || sub.char_indices().any(|(i, c)| self.numeral_char(&context, a + i, sym(c), key.rtl) != c);
             let mut mapped = String::new();
             let mut map_starts: Vec<usize> = Vec::new();
             let mut orig_of: Vec<usize> = Vec::new();
@@ -1090,7 +1105,8 @@ impl<'a> Builder<'a> {
                 for (i, c) in sub.char_indices() {
                     map_starts.push(mapped.len());
                     orig_of.push(i);
-                    mapped.push(self.numeral_char(&context, a + i, sym(c), key.rtl));
+                    let shown = self.numeral_char(&context, a + i, sym(c), key.rtl);
+                    if expands { mapped.extend(shown.to_uppercase()) } else { mapped.push(shown) }
                 }
                 orig_of.push(sub.len());
             }
@@ -1114,7 +1130,12 @@ impl<'a> Builder<'a> {
             // Group glyphs by cluster byte offset; graphemes may span several shaper clusters.
             // Complex-script syllables the graphemes split (Myanmar vowel signs, stacked
             // consonants) stay one cluster: the caret never stops inside them.
-            let bounds: Vec<usize> = doc4me_doc::cluster::cluster_starts(shape_text);
+            let mut bounds: Vec<usize> = doc4me_doc::cluster::cluster_starts(shape_text);
+            if expands {
+                // The capitals of one letter (SS for ß) stay one cluster: the caret has no place
+                // between them.
+                bounds.retain(|b| map_starts.binary_search(b).is_ok());
+            }
             let mut gi = 0usize;
             for (bi, &gs) in bounds.iter().enumerate() {
                 let ge = bounds.get(bi + 1).copied().unwrap_or(shape_text.len());
@@ -2036,6 +2057,7 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
         // Word keeps "and/or" and web addresses whole: no break right after a slash (a word
         // too long for the line still breaks anywhere).
         // (Nor before "~", "_" or "[" there: zenodo-022's "/~/media", zenodo-146's "/_Remarks".)
+        // A slash with Thai next to it does end a line (`slash_and_space_breaks`).
         let after_slash =
             text.get(..i).is_some_and(|t| t.ends_with('/')) && text.get(i..).and_then(|t| t.chars().next()).is_some_and(|c| !c.is_whitespace());
         // Nor between a closing and an opening bracket with no space ("2022)(Adams"), where UAX #14
@@ -2047,7 +2069,8 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
         // Nor after "?" or "!" with a letter or digit straight after ("watch?v=", UAX #14 EX ÷ AL):
         // Word splits none of the corpus's web addresses there, Doc4Me split 15. Nor before an
         // em dash joined to the word before it ("scenarios—adversarial", B2): Word 0, Doc4Me 7.
-        let next_alnum = text.get(i..).and_then(|t| t.chars().next()).is_some_and(char::is_alphanumeric);
+        // (A question mark in Chinese or Japanese text keeps its break.)
+        let next_alnum = text.get(i..).and_then(|t| t.chars().next()).is_some_and(|c| c.is_alphanumeric() && !east_asian(c));
         let after_query = next_alnum && text.get(..i).is_some_and(|t| t.ends_with(['?', '!']));
         let before_dash = text.get(i..).is_some_and(|t| t.starts_with('\u{2014}'))
             && text.get(..i).and_then(|t| t.chars().next_back()).is_some_and(char::is_alphanumeric);
@@ -2098,6 +2121,20 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
     let dots = space_dot_breaks(&text);
     if !dots.is_empty() {
         found.extend(dots);
+        found.sort_unstable();
+        found.dedup();
+    }
+    // The slashes in a complex-script run, as Thai text types them.
+    let cs_slashes: std::collections::HashSet<usize> = b
+        .clusters
+        .iter()
+        .filter(|c| p.text.get(c.start..c.end) == Some("/") && b.styles.get(c.style as usize).is_some_and(|s| s.rc.cs || s.rc.rtl))
+        .map(|c| c.start)
+        .collect();
+    let cs_slash = |i: usize| !cs_slashes.is_empty() && to_para(i + 1).is_some_and(|end| cs_slashes.contains(&(end - 1)));
+    let more = slash_and_space_breaks(&text, &cs_slash);
+    if !more.is_empty() {
+        found.extend(more);
         found.sort_unstable();
         found.dedup();
     }
@@ -2164,13 +2201,13 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
             for g in b.glyphs.get(c.g0 as usize..c.g1 as usize).into_iter().flatten() {
                 glyphs.push(Glyph { dx: g.dx + x, ..*g });
             }
-            let chars = text.get(c.start..c.end).unwrap_or("");
+            let chars: String = text.get(c.start..c.end).unwrap_or("").chars().map(|ch| caps_char(&rc, ch)).collect();
             match runs.last_mut() {
                 Some(r) if r.style == c.style => {
                     r.glyphs.end = glyphs.len();
-                    r.text.push_str(chars);
+                    r.text.push_str(&chars);
                 }
-                _ => runs.push(LabelRun { style: c.style, glyphs: g0..glyphs.len(), text: chars.to_string() }),
+                _ => runs.push(LabelRun { style: c.style, glyphs: g0..glyphs.len(), text: chars }),
             }
             x += c.adv;
         }
@@ -2277,6 +2314,52 @@ pub(crate) fn space_dot_breaks(text: &str) -> Vec<usize> {
             out.push(i);
         }
         prev_space = c == ' ';
+    }
+    out
+}
+
+/// Whether a cluster takes room on its line: not a marker, nor a floating object's anchor.
+pub(crate) fn takes_room(c: &Cluster) -> bool {
+    c.kind != ClKind::Marker && !(matches!(c.kind, ClKind::Object(_)) && c.adv == 0.0 && c.obj_h == 0.0)
+}
+
+/// More places a line may end in Word than UAX #14 allows, after WordCraft's measurements in Word:
+/// - after a space, whatever follows it ("x " | ":= 1", "( " | "word"), but not before another
+///   space, a no-break space, a word joiner or a zero-width space;
+/// - after a slash with Thai after it ("2563/" | "แผนการ"), or with Thai before it when the slash
+///   is in a complex-script run (`cs_slash`), and before such a slash between Latin and Thai;
+/// - before a slash that starts a word after a space ("caption " | "/word");
+/// - after a hyphen before another one (a ruled line), before a slash and a letter, and before
+///   an opening guillemet.
+fn slash_and_space_breaks(text: &str, cs_slash: &dyn Fn(usize) -> bool) -> Vec<usize> {
+    let thai = |c: Option<char>| c.is_some_and(|c| matches!(c, '\u{0e00}'..='\u{0e7f}'));
+    let mut out = Vec::new();
+    let mut prev: Option<char> = None;
+    for (i, c) in text.char_indices() {
+        let mut rest = text.get(i + c.len_utf8()..).unwrap_or_default().chars();
+        let (next, after) = (rest.next(), rest.next());
+        let word = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_');
+        match c {
+            ' ' if next.is_some_and(|n| !n.is_whitespace() && !matches!(n, '\u{2060}' | '\u{FEFF}' | '\u{200B}')) => out.push(i + 1),
+            '/' => {
+                let cs = cs_slash(i);
+                if next.is_some_and(char::is_alphanumeric) && (thai(next) || (cs && thai(prev))) {
+                    out.push(i + 1);
+                }
+                let spaced = prev.is_some_and(|p| p.is_whitespace() && !matches!(p, '\u{a0}' | '\u{2007}' | '\u{202f}'));
+                if (spaced && word(next)) || (cs && thai(next) && prev.is_some_and(|p| p.is_alphanumeric() && !thai(prev))) {
+                    out.push(i);
+                }
+            }
+            '-' => match next {
+                Some('-') => out.push(i + 1),
+                Some('/') if after.is_some_and(char::is_alphabetic) => out.push(i + 1),
+                Some('\u{ab}') if after.is_some_and(char::is_alphanumeric) => out.push(i + 1),
+                _ => {}
+            },
+            _ => {}
+        }
+        prev = Some(c);
     }
     out
 }
@@ -2514,6 +2597,8 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, mark_style: u16, level: Optio
     let mut row_first = 0usize;
     // Spans skipped in a row because the next word didn't fit (see `skip`).
     let mut skipped = 0;
+    // The tab a line ended before, its stop being past the right indent there.
+    let mut wrapped_tab: Option<usize> = None;
     loop {
         // A line already sits on this row (a span before this one may have been skipped).
         let beside = !row_rest.is_empty() && lines.len() > row_first;
@@ -2594,6 +2679,8 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, mark_style: u16, level: Optio
         // later word by shrinking (WordCraft #4307).
         let mut text_seen = false;
         let mut has_tab = false;
+        // The tab to the hanging indent on the first line (a typed number's): it stays with it.
+        let mut hanging_tab: Option<usize> = None;
         while j < n {
             let Some(c) = pl.clusters.get(j).cloned() else { break };
             match c.kind {
@@ -2629,13 +2716,23 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, mark_style: u16, level: Optio
                         end = LineEnd::Wrap;
                         break;
                     }
+                    if ptab.is_none()
+                        && stop.pos > right_edge + 0.01
+                        && stop.align == TabAlign::Left
+                        && (c0..j).any(|k| pl.clusters.get(k).is_some_and(|c| c.kind != ClKind::Marker))
+                    {
+                        // A tab past the right indent starts the next line and goes to the first
+                        // stop there, as in Word.
+                        end = LineEnd::Wrap;
+                        wrapped_tab = Some(j);
+                        break;
+                    }
                     xs.push(x);
-                    if stop.pos > right_edge + 0.01 && j > c0 && stop.align == TabAlign::Left {
-                        // Tab past the right indent wraps (Word moves it to the next line).
+                    if stop.pos > right_edge + 0.01 && ((ptab.is_some() && j > c0) || wrapped_tab == Some(j)) && stop.align == TabAlign::Left {
+                        // Still past it on the line it wrapped to: it takes no room.
                         if let Some(c) = pl.clusters.get_mut(j) {
                             c.adv = 0.0;
                         }
-                        x = right_edge.max(x);
                         last_break = Some(j);
                         j += 1;
                         continue;
@@ -2652,11 +2749,19 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, mark_style: u16, level: Optio
                             x += w;
                         }
                         _ => {
+                            // Its room grows with its text (a tab moved on from the line before
+                            // may still hold the width it had there).
+                            if let Some(c) = pl.clusters.get_mut(j) {
+                                c.adv = 0.0;
+                            }
                             pending_tab = Some((j, stop, x));
                             if stop.leader != TabLeader::None {
                                 leaders.push((j, stop.leader));
                             }
                         }
+                    }
+                    if first && hanging_at.is_some_and(|h| (stop.pos - h).abs() < 0.01) {
+                        hanging_tab = Some(j);
                     }
                     last_break = Some(j);
                     j += 1;
@@ -2720,6 +2825,25 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, mark_style: u16, level: Optio
                 {
                     last_break = Some(pj);
                 }
+                // A tab right before a word that doesn't fit goes to the next line with it, when the
+                // word fits after the tab there (a contents entry's leader and page number).
+                if let Some(tj) = last_break
+                    && pl.clusters.get(tj).is_some_and(|c| c.kind == ClKind::Tab)
+                    && hanging_tab != Some(tj)
+                    && (c0..tj).any(|k| pl.clusters.get(k).is_some_and(takes_room))
+                {
+                    let ptab = pl.ptabs.iter().find(|t| t.0 == tj);
+                    let next = ptab.map_or_else(
+                        || next_tab(rp.indent_left, &rp.tabs, default_tab, hanging_at),
+                        |&(_, align, base, leader)| ptab_stop(align, base, leader, width, (rp.indent_left, rp.indent_right)),
+                    );
+                    let from = if matches!(next.align, TabAlign::Left | TabAlign::Bar | TabAlign::Clear) { next.pos } else { rp.indent_left };
+                    if widths.get(tj + 1).is_some_and(|w| *w <= base_right - from + 0.01) {
+                        last_break = Some(tj - 1);
+                        pending_tab = None;
+                        leaders.retain(|(k, _)| *k < tj);
+                    }
+                }
                 // A break after nothing but zero-width marks (a field's start, a bookmark) would
                 // leave an empty line: zenodo-103's citation fields in 17 pt wide cells break their
                 // too-long "[42]" after "[42" in Word's PDF, on the cell's first line.
@@ -2750,7 +2874,9 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, mark_style: u16, level: Optio
             }
             // Decimal/center/right tab: shift pending text as it grows.
             if let Some((tj, stop, tx)) = pending_tab {
-                let seg_w = x - tx;
+                // For a right tab `x` includes the room the tab has so far.
+                let room = pl.clusters.get(tj).map_or(0.0, |c| c.adv);
+                let seg_w = x - tx - if stop.align == TabAlign::Right { room } else { 0.0 };
                 let shift = match stop.align {
                     TabAlign::Right => stop.pos - tx - seg_w,
                     TabAlign::Center => stop.pos - tx - seg_w / 2.0,

@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use doc4me_doc::para::Wrap;
 use doc4me_doc::props::TextDirection;
 use doc4me_doc::{Document, Path, Pos, StoryRef};
-use doc4me_geom::{Point, Rect};
+use doc4me_geom::{Point, Rect, Spin};
 
 use crate::para::ParaLayout;
 use crate::{DocLayout, Page, Placed};
@@ -357,7 +357,46 @@ fn band_dist(v: f32, top: f32, h: f32) -> f32 {
 }
 
 impl DocLayout {
-    /// The position nearest to (x, y) on `page`, in `story`.
+    /// How story `story`'s text is turned with its text box around (`x`, `y`) on `page`, a point of
+    /// the text as laid out (unturned): the turn and its centre. `None` for text that isn't turned.
+    pub fn text_turn(&self, page: usize, story: StoryRef, x: f32, y: f32) -> Option<(f32, f32, Spin)> {
+        let StoryRef::Part(id) = story else { return None };
+        let p = self.pages.get(page)?;
+        [&p.items, &p.header, &p.footer].into_iter().find_map(|items| {
+            let frames = crate::display::text_frames(items);
+            let (_, r, spin) = frames.get(crate::display::frame_near(&frames, id, x, y)?)?;
+            (!spin.is_identity()).then_some((r.x + r.w / 2.0, r.y + r.h / 2.0, *spin))
+        })
+    }
+
+    /// Where the point (`x`, `y`) of `page` is in story `story`'s text as laid out: turned back when
+    /// the text box it is in is turned.
+    pub fn unturned(&self, page: usize, x: f32, y: f32, story: StoryRef) -> (f32, f32) {
+        let StoryRef::Part(id) = story else { return (x, y) };
+        let Some(p) = self.pages.get(page) else { return (x, y) };
+        // Of linked boxes, the one the point is on (or nearest) as it is drawn.
+        let away = |r: &Rect, spin: &Spin| {
+            let (px, py) = spin.unapply(r.x + r.w / 2.0, r.y + r.h / 2.0, x, y);
+            (band_dist(px, r.x, r.w).hypot(band_dist(py, r.y, r.h)), (px, py))
+        };
+        [&p.items, &p.header, &p.footer]
+            .into_iter()
+            .flat_map(|items| crate::display::text_frames(items))
+            .filter(|(s, ..)| *s == id)
+            .map(|(_, r, spin)| away(&r, &spin))
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map_or((x, y), |(_, at)| at)
+    }
+
+    /// [`DocLayout::hit`] for a point of the page as it is drawn, such as a click: text turned with
+    /// its text box is found where it shows.
+    pub fn hit_drawn(&self, page: usize, x: f32, y: f32, story: StoryRef) -> Option<Pos> {
+        let (x, y) = self.unturned(page, x, y, story);
+        self.hit(page, x, y, story)
+    }
+
+    /// The position nearest to (x, y) on `page`, in `story`. The point is in the text as laid out
+    /// (see [`DocLayout::hit_drawn`]).
     pub fn hit(&self, page: usize, x: f32, y: f32, story: StoryRef) -> Option<Pos> {
         let p = self.pages.get(page)?;
         // Like Word, a click outside a floating table doesn't land in its cells while there's
@@ -405,7 +444,7 @@ impl DocLayout {
     pub fn story_at(&self, page: usize, x: f32, y: f32) -> Option<StoryRef> {
         let p = self.pages.get(page)?;
         let text_box = |behind: bool| {
-            objects(p, page).find(|o| o.behind() == behind && o.text_box.is_some() && o.rect.contains(Point::new(x, y))).and_then(|o| o.text_box)
+            objects(p, page).find(|o| o.behind() == behind && o.text_box.is_some() && o.rect.contains(o.unspin(x, y))).and_then(|o| o.text_box)
         };
         text_box(false).map(StoryRef::Part).or_else(|| text_at(p, page, x, y)).or_else(|| text_box(true).map(StoryRef::Part))
     }

@@ -39,6 +39,9 @@ impl WordApp {
         if id == self.shown_document || self.session.stand_in {
             return;
         }
+        if self.follow_to_window(id) {
+            return;
+        }
         self.carry_document_state(self.shown_document, id);
         crate::table_pen::stop(self);
         // Speech goes into the document it was started in, never the next one.
@@ -65,34 +68,82 @@ impl WordApp {
         }
         self.shown_document = to;
         let canvas = self.canvas.for_another_document();
-        let left = std::mem::replace(&mut self.canvas, canvas);
-        let leaving = Parked {
-            scroll: left.scroll_offset,
-            read_first_visible: left.read_first_visible,
-            windows: std::mem::take(&mut self.windows),
-            autosave_path: self.autosave_path.take(),
-            cloud_target: self.cloud_target.take(),
-        };
+        let mut left = std::mem::replace(&mut self.canvas, canvas);
+        let (windows, file, cloud) = (std::mem::take(&mut self.windows), self.autosave_path.take(), self.cloud_target.take());
         if self.session.is_open(from) {
-            self.parked.insert(from, leaving);
+            self.park(from, &left, windows, file, cloud);
         }
+        // The document that was beside it in the window: the two panes trade roles.
+        let traded = self.beside.as_ref().is_some_and(|b| b.doc == to);
         self.dirty_since = None;
         // A document seen for the first time starts at its top; the scroll area remembers the last.
         self.canvas.request_scroll(egui::Vec2::ZERO);
-        if let Some(back) = self.parked.remove(&to) {
-            self.canvas.request_scroll(back.scroll);
-            self.canvas.scroll_to_caret = false;
-            self.canvas.read_first_visible = back.read_first_visible;
-            self.windows = back.windows;
-            self.autosave_path = back.autosave_path;
-            self.cloud_target = back.cloud_target;
+        let (mut canvas, mut windows) = (std::mem::take(&mut self.canvas), Default::default());
+        let (mut file, mut cloud) = (None, None);
+        self.unpark(to, &mut canvas, &mut windows, &mut file, &mut cloud);
+        (self.canvas, self.windows, self.autosave_path, self.cloud_target) = (canvas, windows, file, cloud);
+        if traded && let Some(mut b) = self.beside.take() {
+            std::mem::swap(&mut self.canvas, &mut left);
+            b.trade(from, &mut self.canvas);
+            self.canvas.take_tools(&mut left);
+            std::mem::swap(&mut self.controls, &mut b.controls);
+            std::mem::swap(&mut self.forms, &mut b.forms);
+            if self.session.is_open(from) {
+                self.beside = Some(b);
+            } else {
+                let offset = self.canvas.scroll_offset;
+                self.canvas.request_scroll(offset);
+            }
         }
         let session = &self.session;
         self.parked.retain(|d, _| session.is_open(*d));
     }
 
+    /// Keep what a window had for document `doc` until one shows it again.
+    pub(crate) fn park(
+        &mut self,
+        doc: u64,
+        canvas: &crate::canvas::CanvasState,
+        windows: crate::windows::Windows,
+        autosave_path: Option<std::path::PathBuf>,
+        cloud_target: Option<crate::cloud_drive::CloudFile>,
+    ) {
+        let (scroll, read_first_visible) = (canvas.scroll_offset, canvas.read_first_visible.clone());
+        self.parked.insert(doc, Parked { scroll, read_first_visible, windows, autosave_path, cloud_target });
+    }
+
+    /// Give a window what was kept for document `doc`, if anything was.
+    pub(crate) fn unpark(
+        &mut self,
+        doc: u64,
+        canvas: &mut crate::canvas::CanvasState,
+        windows: &mut crate::windows::Windows,
+        autosave_path: &mut Option<std::path::PathBuf>,
+        cloud_target: &mut Option<crate::cloud_drive::CloudFile>,
+    ) {
+        let Some(back) = self.parked.remove(&doc) else { return };
+        canvas.request_scroll(back.scroll);
+        canvas.scroll_to_caret = false;
+        canvas.read_first_visible = back.read_first_visible;
+        *windows = back.windows;
+        *autosave_path = back.autosave_path;
+        *cloud_target = back.cloud_target;
+    }
+
+    /// Where document `id` was scrolled to when the window last showed it.
+    pub(crate) fn parked_scroll(&self, id: u64) -> egui::Vec2 {
+        self.parked.get(&id).map(|p| p.scroll).unwrap_or_default()
+    }
+
+    /// Document `id` was scrolled to `scroll` when the window stopped showing it.
+    pub(crate) fn park_scroll(&mut self, id: u64, scroll: egui::Vec2) {
+        if self.session.is_open(id) && id != self.shown_document {
+            self.parked.entry(id).or_default().scroll = scroll;
+        }
+    }
+
     /// AutoSave writes the document shown, so one it covers is written as it is left.
-    fn save_before_leaving(&mut self, from: u64) {
+    pub(crate) fn save_before_leaving(&mut self, from: u64) {
         if !self.autosave || self.services.download.is_some() || self.autosave_path.is_none() || !self.session.document_dirty(from) {
             return;
         }

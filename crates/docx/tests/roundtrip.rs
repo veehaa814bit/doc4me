@@ -142,6 +142,9 @@ fn every_char_prop_round_trips() {
             reflection: Some(doc4me_doc::wordart::Reflection::default()),
         })),
         lang: Some("fr-FR".into()),
+        lang_ea: Some("ja-JP".into()),
+        web_hidden: Some(true),
+        snap_to_grid: Some(false),
         ligatures: Some("standardContextual".into()),
         fit_text: Some(doc4me_doc::props::FitText { width: 36.0, id: Some(2) }),
         east_asian: Some(doc4me_doc::props::EastAsianLayout {

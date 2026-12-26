@@ -260,7 +260,9 @@ impl ChunkContainer {
             let write_doc_title = sc
                 .serialize_settings()
                 .validators()
-                .requires_display_doc_title();
+                .requires_display_doc_title()
+                // Doc4Me: a titled document shows its title, not the file's name.
+                || self.metadata.as_ref().is_some_and(|m| m.title.is_some());
             let text_direction = self.metadata.as_ref().and_then(|m| m.text_direction);
 
             if write_doc_title || text_direction.is_some() {

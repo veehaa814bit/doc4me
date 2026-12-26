@@ -101,7 +101,17 @@ fn set_default(s: &mut Session, v: &Value) -> CmdResult {
         s.run("styles.setDefault", &json!({}))?;
         s.prefs.default_char = None;
         s.prefs.default_para = None;
-        s.prefs.default_theme = Some(crate::session::DefaultTheme::of(&s.doc.settings));
+        if s.normal_store.is_some() {
+            s.pending_template.push(super::defaults::TemplateEdit::Theme(Box::new(s.doc.clone())));
+        } else {
+            s.prefs.default_theme = Some(crate::session::DefaultTheme::of(&s.doc.settings));
+        }
+        // The style sheet has the font and size; Options' own would replace the heading font.
+        s.prefs.default_font = None;
+        s.prefs.default_font_size = None;
+        s.status = "These settings will be used for new documents.".into();
+        let d = s.doc.styles.resolve_char(Some("Normal"), &Default::default());
+        return Ok(json!({"defaultFont": d.font, "defaultFontSize": d.size}));
     }
     let d = &s.doc.styles.default_chr;
     let font = d.font.as_deref().or(Some(s.doc.settings.minor_font.as_str())).and_then(crate::session::default_font_name).map(str::to_string);

@@ -196,8 +196,6 @@ pub fn handle(app: &mut WordApp, ctx: &egui::Context, req: &ControlRequest) -> O
             commands.extend([
                 json!({"id": "ui.printPage", "label": "Print Preview", "location": "File › Print", "shortcut": null,
                     "params": r#"{"preview"?: 0-based page, "range"?: "all|current|selection|custom", "pages"?: string, "parity"?: "all|odd|even", "zoom"?: 0.1–5 or null, "pagesPerSheet"?: 1|2|4|6|9|16|"booklet"|"bookletReverse", "paper"?: "none|A3|A4|A5|B5|Letter|Legal"}"#, "enabled": true}),
-                json!({"id": "view.interfaceTheme", "label": "Interface Theme", "location": "File › Options", "shortcut": null,
-                    "params": r#"{"value"?: "light|dark|system"}"#, "enabled": true}),
                 json!({"id": "ui.highlighter", "label": "Text Highlight Color", "location": "Home › Font", "shortcut": null,
                     "params": r#"{"value"?: bool, "color"?: string (a highlight colour name; default the last one)}"#, "enabled": crate::widgets::enabled(app, "ui.highlighter")}),
                 json!({"id": "ui.recoveryReclaim", "label": "Reclaim recovery backups", "location": "File › Info", "shortcut": null,

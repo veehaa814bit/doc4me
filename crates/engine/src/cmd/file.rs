@@ -262,8 +262,11 @@ fn rename(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 /// A new blank document as File › New gives: in the editing language and default direction.
-pub(crate) fn new_blank(s: &Session) -> doc4me_doc::Document {
-    let mut d = s.blank_document();
+pub(crate) fn new_blank(s: &mut Session) -> doc4me_doc::Document {
+    let mut d = crate::session::blank_document(&s.region());
+    if let Err(e) = super::defaults::apply_new(s, &mut d) {
+        super::defaults::report_unreadable(s, &e);
+    }
     if s.prefs.default_language.is_none()
         && let Some(lang) = &s.editing_lang
     {
@@ -342,8 +345,10 @@ fn open(s: &mut Session, v: &Value) -> CmdResult {
     {
         std::sync::Arc::make_mut(&mut doc.styles).default_chr.lang = Some(lang.clone());
     }
-    if matches!(ext.as_str(), "txt" | "text" | "md" | "markdown") {
-        super::defaults::apply(&mut doc, &s.prefs);
+    if matches!(ext.as_str(), "txt" | "text" | "md" | "markdown")
+        && let Err(e) = super::defaults::apply_import(s, &mut doc)
+    {
+        super::defaults::report_unreadable(s, &e);
     }
     let id = s.add_opened_document(doc)?;
     // The zoom the document was saved at; one that keeps none opens at 100%, unless a fit mode
@@ -872,7 +877,7 @@ fn save(s: &mut Session, v: &Value) -> CmdResult {
     if s.path.as_deref() != Some(path.as_path()) && s.find_open(&path).is_some_and(|id| id != s.document_id()) {
         return Err(CmdError::Failed(format!("{} is open: close that document first, or save under another name", path.display())));
     }
-    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    let ext = crate::io::ext_of(&path.to_string_lossy());
     let mut opts = export_options(s, v);
     match v.get("format").filter(|f| !f.is_null()) {
         // Saving over a Word 2003 XML file (one opened as such, say) keeps its format.

@@ -1321,9 +1321,9 @@ pub(crate) fn borders(s: &mut Session, v: &Value) -> CmdResult {
     } else {
         Border { style, width: p::f32(v, "width").unwrap_or(0.5).clamp(0.25, 6.0), color: p::str(v, "color").and_then(Rgb::parse), space: 0.0 }
     };
-    let whole = scope == Some("table")
-        || s.selected_table_cells().is_some_and(|t| t.whole_table)
-        || (scope.is_none() && s.selected_table_cells().is_none() && s.sel.is_collapsed());
+    // `selection` names the cells, even when they are all of the table: lines on their inside and
+    // outside are then set apart, and a line already there stays.
+    let whole = scope == Some("table") || (scope.is_none() && s.selected_table_cells().map_or(s.sel.is_collapsed(), |t| t.whole_table));
     let cells = selected_cells(s).into_iter().collect();
     with_table(s, |t| {
         // DOCX left/right are logical start/end in a mirrored table. Commands and pointer
@@ -2112,8 +2112,11 @@ fn text_separator(v: &Value) -> Result<Option<char>, CmdError> {
         "other" => {
             match p::str(v, "char").and_then(|c| c.chars().next()) {
                 // U+FFFC marks an object in the text, so it can't set the cells apart.
-                Some(ch) if (ch == '\t' || !ch.is_control()) && ch != doc4me_doc::para::OBJ => Ok(Some(ch)),
-                _ => Err(CmdError::Params("`char` with `other` must start with a printable character; only the first character is used".into())),
+                Some(ch) if !matches!(ch, '\n' | '\r' | '\0') && ch != doc4me_doc::para::OBJ => Ok(Some(ch)),
+                _ => Err(CmdError::Params(
+                    "`char` with `other` must start with a character other than CR, LF or U+FFFC (the object marker); only the first character is used"
+                        .into(),
+                )),
             }
         }
         x => Err(CmdError::Params(format!("unknown separator `{x}`"))),
