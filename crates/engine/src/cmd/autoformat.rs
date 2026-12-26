@@ -214,7 +214,7 @@ fn replace_in(s: &mut Session, path: &Path, o: &AutoFormatPrefs) -> Result<(), C
                     Fmt::Italic => c.italic = Some(true),
                     Fmt::Superscript => c.vert_align = Some(VertAlign::Superscript),
                     Fmt::Link(href) => {
-                        c.link = Some(href.clone());
+                        c.set_link(Some(href.clone()));
                         c.style = Some("Hyperlink".into());
                     }
                 })?;

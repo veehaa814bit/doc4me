@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use doc4me_doc::connector::{LineCap, ShapeExtra};
+use doc4me_doc::connector::{LineCap, LineDash, MAX_DASH_STOPS, ShapeExtra};
 use doc4me_doc::para::{Anchor, Float, FloatAlign, ShapeKind, Wrap, WrapText};
 use doc4me_doc::props::{CharProps, Rgb, TextColor};
 use doc4me_doc::wordart::TextWarp;
@@ -189,6 +189,9 @@ impl Reader<'_> {
             let alt = shape.attr("alt").or_else(|| img.attr("o:title")).unwrap_or("").to_string();
             let crop =
                 ["cropleft", "croptop", "cropright", "cropbottom"].map(|key| img.attr(key).and_then(vml_fraction).unwrap_or(0.0).clamp(0.0, 1.0));
+            // Brightness and contrast (Word's picture watermark "Washout" sets them).
+            let frac = |k: &str| img.attr(k).and_then(crate::units::vml_number);
+            float.pic_fx = doc4me_doc::picfx::PicFx::from_vml(frac("gain").unwrap_or(1.0), frac("blacklevel").unwrap_or(0.0));
             return Some(InlineObject::Image { media, w, h, alt, float, crop, ole: None, video: None });
         }
         // The shapetype the shape is drawn from (its `type`, ECMA-376 Part 4 VML), when written in
@@ -209,7 +212,16 @@ impl Reader<'_> {
         let transparent = stroke_opacity == 0.0;
         let stroke = freeform_stroke.filter(|_| !transparent);
         let stroke_width = attr("strokeweight").and_then(|v| measure(v, 1.0)).unwrap_or(0.75).clamp(0.0, 100.0);
-        let fill = vml_fill(shape, shapetype);
+        let paint = vml_fill(shape, shapetype);
+        let fill = paint.as_ref().map(|p| p.color);
+        // What the fill is besides one opaque colour, and the outline's see-through share.
+        let look = ShapeExtra {
+            dash: stroke_prop("dashstyle", None).map(vml_dash).unwrap_or_default(),
+            fill_transparency: paint.as_ref().map_or(0.0, |p| p.transparency),
+            gradient: paint.and_then(|p| p.gradient).map(Arc::new),
+            line_transparency: if transparent { 0.0 } else { 100.0 - stroke_opacity * 100.0 },
+            ..Default::default()
+        };
         let cap = match stroke_prop("endcap", None) {
             Some("square") => LineCap::Square,
             Some("round") => LineCap::Round,
@@ -336,7 +348,7 @@ impl Reader<'_> {
                 story,
                 freeform: None,
                 effects: Default::default(),
-                extra: ShapeExtra { cap, ..Default::default() },
+                extra: ShapeExtra { cap, ..look },
             });
         }
         // A freeform: its `path`, in its `coordsize` space; a `v:fill` with no opacity
@@ -365,16 +377,46 @@ impl Reader<'_> {
                 story: None,
                 freeform: Some(Arc::new(f)),
                 effects: Default::default(),
-                extra: ShapeExtra { cap, ..Default::default() },
+                extra: ShapeExtra { cap, line_transparency: 0.0, ..look },
             });
         }
         let kind = kind?;
-        let mut extra = ShapeExtra { cap, ..Default::default() };
+        let mut extra = ShapeExtra { cap, ..look };
+        // A horizontal rule (`o:hr`, a pasted `<hr>`): across `o:hrpct` tenths of a percent of its
+        // line, or its own width (`o:hrpct="0"`); a width of 0 with no percentage is the whole
+        // line. `o:hralign` places a shorter one (Word, measured: 50 % centred, left, right).
+        // Only a rule in the text: a positioned one stays a plain shape, which
+        // keeps its placement when saved.
+        if attr("o:hr").is_some_and(|v| matches!(v.trim(), "t" | "true" | "1")) && float.wrap == Wrap::Inline {
+            let tenths = attr("o:hrpct").and_then(|v| v.trim().parse::<f32>().ok()).filter(|p| p.is_finite() && *p > 0.0);
+            let pct = tenths.map_or(if w > 0.0 { 0.0 } else { 100.0 }, |t| (t / 10.0).min(100.0));
+            let align = match attr("o:hralign").map(|a| a.trim().to_ascii_lowercase()).as_deref() {
+                Some("center") => doc4me_doc::props::Align::Center,
+                Some("right") => doc4me_doc::props::Align::Right,
+                _ => doc4me_doc::props::Align::Left,
+            };
+            let standard = attr("o:hrstd").is_some_and(|v| matches!(v.trim(), "t" | "true" | "1"));
+            extra.hr = Some(doc4me_doc::connector::HorizontalRule { pct, align, standard });
+        }
         if kind == ShapeKind::Line {
-            // Arrowheads (`v:stroke` startarrow / endarrow): any but `none` is drawn.
-            let arrow = |name: &str| shape.child("v:stroke").and_then(|s| s.attr(name)).is_some_and(|v| v != "none");
-            extra.arrow_start = arrow("startarrow");
-            extra.arrow_end = arrow("endarrow");
+            // Arrowheads (`v:stroke` startarrow / endarrow, with their width and length): any but
+            // `none` is drawn.
+            use doc4me_doc::connector::{ArrowKind, ArrowSize, ArrowStyle};
+            let stroke = shape.child("v:stroke");
+            let arrow = |end: &str| {
+                let s = stroke?;
+                let kind = s.attr(&format!("{end}arrow")).filter(|v| *v != "none")?;
+                let size = |what: &str| ArrowSize::from_vml(s.attr(&format!("{end}arrow{what}")).unwrap_or("medium"));
+                Some(ArrowStyle { kind: ArrowKind::from_vml(kind), width: size("width"), length: size("length") })
+            };
+            if let Some(style) = arrow("start") {
+                extra.arrow_start = true;
+                extra.start_style = style;
+            }
+            if let Some(style) = arrow("end") {
+                extra.arrow_end = true;
+                extra.end_style = style;
+            }
         }
         if shape.local() == "line" {
             // A line runs `from` → `to` (points, offsets from where its style places it). A preset
@@ -647,6 +689,36 @@ fn vml_watermark(shape: &El) -> Option<Watermark> {
 pub(crate) fn vml_box(style: &str) -> Option<[f32; 2]> {
     let len = |k: &str| vml_style(style, k).and_then(|v| measure(v, 1.0)).filter(|v| v.is_finite() && *v > 0.0).map(|v| v.min(4000.0));
     len("width").zip(len("height")).map(|(w, h)| [w, h])
+}
+
+/// A VML outline's `dashstyle`: a named one, as the DrawingML preset Word shows it as, or its own
+/// dashes and gaps in widths of the line (`2 1 0 1`).
+fn vml_dash(v: &str) -> LineDash {
+    let v = v.trim().to_ascii_lowercase();
+    match v.as_str() {
+        "" | "solid" => LineDash::Solid,
+        "shortdash" => LineDash::Dash,
+        "shortdot" => LineDash::Dot,
+        "shortdashdot" => LineDash::SystemDashDot,
+        "shortdashdotdot" => LineDash::SystemDashDotDot,
+        "dot" => LineDash::WideDot,
+        "dash" => LineDash::MediumDash,
+        "longdash" => LineDash::LongDash,
+        "dashdot" => LineDash::DashDot,
+        "longdashdot" => LineDash::LongDashDot,
+        "longdashdotdot" => LineDash::LongDashDotDot,
+        _ => {
+            let widths: Option<Vec<u32>> = v
+                .split([' ', ','])
+                .filter(|n| !n.is_empty())
+                .take(2 * MAX_DASH_STOPS)
+                .map(|n| n.parse::<f32>().ok().filter(|n| n.is_finite() && (0.0..=1000.0).contains(n)).map(|n| (n * 100_000.0).round() as u32))
+                .collect();
+            let stops: Vec<(u32, u32)> = widths.unwrap_or_default().chunks_exact(2).filter_map(|c| Some((*c.first()?, *c.get(1)?))).collect();
+            // Dashes and gaps of no length are no pattern.
+            if stops.iter().any(|(d, sp)| *d > 0 || *sp > 0) { LineDash::Custom(stops) } else { LineDash::Solid }
+        }
+    }
 }
 
 /// A VML `opacity`, 0..=1.

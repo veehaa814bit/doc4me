@@ -231,6 +231,8 @@ mod tests_clip_transfer;
 #[cfg(test)]
 mod tests_define_bullet;
 #[cfg(test)]
+mod tests_drawing_details;
+#[cfg(test)]
 mod tests_fit_one_page;
 #[cfg(test)]
 mod tests_fonts;

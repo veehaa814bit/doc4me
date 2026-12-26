@@ -2,7 +2,7 @@
 
 use doc4me_doc::cluster::{cluster_starts, is_cluster_boundary, next_cluster, prev_cluster};
 use doc4me_doc::para::{COLUMN_BREAK, NB_HYPHEN, NBSP, OBJ, PAGE_BREAK, SOFT_HYPHEN};
-use doc4me_doc::props::{Border, BorderStyle, NumRef};
+use doc4me_doc::props::{Border, BorderStyle, BreakClear, CharProps, NumRef};
 use doc4me_doc::{Block, ListKind, Path, Pos, StoryRef, Table};
 use serde_json::Value;
 
@@ -14,7 +14,9 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("text.insert", "Type Text", "Editing", insert)
             .params(r#"{"text": string, "raw"?: bool (no AutoCorrect or AutoFormat), "paragraphs"?: bool} (paragraphs: each line a paragraph, one undo step, at most 10000 lines)"#),
         CommandSpec::new("text.newParagraph", "New Paragraph", "Editing", new_paragraph).key("Enter"),
-        CommandSpec::new("text.lineBreak", "Line Break", "Editing", line_break).key("Shift+Enter"),
+        CommandSpec::new("text.lineBreak", "Line Break", "Editing", line_break)
+            .key("Shift+Enter")
+            .params(r#"{"clear"?: "none|left|right|all"} (floating objects the next line starts below)"#),
         CommandSpec::new("text.pageBreak", "Page Break", "Insert › Pages", page_break).key("Mod+Enter"),
         CommandSpec::new("text.columnBreak", "Column Break", "Layout › Breaks", |s, _| insert_break(s, COLUMN_BREAK)).key("Mod+Shift+Enter"),
         CommandSpec::new("text.tab", "Tab", "Editing", tab).key("Tab"),
@@ -911,11 +913,23 @@ fn enter(s: &mut Session, undo_step: bool) -> Result<(), CmdError> {
 
 /// `text.lineBreak`: Shift+Enter. A one-line plain text control (or a check box or list) takes no
 /// line break, as it takes no paragraph break: it stays one line.
-fn line_break(s: &mut Session, _: &Value) -> CmdResult {
+fn line_break(s: &mut Session, v: &Value) -> CmdResult {
+    let clear = match p::str(v, "clear") {
+        Some(c) => Some(BreakClear::from_ooxml(c).ok_or_else(|| CmdError::Params(format!("`clear`: none, left, right or all, not `{c}`")))?),
+        None => None,
+    };
     if super::controls::refuses_paragraph(s) {
         return sel_result(s);
     }
-    insert_break(s, '\n')
+    if clear.is_none() {
+        return insert_break(s, '\n');
+    }
+    // The break alone carries what it clears; what is typed after it doesn't.
+    let props = s.typing_props();
+    s.pending = Some(CharProps { break_clear: clear, ..props.clone() });
+    let done = insert_break(s, '\n');
+    s.pending = Some(props);
+    done
 }
 
 /// A line or column break. On a selected picture or shape, Word puts the break in front of it and

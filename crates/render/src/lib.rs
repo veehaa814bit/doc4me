@@ -213,21 +213,22 @@ const MAX_DECODE_SIDE: u32 = u16::MAX as u32;
 /// Decode an encoded image to a premultiplied pixmap. The dimension limit above and the default
 /// allocation cap (512 MB, what `load_from_memory` applied) bound the decode during paint.
 pub fn decode_pixmap(bytes: &[u8]) -> Option<Pixmap> {
-    decode_pixmap_within(bytes, doc4me_geom::MAX_DECODED_BYTES)
+    decode_pixmap_within(bytes, doc4me_doc::picfx::PicFx::default(), doc4me_geom::MAX_DECODED_BYTES)
 }
 
 /// [`decode_pixmap`] with an explicit RGBA byte budget (a small one in tests). The header gives
 /// the size: a small file declaring a huge picture is refused before the decoder (and the RGBA
 /// copy) allocate anything (WordCraft #1321).
-fn decode_pixmap_within(bytes: &[u8], budget: u64) -> Option<Pixmap> {
+fn decode_pixmap_within(bytes: &[u8], fx: doc4me_doc::picfx::PicFx, budget: u64) -> Option<Pixmap> {
     // One decoder for every picture (`doc4me_geom::picture`): header, decoder working memory and
     // format checked against the budget first (WordCraft #3644, #3645).
     let probe = doc4me_geom::picture::probe(bytes).ok()?;
     if probe.width > MAX_DECODE_SIDE || probe.height > MAX_DECODE_SIDE {
         return None;
     }
-    let img = probe.decode(budget).ok()?.into_rgba8();
+    let mut img = probe.decode(budget).ok()?.into_rgba8();
     let (w, h) = img.dimensions();
+    fx.apply_rgba(&mut img);
     premul_pixmap(w, h, img.as_raw())
 }
 
@@ -304,7 +305,7 @@ impl Vector {
 /// The metafile picture for a media key. None when the bytes are not a metafile or do not parse, so
 /// the caller falls back to the raster path (and the grey box).
 pub fn can_render_picture(doc: &Document, key: &str) -> bool {
-    vector_for(doc, key).is_some() || pixmap_for(doc, key).is_some()
+    vector_for(doc, key).is_some() || pixmap_for(doc, key, Default::default()).is_some()
 }
 
 fn vector_for(doc: &Document, key: &str) -> Option<Arc<Vector>> {
@@ -393,12 +394,17 @@ fn device_pixel(view: Affine) -> f64 {
     if scale.is_finite() && scale > 1e-9 { 1.0 / scale } else { 1.0 }
 }
 
-fn pixmap_for(doc: &Document, key: &str) -> Option<Arc<Pixmap>> {
+/// The decoded picture `key` with `fx`'s brightness and contrast; corrected pixels are cached apart
+/// from the picture's own.
+fn pixmap_for(doc: &Document, key: &str, fx: doc4me_doc::picfx::PicFx) -> Option<Arc<Pixmap>> {
     let bytes = doc.media.get(key)?;
+    let fx = fx.clamped();
+    let corrected = fx.changes_pixels().then(|| format!("{key}#fx{},{}", fx.bright, fx.contrast));
+    let key = corrected.as_deref().unwrap_or(key);
     if let Some(v) = lock(images()).get(key, bytes) {
         return v;
     }
-    let pm = decode_pixmap(bytes).map(|p| Arc::new(cacheable(p, bytes.len())));
+    let pm = decode_pixmap_within(bytes, fx, doc4me_geom::MAX_DECODED_BYTES).map(|p| Arc::new(cacheable(p, bytes.len())));
     let size = pm.as_ref().map_or(0, |p| p.width() as usize * p.height() as usize * 4);
     lock(images()).insert(key, bytes, pm.clone(), size);
     pm
@@ -569,11 +575,41 @@ fn render_region_capped(doc: &Document, page: &Page, w: u32, h: u32, view: Affin
     Rendered { width: w16 as u32, height: h16 as u32, pixels }
 }
 
+/// The page's picture or texture fill (Design › Page Color) behind the content: tiled at its
+/// natural size (96 dpi) for a `tile` fill, stretched over the page otherwise.
+fn draw_page_picture(ctx: &mut RenderContext, doc: &Document, page: &Page, view: Affine) {
+    let Some(pic) = &doc.settings.page_picture else { return };
+    let (w, h) = (f64::from(page.w), f64::from(page.h).min(1e6));
+    if !(w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0) {
+        return;
+    }
+    let tile = pic.fill_type.eq_ignore_ascii_case("tile");
+    // Tiles go by the picture's own pixels, whatever size its cached pixmap is kept at.
+    let Some((nw, nh)) = doc.media.get(&pic.media).and_then(|b| image_size(b)).map(|(w, h)| (f64::from(w.max(1)), f64::from(h.max(1)))) else {
+        return;
+    };
+    let Some(pm) = pixmap_for(doc, &pic.media, Default::default()) else { return };
+    let (pw, ph) = (f64::from(pm.width().max(1)), f64::from(pm.height().max(1)));
+    let (sx, sy) = if tile { (0.75 * nw / pw, 0.75 * nh / ph) } else { (w / pw, h / ph) };
+    let extend = if tile { peniko::Extend::Repeat } else { peniko::Extend::Pad };
+    ctx.set_transform(view);
+    ctx.set_paint(vello_cpu::Image {
+        image: vello_cpu::ImageSource::Pixmap(pm),
+        sampler: peniko::ImageSampler::default().with_quality(peniko::ImageQuality::Medium).with_extend(extend),
+    });
+    ctx.set_paint_transform(Affine::scale_non_uniform(sx, sy));
+    ctx.fill_rect(&kurbo::Rect::new(0.0, 0.0, w, h));
+    ctx.reset_paint_transform();
+}
+
 fn raster_page(doc: &Document, page: &Page, (w16, h16): (u16, u16), view: Affine, opts: &RenderOptions, shift: f64) -> Vec<u8> {
     let mut ctx = RenderContext::new_with(w16, h16, vello_cpu::RenderSettings { num_threads: default_threads(), ..Default::default() });
     ctx.set_transform(Affine::IDENTITY);
     ctx.set_paint(color(opts.ink(opts.screen_paper.or(doc.settings.page_color).unwrap_or(opts.paper)), 1.0));
     ctx.fill_rect(&kurbo::Rect::new(0.0, 0.0, w16 as f64, h16 as f64));
+    if opts.screen_paper.is_none() {
+        draw_page_picture(&mut ctx, doc, page, view);
+    }
     let items = page_display(doc, page, &opts.display);
     let visible = view.inverse().transform_rect_bbox(kurbo::Rect::new(0.0, 0.0, w16 as f64, h16 as f64)).inflate(40.0, 40.0);
     if let Some(wm) = &doc.settings.watermark {
@@ -860,7 +896,7 @@ fn draw(ctx: &mut RenderContext, doc: &Document, it: &Draw, view: Affine, visibl
                 gx += face.advance(gid) * k;
             }
         }
-        Draw::Image { rect, media, crop, alpha, .. } => {
+        Draw::Image { rect, media, crop, alpha, fx, .. } => {
             let r = kurbo::Rect::new(rect.x as f64, rect.y as f64, rect.right() as f64, rect.bottom() as f64);
             if !r.overlaps(*visible) {
                 return;
@@ -869,7 +905,7 @@ fn draw(ctx: &mut RenderContext, doc: &Document, it: &Draw, view: Affine, visibl
                 draw_vector(ctx, &v, &r, crop, *alpha, view);
                 return;
             }
-            let Some(pm) = pixmap_for(doc, media) else {
+            let Some(pm) = pixmap_for(doc, media, *fx) else {
                 ctx.set_transform(view);
                 ctx.set_paint(color(opts.ink(Rgb(0xD0, 0xD0, 0xD0)), 1.0));
                 ctx.fill_rect(&r);
@@ -1101,7 +1137,16 @@ fn shape_path_with_corner(kind: ShapeKind, r: kurbo::Rect, corner: Option<u32>) 
             kurbo::RoundedRect::from_rect(r, radius as f64).to_path(0.1)
         }
         ShapeKind::Ellipse => kurbo::Ellipse::from_rect(r).to_path(0.1),
+        ShapeKind::FlowchartOr => {
+            let mut p = kurbo::Ellipse::from_rect(r).to_path(0.1);
+            p.move_to((r.x0, cy));
+            p.line_to((r.x1, cy));
+            p.move_to((cx, r.y0));
+            p.line_to((cx, r.y1));
+            p
+        }
         ShapeKind::Triangle => poly(&[(cx, r.y0), (r.x1, r.y1), (r.x0, r.y1)]),
+        ShapeKind::RightTriangle => poly(&[(r.x0, r.y0), (r.x1, r.y1), (r.x0, r.y1)]),
         ShapeKind::Diamond => poly(&[(cx, r.y0), (r.x1, cy), (cx, r.y1), (r.x0, cy)]),
         // DrawingML's `line`: top-left to bottom-right (flips give the other directions).
         ShapeKind::Line => {
@@ -1117,17 +1162,13 @@ fn shape_path_with_corner(kind: ShapeKind, r: kurbo::Rect, corner: Option<u32>) 
             p.line_to((r.x1, r.y1));
             p
         }
-        ShapeKind::Arrow => {
-            let h = r.height();
-            poly(&[
-                (r.x0, cy - h * 0.2),
-                (r.x1 - h * 0.5, cy - h * 0.2),
-                (r.x1 - h * 0.5, r.y0),
-                (r.x1, cy),
-                (r.x1 - h * 0.5, r.y1),
-                (r.x1 - h * 0.5, cy + h * 0.2),
-                (r.x0, cy + h * 0.2),
-            ])
+        ShapeKind::Arrow | ShapeKind::ArrowLeft | ShapeKind::ArrowUp | ShapeKind::ArrowDown => {
+            let (w, h) = (r.width(), r.height());
+            let pts: Vec<(f64, f64)> = doc4me_doc::wrap::arrow_outline(kind, w as f32, h as f32)
+                .iter()
+                .map(|&(u, v)| (r.x0 + f64::from(u) * w, r.y0 + f64::from(v) * h))
+                .collect();
+            poly(&pts)
         }
         ShapeKind::Star => {
             let mut pts = Vec::new();
@@ -1147,6 +1188,20 @@ fn shape_path_with_corner(kind: ShapeKind, r: kurbo::Rect, corner: Option<u32>) 
             p.curve_to((cx + w * 0.1, r.y0 + h * 0.75), (r.x1, r.y0 + h * 0.6), (r.x1, r.y0 + h * 0.3));
             p.curve_to((r.x1, r.y0), (cx, r.y0), (cx, r.y0 + h * 0.3));
             p.close_path();
+            p
+        }
+        // The outer rectangle, and the hole wound the other way: a hole under either fill rule.
+        ShapeKind::Frame => {
+            let mut p = r.to_path(0.1);
+            let t = f64::from(doc4me_doc::connector::frame_width(corner, r.width() as f32, r.height() as f32));
+            let i = r.inset(-t);
+            if i.width() > 0.0 && i.height() > 0.0 {
+                p.move_to((i.x0, i.y0));
+                p.line_to((i.x0, i.y1));
+                p.line_to((i.x1, i.y1));
+                p.line_to((i.x1, i.y0));
+                p.close_path();
+            }
             p
         }
     }
@@ -1399,8 +1454,8 @@ mod tests {
         let img = image::RgbaImage::from_fn(16, 8, |x, y| image::Rgba([x as u8, y as u8, 9, 255]));
         img.write_to(&mut std::io::Cursor::new(&mut buf), image::ImageFormat::Png).unwrap();
         // Decode, the RGBA conversion and the premultiplied copy are charged: two buffers at peak.
-        assert!(decode_pixmap_within(&buf, 1024).is_some());
-        assert!(decode_pixmap_within(&buf, 1023).is_none());
+        assert!(decode_pixmap_within(&buf, Default::default(), 1024).is_some());
+        assert!(decode_pixmap_within(&buf, Default::default(), 1023).is_none());
         // A header (valid CRC) claiming 60000x60000 with no pixel data reads fine, then the budget refuses it.
         let hdr = ihdr_only_png(60_000, 60_000);
         assert_eq!(image_size(&hdr), Some((60_000, 60_000)));
@@ -1730,6 +1785,52 @@ mod tests {
 mod cache_tests;
 #[cfg(test)]
 mod tests_color_glyphs;
+
+/// A PNG `w` × `h` px: its left half in the first colour, its right half in the second.
+#[cfg(test)]
+fn halves_png(w: u32, h: u32, left: [u8; 4], right: [u8; 4]) -> Vec<u8> {
+    let img = image::RgbaImage::from_fn(w, h, |x, _| image::Rgba(if x < w / 2 { left } else { right }));
+    let mut out = Vec::new();
+    img.write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png).unwrap();
+    out
+}
+
+#[test]
+fn a_page_picture_is_tiled_or_stretched_behind_the_page() {
+    use doc4me_layout::{LayoutCache, LayoutOptions, layout};
+    let mut d = Document::from_text("");
+    let media = d.add_media(halves_png(40, 40, [255, 0, 0, 255], [0, 0, 255, 255]), "png");
+    d.settings.page_picture = Some(doc4me_doc::PagePicture { media, fill_type: "tile".into(), title: String::new() });
+    let draw = |d: &Document| {
+        let l = layout(d, &mut LayoutCache::new(), &LayoutOptions::default());
+        render_page(d, &l.pages[0], 1.0, &RenderOptions::default())
+    };
+    let red = |p: [u8; 4]| p[0] > 200 && p[2] < 60;
+    let blue = |p: [u8; 4]| p[2] > 200 && p[0] < 60;
+    // Tiles are 30 pt across (40 px at 96 dpi).
+    let img = draw(&d);
+    assert!(red(img.pixel(7, 7)) && blue(img.pixel(22, 7)) && red(img.pixel(37, 700)), "{:?}", img.pixel(37, 700));
+    // Stretched: one picture over the whole page.
+    d.settings.page_picture.as_mut().unwrap().fill_type = "frame".into();
+    let img = draw(&d);
+    assert!(red(img.pixel(100, 400)) && blue(img.pixel(500, 400)));
+    // A picture that isn't there or can't be read leaves the paper as it is.
+    d.settings.page_picture.as_mut().unwrap().media = "gone.png".into();
+    assert_eq!(draw(&d).pixel(100, 400), [255, 255, 255, 255]);
+}
+
+#[test]
+fn picture_corrections_change_the_pixels_and_keep_their_own_cache() {
+    use doc4me_doc::picfx::PicFx;
+    let mut d = Document::from_text("");
+    let key = d.add_media(halves_png(8, 8, [100, 100, 100, 255], [100, 100, 100, 255]), "png");
+    let grey = |fx| pixmap_for(&d, &key, fx).unwrap().data()[0].r;
+    assert_eq!(grey(PicFx::default()), 100);
+    let bright = grey(PicFx::new(40_000, 0, 0));
+    assert!(bright > 180, "{bright}");
+    assert!(grey(PicFx::new(-40_000, 0, 0)) < 20);
+    assert_eq!(grey(PicFx::default()), 100, "the plain picture is still plain");
+}
 
 /// #3665: a picture too large for the whole cache is kept at half of it, so it is cached
 /// instead of decoded again on every render.

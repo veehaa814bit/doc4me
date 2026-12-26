@@ -114,10 +114,10 @@ fn a_style_s_frame_and_removing_it_from_one_paragraph() {
     let quote = back.styles.get("Quote").and_then(|st| st.para.frame).expect("the style's frame is saved");
     assert_eq!((quote.h_rel, quote.h_align, quote.v_align), (Anchor::Page, Some(FloatAlign::Center), Some(FloatAlign::End)));
     // The style's frame cancelled (Modify Style › Format › Frame… › Remove Frame): no frame, and
-    // none in the file.
+    // the file says so too (a style it is based on could give one).
     run(&mut s, "styles.modify", json!({"style": "Quote", "para": {"frame": {"off": true}}}));
     s.sel = Selection::caret(Pos::new(StoryRef::Body, Path::top(1), 0));
     assert!(run(&mut s, "format.frame", json!({}))["frame"].is_null());
     let back = doc4me_docx::read(&doc4me_docx::write(&s.doc).unwrap()).unwrap();
-    assert!(back.styles.get("Quote").is_some_and(|st| st.para.frame.is_none()));
+    assert!(back.styles.get("Quote").is_some_and(|st| st.para.frame.is_none_or(|f| f.off)));
 }

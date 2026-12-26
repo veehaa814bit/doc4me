@@ -32,6 +32,7 @@ use std::sync::Arc;
 
 use doc4me_doc::graphic::GraphicKind;
 use doc4me_doc::para::{InlineObject, ShapeKind};
+use doc4me_doc::picfx::PicFx;
 use doc4me_doc::section::NumFormat;
 use doc4me_doc::{Document, Path as DocPath, Rgb, StoryRef};
 use doc4me_fonts::FaceRef;
@@ -815,7 +816,15 @@ fn shape_path(kind: ShapeKind, r: &Rect, corner: Option<u32>) -> Option<Path> {
             pb.close();
         }
         ShapeKind::Ellipse => ellipse(&mut pb, cx, cy, r.w / 2.0, r.h / 2.0),
+        ShapeKind::FlowchartOr => {
+            ellipse(&mut pb, cx, cy, r.w / 2.0, r.h / 2.0);
+            pb.move_to(x0, cy);
+            pb.line_to(x1, cy);
+            pb.move_to(cx, y0);
+            pb.line_to(cx, y1);
+        }
         ShapeKind::Triangle => poly(&mut pb, &[(cx, y0), (x1, y1), (x0, y1)]),
+        ShapeKind::RightTriangle => poly(&mut pb, &[(x0, y0), (x1, y1), (x0, y1)]),
         ShapeKind::Diamond => poly(&mut pb, &[(cx, y0), (x1, cy), (cx, y1), (x0, cy)]),
         // DrawingML's `line`: top-left to bottom-right (flips give the other directions).
         ShapeKind::Line => {
@@ -827,20 +836,9 @@ fn shape_path(kind: ShapeKind, r: &Rect, corner: Option<u32>) -> Option<Path> {
             pb.move_to(x0, y0);
             pb.line_to(x1, y1);
         }
-        ShapeKind::Arrow => {
-            let h = r.h;
-            poly(
-                &mut pb,
-                &[
-                    (x0, cy - h * 0.2),
-                    (x1 - h * 0.5, cy - h * 0.2),
-                    (x1 - h * 0.5, y0),
-                    (x1, cy),
-                    (x1 - h * 0.5, y1),
-                    (x1 - h * 0.5, cy + h * 0.2),
-                    (x0, cy + h * 0.2),
-                ],
-            )
+        ShapeKind::Arrow | ShapeKind::ArrowLeft | ShapeKind::ArrowUp | ShapeKind::ArrowDown => {
+            let pts: Vec<(f32, f32)> = doc4me_doc::wrap::arrow_outline(kind, r.w, r.h).iter().map(|&(u, v)| (x0 + u * r.w, y0 + v * r.h)).collect();
+            poly(&mut pb, &pts)
         }
         ShapeKind::Star => {
             let pts: Vec<(f32, f32)> = (0..10)
@@ -860,6 +858,15 @@ fn shape_path(kind: ShapeKind, r: &Rect, corner: Option<u32>) -> Option<Path> {
             pb.cubic_to(cx + w * 0.1, y0 + h * 0.75, x1, y0 + h * 0.6, x1, y0 + h * 0.3);
             pb.cubic_to(x1, y0, cx, y0, cx, y0 + h * 0.3);
             pb.close();
+        }
+        // The outer rectangle, and the hole wound the other way: a hole under either fill rule.
+        ShapeKind::Frame => {
+            poly(&mut pb, &[(x0, y0), (x1, y0), (x1, y1), (x0, y1)]);
+            let t = doc4me_doc::connector::frame_width(corner, r.w, r.h);
+            let (i0, j0, i1, j1) = (x0 + t, y0 + t, x1 - t, y1 - t);
+            if i1 > i0 && j1 > j0 {
+                poly(&mut pb, &[(i0, j0), (i0, j1), (i1, j1), (i1, j0)]);
+            }
         }
     }
     pb.finish()
@@ -997,15 +1004,18 @@ impl Exporter<'_> {
         v
     }
 
-    fn image(&mut self, key: &str) -> Option<Image> {
-        if let Some(i) = self.images.get(key) {
+    fn image(&mut self, key: &str, fx: PicFx) -> Option<Image> {
+        // Corrected pixels are another picture.
+        let fx = fx.clamped();
+        let slot = if fx.changes_pixels() { format!("{key}#fx{},{}", fx.bright, fx.contrast) } else { key.to_string() };
+        if let Some(i) = self.images.get(&slot) {
             return i.clone();
         }
-        let img = self.doc.media.get(key).and_then(load_image);
+        let img = self.doc.media.get(key).and_then(|data| load_image(data, fx));
         if img.is_none() {
             log::warn!("PDF: picture `{key}` could not be decoded");
         }
-        self.images.insert(key.to_string(), img.clone());
+        self.images.insert(slot, img.clone());
         img
     }
 
@@ -1159,6 +1169,9 @@ impl Exporter<'_> {
                 s.draw_path(&p);
                 s.set_fill(None);
             });
+        }
+        if let Some(pic) = self.doc.settings.page_picture.clone() {
+            self.tagged(s, Role::Artifact(ArtifactType::Other), None, |me, s| me.page_picture(s, &pic, w, h));
         }
         if let Some(wm) = self.doc.settings.watermark.clone()
             && !wm.text.trim().is_empty()
@@ -1314,8 +1327,8 @@ impl Exporter<'_> {
                 }
             }
             Draw::Line { x0, y0, x1, y1, width, color, stroke, alpha } => self.line(s, (*x0, *y0, *x1, *y1), *width, *color, *stroke, *alpha),
-            Draw::Image { rect, media, crop, alpha, link, .. } => {
-                self.picture(s, rect, media, crop, *alpha);
+            Draw::Image { rect, media, crop, alpha, fx, link, .. } => {
+                self.picture(s, rect, media, crop, *alpha, *fx);
                 if let Some(l) = link.as_ref().filter(|_| self.opts.include_links) {
                     let r = kurbo::Rect::new(f64::from(rect.x), f64::from(rect.y), f64::from(rect.x + rect.w), f64::from(rect.y + rect.h));
                     self.link_area(r, l, None);
@@ -1495,7 +1508,10 @@ impl Exporter<'_> {
             | LineStyle::Dashed
             | LineStyle::BorderDotted
             | LineStyle::BorderDashed
-            | LineStyle::BorderDotDash => {
+            | LineStyle::BorderDotDash
+            | LineStyle::LongDashed
+            | LineStyle::DotDash
+            | LineStyle::DotDotDash => {
                 let dash = style.dashes().map(|d| StrokeDash { array: d.iter().map(|k| k * w).collect(), offset: 0.0 });
                 s.set_stroke(Some(stroke(w, dash, LineCap::Butt)));
                 seg(s, 0.0, 0.0);
@@ -1543,13 +1559,39 @@ impl Exporter<'_> {
         s.set_stroke(None);
     }
 
-    fn picture(&mut self, s: &mut Surface, rect: &Rect, media: &str, crop: &[f32; 4], alpha: f32) {
+    /// The page's picture or texture fill: tiled at 96 dpi for a `tile` fill (when that is a sane
+    /// number of tiles), else stretched over the page.
+    fn page_picture(&mut self, s: &mut Surface, pic: &doc4me_doc::PagePicture, w: f32, h: f32) {
+        const MAX_TILES: f32 = 40_000.0;
+        if !(w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0) || !self.doc.media.contains_key(&pic.media) {
+            return;
+        }
+        let size = self.doc.media.get(&pic.media).and_then(|b| doc4me_geom::picture::probe(b).ok()).map(|p| (p.width, p.height));
+        if let Some((pw, ph)) = size.filter(|_| pic.fill_type.eq_ignore_ascii_case("tile")) {
+            let (tw, th) = (pw as f32 * 0.75, ph as f32 * 0.75);
+            if tw >= 1.0 && th >= 1.0 && (w / tw).ceil() * (h / th).ceil() <= MAX_TILES {
+                let mut y = 0.0;
+                while y < h {
+                    let mut x = 0.0;
+                    while x < w {
+                        self.picture(s, &Rect::new(x, y, tw, th), &pic.media, &[0.0; 4], 1.0, PicFx::default());
+                        x += tw;
+                    }
+                    y += th;
+                }
+                return;
+            }
+        }
+        self.picture(s, &Rect::new(0.0, 0.0, w, h), &pic.media, &[0.0; 4], 1.0, PicFx::default());
+    }
+
+    fn picture(&mut self, s: &mut Surface, rect: &Rect, media: &str, crop: &[f32; 4], alpha: f32, fx: PicFx) {
         let Some(clip) = rect_path(rect) else { return };
         if let Some(v) = self.vector(media) {
             vector_picture(s, &v, rect, crop, &clip, alpha);
             return;
         }
-        let Some(img) = self.image(media) else {
+        let Some(img) = self.image(media, fx) else {
             s.set_stroke(None);
             s.set_fill(Some(fill(Rgb(0xD0, 0xD0, 0xD0), 1.0)));
             s.draw_path(&clip);
@@ -2173,7 +2215,7 @@ pub fn can_embed_picture(doc: &Document, key: &str) -> bool {
 pub fn picture_omission(doc: &Document, key: &str) -> Option<&'static str> {
     use doc4me_geom::picture::{Refusal, probe};
     let Some(bytes) = doc.media.get(key) else { return Some("missing") };
-    if doc4me_metafile::is_metafile(bytes) && build_vector(bytes).is_some() || load_image(bytes).is_some() {
+    if doc4me_metafile::is_metafile(bytes) && build_vector(bytes).is_some() || load_image(bytes, PicFx::default()).is_some() {
         return None;
     }
     let explicitly_unsupported = match probe(bytes) {
@@ -2189,13 +2231,13 @@ pub fn picture_omission(doc: &Document, key: &str) -> Option<&'static str> {
 
 /// Decode a picture for embedding (validated with the `image` crate first, so a broken file
 /// can't fail the whole export).
-fn load_image(data: &Arc<Vec<u8>>) -> Option<Image> {
-    load_image_within(data, doc4me_geom::MAX_DECODED_BYTES)
+fn load_image(data: &Arc<Vec<u8>>, fx: PicFx) -> Option<Image> {
+    load_image_within(data, fx, doc4me_geom::MAX_DECODED_BYTES)
 }
 
 /// [`load_image`] with an explicit RGBA byte budget (a small one in tests): the header's size is
 /// checked before anything is allocated (WordCraft #1321).
-fn load_image_within(data: &Arc<Vec<u8>>, budget: u64) -> Option<Image> {
+fn load_image_within(data: &Arc<Vec<u8>>, fx: PicFx, budget: u64) -> Option<Image> {
     // One decoder for every picture: the header's size, the decoder's own working memory (a
     // progressive JPEG's coefficients) and the format (no TIFF with JPEG strips) are checked
     // against the budget before anything is allocated (WordCraft #3644, #3645).
@@ -2209,10 +2251,13 @@ fn load_image_within(data: &Arc<Vec<u8>>, budget: u64) -> Option<Image> {
     if w == 0 || h == 0 || w > MAX_IMAGE_SIDE || h > MAX_IMAGE_SIDE {
         return None;
     }
-    if fmt == image::ImageFormat::Jpeg && matches!(dec.color(), image::ColorType::L8 | image::ColorType::Rgb8) {
+    // A JPEG goes in as it is unless its pixels change.
+    if !fx.changes_pixels() && fmt == image::ImageFormat::Jpeg && matches!(dec.color(), image::ColorType::L8 | image::ColorType::Rgb8) {
         return Image::from_jpeg(data.clone().into(), true).ok();
     }
-    Some(Image::from_rgba8(dec.to_rgba8().into_raw(), w, h))
+    let mut px = dec.to_rgba8().into_raw();
+    fx.apply_rgba(&mut px);
+    Some(Image::from_rgba8(px, w, h))
 }
 
 /// Where each glyph's text ends: the cluster (byte offset) of the first later glyph whose cluster

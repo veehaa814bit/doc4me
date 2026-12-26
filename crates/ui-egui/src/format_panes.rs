@@ -488,6 +488,7 @@ pub fn design(app: &mut WordApp, ui: &mut Ui) {
                     mi(ui, app, "No Color", "design.pageColor", json!({"color": null}));
                     let theme = app.session.doc.settings.theme_colors.clone();
                     crate::colors::menu(ui, app, &theme, Target::cmd("design.pageColor"));
+                    crate::ribbon::page_picture_menu(ui, app);
                 });
                 small(ui, app, "pageBorders", Some("Page Borders"), "Page Borders", "design.pageBorders", json!({}), false);
             });

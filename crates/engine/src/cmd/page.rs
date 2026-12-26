@@ -21,7 +21,7 @@ const MIN_TEXT_ROOM: f32 = 36.0;
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("layout.margins", "Margins", "Layout › Page Setup", margins).params(
-            r#"{"preset"?: "normal|narrow|moderate|wide|mirrored|office2003", "top"?: pt, "bottom"?: pt, "left"?: pt, "right"?: pt, "gutter"?: pt, "mirror"?: bool}"#,
+            r#"{"preset"?: "normal|narrow|moderate|wide|mirrored|office2003", "top"?: pt, "bottom"?: pt, "left"?: pt, "right"?: pt, "gutter"?: pt, "gutterAtTop"?: bool, "mirror"?: bool}"#,
         ),
         CommandSpec::new("layout.orientation", "Orientation", "Layout › Page Setup", |s, v| {
             let land = match p::str(v, "value") {
@@ -477,6 +477,9 @@ fn margins(s: &mut Session, v: &Value) -> CmdResult {
     if let Some(on) = p::bool(v, "mirror").or(preset.map(|k| k == "mirrored")) {
         s.doc.settings.mirror_margins = on;
     }
+    if let Some(top) = p::bool(v, "gutterAtTop") {
+        s.doc.settings.gutter_at_top = top;
+    }
     with_sect(s, |x| {
         x.margin_top = t;
         x.margin_bottom = b;
@@ -758,7 +761,9 @@ fn breaks(s: &mut Session, v: &Value) -> CmdResult {
         "page" => return super::text::specs().iter().find(|c| c.id == "text.pageBreak").map(|c| (c.run)(s, v)).unwrap_or_else(|| sel_result(s)),
         "column" => return super::text::specs().iter().find(|c| c.id == "text.columnBreak").map(|c| (c.run)(s, v)).unwrap_or_else(|| sel_result(s)),
         "textWrapping" => {
-            return super::text::specs().iter().find(|c| c.id == "text.lineBreak").map(|c| (c.run)(s, v)).unwrap_or_else(|| sel_result(s));
+            // Word's Text Wrapping break goes below the pictures beside it, unless told otherwise.
+            let clear = json!({"clear": p::str(v, "clear").unwrap_or("all")});
+            return super::text::specs().iter().find(|c| c.id == "text.lineBreak").map(|c| (c.run)(s, &clear)).unwrap_or_else(|| sel_result(s));
         }
         "nextPage" => SectionStart::NextPage,
         "continuous" => SectionStart::Continuous,

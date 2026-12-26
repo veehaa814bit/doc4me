@@ -64,6 +64,8 @@ pub(crate) enum AfterPick {
     SaveAs(AfterSave),
     /// Save a copy there in this format (`pdf`, `docx`, `png`, `jpg`…).
     Export { ext: String },
+    /// Fill the page behind the text with the picked picture (Design › Page Color › Picture).
+    PagePicture,
     /// Save the selected picture there in its original image format.
     SavePicture,
     /// Save the selected embedded object's file there.
@@ -244,6 +246,10 @@ impl WordApp {
                     return Ok(json!({"cancelled": true}));
                 };
                 self.insert_or_change_picture(json!({"path": path}))
+            }
+            AfterPick::PagePicture => {
+                let Some(path) = picked else { return Ok(json!({"cancelled": true})) };
+                self.run("design.pagePicture", json!({"path": path}))
             }
             AfterPick::SavePicture => {
                 let Some(path) = picked else { return Ok(json!({"cancelled": true})) };
@@ -462,6 +468,15 @@ impl WordApp {
             return;
         }
         let _ = self.ask_file(FileDialogRequest::Open { purpose: "document".into(), dir: None }, AfterPick::OpenDocument);
+    }
+
+    /// Pick the picture behind every page (Design › Page Color › Picture).
+    pub(crate) fn pick_page_picture(&mut self) {
+        if let Some(f) = &self.services.open_async {
+            f("pagePicture");
+            return;
+        }
+        let _ = self.ask_file(FileDialogRequest::Open { purpose: "picture".into(), dir: None }, AfterPick::PagePicture);
     }
 
     pub(crate) fn pick_picture(&mut self) {

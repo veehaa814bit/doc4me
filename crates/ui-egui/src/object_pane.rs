@@ -151,20 +151,8 @@ fn shape(app: &mut WordApp, ui: &mut Ui) {
                     mi(ui, app, label, "shape.outline", json!({"dash": dash}));
                 }
                 let color = stroke.unwrap_or(doc4me_doc::Rgb::BLACK).hex();
-                mi(
-                    ui,
-                    app,
-                    if extra.arrow_start { "Remove Start Arrowhead" } else { "Add Start Arrowhead" },
-                    "shape.outline",
-                    json!({"color": color, "arrowStart": !extra.arrow_start}),
-                );
-                mi(
-                    ui,
-                    app,
-                    if extra.arrow_end { "Remove End Arrowhead" } else { "Add End Arrowhead" },
-                    "shape.outline",
-                    json!({"color": color, "arrowEnd": !extra.arrow_end}),
-                );
+                crate::ribbon::arrow_menu(ui, app, "startArrow", "Start", extra.arrow_start, extra.start_style, &json!({"color": color}));
+                crate::ribbon::arrow_menu(ui, app, "endArrow", "End", extra.arrow_end, extra.end_style, &json!({"color": color}));
             });
             crate::widgets::menu_button(
                 ui,

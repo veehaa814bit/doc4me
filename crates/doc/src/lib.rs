@@ -40,6 +40,7 @@ pub mod math_linear;
 pub mod math_symbols;
 pub mod numbering;
 pub mod para;
+pub mod picfx;
 pub mod props;
 pub mod resolve;
 pub mod section;
@@ -411,6 +412,10 @@ pub struct Source {
     pub kind: String,
     /// "Last, First; Last, First"
     pub author: String,
+    /// A corporate author ("World Health Organization"): written as it is, never split into
+    /// names, and in place of `author` when set (`b:Corporate`).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub corporate: String,
     pub title: String,
     pub year: String,
     pub publisher: String,
@@ -421,6 +426,9 @@ pub struct Source {
     pub url: String,
     /// More bibliography fields (Create Source › Show All Bibliography Fields).
     pub editor: String,
+    /// A translated work's translators, written like `author` (`b:Translator`).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub translator: String,
     pub edition: String,
     pub issue: String,
     pub month: String,
@@ -496,6 +504,23 @@ pub struct Settings {
     pub book_fold: bool,
     /// Sheets per booklet, with zero meaning all sheets in one booklet.
     pub book_fold_sheets: u32,
+    /// The gutter is added to the top margin instead of the left one (`w:gutterAtTop`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub gutter_at_top: bool,
+    /// This document shows no spelling squiggles (`w:hideSpellingErrors`), whoever opens it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub hide_spelling_errors: bool,
+    /// This document shows no grammar squiggles (`w:hideGrammaticalErrors`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub hide_grammar_errors: bool,
+    /// `w:doNotExpandShiftReturn`: a justified line that ends in a manual line break keeps its
+    /// natural spacing; by default Word stretches it to the margin like a wrapped line.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub do_not_expand_shift_return: bool,
+    /// Keep the space between paragraphs of the same style inside table cells
+    /// (`w:allowSpaceOfSameStyleInTable`). Word ignores it in compatibility mode 15.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub allow_space_of_same_style_in_table: bool,
     pub auto_hyphenation: bool,
     /// Hyphenation zone (`w:hyphenationZone`), points: a line is hyphenated only when breaking
     /// it at a word boundary would leave more than this empty at its end.
@@ -505,6 +530,10 @@ pub struct Settings {
     /// Most consecutive lines that may end with a hyphen (`w:consecutiveHyphenLimit`); 0 = no limit.
     pub consecutive_hyphen_limit: u32,
     pub page_color: Option<Rgb>,
+    /// A picture or texture filling the page behind everything, over the page color
+    /// (`v:background/v:fill`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub page_picture: Option<PagePicture>,
     pub watermark: Option<Watermark>,
     /// Theme fonts (major = headings, minor = body).
     pub major_font: String,
@@ -862,6 +891,18 @@ pub const DEFAULT_HYPHENATION_ZONE: f32 = 18.0;
 /// ECMA-376 §17.15.1.44/45: 180 twentieths of a point when a document doesn't say.
 pub const DEFAULT_GRID: f32 = 9.0;
 
+/// A picture fill for the page background (`v:background/v:fill` with an image).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PagePicture {
+    /// Key into `Document::media`.
+    pub media: String,
+    /// `v:fill/@type` (`tile`, `frame`…); tiled when `tile`, stretched to the page otherwise.
+    pub fill_type: String,
+    /// `o:title` of the fill (texture name), kept for round trip.
+    pub title: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Watermark {
@@ -976,6 +1017,12 @@ impl Default for Settings {
             hyphenate_caps: true,
             consecutive_hyphen_limit: 0,
             page_color: None,
+            page_picture: None,
+            gutter_at_top: false,
+            hide_spelling_errors: false,
+            hide_grammar_errors: false,
+            do_not_expand_shift_return: false,
+            allow_space_of_same_style_in_table: false,
             watermark: None,
             major_font: styles::HEADING_FONT.into(),
             minor_font: styles::BODY_FONT.into(),
@@ -1638,6 +1685,16 @@ impl Document {
         }
         v.push((self.body.len().saturating_sub(1), &self.last_section));
         v
+    }
+
+    /// [`Self::sections`] as they are laid out: with the gutter at the top (`gutter_at_top`) each
+    /// section's gutter is part of its top margin. `None` when they are laid out as they stand.
+    pub fn top_gutter_sections(&self) -> Option<Vec<(usize, SectionProps)>> {
+        let on = |s: &SectionProps| s.gutter.is_finite() && s.gutter > 0.0;
+        if !self.settings.gutter_at_top || !self.sections().iter().any(|(_, s)| on(s)) {
+            return None;
+        }
+        Some(self.sections().into_iter().map(|(end, s)| (end, s.with_gutter_at_top())).collect())
     }
 
     /// The footnote (`endnote` false) or endnote options in effect in section `sect`: its own,

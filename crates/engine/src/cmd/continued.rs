@@ -199,7 +199,7 @@ fn continued_heading(s: &Session, head: usize, label: &str, st: Styles) -> Parag
     let (text, para, chr) = match s.doc.body.get(head).and_then(|b| b.as_para()) {
         Some(h) => {
             let t: String = h.plain_text().chars().filter(|c| !c.is_control() && *c != doc4me_doc::para::OBJ).collect();
-            let chr = CharProps { link: None, ..h.props_of_char(0).clone() };
+            let chr = CharProps { link: None, link_info: None, ..h.props_of_char(0).clone() };
             (t.trim().to_string(), h.props.clone(), chr)
         }
         None => (String::new(), ParaProps::default(), CharProps::default()),

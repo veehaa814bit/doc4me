@@ -1360,6 +1360,7 @@ const ALL_FIELDS: [(&str, &str); 17] = [
 fn field_mut<'a>(s: &'a mut Source, key: &str) -> Option<&'a mut String> {
     Some(match key {
         "author" => &mut s.author,
+        "corporate" => &mut s.corporate,
         "editor" => &mut s.editor,
         "title" => &mut s.title,
         "journal" => &mut s.journal,
@@ -1392,11 +1393,24 @@ pub struct SourceForm {
     pub cite: bool,
     /// Opened from the Source Manager, which comes back when this closes.
     pub back: bool,
+    /// The author is an organisation, not people: its name is kept as typed.
+    pub corporate: bool,
 }
 
 impl SourceForm {
+    /// The source as OK adds it: with the author, or the organisation, whichever is shown.
+    pub fn result(&self) -> Source {
+        let mut source = self.source.clone();
+        if self.corporate {
+            source.author.clear();
+        } else {
+            source.corporate.clear();
+        }
+        source
+    }
+
     pub fn new(cite: bool, back: bool) -> SourceForm {
-        SourceForm { source: Source { kind: "book".into(), ..Default::default() }, show_all: false, edit: false, cite, back }
+        SourceForm { source: Source { kind: "book".into(), ..Default::default() }, show_all: false, edit: false, cite, back, corporate: false }
     }
 
     /// The fields shown: the type's own, or every field.
@@ -1423,6 +1437,9 @@ fn source_ui(app: &mut WordApp, ui: &mut Ui, f: &mut SourceForm) -> Next {
         ui.end_row();
         let edit = f.edit;
         for (key, label) in f.fields() {
+            // An organisation's name goes in whole, a person's as "Last, First".
+            let by = key == "author";
+            let key = if by && f.corporate { "corporate" } else { key };
             // The person who edited a book, not the spelling Editor.
             let name = if key == "editor" { crate::i18n::tc("bibliography", label) } else { tl!(label) };
             ui.label(format!("{name}:"));
@@ -1435,12 +1452,17 @@ fn source_ui(app: &mut WordApp, ui: &mut Ui, f: &mut SourceForm) -> Next {
                 ui.add_enabled(!(edit && key == "tag"), crate::widgets::text_line(v).desired_width(260.0).hint_text(hint));
             }
             ui.end_row();
+            if by {
+                ui.label("");
+                ui.checkbox(&mut f.corporate, tl!("Institution"));
+            }
+            ui.end_row();
         }
     });
     ui.checkbox(&mut f.show_all, tl!("Show every bibliography field"));
     let (ok, cancel) = buttons(ui, tl!("OK"));
     if ok {
-        let src = serde_json::to_value(&f.source).unwrap_or(Value::Null);
+        let src = serde_json::to_value(f.result()).unwrap_or(Value::Null);
         let r = if f.cite { app.run("references.citation", json!({"source": src})) } else { app.run("references.sources", json!({"add": src})) };
         if let Err(e) = r {
             app.status(e);
@@ -1460,7 +1482,8 @@ fn sources_ui(app: &mut WordApp, ui: &mut Ui, selected: &mut Option<usize>) -> N
         .sources
         .iter()
         .map(|s| {
-            let parts: Vec<&str> = [s.author.as_str(), s.title.as_str(), s.year.as_str()].into_iter().filter(|x| !x.is_empty()).collect();
+            let who = if s.corporate.trim().is_empty() { s.author.as_str() } else { s.corporate.trim() };
+            let parts: Vec<&str> = [who, s.title.as_str(), s.year.as_str()].into_iter().filter(|x| !x.is_empty()).collect();
             format!("{} — {}", s.tag, parts.join("; "))
         })
         .collect();
@@ -1488,7 +1511,14 @@ fn sources_ui(app: &mut WordApp, ui: &mut Ui, selected: &mut Option<usize>) -> N
         if ui.add_enabled(src.is_some(), egui::Button::new(tl!("Edit…"))).clicked()
             && let Some(s) = &src
         {
-            next = go(RefsDialog::Source(Box::new(SourceForm { source: s.clone(), show_all: false, edit: true, cite: false, back: true })));
+            next = go(RefsDialog::Source(Box::new(SourceForm {
+                source: s.clone(),
+                show_all: false,
+                edit: true,
+                cite: false,
+                back: true,
+                corporate: !s.corporate.trim().is_empty(),
+            })));
         }
         if ui.add_enabled(src.is_some(), egui::Button::new(tl!("Delete"))).clicked()
             && let Some(s) = &src

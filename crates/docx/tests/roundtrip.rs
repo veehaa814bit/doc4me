@@ -142,6 +142,10 @@ fn every_char_prop_round_trips() {
             reflection: Some(doc4me_doc::wordart::Reflection::default()),
         })),
         lang: Some("fr-FR".into()),
+        // Read back from `w:hyperlink` and `w:br`, not from the run's own properties: see
+        // `drawing_and_page_details.rs`.
+        link_info: None,
+        break_clear: None,
         lang_ea: Some("ja-JP".into()),
         web_hidden: Some(true),
         snap_to_grid: Some(false),

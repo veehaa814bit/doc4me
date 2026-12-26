@@ -685,7 +685,11 @@ fn env_hash(doc: &Document, opts: &LayoutOptions) -> u64 {
         doc4me_proof::dictionary_generation(),
         // With File › Options › Typography: punctuation compression and the kinsoku lists.
         (hyphenation_key(doc), doc.settings.char_spacing, &doc.settings.kinsoku),
-        (doc.settings.app_version, outline),
+        (
+            (doc.settings.app_version, outline),
+            (doc.settings.compat_mode, doc.settings.do_not_expand_shift_return, doc.settings.allow_space_of_same_style_in_table),
+            (doc.settings.hide_spelling_errors, doc.settings.hide_grammar_errors),
+        ),
     ))
 }
 
@@ -1225,7 +1229,11 @@ fn layout_blocks(
                 }
                 let label = ctx.next_label(p);
                 let mut pl = ctx.para_labelled(p, width, table, &[], label.clone());
-                let ctxl = pl.rp.contextual_spacing;
+                // Word keeps the space between same-style paragraphs in a cell with this
+                // compatibility option, except in mode 15.
+                let keep_space =
+                    table.is_some() && ctx.doc.settings.allow_space_of_same_style_in_table && matches!(ctx.doc.settings.compat_mode, 11 | 12 | 14);
+                let ctxl = pl.rp.contextual_spacing && !keep_space;
                 let same = prev_style.as_ref().is_some_and(|(s, c)| *s == pl.rp.style && (*c || ctxl));
                 // Contextual spacing looks past the cell's edges to the cells beside it in Word:
                 // govuk-044's table rows of one "Table text" paragraph per cell (3 pt before and
@@ -2496,7 +2504,12 @@ fn layout_pass(
         v.sort_by_key(|(a, ..)| *a);
         v
     });
-    let sections = doc.sections();
+    // The gutter at the top is part of the top margin.
+    let top_gutter = doc.top_gutter_sections();
+    let sections = match &top_gutter {
+        Some(sections) => sections.iter().map(|(end, s)| (*end, s)).collect(),
+        None => doc.sections(),
+    };
     let mut ctx = Ctx {
         doc,
         cache,

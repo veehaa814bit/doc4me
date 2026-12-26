@@ -869,6 +869,17 @@ fn is_horizontal(d: &crate::props::TextDirection) -> bool {
 }
 
 impl SectionProps {
+    /// These properties with the gutter added to the top margin instead of the left one. A
+    /// negative (exact) top margin grows away from zero.
+    pub fn with_gutter_at_top(&self) -> SectionProps {
+        let mut s = self.clone();
+        if s.gutter.is_finite() && s.gutter > 0.0 {
+            s.margin_top += if s.margin_top < 0.0 { -s.gutter } else { s.gutter };
+        }
+        s.gutter = 0.0;
+        s
+    }
+
     /// Join the section before this one into it, as when the break between them is deleted:
     /// this section's setup stays, as in Word, and the headers and footers it leaves out (linked
     /// to the previous section) are taken from `before`, so its text keeps showing them.

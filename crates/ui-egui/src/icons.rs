@@ -1552,6 +1552,21 @@ fn shape(pen: &Pen, kind: &str) -> bool {
             pen.p.add(Shape::ellipse_stroke(center, radius, pen.stroke(c)));
         }
         "triangle" => solid(&[(10.0, 3.5), (17.0, 16.5), (3.0, 16.5)]),
+        "rightTriangle" => solid(&[(3.5, 3.5), (16.5, 16.5), (3.5, 16.5)]),
+        "arrowLeft" => solid(&[(3.0, 10.0), (9.0, 4.5), (9.0, 7.8), (17.0, 7.8), (17.0, 12.2), (9.0, 12.2), (9.0, 15.5)]),
+        "arrowUp" => solid(&[(10.0, 3.0), (15.5, 9.0), (12.2, 9.0), (12.2, 17.0), (7.8, 17.0), (7.8, 9.0), (4.5, 9.0)]),
+        "arrowDown" => solid(&[(10.0, 17.0), (4.5, 11.0), (7.8, 11.0), (7.8, 3.0), (12.2, 3.0), (12.2, 11.0), (15.5, 11.0)]),
+        "frame" => {
+            pen.closed(&[(3.0, 4.0), (17.0, 4.0), (17.0, 16.0), (3.0, 16.0)], c);
+            pen.closed(&[(6.0, 7.0), (14.0, 7.0), (14.0, 13.0), (6.0, 13.0)], c);
+        }
+        "flowchartOr" => {
+            let (center, radius) = (pen.pt(10.0, 10.0), vec2(7.0, 7.0) * pen.s());
+            pen.p.add(Shape::ellipse_filled(center, radius, tint));
+            pen.p.add(Shape::ellipse_stroke(center, radius, pen.stroke(c)));
+            pen.line(&[(3.0, 10.0), (17.0, 10.0)]);
+            pen.line(&[(10.0, 3.0), (10.0, 17.0)]);
+        }
         "diamond" => solid(&[(10.0, 3.0), (17.0, 10.0), (10.0, 17.0), (3.0, 10.0)]),
         "line" => pen.line(&[(4.0, 16.0), (16.0, 4.0)]),
         "arrow" => {

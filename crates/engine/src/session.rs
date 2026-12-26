@@ -2440,8 +2440,14 @@ impl Session {
         let props = p.props_at(f.off);
         // As in Word, text typed at either end of a hyperlink isn't part of it; only typing
         // inside the link extends it.
-        let inside_link = props.link.is_some() && f.off > 0 && f.off < p.len() && p.props_of_char(f.off).link == props.link;
-        without_note_style(if props.link.is_some() && !inside_link { props.unlinked() } else { props.clone() }).without_symbol()
+        let inside_link = props.link.is_some() && f.off > 0 && f.off < p.len() && {
+            let next = p.props_of_char(f.off);
+            next.link == props.link && next.link_info == props.link_info
+        };
+        let mut c = without_note_style(if props.link.is_some() && !inside_link { props.unlinked() } else { props.clone() }).without_symbol();
+        // What a break clears belongs to that break, not to what is typed next to it.
+        c.break_clear = None;
+        c
     }
 
     /// Words in the document, as the status bar shows them (see [`Prefs::count_notes`]).

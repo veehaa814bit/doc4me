@@ -578,7 +578,7 @@ fn merge_formatting_from(s: &Session, frag: &mut Fragment, source_styles: &Style
                 if e.strike == Some(true) {
                     run.props.strike = Some(true);
                 }
-                run.props.link = src.link;
+                (run.props.link, run.props.link_info) = (src.link, src.link_info);
                 // Tracked changes are not formatting: text deleted in the source stays deleted.
                 run.props.ins = src.ins;
                 run.props.del = src.del;
