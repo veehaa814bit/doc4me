@@ -802,7 +802,9 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
         let mut g = row.props.grid_before.min(doc4me_doc::table::MAX_COLS as u32) as usize;
         let mut cells = Vec::with_capacity(row.cells.len());
         let mut rh = 0.0f32;
-        let mut row_hidden = row.props.hidden && !ctx.opts.show_hidden && !row.cells.is_empty();
+        // A deleted row takes no room where deletions don't show.
+        let row_gone = row.props.del.is_some() && ctx.opts.hide_deleted;
+        let mut row_hidden = (row_gone || (row.props.hidden && !ctx.opts.show_hidden)) && !row.cells.is_empty();
         // The tallest cell margins plus border bands in the row.
         let mut row_insets = 0.0f32;
         // The row's largest top and bottom insets and its tallest cell content (see below).
@@ -868,7 +870,7 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
             // Cell text always has one (empty without a table style), so its paragraphs know
             // they are in a cell.
             let text = Some(cell_text.iter().find(|(r, _)| *r == region).map_or(&no_style, |(_, c)| c));
-            if row_hidden {
+            if row_hidden && !row_gone {
                 row_hidden = cell_hidden(ctx, cell, text.map(|t| &t.chr));
             }
             let mut cpath = path.to_vec();

@@ -980,6 +980,7 @@ fn tab(s: &mut Session, _: &Value) -> CmdResult {
         if nr >= t.rows.len() {
             let t = s.doc.table_mut(story, &tpath)?;
             t.insert_row(nr, r);
+            super::table::track_inserted_rows(s, &tpath, nr, 1)?;
         }
         select_cell(s, story, &tpath, nr, nc);
         return sel_result(s);

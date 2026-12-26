@@ -1058,11 +1058,19 @@ fn block_needs_revision_strip(b: &Block, preserve_del: Option<u32>) -> bool {
                     return true;
                 }
                 for row in &t.rows {
-                    if row.props.fmt_change.is_some() || row.props.exceptions.as_ref().is_some_and(|ex| ex.fmt_change.is_some()) {
+                    if row.props.fmt_change.is_some()
+                        || row.props.ins.is_some()
+                        || row.props.del.is_some()
+                        || row.props.exceptions.as_ref().is_some_and(|ex| ex.fmt_change.is_some())
+                    {
                         return true;
                     }
                     for cell in &row.cells {
-                        if cell.props.fmt_change.is_some() || cell.props.merge_change.is_some() {
+                        if cell.props.fmt_change.is_some()
+                            || cell.props.merge_change.is_some()
+                            || cell.props.ins.is_some()
+                            || cell.props.del.is_some()
+                        {
                             return true;
                         }
                         stack.extend(cell.blocks.iter().map(|x| &**x));
@@ -1086,12 +1094,14 @@ fn strip_block_revisions(b: &mut Block, preserve_del: Option<u32>) {
                 t.props.fmt_change = None;
                 for row in &mut t.rows {
                     row.props.fmt_change = None;
+                    (row.props.ins, row.props.del) = (None, None);
                     if let Some(ex) = row.props.exceptions.as_mut() {
                         ex.fmt_change = None;
                     }
                     for cell in &mut row.cells {
                         cell.props.fmt_change = None;
                         cell.props.merge_change = None;
+                        (cell.props.ins, cell.props.del) = (None, None);
                         stack.extend(cell.blocks.iter_mut().map(Arc::make_mut));
                     }
                 }
@@ -2196,11 +2206,15 @@ fn table_has_fmt_changes(t: &doc4me_doc::table::Table) -> bool {
             return true;
         }
         for row in &tbl.rows {
-            if row.props.fmt_change.is_some() || row.props.exceptions.as_ref().is_some_and(|ex| ex.fmt_change.is_some()) {
+            if row.props.fmt_change.is_some()
+                || row.props.ins.is_some()
+                || row.props.del.is_some()
+                || row.props.exceptions.as_ref().is_some_and(|ex| ex.fmt_change.is_some())
+            {
                 return true;
             }
             for cell in &row.cells {
-                if cell.props.fmt_change.is_some() || cell.props.merge_change.is_some() {
+                if cell.props.fmt_change.is_some() || cell.props.merge_change.is_some() || cell.props.ins.is_some() || cell.props.del.is_some() {
                     return true;
                 }
                 for blk in &cell.blocks {
@@ -2504,6 +2518,8 @@ fn preserve_base_table_fmt_changes(base: &doc4me_doc::table::Table, out: &mut do
             {
                 eb.fmt_change = Some(ch);
             }
+            rb.props.ins = rb.props.ins.or(ra.props.ins);
+            rb.props.del = rb.props.del.or(ra.props.del);
             let (mut col_a, mut col_b) = (ra.first_grid(), rb.first_grid());
             for ((ca, cb), (&cont_a, &cont_b)) in ra.cells.iter().zip(&mut rb.cells).zip(va.iter().zip(vb)) {
                 let (span_a, span_b) = (ca.span(), cb.span());
@@ -2520,6 +2536,8 @@ fn preserve_base_table_fmt_changes(base: &doc4me_doc::table::Table, out: &mut do
                 if let Some(ch) = preserve_base_fmt(&ca.props, &cb.props, strip_cell_props, |c| &c.fmt_change) {
                     cb.props.fmt_change = Some(ch);
                 }
+                cb.props.ins = cb.props.ins.or(ca.props.ins);
+                cb.props.del = cb.props.del.or(ca.props.del);
                 if cb.props.merge_change.is_none() && ca.props.merge_change.is_some() {
                     cb.props.merge_change = ca.props.merge_change;
                 }
@@ -2637,12 +2655,20 @@ fn strip_table_props(t: &doc4me_doc::props::TableProps) -> doc4me_doc::props::Ta
 
 /// Strip revision bookkeeping from row properties (and any nested row table-property exceptions).
 fn strip_row_props(r: &doc4me_doc::props::RowProps) -> doc4me_doc::props::RowProps {
-    doc4me_doc::props::RowProps { fmt_change: None, exceptions: r.exceptions.as_ref().map(strip_table_props), ..r.clone() }
+    doc4me_doc::props::RowProps { fmt_change: None, ins: None, del: None, exceptions: r.exceptions.as_ref().map(strip_table_props), ..r.clone() }
 }
 
 /// Strip revision bookkeeping and structural merge fields from cell properties.
 fn strip_cell_props(c: &doc4me_doc::props::CellProps) -> doc4me_doc::props::CellProps {
-    doc4me_doc::props::CellProps { fmt_change: None, merge_change: None, span: 0, vmerge: doc4me_doc::props::VMerge::None, ..c.clone() }
+    doc4me_doc::props::CellProps {
+        fmt_change: None,
+        merge_change: None,
+        ins: None,
+        del: None,
+        span: 0,
+        vmerge: doc4me_doc::props::VMerge::None,
+        ..c.clone()
+    }
 }
 
 /// Build a formatting [`doc4me_doc::props::PropChange`] when formatting tracking is active and
@@ -2706,11 +2732,18 @@ fn diff_table(
         {
             eb.fmt_change = Some(ch);
         }
+        if track_fmt {
+            (rb.props.ins, rb.props.del) = (ra.props.ins, ra.props.del);
+        }
         for (ca, cb) in ra.cells.iter().zip(&mut rb.cells) {
             cb.props.fmt_change = None;
             cb.props.merge_change = None;
+            (cb.props.ins, cb.props.del) = (None, None);
             cb.props.fmt_change = record_cell_change(doc, ctx, &ca.props, &cb.props)
                 .or_else(|| track_fmt.then(|| preserve_base_fmt(&ca.props, &cb.props, strip_cell_props, |p| &p.fmt_change)).flatten());
+            if track_fmt {
+                (cb.props.ins, cb.props.del) = (ca.props.ins, ca.props.del);
+            }
             if track_fmt && ca.props.vmerge == cb.props.vmerge {
                 cb.props.merge_change = ca.props.merge_change;
             }

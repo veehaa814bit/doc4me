@@ -755,7 +755,50 @@ pub(super) fn row(s: &mut Session, below: bool) -> CmdResult {
     for _ in 0..n {
         t.insert_row(at, r);
     }
+    track_inserted_rows(s, &tp, at, n)?;
     fix_caret(s, &tp, at, c)
+}
+
+/// With Track Changes on, mark the `n` rows from `at` as inserted.
+pub(super) fn track_inserted_rows(s: &mut Session, tp: &Path, at: usize, n: usize) -> Result<(), CmdError> {
+    if !s.doc.settings.track_changes {
+        return Ok(());
+    }
+    let rid = super::new_revision(s, RevisionKind::Insert);
+    let t = s.doc.table_mut(s.sel.focus.story, tp)?;
+    for row in t.rows.iter_mut().skip(at).take(n) {
+        row.props.ins = Some(rid);
+    }
+    Ok(())
+}
+
+/// Mark `rows`, whose text a tracked deletion just marked, as deleted too, so accepting it takes
+/// them out. A row this author inserted never existed for the reader: it goes at once.
+fn track_deleted_rows(s: &mut Session, tp: &Path, rows: &std::collections::BTreeSet<usize>) -> CmdResult {
+    let story = s.sel.focus.story;
+    let own = |s: &Session, r: usize| {
+        let ins = s.doc.table(story, tp).and_then(|t| t.rows.get(r)).and_then(|x| x.props.ins);
+        ins.and_then(|i| s.doc.revisions.get(i as usize)).is_some_and(|rv| rv.author == s.author)
+    };
+    let rid = super::new_revision(s, RevisionKind::Delete);
+    let mut gone = false;
+    for &r in rows.iter().rev() {
+        let own = own(s, r);
+        let t = s.doc.table_mut(story, tp)?;
+        if own {
+            t.delete_row(r);
+            gone = true;
+        } else if let Some(row) = t.rows.get_mut(r) {
+            row.props.del = row.props.del.or(Some(rid));
+        }
+    }
+    if s.doc.table(story, tp).is_some_and(|t| t.rows.is_empty()) {
+        return remove_table(s, tp);
+    }
+    if gone {
+        return fix_caret(s, tp, rows.first().copied().unwrap_or(0), 0);
+    }
+    sel_result(s)
 }
 
 /// `table.insertRows`: `count` rows above (or below) the cursor's row, like it.
@@ -775,6 +818,7 @@ fn insert_rows(s: &mut Session, v: &Value) -> CmdResult {
     for _ in 0..n {
         t.insert_row(at, r);
     }
+    track_inserted_rows(s, &tp, at, n as usize)?;
     fix_caret(s, &tp, at, c)
 }
 
@@ -867,7 +911,7 @@ fn text_spans(s: &Session, story: StoryRef, prefixes: &[Vec<u32>]) -> Vec<(Pos, 
 /// Before a table deletion removes the text `spans`: refuse when that deletes a content control
 /// locked against deletion or edits content locked against editing (#1329). With Track Changes
 /// on, text not yet deleted is marked deleted instead and the structure stays (like Word deleting
-/// a table with tracking on; the model has no tracked row or column deletion), returning the
+/// a table with tracking on; the caller marks whole rows deleted with it), returning the
 /// result. With no text at all (an empty table, or one whose deletion was accepted) there is
 /// nothing for Reject All to restore and the structure goes as without tracking; with only text
 /// already marked deleted, nothing changes (removing it would lose what Reject All restores).
@@ -941,8 +985,8 @@ fn del_row(s: &mut Session, _: &Value) -> CmdResult {
     }
     let prefixes: Vec<Vec<u32>> = rows.iter().map(|&r| tp.0.iter().copied().chain([r as u32]).collect()).collect();
     let spans = text_spans(s, story, &prefixes);
-    if let Some(done) = guard_delete(s, &spans)? {
-        return Ok(done);
+    if guard_delete(s, &spans)?.is_some() {
+        return track_deleted_rows(s, &tp, &rows);
     }
     let t = s.doc.table_mut(story, &tp)?;
     for rr in rows.iter().rev() {
@@ -1003,8 +1047,9 @@ fn del_col(s: &mut Session, _: &Value) -> CmdResult {
 fn del_table(s: &mut Session, _: &Value) -> CmdResult {
     let (tp, _, _) = cell(s)?;
     let spans = text_spans(s, s.sel.focus.story, std::slice::from_ref(&tp.0));
-    if let Some(done) = guard_delete(s, &spans)? {
-        return Ok(done);
+    if guard_delete(s, &spans)?.is_some() {
+        let n = s.doc.table(s.sel.focus.story, &tp).map_or(0, |t| t.rows.len());
+        return track_deleted_rows(s, &tp, &(0..n).collect());
     }
     remove_table(s, &tp)
 }

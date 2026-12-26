@@ -328,6 +328,7 @@ fn split_columns(s: &mut Session, l: &DocLayout, page: usize, x: f32, (ya, yb): 
                     let mut nc = Cell::empty();
                     nc.props = cell.props.clone();
                     nc.props.merge_change = None;
+                    (nc.props.ins, nc.props.del) = (None, None);
                     nc.props.span = (a + span - j) as u32;
                     row.cells.insert(c + 1, nc);
                     changed = true;
@@ -356,6 +357,7 @@ fn split_columns(s: &mut Session, l: &DocLayout, page: usize, x: f32, (ya, yb): 
                     let mut nc = Cell::empty();
                     nc.props = cell.props.clone();
                     nc.props.merge_change = None;
+                    (nc.props.ins, nc.props.del) = (None, None);
                     nc.props.span = (a + span - k) as u32;
                     row.cells.insert(ci + 1, nc);
                 } else {
@@ -415,6 +417,7 @@ fn split_rows(s: &mut Session, l: &DocLayout, page: usize, y: f32, (xa, xb): (f3
         let mut nc = Cell::empty();
         nc.props = cell.props.clone();
         nc.props.merge_change = None;
+        (nc.props.ins, nc.props.del) = (None, None);
         if crossed_set.contains(&ci) {
             nc.props.vmerge = VMerge::None;
         } else {

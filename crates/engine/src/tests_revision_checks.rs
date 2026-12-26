@@ -119,6 +119,77 @@ fn tracked_row_column_and_cell_deletes_mark_their_text_deleted() {
 }
 
 #[test]
+fn accepting_a_tracked_row_or_table_deletion_takes_the_rows_out() {
+    let mut s = table_session();
+    run(&mut s, "review.trackChanges", json!({"value": true}));
+    run(&mut s, "table.deleteRow", json!({}));
+    let list = run(&mut s, "review.changes", json!({}));
+    assert!(list.to_string().contains("Deleted row"), "{list}");
+    let mut one = Session::new(s.doc.clone());
+    run(&mut s, "review.acceptAll", json!({}));
+    assert_eq!(cells(&s), [["A2", "B2"]]);
+    assert!(s.doc.revisions.is_empty());
+    // The same for the changes in a selection.
+    run(&mut one, "select.all", json!({}));
+    run(&mut one, "review.accept", json!({}));
+    assert_eq!(cells(&one), [["A2", "B2"]]);
+    // The whole table.
+    let mut s = table_session();
+    run(&mut s, "review.trackChanges", json!({"value": true}));
+    run(&mut s, "table.deleteTable", json!({}));
+    run(&mut s, "review.acceptAll", json!({}));
+    assert!(table(&s).is_none());
+    assert!(s.doc.body.last().is_some_and(|b| b.as_para().is_some()));
+}
+
+#[test]
+fn tracked_row_insertions_are_marked_and_reject_away() {
+    for id in ["table.insertRowAbove", "table.insertRows"] {
+        for all in [true, false] {
+            let mut s = table_session();
+            run(&mut s, "review.trackChanges", json!({"value": true}));
+            run(&mut s, id, json!({}));
+            assert_eq!(cells(&s).len(), 3, "{id}");
+            let marked = table(&s).unwrap().rows.iter().filter(|r| r.props.ins.is_some()).count();
+            assert_eq!(marked, 1, "{id}");
+            if all {
+                run(&mut s, "review.rejectAll", json!({}));
+            } else {
+                run(&mut s, "select.all", json!({}));
+                run(&mut s, "review.reject", json!({}));
+            }
+            assert_eq!(cells(&s), [["A1", "B1"], ["A2", "B2"]], "{id} {all}");
+        }
+    }
+    // Deleting a row this author inserted takes it out at once.
+    let mut s = table_session();
+    run(&mut s, "review.trackChanges", json!({"value": true}));
+    run(&mut s, "table.insertRows", json!({}));
+    run(&mut s, "text.insert", json!({"text": "new"}));
+    run(&mut s, "table.deleteRow", json!({}));
+    assert_eq!(cells(&s), [["A1", "B1"], ["A2", "B2"]]);
+    // Without Track Changes nothing is marked.
+    let mut s = table_session();
+    run(&mut s, "table.insertRows", json!({}));
+    assert!(table(&s).unwrap().rows.iter().all(|r| r.props.ins.is_none()));
+}
+
+#[test]
+fn a_tracked_cell_deletion_resolves_with_its_cell() {
+    for accept in [true, false] {
+        let mut s = table_session();
+        let r = crate::cmd::new_revision(&mut s, doc4me_doc::RevisionKind::Delete);
+        let tp = doc4me_doc::Path(vec![s.doc.body.iter().position(|b| b.as_table().is_some()).unwrap() as u32]);
+        s.doc.table_mut(StoryRef::Body, &tp).unwrap().rows[0].cells[0].props.del = Some(r);
+        caret_in(&mut s, 0, 0, 0);
+        run(&mut s, if accept { "review.accept" } else { "review.reject" }, json!({}));
+        let t = table(&s).unwrap();
+        assert_eq!((t.rows[0].cells.len(), t.rows[0].props.grid_after), if accept { (1, 1) } else { (2, 0) });
+        assert!(t.rows.iter().flat_map(|r| &r.cells).all(|c| c.props.del.is_none()));
+    }
+}
+
+#[test]
 fn tracked_table_delete_over_tracked_insertions_rejects_back_to_the_original() {
     let mut s = table_session();
     run(&mut s, "review.trackChanges", json!({"value": true}));
@@ -250,10 +321,13 @@ fn tracked_unlink_keeps_the_result_as_plain_text() {
 
 #[test]
 fn tracked_delete_table_removes_a_table_with_no_live_text() {
-    // Delete, Accept All (an empty grid is left), Delete again: the table goes.
+    // Its text deleted and accepted leaves an empty grid; deleting that takes the table out.
     let mut s = table_session();
     run(&mut s, "review.trackChanges", json!({"value": true}));
-    run(&mut s, "table.deleteTable", json!({}));
+    for (r, c) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+        caret_in(&mut s, r, c, 0);
+        run(&mut s, "table.deleteCells", json!({}));
+    }
     run(&mut s, "review.acceptAll", json!({}));
     assert!(table(&s).is_some());
     caret_in(&mut s, 0, 0, 0);

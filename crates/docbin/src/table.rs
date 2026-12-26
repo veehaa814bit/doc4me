@@ -261,6 +261,8 @@ pub(crate) fn assemble(paras: Vec<ParaOut>) -> Blocks {
                 cant_split: info.cant_split,
                 hidden: false,
                 exceptions: None,
+                ins: None,
+                del: None,
                 fmt_change: None,
             },
             cells,

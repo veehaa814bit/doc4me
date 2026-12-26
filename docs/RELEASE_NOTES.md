@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Radar and bubble charts are drawn, and charts from Word show their markers, smooth lines, axis titles, label positions and number formats.
+- Tracked row and cell insertions and deletions are kept in .docx files, listed in the reviewing pane, and can be accepted or rejected. With Track Changes on, inserting or deleting rows is now tracked.
+- Shapes show the theme's gradient fills and their group's fill, and locked canvases are shown.
+- Drawing colours follow every colour adjustment in the file, so some shapes may look slightly different.
 - Page layout is closer to Word: columns, table widths, captions kept with tables, paragraph borders, footnotes at section ends and tall headers. Some existing documents may break lines or pages in different places.
 - A merged cell that runs over a page break closes at the foot of the page and goes on, with its fill, on the next.
 - List items in a table under a kept caption are no longer counted twice, and text no longer runs over section endnotes or beside a short drop cap.

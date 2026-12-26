@@ -225,10 +225,10 @@ fn strip_table(t: &TableProps) -> TableProps {
     TableProps { fmt_change: None, ..t.clone() }
 }
 fn strip_row(r: &RowProps) -> RowProps {
-    RowProps { fmt_change: None, ..r.clone() }
+    RowProps { fmt_change: None, ins: None, del: None, ..r.clone() }
 }
 fn strip_cell(c: &CellProps) -> CellProps {
-    CellProps { fmt_change: None, merge_change: None, span: 0, vmerge: VMerge::None, ..c.clone() }
+    CellProps { fmt_change: None, merge_change: None, ins: None, del: None, span: 0, vmerge: VMerge::None, ..c.clone() }
 }
 fn strip_section(s: &SectionProps) -> SectionProps {
     SectionProps { fmt_change: None, headers: Default::default(), footers: Default::default(), ..s.clone() }
@@ -436,7 +436,7 @@ pub fn resolve_para(p: &mut ParaProps, accept: bool) {
 }
 
 /// Accept or reject every table, row, cell and section change in `blocks` (paragraph changes
-/// are resolved with their text).
+/// are resolved with their text). A table whose rows all go is removed.
 pub fn resolve_containers(blocks: &mut Blocks, accept: bool, depth: usize) {
     if depth > MAX_DEPTH {
         return;
@@ -458,6 +458,7 @@ pub fn resolve_containers(blocks: &mut Blocks, accept: bool, depth: usize) {
             }
             Block::Table(t) => {
                 resolve_table(t, accept);
+                t.resolve_marks(accept);
                 for r in &mut t.rows {
                     resolve_row(r, accept);
                     for c in &mut r.cells {
@@ -468,6 +469,18 @@ pub fn resolve_containers(blocks: &mut Blocks, accept: bool, depth: usize) {
                 }
             }
         }
+    }
+    drop_empty_tables(blocks);
+}
+
+/// Remove the tables in `blocks` that have no rows left. The list keeps a paragraph.
+pub fn drop_empty_tables(blocks: &mut Blocks) {
+    if !blocks.iter().any(|b| matches!(&**b, Block::Table(t) if t.rows.is_empty())) {
+        return;
+    }
+    blocks.retain(|b| !matches!(&**b, Block::Table(t) if t.rows.is_empty()));
+    if !blocks.last().is_some_and(|b| b.as_para().is_some()) {
+        blocks.push(Arc::new(Block::Para(Paragraph::default())));
     }
 }
 
@@ -480,8 +493,13 @@ pub fn resolve_table(t: &mut Table, accept: bool) {
 
 /// Accept or reject a row's change.
 pub fn resolve_row(r: &mut Row, accept: bool) {
+    if let Some(ex) = &mut r.props.exceptions
+        && let Some(ch) = ex.fmt_change.take().filter(|_| !accept)
+    {
+        *ex = TableProps { fmt_change: None, ..ch.old };
+    }
     if let Some(ch) = r.props.fmt_change.take().filter(|_| !accept) {
-        r.props = RowProps { fmt_change: None, ..ch.old };
+        r.props = RowProps { fmt_change: None, ins: r.props.ins, del: r.props.del, ..ch.old };
     }
 }
 
@@ -489,7 +507,15 @@ pub fn resolve_row(r: &mut Row, accept: bool) {
 /// they stay, and so does the record of a tracked merge.
 pub fn resolve_cell(c: &mut Cell, accept: bool) {
     if let Some(ch) = c.props.fmt_change.take().filter(|_| !accept) {
-        c.props = CellProps { fmt_change: None, merge_change: c.props.merge_change, span: c.props.span, vmerge: c.props.vmerge, ..ch.old };
+        c.props = CellProps {
+            fmt_change: None,
+            merge_change: c.props.merge_change,
+            ins: c.props.ins,
+            del: c.props.del,
+            span: c.props.span,
+            vmerge: c.props.vmerge,
+            ..ch.old
+        };
     }
 }
 
@@ -512,7 +538,12 @@ pub fn table_diff(t: &TableProps) -> Vec<Value> {
 pub fn row_diff(r: &RowProps) -> Vec<Value> {
     r.fmt_change
         .as_ref()
-        .map(|ch| diff(&RowProps { fmt_change: None, ..ch.old.clone() }, &RowProps { fmt_change: None, ..r.clone() }))
+        .map(|ch| {
+            diff(
+                &RowProps { fmt_change: None, ins: None, del: None, ..ch.old.clone() },
+                &RowProps { fmt_change: None, ins: None, del: None, ..r.clone() },
+            )
+        })
         .unwrap_or_default()
 }
 pub fn cell_diff(c: &CellProps) -> Vec<Value> {
@@ -520,8 +551,8 @@ pub fn cell_diff(c: &CellProps) -> Vec<Value> {
         .as_ref()
         .map(|ch| {
             diff(
-                &CellProps { fmt_change: None, merge_change: None, ..ch.old.clone() },
-                &CellProps { fmt_change: None, merge_change: None, ..c.clone() },
+                &CellProps { fmt_change: None, merge_change: None, ins: None, del: None, ..ch.old.clone() },
+                &CellProps { fmt_change: None, merge_change: None, ins: None, del: None, ..c.clone() },
             )
         })
         .unwrap_or_default()

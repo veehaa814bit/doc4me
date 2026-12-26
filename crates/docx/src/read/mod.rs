@@ -3,10 +3,12 @@
 pub(crate) mod chart;
 mod chart_look;
 mod chunk;
+mod color_math;
 pub(crate) mod diagram;
 mod drawing_color;
 mod embed;
 mod freeform;
+mod locked_canvas;
 mod math;
 mod props;
 mod sdt;
@@ -104,6 +106,10 @@ pub(crate) struct Reader<'p> {
     pub next_perm: u32,
     /// Graphic work left before charts and diagrams are left empty (see [`MAX_GRAPHIC_WORK`]).
     graphic_budget: usize,
+    /// The theme's fill styles, for shapes that take their fill from it.
+    theme_fills: shape_style::ThemeFills,
+    /// The fill of the group being read (what its members' `a:grpFill` stands for).
+    group_fill: Option<shape_style::ReadFill>,
     /// Drawing ids connectors are glued to (`a:stCxn`, `a:endCxn`), and whether any shape's id
     /// was kept while reading (those not glued to are dropped at the end).
     pub glued: HashSet<u32>,
@@ -181,6 +187,8 @@ fn read_opened_in<'p>(pkg: &'p Package, chunks: ChunkState<'p>) -> Result<(Docum
         graphic_parts: HashMap::new(),
         graphics: HashMap::new(),
         graphic_budget: chunks.graphic,
+        theme_fills: Default::default(),
+        group_fill: None,
         chunks,
         next_perm: 0,
         glued: HashSet::new(),
@@ -805,6 +813,7 @@ impl Reader<'_> {
             self.pc.theme_colors = colors.clone();
             self.doc.settings.theme_colors = colors;
         }
+        self.theme_fills = shape_style::ThemeFills::read(el.child("a:fmtScheme"));
         if let Some(fs) = el.child("a:fontScheme") {
             // Complex-script and East Asian typefaces, and the per-script fonts, for
             // `majorBidi`/`majorEastAsia` (picked once the theme language is known).

@@ -781,7 +781,7 @@ fn resolve_cell(s: &mut Session, story: StoryRef, path: &doc4me_doc::Path, accep
     let has = s.doc.table(story, &tp).is_some_and(|t| {
         let row = t.rows.get(r);
         t.props.fmt_change.is_some()
-            || row.is_some_and(|x| x.props.fmt_change.is_some())
+            || row.is_some_and(row_changed)
             || row.and_then(|x| x.cells.get(c)).is_some_and(|x| x.props.fmt_change.is_some() || x.props.merge_change.is_some())
     });
     if !has {
@@ -799,14 +799,53 @@ fn resolve_cell(s: &mut Session, story: StoryRef, path: &doc4me_doc::Path, accep
     Ok(true)
 }
 
+/// Whether a row's formatting, or its exceptions to the table's, changed.
+fn row_changed(r: &doc4me_doc::Row) -> bool {
+    r.props.fmt_change.is_some() || r.props.exceptions.as_ref().is_some_and(|x| x.fmt_change.is_some())
+}
+
+/// Accept or reject the tracked insertion or deletion of the rows and cells the paragraph at
+/// `path` is the first of, once everything after it is resolved: those `prev`, the paragraph
+/// resolved next (it comes before `path`), isn't in too. A table left without rows goes.
+fn resolve_marks(s: &mut Session, story: StoryRef, path: &doc4me_doc::Path, prev: Option<&doc4me_doc::Path>, accept: bool) -> Result<bool, CmdError> {
+    let mut found = false;
+    let mut at = path.clone();
+    // From the innermost table out.
+    while let Some((tp, r, c)) = at.cell() {
+        let depth = tp.0.len();
+        let same = |n: usize| prev.is_some_and(|p| p.0.get(..n).is_some_and(|x| Some(x) == path.0.get(..n)));
+        let marked = s.doc.table(story, &tp).and_then(|t| t.rows.get(r)).map(|row| {
+            let cell = row.cells.get(c).is_some_and(|x| x.props.ins.is_some() || x.props.del.is_some());
+            (row.props.ins.is_some() || row.props.del.is_some(), cell)
+        });
+        let (row, cell) = marked.unwrap_or_default();
+        let (row, cell) = (row && !same(depth + 1), cell && !same(depth + 2));
+        if row || cell {
+            found = true;
+            let t = s.doc.table_mut(story, &tp)?;
+            if !(row && t.resolve_row_mark(r, accept)) && cell {
+                t.resolve_cell_mark(r, c, accept);
+            }
+            if t.rows.is_empty() {
+                s.doc.remove_block(story, &tp)?;
+            }
+        }
+        at = tp;
+    }
+    Ok(found)
+}
+
 /// Which of the changes at the start of a table cell a change is: the table's formatting, its
-/// row's, the cell's, or the cell's tracked merge or split.
+/// row's, the cell's, the cell's tracked merge or split, or the tracked insertion or deletion of
+/// the row or the cell.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Scope {
     Table,
     Row,
     Cell,
     Merge,
+    RowMark,
+    CellMark,
 }
 
 /// The change Next / Previous Change selected when the selection alone can't say which one it is,
@@ -1004,7 +1043,9 @@ fn resolve_sel(s: &mut Session, accept: bool, next: bool) -> CmdResult {
                 (a.clone(), a)
             }
             None => {
-                if resolve_cell(s, a.story, &a.path, accept)? {
+                let formatted = resolve_cell(s, a.story, &a.path, accept)?;
+                if resolve_marks(s, a.story, &a.path, None, accept)? || formatted {
+                    s.clamp_selection();
                     return if next { select_next_unresolved(s) } else { sel_result(s) };
                 }
                 return nav_change(s, 1);
@@ -1016,7 +1057,9 @@ fn resolve_sel(s: &mut Session, accept: bool, next: bool) -> CmdResult {
     // Moves with an end in the range: their other ends go with them.
     let (moves, move_revisions) = crate::cmd::moves::selected_moves(s, &a, &b, caret_mark.as_ref());
     let resolution = if accept { Resolution::AcceptSelection(&move_revisions) } else { Resolution::Reject };
-    for path in s.doc.paths_between(&a, &b).into_iter().rev() {
+    let paths = s.doc.paths_between(&a, &b);
+    for (k, path) in paths.iter().enumerate().rev() {
+        let path = path.clone();
         let len = s.doc.para(a.story, &path).map(|p| p.len()).unwrap_or(0);
         let from = if path == a.path { a.off } else { 0 };
         let to = if path == b.path { b.off } else { len };
@@ -1026,6 +1069,7 @@ fn resolve_sel(s: &mut Session, accept: bool, next: bool) -> CmdResult {
         let _ = resolve_para(s, a.story, &path, (from, to), (mark, props), resolution)?;
         if ranged {
             resolve_cell(s, a.story, &path, accept)?;
+            resolve_marks(s, a.story, &path, k.checked_sub(1).and_then(|k| paths.get(k)), accept)?;
         }
     }
     crate::cmd::moves::resolve(s, &moves, accept)?;
@@ -1106,9 +1150,11 @@ fn resolve_scope(s: &mut Session, story: StoryRef, path: &doc4me_doc::Path, scop
     let cell = t.rows.get(r).and_then(|x| x.cells.get(c));
     let there = match scope {
         Scope::Table => t.props.fmt_change.is_some(),
-        Scope::Row => t.rows.get(r).is_some_and(|x| x.props.fmt_change.is_some()),
+        Scope::Row => t.rows.get(r).is_some_and(row_changed),
         Scope::Cell => cell.is_some_and(|x| x.props.fmt_change.is_some()),
         Scope::Merge => cell.is_some_and(|x| x.props.merge_change.is_some()),
+        Scope::RowMark => t.rows.get(r).is_some_and(|x| x.props.ins.is_some() || x.props.del.is_some()),
+        Scope::CellMark => cell.is_some_and(|x| x.props.ins.is_some() || x.props.del.is_some()),
     };
     if !there {
         return Ok(false);
@@ -1131,7 +1177,17 @@ fn resolve_scope(s: &mut Session, story: StoryRef, path: &doc4me_doc::Path, scop
                 cell.props.merge_change = None;
             }
         }
+        Scope::RowMark => {
+            t.resolve_row_mark(r, accept);
+        }
+        Scope::CellMark => {
+            t.resolve_cell_mark(r, c, accept);
+        }
     }
+    if t.rows.is_empty() {
+        s.doc.remove_block(story, &tp)?;
+    }
+    s.clamp_selection();
     Ok(true)
 }
 
@@ -1170,6 +1226,22 @@ fn changes(s: &Session) -> Vec<Change> {
                     .flatten(),
                 cell.and_then(|x| x.props.fmt_change.as_ref().map(|ch| (Scope::Cell, ch.rev, fmt_revisions::cell_diff(&x.props)))),
             ];
+            // The tracked insertion or deletion of the row, at its first cell, and of the cell.
+            let marks = [
+                (c == 0).then(|| row.map(|x| (Scope::RowMark, x.props.ins, x.props.del))).flatten(),
+                cell.map(|x| (Scope::CellMark, x.props.ins, x.props.del)),
+            ];
+            for (scope, ins, del) in marks.into_iter().flatten() {
+                let kind = match (scope, ins, del) {
+                    (Scope::RowMark, _, Some(_)) => "rowDelete",
+                    (Scope::RowMark, Some(_), _) => "rowInsert",
+                    (_, _, Some(_)) => "cellDelete",
+                    (_, Some(_), _) => "cellInsert",
+                    _ => continue,
+                };
+                let at = mk(&path, 0);
+                out.push(Change { a: at.clone(), b: at, kind, rev: del.or(ins), props: Vec::new(), scope: Some(scope), style: None });
+            }
             for (scope, rev, props) in found.into_iter().flatten() {
                 out.push(Change { scope: Some(scope), ..Change::format(mk(&path, 0), mk(&path, 0), rev, props) });
             }
@@ -1410,6 +1482,10 @@ fn list_changes(s: &mut Session, _: &Value) -> CmdResult {
                 match c.kind {
                     "cellMerge" => v["description"] = json!("Merged cells"),
                     "cellSplit" => v["description"] = json!("Split cells"),
+                    "rowInsert" => v["description"] = json!("Inserted row"),
+                    "rowDelete" => v["description"] = json!("Deleted row"),
+                    "cellInsert" => v["description"] = json!("Inserted cell"),
+                    "cellDelete" => v["description"] = json!("Deleted cell"),
                     _ => {}
                 }
                 // One end of a move: its name links it with the other end.

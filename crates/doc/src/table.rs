@@ -212,10 +212,12 @@ impl Table {
         }
         let mut row = Row { props: src.props.clone(), cells: Vec::with_capacity(src.cells.len()), controls: ControlWrap::default() };
         row.props.header = false;
+        (row.props.ins, row.props.del) = (None, None);
         for c in &src.cells {
             let mut nc = Cell::empty();
             nc.props = c.props.clone();
             nc.props.merge_change = None;
+            (nc.props.ins, nc.props.del) = (None, None);
             if nc.props.vmerge == VMerge::Restart {
                 nc.props.vmerge = VMerge::None;
             }
@@ -257,6 +259,67 @@ impl Table {
             }
         }
         self.rows.remove(r);
+    }
+
+    /// Remove cell `c` of row `r` alone, leaving its columns empty at the end of the row; the row
+    /// goes with its last cell. A vertical merge that starts in the cell starts in the one below.
+    pub fn delete_cell(&mut self, r: usize, c: usize) {
+        let Some(cell) = self.rows.get(r).and_then(|row| row.cells.get(c)) else { return };
+        if self.rows.get(r).is_some_and(|row| row.cells.len() <= 1) {
+            self.delete_row(r);
+            return;
+        }
+        let (span, starts) = (cell.span(), cell.props.vmerge == VMerge::Restart);
+        let g = self.grid_col(r, c);
+        let at = |t: &Self, row: usize| {
+            t.cell_at_grid(row, g).filter(|i| t.rows.get(row).and_then(|x| x.cells.get(*i)).is_some_and(|x| x.props.vmerge == VMerge::Continue))
+        };
+        if starts && let Some(i) = at(self, r + 1) {
+            let more = at(self, r + 2).is_some();
+            if let Some(below) = self.rows.get_mut(r + 1).and_then(|x| x.cells.get_mut(i)) {
+                below.props.vmerge = if more { VMerge::Restart } else { VMerge::None };
+            }
+        }
+        if let Some(row) = self.rows.get_mut(r) {
+            row.cells.remove(c);
+            row.props.grid_after = row.props.grid_after.saturating_add(span as u32).min(MAX_COLS as u32);
+        }
+    }
+
+    /// Accept or reject the tracked insertion or deletion of row `r`. Returns whether the row went.
+    pub fn resolve_row_mark(&mut self, r: usize, accept: bool) -> bool {
+        let Some(row) = self.rows.get_mut(r) else { return false };
+        let (ins, del) = (row.props.ins.take(), row.props.del.take());
+        let gone = if accept { del.is_some() } else { ins.is_some() };
+        if gone {
+            self.delete_row(r);
+        }
+        gone
+    }
+
+    /// Accept or reject the tracked insertion or deletion of cell `c` of row `r`. Returns whether
+    /// the cell went (its row with it when it was the last one).
+    pub fn resolve_cell_mark(&mut self, r: usize, c: usize, accept: bool) -> bool {
+        let Some(cell) = self.rows.get_mut(r).and_then(|row| row.cells.get_mut(c)) else { return false };
+        let (ins, del) = (cell.props.ins.take(), cell.props.del.take());
+        let gone = if accept { del.is_some() } else { ins.is_some() };
+        if gone {
+            self.delete_cell(r, c);
+        }
+        gone
+    }
+
+    /// Accept or reject every tracked insertion and deletion of its rows and cells (not of tables
+    /// inside them). A table left without rows is the caller's to remove.
+    pub fn resolve_marks(&mut self, accept: bool) {
+        for r in (0..self.rows.len()).rev() {
+            if self.resolve_row_mark(r, accept) {
+                continue;
+            }
+            for c in (0..self.rows.get(r).map_or(0, |row| row.cells.len())).rev() {
+                self.resolve_cell_mark(r, c, accept);
+            }
+        }
     }
 
     /// Insert a grid column at grid index `g` (cells spanning it widen instead). Return false
@@ -494,6 +557,7 @@ impl Table {
                 let mut nc = Cell::empty();
                 nc.props = props.clone();
                 nc.props.merge_change = None;
+                (nc.props.ins, nc.props.del) = (None, None);
                 nc.props.span = (b - a) as u32;
                 nc.props.width = width(a, b);
                 row.cells.insert((c + k).min(row.cells.len()), nc);
