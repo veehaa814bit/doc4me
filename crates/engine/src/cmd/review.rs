@@ -1463,7 +1463,8 @@ fn word_count(s: &mut Session, v: &Value) -> CmdResult {
 fn para_issues(s: &Session, story: StoryRef, path: &doc4me_doc::Path) -> Vec<(Pos, Pos, doc4me_proof::Issue)> {
     let Some(p) = s.doc.para(story, path) else { return Vec::new() };
     let runs = doc4me_layout::para::proof_runs(&s.doc, p, None);
-    doc4me_layout::para::paragraph_issues(p, &runs, &s.prefs.spelling(), true)
+    let list_item = p.props.numbering.or_else(|| s.doc.styles.resolve_para(&p.props).numbering).is_some_and(|n| n.num != 0);
+    doc4me_layout::para::paragraph_issues(p, &runs, &s.prefs.spelling(), true, list_item)
         .into_iter()
         .map(|i| (Pos { story, path: path.clone(), off: i.start }, Pos { story, path: path.clone(), off: i.end }, i))
         .collect()

@@ -260,8 +260,8 @@ impl NumFormat {
     pub fn from_ooxml(s: &str) -> NumFormat {
         NumFormat::ALL.into_iter().find(|f| f.ooxml() == s).unwrap_or(NumFormat::Decimal)
     }
-    /// Format `n` (1-based). Formats Doc4Me doesn't draw yet (Hebrew, Arabic, Hindi,
-    /// Vietnamese, Russian, text amounts) show decimal, as do values past a sequence's end (the
+    /// Format `n` (1-based). Formats Doc4Me doesn't draw yet (Hebrew, Hindi,
+    /// Vietnamese, text amounts) show decimal, as do values past a sequence's end (the
     /// 21st item of ①…⑳).
     pub fn format(self, n: u32) -> String {
         use crate::cjk_numbers as cjk;
@@ -305,6 +305,10 @@ impl NumFormat {
             NumFormat::KoreanLegal => cjk::korean_legal(n),
             NumFormat::Ganada => cjk::ganada(n),
             NumFormat::Chosung => cjk::chosung(n),
+            NumFormat::RussianLower => russian_letters(n),
+            NumFormat::RussianUpper => russian_letters(n).to_uppercase(),
+            NumFormat::ArabicAlpha => repeated_letter(&ARABIC_ALPHA, n),
+            NumFormat::ArabicAbjad => repeated_letter(&ARABIC_ABJAD, n),
             NumFormat::ThaiNumbers => thai_digits(n),
             NumFormat::ThaiLetters => thai_letters(n),
             NumFormat::ThaiCounting => thai_counting(n),
@@ -312,12 +316,8 @@ impl NumFormat {
             | NumFormat::DecimalHalfWidth
             | NumFormat::Hex
             | NumFormat::VietnameseCounting
-            | NumFormat::RussianLower
-            | NumFormat::RussianUpper
             | NumFormat::Hebrew1
             | NumFormat::Hebrew2
-            | NumFormat::ArabicAlpha
-            | NumFormat::ArabicAbjad
             | NumFormat::HindiVowels
             | NumFormat::HindiConsonants
             | NumFormat::HindiNumbers
@@ -380,6 +380,43 @@ pub fn roman(mut n: u32) -> String {
 /// `n` in Thai digits (๑๒๓).
 pub fn thai_digits(n: u32) -> String {
     n.to_string().chars().map(|d| d.to_digit(10).and_then(|v| char::from_u32(0x0E50 + v)).unwrap_or(d)).collect()
+}
+
+/// The 29 letters Word counts Russian lists with: а..я without ё, й, ъ and ь (ы stays).
+const RUSSIAN_LETTERS: [char; 29] =
+    ['а', 'б', 'в', 'г', 'д', 'е', 'ж', 'з', 'и', 'к', 'л', 'м', 'н', 'о', 'п', 'р', 'с', 'т', 'у', 'ф', 'х', 'ц', 'ч', 'ш', 'щ', 'ы', 'э', 'ю', 'я'];
+
+/// Word-style Russian letters: а..я, аа..яя, ааа.. (repeated letter, as [`letters`]).
+pub fn russian_letters(n: u32) -> String {
+    if n == 0 {
+        return String::new();
+    }
+    let len = RUSSIAN_LETTERS.len() as u32;
+    let n = n.min(len * 30);
+    let k = (n - 1) / len + 1;
+    let c = RUSSIAN_LETTERS.get(((n - 1) % len) as usize).copied().unwrap_or('а');
+    std::iter::repeat_n(c, k as usize).collect()
+}
+
+/// `arabicAlpha`: the 28 letters in alphabetical (hijā'ī) order.
+const ARABIC_ALPHA: [char; 28] =
+    ['أ', 'ب', 'ت', 'ث', 'ج', 'ح', 'خ', 'د', 'ذ', 'ر', 'ز', 'س', 'ش', 'ص', 'ض', 'ط', 'ظ', 'ع', 'غ', 'ف', 'ق', 'ك', 'ل', 'م', 'ن', 'ه', 'و', 'ي'];
+
+/// `arabicAbjad`: the 28 letters in abjad order (أبجد هوز حطي كلمن سعفص قرشت ثخذ ضظغ).
+const ARABIC_ABJAD: [char; 28] =
+    ['أ', 'ب', 'ج', 'د', 'ه', 'و', 'ز', 'ح', 'ط', 'ي', 'ك', 'ل', 'م', 'ن', 'س', 'ع', 'ف', 'ص', 'ق', 'ر', 'ش', 'ت', 'ث', 'خ', 'ذ', 'ض', 'ظ', 'غ'];
+
+/// One letter of `alphabet`, repeated once per pass through it (as [`letters`]: a..z, aa..zz).
+fn repeated_letter(alphabet: &[char], n: u32) -> String {
+    let Some(&first) = alphabet.first() else { return n.to_string() };
+    if n == 0 {
+        return String::new();
+    }
+    let len = alphabet.len() as u32;
+    let n = n.min(len * 30);
+    let k = (n - 1) / len + 1;
+    let c = alphabet.get(((n - 1) % len) as usize).copied().unwrap_or(first);
+    std::iter::repeat_n(c, k as usize).collect()
 }
 
 /// Thai letter numbering: ก ข ค ง … ฮ, the consonants in alphabetical order without ฃ, ฅ and ฆ,
@@ -895,7 +932,7 @@ impl SectionProps {
         (self.page_w - self.margin_left - self.margin_right - self.gutter).max(18.0)
     }
     pub fn text_height(&self) -> f32 {
-        (self.page_h - self.margin_top - self.margin_bottom).max(18.0)
+        (self.page_h - self.margin_top.abs() - self.margin_bottom.abs()).max(18.0)
     }
     /// Swap to landscape/portrait (keeps margins relative to the paper as Word does: rotates them).
     pub fn set_landscape(&mut self, on: bool) {

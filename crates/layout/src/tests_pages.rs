@@ -658,6 +658,7 @@ fn automatic_spacing_skips_list_items_and_the_first_paragraph() {
         p.props.space_after_auto = Some(true);
         p.props.space_before = Some(5.0);
         p.props.space_after = Some(5.0);
+        p.props.line_spacing = Some(doc4me_doc::props::LineSpacing::Multiple(1.0));
         if list {
             p.props.numbering = Some(doc4me_doc::props::NumRef { num, level: 0 });
         }

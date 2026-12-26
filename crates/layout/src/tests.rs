@@ -1728,7 +1728,8 @@ fn character_border_draws_one_box_around_run() {
     assert_eq!(horiz.len(), 2);
     assert_eq!(vert.len(), 2);
     assert!(horiz.iter().any(|h| (h.1 - top).abs() < 0.01) && horiz.iter().any(|h| (h.1 - bottom).abs() < 0.01), "{lines:?}");
-    assert!(horiz.iter().all(|h| (h.0 - gx0).abs() < 0.01 && (h.2 - gx1).abs() < 0.01), "{lines:?} {gx0} {gx1}");
+    // The top and bottom reach over the side lines' width, so the corners are closed.
+    assert!(horiz.iter().all(|h| (h.0 - gx0 + 0.25).abs() < 0.01 && (h.2 - gx1 - 0.25).abs() < 0.01), "{lines:?} {gx0} {gx1}");
 }
 
 #[test]
@@ -3879,7 +3880,7 @@ fn restart_at_one_with_even_odd_headers_keeps_a_recto_start() {
                 d.body = vec![doc4me_doc::para_block(cover), doc4me_doc::para_block(doc4me_doc::Paragraph::with_text("Body", Default::default()))];
                 d.last_section.page_num_start = restart;
                 let l = lay(&d);
-                let extra = even_odd && restart == Some(1) && !previous.is_multiple_of(2);
+                let extra = even_odd && restart.is_some_and(|n| n.is_multiple_of(2) == previous.is_multiple_of(2));
                 assert_eq!(l.pages.len(), if extra { 3 } else { 2 }, "previous={previous}, even_odd={even_odd}, restart={restart:?}");
                 let last = l.pages.last().unwrap();
                 assert_eq!(last.number, restart.unwrap_or_else(|| previous.wrapping_add(1)));
@@ -5673,6 +5674,7 @@ fn a_split_row_moves_shading_below_the_cut_with_it() {
         items: vec![line_row(0.0), line_row(150.0), fill(0.0, 200.0), fill(150.0, 50.0)],
         merged: Vec::new(),
         lifts: Vec::new(),
+        merge: Default::default(),
     };
     let (a, b) = split_row(&row, 100.0).expect("splits");
     let fills = |r: &RowLayout| {
@@ -5716,6 +5718,7 @@ fn a_split_row_keeps_a_keep_with_next_paragraph_with_the_next_one() {
         items: vec![line(0, &para, 0.0), line(1, &heading, 50.0), line(2, &para, 50.0 + h + 2.0)],
         merged: Vec::new(),
         lifts: Vec::new(),
+        merge: Default::default(),
     };
     let cut = 50.0 + h + 1.0;
     let (a, _) = split_row(&row, cut).expect("splits");
@@ -5723,7 +5726,13 @@ fn a_split_row_keeps_a_keep_with_next_paragraph_with_the_next_one() {
     let (a, b) = split_row_keeping(&row, cut).expect("splits");
     assert_eq!((lines(&a), lines(&b)), (1, 2), "the heading goes on with its paragraph");
     // The heading starts the row: nothing stays, the row moves on whole.
-    let row = RowLayout { height: 200.0, items: vec![line(1, &heading, 0.0), line(2, &para, h + 2.0)], merged: Vec::new(), lifts: Vec::new() };
+    let row = RowLayout {
+        height: 200.0,
+        items: vec![line(1, &heading, 0.0), line(2, &para, h + 2.0)],
+        merged: Vec::new(),
+        lifts: Vec::new(),
+        merge: Default::default(),
+    };
     assert!(split_row_keeping(&row, h + 1.0).is_none());
     assert!(split_row(&row, h + 1.0).is_some(), "at a page's top the row still splits");
 }
@@ -5757,7 +5766,8 @@ fn a_split_row_moves_on_whole_when_a_cell_would_keep_none_of_its_text() {
         turn: TextDirection::Horizontal,
     };
     let h = one.lines[0].height;
-    let row = RowLayout { height: 3.0 * h, items: vec![line(0, &one), line(1, &two)], merged: Vec::new(), lifts: Vec::new() };
+    let row =
+        RowLayout { height: 3.0 * h, items: vec![line(0, &one), line(1, &two)], merged: Vec::new(), lifts: Vec::new(), merge: Default::default() };
     // The first line of each fits; widow control moves the two-line cell's paragraph on whole.
     let cut = h + 1.0;
     assert!(split_row(&row, cut).is_some(), "at a page's top the row still splits");
@@ -6760,7 +6770,7 @@ fn hyphenation_and_proofing_follow_each_runs_language() {
     assert_eq!(flagged, ["żeka", "beautifull"]);
     // The layout and the Review commands report the same issues.
     let p = d.para(StoryRef::Body, &Path::top(0)).unwrap();
-    let issues = para::paragraph_issues(p, &para::proof_runs(&d, p, None), &Default::default(), true);
+    let issues = para::paragraph_issues(p, &para::proof_runs(&d, p, None), &Default::default(), true, false);
     assert_eq!(issues.iter().map(|i| (i.start, i.end, i.kind == doc4me_proof::IssueKind::Grammar)).collect::<Vec<_>>(), para.issues);
     assert_eq!(issues[0].lang, doc4me_proof::ProofLang::Pl);
     assert_eq!(issues[1].lang, doc4me_proof::ProofLang::En);
@@ -8760,7 +8770,7 @@ fn a_subscript_drops_by_its_own_size() {
         vert_align: doc4me_doc::props::VertAlign::Subscript,
         ..doc4me_doc::styles::StyleSheet::default().resolve_char(None, &Default::default())
     };
-    assert!((rc.baseline_shift() + 11.0 * 0.65 * 0.14).abs() < 0.001, "{}", rc.baseline_shift());
+    assert!((rc.baseline_shift() + 7.0 * 0.14).abs() < 0.001, "{}", rc.baseline_shift());
     let sup = doc4me_doc::resolve::ResolvedChar { vert_align: doc4me_doc::props::VertAlign::Superscript, ..rc };
     assert!((sup.baseline_shift() - 11.0 * 0.33).abs() < 0.001, "superscripts unchanged");
 }
@@ -9509,4 +9519,104 @@ fn a_document_can_hide_its_own_squiggles() {
     assert!(!issues(&d, &mut cache).contains(&false));
     d.settings.hide_grammar_errors = true;
     assert!(issues(&d, &mut cache).is_empty());
+}
+#[test]
+fn a_paragraph_with_a_hidden_mark_shares_its_line_with_the_next() {
+    // Word shows a paragraph whose mark is hidden on one line with the next one: its text goes on
+    // from where the first one's ends, without its number or space before.
+    let numbered = |in_cell: bool, hidden: bool| {
+        let mut d = Document::from_text("Alpha\nOmega\nBeta");
+        let id = Arc::make_mut(&mut d.numbering).add_list(doc4me_doc::ListKind::Numbered);
+        d.format_paragraphs(&Pos::body(0, 0), &Pos::body(2, 4), &|p| {
+            p.numbering = Some(doc4me_doc::props::NumRef { num: id, level: 0 });
+        })
+        .unwrap();
+        d.para_mut(StoryRef::Body, &Path::top(0)).unwrap().mark.hidden = Some(hidden);
+        if in_cell {
+            let mut table = Table::new(1, 1, 400.0);
+            table.rows[0].cells[0].blocks = std::mem::take(&mut d.body);
+            d.body = vec![Arc::new(Block::Table(table))];
+        }
+        d
+    };
+    type Seen = Vec<(Option<String>, f32, f32, f32)>;
+    let laid = |d: &Document, show_hidden: bool| -> Seen {
+        let l = layout(d, &mut LayoutCache::new(), &LayoutOptions { show_hidden, ..Default::default() });
+        let lines = l.pages.iter().flat_map(|p| &p.items).filter_map(|it| match it {
+            Placed::Lines { para, l0, l1, x, y, .. } => {
+                let end = para.x_of(l1.checked_sub(1)?, para.text_len)?;
+                Some((para.label.as_ref().map(|l| l.text.clone()), *y, x + para.x_of(*l0, 0)?, x + end))
+            }
+            _ => None,
+        });
+        lines.collect()
+    };
+    for in_cell in [false, true] {
+        let v = laid(&numbered(in_cell, true), false);
+        assert_eq!(v.iter().map(|l| l.0.as_deref()).collect::<Vec<_>>(), [Some("1."), None, Some("3.")], "in_cell={in_cell}");
+        assert!((v[0].1 - v[1].1).abs() < 0.01 && (v[1].2 - v[0].3).abs() < 0.5 && v[2].1 > v[1].1 + 5.0, "in_cell={in_cell}: {v:?}");
+        for d in [laid(&numbered(in_cell, true), true), laid(&numbered(in_cell, false), false)] {
+            assert_eq!(d.iter().map(|l| l.0.as_deref()).collect::<Vec<_>>(), [Some("1."), Some("2."), Some("3.")], "in_cell={in_cell}");
+            assert!(d[1].1 > d[0].1 + 5.0, "in_cell={in_cell}: {d:?}");
+        }
+    }
+    // Moved whole to the next page (its lines kept together) it stands there as on its own.
+    let filler = 36;
+    let mut text: Vec<String> = (0..filler).map(|i| format!("Filler {i}")).collect();
+    text.extend(["Alpha".to_string(), "Omega ".repeat(60)]);
+    let mut d = Document::from_text(&text.join("\n"));
+    d.para_mut(StoryRef::Body, &Path::top(filler)).unwrap().mark.hidden = Some(true);
+    d.para_mut(StoryRef::Body, &Path::top(filler + 1)).unwrap().props.keep_lines = Some(true);
+    let l = lay(&d);
+    let (a, o) = (l.caret(&Pos::body(filler, 0)).unwrap(), l.caret(&Pos::body(filler + 1, 0)).unwrap());
+    assert_eq!((a.page + 1, a.x), (o.page, o.x));
+}
+
+#[test]
+fn text_going_on_in_another_column_or_page_is_broken_for_it() {
+    // Unequal columns: the lines after the column break take the second column's width.
+    let mut d = Document::from_text(&"word ".repeat(900));
+    d.last_section.columns = doc4me_doc::section::Columns { count: 2, ..Default::default() };
+    d.last_section.columns.widths = vec![(100.0, 20.0), (348.0, 0.0)];
+    let l = lay(&d);
+    let mut widths = Vec::new();
+    let mut ends = Vec::new();
+    for it in &l.pages[0].items {
+        if let Placed::Lines { para, l0, l1, .. } = it {
+            let line = &para.lines[*l0];
+            widths.push((line.right - line.left).round());
+            ends.push((line.c0, para.lines[*l1 - 1].c1));
+        }
+    }
+    assert_eq!(widths, [100.0, 348.0]);
+    assert_eq!(ends[0].1, ends[1].0, "no text lost or repeated");
+}
+
+#[test]
+fn an_exact_top_margin_holds_under_a_taller_header() {
+    let mut d = Document::from_text("Body");
+    let lines: Vec<_> = (0..8).map(|_| doc4me_doc::para_block(doc4me_doc::Paragraph::with_text("Head", Default::default()))).collect();
+    let id = d.add_part(doc4me_doc::PartKind::Header, lines);
+    d.last_section.headers.default = Some(id);
+    d.last_section.margin_top = 60.0;
+    assert!(lay(&d).caret(&Pos::body(0, 0)).unwrap().top > 100.0, "at least: below the header");
+    d.last_section.margin_top = -60.0;
+    d.last_section.margin_bottom = -60.0;
+    let l = lay(&d);
+    assert!((l.pages[0].body.y - 60.0).abs() < 0.01 && (l.pages[0].body.bottom() - (l.pages[0].h - 60.0)).abs() < 0.01);
+}
+
+#[test]
+fn odd_page_breaks_leave_a_blank_page_of_the_section_before() {
+    let pages = |start, restart| -> Vec<(usize, u32, bool)> {
+        let mut d = Document::from_text("One\nTwo");
+        d.para_mut(StoryRef::Body, &Path::top(0)).unwrap().section = Some(Box::default());
+        d.last_section.start = start;
+        d.last_section.page_num_start = restart;
+        lay(&d).pages.iter().map(|p| (p.section, p.number, p.parity_filler)).collect()
+    };
+    assert_eq!(pages(SectionStart::OddPage, None), [(0, 1, false), (0, 2, true), (1, 3, false)]);
+    assert_eq!(pages(SectionStart::EvenPage, None), [(0, 1, false), (1, 2, false)]);
+    assert_eq!(pages(SectionStart::OddPage, Some(1)), [(0, 1, false), (1, 1, false)]);
+    assert_eq!(pages(SectionStart::OddPage, Some(2)), [(0, 1, false), (1, 3, false)]);
 }

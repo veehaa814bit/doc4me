@@ -148,6 +148,7 @@ The [justification review](readiness/justification-review-2026-11-13.md) records
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-26 | minor | 151 more of WordCraft's layout tests pass (582 of 744): balanced columns, cell and percentage widths, merged cells and captions over page breaks, paragraph borders, margin-anchored header objects, Arabic joining across formatting, reading-view fitting |
 | 2026-12-26 | minor | Floating objects anchored on a later page of their paragraph are drawn there; lines end at slashes before Thai, after every space and between hyphens; a tab or contents page number that does not fit goes on with its leader |
 | 2026-12-26 | minor | Text in a rotated text box turns with the box; border dash patterns, character scale and All Caps are drawn from the layout |
 | 2026-12-26 | trivial | Linked text boxes sized as a share of the page or a margin split their text at the size they are drawn at |
