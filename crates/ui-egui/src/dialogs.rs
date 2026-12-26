@@ -843,13 +843,16 @@ fn table_style_preview(ui: &mut Ui, style: Option<&doc4me_doc::styles::TableStyl
         let total = look.total_row && ri + 1 == ROWS;
         let band = look.banded_rows
             && !header
-            && (ri.saturating_sub(usize::from(look.header_row)) / p.band_size.unwrap_or(1).clamp(1, 1000) as usize).is_multiple_of(2);
+            && p.band_size.is_some_and(|n| n > 0 && (ri.saturating_sub(usize::from(look.header_row)) / n.min(1000) as usize).is_multiple_of(2));
         for (ci, txt) in row.iter().enumerate() {
             // Sample words in the interface language; numbers as they are.
             let txt = &if txt.chars().any(char::is_alphabetic) { tl!(txt) } else { *txt };
             let first = look.first_column && ci == 0;
             let last = look.last_column && ci + 1 == COLS;
-            let col_band = look.banded_columns && !first && ci.saturating_sub(usize::from(look.first_column)).is_multiple_of(2);
+            let col_band = look.banded_columns
+                && !first
+                && p.col_band_size
+                    .is_some_and(|n| n > 0 && (ci.saturating_sub(usize::from(look.first_column)) / n.min(1000) as usize).is_multiple_of(2));
             let cell = egui::Rect::from_min_size(table.min + vec2(ci as f32 * cw, ri as f32 * rh), vec2(cw, rh));
             // Regions from lowest to highest priority, as layout applies them.
             let regions = [

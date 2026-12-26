@@ -13,7 +13,7 @@ use doc4me_doc::section::{
 };
 
 use super::drawing_color::adjust_lum;
-use crate::units::{int, measure, on_off, tw, u32_of};
+use crate::units::{int, measure, on_off, tw, tw_i16, tw_u16, u32_of};
 use crate::xml::El;
 
 /// Context for property reading: theme fonts and colours, and style id aliases.
@@ -42,6 +42,57 @@ pub struct PropCtx {
     pub theme: Vec<Rgb>,
 }
 
+/// A `w:numPr` that gives a level (`w:ilvl`) and no list (`w:numId`): the list is the one the
+/// paragraph's style chain uses (ECMA-376 §17.3.1.19). A placeholder while reading, never left in
+/// a document (`resolve_list_levels`).
+pub(crate) const LEVEL_ONLY: u32 = u32::MAX;
+
+/// The list a level-only `numPr` refers to: the nearest numbering in style `style`'s based-on chain
+/// (its own included) that names a list. `None` when no style in the chain has one.
+pub(crate) fn chain_list(sheet: &doc4me_doc::styles::StyleSheet, style: &str) -> Option<u32> {
+    sheet.chain(style).iter().rev().filter_map(|s| s.para.numbering).map(|n| n.num).find(|n| *n != LEVEL_ONLY)
+}
+
+/// Resolve level-only numbering in `p` against its style chain (`style` when it has none).
+pub(crate) fn resolve_level_only(sheet: &doc4me_doc::styles::StyleSheet, p: &mut ParaProps, style: &str) {
+    if let Some(n) = p.numbering.as_mut().filter(|n| n.num == LEVEL_ONLY) {
+        match chain_list(sheet, p.style.as_deref().unwrap_or(style)) {
+            Some(num) => n.num = num,
+            None => p.numbering = None,
+        }
+    }
+}
+
+/// A `w:rFonts` value as the document keeps it: `None` when it names no family, else its leading
+/// families up to [`MAX_FONT_NAME`] bytes, cut at a `;` so no name is split. A LibreOffice file
+/// names its Latin font as a semicolon-separated fallback list, and a real list names a few
+/// families; a longer value is corrupt or hostile, and every piece of text drawn in it would pay
+/// for its whole length as the list is classified and resolved. Keeping the leading families keeps
+/// the family such a list picks, and the rest of the value is dropped like `w:cs`/`w:eastAsia`
+/// drop an over-long name.
+fn bounded_font_list(v: &str) -> Option<String> {
+    if v.len() <= MAX_FONT_NAME {
+        return (!v.is_empty()).then(|| v.to_string());
+    }
+    let mut end = 0usize;
+    for part in v.split_inclusive(';') {
+        let next = end + part.len();
+        if next > MAX_FONT_NAME {
+            break;
+        }
+        end = next;
+    }
+    let kept = v.get(..end)?.trim_end_matches(';');
+    (!kept.is_empty()).then(|| kept.to_string())
+}
+
+/// Longest font name (or list of them) kept, bytes.
+const MAX_FONT_NAME: usize = 256;
+
+/// The font Word draws a complex-script theme slot in when the settings name no such language, or
+/// the theme has no font for it.
+const BIDI_THEME_FALLBACK_FONT: &str = "Times New Roman";
+
 /// A theme font set (`a:majorFont` or `a:minorFont`): its complex-script and East Asian
 /// typefaces and its per-script fonts (`a:font script="Arab" typeface="Times New Roman"`).
 #[derive(Default, Clone, Debug)]
@@ -61,37 +112,63 @@ impl ThemeFontSet {
     }
 }
 
-/// The ISO 15924 script a theme's per-script font list uses for a language tag.
-fn script_for_language(lang: &str) -> Option<&'static str> {
-    let lower = lang.trim().to_ascii_lowercase();
-    let primary = lower.split(['-', '_']).next().unwrap_or("");
-    Some(match primary {
-        "ar" | "fa" | "ur" | "ps" | "sd" | "ug" | "ku" | "prs" => "Arab",
+/// The script a language tag is written in, as a theme's `a:font script` names it (ISO 15924, and
+/// Office's own `Uigh` for Uyghur and `Viet` for Vietnamese): an explicit script subtag
+/// (`ku-Arab`), else the language's usual script. Languages not listed are taken as Latin.
+fn lang_script(tag: &str) -> &'static str {
+    const SCRIPTS: &[&str] = &[
+        "Arab", "Armn", "Beng", "Cans", "Cher", "Cyrl", "Deva", "Ethi", "Geor", "Grek", "Gujr", "Guru", "Hang", "Hans", "Hant", "Hebr", "Jpan",
+        "Khmr", "Knda", "Laoo", "Latn", "Mlym", "Mong", "Mymr", "Orya", "Sinh", "Syrc", "Taml", "Telu", "Tfng", "Thaa", "Thai", "Tibt", "Uigh",
+        "Viet", "Yiii",
+    ];
+    let mut parts = tag.trim().split(['-', '_']).filter(|p| !p.is_empty());
+    let lang = parts.next().unwrap_or_default().to_ascii_lowercase();
+    let rest: Vec<&str> = parts.take(8).collect();
+    if let Some(s) = rest.iter().find_map(|p| SCRIPTS.iter().find(|s| s.eq_ignore_ascii_case(p))) {
+        return s;
+    }
+    match lang.as_str() {
+        "ar" | "fa" | "ur" | "ps" | "sd" | "ckb" | "prs" => "Arab",
+        "ug" => "Uigh",
+        "vi" => "Viet",
         "he" | "yi" => "Hebr",
-        "th" => "Thai",
         "syr" => "Syrc",
         "dv" => "Thaa",
+        "th" => "Thai",
         "hi" | "mr" | "ne" | "sa" | "kok" => "Deva",
         "bn" | "as" => "Beng",
-        "gu" => "Gujr",
+        // Measured in Word: Punjabi takes the Arabic-script font in Pakistan, Gurmukhi elsewhere.
+        "pa" if rest.iter().any(|p| p.eq_ignore_ascii_case("pk")) => "Arab",
         "pa" => "Guru",
+        "gu" => "Gujr",
         "or" => "Orya",
         "ta" => "Taml",
         "te" => "Telu",
         "kn" => "Knda",
         "ml" => "Mlym",
         "si" => "Sinh",
-        "km" => "Khmr",
         "lo" => "Laoo",
+        "km" => "Khmr",
         "bo" => "Tibt",
-        "am" | "ti" => "Ethi",
         "my" => "Mymr",
+        "am" | "ti" => "Ethi",
+        "chr" => "Cher",
+        "iu" => "Cans",
+        "ii" => "Yiii",
+        "ka" => "Geor",
+        "hy" => "Armn",
+        "el" => "Grek",
         "ja" => "Jpan",
         "ko" => "Hang",
-        "zh" if lower.contains("hant") || lower.ends_with("-tw") || lower.ends_with("-hk") || lower.ends_with("-mo") => "Hant",
+        "zh" if rest.iter().any(|p| ["tw", "hk", "mo"].iter().any(|r| r.eq_ignore_ascii_case(p))) => "Hant",
         "zh" => "Hans",
-        _ => return None,
-    })
+        _ => "Latn",
+    }
+}
+
+/// [`lang_script`], `None` for Latin.
+fn script_for_language(lang: &str) -> Option<&'static str> {
+    Some(lang_script(lang)).filter(|s| *s != "Latn")
 }
 
 impl PropCtx {
@@ -102,7 +179,8 @@ impl PropCtx {
     /// The font a theme font name stands for (ECMA-376 §17.18.96 ST_Theme): `majorAscii` and
     /// `majorHAnsi` the theme's major Latin font, `majorBidi` its complex-script font and
     /// `majorEastAsia` its East Asian font (minor likewise). A complex-script or East Asian theme
-    /// font the theme doesn't give falls back to the Latin one, as before these were read.
+    /// font the theme doesn't give falls back: East Asian on the Latin one, complex-script on Times
+    /// New Roman, as Word does.
     fn theme_font(&self, t: &str) -> Option<String> {
         let major = t.starts_with("major");
         let latin = if major { &self.major_font } else { &self.minor_font };
@@ -113,6 +191,9 @@ impl PropCtx {
             "minorEastAsia" => &self.minor_ea,
             _ => latin,
         };
+        if script.is_empty() && t.ends_with("Bidi") {
+            return Some(BIDI_THEME_FALLBACK_FONT.to_string());
+        }
         let f = if script.is_empty() { latin } else { script };
         (!f.is_empty()).then(|| f.clone())
     }
@@ -121,15 +202,27 @@ impl PropCtx {
     /// `east_asia` (`w:themeFontLang`'s `w:bidi` and `w:eastAsia`, BCP 47).
     pub fn apply_theme_languages(&mut self, bidi: Option<&str>, east_asia: Option<&str>) {
         let [major, minor] = &self.theme_sets;
-        self.major_bidi = major.pick(&major.cs, bidi.and_then(script_for_language));
-        self.minor_bidi = minor.pick(&minor.cs, bidi.and_then(script_for_language));
+        // Measured in Word: with no bidi language the slot is Times New Roman whatever the theme
+        // says; else the theme's font for the language's script (its Latin font for a Latin one),
+        // else its `a:cs`.
+        let of = |set: &ThemeFontSet, latin: &str| {
+            let Some(lang) = bidi else { return String::new() };
+            let named = match script_for_language(lang) {
+                Some(s) => set.scripts.iter().find(|(k, _)| k == s).map(|(_, f)| f.clone()).unwrap_or_default(),
+                None => latin.to_string(),
+            };
+            if named.is_empty() { set.cs.clone() } else { named }
+        };
+        self.major_bidi = of(major, &self.major_font);
+        self.minor_bidi = of(minor, &self.minor_font);
         self.major_ea = major.pick(&major.ea, east_asia.and_then(script_for_language));
         self.minor_ea = minor.pick(&minor.ea, east_asia.and_then(script_for_language));
     }
 
     /// The theme colour `e` names in `attr` (`w:themeColor`, `w:themeFill`), through the colour
-    /// scheme mapping, with its `tint` and `shade` (hex bytes) applied to the HSL luminance as
-    /// Word does. When given it supersedes the fixed colour; `None` leaves the fixed one.
+    /// scheme mapping, with its `tint` or else its `shade` (hex bytes) applied to the HSL
+    /// luminance as Word does: given both, Word applies the tint alone (MS-OI29500 17.3.2.6 b,
+    /// 17.4.32 a). When given it supersedes the fixed colour; `None` leaves the fixed one.
     fn theme_color(&self, e: &El, attr: &str, tint: &str, shade: &str) -> Option<Rgb> {
         let logical = |i: usize| self.color_map.and_then(|m| m.get(i).copied()).unwrap_or(i);
         let slot = match e.attr(attr)? {
@@ -155,8 +248,7 @@ impl PropCtx {
         let byte = |a: &str| e.attr(a).and_then(|v| u8::from_str_radix(v.trim(), 16).ok()).map(|v| f64::from(v) / 255.0);
         if let Some(t) = byte(tint) {
             c = adjust_lum(c, |l| l * t + (1.0 - t));
-        }
-        if let Some(s) = byte(shade) {
+        } else if let Some(s) = byte(shade) {
             c = adjust_lum(c, |l| l * s);
         }
         Some(c)
@@ -164,6 +256,10 @@ impl PropCtx {
 
     /// `w:shd`: its fill colour (a theme fill first), or a solid pattern's colour.
     pub fn shd_fill(&self, e: &El) -> Option<Rgb> {
+        // `nil` counts as no shading, whatever fill it carries (MS-OI29500 17.18.78).
+        if e.attr("w:val") == Some("nil") {
+            return None;
+        }
         if let Some(c) = self.theme_color(e, "w:themeFill", "w:themeFillTint", "w:themeFillShade") {
             return Some(c);
         }
@@ -185,7 +281,7 @@ impl PropCtx {
                 "w:rFonts" => {
                     // A theme font supersedes the fixed font beside it (`w:asciiTheme` over
                     // `w:ascii`, `w:hAnsiTheme` over `w:hAnsi`).
-                    let named = |a: &str| k.attr(a).filter(|f| !f.is_empty()).map(str::to_string);
+                    let named = |a: &str| k.attr(a).and_then(bounded_font_list);
                     let themed = |a: &str| k.attr(a).and_then(|t| self.theme_font(t));
                     c.font =
                         themed("w:asciiTheme").or_else(|| named("w:ascii")).or_else(|| themed("w:hAnsiTheme")).or_else(|| named("w:hAnsi")).or_else(
@@ -201,8 +297,7 @@ impl PropCtx {
                                     Some("cs") => k.attr("w:cs"),
                                     _ => None,
                                 }
-                                .filter(|f| !f.is_empty())
-                                .map(str::to_string)
+                                .and_then(bounded_font_list)
                             },
                         );
                     // The complex-script font (Persian, Arabic, Hebrew text). A `w:cstheme` font is
@@ -255,7 +350,7 @@ impl PropCtx {
                     c.underline_color =
                         self.theme_color(k, "w:themeColor", "w:themeTint", "w:themeShade").or_else(|| k.attr("w:color").and_then(Rgb::parse));
                 }
-                "w:bdr" => c.border = Some(border(k)),
+                "w:bdr" => c.border = Some(self.border(k)),
                 "w:shd" => c.shading = self.shd_fill(k),
                 "w:fitText" => {
                     let id = k.attr("w:id").and_then(|v| v.trim().parse::<u32>().ok());
@@ -332,22 +427,26 @@ impl PropCtx {
                 }
                 "w:numPr" => {
                     let num = k.child_val("w:numId").and_then(u32_of);
-                    let level = k.child_val("w:ilvl").and_then(u32_of).unwrap_or(0).min(8) as u8;
-                    if let Some(num) = num {
-                        p.numbering = Some(NumRef { num, level });
+                    let level = k.child_val("w:ilvl").and_then(u32_of);
+                    let at = level.unwrap_or(0).min(8) as u8;
+                    match (num, level) {
+                        (Some(num), _) => p.numbering = Some(NumRef { num, level: at }),
+                        // A level and no list: the style's list, at that level.
+                        (None, Some(_)) => p.numbering = Some(NumRef { num: LEVEL_ONLY, level: at }),
+                        (None, None) => {}
                     }
                 }
-                "w:pBdr" => p.borders = Some(borders(k)),
+                "w:pBdr" => p.borders = Some(self.borders(k)),
                 "w:shd" => p.shading = self.shd_fill(k),
                 "w:tabs" => {
                     let tabs: Vec<TabStop> = k.children("w:tab").take(64).filter_map(tab_stop).collect();
                     p.tabs = Some(tabs);
                 }
                 "w:spacing" => {
-                    if let Some(v) = tw(k, "w:before") {
+                    if let Some(v) = tw_u16(k, "w:before") {
                         p.space_before = Some(v.max(0.0));
                     }
-                    if let Some(v) = tw(k, "w:after") {
+                    if let Some(v) = tw_u16(k, "w:after") {
                         p.space_after = Some(v.max(0.0));
                     }
                     // Hundredths of a line; 0 cancels an inherited value.
@@ -382,15 +481,15 @@ impl PropCtx {
                     }
                 }
                 "w:ind" => {
-                    if let Some(v) = tw(k, "w:left").or_else(|| tw(k, "w:start")) {
+                    if let Some(v) = tw_i16(k, "w:left").or_else(|| tw_i16(k, "w:start")) {
                         p.indent_left = Some(v);
                     }
-                    if let Some(v) = tw(k, "w:right").or_else(|| tw(k, "w:end")) {
+                    if let Some(v) = tw_i16(k, "w:right").or_else(|| tw_i16(k, "w:end")) {
                         p.indent_right = Some(v);
                     }
-                    if let Some(v) = tw(k, "w:hanging") {
+                    if let Some(v) = tw_i16(k, "w:hanging") {
                         p.indent_first = Some(-v);
-                    } else if let Some(v) = tw(k, "w:firstLine") {
+                    } else if let Some(v) = tw_i16(k, "w:firstLine") {
                         p.indent_first = Some(v);
                     }
                     // Character units (hundredths of a character), which win when non-zero.
@@ -408,6 +507,7 @@ impl PropCtx {
                     }
                 }
                 "w:jc" => p.align = k.attr("w:val").map(align),
+                "w:textDirection" => p.text_direction = k.attr("w:val").and_then(doc4me_doc::props::ParagraphTextDirection::from_ooxml),
                 "w:textAlignment" => p.text_alignment = k.attr("w:val").and_then(TextAlignment::from_ooxml),
                 "w:outlineLvl" => p.outline_level = k.attr("w:val").and_then(u32_of).map(|v| v.min(9) as u8),
                 "w:rPr" => mark = self.rpr(k),
@@ -466,29 +566,32 @@ fn shd_fill(e: &El) -> Option<Rgb> {
     None
 }
 
-pub fn border(e: &El) -> Border {
-    let style = BorderStyle::from_ooxml(e.attr("w:val").unwrap_or("single"));
-    let width = e.attr("w:sz").and_then(|v| measure(v, 8.0)).unwrap_or(0.5).clamp(0.0, 12.0);
-    let color = e.attr("w:color").and_then(Rgb::parse);
-    let space = e.attr("w:space").and_then(|v| measure(v, 1.0)).unwrap_or(0.0).clamp(0.0, 31.0);
-    Border { style, width, color, space }
-}
-
-/// `w:pBdr`, `w:tblBorders`, `w:tcBorders`, `w:pgBorders`.
-pub fn borders(e: &El) -> Borders {
-    let mut b = Borders::default();
-    for k in e.els() {
-        match k.local() {
-            "top" => b.top = Some(border(k)),
-            "left" | "start" => b.left = Some(border(k)),
-            "bottom" => b.bottom = Some(border(k)),
-            "right" | "end" => b.right = Some(border(k)),
-            "between" | "insideH" => b.between = Some(border(k)),
-            "insideV" => b.inside_v = Some(border(k)),
-            _ => {}
-        }
+impl PropCtx {
+    pub fn border(&self, e: &El) -> Border {
+        let style = BorderStyle::from_ooxml(e.attr("w:val").unwrap_or("single"));
+        let width = e.attr("w:sz").and_then(|v| measure(v, 8.0)).unwrap_or(0.5).clamp(0.0, 12.0);
+        // A theme colour supersedes the fixed one, as for text.
+        let color = self.theme_color(e, "w:themeColor", "w:themeTint", "w:themeShade").or_else(|| e.attr("w:color").and_then(Rgb::parse));
+        let space = e.attr("w:space").and_then(|v| measure(v, 1.0)).unwrap_or(0.0).clamp(0.0, 31.0);
+        Border { style, width, color, space }
     }
-    b
+
+    /// `w:pBdr`, `w:tblBorders`, `w:tcBorders`, `w:pgBorders`.
+    pub fn borders(&self, e: &El) -> Borders {
+        let mut b = Borders::default();
+        for k in e.els() {
+            match k.local() {
+                "top" => b.top = Some(self.border(k)),
+                "left" | "start" => b.left = Some(self.border(k)),
+                "bottom" => b.bottom = Some(self.border(k)),
+                "right" | "end" => b.right = Some(self.border(k)),
+                "between" | "insideH" => b.between = Some(self.border(k)),
+                "insideV" => b.inside_v = Some(self.border(k)),
+                _ => {}
+            }
+        }
+        b
+    }
 }
 
 /// Margins element (`w:tblCellMar`, `w:tcMar`) → [top, left, bottom, right].
@@ -536,7 +639,7 @@ impl PropCtx {
                         None
                     }
                 }
-                "w:tblBorders" => t.borders = Some(borders(k)),
+                "w:tblBorders" => t.borders = Some(self.borders(k)),
                 "w:shd" => t.shading = self.shd_fill(k),
                 "w:tblLayout" => t.fixed = k.attr("w:type") == Some("fixed"),
                 "w:bidiVisual" => t.bidi_visual = on_off(k),
@@ -646,12 +749,15 @@ pub fn tcpr(pc: &PropCtx, e: &El) -> (CellProps, bool) {
             "w:gridSpan" => c.span = k.attr("w:val").and_then(u32_of).unwrap_or(1).clamp(1, 63),
             "w:hMerge" => hcont = k.attr("w:val") != Some("restart"),
             "w:vMerge" => c.vmerge = if k.attr("w:val") == Some("restart") { VMerge::Restart } else { VMerge::Continue },
-            "w:tcBorders" => c.borders = Some(borders(k)),
+            "w:tcBorders" => c.borders = Some(pc.borders(k)),
             "w:shd" => c.shading = pc.shd_fill(k),
             "w:noWrap" => c.no_wrap = on_off(k),
             "w:hideMark" => c.hide_mark = on_off(k),
             "w:tcMar" => c.margins = Some(margins(k)),
-            "w:textDirection" => c.text_direction = TextDirection::from_ooxml(k.attr("w:val").unwrap_or("")),
+            "w:textDirection" => {
+                c.text_direction = TextDirection::from_ooxml(k.attr("w:val").unwrap_or(""));
+                c.text_direction_set = k.attr("w:val") == Some("lrTb");
+            }
             "w:vAlign" => {
                 c.valign = match k.attr("w:val") {
                     Some("center") => VAlign::Center,
@@ -674,7 +780,7 @@ pub struct HfRef {
 }
 
 /// `w:sectPr` (header/footer references are returned for the caller to resolve).
-pub fn sectpr(e: &El) -> (SectionProps, Vec<HfRef>) {
+pub fn sectpr(pc: &PropCtx, e: &El) -> (SectionProps, Vec<HfRef>) {
     let mut s = SectionProps::default();
     let mut refs = Vec::new();
     for k in e.els() {
@@ -760,7 +866,10 @@ pub fn sectpr(e: &El) -> (SectionProps, Vec<HfRef>) {
                 s.form_unprotected = !protected;
             }
             "w:bidi" => s.rtl = on_off(k),
-            "w:textDirection" => s.text_direction = doc4me_doc::props::TextDirection::from_ooxml(k.attr("w:val").unwrap_or("")),
+            "w:textDirection" => {
+                s.text_direction = doc4me_doc::props::TextDirection::from_ooxml(k.attr("w:val").unwrap_or(""));
+                s.text_direction_set = k.attr("w:val") == Some("lrTb");
+            }
             "w:pgNumType" => {
                 s.page_num_type_present = true;
                 s.page_num_start = k.attr("w:start").and_then(u32_of);
@@ -771,10 +880,10 @@ pub fn sectpr(e: &El) -> (SectionProps, Vec<HfRef>) {
                 s.chapter_sep = k.attr("w:chapSep").and_then(ChapterSep::from_ooxml);
             }
             "w:lnNumType" => {
-                let mut l = LineNumbering::default();
-                if let Some(v) = k.attr("w:countBy").and_then(u32_of) {
-                    l.count_by = v.clamp(1, 100);
-                }
+                // Word leaves line numbering off unless `w:countBy` gives an interval above 0,
+                // whatever `w:start`, `w:distance` and `w:restart` say.
+                let Some(count_by) = k.attr("w:countBy").and_then(u32_of).filter(|v| *v > 0) else { continue };
+                let mut l = LineNumbering { count_by: count_by.min(100), ..LineNumbering::default() };
                 if let Some(v) = k.attr("w:start").and_then(int) {
                     l.start = (v.clamp(0, 32_767) + 1) as u32;
                 }
@@ -796,7 +905,7 @@ pub fn sectpr(e: &El) -> (SectionProps, Vec<HfRef>) {
             }
             "w:noEndnote" => s.no_endnote = Some(on_off(k)),
             "w15:footnoteColumns" => s.footnote_columns = k.attr("w:val").and_then(u32_of).filter(|v| (1..=45).contains(v)),
-            "w:pgBorders" => s.page_borders = Some(borders(k)),
+            "w:pgBorders" => s.page_borders = Some(pc.borders(k)),
             "w:docGrid" => {
                 let mut g = DocGrid::default();
                 if let Some(t) = k.attr("w:type").and_then(DocGridType::from_ooxml) {
@@ -846,6 +955,10 @@ fn frame(e: &El) -> doc4me_doc::props::FrameProps {
         _ => HeightRule::Auto,
     };
     let y_align = e.attr("w:yAlign");
+    // A frame of no width and no height cancels the one a style gives, as Word reads it.
+    if pt("w:w") == Some(0.0) && pt("w:h") == Some(0.0) {
+        return FrameProps { w: Some(0.0), h: Some(0.0), off: true, ..FrameProps::default() };
+    }
     FrameProps {
         w: size("w:w"),
         h,

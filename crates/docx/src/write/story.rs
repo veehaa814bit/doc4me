@@ -20,16 +20,6 @@ fn is_thai(c: char) -> bool {
     ('\u{0E00}'..='\u{0E7F}').contains(&c)
 }
 
-/// The script marking a run's text gets when it has none of its own.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Script {
-    Plain,
-    /// `w:cs`, for Thai.
-    Thai,
-    /// `w:rtl`, for Arabic, Hebrew and the other right-to-left scripts.
-    Rtl,
-}
-
 /// Marks `flags` for the characters `of` picks and for the white space between two of them.
 fn script_runs(chars: &[(usize, char)], of: impl Fn(char) -> bool) -> Vec<bool> {
     let mut flags: Vec<bool> = chars.iter().map(|&(_, c)| of(c)).collect();
@@ -264,20 +254,26 @@ impl Writer<'_> {
         // Taken first: a text box in this paragraph writes paragraphs of its own.
         let inline = std::mem::take(&mut self.inline_controls);
         // Split into pieces with their props.
-        let mut pieces: Vec<(Piece, &CharProps, Script)> = Vec::new();
+        let mut pieces: Vec<(Piece, &CharProps, bool)> = Vec::new();
         let mut k = 0usize;
-        for (range, props) in p.run_ranges() {
+        // Runs of mixed direction are split so Word orders them as Doc4Me does. A file read with
+        // right-to-left text it doesn't mark keeps its own choice.
+        let styles = &self.doc.styles;
+        let spans = if self.doc.unmarked_rtl_from_file {
+            p.run_ranges().map(|(r, c)| (r, std::borrow::Cow::Borrowed(c))).collect()
+        } else {
+            let rtl_para = styles.resolve_para(&p.props).bidi;
+            let para_lang = super::bidi::para_inherits_lang_bidi(styles, p.props.style.as_deref());
+            super::bidi::direction_spans(&p.text, rtl_para, p.run_ranges(), |c| para_lang || super::bidi::char_style_has_lang_bidi(styles, c))
+        };
+        for (range, props) in &spans {
+            let (range, props): (_, &CharProps) = (range.clone(), props);
             let base = range.start;
             let Some(text) = p.text.get(range) else { continue };
             let mut buf = String::new();
-            let mut buf_cs = Script::Plain;
+            let mut buf_cs = false;
             let chars: Vec<(usize, char)> = text.char_indices().collect();
             let thai = script_runs(&chars, is_thai);
-            let rtl = if props.rtl.is_none() && !self.doc.unmarked_rtl_from_file {
-                script_runs(&chars, doc4me_doc::bidi::is_rtl_script)
-            } else {
-                Vec::new()
-            };
             for (char_i, &(ci, c)) in chars.iter().enumerate() {
                 let special = match c {
                     '\t' => Some(Piece::Tab),
@@ -301,24 +297,16 @@ impl Writer<'_> {
                         if !buf.is_empty() {
                             pieces.push((Piece::Text(std::mem::take(&mut buf)), props, buf_cs));
                         }
-                        buf_cs = Script::Plain;
-                        pieces.push((sp, props, Script::Plain));
+                        buf_cs = false;
+                        pieces.push((sp, props, false));
                     }
                     None => {
                         // Word needs Thai runs marked with its complex-script properties to
                         // break lines within words. In new documents mark Thai explicitly; files
                         // we read keep their own choice of run properties. Attach a space to the
                         // complex run only when it sits between Thai characters.
-                        let at = |v: &[bool]| v.get(char_i).copied().unwrap_or(false);
-                        // Typed right-to-left text has no direction of its own in the model: its
-                        // letters give it, as on screen.
-                        let complex = if at(&rtl) {
-                            Script::Rtl
-                        } else if !self.doc.complex_script_from_file && props.cs.is_none() && at(&thai) {
-                            Script::Thai
-                        } else {
-                            Script::Plain
-                        };
+                        let complex =
+                            !self.doc.complex_script_from_file && props.cs.is_none() && props.rtl.is_none() && thai.get(char_i) == Some(&true);
                         if !buf.is_empty() && complex != buf_cs {
                             pieces.push((Piece::Text(std::mem::take(&mut buf)), props, buf_cs));
                         }
@@ -337,10 +325,8 @@ impl Writer<'_> {
         while i < pieces.len() {
             let Some((piece, original_props, complex_script)) = pieces.get(i) else { break };
             let mut props = (*original_props).clone();
-            match complex_script {
-                Script::Thai if props.cs.is_none() => props.cs = Some(true),
-                Script::Rtl if props.rtl.is_none() => props.rtl = Some(true),
-                _ => {}
+            if *complex_script {
+                props.cs.get_or_insert(true);
             }
             // Content control boundaries: written inline when the plan says so (else they are
             // written around the paragraph, or were left without a partner). A hyperlink never
@@ -511,6 +497,14 @@ impl Writer<'_> {
     }
 
     fn object(&mut self, w: &mut W, o: &InlineObject, props: &CharProps, rels: &mut PartRels, depth: usize) {
+        // Word keeps a picture's or shape's web or file address on the drawing itself; a link to a
+        // place in the document is only the `w:hyperlink` around the run.
+        self.drawing_link = match o {
+            InlineObject::Image { ole: None, .. } | InlineObject::Shape { .. } | InlineObject::Group { .. } | InlineObject::Graphic { .. } => {
+                props.link.as_deref().filter(|l| !l.is_empty() && !l.starts_with('#')).map(|l| rels.add(rt::HYPERLINK, l, true))
+            }
+            _ => None,
+        };
         match o {
             // Written by `para_content` (inline) or `blocks` (around paragraphs).
             InlineObject::ControlStart { .. } | InlineObject::ControlEnd => {}
@@ -563,10 +557,12 @@ impl Writer<'_> {
             }
             InlineObject::Equation { linear, display, math } => {
                 // Automatic equation numbers become text: Word numbers nothing by itself.
+                self.rev_open(w, props);
                 match super::math::resolve_numbers(math, *display, &mut self.eq_number) {
                     Some(m) => super::math::write_equation(w, linear, *display, &m),
                     None => super::math::write_equation(w, linear, *display, math),
                 }
+                self.rev_close(w, props);
             }
             InlineObject::Field { instr, result, locked, dirty, form, .. } => self.field(w, instr, result, (*locked, *dirty), form.as_deref(), props),
             InlineObject::FieldStart { instr, locked, dirty } => {
@@ -626,35 +622,7 @@ impl Writer<'_> {
             // charts and SmartArt with a model (made or edited in Doc4Me): their parts are
             // written from it.
             InlineObject::Graphic { w: gw, h: gh, alt, float, graphic } => {
-                let inner = match (graphic.chart.as_deref(), graphic.smart_art.as_deref(), graphic.source.as_deref()) {
-                    // A chart Doc4Me can edit: a chart part written from its model.
-                    (Some(spec), _, _) => self.chart_graphic(spec, rels),
-                    (None, Some(spec), _) => self.smart_art_graphic(spec, *gw, *gh, rels),
-                    (None, None, Some(src)) => {
-                        let Some(inner) = self.embedded_xml(src, rels, None) else { return };
-                        inner
-                    }
-                    (None, None, None) => return,
-                };
-                if inner.is_empty() {
-                    return;
-                }
-                self.rev_open(w, props);
-                w.open("w:r", &[]);
-                self.rpr(w, props);
-                w.open("w:drawing", &[]);
-                let docpr = self.next_docpr();
-                let name = match graphic.kind {
-                    doc4me_doc::graphic::GraphicKind::Chart => format!("Chart {docpr}"),
-                    doc4me_doc::graphic::GraphicKind::Diagram => format!("Diagram {docpr}"),
-                };
-                self.drawing_open(w, float, *gw, *gh, &docpr, &name, alt);
-                frame_locks(w, float.locked);
-                w.raw(&inner);
-                drawing_close(w, float);
-                w.close("w:drawing");
-                w.close("w:r");
-                self.rev_close(w, props);
+                self.write_graphic(w, graphic, (*gw, *gh), alt, float, props, rels);
             }
             InlineObject::Image { media, w: iw, h: ih, alt, float, ole, .. } => {
                 // An OLE object read from a file: the object itself, at its current size.
@@ -688,10 +656,20 @@ impl Writer<'_> {
                 w.close("w:r");
                 self.rev_close(w, props);
             }
-            InlineObject::Shape { kind, w: sw, h: sh, float, effects, freeform, extra, .. } => {
+            InlineObject::Shape { kind, w: sw, h: sh, float, effects, freeform, extra, story, .. } => {
                 self.rev_open(w, props);
                 w.open("w:r", &[]);
                 self.rpr(w, props);
+                // A Word 2010 shape (`wps`) with a VML form goes in `mc:AlternateContent`: a reader
+                // that doesn't know `wps` takes the VML fallback instead of refusing the file. A
+                // shape without one stays bare, and so does every box of a linked chain: VML has
+                // no chain here, so an unlinked fallback would lose the text that overflows.
+                let linked = story.is_some_and(|id| self.txbx_links.contains_key(&id));
+                let fallback = freeform.is_none() && vml_tag(*kind).is_some() && !linked;
+                if fallback {
+                    w.open("mc:AlternateContent", &[]);
+                    w.open("mc:Choice", &[("Requires", "wps")]);
+                }
                 w.open("w:drawing", &[]);
                 let docpr = self.shape_docpr(extra.id);
                 // Ink is told apart by its name (and its pen), which reading looks for.
@@ -712,11 +690,20 @@ impl Writer<'_> {
                 frame_locks(w, float.locked);
                 w.open("a:graphic", &[]);
                 w.open("a:graphicData", &[("uri", "http://schemas.microsoft.com/office/word/2010/wordprocessingShape")]);
-                self.wsp(w, o, None, (0.0, 0.0), rels, depth);
+                let content = self.wsp(w, o, None, (0.0, 0.0), rels, depth);
                 w.close("a:graphicData");
                 w.close("a:graphic");
                 drawing_close(w, float);
                 w.close("w:drawing");
+                if fallback {
+                    w.close("mc:Choice");
+                    // The same text again: the fallback is a copy of the choice, not more of the story.
+                    let content = content.and_then(|r| w.s.get(r)).map(str::to_owned);
+                    w.open("mc:Fallback", &[]);
+                    self.vml_shape(w, o, float, float.z_order, content.as_deref());
+                    w.close("mc:Fallback");
+                    w.close("mc:AlternateContent");
+                }
                 w.close("w:r");
                 self.rev_close(w, props);
             }
@@ -776,7 +763,16 @@ impl Writer<'_> {
                         }
                         InlineObject::Shape { extra, .. } => {
                             let id = self.shape_docpr(extra.id);
-                            self.wsp(w, &c.obj, Some(&id), at, rels, depth);
+                            let _ = self.wsp(w, &c.obj, Some(&id), at, rels, depth);
+                        }
+                        // Native ink kept from the file, with its fallback, at the member's place.
+                        InlineObject::Graphic { w: iw, h: ih, float, graphic, .. } if graphic.kind == doc4me_doc::graphic::GraphicKind::Ink => {
+                            if let Some(src) = graphic.source.as_deref()
+                                && let Some(mut root) = self.embedded_tree(src, rels, None)
+                            {
+                                Self::place_member(&mut root, [c.x, c.y, *iw, *ih], float, 0);
+                                w.raw(&root.to_xml());
+                            }
                         }
                         _ => {}
                     }
@@ -982,7 +978,7 @@ impl Writer<'_> {
         self.used_media.insert(media.clone());
         w.open("pic:pic", &[]);
         w.open("pic:nvPicPr", &[]);
-        nv_props(w, "pic:cNvPr", "0", file, alt, &float.alt);
+        nv_props(w, "pic:cNvPr", "0", file, alt, &float.alt, None);
         w.open("pic:cNvPicPr", &[]);
         if float.locked {
             w.empty("a:picLocks", &[("noChangeAspect", "1"), ("noChangeArrowheads", "1"), ("noMove", "1"), ("noResize", "1"), ("noCrop", "1")]);
@@ -1022,15 +1018,241 @@ impl Writer<'_> {
         w.close("pic:pic");
     }
 
+    /// A chart, diagram or ink: its frame from the object's size and position, the graphic inside
+    /// as read or written from its model.
+    #[allow(clippy::too_many_arguments)]
+    fn write_graphic(
+        &mut self,
+        w: &mut W,
+        graphic: &doc4me_doc::graphic::Graphic,
+        (gw, gh): (f32, f32),
+        alt: &str,
+        float: &Float,
+        props: &CharProps,
+        rels: &mut PartRels,
+    ) {
+        use doc4me_doc::graphic::GraphicKind;
+        let ink = graphic.kind == GraphicKind::Ink;
+        let root = match (graphic.chart.as_deref(), graphic.smart_art.as_deref(), graphic.source.as_deref()) {
+            // A chart Doc4Me can edit: a chart part written from its model.
+            (Some(spec), _, _) => crate::xml::parse(self.chart_graphic(spec, rels).as_bytes()).ok(),
+            (None, Some(spec), _) => crate::xml::parse(self.smart_art_graphic(spec, gw, gh, rels).as_bytes()).ok(),
+            // Ink in a group member's form (no drawing of its own) can't stand alone: left out
+            // before its parts are queued, so no orphan part or relationship is written.
+            (None, None, Some(src)) if ink && !standalone_ink(src) => {
+                log::warn!("docx: group-member ink outside its group can't be written; it is left out");
+                None
+            }
+            (None, None, Some(src)) => self.embedded_tree(src, rels, ink.then_some((gw, gh, float, alt))),
+            (None, None, None) => None,
+        };
+        let Some(mut root) = root else { return };
+        let direct_ink = ink && root.name == "w:contentPart";
+        if ink && !direct_ink {
+            Self::ink_transform(&mut root, (graphic.w, graphic.h), (gw, gh), float, 0);
+        }
+        // Native ink, or an Office 2016 chart (`cx:chart`) with its fallback picture.
+        let alternate = (root.name == "mc:AlternateContent").then_some(&root);
+        let fallback = alternate.and_then(|e| e.child("mc:Fallback"));
+        let choice = alternate.and_then(|e| e.child("mc:Choice"));
+        let native = choice.and_then(|e| e.find("a:graphic"));
+        if alternate.is_some() && native.is_none() {
+            return;
+        }
+        // A chart's picture gets the chart's current frame too; ink's VML preview is resized in place.
+        let picture = if ink { None } else { fallback.and_then(|e| e.find("a:graphic")) };
+        self.rev_open(w, props);
+        w.open("w:r", &[]);
+        self.rpr(w, props);
+        if direct_ink {
+            w.raw(&root.to_xml());
+        } else {
+            if fallback.is_some() {
+                let requires = if ink { "wpi" } else { choice.and_then(|c| c.attr("Requires")).unwrap_or_default() };
+                w.open("mc:AlternateContent", &[]);
+                w.open("mc:Choice", &[("Requires", requires)]);
+            }
+            // Both branches are one object: the same id.
+            let docpr = self.next_docpr();
+            let name = match graphic.kind {
+                GraphicKind::Chart => format!("Chart {docpr}"),
+                GraphicKind::Diagram => format!("Diagram {docpr}"),
+                GraphicKind::Ink => format!("Ink {docpr}"),
+            };
+            // The object's own link stands on both branches.
+            let link = self.drawing_link.clone();
+            self.frame_graphic(w, (float, gw, gh), (&docpr, &name, alt), native.unwrap_or(&root));
+            if let Some(fallback) = fallback {
+                w.close("mc:Choice");
+                match picture {
+                    Some(picture) => {
+                        w.open("mc:Fallback", &[]);
+                        self.drawing_link = link;
+                        self.frame_graphic(w, (float, gw, gh), (&docpr, &name, alt), picture);
+                        w.close("mc:Fallback");
+                    }
+                    None => w.raw(&fallback.to_xml()),
+                }
+                w.close("mc:AlternateContent");
+            }
+        }
+        w.close("w:r");
+        self.rev_close(w, props);
+    }
+
+    /// A `w:drawing` around `graphic` (an `a:graphic`), placed as `float` says.
+    fn frame_graphic(&mut self, w: &mut W, (float, gw, gh): (&Float, f32, f32), (docpr, name, alt): (&str, &str, &str), graphic: &crate::xml::El) {
+        w.open("w:drawing", &[]);
+        self.drawing_open(w, float, gw, gh, docpr, name, alt);
+        frame_locks(w, float.locked);
+        w.raw(&graphic.to_xml());
+        drawing_close(w, float);
+        w.close("w:drawing");
+    }
+
+    /// A shape as VML (`w:pict`), for readers older than Word 2010 shapes: its frame, place,
+    /// wrapping, fill, outline and text box. Only for a kind [`vml_tag`] names.
+    fn vml_shape(&self, w: &mut W, o: &InlineObject, float: &Float, z: u32, content: Option<&str>) {
+        let InlineObject::Shape { kind, w: sw, h: sh, fill, stroke, stroke_width, story, extra, .. } = o else { return };
+        let Some(tag) = vml_tag(*kind) else { return };
+        let pt = |v: f32| format!("{:.2}pt", doc4me_geom::finite(v));
+        let mut style = Vec::new();
+        if float.wrap != Wrap::Inline {
+            style.push("position:absolute".to_string());
+            style.push(format!("margin-left:{}", pt(float.x)));
+            style.push(format!("margin-top:{}", pt(float.y)));
+        }
+        style.push(format!("width:{}", pt(sw.max(0.0))));
+        style.push(format!("height:{}", pt(sh.max(0.0))));
+        let spin = float.spin();
+        if spin.deg != 0.0 {
+            style.push(format!("rotation:{}", spin.deg));
+        }
+        match (spin.flip_h, spin.flip_v) {
+            (true, true) => style.push("flip:x y".into()),
+            (true, false) => style.push("flip:x".into()),
+            (false, true) => style.push("flip:y".into()),
+            (false, false) => {}
+        }
+        if float.wrap != Wrap::Inline {
+            // The stacking order the choice was given, as a signed 32-bit `z-index`. Behind the text
+            // is negative, shifted down rather than negated, so a higher `z` still stacks higher.
+            let z = i64::from(z.min(i32::MAX as u32));
+            let z = if float.wrap == Wrap::BehindText { z - (i64::from(i32::MAX) + 1) } else { z };
+            style.push(format!("z-index:{z}"));
+            // The same clearances from the text as the choice's `distL`/`distR`/`distT`/`distB`.
+            let d = pt(float.dist.clamp(0.0, 1584.0));
+            style.push(format!("mso-wrap-distance-left:{d}"));
+            style.push(format!("mso-wrap-distance-right:{d}"));
+            style.push(format!("mso-wrap-distance-top:{}", pt(float.dist_top.clamp(0.0, 1584.0))));
+            style.push(format!("mso-wrap-distance-bottom:{}", pt(float.dist_bottom.clamp(0.0, 1584.0))));
+            if let Some(a) = float.h_align {
+                style.push(format!("mso-position-horizontal:{}", a.ooxml(true)));
+            }
+            style.push(format!("mso-position-horizontal-relative:{}", vml_rel(float.h_rel, true)));
+            if let Some(a) = float.v_align {
+                style.push(format!("mso-position-vertical:{}", a.ooxml(false)));
+            }
+            style.push(format!("mso-position-vertical-relative:{}", vml_rel(float.v_rel, false)));
+        }
+        let body = (*story).and_then(|id| self.doc.parts.get(&id)).map(|p| p.body).unwrap_or_default();
+        style.push(
+            match body.anchor {
+                doc4me_doc::props::VAlign::Top | doc4me_doc::props::VAlign::Justify => "v-text-anchor:top",
+                doc4me_doc::props::VAlign::Center => "v-text-anchor:middle",
+                doc4me_doc::props::VAlign::Bottom => "v-text-anchor:bottom",
+            }
+            .into(),
+        );
+        let style = style.join(";");
+        let mut attrs: Vec<(&str, String)> = vec![("style", style)];
+        if *kind == ShapeKind::RoundedRectangle {
+            // The same fraction of the shorter side: VML's in 1/65536ths, DrawingML's in 1/100000ths.
+            let c = match extra.corner {
+                Some(c) => c.min(doc4me_doc::connector::MAX_CORNER) as f32 / 100_000.0,
+                None => doc4me_doc::connector::DEFAULT_CORNER,
+            };
+            attrs.push(("arcsize", format!("{}f", (c * 65_536.0).round() as u32)));
+        }
+        if float.wrap != Wrap::Inline {
+            attrs.push(("o:allowincell", "t".into()));
+        }
+        match fill {
+            Some(c) => attrs.push(("fillcolor", format!("#{}", c.hex()))),
+            None => attrs.push(("filled", "f".into())),
+        }
+        let opacity = (fill.is_some() && extra.fill_transparency > 0.0)
+            .then(|| format!("{:.4}", (1.0 - doc4me_geom::finite(extra.fill_transparency) / 100.0).clamp(0.0, 1.0)));
+        match stroke {
+            Some(c) => {
+                attrs.push(("strokecolor", format!("#{}", c.hex())));
+                attrs.push(("strokeweight", pt(stroke_width.clamp(0.0, 100.0))));
+            }
+            None => attrs.push(("stroked", "f".into())),
+        }
+        let attrs: Vec<(&str, &str)> = attrs.iter().map(|(k, v)| (*k, v.as_str())).collect();
+        w.open("w:pict", &[]);
+        w.open(tag, &attrs);
+        if let Some(opacity) = &opacity {
+            w.empty("v:fill", &[("opacity", opacity)]);
+        }
+        if let Some(content) = content {
+            let inset = body.insets.map(|i| i.map(|v| pt(v.min(doc4me_doc::MAX_BOX_INSET) as f32 / 12_700.0)).join(","));
+            let mut tb: Vec<(&str, &str)> = Vec::new();
+            if let Some(inset) = &inset {
+                tb.push(("inset", inset));
+            }
+            // Text direction as the VML reader takes it.
+            let mut tb_style = match body.vert {
+                doc4me_doc::props::TextVert::Vert => vec!["layout-flow:vertical"],
+                doc4me_doc::props::TextVert::Vert270 => vec!["layout-flow:vertical", "mso-layout-flow-alt:bottom-to-top"],
+                doc4me_doc::props::TextVert::Horz | doc4me_doc::props::TextVert::Stacked => Vec::new(),
+            };
+            if body.auto_fit {
+                tb_style.push("mso-fit-shape-to-text:t");
+            }
+            let tb_style = tb_style.join(";");
+            if !tb_style.is_empty() {
+                tb.push(("style", &tb_style));
+            }
+            w.open("v:textbox", &tb);
+            w.raw(content);
+            w.close("v:textbox");
+        }
+        let wrap = match float.wrap {
+            Wrap::Square => Some("square"),
+            Wrap::Tight => Some("tight"),
+            Wrap::Through => Some("through"),
+            Wrap::TopAndBottom => Some("topAndBottom"),
+            Wrap::Inline | Wrap::BehindText | Wrap::InFrontOfText => None,
+        };
+        if let Some(wrap) = wrap {
+            let side = float.wrap_text.ooxml();
+            let attrs: &[(&str, &str)] = if float.wrap_text.is_both() { &[("type", wrap)] } else { &[("type", wrap), ("side", side)] };
+            w.empty("w10:wrap", attrs);
+        }
+        w.close(tag);
+        w.close("w:pict");
+    }
+
     /// A shape's or text box's `wps:wsp`, at `off` in its group (or 0, 0). In a group it carries
-    /// its own `wps:cNvPr` with drawing id `id`.
-    fn wsp(&mut self, w: &mut W, o: &InlineObject, id: Option<&str>, off: (f32, f32), rels: &mut PartRels, depth: usize) {
-        let InlineObject::Shape { kind, w: sw, h: sh, fill, stroke, stroke_width, story, effects, float, freeform, extra } = o else { return };
+    /// its own `wps:cNvPr` with drawing id `id`. Returns where in `w` its `w:txbxContent` was
+    /// written, for a VML fallback to repeat.
+    fn wsp(
+        &mut self,
+        w: &mut W,
+        o: &InlineObject,
+        id: Option<&str>,
+        off: (f32, f32),
+        rels: &mut PartRels,
+        depth: usize,
+    ) -> Option<std::ops::Range<usize>> {
+        let InlineObject::Shape { kind, w: sw, h: sh, fill, stroke, stroke_width, story, effects, float, freeform, extra } = o else { return None };
         let geom = freeform.as_deref().filter(|_| *kind == ShapeKind::Freeform);
         w.open("wps:wsp", &[]);
         if let Some(id) = id {
             let name = shape_name(*kind, freeform.as_deref(), id);
-            nv_props(w, "wps:cNvPr", id, &name, &float.alt.text, &float.alt);
+            nv_props(w, "wps:cNvPr", id, &name, &float.alt.text, &float.alt, None);
         }
         if kind.is_connector() {
             // A connector's glued ends (ECMA-376 §20.1.2.2.8 `cNvCxnSpPr`).
@@ -1145,7 +1367,8 @@ impl Writer<'_> {
                 w.close("a:ln");
             }
             None => {
-                w.open("a:ln", &[]);
+                let ln: &[(&str, &str)] = if extra.cap.is_flat() { &[] } else { &[("cap", extra.cap.ooxml())] };
+                w.open("a:ln", ln);
                 w.empty("a:noFill", &[]);
                 w.close("a:ln");
             }
@@ -1157,6 +1380,7 @@ impl Writer<'_> {
         // its place in it instead.
         let part = (*story).and_then(|id| self.doc.parts.get(&id).filter(|p| p.kind == doc4me_doc::PartKind::TextBox).map(|p| (id, p)));
         let link = part.and_then(|(id, _)| self.txbx_links.get(&id).copied());
+        let mut content = None;
         if let Some((n, seq)) = link.filter(|(_, seq)| *seq > 0) {
             w.empty("wps:linkedTxbx", &[("id", &n.to_string()), ("seq", &seq.to_string())]);
         } else if let Some((id, part)) = part
@@ -1166,6 +1390,7 @@ impl Writer<'_> {
                 Some((n, _)) => w.open("wps:txbx", &[("id", &n.to_string())]),
                 None => w.open("wps:txbx", &[]),
             }
+            let start = w.s.len();
             w.open("w:txbxContent", &[]);
             if self.written_boxes.insert(id) {
                 let blocks = part.blocks.clone();
@@ -1174,6 +1399,7 @@ impl Writer<'_> {
                 w.empty("w:p", &[]);
             }
             w.close("w:txbxContent");
+            content = Some(start..w.s.len());
             w.close("wps:txbx");
             self.boxes.leave();
         }
@@ -1207,6 +1433,7 @@ impl Writer<'_> {
             w.empty("wps:bodyPr", &attrs);
         }
         w.close("wps:wsp");
+        content
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1286,7 +1513,8 @@ impl Writer<'_> {
             Wrap::TopAndBottom => w.empty("wp:wrapTopAndBottom", &[]),
             Wrap::BehindText | Wrap::InFrontOfText => w.empty("wp:wrapNone", &[]),
         }
-        nv_props(w, "wp:docPr", docpr, name, alt, &float.alt);
+        let link = self.drawing_link.take();
+        nv_props(w, "wp:docPr", docpr, name, alt, &float.alt, link.as_deref());
     }
 
     fn table(&mut self, w: &mut W, t: &Table, rels: &mut PartRels, depth: usize) {
@@ -1505,7 +1733,7 @@ fn sectpr_body(w: &mut W, s: &SectionProps, fold: bool) {
         if s.title_page {
             w.empty("w:titlePg", &[]);
         }
-        if s.text_direction.is_turned() {
+        if s.text_direction.is_turned() || s.text_direction_set {
             w.val("w:textDirection", s.text_direction.ooxml());
         }
         if s.rtl {
@@ -1708,14 +1936,18 @@ fn is_toc(instr: &str) -> bool {
     instr.split_whitespace().next().is_some_and(|k| k.eq_ignore_ascii_case("TOC"))
 }
 
+/// The body blocks the writer would put in a table of contents' content control.
+pub(crate) fn written_toc_span(bl: &Blocks) -> Option<(usize, usize)> {
+    toc_span(bl).filter(|(start, _)| !super::sdt::plan(bl).covers(*start))
+}
+
 /// The engine's TOC: a paragraph holding an empty `TOC` field, then its TOC-styled entries.
 /// Returns (heading, last entry) so the field can be written spanning the entries, as Word does.
+/// The heading may end a section: entries in columns follow a continuous break.
 fn toc_span(bl: &Blocks) -> Option<(usize, usize)> {
     let start = bl.iter().position(|b| {
-        b.as_para().is_some_and(|p| {
-            p.section.is_none()
-                && p.objects.iter().any(|o| matches!(o, InlineObject::Field { instr, result, .. } if is_toc(instr) && result.is_empty()))
-        })
+        b.as_para()
+            .is_some_and(|p| p.objects.iter().any(|o| matches!(o, InlineObject::Field { instr, result, .. } if is_toc(instr) && result.is_empty())))
     })?;
     let entries = bl[start + 1..]
         .iter()
@@ -1794,7 +2026,7 @@ fn frame_locks(w: &mut W, locked: bool) {
     }
 }
 
-pub(super) fn nv_props(w: &mut W, tag: &str, id: &str, name: &str, descr: &str, alt: &AltText) {
+pub(super) fn nv_props(w: &mut W, tag: &str, id: &str, name: &str, descr: &str, alt: &AltText, link: Option<&str>) {
     let mut attrs = vec![("id", id), ("name", name)];
     if descr != alt.title || descr.is_empty() {
         attrs.push(("descr", descr));
@@ -1802,16 +2034,21 @@ pub(super) fn nv_props(w: &mut W, tag: &str, id: &str, name: &str, descr: &str, 
     if !alt.title.is_empty() {
         attrs.push(("title", alt.title.as_str()));
     }
-    if !alt.decorative {
+    if !alt.decorative && link.is_none() {
         w.empty(tag, &attrs);
         return;
     }
     w.open(tag, &attrs);
-    w.open("a:extLst", &[]);
-    w.open("a:ext", &[("uri", crate::xml::DECORATIVE_EXT)]);
-    w.empty("adec:decorative", &[("xmlns:adec", crate::xml::DECORATIVE_NS), ("val", "1")]);
-    w.close("a:ext");
-    w.close("a:extLst");
+    if let Some(rid) = link {
+        w.empty("a:hlinkClick", &[("xmlns:a", "http://schemas.openxmlformats.org/drawingml/2006/main"), ("r:id", rid)]);
+    }
+    if alt.decorative {
+        w.open("a:extLst", &[]);
+        w.open("a:ext", &[("uri", crate::xml::DECORATIVE_EXT)]);
+        w.empty("adec:decorative", &[("xmlns:adec", crate::xml::DECORATIVE_NS), ("val", "1")]);
+        w.close("a:ext");
+        w.close("a:extLst");
+    }
     w.close(tag);
 }
 
@@ -1895,4 +2132,45 @@ fn gradient_fill(w: &mut W, g: &doc4me_doc::fill::Gradient) {
         rect(w, "a:tileRect", t);
     }
     w.close("a:gradFill");
+}
+
+/// Is kept ink `src` in a form the drawing-level writer writes: its `a:graphic`, a direct run-level
+/// `w:contentPart`, or an `mc:AlternateContent` whose choice holds a drawing (not a group member's
+/// bare `w14:contentPart`, nor one in `mc:AlternateContent` with a `pic:pic` fallback)?
+fn standalone_ink(src: &doc4me_doc::graphic::Embedded) -> bool {
+    match crate::xml::parse(src.xml.as_bytes()) {
+        Ok(root) => match root.name.as_str() {
+            "a:graphic" | "w:contentPart" => true,
+            "mc:AlternateContent" => root.child("mc:Choice").and_then(|c| c.child("w:drawing")).is_some_and(|d| d.find("a:graphic").is_some()),
+            _ => false,
+        },
+        Err(_) => false,
+    }
+}
+
+/// The VML element that draws a shape kind, for the kinds VML has one for.
+fn vml_tag(kind: ShapeKind) -> Option<&'static str> {
+    match kind {
+        ShapeKind::Rectangle | ShapeKind::TextBox => Some("v:rect"),
+        ShapeKind::RoundedRectangle => Some("v:roundrect"),
+        ShapeKind::Ellipse => Some("v:oval"),
+        _ => None,
+    }
+}
+
+/// A floating object's anchor as VML names it (`mso-position-horizontal-relative`, `-vertical-`).
+fn vml_rel(a: Anchor, horiz: bool) -> &'static str {
+    match (a, horiz) {
+        (Anchor::Margin, _) => "margin",
+        (Anchor::Page, _) => "page",
+        (Anchor::InsideMargin, _) => "inner-margin-area",
+        (Anchor::OutsideMargin, _) => "outer-margin-area",
+        (Anchor::LeftMargin, true) => "left-margin-area",
+        (Anchor::RightMargin, true) => "right-margin-area",
+        (Anchor::Character, true) => "char",
+        (Anchor::TopMargin, false) => "top-margin-area",
+        (Anchor::BottomMargin, false) => "bottom-margin-area",
+        (Anchor::Line, false) => "line",
+        _ => "text",
+    }
 }

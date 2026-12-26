@@ -185,6 +185,7 @@ fn every_char_prop_round_trips() {
 fn every_para_prop_round_trips() {
     let b = Border { style: BorderStyle::Double, width: 0.75, color: Some(Rgb(9, 8, 7)), space: 4.0 };
     let pp = ParaProps {
+        text_direction: Some(doc4me_doc::props::ParagraphTextDirection::LrTb),
         space_before_lines: Some(1.5),
         space_after_lines: Some(0.5),
         style: Some("Heading1".into()),
@@ -984,7 +985,8 @@ fn toc_field_skips_nested_stories() {
     let mut xml = String::new();
     std::io::Read::read_to_string(&mut zip.by_name("word/document.xml").unwrap(), &mut xml).unwrap();
     let boxes: Vec<(usize, usize)> = xml.match_indices("<w:txbxContent>").map(|(a, _)| (a, a + xml[a..].find("</w:txbxContent>").unwrap())).collect();
-    assert_eq!(boxes.len(), 2, "{xml}");
+    // Each box twice: a drawing and the VML fallback for older readers.
+    assert_eq!(boxes.len(), 4, "{xml}");
     let in_box = |i: usize| boxes.iter().any(|(a, b)| (*a..*b).contains(&i));
     for kind in ["begin", "separate", "end"] {
         let at: Vec<usize> = xml.match_indices(&format!(r#"fldCharType="{kind}""#)).map(|(i, _)| i).collect();
@@ -1502,6 +1504,7 @@ fn watermark_roundtrips() {
     for wm in [
         Watermark::default(),
         Watermark {
+            size: None,
             text: "ลับมาก <1> & \"2\"".into(),
             font: "Ends \"with\" ; \\".into(),
             color: Rgb(0x80, 0x10, 0x20),
@@ -2120,19 +2123,21 @@ fn bibliography_sources_round_trip() {
     let bytes = doc4me_docx::write(&d).expect("write");
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(&bytes)).unwrap();
 
-    // Verify package-root customXml parts exist
+    // Verify customXml parts exist
     assert!(zip.by_name("customXml/item1.xml").is_ok());
     assert!(zip.by_name("customXml/itemProps1.xml").is_ok());
     assert!(zip.by_name("customXml/_rels/item1.xml.rels").is_ok());
 
     let mut rels_xml = String::new();
-    std::io::Read::read_to_string(&mut zip.by_name("_rels/.rels").unwrap(), &mut rels_xml).unwrap();
+    // Word looks for the sources from the main part, not the package root.
+    std::io::Read::read_to_string(&mut zip.by_name("word/_rels/document.xml.rels").unwrap(), &mut rels_xml).unwrap();
     assert!(rels_xml.contains("relationships/customXml"), "{rels_xml}");
-    assert!(rels_xml.contains("Target=\"customXml/item1.xml\""), "{rels_xml}");
+    assert!(rels_xml.contains("Target=\"../customXml/item1.xml\""), "{rels_xml}");
 
     let mut ct_xml = String::new();
     std::io::Read::read_to_string(&mut zip.by_name("[Content_Types].xml").unwrap(), &mut ct_xml).unwrap();
-    assert!(ct_xml.contains("PartName=\"/customXml/item1.xml\""), "{ct_xml}");
+    // The data part takes the `xml` default; its properties keep their own type.
+    assert!(!ct_xml.contains("PartName=\"/customXml/item1.xml\""), "{ct_xml}");
     assert!(ct_xml.contains("PartName=\"/customXml/itemProps1.xml\""), "{ct_xml}");
 
     let mut item_xml = String::new();

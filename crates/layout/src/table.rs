@@ -4,7 +4,7 @@
 
 use doc4me_doc::numbering::Counters;
 use doc4me_doc::props::{Align, Border, Borders, CharProps, HeightRule, Rgb, TextDirection, VAlign, VMerge};
-use doc4me_doc::styles::{Region, TableStyleParts, TableStyleProps, banded, region_of};
+use doc4me_doc::styles::{Region, TableStyleParts, TableStyleProps, region_of};
 use doc4me_doc::{Block, Blocks, Paragraph, StoryRef, Table};
 use doc4me_geom::Rect;
 
@@ -380,12 +380,11 @@ fn first_cell_left_margin_in(t: &Table, def: [f32; 4]) -> f32 {
     t.rows.first().and_then(|r| r.cells.first()).and_then(|c| c.props.margins).unwrap_or(def)[1]
 }
 
-/// A cell's borders from the table style's conditional regions it is in (`regions`: header row,
-/// total row, first column, last column, row band, column band), later regions winning. Row
+/// A cell's borders from the table style's conditional regions `r` it is in, later regions
+/// winning: column bands, row bands, first/last column, header/total row, corner cells. Row
 /// regions give their left/right edges at the table's sides and `inside_v` between cells; column
 /// regions their top/bottom edges at the table's top and bottom and `between` between rows.
-fn region_borders(p: &TableStyleParts, (ri, nrows): (usize, usize), (first_g, last_g): (bool, bool), regions: [bool; 6]) -> Borders {
-    let [header, total, first_col, last_col, band, col_band] = regions;
+fn region_borders(p: &TableStyleParts, (ri, nrows): (usize, usize), (first_g, last_g): (bool, bool), r: Region) -> Borders {
     let row = |b: Option<Borders>| {
         b.map(|b| Borders {
             top: b.top,
@@ -408,12 +407,15 @@ fn region_borders(p: &TableStyleParts, (ri, nrows): (usize, usize), (first_g, la
     };
     let mut out = Borders::default();
     for (on, b) in [
-        (col_band, col(p.col_band_borders)),
-        (band, row(p.band_borders)),
-        (first_col, col(p.first_col_borders)),
-        (last_col, col(p.last_col_borders)),
-        (header, row(p.header_borders)),
-        (total, row(p.total_borders)),
+        (r.col_band, col(p.col_band_borders)),
+        (r.col_band2, col(p.col_band2.borders)),
+        (r.band, row(p.band_borders)),
+        (r.band2, row(p.band2.borders)),
+        (r.first_col, col(p.first_col_borders)),
+        (r.last_col, col(p.last_col_borders)),
+        (r.header, row(p.header_borders)),
+        (r.total, row(p.total_borders)),
+        (true, p.corner(r).and_then(|c| c.borders)),
     ] {
         if on && let Some(b) = b {
             out.overlay(&b);
@@ -682,7 +684,6 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
         let exact_extra = row.cells.iter().map(|c| c.props.margins.unwrap_or(margins_def)[2]).fold(0.0f32, f32::max);
         let is_header = header_rows && ri == 0;
         let is_total = t.props.look.total_row && ri + 1 == nrows && nrows > 1;
-        let band = banded(t, style.as_ref(), ri);
         for (ci, cell) in row.cells.iter().enumerate() {
             let span = cell.span();
             let x0 = colx.get(g).copied().unwrap_or(acc);
@@ -705,9 +706,8 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
             let cw = (x1 - x0 - margins[1] - margins[3]).max(4.0);
             let mut fill = cell.props.shading;
             let region = region_of(t, style.as_ref(), ri, g, span, ncols);
-            let (_, _, first_col, last_col, _, col_band) = region;
             // Conditional formatting, later regions winning (ECMA-376 §17.7.6): whole table,
-            // column bands, row bands, first/last column, header/total row.
+            // column bands, row bands, first/last column, header/total row, corner cells.
             if let Some(p) = parts {
                 let row_fill = if is_header {
                     p.header_fill
@@ -716,18 +716,21 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
                 } else {
                     None
                 };
-                let col_fill = if first_col {
+                let col_fill = if region.first_col {
                     p.first_col_fill
-                } else if last_col {
+                } else if region.last_col {
                     p.last_col_fill
                 } else {
                     None
                 };
                 fill = fill
+                    .or(p.corner(region).and_then(|c| c.fill))
                     .or(row_fill)
                     .or(col_fill)
-                    .or(if band { p.band_fill } else { None })
-                    .or(if col_band { p.col_band_fill } else { None })
+                    .or(if region.band { p.band_fill } else { None })
+                    .or(if region.band2 { p.band2.fill } else { None })
+                    .or(if region.col_band { p.col_band_fill } else { None })
+                    .or(if region.col_band2 { p.col_band2.fill } else { None })
                     .or(p.fill);
             }
             if let Some(st) = &style
@@ -750,9 +753,7 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
                 |own: Option<Border>, outer: bool, outer_b: Option<Border>, inner_b: Option<Border>| own.or(if outer { outer_b } else { inner_b });
             let cb = cell.props.borders.unwrap_or_default();
             let (first_g, last_g) = (g == 0, g + span >= ncols);
-            let rb = parts
-                .map(|p| region_borders(p, (ri, nrows), (first_g, last_g), [is_header, is_total, first_col, last_col, band, col_band]))
-                .unwrap_or_default();
+            let rb = parts.map(|p| region_borders(p, (ri, nrows), (first_g, last_g), region)).unwrap_or_default();
             let mut borders = Borders {
                 top: edge(cb.top.or(rb.top), ri == 0, tb.top, tb.between),
                 bottom: edge(cb.bottom.or(rb.bottom), ri + 1 == nrows, tb.bottom, tb.between),
@@ -1623,7 +1624,11 @@ fn split_rect(r: Rect, cut: f32, shift: f32) -> (Option<Rect>, Option<Rect>) {
 
 /// The table style's text formatting in `region`.
 fn region_text(st: &TableStyleProps, region: Region) -> CellText {
-    CellText { para: st.para.clone(), chr: doc4me_doc::styles::region_chr(st, region) }
+    let mut para = st.para.clone();
+    if !st.parts.aligns.is_empty() {
+        para.align = region.parts().filter_map(|p| st.parts.aligns.get(p)).last().copied().or(para.align);
+    }
+    CellText { para, chr: doc4me_doc::styles::region_chr(st, region) }
 }
 
 /// Each column's narrowest and widest content, cell margins included: its longest word and its

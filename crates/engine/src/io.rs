@@ -183,7 +183,7 @@ pub fn register_embedded_fonts(doc: &Document) {
 fn open_bytes_read(name: &str, bytes: &[u8], password: Option<&str>, page: &doc4me_doc::section::SectionProps) -> Result<(Document, bool), String> {
     let ext = ext_of(name);
     if matches!(ext.as_str(), "docx" | "docm" | "dotx" | "dotm" | "doc" | "dot") && doc4me_docx::is_encrypted(bytes) {
-        let mut doc = doc4me_docx::read_with_password(bytes, password).map_err(|e| e.to_string())?;
+        let mut doc = read_docx(bytes, password).map_err(|e| e.to_string())?;
         doc.ensure_nonempty();
         return Ok((doc, true));
     }
@@ -310,6 +310,48 @@ pub(crate) fn fit_block_pictures(b: &mut doc4me_doc::Block, max_w: f32) {
     });
 }
 
+/// Read a Word package (decrypted with `password` if it is encrypted), bringing in its
+/// alternative format chunks (`w:altChunk`) as Word does when it opens one: see [`import_chunk`].
+pub(crate) fn read_docx(bytes: &[u8], password: Option<&str>) -> Result<Document, doc4me_docx::DocxError> {
+    doc4me_docx::read_with(bytes, &doc4me_docx::ReadOptions { password, chunks: Some(&import_chunk) })
+}
+
+/// [`read_docx`] for a Word XML Document (Flat OPC) or Word 2003 XML.
+pub(crate) fn read_docx_xml(bytes: &[u8]) -> Result<Document, doc4me_docx::DocxError> {
+    doc4me_docx::read_xml_with(bytes, Some(&import_chunk))
+}
+
+/// An alternative format chunk in a format the docx reader leaves to the format importers, as a
+/// document: an MHT web archive, HTML, RTF or plain text, told by its content type, its part's
+/// extension or what it holds. Its pictures fit the text width, as when the file is opened.
+fn import_chunk(c: &doc4me_docx::AltChunk) -> Option<Document> {
+    use doc4me_formats::{html, mht, rtf, txt};
+    let full = c.content_type.to_ascii_lowercase();
+    let ct = full.split(';').next().unwrap_or("").trim();
+    let charset = full.split(';').skip(1).find_map(|p| p.trim().strip_prefix("charset=")).map(|v| v.trim_matches('"'));
+    let ext = ext_of(c.part);
+    let b = c.bytes;
+    let mut doc = if matches!(ct, "message/rfc822" | "application/x-mimearchive")
+        || ct.starts_with("multipart/")
+        || matches!(ext.as_str(), "mht" | "mhtml")
+        || mht::is_mht(b)
+    {
+        mht::import_on(b, &Default::default())
+    } else if ct.contains("rtf") || ext == "rtf" || b.starts_with(b"{\\rtf") {
+        rtf::import(b).map_err(|e| log::warn!("altChunk {}: the RTF cannot be read: {e}", c.part)).ok()?
+    } else if ct.contains("html") || matches!(ext.as_str(), "html" | "htm" | "xhtml") {
+        // Nothing is loaded from the disk or the network: the page's own data only.
+        html::import_on(&charset.and_then(|label| txt::decode_as(b, label)).unwrap_or_else(|| html::decode(b)), &|_| None, &Default::default())
+    } else if ct == "text/plain" || ext == "txt" {
+        txt::import(b)
+    } else {
+        log::warn!("altChunk {}: its type ({ct}) is not one Doc4Me reads", c.part);
+        return None;
+    };
+    fit_pictures(&mut doc);
+    Some(doc)
+}
+
 /// [`fit_block_pictures`] for a whole document read from a file, against its own text width.
 pub(crate) fn fit_pictures(doc: &mut Document) {
     let max_w = text_width(doc);
@@ -403,16 +445,16 @@ fn open_by_content(
     page: &doc4me_doc::section::SectionProps,
 ) -> Result<(Document, bool), String> {
     let (mut doc, encrypted) = if bytes.starts_with(OLE_SIG) && doc4me_docx::is_encrypted(bytes) {
-        (doc4me_docx::read_with_password(bytes, password).map_err(|e| e.to_string())?, true)
+        (read_docx(bytes, password).map_err(|e| e.to_string())?, true)
     } else if bytes.starts_with(ZIP_SIG) {
-        (doc4me_docx::read(bytes).map_err(|e| format!("{name}: not a document Doc4Me can open ({e})"))?, false)
+        (read_docx(bytes, None).map_err(|e| format!("{name}: not a document Doc4Me can open ({e})"))?, false)
     } else if bytes.starts_with(OLE_SIG) {
         open_binary_doc(bytes, password)
             .map_err(|e| if needs_password(&e) || wrong_password(&e) { e } else { format!("{name}: not a document Doc4Me can open ({e})") })?
     } else if bytes.starts_with(b"{\\rtf") {
         (doc4me_formats::rtf::import(bytes)?, false)
     } else if is_word_xml(bytes) {
-        (doc4me_docx::read_xml(bytes).map_err(|e| format!("{name}: {e}"))?, false)
+        (read_docx_xml(bytes).map_err(|e| format!("{name}: {e}"))?, false)
     } else if matches!(ext, "doc" | "dot" | "docx" | "docm" | "dotx" | "dotm" | "rtf") && looks_like_web_page(bytes) {
         let opened = crate::io_ext::open("html", bytes, page).unwrap_or_else(|| Err(format!("{name}: can't open web pages")));
         (opened?, false)

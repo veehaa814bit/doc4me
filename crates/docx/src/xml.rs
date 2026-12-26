@@ -29,6 +29,18 @@ pub const NAMESPACES: &[(&str, &str)] = &[
     ("mc", "http://schemas.openxmlformats.org/markup-compatibility/2006"),
     ("w14", "http://schemas.microsoft.com/office/word/2010/wordml"),
     ("w15", "http://schemas.microsoft.com/office/word/2012/wordml"),
+    // Office 2016 charts (`cx:chart`), and the namespaces their `mc:Choice` requires.
+    ("cx", "http://schemas.microsoft.com/office/drawing/2014/chartex"),
+    ("cx1", "http://schemas.microsoft.com/office/drawing/2015/9/8/chartex"),
+    ("cx2", "http://schemas.microsoft.com/office/drawing/2015/10/21/chartex"),
+    ("cx3", "http://schemas.microsoft.com/office/drawing/2016/5/9/chartex"),
+    ("cx4", "http://schemas.microsoft.com/office/drawing/2016/5/10/chartex"),
+    ("cx5", "http://schemas.microsoft.com/office/drawing/2016/5/11/chartex"),
+    ("cx6", "http://schemas.microsoft.com/office/drawing/2016/5/12/chartex"),
+    ("cx7", "http://schemas.microsoft.com/office/drawing/2016/5/13/chartex"),
+    ("cx8", "http://schemas.microsoft.com/office/drawing/2016/5/14/chartex"),
+    // Word's ink (`w14:contentPart`), kept with its fallback picture.
+    ("wpi", "http://schemas.microsoft.com/office/word/2010/wordprocessingInk"),
     // Tracked changes' UTC times (`w16du:dateUtc`, [MS-DOCX]); older Word ignores them.
     ("w16du", "http://schemas.microsoft.com/office/word/2023/wordml/word16du"),
     ("wp14", "http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing"),
@@ -55,6 +67,8 @@ pub const WEB_VIDEO_NS: &str = "http://schemas.microsoft.com/office/word/2012/wo
 
 /// Namespaces that only appear in non-body parts.
 const OTHER_NAMESPACES: &[(&str, &str)] = &[
+    // A locked canvas, read into a drawing group.
+    ("lc", "http://schemas.openxmlformats.org/drawingml/2006/lockedCanvas"),
     ("b", "http://schemas.openxmlformats.org/officeDocument/2006/bibliography"),
     ("rel", "http://schemas.openxmlformats.org/package/2006/relationships"),
     ("ct", "http://schemas.openxmlformats.org/package/2006/content-types"),
@@ -78,6 +92,48 @@ const STRICT: &[(&str, &str)] = &[
     ("m", "http://purl.oclc.org/ooxml/officeDocument/math"),
 ];
 
+/// Word's 2006 namespace (`wne`). A Strict document from Word keeps a text box's content in
+/// `wne:txbxContent`; a Transitional one uses `w:txbxContent`.
+const WNE: &[u8] = b"http://schemas.microsoft.com/office/word/2006/wordml";
+
+/// The prefix for `local`, an element of the WordprocessingDrawing namespace inside `parent`.
+/// Word 2010's namespaces split what this one holds: a shape and its parts are `wps:`, a group
+/// (`wgp`, a nested `grpSp`) and a graphic frame in it are `wpg:`, and a canvas is `wpc:`. Its
+/// members are named for what they are. A text box's content is `w:txbxContent`, and anything
+/// else (`inline`, `anchor`, `docPr`…) stays `wp:`.
+fn drawing_prefix(local: &str, parent: Option<&str>) -> &'static str {
+    match (parent, local) {
+        (_, "wsp") => "wps",
+        (_, "wgp" | "grpSp" | "graphicFrame") => "wpg",
+        (_, "wpc") => "wpc",
+        (Some("wps:wsp"), "cNvPr" | "cNvSpPr" | "cNvCnPr" | "spPr" | "style" | "extLst" | "txbx" | "linkedTxbx" | "bodyPr") => "wps",
+        (Some("wps:txbx"), "txbxContent") => "w",
+        (Some("wps:txbx" | "wps:linkedTxbx"), "extLst") => "wps",
+        (Some("wpg:wgp" | "wpg:grpSp"), "cNvPr" | "cNvGrpSpPr" | "grpSpPr" | "extLst") => "wpg",
+        (Some("wpg:graphicFrame"), "cNvPr" | "cNvFrPr" | "xfrm" | "extLst") => "wpg",
+        (Some("wpc:wpc"), "bg" | "whole" | "extLst") => "wpc",
+        _ => "wp",
+    }
+}
+
+/// Compatibility feature namespaces whose elements are not otherwise handled by this tree.
+/// Keep the reader's existing feature set when canonicalizing `mc:Choice/@Requires` aliases.
+fn requirement_prefix(uri: &[u8]) -> &'static str {
+    let prefix = prefix_for(uri, &[]);
+    if prefix != "?" {
+        return prefix;
+    }
+    match uri {
+        b"http://schemas.microsoft.com/office/drawing/2010/main" => "a14",
+        b"http://schemas.microsoft.com/office/word/2015/wordml/symex" => "w16se",
+        b"http://schemas.microsoft.com/office/word/2016/wordml/cid" => "w16cid",
+        b"http://schemas.microsoft.com/office/word/2018/wordml" => "w16",
+        b"http://schemas.microsoft.com/office/word/2018/wordml/cex" => "w16cex",
+        b"http://schemas.microsoft.com/office/word/2020/wordml/sdtdatahash" => "w16sdtdh",
+        _ => "?",
+    }
+}
+
 fn prefix_for(uri: &[u8], extra: &[(&'static str, &str)]) -> &'static str {
     if let Some((p, _)) = extra.iter().find(|(_, u)| u.as_bytes() == uri) {
         return p;
@@ -94,6 +150,52 @@ fn prefix_for(uri: &[u8], extra: &[(&'static str, &str)]) -> &'static str {
 pub enum Node {
     El(El),
     Text(String),
+}
+
+/// Elements whose markup names a relationship: the id is in an attribute of the relationship
+/// namespace (`r:id`, `r:embed`, `r:link`, `r:pict`, `r:dm`…) or VML's `o:relid`, and — from a
+/// producer that left the prefix out — in the unqualified attribute of the same local name, the
+/// alias [`El::attr`] accepts. On any other element an unqualified `id` is the element's own
+/// (a drawing's `wp:docPr`, a picture's `pic:cNvPr`, a VML shape, a page background) and names
+/// no part.
+const REL_ELEMENTS: &[&str] = &[
+    "a:blip",
+    "a:hlinkClick",
+    "a:hlinkHover",
+    "a:audioFile",
+    "a:videoFile",
+    "c:chart",
+    "cx:chart",
+    "dgm:relIds",
+    "o:OLEObject",
+    "v:fill",
+    "v:imagedata",
+    "w:attachedTemplate",
+    "w:control",
+    "w:embedBold",
+    "w:embedBoldItalic",
+    "w:embedItalic",
+    "w:embedRegular",
+    "w:footerReference",
+    "w:headerReference",
+    "w:hyperlink",
+    "w:object",
+    "w:subDoc",
+    "w14:contentPart",
+];
+
+/// The local names a relationship attribute has, so an unqualified one is recognised as the
+/// relationship id it names.
+const REL_ALIASES: &[&str] = &["id", "embed", "link", "pict", "dm", "lo", "qs", "cs", "relid"];
+
+/// Is the attribute `k` of the element named `element` a relationship id?
+///
+/// The relationship namespace (`r:`) and VML's `o:relid` always are. An unqualified attribute
+/// is one only on an element that carries a relationship ([`REL_ELEMENTS`]) and only with the
+/// local name of a relationship attribute ([`REL_ALIASES`]) — the alias [`El::attr`] accepts.
+/// Everywhere else an unqualified `id` is the element's own and names no part.
+pub fn is_rel_attr(element: &str, k: &str) -> bool {
+    k.starts_with("r:") || k == "o:relid" || (REL_ELEMENTS.contains(&element) && REL_ALIASES.contains(&k))
 }
 
 /// An element with canonical-prefixed name and attributes.
@@ -243,6 +345,38 @@ pub fn parse(bytes: &[u8]) -> Result<El, DocxError> {
 /// [`parse`] with `extra` namespaces (prefix, URI) mapped to canonical prefixes first, so a
 /// related vocabulary (WordprocessingML 2003) reads with the prefixes the reader knows.
 pub fn parse_ns(bytes: &[u8], extra: &[(&'static str, &str)]) -> Result<El, DocxError> {
+    parse_with(bytes, extra, false)
+}
+
+/// [`parse`], but a mismatched end tag, an element left open at the end of the data or an unknown
+/// entity is an error, not a cue to stop reading or to leave the text out.
+pub fn parse_strict(bytes: &[u8]) -> Result<El, DocxError> {
+    parse_with(bytes, &[], true)
+}
+
+/// The canonical prefixes of a `mc:Choice`'s `Requires`: `?` for a namespace the reader doesn't
+/// know, for a prefix that isn't declared, and for an unreasonable list.
+fn requirements(value: &str, scope: &quick_xml::name::NamespaceResolver) -> String {
+    let prefixes: Vec<_> = value.split_whitespace().take(65).collect();
+    if prefixes.len() > 64 || prefixes.iter().any(|p| p.len() > 128) {
+        return "?".to_string();
+    }
+    let known = |p: &&str| {
+        let name = format!("{p}:x");
+        match scope.resolve(quick_xml::name::QName(name.as_bytes()), false).0 {
+            ResolveResult::Bound(ns) => requirement_prefix(ns.as_ref()),
+            _ => "?",
+        }
+    };
+    prefixes.iter().map(known).collect::<Vec<_>>().join(" ")
+}
+
+/// Line ends as XML reads them (XML 1.0 §2.11): CR LF and a lone CR are one line feed.
+fn line_ends(s: &str) -> std::borrow::Cow<'_, str> {
+    if s.contains('\r') { s.replace("\r\n", "\n").replace('\r', "\n").into() } else { s.into() }
+}
+
+fn parse_with(bytes: &[u8], extra: &[(&'static str, &str)], strict: bool) -> Result<El, DocxError> {
     // UTF-16 (with a BOM) is transcoded to UTF-8; a UTF-8 BOM is stripped.
     let transcoded = utf16_to_utf8(bytes);
     let bytes = match &transcoded {
@@ -255,7 +389,7 @@ pub fn parse_ns(bytes: &[u8], extra: &[(&'static str, &str)]) -> Result<El, Docx
         c.trim_text_start = false;
         c.trim_text_end = false;
         c.expand_empty_elements = false;
-        c.check_end_names = false;
+        c.check_end_names = strict;
     }
     let mut stack: Vec<El> = Vec::new();
     let mut root: Option<El> = None;
@@ -275,6 +409,14 @@ pub fn parse_ns(bytes: &[u8], extra: &[(&'static str, &str)]) -> Result<El, Docx
                     return Err(DocxError::Limit("too many XML elements".into()));
                 }
                 let local = String::from_utf8_lossy(e.local_name().as_ref()).into_owned();
+                // Strict documents keep in one namespace what Word 2010's split, and Word's own
+                // Strict text boxes hold a `wne:txbxContent`.
+                let parent = stack.last().map(|p| p.name.as_str());
+                let el_prefix = match (el_prefix, &res) {
+                    (Some("wp"), _) => Some(drawing_prefix(&local, parent)),
+                    (Some("?"), ResolveResult::Bound(ns)) if ns.as_ref() == WNE && local == "txbxContent" && parent == Some("wps:txbx") => Some("w"),
+                    (p, _) => p,
+                };
                 let name = match el_prefix {
                     Some(p) => format!("{p}:{local}"),
                     None => local,
@@ -300,6 +442,8 @@ pub fn parse_ns(bytes: &[u8], extra: &[(&'static str, &str)]) -> Result<El, Docx
                         Ok(v) => v.into_owned(),
                         Err(_) => String::from_utf8_lossy(&a.value).into_owned(),
                     };
+                    // `Requires` holds namespace prefixes, not feature names: resolved while the scope exists.
+                    let val = if aname == "Requires" && el.name == "mc:Choice" { requirements(&val, r.resolver_mut()) } else { val };
                     el.attrs.push((aname, val));
                 }
                 if matches!(ev, Event::Start(_)) {
@@ -319,13 +463,13 @@ pub fn parse_ns(bytes: &[u8], extra: &[(&'static str, &str)]) -> Result<El, Docx
             Event::Text(t) => {
                 if let Some(top) = stack.last_mut() {
                     let s = t.decode().map_err(|e| DocxError::Xml(e.to_string()))?;
-                    push_text(top, &s);
+                    push_text(top, &line_ends(&s));
                 }
             }
             Event::CData(t) => {
                 if let Some(top) = stack.last_mut() {
                     let s = String::from_utf8_lossy(&t).into_owned();
-                    push_text(top, &s);
+                    push_text(top, &line_ends(&s));
                 }
             }
             Event::GeneralRef(g) => {
@@ -338,8 +482,10 @@ pub fn parse_ns(bytes: &[u8], extra: &[(&'static str, &str)]) -> Result<El, Docx
                         }
                         Err(_) => None,
                     };
-                    if let Some(c) = ch {
-                        push_text(top, &c);
+                    match ch {
+                        Some(c) => push_text(top, &c),
+                        None if strict => return Err(DocxError::Xml("unknown entity or character reference".into())),
+                        None => {}
                     }
                 }
             }
@@ -349,6 +495,9 @@ pub fn parse_ns(bytes: &[u8], extra: &[(&'static str, &str)]) -> Result<El, Docx
         if root.is_some() && stack.is_empty() {
             break;
         }
+    }
+    if strict && !stack.is_empty() {
+        return Err(DocxError::Xml("an element is left open at the end of the data".into()));
     }
     // Unclosed elements at EOF: close them (lenient).
     while let Some(el) = stack.pop() {

@@ -431,3 +431,51 @@ fn markdown_source_text_is_applied_before_a_switch() {
     assert!(s.with_document(a, |s| text(s)).unwrap().contains("Typed"));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A .docx that holds content in another format (`w:altChunk`, as report generators write) opens
+/// with that content in place, as in Word: a web page, RTF and plain text, each where it stands.
+#[test]
+fn alternative_format_chunks_open_in_place() {
+    use std::io::Write;
+    let ns = r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships""#;
+    let rt = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    let p = |t: &str| format!("<w:p><w:r><w:t>{t}</w:t></w:r></w:p>");
+    let body = format!(
+        r#"{}<w:altChunk r:id="a"/>{}<w:altChunk r:id="b"/><w:altChunk r:id="c"/><w:altChunk r:id="gone"/>{}"#,
+        p("Start"),
+        p("Middle"),
+        p("End")
+    );
+    let rel = |id: &str, part: &str| format!(r#"<Relationship Id="{id}" Type="{rt}/aFChunk" Target="{part}"/>"#);
+    let rels =
+        |inner: String| format!(r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{inner}</Relationships>"#);
+    let parts = [
+        ("[Content_Types].xml", r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="html" ContentType="text/html"/><Default Extension="rtf" ContentType="application/rtf"/><Default Extension="txt" ContentType="text/plain"/></Types>"#.to_string()),
+        ("_rels/.rels", rels(format!(r#"<Relationship Id="d" Type="{rt}/officeDocument" Target="word/document.xml"/>"#))),
+        ("word/document.xml", format!("<w:document {ns}><w:body>{body}</w:body></w:document>")),
+        ("word/_rels/document.xml.rels", rels(rel("a", "a.html") + &rel("b", "b.rtf") + &rel("c", "c.txt") + &rel("gone", "gone.html"))),
+        ("word/a.html", "<html><body><p>From the <b>web</b> ภาษาไทย</p><img src='file:///etc/passwd'></body></html>".to_string()),
+        ("word/b.rtf", r"{\rtf1\ansi {\i Rich} text\par}".to_string()),
+        ("word/c.txt", "Plain text".to_string()),
+    ];
+    let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for (name, text) in &parts {
+        z.start_file(*name, zip::write::SimpleFileOptions::default()).unwrap();
+        z.write_all(text.as_bytes()).unwrap();
+    }
+    let bytes = z.finish().unwrap().into_inner();
+    let doc = crate::io::open_bytes("report.docx", &bytes).unwrap();
+    let texts: Vec<String> = doc
+        .body
+        .iter()
+        .filter_map(|b| b.as_para())
+        .map(|p| p.text.replace(doc4me_doc::para::OBJ, "").trim().to_string())
+        .filter(|t| !t.is_empty())
+        .collect();
+    assert_eq!(texts, ["Start", "From the web ภาษาไทย", "Middle", "Rich text", "Plain text", "End"]);
+    let web = doc.body.iter().filter_map(|b| b.as_para()).find(|p| p.text.contains("web")).unwrap();
+    assert_eq!(web.props_at(web.text.find("web").unwrap()).bold, Some(true));
+    // Saved, it is ordinary text: no chunk is left.
+    let again = crate::io::open_bytes("again.docx", &doc4me_docx::write(&doc).unwrap()).unwrap();
+    assert!(again.body.iter().filter_map(|b| b.as_para()).any(|p| p.text.contains("Rich text")));
+}

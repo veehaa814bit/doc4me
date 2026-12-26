@@ -10,6 +10,7 @@
 //! compare in document order.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
+mod adopt;
 pub mod bidi;
 mod byte_store;
 pub mod cfb_guard;
@@ -26,6 +27,7 @@ pub mod encoding;
 pub mod eq;
 pub mod fields;
 pub mod fill;
+pub mod font_kind;
 pub mod form;
 pub mod freeform;
 pub mod graphic;
@@ -462,6 +464,10 @@ pub struct CoreProps {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
+    /// Fonts the file's font table classes as roman (serif): one that isn't installed, has no
+    /// alternate and isn't known by name is drawn in a serif face, as in Word.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub roman_fonts: Vec<String>,
     pub track_changes: bool,
     /// Record a tracked cut and paste as a move (off: `w:doNotTrackMoves`).
     pub track_moves: bool,
@@ -864,11 +870,50 @@ pub struct Watermark {
     pub color: Rgb,
     pub diagonal: bool,
     pub semitransparent: bool,
+    /// The width and height (points) of the box a file stretches the text over; `None`: from the
+    /// page and the text (see [`Watermark::frame`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<[f32; 2]>,
+}
+
+impl Watermark {
+    /// The box the text fills on a page `page_w` × `page_h` (points): its own size, else half the
+    /// page diagonal across (half the page width when not diagonal), as high as the text's length
+    /// makes it. Centred on the margins and, when diagonal, turned 45° counterclockwise (Word's
+    /// `rotation:315`).
+    pub fn frame(&self, page_w: f32, page_h: f32) -> [f32; 2] {
+        if let Some([w, h]) = self.size.filter(|[w, h]| w.is_finite() && h.is_finite() && *w > 0.0 && *h > 0.0) {
+            return [w.min(4000.0), h.min(4000.0)];
+        }
+        let (pw, ph) = (doc4me_geom::finite(page_w).clamp(72.0, 4000.0), doc4me_geom::finite(page_h).clamp(72.0, 4000.0));
+        let across = if self.diagonal { (pw * pw + ph * ph).sqrt() } else { pw };
+        let width = (across * 0.5).clamp(36.0, 2000.0);
+        [width, (width / text_ems(&self.text)).clamp(12.0, 400.0)]
+    }
+}
+
+/// About how many ems wide `text` is, without font metrics. Thai vowel and tone marks above and
+/// below take no width; Thai letters are narrower than Latin capitals.
+fn text_ems(text: &str) -> f32 {
+    let em = |c: char| match c {
+        '\u{0E31}' | '\u{0E34}'..='\u{0E3A}' | '\u{0E47}'..='\u{0E4E}' => 0.0,
+        '\u{0E00}'..='\u{0E7F}' => 0.5,
+        ' ' => 0.3,
+        _ => 0.55,
+    };
+    text.chars().take(200).map(em).sum::<f32>().max(0.5)
 }
 
 impl Default for Watermark {
     fn default() -> Self {
-        Watermark { text: "DRAFT".into(), font: styles::BODY_FONT.into(), color: Rgb(0xC0, 0xC0, 0xC0), diagonal: true, semitransparent: true }
+        Watermark {
+            text: "DRAFT".into(),
+            font: styles::BODY_FONT.into(),
+            color: Rgb(0xC0, 0xC0, 0xC0),
+            diagonal: true,
+            semitransparent: true,
+            size: None,
+        }
     }
 }
 
@@ -912,6 +957,7 @@ pub enum ZoomFit {
 impl Default for Settings {
     fn default() -> Self {
         Settings {
+            roman_fonts: Vec::new(),
             zoom: None,
             track_changes: false,
             track_moves: true,
@@ -2076,7 +2122,7 @@ impl Document {
         for st in &mut styles.styles {
             fill(&mut st.chr);
             if let Some(t) = st.table.as_mut() {
-                for c in [&mut t.header_chr, &mut t.band_chr, &mut t.first_col_chr, &mut t.total_chr, &mut t.last_col_chr, &mut t.col_band_chr] {
+                for c in t.chrs_mut() {
                     fill(c);
                 }
             }

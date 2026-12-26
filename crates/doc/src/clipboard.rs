@@ -79,7 +79,7 @@ pub(crate) fn copied_media(doc: &Document, blocks: &[Block], parts: &BTreeMap<u3
 fn style_chars(st: &Style) -> Vec<&CharProps> {
     let mut out = vec![&st.chr];
     if let Some(t) = &st.table {
-        out.extend([&t.header_chr, &t.band_chr, &t.first_col_chr, &t.total_chr, &t.last_col_chr, &t.col_band_chr]);
+        out.extend(t.chrs());
     }
     out
 }
@@ -87,7 +87,7 @@ fn style_chars(st: &Style) -> Vec<&CharProps> {
 fn style_chars_mut(st: &mut Style) -> Vec<&mut CharProps> {
     let mut out = vec![&mut st.chr];
     if let Some(t) = &mut st.table {
-        out.extend([&mut t.header_chr, &mut t.band_chr, &mut t.first_col_chr, &mut t.total_chr, &mut t.last_col_chr, &mut t.col_band_chr]);
+        out.extend(t.chrs_mut());
     }
     out
 }

@@ -341,7 +341,7 @@ pub fn fit_document_typography(doc: &mut Document, delta_pt: f32, space_factor: 
         if let Some(t) = style.table.as_mut()
             && delta_pt > 0.0
         {
-            for c in [&mut t.header_chr, &mut t.band_chr, &mut t.first_col_chr, &mut t.last_col_chr, &mut t.total_chr, &mut t.col_band_chr] {
+            for c in t.chrs_mut() {
                 scale_char_props(c, delta_pt);
             }
         }

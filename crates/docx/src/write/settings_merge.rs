@@ -22,6 +22,7 @@ const OWNED: &[&str] = &[
     "w:bookFoldPrintingSheets",
     "w:attachedTemplate",
     "w:linkStyles",
+    "w:mailMerge",
     "w:trackRevisions",
     "w:doNotTrackMoves",
     "w:removePersonalInformation",

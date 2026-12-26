@@ -39,6 +39,8 @@ pub mod rt {
     pub const HEADER: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/header";
     pub const FOOTER: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer";
     pub const IMAGE: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image";
+    /// Content kept in another format (`w:altChunk`).
+    pub const AF_CHUNK: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/aFChunk";
     pub const HYPERLINK: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink";
     pub const VBA_PROJECT: &str = "http://schemas.microsoft.com/office/2006/relationships/vbaProject";
     pub const CHART: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart";
@@ -70,6 +72,9 @@ pub const APP_PROPERTIES_ORIG: &str = "doc4me:appProperties.orig";
 /// Original style part used to retain Word's latent-style catalog.
 pub const STYLES_ORIG: &str = "doc4me:styles.orig";
 /// Unmodelled package and main-document relationships, one tab-delimited row per root.
+/// The mail merge data sources a file's settings relate to (see `write::mail_merge`). Without this
+/// entry the document is saved as an ordinary one: what a finished merge gives.
+pub const MAIL_MERGE_RELS: &str = "doc4me:settings.mailMerge.rels";
 pub const OPAQUE_RELS: &str = "doc4me:opaqueRels";
 /// Longest markup we keep for one embedded object.
 pub const MAX_EMBEDDED_XML: usize = 1024 * 1024;
@@ -98,6 +103,11 @@ pub const REPAIR_RELS: &str = "Unreadable relationships were ignored: {what}";
 pub const REPAIR_EMBEDDED: &str = "A missing part of an embedded object was left out: {what}";
 
 impl Package {
+    /// Bytes of all its parts.
+    pub fn size(&self) -> u64 {
+        self.files.values().map(|b| b.len() as u64).sum()
+    }
+
     pub fn open(bytes: &[u8]) -> Result<Package, DocxError> {
         Package::open_limited(bytes, MAX_PART, MAX_TOTAL)
     }
@@ -221,6 +231,15 @@ impl Package {
     pub fn xml(&self, name: &str) -> Result<Option<El>, DocxError> {
         match self.get(name) {
             Some(b) => xml::parse(b).map(Some),
+            None => Ok(None),
+        }
+    }
+
+    /// [`Package::xml`] for a part whose loss would be silent data loss (the main document): a
+    /// mismatched end tag or an element left open at the end is an error, not a cue to stop reading.
+    pub fn xml_strict(&self, name: &str) -> Result<Option<El>, DocxError> {
+        match self.get(name) {
+            Some(b) => xml::parse_strict(b).map(Some),
             None => Ok(None),
         }
     }

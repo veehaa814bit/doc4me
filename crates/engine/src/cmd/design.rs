@@ -158,14 +158,7 @@ pub(super) fn scale_style_fonts(doc: &mut doc4me_doc::Document, scale: impl Fn(f
     for style in &mut styles.styles {
         scale_char(&mut style.chr);
         if let Some(table) = style.table.as_mut() {
-            for props in [
-                &mut table.header_chr,
-                &mut table.band_chr,
-                &mut table.first_col_chr,
-                &mut table.last_col_chr,
-                &mut table.total_chr,
-                &mut table.col_band_chr,
-            ] {
+            for props in table.chrs_mut() {
                 scale_char(props);
             }
         }
@@ -326,7 +319,12 @@ fn watermark(s: &mut Session, v: &Value) -> CmdResult {
     }
     let mut wm = s.doc.settings.watermark.clone().unwrap_or_default();
     if let Some(t) = p::str(v, "text") {
-        wm.text = t.chars().take(200).collect();
+        let t: String = t.chars().take(200).collect();
+        // The box a file gave the old text doesn't fit another one.
+        if t != wm.text {
+            wm.size = None;
+        }
+        wm.text = t;
     }
     if let Some(d) = p::bool(v, "diagonal") {
         wm.diagonal = d;

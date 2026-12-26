@@ -86,8 +86,24 @@ pub struct TableStyleParts {
     pub band_chr: CharProps,
     /// Cell borders of the odd row bands (`band1Horz` region's `w:tcBorders`).
     pub band_borders: Option<Borders>,
-    /// Rows per band (`w:tblStyleRowBandSize`); one when unset.
+    /// Rows per band (`w:tblStyleRowBandSize`). A style that sets none, or zero, has no row
+    /// bands, as in Word.
     pub band_size: Option<u32>,
+    /// Columns per band (`w:tblStyleColBandSize`), likewise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub col_band_size: Option<u32>,
+    /// The even row bands (`band2Horz` region) and column bands (`band2Vert`).
+    #[serde(skip_serializing_if = "PartFormat::is_empty")]
+    pub band2: PartFormat,
+    #[serde(skip_serializing_if = "PartFormat::is_empty")]
+    pub col_band2: PartFormat,
+    /// The corner cells where the header or total row meets the first or last column: top right,
+    /// top left, bottom right, bottom left (`neCell`, `nwCell`, `seCell`, `swCell` regions).
+    #[serde(skip_serializing_if = "no_corners")]
+    pub corners: [PartFormat; 4],
+    /// Horizontal alignment of the text in a region (`w:pPr/w:jc`), by [`Region::parts`] name.
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub aligns: std::collections::BTreeMap<String, crate::props::Align>,
     pub first_col_chr: CharProps,
     pub total_chr: CharProps,
     pub total_border_top: Option<Border>,
@@ -108,7 +124,91 @@ pub struct TableStyleParts {
     pub col_band_borders: Option<Borders>,
 }
 
+fn no_corners(c: &[PartFormat; 4]) -> bool {
+    c.iter().all(PartFormat::is_empty)
+}
+
+/// What a table style gives the cells of one region.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default, rename_all = "camelCase")]
+pub struct PartFormat {
+    pub fill: Option<Rgb>,
+    pub chr: CharProps,
+    pub borders: Option<Borders>,
+}
+
+impl PartFormat {
+    pub fn is_empty(&self) -> bool {
+        *self == PartFormat::default()
+    }
+
+    fn overlay(&mut self, patch: &PartFormat) {
+        self.fill = patch.fill.or(self.fill);
+        self.chr.overlay(&patch.chr);
+        self.borders = match (self.borders, patch.borders) {
+            (Some(mut b), Some(p)) => {
+                b.overlay(&p);
+                Some(b)
+            }
+            (b, p) => p.or(b),
+        };
+    }
+}
+
 impl TableStyleParts {
+    /// The character formatting of every region.
+    pub fn chrs(&self) -> impl Iterator<Item = &CharProps> {
+        [
+            &self.header_chr,
+            &self.band_chr,
+            &self.first_col_chr,
+            &self.total_chr,
+            &self.last_col_chr,
+            &self.col_band_chr,
+            &self.band2.chr,
+            &self.col_band2.chr,
+        ]
+        .into_iter()
+        .chain(self.corners.iter().map(|c| &c.chr))
+    }
+
+    pub fn chrs_mut(&mut self) -> impl Iterator<Item = &mut CharProps> {
+        [
+            &mut self.header_chr,
+            &mut self.band_chr,
+            &mut self.first_col_chr,
+            &mut self.total_chr,
+            &mut self.last_col_chr,
+            &mut self.col_band_chr,
+            &mut self.band2.chr,
+            &mut self.col_band2.chr,
+        ]
+        .into_iter()
+        .chain(self.corners.iter_mut().map(|c| &mut c.chr))
+    }
+
+    /// Whether the style formats row bands, and column bands.
+    pub fn has_bands(&self) -> (bool, bool) {
+        let odd = |fill: Option<Rgb>, chr: &CharProps, b: Option<Borders>| fill.is_some() || b.is_some() || *chr != CharProps::default();
+        (
+            odd(self.band_fill, &self.band_chr, self.band_borders) || !self.band2.is_empty(),
+            odd(self.col_band_fill, &self.col_band_chr, self.col_band_borders) || !self.col_band2.is_empty(),
+        )
+    }
+
+    /// The regions of a cell in `r` that have [`PartFormat`]s of their own above the header and
+    /// total rows: its corner.
+    pub fn corner(&self, r: Region) -> Option<&PartFormat> {
+        let at = match (r.header, r.total, r.first_col, r.last_col) {
+            (_, true, true, _) => 3,
+            (_, true, _, true) => 2,
+            (true, _, true, _) => 1,
+            (true, _, _, true) => 0,
+            _ => return None,
+        };
+        self.corners.get(at)
+    }
+
     /// Apply `patch` (a style further down a based-on chain) over these parts: what it sets wins,
     /// the rest is inherited; borders merge edge by edge.
     pub fn overlay(&mut self, patch: &TableStyleParts) {
@@ -123,6 +223,11 @@ impl TableStyleParts {
         self.header_borders = merge(self.header_borders, patch.header_borders);
         self.band_borders = merge(self.band_borders, patch.band_borders);
         self.band_size = patch.band_size.or(self.band_size);
+        self.col_band_size = patch.col_band_size.or(self.col_band_size);
+        self.band2.overlay(&patch.band2);
+        self.aligns.extend(patch.aligns.iter().map(|(k, v)| (k.clone(), *v)));
+        self.col_band2.overlay(&patch.col_band2);
+        self.corners.iter_mut().zip(&patch.corners).for_each(|(c, p)| c.overlay(p));
         self.band_chr.overlay(&patch.band_chr);
         self.fill = patch.fill.or(self.fill);
         self.cell_margins = patch.cell_margins.or(self.cell_margins);
@@ -155,48 +260,96 @@ pub struct TableStyleProps {
     pub parts: TableStyleParts,
 }
 
-/// A cell's region for table-style conditional formatting: (header row, total row, first column,
-/// last column, banded row, banded column).
-pub type Region = (bool, bool, bool, bool, bool, bool);
+/// A cell's regions for table-style conditional formatting.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Region {
+    pub header: bool,
+    pub total: bool,
+    pub first_col: bool,
+    pub last_col: bool,
+    /// In an odd row band, or an even one.
+    pub band: bool,
+    pub band2: bool,
+    /// In an odd column band, or an even one.
+    pub col_band: bool,
+    pub col_band2: bool,
+}
+
+/// The regions besides the whole table, as OOXML names them (`w:tblStylePr/@w:type`), lowest
+/// precedence first.
+pub const TABLE_REGIONS: [&str; 12] =
+    ["band1Vert", "band2Vert", "band1Horz", "band2Horz", "firstCol", "lastCol", "firstRow", "lastRow", "neCell", "nwCell", "seCell", "swCell"];
+
+impl Region {
+    /// The names ([`TABLE_REGIONS`]) of the regions the cell is in, lowest precedence first.
+    pub fn parts(self) -> impl Iterator<Item = &'static str> {
+        let r = self;
+        let on = [
+            r.col_band,
+            r.col_band2,
+            r.band,
+            r.band2,
+            r.first_col,
+            r.last_col,
+            r.header,
+            r.total,
+            r.header && r.last_col,
+            r.header && r.first_col,
+            r.total && r.last_col,
+            r.total && r.first_col,
+        ];
+        TABLE_REGIONS.into_iter().zip(on).filter_map(|(name, on)| on.then_some(name))
+    }
+}
 
 /// The region of the cell at grid column `g` spanning `span` of `ncols` columns in row `ri`.
 pub fn region_of(t: &crate::table::Table, style: Option<&TableStyleProps>, ri: usize, g: usize, span: usize, ncols: usize) -> Region {
     let (look, nrows) = (&t.props.look, t.rows.len());
     let first_col = look.first_column && g == 0;
     let last_col = look.last_column && g.saturating_add(span) >= ncols && ncols > 1;
-    let col_band = look.banded_columns && !first_col && g.saturating_sub(usize::from(look.first_column)).is_multiple_of(2);
-    (look.header_row && ri == 0, look.total_row && ri + 1 == nrows && nrows > 1, first_col, last_col, banded(t, style, ri), col_band)
-}
-
-/// Whether row `ri` is in an odd band of the table style's banded rows (bands of the style's
-/// band size, counted below the header row).
-pub fn banded(t: &crate::table::Table, style: Option<&TableStyleProps>, ri: usize) -> bool {
-    let look = &t.props.look;
-    let size = style.and_then(|s| s.parts.band_size).unwrap_or(1).clamp(1, 1000) as usize;
-    look.banded_rows && !(look.header_row && ri == 0) && (ri.saturating_sub(usize::from(look.header_row)) / size).is_multiple_of(2)
+    let header = look.header_row && ri == 0;
+    // Bands count from below the header row and after the first column.
+    let odd = |size: Option<u32>, at: usize, skip: bool| {
+        let size = size.filter(|n| *n > 0)?.min(1000) as usize;
+        Some((at.saturating_sub(usize::from(skip)) / size).is_multiple_of(2))
+    };
+    let parts = style.map(|s| &s.parts);
+    let row = parts.filter(|_| look.banded_rows && !header).and_then(|p| odd(p.band_size, ri, look.header_row));
+    let col = parts.filter(|_| look.banded_columns && !first_col).and_then(|p| odd(p.col_band_size, g, look.first_column));
+    Region {
+        header,
+        total: look.total_row && ri + 1 == nrows && nrows > 1,
+        first_col,
+        last_col,
+        band: row == Some(true),
+        band2: row == Some(false),
+        col_band: col == Some(true),
+        col_band2: col == Some(false),
+    }
 }
 
 /// The table style's character formatting in `region`: the whole table's, then the column band's, the
 /// row band's, the first/last column's and the header/total row's (later regions win,
 /// ECMA-376 §17.7.6).
-pub fn region_chr(st: &TableStyleProps, (header, total, first_col, last_col, band, col_band): Region) -> CharProps {
+pub fn region_chr(st: &TableStyleProps, r: Region) -> CharProps {
+    let p = &st.parts;
     let mut chr = st.chr.clone();
-    if col_band {
-        chr.overlay(&st.parts.col_band_chr);
+    for (on, c) in [
+        (r.col_band, &p.col_band_chr),
+        (r.col_band2, &p.col_band2.chr),
+        (r.band, &p.band_chr),
+        (r.band2, &p.band2.chr),
+        (r.first_col, &p.first_col_chr),
+        (r.last_col, &p.last_col_chr),
+        (r.header, &p.header_chr),
+        (r.total && !r.header, &p.total_chr),
+    ] {
+        if on {
+            chr.overlay(c);
+        }
     }
-    if band {
-        chr.overlay(&st.parts.band_chr);
-    }
-    if first_col {
-        chr.overlay(&st.parts.first_col_chr);
-    }
-    if last_col {
-        chr.overlay(&st.parts.last_col_chr);
-    }
-    if header {
-        chr.overlay(&st.parts.header_chr);
-    } else if total {
-        chr.overlay(&st.parts.total_chr);
+    if let Some(c) = p.corner(r) {
+        chr.overlay(&c.chr);
     }
     chr
 }
@@ -500,6 +653,34 @@ impl StyleSheet {
         !self.get(id).is_some_and(|s| s.name.eq_ignore_ascii_case(name))
             && self.styles.iter().any(|s| s.id != id && (s.id == name || s.name.eq_ignore_ascii_case(name)))
     }
+    /// For a file from a producer that never writes `w:qFormat` (LibreOffice): give it Word's
+    /// usual Quick Styles gallery. Each built-in style whose id or name matches a quick style of
+    /// [`StyleSheet::builtin`] becomes quick (taking the built-in's priority when it has none), and
+    /// the quick built-ins the file lacks are added with their linked styles. Existing ids and
+    /// names are never overwritten. Callers use it only when no style in the file is quick.
+    pub fn add_default_gallery(&mut self) {
+        let builtin = StyleSheet::builtin();
+        for q in builtin.styles.iter().filter(|s| s.quick && s.kind != StyleKind::Table) {
+            let found =
+                self.styles.iter().position(|s| s.id == q.id).or_else(|| self.styles.iter().position(|s| s.name.eq_ignore_ascii_case(&q.name)));
+            if let Some(st) = found.and_then(|i| self.styles.get_mut(i)) {
+                if st.builtin && st.kind == q.kind {
+                    st.quick = true;
+                    st.priority = st.priority.or(q.priority);
+                }
+                continue;
+            }
+            for sid in std::iter::once(q.id.as_str()).chain(q.linked.as_deref()) {
+                if let Some(b) = builtin.get(sid)
+                    && self.get(sid).is_none()
+                    && self.find(&b.name).is_none()
+                {
+                    self.styles.push(b.clone());
+                }
+            }
+        }
+    }
+
     /// The Quick Styles gallery, in priority order.
     pub fn gallery(&self) -> Vec<&Style> {
         let mut v: Vec<&Style> = self.styles.iter().filter(|s| s.quick && !s.hidden && s.kind != StyleKind::Table).collect();
@@ -603,7 +784,8 @@ fn table_styles() -> Vec<Style> {
         para: ParaProps { space_after: Some(0.0), line_spacing: Some(LineSpacing::Multiple(1.0)), ..ParaProps::default() },
         priority: Some(60),
         builtin: true,
-        table: Some(parts),
+        // Bands of one row and one column, written out so Word bands them too.
+        table: Some(TableStyleParts { band_size: Some(1), col_band_size: Some(1), ..parts }),
         ..Default::default()
     };
     let accents = [

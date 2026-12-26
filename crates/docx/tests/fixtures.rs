@@ -1770,8 +1770,8 @@ fn bookmark_end_name_and_id_trim() {
 }
 
 /// `majorBidi` and `minorEastAsia` name the theme's complex-script and East Asian fonts, not its
-/// Latin ones: the `a:cs` / `a:ea` typeface, else the font the theme gives the script of the
-/// document's theme language (`w:themeFontLang`), as Word draws zenodo-114's quotation in Times
+/// Latin ones: the font the theme gives the script of the document's theme language
+/// (`w:themeFontLang`), else the `a:cs` / `a:ea` typeface, as Word draws zenodo-114's quotation in Times
 /// New Roman (its theme's Arabic font) where the Latin major font is Calibri Light.
 #[test]
 fn bidi_and_east_asian_theme_fonts_follow_the_theme_language() {
@@ -1794,11 +1794,12 @@ fn bidi_and_east_asian_theme_fonts_follow_the_theme_language() {
     // Arabic and Japanese theme languages: the per-script fonts where the theme gives no typeface.
     assert_eq!(
         fonts(r#"<w:themeFontLang w:val="en-US" w:eastAsia="ja-JP" w:bidi="ar-SA"/>"#),
-        ["Major Arabic", "Minor CS", "Major Japanese", "Major Latin", "Minor EA"]
+        ["Major Arabic", "Minor Arabic", "Major Japanese", "Major Latin", "Minor EA"]
     );
     assert_eq!(fonts(r#"<w:themeFontLang w:val="en-US" w:bidi="he-IL"/>"#)[0], "Major Hebrew");
-    // No theme language and no typeface: the Latin font, as before.
-    assert_eq!(fonts(""), ["Major Latin", "Minor CS", "Major Latin", "Major Latin", "Minor EA"]);
+    // No theme language: Times New Roman for complex scripts whatever the theme gives, as Word
+    // draws it, and the Latin font for East Asian text the theme gives no typeface.
+    assert_eq!(fonts(""), ["Times New Roman", "Times New Roman", "Major Latin", "Major Latin", "Minor EA"]);
 }
 
 #[test]

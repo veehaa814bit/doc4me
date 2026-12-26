@@ -1220,6 +1220,8 @@ fn finish(s: &mut Session, v: &Value) -> CmdResult {
         header_footer_ids(&s.doc).into_iter().filter(|id| s.doc.story(StoryRef::Part(*id)).is_some_and(|b| has_merge_fields(b, 0))).collect();
     let per_record = !directory && !hf.is_empty();
     let mut out = s.doc.clone();
+    // The letters are ordinary documents: they have no data source to open.
+    out.passthrough.remove(doc4me_docx::MAIL_MERGE_RELS);
     out.body.clear();
     let mut next_id = s.doc.parts.keys().next_back().map_or(1, |k| k.saturating_add(1));
     let mut start = from;
