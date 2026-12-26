@@ -500,6 +500,7 @@ pub fn page_display(doc: &Document, page: &Page, opts: &DisplayOptions) -> Vec<D
     for (items, a) in [(&page.header[..], ha), (&page.footer[..], ha), (body, ba)] {
         let warps = warped_boxes(doc, items);
         let frames = text_frames(items);
+        let clips = exact_cells(doc, items);
         let mut done: Vec<u32> = Vec::new();
         let mut turned: Vec<usize> = Vec::new();
         for it in items.iter() {
@@ -536,7 +537,14 @@ pub fn page_display(doc: &Document, page: &Page, opts: &DisplayOptions) -> Vec<D
                             spun(*spin, *rect, inner, &mut out);
                         }
                     }
-                    None => item(doc, it, opts, a, &mut out),
+                    None => match cell_clip(&clips, it) {
+                        Some(rect) => {
+                            let mut inner = Vec::new();
+                            item(doc, it, opts, a, &mut inner);
+                            out.push(Draw::Clip { rect, items: inner });
+                        }
+                        None => item(doc, it, opts, a, &mut out),
+                    },
                 },
             }
         }
@@ -578,7 +586,55 @@ pub fn item_display(doc: &Document, page: &Page, it: &Placed, opts: &DisplayOpti
             break;
         }
     }
+    if matches!(it, Placed::Lines { .. }) {
+        let clip = [&page.items, &page.header, &page.footer].into_iter().find_map(|items| cell_clip(&exact_cells(doc, items), it));
+        if let Some(rect) = clip {
+            return vec![Draw::Clip { rect, items: page_display(doc, &one, opts) }];
+        }
+    }
     page_display(doc, &one, opts)
+}
+
+/// The cells of rows of exact height among `items`, by story and the path of their content
+/// (table, row, cell): text too tall for one is cut off at its edges, as in Word, rather than
+/// drawn over the rows below.
+type ExactCells = std::collections::HashMap<(StoryRef, Vec<u32>), Rect>;
+
+fn exact_cells(doc: &Document, items: &[Placed]) -> ExactCells {
+    let mut out = ExactCells::new();
+    // The last table looked up: a page's cells come table by table.
+    let mut last: Option<(StoryRef, &Path, Option<&doc4me_doc::Table>)> = None;
+    for it in items {
+        let Placed::Cell { rect, table, row, cell, story, covered: false } = it else { continue };
+        let t = match last {
+            Some((s, p, t)) if s == *story && p == table => t,
+            _ => {
+                let t = doc.table(*story, table);
+                last = Some((*story, table, t));
+                t
+            }
+        };
+        let exact = |r: &doc4me_doc::Row| r.props.height_rule == doc4me_doc::props::HeightRule::Exact && r.props.height.is_some_and(|h| h > 0.0);
+        if t.and_then(|t| t.rows.get(*row)).is_some_and(exact)
+            && let (Ok(r), Ok(c)) = (u32::try_from(*row), u32::try_from(*cell))
+        {
+            let mut path = table.0.clone();
+            path.extend([r, c]);
+            out.entry((*story, path)).or_insert(*rect);
+        }
+    }
+    out
+}
+
+/// The area the line `it` is cut off at: its cell's, when it runs more than a point past the
+/// bottom of a cell in a row of exact height.
+fn cell_clip(cells: &ExactCells, it: &Placed) -> Option<Rect> {
+    if cells.is_empty() {
+        return None;
+    }
+    let Placed::Lines { story, path, .. } = it else { return None };
+    let bottom = it.content_bottom()?;
+    (1..path.0.len()).filter_map(|n| cells.get(&(*story, path.0.get(..n)?.to_vec()))).find(|r| bottom > r.bottom() + 1.0).copied()
 }
 
 /// The text boxes among `items`: the story each shows, its frame (unturned) and how its text turns
@@ -732,26 +788,56 @@ fn border_stroke(s: BorderStyle) -> Stroke {
     }
 }
 
+/// How wide a border line is drawn.
+pub(crate) fn rule_width(b: &Border) -> f32 {
+    if b.style == BorderStyle::Thick { b.width.max(1.5) } else { b.width.max(0.25) }
+}
+
 /// A border line from `(x0, y0)` to `(x1, y1)` (paragraph rules and character borders).
 fn rule(x0: f32, y0: f32, x1: f32, y1: f32, b: &Border, alpha: f32) -> Draw {
-    Draw::Line {
-        x0,
-        y0,
-        x1,
-        y1,
-        width: if b.style == BorderStyle::Thick { b.width.max(1.5) } else { b.width.max(0.25) },
-        color: b.color.unwrap_or(Rgb::BLACK),
-        stroke: border_stroke(b.style),
-        alpha,
+    Draw::Line { x0, y0, x1, y1, width: rule_width(b), color: b.color.unwrap_or(Rgb::BLACK), stroke: border_stroke(b.style), alpha }
+}
+
+/// The words among clusters `k0..k1` that lie inside `(x0, x1)`, as their left and right edges:
+/// a Words underline draws one line per word, since flat-ended lines per letter would show seams
+/// where they meet.
+fn word_spans(pl: &ParaLayout, line: &crate::para::Line, (k0, k1): (usize, usize), x: f32, (x0, x1): (f32, f32)) -> Vec<(f32, f32)> {
+    let mut words: Vec<(f32, f32)> = Vec::new();
+    // A space ends a word even when condensed spacing leaves it no width.
+    let mut apart = true;
+    for k in k0..k1 {
+        let Some(c) = pl.clusters.get(k) else { continue };
+        // A bookmark or comment anchor inside a word takes no room and doesn't part it.
+        if c.kind == ClKind::Marker {
+            continue;
+        }
+        if c.kind != ClKind::Text {
+            apart = true;
+            continue;
+        }
+        let a = x + line.cl_left(k).unwrap_or(0.0);
+        let b = x + line.cl_right(k).unwrap_or(a - x);
+        if a < x0 - 0.01 || b > x1 + 0.01 {
+            apart = true;
+            continue; // drawn with its own span
+        }
+        match words.last_mut() {
+            Some(w) if !apart && a <= w.1 + 0.01 && b >= w.0 - 0.01 => *w = (w.0.min(a), w.1.max(b)),
+            _ => words.push((a, b)),
+        }
+        apart = false;
     }
+    words
 }
 
 /// Closed box around one line segment of a character-border group, widened by `space`.
 // Note: border drawn outside text advance, reserve width in line breaking if overlap shows.
 fn char_box(b: &Border, x0: f32, x1: f32, top: f32, bottom: f32, alpha: f32, out: &mut Vec<Draw>) {
     let (l, r) = (x0 - b.space, x1 + b.space);
-    out.push(rule(l, top, r, top, b, alpha));
-    out.push(rule(l, bottom, r, bottom, b, alpha));
+    // The top and bottom lines run on over half the side lines, closing the corners.
+    let half = rule_width(b) / 2.0;
+    out.push(rule(l - half, top, r + half, top, b, alpha));
+    out.push(rule(l - half, bottom, r + half, bottom, b, alpha));
     out.push(rule(l, top, l, bottom, b, alpha));
     out.push(rule(r, top, r, bottom, b, alpha));
 }
@@ -806,6 +892,90 @@ fn item_in(doc: &Document, it: &Placed, opts: &DisplayOptions, alpha: f32, outer
             out.push(Draw::Turned { x: *x, y: *y, turn: *turn, items });
         }
         Placed::Lines { story, path, para, l0, l1, x, y, .. } => lines(doc, *story, path, para, *l0, *l1, *x, *y, opts, alpha, out),
+    }
+}
+
+/// The list number or bullet of a paragraph, on the baseline `base` of a line starting at `x`.
+///
+/// A list number goes with its paragraph mark: when the item is deleted whole (its text and its
+/// mark) by a tracked deletion, the number is drawn as deleted text is, in the deletion's colour
+/// and with its mark, and not at all where deletions aren't shown. A deleted mark alone joins the
+/// item to the next one, and its text and number stay as they are.
+fn draw_label(
+    doc: &Document,
+    para: Option<&doc4me_doc::Paragraph>,
+    pl: &ParaLayout,
+    (x, base): (f32, f32),
+    opts: &DisplayOptions,
+    alpha: f32,
+    out: &mut Vec<Draw>,
+) {
+    let Some(lab) = &pl.label else { return };
+    let m = &opts.revisions;
+    let whole = para.is_some_and(|p| p.runs.iter().all(|r| r.len == 0 || r.props.del.is_some()));
+    let mark_del = para.filter(|_| whole).and_then(|p| p.mark.del);
+    let moved = mark_del.is_some() && doc.move_name(mark_del).is_some();
+    if mark_del.is_some() && (!opts.markup || m.hides_deletion(moved)) {
+        return;
+    }
+    let deleted = mark_del.filter(|_| opts.markup && m.insertions_deletions);
+    let del_mark = deleted.map(|_| if moved { m.move_from_mark } else { m.delete_mark });
+    // Moved-away text marked (none) is plain text, and so is its number.
+    let plain_move = moved && del_mark == Some(DeleteMark::None);
+    let del_color = deleted.filter(|_| !plain_move).map(|r| {
+        let author = || revision_color(doc.revisions.get(r as usize).map(|v| author_index(doc, &v.author)).unwrap_or(0));
+        if moved { m.move_from_color } else { m.delete_color }.unwrap_or_else(author)
+    });
+    let gx = x + lab.x;
+    let first = lab.runs.first().and_then(|r| pl.styles.get(r.style as usize));
+    if let (Some(DeleteMark::Caret), Some(color), Some(st)) = (del_mark, del_color, first) {
+        // A caret where the number was, instead of the number.
+        let (h, width, y) = (st.size * 0.3, (st.size / 18.0).max(0.6), base + 1.0);
+        for (x0, y0, x1, y1) in [(gx - h * 0.6, y, gx, y - h), (gx, y - h, gx + h * 0.6, y)] {
+            out.push(Draw::Line { x0, y0, x1, y1, width, color, stroke: Stroke::Solid, alpha });
+        }
+        return;
+    }
+    // One draw per font run: a glyph id only means something in its own face.
+    for run in &lab.runs {
+        let Some(st) = pl.styles.get(run.style as usize) else { continue };
+        // Each deleted character shows as #.
+        let hash = (del_mark == Some(DeleteMark::Hash)).then(|| st.face.glyph_for('#'));
+        let glyphs: Vec<(u32, f32, f32)> =
+            lab.glyphs.get(run.glyphs.clone()).into_iter().flatten().map(|g| (hash.unwrap_or(g.gid), gx + g.dx, base - st.shift - g.dy)).collect();
+        // One glyph per character (digits and punctuation): give the PDF its text map, so a
+        // label set on a stand-in font's widths ("12." in Verdana widths drawn with Inter)
+        // keeps its word whole for text extraction (zenodo-147: "1 3.").
+        let chars: Vec<std::ops::Range<usize>> = run.text.char_indices().map(|(i, c)| i..i + c.len_utf8()).collect();
+        let ranges = if chars.len() == glyphs.len() { chars } else { Vec::new() };
+        out.push(Draw::Glyphs {
+            face: st.face,
+            size: st.glyph_size(),
+            glyphs,
+            color: del_color.unwrap_or_else(|| text_color(&st.rc.color, None)),
+            alpha,
+            synth_bold: st.synth_bold || del_mark == Some(DeleteMark::Bold),
+            synth_italic: st.synth_italic || del_mark == Some(DeleteMark::Italic),
+            text: run.text.clone(),
+            link: None,
+            ranges,
+            preserve_words: st.fit.is_some() && st.rc.spacing == 0.0,
+            x_scale: st.rc.scale / 100.0,
+        });
+    }
+    // Struck through or underlined once, across the whole number, in its first run's size.
+    if let (Some(color), Some(mark), Some(st)) = (del_color, del_mark, first) {
+        let (strike, under) = (base - st.shift - st.size * 0.28, base - st.shift + st.size * 0.12);
+        let line = match mark {
+            DeleteMark::Strikethrough => Some((strike, Stroke::Solid)),
+            DeleteMark::DoubleStrikethrough => Some((strike, Stroke::Double)),
+            DeleteMark::Underline => Some((under, Stroke::Solid)),
+            DeleteMark::DoubleUnderline => Some((under, stroke_of(Underline::Double))),
+            _ => None,
+        };
+        if let Some((y, stroke)) = line {
+            out.push(Draw::Line { x0: gx, y0: y, x1: gx + lab.width, y1: y, width: (st.size / 18.0).max(0.5), color, stroke, alpha });
+        }
     }
 }
 
@@ -895,36 +1065,8 @@ fn lines(
             let sy = base - size * 0.3 - side / 2.0;
             out.push(Draw::Fill { rect: Rect::new(sx, sy, side, side), color: KEEP_MARK, alpha });
         }
-        // Label.
-        if li == 0
-            && let Some(lab) = &pl.label
-        {
-            let gx = x + lab.x;
-            // One draw per font run: a glyph id only means something in its own face.
-            for run in &lab.runs {
-                let Some(st) = pl.styles.get(run.style as usize) else { continue };
-                let glyphs: Vec<(u32, f32, f32)> =
-                    lab.glyphs.get(run.glyphs.clone()).into_iter().flatten().map(|g| (g.gid, gx + g.dx, base - st.shift - g.dy)).collect();
-                // One glyph per character (digits and punctuation): give the PDF its text map, so a
-                // label set on a stand-in font's widths ("12." in Verdana widths drawn with Inter)
-                // keeps its word whole for text extraction (zenodo-147: "1 3.").
-                let chars: Vec<std::ops::Range<usize>> = run.text.char_indices().map(|(i, c)| i..i + c.len_utf8()).collect();
-                let ranges = if chars.len() == glyphs.len() { chars } else { Vec::new() };
-                out.push(Draw::Glyphs {
-                    face: st.face,
-                    size: st.glyph_size(),
-                    glyphs,
-                    color: text_color(&st.rc.color, None),
-                    alpha,
-                    synth_bold: st.synth_bold,
-                    synth_italic: st.synth_italic,
-                    text: run.text.clone(),
-                    link: None,
-                    ranges,
-                    preserve_words: st.fit.is_some() && st.rc.spacing == 0.0,
-                    x_scale: st.rc.scale / 100.0,
-                });
-            }
+        if li == pl.label_line() {
+            draw_label(doc, para, pl, (x, base), opts, alpha, out);
         }
         // Hyphen at a hyphenated line end.
         if let Some((si, gid, adv)) = line.hyphen
@@ -1146,16 +1288,7 @@ fn lines(
                     let uy = base - st.shift + st.size * 0.12;
                     let ucolor = rc.underline_color.unwrap_or(color);
                     if underline == Underline::Words {
-                        for kk in run_start..end_k {
-                            let Some(c) = pl.clusters.get(kk) else { continue };
-                            if c.kind != ClKind::Text {
-                                continue;
-                            }
-                            let a = x + line.cl_left(kk).unwrap_or(0.0);
-                            let b = x + line.cl_right(kk).unwrap_or(a - x);
-                            if a < x0 - 0.01 || b > x1 + 0.01 {
-                                continue; // drawn with its own span
-                            }
+                        for (a, b) in word_spans(pl, line, (run_start, end_k), x, (x0, x1)) {
                             out.push(Draw::Line { x0: a, y0: uy, x1: b, y1: uy, width: thick, color: ucolor, stroke: Stroke::Solid, alpha });
                         }
                     } else {
@@ -1210,12 +1343,15 @@ fn lines(
                 }
             }
         }
-        // Proofing squiggles.
+        // Proofing squiggles, under spaces hanging past the right margin only up to where the
+        // caret stops.
+        let limit = pl.caret_limit(li);
         for (a, b, grammar) in &pl.issues {
             if *b <= line.start || *a >= line.stop {
                 continue;
             }
             for (x0, x1) in pl.x_spans(li, (*a).max(line.start), (*b).min(line.stop)) {
+                let (x0, x1) = limit.map_or((x0, x1), |m| (x0.min(m), x1.min(m)));
                 if x1 - x0 < 1.0 {
                     continue;
                 }
@@ -2118,35 +2254,119 @@ fn canvas_background(rect: Rect, c: &doc4me_doc::para::CanvasStyle) -> Draw {
     }
 }
 
+/// The characters that stand upright in top-to-bottom text, as sorted, disjoint, inclusive ranges
+/// of code points: those whose Unicode vertical orientation (UAX #50, `VerticalOrientation.txt` of
+/// Unicode 18.0.0) is `U`, upright, or `Tu`, a vertical form where the font has one and otherwise
+/// upright (no vertical forms are substituted here, so they stand as they are). `R` and `Tr`
+/// characters (Latin, digits, arrows, brackets, dashes, the prolonged sound mark) turn with the line.
+/// Two groups the property marks `U` are left out and turn with the line:
+/// - the Latin-1 signs § © ® ± ¼ ½ ¾ × ÷: in mixed text they are usually set in the Latin font,
+///   where upright they look small and out of place among the turned letters around them;
+/// - private use (U+E000–F8FF and planes 15 and 16): a document's private-use characters are
+///   mostly symbol-font codes (U+F020–F0FF), whose glyphs differ from one font to the next.
+const UPRIGHT: [(u32, u32); 93] = [
+    (0x02EA, 0x02EB),   // Spacing Modifier Letters
+    (0x1100, 0x11FF),   // Hangul Jamo
+    (0x1401, 0x167F),   // Unified Canadian Aboriginal Syllabics
+    (0x18B0, 0x18FF),   // Unified Canadian Aboriginal Syllabics Extended
+    (0x2016, 0x2016),   // General Punctuation
+    (0x2020, 0x2021),   // General Punctuation
+    (0x2030, 0x2031),   // General Punctuation
+    (0x203B, 0x203C),   // General Punctuation
+    (0x2042, 0x2042),   // General Punctuation
+    (0x2047, 0x2049),   // General Punctuation
+    (0x2051, 0x2051),   // General Punctuation
+    (0x2065, 0x2065),   // General Punctuation
+    (0x20DD, 0x20E0),   // Combining Diacritical Marks for Symbols
+    (0x20E2, 0x20E4),   // Combining Diacritical Marks for Symbols
+    (0x2100, 0x2101),   // Letterlike Symbols
+    (0x2103, 0x2109),   // Letterlike Symbols
+    (0x210F, 0x210F),   // Letterlike Symbols
+    (0x2113, 0x2114),   // Letterlike Symbols
+    (0x2116, 0x2117),   // Letterlike Symbols
+    (0x211E, 0x2123),   // Letterlike Symbols
+    (0x2125, 0x2125),   // Letterlike Symbols
+    (0x2127, 0x2127),   // Letterlike Symbols
+    (0x2129, 0x2129),   // Letterlike Symbols
+    (0x212E, 0x212E),   // Letterlike Symbols
+    (0x2135, 0x213F),   // Letterlike Symbols
+    (0x2145, 0x214A),   // Letterlike Symbols
+    (0x214C, 0x214D),   // Letterlike Symbols
+    (0x214F, 0x2189),   // Letterlike Symbols to Number Forms
+    (0x218C, 0x218F),   // Number Forms
+    (0x221E, 0x221E),   // Mathematical Operators
+    (0x2234, 0x2235),   // Mathematical Operators
+    (0x2300, 0x2307),   // Miscellaneous Technical
+    (0x230C, 0x231F),   // Miscellaneous Technical
+    (0x2324, 0x2328),   // Miscellaneous Technical
+    (0x232B, 0x232B),   // Miscellaneous Technical
+    (0x237D, 0x239A),   // Miscellaneous Technical
+    (0x23BE, 0x23CD),   // Miscellaneous Technical
+    (0x23CF, 0x23CF),   // Miscellaneous Technical
+    (0x23D1, 0x23DB),   // Miscellaneous Technical
+    (0x23E2, 0x2422),   // Miscellaneous Technical to Control Pictures
+    (0x2424, 0x24FF),   // Control Pictures to Enclosed Alphanumerics
+    (0x25A0, 0x2619),   // Geometric Shapes to Miscellaneous Symbols
+    (0x2620, 0x2767),   // Miscellaneous Symbols to Dingbats
+    (0x2776, 0x2793),   // Dingbats
+    (0x2B12, 0x2B2F),   // Miscellaneous Symbols and Arrows
+    (0x2B50, 0x2B59),   // Miscellaneous Symbols and Arrows
+    (0x2B97, 0x2B97),   // Miscellaneous Symbols and Arrows
+    (0x2BB8, 0x2BD1),   // Miscellaneous Symbols and Arrows
+    (0x2BD3, 0x2BEB),   // Miscellaneous Symbols and Arrows
+    (0x2BF0, 0x2BFF),   // Miscellaneous Symbols and Arrows
+    (0x2E50, 0x2E51),   // Supplemental Punctuation
+    (0x2E80, 0x3007),   // CJK Radicals Supplement to CJK Symbols and Punctuation
+    (0x3012, 0x3013),   // CJK Symbols and Punctuation
+    (0x3020, 0x302F),   // CJK Symbols and Punctuation
+    (0x3031, 0x309F),   // CJK Symbols and Punctuation to Hiragana
+    (0x30A1, 0x30FB),   // Katakana
+    (0x30FD, 0xA4CF),   // Katakana to Yi Radicals
+    (0xA960, 0xA97F),   // Hangul Jamo Extended-A
+    (0xAC00, 0xD7FF),   // Hangul Syllables to Hangul Jamo Extended-B
+    (0xF900, 0xFAFF),   // CJK Compatibility Ideographs
+    (0xFE10, 0xFE1F),   // Vertical Forms
+    (0xFE30, 0xFE48),   // CJK Compatibility Forms
+    (0xFE50, 0xFE57),   // Small Form Variants
+    (0xFE5F, 0xFE62),   // Small Form Variants
+    (0xFE67, 0xFE6F),   // Small Form Variants
+    (0xFF01, 0xFF07),   // Halfwidth and Fullwidth Forms
+    (0xFF0A, 0xFF0C),   // Halfwidth and Fullwidth Forms
+    (0xFF0E, 0xFF19),   // Halfwidth and Fullwidth Forms
+    (0xFF1F, 0xFF3A),   // Halfwidth and Fullwidth Forms
+    (0xFF3C, 0xFF3C),   // Halfwidth and Fullwidth Forms
+    (0xFF3E, 0xFF3E),   // Halfwidth and Fullwidth Forms
+    (0xFF40, 0xFF5A),   // Halfwidth and Fullwidth Forms
+    (0xFFE0, 0xFFE2),   // Halfwidth and Fullwidth Forms
+    (0xFFE4, 0xFFE7),   // Halfwidth and Fullwidth Forms
+    (0xFFF0, 0xFFF8),   // Specials
+    (0xFFFC, 0xFFFD),   // Specials
+    (0x10980, 0x1099F), // Meroitic Hieroglyphs
+    (0x11580, 0x115FF), // Siddham
+    (0x11A00, 0x11ABF), // Zanabazar Square to Unified Canadian Aboriginal Syllabics Extended-A
+    (0x13000, 0x1467F), // Egyptian Hieroglyphs to Anatolian Hieroglyphs
+    (0x16FE0, 0x191DF), // Ideographic Symbols and Punctuation to Jurchen Radicals
+    (0x1AFF0, 0x1B2FF), // Kana Extended-B to Nushu
+    (0x1CEC0, 0x1CEDC), // Miscellaneous Symbols Supplement
+    (0x1CEE0, 0x1CEF0), // Miscellaneous Symbols Supplement
+    (0x1CEFE, 0x1CFCF), // Miscellaneous Symbols Supplement to Znamenny Musical Notation
+    (0x1D000, 0x1D1FF), // Byzantine Musical Symbols to Musical Symbols
+    (0x1D250, 0x1D281), // Musical Symbols Supplement
+    (0x1D2E0, 0x1D37F), // Mayan Numerals to Counting Rod Numerals
+    (0x1D800, 0x1DAAF), // Sutton SignWriting
+    (0x1F000, 0x1F7FF), // Mahjong Tiles to Geometric Shapes Extended
+    (0x1F900, 0x1FAFF), // Supplemental Symbols and Pictographs to Symbols and Pictographs Extended-A
+    (0x20000, 0x2FFFD), // Supplementary Ideographic Plane
+    (0x30000, 0x3FFFD), // Tertiary Ideographic Plane
+];
+
 /// Whether `c` stands upright in top-to-bottom East Asian text (`tbRl`) rather than turning with
-/// the line: ideographs, kana, Hangul, full-width letters and digits, and the ideographic comma
-/// and full stop (an approximation of Unicode's vertical orientation, UAX #50). Brackets, dashes
-/// and the prolonged sound mark turn with the line, as their vertical forms do.
+/// the line: ideographs, kana, Hangul, full-width letters and digits, the ideographic comma and
+/// full stop, and symbols such as ▲ ★ ※ ① Ⅳ ℃ (the table `UPRIGHT`).
 pub fn upright_in_vertical(c: char) -> bool {
-    matches!(c,
-        '\u{1100}'..='\u{11FF}'
-        | '\u{2E80}'..='\u{2FFF}'
-        | '\u{3001}'..='\u{3007}'
-        | '\u{3012}'..='\u{3013}'
-        | '\u{3020}'..='\u{302F}'
-        | '\u{3031}'..='\u{303F}'
-        | '\u{3040}'..='\u{30FB}'
-        | '\u{30FD}'..='\u{30FF}'
-        | '\u{3100}'..='\u{31EF}'
-        | '\u{31F0}'..='\u{4DBF}'
-        | '\u{4E00}'..='\u{9FFF}'
-        | '\u{A960}'..='\u{A97F}'
-        | '\u{AC00}'..='\u{D7FF}'
-        | '\u{F900}'..='\u{FAFF}'
-        | '\u{FE30}'..='\u{FE4F}'
-        | '\u{FF01}'..='\u{FF07}'
-        | '\u{FF0A}'..='\u{FF0C}'
-        | '\u{FF0E}'..='\u{FF3A}'
-        | '\u{FF3C}'
-        | '\u{FF3E}'..='\u{FF5A}'
-        | '\u{FFE0}'..='\u{FFE6}'
-        | '\u{20000}'..='\u{3FFFF}'
-    )
+    let c = u32::from(c);
+    let i = UPRIGHT.partition_point(|&(_, last)| last < c);
+    UPRIGHT.get(i).is_some_and(|&(first, _)| first <= c)
 }
 
 /// Top-to-bottom text drawn turned 90° clockwise, with its East Asian characters turned back
@@ -2193,10 +2413,14 @@ fn upright_east_asian(items: Vec<Draw>) -> Vec<Draw> {
                 out.push(piece(k0, k1));
             } else {
                 for k in k0..k1 {
-                    let Some(&(_, gx, base)) = glyphs.get(k) else { continue };
+                    let Some(&(gid, gx, base)) = glyphs.get(k) else { continue };
+                    let fits = |a: &f32| *a > 0.0 && *a < size * 2.0;
+                    // The glyph's own advance: a proportional font's comma or full stop is
+                    // narrower than an em.
+                    let own = || Some(face.advance(gid) as f32 * size / face.upem.max(1.0) as f32 * x_scale).filter(fits);
                     // The em square: one em along the line (the advance to the next glyph when
                     // known), from about 0.88 em above the baseline to 0.12 em below it.
-                    let adv = glyphs.get(k + 1).map(|g| g.1 - gx).filter(|a| *a > 0.0 && *a < size * 2.0).unwrap_or(size);
+                    let adv = glyphs.get(k + 1).map(|g| g.1 - gx).filter(fits).or_else(own).unwrap_or(size);
                     let (cx, cy) = (gx + adv / 2.0, base - size * 0.38);
                     let mut g = piece(k, k + 1);
                     // The ideographic comma and full stop sit in the upper right of their square in
@@ -2204,9 +2428,11 @@ fn upright_east_asian(items: Vec<Draw>) -> Vec<Draw> {
                     if let Draw::Glyphs { text, glyphs, .. } = &mut g
                         && matches!(text.chars().next(), Some('\u{3001}' | '\u{3002}' | '\u{FF0C}' | '\u{FF0E}'))
                     {
+                        // Half its advance and 0.05 em: a narrow one stays inside its own square.
+                        let shift = size * 0.05 + own().unwrap_or(size) / 2.0;
                         for (_, x, y) in glyphs.iter_mut() {
-                            *x += size * 0.55;
-                            *y -= size * 0.55;
+                            *x += shift;
+                            *y -= shift;
                         }
                     }
                     out.push(Draw::Rotated { cx, cy, spin: Spin::new(-90.0, false, false), items: vec![g] });

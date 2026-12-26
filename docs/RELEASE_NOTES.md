@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Page layout is closer to Word: columns, table widths, captions kept with tables, paragraph borders, footnotes at section ends and tall headers. Some existing documents may break lines or pages in different places.
+- A merged cell that runs over a page break closes at the foot of the page and goes on, with its fill, on the next.
+- List items in a table under a kept caption are no longer counted twice, and text no longer runs over section endnotes or beside a short drop cap.
+- Arabic letters stay joined where the formatting changes inside a word. Russian and Arabic list numbering shows letters.
+- The caret is as tall as the text, whatever the line spacing.
+- The reading view shrinks wide tables and pictures to fit the column.
 - Lines can have arrowheads at both ends, in five kinds and three widths and lengths, from the Outline menu.
 - Put a picture behind every page, tiled or stretched, from Design › Page Color. It shows on screen, in print and in PDF.
 - Six more shapes, heavy and long underline styles, custom dashes, and Word's horizontal lines.

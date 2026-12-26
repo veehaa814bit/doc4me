@@ -12,6 +12,7 @@ use doc4me_doc::props::{Align, BreakClear, CharProps, LineSpacing, ParaProps, Ta
 use doc4me_doc::resolve::{ResolvedChar, ResolvedPara};
 use doc4me_doc::{Document, Paragraph};
 use doc4me_fonts::FaceRef;
+use doc4me_fonts::ShapeContext;
 
 use crate::NumeralMode;
 use crate::fields::{FIELD_SHADING, FieldCtx, field_code_text, field_text};
@@ -41,6 +42,15 @@ pub struct StyleRun {
 
 impl StyleRun {
     /// The size the face's glyphs are drawn at.
+    /// How much larger the full size of a superscript or subscript is than the size it is drawn
+    /// at; `None` for other text, and for Word 2010's higher Calibri superscripts, which do make
+    /// their line taller.
+    fn full_size(&self) -> Option<f32> {
+        let draw = self.rc.draw_size();
+        let plain = self.rc.vert_align == doc4me_doc::props::VertAlign::Baseline || (self.shift - self.rc.baseline_shift()).abs() > 0.001;
+        (!plain && draw > 0.0).then(|| self.rc.size / draw)
+    }
+
     pub fn glyph_size(&self) -> f32 {
         self.size * self.glyph_scale
     }
@@ -77,7 +87,7 @@ pub struct Cluster {
     pub adv: f32,
     pub kind: ClKind,
     /// Index into `ParaLayout::styles`.
-    pub style: u16,
+    pub style: u32,
     /// Glyph range in `ParaLayout::glyphs`.
     pub g0: u32,
     pub g1: u32,
@@ -114,6 +124,9 @@ pub struct Line {
     pub baseline: f32,
     /// Descent below the baseline without the leading added by line spacing.
     pub text_desc: f32,
+    /// How far a caret on the line reaches above and below the baseline: its text and pictures,
+    /// without the extra room of the line spacing.
+    pub caret: (f32, f32),
     /// Cluster index range.
     pub c0: usize,
     pub c1: usize,
@@ -129,7 +142,7 @@ pub struct Line {
     pub left: f32,
     pub right: f32,
     /// The line ends at a hyphenation point: (style, glyph, advance) of the hyphen drawn there.
-    pub hyphen: Option<(u16, u32, f32)>,
+    pub hyphen: Option<(u32, u32, f32)>,
     /// The text continues the previous line's row on the far side of a floating object (same top
     /// and height): one row, two lines. Row counts (line numbers, keeping rows on one page) skip it.
     pub beside: bool,
@@ -258,7 +271,7 @@ impl Line {
 pub struct Label {
     pub text: String,
     /// Style of the label's last run (the suffix space and the bidi tests measure with it).
-    pub style: u16,
+    pub style: u32,
     pub glyphs: Vec<Glyph>,
     /// Font runs over `glyphs`, in drawing order: font fallback can split a label ("1、" takes
     /// the digit from the Latin face and the comma from a CJK one), and each glyph id only means
@@ -275,7 +288,7 @@ pub struct RubyLayout {
     pub cluster: usize,
     /// Glyphs with their style (index into `ParaLayout::styles`); `dx` is from the cluster's left
     /// edge.
-    pub glyphs: Vec<(u16, Glyph)>,
+    pub glyphs: Vec<(u32, Glyph)>,
     /// The ruby text and each glyph's byte range in it.
     pub text: String,
     pub ranges: Vec<std::ops::Range<usize>>,
@@ -299,7 +312,7 @@ pub(crate) fn push_caps(rc: &ResolvedChar, c: char, out: &mut String) {
 #[derive(Clone, Debug)]
 pub struct LabelRun {
     /// Index into `ParaLayout::styles`.
-    pub style: u16,
+    pub style: u32,
     /// Glyph range in `Label::glyphs`.
     pub glyphs: std::ops::Range<usize>,
     /// The run's characters (for the PDF text layer).
@@ -316,6 +329,12 @@ pub struct ParaLayout {
     pub glyphs: Vec<Glyph>,
     pub clusters: Vec<Cluster>,
     pub lines: Vec<Line>,
+    /// The paragraph mark's style (an index into `styles`).
+    mark_style: u32,
+    /// Its first line shares the last line of the paragraph before it (see [`ParaEnv::joined`]).
+    pub joined: bool,
+    /// The height rows are tried at beside floating objects.
+    pub(crate) row_est: f32,
     pub label: Option<Label>,
     /// Sum of line heights (without space before/after).
     pub height: f32,
@@ -414,6 +433,11 @@ pub struct ParaEnv<'a> {
     /// Shrink inline drawings wider than the line to fit it: in text boxes, which don't clip what
     /// runs past their sides. Elsewhere such a drawing keeps its size and the page edge clips it.
     pub fit_objects: bool,
+    /// The heights of its inline text boxes that resize to fit their text, by object index.
+    pub fitted: &'a [(usize, f32)],
+    /// The paragraph goes on from the last line of the one before it, whose mark is hidden: its
+    /// first line starts right after that text, with no list label drawn and no indent.
+    pub joined: bool,
 }
 
 /// The section's document grid as layout applies it (`w:docGrid`, ECMA-376 §17.6.5).
@@ -501,6 +525,9 @@ pub struct Exclusion {
     pub contour: Option<Arc<crate::contour::Contour>>,
     /// The sides of the object text may go on (Square, Tight, Through).
     pub side: WrapText,
+    /// A floating table, or a Tight or Through object (see `min_span`).
+    pub table: bool,
+    pub tight: bool,
 }
 
 struct Builder<'a> {
@@ -508,7 +535,7 @@ struct Builder<'a> {
     legacy_calibri: bool,
     styles: Vec<StyleRun>,
     /// Hash of a style's format → (index in `styles`, small caps), see `style`.
-    style_index: std::collections::HashMap<u64, Vec<(u16, bool)>>,
+    style_index: std::collections::HashMap<u64, Vec<(u32, bool)>>,
     glyphs: Vec<Glyph>,
     clusters: Vec<Cluster>,
     /// Bidi level per byte of the paragraph text (empty: all left to right).
@@ -811,7 +838,7 @@ impl<'a> Builder<'a> {
     }
 
     /// Style index for a resolved char in `face` (caps-scaled `size` override for small caps).
-    fn style(&mut self, rc: &Arc<ResolvedChar>, face_override: Option<FaceRef>, small: bool) -> u16 {
+    fn style(&mut self, rc: &Arc<ResolvedChar>, face_override: Option<FaceRef>, small: bool) -> u32 {
         self.style_for(rc, face_override, small, false, false, false)
     }
 
@@ -832,14 +859,18 @@ impl<'a> Builder<'a> {
         thai: bool,
         requested_has: bool,
         pictographs: bool,
-    ) -> u16 {
+    ) -> u32 {
         let family = font_for_document(self.env.doc, &rc.font);
         let r = doc4me_fonts::word::resolve(&family, rc.bold, rc.italic);
         let substituted = r.substituted || !family.eq_ignore_ascii_case(&rc.font);
         let face = face_override.unwrap_or(r.face);
         let fit = if face_override.is_none() { doc4me_fonts::word::metric_fit(&family, rc.bold, rc.italic) } else { None };
         let glyph_scale = fit.map_or(1.0, |f| f.scale(thai));
-        let size = rc.draw_size() * if small { 0.8 } else { 1.0 };
+        // Small capitals are set at 80% of the size rounded to the half point, as Word does
+        // (16 pt → 13, 14 → 11, 12 → 9.5).
+        let size = if small { (rc.draw_size() * 0.8 * 2.0).round() / 2.0 } else { rc.draw_size() };
+        // Measured for the line at the full size: a Small Caps line is as tall as without Small Caps.
+        let line_size = rc.draw_size();
         // A substitute standing in for another font takes that font's line spacing, as do letters
         // a fallback face draws for a font known to hold them.
         // DengXian (等线) holds its own CJK letters and punctuation: a fallback face drawing them
@@ -847,18 +878,18 @@ impl<'a> Builder<'a> {
         // full-width colon came from a taller CJK face, was 13 pt deeper than Word's).
         let dengxian = family == "等线" || family.eq_ignore_ascii_case("DengXian");
         let covered = if face_override.is_some() && pictographs {
-            Some(doc4me_fonts::word::single_line(&family, &r.face, r.substituted, size as f64))
+            Some(doc4me_fonts::word::single_line(&family, &r.face, r.substituted, line_size as f64))
         } else if let Some(f) = face_override.filter(|_| dengxian).and_then(|_| doc4me_fonts::word::metric_fit(&family, rc.bold, rc.italic)) {
             let (a, d) = f.line();
-            Some((a * size as f64, d * size as f64))
+            Some((a * line_size as f64, d * line_size as f64))
         } else {
-            face_override.filter(|_| requested_has).and_then(|_| doc4me_fonts::word::covered_fallback_line(&family, size as f64))
+            face_override.filter(|_| requested_has).and_then(|_| doc4me_fonts::word::covered_fallback_line(&family, line_size as f64))
         };
         let ((a, d), k) = match (fit, covered) {
-            (Some(f), _) => (f.line(), size as f64),
-            (None, _) if face_override.is_none() => (doc4me_fonts::word::single_line(&family, &face, r.substituted, size as f64), 1.0),
+            (Some(f), _) => (f.line(), line_size as f64),
+            (None, _) if face_override.is_none() => (doc4me_fonts::word::single_line(&family, &face, r.substituted, line_size as f64), 1.0),
             (None, Some(line)) => (line, 1.0),
-            (None, None) => (doc4me_fonts::word::line_metrics(&face), size as f64 / face.upem.max(1.0)),
+            (None, None) => (doc4me_fonts::word::line_metrics(&face), line_size as f64 / face.upem.max(1.0)),
         };
         let (mut ascent, mut descent) = ((a * k) as f32, (d * k) as f32);
         use doc4me_doc::props::EmphasisMark as E;
@@ -912,7 +943,7 @@ impl<'a> Builder<'a> {
             rc.baseline_shift()
         };
         let st = StyleRun { face, size, synth_bold, synth_italic, substituted, rc: rc.clone(), ascent, descent, shift, glyph_scale, fit };
-        let i = self.styles.len().min(u16::MAX as usize) as u16;
+        let i = self.styles.len().min(u32::MAX as usize) as u32;
         self.styles.push(st);
         self.style_index.entry(key).or_default().push((i, small));
         i
@@ -967,6 +998,19 @@ impl<'a> Builder<'a> {
     /// `para_text`: `text` is paragraph text at `base`, so the paragraph's bidi levels apply
     /// (false for field results and list labels, which are shaped on their own).
     fn shape_with(&mut self, text: &str, base: usize, rc: &Arc<ResolvedChar>, kind_override: Option<ClKind>, para_text: bool) {
+        self.shape_around(text, base, rc, kind_override, para_text, ShapeContext::default());
+    }
+
+    /// `around`: the text shown beside `text`, which its first and last letters may join.
+    fn shape_around(
+        &mut self,
+        text: &str,
+        base: usize,
+        rc: &Arc<ResolvedChar>,
+        kind_override: Option<ClKind>,
+        para_text: bool,
+        around: ShapeContext<'_>,
+    ) {
         if text.is_empty() {
             return;
         }
@@ -1072,7 +1116,7 @@ impl<'a> Builder<'a> {
                     doc4me_fonts::FontDb::global().fallback_styled(dc, prim.id(), bold, italic).map(|f| FaceRef::of(&f))
                 }
             };
-            let small = rc.small_caps && !rc.caps && c.is_lowercase();
+            let small = rc.small_caps && !rc.caps && (c.is_lowercase() || c == ' ');
             let k = SegKey { face, small, complex, rtl };
             match cur {
                 Some(p) if p.same(&k) => {}
@@ -1139,10 +1183,15 @@ impl<'a> Builder<'a> {
                 c => c,
             };
             let features = run_features(rc, fit.is_some(), key.complex, fit.is_some_and(|f| f.tabular_digits()));
+            // Letters join across a change of font or direction inside the run too.
+            let around = ShapeContext {
+                before: if a == 0 { around.before } else { text.get(..a).unwrap_or("") },
+                after: if b == text.len() { around.after } else { text.get(b..).unwrap_or("") },
+            };
             let shaped = if use_levels {
-                doc4me_fonts::shape_run(&st.face, shape_text, &features, map, key.rtl)
+                doc4me_fonts::shape_run_in(&st.face, shape_text, &features, map, key.rtl, around)
             } else {
-                doc4me_fonts::shape(&st.face, shape_text, &features, map)
+                doc4me_fonts::shape_in(&st.face, shape_text, &features, map, around)
             };
             let k = st.glyph_size() / st.face.upem.max(1.0) as f32;
             let hscale = rc.scale / 100.0;
@@ -1606,10 +1655,37 @@ pub(crate) fn left_out(doc: &Document, rc: &ResolvedChar, show_hidden: bool, hid
     (rc.hidden && !show_hidden) || hide_deleted.hides(doc, rc.del)
 }
 
+/// The paragraph's text less what is left out of the layout, when it has letters that take their
+/// form from their neighbours: a letter joins the next one on the page, across a change of
+/// formatting and past text that isn't shown. `None` when nothing in it joins.
+fn joining_text(p: &Paragraph, env: &ParaEnv, resolve: &impl Fn(&CharProps) -> Arc<ResolvedChar>) -> Option<String> {
+    if p.runs.len() < 2 || p.text.is_ascii() || !p.text.chars().any(doc4me_fonts::joins_cursively) {
+        return None;
+    }
+    let mut shown = String::with_capacity(p.text.len());
+    for (range, props) in p.run_ranges() {
+        if !left_out(env.doc, &resolve(props), env.show_hidden, env.hide_deleted)
+            && let Some(run) = p.text.get(range)
+        {
+            shown.push_str(run);
+        }
+    }
+    Some(shown)
+}
+
 /// Lay out one paragraph.
 pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
     let doc = env.doc;
     let mut rp = doc.styles.resolve_para_in(&p.props, env.table.map(|t| &t.para));
+    // Before Word 2013 layout (compatibility mode 15) a row split across pages divides its cells'
+    // text at any line: widow/orphan control doesn't apply in a table.
+    if env.table.is_some() && doc.settings.compat_mode < doc4me_doc::COMPAT_MODE_CURRENT {
+        rp.widow_control = false;
+    }
+    // An empty paragraph that ends a section shows neither.
+    if p.text.is_empty() && p.section.is_some() {
+        (rp.shading, rp.borders) = (None, None);
+    }
     if let Some(spacing) = env.read_line_spacing.filter(|s| s.is_finite() && (1.0..=2.0).contains(s)) {
         rp.line_spacing = doc4me_doc::props::LineSpacing::Multiple(spacing);
     }
@@ -1696,6 +1772,10 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
     let mut left: Vec<std::ops::Range<usize>> = Vec::new();
     // Each run's proofing language and whether it is checked (spelling, grammar, hyphenation).
     let mut runs: Vec<ProofRun> = Vec::new();
+    let shown = joining_text(p, env, &resolve);
+    // How far into `shown` the runs so far reach, and where the text a letter may join starts
+    // (after a drop cap).
+    let (mut shown_at, mut shown_floor) = (0usize, 0usize);
     for (range, props) in p.run_ranges() {
         let rc = resolve(props);
         runs.push(ProofRun::of(range.clone(), &rc));
@@ -1741,6 +1821,13 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
             continue;
         }
         let mut seg = 0;
+        // The text shown on either side of this run: its first and last letters may join it.
+        let shown_start = shown_at;
+        shown_at = shown_start.saturating_add(text.len());
+        let (mut prior, after) = match &shown {
+            Some(s) => (s.get(shown_floor.min(shown_start)..shown_start).unwrap_or(""), s.get(shown_at..).unwrap_or("")),
+            None => ("", ""),
+        };
         if range.start == 0
             && let Some(c) = drop_first
             && let Some(first) = text.get(..c.len_utf8())
@@ -1775,6 +1862,10 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
                 c.adv = 0.0;
             }
             seg = c.len_utf8();
+            // A drop cap is drawn apart from its word: nothing after it joins it, in this run or
+            // in the runs after it.
+            shown_floor = shown_start.saturating_add(seg);
+            prior = "";
         }
         for (i, c) in text.char_indices() {
             if i < seg {
@@ -1785,8 +1876,10 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
                 continue;
             }
             if let Some(s) = text.get(seg..i) {
-                b.shape(s, range.start + seg, &rc, None);
+                b.shape_around(s, range.start + seg, &rc, None, true, ShapeContext { before: prior, after: "" });
             }
+            // Nothing joins past a break or an object.
+            prior = "";
             seg = i + c.len_utf8();
             let (start, end) = (range.start + i, range.start + i + c.len_utf8());
             let si = b.style(&rc, None, false);
@@ -1838,6 +1931,7 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
                                     },
                                     _ => w,
                                 };
+                                let h = env.fitted.iter().find(|(i, _)| *i == k).map_or(h, |(_, h)| *h);
                                 let (w, h) = (w.clamp(1.0, 4000.0), h.clamp(1.0, 4000.0));
                                 let s = if env.fit_objects && w > maxw { maxw / w } else { 1.0 };
                                 // The line makes room for the picture's extent and its effect extent
@@ -2045,7 +2139,7 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
             if rc.east_asian.is_some_and(|l| l.combine) && !s.is_empty() && !s.contains(OBJ) {
                 b.shape_combined(s, range.start + seg, range.end, &rc);
             } else {
-                b.shape(s, range.start + seg, &rc, None);
+                b.shape_around(s, range.start + seg, &rc, None, true, ShapeContext { before: prior, after });
             }
         }
     }
@@ -2199,14 +2293,18 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
             c.break_after = true;
         }
     }
+    glue_objects(&mut b.clusters);
     for &k in &b.keep_with_next {
         if let Some(c) = b.clusters.get_mut(k) {
             c.break_after = false;
         }
     }
 
-    // List label.
-    let label = env.label.as_ref().map(|(text, lvl)| {
+    // List label; none on a paragraph containing only a page break: Word hides it there. The list
+    // counter has already advanced, so the following item keeps its number.
+    let break_only =
+        b.clusters.iter().any(|c| c.kind == ClKind::PageBreak) && b.clusters.iter().all(|c| matches!(c.kind, ClKind::PageBreak | ClKind::Marker));
+    let label = env.label.as_ref().filter(|_| !break_only && !env.joined).map(|(text, lvl)| {
         let lc = p.mark.clone().overlaid(&lvl.chr);
         let rc = resolve(&lc);
         // A Symbol/Wingdings bullet (U+F0B7…) without that font installed, or in a face that has
@@ -2214,7 +2312,17 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
         // substitute has another glyph, or none, there.
         let family = font_for_document(env.doc, &rc.font);
         let r = doc4me_fonts::word::resolve(&family, rc.bold, rc.italic);
-        let text: String = text.chars().map(|c| symbol_char_for_draw(&rc.font, c, &r)).collect();
+        // A bullet no installed font can draw would come from whatever icon font has its
+        // private-use code: it shows the level's default bullet instead.
+        let private = |c: char| matches!(u32::from(c), 0xE000..=0xF8FF | 0xF0000..=0x10FFFF);
+        let drawn = |c: char| symbol_char_for_draw(&rc.font, c, &r);
+        let text: String = if lvl.format == doc4me_doc::section::NumFormat::Bullet
+            && text.chars().map(drawn).any(|c| private(c) && (r.substituted || r.face.glyph_for(c) == 0))
+        {
+            doc4me_doc::numbering::default_bullet(usize::from(rp.numbering.map_or(0, |n| n.level))).to_string()
+        } else {
+            text.chars().map(drawn).collect()
+        };
         let before_c = b.clusters.len();
         let before_g = b.glyphs.len();
         b.shape_with(&text, 0, &rc, None, false);
@@ -2250,6 +2358,7 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
         Label { text, style, glyphs, runs, x: 0.0, width: x }
     });
 
+    let list_item = rp.numbering.is_some_and(|n| n.num != 0);
     let mut pl = ParaLayout {
         rp,
         substituted: b.substituted,
@@ -2258,6 +2367,9 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
         clusters: b.clusters,
         shown: b.shown,
         lines: Vec::new(),
+        mark_style: 0,
+        joined: env.joined,
+        row_est: 0.0,
         label,
         height: 0.0,
         text_len: p.text.len(),
@@ -2266,7 +2378,7 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
         issues: {
             let (spelling, grammar) = (!env.doc.settings.hide_spelling_errors, !env.doc.settings.hide_grammar_errors);
             let shown = env.proofing.filter(|_| spelling || grammar);
-            let mut issues = shown.map(|o| proof_issues(p, &runs, &o, env.typing_word)).unwrap_or_default();
+            let mut issues = shown.map(|o| proof_issues(p, &runs, &o, env.typing_word, list_item)).unwrap_or_default();
             issues.retain(|&(.., is_grammar)| if is_grammar { grammar } else { spelling });
             issues
         },
@@ -2290,8 +2402,44 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
             c.break_after = true;
         }
     }
-    break_lines(&mut pl, env, mark_style, env.label.as_ref().map(|(_, l)| l));
+    pl.mark_style = mark_style;
+    break_lines(&mut pl, env, env.label.as_ref().map(|(_, l)| l), 0);
     pl
+}
+
+/// `pl` with its lines from `from` on broken again for `env`'s width and exclusions, where the
+/// paragraph goes on in another column or on another page; the lines before it stay as they are.
+/// `None` when it has no such line.
+pub fn continue_para(pl: &ParaLayout, env: &ParaEnv, from: usize) -> Option<ParaLayout> {
+    if from == 0 || from >= pl.lines.len() {
+        return None;
+    }
+    let mut pl = pl.clone();
+    break_lines(&mut pl, env, None, from);
+    Some(pl)
+}
+
+/// An inline object that takes room on the line (an inline picture, equation, legacy form check
+/// box or inline shape) is a character of the word it touches: Word keeps it and the text right
+/// after it (no space between) on one line. Zero-size objects (float anchors, empty separators)
+/// keep their break. Touching objects (only markers between them) go with that word as one unit.
+fn glue_objects(clusters: &mut [Cluster]) {
+    // Where the run of sized objects starts while only objects and markers follow it.
+    let mut glue: Option<usize> = None;
+    for i in 0..clusters.len() {
+        let Some(kind) = clusters.get(i).map(|c| (c.kind, c.adv > 0.0 || c.obj_h > 0.0)) else { break };
+        match kind {
+            (ClKind::Marker, _) => {}
+            (ClKind::Text, _) => {
+                for c in glue.and_then(|g| clusters.get_mut(g..i)).into_iter().flatten() {
+                    c.break_after = false;
+                }
+                glue = None;
+            }
+            (ClKind::Object(_), true) => glue = glue.or(Some(i)),
+            _ => glue = None,
+        }
+    }
 }
 
 /// Next tab stop after `x` (column coordinates): explicit stops, the hanging-indent implicit stop,
@@ -2411,7 +2559,7 @@ fn slack_word(pl: &ParaLayout, j: usize, x: f32, line_x: f32, right_edge: f32) -
     // New Roman, 1.4 pt too long for its 54.6 pt cell, breaks as "segmentatio|n" in Word's PDF,
     // and Tinos sets it at the same width.)
     let substituted =
-        |style: u16| pl.styles.get(style as usize).is_some_and(|st| st.substituted && !doc4me_fonts::word::same_widths(&st.rc.font, &st.face.family));
+        |style: u32| pl.styles.get(style as usize).is_some_and(|st| st.substituted && !doc4me_fonts::word::same_widths(&st.rc.font, &st.face.family));
     let mut end_x = x;
     let mut k = j;
     loop {
@@ -2573,13 +2721,17 @@ pub(crate) fn word_widths(clusters: &[Cluster], hyph_after: &[u32]) -> Vec<f32> 
     width
 }
 
-fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, mark_style: u16, level: Option<&Level>) {
+/// Break the paragraph's text into lines, keeping its first `keep` lines (0: none).
+fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: usize) {
+    let mark_style = pl.mark_style;
     let suffix = level.map(|l| l.suffix);
     let rp = pl.rp.clone();
     let width = env.width.max(12.0);
     let base_right = (width - rp.indent_right).max(1.0);
     let default_tab = env.doc.settings.default_tab;
-    let first_left = rp.indent_left + rp.indent_first;
+    // On a line shared with the paragraph before, that one's text holds this one back, not its
+    // own indents.
+    let first_left = if env.joined { (rp.indent_left + rp.indent_first).min(0.0) } else { rp.indent_left + rp.indent_first };
     // Word 2013+ (compatibility mode 15) fits more text on a justified line by shrinking its
     // spaces, as far as `space_shrink_room` allows; never on lines with tabs.
     let shrink_spaces = rp.align == Align::Justify && env.doc.settings.compat_mode >= doc4me_doc::COMPAT_MODE_CURRENT;
@@ -2623,20 +2775,38 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, mark_style: u16, level: Optio
         env.exclusions
     };
     let mut first_x0: Option<f32> = None;
-    let mut hcache: Vec<(u16, u32, f32)> = Vec::new();
+    let mut hcache: Vec<(u32, u32, f32)> = Vec::new();
     let mut lines: Vec<Line> = Vec::new();
     let mut i = 0usize;
     let mut top = 0.0f32;
     let mut first = true;
+    let kept = std::mem::take(&mut pl.lines);
+    if keep > 0
+        && let Some(next) = kept.get(keep)
+    {
+        i = next.c0;
+        lines.extend(kept.iter().take(keep).cloned());
+        top = lines.last().map_or(0.0, |l| l.top + l.height);
+        first = false;
+    }
     let est_h = pl
         .styles
         .get(mark_style as usize)
         .map(|st| (st.ascent + st.descent) * if let LineSpacing::Multiple(m) = rp.line_spacing { m } else { 1.0 })
         .unwrap_or(14.0)
         .max(1.0);
+    pl.row_est = est_h;
+    let current = env.doc.settings.compat_mode >= doc4me_doc::COMPAT_MODE_CURRENT;
+    // How far apart the paragraph's lines stand.
+    let slot_h = match rp.line_spacing {
+        LineSpacing::Exactly(v) => v,
+        LineSpacing::AtLeast(v) => v.max(est_h),
+        LineSpacing::Multiple(_) => est_h,
+    }
+    .max(1.0);
     // The rest of the current row: spans on the far side of floating objects, left to right.
     let mut row_rest: VecDeque<(f32, f32)> = VecDeque::new();
-    let mut row_first = 0usize;
+    let mut row_first = lines.len();
     // Spans skipped in a row because the next word didn't fit (see `skip`).
     let mut skipped = 0;
     // The tab a line ended before, its stop being past the right indent there.
@@ -2653,13 +2823,13 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, mark_style: u16, level: Optio
             // Flow around floating objects: the spans beside them, or below them.
             let mut guard = 0;
             loop {
-                let mut lo = if first { first_left } else { rp.indent_left };
+                let mut lo = if first && !(env.joined && top > 0.0) { first_left } else { rp.indent_left };
                 if let Some((_, dl, dw)) = pl.drop_cap
                     && lines.len() < dl as usize
                 {
                     lo = first_left.max(rp.indent_left) + dw;
                 }
-                match row_spans(exclusions, top, est_h, lo, base_right).map(|mut spans| (spans.pop_front(), spans)) {
+                match row_spans(exclusions, top, est_h, lo, base_right, current).map(|mut spans| (spans.pop_front(), spans)) {
                     Ok((Some((a, b)), rest)) => {
                         narrowed = !rest.is_empty() || a > lo || b < base_right;
                         row_rest = rest;
@@ -2667,7 +2837,10 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, mark_style: u16, level: Optio
                         break (a, b.max(a + 12.0));
                     }
                     Err(below) if below > top && guard < 50 => {
-                        top = below;
+                        // Below a Tight or Through object the line stands where it would have
+                        // without it, on the next of the paragraph's line places.
+                        let slots = exclusions.iter().any(|e| e.tight && (e.bottom - below).abs() < 0.01) && !lines.is_empty();
+                        top = if slots { top + ((below - top) / slot_h - 1e-3).ceil().max(0.0) * slot_h } else { below };
                         guard += 1;
                     }
                     Ok((None, _)) | Err(_) => {
@@ -2688,6 +2861,9 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, mark_style: u16, level: Optio
             };
             let end = lab.x + lab.width;
             x = match suffix.unwrap_or(LevelSuffix::Tab) {
+                // An empty label (a "none" level with no text) that ends right at the left indent
+                // takes no tab: the text starts there, as in Word, and not at the next stop.
+                LevelSuffix::Tab if lab.width <= 0.01 && (end - rp.indent_left).abs() <= 0.01 => end,
                 LevelSuffix::Tab => {
                     let t = next_tab(end, &rp.tabs, default_tab, hanging_at).pos;
                     // The level's own tab stop after the number, when it comes first.
@@ -2720,7 +2896,10 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, mark_style: u16, level: Optio
         // Leading spaces keep their width in justified lines; they cannot make more room for a
         // later word by shrinking (WordCraft #4307).
         let mut text_seen = false;
-        let mut has_tab = false;
+        let clamp_far_tabs = env.doc.settings.compat_mode >= 15;
+        // A line's spaces shrink from its last tab on, when that is a left tab: the text before a
+        // tab, and text set by a centred, right or decimal tab, stays where the tabs put it.
+        let mut tab_shrinks = true;
         // The tab to the hanging indent on the first line (a typed number's): it stays with it.
         let mut hanging_tab: Option<usize> = None;
         while j < n {
@@ -2738,14 +2917,20 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, mark_style: u16, level: Optio
                     break;
                 }
                 ClKind::Tab => {
-                    has_tab = true;
                     resolve_tab(pl, &mut pending_tab, &mut xs, c0, x, &mut x);
                     let ptab = pl
                         .ptabs
                         .iter()
                         .find(|t| t.0 == j)
                         .map(|&(_, align, base, leader)| ptab_stop(align, base, leader, width, (rp.indent_left, rp.indent_right)));
-                    let stop = ptab.unwrap_or_else(|| next_tab(x, &rp.tabs, default_tab, hanging_at));
+                    let mut stop = ptab.unwrap_or_else(|| next_tab(x, &rp.tabs, default_tab, hanging_at));
+                    if ptab.is_none() && clamp_far_tabs && matches!(stop.align, TabAlign::Right | TabAlign::Center) && stop.pos > width + 0.01 {
+                        // Past the margin, Word 2013 and later end the text at the right indent, as
+                        // a right tab, with the leader.
+                        stop = TabStop { pos: right_edge, align: TabAlign::Right, leader: stop.leader };
+                    }
+                    tab_shrinks = matches!(stop.align, TabAlign::Left | TabAlign::Bar | TabAlign::Clear);
+                    (space_w, space_n, text_seen) = (0.0, 0, false);
                     // A positional tab whose place the text has passed goes there on the next line
                     // (ECMA-376 §17.3.3.23); a line with nothing but markers on it is empty.
                     if ptab.is_some() && stop.pos < x - 0.01 && (c0..j).any(|k| pl.clusters.get(k).is_some_and(|c| c.kind != ClKind::Marker)) {
@@ -2826,7 +3011,7 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, mark_style: u16, level: Optio
                     _ => false,
                 }
             });
-            let shrink = if shrink_spaces && !has_tab { space_shrink_room(space_w, space_n) } else { 0.0 };
+            let shrink = if shrink_spaces && tab_shrinks { space_shrink_room(space_w, space_n) } else { 0.0 };
             let squeezed = !absorbs && shrink > 0.0 && x + c.adv > right_edge + 0.01 && x + c.adv <= right_edge + shrink + 0.01;
             let mut fits = absorbs
                 || x + c.adv <= right_edge + shrink + 0.01
@@ -3061,7 +3246,8 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, mark_style: u16, level: Optio
         // an empty form field's five en spaces; Word sets the line by the 10 pt text.)
         let last_text = pl.clusters.get(c0..c1).and_then(|cs| cs.iter().rposition(|c| !matches!(c.kind, ClKind::Space | ClKind::Marker) && !c.blank));
         for (k, c) in pl.clusters.get(c0..c1).into_iter().flatten().enumerate() {
-            if has_text && (c.kind == ClKind::Space || c.blank) && last_text.is_some_and(|t| k > t) {
+            // Nor do spaces among it: Word sizes a line by its other characters.
+            if has_text && (c.kind == ClKind::Space || (c.blank && last_text.is_some_and(|t| k > t))) {
                 continue;
             }
             // Nor does a line, page or column break after text make the line taller: zenodo-049 ends a
@@ -3111,7 +3297,14 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, mark_style: u16, level: Optio
                     // Word keeps the same line spacing around the raised spaces after footnote
                     // references in govuk-037.
                     let shift = if (c.kind == ClKind::Space || c.blank) && st.rc.position > 0.0 { st.shift - st.rc.position } else { st.shift };
-                    ((st.ascent + shift).max(c.obj_h + shift), (st.descent + (-shift).max(0.0)).max(c.obj_d))
+                    // Word sizes a superscript or subscript's line at the full font size and leaves
+                    // out its raise or drop: 11 pt subscript beside 11 pt text keeps the text's
+                    // line. Only a `w:position` raise or lowering counts.
+                    let (ascent, descent, rise) = match st.full_size() {
+                        Some(k) => (st.ascent * k, st.descent * k, shift - (st.rc.baseline_shift() - st.rc.position)),
+                        None => (st.ascent, st.descent, shift),
+                    };
+                    ((ascent + rise).max(c.obj_h + shift), (descent + (-rise).max(0.0)).max(c.obj_d))
                 };
                 asc = asc.max(a);
                 desc = desc.max(d);
@@ -3223,7 +3416,8 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, mark_style: u16, level: Optio
         let last_tab = (c0..c1).rev().find(|k| pl.clusters.get(*k).is_some_and(|c| c.kind == ClKind::Tab));
         let align_from = last_tab.map(|k| k + 1).unwrap_or(c0);
         let display = pl.displays.iter().find(|(ci, _)| *ci >= c0 && *ci < c1).map(|d| d.1);
-        let shift = match (display, rp.align) {
+        let align = if env.joined && lines.is_empty() { Align::Left } else { rp.align };
+        let shift = match (display, align) {
             (Some(MathJc::Left), _) => 0.0,
             (Some(MathJc::Right), _) => slack,
             (Some(_), _) => slack / 2.0,
@@ -3255,9 +3449,9 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, mark_style: u16, level: Optio
                 || (thai && matches!(end, LineEnd::Wrap | LineEnd::LineBreak))
                 || rp.align == Align::Distribute);
         // A line that only fits with shrunk spaces is shrunk, the last line of the paragraph too.
-        let shrink = display.is_none() && shrink_spaces && slack < 0.0 && last_tab.is_none();
+        let shrink = display.is_none() && shrink_spaces && slack < 0.0 && tab_shrinks;
         if shrink {
-            shrink_line_spaces(pl, &mut xs, c0, c1, content_end, slack);
+            shrink_line_spaces(pl, &mut xs, (c0, align_from), c1, content_end, slack);
         } else if justify && slack > 0.0 {
             // Leading spaces keep their width so text indented with spaces stays where they put
             // it. Markers and floating-object anchors are blank, not the first character.
@@ -3307,6 +3501,7 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, mark_style: u16, level: Optio
             height,
             baseline,
             text_desc: if picture_spacing && !text && obj_asc > 0.0 { 0.0 } else { desc },
+            caret: (text_asc.max(obj_asc), text_desc),
             c0,
             c1,
             xs,
@@ -3368,6 +3563,7 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, mark_style: u16, level: Optio
                     height: h,
                     baseline: top + if grid.is_some() { h - desc } else { baseline_offset(rp.line_spacing, asc, h, desc) },
                     text_desc: desc,
+                    caret: (asc, desc),
                     c0: n,
                     c1: n,
                     xs: vec![if rtl_para { x0 - empty_shift } else { x0 + empty_shift }],
@@ -3391,7 +3587,8 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, mark_style: u16, level: Optio
         }
     }
     // Hang the drop cap from the first line's caps down to line N's baseline, left of the text.
-    if let Some((nc, dl, dw)) = pl.drop_cap
+    if keep == 0
+        && let Some((nc, dl, dw)) = pl.drop_cap
         && let (Some(l0), Some(ln)) = (lines.first(), lines.get((dl as usize).min(lines.len()).saturating_sub(1)))
     {
         let short = lines.len() < dl as usize;
@@ -3410,7 +3607,10 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, mark_style: u16, level: Optio
             }
         }
     }
-    if rtl_para && let Some(lab) = pl.label.as_mut() {
+    if keep == 0
+        && rtl_para
+        && let Some(lab) = pl.label.as_mut()
+    {
         lab.x = width - lab.x - lab.width;
     }
     pl.height = top;
@@ -3492,9 +3692,26 @@ fn reorder_line(pl: &ParaLayout, line: &mut Line, width: f32) {
     line.xs = line.vis.iter().map(|v| v.x).chain(std::iter::once(end)).collect();
 }
 
-/// Narrowest span text flows into beside a floating object, points. Word puts an empty
+/// Narrowest span text flows into beside a floating table, points. Word puts an empty
 /// paragraph beside a floating table in a 21.3pt gap but not in an 18.6pt one.
 const MIN_SPAN: f32 = 20.0;
+
+/// Narrowest span text flows into beside a floating picture or shape, points: Word puts a line
+/// in an 18pt gap to its wrap area but not in a 17.95pt one, whatever the wrapping and the text.
+const MIN_SPAN_OBJECT: f32 = 18.0;
+
+/// Tight and Through wrapping before Word 2013 layout (compatibility mode 14 and below) need
+/// only half that: 9pt fits, 8.95pt doesn't.
+const MIN_SPAN_CONTOUR_OLD: f32 = 9.0;
+
+/// The narrowest span text goes into beside `e`, with Word 2013 layout or later (`current`).
+fn min_span(e: &Exclusion, current: bool) -> f32 {
+    match (e.table, e.tight) {
+        (true, _) => MIN_SPAN,
+        (false, true) if !current => MIN_SPAN_CONTOUR_OLD,
+        _ => MIN_SPAN_OBJECT,
+    }
+}
 
 /// How far below a line's top its baseline sits. Multiple spacing at or above single keeps the
 /// text at the top of the line and puts the extra leading below the baseline; below single it
@@ -3540,7 +3757,7 @@ fn cleared_top(exclusions: &[Exclusion], mut top: f32, height: f32, clear: Break
 /// column. This does not rebreak continued text beside partial-width drawings.
 pub(crate) fn full_width_wrap_top(exclusions: &[Exclusion], mut top: f32, height: f32, width: f32) -> f32 {
     for _ in 0..50 {
-        match row_spans(exclusions, top, height, 0.0, width) {
+        match row_spans(exclusions, top, height, 0.0, width, true) {
             Err(below) if below > top => top = below,
             _ => break,
         }
@@ -3551,19 +3768,20 @@ pub(crate) fn full_width_wrap_top(exclusions: &[Exclusion], mut top: f32, height
 /// The spans of a row at `top` (about `h` tall) between `lo` and `hi` that text can use around
 /// the exclusions, left to right (Square wrapping uses both sides of an object). `Err(y)`: none
 /// here, try again at `y` (below what's in the way).
-fn row_spans(exclusions: &[Exclusion], top: f32, h: f32, lo: f32, hi: f32) -> Result<VecDeque<(f32, f32)>, f32> {
+fn row_spans(exclusions: &[Exclusion], top: f32, h: f32, lo: f32, hi: f32, current: bool) -> Result<VecDeque<(f32, f32)>, f32> {
     let here: Vec<&Exclusion> = exclusions.iter().filter(|e| e.bottom > top && e.top < top + h && e.right > lo && e.left < hi).collect();
     if let Some(below) = here.iter().filter(|e| e.top_bottom).map(|e| e.bottom).reduce(f32::max) {
         return Err(below);
     }
     // What each object takes of the row: its whole area, or (Tight, Through) the stretches its
-    // outline takes, as (left, right, bottom of the object's area).
-    let mut taken: Vec<(f32, f32, f32)> = Vec::new();
+    // outline takes, as (left, right, bottom of the object's area, the narrowest span beside it).
+    let mut taken: Vec<(f32, f32, f32, f32)> = Vec::new();
     for e in &here {
         let first = taken.len();
+        let min = min_span(e, current);
         match &e.contour {
-            None => taken.push((e.left, e.right, e.bottom)),
-            Some(c) => taken.extend(c.occupied(top - e.top, top + h - e.top).into_iter().map(|(a, b)| (a + e.left, b + e.left, e.bottom))),
+            None => taken.push((e.left, e.right, e.bottom, min)),
+            Some(c) => taken.extend(c.occupied(top - e.top, top + h - e.top).into_iter().map(|(a, b)| (a + e.left, b + e.left, e.bottom, min))),
         }
         // Text on one side only: the object's other side of the row is taken too.
         let Some(mine) = taken.get(first..).filter(|t| !t.is_empty() && !e.side.is_both()) else { continue };
@@ -3576,25 +3794,35 @@ fn row_spans(exclusions: &[Exclusion], top: f32, h: f32, lo: f32, hi: f32) -> Re
             _ => left - lo >= hi - right,
         };
         taken.truncate(first);
-        taken.push(if text_left { (left, hi.max(right), e.bottom) } else { (lo.min(left), right, e.bottom) });
+        taken.push(if text_left { (left, hi.max(right), e.bottom, min) } else { (lo.min(left), right, e.bottom, min) });
     }
-    taken.retain(|(l, r, _)| *r > lo && *l < hi);
+    taken.retain(|(l, r, ..)| *r > lo && *l < hi);
     if taken.is_empty() {
         return Ok(VecDeque::from([(lo, hi)]));
     }
-    let mut spans = vec![(lo, hi)];
-    for &(left, right, _) in &taken {
+    // Each span with the minimum of what borders it on the left and on the right (none at the
+    // row's ends; the larger wins where two objects end at the same place).
+    let mut spans = vec![(lo, hi, 0.0f32, 0.0f32)];
+    for &(left, right, _, min) in &taken {
         spans = spans
             .into_iter()
-            .flat_map(|(a, b)| if right <= a || left >= b { vec![(a, b)] } else { vec![(a, left.min(b)), (right.max(a), b)] })
+            .flat_map(|(a, b, ml, mr)| {
+                if right <= a || left >= b {
+                    let ml = if (right - a).abs() < 0.01 { ml.max(min) } else { ml };
+                    let mr = if (left - b).abs() < 0.01 { mr.max(min) } else { mr };
+                    vec![(a, b, ml, mr)]
+                } else {
+                    vec![(a, left.min(b), ml, min), (right.max(a), b, min, mr)]
+                }
+            })
             .collect();
     }
-    spans.retain(|(a, b)| b - a >= MIN_SPAN);
+    let spans: VecDeque<(f32, f32)> = spans.into_iter().filter(|(a, b, ml, mr)| b - a >= ml.max(*mr)).map(|(a, b, ..)| (a, b)).collect();
     if spans.is_empty() {
         // Nothing wide enough: the line goes below the first object that ends.
         return Err(taken.iter().map(|t| t.2).reduce(f32::min).unwrap_or(top));
     }
-    Ok(spans.into())
+    Ok(spans)
 }
 
 /// Word's default hyphenation zone (0.25"), points.
@@ -3657,10 +3885,11 @@ fn word_overhang_fits(overhang: f32, word: f32, space_before: f32) -> bool {
 
 /// Take `-slack` (an overflow) out of the line's inner spaces, in proportion to their widths and
 /// never more than [`space_shrink_room`] allows. Trailing spaces hang and are left alone.
-fn shrink_line_spaces(pl: &ParaLayout, xs: &mut [f32], c0: usize, c1: usize, content_end: f32, slack: f32) {
+fn shrink_line_spaces(pl: &ParaLayout, xs: &mut [f32], (c0, from): (usize, usize), c1: usize, content_end: f32, slack: f32) {
     // Leading spaces stay at their original width, so only spaces after the first character may
     // shrink to bring another word onto the line.
-    let text_from = (c0..c1).find(|k| pl.clusters.get(*k).is_some_and(|c| !blank_cluster(c))).unwrap_or(c1);
+    // (`from`: after the line's last tab, or its start.)
+    let text_from = (from..c1).find(|k| pl.clusters.get(*k).is_some_and(|c| !blank_cluster(c))).unwrap_or(c1);
     let spaces: Vec<(usize, f32)> = (text_from..c1)
         .filter_map(|k| {
             let c = pl.clusters.get(k).filter(|c| c.kind == ClKind::Space)?;
@@ -3695,7 +3924,7 @@ fn blank_cluster(c: &Cluster) -> bool {
 }
 
 /// The hyphen glyph and advance in a style (cached per paragraph).
-fn hyphen_glyph(pl: &ParaLayout, style: u16, cache: &mut Vec<(u16, u32, f32)>) -> (u16, u32, f32) {
+fn hyphen_glyph(pl: &ParaLayout, style: u32, cache: &mut Vec<(u32, u32, f32)>) -> (u32, u32, f32) {
     if let Some(h) = cache.iter().find(|h| h.0 == style) {
         return *h;
     }
@@ -3800,6 +4029,11 @@ fn resolve_tab(pl: &mut ParaLayout, pending: &mut Option<(usize, TabStop, f32)>,
 }
 
 impl ParaLayout {
+    /// Whether its first line is on the last line of the paragraph before it (one that didn't
+    /// fit there starts below it).
+    pub fn shares_line(&self) -> bool {
+        self.joined && self.lines.first().is_some_and(|l| l.top <= 0.01)
+    }
     /// Size of the paragraph mark (¶), points: its first run's size, as the mark is drawn.
     pub fn mark_size(&self) -> f32 {
         self.styles.first().map(|style| style.size).unwrap_or(11.0)
@@ -3810,6 +4044,16 @@ impl ParaLayout {
         (1.0 + self.mark_size() * 0.6).max(PARA_MARK_WIDTH)
     }
 
+    /// The line the list label is drawn on: the first, unless the paragraph opens with a page
+    /// break, when Word draws it with the text on the next page.
+    pub fn label_line(&self) -> usize {
+        let opens_with_break = self.lines.len() > 1
+            && self.lines.first().is_some_and(|l| {
+                l.end == LineEnd::PageBreak
+                    && self.clusters.get(l.c0..l.c1).is_some_and(|cs| cs.iter().all(|c| matches!(c.kind, ClKind::PageBreak | ClKind::Marker)))
+            });
+        usize::from(opens_with_break)
+    }
     /// x of byte offset `off` within line `li` (clamped to the line).
     pub fn x_of(&self, li: usize, off: usize) -> Option<f32> {
         let l = self.lines.get(li)?;
@@ -3968,7 +4212,7 @@ impl ParaLayout {
     /// Line ascent/descent of the paragraph mark (for empty paragraphs and caret height).
     pub fn caret_metrics(&self, li: usize) -> (f32, f32) {
         let Some(l) = self.lines.get(li) else { return (10.0, 3.0) };
-        (l.baseline - l.top, l.top + l.height - l.baseline)
+        (l.caret.0.min(l.baseline - l.top), l.caret.1.min(l.top + l.height - l.baseline))
     }
 }
 
@@ -4003,20 +4247,43 @@ fn lang_at(runs: &[ProofRun], off: usize) -> doc4me_proof::ProofLang {
 
 /// Spelling and grammar issues in a paragraph, in order: each word in its run's language
 /// ([`doc4me_proof::check_text_with`]: what spelling skips, and grammar only with `grammar`),
-/// and none touching a run left unchecked.
-pub fn paragraph_issues(p: &Paragraph, runs: &[ProofRun], spelling: &doc4me_proof::Options, grammar: bool) -> Vec<doc4me_proof::Issue> {
+/// and none touching a run left unchecked. The first word of a `list_item` may start with a small
+/// letter.
+pub fn paragraph_issues(
+    p: &Paragraph,
+    runs: &[ProofRun],
+    spelling: &doc4me_proof::Options,
+    grammar: bool,
+    list_item: bool,
+) -> Vec<doc4me_proof::Issue> {
     if p.text.trim().is_empty() || p.text.len() > 100_000 {
         return Vec::new();
     }
     let text = proof_text(p);
     let spans: Vec<(std::ops::Range<usize>, doc4me_proof::ProofLang)> = runs.iter().map(|r| (r.range.clone(), r.lang)).collect();
     let skip = |a: usize, b: usize| runs.iter().any(|r| r.skip && r.range.start < b && a < r.range.end);
-    doc4me_proof::check_text_with(&text, &spans, spelling, grammar).into_iter().filter(|i| !skip(i.start, i.end)).collect()
+    let mut issues = doc4me_proof::check_text_with(&text, &spans, spelling, grammar);
+    let first = text.char_indices().find(|(_, c)| c.is_alphabetic()).map_or(0, |(i, _)| i);
+    let at_first = |i: &doc4me_proof::Issue| i.kind == doc4me_proof::IssueKind::Grammar && i.start == first;
+    if list_item && spelling.grammar.capitalization && issues.iter().any(at_first) {
+        // Keep what is still found there without the rule for capitals.
+        let mut opts = *spelling;
+        opts.grammar.capitalization = false;
+        let kept = doc4me_proof::check_text_with(&text, &spans, &opts, grammar);
+        issues.retain(|i| !at_first(i) || kept.contains(i));
+    }
+    issues.into_iter().filter(|i| !skip(i.start, i.end)).collect()
 }
 
 /// Spelling and grammar issues in a paragraph as squiggles: (start, end, is grammar).
-fn proof_issues(p: &Paragraph, runs: &[ProofRun], opts: &crate::ProofOptions, typing: Option<(usize, usize)>) -> Vec<(usize, usize, bool)> {
-    paragraph_issues(p, runs, &opts.spelling, opts.grammar)
+fn proof_issues(
+    p: &Paragraph,
+    runs: &[ProofRun],
+    opts: &crate::ProofOptions,
+    typing: Option<(usize, usize)>,
+    list_item: bool,
+) -> Vec<(usize, usize, bool)> {
+    paragraph_issues(p, runs, &opts.spelling, opts.grammar, list_item)
         .into_iter()
         .map(|i| (i.start, i.end, i.kind == doc4me_proof::IssueKind::Grammar))
         .filter(|&(a, b, grammar)| grammar || !typing.is_some_and(|(s, e)| a < e && s < b))

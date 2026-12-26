@@ -87,7 +87,7 @@ impl Chains {
             share(b, &mut |id, w, h, float| {
                 self.shared.insert(id);
                 // Until it is drawn, the size it has on an odd page of its section.
-                let page = PageFrame { sect, origin: (0.0, 0.0), number: 1, mirror: false };
+                let page = PageFrame { sect, margin_area: None, origin: (0.0, 0.0), number: 1, mirror: false };
                 self.sizes.insert(id, relative_size(Some(page), w, h, float));
             });
         }
@@ -189,12 +189,15 @@ pub(crate) fn auto_size(ctx: &mut Ctx, obj: &doc4me_doc::InlineObject, w: f32, h
     }
     let blocks = part.blocks.clone();
     let (len, _) = frame(&body, w, h);
+    // Measuring doesn't count the box's list numbers and equations: `box_items` lays it out again.
+    let snap = (ctx.counters.clone(), ctx.eq_count);
     let items = lay(ctx, id, &blocks, len, body.vert, depth);
+    (ctx.counters, ctx.eq_count) = snap;
     ctx.boxes.leave();
     let [l, t, r, b] = body.insets_pt();
     let used = extent(&items);
     match body.vert.turn() {
-        TextDirection::Horizontal => (w, h.max(used + t + b).min(4000.0f32.max(h))),
+        TextDirection::Horizontal => (w, (used + t + b).clamp(1.0, 4000.0f32.max(h))),
         _ => (w.max(used + l + r).min(doc4me_doc::para::MAX_SHARE_LEN), h),
     }
 }
@@ -213,8 +216,9 @@ pub(crate) fn box_items(ctx: &mut Ctx, id: u32, rect: Rect, depth: usize) -> Vec
             let blocks = ctx.doc.parts.get(&id).map(|p| p.blocks.clone()).unwrap_or_default();
             let inner = lay(ctx, id, &blocks, len, body.vert, depth);
             ctx.boxes.leave();
-            // Text that doesn't fit inside the margins is hidden, as in Word.
-            fit_box(inner, across)
+            // Text that doesn't fit inside the margins is hidden, as in Word; a box that resizes
+            // to fit its text shows it all.
+            if body.auto_fit { inner } else { fit_box(inner, across) }
         }
     };
     place(items, &body, rect, across)

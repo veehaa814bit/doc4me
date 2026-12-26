@@ -168,9 +168,11 @@ impl ResolvedChar {
         let v = v.to_ascii_lowercase();
         (v.contains("standard"), v.contains("contextual"), v.contains("historical"), v.contains("discretional"))
     }
-    /// The size glyphs are drawn at (super/subscript shrink to ~2/3).
+    /// The size glyphs are drawn and measured at. Word sets superscript and subscript text at
+    /// 0.65 of the run's size rounded to the half point, a font size the format can store (measured
+    /// in Word for Mac from digit advances: 8 pt → 5, 9 → 6, 11 → 7, 12 → 8, 16 → 10.5).
     pub fn draw_size(&self) -> f32 {
-        if self.vert_align == VertAlign::Baseline { self.size } else { self.size * 0.65 }
+        if self.vert_align == VertAlign::Baseline { self.size } else { (self.size * 0.65 * 2.0).round() / 2.0 }
     }
     /// Baseline shift, points (positive = up).
     pub fn baseline_shift(&self) -> f32 {
