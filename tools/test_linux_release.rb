@@ -68,7 +68,9 @@ class PlatformReleaseTest < Minitest::Test
       "VERSION" => "1.2.3",
       "PRERELEASE" => "false",
       "LINUX" => "true",
-      "WINDOWS" => "true"
+      "WINDOWS" => "true",
+      "WINDOWS_X86" => "true",
+      "WINDOWS_X64" => "true"
     }
     @workflow = YAML.load_file(WORKFLOW, aliases: true)
     @prepare_script = @workflow.fetch("jobs").fetch("prepare").fetch("steps")
@@ -79,7 +81,15 @@ class PlatformReleaseTest < Minitest::Test
       .find { |step| step["name"] == "Collect the release files" }.fetch("run")
     @notes_script = @workflow.fetch("jobs").fetch("publish").fetch("steps")
       .find { |step| step["name"] == "Write the release notes" }.fetch("run")
-    @target = WORKFLOW_NAME == "Release for Linux.yml" ? "linux-x86_64" : "windows-x64"
+    @combined = WORKFLOW_NAME == "release windows and Linux.yml"
+    @targets = if @combined
+      %w[windows-x86 windows-x64 linux-x86_64]
+    elsif WORKFLOW_NAME == "Release for Linux.yml"
+      ["linux-x86_64"]
+    else
+      ["windows-x64"]
+    end
+    @target = @targets.first
   end
 
   def teardown
@@ -98,19 +108,40 @@ class PlatformReleaseTest < Minitest::Test
   end
 
   def create_artifact(commit: SHA, version: "1.2.3")
-    dir = "#{@dir}/artifacts/doc4me-#{@target}-#{SHA}"
-    FileUtils.mkdir_p(dir)
-    File.write("#{dir}/SOURCE_COMMIT.txt", "#{commit}\n")
-    File.write("#{dir}/VERSION.txt", "#{version}\n")
-    File.write("#{dir}/package", "package")
-    File.write("#{dir}/BINARY_INFO.txt", "build info")
-    if @target == "windows-x64"
-      File.write("#{dir}/doc4me-#{version}-windows-x64.msi", "installer")
-      File.write("#{dir}/doc4me-#{version}-windows-x64-portable.zip", "portable")
+    @targets.each do |target|
+      dir = "#{@dir}/artifacts/doc4me-#{target}-#{SHA}"
+      FileUtils.mkdir_p(dir)
+      File.write("#{dir}/SOURCE_COMMIT.txt", "#{commit}\n")
+      File.write("#{dir}/VERSION.txt", "#{version}\n")
+      File.write("#{dir}/#{@combined ? "package-#{target}" : "package"}", "package")
+      File.write("#{dir}/BINARY_INFO.txt", "build info")
+      if target.start_with?("windows-")
+        arch = target.delete_prefix("windows-")
+        File.write("#{dir}/doc4me-#{version}-windows-#{arch}.msi", "installer")
+        File.write("#{dir}/doc4me-#{version}-windows-#{arch}-portable.zip", "portable")
+      end
     end
   end
 
   def test_platform_build_is_wired_to_release
+    if @combined
+      expected = {
+        "windows-x86" => "./.github/workflows/build-windows-x86.yml",
+        "windows-x64" => "./.github/workflows/build-windows-x64.yml",
+        "linux" => "./.github/workflows/build-linux.yml"
+      }
+      expected.each do |job, workflow|
+        build = @workflow.fetch("jobs").fetch(job)
+        assert_equal workflow, build.fetch("uses")
+        assert_includes @workflow.fetch("jobs").fetch("publish").fetch("needs"), job
+        assert_equal "${{ needs.prepare.outputs.sha }}", build.fetch("with").fetch("ref")
+        assert_equal "${{ needs.prepare.outputs.version }}", build.fetch("with").fetch("version")
+        assert_equal "${{ needs.prepare.outputs.google-client-id }}", build.fetch("with").fetch("google-client-id")
+        assert_equal "${{ needs.prepare.outputs.onedrive-client-id }}", build.fetch("with").fetch("onedrive-client-id")
+      end
+      return
+    end
+
     job = @target == "windows-x64" ? "windows" : "linux"
     build = @workflow.fetch("jobs").fetch(job)
     assert_equal "./.github/workflows/build-#{job == "windows" ? "windows-x64" : "linux"}.yml", build.fetch("uses")
@@ -125,8 +156,13 @@ class PlatformReleaseTest < Minitest::Test
     create_artifact
     _, err, status = run_collect
     assert status.success?, err
-    assert_equal "package", File.read("#{@dir}/release/package")
-    assert_equal "build info", File.read("#{@dir}/release/BINARY_INFO-#{@target}.txt")
+    @targets.each do |target|
+      package = @combined ? "package-#{target}" : "package"
+      assert_equal "package", File.read("#{@dir}/release/#{package}")
+    end
+    @targets.each do |target|
+      assert_equal "build info", File.read("#{@dir}/release/BINARY_INFO-#{target}.txt")
+    end
     _, checksum_err, checksum_status = Open3.capture3(
       "sha256sum", "--check", "SHA256SUMS.txt", chdir: "#{@dir}/release"
     )
@@ -134,8 +170,12 @@ class PlatformReleaseTest < Minitest::Test
   end
 
   def test_missing_artifact_blocks_collection
-    _, err, status = run_collect
-    refute status.success?, err
+    @targets.each do |target|
+      create_artifact
+      FileUtils.rm_rf("#{@dir}/artifacts/doc4me-#{target}-#{SHA}")
+      _, err, status = run_collect
+      refute status.success?, "#{target}: #{err}"
+    end
   end
 
   def test_mismatched_commit_blocks_collection
@@ -152,10 +192,14 @@ class PlatformReleaseTest < Minitest::Test
     refute File.exist?("#{@dir}/release/package")
   end
 
-  if WORKFLOW_NAME == "release for windows x64.yml"
+  if WORKFLOW_NAME == "release for windows x64.yml" || WORKFLOW_NAME == "release windows and Linux.yml"
     def test_windows_and_linux_share_version_concurrency
       linux = YAML.load_file(File.expand_path("../.github/workflows/Release for Linux.yml", __dir__), aliases: true)
       assert_equal linux.fetch("concurrency").fetch("group"), @workflow.fetch("concurrency").fetch("group")
+      return unless @combined
+
+      windows = YAML.load_file(File.expand_path("../.github/workflows/release for windows x64.yml", __dir__), aliases: true)
+      assert_equal windows.fetch("concurrency").fetch("group"), @workflow.fetch("concurrency").fetch("group")
     end
 
     def test_collects_prerelease_windows_packages
@@ -163,20 +207,25 @@ class PlatformReleaseTest < Minitest::Test
       create_artifact(version: @env.fetch("VERSION"))
       _, err, status = run_collect
       assert status.success?, err
-      assert File.exist?("#{@dir}/release/doc4me-1.2.3-rc.1-windows-x64.msi")
-      assert File.exist?("#{@dir}/release/doc4me-1.2.3-rc.1-windows-x64-portable.zip")
+      (@combined ? %w[x86 x64] : %w[x64]).each do |arch|
+        assert File.exist?("#{@dir}/release/doc4me-1.2.3-rc.1-windows-#{arch}.msi")
+        assert File.exist?("#{@dir}/release/doc4me-1.2.3-rc.1-windows-#{arch}-portable.zip")
+      end
     end
 
     def test_missing_or_empty_windows_package_blocks_collection
-      ["doc4me-1.2.3-windows-x64.msi", "doc4me-1.2.3-windows-x64-portable.zip"].each do |name|
-        create_artifact
-        path = "#{@dir}/artifacts/doc4me-#{@target}-#{SHA}/#{name}"
-        FileUtils.rm_f(path)
-        _, _, missing = run_collect
-        refute missing.success?, "#{name} must be present"
-        File.write(path, "")
-        _, _, empty = run_collect
-        refute empty.success?, "#{name} must not be empty"
+      (@combined ? %w[x86 x64] : %w[x64]).each do |arch|
+        target = "windows-#{arch}"
+        ["doc4me-1.2.3-windows-#{arch}.msi", "doc4me-1.2.3-windows-#{arch}-portable.zip"].each do |name|
+          create_artifact
+          path = "#{@dir}/artifacts/doc4me-#{target}-#{SHA}/#{name}"
+          FileUtils.rm_f(path)
+          _, _, missing = run_collect
+          refute missing.success?, "#{name} must be present"
+          File.write(path, "")
+          _, _, empty = run_collect
+          refute empty.success?, "#{name} must not be empty"
+        end
       end
     end
   end

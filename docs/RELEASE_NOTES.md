@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- A single release workflow now builds Windows x86, Windows x64 and Linux packages from the same source commit and publishes them together with checksums.
 - Outline, Shadow, Emboss and Engrave text effects are now shown on screen, in print and in PDF.
 - Inserting or deleting table columns and cells is tracked with Track Changes on, and can be accepted or rejected.
 - Text wraps around pictures placed above their anchor paragraph, and tabs beside pictures land where they should.
