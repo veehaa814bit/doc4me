@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Page layout is closer to WordCraft around section breaks, Keep with next, footnotes that continue on the next page, line spacing of mixed fonts, justified text, floating tables and vertical text in table cells. Some documents may paginate slightly differently; .docx files are unchanged.
+- Pictures in front of or behind text count when a table cell is centred or bottom-aligned.
 - Outline, Shadow, Emboss and Engrave text effects are now shown on screen, in print and in PDF.
 - Inserting or deleting table columns and cells is tracked with Track Changes on, and can be accepted or rejected.
 - Text wraps around pictures placed above their anchor paragraph, and tabs beside pictures land where they should.

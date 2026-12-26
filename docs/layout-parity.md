@@ -1,5 +1,7 @@
 # Layout and pagination parity with Microsoft Word
 
+**Section marks, notes and turned cells · 2026-12-26.** WordCraft's layout tests passing rise from 609 to 639 of 744 with Sarabun and from 631 to 664 with its own default font. Not compared with Word itself in this round.
+
 **Positioned tables · 2026-11-24.** Preserving a fitting grid with turned labels and keeping a minimum-height row together at the page end brings zenodo-053 to 58 matching page boundaries on Linux. The 219-document comparison found one new pass and no newly failing corpus checks.
 
 **Page-boundary follow-up · 2026-11-24.** Reflowing turned text in a paginated vertical merge restores the end of zenodo-003 page 13. Measured superscript positions restore the page endpoints of govuk-036 and govuk-047 in the prepared-font Linux comparison.
@@ -148,6 +150,7 @@ The [justification review](readiness/justification-review-2026-11-13.md) records
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-26 | minor | Empty section marks, contextual space across continuous sections, Keep with next at section ends, footnotes continued on filler pages, multiple spacing of mixed lines, justified-line overrun, contact with floating tables, and turned text and overlaid pictures in cells follow WordCraft (639 of its 744 layout tests with Sarabun, 664 with its own default font) |
 | 2026-12-26 | minor | Floats above their anchor wrap the paragraphs before them; paragraph-relative floats count from above the space before; tabs beside floats, hidden cell marks, skipped grid columns and turned pictures in cells follow WordCraft; classic text effects are drawn; header and footer lists count once a page |
 | 2026-12-26 | minor | 151 more of WordCraft's layout tests pass (582 of 744): balanced columns, cell and percentage widths, merged cells and captions over page breaks, paragraph borders, margin-anchored header objects, Arabic joining across formatting, reading-view fitting |
 | 2026-12-26 | minor | Floating objects anchored on a later page of their paragraph are drawn there; lines end at slashes before Thai, after every space and between hyphens; a tab or contents page number that does not fit goes on with its leader |
