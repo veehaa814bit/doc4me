@@ -34,11 +34,11 @@ pub fn specs() -> Vec<CommandSpec> {
             .params(r#"{"name": string (document name; its extension is kept, so the name may be given with or without it)}"#)
             .pure(),
         CommandSpec::new("file.new", "New", "File", new).key("Mod+N")
-            .params(r#"{"template"?: "blank|sample|letter|resume|report|memo"}"#)
+            .params(r#"{"template"?: "blank|sample|letter|resume|report|memo", "replaceBlank"?: bool (in place of a blank document nobody has used)} — another document opens and becomes the active one; the others stay open (view.switchWindows)"#)
             .pure(),
         CommandSpec::new("file.open", "Open", "File", open)
             .key("Mod+O / Mod+F12 / Mod+Alt+F2")
-            .params(r#"{"path": string, "data"?: base64 (the file's bytes; `path` then only names it), "password"?: string (for a password-protected Word document), "remote"?: bool (the source is a cloud download; Save asks where to keep a local copy)}"#)
+            .params(r#"{"path": string, "data"?: base64 (the file's bytes; `path` then only names it), "password"?: string (for a password-protected Word document), "remote"?: bool (the source is a cloud download; Save asks where to keep a local copy)} — opens beside the open documents, in place of a blank one nobody has used; a file that is open already becomes the active document ("alreadyOpen": true)"#)
             .pure(),
         CommandSpec::new("file.letterWizard", "Letter Wizard", "File › New", letter_wizard)
             .params(r#"{"senderName"?, "returnAddress"?, "date"?, "mailingInstructions"?, "recipientName"?, "recipientAddress"?, "attention"?, "subject"?, "salutation"?, "body"?, "closing"?, "senderJobTitle"?, "senderCompany"?, "senderInitials"?, "enclosures"?, "cc"?: string (lines separated by \n)} → a new letter from these; none of them opens the Letter Wizard"#)
@@ -169,12 +169,12 @@ pub fn specs() -> Vec<CommandSpec> {
         .key("Mod+W / Mod+F4")
         .pure(),
         CommandSpec::new("file.closeDocument", "Close Document", "File", close_document)
-            .params(r#"{"id"?: n (the open document, see view.switchWindows), "force"?: bool (discard unsaved changes; without it a document with unsaved changes is an error and stays open)} → with either, {"closed": id, "active": id, "documents": [{"id", "title", "path", "dirty", "active"}]}: a new blank document takes its place. Without them the app closes its window, asking about unsaved changes"#)
+            .params(r#"{"id"?: n (an open document, see view.switchWindows; default the active one), "force"?: bool (discard unsaved changes; without it a document with unsaved changes is an error and stays open)} → {"closed": id, "active": id, "documents": [{"id", "title", "path", "dirty", "active"}]}: the document opened before it becomes active; closing the last one leaves a new blank document"#)
         .pure(),
-        // Alt+F4: Word's Exit. Doc4Me has one document per window, so it closes it, asking first
-        // about unsaved changes, as Close does.
+        // Alt+F4: Word's Exit. Every open document closes; the app asks first about each one with
+        // unsaved changes.
         CommandSpec::new("file.exit", "Exit", "File", |s, _| {
-            s.push_ui_request(json!({"close": true}));
+            s.push_ui_request(json!({"exit": true}));
             sel_result(s)
         })
         .key(super::non_mac("Alt+F4"))
@@ -262,7 +262,7 @@ fn rename(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 /// A new blank document as File › New gives: in the editing language and default direction.
-fn new_blank(s: &Session) -> doc4me_doc::Document {
+pub(crate) fn new_blank(s: &Session) -> doc4me_doc::Document {
     let mut d = s.blank_document();
     if s.prefs.default_language.is_none()
         && let Some(lang) = &s.editing_lang
@@ -276,6 +276,17 @@ fn new_blank(s: &Session) -> doc4me_doc::Document {
     d
 }
 
+/// Opens `doc` as a new untitled document beside the others, or, with `replaceBlank`, in place of
+/// a blank document nobody has used.
+pub(super) fn add_new(s: &mut Session, doc: doc4me_doc::Document, v: &Value) -> Result<(), CmdError> {
+    if p::bool(v, "replaceBlank") == Some(true) && s.is_untouched_blank() {
+        s.set_document(doc);
+    } else {
+        s.add_document(doc)?;
+    }
+    Ok(())
+}
+
 fn new(s: &mut Session, v: &Value) -> CmdResult {
     let template = p::str(v, "template").unwrap_or("blank");
     let doc = match template {
@@ -286,8 +297,7 @@ fn new(s: &mut Session, v: &Value) -> CmdResult {
         "memo" => crate::sample::docx_template(template).ok_or_else(|| CmdError::Failed("bundled template could not be opened".into()))?,
         _ => new_blank(s),
     };
-    s.set_document(doc);
-    s.path = None;
+    add_new(s, doc, v)?;
     sel_result(s)
 }
 
@@ -297,6 +307,20 @@ fn open(s: &mut Session, v: &Value) -> CmdResult {
         return sel_result(s);
     };
     let remote = p::bool(v, "remote").unwrap_or(false);
+    if !remote
+        && p::str(v, "data").is_none()
+        && let Some(id) = s.find_open(std::path::Path::new(path))
+    {
+        s.activate(id)?;
+        return Ok(json!({
+            "path": s.path.as_ref().map(|p| p.to_string_lossy()),
+            "paragraphs": s.doc.paragraph_count(),
+            "words": s.doc.word_count(),
+            "encrypted": s.password.is_some(),
+            "alreadyOpen": true,
+            "id": id,
+        }));
+    }
     let password = p::str(v, "password");
     let region = s.region();
     // How the file looks before it is read (none for bytes passed in): one another program
@@ -321,7 +345,7 @@ fn open(s: &mut Session, v: &Value) -> CmdResult {
     if matches!(ext.as_str(), "txt" | "text" | "md" | "markdown") {
         super::defaults::apply(&mut doc, &s.prefs);
     }
-    s.set_document(doc);
+    let id = s.add_opened_document(doc)?;
     // The zoom the document was saved at; one that keeps none opens at 100%, unless a fit mode
     // is on, which stays.
     if let Some(z) = s.doc.settings.zoom {
@@ -359,6 +383,8 @@ fn open(s: &mut Session, v: &Value) -> CmdResult {
         "encrypted": encrypted,
         "substitutedFonts": substituted,
         "repairs": s.doc.repairs.len(),
+        "alreadyOpen": false,
+        "id": id,
     }))
 }
 
@@ -398,7 +424,7 @@ const MAX_LETTER_FIELD: usize = 2_000;
 const MAX_LETTER_BODY: usize = 100_000;
 
 /// Letter Wizard: a new letter from the fields given (as File › New › Letter does from the
-/// template), replacing the document like File › New.
+/// template), beside the open documents.
 fn letter_wizard(s: &mut Session, v: &Value) -> CmdResult {
     let mut got = std::collections::HashMap::new();
     for k in LETTER_FIELDS {
@@ -443,8 +469,7 @@ fn letter_wizard(s: &mut Session, v: &Value) -> CmdResult {
     if let Some(lang) = &s.editing_lang {
         std::sync::Arc::make_mut(&mut doc.styles).default_chr.lang = Some(lang.clone());
     }
-    s.set_document(doc);
-    s.path = None;
+    add_new(s, doc, v)?;
     let mut r = sel_result(s)?;
     if let Some(o) = r.as_object_mut() {
         o.insert("opened".into(), json!(false));
@@ -806,26 +831,18 @@ fn close(s: &mut Session, v: &Value) -> CmdResult {
     sel_result(s)
 }
 
-/// `file.closeDocument`: with `id` or `force`, close the document here (agents and headless
-/// sessions, which have nobody to ask); without them, the window's own Close.
+/// `file.closeDocument`: close an open document here, without asking (the app asks first when the
+/// user closes the one it shows).
 fn close_document(s: &mut Session, v: &Value) -> CmdResult {
-    let id = v.get("id").filter(|x| !x.is_null());
-    if id.is_none() && v.get("force").is_none() {
-        s.push_ui_request(json!({"close": true}));
-        return sel_result(s);
-    }
-    if let Some(id) = id {
-        let n = id.as_u64().ok_or_else(|| CmdError::Params("`id` must be an open document's id".into()))?;
-        if n != s.document_id() {
-            return Err(CmdError::Params(format!("no open document has id {n}")));
-        }
-    }
-    if s.dirty && p::bool(v, "force") != Some(true) {
+    let id = match v.get("id").filter(|x| !x.is_null()) {
+        None => s.document_id(),
+        Some(x) => x.as_u64().ok_or_else(|| CmdError::Params("`id` must be an open document's id".into()))?,
+    };
+    if s.document_dirty(id) && p::bool(v, "force") != Some(true) {
         return Err(CmdError::Failed("the document has unsaved changes: save it first, or pass \"force\": true to discard them".into()));
     }
-    let closed = s.document_id();
-    new(s, &json!({}))?;
-    Ok(json!({"closed": closed, "active": s.document_id(), "documents": super::view::documents(s)}))
+    s.close_document(id)?;
+    Ok(json!({"closed": id, "active": s.document_id(), "documents": super::view::documents(s)}))
 }
 
 /// Formats that keep the document, so a save in one makes that file the document's own.
@@ -851,6 +868,10 @@ fn save(s: &mut Session, v: &Value) -> CmdResult {
             return Ok(json!({"saved": false}));
         }
     };
+    // Never over the file of another open document, whose own next save would undo this one.
+    if s.path.as_deref() != Some(path.as_path()) && s.find_open(&path).is_some_and(|id| id != s.document_id()) {
+        return Err(CmdError::Failed(format!("{} is open: close that document first, or save under another name", path.display())));
+    }
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     let mut opts = export_options(s, v);
     match v.get("format").filter(|f| !f.is_null()) {

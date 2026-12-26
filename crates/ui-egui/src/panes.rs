@@ -913,12 +913,13 @@ fn reviewing(app: &mut WordApp, ui: &mut Ui) {
     });
 }
 
-fn edit_key(id: u32) -> egui::Id {
-    egui::Id::new(("comment_edit", id))
+/// Drafts belong to a comment of one document: ids start afresh in each.
+fn edit_key(document: u64, id: u32) -> egui::Id {
+    egui::Id::new(("comment_edit", document, id))
 }
 
-fn reply_key(id: u32) -> egui::Id {
-    egui::Id::new(("comment_reply", id))
+fn reply_key(document: u64, id: u32) -> egui::Id {
+    egui::Id::new(("comment_reply", document, id))
 }
 
 /// A comment's text, editable in place (the Comments pane and the balloons). Typing stays in a
@@ -926,7 +927,7 @@ fn reply_key(id: u32) -> egui::Id {
 /// `review.editComment`, so each editing session is one undo step.
 pub(crate) fn comment_editor(app: &mut WordApp, ui: &mut Ui, id: u32, font: Option<egui::FontId>, focus: bool) {
     let Some(part) = app.session.doc.comments.get(&id).map(|c| c.part) else { return };
-    let key = edit_key(id);
+    let key = edit_key(app.session.document_id(), id);
     let mut text = ui.data(|d| d.get_temp::<String>(key)).unwrap_or_else(|| app.session.doc.plain_text(StoryRef::Part(part)));
     let mut edit = crate::widgets::text_box(&mut text).desired_rows(1).desired_width(f32::INFINITY).hint_text(tl!("Add a comment"));
     if let Some(f) = font {
@@ -946,7 +947,8 @@ pub(crate) fn comment_editor(app: &mut WordApp, ui: &mut Ui, id: u32, font: Opti
 
 /// Write a comment's draft text back, when it has one that differs from the comment.
 pub(crate) fn commit_comment(app: &mut WordApp, ctx: &egui::Context, id: u32) {
-    let Some(text) = ctx.data_mut(|d| d.remove_temp::<String>(edit_key(id))) else { return };
+    let key = edit_key(app.session.document_id(), id);
+    let Some(text) = ctx.data_mut(|d| d.remove_temp::<String>(key)) else { return };
     let Some(part) = app.session.doc.comments.get(&id).map(|c| c.part) else { return };
     if text != app.session.doc.plain_text(StoryRef::Part(part)) {
         let _ = app.run("review.editComment", json!({"id": id, "text": text}));
@@ -964,7 +966,7 @@ fn thread_root(app: &WordApp, id: u32) -> u32 {
 /// A field for replying to a comment. When it loses focus a non-empty reply is posted with
 /// `review.reply`; returns true when the field is done (posted or left empty).
 pub(crate) fn reply_editor(app: &mut WordApp, ui: &mut Ui, id: u32, font: Option<egui::FontId>, focus: bool) -> bool {
-    let key = reply_key(id);
+    let key = reply_key(app.session.document_id(), id);
     let mut text = ui.data(|d| d.get_temp::<String>(key)).unwrap_or_default();
     let mut edit = crate::widgets::text_box(&mut text).desired_rows(1).desired_width(f32::INFINITY).hint_text(tl!("Write a reply"));
     if let Some(f) = font {
@@ -992,7 +994,8 @@ pub(crate) fn reply_editor(app: &mut WordApp, ui: &mut Ui, id: u32, font: Option
 
 /// Post a pending reply draft to comment `id` (nothing when there is none or it is blank).
 pub(crate) fn commit_reply(app: &mut WordApp, ctx: &egui::Context, id: u32) {
-    let Some(text) = ctx.data_mut(|d| d.remove_temp::<String>(reply_key(id))) else { return };
+    let key = reply_key(app.session.document_id(), id);
+    let Some(text) = ctx.data_mut(|d| d.remove_temp::<String>(key)) else { return };
     if !text.trim().is_empty() {
         let root = thread_root(app, id);
         let _ = app.run("review.reply", json!({"id": root, "text": text.trim_end()}));

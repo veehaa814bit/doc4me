@@ -69,6 +69,8 @@ and set `DOC4ME_CONTROL_KEY` to that app's key.
 
 Any other method name is treated as a command id: `{"method": "format.bold"}` works.
 
-**Unsaved work.** A control call never opens the Save Changes prompt, so a command that would replace or close the document while it has unsaved changes (`file.new`, `file.open` with a `path`, `file.close`, the mailings that replace the document…) and `app.quit` are refused with an error that says so. Save first, or pass `"force": true` (only a real boolean `true` counts; for `engine.execute` put it in `params`) to discard the changes. A clean document needs no `force`.
+**Several documents.** The app keeps every document you open until it is closed, and commands work on the active one, which its window shows. `file.new`, `file.open`, Finish & Merge, Envelopes, Labels and the other commands that make a document open it beside the others and make it active; `view.switchWindows` lists the open documents, and with `{"id": n}` makes one active; `file.closeDocument` closes one. A file that is open already becomes active instead of opening twice.
+
+**Unsaved work.** A control call never opens the Save Changes prompt, so `file.close` and `file.closeDocument` on a document with unsaved changes, and `file.exit` and `app.quit` while any open document has some, are refused with an error that says so. Save first, or pass `"force": true` (only a real boolean `true` counts; for `engine.execute` put it in `params`) to discard the changes. A clean document needs no `force`.
 
 Positions are `{"story": "body" | {"part": n}, "path": [block, row, cell, block, …], "off": byteOffset}`.

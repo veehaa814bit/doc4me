@@ -402,8 +402,26 @@ fn value_bytes(v: &Value) -> usize {
     }
 }
 
+#[path = "session/documents.rs"]
+mod documents;
+pub use documents::{DocInfo, DocState, MAX_DOCUMENTS};
+
 /// Most pending front-end requests a session keeps.
 pub const MAX_UI_REQUESTS: usize = 64;
+
+/// The layout kept with what it was made from.
+type LaidOut = Option<(
+    u64,
+    f32,
+    f32,
+    ViewMode,
+    Option<u32>,
+    Arc<DocLayout>,
+    bool,
+    Option<doc4me_layout::outline::OutlineView>,
+    (bool, bool),
+    (NumeralMode, Option<doc4me_layout::TypingWord>),
+)>;
 
 /// An editing session.
 pub struct Session {
@@ -502,19 +520,7 @@ pub struct Session {
     cache: LayoutCache,
     /// (revision, width, read height, view, read line spacing, layout, proofing, outline,
     /// (deletions left out, body deletions in balloons), numeral display).
-    #[allow(clippy::type_complexity)]
-    layout: Option<(
-        u64,
-        f32,
-        f32,
-        ViewMode,
-        Option<u32>,
-        Arc<DocLayout>,
-        bool,
-        Option<doc4me_layout::outline::OutlineView>,
-        (bool, bool),
-        (NumeralMode, Option<doc4me_layout::TypingWord>),
-    )>,
+    layout: LaidOut,
     /// Picture edits: edited media key → original media key (Reset Picture).
     pub originals: std::collections::HashMap<String, String>,
     /// Last mutating command (Repeat).
@@ -582,6 +588,22 @@ pub struct Session {
     edit_marks: Vec<Pos>,
     /// How many Go Back presses since the last edit (which place comes next).
     go_back_step: usize,
+    /// The number in an untitled document's name (`Document2`); 0 for one opened from a file.
+    untitled: u32,
+    /// The revision the document was made at: a blank one still there is untouched.
+    made_rev: u64,
+    /// The document's own recovery copy.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) recovery_slot: crate::recovery::Slot,
+    /// The open documents that aren't the active one (see [`documents`]).
+    others: Vec<DocState>,
+    /// Every open document's id, in the order they were opened.
+    order: Vec<u64>,
+    /// Untitled documents made so far.
+    untitled_count: u32,
+    /// A dialog's own document, swapped in to draw (Modify Style › Format…): the host doesn't take
+    /// it for a switch to another open document.
+    pub stand_in: bool,
 }
 
 /// The number of edit locations Go Back cycles through (Word: four).
@@ -903,6 +925,8 @@ impl Session {
     pub fn new(doc: Document) -> Self {
         let start = doc.start_of(StoryRef::Body);
         let bib_style = doc_bib_style(&doc);
+        let document_id = documents::next_document_id();
+        let rev = documents::first_revision(document_id);
         Session {
             doc,
             sel: Selection::caret(start),
@@ -950,8 +974,8 @@ impl Session {
             in_step: false,
             join_next: false,
             only_read: false,
-            rev: 1,
-            document_id: 1,
+            rev,
+            document_id,
             cache: LayoutCache::new(),
             layout: None,
             originals: Default::default(),
@@ -986,6 +1010,14 @@ impl Session {
             link_forward: Vec::new(),
             edit_marks: Vec::new(),
             go_back_step: 0,
+            untitled: 1,
+            made_rev: rev,
+            #[cfg(not(target_arch = "wasm32"))]
+            recovery_slot: Default::default(),
+            others: Vec::new(),
+            order: vec![document_id],
+            untitled_count: 1,
+            stand_in: false,
         }
     }
 
@@ -1034,6 +1066,7 @@ impl Session {
         {
             crate::cmd::defaults::apply(&mut self.doc, &self.prefs);
             self.rev = self.rev.wrapping_add(1);
+            self.made_rev = self.rev;
             self.relayout();
         }
     }
@@ -1271,7 +1304,7 @@ impl Session {
             let full = path.to_string_lossy().to_string();
             return (path.file_name().map_or_else(|| full.clone(), |n| n.to_string_lossy().to_string()), full);
         }
-        let name = self.file_name.clone().unwrap_or_else(|| "Document1".into());
+        let name = self.file_name.clone().unwrap_or_else(|| format!("Document{}", self.untitled.max(1)));
         (name.clone(), name)
     }
 
@@ -1458,6 +1491,7 @@ impl Session {
             std::sync::Arc::make_mut(&mut self.doc.styles).default_chr.lang =
                 Some(self.prefs.default_language.clone().or_else(|| self.editing_lang.clone()).unwrap_or_else(|| "en-US".into()));
             self.rev = self.rev.wrapping_add(1);
+            self.made_rev = self.rev;
             self.relayout();
         }
     }
@@ -1632,7 +1666,15 @@ impl Session {
     /// Replace the document (open/new).
     pub fn set_document(&mut self, doc: Document) {
         self.member = None;
-        self.document_id = self.document_id.wrapping_add(1);
+        let old = std::mem::replace(&mut self.document_id, documents::next_document_id());
+        match self.order.iter_mut().find(|d| **d == old) {
+            Some(d) => *d = self.document_id,
+            None => self.order.push(self.document_id),
+        }
+        self.rev = documents::first_revision(self.document_id);
+        self.stop_reading_elsewhere();
+        #[cfg(not(target_arch = "wasm32"))]
+        self.forget_recovery_copy();
         self.bib_style = doc_bib_style(&doc);
         self.doc = doc;
         self.new_header_parts.clear();
@@ -1661,6 +1703,7 @@ impl Session {
         self.reset_history();
         self.touch();
         self.dirty = false;
+        self.made_rev = self.rev;
         self.relayout();
     }
 
@@ -1775,6 +1818,15 @@ impl Session {
             go_back_step: _,
             // Host locale used for new documents and automatic region preferences.
             system_region: _,
+            // Which documents are open, and this one's name and recovery copy: no edit changes them.
+            untitled: _,
+            made_rev: _,
+            #[cfg(not(target_arch = "wasm32"))]
+                recovery_slot: _,
+            others: _,
+            order: _,
+            untitled_count: _,
+            stand_in: _,
         } = self;
         let head = if history.len() + SNAPSHOT_HEAD > MAX_UNDO { history.iter().take(SNAPSHOT_HEAD).cloned().collect() } else { Vec::new() };
         EditSnapshot {
@@ -1925,6 +1977,10 @@ impl Session {
         let sel_before = (!review && self.review_target.is_some()).then(|| self.sel.clone());
         let from_body = (self.sel.focus.story == StoryRef::Body).then(|| self.sel.clone());
         let result = self.run_command(id, params);
+        if self.document_id != document {
+            // Another document is active now: what follows compares this one before and after.
+            return result;
+        }
         if result.is_ok() && from_body.is_some() && self.in_header_footer() {
             self.hf_return = from_body;
         }
@@ -1938,7 +1994,7 @@ impl Session {
                 self.pending_at = Some(self.sel.focus.clone());
             }
             self.drop_stale_carried();
-        } else if self.document_id == document {
+        } else {
             (self.pending, self.pending_at) = before;
         }
         result
@@ -2077,6 +2133,7 @@ impl Session {
         let sel_before = self.sel.clone();
         let cells_before = self.table_selection.clone();
         let document_id = self.document_id;
+        let mark = documents::document_id_mark();
         let waiting = (self.pending.clone(), self.pending_at.clone());
         let run = spec.run;
         let mutates = spec.mutates;
@@ -2108,6 +2165,7 @@ impl Session {
             })
             // A connector left stale (by a file or an older edit) is rerouted: that is a change.
             && !(crate::cmd::connectors::reroutes_after(id) && crate::cmd::connectors::reroute(self));
+        let mut before_doc = before_doc;
         let mut result = match result {
             Ok(r) => r,
             Err(p) => {
@@ -2115,6 +2173,18 @@ impl Session {
                 Err(CmdError::Failed(format!("{id} panicked: {msg}")))
             }
         };
+        // The command opened, made, closed or switched to a document. Done, the document it
+        // started in loses the undo step made for the command: opening another is no edit there.
+        // Refused, the documents it opened close again and the first is active, as it was.
+        if self.document_id != document_id {
+            if result.is_ok() {
+                if let Some((doc, sel, history, redo, typing_open, evicted, ..)) = before_doc.take() {
+                    self.put_back_parked(document_id, doc, sel, history, redo, typing_open, evicted);
+                }
+            } else if self.is_open(document_id) {
+                self.return_to(document_id, mark);
+            }
+        }
         // Restrict Editing: outside the exceptions nothing may change.
         if result.is_ok()
             && guard

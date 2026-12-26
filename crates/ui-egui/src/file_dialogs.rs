@@ -166,6 +166,7 @@ impl WordApp {
             self.status(tl!("A file dialog is already open."));
             return Asked::Busy;
         }
+        self.pick_document = Some(self.session.document_id());
         if let Some(show) = &self.services.file_dialog {
             let rx = show(req.clone());
             self.file_dialog = Some(PendingDialog { rx, req, after });
@@ -222,6 +223,14 @@ impl WordApp {
 
     /// Do what the dialog was for with the picked path (`None`: the user cancelled).
     pub(crate) fn finish_pick(&mut self, after: AfterPick, picked: Option<String>) -> Result<Value, String> {
+        // The answer is for the document it was asked from, though another is shown by now.
+        if let Some(document) = self.pick_document.take()
+            && document != self.session.document_id()
+            && !matches!(after, AfterPick::OpenDocument | AfterPick::Font | AfterPick::ForDialog | AfterPick::ImportStamps | AfterPick::ExportStamps)
+            && (picked.is_none() || self.show_document(document).is_err())
+        {
+            return Ok(json!({"cancelled": true}));
+        }
         match after {
             AfterPick::OpenDocument => {
                 let Some(path) = picked else { return Ok(json!({"cancelled": true})) };
@@ -705,17 +714,18 @@ mod tests {
     }
 
     /// "Save changes?" → Save on a new document: the held-back Close runs only once the later
-    /// Save As has actually saved; a cancelled Save As cancels the held-back New.
+    /// Save As has actually saved; a cancelled Save As cancels it.
     #[test]
     fn save_changes_waits_for_the_save_as_answer() {
         let dir = scratch("prompt");
         let path = dir.join("novel.docx");
         let (mut a, shown) = async_app();
         typed(&mut a);
-        a.run("file.new", json!({})).unwrap();
+        a.run("file.close", json!({})).unwrap();
         a.run("ui.saveChanges", json!({"answer": "save"})).unwrap();
         answer(&shown, None);
         a.poll_file_dialog();
+        assert!(!a.quit_requested);
         assert!(body_text(&a).contains(UNSAVED), "cancelled Save As keeps the document");
         assert!(a.session.dirty);
 
@@ -728,6 +738,32 @@ mod tests {
         a.poll_file_dialog();
         assert!(a.quit_requested, "closed once saved");
         assert!(saved_text(&path).contains(UNSAVED));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Another document may be shown by the time the answer comes: Save As writes the document it
+    /// was asked for, and an answer for one closed meanwhile does nothing.
+    #[test]
+    fn a_late_answer_goes_to_the_document_it_was_asked_from() {
+        let dir = scratch("late-answer");
+        let (mut a, shown) = async_app();
+        typed(&mut a);
+        let first = a.session.document_id();
+        a.save_as_dialog();
+        a.execute("file.new", json!({})).unwrap();
+        let path = dir.join("first.docx");
+        answer(&shown, Some(&path.to_string_lossy()));
+        a.poll_file_dialog().unwrap().unwrap();
+        assert_eq!(a.session.document_id(), first);
+        assert!(saved_text(&path).contains(UNSAVED));
+
+        a.save_as_dialog();
+        a.execute("file.new", json!({})).unwrap();
+        a.execute("file.closeDocument", json!({"id": first, "force": true})).unwrap();
+        let gone = dir.join("gone.docx");
+        answer(&shown, Some(&gone.to_string_lossy()));
+        let _ = a.poll_file_dialog();
+        assert!(!gone.exists(), "never the wrong document");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

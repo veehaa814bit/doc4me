@@ -14,7 +14,9 @@ pub struct RecoveryInfo {
 #[cfg(not(target_arch = "wasm32"))]
 mod desktop;
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) use desktop::Recovery;
+use desktop::{Applied, Request};
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use desktop::{DocRecovery, Recovery, Slot};
 
 impl Session {
     /// The desktop host supplies the profile folder and a thread-safe wakeup.
@@ -24,10 +26,12 @@ impl Session {
         self.recovery = Some(Recovery::start(root, wake)?);
         Ok(())
     }
+    /// The copies earlier runs left: not those the open documents keep.
     pub fn recovery_documents(&self) -> Vec<RecoveryInfo> {
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(r) = &self.recovery {
-            return r.documents.clone();
+            let kept: Vec<&str> = self.recovery_slots().filter_map(|(_, _, slot)| slot.id.as_deref()).chain(r.closing()).collect();
+            return r.documents.iter().filter(|d| !kept.contains(&d.id.as_str())).cloned().collect();
         }
         Vec::new()
     }
@@ -52,23 +56,17 @@ impl Session {
         }
         None
     }
-    /// A delayed restore can't replace edits made while it was loading. Restores have no path.
+    /// Called every frame: takes in the worker's answer, opens a restored copy, and queues the
+    /// next job. Every open document's copy is kept, the parked ones' too, without making them
+    /// active; a document is cloned only when its copy is due.
     pub fn recovery_tick(&mut self) {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let Some(mut r) = self.recovery.take() else { return };
-            if let Some((snapshot, expected)) = r.poll() {
-                if expected == (self.document_id(), self.rev()) && self.password.is_none() {
-                    let id = snapshot.info.id;
-                    self.set_document(snapshot.document);
-                    self.path = None;
-                    self.dirty = true;
-                    r.adopt(id, self.document_id(), self.rev());
-                } else {
-                    r.error = Some("Recovery cancelled: the document changed while the copy was loading.".into());
-                }
+            if let Some(answer) = r.receive(false) {
+                self.apply_recovery(&mut r, answer);
             }
-            if let Err(e) = r.tick(self, std::time::Instant::now()) {
+            if let Err(e) = r.tick(self.recovery_docs(), std::time::Instant::now()) {
                 r.error = Some(e);
             }
             if let Some(e) = &r.error {
@@ -77,43 +75,93 @@ impl Session {
             self.recovery = Some(r);
         }
     }
+    #[cfg(not(target_arch = "wasm32"))]
+    fn apply_recovery(&mut self, r: &mut Recovery, answer: Applied) {
+        if let Applied::Loaded(snapshot, request) = answer {
+            // A restored copy opens as another document, or replaces the untouched blank one that
+            // asked for it, so no work is ever replaced. It keeps its copy in the record it came
+            // from, and has no path.
+            let id = snapshot.info.id;
+            let blank = (self.document_id(), self.rev()) == (request.document, request.revision);
+            if request.replace && blank && self.password.is_none() {
+                self.set_document(snapshot.document);
+            } else if let Err(e) = self.add_document(snapshot.document) {
+                r.error = Some(e.to_string());
+                return;
+            }
+            self.dirty = true;
+            let rev = self.rev();
+            self.recovery_slot.adopt(id, rev);
+            return;
+        }
+        for d in self.recovery_docs() {
+            if !matches!(&answer, Applied::Failed { document, .. } if *document != d.id) {
+                d.slot.apply(&answer);
+            }
+        }
+    }
     pub fn recovery_wait(&self) -> Option<std::time::Duration> {
         #[cfg(not(target_arch = "wasm32"))]
-        if let Some(r) = &self.recovery
-            && self.dirty
-            && self.password.is_none()
-            && !r.busy
-        {
-            return r.wait(self.document_id(), self.rev());
+        if let Some(r) = &self.recovery {
+            return r.wait(self.recovery_slots());
         }
         None
+    }
+    /// Waits for recovery to finish anything already under way, then deletes the copies no open
+    /// document needs: closed documents', and those of documents saved or protected since their
+    /// last copy. A desktop host calls this right before the process ends; otherwise a document
+    /// saved or closed just before would be offered for recovery at the next start.
+    pub fn finish_recovery(&mut self) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(mut r) = self.recovery.take() {
+            if let Some(answer) = r.receive(true) {
+                self.apply_recovery(&mut r, answer);
+            }
+            let mut unneeded: Vec<String> = r.closing().map(str::to_string).collect();
+            unneeded.extend(self.recovery_slots().filter(|(wants, ..)| !wants).filter_map(|(_, _, slot)| slot.id.clone()));
+            for id in unneeded {
+                if let Err(e) = self.purge_recovery(&mut r, &id) {
+                    log::warn!("recovery: {e}");
+                }
+            }
+            self.recovery = Some(r);
+        }
     }
     /// Only an explicit protect/save action waits for the worker and removes plaintext copies.
     /// A failure prevents applying the password; typing never waits.
     pub(crate) fn clear_recovery_before_password(&mut self) -> Result<(), CmdError> {
+        self.discard_recovery_copy().map_err(CmdError::Failed)
+    }
+    /// The user let the active document go without saving ("Don't Save", or closing the app):
+    /// remove its copy so the next launch doesn't offer it. Waits for the worker; another copy is
+    /// made only after a further edit.
+    pub fn discard_recovery_copy(&mut self) -> Result<(), String> {
         #[cfg(not(target_arch = "wasm32"))]
-        {
-            let document = self.document_id();
-            if let Some(r) = &mut self.recovery
-                && r.document_is(document)
-            {
-                r.purge().map_err(CmdError::Failed)?;
-            }
+        if let Some(mut r) = self.recovery.take() {
+            let result = match self.recovery_slot.id.clone() {
+                Some(id) => self.purge_recovery(&mut r, &id),
+                None => Ok(()),
+            };
+            self.recovery = Some(r);
+            result?;
+            self.recovery_slot.revision = Some(self.rev());
         }
         Ok(())
     }
-    /// The user let this document go without saving ("Don't Save", or closing the app): remove
-    /// its copy so the next launch doesn't offer it. Waits for the worker; a document that is
-    /// still edited afterwards gets a new copy on a later tick.
-    pub fn discard_recovery_copy(&mut self) -> Result<(), String> {
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            let document = self.document_id();
-            if let Some(r) = &mut self.recovery
-                && r.document_is(document)
-            {
-                r.purge()?;
-            }
+    /// Waits out the job under way (it may be this copy being written), then deletes record `id`.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn purge_recovery(&mut self, r: &mut Recovery, id: &str) -> Result<(), String> {
+        match r.receive(true) {
+            Some(Applied::Loaded(..)) => return Err("finish recovery before protecting this document".into()),
+            Some(answer) => self.apply_recovery(r, answer),
+            None => {}
+        }
+        r.discard(id)?;
+        let answer = r.receive(true).ok_or("recovery worker is unavailable")?;
+        let done = matches!(answer, Applied::Discarded(_));
+        self.apply_recovery(r, answer);
+        if !done {
+            return Err(r.error.clone().unwrap_or_else(|| "the recovery copy could not be removed".into()));
         }
         Ok(())
     }
@@ -128,14 +176,18 @@ impl Session {
         if restore.is_some() || discard.is_some() || reclaim.is_some() || refresh.is_some() {
             #[cfg(not(target_arch = "wasm32"))]
             {
-                let expected = (self.document_id(), self.rev());
+                let request = Request { document: self.document_id(), revision: self.rev(), replace: self.is_untouched_blank() };
+                // Only listed copies: never one an open document keeps.
+                let listed = self.recovery_documents();
+                let known = |id: &Value, what: &str| -> Result<String, CmdError> {
+                    let id = id.as_str().ok_or_else(|| CmdError::Params(format!("{what} must be a recovery id")))?;
+                    if listed.iter().any(|d| d.id == id) { Ok(id.to_string()) } else { Err(CmdError::Failed("no such recovery copy".into())) }
+                };
                 let r = self.recovery.as_mut().ok_or_else(|| CmdError::Disabled("local recovery requires the desktop host".into()))?;
                 if let Some(id) = restore {
-                    r.restore(id.as_str().ok_or_else(|| CmdError::Params("restore must be a recovery id".into()))?, expected)
-                        .map_err(CmdError::Failed)?;
+                    r.restore(&known(id, "restore")?, request).map_err(CmdError::Failed)?;
                 } else if let Some(id) = discard {
-                    r.discard(id.as_str().ok_or_else(|| CmdError::Params("discard must be a recovery id".into()))?, expected)
-                        .map_err(CmdError::Failed)?;
+                    r.discard(&known(id, "discard")?).map_err(CmdError::Failed)?;
                 } else if let Some(value) = reclaim {
                     if value.as_bool() != Some(true) {
                         return Err(CmdError::Params("reclaim must be true".into()));

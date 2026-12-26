@@ -533,12 +533,11 @@ pub fn specs() -> Vec<CommandSpec> {
             // protected template's password doesn't come along.
             doc.settings.attached_template = Some(path.to_string());
             doc.core.created.clear();
-            s.set_document(doc);
-            s.path = None;
+            super::file::add_new(s, doc, v)?;
             s.dirty = true;
             sel_result(s)
         })
-        .params(r#"{"path": string, "data"?: base64 (the template's bytes; `path` then only names it), "password"?: string (for a password-protected template), "replaceBlank"?: bool (accepted for WordCraft scripts; a window holds one document, so the new one always takes its place)} → a new, untitled document from the template, attached to it"#)
+        .params(r#"{"path": string, "data"?: base64 (the template's bytes; `path` then only names it), "password"?: string (for a password-protected template), "replaceBlank"?: bool (in place of a blank document nobody has used; the others stay open)} → a new, untitled document from the template, attached to it"#)
         .pure(),
         CommandSpec::new("file.saveTemplate", "Save as Template", "File › Save As", |s, v| {
             let path = p::req_str(v, "path")?;
@@ -981,8 +980,7 @@ fn list_commands(s: &mut Session, v: &Value) -> CmdResult {
         r.props.header = true;
     }
     d.insert_block(StoryRef::Body, &doc4me_doc::Path::top(0), Block::Table(t)).map_err(|e| CmdError::Failed(e.to_string()))?;
-    s.set_document(d);
-    s.path = None;
+    s.add_document(d)?;
     s.dirty = true;
     Ok(json!({"commands": rows.len()}))
 }

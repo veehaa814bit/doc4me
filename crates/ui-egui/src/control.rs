@@ -139,10 +139,13 @@ fn click_events(app: &mut WordApp, pos: egui::Pos2, button: egui::PointerButton,
     }
 }
 
-/// Programmatic calls never open the Save Changes prompt, so a command that would replace or
-/// close a document with unsaved changes is refused: save first, or pass `"force": true` in the
+/// Programmatic calls never open the Save Changes prompt, so a command that would close a
+/// document with unsaved changes is refused: save first, or pass `"force": true` in the
 /// command's params (only a real boolean true counts) to discard them.
 fn discard_refused(app: &WordApp, id: &str, params: &Value) -> Option<&'static str> {
+    if id == "file.exit" {
+        return quit_refused(app, params);
+    }
     if !app.session.dirty || !crate::discards_document(id, params) {
         return None;
     }
@@ -155,14 +158,14 @@ fn discard_refused(app: &WordApp, id: &str, params: &Value) -> Option<&'static s
 
 /// `app.quit` with unsaved changes: the interactive path asks, a programmatic call refuses.
 pub(crate) fn quit_refused(app: &WordApp, params: &Value) -> Option<&'static str> {
-    if !app.session.dirty {
+    if !app.has_unsaved_documents() {
         return None;
     }
     (params.get("force").and_then(Value::as_bool) != Some(true)).then_some(UNSAVED_QUIT)
 }
 
 const UNSAVED: &str = "the document has unsaved changes: save it first, or pass {\"force\": true} to discard them";
-const UNSAVED_QUIT: &str = "the document has unsaved changes: save it first, or pass {\"force\": true} to quit without saving";
+const UNSAVED_QUIT: &str = "an open document has unsaved changes: save it first, or pass {\"force\": true} to quit without saving";
 
 pub fn handle(app: &mut WordApp, ctx: &egui::Context, req: &ControlRequest) -> Outcome {
     let p = &req.params;

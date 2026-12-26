@@ -104,8 +104,7 @@ fn translate_document(s: &mut Session, v: &Value) -> CmdResult {
         para.touch();
         changed += 1;
     }
-    s.set_document(doc);
-    s.path = None;
+    s.add_document(doc)?;
     s.dirty = true;
     Ok(json!({"translated": changed}))
 }

@@ -123,7 +123,7 @@ fn start(app: &mut WordApp, language: String) {
     }
 }
 
-fn stop(app: &mut WordApp) {
+pub(crate) fn stop(app: &mut WordApp) {
     if let Some(a) = &app.dictation {
         a.session.stop.store(true, Ordering::Relaxed);
     }

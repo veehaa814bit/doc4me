@@ -171,7 +171,7 @@ fn template_tile(ui: &mut Ui, app: &mut WordApp, label: &str, template: &str) {
         }
         ui.label(egui::RichText::new(tl!(label)).font(regular(12.5)));
         if resp.clicked() {
-            let _ = app.run("file.new", json!({"template": template}));
+            let _ = app.run("file.new", json!({"template": template, "replaceBlank": true}));
             app.ui.backstage = false;
             app.canvas.want_focus = true;
         }

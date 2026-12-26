@@ -84,9 +84,9 @@ pub fn tool_definitions() -> Value {
         tool(
             "new_document",
             "New document",
-            "Start a document: blank, sample, letter, resume or report. A document with unsaved changes is kept: save it first, or give `force: true` to discard the changes.",
+            "Start a document: blank, sample, letter, resume or report. It opens beside the open documents, which keep their changes, and becomes the active one; view.switchWindows lists them and file.closeDocument closes one.",
             obj(
-                json!({"template": s("blank|sample|letter|resume|report"), "force": {"type": "boolean", "description": "Discard unsaved changes"}}),
+                json!({"template": s("blank|sample|letter|resume|report"), "force": {"type": "boolean", "description": "Accepted for older scripts; nothing is discarded"}}),
                 &[]
             ),
             false
@@ -94,9 +94,9 @@ pub fn tool_definitions() -> Value {
         tool(
             "open_document",
             "Open",
-            "Open a .docx, .doc, .odt, .rtf, .md, .tex, .html, .txt or .json file, or any other text file (.m3u, .log, .ini…) as plain text. Give `password` for a protected file; without it the call fails asking for one. A document with unsaved changes is kept: save it first, or give `force: true` to discard the changes.",
+            "Open a .docx, .doc, .odt, .rtf, .md, .tex, .html, .txt or .json file, or any other text file (.m3u, .log, .ini…) as plain text. Give `password` for a protected file; without it the call fails asking for one. It opens beside the open documents, which keep their changes, and becomes the active one.",
             obj(
-                json!({"path": s("File path"), "password": s("Password, if the file is protected"), "force": {"type": "boolean", "description": "Discard unsaved changes"}}),
+                json!({"path": s("File path"), "password": s("Password, if the file is protected"), "force": {"type": "boolean", "description": "Accepted for older scripts; nothing is discarded"}}),
                 &["path"]
             ),
             false

@@ -85,7 +85,7 @@ files it was given rather than guarding against other software on the computer.
 | `list_commands` | every command (filter with `query`) — over 600 of them (625 on 2026-10-25) |
 | `execute` | run one command: `{command: "insert.table", params: {rows: 3, cols: 4}}` |
 | `batch` | run several commands in order |
-| `new_document` | blank, sample, letter, resume, report |
+| `new_document` | blank, sample, letter, resume, report; opens beside the open documents (`view.switchWindows` lists them, `file.closeDocument` closes one) |
 | `open_document` / `save_document` | docx, doc (open only), odt, rtf, html, md, tex, txt, json; save also pdf, png |
 | `type_text` | type at the caret (`paragraphs: true` splits lines into paragraphs) |
 | `select_text` | select the n-th occurrence of some text |

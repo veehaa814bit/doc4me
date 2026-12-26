@@ -120,12 +120,12 @@ pub fn alt_text(app: &mut WordApp, ui: &mut Ui) {
         ui.label(egui::RichText::new(tl!("Describe what this table shows, for people who can't see it.")).weak());
         ui.add_space(4.0);
         ui.label(tl!("Title:"));
-        if let Some(t) = draft_box(ui, ("alt_table_title", &tp), caption.as_deref().unwrap_or(""), true, false) {
+        if let Some(t) = draft_box(ui, ("alt_table_title", app.session.document_id(), &tp), caption.as_deref().unwrap_or(""), true, false) {
             let _ = app.run("table.altText", json!({"title": t}));
         }
         ui.add_space(4.0);
         ui.label(tl!("Description:"));
-        if let Some(t) = draft_box(ui, ("alt_table_text", &tp), description.as_deref().unwrap_or(""), true, true) {
+        if let Some(t) = draft_box(ui, ("alt_table_text", app.session.document_id(), &tp), description.as_deref().unwrap_or(""), true, true) {
             let _ = app.run("table.altText", json!({"text": t}));
         }
         return;

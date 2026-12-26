@@ -2184,9 +2184,14 @@ fn view(app: &mut WordApp, ui: &mut Ui) {
             small(ui, app, "sideBySide", Some("View Side by Side"), "View Side by Side", "view.sideBySide", json!({}), side);
             small(ui, app, "syncScroll", Some("Synchronous Scrolling"), "Synchronous Scrolling", "view.syncScroll", json!({}), sync && side);
             menu_button(ui, app, "switchWindows", Some("Switch Windows"), "Switch Windows", false, "view.switchWindows", |ui, app| {
+                crate::documents::switch_menu(ui, app);
+                if app.windows.others.is_empty() {
+                    return;
+                }
+                ui.separator();
                 let title = app.title_stem();
                 for n in app.windows.numbers() {
-                    let name = if n == 1 && app.windows.others.is_empty() { title.clone() } else { format!("{n} {title}:{n}") };
+                    let name = format!("{title}:{n}");
                     if ui.button(name).clicked() {
                         let _ = app.run("view.switchWindows", json!({"window": n}));
                         ui.close();
@@ -2766,7 +2771,7 @@ fn picture_format(app: &mut WordApp, ui: &mut Ui) {
                 ui.label(egui::RichText::new(tl!("Alt:")).small());
                 // Frame-local buffers lose keystrokes; keep the draft in egui temp memory keyed
                 // by picture (same pattern as the comment editor in panes.rs).
-                let key = egui::Id::new(("picture_alt", media.clone(), off));
+                let key = egui::Id::new(("picture_alt", app.session.document_id(), media.clone(), off));
                 let mut alt = ui.data(|d| d.get_temp::<String>(key)).unwrap_or_else(|| alt0.clone());
                 let r = ui.add(crate::widgets::text_line(&mut alt).desired_width(120.0).hint_text(tl!("Alt text")));
                 if r.changed() {

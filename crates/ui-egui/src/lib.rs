@@ -62,12 +62,13 @@ pub mod dialogs_table_style;
 pub mod dialogs_templates;
 pub mod dialogs_wphelp;
 pub mod dictate;
+pub mod documents;
 pub mod drag_readout;
 pub mod equation_tab;
 /// The built-in file browser, for desktops without a system file dialog (#576).
 #[cfg(not(target_arch = "wasm32"))]
 pub mod file_browser;
-pub mod file_dialogs;
+mod file_dialogs;
 pub mod font_download;
 mod font_notice;
 pub mod form_fields;
@@ -667,6 +668,13 @@ pub struct WordApp {
     saves_in_flight: Vec<SaveInFlight>,
     /// Web: a command held by the Save Changes prompt until its save finishes.
     awaiting_save: Option<AwaitingSave>,
+    /// The document the window shows ([`Self::sync_document`]), and what it keeps for the others.
+    shown_document: u64,
+    parked: std::collections::HashMap<u64, documents::Parked>,
+    /// Quitting: the documents (and their revisions) the user has said not to save.
+    quit_unsaved: Vec<(u64, u64)>,
+    /// The document an open file dialog was asked from.
+    pub(crate) pick_document: Option<u64>,
     /// The file dialog the host is showing, and what its answer is for ([`file_dialogs`]).
     file_dialog: Option<file_dialogs::PendingDialog>,
     /// The built-in file browser, when it is open, and the folder it showed last (#576).
@@ -750,6 +758,10 @@ impl WordApp {
             doc4me_engine::set_system_locale(&tag);
         }
         WordApp {
+            shown_document: session.document_id(),
+            parked: Default::default(),
+            quit_unsaved: Vec::new(),
+            pick_document: None,
             session,
             ui: UiState::default(),
             services,
@@ -921,9 +933,8 @@ impl WordApp {
         get_addins::reinstall(self);
     }
 
-    /// Run a command the user asked for (ribbon, shortcut, Backstage, file drop). New, Open,
-    /// Close, Envelopes, Labels and Finish & Merge on a document with unsaved changes first ask
-    /// Save / Don't Save / Cancel, and the command runs once that is answered (`ui.saveChanges`).
+    /// Run a command the user asked for (ribbon, shortcut, Backstage, file drop). Close on a
+    /// document with unsaved changes first asks Save / Don't Save / Cancel, and the command runs once that is answered (`ui.saveChanges`).
     pub fn run(&mut self, id: &str, params: Value) -> Result<Value, String> {
         if let Some(result) = number_select::route(self, id, &params) {
             return result;
@@ -932,6 +943,9 @@ impl WordApp {
             self.ui.backstage = true;
             self.ui.backstage_page = "recover".into();
         }
+        // Closing the document shown is Close, which asks about its changes; with `id` or `force`
+        // the engine closes it without asking.
+        let id = if id == "file.closeDocument" && discards_document(id, &params) { "file.close" } else { id };
         // Insert › Text from File asks for a document when the user hasn't supplied a path.
         if id == "insert.textFromFile" && params.get("path").is_none() && widgets::enabled(self, id) {
             self.pick_text_from_file();
@@ -1113,22 +1127,12 @@ impl WordApp {
             }
             return Ok(json!({"downloaded": name, "bytes": bytes.len()}));
         }
-        let document = self.session.document_id();
         let old_path = (id == "file.rename").then(|| self.session.path.clone()).flatten();
         let r = self.session.run(id, &params).map_err(|e| e.to_string());
         if r.is_ok() {
             table_pen::remember(self, id, &params);
         }
-        // When the document has been replaced (not when Open only showed its picker), a pending
-        // "Save changes?" and AutoSave's go-ahead were both about the old one.
-        if self.session.document_id() != document {
-            self.cloud_target = None;
-            self.autosave_path = None;
-            if matches!(self.dialog, Some(dialogs::Dialog::SaveChanges { .. })) {
-                self.dialog = None;
-            }
-            crate::table_pen::stop(self);
-        }
+        self.sync_document();
         // A Markdown file edited in the formatted view was written out again, not kept as it was.
         if let Ok(v) = &r
             && v.get("rewritten").and_then(Value::as_bool) == Some(true)
@@ -1211,11 +1215,17 @@ impl WordApp {
         if document != self.session.document_id() {
             return Err("the document the prompt asked about has been replaced".into());
         }
+        if choice == SaveChoice::Cancel {
+            self.quit_unsaved.clear();
+        }
         let go = match choice {
             SaveChoice::Cancel => false,
             SaveChoice::DontSave => {
                 if let Err(e) = self.session.discard_recovery_copy() {
                     log::warn!("recovery: {e}");
+                }
+                if then == "file.exit" {
+                    self.quit_unsaved.push((document, self.session.rev()));
                 }
                 true
             }
@@ -1320,14 +1330,13 @@ impl WordApp {
     fn settle_async_saves(&mut self) {
         let Some(saves) = self.services.async_saves.clone() else { return };
         for (ticket, outcome) in saves.take_finished() {
-            let current = self.session.document_id();
             if let Some(i) = self.saves_in_flight.iter().position(|save| save.ticket == ticket) {
                 let save = self.saves_in_flight.swap_remove(i);
                 match &outcome {
                     async_saves::SaveOutcome::Saved => log::info!("saved {} through the save picker", save.name),
                     async_saves::SaveOutcome::Cancelled | async_saves::SaveOutcome::Failed(_) => {
-                        if save.marked_saved && save.document == current {
-                            self.session.dirty = true;
+                        if save.marked_saved {
+                            let _ = self.session.with_document(save.document, |s| s.dirty = true);
                         }
                     }
                 }
@@ -1338,8 +1347,8 @@ impl WordApp {
                 }
             }
             let Some(wait) = self.awaiting_save.take_if(|pending| pending.ticket == ticket) else { continue };
-            if wait.document != current {
-                log::info!("the document a held-back {} was for has been replaced; dropped", wait.then);
+            if self.show_document(wait.document).is_err() {
+                log::info!("the document a held-back {} was for has been closed; dropped", wait.then);
                 continue;
             }
             match outcome {
@@ -1376,10 +1385,10 @@ impl WordApp {
         if self.printing.busy() {
             return false;
         }
-        if self.quit_requested || !self.session.dirty {
+        if self.quit_requested || !self.has_unsaved_documents() {
             return true;
         }
-        let _ = self.run("file.close", json!({}));
+        self.ask_before_quit();
         false
     }
 
@@ -1437,6 +1446,10 @@ impl WordApp {
 
     /// Requests commands make of the UI (open a dialog…).
     fn handle_request(&mut self, req: &Value) {
+        // Asked for by a document that isn't shown: the window leaves the one shown alone.
+        if req.get("document").and_then(Value::as_u64).is_some_and(|d| d != self.session.document_id()) {
+            return;
+        }
         if let Some(what) = req.get("dictate").and_then(Value::as_str) {
             dictate::request(self, what);
         }
@@ -1481,7 +1494,10 @@ impl WordApp {
             }
         }
         if req.get("close").is_some() {
-            self.quit_requested = true;
+            self.close_shown_document();
+        }
+        if req.get("exit").is_some() {
+            self.ask_before_quit();
         }
         if req.get("ui").and_then(Value::as_str) == Some("collapseRibbon") {
             let rows = req
@@ -2077,14 +2093,7 @@ impl WordApp {
     /// Document title for the title bar (and the suggested file name). An untitled document is
     /// named in the interface language, as `Document1` is in English.
     pub fn title_stem(&self) -> String {
-        let mut title = match &self.session.path {
-            Some(p) => p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default(),
-            None => self.session.file_name.clone().unwrap_or_else(|| self.session.doc.core.title.clone()),
-        };
-        // X11 turns window titles into C strings, which cannot hold NUL: a title from a file's
-        // properties with one crashed the app on Linux (WordCraft #3634).
-        title.retain(|c| c != '\0');
-        if title.is_empty() { tl!("Document1").into() } else { title }
+        documents::display_title(&self.session.document_info())
     }
 
     /// Start one cloud request through the desktop host. Credentials entered in the Trust Center
@@ -2172,7 +2181,28 @@ impl WordApp {
         }
     }
 
+    /// A cloud save has ended: noted on the document that was saved, whichever one is shown now.
     fn settle_cloud_save(&mut self, result: Result<cloud_drive::CloudFile, String>) {
+        let shown = self.shown_document;
+        let saved = self.cloud_save.as_ref().map(|s| s.document).filter(|d| *d != shown && self.session.is_open(*d));
+        let Some(saved) = saved else {
+            self.settle_shown_cloud_save(result);
+            return;
+        };
+        let dialog = self.dialog.take();
+        self.carry_document_state(shown, saved);
+        self.settle_shown_cloud_save(result);
+        // Back to the document that was shown, with its dialog, unless the Save Changes prompt that
+        // waited for this save asks something there.
+        if self.dialog.is_none() && self.session.is_open(shown) {
+            if self.shown_document != shown {
+                self.carry_document_state(self.shown_document, shown);
+            }
+            self.dialog = dialog;
+        }
+    }
+
+    fn settle_shown_cloud_save(&mut self, result: Result<cloud_drive::CloudFile, String>) {
         let Some(save) = self.cloud_save.take() else {
             self.cloud_drive.error = Some("Cloud save response didn't match a pending save.".into());
             return;
@@ -2194,7 +2224,9 @@ impl WordApp {
             }
             Err(error) => {
                 self.cloud_drive.error = Some(error.clone());
-                self.session.dirty = true;
+                if same_document {
+                    self.session.dirty = true;
+                }
             }
         }
 
@@ -2324,11 +2356,10 @@ impl WordApp {
         let _ = self.poll_file_dialog();
         self.drain_inbox();
         self.watch_fonts(ctx);
-        let document = self.session.document_id();
+        self.sync_document();
         self.session.recovery_tick();
-        if self.session.document_id() != document {
-            self.autosave_path = None;
-            self.dialog = None;
+        if self.session.document_id() != self.shown_document {
+            self.sync_document();
             self.ui.backstage = false;
             self.canvas.want_focus = true;
         }
@@ -2384,7 +2415,7 @@ impl WordApp {
     /// Tell the host whether the document has unsaved changes ([`Services::on_dirty`]).
     fn report_dirty(&self) {
         if let Some(f) = &self.services.on_dirty {
-            f(self.session.dirty);
+            f(self.has_unsaved_documents());
         }
     }
 
@@ -2886,26 +2917,14 @@ fn input_dialog(id: &str, params: &Value) -> Option<&'static str> {
     }
 }
 
-/// User commands that replace or close the document (`file.open` without a path only shows the
-/// file picker; the open that follows is checked). Envelopes, Labels, Finish & Merge and List
-/// Commands make a new document in its place; a merge written to a file (`path`) and an envelope added to this
-/// document (`add`) leave it alone.
+/// User commands that close the document shown. New, Open, Finish & Merge and the others that make
+/// a document open it beside this one, so they discard nothing; `file.closeDocument` with `id` or
+/// `force` never asks.
 pub(crate) fn discards_document(id: &str, params: &Value) -> bool {
+    let given = |k: &str| params.get(k).is_some_and(|v| !v.is_null());
     match id {
-        "file.new"
-        | "file.newFromTemplate"
-        | "file.close"
-        | "file.closeDocument"
-        | "mailings.labels"
-        | "review.translateDocument"
-        | "tools.listCommands" => true,
-        "mailings.envelopes" => params.get("add").and_then(Value::as_bool) != Some(true),
-        "file.open" => params.get("path").is_some(),
-        // The Letter Wizard writes its letter in place of the document (without fields it only opens).
-        "file.letterWizard" => params.as_object().is_some_and(|m| m.values().any(|v| !v.is_null())),
-        "mailings.finish" => params.get("path").and_then(Value::as_str).is_none(),
-        "mailings.print" | "mailings.printDocuments" => true,
-        "tools.autoSummarize" => params.get("type").and_then(Value::as_str) == Some("newDocument"),
+        "file.close" => true,
+        "file.closeDocument" => !given("id") && !given("force"),
         _ => false,
     }
 }
@@ -3775,38 +3794,21 @@ mod tests {
         path
     }
 
-    /// Surfaces finding 1: Mod+N (and the File › New tiles) replaced unsaved work without asking.
+    /// New opens beside unsaved work, which stays open: nothing is asked, nothing is lost.
     #[test]
-    fn new_asks_before_discarding_unsaved_work() {
+    fn new_keeps_unsaved_work_open() {
         let mut a = typed();
-        a.run("file.new", json!({})).unwrap();
-        assert_eq!(prompt(&a), Some("saveChanges"));
-        assert!(body_text(&a).contains(UNSAVED), "the document is untouched while the prompt is up");
-        assert!(a.session.dirty);
-
-        // Cancel: nothing happens.
-        a.run("ui.saveChanges", json!({"answer": "cancel"})).unwrap();
-        assert_eq!(prompt(&a), None);
-        assert!(body_text(&a).contains(UNSAVED));
-
-        // Don't Save: the new document replaces it.
+        let first = a.session.document_id();
         a.run("file.new", json!({"template": "letter"})).unwrap();
-        a.run("ui.saveChanges", json!({"answer": "dontSave"})).unwrap();
         assert_eq!(prompt(&a), None);
-        assert!(!body_text(&a).contains(UNSAVED));
+        assert!(!body_text(&a).contains(UNSAVED) && !body_text(&a).trim().is_empty(), "the template the user picked was used");
         assert!(!a.session.dirty);
-        assert!(!body_text(&a).trim().is_empty(), "the template the user picked was used");
+        a.run("view.switchWindows", json!({"id": first})).unwrap();
+        assert!(body_text(&a).contains(UNSAVED));
+        assert!(a.session.dirty);
     }
 
-    #[test]
-    fn a_clean_document_is_replaced_without_asking() {
-        let mut a = app();
-        a.run("file.new", json!({"template": "letter"})).unwrap();
-        assert_eq!(prompt(&a), None);
-        assert!(!body_text(&a).trim().is_empty());
-    }
-
-    /// #55: a password-protected document asks for its password (after Save Changes) instead of
+    /// #55: a password-protected document asks for its password instead of
     /// opening blank; scripts get the error instead of a dialog; Encrypt with Password asks for one.
     #[test]
     fn password_protected_documents_ask_for_the_password() {
@@ -3819,9 +3821,8 @@ mod tests {
         assert!(a.execute("file.open", json!({"path": path.to_string_lossy()})).is_err(), "a script gets the error");
         assert_eq!(prompt(&a), None);
         a.run("file.open", json!({"path": path.to_string_lossy()})).unwrap();
-        a.run("ui.saveChanges", json!({"answer": "dontSave"})).unwrap();
         assert_eq!(prompt(&a), Some("password"));
-        assert!(body_text(&a).contains(UNSAVED), "nothing is replaced until the password fits");
+        assert!(body_text(&a).contains(UNSAVED), "nothing opens until the password fits");
         let state = serde_json::to_string(&a.dialog).unwrap();
         assert!(state.contains("locked.docx") && !state.contains("sesame"));
 
@@ -3836,18 +3837,18 @@ mod tests {
 
     /// Open (after the file is picked), recent files and dropped files all go through `file.open`.
     #[test]
-    fn open_asks_before_discarding_unsaved_work() {
+    fn open_keeps_unsaved_work_open() {
         let dir = scratch("open");
         let path = docx_on_disk(&dir, "Signed contract");
         let mut a = typed();
+        let first = a.session.document_id();
         a.run("file.open", json!({"path": path.to_string_lossy()})).unwrap();
-        assert_eq!(prompt(&a), Some("saveChanges"));
-        assert!(body_text(&a).contains(UNSAVED));
-        assert_eq!(a.session.path, None);
-
-        a.run("ui.saveChanges", json!({"answer": "dontSave"})).unwrap();
+        assert_eq!(prompt(&a), None);
         assert!(body_text(&a).contains("Signed contract"));
         assert_eq!(a.session.path.as_deref(), Some(path.as_path()));
+        a.show_document(first).unwrap();
+        assert!(body_text(&a).contains(UNSAVED));
+        assert!(a.session.dirty && a.session.path.is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -4176,15 +4177,15 @@ mod tests {
         }
     }
 
-    /// A prompt about document A outlived an agent replacing A with B, and Don't Save then ran
-    /// the pending New against B, throwing away B's edits under a question naming A.
+    /// A prompt about document A never outlives an agent opening B: Don't Save would run the pending
+    /// Close against B, throwing away B's edits under a question naming A.
     #[test]
-    fn a_prompt_is_dropped_when_its_document_is_replaced() {
+    fn a_prompt_is_dropped_when_another_document_is_shown() {
         let dir = scratch("stale");
         let path = docx_on_disk(&dir, "Agent document");
         let ctx = egui::Context::default();
         let mut a = typed();
-        a.run("file.new", json!({})).unwrap();
+        a.run("file.close", json!({})).unwrap();
         assert_eq!(prompt(&a), Some("saveChanges"));
         let asked = a.dialog.clone();
         for command in [
@@ -4194,7 +4195,7 @@ mod tests {
             let (req, _reply) = ControlRequest::new("engine.execute", command);
             control::handle(&mut a, &ctx, &req);
         }
-        assert_eq!(prompt(&a), None, "the question was about a document that is gone");
+        assert_eq!(prompt(&a), None, "the question was about a document that isn't shown");
 
         // An answer that arrives anyway (a click in that frame, an agent) doesn't touch B.
         a.dialog = asked;
@@ -4205,7 +4206,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// A control call can't answer the Save Changes prompt, so one that would replace, close or
+    /// A control call can't answer the Save Changes prompt, so one that would close or
     /// quit over unsaved work is refused unless it says `force: true` (a real boolean).
     #[test]
     fn the_control_channel_refuses_to_discard_unsaved_work() {
@@ -4219,7 +4220,7 @@ mod tests {
                 control::Outcome::Screenshot { .. } => None,
             }
         };
-        for command in ["file.new", "file.close"] {
+        for command in ["file.closeDocument", "file.close", "file.exit"] {
             let e = call(&mut a, "engine.execute", json!({"command": command}));
             assert!(e.is_some_and(|e| e.contains("unsaved")), "{command} is refused");
             let e = call(&mut a, "engine.execute", json!({"command": command, "params": {"force": "true"}}));
@@ -4227,18 +4228,23 @@ mod tests {
             assert!(a.session.dirty, "{command} changed nothing");
         }
         // A method name that is a command id is held to the same guard.
-        assert!(call(&mut a, "file.new", json!({})).is_some_and(|e| e.contains("unsaved")));
+        assert!(call(&mut a, "file.close", json!({})).is_some_and(|e| e.contains("unsaved")));
         assert!(a.session.dirty);
         assert!(call(&mut a, "app.quit", json!({})).is_some_and(|e| e.contains("unsaved")));
         assert!(!a.quit_requested);
         assert!(call(&mut a, "app.quit", json!({"force": true})).is_none());
         assert!(a.quit_requested);
         a.quit_requested = false;
-        // Forced, the command goes through.
-        assert!(call(&mut a, "engine.execute", json!({"command": "file.new", "params": {"force": true}})).is_none());
-        assert!(!a.session.dirty);
-        // A clean document needs no force.
+        // Another document discards nothing, but quitting still counts the one behind it.
+        let first = a.session.document_id();
         assert!(call(&mut a, "engine.execute", json!({"command": "file.new"})).is_none());
+        assert!(!a.session.dirty);
+        assert!(call(&mut a, "app.quit", json!({})).is_some_and(|e| e.contains("unsaved")));
+        assert!(call(&mut a, "engine.execute", json!({"command": "file.exit"})).is_some_and(|e| e.contains("unsaved")));
+        // Forced, the command goes through.
+        assert!(call(&mut a, "engine.execute", json!({"command": "file.closeDocument", "params": {"id": first, "force": true}})).is_none());
+        assert!(!a.session.is_open(first));
+        assert!(call(&mut a, "app.quit", json!({})).is_none(), "nothing unsaved is left");
     }
 
     /// The web shell's leave-page guard learned about unsaved changes only after `logic`, but
@@ -4346,18 +4352,18 @@ mod tests {
         let mut a = app();
         a.run("file.open", json!({"path": path.to_string_lossy()})).unwrap();
         a.run("text.insert", json!({"text": "Revised "})).unwrap();
-        a.run("file.new", json!({})).unwrap();
+        a.run("file.close", json!({})).unwrap();
         assert_eq!(prompt(&a), Some("saveChanges"));
         a.run("ui.saveChanges", json!({"answer": "save"})).unwrap();
         assert_eq!(prompt(&a), None);
-        assert_eq!(a.session.path, None, "the new document replaced the saved one");
+        assert!(a.quit_requested);
         let saved = doc4me_engine::io::open_path(&path).unwrap();
         assert!(saved.plain_text(doc4me_doc::StoryRef::Body).contains("Revised Draft"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Save As to a format that doesn't keep everything (a .png of page 1, plain text) reports
-    /// `saved` but leaves the document unsaved; the prompt took that as saved and replaced it.
+    /// `saved` but leaves the document unsaved; the prompt took that as saved and closed it.
     #[test]
     fn a_save_that_drops_content_does_not_continue() {
         for ext in ["png", "txt"] {
@@ -4365,10 +4371,10 @@ mod tests {
             let picked = dir.join(format!("novel.{ext}")).to_string_lossy().to_string();
             let mut a = typed();
             a.services.pick_save = Some(Box::new(move |_| Some(picked.clone())));
-            a.run("file.new", json!({})).unwrap();
+            a.run("file.close", json!({})).unwrap();
             a.status_msg = None;
             let r = a.run("ui.saveChanges", json!({"answer": "save"})).unwrap();
-            assert_eq!(r["done"], false, "{ext}: the New was cancelled");
+            assert_eq!(r["done"], false, "{ext}: the Close was cancelled");
             assert!(dir.join(format!("novel.{ext}")).exists(), "{ext}: the copy was written");
             assert_eq!(prompt(&a), None);
             assert!(body_text(&a).contains(UNSAVED), "{ext}: the document is kept");
@@ -4456,24 +4462,25 @@ mod tests {
         assert!(a.execute("file.save", json!({})).is_err());
         assert!(a.session.dirty);
 
-        a.run("file.new", json!({})).unwrap();
+        a.run("file.close", json!({})).unwrap();
         a.status_msg = None;
         let r = a.run("ui.saveChanges", json!({"answer": "save"}));
-        assert!(r.is_err(), "the failed Save must cancel New");
+        assert!(r.is_err(), "the failed Save must cancel Close");
         assert!(body_text(&a).contains(UNSAVED));
         assert!(a.session.dirty);
         let msg = a.status_msg.as_ref().map(|(m, _)| m.clone()).unwrap_or_default();
         assert!(msg.contains("blocked by the browser"), "the status bar says why: {msg:?}");
     }
 
-    /// A new document has no path: Save goes through Save As, and cancelling that cancels the New.
+    /// A new document has no path: Save goes through Save As, and cancelling that cancels the Close.
     #[test]
     fn save_as_cancelled_keeps_the_document() {
         let mut a = typed();
         a.services.pick_save = Some(Box::new(|_| None));
-        a.run("file.new", json!({})).unwrap();
+        a.run("file.close", json!({})).unwrap();
         a.run("ui.saveChanges", json!({"answer": "save"})).unwrap();
         assert_eq!(prompt(&a), None);
+        assert!(!a.quit_requested);
         assert!(body_text(&a).contains(UNSAVED));
         assert!(a.session.dirty);
     }
@@ -4494,12 +4501,12 @@ mod tests {
     }
 
     /// Scripts and agents (control channel, MCP bridge) are never asked anything: with unsaved
-    /// work they must say `force`, and then the document is replaced without a prompt.
+    /// work they must say `force`, and then the document closes without a prompt.
     #[test]
     fn programmatic_commands_never_prompt() {
         let ctx = egui::Context::default();
         let mut a = typed();
-        let (req, _reply) = ControlRequest::new("engine.execute", json!({"command": "file.new", "params": {"force": true}}));
+        let (req, _reply) = ControlRequest::new("engine.execute", json!({"command": "file.closeDocument", "params": {"force": true}}));
         control::handle(&mut a, &ctx, &req);
         assert_eq!(prompt(&a), None);
         assert!(!body_text(&a).contains(UNSAVED));
@@ -4517,59 +4524,45 @@ mod tests {
         }
     }
 
-    /// Envelopes, Labels and Finish & Merge replace the document with a new one, like New, but
-    /// the ribbon ran them at once and the unsaved document was gone without a question.
+    /// Envelopes, Labels and Finish & Merge make another document; the one merged from stays open
+    /// with its unsaved work and its recipients, so nothing is asked.
     #[test]
-    fn mailings_ask_before_replacing_unsaved_work() {
+    fn mailings_keep_the_unsaved_document_open() {
         for id in MAILINGS {
             let mut a = typed();
             a.run("mailings.recipients", json!({"csv": "Name\nAda"})).unwrap();
             let document = a.session.document_id();
             a.run(id, mailing(id)).unwrap();
-            assert_eq!(prompt(&a), Some("saveChanges"), "{id}");
-            assert_eq!(a.session.document_id(), document, "{id}: untouched while the prompt is up");
-
-            a.run("ui.saveChanges", json!({"answer": "cancel"})).unwrap();
-            assert_eq!(prompt(&a), None);
-            assert_eq!(a.session.document_id(), document, "{id}: Cancel keeps the document");
-            assert!(body_text(&a).contains(UNSAVED));
+            assert_eq!(prompt(&a), None, "{id}");
+            assert_ne!(a.session.document_id(), document, "{id}");
+            assert!(a.session.path.is_none() && a.session.dirty, "{id}");
+            a.show_document(document).unwrap();
+            assert!(body_text(&a).contains(UNSAVED), "{id}");
             assert!(a.session.dirty);
-
-            a.run(id, mailing(id)).unwrap();
-            a.run("ui.saveChanges", json!({"answer": "dontSave"})).unwrap();
-            assert_eq!(prompt(&a), None);
-            assert_ne!(a.session.document_id(), document, "{id}: Don't Save makes the new document");
-            assert_eq!(a.session.path, None);
+            assert_eq!(a.session.merge.rows.len(), 1, "{id}: still connected to its recipients");
         }
         // A `path` that isn't text merges into a new document, like no path at all.
         let mut a = typed();
         a.run("mailings.recipients", json!({"csv": "Name\nAda"})).unwrap();
         a.run("mailings.finish", json!({"path": null})).unwrap();
-        assert_eq!(prompt(&a), Some("saveChanges"));
+        assert_eq!(a.session.documents().len(), 2);
     }
 
     #[test]
-    fn ported_commands_preserve_unsaved_work_on_cancel() {
-        for (id, params) in [
-            ("file.newFromTemplate", json!({"path": "personal.dotx"})),
-            ("file.closeDocument", json!({})),
-            ("mailings.printDocuments", json!({"path": "ignored.docx"})),
-        ] {
-            let mut a = typed();
-            a.run("mailings.recipients", json!({"csv": "Name\nAda"})).unwrap();
-            let document = a.session.document_id();
-            a.run(id, params).unwrap();
-            assert_eq!(prompt(&a), Some("saveChanges"), "{id}");
-            a.run("ui.saveChanges", json!({"answer": "cancel"})).unwrap();
-            assert_eq!(a.session.document_id(), document, "{id}");
-            assert!(body_text(&a).contains(UNSAVED));
-            assert!(a.session.dirty);
-            assert!(!a.quit_requested);
-        }
+    fn close_document_preserves_unsaved_work_on_cancel() {
+        let mut a = typed();
+        let document = a.session.document_id();
+        a.run("file.closeDocument", json!({})).unwrap();
+        assert_eq!(prompt(&a), Some("saveChanges"));
+        a.run("ui.saveChanges", json!({"answer": "cancel"})).unwrap();
+        assert_eq!(a.session.document_id(), document);
+        assert!(body_text(&a).contains(UNSAVED));
+        assert!(a.session.dirty);
+        assert!(!a.quit_requested);
     }
 
-    /// A clean document is replaced straight away, like New; a merge written to a file
-    /// (`mailings.finish` with `path`) doesn't replace anything, so it never asks.
+    /// A result opens as another document at once; a merge written to a file (`mailings.finish`
+    /// with `path`) opens nothing.
     #[test]
     fn mailings_on_a_clean_document_or_into_a_file_do_not_ask() {
         let dir = scratch("merge-to-file");
@@ -4594,7 +4587,7 @@ mod tests {
     }
 
     /// The result is a new, untitled document: Save, AutoSave and the title never point at the
-    /// file the original came from, even after Save in the prompt wrote that file.
+    /// file the original came from, even after switching between the two.
     #[test]
     fn mailings_results_never_save_over_the_original() {
         for id in MAILINGS {
@@ -4607,13 +4600,18 @@ mod tests {
             assert!(a.autosaves());
             a.run("mailings.recipients", json!({"csv": "Name\nAda"})).unwrap();
             a.run("text.insert", json!({"text": "Again "})).unwrap();
+            let original = a.session.document_id();
             a.run(id, mailing(id)).unwrap();
-            a.run("ui.saveChanges", json!({"answer": "save"})).unwrap();
             assert_eq!(prompt(&a), None);
+            let result = a.session.document_id();
+            assert_ne!(result, original);
+            a.show_document(original).unwrap();
+            assert!(!a.session.dirty, "{id}: AutoSave wrote the document as it was left");
+            a.show_document(result).unwrap();
             let saved = std::fs::read(&path).unwrap();
             assert!(
                 doc4me_engine::io::open_path(&path).unwrap().plain_text(doc4me_doc::StoryRef::Body).contains("Revised Again Signed"),
-                "{id}: Save wrote the document first"
+                "{id}: with everything typed"
             );
 
             assert_eq!(a.session.path, None, "{id}");
@@ -4631,8 +4629,8 @@ mod tests {
         }
     }
 
-    /// Scripts and agents (control channel, MCP bridge) replace the document without a question
-    /// once they say `force` (unsaved work).
+    /// Scripts and agents (control channel, MCP bridge) make the new document without a
+    /// question; `force` is accepted and changes nothing.
     #[test]
     fn programmatic_mailings_never_prompt() {
         let ctx = egui::Context::default();
@@ -4660,14 +4658,15 @@ mod tests {
             let result = body_text(&a);
             let b = a.session.document_id();
             assert!(a.session.dirty, "{id}: the result is unsaved");
-            a.run("file.new", json!({})).unwrap();
+            a.run("file.close", json!({})).unwrap();
             assert_eq!(prompt(&a), Some("saveChanges"), "{id}");
 
             a.execute("edit.undo", json!({})).unwrap();
             assert_eq!(a.session.document_id(), b, "{id}");
             assert_eq!(body_text(&a), result, "{id}: nothing from before the mailing comes back");
             a.run("ui.saveChanges", json!({"answer": "dontSave"})).unwrap();
-            assert_ne!(a.session.document_id(), b, "{id}: Don't Save discarded the document it asked about");
+            assert!(!a.session.is_open(b), "{id}: Don't Save discarded the document it asked about");
+            assert!(body_text(&a).contains(UNSAVED), "{id}: and only that one");
         }
     }
 
@@ -5347,11 +5346,12 @@ mod tests {
         a.drain_inbox();
         assert!(!a.recipient_list_pending);
         inbox.lock().unwrap().push(("notes.txt".into(), b"A plain text document.\nAnother line.\n".to_vec()));
+        let first = a.session.document_id();
         a.drain_inbox();
-        assert_eq!(prompt(&a), Some("saveChanges"), "the TXT opens like any document");
-        a.run("ui.saveChanges", json!({"answer": "dontSave"})).unwrap();
+        assert!(body_text(&a).contains("A plain text document."), "the TXT opens like any document");
+        assert!(a.session.merge.headers.is_empty(), "with no recipients of its own");
+        a.show_document(first).unwrap();
         assert_eq!(a.session.merge.headers, vec!["Name", "City"], "the recipients stay");
-        assert!(body_text(&a).contains("A plain text document."), "the TXT opened as a document");
         // A cancelled picker leaves nothing pending once the user does something else.
         a.run("ui.openRecipientList", json!({})).unwrap();
         a.run("format.bold", json!({})).unwrap();

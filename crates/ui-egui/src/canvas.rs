@@ -179,6 +179,28 @@ impl CanvasState {
 }
 
 impl CanvasState {
+    /// The view of another document in this window: its own page, drags, menus and caches, with
+    /// the tools and colours picked last and the window's size.
+    pub(crate) fn for_another_document(&mut self) -> CanvasState {
+        CanvasState {
+            last_highlight: std::mem::take(&mut self.last_highlight),
+            highlighter: self.highlighter.take(),
+            last_font_color: std::mem::take(&mut self.last_font_color),
+            last_shading: std::mem::take(&mut self.last_shading),
+            table_border: std::mem::take(&mut self.table_border),
+            tab_kind: self.tab_kind,
+            ime_faces: std::mem::take(&mut self.ime_faces),
+            open_url: self.open_url.take(),
+            scale: self.scale,
+            canvas_rect: self.canvas_rect,
+            read_viewport: self.read_viewport,
+            caret_visible_since: self.caret_visible_since,
+            swallow_text: self.swallow_text,
+            want_focus: true,
+            ..CanvasState::default()
+        }
+    }
+
     /// Scroll to `offset` next frame (Synchronous Scrolling moves the other windows so).
     pub(crate) fn request_scroll(&mut self, offset: egui::Vec2) {
         self.scroll_request = Some(offset);

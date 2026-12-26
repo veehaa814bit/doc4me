@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Open several documents at once. New, Open, templates, mail merge, envelopes and labels no longer replace the document you are working on. Switch with View › Switch Windows. Close closes only the document shown, and quitting asks about each unsaved one.
+- Every open document has its own recovery copy, and a restored copy opens beside your work.
+- Doc4Me won't save a document over a file that is open as another document.
 - Edit a Markdown file as text with View › Markdown. Saving an unedited Markdown file keeps it byte for byte.
 - Selecting into or across a table takes whole cells and rows, as in Word. Triple-click selects a cell.
 - Comments and tracked changes in headers, footers, notes and text boxes are listed, and Next, Previous, Accept and Reject reach them. Table and section formatting changes are tracked too.

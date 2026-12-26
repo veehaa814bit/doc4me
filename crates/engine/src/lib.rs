@@ -41,8 +41,8 @@ pub use keymap::KeyMap;
 pub use locale::set_reference_error;
 pub use ribbon::RibbonLayout;
 pub use session::{
-    ColumnBlock, EditSnapshot, FindState, MathEdit, PasteMode, Prefs, ReadLayout, ReadPageColor, Selection, Session, TableSelection, ViewState,
-    set_system_locale,
+    ColumnBlock, DocInfo, DocState, EditSnapshot, FindState, MAX_DOCUMENTS, MathEdit, PasteMode, Prefs, ReadLayout, ReadPageColor, Selection,
+    Session, TableSelection, ViewState, set_system_locale,
 };
 
 #[derive(Debug, thiserror::Error, Clone, PartialEq)]

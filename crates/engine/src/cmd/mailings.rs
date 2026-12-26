@@ -1279,10 +1279,9 @@ fn finish(s: &mut Session, v: &Value) -> CmdResult {
         crate::io::save_path(std::path::Path::new(path), &out).map_err(CmdError::Failed)?;
         return Ok(json!({"records": count, "path": path}));
     }
-    s.set_document(out);
-    s.path = None;
+    // Another document: this one stays open with its fields, list and undo history.
+    s.add_document(out)?;
     s.dirty = true;
-    s.merge.preview = false;
     Ok(json!({"records": count}))
 }
 
@@ -1488,8 +1487,7 @@ fn envelopes(s: &mut Session, v: &Value) -> CmdResult {
     d.last_section = sect;
     d.body = blocks;
     envelope_styles(&mut d, &delivery_font, &return_font);
-    s.set_document(d);
-    s.path = None;
+    s.add_document(d)?;
     Ok(json!({"width": w, "height": h}))
 }
 
@@ -1757,8 +1755,7 @@ fn labels(s: &mut Session, v: &Value) -> CmdResult {
         }
         d.body.push(para_block(end));
     }
-    s.set_document(d);
-    s.path = None;
+    s.add_document(d)?;
     let _ = Pos::body(0, 0);
     Ok(json!({"labels": if single.is_some() { 1 } else { sheets * per_sheet }, "filled": made, "product": prod.id}))
 }
@@ -1848,9 +1845,10 @@ mod tests {
             .unwrap();
         assert_eq!((r["records"].as_u64(), r["of"].as_u64()), (Some(2), Some(5)));
         assert_eq!(s.merge.rows.iter().map(|r| r[0].as_str()).collect::<Vec<_>>(), ["Bo", "Ada"], "100 sorts above 36 as a number");
+        let main = s.document_id();
         let merged = s.run("mailings.finish", &json!({})).unwrap();
         assert_eq!(merged["records"], 2);
-        s.run("edit.undo", &json!({})).ok();
+        s.activate(main).unwrap();
         // Contains, and a sort on text.
         s.run("mailings.query", &json!({"filter": [{"field": "Name", "op": "contains", "value": "a"}], "sort": [{"field": "Name"}]})).unwrap();
         assert_eq!(s.merge.rows.iter().map(|r| r[0].as_str()).collect::<Vec<_>>(), ["Ada", "Alan", "Grace", "Kath"]);
@@ -1958,15 +1956,15 @@ mod tests {
         s.run("mailings.insertField", &json!({"field": "City"})).unwrap();
         s.run("text.newParagraph", &json!({})).unwrap();
         s.run("text.insert", &json!({"text": "End"})).unwrap();
-        let template = s.doc.clone();
+        let main = s.document_id();
         let paras = |s: &Session| s.doc.body.iter().filter_map(|b| b.as_para()).map(|p| p.plain_text()).collect::<Vec<_>>();
         s.run("mailings.finish", &json!({})).unwrap();
         assert_eq!(paras(&s), ["Ada", "London", "End\u{000C}", "Alan", "End"]);
-        s.set_document(template.clone());
+        s.activate(main).unwrap();
         s.run("mailings.finish", &json!({"blankLines": true})).unwrap();
         assert_eq!(paras(&s), ["Ada", "London", "End\u{000C}", "Alan", "", "End"], "Print blank lines");
         // The current record only.
-        s.set_document(template);
+        s.activate(main).unwrap();
         s.merge.record = 1;
         let r = s.run("mailings.finish", &json!({"current": true})).unwrap();
         assert_eq!(r["records"], 1);

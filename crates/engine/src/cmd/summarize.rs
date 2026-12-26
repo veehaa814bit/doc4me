@@ -386,9 +386,8 @@ fn auto_summarize(s: &mut Session, v: &Value) -> CmdResult {
                 d.body.push(std::sync::Arc::new(Block::Para(Paragraph::new())));
             }
             d.core.title = s.doc.core.title.clone();
-            // A new, unsaved document in place of this one (the caller asks to save first).
-            s.set_document(d);
-            s.path = None;
+            // Another, unsaved document; this one stays open as it is.
+            s.add_document(d)?;
             s.dirty = true;
         }
         _ if !update => s.only_read(),

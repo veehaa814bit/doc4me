@@ -49,6 +49,7 @@ pub fn open(app: &mut WordApp, which: &str, md: Dialog) {
         return;
     };
     let mut session = Box::new(Session::new(scratch_document(&app.session.doc, id, kind)));
+    session.stand_in = true;
     // What Modify Style already holds, so this dialog starts from it.
     let (chr, para) = pending(&md);
     let _ = session.run("styles.modify", &json!({"style": id, "chr": chr, "para": para}));
@@ -83,6 +84,7 @@ pub fn open_envelope_font(app: &mut WordApp, form: EnvelopeForm, ret: bool) {
     d.settings.protection = None;
     d.body = vec![para_block(doc4me_doc::Paragraph::with_text(SAMPLE, chr).styled("NoSpacing"))];
     let mut session = Box::new(Session::new(d));
+    session.stand_in = true;
     let end = session.doc.para(StoryRef::Body, &Path::top(0)).map_or(0, |p| p.len());
     let at = |off| Pos { story: StoryRef::Body, path: Path::top(0), off };
     session.sel = Selection { anchor: at(0), focus: at(end) };

@@ -10,6 +10,7 @@ use crate::{Session, cmd};
 mod bidi;
 mod connectors;
 mod cut_cells;
+mod documents;
 mod find_apostrophes;
 mod find_paragraphs;
 mod font_sizes;

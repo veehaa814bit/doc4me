@@ -309,6 +309,7 @@ impl WordApp {
             }
             _ => (FileDialogRequest::Open { purpose: "document".into(), dir: None }, AfterPick::OpenDocument),
         };
+        self.pick_document = Some(self.session.document_id());
         self.show_file_browser(req, after, false);
     }
 

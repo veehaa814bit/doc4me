@@ -202,6 +202,7 @@ impl eframe::App for App {
             {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 self.word.quit_requested = false;
+                self.word.session.finish_recovery();
                 schedule_macos_terminate(&self.word, self.key_file.as_ref());
             }
             #[cfg(not(target_os = "macos"))]
@@ -220,6 +221,7 @@ impl eframe::App for App {
     fn on_exit(&mut self) {
         #[cfg(not(target_arch = "wasm32"))]
         print_spooler::finish_pending_jobs();
+        self.word.session.finish_recovery();
         save_prefs(&self.word);
         if let Some(key_file) = &self.key_file {
             key_file.remove();
@@ -485,7 +487,7 @@ fn main() -> eframe::Result {
             apply_built_cloud_client_ids(&mut app);
             if !sample && app.session.prefs.region.is_some() {
                 let doc = app.session.blank_document();
-                app.session.set_document(doc);
+                app.replace_startup_document(doc);
             }
             if prefs_enabled()
                 && let Some(dir) = doc4me_control_key::settings_dir()
