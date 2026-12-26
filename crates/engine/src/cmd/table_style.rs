@@ -22,7 +22,7 @@ macro_rules! style_params {
         concat!(
             "{",
             $head,
-            r#", "basedOn"?: string, "wholeTable"?: Region, "headerRow"?: Region, "lastRow"?: Region (total row), "firstColumn"?: Region, "lastColumn"?: Region, "bandedRows"?: Region, "bandedColumns"?: Region, "bandSize"?: n (rows per band), "para"?: ParaProps, "apply"?: bool}"#,
+            r#", "basedOn"?: string, "wholeTable"?: Region, "headerRow"?: Region, "lastRow"?: Region (total row), "firstColumn"?: Region, "lastColumn"?: Region, "bandedRows"?: Region, "bandedColumns"?: Region, "bandSize"?: n (rows per band), "columnBandSize"?: n (columns per band), "para"?: ParaProps, "apply"?: bool}"#,
             r#" where Region = {"borders"?: bool | null (true: single lines, false: none, null: inherit), "borderColor"?: "RRGGBB", "borderWidth"?: pt, "fill"?: "RRGGBB" | null, "bold"?: bool, "italic"?: bool, "color"?: "RRGGBB" | null, "size"?: pt, "font"?: string}"#
         )
     };
@@ -263,6 +263,8 @@ fn edit(st: &mut Style, v: &Value) -> Result<(), CmdError> {
     }
     if let Some(r) = v.get("bandedRows") {
         region(r, &mut parts.band_fill, &mut parts.band_chr, &mut parts.band_borders)?;
+        // A style without a band size has no bands.
+        parts.band_size.get_or_insert(1);
     }
     if let Some(r) = v.get("lastRow") {
         region(r, &mut parts.total_fill, &mut parts.total_chr, &mut parts.total_borders)?;
@@ -275,9 +277,13 @@ fn edit(st: &mut Style, v: &Value) -> Result<(), CmdError> {
     }
     if let Some(r) = v.get("bandedColumns") {
         region(r, &mut parts.col_band_fill, &mut parts.col_band_chr, &mut parts.col_band_borders)?;
+        parts.col_band_size.get_or_insert(1);
     }
     if let Some(n) = v.get("bandSize") {
         parts.band_size = n.as_u64().map(|n| n.clamp(1, 1000) as u32);
+    }
+    if let Some(n) = v.get("columnBandSize") {
+        parts.col_band_size = n.as_u64().map(|n| n.clamp(1, 1000) as u32);
     }
     if let Some(pp) = p::props::<ParaProps>(v, "para")? {
         st.para.overlay(&pp);

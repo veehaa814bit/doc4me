@@ -1947,6 +1947,8 @@ fn object_draws(
                 None => spun(own, rect, members, out),
             }
         }
+        // Native ink in a group or canvas, as its fallback picture.
+        InlineObject::Graphic { graphic, .. } => spun(own, rect, graphic_draws(doc, graphic, rect, alpha), out),
         _ => {}
     }
 }

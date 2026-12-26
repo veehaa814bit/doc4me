@@ -164,6 +164,27 @@ fn document_font_alt_name_is_used_only_when_the_requested_family_is_missing() {
     assert_eq!(crate::para::font_for_document(&d, "Sarabun"), "Sarabun");
 }
 
+/// A font that isn't installed, has no alternate and isn't known by name is drawn in the core font
+/// its name starts with, else in a serif face when the file's font table classes it as roman.
+#[test]
+fn a_missing_font_follows_its_name_and_its_family_class() {
+    let mut d = Document::new();
+    d.settings.roman_fonts = vec!["Harbour Q7".into(), "TH Sarabun New".into(), "Wingdings".into()];
+    let chosen = |d: &Document, f: &str| crate::para::font_for_document(d, f).into_owned();
+    assert_eq!(chosen(&d, "Harbour Q7"), "Cambria");
+    assert_eq!(chosen(&d, "Helvetix Q7"), "Arial");
+    // Thai and symbol fonts keep their name for their own stand-ins, as do unclassed ones.
+    for kept in ["TH Sarabun New", "Wingdings", "House Sans Q7", "Sarabun", "Garamond", "Arial Black", "Arial Narrow"] {
+        assert_eq!(chosen(&d, kept), kept);
+    }
+    // An alternate that can't be drawn leaves the other rules; one that can comes first.
+    let alias = |alternate: &str| doc4me_doc::FontAlias { font: "Harbour Q7".into(), alternate: alternate.into(), mac_charset: false };
+    d.font_aliases.insert("harbour q7".into(), alias("No Such Q7"));
+    assert_eq!(chosen(&d, "Harbour Q7"), "Cambria");
+    d.font_aliases.insert("harbour q7".into(), alias("Sarabun"));
+    assert_eq!(chosen(&d, "Harbour Q7"), "Sarabun");
+}
+
 /// A font the font table lists with the Macintosh character set (`w:charset="4D"`) is drawn
 /// with its alternate even where it is installed, as Word for Windows draws zenodo-022's and
 /// zenodo-069's Overpass (charset 4D, altName Calibri) with Calibri.

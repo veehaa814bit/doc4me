@@ -159,7 +159,7 @@ fn read_parts(doc: &Document, main: &str, parts: &[&El]) -> Result<Document, Doc
         }
     }
     s.push_str("</w:body></w:document>");
-    crate::read::read_opened(&package(doc, main, s))
+    crate::read::read_opened(&package(doc, main, s), None)
 }
 
 fn kept_root(doc: &Document) -> Result<Option<(String, El)>, DocxError> {

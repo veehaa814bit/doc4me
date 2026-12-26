@@ -585,7 +585,24 @@ pub fn draws_something(c: char) -> bool {
 /// Use a DOCX font-table alternate only when the requested family is unavailable. Keep the
 /// original name in `ResolvedChar` so formatting and round-trip serialization stay unchanged.
 pub(crate) fn font_for_document<'a>(doc: &'a Document, family: &'a str) -> Cow<'a, str> {
-    font_for_aliases(&doc.font_aliases, family)
+    let named = font_for_aliases(&doc.font_aliases, family);
+    // An alternate that can be drawn, or the font itself.
+    let family = if doc4me_fonts::word::is_unknown(&named) { family } else { return named };
+    if !doc4me_fonts::word::is_unknown(family) {
+        return Cow::Borrowed(family);
+    }
+    // Word draws a font it doesn't have in a core font its name starts with (`Arial MT`,
+    // `Times…`), else, when the file's font table classes it as roman, in Cambria.
+    let f = family.trim().to_ascii_lowercase();
+    let core = [("arial", "Arial"), ("helv", "Arial"), ("times", "Times New Roman"), ("courier", "Courier New"), ("segoe ui", "Segoe UI")]
+        .into_iter()
+        .find_map(|(start, core)| f.starts_with(start).then_some(core));
+    let roman = || doc.settings.roman_fonts.iter().any(|r| r.eq_ignore_ascii_case(family.trim()));
+    match core {
+        Some(core) => Cow::Borrowed(core),
+        None if roman() => Cow::Borrowed("Cambria"),
+        None => named,
+    }
 }
 
 /// Use a DOCX font-table alternate only when the requested family isn't installed.

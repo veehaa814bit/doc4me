@@ -2,6 +2,7 @@
 
 pub(crate) mod chart;
 mod chart_look;
+mod chunk;
 pub(crate) mod diagram;
 mod drawing_color;
 mod embed;
@@ -11,27 +12,32 @@ mod props;
 mod sdt;
 mod shape_style;
 mod story;
+pub(crate) use story::vml_box;
+pub(crate) mod toc;
 mod wordart;
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use doc4me_doc::graphic::{Graphic, GraphicKind};
 use doc4me_doc::numbering::{AbstractNum, Level, LevelSuffix, Num};
 use doc4me_doc::para::NoteKind;
-use doc4me_doc::para::OBJ;
 use doc4me_doc::props::{PropChange, Rgb};
 use doc4me_doc::section::NumFormat;
-use doc4me_doc::styles::{Style, StyleKind, StyleSheet, TableStyleParts};
-use doc4me_doc::{Block, Blocks, Comment, Document, InlineObject, Paragraph, PartKind, Revision, RevisionKind, StoryRef, para_block};
+use doc4me_doc::styles::{PartFormat, Style, StyleKind, StyleSheet, TABLE_REGIONS, TableStyleParts};
+use doc4me_doc::{Blocks, Comment, Document, InlineObject, Paragraph, PartKind, Revision, RevisionKind, StoryRef, para_block};
 
 use crate::DocxError;
 use crate::package::{ContentTypes, EMBEDDED_PARTS, EmbeddedManifest, MAX_VBA_RELATED, Package, Rels, VBA_PROJECT_PART, VBA_RELATED, rel_is, rt};
-use crate::units::{flag, int, on_off, tw, u32_of};
+use crate::units::{flag, int, on_off, tw, tw_i16, u32_of};
 use crate::xml::El;
+use chunk::ChunkState;
+pub use chunk::{AltChunk, ChunkImporter, ReadOptions};
 pub(crate) use props::PropCtx;
 use story::StoryCtx;
 
+/// The corner cell regions of a table style, in the order of `TableStyleParts::corners`.
+pub(crate) const CORNERS: [&str; 4] = ["neCell", "nwCell", "seCell", "swCell"];
 /// Most parts (headers, notes, comments, text boxes) we create from one file.
 const MAX_PARTS: usize = 50_000;
 /// Deepest chain of headers/footers whose own sections reference further headers/footers.
@@ -92,6 +98,10 @@ pub(crate) struct Reader<'p> {
     graphic_parts: HashMap<String, Option<Arc<El>>>,
     /// Charts and diagrams by (kind, part path, width bits, height bits), built once.
     graphics: HashMap<(GraphicKind, String, u32, u32), Arc<Graphic>>,
+    /// What alternative format chunks may still bring in, and how (see [`chunk`]).
+    chunks: ChunkState<'p>,
+    /// The first permission range id not given out yet (chunks bring ranges of their own).
+    pub next_perm: u32,
     /// Graphic work left before charts and diagrams are left empty (see [`MAX_GRAPHIC_WORK`]).
     graphic_budget: usize,
     /// Drawing ids connectors are glued to (`a:stCxn`, `a:endCxn`), and whether any shape's id
@@ -122,20 +132,25 @@ pub fn read(bytes: &[u8]) -> Result<Document, DocxError> {
     if crate::is_encrypted(bytes) {
         return crate::read_with_password(bytes, None);
     }
-    read_package(bytes)
+    read_package(bytes, None)
 }
 
 /// [`read`] for bytes known not to be an encrypted package.
-pub(crate) fn read_package(bytes: &[u8]) -> Result<Document, DocxError> {
-    read_opened(&Package::open(bytes)?)
+pub(crate) fn read_package(bytes: &[u8], chunks: Option<ChunkImporter>) -> Result<Document, DocxError> {
+    read_opened(&Package::open(bytes)?, chunks)
 }
 
 /// Read a package whose parts are already unpacked (from a zip, a Flat OPC file or a converted
 /// Word 2003 XML document).
-pub(crate) fn read_opened(pkg: &Package) -> Result<Document, DocxError> {
+pub(crate) fn read_opened(pkg: &Package, chunks: Option<ChunkImporter>) -> Result<Document, DocxError> {
+    read_opened_in(pkg, ChunkState::new(chunks)).map(|(doc, _)| doc)
+}
+
+/// [`read_opened`] with what chunks may still bring in; also gives what is left of it.
+fn read_opened_in<'p>(pkg: &'p Package, chunks: ChunkState<'p>) -> Result<(Document, ChunkState<'p>), DocxError> {
     let root_rels = pkg.rels("");
     let main = root_rels.by_type(rt::OFFICE_DOC).filter(|r| !r.external).map(|r| r.target.clone()).unwrap_or_else(|| "word/document.xml".to_string());
-    let Some(root) = pkg.xml(&main)? else {
+    let Some(root) = pkg.xml_strict(&main)? else {
         return Err(DocxError::MissingPart(main));
     };
     if root.name != "w:document" {
@@ -165,7 +180,9 @@ pub(crate) fn read_opened(pkg: &Package) -> Result<Document, DocxError> {
         perms: HashMap::new(),
         graphic_parts: HashMap::new(),
         graphics: HashMap::new(),
-        graphic_budget: MAX_GRAPHIC_WORK,
+        graphic_budget: chunks.graphic,
+        chunks,
+        next_perm: 0,
         glued: HashSet::new(),
         shape_ids: false,
         main: main.clone(),
@@ -211,16 +228,17 @@ pub(crate) fn read_opened(pkg: &Package) -> Result<Document, DocxError> {
     if let Some(p) = part(rt::WEB_SETTINGS) {
         lenient("web settings", &p, r.read_web_settings(&p));
     }
+    // Comments come first: a comment range inside a note finds its comment by id.
+    if let Some(p) = part(rt::COMMENTS) {
+        let ex = part(rt::COMMENTS_EX);
+        let utc = (part(rt::COMMENTS_IDS), part(rt::COMMENTS_EXTENSIBLE));
+        lenient("comments", &p, r.read_comments(&p, ex.as_deref(), (utc.0.as_deref(), utc.1.as_deref())));
+    }
     if let Some(p) = part(rt::FOOTNOTES) {
         lenient("footnotes", &p, r.read_notes(&p, true));
     }
     if let Some(p) = part(rt::ENDNOTES) {
         lenient("endnotes", &p, r.read_notes(&p, false));
-    }
-    if let Some(p) = part(rt::COMMENTS) {
-        let ex = part(rt::COMMENTS_EX);
-        let utc = (part(rt::COMMENTS_IDS), part(rt::COMMENTS_EXTENSIBLE));
-        lenient("comments", &p, r.read_comments(&p, ex.as_deref(), (utc.0.as_deref(), utc.1.as_deref())));
     }
     // Bibliography sources live in a custom XML data store (`b:Sources`), related from the
     // package root or the main part; Word's own files sometimes leave the relationship out, so
@@ -254,9 +272,10 @@ pub(crate) fn read_opened(pkg: &Package) -> Result<Document, DocxError> {
     if let Some(body) = root.child("w:body") {
         let mut sc = StoryCtx::default();
         let mut blocks = Blocks::new();
-        r.read_blocks(&mut sc, body, &rels, &mut blocks, 0);
+        r.read_blocks(&mut sc, body, &rels, &mut blocks, r.chunks.depth);
         r.flush_pending(&mut sc, &mut blocks);
-        toc_field_to_heading(&mut blocks);
+        toc::toc_field_to_heading(&mut blocks);
+        toc::toc_control_to_toc(&mut blocks);
         r.doc.body = blocks;
         if let Some(s) = body.child("w:sectPr") {
             r.doc.last_section = r.read_section(s, &rels);
@@ -291,11 +310,13 @@ pub(crate) fn read_opened(pkg: &Package) -> Result<Document, DocxError> {
         r.doc.passthrough.insert(EMBEDDED_PARTS.into(), Arc::new(manifest));
     }
     r.finish_moves();
+    toc::unstyle_toc_links(&mut r.doc);
     let links = std::mem::take(&mut r.txbx_links);
     link_text_boxes(&mut r.doc, links);
     if r.shape_ids {
         keep_glued_ids(&mut r.doc, &r.glued);
     }
+    let left = ChunkState { graphic: r.graphic_budget, ..r.chunks };
     let mut doc = r.doc;
     doc.unmarked_rtl_from_file = has_unmarked_rtl(&doc);
     doc.halve_book_fold_sheets();
@@ -304,7 +325,7 @@ pub(crate) fn read_opened(pkg: &Package) -> Result<Document, DocxError> {
     for (message, what) in pkg.repairs() {
         doc.note_repair(message, what);
     }
-    Ok(doc)
+    Ok((doc, left))
 }
 
 /// Most move ranges open at once, and most move names tracked, per file.
@@ -435,70 +456,38 @@ fn keep_glued_ids(doc: &mut Document, glued: &HashSet<u32>) {
     });
 }
 
-/// Normalize only a complete TOC range that the engine's heading/entry representation can
-/// reproduce exactly. Other imported TOCs keep their explicit boundaries, independent of styles.
-fn toc_field_to_heading(body: &mut Blocks) {
-    for i in 1..body.len() {
-        let heading = body[i - 1].as_para().filter(|p| p.props.style.as_deref() == Some("TOCHeading"));
-        let has_toc = |o: &InlineObject| matches!(o, InlineObject::Field { instr, .. } if is_toc(instr));
-        if heading.is_none_or(|h| h.objects.iter().any(has_toc)) {
-            continue;
+/// Styles that give only a list level take the list from the style they are based on (Heading 3:
+/// level 3 of Heading 2's outline list), in the formatting before a tracked change too.
+fn resolve_style_lists(sheet: &mut StyleSheet) {
+    let of = |s: &Style, n: Option<doc4me_doc::props::NumRef>| match n {
+        Some(n) if n.num == props::LEVEL_ONLY => {
+            let base = s.based_on.as_deref().and_then(|b| props::chain_list(sheet, b));
+            base.map(|num| doc4me_doc::props::NumRef { num, level: n.level })
         }
-        let Some((field, props, end)) = body[i].as_para().and_then(|p| {
-            let (field, end) = match p.object_at(0) {
-                Some(InlineObject::FieldStart { instr, locked, dirty }) if is_toc(instr) => (
-                    InlineObject::Field { instr: instr.clone(), result: String::new(), locked: *locked, dirty: *dirty, code: false, form: None },
-                    Some(toc_range_end(body, i)?),
-                ),
-                Some(f @ InlineObject::Field { result, .. }) if result.is_empty() && has_toc(f) => (f.clone(), None),
-                _ => return None,
-            };
-            Some((field, p.props_of_char(0).clone(), end))
-        }) else {
-            continue;
-        };
-        // Delete the end first: the two markers may occupy the same paragraph.
-        if let Some(Block::Para(p)) = end.and_then(|end| body.get_mut(end)).map(Arc::make_mut) {
-            let off = p.len().saturating_sub(OBJ.len_utf8());
-            let _ = p.delete(off, p.len());
-        }
-        if let Some(Block::Para(p)) = body.get_mut(i).map(Arc::make_mut) {
-            let _ = p.delete(0, OBJ.len_utf8());
-        }
-        if let Some(Block::Para(h)) = body.get_mut(i - 1).map(Arc::make_mut) {
-            let end = h.len();
-            let _ = h.insert_object(end, field, &props);
+        other => other,
+    };
+    let level_only = |n: &Option<doc4me_doc::props::NumRef>| n.is_some_and(|n| n.num == props::LEVEL_ONLY);
+    let fixed: Vec<(usize, Option<doc4me_doc::props::NumRef>, bool)> = sheet
+        .styles
+        .iter()
+        .enumerate()
+        .flat_map(|(i, s)| {
+            let now = level_only(&s.para.numbering).then(|| (i, of(s, s.para.numbering), false));
+            let old = s.para_change.as_ref().filter(|ch| level_only(&ch.old.numbering)).map(|ch| (i, of(s, ch.old.numbering), true));
+            now.into_iter().chain(old)
+        })
+        .collect();
+    for (i, n, old) in fixed {
+        let Some(s) = sheet.styles.get_mut(i) else { continue };
+        match (old, &mut s.para_change) {
+            (true, Some(ch)) => ch.old.numbering = n,
+            (true, None) => {}
+            (false, _) => s.para.numbering = n,
         }
     }
-}
-
-fn is_toc(instr: &str) -> bool {
-    instr.split_whitespace().next().is_some_and(|k| k.eq_ignore_ascii_case("TOC"))
-}
-
-/// The actual matching end must also be the end the styled writer would choose: at the end
-/// of the last contiguous TOC entry, with no section break or trailing content outside it.
-fn toc_range_end(body: &Blocks, start: usize) -> Option<usize> {
-    let entry =
-        |p: &doc4me_doc::Paragraph| p.section.is_none() && p.props.style.as_deref().is_some_and(|s| s.starts_with("TOC") && s != "TOCHeading");
-    let mut depth = 0_usize;
-    for (i, b) in body.iter().enumerate().skip(start) {
-        let p = b.as_para().filter(|p| entry(p))?;
-        for (off, o) in p.object_offsets().into_iter().zip(&p.objects) {
-            match o {
-                InlineObject::FieldStart { .. } => depth = depth.checked_add(1)?,
-                InlineObject::FieldEnd => {
-                    depth = depth.checked_sub(1)?;
-                    if depth == 0 {
-                        let following_entry = body.get(i + 1).and_then(|b| b.as_para()).is_some_and(entry);
-                        return (off.checked_add(OBJ.len_utf8()) == Some(p.len()) && !following_entry).then_some(i);
-                    }
-                }
-                _ => {}
-            }
-        }
+    if level_only(&sheet.default_para.numbering) {
+        sheet.default_para.numbering = None;
     }
-    None
 }
 
 /// Built-in style names Word stores in lower case, and how the UI shows them.
@@ -592,6 +581,15 @@ impl Reader<'_> {
     fn read_font_table(&mut self, path: &str) -> Result<(), DocxError> {
         let Some(root) = self.xml(path)? else { return Ok(()) };
         self.read_embedded_fonts(path, &root);
+        self.doc.settings.roman_fonts = root
+            .children("w:font")
+            .filter(|f| f.child_val("w:family") == Some("roman"))
+            .filter_map(|f| f.attr("w:name"))
+            .map(str::trim)
+            .filter(|n| !n.is_empty() && n.len() <= MAX_FONT_NAME)
+            .take(MAX_FONT_ALIASES)
+            .map(str::to_string)
+            .collect();
         for font in root.children("w:font").take(MAX_FONT_ALIASES) {
             let (Some(name), Some(alternate)) = (font.attr("w:name"), font.child_val("w:altName")) else { continue };
             let (name, alternate) = (name.trim(), alternate.trim());
@@ -755,7 +753,7 @@ impl Reader<'_> {
         let mut sc = StoryCtx::default();
         let mut blocks = Blocks::new();
         self.hf_depth += 1;
-        self.read_blocks(&mut sc, &root, &rels, &mut blocks, 0);
+        self.read_blocks(&mut sc, &root, &rels, &mut blocks, self.chunks.depth);
         self.hf_depth = self.hf_depth.saturating_sub(1);
         self.flush_pending(&mut sc, &mut blocks);
         // Unless another program wrote something into it since.
@@ -896,6 +894,23 @@ impl Reader<'_> {
         {
             self.pc.alias.insert(id.to_string(), "Normal".into());
         }
+        // Word in other languages names the TOC styles' ids in that language (`toc 1` is `Sumrio1`
+        // in Portuguese): they take the engine's ids, which Update Table and the writer's TOC
+        // recognise the entries by. Not when the file or an earlier style has that id.
+        let mut taken: HashSet<String> = root.children("w:style").take(10_000).filter_map(|s| s.attr("w:styleId")).map(str::to_string).collect();
+        for s in root.children("w:style").take(10_000).filter(|s| s.attr("w:type").is_none_or(|t| t == "paragraph")) {
+            let (Some(id), Some(name)) = (s.attr("w:styleId"), s.child_val("w:name")) else { continue };
+            let canonical = match name.trim().to_ascii_lowercase().as_str() {
+                "toc heading" => "TOCHeading".to_string(),
+                n => match n.strip_prefix("toc ").and_then(|d| d.parse::<u8>().ok()).filter(|d| (1..=9).contains(d)) {
+                    Some(d) => format!("TOC{d}"),
+                    None => continue,
+                },
+            };
+            if !self.pc.alias.contains_key(id) && taken.insert(canonical.clone()) {
+                self.pc.alias.insert(id.to_string(), canonical);
+            }
+        }
         let mut sheet = StyleSheet::empty();
         sheet.default_para_present = root.child("w:docDefaults").and_then(|dd| dd.child("w:pPrDefault")).is_some();
         if let Some(dd) = root.child("w:docDefaults") {
@@ -904,6 +919,10 @@ impl Reader<'_> {
             }
             if let Some(p) = dd.child("w:pPrDefault").and_then(|d| d.child("w:pPr")) {
                 sheet.default_para = self.pc.ppr(p).0;
+                // Word makes no paragraph a text frame from the document defaults: the sizeless
+                // top-left `w:framePr` Apple Pages writes there would put every paragraph at the
+                // page's corner.
+                sheet.default_para.frame = None;
             }
         }
         if sheet.default_chr.size.is_none() {
@@ -944,10 +963,10 @@ impl Reader<'_> {
             // Word assigns an outline level to its built-in Heading 1 through Heading 9 styles
             // even when older producers omit `w:outlineLvl`. A custom style with the same name
             // does not get this built-in behavior, and an explicit level always takes priority.
-            if kind == StyleKind::Paragraph && st.builtin && st.para.outline_level.is_none() {
+            if kind == StyleKind::Paragraph && st.builtin {
                 let name = st.name.trim().to_ascii_lowercase();
                 if let Some(level) = name.strip_prefix("heading ").and_then(|n| n.parse::<u8>().ok()).filter(|n| (1..=9).contains(n)) {
-                    st.para.outline_level = Some(level - 1);
+                    st.para.outline_level.get_or_insert(level - 1);
                     if let Some(ch) = &mut st.para_change {
                         ch.old.outline_level.get_or_insert(level - 1);
                     }
@@ -971,6 +990,11 @@ impl Reader<'_> {
                 None => sheet.styles.push(st),
             }
         }
+        resolve_style_lists(&mut sheet);
+        // A producer that never writes `w:qFormat` (LibreOffice) still gets Word's usual gallery.
+        if !sheet.styles.is_empty() && !sheet.styles.iter().any(|s| s.quick) {
+            sheet.add_default_gallery();
+        }
         self.doc.styles = std::sync::Arc::new(sheet);
         Ok(())
     }
@@ -981,7 +1005,7 @@ impl Reader<'_> {
         let mut t = TableStyleParts::default();
         if let Some(tp) = s.child("w:tblPr") {
             if let Some(b) = tp.child("w:tblBorders") {
-                t.borders = Some(props::borders(b));
+                t.borders = Some(self.pc.borders(b));
             }
             t.fill = tp.child("w:shd").and_then(|e| self.pc.shd_fill(e));
             t.cell_margins = tp.child("w:tblCellMar").map(|m| props::margins_over(m, [0.0, 5.4, 0.0, 5.4]));
@@ -992,12 +1016,18 @@ impl Reader<'_> {
                 .and_then(|k| tw(k, "w:w"))
                 .map(|v| v.clamp(0.0, 1584.0))
                 .filter(|v| *v > 0.0);
-            t.band_size = tp.child_val("w:tblStyleRowBandSize").and_then(u32_of).filter(|n| *n > 0).map(|n| n.min(1000));
+            t.band_size = tp.child_val("w:tblStyleRowBandSize").and_then(u32_of).map(|n| n.min(1000));
+            t.col_band_size = tp.child_val("w:tblStyleColBandSize").and_then(u32_of).map(|n| n.min(1000));
         }
         for c in s.children("w:tblStylePr").take(64) {
             let fill = c.child("w:tcPr").and_then(|p| p.child("w:shd")).and_then(|e| self.pc.shd_fill(e));
-            let cell_borders = c.child("w:tcPr").and_then(|p| p.child("w:tcBorders")).map(props::borders);
+            let cell_borders = c.child("w:tcPr").and_then(|p| p.child("w:tcBorders")).map(|b| self.pc.borders(b));
             let chr = c.child("w:rPr").map(|r| self.pc.rpr(r)).unwrap_or_default();
+            if let Some(name) = c.attr("w:type").filter(|n| TABLE_REGIONS.contains(n))
+                && let Some(a) = c.child("w:pPr").and_then(|p| self.pc.ppr(p).0.align)
+            {
+                t.aligns.insert(name.to_string(), a);
+            }
             match c.attr("w:type") {
                 Some("wholeTable") => {
                     if let Some(p) = c.child("w:pPr") {
@@ -1008,7 +1038,7 @@ impl Reader<'_> {
                         t.fill = fill;
                     }
                     if let Some(b) = c.child("w:tblPr").and_then(|p| p.child("w:tblBorders")) {
-                        t.borders = Some(props::borders(b));
+                        t.borders = Some(self.pc.borders(b));
                     }
                 }
                 Some("firstRow") => {
@@ -1044,7 +1074,15 @@ impl Reader<'_> {
                     t.col_band_chr = chr;
                     t.col_band_borders = cell_borders;
                 }
-                _ => {}
+                Some("band2Horz") => t.band2 = PartFormat { fill, chr, borders: cell_borders },
+                Some("band2Vert") => t.col_band2 = PartFormat { fill, chr, borders: cell_borders },
+                Some(corner) => {
+                    let at = CORNERS.iter().position(|c| *c == corner);
+                    if let Some(c) = at.and_then(|i| t.corners.get_mut(i)) {
+                        *c = PartFormat { fill, chr, borders: cell_borders };
+                    }
+                }
+                None => {}
             }
         }
         t
@@ -1091,14 +1129,22 @@ impl Reader<'_> {
             let (mut start_overrides, mut level_overrides) = (Vec::new(), Vec::new());
             for o in n.children("w:lvlOverride").take(9) {
                 let lvl = o.attr("w:ilvl").and_then(u32_of).unwrap_or(0).min(8) as u8;
-                if let Some(s) = o.child_val("w:startOverride").and_then(u32_of) {
-                    start_overrides.push((lvl, s));
-                } else if let Some(s) = o.child("w:lvl").and_then(|l| l.child_val("w:start")).and_then(u32_of) {
-                    start_overrides.push((lvl, s));
+                // Only a `w:startOverride` restarts the level, and then at the start of the level
+                // this list defines, if it gives one, else at the override's (measured in Word for
+                // Windows). A `w:lvl` alone goes on counting with the abstract list.
+                let override_start = o.child_val("w:startOverride").and_then(u32_of);
+                let own = o.child("w:lvl").and_then(|l| l.child_val("w:start")).and_then(u32_of);
+                if let Some(s) = override_start {
+                    start_overrides.push((lvl, own.unwrap_or(s)));
                 }
-                // A whole level definition replaces the abstract list's for this list.
+                // A whole level definition replaces the abstract list's for this list. One with no
+                // start beside a start override takes the override's, as Word does.
                 if let Some(l) = o.child("w:lvl") {
-                    level_overrides.push((lvl, self.level(l, lvl as usize)));
+                    let mut level = self.level(l, lvl as usize);
+                    if let (None, Some(s)) = (own, override_start) {
+                        level.start = s;
+                    }
+                    level_overrides.push((lvl, level));
                 }
             }
             nums.push(Num { id, abstract_id: abs, start_overrides, level_overrides });
@@ -1119,6 +1165,10 @@ impl Reader<'_> {
 
     fn level(&self, l: &El, i: usize) -> Level {
         let mut lv = default_level(i);
+        // ISO/IEC 29500-1 §17.9.25: an omitted start is zero.
+        if l.child("w:start").is_none() {
+            lv.start = 0;
+        }
         if let Some(s) = l.child_val("w:start").and_then(u32_of) {
             lv.start = s;
         }
@@ -1130,12 +1180,12 @@ impl Reader<'_> {
             lv.align = props::align(j);
         }
         if let Some(ind) = l.child("w:pPr").and_then(|p| p.child("w:ind")) {
-            if let Some(v) = tw(ind, "w:left").or_else(|| tw(ind, "w:start")) {
+            if let Some(v) = tw_i16(ind, "w:left").or_else(|| tw_i16(ind, "w:start")) {
                 lv.indent = v;
             }
-            if let Some(h) = tw(ind, "w:hanging") {
+            if let Some(h) = tw_i16(ind, "w:hanging") {
                 lv.hanging = h;
-            } else if let Some(f) = tw(ind, "w:firstLine") {
+            } else if let Some(f) = tw_i16(ind, "w:firstLine") {
                 lv.hanging = -f;
             }
         }
@@ -1204,6 +1254,12 @@ impl Reader<'_> {
             self.doc.passthrough.insert(crate::package::SETTINGS_ORIG.into(), Arc::new(b.to_vec()));
         }
         let rels = self.pkg.rels(path);
+        if let Some(b) = self.pkg.get(path).filter(|_| root.child("w:mailMerge").is_some())
+            && let Some(kept) = crate::write::mail_merge_rels(&rels)
+        {
+            self.doc.passthrough.insert(crate::package::SETTINGS_ORIG.into(), Arc::new(b.to_vec()));
+            self.doc.passthrough.insert(crate::package::MAIL_MERGE_RELS.into(), Arc::new(kept));
+        }
         let s = &mut self.doc.settings;
         for k in root.els() {
             match k.name.as_str() {
@@ -1345,7 +1401,7 @@ impl Reader<'_> {
             let mut sc = StoryCtx::default();
             let mut blocks = Blocks::new();
             self.current_note = Some((kind, id));
-            self.read_blocks(&mut sc, n, &rels, &mut blocks, 0);
+            self.read_blocks(&mut sc, n, &rels, &mut blocks, self.chunks.depth);
             self.flush_pending(&mut sc, &mut blocks);
             self.current_note = None;
             if let Some(p) = self.doc.parts.get_mut(&id)
@@ -1377,7 +1433,7 @@ impl Reader<'_> {
         let mut sc = StoryCtx::default();
         let mut blocks = Blocks::new();
         self.in_note_sep = true;
-        self.read_blocks(&mut sc, n, rels, &mut blocks, 0);
+        self.read_blocks(&mut sc, n, rels, &mut blocks, self.chunks.depth);
         self.flush_pending(&mut sc, &mut blocks);
         self.in_note_sep = false;
         if blocks.is_empty() {
@@ -1398,11 +1454,8 @@ impl Reader<'_> {
         let rels = self.pkg.rels(path);
         let mut by_para: HashMap<String, u32> = HashMap::new();
         let mut next_id = 0u32;
-        let mut entries: BTreeMap<u32, Comment> = BTreeMap::new();
-        // Ids given before this part, looked up rather than scanned for every generated id: a
-        // scan per comment made many non-numeric ids quadratic (#3692). Ids given here are in
-        // `entries`.
-        let given: HashSet<u32> = self.comment_map.values().copied().collect();
+        // Straight into the document, beside the comments that content brought in with a chunk
+        // (`w:altChunk`) in a comment has.
         for c in root.children("w:comment") {
             if self.doc.parts.len() >= MAX_PARTS {
                 break;
@@ -1412,23 +1465,25 @@ impl Reader<'_> {
                 continue;
             }
             let id = match file_id.parse::<u32>() {
-                Ok(v) if !entries.contains_key(&v) => v,
+                Ok(v) if !self.doc.comments.contains_key(&v) => v,
                 _ => {
-                    while entries.contains_key(&next_id) || given.contains(&next_id) {
+                    while self.doc.comments.contains_key(&next_id) {
                         next_id += 1;
                     }
                     next_id
                 }
             };
+            // Taken before its text is read: a chunk there brings comments of its own.
+            self.doc.comments.insert(id, Comment::default());
             let mut sc = StoryCtx::default();
             let mut blocks = Blocks::new();
-            self.read_blocks(&mut sc, c, &rels, &mut blocks, 0);
+            self.read_blocks(&mut sc, c, &rels, &mut blocks, self.chunks.depth);
             self.flush_pending(&mut sc, &mut blocks);
             let part = self.doc.add_part(PartKind::Comment, blocks);
             if let Some(pid) = c.children("w:p").last().and_then(|p| p.attr("w14:paraId")) {
                 by_para.insert(pid.to_string(), id);
             }
-            entries.insert(
+            self.doc.comments.insert(
                 id,
                 Comment {
                     author: c.attr("w:author").unwrap_or("").to_string(),
@@ -1450,7 +1505,7 @@ impl Reader<'_> {
                 let Some(cid) = e.attr("w15:paraId").and_then(|p| by_para.get(p)).copied() else { continue };
                 let parent = e.attr("w15:paraIdParent").and_then(|p| by_para.get(p)).copied().filter(|p| *p != cid);
                 let done = e.attr("w15:done").is_some_and(|v| v == "1" || v == "true");
-                if let Some(c) = entries.get_mut(&cid) {
+                if let Some(c) = self.doc.comments.get_mut(&cid) {
                     c.parent = parent;
                     c.resolved = done;
                 }
@@ -1471,7 +1526,7 @@ impl Reader<'_> {
                 let Some(id) = crate::normalized_durable_id(raw) else { continue };
                 if let std::collections::hash_map::Entry::Vacant(entry) = durable.entry(id.clone()) {
                     entry.insert(*cid);
-                    if let Some(comment) = entries.get_mut(cid) {
+                    if let Some(comment) = self.doc.comments.get_mut(cid) {
                         comment.durable_id = Some(id);
                     }
                 }
@@ -1482,13 +1537,12 @@ impl Reader<'_> {
                 let (Some(d), Some(when)) = (e.attr("w16cex:durableId"), e.attr("w16cex:dateUtc")) else { continue };
                 let Some(d) = crate::normalized_durable_id(d) else { continue };
                 if looks_iso(when)
-                    && let Some(c) = durable.get(&d).and_then(|id| entries.get_mut(id))
+                    && let Some(c) = durable.get(&d).and_then(|id| self.doc.comments.get_mut(id))
                 {
                     c.date_utc = when.to_string();
                 }
             }
         }
-        self.doc.comments = entries;
         Ok(())
     }
 
@@ -1509,6 +1563,22 @@ impl Reader<'_> {
         let Ok(Some(root)) = self.xml(path) else { return };
         let version = root.els().find(|k| k.name.rsplit(':').next() == Some("AppVersion")).map(|k| k.text());
         self.doc.settings.app_version = version.and_then(|v| v.trim().split('.').next()?.parse::<u16>().ok()).filter(|v| (1..=99).contains(v));
+        // Doc4Me left out the band sizes of its styles before it knew that Word shows no bands
+        // then: the tables of its own older files keep theirs.
+        let ours = root.els().any(|k| k.local() == "Application" && matches!(k.text().trim(), "Doc4Me" | "WordCraft"));
+        if ours {
+            let unsized_bands = |t: &TableStyleParts| {
+                let (rows, cols) = t.has_bands();
+                (rows && t.band_size.is_none()) || (cols && t.col_band_size.is_none())
+            };
+            if self.doc.styles.styles.iter().filter_map(|s| s.table.as_ref()).any(unsized_bands) {
+                for t in Arc::make_mut(&mut self.doc.styles).styles.iter_mut().filter_map(|s| s.table.as_mut()) {
+                    let (rows, cols) = t.has_bands();
+                    t.band_size = t.band_size.or(rows.then_some(1));
+                    t.col_band_size = t.col_band_size.or(cols.then_some(1));
+                }
+            }
+        }
         let bytes = root.to_xml().into_bytes();
         if bytes.len() <= 1_048_576 {
             self.doc.passthrough.insert(crate::package::APP_PROPERTIES_ORIG.into(), Arc::new(bytes));

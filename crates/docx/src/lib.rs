@@ -34,7 +34,8 @@ pub use crypt::{
     is_encrypted, protection_hash,
 };
 pub use flat::{XmlKind, sniff_xml, write as write_flat};
-pub use read::read;
+pub use package::MAIL_MERGE_RELS;
+pub use read::{AltChunk, ChunkImporter, ReadOptions, read};
 pub use smart_art::smart_art_items;
 pub use wordml2003_write::write as write_wordml2003;
 pub use write::{EmbedFont, write, write_as, write_as_embedding};
@@ -46,11 +47,16 @@ pub const MAX_XML_FILE: usize = 1 << 30;
 /// file) or a Word 2003 XML Document (WordprocessingML 2003), told apart by the root element.
 /// Any other XML gives [`DocxError::NotWordXml`].
 pub fn read_xml(bytes: &[u8]) -> Result<doc4me_doc::Document, DocxError> {
+    read_xml_with(bytes, None)
+}
+
+/// [`read_xml`] with an importer for `w:altChunk` content in formats other than WordprocessingML.
+pub fn read_xml_with(bytes: &[u8], chunks: Option<ChunkImporter>) -> Result<doc4me_doc::Document, DocxError> {
     if bytes.len() > MAX_XML_FILE {
         return Err(DocxError::Limit(format!("XML file of {} bytes", bytes.len())));
     }
     match sniff_xml(bytes) {
-        XmlKind::FlatOpc => flat::read(bytes),
+        XmlKind::FlatOpc => flat::read(bytes, chunks),
         XmlKind::WordMl2003 => wordml2003::read(bytes),
         XmlKind::Other => Err(DocxError::NotWordXml),
     }
@@ -72,11 +78,18 @@ pub(crate) const LEGACY_CANVAS_SPIN_EXT: &str = "urn:wordcraft:canvas-xfrm";
 /// `password` first. An encrypted package without a password gives
 /// [`DocxError::PasswordRequired`]; a wrong one, [`DocxError::WrongPassword`].
 pub fn read_with_password(bytes: &[u8], password: Option<&str>) -> Result<doc4me_doc::Document, DocxError> {
+    read_with(bytes, &ReadOptions { password, ..Default::default() })
+}
+
+/// Read a package with options: the password of an encrypted one ([`read_with_password`]) and
+/// an importer for `w:altChunk` content in formats other than WordprocessingML (see
+/// [`ChunkImporter`]).
+pub fn read_with(bytes: &[u8], opts: &ReadOptions) -> Result<doc4me_doc::Document, DocxError> {
     if is_encrypted(bytes) {
-        let package = zeroize::Zeroizing::new(decrypt(bytes, password)?);
-        return read::read_package(&package);
+        let package = zeroize::Zeroizing::new(decrypt(bytes, opts.password)?);
+        return read::read_package(&package, opts.chunks);
     }
-    read(bytes)
+    read::read_package(bytes, opts.chunks)
 }
 
 /// Which kind of WordprocessingML package to write. The main part's content type differs per

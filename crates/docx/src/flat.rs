@@ -75,8 +75,8 @@ pub fn sniff_xml(bytes: &[u8]) -> XmlKind {
 }
 
 /// Read a Flat OPC file.
-pub fn read(bytes: &[u8]) -> Result<Document, DocxError> {
-    crate::read::read_opened(&unpack(bytes)?)
+pub fn read(bytes: &[u8], chunks: Option<crate::ChunkImporter>) -> Result<Document, DocxError> {
+    crate::read::read_opened(&unpack(bytes)?, chunks)
 }
 
 /// The data element of the part being read.
@@ -563,7 +563,7 @@ mod tests {
         let flat = write(&doc).unwrap();
         let text = String::from_utf8_lossy(&flat);
         assert_eq!(text.matches("pkg:name=\"/docProps/core.xml\"").count(), 1, "{text}");
-        let back = read(&flat).unwrap();
+        let back = read(&flat, None).unwrap();
         assert_eq!(back.core.title, "Real");
         assert!(back.passthrough.values().any(|b| b.as_slice() == evil.as_bytes()), "the part survives, in base64");
     }

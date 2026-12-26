@@ -292,10 +292,7 @@ fn tables_hiding_text(doc: &Document, story: StoryRef, blocks: &doc4me_doc::Bloc
             && let Some(ts) = doc.styles.table_style(id)
         {
             let q = &ts.parts;
-            if [&ts.chr, &q.header_chr, &q.band_chr, &q.col_band_chr, &q.first_col_chr, &q.last_col_chr, &q.total_chr]
-                .iter()
-                .any(|c| c.hidden == Some(true))
-            {
+            if std::iter::once(&ts.chr).chain(q.chrs()).any(|c| c.hidden == Some(true)) {
                 out.push(json!({"story": story_kind(doc, story), "object": "table", "style": id, "reason": "text hidden by a table style isn't inspected or removed"}));
             }
         }

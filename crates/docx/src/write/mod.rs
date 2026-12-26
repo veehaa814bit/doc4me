@@ -1,13 +1,18 @@
 //! [`Document`] → DOCX.
 
+mod bidi;
 mod embed;
 mod font_embed;
 mod settings_merge;
 pub(crate) use settings_merge::has_unowned as settings_has_unowned;
+mod font_table;
+mod mail_merge;
 mod math;
+pub(crate) use mail_merge::keep_rels as mail_merge_rels;
 mod props;
 mod sdt;
 mod story;
+pub(crate) use story::written_toc_span;
 pub(crate) mod watermark;
 mod wordart;
 
@@ -90,6 +95,8 @@ pub(crate) struct Writer<'d> {
     pending_mark: Option<&'static str>,
     /// The watermark's run (XML), to put at the start of the header's first paragraph.
     pending_watermark: Option<String>,
+    /// The relationship of the link the next drawing carries (`a:hlinkClick`).
+    drawing_link: Option<String>,
     /// The note being written (is footnote, part id): its reference to itself is the mark above.
     current_note: Option<(bool, u32)>,
     /// Writing a TOC heading: its TOC field is held back so the entries become the field's result.
@@ -210,6 +217,7 @@ fn write_parts_with(doc: &Document, flavor: Flavor, fonts: Option<&[EmbedFont]>)
         para_ids: HashMap::new(),
         pending_mark: None,
         pending_watermark: None,
+        drawing_link: None,
         current_note: None,
         toc_hold_end: false,
         toc_field: None,
@@ -392,7 +400,9 @@ fn write_parts_with(doc: &Document, flavor: Flavor, fonts: Option<&[EmbedFont]>)
                 ("xmlns:mc", "http://schemas.openxmlformats.org/markup-compatibility/2006"),
             ],
         );
-        let pid_of = |cid: u32| comment_paras.iter().find(|(c, _)| *c == cid).map(|(_, p)| p.clone());
+        // Keyed lookups: a search per comment made saving many comments quadratic.
+        let pids: HashMap<u32, &String> = comment_paras.iter().map(|(cid, pid)| (*cid, pid)).collect();
+        let pid_of = |cid: u32| pids.get(&cid).map(|p| (*p).clone());
         for (cid, c) in &doc.comments {
             let Some(pid) = pid_of(*cid) else { continue };
             let done = if c.resolved { "1" } else { "0" };
@@ -416,21 +426,26 @@ fn write_parts_with(doc: &Document, flavor: Flavor, fonts: Option<&[EmbedFont]>)
         // existing ids and give comments without one a unique value for their next round trip.
         if !doc.settings.remove_date_time {
             let mut used = HashSet::new();
+            // Ids other comments keep, those without a written part included, are never given out.
+            let reserved: HashSet<String> =
+                doc.comments.values().filter_map(|c| c.durable_id.as_deref()).filter_map(crate::normalized_durable_id).collect();
+            // Every id before it is taken: the next search starts there.
+            let mut free = 0u32;
             let ids: Vec<(u32, String, String)> = doc
                 .comments
                 .keys()
-                .enumerate()
-                .filter_map(|(i, cid)| {
+                .filter_map(|cid| {
                     let pid = pid_of(*cid)?;
                     let saved = doc.comments.get(cid).and_then(|c| c.durable_id.as_deref()).and_then(crate::normalized_durable_id);
                     let durable = saved.filter(|id| used.insert(id.clone())).unwrap_or_else(|| {
-                        let mut candidate = 0x1000_0000u32.saturating_add(i as u32);
+                        let mut candidate = 0x1000_0001u32.max(free);
                         loop {
                             let id = format!("{candidate:08X}");
-                            if used.insert(id.clone()) {
+                            candidate = candidate.saturating_add(1);
+                            if !reserved.contains(&id) && used.insert(id.clone()) {
+                                free = candidate;
                                 break id;
                             }
-                            candidate = candidate.saturating_add(1);
                         }
                     });
                     Some((*cid, pid, durable))
@@ -467,16 +482,11 @@ fn write_parts_with(doc: &Document, flavor: Flavor, fonts: Option<&[EmbedFont]>)
     rels.add(rt::STYLES, "styles.xml", false);
     push_part(&mut entries, &mut overrides, "word/styles.xml", styles_xml(&mut wr), &format!("{CT_WML}styles+xml"), PartRels::default());
     match fonts {
-        None if !doc.font_aliases.is_empty() => {
-            rels.add(rt::FONT_TABLE, "fontTable.xml", false);
-            push_part(
-                &mut entries,
-                &mut overrides,
-                "word/fontTable.xml",
-                font_table_xml(doc),
-                &format!("{CT_WML}fontTable+xml"),
-                PartRels::default(),
-            );
+        None => {
+            if let Some(table) = font_table::font_table_xml(doc) {
+                rels.add(rt::FONT_TABLE, "fontTable.xml", false);
+                push_part(&mut entries, &mut overrides, FONT_TABLE_PART, table, &format!("{CT_WML}fontTable+xml"), PartRels::default());
+            }
         }
         Some(fonts) => {
             let used = |name: &str| {
@@ -494,7 +504,6 @@ fn write_parts_with(doc: &Document, flavor: Flavor, fonts: Option<&[EmbedFont]>)
                 rels.add(rt::FONT_TABLE, "fontTable.xml", false);
             }
         }
-        None => {}
     }
     if !doc.numbering.nums.is_empty() || !doc.numbering.abstracts.is_empty() {
         rels.add(rt::NUMBERING, "numbering.xml", false);
@@ -503,6 +512,7 @@ fn write_parts_with(doc: &Document, flavor: Flavor, fonts: Option<&[EmbedFont]>)
     rels.add(rt::SETTINGS, "settings.xml", false);
     // The attached template is an external relationship of the settings part (§17.15.1.6).
     let mut settings_rels = PartRels::default();
+    let mail_merge = mail_merge::write(doc, &mut settings_rels);
     let template = doc.settings.attached_template.as_deref().map(str::trim).filter(|t| !t.is_empty());
     let template_rel = template.map(|t| settings_rels.add(rt::ATTACHED_TEMPLATE, t, true));
     push_part(
@@ -510,7 +520,8 @@ fn write_parts_with(doc: &Document, flavor: Flavor, fonts: Option<&[EmbedFont]>)
         &mut overrides,
         "word/settings.xml",
         {
-            let generated = settings_xml(doc, notes_part(doc, &wr, true), notes_part(doc, &wr, false), template_rel.as_deref());
+            let generated =
+                settings_xml(doc, notes_part(doc, &wr, true), notes_part(doc, &wr, false), template_rel.as_deref(), mail_merge.as_deref());
             match doc.passthrough.get(crate::package::SETTINGS_ORIG) {
                 Some(orig) => settings_merge::merge(orig, &generated).unwrap_or(generated),
                 None => generated,
@@ -555,8 +566,9 @@ fn write_parts_with(doc: &Document, flavor: Flavor, fonts: Option<&[EmbedFont]>)
 
     wr.embeds.custom_xml_rels("D", &mut rels);
     wr.embeds.custom_xml_rels("P", &mut root);
-    wr.embeds.opaque_rels("D", &mut rels);
-    wr.embeds.opaque_rels("P", &mut root);
+    let private = (doc.settings.remove_personal_info, doc.settings.remove_date_time);
+    wr.embeds.opaque_rels("D", &mut rels, private);
+    wr.embeds.opaque_rels("P", &mut root, private);
     // Parts of embedded objects and custom XML stores kept from the file.
     for (name, bytes, ct, prels) in std::mem::take(&mut wr.embeds.parts) {
         push_part(&mut entries, &mut overrides, &name, bytes, &ct, prels);
@@ -601,6 +613,9 @@ fn write_parts_with(doc: &Document, flavor: Flavor, fonts: Option<&[EmbedFont]>)
     // Main part goes first in the zip after content types.
     entries.insert(0, ("word/document.xml".into(), body));
     overrides.insert(0, ("/word/document.xml".into(), flavor.main_content_type().into()));
+    if !doc.sources.is_empty() {
+        rels.add(rt::CUSTOM_XML, "../customXml/item1.xml", false);
+    }
     entries.insert(1, ("word/_rels/document.xml.rels".into(), rels.xml()));
 
     // Package-level parts.
@@ -617,17 +632,11 @@ fn write_parts_with(doc: &Document, flavor: Flavor, fonts: Option<&[EmbedFont]>)
         overrides.push(("/docProps/custom.xml".into(), "application/vnd.openxmlformats-officedocument.custom-properties+xml".into()));
     }
     if !doc.sources.is_empty() {
-        root.add(rt::CUSTOM_XML, "customXml/item1.xml", false);
         let mut item_rels = PartRels::default();
         item_rels.add(rt::CUSTOM_XML_PROPS, "itemProps1.xml", false);
-        push_part(
-            &mut entries,
-            &mut overrides,
-            "customXml/item1.xml",
-            bibliography_xml(doc),
-            "application/vnd.openxmlformats-officedocument.customXml+xml",
-            item_rels,
-        );
+        // Generic XML, as Word writes it: no content type of its own.
+        entries.push(("customXml/item1.xml".into(), bibliography_xml(doc)));
+        entries.push(("customXml/_rels/item1.xml.rels".into(), item_rels.xml()));
         push_part(
             &mut entries,
             &mut overrides,
@@ -863,21 +872,6 @@ fn styles_xml(wr: &mut Writer) -> Vec<u8> {
 
 /// Only the alternate font names used by the layout engine are modeled. Other font-table details
 /// (embedded fonts and signatures) remain outside Doc4Me's DOCX support.
-fn font_table_xml(doc: &Document) -> Vec<u8> {
-    let mut w = W::new();
-    w.open("w:fonts", &[("xmlns:w", "http://schemas.openxmlformats.org/wordprocessingml/2006/main")]);
-    for alias in doc.font_aliases.values() {
-        w.open("w:font", &[("w:name", &alias.font)]);
-        w.empty("w:altName", &[("w:val", &alias.alternate)]);
-        if alias.mac_charset {
-            w.empty("w:charset", &[("w:val", "4D")]);
-        }
-        w.close("w:font");
-    }
-    w.close("w:fonts");
-    w.into_bytes()
-}
-
 /// `changes`: the attributes of the style's tracked paragraph and character changes.
 fn style_xml(w: &mut W, st: &Style, changes: (Option<props::ChangeAttrs>, Option<props::ChangeAttrs>)) {
     let ty = match st.kind {
@@ -946,10 +940,13 @@ fn style_xml(w: &mut W, st: &Style, changes: (Option<props::ChangeAttrs>, Option
     }
     if let Some(t) = &st.table {
         let spacing = t.cell_spacing.filter(|v| v.is_finite() && *v > 0.0);
-        if t.borders.is_some() || t.cell_margins.is_some() || t.band_size.is_some() || spacing.is_some() {
+        if t.borders.is_some() || t.cell_margins.is_some() || t.band_size.is_some() || t.col_band_size.is_some() || spacing.is_some() {
             w.open("w:tblPr", &[]);
             if let Some(n) = t.band_size {
-                w.val("w:tblStyleRowBandSize", &n.clamp(1, 1000).to_string());
+                w.val("w:tblStyleRowBandSize", &n.min(1000).to_string());
+            }
+            if let Some(n) = t.col_band_size {
+                w.val("w:tblStyleColBandSize", &n.min(1000).to_string());
             }
             if let Some(sp) = spacing {
                 w.empty("w:tblCellSpacing", &[("w:w", &crate::units::twips(sp.min(1584.0))), ("w:type", "dxa")]);
@@ -965,10 +962,16 @@ fn style_xml(w: &mut W, st: &Style, changes: (Option<props::ChangeAttrs>, Option
         // One conditional formatting region (ECMA-376 §17.7.6): run properties, then cell borders
         // and shading.
         let cond = |w: &mut W, ty: &str, chr: &doc4me_doc::CharProps, fill: Option<doc4me_doc::Rgb>, borders: Option<doc4me_doc::props::Borders>| {
-            if !props::has_rpr(chr) && fill.is_none() && borders.is_none() {
+            let align = t.aligns.get(ty);
+            if !props::has_rpr(chr) && fill.is_none() && borders.is_none() && align.is_none() {
                 return;
             }
             w.open("w:tblStylePr", &[("w:type", ty)]);
+            if let Some(a) = align {
+                w.open("w:pPr", &[]);
+                w.val("w:jc", props::align_val(*a));
+                w.close("w:pPr");
+            }
             if props::has_rpr(chr) {
                 w.open("w:rPr", &[]);
                 props::rpr_inner(w, chr);
@@ -1001,6 +1004,10 @@ fn style_xml(w: &mut W, st: &Style, changes: (Option<props::ChangeAttrs>, Option
         cond(w, "lastCol", &t.last_col_chr, t.last_col_fill, t.last_col_borders);
         cond(w, "band1Vert", &t.col_band_chr, t.col_band_fill, t.col_band_borders);
         cond(w, "band1Horz", &t.band_chr, t.band_fill, t.band_borders);
+        for (region, f) in [("band2Vert", &t.col_band2), ("band2Horz", &t.band2)].into_iter().chain(crate::read::CORNERS.into_iter().zip(&t.corners))
+        {
+            cond(w, region, &f.chr, f.fill, f.borders);
+        }
     }
     w.close("w:style");
 }
@@ -1148,7 +1155,7 @@ fn web_settings_xml(w: &doc4me_doc::WebOptions) -> Vec<u8> {
 
 /// `w:settings`, its children in the schema's order (CT_Settings is a sequence). `template_rel`
 /// is the id of the attached template's relationship, when there is one.
-fn settings_xml(doc: &Document, footnotes: bool, endnotes: bool, template_rel: Option<&str>) -> Vec<u8> {
+fn settings_xml(doc: &Document, footnotes: bool, endnotes: bool, template_rel: Option<&str>, mail_merge: Option<&str>) -> Vec<u8> {
     let s = &doc.settings;
     let s_notes = (&doc.footnote_separators, &doc.endnote_separators);
     let mut w = W::new();
@@ -1200,6 +1207,9 @@ fn settings_xml(doc: &Document, footnotes: bool, endnotes: bool, template_rel: O
     }
     if s.link_styles {
         w.empty("w:linkStyles", &[]);
+    }
+    if let Some(xml) = mail_merge {
+        w.raw(xml);
     }
     if s.track_changes {
         w.empty("w:trackRevisions", &[]);

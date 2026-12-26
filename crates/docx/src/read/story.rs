@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use doc4me_doc::connector::{ConnEnd, ShapeExtra};
-use doc4me_doc::control::{ContentControl, ControlKind, ControlWrap};
+use doc4me_doc::control::{ContentControl, ControlWrap};
 use doc4me_doc::effects::{Glow, Shadow, ShapeEffects};
 use doc4me_doc::form::{FormField, FormKind};
 use doc4me_doc::graphic::{Embedded, Graphic, GraphicItem, GraphicKind};
@@ -14,11 +14,14 @@ use doc4me_doc::{Block, Blocks, InlineObject, Paragraph, PartKind, RevisionKind,
 
 use super::Reader;
 use super::props::{margins_over, sectpr, tcpr, trpr};
-use super::shape_style::{preset_kind, shape_paint, vml_color};
+use super::shape_style::{preset_kind, shape_paint};
 use crate::package::{Rels, rt};
 use crate::units::{int, measure, u32_of};
-use crate::xml::El;
+use crate::xml::{El, Node};
 use doc4me_doc::wordart::TextWarp;
+
+mod vml;
+pub(crate) use vml::vml_box;
 
 /// Deepest table nesting we build (deeper tables become plain paragraphs).
 const MAX_TABLE_DEPTH: usize = 24;
@@ -28,6 +31,8 @@ const MAX_FIELD_DEPTH: usize = 32;
 const MAX_STORY_DEPTH: usize = 4;
 /// Longest field code we keep (Zotero's citation codes embed item data as JSON).
 const MAX_INSTR: usize = 2 * 1024 * 1024;
+/// Longest address of a drawing's own link that is kept, bytes.
+const MAX_DRAWING_LINK: usize = 8 * 1024;
 
 /// Inherited run context (from `w:hyperlink`, `w:ins`, `w:del` wrappers).
 #[derive(Clone, Default)]
@@ -89,36 +94,42 @@ fn enclosure(f: &FieldState) -> Option<doc4me_doc::eq::Enclosure> {
 /// Fields kept as ranges: those whose result another program writes, with formatting and often
 /// several paragraphs (TOCs and citation managers' `ADDIN` fields).
 fn is_range_instr(instr: &str) -> bool {
-    super::is_toc(instr) || instr.trim_start().get(..5).is_some_and(|k| k.eq_ignore_ascii_case("ADDIN"))
+    super::toc::is_toc(instr) || instr.trim_start().get(..5).is_some_and(|k| k.eq_ignore_ascii_case("ADDIN"))
 }
 
-/// Where a `HYPERLINK` field goes, as a `w:hyperlink` reads: `url`, `url#bookmark` (`\l`) or
-/// `#bookmark`. None for any other field, or one with no target.
+/// Where a `HYPERLINK` field code points, as a `w:hyperlink` reads: `url`, `url#bookmark` (`\l`)
+/// or `#bookmark`. None for any other field, or one with no target.
 fn hyperlink_target(instr: &str) -> Option<String> {
     // Only a `HYPERLINK` code is split up (a field's code may run to megabytes).
-    if !instr.split_whitespace().next().is_some_and(|k| k.eq_ignore_ascii_case("HYPERLINK")) {
+    if !instr.trim_start().get(..9).is_some_and(|k| k.eq_ignore_ascii_case("HYPERLINK")) {
         return None;
     }
     let args = field_args(instr);
-    let mut args = args.iter();
+    let mut args = args.iter().peekable();
     if !args.next().is_some_and(|(k, quoted)| !quoted && k.eq_ignore_ascii_case("HYPERLINK")) {
         return None;
     }
+    let is_switch = |(a, quoted): &&(String, bool)| !quoted && a.starts_with('\\');
     let (mut url, mut anchor) = (None, None);
-    while let Some((a, quoted)) = args.next() {
-        if *quoted || !a.starts_with('\\') {
+    while let Some(arg @ (a, _)) = args.next() {
+        if !is_switch(&arg) {
             url = url.or(Some(a.as_str()));
             continue;
         }
-        // `\l` names a bookmark, `\o` a tooltip and `\t` a target frame; `\m` and `\n` take none.
-        let value = matches!(a.to_ascii_lowercase().as_str(), "\\l" | "\\o" | "\\t").then(|| args.next()).flatten();
-        if a.eq_ignore_ascii_case("\\l") {
-            anchor = value.map(|(v, _)| v.as_str());
+        // `\l` names a bookmark, `\o` a tooltip, `\t` a frame, `\*` `\#` `\@` a format; `\m` and `\n` take none.
+        let takes = matches!(a.to_ascii_lowercase().as_str(), "\\l" | "\\o" | "\\t" | "\\*" | "\\#" | "\\@");
+        let value = takes.then(|| args.next_if(|v| !is_switch(v))).flatten();
+        if a.eq_ignore_ascii_case("\\l")
+            && let Some((v, _)) = value
+        {
+            anchor = Some(v.as_str());
         }
     }
-    let (url, anchor) = (url.map(str::trim).filter(|u| !u.is_empty()), anchor.map(str::trim).filter(|a| !a.is_empty()));
+    let url = url.map(str::trim).filter(|u| !u.is_empty());
+    let anchor = anchor.map(|a| a.trim().trim_start_matches('#')).filter(|a| !a.is_empty());
     match (url, anchor) {
-        (Some(u), Some(a)) => Some(format!("{u}#{a}")),
+        // `\l` replaces a fragment the address already has, as in Word.
+        (Some(u), Some(a)) => Some(format!("{}#{a}", u.split_once('#').map_or(u, |(base, _)| base))),
         (Some(u), None) => Some(u.to_string()),
         (None, Some(a)) => Some(format!("#{a}")),
         (None, None) => None,
@@ -126,7 +137,7 @@ fn hyperlink_target(instr: &str) -> Option<String> {
 }
 
 /// A field code's words: the field's name, its switches and its arguments, each with whether
-/// it was quoted. In quotes, `\"` is a quote and `\\` a backslash.
+/// it was quoted. In quotes a backslash escapes the next character, as in Word.
 fn field_args(instr: &str) -> Vec<(String, bool)> {
     let mut out = Vec::new();
     let mut chars = instr.chars().peekable();
@@ -139,7 +150,7 @@ fn field_args(instr: &str) -> Vec<(String, bool)> {
             while let Some(c) = chars.next() {
                 match c {
                     '"' => break,
-                    '\\' if matches!(chars.peek(), Some('"' | '\\')) => word.extend(chars.next()),
+                    '\\' => word.extend(chars.next()),
                     _ => word.push(c),
                 }
             }
@@ -249,9 +260,41 @@ fn clean_text(s: &str) -> String {
         .collect()
 }
 
+/// A drawing's frame: its `wp:inline` or `wp:anchor`, size in points, alternative text, placement
+/// and whether it is anchored.
+fn drawing_frame(d: &El) -> Option<(&El, f32, f32, String, Float, bool)> {
+    let (c, anchored) = match d.child("wp:inline") {
+        Some(c) => (c, false),
+        None => (d.child("wp:anchor")?, true),
+    };
+    let ext = c.child("wp:extent");
+    let dim = |n: &str| ext.and_then(|e| e.attr(n)).and_then(|v| measure(v, 12_700.0)).unwrap_or(0.0).clamp(0.0, crate::units::MAX_LEN_PT);
+    let (w, h) = (dim("cx"), dim("cy"));
+    let (alt, meta) = nv_alt(c.child("wp:docPr"));
+    let mut float = if anchored { anchor_float(c) } else { Float::default() };
+    float.alt = meta;
+    if let Some(e) = c.child("wp:effectExtent") {
+        for (slot, n) in float.effect.iter_mut().zip(["l", "t", "r", "b"]) {
+            // Negative for a rotated object narrower than its frame.
+            *slot = e.attr(n).and_then(|v| measure(v, 12_700.0)).unwrap_or(0.0).clamp(-1584.0, 1584.0);
+        }
+    }
+    Some((c, w, h, alt, float, anchored))
+}
+
+/// The `mc:Choice` holding an Office 2016 chart (`cx:chart`) in an `mc:AlternateContent`.
+fn chartex_choice(ac: &El) -> Option<&El> {
+    ac.children("mc:Choice").find(|c| c.child("w:drawing").and_then(|d| d.find("a:graphicData")).and_then(|g| g.attr("uri")) == Some(CHARTEX_URI))
+}
+
+const INK_URI: &str = "http://schemas.microsoft.com/office/word/2010/wordprocessingInk";
+const INK_REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXml";
+/// The `a:graphicData` URI of an Office 2016 chart (`cx:chart`).
+const CHARTEX_URI: &str = "http://schemas.microsoft.com/office/drawing/2014/chartex";
+
 fn children_of_choice(ac: &El) -> Option<&El> {
     // Prefer a Choice whose requirements we understand; else the Fallback; else any Choice.
-    const KNOWN: &[&str] = &["wps", "wpg", "wpc", "w14", "w15", "wp14", "a14", "w16se", "w16cid", "w16", "w16cex", "w16sdtdh", "v"];
+    const KNOWN: &[&str] = &["wps", "wpg", "wpc", "wpi", "w14", "w15", "wp14", "a14", "w16se", "w16cid", "w16", "w16cex", "w16sdtdh", "v", "m"];
     let ok = |c: &El| c.attr("Requires").unwrap_or("").split_whitespace().all(|r| KNOWN.contains(&r));
     ac.children("mc:Choice").find(|c| ok(c)).or_else(|| ac.child("mc:Fallback")).or_else(|| ac.child("mc:Choice"))
 }
@@ -292,7 +335,15 @@ impl Reader<'_> {
                     }
                 }
                 "w:sdt" => self.read_block_sdt(sc, e, rels, out, depth),
+                "w:altChunk" => self.read_alt_chunk(sc, e, rels, out, depth),
                 "w:customXml" | "w:smartTag" | "w:ins" | "w:moveTo" => self.read_blocks(sc, e, rels, out, depth + 1),
+                // Math is allowed straight in a story (EG_BlockLevelElts takes EG_RunLevelElements,
+                // which takes EG_MathContent): it gets a paragraph of its own.
+                "m:oMathPara" | "m:oMath" => {
+                    let wrapped = El { name: "w:p".into(), attrs: Vec::new(), kids: vec![Node::El(e.clone())] };
+                    let p = self.read_para(sc, &wrapped, rels, depth);
+                    out.push(para_block(p));
+                }
                 "mc:AlternateContent" => {
                     if let Some(c) = children_of_choice(e) {
                         self.read_blocks(sc, c, rels, out, depth + 1);
@@ -319,10 +370,9 @@ impl Reader<'_> {
         ctl.run_props = e.child("w:sdtPr").and_then(|pr| pr.child("w:rPr")).map(|r| self.pc.rpr(r));
         let mut inner = Blocks::new();
         self.read_blocks(sc, content, rels, &mut inner, depth + 1);
-        // A table of contents' control belongs to the TOC: the writer puts it back around the
-        // TOC field and its entries, which References › Update Table rebuilds.
-        let toc = matches!(&ctl.kind, ControlKind::Gallery { list: false, gallery, .. } if gallery == "Table of Contents");
-        if inner.is_empty() || toc {
+        // A table of contents' control is handed to the TOC later, when the writer puts it back
+        // (`toc_control_to_toc`).
+        if inner.is_empty() {
             out.extend(inner);
             return;
         }
@@ -370,6 +420,21 @@ impl Reader<'_> {
         sc.pending.clear();
     }
 
+    /// Markers read before content placed whole (a chunk's `next`) stay before it: at the end of
+    /// the paragraph before, or after a table or with none, at the start of the content's first
+    /// paragraph, as a paragraph read there would take them (with a table first, the next
+    /// paragraph read takes them).
+    pub fn flush_pending_before(&mut self, sc: &mut StoryCtx, out: &mut Blocks, next: &mut [Block]) {
+        if out.last().is_some_and(|b| matches!(**b, Block::Para(_))) {
+            return self.flush_pending(sc, out);
+        }
+        if let Some(Block::Para(p)) = next.first_mut() {
+            for o in sc.pending.drain(..).rev() {
+                let _ = p.insert_object(0, o, &CharProps::default());
+            }
+        }
+    }
+
     fn marker(&mut self, e: &El) -> Option<InlineObject> {
         let id = e.attr("w:id").map(str::trim).unwrap_or("").to_string();
         match e.name.as_str() {
@@ -396,8 +461,12 @@ impl Reader<'_> {
                 if self.perms.len() >= 100_000 {
                     return None;
                 }
-                let n = self.perms.len() as u32;
-                let id = *self.perms.entry(id).or_insert(n);
+                let next = &mut self.next_perm;
+                let id = *self.perms.entry(id).or_insert_with(|| {
+                    let n = *next;
+                    *next = next.saturating_add(1);
+                    n
+                });
                 let text = |a: &str| e.attr(a).filter(|v| v.len() <= 256).unwrap_or("").to_string();
                 let (group, editor) = (text("w:edGrp"), text("w:ed"));
                 if group.is_empty() && editor.is_empty() {
@@ -430,7 +499,8 @@ impl Reader<'_> {
             pb.push_obj(o, &CharProps::default());
         }
         if let Some(ppr) = e.child("w:pPr") {
-            let (props, mark) = self.pc.ppr(ppr);
+            let (mut props, mark) = self.pc.ppr(ppr);
+            super::props::resolve_level_only(&self.doc.styles, &mut props, "Normal");
             para.props = props;
             para.mark = mark;
             // A tracked paragraph mark (ECMA-376 §17.13.5.16 / §17.13.5.15): `w:ins` / `w:del`
@@ -452,7 +522,14 @@ impl Reader<'_> {
             // Tracked formatting changes (§17.13.5.29, §17.13.5.19): the paragraph properties
             // before the change, and a change of the list numbering.
             if let Some(ch) = ppr.child("w:pPrChange") {
-                let old = ch.child("w:pPr").map(|o| self.pc.ppr(o).0.formatting()).unwrap_or_default();
+                let old = ch
+                    .child("w:pPr")
+                    .map(|o| {
+                        let mut old = self.pc.ppr(o).0;
+                        super::props::resolve_level_only(&self.doc.styles, &mut old, "Normal");
+                        old.formatting()
+                    })
+                    .unwrap_or_default();
                 para.props.fmt_change = PropChange::boxed(self.revision(RevisionKind::Format, ch), old);
             }
             if para.props.numbering.is_some()
@@ -477,6 +554,11 @@ impl Reader<'_> {
         para.text = pb.text;
         para.runs = pb.runs;
         para.objects = pb.objects;
+        // A paragraph that ends inside a field's code is hidden with it. The result's own
+        // paragraph takes a line, even when its text is empty.
+        if sc.fields.iter().any(|f| f.phase == Phase::Instr) && para.plain_text().is_empty() {
+            para.mark.hidden = Some(true);
+        }
         para.normalize_keeping_runs();
         para
     }
@@ -490,10 +572,10 @@ impl Reader<'_> {
     }
 
     pub fn read_section(&mut self, s: &El, rels: &Rels) -> doc4me_doc::SectionProps {
-        let (mut sp, refs) = sectpr(s);
+        let (mut sp, refs) = sectpr(&self.pc, s);
         // §17.13.5.32: the section's properties before a tracked change (no header references).
         if let Some(ch) = s.child("w:sectPrChange") {
-            let old = ch.child("w:sectPr").map(|o| sectpr(o).0).unwrap_or_default();
+            let old = ch.child("w:sectPr").map(|o| sectpr(&self.pc, o).0).unwrap_or_default();
             sp.fmt_change = PropChange::boxed(self.revision(RevisionKind::Format, ch), old);
         }
         for r in refs {
@@ -527,7 +609,7 @@ impl Reader<'_> {
             "w:r" => self.read_run(sc, pb, k, rels, ctx, depth),
             "w:hyperlink" => {
                 let mut c = ctx.clone();
-                let url = k.attr("r:id").and_then(|id| rels.by_id(id)).map(|r| r.target.clone());
+                let url = k.attr("r:id").and_then(|id| rels.by_id(id)).map(|r| r.target.trim().to_string()).filter(|u| !u.is_empty());
                 let anchor = k.attr("w:anchor").filter(|a| !a.is_empty());
                 c.link = match (url, anchor) {
                     (Some(u), Some(a)) => Some(format!("{u}#{a}")),
@@ -586,25 +668,29 @@ impl Reader<'_> {
             "w:smartTag" | "w:customXml" | "w:dir" | "w:bdo" => self.read_inline_children(sc, pb, k, rels, ctx, depth + 1),
             "m:oMath" => {
                 let props = self.run_props_none(ctx);
-                let math = super::math::read_omath(k, Default::default());
-                let linear = doc4me_doc::math::to_linear(&math.nodes);
-                self.emit_obj(sc, pb, InlineObject::Equation { linear, display: false, math }, &props);
-                if let Some(br) = super::math::trailing_break(k) {
-                    self.read_run_child(sc, pb, br, &props, rels, &mut None, depth + 1);
-                }
+                self.read_equation(sc, pb, k, (Default::default(), false), &props, rels, depth);
             }
             "m:oMathPara" => {
                 let props = self.run_props_none(ctx);
                 let jc = super::math::para_jc(k);
-                for m in k.children("m:oMath") {
-                    let math = super::math::read_omath(m, jc);
-                    let linear = doc4me_doc::math::to_linear(&math.nodes);
-                    self.emit_obj(sc, pb, InlineObject::Equation { linear, display: true, math }, &props);
-                    // A break ending the equation (`w:br` in its last run) starts a line after
-                    // it, as in Word: zenodo-056's scaling equation ends in one, and Word's PDF
-                    // leaves an empty line under it.
-                    if let Some(br) = super::math::trailing_break(m) {
-                        self.read_run_child(sc, pb, br, &props, rels, &mut None, depth + 1);
+                for c in k.els() {
+                    // Tracked equations (`w:ins`, `w:del` and moves) may stand inside the display
+                    // paragraph too.
+                    let mut inner = ctx.clone();
+                    match c.name.as_str() {
+                        "m:oMath" => {
+                            self.read_equation(sc, pb, c, (jc, true), &props, rels, depth);
+                            continue;
+                        }
+                        "w:ins" => inner.ins = Some(self.revision(RevisionKind::Insert, c)),
+                        "w:moveTo" => inner.ins = Some(self.move_revision(true, c, false)),
+                        "w:del" => inner.del = Some(self.revision(RevisionKind::Delete, c)),
+                        "w:moveFrom" => inner.del = Some(self.move_revision(false, c, false)),
+                        _ => continue,
+                    }
+                    let props = self.run_props_none(&inner);
+                    for m in c.children("m:oMath") {
+                        self.read_equation(sc, pb, m, (jc, true), &props, rels, depth);
                     }
                 }
             }
@@ -619,6 +705,45 @@ impl Reader<'_> {
                 self.read_run_child(sc, pb, k, &props, rels, &mut None, depth + 1);
             }
             _ => {}
+        }
+    }
+
+    /// One equation (`m:oMath`), aligned and shown on its own line as `(jc, display)` says. A
+    /// break ending it (`w:br` in its last run) starts a line after it, as in Word: zenodo-056's
+    /// scaling equation ends in one, and Word's PDF leaves an empty line under it.
+    fn read_equation(
+        &mut self,
+        sc: &mut StoryCtx,
+        pb: &mut PB,
+        m: &El,
+        (jc, display): (doc4me_doc::math::MathJc, bool),
+        props: &CharProps,
+        rels: &Rels,
+        depth: usize,
+    ) {
+        let math = super::math::read_omath(m, jc);
+        let linear = doc4me_doc::math::to_linear(&math.nodes);
+        self.emit_obj(sc, pb, InlineObject::Equation { linear, display, math }, props);
+        if let Some(br) = super::math::trailing_break(m) {
+            self.read_run_child(sc, pb, br, props, rels, &mut None, depth + 1);
+        }
+    }
+
+    /// The address a drawing itself links to (`wp:docPr/a:hlinkClick`): how Word keeps the link
+    /// of a picture or shape. A link around the run, the only kind Doc4Me read before, wins.
+    fn drawing_link(&self, d: &El, rels: &Rels) -> Option<String> {
+        let frame = d.child("wp:inline").or_else(|| d.child("wp:anchor"))?;
+        let id = frame.child("wp:docPr")?.child("a:hlinkClick")?.attr("r:id")?;
+        let rel = rels.by_id(id).filter(|r| r.external && crate::package::rel_is(&r.kind, rt::HYPERLINK))?;
+        let target = rel.target.trim();
+        (!target.is_empty() && target.len() <= MAX_DRAWING_LINK).then(|| target.to_string())
+    }
+
+    /// [`Self::emit_obj`] for an object that may carry its own `link`.
+    fn emit_linked(&mut self, sc: &mut StoryCtx, pb: &mut PB, o: InlineObject, link: Option<String>, props: &CharProps) {
+        match link.filter(|_| props.link.is_none()) {
+            Some(link) => self.emit_obj(sc, pb, o, &CharProps { link: Some(link), ..props.clone() }),
+            None => self.emit_obj(sc, pb, o, props),
         }
     }
 
@@ -704,18 +829,29 @@ impl Reader<'_> {
                 }
             }
             "w:br" => {
-                let c = match k.attr("w:type") {
+                // A break in a field's code isn't content.
+                if sc.fields.iter().any(|f| f.phase == Phase::Instr) {
+                    return;
+                }
+                let kind = k.attr("w:type").map(|t| t.trim().to_ascii_lowercase());
+                let c = match kind.as_deref() {
                     Some("page") => "\u{000C}",
                     Some("column") => "\u{000E}",
                     _ => "\n",
                 };
                 self.emit_text(sc, pb, c, props);
             }
-            "w:cr" => self.emit_text(sc, pb, "\n", props),
+            "w:cr" if !sc.fields.iter().any(|f| f.phase == Phase::Instr) => self.emit_text(sc, pb, "\n", props),
             "w:noBreakHyphen" => self.emit_text(sc, pb, "\u{2011}", props),
             "w:softHyphen" => self.emit_text(sc, pb, "\u{00AD}", props),
             "w:sym" => {
-                let ch = k.attr("w:char").and_then(|h| u32::from_str_radix(h.trim(), 16).ok()).and_then(char::from_u32).filter(|c| *c as u32 >= 0x20);
+                // Bare hex digits (ECMA-376 §17.3.3.30); some writers prefix them.
+                let hex = |h: &str| {
+                    let h = h.trim();
+                    let h = ["0x", "0X", "U+", "u+", "#x", "#X"].iter().find_map(|p| h.strip_prefix(p)).unwrap_or(h);
+                    u32::from_str_radix(h, 16).ok()
+                };
+                let ch = k.attr("w:char").and_then(hex).and_then(char::from_u32).filter(|c| *c as u32 >= 0x20);
                 if let Some(ch) = ch {
                     let mut p = props.clone();
                     if let Some(f) = k.attr("w:font").filter(|f| !f.is_empty()) {
@@ -734,11 +870,15 @@ impl Reader<'_> {
             },
             "w:drawing" => {
                 if let Some(o) = self.read_drawing(sc, k, rels) {
-                    self.emit_obj(sc, pb, o, props);
+                    self.emit_linked(sc, pb, o, self.drawing_link(k, rels), props);
                 }
             }
             "w:pict" => {
-                if let Some(o) = self.read_vml(sc, k, rels) {
+                if let Some(o) = self.read_signature_line(sc, k, rels) {
+                    self.emit_obj(sc, pb, o, props);
+                    return;
+                }
+                for o in self.read_vml_all(sc, k, rels) {
                     self.emit_obj(sc, pb, o, props);
                 }
             }
@@ -785,8 +925,21 @@ impl Reader<'_> {
                 props,
             ),
             "w:ruby" => self.read_ruby(sc, pb, k, props),
+            "w:contentPart" => {
+                if let Some(o) = self.read_ink_content_part(k, rels) {
+                    self.emit_obj(sc, pb, o, props);
+                }
+            }
             "mc:AlternateContent" => {
-                if let Some(c) = children_of_choice(k) {
+                if let Some(o) = self.read_alternate(sc, k, rels) {
+                    let choice = children_of_choice(k).filter(|c| c.name == "mc:Choice");
+                    let link = [choice, k.child("mc:Fallback")]
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|e| e.child("w:drawing"))
+                        .find_map(|d| self.drawing_link(d, rels));
+                    self.emit_linked(sc, pb, o, link, props);
+                } else if let Some(c) = children_of_choice(k) {
                     for x in c.els() {
                         self.read_run_child(sc, pb, x, props, rels, note, depth + 1);
                     }
@@ -966,7 +1119,16 @@ impl Reader<'_> {
             parent.instr.push_str(obj.plain_text());
             return;
         }
-        self.emit_obj(sc, pb, obj, &f.props);
+        // The visible result owns the field's formatting; an empty one keeps the begin's.
+        let shown = |(it, p): &(Item, CharProps)| {
+            let text = match it {
+                Item::Text(t) => !t.is_empty(),
+                Item::Obj(o) => !o.plain_text().is_empty(),
+            };
+            text.then(|| p.clone())
+        };
+        let props = f.buf.iter().find_map(shown).unwrap_or(f.props);
+        self.emit_obj(sc, pb, obj, &props);
     }
 
     /// At a paragraph end, open fields can't keep buffering: emit them (empty result) and
@@ -1022,27 +1184,143 @@ impl Reader<'_> {
 
     // ---- drawings ----
 
-    fn read_drawing(&mut self, sc: &mut StoryCtx, d: &El, rels: &Rels) -> Option<InlineObject> {
-        let (c, anchored) = match d.child("wp:inline") {
-            Some(c) => (c, false),
-            None => (d.child("wp:anchor")?, true),
-        };
-        let ext = c.child("wp:extent");
-        let dim = |n: &str| ext.and_then(|e| e.attr(n)).and_then(|v| measure(v, 12_700.0)).unwrap_or(0.0).clamp(0.0, crate::units::MAX_LEN_PT);
-        let (w, h) = (dim("cx"), dim("cy"));
-        let (alt, meta) = nv_alt(c.child("wp:docPr"));
-        let mut float = if anchored { anchor_float(c) } else { Float::default() };
-        float.alt = meta;
-        if let Some(e) = c.child("wp:effectExtent") {
-            for (slot, n) in float.effect.iter_mut().zip(["l", "t", "r", "b"]) {
-                // Negative for a rotated object narrower than its frame.
-                *slot = e.attr(n).and_then(|v| measure(v, 12_700.0)).unwrap_or(0.0).clamp(-1584.0, 1584.0);
+    /// Native ink or an Office 2016 chart kept with its fallback (`mc:AlternateContent`).
+    fn read_alternate(&mut self, sc: &mut StoryCtx, ac: &El, rels: &Rels) -> Option<InlineObject> {
+        self.read_ink_alternate(sc, ac, rels).or_else(|| self.read_chartex_alternate(sc, ac, rels))
+    }
+
+    /// Keep the selected native-ink branch and its picture fallback as one object. Reading only
+    /// the fallback flattens the ink; reading only the choice loses its preview on the next save.
+    fn read_ink_alternate(&mut self, sc: &mut StoryCtx, ac: &El, rels: &Rels) -> Option<InlineObject> {
+        let choice = children_of_choice(ac).filter(|e| e.name == "mc:Choice")?;
+        let drawing = choice.child("w:drawing")?;
+        if drawing.find("a:graphicData")?.attr("uri") != Some(INK_URI) {
+            return None;
+        }
+        let fallback = ac.child("mc:Fallback");
+        let native = self.read_drawing(sc, drawing, rels);
+        let preview = fallback.and_then(|f| {
+            let pict = f.child("w:pict").and_then(|p| self.read_vml(sc, p, rels));
+            pict.or_else(|| f.child("w:drawing").and_then(|d| self.read_drawing(sc, d, rels)))
+        });
+        let Some(mut object) = native else { return preview };
+        if let InlineObject::Graphic { w, h, graphic, .. } = &mut object {
+            let graphic = Arc::make_mut(graphic);
+            if let Some(InlineObject::Image { media, .. }) = preview {
+                graphic.items = vec![GraphicItem::Image { rect: [0.0, 0.0, *w, *h], media }];
+            }
+            if let Some(fallback) = fallback {
+                let kept =
+                    El { name: "mc:AlternateContent".into(), attrs: Vec::new(), kids: vec![Node::El(choice.clone()), Node::El(fallback.clone())] };
+                // A malformed or over-budget fallback must not discard a valid native part.
+                if let Some(source) = self.keep_embedded(&kept, rels, &[]) {
+                    graphic.source = Some(source);
+                }
             }
         }
+        Some(object)
+    }
+
+    /// An Office 2016 chart (`cx:chart`: waterfall, sunburst, box & whisker…) drawn from its
+    /// fallback picture, keeping both branches so saving writes the chart back rather than only
+    /// the picture. `None` (read the fallback alone) when it can't be kept whole.
+    fn read_chartex_alternate(&mut self, sc: &mut StoryCtx, ac: &El, rels: &Rels) -> Option<InlineObject> {
+        let choice = chartex_choice(ac)?;
+        // A requirement in a namespace we can't name couldn't be written back.
+        let requires = choice.attr("Requires").unwrap_or("");
+        if requires.split_whitespace().next().is_none() || requires.split_whitespace().any(|p| p == "?") {
+            return None;
+        }
+        let fallback = ac.child("mc:Fallback")?;
+        let kept = El { name: "mc:AlternateContent".into(), attrs: Vec::new(), kids: vec![Node::El(choice.clone()), Node::El(fallback.clone())] };
+        let source = self.keep_embedded(&kept, rels, &[])?;
+        let picture = fallback.child("w:drawing").and_then(|d| self.read_drawing(sc, d, rels));
+        let Some(InlineObject::Image { media, w, h, alt, float, .. }) = picture else {
+            return self.chartex_placeholder(choice, fallback, rels, source);
+        };
+        let items = vec![GraphicItem::Image { rect: [0.0, 0.0, w, h], media }];
+        let graphic = Arc::new(Graphic { kind: GraphicKind::Chart, items, w, h, source: Some(source), ..Default::default() });
+        Some(InlineObject::Graphic { w, h, alt, float, graphic })
+    }
+
+    /// An Office 2016 chart whose fallback holds no picture (only text, say "Chart not
+    /// available"): a placeholder of the chart's own size (the `wp:extent` of its `mc:Choice`),
+    /// so the page breaks where they do with the chart drawn. The fallback is written back as it
+    /// was. `None` when the fallback has a picture or another drawing (read as before), or
+    /// holds runs or paragraphs, which a writer can't put inside the run that holds the object.
+    fn chartex_placeholder(&mut self, choice: &El, fallback: &El, rels: &Rels, source: Arc<Embedded>) -> Option<InlineObject> {
+        const RUN_CONTENT: [&str; 6] = ["w:t", "w:tab", "w:br", "w:cr", "w:noBreakHyphen", "w:softHyphen"];
+        if fallback.find("a:graphic").is_some() || !fallback.els().all(|e| RUN_CONTENT.contains(&e.name.as_str())) {
+            return None;
+        }
+        let (c, w, h, alt, mut float, _) = drawing_frame(choice.child("w:drawing")?)?;
+        let part = c
+            .child("a:graphic")
+            .and_then(|g| g.child("a:graphicData"))
+            .and_then(|gd| gd.child("cx:chart"))
+            .and_then(|cx| cx.attr("r:id"))
+            .and_then(|id| super::part_of(rels, id, "chartEx"));
+        let space = part.and_then(|p| self.graphic_part(&p));
+        let items = super::chart::chartex_items(space.as_deref(), w, h);
+        float.effect = float.effect.map(|e| e.max(0.0));
+        let graphic = Arc::new(Graphic { kind: GraphicKind::Chart, items, w, h, source: Some(source), ..Default::default() });
+        Some(InlineObject::Graphic { w, h, alt, float, graphic })
+    }
+
+    /// A group or canvas member that is native ink (`content`, a `w14:contentPart`, inside
+    /// `alternate` when it has a picture fallback): what to write back (the whole alternate when
+    /// it can be kept, else the ink alone) and its fallback picture (a `Document::media` key).
+    /// `None` when the ink's part is missing or isn't InkML.
+    fn ink_member(&mut self, content: &El, alternate: Option<&El>, rels: &Rels) -> Option<(Arc<Embedded>, Option<String>)> {
+        let InlineObject::Graphic { graphic, .. } = self.read_ink_content_part(content, rels)? else { return None };
+        let mut source = graphic.source.clone()?;
+        let mut preview = None;
+        let choice = alternate.and_then(children_of_choice).filter(|c| c.name == "mc:Choice");
+        if let (Some(choice), Some(fallback)) = (choice, alternate.and_then(|a| a.child("mc:Fallback"))) {
+            let kept = El { name: "mc:AlternateContent".into(), attrs: Vec::new(), kids: vec![Node::El(choice.clone()), Node::El(fallback.clone())] };
+            // A malformed or over-budget fallback must not discard a valid native part.
+            if let Some(whole) = self.keep_embedded(&kept, rels, &[]) {
+                source = whole;
+                preview = match fallback.child("pic:pic").and_then(|p| self.read_pic(p, rels, 0.0, 0.0, String::new(), Float::default())) {
+                    Some(InlineObject::Image { media, .. }) => Some(media),
+                    _ => None,
+                };
+            }
+        }
+        Some((source, preview))
+    }
+
+    pub(super) fn read_ink_content_part(&mut self, content: &El, rels: &Rels) -> Option<InlineObject> {
+        let part = super::part_of(rels, content.attr("r:id")?, INK_REL)?;
+        let pkg = self.pkg;
+        if self.content_types.get_or_insert_with(|| crate::package::ContentTypes::read(pkg)).of(&part) != Some("application/inkml+xml") {
+            return None;
+        }
+        let source = self.keep_embedded(content, rels, &[])?;
+        let graphic = Arc::new(Graphic { kind: GraphicKind::Ink, source: Some(source), ..Default::default() });
+        Some(InlineObject::Graphic { w: 0.0, h: 0.0, alt: String::new(), float: Float::default(), graphic })
+    }
+
+    fn read_drawing(&mut self, sc: &mut StoryCtx, d: &El, rels: &Rels) -> Option<InlineObject> {
+        let (c, w, h, alt, mut float, anchored) = drawing_frame(d)?;
         let gd = c.child("a:graphic").and_then(|g| g.child("a:graphicData"))?;
         float.locked = drawing_locked(c, gd);
         // Checked by URI before the blip search: a diagram's data can hold a blip further down.
         let uri = gd.attr("uri").unwrap_or("");
+        if uri == INK_URI {
+            let content = gd.child("w14:contentPart")?;
+            let InlineObject::Graphic { graphic, .. } = self.read_ink_content_part(content, rels)? else { return None };
+            let source = self.keep_embedded(c.child("a:graphic")?, rels, &[]).or_else(|| graphic.source.clone())?;
+            float.set_spin(xfrm_spin(content.child("w14:xfrm")));
+            if !anchored || float.rot == 0.0 {
+                float.effect = float.effect.map(|e| e.max(0.0));
+            }
+            // The renderer's missing-picture box marks ink without a usable preview. InkML stays
+            // opaque: no approximation of its strokes or conversion to freeforms.
+            let items = vec![GraphicItem::Image { rect: [0.0, 0.0, w, h], media: String::new() }];
+            let graphic = Arc::new(Graphic { kind: GraphicKind::Ink, items, w, h, source: Some(source), ..Default::default() });
+            return Some(InlineObject::Graphic { w, h, alt, float, graphic });
+        }
         let graphic_kind = if uri.ends_with("/chart") {
             Some(GraphicKind::Chart)
         } else if uri.ends_with("/diagram") {
@@ -1054,7 +1332,7 @@ impl Reader<'_> {
             // Kept so saving writes the chart or diagram back: the frame around it is written
             // from the object's (possibly moved or resized) size and position.
             let extra: Vec<String> = match kind {
-                GraphicKind::Chart => Vec::new(),
+                GraphicKind::Chart | GraphicKind::Ink => Vec::new(),
                 GraphicKind::Diagram => self.diagram_drawing_rel(gd, rels).into_iter().collect(),
             };
             let source = c.child("a:graphic").and_then(|g| self.keep_embedded(g, rels, &extra));
@@ -1109,6 +1387,7 @@ impl Reader<'_> {
         let part = match kind {
             GraphicKind::Chart => gd.child("c:chart").and_then(|c| c.attr("r:id")).and_then(|id| super::part_of(rels, id, rt::CHART)),
             GraphicKind::Diagram => self.diagram_part(gd, rels),
+            GraphicKind::Ink => None,
         };
         let Some(path) = part else { return Arc::new(Graphic { kind, items: Vec::new(), w, h, source, chart: None, smart_art: None }) };
         let key = (kind, path, w.to_bits(), h.to_bits());
@@ -1141,6 +1420,7 @@ impl Reader<'_> {
                 None => Vec::new(),
             },
             GraphicKind::Diagram => self.diagram_drawing(path, w, h),
+            GraphicKind::Ink => Vec::new(),
         }
     }
 
@@ -1227,16 +1507,32 @@ impl Reader<'_> {
             if out.len() >= doc4me_doc::para::MAX_GROUP_CHILDREN {
                 return;
             }
-            let e = match e.name.as_str() {
-                "mc:AlternateContent" => match children_of_choice(e).and_then(|c| c.els().next()) {
-                    Some(c) => c,
-                    None => continue,
-                },
-                _ => e,
+            // Native ink (`w14:contentPart`), alone or with a picture fallback: kept whole, in its
+            // place among the members. Ink that can't be kept gives way to its fallback.
+            let (e, ink) = match e.name.as_str() {
+                "w14:contentPart" => (e, self.ink_member(e, None, rels)),
+                "mc:AlternateContent" => {
+                    let choice = children_of_choice(e);
+                    match choice.filter(|c| c.name == "mc:Choice").and_then(|c| c.els().next()).filter(|c| c.name == "w14:contentPart") {
+                        Some(content) => match self.ink_member(content, Some(e), rels) {
+                            Some(ink) => (content, Some(ink)),
+                            None => match e.child("mc:Fallback").and_then(|f| f.els().next()) {
+                                Some(c) => (c, None),
+                                None => continue,
+                            },
+                        },
+                        None => match choice.and_then(|c| c.els().next()) {
+                            Some(c) => (c, None),
+                            None => continue,
+                        },
+                    }
+                }
+                _ => (e, None),
             };
             let sppr = match e.name.as_str() {
                 "wps:wsp" => e.child("wps:spPr"),
                 "pic:pic" => e.child("pic:spPr"),
+                "w14:contentPart" if ink.is_some() => Some(e),
                 // A group inside a canvas is a whole `wpg:wgp`.
                 "wpg:grpSp" | "wpg:wgp" => e.child("wpg:grpSpPr"),
                 _ => continue,
@@ -1258,9 +1554,20 @@ impl Reader<'_> {
             let max = crate::units::MAX_LEN_PT;
             let fit = |v: f32, lo: f32| doc4me_geom::finite(v).clamp(lo, max);
             let (w, h) = (fit(ew * sx, 0.0), fit(eh * sy, 0.0));
-            let (alt, meta) = nv_alt(if e.name == "pic:pic" { e.find("pic:cNvPr") } else { e.child("wps:cNvPr") });
+            let (alt, meta) = nv_alt(match e.name.as_str() {
+                "pic:pic" => e.find("pic:cNvPr"),
+                "w14:contentPart" => e.find("w14:cNvPr"),
+                _ => e.child("wps:cNvPr"),
+            });
             let float = Float { alt: meta, ..Float::default() };
-            let obj = if e.name == "pic:pic" {
+            let obj = if let Some((source, preview)) = ink {
+                let mut float = float;
+                float.set_spin(xfrm_spin(e.child("w14:xfrm")));
+                // As drawing-level ink: its fallback picture, else the missing-picture box.
+                let items = vec![GraphicItem::Image { rect: [0.0, 0.0, w, h], media: preview.unwrap_or_default() }];
+                let graphic = Arc::new(Graphic { kind: GraphicKind::Ink, items, w, h, source: Some(source), ..Default::default() });
+                Some(InlineObject::Graphic { w, h, alt: alt.clone(), float, graphic })
+            } else if e.name == "pic:pic" {
                 self.read_pic(e, rels, w, h, alt.clone(), float)
             } else {
                 let mut o = self.read_wsp(sc, e, rels, w, h, float);
@@ -1414,164 +1721,9 @@ impl Reader<'_> {
     fn read_textbox(&mut self, sc: &StoryCtx, content: &El, rels: &Rels) -> u32 {
         let mut inner = StoryCtx { story_depth: sc.story_depth + 1, ..Default::default() };
         let mut blocks = Blocks::new();
-        self.read_blocks(&mut inner, content, rels, &mut blocks, 0);
+        self.read_blocks(&mut inner, content, rels, &mut blocks, self.chunks.depth);
         self.flush_pending(&mut inner, &mut blocks);
         self.doc.add_part(PartKind::TextBox, blocks)
-    }
-
-    /// Legacy VML pictures, text boxes, lines, rectangles and ovals (best effort).
-    fn read_vml(&mut self, sc: &mut StoryCtx, pict: &El, rels: &Rels) -> Option<InlineObject> {
-        let shape = pict.els().find(|e| e.name.starts_with("v:") && e.local() != "shapetype")?;
-        // Our own watermark (Design › Watermark) goes back to the document's settings.
-        if self.hf_depth > 0
-            && let Some((wm, only)) = crate::write::watermark::read(shape)
-        {
-            self.watermark_header |= only;
-            self.doc.settings.watermark.get_or_insert(wm);
-            return None;
-        }
-        let style = shape.attr("style").unwrap_or("");
-        let len = |k: &str| vml_style(style, k).and_then(|v| measure(v, 1.0)).unwrap_or(0.0).clamp(0.0, crate::units::MAX_LEN_PT);
-        let (mut w, mut h) = (len("width"), len("height"));
-        let mut float = vml_float(shape, style);
-        if let Some(t) = shape.find("w:txbxContent")
-            && sc.story_depth < MAX_STORY_DEPTH
-        {
-            let story = Some(self.read_textbox(sc, t, rels));
-            let on = |name: &str| shape.attr(name).is_none_or(|v| !matches!(v, "f" | "false" | "0"));
-            let stroke = on("stroked").then(|| shape.attr("strokecolor").map_or(Some(Rgb::BLACK), vml_color)).flatten();
-            let stroke_width = shape.attr("strokeweight").and_then(|v| measure(v, 1.0)).unwrap_or(0.75).clamp(0.0, 100.0);
-            let fill = on("filled").then(|| shape.attr("fillcolor").map_or(Some(Rgb::WHITE), vml_color)).flatten();
-            return Some(InlineObject::Shape {
-                kind: ShapeKind::TextBox,
-                w,
-                h,
-                fill,
-                stroke,
-                stroke_width,
-                float,
-                story,
-                freeform: None,
-                effects: Default::default(),
-                extra: Default::default(),
-            });
-        }
-        // WordArt (`v:textpath`), as Word's watermarks ("DRAFT", "CONFIDENTIAL") are: a text box
-        // with the string on one centred line, behind or in front of the text as placed. Word
-        // stretches the string to fill the shape; the text takes the size that makes its letters
-        // about as wide as the shape (govuk-038, zenodo-060). The fill colour, lightened by its
-        // opacity, colours the letters.
-        if let Some(tp) = shape.child("v:textpath")
-            && let Some(string) = tp.attr("string").map(str::trim).filter(|s| !s.is_empty() && s.chars().count() <= 256)
-            && sc.story_depth < MAX_STORY_DEPTH
-            && w > 0.0
-            && h > 0.0
-        {
-            let family = tp
-                .attr("style")
-                .and_then(|st| vml_style(st, "font-family"))
-                .map(|f| f.trim().trim_matches(['"', '\'']).to_string())
-                .filter(|f| !f.is_empty());
-            let opacity =
-                shape.child("v:fill").and_then(|f| f.attr("opacity")).and_then(|o| o.trim().parse::<f32>().ok()).unwrap_or(1.0).clamp(0.0, 1.0);
-            let color = shape.attr("fillcolor").and_then(vml_color).map(|c| {
-                let mix = |v: u8| (f32::from(v) * opacity + 255.0 * (1.0 - opacity)).round().clamp(0.0, 255.0) as u8;
-                Rgb(mix(c.0), mix(c.1), mix(c.2))
-            });
-            // Average capital/letter advance of a sans-serif face, about 0.55 em.
-            let chars = string.chars().count().max(1) as f32;
-            let size = ((w / (chars * 0.55)).min(h)).clamp(1.0, 1584.0);
-            let props = doc4me_doc::CharProps {
-                font: family,
-                size: Some((size * 2.0).round() / 2.0),
-                color: color.map(doc4me_doc::props::TextColor::Rgb),
-                ..Default::default()
-            };
-            let mut para = Paragraph::with_text(string, props.clone());
-            para.mark = props;
-            para.props.align = Some(doc4me_doc::props::Align::Center);
-            para.props.space_before = Some(0.0);
-            para.props.space_after = Some(0.0);
-            let id = self.doc.add_part(PartKind::TextBox, vec![para_block(para)]);
-            if let Some(part) = self.doc.parts.get_mut(&id) {
-                part.body.insets = Some([0; 4]);
-                part.body.anchor = doc4me_doc::props::VAlign::Center;
-                part.body.no_wrap = true;
-            }
-            return Some(InlineObject::Shape {
-                kind: ShapeKind::TextBox,
-                w,
-                h,
-                fill: None,
-                stroke: None,
-                stroke_width: 0.0,
-                float,
-                story: Some(id),
-                freeform: None,
-                effects: Default::default(),
-                extra: Default::default(),
-            });
-        }
-        if let Some(img) = shape.find("v:imagedata") {
-            let Some(id) = img.attr("r:id").or_else(|| img.attr("r:pict")) else {
-                if img.attr("src").is_some() {
-                    self.missing_picture(rels, "v:imagedata", doc4me_doc::MissingPictureReason::LinkOnly);
-                }
-                return None;
-            };
-            let media = self.media_for(rels, id)?;
-            let alt = shape.attr("alt").or_else(|| img.attr("o:title")).unwrap_or("").to_string();
-            return Some(InlineObject::Image { media, w, h, alt, float, crop: [0.0; 4], ole: None, video: None });
-        }
-        let on = |name: &str| shape.attr(name).is_none_or(|v| !matches!(v, "f" | "false" | "0"));
-        let stroke = on("stroked").then(|| shape.attr("strokecolor").map_or(Some(Rgb::BLACK), vml_color)).flatten();
-        let stroke_width = shape.attr("strokeweight").and_then(|v| measure(v, 1.0)).unwrap_or(0.75).clamp(0.0, 100.0);
-        let fill = on("filled").then(|| shape.attr("fillcolor").map_or(Some(Rgb::WHITE), vml_color)).flatten();
-        let kind = match shape.local() {
-            "line" => ShapeKind::Line,
-            "rect" => ShapeKind::Rectangle,
-            "roundrect" => ShapeKind::RoundedRectangle,
-            "oval" => ShapeKind::Ellipse,
-            _ => return None,
-        };
-        let mut extra = ShapeExtra::default();
-        if kind == ShapeKind::Line {
-            // A line runs `from` → `to` (points, offsets from where its style places it).
-            let pt = |name: &str| -> (f32, f32) {
-                let v = shape.attr(name).unwrap_or("0,0");
-                let (x, y) = v.split_once(',').unwrap_or((v, "0"));
-                let m = |s: &str| measure(s, 1.0).map_or(0.0, doc4me_geom::finite).clamp(-crate::units::MAX_LEN_PT, crate::units::MAX_LEN_PT);
-                (m(x), m(y))
-            };
-            let ((x0, y0), (x1, y1)) = (pt("from"), pt("to"));
-            let max = crate::units::MAX_LEN_PT;
-            (w, h) = ((x1 - x0).abs().min(max), (y1 - y0).abs().min(max));
-            float.x = (float.x + x0.min(x1)).clamp(-max, max);
-            float.y = (float.y + y0.min(y1)).clamp(-max, max);
-            // Drawn top-left to bottom-right; flipped for the other directions.
-            float.flip_h ^= x1 < x0;
-            float.flip_v ^= y1 < y0;
-            // Arrowheads (`v:stroke` startarrow / endarrow): any but `none` is drawn.
-            let arrow = |name: &str| shape.child("v:stroke").and_then(|s| s.attr(name)).is_some_and(|v| v != "none");
-            extra.arrow_start = arrow("startarrow");
-            extra.arrow_end = arrow("endarrow");
-        }
-        if stroke.is_none() && (fill.is_none() || kind == ShapeKind::Line) {
-            return None;
-        }
-        Some(InlineObject::Shape {
-            kind,
-            w,
-            h,
-            fill: fill.filter(|_| kind != ShapeKind::Line),
-            stroke,
-            stroke_width,
-            float,
-            story: None,
-            freeform: None,
-            effects: Default::default(),
-            extra,
-        })
     }
 
     /// An OLE object (`w:object`, ECMA-376 §17.3.3.19): shown as its picture (VML, or a DrawingML
@@ -1677,8 +1829,8 @@ impl Reader<'_> {
     }
 }
 
-/// Gather `name` children (rows, cells), looking through `w:sdt`/`w:customXml` wrappers; each
-/// with the content controls that open before it and how many close after it. `pending` holds
+/// Gather `name` children (rows, cells), looking through `w:sdt`/`w:customXml` wrappers and the
+/// selected `mc:AlternateContent` branch; each with the content controls that open before it and how many close after it. `pending` holds
 /// controls opened but not yet given to an element.
 fn collect<'a>(e: &'a El, name: &str, out: &mut Vec<(&'a El, ControlWrap)>, pending: &mut Vec<ContentControl>, depth: usize) {
     if depth > 8 {
@@ -1705,6 +1857,10 @@ fn collect<'a>(e: &'a El, name: &str, out: &mut Vec<(&'a El, ControlWrap)>, pend
             }
         } else if k.name == "w:customXml" {
             collect(k, name, out, pending, depth + 1);
+        } else if k.name == "mc:AlternateContent"
+            && let Some(branch) = children_of_choice(k)
+        {
+            collect(branch, name, out, pending, depth + 1);
         }
     }
 }
@@ -1791,7 +1947,13 @@ fn rel_size(e: &El, tag: &str) -> Option<RelSize> {
 fn anchor_float(c: &El) -> Float {
     let mut f = Float { wrap: Wrap::Square, z_order: c.attr("relativeHeight").and_then(|v| v.trim().parse().ok()).unwrap_or(0), ..Float::default() };
     let behind = on_off_attr(c, "behindDoc");
-    for k in c.els() {
+    // Word wraps a position relative to the page's size (`wp14:pctPosVOffset`) in
+    // `mc:AlternateContent`; its Fallback gives the same position as an offset.
+    let kids = c.els().flat_map(|k| match k.name.as_str() {
+        "mc:AlternateContent" => k.child("mc:Fallback").map(|f| f.els().collect()).unwrap_or_default(),
+        _ => vec![k],
+    });
+    for k in kids {
         match k.name.as_str() {
             "wp:wrapSquare" => {
                 f.wrap = Wrap::Square;
@@ -1869,86 +2031,6 @@ fn wrap_polygon(e: &El) -> Option<doc4me_doc::wrap::WrapPolygon> {
     doc4me_doc::wrap::WrapPolygon::new(edited, pts)
 }
 
-/// The value of property `key` in a VML `style` attribute (CSS declarations; the last one wins).
-fn vml_style<'a>(style: &'a str, key: &str) -> Option<&'a str> {
-    style.rsplit(';').filter_map(|d| d.split_once(':')).find(|(k, _)| k.trim().eq_ignore_ascii_case(key)).map(|(_, v)| v.trim())
-}
-
-/// Placement of a VML shape (ECMA-376 Part 4, VML): `position:absolute` in its style makes it
-/// float, offset by `left`/`margin-left` and `top`/`margin-top` from the area named by
-/// `mso-position-horizontal-relative` / `mso-position-vertical-relative` (unless aligned with
-/// `mso-position-horizontal` / `mso-position-vertical`), wrapped as its `w10:wrap` says. Without
-/// wrapping (`none`, or no `w10:wrap`) it's in front of the text, or behind it at a negative
-/// `z-index`. Anything else stays inline.
-fn vml_float(shape: &El, style: &str) -> Float {
-    let get = |k: &str| vml_style(style, k);
-    if !get("position").is_some_and(|p| p.eq_ignore_ascii_case("absolute")) {
-        // Inline: only the turn (an OLE object turned in Doc4Me is saved so, #319).
-        let mut f = Float::default();
-        f.set_spin(vml_spin(style));
-        return f;
-    }
-    let off = |k: &str| get(k).and_then(|v| measure(v, 1.0)).unwrap_or(0.0);
-    let max = crate::units::MAX_LEN_PT;
-    let behind = get("z-index").and_then(int).is_some_and(|z| z < 0);
-    let wrap = match shape.child("w10:wrap").and_then(|w| w.attr("type")).unwrap_or("none") {
-        "square" => Wrap::Square,
-        "tight" => Wrap::Tight,
-        "through" => Wrap::Through,
-        "topAndBottom" => Wrap::TopAndBottom,
-        _ if behind => Wrap::BehindText,
-        _ => Wrap::InFrontOfText,
-    };
-    let h_rel = match get("mso-position-horizontal-relative").unwrap_or("text") {
-        "page" => Anchor::Page,
-        "margin" => Anchor::Margin,
-        "char" => Anchor::Character,
-        "left-margin-area" => Anchor::LeftMargin,
-        "right-margin-area" => Anchor::RightMargin,
-        "inner-margin-area" => Anchor::InsideMargin,
-        "outer-margin-area" => Anchor::OutsideMargin,
-        _ => Anchor::Column,
-    };
-    let v_rel = match get("mso-position-vertical-relative").unwrap_or("text") {
-        "page" => Anchor::Page,
-        "margin" => Anchor::Margin,
-        "line" => Anchor::Line,
-        "top-margin-area" => Anchor::TopMargin,
-        "bottom-margin-area" => Anchor::BottomMargin,
-        "inner-margin-area" => Anchor::InsideMargin,
-        "outer-margin-area" => Anchor::OutsideMargin,
-        _ => Anchor::Paragraph,
-    };
-    let dist = |k: &str| get(k).and_then(|v| measure(v, 1.0)).unwrap_or(0.0).clamp(0.0, 1584.0);
-    let mut f = Float {
-        wrap,
-        h_rel,
-        v_rel,
-        x: (off("left") + off("margin-left")).clamp(-max, max),
-        y: (off("top") + off("margin-top")).clamp(-max, max),
-        h_align: get("mso-position-horizontal").and_then(FloatAlign::from_ooxml),
-        v_align: get("mso-position-vertical").and_then(FloatAlign::from_ooxml),
-        dist: dist("mso-wrap-distance-left").max(dist("mso-wrap-distance-right")),
-        dist_top: dist("mso-wrap-distance-top"),
-        dist_bottom: dist("mso-wrap-distance-bottom"),
-        ..Float::default()
-    };
-    f.set_spin(vml_spin(style));
-    f
-}
-
-/// A VML shape's turn: `rotation` in degrees, or 65536ths of one with an `fd` suffix; `flip`: `x`
-/// and/or `y`.
-fn vml_spin(style: &str) -> doc4me_geom::Spin {
-    let get = |k: &str| vml_style(style, k);
-    let rot = get("rotation").and_then(|v| match v.strip_suffix("fd") {
-        Some(fd) => fd.trim().parse::<f32>().ok().map(|f| f / 65_536.0),
-        None => v.trim().parse::<f32>().ok(),
-    });
-    let flip = get("flip").unwrap_or("");
-    doc4me_geom::Spin::new(rot.unwrap_or(0.0), flip.contains('x'), flip.contains('y'))
-}
-
 /// What a graphic's items cost to keep and draw: one per item, plus one per path segment.
 fn graphic_work(items: &[GraphicItem]) -> usize {
     items.iter().map(|it| if let GraphicItem::Path { segs, .. } = it { segs.len() + 1 } else { 1 }).sum()
@@ -2022,14 +2104,16 @@ struct Xfrm {
 /// The rotation and flips of the `a:xfrm` in shape properties `sppr` (ECMA-376 §20.1.7.6:
 /// `rot` in 60000ths of a degree, clockwise; `flipH`, `flipV`). None when missing or junk.
 fn xfrm_spin(sppr: Option<&El>) -> doc4me_geom::Spin {
-    let Some(x) = sppr.and_then(|s| s.child("a:xfrm")) else { return doc4me_geom::Spin::default() };
+    let x = sppr.and_then(|s| if matches!(s.name.as_str(), "a:xfrm" | "w14:xfrm") { Some(s) } else { s.child("a:xfrm") });
+    let Some(x) = x else { return doc4me_geom::Spin::default() };
     let rot = x.attr("rot").and_then(int).map(|v| v.rem_euclid(21_600_000) as f32 / 60_000.0).unwrap_or(0.0);
     doc4me_geom::Spin::new(rot, on_off_attr(x, "flipH"), on_off_attr(x, "flipV"))
 }
 
 /// The `a:xfrm` in shape properties `sppr` (zeros when missing).
 fn group_xfrm(sppr: Option<&El>) -> Xfrm {
-    let x = sppr.and_then(|s| s.child("a:xfrm"));
+    // A content part (native ink) has its own `w14:xfrm`.
+    let x = sppr.and_then(|s| s.child("a:xfrm").or_else(|| s.child("w14:xfrm")));
     let pair = |name: &str, a: &str, b: &str, lim: f32| {
         let e = x.and_then(|x| x.child(name))?;
         let v = |n: &str| e.attr(n).and_then(|v| measure(v, 12_700.0)).map(|v| v.clamp(-lim, lim)).unwrap_or(0.0);

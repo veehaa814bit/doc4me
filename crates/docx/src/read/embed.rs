@@ -16,7 +16,7 @@ use super::Reader;
 use crate::package::{
     CUSTOM_XML_ROOTS, ContentTypes, MAX_EMBEDDED_PARTS, MAX_EMBEDDED_RELS, MAX_EMBEDDED_XML, OPAQUE_RELS, Rel, Rels, manifest_field_ok, rel_is, rt,
 };
-use crate::xml::{El, MAX_DEPTH, NAMESPACES, esc};
+use crate::xml::{El, MAX_DEPTH, NAMESPACES, esc, is_rel_attr};
 
 /// Most relationship ids one object's markup may use.
 const MAX_IDS: usize = 64;
@@ -66,6 +66,12 @@ impl Reader<'_> {
                     continue;
                 }
                 if !self.doc.sources.is_empty() && self.xml(&rel.target).ok().flatten().is_some_and(|r| r.local() == "Sources") {
+                    continue;
+                }
+                // Native ink shares the custom XML relationship type, but its part belongs to the
+                // drawing that refers to it: kept with it, or dropped with it (no orphan part).
+                let pkg = self.pkg;
+                if self.content_types.get_or_insert_with(|| ContentTypes::read(pkg)).of(&rel.target) == Some("application/inkml+xml") {
                     continue;
                 }
                 if self.keep_part_tree(&rel.target) {
@@ -180,7 +186,7 @@ fn rel_ids(e: &El, out: &mut Vec<String>, depth: usize) -> Option<()> {
         return Some(());
     }
     for (k, v) in &e.attrs {
-        if (k.starts_with("r:") || k == "o:relid") && !out.contains(v) {
+        if is_rel_attr(&e.name, k) && !out.contains(v) {
             if out.len() >= MAX_IDS {
                 return None;
             }

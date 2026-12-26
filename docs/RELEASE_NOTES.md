@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Word files that embed a web page, RTF, plain text or another Word document (as report generators write) open with that content in place.
+- Word ink, Office 2016 charts, signature lines, links on pictures, tracked equations and mail merge data sources are kept when you save a Word file.
+- Watermarks from Word keep their size, and their text fills its box on screen and in PDF.
+- Table styles show even bands, corner cells and per-region alignment. A style that sets no band size shows no bands, as in Word.
+- Removing personal information also cleans the building blocks and people list kept in a Word file.
 - OpenDocument files keep footnotes, comments, tracked changes, fields, equations and sections when you open and save them.
 - RTF files keep comments, notes, tracked changes, sections and right-to-left text. Thai text in older RTF files opens correctly.
 - Plain-text copies end with the document's footnotes and keep page and column breaks.

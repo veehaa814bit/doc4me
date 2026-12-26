@@ -16,7 +16,7 @@ use super::PartRels;
 use crate::package::{
     CUSTOM_XML_ROOTS, EMBEDDED_PARTS, EmbeddedManifest, MAX_EMBEDDED_PARTS, MAX_EMBEDDED_RELS, VBA_PROJECT_PART, VBA_RELATED, rel_is, relative, rt,
 };
-use crate::units::emu;
+use crate::units::{MAX_LEN_PT, emu, int};
 use crate::xml::{self, El, MAX_DEPTH};
 
 /// Most bytes written for copies of parts (objects pasted more than once).
@@ -45,6 +45,8 @@ pub(crate) struct EmbedWriter<'d> {
     markup_bytes: u64,
     /// Parts to write: (name, bytes, content type, relationships).
     pub parts: Vec<(String, Vec<u8>, String, PartRels)>,
+    /// Copy XML parts without the personal information (names, dates) the privacy settings remove.
+    scrub: Option<(bool, bool)>,
 }
 
 impl<'d> EmbedWriter<'d> {
@@ -90,6 +92,7 @@ impl<'d> EmbedWriter<'d> {
             copy_bytes: MAX_COPY_BYTES,
             markup_bytes: MAX_MARKUP_BYTES,
             parts: Vec::new(),
+            scrub: None,
         }
     }
 
@@ -192,7 +195,7 @@ impl<'d> EmbedWriter<'d> {
 
     /// Reattach unmodelled relationships from the package root or main document. Their targets
     /// and nested relationships are copied from the bounded embedded-parts manifest.
-    pub fn opaque_rels(&mut self, owner: &str, rels: &mut PartRels) {
+    pub fn opaque_rels(&mut self, owner: &str, rels: &mut PartRels, private: (bool, bool)) {
         let Some(roots) = self.passthrough.get(crate::package::OPAQUE_RELS).cloned() else { return };
         let mut memo = std::mem::take(&mut self.first);
         let mut written = Vec::new();
@@ -204,12 +207,40 @@ impl<'d> EmbedWriter<'d> {
             }
             if *external == "1" {
                 rels.add(kind, target, true);
-            } else if let Some(name) = self.copy_tree(target, &mut memo, &mut written) {
+                continue;
+            }
+            // Saved building blocks and the list of people follow the privacy settings, as the
+            // document's own text does.
+            let personal = matches!(kind.rsplit('/').next(), Some("glossaryDocument" | "people"));
+            self.scrub = Some(private).filter(|(names, dates)| personal && (*names || *dates));
+            if let Some((names, dates)) = self.scrub
+                && !self.can_scrub(target, names, dates)
+            {
+                log::warn!("docx: the part {target} can't be cleaned of personal information; it is left out");
+                self.scrub = None;
+                continue;
+            }
+            if let Some(name) = self.copy_tree(target, &mut memo, &mut written) {
                 let source_part = if owner == "P" { "" } else { STORY_PART };
                 rels.add(kind, &relative(source_part, &name), false);
             }
+            self.scrub = None;
         }
         self.first = memo;
+    }
+
+    /// Whether every XML part reached from `root` can be written without personal information.
+    fn can_scrub(&self, root: &str, names: bool, dates: bool) -> bool {
+        let mut seen: HashSet<&str> = HashSet::new();
+        let mut todo = vec![root];
+        while let Some(p) = todo.pop() {
+            let Some((name, info)) = self.manifest.parts.get_key_value(p).filter(|(n, _)| seen.insert(n)) else { continue };
+            todo.extend(info.rels.iter().filter(|r| !r.external).map(|r| r.target.as_str()));
+            if is_xml_part(&info.content_type, name) && self.passthrough.get(p).is_some_and(|b| scrub_private(b, names, dates).is_none()) {
+                return false;
+            }
+        }
+        true
     }
 
     /// What copying the parts reached from `roots` costs against the copy budget.
@@ -266,7 +297,12 @@ impl<'d> EmbedWriter<'d> {
             }
             let ct = if info.content_type.is_empty() { "application/octet-stream".to_string() } else { info.content_type };
             written.push(self.parts.len());
-            self.parts.push((new, bytes.to_vec(), ct, rels));
+            let bytes = match self.scrub {
+                // One that can't be cleaned was refused before ([`Self::can_scrub`]).
+                Some((names, dates)) if is_xml_part(&ct, &orig) => scrub_private(bytes, names, dates).unwrap_or_default(),
+                _ => bytes.to_vec(),
+            };
+            self.parts.push((new, bytes, ct, rels));
         }
         Some(name)
     }
@@ -278,6 +314,11 @@ impl super::Writer<'_> {
     /// the object's current size and position into its own markup (a chart or diagram's frame is
     /// written by the caller). `None` when it can't be written back (its parts are gone).
     pub(super) fn embedded_xml(&mut self, src: &Embedded, rels: &mut PartRels, resize: Option<(f32, f32, &Float, &str)>) -> Option<String> {
+        self.embedded_tree(src, rels, resize).map(|root| root.to_xml())
+    }
+
+    /// [`Self::embedded_xml`] as a tree, for a caller that has more to change in it.
+    pub(super) fn embedded_tree(&mut self, src: &Embedded, rels: &mut PartRels, resize: Option<(f32, f32, &Float, &str)>) -> Option<El> {
         let Some(left) = self.embeds.markup_bytes.checked_sub(src.xml.len() as u64) else {
             log::warn!("docx: too much embedded-object markup; the rest is left out");
             return None;
@@ -332,7 +373,7 @@ impl super::Writer<'_> {
         if let Some((w, h, float, alt)) = resize {
             self.resize_object(&mut root, w, h, float, alt, 0);
         }
-        Some(root.to_xml())
+        Some(root)
     }
 
     /// The `a:graphic` of a SmartArt graphic written from its model, laid out `w` × `h` points:
@@ -462,6 +503,83 @@ impl super::Writer<'_> {
             }
         }
     }
+
+    /// Ink's own transform need not fill its outer drawing frame. Scale its original offsets
+    /// and extents proportionally; an unrelated edit must not stretch the preserved strokes.
+    pub(super) fn ink_transform(e: &mut El, from: (f32, f32), to: (f32, f32), float: &Float, depth: usize) {
+        if depth > MAX_DEPTH {
+            return;
+        }
+        if e.name == "w14:xfrm" {
+            e.attrs.retain(|(k, _)| !matches!(k.as_str(), "rot" | "flipH" | "flipV"));
+            for (k, v) in super::story::spin_attrs(float.spin()) {
+                e.attrs.push((k.to_string(), v));
+            }
+            let scale = |old: f32, new: f32| if old.is_finite() && old > 0.0 && new.is_finite() { (new.max(0.0) / old) as f64 } else { 1.0 };
+            let (sx, sy) = (scale(from.0, to.0), scale(from.1, to.1));
+            let max = MAX_LEN_PT as f64 * 12_700.0;
+            for c in e.kids.iter_mut().filter_map(|k| match k {
+                xml::Node::El(c) => Some(c),
+                _ => None,
+            }) {
+                if !matches!(c.name.as_str(), "a:off" | "a:ext") {
+                    continue;
+                }
+                for (key, value) in &mut c.attrs {
+                    let factor = match key.as_str() {
+                        "x" | "cx" => sx,
+                        "y" | "cy" => sy,
+                        _ => continue,
+                    };
+                    if factor != 1.0
+                        && let Some(n) = int(value)
+                    {
+                        let min = if c.name == "a:ext" { 0.0 } else { -max };
+                        *value = ((n as f64 * factor).clamp(min, max).round() as i64).to_string();
+                    }
+                }
+            }
+            return;
+        }
+        for c in e.kids.iter_mut().filter_map(|k| match k {
+            xml::Node::El(c) => Some(c),
+            _ => None,
+        }) {
+            Self::ink_transform(c, from, to, float, depth + 1);
+        }
+    }
+
+    /// Put a group or canvas member kept from a file (native ink and its picture fallback) at
+    /// `frame` ([x, y, w, h] in points, in the group's space, as the group is written): its
+    /// `w14:xfrm` and the fallback's `a:xfrm` get that offset and extent and the member's turn.
+    /// It rewrites every `w14:xfrm` and `a:xfrm` under `e` and doesn't descend into them: right
+    /// for the forms Word writes (the content part's own transform and one `pic:pic` fallback's
+    /// `pic:spPr/a:xfrm`); a fallback holding several transforms (a group) would get one frame.
+    pub(super) fn place_member(e: &mut El, frame: [f32; 4], float: &Float, depth: usize) {
+        if depth > MAX_DEPTH {
+            return;
+        }
+        if matches!(e.name.as_str(), "w14:xfrm" | "a:xfrm") {
+            e.attrs.retain(|(k, _)| !matches!(k.as_str(), "rot" | "flipH" | "flipV"));
+            for (k, v) in super::story::spin_attrs(float.spin()) {
+                e.attrs.push((k.to_string(), v));
+            }
+            let [x, y, w, h] = frame.map(|v| v.clamp(-MAX_LEN_PT, MAX_LEN_PT));
+            e.kids.retain(|k| !matches!(k, xml::Node::El(c) if matches!(c.name.as_str(), "a:off" | "a:ext")));
+            let el = |name: &str, attrs: [(&str, String); 2]| {
+                xml::Node::El(El { name: name.to_string(), attrs: attrs.map(|(k, v)| (k.to_string(), v)).to_vec(), kids: Vec::new() })
+            };
+            e.kids.insert(0, el("a:ext", [("cx", emu(w.max(0.0))), ("cy", emu(h.max(0.0)))]));
+            e.kids.insert(0, el("a:off", [("x", emu(x)), ("y", emu(y))]));
+            return;
+        }
+        for c in e.kids.iter_mut().filter_map(|k| match k {
+            xml::Node::El(c) => Some(c),
+            _ => None,
+        }) {
+            Self::place_member(c, frame, float, depth + 1);
+        }
+    }
 }
 
 /// Set an extent's `cx` and `cy` (those it has) to `w` × `h` points.
@@ -484,17 +602,12 @@ fn set_attr(e: &mut El, k: &str, v: &str) {
     }
 }
 
-/// Is attribute `k` a relationship id (see `read::embed::rel_ids`)?
-fn is_rel_attr(k: &str) -> bool {
-    k.starts_with("r:") || k == "o:relid"
-}
-
 fn rel_attr_values(e: &El, out: &mut Vec<String>, depth: usize) {
     if depth > MAX_DEPTH {
         return;
     }
     for (k, v) in &e.attrs {
-        if is_rel_attr(k) && !out.contains(v) {
+        if xml::is_rel_attr(&e.name, k) && !out.contains(v) {
             out.push(v.clone());
         }
     }
@@ -507,8 +620,9 @@ fn set_rel_ids(e: &mut El, ids: &HashMap<String, String>, depth: usize) {
     if depth > MAX_DEPTH {
         return;
     }
+    let name = e.name.clone();
     for (k, v) in e.attrs.iter_mut() {
-        if is_rel_attr(k)
+        if xml::is_rel_attr(&name, k)
             && let Some(n) = ids.get(v.as_str())
         {
             *v = n.clone();
@@ -604,6 +718,102 @@ fn valid_part_name(name: &str) -> String {
         out.push(seg);
     }
     if out.is_empty() { "word/embeddings/part.xml".to_string() } else { out.join("/") }
+}
+
+fn is_xml_part(content_type: &str, name: &str) -> bool {
+    content_type.ends_with("xml") || name.to_ascii_lowercase().ends_with(".xml")
+}
+
+/// `bytes` (kept XML) without the personal information and dates the privacy settings remove, as
+/// the writer leaves them out of the parts it writes: annotation authors become "Author" and
+/// comment initials "A" (`names`); annotation dates and UTC dates go (`dates`); and with `names`,
+/// a people part's authors become "Author" and their presence information goes. Attributes are
+/// matched by namespace, so any prefix is caught. `None` when the markup can't be rewritten
+/// (malformed, or not UTF-8).
+fn scrub_private(bytes: &[u8], names: bool, dates: bool) -> Option<Vec<u8>> {
+    use std::borrow::Cow;
+
+    use quick_xml::events::Event;
+    use quick_xml::events::attributes::Attribute;
+    use quick_xml::name::{QName, ResolveResult};
+    use quick_xml::reader::NsReader;
+    use quick_xml::writer::Writer;
+
+    const WML: &[u8] = b"http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    const WML_STRICT: &[u8] = b"http://purl.oclc.org/ooxml/wordprocessingml/main";
+    const W15: &[u8] = b"http://schemas.microsoft.com/office/word/2012/wordml";
+    // UTF-16 (or other wide encodings) would pass through unread.
+    if bytes.contains(&0) || bytes.starts_with(&[0xFF, 0xFE]) || bytes.starts_with(&[0xFE, 0xFF]) {
+        return None;
+    }
+    let ns_is = |r: &ResolveResult, ns: &[u8]| matches!(r, ResolveResult::Bound(n) if n.as_ref() == ns);
+    let wml = |r: &ResolveResult| ns_is(r, WML) || ns_is(r, WML_STRICT);
+    let mut r = NsReader::from_reader(bytes);
+    r.config_mut().check_end_names = false;
+    let mut out = Writer::new(Vec::with_capacity(bytes.len()));
+    let mut buf = Vec::new();
+    let mut skip = Vec::new();
+    loop {
+        buf.clear();
+        let (res, ev) = r.read_resolved_event_into(&mut buf).ok()?;
+        let (in_wml, in_w15) = (wml(&res), ns_is(&res, W15));
+        let ev = match ev {
+            Event::Eof => break,
+            Event::Start(ref e) | Event::Empty(ref e) if names && in_w15 && e.local_name().as_ref() == b"presenceInfo" => {
+                if matches!(ev, Event::Start(_)) {
+                    let end = e.name().as_ref().to_vec();
+                    r.read_to_end_into(QName(&end), &mut skip).ok()?;
+                    skip.clear();
+                }
+                continue;
+            }
+            Event::Start(ref e) | Event::Empty(ref e) => {
+                let mut el = e.to_owned();
+                el.clear_attributes();
+                for a in e.attributes().with_checks(false) {
+                    let a = a.ok()?;
+                    let (ares, local) = r.resolver_mut().resolve_attribute(a.key);
+                    // An unprefixed attribute of a WordprocessingML element is read as its own.
+                    let wml_attr = wml(&ares) || (matches!(ares, ResolveResult::Unbound) && in_wml);
+                    let value: Option<&[u8]> = match local.as_ref() {
+                        b"author" if names && (wml_attr || ns_is(&ares, W15)) => Some(b"Author"),
+                        b"initials" if names && wml_attr => Some(b"A"),
+                        b"date" if dates && wml_attr => None,
+                        b"dateUtc" if dates => None,
+                        _ => {
+                            // `push_attribute` writes the value as given, inside `"`. In well-formed
+                            // markup the raw value holds no `<` and every `&` starts a valid
+                            // reference, so only a `"` from a single-quoted value needs escaping;
+                            // references such as `&#10;` stay as written (#3872).
+                            let raw = a.value.as_ref();
+                            let value = if raw.contains(&b'"') {
+                                let mut v = Vec::with_capacity(raw.len() + 8);
+                                for &c in raw {
+                                    if c == b'"' {
+                                        v.extend_from_slice(b"&quot;");
+                                    } else {
+                                        v.push(c);
+                                    }
+                                }
+                                Cow::Owned(v)
+                            } else {
+                                Cow::Borrowed(raw)
+                            };
+                            el.push_attribute(Attribute { key: a.key, value });
+                            continue;
+                        }
+                    };
+                    if let Some(v) = value {
+                        el.push_attribute(Attribute { key: a.key, value: Cow::Borrowed(v) });
+                    }
+                }
+                if matches!(ev, Event::Start(_)) { Event::Start(el) } else { Event::Empty(el) }
+            }
+            ev => ev,
+        };
+        out.write_event(ev).ok()?;
+    }
+    Some(out.into_inner())
 }
 
 #[cfg(test)]

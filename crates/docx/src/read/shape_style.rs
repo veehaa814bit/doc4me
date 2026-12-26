@@ -44,6 +44,101 @@ pub(crate) fn preset_kind(prst: &str) -> ShapeKind {
     }
 }
 
+/// The shape kind drawn for a legacy VML preset shape type `spt` (`o:spt`, the MSOSPT numbers of
+/// [MS-ODRAW] §2.4.24): that of the DrawingML preset of the same shape, through [`preset_kind`],
+/// so a preset Doc4Me has no shape for is drawn as the nearest one; None for shapes with no
+/// preset geometry (freeforms, WordArt text, picture frames) and numbers MSOSPT doesn't define.
+pub(crate) fn vml_preset_kind(spt: u32) -> Option<ShapeKind> {
+    let prst = match spt {
+        // A text box's shapetype: a text box even without text, as DrawingML's `txBox`.
+        202 => return Some(ShapeKind::TextBox),
+        // Not primitive (freeform), WordArt text shapes, picture frame, host control.
+        0 | 24..=31 | 75 | 136..=175 | 201 => return None,
+        // Line and straight connector: corner to corner of the shape's box.
+        20 | 32 => "line",
+        2 => "roundRect",
+        3 => "ellipse",
+        4 => "diamond",
+        5 => "triangle",
+        6 => "rtTriangle",
+        12 => "star5",
+        13 => "rightArrow",
+        21 => "plaque",
+        23 => "donut",
+        33 => "bentConnector2",
+        34 => "bentConnector3",
+        35 => "bentConnector4",
+        36 => "bentConnector5",
+        37 => "curvedConnector2",
+        38 => "curvedConnector3",
+        39 => "curvedConnector4",
+        40 => "curvedConnector5",
+        58 => "star8",
+        59 => "star16",
+        60 => "star32",
+        62 => "wedgeRoundRectCallout",
+        63 => "wedgeEllipseCallout",
+        66 => "leftArrow",
+        67 => "downArrow",
+        68 => "upArrow",
+        69 => "leftRightArrow",
+        70 => "upDownArrow",
+        74 => "heart",
+        92 => "star24",
+        93 => "stripedRightArrow",
+        94 => "notchedRightArrow",
+        106 => "cloudCallout",
+        110 => "flowChartDecision",
+        116 => "flowChartTerminator",
+        120 => "flowChartConnector",
+        127 => "flowChartExtract",
+        128 => "flowChartMerge",
+        130 => "flowChartOnlineStorage",
+        176 => "flowChartAlternateProcess",
+        187 => "star4",
+        // Every other preset is drawn as its box, as `preset_kind` does.
+        1..=201 => "rect",
+        _ => return None,
+    };
+    Some(preset_kind(prst))
+}
+
+/// A VML fraction (`opacity`, `focus`, a `colors` position): `0.5`, `50%`, or 65536ths
+/// (`32768f`). Not clamped: a focus runs from -1 to 1.
+pub(crate) fn vml_fraction(v: &str) -> Option<f32> {
+    let v = v.trim();
+    let n = if let Some(f) = v.strip_suffix('f') {
+        f.trim().parse::<f32>().ok()? / 65_536.0
+    } else if let Some(p) = v.strip_suffix('%') {
+        p.trim().parse::<f32>().ok()? / 100.0
+    } else {
+        v.parse::<f32>().ok()?
+    };
+    n.is_finite().then_some(n)
+}
+
+/// The fill colour of a VML shape: its `v:fill` (`color`, `on`), else the shape's own `fillcolor` and
+/// `filled`, else its shapetype's; white when none names one. `None` when it isn't filled, or its
+/// fill is wholly transparent.
+pub(crate) fn vml_fill(shape: &El, shapetype: Option<&El>) -> Option<Rgb> {
+    let own = |n: &str| shape.attr(n).or_else(|| shapetype.and_then(|t| t.attr(n)));
+    let f = shape.child("v:fill").or_else(|| shapetype.and_then(|t| t.child("v:fill")));
+    let attr = |n: &str| f.and_then(|f| f.attr(n));
+    if own("filled").is_some_and(vml_off) || attr("on").is_some_and(vml_off) {
+        return None;
+    }
+    if attr("opacity").and_then(vml_fraction).is_some_and(|o| o <= 0.0) {
+        return None;
+    }
+    attr("color").or(own("fillcolor")).map_or(Some(Rgb::WHITE), vml_color)
+}
+
+/// Whether a VML switch (`filled`, `stroked`, `on`) is off: `f`, `false` or `0`, in any case.
+pub(crate) fn vml_off(v: &str) -> bool {
+    let v = v.trim();
+    v.eq_ignore_ascii_case("f") || v.eq_ignore_ascii_case("false") || v == "0"
+}
+
 /// A shape's fill and outline.
 #[derive(Debug, Default, PartialEq)]
 pub(crate) struct ShapePaint {
@@ -87,15 +182,35 @@ pub(crate) fn shape_paint(sppr: Option<&El>, style: Option<&El>, theme: &[Rgb]) 
 /// A VML colour (`strokecolor`, `fillcolor`): `#rrggbb` or `#rgb` (Word follows it with the
 /// theme slot, as in `#4472c4 [3204]`), or a colour name.
 pub(crate) fn vml_color(v: &str) -> Option<Rgb> {
-    let v = v.split_whitespace().next()?;
-    if let Some(hex) = v.strip_prefix('#') {
-        if hex.len() == 3 && hex.is_ascii() {
-            let long: String = hex.chars().flat_map(|c| [c, c]).collect();
-            return Rgb::parse(&long);
+    let s = v.trim();
+    if let Some(inner) = s.strip_prefix("rgb(").or_else(|| s.strip_prefix("rgba(")) {
+        let nums: Vec<u8> = inner
+            .trim_end_matches(')')
+            .split(',')
+            .take(3)
+            .filter_map(|x| {
+                let x = x.trim();
+                if let Some(p) = x.strip_suffix('%') {
+                    p.trim().parse::<f32>().ok().map(|f| (f.clamp(0.0, 100.0) * 2.55).round() as u8)
+                } else {
+                    x.parse::<f32>().ok().map(|f| f.clamp(0.0, 255.0).round() as u8)
+                }
+            })
+            .collect();
+        if let [r, g, b] = nums[..] {
+            return Some(Rgb(r, g, b));
         }
+    }
+    let tok = s.split_whitespace().next()?;
+    let hex = tok.strip_prefix('#').unwrap_or(tok);
+    if hex.len() == 3 && hex.chars().all(|c| c.is_ascii_hexdigit()) {
+        let long: String = hex.chars().flat_map(|c| [c, c]).collect();
+        return Rgb::parse(&long);
+    }
+    if hex.len() == 6 && hex.chars().all(|c| c.is_ascii_hexdigit()) {
         return Rgb::parse(hex);
     }
-    super::drawing_color::preset_color(v)
+    super::drawing_color::preset_color(tok)
 }
 
 #[cfg(test)]

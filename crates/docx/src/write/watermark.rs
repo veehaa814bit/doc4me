@@ -17,6 +17,10 @@ const ID: &str = "PowerPlusWaterMarkObjectDoc4Me";
 /// Follows [`ID`] in a header written only to hold the watermark; it is dropped when read.
 const ONLY: &str = "Only";
 
+/// Follows [`ID`] and [`ONLY`] when the box is the one a file gave the text, not the one the page
+/// gives: it is read back, so a watermark opened from another program keeps its size.
+const SIZED: &str = "Sized";
+
 const MAX_CHARS: usize = 200;
 
 /// The watermark's text as written, `None` when there is nothing to write.
@@ -71,15 +75,10 @@ pub(super) fn with_headers(doc: &Document) -> Option<(Document, u32)> {
 }
 
 /// A `w:r` holding the watermark shape (and its shape type) for the first paragraph of header part
-/// number `n`. About as large as the renderers draw it: half the page width across, or half the
-/// page diagonal when diagonal; the height follows the text's length.
+/// number `n`, as large as the renderers draw it ([`Watermark::frame`]).
 pub(super) fn run(wm: &Watermark, n: usize, only: bool, page: &SectionProps) -> Option<String> {
     let text = text(wm)?;
-    let side = |v: f32| if v.is_finite() { v.clamp(72.0, 4000.0) } else { 612.0 };
-    let (pw, ph) = (side(page.page_w), side(page.page_h));
-    let across = if wm.diagonal { (pw * pw + ph * ph).sqrt() } else { pw };
-    let height = (across * 0.5 / text_ems(&text)).clamp(12.0, 200.0);
-    let width = (height * text_ems(&text)).clamp(12.0, 4000.0);
+    let [width, height] = wm.frame(page.page_w, page.page_h);
     let rotation = if wm.diagonal { "rotation:315;" } else { "" };
     let style = format!(
         "position:absolute;margin-left:0;margin-top:0;width:{width:.1}pt;height:{height:.1}pt;{rotation}z-index:-251654144;\
@@ -91,13 +90,14 @@ pub(super) fn run(wm: &Watermark, n: usize, only: bool, page: &SectionProps) -> 
             r#"<w:r><w:rPr><w:noProof/></w:rPr><w:pict>"#,
             r#"<v:shapetype id="{st}" coordsize="21600,21600" o:spt="136" path="{path}">"#,
             r#"<v:path textpathok="t"/><v:textpath on="t" fitshape="t"/></v:shapetype>"#,
-            r##"<v:shape id="{id}{only}{n}" type="#{st}" style="{style}" o:allowincell="f" fillcolor="#{color}" stroked="f">"##,
+            r##"<v:shape id="{id}{only}{sized}{n}" type="#{st}" style="{style}" o:allowincell="f" fillcolor="#{color}" stroked="f">"##,
             r#"{fill}<v:textpath style="{tstyle}" string="{text}"/></v:shape></w:pict></w:r>"#
         ),
         st = SHAPETYPE_ID,
         path = SHAPETYPE_PATH,
         id = ID,
         only = if only { ONLY } else { "" },
+        sized = if wm.size.is_some() { SIZED } else { "" },
         n = n,
         style = esc(&style),
         color = wm.color.hex(),
@@ -120,8 +120,10 @@ pub(crate) fn read(shape: &El) -> Option<(Watermark, bool)> {
     let font = tp.attr("style").and_then(css_font).filter(|f| !f.trim().is_empty() && f.chars().count() <= 255).unwrap_or(default.font);
     let color = shape.attr("fillcolor").and_then(doc4me_doc::Rgb::parse).unwrap_or(default.color);
     let diagonal = shape.attr("style").is_some_and(|s| s.contains("rotation:"));
-    let wm = Watermark { text, font, color, diagonal, semitransparent: shape.child("v:fill").is_some() };
-    Some((wm, rest.starts_with(ONLY)))
+    let (only, rest) = rest.strip_prefix(ONLY).map_or((false, rest), |r| (true, r));
+    let size = rest.starts_with(SIZED).then(|| crate::read::vml_box(shape.attr("style").unwrap_or(""))).flatten();
+    let wm = Watermark { text, font, color, diagonal, semitransparent: shape.child("v:fill").is_some(), size };
+    Some((wm, only))
 }
 
 /// `name` for a quoted CSS string: quotes and backslashes as hex escapes, control characters dropped.
@@ -142,16 +144,4 @@ fn css_font(style: &str) -> Option<String> {
     let rest = style.split_once("font-family:\"")?.1;
     let quoted = rest.split_once('"')?.0;
     Some(quoted.replace("\\22 ", "\"").replace("\\5c ", "\\"))
-}
-
-/// About how many ems wide `text` is, without font metrics. Thai vowel and tone marks above and
-/// below take no width; Thai letters are narrower than Latin capitals.
-fn text_ems(text: &str) -> f32 {
-    let em = |c: char| match c {
-        '\u{0E31}' | '\u{0E34}'..='\u{0E3A}' | '\u{0E47}'..='\u{0E4E}' => 0.0,
-        '\u{0E00}'..='\u{0E7F}' => 0.5,
-        ' ' => 0.3,
-        _ => 0.6,
-    };
-    text.chars().map(em).sum::<f32>().max(0.5)
 }

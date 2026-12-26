@@ -13,12 +13,11 @@
 //! What the 2003 format cannot carry is dropped or degraded, never an error: drawings other than
 //! pictures (shapes, text boxes, groups, charts, SmartArt, ink), picture crop, rotation and
 //! floating position (pictures become inline), content controls (their content stays), math,
-//! revisions of formatting, theme colours and fonts, custom XML, macros, embedded objects and
-//! `docDefaults` other than fonts (folded into the Normal style). Elements outside the 2003
+//! theme colours and fonts, custom XML, macros, embedded objects and `docDefaults` other than fonts (folded into the Normal style). Elements outside the 2003
 //! vocabulary are not written, so Word has nothing to reject. Bounded: nesting is capped by the
 //! parser's depth limit, pictures and stories are capped in number.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use base64::Engine as _;
 use doc4me_doc::Document;
@@ -38,6 +37,8 @@ const W10_NS: &str = "urn:schemas-microsoft-com:office:word";
 const MAX_MEDIA: usize = 4096;
 /// Most header, footer, footnote, endnote and comment stories written.
 const MAX_STORIES: usize = 50_000;
+/// Most bytes of header and footer parts inlined, all sections together.
+const MAX_INLINED_BYTES: usize = 64 << 20;
 /// A picture's longest side, points (a corrupt extent must not give a huge frame).
 const MAX_PICT_PT: f64 = 31_680.0;
 
@@ -63,6 +64,9 @@ pub fn write(doc: &Document) -> Result<Vec<u8>, DocxError> {
         }
         None => Vec::new(),
     };
+    if c.over_budget {
+        return Err(DocxError::Limit(format!("headers and footers inlined past {MAX_INLINED_BYTES} bytes")));
+    }
 
     let mut kids: Vec<Node> = vec![Node::El(core_props(doc))];
     if let Some(f) = c.default_fonts() {
@@ -153,6 +157,14 @@ struct Conv<'a> {
     next_shape: i64,
     stories: usize,
     in_note: bool,
+    /// Notes and comments already inlined: (kind, id). A repeated reference does not copy the body again.
+    inlined_notes: HashSet<(char, String)>,
+    /// The header or footer in effect per (footer, type), as the previous sections left it.
+    hf_in_effect: HashMap<(bool, &'static str), String>,
+    /// Bytes of header and footer parts inlined so far.
+    inlined_bytes: usize,
+    /// A header or footer did not fit in `MAX_INLINED_BYTES`; the export fails.
+    over_budget: bool,
 }
 
 impl<'a> Conv<'a> {
@@ -197,6 +209,10 @@ impl<'a> Conv<'a> {
             next_shape: 1025,
             stories: 0,
             in_note: false,
+            inlined_notes: HashSet::new(),
+            hf_in_effect: HashMap::new(),
+            inlined_bytes: 0,
+            over_budget: false,
         }
     }
 
@@ -244,6 +260,9 @@ impl<'a> Conv<'a> {
                     return Vec::new();
                 }
                 return self.revision(e, rels, parent, depth);
+            }
+            "w:rPrChange" | "w:pPrChange" | "w:tblPrChange" | "w:trPrChange" | "w:tcPrChange" | "w:sectPrChange" => {
+                return self.tracked_annotation(e, "Word.Formatting", rels, name, depth);
             }
             "w:hyperlink" => return vec![Node::El(self.hyperlink(e, rels, depth))],
             "w:numPr" if parent == "w:pPr" => return vec![Node::El(list_pr(e))],
@@ -368,13 +387,22 @@ impl<'a> Conv<'a> {
             return Vec::new();
         }
         let Some(note) = (if foot { self.footnotes.get(id) } else { self.endnotes.get(id) }).cloned() else { return Vec::new() };
+        let name = if foot { "w:footnote" } else { "w:endnote" };
+        let mut inline = plain(name, Vec::new());
+        // The following text is the custom mark. Suppress the automatic number beside it.
+        if e.attr("w:customMarkFollows").is_some_and(|v| !crate::units::is_off_val(v)) {
+            inline.attrs.push(("w:suppressRef".into(), "on".into()));
+        }
+        // The body goes at the first reference only; a repeated one keeps its mark, empty.
+        if !self.inlined_notes.insert((if foot { 'f' } else { 'e' }, id.to_string())) {
+            return vec![Node::El(inline)];
+        }
         self.stories += 1;
         let rels = if foot { self.foot_rels.clone() } else { self.end_rels.clone() };
         self.in_note = true;
-        let name = if foot { "w:footnote" } else { "w:endnote" };
-        let kids = self.kids(&note, &rels, name, depth);
+        inline.kids = self.kids(&note, &rels, name, depth);
         self.in_note = false;
-        vec![Node::El(plain(name, kids))]
+        vec![Node::El(inline)]
     }
 
     fn annotation(&self, kind: &str, id: i64, mut extra: Vec<(String, String)>, content: Option<Vec<Node>>) -> El {
@@ -390,6 +418,10 @@ impl<'a> Conv<'a> {
             return Vec::new();
         }
         let Some(c) = self.comments.get(id).cloned() else { return Vec::new() };
+        // A comment is written once, at its first reference.
+        if !self.inlined_notes.insert(('c', id.to_string())) {
+            return Vec::new();
+        }
         self.stories += 1;
         let rels = self.comment_rels.clone();
         let n = self.ann_id('c', id);
@@ -425,6 +457,10 @@ impl<'a> Conv<'a> {
     /// Tracked insertions and deletions (moves become a deletion and an insertion).
     fn revision(&mut self, e: &El, rels: &Rels, parent: &str, depth: usize) -> Vec<Node> {
         let ty = if matches!(e.name.as_str(), "w:ins" | "w:moveTo") { "Word.Insertion" } else { "Word.Deletion" };
+        self.tracked_annotation(e, ty, rels, parent, depth)
+    }
+
+    fn tracked_annotation(&mut self, e: &El, ty: &str, rels: &Rels, parent: &str, depth: usize) -> Vec<Node> {
         let n = self.ann_id('r', e.attr("w:id").unwrap_or(""));
         let mut extra = Vec::new();
         if let Some(v) = e.attr("w:author") {
@@ -448,14 +484,27 @@ impl<'a> Conv<'a> {
                     continue;
                 }
                 let Some(path) = k.attr("r:id").and_then(|id| rels.by_id(id)).filter(|r| !r.external).map(|r| r.target.clone()) else { continue };
-                let Some(root) = self.pkg.xml(&path).ok().flatten() else { continue };
-                self.stories += 1;
-                let story_rels = self.pkg.rels(&path);
                 let ty = match k.attr("w:type") {
                     Some("even") => "even",
                     Some("first") => "first",
                     _ => "odd",
                 };
+                // A section without the story inherits the previous section's, as in OOXML: write
+                // it only where it changes.
+                if self.hf_in_effect.get(&(footer, ty)) == Some(&path) {
+                    continue;
+                }
+                let size = self.pkg.get(&path).map_or(0, |b| b.len());
+                if self.inlined_bytes.saturating_add(size) > MAX_INLINED_BYTES {
+                    // Skipping would leave later sections inheriting the wrong story: fail instead.
+                    self.over_budget = true;
+                    continue;
+                }
+                let Some(root) = self.pkg.xml(&path).ok().flatten() else { continue };
+                self.stories += 1;
+                self.inlined_bytes = self.inlined_bytes.saturating_add(size);
+                self.hf_in_effect.insert((footer, ty), path.clone());
+                let story_rels = self.pkg.rels(&path);
                 let name = if footer { "w:ftr" } else { "w:hdr" };
                 let was = std::mem::replace(&mut self.in_note, true);
                 let kids = self.kids(&root, &story_rels, name, depth + 1);
@@ -463,6 +512,8 @@ impl<'a> Conv<'a> {
                 let mut story = plain(name, kids);
                 story.attrs.push(("w:type".into(), ty.into()));
                 stories.push(Node::El(story));
+            } else if let Some(section_type) = crate::wordml2003::section_type(k, true) {
+                rest.push(Node::El(section_type));
             } else {
                 rest.extend(self.node(k, rels, "w:sectPr", depth + 1));
             }

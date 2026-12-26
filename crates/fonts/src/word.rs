@@ -552,6 +552,21 @@ pub fn is_known_face(family: &str) -> bool {
     db.has_family(family) || open_substitute(family).is_some_and(|open| db.has_family(open))
 }
 
+/// Whether `family` is a font neither installed nor known by name: only the list any unknown font
+/// gets is left for it. A fallback list (`;`) is never one.
+pub fn is_unknown(family: &str) -> bool {
+    let f = family.trim();
+    let db = FontDb::global();
+    !f.is_empty()
+        && !f.contains(';')
+        && !db.has_family(f)
+        && !db.has_family(charset_base_family(f))
+        && open_substitute(f).is_none()
+        && face_name(f).is_none()
+        && requested_line(f).is_none()
+        && substitutes(f) == substitutes("\u{1}")
+}
+
 fn choose_family(db: &FontDb, family: &str) -> (String, bool) {
     if let Some(open) = open_substitute(family).filter(|name| db.has_family(name)) {
         (open.to_string(), !open.eq_ignore_ascii_case(family))
