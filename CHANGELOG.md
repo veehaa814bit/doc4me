@@ -9,6 +9,7 @@ Previous records remain in [`CHANGELOG.new.md`](CHANGELOG.new.md) and
 
 #### เพิ่ม
 
+- **เผยแพร่ Windows x86, x64 และ Linux พร้อมกัน:** เพิ่ม workflow `release windows and Linux.yml` ให้สร้างแพ็กเกจทั้งสามแพลตฟอร์มจาก commit และเวอร์ชันเดียวกัน ตรวจสอบ artifacts แล้วเผยแพร่เป็น GitHub Release เดียวพร้อม checksums
 - **วางเอกสารสองไฟล์คู่กัน:** View › View Side by Side เลือกเอกสารที่เปิดอยู่อีกไฟล์มาแสดงข้างกันได้ และ New Window เปิดหน้าต่างแยกของเอกสารใดก็ได้ แก้ไขได้ทั้งสองฝั่ง (`view.sideBySide`, `view.newWindow` รับ `document`, `crates/ui-egui/src/doc_windows.rs`) เดิมวางคู่ได้เฉพาะสองมุมมองของเอกสารเดียวกัน
 - **ไฟล์แม่แบบ Normal:** ปุ่ม Set As Default และ Reset ของฟอนต์ ย่อหน้า หน้ากระดาษ และธีมเก็บลง `Normal.dotx` ในโฟลเดอร์การตั้งค่า และเอกสารใหม่เริ่มจากไฟล์นี้ รุ่นเว็บเก็บในที่เก็บข้อมูลของเบราว์เซอร์ (`crates/engine/src/normal_template.rs`, `cmd/defaults.rs`) ไฟล์ที่เสียไม่ทำให้โปรแกรมเปิดไม่ได้ ค่าเริ่มต้นเดิมจากการติดตั้งก่อนหน้ายังใช้ได้
 - **เปรียบเทียบเอกสารแบบคงรูปแบบ:** Compare ใช้รูปแบบของแต่ละฝั่งตามตัวอักษรจริง เก็บฟิลด์ เชิงอรรถ สมการ และรูป รวมการเปลี่ยนที่ลบไว้แล้วในต้นฉบับ (`crates/engine/src/cmd/tools/compare.rs`) ตรวจด้วยเทสต์จาก WordCraft ใน `cmd/tools/compare_*_tests.rs`
