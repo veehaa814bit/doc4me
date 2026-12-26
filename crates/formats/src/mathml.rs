@@ -790,7 +790,7 @@ mod tests {
     #[test]
     fn html_export_round_trips_equations() {
         for (linear, display) in [("y=2x_s", false), ("x=(-b±√(b^2-4ac))/2a", true), ("∑_(k=1)^n▒k", false), ("■(a&b@c&d)", false)] {
-            let html = crate::html::inlines_html(&[crate::model::Inline::Equation { linear: linear.into(), display }]);
+            let html = linear_to_mathml(linear, display);
             assert!(html.starts_with("<math"), "{html}");
             assert_eq!(pasted(&format!("<p>Before {html} after</p>")), vec![(linear.to_string(), display)], "{html}");
         }

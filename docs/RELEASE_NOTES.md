@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- OpenDocument files keep footnotes, comments, tracked changes, fields, equations and sections when you open and save them.
+- RTF files keep comments, notes, tracked changes, sections and right-to-left text. Thai text in older RTF files opens correctly.
+- Plain-text copies end with the document's footnotes and keep page and column breaks.
 - Put two open documents side by side, or open any document in its own window, and edit both.
 - Set As Default saves to a Normal template (`Normal.dotx`) that new documents start from.
 - Text in a rotated text box turns with the box, on screen and in PDF. The caret and selection follow it.

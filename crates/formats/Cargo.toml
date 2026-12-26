@@ -10,6 +10,13 @@ workspace = true
 
 [dependencies]
 doc4me-doc = { workspace = true }
+craft-wordmodel = { workspace = true }
+craft-flow = { workspace = true }
+craft-html = { workspace = true }
+craft-odf = { workspace = true }
+craft-rtf = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
 doc4me-geom = { workspace = true, features = ["image"] }
 image = { workspace = true }
 quick-xml = { workspace = true }
@@ -17,20 +24,9 @@ zip = { workspace = true }
 log = { workspace = true }
 encoding_rs = { workspace = true }
 chardetng = { workspace = true }
-# Password-protected OpenDocument packages (ODF 1.3 Part 2 §3.4) and the pictures of flat ones.
-aes = { workspace = true }
-sha1 = { workspace = true }
-sha2 = { workspace = true }
-hmac = { workspace = true }
 base64 = { workspace = true }
-getrandom = { workspace = true }
-miniz_oxide = { workspace = true }
 # Excel 97-2003 workbooks as recipient lists.
 cfb = { workspace = true }
-
-# The browser's `crypto.getRandomValues` for the salts of encrypted saves.
-[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
-getrandom = { workspace = true, features = ["wasm_js"] }
 
 [dev-dependencies]
 doc4me-doc = { workspace = true, features = ["test-support"] }
