@@ -10,7 +10,7 @@ use doc4me_doc::section::{LineNumberRestart, NoteProps, SectionProps, SectionSta
 use doc4me_doc::table::Table;
 use doc4me_doc::{Block, Blocks, InlineObject, Paragraph, RevisionKind};
 
-use super::props::{ChangeAttrs, borders, open_change, ppr_inner, rpr, rpr_inner, tblpr, tblpr_ex, tcpr, trpr};
+use super::props::{ChangeAttrs, MarkAttrs, borders, open_change, ppr_inner, rpr, rpr_inner, tblpr, tblpr_ex, tcpr, trpr};
 use super::{PartRels, Writer};
 use crate::package::rt;
 use crate::units::{emu, n, twips};
@@ -456,6 +456,11 @@ impl Writer<'_> {
         let author = super::annotation_author(self.doc, r.map_or("", |r| r.author.as_str())).to_string();
         let date = if self.doc.settings.remove_date_time { String::new() } else { r.map(|r| r.date.clone()).unwrap_or_default() };
         (self.next_rev_id.to_string(), author, date)
+    }
+
+    /// The attributes of a row's or cell's tracked insertion and deletion.
+    fn mark_attrs(&mut self, ins: Option<u32>, del: Option<u32>) -> MarkAttrs {
+        MarkAttrs { ins: ins.map(|r| self.change_attrs(r)), del: del.map(|r| self.change_attrs(r)) }
     }
 
     /// `w:id`, `w:author`, `w:date` and `w16du:dateUtc` of a tracked change by revision `idx`.
@@ -1652,10 +1657,12 @@ impl Writer<'_> {
             }
             w.open("w:tr", &[]);
             if let Some(exceptions) = &r.props.exceptions {
-                tblpr_ex(w, exceptions);
+                let chg = exceptions.fmt_change.as_ref().map(|c| self.change_attrs(c.rev));
+                tblpr_ex(w, exceptions, chg.as_ref());
             }
             let chg = r.props.fmt_change.as_ref().map(|c| self.change_attrs(c.rev));
-            trpr(w, &r.props, chg.as_ref());
+            let marks = self.mark_attrs(r.props.ins, r.props.del);
+            trpr(w, &r.props, &marks, chg.as_ref());
             let mut open_cells = 0u32;
             for c in &r.cells {
                 for ctl in &c.controls.open {
@@ -1665,7 +1672,8 @@ impl Writer<'_> {
                 w.open("w:tc", &[]);
                 let chg = c.props.fmt_change.as_ref().map(|c| self.change_attrs(c.rev));
                 let merge = c.props.merge_change.as_ref().map(|m| self.change_attrs(m.rev));
-                tcpr(w, &c.props, merge, chg.as_ref());
+                let marks = self.mark_attrs(c.props.ins, c.props.del);
+                tcpr(w, &c.props, &marks, merge, chg.as_ref());
                 self.blocks(w, &c.blocks, rels, false, depth + 1);
                 w.close("w:tc");
                 let n = c.controls.close.min(open_cells);

@@ -1527,6 +1527,7 @@ mod font_substitution_tests {
                     bold: false,
                     align: TextAlign::Left,
                     font: Some(graphic_font.into()),
+                    angle: 0.0,
                 }],
                 ..Default::default()
             }),

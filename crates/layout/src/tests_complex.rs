@@ -353,6 +353,7 @@ fn drawing_text_in_th_sarabun_is_sized_like_the_original() {
         bold: false,
         align: TextAlign::Left,
         font: Some(font.into()),
+        angle: 0.0,
     };
     let r = Rect::new(0.0, 0.0, 200.0, 30.0);
     let draws = display::text_glyphs(&doc, r, &item("TH Sarabun New"), 1.0, 1.0);
@@ -390,6 +391,7 @@ fn drawing_text_uses_font_table_alt_name_without_rewriting_its_font() {
         bold: false,
         align: TextAlign::Left,
         font: Some(requested.into()),
+        angle: 0.0,
     };
 
     let draws = display::text_glyphs(&doc, Rect::new(0.0, 0.0, 200.0, 30.0), &item, 1.0, 1.0);

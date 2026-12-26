@@ -825,6 +825,10 @@ fn change_kind(kind: &str) -> &'static str {
         "moveTo" => "Moved to",
         "cellMerge" => "Merge Cells",
         "cellSplit" => "Split Cells",
+        "rowInsert" => "Insert Rows",
+        "rowDelete" => "Delete Rows",
+        "cellInsert" => "Insert Cells",
+        "cellDelete" => "Delete Cells",
         _ => "Changed",
     }
 }

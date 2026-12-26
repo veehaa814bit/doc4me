@@ -1629,6 +1629,12 @@ pub struct RowProps {
     /// row is hidden too, Word doesn't show the row while hidden text isn't shown or printed.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub hidden: bool,
+    /// Tracked insertion of the row (`w:trPr/w:ins`), a document revision index.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ins: Option<u32>,
+    /// Tracked deletion of the row (`w:trPr/w:del`), a document revision index.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub del: Option<u32>,
     /// Tracked formatting change (`w:trPrChange`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fmt_change: Option<Box<PropChange<RowProps>>>,
@@ -1674,6 +1680,12 @@ pub struct CellProps {
     /// Tracked merge or split of the cell (`w:cellMerge`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub merge_change: Option<CellMergeChange>,
+    /// Tracked insertion of the cell (`w:cellIns`), a document revision index.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ins: Option<u32>,
+    /// Tracked deletion of the cell (`w:cellDel`), a document revision index.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub del: Option<u32>,
     /// Tracked formatting change (`w:tcPrChange`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fmt_change: Option<Box<PropChange<CellProps>>>,

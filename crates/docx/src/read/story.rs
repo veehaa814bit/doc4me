@@ -14,7 +14,7 @@ use doc4me_doc::{Block, Blocks, InlineObject, Paragraph, PartKind, RevisionKind,
 
 use super::Reader;
 use super::props::{margins_over, sectpr, tcpr, trpr};
-use super::shape_style::{preset_kind, shape_paint};
+use super::shape_style::{own_fill, preset_kind, shape_paint};
 use crate::package::{Rels, rt};
 use crate::units::{int, measure, u32_of};
 use crate::xml::{El, Node};
@@ -1363,6 +1363,9 @@ impl Reader<'_> {
             self.read_canvas(sc, c, rels, w, h, float)
         } else if let Some(g) = gd.child("wpg:wgp") {
             self.read_group(sc, g, rels, w, h, float)?
+        } else if let Some(lc) = gd.child("lc:lockedCanvas") {
+            let group = super::locked_canvas::as_group(lc, &self.doc.settings.theme_colors);
+            self.read_group(sc, &group, rels, w, h, float)?
         } else if has_text_box {
             self.read_wsp(sc, wsp?, rels, w, h, float)
         } else if gd.find("a:blip").is_some() {
@@ -1478,7 +1481,10 @@ impl Reader<'_> {
         };
         let (cx, cy) = x.ch_off.unwrap_or((0.0, 0.0));
         let mut children = Vec::new();
+        let own = own_fill(g.child("wpg:grpSpPr"), &self.doc.settings.theme_colors, None).flatten();
+        let outer = std::mem::replace(&mut self.group_fill, own);
         self.group_members(sc, g, rels, (-cx, -cy, 1.0, 1.0), 0, &mut children);
+        self.group_fill = outer;
         if children.is_empty() {
             return None;
         }
@@ -1566,7 +1572,11 @@ impl Reader<'_> {
                 let (cw, ch) = x.ch_ext.filter(|(cw, ch)| *cw > 0.0 && *ch > 0.0).unwrap_or((ew.max(1.0), eh.max(1.0)));
                 let (kx, ky) = (ew / cw, eh / ch);
                 let nt = (x0 + (ox - cox * kx) * sx, y0 + (oy - coy * ky) * sy, sx * kx, sy * ky);
+                // A group's own fill is its members' `a:grpFill`, else its parent's is.
+                let own = own_fill(sppr, &self.doc.settings.theme_colors, self.group_fill.as_ref()).unwrap_or_else(|| self.group_fill.clone());
+                let outer = std::mem::replace(&mut self.group_fill, own);
                 self.group_members(sc, e, rels, nt, depth + 1, out);
+                self.group_fill = outer;
                 continue;
             }
             let max = crate::units::MAX_LEN_PT;
@@ -1625,9 +1635,10 @@ impl Reader<'_> {
             kind = ShapeKind::TextBox;
         }
         // Explicit paint, else the theme's through the style references (#611).
-        let paint = shape_paint(sppr, wsp.child("wps:style"), &self.doc.settings.theme_colors);
+        let paint = shape_paint(sppr, wsp.child("wps:style"), &self.doc.settings.theme_colors, &self.theme_fills, self.group_fill.as_ref());
         let (mut stroke, stroke_width) = (paint.stroke, paint.stroke_width);
-        let fill = if kind.is_open() { None } else { paint.fill };
+        let read_fill = if kind.is_open() { None } else { paint.fill };
+        let fill = read_fill.as_ref().map(|f| f.color);
         let ln = sppr.and_then(|s| s.child("a:ln"));
         let effects = sppr.and_then(|s| s.child("a:effectLst")).map(effect_list).unwrap_or_default();
         let story = match txbx {
@@ -1714,19 +1725,17 @@ impl Reader<'_> {
             extra.arrow_end = true;
             extra.end_style = style;
         }
-        let solid_alpha = |e: Option<&El>| e.and_then(|e| e.child("a:solidFill")).map_or(0.0, |fill| effect_color(fill).1);
-        extra.fill_transparency = solid_alpha(sppr);
-        extra.line_transparency = solid_alpha(ln);
-        if fill.is_some() {
-            let theme = &self.doc.settings.theme_colors;
-            extra.gradient = sppr.and_then(|s| s.child("a:gradFill")).and_then(|g| super::drawing_color::gradient(g, theme)).map(std::sync::Arc::new);
+        extra.line_transparency = ln.and_then(|l| l.child("a:solidFill")).map_or(0.0, |fill| effect_color(fill).1);
+        if let Some(f) = read_fill {
+            extra.fill_transparency = f.transparency;
+            extra.gradient = f.gradient;
         }
         extra.cap = ln.and_then(|l| l.attr("cap")).map(doc4me_doc::connector::LineCap::from_ooxml).unwrap_or_default();
         extra.dash = super::shape_style::line_dash(ln);
         // The outline's own gradient, under the colour that stands for it.
         extra.line_gradient = ln
             .and_then(|l| l.child("a:gradFill"))
-            .and_then(|g| super::drawing_color::gradient(g, &self.doc.settings.theme_colors))
+            .and_then(|g| super::drawing_color::gradient(g, &self.doc.settings.theme_colors, None))
             .and_then(|g| g.sanitized())
             .map(Arc::new);
         if let Some(g) = &extra.line_gradient {
@@ -1818,7 +1827,18 @@ impl Reader<'_> {
         collect(t, "w:tr", &mut rows, &mut Vec::new(), 0);
         for (tr, row_controls) in rows.into_iter().take(MAX_ROWS) {
             let mut row = Row { props: tr.child("w:trPr").map(trpr).unwrap_or_default(), cells: Vec::new(), controls: row_controls };
-            row.props.exceptions = tr.child("w:tblPrEx").map(|p| self.pc.tblpr(p));
+            row.props.exceptions = tr.child("w:tblPrEx").map(|p| {
+                let mut ex = self.pc.tblpr(p);
+                if let Some(ch) = p.child("w:tblPrExChange") {
+                    let old = ch.child("w:tblPrEx").map(|o| self.pc.tblpr(o)).unwrap_or_default();
+                    ex.fmt_change = PropChange::boxed(self.revision(RevisionKind::Format, ch), old);
+                }
+                ex
+            });
+            if let Some(p) = tr.child("w:trPr") {
+                row.props.ins = p.child("w:ins").map(|r| self.revision(RevisionKind::Insert, r));
+                row.props.del = p.child("w:del").map(|r| self.revision(RevisionKind::Delete, r));
+            }
             if let Some(ch) = tr.child("w:trPr").and_then(|p| p.child("w:trPrChange")) {
                 let old = ch.child("w:trPr").map(trpr).unwrap_or_default();
                 row.props.fmt_change = PropChange::boxed(self.revision(RevisionKind::Format, ch), old);
@@ -1844,6 +1864,10 @@ impl Reader<'_> {
                         v_merge: mark("w:vMerge"),
                         v_merge_orig: mark("w:vMergeOrig"),
                     });
+                }
+                if let Some(p) = tc.child("w:tcPr") {
+                    props.ins = p.child("w:cellIns").map(|r| self.revision(RevisionKind::Insert, r));
+                    props.del = p.child("w:cellDel").map(|r| self.revision(RevisionKind::Delete, r));
                 }
                 if hcont && let Some(prev) = row.cells.last_mut() {
                     prev.props.span = (prev.props.span + props.span.max(1)).min(63);

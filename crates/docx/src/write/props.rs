@@ -182,6 +182,12 @@ pub fn open_change(w: &mut W, tag: &str, a: &ChangeAttrs) {
     w.open(tag, &refs);
 }
 
+/// An empty tracked change element (`w:ins`, `w:cellDel`…).
+fn empty_change(w: &mut W, tag: &str, a: &ChangeAttrs) {
+    let refs: Vec<(&str, &str)> = a.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    w.empty(tag, &refs);
+}
+
 /// A tracked change element holding the properties before the change: `<tag attrs><inner>…</inner></tag>`.
 pub(super) fn change_el(w: &mut W, tag: &str, inner: &str, a: &ChangeAttrs, body: impl FnOnce(&mut W)) {
     open_change(w, tag, a);
@@ -467,15 +473,20 @@ pub fn tblpr(w: &mut W, t: &TableProps, change: Option<&ChangeAttrs>) {
     w.close("w:tblPr");
 }
 
-/// `w:tblPrEx`, the table properties applied to one row.
-pub fn tblpr_ex(w: &mut W, t: &TableProps) {
+/// `w:tblPrEx`, the table properties applied to one row, with a tracked change last as for
+/// [`tblpr`].
+pub fn tblpr_ex(w: &mut W, t: &TableProps, change: Option<&ChangeAttrs>) {
     if *t == TableProps::default() {
         w.empty("w:tblPrEx", &[]);
     } else {
         w.open("w:tblPrEx", &[]);
         // A row exception has no table-wide default look. Keep an explicitly meaningful
         // non-default look, but don't introduce the writer's default table look here.
-        tblpr_inner(w, t, t.look != doc4me_doc::props::TableLook::default());
+        let look = |t: &TableProps| t.look != doc4me_doc::props::TableLook::default();
+        tblpr_inner(w, t, look(t));
+        if let (Some(a), Some(ch)) = (change, &t.fmt_change) {
+            change_el(w, "w:tblPrExChange", "w:tblPrEx", a, |w| tblpr_inner(w, &ch.old, look(&ch.old)));
+        }
         w.close("w:tblPrEx");
     }
 }
@@ -531,14 +542,36 @@ fn tblpr_inner(w: &mut W, t: &TableProps, write_look: bool) {
     }
 }
 
-/// `w:trPr` (when the row has any), with a tracked change last as for [`tblpr`].
-pub fn trpr(w: &mut W, r: &RowProps, change: Option<&ChangeAttrs>) {
+/// The attributes of the tracked insertion and deletion of a row or cell.
+#[derive(Default)]
+pub struct MarkAttrs {
+    pub ins: Option<ChangeAttrs>,
+    pub del: Option<ChangeAttrs>,
+}
+
+/// `w:trPr` (when the row has any), with the row's tracked insertion and deletion, and a tracked
+/// change last as for [`tblpr`].
+pub fn trpr(w: &mut W, r: &RowProps, marks: &MarkAttrs, change: Option<&ChangeAttrs>) {
     let change = change.zip(r.fmt_change.as_ref());
-    if r.height.is_none() && r.grid_before == 0 && r.grid_after == 0 && !r.header && !r.cant_split && !r.hidden && change.is_none() {
+    if r.height.is_none()
+        && r.grid_before == 0
+        && r.grid_after == 0
+        && !r.header
+        && !r.cant_split
+        && !r.hidden
+        && change.is_none()
+        && marks.ins.is_none()
+        && marks.del.is_none()
+    {
         return;
     }
     w.open("w:trPr", &[]);
     trpr_inner(w, r);
+    for (tag, a) in [("w:ins", &marks.ins), ("w:del", &marks.del)] {
+        if let Some(a) = a {
+            empty_change(w, tag, a);
+        }
+    }
     if let Some((a, ch)) = change {
         change_el(w, "w:trPrChange", "w:trPr", a, |w| trpr_inner(w, &ch.old));
     }
@@ -581,11 +614,16 @@ fn trpr_inner(w: &mut W, r: &RowProps) {
 }
 
 /// `w:tcPr`, with a tracked change last as for [`tblpr`].
-pub fn tcpr(w: &mut W, c: &CellProps, merge: Option<ChangeAttrs>, change: Option<&ChangeAttrs>) {
+pub fn tcpr(w: &mut W, c: &CellProps, marks: &MarkAttrs, merge: Option<ChangeAttrs>, change: Option<&ChangeAttrs>) {
     w.open("w:tcPr", &[]);
     tcpr_inner(w, c);
-    // CT_TcPr: after the cell's own properties, before the formatting change.
-    if let (Some(mut a), Some(m)) = (merge, &c.merge_change) {
+    // CT_TcPr: one of cellIns, cellDel and cellMerge, after the cell's own properties and before
+    // the formatting change.
+    if let Some(a) = &marks.del {
+        empty_change(w, "w:cellDel", a);
+    } else if let Some(a) = &marks.ins {
+        empty_change(w, "w:cellIns", a);
+    } else if let (Some(mut a), Some(m)) = (merge, &c.merge_change) {
         a.extend(m.v_merge.map(|v| ("w:vMerge", v.ooxml().to_string())));
         a.extend(m.v_merge_orig.map(|v| ("w:vMergeOrig", v.ooxml().to_string())));
         let refs: Vec<(&str, &str)> = a.iter().map(|(k, v)| (*k, v.as_str())).collect();

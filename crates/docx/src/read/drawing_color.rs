@@ -1,6 +1,7 @@
 //! DrawingML colours shared by charts and SmartArt: a colour element with its modifiers, and the
 //! paint of a fill or line (solid, the first stop of a gradient, a pattern's foreground).
 
+use super::color_math;
 use doc4me_doc::THEME_COLORS;
 use doc4me_doc::props::Rgb;
 
@@ -25,8 +26,8 @@ pub(crate) fn paint(e: &El, theme: &[Rgb]) -> Option<Rgb> {
 }
 
 /// A gradient fill (`a:gradFill`) with its stops, direction and tile; `None` when it has too few
-/// readable stops to be one.
-pub(crate) fn gradient(e: &El, theme: &[Rgb]) -> Option<doc4me_doc::fill::Gradient> {
+/// readable stops to be one. `ph` as in [`color_alpha`].
+pub(crate) fn gradient(e: &El, theme: &[Rgb], ph: Option<(Rgb, f32)>) -> Option<doc4me_doc::fill::Gradient> {
     use doc4me_doc::fill::{Gradient, GradientFlip, GradientKind, PathShape};
     use doc4me_doc::wordart::{GradStop, MAX_STOPS};
     let pct = |v: &str| -> Option<f32> {
@@ -42,9 +43,8 @@ pub(crate) fn gradient(e: &El, theme: &[Rgb]) -> Option<doc4me_doc::fill::Gradie
         .children("a:gs")
         .take(MAX_STOPS)
         .filter_map(|gs| {
-            let c = gs.els().find(|c| is_color(c))?;
-            let opacity = c.child("a:alpha").and_then(|a| a.attr("val")).and_then(pct).unwrap_or(100.0);
-            Some(GradStop { pos: gs.attr("pos").and_then(pct).unwrap_or(0.0), color: color(c, theme)?, transparency: 100.0 - opacity })
+            let (color, transparency) = color_alpha(gs, theme, ph)?;
+            Some(GradStop { pos: gs.attr("pos").and_then(pct).unwrap_or(0.0), color, transparency })
         })
         .collect();
     let kind = match (e.child("a:path"), e.child("a:lin")) {
@@ -81,11 +81,24 @@ fn is_color(e: &El) -> bool {
 }
 
 /// A colour element (`a:srgbClr`, `a:schemeClr`, `a:sysClr`), or the one inside `e`, with its
-/// `lumMod` / `lumOff` / `tint` / `shade` applied in document order.
+/// `lumMod` / `lumOff` / `tint` / `shade` / `satMod` applied in document order.
 pub(crate) fn color(e: &El, theme: &[Rgb]) -> Option<Rgb> {
+    color_alpha(e, theme, None).map(|(c, _)| c)
+}
+
+/// [`color`] and its transparency, percent (`a:alpha` is opacity, so 30% opaque is 70%
+/// transparent). `ph` is the colour and transparency `phClr` stands for (in a theme's fill
+/// styles: the colour of the shape's style reference).
+pub(crate) fn color_alpha(e: &El, theme: &[Rgb], ph: Option<(Rgb, f32)>) -> Option<(Rgb, f32)> {
     let c = if is_color(e) { e } else { e.els().find(|c| is_color(c))? };
+    let mut opacity = 100.0;
     let base = match c.name.as_str() {
         "a:srgbClr" => Rgb::parse(c.attr("val")?)?,
+        "a:schemeClr" if c.attr("val") == Some("phClr") => {
+            let (rgb, t) = ph?;
+            opacity -= t;
+            rgb
+        }
         "a:schemeClr" => *theme.get(scheme_slot(c.attr("val")?)?)?,
         "a:sysClr" => match c.attr("lastClr").and_then(Rgb::parse) {
             Some(rgb) => rgb,
@@ -109,46 +122,28 @@ pub(crate) fn color(e: &El, theme: &[Rgb]) -> Option<Rgb> {
         _ => return None,
     };
     let val = |m: &El| m.attr("val").and_then(int).map_or(0.0, |v| (v as f64 / 100_000.0).clamp(-10.0, 10.0));
-    let mut rgb = base;
+    // The colour transforms in document order. Opacity is kept
+    // here, in percent, so it is not rounded to 8 bits.
+    let mut transforms = Vec::new();
     for m in c.els() {
-        rgb = match m.name.as_str() {
-            "a:lumMod" => adjust_lum(rgb, |l| l * val(m)),
-            "a:lumOff" => adjust_lum(rgb, |l| l + val(m)),
-            "a:tint" => mix(rgb, 255.0, val(m)),
-            "a:shade" => mix(rgb, 0.0, val(m)),
-            _ => rgb,
-        };
+        let local = m.name.strip_prefix("a:").unwrap_or(&m.name);
+        match local {
+            "alpha" => opacity = val(m) as f32 * 100.0,
+            "alphaMod" => opacity *= val(m) as f32,
+            "alphaOff" => opacity += val(m) as f32 * 100.0,
+            _ => {
+                let v = m.attr("val").and_then(int).map(|v| v.clamp(-1_000_000, 1_000_000) as i32);
+                transforms.extend(color_math::ColorTransform::from_xml(local, v));
+            }
+        }
     }
-    Some(rgb)
+    let c = color_math::apply(color_math::Rgba::rgb(base.0, base.1, base.2), &transforms);
+    Some((Rgb(c.r, c.g, c.b), (100.0 - opacity).clamp(0.0, 100.0)))
 }
 
-/// A preset colour (`a:prstClr/@val`, ECMA-376 Part 1 §20.1.10.48): the common ones; others are
-/// unknown (`None`).
+/// A preset colour (`a:prstClr/@val`, ECMA-376 Part 1 §20.1.10.48).
 pub(crate) fn preset_color(name: &str) -> Option<Rgb> {
-    Some(match name {
-        "black" => Rgb(0, 0, 0),
-        "white" => Rgb(0xFF, 0xFF, 0xFF),
-        "red" => Rgb(0xFF, 0, 0),
-        "green" => Rgb(0, 0x80, 0),
-        "lime" => Rgb(0, 0xFF, 0),
-        "blue" => Rgb(0, 0, 0xFF),
-        "yellow" => Rgb(0xFF, 0xFF, 0),
-        "cyan" | "aqua" => Rgb(0, 0xFF, 0xFF),
-        "magenta" | "fuchsia" => Rgb(0xFF, 0, 0xFF),
-        "gray" | "grey" => Rgb(0x80, 0x80, 0x80),
-        "silver" => Rgb(0xC0, 0xC0, 0xC0),
-        "ltGray" | "ltGrey" => Rgb(0xD3, 0xD3, 0xD3),
-        "dkGray" | "dkGrey" => Rgb(0xA9, 0xA9, 0xA9),
-        "maroon" => Rgb(0x80, 0, 0),
-        "navy" => Rgb(0, 0, 0x80),
-        "olive" => Rgb(0x80, 0x80, 0),
-        "purple" => Rgb(0x80, 0, 0x80),
-        "teal" => Rgb(0, 0x80, 0x80),
-        "orange" => Rgb(0xFF, 0xA5, 0),
-        "brown" => Rgb(0xA5, 0x2A, 0x2A),
-        "pink" => Rgb(0xFF, 0xC0, 0xCB),
-        _ => return None,
-    })
+    color_math::preset(name).map(|c| Rgb(c.r, c.g, c.b))
 }
 
 /// A system colour without its `lastClr`: the usual light-theme values of the common ones.
@@ -190,12 +185,6 @@ pub(crate) fn scheme(name: &str, theme: &[Rgb]) -> Option<Rgb> {
 /// `c` with its luminance changed by `f`.
 pub(crate) fn lum(c: Rgb, f: impl Fn(f64) -> f64) -> Rgb {
     adjust_lum(c, f)
-}
-
-/// `tint` (towards `to` = 255) and `shade` (towards 0): `v` is the share of the original colour kept.
-fn mix(c: Rgb, to: f64, v: f64) -> Rgb {
-    let f = |x: u8| (x as f64 * v + to * (1.0 - v)).round().clamp(0.0, 255.0) as u8;
-    Rgb(f(c.0), f(c.1), f(c.2))
 }
 
 /// `c` with its HSL luminance changed by `f`.
@@ -272,12 +261,15 @@ mod tests {
         assert_eq!(fill_colour(&el("a:ln", "", "<a:noFill/>"), &theme), None);
     }
 
+    /// Tint and shade mix in linear light: half-way
+    /// from black to white is linear 0.5, sRGB 188.
     #[test]
     fn tint_and_shade_move_towards_white_and_black() {
         let theme = THEME_COLORS.to_vec();
-        let near = |c: Option<Rgb>| c.is_some_and(|Rgb(r, g, b)| [r, g, b].iter().all(|x| x.abs_diff(128) <= 1));
-        assert!(near(color(&el("a:srgbClr", r#"val="000000""#, r#"<a:tint val="50000"/>"#), &theme)));
-        assert!(near(color(&el("a:srgbClr", r#"val="FFFFFF""#, r#"<a:shade val="50000"/>"#), &theme)));
+        let near = |c: Option<Rgb>, want: u8| c.is_some_and(|Rgb(r, g, b)| [r, g, b].iter().all(|x| x.abs_diff(want) <= 1));
+        assert!(near(color(&el("a:srgbClr", r#"val="000000""#, r#"<a:tint val="50000"/>"#), &theme), 188));
+        assert!(near(color(&el("a:srgbClr", r#"val="FFFFFF""#, r#"<a:shade val="50000"/>"#), &theme), 188));
+        assert!(near(color(&el("a:srgbClr", r#"val="FFFFFF""#, r#"<a:shade val="100000"/>"#), &theme), 255));
     }
 
     #[test]
@@ -286,5 +278,17 @@ mod tests {
         let a = el("a:srgbClr", r#"val="808080""#, r#"<a:lumMod val="50000"/><a:lumOff val="50000"/>"#);
         let b = el("a:srgbClr", r#"val="808080""#, r#"<a:lumOff val="50000"/><a:lumMod val="50000"/>"#);
         assert_ne!(color(&a, &theme), color(&b, &theme));
+    }
+
+    #[test]
+    fn preset_colors_are_case_insensitive_and_include_common_names() {
+        assert_eq!(preset_color("red"), Some(Rgb(255, 0, 0)));
+        assert_eq!(preset_color("Red"), Some(Rgb(255, 0, 0)));
+        assert_eq!(preset_color("darkBlue"), Some(Rgb(0, 0, 0x8B)));
+        assert_eq!(preset_color("dkBlue"), Some(Rgb(0, 0, 0x8B)));
+        assert_eq!(preset_color("lightGray"), Some(Rgb(0xD3, 0xD3, 0xD3)));
+        assert_eq!(preset_color("ltGray"), Some(Rgb(0xD3, 0xD3, 0xD3)));
+        assert_eq!(preset_color("gold"), Some(Rgb(0xFF, 0xD7, 0)));
+        assert_eq!(preset_color("unknownColor"), None);
     }
 }

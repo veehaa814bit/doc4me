@@ -157,9 +157,10 @@ pub(crate) fn revisions_in<'a>(blocks: impl IntoIterator<Item = &'a Block>) -> B
             Block::Table(t) => {
                 out.extend(t.props.fmt_change.as_ref().map(|c| c.rev));
                 for r in &t.rows {
-                    out.extend(r.props.fmt_change.as_ref().map(|c| c.rev));
+                    out.extend(r.props.fmt_change.as_ref().map(|c| c.rev).into_iter().chain(r.props.ins).chain(r.props.del));
+                    out.extend(r.props.exceptions.as_ref().and_then(|x| x.fmt_change.as_ref()).map(|c| c.rev));
                     for c in &r.cells {
-                        out.extend(c.props.merge_change.map(|m| m.rev));
+                        out.extend(c.props.merge_change.map(|m| m.rev).into_iter().chain(c.props.ins).chain(c.props.del));
                         if let Some(f) = &c.props.fmt_change {
                             out.insert(f.rev);
                             out.extend(f.old.merge_change.map(|m| m.rev));
@@ -205,8 +206,15 @@ pub(crate) fn renumber_revisions(block: &mut Block, map: &BTreeMap<u32, u32>) {
                 change(&mut t.props.fmt_change, map);
                 for r in &mut t.rows {
                     change(&mut r.props.fmt_change, map);
+                    to(&mut r.props.ins);
+                    to(&mut r.props.del);
+                    if let Some(x) = &mut r.props.exceptions {
+                        change(&mut x.fmt_change, map);
+                    }
                     for c in &mut r.cells {
                         merge(&mut c.props.merge_change);
+                        to(&mut c.props.ins);
+                        to(&mut c.props.del);
                         change(&mut c.props.fmt_change, map);
                         if let Some(f) = &mut c.props.fmt_change {
                             merge(&mut f.old.merge_change);

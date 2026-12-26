@@ -43,11 +43,15 @@ impl Relink<'_> {
                     self.table_props(&mut t.props);
                     for row in &mut t.rows {
                         self.shift_change(&mut row.props.fmt_change);
+                        row.props.ins = row.props.ins.and_then(|r| self.rev_id(r));
+                        row.props.del = row.props.del.and_then(|r| self.rev_id(r));
                         if let Some(ex) = &mut row.props.exceptions {
                             self.table_props(ex);
                         }
                         for cell in &mut row.cells {
                             self.shift_change(&mut cell.props.fmt_change);
+                            cell.props.ins = cell.props.ins.and_then(|r| self.rev_id(r));
+                            cell.props.del = cell.props.del.and_then(|r| self.rev_id(r));
                             let merge = cell.props.merge_change.take();
                             cell.props.merge_change = merge.and_then(|m| Some(CellMergeChange { rev: self.rev_id(m.rev)?, ..m }));
                             todo.extend(cell.blocks.iter_mut().map(Arc::make_mut));
