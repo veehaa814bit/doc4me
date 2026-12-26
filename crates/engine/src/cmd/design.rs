@@ -74,9 +74,12 @@ pub fn specs() -> Vec<CommandSpec> {
             .params(r#"{"text"?: string, "remove"?: bool, "diagonal"?: bool, "color"?: "RRGGBB"}"#),
         CommandSpec::new("design.pageColor", "Page Color", "Design › Page Background", |s, v| {
             s.doc.settings.page_color = p::str(v, "color").and_then(Rgb::parse);
+            s.doc.settings.page_picture = None;
             sel_result(s)
         })
-        .params(r#"{"color": "RRGGBB" | null}"#),
+        .params(r#"{"color": "RRGGBB" | null} (replaces a page picture)"#),
+        CommandSpec::new("design.pagePicture", "Page Background", "Design › Page Background › Page Color", page_picture)
+            .params(r#"{"path"?: string, "data"?: base64, "fill"?: "tile|frame" (default tile), "remove"?: bool} (a picture behind every page, over the page color; `fill` alone changes the one there; without parameters the app asks for a file)"#),
         CommandSpec::new("design.pageBorders", "Page Borders", "Design › Page Background", page_borders).params(
             r#"{"kind"?: "box|none", "width"?: pt, "color"?: "RRGGBB", "style"?: "single|double|dotted|dashed|thick|triple|dotDash|wave", "sides"?: {"top"|"left"|"bottom"|"right": {"style"?, "width"?: pt, "color"?: "RRGGBB"} | null} (exactly these sides, instead of `kind`), "applyTo"?: "section|document"}"#,
         ),
@@ -309,6 +312,48 @@ fn para_spacing(s: &mut Session, v: &Value) -> CmdResult {
             p.space_after_lines = Some(0.0);
         }
     }
+    sel_result(s)
+}
+
+/// Largest picture taken as a page background, bytes.
+const MAX_PAGE_PICTURE: usize = 200 << 20;
+
+/// Design › Page Color › Fill Effects › Picture: a picture behind every page.
+fn page_picture(s: &mut Session, v: &Value) -> CmdResult {
+    if p::bool(v, "remove") == Some(true) {
+        s.doc.settings.page_picture = None;
+        return sel_result(s);
+    }
+    let fill = match p::str(v, "fill") {
+        Some(f @ ("tile" | "frame")) => Some(f),
+        Some(f) => return Err(CmdError::Params(format!("`fill`: tile or frame, not `{f}`"))),
+        None => None,
+    };
+    let bytes = if let Some(d) = p::str(v, "data") {
+        super::insert::base64_decode(d).ok_or_else(|| CmdError::Params("bad base64 data".into()))?
+    } else if let Some(path) = p::str(v, "path") {
+        crate::io::read_file(path).map_err(CmdError::Failed)?
+    } else if let Some(fill) = fill {
+        let picture = s.doc.settings.page_picture.as_mut().ok_or_else(|| CmdError::Disabled("the page has no picture".into()))?;
+        picture.fill_type = fill.to_string();
+        return sel_result(s);
+    } else {
+        s.push_ui_request(json!({"open": "pagePicture"}));
+        return sel_result(s);
+    };
+    if bytes.len() > MAX_PAGE_PICTURE {
+        return Err(CmdError::Failed("image is larger than 200 MB".into()));
+    }
+    if doc4me_render::image_size(&bytes).is_none() || doc4me_render::decode_pixmap(&bytes).is_none() {
+        return Err(CmdError::Failed("not a supported image (PNG, JPEG, GIF, WebP, BMP)".into()));
+    }
+    let ext = super::insert::image_ext(&bytes);
+    let media = s.doc.add_media(bytes, ext);
+    let title = p::str(v, "path")
+        .and_then(|path| std::path::Path::new(path).file_stem())
+        .map(|n| n.to_string_lossy().chars().take(255).collect())
+        .unwrap_or_default();
+    s.doc.settings.page_picture = Some(doc4me_doc::PagePicture { media, fill_type: fill.unwrap_or("tile").to_string(), title });
     sel_result(s)
 }
 

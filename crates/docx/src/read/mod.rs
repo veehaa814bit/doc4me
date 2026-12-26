@@ -269,6 +269,17 @@ fn read_opened_in<'p>(pkg: &'p Package, chunks: ChunkState<'p>) -> Result<(Docum
     if let Some(bg) = root.child("w:background").and_then(|b| b.attr("w:color")).and_then(Rgb::parse) {
         r.doc.settings.page_color = Some(bg);
     }
+    // A picture or texture fill: `w:background/v:background/v:fill` with a relationship id.
+    if let Some(fill) = root.child("w:background").and_then(|b| b.child("v:background")).and_then(|b| b.child("v:fill")) {
+        let rid = fill.attr("r:id").or_else(|| fill.attr("r:embed")).or_else(|| fill.attr("o:relid"));
+        if let Some(media) = rid.and_then(|id| r.media_for(&rels, id)) {
+            r.doc.settings.page_picture = Some(doc4me_doc::PagePicture {
+                media,
+                fill_type: fill.attr("type").unwrap_or("").chars().take(32).collect(),
+                title: fill.attr("o:title").unwrap_or("").chars().take(255).collect(),
+            });
+        }
+    }
     if let Some(body) = root.child("w:body") {
         let mut sc = StoryCtx::default();
         let mut blocks = Blocks::new();
@@ -1285,6 +1296,8 @@ impl Reader<'_> {
                         s.compat_mode = m.clamp(11, 99);
                     }
                     s.add_para_spacing = k.children("w:doNotUseHTMLParagraphAutoSpacing").next().is_some_and(on_off);
+                    s.do_not_expand_shift_return = k.children("w:doNotExpandShiftReturn").any(on_off);
+                    s.allow_space_of_same_style_in_table = k.children("w:allowSpaceOfSameStyleInTable").any(on_off);
                     s.split_page_break_mark = k.children("w:splitPgBreakAndParaMark").next().is_some_and(on_off);
                     s.adjust_line_height_in_table = k.children("w:adjustLineHeightInTable").next().is_some_and(on_off);
                 }
@@ -1310,6 +1323,9 @@ impl Reader<'_> {
                 }
                 "m:mathPr" => s.math = Some(math::read_math_pr(k)),
                 "w:mirrorMargins" => s.mirror_margins = on_off(k),
+                "w:gutterAtTop" => s.gutter_at_top = on_off(k),
+                "w:hideSpellingErrors" => s.hide_spelling_errors = on_off(k),
+                "w:hideGrammaticalErrors" => s.hide_grammar_errors = on_off(k),
                 "w:zoom" => {
                     // ST_Zoom: the whole page, the page's width or its text's width.
                     let fit = match k.attr("w:val") {
@@ -1738,15 +1754,29 @@ fn read_sources_xml(doc: &mut Document, root: &El, seen: &mut BibSeen) {
         let tag = child_text(src_el, "Tag");
         let raw_kind = child_text(src_el, "SourceType");
         let kind = crate::write::from_source_type(&raw_kind);
-        let (author, editor) = match src_el.els().find(|e| e.local() == "Author") {
-            Some(a) => {
-                let auth = a.els().find(|e| e.local() == "Author").map(parse_persons).filter(|s| !s.is_empty()).unwrap_or_else(|| parse_persons(a));
-                let ed = a.els().find(|e| e.local() == "Editor").map(parse_persons).unwrap_or_default();
-                (auth, ed)
-            }
-            None => (String::new(), String::new()),
+        // `b:Author` containers and the roles in them may both repeat (ECMA-376 `CT_SourceType` and
+        // `CT_AuthorType`), so a role's names are gathered from all of them.
+        let role_names = |role: &str| -> String {
+            src_el
+                .els()
+                .filter(|e| e.local() == "Author")
+                .flat_map(|a| a.els().filter(move |e| e.local() == role))
+                .chain(src_el.els().filter(|e| role != "Author" && e.local() == role))
+                .map(parse_persons)
+                .filter(|s| !s.is_empty())
+                .collect::<Vec<_>>()
+                .join("; ")
         };
-        let editor = if editor.is_empty() { src_el.els().find(|e| e.local() == "Editor").map(parse_persons).unwrap_or_default() } else { editor };
+        let (author, corporate) = match src_el.els().find(|e| e.local() == "Author") {
+            Some(a) => {
+                let role = a.els().find(|e| e.local() == "Author");
+                let names = role.map(parse_persons).filter(|s| !s.is_empty()).unwrap_or_else(|| parse_persons(a));
+                // One name, kept whole.
+                (names, role.map(|r| child_text(r, "Corporate").trim().to_string()).unwrap_or_default())
+            }
+            None => Default::default(),
+        };
+        let (editor, translator) = (role_names("Editor"), role_names("Translator"));
         let title = child_text(src_el, "Title");
         let year = child_text(src_el, "Year");
         let month = child_text(src_el, "Month");
@@ -1780,11 +1810,12 @@ fn read_sources_xml(doc: &mut Document, root: &El, seen: &mut BibSeen) {
         };
 
         // Keep sources with some content, once each (by tag, or title and author untagged).
-        if tag.is_empty() && title.is_empty() && author.is_empty() && editor.is_empty() {
+        if tag.is_empty() && title.is_empty() && [&author, &corporate, &editor, &translator].iter().all(|w| w.is_empty()) {
             continue;
         }
         let fresh = if tag.is_empty() {
-            seen.untagged.insert((title.clone(), if author.is_empty() { editor.clone() } else { author.clone() }))
+            let who = [&author, &corporate, &editor, &translator].into_iter().find(|w| !w.is_empty()).cloned().unwrap_or_default();
+            seen.untagged.insert((title.clone(), who))
         } else {
             seen.tags.insert(tag.clone())
         };
@@ -1793,6 +1824,7 @@ fn read_sources_xml(doc: &mut Document, root: &El, seen: &mut BibSeen) {
                 tag,
                 kind,
                 author,
+                corporate,
                 title,
                 year,
                 city,
@@ -1802,6 +1834,7 @@ fn read_sources_xml(doc: &mut Document, root: &El, seen: &mut BibSeen) {
                 pages,
                 url,
                 editor,
+                translator,
                 edition,
                 issue,
                 month,

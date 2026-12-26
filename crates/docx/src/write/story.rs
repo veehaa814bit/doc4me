@@ -3,7 +3,9 @@
 use doc4me_doc::effects::ShapeEffects;
 use doc4me_doc::form::{FormField, FormKind};
 use doc4me_doc::para::{AltText, Anchor, Float, NoteKind, ShapeKind, Wrap};
-use doc4me_doc::props::{CharProps, PropChange, Rgb};
+use std::sync::Arc;
+
+use doc4me_doc::props::{CharProps, LinkHistory, LinkInfo, PropChange, Rgb};
 use doc4me_doc::section::{LineNumberRestart, NoteProps, SectionProps, SectionStart};
 use doc4me_doc::table::Table;
 use doc4me_doc::{Block, Blocks, InlineObject, Paragraph, RevisionKind};
@@ -320,7 +322,7 @@ impl Writer<'_> {
             }
         }
 
-        let mut open_link: Option<String> = None;
+        let mut open_link: Option<(String, Option<Arc<LinkInfo>>)> = None;
         let mut i = 0;
         while i < pieces.len() {
             let Some((piece, original_props, complex_script)) = pieces.get(i) else { break };
@@ -345,20 +347,34 @@ impl Writer<'_> {
                 continue;
             }
             // Hyperlink grouping.
-            if props.link != open_link {
+            let link = props.link.as_ref().filter(|l| !l.is_empty()).map(|l| (l.clone(), props.link_info.clone()));
+            if link != open_link {
                 if open_link.is_some() {
                     w.close("w:hyperlink");
                 }
-                open_link = None;
-                if let Some(l) = props.link.as_deref().filter(|l| !l.is_empty()) {
-                    if let Some(anchor) = l.strip_prefix('#') {
-                        w.open("w:hyperlink", &[("w:anchor", anchor), ("w:history", "1")]);
-                    } else {
-                        let id = rels.add(rt::HYPERLINK, l, true);
-                        w.open("w:hyperlink", &[("r:id", &id), ("w:history", "1")]);
+                if let Some((target, info)) = &link {
+                    let id;
+                    let mut attrs = vec![match target.strip_prefix('#') {
+                        Some(anchor) => ("w:anchor", anchor),
+                        None => {
+                            id = rels.add(rt::HYPERLINK, target, true);
+                            ("r:id", id.as_str())
+                        }
+                    }];
+                    match info.as_ref().and_then(|i| i.history) {
+                        None => attrs.push(("w:history", "1")),
+                        Some(LinkHistory::Off) => attrs.push(("w:history", "0")),
+                        Some(LinkHistory::Omitted) => {}
                     }
-                    open_link = Some(l.to_string());
+                    if let Some(tip) = info.as_ref().and_then(|i| i.tooltip.as_deref()).and_then(crate::bounded_link_text) {
+                        attrs.push(("w:tooltip", tip));
+                    }
+                    if let Some(location) = info.as_ref().and_then(|i| i.location.as_deref()).and_then(crate::bounded_link_text) {
+                        attrs.push(("w:docLocation", location));
+                    }
+                    w.open("w:hyperlink", &attrs);
                 }
+                open_link = link;
             }
             match piece {
                 Piece::Obj(o, _) => {
@@ -395,7 +411,10 @@ impl Writer<'_> {
                             }
                             Piece::Text(t) if !t.is_empty() => w.leaf(if del { "w:delText" } else { "w:t" }, &[("xml:space", "preserve")], t),
                             Piece::Tab => w.empty("w:tab", &[]),
-                            Piece::Br(None) => w.empty("w:br", &[]),
+                            Piece::Br(None) => match props.break_clear {
+                                Some(c) => w.empty("w:br", &[("w:clear", c.ooxml())]),
+                                None => w.empty("w:br", &[]),
+                            },
                             Piece::Br(Some(t)) => w.empty("w:br", &[("w:type", t)]),
                             Piece::NbHyphen => w.empty("w:noBreakHyphen", &[]),
                             Piece::SoftHyphen => w.empty("w:softHyphen", &[]),
@@ -656,6 +675,7 @@ impl Writer<'_> {
                 w.close("w:r");
                 self.rev_close(w, props);
             }
+            InlineObject::Shape { extra, float, .. } if extra.hr.is_some() && float.wrap == Wrap::Inline => self.write_hr(w, o, props),
             InlineObject::Shape { kind, w: sw, h: sh, float, effects, freeform, extra, story, .. } => {
                 self.rev_open(w, props);
                 w.open("w:r", &[]);
@@ -988,18 +1008,26 @@ impl Writer<'_> {
         w.close("pic:cNvPicPr");
         w.close("pic:nvPicPr");
         w.open("pic:blipFill", &[]);
-        match video {
-            Some(v) => {
-                w.open("a:blip", &[("r:embed", &rid)]);
+        let fx = float.pic_fx.clamped();
+        if video.is_none() && fx.is_identity() {
+            w.empty("a:blip", &[("r:embed", &rid)]);
+        } else {
+            w.open("a:blip", &[("r:embed", &rid)]);
+            if fx.transparency != 0 {
+                w.empty("a:alphaModFix", &[("amt", &n(i64::from(100_000 - fx.transparency)))]);
+            }
+            if fx.changes_pixels() {
+                w.empty("a:lum", &[("bright", &n(i64::from(fx.bright))), ("contrast", &n(i64::from(fx.contrast)))]);
+            }
+            if let Some(v) = video {
                 w.open("a:extLst", &[]);
                 w.open("a:ext", &[("uri", crate::xml::WEB_VIDEO_EXT)]);
                 let (vw, vh) = (v.w.to_string(), v.h.to_string());
                 w.empty("wp15:webVideoPr", &[("xmlns:wp15", crate::xml::WEB_VIDEO_NS), ("embeddedHtml", &v.html), ("h", &vh), ("w", &vw)]);
                 w.close("a:ext");
                 w.close("a:extLst");
-                w.close("a:blip");
             }
-            None => w.empty("a:blip", &[("r:embed", &rid)]),
+            w.close("a:blip");
         }
         if crop.iter().any(|c| *c > 0.0) {
             let c = |v: f32| n((doc4me_geom::finite(v).clamp(0.0, 1.0) * 100_000.0).round() as i64);
@@ -1235,6 +1263,73 @@ impl Writer<'_> {
         w.close("w:pict");
     }
 
+    /// A horizontal rule goes back as the VML rule it was read from: DrawingML has none, and a
+    /// fixed-size shape would lose its line-wide width.
+    fn write_hr(&mut self, w: &mut W, o: &InlineObject, props: &CharProps) {
+        let InlineObject::Shape { w: sw, h: sh, fill, stroke, stroke_width, extra, float, .. } = o else { return };
+        let Some(hr) = extra.hr else { return };
+        let align = match hr.align {
+            doc4me_doc::props::Align::Center => "center",
+            doc4me_doc::props::Align::Right => "right",
+            _ => "left",
+        };
+        let width = if hr.pct > 0.0 { "0".to_string() } else { format!("{:.2}pt", sw.max(0.0)) };
+        let mut style = format!("width:{width};height:{:.2}pt", sh.max(0.0));
+        let spin = float.spin();
+        if spin.deg != 0.0 {
+            style.push_str(&format!(";rotation:{}", spin.deg));
+        }
+        match (spin.flip_h, spin.flip_v) {
+            (true, true) => style.push_str(";flip:x y"),
+            (true, false) => style.push_str(";flip:x"),
+            (false, true) => style.push_str(";flip:y"),
+            (false, false) => {}
+        }
+        let pct = format!("{}", (hr.pct * 10.0).round().max(0.0) as u32);
+        let fill_hex = fill.as_ref().map(|f| format!("#{}", f.hex()));
+        let stroke_hex = stroke.map(|c| format!("#{}", c.hex()));
+        let weight = format!("{stroke_width:.2}pt");
+        let mut attrs: Vec<(&str, &str)> = vec![
+            ("xmlns:v", "urn:schemas-microsoft-com:vml"),
+            ("xmlns:o", "urn:schemas-microsoft-com:office:office"),
+            ("style", &style),
+            ("o:hrpct", &pct),
+            ("o:hralign", align),
+            ("o:hr", "t"),
+        ];
+        if hr.standard {
+            attrs.push(("o:hrstd", "t"));
+        }
+        if let Some(f) = &fill_hex {
+            attrs.push(("fillcolor", f));
+        } else {
+            attrs.push(("filled", "f"));
+        }
+        match &stroke_hex {
+            Some(s) => {
+                attrs.push(("strokecolor", s));
+                attrs.push(("strokeweight", &weight));
+            }
+            None => attrs.push(("stroked", "f")),
+        }
+        self.rev_open(w, props);
+        w.open("w:r", &[]);
+        rpr(w, props);
+        w.open("w:pict", &[]);
+        // A see-through fill keeps its opacity, which `fillcolor` can't say.
+        if fill.is_some() && extra.fill_transparency > 0.0 {
+            let opacity = format!("{:.4}", (1.0 - extra.fill_transparency / 100.0).clamp(0.0, 1.0));
+            w.open("v:rect", &attrs);
+            w.empty("v:fill", &[("opacity", &opacity)]);
+            w.close("v:rect");
+        } else {
+            w.empty("v:rect", &attrs);
+        }
+        w.close("w:pict");
+        w.close("w:r");
+        self.rev_close(w, props);
+    }
+
     /// A shape's or text box's `wps:wsp`, at `off` in its group (or 0, 0). In a group it carries
     /// its own `wps:cNvPr` with drawing id `id`. Returns where in `w` its `w:txbxContent` was
     /// written, for a VML fallback to repeat.
@@ -1291,24 +1386,35 @@ impl Writer<'_> {
             ShapeKind::Rectangle | ShapeKind::TextBox | ShapeKind::Freeform => "rect",
             ShapeKind::RoundedRectangle => "roundRect",
             ShapeKind::Ellipse => "ellipse",
+            ShapeKind::FlowchartOr => "flowChartOr",
             ShapeKind::Triangle => "triangle",
+            ShapeKind::RightTriangle => "rtTriangle",
             ShapeKind::Diamond => "diamond",
             ShapeKind::Line => "line",
             ShapeKind::StraightConnector => "straightConnector1",
             ShapeKind::ElbowConnector => "bentConnector3",
             ShapeKind::CurvedConnector => "curvedConnector3",
             ShapeKind::Arrow => "rightArrow",
+            ShapeKind::ArrowLeft => "leftArrow",
+            ShapeKind::ArrowUp => "upArrow",
+            ShapeKind::ArrowDown => "downArrow",
             ShapeKind::Star => "star5",
             ShapeKind::Heart => "heart",
+            ShapeKind::Frame => "frame",
         };
         match geom {
             Some(f) => cust_geom(w, f, *sw, *sh),
             None => {
                 w.open("a:prstGeom", &[("prst", prst)]);
-                if let Some(corner) = extra.corner.filter(|_| *kind == ShapeKind::RoundedRectangle) {
+                let adjust = match kind {
+                    ShapeKind::RoundedRectangle => Some("adj"),
+                    ShapeKind::Frame => Some("adj1"),
+                    _ => None,
+                };
+                if let Some((adjust, corner)) = adjust.zip(extra.corner) {
                     let formula = format!("val {}", corner.min(doc4me_doc::connector::MAX_CORNER));
                     w.open("a:avLst", &[]);
-                    w.empty("a:gd", &[("name", "adj"), ("fmla", &formula)]);
+                    w.empty("a:gd", &[("name", adjust), ("fmla", &formula)]);
                     w.close("a:avLst");
                 } else {
                     w.empty("a:avLst", &[]);
@@ -1348,18 +1454,22 @@ impl Writer<'_> {
                     &[("w", width.as_str()), ("cap", extra.cap.ooxml())]
                 };
                 w.open("a:ln", ln);
-                w.open("a:solidFill", &[]);
-                if alpha < 1.0 {
-                    w.open("a:srgbClr", &[("val", &c.hex())]);
-                    w.empty("a:alpha", &[("val", &n((alpha.clamp(0.0, 1.0) * 100_000.0).round() as i64))]);
-                    w.close("a:srgbClr");
+                // An outline gradient read from a file, while the outline keeps its colour.
+                let gradient = extra.line_gradient.as_ref().filter(|_| !ink).and_then(|g| g.sanitized()).filter(|g| g.main_color() == *c);
+                if let Some(g) = gradient {
+                    gradient_fill(w, &g);
                 } else {
-                    w.empty("a:srgbClr", &[("val", &c.hex())]);
+                    w.open("a:solidFill", &[]);
+                    if alpha < 1.0 {
+                        w.open("a:srgbClr", &[("val", &c.hex())]);
+                        w.empty("a:alpha", &[("val", &n((alpha.clamp(0.0, 1.0) * 100_000.0).round() as i64))]);
+                        w.close("a:srgbClr");
+                    } else {
+                        w.empty("a:srgbClr", &[("val", &c.hex())]);
+                    }
+                    w.close("a:solidFill");
                 }
-                w.close("a:solidFill");
-                if !extra.dash.is_solid() {
-                    w.empty("a:prstDash", &[("val", extra.dash.ooxml())]);
-                }
+                line_dash(w, &extra.dash);
                 if ink {
                     w.empty("a:round", &[]);
                 }
@@ -1816,11 +1926,14 @@ fn cust_geom(w: &mut W, f: &doc4me_doc::freeform::Freeform, sw: f32, sh: f32) {
 /// A shape's `a:effectLst` (ECMA-376 Part 1 §20.1.8.26), children in schema order.
 /// A line's arrowheads (`a:headEnd`, `a:tailEnd`, ECMA-376 §20.1.8.38 / §20.1.8.57).
 fn arrow_ends(w: &mut W, extra: &doc4me_doc::connector::ShapeExtra) {
-    if extra.arrow_start {
-        w.empty("a:headEnd", &[("type", "triangle")]);
-    }
-    if extra.arrow_end {
-        w.empty("a:tailEnd", &[("type", "triangle")]);
+    for (on, tag, style) in [(extra.arrow_start, "a:headEnd", extra.start_style), (extra.arrow_end, "a:tailEnd", extra.end_style)] {
+        if !on {
+            continue;
+        }
+        // Medium is the default size.
+        let mut attrs = vec![("type", style.kind.ooxml())];
+        attrs.extend([("w", style.width), ("len", style.length)].into_iter().filter(|(_, v)| *v != Default::default()).map(|(k, v)| (k, v.ooxml())));
+        w.empty(tag, &attrs);
     }
 }
 
@@ -2078,6 +2191,23 @@ pub(super) fn note_pr_inner(w: &mut W, pr: &NoteProps) {
     }
     if let Some(r) = pr.num_restart {
         w.val("w:numRestart", r.ooxml());
+    }
+}
+
+/// An outline's dashes: a preset, or the file's own dashes and gaps.
+fn line_dash(w: &mut W, dash: &doc4me_doc::connector::LineDash) {
+    use doc4me_doc::connector::{LineDash, MAX_DASH_STOPS};
+    match dash {
+        LineDash::Solid => {}
+        LineDash::Custom(stops) if stops.is_empty() => {}
+        LineDash::Custom(stops) => {
+            w.open("a:custDash", &[]);
+            for (d, sp) in stops.iter().take(MAX_DASH_STOPS) {
+                w.empty("a:ds", &[("d", &d.to_string()), ("sp", &sp.to_string())]);
+            }
+            w.close("a:custDash");
+        }
+        preset => w.empty("a:prstDash", &[("val", preset.ooxml())]),
     }
 }
 

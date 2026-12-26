@@ -1406,16 +1406,16 @@ fn paste_format(s: &mut Session, _: &Value) -> CmdResult {
             // matching the ordinary collapsed-caret formatting target.
             let word_end = pp.text.get(x..y).map(|word| x + word.trim_end().len()).unwrap_or(y);
             s.doc.format_range(&Pos { off: x, ..f.clone() }, &Pos { off: word_end, ..f.clone() }, &|c| {
-                let link = c.link.clone();
+                let link = (c.link.clone(), c.link_info.clone());
                 *c = c.cleared().overlaid(&chr);
-                c.link = link;
+                (c.link, c.link_info) = link;
             })?;
         }
     } else {
         s.doc.format_range(&a, &b, &|c| {
-            let link = c.link.clone();
+            let link = (c.link.clone(), c.link_info.clone());
             *c = c.cleared().overlaid(&chr);
-            c.link = link;
+            (c.link, c.link_info) = link;
         })?;
     }
     // The armed brush paints captured paragraph properties even onto a partial selection.

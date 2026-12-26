@@ -259,8 +259,30 @@ fn write_parts_with(doc: &Document, flavor: Flavor, fonts: Option<&[EmbedFont]>)
     let ns = xml::body_ns();
     let ns_refs: Vec<(&str, &str)> = ns.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
     w.open("w:document", &ns_refs);
-    if let Some(c) = doc.settings.page_color {
-        w.empty("w:background", &[("w:color", &c.hex())]);
+    let pic = doc.settings.page_picture.as_ref().filter(|p| wr.media_files.contains_key(&p.media) && doc.media.contains_key(&p.media));
+    if pic.is_some() || doc.settings.page_color.is_some() {
+        let color = doc.settings.page_color.map(|c| c.hex());
+        let attrs: Vec<(&str, &str)> = color.iter().map(|c| ("w:color", c.as_str())).collect();
+        w.open("w:background", &attrs);
+        if let Some(p) = pic
+            && let Some(file) = wr.media_files.get(&p.media)
+        {
+            let rid = rels.add(rt::IMAGE, &format!("media/{file}"), false);
+            wr.used_media.insert(p.media.clone());
+            w.open("v:background", &[("id", "_x0000_s1025"), ("o:bwmode", "white")]);
+            let mut fa: Vec<(&str, &str)> = vec![("r:id", &rid)];
+            // VML has no centred fill (an ODT page background's): stretched to the page.
+            let kind = if p.fill_type.eq_ignore_ascii_case("center") { "frame" } else { p.fill_type.as_str() };
+            if !kind.is_empty() {
+                fa.push(("type", kind));
+            }
+            if !p.title.is_empty() {
+                fa.push(("o:title", &p.title));
+            }
+            w.empty("v:fill", &fa);
+            w.close("v:background");
+        }
+        w.close("w:background");
     }
     w.open("w:body", &[]);
     wr.blocks(&mut w, &doc.body, &mut rels, true, 0);
@@ -1190,11 +1212,21 @@ fn settings_xml(doc: &Document, footnotes: bool, endnotes: bool, template_rel: O
             w.empty("w:saveSubsetFonts", &[]);
         }
     }
-    if s.page_color.is_some() {
+    if s.page_color.is_some() || s.page_picture.is_some() {
         w.empty("w:displayBackgroundShape", &[]);
     }
     if s.mirror_margins {
         w.empty("w:mirrorMargins", &[]);
+    }
+    // CT_Settings order: after `w:mirrorMargins`, before `w:attachedTemplate`.
+    if s.gutter_at_top {
+        w.empty("w:gutterAtTop", &[]);
+    }
+    if s.hide_spelling_errors {
+        w.empty("w:hideSpellingErrors", &[]);
+    }
+    if s.hide_grammar_errors {
+        w.empty("w:hideGrammaticalErrors", &[]);
     }
     if s.book_fold {
         w.empty("w:bookFoldPrinting", &[]);
@@ -1284,8 +1316,15 @@ fn settings_xml(doc: &Document, footnotes: bool, endnotes: bool, template_rel: O
         w.close(tag);
     }
     w.open("w:compat", &[]);
+    // CT_Compat: the older switches come before the `w:compatSetting`s.
+    if s.do_not_expand_shift_return {
+        w.empty("w:doNotExpandShiftReturn", &[]);
+    }
     if s.add_para_spacing {
         w.empty("w:doNotUseHTMLParagraphAutoSpacing", &[]);
+    }
+    if s.allow_space_of_same_style_in_table {
+        w.empty("w:allowSpaceOfSameStyleInTable", &[]);
     }
     if s.split_page_break_mark {
         w.empty("w:splitPgBreakAndParaMark", &[]);
@@ -1571,9 +1610,14 @@ fn bibliography_xml(doc: &Document) -> Vec<u8> {
         w.leaf("b:Tag", &[], &src.tag);
         w.leaf("b:SourceType", &[], to_source_type(&src.kind));
         // Author & Editor
-        if !src.author.is_empty() || !src.editor.is_empty() {
+        let corporate = src.corporate.trim();
+        if !corporate.is_empty() || [&src.author, &src.editor, &src.translator].iter().any(|n| !n.is_empty()) {
             w.open("b:Author", &[]);
-            if !src.author.is_empty() {
+            if !corporate.is_empty() {
+                w.open("b:Author", &[]);
+                w.leaf("b:Corporate", &[], corporate);
+                w.close("b:Author");
+            } else if !src.author.is_empty() {
                 w.open("b:Author", &[]);
                 write_name_list(&mut w, &src.author);
                 w.close("b:Author");
@@ -1582,6 +1626,11 @@ fn bibliography_xml(doc: &Document) -> Vec<u8> {
                 w.open("b:Editor", &[]);
                 write_name_list(&mut w, &src.editor);
                 w.close("b:Editor");
+            }
+            if !src.translator.is_empty() {
+                w.open("b:Translator", &[]);
+                write_name_list(&mut w, &src.translator);
+                w.close("b:Translator");
             }
             w.close("b:Author");
         }

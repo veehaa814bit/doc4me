@@ -12,6 +12,52 @@ use serde_json::{Value, json};
 use super::sel_result;
 use crate::{CmdError, CmdResult, CommandSpec, Selection, Session, p};
 
+/// What `shape.outline` changes about one end's arrowhead; what is `None` stays as it is.
+#[derive(Clone, Copy)]
+struct ArrowChange {
+    on: bool,
+    kind: Option<doc4me_doc::connector::ArrowKind>,
+    width: Option<doc4me_doc::connector::ArrowSize>,
+    length: Option<doc4me_doc::connector::ArrowSize>,
+}
+
+impl ArrowChange {
+    fn apply(self, on: &mut bool, style: &mut doc4me_doc::connector::ArrowStyle) {
+        *on = self.on;
+        style.kind = self.kind.unwrap_or(style.kind);
+        style.width = self.width.unwrap_or(style.width);
+        style.length = self.length.unwrap_or(style.length);
+    }
+}
+
+/// The arrowhead parameter `key`: a kind, or an object with a kind, width and length.
+fn arrow_params(v: &Value, key: &str) -> Result<Option<ArrowChange>, CmdError> {
+    use doc4me_doc::connector::{ArrowKind, ArrowSize};
+    let Some(a) = v.get(key).filter(|a| !a.is_null()) else { return Ok(None) };
+    let word = |name: &str| -> Result<Option<&str>, CmdError> {
+        match a.get(name) {
+            None => Ok(None),
+            Some(w) => w.as_str().map(Some).ok_or_else(|| CmdError::Params(format!("`{key}.{name}` must be a word"))),
+        }
+    };
+    let kind = match a.as_str() {
+        Some(k) => Some(k),
+        None if a.is_object() => word("kind")?,
+        None => return Err(CmdError::Params(format!("`{key}`: a kind, or an object with a kind, width and length"))),
+    };
+    let size = |name: &str| match word(name)? {
+        None => Ok(None),
+        Some(w @ ("sm" | "med" | "lg")) => Ok(Some(ArrowSize::from_ooxml(w))),
+        Some(w) => Err(CmdError::Params(format!("`{key}.{name}`: sm, med or lg, not `{w}`"))),
+    };
+    let known = match kind {
+        None | Some("none") => None,
+        Some(k @ ("triangle" | "stealth" | "diamond" | "oval" | "arrow")) => Some(ArrowKind::from_ooxml(k)),
+        Some(k) => return Err(CmdError::Params(format!("`{key}`: none, triangle, stealth, diamond, oval or arrow, not `{k}`"))),
+    };
+    Ok(Some(ArrowChange { on: kind != Some("none"), kind: known, width: size("width")?, length: size("length")? }))
+}
+
 fn has_picture(s: &Session) -> Option<&'static str> {
     match selected(s) {
         Some((_, InlineObject::Image { .. })) => None,
@@ -557,9 +603,11 @@ fn object_specs() -> Vec<CommandSpec> {
                 None => None,
             };
             let (arrow_start, arrow_end) = (p::bool(v, "arrowStart"), p::bool(v, "arrowEnd"));
+            let (start_arrow, end_arrow) = (arrow_params(v, "startArrow")?, arrow_params(v, "endArrow")?);
             with_obj(s, |o| {
                 if let InlineObject::Shape { stroke, stroke_width, extra, .. } = o {
                     if set_color {
+                        extra.line_gradient = None;
                         *stroke = c;
                     }
                     if let Some(w) = w {
@@ -568,8 +616,8 @@ fn object_specs() -> Vec<CommandSpec> {
                     if let Some(t) = transparency {
                         extra.line_transparency = t;
                     }
-                    if let Some(d) = dash {
-                        extra.dash = d;
+                    if let Some(d) = &dash {
+                        extra.dash = d.clone();
                     }
                     if let Some(c) = cap {
                         extra.cap = c;
@@ -579,6 +627,12 @@ fn object_specs() -> Vec<CommandSpec> {
                     }
                     if let Some(value) = arrow_end {
                         extra.arrow_end = value;
+                    }
+                    if let Some(a) = start_arrow {
+                        a.apply(&mut extra.arrow_start, &mut extra.start_style);
+                    }
+                    if let Some(a) = end_arrow {
+                        a.apply(&mut extra.arrow_end, &mut extra.end_style);
                     }
                 } else if let Some(style) = super::canvas::style_mut(o) {
                     if set_color {
@@ -590,7 +644,7 @@ fn object_specs() -> Vec<CommandSpec> {
                 }
             })
         })
-        .params(r#"{"color"?: "RRGGBB" | null, "width"?: pt, "transparency"?: %, "dash"?: "solid|dot|dash|longDash|dashDot|wideDot|mediumDash|longDashDot|longDashDotDot|systemDashDot|systemDashDotDot" (or the DrawingML names lgDash, lgDashDot, lgDashDotDot, sysDash, sysDot, sysDashDot, sysDashDotDot), "cap"?: "flat|rnd|sq", "arrowStart"?: bool, "arrowEnd"?: bool}  (a selected drawing canvas: its border color and width)"#)
+        .params(r#"{"color"?: "RRGGBB" | null, "width"?: pt, "transparency"?: %, "dash"?: "solid|dot|dash|longDash|dashDot|wideDot|mediumDash|longDashDot|longDashDotDot|systemDashDot|systemDashDotDot" (or the DrawingML names lgDash, lgDashDot, lgDashDotDot, sysDash, sysDot, sysDashDot, sysDashDotDot), "cap"?: "flat|rnd|sq", "arrowStart"?: bool, "arrowEnd"?: bool, "startArrow"?: arrow, "endArrow"?: arrow}, arrow = {"kind"?: "none|triangle|stealth|diamond|oval|arrow", "width"?: "sm|med|lg", "length"?: "sm|med|lg"} or the kind alone (what is left out stays as it is)  (a selected drawing canvas: its border color and width)"#)
         .when(has_shape_or_canvas),
         CommandSpec::new("shape.effects", "Shape Effects", "Shape Format › Shape Styles", shape_effects)
             .params(
@@ -1857,10 +1911,12 @@ fn reset(s: &mut Session, _: &Value) -> CmdResult {
     let (_, o) = selected(s).ok_or_else(|| CmdError::Disabled("no picture".into()))?;
     let InlineObject::Image { media, .. } = o else { return Err(CmdError::Disabled("not a picture".into())) };
     let orig = s.originals.get(&media).cloned().unwrap_or(media);
+    // Like Word, Reset Picture discards every correction, those read from the file included.
     with_obj(s, |o| {
-        if let InlineObject::Image { media, crop, .. } = o {
+        if let InlineObject::Image { media, crop, float, .. } = o {
             *media = orig.clone();
             *crop = [0.0; 4];
+            float.pic_fx = Default::default();
         }
     })
 }

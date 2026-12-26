@@ -255,6 +255,10 @@ pub struct Float {
     /// decorative mark). See [`InlineObject::alt_text`].
     #[serde(skip_serializing_if = "AltText::is_empty")]
     pub alt: AltText,
+    /// A picture's brightness, contrast and transparency as its file sets them (see
+    /// [`crate::picfx`]); nothing for other objects.
+    #[serde(skip_serializing_if = "crate::picfx::PicFx::is_identity")]
+    pub pic_fx: crate::picfx::PicFx,
     /// Whether Word should lock the drawing against moving and resizing.
     #[serde(skip_serializing_if = "is_false")]
     pub locked: bool,
@@ -338,12 +342,26 @@ pub enum ShapeKind {
     Rectangle,
     RoundedRectangle,
     Ellipse,
+    /// Flowchart OR preset: an ellipse with horizontal and vertical spokes.
+    FlowchartOr,
     Triangle,
+    /// A right triangle (DrawingML's `rtTriangle`): the right angle at the bottom left.
+    RightTriangle,
     Diamond,
     Line,
+    /// A block arrow pointing right (`rightArrow`; also stands for the double-headed arrows).
     Arrow,
+    /// A block arrow pointing left (`leftArrow`).
+    ArrowLeft,
+    /// A block arrow pointing up (`upArrow`).
+    ArrowUp,
+    /// A block arrow pointing down (`downArrow`).
+    ArrowDown,
     Star,
     Heart,
+    /// A picture frame (DrawingML's `frame`): a rectangle with a rectangular hole, its border as
+    /// wide as [`crate::connector::frame_width`] says.
+    Frame,
     /// A text box (rectangle with a text story).
     TextBox,
     /// A shape drawn point by point, such as ink (its geometry is the shape's `freeform`).

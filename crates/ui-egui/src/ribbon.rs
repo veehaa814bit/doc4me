@@ -31,6 +31,68 @@ pub fn has_shape_selected(s: &doc4me_engine::Session) -> bool {
 }
 
 /// Reading controls replace editing tabs entirely. All settings are transient view controls.
+/// Shapes named after another with a mark of their own, so each language needs no new words.
+pub(crate) fn more_shapes() -> [(String, &'static str); 5] {
+    let named = |base: String, mark: &str| format!("{base} {mark}");
+    [
+        (named(tl!("Triangle").to_string(), "(90°)"), "rightTriangle"),
+        (named(tl!("Arrow").to_string(), "←"), "arrowLeft"),
+        (named(tl!("Arrow").to_string(), "↑"), "arrowUp"),
+        (named(tl!("Arrow").to_string(), "↓"), "arrowDown"),
+        (named(tl!("Or").to_string(), "(+)"), "flowchartOr"),
+    ]
+}
+
+/// The picture behind every page, under the page colors (Page Color › Picture).
+pub(crate) fn page_picture_menu(ui: &mut Ui, app: &mut WordApp) {
+    ui.separator();
+    let picture = tl!("Picture");
+    mi(ui, app, &format!("{picture}…"), "design.pagePicture", json!({}));
+    if let Some(now) = app.session.doc.settings.page_picture.clone() {
+        let tiled = now.fill_type.eq_ignore_ascii_case("tile");
+        for (label, fill, on) in [(tl!("Repeat"), "tile", tiled), (tl!("Fit"), "frame", !tiled)] {
+            let mark = if on { " ✓" } else { "" };
+            mi(ui, app, &format!("{picture}: {label}{mark}"), "design.pagePicture", json!({"fill": fill}));
+        }
+        mi(ui, app, &format!("{picture}: {}", tl!("Remove")), "design.pagePicture", json!({"remove": true}));
+    }
+}
+
+/// The menu for one end's arrowhead: its kind, then its width and length as Word's multiples of
+/// the line's width. `also` is sent along with each choice.
+pub(crate) fn arrow_menu(ui: &mut Ui, app: &mut WordApp, key: &str, end: &str, on: bool, style: doc4me_doc::connector::ArrowStyle, also: &Value) {
+    let send = |change: Value| {
+        let mut v = also.clone();
+        if let Some(o) = v.as_object_mut() {
+            o.insert(key.to_string(), change);
+        }
+        v
+    };
+    let tick = |on: bool| if on { " ✓" } else { "" };
+    let title = if end == "Start" { "●— " } else { "—● " };
+    crate::ribbon_keys::sub_menu(ui, format!("{title}{}", tl!("Arrow")), |ui| {
+        mi(ui, app, &format!("{}{}", tl!("None"), tick(!on)), "shape.outline", send(json!("none")));
+        let kinds = [
+            (tl!("Triangle"), "", "triangle"),
+            (tl!("Arrow"), " 1", "arrow"),
+            (tl!("Arrow"), " 2", "stealth"),
+            (tl!("Diamond"), "", "diamond"),
+            (tl!("Oval"), "", "oval"),
+        ];
+        for (label, mark, kind) in kinds {
+            let current = on && style.kind.ooxml() == kind;
+            mi(ui, app, &format!("{label}{mark}{}", tick(current)), "shape.outline", send(json!({"kind": kind})));
+        }
+        ui.separator();
+        for (width, w) in [("sm", 2), ("med", 3), ("lg", 5)] {
+            for (length, l) in [("sm", 2), ("med", 3), ("lg", 5)] {
+                let current = on && style.width.ooxml() == width && style.length.ooxml() == length;
+                mi(ui, app, &format!("↕{w} × ↔{l}{}", tick(current)), "shape.outline", send(json!({"width": width, "length": length})));
+            }
+        }
+    });
+}
+
 fn reading_toolbar(app: &mut WordApp, ui: &mut Ui, t: Tokens) {
     egui::Panel::top("reading_toolbar")
         .exact_size(46.0)
@@ -1053,8 +1115,12 @@ fn insert(app: &mut WordApp, ui: &mut Ui) {
                 ("Arrow", "arrow"),
                 ("Star", "star"),
                 ("Heart", "heart"),
+                ("Frame", "frame"),
             ] {
                 mi_icon(ui, app, &format!("shape.{k}"), l, "insert.shape", json!({"kind": k}));
+            }
+            for (l, k) in more_shapes() {
+                mi_icon(ui, app, &format!("shape.{k}"), &l, "insert.shape", json!({"kind": k}));
             }
             ui.separator();
             mi_icon(ui, app, "canvas", "New Drawing Canvas", "insert.canvas", json!({}));
@@ -1492,6 +1558,7 @@ fn design(app: &mut WordApp, ui: &mut Ui) {
             mi(ui, app, "No Color", "design.pageColor", json!({"color": null}));
             let theme = app.session.doc.settings.theme_colors.clone();
             crate::colors::menu(ui, app, &theme, Target::cmd("design.pageColor"));
+            page_picture_menu(ui, app);
         });
         big(ui, app, "pageBorders", "Page\nBorders", "design.pageBorders", json!({}), false);
     });
@@ -2460,20 +2527,9 @@ fn shape_format(app: &mut WordApp, ui: &mut Ui) {
                             mi(ui, app, &format!("{percent}%"), "shape.outline", json!({"transparency": percent}));
                         }
                     });
-                    mi(
-                        ui,
-                        app,
-                        if extra.arrow_start { "Remove Start Arrowhead" } else { "Add Start Arrowhead" },
-                        "shape.outline",
-                        json!({"arrowStart": !extra.arrow_start}),
-                    );
-                    mi(
-                        ui,
-                        app,
-                        if extra.arrow_end { "Remove End Arrowhead" } else { "Add End Arrowhead" },
-                        "shape.outline",
-                        json!({"arrowEnd": !extra.arrow_end}),
-                    );
+                    ui.separator();
+                    arrow_menu(ui, app, "startArrow", "Start", extra.arrow_start, extra.start_style, &json!({}));
+                    arrow_menu(ui, app, "endArrow", "End", extra.arrow_end, extra.end_style, &json!({}));
                 }
             });
             menu_button(ui, app, "shapeEffects", Some("Shape Effects"), "Shadow, glow and soft edges", false, "shape.effects", |ui, app| {

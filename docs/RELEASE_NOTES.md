@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- Lines can have arrowheads at both ends, in five kinds and three widths and lengths, from the Outline menu.
+- Put a picture behind every page, tiled or stretched, from Design › Page Color. It shows on screen, in print and in PDF.
+- Six more shapes, heavy and long underline styles, custom dashes, and Word's horizontal lines.
+- Brightness, contrast and transparency set on a picture in Word show and are kept.
+- Page Setup can put the gutter at the top. Links can have a ScreenTip. A line break can start below wrapped objects.
+- Citation sources can name an organisation as author, and a translator.
+- Hide spelling or grammar marks for one document in Options › Proofing.
 - Word files that embed a web page, RTF, plain text or another Word document (as report generators write) open with that content in place.
 - Word ink, Office 2016 charts, signature lines, links on pictures, tracked equations and mail merge data sources are kept when you save a Word file.
 - Watermarks from Word keep their size, and their text fills its box on screen and in PDF.

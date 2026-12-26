@@ -410,6 +410,21 @@ fn proofing(app: &mut WordApp, ui: &mut Ui) {
             let _ = app.run("ui.dialog", json!({"name": "grammarSettings"}));
         }
     });
+    // What this document alone shows, saved with it.
+    ui.add_space(8.0);
+    ui.label(RichText::new(app.title_stem()).font(semibold(13.0)));
+    let hidden = (app.session.doc.settings.hide_spelling_errors, app.session.doc.settings.hide_grammar_errors);
+    for (label, key, hide) in [("Check spelling as you type", "spelling", hidden.0), ("Mark grammar errors as you type", "grammar", hidden.1)] {
+        let mut show = !hide;
+        // Its own id: the same words name the setting for every document above.
+        ui.push_id(("this_document", key), |ui| {
+            if ui.checkbox(&mut show, tl!(label)).changed()
+                && let Err(e) = app.run("review.hideErrors", json!({key: !show}))
+            {
+                app.status(e);
+            }
+        });
+    }
     ui.add_space(8.0);
     section(ui, "Custom dictionary");
     custom_dictionary(app, ui);

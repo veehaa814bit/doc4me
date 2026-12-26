@@ -261,7 +261,10 @@ fn services(inbox: Inbox, ctx: egui::Context, dirty: Rc<Cell<bool>>, saves: Asyn
         open_async: Some(Box::new(move |purpose: &str| {
             let inbox = open_inbox.clone();
             let ctx = ctx.clone();
-            let dialog = if purpose == "picture" {
+            // A picked page background is told from a picture to insert by a folder in its name,
+            // which a browser's file names never have.
+            let page_picture = purpose == "pagePicture";
+            let dialog = if purpose == "picture" || page_picture {
                 rfd::AsyncFileDialog::new().add_filter("Pictures", IMAGE_EXTS)
             } else if purpose == "model3d" {
                 rfd::AsyncFileDialog::new().add_filter("3D Models", doc4me_engine::model3d::EXTENSIONS)
@@ -277,7 +280,8 @@ fn services(inbox: Inbox, ctx: egui::Context, dirty: Rc<Cell<bool>>, saves: Asyn
                     return;
                 };
                 let bytes = file.read().await;
-                inbox.lock().unwrap_or_else(|e| e.into_inner()).push((file.file_name(), bytes));
+                let name = if page_picture { format!("{}{}", doc4me_ui_egui::PAGE_PICTURE_INBOX, file.file_name()) } else { file.file_name() };
+                inbox.lock().unwrap_or_else(|e| e.into_inner()).push((name, bytes));
                 ctx.request_repaint();
             });
         })),

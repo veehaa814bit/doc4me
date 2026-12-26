@@ -149,6 +149,15 @@ pub fn specs() -> Vec<CommandSpec> {
             Ok(json!({"value": s.view.proofing}))
         })
         .pure(),
+        CommandSpec::new("review.hideErrors", "Proofing", "File › Options › Proofing", |s, v| {
+            for (key, now) in [("spelling", &mut s.doc.settings.hide_spelling_errors), ("grammar", &mut s.doc.settings.hide_grammar_errors)] {
+                if let Some(hide) = p::bool(v, key) {
+                    *now = hide;
+                }
+            }
+            Ok(json!({"spelling": s.doc.settings.hide_spelling_errors, "grammar": s.doc.settings.hide_grammar_errors}))
+        })
+        .params(r#"{"spelling"?: bool, "grammar"?: bool} (whether this document hides its spelling and grammar squiggles, saved with it)"#),
         CommandSpec::new("review.thesaurus", "Thesaurus", "Review › Proofing", thesaurus).key("Shift+F7").pure(),
     ]
 }

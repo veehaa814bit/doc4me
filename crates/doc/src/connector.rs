@@ -13,6 +13,131 @@ use crate::graphic::PathSeg;
 use crate::para::{GroupChild, InlineObject, ShapeKind};
 use crate::wordart::TextWarp;
 
+/// An arrowhead's width across its line or length along it (ST_LineEndWidth and
+/// ST_LineEndLength, ECMA-376 §20.1.10.39–40): 2, 3 or 5 times the line's width, as Word draws it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ArrowSize {
+    Small,
+    #[default]
+    Medium,
+    Large,
+}
+
+impl ArrowSize {
+    /// Read a DrawingML size (`sm`, `med`, `lg`); absent or unknown values are medium.
+    pub fn from_ooxml(value: &str) -> Self {
+        match value {
+            "sm" => Self::Small,
+            "lg" => Self::Large,
+            _ => Self::Medium,
+        }
+    }
+
+    /// The DrawingML spelling.
+    pub fn ooxml(self) -> &'static str {
+        match self {
+            Self::Small => "sm",
+            Self::Medium => "med",
+            Self::Large => "lg",
+        }
+    }
+
+    /// Read a VML width (`narrow`, `medium`, `wide`) or length (`short`, `medium`, `long`).
+    pub fn from_vml(value: &str) -> Self {
+        match value {
+            "narrow" | "short" => Self::Small,
+            "wide" | "long" => Self::Large,
+            _ => Self::Medium,
+        }
+    }
+
+    /// How many [`arrow_unit`]s the arrowhead measures.
+    pub fn factor(self) -> f32 {
+        match self {
+            Self::Small => 2.0,
+            Self::Medium => 3.0,
+            Self::Large => 5.0,
+        }
+    }
+}
+
+/// The kind of an arrowhead (ST_LineEndType, ECMA-376 §20.1.10.33), each drawn as its
+/// own head.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ArrowKind {
+    #[default]
+    Triangle,
+    Stealth,
+    Diamond,
+    Oval,
+    Arrow,
+}
+
+impl ArrowKind {
+    /// Read a DrawingML end type other than `none`; unknown values are triangles.
+    pub fn from_ooxml(value: &str) -> Self {
+        match value {
+            "stealth" => Self::Stealth,
+            "diamond" => Self::Diamond,
+            "oval" => Self::Oval,
+            "arrow" => Self::Arrow,
+            _ => Self::Triangle,
+        }
+    }
+
+    /// The DrawingML spelling.
+    pub fn ooxml(self) -> &'static str {
+        match self {
+            Self::Triangle => "triangle",
+            Self::Stealth => "stealth",
+            Self::Diamond => "diamond",
+            Self::Oval => "oval",
+            Self::Arrow => "arrow",
+        }
+    }
+
+    /// Read a VML arrow (`block`, `classic`, `diamond`, `oval`, `open`) other than `none`.
+    pub fn from_vml(value: &str) -> Self {
+        match value {
+            "classic" => Self::Stealth,
+            "diamond" => Self::Diamond,
+            "oval" => Self::Oval,
+            "open" => Self::Arrow,
+            _ => Self::Triangle,
+        }
+    }
+}
+
+/// An arrowhead's kind and size (`a:headEnd` / `a:tailEnd`). The default is a medium triangle.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ArrowStyle {
+    pub kind: ArrowKind,
+    pub width: ArrowSize,
+    pub length: ArrowSize,
+}
+
+impl ArrowStyle {
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// The arrowhead's length along its line and width across it, for a line `line_width` wide.
+    pub fn dims(self, line_width: f32) -> (f32, f32) {
+        let unit = arrow_unit(line_width);
+        (self.length.factor() * unit, self.width.factor() * unit)
+    }
+}
+
+/// What an arrowhead's size is a multiple of: the line's width, but at least 2 points (Word draws
+/// a thinner line's arrowheads as for a 2-point line).
+pub fn arrow_unit(line_width: f32) -> f32 {
+    let w = if line_width.is_finite() { line_width.clamp(0.25, 200.0) } else { 0.75 };
+    w.max(2.0)
+}
+
 /// The rest of a shape's properties. Empty (the default) for most shapes.
 #[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -34,9 +159,20 @@ pub struct ShapeExtra {
     pub arrow_start: bool,
     #[serde(skip_serializing_if = "is_false")]
     pub arrow_end: bool,
-    /// A rounded rectangle's corner as a proportion of its shorter side, in 100000ths.
+    /// The kind and size of the start and end arrowheads, when there are any.
+    #[serde(skip_serializing_if = "ArrowStyle::is_default")]
+    pub start_style: ArrowStyle,
+    #[serde(skip_serializing_if = "ArrowStyle::is_default")]
+    pub end_style: ArrowStyle,
+    /// A rounded rectangle's corner as a proportion of its shorter side, in 100000ths. A
+    /// [`ShapeKind::Frame`]'s border width (`frame`'s `adj1`), in the same units; `None` draws
+    /// [`DEFAULT_FRAME`].
     #[serde(skip_serializing_if = "Option::is_none")]
     pub corner: Option<u32>,
+    /// A horizontal rule (VML `o:hr`: a web page's `<hr>` pasted into Word): it takes its whole
+    /// line, and is drawn across [`HorizontalRule::pct`] of it or at the shape's own width.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hr: Option<HorizontalRule>,
     /// Fill and outline transparency, percent from 0 (opaque) to 100 (clear).
     #[serde(skip_serializing_if = "is_zero_f32")]
     pub fill_transparency: f32,
@@ -52,6 +188,39 @@ pub struct ShapeExtra {
     /// colour is needed. Ignored for a shape without a fill.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gradient: Option<std::sync::Arc<crate::fill::Gradient>>,
+    /// The outline's own gradient, kept for saving while the outline keeps the colour that stands
+    /// for it, which is the one drawn.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line_gradient: Option<std::sync::Arc<crate::fill::Gradient>>,
+}
+
+/// How a horizontal rule sits on its line (VML `o:hrpct`, `o:hralign`), as Word draws one:
+/// across `pct` percent of the line's width (the paragraph's, inside its indents), or at the
+/// shape's own width when `pct` is 0; `align` places it when it is narrower than the line.
+#[derive(Clone, Copy, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct HorizontalRule {
+    pub pct: f32,
+    pub align: crate::props::Align,
+    /// Word's standard look (`o:hrstd`), kept for saving.
+    pub standard: bool,
+}
+
+impl HorizontalRule {
+    /// The rule's width on a line `line` wide, for a shape `own` wide.
+    pub fn width(&self, line: f32, own: f32) -> f32 {
+        let line = line.max(0.0);
+        if self.pct.is_finite() && self.pct > 0.0 { line * (self.pct.min(100.0) / 100.0) } else { own.clamp(0.0, line) }
+    }
+
+    /// Where a rule `w` wide starts on a line from `x`, `line` wide.
+    pub fn left(&self, x: f32, line: f32, w: f32) -> f32 {
+        match self.align {
+            crate::props::Align::Center => x + (line - w) / 2.0,
+            crate::props::Align::Right => x + line - w,
+            _ => x,
+        }
+    }
 }
 
 /// DrawingML outline ends (ST_LineCap); missing and unknown values use flat ends.
@@ -91,7 +260,7 @@ impl LineCap {
 
 /// An outline's dash pattern: DrawingML's presets (`a:prstDash`). `Dot` and `Dash` are its
 /// `sysDot` and `sysDash`; its own `dot` and `dash` are `WideDot` and `MediumDash`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum LineDash {
     #[default]
@@ -106,7 +275,13 @@ pub enum LineDash {
     LongDashDotDot,
     SystemDashDot,
     SystemDashDotDot,
+    /// The file's own dashes and gaps (`a:custDash`): (dash, gap) in 1000ths of a percent of the
+    /// outline's width.
+    Custom(Vec<(u32, u32)>),
 }
+
+/// Most dash and gap pairs kept of a custom dash.
+pub const MAX_DASH_STOPS: usize = 32;
 
 impl LineDash {
     /// Every dash with its command name and `a:prstDash` value.
@@ -130,21 +305,28 @@ impl LineDash {
 
     /// The dash with this command name, or this DrawingML name where the two don't clash.
     pub fn from_name(name: &str) -> Option<LineDash> {
-        let by = |f: fn(&(LineDash, &'static str, &'static str)) -> &'static str| Self::NAMES.iter().find(|n| f(n) == name).map(|n| n.0);
+        let by = |f: fn(&(LineDash, &'static str, &'static str)) -> &'static str| Self::NAMES.iter().find(|n| f(n) == name).map(|n| n.0.clone());
         by(|n| n.1).or_else(|| by(|n| n.2))
     }
 
-    pub fn ooxml(self) -> &'static str {
-        Self::NAMES.iter().find(|n| n.0 == self).map_or("solid", |n| n.2)
+    /// Its `a:prstDash` value; a custom dash has none (`solid`).
+    pub fn ooxml(&self) -> &'static str {
+        Self::NAMES.iter().find(|n| n.0 == *self).map_or("solid", |n| n.2)
     }
 
     pub fn from_ooxml(value: &str) -> LineDash {
-        Self::NAMES.iter().find(|n| n.2 == value).map_or(LineDash::Solid, |n| n.0)
+        Self::NAMES.iter().find(|n| n.2 == value).map_or(LineDash::Solid, |n| n.0.clone())
     }
 
     /// The on/off lengths in multiples of the outline width; empty for a solid line.
-    pub fn pattern(self) -> &'static [f32] {
-        match self {
+    pub fn pattern(&self) -> std::borrow::Cow<'static, [f32]> {
+        std::borrow::Cow::Borrowed(match self {
+            LineDash::Custom(stops) => {
+                // Bounded, and never a pattern that goes nowhere.
+                let v: Vec<f32> =
+                    stops.iter().take(MAX_DASH_STOPS).flat_map(|(d, sp)| [d, sp]).map(|v| (*v as f32 / 100_000.0).min(1000.0)).collect();
+                return std::borrow::Cow::Owned(if v.iter().sum::<f32>() > 0.0 { v } else { Vec::new() });
+            }
             LineDash::Solid => &[],
             LineDash::Dot => &[1.0, 1.0],
             LineDash::Dash => &[3.0, 1.0],
@@ -156,13 +338,13 @@ impl LineDash {
             LineDash::LongDashDotDot => &[8.0, 3.0, 1.0, 3.0, 1.0, 3.0],
             LineDash::SystemDashDot => &[3.0, 1.0, 1.0, 1.0],
             LineDash::SystemDashDotDot => &[3.0, 1.0, 1.0, 1.0, 1.0, 1.0],
-        }
+        })
     }
 
     /// The on/off lengths in points for an outline `width` wide drawn with `cap`. Word keeps a
     /// round or square cap inside its dash, while the painters add it past each end, which would
     /// close a dotted line's gaps: each dash is shortened by the width, each gap widened by it.
-    pub fn lengths(self, width: f32, cap: LineCap) -> Vec<f32> {
+    pub fn lengths(&self, width: f32, cap: LineCap) -> Vec<f32> {
         let width = if width.is_finite() { width.clamp(0.25, 200.0) } else { 0.75 };
         let ext = if cap.is_flat() { 0.0 } else { width };
         self.pattern().iter().enumerate().map(|(i, v)| if i % 2 == 0 { (v * width - ext).max(0.01) } else { v * width + ext }).collect()
@@ -174,6 +356,16 @@ pub const MAX_CORNER: u32 = 50_000;
 
 /// Default rounded-rectangle radius (16% of the shorter side).
 pub const DEFAULT_CORNER: f32 = 0.16;
+
+/// A frame's border width without its own: `frame`'s default `adj1`, 12.5% of the shorter side.
+pub const DEFAULT_FRAME: f32 = 0.125;
+
+/// The border width, in points, of a `w` × `h` [`ShapeKind::Frame`] with `corner` (see
+/// [`ShapeExtra::corner`]): at most half the shorter side, which leaves no hole.
+pub fn frame_width(corner: Option<u32>, w: f32, h: f32) -> f32 {
+    let side = doc4me_geom::finite(w).min(doc4me_geom::finite(h)).max(0.0);
+    side * corner.map_or(DEFAULT_FRAME, |c| c.min(MAX_CORNER) as f32 / 100_000.0)
+}
 
 pub fn corner_radius(corner: Option<u32>, w: f32, h: f32) -> f32 {
     let side = doc4me_geom::finite(w).min(doc4me_geom::finite(h)).max(0.0);
@@ -237,6 +429,8 @@ pub fn sites(kind: ShapeKind, w: f32, h: f32) -> Vec<(f32, f32)> {
             let (dx, dy) = (cx * std::f32::consts::FRAC_1_SQRT_2, cy * std::f32::consts::FRAC_1_SQRT_2);
             vec![(cx, 0.0), (cx - dx, cy - dy), (0.0, cy), (cx - dx, cy + dy), (cx, h), (cx + dx, cy + dy), (w, cy), (cx + dx, cy - dy)]
         }
+        // The corners, the legs' midpoints and the hypotenuse's.
+        ShapeKind::RightTriangle => vec![(0.0, 0.0), (0.0, cy), (0.0, h), (cx, h), (w, h), (cx, cy)],
         ShapeKind::Triangle => vec![(cx, 0.0), (cx / 2.0, cy), (0.0, h), (cx, h), (w, h), (cx + cx / 2.0, cy)],
         ShapeKind::Line | ShapeKind::StraightConnector | ShapeKind::ElbowConnector | ShapeKind::CurvedConnector => vec![(0.0, 0.0), (w, h)],
         _ => vec![(cx, 0.0), (0.0, cy), (cx, h), (w, cy)],
@@ -312,7 +506,6 @@ pub fn end_direction(kind: ShapeKind, w: f32, h: f32, at_end: bool) -> (f32, f32
                 (0.0, 1.0)
             }
         }
-        ShapeKind::Line => (w, -h),
         _ => (w, h),
     };
     let len = (dx * dx + dy * dy).sqrt();

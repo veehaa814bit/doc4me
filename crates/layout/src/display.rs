@@ -1,5 +1,6 @@
 //! Page → draw items, shared by the raster renderer, the PDF exporter and thumbnails.
 
+use doc4me_doc::connector::{ArrowKind, ArrowStyle, LineCap};
 use doc4me_doc::graphic::{Graphic, GraphicItem, GraphicKind, PathSeg, TextAlign};
 use doc4me_doc::para::{InlineObject, ShapeKind};
 use doc4me_doc::props::{Border, BorderStyle, Rgb, TextColor, TextDirection, Underline};
@@ -26,6 +27,10 @@ pub enum Stroke {
     BorderDotted,
     BorderDashed,
     BorderDotDash,
+    /// Underline patterns: long dashes, dash and dot, dash and two dots.
+    LongDashed,
+    DotDash,
+    DotDotDash,
 }
 
 impl Stroke {
@@ -38,6 +43,9 @@ impl Stroke {
             Stroke::BorderDotted => Some(&[1.0, 1.0]),
             Stroke::BorderDashed => Some(&[3.0, 1.0]),
             Stroke::BorderDotDash => Some(&[3.0, 1.0, 1.0, 1.0]),
+            Stroke::LongDashed => Some(&[8.0, 3.0]),
+            Stroke::DotDash => Some(&[4.0, 2.0, 1.0, 2.0]),
+            Stroke::DotDotDash => Some(&[4.0, 2.0, 1.0, 2.0, 1.0, 2.0]),
             Stroke::Solid | Stroke::Double | Stroke::Triple | Stroke::Wave => None,
         }
     }
@@ -66,7 +74,7 @@ impl ShapeLook {
         ShapeLook {
             fill_alpha: alpha(extra.fill_transparency),
             stroke_alpha: alpha(extra.line_transparency),
-            dash: extra.dash,
+            dash: extra.dash.clone(),
             cap: extra.cap,
             gradient: None,
         }
@@ -130,6 +138,8 @@ pub enum Draw {
         media: String,
         crop: [f32; 4],
         alpha: f32,
+        /// Brightness and contrast; the transparency is already in `alpha`.
+        fx: doc4me_doc::picfx::PicFx,
         /// The picture's alt text, and whether it is marked decorative (an artifact in tagged PDF,
         /// which screen readers skip). Not for a floating or diagram picture, which tag themselves.
         alt: String,
@@ -470,10 +480,13 @@ pub fn revision_color(i: u32) -> Rgb {
 
 fn stroke_of(u: Underline) -> Stroke {
     match u {
-        Underline::Dotted => Stroke::Dotted,
-        Underline::Dash | Underline::DotDash | Underline::DotDotDash => Stroke::Dashed,
+        Underline::Dotted | Underline::DottedHeavy => Stroke::Dotted,
+        Underline::Dash | Underline::DashHeavy => Stroke::Dashed,
+        Underline::LongDash | Underline::LongDashHeavy => Stroke::LongDashed,
+        Underline::DotDash | Underline::DotDashHeavy => Stroke::DotDash,
+        Underline::DotDotDash | Underline::DotDotDashHeavy => Stroke::DotDotDash,
         Underline::Double => Stroke::Double,
-        Underline::Wave | Underline::DoubleWave => Stroke::Wave,
+        Underline::Wave | Underline::DoubleWave | Underline::WaveHeavy => Stroke::Wave,
         _ => Stroke::Solid,
     }
 }
@@ -756,11 +769,16 @@ fn item_in(doc: &Document, it: &Placed, opts: &DisplayOptions, alpha: f32, outer
         Placed::Image { rect, media, crop, spin, story, path, off, .. } => {
             // A floating picture has its anchor character's link, as an inline one has its run's; a
             // group's members (anchored at the group) have none.
-            let link = doc.para(*story, path).and_then(|p| {
-                let link = p.props_of_char(*off).link.as_ref().filter(|l| !l.is_empty())?;
-                matches!(p.object_at(*off), Some(InlineObject::Image { .. })).then(|| link.clone())
-            });
-            let mut items = vec![Draw::Image { rect: *rect, media: media.clone(), crop: *crop, alpha, alt: String::new(), decorative: false, link }];
+            let (link, fx) = doc
+                .para(*story, path)
+                .and_then(|p| {
+                    let Some(InlineObject::Image { float, .. }) = p.object_at(*off) else { return None };
+                    Some((p.props_of_char(*off).link.as_ref().filter(|l| !l.is_empty()).cloned(), float.pic_fx))
+                })
+                .unwrap_or_default();
+            let alpha = alpha * fx.opacity();
+            let mut items =
+                vec![Draw::Image { rect: *rect, media: media.clone(), crop: *crop, alpha, fx, alt: String::new(), decorative: false, link }];
             items.extend(crate::metafile_text::draws(doc, media, *rect, *crop, alpha));
             spun(*spin, *rect, items, out)
         }
@@ -1141,8 +1159,12 @@ fn lines(
                             out.push(Draw::Line { x0: a, y0: uy, x1: b, y1: uy, width: thick, color: ucolor, stroke: Stroke::Solid, alpha });
                         }
                     } else {
-                        let w = if underline == Underline::Thick { thick * 2.0 } else { thick };
+                        let w = if underline.is_heavy() { thick * 2.0 } else { thick };
                         out.push(Draw::Line { x0, y0: uy, x1, y1: uy, width: w, color: ucolor, stroke: stroke_of(underline), alpha });
+                        if underline == Underline::DoubleWave {
+                            let y = uy + thick * 3.0;
+                            out.push(Draw::Line { x0, y0: y, x1, y1: y, width: w, color: ucolor, stroke: Stroke::Wave, alpha });
+                        }
                     }
                 }
                 if struck {
@@ -1530,6 +1552,7 @@ fn graphic_draws(doc: &Document, g: &Graphic, rect: Rect, alpha: f32) -> Vec<Dra
                 media: media.clone(),
                 crop: [0.0; 4],
                 alpha,
+                fx: Default::default(),
                 alt: String::new(),
                 decorative: false,
                 link: None,
@@ -1620,7 +1643,7 @@ fn shape_draws(
                 }
                 if !closed
                     && extra.arrow_end
-                    && let Some(arrow) = path_arrowhead(&pts, color, width, ShapeLook::of(extra).stroke_alpha)
+                    && let Some(arrow) = path_arrowhead(&pts, color, width, extra.end_style, ShapeLook::of(extra).stroke_alpha)
                 {
                     out.push(arrow);
                 }
@@ -1641,14 +1664,17 @@ fn shape_draws(
             && let Some(color) = stroke
         {
             let points: Vec<(f32, f32)> = pts.iter().map(|[x, y]| (*x, *y)).collect();
-            if let Some(arrow) = path_arrowhead(&points, color, width, ShapeLook::of(extra).stroke_alpha) {
+            if let Some(arrow) = path_arrowhead(&points, color, width, extra.end_style, ShapeLook::of(extra).stroke_alpha) {
                 out.push(arrow);
             }
         }
     }
 }
 
-fn path_arrowhead(points: &[(f32, f32)], color: Rgb, stroke_width: f32, alpha: f32) -> Option<Draw> {
+/// An arrowhead at the last point, in the points' coordinate space. The last distinct segment
+/// supplies its direction; `style` and the stroke width set its size. `None` if there is no usable
+/// final segment.
+fn path_arrowhead(points: &[(f32, f32)], color: Rgb, stroke_width: f32, style: ArrowStyle, alpha: f32) -> Option<Draw> {
     let tip = *points.last()?;
     let (previous_x, previous_y) = points.iter().rev().skip(1).copied().find(|point| *point != tip)?;
     let (dx, dy) = (tip.0 - previous_x, tip.1 - previous_y);
@@ -1656,18 +1682,53 @@ fn path_arrowhead(points: &[(f32, f32)], color: Rgb, stroke_width: f32, alpha: f
     if !length.is_finite() || length <= f32::EPSILON {
         return None;
     }
-    let (dx, dy) = (dx / length, dy / length);
-    let width = if stroke_width.is_finite() { stroke_width.clamp(0.25, 200.0) } else { 0.75 };
-    let len = (width * 3.5).max(7.0);
-    let (base_x, base_y) = (tip.0 - dx * len, tip.1 - dy * len);
-    let (normal_x, normal_y) = (-dy * len * 0.45, dx * len * 0.45);
-    let segs = vec![
-        PathSeg::Move(tip.0, tip.1),
-        PathSeg::Line(base_x + normal_x, base_y + normal_y),
-        PathSeg::Line(base_x - normal_x, base_y - normal_y),
-        PathSeg::Close,
-    ];
-    Some(Draw::Path { segs, fill: Some(color), stroke: None, stroke_width: 0.0, look: ShapeLook { fill_alpha: alpha, ..ShapeLook::default() } })
+    Some(arrowhead(tip, (dx / length, dy / length), stroke_width, style, color, alpha))
+}
+
+/// An arrowhead with its tip at `tip`, pointing along unit vector `dir`: as long and as wide as
+/// `style` makes it for a `stroke_width` line ([`ArrowStyle::dims`]). A diamond or an oval sits
+/// centred on the tip; an open arrow is two strokes.
+fn arrowhead(tip: (f32, f32), (dx, dy): (f32, f32), stroke_width: f32, style: ArrowStyle, color: Rgb, alpha: f32) -> Draw {
+    let (len, wide) = style.dims(stroke_width);
+    // `along` runs back from the tip, `across` to its side.
+    let at = |along: f32, across: f32| (tip.0 - dx * along - dy * across, tip.1 - dy * along + dx * across);
+    let mv = |(x, y): (f32, f32)| PathSeg::Move(x, y);
+    let ln = |(x, y): (f32, f32)| PathSeg::Line(x, y);
+    let half = wide / 2.0;
+    let segs = match style.kind {
+        ArrowKind::Triangle => vec![mv(tip), ln(at(len, half)), ln(at(len, -half)), PathSeg::Close],
+        ArrowKind::Stealth => vec![mv(tip), ln(at(len, half)), ln(at(len * 0.6, 0.0)), ln(at(len, -half)), PathSeg::Close],
+        ArrowKind::Diamond => vec![mv(at(-len / 2.0, 0.0)), ln(at(0.0, half)), ln(at(len / 2.0, 0.0)), ln(at(0.0, -half)), PathSeg::Close],
+        ArrowKind::Oval => {
+            // Four quarter ellipses (the usual cubic circle constant).
+            const K: f32 = 0.552_284_8;
+            let (a, b) = (len / 2.0, half);
+            let cubic = |p: (f32, f32), q: (f32, f32), r: (f32, f32)| {
+                let (p, q, r) = (at(p.0, p.1), at(q.0, q.1), at(r.0, r.1));
+                PathSeg::Cubic(p.0, p.1, q.0, q.1, r.0, r.1)
+            };
+            vec![
+                mv(at(-a, 0.0)),
+                cubic((-a, b * K), (-a * K, b), (0.0, b)),
+                cubic((a * K, b), (a, b * K), (a, 0.0)),
+                cubic((a, -b * K), (a * K, -b), (0.0, -b)),
+                cubic((-a * K, -b), (-a, -b * K), (-a, 0.0)),
+                PathSeg::Close,
+            ]
+        }
+        ArrowKind::Arrow => {
+            let segs = vec![mv(at(len, half)), ln(tip), ln(at(len, -half))];
+            let width = path_stroke_width(stroke_width);
+            let look = ShapeLook { stroke_alpha: alpha, ..ShapeLook::default() };
+            return Draw::Path { segs, fill: None, stroke: Some(color), stroke_width: width, look };
+        }
+    };
+    Draw::Path { segs, fill: Some(color), stroke: None, stroke_width: 0.0, look: ShapeLook { fill_alpha: alpha, ..ShapeLook::default() } }
+}
+
+/// The stroke width both path painters use.
+fn path_stroke_width(width: f32) -> f32 {
+    if width.is_finite() && width > 0.0 { width.clamp(0.25, 200.0) } else { 0.75 }
 }
 
 /// A line or connector at `rect` (its unflipped frame: flips are the frame's turn), with its
@@ -1682,9 +1743,14 @@ fn line_draws(
     out: &mut Vec<Draw>,
 ) {
     use doc4me_doc::connector::{connector_segs, end_direction};
+    let start_dir = end_direction(kind, rect.w, rect.h, false);
+    let end_dir = end_direction(kind, rect.w, rect.h, true);
+    // An arrowed end stops inside its head, which the stroke would otherwise stick out of.
+    let inset = |on: bool, style| if on && stroke.is_some() { arrow_inset(stroke_width, style, extra.cap) } else { 0.0 };
+    let ends = [(inset(extra.arrow_start, extra.start_style), start_dir), (inset(extra.arrow_end, extra.end_style), end_dir)];
     match connector_segs(kind, rect.w, rect.h) {
         Some(segs) => {
-            let segs = segs
+            let mut segs: Vec<PathSeg> = segs
                 .into_iter()
                 .map(|s| match s {
                     PathSeg::Move(x, y) => PathSeg::Move(rect.x + x, rect.y + y),
@@ -1693,32 +1759,83 @@ fn line_draws(
                     PathSeg::Close => PathSeg::Close,
                 })
                 .collect();
-            out.push(Draw::Path { segs, fill: None, stroke, stroke_width, look: ShapeLook::of(extra) });
+            shorten_ends(&mut segs, ends);
+            let width = path_stroke_width(stroke_width);
+            out.push(Draw::Path { segs, fill: None, stroke, stroke_width: width, look: ShapeLook::of(extra) });
         }
-        None => out.push(Draw::Shape { rect, kind, fill: None, stroke, stroke_width, corner: None, effects, look: ShapeLook::of(extra) }),
+        None => {
+            // A line's frame is its diagonal, top left to bottom right: shortened, it stays one.
+            let mut segs = [PathSeg::Move(rect.x, rect.y), PathSeg::Line(rect.right(), rect.bottom())];
+            shorten_ends(&mut segs, ends);
+            let line = match segs {
+                [PathSeg::Move(x0, y0), PathSeg::Line(x1, y1)] => Rect::new(x0.min(x1), y0.min(y1), (x1 - x0).abs(), (y1 - y0).abs()),
+                _ => rect,
+            };
+            out.push(Draw::Shape { rect: line, kind, fill: None, stroke, stroke_width, effects, corner: None, look: ShapeLook::of(extra) });
+        }
     }
     let Some(color) = stroke else { return };
-    // Our line runs from the bottom-left corner to the top-right; connectors from the top-left
-    // to the bottom-right.
-    let (start, end) =
-        if kind == ShapeKind::Line { ((rect.x, rect.bottom()), (rect.right(), rect.y)) } else { ((rect.x, rect.y), (rect.right(), rect.bottom())) };
-    let width = if stroke_width.is_finite() { stroke_width.clamp(0.25, 200.0) } else { 0.75 };
-    let len = (width * 3.5).max(7.0);
-    for (on, tip, at_end) in [(extra.arrow_start, start, false), (extra.arrow_end, end, true)] {
-        if !on {
-            continue;
+    // A line runs from the top-left corner to the bottom-right, as it is drawn (DrawingML's
+    // `line`), and so do connectors; flips are the frame's turn.
+    let (start, end) = ((rect.x, rect.y), (rect.right(), rect.bottom()));
+    for (on, tip, dir, style) in [(extra.arrow_start, start, start_dir, extra.start_style), (extra.arrow_end, end, end_dir, extra.end_style)] {
+        if on {
+            out.push(arrowhead(tip, dir, stroke_width, style, color, ShapeLook::of(extra).stroke_alpha));
         }
-        let (dx, dy) = end_direction(kind, rect.w, rect.h, at_end);
-        let (bx, by) = (tip.0 - dx * len, tip.1 - dy * len);
-        let (nx, ny) = (-dy * len * 0.45, dx * len * 0.45);
-        let segs = vec![PathSeg::Move(tip.0, tip.1), PathSeg::Line(bx + nx, by + ny), PathSeg::Line(bx - nx, by - ny), PathSeg::Close];
-        out.push(Draw::Path {
-            segs,
-            fill: Some(color),
-            stroke: None,
-            stroke_width: 0.0,
-            look: ShapeLook { fill_alpha: ShapeLook::of(extra).stroke_alpha, ..ShapeLook::default() },
-        });
+    }
+}
+
+/// How far short of an arrowhead's tip a line `stroke_width` wide with `cap` ends stops, so that
+/// none of its stroke shows outside the head: where the head is as wide as the stroke,
+/// plus what the cap reaches past the end. A head is at least twice as wide as its line, so this
+/// is inside the head; never past its base.
+fn arrow_inset(stroke_width: f32, style: ArrowStyle, cap: LineCap) -> f32 {
+    let width = path_stroke_width(stroke_width);
+    let (len, wide) = style.dims(stroke_width);
+    // Heads centred on the tip cover the line's end; an open arrow's strokes start at its tip.
+    if matches!(style.kind, ArrowKind::Diamond | ArrowKind::Oval) {
+        return 0.0;
+    }
+    let reach = if cap == LineCap::Flat { 0.0 } else { width / 2.0 };
+    (len * width / wide.max(f32::EPSILON) + reach).clamp(0.0, len)
+}
+
+/// Draw the path `segs` (a line's or connector's, from its start to its end) short of its ends:
+/// each end by its distance, back against its unit direction (where its arrowhead points). An end
+/// moves at most half way to its neighbouring point, so the path keeps its shape, and a curve its
+/// direction at the end. The two ends of a single straight segment share its length in proportion
+/// to their distances instead, so an end without an arrowhead leaves its share to the other.
+fn shorten_ends(segs: &mut [PathSeg], [(start, start_dir), (end, end_dir)]: [(f32, (f32, f32)); 2]) {
+    let distance = |by: f32| if by.is_finite() { by.max(0.0) } else { 0.0 };
+    let (start, end) = (distance(start), distance(end));
+    let share = |by: f32| match segs {
+        [PathSeg::Move(..), PathSeg::Line(..)] => by / (start + end).max(f32::EPSILON),
+        _ => 0.5,
+    };
+    let (start_share, end_share) = (share(start), share(end));
+    let pull = |(x, y): (f32, f32), toward: Option<(f32, f32)>, by: f32, share: f32, (dx, dy): (f32, f32)| {
+        let room = toward.map_or(0.0, |(tx, ty)| (tx - x).hypot(ty - y) * share);
+        let by = if room.is_finite() { by.min(room) } else { 0.0 };
+        (x - dx * by, y - dy * by)
+    };
+    // The points next to each end, before either moves.
+    let after_first = match segs.get(1) {
+        Some(PathSeg::Line(x, y) | PathSeg::Cubic(x, y, ..)) => Some((*x, *y)),
+        _ => None,
+    };
+    let before_last = match segs.len().checked_sub(1).map(|i| segs.split_at(i)) {
+        Some((_, [PathSeg::Cubic(_, _, x, y, ..)])) => Some((*x, *y)),
+        Some((head, [PathSeg::Line(..)])) => match head.last() {
+            Some(PathSeg::Move(x, y) | PathSeg::Line(x, y) | PathSeg::Cubic(.., x, y)) => Some((*x, *y)),
+            _ => None,
+        },
+        _ => None,
+    };
+    if let Some(PathSeg::Move(x, y)) = segs.first_mut() {
+        (*x, *y) = pull((*x, *y), after_first, start, start_share, start_dir);
+    }
+    if let Some(PathSeg::Line(x, y) | PathSeg::Cubic(.., x, y)) = segs.last_mut() {
+        (*x, *y) = pull((*x, *y), before_last, end, end_share, end_dir);
     }
 }
 
@@ -1916,12 +2033,14 @@ fn object_draws(
 ) {
     let own = o.frame().map(|(_, _, f)| f.spin()).unwrap_or_default();
     match o {
-        InlineObject::Image { media, crop, alt, .. } => {
+        InlineObject::Image { media, crop, alt, float, .. } => {
+            let alpha = alpha * float.pic_fx.opacity();
             let mut items = vec![Draw::Image {
                 rect,
                 media: media.clone(),
                 crop: *crop,
                 alpha,
+                fx: float.pic_fx,
                 alt: alt.clone(),
                 decorative: o.is_decorative(),
                 link: link.cloned(),
@@ -1974,7 +2093,15 @@ pub(crate) fn inline_rect(obj: Option<&InlineObject>, cx: f32, base: f32, adv: f
     // does: the object's own (unrotated) frame, which is drawn turned about its centre.
     let frame = obj.and_then(InlineObject::frame);
     let [l, t, r, b] = frame.map_or([0.0; 4], |(_, _, float)| float.effect_extent());
-    Rect::new(cx + l, base - obj_h + t, (adv - l - r).max(0.0), (obj_h - t - b).max(0.0))
+    let room = Rect::new(cx + l, base - obj_h + t, (adv - l - r).max(0.0), (obj_h - t - b).max(0.0));
+    // A horizontal rule took its whole line: drawn across its share of it, where it is aligned.
+    if let Some(InlineObject::Shape { w, extra, .. }) = obj
+        && let Some(hr) = extra.hr
+    {
+        let rw = hr.width(room.w, *w);
+        return Rect::new(hr.left(room.x, room.w, rw), room.y, rw, room.h);
+    }
+    room
 }
 
 /// A Drawing Canvas's background and outline over its frame `rect`.

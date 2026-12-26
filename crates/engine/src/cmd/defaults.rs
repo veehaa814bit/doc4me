@@ -54,7 +54,7 @@ impl Scope {
 /// The formatting a default may carry: no style, link, list, frame or revision.
 fn clean_char(c: &mut CharProps) {
     c.style = None;
-    c.link = None;
+    c.set_link(None);
     c.ins = None;
     c.del = None;
     c.fmt_change = None;

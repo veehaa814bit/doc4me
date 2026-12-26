@@ -67,13 +67,16 @@ pub fn shape_outline(kind: ShapeKind, w: f32, h: f32) -> Option<Vec<(f32, f32)>>
     let pts = match kind {
         // A freeform's paths (ink among them) aren't known from its kind: its frame is its outline.
         ShapeKind::Rectangle
+        | ShapeKind::Frame
         | ShapeKind::TextBox
         | ShapeKind::Line
         | ShapeKind::Freeform
         | ShapeKind::StraightConnector
         | ShapeKind::ElbowConnector
         | ShapeKind::CurvedConnector => return None,
-        ShapeKind::Ellipse => (0..48).map(|i| (i as f32) * TAU / 48.0).map(|a| (0.5 + 0.5 * a.cos(), 0.5 + 0.5 * a.sin())).collect(),
+        ShapeKind::Ellipse | ShapeKind::FlowchartOr => {
+            (0..48).map(|i| (i as f32) * TAU / 48.0).map(|a| (0.5 + 0.5 * a.cos(), 0.5 + 0.5 * a.sin())).collect()
+        }
         ShapeKind::RoundedRectangle => {
             // Corner radius as drawn: 16% of the shorter side.
             let r = 0.16 * w.min(h);
@@ -88,12 +91,9 @@ pub fn shape_outline(kind: ShapeKind, w: f32, h: f32) -> Option<Vec<(f32, f32)>>
             pts
         }
         ShapeKind::Triangle => vec![(0.5, 0.0), (1.0, 1.0), (0.0, 1.0)],
+        ShapeKind::RightTriangle => vec![(0.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
         ShapeKind::Diamond => vec![(0.5, 0.0), (1.0, 0.5), (0.5, 1.0), (0.0, 0.5)],
-        ShapeKind::Arrow => {
-            // As drawn: the head is half the height long, the shaft 40% of the height thick.
-            let head = if w > 0.0 { (0.5 * h / w).min(1.0) } else { 0.5 };
-            vec![(0.0, 0.3), (1.0 - head, 0.3), (1.0 - head, 0.0), (1.0, 0.5), (1.0 - head, 1.0), (1.0 - head, 0.7), (0.0, 0.7)]
-        }
+        ShapeKind::Arrow | ShapeKind::ArrowLeft | ShapeKind::ArrowUp | ShapeKind::ArrowDown => arrow_outline(kind, w, h),
         ShapeKind::Star => (0..10)
             .map(|i| {
                 let a = PI * i as f32 / 5.0 - FRAC_PI_2;
@@ -121,6 +121,26 @@ pub fn shape_outline(kind: ShapeKind, w: f32, h: f32) -> Option<Vec<(f32, f32)>>
         }
     };
     Some(pts)
+}
+
+/// A block arrow's outline in unit coordinates (0..1 across a `w` × `h` frame), pointing the way
+/// `kind` says (right for anything but the left, up and down arrows). The head is half the arrow's
+/// thickness long, the shaft 40% of the thickness thick.
+pub fn arrow_outline(kind: ShapeKind, w: f32, h: f32) -> Vec<(f32, f32)> {
+    let vertical = matches!(kind, ShapeKind::ArrowUp | ShapeKind::ArrowDown);
+    let (len, thick) = if vertical { (h, w) } else { (w, h) };
+    let head = if len > 0.0 { (0.5 * thick / len).min(1.0) } else { 0.5 };
+    // Pointing right: `u` runs along the arrow from its tail, `v` across it.
+    let right = [(0.0, 0.3), (1.0 - head, 0.3), (1.0 - head, 0.0), (1.0, 0.5), (1.0 - head, 1.0), (1.0 - head, 0.7), (0.0, 0.7)];
+    right
+        .iter()
+        .map(|&(u, v)| match kind {
+            ShapeKind::ArrowLeft => (1.0 - u, v),
+            ShapeKind::ArrowUp => (v, 1.0 - u),
+            ShapeKind::ArrowDown => (v, u),
+            _ => (u, v),
+        })
+        .collect()
 }
 
 /// Largest side of the grid [`alpha_outline`] looks at.
@@ -218,6 +238,11 @@ mod tests {
             ShapeKind::RoundedRectangle,
             ShapeKind::Triangle,
             ShapeKind::Diamond,
+            ShapeKind::RightTriangle,
+            ShapeKind::FlowchartOr,
+            ShapeKind::ArrowLeft,
+            ShapeKind::ArrowUp,
+            ShapeKind::ArrowDown,
             ShapeKind::Arrow,
             ShapeKind::Star,
             ShapeKind::Heart,

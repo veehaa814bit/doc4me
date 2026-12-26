@@ -474,7 +474,7 @@ fn alternative_format_chunks_open_in_place() {
         .collect();
     assert_eq!(texts, ["Start", "From the web ภาษาไทย", "Middle", "Rich text", "Plain text", "End"]);
     let web = doc.body.iter().filter_map(|b| b.as_para()).find(|p| p.text.contains("web")).unwrap();
-    assert_eq!(web.props_at(web.text.find("web").unwrap()).bold, Some(true));
+    assert_eq!(web.props_of_char(web.text.find("web").unwrap()).bold, Some(true));
     // Saved, it is ordinary text: no chunk is left.
     let again = crate::io::open_bytes("again.docx", &doc4me_docx::write(&doc).unwrap()).unwrap();
     assert!(again.body.iter().filter_map(|b| b.as_para()).any(|p| p.text.contains("Rich text")));

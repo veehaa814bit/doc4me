@@ -9372,3 +9372,141 @@ fn a_page_number_that_does_not_fit_takes_its_tab_along() {
     assert_eq!(&d.para_at(&Pos::body(0, 0)).unwrap().text[last.start..last.stop], "\t1234567");
     assert_eq!(last.leaders.len(), 1);
 }
+
+fn rectangle(w: f32, h: f32, float: doc4me_doc::para::Float) -> InlineObject {
+    InlineObject::Shape {
+        kind: doc4me_doc::para::ShapeKind::Rectangle,
+        w,
+        h,
+        fill: Some(doc4me_doc::props::Rgb(0xA0, 0xA0, 0xA0)),
+        stroke: None,
+        stroke_width: 0.0,
+        float,
+        story: None,
+        freeform: None,
+        effects: Default::default(),
+        extra: Default::default(),
+    }
+}
+
+#[test]
+fn the_gutter_at_the_top_lowers_the_text_instead_of_narrowing_it() {
+    let mut d = Document::from_text("Bound at the top");
+    d.last_section.gutter = 36.0;
+    let first = |d: &Document| {
+        let l = lay(d);
+        l.pages[0].items.iter().find_map(|i| if let Placed::Lines { x, y, .. } = i { Some((*x, *y)) } else { None }).unwrap()
+    };
+    let (x0, y0) = first(&d);
+    d.settings.gutter_at_top = true;
+    let (x1, y1) = first(&d);
+    assert_eq!((x0 - x1, y1 - y0), (36.0, 36.0));
+}
+
+#[test]
+fn a_justified_line_ending_in_a_break_is_stretched_unless_the_document_says_not_to() {
+    let mut d = Document::from_text("");
+    let p = d.para_mut(StoryRef::Body, &Pos::body(0, 0).path).unwrap();
+    *p = doc4me_doc::Paragraph::with_text("one two three\nfour", Default::default());
+    p.props.align = Some(Align::Justify);
+    p.touch();
+    let width = |d: &Document, cache: &mut LayoutCache| {
+        let l = layout(d, cache, &LayoutOptions::default());
+        let Some(Placed::Lines { para, .. }) = l.pages[0].items.iter().find(|i| matches!(i, Placed::Lines { .. })) else { panic!("text") };
+        let line = &para.lines[0];
+        // Up to the break itself.
+        let last = line.c1.saturating_sub(line.c0 + 1);
+        (line.xs[last] - line.xs[0], line.right - line.left)
+    };
+    let mut cache = LayoutCache::new();
+    let (w, room) = width(&d, &mut cache);
+    assert!((w - room).abs() < 1.0, "{w} of {room}");
+    // The same cache: the switch lays the paragraph out again.
+    d.settings.do_not_expand_shift_return = true;
+    let (w, _) = width(&d, &mut cache);
+    assert!(w < room / 2.0, "{w} of {room}");
+}
+
+#[test]
+fn a_break_that_clears_starts_below_the_picture_beside_it() {
+    use doc4me_doc::para::{Float, Wrap};
+    use doc4me_doc::props::BreakClear;
+    // A box at the left margin, 100 pt high, with text beside it.
+    let second_line = |clear: Option<BreakClear>, x: f32| {
+        let mut d = Document::from_text("");
+        let p = d.para_mut(StoryRef::Body, &Pos::body(0, 0).path).unwrap();
+        *p = doc4me_doc::Paragraph::with_text("one\ntwo", Default::default());
+        p.format(3, 4, &|c| c.break_clear = clear).unwrap();
+        let float = Float { wrap: Wrap::Square, x, ..Default::default() };
+        p.insert_object(0, rectangle(60.0, 100.0, float), &Default::default()).unwrap();
+        let l = lay(&d);
+        let Some(Placed::Lines { para, .. }) = l.pages[0].items.iter().find(|i| matches!(i, Placed::Lines { .. })) else { panic!("text") };
+        para.lines.iter().find(|l| l.start > 3).unwrap().top
+    };
+    let plain = second_line(None, 0.0);
+    assert!(plain < 40.0, "{plain}");
+    assert_eq!(second_line(Some(BreakClear::None), 0.0), plain);
+    assert!(second_line(Some(BreakClear::All), 0.0) >= 99.0);
+    assert!(second_line(Some(BreakClear::Left), 0.0) >= 99.0);
+    assert_eq!(second_line(Some(BreakClear::Right), 0.0), plain);
+    assert!(second_line(Some(BreakClear::Right), 380.0) >= 99.0);
+    assert_eq!(second_line(Some(BreakClear::Left), 380.0), plain);
+}
+
+#[test]
+fn a_horizontal_rule_takes_its_line_and_is_drawn_across_its_share() {
+    use doc4me_doc::connector::HorizontalRule;
+    use doc4me_doc::para::{Float, Wrap};
+    let mut d = Document::from_text("");
+    let mut rule = rectangle(0.0, 2.0, Float { wrap: Wrap::Inline, ..Default::default() });
+    let InlineObject::Shape { extra, .. } = &mut rule else { panic!() };
+    extra.hr = Some(HorizontalRule { pct: 50.0, align: Align::Center, standard: false });
+    let p = d.para_mut(StoryRef::Body, &Pos::body(0, 0).path).unwrap();
+    p.insert_object(0, rule, &Default::default()).unwrap();
+    let l = lay(&d);
+    let rect = display::page_display(&d, &l.pages[0], &Default::default())
+        .into_iter()
+        .find_map(|i| if let display::Draw::Shape { rect, .. } = i { Some(rect) } else { None })
+        .unwrap();
+    let s = &d.last_section;
+    assert!((rect.w - s.text_width() / 2.0).abs() < 0.5, "{rect:?}");
+    assert!((rect.x - (s.margin_left + s.text_width() / 4.0)).abs() < 0.5, "{rect:?}");
+}
+
+#[test]
+fn heavy_underlines_are_thicker_and_patterned() {
+    use doc4me_doc::props::Underline;
+    let line = |u: Underline| {
+        let mut d = Document::from_text("under");
+        let p = d.para_mut(StoryRef::Body, &Pos::body(0, 0).path).unwrap();
+        p.format(0, 5, &|c| c.underline = Some(u)).unwrap();
+        let l = lay(&d);
+        let v: Vec<(f32, display::Stroke)> = display::page_display(&d, &l.pages[0], &Default::default())
+            .into_iter()
+            .filter_map(|i| if let display::Draw::Line { width, stroke, .. } = i { Some((width, stroke)) } else { None })
+            .collect();
+        v
+    };
+    let dash = line(Underline::Dash)[0];
+    assert_eq!(line(Underline::DashHeavy), [(dash.0 * 2.0, display::Stroke::Dashed)]);
+    assert_eq!(line(Underline::LongDash)[0].1, display::Stroke::LongDashed);
+    assert_eq!(line(Underline::DotDotDash)[0].1, display::Stroke::DotDotDash);
+    assert_eq!(line(Underline::DoubleWave).len(), 2);
+}
+
+#[test]
+fn a_document_can_hide_its_own_squiggles() {
+    let mut d = Document::from_text("This is is mispeled");
+    let issues = |d: &Document, cache: &mut LayoutCache| {
+        let l = layout(d, cache, &LayoutOptions { proofing: true, ..Default::default() });
+        let Some(Placed::Lines { para, .. }) = l.pages[0].items.iter().find(|i| matches!(i, Placed::Lines { .. })) else { panic!("text") };
+        para.issues.iter().map(|i| i.2).collect::<Vec<_>>()
+    };
+    let mut cache = LayoutCache::new();
+    let all = issues(&d, &mut cache);
+    assert!(all.contains(&false), "{all:?}");
+    d.settings.hide_spelling_errors = true;
+    assert!(!issues(&d, &mut cache).contains(&false));
+    d.settings.hide_grammar_errors = true;
+    assert!(issues(&d, &mut cache).is_empty());
+}

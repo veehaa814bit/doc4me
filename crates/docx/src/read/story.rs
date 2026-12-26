@@ -8,7 +8,7 @@ use doc4me_doc::effects::{Glow, Shadow, ShapeEffects};
 use doc4me_doc::form::{FormField, FormKind};
 use doc4me_doc::graphic::{Embedded, Graphic, GraphicItem, GraphicKind};
 use doc4me_doc::para::{AltText, Anchor, Float, FloatAlign, NoteKind, PTabAlign, PTabBase, RelSize, ShapeKind, SizeFrom, Wrap, WrapText, cap_alt};
-use doc4me_doc::props::{CellMergeChange, CharProps, MergeMark, NumChange, PropChange, Rgb};
+use doc4me_doc::props::{BreakClear, CellMergeChange, CharProps, LinkHistory, LinkInfo, MergeMark, NumChange, PropChange, Rgb};
 use doc4me_doc::table::{Cell, MAX_COLS, MAX_ROWS, Row, Table};
 use doc4me_doc::{Block, Blocks, InlineObject, Paragraph, PartKind, RevisionKind, Run, para_block};
 
@@ -38,6 +38,7 @@ const MAX_DRAWING_LINK: usize = 8 * 1024;
 #[derive(Clone, Default)]
 pub struct RunCtx {
     link: Option<String>,
+    link_info: Option<Arc<LinkInfo>>,
     ins: Option<u32>,
     del: Option<u32>,
 }
@@ -617,6 +618,19 @@ impl Reader<'_> {
                     (None, Some(a)) => Some(format!("#{a}")),
                     (None, None) => ctx.link.clone(),
                 };
+                if c.link != ctx.link {
+                    let info = LinkInfo {
+                        tooltip: k.attr("w:tooltip").and_then(crate::bounded_link_text).map(str::to_string),
+                        location: k.attr("w:docLocation").and_then(crate::bounded_link_text).map(str::to_string),
+                        // On is what the writer writes for a link that says nothing.
+                        history: match k.attr("w:history") {
+                            Some(v) if crate::units::is_off_val(v) => Some(LinkHistory::Off),
+                            Some(_) => None,
+                            None => Some(LinkHistory::Omitted),
+                        },
+                    };
+                    c.link_info = (info != LinkInfo::default()).then(|| Arc::new(info));
+                }
                 self.read_inline_children(sc, pb, k, rels, &c, depth + 1);
             }
             "w:ins" | "w:moveTo" => {
@@ -756,7 +770,7 @@ impl Reader<'_> {
         p
     }
     fn run_props_none(&self, ctx: &RunCtx) -> CharProps {
-        CharProps { link: ctx.link.clone(), ins: ctx.ins, del: ctx.del, ..Default::default() }
+        CharProps { link: ctx.link.clone(), link_info: ctx.link_info.clone(), ins: ctx.ins, del: ctx.del, ..Default::default() }
     }
 
     fn read_run(&mut self, sc: &mut StoryCtx, pb: &mut PB, r: &El, rels: &Rels, ctx: &RunCtx, depth: usize) {
@@ -839,7 +853,10 @@ impl Reader<'_> {
                     Some("column") => "\u{000E}",
                     _ => "\n",
                 };
-                self.emit_text(sc, pb, c, props);
+                match k.attr("w:clear").and_then(BreakClear::from_ooxml).filter(|_| c == "\n") {
+                    Some(clear) => self.emit_text(sc, pb, c, &CharProps { break_clear: Some(clear), ..props.clone() }),
+                    None => self.emit_text(sc, pb, c, props),
+                }
             }
             "w:cr" if !sc.fields.iter().any(|f| f.phase == Phase::Instr) => self.emit_text(sc, pb, "\n", props),
             "w:noBreakHyphen" => self.emit_text(sc, pb, "\u{2011}", props),
@@ -1445,6 +1462,7 @@ impl Reader<'_> {
                 }
             }
         }
+        float.pic_fx = crate::units::blip_fx(blip);
         Some(InlineObject::Image { media, w, h, alt, float, crop, ole: None, video: web_video(blip) })
     }
 
@@ -1608,7 +1626,7 @@ impl Reader<'_> {
         }
         // Explicit paint, else the theme's through the style references (#611).
         let paint = shape_paint(sppr, wsp.child("wps:style"), &self.doc.settings.theme_colors);
-        let (stroke, stroke_width) = (paint.stroke, paint.stroke_width);
+        let (mut stroke, stroke_width) = (paint.stroke, paint.stroke_width);
         let fill = if kind.is_open() { None } else { paint.fill };
         let ln = sppr.and_then(|s| s.child("a:ln"));
         let effects = sppr.and_then(|s| s.child("a:effectLst")).map(effect_list).unwrap_or_default();
@@ -1665,21 +1683,37 @@ impl Reader<'_> {
             }
         }
         let mut extra = ShapeExtra::default();
-        if prst == "roundRect" {
+        let adjust = if prst == "frame" { "adj1" } else { "adj" };
+        if matches!(prst, "roundRect" | "frame") {
             extra.corner = sppr
                 .and_then(|s| s.child("a:prstGeom"))
                 .and_then(|g| g.child("a:avLst"))
                 .and_then(|a| a.child("a:gd"))
-                .filter(|gd| gd.attr("name") == Some("adj"))
+                .filter(|gd| gd.attr("name") == Some(adjust))
                 .and_then(|gd| gd.attr("fmla"))
                 .and_then(|f| f.strip_prefix("val "))
                 .and_then(|v| v.trim().parse::<i64>().ok())
                 .map(|v| v.clamp(0, i64::from(doc4me_doc::connector::MAX_CORNER)) as u32);
         }
-        // Arrowheads: any end type but `none` (ECMA-376 §20.1.10.33) is drawn as a triangle.
-        let arrow = |tag: &str| ln.and_then(|l| l.child(tag)).and_then(|e| e.attr("type")).is_some_and(|t| t != "none");
-        extra.arrow_start = arrow("a:headEnd");
-        extra.arrow_end = arrow("a:tailEnd");
+        // Arrowheads: any end type but `none` (ECMA-376 §20.1.10.33).
+        let arrow = |tag: &str| {
+            let e = ln?.child(tag)?;
+            let kind = e.attr("type").filter(|t| *t != "none")?;
+            let size = |name: &str| doc4me_doc::connector::ArrowSize::from_ooxml(e.attr(name).unwrap_or("med"));
+            Some(doc4me_doc::connector::ArrowStyle {
+                kind: doc4me_doc::connector::ArrowKind::from_ooxml(kind),
+                width: size("w"),
+                length: size("len"),
+            })
+        };
+        if let Some(style) = arrow("a:headEnd") {
+            extra.arrow_start = true;
+            extra.start_style = style;
+        }
+        if let Some(style) = arrow("a:tailEnd") {
+            extra.arrow_end = true;
+            extra.end_style = style;
+        }
         let solid_alpha = |e: Option<&El>| e.and_then(|e| e.child("a:solidFill")).map_or(0.0, |fill| effect_color(fill).1);
         extra.fill_transparency = solid_alpha(sppr);
         extra.line_transparency = solid_alpha(ln);
@@ -1688,10 +1722,16 @@ impl Reader<'_> {
             extra.gradient = sppr.and_then(|s| s.child("a:gradFill")).and_then(|g| super::drawing_color::gradient(g, theme)).map(std::sync::Arc::new);
         }
         extra.cap = ln.and_then(|l| l.attr("cap")).map(doc4me_doc::connector::LineCap::from_ooxml).unwrap_or_default();
-        extra.dash = ln
-            .and_then(|line| line.child("a:prstDash"))
-            .and_then(|dash| dash.attr("val"))
-            .map_or(doc4me_doc::connector::LineDash::Solid, doc4me_doc::connector::LineDash::from_ooxml);
+        extra.dash = super::shape_style::line_dash(ln);
+        // The outline's own gradient, under the colour that stands for it.
+        extra.line_gradient = ln
+            .and_then(|l| l.child("a:gradFill"))
+            .and_then(|g| super::drawing_color::gradient(g, &self.doc.settings.theme_colors))
+            .and_then(|g| g.sanitized())
+            .map(Arc::new);
+        if let Some(g) = &extra.line_gradient {
+            stroke = Some(g.main_color());
+        }
         // A connector's glued ends (ECMA-376 §20.1.2.2.36, §20.1.2.2.13).
         if let Some(cn) = wsp.child("wps:cNvCnPr") {
             let end = |tag: &str| {

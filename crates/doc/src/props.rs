@@ -3,6 +3,8 @@
 //! Every field is an `Option`: `None` means "inherit" (from the style chain, then document
 //! defaults). [`CharProps::overlay`] and friends apply a patch on top of a base.
 
+use std::sync::Arc;
+
 use serde::{Deserialize, Serialize};
 
 /// Character-size fallback used when document defaults do not specify a size.
@@ -115,10 +117,17 @@ pub enum Underline {
     DotDotDash,
     Wave,
     DoubleWave,
+    DottedHeavy,
+    DashHeavy,
+    LongDash,
+    LongDashHeavy,
+    DotDashHeavy,
+    DotDotDashHeavy,
+    WaveHeavy,
 }
 
 impl Underline {
-    pub const ALL: [Underline; 11] = [
+    pub const ALL: [Underline; 18] = [
         Underline::None,
         Underline::Single,
         Underline::Words,
@@ -130,6 +139,13 @@ impl Underline {
         Underline::DotDotDash,
         Underline::Wave,
         Underline::DoubleWave,
+        Underline::DottedHeavy,
+        Underline::DashHeavy,
+        Underline::LongDash,
+        Underline::LongDashHeavy,
+        Underline::DotDashHeavy,
+        Underline::DotDotDashHeavy,
+        Underline::WaveHeavy,
     ];
     /// The OOXML `w:u/@w:val` name.
     pub fn ooxml(self) -> &'static str {
@@ -145,17 +161,82 @@ impl Underline {
             Underline::DotDotDash => "dotDotDash",
             Underline::Wave => "wave",
             Underline::DoubleWave => "wavyDouble",
+            Underline::DottedHeavy => "dottedHeavy",
+            Underline::DashHeavy => "dashedHeavy",
+            Underline::LongDash => "dashLong",
+            Underline::LongDashHeavy => "dashLongHeavy",
+            Underline::DotDashHeavy => "dashDotHeavy",
+            Underline::DotDotDashHeavy => "dashDotDotHeavy",
+            Underline::WaveHeavy => "wavyHeavy",
         }
     }
     pub fn from_ooxml(s: &str) -> Underline {
         Underline::ALL.iter().copied().find(|u| u.ooxml() == s).unwrap_or(match s {
-            "thickDash" | "dashLong" | "dashedHeavy" | "dashLongHeavy" => Underline::Dash,
-            "dottedHeavy" => Underline::Dotted,
-            "wavyHeavy" => Underline::Wave,
-            "dashDotHeavy" => Underline::DotDash,
-            "dashDotDotHeavy" => Underline::DotDotDash,
+            "thickDash" => Underline::DashHeavy,
             _ => Underline::Single,
         })
+    }
+    /// Is it drawn twice as thick as its plain style?
+    pub fn is_heavy(self) -> bool {
+        use Underline as U;
+        matches!(self, U::Thick | U::DottedHeavy | U::DashHeavy | U::LongDashHeavy | U::DotDashHeavy | U::DotDotDashHeavy | U::WaveHeavy)
+    }
+}
+
+/// What a hyperlink says besides its target (`w:hyperlink`).
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct LinkInfo {
+    /// ScreenTip shown over the link (`w:tooltip`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tooltip: Option<String>,
+    /// Location in the target document (`w:docLocation`), kept for round trip.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub location: Option<String>,
+    /// `w:history` when a file had it off or left it out; a new link has it on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub history: Option<LinkHistory>,
+}
+
+/// A hyperlink's `w:history` other than on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LinkHistory {
+    Off,
+    /// The hyperlink had no `w:history`, so none is written back.
+    Omitted,
+}
+
+/// The floating objects a text-wrapping line break clears (`w:br/@w:clear`, ECMA-376
+/// §17.18.3 ST_BrClear): the line after the break starts below those on this side.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum BreakClear {
+    None,
+    Left,
+    Right,
+    All,
+}
+
+impl BreakClear {
+    /// The `w:clear` value, or `None` for an unknown one.
+    pub fn from_ooxml(value: &str) -> Option<Self> {
+        match value.trim() {
+            "none" => Some(Self::None),
+            "left" => Some(Self::Left),
+            "right" => Some(Self::Right),
+            "all" => Some(Self::All),
+            _ => None,
+        }
+    }
+
+    pub fn ooxml(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Left => "left",
+            Self::Right => "right",
+            Self::All => "all",
+        }
     }
 }
 
@@ -502,6 +583,13 @@ pub struct CharProps {
     /// Hyperlink target: a URL, or `#bookmark` for an internal link.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub link: Option<String>,
+    /// What else the hyperlink says: its ScreenTip, destination location and history setting.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub link_info: Option<Arc<LinkInfo>>,
+    /// The floating objects a text-wrapping line break in this run clears. Read on line breaks
+    /// only, and not formatting.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub break_clear: Option<BreakClear>,
     /// Tracked insertion: index into `Document::revisions`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ins: Option<u32>,
@@ -558,6 +646,7 @@ impl CharProps {
     /// style that came with it. What a paragraph mark or text typed next to a link gets.
     pub fn unlinked(&self) -> CharProps {
         let mut c = self.clone();
+        (c.link_info, c.break_clear) = (None, None);
         if c.link.take().is_some() && c.style.as_deref() == Some("Hyperlink") {
             c.style = None;
         }
@@ -569,7 +658,7 @@ impl CharProps {
     pub fn minus(mut self, base: &CharProps) -> CharProps {
         drop_same_fields!(self, base; style, font, sym_font, size, bold, italic, underline, underline_color, emphasis, strike, double_strike, color, highlight,
             shading, border, vert_align, caps, small_caps, hidden, web_hidden, snap_to_grid, spacing, scale, position, kern, outline, shadow, emboss, engrave, lang, no_proof, rtl,
-            cs, font_cs, hint_ea, size_cs, bold_cs, italic_cs, lang_bidi, lang_ea, fit_text, east_asian, link, ins, del);
+            cs, font_cs, hint_ea, size_cs, bold_cs, italic_cs, lang_bidi, lang_ea, fit_text, east_asian, link, link_info, break_clear, ins, del);
         self
     }
 
@@ -580,7 +669,11 @@ impl CharProps {
     pub fn overlay(&mut self, patch: &CharProps) {
         overlay_fields!(self, patch; style, font, sym_font, size, bold, italic, underline, underline_color, emphasis, strike, double_strike, color, highlight,
             shading, border, vert_align, caps, small_caps, hidden, web_hidden, snap_to_grid, spacing, scale, position, kern, outline, shadow, emboss, engrave, lang, no_proof, rtl,
-            cs, font_cs, font_ea, hint_ea, size_cs, bold_cs, italic_cs, lang_bidi, lang_ea, ligatures, fit_text, east_asian, link, ins, del, fmt_change);
+            cs, font_cs, font_ea, hint_ea, size_cs, bold_cs, italic_cs, lang_bidi, lang_ea, ligatures, fit_text, east_asian, link, ins, del, fmt_change, break_clear);
+        // A link brings its own details, or none.
+        if patch.link.is_some() || patch.link_info.is_some() {
+            self.link_info = patch.link_info.clone();
+        }
         if let Some(p) = &patch.text_effects {
             self.text_effects.get_or_insert_with(Default::default).overlay(p);
         }
@@ -608,6 +701,8 @@ impl CharProps {
     pub fn cleared(&self) -> CharProps {
         CharProps {
             link: self.link.clone(),
+            link_info: self.link_info.clone(),
+            break_clear: self.break_clear,
             ins: self.ins,
             del: self.del,
             fmt_change: self.fmt_change.clone(),
@@ -618,7 +713,16 @@ impl CharProps {
     }
     /// Just the formatting: without the link, revision marks and tracked formatting change.
     pub fn formatting(&self) -> CharProps {
-        CharProps { link: None, ins: None, del: None, fmt_change: None, ..self.clone() }
+        CharProps { link: None, link_info: None, break_clear: None, ins: None, del: None, fmt_change: None, ..self.clone() }
+    }
+    /// Link the text to `target` (`None`: to nothing). The details of a link it was part of go.
+    pub fn set_link(&mut self, target: Option<String>) {
+        self.link = target;
+        self.link_info = None;
+    }
+    /// The hyperlink's ScreenTip.
+    pub fn link_tooltip(&self) -> Option<&str> {
+        self.link_info.as_ref().and_then(|i| i.tooltip.as_deref()).filter(|t| !t.is_empty())
     }
 }
 

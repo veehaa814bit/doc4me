@@ -8,7 +8,7 @@ use std::sync::Arc;
 use doc4me_doc::math::MathJc;
 use doc4me_doc::numbering::{Level, LevelSuffix};
 use doc4me_doc::para::{COLUMN_BREAK, InlineObject, LINE_BREAK, NoteKind, OBJ, PAGE_BREAK, PTabAlign, PTabBase, RubyAlign, SOFT_HYPHEN, WrapText};
-use doc4me_doc::props::{Align, CharProps, LineSpacing, ParaProps, TabAlign, TabLeader, TabStop};
+use doc4me_doc::props::{Align, BreakClear, CharProps, LineSpacing, ParaProps, TabAlign, TabLeader, TabStop};
 use doc4me_doc::resolve::{ResolvedChar, ResolvedPara};
 use doc4me_doc::{Document, Paragraph};
 use doc4me_fonts::FaceRef;
@@ -339,6 +339,8 @@ pub struct ParaLayout {
     pub maths: Vec<(usize, Arc<crate::math::MathLayout>)>,
     /// Positional tabs (`w:ptab`), by cluster index.
     pub ptabs: Vec<(usize, PTabAlign, PTabBase, TabLeader)>,
+    /// Line breaks that clear floating objects (`w:br/@w:clear`), by cluster index, sorted.
+    pub break_clears: Vec<(usize, BreakClear)>,
     /// Ruby (Phonetic Guide) text over base-text clusters, in cluster order.
     pub rubies: Vec<RubyLayout>,
     /// Display equations (on lines of their own): cluster index and justification.
@@ -1684,6 +1686,7 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
     let mut drop_cap_w = 0.0;
     let mut maths = Vec::new();
     let mut ptabs = Vec::new();
+    let mut break_clears = Vec::new();
     let mut enclosures = Vec::new();
     let mut rubies = Vec::new();
     let mut displays = Vec::new();
@@ -1806,7 +1809,12 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
             };
             match c {
                 '\t' => push(&mut b, ClKind::Tab, 0.0, 0.0),
-                LINE_BREAK | '\r' => push(&mut b, ClKind::LineBreak, 0.0, 0.0),
+                LINE_BREAK | '\r' => {
+                    push(&mut b, ClKind::LineBreak, 0.0, 0.0);
+                    if let Some(clear) = props.break_clear.filter(|c| *c != BreakClear::None) {
+                        break_clears.push((b.clusters.len().saturating_sub(1), clear));
+                    }
+                }
                 PAGE_BREAK => push(&mut b, ClKind::PageBreak, 0.0, 0.0),
                 COLUMN_BREAK => push(&mut b, ClKind::ColumnBreak, 0.0, 0.0),
                 _ => {
@@ -1820,6 +1828,16 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
                                 // A picture wider than the line keeps its size, as in Word: it runs past
                                 // the margin and the page edge clips it (see `ParaEnv::fit_objects`).
                                 let maxw = (env.width - rp.indent_left.max(0.0) - rp.indent_right.max(0.0)).max(18.0);
+                                // A horizontal rule fills its line; measuring a table column (an
+                                // unbounded line), one across a share of its line asks for no width.
+                                let w = match o {
+                                    InlineObject::Shape { extra, .. } => match extra.hr {
+                                        Some(_) if env.width < crate::table::MEASURE_WIDE => maxw,
+                                        Some(hr) if hr.pct > 0.0 => 1.0,
+                                        _ => w,
+                                    },
+                                    _ => w,
+                                };
                                 let (w, h) = (w.clamp(1.0, 4000.0), h.clamp(1.0, 4000.0));
                                 let s = if env.fit_objects && w > maxw { maxw / w } else { 1.0 };
                                 // The line makes room for the picture's extent and its effect extent
@@ -2245,13 +2263,20 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
         text_len: p.text.len(),
         has_page_fields,
         notes,
-        issues: env.proofing.map(|o| proof_issues(p, &runs, &o, env.typing_word)).unwrap_or_default(),
+        issues: {
+            let (spelling, grammar) = (!env.doc.settings.hide_spelling_errors, !env.doc.settings.hide_grammar_errors);
+            let shown = env.proofing.filter(|_| spelling || grammar);
+            let mut issues = shown.map(|o| proof_issues(p, &runs, &o, env.typing_word)).unwrap_or_default();
+            issues.retain(|&(.., is_grammar)| if is_grammar { grammar } else { spelling });
+            issues
+        },
         drop_cap,
         hyph_after: Vec::new(),
         bidi_levels: b.levels,
         drop_cap_w,
         maths,
         ptabs,
+        break_clears,
         rubies,
         displays,
         left_out: Vec::new(),
@@ -3225,7 +3250,8 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, mark_style: u16, level: Optio
         // characters like Distributed.
         let thai = rp.align == Align::ThaiDistribute;
         let justify = display.is_none()
-            && ((rp.align == Align::Justify && end == LineEnd::Wrap)
+            && ((rp.align == Align::Justify
+                && (end == LineEnd::Wrap || (end == LineEnd::LineBreak && !env.doc.settings.do_not_expand_shift_return)))
                 || (thai && matches!(end, LineEnd::Wrap | LineEnd::LineBreak))
                 || rp.align == Align::Distribute);
         // A line that only fits with shrunk spaces is shrunk, the last line of the paragraph too.
@@ -3308,6 +3334,12 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, mark_style: u16, level: Optio
         }
         if row_rest.is_empty() {
             top += even_row(lines.get_mut(row_first..).unwrap_or_default());
+        }
+        // A break that clears floating objects: what follows starts below those on its side.
+        if end == LineEnd::LineBreak
+            && let Some(clear) = pl.break_clears.iter().find(|(k, _)| (c0..c1.max(j)).contains(k)).map(|(_, c)| *c)
+        {
+            top = cleared_top(exclusions, top, est_h, clear, rtl_para, width);
         }
         if i >= n {
             // A paragraph ending with a line break gets an empty last line.
@@ -3474,6 +3506,34 @@ fn baseline_offset(spacing: LineSpacing, asc: f32, height: f32, desc: f32) -> f3
         LineSpacing::Multiple(m) => asc * m.min(1.0),
         LineSpacing::AtLeast(_) | LineSpacing::Exactly(_) => height - desc,
     }
+}
+
+/// Where the line after a break that clears floating objects starts: below those the line at
+/// `top` would stand beside on the side it clears, then below any reached that way. `exclusions`
+/// are mirrored in a right-to-left paragraph, whose left is their right.
+fn cleared_top(exclusions: &[Exclusion], mut top: f32, height: f32, clear: BreakClear, rtl: bool, width: f32) -> f32 {
+    let on_side = |e: &Exclusion| {
+        let left = (e.left + e.right) / 2.0 <= width / 2.0;
+        match clear {
+            BreakClear::None => false,
+            BreakClear::All => true,
+            BreakClear::Left => left != rtl,
+            BreakClear::Right => left == rtl,
+        }
+    };
+    // Each round passes at least one object, so there are no more rounds than objects.
+    for _ in 0..exclusions.len() {
+        let below = exclusions
+            .iter()
+            .filter(|e| e.right > 0.0 && e.left < width && e.bottom > top && e.top < top + height && on_side(e))
+            .map(|e| e.bottom)
+            .fold(top, f32::max);
+        if below <= top || !below.is_finite() {
+            break;
+        }
+        top = below;
+    }
+    top
 }
 
 /// Vertical room before a continued paragraph's line when header drawings cover the full

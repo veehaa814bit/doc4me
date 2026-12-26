@@ -116,8 +116,8 @@ pub static STYLES: [CiteStyle; 12] = [
         et_al_from: 3,
         order: Order::Author,
         names: names(Name::LastInitials, Name::LastInitials, ", ", ", & ", ", & "),
-        book: "⟦{names} ⟧({year}). {title}.⟦ {publisher}.⟧⟦ {url}⟧",
-        article: "⟦{names} ⟧({year}). {title}. {journal}⟦, {volume}⟧⟦, {pages}⟧.⟦ {url}⟧",
+        book: "⟦{names}. ⟧({year}). {title}.⟦ {publisher}.⟧⟦ {url}⟧",
+        article: "⟦{names}. ⟧({year}). {title}. {journal}⟦, {volume}⟧⟦, {pages}⟧.⟦ {url}⟧",
         bib_title: "References",
     },
     CiteStyle {
@@ -361,6 +361,11 @@ pub fn specs() -> Vec<CommandSpec> {
     ]
 }
 
+/// A source's corporate author, when it has one: written as it is in place of the person names.
+fn corporate(src: &Source) -> Option<&str> {
+    Some(src.corporate.trim()).filter(|c| !c.is_empty())
+}
+
 fn authors(a: &str) -> Vec<(String, String)> {
     a.split(';')
         .map(str::trim)
@@ -469,7 +474,7 @@ fn render(template: &str, field: &dyn Fn(&str) -> String) -> String {
 /// A placeholder: a source known only by its tag (Insert Citation › Add New Placeholder), filled
 /// in later. Its citations show the tag and the bibliography leaves it out, as in Word.
 pub fn is_placeholder(src: &Source) -> bool {
-    src.author.trim().is_empty() && src.title.trim().is_empty() && src.year.trim().is_empty()
+    src.author.trim().is_empty() && corporate(src).is_none() && src.title.trim().is_empty() && src.year.trim().is_empty()
 }
 
 pub fn cite(src: &Source, style_name: &str, n: usize, pages: &str) -> String {
@@ -480,6 +485,7 @@ pub fn cite(src: &Source, style_name: &str, n: usize, pages: &str) -> String {
     let au = authors(&src.author);
     let lasts: Vec<&str> = au.iter().map(|a| a.0.as_str()).collect();
     let who = match lasts.as_slice() {
+        _ if corporate(src).is_some() => src.corporate.trim().to_string(),
         [] => src.title.clone(),
         [one] => one.to_string(),
         [first, ..] if lasts.len() >= st.et_al_from.max(2) => format!("{first} et al."),
@@ -517,7 +523,7 @@ pub fn entry(src: &Source, style_name: &str, n: usize) -> String {
     let field = |key: &str| -> String {
         match key {
             "n" => n.to_string(),
-            "names" => name_list(&au, &st.names),
+            "names" => corporate(src).map_or_else(|| name_list(&au, &st.names), str::to_string),
             "year" if src.year.is_empty() => "n.d.".into(),
             "year" => src.year.clone(),
             "title" => src.title.clone(),
@@ -548,8 +554,8 @@ fn auto_tag(doc: &Document, src: &Source) -> String {
 
 /// The stem of a new source's tag, before a number is added while it is taken.
 fn auto_tag_base(src: &Source) -> String {
-    let name: String =
-        authors(&src.author).first().map(|x| x.0.clone()).unwrap_or_default().chars().filter(|c| c.is_alphanumeric()).take(3).collect();
+    let first = corporate(src).map(str::to_string).or_else(|| authors(&src.author).first().map(|x| x.0.clone())).unwrap_or_default();
+    let name: String = first.chars().filter(|c| c.is_alphanumeric()).take(3).collect();
     let name = if name.is_empty() { "Src".to_string() } else { name };
     let digits: Vec<char> = src.year.chars().filter(char::is_ascii_digit).collect();
     let year: String = digits.get(digits.len().saturating_sub(2)..).unwrap_or_default().iter().collect();
@@ -559,7 +565,7 @@ fn auto_tag_base(src: &Source) -> String {
 /// Who a source is by, for matching untagged ones: its author, else its editor.
 #[cfg(not(target_arch = "wasm32"))]
 fn author_of(x: &Source) -> &str {
-    if x.author.is_empty() { &x.editor } else { &x.author }
+    [x.corporate.trim(), &x.author, &x.editor].into_iter().find(|w| !w.is_empty()).unwrap_or_default()
 }
 
 /// The largest bibliography sources file imported from disk.
@@ -719,7 +725,10 @@ fn cited_tags(doc: &Document) -> Vec<String> {
 }
 
 fn author_key(src: &Source) -> String {
-    authors(&src.author).first().map(|a| a.0.to_lowercase()).unwrap_or_else(|| src.title.to_lowercase())
+    corporate(src)
+        .map(str::to_lowercase)
+        .or_else(|| authors(&src.author).first().map(|a| a.0.to_lowercase()))
+        .unwrap_or_else(|| src.title.to_lowercase())
 }
 
 /// Indices into `doc.sources` in bibliography order: the cited sources (every source while

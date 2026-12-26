@@ -134,6 +134,10 @@ use serde_json::{Value, json};
 pub use control::ControlRequest;
 pub use file_dialogs::{FileDialogAnswer, FileDialogRequest, open_filters};
 
+/// What the name of a file in [`Services::inbox`] starts with when it was picked as the page's
+/// background picture rather than to be inserted.
+pub const PAGE_PICTURE_INBOX: &str = "page-picture/";
+
 /// Platform services injected by the host (file dialogs, file I/O).
 #[derive(Default)]
 pub struct Services {
@@ -1478,6 +1482,7 @@ impl WordApp {
                     self.save_as_dialog();
                 }
                 "insertPicture" => self.pick_picture(),
+                "pagePicture" => self.pick_page_picture(),
                 "saveEmbedded" => {
                     if let Err(e) = self.save_embedded_dialog() {
                         self.status(e);
@@ -1972,9 +1977,13 @@ impl WordApp {
             log::warn!("updating fields before printing: {e}");
         }
         let colour = if self.ui.print_backgrounds { None } else { self.session.doc.settings.page_color.take() };
+        let picture = if self.ui.print_backgrounds { None } else { self.session.doc.settings.page_picture.take() };
         let pdf = self.session.print_pdf(p).map_err(|e| e.to_string());
         if colour.is_some() {
             self.session.doc.settings.page_color = colour;
+        }
+        if picture.is_some() {
+            self.session.doc.settings.page_picture = picture;
         }
         let result = pdf.and_then(|(bytes, _)| self.services.print.as_ref().map_or(Ok(()), |print| print(&bytes)).map(|()| bytes.len()));
         match result {
@@ -2664,7 +2673,9 @@ impl WordApp {
             let sheet = [".xlsx", ".xlsm", ".ods"].iter().any(|e| lower.ends_with(e));
             self.recipient_list_pending = asked && !list && !sheet;
             let model = doc4me_engine::model3d::EXTENSIONS.iter().any(|e| lower.ends_with(&format!(".{e}")));
-            let r = if model {
+            let r = if name.starts_with(PAGE_PICTURE_INBOX) {
+                self.run("design.pagePicture", json!({"data": doc4me_engine::cmd::insert::base64_encode(&bytes)}))
+            } else if model {
                 self.run("insert.model3d", json!({"name": name, "data": doc4me_engine::cmd::insert::base64_encode(&bytes)}))
             } else if sheet {
                 self.load_recipients(json!({"path": name, "data": doc4me_engine::cmd::insert::base64_encode(&bytes)}))

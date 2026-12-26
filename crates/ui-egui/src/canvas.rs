@@ -782,6 +782,7 @@ fn page_sig(app: &WordApp, content: std::rc::Rc<PageContent>, scale_px: f32, dim
     dim_body.hash(&mut h);
     app.session.prefs.screen_paper.hash(&mut h);
     app.session.prefs.screen_text_smoothing.hash(&mut h);
+    format!("{:?}", app.session.doc.settings.page_picture).hash(&mut h);
     format!("{:?}{:?}", app.session.doc.settings.page_color, app.session.doc.settings.watermark).hash(&mut h);
     app.session.doc.media.len().hash(&mut h);
     content.frame.hash(&mut h);
@@ -2423,7 +2424,7 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
         let Some(pos) = layout.hit_drawn(page, x, y, story) else { return };
         // Ctrl/⌘+click follows a hyperlink.
         if mods.command
-            && let Some(link) = link_under(app, layout, page, x, y, &pos)
+            && let Some((link, _)) = link_under(app, layout, page, x, y, &pos)
         {
             // A place in the document: Back (Alt+Left) returns from it.
             if link.starts_with('#') {
@@ -2570,8 +2571,10 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
     if resp.hovered()
         && !app.canvas.dragging
         && let Some(pos) = layout.hit_drawn(page, x, y, story)
-        && let Some(link) = link_under(app, layout, page, x, y, &pos)
+        && let Some((link, tip)) = link_under(app, layout, page, x, y, &pos)
     {
+        // The link's own ScreenTip stands in for its address, as in Word.
+        let link = tip.unwrap_or(link);
         let key = if cfg!(target_os = "macos") { "⌘" } else { "Ctrl" };
         let tip = format!("{link}\n{}", crate::i18n::fmt(tl!("{key}+Click to follow link"), &[("key", key)]));
         egui::Tooltip::always_open(ui.ctx().clone(), ui.layer_id(), egui::Id::new("link_tip"), egui::PopupAnchor::Pointer).show(|ui| {
@@ -2971,7 +2974,14 @@ fn margin_handle(app: &mut WordApp, ui: &Ui, edge: MarginEdge, zone: Rect, to_pt
     if r.dragged()
         && let Some(pp) = r.interact_pointer_pos()
     {
-        let v = dragged_margin(edge, to_pt(pp), sect);
+        let v = if app.session.doc.settings.gutter_at_top {
+            // The gutter lies above the text, so it is no part of the sides, and the top edge is
+            // the margin and the gutter together.
+            let sides = doc4me_doc::section::SectionProps { gutter: 0.0, ..sect.clone() };
+            dragged_margin(edge, to_pt(pp) - if edge == MarginEdge::Top { sect.gutter } else { 0.0 }, &sides)
+        } else {
+            dragged_margin(edge, to_pt(pp), sect)
+        };
         if !r.drag_started() {
             app.session.join_next_undo();
         }
@@ -3286,13 +3296,14 @@ pub(crate) fn screen_render_options() -> doc4me_render::RenderOptions {
 /// The hyperlink under the pointer at (x, y) on `page`, where `pos` is the caret position the
 /// point hits. The hit snaps to the nearest text, so the link only counts when the point is on
 /// the linked character itself, not beside, above or below it (issue #413).
-fn link_under(app: &WordApp, layout: &DocLayout, page: usize, x: f32, y: f32, pos: &Pos) -> Option<String> {
+fn link_under(app: &WordApp, layout: &DocLayout, page: usize, x: f32, y: f32, pos: &Pos) -> Option<(String, Option<String>)> {
     let doc = &app.session.doc;
     let para = doc.para_at(pos)?;
     let at = doc4me_geom::Point::new(x, y);
     // The caret falls between characters: the one under the point is on either side of it.
     [(pos.off, para.next_boundary(pos.off)), (para.prev_boundary(pos.off), pos.off)].into_iter().filter(|(a, b)| a < b).find_map(|(a, b)| {
-        let link = para.props_of_char(a).link.clone()?;
+        let props = para.props_of_char(a);
+        let link = (props.link.clone()?, props.link_tooltip().map(|t| t.chars().take(500).collect()));
         let (from, to) = (Pos { off: a, ..pos.clone() }, Pos { off: b, ..pos.clone() });
         layout.selection_rects(doc, &from, &to, page).into_iter().any(|(pi, r)| pi == page && r.contains(at)).then_some(link)
     })

@@ -262,6 +262,7 @@ pub enum Dialog {
         landscape: bool,
         mirror: bool,
         gutter: f32,
+        gutter_at_top: bool,
         book_fold: bool,
         sheets: u32,
         book_was: (bool, u32),
@@ -275,6 +276,8 @@ pub enum Dialog {
     Link {
         url: String,
         text: String,
+        /// The ScreenTip.
+        tip: String,
         /// Link to a place in the document instead of an external address.
         place: bool,
         /// The document's link targets, loaded when the internal tab is first shown.
@@ -1294,6 +1297,7 @@ impl Dialog {
                     landscape: sp.landscape,
                     mirror: app.session.doc.settings.mirror_margins,
                     gutter: sp.gutter / crate::options::unit().pt_per_unit(),
+                    gutter_at_top: app.session.doc.settings.gutter_at_top,
                     book_fold: app.session.doc.settings.book_fold,
                     sheets: app.session.doc.settings.book_fold_sheets,
                     book_was: (app.session.doc.settings.book_fold, app.session.doc.settings.book_fold_sheets),
@@ -1302,7 +1306,14 @@ impl Dialog {
                     rtl: sp.rtl,
                 }
             }
-            "link" => Dialog::Link { url: "https://".into(), text: app.session.selected_text(), place: false, targets: None, pick: None },
+            "link" => Dialog::Link {
+                url: "https://".into(),
+                text: app.session.selected_text(),
+                tip: link_tip(app),
+                place: false,
+                targets: None,
+                pick: None,
+            },
             "bookmark" => Dialog::Bookmark { name: String::new() },
             "wordCount" => Dialog::WordCount { stats: app.session.run("review.wordCount", &json!({})).unwrap_or_default() },
             "zoom" => Dialog::Zoom { percent: (app.session.view.zoom * 100.0).round() },
@@ -1655,6 +1666,13 @@ pub fn show(app: &mut WordApp, ctx: &egui::Context) {
             crate::style_format::finish(app, sc);
         }
     }
+}
+
+/// The ScreenTip of the hyperlink at the selection, for Insert Hyperlink.
+fn link_tip(app: &WordApp) -> String {
+    let (from, _) = app.session.sel.ordered();
+    let tip = app.session.doc.para_at(&from).and_then(|p| p.props_of_char(from.off).link_tooltip().map(str::to_string));
+    tip.unwrap_or_default()
 }
 
 pub(crate) fn buttons(ui: &mut Ui, ok: &str) -> (bool, bool) {
@@ -2842,7 +2860,22 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             }
             ok || cancel
         }
-        Dialog::PageSetup { top, bottom, left, right, landscape, mirror, gutter, book_fold, sheets, book_was, rtl, grid, grid_was } => {
+        Dialog::PageSetup {
+            top,
+            bottom,
+            left,
+            right,
+            landscape,
+            mirror,
+            gutter,
+            gutter_at_top,
+            book_fold,
+            sheets,
+            book_was,
+            rtl,
+            grid,
+            grid_was,
+        } => {
             ui.label(egui::RichText::new(tl!("Margins")).font(semibold(12.5)));
             egui::Grid::new("ps").num_columns(4).show(ui, |ui| {
                 ui.label(tl!("Top:"));
@@ -2877,6 +2910,16 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                         .measure(crate::options::unit())
                         .max_decimals(2),
                 ));
+                // Mirrored pages and booklets keep the gutter at the binding edge, as in Word.
+                if *mirror || *book_fold {
+                    *gutter_at_top = false;
+                }
+                ui.add_enabled_ui(!*mirror && !*book_fold, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.radio_value(gutter_at_top, false, tl!("Left"));
+                        ui.radio_value(gutter_at_top, true, tl!("Top"));
+                    })
+                });
                 ui.end_row();
             });
             ui.horizontal(|ui| {
@@ -2956,7 +2999,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                     let _ = app.run("layout.bookFold", json!({"on": false, "sheets": 0}));
                 }
                 let _ = app.run("layout.orientation", json!({"value": if *landscape { "landscape" } else { "portrait" }}));
-                let _ = app.run("layout.margins", json!({"top": *top * crate::options::unit().pt_per_unit(), "bottom": *bottom * crate::options::unit().pt_per_unit(), "left": *left * crate::options::unit().pt_per_unit(), "right": *right * crate::options::unit().pt_per_unit(), "gutter": *gutter * crate::options::unit().pt_per_unit(), "mirror": *mirror}));
+                let _ = app.run("layout.margins", json!({"top": *top * crate::options::unit().pt_per_unit(), "bottom": *bottom * crate::options::unit().pt_per_unit(), "left": *left * crate::options::unit().pt_per_unit(), "right": *right * crate::options::unit().pt_per_unit(), "gutter": *gutter * crate::options::unit().pt_per_unit(), "gutterAtTop": *gutter_at_top, "mirror": *mirror}));
                 if book_changed && !leaving_book_fold {
                     let _ = app.run("layout.bookFold", json!({"on": *book_fold, "sheets": *sheets}));
                 }
@@ -2980,7 +3023,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             }
             ok || cancel
         }
-        Dialog::Link { url, text, place, targets, pick } => {
+        Dialog::Link { url, text, tip, place, targets, pick } => {
             ui.horizontal(|ui| {
                 ui.label(tl!("Link to:"));
                 ui.pick_value(place, false, tl!("Existing File or Web Page"));
@@ -2992,6 +3035,10 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             egui::Grid::new("lnk").num_columns(2).show(ui, |ui| {
                 ui.label(tl!("Text to display:"));
                 ui.add(crate::widgets::text_line(text));
+                ui.end_row();
+                // The ScreenTip.
+                ui.label(tl!("Description:"));
+                ui.add(crate::widgets::text_line(tip));
                 ui.end_row();
                 if !*place {
                     ui.label(tl!("Address:"));
@@ -3053,9 +3100,10 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                     if !text.is_empty() {
                         params["text"] = json!(text);
                     }
+                    params["tooltip"] = json!(tip);
                     let _ = app.run("insert.link", params);
                 } else {
-                    let _ = app.run("insert.link", json!({"url": url, "text": text}));
+                    let _ = app.run("insert.link", json!({"url": url, "text": text, "tooltip": tip}));
                 }
             }
             ok || cancel
@@ -4528,6 +4576,69 @@ mod tests {
         let mut app = WordApp::new(Session::new(doc4me_doc::Document::new()), crate::Services::default());
         let _ = app.run("document.setText", json!({"text": text}));
         app
+    }
+
+    /// Run the open dialog a few frames, press its OK, and give the app back.
+    fn press_ok(app: WordApp, before: impl Fn(&mut egui_kittest::Harness<'_, WordApp>)) -> WordApp {
+        use egui_kittest::kittest::Queryable;
+        let mut h = egui_kittest::Harness::builder().with_size(vec2(1440.0, 900.0)).build_ui_state(
+            |ui, app: &mut WordApp| {
+                let ctx = ui.ctx().clone();
+                app.logic(&ctx);
+                app.ui(ui);
+            },
+            app,
+        );
+        h.run_steps(4);
+        before(&mut h);
+        h.run_steps(2);
+        h.get_by_label(tl!("OK")).click();
+        h.run_steps(4);
+        let mut out = app_with("");
+        std::mem::swap(h.state_mut(), &mut out);
+        out
+    }
+
+    #[test]
+    fn page_setup_puts_the_gutter_at_the_top() {
+        use egui_kittest::kittest::Queryable;
+        let mut app = app_with("Bound at the top");
+        app.run("ui.dialog", json!({"name": "pageSetup"})).unwrap();
+        if let Some(Dialog::PageSetup { gutter, .. }) = app.dialog.as_mut() {
+            *gutter = 36.0 / crate::options::unit().pt_per_unit();
+        }
+        let app = press_ok(app, |h| h.get_by_role_and_label(egui::accesskit::Role::RadioButton, tl!("Top")).click());
+        assert!(app.dialog.is_none());
+        assert!(app.session.doc.settings.gutter_at_top);
+        assert_eq!(doc4me_engine::cmd::page::sect(&app.session).gutter.round(), 36.0);
+    }
+
+    #[test]
+    fn insert_hyperlink_takes_and_shows_a_screentip() {
+        let mut app = app_with("");
+        app.run("ui.dialog", json!({"name": "link"})).unwrap();
+        let Some(Dialog::Link { url, text, tip, .. }) = app.dialog.as_mut() else { panic!("no Link dialog") };
+        (*url, *text, *tip) = ("https://example.org/".into(), "here".into(), "More about it".into());
+        let mut app = press_ok(app, |_| {});
+        let tip = |app: &WordApp| app.session.doc.body[0].as_para().unwrap().props_of_char(0).link_tooltip().map(str::to_string);
+        assert_eq!(tip(&app).as_deref(), Some("More about it"));
+        app.run("select.text", json!({"text": "here"})).unwrap();
+        app.run("ui.dialog", json!({"name": "link"})).unwrap();
+        assert!(matches!(&app.dialog, Some(Dialog::Link { tip, .. }) if tip == "More about it"));
+    }
+
+    #[test]
+    fn create_source_takes_an_organisation() {
+        use egui_kittest::kittest::Queryable;
+        let mut app = app_with("");
+        let mut form = crate::dialogs_refs::SourceForm::new(false, false);
+        form.source.title = "Hearing".into();
+        form.source.author = "typed first".into();
+        form.source.corporate = "World Health Organization".into();
+        app.dialog = Some(Dialog::Refs(Box::new(crate::dialogs_refs::RefsDialog::Source(Box::new(form)))));
+        let app = press_ok(app, |h| h.get_by_role_and_label(egui::accesskit::Role::CheckBox, tl!("Institution")).click());
+        let s = &app.session.doc.sources[0];
+        assert_eq!((s.corporate.as_str(), s.author.as_str()), ("World Health Organization", ""));
     }
 
     #[test]

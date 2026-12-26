@@ -1085,13 +1085,13 @@ fn ihdr_only_png(w: u32, h: u32) -> Vec<u8> {
 fn image_budget_is_checked_from_the_header() {
     let data = Arc::new(png());
     // The decoded image and its RGBA conversion are charged: two buffers at peak.
-    assert!(load_image_within(&data, 1024).is_some());
-    assert!(load_image_within(&data, 1023).is_none());
+    assert!(load_image_within(&data, Default::default(), 1024).is_some());
+    assert!(load_image_within(&data, Default::default(), 1023).is_none());
     // A header (valid CRC) claiming 30000x30000 with no pixel data reads fine, then the budget refuses it.
     let hdr = ihdr_only_png(30_000, 30_000);
     let dims = image::ImageReader::new(std::io::Cursor::new(hdr.as_slice())).with_guessed_format().unwrap().into_dimensions().unwrap();
     assert_eq!(dims, (30_000, 30_000));
-    assert!(load_image(&Arc::new(hdr)).is_none());
+    assert!(load_image(&Arc::new(hdr), Default::default()).is_none());
 }
 
 /// WordCraft #3692: each glyph's text end is the first later cluster past its own, found in one
@@ -1212,4 +1212,20 @@ fn glyph_frames(bytes: &[u8]) -> Vec<(f64, f64, f64)> {
         interpret_page(page, &mut ctx, &mut f);
     }
     f.0
+}
+
+#[test]
+fn a_page_picture_goes_behind_every_page_and_changes_with_its_corrections() {
+    let mut d = sample();
+    let plain = export(&d, &PdfOptions::default()).unwrap();
+    let media = d.add_media(png(), "png");
+    d.settings.page_picture = Some(doc4me_doc::PagePicture { media, fill_type: "frame".into(), title: String::new() });
+    let stretched = export(&d, &PdfOptions::default()).unwrap();
+    assert!(stretched.len() > plain.len());
+    d.settings.page_picture.as_mut().unwrap().fill_type = "tile".into();
+    assert!(export(&d, &PdfOptions::default()).unwrap() != stretched, "tiled is drawn differently");
+    // A key without a picture is left out.
+    d.settings.page_picture.as_mut().unwrap().media = "gone".into();
+    // (A few bytes of the compressed file change between two exports.)
+    assert!(export(&d, &PdfOptions::default()).unwrap().len().abs_diff(plain.len()) < 64, "no picture is held");
 }

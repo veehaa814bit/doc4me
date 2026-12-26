@@ -50,10 +50,10 @@ pub fn specs() -> Vec<CommandSpec> {
             }),
         CommandSpec::new("insert.link", "Link", "Insert › Links", link)
             .key("Mod+K")
-            .params(r#"{"url"?: string} | {"bookmark": name} | {"heading": body block} | {"top": true}, "text"?: string (a web link or a place in this document)"#),
+            .params(r#"{"url"?: string} | {"bookmark": name} | {"heading": body block} | {"top": true}, "text"?: string, "tooltip"?: string (its ScreenTip; a web link or a place in this document)"#),
         CommandSpec::new("link.targets", "Link", "Insert › Links", link_targets).pure(),
         CommandSpec::new("insert.removeLink", "Remove Hyperlink", "Insert › Links", |s, _| super::format::apply(s, &|c| {
-            c.link = None;
+            c.set_link(None);
             if c.style.as_deref() == Some("Hyperlink") {
                 c.style = None;
             }
@@ -721,11 +721,16 @@ fn link(s: &mut Session, v: &Value) -> CmdResult {
     if url.is_empty() || url.len() > 4096 {
         return Err(CmdError::Params("`url` must be non-empty and at most 4096 UTF-8 bytes".into()));
     }
+    let tip = p::str(v, "tooltip").map(str::trim).filter(|t| !t.is_empty());
+    if tip.is_some_and(|t| t.len() > 4096) {
+        return Err(CmdError::Params("`tooltip` must be at most 4096 UTF-8 bytes".into()));
+    }
+    let info = tip.map(|t| std::sync::Arc::new(doc4me_doc::props::LinkInfo { tooltip: Some(t.to_string()), ..Default::default() }));
     let style = Some("Hyperlink".to_string());
     if s.sel.is_collapsed() {
         let text = p::str(v, "text").unwrap_or(&label).to_string();
         let mut props = s.typing_props();
-        props.link = Some(url.clone());
+        (props.link, props.link_info) = (Some(url.clone()), info);
         props.style = style;
         let at = s.sel.focus.clone();
         let end = s.doc.insert_text(&at, &text, &props)?;
@@ -737,7 +742,7 @@ fn link(s: &mut Session, v: &Value) -> CmdResult {
         let end = s.sel.focus.clone();
         let start = Pos { off: end.off.saturating_sub(text.len()), ..end.clone() };
         s.doc.format_range(&start, &end, &|c| {
-            c.link = Some(url.clone());
+            (c.link, c.link_info) = (Some(url.clone()), info.clone());
             c.style = style.clone();
         })?;
         s.sel = Selection::caret(end);
@@ -748,7 +753,7 @@ fn link(s: &mut Session, v: &Value) -> CmdResult {
         let kept = p::str(v, "text").is_some_and(|t| !t.is_empty() && one_line_selection(s) != Some(t) && s.selected_text() != t);
         let (a, b) = s.sel.ordered();
         s.doc.format_range(&a, &b, &|c| {
-            c.link = Some(url.clone());
+            (c.link, c.link_info) = (Some(url.clone()), info.clone());
             c.style = style.clone();
         })?;
         if kept {
