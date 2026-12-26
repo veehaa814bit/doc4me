@@ -198,7 +198,7 @@ mod tests {
             }),
         )
         .unwrap();
-        let html = doc4me_formats::html::export(&s.doc);
+        let html = doc4me_formats::html::export(&s.doc).unwrap();
         let reopened = doc4me_formats::html::import(&html);
         assert_eq!(reopened.settings.html_frameset, s.doc.settings.html_frameset);
 

@@ -11,6 +11,11 @@ krilla = { path = "vendor/krilla" }
 # documented sentinel for keypad subtract while retaining the logical `key = Minus`.
 egui-winit = { path = "vendor/egui-winit" }
 
+[patch."https://github.com/storytold/craft-libs"]
+# Alternative text of boxes, choice labels, gutters and kerning, which these drop (DOC4ME_PATCH.md in each).
+craft-odf = { path = "vendor/craft-odf" }
+craft-rtf = { path = "vendor/craft-rtf" }
+
 [workspace.package]
 version = "1.1.4"
 edition = "2024"
@@ -19,6 +24,12 @@ rust-version = "1.90"
 repository = "https://github.com/chatraweechai/doc4me"
 
 [workspace.dependencies]
+# Shared readers and writers of the WordCraft family (MIT OR Apache-2.0): OpenDocument, HTML and RTF.
+craft-wordmodel = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4", version = "=0.1.0" }
+craft-flow = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4", version = "=0.1.0" }
+craft-html = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4", version = "=0.1.0", features = ["flow"] }
+craft-odf = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4", version = "=0.1.0", features = ["text"] }
+craft-rtf = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4", version = "=0.1.0", features = ["doc"] }
 # internal
 doc4me-geom = { path = "crates/geom" }
 doc4me-doc = { path = "crates/doc" }

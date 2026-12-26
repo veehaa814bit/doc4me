@@ -130,8 +130,8 @@ pub fn export_fragment(f: &Fragment, token: &str, opts: ExportOptions) -> System
     if let Some(m) = document_marker(&doc, f.blocks.len(), token) {
         html.push_str(&m);
     }
-    html.push_str(&html_body(&doc4me_formats::html::export(&shared)));
-    let rtf = opts.rtf.then(|| doc4me_formats::rtf::export(&shared));
+    html.push_str(&html_body(&doc4me_formats::html::export(&shared).unwrap_or_default()));
+    let rtf = if opts.rtf { doc4me_formats::rtf::export(&shared).ok() } else { None };
     let png = if opts.png { single_object_png(&doc) } else { None };
     let mathml = f.sole_equation().map(|(linear, display)| doc4me_formats::mathml::linear_to_mathml(linear, display));
     SystemClip { text, html, rtf, png, mathml, token: token.to_string() }
@@ -141,7 +141,7 @@ pub fn export_fragment(f: &Fragment, token: &str, opts: ExportOptions) -> System
 pub(crate) fn shared_formats(f: &Fragment) -> (String, String) {
     let mut doc = fragment_document(f);
     draw_objects_as_pictures(&mut doc);
-    (html_body(&doc4me_formats::html::export(&doc)), doc4me_formats::rtf::export(&doc))
+    (html_body(&doc4me_formats::html::export(&doc).unwrap_or_default()), doc4me_formats::rtf::export(&doc).unwrap_or_default())
 }
 
 /// `f` whole, as the [`MARKER`] comment [`payload_from_html`] reads back.

@@ -4,7 +4,7 @@
 use std::borrow::Cow;
 use std::ops::Range;
 
-use super::{Lexer, Tok, decode_entity};
+use craft_html::{Lexer, Options, Token, reference};
 
 /// Elements whose content is not text of the page.
 const DROP: [&str; 4] = ["head", "script", "style", "title"];
@@ -239,62 +239,44 @@ impl Words {
     }
 }
 
-/// The character a reference after `&` stands for, and how many bytes it takes there.
-fn reference(rest: &str) -> Option<(char, usize)> {
-    let end = rest.bytes().take(33).position(|b| b == b';')?;
-    let text = decode_entity(rest.get(..end)?)?;
-    let mut chars = text.chars();
-    let c = chars.next()?;
-    chars.next().is_none().then_some((c, end + 1))
-}
-
 /// The runs of text of `html` that no block or line break interrupts, in order, those with a word
 /// only. Text in a `<pre>` keeps its line feeds already, so its runs have no `feeds`.
 fn runs(html: &str) -> impl Iterator<Item = Words> {
-    let mut lexer = Lexer { s: html, pos: 0 };
+    let mut lexer = Lexer::with(html, Options { drop: &DROP, ..Options::default() });
     let mut pre = 0_usize;
     std::iter::from_fn(move || {
         let mut run = Words::new();
         loop {
-            let before = lexer.pos;
+            let before = lexer.pos();
             let Some(token) = lexer.next() else { break };
             match token {
-                Tok::Text(_) => {
-                    let t = html.get(before..lexer.pos).unwrap_or_default();
-                    if t.starts_with("<!") || t.starts_with("<?") {
-                        continue;
-                    }
+                Token::Text(t) => {
+                    let start = lexer.pos() - t.len();
                     let mut i = 0;
                     while let Some(c) = t.get(i..).and_then(|r| r.chars().next()) {
                         let after = i + c.len_utf8();
-                        let decoded = if c == '&' { t.get(after..).and_then(reference) } else { None };
+                        let decoded = if c == '&' { t.get(after..).and_then(|r| reference(r, false)) } else { None };
                         let (c, end) = decoded.map_or((c, after), |(c, len)| (c, after + len));
                         let c = if pre > 0 && c == '\n' { ' ' } else { c };
-                        run.push(c, before + i..before + end);
+                        run.push(c, start + i..start + end);
                         i = end;
                     }
                     continue;
                 }
-                Tok::Start { name, .. } if INLINE.contains(&name.as_str()) => {
+                Token::Start(tag) if INLINE.contains(&tag.name.as_str()) => {
                     if pre == 0 {
                         run.open(before);
                     }
                     continue;
                 }
-                Tok::End(name) if INLINE.contains(&name.as_str()) => {
+                Token::End(name) if INLINE.contains(&name.as_str()) => {
                     if pre == 0 {
-                        run.close(lexer.pos);
+                        run.close(lexer.pos());
                     }
                     continue;
                 }
-                Tok::Start { name, self_close, .. } if DROP.contains(&name.as_str()) => {
-                    if !self_close {
-                        lexer.skip_past_end_tag(&name);
-                    }
-                    continue;
-                }
-                Tok::Start { name, .. } if name == "pre" => pre += 1,
-                Tok::End(name) if name == "pre" => pre = pre.saturating_sub(1),
+                Token::Start(tag) if tag.name == "pre" => pre += 1,
+                Token::End(name) if name == "pre" => pre = pre.saturating_sub(1),
                 _ => {}
             }
             if !run.is_empty() {

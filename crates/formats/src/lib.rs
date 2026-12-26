@@ -17,9 +17,8 @@ pub mod mathml;
 pub mod mht;
 pub mod model;
 pub mod odt;
-mod odt_crypt;
-mod odt_flat;
 pub mod rtf;
+mod shared;
 pub mod sheet;
 pub mod txt;
 
@@ -75,8 +74,8 @@ pub fn export(ext: &str, doc: &Document) -> Option<Result<Vec<u8>, String>> {
     Some(match ext.as_str() {
         "txt" | "text" => Ok(txt::export(doc)),
         "md" | "markdown" => Ok(markdown::export(doc).into_bytes()),
-        "html" | "htm" | "xhtml" => Ok(html::export(doc).into_bytes()),
-        "rtf" => Ok(rtf::export(doc).into_bytes()),
+        "html" | "htm" | "xhtml" => html::export(doc).map(String::into_bytes),
+        "rtf" => rtf::export(doc).map(String::into_bytes),
         "odt" => odt::export(doc),
         "ott" => odt::export_template(doc),
         "fodt" => odt::export_flat(doc),
@@ -104,5 +103,7 @@ pub fn export_with(ext: &str, doc: &Document, opts: &ExportOptions) -> Option<Re
     Some(out.map(|bytes| comments::append(&ext, doc, bytes)))
 }
 
+#[cfg(test)]
+mod odt_flat_tests;
 #[cfg(test)]
 mod tests;

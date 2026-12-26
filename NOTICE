@@ -55,6 +55,12 @@ list (author, source, license) is in ATTRIBUTION.md.
   its existing Thai proofing and English/Polish behavior.
 - All UI icons are drawn in code (crates/ui-egui/src/icons.rs) and are original work, MIT OR Apache-2.0.
 
+- OpenDocument, RTF and HTML readers and writers (craft-odf, craft-rtf, craft-html, craft-flow,
+  craft-wordmodel and the crates they use), Copyright the ArtCraft Team and contributors
+  (https://github.com/storytold/craft-libs, commit c09cc994ba803972cbf7ae7f0c911035a6f43ce4) —
+  MIT OR Apache-2.0. Changed copies of craft-odf and craft-rtf are in vendor/, with the licences
+  and the list of changes (DOC4ME_PATCH.md) in each folder.
+
 Rust dependencies (egui, eframe, vello_cpu, skrifa, harfrust, krilla, quick-xml, zip, image, …)
 are permissively licensed (MIT/Apache-2.0/BSD/ISC/Zlib) and fetched through crates.io. Text files in
 legacy encodings are read with encoding_rs ((Apache-2.0 OR MIT) AND BSD-3-Clause, Copyright Mozilla

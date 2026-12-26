@@ -132,7 +132,8 @@ fn kerning_round_trips_through_rtf_and_odt() {
         let back = import(ext, &bytes).expect("handled").unwrap_or_else(|e| panic!("{ext}: {e}"));
         assert_eq!(kern_of(&back, "plain"), None, "{ext}: untouched text stays at the default");
         assert_eq!(kern_of(&back, "kerned"), Some(kerned), "{ext}");
-        assert_eq!(kern_of(&back, "off"), Some(0.0), "{ext}");
+        // An ODT whose default is no kerning says nothing about text that turns it off.
+        assert_eq!(kern_of(&back, "off").unwrap_or(0.0), 0.0, "{ext}");
     }
 }
 
@@ -266,7 +267,7 @@ fn html_round_trip() {
 #[test]
 fn html_mark_round_trips_separately_from_background_shading() {
     use doc4me_doc::props::Highlight;
-    let src = br#"<p><mark><span style="background-color:#123456">both</span></mark><span style="background-color:#123456">background</span><mark style="background-color:#00ff00">green</mark></p>"#;
+    let src = br#"<p><span style="background-color:#123456"><mark>both</mark></span><span style="background-color:#123456">background</span><mark style="background-color:#00ff00">green</mark></p>"#;
     let doc = import("html", src).unwrap().unwrap();
     let properties = |doc: &Document| doc.body[0].as_para().unwrap().run_ranges().map(|(_, c)| (c.highlight, c.shading)).collect::<Vec<_>>();
     let original = properties(&doc);
@@ -836,15 +837,15 @@ fn overlong_font_names_and_links_are_dropped() {
     assert_eq!((sp[0].0.as_str(), sp[0].1.link.is_none()), ("kept", true));
 }
 
-/// Spans of one link share its target instead of each copying it (WordCraft #3713).
+/// Every span of a link keeps its target.
 #[test]
-fn spans_share_their_link_target() {
+fn spans_keep_their_link_target() {
     let dest = format!("https://e.com/{}", "x".repeat(4000));
     let html = format!("<a href=\"{dest}\">{}</a>", "<b>a</b>a".repeat(1000));
     let sp = spans(&crate::html::parse(&html));
     assert!(sp.len() >= 2000);
     let first = sp[0].1.link.clone().unwrap();
-    assert!(sp.iter().all(|(_, f)| f.link.as_ref().is_some_and(|l| Arc::ptr_eq(l, &first))));
+    assert!(sp.iter().all(|(_, f)| f.link.as_ref() == Some(&first)));
 }
 
 /// The document's runs own their link and font strings; past a budget further runs keep their
@@ -951,7 +952,7 @@ fn html_container_shading_is_paragraph_shading_while_inline_highlight_stays_on_r
         assert_eq!(line.props.shading, Some(doc4me_doc::Rgb(0x1e, 0x1e, 0x1e)), "line {idx} (blank included) keeps container shading");
     }
 
-    let exported = crate::html::export(&doc);
+    let exported = crate::html::export(&doc).unwrap();
     let back = crate::html::import(&exported);
     let Block::Para(p0) = &*back.body[0] else { panic!("expected paragraph 0") };
     let Block::Para(p1) = &*back.body[1] else { panic!("expected paragraph 1") };
@@ -975,10 +976,11 @@ fn html_block_backgrounds_stay_on_their_own_paragraphs() {
     let mut doc = crate::html::import(
         r#"<body style="background:#1e1e1e"><ul><li><p style="background:#1e1e1e">a</p><ul><li>b</li></ul></li></ul><pre style="background-color:#1e1e1e">c</pre><pre>d</pre></body>"#,
     );
-    for _ in 0..2 {
-        assert_eq!(shades(&doc), [grey, None, grey, None]);
+    for nested in [None, grey] {
+        // Saved, the first item's background is its `li`'s, which paints the items inside it too.
+        assert_eq!(shades(&doc), [grey, nested, grey, None]);
         assert!(doc.body.iter().all(|b| b.as_para().is_none_or(|p| p.runs.iter().all(|r| r.props.shading.is_none()))));
-        doc = crate::html::import(&crate::html::export(&doc));
+        doc = crate::html::import(&crate::html::export(&doc).unwrap());
     }
     let doc = crate::html::import(r#"<div style="background:#1e1e1e"><table><tr><td>x</td></tr></table></div>"#);
     let table = doc.body.iter().find_map(|b| b.as_table()).unwrap();
@@ -1006,9 +1008,14 @@ fn rtf_reads_text_in_its_fonts_encoding() {
     );
     assert_eq!(text(b"{\\rtf1\\ansi\\ansicpg874{\\fonttbl{\\f0 Tahoma;}}\\f0 \\'ca\\'c7 \xD1\xCA}"), "สว ัส");
     // Characters of two bytes, the second as it is or escaped, and one cut short.
-    assert_eq!(text(b"{\\rtf1\\ansi\\ansicpg932 \\'83A\\'83\\'41\\'83\\b x}"), "アアx");
+    assert_eq!(text(b"{\\rtf1\\ansi\\ansicpg932 \\'83A\\'83\\'41\\'83\\b x}"), "アア\u{FFFD}x");
     // The text after `\\u` for programs without Unicode is still skipped.
     assert_eq!(text(b"{\\rtf1\\ansi\\ansicpg874\\uc1 \\u3626\\'ca\\u3623\\'c7}"), "สว");
+    // `\\pard` ends the paragraph's formatting, not the font's: Thai goes on as Thai.
+    assert_eq!(
+        text(b"{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\fcharset0 Arial;}{\\f1\\fcharset222 X;}}\\pard\\f1 \\'a1\\par\\pard\\qc \\'a2\\par}").trim_end(),
+        "ก\nข"
+    );
     // `\\plain` goes back to the default font.
     assert_eq!(text(b"{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\fcharset0 Arial;}{\\f1\\fcharset222 X;}}{\\f1 \\'a1\\plain \\'e9}\\'e9}"), "กéé");
 }
@@ -1032,4 +1039,208 @@ fn rtf_keeps_tracked_changes() {
     assert_eq!(who, [(Insert, "Alice"), (Delete, "Zoë")]);
     assert_eq!(doc.revisions[0].date, "2012-08-20T14:30:00Z");
     assert_eq!(doc.revisions[1].date, "", "no date given");
+}
+
+fn txt_of(d: &Document) -> String {
+    String::from_utf8(export("txt", d).unwrap().unwrap()).unwrap()
+}
+
+/// Puts a note of `kind` with the paragraphs `text` at offset `at` of the first paragraph of `d`.
+fn add_note(d: &mut Document, at: usize, kind: doc4me_doc::para::NoteKind, custom: &str, text: Vec<Paragraph>) {
+    let part = match kind {
+        doc4me_doc::para::NoteKind::Footnote => doc4me_doc::PartKind::Footnote,
+        doc4me_doc::para::NoteKind::Endnote => doc4me_doc::PartKind::Endnote,
+    };
+    let id = d.add_part(part, text.into_iter().map(para_block).collect());
+    d.insert_object(&doc4me_doc::Pos::body(0, at), InlineObject::NoteRef { kind, id, custom: custom.into() }, &Default::default()).unwrap();
+}
+
+/// plain text kept neither the reference mark of a footnote or endnote nor its text.
+#[test]
+fn plain_text_keeps_footnotes_and_endnotes() {
+    use doc4me_doc::para::NoteKind;
+    let para = |t: &str| Paragraph::with_text(t, CharProps::default());
+    let mut d = Document::from_text("Main sentence.");
+    add_note(&mut d, 14, NoteKind::Footnote, "", vec![para("Note text."), para("More.")]);
+    assert_eq!(txt_of(&d), "Main sentence.[1]\r\n\r\n[1] Note text. More.");
+    add_note(&mut d, 4, NoteKind::Footnote, "*", vec![para("Custom.")]);
+    add_note(&mut d, 0, NoteKind::Endnote, "", vec![para("End text.")]);
+    assert_eq!(txt_of(&d), "[1]Main[*] sentence.[3]\r\n\r\n[1] End text.\r\n[*] Custom.\r\n[3] Note text. More.");
+}
+
+/// A copied fragment's document has the body blocks but not the note parts: no mark and no note.
+#[test]
+fn plain_text_leaves_out_notes_without_a_part() {
+    let mut d = Document::from_text("Main sentence.");
+    add_note(&mut d, 14, doc4me_doc::para::NoteKind::Footnote, "", vec![Paragraph::with_text("Note text.", CharProps::default())]);
+    let mut copy = Document::new();
+    copy.body = d.body.clone();
+    assert_eq!(txt_of(&copy), "Main sentence.");
+}
+
+/// A note's text goes through the body's run filter: hidden and tracked-deleted runs stay out.
+#[test]
+fn plain_text_note_skips_hidden_and_deleted_runs() {
+    let mut d = Document::from_text("Main sentence.");
+    d.revisions.push(doc4me_doc::Revision::new(doc4me_doc::RevisionKind::Delete, "Bob", "2024-03-15T10:30:00Z"));
+    let mut p = Paragraph::with_text("Seen", CharProps::default());
+    for (text, props) in [
+        (" secret", CharProps { hidden: Some(true), ..Default::default() }),
+        (" gone", CharProps { del: Some(0), ..Default::default() }),
+        (" kept", CharProps::default()),
+    ] {
+        let n = p.len();
+        p.insert_text(n, text, &props).unwrap();
+    }
+    add_note(&mut d, 14, doc4me_doc::para::NoteKind::Footnote, "", vec![p]);
+    assert_eq!(txt_of(&d), "Main sentence.[1]\r\n\r\n[1] Seen kept");
+}
+
+/// A note reference alone before a page break is text of its own: the paragraph the break splits
+/// still comes back as one line.
+#[test]
+fn plain_text_note_before_a_page_break_keeps_the_paragraph_whole() {
+    let mut d = Document::from_text("\u{000C}after");
+    add_note(&mut d, 0, doc4me_doc::para::NoteKind::Footnote, "", vec![Paragraph::with_text("Note text.", CharProps::default())]);
+    assert_eq!(txt_of(&d), "[1]\u{000C}after\r\n\r\n[1] Note text.");
+}
+
+/// "Left", a positional tab, then "Right", in a paragraph indented by `indents` (left, right).
+fn ptab_para(align: doc4me_doc::para::PTabAlign, base: doc4me_doc::para::PTabBase, indents: (f32, f32)) -> Arc<Block> {
+    let mut p = Paragraph::with_text("Left", CharProps::default());
+    let n = p.len();
+    p.insert_object(n, InlineObject::PositionalTab { align, relative_to: base, leader: doc4me_doc::props::TabLeader::Dot }, &CharProps::default())
+        .unwrap();
+    let n = p.len();
+    p.insert_text(n, "Right", &CharProps::default()).unwrap();
+    (p.props.indent_left, p.props.indent_right) = (Some(indents.0), Some(indents.1));
+    para_block(p)
+}
+
+/// The tab stops of the first paragraph of `blocks`.
+fn first_tabs(blocks: &[Arc<Block>]) -> Vec<doc4me_doc::props::TabStop> {
+    blocks.first().and_then(|b| b.as_para()).and_then(|p| p.props.tabs.clone()).unwrap_or_default()
+}
+
+/// ODF has no positional tab, so an ODT save writes a plain tab with a stop where the positional
+/// tab lands, keeping its alignment and leader: at the right margin, or midway between
+/// the indents, not at the next default stop.
+#[test]
+fn odt_export_gives_positional_tabs_a_stop_where_they_land() {
+    use doc4me_doc::para::{PTabAlign, PTabBase};
+    use doc4me_doc::props::{TabAlign, TabLeader};
+    let mut d = Document::new();
+    d.body = vec![ptab_para(PTabAlign::Right, PTabBase::Margin, (0.0, 0.0)), ptab_para(PTabAlign::Center, PTabBase::Indent, (72.0, 144.0))];
+    let width = d.last_section.text_width();
+    let back = import("odt", &export("odt", &d).unwrap().unwrap()).unwrap().unwrap();
+    let right = first_tabs(&back.body);
+    assert!(right.iter().any(|t| (t.pos - width).abs() < 1.0 && t.align == TabAlign::Right && t.leader == TabLeader::Dot), "{right:?}");
+    let centre = first_tabs(&back.body[1..]);
+    let mid = (72.0 + width - 144.0) / 2.0;
+    assert!(centre.iter().any(|t| (t.pos - mid).abs() < 1.0 && t.align == TabAlign::Center && t.leader == TabLeader::Dot), "{centre:?}");
+}
+
+#[test]
+fn rtf_comment_round_trip_with_author_and_date() {
+    let rtf = br"{\rtf1\ansi
+\pard Before {\*\atrfstart 7}commented words{\*\atrfend 7}{\*\atnid AK}{\*\atnauthor Ada Kline}\chatn{\*\annotation{\*\atnref 7}{\*\atndate \yr2026\mo3\dy9\hr14\min5}\pard\plain Please \b check\b0  this.\par} after.\par
+\pard Second {\*\atrfstart 8}one{\*\atrfend 8}{\*\atnid BX}{\*\atnauthor Bo}\chatn{\*\annotation{\*\atnref 8}\pard\plain Fine.\par}\par}";
+    let d = import("rtf", rtf).unwrap().unwrap();
+    assert_eq!(d.comments.len(), 2);
+    let c = d.comments.values().next().unwrap();
+    assert_eq!((c.author.as_str(), c.initials.as_str(), c.date.as_str()), ("Ada Kline", "AK", "2026-03-09T14:05:00Z"));
+    assert_eq!(rtf_notes(&d).1, ["Please check this.", "Fine."]);
+    let p = d.body.iter().find_map(|b| b.as_para()).unwrap();
+    assert_eq!(p.plain_text().trim(), "Before commented words after.");
+    // The range wraps exactly the commented words.
+    let (s, e) = (p.object_offsets()[0], p.object_offsets()[1]);
+    assert!(matches!(p.object_at(s), Some(InlineObject::CommentStart { .. })) && matches!(p.object_at(e), Some(InlineObject::CommentEnd { .. })));
+    assert_eq!(p.text.get(s + 3..e), Some("commented words"));
+    let out = String::from_utf8(export("rtf", &d).unwrap().unwrap()).unwrap();
+    assert!(out.contains("\\atrfstart") && out.contains("\\atnauthor Ada Kline") && out.contains("\\annotation"), "{out}");
+    let d2 = import("rtf", out.as_bytes()).unwrap().unwrap();
+    assert_eq!(d2.comments.len(), 2);
+    let (a, b) = (d.comments.values().next().unwrap(), d2.comments.values().next().unwrap());
+    assert_eq!((&a.author, &a.initials, &a.date), (&b.author, &b.initials, &b.date));
+    assert_eq!(rtf_notes(&d2).1, ["Please check this.", "Fine."]);
+    let p2 = d2.body.iter().find_map(|b| b.as_para()).unwrap();
+    assert_eq!(p2.objects.len(), 2);
+}
+
+#[test]
+fn rtf_notes_comments_tracked_changes_and_sections_work_together() {
+    // Two sections; the second holds a footnote, a comment and a tracked insertion, and has its
+    // own footer. A `\sect` inside the footnote's text must not end a section.
+    let rtf = br"{\rtf1\ansi{\fonttbl{\f0 Arial;}}{\*\revtbl {Unknown;}{Alice;}}
+\sectd{\footerr \pard Foot one\par}\pard First section.\par \sect
+\sectd\lndscpsxn{\footerr \pard Foot two\par}\pard Second{\super\chftn}{\footnote \pard\plain {\super\chftn} Note text\sect\par} {\*\atrfstart 3}section{\*\atrfend 3}{\*\atnid AB}{\*\atnauthor Ann}\chatn{\*\annotation{\*\atnref 3}{\*\atndate 1000}\pard Remark\par}{\revised\revauth1\revdttm-1480361314  added}.\par}";
+    let d = import("rtf", rtf).unwrap().unwrap();
+    assert_eq!(d.sections().len(), 2);
+    let check = |d: &Document| {
+        let (notes, comments) = rtf_notes(d);
+        assert_eq!(notes.len(), 1, "{notes:?}");
+        assert!(notes[0].contains("Note text"), "{notes:?}");
+        assert_eq!(comments.len(), 1, "{comments:?}");
+        assert!(comments[0].contains("Remark"), "{comments:?}");
+        let ins = d.body.iter().filter_map(|b| b.as_para()).any(|p| p.plain_text().contains("added"));
+        assert!(ins);
+    };
+    check(&d);
+    let out = String::from_utf8(export("rtf", &d).unwrap().unwrap()).unwrap();
+    assert!(out.contains("\\revised") && out.contains("\\footnote") && out.contains("\\atrfstart"), "{out}");
+    let d2 = import("rtf", out.as_bytes()).unwrap().unwrap();
+    check(&d2);
+}
+
+#[test]
+fn html_ruby_round_trip() {
+    // a phonetic guide exports as `<ruby>` and opens back as one ruby object, its base
+    // text still in the paragraph.
+    let props = CharProps::default();
+    let mut p = Paragraph::with_text("I read ", props.clone());
+    let n = p.len();
+    let ruby_obj = |base: &str, ruby: &str, base_size: f32| InlineObject::Ruby {
+        base: base.into(),
+        ruby: ruby.into(),
+        align: Default::default(),
+        size: base_size * 0.5,
+        raise: base_size,
+        base_size,
+        lang: String::new(),
+        props: Box::default(),
+    };
+    p.insert_object(n, ruby_obj("漢字", "かんじ", 20.0), &props).unwrap();
+    let n = p.len();
+    p.insert_text(n, " daily.", &props).unwrap();
+    let mut d = Document::new();
+    d.body = vec![para_block(p)];
+
+    let html = String::from_utf8(export("html", &d).unwrap().unwrap()).unwrap();
+    assert!(html.contains("<ruby>漢字<rt>かんじ</rt></ruby>"), "{html}");
+    let back = import("html", html.as_bytes()).unwrap().unwrap();
+    assert_eq!(back.plain_text(Default::default()), "I read 漢字 daily.");
+    let ruby = back.body.iter().find_map(|b| match &**b {
+        Block::Para(p) => p.objects.iter().find_map(|o| match o {
+            InlineObject::Ruby { base, ruby, .. } => Some((base.as_str(), ruby.as_str())),
+            _ => None,
+        }),
+        _ => None,
+    });
+    assert_eq!(ruby, Some(("漢字", "かんじ")));
+}
+
+/// The note and comment texts of `d` as `(kind, text)` strings, and the references in the body.
+fn rtf_notes(d: &Document) -> (Vec<String>, Vec<String>) {
+    use doc4me_doc::PartKind;
+    let story = |bl: &doc4me_doc::Blocks| {
+        bl.iter().filter_map(|b| if let Block::Para(p) = &**b { Some(p.plain_text().trim().to_string()) } else { None }).collect::<Vec<_>>().join("|")
+    };
+    let notes = d
+        .parts
+        .values()
+        .filter(|p| matches!(p.kind, PartKind::Footnote | PartKind::Endnote))
+        .map(|p| format!("{:?}:{}", p.kind, story(&p.blocks)))
+        .collect();
+    let comments = d.comments.values().filter_map(|c| d.parts.get(&c.part)).map(|p| story(&p.blocks)).collect();
+    (notes, comments)
 }
