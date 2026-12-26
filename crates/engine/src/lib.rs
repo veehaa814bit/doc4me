@@ -20,6 +20,7 @@ pub mod keymap;
 mod locale;
 pub mod math_gallery;
 pub mod model3d;
+pub mod normal_template;
 pub mod print;
 pub mod recovery;
 pub mod ribbon;
@@ -80,6 +81,16 @@ pub struct CommandSpec {
     /// `None` = enabled; `Some(reason)` = disabled.
     pub enabled: fn(&Session) -> Option<&'static str>,
     pub run: fn(&mut Session, &Value) -> CmdResult,
+    /// For a command that changes an object: the objects it can change.
+    pub objects: Option<ObjectTargets>,
+}
+
+/// The objects a command changes ([`CommandSpec::each`], [`CommandSpec::object`]).
+#[derive(Clone, Copy)]
+pub struct ObjectTargets {
+    pub takes: fn(&doc4me_doc::para::InlineObject) -> bool,
+    /// Every selected object, rather than the first.
+    pub each: bool,
 }
 
 fn always(_: &Session) -> Option<&'static str> {
@@ -88,7 +99,7 @@ fn always(_: &Session) -> Option<&'static str> {
 
 impl CommandSpec {
     pub const fn new(id: &'static str, label: &'static str, location: &'static str, run: fn(&mut Session, &Value) -> CmdResult) -> Self {
-        CommandSpec { id, label, location, shortcut: "", params: "{}", mutates: true, enabled: always, run }
+        CommandSpec { id, label, location, shortcut: "", params: "{}", mutates: true, enabled: always, run, objects: None }
     }
     pub const fn key(mut self, s: &'static str) -> Self {
         self.shortcut = s;
@@ -101,6 +112,17 @@ impl CommandSpec {
     /// Doesn't change the document (navigation, view, export).
     pub const fn pure(mut self) -> Self {
         self.mutates = false;
+        self
+    }
+    /// Changes every selected object `takes` takes, one undo step in all, or the text box whose text
+    /// the caret is in when no object is selected. `run` changes the selected one.
+    pub const fn each(mut self, takes: fn(&doc4me_doc::para::InlineObject) -> bool) -> Self {
+        self.objects = Some(ObjectTargets { takes, each: true });
+        self
+    }
+    /// [`Self::each`] for a command that changes one object only.
+    pub const fn object(mut self, takes: fn(&doc4me_doc::para::InlineObject) -> bool) -> Self {
+        self.objects = Some(ObjectTargets { takes, each: false });
         self
     }
     pub const fn when(mut self, f: fn(&Session) -> Option<&'static str>) -> Self {

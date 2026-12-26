@@ -71,6 +71,11 @@ pub fn start() {
                     };
                     let mut app = WordApp::new(session, services(inbox.clone(), cc.egui_ctx.clone(), dirty, saves.clone()));
                     let cloud_settings = restore_cloud_settings(&mut app);
+                    app.session.normal_store = Some(std::sync::Arc::new(NormalStore));
+                    if !query().contains("sample") {
+                        let doc = app.session.normal_document();
+                        app.replace_startup_document(doc);
+                    }
                     app.autosave = false;
                     Ok(Box::new(WebShell { app, inbox, cloud_settings }))
                 }),
@@ -83,6 +88,37 @@ pub fn start() {
             }
         }
     });
+}
+
+/// The Normal template under a `localStorage` key of its own, as base64.
+struct NormalStore;
+
+const NORMAL_KEY: &str = "doc4me.normal";
+
+fn local_storage() -> Option<web_sys::Storage> {
+    web_sys::window().and_then(|w| w.local_storage().ok().flatten())
+}
+
+impl doc4me_engine::normal_template::NormalStore for NormalStore {
+    fn load(&self) -> Result<Option<Vec<u8>>, String> {
+        let Some(store) = local_storage() else { return Ok(None) };
+        let Some(text) = store.get_item(NORMAL_KEY).map_err(|e| format!("{e:?}"))? else { return Ok(None) };
+        if text.len() / 4 * 3 > doc4me_engine::normal_template::MAX_TEMPLATE_BYTES {
+            return Err("the stored Normal template is too large".into());
+        }
+        // Not base64: damaged, which the next Set As Default replaces.
+        Ok(Some(doc4me_engine::cmd::insert::base64_decode(&text).unwrap_or_else(|| text.into_bytes())))
+    }
+
+    fn save(&self, bytes: &[u8]) -> Result<(), String> {
+        let store = local_storage().ok_or("browser storage is unavailable")?;
+        store.set_item(NORMAL_KEY, &doc4me_engine::cmd::insert::base64_encode(bytes)).map_err(|e| format!("browser storage refused it: {e:?}"))
+    }
+
+    fn reset(&self) -> Result<(), String> {
+        let store = local_storage().ok_or("browser storage is unavailable")?;
+        store.remove_item(NORMAL_KEY).map_err(|e| format!("{e:?}"))
+    }
 }
 
 fn query() -> String {

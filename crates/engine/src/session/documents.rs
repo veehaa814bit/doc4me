@@ -70,6 +70,8 @@ pub struct DocState {
     typing_open: bool,
     typing: Option<TypedWord>,
     joinable: bool,
+    join_next: bool,
+    member: Option<crate::cmd::canvas::CanvasMember>,
     rev: u64,
     document_id: u64,
     untitled: u32,
@@ -77,6 +79,7 @@ pub struct DocState {
     cache: LayoutCache,
     layout: LaidOut,
     originals: std::collections::HashMap<String, String>,
+    picture_looks: std::collections::HashMap<String, crate::cmd::objects::PictureLook>,
     versions: Vec<(String, String, Document)>,
     bib_style: String,
     merge: crate::cmd::mailings::MergeState,
@@ -132,6 +135,8 @@ impl DocState {
             typing_open: false,
             typing: None,
             joinable: false,
+            join_next: false,
+            member: None,
             rev,
             document_id,
             untitled,
@@ -139,6 +144,7 @@ impl DocState {
             cache: LayoutCache::new(),
             layout: None,
             originals: Default::default(),
+            picture_looks: Default::default(),
             versions: Vec::new(),
             bib_style,
             merge: Default::default(),
@@ -222,13 +228,7 @@ impl ViewState {
     /// Take from `shown` what belongs to the window or the app rather than to a document: the
     /// window's size and full screen, and the display settings kept between runs.
     fn stay_in_window(&mut self, shown: &ViewState) {
-        self.proofing = shown.proofing;
-        self.dark_mode = shown.dark_mode;
-        self.text_boundaries = shown.text_boundaries;
-        self.numeral = shown.numeral;
-        self.form_shading = shown.form_shading;
-        self.read_page_color = shown.read_page_color;
-        self.draw = shown.draw.clone();
+        self.follow_app(shown);
         self.full_screen = shown.full_screen;
         self.full_screen_view = shown.full_screen_view;
         self.web_width = shown.web_width;
@@ -236,13 +236,35 @@ impl ViewState {
         self.read_height = shown.read_height;
         self.styles_pane_dock.clone_from(&shown.styles_pane_dock);
     }
+
+    /// Take from `shown` the display settings every document is shown with.
+    fn follow_app(&mut self, shown: &ViewState) {
+        self.proofing = shown.proofing;
+        self.dark_mode = shown.dark_mode;
+        self.text_boundaries = shown.text_boundaries;
+        self.numeral = shown.numeral;
+        self.form_shading = shown.form_shading;
+        self.read_page_color = shown.read_page_color;
+        self.draw = shown.draw.clone();
+    }
 }
 
 impl Session {
     /// Swap the active document's state with `d`'s: `d` then holds the document that was active.
+    /// Its typing, joined steps and picked canvas member end there, as the user went elsewhere.
     fn swap_doc(&mut self, d: &mut DocState) {
         crate::cmd::md_source::apply(self);
         d.view.stay_in_window(&self.view);
+        self.typing_open = false;
+        self.member = None;
+        self.join_next = false;
+        self.exchange(d);
+        self.member = None;
+        self.join_next = false;
+    }
+
+    /// Swap every per-document field with `d`'s and change nothing else.
+    fn exchange(&mut self, d: &mut DocState) {
         // Every field is listed, so a new one doesn't build until someone decides whether each
         // open document has its own (then it goes in `DocState` and is swapped) or the session
         // shares it.
@@ -270,22 +292,17 @@ impl Session {
             own: doc, sel, view, view_only, pending, pending_at, path, disk_stamp, file_name, dirty,
                 autoformat_review, pending_move, move_text, shape_nav, find, goal_x, page_hint,
                 new_header_parts, hf_return, md_source, md_file, history, undo_evicted, autocap, redo,
-                typing_open, typing, joinable, rev, document_id, untitled, made_rev, cache, layout,
-                originals, versions, bib_style, merge, math, password, also_selected, column,
+                typing_open, typing, joinable, join_next, member, rev, document_id, untitled, made_rev, cache, layout,
+                originals, picture_looks, versions, bib_style, merge, math, password, also_selected, column,
                 table_selection, widened, column_mode, extend_mode, link_back, link_forward, edit_marks,
                 go_back_step;
-            // `review_target` and `clipboard_doc` name the document they belong to; `member` and
-            // `join_next` end with a switch (below).
+            // `review_target` and `clipboard_doc` name the document they belong to.
             shared: last_highlight, clipboard, clipboard_doc, clipboard_text, clipboard_token, clip_history,
                 review_target, registry, author, initials, painter, copied_format, status, math_left, in_step,
-                join_next, only_read, last_command, recording, macros, building_blocks, autosave, ui_requests,
-                read_aloud, prefs, system_region, keymap, ribbon, editing_lang, math_latex, math_normal_text,
-                member, others, order, untitled_count, stand_in,
+                only_read, protect_exceptions, last_command, recording, macros, building_blocks, autosave, ui_requests,
+                read_aloud, prefs, normal_store, template_read, pending_template, run_depth, system_region, keymap, ribbon, editing_lang, math_latex, math_normal_text,
+                others, order, untitled_count, stand_in,
         }
-        // Typing goes on as an undo step of its own when the document comes back.
-        d.typing_open = false;
-        self.member = None;
-        self.join_next = false;
     }
 
     /// Make document `id` active without anything else a switch by the user does.
@@ -363,6 +380,22 @@ impl Session {
         self.switch_to(id)
     }
 
+    /// Make document `id` active for the moment it takes to draw it, for a host that shows
+    /// several documents at once and draws each in turn. Unlike a switch, both documents go on as
+    /// they were: typing still joins its undo step, a picked canvas member stays picked, and each
+    /// keeps the size of the window it is shown in.
+    pub fn visit_document(&mut self, id: u64) -> Result<(), CmdError> {
+        if id == self.document_id {
+            return Ok(());
+        }
+        let at = self.others.iter().position(|d| d.document_id == id).ok_or_else(|| unknown(id))?;
+        let mut d = self.others.swap_remove(at);
+        d.view.follow_app(&self.view);
+        self.exchange(&mut d);
+        self.others.push(d);
+        Ok(())
+    }
+
     /// Open `doc` as another document and make it active; the one that was active stays open.
     /// The new document starts as a replaced one does ([`Session::set_document`]): caret at the
     /// start, no undo history, not dirty, no path, an untitled name (`Document2`), and the view
@@ -405,11 +438,14 @@ impl Session {
         id
     }
 
-    /// The active document is replaced: its recovery copy goes with it, and its successor keeps
-    /// one of its own.
+    /// The active document is replaced: its successor keeps a recovery copy of its own. Its copy
+    /// goes with it, unless it held unsaved work: that one stays, to be offered at the next start.
     #[cfg(not(target_arch = "wasm32"))]
     pub(super) fn forget_recovery_copy(&mut self) {
         let slot = std::mem::take(&mut self.recovery_slot);
+        if self.dirty {
+            return;
+        }
         if let (Some(r), Some(id)) = (&mut self.recovery, slot.id) {
             r.close(id);
         }

@@ -33,6 +33,9 @@ struct Store {
     entries: BTreeMap<String, Entry>,
     // Advisory locks prevent another running instance from restoring/discarding a live copy.
     locks: BTreeMap<String, File>,
+    /// The last save failed because of the snapshot itself (its size, the folder or disk budget, a
+    /// value the format can't keep): writing the same document again would fail the same way.
+    hopeless: bool,
 }
 fn private_dir(path: &Path) -> io::Result<()> {
     let mut b = fs::DirBuilder::new();
@@ -99,7 +102,7 @@ fn read_snapshot(path: &Path) -> Result<Snapshot, String> {
 impl Store {
     fn new(root: PathBuf) -> Result<Self, String> {
         private_dir(&root).map_err(|e| e.to_string())?;
-        Ok(Self { root, entries: BTreeMap::new(), locks: BTreeMap::new() })
+        Ok(Self { root, entries: BTreeMap::new(), locks: BTreeMap::new(), hopeless: false })
     }
     fn directories(&self) -> Result<Vec<PathBuf>, String> {
         let mut dirs = Vec::new();
@@ -255,6 +258,7 @@ impl Store {
 
     fn save(&mut self, s: Snapshot) -> Result<(), String> {
         let id = s.info.id.clone();
+        self.hopeless = false;
         let result = self.write_snapshot(s);
         // Include failures before temp-file creation (quota checks, locking, etc.).
         // A record containing any committed generation is never removed here.
@@ -270,6 +274,7 @@ impl Store {
         let dir = self.root.join(&s.info.id);
         if !dir.exists() {
             if self.directories()?.len() >= MAX_RECORDS {
+                self.hopeless = true;
                 return Err("recovery folder is full; discard an older copy".into());
             }
             private_dir(&dir).map_err(|e| e.to_string())?;
@@ -284,17 +289,22 @@ impl Store {
         let limit = MAX_BYTES.min(DISK_BUDGET.saturating_sub(self.disk_used()?));
         let tmp = dir.join(format!("pending-{}.tmp", new_id()?));
         let final_path = dir.join(format!("snapshot-{:020}.json", s.generation));
+        let mut hopeless = false;
         let result = (|| {
             let file = private_file(&tmp, true).map_err(|e| e.to_string())?;
-            let mut writer = Limited { inner: BufWriter::new(file), remaining: limit };
-            serde_json::to_writer(&mut writer, &s).map_err(|e| e.to_string())?;
-            writer.flush().map_err(|e| e.to_string())?;
+            let mut writer = Limited { inner: BufWriter::new(file), remaining: limit, exceeded: false };
+            let written = serde_json::to_writer(&mut writer, &s).map_err(|e| e.to_string()).and_then(|()| writer.flush().map_err(|e| e.to_string()));
+            hopeless = writer.exceeded;
+            written?;
             writer.inner.get_ref().sync_all().map_err(|e| e.to_string())?;
             drop(writer);
+            // Written and synchronized: a copy that doesn't read back the same never will.
+            hopeless = true;
             let check = read_snapshot(&tmp)?;
             if check.document != s.document {
                 return Err("recovery format did not preserve the full document".into());
             }
+            hopeless = false;
             // A new generation is never written over the last valid file.
             fs::rename(&tmp, &final_path).map_err(|e| e.to_string())?;
             sync_dir(&dir).map_err(|e| e.to_string())?;
@@ -308,6 +318,7 @@ impl Store {
         })();
         if result.is_err() {
             let _ = fs::remove_file(&tmp);
+            self.hopeless = hopeless;
         }
         result
     }
@@ -360,10 +371,12 @@ impl Store {
 struct Limited<W> {
     inner: W,
     remaining: u64,
+    exceeded: bool,
 }
 impl<W: Write> Write for Limited<W> {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         if bytes.len() as u64 > self.remaining {
+            self.exceeded = true;
             return Err(io::Error::other("recovery snapshot or folder size limit exceeded"));
         }
         let n = self.inner.write(bytes)?;
@@ -392,6 +405,8 @@ struct Event {
     /// Older copies that `Reclaim` would look at.
     older: usize,
     outcome: Result<Outcome, String>,
+    /// See [`Store::hopeless`].
+    hopeless: bool,
 }
 /// Who asked for a restore, and whether the copy replaces that document (an untouched blank
 /// one) or opens as another document.
@@ -426,11 +441,11 @@ impl Slot {
                 self.id = None;
                 self.retry = None;
             }
-            Applied::Failed { discard, .. } => {
+            Applied::Failed { discard, hopeless, .. } => {
                 self.due = Instant::now() + INTERVAL;
                 if *discard {
                     self.retry = Some(self.due);
-                } else {
+                } else if !hopeless {
                     self.revision = None;
                 }
             }
@@ -449,6 +464,8 @@ pub(crate) enum Applied {
     Failed {
         document: u64,
         discard: bool,
+        /// Not worth another try until the document changes.
+        hopeless: bool,
     },
 }
 /// What [`Recovery::tick`] reads from an open document, and the document's [`Slot`].
@@ -491,13 +508,13 @@ impl Recovery {
                 let mut store = match Store::new(root) {
                     Ok(s) => s,
                     Err(e) => {
-                        let _ = events.send(Event { documents: Vec::new(), older: 0, outcome: Err(e) });
+                        let _ = events.send(Event { documents: Vec::new(), older: 0, outcome: Err(e), hopeless: false });
                         wake();
                         return;
                     }
                 };
                 let initial = store.scan().map(|_| Outcome::Done);
-                if events.send(Event { documents: store.inventory(), older: store.older(), outcome: initial }).is_err() {
+                if events.send(Event { documents: store.inventory(), older: store.older(), outcome: initial, hopeless: false }).is_err() {
                     return;
                 }
                 wake();
@@ -509,7 +526,8 @@ impl Recovery {
                         Job::Load(id, expected) => store.load(&id).map(|s| Outcome::Loaded(Box::new(s), expected)),
                         Job::Discard(id) => store.discard(&id).map(|_| Outcome::Discarded(id)),
                     };
-                    if events.send(Event { documents: store.inventory(), older: store.older(), outcome: result }).is_err() {
+                    let hopeless = result.is_err() && std::mem::take(&mut store.hopeless);
+                    if events.send(Event { documents: store.inventory(), older: store.older(), outcome: result, hopeless }).is_err() {
                         break;
                     }
                     wake();
@@ -562,6 +580,7 @@ impl Recovery {
                 self.ready = true;
                 self.documents = e.documents;
                 self.older = e.older;
+                let hopeless = e.hopeless;
                 let (document, discarding) = (self.document.take(), self.discarding.take());
                 Some(match e.outcome {
                     Ok(Outcome::Done) => Applied::Nothing,
@@ -581,7 +600,7 @@ impl Recovery {
                             // the user to restore or discard.
                             self.closed.retain(|(c, _)| c != id);
                         }
-                        document.map_or(Applied::Nothing, |document| Applied::Failed { document, discard: discarding.is_some() })
+                        document.map_or(Applied::Nothing, |document| Applied::Failed { document, discard: discarding.is_some(), hopeless })
                     }
                 })
             }
@@ -767,6 +786,39 @@ mod tests {
         settle(s);
     }
 
+    /// A copy that fails because of the document itself isn't written again every interval, only
+    /// once the document changes.
+    #[test]
+    fn a_document_no_copy_can_keep_is_not_copied_again_until_it_changes() {
+        let t = Temp::new();
+        let mut s = session(&t.0);
+        s.run("document.setText", &json!({"text": "Synthetic draft"})).unwrap();
+        s.doc.last_section.page_w = f32::NAN;
+        save_now(&mut s);
+        assert!(s.recovery_error().is_some());
+        assert!(s.recovery_wait().is_none());
+        s.recovery_slot.due = Instant::now();
+        s.recovery_tick();
+        assert!(!s.recovery_busy(), "the unchanged document was copied again");
+        s.doc.last_section.page_w = 612.0;
+        s.run("text.insert", &json!({"text": "!"})).unwrap();
+        save_now(&mut s);
+        assert!(s.recovery_error().is_none());
+        assert_eq!(copies(&s).len(), 1);
+    }
+
+    /// Unsaved work replaced by another document keeps its copy, offered at the next start.
+    #[test]
+    fn replacing_an_unsaved_document_keeps_its_copy() {
+        let t = Temp::new();
+        let mut s = session(&t.0);
+        s.run("document.setText", &json!({"text": "Unsaved work"})).unwrap();
+        save_now(&mut s);
+        s.set_document(Document::new());
+        s.finish_recovery();
+        assert_eq!(s.recovery_documents().len(), 1);
+    }
+
     #[test]
     fn reclaim_removes_only_valid_older_generations_from_unowned_records() {
         let temp = Temp::new();
@@ -859,7 +911,7 @@ mod tests {
 
     #[test]
     fn size_limit_and_lossy_values_fail_without_committing() {
-        let mut out = Limited { inner: Vec::new(), remaining: 3 };
+        let mut out = Limited { inner: Vec::new(), remaining: 3, exceeded: false };
         assert!(out.write_all(b"four").is_err());
         assert!(out.inner.is_empty());
         let t = Temp::new();

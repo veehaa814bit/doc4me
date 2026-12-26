@@ -176,6 +176,10 @@ pub fn object_lock_refuses(s: &Session, id: &str) -> bool {
 }
 
 pub fn specs() -> Vec<CommandSpec> {
+    object_specs().into_iter().map(with_targets).collect()
+}
+
+fn object_specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("picture.size", "Size", "Picture Format › Size", size).params(r#"{"width"?: pt, "height"?: pt, "lockAspect"?: bool, "scale"?: percent, "original"?: bool} (scale: of the current size, or with original of the picture's original size, its pixels at 96 ppi less what is cropped; original alone restores that size)"#).when(has_sizable),
         CommandSpec::new("shape.size", "Size", "Shape Format › Size", size)
@@ -287,46 +291,14 @@ pub fn specs() -> Vec<CommandSpec> {
         .params(r#"{"color": "RRGGBB"}"#)
         .when(has_picture),
         CommandSpec::new("picture.effects", "Artistic Effects", "Picture Format › Adjust", |s, v| {
+            // One effect at a time, as in Word: a second one replaces the first.
             let e = p::str(v, "effect").unwrap_or("blur").to_string();
-            // None: the bitmap the adjustments started from, keeping the crop.
-            if e == "none" {
-                let (_, o) = selected(s).ok_or_else(|| CmdError::Disabled("no picture".into()))?;
-                let InlineObject::Image { media, .. } = o else { return Err(CmdError::Disabled("not a picture".into())) };
-                let orig = s.originals.get(&media).cloned().unwrap_or(media);
-                return with_obj(s, |o| {
-                    if let InlineObject::Image { media, .. } = o {
-                        *media = orig.clone();
-                    }
-                });
-            }
-            if !["blur", "sharpen", "invert", "posterize", "pixelate"].contains(&e.as_str()) {
+            if !["blur", "sharpen", "invert", "posterize", "pixelate", "none"].contains(&e.as_str()) {
                 return Err(CmdError::Params(format!("unknown effect `{e}` (blur|sharpen|invert|posterize|pixelate|none)")));
             }
-            adjust(s, move |img| match e.as_str() {
-                "blur" => img.blur(3.0),
-                "sharpen" => img.unsharpen(2.0, 2),
-                "invert" => {
-                    let mut i = img;
-                    i.invert();
-                    i
-                }
-                "posterize" => {
-                    let mut rgba = img.to_rgba8();
-                    for px in rgba.pixels_mut() {
-                        for c in px.0.iter_mut().take(3) {
-                            *c = (*c / 64) * 85;
-                        }
-                    }
-                    image::DynamicImage::ImageRgba8(rgba)
-                }
-                "pixelate" => {
-                    let (w, h) = (img.width().max(1), img.height().max(1));
-                    img.resize_exact((w / 12).max(1), (h / 12).max(1), image::imageops::FilterType::Nearest).resize_exact(w, h, image::imageops::FilterType::Nearest)
-                }
-                _ => img,
-            })
+            relook(s, move |l| l.effect = (e != "none").then_some(e))
         })
-        .params(r#"{"effect": "blur|sharpen|invert|posterize|pixelate|none"} (none gives back the picture as it was before its adjustments)"#)
+        .params(r#"{"effect": "blur|sharpen|invert|posterize|pixelate|none"} (replaces the picture's effect; none takes it off)"#)
         .when(has_picture),
         CommandSpec::new("picture.transparency", "Transparency", "Picture Format › Adjust", |s, v| {
             let t = p::f32(v, "percent").unwrap_or(50.0).clamp(0.0, 100.0);
@@ -389,16 +361,21 @@ pub fn specs() -> Vec<CommandSpec> {
         .when(has_picture),
         CommandSpec::new("picture.style", "Picture Styles", "Picture Format › Picture Styles", |s, v| {
             let style = p::str(v, "style").unwrap_or("simpleFrame").to_string();
-            adjust_try(s, move |img| picture_style(img, &style))
+            // A style replaces the picture's style and border, as Word's gallery does.
+            relook(s, move |l| {
+                l.style = Some(style);
+                l.border = None;
+            })
         })
-        .params(r#"{"style": "simpleFrame|thickFrame|rounded|softEdge|shadow"}"#)
+        .params(r#"{"style": "simpleFrame|thickFrame|rounded|softEdge|shadow"} (replaces the picture's style and border)"#)
         .when(has_picture),
         CommandSpec::new("picture.border", "Picture Border", "Picture Format › Picture Styles", |s, v| {
             let c = p::str(v, "color").and_then(Rgb::parse).unwrap_or(Rgb::BLACK);
             let w = p::u64(v, "width").unwrap_or(4).clamp(1, 200) as u32;
-            adjust_try(s, move |img| frame(img, w, [c.0, c.1, c.2, 255]))
+            // Replaces the picture's border, keeping its style.
+            relook(s, move |l| l.border = Some((c, w)))
         })
-        .params(r#"{"color"?: "RRGGBB", "width"?: px}"#)
+        .params(r#"{"color"?: "RRGGBB", "width"?: px} (replaces the picture's border)"#)
         .when(has_picture),
         CommandSpec::new("arrange.rotate", "Rotate", "Layout › Arrange", |s, v| {
             // Turns and flips are the object's angle and mirroring (DrawingML `a:xfrm`): the
@@ -763,7 +740,8 @@ fn link_text_box(s: &mut Session, v: &Value) -> CmdResult {
     if s.doc.text_box_chains().iter().any(|c| c.iter().skip(1).any(|id| *id == to)) {
         return Err(CmdError::Failed("another text box already links to that one".into()));
     }
-    if !s.doc.plain_text(StoryRef::Part(to)).trim().is_empty() {
+    // Linking hides the destination's own blocks while it shows overflow from the chain.
+    if !s.doc.story_is_empty(StoryRef::Part(to)) {
         return Err(CmdError::Failed("the text box to link to must be empty".into()));
     }
     if let Some(p) = s.doc.parts.get_mut(&from) {
@@ -937,8 +915,9 @@ fn bounds(s: &mut Session, v: &Value) -> CmdResult {
     };
     let (w0, h0) = shown_size(s, &pos, &obj);
     let min = min_size(&obj);
-    let w = p::f32(v, "width").unwrap_or(w0).clamp(min, MAX_OFFSET);
-    let h = p::f32(v, "height").unwrap_or(h0).clamp(min, MAX_OFFSET);
+    // A side not given stays as it is: a move must not give a level line (0 high) a height.
+    let w = p::f32(v, "width").map_or(w0, |w| w.clamp(min, MAX_OFFSET));
+    let h = p::f32(v, "height").map_or(h0, |h| h.clamp(min, MAX_OFFSET));
     if (w, h) != (w0, h0) {
         with_obj(s, |o| resize_shown(o, (w0, h0), (w, h)))?;
     }
@@ -1757,7 +1736,12 @@ fn adjust(s: &mut Session, f: impl Fn(image::DynamicImage) -> image::DynamicImag
 fn adjust_try(s: &mut Session, f: impl Fn(image::DynamicImage) -> Result<image::DynamicImage, CmdError>) -> CmdResult {
     let (_, o) = selected(s).ok_or_else(|| CmdError::Disabled("no picture".into()))?;
     let InlineObject::Image { media, .. } = o else { return Err(CmdError::Disabled("not a picture".into())) };
-    let bytes = s.doc.media.get(&media).cloned().ok_or_else(|| CmdError::Failed("picture data missing".into()))?;
+    adjust_from(s, &media, f)
+}
+
+/// Give the selected picture the bitmap `f` makes of picture `media`.
+fn adjust_from(s: &mut Session, media: &str, f: impl Fn(image::DynamicImage) -> Result<image::DynamicImage, CmdError>) -> CmdResult {
+    let bytes = s.doc.media.get(media).cloned().ok_or_else(|| CmdError::Failed("picture data missing".into()))?;
     let img = doc4me_geom::picture::decode(&bytes, doc4me_geom::MAX_DECODED_BYTES)
         .map_err(|e| CmdError::Failed(format!("can't decode the picture: {e}")))?;
     if (img.width() as u64) * (img.height() as u64) > 80_000_000 {
@@ -1767,13 +1751,106 @@ fn adjust_try(s: &mut Session, f: impl Fn(image::DynamicImage) -> Result<image::
     let mut png = Vec::new();
     out.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).map_err(|e| CmdError::Failed(e.to_string()))?;
     let key = s.doc.add_media(png, "png");
-    let orig = s.originals.get(&media).cloned().unwrap_or(media.clone());
+    let orig = s.originals.get(media).cloned().unwrap_or_else(|| media.to_string());
     s.originals.entry(key.clone()).or_insert(orig);
     with_obj(s, |o| {
         if let InlineObject::Image { media, .. } = o {
             *media = key.clone();
         }
     })
+}
+
+/// What Artistic Effects, Picture Styles and Picture Border drew on a picture's bitmap: the
+/// bitmap they started from and the effect, style and border on it, so the next one draws again
+/// from that bitmap instead of over the last result. Picking a second style replaces the first,
+/// as in Word, instead of framing the frame. Kept in [`Session::picture_looks`] under the
+/// media key of the drawn bitmap.
+#[derive(Clone, Debug, Default)]
+pub struct PictureLook {
+    /// The media key of the bitmap before any of them.
+    pub base: String,
+    pub effect: Option<String>,
+    pub style: Option<String>,
+    pub border: Option<(Rgb, u32)>,
+    /// The drawn bitmap: a media key that names other bytes later (undo then a new picture
+    /// reusing the key) is not this look's.
+    pub drawn: std::sync::Arc<Vec<u8>>,
+}
+
+/// Change the selected picture's effect, style or border and draw it again from the bitmap
+/// under them (effect, then style, then border).
+fn relook(s: &mut Session, change: impl FnOnce(&mut PictureLook)) -> CmdResult {
+    let (_, o) = selected(s).ok_or_else(|| CmdError::Disabled("no picture".into()))?;
+    let InlineObject::Image { media, .. } = o else { return Err(CmdError::Disabled("not a picture".into())) };
+    let cur = s.doc.media.get(&media).cloned();
+    let mut look = s
+        .picture_looks
+        .get(&media)
+        .filter(|l| cur.as_ref().is_some_and(|c| std::sync::Arc::ptr_eq(c, &l.drawn)) && s.doc.media.contains_key(&l.base))
+        .cloned()
+        .unwrap_or_else(|| PictureLook { base: media.clone(), ..Default::default() });
+    change(&mut look);
+    if look.effect.is_none() && look.style.is_none() && look.border.is_none() {
+        // Nothing left on it: the bitmap as it was.
+        let base = look.base.clone();
+        return with_obj(s, |o| {
+            if let InlineObject::Image { media, .. } = o {
+                *media = base.clone();
+            }
+        });
+    }
+    let l = look.clone();
+    let out = adjust_from(s, &look.base, move |img| {
+        let mut img = match &l.effect {
+            Some(e) => artistic_effect(img, e),
+            None => img,
+        };
+        let border = l.border.map(|(c, w)| ([c.0, c.1, c.2, 255], w));
+        if let Some(st) = &l.style {
+            img = picture_style(img, st, border.map(|(c, _)| c))?;
+        }
+        if let Some((c, w)) = border {
+            img = frame(img, w, c)?;
+        }
+        Ok(img)
+    })?;
+    if let Some((_, InlineObject::Image { media, .. })) = selected(s)
+        && let Some(drawn) = s.doc.media.get(&media).cloned()
+    {
+        s.picture_looks.insert(media, PictureLook { drawn, ..look });
+    }
+    Ok(out)
+}
+
+/// Artistic effect `e` drawn on `img`.
+fn artistic_effect(img: image::DynamicImage, e: &str) -> image::DynamicImage {
+    match e {
+        "blur" => img.blur(3.0),
+        "sharpen" => img.unsharpen(2.0, 2),
+        "invert" => {
+            let mut i = img;
+            i.invert();
+            i
+        }
+        "posterize" => {
+            let mut rgba = img.to_rgba8();
+            for px in rgba.pixels_mut() {
+                for c in px.0.iter_mut().take(3) {
+                    *c = (*c / 64) * 85;
+                }
+            }
+            image::DynamicImage::ImageRgba8(rgba)
+        }
+        "pixelate" => {
+            let (w, h) = (img.width().max(1), img.height().max(1));
+            img.resize_exact((w / 12).max(1), (h / 12).max(1), image::imageops::FilterType::Nearest).resize_exact(
+                w,
+                h,
+                image::imageops::FilterType::Nearest,
+            )
+        }
+        _ => img,
+    }
 }
 
 fn reset(s: &mut Session, _: &Value) -> CmdResult {
@@ -1935,11 +2012,26 @@ fn grown(w: u32, h: u32, pad: u32) -> Option<(u32, u32)> {
 fn frame(img: image::DynamicImage, border: u32, color: [u8; 4]) -> Result<image::DynamicImage, CmdError> {
     let (w, h) = grown(img.width(), img.height(), border).ok_or_else(too_large)?;
     let mut out = canvas(w, h, color)?;
-    image::imageops::overlay(&mut out, &img.to_rgba8(), border as i64, border as i64);
+    // Copied, not blended: the frame goes around the picture and never shows through it.
+    image::imageops::replace(&mut out, &img.to_rgba8(), border as i64, border as i64);
     Ok(image::DynamicImage::ImageRgba8(out))
 }
 
-fn picture_style(img: image::DynamicImage, style: &str) -> Result<image::DynamicImage, CmdError> {
+/// `p` covering `a` of its pixel (of 255) with `color` covering `b` more of it beside `p`, not
+/// under it: `color` fills what a style left clear and never shows through the picture.
+fn beside(p: image::Rgba<u8>, a: f32, color: [u8; 4], b: f32) -> image::Rgba<u8> {
+    if b <= 0.0 {
+        return p;
+    }
+    let mix = |i: usize| ((p.0[i] as f32 * a + color[i] as f32 * b) / (a + b)).round() as u8;
+    image::Rgba([mix(0), mix(1), mix(2), (a + b).round() as u8])
+}
+
+/// `img` in a picture style. `behind` is the colour of the border that goes around it next, if
+/// one does: it fills what the style cuts away (Rounded, Soft Edge) or adds around the picture
+/// (Shadow), as it did when the border was blended under the whole picture, so no gap opens
+/// between the two. The picture's own clear pixels stay as the style alone draws them.
+fn picture_style(img: image::DynamicImage, style: &str, behind: Option<[u8; 4]>) -> Result<image::DynamicImage, CmdError> {
     let m = (img.width().max(img.height()) / 40).max(4);
     Ok(match style {
         "thickFrame" => frame(frame(img, m * 2, [255, 255, 255, 255])?, m / 2, [40, 40, 40, 255])?,
@@ -1957,7 +2049,13 @@ fn picture_style(img: image::DynamicImage, style: &str) -> Result<image::Dynamic
                     let inside = if r > 0.0 && dx > 0.0 && dy > 0.0 { r - (dx * dx + dy * dy).sqrt() } else { edge };
                     let k = (inside / feather).clamp(0.0, 1.0);
                     let p = rgba.get_pixel_mut(x, y);
-                    p.0[3] = (p.0[3] as f32 * k) as u8;
+                    let own = p.0[3] as f32;
+                    let a = own * k;
+                    p.0[3] = a as u8;
+                    if let Some(c) = behind {
+                        // Only what the style removed of the picture's own alpha: clear stays clear.
+                        *p = beside(*p, a, c, own * (1.0 - k));
+                    }
                 }
             }
             image::DynamicImage::ImageRgba8(rgba)
@@ -1969,8 +2067,7 @@ fn picture_style(img: image::DynamicImage, style: &str) -> Result<image::Dynamic
             let mut out = canvas(pw, ph, [0, 0, 0, 0])?;
             // A rectangle of alpha 90 the picture's size, one and a half margins in, blurred. Its
             // blur is the product of its sides' blurs along each axis, so it is drawn from two
-            // profiles, not by blurring every pixel with a kernel that grows with the picture
-            // (WordCraft #3647).
+            // profiles, not by blurring every pixel with a kernel that grows with the picture.
             let (sigma, start) = (off as f32 / 2.0, off + off / 2);
             let (xs, ys) = (blurred_span(pw, start, w, sigma), blurred_span(ph, start, h, sigma));
             for (x, y, p) in out.enumerate_pixels_mut() {
@@ -1978,6 +2075,13 @@ fn picture_style(img: image::DynamicImage, style: &str) -> Result<image::Dynamic
                 p.0[3] = (90.0 * k).round() as u8;
             }
             image::imageops::overlay(&mut out, &img.to_rgba8(), 0, 0);
+            if let Some(c) = behind {
+                // The margin the shadow falls on, not the picture.
+                for (_, _, p) in out.enumerate_pixels_mut().filter(|(x, y, _)| *x >= w || *y >= h) {
+                    let a = p.0[3] as f32;
+                    *p = beside(*p, a, c, 255.0 - a);
+                }
+            }
             image::DynamicImage::ImageRgba8(out)
         }
         _ => frame(img, m, [255, 255, 255, 255])?,
@@ -2061,6 +2165,119 @@ pub fn picked_objects(s: &Session) -> Vec<Pos> {
         }
     }
     out
+}
+
+/// The objects `targets` takes among those selected (the selection's own and those added to it), or,
+/// with no object selected, the text box whose text the caret is in.
+fn target_objects(s: &Session, targets: crate::ObjectTargets) -> Vec<Pos> {
+    /// Most objects one command changes.
+    const MOST: usize = 10_000;
+    let mut out: Vec<Pos> = selected_all(s, MOST).into_iter().filter(|(_, o)| (targets.takes)(o)).map(|(p, _)| p).collect();
+    for pos in picked_objects(s) {
+        if !out.contains(&pos) && s.doc.para_at(&pos).and_then(|q| q.object_at(pos.off)).is_some_and(targets.takes) {
+            out.push(pos);
+        }
+    }
+    if out.is_empty()
+        && selected(s).is_none()
+        && let Some((pos, id)) = text_box_target(s)
+        && let Some(o) = s.doc.para_at(&pos).and_then(|q| q.object_at(pos.off))
+        && matches!(o, InlineObject::Shape { story: Some(story), .. } if *story == id)
+        && (targets.takes)(o)
+    {
+        out.push(pos);
+    }
+    out
+}
+
+/// Why a command that changes objects can't run, given `enabled`'s answer for the selected one.
+pub(crate) fn why_no_target(s: &Session, targets: crate::ObjectTargets, enabled: Option<&'static str>) -> Option<&'static str> {
+    if enabled.is_none() || super::canvas::selected_member(s).is_some() {
+        return enabled;
+    }
+    // The selected object's own reason stands; another one, or the caret's text box, can still do.
+    let first = selected(s).map(|(p, _)| p);
+    if !targets.each && first.is_some() {
+        return enabled;
+    }
+    if target_objects(s, targets).iter().all(|p| Some(p) == first.as_ref()) { enabled } else { None }
+}
+
+/// Run a command that changes the selected object on each object it is for, then put the
+/// selection back.
+pub(crate) fn run_on_objects(s: &mut Session, targets: crate::ObjectTargets, run: fn(&mut Session, &Value) -> CmdResult, v: &Value) -> CmdResult {
+    let mut at = if super::canvas::selected_member(s).is_some() { Vec::new() } else { target_objects(s, targets) };
+    if !targets.each {
+        at.truncate(1);
+    }
+    // One selected object, the usual case: the command as it is.
+    if at.is_empty() || (at.len() == 1 && selected(s).is_some_and(|(p, _)| Some(&p) == at.first())) {
+        return run(s, v);
+    }
+    let locked = |pos: &Pos| s.doc.para_at(pos).and_then(|p| p.object_at(pos.off)?.frame()).is_some_and(|(_, _, f)| f.locked);
+    if at.iter().any(locked) {
+        return Err(CmdError::Disabled("the object is locked".into()));
+    }
+    let (sel, also) = (s.sel.clone(), s.also_selected.clone());
+    let (originals, looks) = (s.originals.clone(), s.picture_looks.clone());
+    let mut out = Ok(Value::Null);
+    for pos in at {
+        s.sel = Selection { anchor: pos.clone(), focus: Pos { off: pos.off + doc4me_doc::para::OBJ.len_utf8(), ..pos } };
+        s.also_selected.clear();
+        out = run(s, v);
+        if out.is_err() {
+            (s.originals, s.picture_looks) = (originals, looks);
+            break;
+        }
+    }
+    (s.sel, s.also_selected) = (sel, also);
+    out
+}
+
+fn is_image(o: &InlineObject) -> bool {
+    matches!(o, InlineObject::Image { .. })
+}
+fn is_shape(o: &InlineObject) -> bool {
+    matches!(o, InlineObject::Shape { .. })
+}
+fn is_shape_or_canvas(o: &InlineObject) -> bool {
+    is_shape(o) || o.is_canvas()
+}
+fn is_text_shape(o: &InlineObject) -> bool {
+    matches!(o, InlineObject::Shape { story: Some(_), .. })
+}
+/// A drawing whose place and size on the page can change: not a chart or diagram.
+fn is_movable(o: &InlineObject) -> bool {
+    o.is_drawing() && !matches!(o, InlineObject::Graphic { .. })
+}
+fn is_sizable(o: &InlineObject) -> bool {
+    match o {
+        InlineObject::Graphic { graphic, .. } => graphic.chart.is_some() || graphic.smart_art.is_some(),
+        _ => o.is_drawing(),
+    }
+}
+
+/// The commands that change every selected object, and those that change one.
+fn with_targets(spec: CommandSpec) -> CommandSpec {
+    match spec.id {
+        "picture.size" => spec.each(is_sizable),
+        "arrange.rotate" | "arrange.rotation" | "arrange.wrap" | "arrange.wrapText" | "arrange.align" | "arrange.position" => spec.each(is_movable),
+        "shape.size" | "shape.rotation" | "shape.fill" | "shape.outline" => spec.each(is_shape_or_canvas),
+        "shape.effects" | "shape.change" => spec.each(is_shape),
+        "shape.textDirection" | "shape.alignText" => spec.each(is_text_shape),
+        "picture.corrections"
+        | "picture.color"
+        | "picture.iconColor"
+        | "picture.effects"
+        | "picture.transparency"
+        | "picture.removeBackground"
+        | "picture.reset"
+        | "picture.style"
+        | "picture.border" => spec.each(is_image),
+        "arrange.moveWithText" | "arrange.bounds" | "arrange.layout" | "object.altText" | "shape.format" => spec.object(is_movable),
+        "arrange.nudge" => spec.object(|o| is_movable(o) && o.is_floating()),
+        _ => spec,
+    }
 }
 
 /// The object a `select.addObject` item names: a position, or a Selection Pane index.
@@ -2289,7 +2506,7 @@ fn shown_members(group: &InlineObject, [x, y, w, h]: [f32; 4]) -> Vec<([f32; 4],
         .collect()
 }
 
-fn all_objects(s: &Session) -> Vec<(Pos, InlineObject)> {
+pub(crate) fn all_objects(s: &Session) -> Vec<(Pos, InlineObject)> {
     let mut v = Vec::new();
     for path in s.doc.para_paths(StoryRef::Body) {
         let Some(p) = s.doc.para(StoryRef::Body, &path) else { continue };
@@ -3162,7 +3379,7 @@ mod tests {
             let img = image::DynamicImage::ImageRgba8(image::RgbaImage::from_fn(w, h, |x, y| {
                 image::Rgba([(x * 7) as u8, (y * 5) as u8, 90, if (x + y) % 3 == 0 { 255 } else { 120 }])
             }));
-            let new = picture_style(img.clone(), "shadow").unwrap().to_rgba8();
+            let new = picture_style(img.clone(), "shadow", None).unwrap().to_rgba8();
             let old = blurred_shadow(&img);
             assert_eq!(new.dimensions(), old.dimensions());
             let worst = new.pixels().zip(old.pixels()).flat_map(|(a, b)| a.0.into_iter().zip(b.0).map(|(a, b)| a.abs_diff(b))).max();

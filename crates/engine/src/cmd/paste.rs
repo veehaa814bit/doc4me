@@ -488,7 +488,8 @@ fn insert_with(s: &mut Session, mut frag: Fragment, prepare_table: bool, spaced:
     }
     let before_props = track.then(|| s.doc.para_at(&at).map(|p| p.props.clone())).flatten();
     s.separate_radio_forms(&mut frag)?;
-    let end = s.doc.insert_fragment(&at, &frag)?;
+    let end =
+        if frag.radio_source == Some(s.document_id()) { s.doc.insert_fragment_linked(&at, &frag)? } else { s.doc.insert_fragment(&at, &frag)? };
     // The first of several pasted paragraphs brings its paragraph mark and formatting.
     if frag.blocks.len() > 1
         && let Some(Block::Para(first)) = frag.blocks.first()

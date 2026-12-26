@@ -931,12 +931,16 @@ fn compare_keeps_fields_live() {
         let s = compared(&with_field("Status: ", "IF 1 = 1 a b", "Done", " today."), &with_field("Status: ", "IF 2 = 2 a b", "Done", after));
         assert_eq!(fields(&s), [f("IF 2 = 2 a b", "Done", false, false)]);
     }
-    // Plain text that shows the same result keeps the field.
+    // Plain text that shows the same result keeps the field, also with letters added to it.
     for level in ["word", "character"] {
-        for (revised, kept) in [("See Title for me.", true), ("See Titles for me.", false)] {
-            let mut s = Session::new(with_field("See ", "REF h1", "Title", " for."));
-            s.run("review.compare", &json!({"text": revised, "level": level})).unwrap();
-            assert_eq!(fields(&s), [f("REF h1", "Title", !kept, false)], "{level} {revised}");
+        for revised in ["See Title for me.", "See Titles for me."] {
+            for (then, left) in [("review.acceptAll", revised), ("review.rejectAll", "See Title for.")] {
+                let mut s = Session::new(with_field("See ", "REF h1", "Title", " for."));
+                s.run("review.compare", &json!({"text": revised, "level": level})).unwrap();
+                assert_eq!(fields(&s), [f("REF h1", "Title", false, false)], "{level} {revised}");
+                s.run(then, &json!({})).unwrap();
+                assert_eq!(text(&s), left, "{level} {then}");
+            }
         }
     }
 }

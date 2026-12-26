@@ -66,7 +66,7 @@ fn drop_text(s: &mut Session, v: &Value) -> CmdResult {
     }
     let story = start.story;
     let layout = s.layout();
-    let to = layout.hit(page, x, y, story).ok_or_else(|| CmdError::Failed("there's no text there to drop into".into()))?;
+    let to = layout.hit_drawn(page, x, y, story).ok_or_else(|| CmdError::Failed("there's no text there to drop into".into()))?;
     let inside = to > start && to < end;
     if inside || (!copy && (to == start || to == end)) {
         return Err(CmdError::Disabled("dropped onto the selection itself: nothing moves".into()));
@@ -132,7 +132,11 @@ pub fn specs() -> Vec<CommandSpec> {
             .when(|s| if s.building_blocks.contains_key(SPIKE) { None } else { Some("the Spike is empty") }),
         CommandSpec::new("edit.insertSpike", "Insert Spike", "Editing", paste_spike)
             .when(|s| if s.building_blocks.contains_key(SPIKE) { None } else { Some("the Spike is empty") }),
-        CommandSpec::new("edit.copy", "Copy", "Home › Clipboard", copy).key("Mod+C / Mod+Insert").pure(),
+        CommandSpec::new("edit.copy", "Copy", "Home › Clipboard", copy)
+            .key("Mod+C / Mod+Insert")
+            .params(r#"{"formats"?: bool} → {"text", "copied", "mathml"? (one equation alone)}; `formats` adds "html" and "rtf", as other programs read the copy"#)
+            .when(|s| if super::objects::picked_objects(s).is_empty() { has_sel(s) } else { None })
+            .pure(),
         CommandSpec::new("edit.paste", "Paste", "Home › Clipboard", paste)
             .key("Mod+V / Shift+Insert")
             .params(r#"{"text"?: string, "html"?: string, "rtf"?: string, "privateClipboard"?: bool (false: another program owns the clipboard, so never paste this session's own copy)}"#),
@@ -246,6 +250,8 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("edit.formatPainter", "Format Painter", "Home › Clipboard", painter).params(r#"{"sticky"?: bool}"#).pure(),
         CommandSpec::new("edit.copyFormat", "Copy Formatting", "Home › Clipboard", |s, _| {
             s.copied_format = Some(picked_format(s));
+            // One format buffer, as in Word: an armed Format Painter is put down.
+            s.painter = None;
             sel_result(s)
         })
         // Word for Windows (Microsoft 365): Ctrl+Alt+C and Ctrl+Alt+V, since Ctrl+Shift+V pastes text.
@@ -255,7 +261,7 @@ pub fn specs() -> Vec<CommandSpec> {
     ]
 }
 
-fn copy(s: &mut Session, _: &Value) -> CmdResult {
+fn copy(s: &mut Session, v: &Value) -> CmdResult {
     let (a, b) = s.sel.ordered();
     let mut picked = super::objects::picked_objects(s);
     picked.sort();
@@ -288,7 +294,15 @@ fn copy(s: &mut Session, _: &Value) -> CmdResult {
         }
         s.doc.copy_range(&a, &b)
     };
-    store_copy(s, f)
+    let mut r = store_copy(s, f)?;
+    if p::bool(v, "formats") == Some(true)
+        && let Some(f) = &s.clipboard
+    {
+        let (html, rtf) = crate::clip_transfer::shared_formats(f);
+        r["html"] = json!(html);
+        r["rtf"] = json!(rtf);
+    }
+    Ok(r)
 }
 
 pub(super) fn store_copy(s: &mut Session, mut f: doc4me_doc::edit::Fragment) -> CmdResult {

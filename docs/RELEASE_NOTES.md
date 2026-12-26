@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+- Put two open documents side by side, or open any document in its own window, and edit both.
+- Set As Default saves to a Normal template (`Normal.dotx`) that new documents start from.
+- Text in a rotated text box turns with the box, on screen and in PDF. The caret and selection follow it.
+- Size, rotate, fill, outline and style several selected pictures or shapes at once, in one undo step.
+- Compare keeps each side's formatting, fields, footnotes, equations and pictures.
+- PDFs tag tables, links and pictures for screen readers, and Thai and right-to-left text copies out in reading order.
+- A new shape goes beside the selection instead of replacing it.
+- A picture's style, border or effect replaces the last one instead of stacking on it.
+- Floating pictures and shapes appear on the page their text line is on, and text there wraps around them.
+- Lines break after a slash before Thai text, and after every space, as in Word.
+- A page number that doesn't fit in a table of contents moves to the next line with its dots.
+- Word count splits at long dashes and counts each Chinese and Japanese character.
+- Page numbers in lists of figures and tables are right after Update All.
+- Unsaved work replaced by another document stays recoverable.
 - Changes to a style's definition are tracked. The Reviewing Pane names the style, and you can accept or reject each change. They are kept in Word files.
 - Tracked cell merges and splits in Word files are listed, can be accepted or rejected, and are kept when you save.
 - Accept, Reject and Go to in the Reviewing Pane act on exactly the change you click, also when several start at the same place.

@@ -1476,7 +1476,7 @@ fn design(app: &mut WordApp, ui: &mut Ui) {
                 mi(ui, app, "Decrease by 10%", "design.scaleFontSizes", json!({"percent": -10}));
             });
             small(ui, app, "effectsDesign", Some("Effects"), "Effects", "design.effects", json!({}), false);
-            small(ui, app, "setDefault", Some("Set as Default"), "Set as Default", "design.setDefault", json!({}), false);
+            small(ui, app, "setDefault", Some("Set as Default"), "Set as Default", "design.setDefault", json!({"scope": "new"}), false);
         });
     });
     group(ui, "Page Background", None, app, |ui, app| {
@@ -2180,8 +2180,20 @@ fn view(app: &mut WordApp, ui: &mut Ui) {
         big(ui, app, "split", "Split", "view.split", json!({}), false);
         big(ui, app, "fullScreen", "Full\nScreen", "view.fullScreen", json!({}), v.full_screen);
         stack(ui, |ui| {
-            let (side, sync) = (app.windows.side_by_side, app.windows.sync_scroll);
-            small(ui, app, "sideBySide", Some("View Side by Side"), "View Side by Side", "view.sideBySide", json!({}), side);
+            let (side, sync) = (app.windows.side_by_side || app.beside.is_some(), app.beside.as_ref().map_or(app.windows.sync_scroll, |b| b.sync));
+            let others = crate::compare::candidates(app);
+            if side || others.len() < 2 || !app.windows.others.is_empty() {
+                small(ui, app, "sideBySide", Some("View Side by Side"), "View Side by Side", "view.sideBySide", json!({}), side);
+            } else {
+                menu_button(ui, app, "sideBySide", Some("View Side by Side"), "View Side by Side", false, "view.sideBySide", |ui, app| {
+                    for d in &others {
+                        if ui.button(crate::documents::display_title(d)).clicked() {
+                            let _ = app.run("view.sideBySide", json!({"document": d.id}));
+                            ui.close();
+                        }
+                    }
+                });
+            }
             small(ui, app, "syncScroll", Some("Synchronous Scrolling"), "Synchronous Scrolling", "view.syncScroll", json!({}), sync && side);
             menu_button(ui, app, "switchWindows", Some("Switch Windows"), "Switch Windows", false, "view.switchWindows", |ui, app| {
                 crate::documents::switch_menu(ui, app);

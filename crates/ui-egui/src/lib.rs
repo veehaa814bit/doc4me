@@ -33,6 +33,7 @@ pub mod chrome;
 pub mod citation_options;
 pub mod cloud_drive;
 pub mod colors;
+mod compare;
 pub mod content_controls;
 pub mod control;
 pub mod crop;
@@ -62,6 +63,7 @@ pub mod dialogs_table_style;
 pub mod dialogs_templates;
 pub mod dialogs_wphelp;
 pub mod dictate;
+mod doc_windows;
 pub mod documents;
 pub mod drag_readout;
 pub mod equation_tab;
@@ -522,6 +524,10 @@ pub struct WordApp {
     pub canvas: canvas::CanvasState,
     /// View › Window: the split pane and the other windows on the document.
     pub windows: windows::Windows,
+    /// View Side by Side: the other document in the window.
+    pub(crate) beside: Option<compare::Beside>,
+    /// The documents' own windows, and which one is active.
+    pub(crate) doc_windows: doc_windows::DocWindows,
     /// Insert › Screenshot › Screen Clipping in progress.
     pub(crate) screen_clip: Option<screen_clip::Clipping>,
     /// Insert › Online Pictures, while its window is open.
@@ -769,6 +775,8 @@ impl WordApp {
             print_feedback_seen: None,
             canvas: canvas::CanvasState::default(),
             windows: windows::Windows::default(),
+            beside: None,
+            doc_windows: Default::default(),
             screen_clip: None,
             online_pictures: None,
             translator: None,
@@ -1385,6 +1393,9 @@ impl WordApp {
         if self.printing.busy() {
             return false;
         }
+        if self.close_first_window() {
+            return false;
+        }
         if self.quit_requested || !self.has_unsaved_documents() {
             return true;
         }
@@ -1510,8 +1521,22 @@ impl WordApp {
         if let Some(edge) = req.get("caretScreen").and_then(Value::as_str) {
             canvas::caret_to_window_edge(self, edge == "bottom", req.get("extend").and_then(Value::as_bool).unwrap_or(false));
         }
+        if let Some(theme) = req.get("interfaceTheme").and_then(Value::as_str) {
+            self.ui.theme =
+                theme::Appearance::from_code(theme).unwrap_or(if self.ui_is_dark() { theme::Appearance::Light } else { theme::Appearance::Dark });
+        }
         if req.get("window").is_some() {
-            windows::request(self, req);
+            let kind = req.get("window").and_then(Value::as_str);
+            let to = req.get("to").and_then(Value::as_str);
+            let documents = match (kind, req.get("other").and_then(Value::as_u64)) {
+                (Some("new"), Some(doc)) => self.open_document_window(doc) || self.show_document(doc).is_ok(),
+                (Some("arrange"), _) => self.arrange_documents(),
+                (Some("switch"), _) if self.windows.others.is_empty() && to.is_some() => self.cycle_document_window(to == Some("previous")),
+                _ => compare::request(self, req),
+            };
+            if !documents {
+                windows::request(self, req);
+            }
         }
     }
 
@@ -2189,6 +2214,10 @@ impl WordApp {
             self.settle_shown_cloud_save(result);
             return;
         };
+        if self.has_window(saved) {
+            self.in_window_of(saved, |app| app.settle_shown_cloud_save(result));
+            return;
+        }
         let dialog = self.dialog.take();
         self.carry_document_state(shown, saved);
         self.settle_shown_cloud_save(result);
@@ -2499,8 +2528,13 @@ impl WordApp {
         raw.events.extend(self.synthetic.drain(..n));
     }
 
-    /// Lay out the window.
+    /// Lay out the window, and the documents' own windows.
     pub fn ui(&mut self, ui: &mut egui::Ui) {
+        self.draw_windows(ui);
+    }
+
+    /// Lay out one window: the active one, or the one being visited.
+    fn draw(&mut self, ui: &mut egui::Ui) {
         let t0 = now_ms();
         let ctx = ui.ctx().clone();
         i18n::set_current(i18n::Lang::from_pref(&self.ui.language));
@@ -2548,15 +2582,18 @@ impl WordApp {
         content_controls::popup(self, &ctx);
         form_fields::popup(self, &ctx);
         dialogs::show(self, &ctx);
-        #[cfg(not(target_arch = "wasm32"))]
-        file_browser::show(self, &ctx);
         colors::show(self, &ctx);
-        zotero::show_alert(self, &ctx);
-        read_aloud::show(self, &ctx);
-        online_pictures::show(self, &ctx);
-        translator::show(self, &ctx);
-        get_addins::show(self, &ctx);
-        dictate::show(self, &ctx);
+        // These belong to the app: they show in the active window.
+        if !self.doc_windows.visiting {
+            #[cfg(not(target_arch = "wasm32"))]
+            file_browser::show(self, &ctx);
+            zotero::show_alert(self, &ctx);
+            read_aloud::show(self, &ctx);
+            online_pictures::show(self, &ctx);
+            translator::show(self, &ctx);
+            get_addins::show(self, &ctx);
+            dictate::show(self, &ctx);
+        }
         font_notice::show(self, &ctx);
         crate::keytips::show(self, &ctx, ui);
         crate::toc_options::show(self, &ctx);

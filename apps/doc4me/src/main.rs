@@ -273,6 +273,12 @@ fn prefs_enabled() -> bool {
     std::env::var_os("DOC4ME_NO_PREFS").is_none()
 }
 
+/// `Normal.dotx` in the settings folder: the formatting new documents start with.
+fn normal_store() -> Option<std::sync::Arc<dyn doc4me_engine::normal_template::NormalStore>> {
+    let dir = doc4me_control_key::settings_dir().filter(|_| prefs_enabled())?;
+    Some(doc4me_engine::normal_template::FileStore::in_dir(&dir))
+}
+
 fn load_prefs(app: &mut WordApp) {
     if !prefs_enabled() {
         return;
@@ -484,9 +490,11 @@ fn main() -> eframe::Result {
             let mut app = WordApp::new(session, services(file_dialog, &cc.egui_ctx));
             app.tell_about_font_downloads();
             load_prefs(&mut app);
+            app.session.normal_store = normal_store();
+            app.session.adopt_saved_defaults();
             apply_built_cloud_client_ids(&mut app);
-            if !sample && app.session.prefs.region.is_some() {
-                let doc = app.session.blank_document();
+            if !sample && (app.session.prefs.region.is_some() || app.session.normal_store.is_some()) {
+                let doc = app.session.normal_document();
                 app.replace_startup_document(doc);
             }
             if prefs_enabled()

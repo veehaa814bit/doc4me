@@ -112,6 +112,11 @@ fn dispatch(app: &mut WordApp, key: Key, m: Modifiers) -> bool {
         let _ = app.run("web.refresh", json!({}));
         return true;
     }
+    // In Outline view Alt+Shift+- collapses; elsewhere it types a nonbreaking hyphen.
+    if key == Key::Minus && m.alt && m.shift && !m.ctrl && !m.command && app.session.view.mode == doc4me_layout::ViewMode::Outline {
+        let _ = app.run("outline.collapse", json!({}));
+        return true;
+    }
     let Some(name) = key_name(key) else { return false };
     let reg = app.session.registry.clone();
     if let Some(spec) = app.session.keymap.resolve(&reg, &combo(m, name, true)) {

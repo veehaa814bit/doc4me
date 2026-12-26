@@ -287,6 +287,22 @@ fn new_document_font(app: &mut WordApp, ui: &mut Ui) {
     if chosen && ui.button(tl!("Use Doc4Me's default font")).clicked() {
         set(app, json!({"defaultFont": "auto", "defaultFontSize": "auto"}));
     }
+    // Everything Set As Default saved, once the question under the button is answered.
+    if app.session.normal_store.is_some() {
+        let reset = ui.menu_button(tl!("Reset"), |ui| {
+            note(ui, "Applies to new blank documents. Open documents and templates keep their own fonts.");
+            let yes = ui.button(tl!("Reset")).clicked();
+            if yes {
+                ui.close();
+            }
+            yes
+        });
+        if reset.inner == Some(true)
+            && let Err(e) = app.run("defaults.reset", json!({}))
+        {
+            app.status(e);
+        }
+    }
     note(ui, "Applies to new blank documents. Open documents and templates keep their own fonts.");
 }
 

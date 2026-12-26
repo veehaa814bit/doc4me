@@ -104,7 +104,7 @@ still needed.
 | Text wrap: square, top-and-bottom, behind, in front | ✅ | 2026-10-06 | — |
 | Text wrap: tight, through (contour, wrap polygon) | 🟡 | #354: lines follow the wrap polygon, or the outline worked out from the object (shape geometry; a picture's opaque pixels as a convex hull; otherwise the rectangle), turned and flipped with it, kept the left/right distance from text; Through also uses gaps inside the outline. Wrap side (`wrapText`: both sides, left only, right only, largest side per line) applies to square, tight and through wraps, turned objects included; picture outlines are convex; not compared page-for-page with Word | 1–2 |
 | Text boxes, overflow, linked text boxes | ✅ | #46; linked text boxes (#369): the text runs on through each box in turn at that box's line length, overflow past the last box hidden, and a box sized as a share of the page or a margin takes the text that fits the size it is drawn at; Align Text top / middle / bottom | — |
-| Rotated objects and text | 🟡 | #332: pictures, shapes, charts and groups drawn turned and flipped about their centre (screen and PDF); square wrap and inline lines keep clear of the rotated bounds; hit testing on the turned shape. Text in a rotated text box stays upright | 2–3 |
+| Rotated objects and text | 🟡 | #332: pictures, shapes, charts and groups drawn turned and flipped about their centre (screen and PDF); square wrap and inline lines keep clear of the rotated bounds; hit testing on the turned shape. Text in a rotated text box turns with it (screen, PDF, clicks, caret and selection); a box flipped side to side keeps readable text | 1–2 |
 | Page borders (from page edge or text), page colour, watermark | ✅ | | — |
 | Line numbers (restart per page/section, count by) | ✅ | | — |
 | Vertical page alignment | ✅ | | — |
@@ -148,6 +148,8 @@ The [justification review](readiness/justification-review-2026-11-13.md) records
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-26 | minor | Floating objects anchored on a later page of their paragraph are drawn there; lines end at slashes before Thai, after every space and between hyphens; a tab or contents page number that does not fit goes on with its leader |
+| 2026-12-26 | minor | Text in a rotated text box turns with the box; border dash patterns, character scale and All Caps are drawn from the layout |
 | 2026-12-26 | trivial | Linked text boxes sized as a share of the page or a margin split their text at the size they are drawn at |
 | 2026-12-25 | minor | Body text and floating tables keep clear of page-anchored objects in headers and footers. Helvetica lines are as tall as Arial's. |
 | 2026-12-16 | minor | Desktop uses bundled TH SarabunPSK for missing TH Sarabun New; retained the Sarabun metric fit as a fallback. |

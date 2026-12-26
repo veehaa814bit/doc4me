@@ -137,6 +137,13 @@ pub fn export_fragment(f: &Fragment, token: &str, opts: ExportOptions) -> System
     SystemClip { text, html, rtf, png, mathml, token: token.to_string() }
 }
 
+/// A fragment as other programs read it: its HTML and its RTF, without Doc4Me's own copy.
+pub(crate) fn shared_formats(f: &Fragment) -> (String, String) {
+    let mut doc = fragment_document(f);
+    draw_objects_as_pictures(&mut doc);
+    (html_body(&doc4me_formats::html::export(&doc)), doc4me_formats::rtf::export(&doc))
+}
+
 /// `f` whole, as the [`MARKER`] comment [`payload_from_html`] reads back.
 pub(crate) fn marker(f: &Fragment, token: &str) -> Option<String> {
     document_marker(&fragment_document(f), f.blocks.len(), token)

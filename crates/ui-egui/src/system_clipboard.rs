@@ -151,7 +151,7 @@ mod tests {
         one.run("select.all", json!({})).unwrap();
         one.run("edit.cut", json!({})).unwrap();
         assert_eq!(*system.sets.borrow(), 2);
-        one.run("edit.copy", json!({})).unwrap();
+        assert!(one.run("edit.copy", json!({})).is_err());
         assert_eq!(*system.sets.borrow(), 2);
         one.run("edit.paste", json!({})).unwrap();
         assert_eq!(shape_kinds(&one), vec!["shape", "shape"]);

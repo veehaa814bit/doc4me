@@ -282,8 +282,31 @@ fn manual_hyphenation(s: &mut Session, v: &Value) -> CmdResult {
     Ok(best.map(|(_, v)| v).unwrap_or_else(|| json!({"done": true})))
 }
 
+/// The body block the caret is at. In a note or a text box, whose paths count its own blocks, it
+/// is the block with the note's number or the shape; in a header or footer, one of its section.
 fn block_of(s: &Session) -> usize {
-    s.sel.focus.path.0.first().copied().unwrap_or(0) as usize
+    let mut at = s.sel.focus.clone();
+    // A text box can be in another story: each step is one story out.
+    for _ in 0..=s.doc.parts.len() {
+        let StoryRef::Part(id) = at.story else { break };
+        if let Some(out) = s.doc.text_box_anchor(id) {
+            at = out;
+            continue;
+        }
+        let sections = s.doc.sections();
+        if let Some((end, _)) =
+            sections.iter().find(|(_, x)| [&x.headers, &x.footers].iter().any(|h| [h.default, h.first, h.even].contains(&Some(id))))
+        {
+            return *end;
+        }
+        let refers = |path: &doc4me_doc::Path| {
+            s.doc
+                .para(StoryRef::Body, path)
+                .is_some_and(|p| p.objects.iter().any(|o| matches!(o, doc4me_doc::para::InlineObject::NoteRef { id: note, .. } if *note == id)))
+        };
+        return s.doc.para_paths(StoryRef::Body).iter().find(|path| refers(path)).and_then(|p| p.0.first().copied()).unwrap_or(0) as usize;
+    }
+    at.path.0.first().copied().unwrap_or(0) as usize
 }
 
 pub fn sect(s: &Session) -> SectionProps {
@@ -303,6 +326,10 @@ pub fn sect_here(s: &mut Session) -> SectionProps {
 
 fn selected_section_ends(s: &Session) -> Vec<usize> {
     let (anchor, focus) = s.sel.ordered();
+    if focus.story != StoryRef::Body {
+        let sections = s.doc.sections();
+        return sections.get(s.doc.section_index_of(block_of(s))).map(|(end, _)| *end).into_iter().collect();
+    }
     let (first_block, last_block) = (anchor.path.0.first().copied().unwrap_or(0) as usize, focus.path.0.first().copied().unwrap_or(0) as usize);
     let ends: Vec<usize> = s.doc.sections().iter().map(|(end, _)| *end).collect();
     let first = ends.iter().position(|end| first_block <= *end).unwrap_or(0);

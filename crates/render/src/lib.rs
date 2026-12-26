@@ -732,11 +732,9 @@ fn draw(ctx: &mut RenderContext, doc: &Document, it: &Draw, view: Affine, visibl
             ctx.set_paint(color(opts.ink(*c), *alpha));
             let w = *width as f64;
             let mut st = kurbo::Stroke::new(w);
-            match stroke {
-                Stroke::Dotted => st = st.with_dashes(0.0, [w, w * 2.0]),
-                Stroke::Dashed => st = st.with_dashes(0.0, [w * 4.0, w * 2.0]),
-                Stroke::DotDash => st = st.with_dashes(0.0, [w * 4.0, w * 2.0, w, w * 2.0]),
-                _ => {}
+            if let Some(d) = stroke.dashes() {
+                // Flat ends: a round cap fills the gap a line width wide.
+                st = st.with_caps(kurbo::Cap::Butt).with_dashes(0.0, d.iter().map(|k| f64::from(*k) * w));
             }
             let (dx, dy) = ((*x1 - *x0) as f64, (*y1 - *y0) as f64);
             let len = dx.hypot(dy).max(1e-3);
@@ -756,17 +754,19 @@ fn draw(ctx: &mut RenderContext, doc: &Document, it: &Draw, view: Affine, visibl
             }
             if matches!(stroke, Stroke::Double | Stroke::Triple) {
                 ctx.set_stroke(kurbo::Stroke::new(w * 0.6));
-                line(ctx, -w * 0.9);
+                // Three lines are as far apart as a double's two.
+                let gap = if *stroke == Stroke::Triple { w * 1.8 } else { w * 0.9 };
+                line(ctx, -gap);
                 if *stroke == Stroke::Triple {
                     line(ctx, 0.0);
                 }
-                line(ctx, w * 0.9);
+                line(ctx, gap);
                 return;
             }
             ctx.set_stroke(st);
             line(ctx, 0.0);
         }
-        Draw::Glyphs { face, size, glyphs, color: c, alpha, synth_bold, synth_italic, .. } => {
+        Draw::Glyphs { face, size, glyphs, color: c, alpha, synth_bold, synth_italic, x_scale, .. } => {
             // Invisible glyphs (WordArt letters are drawn from their outlines) carry text only.
             if *alpha <= 0.0 {
                 return;
@@ -775,6 +775,9 @@ fn draw(ctx: &mut RenderContext, doc: &Document, it: &Draw, view: Affine, visibl
             let k = *size as f64 / face.upem.max(1.0);
             ctx.set_paint(color(opts.ink(*c), *alpha));
             let skew = if *synth_italic { Affine::new([1.0, 0.0, -0.21, 1.0, 0.0, 0.0]) } else { Affine::IDENTITY };
+            // Scaled letters (`w:w`): each glyph stretched across from its pen position.
+            let sx = if x_scale.is_finite() && *x_scale > 0.0 { f64::from(*x_scale) } else { 1.0 };
+            let skew = Affine::scale_non_uniform(sx, 1.0) * skew;
             // Outline strokes, in font units: synthetic bold, then on-screen stem darkening (a
             // stroke grows the outline by half its width on each side). Darkening is skipped for
             // translucent text, where the stroke overlapping the fill would show as a darker rim.
@@ -849,7 +852,7 @@ fn draw(ctx: &mut RenderContext, doc: &Document, it: &Draw, view: Affine, visibl
                 gx += face.advance(gid) * k;
             }
         }
-        Draw::Image { rect, media, crop, alpha } => {
+        Draw::Image { rect, media, crop, alpha, .. } => {
             let r = kurbo::Rect::new(rect.x as f64, rect.y as f64, rect.right() as f64, rect.bottom() as f64);
             if !r.overlaps(*visible) {
                 return;

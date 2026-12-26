@@ -182,15 +182,7 @@ impl CanvasState {
     /// The view of another document in this window: its own page, drags, menus and caches, with
     /// the tools and colours picked last and the window's size.
     pub(crate) fn for_another_document(&mut self) -> CanvasState {
-        CanvasState {
-            last_highlight: std::mem::take(&mut self.last_highlight),
-            highlighter: self.highlighter.take(),
-            last_font_color: std::mem::take(&mut self.last_font_color),
-            last_shading: std::mem::take(&mut self.last_shading),
-            table_border: std::mem::take(&mut self.table_border),
-            tab_kind: self.tab_kind,
-            ime_faces: std::mem::take(&mut self.ime_faces),
-            open_url: self.open_url.take(),
+        let mut new = CanvasState {
             scale: self.scale,
             canvas_rect: self.canvas_rect,
             read_viewport: self.read_viewport,
@@ -198,6 +190,22 @@ impl CanvasState {
             swallow_text: self.swallow_text,
             want_focus: true,
             ..CanvasState::default()
+        };
+        new.take_tools(self);
+        new
+    }
+
+    /// Take over the tools and colours picked last in `from`, the view worked in until now.
+    pub(crate) fn take_tools(&mut self, from: &mut CanvasState) {
+        self.last_highlight.clone_from(&from.last_highlight);
+        self.highlighter = from.highlighter.take();
+        self.last_font_color.clone_from(&from.last_font_color);
+        self.last_shading.clone_from(&from.last_shading);
+        self.table_border.clone_from(&from.table_border);
+        self.tab_kind = from.tab_kind;
+        self.ime_faces = std::mem::take(&mut from.ime_faces);
+        if let Some(url) = from.open_url.take() {
+            self.open_url = Some(url);
         }
     }
 
@@ -672,6 +680,9 @@ impl PageContent {
             }
         }
         let mut all = std::collections::hash_map::DefaultHasher::new();
+        // Text turned with its box isn't drawn where it is laid out: a change redraws the page.
+        let turned = doc4me_layout::display::turned_boxes(page);
+        let turned = |it: &Placed| matches!(it, Placed::Lines { story: StoryRef::Part(id), .. } if turned.contains(id));
         let items = page
             .items
             .iter()
@@ -680,7 +691,7 @@ impl PageContent {
                 item_hash(it, &mut ih);
                 let k = ih.finish();
                 k.hash(&mut all);
-                (k, item_area(it, page))
+                (k, item_area(it, page).filter(|_| !turned(it)))
             })
             .collect();
         PageContent { frame: h.finish(), items, items_key: all.finish() }
@@ -805,6 +816,32 @@ fn dirty_area(old: &PageSig, new: &PageSig, page: &Page) -> Option<[f32; 4]> {
 
 fn to_screen(origin: Pos2, page_rect: Rect, scale: f32, x: f32, y: f32) -> Pos2 {
     pos2(origin.x + page_rect.min.x + x * scale, origin.y + page_rect.min.y + y * scale)
+}
+
+/// Fill `r`, an area of story `story`'s text on page `page` drawn at `at`, where the text shows: turned
+/// with its text box. Returns the screen area it covers.
+#[allow(clippy::too_many_arguments)]
+fn fill_text_area(
+    painter: &egui::Painter,
+    layout: &DocLayout,
+    page: usize,
+    story: StoryRef,
+    r: doc4me_geom::Rect,
+    at: Rect,
+    scale: f32,
+    color: Color32,
+) -> Rect {
+    let Some((cx, cy, spin)) = layout.text_turn(page, story, r.x + r.w / 2.0, r.y + r.h / 2.0) else {
+        let sr = Rect::from_min_size(pos2(at.min.x + r.x * scale, at.min.y + r.y * scale), vec2(r.w * scale, r.h * scale));
+        painter.rect_filled(sr, 0.0, color);
+        return sr;
+    };
+    let corners = [(r.x, r.y), (r.x + r.w, r.y), (r.x + r.w, r.y + r.h), (r.x, r.y + r.h)].map(|(x, y)| {
+        let (x, y) = spin.apply(cx, cy, x, y);
+        pos2(at.min.x + x * scale, at.min.y + y * scale)
+    });
+    painter.add(egui::Shape::convex_polygon(corners.to_vec(), color, Stroke::NONE));
+    Rect::from_points(&corners)
 }
 
 /// Place a raster at a physical-pixel-aligned origin and its exact device-pixel size.
@@ -1372,8 +1409,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
             for (pi, r) in layout.selection_rects(&app.session.doc, a, b, app.session.page_hint) {
                 if let Some(pr) = rects.get(pi) {
                     let scale = layout.pages.get(pi).map_or(geo.scale, |page| page_screen_scale(*pr, page, geo.scale));
-                    let hr = Rect::from_min_size(pos2(pr.min.x + r.x * scale, pr.min.y + r.y * scale), vec2(r.w * scale, r.h * scale));
-                    painter.rect_filled(hr, 0.0, t.find_highlight);
+                    fill_text_area(&painter, &layout, pi, a.story, r, *pr, scale, t.find_highlight);
                 }
             }
         }
@@ -1390,11 +1426,11 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                 pieces.iter().flat_map(|(a, b)| layout.selection_rects(&app.session.doc, a, b, app.session.page_hint)).collect()
             };
             let mut first: Option<Rect> = None;
+            let story = app.session.sel.focus.story;
             for (pi, r) in selected {
                 if let Some(pr) = rects.get(pi) {
                     let scale = layout.pages.get(pi).map_or(geo.scale, |page| page_screen_scale(*pr, page, geo.scale));
-                    let sr = Rect::from_min_size(pos2(pr.min.x + r.x * scale, pr.min.y + r.y * scale), vec2(r.w * scale, r.h * scale));
-                    painter.rect_filled(sr, 0.0, t.selection);
+                    let sr = fill_text_area(&painter, &layout, pi, story, r, *pr, scale, t.selection);
                     // Track the topmost rect: the mini toolbar anchors on the selection's first line.
                     if first.is_none_or(|f| sr.min.y < f.min.y) {
                         first = Some(sr);
@@ -1477,7 +1513,14 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
             let y1 = y0 + c.height * scale;
             let since = crate::now_ms() - app.canvas.caret_visible_since;
             let on = ((since / 530.0) as u64).is_multiple_of(2);
-            let bar = if c.width > 0.0 {
+            let turn = layout.text_turn(c.page, app.session.sel.focus.story, c.x, c.top + c.height / 2.0);
+            let bar = if let Some((cx, cy, spin)) = turn {
+                // In a text box turned on the page: the caret turns with the text.
+                [(c.x, c.top), (c.x + c.width, c.top + c.height)].map(|(px, py)| {
+                    let (px, py) = spin.apply(cx, cy, px, py);
+                    pos2(pr.min.x + px * scale, pr.min.y + py * scale)
+                })
+            } else if c.width > 0.0 {
                 // Turned text (a table cell's text direction): the caret lies across the page.
                 [pos2(x, y0.round() + 0.5), pos2(x + c.width * scale, y0.round() + 0.5)]
             } else {
@@ -1493,7 +1536,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                 ui.ctx().request_repaint_after(std::time::Duration::from_millis(530 - (since as u64 % 530)));
             }
             // IME candidate window placement.
-            let cr = Rect::from_min_max(pos2(x, y0), pos2(x + 1.0, y1));
+            let cr = if turn.is_some() { Rect::from_points(&bar).expand(0.5) } else { Rect::from_min_max(pos2(x, y0), pos2(x + 1.0, y1)) };
             if focused {
                 ui.ctx().output_mut(|o| {
                     o.ime =
@@ -1616,7 +1659,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
             crate::number_select::select(app, story, path);
             app.canvas.context_issue = None;
             app.canvas.context_synonyms = None;
-        } else if let Some(pos) = layout.hit(page, x, y, app.session.sel.focus.story) {
+        } else if let Some(pos) = layout.hit_drawn(page, x, y, app.session.sel.focus.story) {
             let (a, b) = app.session.sel.ordered();
             if !(a <= pos && pos <= b) || app.session.sel.is_collapsed() {
                 app.session.sel = doc4me_engine::Selection::caret(pos);
@@ -2219,7 +2262,7 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
             && !g.pinched
             && g.travel <= TAP_SLOP
             && let Some((page, x, y)) = page_at(rects, layout, scale, g.end)
-            && let Some(pos) = layout.hit(page, x, y, app.session.sel.focus.story)
+            && let Some(pos) = layout.hit_drawn(page, x, y, app.session.sel.focus.story)
         {
             let _ = app.run("caret.set", json!({"pos": pos}));
             app.session.page_hint = page;
@@ -2297,20 +2340,20 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
             let id = if header { "insert.editHeader" } else { "insert.editFooter" };
             let _ = app.run(id, json!({}));
             let _ = s;
-            if let Some(pos) = app.session.layout().hit(page, x, y, app.session.sel.focus.story) {
+            if let Some(pos) = app.session.layout().hit_drawn(page, x, y, app.session.sel.focus.story) {
                 app.session.sel = doc4me_engine::Selection::caret(pos);
             }
             return;
         }
         if matches!(story, StoryRef::Part(_)) && !in_text_box(app) && layout.header_footer_zone(page, x, y).is_none() {
             let _ = app.run("insert.closeHeader", json!({}));
-            if let Some(pos) = layout.hit(page, x, y, StoryRef::Body) {
+            if let Some(pos) = layout.hit_drawn(page, x, y, StoryRef::Body) {
                 app.session.sel = doc4me_engine::Selection::caret(pos);
             }
             return;
         }
         // Double-click a field showing its code: edit the code.
-        if let Some(pos) = layout.hit(page, x, y, story)
+        if let Some(pos) = layout.hit_drawn(page, x, y, story)
             && let Some(field) = field_showing_code(app, &pos)
         {
             app.session.sel = doc4me_engine::Selection::caret(field);
@@ -2377,7 +2420,7 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
         if app.session.math.is_some() {
             let _ = app.run("equation.exit", json!({}));
         }
-        let Some(pos) = layout.hit(page, x, y, story) else { return };
+        let Some(pos) = layout.hit_drawn(page, x, y, story) else { return };
         // Ctrl/⌘+click follows a hyperlink.
         if mods.command
             && let Some(link) = link_under(app, layout, page, x, y, &pos)
@@ -2475,7 +2518,7 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
             }
             None => {
                 let (page, x, y) = d.at;
-                if let Some(pos) = layout.hit(page, x, y, story) {
+                if let Some(pos) = layout.hit_drawn(page, x, y, story) {
                     let _ = app.run("caret.set", json!({"pos": pos}));
                 }
             }
@@ -2496,7 +2539,7 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
         && ui.input(|i| i.pointer.primary_down())
         && let Some(d) = app.canvas.unit_drag.as_mut()
     {
-        if let Some(pos) = layout.hit(page, x, y, story)
+        if let Some(pos) = layout.hit_drawn(page, x, y, story)
             && pos != d.last
         {
             d.last = pos.clone();
@@ -2506,7 +2549,7 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
             app.canvas.caret_visible_since = crate::now_ms();
         }
     } else if app.canvas.dragging && ui.input(|i| i.pointer.primary_down()) {
-        if let Some(pos) = layout.hit(page, x, y, story)
+        if let Some(pos) = layout.hit_drawn(page, x, y, story)
             && pos != app.session.sel_ends().focus
         {
             // Through the command, so from one table cell into another the drag takes whole cells
@@ -2526,7 +2569,7 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
     // Hover a link: show its target.
     if resp.hovered()
         && !app.canvas.dragging
-        && let Some(pos) = layout.hit(page, x, y, story)
+        && let Some(pos) = layout.hit_drawn(page, x, y, story)
         && let Some(link) = link_under(app, layout, page, x, y, &pos)
     {
         let key = if cfg!(target_os = "macos") { "⌘" } else { "Ctrl" };
@@ -2617,7 +2660,7 @@ fn paint_text_drop(app: &WordApp, painter: &egui::Painter, t: &Tokens, layout: &
         painter.galley(at, g, ink);
     }
     let story = app.session.sel.focus.story;
-    let Some(pos) = layout.hit(page, x, y, story) else { return };
+    let Some(pos) = layout.hit_drawn(page, x, y, story) else { return };
     let Some(c) = layout.caret_on(&pos, page) else { return };
     let (Some(page_rect), Some(page_data)) = (rects.get(c.page), layout.pages.get(c.page)) else { return };
     let page_scale = page_screen_scale(*page_rect, page_data, scale);
@@ -3035,7 +3078,7 @@ pub fn pos_from_screen(app: &mut WordApp, p: Pos2) -> Option<Pos> {
     let layout = app.session.layout();
     let (page, x, y) = page_at(&app.canvas.page_rects, &layout, app.canvas.scale, p)?;
     let story = app.session.sel.focus.story;
-    app.session.layout().hit(page, x, y, story)
+    app.session.layout().hit_drawn(page, x, y, story)
 }
 
 /// Right-click inside an equation: its structures' actions, display and conversion.

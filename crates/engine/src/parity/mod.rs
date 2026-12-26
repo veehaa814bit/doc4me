@@ -17,6 +17,8 @@ mod font_sizes;
 mod fonts;
 mod format_painter;
 mod linked_styles;
+mod normal_template;
+mod objects_arc;
 mod page_number_formats_in_lists;
 mod para_tools;
 mod paragraph_sort;

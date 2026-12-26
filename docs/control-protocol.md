@@ -71,6 +71,10 @@ Any other method name is treated as a command id: `{"method": "format.bold"}` wo
 
 **Several documents.** The app keeps every document you open until it is closed, and commands work on the active one, which its window shows. `file.new`, `file.open`, Finish & Merge, Envelopes, Labels and the other commands that make a document open it beside the others and make it active; `view.switchWindows` lists the open documents, and with `{"id": n}` makes one active; `file.closeDocument` closes one. A file that is open already becomes active instead of opening twice.
 
+**Two documents side by side.** `view.sideBySide` `{"document": id}` shows that open document beside the active one, and `view.newWindow` `{"document": id}` opens it in a window of its own (ids from `view.switchWindows`).
+
+**Several objects.** Size, rotation, fill, outline, effects, picture styles and wrapping change every selected object (`select.addObject`) in one undo step, or the text box the caret is in. `review.restrict` stops protection only with `{"stop": true}`.
+
 **Unsaved work.** A control call never opens the Save Changes prompt, so `file.close` and `file.closeDocument` on a document with unsaved changes, and `file.exit` and `app.quit` while any open document has some, are refused with an error that says so. Save first, or pass `"force": true` (only a real boolean `true` counts; for `engine.execute` put it in `params`) to discard the changes. A clean document needs no `force`.
 
 Positions are `{"story": "body" | {"part": n}, "path": [block, row, cell, block, …], "off": byteOffset}`.

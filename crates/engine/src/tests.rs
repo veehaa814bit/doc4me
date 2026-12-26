@@ -5180,7 +5180,7 @@ fn outline_show_level_filters_paragraphs() {
     let reg = cmd::registry();
     assert_eq!(reg.by_shortcut("Alt+Shift+1").map(|c| c.id), Some("outline.showLevel1"));
     assert_eq!(reg.by_shortcut("Alt+Shift+A").map(|c| c.id), Some("outline.showAll"));
-    assert_eq!(reg.by_shortcut("Alt+Shift+=").map(|c| c.id), Some("outline.toggle"));
+    assert_eq!(reg.by_shortcut("Alt+Shift+=").map(|c| c.id), Some("outline.expand"));
     assert_eq!(reg.by_shortcut("Alt+Shift+-").map(|c| c.id), Some("text.nbHyphen"));
     s.sel = crate::Selection::caret(Pos::body(0, 0));
     run(&mut s, "outline.toggle", json!({}));

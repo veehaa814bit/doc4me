@@ -479,6 +479,11 @@ pub fn current(s: &Session) -> Value {
 /// Effective font and body size of new blank documents.
 pub fn new_document_font(s: &Session) -> (String, f32) {
     let (font, size) = s.prefs.user_default_font();
+    if (font.is_none() || size.is_none()) && super::defaults::has_styles(s) {
+        let d = s.blank_document();
+        let r = d.styles.resolve_char(Some("Normal"), &Default::default());
+        return (font.map_or(r.font, str::to_string), size.unwrap_or(r.size));
+    }
     (font.unwrap_or(doc4me_doc::styles::BODY_FONT).to_string(), size.unwrap_or(12.0))
 }
 

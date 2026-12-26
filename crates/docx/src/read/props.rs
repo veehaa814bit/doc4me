@@ -231,6 +231,8 @@ impl PropCtx {
                 "w:imprint" => c.engrave = Some(on_off(k)),
                 "w:noProof" => c.no_proof = Some(on_off(k)),
                 "w:vanish" => c.hidden = Some(on_off(k)),
+                "w:webHidden" => c.web_hidden = Some(on_off(k)),
+                "w:snapToGrid" => c.snap_to_grid = Some(on_off(k)),
                 "w:rtl" => c.rtl = Some(on_off(k)),
                 "w:color" => {
                     c.color = match (self.theme_color(k, "w:themeColor", "w:themeTint", "w:themeShade"), k.attr("w:val")) {
@@ -278,8 +280,8 @@ impl PropCtx {
                     })
                 }
                 "w:lang" => {
-                    c.lang = k.attr("w:val").filter(|v| !v.is_empty() && v.len() < 64).map(str::to_string);
-                    c.lang_bidi = k.attr("w:bidi").filter(|v| !v.is_empty() && v.len() < 64).map(str::to_string);
+                    let tag = |a: &str| k.attr(a).map(str::trim).filter(|v| !v.is_empty() && v.len() < 64).map(str::to_string);
+                    (c.lang, c.lang_ea, c.lang_bidi) = (tag("w:val"), tag("w:eastAsia"), tag("w:bidi"));
                 }
                 "w14:ligatures" => c.ligatures = k.attr("w14:val").and_then(doc4me_doc::props::ligatures_value).map(str::to_string),
                 n if n.starts_with("w14:") => {

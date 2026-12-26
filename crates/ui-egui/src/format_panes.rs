@@ -471,7 +471,7 @@ pub fn design(app: &mut WordApp, ui: &mut Ui) {
                     }
                 });
                 small(ui, app, "effectsDesign", Some("Effects"), "Effects", "design.effects", json!({}), false);
-                small(ui, app, "setDefault", Some("Set as Default"), "Set as Default", "design.setDefault", json!({}), false);
+                small(ui, app, "setDefault", Some("Set as Default"), "Set as Default", "design.setDefault", json!({"scope": "new"}), false);
             });
         });
         section(ui, "background", "Page Background", |ui| {

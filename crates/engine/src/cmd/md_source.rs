@@ -297,7 +297,9 @@ pub fn apply(s: &mut Session) {
 fn parse_with_lines(s: &Session, text: &str) -> (Document, Vec<usize>) {
     let current = &s.doc;
     let (mut doc, lines) = doc4me_formats::markdown::import_on_with_lines(text, &current.last_section);
-    super::defaults::apply(&mut doc, &s.prefs);
+    if let Err(e) = super::defaults::apply_import(s, &mut doc) {
+        log::warn!("the Normal template wasn't used: {e}");
+    }
     doc.ensure_nonempty();
     doc.settings = current.settings.clone();
     doc.core = current.core.clone();

@@ -1355,6 +1355,22 @@ impl Document {
             StoryRef::Part(id) => self.parts.get(&id).map(|p| &p.blocks),
         }
     }
+    /// Whether `s` exists and contains nothing visible that linking a text box into it would hide:
+    /// every block is a paragraph with only zero-width markers and whitespace (no manual breaks).
+    pub fn story_is_empty(&self, s: StoryRef) -> bool {
+        self.story(s).is_some_and(|blocks| {
+            blocks.iter().all(|block| {
+                block.as_para().is_some_and(|para| {
+                    para.objects.iter().all(InlineObject::is_marker)
+                        && para.text.chars().all(|ch| {
+                            !matches!(ch, crate::para::LINE_BREAK | crate::para::PAGE_BREAK | crate::para::COLUMN_BREAK)
+                                && (ch.is_whitespace() || ch == crate::para::OBJ)
+                        })
+                })
+            })
+        })
+    }
+
     pub fn story_mut(&mut self, s: StoryRef) -> Result<&mut Blocks> {
         match s {
             StoryRef::Body => Ok(&mut self.body),
@@ -1711,19 +1727,96 @@ impl Document {
         out
     }
 
-    /// Drop the text box stories no box shows any more (a deleted or cut box's text), nested
-    /// ones too. Undo snapshots and the clipboard keep their own copies. Free for a document
-    /// without text boxes; otherwise one pass over its paragraphs. Returns how many went.
+    /// The text boxes shown somewhere in the document (the body, headers and footers, notes, or
+    /// other shown boxes), hidden links aside.
+    pub fn shown_text_boxes(&self) -> std::collections::BTreeSet<u32> {
+        self.shown_text_boxes_in(false)
+    }
+
+    /// [`Document::shown_text_boxes`] with every tracked change accepted: a box whose anchor is
+    /// only in a tracked deletion isn't counted.
+    pub fn accepted_text_boxes(&self) -> std::collections::BTreeSet<u32> {
+        self.shown_text_boxes_in(true)
+    }
+
+    fn shown_text_boxes_in(&self, accepted: bool) -> std::collections::BTreeSet<u32> {
+        let mut queue: Vec<StoryRef> = std::iter::once(StoryRef::Body)
+            .chain(self.parts.iter().filter(|(_, p)| p.kind != PartKind::TextBox).map(|(id, _)| StoryRef::Part(*id)))
+            .collect();
+        let mut live = std::collections::BTreeSet::new();
+        let mut i = 0usize;
+        while let Some(s) = queue.get(i).copied() {
+            i = i.saturating_add(1);
+            for b in self.story(s).into_iter().flatten() {
+                edit::each_para(b, 0, &mut |p| {
+                    for (at, o) in p.objects_with_offsets() {
+                        if accepted && p.props_of_char(at).del.is_some() {
+                            continue;
+                        }
+                        for id in o.text_boxes() {
+                            if self.parts.get(&id).is_some_and(|p| p.kind == PartKind::TextBox) && live.insert(id) {
+                                queue.push(StoryRef::Part(id));
+                            }
+                        }
+                    }
+                });
+            }
+        }
+        live
+    }
+
+    /// Drop the text box stories no box shows or links to any more (a deleted or cut box's text),
+    /// nested and chained ones too. Undo snapshots and the clipboard keep their own copies. Free
+    /// for a document without text boxes; otherwise one pass over its paragraphs. Returns how many
+    /// went.
     pub fn prune_text_boxes(&mut self) -> usize {
         if !self.parts.values().any(|p| p.kind == PartKind::TextBox) {
             return 0;
         }
-        let roots = std::iter::once(StoryRef::Body)
+        let mut queue: Vec<StoryRef> = std::iter::once(StoryRef::Body)
             .chain(self.parts.iter().filter(|(_, p)| p.kind != PartKind::TextBox).map(|(id, _)| StoryRef::Part(*id)))
             .collect();
-        let live = self.reachable(roots, &|o| o.text_boxes().into_iter().map(|id| (id, &[PartKind::TextBox][..])).collect());
+        let mut live: std::collections::BTreeSet<u32> = std::collections::BTreeSet::new();
+        for sep in [&self.footnote_separators, &self.endnote_separators] {
+            for blocks in [&sep.separator, &sep.continuation_separator, &sep.continuation_notice].into_iter().flatten() {
+                for b in blocks {
+                    edit::each_para(b, 0, &mut |p| {
+                        for o in &p.objects {
+                            for id in o.text_boxes() {
+                                if self.parts.get(&id).is_some_and(|part| part.kind == PartKind::TextBox) && live.insert(id) {
+                                    queue.push(StoryRef::Part(id));
+                                }
+                            }
+                        }
+                    });
+                }
+            }
+        }
+        let mut i = 0;
+        while let Some(s) = queue.get(i).copied() {
+            i += 1;
+            let mut found = Vec::new();
+            for b in self.story(s).into_iter().flatten() {
+                edit::each_para(b, 0, &mut |p| {
+                    for o in &p.objects {
+                        found.extend(o.text_boxes());
+                    }
+                });
+            }
+            if let StoryRef::Part(id) = s
+                && let Some(part) = self.parts.get(&id).filter(|p| p.kind == PartKind::TextBox)
+                && let Some(next) = part.body.next
+            {
+                found.push(next);
+            }
+            for id in found {
+                if self.parts.get(&id).is_some_and(|p| p.kind == PartKind::TextBox) && live.insert(id) {
+                    queue.push(StoryRef::Part(id));
+                }
+            }
+        }
         let before = self.parts.len();
-        self.parts.retain(|id, p| p.kind != PartKind::TextBox || live.contains(&StoryRef::Part(*id)));
+        self.parts.retain(|id, p| p.kind != PartKind::TextBox || live.contains(id));
         let gone = before - self.parts.len();
         if gone > 0 {
             // A link to a box that went ends the chain there (its id may be reused).
@@ -1897,24 +1990,29 @@ impl Document {
 
     /// A drawing id no shape uses yet (for gluing a connector to a shape that has none).
     pub fn next_shape_id(&self) -> u32 {
-        let mut max = 0u32;
-        let mut see = |o: &InlineObject| match o {
-            InlineObject::Shape { extra, .. } => max = max.max(extra.id),
-            InlineObject::Group { children, .. } => {
-                for c in children {
-                    if let InlineObject::Shape { extra, .. } = &c.obj {
-                        max = max.max(extra.id);
-                    }
+        let mut used = std::collections::BTreeSet::new();
+        let mut see = |o: &InlineObject| {
+            let mut todo = vec![o];
+            while let Some(o) = todo.pop() {
+                match o {
+                    InlineObject::Shape { extra, .. } => _ = used.insert(extra.id),
+                    InlineObject::Group { children, .. } => todo.extend(children.iter().map(|c| &c.obj)),
+                    _ => {}
                 }
             }
-            _ => {}
         };
-        for blocks in std::iter::once(&self.body).chain(self.parts.values().map(|p| &p.blocks)) {
+        let separators = [&self.footnote_separators, &self.endnote_separators]
+            .into_iter()
+            .flat_map(|s| [&s.separator, &s.continuation_separator, &s.continuation_notice])
+            .flatten();
+        for blocks in std::iter::once(&self.body).chain(self.parts.values().map(|p| &p.blocks)).chain(separators) {
             for b in blocks {
                 edit::each_para(b, 0, &mut |p| p.objects.iter().for_each(&mut see));
             }
         }
-        max.saturating_add(1).max(1)
+        // After the highest, or with that one taken, the first number free.
+        let next = used.last().copied().unwrap_or(0).checked_add(1);
+        next.or_else(|| (1..u32::MAX).find(|id| !used.contains(id))).unwrap_or(u32::MAX)
     }
 
     /// Change every inline object in every story (paragraphs inside tables too), copying only
@@ -2194,9 +2292,34 @@ fn story_word_count_of(bl: &Blocks, numbering: &Numbering, styles: &styles::Styl
     total
 }
 
-/// Words in `s` (tokens separated by whitespace that contain at least one alphanumeric char).
+/// Words in `s`, as Word counts them: tokens separated by whitespace or an em or en dash
+/// ("stopped—then" and "pages 10–12" are two and three words) that hold a letter or digit; each
+/// Han ideograph and kana is a word of its own, and Thai, Lao and Khmer count by dictionary.
 pub fn count_words(s: &str) -> usize {
-    s.split(|c: char| c.is_whitespace() || c == para::OBJ).filter(|w| w.chars().any(char::is_alphanumeric)).map(dictionary_words).sum()
+    // The half-width voiced sound marks belong to the kana before them, not a word of their own.
+    let word_char = |c: char| c.is_alphanumeric() && !matches!(c, '\u{FF9E}' | '\u{FF9F}');
+    let tokens: usize = s
+        .split(|c: char| c.is_whitespace() || matches!(c, '\u{2014}' | '\u{2013}') || c == para::OBJ || is_cjk_word(c))
+        .filter(|w| w.chars().any(word_char))
+        .map(dictionary_words)
+        .sum();
+    tokens.saturating_add(s.chars().filter(|c| is_cjk_word(*c)).count())
+}
+
+/// A Han ideograph or kana letter (not CJK punctuation), which Word counts as one word.
+fn is_cjk_word(c: char) -> bool {
+    matches!(c,
+        '\u{3005}'..='\u{3007}' // 々 〆 〇
+        | '\u{3031}'..='\u{3035}' | '\u{303B}' // vertical kana repeat marks, 〻
+        | '\u{3040}'..='\u{30FF}' // hiragana, katakana
+        | '\u{31F0}'..='\u{31FF}' // katakana phonetic extensions
+        | '\u{3400}'..='\u{4DBF}' // extension A
+        | '\u{4E00}'..='\u{9FFF}' // unified ideographs
+        | '\u{F900}'..='\u{FAFF}' // compatibility ideographs
+        | '\u{FF66}'..='\u{FF9D}' // half-width katakana
+        | '\u{1B000}'..='\u{1B16F}' // kana supplement and extended
+        | '\u{20000}'..='\u{3FFFF}' // extensions B and later
+    ) && c.is_alphanumeric()
 }
 
 /// Words in one whitespace-separated token: 1, or for Thai, Lao and Khmer (written without
@@ -2337,6 +2460,44 @@ fn shown_text_of(bl: &Blocks, out: &mut String, depth: usize) {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod word_count_tests {
+    use super::*;
+
+    #[test]
+    fn words_split_at_dashes_and_each_ideograph_counts() {
+        assert_eq!(count_words("stopped\u{2014}then"), 2);
+        assert_eq!(count_words("pages 10\u{2013}12"), 3);
+        assert_eq!(count_words("well-known don't"), 2);
+        assert_eq!(count_words("漢字かな"), 4);
+        assert_eq!(count_words("Word 文書 2"), 4);
+        // Thai still counts by dictionary words.
+        assert_eq!(count_words("ภาษาไทย"), count_words("ภาษา ไทย"));
+    }
+
+    #[test]
+    fn a_new_shape_number_clears_shapes_in_nested_groups() {
+        let mut d = Document::new();
+        assert_eq!(d.next_shape_id(), 1);
+        let extra = connector::ShapeExtra { id: u32::MAX, ..Default::default() };
+        let shape = InlineObject::Shape {
+            kind: para::ShapeKind::Rectangle,
+            w: 10.0,
+            h: 10.0,
+            fill: None,
+            stroke: None,
+            stroke_width: 1.0,
+            float: Default::default(),
+            story: None,
+            freeform: None,
+            effects: Default::default(),
+            extra,
+        };
+        d.insert_object(&Pos::body(0, 0), shape, &CharProps::default()).unwrap();
+        assert_eq!(d.next_shape_id(), 1, "past the last number the first free one is used");
     }
 }
 

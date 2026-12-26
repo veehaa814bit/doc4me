@@ -2358,9 +2358,11 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                 );
             }
             let mut reset = false;
+            let mut default_for = None;
             let mut result = (false, false);
             ui.horizontal(|ui| {
                 reset = ui.button(tl!("Reset")).on_hover_text(tl!("Back to the formatting the text had when this opened")).clicked();
+                default_for = set_default_menu(ui);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let ok = ui.add(crate::widgets::primary_button(ui, tl!("OK"))).clicked();
                     let cancel = ui.button(tl!("Cancel")).clicked();
@@ -2457,7 +2459,8 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             if ok {
                 apply_font(app, d);
             }
-            ok || cancel
+            let saved = default_for.is_some_and(|scope| set_default(app, "format.setDefault", font_props(d).into(), scope));
+            ok || cancel || saved
         }
         Dialog::Paragraph {
             rtl,
@@ -2593,8 +2596,23 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                 }
             }
             ui.add_space(6.0);
-            let tabs = ui.button(tl!("Tabs…")).clicked();
+            let (tabs, default_for) = ui.horizontal(|ui| (ui.button(tl!("Tabs…")).clicked(), set_default_menu(ui))).inner;
             let (ok, cancel) = buttons(ui, tl!("OK"));
+            if let Some(scope) = default_for {
+                let props = paragraph_props(
+                    *rtl,
+                    align,
+                    [*left, *right, *first],
+                    [*before, *after],
+                    *line,
+                    [*keep_next, *keep_lines, *page_break, *widow],
+                    *opts,
+                    *asian,
+                );
+                if set_default(app, "para.setDefault", props, scope) {
+                    return true;
+                }
+            }
             if ok || tabs {
                 apply_paragraph(
                     app,
@@ -2925,7 +2943,9 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                 ui.radio_value(rtl, false, tl!("Left-to-right"));
                 ui.radio_value(rtl, true, tl!("Right-to-left"));
             });
+            let save_default = ui.button(tl!("Set As Default")).on_hover_text(tl!("When creating new documents")).clicked();
             let (ok, cancel) = buttons(ui, tl!("OK"));
+            let ok = ok || save_default;
             if ok {
                 let book_changed = (*book_fold, if *book_fold { *sheets } else { 0 }) != *book_was;
                 let leaving_book_fold = book_was.0 && !*book_fold;
@@ -2950,6 +2970,9 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                 }
                 if *rtl != doc4me_engine::cmd::page::sect(&app.session).rtl {
                     let _ = app.run("layout.sectionRtl", json!({"value": *rtl}));
+                }
+                if save_default {
+                    set_default(app, "layout.setDefault", Value::Null, "new");
                 }
             }
             ok || cancel
@@ -4088,6 +4111,68 @@ fn apply_paragraph(
         }
     }
     let _ = app.run("para.set", json!({ "props": props }));
+}
+
+/// The Set As Default button of the Font and Paragraph dialogs: for this document or for new ones
+/// too, as the `scope` of the command.
+fn set_default_menu(ui: &mut Ui) -> Option<&'static str> {
+    ui.menu_button(tl!("Set As Default"), |ui| {
+        let mut scope = None;
+        for (label, value) in [(tl!("This document"), "document"), (tl!("When creating new documents"), "new")] {
+            if ui.button(label).clicked() {
+                scope = Some(value);
+                ui.close();
+            }
+        }
+        scope
+    })
+    .inner
+    .flatten()
+}
+
+/// Runs a Set As Default command; false, with the reason in the status bar, when it is refused.
+fn set_default(app: &mut WordApp, id: &str, props: Value, scope: &str) -> bool {
+    match app.run(id, if props.is_null() { json!({"scope": scope}) } else { json!({"props": props, "scope": scope}) }) {
+        Ok(_) => {
+            if scope == "new" {
+                app.status(tl!("These settings will be used for new documents."));
+            }
+            true
+        }
+        Err(e) => {
+            app.status(e);
+            false
+        }
+    }
+}
+
+/// The paragraph formatting the Paragraph dialog shows, whole, with the logical alignment and
+/// indents that go with its direction.
+fn paragraph_props(
+    rtl: bool,
+    align: &str,
+    [left, right, first]: [f32; 3],
+    [before, after]: [f32; 2],
+    line: f32,
+    [keep_next, keep_lines, page_break, widow]: [bool; 4],
+    [mirror, contextual, no_line_numbers, no_hyphens]: [bool; 4],
+    [kinsoku, word_wrap, overflow, top_line, de, dn]: [bool; 6],
+) -> Value {
+    let per = crate::options::unit().pt_per_unit();
+    let align = match (rtl, align) {
+        (true, "left") => "right",
+        (true, "right") => "left",
+        (_, a) => a,
+    };
+    let (start, end) = if rtl { (right, left) } else { (left, right) };
+    json!({
+        "bidi": rtl, "align": align,
+        "indentLeft": start * per, "indentRight": end * per, "indentFirst": first * per,
+        "spaceBefore": before, "spaceAfter": after, "lineSpacing": {"rule": "multiple", "value": line},
+        "keepNext": keep_next, "keepLines": keep_lines, "pageBreakBefore": page_break, "widowControl": widow,
+        "mirrorIndents": mirror, "contextualSpacing": contextual, "suppressLineNumbers": no_line_numbers, "suppressHyphens": no_hyphens,
+        "kinsoku": kinsoku, "wordWrap": word_wrap, "overflowPunct": overflow, "topLinePunct": top_line, "autoSpaceDE": de, "autoSpaceDN": dn,
+    })
 }
 
 /// The Paragraph dialog's Asian Typography: sets the flags that changed since it opened, so an

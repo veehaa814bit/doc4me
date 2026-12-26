@@ -523,6 +523,9 @@ pub struct Session {
     layout: LaidOut,
     /// Picture edits: edited media key → original media key (Reset Picture).
     pub originals: std::collections::HashMap<String, String>,
+    protect_exceptions: std::sync::Mutex<Option<((u64, u64, String), bool)>>,
+    /// The effect, style and border drawn on pictures, by the media key of the result.
+    pub picture_looks: std::collections::HashMap<String, crate::cmd::objects::PictureLook>,
     /// Last mutating command (Repeat).
     pub last_command: Option<(String, Value)>,
     /// Macro being recorded: (name, steps).
@@ -543,6 +546,15 @@ pub struct Session {
     pub read_aloud: crate::speech::ReadAloud,
     /// Preferences the front end saves between runs.
     pub prefs: Prefs,
+    /// Where the Normal template (the saved formatting of new documents) is kept. None without a
+    /// front end that has a place for it: the defaults then live in `prefs`, for this session.
+    pub normal_store: Option<Arc<dyn crate::normal_template::NormalStore>>,
+    /// The template last read and the bytes it was in.
+    pub(crate) template_read: std::cell::RefCell<Option<(Vec<u8>, Document)>>,
+    /// Changes to the Normal template asked for by the command running now.
+    pub(crate) pending_template: Vec<crate::cmd::defaults::TemplateEdit>,
+    /// How many commands are running, one inside the other.
+    run_depth: usize,
     /// The platform's region. `Prefs::region` overrides this.
     pub system_region: doc4me_geom::Region,
     /// Custom keyboard shortcuts (`tools.customizeKeyboard`); the front end saves them too.
@@ -979,6 +991,8 @@ impl Session {
             cache: LayoutCache::new(),
             layout: None,
             originals: Default::default(),
+            protect_exceptions: Default::default(),
+            picture_looks: Default::default(),
             last_command: None,
             recording: None,
             macros: Default::default(),
@@ -995,6 +1009,10 @@ impl Session {
             table_selection: None,
             widened: None,
             prefs: Prefs::default(),
+            normal_store: None,
+            template_read: Default::default(),
+            pending_template: Vec::new(),
+            run_depth: 0,
             system_region: doc4me_geom::Region::from_locale_vars(|k| std::env::var(k).ok(), || None),
             keymap: crate::KeyMap::default(),
             ribbon: crate::RibbonLayout::default(),
@@ -1039,7 +1057,9 @@ impl Session {
     /// A blank document on the current region's paper.
     pub fn blank_document(&self) -> Document {
         let mut doc = blank_document(&self.region());
-        crate::cmd::defaults::apply(&mut doc, &self.prefs);
+        if let Err(e) = crate::cmd::defaults::apply_new(self, &mut doc) {
+            log::warn!("the Normal template wasn't used: {e}");
+        }
         doc
     }
 
@@ -1779,6 +1799,8 @@ impl Session {
             cache: _,
             layout: _,
             originals: _,
+            protect_exceptions: _,
+            picture_looks: _,
             last_command: _,
             recording: _,
             macros: _,
@@ -1791,6 +1813,10 @@ impl Session {
             document_id: _,
             read_aloud: _,
             prefs: _,
+            normal_store: _,
+            template_read: _,
+            pending_template: _,
+            run_depth: _,
             keymap: _,
             ribbon: _,
             // A preference for new documents, like `prefs`: not part of this document.
@@ -1918,7 +1944,33 @@ impl Session {
     /// Markdown Source view refuses. `None` when it can run (or doesn't exist).
     pub fn why_disabled(&self, id: &str) -> Option<&'static str> {
         let spec = self.registry.get(id)?;
-        (spec.enabled)(self).or_else(|| crate::cmd::md_source::refusal(self, id, spec.mutates))
+        self.cannot_start(spec)
+            .or_else(|| crate::cmd::md_source::refusal(self, id, spec.mutates))
+            .or_else(|| if spec.mutates { crate::cmd::protect::greyed_out(self, id, || self.protect_exceptions()) } else { None })
+    }
+
+    /// [`crate::cmd::protect::has_exceptions`] for the document as it is now: it walks the whole
+    /// document, and the ribbon asks for every button, so the answer is kept per revision.
+    fn protect_exceptions(&self) -> bool {
+        let key = (self.document_id, self.rev, self.author.clone());
+        let mut kept = self.protect_exceptions.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some((k, yes)) = kept.as_ref()
+            && *k == key
+        {
+            return *yes;
+        }
+        let yes = crate::cmd::protect::has_exceptions(self);
+        *kept = Some((key, yes));
+        yes
+    }
+
+    /// `spec`'s own check, which one of several selected objects can satisfy.
+    fn cannot_start(&self, spec: &crate::CommandSpec) -> Option<&'static str> {
+        let why = (spec.enabled)(self);
+        match spec.objects {
+            Some(targets) => crate::cmd::objects::why_no_target(self, targets, why),
+            None => why,
+        }
     }
 
     /// Whether [`Session::run`] would start command `id` here: it is known and enabled, and neither
@@ -2021,7 +2073,7 @@ impl Session {
         self.drop_stale_pronoun();
         let reg = self.registry.clone();
         let Some(spec) = reg.get(id) else { return Err(CmdError::Unknown(id.to_string())) };
-        if let Some(why) = (spec.enabled)(self) {
+        if let Some(why) = self.cannot_start(spec) {
             return Err(CmdError::Disabled(format!("{id}: {why}")));
         }
         if self.view_blocks(id, spec.mutates) {
@@ -2059,6 +2111,10 @@ impl Session {
         if spec.mutates && !template_command && !matches!(id, "edit.undo" | "edit.redo" | "edit.repeat") {
             self.last_command = Some((id.to_string(), kept()));
         }
+        // A command that fails leaves the equation being edited open and the caret in it, and a
+        // header or footer edit's way back to the body as it was.
+        let math_before = (self.math.clone(), self.sel.clone(), self.math_left);
+        let hf_return_before = spec.mutates.then(|| self.hf_return.clone());
         // Typing, caret movement and selection outside the equation commands leave the equation.
         self.math_left = false;
         if self.math.is_some()
@@ -2135,7 +2191,12 @@ impl Session {
         let document_id = self.document_id;
         let mark = documents::document_id_mark();
         let waiting = (self.pending.clone(), self.pending_at.clone());
-        let run = spec.run;
+        // Set As Default queues its change to the Normal template and may change `prefs`: both are
+        // dropped when the command fails, and the outermost command writes the queue.
+        let template_before = std::mem::take(&mut self.pending_template);
+        let prefs_before = template_command.then(|| self.prefs.clone());
+        self.run_depth = self.run_depth.saturating_add(1);
+        let (run, objects) = (spec.run, spec.objects);
         let mutates = spec.mutates;
         self.only_read = false;
         self.in_step = in_step || mutates && !matches!(id, "edit.undo" | "edit.redo" | "edit.repeat");
@@ -2143,10 +2204,14 @@ impl Session {
         let functions = if id.starts_with("equation.") || id.starts_with("insert.") { self.prefs.math_functions.clone() } else { None };
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             doc4me_doc::math_linear::with_functions(functions.as_deref(), || {
-                crate::cmd::canvas::member_command(self, id).unwrap_or_else(|| crate::cmd::column::dispatch(self, id, mutates, run, params))
+                crate::cmd::canvas::member_command(self, id).unwrap_or_else(|| match objects {
+                    Some(targets) => crate::cmd::objects::run_on_objects(self, targets, run, params),
+                    None => crate::cmd::column::dispatch(self, id, mutates, run, params),
+                })
             })
         }));
         self.in_step = in_step;
+        self.run_depth = self.run_depth.saturating_sub(1);
         if self.sel != sel_before || matches!(id, "edit.undo" | "edit.redo") {
             self.member = None;
         }
@@ -2193,6 +2258,14 @@ impl Session {
         {
             result = Err(CmdError::Disabled(format!("{id}: only the editable regions of this protected document can change")));
         }
+        if let Err(e) = self.settle_template(id, template_before, result.is_ok()) {
+            result = Err(e);
+        }
+        if result.is_err()
+            && let Some(prefs) = prefs_before
+        {
+            self.prefs = prefs;
+        }
         match &result {
             Ok(_) if spec.mutates && only_read => {
                 if let Some((_, _, h, r, t, ev, ..)) = before_doc {
@@ -2238,6 +2311,9 @@ impl Session {
                     }
                     self.touch();
                     self.doc.ensure_nonempty();
+                    if let Some(boxes) = before_doc.as_ref().and_then(|(before, ..)| crate::cmd::boxes_before(id, before)) {
+                        crate::cmd::repair_deleted_text_boxes(self, &boxes);
+                    }
                     self.doc.prune_text_boxes();
                     // Glued connectors follow the shapes they join.
                     if crate::cmd::connectors::reroutes_after(id) && crate::cmd::connectors::reroute(self) {
@@ -2257,7 +2333,10 @@ impl Session {
                 // Outline view: collapsed headings follow edits; the caret stays where it shows.
                 crate::cmd::outline::after_command(self, &sel_before);
                 // Extra selected objects last until something else is edited or selected.
-                if !matches!(id, "select.addObject" | "arrange.ungroup") && (spec.mutates || self.sel != sel_before) {
+                if !matches!(id, "select.addObject" | "arrange.ungroup")
+                    && !objects.is_some_and(|o| o.each)
+                    && (spec.mutates || self.sel != sel_before)
+                {
                     self.also_selected.clear();
                 }
                 if !id.starts_with("table.select")
@@ -2303,10 +2382,35 @@ impl Session {
                         }
                     }
                 }
+                if self.document_id == document_id {
+                    if let Some(back) = hf_return_before {
+                        self.hf_return = back;
+                    }
+                    let (math, sel, left) = math_before;
+                    if math.is_some() && self.math.is_none() {
+                        (self.math, self.sel, self.math_left) = (math, sel, left);
+                    }
+                }
                 self.status = e.to_string();
             }
         }
         result
+    }
+
+    /// After a command: the queue it started with comes back; a change to the Normal template it
+    /// made goes to the command that ran it or, at the outermost one, into the template. The
+    /// template is a file anyone can replace, so a panic reading it is an error like the others.
+    fn settle_template(&mut self, id: &str, before: Vec<crate::cmd::defaults::TemplateEdit>, succeeded: bool) -> Result<(), CmdError> {
+        let edits = std::mem::replace(&mut self.pending_template, before);
+        if !succeeded || edits.is_empty() {
+            return Ok(());
+        }
+        if self.run_depth > 0 {
+            self.pending_template.extend(edits);
+            return Ok(());
+        }
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| crate::cmd::defaults::commit_template(self, edits)))
+            .unwrap_or_else(|_| Err(CmdError::Failed(format!("{id}: the Normal template could not be updated"))))
     }
 
     /// The paragraph path the caret is in.

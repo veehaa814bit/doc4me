@@ -73,9 +73,9 @@ enum Arrange {
     SideBySide,
 }
 
-/// The viewport of window `number` (1 is the main window).
-pub fn viewport_id(number: u32) -> ViewportId {
-    if number <= 1 { ViewportId::ROOT } else { ViewportId::from_hash_of(("doc4me-window", number)) }
+/// The viewport of window `number` on the document shown (1 is the document's main window).
+fn viewport_id(app: &WordApp, number: u32) -> ViewportId {
+    if number <= 1 { app.doc_windows.viewport() } else { ViewportId::from_hash_of(("doc4me-window", app.shown_document, number)) }
 }
 
 /// Where Arrange All puts `n` windows on `screen`: stacked one above the other, each the full
@@ -166,14 +166,23 @@ pub fn state(app: &WordApp) -> Value {
     json!({
         "windows": w.numbers(),
         "split": w.split.is_some(),
-        "sideBySide": w.side_by_side,
-        "syncScroll": w.sync_scroll,
+        "sideBySide": w.side_by_side || app.beside.is_some(),
+        "syncScroll": app.beside.as_ref().map_or(w.sync_scroll, |b| b.sync),
+        "beside": app.beside.as_ref().map(|b| b.doc),
+        "documents": app.document_windows(),
     })
 }
 
-/// The document area: one canvas, or the two panes of a split window with a bar between them
+/// The document area: two documents side by side ([`crate::compare`]), one canvas, or the two panes of a split window with a bar between them
 /// (drag it to move the split, double-click it to remove the split).
 pub(crate) fn document_area(app: &mut WordApp, ui: &mut Ui) {
+    if !crate::compare::show(app, ui) {
+        active_document(app, ui);
+    }
+}
+
+/// The active document in the area it has.
+pub(crate) fn active_document(app: &mut WordApp, ui: &mut Ui) {
     if app.session.md_source.is_some() {
         crate::md_source::show(app, ui);
         return;
@@ -228,7 +237,7 @@ pub(crate) fn show_others(app: &mut WordApp, ui: &mut Ui) {
         let Some(number) = app.windows.others.get(i).map(|w| w.number) else { continue };
         let name = format!("{title}:{number}");
         let builder = ViewportBuilder::default().with_title(name).with_inner_size([960.0, 720.0]);
-        ctx.show_viewport_immediate(viewport_id(number), builder, |ui, _class| {
+        ctx.show_viewport_immediate(viewport_id(app, number), builder, |ui, _class| {
             let Some(w) = app.windows.others.get_mut(i) else { return };
             let mut canvas = std::mem::take(&mut w.canvas);
             std::mem::swap(&mut app.canvas, &mut canvas);
@@ -251,12 +260,23 @@ pub(crate) fn show_others(app: &mut WordApp, ui: &mut Ui) {
         app.windows.side_by_side = false;
     }
     if let Some(n) = app.windows.focus.take() {
-        ctx.send_viewport_cmd_to(viewport_id(n), ViewportCommand::Focus);
+        ctx.send_viewport_cmd_to(viewport_id(app, n), ViewportCommand::Focus);
     }
     if let Some(how) = app.windows.arrange.take() {
         arrange(app, &ctx, how);
     }
     sync_scroll(app);
+}
+
+/// Stack windows one above the other on the screen, as Arrange All does.
+pub(crate) fn tile(ctx: &egui::Context, windows: Vec<ViewportId>) {
+    let Some(size) = ctx.input(|i| i.viewport().monitor_size) else { return };
+    let places = tiles(Rect::from_min_size(egui::Pos2::ZERO, size), windows.len());
+    for (id, r) in windows.into_iter().zip(places) {
+        ctx.send_viewport_cmd_to(id, ViewportCommand::Maximized(false));
+        ctx.send_viewport_cmd_to(id, ViewportCommand::OuterPosition(r.min));
+        ctx.send_viewport_cmd_to(id, ViewportCommand::InnerSize(r.size()));
+    }
 }
 
 /// Move and size the windows for Arrange All or View Side by Side.
@@ -275,7 +295,7 @@ fn arrange(app: &WordApp, ctx: &egui::Context, how: Arrange) {
         Arrange::SideBySide => halves(screen).to_vec(),
     };
     for (n, r) in numbers.iter().zip(places) {
-        let id = viewport_id(*n);
+        let id = viewport_id(app, *n);
         ctx.send_viewport_cmd_to(id, ViewportCommand::Maximized(false));
         ctx.send_viewport_cmd_to(id, ViewportCommand::OuterPosition(r.min));
         ctx.send_viewport_cmd_to(id, ViewportCommand::InnerSize(r.size()));

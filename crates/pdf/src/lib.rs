@@ -22,7 +22,9 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
 
+mod glyphs;
 pub mod imposition;
+mod tags;
 
 use std::collections::{HashMap, HashSet};
 use std::num::NonZeroU16;
@@ -30,14 +32,17 @@ use std::sync::Arc;
 
 use doc4me_doc::graphic::GraphicKind;
 use doc4me_doc::para::{InlineObject, ShapeKind};
+use doc4me_doc::section::NumFormat;
 use doc4me_doc::{Document, Path as DocPath, Rgb, StoryRef};
 use doc4me_fonts::FaceRef;
 use doc4me_geom::Rect;
-use doc4me_layout::display::{DisplayOptions, Draw, MarkupOptions, Stroke as LineStyle, page_display};
+use doc4me_layout::display::{DisplayOptions, Draw, MarkupOptions, Stroke as LineStyle, item_display};
 use doc4me_layout::paint::Paint;
+use doc4me_layout::para::{ClKind, LineEnd};
 use doc4me_layout::wordart::ArtPaint;
 use doc4me_layout::{DocLayout, LayoutCache, LayoutOptions, NumeralMode, Page, Placed, layout};
 use doc4me_metafile::{Picture, PlacedItem};
+use glyphs::{baseline, left_to_right, split_clusters_with_actual, visual_order};
 use imposition::Imposition;
 use krilla::action::{Action, LinkAction};
 use krilla::annotation::{Annotation, LinkAnnotation, Target};
@@ -54,6 +59,7 @@ use krilla::paint::{Fill, FillRule, LineCap, LineJoin, Stroke, StrokeDash};
 use krilla::surface::Surface;
 use krilla::tagging::{Artifact, ArtifactType, ContentTag, Identifier, Node, SpanTag, Tag, TagGroup, TagKind, TagTree};
 use krilla::text::{Font, GlyphId, KrillaGlyph};
+use tags::TagEntry;
 
 /// A shaped glyph id as krilla takes it. Shaping gives 32-bit ids (a format-12 cmap can map to
 /// any), but krilla's font subsetting takes 16-bit ones and panics on a larger id: one that
@@ -244,7 +250,7 @@ pub fn export_layout(doc: &Document, lay: &DocLayout, opts: &PdfOptions) -> Resu
     let pages: Vec<usize> = match &opts.pages {
         Some(v) => {
             if let Some(bad) = v.iter().find(|p| **p >= lay.pages.len()) {
-                return Err(PdfError::BadPage(*bad + 1));
+                return Err(PdfError::BadPage(bad.saturating_add(1)));
             }
             v.clone()
         }
@@ -335,7 +341,11 @@ fn write(doc: &Document, lay: &DocLayout, opts: &PdfOptions, pages: &[usize], ou
         vectors: HashMap::new(),
         tags: Vec::new(),
         tag_index: HashMap::new(),
+        at: (0, 0),
         links: Vec::new(),
+        last_link: None,
+        turn: kurbo::Affine::IDENTITY,
+        clips: Vec::new(),
         bookmarks: std::cell::OnceCell::new(),
     };
     if !impose && let Some(o) = ex.outline(pages) {
@@ -368,7 +378,7 @@ fn write(doc: &Document, lay: &DocLayout, opts: &PdfOptions, pages: &[usize], ou
             }
             s.finish();
             for a in annotations {
-                kp.add_annotation(a);
+                ex.annotate(&mut kp, a);
             }
             kp.finish();
         }
@@ -401,7 +411,7 @@ fn write(doc: &Document, lay: &DocLayout, opts: &PdfOptions, pages: &[usize], ou
         }
     } else {
         for &pi in pages {
-            let Some(page) = lay.pages.get(pi) else { return Err(PdfError::BadPage(pi + 1)) };
+            let Some(page) = lay.pages.get(pi) else { return Err(PdfError::BadPage(pi.saturating_add(1))) };
             let fit = Fit::of(page);
             let (w, h) = (clamp_side(fit.paper_w), clamp_side(page.h));
             let size = Size::from_wh(w, h).ok_or(PdfError::NoPages)?;
@@ -421,7 +431,7 @@ fn write(doc: &Document, lay: &DocLayout, opts: &PdfOptions, pages: &[usize], ou
             s.finish();
             if opts.include_links {
                 for a in ex.annotations(fit) {
-                    kp.add_annotation(a);
+                    ex.annotate(&mut kp, a);
                 }
             }
             kp.finish();
@@ -561,7 +571,10 @@ fn metadata(doc: &Document, opts: &PdfOptions) -> Metadata {
     if !title.trim().is_empty() {
         m = m.title(title);
     }
-    let author = opts.author.clone().unwrap_or_else(|| c.creator.clone());
+    // "Remove personal information from file properties on save" covers the PDF's author too: the
+    // document's creator is left out (an author the caller names is still written).
+    let kept = if doc.settings.remove_personal_info { String::new() } else { c.creator.clone() };
+    let author = opts.author.clone().unwrap_or(kept);
     if !author.trim().is_empty() {
         m = m.authors(vec![author]);
     }
@@ -852,11 +865,37 @@ fn shape_path(kind: ShapeKind, r: &Rect, corner: Option<u32>) -> Option<Path> {
     pb.finish()
 }
 
-/// A structure element being collected (one per paragraph, in reading order).
-struct TagEntry {
-    kind: TagKind,
-    children: Vec<Node>,
+/// A link on the page being drawn.
+struct LinkRect {
+    /// Bounds on the page, in layout points.
+    x0: f32,
+    y0: f32,
+    x1: f32,
+    y1: f32,
+    /// The corners, when the text is turned to an angle other than a quarter turn.
+    quad: Option<[(f32, f32); 4]>,
+    target: String,
+    /// Drawn in turned text: neighbours join along either axis.
+    turned: bool,
+    /// On text, rather than a picture.
+    text: bool,
+    /// The entry in `Exporter::tags` and the child there holding this link's `Link` element.
+    tag: Option<(usize, usize)>,
+    /// Where the link is read ([`TagEntry::at`]).
+    at: (usize, usize),
 }
+
+/// Whether two axis-aligned rectangles `(x0, y0, x1, y1)` of turned text sit one after the other
+/// along the page's x or y axis: equal extent on the other axis, and a gap under one `size`.
+fn turned_neighbours(a: (f32, f32, f32, f32), b: (f32, f32, f32, f32), size: f32) -> bool {
+    let same = |p: f32, q: f32| (p - q).abs() < 0.5;
+    let stacked = same(a.0, b.0) && same(a.2, b.2) && (b.1 - a.3).max(a.1 - b.3) < size;
+    let beside = same(a.1, b.1) && same(a.3, b.3) && (b.0 - a.2).max(a.0 - b.2) < size;
+    stacked || beside
+}
+
+/// A link annotation with the structure entry of its text and where it is read.
+type PageLink = (Annotation, Option<(usize, usize)>, (usize, usize));
 
 struct Exporter<'a> {
     doc: &'a Document,
@@ -874,8 +913,16 @@ struct Exporter<'a> {
     vectors: HashMap<String, Option<Arc<Vector>>>,
     tags: Vec<TagEntry>,
     tag_index: HashMap<(StoryRef, DocPath), usize>,
-    /// Link rectangles on the current page: (x0, y0, x1, y1, target).
-    links: Vec<(f32, f32, f32, f32, String)>,
+    /// Where the item being drawn is read ([`TagEntry::at`]).
+    at: (usize, usize),
+    /// Links on the current page.
+    links: Vec<LinkRect>,
+    /// The entry in `links` the last glyph run belongs to.
+    last_link: Option<usize>,
+    /// How the drawing under way is turned on the page, and the clips it shows in (each with the
+    /// turn it is under), for the place of its links.
+    turn: kurbo::Affine,
+    clips: Vec<(kurbo::Affine, kurbo::Rect)>,
     /// Bookmark positions by name (the first of a name wins), gathered once: looking each internal
     /// link up by walking the whole document made a long document with a linked table of contents
     /// take seconds to export.
@@ -884,13 +931,13 @@ struct Exporter<'a> {
 
 /// What the content being drawn is, for tagging.
 #[derive(Clone, Copy, PartialEq)]
-enum Role {
+enum Role<'a> {
     /// Paragraph content of the structure entry at this index.
     Para(usize),
     /// Header/footer, decorations: not part of the structure.
     Artifact(ArtifactType),
-    /// A floating picture (its own Figure).
-    Figure,
+    /// A picture or other graphic (its own `Figure`), with the paragraph it is anchored in.
+    Figure(Option<(StoryRef, &'a DocPath)>),
 }
 
 impl Exporter<'_> {
@@ -982,18 +1029,127 @@ impl Exporter<'_> {
                     e.children.push(Node::Leaf(id));
                 }
             }
-            Role::Figure => {
+            Role::Figure(source) => {
                 let id: Identifier = s.start_tagged(ContentTag::Other);
+                self.last_link = None;
                 f(self, s);
                 s.end_tagged();
                 let alt = alt.map(str::to_string).filter(|a| !a.is_empty()).or_else(|| Some("picture".to_string()));
-                let g = TagGroup::with_children(Tag::Figure(alt), vec![Node::Leaf(id)]);
-                self.tags.push(TagEntry { kind: Tag::Div.into(), children: vec![Node::Group(g)] });
+                let mut g = TagGroup::with_children(Tag::Figure(alt), vec![Node::Leaf(id)]);
+                // A linked picture's figure goes inside its link, as linked text does.
+                if let Some(link) = self.last_link.take().and_then(|k| self.links.get_mut(k)).filter(|l| !l.text) {
+                    link.tag = Some((self.tags.len(), 0));
+                    g = TagGroup::with_children(Tag::Link, vec![Node::Group(g)]);
+                }
+                // A figure in a table cell or a text box goes with the text there.
+                let source = source.filter(|(st, p)| matches!(st, StoryRef::Part(_)) || p.0.len() >= 4).map(|(st, p)| (st, p.clone()));
+                self.tags.push(TagEntry { kind: Tag::Div.into(), children: vec![Node::Group(g)], source, at: self.at });
             }
         }
     }
 
+    /// Put a linked run's marked content in its `Link` element, or in the paragraph when the run
+    /// made no link.
+    fn attach_para_link(&mut self, idx: usize, id: Identifier) {
+        if let Some(li) = self.last_link.take()
+            && let Some(link) = self.links.get_mut(li)
+        {
+            if let Some((entry, child)) = link.tag
+                && let Some(Node::Group(g)) = self.tags.get_mut(entry).and_then(|e| e.children.get_mut(child))
+            {
+                g.push(Node::Leaf(id));
+                return;
+            }
+            if let Some(e) = self.tags.get_mut(idx) {
+                link.tag = Some((idx, e.children.len()));
+                e.children.push(Node::Group(TagGroup::with_children(Tag::Link, vec![Node::Leaf(id)])));
+                return;
+            }
+        }
+        if let Some(e) = self.tags.get_mut(idx) {
+            e.children.push(Node::Leaf(id));
+        }
+    }
+
+    /// Put a link annotation in the `Link` element of its text, or in one of its own when the text
+    /// has none (a link in a header or footer).
+    fn attach_link_annotation(&mut self, tag: Option<(usize, usize)>, at: (usize, usize), annot: Identifier) {
+        if let Some((entry, child)) = tag
+            && let Some(Node::Group(g)) = self.tags.get_mut(entry).and_then(|e| e.children.get_mut(child))
+        {
+            g.children.insert(0, Node::Leaf(annot));
+            return;
+        }
+        let g = TagGroup::with_children(Tag::Link, vec![Node::Leaf(annot)]);
+        self.tags.push(TagEntry { kind: Tag::Div.into(), children: vec![Node::Group(g)], source: None, at });
+    }
+
+    /// One draw of a paragraph's line, tagged for what it is: text as the content of the
+    /// paragraph's element `idx`, pictures and figures on their own, anything else an artifact.
+    fn line_item(&mut self, s: &mut Surface, d: &Draw, idx: usize, story: StoryRef, path: &DocPath) {
+        match d {
+            Draw::Glyphs { link: Some(_), .. } if self.opts.tagged && self.opts.include_links => {
+                self.last_link = None;
+                let id = s.start_tagged(ContentTag::Span(SpanTag::empty()));
+                self.draw(s, d);
+                s.end_tagged();
+                self.attach_para_link(idx, id);
+            }
+            Draw::Glyphs { .. } => self.tagged(s, Role::Para(idx), None, |me, s| me.draw(s, d)),
+            // A picture marked decorative: an artifact screen readers skip.
+            Draw::Image { decorative: true, .. } => self.tagged(s, Role::Artifact(ArtifactType::Other), None, |me, s| me.draw(s, d)),
+            Draw::Image { alt, .. } => self.tagged(s, Role::Figure(Some((story, path))), Some(alt), |me, s| me.draw(s, d)),
+            // Turned text, a rotated picture or group, a cut-off line: each part for what it is.
+            Draw::Turned { items, .. } | Draw::Rotated { items, .. } | Draw::Clip { items, .. } => self.within(s, d, |me, s| {
+                for it in items {
+                    me.line_item(s, it, idx, story, path);
+                }
+            }),
+            // An inline chart or diagram: its text is part of the figure, not the paragraph.
+            Draw::Figure { alt, kind, draws } => self.tagged(s, Role::Figure(Some((story, path))), Some(graphic_alt(alt, *kind)), |me, s| {
+                for d in draws {
+                    me.draw(s, d);
+                }
+            }),
+            _ => self.tagged(s, Role::Artifact(ArtifactType::Other), None, |me, s| me.draw(s, d)),
+        }
+    }
+
+    /// Run `f` for the items of a turned, rotated or clipped group, in its coordinate system.
+    fn within(&mut self, s: &mut Surface, d: &Draw, f: impl FnOnce(&mut Self, &mut Surface)) {
+        let (turn, clips) = (self.turn, self.clips.len());
+        match d {
+            Draw::Clip { rect, .. } => {
+                let Some(p) = rect_path(rect) else { return };
+                s.push_clip_path(&p, &FillRule::NonZero);
+                let r = kurbo::Rect::new(f64::from(rect.x), f64::from(rect.y), f64::from(rect.x + rect.w), f64::from(rect.y + rect.h));
+                self.clips.push((turn, r));
+            }
+            Draw::Turned { .. } | Draw::Rotated { .. } => {
+                let m = match d {
+                    Draw::Turned { x, y, turn, .. } if ok(*x) && ok(*y) => Draw::turn_matrix(*turn, *x, *y),
+                    Draw::Rotated { cx, cy, spin, .. } if ok(*cx) && ok(*cy) => spin.matrix(*cx, *cy),
+                    _ => return,
+                };
+                let [a, b, c, d, e, f] = m;
+                s.push_transform(&Transform::from_row(a, b, c, d, e, f));
+                self.turn = turn * kurbo::Affine::new(m.map(f64::from));
+            }
+            _ => return,
+        }
+        f(self, s);
+        s.pop();
+        self.turn = turn;
+        self.clips.truncate(clips);
+    }
+
     fn page(&mut self, s: &mut Surface, page: &Page, w: f32, h: f32) {
+        self.at = (self.at.0.saturating_add(1), 0);
+        self.turn = kurbo::Affine::IDENTITY;
+        self.clips.clear();
+        // A paragraph's continuation has its own element, so what is read between its two parts
+        // (the links in the footer and header) comes between them.
+        self.tag_index.clear();
         if let Some(c) = self.doc.settings.page_color
             && let Some(p) = rect_path(&Rect::new(0.0, 0.0, w, h))
         {
@@ -1018,43 +1174,40 @@ impl Exporter<'_> {
             placeholders: false,
             ..Default::default()
         };
-        for it in page.header.iter().chain(page.footer.iter()) {
-            let draws = self.draws(page, it, &dopts);
+        for (order, it) in page.header.iter().map(|it| (0, it)).chain(page.footer.iter().map(|it| (usize::MAX, it))) {
+            self.at.1 = order;
+            let draws = item_display(self.doc, page, it, &dopts);
             self.tagged(s, Role::Artifact(ArtifactType::Other), None, |me, s| {
                 for d in &draws {
                     me.draw(s, d);
                 }
             });
         }
-        for it in &page.items {
-            let draws = self.draws(page, it, &dopts);
+        for (i, it) in page.items.iter().enumerate() {
+            self.at.1 = i.saturating_add(1).min(usize::MAX - 1);
+            let draws = item_display(self.doc, page, it, &dopts);
             match it {
-                Placed::Lines { story, path, para, .. } => {
-                    let idx = self.entry(*story, path, para);
-                    for d in &draws {
-                        match d {
-                            Draw::Glyphs { .. } | Draw::Turned { .. } => self.tagged(s, Role::Para(idx), None, |me, s| me.draw(s, d)),
-                            Draw::Image { .. } => self.tagged(s, Role::Figure, None, |me, s| me.draw(s, d)),
-                            // A rotated inline picture.
-                            Draw::Rotated { items, .. } if items.iter().any(|i| matches!(i, Draw::Image { .. })) => {
-                                self.tagged(s, Role::Figure, None, |me, s| me.draw(s, d))
-                            }
-                            // An inline chart or diagram: its text is part of the figure, not the paragraph.
-                            Draw::Figure { alt, kind, draws: inner } => self.tagged(s, Role::Figure, Some(graphic_alt(alt, *kind)), |me, s| {
-                                for d in inner {
-                                    me.draw(s, d);
-                                }
-                            }),
-                            _ => self.tagged(s, Role::Artifact(ArtifactType::Other), None, |me, s| me.draw(s, d)),
+                Placed::Lines { story, path, para, l0, l1, .. } if *story != doc4me_layout::DECOR_STORY => {
+                    let idx = self.entry(*story, path, para, *l0..*l1);
+                    for i in visual_text_order(&draws) {
+                        if let Some(d) = draws.get(i) {
+                            self.line_item(s, d, idx, *story, path);
                         }
                     }
                 }
                 Placed::Image { story, path, off, .. } => {
-                    let alt = match self.doc.para(*story, path).and_then(|p| p.object_at(*off)) {
+                    let obj = self.doc.para(*story, path).and_then(|p| p.object_at(*off));
+                    // A picture marked decorative: an artifact screen readers skip.
+                    let role = if obj.is_some_and(InlineObject::is_decorative) {
+                        Role::Artifact(ArtifactType::Other)
+                    } else {
+                        Role::Figure(Some((*story, path)))
+                    };
+                    let alt = match obj {
                         Some(InlineObject::Image { alt, .. }) => alt.clone(),
                         _ => String::new(),
                     };
-                    self.tagged(s, Role::Figure, Some(&alt), |me, s| {
+                    self.tagged(s, role, Some(&alt), |me, s| {
                         for d in &draws {
                             me.draw(s, d);
                         }
@@ -1065,7 +1218,7 @@ impl Exporter<'_> {
                         Some(InlineObject::Graphic { alt, .. }) => graphic_alt(alt, graphic.kind).to_string(),
                         _ => graphic.kind.noun().to_string(),
                     };
-                    self.tagged(s, Role::Figure, Some(&alt), |me, s| {
+                    self.tagged(s, Role::Figure(Some((*story, path))), Some(&alt), |me, s| {
                         for d in &draws {
                             me.draw(s, d);
                         }
@@ -1080,13 +1233,6 @@ impl Exporter<'_> {
         }
     }
 
-    /// Display items for one placed item.
-    fn draws(&self, page: &Page, it: &Placed, dopts: &DisplayOptions) -> Vec<Draw> {
-        let one =
-            Page { w: page.w, h: page.h, section: page.section, number: page.number, items: vec![it.clone()], body: page.body, ..Default::default() };
-        page_display(self.doc, &one, dopts)
-    }
-
     /// A heading's text for bookmarks and tags: what the pages show. That leaves out what its
     /// layout `pl` left out (hidden text, resolved as laid out, so table formatting counts too) and,
     /// without markup, tracked deletions.
@@ -1098,33 +1244,40 @@ impl Exporter<'_> {
         p.text_without(&dropped)
     }
 
-    /// The structure entry for a paragraph (created on first sight, in reading order).
-    fn entry(&mut self, story: StoryRef, path: &DocPath, pl: &doc4me_layout::para::ParaLayout) -> usize {
-        if let Some(i) = self.tag_index.get(&(story, path.clone())) {
-            return *i;
-        }
-        let kind: TagKind = match self.doc.para(story, path).map(|p| self.doc.styles.resolve_para(&p.props).outline_level) {
-            Some(Some(l)) if l < 6 => {
-                let title = self.doc.para(story, path).map(|p| self.title_text(p, pl).trim().chars().take(200).collect::<String>());
-                Tag::Hn(NonZeroU16::new(u16::from(l) + 1).unwrap_or(NonZeroU16::MIN), title).into()
+    /// The structure entry for a paragraph on this page. A heading starts at its first visible line.
+    fn entry(&mut self, story: StoryRef, path: &DocPath, pl: &doc4me_layout::para::ParaLayout, lines: std::ops::Range<usize>) -> usize {
+        let key = (story, path.clone());
+        let heading: Option<TagKind> = match self.doc.para(story, path).map(|p| (p, self.doc.styles.resolve_para(&p.props).outline_level)) {
+            Some((p, Some(l))) if l < 6 && lines.contains(&first_heading_line(pl)) => {
+                let title = self.title_text(p, pl).trim().chars().take(200).collect::<String>();
+                Some(Tag::Hn(NonZeroU16::new(u16::from(l) + 1).unwrap_or(NonZeroU16::MIN), Some(title)).into())
             }
-            _ => Tag::P.into(),
+            _ => None,
         };
-        self.tags.push(TagEntry { kind, children: Vec::new() });
+        if let Some(&i) = self.tag_index.get(&key) {
+            // A piece holding only a break, in an earlier column, can have opened the entry.
+            if let (Some(kind), Some(e)) = (heading, self.tags.get_mut(i))
+                && !matches!(e.kind, TagKind::Hn(..))
+            {
+                e.kind = kind;
+                if e.children.is_empty() {
+                    e.at = self.at;
+                }
+            }
+            return i;
+        }
+        self.tags.push(TagEntry { kind: heading.unwrap_or_else(|| Tag::P.into()), children: Vec::new(), source: Some(key.clone()), at: self.at });
         let i = self.tags.len() - 1;
-        self.tag_index.insert((story, path.clone()), i);
+        self.tag_index.insert(key, i);
         i
     }
 
     fn tag_tree(&mut self) -> TagTree {
-        let mut tree = TagTree::new().with_lang(self.doc.styles.default_chr.lang.clone());
-        for e in std::mem::take(&mut self.tags) {
-            if e.children.is_empty() {
-                continue;
-            }
-            tree.push(TagGroup::with_children(e.kind, e.children));
-        }
-        tree
+        let mut tags = std::mem::take(&mut self.tags);
+        // Stable: what is read at one place keeps its order.
+        tags.sort_by_key(|e| e.at);
+        self.tag_index.clear();
+        tags::build_tag_tree(self.doc, tags)
     }
 
     fn draw(&mut self, s: &mut Surface, d: &Draw) {
@@ -1134,10 +1287,21 @@ impl Exporter<'_> {
                     self.draw(s, d);
                 }
             }
-            Draw::Glyphs { face, size, glyphs, color, alpha, synth_bold, synth_italic, text, link, ranges, preserve_words } => {
-                self.glyphs(s, face, *size, glyphs, *color, *alpha, *synth_bold, *synth_italic, text, ranges, *preserve_words);
-                if let Some(l) = link {
-                    self.link_rect(face, *size, glyphs, l);
+            Draw::Glyphs { face, size, glyphs, color, alpha, synth_bold, synth_italic, text, link, ranges, preserve_words, x_scale } => {
+                let scale = if x_scale.is_finite() && *x_scale > 0.0 && (x_scale - 1.0).abs() > 1e-4 { *x_scale } else { 1.0 };
+                match glyphs.first().map(|g| g.1).filter(|x0| scale != 1.0 && ok(*x0)) {
+                    // Scaled letters (`w:w`): drawn stretched across from the run's start, their
+                    // positions brought back so the stretch puts each where the layout has it.
+                    Some(x0) => {
+                        let moved: Vec<(u32, f32, f32)> = glyphs.iter().map(|&(g, x, y)| (g, x0 + (x - x0) / scale, y)).collect();
+                        s.push_transform(&Transform::from_row(scale, 0.0, 0.0, 1.0, x0 * (1.0 - scale), 0.0));
+                        self.glyphs(s, face, *size, &moved, *color, *alpha, *synth_bold, *synth_italic, text, ranges, *preserve_words);
+                        s.pop();
+                    }
+                    None => self.glyphs(s, face, *size, glyphs, *color, *alpha, *synth_bold, *synth_italic, text, ranges, *preserve_words),
+                }
+                if let Some(l) = link.as_ref().filter(|_| self.opts.include_links) {
+                    self.link_rect(face, *size, glyphs, l, scale);
                 }
             }
             Draw::Fill { rect, color, alpha } => {
@@ -1149,7 +1313,13 @@ impl Exporter<'_> {
                 }
             }
             Draw::Line { x0, y0, x1, y1, width, color, stroke, alpha } => self.line(s, (*x0, *y0, *x1, *y1), *width, *color, *stroke, *alpha),
-            Draw::Image { rect, media, crop, alpha } => self.picture(s, rect, media, crop, *alpha),
+            Draw::Image { rect, media, crop, alpha, link, .. } => {
+                self.picture(s, rect, media, crop, *alpha);
+                if let Some(l) = link.as_ref().filter(|_| self.opts.include_links) {
+                    let r = kurbo::Rect::new(f64::from(rect.x), f64::from(rect.y), f64::from(rect.x + rect.w), f64::from(rect.y + rect.h));
+                    self.link_area(r, l, None);
+                }
+            }
             Draw::Path { segs, fill: f, stroke, stroke_width, look } => {
                 let mut pb = PathBuilder::new();
                 append_path(&mut pb, &doc4me_layout::display::seg_path(segs));
@@ -1287,36 +1457,11 @@ impl Exporter<'_> {
                 s.set_stroke(None);
             }
             Draw::Mark { .. } | Draw::MarkText { .. } => {}
-            Draw::Clip { rect, items } => {
-                let Some(clip) = rect_path(rect) else { return };
-                s.push_clip_path(&clip, &FillRule::NonZero);
+            Draw::Clip { items, .. } | Draw::Turned { items, .. } | Draw::Rotated { items, .. } => self.within(s, d, |me, s| {
                 for it in items {
-                    self.draw(s, it);
+                    me.draw(s, it);
                 }
-                s.pop();
-            }
-            Draw::Turned { x, y, turn, items } => {
-                if !ok(*x) || !ok(*y) {
-                    return;
-                }
-                let [a, b, c, d, e, f] = Draw::turn_matrix(*turn, *x, *y);
-                s.push_transform(&Transform::from_row(a, b, c, d, e, f));
-                for it in items {
-                    self.draw(s, it);
-                }
-                s.pop();
-            }
-            Draw::Rotated { cx, cy, spin, items } => {
-                if !ok(*cx) || !ok(*cy) {
-                    return;
-                }
-                let [a, b, c, d, e, f] = spin.matrix(*cx, *cy);
-                s.push_transform(&Transform::from_row(a, b, c, d, e, f));
-                for it in items {
-                    self.draw(s, it);
-                }
-                s.pop();
-            }
+            }),
         }
     }
 
@@ -1344,27 +1489,22 @@ impl Exporter<'_> {
         };
         s.set_fill(None);
         match style {
-            LineStyle::Solid => {
-                s.set_stroke(Some(stroke(w, None, LineCap::Butt)));
-                seg(s, 0.0, 0.0);
-            }
-            LineStyle::Dotted => {
-                s.set_stroke(Some(stroke(w, Some(StrokeDash { array: vec![w, w * 2.0], offset: 0.0 }), LineCap::Butt)));
-                seg(s, 0.0, 0.0);
-            }
-            LineStyle::Dashed => {
-                s.set_stroke(Some(stroke(w, Some(StrokeDash { array: vec![w * 4.0, w * 2.0], offset: 0.0 }), LineCap::Butt)));
-                seg(s, 0.0, 0.0);
-            }
-            LineStyle::DotDash => {
-                s.set_stroke(Some(stroke(w, Some(StrokeDash { array: vec![w * 4.0, w * 2.0, w, w * 2.0], offset: 0.0 }), LineCap::Butt)));
+            LineStyle::Solid
+            | LineStyle::Dotted
+            | LineStyle::Dashed
+            | LineStyle::BorderDotted
+            | LineStyle::BorderDashed
+            | LineStyle::BorderDotDash => {
+                let dash = style.dashes().map(|d| StrokeDash { array: d.iter().map(|k| k * w).collect(), offset: 0.0 });
+                s.set_stroke(Some(stroke(w, dash, LineCap::Butt)));
                 seg(s, 0.0, 0.0);
             }
             LineStyle::Double | LineStyle::Triple => {
-                // Two thinner lines either side of the centre line.
+                // Two thinner lines either side of the centre line; three as far apart as those two.
                 let (dx, dy) = (x1 - x0, y1 - y0);
                 let len = (dx * dx + dy * dy).sqrt().max(1e-3);
-                let (nx, ny) = (-dy / len * w * 0.9, dx / len * w * 0.9);
+                let gap = if style == LineStyle::Triple { w * 1.8 } else { w * 0.9 };
+                let (nx, ny) = (-dy / len * gap, dx / len * gap);
                 s.set_stroke(Some(stroke(w * 0.6, None, LineCap::Butt)));
                 seg(s, nx, ny);
                 seg(s, -nx, -ny);
@@ -1529,17 +1669,41 @@ impl Exporter<'_> {
         // ligatures can't be guessed back from the font's cmap), else a guess.
         let valid = known.len() == glyphs.len() && known.iter().all(|r| r.start < r.end && text.get(r.clone()).is_some());
         let (txt, ranges) = if valid { (text.to_string(), known.to_vec()) } else { self.map_text(face, glyphs, text) };
+        let rtl = txt.chars().any(doc4me_fonts::is_rtl);
+        let thai_or_lao = txt.chars().any(|c| matches!(c, '\u{0E00}'..='\u{0EFF}')) && ranges.windows(2).any(|w| matches!(w, [a, b] if a == b));
+        // Spaces and punctuation alone between right-to-left words come in reading order too.
+        let reorder = (rtl || !txt.chars().any(char::is_alphanumeric)) && !left_to_right(glyphs);
+        let (txt, placed, actual) = if reorder || thai_or_lao {
+            let (split, parts, actual) = split_clusters_with_actual(&txt, glyphs, &ranges, &self.cmap(face));
+            let order = if reorder {
+                visual_order(&txt, glyphs, &ranges, &parts)
+            } else {
+                let mut order: Vec<usize> = (0..glyphs.len()).collect();
+                if !rtl {
+                    // Marks come out of shaping in the order drawn: written as spelled, a reader
+                    // that ignores ActualText still gets the letters in order.
+                    order.sort_by_key(|&g| parts.get(g).map_or(usize::MAX, |r| r.start));
+                }
+                order
+            };
+            let placed: Vec<_> = order.iter().filter_map(|&i| Some((*glyphs.get(i)?, parts.get(i)?.clone()))).collect();
+            let actual: Vec<(std::ops::Range<usize>, String)> = actual.into_iter().map(|(r, t)| (r, t.to_string())).collect();
+            (split.into_owned(), placed, actual)
+        } else {
+            (txt, glyphs.iter().copied().zip(ranges).collect(), Vec::new())
+        };
+        // The run's baseline: the y most of its glyphs share (marks can sit higher or lower).
+        let y0 = baseline(glyphs).unwrap_or(y0);
         let upem = face.upem.max(1.0) as f32;
-        let kg: Vec<KrillaGlyph> = glyphs
+        let kg: Vec<KrillaGlyph> = placed
             .iter()
-            .zip(ranges)
             .enumerate()
             .map(|(k, ((g, x, y), r))| {
-                let adv = match glyphs.get(k + 1) {
-                    Some((_, nx, _)) => (nx - x) / size,
+                let adv = match placed.get(k + 1) {
+                    Some(((_, nx, _), _)) => (nx - x) / size,
                     None => face.advance(*g) as f32 / upem,
                 };
-                KrillaGlyph::new(glyph_id(*g), adv, 0.0, (y0 - y) / size, 0.0, r, None)
+                KrillaGlyph::new(glyph_id(*g), adv, 0.0, (y0 - y) / size, 0.0, r.clone(), None)
             })
             .collect();
         let pushed = italic;
@@ -1557,15 +1721,20 @@ impl Exporter<'_> {
                 // ActualText describes logical words without changing each glyph's Unicode map.
                 // Positioned open-font substitutes can otherwise be extracted with spaces inside
                 // words. Keep complex/reversed mappings on krilla's existing shaping path.
-                let spans = if preserve_words && valid && glyphs.iter().all(|(_, _, y)| (y - y0).abs() < 0.01) {
+                let spans: Vec<(std::ops::Range<usize>, String)> = if !actual.is_empty() {
+                    actual_segments(&kg, &actual)
+                } else if preserve_words && valid && glyphs.iter().all(|(_, _, y)| (y - y0).abs() < 0.01) {
                     logical_word_spans(&txt, &kg, |g| face.advance(g) as f32 / upem)
+                        .into_iter()
+                        .filter_map(|(gs, word)| Some((gs, txt.get(word)?.to_string())))
+                        .collect()
                 } else {
                     Vec::new()
                 };
                 let draw = |s: &mut Surface, range: std::ops::Range<usize>, actual: Option<&str>| {
                     if let Some(gs) = kg.get(range.clone())
                         && !gs.is_empty()
-                        && let Some((_, gx, _)) = glyphs.get(range.start)
+                        && let Some(((_, gx, _), _)) = placed.get(range.start)
                     {
                         if let Some(actual) = actual {
                             s.draw_glyphs_with_actual_text(Point::from_xy(*gx, y0), gs, font.clone(), &txt, size, actual);
@@ -1577,9 +1746,7 @@ impl Exporter<'_> {
                 let mut at = 0;
                 for (gs, word) in spans {
                     draw(s, at..gs.start, None);
-                    if let Some(text) = txt.get(word) {
-                        draw(s, gs.clone(), Some(text));
-                    }
+                    draw(s, gs.clone(), Some(&word));
                     at = gs.end;
                 }
                 draw(s, at..kg.len(), None);
@@ -1597,25 +1764,104 @@ impl Exporter<'_> {
         }
     }
 
-    fn link_rect(&mut self, face: &FaceRef, size: f32, glyphs: &[(u32, f32, f32)], link: &str) {
-        let (Some(first), Some(last)) = (glyphs.first(), glyphs.last()) else { return };
-        let adv = face.advance(last.0) as f32 * size / face.upem.max(1.0) as f32;
-        let (x0, x1) = (first.1.min(last.1), first.1.max(last.1) + adv);
+    fn link_rect(&mut self, face: &FaceRef, size: f32, glyphs: &[(u32, f32, f32)], link: &str, scale: f32) {
+        let Some(first) = glyphs.first() else { return };
+        // The run's edges can be at any glyph: right-to-left text ends at its left.
+        let k = size / face.upem.max(1.0) as f32;
+        let (mut x0, mut x1) = (f32::INFINITY, f32::NEG_INFINITY);
+        for (g, x, _) in glyphs {
+            x0 = x0.min(*x);
+            x1 = x1.max(x + face.advance(*g) as f32 * k * scale);
+        }
         let (y0, y1) = (first.2 - size * 0.85, first.2 + size * 0.25);
-        if ![x0, x1, y0, y1].iter().all(|v| ok(*v)) {
+        self.link_area(kurbo::Rect::new(f64::from(x0), f64::from(y0), f64::from(x1), f64::from(y1)), link, Some(size));
+    }
+
+    /// A link over `r`, as drawn under the turn and clips in force. Text of `size` right after more of
+    /// the same link joins it; a picture (`None`) keeps its own.
+    fn link_area(&mut self, mut r: kurbo::Rect, link: &str, size: Option<f32>) {
+        self.last_link = None;
+        let good = |r: kurbo::Rect| [r.x0, r.y0, r.x1, r.y1].iter().all(|v| ok(*v as f32)) && r.x0 < r.x1 && r.y0 < r.y1;
+        if !good(r) || self.link_target(link).is_none() {
             return;
         }
-        if let Some(prev) = self.links.last_mut()
-            && prev.4 == link
-            && (prev.1 - y0).abs() < 0.5
-            && x0 - prev.2 < size
+        let turned = self.turn != kurbo::Affine::IDENTITY;
+        if self.turn.determinant().abs() < 1e-9 {
+            return;
+        }
+        // Cut to the clips in the text's own frame, before taking the box on the page, so turned
+        // text keeps no hidden part.
+        for (turn, clip) in &self.clips {
+            r = r.intersect((self.turn.inverse() * *turn).transform_rect_bbox(*clip));
+            if r.is_zero_area() {
+                return;
+            }
+        }
+        let seen = self.turn.transform_rect_bbox(r);
+        if !good(seen) {
+            return;
+        }
+        let [x0, y0, x1, y1] = [seen.x0, seen.y0, seen.x1, seen.y1].map(|v| v as f32);
+        let [a, b, c, d, ..] = self.turn.as_coeffs();
+        let square = (a.abs() < 1e-4 && d.abs() < 1e-4) || (b.abs() < 1e-4 && c.abs() < 1e-4);
+        let quad = (!square).then(|| {
+            // Bottom left, bottom right, top right, top left, as read: a mirrored group swaps the
+            // sides, which keeps the corners in one winding.
+            let (l, r2) = if a * d - b * c < 0.0 { (r.x1, r.x0) } else { (r.x0, r.x1) };
+            [(l, r.y1), (r2, r.y1), (r2, r.y0), (l, r.y0)].map(|p| {
+                let p = self.turn * kurbo::Point::from(p);
+                (p.x as f32, p.y as f32)
+            })
+        });
+        // More of the same link right after the last: one annotation, unless other text of the
+        // paragraph came between.
+        let continues = self.links.last().is_some_and(|prev| {
+            prev.at == self.at && prev.tag.is_none_or(|(entry, child)| self.tags.get(entry).is_some_and(|e| e.children.len() == child + 1))
+        });
+        if let Some(size) = size
+            && let Some(prev) = self.links.last_mut()
+            && continues
+            && prev.text
+            && prev.target == link
+            && prev.turned == turned
+            && prev.quad.is_none()
+            && quad.is_none()
+            && if turned {
+                turned_neighbours((prev.x0, prev.y0, prev.x1, prev.y1), (x0, y0, x1, y1), size)
+            } else {
+                (prev.y0 - y0).abs() < 0.5 && x0 - prev.x1 < size && prev.x0 - x1 < size
+            }
         {
-            prev.0 = prev.0.min(x0);
-            prev.2 = prev.2.max(x1);
+            (prev.x0, prev.y0) = (prev.x0.min(x0), prev.y0.min(y0));
+            (prev.x1, prev.y1) = (prev.x1.max(x1), prev.y1.max(y1));
+            self.last_link = Some(self.links.len() - 1);
             return;
         }
         if self.links.len() < 10_000 {
-            self.links.push((x0, y0, x1, y1, link.to_string()));
+            self.links.push(LinkRect { x0, y0, x1, y1, quad, target: link.to_string(), turned, text: size.is_some(), tag: None, at: self.at });
+            self.last_link = Some(self.links.len() - 1);
+        }
+    }
+
+    /// Where a link goes, or `None` for a missing bookmark and for targets that stay plain text.
+    fn link_target(&self, target: &str) -> Option<Target> {
+        if let Some(name) = target.strip_prefix('#') {
+            return self.bookmark(name).map(|(page, x, y)| Target::Destination(XyzDestination::new(page, Point::from_xy(x, y)).into()));
+        }
+        let url = target.trim();
+        // Only web and mail links become URI actions: a script, `file:`, `data:` or UNC target
+        // stays plain text, as in the HTML, Markdown and RTF exporters (a reader that follows a
+        // UNC link sends the user's credentials to that host).
+        doc4me_doc::link::is_web_or_mail_link(url).then(|| Target::Action(Action::Link(LinkAction::new(url.to_string()))))
+    }
+
+    /// Add a page's link annotation, in the structure tree too when the PDF is tagged.
+    fn annotate(&mut self, page: &mut krilla::page::Page, (annotation, tag, at): PageLink) {
+        if self.opts.tagged {
+            let id = page.add_tagged_annotation(annotation);
+            self.attach_link_annotation(tag, at, id);
+        } else {
+            page.add_annotation(annotation);
         }
     }
 
@@ -1667,27 +1913,20 @@ impl Exporter<'_> {
         None
     }
 
-    fn annotations(&self, fit: Fit) -> Vec<Annotation> {
+    fn annotations(&self, fit: Fit) -> Vec<PageLink> {
         let mut v = Vec::new();
-        for (x0, y0, x1, y1, target) in &self.links {
-            let ((x0, y0), (x1, y1)) = (fit.point(*x0, *y0), fit.point(*x1, *y1));
+        for l in &self.links {
+            let ((x0, y0), (x1, y1)) = (fit.point(l.x0, l.y0), fit.point(l.x1, l.y1));
             let Some(rect) = krilla::geom::Rect::from_ltrb(x0, y0, x1, y1) else { continue };
-            let t = if let Some(name) = target.strip_prefix('#') {
-                match self.bookmark(name) {
-                    Some((page, x, y)) => Target::Destination(XyzDestination::new(page, Point::from_xy(x, y)).into()),
-                    None => continue,
+            let Some(target) = self.link_target(&l.target) else { continue };
+            let link = match l.quad {
+                Some(q) => {
+                    let q = q.map(|(x, y)| fit.point(x, y)).map(|(x, y)| Point::from_xy(x, y));
+                    LinkAnnotation::new_with_quad_points(vec![krilla::geom::Quadrilateral(q)], target)
                 }
-            } else {
-                let url = target.trim();
-                // Only web and mail links become URI actions: a script, `file:`, `data:` or UNC
-                // target stays plain text, as in the HTML, Markdown and RTF exporters (a reader
-                // that follows a UNC link sends the user's credentials to that host).
-                if !doc4me_doc::link::is_web_or_mail_link(url) {
-                    continue;
-                }
-                Target::Action(Action::Link(LinkAction::new(url.to_string())))
+                None => LinkAnnotation::new(rect, target),
             };
-            v.push(Annotation::new_link(LinkAnnotation::new(rect, t), Some(target.clone())));
+            v.push((Annotation::new_link(link, Some(l.target.clone())), l.tag, l.at));
         }
         v
     }
@@ -1698,14 +1937,38 @@ impl Exporter<'_> {
         for pi in pages {
             let (Some(page), Some((out, fit))) = (self.lay.pages.get(*pi), self.out_index.get(pi)) else { continue };
             for it in &page.items {
-                let Placed::Lines { story: StoryRef::Body, path, para, l0: 0, x, y, .. } = it else { continue };
+                let Placed::Lines { story: StoryRef::Body, path, para, l0, l1, x, y, .. } = it else { continue };
                 let Some(p) = self.doc.para(StoryRef::Body, path) else { continue };
                 let Some(level) = self.doc.styles.resolve_para(&p.props).outline_level else { continue };
-                let title: String = self.title_text(p, para).split_whitespace().collect::<Vec<_>>().join(" ").chars().take(200).collect();
-                if title.is_empty() {
+                // The heading starts at its first visible line, which a leading break puts on a
+                // later page.
+                let first = first_heading_line(para);
+                if !(*l0..*l1).contains(&first) {
                     continue;
                 }
-                let (x, y) = fit.point(*x, *y);
+                let (Some(line), Some(piece)) = (para.lines.get(first), para.lines.get(*l0)) else { continue };
+                let text = self.title_text(p, para);
+                if text.trim().is_empty() {
+                    continue;
+                }
+                // With its number, as the page shows it; not a bullet.
+                let number = para.label.as_ref().filter(|_| {
+                    p.props
+                        .numbering
+                        .or(para.rp.numbering)
+                        .and_then(|n| self.doc.numbering.level(n.num, n.level.min(8)))
+                        .is_some_and(|level| !matches!(level.format, NumFormat::Bullet | NumFormat::None))
+                });
+                let title: String = number
+                    .map_or("", |label| label.text.as_str())
+                    .split_whitespace()
+                    .chain(text.split_whitespace())
+                    .collect::<Vec<_>>()
+                    .join(" ")
+                    .chars()
+                    .take(200)
+                    .collect();
+                let (x, y) = fit.point(*x, *y + line.top - piece.top);
                 flat.push((level.min(8), title, *out, x, y));
             }
         }
@@ -1963,6 +2226,32 @@ fn cluster_ends(clusters: &[usize], len: usize) -> Vec<usize> {
     ends
 }
 
+/// The glyphs written for each piece of `actual` (a byte range of the run's text and what it was
+/// typed as). A piece whose glyphs aren't all together keeps the glyphs' own text.
+fn actual_segments(glyphs: &[KrillaGlyph], actual: &[(std::ops::Range<usize>, String)]) -> Vec<(std::ops::Range<usize>, String)> {
+    let mut segs: Vec<(std::ops::Range<usize>, usize)> = Vec::new();
+    let mut k = 0usize;
+    for (i, g) in glyphs.iter().enumerate() {
+        // Glyphs come in text order here (or in reverse), so the piece is near the last one.
+        let holds = |k: usize| actual.get(k).is_some_and(|(r, _)| r.start <= g.text_range.start && g.text_range.end <= r.end);
+        if !holds(k) {
+            k = if holds(k + 1) { k + 1 } else { actual.partition_point(|(r, _)| r.end <= g.text_range.start) };
+        }
+        if !holds(k) {
+            continue;
+        }
+        match segs.last_mut() {
+            Some((gs, last)) if *last == k && gs.end == i => gs.end = i + 1,
+            _ => segs.push((i..i + 1, k)),
+        }
+    }
+    let mut seen = HashMap::new();
+    for (_, k) in &segs {
+        *seen.entry(*k).or_insert(0usize) += 1;
+    }
+    segs.into_iter().filter(|(_, k)| seen.get(k) == Some(&1)).filter_map(|(gs, k)| Some((gs, actual.get(k)?.1.clone()))).collect()
+}
+
 /// Bounded, forward-ordered ASCII word spans. Glyph ranges stay unchanged: readers that use
 /// ToUnicode still see individual characters; ActualText-aware readers also retain positioned
 /// words. Spaces/tabs stay outside spans, and complex or reversed clusters keep their own maps.
@@ -2011,5 +2300,65 @@ fn logical_word_spans(text: &str, glyphs: &[KrillaGlyph], nominal: impl Fn(u32) 
     spans
 }
 
+/// A leading page or column break can be placed separately from the heading.
+fn first_heading_line(para: &doc4me_layout::para::ParaLayout) -> usize {
+    para.lines
+        .iter()
+        .take_while(|line| {
+            matches!(line.end, LineEnd::PageBreak | LineEnd::ColumnBreak)
+                && para
+                    .clusters
+                    .get(line.c0..line.c1)
+                    .is_some_and(|cs| cs.iter().all(|c| matches!(c.kind, ClKind::PageBreak | ClKind::ColumnBreak | ClKind::Marker)))
+        })
+        .count()
+}
+
+/// The order to write a paragraph's draws in: as given, except that the glyph runs of a line holding
+/// right-to-left text go left to right as they appear. Layout gives a line's runs in reading order,
+/// but PDF viewers read the runs as written and take them to be in visual order, as each run's own
+/// glyphs are (`visual_order`): a right-to-left word in another face than the Latin around it came
+/// out in the wrong place. A line's runs are the glyph draws one after another whose baselines are
+/// within half a size of each other (a raised or lowered run stays on its line).
+fn visual_text_order(draws: &[Draw]) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..draws.len()).collect();
+    let runs: Vec<(usize, f32, f32, f32, bool)> = draws
+        .iter()
+        .enumerate()
+        .filter_map(|(i, d)| match d {
+            Draw::Glyphs { glyphs, size, text, .. } => {
+                let y = baseline(glyphs)?;
+                let left = glyphs.iter().map(|g| g.1).fold(f32::INFINITY, f32::min);
+                Some((i, y, *size, left, text.chars().any(doc4me_fonts::is_rtl)))
+            }
+            _ => None,
+        })
+        .collect();
+    let mut start = 0;
+    while start < runs.len() {
+        let mut end = start + 1;
+        while let (Some(a), Some(b)) = (runs.get(end - 1), runs.get(end))
+            && (a.1 - b.1).abs() < a.2.max(b.2) / 2.0
+        {
+            end += 1;
+        }
+        if let Some(line) = runs.get(start..end)
+            && line.iter().any(|r| r.4)
+        {
+            let mut sorted = line.to_vec();
+            sorted.sort_by(|a, b| a.3.total_cmp(&b.3));
+            for (slot, run) in line.iter().zip(&sorted) {
+                if let Some(o) = order.get_mut(slot.0) {
+                    *o = run.0;
+                }
+            }
+        }
+        start = end;
+    }
+    order
+}
+
+#[cfg(test)]
+mod parity;
 #[cfg(test)]
 mod tests;

@@ -987,7 +987,8 @@ fn rebuild_generated(s: &mut Session, leader: Option<TabLeader>) -> Result<(), C
     rebuild_generated_where(s, leader, |_| true)
 }
 
-fn rebuild_generated_where(s: &mut Session, leader: Option<TabLeader>, wanted: impl Fn(&str) -> bool) -> Result<(), CmdError> {
+/// The generated lists' entry style, made with the first list.
+fn add_entry_style(s: &mut Session) {
     if s.doc.styles.get(ENTRY_STYLE).is_none() {
         std::sync::Arc::make_mut(&mut s.doc.styles).upsert(doc4me_doc::Style {
             id: ENTRY_STYLE.into(),
@@ -999,6 +1000,9 @@ fn rebuild_generated_where(s: &mut Session, leader: Option<TabLeader>, wanted: i
             ..Default::default()
         });
     }
+}
+
+fn rebuild_generated_where(s: &mut Session, leader: Option<TabLeader>, wanted: impl Fn(&str) -> bool) -> Result<(), CmdError> {
     let mut i = 0;
     while i < s.doc.body.len() {
         let kind = s.doc.body.get(i).and_then(|b| b.as_para()).and_then(list_kind).filter(|k| wanted(k));
@@ -1006,6 +1010,7 @@ fn rebuild_generated_where(s: &mut Session, leader: Option<TabLeader>, wanted: i
             i += 1;
             continue;
         };
+        add_entry_style(s);
         if kind.starts_with("INDEX") {
             super::index::rebuild(s, i, None)?;
             i += 1;
@@ -1027,6 +1032,8 @@ fn rebuild_generated_where(s: &mut Session, leader: Option<TabLeader>, wanted: i
             added = super::continued::insert_label(s, i, label, super::continued::LIST)?;
         }
         let leader = kept.or(leader).unwrap_or(if report.is_some() { TabLeader::None } else { TabLeader::Dot });
+        // Laid out without the old entries, not as cached from before.
+        s.touch();
         let lines = entries_for(s, &kind);
         let width = super::page::sect(s).text_width();
         let make_entry = |text: &str, hanging: bool| {
@@ -1055,6 +1062,16 @@ fn rebuild_generated_where(s: &mut Session, leader: Option<TabLeader>, wanted: i
             for ((text, hanging), k) in entries_for(s, &kind).into_iter().zip(slots) {
                 s.doc.remove_block(StoryRef::Body, &Path::top(k))?;
                 s.doc.insert_block(StoryRef::Body, &Path::top(k), Block::Para(make_entry(&text, hanging)))?;
+            }
+        } else if kind.starts_with("TOC") || kind.starts_with("TOA") {
+            // The entries may have pushed what they list to later pages.
+            s.touch();
+            for (k, (text, hanging)) in entries_for(s, &kind).into_iter().take(count).enumerate() {
+                let at = i + 1 + k;
+                if s.doc.body.get(at).and_then(|b| b.as_para()).is_some_and(|p| p.text != text) {
+                    s.doc.remove_block(StoryRef::Body, &Path::top(at))?;
+                    s.doc.insert_block(StoryRef::Body, &Path::top(at), Block::Para(make_entry(&text, hanging)))?;
+                }
             }
         }
         i += 1;
