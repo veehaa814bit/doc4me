@@ -2789,12 +2789,15 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
         top = lines.last().map_or(0.0, |l| l.top + l.height);
         first = false;
     }
-    let est_h = pl
-        .styles
-        .get(mark_style as usize)
-        .map(|st| (st.ascent + st.descent) * if let LineSpacing::Multiple(m) = rp.line_spacing { m } else { 1.0 })
-        .unwrap_or(14.0)
-        .max(1.0);
+    // (An exact line is as tall as its spacing says, whatever its font.)
+    let est_h = match rp.line_spacing {
+        LineSpacing::Exactly(v) if v.is_finite() => v,
+        spacing => pl
+            .styles
+            .get(mark_style as usize)
+            .map_or(14.0, |st| (st.ascent + st.descent) * if let LineSpacing::Multiple(m) = spacing { m } else { 1.0 }),
+    }
+    .max(1.0);
     pl.row_est = est_h;
     let current = env.doc.settings.compat_mode >= doc4me_doc::COMPAT_MODE_CURRENT;
     // How far apart the paragraph's lines stand.
@@ -2811,7 +2814,16 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
     let mut skipped = 0;
     // The tab a line ended before, its stop being past the right indent there.
     let mut wrapped_tab: Option<usize> = None;
+    // Before Word 2013 mode a tab whose stop is behind a floating object still goes there, and the
+    // text after it goes on past the object, from that place at the earliest.
+    let tabs_behind = !current;
+    let mut carry: Option<f32> = None;
     loop {
+        // A span that ends before the carried place is passed over for the row's next one. (On the
+        // last one the text starts at its left instead of past the margin.)
+        while row_rest.len() > 1 && carry.is_some_and(|c| row_rest.front().is_some_and(|s| c >= s.1 - 0.01)) {
+            row_rest.pop_front();
+        }
         // A line already sits on this row (a span before this one may have been skipped).
         let beside = !row_rest.is_empty() && lines.len() > row_first;
         // The span is narrowed by a floating object.
@@ -2829,7 +2841,12 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
                 {
                     lo = first_left.max(rp.indent_left) + dw;
                 }
-                match row_spans(exclusions, top, est_h, lo, base_right, current).map(|mut spans| (spans.pop_front(), spans)) {
+                // A drop cap, or the text before on a joined line, takes room; an indent doesn't.
+                let indent = if first { first_left } else { rp.indent_left };
+                let column_left = if lo != indent || (env.joined && first && top == 0.0) { lo } else { 0.0 };
+                match row_spans(exclusions, (top, est_h), (lo, base_right), (column_left, env.width), current)
+                    .map(|mut spans| (spans.pop_front(), spans))
+                {
                     Ok((Some((a, b)), rest)) => {
                         narrowed = !rest.is_empty() || a > lo || b < base_right;
                         row_rest = rest;
@@ -2850,7 +2867,10 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
                 }
             }
         };
-        let mut x = left;
+        let line_carry = carry.take();
+        let mut x = line_carry.filter(|c| !first && *c < right_edge - 0.01).map_or(left, |c| c.max(left));
+        // Where the line's last tab went behind a floating object.
+        let mut behind_float: Option<f32> = None;
         // Label on the first line.
         if first && let Some(lab) = pl.label.as_mut() {
             // The number is aligned at the first-line indent: its left edge, centre or right edge.
@@ -2937,10 +2957,30 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
                         end = LineEnd::Wrap;
                         break;
                     }
+                    if tabs_behind
+                        && ptab.is_none()
+                        && stop.align == TabAlign::Left
+                        && stop.pos > right_edge + 0.01
+                        && row_rest.back().is_some_and(|s| stop.pos < s.1 - 0.01)
+                        && (c0..j).any(|k| pl.clusters.get(k).is_some_and(takes_room))
+                    {
+                        xs.push(x);
+                        if let Some(c) = pl.clusters.get_mut(j) {
+                            c.adv = 0.0;
+                        }
+                        x = stop.pos.max(x);
+                        behind_float = Some(x);
+                        last_break = Some(j);
+                        j += 1;
+                        continue;
+                    }
                     // A tab whose stop is past a floating object (or frame) in the row goes on
                     // from the far side of it, to its stop there, as in Word.
                     if stop.pos > right_edge + 0.01 && j > c0 && !row_rest.is_empty() {
                         end = LineEnd::Wrap;
+                        if ptab.is_none() && stop.align == TabAlign::Left {
+                            wrapped_tab = Some(j);
+                        }
                         break;
                     }
                     if ptab.is_none()
@@ -2952,6 +2992,12 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
                         // stop there, as in Word.
                         end = LineEnd::Wrap;
                         wrapped_tab = Some(j);
+                        break;
+                    }
+                    // Past the right indent still, in a span a floating object narrows: it goes on
+                    // to the first line clear of the object.
+                    if wrapped_tab == Some(j) && narrowed && stop.align == TabAlign::Left && stop.pos > base_right + 0.01 && skipped < 50 {
+                        skip = true;
                         break;
                     }
                     xs.push(x);
@@ -3054,7 +3100,7 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
                 }
                 // A tab right before a word that doesn't fit goes to the next line with it, when the
                 // word fits after the tab there (a contents entry's leader and page number).
-                if let Some(tj) = last_break
+                if let Some(tj) = last_break.filter(|_| behind_float.is_none())
                     && pl.clusters.get(tj).is_some_and(|c| c.kind == ClKind::Tab)
                     && hanging_tab != Some(tj)
                     && (c0..tj).any(|k| pl.clusters.get(k).is_some_and(takes_room))
@@ -3173,7 +3219,10 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
         }
         if skip {
             skipped += 1;
-            if row_rest.is_empty() {
+            if !row_rest.is_empty() {
+                // The word goes on to the row's next span, still from the carried place.
+                carry = line_carry;
+            } else {
                 top = if lines.len() > row_first {
                     top + even_row(lines.get_mut(row_first..).unwrap_or_default())
                 } else {
@@ -3187,6 +3236,9 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
                 };
             }
             continue;
+        }
+        if let Some(at) = behind_float.filter(|_| end == LineEnd::Wrap) {
+            carry = Some(x.max(at));
         }
         if end == LineEnd::Para || end == LineEnd::Wrap {
             let xc = x;
@@ -3398,6 +3450,14 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
             let (a, d) = pl.styles.get(mark_style as usize).map_or((raw_asc, raw_desc), |m| (m.ascent, m.descent));
             let (a, d) = if a + d > 0.0 { (a, d) } else { (raw_asc, raw_desc) };
             top + height * a / (a + d)
+        } else if let LineSpacing::Exactly(_) = rp.line_spacing
+            && holds_only_equations(pl, c0..c1)
+            && let Some(m) = pl.styles.get(mark_style as usize)
+        {
+            // An equation leaves the baseline of an exact line where its text's is, however deep
+            // it goes.
+            let (a, d) = (m.ascent, m.descent);
+            top + if a + d > height && a + d > 0.0 { height * a / (a + d) } else { height - d }
         } else {
             top + baseline_offset(rp.line_spacing, asc, height, desc).max(obj_asc.min(height - below))
         };
@@ -3692,6 +3752,16 @@ fn reorder_line(pl: &ParaLayout, line: &mut Line, width: f32) {
     line.xs = line.vis.iter().map(|v| v.x).chain(std::iter::once(end)).collect();
 }
 
+/// Whether the line of clusters `range` holds an equation and no other object.
+fn holds_only_equations(pl: &ParaLayout, range: std::ops::Range<usize>) -> bool {
+    let mut objects = pl.clusters.get(range).unwrap_or_default().iter().filter_map(|c| match c.kind {
+        ClKind::Object(k) if c.obj_h > 0.0 => Some(k),
+        _ => None,
+    });
+    let equation = |k: usize| pl.maths.iter().any(|(m, _)| *m == k);
+    objects.next().is_some_and(equation) && objects.all(equation)
+}
+
 /// Narrowest span text flows into beside a floating table, points. Word puts an empty
 /// paragraph beside a floating table in a 21.3pt gap but not in an 18.6pt one.
 const MIN_SPAN: f32 = 20.0;
@@ -3757,7 +3827,7 @@ fn cleared_top(exclusions: &[Exclusion], mut top: f32, height: f32, clear: Break
 /// column. This does not rebreak continued text beside partial-width drawings.
 pub(crate) fn full_width_wrap_top(exclusions: &[Exclusion], mut top: f32, height: f32, width: f32) -> f32 {
     for _ in 0..50 {
-        match row_spans(exclusions, top, height, 0.0, width, true) {
+        match row_spans(exclusions, (top, height), (0.0, width), (0.0, width), true) {
             Err(below) if below > top => top = below,
             _ => break,
         }
@@ -3767,9 +3837,20 @@ pub(crate) fn full_width_wrap_top(exclusions: &[Exclusion], mut top: f32, height
 
 /// The spans of a row at `top` (about `h` tall) between `lo` and `hi` that text can use around
 /// the exclusions, left to right (Square wrapping uses both sides of an object). `Err(y)`: none
-/// here, try again at `y` (below what's in the way).
-fn row_spans(exclusions: &[Exclusion], top: f32, h: f32, lo: f32, hi: f32, current: bool) -> Result<VecDeque<(f32, f32)>, f32> {
-    let here: Vec<&Exclusion> = exclusions.iter().filter(|e| e.bottom > top && e.top < top + h && e.right > lo && e.left < hi).collect();
+/// here, try again at `y` (below what's in the way). The gap an object leaves must reach the
+/// minimum measured from the `column`'s edges, whatever the paragraph's indents.
+fn row_spans(
+    exclusions: &[Exclusion],
+    (top, h): (f32, f32),
+    (lo, hi): (f32, f32),
+    (column_left, column_right): (f32, f32),
+    current: bool,
+) -> Result<VecDeque<(f32, f32)>, f32> {
+    // The whole gap up to the column's edges counts, also where an indent takes part of it from
+    // the text; a negative indent reaches past the column but adds nothing to the gap.
+    let (span_lo, span_hi) = (lo.min(column_left), hi.max(column_right));
+    let crosses = |e: &Exclusion, lo: f32, hi: f32| e.bottom > top && e.top < top + h && e.right > lo && e.left < hi;
+    let here: Vec<&Exclusion> = exclusions.iter().filter(|e| if e.top_bottom { crosses(e, lo, hi) } else { crosses(e, span_lo, span_hi) }).collect();
     if let Some(below) = here.iter().filter(|e| e.top_bottom).map(|e| e.bottom).reduce(f32::max) {
         return Err(below);
     }
@@ -3784,7 +3865,7 @@ fn row_spans(exclusions: &[Exclusion], top: f32, h: f32, lo: f32, hi: f32, curre
             Some(c) => taken.extend(c.occupied(top - e.top, top + h - e.top).into_iter().map(|(a, b)| (a + e.left, b + e.left, e.bottom, min))),
         }
         // Text on one side only: the object's other side of the row is taken too.
-        let Some(mine) = taken.get(first..).filter(|t| !t.is_empty() && !e.side.is_both()) else { continue };
+        let Some(mine) = taken.get(first..).filter(|t| !t.is_empty() && !e.side.is_both() && crosses(e, lo, hi)) else { continue };
         let left = mine.iter().map(|t| t.0).fold(f32::INFINITY, f32::min);
         let right = mine.iter().map(|t| t.1).fold(f32::NEG_INFINITY, f32::max);
         let text_left = match e.side {
@@ -3794,15 +3875,15 @@ fn row_spans(exclusions: &[Exclusion], top: f32, h: f32, lo: f32, hi: f32, curre
             _ => left - lo >= hi - right,
         };
         taken.truncate(first);
-        taken.push(if text_left { (left, hi.max(right), e.bottom, min) } else { (lo.min(left), right, e.bottom, min) });
+        taken.push(if text_left { (left, span_hi.max(right), e.bottom, min) } else { (span_lo.min(left), right, e.bottom, min) });
     }
-    taken.retain(|(l, r, ..)| *r > lo && *l < hi);
+    taken.retain(|(l, r, ..)| *r > span_lo && *l < span_hi);
     if taken.is_empty() {
         return Ok(VecDeque::from([(lo, hi)]));
     }
     // Each span with the minimum of what borders it on the left and on the right (none at the
     // row's ends; the larger wins where two objects end at the same place).
-    let mut spans = vec![(lo, hi, 0.0f32, 0.0f32)];
+    let mut spans = vec![(span_lo, span_hi, 0.0f32, 0.0f32)];
     for &(left, right, _, min) in &taken {
         spans = spans
             .into_iter()
@@ -3817,7 +3898,16 @@ fn row_spans(exclusions: &[Exclusion], top: f32, h: f32, lo: f32, hi: f32, curre
             })
             .collect();
     }
-    let spans: VecDeque<(f32, f32)> = spans.into_iter().filter(|(a, b, ml, mr)| b - a >= ml.max(*mr)).map(|(a, b, ..)| (a, b)).collect();
+    let spans: VecDeque<(f32, f32)> = spans
+        .into_iter()
+        .filter_map(|(a, b, ml, mr)| {
+            // A span reaching a column edge is measured from there, any other from its object.
+            let from = if ml == 0.0 && a == span_lo { column_left } else { a };
+            let to = if mr == 0.0 && b == span_hi { column_right } else { b };
+            let (left, right) = (a.max(lo), b.min(hi));
+            (right > left && to - from >= ml.max(mr)).then_some((left, right))
+        })
+        .collect();
     if spans.is_empty() {
         // Nothing wide enough: the line goes below the first object that ends.
         return Err(taken.iter().map(|t| t.2).reduce(f32::min).unwrap_or(top));

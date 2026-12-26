@@ -761,12 +761,16 @@ fn change_bars(doc: &Document, page: &Page, m: &MarkupOptions, alpha: f32, out: 
         let mark_rev = para.is_some_and(|p| (text && (p.mark.ins.is_some() || p.mark.del.is_some())) || (fmt && p.mark.fmt_change.is_some()));
         // A paragraph whose own formatting changed is marked on every line.
         let para_fmt = fmt && para.is_some_and(|p| p.props.fmt_change.is_some());
+        // The changes of its own text: one in a style's definition doesn't mark the lines using it.
+        let own_fmt: Option<Vec<u32>> =
+            para.filter(|_| fmt).map(|p| p.runs.iter().filter_map(|r| r.props.fmt_change.as_ref().map(|f| f.rev)).collect());
         for li in *l0..*l1 {
             let Some(line) = pl.lines.get(li) else { continue };
             let changed = para_fmt
-                || (line.c0..line.c1)
-                    .filter_map(|k| pl.clusters.get(k).and_then(|c| pl.styles.get(c.style as usize)))
-                    .any(|st| (text && (st.rc.ins.is_some() || st.rc.del.is_some())) || (fmt && st.rc.fmt.is_some()))
+                || (line.c0..line.c1).filter_map(|k| pl.clusters.get(k).and_then(|c| pl.styles.get(c.style as usize))).any(|st| {
+                    (text && (st.rc.ins.is_some() || st.rc.del.is_some()))
+                        || (fmt && own_fmt.as_ref().is_some_and(|p| st.rc.fmt.is_some_and(|f| p.contains(&f))))
+                })
                 || (mark_rev && line.end == LineEnd::Para);
             if changed {
                 let top = y + (line.top - first.top);
@@ -885,13 +889,13 @@ fn item_in(doc: &Document, it: &Placed, opts: &DisplayOptions, alpha: f32, outer
         Placed::Cell { .. } | Placed::Object { .. } => {}
         Placed::Lines { story, path, para, l0, l1, x, y, turn } if turn.is_turned() => {
             let mut items = Vec::new();
-            lines(doc, *story, path, para, *l0, *l1, 0.0, 0.0, opts, alpha, &mut items);
+            lines(doc, *story, path, para, *l0, *l1, 0.0, 0.0, *turn == TextDirection::Down, opts, alpha, &mut items);
             if *turn == TextDirection::Down {
                 items = upright_east_asian(items);
             }
             out.push(Draw::Turned { x: *x, y: *y, turn: *turn, items });
         }
-        Placed::Lines { story, path, para, l0, l1, x, y, .. } => lines(doc, *story, path, para, *l0, *l1, *x, *y, opts, alpha, out),
+        Placed::Lines { story, path, para, l0, l1, x, y, .. } => lines(doc, *story, path, para, *l0, *l1, *x, *y, false, opts, alpha, out),
     }
 }
 
@@ -988,6 +992,7 @@ fn lines(
     l1: usize,
     x: f32,
     y: f32,
+    down: bool,
     opts: &DisplayOptions,
     alpha: f32,
     out: &mut Vec<Draw>,
@@ -1241,13 +1246,23 @@ fn lines(
                     g.0 = gid;
                 }
             }
-            // WordArt effects draw the letters from their outlines; the glyphs stay, invisible,
-            // for the PDF's text.
-            // Colour glyphs (emoji) have no outlines to draw effects from.
-            let art = rc.text_effects.as_ref().filter(|_| ins.is_none() && del.is_none() && !glyphs.is_empty() && !st.face.has_color_glyphs());
-            if let Some(fx) = art {
-                let path = crate::wordart::glyph_path(&st.face, st.glyph_size(), rc.scale / 100.0, &glyphs, st.synth_italic);
-                out.push(Draw::Art { path, fx: fx.clone(), color, alpha });
+            let synth_bold = st.synth_bold || ins_mark == Some(InsertMark::Bold) || del_mark == Some(DeleteMark::Bold);
+            let synth_italic = st.synth_italic || ins_mark == Some(InsertMark::Italic) || del_mark == Some(DeleteMark::Italic);
+            // Text effects draw the letters from their outlines; the glyphs stay, invisible, for
+            // the PDF's text. Not for colour glyphs (no outlines), upright characters of
+            // top-to-bottom text (theirs would lie on their side) or `#` deletion marks. Text in
+            // revision colours keeps only the legacy effects, not WordArt's.
+            let upright = down && text.chars().any(upright_in_vertical);
+            let art = (!upright && !glyphs.is_empty() && del_mark != Some(DeleteMark::Hash) && !st.face.has_color_glyphs())
+                .then(|| crate::wordart::run_effects(rc, color, ins.is_none() && del.is_none()))
+                .flatten();
+            let has_art = art.is_some();
+            if let Some(mut fx) = art {
+                if synth_bold {
+                    crate::wordart::embolden(&mut fx, color, st.size);
+                }
+                let path = crate::wordart::glyph_path(&st.face, st.glyph_size(), rc.scale / 100.0, &glyphs, synth_italic);
+                out.push(Draw::Art { path, fx: Box::new(fx), color, alpha });
             }
             if !glyphs.is_empty() {
                 out.push(Draw::Glyphs {
@@ -1255,9 +1270,9 @@ fn lines(
                     size: st.glyph_size(),
                     glyphs,
                     color,
-                    alpha: if art.is_some() { 0.0 } else { alpha },
-                    synth_bold: st.synth_bold || ins_mark == Some(InsertMark::Bold) || del_mark == Some(DeleteMark::Bold),
-                    synth_italic: st.synth_italic || ins_mark == Some(InsertMark::Italic) || del_mark == Some(DeleteMark::Italic),
+                    alpha: if has_art { 0.0 } else { alpha },
+                    synth_bold,
+                    synth_italic,
                     text,
                     link: rc.link.clone(),
                     ranges,

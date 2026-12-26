@@ -32,7 +32,7 @@
 
 **Earlier font/section-marker study · 2026-11-15 (Windows confirmed):** [Font/section-marker audit](readiness/latin-metrics-2026-11-15.md): prepared-font corpus page-count matches improve 187→189/220, with zenodo-095 and zenodo-149 newly matching and no page-count regression among previously passing documents. Full CI passes 6/6 (2,554 native tests; one existing ignored); prepared-font tests 83/83. ALSA development setup is repaired. Windows run 43727351543 confirms 190/220 page-count matches and 95.3% excluding deferred; no criteria, references, exclusions or deferred rows changed.
 
-> **Last reviewed:** 2026-11-18 · **Last updated:** 2026-12-16 · **Change:** TH Sarabun New falls back to the bundled TH SarabunPSK on desktop. Windows corpus figures remain unchanged.
+> **Last reviewed:** 2026-12-26 · **Last updated:** 2026-12-26 · **Change:** Floats above their anchor, tabs beside floats and table cell marks follow WordCraft. Windows corpus figures were not measured again.
 
 **Windows verification · 2026-11-16:** ผลทางการจาก [run 43804632296](https://github.com/veevie55/doc4me/actions/runs/43804632296), source `093eaba`, report `15584f5`: **93.4% รวม / 95.3% ไม่นับ 22 deferred**; pages **199/220**, boundaries **104/220**, open/round-trip/stability **220/220**. ไม่ผ่าน pagination 21 page-count และ 116 page-boundary rows; [รายการพร้อมผลวัดภาษาไทย](readiness/blockers-2026-11-14.th.md) และ [English](readiness/blockers-2026-11-14.md) ตรงกับ run นี้. เกณฑ์, deferred และ excluded คงเดิม; เป้าหมาย 100% ยังไม่ถึง.
 
@@ -148,6 +148,7 @@ The [justification review](readiness/justification-review-2026-11-13.md) records
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-26 | minor | Floats above their anchor wrap the paragraphs before them; paragraph-relative floats count from above the space before; tabs beside floats, hidden cell marks, skipped grid columns and turned pictures in cells follow WordCraft; classic text effects are drawn; header and footer lists count once a page |
 | 2026-12-26 | minor | 151 more of WordCraft's layout tests pass (582 of 744): balanced columns, cell and percentage widths, merged cells and captions over page breaks, paragraph borders, margin-anchored header objects, Arabic joining across formatting, reading-view fitting |
 | 2026-12-26 | minor | Floating objects anchored on a later page of their paragraph are drawn there; lines end at slashes before Thai, after every space and between hyphens; a tab or contents page number that does not fit goes on with its leader |
 | 2026-12-26 | minor | Text in a rotated text box turns with the box; border dash patterns, character scale and All Caps are drawn from the layout |

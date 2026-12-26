@@ -6,8 +6,10 @@
 //! text box's outlines are bent by [`Warp`] before that. Blurs are approximated with
 //! [`doc4me_doc::effects::bands`], as for shapes.
 
+use doc4me_doc::effects::Shadow;
 use doc4me_doc::props::Rgb;
-use doc4me_doc::wordart::{TextEffects, TextFill, TextWarp};
+use doc4me_doc::resolve::ResolvedChar;
+use doc4me_doc::wordart::{TextEffects, TextFill, TextOutline, TextWarp};
 use doc4me_fonts::FaceRef;
 use doc4me_geom::Rect;
 use kurbo::{Affine, BezPath, PathEl, Point, Shape};
@@ -52,6 +54,53 @@ pub fn glyph_path(face: &FaceRef, size: f32, x_scale: f32, glyphs: &[(u32, f32, 
         }
     }
     out
+}
+
+/// The effects a run is drawn with: its WordArt effects on top of the legacy font effects
+/// (`w:outline`, `w:shadow`, `w:emboss`, `w:imprint`, ECMA-376 §17.3.2), as Word's PDFs draw
+/// them: hollow letters outlined in `color`; a sharp grey copy behind, down-right (shadow,
+/// emboss) or up-left (imprint). `None`: plain text. Without `wordart` (tracked text shown in
+/// revision colours) only the legacy effects apply.
+pub fn run_effects(rc: &ResolvedChar, color: Rgb, wordart: bool) -> Option<TextEffects> {
+    let w14 = rc.text_effects.as_deref().filter(|_| wordart);
+    if !(rc.outline || rc.shadow || rc.emboss || rc.engrave) {
+        return w14.cloned();
+    }
+    let mut fx = TextEffects::default();
+    if rc.outline {
+        fx.fill = Some(TextFill::None);
+        fx.outline = Some(TextOutline { color: Some(color), width: 0.5, transparency: 0.0 });
+    }
+    if rc.shadow || rc.emboss || rc.engrave {
+        let distance = (rc.size / 20.0).clamp(0.5, 6.0);
+        let angle = if rc.engrave { 225.0 } else { 45.0 };
+        fx.shadow = Some(Shadow { color: Rgb(128, 128, 128), transparency: 0.0, blur: 0.0, distance, angle, rot_with_shape: false });
+    }
+    if let Some(w) = w14 {
+        fx.overlay(w);
+    }
+    Some(fx)
+}
+
+/// Synthetic bold for text drawn from its outlines: the letters' outline widened by `size` × 0.03
+/// (the raster glyphs' synthetic-bold stroke), or such an outline in a solid fill's colour and
+/// transparency (`color` for the default fill) when there is none.
+pub fn embolden(fx: &mut TextEffects, color: Rgb, size: f32) {
+    let w = if size.is_finite() { (size * 0.03).clamp(0.0, doc4me_doc::wordart::MAX_OUTLINE) } else { 0.0 };
+    match &mut fx.outline {
+        Some(o) if o.color.is_some() => o.width += w,
+        _ => {
+            // A gradient fill gets no rim: one of a single colour would show.
+            let rim = match &fx.fill {
+                None => Some((color, 0.0)),
+                Some(TextFill::Solid { color, transparency }) => Some((*color, *transparency)),
+                Some(TextFill::None | TextFill::Gradient { .. }) => None,
+            };
+            if let Some((c, transparency)) = rim {
+                fx.outline = Some(TextOutline { color: Some(c), width: w, transparency });
+            }
+        }
+    }
 }
 
 fn bbox(path: &BezPath) -> Option<kurbo::Rect> {

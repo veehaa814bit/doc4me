@@ -407,10 +407,10 @@ impl StyleSheet {
             defaults.overlay(&ParaProps { style: None, ..t.clone() });
         }
         let (mut base, _) = self.para_style_props_over(&style, defaults, CharProps::default());
-        // `w:numId="0"` turning off the list a paragraph style numbers with also turns off the
-        // style's indents: Word puts zenodo-128's Heading 1 paragraphs with numId 0 (style: list
-        // numbering and a 21.6 pt left indent) at the margin. Direct indents still apply.
-        if p.numbering.is_some_and(|n| n.num == 0) && base.numbering.is_some_and(|n| n.num != 0) {
+        // `w:numId="0"` turning the list off also turns off the style's indents, whether or not
+        // the style is numbered: Word puts zenodo-128's Heading 1 paragraphs with numId 0 (style:
+        // list numbering and a 21.6 pt left indent) at the margin. Direct indents still apply.
+        if p.numbering.is_some_and(|n| n.num == 0) {
             base.indent_left = None;
             base.indent_first = None;
             base.indent_left_chars = None;

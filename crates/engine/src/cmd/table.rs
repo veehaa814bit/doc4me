@@ -772,6 +772,58 @@ pub(super) fn track_inserted_rows(s: &mut Session, tp: &Path, at: usize, n: usiz
     Ok(())
 }
 
+/// The cells lying wholly in grid columns `from..to`.
+fn cells_within(t: &Table, from: usize, to: usize) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    for (ri, row) in t.rows.iter().enumerate() {
+        let mut g = row.first_grid();
+        for (ci, x) in row.cells.iter().enumerate() {
+            let end = g.saturating_add(x.span());
+            if g >= from && end <= to {
+                out.push((ri, ci));
+            }
+            g = end;
+        }
+    }
+    out
+}
+
+/// With Track Changes on, mark `cells` as inserted.
+fn track_inserted_cells(s: &mut Session, tp: &Path, cells: &[(usize, usize)]) -> Result<(), CmdError> {
+    if !s.doc.settings.track_changes || cells.is_empty() {
+        return Ok(());
+    }
+    let rid = super::new_revision(s, RevisionKind::Insert);
+    let t = s.doc.table_mut(s.sel.focus.story, tp)?;
+    for &(r, c) in cells {
+        if let Some(cell) = t.rows.get_mut(r).and_then(|x| x.cells.get_mut(c)) {
+            cell.props.ins = Some(rid);
+        }
+    }
+    Ok(())
+}
+
+/// Mark `cells`, whose text a tracked deletion just marked, as deleted too. Returns `false`,
+/// marking nothing, when this author inserted every one: those go at once.
+fn track_deleted_cells(s: &mut Session, tp: &Path, cells: &[(usize, usize)]) -> Result<bool, CmdError> {
+    let story = s.sel.focus.story;
+    let own = cells.iter().all(|&(r, c)| {
+        let ins = s.doc.table(story, tp).and_then(|t| t.rows.get(r)?.cells.get(c)).and_then(|x| x.props.ins);
+        ins.and_then(|i| s.doc.revisions.get(i as usize)).is_some_and(|rv| rv.author == s.author)
+    });
+    if own {
+        return Ok(false);
+    }
+    let rid = super::new_revision(s, RevisionKind::Delete);
+    let t = s.doc.table_mut(story, tp)?;
+    for &(r, c) in cells {
+        if let Some(cell) = t.rows.get_mut(r).and_then(|x| x.cells.get_mut(c)) {
+            cell.props.del = cell.props.del.or(Some(rid));
+        }
+    }
+    Ok(true)
+}
+
 /// Mark `rows`, whose text a tracked deletion just marked, as deleted too, so accepting it takes
 /// them out. A row this author inserted never existed for the reader: it goes at once.
 fn track_deleted_rows(s: &mut Session, tp: &Path, rows: &std::collections::BTreeSet<usize>) -> CmdResult {
@@ -870,6 +922,9 @@ pub(super) fn col(s: &mut Session, right: bool) -> CmdResult {
     for _ in 0..n {
         t.insert_col(at);
     }
+    let made = cells_within(t, at, at.saturating_add(n));
+    track_inserted_cells(s, &tp, &made)?;
+    let t = s.doc.table_mut(s.sel.focus.story, &tp)?;
     // Keep the table within its width: shrink all columns proportionally.
     let total = t.total_width();
     if before > 0.0 && total > 0.0 {
@@ -911,7 +966,7 @@ fn text_spans(s: &Session, story: StoryRef, prefixes: &[Vec<u32>]) -> Vec<(Pos, 
 /// Before a table deletion removes the text `spans`: refuse when that deletes a content control
 /// locked against deletion or edits content locked against editing (#1329). With Track Changes
 /// on, text not yet deleted is marked deleted instead and the structure stays (like Word deleting
-/// a table with tracking on; the caller marks whole rows deleted with it), returning the
+/// a table with tracking on; the caller marks the rows or cells deleted with it), returning the
 /// result. With no text at all (an empty table, or one whose deletion was accepted) there is
 /// nothing for Reject All to restore and the structure goes as without tracking; with only text
 /// already marked deleted, nothing changes (removing it would lose what Reject All restores).
@@ -955,7 +1010,9 @@ fn delete_cells(s: &mut Session, _: &Value) -> CmdResult {
     let cells = selected_cells(s);
     let prefixes: Vec<Vec<u32>> = cells.iter().map(|&(r, c)| cell_prefix(&tp, r, c)).collect();
     let spans = text_spans(s, s.sel.focus.story, &prefixes);
-    if let Some(done) = guard_delete(s, &spans)? {
+    if let Some(done) = guard_delete(s, &spans)?
+        && track_deleted_cells(s, &tp, &cells)?
+    {
         return Ok(done);
     }
     let t = s.doc.table_mut(s.sel.focus.story, &tp)?;
@@ -1020,17 +1077,21 @@ fn del_col(s: &mut Session, _: &Value) -> CmdResult {
     // The cells that go with those columns: a merged cell that also spans a kept column just
     // narrows, keeping its text.
     let mut prefixes = Vec::new();
+    let mut whole = Vec::new();
     for (rr, row) in t.rows.iter().enumerate() {
         for (cc, x) in row.cells.iter().enumerate() {
             let g = t.grid_col(rr, cc);
             let mut covered = g..g.saturating_add(x.span()).min(ncols);
             if !covered.is_empty() && covered.all(|k| cols.contains(&k)) {
                 prefixes.push(cell_prefix(&tp, rr, cc));
+                whole.push((rr, cc));
             }
         }
     }
     let spans = text_spans(s, story, &prefixes);
-    if let Some(done) = guard_delete(s, &spans)? {
+    if let Some(done) = guard_delete(s, &spans)?
+        && track_deleted_cells(s, &tp, &whole)?
+    {
         return Ok(done);
     }
     let t = s.doc.table_mut(story, &tp)?;

@@ -297,9 +297,65 @@ impl Table {
         gone
     }
 
-    /// Accept or reject the tracked insertion or deletion of cell `c` of row `r`. Returns whether
-    /// the cell went (its row with it when it was the last one).
+    /// The cells tracked as one column insertion or deletion with cell `c` of row `r`: when every
+    /// cell inside its columns has the same kind of mark. A merged cell that reaches past them only
+    /// narrows with the columns.
+    pub fn marked_column(&self, r: usize, c: usize) -> Option<Vec<(usize, usize)>> {
+        let kind = |x: &Cell| (x.props.ins.is_some(), x.props.del.is_some());
+        let cell = self.rows.get(r)?.cells.get(c)?;
+        let want = kind(cell);
+        if want == (false, false) {
+            return None;
+        }
+        let from = self.grid_col(r, c);
+        let to = from.saturating_add(cell.span());
+        if from == 0 && to >= self.cols() {
+            return None;
+        }
+        let mut found = Vec::new();
+        for (ri, row) in self.rows.iter().enumerate() {
+            let mut g = row.first_grid();
+            for (ci, x) in row.cells.iter().enumerate() {
+                let end = g.saturating_add(x.span());
+                if g >= from && end <= to {
+                    if kind(x) != want {
+                        return None;
+                    }
+                    found.push((ri, ci));
+                }
+                g = end;
+            }
+        }
+        Some(found)
+    }
+
+    /// Accept or reject the tracked insertion or deletion of cell `c` of row `r`, with the whole
+    /// column when it is tracked together ([`Table::marked_column`]). Returns whether the cell went
+    /// (its row with it when it was the last one).
     pub fn resolve_cell_mark(&mut self, r: usize, c: usize, accept: bool) -> bool {
+        if let Some(column) = self.marked_column(r, c) {
+            let (from, span) = (self.grid_col(r, c), self.rows.get(r).and_then(|x| x.cells.get(c)).map_or(1, Cell::span));
+            let mut gone = false;
+            let mut inserted = false;
+            for (ri, ci) in column {
+                let Some(cell) = self.rows.get_mut(ri).and_then(|x| x.cells.get_mut(ci)) else { continue };
+                let (ins, del) = (cell.props.ins.take(), cell.props.del.take());
+                gone |= if accept { del.is_some() } else { ins.is_some() };
+                inserted |= ins.is_some();
+            }
+            if gone {
+                let before = self.total_width();
+                for _ in 0..span {
+                    self.delete_col(from);
+                }
+                // Inserting a column narrows the others to keep the table's width.
+                let after = self.total_width();
+                if inserted && !accept && before > 0.0 && after > 0.0 {
+                    self.scale_columns(before / after);
+                }
+            }
+            return gone;
+        }
         let Some(cell) = self.rows.get_mut(r).and_then(|row| row.cells.get_mut(c)) else { return false };
         let (ins, del) = (cell.props.ins.take(), cell.props.del.take());
         let gone = if accept { del.is_some() } else { ins.is_some() };
@@ -318,6 +374,17 @@ impl Table {
             }
             for c in (0..self.rows.get(r).map_or(0, |row| row.cells.len())).rev() {
                 self.resolve_cell_mark(r, c, accept);
+            }
+        }
+    }
+
+    /// Scale every column, and the widths rows give their cells and skipped columns, by `k`.
+    fn scale_columns(&mut self, k: f32) {
+        self.grid.iter_mut().for_each(|w| *w *= k);
+        for row in &mut self.rows {
+            let cells = row.cells.iter_mut().filter_map(|c| c.props.width.as_mut());
+            for w in row.props.w_before.iter_mut().chain(&mut row.props.w_after).chain(cells) {
+                *w *= k;
             }
         }
     }

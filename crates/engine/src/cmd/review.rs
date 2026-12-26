@@ -807,7 +807,14 @@ fn row_changed(r: &doc4me_doc::Row) -> bool {
 /// Accept or reject the tracked insertion or deletion of the rows and cells the paragraph at
 /// `path` is the first of, once everything after it is resolved: those `prev`, the paragraph
 /// resolved next (it comes before `path`), isn't in too. A table left without rows goes.
-fn resolve_marks(s: &mut Session, story: StoryRef, path: &doc4me_doc::Path, prev: Option<&doc4me_doc::Path>, accept: bool) -> Result<bool, CmdError> {
+fn resolve_marks(
+    s: &mut Session,
+    story: StoryRef,
+    path: &doc4me_doc::Path,
+    prev: Option<&doc4me_doc::Path>,
+    first: Option<&doc4me_doc::Path>,
+    accept: bool,
+) -> Result<bool, CmdError> {
     let mut found = false;
     let mut at = path.clone();
     // From the innermost table out.
@@ -822,7 +829,16 @@ fn resolve_marks(s: &mut Session, story: StoryRef, path: &doc4me_doc::Path, prev
         let (row, cell) = (row && !same(depth + 1), cell && !same(depth + 2));
         if row || cell {
             found = true;
+            // A column goes as one, once the selection's part of it above is resolved too.
+            let start = first.filter(|p| p.0.get(..depth) == Some(&tp.0)).and_then(|p| Some((*p.0.get(depth)?, *p.0.get(depth + 1)?)));
+            let (r0, c0) = start.map_or((0, 0), |(r, c)| (r as usize, c as usize));
             let t = s.doc.table_mut(story, &tp)?;
+            let more_above =
+                !row && t.marked_column(r, c).is_some_and(|cells| cells.iter().any(|&(ri, ci)| ri < r && (ri > r0 || (ri == r0 && ci >= c0))));
+            if more_above {
+                at = tp;
+                continue;
+            }
             if !(row && t.resolve_row_mark(r, accept)) && cell {
                 t.resolve_cell_mark(r, c, accept);
             }
@@ -1044,7 +1060,7 @@ fn resolve_sel(s: &mut Session, accept: bool, next: bool) -> CmdResult {
             }
             None => {
                 let formatted = resolve_cell(s, a.story, &a.path, accept)?;
-                if resolve_marks(s, a.story, &a.path, None, accept)? || formatted {
+                if resolve_marks(s, a.story, &a.path, None, Some(&a.path), accept)? || formatted {
                     s.clamp_selection();
                     return if next { select_next_unresolved(s) } else { sel_result(s) };
                 }
@@ -1069,7 +1085,7 @@ fn resolve_sel(s: &mut Session, accept: bool, next: bool) -> CmdResult {
         let _ = resolve_para(s, a.story, &path, (from, to), (mark, props), resolution)?;
         if ranged {
             resolve_cell(s, a.story, &path, accept)?;
-            resolve_marks(s, a.story, &path, k.checked_sub(1).and_then(|k| paths.get(k)), accept)?;
+            resolve_marks(s, a.story, &path, k.checked_sub(1).and_then(|k| paths.get(k)), paths.first(), accept)?;
         }
     }
     crate::cmd::moves::resolve(s, &moves, accept)?;

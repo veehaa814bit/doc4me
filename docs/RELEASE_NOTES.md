@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Outline, Shadow, Emboss and Engrave text effects are now shown on screen, in print and in PDF.
+- Inserting or deleting table columns and cells is tracked with Track Changes on, and can be accepted or rejected.
+- Text wraps around pictures placed above their anchor paragraph, and tabs beside pictures land where they should.
+- Numbered lists in headers and footers count once per page.
+- Hidden cell marks, skipped table columns, rotated pictures in cells and equations on fixed-height lines take the right amount of room. Some documents may paginate slightly differently.
 - Radar and bubble charts are drawn, and charts from Word show their markers, smooth lines, axis titles, label positions and number formats.
 - Tracked row and cell insertions and deletions are kept in .docx files, listed in the reviewing pane, and can be accepted or rejected. With Track Changes on, inserting or deleting rows is now tracked.
 - Shapes show the theme's gradient fills and their group's fill, and locked canvases are shown.

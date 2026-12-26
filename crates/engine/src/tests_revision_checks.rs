@@ -175,6 +175,59 @@ fn tracked_row_insertions_are_marked_and_reject_away() {
 }
 
 #[test]
+fn a_tracked_column_deletion_is_accepted_and_rejected_as_one() {
+    for how in ["all", "selection", "one"] {
+        for accept in [true, false] {
+            let mut s = table_session();
+            run(&mut s, "review.trackChanges", json!({"value": true}));
+            run(&mut s, "table.deleteColumn", json!({}));
+            assert_eq!(cells(&s), [["A1", "B1"], ["A2", "B2"]]);
+            assert!(run(&mut s, "review.changes", json!({})).to_string().contains("Deleted cell"));
+            let verb = if accept { "accept" } else { "reject" };
+            match how {
+                "all" => run(&mut s, &format!("review.{verb}All"), json!({})),
+                "selection" => {
+                    run(&mut s, "select.all", json!({}));
+                    run(&mut s, &format!("review.{verb}"), json!({}))
+                }
+                _ => {
+                    // The tracked text at the caret, then the column.
+                    caret_in(&mut s, 1, 0, 0);
+                    run(&mut s, &format!("review.{verb}"), json!({}));
+                    caret_in(&mut s, 1, 0, 0);
+                    run(&mut s, &format!("review.{verb}"), json!({}))
+                }
+            };
+            let t = table(&s).unwrap();
+            assert!(t.rows.iter().flat_map(|r| &r.cells).all(|c| c.props.del.is_none()), "{how} {verb}");
+            if accept {
+                assert_eq!(cells(&s), [["B1"], ["B2"]], "{how}");
+                assert_eq!((t.cols(), t.rows[0].props.grid_after), (1, 0), "{how}");
+            } else {
+                assert_eq!(cells(&s), [["A1", "B1"], ["A2", "B2"]], "{how}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_tracked_column_insertion_rejects_back_to_the_columns_it_was() {
+    let mut s = table_session();
+    let before = table(&s).unwrap().grid.clone();
+    run(&mut s, "review.trackChanges", json!({"value": true}));
+    run(&mut s, "table.insertColumnLeft", json!({}));
+    assert_eq!(table(&s).unwrap().rows.iter().flat_map(|r| &r.cells).filter(|c| c.props.ins.is_some()).count(), 2);
+    let mut kept = Session::new(s.doc.clone());
+    run(&mut s, "review.rejectAll", json!({}));
+    assert_eq!(cells(&s), [["A1", "B1"], ["A2", "B2"]]);
+    let after = &table(&s).unwrap().grid;
+    assert!(after.len() == before.len() && after.iter().zip(&before).all(|(a, b)| (a - b).abs() < 0.1), "{after:?} vs {before:?}");
+    run(&mut kept, "review.acceptAll", json!({}));
+    assert_eq!(table(&kept).unwrap().cols(), 3);
+    assert!(table(&kept).unwrap().rows.iter().flat_map(|r| &r.cells).all(|c| c.props.ins.is_none()));
+}
+
+#[test]
 fn a_tracked_cell_deletion_resolves_with_its_cell() {
     for accept in [true, false] {
         let mut s = table_session();
@@ -325,8 +378,9 @@ fn tracked_delete_table_removes_a_table_with_no_live_text() {
     let mut s = table_session();
     run(&mut s, "review.trackChanges", json!({"value": true}));
     for (r, c) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
-        caret_in(&mut s, r, c, 0);
-        run(&mut s, "table.deleteCells", json!({}));
+        let at = |off| Pos { story: StoryRef::Body, path: doc4me_doc::Path(vec![0, r, c, 0]), off };
+        s.sel = Selection { anchor: at(0), focus: at(2) };
+        run(&mut s, "text.delete", json!({}));
     }
     run(&mut s, "review.acceptAll", json!({}));
     assert!(table(&s).is_some());

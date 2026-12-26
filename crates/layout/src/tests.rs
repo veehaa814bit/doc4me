@@ -2875,7 +2875,7 @@ fn derived_table_style_merges_its_base() {
     assert!(!cell_para(&lay(&d2), 2, 0).styles[0].rc.bold);
 }
 
-fn text_box(d: &mut Document, at: usize, text: &str, w: f32, h: f32, float: doc4me_doc::para::Float) -> u32 {
+pub(crate) fn text_box(d: &mut Document, at: usize, text: &str, w: f32, h: f32, float: doc4me_doc::para::Float) -> u32 {
     text_box_at(d, &Pos::body(0, at), text, w, h, float)
 }
 
@@ -2898,7 +2898,7 @@ fn text_box_at(d: &mut Document, pos: &Pos, text: &str, w: f32, h: f32, float: d
     id
 }
 
-fn box_rect(l: &DocLayout, id: u32) -> doc4me_geom::Rect {
+pub(crate) fn box_rect(l: &DocLayout, id: u32) -> doc4me_geom::Rect {
     l.pages[0]
         .items
         .iter()
@@ -5531,7 +5531,7 @@ fn inline_picture_wider_than_the_text_keeps_its_size() {
 }
 
 /// The paragraph at `path` on page 0: its first line's x, its y and its line count.
-fn para_at(l: &DocLayout, path: &[u32]) -> Vec<(f32, f32, usize)> {
+pub(crate) fn para_at(l: &DocLayout, path: &[u32]) -> Vec<(f32, f32, usize)> {
     l.pages[0]
         .items
         .iter()
@@ -6910,7 +6910,7 @@ fn footer_page_total_needs_one_body_pass() {
     d.last_section.footers.default = Some(id);
     let first = |d: &Document| {
         let totals = Totals::first_guess(d.sections().len());
-        layout_pass(d, &mut LayoutCache::new(), &LayoutOptions::default(), &HashMap::new(), &totals, true)
+        layout_pass(d, &mut LayoutCache::new(), &LayoutOptions::default(), &HashMap::new(), &totals, true, (&EarlyFloats::new(), true))
     };
     assert!(matches!(first(&d), Pass::Done(l) if l.pages.len() == 3), "the footer's total asked for another pass");
     // The same field in the body is only known once every page is laid out.

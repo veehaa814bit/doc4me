@@ -821,12 +821,14 @@ impl InlineObject {
         let fin = |v: f32| if v.is_finite() { v } else { 0.0 };
         let sx = if fin(*ch_w) > 0.0 { fin(w) / ch_w } else { 1.0 };
         let sy = if fin(*ch_h) > 0.0 { fin(h) / ch_h } else { 1.0 };
+        // (A group sized by a share of the page can be larger than an object's own size stops at.)
+        let most = |v: f32| fin(v).clamp(4000.0, 100_000.0);
         children
             .iter()
             .take(MAX_GROUP_CHILDREN)
             .filter_map(|c| {
                 let (cw, chh, _) = c.obj.frame()?;
-                let r = [x + fin(c.x) * sx, y + fin(c.y) * sy, (fin(cw) * sx).clamp(0.0, 4000.0), (fin(chh) * sy).clamp(0.0, 4000.0)];
+                let r = [x + fin(c.x) * sx, y + fin(c.y) * sy, (fin(cw) * sx).clamp(0.0, most(w)), (fin(chh) * sy).clamp(0.0, most(h))];
                 (!matches!(c.obj, InlineObject::Group { .. })).then_some((r, &c.obj))
             })
             .collect()
