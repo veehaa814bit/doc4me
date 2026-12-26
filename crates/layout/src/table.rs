@@ -369,6 +369,7 @@ pub fn measure_table_columns(doc: &doc4me_doc::Document, t: &Table) -> Vec<(f32,
             }
             g += span;
         }
+        spanned.extend(row_gaps(row, g).map(|(g, span, w)| (g, span, w, w)));
     }
     for (g, span, min, max) in spanned {
         let Some(cs) = cols.get_mut(g..(g + span).min(ncols)) else { continue };
@@ -578,6 +579,21 @@ fn layout_cell(
     r
 }
 
+/// Where the last line of the cell's paragraph `last` starts, in its box, when it holds only the
+/// paragraph's mark after a line break.
+fn mark_line_top(items: &[Placed], cpath: &[u32], last: usize) -> Option<f32> {
+    let own = |p: &doc4me_doc::Path| p.0.split_last().is_some_and(|(k, rest)| rest == cpath && *k as usize == last);
+    items.iter().rev().find_map(|it| match it {
+        Placed::Lines { path, para, l0, l1, y, .. } if own(path) => {
+            let line = para.lines.get(l1.checked_sub(1)?).filter(|_| *l1 == para.lines.len())?;
+            let broken = l1.checked_sub(2).and_then(|k| para.lines.get(k)).is_some_and(|l| l.end == LineEnd::LineBreak);
+            let bare = para.clusters.get(line.c0..line.c1).is_some_and(|c| c.iter().all(|c| c.kind == crate::para::ClKind::Marker));
+            (broken && bare).then_some(y + line.top - para.lines.get(*l0)?.top)
+        }
+        _ => None,
+    })
+}
+
 fn layout_cell_in(
     ctx: &mut Ctx,
     story: StoryRef,
@@ -598,7 +614,15 @@ fn layout_cell_in(
     let hide_mark = cell.props.hide_mark && (n == 1 || ctx.doc.settings.compat_mode >= doc4me_doc::COMPAT_MODE_CURRENT);
     let ignored = (hide_mark || nested_tail) && cell.blocks.last().and_then(|b| b.as_para()).is_some_and(|p| mark_only(ctx, p));
     if !ignored || n == 0 {
-        return layout_box(ctx, story, &cell.blocks, cpath, cw, text, depth, None);
+        let mut b = layout_box(ctx, story, &cell.blocks, cpath, cw, text, depth, None);
+        // Nor does a hidden mark's own line after a closing line break count, nor the space after
+        // it: "text<w:br/>¶" rows are as tall as their text.
+        if cell.props.hide_mark
+            && let Some(top) = mark_line_top(&b.items, cpath, n - 1)
+        {
+            b.height = top;
+        }
+        return b;
     }
     // As `layout_box` lays out a cell's blocks (no text frames out of the flow in a cell).
     let edges = ctx.cell_edges;
@@ -881,7 +905,8 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
             let edge =
                 |own: Option<Border>, outer: bool, outer_b: Option<Border>, inner_b: Option<Border>| own.or(if outer { outer_b } else { inner_b });
             let cb = cell.props.borders.unwrap_or_default();
-            let (first_g, last_g) = (g == 0, g + span >= ncols);
+            // The row's own first and last cells, also when it skips the grid columns beyond them.
+            let (first_g, last_g) = (ci == 0, ci + 1 == row.cells.len());
             let rb = parts.map(|p| region_borders(p, (ri, nrows), (first_g, last_g), region)).unwrap_or_default();
             let mut borders = Borders {
                 top: edge(cb.top.or(rb.top), ri == 0, tb.top, tb.between),
@@ -1044,6 +1069,8 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
         // (An exact height below 4 pt is kept: rules drawn as rows a few points tall.)
         let least = match (row.props.height, row.props.height_rule) {
             (Some(h), HeightRule::Exact) if h > 0.0 => 0.05,
+            // (A row of nothing but hidden marks is only its borders.)
+            _ if !row.cells.is_empty() && row.cells.iter().all(|c| c.props.hide_mark) => 0.05,
             _ => 4.0,
         };
         heights.push(if row_hidden { 0.0 } else { rh.max(least) });
@@ -1889,6 +1916,18 @@ fn spaced(m: [f32; 4], spacing: f32) -> [f32; 4] {
     if spacing <= 0.0 { m } else { m.map(|v| v + spacing) }
 }
 
+/// The grid columns `row` leaves empty before its first cell and after its last one (which ends
+/// at grid column `end`) when it gives their width (`w:wBefore`, `w:wAfter`): (first column,
+/// columns, width in points). Column widths make room for them like for an empty cell.
+fn row_gaps(row: &doc4me_doc::Row, end: usize) -> impl Iterator<Item = (usize, usize, f32)> {
+    let p = &row.props;
+    let columns = |n: u32| n.min(doc4me_doc::table::MAX_COLS as u32) as usize;
+    [(0, columns(p.grid_before), p.w_before), (end, columns(p.grid_after), p.w_after)]
+        .into_iter()
+        .filter(|&(_, n, _)| n > 0)
+        .filter_map(|(g, n, w)| w.filter(|w| w.is_finite() && *w > 0.0).map(|w| (g, n, w.min(1584.0))))
+}
+
 fn column_content(ctx: &mut Ctx, t: &Table, style: Option<&TableStyleProps>, depth: usize) -> Option<Vec<(f32, f32)>> {
     let margins_def = default_margins(t, style);
     let mut cols = vec![(0.0f32, 0.0f32); t.cols().max(1)];
@@ -1914,6 +1953,7 @@ fn column_content(ctx: &mut Ctx, t: &Table, style: Option<&TableStyleProps>, dep
             }
             g += span;
         }
+        spanning.extend(row_gaps(row, g).map(|(g, span, w)| (g, span, (w, w))));
     }
     // The grid's width once: counting it walks every row, and there can be a spanning cell in each.
     let ncols = t.cols();

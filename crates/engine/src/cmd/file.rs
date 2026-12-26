@@ -1065,11 +1065,17 @@ fn export_diagnostics(s: &Session, options: crate::io::ExportOptions, page: Opti
     let mut pictures = BTreeMap::<String, Option<&str>>::new();
     let mut unidentified = 0u64;
     for page in pages {
-        let mut pending = page_display(doc, page, &display);
-        while let Some(draw) = pending.pop() {
+        // Letters with text effects are drawn from their outlines, their glyphs left invisible
+        // beside them: those count too (a missing glyph has no outline to draw).
+        let with_art = |draws: Vec<Draw>| {
+            let art = draws.iter().any(|d| matches!(d, Draw::Art { .. }));
+            draws.into_iter().map(move |d| (d, art))
+        };
+        let mut pending: Vec<(Draw, bool)> = with_art(page_display(doc, page, &display)).collect();
+        while let Some((draw, art)) = pending.pop() {
             match draw {
-                Draw::Figure { draws, .. } => pending.extend(draws),
-                Draw::Glyphs { glyphs: drawn, text, ranges, alpha, .. } if alpha > 0.0 => {
+                Draw::Figure { draws, .. } => pending.extend(with_art(draws)),
+                Draw::Glyphs { glyphs: drawn, text, ranges, alpha, .. } if alpha > 0.0 || art => {
                     for (i, _) in drawn.iter().enumerate().filter(|(_, (id, _, _))| *id == 0 || (pdf && *id > u32::from(u16::MAX))) {
                         if let Some(chars) = ranges.get(i).and_then(|range| text.get(range.clone())).filter(|text| !text.is_empty()) {
                             for ch in chars.chars() {
