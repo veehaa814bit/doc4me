@@ -352,8 +352,9 @@ fn refresh_link(s: &mut Session, link: &FileLink) -> Result<bool, CmdError> {
             // format Doc4Me can open; spreadsheet/automation OLE links remain untouched.
             let bytes = crate::io::read_file_capped(&path_text, 200 << 20, "linked source").map_err(CmdError::Failed)?;
             let source = crate::io::open_bytes(&path_text, &bytes).map_err(CmdError::Failed)?;
-            let fragment =
+            let mut fragment =
                 if let Some(bookmark) = linked_bookmark(&link.kind, &code) { bookmark_fragment(&source, bookmark)? } else { source.body_fragment() };
+            s.doc.adopt_revisions(&mut fragment);
             replace_link_result(s, link, &fragment)
         }
         "INCLUDEPICTURE" | "IMPORT" => {

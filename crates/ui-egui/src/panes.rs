@@ -823,6 +823,8 @@ fn change_kind(kind: &str) -> &'static str {
         "format" => "Formatted",
         "moveFrom" => "Moved from",
         "moveTo" => "Moved to",
+        "cellMerge" => "Merge Cells",
+        "cellSplit" => "Split Cells",
         _ => "Changed",
     }
 }
@@ -873,22 +875,19 @@ fn reviewing(app: &mut WordApp, ui: &mut Ui) {
                     .as_str()
                     .filter(|_| c["kind"] == "format")
                     .map_or_else(|| clip(c["text"].as_str().unwrap_or("")), str::to_string);
+                // A change of a style's definition: which style.
+                let text = c["styleName"].as_str().map(|name| format!("{name}: {text}")).unwrap_or(text);
                 ui.label(egui::RichText::new(text).font(regular(12.0)));
                 ui.horizontal(|ui| {
-                    let select = |app: &mut WordApp| {
-                        let _ = app.run("caret.set", json!({"pos": c["start"]}));
-                        let _ = app.run("caret.set", json!({"pos": c["end"], "extend": true}));
-                    };
+                    // By its place in the list: several changes can share one position.
                     if ui.small_button(tl!("Go to")).clicked() {
-                        select(app);
+                        let _ = app.run("review.nextChange", json!({"change": i}));
                     }
                     if ui.push_id(("accept", i), |ui| ui.small_button(tl!("Accept"))).inner.clicked() {
-                        select(app);
-                        let _ = app.run("review.accept", json!({}));
+                        let _ = app.run("review.accept", json!({"change": i}));
                     }
                     if ui.push_id(("reject", i), |ui| ui.small_button(tl!("Reject"))).inner.clicked() {
-                        select(app);
-                        let _ = app.run("review.reject", json!({}));
+                        let _ = app.run("review.reject", json!({"change": i}));
                     }
                 });
             });
@@ -1119,7 +1118,14 @@ fn direct_list(v: &Value) -> Vec<String> {
 
 /// Each `{"prop", "value"}` of a list (the Style Inspector's, or a formatting change's) as text.
 pub(crate) fn describe_props(list: &[Value]) -> Vec<String> {
-    list.iter().take(64).map(|d| describe(d["prop"].as_str().unwrap_or(""), &d["value"])).collect()
+    // A style's change holds its paragraph and character properties as lists of their own.
+    list.iter()
+        .flat_map(|d| {
+            d["value"].as_array().filter(|_| matches!(d["prop"].as_str(), Some("para" | "chr"))).map_or(std::slice::from_ref(d), Vec::as_slice)
+        })
+        .take(64)
+        .map(|d| describe(d["prop"].as_str().unwrap_or(""), &d["value"]))
+        .collect()
 }
 
 /// "Bold", "Not Italic", "Font: Arial", "Size: 14 pt"…

@@ -8,7 +8,7 @@ use crate::edit::Fragment;
 use crate::graphic::{EMBEDDED_PARTS, EmbeddedManifest, MAX_EMBEDDED_PARTS};
 use crate::props::CharProps;
 use crate::styles::Style;
-use crate::{Block, DocError, Document, InlineObject, Part, Result};
+use crate::{Block, DocError, Document, InlineObject, Part, Result, Revision};
 
 const MAX_DEFINITIONS: usize = 4096;
 const MAX_MEDIA_BYTES: usize = 128 << 20;
@@ -148,6 +148,116 @@ fn remap_embedded(e: &mut Arc<crate::graphic::Embedded>, map: &BTreeMap<String, 
     }
 }
 
+/// The revisions `blocks` name, in text, marks, properties, tables and sections.
+pub(crate) fn revisions_in<'a>(blocks: impl IntoIterator<Item = &'a Block>) -> BTreeSet<u32> {
+    let mut out = BTreeSet::new();
+    let mut todo: Vec<&Block> = blocks.into_iter().collect();
+    while let Some(b) = todo.pop() {
+        match b {
+            Block::Table(t) => {
+                out.extend(t.props.fmt_change.as_ref().map(|c| c.rev));
+                for r in &t.rows {
+                    out.extend(r.props.fmt_change.as_ref().map(|c| c.rev));
+                    for c in &r.cells {
+                        out.extend(c.props.merge_change.map(|m| m.rev));
+                        if let Some(f) = &c.props.fmt_change {
+                            out.insert(f.rev);
+                            out.extend(f.old.merge_change.map(|m| m.rev));
+                        }
+                        todo.extend(c.blocks.iter().map(|b| &**b));
+                    }
+                }
+            }
+            Block::Para(p) => {
+                for c in std::iter::once(&p.mark).chain(p.runs.iter().map(|r| &r.props)) {
+                    out.extend(c.ins.into_iter().chain(c.del).chain(c.fmt_change.as_ref().map(|f| f.rev)));
+                }
+                out.extend(p.props.fmt_change.as_ref().map(|c| c.rev));
+                out.extend(p.props.num_change.as_ref().map(|c| c.rev));
+                out.extend(p.section.as_ref().and_then(|s| s.fmt_change.as_ref()).map(|c| c.rev));
+            }
+        }
+    }
+    out
+}
+
+/// Renumber the revisions `block` names; one `map` doesn't have stops being a revision.
+pub(crate) fn renumber_revisions(block: &mut Block, map: &BTreeMap<u32, u32>) {
+    let to = |r: &mut Option<u32>| *r = r.and_then(|r| map.get(&r).copied());
+    fn change<T>(c: &mut Option<Box<crate::props::PropChange<T>>>, map: &BTreeMap<u32, u32>) {
+        match c.as_ref().map(|c| map.get(&c.rev).copied()) {
+            Some(Some(rev)) => {
+                if let Some(c) = c {
+                    c.rev = rev;
+                }
+            }
+            Some(None) => *c = None,
+            None => {}
+        }
+    }
+    let merge = |m: &mut Option<crate::props::CellMergeChange>| {
+        *m = m.and_then(|m| map.get(&m.rev).map(|rev| crate::props::CellMergeChange { rev: *rev, ..m }));
+    };
+    let mut todo = vec![block];
+    while let Some(b) = todo.pop() {
+        match b {
+            Block::Table(t) => {
+                change(&mut t.props.fmt_change, map);
+                for r in &mut t.rows {
+                    change(&mut r.props.fmt_change, map);
+                    for c in &mut r.cells {
+                        merge(&mut c.props.merge_change);
+                        change(&mut c.props.fmt_change, map);
+                        if let Some(f) = &mut c.props.fmt_change {
+                            merge(&mut f.old.merge_change);
+                        }
+                        todo.extend(c.blocks.iter_mut().filter(|b| !revisions_in([&***b]).is_empty()).map(Arc::make_mut));
+                    }
+                }
+            }
+            Block::Para(p) => {
+                for c in std::iter::once(&mut p.mark).chain(p.runs.iter_mut().map(|r| &mut r.props)) {
+                    to(&mut c.ins);
+                    to(&mut c.del);
+                    change(&mut c.fmt_change, map);
+                }
+                change(&mut p.props.fmt_change, map);
+                if let Some(n) = &mut p.props.num_change {
+                    match map.get(&n.rev) {
+                        Some(rev) => n.rev = *rev,
+                        None => p.props.num_change = None,
+                    }
+                }
+                if let Some(s) = p.section.as_deref_mut() {
+                    change(&mut s.fmt_change, map);
+                }
+                p.touch();
+            }
+        }
+    }
+}
+
+/// Take `theirs` (revisions of another document, by its numbers) into `doc`: where each is in
+/// `doc`'s list. One `doc` already has, at the same number or another, isn't added again.
+pub(crate) fn adopt_revisions(doc: &mut Document, theirs: &BTreeMap<u32, Revision>) -> BTreeMap<u32, u32> {
+    let key = |r: &Revision| (r.kind as u8, r.author.clone(), r.date.clone(), r.date_utc.clone(), r.move_name.clone());
+    let mut map = BTreeMap::new();
+    let mut known: Option<BTreeMap<_, u32>> = None;
+    for (id, r) in theirs {
+        if doc.revisions.get(*id as usize) == Some(r) {
+            map.insert(*id, *id);
+            continue;
+        }
+        let known = known.get_or_insert_with(|| doc.revisions.iter().zip(0u32..).map(|(r, i)| (key(r), i)).collect());
+        let at = *known.entry(key(r)).or_insert_with(|| {
+            doc.revisions.push(r.clone());
+            u32::try_from(doc.revisions.len().saturating_sub(1)).unwrap_or(u32::MAX)
+        });
+        map.insert(*id, at);
+    }
+    map
+}
+
 fn remap(block: &mut Block, maps: &Maps) {
     let mut todo = vec![block];
     while let Some(b) = todo.pop() {
@@ -228,7 +338,7 @@ fn equivalent_style(src: &BTreeMap<&str, &Style>, dst: &BTreeMap<&str, &Style>, 
         }
         match (src.get(id.as_str()), dst.get(id.as_str())) {
             (None, None) => {}
-            (Some(a), Some(b)) if a == b => {
+            (Some(a), Some(b)) if a == b || (a.has_changes() || b.has_changes()) && a.without_changes() == b.without_changes() => {
                 if !numbering_same && a.para.numbering.is_some_and(|n| n.num != 0) {
                     return false;
                 }
@@ -330,7 +440,7 @@ pub(crate) fn adopt(doc: &mut Document, blocks: &mut [Block], frag: &Fragment) -
             if *id != new {
                 maps.styles.insert(id.clone(), new.clone());
             }
-            let mut st = (**st).clone();
+            let mut st = st.without_changes();
             st.id = new;
             // Freeze the source's document defaults at the roots of its imported style chains.
             if st.based_on.is_none() && !defaults_same {

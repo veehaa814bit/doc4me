@@ -465,7 +465,7 @@ fn write_parts_with(doc: &Document, flavor: Flavor, fonts: Option<&[EmbedFont]>)
     }
 
     rels.add(rt::STYLES, "styles.xml", false);
-    push_part(&mut entries, &mut overrides, "word/styles.xml", styles_xml(doc), &format!("{CT_WML}styles+xml"), PartRels::default());
+    push_part(&mut entries, &mut overrides, "word/styles.xml", styles_xml(&mut wr), &format!("{CT_WML}styles+xml"), PartRels::default());
     match fonts {
         None if !doc.font_aliases.is_empty() => {
             rels.add(rt::FONT_TABLE, "fontTable.xml", false);
@@ -816,7 +816,8 @@ fn file_style_name(name: &str) -> String {
     name.to_string()
 }
 
-fn styles_xml(doc: &Document) -> Vec<u8> {
+fn styles_xml(wr: &mut Writer) -> Vec<u8> {
+    let doc = wr.doc;
     let s = &doc.styles;
     let mut w = W::new();
     let ns = xml::body_ns();
@@ -852,7 +853,9 @@ fn styles_xml(doc: &Document) -> Vec<u8> {
         w.raw(&latent);
     }
     for st in &s.styles {
-        style_xml(&mut w, st);
+        let para = st.para_change.as_ref().map(|c| wr.change_attrs(c.rev));
+        let chr = st.chr_change.as_ref().map(|c| wr.change_attrs(c.rev));
+        style_xml(&mut w, st, (para, chr));
     }
     w.close("w:styles");
     w.into_bytes()
@@ -875,7 +878,8 @@ fn font_table_xml(doc: &Document) -> Vec<u8> {
     w.into_bytes()
 }
 
-fn style_xml(w: &mut W, st: &Style) {
+/// `changes`: the attributes of the style's tracked paragraph and character changes.
+fn style_xml(w: &mut W, st: &Style, changes: (Option<props::ChangeAttrs>, Option<props::ChangeAttrs>)) {
     let ty = match st.kind {
         StyleKind::Paragraph => "paragraph",
         StyleKind::Character => "character",
@@ -922,14 +926,22 @@ fn style_xml(w: &mut W, st: &Style) {
     if st.locked {
         w.empty("w:locked", &[]);
     }
-    if !st.para.is_empty() && st.kind != StyleKind::Character {
+    let para = changes.0.zip(st.para_change.as_ref());
+    if (!st.para.is_empty() || para.is_some()) && st.kind != StyleKind::Character {
         w.open("w:pPr", &[]);
         props::ppr_inner(w, &st.para, false, None);
+        if let Some((a, ch)) = para {
+            props::change_el(w, "w:pPrChange", "w:pPr", &a, |w| props::ppr_inner(w, &ch.old, false, None));
+        }
         w.close("w:pPr");
     }
-    if props::has_rpr(&st.chr) && st.kind != StyleKind::Numbering {
+    let chr = changes.1.zip(st.chr_change.as_ref());
+    if (props::has_rpr(&st.chr) || chr.is_some()) && st.kind != StyleKind::Numbering {
         w.open("w:rPr", &[]);
         props::rpr_inner(w, &st.chr);
+        if let Some((a, ch)) = chr {
+            props::change_el(w, "w:rPrChange", "w:rPr", &a, |w| props::rpr_inner(w, &ch.old));
+        }
         w.close("w:rPr");
     }
     if let Some(t) = &st.table {

@@ -103,7 +103,7 @@ still needed.
 | Floating pictures/shapes placement (relative to page/margin/column/paragraph/line/character) | ✅ | #136 | — |
 | Text wrap: square, top-and-bottom, behind, in front | ✅ | 2026-10-06 | — |
 | Text wrap: tight, through (contour, wrap polygon) | 🟡 | #354: lines follow the wrap polygon, or the outline worked out from the object (shape geometry; a picture's opaque pixels as a convex hull; otherwise the rectangle), turned and flipped with it, kept the left/right distance from text; Through also uses gaps inside the outline. Wrap side (`wrapText`: both sides, left only, right only, largest side per line) applies to square, tight and through wraps, turned objects included; picture outlines are convex; not compared page-for-page with Word | 1–2 |
-| Text boxes, overflow, linked text boxes | ✅ | #46; linked text boxes (#369): the text runs on through each box in turn at that box's line length, overflow past the last box hidden; Align Text top / middle / bottom | — |
+| Text boxes, overflow, linked text boxes | ✅ | #46; linked text boxes (#369): the text runs on through each box in turn at that box's line length, overflow past the last box hidden, and a box sized as a share of the page or a margin takes the text that fits the size it is drawn at; Align Text top / middle / bottom | — |
 | Rotated objects and text | 🟡 | #332: pictures, shapes, charts and groups drawn turned and flipped about their centre (screen and PDF); square wrap and inline lines keep clear of the rotated bounds; hit testing on the turned shape. Text in a rotated text box stays upright | 2–3 |
 | Page borders (from page edge or text), page colour, watermark | ✅ | | — |
 | Line numbers (restart per page/section, count by) | ✅ | | — |
@@ -148,6 +148,7 @@ The [justification review](readiness/justification-review-2026-11-13.md) records
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-26 | trivial | Linked text boxes sized as a share of the page or a margin split their text at the size they are drawn at |
 | 2026-12-25 | minor | Body text and floating tables keep clear of page-anchored objects in headers and footers. Helvetica lines are as tall as Arial's. |
 | 2026-12-16 | minor | Desktop uses bundled TH SarabunPSK for missing TH Sarabun New; retained the Sarabun metric fit as a fallback. |
 | 2026-11-18 | minor | Count the final empty paragraph in populated legacy table cells even with hideMark. govuk-045 passes all 23 boundaries in the isolated Linux comparison. |

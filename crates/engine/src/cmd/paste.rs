@@ -459,6 +459,8 @@ fn insert_with(s: &mut Session, mut frag: Fragment, prepare_table: bool, spaced:
     let space = spaced && wants_space(s, first_char(&frag));
     let at = delete_selection(s)?;
     let track = s.doc.settings.track_changes;
+    // The copied text's own tracked changes keep their authors here.
+    s.doc.adopt_revisions(&mut frag);
     let mut rid = None;
     if track {
         // What the last command cut, pasted again: the two ends of a move.
@@ -806,21 +808,19 @@ fn adopt(s: &mut Session, src: Document) -> Fragment {
     }
     for st in &src.styles.styles {
         if s.doc.styles.get(&st.id).is_none() {
-            std::sync::Arc::make_mut(&mut s.doc.styles).upsert(st.clone());
+            std::sync::Arc::make_mut(&mut s.doc.styles).upsert(st.without_changes());
         }
     }
-    let mut blocks: Vec<Block> = src.body.iter().map(|b| (**b).clone()).collect();
+    // Tracked changes in the source (RTF) come along, after our own.
+    let mut body = src.body.clone();
+    s.doc.adopt_block_revisions(&mut body, &src.revisions);
+    let mut blocks: Vec<Block> = body.iter().map(|b| (**b).clone()).collect();
     // Pasted pictures fit our text width, like Insert › Pictures (layout keeps their size).
     let max_w = crate::io::text_width(&s.doc);
     for b in &mut blocks {
         crate::io::fit_block_pictures(b, max_w);
     }
     unlink_sections(&mut blocks);
-    // Tracked changes in the source (RTF) come along, after our own.
-    let base = u32::try_from(s.doc.revisions.len()).unwrap_or(u32::MAX);
-    let revisions = u32::try_from(src.revisions.len()).unwrap_or(u32::MAX);
-    s.doc.revisions.extend(src.revisions.iter().cloned());
-    let moved = |r: &mut Option<u32>| *r = r.filter(|r| *r < revisions).and_then(|r| base.checked_add(r));
     for b in &mut blocks {
         each_para(b, 0, &mut |p| {
             if let Some(n) = p.props.numbering.as_mut()
@@ -828,11 +828,7 @@ fn adopt(s: &mut Session, src: Document) -> Fragment {
             {
                 n.num = num_map.get(&n.num).copied().unwrap_or(0);
             }
-            moved(&mut p.mark.ins);
-            moved(&mut p.mark.del);
             for run in &mut p.runs {
-                moved(&mut run.props.ins);
-                moved(&mut run.props.del);
                 bold_face_to_flag(&mut run.props);
             }
             for o in &mut p.objects {
@@ -845,7 +841,10 @@ fn adopt(s: &mut Session, src: Document) -> Fragment {
         });
     }
     // Text box stories the imported shapes show; pasting gives each a new story of its own.
-    let parts = src.parts.into_iter().filter(|(_, p)| p.kind == doc4me_doc::PartKind::TextBox).collect();
+    let mut parts: BTreeMap<u32, doc4me_doc::Part> = src.parts.into_iter().filter(|(_, p)| p.kind == doc4me_doc::PartKind::TextBox).collect();
+    for part in parts.values_mut() {
+        s.doc.adopt_block_revisions(&mut part.blocks, &src.revisions);
+    }
     Fragment { blocks, parts, radio_source: Some(0), ..Default::default() }
 }
 

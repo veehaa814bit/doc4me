@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Changes to a style's definition are tracked. The Reviewing Pane names the style, and you can accept or reject each change. They are kept in Word files.
+- Tracked cell merges and splits in Word files are listed, can be accepted or rejected, and are kept when you save.
+- Accept, Reject and Go to in the Reviewing Pane act on exactly the change you click, also when several start at the same place.
+- Text with tracked changes copied into another document keeps the name of the person who made each change.
+- Linked text boxes sized as a share of the page or a margin divide their text at the size they show at.
 - Open several documents at once. New, Open, templates, mail merge, envelopes and labels no longer replace the document you are working on. Switch with View › Switch Windows. Close closes only the document shown, and quitting asks about each unsaved one.
 - Every open document has its own recovery copy, and a restored copy opens beside your work.
 - Doc4Me won't save a document over a file that is open as another document.

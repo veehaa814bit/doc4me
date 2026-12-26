@@ -454,7 +454,7 @@ impl Writer<'_> {
     }
 
     /// `w:id`, `w:author`, `w:date` and `w16du:dateUtc` of a tracked change by revision `idx`.
-    fn change_attrs(&mut self, idx: u32) -> ChangeAttrs {
+    pub(super) fn change_attrs(&mut self, idx: u32) -> ChangeAttrs {
         let (id, author, date) = self.rev_attrs(idx);
         let mut a = vec![("w:id", id), ("w:author", author)];
         if !date.is_empty() {
@@ -1326,7 +1326,8 @@ impl Writer<'_> {
                 }
                 w.open("w:tc", &[]);
                 let chg = c.props.fmt_change.as_ref().map(|c| self.change_attrs(c.rev));
-                tcpr(w, &c.props, chg.as_ref());
+                let merge = c.props.merge_change.as_ref().map(|m| self.change_attrs(m.rev));
+                tcpr(w, &c.props, merge, chg.as_ref());
                 self.blocks(w, &c.blocks, rels, false, depth + 1);
                 w.close("w:tc");
                 let n = c.controls.close.min(open_cells);

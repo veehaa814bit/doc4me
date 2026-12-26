@@ -20,7 +20,7 @@ use doc4me_doc::graphic::{Graphic, GraphicKind};
 use doc4me_doc::numbering::{AbstractNum, Level, LevelSuffix, Num};
 use doc4me_doc::para::NoteKind;
 use doc4me_doc::para::OBJ;
-use doc4me_doc::props::Rgb;
+use doc4me_doc::props::{PropChange, Rgb};
 use doc4me_doc::section::NumFormat;
 use doc4me_doc::styles::{Style, StyleKind, StyleSheet, TableStyleParts};
 use doc4me_doc::{Block, Blocks, Comment, Document, InlineObject, Paragraph, PartKind, Revision, RevisionKind, StoryRef, para_block};
@@ -936,6 +936,10 @@ impl Reader<'_> {
             };
             if let Some(p) = s.child("w:pPr") {
                 st.para = self.pc.ppr(p).0;
+                if let Some(ch) = p.child("w:pPrChange") {
+                    let old = ch.child("w:pPr").map(|o| self.pc.ppr(o).0.formatting()).unwrap_or_default();
+                    st.para_change = PropChange::boxed(self.revision(RevisionKind::Format, ch), old);
+                }
             }
             // Word assigns an outline level to its built-in Heading 1 through Heading 9 styles
             // even when older producers omit `w:outlineLvl`. A custom style with the same name
@@ -944,10 +948,17 @@ impl Reader<'_> {
                 let name = st.name.trim().to_ascii_lowercase();
                 if let Some(level) = name.strip_prefix("heading ").and_then(|n| n.parse::<u8>().ok()).filter(|n| (1..=9).contains(n)) {
                     st.para.outline_level = Some(level - 1);
+                    if let Some(ch) = &mut st.para_change {
+                        ch.old.outline_level.get_or_insert(level - 1);
+                    }
                 }
             }
             if let Some(rp) = s.child("w:rPr") {
                 st.chr = self.pc.rpr(rp);
+                if let Some(ch) = rp.child("w:rPrChange") {
+                    let old = ch.child("w:rPr").map(|o| self.pc.rpr(o).formatting()).unwrap_or_default();
+                    st.chr_change = PropChange::boxed(self.revision(RevisionKind::Format, ch), old);
+                }
             }
             if kind == StyleKind::Table {
                 let parts = self.table_style_parts(s, &mut st);

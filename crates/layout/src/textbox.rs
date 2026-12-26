@@ -5,16 +5,18 @@
 //! The text is laid out in the box's own frame (lines `len` long, stacking `across` deep), cut to
 //! what fits, aligned, then turned onto the page as a table cell's turned text is. A chain of
 //! linked boxes lays out the first box's story and gives each box the next stretch of it: the
-//! sizes come from the boxes' shapes, so a box shows the same text wherever it is laid out.
+//! sizes come from the boxes' shapes, or are the ones they are drawn at for boxes sized as a share
+//! of the page or a margin.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
+use doc4me_doc::para::{Float, Wrap};
 use doc4me_doc::props::{TextDirection, TextVert, VAlign};
 use doc4me_doc::{Block, Blocks, Path, StoryRef, TextBody};
 use doc4me_geom::Rect;
 
-use crate::{Ctx, Placed, fit_box, layout_box};
+use crate::{Counters, Ctx, PageFrame, Placed, fit_box, layout_box, relative_size};
 
 /// Linked text boxes for one layout, worked out when a linked box is first laid out.
 #[derive(Default)]
@@ -23,9 +25,31 @@ pub(crate) struct Chains {
     /// Box → (chain, place in it).
     member: HashMap<u32, (usize, usize)>,
     chains: Vec<Vec<u32>>,
-    /// Each chain's text split over its boxes: per box, items in its unturned frame.
-    flows: HashMap<usize, Vec<Vec<Placed>>>,
+    /// Each chain's text split over its boxes, for each set of sizes they were drawn at: per box,
+    /// items in its unturned frame.
+    flows: HashMap<usize, Vec<(Sizes, Vec<Vec<Placed>>)>>,
+    /// The boxes' sizes: their shapes', or for a box sized as a share of the page or a margin the
+    /// one it was last drawn at.
+    sizes: BTreeMap<u32, (f32, f32)>,
+    /// The boxes sized as a share of the page or a margin.
+    shared: BTreeSet<u32>,
+    /// The list numbers and equation count each chain's text starts from.
+    starts: HashMap<usize, (Counters, u32)>,
+    /// Story layouts done for each chain (see [`MAX_FLOW_LAYOUTS`]).
+    layouts: HashMap<usize, usize>,
 }
+
+/// The sizes of a chain's boxes, in twips.
+type Sizes = Vec<(i32, i32)>;
+
+/// The most sets of sizes a chain's text is split for. A box sized as a share of the page or a
+/// margin can have another size on each page a header repeats it on, in practice one for odd pages
+/// and one for even ones. Past this the last split is used.
+const MAX_FLOWS: usize = 8;
+
+/// The most times a chain's story is laid out over all its splits; past it a split makes one for
+/// each text direction (see [`MAX_FLOW_WIDTHS`]).
+const MAX_FLOW_LAYOUTS: usize = 2 * MAX_FLOW_WIDTHS;
 
 impl Chains {
     fn build(&mut self, doc: &doc4me_doc::Document) {
@@ -41,6 +65,36 @@ impl Chains {
             for (k, id) in c.iter().enumerate() {
                 self.member.insert(*id, (ci, k));
             }
+        }
+        let ids: BTreeSet<u32> = self.member.keys().copied().collect();
+        self.sizes = doc.text_box_sizes(&ids);
+        let share = |b: &Block, f: &mut dyn FnMut(u32, f32, f32, &Float)| {
+            let Block::Para(p) = b else { return };
+            for o in &p.objects {
+                let (Some(id), Some((w, h, float))) = (o.text_box(), o.frame()) else { continue };
+                if ids.contains(&id) && float.wrap != Wrap::Inline && (float.rel_w.is_some() || float.rel_h.is_some()) {
+                    f(id, w, h, float);
+                }
+            }
+        };
+        let sections = doc.sections();
+        let mut sections = sections.iter().peekable();
+        for (i, b) in doc.body.iter().enumerate() {
+            while sections.peek().is_some_and(|(end, _)| *end < i) {
+                sections.next();
+            }
+            let sect = sections.peek().map_or(&doc.last_section, |(_, s)| *s);
+            share(b, &mut |id, w, h, float| {
+                self.shared.insert(id);
+                // Until it is drawn, the size it has on an odd page of its section.
+                let page = PageFrame { sect, origin: (0.0, 0.0), number: 1, mirror: false };
+                self.sizes.insert(id, relative_size(Some(page), w, h, float));
+            });
+        }
+        for b in doc.parts.values().flat_map(|p| &p.blocks) {
+            share(b, &mut |id, _, _, _| {
+                self.shared.insert(id);
+            });
         }
     }
 }
@@ -150,7 +204,7 @@ pub(crate) fn auto_size(ctx: &mut Ctx, obj: &doc4me_doc::InlineObject, w: f32, h
 pub(crate) fn box_items(ctx: &mut Ctx, id: u32, rect: Rect, depth: usize) -> Vec<Placed> {
     let body = ctx.doc.parts.get(&id).map(|p| p.body).unwrap_or_default();
     let (len, across) = frame(&body, rect.w, rect.h);
-    let items = match chain_share(ctx, id, depth) {
+    let items = match chain_share(ctx, id, rect, depth) {
         Some(items) => items,
         None => {
             if !ctx.boxes.enter(id) {
@@ -215,16 +269,46 @@ fn extent(items: &[Placed]) -> f32 {
     bottom
 }
 
-/// Box `id`'s share of its chain's text (items in its unturned frame), if it is linked.
-fn chain_share(ctx: &mut Ctx, id: u32, depth: usize) -> Option<Vec<Placed>> {
+/// Box `id`'s share of its chain's text (items in its unturned frame), if it is linked. A box
+/// sized as a share of the page or a margin is drawn at `rect`, which can differ from page to
+/// page; where its text starts depends only on the boxes before it, drawn already.
+fn chain_share(ctx: &mut Ctx, id: u32, rect: Rect, depth: usize) -> Option<Vec<Placed>> {
     ctx.chains.build(ctx.doc);
     let (ci, k) = *ctx.chains.member.get(&id)?;
-    if !ctx.chains.flows.contains_key(&ci) {
-        let chain = ctx.chains.chains.get(ci).cloned().unwrap_or_default();
-        let flow = flow(ctx, &chain, depth);
-        ctx.chains.flows.insert(ci, flow);
+    if ctx.chains.shared.contains(&id) {
+        ctx.chains.sizes.insert(id, (rect.w, rect.h));
     }
-    Some(ctx.chains.flows.get(&ci).and_then(|f| f.get(k)).cloned().unwrap_or_default())
+    let chain = ctx.chains.chains.get(ci).cloned().unwrap_or_default();
+    let twips = |v: f32| (doc4me_geom::finite(v) * 20.0).round() as i32;
+    let sizes: Sizes = chain.iter().map(|id| ctx.chains.sizes.get(id).map_or((0, 0), |(w, h)| (twips(*w), twips(*h)))).collect();
+    let shown = |flow: &[Vec<Placed>]| flow.get(k).cloned().unwrap_or_default();
+    let flows = ctx.chains.flows.entry(ci).or_default();
+    if let Some((_, flow)) = flows.iter().find(|(s, _)| *s == sizes).or_else(|| flows.last().filter(|_| flows.len() >= MAX_FLOWS)) {
+        return Some(shown(flow));
+    }
+    // Another split of the same text: its lists number as they did the first time, and it
+    // counts for nothing after it.
+    let now = (ctx.counters.clone(), ctx.eq_count);
+    let again = match ctx.chains.starts.get(&ci) {
+        Some(start) => {
+            (ctx.counters, ctx.eq_count) = start.clone();
+            true
+        }
+        None => {
+            ctx.chains.starts.insert(ci, now.clone());
+            false
+        }
+    };
+    let mut layouts = ctx.chains.layouts.get(&ci).copied().unwrap_or(0);
+    let flow = flow(ctx, &chain, depth, &mut layouts);
+    ctx.chains.layouts.insert(ci, layouts);
+    if again {
+        (ctx.counters, ctx.eq_count) = now;
+    }
+    let Some(flow) = flow else { return Some(Vec::new()) };
+    let out = shown(&flow);
+    ctx.chains.flows.entry(ci).or_default().push((sizes, flow));
+    Some(out)
 }
 
 /// Where a box's text starts: the line holding byte `byte` of paragraph `path`.
@@ -248,14 +332,13 @@ fn flow_key(len: f32, vert: TextVert) -> (i32, TextVert) {
     ((len * 20.0).round() as i32, vert)
 }
 
-/// Split the text of `chain`'s first box over its boxes.
-fn flow(ctx: &mut Ctx, chain: &[u32], depth: usize) -> Vec<Vec<Placed>> {
-    let Some(&head) = chain.first() else { return Vec::new() };
+/// Split the text of `chain`'s first box over its boxes; `done` counts the chain's story layouts.
+/// `None` inside that very text: a chain box in its own story shows nothing.
+fn flow(ctx: &mut Ctx, chain: &[u32], depth: usize, done: &mut usize) -> Option<Vec<Vec<Placed>>> {
+    let &head = chain.first()?;
     if !ctx.boxes.enter(head) {
-        return vec![Vec::new(); chain.len()];
+        return None;
     }
-    let ids: BTreeSet<u32> = chain.iter().copied().collect();
-    let sizes = ctx.doc.text_box_sizes(&ids);
     let blocks = ctx.doc.parts.get(&head).map(|p| p.blocks.clone()).unwrap_or_default();
     // Each box lays the whole story out at its own line length (the same list numbers every
     // time), sharing a layout with the boxes before it of the same length.
@@ -271,20 +354,24 @@ fn flow(ctx: &mut Ctx, chain: &[u32], depth: usize) -> Vec<Vec<Placed>> {
             continue;
         };
         let body = ctx.doc.parts.get(id).map(|p| p.body).unwrap_or_default();
-        let (w, h) = sizes.get(id).copied().unwrap_or((0.0, 0.0));
+        let (w, h) = ctx.chains.sizes.get(id).copied().unwrap_or((0.0, 0.0));
         let (len, across) = frame(&body, w, h);
         let key = flow_key(len, body.vert);
         // Past the cap the box takes the nearest layout in its direction: the widest line length
         // that fits it, else the narrowest. The first box in a direction is laid out (one more
         // layout for each of the few directions at most).
         let near = || layouts.iter().filter(|((_, v), _)| *v == key.1).min_by_key(|((k, _), _)| (*k > key.0, k.abs_diff(key.0)));
-        let kept = layouts.iter().find(|(k, _)| *k == key).or_else(|| if layouts.len() >= MAX_FLOW_WIDTHS { near() } else { None });
+        let kept = layouts
+            .iter()
+            .find(|(k, _)| *k == key)
+            .or_else(|| if layouts.len() >= MAX_FLOW_WIDTHS || *done >= MAX_FLOW_LAYOUTS { near() } else { None });
         let items = match kept {
             Some((_, items)) => items.clone(),
             None => {
                 (ctx.counters, ctx.eq_count) = (snap.0.clone(), snap.1);
                 let items = lay(ctx, head, &blocks, len, body.vert, depth);
                 after.get_or_insert_with(|| (ctx.counters.clone(), ctx.eq_count));
+                *done = done.saturating_add(1);
                 layouts.push((key, items.clone()));
                 items
             }
@@ -307,7 +394,7 @@ fn flow(ctx: &mut Ctx, chain: &[u32], depth: usize) -> Vec<Vec<Placed>> {
         (ctx.counters, ctx.eq_count) = a;
     }
     ctx.boxes.leave();
-    out
+    Some(out)
 }
 
 /// Where `cut` is in a layout: the top of the line holding its byte.

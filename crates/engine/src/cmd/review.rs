@@ -43,16 +43,20 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("review.rejectAll", "Reject All Changes", "Review › Changes", |s, v| resolve_all_with(s, v, false))
             .params(r#"{"stopTracking"?: bool (also turn Track Changes off)}"#),
         CommandSpec::new("review.accept", "Accept", "Review › Changes", |s, v| resolve_sel_with(s, v, true))
-            .params(r#"{"next"?: bool (then select the next change)}"#),
+            .params(r#"{"change"?: n (its place in review.changes, from 0; else the change at the selection), "next"?: bool (then select the next change)}"#),
         CommandSpec::new("review.reject", "Reject", "Review › Changes", |s, v| resolve_sel_with(s, v, false))
-            .params(r#"{"next"?: bool (then select the next change)}"#),
+            .params(r#"{"change"?: n (its place in review.changes, from 0; else the change at the selection), "next"?: bool (then select the next change)}"#),
         CommandSpec::new("review.acceptAndNext", "Accept and Move to Next", "Review › Changes", |s, _| {
             resolve_sel(s, true, true)
         }),
         CommandSpec::new("review.rejectAndNext", "Reject and Move to Next", "Review › Changes", |s, _| {
             resolve_sel(s, false, true)
         }),
-        CommandSpec::new("review.nextChange", "Next Change", "Review › Changes", |s, _| nav_change(s, 1)).pure(),
+        CommandSpec::new("review.nextChange", "Next Change", "Review › Changes", |s, v| {
+            if select_numbered(s, v)? { sel_result(s) } else { nav_change(s, 1) }
+        })
+        .params(r#"{"change"?: n (go to this one of review.changes, from 0)}"#)
+        .pure(),
         CommandSpec::new("review.previousChange", "Previous Change", "Review › Changes", |s, _| nav_change(s, -1)).pure(),
         // Word's Accept or Reject Changes dialog: find each change, then accept or reject it.
         CommandSpec::new("review.acceptReject", "Accept or Reject Changes", "Review › Changes", |s, _| {
@@ -769,7 +773,7 @@ fn resolve_cell(s: &mut Session, story: StoryRef, path: &doc4me_doc::Path, accep
         let row = t.rows.get(r);
         t.props.fmt_change.is_some()
             || row.is_some_and(|x| x.props.fmt_change.is_some())
-            || row.and_then(|x| x.cells.get(c)).is_some_and(|x| x.props.fmt_change.is_some())
+            || row.and_then(|x| x.cells.get(c)).is_some_and(|x| x.props.fmt_change.is_some() || x.props.merge_change.is_some())
     });
     if !has {
         return Ok(false);
@@ -780,34 +784,38 @@ fn resolve_cell(s: &mut Session, story: StoryRef, path: &doc4me_doc::Path, accep
         fmt_revisions::resolve_row(row, accept);
         if let Some(cell) = row.cells.get_mut(c) {
             fmt_revisions::resolve_cell(cell, accept);
+            cell.props.merge_change = None;
         }
     }
     Ok(true)
 }
 
 /// Which of the changes at the start of a table cell a change is: the table's formatting, its
-/// row's or the cell's.
+/// row's, the cell's, or the cell's tracked merge or split.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Scope {
     Table,
     Row,
     Cell,
+    Merge,
 }
 
-/// The table's, row's or cell's change Next / Previous Change selected, for the Accept or Reject
-/// that follows, while the selection stays where the navigation left it: several of them share the
-/// start of the cell, where tracked text may start too.
+/// The change Next / Previous Change selected when the selection alone can't say which one it is,
+/// for the Accept or Reject that follows, while the selection stays where the navigation left it:
+/// a style's (`style`; every one sits at the start of the document), or a table's, row's or
+/// cell's (`scope`; they share the start of the cell, where tracked text may start too).
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ReviewTarget {
     document: u64,
     sel: Selection,
+    style: Option<String>,
     rev: u32,
-    scope: Scope,
+    scope: Option<Scope>,
 }
 
 /// A tracked change, for navigation and the Reviewing Pane: its range, kind (`insert`,
 /// `delete`, `format`), revision, for a formatting change the properties it set, and whether it
-/// is a table's, row's or cell's (resolved with the cell, [`resolve_cell`]).
+/// is a table's, row's or cell's (resolved with the cell, [`resolve_cell`]) or a style's (its id).
 struct Change {
     a: Pos,
     b: Pos,
@@ -815,11 +823,12 @@ struct Change {
     rev: Option<u32>,
     props: Vec<Value>,
     scope: Option<Scope>,
+    style: Option<String>,
 }
 
 impl Change {
     fn format(a: Pos, b: Pos, rev: u32, props: Vec<Value>) -> Change {
-        Change { a, b, kind: "format", rev: Some(rev), props, scope: None }
+        Change { a, b, kind: "format", rev: Some(rev), props, scope: None, style: None }
     }
 }
 
@@ -837,7 +846,7 @@ fn mark_change(s: &Session, story: StoryRef, path: &doc4me_doc::Path) -> Option<
     } else {
         a.clone()
     };
-    Some(Change { a, b, kind, rev: p.mark.ins.or(p.mark.del), props: Vec::new(), scope: None })
+    Some(Change { a, b, kind, rev: p.mark.ins.or(p.mark.del), props: Vec::new(), scope: None, style: None })
 }
 
 /// The kind of an insertion / deletion change: `insert`, `delete`, or for one end of a move
@@ -881,8 +890,19 @@ fn resolve_all_with(s: &mut Session, v: &Value, accept: bool) -> CmdResult {
     Ok(r)
 }
 
+/// Select the change `change` numbers in `review.changes`, when it is given.
+fn select_numbered(s: &mut Session, v: &Value) -> Result<bool, CmdError> {
+    let Some(n) = v.get("change").filter(|n| !n.is_null()) else { return Ok(false) };
+    let list = changes(s);
+    let c = n.as_u64().and_then(|n| list.get(usize::try_from(n).ok()?));
+    let c = c.ok_or_else(|| CmdError::Params(format!("`change` is the place of a change in review.changes (it lists {})", list.len())))?;
+    select_change(s, c);
+    Ok(true)
+}
+
 /// Accept or Reject at the selection; with `next`, the next change is selected afterwards.
 fn resolve_sel_with(s: &mut Session, v: &Value, accept: bool) -> CmdResult {
+    select_numbered(s, v)?;
     resolve_sel(s, accept, p::bool(v, "next") == Some(true))
 }
 
@@ -922,6 +942,7 @@ fn resolve_all(s: &mut Session, accept: bool) -> CmdResult {
         fmt_revisions::resolve_containers(&mut part.blocks, accept, 0);
     }
     fmt_revisions::resolve_section(&mut s.doc.last_section, accept);
+    resolve_styles(s, accept);
     // The note separators are block lists of their own, not stories; they must not keep ids of
     // revisions that are about to be dropped.
     for sep in [&mut s.doc.footnote_separators, &mut s.doc.endnote_separators] {
@@ -940,11 +961,18 @@ fn resolve_sel(s: &mut Session, accept: bool, next: bool) -> CmdResult {
     let navigated = navigated_target(s);
     s.review_target = None;
     if let Some(t) = navigated
-        && resolve_scope(s, t.sel.anchor.story, &t.sel.anchor.path, t.scope, accept)?
+        && match (&t.style, t.scope) {
+            (Some(style), _) => resolve_style_change(s, style, t.rev, accept),
+            (None, Some(scope)) => resolve_scope(s, t.sel.anchor.story, &t.sel.anchor.path, scope, accept)?,
+            (None, None) => false,
+        }
     {
         return if next { select_next_unresolved(s) } else { sel_result(s) };
     }
     let (a, b) = s.sel.ordered();
+    // Before the text's changes move the end: styles belong to the whole document, so only a
+    // selection of all of it resolves theirs.
+    let whole_body = a != b && a == s.doc.start_of(StoryRef::Body) && b == s.doc.end_of(StoryRef::Body);
     // A caret right before a tracked paragraph mark (and no tracked text around it): that mark.
     let mut caret_mark = None;
     // A caret in a paragraph whose own formatting changed (and no tracked text around it).
@@ -992,6 +1020,9 @@ fn resolve_sel(s: &mut Session, accept: bool, next: bool) -> CmdResult {
         }
     }
     crate::cmd::moves::resolve(s, &moves, accept)?;
+    if whole_body {
+        resolve_styles(s, accept);
+    }
     s.sel = Selection::caret(a);
     s.clamp_selection();
     if next { select_next_unresolved(s) } else { sel_result(s) }
@@ -1035,6 +1066,29 @@ fn revision_span(p: &Paragraph, off: usize) -> Option<std::ops::Range<usize>> {
     Some(start..end)
 }
 
+/// Accept or reject every style's tracked changes.
+fn resolve_styles(s: &mut Session, accept: bool) {
+    if s.doc.styles.has_changes() {
+        for st in &mut std::sync::Arc::make_mut(&mut s.doc.styles).styles {
+            fmt_revisions::resolve_style(st, None, accept);
+        }
+    }
+}
+
+/// Accept or reject revision `rev` of the style `id` alone. Returns whether it was still there.
+fn resolve_style_change(s: &mut Session, id: &str, rev: u32, accept: bool) -> bool {
+    let has = |st: &doc4me_doc::styles::Style| {
+        st.para_change.as_ref().is_some_and(|c| c.rev == rev) || st.chr_change.as_ref().is_some_and(|c| c.rev == rev)
+    };
+    if !s.doc.styles.get(id).is_some_and(has) {
+        return false;
+    }
+    if let Some(st) = std::sync::Arc::make_mut(&mut s.doc.styles).get_mut(id) {
+        fmt_revisions::resolve_style(st, Some(rev), accept);
+    }
+    true
+}
+
 /// Accept or reject the one table, row or cell change `scope` of the table cell `path` is in.
 /// Returns whether it was still there.
 fn resolve_scope(s: &mut Session, story: StoryRef, path: &doc4me_doc::Path, scope: Scope, accept: bool) -> Result<bool, CmdError> {
@@ -1045,6 +1099,7 @@ fn resolve_scope(s: &mut Session, story: StoryRef, path: &doc4me_doc::Path, scop
         Scope::Table => t.props.fmt_change.is_some(),
         Scope::Row => t.rows.get(r).is_some_and(|x| x.props.fmt_change.is_some()),
         Scope::Cell => cell.is_some_and(|x| x.props.fmt_change.is_some()),
+        Scope::Merge => cell.is_some_and(|x| x.props.merge_change.is_some()),
     };
     if !there {
         return Ok(false);
@@ -1062,6 +1117,11 @@ fn resolve_scope(s: &mut Session, story: StoryRef, path: &doc4me_doc::Path, scop
                 fmt_revisions::resolve_cell(cell, accept);
             }
         }
+        Scope::Merge => {
+            if let Some(cell) = t.rows.get_mut(r).and_then(|x| x.cells.get_mut(c)) {
+                cell.props.merge_change = None;
+            }
+        }
     }
     Ok(true)
 }
@@ -1074,6 +1134,13 @@ fn navigated_target(s: &Session) -> Option<ReviewTarget> {
 fn changes(s: &Session) -> Vec<Change> {
     let mut out: Vec<Change> = Vec::new();
     let mk = |path: &doc4me_doc::Path, off| Pos { story: StoryRef::Body, path: path.clone(), off };
+    // The styles' changes sit at the start of the document.
+    let start = s.doc.start_of(StoryRef::Body);
+    for st in s.doc.styles.styles.iter().filter(|st| st.has_changes()) {
+        for (rev, props) in fmt_revisions::style_diffs(st) {
+            out.push(Change { style: Some(st.id.clone()), ..Change::format(start.clone(), start.clone(), rev, props) });
+        }
+    }
     for path in s.doc.para_paths(StoryRef::Body) {
         let Some(p) = s.doc.para(StoryRef::Body, &path) else { continue };
         // A table's, row's and cell's changes sit at the start of the cell's first paragraph.
@@ -1097,6 +1164,12 @@ fn changes(s: &Session) -> Vec<Change> {
             for (scope, rev, props) in found.into_iter().flatten() {
                 out.push(Change { scope: Some(scope), ..Change::format(mk(&path, 0), mk(&path, 0), rev, props) });
             }
+            // A cell that is in a merge after the change was merged, else it was split.
+            if let Some(m) = cell.and_then(|x| x.props.merge_change) {
+                let kind = if m.v_merge.is_some() { "cellMerge" } else { "cellSplit" };
+                let at = mk(&path, 0);
+                out.push(Change { a: at.clone(), b: at, kind, rev: Some(m.rev), props: Vec::new(), scope: Some(Scope::Merge), style: None });
+            }
         }
         if let Some(ch) = &p.props.fmt_change {
             out.push(Change::format(mk(&path, 0), mk(&path, p.len()), ch.rev, fmt_revisions::para_diff(&p.props)));
@@ -1104,7 +1177,15 @@ fn changes(s: &Session) -> Vec<Change> {
         for (r, c) in p.run_ranges() {
             let kind = run_kind(&s.doc, c.ins, c.del);
             if !kind.is_empty() {
-                out.push(Change { a: mk(&path, r.start), b: mk(&path, r.end), kind, rev: c.ins.or(c.del), props: Vec::new(), scope: None });
+                out.push(Change {
+                    a: mk(&path, r.start),
+                    b: mk(&path, r.end),
+                    kind,
+                    rev: c.ins.or(c.del),
+                    props: Vec::new(),
+                    scope: None,
+                    style: None,
+                });
             }
             let Some(ch) = &c.fmt_change else { continue };
             let props = fmt_revisions::char_diff(c);
@@ -1142,14 +1223,16 @@ pub fn format_changes(s: &Session) -> Vec<(Pos, String, Vec<Value>)> {
         .filter(|c| c.kind == "format")
         .map(|c| {
             let author = c.rev.and_then(|r| s.doc.revisions.get(r as usize)).map(|r| r.author.clone()).unwrap_or_default();
-            (c.a, author, c.props)
+            // A style's change says which style it is.
+            let style = c.style.as_deref().and_then(|id| s.doc.styles.get(id)).map(|st| json!({"prop": "style", "value": st.name}));
+            (c.a, author, style.into_iter().chain(c.props).collect())
         })
         .collect()
 }
 
 /// Whether the document has any tracked formatting change (cheap: stops at the first).
 pub fn has_format_changes(doc: &doc4me_doc::Document) -> bool {
-    if doc.last_section.fmt_change.is_some() {
+    if doc.last_section.fmt_change.is_some() || doc.styles.has_changes() {
         return true;
     }
     doc.para_paths(StoryRef::Body).iter().any(|path| {
@@ -1279,15 +1362,21 @@ fn select_next_unresolved(s: &mut Session) -> CmdResult {
     sel_result(s)
 }
 
-/// Select change `c` and remember which table, row or cell change it is, if it is one.
+/// Select change `c` and remember which style, table, row or cell change it is, if it is one.
 fn select_change(s: &mut Session, c: &Change) {
     s.sel = Selection { anchor: c.a.clone(), focus: c.b.clone() };
-    s.review_target = c.rev.zip(c.scope).map(|(rev, scope)| ReviewTarget { document: s.document_id(), sel: s.sel.clone(), rev, scope });
+    s.review_target = c.rev.filter(|_| c.style.is_some() || c.scope.is_some()).map(|rev| ReviewTarget {
+        document: s.document_id(),
+        sel: s.sel.clone(),
+        style: c.style.clone(),
+        rev,
+        scope: c.scope,
+    });
 }
 
 /// Whether `c` is the change target `t` names.
 fn is_target(c: &Change, t: &ReviewTarget) -> bool {
-    c.rev == Some(t.rev) && c.scope == Some(t.scope) && c.a == t.sel.anchor
+    c.rev == Some(t.rev) && c.style == t.style && c.scope == t.scope && c.a == t.sel.anchor
 }
 
 fn list_changes(s: &mut Session, _: &Value) -> CmdResult {
@@ -1304,6 +1393,15 @@ fn list_changes(s: &mut Session, _: &Value) -> CmdResult {
                 if c.kind == "format" {
                     v["description"] = json!(fmt_revisions::describe(&c.props));
                     v["props"] = json!(c.props);
+                }
+                if let Some(st) = c.style.as_deref().and_then(|id| s.doc.styles.get(id)) {
+                    v["style"] = json!(st.id);
+                    v["styleName"] = json!(st.name);
+                }
+                match c.kind {
+                    "cellMerge" => v["description"] = json!("Merged cells"),
+                    "cellSplit" => v["description"] = json!("Split cells"),
+                    _ => {}
                 }
                 // One end of a move: its name links it with the other end.
                 if let Some(name) = rev.and_then(|r| r.move_name.as_deref()).filter(|_| c.kind.starts_with("move")) {

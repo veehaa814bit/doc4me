@@ -1,7 +1,7 @@
 //! Undo, clipboard, find & replace, Go To, Format Painter.
 
 use doc4me_doc::edit::Fragment;
-use doc4me_doc::{Block, Paragraph, Pos, StoryRef};
+use doc4me_doc::{Block, Document, Paragraph, Pos, StoryRef};
 use serde_json::{Value, json};
 
 use super::{delete_selection, find_pattern, pos_json, sel_result};
@@ -411,10 +411,15 @@ pub const SPIKE: &str = "Spike";
 /// Ctrl+F3: cut the selection onto the end of the Spike, with a paragraph mark after it.
 fn spike(s: &mut Session, _: &Value) -> CmdResult {
     let (a, b) = s.sel.ordered();
-    let item = s.doc.copy_range(&a, &b);
+    let mut item = s.doc.copy_range(&a, &b);
     delete_selection(s)?;
     super::controls::restore_placeholder(s)?;
     let mut all = s.building_blocks.remove(SPIKE).unwrap_or_default();
+    // The pieces can come from several documents: one list of who changed what for all of them.
+    let mut changes = Document::new();
+    changes.adopt_revisions(&mut all);
+    changes.adopt_revisions(&mut item);
+    all.revisions = (0u32..).zip(changes.revisions).collect();
     // A Spike ends with the empty paragraph after its last paragraph mark; the item takes its
     // place and ends with a paragraph mark of its own (a whole paragraph has one already).
     let ends_with_mark = |f: &Fragment| f.blocks.last().is_some_and(|b| b.as_para().is_some_and(|p| p.is_empty()));
@@ -426,6 +431,8 @@ fn spike(s: &mut Session, _: &Value) -> CmdResult {
         all.blocks.push(Block::Para(Paragraph::new()));
     }
     all.parts.extend(item.parts);
+    all.media.extend(item.media);
+    all.passthrough.extend(item.passthrough);
     let text = all.plain_text();
     s.building_blocks.insert(SPIKE.into(), all);
     Ok(json!({"spike": text}))

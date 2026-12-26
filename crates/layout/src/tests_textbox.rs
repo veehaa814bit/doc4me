@@ -15,6 +15,11 @@ fn lay(doc: &Document) -> DocLayout {
 
 /// A text box `w` × `h` showing `text`, inline at the end of body paragraph `para`; its story id.
 fn text_box(d: &mut Document, para: usize, text: &str, w: f32, h: f32, body: TextBody) -> u32 {
+    text_box_with(d, para, text, w, h, body, Default::default())
+}
+
+/// [`text_box`], placed and sized as `float` says.
+fn text_box_with(d: &mut Document, para: usize, text: &str, w: f32, h: f32, body: TextBody, float: doc4me_doc::para::Float) -> u32 {
     let id = d.add_part(PartKind::TextBox, vec![para_block(Paragraph::with_text(text, Default::default()))]);
     if let Some(p) = d.parts.get_mut(&id) {
         p.body = body;
@@ -26,7 +31,7 @@ fn text_box(d: &mut Document, para: usize, text: &str, w: f32, h: f32, body: Tex
         fill: None,
         stroke: None,
         stroke_width: 1.0,
-        float: Default::default(),
+        float,
         story: Some(id),
         effects: Default::default(),
         freeform: None,
@@ -232,4 +237,191 @@ fn auto_fit_does_not_measure_a_linked_boxes_unused_story() {
         })
         .unwrap();
     assert!((rect.h - 36.0).abs() < 0.01);
+}
+
+/// Where box `id` is drawn on page `page`.
+fn first_frame(l: &DocLayout, page: usize, id: u32) -> Rect {
+    let of = |items: &[Placed]| {
+        items.iter().find_map(|it| match it {
+            Placed::Object { rect, text_box: Some(s), .. } if *s == id => Some(*rect),
+            _ => None,
+        })
+    };
+    of(&l.pages[page].items).or_else(|| of(&l.pages[page].header)).unwrap()
+}
+
+/// a linked box sized as a share of the page or a margin takes its share of the chain's
+/// text at the size it is drawn, as a box drawn that size by its own width does.
+#[test]
+fn a_linked_box_sized_by_a_share_splits_the_text_at_its_drawn_size() {
+    use doc4me_doc::para::{Float, RelSize, SizeFrom};
+    let text = "Words that run on well past the first little box. ".repeat(12);
+    let chain = |rel: bool| {
+        let mut d = Document::from_text("one\ntwo");
+        let w = if rel { 72.0 } else { d.last_section.text_width() };
+        let rel_w = rel.then_some(RelSize { from: SizeFrom::Margin, pct: 100_000 });
+        let a = text_box_with(&mut d, 0, &text, w, 60.0, TextBody::default(), Float { rel_w, ..crate::tests::page_float(72.0, 72.0) });
+        let b = text_box_with(&mut d, 1, "", 144.0, 400.0, TextBody::default(), crate::tests::page_float(72.0, 300.0));
+        d.parts.get_mut(&a).unwrap().body.next = Some(b);
+        let l = lay(&d);
+        // The lines both boxes show: fewer when the first box takes more of the text.
+        (first_frame(&l, 0, a).w, lines(&l, a).iter().map(|(.., l0, l1)| l1 - l0).sum::<usize>())
+    };
+    let (drawn_w, drawn) = chain(true);
+    let (own_w, own) = chain(false);
+    assert!((drawn_w - own_w).abs() < 0.01, "{drawn_w} {own_w}");
+    assert_eq!(drawn, own, "the first box takes the text that fits the width it is drawn at");
+}
+
+/// a linked box in line with text keeps its own size whatever share of the page or a margin
+/// it holds: it is drawn at that size, and its part of the text is split there.
+#[test]
+fn an_inline_linked_box_splits_the_text_at_its_own_size() {
+    use doc4me_doc::para::{Float, RelSize, SizeFrom};
+    let text = "Words that run on well past the first little box. ".repeat(12);
+    let chain = |rel: bool| {
+        let mut d = Document::from_text("one\ntwo");
+        let rel_w = rel.then_some(RelSize { from: SizeFrom::Margin, pct: 100_000 });
+        let a = text_box_with(&mut d, 0, &text, 72.0, 60.0, TextBody::default(), Float { rel_w, ..Default::default() });
+        let b = text_box_with(&mut d, 1, "", 144.0, 400.0, TextBody::default(), crate::tests::page_float(72.0, 300.0));
+        d.parts.get_mut(&a).unwrap().body.next = Some(b);
+        let l = lay(&d);
+        (first_frame(&l, 0, a).w, lines(&l, a).iter().map(|(.., l0, l1)| l1 - l0).sum::<usize>())
+    };
+    let (shared_w, shared) = chain(true);
+    assert!((shared_w - 72.0).abs() < 0.01, "{shared_w}");
+    assert_eq!(shared, chain(false).1);
+}
+
+/// a linked box on an even page, sized as a share of the inside margin, takes its part of
+/// the text at its size there: with a left margin of 90 pt and a right one of 54, the inside one
+/// is 90 pt on page 2 (54 on an odd page).
+#[test]
+fn a_linked_box_on_an_even_page_splits_the_text_at_its_size_there() {
+    use doc4me_doc::para::{Float, RelSize, SizeFrom};
+    let text = "Words that run on well past the first little box. ".repeat(12);
+    let chain = |rel: bool| {
+        let mut d = Document::from_text("one\ntwo\nthree");
+        d.last_section.margin_left = 90.0;
+        d.last_section.margin_right = 54.0;
+        d.para_mut(StoryRef::Body, &Path::top(1)).unwrap().props.page_break_before = Some(true);
+        let w = if rel { 20.0 } else { 90.0 };
+        let rel_w = rel.then_some(RelSize { from: SizeFrom::InsideMargin, pct: 100_000 });
+        let a = text_box_with(&mut d, 1, &text, w, 200.0, TextBody::default(), Float { rel_w, ..crate::tests::page_float(0.0, 72.0) });
+        let b = text_box_with(&mut d, 2, "", 144.0, 400.0, TextBody::default(), crate::tests::page_float(200.0, 300.0));
+        d.parts.get_mut(&a).unwrap().body.next = Some(b);
+        let l = lay(&d);
+        let w = first_frame(&l, 1, a).w;
+        let shown: usize = l.pages[1]
+            .items
+            .iter()
+            .filter_map(|it| match it {
+                Placed::Lines { story: StoryRef::Part(s), l0, l1, .. } if *s == a => Some(l1 - l0),
+                _ => None,
+            })
+            .sum();
+        (w, shown)
+    };
+    let (drawn_w, drawn) = chain(true);
+    let (own_w, own) = chain(false);
+    assert_eq!(drawn_w, own_w, "drawn 90 pt wide on page 2");
+    assert!(drawn > 0);
+    assert_eq!(drawn, own, "the first box takes the text that fits it on page 2");
+}
+
+/// a linked box in a header sized as a share of the margin takes its part of the chain's
+/// text at the size it is drawn in the header, as a box that size by its own width does.
+#[test]
+fn a_linked_box_in_a_header_sized_by_a_share_splits_the_text_at_its_drawn_size() {
+    use doc4me_doc::para::{Float, RelSize, SizeFrom};
+    let text = "Words that run on well past the first little box. ".repeat(12);
+    let chain = |rel: bool| {
+        let mut d = Document::from_text("one\ntwo");
+        let w = if rel { 72.0 } else { d.last_section.text_width() };
+        let rel_w = rel.then_some(RelSize { from: SizeFrom::Margin, pct: 100_000 });
+        let a = text_box_with(&mut d, 0, &text, w, 60.0, TextBody::default(), Float { rel_w, ..crate::tests::page_float(72.0, 72.0) });
+        let b = text_box_with(&mut d, 1, "", 144.0, 400.0, TextBody::default(), crate::tests::page_float(72.0, 300.0));
+        d.parts.get_mut(&a).unwrap().body.next = Some(b);
+        // Both boxes' paragraphs become the header's.
+        let blocks = std::mem::replace(&mut d.body, Document::from_text("body").body);
+        let hid = d.add_part(PartKind::Header, blocks);
+        d.last_section.headers.default = Some(hid);
+        let l = lay(&d);
+        let header = &l.pages[0].header;
+        let w = header
+            .iter()
+            .filter_map(|it| match it {
+                Placed::Object { rect, text_box: Some(s), .. } if *s == a => Some(*rect),
+                _ => None,
+            })
+            .min_by(|p, q| (p.y, p.x).partial_cmp(&(q.y, q.x)).unwrap())
+            .unwrap()
+            .w;
+        // The lines both boxes show: fewer when the first box takes more of the text.
+        let shown: usize = header
+            .iter()
+            .filter_map(|it| match it {
+                Placed::Lines { story: StoryRef::Part(s), l0, l1, .. } if *s == a => Some(l1 - l0),
+                _ => None,
+            })
+            .sum();
+        (w, shown)
+    };
+    let (drawn_w, drawn) = chain(true);
+    let (own_w, own) = chain(false);
+    assert!((drawn_w - own_w).abs() < 0.01, "{drawn_w} {own_w}");
+    assert!(drawn > 0);
+    assert_eq!(drawn, own, "the first box takes the text that fits the width it is drawn at in the header");
+}
+
+/// A header repeated on pages of both kinds splits its linked boxes' text at the size each page
+/// draws them at, and a list in that text numbers the same on every page.
+#[test]
+fn a_header_chain_splits_its_text_for_odd_and_even_pages() {
+    use doc4me_doc::para::{Float, RelSize, SizeFrom};
+    let text = "Words that run on well past the first little box. ".repeat(12);
+    let shown = |own: Option<f32>| {
+        let mut d = Document::from_text("one\ntwo");
+        let rel_w = own.is_none().then_some(RelSize { from: SizeFrom::InsideMargin, pct: 100_000 });
+        let a =
+            text_box_with(&mut d, 0, &text, own.unwrap_or(30.0), 60.0, TextBody::default(), Float { rel_w, ..crate::tests::page_float(0.0, 72.0) });
+        let b = text_box_with(&mut d, 1, "", 144.0, 400.0, TextBody::default(), crate::tests::page_float(200.0, 300.0));
+        d.parts.get_mut(&a).unwrap().body.next = Some(b);
+        let pages = Document::from_text("1\n2\n3\n4").body;
+        let blocks = std::mem::replace(&mut d.body, pages);
+        for i in 1..4 {
+            d.para_mut(StoryRef::Body, &Path::top(i)).unwrap().props.page_break_before = Some(true);
+        }
+        let hid = d.add_part(PartKind::Header, blocks);
+        d.last_section.headers.default = Some(hid);
+        (d.last_section.margin_left, d.last_section.margin_right) = (108.0, 54.0);
+        let l = lay(&d);
+        // Where the text of the first box ends.
+        let end = |p: &crate::Page| -> usize {
+            let first = p.header.iter().filter_map(|it| match it {
+                Placed::Lines { story: StoryRef::Part(s), para, l1, x, .. } if *s == a && *x < 200.0 => para.lines.get(l1 - 1).map(|l| l.stop),
+                _ => None,
+            });
+            first.max().unwrap()
+        };
+        l.pages.iter().map(end).collect::<Vec<_>>()
+    };
+    // The inside margin is the right one on an odd page and the left one on an even page.
+    let (odd, even) = (shown(Some(54.0)), shown(Some(108.0)));
+    assert_eq!(odd.len(), 4);
+    assert_ne!(odd[0], even[0]);
+    assert_eq!(shown(None), [odd[0], even[0], odd[0], even[0]]);
+}
+
+/// A chain whose story holds one of its own boxes still shows the story's text: laying the inner
+/// box out, which shows nothing, doesn't stand for the whole chain.
+#[test]
+fn a_chain_box_inside_its_own_story_keeps_the_outer_text() {
+    let mut d = Document::from_text("one\ntwo");
+    let a = text_box(&mut d, 0, "Outer text", 200.0, 100.0, TextBody::default());
+    let b = text_box(&mut d, 1, "", 100.0, 60.0, TextBody::default());
+    d.parts.get_mut(&a).unwrap().body.next = Some(b);
+    let inner = d.para(StoryRef::Body, &Path::top(1)).unwrap().objects[0].clone();
+    d.insert_object(&Pos { story: StoryRef::Part(a), path: Path::top(0), off: 5 }, inner, &Default::default()).unwrap();
+    assert!(!lines(&lay(&d), a).is_empty());
 }

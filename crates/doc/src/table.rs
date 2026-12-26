@@ -215,6 +215,7 @@ impl Table {
         for c in &src.cells {
             let mut nc = Cell::empty();
             nc.props = c.props.clone();
+            nc.props.merge_change = None;
             if nc.props.vmerge == VMerge::Restart {
                 nc.props.vmerge = VMerge::None;
             }
@@ -492,6 +493,7 @@ impl Table {
             } else {
                 let mut nc = Cell::empty();
                 nc.props = props.clone();
+                nc.props.merge_change = None;
                 nc.props.span = (b - a) as u32;
                 nc.props.width = width(a, b);
                 row.cells.insert((c + k).min(row.cells.len()), nc);
@@ -606,5 +608,21 @@ mod tests {
         assert_eq!(t.rows[0].props.grid_after, 1);
         t.insert_col(3);
         assert_eq!((t.rows[0].props.grid_after, t.rows[0].cells.len()), (1, 3));
+    }
+
+    /// Cells a new row or a split adds aren't part of a tracked merge: only the cell it was
+    /// recorded on keeps the record.
+    #[test]
+    fn new_cells_take_no_tracked_cell_merge() {
+        use crate::props::{CellMergeChange, MergeMark};
+        let merged = Some(CellMergeChange { rev: 0, v_merge: None, v_merge_orig: Some(MergeMark::Continue) });
+        let mut t = Table::new(2, 2, 144.0);
+        for c in t.rows.iter_mut().flat_map(|r| &mut r.cells) {
+            c.props.merge_change = merged;
+        }
+        t.insert_row(1, 0);
+        t.split_cell(0, 0, 2);
+        let records: Vec<Vec<bool>> = t.rows.iter().map(|r| r.cells.iter().map(|c| c.props.merge_change == merged).collect()).collect();
+        assert_eq!(records, [vec![true, false, true], vec![false, false], vec![true, true]]);
     }
 }

@@ -307,6 +307,8 @@ fn styles_and_lists_round_trip() {
         builtin: false,
         locked: true,
         table: None,
+        para_change: None,
+        chr_change: None,
     });
     std::sync::Arc::make_mut(&mut d.styles).upsert(Style {
         id: "MyStyleChar".into(),

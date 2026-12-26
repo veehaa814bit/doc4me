@@ -1624,7 +1624,9 @@ fn compare(s: &mut Session, v: &Value) -> CmdResult {
     let date = super::now_word_date();
     let date_utc = super::now_iso();
     let old: Vec<Arc<Block>> = s.doc.body.clone();
-    let new: Vec<Arc<Block>> = revised.body.clone();
+    // Its own tracked changes keep their authors.
+    let mut new: Vec<Arc<Block>> = revised.body.clone();
+    s.doc.adopt_block_revisions(&mut new, &revised.revisions);
     s.doc.revisions.push(doc4me_doc::Revision {
         kind: RevisionKind::Insert,
         author: author.clone(),
@@ -2120,6 +2122,7 @@ fn quick_parts(s: &mut Session, v: &Value, autotext: bool) -> CmdResult {
         let mut frag = frag;
         let at = delete_selection(s)?;
         s.separate_radio_forms(&mut frag)?;
+        s.doc.adopt_revisions(&mut frag);
         let end = s.doc.insert_fragment(&at, &frag)?;
         s.sel = Selection::caret(end);
     }

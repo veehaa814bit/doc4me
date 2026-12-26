@@ -1490,9 +1490,54 @@ pub struct CellProps {
     /// §17.4.21): an empty last paragraph takes no room, as in Word.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub hide_mark: bool,
+    /// Tracked merge or split of the cell (`w:cellMerge`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub merge_change: Option<CellMergeChange>,
     /// Tracked formatting change (`w:tcPrChange`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fmt_change: Option<Box<PropChange<CellProps>>>,
+}
+
+/// A tracked vertical merge or split of a cell (`w:cellMerge`, ECMA-376 §17.13.5.3): the
+/// revision that made it, and the cell's vertical merge after it (`w:vMerge`) and before it
+/// (`w:vMergeOrig`). The table already shows the change; accepting or rejecting it drops only
+/// the record. One with `v_merge` is listed as merged cells, one without as split cells.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct CellMergeChange {
+    /// Index into `Document::revisions`.
+    pub rev: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub v_merge: Option<MergeMark>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub v_merge_orig: Option<MergeMark>,
+}
+
+/// A cell's vertical merge in a tracked merge or split (`ST_AnnotationVMerge`): it continues the
+/// merge from the cell above (`cont`) or starts one (`rest`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MergeMark {
+    Continue,
+    Restart,
+}
+
+impl MergeMark {
+    pub fn ooxml(self) -> &'static str {
+        match self {
+            MergeMark::Continue => "cont",
+            MergeMark::Restart => "rest",
+        }
+    }
+
+    /// The value for `s`, `None` for one the schema doesn't have.
+    pub fn from_ooxml(s: &str) -> Option<MergeMark> {
+        match s {
+            "cont" => Some(MergeMark::Continue),
+            "rest" => Some(MergeMark::Restart),
+            _ => None,
+        }
+    }
 }
 
 #[cfg(test)]

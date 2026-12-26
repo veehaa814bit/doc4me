@@ -8,7 +8,7 @@ use doc4me_doc::effects::{Glow, Shadow, ShapeEffects};
 use doc4me_doc::form::{FormField, FormKind};
 use doc4me_doc::graphic::{Embedded, Graphic, GraphicItem, GraphicKind};
 use doc4me_doc::para::{AltText, Anchor, Float, FloatAlign, NoteKind, PTabAlign, PTabBase, RelSize, ShapeKind, SizeFrom, Wrap, WrapText, cap_alt};
-use doc4me_doc::props::{CharProps, NumChange, PropChange, Rgb};
+use doc4me_doc::props::{CellMergeChange, CharProps, MergeMark, NumChange, PropChange, Rgb};
 use doc4me_doc::table::{Cell, MAX_COLS, MAX_ROWS, Row, Table};
 use doc4me_doc::{Block, Blocks, InlineObject, Paragraph, PartKind, RevisionKind, Run, para_block};
 
@@ -1644,6 +1644,14 @@ impl Reader<'_> {
                 if let Some(ch) = tc.child("w:tcPr").and_then(|p| p.child("w:tcPrChange")) {
                     let old = ch.child("w:tcPr").map(|o| tcpr(&self.pc, o).0).unwrap_or_default();
                     props.fmt_change = PropChange::boxed(self.revision(RevisionKind::Format, ch), old);
+                }
+                if let Some(m) = tc.child("w:tcPr").and_then(|p| p.child("w:cellMerge")) {
+                    let mark = |name| m.attr(name).and_then(MergeMark::from_ooxml);
+                    props.merge_change = Some(CellMergeChange {
+                        rev: self.revision(RevisionKind::Format, m),
+                        v_merge: mark("w:vMerge"),
+                        v_merge_orig: mark("w:vMergeOrig"),
+                    });
                 }
                 if hcont && let Some(prev) = row.cells.last_mut() {
                     prev.props.span = (prev.props.span + props.span.max(1)).min(63);

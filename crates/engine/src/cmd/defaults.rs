@@ -164,7 +164,7 @@ fn set_styles(s: &mut Session, v: &Value) -> CmdResult {
         s.prefs.default_numbering = Some(target.numbering.as_ref().clone());
         return Ok(json!({"saved": true, "style": id, "styles": copied, "scope": "new"}));
     }
-    s.prefs.default_styles = Some(s.doc.styles.as_ref().clone());
+    s.prefs.default_styles = Some(s.doc.styles.without_changes());
     s.prefs.default_numbering = Some(s.doc.numbering.as_ref().clone());
     Ok(json!({"saved": true, "styles": s.doc.styles.styles.len(), "scope": "new"}))
 }

@@ -92,6 +92,13 @@ pub fn fragment_document(f: &Fragment) -> Document {
     if let Some(n) = &f.numbering {
         d.numbering = n.clone();
     }
+    // Its blocks, naming the tracked changes by the new document's numbers.
+    let renumbered = (!f.revisions.is_empty()).then(|| {
+        let mut own = f.clone();
+        d.adopt_revisions(&mut own);
+        own
+    });
+    let f = renumbered.as_ref().unwrap_or(f);
     d.media = f.media.clone();
     d.passthrough = f.passthrough.clone();
     d.parts = f.parts.clone();

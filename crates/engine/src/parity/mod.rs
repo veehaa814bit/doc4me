@@ -27,6 +27,7 @@ mod revision_checks;
 mod similar;
 mod symbols;
 mod table_sort;
+mod tracked_structure;
 mod typing;
 
 fn s() -> Session {

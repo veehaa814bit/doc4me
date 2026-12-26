@@ -29,6 +29,10 @@ pub struct Fragment {
     pub styles: Option<Arc<crate::styles::StyleSheet>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub numbering: Option<Arc<crate::numbering::Numbering>>,
+    /// The tracked changes the blocks name, by the source document's numbers, so that text pasted
+    /// into another document keeps who changed it ([`Document::adopt_revisions`]).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub revisions: BTreeMap<u32, crate::Revision>,
     /// The open document it was copied from, as the program numbers them: 0 for a file, unknown
     /// when `None`. Radio groups pasted into another document become groups of their own.
     #[serde(skip)]
@@ -826,7 +830,45 @@ impl Document {
         let parts = self.fragment_parts(&blocks);
         let media = crate::clipboard::copied_media(self, &blocks, &parts);
         let passthrough = crate::clipboard::copied_embedded(self, &blocks, &parts);
-        Fragment { blocks, parts, media, passthrough, styles: Some(self.styles.clone()), numbering: Some(self.numbering.clone()), radio_source: None }
+        // Revision numbers mean nothing in another document: what they stand for comes along.
+        let revisions = crate::clipboard::revisions_in(blocks.iter().chain(parts.values().flat_map(|p| p.blocks.iter().map(|b| &**b))))
+            .into_iter()
+            .filter_map(|id| Some((id, self.revisions.get(id as usize)?.clone())))
+            .collect();
+        let styles = if self.styles.has_changes() { Arc::new(self.styles.without_changes()) } else { self.styles.clone() };
+        Fragment { blocks, parts, media, passthrough, styles: Some(styles), numbering: Some(self.numbering.clone()), revisions, radio_source: None }
+    }
+
+    /// Make `frag`'s tracked changes this document's: its revisions are added here (those already
+    /// here aren't added again) and its blocks name them by their numbers here.
+    pub fn adopt_revisions(&mut self, frag: &mut Fragment) {
+        if frag.revisions.is_empty() {
+            return;
+        }
+        let map = crate::clipboard::adopt_revisions(self, &std::mem::take(&mut frag.revisions));
+        if map.iter().all(|(a, b)| a == b) {
+            return;
+        }
+        for b in &mut frag.blocks {
+            crate::clipboard::renumber_revisions(b, &map);
+        }
+        for b in frag.parts.values_mut().flat_map(|p| &mut p.blocks) {
+            if !crate::clipboard::revisions_in([&**b]).is_empty() {
+                crate::clipboard::renumber_revisions(Arc::make_mut(b), &map);
+            }
+        }
+    }
+
+    /// Make another document's blocks name its `revisions` as this document's.
+    pub fn adopt_block_revisions(&mut self, blocks: &mut Blocks, revisions: &[crate::Revision]) {
+        let used = crate::clipboard::revisions_in(blocks.iter().map(|b| &**b));
+        let theirs = used.into_iter().filter_map(|id| Some((id, revisions.get(id as usize)?.clone()))).collect();
+        let map = crate::clipboard::adopt_revisions(self, &theirs);
+        for b in blocks {
+            if !crate::clipboard::revisions_in([&**b]).is_empty() {
+                crate::clipboard::renumber_revisions(Arc::make_mut(b), &map);
+            }
+        }
     }
 
     /// The whole body as a fragment (with its text boxes), to insert into another document.

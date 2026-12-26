@@ -3228,7 +3228,7 @@ fn a_paragraph_citing_a_note_keeps_its_space_after_clear_of_the_notes() {
     assert_eq!(page_of(fits, 12.0), 1, "with 12 pt after it goes on with its note");
 }
 
-fn page_float(x: f32, y: f32) -> doc4me_doc::para::Float {
+pub(crate) fn page_float(x: f32, y: f32) -> doc4me_doc::para::Float {
     doc4me_doc::para::Float {
         wrap: doc4me_doc::para::Wrap::InFrontOfText,
         h_rel: doc4me_doc::para::Anchor::Page,

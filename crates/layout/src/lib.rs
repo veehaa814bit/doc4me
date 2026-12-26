@@ -3345,11 +3345,16 @@ fn share_base(f: &PageFrame, from: doc4me_doc::para::SizeFrom, across: bool) -> 
 /// without a page, as in a table cell); then for a text box that resizes to fit its text, as tall
 /// as its text is at that width.
 fn drawn_size(ctx: &mut Ctx, frame: Option<PageFrame>, o: &InlineObject, w: f32, h: f32, float: &Float, depth: usize) -> (f32, f32) {
+    let (w, h) = relative_size(frame, w, h, float);
+    textbox::auto_size(ctx, o, w, h, depth)
+}
+
+/// `w` by `h`, or the share of the page `frame` or a margin `float` gives a side.
+fn relative_size(frame: Option<PageFrame>, w: f32, h: f32, float: &Float) -> (f32, f32) {
     let share = |rel: Option<doc4me_doc::para::RelSize>, across: bool| frame.and_then(|f| rel.and_then(|r| r.of(share_base(&f, r.from, across))));
     let (rw, rh) = (share(float.rel_w, true), share(float.rel_h, false));
     // A share reaches past the 4000 pt an object's own size stops at.
-    let (w, h) = (rw.unwrap_or(w.min(4000.0)), rh.unwrap_or(h.min(4000.0)));
-    textbox::auto_size(ctx, o, w, h, depth)
+    (rw.unwrap_or(w.min(4000.0)), rh.unwrap_or(h.min(4000.0)))
 }
 
 /// A floating (not inline) picture, chart or shape: its size and placement.

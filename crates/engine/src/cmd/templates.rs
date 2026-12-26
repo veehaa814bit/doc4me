@@ -349,7 +349,7 @@ pub fn copy_styles(doc: &mut Document, src: &Document, ids: &[String]) -> Value 
             }
         };
         let builtin = doc.styles.get(&target).is_some_and(|d| d.builtin) || st.builtin;
-        std::sync::Arc::make_mut(&mut doc.styles).upsert(Style { id: target.clone(), builtin, ..st.clone() });
+        std::sync::Arc::make_mut(&mut doc.styles).upsert(Style { id: target.clone(), builtin, ..st.without_changes() });
         map.insert(st.id.clone(), target.clone());
         order.push((st.id.clone(), target));
     }

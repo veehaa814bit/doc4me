@@ -3,7 +3,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::props::{Align, Border, BorderStyle, Borders, CharProps, LineSpacing, ParaProps, Rgb, TabAlign, TabLeader, TabStop, TextColor, Underline};
+use crate::props::{
+    Align, Border, BorderStyle, Borders, CharProps, LineSpacing, ParaProps, PropChange, Rgb, TabAlign, TabLeader, TabStop, TextColor, Underline,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -43,6 +45,24 @@ pub struct Style {
     pub locked: bool,
     /// Table style: conditional formatting for header row, banding etc.
     pub table: Option<TableStyleParts>,
+    /// Tracked change of the paragraph properties (`w:pPrChange` in the style's `w:pPr`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub para_change: Option<Box<PropChange<ParaProps>>>,
+    /// Tracked change of the run properties (`w:rPrChange` in the style's `w:rPr`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub chr_change: Option<Box<PropChange<CharProps>>>,
+}
+
+impl Style {
+    pub fn has_changes(&self) -> bool {
+        self.para_change.is_some() || self.chr_change.is_some()
+    }
+
+    /// The style as it is now, without its tracked changes: for another document, where their
+    /// revisions mean nothing.
+    pub fn without_changes(&self) -> Style {
+        Style { para_change: None, chr_change: None, ..self.clone() }
+    }
 }
 
 /// Table style conditional formats (shading + character formatting per region).
@@ -520,6 +540,18 @@ impl StyleSheet {
         Some(out)
     }
     /// Add or replace a style.
+    /// Whether a style has a tracked change.
+    pub fn has_changes(&self) -> bool {
+        self.styles.iter().any(Style::has_changes)
+    }
+    /// These styles as they are now, without tracked changes ([`Style::without_changes`]).
+    pub fn without_changes(&self) -> StyleSheet {
+        let mut sheet = self.clone();
+        for st in &mut sheet.styles {
+            (st.para_change, st.chr_change) = (None, None);
+        }
+        sheet
+    }
     pub fn upsert(&mut self, st: Style) {
         match self.styles.iter_mut().find(|s| s.id == st.id) {
             Some(s) => *s = st,

@@ -180,7 +180,7 @@ pub fn open_change(w: &mut W, tag: &str, a: &ChangeAttrs) {
 }
 
 /// A tracked change element holding the properties before the change: `<tag attrs><inner>…</inner></tag>`.
-fn change_el(w: &mut W, tag: &str, inner: &str, a: &ChangeAttrs, body: impl FnOnce(&mut W)) {
+pub(super) fn change_el(w: &mut W, tag: &str, inner: &str, a: &ChangeAttrs, body: impl FnOnce(&mut W)) {
     open_change(w, tag, a);
     w.open(inner, &[]);
     body(w);
@@ -567,9 +567,16 @@ fn trpr_inner(w: &mut W, r: &RowProps) {
 }
 
 /// `w:tcPr`, with a tracked change last as for [`tblpr`].
-pub fn tcpr(w: &mut W, c: &CellProps, change: Option<&ChangeAttrs>) {
+pub fn tcpr(w: &mut W, c: &CellProps, merge: Option<ChangeAttrs>, change: Option<&ChangeAttrs>) {
     w.open("w:tcPr", &[]);
     tcpr_inner(w, c);
+    // CT_TcPr: after the cell's own properties, before the formatting change.
+    if let (Some(mut a), Some(m)) = (merge, &c.merge_change) {
+        a.extend(m.v_merge.map(|v| ("w:vMerge", v.ooxml().to_string())));
+        a.extend(m.v_merge_orig.map(|v| ("w:vMergeOrig", v.ooxml().to_string())));
+        let refs: Vec<(&str, &str)> = a.iter().map(|(k, v)| (*k, v.as_str())).collect();
+        w.empty("w:cellMerge", &refs);
+    }
     if let (Some(a), Some(ch)) = (change, &c.fmt_change) {
         change_el(w, "w:tcPrChange", "w:tcPr", a, |w| tcpr_inner(w, &ch.old));
     }
