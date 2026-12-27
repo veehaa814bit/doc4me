@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Page and column ends are closer to WordCraft: a caption stays with its table when the first row has a thick border, rows leave room for the border under them, kept rows move with their header row, balanced columns keep a paragraph's end with the next paragraph, and centred or bottom-aligned cells line up in rows split across pages. Some documents may paginate slightly differently; .docx files are unchanged.
 - Page layout is closer to WordCraft around section breaks, Keep with next, footnotes that continue on the next page, line spacing of mixed fonts, justified text, floating tables and vertical text in table cells. Some documents may paginate slightly differently; .docx files are unchanged.
 - Pictures in front of or behind text count when a table cell is centred or bottom-aligned.
 - A single release workflow now builds Windows x86, Windows x64 and Linux packages from the same source commit and publishes them together with checksums.

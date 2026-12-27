@@ -5308,6 +5308,9 @@ fn place_para_alone(ctx: &mut Ctx, pb: &mut PageBuilder, p: &Paragraph, block: u
         // (Restored now: a section's end can leave this function before its last line.)
         pb.prev = prev_kept.clone();
     }
+    // A paragraph starting a page stays there when a floating object of its own as tall as the page
+    // leaves its lines no room: moving on would leave the page blank.
+    let fresh_at = (has_floats && pb.at_empty_top()).then(|| spot(pb));
     pb.y += before;
     // The space laid out above it: its floats are placed from the top of that.
     let mut space_above = before.max(0.0);
@@ -5364,7 +5367,7 @@ fn place_para_alone(ctx: &mut Ctx, pb: &mut PageBuilder, p: &Paragraph, block: u
         // (Balancing from Word 2013's layout keeps them together at the top of a column too.)
         while pb.y + need > pb.bottom + LINE_FIT_TOLERANCE
             && (!pb.at_top() || low_section || strict_widow_control(ctx, pb))
-            && need + (pb.y - chain_top) <= full
+            && need + (pb.y - chain_top) <= full + LINE_FIT_TOLERANCE
         {
             pb.advance(block, body_top);
             unjoin(ctx, p);
@@ -5373,6 +5376,20 @@ fn place_para_alone(ctx: &mut Ctx, pb: &mut PageBuilder, p: &Paragraph, block: u
             if !strict_widow_control(ctx, pb) {
                 break;
             }
+        }
+    } else if !section_marker
+        && !pb.web
+        && pl.rp.keep_lines
+        && !pb.at_top()
+        && let Some(k) = break_line(&pl).filter(|k| *k > 0 || !only_breaks(&pl, 0))
+    {
+        // Its lines down to the break stay together too.
+        let need = bx.top + height_to_break(&pl, k, bx.bottom);
+        if pb.y + need > pb.bottom + LINE_FIT_TOLERANCE && need <= pb.uncapped_bottom() - pb.top {
+            pb.advance(block, body_top);
+            unjoin(ctx, p);
+            space_above = 0.0;
+            pb.y += pl.rp.space_before.min(0.0);
         }
     }
     pb.keep_chain = if keep_next { Some(pb.keep_chain.unwrap_or((pb.pages.len(), pb.y))) } else { None };
@@ -5622,6 +5639,14 @@ fn place_para_alone(ctx: &mut Ctx, pb: &mut PageBuilder, p: &Paragraph, block: u
             }
         }
         let moved_on = strict && fitted > l0 && l1 == l0;
+        // (The end of a paragraph begun in an earlier column goes on from a column's top too while
+        // the columns are being balanced: they are then tried taller.)
+        let balanced_tail = l0 > 0
+            && p.section.is_none()
+            && !pb.web
+            && !pb.relaxed
+            && pb.balance.is_some_and(|(page, h)| page + 1 == pb.pages.len() && h + 0.01 < pb.uncapped_bottom() - pb.top);
+        let mut tail_moved = false;
         // Keep with next on a paragraph that may break: when its end and the start of what follows
         // don't fit together here, its last lines (two with widow control) go on with it; if that
         // would leave its first line alone, all of it does.
@@ -5629,7 +5654,7 @@ fn place_para_alone(ctx: &mut Ctx, pb: &mut PageBuilder, p: &Paragraph, block: u
             && l1 == n
             && l1 > l0
             && forced_break.is_none()
-            && !pb.at_top()
+            && (!pb.at_top() || balanced_tail)
             && let (Some(first), Some(last)) = (pl.lines.get(l0), pl.lines.get(n - 1))
         {
             let lead = if l0 == 0 { first.top.max(0.0) + bx.top } else { header_lead };
@@ -5639,6 +5664,7 @@ fn place_para_alone(ctx: &mut Ctx, pb: &mut PageBuilder, p: &Paragraph, block: u
             if end + tail > pb.bottom + 0.01 && carried + tail <= pb.uncapped_bottom() - pb.top {
                 let keep_here = n.saturating_sub(take);
                 l1 = if keep_here > l0 && !(l0 == 0 && pl.rp.widow_control && keep_here - l0 < 2) { keep_here } else { l0 };
+                tail_moved = balanced_tail && l1 == l0;
             }
         }
         // A row (text both sides of a floating object) stays together.
@@ -5649,7 +5675,7 @@ fn place_para_alone(ctx: &mut Ctx, pb: &mut PageBuilder, p: &Paragraph, block: u
             // (A continuous section's own top partway down a page is no empty page: its first line
             // that doesn't fit there goes on to the next column or page. zenodo-125's two-column
             // text after a page number at the foot of page 2 starts page 3 in Word's PDF.)
-            if pb.at_empty_top() && !moved_on {
+            if (pb.at_empty_top() || (l0 == 0 && fresh_at == Some(spot(pb)))) && !moved_on && !tail_moved {
                 l1 = l0 + 1; // can't fit even one line on an empty page: overflow
             } else {
                 if let Some(mark) = piece_mark.take() {
@@ -5976,6 +6002,27 @@ fn keep_next_need(ctx: &mut Ctx, block: usize, width: f32, after: f32, margin_le
     uncounted(ctx, |ctx| keep_next_room(ctx, block, width, after, margin_leading, after_clear, room))
 }
 
+/// The first line of `pl` that ends with a page or column break.
+fn break_line(pl: &para::ParaLayout) -> Option<usize> {
+    pl.lines.iter().position(|l| matches!(l.end, para::LineEnd::PageBreak | para::LineEnd::ColumnBreak))
+}
+
+/// Whether line `k` of `pl` holds nothing but breaks and zero-width markers.
+fn only_breaks(pl: &para::ParaLayout, k: usize) -> bool {
+    pl.lines
+        .get(k)
+        .and_then(|l| pl.clusters.get(l.c0..l.c1))
+        .is_some_and(|cs| cs.iter().all(|c| matches!(c.kind, para::ClKind::PageBreak | para::ClKind::ColumnBreak | para::ClKind::Marker)))
+}
+
+/// The height of the lines of `pl` down to its break on line `k`, with the room of its bottom
+/// border (`bottom`) unless the break ends the paragraph.
+fn height_to_break(pl: &para::ParaLayout, k: usize, bottom: f32) -> f32 {
+    let lines: f32 = pl.lines.iter().take(k.saturating_add(1)).map(|l| l.height).sum();
+    let goes_on = pl.lines.get(k.saturating_add(1)).is_some_and(|l| l.stop > l.start);
+    if goes_on { lines + bottom } else { lines }
+}
+
 fn keep_next_room(ctx: &mut Ctx, block: usize, width: f32, after: f32, mut margin_leading: bool, after_clear: bool, room: f32) -> f32 {
     let mut need = 0.0;
     let mut after = after.max(0.0);
@@ -5997,7 +6044,12 @@ fn keep_next_room(ctx: &mut Ctx, block: usize, width: f32, after: f32, mut margi
                 let pl = lookahead_para(ctx, p, width);
                 margin_leading &= !has_notes(ctx.doc, p);
                 // A page break (before it or in it) ends what has to stand on this page.
-                if pl.rp.page_break_before || pl.lines.iter().any(|l| matches!(l.end, para::LineEnd::PageBreak | para::LineEnd::ColumnBreak)) {
+                if pl.rp.page_break_before {
+                    break;
+                }
+                let broken = break_line(&pl);
+                // (One it starts with takes no room here.)
+                if broken == Some(0) && only_breaks(&pl, 0) {
                     break;
                 }
                 // Contextual spacing drops each paragraph's own side between two of one style.
@@ -6010,6 +6062,18 @@ fn keep_next_room(ctx: &mut Ctx, block: usize, width: f32, after: f32, mut margi
                 }
                 let gap = if ctx.doc.settings.add_para_spacing { before.max(0.0) + after } else { before.max(after) };
                 let bx = body_border_box(ctx, p, b);
+                // The lines down to a break in it stand here: its first ones, or all of them with
+                // Keep lines together.
+                if let Some(k) = broken {
+                    need += gap + bx.top;
+                    if pl.rp.keep_lines {
+                        need += height_to_break(&pl, k, bx.bottom);
+                    } else {
+                        let lines = if pl.rp.widow_control { 2 } else { 1 };
+                        need += pl.lines.iter().take(lines.min(k + 1)).map(|l| l.height).sum::<f32>();
+                    }
+                    break;
+                }
                 // One that keeps with the next in turn and can't break across pages stands here
                 // whole, and so does the start of what follows it.
                 if pl.rp.keep_next && (pl.rp.keep_lines || !may_split(&pl)) && b + 1 < ctx.doc.body.len() && p.section.is_none() {
@@ -6054,11 +6118,14 @@ fn keep_next_room(ctx: &mut Ctx, block: usize, width: f32, after: f32, mut margi
                 // The space after the paragraph before stands above the table too: zenodo-069's
                 // "Tableau 3" caption (10 pt after) goes to page 11 with its table in Word's PDF.
                 need += after;
-                need += table_header_start_need(ctx, t, &tl, true).unwrap_or_else(|| {
+                need += table_header_start_need(ctx, t, &tl).unwrap_or_else(|| {
                     // (All of a first row that can't leave a line for the next page: zenodo-069's
                     // "Tableau 3" caption goes to page 11 with its table in Word's PDF.)
-                    tl.rows.first().map_or(0.0, |r| if cant_split { r.height } else { row_start_need(ctx, t, r, 0) })
+                    start_with_edge(ctx, t, &tl, 0, cant_split)
                 });
+                // (A row is allowed less over the page's end than the line of text this is checked
+                // as: one just past that would leave its caption alone. A hair more, for rounding.)
+                need += LINE_FIT_TOLERANCE - ROW_FIT_TOLERANCE + 0.002;
                 break;
             }
             None => break,
@@ -6139,22 +6206,33 @@ fn row_start_need(ctx: &Ctx, t: &doc4me_doc::Table, row: &table::RowLayout, ri: 
     hi
 }
 
+/// What row `ri` needs to start on a page: all of it (`whole`, or when it can't leave a line for
+/// the next page) or its first lines, with the border under what stays.
+fn start_with_edge(ctx: &Ctx, t: &doc4me_doc::Table, tl: &table::TableLayout, ri: usize, whole: bool) -> f32 {
+    let Some(row) = tl.rows.get(ri) else { return 0.0 };
+    let need = if whole { row.height } else { row_start_need(ctx, t, row, ri) };
+    if need >= row.height - 0.01 {
+        return row.height + edge_below(t, tl, ri);
+    }
+    // (The row's own bottom border is counted where it splits.)
+    need + if ri + 1 < tl.rows.len() { break_edge_width(t) } else { 0.0 }
+}
+
 /// Headers cannot stand alone above the first body row. Captions keeping with a table need
 /// the same prefix as the table itself; otherwise moving the header strands its caption.
-fn table_header_start_need(ctx: &Ctx, t: &doc4me_doc::Table, tl: &table::TableLayout, caption: bool) -> Option<f32> {
+fn table_header_start_need(ctx: &Ctx, t: &doc4me_doc::Table, tl: &table::TableLayout) -> Option<f32> {
     let headers = t.rows.iter().take_while(|r| r.props.header).count();
     if headers == 0 {
         return None;
     }
     // Before Word 2013 layout (compatibility mode 15) the header rows may stay alone at the foot
-    // of a page, so the paragraph keeps with them only.
-    if caption && ctx.doc.settings.compat_mode < doc4me_doc::COMPAT_MODE_CURRENT {
-        return Some(tl.rows.iter().take(headers).map(|r| r.height).sum());
+    // of a page (measured by WordCraft in modes 12 and 14), so a paragraph above keeps with them only.
+    if ctx.doc.settings.compat_mode < doc4me_doc::COMPAT_MODE_CURRENT {
+        return Some(tl.rows.iter().take(headers).map(|r| r.height).sum::<f32>() + edge_below(t, tl, headers - 1));
     }
     let body = t.rows.get(headers)?;
-    let row = tl.rows.get(headers)?;
     let exact = body.props.height_rule == HeightRule::Exact && body.props.height.is_some_and(|h| h > 0.0);
-    let start = if body.props.cant_split || exact { row.height } else { row_start_need(ctx, t, row, headers) };
+    let start = start_with_edge(ctx, t, tl, headers, body.props.cant_split || exact);
     Some(tl.rows.iter().take(headers).map(|r| r.height).sum::<f32>() + start)
 }
 
@@ -6189,6 +6267,9 @@ fn row_keeps_with_next(ctx: &mut Ctx, row: &doc4me_doc::Row) -> bool {
 
 /// How far, points, a line may run past the room left on a page and still stay on it.
 const LINE_FIT_TOLERANCE: f32 = 0.27;
+
+/// And how far a table row may.
+const ROW_FIT_TOLERANCE: f32 = 0.01;
 
 /// Most header-row items repeated across the pages of all the document's tables (a row counts at
 /// least one): far above any real table (three ordinary header rows over some 5,000 pages).
@@ -6316,6 +6397,65 @@ fn is_layered_panel(t: &doc4me_doc::Table) -> bool {
         .flatten();
     let inline_image = objects.clone().any(|o| matches!(o, InlineObject::Image { .. }) && !o.is_floating());
     inline_image && objects.filter(|o| o.is_floating()).take(2).count() == 2
+}
+
+/// The table's own bottom border, drawn under its part on each page but the last: only without
+/// repeated header rows and inside horizontal borders.
+fn break_edge(t: &doc4me_doc::Table) -> Option<Border> {
+    let headed = t.rows.first().is_some_and(|r| r.props.header);
+    t.props.borders.as_ref().filter(|b| !headed && !b.between.is_some_and(|e| e.is_visible())).and_then(|b| b.bottom).filter(Border::is_visible)
+}
+
+/// The width of [`break_edge`].
+fn break_edge_width(t: &doc4me_doc::Table) -> f32 {
+    break_edge(t).map_or(0.0, |b| b.width.clamp(0.0, 12.0))
+}
+
+/// The room row `ri` needs under it on its page for the border there, when another row follows
+/// (the last row's own border is part of it).
+fn edge_below(t: &doc4me_doc::Table, tl: &table::TableLayout, ri: usize) -> f32 {
+    if ri + 1 >= tl.rows.len() {
+        return 0.0;
+    }
+    let own = tl.rows.get(ri).map_or(0.0, table::bottom_border);
+    break_edge_width(t).max(own)
+}
+
+/// The rows from `ri` on that keep with the next one: how tall they are together (with the start
+/// of what follows the table when they run to its end), and what the row after them needs to
+/// start. `None` when nothing keeps with row `ri`.
+fn kept_run(
+    ctx: &mut Ctx,
+    pb: &PageBuilder,
+    (t, tl, block): (&doc4me_doc::Table, &table::TableLayout, usize),
+    keeps: &[bool],
+    ri: usize,
+    cant_split: &dyn Fn(usize) -> bool,
+) -> Option<(f32, f32)> {
+    let mut need = 0.0;
+    let mut k = ri;
+    while keeps.get(k) == Some(&true) && k + 1 < tl.rows.len() {
+        need += tl.rows.get(k).map_or(0.0, |r| r.height);
+        k += 1;
+    }
+    // The run reaches the table's last row: it keeps with the start of what follows the
+    // table (zenodo-051's one-cell table holding a picture set to keep with next goes to
+    // the next page with the caption under the table in Word's PDF).
+    let to_end = keeps.get(k) == Some(&true) && k + 1 == tl.rows.len() && t.props.float.is_none();
+    if to_end {
+        need += tl.rows.get(k).map_or(0.0, |r| r.height);
+        need += keep_next_need(ctx, block, pb.col_w(), 0.0, false, false, pb.uncapped_bottom() - pb.top);
+        return Some((need, 0.0));
+    }
+    if k == ri {
+        return None;
+    }
+    let next_start = tl.rows.get(k).map_or(0.0, |next| {
+        // (A row of a minimum height starts only where that height fits.)
+        let least = t.rows.get(k).and_then(|r| r.props.height).filter(|h| h.is_finite()).unwrap_or(0.0).min(next.height);
+        if cant_split(k) { next.height } else { table::start_need(next).max(least) }
+    });
+    Some((need, next_start))
 }
 
 fn place_table(ctx: &mut Ctx, pb: &mut PageBuilder, t: &doc4me_doc::Table, block: usize, body_top: f32) {
@@ -6527,8 +6667,22 @@ fn place_table(ctx: &mut Ctx, pb: &mut PageBuilder, t: &doc4me_doc::Table, block
     let header_h: f32 = header_rows.iter().filter_map(|r| tl.rows.get(*r)).map(|r| r.height).sum();
     // Initial headers and the first body row's start form one page prefix (govuk-052).
     // Oversized prefixes retain the existing overflow behavior.
-    if !pb.at_top()
-        && let Some(need) = table_header_start_need(ctx, t, &tl, false)
+    let mut prefix = if pb.at_top() { None } else { table_header_start_need(ctx, t, &tl) };
+    // Rows kept with the next one go over together, their header rows with them (not a first row
+    // that splits where it stands).
+    if let Some(need) = &mut prefix
+        && ctx.doc.settings.compat_mode >= doc4me_doc::COMPAT_MODE_CURRENT
+    {
+        let first = header_rows.len();
+        let stays = cant_split_row(first) || pb.y + header_h + tl.rows.get(first).map_or(0.0, |r| r.height) <= pb.bottom + 0.01;
+        if stays && let Some((kept, next_start)) = kept_run(ctx, pb, (t, &tl, block), &keeps, first, &cant_split_row) {
+            let all = header_h + kept + next_start;
+            if all <= pb.uncapped_bottom() - pb.top {
+                *need = need.max(all);
+            }
+        }
+    }
+    if let Some(need) = prefix
         && pb.y + need > pb.bottom + 0.01
         && need <= pb.uncapped_bottom() - pb.top + 0.01
     {
@@ -6584,13 +6738,7 @@ fn place_table(ctx: &mut Ctx, pb: &mut PageBuilder, t: &doc4me_doc::Table, block
     // And its bottom border under the part of it on each page but the last, which the rows there
     // leave room for: zenodo-103's page 10 ends its split row a line early in Word's PDF, above
     // the 1.5 pt bottom border drawn there.
-    let bottom_edge = t
-        .props
-        .borders
-        .as_ref()
-        .filter(|b| !b.between.is_some_and(|e| e.is_visible()))
-        .and_then(|b| b.bottom)
-        .filter(|b| b.is_visible() && header_rows.is_empty() && !pb.web);
+    let bottom_edge = break_edge(t).filter(|_| !pb.web);
     let bottom_w = bottom_edge.map_or(0.0, |b| b.width.clamp(0.0, 12.0));
     // Where the table's rows start on the current page (to draw no border under none).
     let mut page_start = pb.y;
@@ -6614,54 +6762,33 @@ fn place_table(ctx: &mut Ctx, pb: &mut PageBuilder, t: &doc4me_doc::Table, block
         let splittable = !header_rows.contains(&ri) && !cant_split_row(ri);
         // A run of rows that keep with the next goes to the next page with that row's start when
         // they don't fit together here (and would on a page of their own).
-        if keeps.get(ri) == Some(&true) && !header_rows.contains(&ri) && !pb.at_top() && (ri == 0 || keeps.get(ri - 1) != Some(&true)) {
-            let mut need = 0.0;
-            let mut k = ri;
-            while keeps.get(k) == Some(&true) && k + 1 < tl.rows.len() {
-                need += tl.rows[k].height;
-                k += 1;
-            }
-            // The run reaches the table's last row: it keeps with the start of what follows the
-            // table (zenodo-051's one-cell table holding a picture set to keep with next goes to
-            // the next page with the caption under the table in Word's PDF).
-            let to_end = keeps.get(k) == Some(&true) && k + 1 == tl.rows.len() && t.props.float.is_none();
-            if to_end {
-                need += tl.rows.get(k).map_or(0.0, |r| r.height);
-                need += keep_next_need(ctx, block, pb.col_w(), 0.0, false, false, pb.uncapped_bottom() - pb.top);
-            }
-            if k > ri || to_end {
-                let next_start = if to_end {
-                    0.0
-                } else if let Some(next) = tl.rows.get(k) {
-                    // (A row of a minimum height starts only where that height fits.)
-                    let least = t.rows.get(k).and_then(|r| r.props.height).filter(|h| h.is_finite()).unwrap_or(0.0).min(next.height);
-                    if cant_split_row(k) { next.height } else { table::start_need(next).max(least) }
-                } else {
-                    0.0
-                };
-                // A row that starts here but goes on past the page anyway splits where it stands. A
-                // run whose follower is taller than a page starts a page of its own all the same.
-                let splits_here = pb.y + tl.rows.get(ri).map_or(0.0, |r| r.height) > pb.bottom + 0.01 && !cant_split_row(ri);
-                let kept = need;
-                need += next_start;
-                if pb.y + need > pb.bottom + 0.01 && !splits_here && kept + header_h <= pb.uncapped_bottom() - pb.top {
-                    if ri > 0 {
-                        close(pb, page_start);
-                    }
-                    close_merges(pb);
-                    pb.advance(block, body_top);
-                    if ri > 0 {
-                        edge(pb);
-                    }
-                    page_start = pb.y;
-                    let repeat = ctx.header_repeats.saturating_add(header_cost) <= MAX_HEADER_ITEMS;
-                    if repeat {
-                        ctx.header_repeats += header_cost;
-                    }
-                    for hr in header_rows.iter().filter(|_| repeat) {
-                        if let Some(h) = tl.rows.get(*hr) {
-                            place(pb, h);
-                        }
+        if keeps.get(ri) == Some(&true)
+            && !header_rows.contains(&ri)
+            && !pb.at_top()
+            && (ri == 0 || keeps.get(ri - 1) != Some(&true))
+            && let Some((kept, next_start)) = kept_run(ctx, pb, (t, &tl, block), &keeps, ri, &cant_split_row)
+        {
+            // A row that starts here but goes on past the page anyway splits where it stands. A
+            // run whose follower is taller than a page starts a page of its own all the same.
+            let splits_here = pb.y + tl.rows.get(ri).map_or(0.0, |r| r.height) > pb.bottom + 0.01 && !cant_split_row(ri);
+            let need = kept + next_start;
+            if pb.y + need > pb.bottom + 0.01 && !splits_here && kept + header_h <= pb.uncapped_bottom() - pb.top {
+                if ri > 0 {
+                    close(pb, page_start);
+                }
+                close_merges(pb);
+                pb.advance(block, body_top);
+                if ri > 0 {
+                    edge(pb);
+                }
+                page_start = pb.y;
+                let repeat = ctx.header_repeats.saturating_add(header_cost) <= MAX_HEADER_ITEMS;
+                if repeat {
+                    ctx.header_repeats += header_cost;
+                }
+                for hr in header_rows.iter().filter(|_| repeat) {
+                    if let Some(h) = tl.rows.get(*hr) {
+                        place(pb, h);
                     }
                 }
             }
@@ -6709,9 +6836,12 @@ fn place_table(ctx: &mut Ctx, pb: &mut PageBuilder, t: &doc4me_doc::Table, block
             let room = |m: &table::MergedSpan| {
                 let mut y = pb.y + only_h;
                 let mut vis = only_h;
+                // What shows above rows that fit but keep with one that doesn't, and go on with it.
+                let mut above_kept = None;
                 for k in ri + 1..=ri.saturating_add(m.rows) {
                     let Some(next) = tl.rows.get(k) else { break };
                     if y + next.height <= pb.bottom + 0.01 {
+                        above_kept = if keeps.get(k) == Some(&true) { above_kept.or(Some(vis)) } else { None };
                         y += next.height;
                         vis += next.height;
                         continue;
@@ -6728,6 +6858,8 @@ fn place_table(ctx: &mut Ctx, pb: &mut PageBuilder, t: &doc4me_doc::Table, block
                     };
                     if can_split && pb.bottom - y >= min_room - 0.01 && y + table::first_line_bottom(next).min(next.height) <= pb.bottom + 0.01 {
                         vis += (pb.bottom - y).max(0.0);
+                    } else if let Some(above) = above_kept {
+                        vis = above;
                     }
                     break;
                 }
@@ -6790,7 +6922,7 @@ fn place_table(ctx: &mut Ctx, pb: &mut PageBuilder, t: &doc4me_doc::Table, block
             for _ in 0..1000 {
                 let cur = rest.as_ref().or(relaid.as_ref()).unwrap_or(row);
                 // (Below a row before the last, room for the table's bottom border at the break.)
-                let edge_room = if ri + 1 < tl.rows.len() { bottom_w } else { 0.0 };
+                let edge_room = if pb.web { 0.0 } else { edge_below(t, &tl, ri) };
                 if pb.y + cur.height <= pb.bottom - edge_room + 0.01 {
                     break;
                 }
@@ -6854,6 +6986,25 @@ fn place_table(ctx: &mut Ctx, pb: &mut PageBuilder, t: &doc4me_doc::Table, block
                     table::split_row_before(cur, room - margin, relaid_limit)
                 } else {
                     split_at(cur)
+                };
+                // They line up with the other cells' text kept here rather than with the page's end.
+                let split = match split {
+                    Some((first, rest)) if realigned.is_some() && relaid.is_none() => {
+                        let part = table::kept_beside(cur, &first).map(|kept| (kept + margin).min(room));
+                        let again = part.and_then(|part| {
+                            cur.with_merges_cut(|m| {
+                                if m.rows != 0 {
+                                    m.room()
+                                } else if m.content <= room {
+                                    part.max(m.content)
+                                } else {
+                                    m.content
+                                }
+                            })
+                        });
+                        again.and_then(|r| split_at(&r)).or(Some((first, rest)))
+                    }
+                    other => other,
                 };
                 let split = split.filter(|(first, rest)| {
                     !(min_room > 0.0
@@ -7329,6 +7480,8 @@ mod tests_linear;
 mod tests_nbsp;
 #[cfg(test)]
 mod tests_numeral;
+#[cfg(test)]
+mod tests_page_ends;
 #[cfg(test)]
 mod tests_pages;
 #[cfg(test)]
