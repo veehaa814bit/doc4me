@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Text on screen is sharper: lines of text sit on whole pixels, and on Linux letter heights are fitted to the pixel grid as in other apps there. Line breaks, PDFs and prints don't change.
+- A page reference to a bookmark that no longer exists prints and exports as "Error! Bookmark not defined.", in your interface language, instead of an old page number. References in footnotes and text boxes print the right page.
+- Word files with Word 2003's indent rules start lines right after a picture, as Word does.
+- A fixed-width font that isn't installed is replaced with the font Word would choose. Thai fonts keep their own replacements.
 - Click the page margin beside a line to select it, double-click for the paragraph, triple-click for the whole document. Drag to select more lines.
 - Read Aloud uses a voice for the language of each sentence, so Thai text gets a Thai voice where one is installed. On Windows, Thai text is no longer garbled before it is read. On Linux it also works with Speech Dispatcher.
 - Drop Cap has a menu and a dialog for its position, font, number of lines and distance from the text. Pressing Enter after a drop cap starts a plain paragraph. Thai letters are now enlarged too, together with their vowel and tone marks.

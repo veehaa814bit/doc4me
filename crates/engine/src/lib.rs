@@ -39,7 +39,7 @@ pub use doc4me_proof as proof;
 pub use doc4me_render as render;
 pub use io::Password;
 pub use keymap::KeyMap;
-pub use locale::set_reference_error;
+pub use locale::{set_bookmark_error, set_reference_error};
 pub use ribbon::RibbonLayout;
 pub use session::{
     ColumnBlock, DocInfo, DocState, EditSnapshot, FindState, MAX_DOCUMENTS, MathEdit, PasteMode, Prefs, ReadLayout, ReadPageColor, Selection,

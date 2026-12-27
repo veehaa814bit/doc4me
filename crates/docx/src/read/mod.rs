@@ -600,15 +600,20 @@ impl Reader<'_> {
     fn read_font_table(&mut self, path: &str) -> Result<(), DocxError> {
         let Some(root) = self.xml(path)? else { return Ok(()) };
         self.read_embedded_fonts(path, &root);
-        self.doc.settings.roman_fonts = root
-            .children("w:font")
-            .filter(|f| f.child_val("w:family") == Some("roman"))
-            .filter_map(|f| f.attr("w:name"))
-            .map(str::trim)
-            .filter(|n| !n.is_empty() && n.len() <= MAX_FONT_NAME)
-            .take(MAX_FONT_ALIASES)
-            .map(str::to_string)
-            .collect();
+        let of_family = |family: &str, but: &[&str]| -> Vec<String> {
+            root.children("w:font")
+                .filter(|f| f.child_val("w:family") == Some(family))
+                .filter(|f| f.child_val("w:charset").is_none_or(|c| !but.iter().any(|b| c.trim().eq_ignore_ascii_case(b))))
+                .filter_map(|f| f.attr("w:name"))
+                .map(str::trim)
+                .filter(|n| !n.is_empty() && n.len() <= MAX_FONT_NAME)
+                .take(MAX_FONT_ALIASES)
+                .map(str::to_string)
+                .collect()
+        };
+        self.doc.settings.roman_fonts = of_family("roman", &[]);
+        // Not the East Asian ones (MS Gothic, SimHei…: Shift-JIS, Hangul, GB2312 and Big5).
+        self.doc.settings.modern_fonts = of_family("modern", &["80", "81", "86", "88"]);
         for font in root.children("w:font").take(MAX_FONT_ALIASES) {
             let (Some(name), Some(alternate)) = (font.attr("w:name"), font.child_val("w:altName")) else { continue };
             let (name, alternate) = (name.trim(), alternate.trim());
@@ -1307,6 +1312,7 @@ impl Reader<'_> {
                     s.add_para_spacing = k.children("w:doNotUseHTMLParagraphAutoSpacing").next().is_some_and(on_off);
                     s.do_not_expand_shift_return = k.children("w:doNotExpandShiftReturn").any(on_off);
                     s.allow_space_of_same_style_in_table = k.children("w:allowSpaceOfSameStyleInTable").any(on_off);
+                    s.do_not_suppress_indentation = k.children("w:doNotSuppressIndentation").any(on_off);
                     s.split_page_break_mark = k.children("w:splitPgBreakAndParaMark").next().is_some_and(on_off);
                     s.adjust_line_height_in_table = k.children("w:adjustLineHeightInTable").next().is_some_and(on_off);
                 }

@@ -10,6 +10,7 @@ use super::{
     page_at, page_formats, update_toc,
 };
 use crate::cmd::table_formula::{FormulaBookmarks, evaluate_field_with_bookmarks};
+use doc4me_doc::PartKind;
 
 /// Renumber the body's SEQ fields in document order, honouring `\* format`, `\s level` (restart
 /// after each heading of that level), `\r n` (reset to n), `\c` (repeat) and `\h` (hide), and
@@ -132,6 +133,9 @@ fn styleref_results(doc: &doc4me_doc::Document) -> Vec<FieldResult> {
 /// What Word prints for a `REF` to a bookmark the document doesn't have.
 pub const REFERENCE_NOT_FOUND: &str = "Error! Reference source not found.";
 
+/// What Word prints for a `PAGEREF` to a bookmark the document doesn't have.
+pub const BOOKMARK_NOT_DEFINED: &str = "Error! Bookmark not defined.";
+
 /// The fresh results of the body's unlocked REF fields as output shows them: the bookmark's
 /// text, or Word's error when the document lacks the bookmark (measured in Word for Windows);
 /// `\p` ("above" or "below") and the paragraph number switches `\r`, `\n` and `\w` keep the
@@ -225,15 +229,17 @@ fn changed(doc: &doc4me_doc::Document, mut results: Vec<FieldResult>) -> Vec<Fie
 /// formulas keep their stored results (measured with Word for Windows, printing and exporting
 /// fields whose stored results were wrong). The document itself keeps its stored results.
 /// `None` when every such field already shows its fresh result, so nothing is copied then.
-/// A `REF` to a missing bookmark shows Word's error in the interface language
-/// ([`crate::set_reference_error`]).
+/// A `REF` or `PAGEREF` to a missing bookmark shows Word's error in the interface language
+/// ([`crate::set_reference_error`], [`crate::set_bookmark_error`]).
 pub fn output_fields(doc: &doc4me_doc::Document) -> Option<doc4me_doc::Document> {
     let error = crate::locale::reference_error();
-    output_fields_with(doc, error.as_deref().unwrap_or(REFERENCE_NOT_FOUND))
+    let page_error = crate::locale::bookmark_error();
+    output_fields_with(doc, error.as_deref().unwrap_or(REFERENCE_NOT_FOUND), page_error.as_deref().unwrap_or(BOOKMARK_NOT_DEFINED))
 }
 
-/// [`output_fields`], with `ref_error` for a `REF` to a missing bookmark.
-pub(crate) fn output_fields_with(doc: &doc4me_doc::Document, ref_error: &str) -> Option<doc4me_doc::Document> {
+/// [`output_fields`], with `ref_error` for a `REF` and `page_error` for a `PAGEREF` to a missing
+/// bookmark.
+pub(crate) fn output_fields_with(doc: &doc4me_doc::Document, ref_error: &str, page_error: &str) -> Option<doc4me_doc::Document> {
     // Numbers first, then the fields that read them: a STYLEREF to a heading holding a SEQ field,
     // and a REF to a bookmarked caption, show the new number.
     let seq = changed(doc, seq_results(doc));
@@ -252,7 +258,7 @@ pub(crate) fn output_fields_with(doc: &doc4me_doc::Document, ref_error: &str) ->
     // Page references last: they read the pages the output itself has. New numbers can move the
     // text (`9` to `10`), so the pages are looked up again until nothing changes.
     for _ in 0..MAX_PAGE_REF_PASSES {
-        let pages = changed(out.as_ref().unwrap_or(doc), page_ref_results(out.as_ref().unwrap_or(doc)));
+        let pages = changed(out.as_ref().unwrap_or(doc), page_ref_results(out.as_ref().unwrap_or(doc), page_error));
         if pages.is_empty() {
             break;
         }
@@ -264,43 +270,66 @@ pub(crate) fn output_fields_with(doc: &doc4me_doc::Document, ref_error: &str) ->
 /// Most times output looks up the pages its page references show.
 const MAX_PAGE_REF_PASSES: usize = 3;
 
-/// The fresh results of the body's unlocked PAGEREF fields (a table of contents' page numbers
-/// among them) in the printed layout of `doc`, as Word prints them. A reference to a bookmark that
-/// is missing or on no page, and one with `\p` ("above", "on page 3"), keep their stored result.
-fn page_ref_results(doc: &doc4me_doc::Document) -> Vec<FieldResult> {
+/// The fresh results of the unlocked PAGEREF fields (a table of contents' page numbers among them)
+/// in the body, notes and text boxes, from the printed layout of `doc`, as Word prints them. One
+/// to a bookmark that no story of the document has shows `error` ([`BOOKMARK_NOT_DEFINED`] in
+/// English; measured in Word for Windows), in headers and footers too. A reference to a bookmark
+/// that is on no page (in a header, say), and one with `\p` ("above", "on page 3"), keep their
+/// stored result. (Layout itself fills in the page references of headers and footers.)
+fn page_ref_results(doc: &doc4me_doc::Document, error: &str) -> Vec<FieldResult> {
     let mut found = Vec::new();
-    for path in doc.para_paths(StoryRef::Body) {
-        let Some(p) = doc.para(StoryRef::Body, &path) else { continue };
-        for (k, o) in p.objects.iter().enumerate() {
-            let InlineObject::Field { instr, locked: false, .. } = o else { continue };
-            if doc4me_layout::fields::field_name(instr) != "PAGEREF" || has_switch(instr, 'p') {
-                continue;
+    let parts = doc.parts.iter().filter(|(_, p)| p.kind != PartKind::Comment).map(|(id, p)| (StoryRef::Part(*id), p.kind));
+    for (story, kind) in std::iter::once((StoryRef::Body, None)).chain(parts.map(|(s, k)| (s, Some(k)))) {
+        for path in doc.para_paths(story) {
+            let Some(p) = doc.para(story, &path) else { continue };
+            for (k, o) in p.objects.iter().enumerate() {
+                let InlineObject::Field { instr, locked: false, .. } = o else { continue };
+                if doc4me_layout::fields::field_name(instr) != "PAGEREF" || has_switch(instr, 'p') {
+                    continue;
+                }
+                let f = FieldCode::parse(instr);
+                let target = f.args.first().map(|s| s.split('\\').next().unwrap_or("").trim_matches('"')).unwrap_or("");
+                found.push((story, kind, path.clone(), k, instr.clone(), target.to_string()));
             }
-            let f = FieldCode::parse(instr);
-            let target = f.args.first().map(|s| s.split('\\').next().unwrap_or("").trim_matches('"')).unwrap_or("");
-            found.push((path.clone(), k, instr.clone(), target.to_string()));
         }
     }
     if found.is_empty() {
         return Vec::new();
     }
-    let layout = doc4me_layout::layout(doc, &mut doc4me_layout::LayoutCache::new(), &Default::default());
-    let formats: Vec<_> = doc.sections().into_iter().map(|(_, sec)| sec.page_num_format).collect();
     let mut starts: std::collections::HashMap<String, Pos> = std::collections::HashMap::new();
-    for (name, start) in doc.bookmarks() {
+    for (name, start) in doc.bookmarks().into_iter().chain(part_bookmarks(doc)) {
         starts.entry(name).or_insert(start);
     }
+    let mut out = Vec::new();
+    found.retain(|(story, kind, path, k, _, target)| {
+        let known = starts.contains_key(target);
+        if !known {
+            out.push((*story, path.clone(), *k, error.to_string()));
+        }
+        known && !matches!(kind, Some(PartKind::Header | PartKind::Footer))
+    });
+    if found.is_empty() {
+        return out;
+    }
+    let layout = doc4me_layout::layout(doc, &mut doc4me_layout::LayoutCache::new(), &Default::default());
+    let formats: Vec<_> = doc.sections().into_iter().map(|(_, sec)| sec.page_num_format).collect();
     // One lookup per bookmark, however many entries refer to it.
     let mut pages = std::collections::HashMap::new();
-    let mut out = Vec::new();
-    for (path, k, instr, target) in found {
+    for (story, _, path, k, instr, target) in found {
         let page = *pages.entry(target).or_insert_with_key(|target| {
-            let pos = bookmark_page_pos(doc, target, starts.get(target)?.clone());
+            let start = starts.get(target)?;
+            // A header or a footer is on many pages, and a comment on none.
+            if let StoryRef::Part(id) = start.story
+                && doc.parts.get(&id).is_none_or(|p| matches!(p.kind, PartKind::Header | PartKind::Footer | PartKind::Comment))
+            {
+                return None;
+            }
+            let pos = bookmark_page_pos(doc, target, start.clone());
             page_at(&layout, &formats, &pos).map(|(_, number, format)| (number, format))
         });
         if let Some((number, format)) = page {
             let format = doc4me_layout::fields::format_switch(&instr).unwrap_or(format);
-            out.push((StoryRef::Body, path, k, doc4me_layout::fields::field_number(&instr, format, number)));
+            out.push((story, path, k, doc4me_layout::fields::field_number(&instr, format, number)));
         }
     }
     out

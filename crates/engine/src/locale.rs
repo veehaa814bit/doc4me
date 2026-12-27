@@ -20,3 +20,21 @@ pub fn set_reference_error(text: &str) {
 pub(crate) fn reference_error() -> Option<Arc<str>> {
     REFERENCE_ERROR.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
 }
+
+/// What output prints for a `PAGEREF` to a missing bookmark, in the interface language
+/// ([`set_bookmark_error`]); `None` until the shell sets it (English).
+static BOOKMARK_ERROR: RwLock<Option<Arc<str>>> = RwLock::new(None);
+
+/// [`set_reference_error`] for a `PAGEREF` (a table of contents' page number among them): Word
+/// prints "Error! Bookmark not defined." in its own language.
+pub fn set_bookmark_error(text: &str) {
+    let mut slot = BOOKMARK_ERROR.write().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if slot.as_deref() != Some(text) {
+        *slot = Some(Arc::from(text));
+    }
+}
+
+/// The text [`set_bookmark_error`] recorded, for output's `PAGEREF` results.
+pub(crate) fn bookmark_error() -> Option<Arc<str>> {
+    BOOKMARK_ERROR.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
+}

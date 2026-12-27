@@ -480,6 +480,10 @@ pub struct Settings {
     /// alternate and isn't known by name is drawn in a serif face, as in Word.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub roman_fonts: Vec<String>,
+    /// Fonts the font table classes as modern (fixed pitch), but not the East Asian ones: one that
+    /// isn't installed, and whose alternate isn't either, is drawn in a serif face, as in Word.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub modern_fonts: Vec<String>,
     pub track_changes: bool,
     /// Record a tracked cut and paste as a move (off: `w:doNotTrackMoves`).
     pub track_moves: bool,
@@ -525,6 +529,11 @@ pub struct Settings {
     /// (`w:allowSpaceOfSameStyleInTable`). Word ignores it in compatibility mode 15.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub allow_space_of_same_style_in_table: bool,
+    /// `w:doNotSuppressIndentation`: Word 2003's indent rules beside floating objects. An
+    /// unnumbered paragraph's line starts right after a floating object before it on the line, its
+    /// own indent ignored (ECMA-376 Part 4 §14.8.3.12). Compatibility mode 15 doesn't use it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub do_not_suppress_indentation: bool,
     pub auto_hyphenation: bool,
     /// Hyphenation zone (`w:hyphenationZone`), points: a line is hyphenated only when breaking
     /// it at a word boundary would leave more than this empty at its end.
@@ -1003,6 +1012,7 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             roman_fonts: Vec::new(),
+            modern_fonts: Vec::new(),
             zoom: None,
             track_changes: false,
             track_moves: true,
@@ -1026,6 +1036,7 @@ impl Default for Settings {
             hide_spelling_errors: false,
             hide_grammar_errors: false,
             do_not_expand_shift_return: false,
+            do_not_suppress_indentation: false,
             allow_space_of_same_style_in_table: false,
             watermark: None,
             major_font: styles::HEADING_FONT.into(),

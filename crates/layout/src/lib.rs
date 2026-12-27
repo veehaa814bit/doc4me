@@ -678,7 +678,7 @@ fn env_hash(doc: &Document, opts: &LayoutOptions) -> u64 {
     let s = serde_json::to_string(&(
         &doc.styles,
         &doc.numbering,
-        &(&doc.font_aliases, &doc.settings.roman_fonts),
+        &(&doc.font_aliases, &doc.settings.roman_fonts, &doc.settings.modern_fonts),
         doc.settings.default_tab,
         &doc.settings.footnote_format,
     ))
@@ -700,7 +700,12 @@ fn env_hash(doc: &Document, opts: &LayoutOptions) -> u64 {
         (hyphenation_key(doc), doc.settings.char_spacing, &doc.settings.kinsoku),
         (
             (doc.settings.app_version, outline),
-            (doc.settings.compat_mode, doc.settings.do_not_expand_shift_return, doc.settings.allow_space_of_same_style_in_table),
+            (
+                doc.settings.compat_mode,
+                doc.settings.do_not_expand_shift_return,
+                doc.settings.allow_space_of_same_style_in_table,
+                doc.settings.do_not_suppress_indentation,
+            ),
             (doc.settings.hide_spelling_errors, doc.settings.hide_grammar_errors),
         ),
     ))

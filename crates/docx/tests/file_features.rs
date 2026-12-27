@@ -167,3 +167,38 @@ fn every_file_has_a_font_table_that_keeps_alternates_and_families() {
     let new = unzip(&doc4me_docx::write(&Document::new()).unwrap());
     assert!(new["word/fontTable.xml"].contains(r#"<w:font w:name="Sarabun">"#), "{}", new["word/fontTable.xml"]);
 }
+
+/// Fonts the table classes as modern stay so, the East Asian ones (whose class says nothing about
+/// their stand-in) aside.
+#[test]
+fn modern_fonts_are_read_and_written_back() {
+    let table = format!(
+        r#"<w:fonts {NS}><w:font w:name="House Fixed"><w:altName w:val="House Alt"/><w:charset w:val="00"/><w:family w:val="modern"/></w:font><w:font w:name="House Gothic"><w:charset w:val="80"/><w:family w:val="modern"/></w:font></w:fonts>"#
+    );
+    let d = doc4me_docx::read(&package(&[("word/fontTable.xml", table)])).unwrap();
+    assert_eq!(d.settings.modern_fonts, ["House Fixed"]);
+    let again = doc4me_docx::read(&doc4me_docx::write(&d).unwrap()).unwrap();
+    assert!(again.settings.modern_fonts.iter().any(|f| f == "House Fixed"), "{:?}", again.settings.modern_fonts);
+}
+
+/// Word 2003's indent rules are read from the compatibility settings and written once, whether the
+/// file had them or the model turned them on.
+#[test]
+fn word_2003_indent_rules_round_trip() {
+    let settings = |flag: &str| {
+        format!(
+            r#"<w:settings {NS}><w:compat><w:growAutofit/>{flag}<w:cachedColBalance/><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="11"/></w:compat></w:settings>"#
+        )
+    };
+    for (flag, on) in [("<w:doNotSuppressIndentation/>", true), (r#"<w:doNotSuppressIndentation w:val="0"/>"#, false), ("", false)] {
+        let mut d = doc4me_docx::read(&package(&[("word/settings.xml", settings(flag))])).unwrap();
+        assert_eq!(d.settings.do_not_suppress_indentation, on, "{flag}");
+        for want in [on, true, false] {
+            d.settings.do_not_suppress_indentation = want;
+            let bytes = doc4me_docx::write(&d).unwrap();
+            let xml = unzip(&bytes)["word/settings.xml"].clone();
+            assert!(xml.matches("<w:doNotSuppressIndentation").count() <= 1, "{xml}");
+            assert_eq!(doc4me_docx::read(&bytes).unwrap().settings.do_not_suppress_indentation, want, "{flag} {want}: {xml}");
+        }
+    }
+}

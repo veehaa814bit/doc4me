@@ -472,6 +472,15 @@ pub struct RenderOptions {
     /// Thicken glyphs slightly the way macOS draws text on screen ("font smoothing"), so pages
     /// look like they do in other Mac apps. For on-screen rasters only: exports stay exact.
     pub text_darkening: bool,
+    /// Put every glyph's baseline on a whole device pixel, for text that is neither rotated nor
+    /// mirrored: a baseline between two pixel rows spreads the feet of the letters over both,
+    /// which reads as blur. A glyph moves by half a pixel at most and never sideways. For
+    /// on-screen rasters only: exports stay exact.
+    pub baseline_snap: bool,
+    /// Hint text lightly, as FreeType's `hintslight` does on Linux desktops: baselines, x-heights
+    /// and cap heights sit on whole pixels. Nothing moves sideways, so lines break as without it.
+    /// For on-screen rasters only: exports stay exact.
+    pub hinting: bool,
     /// Apply RGB subpixel antialiasing at native screen pixel scale.
     pub lcd_text: bool,
     /// Dark page (View › Switch Modes): every colour but pictures has its lightness inverted, so
@@ -559,6 +568,8 @@ impl Default for RenderOptions {
             screen_paper: None,
             mark_color: Rgb(0x2B, 0x57, 0x9A),
             text_darkening: false,
+            baseline_snap: false,
+            hinting: false,
             lcd_text: false,
             dark: false,
             dark_paper: DARK_PAPER,
@@ -761,6 +772,12 @@ fn draw_watermark(ctx: &mut RenderContext, view: Affine, page: &Page, wm: &doc4m
     }
 }
 
+/// Neither rotated nor mirrored, and scaled (nearly) the same across and down.
+fn is_upright(view: Affine) -> bool {
+    let [a, b, c, d, e, f] = view.as_coeffs();
+    [a, b, c, d, e, f].iter().all(|v| v.is_finite()) && b == 0.0 && c == 0.0 && a > 0.0 && (a - d).abs() <= a * 2e-3
+}
+
 /// How far, in device pixels, macOS-style font smoothing pushes each side of a glyph outline out
 /// at `ppem` device pixels per em. Values from Pathfinder (MIT/Apache-2.0), which measured them
 /// against macOS: 1.21% of the pixel size horizontally and 1.25 times that vertically, each
@@ -883,12 +900,17 @@ fn draw(ctx: &mut RenderContext, doc: &Document, it: &Draw, view: Affine, visibl
             let darken_px = if opts.text_darkening && *alpha >= 1.0 { stem_darkening(*size as f64 * px_per_pt) } else { 0.0 };
             let darken = if darken_px > 0.0 && k * px_per_pt > 0.0 { 2.0 * darken_px / (k * px_per_pt) } else { 0.0 };
             let outline_stroke = if *synth_bold { face.upem * 0.03 } else { 0.0 } + darken;
-            if outline_stroke > 0.0 {
-                let join = if darken > 0.0 { kurbo::Join::Round } else { kurbo::Join::Miter };
-                ctx.set_stroke(kurbo::Stroke::new(outline_stroke).with_join(join));
-            }
+            let join = if darken > 0.0 { kurbo::Join::Round } else { kurbo::Join::Miter };
             // Emoji and other colour glyphs are drawn from the font's colour data.
             let colour = face.has_color_glyphs();
+            // Hinted outlines are in device pixels and a snapped baseline is a row of them: only
+            // for an upright, evenly scaled view, where the pixel grid lines up with the glyphs.
+            let upright = is_upright(view);
+            let hint_ppem = (opts.hinting && !colour && upright).then_some((f64::from(*size) * px_per_pt) as f32);
+            // One lift for the whole run, from its first glyph: marks above and below letters (Thai
+            // vowels and tone marks) keep their exact distance from the letter.
+            let base = glyphs.first().map(|(_, x, y)| (view * kurbo::Point::new(f64::from(*x), f64::from(*y))).y).filter(|y| y.is_finite());
+            let lift = base.filter(|_| upright && (opts.baseline_snap || hint_ppem.is_some())).map_or(0.0, |y| y.round() - y);
             for (gid, x, y) in glyphs {
                 let (gx, gy) = (*x as f64, *y as f64);
                 // Written so a NaN position is skipped too.
@@ -902,11 +924,24 @@ fn draw(ctx: &mut RenderContext, doc: &Document, it: &Draw, view: Affine, visibl
                     ctx.set_paint(color(ink, *alpha));
                     continue;
                 }
-                let o = db.outline(face, *gid);
+                let pen = view * kurbo::Point::new(gx, gy);
+                let hinted = hint_ppem.filter(|_| pen.is_finite()).and_then(|p| db.hinted_outline(face, *gid, p));
+                let (o, at) = match hinted {
+                    // The baseline on a whole pixel, as the hinting assumes.
+                    Some(o) => {
+                        // The outline strokes in device pixels.
+                        ctx.set_stroke(kurbo::Stroke::new(outline_stroke * k * px_per_pt).with_join(join));
+                        (o, Affine::translate((pen.x, pen.y + lift)) * skew)
+                    }
+                    None => {
+                        ctx.set_stroke(kurbo::Stroke::new(outline_stroke).with_join(join));
+                        (db.outline(face, *gid), Affine::translate((0.0, lift)) * view * Affine::translate((gx, gy)) * skew * Affine::scale(k))
+                    }
+                };
                 if o.elements().is_empty() {
                     continue;
                 }
-                ctx.set_transform(view * Affine::translate((gx, gy)) * skew * Affine::scale(k));
+                ctx.set_transform(at);
                 ctx.fill_path(&o);
                 if outline_stroke > 0.0 {
                     ctx.stroke_path(&o);
@@ -1921,4 +1956,157 @@ fn shrinking_averages_premultiplied_pixels() {
     assert_eq!((out.width(), out.height()), (2, 1));
     assert_eq!(out.data().iter().map(|q| q.r).collect::<Vec<_>>(), [50, 120]);
     assert!(shrink(&pm, 4).is_none() && shrink(&pm, 0).is_none());
+}
+
+#[cfg(test)]
+mod screen_text_tests {
+    //! On-screen baselines and hinting, ported from WordCraft (MIT OR Apache-2.0).
+    use super::*;
+    use doc4me_layout::{LayoutCache, LayoutOptions, layout};
+
+    /// How dark a raster is in all.
+    fn ink(img: &Rendered) -> u64 {
+        img.pixels.as_chunks::<4>().0.iter().map(|p| 255 - u64::from(p[0])).sum()
+    }
+
+    /// Inked pixels that are only partly covered (grey): an edge between two pixel rows.
+    fn grey(img: &Rendered) -> usize {
+        img.pixels.as_chunks::<4>().0.iter().filter(|p| (40..215).contains(&p[0])).count()
+    }
+
+    /// The first and last pixel columns with any ink.
+    fn ink_columns(img: &Rendered) -> (usize, usize) {
+        let w = img.width as usize;
+        let inked: Vec<usize> = img.pixels.as_chunks::<4>().0.iter().enumerate().filter(|(_, p)| p[0] < 250).map(|(i, _)| i % w.max(1)).collect();
+        (inked.iter().copied().min().unwrap_or(0), inked.iter().copied().max().unwrap_or(0))
+    }
+
+    /// The first and last pixel rows with any ink.
+    fn ink_row_span(img: &Rendered) -> (usize, usize) {
+        let w = img.width as usize;
+        let inked: Vec<usize> = img.pixels.as_chunks::<4>().0.iter().enumerate().filter(|(_, p)| p[0] < 250).map(|(i, _)| i / w.max(1)).collect();
+        (inked.iter().copied().min().unwrap_or(0), inked.iter().copied().max().unwrap_or(0))
+    }
+
+    /// One line of flat-footed capitals in a bundled face: no letter dips under the baseline.
+    fn flat_capitals() -> (Document, doc4me_layout::DocLayout) {
+        let mut d = Document::from_text("THE FELT HILT FILE LIFT HEFT TILT");
+        let styles = std::sync::Arc::make_mut(&mut d.styles);
+        styles.default_chr.font = Some("Source Sans 3".into());
+        styles.default_chr.size = Some(12.0);
+        let l = layout(&d, &mut LayoutCache::new(), &LayoutOptions::default());
+        (d, l)
+    }
+
+    #[test]
+    fn a_snapped_baseline_ends_the_letters_on_a_whole_pixel_row() {
+        let (d, l) = flat_capitals();
+        let snap = RenderOptions { baseline_snap: true, ..Default::default() };
+        // Scales that put the baseline at different places between two pixel rows.
+        let mut sharper = 0;
+        for scale in [1.0, 1.25, 1.45, 96.0 / 72.0 * 1.45, 2.0, 2.3] {
+            let plain = render_page(&d, &l.pages[0], scale, &RenderOptions::default());
+            let snapped = render_page(&d, &l.pages[0], scale, &snap);
+            // The row under the letters' feet: all of it white once the baseline is on a pixel
+            // boundary, where the unsnapped feet leave a grey row or end a row early.
+            let (_, foot) = ink_row_span(&snapped);
+            let w = snapped.width as usize;
+            let foot_row = &snapped.pixels[foot * w * 4..(foot + 1) * w * 4];
+            let darkest = foot_row.as_chunks::<4>().0.iter().map(|p| p[0]).min().unwrap_or(255);
+            assert!(darkest < 16, "scale {scale}: the feet fill their last row (darkest pixel {darkest})");
+            let (g0, g1) = (grey(&plain), grey(&snapped));
+            assert!(g1 <= g0, "scale {scale}: grey pixels: plain {g0}, snapped {g1}");
+            sharper += usize::from(g1 < g0);
+            // The same weight, and nothing moves sideways.
+            let (a, b) = (ink(&plain), ink(&snapped));
+            assert!((b as f64 - a as f64).abs() < a as f64 * 0.02, "scale {scale}: ink: plain {a}, snapped {b}");
+            assert_eq!(ink_columns(&plain), ink_columns(&snapped), "scale {scale}");
+            // No more than half a pixel up or down.
+            let ((t0, b0), (t1, b1)) = (ink_row_span(&plain), ink_row_span(&snapped));
+            assert!(t0.abs_diff(t1) <= 1 && b0.abs_diff(b1) <= 1, "scale {scale}: plain {t0}..{b0}, snapped {t1}..{b1}");
+        }
+        assert!(sharper >= 3, "snapping sharpened {sharper} of 6 scales");
+        // Off by default: exports and thumbnails are untouched.
+        assert!(!RenderOptions::default().baseline_snap);
+    }
+
+    #[test]
+    fn rotated_views_keep_their_baselines() {
+        let (d, l) = flat_capitals();
+        let snap = RenderOptions { baseline_snap: true, ..Default::default() };
+        let view = Affine::translate((300.0, -50.0)) * Affine::rotate(0.3) * Affine::scale(1.9);
+        let plain = render_region(&d, &l.pages[0], 600, 300, view, &RenderOptions::default());
+        assert!(ink(&plain) > 0);
+        assert_eq!(plain.pixels, render_region(&d, &l.pages[0], 600, 300, view, &snap).pixels);
+    }
+
+    #[test]
+    fn hinting_sharpens_screen_text_without_making_it_bolder_or_moving_it() {
+        let mut d =
+            Document::from_text("Every Thursday evening the old print shop fills with people who make things. Painters set up by the north windows.");
+        // A bundled face at a fixed size, so the pixel thresholds below do not follow the machine's
+        // default-font substitution.
+        let styles = std::sync::Arc::make_mut(&mut d.styles);
+        styles.default_chr.font = Some("Source Sans 3".into());
+        styles.default_chr.size = Some(12.0);
+        let l = layout(&d, &mut LayoutCache::new(), &LayoutOptions::default());
+        // Zooms and desktop scales that put the unhinted edges at different places between pixels: a
+        // single one may happen to land near the grid by itself.
+        let (mut g0, mut g1) = (0, 0);
+        for scale in [1.0, 1.25, 96.0 / 72.0, 1.45, 1.6, 96.0 / 72.0 * 1.45, 2.0, 2.3] {
+            let plain = render_page(&d, &l.pages[0], scale, &RenderOptions::default());
+            let hinted = render_page(&d, &l.pages[0], scale, &RenderOptions { hinting: true, ..Default::default() });
+            g0 += grey(&plain);
+            g1 += grey(&hinted);
+            // The same weight, as FreeType's light hinting draws it: no darker than a few percent.
+            let (a, b) = (ink(&plain), ink(&hinted));
+            assert!(b as f64 > a as f64 * 0.95 && (b as f64) < a as f64 * 1.12, "scale {scale}: ink: plain {a}, hinted {b}");
+            // Nothing moves sideways: the text starts and ends in the same pixel columns.
+            let ((l0, r0), (l1, r1)) = (ink_columns(&plain), ink_columns(&hinted));
+            assert!(l0.abs_diff(l1) <= 1 && r0.abs_diff(r1) <= 1, "scale {scale}: plain {l0}..{r0}, hinted {l1}..{r1}");
+        }
+        // Fewer grey pixels: the baseline, x-height and cap height fill whole pixel rows. Only
+        // horizontal edges snap, so on the bundled face the drop is 4 to 5 %: at least 3 % here.
+        assert!((g1 as f64) < g0 as f64 * 0.97, "grey pixels: plain {g0}, hinted {g1}");
+        // Off by default: exports and thumbnails are untouched.
+        assert!(!RenderOptions::default().hinting);
+    }
+
+    #[test]
+    fn rotated_or_mirrored_views_are_not_hinted() {
+        let d = Document::from_text("Rotated text stays as the font draws it.");
+        let l = layout(&d, &mut LayoutCache::new(), &LayoutOptions::default());
+        let hint = RenderOptions { hinting: true, ..Default::default() };
+        for view in [
+            Affine::translate((300.0, -50.0)) * Affine::rotate(0.3) * Affine::scale(1.9),
+            Affine::translate((600.0, 0.0)) * Affine::scale_non_uniform(-1.9, 1.9),
+            Affine::scale_non_uniform(1.9, 2.4),
+        ] {
+            let plain = render_region(&d, &l.pages[0], 600, 300, view, &RenderOptions::default());
+            let hinted = render_region(&d, &l.pages[0], 600, 300, view, &hint);
+            assert!(ink(&plain) > 0, "{view:?}");
+            assert_eq!(plain.pixels, hinted.pixels, "{view:?}");
+        }
+        assert!(is_upright(Affine::translate((3.5, 7.25)) * Affine::scale(1.93)));
+        assert!(!is_upright(Affine::scale(f64::NAN)));
+        assert!(!is_upright(Affine::scale(0.0)));
+    }
+
+    /// Snapping moves a letter and the marks over and under it together.
+    #[test]
+    fn a_snapped_baseline_keeps_thai_marks_in_place_over_their_letters() {
+        let mut d = Document::from_text("ที่นี่ กี่ ปู่ กุ้ง น้ำ");
+        let styles = Arc::make_mut(&mut d.styles);
+        styles.default_chr.font = Some("Sarabun".into());
+        styles.default_chr.font_cs = Some("Sarabun".into());
+        let l = layout(&d, &mut LayoutCache::new(), &LayoutOptions::default());
+        let snap = RenderOptions { baseline_snap: true, ..Default::default() };
+        for scale in [1.0, 1.25, 1.45, 2.3] {
+            let plain = render_page(&d, &l.pages[0], scale, &RenderOptions::default());
+            let snapped = render_page(&d, &l.pages[0], scale, &snap);
+            let ((t0, b0), (t1, b1)) = (ink_row_span(&plain), ink_row_span(&snapped));
+            assert!(t0.abs_diff(t1) <= 1 && b0.abs_diff(b1) <= 1, "scale {scale}: plain {t0}..{b0}, snapped {t1}..{b1}");
+            assert_eq!(ink_columns(&plain), ink_columns(&snapped), "scale {scale}");
+        }
+    }
 }

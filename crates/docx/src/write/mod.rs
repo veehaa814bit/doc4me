@@ -1332,6 +1332,9 @@ fn settings_xml(doc: &Document, footnotes: bool, endnotes: bool, template_rel: O
     if s.allow_space_of_same_style_in_table {
         w.empty("w:allowSpaceOfSameStyleInTable", &[]);
     }
+    if s.do_not_suppress_indentation {
+        w.empty("w:doNotSuppressIndentation", &[]);
+    }
     if s.split_page_break_mark {
         w.empty("w:splitPgBreakAndParaMark", &[]);
     }
