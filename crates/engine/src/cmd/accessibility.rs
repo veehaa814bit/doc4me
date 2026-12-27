@@ -410,6 +410,7 @@ fn visual_heading_paragraph(doc: &Document, paragraph: &Paragraph) -> Option<Vis
         return None;
     }
     let label_excluded = para.numbering.is_some_and(|list| list.num != 0)
+        || paragraph.props.list_item.is_some()
         || paragraph.objects.iter().any(|object| !object.is_marker() && !matches!(object, InlineObject::NoteRef { .. }));
     // Measure visible text and formatting without zero-width markers or tracked deletions.
     let mut label = String::new();

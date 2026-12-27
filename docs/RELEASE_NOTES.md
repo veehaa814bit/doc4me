@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Markdown files keep reference links, the first number of a list, lists inside quotes and an item's further paragraphs, and HTML comments no longer show up as text.
+- A list item with more than one paragraph stays one item in OpenDocument, HTML and Markdown files, so the numbers after it no longer start again at 1.
+- English spelling follows the text's region: "colour" is marked in US English and "color" in British English, each with the right spelling suggested first. Canadian English has its own rules.
+- Grammar checks for French (with Quebec's rules), Spanish, Indonesian, Gujarati and Hindi work without downloading anything.
+- Automatic hyphenation breaks Hindi, Bengali, Tamil and other Indian scripts between syllables.
+- A frame anchored to a page in an OpenDocument file keeps its page number when you save.
 - Spelling dictionaries that use Hunspell's advanced affix rules now load.
 - Charts and SmartArt are kept as pictures when you save as HTML, RTF or OpenDocument. They used to be missing.
 - An equation's font colour is saved in Word files, and Font Color changes equations that came from Word.

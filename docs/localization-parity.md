@@ -1,6 +1,6 @@
 # Localization parity with Microsoft Word
 
-> **Last reviewed:** 2026-12-22 · **Last updated:** 2026-12-22 · **Change:** Desktop Language Packs cover the 75 entries in the pinned WordCraft release. · **Target:** Microsoft Word (Microsoft 365) for Windows
+> **Last reviewed:** 2026-12-22 · **Last updated:** 2026-12-27 · **Change:** Regional English spelling, five more grammars and hyphenation of the Indian scripts. · **Target:** Microsoft Word (Microsoft 365) for Windows
 
 Every culture row of the readiness catalog now has a registered interface catalog: 22 catalogs
 were added in November 2026 as AI-generated drafts (among them Hindi, Arabic, Korean, Persian, Urdu,
@@ -119,9 +119,11 @@ certainly wrong (see the table below).
 
 | Language | Spelling | Suggestions | Grammar | Hyphenation |
 |---|---|---|---|---|
-| English (`en`, any region; text with no language) | Moby word list (public domain, ~160k words) with inflection rules | edit distance | repeated word, `a`/`an`, sentence capital, space before punctuation, double space | Moby dictionary, our Liang patterns, heuristic |
+| English (`en`; text with no language is US English) | Moby word list (public domain, ~160k words) with inflection rules; ~280 American/British pairs decide which spelling is right in US, Canadian and British-spelling English (`assets/spelling/en-variants.txt`) | edit distance | repeated word, `a`/`an`, sentence capital, space before punctuation, double space | Moby dictionary, our Liang patterns, heuristic |
 | Polish (`pl`) | The Hunspell `pl_PL` dictionary installed on the system (OS package, Homebrew, LibreOffice, or the `DOC4ME_DICTIONARIES` folder; not bundled, so no Polish spelling marks without it), read at runtime by a Hunspell-style affix engine (`crates/proof/src/affix.rs`); names capitalized, compounds part by part, `Kennedy'ego` | missing diacritics first (`zolw` → `żółw`), the dictionary's confusion table (`żeka` → `rzeka`, `chuśtawka` → `huśtawka`), missing space (`napewno` → `na pewno`), one typo, then a stem scan within two typos | Polish messages: repeated word, space before punctuation, double space, sentence capital (knows `np.`, `r.`, initials, ordinals, dialogue dashes), missing comma before `że`/`który`/`ponieważ`/`gdyż`/`aby`/`żeby`/`jeśli`/`jeżeli`/`gdyby`/`lecz` (not after `mimo`, `chyba`, `tak`, prepositions…), `we`/`ze` (`we wtorek`, `ze szkoły`), doubled punctuation | TeX Polish patterns (Kołodziejska, Jackowski, Ryćko; MIT option) with their 20 exception words; a Polish syllable heuristic for letters outside the alphabet |
 | Thai (any Thai text, whatever the run's language) | Precision first: characters typed in an order no Thai word has (เเ for แ, ํา for ำ, a tone mark or ์ before the vowel, a tone mark after ำ, a doubled mark, two tone marks) and common misspellings marked only when ICU4X's dictionary sees them as a whole word (`assets/spelling/th-misspellings.tsv`: อนุญาติ, กระเพรา, อีเมล์…); unknown words are never marked | the word typed in order; the Royal Society spelling | — | — (Thai isn't hyphenated; lines wrap between words) |
+| French, Spanish, Indonesian, Gujarati, Hindi | From the installed pack | From the installed pack | Built in: typography, repeated words, elision, inverted marks, vowel signs and script mistakes, by language (`crates/proof/src/{fr,es,id,gu,hi}.rs`) | Pack patterns; Gujarati and Hindi by syllable without one |
+| Devanagari, Bengali, Gurmukhi, Gujarati, Odia, Tamil, Telugu, Kannada, Malayalam scripts | From the installed pack | From the installed pack | (as above) | By akshara (`crates/proof/src/indic.rs`), unless the pack knows the word |
 | Installed language pack | 75 downloadable Hunspell dictionaries with regional variants, selected by the run’s language | From the active Hunspell dictionary | Built-in rules for supported languages | Matching patterns in 68 packs |
 | Other languages without an installed pack | — | — | — | Existing English fallback patterns |
 
@@ -148,6 +150,7 @@ allows). Italian spelling is available through its Language Pack.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-27 | minor | Regional English spelling, built-in grammar for French, Spanish, Indonesian, Gujarati and Hindi, and syllable hyphenation of nine Indian scripts (follows WordCraft; not reviewed by native speakers) |
 | 2026-12-22 | minor | Recorded 75 downloadable dictionaries and 68 sets of hyphenation patterns. |
 | 2026-12-16 | minor | Desktop includes four TH SarabunPSK faces and substitutes them for an unavailable TH Sarabun New. |
 | 2026-11-16 | minor | Windows run 43804632296, engine 093eaba, report 15584f5: 199/220 page counts (zenodo-067 and zenodo-115 newly match after the Overpass line and Garamond metrics), 104/220 boundaries, 93.4% overall / 95.3% without deferred; no newly failing row versus report 3fca7cd. Criteria, corpus, exclusions and deferred unchanged. |

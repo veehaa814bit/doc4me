@@ -18,6 +18,7 @@ mod font_sizes;
 mod fonts;
 mod format_painter;
 mod home_borders;
+mod items_and_frames;
 mod linked_styles;
 mod normal_template;
 mod objects_arc;

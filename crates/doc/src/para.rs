@@ -277,6 +277,11 @@ pub struct Float {
     pub rel_w: Option<RelSize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rel_h: Option<RelSize>,
+    /// The page a drawing anchored to a page is on, from 1 (OpenDocument's
+    /// `text:anchor-page-number`); 0 = anchored to its paragraph or not said. Kept for saving: the
+    /// layout places a drawing on its anchor paragraph's page.
+    #[serde(skip_serializing_if = "is_zero_u32")]
+    pub page: u32,
 }
 
 /// Longest alternative text kept (characters): hostile files and commands are capped.
@@ -312,6 +317,9 @@ pub fn cap_alt(s: &str) -> String {
 
 fn is_zero(v: &f32) -> bool {
     *v == 0.0
+}
+fn is_zero_u32(v: &u32) -> bool {
+    *v == 0
 }
 fn is_false(v: &bool) -> bool {
     !*v

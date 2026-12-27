@@ -4174,8 +4174,10 @@ fn hyphenation_points(text: &str, to_para: impl Fn(usize) -> Option<usize>, pl: 
     if auto {
         let lim = doc4me_proof::hyphen::Limits::default();
         let mut start: Option<usize> = None;
+        let mut before: Option<char> = None;
         for (i, c) in text.char_indices().chain(std::iter::once((text.len(), ' '))) {
-            let word_char = c.is_alphabetic() || c == '\'' || c == '\u{2019}';
+            let word_char = c.is_alphabetic() || c == '\'' || c == '\u{2019}' || doc4me_proof::indic::continues_word(before, c);
+            before = Some(c);
             match (start, word_char) {
                 (None, true) => start = Some(i),
                 (Some(a), false) => {

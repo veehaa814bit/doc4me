@@ -1103,7 +1103,7 @@ pub fn autocorrect_word(s: &mut Session, on_enter: bool) -> Result<(), CmdError>
     }
     // A whole-word replacement, else "wait..." → "wait…". Proofing decides what is English the
     // same way; every English (en-GB, en-CA…) counts.
-    let english = s.doc.para_at(&f).is_none_or(|_| doc4me_proof::ProofLang::from_tag(lang.as_deref()) == doc4me_proof::ProofLang::En);
+    let english = s.doc.para_at(&f).is_none_or(|_| doc4me_proof::ProofLang::from_tag(lang.as_deref()).is_english());
     // A rejected pronoun is kept at this occurrence only, including at the start of a sentence.
     let keep_i = AutoCap::take_backspaced_pronoun(&mut s.autocap, english, &word, &f, start);
     let found = if ac.replace_text && !keep_i { ac.replacement_in(&word, english) } else { None };

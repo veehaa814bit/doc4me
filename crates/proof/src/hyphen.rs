@@ -108,6 +108,12 @@ fn is_word_char(c: char) -> bool {
     c.is_alphabetic() || is_apostrophe(c)
 }
 
+/// [`is_word_char`] in `lang`: in a language of India, a vowel sign, a virama and a zero-width joiner
+/// are part of the word too ([`crate::indic`]).
+fn is_word_char_in(c: char, lang: ProofLang) -> bool {
+    is_word_char(c) || crate::indic::Script::of(lang).is_some_and(|s| s.is_letter(c))
+}
+
 pub const MAX_PACK_PATTERN_BYTES: u64 = 768 * 1024;
 type PackPatterns = std::collections::BTreeMap<&'static str, std::sync::Arc<Patterns>>;
 static PACK_PATTERNS: std::sync::RwLock<PackPatterns> = std::sync::RwLock::new(PackPatterns::new());
@@ -145,6 +151,18 @@ fn core_breaks(core: &[char], lang: ProofLang) -> (Vec<usize>, Source) {
     }
     let patterns =
         crate::packs::install_locale(lang.code()).and_then(|locale| PACK_PATTERNS.read().unwrap_or_else(|e| e.into_inner()).get(locale).cloned());
+    // Languages of India break between aksharas ([`crate::indic`]) unless a pack knows the word; a
+    // Latin word in their text is hyphenated as English.
+    if let Some(script) = crate::indic::Script::of(lang) {
+        if !core.iter().all(|&c| script.is_letter(c)) {
+            return core_breaks(core, ProofLang::En);
+        }
+        let known = |p: &Patterns| p.exception(&core.iter().collect::<String>()).is_some() || p.values(core).is_some();
+        return match patterns.filter(|p| known(p)) {
+            Some(patterns) => core_breaks_patterns(core, &patterns),
+            None => (crate::indic::points(script, core), Source::Heuristic),
+        };
+    }
     if let Some(patterns) = patterns {
         return core_breaks_patterns(core, &patterns);
     }
@@ -235,12 +253,12 @@ pub fn word_breaks_in(word: &str, lang: ProofLang) -> (Vec<usize>, Source) {
     let mut src = Source::None;
     let mut i = 0;
     while i < chars.len() {
-        if !is_word_char(chars[i]) {
+        if !is_word_char_in(chars[i], lang) {
             i += 1;
             continue;
         }
         let mut j = i;
-        while j < chars.len() && is_word_char(chars[j]) {
+        while j < chars.len() && is_word_char_in(chars[j], lang) {
             j += 1;
         }
         let (mut a, mut b) = (i, j);
@@ -294,7 +312,7 @@ pub fn hyphen_points_in(word: &str, lim: &Limits, lang: ProofLang) -> Vec<usize>
     let mut i = 0;
     while i < chars.len() {
         let mut j = i;
-        while chars.get(j).is_some_and(|c| is_word_char(*c)) {
+        while chars.get(j).is_some_and(|c| is_word_char_in(*c, lang)) {
             j += 1;
         }
         let (mut a, mut b) = (i, j);
@@ -798,5 +816,33 @@ mod tests {
         for w in ["hyphenation", "typography", "internationalization"] {
             assert_eq!(hyphen_points_in(w, &Limits::default(), ProofLang::Other), hyphen_points(w, &Limits::default()), "{w}");
         }
+    }
+
+    /// Words in the scripts of India break between syllables, within the paragraph's limits; a Latin
+    /// word in their text is hyphenated as English.
+    #[test]
+    fn indian_scripts_break_between_aksharas() {
+        let lim = Limits::default();
+        for (tag, word, want) in [
+            ("gu-IN", "વિદ્યાર્થી", "વિ-દ્યા-ર્થી"),
+            ("gu", "અમદાવાદ", "અમ-દા-વાદ"),
+            ("gu", "«ગુજરાતી»", "«ગુ-જ-રા-તી»"),
+            ("gu", "પુસ્\u{200D}તક", "પુ-સ્\u{200D}તક"),
+            ("hi-IN", "विद्यार्थी", "वि-द्या-र्थी"),
+            ("mr-IN", "महाराष्ट्र", "महा-रा-ष्ट्र"),
+            ("bn-IN", "বিদ্যাল\u{09AF}\u{09BC}", "বি-দ্যা-ল\u{09AF}\u{09BC}"),
+            ("as", "অসমী\u{09AF}\u{09BC}া", "অস-মী-\u{09AF}\u{09BC}া"),
+            ("pa", "ਗੁਰਮੁਖੀ", "ਗੁ-ਰ-ਮੁ-ਖੀ"),
+            ("or", "ବିଦ୍ୟାଳୟ", "ବି-ଦ୍ୟା-ଳୟ"),
+            ("ta-IN", "தமிழ்நாடு", "தமிழ்-நா-டு"),
+            ("te", "తెలుగు", "తె-లు-గు"),
+            ("kn", "ಕನ್ನಡಿಗ", "ಕನ್ನ-ಡಿಗ"),
+            ("ml", "മലയാളം", "മല-യാ-ളം"),
+        ] {
+            let lang = ProofLang::from_tag(Some(tag));
+            assert_eq!(hyphenate_word_in(word, &lim, lang), want, "{tag}");
+            assert_eq!(hyphenate_word_in("Typography", &lim, lang), hyphenate_word("Typography", &lim), "{tag}");
+        }
+        assert_eq!(hyphenate_word_in("ประเทศไทย", &lim, ProofLang::Th), hyphenate_word("ประเทศไทย", &lim));
     }
 }
