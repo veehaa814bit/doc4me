@@ -136,9 +136,11 @@ class PlatformReleaseTest < Minitest::Test
         assert_includes @workflow.fetch("jobs").fetch("publish").fetch("needs"), job
         assert_equal "${{ needs.prepare.outputs.sha }}", build.fetch("with").fetch("ref")
         assert_equal "${{ needs.prepare.outputs.version }}", build.fetch("with").fetch("version")
-        assert_equal "${{ needs.prepare.outputs.google-client-id }}", build.fetch("with").fetch("google-client-id")
-        assert_equal "${{ needs.prepare.outputs.onedrive-client-id }}", build.fetch("with").fetch("onedrive-client-id")
+        refute build.fetch("with").key?("google-client-id")
+        refute build.fetch("with").key?("onedrive-client-id")
+        refute build.key?("secrets")
       end
+      refute_includes File.read(WORKFLOW), "repository-variable"
       return
     end
 
