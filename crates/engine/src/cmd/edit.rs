@@ -425,6 +425,10 @@ pub const SPIKE: &str = "Spike";
 /// Ctrl+F3: cut the selection onto the end of the Spike, with a paragraph mark after it.
 fn spike(s: &mut Session, _: &Value) -> CmdResult {
     let (a, b) = s.sel.ordered();
+    if a == b {
+        // An empty cell: there is nothing to collect.
+        return Err(CmdError::Disabled("edit.spike: nothing is selected".into()));
+    }
     let mut item = s.doc.copy_range(&a, &b);
     delete_selection(s)?;
     super::controls::restore_placeholder(s)?;
@@ -468,6 +472,11 @@ pub(super) fn copied_text(s: &Session, f: &doc4me_doc::edit::Fragment, text: &st
 }
 
 fn paste(s: &mut Session, v: &Value) -> CmdResult {
+    paste_with(s, v, true)
+}
+
+/// [`paste`]; without `cells` a copied table goes inside the caret's cell as it is.
+fn paste_with(s: &mut Session, v: &Value, cells: bool) -> CmdResult {
     // File › Options › Advanced › Cut, copy, and paste: our own copy from this document or
     // another one, or another program's.
     let ours = if s.clipboard_doc == Some(s.document_id()) { s.prefs.paste_same } else { s.prefs.paste_between };
@@ -495,7 +504,11 @@ fn paste(s: &mut Session, v: &Value) -> CmdResult {
         let text = p::str(v, "text").filter(|t| !t.is_empty()).map(str::to_string).unwrap_or_else(|| frag.plain_text());
         return paste_text(s, &json!({"text": text}));
     }
-    super::paste::insert_spaced(s, frag)?;
+    if cells {
+        super::paste::insert_spaced(s, frag)?;
+    } else {
+        super::paste::insert_nested(s, frag)?;
+    }
     sel_result(s)
 }
 
@@ -530,7 +543,7 @@ fn paste_merge(s: &mut Session, v: &Value) -> CmdResult {
         },
     };
     super::paste::merge_formatting(s, &mut frag);
-    super::paste::insert_spaced(s, frag)?;
+    super::paste::insert_merged(s, frag)?;
     sel_result(s)
 }
 
@@ -595,7 +608,7 @@ impl ClipHistory {
         self.items.is_empty()
     }
 
-    fn push(&mut self, f: &Fragment, text: &str) {
+    pub(crate) fn push(&mut self, f: &Fragment, text: &str) {
         let bytes = f.retained_bytes(CLIP_ITEM_BYTES).saturating_add(text.len().saturating_mul(2));
         if bytes > CLIP_ITEM_BYTES || f.blocks.is_empty() {
             return;
@@ -643,9 +656,9 @@ fn clip_index(s: &Session, v: &Value) -> Result<usize, CmdError> {
 }
 
 /// Paste a collected item through the normal paste path. The clipboard itself stays as it was.
-fn paste_clip(s: &mut Session, f: Fragment) -> CmdResult {
+fn paste_clip(s: &mut Session, f: Fragment, cells: bool) -> CmdResult {
     let saved = s.clipboard.replace(f);
-    let r = paste(s, &json!({}));
+    let r = paste_with(s, &json!({}), cells);
     s.clipboard = saved;
     r
 }
@@ -653,15 +666,18 @@ fn paste_clip(s: &mut Session, f: Fragment) -> CmdResult {
 fn paste_clip_item(s: &mut Session, v: &Value) -> CmdResult {
     let i = clip_index(s, v)?;
     let f = s.clip_history.items.get(i).map(|x| x.fragment.clone()).ok_or_else(|| CmdError::Params("no such clipboard item".into()))?;
-    paste_clip(s, f)
+    paste_clip(s, f, true)
 }
 
 /// Every collected item, in the order they were copied (one undo step).
 fn paste_all_clips(s: &mut Session, _: &Value) -> CmdResult {
     let all: Vec<Fragment> = s.clip_history.items.iter().rev().map(|x| x.fragment.clone()).collect();
     let mut r = sel_result(s)?;
+    // Each item goes in at the end of the last one: laid over cells, a table could overwrite the
+    // item before it or go in ahead of it.
+    let single = all.len() == 1;
     for f in all {
-        r = paste_clip(s, f)?;
+        r = paste_clip(s, f, single)?;
     }
     Ok(r)
 }

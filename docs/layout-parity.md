@@ -1,5 +1,7 @@
 # Layout and pagination parity with Microsoft Word
 
+**Tables split around drawings · 2026-12-27.** An inline table stops above a wrapped drawing lower on the page and goes on below or beside it, and a table longer than the page stands beside a drawing and continues at each page's or column's own place. Header rows, kept rows, vertical merges and split rows work across the parts. 758 of WordCraft's layout tests pass and 98 do not with Sarabun. Not compared with Word itself in this round.
+
 **Page fields, tall rows and tables beside drawings · 2026-12-27.** PAGE fields show the page each part of a paragraph is on, PAGEREF works in headers and footers, a first cell paragraph splits when its row starts the page and is taller than it, and an inline table that fits stands beside a wrapped drawing (it is not split around one). With more of WordCraft's layout tests compiled, 737 pass and 119 do not with Sarabun. Not compared with Word itself in this round.
 
 **Page and column ends · 2026-12-27.** WordCraft's layout tests passing rise from 639 to 648 of 744 with Sarabun and from 664 to 677 with its own default font. Not compared with Word itself in this round.
@@ -38,7 +40,7 @@
 
 **Earlier font/section-marker study · 2026-11-15 (Windows confirmed):** [Font/section-marker audit](readiness/latin-metrics-2026-11-15.md): prepared-font corpus page-count matches improve 187→189/220, with zenodo-095 and zenodo-149 newly matching and no page-count regression among previously passing documents. Full CI passes 6/6 (2,554 native tests; one existing ignored); prepared-font tests 83/83. ALSA development setup is repaired. Windows run 43727351543 confirms 190/220 page-count matches and 95.3% excluding deferred; no criteria, references, exclusions or deferred rows changed.
 
-> **Last reviewed:** 2026-12-27 · **Last updated:** 2026-12-27 · **Change:** Page fields, tall rows and tables beside drawings follow WordCraft. Windows corpus figures were not measured again.
+> **Last reviewed:** 2026-12-27 · **Last updated:** 2026-12-27 · **Change:** Inline tables split around drawings; page fields and tall rows follow WordCraft. Windows corpus figures were not measured again.
 
 **Windows verification · 2026-11-16:** ผลทางการจาก [run 43804632296](https://github.com/veevie55/doc4me/actions/runs/43804632296), source `093eaba`, report `15584f5`: **93.4% รวม / 95.3% ไม่นับ 22 deferred**; pages **199/220**, boundaries **104/220**, open/round-trip/stability **220/220**. ไม่ผ่าน pagination 21 page-count และ 116 page-boundary rows; [รายการพร้อมผลวัดภาษาไทย](readiness/blockers-2026-11-14.th.md) และ [English](readiness/blockers-2026-11-14.md) ตรงกับ run นี้. เกณฑ์, deferred และ excluded คงเดิม; เป้าหมาย 100% ยังไม่ถึง.
 
@@ -154,6 +156,7 @@ The [justification review](readiness/justification-review-2026-11-13.md) records
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-27 | minor | Inline tables split around wrapped drawings and go on beside or below them, footnotes stay put below an empty section mark, and joined paragraphs' side borders start below the shared line (758 of WordCraft's layout tests pass with Sarabun, 98 do not) |
 | 2026-12-27 | minor | Page fields by page, PAGEREF in headers and footers, SECTIONPAGES on shared pages, first cell paragraphs in tall rows, and inline tables beside wrapped drawings follow WordCraft (737 of its layout tests pass with Sarabun, 119 do not) |
 | 2026-12-27 | minor | Borders below rows, kept captions and header rows, kept tails in balanced columns, page-high anchored objects, breaks in kept paragraphs, and cell alignment in split rows follow WordCraft (648 of its 744 layout tests with Sarabun, 677 with its own default font) |
 | 2026-12-26 | minor | Empty section marks, contextual space across continuous sections, Keep with next at section ends, footnotes continued on filler pages, multiple spacing of mixed lines, justified-line overrun, contact with floating tables, and turned text and overlaid pictures in cells follow WordCraft (639 of its 744 layout tests with Sarabun, 664 with its own default font) |

@@ -17,6 +17,7 @@ use doc4me_doc::{Block, CharProps, Document, InlineObject, Paragraph, Pos};
 use doc4me_layout::fields::FieldCtx;
 use serde_json::{Value, json};
 
+use super::paste_cells::CellFormatting;
 use super::{delete_selection, sel_result};
 use crate::{CmdError, CmdResult, CommandSpec, Selection, Session, p};
 
@@ -253,7 +254,21 @@ pub fn insert(s: &mut Session, frag: Fragment) -> Result<(), CmdError> {
 
 /// [`insert`], for text pasted from the clipboard: words pasted right after the end of a sentence
 /// get the space they are missing (see [`wants_space`]).
+/// A copied table pasted in a table cell goes the way Word's Paste does it (rows inserted or cells
+/// overwritten; see [`super::paste_cells`]).
 pub(crate) fn insert_spaced(s: &mut Session, frag: Fragment) -> Result<(), CmdError> {
+    if super::paste_cells::paste_cells(s, &frag, CellFormatting::Source)? {
+        return Ok(());
+    }
+    insert_with(s, frag, true, true)
+}
+
+/// [`insert_spaced`] for Merge Formatting: cells pasted over a table keep the table's cell
+/// formatting.
+pub(crate) fn insert_merged(s: &mut Session, frag: Fragment) -> Result<(), CmdError> {
+    if super::paste_cells::paste_cells(s, &frag, CellFormatting::Destination)? {
+        return Ok(());
+    }
     insert_with(s, frag, true, true)
 }
 

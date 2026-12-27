@@ -687,7 +687,7 @@ fn every_line_of_a_row_taller_than_its_page_is_on_a_page() {
 }
 
 /// A table narrow enough for the space beside a square drawing stands there, and the text after it
-/// too; a wide one, and one that would run past the page's end, start below the drawing.
+/// too, also when it goes on past the page's end; a wide one starts below the drawing.
 #[test]
 fn a_narrow_table_stands_beside_a_drawing() {
     use doc4me_doc::para::{Anchor, Float, Wrap, WrapText};
@@ -716,7 +716,7 @@ fn a_narrow_table_stands_beside_a_drawing() {
     let ((_, x, y), _) = at(150.0, 1, 300.0, WrapText::Left);
     assert!(x < 1.0 && y >= 300.0, "nothing goes on its right: {x} {y}");
     let ((_, x, y), _) = at(150.0, 80, 300.0, WrapText::BothSides);
-    assert!(x < 1.0 && y >= 300.0, "longer than the page: {x} {y}");
+    assert!(x >= 200.0 && y < 300.0, "longer than the page: {x} {y}");
     // Its outer borders fit beside the drawing too, not only the columns.
     let room = lay(&Document::from_text("x")).pages[0].body.w;
     let mut beside = 0;
@@ -729,4 +729,78 @@ fn a_narrow_table_stands_beside_a_drawing() {
         }
     }
     assert!((1..60).contains(&beside), "{beside}");
+}
+
+/// An empty mark ending a section that runs into the footnote separator's place leaves the note
+/// where it stands without the mark, above the bottom margin.
+#[test]
+fn a_footnote_stays_put_below_an_empty_section_mark_without_room() {
+    use doc4me_doc::props::LineSpacing;
+    let doc = |before: f32, mark: bool| {
+        let mut d = Document::from_text(if mark { "Intro\nFill\nAAA\n\nCCC" } else { "Intro\nFill\nAAA\nCCC" });
+        let s = &mut d.last_section;
+        (s.page_w, s.page_h) = (595.3, 841.9);
+        (s.margin_top, s.margin_bottom, s.margin_left, s.margin_right) = (56.7, 56.7, 56.7, 56.7);
+        let styles = Arc::make_mut(&mut d.styles);
+        styles.default_chr.size = Some(11.0);
+        styles.default_para.space_after = Some(8.0);
+        styles.default_para.line_spacing = Some(LineSpacing::Exactly(14.0));
+        let fill = &mut d.para_mut(StoryRef::Body, &Path::top(1)).unwrap().props;
+        (fill.space_before, fill.space_after) = (Some(before), Some(0.0));
+        if mark {
+            let section = Box::new(d.last_section.clone());
+            d.para_mut(StoryRef::Body, &Path::top(3)).unwrap().section = Some(section);
+        } else {
+            d.para_mut(StoryRef::Body, &Path::top(3)).unwrap().props.page_break_before = Some(true);
+        }
+        let id = crate::tests::footnote(&mut d, &Pos::body(0, 5), "Note");
+        (d, id)
+    };
+    let note = |before: f32, mark: bool| {
+        let (d, id) = doc(before, mark);
+        let l = lay(&d);
+        let page = &l.pages[0];
+        let y = page.items.iter().find_map(|i| match i {
+            Placed::Lines { story: StoryRef::Part(s), y, .. } if *s == id => Some(*y),
+            _ => None,
+        });
+        let mark_y = page.items.iter().find_map(|i| match i {
+            Placed::Lines { story: StoryRef::Body, path, y, .. } if mark && path.0 == [3] => Some(*y),
+            _ => None,
+        });
+        (y.unwrap(), mark_y, l.pages.len())
+    };
+    let mut without_room = 0;
+    for before in 600..660 {
+        let (with, mark_y, pages) = note(before as f32, true);
+        let (plain, ..) = note(before as f32, false);
+        assert!((with - plain).abs() < 0.01, "space before {before}: the note is at {with}, without the mark at {plain}");
+        if mark_y.is_some_and(|y| y + 14.0 > with) {
+            without_room += 1;
+            assert_eq!(pages, 2, "the mark makes no page of its own");
+        }
+    }
+    assert!(without_room > 0, "no step leaves the mark without room");
+}
+
+/// The box of a paragraph going on from the line of one whose mark is hidden starts below that
+/// line, its side lines too.
+#[test]
+fn a_joined_paragraphs_side_borders_start_below_the_shared_line() {
+    use doc4me_doc::props::{Border, Borders};
+    let mut d = Document::from_text(&format!("Alpha\nOmega {}\nAfter", "zeta ".repeat(30)));
+    d.para_mut(StoryRef::Body, &Path::top(0)).unwrap().mark.hidden = Some(true);
+    d.para_mut(StoryRef::Body, &Path::top(1)).unwrap().props.borders = Some(Borders::all(Border { space: 1.0, ..Border::single(1.5) }));
+    let l = lay(&d);
+    let items = &l.pages[0].items;
+    let below = items
+        .iter()
+        .find_map(|i| match i {
+            Placed::Lines { path, para, y, .. } if path.0 == [1] => Some(y + para.lines[1].top - para.lines[0].top),
+            _ => None,
+        })
+        .unwrap();
+    let tops: Vec<f32> = items.iter().filter_map(|i| if let Placed::Rule { y0, y1, .. } = i { Some(y0.min(*y1)) } else { None }).collect();
+    assert_eq!(tops.len(), 3, "two sides and the bottom: {tops:?}");
+    assert!(tops.iter().all(|y| *y >= below - 0.01), "{tops:?} above {below}");
 }
