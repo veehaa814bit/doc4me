@@ -352,6 +352,22 @@ const COMPAT_FLAGS: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "w:doNotSuppressIndentation",
+        &[
+            "w:doNotAutofitConstrainedTables",
+            "w:autofitToFirstFixedWidthCell",
+            "w:underlineTabInNumList",
+            "w:displayHangulFixedWidth",
+            "w:splitPgBreakAndParaMark",
+            "w:doNotVertAlignCellWithSp",
+            "w:doNotBreakConstrainedForcedTable",
+            "w:doNotVertAlignInTxbx",
+            "w:useAnsiKerningPairs",
+            "w:cachedColBalance",
+            "w:compatSetting",
+        ],
+    ),
+    (
         "w:splitPgBreakAndParaMark",
         &[
             "w:doNotVertAlignCellWithSp",

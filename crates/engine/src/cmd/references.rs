@@ -14,7 +14,7 @@ mod fields;
 mod numbers;
 mod properties;
 
-pub use fields::{REFERENCE_NOT_FOUND, output_fields, refresh_date_fields, update_fields_in, update_seq};
+pub use fields::{BOOKMARK_NOT_DEFINED, REFERENCE_NOT_FOUND, output_fields, refresh_date_fields, update_fields_in, update_seq};
 pub use properties::{bookmark_text, date_picture};
 
 pub fn specs() -> Vec<CommandSpec> {
@@ -1430,6 +1430,93 @@ mod tests {
             }
         }
         out
+    }
+
+    /// Printed or exported, a PAGEREF to a bookmark that is nowhere in the document shows Word's
+    /// error, in the body, a note, a text box and a header; one to a bookmark in a header keeps its
+    /// stored result, and so do a locked one and one with `\p`. References in notes and text
+    /// boxes, and to a bookmark in a note, show pages. The document itself doesn't change.
+    /// (Semantics from WordCraft's layout tests, measured in Word for Windows.)
+    #[test]
+    fn output_page_references_to_missing_bookmarks_show_words_error() {
+        use doc4me_doc::para::{Float, NoteKind, ShapeKind, Wrap};
+        use doc4me_doc::{Block, Document, PartKind};
+        let field = |instr: &str, locked: bool| InlineObject::Field {
+            instr: instr.into(),
+            result: "9".into(),
+            locked,
+            dirty: false,
+            code: false,
+            form: None,
+        };
+        let mark = |name: &str| InlineObject::BookmarkStart { name: name.into() };
+        let para = |text: &str, objects: Vec<InlineObject>| {
+            let mut p = Paragraph::with_text(text, Default::default());
+            for o in objects {
+                p.insert_object(p.len(), o, &Default::default()).unwrap();
+            }
+            vec![std::sync::Arc::new(Block::Para(p))]
+        };
+        let mut d = Document::from_text("Intro \nSecond\nTarget");
+        for i in [1, 2] {
+            d.para_mut(StoryRef::Body, &Path::top(i)).unwrap().props.page_break_before = Some(true);
+        }
+        d.insert_object(&Pos::body(2, 0), mark("Body"), &Default::default()).unwrap();
+        let boxed = d.add_part(PartKind::TextBox, para("Box ", vec![field("PAGEREF Body \\h", false), field("PAGEREF Gone", false)]));
+        let note = d.add_part(PartKind::Footnote, para("Note ", vec![mark("InNote"), field("PAGEREF Body", false), field("PAGEREF Gone", false)]));
+        let head = d.add_part(PartKind::Header, para("Head ", vec![mark("InHeader"), field("PAGEREF Gone", false)]));
+        d.last_section.headers.default = Some(head);
+        let shape = InlineObject::Shape {
+            kind: ShapeKind::TextBox,
+            w: 100.0,
+            h: 40.0,
+            fill: None,
+            stroke: None,
+            stroke_width: 0.0,
+            float: Float { wrap: Wrap::Inline, ..Default::default() },
+            story: Some(boxed),
+            freeform: None,
+            effects: Default::default(),
+            extra: Default::default(),
+        };
+        let p = d.para_mut(StoryRef::Body, &Path::top(0)).unwrap();
+        for o in [
+            shape,
+            field("PAGEREF Gone \\h", false),
+            field("PAGEREF Gone \\p", false),
+            field("PAGEREF Gone", true),
+            field("PAGEREF InNote", false),
+            field("PAGEREF InHeader", false),
+        ] {
+            p.insert_object(p.len(), o, &Default::default()).unwrap();
+        }
+        d.insert_object(&Pos::body(1, 6), InlineObject::NoteRef { kind: NoteKind::Footnote, id: note, custom: String::new() }, &Default::default())
+            .unwrap();
+        let shown = |d: &Document, story: StoryRef| -> Vec<String> {
+            let mut out = Vec::new();
+            for path in d.para_paths(story) {
+                for o in &d.para(story, &path).unwrap().objects {
+                    if let InlineObject::Field { result, .. } = o {
+                        out.push(result.clone());
+                    }
+                }
+            }
+            out
+        };
+        let error = "Fel! Bokmärket är inte definierat.";
+        let out = fields::output_fields_with(&d, REFERENCE_NOT_FOUND, error).unwrap();
+        assert_eq!(shown(&out, StoryRef::Body), [error, "9", "9", "2", "9"]);
+        assert_eq!(shown(&out, StoryRef::Part(boxed)), ["3", error]);
+        assert_eq!(shown(&out, StoryRef::Part(note)), ["3", error]);
+        assert_eq!(shown(&out, StoryRef::Part(head)), [error]);
+        assert_eq!(shown(&d, StoryRef::Body), ["9"; 5]);
+        // The PDF's own pass over page references leaves the error alone.
+        let (pdf, _) = doc4me_pdf::prepare_export(&out, &Default::default());
+        assert_eq!(shown(&pdf, StoryRef::Body), [error, "9", "9", "2", "9"]);
+        // English where the shell set nothing.
+        let mut plain = Document::from_text("See ");
+        plain.insert_object(&Pos::body(0, 4), field("PAGEREF Gone", false), &Default::default()).unwrap();
+        assert_eq!(shown(&output_fields(&plain).unwrap(), StoryRef::Body), [BOOKMARK_NOT_DEFINED]);
     }
 
     /// #402: Custom Table of Contents settings become TOC switches, and updating honours them:

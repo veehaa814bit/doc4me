@@ -636,10 +636,14 @@ pub(crate) fn font_for_document<'a>(doc: &'a Document, family: &'a str) -> Cow<'
     let core = [("arial", "Arial"), ("helv", "Arial"), ("times", "Times New Roman"), ("courier", "Courier New"), ("segoe ui", "Segoe UI")]
         .into_iter()
         .find_map(|(start, core)| f.starts_with(start).then_some(core));
-    let roman = || doc.settings.roman_fonts.iter().any(|r| r.eq_ignore_ascii_case(family.trim()));
+    let listed = |list: &[String]| list.iter().any(|r| r.eq_ignore_ascii_case(family.trim()));
+    let alternate = || doc.font_aliases.get(&family.trim().to_lowercase()).is_some_and(|a| !a.alternate.trim().is_empty());
     match core {
         Some(core) => Cow::Borrowed(core),
-        None if roman() => Cow::Borrowed("Cambria"),
+        None if listed(&doc.settings.roman_fonts) => Cow::Borrowed("Cambria"),
+        // A modern (fixed pitch) font: in Cambria too when it names an alternate that isn't there
+        // either, else in Calibri.
+        None if listed(&doc.settings.modern_fonts) => Cow::Borrowed(if alternate() { "Cambria" } else { "Calibri" }),
         None => named,
     }
 }
@@ -2828,6 +2832,9 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
         LineSpacing::Multiple(_) => est_h,
     }
     .max(1.0);
+    // Word 2003's indent rules: an unnumbered paragraph's row starts right after a floating object
+    // before its indent. (A drop cap sits at the indent: its lines stay clear of the letter.)
+    let tight_indent = env.doc.settings.do_not_suppress_indentation && !current && level.is_none() && pl.label.is_none() && pl.drop_cap.is_none();
     // The rest of the current row: spans on the far side of floating objects, left to right.
     let mut row_rest: VecDeque<(f32, f32)> = VecDeque::new();
     let mut row_first = lines.len();
@@ -2865,11 +2872,11 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
                 // A drop cap, or the text before on a joined line, takes room; an indent doesn't.
                 let indent = if first { first_left } else { rp.indent_left };
                 let column_left = if lo != indent || (env.joined && first && top == 0.0) { lo } else { 0.0 };
-                match row_spans(exclusions, (top, est_h), (lo, base_right), (column_left, env.width), Some(current))
-                    .map(|mut spans| (spans.pop_front(), spans))
-                {
+                let from = if tight_indent { tight_row_start(exclusions, (top, est_h), lo) } else { lo };
+                let column = if tight_indent { (from, base_right) } else { (column_left, env.width) };
+                match row_spans(exclusions, (top, est_h), (from, base_right), column, Some(current)).map(|mut spans| (spans.pop_front(), spans)) {
                     Ok((Some((a, b)), rest)) => {
-                        narrowed = !rest.is_empty() || a > lo || b < base_right;
+                        narrowed = !rest.is_empty() || a > lo || (tight_indent && a < lo - 0.01) || b < base_right;
                         row_rest = rest;
                         row_first = lines.len();
                         break (a, b.max(a + 12.0));
@@ -3831,6 +3838,23 @@ fn min_span(e: &Exclusion, current: bool) -> f32 {
         (false, true) if !current => MIN_SPAN_CONTOUR_OLD,
         _ => MIN_SPAN_OBJECT,
     }
+}
+
+/// Where a row starts under Word 2003's indent rules: right after the floating objects that end at
+/// or before the indent `lo` on this row and let text past their right side (their outline's right
+/// edge for Tight and Through wrapping), never left of the paragraph's own left edge (0) or right
+/// of `lo`; `lo` if there are none.
+fn tight_row_start(exclusions: &[Exclusion], (top, h): (f32, f32), lo: f32) -> f32 {
+    exclusions
+        .iter()
+        .filter(|e| !e.top_bottom && e.side != WrapText::Left && e.right <= lo && e.meets(top, h, f32::NEG_INFINITY, lo))
+        .filter_map(|e| match &e.contour {
+            None => Some(e.right),
+            Some(c) => c.occupied(top - e.top, top + h - e.top).into_iter().map(|(_, b)| b + e.left).reduce(f32::max),
+        })
+        .reduce(f32::max)
+        // A float out in the left margin doesn't pull the text into the margin after it.
+        .map_or(lo, |edge| edge.max(0.0).min(lo))
 }
 
 /// How far below a line's top its baseline sits. Multiple spacing at or above single keeps the

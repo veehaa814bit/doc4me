@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, RwLock};
 
 use kurbo::BezPath;
 use skrifa::instance::{Location, LocationRef, Size};
-use skrifa::outline::{DrawSettings, OutlinePen};
+use skrifa::outline::{DrawSettings, Engine, GlyphStyles, HintingInstance, HintingOptions, OutlineGlyphFormat, OutlinePen, SmoothMode, Target};
 use skrifa::raw::FileRef;
 use skrifa::string::StringId;
 use skrifa::{GlyphId, MetadataProvider};
@@ -147,6 +147,8 @@ pub struct FontFace {
     pub coords: Vec<([u8; 4], f32)>,
     location: Location,
     pub instance: Option<harfrust::ShaperInstance>,
+    /// The autohinter's analysis of the font for screen hinting, made once for every size.
+    glyph_styles: std::sync::OnceLock<GlyphStyles>,
     /// Basic Multilingual Plane coverage bitset, built on first use.
     bmp: std::sync::OnceLock<Box<[u64]>>,
 }
@@ -254,6 +256,36 @@ impl FontFace {
             let _ = g.draw(DrawSettings::unhinted(Size::unscaled(), self.location()), &mut pen);
         }
         pen
+    }
+    /// Glyph `gid`'s outline hinted for screen text by `hinter`, in device pixels, y-down
+    /// (flipped). `None` when the glyph can't be hinted.
+    fn hinted_glyph_outline(&self, gid: u32, hinter: &HintingInstance) -> Option<BezPath> {
+        let f = self.skrifa()?;
+        let g = f.outline_glyphs().get(GlyphId::new(gid))?;
+        let mut pen = FlipPen { path: BezPath::new(), room: MAX_HINTED_ELEMENTS, over: false };
+        g.draw(DrawSettings::hinted(hinter, false), &mut pen).ok()?;
+        (!pen.over).then_some(pen.path)
+    }
+
+    /// A light hinting instance for `ppem` device pixels per em, as FreeType's `hintslight`:
+    /// horizontal edges (baseline, x-height, cap height) move onto whole pixels, nothing moves
+    /// sideways. The autohinter for TrueType outlines (their own instructions are ignored), the
+    /// font's own hints for PostScript (CFF) ones. Fonts that need their instructions to assemble
+    /// glyphs at all aren't hinted: a hostile one could run for seconds. Ported from WordCraft
+    /// (MIT OR Apache-2.0).
+    fn screen_hinter(&self, ppem: f32) -> Option<HintingInstance> {
+        let f = self.skrifa()?;
+        let outlines = f.outline_glyphs();
+        if outlines.require_interpreter() {
+            return None;
+        }
+        let target = Target::Smooth { mode: SmoothMode::Light, symmetric_rendering: true, preserve_linear_metrics: true };
+        let engine = if outlines.format() == Some(OutlineGlyphFormat::Glyf) {
+            Engine::Auto(Some(self.glyph_styles.get_or_init(|| GlyphStyles::new(&outlines)).clone()))
+        } else {
+            Engine::Interpreter
+        };
+        HintingInstance::new(&outlines, Size::new(ppem), self.location(), HintingOptions { engine, target }).ok()
     }
     /// Is `family` this face's typographic or legacy family name?
     pub fn named(&self, family: &str) -> bool {
@@ -376,6 +408,9 @@ struct CatalogEntry {
 pub struct FontDb {
     faces: RwLock<Vec<Arc<FontFace>>>,
     outlines: Mutex<HashMap<(u32, u32), Arc<BezPath>>>,
+    /// Outlines hinted for the screen, by (face, glyph, size bits); `None` for one that can't be.
+    hinted: Mutex<HashMap<(u32, u32, u32), Option<Arc<BezPath>>>>,
+    hinters: Mutex<HashMap<(u32, u32), Option<Arc<HintingInstance>>>>,
     /// Fallback faces found per (character, excluded face), valid while the face count is the
     /// one stored (faces are only ever added). Layout asks once per uncovered character, and the
     /// search sorts every loaded face, so without this text in a script the requested font lacks
@@ -625,6 +660,14 @@ const FALLBACK_CACHE_MAX: usize = 20_000;
 
 static NEXT_ID: AtomicU32 = AtomicU32::new(1);
 const OUTLINE_CACHE_MAX: usize = 50_000;
+/// Hinted outlines and hinting instances kept (one instance per face and text size on screen).
+const HINTED_CACHE_MAX: usize = 8_192;
+const HINTER_CACHE_MAX: usize = 128;
+/// Most path elements a hinted glyph has.
+const MAX_HINTED_ELEMENTS: usize = 100_000;
+/// Sizes hinted, in device pixels per em: smaller text is too small to read, and in larger text the
+/// grey edge rows are too thin a part of the letters to matter.
+const HINT_PPEM: std::ops::RangeInclusive<f32> = 4.0..=96.0;
 
 fn name(font: &skrifa::FontRef<'_>, ids: &[StringId]) -> Option<String> {
     ids.iter().find_map(|id| font.localized_strings(*id).english_or_first().map(|s| s.to_string()).filter(|s| !s.is_empty()))
@@ -917,6 +960,7 @@ fn make_face(bytes: FontBytes, index: u32, family: String, style: String, legacy
         bytes,
         index,
         bmp: std::sync::OnceLock::new(),
+        glyph_styles: std::sync::OnceLock::new(),
     })
 }
 
@@ -987,6 +1031,8 @@ impl FontDb {
         Self {
             faces: RwLock::new(faces),
             outlines: Mutex::new(HashMap::new()),
+            hinted: Mutex::new(HashMap::new()),
+            hinters: Mutex::new(HashMap::new()),
             fallbacks: RwLock::new(FallbackCache::default()),
             ea_fallbacks: RwLock::new(EaFallbackCache::default()),
             #[cfg(not(target_arch = "wasm32"))]
@@ -1771,6 +1817,38 @@ impl FontDb {
         cache.insert(key, p.clone());
         p
     }
+
+    /// Glyph outline hinted for the screen at `ppem` device pixels per em ([`HINT_PPEM`]), in
+    /// device pixels, y-down, for drawing at a baseline on a whole pixel; cached per (face, glyph,
+    /// size). `None` for sizes out of range and faces that can't be hinted: draw [`Self::outline`].
+    pub fn hinted_outline(&self, face: &FontFace, gid: u32, ppem: f32) -> Option<Arc<BezPath>> {
+        if !HINT_PPEM.contains(&ppem) {
+            return None;
+        }
+        let key = (face.id, gid, ppem.to_bits());
+        if let Some(p) = self.hinted.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
+            return p.clone();
+        }
+        let hkey = (face.id, ppem.to_bits());
+        let known = self.hinters.lock().unwrap_or_else(|e| e.into_inner()).get(&hkey).cloned();
+        let hinter = known.unwrap_or_else(|| {
+            // Built outside the lock: analysing a font takes a while.
+            let h = face.screen_hinter(ppem).map(Arc::new);
+            let mut cache = self.hinters.lock().unwrap_or_else(|e| e.into_inner());
+            if cache.len() >= HINTER_CACHE_MAX {
+                cache.clear();
+            }
+            cache.insert(hkey, h.clone());
+            h
+        });
+        let p = hinter.and_then(|h| face.hinted_glyph_outline(gid, &h)).map(Arc::new);
+        let mut cache = self.hinted.lock().unwrap_or_else(|e| e.into_inner());
+        if cache.len() >= HINTED_CACHE_MAX {
+            cache.clear();
+        }
+        cache.insert(key, p.clone());
+        p
+    }
 }
 
 /// Collects an outline with y pointing down, up to `room` elements; `over` once it had to stop.
@@ -1821,6 +1899,39 @@ mod tests_sysfonts;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn screen_hinting_puts_horizontal_edges_on_whole_pixels_and_moves_nothing_sideways() {
+        let db = FontDb::global();
+        let face = db.face("Source Sans 3", "Regular");
+        let x = face.glyph_for('x');
+        // 11 pt at 100 % zoom on a 145 % desktop: a fractional size, as on most screens.
+        let ppem = 11.0 * 96.0 / 72.0 * 1.45;
+        let hinted = db.hinted_outline(&face, x, ppem).expect("Source Sans 3 can be hinted");
+        let plain = db.outline(&face, x);
+        let k = f64::from(ppem) / face.upem;
+        let (h, u) = (kurbo::Shape::bounding_box(&*hinted), kurbo::Shape::bounding_box(&*plain));
+        // The x-height (the top, y-down) and the baseline sit on the pixel grid…
+        assert!((h.y0 - h.y0.round()).abs() < 0.02, "x-height at {}", h.y0);
+        assert!((h.y1 - h.y1.round()).abs() < 0.02, "baseline at {}", h.y1);
+        assert!((u.y0 * k - (u.y0 * k).round()).abs() > 0.02, "the unhinted x-height is off the grid: {}", u.y0 * k);
+        // …and the sides stay where the font puts them, so advances and line breaks don't change.
+        assert!((h.x0 - u.x0 * k).abs() < 0.01 && (h.x1 - u.x1 * k).abs() < 0.01, "{h:?} vs {:?}", u.scale_from_origin(k));
+        // Cached per size.
+        assert!(Arc::ptr_eq(&hinted, &db.hinted_outline(&face, x, ppem).expect("cached")));
+    }
+
+    #[test]
+    fn screen_hinting_refuses_hostile_sizes() {
+        let db = FontDb::global();
+        let face = db.face("Source Sans 3", "Regular");
+        let x = face.glyph_for('x');
+        for ppem in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, -12.0, 0.0, 1.0, 3.99, 96.01, 1e9] {
+            assert!(db.hinted_outline(&face, x, ppem).is_none(), "{ppem}");
+        }
+        // A glyph id past the font's glyphs has no outline to hint.
+        assert!(db.hinted_outline(&face, u32::MAX, 20.0).is_none_or(|o| o.elements().is_empty()));
+    }
 
     #[test]
     #[cfg(not(target_arch = "wasm32"))]

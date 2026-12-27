@@ -94,9 +94,16 @@ pub(super) fn font_table_xml(doc: &Document) -> Option<Vec<u8>> {
             if alias.is_some_and(|a| a.mac_charset) {
                 w.val("w:charset", "4D");
             }
-            // A family the file's own table named roman stays roman (Word draws it in a serif).
-            let family =
-                if doc.settings.roman_fonts.iter().any(|r| r.eq_ignore_ascii_case(name)) { GenericFamily::Roman } else { GenericFamily::of(name) };
+            // A family the file's own table named roman stays roman (Word draws it in a serif), and one
+            // named modern stays modern.
+            let listed = |list: &[String]| list.iter().any(|r| r.eq_ignore_ascii_case(name));
+            let family = if listed(&doc.settings.roman_fonts) {
+                GenericFamily::Roman
+            } else if listed(&doc.settings.modern_fonts) {
+                GenericFamily::Modern
+            } else {
+                GenericFamily::of(name)
+            };
             w.val("w:family", family.name());
             w.val("w:pitch", if family.fixed_pitch() { "fixed" } else { "variable" });
         }

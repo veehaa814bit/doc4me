@@ -1,5 +1,7 @@
 # Layout and pagination parity with Microsoft Word
 
+**Page reference errors, Word 2003 indents and modern fonts · 2026-12-27.** Output shows "Error! Bookmark not defined." for a PAGEREF whose bookmark is nowhere in the document, and page references in notes and text boxes show their pages. With `w:doNotSuppressIndentation` before compatibility mode 15, lines start right after a drawing that ends before the indent. A missing font classed as modern is drawn in Calibri, or in Cambria when its alternate is missing too. Follows WordCraft; not compared with Word itself in this round.
+
 **Objects placed outside their cell and shape text colour · 2026-12-27.** An object anchored in a header's or footer's table cell with Layout in table cell off is placed from the page and takes no room in the cell; a wrapped object left of its cell moves in to the cell's edge; automatic text in a shape takes its style's colour; ODF header and footer spacing and balanced columns are kept. Follows WordCraft; not compared with Word itself in this round.
 
 **Tables split around drawings · 2026-12-27.** An inline table stops above a wrapped drawing lower on the page and goes on below or beside it, and a table longer than the page stands beside a drawing and continues at each page's or column's own place. Header rows, kept rows, vertical merges and split rows work across the parts. 758 of WordCraft's layout tests pass and 98 do not with Sarabun. Not compared with Word itself in this round.
@@ -42,7 +44,7 @@
 
 **Earlier font/section-marker study · 2026-11-15 (Windows confirmed):** [Font/section-marker audit](readiness/latin-metrics-2026-11-15.md): prepared-font corpus page-count matches improve 187→189/220, with zenodo-095 and zenodo-149 newly matching and no page-count regression among previously passing documents. Full CI passes 6/6 (2,554 native tests; one existing ignored); prepared-font tests 83/83. ALSA development setup is repaired. Windows run 43727351543 confirms 190/220 page-count matches and 95.3% excluding deferred; no criteria, references, exclusions or deferred rows changed.
 
-> **Last reviewed:** 2026-12-27 · **Last updated:** 2026-12-27 · **Change:** Objects placed outside their table cell, shape text colour and ODF header spacing follow WordCraft. Windows corpus figures were not measured again.
+> **Last reviewed:** 2026-12-27 · **Last updated:** 2026-12-27 · **Change:** Page reference errors, Word 2003's indent rules and stand-ins for modern fonts follow WordCraft. Windows corpus figures were not measured again.
 
 **Windows verification · 2026-11-16:** ผลทางการจาก [run 43804632296](https://github.com/veevie55/doc4me/actions/runs/43804632296), source `093eaba`, report `15584f5`: **93.4% รวม / 95.3% ไม่นับ 22 deferred**; pages **199/220**, boundaries **104/220**, open/round-trip/stability **220/220**. ไม่ผ่าน pagination 21 page-count และ 116 page-boundary rows; [รายการพร้อมผลวัดภาษาไทย](readiness/blockers-2026-11-14.th.md) และ [English](readiness/blockers-2026-11-14.md) ตรงกับ run นี้. เกณฑ์, deferred และ excluded คงเดิม; เป้าหมาย 100% ยังไม่ถึง.
 
@@ -158,6 +160,7 @@ The [justification review](readiness/justification-review-2026-11-13.md) records
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-27 | minor | PAGEREF to a missing bookmark prints Word's error, page references in notes and text boxes print their pages, Word 2003's indent rules beside drawings, and stand-ins for missing modern fonts (follows WordCraft) |
 | 2026-12-27 | minor | Objects in header and footer cells with Layout in table cell off are placed from the page, wrapped objects left of their cell move in, automatic text takes a shape style's colour, and ODF header and footer spacing and balanced columns are kept (follows WordCraft) |
 | 2026-12-27 | minor | Inline tables split around wrapped drawings and go on beside or below them, footnotes stay put below an empty section mark, and joined paragraphs' side borders start below the shared line (758 of WordCraft's layout tests pass with Sarabun, 98 do not) |
 | 2026-12-27 | minor | Page fields by page, PAGEREF in headers and footers, SECTIONPAGES on shared pages, first cell paragraphs in tall rows, and inline tables beside wrapped drawings follow WordCraft (737 of its layout tests pass with Sarabun, 119 do not) |

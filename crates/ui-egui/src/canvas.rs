@@ -3351,9 +3351,16 @@ fn field_showing_code(app: &WordApp, pos: &doc4me_doc::Pos) -> Option<doc4me_doc
 }
 
 /// Render options for page rasters shown on screen: on macOS, text is darkened the way the system
-/// draws it, so a page looks as it does in other Mac apps (exports never are).
+/// draws it, so a page looks as it does in other Mac apps; on Linux and the BSDs it is hinted
+/// lightly, as other apps there do. Baselines sit on whole device pixels everywhere. Exports never
+/// change.
 pub(crate) fn screen_render_options() -> doc4me_render::RenderOptions {
-    doc4me_render::RenderOptions { text_darkening: cfg!(target_os = "macos"), ..Default::default() }
+    doc4me_render::RenderOptions {
+        text_darkening: cfg!(target_os = "macos"),
+        baseline_snap: true,
+        hinting: cfg!(all(unix, not(target_os = "macos"))),
+        ..Default::default()
+    }
 }
 
 /// The hyperlink under the pointer at (x, y) on `page`, where `pos` is the caret position the
