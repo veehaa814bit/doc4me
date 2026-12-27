@@ -124,6 +124,8 @@ pub(crate) fn insert(app: &mut WordApp, picture: ClipboardPicture) -> Option<Res
         }
         ClipboardPicture::Encoded(bytes) => app.execute("insert.picture", json!({"data": doc4me_engine::cmd::insert::base64_encode(&bytes)})),
     };
+    // Selected once, after the last picture: a selected picture is replaced by the next one.
+    app.select_inserted_picture(&r);
     Some(r)
 }
 

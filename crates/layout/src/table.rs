@@ -263,6 +263,14 @@ fn default_margins(t: &Table, style: Option<&TableStyleProps>) -> [f32; 4] {
     t.props.cell_margins.or(style.and_then(|s| s.parts.cell_margins)).unwrap_or(DEFAULT_MARGINS)
 }
 
+/// The margins (top, left, bottom, right; points) of cell `cell` of row `row`: its own, else the
+/// table's defaults. Every cell in a row is laid out with the row's largest top and bottom ones.
+pub fn cell_margins(doc: &doc4me_doc::Document, t: &Table, row: usize, cell: usize) -> [f32; 4] {
+    let style = t.props.style.as_deref().and_then(|id| doc.styles.table_style(id));
+    let defaults = default_margins(t, style.as_ref());
+    t.rows.get(row).and_then(|r| r.cells.get(cell)).and_then(|c| c.props.margins).unwrap_or(defaults)
+}
+
 /// The most paragraphs [`measure_table_columns`] lays out: a huge table is measured by its first
 /// rows only, so AutoFit stays quick.
 const MEASURE_BUDGET: usize = 4000;
@@ -271,10 +279,18 @@ pub(crate) const MEASURE_WIDE: f32 = 15_840.0;
 /// What an empty cell's text needs (about a paragraph mark), points.
 const EMPTY_TEXT: f32 = 12.0;
 
+/// An empty paragraph with no list number: it needs no room of its own, whatever its indents.
+fn empty_unnumbered(p: &Paragraph, doc: &doc4me_doc::Document) -> bool {
+    p.text.is_empty() && p.props.numbering.or_else(|| doc.styles.resolve_para(&p.props).numbering).is_none_or(|n| n.num == 0)
+}
+
 /// What one paragraph needs: the longest run of text without a break opportunity (`min`) and
 /// its longest line when nothing wraps (`max`), indents included.
 fn measure_para(p: &doc4me_doc::Paragraph, env: &crate::para::ParaEnv) -> (f32, f32) {
     use crate::para::ClKind;
+    if empty_unnumbered(p, env.doc) {
+        return (0.0, 0.0);
+    }
     let pl = crate::para::layout_para(p, env);
     let rp = &pl.rp;
     let indents = rp.indent_left.max(0.0) + rp.indent_right.max(0.0) + rp.indent_first.max(0.0);
@@ -547,6 +563,62 @@ fn region_borders(p: &TableStyleParts, (ri, nrows): (usize, usize), (first_g, la
     out
 }
 
+/// The borders cell `ci` of row `ri` draws: its own, else its style regions', else the table's
+/// (the outer ones at the table's edge, the inside ones between cells).
+fn effective_borders(t: &Table, parts: Option<&TableStyleParts>, tb: Borders, (ri, ci): (usize, usize), region: Region) -> Borders {
+    let Some(row) = t.rows.get(ri) else { return Borders::default() };
+    let nrows = t.rows.len();
+    let edge = |own: Option<Border>, outer: bool, outer_b: Option<Border>, inner_b: Option<Border>| own.or(if outer { outer_b } else { inner_b });
+    let cb = row.cells.get(ci).and_then(|c| c.props.borders).unwrap_or_default();
+    // The row's own first and last cells, also when it skips the grid columns beyond them.
+    let (first_g, last_g) = (ci == 0, ci + 1 == row.cells.len());
+    let rb = parts.map(|p| region_borders(p, (ri, nrows), (first_g, last_g), region)).unwrap_or_default();
+    let mut borders = Borders {
+        top: edge(cb.top.or(rb.top), ri == 0, tb.top, tb.between),
+        bottom: edge(cb.bottom.or(rb.bottom), ri + 1 == nrows, tb.bottom, tb.between),
+        left: edge(cb.left.or(if first_g { rb.left } else { rb.inside_v }), first_g, tb.left, tb.inside_v),
+        right: edge(cb.right.or(if last_g { rb.right } else { rb.inside_v }), last_g, tb.right, tb.inside_v),
+        between: None,
+        inside_v: None,
+    };
+    let is_total = t.props.look.total_row && ri + 1 == nrows && nrows > 1;
+    if is_total
+        && parts.is_none_or(|p| p.total_borders.is_none_or(|b| b.top.is_none()))
+        && let Some(b) = parts.and_then(|p| p.total_border_top)
+    {
+        borders.top = Some(b);
+    }
+    borders
+}
+
+/// The bottom border a cell has of its own or from its style's regions, not from the table.
+fn own_or_region_bottom(t: &Table, parts: Option<&TableStyleParts>, (ri, ci): (usize, usize), region: Region) -> Option<Border> {
+    let row = t.rows.get(ri)?;
+    let own = row.cells.get(ci).and_then(|c| c.props.borders).and_then(|b| b.bottom);
+    own.or_else(|| parts.and_then(|p| region_borders(p, (ri, t.rows.len()), (ci == 0, ci + 1 == row.cells.len()), region).bottom))
+}
+
+/// The borders a table's cells draw, its style's lines included: what the Borders button looks at
+/// to tell whether a line is there. Left and right are the logical start and end.
+pub struct CellBorders<'a> {
+    table: &'a Table,
+    style: Option<TableStyleProps>,
+    ncols: usize,
+}
+
+impl<'a> CellBorders<'a> {
+    pub fn new(doc: &doc4me_doc::Document, table: &'a Table) -> Self {
+        CellBorders { table, style: table.props.style.as_deref().and_then(|id| doc.styles.table_style(id)), ncols: table.cols() }
+    }
+
+    pub fn of(&self, row: usize, cell: usize) -> Borders {
+        let (t, style) = (self.table, self.style.as_ref());
+        let span = t.rows.get(row).and_then(|r| r.cells.get(cell)).map_or(1, doc4me_doc::Cell::span);
+        let region = region_of(t, style, row, t.grid_col(row, cell), span, self.ncols);
+        effective_borders(t, style.map(|s| &s.parts), table_borders(t, style), (row, cell), region)
+    }
+}
+
 /// Whether `p.text[r]` is only zero-width markers (bookmarks, comment anchors, field and content
 /// control boundaries), which show nothing.
 pub(crate) fn markers_only(p: &Paragraph, r: std::ops::Range<usize>) -> bool {
@@ -662,8 +734,21 @@ fn layout_cell_in(
     }
     // As `layout_box` lays out a cell's blocks (no text frames out of the flow in a cell).
     let edges = ctx.cell_edges;
+    let counted = (ctx.counters.clone(), ctx.eq_count);
     let mut rest = crate::layout_blocks(ctx, story, &cell.blocks, cpath, 0..n - 1, cw, text, depth, None, false);
     ctx.cell_edges = edges;
+    // A mark whose own space before already takes it below the floating table before it isn't
+    // pushed there by the table: it keeps its line.
+    if !hide_mark
+        && matches!(cell.blocks.get(n - 2).map(|b| b.as_ref()), Some(doc4me_doc::Block::Table(t)) if t.props.float.is_some())
+        && let Some(p) = cell.blocks.last().and_then(|b| b.as_para())
+        && let before = ctx.resolved_spaced(p).space_before
+        && before > 0.0
+        && rest.height + before >= rest.floats_bottom
+    {
+        (ctx.counters, ctx.eq_count) = counted;
+        return layout_box(ctx, story, &cell.blocks, cpath, cw, text, depth, None);
+    }
     let mark = crate::layout_blocks(ctx, story, &cell.blocks, cpath, n - 1..n, cw, text, depth, None, false);
     let top = rest.height;
     rest.items.extend(mark.items.into_iter().map(|mut it| {
@@ -936,28 +1021,7 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
             let mut cpath = path.to_vec();
             cpath.push(ri as u32);
             cpath.push(ci as u32);
-            // Effective borders: cell > table (outer vs inside).
-            let tb = tborders;
-            let edge =
-                |own: Option<Border>, outer: bool, outer_b: Option<Border>, inner_b: Option<Border>| own.or(if outer { outer_b } else { inner_b });
-            let cb = cell.props.borders.unwrap_or_default();
-            // The row's own first and last cells, also when it skips the grid columns beyond them.
-            let (first_g, last_g) = (ci == 0, ci + 1 == row.cells.len());
-            let rb = parts.map(|p| region_borders(p, (ri, nrows), (first_g, last_g), region)).unwrap_or_default();
-            let mut borders = Borders {
-                top: edge(cb.top.or(rb.top), ri == 0, tb.top, tb.between),
-                bottom: edge(cb.bottom.or(rb.bottom), ri + 1 == nrows, tb.bottom, tb.between),
-                left: edge(cb.left.or(if first_g { rb.left } else { rb.inside_v }), first_g, tb.left, tb.inside_v),
-                right: edge(cb.right.or(if last_g { rb.right } else { rb.inside_v }), last_g, tb.right, tb.inside_v),
-                between: None,
-                inside_v: None,
-            };
-            if is_total
-                && parts.is_none_or(|p| p.total_borders.is_none_or(|b| b.top.is_none()))
-                && let Some(b) = parts.and_then(|p| p.total_border_top)
-            {
-                borders.top = Some(b);
-            }
+            let mut borders = effective_borders(t, parts, tborders, (ri, ci), region);
             // The logical start (left) and end (right) borders, drawn mirrored in an RTL table.
             if rtl {
                 std::mem::swap(&mut borders.left, &mut borders.right);
@@ -974,12 +1038,12 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
             // header cells (8 pt text, no margins, 1 pt bottom border) start the next row
             // 20.16 pt down in Word's PDF, 1 pt more than the text, while Table S10's (1.5 pt
             // margins) start it no further down for theirs.
-            let below_holds = tb.between.is_some_and(|b| b.is_visible())
+            let below_holds = tborders.between.is_some_and(|b| b.is_visible())
                 // (A top border set to none (`w:val="nil"`) holds nothing: zenodo-138's step tables,
                 // whose cells set "nil" on top and a 0.5 pt border below, step their 19 pt rows
                 // 19.5 pt in Word's PDF.)
                 || t.rows.get(ri + 1).is_some_and(|r| r.cells.iter().any(|c| c.props.borders.is_some_and(|b| b.top.is_some_and(|e| e.is_visible()))));
-            let own_bottom = if below_holds { None } else { cb.bottom.or(rb.bottom) };
+            let own_bottom = if below_holds { None } else { own_or_region_bottom(t, parts, (ri, ci), region) };
             let band_b = if ri + 1 == nrows || spacing > 0.0 { band(borders.bottom) } else { (band(own_bottom) - margins[2]).max(0.0) };
             let band_t = band(borders.top);
             let insets = margins[0] + margins[2] + band_t + band_b;
@@ -1483,11 +1547,15 @@ fn row_margin(ctx: &Ctx, t: &Table, ri: usize, side: usize) -> f32 {
 /// files sets `w:widowControl` (Doc4Me's default): zenodo-072 splits a 7-line cell paragraph 5/2,
 /// zenodo-123 moves a row on whole rather than keep one line of a 3-line paragraph.
 fn line_split(para: &ParaLayout, l0: usize, l1: usize, y: f32, cut: f32) -> usize {
-    line_split_why(para, l0, l1, y, cut).0
+    line_split_why(para, l0, l1, y, cut, false).0
 }
 
-/// [`line_split`], and whether widow control moved the paragraph's first line on.
-fn line_split_why(para: &ParaLayout, l0: usize, l1: usize, y: f32, cut: f32) -> (usize, bool) {
+/// [`line_split`], and whether widow control moved the paragraph's first line on. `first`: the
+/// paragraph starts its cell's part of a page the row starts too, so moving it on whole would gain
+/// nothing (nothing would be kept, and the row would run off the page's end). It splits where its
+/// lines fall, as WordCraft measured in Word: a lone first line stays, and three lines with room
+/// for two split two and one; only four lines or more take one along with the last.
+fn line_split_why(para: &ParaLayout, l0: usize, l1: usize, y: f32, cut: f32, first: bool) -> (usize, bool) {
     let base = para.lines.get(l0).map(|l| l.top).unwrap_or(0.0);
     let mut split = l1;
     for k in l0..l1 {
@@ -1499,10 +1567,10 @@ fn line_split_why(para: &ParaLayout, l0: usize, l1: usize, y: f32, cut: f32) -> 
     }
     if split < l1 && para.rp.widow_control {
         let n = para.lines.len();
-        if split + 1 == l1 && l1 == n && split >= 2 && split > l0 {
+        if split + 1 == l1 && l1 == n && split >= 2 && split > l0 && !(first && (split - 1 <= l0 || split == 2)) {
             split -= 1;
         }
-        if split == 1 && l0 == 0 && n >= 2 {
+        if split == 1 && l0 == 0 && n >= 2 && !first {
             return (0, true);
         }
     }
@@ -1536,7 +1604,7 @@ fn keep_with_next_cut(row: &RowLayout, cut: f32) -> f32 {
                 *l = last.saturating_add(1);
             }
             let Some((_, np, n0, n1, ny)) = lines.iter().find(|(p, ..)| p.0 == next_path) else { continue };
-            if *n1 > *n0 && line_split_why(np, *n0, *n1, *ny, c).0 == *n0 {
+            if *n1 > *n0 && line_split_why(np, *n0, *n1, *ny, c, false).0 == *n0 {
                 // The kept paragraph's first line stands at `y` (its line 0 starts the item); at
                 // the row's top that keeps nothing and the row moves on whole.
                 lowered = lowered.min(*y);
@@ -1562,7 +1630,7 @@ fn starts_a_cell_on_the_next_page(row: &RowLayout, cut: f32) -> bool {
             continue;
         }
         let cell = path.0.get(..path.0.len().saturating_sub(1)).unwrap_or_default();
-        let kept = line_split_why(para, *l0, *l1, *y, cut).0 > *l0;
+        let kept = line_split_why(para, *l0, *l1, *y, cut, false).0 > *l0;
         *cells.entry(cell).or_insert(false) |= kept;
     }
     cells.values().any(|k| !k) && cells.values().any(|k| *k)
@@ -1705,6 +1773,21 @@ fn split_row_with(row: &RowLayout, cut: f32, keep: bool, limit: f32) -> Option<(
         return None;
     }
     let cut = if keep { keep_with_next_cut(row, cut) } else { cut };
+    // The top of each cell's text (a nested table's with it; pictures floating above it don't
+    // count) in a row that starts its page: the paragraph there starts the cell's part of the page.
+    let cell_len = row.items.iter().filter_map(|it| if let Placed::Cell { table, .. } = it { Some(table.0.len()) } else { None }).min();
+    let cell_len = cell_len.unwrap_or(0).saturating_add(2);
+    let mut cell_tops: std::collections::HashMap<&[u32], f32> = std::collections::HashMap::new();
+    for it in row.items.iter().filter(|_| !keep && limit == f32::MAX) {
+        if let Placed::Lines { path, y, .. } = it
+            && let Some(cell) = path.0.get(..cell_len)
+        {
+            let top = it.turned_bounds().map_or(*y, |r| r.y);
+            cell_tops.entry(cell).and_modify(|t| *t = t.min(top)).or_insert(top);
+        }
+    }
+    let starts_cell =
+        |path: &doc4me_doc::Path, y: f32| path.0.get(..cell_len).and_then(|cell| cell_tops.get(cell)).is_some_and(|top| y <= top + 0.01);
     // Where each paragraph splits, and how far up the continuation moves.
     let mut first_moved = f32::MAX;
     let mut cell_moved: std::collections::HashMap<Vec<u32>, f32> = std::collections::HashMap::new();
@@ -1724,7 +1807,7 @@ fn split_row_with(row: &RowLayout, cut: f32, keep: bool, limit: f32) -> Option<(
         match it {
             Placed::Lines { para, l0, l1, y, path, .. } => {
                 let base = para.lines.get(*l0).map(|l| l.top).unwrap_or(0.0);
-                let (k, orphan) = line_split_why(para, *l0, *l1, *y, cut);
+                let (k, orphan) = line_split_why(para, *l0, *l1, *y, cut, starts_cell(path, *y));
                 if k > *l0 {
                     kept_any = true;
                 }
@@ -1812,7 +1895,7 @@ fn split_row_with(row: &RowLayout, cut: f32, keep: bool, limit: f32) -> Option<(
         match it {
             Placed::Lines { story, path, para, l0, l1, x, y, turn } => {
                 let base = para.lines.get(*l0).map(|l| l.top).unwrap_or(0.0);
-                let split = line_split(para, *l0, *l1, *y, cut);
+                let split = line_split_why(para, *l0, *l1, *y, cut, starts_cell(path, *y)).0;
                 if split > *l0 {
                     a.push(Placed::Lines { story: *story, path: path.clone(), para: para.clone(), l0: *l0, l1: split, x: *x, y: *y, turn: *turn });
                 }
@@ -2056,6 +2139,7 @@ fn blocks_content(ctx: &mut Ctx, blocks: &Blocks, text: Option<&CellText>, depth
     let (mut lo, mut hi) = (0.0f32, 0.0f32);
     for b in blocks.iter() {
         let (l, h) = match &**b {
+            Block::Para(p) if empty_unnumbered(p, ctx.doc) => (0.0, 0.0),
             Block::Para(p) => {
                 let label = list_level(ctx, p).map(|l| (String::new(), l));
                 para_content(&ctx.para_labelled(p, UNBOUNDED, text, &[], label))

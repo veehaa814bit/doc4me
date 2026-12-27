@@ -12,8 +12,12 @@ use crate::{CmdError, CmdResult, CommandSpec, Selection, Session, p};
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        CommandSpec::new("insert.pageBreak", "Page Break", "Insert › Pages", super::text::page_break),
+        CommandSpec::new("insert.pageBreak", "Page Break", "Insert › Pages", |s, v| {
+            super::canvas::check_member_replacement(s)?;
+            super::text::page_break(s, v)
+        }),
         CommandSpec::new("insert.blankPage", "Blank Page", "Insert › Pages", |s, _| {
+            super::canvas::check_member_replacement(s)?;
             // Two breaks: the second one fills the page the first one starts.
             super::text::page_break(s, &Value::Null)?;
             super::text::page_break(s, &Value::Null)?;
@@ -227,6 +231,24 @@ fn table_width_at_caret(s: &mut Session) -> f32 {
     // The column with the rightmost left edge at or before x. `column_boxes` is in reading order,
     // which in a right-to-left section runs leftwards, so pick by edge, not by position in it.
     boxes.iter().filter(|(cx, _)| x >= cx - 0.5).max_by(|a, b| a.0.total_cmp(&b.0)).map_or(first, |(_, w)| *w)
+}
+
+/// The width a picture, chart or diagram inserted at the caret has to fit: its paragraph's lines
+/// (in a table cell, a text box or a column, between the indents), at most the column.
+pub(super) fn room_at_caret(s: &mut Session) -> f32 {
+    let pos = s.sel.ordered().0;
+    let column = table_width_at_caret(s);
+    let l = s.page_layout();
+    let lines = l
+        .caret(&pos)
+        .and_then(|c| l.pages.get(c.page))
+        .map(|page| {
+            let lines = doc4me_layout::hit::page_lines(page, pos.story);
+            lines.iter().filter(|h| *h.path == pos.path).map(|h| h.right - h.left).filter(|w| w.is_finite()).fold(0.0f32, f32::max)
+        })
+        .unwrap_or(0.0);
+    let room = if lines >= 1.0 { lines.min(column) } else { column };
+    if room.is_finite() && room >= 1.0 { room } else { 468.0 }
 }
 
 fn table(s: &mut Session, v: &Value) -> CmdResult {
@@ -519,6 +541,8 @@ fn video(s: &mut Session, v: &Value) -> CmdResult {
 
 /// Insert an encoded image at the selection as an inline picture, `width` points wide (default:
 /// its natural size at 96 ppi), never wider than the text column.
+/// The caret ends after it, so what a script types or inserts next doesn't replace it; the app
+/// selects one the person inserts.
 fn place_picture(s: &mut Session, bytes: Vec<u8>, width: Option<f32>, alt: &str) -> CmdResult {
     place(s, bytes, width, alt, None)
 }
@@ -534,18 +558,10 @@ fn place(s: &mut Session, bytes: Vec<u8>, width: Option<f32>, alt: &str, video: 
         (None, Some((pw, ph))) => (pw as f32 * 0.75, ph as f32 * 0.75),
         (None, None) => return Err(CmdError::Failed("not a supported image (PNG, JPEG, GIF, WebP, BMP, WMF, EMF)".into())),
     };
-    let ext = match bytes.get(..4) {
-        _ if metafile.is_some() => metafile.map_or("wmf", |(_, _, ext)| ext),
-        Some([0x89, b'P', b'N', b'G']) => "png",
-        Some([0xFF, 0xD8, ..]) => "jpeg",
-        Some([b'G', b'I', b'F', _]) => "gif",
-        Some([b'R', b'I', b'F', b'F']) => "webp",
-        Some([b'B', b'M', ..]) => "bmp",
-        _ => "png",
-    };
+    let ext = metafile.map_or_else(|| image_ext(&bytes), |(_, _, ext)| ext);
+    // Fitted to the room where it goes: the table cell, the text box, the column.
+    let max_w = room_at_caret(s);
     let key = s.doc.add_media(bytes, ext);
-    // Fitted to the text width.
-    let max_w = s.doc.sections().first().map(|(_, sp)| sp.text_width()).unwrap_or(468.0);
     if let Some(want) = width {
         // At most 22 inches: a huge width made the height of a tall picture infinite.
         let k = want.clamp(4.0, 1584.0) / w.max(1.0);
@@ -564,7 +580,7 @@ fn place(s: &mut Session, bytes: Vec<u8>, width: Option<f32>, alt: &str, video: 
     let props = s.typing_props();
     let at = delete_selection(s)?;
     let end = s.doc.insert_object(&at, obj, &props)?;
-    s.sel = Selection { anchor: at, focus: end };
+    s.sel = Selection::caret(end);
     Ok(json!({"media": key, "width": w, "height": h}))
 }
 

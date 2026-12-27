@@ -387,7 +387,7 @@ impl Reader<'_> {
         // line. `o:hralign` places a shorter one (Word, measured: 50 % centred, left, right).
         // Only a rule in the text: a positioned one stays a plain shape, which
         // keeps its placement when saved.
-        if attr("o:hr").is_some_and(|v| matches!(v.trim(), "t" | "true" | "1")) && float.wrap == Wrap::Inline {
+        if attr("o:hr").is_some_and(|v| matches!(v.trim(), "t" | "true" | "1")) && float.wrap == Wrap::Inline && !float.hidden {
             let tenths = attr("o:hrpct").and_then(|v| v.trim().parse::<f32>().ok()).filter(|p| p.is_finite() && *p > 0.0);
             let pct = tenths.map_or(if w > 0.0 { 0.0 } else { 100.0 }, |t| (t / 10.0).min(100.0));
             let align = match attr("o:hralign").map(|a| a.trim().to_ascii_lowercase()).as_deref() {
@@ -588,9 +588,10 @@ fn css_string(v: &str) -> String {
 /// `z-index`. Anything else stays inline.
 fn vml_float(shape: &El, style: &str) -> Float {
     let get = |k: &str| vml_style(style, k);
+    let hidden = get("visibility").is_some_and(|v| v.eq_ignore_ascii_case("hidden"));
     if !get("position").is_some_and(|p| p.eq_ignore_ascii_case("absolute")) {
         // Inline: only the turn (an OLE object turned in Doc4Me is saved so).
-        let mut f = Float::default();
+        let mut f = Float { hidden, ..Float::default() };
         f.set_spin(vml_spin(style));
         return f;
     }
@@ -643,6 +644,7 @@ fn vml_float(shape: &El, style: &str) -> Float {
         dist: dist("mso-wrap-distance-left").max(dist("mso-wrap-distance-right")),
         dist_top: dist("mso-wrap-distance-top"),
         dist_bottom: dist("mso-wrap-distance-bottom"),
+        hidden,
         ..Float::default()
     };
     f.set_spin(vml_spin(style));

@@ -152,6 +152,14 @@ fn has_movable(s: &Session) -> Option<&'static str> {
 fn has_group(s: &Session) -> Option<&'static str> {
     match selected(s) {
         Some((_, o)) if o.is_canvas() => Some("a drawing canvas can't be ungrouped"),
+        // Ink read from a group is saved as a member of one: on its own it would be lost.
+        Some((_, InlineObject::Group { children, .. }))
+            if children
+                .iter()
+                .any(|c| matches!(&c.obj, InlineObject::Graphic { graphic, .. } if graphic.kind == doc4me_doc::graphic::GraphicKind::Ink)) =>
+        {
+            Some("a group holding ink can't be ungrouped")
+        }
         Some((_, InlineObject::Group { .. })) => None,
         _ => Some("select a group first"),
     }
@@ -296,29 +304,21 @@ fn object_specs() -> Vec<CommandSpec> {
             let b = p::f32(v, "brightness").unwrap_or(0.0).clamp(-100.0, 100.0);
             let c = p::f32(v, "contrast").unwrap_or(0.0).clamp(-100.0, 100.0);
             let sharpen = p::f32(v, "sharpen").unwrap_or(0.0).clamp(-100.0, 100.0);
-            adjust(s, move |img| {
-                let mut img = img;
-                if b != 0.0 {
-                    img = image::DynamicImage::ImageRgba8(image::imageops::colorops::brighten(&img, (b * 2.55) as i32));
-                }
-                if c != 0.0 {
-                    img = image::DynamicImage::ImageRgba8(image::imageops::colorops::contrast(&img, c));
-                }
-                if sharpen > 0.0 {
-                    img = img.unsharpen(1.0 + sharpen / 50.0, 2);
-                } else if sharpen < 0.0 && (-sharpen / 25.0).is_normal() {
-                    // `blur` asserts on a subnormal width.
-                    img = img.blur(-sharpen / 25.0);
-                }
-                img
-            })
+            // Replaces the last corrections and those read from the file; all 0 takes them off.
+            relook(s, move |l| l.light = [b, c, sharpen].iter().any(|x| *x != 0.0).then_some([b, c, sharpen]))?;
+            edit_pic_fx(s, |fx| (fx.bright, fx.contrast) = (0, 0))
         })
         .params(r#"{"brightness"?: -100..100, "contrast"?: -100..100, "sharpen"?: -100..100}"#)
         .when(has_picture),
         CommandSpec::new("picture.color", "Color", "Picture Format › Adjust", |s, v| {
             let mode = p::str(v, "mode").unwrap_or("grayscale").to_string();
             let sat = p::f32(v, "saturation").unwrap_or(100.0);
-            adjust(s, move |img| recolor(img, &mode, sat))
+            let washout = mode == "washout";
+            let known = ["grayscale", "sepia", "washout", "blackAndWhite", "tint"].contains(&mode.as_str());
+            // One colour change at a time, from the picture's own colours: saturation 100 is those.
+            relook(s, move |l| l.color = (known || sat != 100.0).then_some((mode, sat)))?;
+            // (Washout is brightness and contrast in Word.)
+            edit_pic_fx(s, |fx| if washout { (fx.bright, fx.contrast) = (0, 0) })
         })
         .params(r#"{"mode": "grayscale|sepia|washout|blackAndWhite|saturation|tint", "saturation"?: 0..400}"#)
         .when(has_picture),
@@ -348,13 +348,9 @@ fn object_specs() -> Vec<CommandSpec> {
         .when(has_picture),
         CommandSpec::new("picture.transparency", "Transparency", "Picture Format › Adjust", |s, v| {
             let t = p::f32(v, "percent").unwrap_or(50.0).clamp(0.0, 100.0);
-            adjust(s, move |img| {
-                let mut rgba = img.to_rgba8();
-                for px in rgba.pixels_mut() {
-                    px.0[3] = (px.0[3] as f32 * (1.0 - t / 100.0)) as u8;
-                }
-                image::DynamicImage::ImageRgba8(rgba)
-            })
+            // Counted from the picture as it was, not on top of the last one: 0 is opaque again.
+            relook(s, move |l| l.transparency = (t > 0.0).then_some(t))?;
+            edit_pic_fx(s, |fx| fx.transparency = 0)
         })
         .params(r#"{"percent": 0..100}"#)
         .when(has_picture),
@@ -395,11 +391,19 @@ fn object_specs() -> Vec<CommandSpec> {
             } else {
                 return Err(CmdError::Params("`path` or `data` required".into()));
             };
-            doc4me_render::image_size(&bytes).ok_or_else(|| CmdError::Failed("not a supported image".into()))?;
-            let key = s.doc.add_media(bytes, "png");
+            let (px_w, px_h) = doc4me_render::image_size(&bytes).ok_or_else(|| CmdError::Failed("not a supported image".into()))?;
+            let ext = super::insert::image_ext(&bytes);
+            let key = s.doc.add_media(bytes, ext);
             with_obj(s, |o| {
-                if let InlineObject::Image { media, .. } = o {
+                if let InlineObject::Image { media, w, h, crop, .. } = o {
                     *media = key.clone();
+                    // The new picture keeps the old one's width and takes its own height, so it
+                    // isn't stretched into the old frame; the crop was the old picture's.
+                    let own = *w * px_h as f32 / px_w as f32;
+                    if own.is_finite() && own > 0.0 {
+                        *h = own;
+                    }
+                    *crop = [0.0; 4];
                 }
             })
         })
@@ -1066,15 +1070,32 @@ fn copy_to(s: &mut Session, v: &Value) -> CmdResult {
 /// text it lands on flows around it, and it moves with that text. On a page where no paragraph
 /// starts, it anchors to the nearest line and is positioned on the page. Returns the object's
 /// position afterwards.
+///
+/// Taking its character out of the text, or putting it in, can move the lines around it: when it
+/// ends up drawn on another page than the one it was dropped on, it is placed again.
 fn move_object(s: &mut Session, pos: Pos, page: Option<u64>, x: f32, y: f32, (w, h): (f32, f32)) -> Result<Pos, CmdError> {
+    let cur = s.layout().object(&pos, s.page_hint).ok_or_else(|| CmdError::Failed("the object isn't laid out".into()))?.page;
+    let target = page.map_or(cur, |n| usize::try_from(n).unwrap_or(usize::MAX));
+    let tries = if target == cur { 1 } else { 3 };
+    let mut at = pos;
+    for _ in 0..tries {
+        at = move_object_once(s, &at, target, x, y, (w, h))?;
+        s.touch();
+        if s.layout().object(&at, target).is_some_and(|hit| hit.page == target) {
+            break;
+        }
+    }
+    Ok(at)
+}
+
+/// [`move_object`]'s one placement on `page`.
+fn move_object_once(s: &mut Session, pos: &Pos, page: usize, x: f32, y: f32, (w, h): (f32, f32)) -> Result<Pos, CmdError> {
     use doc4me_doc::para::Anchor;
     if pos.path.depth() > 0 || !movable_story(s, pos.story) {
         return Err(CmdError::Disabled("only objects in the body text, headers and footers can be moved".into()));
     }
     let story = pos.story;
     let layout = s.layout();
-    let cur = layout.object(&pos, s.page_hint).ok_or_else(|| CmdError::Failed("the object isn't laid out".into()))?;
-    let page = page.map_or(cur.page, |n| usize::try_from(n).unwrap_or(usize::MAX));
     let pg = layout.pages.get(page).ok_or_else(|| CmdError::Params(format!("no page {page}")))?;
     // Keep a corner of it on the page.
     let x = x.max(12.0 - w).min(pg.w - 12.0);
@@ -1084,13 +1105,14 @@ fn move_object(s: &mut Session, pos: Pos, page: Option<u64>, x: f32, y: f32, (w,
         Some(path) => (Pos { story, path, off: 0 }, false),
         None => (nearest_line(&layout, page, y, story).ok_or_else(|| CmdError::Params("no text on that page to anchor to".into()))?, true),
     };
-    // Move its character to the anchor (unless it's already in that paragraph).
-    let at = if anchor.story == pos.story && anchor.path == pos.path && !on_page {
-        pos
+    // Move its character to the anchor, unless it's already in that paragraph and drawn on this
+    // page (one anchored at a later line of it is drawn on that line's page).
+    let at = if anchor.story == pos.story && anchor.path == pos.path && !on_page && layout.object(pos, page).is_some_and(|o| o.page == page) {
+        pos.clone()
     } else {
-        let obj = s.doc.para_at(&pos).and_then(|p| p.object_at(pos.off)).cloned().ok_or_else(|| CmdError::Failed("object vanished".into()))?;
+        let obj = s.doc.para_at(pos).and_then(|p| p.object_at(pos.off)).cloned().ok_or_else(|| CmdError::Failed("object vanished".into()))?;
         let len = doc4me_doc::para::OBJ.len_utf8();
-        s.doc.delete_range(&pos, &Pos { off: pos.off + len, ..pos.clone() })?;
+        s.doc.delete_range(pos, &Pos { off: pos.off + len, ..pos.clone() })?;
         let mut at = anchor;
         if at.story == pos.story && at.path == pos.path && at.off > pos.off {
             at.off = at.off.saturating_sub(len);
@@ -1814,8 +1836,8 @@ fn adjust_from(s: &mut Session, media: &str, f: impl Fn(image::DynamicImage) -> 
     })
 }
 
-/// What Artistic Effects, Picture Styles and Picture Border drew on a picture's bitmap: the
-/// bitmap they started from and the effect, style and border on it, so the next one draws again
+/// What Color, Corrections, Transparency, Artistic Effects, Picture Styles and Picture Border drew
+/// on a picture's bitmap: the bitmap they started from and each one's settings, so the next one draws again
 /// from that bitmap instead of over the last result. Picking a second style replaces the first,
 /// as in Word, instead of framing the frame. Kept in [`Session::picture_looks`] under the
 /// media key of the drawn bitmap.
@@ -1823,6 +1845,12 @@ fn adjust_from(s: &mut Session, media: &str, f: impl Fn(image::DynamicImage) -> 
 pub struct PictureLook {
     /// The media key of the bitmap before any of them.
     pub base: String,
+    /// Color's mode and saturation.
+    pub color: Option<(String, f32)>,
+    /// Brightness, contrast and sharpness.
+    pub light: Option<[f32; 3]>,
+    /// Percent.
+    pub transparency: Option<f32>,
     pub effect: Option<String>,
     pub style: Option<String>,
     pub border: Option<(Rgb, u32)>,
@@ -1831,8 +1859,54 @@ pub struct PictureLook {
     pub drawn: std::sync::Arc<Vec<u8>>,
 }
 
-/// Change the selected picture's effect, style or border and draw it again from the bitmap
-/// under them (effect, then style, then border).
+impl PictureLook {
+    fn is_plain(&self) -> bool {
+        self.color.is_none()
+            && self.light.is_none()
+            && self.transparency.is_none()
+            && self.effect.is_none()
+            && self.style.is_none()
+            && self.border.is_none()
+    }
+}
+
+/// `img` with brightness, contrast and sharpness changed (each -100 to 100).
+fn corrected(mut img: image::DynamicImage, [b, c, sharpen]: [f32; 3]) -> image::DynamicImage {
+    if b != 0.0 {
+        img = image::DynamicImage::ImageRgba8(image::imageops::colorops::brighten(&img, (b * 2.55) as i32));
+    }
+    if c != 0.0 {
+        img = image::DynamicImage::ImageRgba8(image::imageops::colorops::contrast(&img, c));
+    }
+    if sharpen > 0.0 {
+        img = img.unsharpen(1.0 + sharpen / 50.0, 2);
+    } else if sharpen < 0.0 && (-sharpen / 25.0).is_normal() {
+        // `blur` asserts on a subnormal width.
+        img = img.blur(-sharpen / 25.0);
+    }
+    img
+}
+
+/// `img` faded by `percent`.
+fn faded(img: image::DynamicImage, percent: f32) -> image::DynamicImage {
+    let mut rgba = img.to_rgba8();
+    for px in rgba.pixels_mut() {
+        px.0[3] = (px.0[3] as f32 * (1.0 - percent / 100.0)) as u8;
+    }
+    image::DynamicImage::ImageRgba8(rgba)
+}
+
+/// Change the corrections the file gives the selected picture, once a command replaces them.
+fn edit_pic_fx(s: &mut Session, change: impl Fn(&mut doc4me_doc::picfx::PicFx)) -> CmdResult {
+    with_obj(s, |o| {
+        if let InlineObject::Image { float, .. } = o {
+            change(&mut float.pic_fx);
+        }
+    })
+}
+
+/// Change one of the selected picture's [`PictureLook`] settings and draw it again from the bitmap
+/// under them (colour, corrections, transparency, effect, style, then border).
 fn relook(s: &mut Session, change: impl FnOnce(&mut PictureLook)) -> CmdResult {
     let (_, o) = selected(s).ok_or_else(|| CmdError::Disabled("no picture".into()))?;
     let InlineObject::Image { media, .. } = o else { return Err(CmdError::Disabled("not a picture".into())) };
@@ -1844,7 +1918,7 @@ fn relook(s: &mut Session, change: impl FnOnce(&mut PictureLook)) -> CmdResult {
         .cloned()
         .unwrap_or_else(|| PictureLook { base: media.clone(), ..Default::default() });
     change(&mut look);
-    if look.effect.is_none() && look.style.is_none() && look.border.is_none() {
+    if look.is_plain() {
         // Nothing left on it: the bitmap as it was.
         let base = look.base.clone();
         return with_obj(s, |o| {
@@ -1855,10 +1929,19 @@ fn relook(s: &mut Session, change: impl FnOnce(&mut PictureLook)) -> CmdResult {
     }
     let l = look.clone();
     let out = adjust_from(s, &look.base, move |img| {
-        let mut img = match &l.effect {
-            Some(e) => artistic_effect(img, e),
+        let mut img = match &l.color {
+            Some((mode, sat)) => recolor(img, mode, *sat),
             None => img,
         };
+        if let Some(light) = l.light {
+            img = corrected(img, light);
+        }
+        if let Some(t) = l.transparency {
+            img = faded(img, t);
+        }
+        if let Some(e) = &l.effect {
+            img = artistic_effect(img, e);
+        }
         let border = l.border.map(|(c, w)| ([c.0, c.1, c.2, 255], w));
         if let Some(st) = &l.style {
             img = picture_style(img, st, border.map(|(c, _)| c))?;
@@ -2490,6 +2573,9 @@ fn group(s: &mut Session, _: &Value) -> CmdResult {
 /// selected, so Group puts them back together.
 fn ungroup(s: &mut Session, _: &Value) -> CmdResult {
     let (pos, obj) = selected(s).ok_or_else(|| CmdError::Disabled("select a group first".into()))?;
+    if let Some(why) = has_group(s) {
+        return Err(CmdError::Disabled(why.into()));
+    }
     let InlineObject::Group { w, h, float, .. } = &obj else { return Err(CmdError::Disabled("select a group first".into())) };
     // Its offsets, explicit: the members are placed from the same anchor.
     let pos = if float.wrap == Wrap::Inline {
@@ -2616,7 +2702,7 @@ fn objects_list(s: &mut Session, _: &Value) -> CmdResult {
                     InlineObject::Group { .. } => ("group", format!("Group {}", i + 1)),
                     _ => ("object", format!("Object {}", i + 1)),
                 };
-                json!({"index": i, "kind": kind, "name": name, "pos": super::pos_json(&pos), "size": obj_size(&o)})
+                json!({"index": i, "kind": kind, "name": name, "pos": super::pos_json(&pos), "size": obj_size(&o), "hidden": o.is_hidden()})
             })
             .collect(),
     ))

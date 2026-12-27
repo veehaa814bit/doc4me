@@ -123,8 +123,8 @@ pub fn reroute(s: &mut Session) -> bool {
     let mut moved = false;
     for pos in groups {
         if let Ok(para) = s.doc.para_mut(pos.story, &pos.path)
-            && let Some(InlineObject::Group { children, .. }) = para.object_at_mut(pos.off)
-            && doc4me_doc::connector::reroute_group(children)
+            && let Some(group @ InlineObject::Group { .. }) = para.object_at_mut(pos.off)
+            && doc4me_doc::connector::reroute_group(group)
         {
             para.touch();
             moved = true;

@@ -9,7 +9,7 @@ use doc4me_doc::para::ShapeKind;
 use doc4me_doc::props::Rgb;
 use doc4me_fonts::FontDb;
 use doc4me_layout::Page;
-use doc4me_layout::display::{DisplayOptions, Draw, Stroke, page_display};
+use doc4me_layout::display::{DisplayOptions, Draw, Stroke, page_layers};
 use doc4me_layout::paint::Paint;
 use doc4me_layout::wordart::ArtPaint;
 use doc4me_metafile::{Item, Picture, PlacedItem, Seg};
@@ -496,6 +496,50 @@ impl RenderOptions {
         let lift = |v: u8| (p + v as u32 * (255 - p) / 255).min(255) as u8;
         Rgb(lift(r), lift(g), lift(b))
     }
+
+    /// The on-screen colour for a text background (highlight, character shading). A dark page
+    /// dims it toward black, keeping its hue, instead of inverting it: inverting leaves bright
+    /// hues such as yellow bright, so the white text on them can't be read. Every
+    /// colour lands dark enough for white text (WCAG contrast ≥ 4.5); yellow turns a dim olive.
+    pub fn ink_bg(&self, c: Rgb) -> Rgb {
+        if !self.dark {
+            return c;
+        }
+        let f = |v: u8| (DARK_TEXT_BG_FLOOR as u32 + v as u32 * DARK_TEXT_BG_SPAN as u32 / 255).min(255) as u8;
+        Rgb(f(c.0), f(c.1), f(c.2))
+    }
+
+    /// The on-screen colour for text (or its underline) drawn on the text background `bg`, if
+    /// any. A dark page dims those backgrounds ([`RenderOptions::ink_bg`]), so the text takes the
+    /// lighter of its colour and its inverted colour (black, explicit or Automatic, turns white;
+    /// Automatic white on a dark highlight stays white), and white if that still falls short of
+    /// 4.5:1 against the dimmed background (pure blue or red on a dim olive). White always
+    /// reaches it: no dimmed background is lighter than #4A4A4A.
+    pub fn ink_text(&self, c: Rgb, bg: Option<Rgb>) -> Rgb {
+        let inked = self.ink(c);
+        let Some(bg) = bg.filter(|_| self.dark) else { return inked };
+        let lighter = if c.luma() > inked.luma() { c } else { inked };
+        if contrast(lighter, self.ink_bg(bg)) >= 4.5 { lighter } else { Rgb::WHITE }
+    }
+}
+
+// The dim assumes the default dark paper grey (`DARK_PAPER`; the app never sets another
+// `dark_paper`): the backgrounds stay close to it and under #4A4A4A, so white text on them
+// reaches 4.5:1. Revisit both if the paper grey becomes configurable.
+/// Darkest channel of a text background on a dark page ([`RenderOptions::ink_bg`]).
+const DARK_TEXT_BG_FLOOR: u8 = 0x10;
+/// How far a full channel lifts a dark page's text background above the floor.
+const DARK_TEXT_BG_SPAN: u8 = 0x3A;
+
+/// WCAG 2 contrast ratio between two sRGB colours (1 to 21).
+fn contrast(a: Rgb, b: Rgb) -> f32 {
+    let lin = |v: u8| {
+        let s = v as f32 / 255.0;
+        if s <= 0.04045 { s / 12.92 } else { ((s + 0.055) / 1.055).powf(2.4) }
+    };
+    let lum = |c: Rgb| 0.2126 * lin(c.0) + 0.7152 * lin(c.1) + 0.0722 * lin(c.2);
+    let (la, lb) = (lum(a), lum(b));
+    (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
 }
 
 /// Invert HSL lightness, keeping hue and saturation: shifting every channel by
@@ -610,13 +654,22 @@ fn raster_page(doc: &Document, page: &Page, (w16, h16): (u16, u16), view: Affine
     if opts.screen_paper.is_none() {
         draw_page_picture(&mut ctx, doc, page, view);
     }
-    let items = page_display(doc, page, &opts.display);
     let visible = view.inverse().transform_rect_bbox(kurbo::Rect::new(0.0, 0.0, w16 as f64, h16 as f64)).inflate(40.0, 40.0);
     if let Some(wm) = &doc.settings.watermark {
         draw_watermark(&mut ctx, view, page, wm, opts);
     }
-    for it in &items {
-        draw_shifted(&mut ctx, doc, it, view, &visible, opts, shift);
+    // A dimmed layer is drawn whole, then faded once, so its overlaps don't darken.
+    for (alpha, items) in page_layers(doc, page, &opts.display) {
+        let faded = alpha < 1.0 && !items.is_empty();
+        if faded {
+            ctx.push_opacity_layer(alpha);
+        }
+        for it in &items {
+            draw_shifted(&mut ctx, doc, it, view, &visible, opts, shift);
+        }
+        if faded {
+            ctx.pop_layer();
+        }
     }
     ctx.flush();
     let mut pixels = vec![0u8; w16 as usize * h16 as usize * 4];
@@ -762,18 +815,18 @@ fn draw(ctx: &mut RenderContext, doc: &Document, it: &Draw, view: Affine, visibl
                 draw(ctx, doc, d, view, visible, opts);
             }
         }
-        Draw::Fill { rect, color: c, alpha } => {
+        Draw::Fill { rect, color: c, alpha, text_bg } => {
             let r = kurbo::Rect::new(rect.x as f64, rect.y as f64, rect.right() as f64, rect.bottom() as f64);
             if !r.overlaps(*visible) {
                 return;
             }
             ctx.set_transform(view);
-            ctx.set_paint(color(opts.ink(*c), *alpha));
+            ctx.set_paint(color(if *text_bg { opts.ink_bg(*c) } else { opts.ink(*c) }, *alpha));
             ctx.fill_rect(&r);
         }
-        Draw::Line { x0, y0, x1, y1, width, color: c, stroke, alpha } => {
+        Draw::Line { x0, y0, x1, y1, width, color: c, stroke, alpha, text_bg } => {
             ctx.set_transform(view);
-            ctx.set_paint(color(opts.ink(*c), *alpha));
+            ctx.set_paint(color(opts.ink_text(*c, *text_bg), *alpha));
             let w = *width as f64;
             let mut st = kurbo::Stroke::new(w);
             if let Some(d) = stroke.dashes() {
@@ -810,14 +863,15 @@ fn draw(ctx: &mut RenderContext, doc: &Document, it: &Draw, view: Affine, visibl
             ctx.set_stroke(st);
             line(ctx, 0.0);
         }
-        Draw::Glyphs { face, size, glyphs, color: c, alpha, synth_bold, synth_italic, x_scale, .. } => {
+        Draw::Glyphs { face, size, glyphs, color: c, alpha, synth_bold, synth_italic, x_scale, text_bg, .. } => {
             // Invisible glyphs (WordArt letters are drawn from their outlines) carry text only.
             if *alpha <= 0.0 {
                 return;
             }
             let db = FontDb::global();
             let k = *size as f64 / face.upem.max(1.0);
-            ctx.set_paint(color(opts.ink(*c), *alpha));
+            let ink = opts.ink_text(*c, *text_bg);
+            ctx.set_paint(color(ink, *alpha));
             let skew = if *synth_italic { Affine::new([1.0, 0.0, -0.21, 1.0, 0.0, 0.0]) } else { Affine::IDENTITY };
             // Scaled letters (`w:w`): each glyph stretched across from its pen position.
             let sx = if x_scale.is_finite() && *x_scale > 0.0 { f64::from(*x_scale) } else { 1.0 };
@@ -844,8 +898,8 @@ fn draw(ctx: &mut RenderContext, doc: &Document, it: &Draw, view: Affine, visibl
                 }
                 if colour && let Some(d) = color_glyph::drawable(face, *gid, *size as f64 * px_per_pt, true) {
                     let at = view * Affine::translate((gx, gy)) * skew * Affine::scale(k);
-                    color_glyph::draw(ctx, &d, at, face.upem, color(opts.ink(*c), 1.0), *alpha);
-                    ctx.set_paint(color(opts.ink(*c), *alpha));
+                    color_glyph::draw(ctx, &d, at, face.upem, color(ink, 1.0), *alpha);
+                    ctx.set_paint(color(ink, *alpha));
                     continue;
                 }
                 let o = db.outline(face, *gid);
@@ -1219,6 +1273,7 @@ pub fn render_area(doc: &Document, page: &Page, x: f32, y: f32, w: f32, h: f32, 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use doc4me_layout::display::page_display;
     use doc4me_layout::{LayoutCache, LayoutOptions, layout};
 
     #[test]
@@ -1513,24 +1568,30 @@ mod tests {
             .unwrap();
         let media = d.add_media(png, "png");
         let mut hp = doc4me_doc::Paragraph::new();
-        let obj = doc4me_doc::para::InlineObject::Image {
-            media,
-            w: 40.0,
-            h: 40.0,
-            alt: String::new(),
-            float: Default::default(),
-            crop: [0.0; 4],
-            ole: None,
-            video: None,
-        };
-        hp.insert_object(0, obj, &Default::default()).unwrap();
+        // Two over each other, 20 points apart.
+        for x in [100.0, 120.0] {
+            use doc4me_doc::para::{Anchor, Float, Wrap};
+            let obj = doc4me_doc::para::InlineObject::Image {
+                media: media.clone(),
+                w: 40.0,
+                h: 40.0,
+                alt: String::new(),
+                float: Float { wrap: Wrap::InFrontOfText, h_rel: Anchor::Page, v_rel: Anchor::Page, x, y: 20.0, ..Default::default() },
+                crop: [0.0; 4],
+                ole: None,
+                video: None,
+            };
+            hp.insert_object(0, obj, &Default::default()).unwrap();
+        }
         let id = d.add_part(doc4me_doc::PartKind::Header, vec![doc4me_doc::para_block(hp)]);
         d.last_section.headers.default = Some(id);
         let l = layout(&d, &mut LayoutCache::new(), &LayoutOptions::default());
         let opts = RenderOptions::default();
         assert!(opts.display.dim_header);
         let img = render_page(&d, &l.pages[0], 1.0, &opts);
-        assert!(!img.to_png().is_empty());
+        let at = |x: usize| img.pixels[(40 * img.width as usize + x) * 4..][..4].to_vec();
+        assert!(at(110)[1] > 60 && at(110)[1] < 250, "faded, not gone: {:?}", at(110));
+        assert_eq!((at(130), at(150)), (at(110), at(110)), "no darker where they overlap");
     }
 
     #[test]

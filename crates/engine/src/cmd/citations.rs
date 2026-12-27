@@ -738,7 +738,11 @@ fn bib_order(doc: &Document, st: &CiteStyle, lang: Option<String>) -> Vec<usize>
     let mut idx: Vec<usize> = if cited.is_empty() {
         (0..doc.sources.len()).filter(|i| !doc.sources.get(*i).is_some_and(is_placeholder)).collect()
     } else if st.order == Order::Cited {
-        cited.iter().filter_map(|t| doc.sources.iter().position(|x| &x.tag == t && !is_placeholder(x))).collect()
+        let mut at = std::collections::HashMap::new();
+        for (i, x) in doc.sources.iter().enumerate().filter(|(_, x)| !is_placeholder(x)) {
+            at.entry(x.tag.as_str()).or_insert(i);
+        }
+        cited.iter().filter_map(|t| at.get(t.as_str()).copied()).collect()
     } else {
         let cited: std::collections::HashSet<&str> = cited.iter().map(String::as_str).collect();
         doc.sources.iter().enumerate().filter(|(_, x)| cited.contains(x.tag.as_str()) && !is_placeholder(x)).map(|(i, _)| i).collect()
@@ -769,6 +773,20 @@ pub fn update_citations(s: &mut Session) -> Result<(), CmdError> {
 fn refresh_citations(s: &mut Session) -> Result<(), CmdError> {
     let st = style(&s.bib_style);
     let order = bib_order(&s.doc, st, super::default_lang(s));
+    // Each tag's first source and its number (its place in the bibliography order), looked up once:
+    // searching them for every citation took minutes in a document of thousands.
+    let fallback = order.len().saturating_add(1);
+    let mut by_tag: std::collections::HashMap<String, (usize, usize)> = std::collections::HashMap::new();
+    for (i, source) in s.doc.sources.iter().enumerate() {
+        by_tag.entry(source.tag.clone()).or_insert((i, fallback));
+    }
+    for (n, &i) in order.iter().enumerate() {
+        if let Some((_, number)) = s.doc.sources.get(i).and_then(|source| by_tag.get_mut(&source.tag))
+            && *number == fallback
+        {
+            *number = n.saturating_add(1);
+        }
+    }
     for path in s.doc.para_paths(StoryRef::Body) {
         let Some(p) = s.doc.para(StoryRef::Body, &path) else { continue };
         let updates: Vec<(usize, String)> = p
@@ -778,8 +796,8 @@ fn refresh_citations(s: &mut Session) -> Result<(), CmdError> {
             .filter_map(|(k, o)| match o {
                 InlineObject::Field { instr, .. } => {
                     let (tag, pages) = citation_field(instr)?;
-                    let src = s.doc.sources.iter().find(|x| x.tag == tag)?;
-                    Some((k, cite(src, st.name, number_of(&s.doc, &order, tag), pages)))
+                    let &(i, number) = by_tag.get(tag)?;
+                    Some((k, cite(s.doc.sources.get(i)?, st.name, number, pages)))
                 }
                 _ => None,
             })
@@ -890,14 +908,27 @@ pub(crate) fn starts_generated_list(p: &Paragraph) -> bool {
 /// The generated list a paragraph's field makes: BIBLIOGRAPHY, INDEX, TOA, or a TOC with `\c`
 /// (a table of figures; a TOC without it is the table of contents).
 pub(crate) fn list_kind(p: &Paragraph) -> Option<String> {
-    p.objects.iter().find_map(|o| match o {
-        InlineObject::Field { instr, .. } => {
-            let t = instr.trim_start();
-            let f = super::references::FieldCode::parse(t);
-            (matches!(f.name.as_str(), "BIBLIOGRAPHY" | "INDEX" | "TOA") || (f.name == "TOC" && f.has('c'))).then(|| t.to_string())
-        }
+    p.objects.iter().find_map(list_field)
+}
+
+/// The field code of `o` when it is a generated list's field.
+pub(crate) fn list_field(o: &InlineObject) -> Option<String> {
+    match o {
+        InlineObject::Field { instr, .. } => list_instr(instr),
         _ => None,
-    })
+    }
+}
+
+/// `instr` when it is a generated list's field code.
+pub(crate) fn list_instr(instr: &str) -> Option<String> {
+    let t = instr.trim_start();
+    let f = super::references::FieldCode::parse(t);
+    (matches!(f.name.as_str(), "BIBLIOGRAPHY" | "INDEX" | "TOA") || f.is_table_of_figures()).then(|| t.to_string())
+}
+
+/// A generated list's entry. An imported list's own paragraph can share the entries' style.
+pub(crate) fn is_list_entry(p: &Paragraph) -> bool {
+    p.props.style.as_deref() == Some(ENTRY_STYLE) && list_kind(p).is_none()
 }
 
 pub(crate) const ENTRY_STYLE: &str = "ListEntry";
@@ -1011,27 +1042,60 @@ fn add_entry_style(s: &mut Session) {
     }
 }
 
+/// Empty the saved result of the list field `kind` in body block `i`, giving the leader its
+/// paragraph had for it.
+fn clear_saved_result(s: &mut Session, i: usize, kind: &str) -> Result<Option<TabLeader>, CmdError> {
+    let holds = |o: &InlineObject| matches!(o, InlineObject::Field { result, .. } if !result.is_empty()) && list_field(o).as_deref() == Some(kind);
+    if !s.doc.body.get(i).and_then(|b| b.as_para()).is_some_and(|p| p.objects.iter().any(holds)) {
+        return Ok(None);
+    }
+    let p = s.doc.para_mut(StoryRef::Body, &Path::top(i))?;
+    for o in p.objects.iter_mut().filter(|o| holds(o)) {
+        if let InlineObject::Field { result, .. } = o {
+            result.clear();
+        }
+    }
+    p.touch();
+    Ok(p.props.tabs.as_ref().and_then(|t| t.last()).map(|t| t.leader))
+}
+
 fn rebuild_generated_where(s: &mut Session, leader: Option<TabLeader>, wanted: impl Fn(&str) -> bool) -> Result<(), CmdError> {
     let mut i = 0;
+    let mut moved_index = None;
     while i < s.doc.body.len() {
-        let kind = s.doc.body.get(i).and_then(|b| b.as_para()).and_then(list_kind).filter(|k| wanted(k));
+        // A list held as a field around its entries is made the field's own paragraph first.
+        let mut unwrapped = None;
+        if let Some(w) = super::wrapped_lists::wrapped_list(s, i).filter(|w| wanted(&w.instr)) {
+            let u = super::wrapped_lists::unwrap_list(s, i, w)?;
+            moved_index = u.moved.or(moved_index);
+            unwrapped = Some((u.instr, u.leader));
+        }
+        let (kind, index_leader) = unwrapped.unwrap_or_default();
+        let kind = kind.or_else(|| s.doc.body.get(i).and_then(|b| b.as_para()).and_then(list_kind).filter(|k| wanted(k)));
         let Some(kind) = kind else {
             i += 1;
             continue;
         };
         add_entry_style(s);
         if kind.starts_with("INDEX") {
-            super::index::rebuild(s, i, None)?;
+            let index_leader = index_leader.or_else(|| {
+                let rev = s.doc.body.get(i)?.as_para()?.rev;
+                moved_index.take_if(|(moved, _)| *moved == rev).map(|(_, leader)| leader)
+            });
+            super::index::rebuild_from(s, i, index_leader, kind)?;
             i += 1;
             continue;
         }
-        let in_list = |p: &Paragraph| p.props.style.as_deref() == Some(ENTRY_STYLE) || super::continued::is_part(p, super::continued::LIST);
+        // A list saved as its field's result shows in the field's own paragraph: the new entries
+        // replace it, keeping its leader.
+        let saved_leader = clear_saved_result(s, i, &kind)?;
+        let in_list = |p: &Paragraph| is_list_entry(p) || super::continued::is_part(p, super::continued::LIST);
         let mut last = i;
         while s.doc.body.get(last + 1).and_then(|b| b.as_para()).is_some_and(in_list) {
             last += 1;
         }
         let report = if kind.starts_with(r"TOC \c") { super::continued::label_in(s, i + 1, last, super::continued::LIST) } else { None };
-        let kept = (i + 1..=last).filter_map(|k| s.doc.body.get(k)?.as_para()).find_map(entry_leader);
+        let kept = (i + 1..=last).filter_map(|k| s.doc.body.get(k)?.as_para()).find_map(entry_leader).or(saved_leader);
         for k in (i + 1..=last).rev() {
             s.doc.remove_block(StoryRef::Body, &Path::top(k))?;
         }
@@ -1163,9 +1227,48 @@ fn with_page(f: &super::references::FieldCode, text: &str, page: &str) -> String
     }
 }
 
+/// `text` after the caption label it starts with (ASCII letters in any case): the whole word, so
+/// "Figures 2" doesn't start with "Figure".
+fn strip_label<'a>(text: &'a str, label: &str) -> Option<&'a str> {
+    let head = text.get(..label.len()).filter(|head| !label.is_empty() && head.eq_ignore_ascii_case(label))?;
+    text.get(head.len()..).filter(|rest| !rest.starts_with(char::is_alphabetic))
+}
+
+/// Whether `p`, showing `text`, is a caption of a table of figures' `label` (its `\c` or `\a`): in
+/// the Caption style or one based on it, and numbered by the label's SEQ identifier (in any case,
+/// underscores for spaces), whatever its text says. One without a SEQ field goes by its label.
+fn captioned_as(doc: &Document, p: &Paragraph, text: &str, label: &str) -> bool {
+    let caption = p.props.style.as_deref().is_some_and(|id| id == "Caption" || doc.styles.chain(id).iter().any(|s| s.id == "Caption"));
+    if !caption {
+        return false;
+    }
+    let seq = p.objects.iter().find_map(|o| match o {
+        InlineObject::Field { instr, .. } => Some(super::references::FieldCode::parse(instr)).filter(|f| f.name == "SEQ"),
+        _ => None,
+    });
+    let ident = |l: &str| l.split(|c: char| c == '_' || c.is_whitespace()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join("_");
+    match seq.as_ref().and_then(|f| f.args.first()) {
+        Some(id) => ident(id).eq_ignore_ascii_case(&ident(label)),
+        None => strip_label(text, label).is_some(),
+    }
+}
+
+/// What a caption says after its SEQ number, whatever comes before that (a chapter number, another
+/// label). `None` without a SEQ field, or with nothing after it.
+fn after_number(p: &Paragraph) -> Option<String> {
+    let at = p
+        .object_offsets()
+        .into_iter()
+        .find(|at| matches!(p.object_at(*at), Some(InlineObject::Field { instr, .. }) if super::references::FieldCode::parse(instr).name == "SEQ"))?;
+    let rest = p.clone().split_off(at.saturating_add(doc4me_doc::para::OBJ.len_utf8())).ok()?.plain_text();
+    let rest = rest.replace(['\u{000C}', '\n', '\t'], " ");
+    let rest = rest.trim_start_matches(|c: char| c.is_whitespace() || matches!(c, ':' | '.' | '-' | '\u{2013}' | '\u{2014}')).trim_end();
+    (!rest.is_empty()).then(|| rest.to_string())
+}
+
 /// "Figure 1: A kiln" without its label and number (`\a`): "A kiln".
 fn without_label(text: &str, label: &str) -> String {
-    let rest = text.strip_prefix(label).unwrap_or(text).trim_start();
+    let rest = strip_label(text, label).unwrap_or(text).trim_start();
     let rest = rest.trim_start_matches(|c: char| c.is_ascii_digit() || matches!(c, '.' | '-' | '\u{2013}' | '\u{2014}'));
     let rest = rest.trim_start().trim_start_matches([':', '.', '\u{2013}', '\u{2014}', '-']).trim_start();
     if rest.is_empty() { text.to_string() } else { rest.to_string() }
@@ -1174,7 +1277,8 @@ fn without_label(text: &str, label: &str) -> String {
 /// A table of figures (TOC with `\c`): captions with the `\c` label, paragraphs of the `\t`
 /// style, and TC fields with the `\f` identifier, in document order.
 fn figure_entries(s: &mut Session, f: &super::references::FieldCode) -> Vec<(String, bool)> {
-    let label = f.arg('c').map(str::to_string).filter(|l| !l.is_empty());
+    // `\a "Figure"` lists the captions without their labels and numbers.
+    let label = f.arg('c').filter(|l| !l.is_empty()).or_else(|| f.arg('a').filter(|l| !l.is_empty())).map(str::to_string);
     let style_name = f.arg('t').and_then(|t| t.split([',', ';']).next()).map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
     let tc = f.has('f').then(|| f.arg('f').unwrap_or("").to_ascii_uppercase());
     let mut found: Vec<(String, Pos)> = Vec::new();
@@ -1182,11 +1286,11 @@ fn figure_entries(s: &mut Session, f: &super::references::FieldCode) -> Vec<(Str
         let Some(p) = s.doc.para(StoryRef::Body, &path) else { continue };
         let st = p.props.style.as_deref().unwrap_or("Normal");
         let text = p.plain_text().replace(['\u{000C}', '\n', '\t'], " ").trim().to_string();
-        let by_label = label.as_deref().filter(|l| st == "Caption" && text.starts_with(l));
+        let by_label = label.as_deref().filter(|l| captioned_as(&s.doc, p, &text, l));
         let by_style = style_name.as_deref().is_some_and(|n| st == n || s.doc.styles.get(st).is_some_and(|x| x.name.eq_ignore_ascii_case(n)));
         if !text.is_empty() && (by_label.is_some() || by_style) {
             let shown = match by_label {
-                Some(l) if f.has('a') => without_label(&text, l),
+                Some(l) if f.has('a') => after_number(p).unwrap_or_else(|| without_label(&text, l)),
                 Some(l) => caption_entry(&text, l, label_mode(&s.doc, l)),
                 _ => text,
             };

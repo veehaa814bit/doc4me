@@ -28,7 +28,16 @@ pub struct FieldCtx {
     /// Body paragraphs for STYLEREF fields in headers and footers, and where the page being
     /// drawn is among them (set only while laying out headers and footers that need it).
     pub styleref: Option<(Arc<crate::styleref::StyleIndex>, crate::styleref::At)>,
+    /// Where the body's bookmarks start, for PAGEREF in headers and footers: known once the body
+    /// is paginated, `None` while it is (a PAGEREF then keeps its result).
+    pub bookmark_pages: Option<Arc<BookmarkPages>>,
+    /// Where a paragraph runs onto later pages: from text offset `.0` on, its fields are on page
+    /// `.1` (ascending offsets). Empty but while such a paragraph is laid out for them.
+    pub page_from: Vec<(usize, u32)>,
 }
+
+/// The number, and its section's number format, of the page each bookmark starts on.
+pub type BookmarkPages = HashMap<String, (u32, NumFormat)>;
 
 /// A footnote's or endnote's number, as its section's options give it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -48,6 +57,28 @@ impl FieldCtx {
             Some(n) => n.fmt.format(n.n),
             None => fmt.format(1),
         }
+    }
+    /// The page the field at text offset `off` of the paragraph being laid out is on.
+    pub fn page_at(&self, off: usize) -> u32 {
+        self.page_from.iter().rev().find(|(from, _)| *from <= off).map_or(self.page, |(_, page)| *page)
+    }
+    /// A key for caches of paragraph `p` with PAGEREF fields: a hash of what they show, 0 when
+    /// they show their stored results.
+    pub fn pageref_key(&self, p: &doc4me_doc::Paragraph) -> u64 {
+        if self.bookmark_pages.is_none() {
+            return 0;
+        }
+        let found = |o: &doc4me_doc::para::InlineObject| match o {
+            doc4me_doc::para::InlineObject::Field { instr, .. } if field_name(instr) == "PAGEREF" => pageref_page(instr, self),
+            _ => None,
+        };
+        let shown: Vec<_> = p.objects.iter().map(found).collect();
+        if shown.iter().all(Option::is_none) {
+            return 0;
+        }
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        std::hash::Hash::hash(&shown, &mut h);
+        std::hash::Hasher::finish(&h).max(1)
     }
     /// A key for caches: the parts of the context a page-dependent paragraph depends on.
     pub fn page_key(&self) -> (u32, u32, u32, u32) {
@@ -236,13 +267,19 @@ pub fn field_code_text(instr: &str) -> String {
 
 /// Display text for a field and whether it depends on the page it lands on.
 pub fn field_text(instr: &str, result: &str, ctx: &FieldCtx) -> (String, bool) {
+    field_text_on(instr, result, ctx, ctx.page)
+}
+
+/// [`field_text`] for a field on page `page`.
+pub fn field_text_on(instr: &str, result: &str, ctx: &FieldCtx, page: u32) -> (String, bool) {
     let name = field_name(instr);
     let fmt = format_switch(instr);
     match name.as_str() {
-        "PAGE" => (field_number(instr, fmt.unwrap_or(ctx.page_format), ctx.page), true),
+        "PAGE" => (field_number(instr, fmt.unwrap_or(ctx.page_format), page), true),
         "NUMPAGES" => (field_number(instr, fmt.unwrap_or(NumFormat::Decimal), ctx.pages), true),
         "SECTIONPAGES" => (field_number(instr, fmt.unwrap_or(NumFormat::Decimal), ctx.section_pages), true),
         "SECTION" => (field_number(instr, fmt.unwrap_or(NumFormat::Decimal), ctx.section), true),
+        "PAGEREF" if let Some((n, format)) = pageref_page(instr, ctx) => (field_number(instr, fmt.unwrap_or(format), n), true),
         "TITLE" if result.is_empty() => (apply_case_switch(instr, ctx.title.to_string()), false),
         "AUTHOR" if result.is_empty() => (apply_case_switch(instr, ctx.author.to_string()), false),
         // A document never saved has the name it would be saved under.
@@ -268,6 +305,22 @@ pub fn field_text(instr: &str, result: &str, ctx: &FieldCtx) -> (String, bool) {
         }
         _ => (result.to_string(), false),
     }
+}
+
+/// The page a PAGEREF field's bookmark starts on, when known ([`FieldCtx::bookmark_pages`]) and
+/// the field shows its number (`\p` shows "above" or "below" instead).
+fn pageref_page(instr: &str, ctx: &FieldCtx) -> Option<(u32, NumFormat)> {
+    let pages = ctx.bookmark_pages.as_ref()?;
+    let rest = instr.trim_start().get("PAGEREF".len()..)?.trim_start();
+    let (target, switches) = match rest.strip_prefix('"') {
+        Some(quoted) => quoted.split_once('"')?,
+        None => rest.split_at(rest.find(|c: char| c.is_whitespace() || c == '\\').unwrap_or(rest.len())),
+    };
+    let position = switches.split('\\').skip(1).any(|s| {
+        let mut chars = s.chars();
+        chars.next().is_some_and(|c| c.eq_ignore_ascii_case(&'p')) && chars.next().is_none_or(|c| !c.is_alphanumeric())
+    });
+    if position { None } else { pages.get(target).copied() }
 }
 
 /// A `MACROBUTTON` or `GOTOBUTTON` field's display text: its code after the field name and the

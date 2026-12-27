@@ -94,3 +94,22 @@ fn other_fields_stay_fields() {
         assert!(links(p).iter().all(Option::is_none), "{instr}");
     }
 }
+
+/// A tracked deletion inside a field's result (a formula's result edited by hand) is read as a
+/// deletion, not as text of the result, and saved inside the result again.
+#[test]
+fn a_tracked_deletion_in_a_field_result_is_kept() {
+    let who = r#"w:author="Tester" w:date="2026-10-12T00:00:00Z""#;
+    let body = format!(
+        r#"<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> =SUM(ABOVE) </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:del w:id="1" {who}><w:r><w:delText>$</w:delText></w:r></w:del><w:r><w:fldChar w:fldCharType="end"/></w:r><w:del w:id="2" {who}><w:r><w:delText>150</w:delText></w:r></w:del></w:p>"#
+    );
+    let check = |d: &Document| {
+        let p = para(d);
+        assert_eq!(p.text.replace(doc4me_doc::para::OBJ, ""), "$150");
+        assert!(matches!(p.objects.as_slice(), [InlineObject::FieldStart { instr, .. }, InlineObject::FieldEnd] if instr == "=SUM(ABOVE)"));
+        assert!(p.run_ranges().filter(|(r, _)| !p.text[r.clone()].contains(doc4me_doc::para::OBJ)).all(|(_, c)| c.del.is_some()));
+    };
+    let d = doc4me_docx::read(&docx(&body)).unwrap();
+    check(&d);
+    check(&doc4me_docx::read(&doc4me_docx::write(&d).unwrap()).unwrap());
+}

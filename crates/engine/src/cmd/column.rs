@@ -219,7 +219,6 @@ fn extend_caret(s: &mut Session, id: &str, run: fn(&mut Session, &Value) -> CmdR
 /// Copy: one paragraph per block row (formatting kept); the plain text joins rows with newlines.
 fn copy(s: &mut Session, segs: &[(Pos, Pos)]) -> CmdResult {
     let mut blocks = Vec::new();
-    let mut rows = Vec::new();
     for (a, b) in segs {
         let (a, b) = (s.doc.clamp(a), s.doc.clamp(b));
         let frag = if a.path == b.path && a.story == b.story && a != b { s.doc.copy_range(&a, &b) } else { Fragment::default() };
@@ -232,13 +231,10 @@ fn copy(s: &mut Session, segs: &[(Pos, Pos)]) -> CmdResult {
             })
             .unwrap_or_else(|| Paragraph::with_text("", CharProps::default()));
         para.section = None;
-        rows.push(row_text(s, &a, &b));
         blocks.push(Block::Para(para));
     }
-    s.clipboard_text = rows.join("\n");
-    s.clipboard = Some(s.doc.blocks_fragment(blocks));
-    s.clipboard_doc = Some(s.document_id());
-    Ok(json!({"text": s.clipboard_text}))
+    // As any other copy: for the clipboard history, the system clipboard and a paste back here.
+    super::edit::store_copy(s, s.doc.blocks_fragment(blocks))
 }
 
 /// Delete each row's piece (bottom up, so earlier positions stay valid) and leave the caret at

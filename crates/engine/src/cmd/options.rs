@@ -49,7 +49,7 @@ fn folder_param(v: &Value, k: &str) -> Result<Option<Option<String>>, CmdError> 
     match v.get(k) {
         None => Ok(None),
         Some(Value::Null) => Ok(Some(None)),
-        Some(Value::String(t)) if t.trim().is_empty() => Ok(Some(None)),
+        Some(Value::String(t)) if t.trim().is_empty() || t.trim().eq_ignore_ascii_case("auto") => Ok(Some(None)),
         Some(Value::String(t)) => {
             let t = t.trim();
             // An agent confined to its folders learns nothing of folders outside them.

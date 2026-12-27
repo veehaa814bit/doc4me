@@ -259,6 +259,10 @@ pub struct Float {
     /// [`crate::picfx`]); nothing for other objects.
     #[serde(skip_serializing_if = "crate::picfx::PicFx::is_identity")]
     pub pic_fx: crate::picfx::PicFx,
+    /// Hidden (`wp:docPr/@hidden`, VML `visibility:hidden`): kept and saved, but neither drawn nor
+    /// laid out, as in Word for Windows.
+    #[serde(skip_serializing_if = "is_false")]
+    pub hidden: bool,
     /// Whether Word should lock the drawing against moving and resizing.
     #[serde(skip_serializing_if = "is_false")]
     pub locked: bool,
@@ -867,6 +871,11 @@ impl InlineObject {
         }
         true
     }
+    /// A drawing the document keeps but doesn't show (see [`Float::hidden`]).
+    pub fn is_hidden(&self) -> bool {
+        self.frame().is_some_and(|(_, _, float)| float.hidden)
+    }
+
     /// A drawing marked decorative.
     pub fn is_decorative(&self) -> bool {
         self.frame().is_some_and(|(_, _, f)| f.alt.decorative)

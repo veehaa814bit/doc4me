@@ -274,6 +274,7 @@ fn drawing_frame(d: &El) -> Option<(&El, f32, f32, String, Float, bool)> {
     let (alt, meta) = nv_alt(c.child("wp:docPr"));
     let mut float = if anchored { anchor_float(c) } else { Float::default() };
     float.alt = meta;
+    float.hidden = c.child("wp:docPr").is_some_and(|p| on_off_attr(p, "hidden"));
     if let Some(e) = c.child("wp:effectExtent") {
         for (slot, n) in float.effect.iter_mut().zip(["l", "t", "r", "b"]) {
             // Negative for a rotated object narrower than its frame.
@@ -1099,7 +1100,10 @@ impl Reader<'_> {
         // A cached result holding a picture, chart or shape (`INCLUDEPICTURE`'s embedded
         // picture) can't be a text result: keep the field as a range around it so the picture
         // stays in the document and is saved again. The linked source is never read.
-        if !nested_in_instr && f.buf.iter().any(|(it, _)| matches!(it, Item::Obj(o) if o.frame().is_some())) {
+        // So does a result with a tracked deletion in it (a formula's result edited by hand): the
+        // deleted text stays, marked as deleted, to accept or reject.
+        let edited = f.props.del.is_none() && f.buf.iter().any(|(it, p)| p.del.is_some() && matches!(it, Item::Text(t) if !t.is_empty()));
+        if !nested_in_instr && (edited || f.buf.iter().any(|(it, _)| matches!(it, Item::Obj(o) if o.frame().is_some()))) {
             self.emit_obj(sc, pb, InlineObject::FieldStart { instr: f.instr.trim().to_string(), locked: f.marks.0, dirty: f.marks.1 }, &f.props);
             for (it, p) in f.buf {
                 match it {
@@ -1582,12 +1586,13 @@ impl Reader<'_> {
             let max = crate::units::MAX_LEN_PT;
             let fit = |v: f32, lo: f32| doc4me_geom::finite(v).clamp(lo, max);
             let (w, h) = (fit(ew * sx, 0.0), fit(eh * sy, 0.0));
-            let (alt, meta) = nv_alt(match e.name.as_str() {
+            let nv = match e.name.as_str() {
                 "pic:pic" => e.find("pic:cNvPr"),
                 "w14:contentPart" => e.find("w14:cNvPr"),
                 _ => e.child("wps:cNvPr"),
-            });
-            let float = Float { alt: meta, ..Float::default() };
+            };
+            let (alt, meta) = nv_alt(nv);
+            let float = Float { alt: meta, hidden: nv.is_some_and(|p| on_off_attr(p, "hidden")), ..Float::default() };
             let obj = if let Some((source, preview)) = ink {
                 let mut float = float;
                 float.set_spin(xfrm_spin(e.child("w14:xfrm")));
