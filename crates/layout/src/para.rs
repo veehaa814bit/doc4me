@@ -356,6 +356,8 @@ pub struct ParaLayout {
     pub drop_cap_w: f32,
     /// Laid-out equations by object index.
     pub maths: Vec<(usize, Arc<crate::math::MathLayout>)>,
+    /// Text boxes standing in the text, by object index: a line of one keeps its font's descent.
+    pub inline_boxes: Vec<usize>,
     /// Positional tabs (`w:ptab`), by cluster index.
     pub ptabs: Vec<(usize, PTabAlign, PTabBase, TabLeader)>,
     /// Line breaks that clear floating objects (`w:br/@w:clear`), by cluster index, sorted.
@@ -528,6 +530,14 @@ pub struct Exclusion {
     /// A floating table, or a Tight or Through object (see `min_span`).
     pub table: bool,
     pub tight: bool,
+}
+
+impl Exclusion {
+    /// It is in the way of a line at `top`, `h` tall, between `lo` and `hi`. A line that ends
+    /// right where a floating table starts meets it (Word); objects keep a strict boundary.
+    fn meets(&self, top: f32, h: f32, lo: f32, hi: f32) -> bool {
+        self.bottom > top && (self.top < top + h || (self.table && self.top <= top + h)) && self.right > lo && self.left < hi
+    }
 }
 
 struct Builder<'a> {
@@ -1761,6 +1771,7 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
     let mut drop_cap = None;
     let mut drop_cap_w = 0.0;
     let mut maths = Vec::new();
+    let mut inline_boxes = Vec::new();
     let mut ptabs = Vec::new();
     let mut break_clears = Vec::new();
     let mut enclosures = Vec::new();
@@ -1940,6 +1951,9 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
                                 // extent takes just its height in Word's PDF, 32.7 pt less than its
                                 // turned bounds). Rotating in Doc4Me fills it in the same way.
                                 let [el, et, er, eb] = float.effect_extent();
+                                if matches!(o, InlineObject::Shape { kind: doc4me_doc::para::ShapeKind::TextBox, .. }) {
+                                    inline_boxes.push(k);
+                                }
                                 push(&mut b, ClKind::Object(k), (w * s + el + er).max(1.0), (h * s + et + eb).max(1.0));
                             } else {
                                 push(&mut b, ClKind::Object(k), 0.0, 0.0);
@@ -2387,6 +2401,7 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
         bidi_levels: b.levels,
         drop_cap_w,
         maths,
+        inline_boxes,
         ptabs,
         break_clears,
         rubies,
@@ -2854,10 +2869,7 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
                         break (a, b.max(a + 12.0));
                     }
                     Err(below) if below > top && guard < 50 => {
-                        // Below a Tight or Through object the line stands where it would have
-                        // without it, on the next of the paragraph's line places.
-                        let slots = exclusions.iter().any(|e| e.tight && (e.bottom - below).abs() < 0.01) && !lines.is_empty();
-                        top = if slots { top + ((below - top) / slot_h - 1e-3).ceil().max(0.0) * slot_h } else { below };
+                        top = slot_top(exclusions, top, below, slot_h, !lines.is_empty());
                         guard += 1;
                     }
                     Ok((None, _)) | Err(_) => {
@@ -3067,7 +3079,7 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
             // A word that only fits by shrinking the spaces may not stick out too far.
             if fits && squeezed && !matches!(c.kind, ClKind::Space | ClKind::Marker) && slack_until.is_none_or(|e| j > e) {
                 let ws = last_break.filter(|b| *b >= c0).map_or(c0, |b| b + 1);
-                fits = overhang_fits(pl, (c0, ws, j), x, xs.get(ws.saturating_sub(c0)).copied().unwrap_or(x), right_edge);
+                fits = overhang_fits(pl, (c0, ws, j), x, xs.get(ws.saturating_sub(c0)).copied().unwrap_or(x), right_edge, space_n);
             }
             // A word with nowhere to break before it that overflows only by what a substitute font
             // adds stays whole instead of breaking mid-word.
@@ -3083,7 +3095,8 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
             // them at the start of a line counts as the line's first item and stays on it, as
             // Word keeps zenodo-128's 471 pt picture after a bookmark on its paragraph's first line
             // (in a 468 pt column) instead of leaving an empty line above it.
-            if !fits && j > c0 && (c0..j).all(|k| pl.clusters.get(k).is_some_and(|c| c.kind == ClKind::Marker)) {
+            // (Nor is a floating object's anchor.)
+            if !fits && j > c0 && (c0..j).all(|k| pl.clusters.get(k).is_some_and(takes_no_width)) {
                 fits = true;
             }
             if !fits && j > c0 {
@@ -3229,10 +3242,10 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
                     // Nothing on this row: go below the first object that ends, as when no span is wide enough.
                     exclusions
                         .iter()
-                        .filter(|e| e.bottom > top && e.top < top + est_h && e.right > row_lo && e.left < base_right)
+                        .filter(|e| e.meets(top, est_h, row_lo, base_right))
                         .map(|e| e.bottom)
                         .reduce(f32::min)
-                        .unwrap_or(top + est_h)
+                        .map_or(top + est_h, |below| slot_top(exclusions, top, below, slot_h, !lines.is_empty()))
                 };
             }
             continue;
@@ -3269,12 +3282,29 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
         let _ = pending_tab;
 
         // Vertical metrics.
-        let picture_spacing = env.table.is_none() && grid.is_none() && matches!(rp.line_spacing, LineSpacing::Multiple(_));
+        // The list label is on this line: the first, or the one after an opening page break.
+        let labelled = pl.label.is_some()
+            && (lines.is_empty()
+                || (lines.len() == 1
+                    && lines.first().is_some_and(|l| {
+                        l.end == LineEnd::PageBreak
+                            && pl.clusters.get(l.c0..l.c1).is_some_and(|cs| cs.iter().all(|c| matches!(c.kind, ClKind::PageBreak | ClKind::Marker)))
+                    })));
+        let picture_spacing = env.table.is_none()
+            && grid.is_none()
+            && match rp.line_spacing {
+                LineSpacing::Multiple(_) => true,
+                // (A label is text on the line: its descent stays.)
+                LineSpacing::AtLeast(_) => !labelled,
+                LineSpacing::Exactly(_) => false,
+            };
         let (mut asc, mut desc) = (0.0f32, 0.0f32);
         // The text's own ascent and descent, before raising or lowering (exact spacing).
         let (mut raw_asc, mut raw_desc) = (0.0f32, 0.0f32);
         // The tallest picture on the line (it sits on the baseline).
         let mut obj_asc = 0.0f32;
+        // The tallest of the line's runs by itself: what multiple spacing adds its share of.
+        let mut single = 0.0f32;
         // Whether text or an equation needs descent below the baseline. Outside table cells,
         // spaces, alignment tabs and break markers don't add descent to a pictures-only line.
         let mut text = false;
@@ -3328,6 +3358,8 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
                         (c.obj_h, c.obj_d)
                     } else {
                         obj_asc = obj_asc.max(c.obj_h);
+                        // A text box is no picture: its line keeps the font's descent.
+                        text |= pl.inline_boxes.iter().any(|k| c.kind == ClKind::Object(*k));
                         (st.ascent, st.descent)
                     }
                 } else {
@@ -3360,6 +3392,7 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
                 };
                 asc = asc.max(a);
                 desc = desc.max(d);
+                single = single.max(a + d);
                 any = true;
             }
         }
@@ -3384,7 +3417,11 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
             // table cells (zenodo-072, -093, -118: a bigger mark there doesn't count).
             asc = asc.max(st.ascent);
             desc = desc.max(st.descent);
+            single = single.max(st.ascent + st.descent);
         }
+        // A line mixing fonts is as much taller as its runs' extents make it, once: spacing in
+        // lines adds (m - 1) times the tallest run, not the whole line.
+        let lead = if single > 0.0 { single.min(asc + desc) } else { asc + desc };
         let (text_asc, text_desc) = (asc, desc);
         // A list label taller than the text makes the line taller above the baseline only: its
         // descent doesn't count. Word steps lines with Courier New "o" bullets (10 pt, 3.0 pt
@@ -3400,7 +3437,7 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
         // picture also keeps its descent. So do table cells: zenodo-157's rows of an 11 pt heading
         // and a picture (1.15 spacing) are 1.9 pt taller than the picture in Word's PDF.
         let natural = asc + desc;
-        let below = if text { desc } else { 0.0 };
+        let below = if text || (labelled && matches!(rp.line_spacing, LineSpacing::AtLeast(_))) { desc } else { 0.0 };
         let pictures = if obj_asc > asc { obj_asc + below } else { 0.0 };
         // Document grid: the line takes whole line pitches, its text centred in them.
         let (height, centred) = match (rp.line_spacing, grid) {
@@ -3416,12 +3453,12 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
                 // leave the lines below them 18.5 pt on (not 19.0).
                 if m >= 1.0 && (asc > text_asc + 0.001 || desc > text_desc + 0.001) {
                     let text_line = text_asc + text_desc;
-                    let scaled = (text_line * m).max(pictures + (m - 1.0) * text_line);
+                    let scaled = (text_line + (m - 1.0) * lead).max(pictures + (m - 1.0) * lead);
                     let above = (asc - text_asc).max(0.0);
                     let below = (desc - (scaled - text_asc)).max(0.0);
                     (scaled + above + below, false)
                 } else {
-                    ((natural * m).max(pictures + (m - 1.0).max(0.0) * natural), false)
+                    ((natural + (m - 1.0) * lead).max(pictures + (m - 1.0).max(0.0) * lead), false)
                 }
             }
             (LineSpacing::AtLeast(v), None) => (natural.max(pictures).max(v), false),
@@ -3436,6 +3473,9 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
             && let LineSpacing::Multiple(m) = rp.line_spacing
         {
             top + (natural * m.min(1.0)).max(obj_asc)
+        } else if picture_spacing && !text && obj_asc > 0.0 && matches!(rp.line_spacing, LineSpacing::AtLeast(_)) {
+            // Pictures alone stand on the bottom of their line.
+            top + height
         } else if let LineSpacing::Exactly(_) = rp.line_spacing
             && raw_asc + raw_desc > height + 0.01
             && obj_asc <= 0.0
@@ -3795,6 +3835,14 @@ fn baseline_offset(spacing: LineSpacing, asc: f32, height: f32, desc: f32) -> f3
     }
 }
 
+/// Where the line at `top` goes to clear an object ending at `below`: right there, but below a
+/// Tight or Through object it stands where it would have without it, on the next of the
+/// paragraph's line places (`slot_h` apart, once it has lines).
+fn slot_top(exclusions: &[Exclusion], top: f32, below: f32, slot_h: f32, has_lines: bool) -> f32 {
+    let slots = has_lines && exclusions.iter().any(|e| e.tight && (e.bottom - below).abs() < 0.01);
+    if slots { top + ((below - top) / slot_h - 1e-3).ceil().max(0.0) * slot_h } else { below }
+}
+
 /// Where the line after a break that clears floating objects starts: below those the line at
 /// `top` would stand beside on the side it clears, then below any reached that way. `exclusions`
 /// are mirrored in a right-to-left paragraph, whose left is their right.
@@ -3849,7 +3897,7 @@ fn row_spans(
     // The whole gap up to the column's edges counts, also where an indent takes part of it from
     // the text; a negative indent reaches past the column but adds nothing to the gap.
     let (span_lo, span_hi) = (lo.min(column_left), hi.max(column_right));
-    let crosses = |e: &Exclusion, lo: f32, hi: f32| e.bottom > top && e.top < top + h && e.right > lo && e.left < hi;
+    let crosses = |e: &Exclusion, lo: f32, hi: f32| e.meets(top, h, lo, hi);
     let here: Vec<&Exclusion> = exclusions.iter().filter(|e| if e.top_bottom { crosses(e, lo, hi) } else { crosses(e, span_lo, span_hi) }).collect();
     if let Some(below) = here.iter().filter(|e| e.top_bottom).map(|e| e.bottom).reduce(f32::max) {
         return Err(below);
@@ -3921,7 +3969,7 @@ const HYPHENATION_ZONE: f32 = doc4me_doc::DEFAULT_HYPHENATION_ZONE;
 /// How much of their width the spaces of a justified line may give up to fit more text (Word
 /// 2013+, compatibility mode 15). Measured over 381 justified lines of Word's PDFs (zenodo-003,
 /// -039 and -157; zenodo-165 left out, its kerning makes the widths unmeasurable): with
-/// [`MAX_WORD_OVERHANG`] this limit disagrees with 10 of them, most with bold or italic words the
+/// [`word_overhang_share`] this limit disagrees with 10 of them, most with bold or italic words the
 /// measurement can't size; zenodo-039 takes in words needing up to 24.6% of its spaces. The
 /// refusals once read as a 22% limit (govuk-072 at 23.0%, zenodo-165's 8 pt text at 20.6% and
 /// 21.4%) are words sticking out too far.
@@ -3934,7 +3982,10 @@ const MAX_SPACE_SHRINK: f32 = 0.25;
 /// zenodo-053 takes in "in" at about 0.346, so the limit sits about there. With the limit alone
 /// 141 of the 381 measured lines disagree, with this rule 10; line ends matching Word across the
 /// corpus go from 69,809 to 71,473 of 75,526.
-const MAX_WORD_OVERHANG: f32 = 0.35;
+/// (0.35 on a line of 13 spaces, 0.338 on one of 50: the more spaces, the smaller the share.)
+fn word_overhang_share(spaces: usize) -> f32 {
+    0.3337 + 0.215 / spaces.max(1) as f32
+}
 
 /// How far `n` spaces `width` wide in all may shrink together: [`MAX_SPACE_SHRINK`] of their
 /// width.
@@ -3947,9 +3998,9 @@ fn space_shrink_room(width: f32, n: usize) -> f32 {
 
 /// Whether the word around cluster `j` (from `ws`, on a line from `c0`; the cluster starts at `x`,
 /// the word at `word_x`) may be taken into a justified line by shrinking its spaces: it may not
-/// stick out past `right_edge` by more than [`MAX_WORD_OVERHANG`] of its width with the space
+/// stick out past `right_edge` by more than [`word_overhang_share`] of its width with the spaces
 /// before it.
-fn overhang_fits(pl: &ParaLayout, (c0, ws, j): (usize, usize, usize), x: f32, word_x: f32, right_edge: f32) -> bool {
+fn overhang_fits(pl: &ParaLayout, (c0, ws, j): (usize, usize, usize), x: f32, word_x: f32, right_edge: f32, spaces: usize) -> bool {
     let mut end = x;
     for c in pl.clusters.iter().skip(j) {
         match c.kind {
@@ -3962,15 +4013,24 @@ fn overhang_fits(pl: &ParaLayout, (c0, ws, j): (usize, usize, usize), x: f32, wo
             break;
         }
     }
-    let space_before =
-        ws.checked_sub(1).filter(|k| *k >= c0).and_then(|k| pl.clusters.get(k)).filter(|c| c.kind == ClKind::Space).map_or(0.0, |c| c.adv);
-    word_overhang_fits(end - right_edge, end - word_x, space_before)
+    // The whole run of spaces before the word counts (a bookmark inside doesn't cut it short).
+    let space_before: f32 = pl
+        .clusters
+        .get(c0..ws)
+        .unwrap_or_default()
+        .iter()
+        .rev()
+        .take_while(|c| matches!(c.kind, ClKind::Space | ClKind::Marker))
+        .filter(|c| c.kind == ClKind::Space)
+        .map(|c| c.adv)
+        .sum();
+    word_overhang_fits(end - right_edge, end - word_x, space_before, spaces)
 }
 
 /// [`overhang_fits`]' rule on its measures: how far the word sticks out, its width and the width
-/// of the space before it.
-fn word_overhang_fits(overhang: f32, word: f32, space_before: f32) -> bool {
-    overhang <= MAX_WORD_OVERHANG * (word + space_before) + 0.01
+/// of the spaces before it, on a line of `spaces` spaces.
+fn word_overhang_fits(overhang: f32, word: f32, space_before: f32, spaces: usize) -> bool {
+    overhang <= word_overhang_share(spaces) * (word + space_before) + 0.01
 }
 
 /// Take `-slack` (an overflow) out of the line's inner spaces, in proportion to their widths and
@@ -4008,6 +4068,11 @@ fn shrink_line_spaces(pl: &ParaLayout, xs: &mut [f32], (c0, from): (usize, usize
 
 /// A cluster that draws no character: whitespace, a marker, a break, or the anchor of a
 /// zero-sized floating object (WordCraft #4307).
+/// A zero-width mark, or the anchor of a floating object.
+fn takes_no_width(c: &Cluster) -> bool {
+    c.kind == ClKind::Marker || (matches!(c.kind, ClKind::Object(_)) && c.adv == 0.0 && c.obj_h == 0.0)
+}
+
 fn blank_cluster(c: &Cluster) -> bool {
     matches!(c.kind, ClKind::Space | ClKind::Marker | ClKind::LineBreak | ClKind::PageBreak | ClKind::ColumnBreak)
         || (matches!(c.kind, ClKind::Object(_)) && c.adv == 0.0 && c.obj_h == 0.0)
@@ -4450,9 +4515,9 @@ mod space_shrink_tests {
         use super::word_overhang_fits;
         // zenodo-157 (11 pt Times New Roman, 2.75 pt spaces): "bastón" (28.72 pt) sticking out
         // 10.69 pt is taken in, "que" (15.88 pt) by 8.22 and "de" (10.38 pt) by 7.96 aren't.
-        assert!(word_overhang_fits(10.69, 28.72, 2.75));
-        assert!(!word_overhang_fits(8.22, 15.88, 2.75));
-        assert!(!word_overhang_fits(7.96, 10.38, 2.75));
+        assert!(word_overhang_fits(10.69, 28.72, 2.75, 14));
+        assert!(!word_overhang_fits(8.22, 15.88, 2.75, 14));
+        assert!(!word_overhang_fits(7.96, 10.38, 2.75, 14));
     }
 }
 

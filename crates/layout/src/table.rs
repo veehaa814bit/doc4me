@@ -202,6 +202,25 @@ struct Turned {
     top: f32,
 }
 
+/// The minimum height of all the rows a vertically merged cell starting at row `ri`, grid column
+/// `g`, spans, when it spans more than one and each has a minimum (`w:hRule="atLeast"`).
+fn merged_min_height(t: &Table, ri: usize, g: usize) -> Option<f32> {
+    let starts = t.cell_at_grid(ri, g).and_then(|ci| t.rows.get(ri)?.cells.get(ci)).is_some_and(|c| c.props.vmerge == VMerge::Restart);
+    if !starts {
+        return None;
+    }
+    let min = |r: &doc4me_doc::table::Row| r.props.height.filter(|h| h.is_finite() && *h > 0.0 && r.props.height_rule == HeightRule::AtLeast);
+    let mut total = min(t.rows.get(ri)?)?;
+    let mut k = ri + 1;
+    while let Some(r) = t.rows.get(k)
+        && t.cell_at_grid(k, g).is_some_and(|ci| t.grid_col(k, ci) == g && r.cells.get(ci).is_some_and(|c| c.props.vmerge == VMerge::Continue))
+    {
+        total += min(r)?;
+        k += 1;
+    }
+    (k > ri + 1).then_some(total)
+}
+
 /// How long the lines laid out in `items` are without the room they didn't use: the length
 /// turned text needs so that nothing wraps.
 fn natural_length(items: &[Placed]) -> f32 {
@@ -594,6 +613,18 @@ fn mark_line_top(items: &[Placed], cpath: &[u32], last: usize) -> Option<f32> {
     })
 }
 
+/// Floating table `t`, the last block but one of `cell`'s `n`, leaves the cell's end mark its own
+/// line: raised above text before it in the cell, or under a mark that shows something (a number,
+/// shading or a border).
+fn keeps_mark_below(ctx: &mut Ctx, t: &Table, cell: &doc4me_doc::table::Cell, n: usize) -> bool {
+    let Some(f) = t.props.float else { return false };
+    let raised = n > 2 && f.v_align.is_none() && f.y < -0.01 && !matches!(f.v_rel, doc4me_doc::para::Anchor::Page | doc4me_doc::para::Anchor::Margin);
+    let shows = |rp: &doc4me_doc::resolve::ResolvedPara| {
+        rp.numbering.is_some_and(|n| n.num != 0) || rp.shading.is_some() || rp.borders.is_some_and(|b| b.any_visible())
+    };
+    raised || cell.blocks.last().and_then(|b| b.as_para()).is_some_and(|p| shows(&ctx.resolved(p)))
+}
+
 fn layout_cell_in(
     ctx: &mut Ctx,
     story: StoryRef,
@@ -607,8 +638,9 @@ fn layout_cell_in(
     // In modern layout the required final mark after a nested table does not grow the cell:
     // govuk-017/018's outer border ends at the last nested row, not one more blank line below.
     // Retain the mark for caret navigation, just as with hideMark; real text still takes space.
-    let nested_tail =
-        ctx.doc.settings.compat_mode >= 15 && n >= 2 && matches!(cell.blocks.get(n - 2).map(|b| b.as_ref()), Some(doc4me_doc::Block::Table(_)));
+    let nested_tail = ctx.doc.settings.compat_mode >= 15
+        && n >= 2
+        && matches!(cell.blocks.get(n - 2).map(|b| b.as_ref()), Some(doc4me_doc::Block::Table(t)) if !keeps_mark_below(ctx, t, cell, n));
     // Word 2010 keeps the final empty paragraph in a populated cell even with hideMark
     // (govuk-045, Duration row). An otherwise empty cell still ignores its sole mark.
     let hide_mark = cell.props.hide_mark && (n == 1 || ctx.doc.settings.compat_mode >= doc4me_doc::COMPAT_MODE_CURRENT);
@@ -959,15 +991,26 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
                 // header row (at least 92.7 pt) of turned column names wraps them onto two lines
                 // in Word's PDF instead of growing.
                 let snap = (ctx.counters.clone(), ctx.eq_count);
-                let len = match (row.props.height, row.props.height_rule) {
+                // (The rows of a vertical merge give their minimums together.)
+                let height = merged_min_height(t, ri, g).or(row.props.height);
+                let len = match (height, row.props.height_rule) {
                     (Some(h), HeightRule::Exact) if h > 0.0 => (h + exact_extra - insets).clamp(4.0, TURNED_LIMIT),
-                    (Some(h), HeightRule::AtLeast) if h.is_finite() && h - insets >= 4.0 => {
+                    // (Not in a text box, whose own layout decides its size.)
+                    (Some(h), HeightRule::AtLeast) if h.is_finite() && h - insets >= 4.0 && !ctx.boxes.inside() => {
                         let min = (h - insets).min(TURNED_LIMIT);
-                        let probe = layout_box(ctx, story, &cell.blocks, &cpath, min, text, depth, None).items;
+                        let probe = layout_box(ctx, story, &cell.blocks, &cpath, min, text, depth, None);
                         (ctx.counters, ctx.eq_count) = (snap.0.clone(), snap.1);
-                        // `natural_length` adds 0.5 pt of slack.
-                        let need = natural_length(&probe) - 0.5;
-                        if need > min + 0.01 { (need + 0.5).min(TURNED_MAX) } else { min }
+                        // Lines that would pile up past a narrow cell's sides keep their unwrapped
+                        // length instead, and the row grows.
+                        if probe.height.max(probe.floats_bottom) > cw + 0.01 {
+                            let whole = layout_box(ctx, story, &cell.blocks, &cpath, TURNED_MAX, text, depth, None).items;
+                            (ctx.counters, ctx.eq_count) = (snap.0.clone(), snap.1);
+                            natural_length(&whole).min(TURNED_MAX).max(min)
+                        } else {
+                            // `natural_length` adds 0.5 pt of slack.
+                            let need = natural_length(&probe.items) - 0.5;
+                            if need > min + 0.01 { (need + 0.5).min(TURNED_MAX) } else { min }
+                        }
                     }
                     _ => {
                         let probe = layout_box(ctx, story, &cell.blocks, &cpath, TURNED_MAX, text, depth, None).items;
@@ -1159,10 +1202,16 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
             {
                 items.push(Placed::Fill { rect, color: f });
             }
+            // Pictures behind or in front of the text count towards the alignment, down to their
+            // bottom, without making the row taller.
+            let content = c.items.iter().fold(c.h, |h, it| match it {
+                Placed::Object { rect, wrap: doc4me_doc::para::Wrap::BehindText | doc4me_doc::para::Wrap::InFrontOfText, .. } => h.max(rect.bottom()),
+                _ => h,
+            });
             let mut dy = match c.valign {
                 VAlign::Top => 0.0,
-                VAlign::Center | VAlign::Justify => ((span_h - c.h) / 2.0).max(0.0),
-                VAlign::Bottom => (span_h - c.h).max(0.0),
+                VAlign::Center | VAlign::Justify => ((span_h - content) / 2.0).max(0.0),
+                VAlign::Bottom => (span_h - content).max(0.0),
             };
             let mut cell_items = c.items;
             let mut turned = None;
@@ -1214,7 +1263,7 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
             // (A top-aligned merge too, whose text runs on into the merge's rows on the next page
             // when the table breaks inside it: zenodo-068's website questions.)
             if turned.is_some() || (!is_turned && (span_rows > 0 || c.valign != VAlign::Top)) {
-                merged.push(MergedSpan { items: first..items.len(), rows: span_rows, content: c.h, valign: c.valign, dy, turned });
+                merged.push(MergedSpan { items: first..items.len(), rows: span_rows, content, valign: c.valign, dy, turned });
             }
             let b = c.borders;
             let (x0, x1, y0, y1) = (c.x, c.x + c.w, 0.0, rh);

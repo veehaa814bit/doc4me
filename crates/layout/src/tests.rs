@@ -1269,10 +1269,13 @@ fn turned_text_wraps_to_a_minimum_row_height() {
         let lines = if let Placed::Lines { l0, l1, .. } = &it { l1 - l0 } else { 0 };
         (lines, it.turned_bounds().unwrap())
     };
-    let (lines, b) = at_least(&"word ".repeat(30));
+    let (lines, b) = at_least(&"word ".repeat(12));
     assert!(lines > 2 && b.h <= 72.0, "wraps at the minimum height: {lines} lines, {b:?}");
     let (lines, b) = at_least(&"x".repeat(40));
     assert!(lines > 1 && b.h <= 72.0, "a long word breaks to the minimum height: {lines}, {b:?}");
+    // Lines that would not fit across the cell keep the length they need: the row grows.
+    let (lines, b) = at_least(&"word ".repeat(20));
+    assert!(lines < 12 && b.h > 200.0, "unwrapped instead of past the cell's sides: {lines} lines, {b:?}");
 }
 
 #[test]
@@ -1479,7 +1482,9 @@ fn a_section_mark_holding_only_float_anchors_takes_no_room() {
     };
     let (plain, _) = box_y(false);
     let (with, shape) = box_y(true);
-    assert!((with - plain).abs() < 0.01, "the anchors take no room: {with} against {plain}");
+    assert!(with.abs() < 0.01, "the anchors take no room: {with}");
+    // A mark with nothing at all is its page's only paragraph there: it keeps its line.
+    assert!(plain > 10.0, "the empty mark keeps its line: {plain}");
     assert!(shape.is_some_and(|y| y.abs() < 0.01), "the box stands from the top margin: {shape:?}");
 }
 
@@ -3137,7 +3142,7 @@ fn ink_end(pl: &ParaLayout, ln: &para::Line) -> f32 {
         .fold(0.0, f32::max)
 }
 
-fn footnote(d: &mut Document, pos: &Pos, text: &str) -> u32 {
+pub(crate) fn footnote(d: &mut Document, pos: &Pos, text: &str) -> u32 {
     let id = d.add_part(doc4me_doc::PartKind::Footnote, vec![doc4me_doc::para_block(doc4me_doc::Paragraph::with_text(text, Default::default()))]);
     d.insert_object(pos, InlineObject::NoteRef { kind: doc4me_doc::para::NoteKind::Footnote, id, custom: String::new() }, &Default::default())
         .unwrap();
@@ -6012,7 +6017,7 @@ fn rotated_group_turns_its_members_and_their_shadows() {
 }
 
 /// The pieces of footnote `id` as (page, first line, end line, top).
-fn note_pieces(l: &DocLayout, id: u32) -> Vec<(usize, usize, usize, f32)> {
+pub(crate) fn note_pieces(l: &DocLayout, id: u32) -> Vec<(usize, usize, usize, f32)> {
     let mut v = Vec::new();
     for (pi, p) in l.pages.iter().enumerate() {
         for it in &p.items {
@@ -6221,7 +6226,7 @@ fn comment_balloons_survive_hostile_comments() {
 }
 
 /// The first paragraph's lines on page one: (top, bottom, left, right), relative to its column.
-fn line_spans(l: &DocLayout) -> Vec<(f32, f32, f32, f32)> {
+pub(crate) fn line_spans(l: &DocLayout) -> Vec<(f32, f32, f32, f32)> {
     let Some(Placed::Lines { para, .. }) = l.pages[0].items.iter().find(|i| matches!(i, Placed::Lines { .. })) else { return Vec::new() };
     para.lines.iter().map(|ln| (ln.top, ln.top + ln.height, ln.left, ln.right)).collect()
 }
@@ -6615,7 +6620,7 @@ fn two_column_section(start: doc4me_doc::section::SectionStart, widths: Vec<(f32
 }
 
 /// Each top-level paragraph's first piece: (page, x, top, bottom).
-fn para_boxes(l: &DocLayout) -> Vec<(usize, f32, f32, f32)> {
+pub(crate) fn para_boxes(l: &DocLayout) -> Vec<(usize, f32, f32, f32)> {
     let mut v: Vec<(usize, usize, f32, f32, f32)> = Vec::new();
     for (pi, p) in l.pages.iter().enumerate() {
         for it in &p.items {
