@@ -1541,23 +1541,7 @@ impl Document {
         }
         let dest_empty = self.para_at(pos).is_some_and(Paragraph::is_empty);
         let dest_shading = self.para_at(pos).and_then(|p| self.styles.resolve_para(&p.props).shading);
-        // Pasted text boxes get stories of their own (never shared with the copy's source).
-        let mut budget = BoxBudget::new();
-        let resources = (self.media.clone(), self.passthrough.clone(), self.styles.clone(), self.numbering.clone(), self.parts.clone());
-        let parts = crate::clipboard::adopt(self, &mut blocks, frag)?;
-        if !frag.link_in.is_empty() || parts.values().chain(self.parts.values()).any(|p| p.kind == PartKind::TextBox && p.body.next.is_some()) {
-            budget.links = Some(KeptLinks::new(self, frag, pos.story, same_doc));
-        }
-        if let Err(e) = self.adopt_parts(&mut blocks, &parts, frag.styles.is_none(), 0, &mut budget) {
-            (self.media, self.passthrough, self.styles, self.numbering, self.parts) = resources;
-            return Err(e);
-        }
-        if let Some(links) = budget.links.take() {
-            links.finish(self);
-        }
-        if budget.skipped > 0 {
-            log::warn!("paste: {} text boxes were left empty: their stories were past the paste's limit", budget.skipped);
-        }
+        self.bring_in(&mut blocks, frag, pos.story, same_doc)?;
         // A table pasted at a paragraph's start stands before it. Splitting at offset zero
         // would leave a new blank paragraph above the table (also in an empty document).
         if pos.off == 0
@@ -1648,6 +1632,37 @@ impl Document {
             }
             None => Ok(Pos { story: pos.story, path: right, off: 0 }),
         }
+    }
+
+    /// The blocks of `frag`, to put in `story` cell by cell: what they refer to (pictures, lists,
+    /// styles, notes and text boxes) comes along as in [`Document::insert_fragment`], or as in
+    /// [`Document::insert_fragment_linked`] with `same_doc`.
+    pub fn adopt_copied(&mut self, frag: &Fragment, story: crate::StoryRef, same_doc: bool) -> Result<Vec<Block>> {
+        let mut blocks = frag.blocks.clone();
+        self.bring_in(&mut blocks, frag, story, same_doc)?;
+        Ok(blocks)
+    }
+
+    /// Bring what copied `blocks` refer to into this document.
+    fn bring_in(&mut self, blocks: &mut [Block], frag: &Fragment, story: crate::StoryRef, same_doc: bool) -> Result<()> {
+        // Pasted text boxes get stories of their own (never shared with the copy's source).
+        let mut budget = BoxBudget::new();
+        let resources = (self.media.clone(), self.passthrough.clone(), self.styles.clone(), self.numbering.clone(), self.parts.clone());
+        let parts = crate::clipboard::adopt(self, blocks, frag)?;
+        if !frag.link_in.is_empty() || parts.values().chain(self.parts.values()).any(|p| p.kind == PartKind::TextBox && p.body.next.is_some()) {
+            budget.links = Some(KeptLinks::new(self, frag, story, same_doc));
+        }
+        if let Err(e) = self.adopt_parts(blocks, &parts, frag.styles.is_none(), 0, &mut budget) {
+            (self.media, self.passthrough, self.styles, self.numbering, self.parts) = resources;
+            return Err(e);
+        }
+        if let Some(links) = budget.links.take() {
+            links.finish(self);
+        }
+        if budget.skipped > 0 {
+            log::warn!("paste: {} text boxes were left empty: their stories were past the paste's limit", budget.skipped);
+        }
+        Ok(())
     }
 
     /// Replace every block of a story.

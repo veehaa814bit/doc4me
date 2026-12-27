@@ -3,7 +3,9 @@
 ## [Unreleased]
 
 - Text no longer runs off the page in a table row that starts a page and is taller than it.
-- A table narrow enough stands beside a wrapped picture instead of below it. Some documents may paginate slightly differently.
+- A table splits around pictures: it stops above one, goes on beside or below it, and carries on at the right place on the next page or column. Some documents may paginate slightly differently.
+- Pasting a copied table into another table inserts its rows or fills the cells instead of making a table inside a cell. Use Paste as Nested Table for the old result.
+- Footnotes stay on their page below an empty section break mark.
 - Page number fields show the page they are really on, in the section's number format, and page references work in headers and footers.
 - Check Accessibility finds more: low contrast, unclear link text, file names used as descriptions, blank paragraphs used as spacing, and headings made without a style.
 - Borders on selected table cells apply to the whole block, and pressing the same side again removes it.

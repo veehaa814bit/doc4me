@@ -9,6 +9,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 pub mod balloons;
+mod beside;
 mod contour;
 pub mod display;
 pub mod fields;
@@ -2042,7 +2043,7 @@ fn push_para(
         let tb = b.top.filter(|t| first_piece && !bx.joined_prev && t.is_visible());
         let bb = b.bottom.filter(|t| last_piece && !bx.joined_next && t.is_visible());
         let (y0, y1) = (tb.map_or(ty, |t| y - mid(t)), bb.map_or(by, |t| y + h + mid(t)));
-        box_rules(items, (cl, y0, cr, y1), [tb, bb, b.left, b.right], [bx.joined_prev && first_piece, bx.joined_next && last_piece]);
+        box_rules(items, (cl, y0, cr, y1), [tb, bb, b.left, b.right], [shared || (bx.joined_prev && first_piece), bx.joined_next && last_piece]);
     }
 }
 
@@ -5833,9 +5834,11 @@ fn place_para_alone(ctx: &mut Ctx, pb: &mut PageBuilder, p: &Paragraph, block: u
         let x = pb.col_x() + mirror_shift(&pl.rp, pb.number, pb.web);
         let y = pb.y + lead;
         // Notes that no longer fit below the text (a long one, or the rest of one continued from
-        // the page before) get what's left under it and continue on the next page.
+        // the page before) get what's left under it and continue on the next page. (Not below an
+        // empty mark ending a section past that: they stand as they would without it.)
         if !pb.notes.is_empty()
             && !pb.web
+            && pb.mark_over != Some(block)
             && let Some(placed_bottom) = item_bottom(y, &pl, l0, l1)
             && placed_bottom > pb.bottom + 0.01
         {
@@ -6652,14 +6655,26 @@ fn place_table(ctx: &mut Ctx, pb: &mut PageBuilder, t: &doc4me_doc::Table, block
             .collect();
         pb.y = below(&same_spot, pb.y, x0, x1);
     }
-    // One narrow enough stands beside the drawings there instead, as in Word.
-    if t.props.float.is_none()
-        && !pb.web
-        && let Some(x) = beside_drawings(pb, &tl)
-    {
-        tl.x = x - pb.col_x();
+    // One narrow enough stands beside the drawings there instead, as in Word, and its rows above a
+    // drawing further down stay there, the others going on below it.
+    let inline = t.props.float.is_none() && !pb.web;
+    // The height of the rows from each one on.
+    let mut rest_h = vec![0.0f32; tl.rows.len() + 1];
+    for (i, row) in tl.rows.iter().enumerate().rev() {
+        let below = rest_h.get(i + 1).copied().unwrap_or(0.0);
+        if let Some(h) = rest_h.get_mut(i) {
+            *h = below + row.height;
+        }
     }
-    below_floats(pb, pb.col_x() + tl.x, pb.col_x() + tl.x + tl.width);
+    let begun = tl.rows.first().filter(|_| inline).map(|row| beside::Need {
+        all: rest_h.first().copied().unwrap_or(0.0),
+        first: row.height + edge_below(t, &tl, 0),
+        leading: -beside::merged_span(row).0,
+    });
+    let begun = begun.and_then(|need| beside::fit(ctx, pb, (&tl, block), need, (pb.y, None), true));
+    if begun.is_none() {
+        below_floats(pb, pb.col_x() + tl.x, pb.col_x() + tl.x + tl.width);
+    }
     if let Some(off) = tall_text_float
         && !pb.at_top()
         && let Some(first) = tl.rows.first()
@@ -6672,8 +6687,35 @@ fn place_table(ctx: &mut Ctx, pb: &mut PageBuilder, t: &doc4me_doc::Table, block
         }
     }
     let header_rows: Vec<usize> = (0..t.rows.len()).take_while(|r| t.rows.get(*r).is_some_and(|row| row.props.header)).collect();
+    // The part of the table being placed: on a page or in a column, above, between or below the
+    // drawings there. Where it has to end above one, the page ends there for its rows
+    // (`pb.bottom`); `full` is then the page's own bottom.
+    let begun = begun.unwrap_or(beside::Part { x: pb.col_x() + tl.x, top: pb.y, bottom: f32::INFINITY });
+    let part = std::cell::Cell::new(begun);
+    let full = std::cell::Cell::new(pb.bottom);
+    let parts = std::cell::Cell::new(0usize);
+    let start_part = |pb: &mut PageBuilder, p: beside::Part| {
+        pb.y = p.top;
+        full.set(pb.bottom);
+        pb.bottom = pb.bottom.min(p.bottom);
+        part.set(p);
+        parts.set(parts.get() + 1);
+    };
+    let whole_page = |pb: &mut PageBuilder| {
+        if part.get().bottom.is_finite() {
+            pb.bottom = full.get();
+        }
+    };
+    let obstructed = || part.get().bottom < full.get();
+    let notes = |ctx: &mut Ctx, pb: &mut PageBuilder, items: &[Placed]| {
+        whole_page(pb);
+        table_notes(ctx, pb, items);
+        full.set(pb.bottom);
+        pb.bottom = pb.bottom.min(part.get().bottom);
+    };
+    start_part(pb, begun);
     let place = |pb: &mut PageBuilder, row: &table::RowLayout| {
-        let (x, y) = (pb.col_x() + tl.x, pb.y);
+        let (x, y) = (part.get().x, pb.y);
         if let Some(pg) = pb.page() {
             for it in &row.items {
                 let mut it = it.clone();
@@ -6701,7 +6743,7 @@ fn place_table(ctx: &mut Ctx, pb: &mut PageBuilder, t: &doc4me_doc::Table, block
         if row.items.is_empty() && row.height <= 0.0 {
             return;
         }
-        let (x, y) = (pb.col_x() + tl.x, pb.y);
+        let (x, y) = (part.get().x, pb.y);
         let mut run = running.borrow_mut();
         let mut rules = Vec::new();
         if let Some(pg) = pb.page().filter(|_| run.from.is_none()) {
@@ -6764,29 +6806,6 @@ fn place_table(ctx: &mut Ctx, pb: &mut PageBuilder, t: &doc4me_doc::Table, block
     let keeps: Vec<bool> =
         t.rows.iter().enumerate().map(|(ri, r)| form_responses.get(ri + 1) == Some(&true) || row_keeps_with_next(ctx, r)).collect();
     let header_h: f32 = header_rows.iter().filter_map(|r| tl.rows.get(*r)).map(|r| r.height).sum();
-    // Initial headers and the first body row's start form one page prefix (govuk-052).
-    // Oversized prefixes retain the existing overflow behavior.
-    let mut prefix = if pb.at_top() { None } else { table_header_start_need(ctx, t, &tl) };
-    // Rows kept with the next one go over together, their header rows with them (not a first row
-    // that splits where it stands).
-    if let Some(need) = &mut prefix
-        && ctx.doc.settings.compat_mode >= doc4me_doc::COMPAT_MODE_CURRENT
-    {
-        let first = header_rows.len();
-        let stays = cant_split_row(first) || pb.y + header_h + tl.rows.get(first).map_or(0.0, |r| r.height) <= pb.bottom + 0.01;
-        if stays && let Some((kept, next_start)) = kept_run(ctx, pb, (t, &tl, block), &keeps, first, &cant_split_row) {
-            let all = header_h + kept + next_start;
-            if all <= pb.uncapped_bottom() - pb.top {
-                *need = need.max(all);
-            }
-        }
-    }
-    if let Some(need) = prefix
-        && pb.y + need > pb.bottom + 0.01
-        && need <= pb.uncapped_bottom() - pb.top + 0.01
-    {
-        pb.advance(block, body_top);
-    }
     // Header rows are re-placed on every page a table spills onto, so a table is O(header items ×
     // pages) placed items, and an exact-height header row keeps all its overflowing text without
     // growing: a few KB of document could otherwise fill memory (WordCraft #1235, #3692). Once
@@ -6794,14 +6813,14 @@ fn place_table(ctx: &mut Ctx, pb: &mut PageBuilder, t: &doc4me_doc::Table, block
     // no header rows; pagination still finishes.
     let header_cost =
         header_rows.iter().filter_map(|i| tl.rows.get(*i)).map(|r| placed_cost(&r.items, MAX_HEADER_ITEMS).max(1)).fold(0, usize::saturating_add);
-    // Merged cells' text left over from an earlier page: the last row of its merge, the page and
-    // column it was cut on, and the rest (from its continuation's top).
-    let mut carry: Vec<(usize, (usize, usize), table::RowLayout)> = Vec::new();
-    // It goes on at the top of the first row of its merge placed on a later page or column (row
+    // Merged cells' text left over from an earlier page: the last row of its merge, the part of
+    // the table it was cut in, and the rest (from its continuation's top).
+    let mut carry: Vec<(usize, usize, table::RowLayout)> = Vec::new();
+    // It goes on at the top of the first row of its merge placed on a later page, column or part of one (row
     // `ri`; `None` places all that is left). Returns what it placed, for its footnotes.
-    let drop_carry = |pb: &mut PageBuilder, carry: &mut Vec<(usize, (usize, usize), table::RowLayout)>, ri: Option<usize>| {
-        let key = (pb.pages.len(), pb.col);
-        let (x, y) = (pb.col_x() + tl.x, pb.y);
+    let drop_carry = |pb: &mut PageBuilder, carry: &mut Vec<(usize, usize, table::RowLayout)>, ri: Option<usize>| {
+        let key = parts.get();
+        let (x, y) = (part.get().x, pb.y);
         let mut placed = Vec::new();
         let mut i = 0;
         while i < carry.len() {
@@ -6840,10 +6859,10 @@ fn place_table(ctx: &mut Ctx, pb: &mut PageBuilder, t: &doc4me_doc::Table, block
     let bottom_edge = break_edge(t).filter(|_| !pb.web);
     let bottom_w = bottom_edge.map_or(0.0, |b| b.width.clamp(0.0, 12.0));
     // Where the table's rows start on the current page (to draw no border under none).
-    let mut page_start = pb.y;
-    let close = |pb: &mut PageBuilder, page_start: f32| {
-        let Some(b) = bottom_edge.filter(|_| pb.y > page_start + 0.01) else { return };
-        let (x0, x1, y) = (pb.col_x() + tl.x, pb.col_x() + tl.x + tl.width, pb.y + bottom_w / 2.0);
+    let page_start = std::cell::Cell::new(pb.y);
+    let close = |pb: &mut PageBuilder| {
+        let Some(b) = bottom_edge.filter(|_| pb.y > page_start.get() + 0.01) else { return };
+        let (x0, x1, y) = (part.get().x, part.get().x + tl.width, pb.y + bottom_w / 2.0);
         if let Some(pg) = pb.page() {
             pg.items.push(Placed::Rule { x0, y0: y, x1, y1: y, border: b });
         }
@@ -6851,19 +6870,144 @@ fn place_table(ctx: &mut Ctx, pb: &mut PageBuilder, t: &doc4me_doc::Table, block
     let edge = |pb: &mut PageBuilder| {
         let Some(b) = top_edge else { return };
         let w = b.width.clamp(0.0, 12.0);
-        let (x0, x1, y) = (pb.col_x() + tl.x, pb.col_x() + tl.x + tl.width, pb.y + w / 2.0);
+        let (x0, x1, y) = (part.get().x, part.get().x + tl.width, pb.y + w / 2.0);
         if let Some(pg) = pb.page() {
             pg.items.push(Placed::Rule { x0, y0: y, x1, y1: y, border: b });
         }
         pb.y += w;
     };
+    let edge_w = top_edge.map_or(0.0, |b| b.width.clamp(0.0, 12.0));
+    // What the header rows' merged text paints above and below them.
+    let mut header_span = (0.0f32, 0.0f32);
+    let mut header_y = 0.0;
+    for row in header_rows.iter().filter_map(|r| tl.rows.get(*r)) {
+        let (a, b) = beside::merged_span(row);
+        header_span = (header_span.0.min(header_y + a), header_span.1.max(header_y + b));
+        header_y += row.height;
+    }
+    // The table goes on from row `ri` (`row`: what is left of it, which starts with `kept` points
+    // of rows at least): below what ended this part of it, at the same place across the page, when
+    // there is room (`true`), otherwise in the next column or page. `above`: what is placed over
+    // the row in either case. A typed page break (`forced`) always ends the page.
+    let move_on = |ctx: &mut Ctx,
+                   pb: &mut PageBuilder,
+                   (ri, row, kept): (usize, &table::RowLayout, f32),
+                   (above_here, above_next): (f32, f32),
+                   (joined, forced): (bool, bool)|
+     -> bool {
+        let (over, under) = beside::merged_span(row);
+        let whole = row.height + edge_below(t, &tl, ri);
+        let need = |above: f32| {
+            let (top, bottom) = if above > 0.0 && !header_rows.is_empty() { header_span } else { (0.0, 0.0) };
+            let first = (above + whole.max(under)).max(bottom);
+            let all = above + row.height + rest_h.get(ri + 1).copied().unwrap_or(0.0);
+            beside::Need { all: all.max(first), first, leading: (-top).max(-over - above) }
+        };
+        let room_for = |ctx: &mut Ctx, pb: &PageBuilder, p: &beside::Part, above: f32| {
+            let start = if cant_split_row(ri) || header_rows.contains(&ri) { whole } else { (row_start_need(ctx, t, row, ri) + bottom_w).min(whole) };
+            p.top + above + start.max(under).max(kept) <= pb.bottom.min(p.bottom) + 0.01
+        };
+        let ended = part.get();
+        let boundary = ended.bottom.max(pb.y);
+        let stays = inline && obstructed() && !forced;
+        whole_page(pb);
+        if stays
+            && boundary < pb.bottom
+            && let Some(p) = beside::fit(ctx, pb, (&tl, block), need(above_here), (boundary, Some(ended.x)), false)
+            && room_for(ctx, pb, &p, above_here)
+        {
+            if joined {
+                close(pb);
+            }
+            close_merges(pb);
+            start_part(pb, p);
+            return true;
+        }
+        if joined {
+            close(pb);
+        }
+        close_merges(pb);
+        // A drawing can leave too little room in the next column too: try them all, and a new page.
+        for left in (0..=pb.cols.len()).rev() {
+            if forced && left == pb.cols.len() {
+                pb.new_page(block, body_top);
+            } else {
+                pb.advance(block, body_top);
+            }
+            let top = pb.y;
+            let found = if inline { beside::fit(ctx, pb, (&tl, block), need(above_next), (top, None), false) } else { None };
+            let p = found.unwrap_or(beside::Part { x: pb.col_x() + tl.x, top, bottom: f32::INFINITY });
+            let clear = p.bottom >= pb.bottom && p.top <= top;
+            if left == 0 || clear || room_for(ctx, pb, &p, above_next) {
+                start_part(pb, p);
+                break;
+            }
+        }
+        false
+    };
+    // The same between two rows or parts of a row, with the table's bottom edge under what is
+    // placed (`open`; the last row closes itself), its top edge over the rest (`joined`) and, on a
+    // new page or in a new column, its header rows again (`false`).
+    let go_on =
+        |ctx: &mut Ctx, pb: &mut PageBuilder, (ri, row, kept): (usize, &table::RowLayout, f32), (open, joined, forced): (bool, bool, bool)| -> bool {
+            let edge_w = if joined { edge_w } else { 0.0 };
+            let repeat = !header_rows.contains(&ri) && ctx.header_repeats.saturating_add(header_cost) <= MAX_HEADER_ITEMS;
+            let headers = if repeat { header_h } else { 0.0 };
+            let here = move_on(ctx, pb, (ri, row, kept), (edge_w, edge_w + headers), (open, forced));
+            if joined {
+                edge(pb);
+            }
+            page_start.set(pb.y);
+            if repeat && !here {
+                ctx.header_repeats += header_cost;
+                for h in header_rows.iter().filter_map(|hr| tl.rows.get(*hr)) {
+                    place(pb, h);
+                }
+            }
+            here
+        };
+    // Initial headers and the first body row's start form one page prefix (govuk-052).
+    // Oversized prefixes retain the existing overflow behavior.
+    let mut prefix = if pb.at_top() && !obstructed() { None } else { table_header_start_need(ctx, t, &tl) };
+    // Rows kept with the next one go over together, their header rows with them (not a first row
+    // that splits where it stands).
+    if let Some(need) = &mut prefix
+        && ctx.doc.settings.compat_mode >= doc4me_doc::COMPAT_MODE_CURRENT
+    {
+        let first = header_rows.len();
+        let stays = cant_split_row(first) || pb.y + header_h + tl.rows.get(first).map_or(0.0, |r| r.height) <= pb.bottom + 0.01;
+        if stays && let Some((kept, next_start)) = kept_run(ctx, pb, (t, &tl, block), &keeps, first, &cant_split_row) {
+            let all = header_h + kept + next_start;
+            if all <= pb.uncapped_bottom() - pb.top {
+                *need = need.max(all);
+            }
+        }
+    }
+    // (Above a drawing the text of a merge starting in that row has to fit too.)
+    if let Some(need) = &mut prefix
+        && obstructed()
+        && ctx.doc.settings.compat_mode >= doc4me_doc::COMPAT_MODE_CURRENT
+        && let Some(row) = tl.rows.get(header_rows.len())
+    {
+        *need = need.max(header_h + beside::merged_span(row).1);
+    }
+    if let Some(need) = prefix
+        && pb.y + need > pb.bottom + 0.01
+        && need <= pb.uncapped_bottom() - pb.top + 0.01
+    {
+        let first = header_rows.len();
+        if let Some(row) = tl.rows.get(first).or(tl.rows.last()) {
+            move_on(ctx, pb, (first, row, need - header_h), (header_h, header_h), (false, false));
+        }
+        page_start.set(pb.y);
+    }
     for (ri, row) in tl.rows.iter().enumerate() {
         let splittable = !header_rows.contains(&ri) && !cant_split_row(ri);
         // A run of rows that keep with the next goes to the next page with that row's start when
         // they don't fit together here (and would on a page of their own).
         if keeps.get(ri) == Some(&true)
             && !header_rows.contains(&ri)
-            && !pb.at_top()
+            && (!pb.at_top() || obstructed())
             && (ri == 0 || keeps.get(ri - 1) != Some(&true))
             && let Some((kept, next_start)) = kept_run(ctx, pb, (t, &tl, block), &keeps, ri, &cant_split_row)
         {
@@ -6872,25 +7016,17 @@ fn place_table(ctx: &mut Ctx, pb: &mut PageBuilder, t: &doc4me_doc::Table, block
             let splits_here = pb.y + tl.rows.get(ri).map_or(0.0, |r| r.height) > pb.bottom + 0.01 && !cant_split_row(ri);
             let need = kept + next_start;
             if pb.y + need > pb.bottom + 0.01 && !splits_here && kept + header_h <= pb.uncapped_bottom() - pb.top {
-                if ri > 0 {
-                    close(pb, page_start);
-                }
-                close_merges(pb);
-                pb.advance(block, body_top);
-                if ri > 0 {
-                    edge(pb);
-                }
-                page_start = pb.y;
-                let repeat = ctx.header_repeats.saturating_add(header_cost) <= MAX_HEADER_ITEMS;
-                if repeat {
-                    ctx.header_repeats += header_cost;
-                }
-                for hr in header_rows.iter().filter(|_| repeat) {
-                    if let Some(h) = tl.rows.get(*hr) {
-                        place(pb, h);
-                    }
-                }
+                go_on(ctx, pb, (ri, row, need), (ri > 0, ri > 0, false));
             }
+        }
+        // Text of a merge starting here that would run into the drawing below goes on past it with
+        // the row.
+        for _ in 0..=pb.cols.len() + 1 {
+            let under = if obstructed() { beside::merged_span(row).1 } else { 0.0 };
+            if under <= 0.0 || pb.y + under <= pb.bottom + 0.01 {
+                break;
+            }
+            go_on(ctx, pb, (ri, row, 0.0), (ri > 0, ri > 0, false));
         }
         // A page break typed in a cell ends the page there; the rest of the row starts the next
         // one (Word).
@@ -6911,19 +7047,7 @@ fn place_table(ctx: &mut Ctx, pb: &mut PageBuilder, t: &doc4me_doc::Table, block
             pieces.push(std::borrow::Cow::Owned(b));
         }
         if leading_break && (!pb.at_top() || pb.col > 0) {
-            close_merges(pb);
-            pb.new_page(block, body_top);
-            if !header_rows.contains(&ri) {
-                let repeat = ctx.header_repeats.saturating_add(header_cost) <= MAX_HEADER_ITEMS;
-                if repeat {
-                    ctx.header_repeats += header_cost;
-                }
-                for hr in header_rows.iter().filter(|_| repeat) {
-                    if let Some(h) = tl.rows.get(*hr) {
-                        place(pb, h);
-                    }
-                }
-            }
+            go_on(ctx, pb, (ri, row, 0.0), (false, false, true));
         }
         // A merge that starts in a row placed whole here but goes on past this page: its centred
         // or bottom-aligned text is aligned within the part of it on this page (Word).
@@ -6939,6 +7063,12 @@ fn place_table(ctx: &mut Ctx, pb: &mut PageBuilder, t: &doc4me_doc::Table, block
                 let mut above_kept = None;
                 for k in ri + 1..=ri.saturating_add(m.rows) {
                     let Some(next) = tl.rows.get(k) else { break };
+                    // (Nor does one whose own merged text goes on past the drawing below.)
+                    let moved = obstructed() && y + beside::merged_span(next).1 > pb.bottom + 0.01;
+                    if moved {
+                        vis = above_kept.unwrap_or(vis);
+                        break;
+                    }
                     if y + next.height <= pb.bottom + 0.01 {
                         above_kept = if keeps.get(k) == Some(&true) { above_kept.or(Some(vis)) } else { None };
                         y += next.height;
@@ -6974,7 +7104,7 @@ fn place_table(ctx: &mut Ctx, pb: &mut PageBuilder, t: &doc4me_doc::Table, block
             // (Last span first: splicing one moves only the items after it.)
             let mut spans: Vec<(table::MergedSpan, f32)> = only.merged.iter().filter(|m| m.rows > 0).map(|m| (m.clone(), room(m))).collect();
             spans.sort_by_key(|(m, _)| std::cmp::Reverse(m.items.start));
-            let key = (pb.pages.len(), pb.col);
+            let key = parts.get();
             for (m, vis) in spans {
                 if let Some(turned) = &m.turned {
                     if only.items.get(m.items.clone()).is_some()
@@ -7044,7 +7174,7 @@ fn place_table(ctx: &mut Ctx, pb: &mut PageBuilder, t: &doc4me_doc::Table, block
                     .unwrap_or(0.0);
                 // A row whose minimum height is more than a whole page never finds that room: it
                 // splits where its text does, and its parts are that tall together.
-                let oversized = min_room > pb.bottom - pb.top + 0.01;
+                let oversized = min_room > full.get() - pb.top + 0.01;
                 let min_room = if oversized { 0.0 } else { min_room };
                 let whole_height = cur.height;
                 // The part of a split row kept on this page closes with the row's bottom cell
@@ -7056,7 +7186,8 @@ fn place_table(ctx: &mut Ctx, pb: &mut PageBuilder, t: &doc4me_doc::Table, block
                 // repeated header rows) splits all the same, as in Word: govuk-006's form panel,
                 // one "can't split" row taller than a page, goes on to the next page from the
                 // first page's last line in Word's PDF.
-                let too_tall = (pb.at_top() || fresh) && !header_rows.contains(&ri) && cant_split_row(ri);
+                let at_start = (pb.at_top() || fresh) && !obstructed();
+                let too_tall = at_start && !header_rows.contains(&ri) && cant_split_row(ri);
                 // Its centred and bottom-aligned cells of one row align within the room left on
                 // the page before it splits, as Word aligns them within the part kept here:
                 // zenodo-136's publication row, whose centred "Yes" sat mid-row 94 pt down, splits
@@ -7070,7 +7201,7 @@ fn place_table(ctx: &mut Ctx, pb: &mut PageBuilder, t: &doc4me_doc::Table, block
                 let cur = realigned.as_ref().unwrap_or(cur);
                 // Paragraphs kept with the next one go on with it, unless the row already starts
                 // this page (it would never fit).
-                let split_fn: fn(&table::RowLayout, f32) -> _ = if pb.at_top() || fresh { table::split_row } else { table::split_row_keeping };
+                let split_fn: fn(&table::RowLayout, f32) -> _ = if at_start { table::split_row } else { table::split_row_keeping };
                 let room = pb.bottom - pb.y - if ri + 1 < tl.rows.len() { bottom_w } else { 0.0 };
                 let can_split = (splittable || too_tall) && pb.bottom - pb.y >= min_room - 0.01;
                 let split_to = |r: &table::RowLayout, room: f32| match split_fn(r, room) {
@@ -7082,7 +7213,7 @@ fn place_table(ctx: &mut Ctx, pb: &mut PageBuilder, t: &doc4me_doc::Table, block
                 let split_at = |r: &table::RowLayout| {
                     let cut = table::nested_keep_cut(ctx.doc, r, room, margin);
                     match split_to(r, cut) {
-                        None if cut < room && (pb.at_top() || fresh) => split_to(r, room),
+                        None if cut < room && at_start => split_to(r, room),
                         found => found,
                     }
                 };
@@ -7114,8 +7245,7 @@ fn place_table(ctx: &mut Ctx, pb: &mut PageBuilder, t: &doc4me_doc::Table, block
                 };
                 let split = split.filter(|(first, rest)| {
                     !(min_room > 0.0
-                        && !fresh
-                        && !pb.at_top()
+                        && !at_start
                         && t.props.float.is_some_and(|float| matches!(float.v_rel, Anchor::Page | Anchor::Margin))
                         && table::leaves_single_line_cells(first, rest))
                 });
@@ -7173,9 +7303,9 @@ fn place_table(ctx: &mut Ctx, pb: &mut PageBuilder, t: &doc4me_doc::Table, block
                 match split {
                     Some((a, b)) => {
                         let carried = drop_carry(pb, &mut carry, Some(ri));
-                        table_notes(ctx, pb, &carried);
+                        notes(ctx, pb, &carried);
                         place_body(pb, &a);
-                        table_notes(ctx, pb, &a.items);
+                        notes(ctx, pb, &a.items);
                         // The part on the next page is at least the row's minimum height again
                         // (with the cells' margins, as for the whole row): zenodo-103's row [61]
                         // (1278 twips at least) goes on with two lines on page 11 but stands
@@ -7200,56 +7330,19 @@ fn place_table(ctx: &mut Ctx, pb: &mut PageBuilder, t: &doc4me_doc::Table, block
                     }
                     // Like Word, a row that does not fit on an empty page, or under the header rows
                     // repeated there, is placed anyway and runs into the bottom margin.
-                    None if pb.at_top() || fresh => break,
+                    None if at_start => break,
                     None => {}
                 }
-                // (The last row's own bottom border closes its part on the page.)
-                if ri + 1 < tl.rows.len() {
-                    close(pb, page_start);
-                }
-                close_merges(pb);
-                pb.advance(block, body_top);
-                edge(pb);
-                page_start = pb.y;
-                // Repeat header rows.
-                if !header_rows.contains(&ri) {
-                    let repeat = ctx.header_repeats.saturating_add(header_cost) <= MAX_HEADER_ITEMS;
-                    if repeat {
-                        ctx.header_repeats += header_cost;
-                    }
-                    for hr in header_rows.iter().filter(|_| repeat) {
-                        if let Some(h) = tl.rows.get(*hr) {
-                            place(pb, h);
-                        }
-                    }
-                }
-                fresh = true;
+                let next = rest.as_ref().unwrap_or(row);
+                fresh = !go_on(ctx, pb, (ri, next, 0.0), (ri + 1 < tl.rows.len(), true, false));
             }
             let last = rest.as_ref().or(relaid.as_ref()).unwrap_or(row);
             let carried = drop_carry(pb, &mut carry, Some(ri));
-            table_notes(ctx, pb, &carried);
+            notes(ctx, pb, &carried);
             place_body(pb, last);
-            table_notes(ctx, pb, &last.items);
-            if pi + 1 < n_pieces {
-                // (The last row's own bottom border closes its part on the page.)
-                if ri + 1 < tl.rows.len() {
-                    close(pb, page_start);
-                }
-                close_merges(pb);
-                pb.advance(block, body_top);
-                edge(pb);
-                page_start = pb.y;
-                if !header_rows.contains(&ri) {
-                    let repeat = ctx.header_repeats.saturating_add(header_cost) <= MAX_HEADER_ITEMS;
-                    if repeat {
-                        ctx.header_repeats += header_cost;
-                    }
-                    for hr in header_rows.iter().filter(|_| repeat) {
-                        if let Some(h) = tl.rows.get(*hr) {
-                            place(pb, h);
-                        }
-                    }
-                }
+            notes(ctx, pb, &last.items);
+            if let Some(next) = pieces.get(pi + 1) {
+                go_on(ctx, pb, (ri, next, 0.0), (ri + 1 < tl.rows.len(), true, true));
             }
         }
     }
@@ -7257,8 +7350,9 @@ fn place_table(ctx: &mut Ctx, pb: &mut PageBuilder, t: &doc4me_doc::Table, block
     // than lost.
     if !carry.is_empty() {
         let carried = drop_carry(pb, &mut carry, None);
-        table_notes(ctx, pb, &carried);
+        notes(ctx, pb, &carried);
     }
+    whole_page(pb);
 }
 
 /// Footnotes referenced in the cell lines of a placed table row (or part of one) go to the
@@ -7368,64 +7462,6 @@ fn float_table_x(pb: &PageBuilder, w: f32, f: &TableFloat, legacy: f32, mirror: 
 /// starts there (a table in the text flow doesn't wrap around them).
 fn below_floats(pb: &mut PageBuilder, x0: f32, x1: f32) {
     pb.y = below(&pb.excl, pb.y, x0, x1);
-}
-
-/// Where on the page a table in the text stands beside the drawings its rows meet from `pb.y` on:
-/// the place nearest its own in a gap as wide as it is, inside the column. `None` when no drawing
-/// is in its way, when it is too wide for the gaps, or when it runs past the page's end (it then
-/// starts below them).
-fn beside_drawings(pb: &PageBuilder, tl: &table::TableLayout) -> Option<f32> {
-    let height: f32 = tl.rows.iter().map(|r| r.height).sum();
-    let (top, bottom) = (pb.y, pb.y + height);
-    if !(height > 0.0 && bottom <= pb.bottom + 0.01) {
-        return None;
-    }
-    let own = pb.col_x() + tl.x;
-    // Its outer borders stand half outside it.
-    let (out_l, out_r) = tl
-        .rows
-        .iter()
-        .flat_map(|r| &r.items)
-        .filter_map(|it| {
-            if let Placed::Rule { x0, x1, border, .. } = it {
-                Some((x0.min(*x1), x0.max(*x1), border.width.clamp(0.0, 12.0) / 2.0, x0 == x1))
-            } else {
-                None
-            }
-        })
-        .filter(|(.., upright)| *upright)
-        .fold((0.0f32, 0.0f32), |(l, r), (a, b, half, _)| (l.max(half - a), r.max(b + half - tl.width)));
-    let room = tl.width + out_l + out_r;
-    // Those known early that start lower may still move with the text after the table.
-    let areas =
-        || pb.excl.iter().enumerate().filter(|(i, (r, ..))| r.y < bottom - 0.01 && r.bottom() > top + 0.01 && (*i >= pb.seeded || r.y <= top + 0.01));
-    if !areas().any(|(_, (r, _, _, _, kind))| *kind != AreaKind::Table && r.x < own + tl.width + out_r && r.right() > own - out_l) {
-        return None;
-    }
-    let (left, right) = (pb.col_x().min(own - out_l), (pb.col_x() + pb.col_w()).max(own + tl.width + out_r));
-    let mut gaps = vec![(left, right)];
-    for (_, (r, top_bottom, _, side, _)) in areas() {
-        if r.right() <= left || r.x >= right {
-            continue;
-        }
-        if *top_bottom {
-            return None;
-        }
-        let (before, after) = match side {
-            WrapText::BothSides => (true, true),
-            WrapText::Left => (true, false),
-            WrapText::Right => (false, true),
-            WrapText::Largest => (r.x - left >= right - r.right(), r.x - left < right - r.right()),
-        };
-        gaps = gaps
-            .into_iter()
-            .flat_map(|(a, b)| [before.then_some((a, b.min(r.x))), after.then_some((a.max(r.right()), b))])
-            .flatten()
-            .filter(|(a, b)| b > a)
-            .collect();
-    }
-    let places = gaps.into_iter().filter(|(a, b)| b - a >= room - 0.01).map(|(a, b)| own.clamp(a + out_l, (b - out_r - tl.width).max(a + out_l)));
-    places.min_by(|a, b| (a - own).abs().total_cmp(&(b - own).abs()))
 }
 
 /// `y`, moved below the wrap areas in `excl` in the way of something spanning `x0..x1` that
@@ -7624,6 +7660,8 @@ pub fn now_ms() -> f64 {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_beside;
 #[cfg(test)]
 mod tests_bidi;
 #[cfg(test)]

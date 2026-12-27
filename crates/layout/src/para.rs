@@ -2861,7 +2861,7 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
                 // A drop cap, or the text before on a joined line, takes room; an indent doesn't.
                 let indent = if first { first_left } else { rp.indent_left };
                 let column_left = if lo != indent || (env.joined && first && top == 0.0) { lo } else { 0.0 };
-                match row_spans(exclusions, (top, est_h), (lo, base_right), (column_left, env.width), current)
+                match row_spans(exclusions, (top, est_h), (lo, base_right), (column_left, env.width), Some(current))
                     .map(|mut spans| (spans.pop_front(), spans))
                 {
                     Ok((Some((a, b)), rest)) => {
@@ -3881,7 +3881,7 @@ fn cleared_top(exclusions: &[Exclusion], mut top: f32, height: f32, clear: Break
 /// column. This does not rebreak continued text beside partial-width drawings.
 pub(crate) fn full_width_wrap_top(exclusions: &[Exclusion], mut top: f32, height: f32, width: f32) -> f32 {
     for _ in 0..50 {
-        match row_spans(exclusions, (top, height), (0.0, width), (0.0, width), true) {
+        match row_spans(exclusions, (top, height), (0.0, width), (0.0, width), Some(true)) {
             Err(below) if below > top => top = below,
             _ => break,
         }
@@ -3889,21 +3889,32 @@ pub(crate) fn full_width_wrap_top(exclusions: &[Exclusion], mut top: f32, height
     top
 }
 
+/// The spans between `bounds` clear of the exclusions for the whole of a block `height` tall from
+/// the top on, however narrow; `None` when it can't go beside one of them.
+pub(crate) fn block_spans(exclusions: &[Exclusion], height: f32, bounds: (f32, f32)) -> Option<VecDeque<(f32, f32)>> {
+    row_spans(exclusions, (0.0, height), bounds, bounds, None).ok()
+}
+
 /// The spans of a row at `top` (about `h` tall) between `lo` and `hi` that text can use around
 /// the exclusions, left to right (Square wrapping uses both sides of an object). `Err(y)`: none
 /// here, try again at `y` (below what's in the way). The gap an object leaves must reach the
-/// minimum measured from the `column`'s edges, whatever the paragraph's indents.
+/// minimum measured from the `column`'s edges, whatever the paragraph's indents (`current`: Word
+/// 2013's layout or an older one; `None` for a block, any gap will do).
 fn row_spans(
     exclusions: &[Exclusion],
     (top, h): (f32, f32),
     (lo, hi): (f32, f32),
     (column_left, column_right): (f32, f32),
-    current: bool,
+    current: Option<bool>,
 ) -> Result<VecDeque<(f32, f32)>, f32> {
     // The whole gap up to the column's edges counts, also where an indent takes part of it from
     // the text; a negative indent reaches past the column but adds nothing to the gap.
     let (span_lo, span_hi) = (lo.min(column_left), hi.max(column_right));
-    let crosses = |e: &Exclusion, lo: f32, hi: f32| e.meets(top, h, lo, hi);
+    let crosses = |e: &Exclusion, lo: f32, hi: f32| match current {
+        Some(_) => e.meets(top, h, lo, hi),
+        // (Unlike a line, a block may end where a floating table starts.)
+        None => e.bottom > top && e.top < top + h && e.right > lo && e.left < hi,
+    };
     let here: Vec<&Exclusion> = exclusions.iter().filter(|e| if e.top_bottom { crosses(e, lo, hi) } else { crosses(e, span_lo, span_hi) }).collect();
     if let Some(below) = here.iter().filter(|e| e.top_bottom).map(|e| e.bottom).reduce(f32::max) {
         return Err(below);
@@ -3913,7 +3924,7 @@ fn row_spans(
     let mut taken: Vec<(f32, f32, f32, f32)> = Vec::new();
     for e in &here {
         let first = taken.len();
-        let min = min_span(e, current);
+        let min = current.map_or(0.0, |current| min_span(e, current));
         match &e.contour {
             None => taken.push((e.left, e.right, e.bottom, min)),
             Some(c) => taken.extend(c.occupied(top - e.top, top + h - e.top).into_iter().map(|(a, b)| (a + e.left, b + e.left, e.bottom, min))),
