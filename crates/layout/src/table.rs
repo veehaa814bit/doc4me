@@ -142,7 +142,7 @@ impl RowLayout {
     /// cell's text within the part of it on the page: zenodo-003's author table).
     pub fn with_merges_cut(&self, visible: impl Fn(&MergedSpan) -> f32) -> Option<RowLayout> {
         let mut out: Option<RowLayout> = None;
-        for m in &self.merged {
+        for (i, m) in self.merged.iter().enumerate() {
             if m.turned.is_some() {
                 continue;
             }
@@ -157,6 +157,10 @@ impl RowLayout {
                 continue;
             }
             let row = out.get_or_insert_with(|| self.clone());
+            // (Kept, so the row can be aligned again for another part of it.)
+            if let Some(m) = row.merged.get_mut(i) {
+                m.dy = dy;
+            }
             if let Some(items) = row.items.get_mut(m.items.clone()) {
                 for it in items {
                     it.translate(0.0, shift);
@@ -1581,6 +1585,35 @@ pub fn split_row_keeping(row: &RowLayout, cut: f32) -> Option<(RowLayout, RowLay
     split_row_with(row, cut, true, f32::MAX)
 }
 
+/// How far down (in the row) the text and pictures of the cells of `row` that are not aligned
+/// apart reach in `first`, its part kept on a page. `None` when they keep nothing there.
+pub fn kept_beside(row: &RowLayout, first: &RowLayout) -> Option<f32> {
+    // (Paths of this table's cells: its own, then the row and the cell.)
+    let own = row.items.iter().filter_map(|it| if let Placed::Cell { table, .. } = it { Some(table.0.len()) } else { None }).min()?;
+    let cell_of = |it: &Placed| match it {
+        Placed::Lines { path, .. } | Placed::Object { path, .. } => path.0.get(..own + 2).map(<[u32]>::to_vec),
+        _ => None,
+    };
+    let aligned: std::collections::HashSet<Vec<u32>> =
+        row.merged.iter().filter(|m| m.rows == 0).filter_map(|m| row.items.get(m.items.clone())?.iter().find_map(cell_of)).collect();
+    first
+        .items
+        .iter()
+        .filter(|it| cell_of(it).is_none_or(|c| !aligned.contains(&c)))
+        .filter_map(|it| {
+            let after = match it {
+                // (Automatic and contextual space drops at a cell's end.)
+                Placed::Lines { para, l1, .. } if *l1 == para.lines.len() && !para.rp.space_after_auto && !para.rp.contextual_spacing => {
+                    para.rp.space_after.max(0.0)
+                }
+                Placed::Lines { .. } => 0.0,
+                _ => return None,
+            };
+            it.content_bottom().map(|b| b + after)
+        })
+        .reduce(f32::max)
+}
+
 /// Whether the break leaves one whole line by itself in each cell that continues. This is a
 /// row-level orphan in a positioned table with a minimum row height, even when each line is
 /// in its own paragraph.
@@ -1608,7 +1641,7 @@ pub fn leaves_single_line_cells(first: &RowLayout, rest: &RowLayout) -> bool {
 }
 
 /// The width of the row's bottom border.
-fn bottom_border(row: &RowLayout) -> f32 {
+pub fn bottom_border(row: &RowLayout) -> f32 {
     row.items
         .iter()
         .filter_map(|it| match it {
