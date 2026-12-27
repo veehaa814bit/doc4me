@@ -86,9 +86,10 @@ impl Reader<'_> {
     /// `v:shapetype` is written.
     fn read_vml_group(&mut self, sc: &mut StoryCtx, pict: &El, grp: &El, rels: &Rels) -> Option<InlineObject> {
         let style = grp.attr("style").unwrap_or("");
+        let in_hf = self.hf_depth > 0 && sc.story_depth == 0;
         let len = |k: &str| vml_style(style, k).and_then(|v| measure(v, 1.0)).unwrap_or(0.0).clamp(0.0, crate::units::MAX_LEN_PT);
         let (w, h) = (len("width"), len("height"));
-        let float = vml_float(grp, style);
+        let float = vml_float(grp, style, in_hf);
         // The members' space; without a usable `coordsize` it is the group's own box.
         let (ch_w, ch_h) = vml_coordpair(grp, "coordsize").filter(|(cw, ch)| *cw > 0.0 && *ch > 0.0).unwrap_or((w.max(1.0), h.max(1.0)));
         let (cx, cy) = vml_coordpair(grp, "coordorigin").unwrap_or((0.0, 0.0));
@@ -173,7 +174,7 @@ impl Reader<'_> {
                 f.set_spin(vml_spin(style));
                 f
             }
-            None => vml_float(shape, style),
+            None => vml_float(shape, style, self.hf_depth > 0 && sc.story_depth == 0),
         };
         // A text box with a preview picture stays a text box: the preview would replace its text.
         let boxed = shape.child("v:textbox").is_some_and(|t| t.child("w:txbxContent").is_some());
@@ -586,7 +587,7 @@ fn css_string(v: &str) -> String {
 /// `mso-position-horizontal` / `mso-position-vertical`), wrapped as its `w10:wrap` says. Without
 /// wrapping (`none`, or no `w10:wrap`) it's in front of the text, or behind it at a negative
 /// `z-index`. Anything else stays inline.
-fn vml_float(shape: &El, style: &str) -> Float {
+fn vml_float(shape: &El, style: &str, in_hf: bool) -> Float {
     let get = |k: &str| vml_style(style, k);
     let hidden = get("visibility").is_some_and(|v| v.eq_ignore_ascii_case("hidden"));
     if !get("position").is_some_and(|p| p.eq_ignore_ascii_case("absolute")) {
@@ -645,6 +646,10 @@ fn vml_float(shape: &El, style: &str) -> Float {
         dist_top: dist("mso-wrap-distance-top"),
         dist_bottom: dist("mso-wrap-distance-bottom"),
         hidden,
+        // Word draws a VML shape anchored in a header's table cell on the page whatever
+        // `o:allowincell` says, as for its watermarks. In the body, Layout in table cell off
+        // (`o:allowincell="f"`) places the shape outside its cell.
+        outside_cell: in_hf || shape.attr("o:allowincell").is_some_and(vml_off),
         ..Float::default()
     };
     f.set_spin(vml_spin(style));

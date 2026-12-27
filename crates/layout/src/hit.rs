@@ -285,6 +285,15 @@ fn nearest_turned(page: &Page, story: StoryRef, x: f32, y: f32, skip: &dyn Fn(&P
     Some(Pos { story, path: path.clone(), off: para.off_at_x(li, u) })
 }
 
+/// The body line on `page` whose band is nearest height `y` (the leftmost on a tie, so in
+/// columns the first column wins); only top-level paragraphs' lines when `top_only`.
+fn nearest_line_at<'a>(page: &'a Page, y: f32, top_only: bool) -> Option<LineHit<'a>> {
+    page_lines(page, StoryRef::Body)
+        .into_iter()
+        .filter(|l| !top_only || l.path.0.len() <= 1)
+        .min_by(|a, b| band_dist(y, a.top, a.bottom - a.top).total_cmp(&band_dist(y, b.top, b.bottom - b.top)).then(a.left.total_cmp(&b.left)))
+}
+
 /// Whether line `l` is above (`dir < 0`) or below the caret `c`: past the caret's middle, and
 /// not the caret's own line.
 fn beyond(l: &LineHit, c: &Caret, dir: i32) -> bool {
@@ -792,6 +801,40 @@ impl DocLayout {
         let l = lines.iter().filter(|l| beyond(l, &c, dir)).min_by(|a, b| dy(a).total_cmp(&dy(b)).then(dx(a).total_cmp(&dx(b))))?;
         let off = l.para.off_at_x(l.li, x - l.x);
         Some(Pos { story: l.story, path: l.path.clone(), off })
+    }
+
+    /// Word's selection bar: when (x, y) is in the page margin beside the text column,
+    /// the start of the body line at that height. The bar is the left margin for a left-to-right
+    /// paragraph and the right margin for a right-to-left one. Not in the header/footer area,
+    /// not beside a table's lines (those are the table's row areas), nothing on an empty page.
+    pub fn selection_bar_at(&self, page: usize, x: f32, y: f32) -> Option<Pos> {
+        let p = self.pages.get(page)?;
+        if !(x.is_finite() && y.is_finite()) || x < 0.0 || x > p.w - p.markup || y < p.body.y || y > p.body.bottom() {
+            return None;
+        }
+        let left = x < p.body.x;
+        if !left && x <= p.body.right() {
+            return None;
+        }
+        let l = nearest_line_at(p, y, false)?;
+        let line = l.para.lines.get(l.li)?;
+        // The line's own side, and no text hanging into that margin.
+        let hangs = if line.rtl { l.right > p.body.right() + 0.5 } else { l.left < p.body.x - 0.5 };
+        if l.path.0.len() > 1 || line.rtl == left || hangs {
+            return None;
+        }
+        Some(Pos { story: StoryRef::Body, path: l.path.clone(), off: line.start })
+    }
+
+    /// The start of the top-level body line nearest height `y` on `page` (dragging in the
+    /// selection bar extends line by line, wherever the pointer is across).
+    pub fn body_line_at(&self, page: usize, y: f32) -> Option<Pos> {
+        let p = self.pages.get(page)?;
+        if !y.is_finite() {
+            return None;
+        }
+        let l = nearest_line_at(p, y, true)?;
+        Some(Pos { story: StoryRef::Body, path: l.path.clone(), off: l.para.lines.get(l.li)?.start })
     }
 
     /// The whole visual line holding `pos`, trailing spaces and break included: (start, end,

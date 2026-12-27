@@ -35,7 +35,8 @@ fn read_aloud(s: &mut Session, v: &Value) -> CmdResult {
     if let Some(b) = p::bool(v, "skipCitations") {
         s.read_aloud.skip_citations = b;
     }
-    if s.read_aloud.state() != State::Stopped {
+    // A reading of this document pauses or carries on; one of another document gives way.
+    if s.read_aloud.state() != State::Stopped && s.read_aloud.document == Some(s.document_id()) {
         s.read_aloud.play_pause();
         return status(s, v);
     }

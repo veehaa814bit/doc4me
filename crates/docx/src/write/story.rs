@@ -195,20 +195,21 @@ impl Writer<'_> {
     fn para(&mut self, w: &mut W, p: &Paragraph, rels: &mut PartRels, top: bool, depth: usize) {
         // Which content control markers are written inline (set by `blocks`).
         let inline = std::mem::take(&mut self.inline_controls);
-        // A drop cap is a separate framed paragraph holding the first character.
+        // A drop cap is a separate framed paragraph holding the first letter with its marks.
         if let Some(lines) = p.props.drop_cap.filter(|l| *l > 0)
-            && let Some(first) = p.text.chars().next().filter(|c| !matches!(*c, doc4me_doc::para::OBJ | '\t' | '\n' | '\u{c}' | '\u{e}'))
-            && p.text.len() > first.len_utf8()
+            && !p.text.starts_with([doc4me_doc::para::OBJ, '\t', '\n', '\u{c}', '\u{e}'])
+            && let first = doc4me_doc::cluster::drop_cap_len(&p.text)
+            && (1..p.text.len()).contains(&first)
         {
             let mut head = p.clone();
-            let tail = head.split_off(first.len_utf8()).ok();
+            let tail = head.split_off(first).ok();
             if let Some(mut tail) = tail {
                 head.props.drop_cap = Some(lines);
                 head.section = None;
                 self.para_inner(w, &head, rels, false, depth, true);
                 (tail.props.drop_cap, tail.props.drop_cap_margin, tail.props.drop_cap_distance) = (None, None, None);
                 tail.section = p.section.clone();
-                self.inline_controls = inline.iter().filter_map(|o| o.checked_sub(first.len_utf8())).collect();
+                self.inline_controls = inline.iter().filter_map(|o| o.checked_sub(first)).collect();
                 self.para_inner(w, &tail, rels, top, depth, false);
                 return;
             }
@@ -1263,7 +1264,7 @@ impl Writer<'_> {
             attrs.push(("arcsize", format!("{}f", (c * 65_536.0).round() as u32)));
         }
         if float.wrap != Wrap::Inline {
-            attrs.push(("o:allowincell", "t".into()));
+            attrs.push(("o:allowincell", if float.outside_cell { "f" } else { "t" }.into()));
         }
         match fill {
             Some(c) => attrs.push(("fillcolor", format!("#{}", c.hex()))),
@@ -1545,6 +1546,20 @@ impl Writer<'_> {
         }
         effect_list(w, effects);
         w.close("wps:spPr");
+        let auto_color = (*story).and_then(|id| self.doc.parts.get(&id)).and_then(|p| p.body.auto_color);
+        if let Some(c) = auto_color {
+            // Only the text colour: the fill, outline and effects are the shape's own, above.
+            w.open("wps:style", &[]);
+            for tag in ["a:lnRef", "a:fillRef", "a:effectRef"] {
+                w.open(tag, &[("idx", "0")]);
+                w.empty("a:srgbClr", &[("val", "000000")]);
+                w.close(tag);
+            }
+            w.open("a:fontRef", &[("idx", "minor")]);
+            w.empty("a:srgbClr", &[("val", &c.hex())]);
+            w.close("a:fontRef");
+            w.close("wps:style");
+        }
         // Its text, within the same bounds layout shows boxes inside boxes with. A box linked
         // from another (Create Link) shows the rest of that box's text: it names the chain and
         // its place in it instead.
@@ -1626,7 +1641,7 @@ impl Writer<'_> {
                     ("relativeHeight", &float.z_order.to_string()),
                     ("behindDoc", behind),
                     ("locked", "0"),
-                    ("layoutInCell", "1"),
+                    ("layoutInCell", if float.outside_cell { "0" } else { "1" }),
                     ("allowOverlap", "1"),
                 ],
             );

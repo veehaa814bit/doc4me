@@ -987,3 +987,39 @@ fn entering_a_header_changes_nothing_and_links_are_per_section() {
     s.run("layout.linkToPrevious", &json!({"section": 1, "value": true, "footer": false})).unwrap();
     assert_eq!(shown(&mut s), before);
 }
+
+/// Drop Cap is off where Word greys it out (an empty paragraph, one starting with a space, a table
+/// cell), Enter after the letter starts a plain paragraph, and None works while there is one to
+/// take away. Ported from WordCraft (MIT OR Apache-2.0).
+#[test]
+fn drop_caps_are_off_where_they_cant_go() {
+    let mut s = session("");
+    assert!(s.why_disabled("insert.dropCap").is_some(), "an empty paragraph");
+    assert!(s.run("insert.dropCap", &json!({})).is_err());
+    s.run("text.insert", &json!({"text": " leading space"})).unwrap();
+    assert!(s.run("insert.dropCap", &json!({})).is_err(), "it starts with a space");
+    let mut s = session("");
+    s.run("insert.table", &json!({"rows": 1, "cols": 1})).unwrap();
+    s.run("text.insert", &json!({"text": "Cell"})).unwrap();
+    assert!(s.sel.focus.path.cell().is_some());
+    assert!(s.run("insert.dropCap", &json!({})).is_err(), "in a table cell");
+
+    let mut s = session("กาลครั้งหนึ่งนานมาแล้ว");
+    s.run("insert.dropCap", &json!({"position": "margin", "lines": 4})).unwrap();
+    let state = doc4me_engine::cmd::insert::drop_cap_state(&s);
+    assert_eq!((state.position, state.lines), ("margin", 4));
+    s.run("caret.docEnd", &json!({})).unwrap();
+    s.run("text.newParagraph", &json!({})).unwrap();
+    s.run("text.insert", &json!({"text": "ต่อ"})).unwrap();
+    let cap = |s: &Session, i: usize| s.doc.body.get(i).and_then(|b| b.as_para()).and_then(|p| p.props.drop_cap);
+    assert_eq!((cap(&s, 0), cap(&s, 1)), (Some(4), None), "Enter starts a plain paragraph");
+    // An empty paragraph in the selection refuses a drop cap for all; None still takes one away.
+    s.run("text.newParagraph", &json!({})).unwrap();
+    s.run("text.newParagraph", &json!({})).unwrap();
+    s.run("text.insert", &json!({"text": "จบ"})).unwrap();
+    s.run("select.all", &json!({})).unwrap();
+    assert!(s.run("insert.dropCap", &json!({"position": "dropped"})).is_err());
+    assert_eq!(s.why_disabled("insert.dropCap"), None, "one to take away");
+    s.run("insert.dropCap", &json!({"position": "none"})).unwrap();
+    assert!(s.why_disabled("insert.dropCap").is_some());
+}

@@ -150,7 +150,8 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("insert.pageField", "Insert Page Field", "Insert › Text › Quick Parts", |s, _| field(s, &json!({"instr": "PAGE"})))
             .key(super::mac_or("Ctrl+Shift+P", "Alt+Shift+P")),
         CommandSpec::new("insert.dropCap", "Drop Cap", "Insert › Text", drop_cap)
-            .params(r#"{"position"?: "none" | "dropped" | "margin" (default dropped), "lines"?: 1–10 (default 3; 0 = none), "distance"?: pt from the text (0–1584), "font"?: family (the letter's font; omit to leave it), "keep"?: bool (true: a paragraph that has a drop cap keeps its own lines and distance unless given here)}"#),
+            .params(r#"{"position"?: "none" | "dropped" | "margin" (default dropped), "lines"?: 1–10 (default 3; 0 = none), "distance"?: pt from the text (0–1584), "font"?: family (the letter's font; omit to leave it), "keep"?: bool (true: a paragraph that has a drop cap keeps its own lines and distance unless given here)}"#)
+            .when(drop_cap_off),
         CommandSpec::new("insert.horizontalLine", "Horizontal Line", "Home › Paragraph › Borders", |s, _| {
             super::para::fmt(s, &|p| {
                 p.borders = Some(doc4me_doc::props::Borders { bottom: Some(doc4me_doc::props::Border::single(1.5)), ..Default::default() })
@@ -1569,6 +1570,67 @@ fn section_first_has_own(section: &doc4me_doc::section::SectionProps, header: bo
     if header { section.headers.first.is_some() } else { section.footers.first.is_some() }
 }
 
+/// Why Insert › Drop Cap is off at the caret, as in Word: in a table cell, in an empty paragraph
+/// and in one that starts with a space. A selection must be fit throughout, unless a paragraph in
+/// it has a drop cap for None to take away.
+fn drop_cap_off(s: &Session) -> Option<&'static str> {
+    let why = drop_cap_selection_off(s)?;
+    let story = s.sel.focus.story;
+    let has_cap = s.selected_paragraph_paths().iter().any(|path| s.doc.para(story, path).is_some_and(|p| p.props.drop_cap.is_some_and(|l| l > 0)));
+    (!has_cap).then_some(why)
+}
+
+/// The same check for every selected paragraph, as the command formats them all.
+fn drop_cap_selection_off(s: &Session) -> Option<&'static str> {
+    let story = s.sel.focus.story;
+    for path in s.selected_paragraph_paths() {
+        if path.cell().is_some() {
+            return Some("drop caps can't go in a table");
+        }
+        match s.doc.para(story, &path).and_then(|p| p.text.chars().next()) {
+            None => return Some("the paragraph is empty"),
+            Some(c) if c.is_whitespace() => return Some("the paragraph starts with a space"),
+            Some(_) => {}
+        }
+    }
+    None
+}
+
+/// Insert › Drop Cap at the caret: the menu's highlight and the Drop Cap dialog's values.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DropCapState {
+    /// `none`, `dropped` or `margin`.
+    pub position: &'static str,
+    /// Lines to drop (3 when there is no drop cap).
+    pub lines: u8,
+    /// Distance from the text, points.
+    pub distance: f32,
+    /// The font of the paragraph's first letter.
+    pub font: String,
+}
+
+pub fn drop_cap_state(s: &Session) -> DropCapState {
+    let para = s.doc.para_at(&s.sel.focus);
+    let props = para.map(|p| p.props.clone()).unwrap_or_default();
+    let rp = s.doc.styles.resolve_para(&props);
+    let first = para.map(|p| p.props_of_char(0).clone()).unwrap_or_default();
+    let rc = s.doc.styles.resolve_char_in(props.style.as_deref(), None, &first);
+    // A Thai or other complex-script letter shows its own font and size.
+    let rc = if para.and_then(|p| p.text.chars().next()).is_some_and(|c| rc.uses_complex(c)) { rc.complex() } else { rc };
+    let has = rp.drop_cap > 0;
+    DropCapState {
+        position: match (has, rp.drop_cap_margin) {
+            (false, _) => "none",
+            (_, true) => "margin",
+            _ => "dropped",
+        },
+        lines: if has { rp.drop_cap.min(10) } else { 3 },
+        // Unset, the layout keeps a little of the text's size between them.
+        distance: rp.drop_cap_distance.filter(|_| has).unwrap_or(rc.size * doc4me_doc::resolve::DROP_CAP_GAP),
+        font: rc.font,
+    }
+}
+
 fn drop_cap(s: &mut Session, v: &Value) -> CmdResult {
     let position = p::str(v, "position").unwrap_or("dropped");
     if !["none", "dropped", "margin"].contains(&position) {
@@ -1583,16 +1645,19 @@ fn drop_cap(s: &mut Session, v: &Value) -> CmdResult {
     let none = position == "none" || lines == Some(0);
     let margin = (position == "margin").then_some(true);
     let keep = p::bool(v, "keep") == Some(true);
+    if !none && let Some(why) = drop_cap_selection_off(s) {
+        return Err(CmdError::Failed(why.into()));
+    }
     if let (Some(font), false) = (font, none) {
         // The letter's own font: a run property of the first character, as Word stores it.
         let story = s.sel.focus.story;
         for path in s.selected_paragraph_paths() {
-            let Some(end) = s.doc.para(story, &path).and_then(|p| p.text.chars().next()).filter(|c| *c != doc4me_doc::para::OBJ).map(char::len_utf8)
-            else {
+            let len = |p: &doc4me_doc::Paragraph| doc4me_doc::cluster::drop_cap_len(&p.text);
+            let Some(end) = s.doc.para(story, &path).filter(|p| !p.text.starts_with(doc4me_doc::para::OBJ)).map(len).filter(|n| *n > 0) else {
                 continue;
             };
             let (a, b) = (Pos { story, path: path.clone(), off: 0 }, Pos { story, path, off: end });
-            s.doc.format_range(&a, &b, &|c| c.font = Some(font.to_string()))?;
+            s.doc.format_range(&a, &b, &|c| (c.font, c.font_cs) = (Some(font.to_string()), Some(font.to_string())))?;
         }
     }
     super::para::fmt(s, &|p| {

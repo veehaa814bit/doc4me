@@ -773,7 +773,12 @@ impl Document {
     /// Split the paragraph at `pos`; returns the start of the new (second) paragraph.
     pub fn split_paragraph(&mut self, pos: &Pos) -> Result<Pos> {
         let i = pos.path.last();
-        let tail = self.para_mut(pos.story, &pos.path)?.split_off(pos.off)?;
+        let mut tail = self.para_mut(pos.story, &pos.path)?.split_off(pos.off)?;
+        // After the first letters, the drop cap stays with them: the new paragraph is plain. (One
+        // from the paragraph's style isn't taken away.)
+        if pos.off > 0 {
+            (tail.props.drop_cap, tail.props.drop_cap_margin, tail.props.drop_cap_distance) = (None, None, None);
+        }
         let bl = self.container_mut(pos.story, &pos.path)?;
         bl.insert((i + 1).min(bl.len()), para_block(tail));
         Ok(Pos { story: pos.story, path: pos.path.with_last(i + 1), off: 0 })

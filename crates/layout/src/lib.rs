@@ -831,6 +831,9 @@ struct Ctx<'a> {
     cell_neighbours: Option<(Option<String>, Option<String>)>,
     /// The left and right edges of the cell about to be laid out, from its text column's left.
     cell_edges: Option<(f32, f32)>,
+    /// While a header or footer with tables is laid out: the objects in its cells that are placed
+    /// on the page ([`Pin`]).
+    pin: Option<Pin>,
     /// Whether tracked deletions are left out in the story being laid out
     /// ([`LayoutOptions::hides_deleted`]): the body's, or the story of the [`layout_box`] at work.
     hide_deleted: HideDeleted,
@@ -1222,7 +1225,64 @@ fn layout_box(
     // Text frames stand out of the flow of a header, footer or note; in a cell or a text box
     // (where Word allows none) their paragraphs stay in the text.
     let frames = table.is_none() && depth == 0;
-    layout_blocks(ctx, story, blocks, prefix, 0..blocks.len(), width, table, depth, frame, frames)
+    let pins = frames && is_header_or_footer(ctx, story) && blocks.iter().any(|b| matches!(**b, Block::Table(_)));
+    if !pins {
+        return layout_blocks(ctx, story, blocks, prefix, 0..blocks.len(), width, table, depth, frame, frames);
+    }
+    let outer = ctx.pin.replace(Pin::new(story, frame));
+    let mut laid = layout_blocks(ctx, story, blocks, prefix, 0..blocks.len(), width, table, depth, frame, frames);
+    let pin = std::mem::replace(&mut ctx.pin, outer);
+    laid.items = stack_objects(laid.items, pin.map(|p| p.layers).unwrap_or_default());
+    laid
+}
+
+/// A header or footer being laid out, for objects anchored in its table cells but placed on the
+/// page (Layout in table cell off: [`Float::outside_cell`]), as Word's picture watermark in a
+/// header that starts with a table. They take no room in their cell and are drawn from the
+/// header's own box, once each (`seen`: a cell may be laid out more than once).
+struct Pin {
+    story: StoryRef,
+    /// Where the header's box sits; `None` while its height is worked out.
+    frame: Option<PinFrame>,
+    layers: Vec<ObjectLayer>,
+    seen: std::collections::HashSet<(Vec<u32>, usize)>,
+}
+
+/// A [`PageFrame`] of its own.
+struct PinFrame {
+    sect: Arc<SectionProps>,
+    margin_area: Option<(f32, f32)>,
+    origin: (f32, f32),
+    number: u32,
+    mirror: bool,
+}
+
+impl Pin {
+    fn new(story: StoryRef, frame: Option<PageFrame>) -> Self {
+        let frame = frame.map(|f| PinFrame {
+            sect: Arc::new(f.sect.clone()),
+            margin_area: f.margin_area,
+            origin: f.origin,
+            number: f.number,
+            mirror: f.mirror,
+        });
+        Pin { story, frame, layers: Vec::new(), seen: std::collections::HashSet::new() }
+    }
+
+    /// Whether `float`, in a table cell of `story`, is placed on the page from here: only when
+    /// both its positions are measured from the page or its margins.
+    fn takes(&self, story: StoryRef, float: &Float) -> bool {
+        use Anchor::*;
+        self.story == story
+            && float.outside_cell
+            && matches!(float.h_rel, Page | Margin | LeftMargin | RightMargin | InsideMargin | OutsideMargin)
+            && matches!(float.v_rel, Page | Margin | TopMargin | BottomMargin | InsideMargin | OutsideMargin)
+    }
+}
+
+fn is_header_or_footer(ctx: &Ctx, story: StoryRef) -> bool {
+    use doc4me_doc::PartKind::{Footer, Header};
+    matches!(story, StoryRef::Part(id) if ctx.doc.parts.get(&id).is_some_and(|p| matches!(p.kind, Header | Footer)))
 }
 
 /// Whether `story` is a header in a document of Word 2010's layout or older (compatibility mode
@@ -1475,10 +1535,27 @@ fn layout_blocks(
                 // Floating objects anchored here: place them, then wrap the text around them.
                 // One left out of the layout (hidden, or deleted in the final text) takes no room.
                 let mut floats = HashMap::new();
+                // Of these, the ones placed on the page from a header's or footer's cell.
+                let mut pinned: Vec<usize> = Vec::new();
                 let left_out = left_out_objects(ctx.doc, p, table.map(|t| &t.chr), ctx.opts.show_hidden, ctx.hide_deleted);
                 for (oi, (off, o)) in p.objects_with_offsets().enumerate() {
                     let Some((w, h, float)) = floating(o) else { continue };
                     if left_out(oi) {
+                        continue;
+                    }
+                    if let Some(pin) = ctx.pin.as_ref().filter(|pin| table.is_some() && pin.takes(story, float)) {
+                        // No room taken in the cell, whether or not the page is known yet.
+                        let page = pin.frame.as_ref().map(|f| (f.sect.clone(), f.margin_area, f.origin, f.number, f.mirror));
+                        pinned.push(oi);
+                        let page = page.as_ref().map(|(sect, margin_area, origin, number, mirror)| PageFrame {
+                            sect,
+                            margin_area: *margin_area,
+                            origin: *origin,
+                            number: *number,
+                            mirror: *mirror,
+                        });
+                        let (w, h) = drawn_size(ctx, page, o, w, h, float, depth);
+                        floats.insert(oi, (float_rect(page, (0.0, width), para_top, w, h, float, None), None));
                         continue;
                     }
                     let drop = ctx.float_drops.iter().find(|(dp, doff, _)| *doff == off && *dp == path).map_or(0.0, |(_, _, d)| *d);
@@ -1486,8 +1563,19 @@ fn layout_blocks(
                     // Offsets from the paragraph count from above its space before: zenodo-157's
                     // picture 23.25 pt below a cell's first paragraph (10 pt before) stands 23.25 pt
                     // below the row's top in Word's PDF.
-                    let mut r = float_rect(frame, (0.0, width), para_top, w, h, float, ctx.cell_end.filter(|_| table.is_some()));
+                    let mut r =
+                        float_rect(frame, (0.0, width), para_top, w, h, float, ctx.cell_end.filter(|_| table.is_some() && !float.outside_cell));
                     r.y += drop;
+                    // One anchored left of its cell moves in to the cell's left edge, as one past
+                    // the right edge does (`float_rect`): a letterhead's logo.
+                    if let Some((left, _)) = cell_edges.filter(|(l, _)| l.is_finite())
+                        && !float.outside_cell
+                        && float.h_align.is_none()
+                        && matches!(float.h_rel, Anchor::Column | Anchor::Margin)
+                        && matches!(float.wrap, Wrap::Square | Wrap::Tight | Wrap::Through | Wrap::TopAndBottom)
+                    {
+                        r.x = r.x.max(left);
+                    }
                     let outline = ctx.wrap_outline(o);
                     let area = drawing_wrap_area(ctx.doc, r, float, outline.as_deref().map(|v| v.as_slice()));
                     // A table cell grows to hold a picture its text wraps around: zenodo-053's
@@ -1536,7 +1624,17 @@ fn layout_blocks(
                     let (inline, floating) =
                         place_objects(ctx, story, &path, p, &pl, (0, pl.lines.len()), (0.0, y + lead), &at, (&floats, None), depth);
                     items.extend(inline);
-                    layers.extend(floating);
+                    for layer in floating {
+                        let off = layer.anchor.filter(|(oi, _)| pinned.contains(oi)).map(|(_, off)| off);
+                        match (off, ctx.pin.as_mut()) {
+                            (Some(off), Some(pin)) => {
+                                if pin.frame.is_some() && pin.seen.insert((path.clone(), off)) {
+                                    pin.layers.push(layer);
+                                }
+                            }
+                            _ => layers.push(layer),
+                        }
+                    }
                 }
                 y += bx.top + pl.height;
                 if let Some(t) = &taken {
@@ -2723,8 +2821,8 @@ impl PageBuilder<'_> {
         self.number = self.number.wrapping_add(1);
         let (w, h) = if self.web { (s.page_w, f32::MAX / 4.0) } else { (s.page_w, s.page_h) };
         // A footer taller than the bottom margin pushes the body up (Word: no gap), leaving it at
-        // least a little room.
-        let bottom = (s.page_h - s.margin_bottom.abs()).min(self.foot_top.max(body_top + 36.0));
+        // least a little room. ODF keeps the footer's spacing above it.
+        let bottom = (s.page_h - s.margin_bottom.abs()).min((self.foot_top - band_gap(s.footer_gap)).max(body_top + 36.0));
         let body = Rect::new(s.margin_left + s.gutter, body_top, s.text_width(), (bottom - body_top).max(36.0));
         let mut decor = Vec::new();
         if !self.web {
@@ -2962,6 +3060,7 @@ fn layout_pass(
         floats_above: HashMap::new(),
         cell_neighbours: None,
         cell_edges: None,
+        pin: None,
     };
     let (all_heads, all_feet) = (linked_all(&sections, |s| s.headers), linked_all(&sections, |s| s.footers));
     ctx.heads = all_heads.clone();
@@ -3196,10 +3295,14 @@ fn layout_pass(
         // Newspaper columns are balanced on the section's last page when the next section starts
         // on the same page (a continuous break), as in Word. That page is laid out again from the
         // start of the block that reaches it, with shorter columns (see `balance_columns`).
-        let balance = !web
-            && pb.cols.len() > 1
-            && sect.valign == doc4me_doc::props::VAlign::Top
-            && sections.get(si + 1).is_some_and(|(_, s)| s.start == SectionStart::Continuous);
+        // An ODF section may ask for balanced columns at the end of the document too, or for none.
+        let next = sections.get(si + 1).map(|(_, s)| s.start);
+        let follows = match sect.balance_columns {
+            None => next == Some(SectionStart::Continuous),
+            Some(true) => next.is_none() || next == Some(SectionStart::Continuous),
+            Some(false) => false,
+        };
+        let balance = !web && pb.cols.len() > 1 && sect.valign == doc4me_doc::props::VAlign::Top && follows;
         pb.col_break_page = None;
         let mut from = balance.then(|| (block, Snap::take(&mut pb, &ctx)));
         while block <= last {
@@ -3681,8 +3784,14 @@ fn body_top_for(ctx: &mut Ctx, sect: &SectionProps, header: Option<u32>) -> f32 
     // (Only measured: its lists and equations count when it is drawn.)
     let h = uncounted(ctx, |ctx| layout_box(ctx, StoryRef::Part(id), &blocks, &[], sect.text_width(), None, 0, Some(frame))).height;
     ctx.track_totals = track;
-    // Word starts the body right below a header that reaches past the top margin, no gap.
-    sect.margin_top.max(sect.header + h)
+    // Word starts the body right below a header that reaches past the top margin, no gap; ODF
+    // keeps the header's spacing.
+    sect.margin_top.max(sect.header + h + band_gap(sect.header_gap))
+}
+
+/// ODF's spacing between a header or footer and the body, kept within a page.
+fn band_gap(gap: f32) -> f32 {
+    if gap.is_finite() { gap.clamp(0.0, 1584.0) } else { 0.0 }
 }
 
 /// Where the footer starts (as `headers_footers` places it), `f32::MAX` without one.
@@ -4769,7 +4878,7 @@ fn place_objects(
             }
             ctx.fields.page = saved_page;
             if floating {
-                layers.push(ObjectLayer { behind: float.wrap == Wrap::BehindText, z_order: float.z_order, items });
+                layers.push(ObjectLayer { behind: float.wrap == Wrap::BehindText, z_order: float.z_order, anchor: Some((oi, c.start)), items });
             } else {
                 inline.extend(items);
             }
@@ -4784,6 +4893,8 @@ fn place_objects(
 struct ObjectLayer {
     behind: bool,
     z_order: u32,
+    /// The object's index in its paragraph and its byte offset there, when it is one.
+    anchor: Option<(usize, usize)>,
     items: Vec<Placed>,
 }
 
@@ -5420,7 +5531,7 @@ fn place_para_alone(ctx: &mut Ctx, pb: &mut PageBuilder, p: &Paragraph, block: u
         let low_section = pb.cols.len() <= 1 && !pb.web && !pb.at_page_top();
         let page_room = pb.sect.page_h - pb.sect.margin_bottom.abs() - body_top;
         let full = pb.uncapped_bottom() - pb.top;
-        let full = if pb.cols.len() <= 1 && !pb.web { full.max(page_room.min(pb.foot_top - body_top)) } else { full };
+        let full = if pb.cols.len() <= 1 && !pb.web { full.max(page_room.min(pb.foot_top - band_gap(pb.sect.footer_gap) - body_top)) } else { full };
         // (Against the whole column: balanced columns grow to hold it.) With the fraction of a
         // point a line may run past the room left: zenodo-113's Heading 2 and the line it keeps
         // with end 0.02 pt past the bottom margin here as on Word's page 3.
@@ -7666,6 +7777,8 @@ mod tests_beside;
 mod tests_bidi;
 #[cfg(test)]
 mod tests_budget;
+#[cfg(test)]
+mod tests_cell_floats;
 #[cfg(test)]
 mod tests_complex;
 #[cfg(test)]

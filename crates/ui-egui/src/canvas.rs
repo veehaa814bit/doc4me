@@ -306,7 +306,9 @@ impl Default for CanvasState {
 /// See [`CanvasState::unit_drag`].
 struct UnitDrag {
     unit: &'static str,
-    /// Clicks in a row that made it (2 or 3; 1 for Ctrl/⌘+click).
+    /// The press was in the selection bar (the page margin beside the text).
+    from_bar: bool,
+    /// Clicks in a row that made it (2 or 3; 1 for Ctrl/⌘+click and a click in the selection bar).
     clicks: u8,
     start: Pos,
     end: Pos,
@@ -1729,12 +1731,17 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
         ui.ctx().set_cursor_icon(c);
     } else if resp.hovered() || app.canvas.obj_drag.is_some() {
         let over_object = ui.input(|i| i.pointer.latest_pos()).and_then(|p| crate::objects::cursor(app, &layout, &rects, geo.scale, p));
-        let pen = app.canvas.highlighter.as_deref().filter(|_| over_object.is_none() && app.session.painter.is_none());
+        let (at, alt) = ui.input(|i| (i.pointer.latest_pos(), i.modifiers.alt));
+        let bar = over_object.is_none()
+            && app.canvas.text_drag.is_none()
+            && app.canvas.obj_drag.is_none()
+            && at.is_some_and(|p| over_selection_bar(app, &layout, &rects, geo.scale, p, alt));
+        let pen = app.canvas.highlighter.as_deref().filter(|_| over_object.is_none() && !bar && app.session.painter.is_none());
         if let Some((color, p)) = pen.zip(ui.input(|i| i.pointer.latest_pos())) {
             ui.ctx().set_cursor_icon(egui::CursorIcon::None);
             paint_highlighter_pen(ui, p, color);
         } else {
-            ui.ctx().set_cursor_icon(over_object.unwrap_or(egui::CursorIcon::Text));
+            ui.ctx().set_cursor_icon(over_object.unwrap_or(if bar { egui::CursorIcon::Default } else { egui::CursorIcon::Text }));
         }
     }
     crate::table_resize::cursor(app, ui, &resp, &layout, &rects, geo.scale);
@@ -2421,6 +2428,16 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
         if app.session.math.is_some() {
             let _ = app.run("equation.exit", json!({}));
         }
+        // The selection bar (the margin beside body text): a click selects the line, a double-click
+        // the paragraph, a triple-click or Ctrl/⌘+click the document; Shift+click extends by lines;
+        // dragging grows the selection by what was clicked.
+        if !mods.alt
+            && story == StoryRef::Body
+            && let Some(line) = layout.selection_bar_at(page, x, y)
+        {
+            press_selection_bar(app, line, page, clicks, mods);
+            return;
+        }
         let Some(pos) = layout.hit_drawn(page, x, y, story) else { return };
         // Ctrl/⌘+click follows a hyperlink.
         if mods.command
@@ -2483,7 +2500,7 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
         if let Some(unit) = unit {
             let _ = app.run(&format!("select.{unit}"), json!({}));
             let (start, end) = app.session.sel.ordered();
-            app.canvas.unit_drag = Some(UnitDrag { unit, clicks, start, end, last: pos });
+            app.canvas.unit_drag = Some(UnitDrag { unit, from_bar: false, clicks, start, end, last: pos });
         }
         app.session.page_hint = page;
         app.canvas.dragging = true;
@@ -2540,7 +2557,13 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
         && ui.input(|i| i.pointer.primary_down())
         && let Some(d) = app.canvas.unit_drag.as_mut()
     {
-        if let Some(pos) = layout.hit_drawn(page, x, y, story)
+        // Lines grow line by line wherever the pointer is across; the whole document can't grow.
+        let target = match d.unit {
+            "line" => layout.body_line_at(page, y),
+            "document" => None,
+            _ => layout.hit_drawn(page, x, y, story),
+        };
+        if let Some(pos) = target
             && pos != d.last
         {
             d.last = pos.clone();
@@ -2581,6 +2604,46 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
             ui.label(tip);
         });
     }
+}
+
+/// A press in the selection bar beside the line that starts at `line`.
+fn press_selection_bar(app: &mut WordApp, line: Pos, page: usize, clicks: u8, mods: egui::Modifiers) {
+    app.canvas.column_drag = None;
+    app.session.page_hint = page;
+    let (unit, start, end) = if mods.shift {
+        let anchor = app.session.sel.anchor.clone();
+        app.canvas.highlight_press = app.run("select.dragUnit", json!({"unit": "line", "start": anchor, "end": anchor, "pos": line})).is_ok();
+        ("line", anchor.clone(), anchor)
+    } else {
+        let unit = match clicks {
+            _ if mods.command => "document",
+            3.. => "document",
+            2 => "paragraph",
+            _ => "line",
+        };
+        let set = app.run("caret.set", json!({ "pos": line }));
+        app.canvas.highlight_press = set.is_ok();
+        let (id, params) = match unit {
+            "document" => ("select.all", json!({"whole": true})),
+            "paragraph" => ("select.paragraph", json!({})),
+            _ => ("select.line", json!({})),
+        };
+        let _ = app.run(id, params);
+        let (start, end) = app.session.sel.ordered();
+        (unit, start, end)
+    };
+    app.canvas.unit_drag = Some(UnitDrag { unit, from_bar: true, clicks, start, end, last: line });
+    app.canvas.dragging = true;
+}
+
+/// Whether the pointer at `p` shows the selection bar's arrow: over the bar, or while a drag that
+/// began there goes on. A drag of selected text keeps its own pointer.
+fn over_selection_bar(app: &WordApp, layout: &DocLayout, rects: &[Rect], scale: f32, p: Pos2, alt: bool) -> bool {
+    if app.canvas.dragging {
+        return app.canvas.unit_drag.as_ref().is_some_and(|d| d.from_bar);
+    }
+    !alt && app.session.sel.focus.story == StoryRef::Body
+        && page_at(rects, layout, scale, p).is_some_and(|(page, x, y)| layout.selection_bar_at(page, x, y).is_some())
 }
 
 /// Highlighter mode's pointer: the highlight icon with its nib at `p`, in the mode's colour.
@@ -3318,6 +3381,10 @@ fn is_followable_link(url: &str) -> bool {
 #[cfg(test)]
 #[path = "canvas_highlighter_tests.rs"]
 mod highlighter_tests;
+
+#[cfg(test)]
+#[path = "canvas_selection_bar_tests.rs"]
+mod selection_bar_tests;
 
 #[cfg(test)]
 mod tests {

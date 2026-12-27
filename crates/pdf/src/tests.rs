@@ -1230,3 +1230,55 @@ fn a_page_picture_goes_behind_every_page_and_changes_with_its_corrections() {
     // (A few bytes of the compressed file change between two exports.)
     assert!(export(&d, &PdfOptions::default()).unwrap().len().abs_diff(plain.len()) < 64, "no picture is held");
 }
+
+// The title in the viewer's title bar: ported from WordCraft (MIT OR Apache-2.0).
+
+/// What a reader sees of the catalog's `/ViewerPreferences`, the Info title and the page count.
+struct ViewerView {
+    display_doc_title: Option<bool>,
+    title: Option<String>,
+    pages: usize,
+}
+
+fn viewer_view(bytes: &[u8]) -> ViewerView {
+    use hayro_syntax::object::Dict;
+    let pdf = hayro_syntax::Pdf::new(bytes.to_vec()).expect("the export parses");
+    let catalog = pdf.xref().get::<Dict<'_>>(pdf.xref().root_id()).expect("catalog");
+    let display_doc_title = catalog.get::<Dict<'_>>(b"ViewerPreferences").and_then(|vp| vp.get::<bool>(b"DisplayDocTitle"));
+    let title = pdf.metadata().title.as_ref().map(|t| String::from_utf8_lossy(t).into_owned());
+    ViewerView { display_doc_title, title, pages: pdf.pages().len() }
+}
+
+#[test]
+fn titled_pdf_asks_viewers_to_show_the_title() {
+    for compress in [false, true] {
+        for (doc_title, opt_title) in [("Annual report", None), ("", Some("Title from options")), ("Doc title", Some("Override"))] {
+            let mut d = Document::from_text("Body text");
+            d.core.title = doc_title.into();
+            let opts = PdfOptions { title: opt_title.map(str::to_owned), compress, tagged: true, ..Default::default() };
+            let bytes = export(&d, &opts).unwrap();
+            let label = format!("compress={compress} title={doc_title:?} override={opt_title:?}");
+
+            let view = viewer_view(&bytes);
+            assert_eq!(view.display_doc_title, Some(true), "{label}");
+            assert!(view.title.is_some_and(|t| !t.is_empty()), "{label}: the Info title is kept");
+            assert_eq!(view.pages, 1, "{label}");
+        }
+    }
+}
+
+#[test]
+fn untitled_pdf_leaves_the_viewer_preferences_out() {
+    for compress in [false, true] {
+        for (doc_title, opt_title) in [("", None), ("  \t", None), ("Doc title", Some("  ")), ("Doc title", Some(""))] {
+            let mut d = Document::from_text("Body text");
+            d.core.title = doc_title.into();
+            let opts = PdfOptions { title: opt_title.map(str::to_owned), compress, ..Default::default() };
+            let bytes = export(&d, &opts).unwrap();
+            let view = viewer_view(&bytes);
+            assert_eq!(view.display_doc_title, None, "compress={compress} {doc_title:?} {opt_title:?}");
+            assert_eq!(view.title, None);
+            assert!(!String::from_utf8_lossy(&bytes).contains("DisplayDocTitle"));
+        }
+    }
+}

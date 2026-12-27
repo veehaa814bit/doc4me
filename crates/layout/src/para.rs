@@ -1767,7 +1767,8 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
         .then(|| p.text.chars().next())
         .flatten()
         .filter(|c| !matches!(*c, '\t' | LINE_BREAK | PAGE_BREAK | COLUMN_BREAK | OBJ | '\r' | ' '))
-        .filter(|c| p.text.len() > c.len_utf8());
+        .map(|_| doc4me_doc::cluster::drop_cap_len(&p.text))
+        .filter(|len| p.text.len() > *len);
     let mut drop_cap = None;
     let mut drop_cap_w = 0.0;
     let mut maths = Vec::new();
@@ -1840,13 +1841,15 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
             None => ("", ""),
         };
         if range.start == 0
-            && let Some(c) = drop_first
-            && let Some(first) = text.get(..c.len_utf8())
+            && let Some(cap_len) = drop_first
+            && let Some(first) = text.get(..cap_len.min(text.len()))
         {
             // The lines it spans are as far apart as this text's lines: the font's line height under
             // the paragraph's spacing, on the line grid when it snaps (as `break_lines` does).
-            let si = b.style(&rc, None, false);
-            let natural = b.styles.get(si as usize).map_or(rc.size * 1.2, |st| st.ascent + st.descent);
+            // Thai and other complex-script letters have a font and size of their own.
+            let own = if first.chars().any(|c| rc.uses_complex(c)) { Arc::new(rc.complex()) } else { rc.clone() };
+            let si = b.style(&own, None, false);
+            let natural = b.styles.get(si as usize).map_or(own.size * 1.2, |st| st.ascent + st.descent);
             let grid = Some(&env.grid).filter(|g| g.line.is_some() && rp.snap_to_grid);
             let line_h = match (rp.line_spacing, grid) {
                 (LineSpacing::Multiple(m), Some(g)) => g.snap_height(natural) * m,
@@ -1860,19 +1863,20 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
             // Capital height is ~0.7 em: the letter's cap spans from line 1's caps to line N's baseline.
             let mut big = (*rc).clone();
             // `clamp` would panic here when the text itself is larger than 1000 pt.
-            big.size = (((lines - 1.0) * line_h + rc.size * 0.7) / 0.7).min(1000.0).max(rc.size);
+            big.size = (((lines - 1.0) * line_h + own.size * 0.7) / 0.7).min(1000.0).max(own.size);
+            big.size_cs = big.size;
             let before = b.clusters.len();
             b.shape(first, 0, &Arc::new(big), None);
             let w: f32 = b.clusters.get(before..).map(|c| c.iter().map(|c| c.adv).sum()).unwrap_or(0.0);
             // In the margin the lines beside it keep their indent.
-            let indent = if rp.drop_cap_margin { 0.0 } else { w + rp.drop_cap_distance.unwrap_or(rc.size * 0.3) };
+            let indent = if rp.drop_cap_margin { 0.0 } else { w + rp.drop_cap_distance.unwrap_or(rc.size * doc4me_doc::resolve::DROP_CAP_GAP) };
             drop_cap = Some((b.clusters.len() - before, rp.drop_cap, indent));
             drop_cap_w = w;
             // The letter hangs beside the text; lines flow at the indent `break_lines` adds.
             for c in b.clusters.iter_mut().skip(before) {
                 c.adv = 0.0;
             }
-            seg = c.len_utf8();
+            seg = first.len();
             // A drop cap is drawn apart from its word: nothing after it joins it, in this run or
             // in the runs after it.
             shown_floor = shown_start.saturating_add(seg);

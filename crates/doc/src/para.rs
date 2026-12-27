@@ -266,6 +266,10 @@ pub struct Float {
     /// Whether Word should lock the drawing against moving and resizing.
     #[serde(skip_serializing_if = "is_false")]
     pub locked: bool,
+    /// Layout in table cell off (`wp:anchor/@layoutInCell="0"`, VML `o:allowincell="f"`): anchored
+    /// in a table cell, the object is placed from the page rather than kept in the cell.
+    #[serde(skip_serializing_if = "is_false")]
+    pub outside_cell: bool,
     /// The width and the height as a share of the page or a margin (`wp14:sizeRelH`,
     /// `wp14:sizeRelV`), which Word sizes a floating object by instead of its own size: a cover
     /// page's sidebar is as tall as any page. See [`RelSize`].

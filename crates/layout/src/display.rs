@@ -947,7 +947,7 @@ fn draw_label(
     pl: &ParaLayout,
     (x, base): (f32, f32),
     opts: &DisplayOptions,
-    alpha: f32,
+    (alpha, auto): (f32, Option<Rgb>),
     out: &mut Vec<Draw>,
 ) {
     let Some(lab) = &pl.label else { return };
@@ -992,7 +992,7 @@ fn draw_label(
             face: st.face,
             size: st.glyph_size(),
             glyphs,
-            color: del_color.unwrap_or_else(|| text_color(&st.rc.color, None)),
+            color: del_color.unwrap_or_else(|| auto_text_color(auto, &st.rc.color, None)),
             alpha,
             synth_bold: st.synth_bold || del_mark == Some(DeleteMark::Bold),
             synth_italic: st.synth_italic || del_mark == Some(DeleteMark::Italic),
@@ -1036,6 +1036,11 @@ fn lines(
 ) {
     let Some(first) = pl.lines.get(l0) else { return };
     let para = doc.para(story, path);
+    // Inside a text box whose shape style gives its text a colour, that is what automatic means.
+    let auto = match story {
+        StoryRef::Part(id) => doc.parts.get(&id).and_then(|p| p.body.auto_color),
+        StoryRef::Body => None,
+    };
     for li in l0..l1 {
         let Some(line) = pl.lines.get(li) else { continue };
         let top = y + (line.top - first.top);
@@ -1111,7 +1116,7 @@ fn lines(
             out.push(Draw::Fill { rect: Rect::new(sx, sy, side, side), color: KEEP_MARK, alpha, text_bg: false });
         }
         if li == pl.label_line() {
-            draw_label(doc, para, pl, (x, base), opts, alpha, out);
+            draw_label(doc, para, pl, (x, base), opts, (alpha, auto), out);
         }
         // Hyphen at a hyphenated line end.
         if let Some((si, gid, adv)) = line.hyphen
@@ -1122,7 +1127,7 @@ fn lines(
                 face: st.face,
                 size: st.glyph_size(),
                 glyphs: vec![(gid, hx, base - st.shift)],
-                color: text_color(&st.rc.color, None),
+                color: auto_text_color(auto, &st.rc.color, None),
                 alpha,
                 synth_bold: st.synth_bold,
                 synth_italic: st.synth_italic,
@@ -1243,12 +1248,12 @@ fn lines(
             // Moved text marked (none) is plain text, its colour setting aside.
             let plain_move = (moved_from && m.move_from_mark == DeleteMark::None) || (moved_to && m.move_to_mark == InsertMark::None);
             let color = match (ins, del) {
-                _ if plain_move => text_color(&rc.color, rc.shading.or(rc.highlight)),
+                _ if plain_move => auto_text_color(auto, &rc.color, rc.shading.or(rc.highlight)),
                 (_, Some(r)) if moved_from => m.move_from_color.unwrap_or_else(|| author(r)),
                 (Some(r), _) if moved_to => m.move_to_color.unwrap_or_else(|| author(r)),
                 (Some(r), _) => m.insert_color.unwrap_or_else(|| author(r)),
                 (None, Some(r)) => m.delete_color.unwrap_or_else(|| author(r)),
-                _ => text_color(&rc.color, rc.shading.or(rc.highlight)),
+                _ => auto_text_color(auto, &rc.color, rc.shading.or(rc.highlight)),
             };
             let ins_mark = ins.map(|_| if moved_to { m.move_to_mark } else { m.insert_mark });
             let del_mark = del.map(|_| if moved_from { m.move_from_mark } else { m.delete_mark });
@@ -1450,7 +1455,7 @@ fn lines(
                 face: st.face,
                 size: st.glyph_size(),
                 glyphs,
-                color: text_color(&st.rc.color, None),
+                color: auto_text_color(auto, &st.rc.color, None),
                 alpha,
                 synth_bold: false,
                 synth_italic: false,
@@ -1499,7 +1504,7 @@ fn lines(
             let (Some(c), Some(left)) = (pl.clusters.get(*k), line.cl_left(*k)) else { continue };
             let Some(st) = pl.styles.get(c.style as usize) else { continue };
             let rect = Rect::new(x + left + e.x, base - st.shift - e.top, e.w, e.h);
-            let color = text_color(&st.rc.color, None);
+            let color = auto_text_color(auto, &st.rc.color, None);
             out.push(Draw::Shape {
                 rect,
                 kind: e.kind,
@@ -1545,7 +1550,7 @@ fn lines(
                     face: st.face,
                     size: st.glyph_size(),
                     glyphs: run.iter().map(|(_, g)| (g.gid, cx + g.dx, y - g.dy)).collect(),
-                    color: text_color(&st.rc.color, st.rc.shading.or(st.rc.highlight)),
+                    color: auto_text_color(auto, &st.rc.color, st.rc.shading.or(st.rc.highlight)),
                     alpha,
                     synth_bold: st.synth_bold,
                     synth_italic: st.synth_italic,
@@ -2232,6 +2237,14 @@ pub fn text_color(c: &TextColor, background: Option<Rgb>) -> Rgb {
                 Rgb::BLACK
             }
         }
+    }
+}
+
+/// [`text_color`], with `auto` for automatic text where the box it is in sets one.
+fn auto_text_color(auto: Option<Rgb>, c: &TextColor, background: Option<Rgb>) -> Rgb {
+    match (c, auto) {
+        (TextColor::Auto, Some(rgb)) => rgb,
+        _ => text_color(c, background),
     }
 }
 
