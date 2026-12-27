@@ -526,7 +526,7 @@ pub fn metric_compatible(requested: &str, substitute: &str) -> bool {
         &["Palatino Linotype", "Palatino", "Book Antiqua", "TeX Gyre Pagella", "P052", "URW Palladio L", "Palladio"],
         &["TH SarabunPSK", "TH Sarabun New"],
     ];
-    let requested = charset_base_family(requested.trim());
+    let requested = charset_base_family(listed_family(requested.trim()));
     let (requested, substitute) = (requested.trim(), substitute.trim());
     requested.eq_ignore_ascii_case(substitute)
         || GROUPS.iter().any(|group| {
@@ -551,6 +551,30 @@ pub fn is_known_face(family: &str) -> bool {
     let db = FontDb::global();
     db.has_family(family) || open_substitute(family).is_some_and(|open| db.has_family(open))
 }
+
+/// The one family text asking for a list of fallbacks (`Liberation Serif;Times New Roman`, as other
+/// word processors write a font's name) is set in: the first that is installed, else the first
+/// with a substitute of its own, else the first. Any other name is itself.
+pub fn listed_family(family: &str) -> &str {
+    if !family.contains(';') {
+        return family;
+    }
+    let names = || family.split(';').map(str::trim).filter(|f| !f.is_empty()).take(MAX_LISTED);
+    let db = FontDb::global();
+    names()
+        .find(|f| db.has_family(f) || db.has_family(charset_base_family(f)))
+        .or_else(|| names().find(|f| !is_unknown(f)))
+        .or_else(|| names().next())
+        .unwrap_or(family)
+}
+
+/// Does `asked`, a family or a list of fallbacks, name `family`?
+pub fn names_family(asked: &str, family: &str) -> bool {
+    asked.eq_ignore_ascii_case(family) || (asked.contains(';') && asked.split(';').any(|f| f.trim().eq_ignore_ascii_case(family.trim())))
+}
+
+/// Most names of a fallback list looked at.
+const MAX_LISTED: usize = 32;
 
 /// Whether `family` is a font neither installed nor known by name: only the list any unknown font
 /// gets is left for it. A fallback list (`;`) is never one.
@@ -595,6 +619,14 @@ pub fn resolve(family: &str, bold: bool, italic: bool) -> Resolved {
         if cacheable && let Some(r) = c.1.get(&key) {
             return *r;
         }
+    }
+    if family.contains(';') {
+        let r = resolve(listed_family(family), bold, italic);
+        let mut c = cache.lock().unwrap_or_else(|e| e.into_inner());
+        if cacheable && c.0 == generation {
+            c.1.insert(key, r);
+        }
+        return r;
     }
     if let Some((base, b, i)) = face_name(family) {
         let r = if let Some(weight) = overpass_weight(family) {

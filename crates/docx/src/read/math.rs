@@ -316,6 +316,32 @@ fn wrpr(pr: Option<&El>, out: &mut MRun) {
     }
 }
 
+/// The one colour every math run of `nodes` has, when they all have the same.
+fn shared_color(nodes: &mut Arg) -> Option<Rgb> {
+    let mut colors = Vec::new();
+    doc4me_doc::math_edit::each_run_mut(nodes, &mut |r| {
+        if colors.len() < 2 && !colors.contains(&r.color) {
+            colors.push(r.color);
+        }
+    });
+    match colors.as_slice() {
+        [one] => *one,
+        _ => None,
+    }
+}
+
+/// Take that colour off `math`'s runs: it is the equation's, which Font Color then changes.
+pub fn lift_color(math: &mut Math) -> Option<Rgb> {
+    let color = shared_color(&mut math.nodes)?;
+    doc4me_doc::math_edit::each_run_mut(&mut math.nodes, &mut |r| r.color = None);
+    Some(color)
+}
+
+/// The colour [`lift_color`] takes from equation `m` (`m:oMath`) when it is read.
+pub fn color_of(m: &El) -> Option<Rgb> {
+    lift_color(&mut read_omath(m, Default::default()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

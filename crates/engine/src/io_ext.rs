@@ -9,10 +9,15 @@ pub fn open(ext: &str, bytes: &[u8], page: &doc4me_doc::section::SectionProps) -
         "doc" | "dot" => Some(doc4me_docbin::read(bytes).map_err(|e| e.to_string())),
         // Word XML Document (Flat OPC) or Word 2003 XML, told apart by the root element.
         "xml" => Some(crate::io::read_docx_xml(bytes).map_err(|e| e.to_string())),
-        // HTML, Markdown, ODT, RTF…: pictures fit the text width (see `io::fit_pictures`).
+        // HTML, Markdown, RTF…: pictures fit the text width (see `io::fit_pictures`), in an
+        // OpenDocument file those whose size it doesn't say.
         other => doc4me_formats::import_on(other, bytes, page).map(|r| {
             r.map(|mut doc| {
-                crate::io::fit_pictures(&mut doc);
+                if matches!(other, "odt" | "ott" | "fodt") {
+                    crate::io::fit_unsized_pictures(&mut doc);
+                } else {
+                    crate::io::fit_pictures(&mut doc);
+                }
                 doc
             })
         }),
@@ -41,8 +46,41 @@ pub fn save(ext: &str, doc: &Document, opts: &crate::io::ExportOptions) -> Optio
             let out = crate::cmd::references::output_fields(doc);
             Some(doc4me_pdf::export(out.as_ref().unwrap_or(doc), &pdf).map_err(|e| e.to_string()))
         }
-        other => doc4me_formats::export_with(other, doc, &doc4me_formats::ExportOptions { comments: opts.markup && opts.comments }),
+        other => {
+            let pictures = matches!(other, "htm" | "html" | "xhtml" | "rtf" | "odt" | "ott" | "fodt").then(|| with_graphic_pictures(doc)).flatten();
+            let doc = pictures.as_ref().unwrap_or(doc);
+            doc4me_formats::export_with(other, doc, &doc4me_formats::ExportOptions { comments: opts.markup && opts.comments })
+        }
     }
+}
+
+/// `doc` with its charts and SmartArt drawings as pictures of themselves, in place and at their
+/// size, for the formats that write pictures but none of these. `None` when it has none.
+fn with_graphic_pictures(doc: &Document) -> Option<Document> {
+    use doc4me_doc::para::InlineObject;
+    let drawn = |o: &InlineObject| {
+        matches!(o, InlineObject::Graphic { graphic, w, h, float, .. }
+            if !graphic.items.is_empty() && !float.hidden && w.is_finite() && h.is_finite() && *w > 0.0 && *h > 0.0)
+    };
+    let mut output = doc.clone();
+    let mut media = Document::new();
+    media.media = std::mem::take(&mut output.media);
+    let mut any = false;
+    output.objects_mut(&drawn, &mut |obj| {
+        let InlineObject::Graphic { w, h, alt, float, graphic } = obj else { return };
+        let area = doc4me_geom::Rect::new(0.0, 0.0, *w, *h);
+        let items = doc4me_layout::display::graphic_draws(doc, graphic, area, 1.0);
+        // Twice the points for common sizes; a large one's picture is capped.
+        let scale = 2.0_f32.min(1024.0 / w.max(*h));
+        let png = doc4me_render::render_items(doc, &items, area, scale, &Default::default()).to_png();
+        if !png.is_empty() {
+            any = true;
+            let media = media.add_media(png, "png");
+            *obj = InlineObject::Image { media, w: *w, h: *h, alt: alt.clone(), float: float.clone(), crop: [0.0; 4], ole: None, video: None };
+        }
+    });
+    output.media = media.media;
+    any.then_some(output)
 }
 
 /// The quality page images are saved at as JPEG (1–100): sharp text in a file several times

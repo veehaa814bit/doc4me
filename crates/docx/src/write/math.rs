@@ -4,12 +4,16 @@ use doc4me_doc::math::{
     Arg, BrkBin, BrkBinSub, ColJc, FracKind, LimLoc, MAX_DEPTH, MAX_MATRIX_COLS, MAX_MATRIX_ROWS, MNode, MRun, MScr, MSty, Math, MathJc, MathProps,
     ScriptKind, parse_linear,
 };
+use doc4me_doc::props::Rgb;
 
 use crate::xml::W;
 
 /// Write an equation: `m:oMath`, inside `m:oMathPara` for a display equation. The source OMML
 /// is written back unchanged when the equation came from a file.
-pub fn write_equation(w: &mut W, linear: &str, display: bool, math: &Math) {
+///
+/// `color` is the equation's own colour (its run's): each math run without one takes it, as Word
+/// keeps it. The source OMML stays while its colour is still that one.
+pub fn write_equation(w: &mut W, linear: &str, display: bool, math: &Math, color: Option<Rgb>) {
     if display {
         w.open("m:oMathPara", &[]);
         let jc = match math.jc {
@@ -24,15 +28,26 @@ pub fn write_equation(w: &mut W, linear: &str, display: bool, math: &Math) {
             w.close("m:oMathParaPr");
         }
     }
-    if !math.omml.is_empty() && math.omml.starts_with("<m:oMath") && crate::xml::parse(wrap_ns(&math.omml).as_bytes()).is_ok() {
+    let source = (!math.omml.is_empty() && math.omml.starts_with("<m:oMath"))
+        .then(|| crate::xml::parse(wrap_ns(&math.omml).as_bytes()).ok())
+        .flatten()
+        .filter(|x| x.child("m:oMath").is_none_or(|m| crate::read::math::color_of(m) == color));
+    if source.is_some() {
         w.raw(&math.omml);
     } else {
-        let parsed;
+        let mut own;
         let nodes: &Arg = if math.nodes.is_empty() {
-            parsed = parse_linear(linear);
-            &parsed
+            own = parse_linear(linear);
+            &own
         } else {
             &math.nodes
+        };
+        let nodes = if color.is_some() {
+            own = nodes.clone();
+            doc4me_doc::math_edit::each_run_mut(&mut own, &mut |r| r.color = r.color.or(color));
+            &own
+        } else {
+            nodes
         };
         w.open("m:oMath", &[]);
         arg_inner(w, nodes, 0);

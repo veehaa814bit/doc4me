@@ -11,10 +11,11 @@
 //! also be stored in Doc4Me's compact format ([`AffixDict::to_bytes`]): the rules as text
 //! lines and the stems front-coded, raw-deflated together (the Polish dictionary is under 1 MB).
 //!
-//! Supported: one-character flags (at most 64 distinct), `PFX`/`SFX` with strip, append and
-//! condition (`.`, letters, `[abc]`, `[^abc]`), cross products, and the suggestion tables `TRY`,
-//! `MAP` and `REP`. Rejected: compounding, continuation classes, long or numeric flags,
-//! `NEEDAFFIX`, `FORBIDDENWORD` and the other directives that change which words are correct.
+//! Supported: flags of every `FLAG` type (one character, `UTF-8`, `long`, `num`; at most 128
+//! distinct), `AF` flag aliases, `PFX`/`SFX` with strip, append and condition (`.`, letters,
+//! `[abc]`, `[^abc]`), cross products, one continuation class (a suffix on a suffix, or a prefix
+//! a suffix allows), `FORBIDDENWORD`, `NEEDAFFIX`, and the suggestion tables `TRY`, `MAP` and
+//! `REP`. Rejected: compounding and the other directives that change which words are correct.
 //!
 //! Lookups never panic and never allocate per probe: stems sit in one string, found through an
 //! open-addressing hash table.
@@ -32,8 +33,6 @@ const EMPTY: u32 = u32::MAX;
 
 /// Directives that change which words are correct in ways this engine doesn't implement.
 const UNSUPPORTED: &[&str] = &[
-    "AF",
-    "AM",
     "CHECKSHARPS",
     "CIRCUMFIX",
     "COMPLEXPREFIXES",
@@ -44,16 +43,13 @@ const UNSUPPORTED: &[&str] = &[
     "COMPOUNDMIN",
     "COMPOUNDPERMITFLAG",
     "COMPOUNDRULE",
-    "FORBIDDENWORD",
     "FULLSTRIP",
     "ICONV",
     "IGNORE",
     "KEEPCASE",
     "LEMMA_PRESENT",
-    "NEEDAFFIX",
     "OCONV",
     "ONLYINCOMPOUND",
-    "PSEUDOROOT",
     "SUBSTANDARD",
 ];
 
@@ -118,7 +114,9 @@ fn parse_cond(text: &str) -> Result<Box<[Cond]>, String> {
 #[derive(Clone, Debug)]
 struct Rule {
     /// Bit of the rule's flag in the stems' flag masks.
-    bit: u64,
+    bit: u128,
+    /// Flags of the form this rule makes (its continuation class): the affixes it takes in turn.
+    cont: u128,
     flag: char,
     cross: bool,
     strip: Box<str>,
@@ -159,7 +157,7 @@ pub struct AffixDict {
     /// Per stem: index into `sets`.
     flags: Vec<u16>,
     /// Distinct flag masks.
-    sets: Vec<u64>,
+    sets: Vec<u128>,
     /// Open-addressing hash table of stem indices (`EMPTY` = free).
     table: Vec<u32>,
     /// Flag char of each bit.
@@ -176,6 +174,76 @@ pub struct AffixDict {
     rep: Vec<(String, String)>,
     /// Provenance and licence lines, kept through [`AffixDict::to_bytes`].
     comments: Vec<String>,
+    /// Bits of the `FORBIDDENWORD` and `NEEDAFFIX` flags (0: none).
+    forbidden: u128,
+    need_affix: u128,
+    /// Every flag a suffix rule's continuation class names (0: no suffix takes another affix).
+    any_cont: u128,
+}
+
+/// Most distinct flags (each is a bit of a mask).
+const MAX_FLAGS: usize = 128;
+/// Most inner suffixes looked for under one word's outer ones.
+const MAX_TWOFOLD: usize = 256;
+/// Most forms listed of one stem.
+const MAX_FORMS: usize = 20_000;
+/// Most `AF` flag aliases kept.
+const MAX_ALIASES: usize = 100_000;
+
+/// How a dictionary writes its flags (`FLAG`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum FlagKind {
+    /// One character each.
+    #[default]
+    Char,
+    /// Two characters each.
+    Long,
+    /// Numbers separated by commas.
+    Num,
+}
+
+/// Reads flag fields, each flag as one character: its own where a flag is a character, else one
+/// given out as flags are met.
+#[derive(Default)]
+struct Flags {
+    kind: FlagKind,
+    /// The characters standing for `long` and `num` flags, by the flag's text.
+    names: HashMap<String, char>,
+    /// `AF`: a flag field that is a number names one of these fields.
+    aliases: Vec<String>,
+}
+
+impl Flags {
+    fn named(&mut self, name: &str) -> Option<char> {
+        if let Some(c) = self.names.get(name) {
+            return Some(*c);
+        }
+        // The private use area: more characters than flags are ever accepted.
+        let c = u32::try_from(self.names.len()).ok().and_then(|n| char::from_u32(0xE000u32.checked_add(n)?)).filter(|c| *c <= '\u{F8FF}')?;
+        self.names.insert(name.to_string(), c);
+        Some(c)
+    }
+
+    /// The flags of a field. An unreadable part of it, and one past the most flags, is left out.
+    fn read(&mut self, field: &str) -> String {
+        match self.kind {
+            FlagKind::Char => field.to_string(),
+            FlagKind::Long => {
+                let chars: Vec<char> = field.chars().collect();
+                chars.chunks(2).filter_map(|c| self.named(&c.iter().collect::<String>())).collect()
+            }
+            FlagKind::Num => field.split(',').filter_map(|n| n.trim().parse::<u32>().ok()).filter_map(|n| self.named(&n.to_string())).collect(),
+        }
+    }
+
+    /// [`Self::read`] for a word's or an affix's flags, which may be the number of an alias.
+    fn read_class(&mut self, field: &str) -> String {
+        if self.aliases.is_empty() {
+            return self.read(field);
+        }
+        let alias = field.parse::<usize>().ok().and_then(|n| self.aliases.get(n.checked_sub(1)?)).cloned();
+        alias.unwrap_or_default()
+    }
 }
 
 fn hash_str(s: &str) -> u64 {
@@ -230,11 +298,23 @@ pub fn capitalize(w: &str) -> String {
     }
 }
 
+/// A rule as read: flag, cross products, strip, append, condition, continuation class.
+type RawRule = (char, bool, String, String, String, String);
+
+/// `forbidden/AB` as written in an affix's append field: the text and its flags.
+fn split_class(add: &str) -> (&str, &str) {
+    add.split_once('/').unwrap_or((add, ""))
+}
+
 /// Parsed rules and tables, shared by the Hunspell reader and the compact format.
 #[derive(Default)]
 struct Rules {
-    prefixes: Vec<(char, bool, String, String, String)>,
-    suffixes: Vec<(char, bool, String, String, String)>,
+    prefixes: Vec<RawRule>,
+    suffixes: Vec<RawRule>,
+    flags: Flags,
+    /// Flags of `FORBIDDENWORD` and `NEEDAFFIX`.
+    forbidden: String,
+    need_affix: String,
     try_chars: String,
     key: String,
     map: Vec<Vec<char>>,
@@ -272,6 +352,7 @@ fn parse_aff(aff: &str) -> Result<Rules, String> {
     let mut cross: HashMap<(bool, char), bool> = HashMap::new();
     let mut map_header = false;
     let mut rep_header = false;
+    let mut alias_header = false;
     for (n, line) in aff.lines().enumerate() {
         let f: Vec<&str> = line.split_whitespace().collect();
         let Some(&dir) = f.first() else { continue };
@@ -283,7 +364,25 @@ fn parse_aff(aff: &str) -> Result<Rules, String> {
             "KEY" => r.key = at(1).to_string(),
             "SET" | "LANG" | "NAME" | "VERSION" | "HOME" | "WORDCHARS" | "MAXNGRAMSUGS" | "MAXDIFF" | "ONLYMAXDIFF" | "NOSPLITSUGS"
             | "SUGSWITHDOTS" | "NOSUGGEST" | "WARN" | "FORBIDWARN" | "MAXCPDSUGS" => {}
-            "FLAG" => return Err(format!("line {}: FLAG {} is not supported (one-character flags only)", n + 1, at(1))),
+            // `UTF-8` is the default written out: the text is decoded already.
+            "FLAG" => {
+                r.flags.kind = match at(1).to_ascii_lowercase().as_str() {
+                    "utf-8" | "utf8" => FlagKind::Char,
+                    "long" => FlagKind::Long,
+                    "num" => FlagKind::Num,
+                    other => return Err(format!("line {}: FLAG {other} is not supported", n + 1)),
+                }
+            }
+            "FORBIDDENWORD" => r.forbidden = r.flags.read(at(1)),
+            "NEEDAFFIX" | "PSEUDOROOT" => r.need_affix = r.flags.read(at(1)),
+            "AF" => {
+                if !alias_header && at(1).parse::<usize>().is_ok() {
+                    alias_header = true;
+                } else if r.flags.aliases.len() < MAX_ALIASES {
+                    let flags = r.flags.read(at(1));
+                    r.flags.aliases.push(flags);
+                }
+            }
             "TRY" => r.try_chars = cap_try(at(1)),
             "MAP" => {
                 if !map_header && at(1).parse::<usize>().is_ok() {
@@ -301,9 +400,10 @@ fn parse_aff(aff: &str) -> Result<Rules, String> {
             }
             "PFX" | "SFX" => {
                 let suffix = dir == "SFX";
-                let mut flag_chars = at(1).chars();
+                let flag_field = r.flags.read(at(1));
+                let mut flag_chars = flag_field.chars();
                 let (Some(flag), None) = (flag_chars.next(), flag_chars.next()) else {
-                    return Err(format!("line {}: flag `{}` is not one character", n + 1, at(1)));
+                    return Err(format!("line {}: `{}` is not one flag", n + 1, at(1)));
                 };
                 let is_header = f.len() == 4 && matches!(at(2), "Y" | "N") && at(3).parse::<usize>().is_ok() && !cross.contains_key(&(suffix, flag));
                 if is_header {
@@ -313,14 +413,12 @@ fn parse_aff(aff: &str) -> Result<Rules, String> {
                 if f.len() < 4 {
                     return Err(format!("line {}: short affix rule", n + 1));
                 }
-                let add = at(3);
-                if add.contains('/') {
-                    return Err(format!("line {}: continuation classes are not supported", n + 1));
-                }
+                let (add, class) = split_class(at(3));
+                let class = if class.is_empty() { String::new() } else { r.flags.read_class(class) };
                 let cond = if f.len() >= 5 { at(4) } else { "." };
                 parse_cond(cond).map_err(|e| format!("line {}: {e}", n + 1))?;
                 let c = cross.get(&(suffix, flag)).copied().unwrap_or(false);
-                let rule = (flag, c, zero_empty(at(2)), zero_empty(add), cond.to_string());
+                let rule = (flag, c, zero_empty(at(2)), zero_empty(add), cond.to_string(), class);
                 if suffix {
                     r.suffixes.push(rule);
                 } else {
@@ -338,7 +436,7 @@ impl AffixDict {
     /// Build from Hunspell `.aff` and `.dic` text (decoded to UTF-8; the `.dic` count line and
     /// morphological fields are ignored). `comments` (provenance, licence) are kept with the data.
     pub fn from_hunspell(aff: &str, dic: &str, comments: &[&str]) -> Result<AffixDict, String> {
-        let rules = parse_aff(aff)?;
+        let mut rules = parse_aff(aff)?;
         let mut stems: Vec<(String, String)> = Vec::new();
         for (n, line) in dic.lines().enumerate() {
             let Some(tok) = line.split_whitespace().next() else { continue };
@@ -365,6 +463,7 @@ impl AffixDict {
             if word.is_empty() || word.len() > MAX_WORD_BYTES || word.contains(['\n', '/']) {
                 continue;
             }
+            let flags = if flags.is_empty() { flags } else { rules.flags.read_class(&flags) };
             stems.push((word, flags));
         }
         AffixDict::build(rules, stems, comments.iter().map(|s| s.to_string()).collect())
@@ -373,13 +472,20 @@ impl AffixDict {
     fn build(rules: Rules, mut stems: Vec<(String, String)>, comments: Vec<String>) -> Result<AffixDict, String> {
         // Flags: every one a rule or a stem uses gets a bit.
         let mut flag_chars: Vec<char> = rules.prefixes.iter().chain(&rules.suffixes).map(|r| r.0).collect();
-        flag_chars.extend(stems.iter().flat_map(|s| s.1.chars()));
+        flag_chars.extend(rules.prefixes.iter().chain(&rules.suffixes).flat_map(|r| r.5.chars()));
+        flag_chars.extend(rules.forbidden.chars().chain(rules.need_affix.chars()));
+        // Sorted and deduplicated as they come: a hostile file could name one flag a million times.
         flag_chars.sort_unstable();
         flag_chars.dedup();
-        if flag_chars.len() > 64 {
-            return Err(format!("{} distinct flags; at most 64 are supported", flag_chars.len()));
+        let used: std::collections::BTreeSet<char> = stems.iter().flat_map(|s| s.1.chars()).collect();
+        flag_chars.extend(used);
+        flag_chars.sort_unstable();
+        flag_chars.dedup();
+        if flag_chars.len() > MAX_FLAGS {
+            return Err(format!("{} distinct flags; at most {MAX_FLAGS} are supported", flag_chars.len()));
         }
-        let bit_of = |c: char| flag_chars.iter().position(|&x| x == c).map_or(0, |i| 1u64 << i);
+        let bit_of = |c: char| flag_chars.binary_search(&c).map_or(0, |i| 1u128 << i);
+        let mask_of = |s: &str| s.chars().map(bit_of).fold(0u128, |a, b| a | b);
         // Stems sorted by bytes; homonyms (the same word twice) are merged.
         stems.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));
         let mut d = AffixDict {
@@ -391,19 +497,21 @@ impl AffixDict {
             map: rules.map,
             rep: rules.rep,
             comments,
+            forbidden: mask_of(&rules.forbidden),
+            need_affix: mask_of(&rules.need_affix),
             ..AffixDict::default()
         };
         d.offs.push(0);
-        let mut set_ids: HashMap<u64, u16> = HashMap::new();
+        let mut set_ids: HashMap<u128, u16> = HashMap::new();
         let mut i = 0;
         while i < stems.len() {
             let Some((word, _)) = stems.get(i) else { break };
-            let mut mask = 0u64;
+            let mut mask = 0u128;
             let mut j = i;
             while let Some((w, f)) = stems.get(j)
                 && w == word
             {
-                mask |= f.chars().map(bit_of).fold(0, |a, b| a | b);
+                mask |= mask_of(f);
                 j += 1;
             }
             let next_id = u16::try_from(d.sets.len()).map_err(|_| "too many distinct flag sets".to_string())?;
@@ -416,8 +524,17 @@ impl AffixDict {
             d.flags.push(id);
             i = j;
         }
-        let mk = |(flag, cross, strip, add, cond): (char, bool, String, String, String)| -> Result<Rule, String> {
-            Ok(Rule { bit: bit_of(flag), flag, cross, strip: strip.into(), add: add.into(), cond: parse_cond(&cond)?, cond_text: cond.into() })
+        let mk = |(flag, cross, strip, add, cond, class): RawRule| -> Result<Rule, String> {
+            Ok(Rule {
+                bit: bit_of(flag),
+                cont: mask_of(&class),
+                flag,
+                cross,
+                strip: strip.into(),
+                add: add.into(),
+                cond: parse_cond(&cond)?,
+                cond_text: cond.into(),
+            })
         };
         d.prefixes = rules.prefixes.into_iter().map(mk).collect::<Result<_, _>>()?;
         d.suffixes = rules.suffixes.into_iter().map(mk).collect::<Result<_, _>>()?;
@@ -444,6 +561,7 @@ impl AffixDict {
         }
         self.max_sfx_chars = self.suffixes.iter().map(|r| r.add.chars().count()).max().unwrap_or(0);
         self.sfx_index = idx;
+        self.any_cont = self.suffixes.iter().fold(0, |a, r| a | r.cont);
         let n = self.len();
         let size = (n.max(1) * 2).next_power_of_two();
         let mut table = vec![EMPTY; size];
@@ -505,7 +623,7 @@ impl AffixDict {
     }
 
     /// Flag mask of a stem, if `w` is one.
-    fn stem_flags(&self, w: &str) -> Option<u64> {
+    fn stem_flags(&self, w: &str) -> Option<u128> {
         if self.table.is_empty() {
             return None;
         }
@@ -530,7 +648,11 @@ impl AffixDict {
         if w.is_empty() || w.len() > MAX_WORD_BYTES {
             return false;
         }
-        if self.stem_flags(w).is_some() || self.suffixed(w, 0) {
+        let own = self.stem_flags(w);
+        if own.is_some_and(|f| f & self.forbidden != 0) {
+            return false;
+        }
+        if own.is_some_and(|f| f & self.need_affix == 0) || self.suffixed(w, 0) {
             return true;
         }
         let mut root = String::with_capacity(w.len() + 8);
@@ -545,7 +667,7 @@ impl AffixDict {
             if !r.cond_matches(&root, false) {
                 continue;
             }
-            if self.stem_flags(&root).is_some_and(|f| f & r.bit != 0) {
+            if self.stem_flags(&root).is_some_and(|f| f & r.bit != 0 && f & self.forbidden == 0) {
                 return true;
             }
             if r.cross && self.suffixed(&root, r.bit) {
@@ -555,9 +677,38 @@ impl AffixDict {
         false
     }
 
-    /// Is `w` a stem with one suffix? With `need` set (a prefix was taken off), the stem must
-    /// carry those flags too and the suffix must allow cross products.
-    fn suffixed(&self, w: &str, need: u64) -> bool {
+    /// Is `w` a stem with one suffix, or with two where the first one's continuation class allows
+    /// the second? With `need` set (a prefix was taken off), the stem or a suffix must carry those
+    /// flags too and the suffixes must allow cross products.
+    fn suffixed(&self, w: &str, need: u128) -> bool {
+        // A real word ends in a few suffixes; a hostile rule set could offer thousands.
+        let mut tries = 0usize;
+        self.any_suffix(w, |root, r| {
+            if need != 0 && !r.cross {
+                return false;
+            }
+            let ends = r.cont & self.need_affix == 0;
+            let direct = |f: u128| ends && f & self.forbidden == 0 && f & r.bit != 0 && (f | r.cont) & need == need;
+            if self.stem_flags(root).is_some_and(direct) {
+                return true;
+            }
+            // `root` is itself a suffixed stem whose suffix allows this one.
+            if !ends || self.any_cont & r.bit == 0 || tries >= MAX_TWOFOLD {
+                return false;
+            }
+            tries += 1;
+            self.any_suffix(root, |stem, inner| {
+                inner.cont & r.bit != 0
+                    && (need == 0 || inner.cross)
+                    && self
+                        .stem_flags(stem)
+                        .is_some_and(|f| f & self.forbidden == 0 && f & inner.bit != 0 && (f | inner.cont | r.cont) & need == need)
+            })
+        })
+    }
+
+    /// Does `test` accept any (root, suffix rule) that makes `w`, the rule's condition met?
+    fn any_suffix(&self, w: &str, mut test: impl FnMut(&str, &Rule) -> bool) -> bool {
         let mut root = String::with_capacity(w.len() + 8);
         // Each split point from the end: the appended string is `w[b..]`, at most the longest
         // suffix, and something must stay before it.
@@ -569,16 +720,11 @@ impl AffixDict {
                 root.clear();
                 root.push_str(base);
                 root.push_str(&g.strip);
-                let Some(f) = self.stem_flags(&root) else { continue };
-                if f & need != need {
+                // A root that is no stem matters only where a suffix may follow another.
+                if self.any_cont == 0 && self.stem_flags(&root).is_none() {
                     continue;
                 }
-                let ok = g
-                    .rules
-                    .iter()
-                    .filter_map(|&i| self.suffixes.get(i as usize))
-                    .any(|r| f & r.bit != 0 && (need == 0 || r.cross) && r.cond_matches(&root, true));
-                if ok {
+                if g.rules.iter().filter_map(|&i| self.suffixes.get(i as usize)).any(|r| r.cond_matches(&root, true) && test(&root, r)) {
                     return true;
                 }
             }
@@ -606,27 +752,57 @@ impl AffixDict {
     /// Every form of the stem `stem` (itself included), unsorted, possibly with repeats.
     pub fn forms(&self, stem: &str) -> Vec<String> {
         let Some(f) = self.stem_flags(stem) else { return Vec::new() };
-        let mut out = vec![stem.to_string()];
+        if f & self.forbidden != 0 {
+            return Vec::new();
+        }
+        let mut out = if f & self.need_affix == 0 { vec![stem.to_string()] } else { Vec::new() };
         let mut cross_sfx = Vec::new();
         for r in &self.suffixes {
+            if out.len() >= MAX_FORMS {
+                return out;
+            }
             if f & r.bit == 0 || !r.cond_matches(stem, true) {
                 continue;
             }
             let Some(base) = stem.strip_suffix(&*r.strip) else { continue };
             let form = format!("{base}{}", r.add);
-            if r.cross {
-                cross_sfx.push(form.clone());
+            if r.cont != 0 {
+                for next in self
+                    .suffixes
+                    .iter()
+                    .filter(|n| r.cont & n.bit != 0 && n.cont & self.need_affix == 0 && n.cond_matches(&form, true))
+                    .take(MAX_FORMS)
+                {
+                    if let Some(base) = form.strip_suffix(&*next.strip) {
+                        let form = format!("{base}{}", next.add);
+                        if r.cross && next.cross {
+                            cross_sfx.push((form.clone(), r.cont | next.cont));
+                        }
+                        out.push(form);
+                    }
+                }
             }
-            out.push(form);
+            if r.cont & self.need_affix == 0 {
+                if r.cross {
+                    cross_sfx.push((form.clone(), r.cont));
+                }
+                out.push(form);
+            }
         }
         for r in &self.prefixes {
-            if f & r.bit == 0 || !r.cond_matches(stem, false) {
+            if out.len() >= MAX_FORMS {
+                break;
+            }
+            let on_stem = f & r.bit != 0;
+            if !on_stem && self.any_cont & r.bit == 0 || !r.cond_matches(stem, false) {
                 continue;
             }
             let Some(rest) = stem.strip_prefix(&*r.strip) else { continue };
-            out.push(format!("{}{rest}", r.add));
+            if on_stem {
+                out.push(format!("{}{rest}", r.add));
+            }
             if r.cross {
-                for s in &cross_sfx {
+                for (s, _) in cross_sfx.iter().filter(|(_, cont)| (f | cont) & r.bit != 0) {
                     if let Some(rest) = s.strip_prefix(&*r.strip) {
                         out.push(format!("{}{rest}", r.add));
                     }
@@ -686,11 +862,18 @@ impl AffixDict {
         for (a, b) in &self.rep {
             out.push_str(&format!("REP {} {}\n", a.replace(' ', "_"), b.replace(' ', "_")));
         }
+        let flags_of = |mask: u128| self.flag_chars.iter().enumerate().filter(|(bit, _)| mask & (1 << bit) != 0).map(|(_, c)| *c).collect::<String>();
+        for (name, mask) in [("FORBIDDENWORD", self.forbidden), ("NEEDAFFIX", self.need_affix)] {
+            if mask != 0 {
+                out.push_str(&format!("{name} {}\n", flags_of(mask)));
+            }
+        }
         let z = |s: &str| if s.is_empty() { "0".to_string() } else { s.to_string() };
         for (kind, rules) in [("PFX", &self.prefixes), ("SFX", &self.suffixes)] {
             for r in rules {
                 let y = if r.cross { "Y" } else { "N" };
-                out.push_str(&format!("{kind} {} {y} {} {} {}\n", r.flag, z(&r.strip), z(&r.add), r.cond_text));
+                let class = if r.cont == 0 { String::new() } else { format!("/{}", flags_of(r.cont)) };
+                out.push_str(&format!("{kind} {} {y} {} {}{class} {}\n", r.flag, z(&r.strip), z(&r.add), r.cond_text));
             }
         }
         out.push_str("WORDS\n");
@@ -705,12 +888,7 @@ impl AffixDict {
             let mask = self.flags.get(i).and_then(|&id| self.sets.get(usize::from(id))).copied().unwrap_or(0);
             if mask != 0 {
                 raw.push(b'/');
-                for (bit, c) in self.flag_chars.iter().enumerate() {
-                    if mask & (1 << bit) != 0 {
-                        let mut buf = [0u8; 4];
-                        raw.extend_from_slice(c.encode_utf8(&mut buf).as_bytes());
-                    }
-                }
+                raw.extend_from_slice(flags_of(mask).as_bytes());
             }
             raw.push(b'\n');
             prev = b;
@@ -742,13 +920,16 @@ impl AffixDict {
                 "KEY" => rules.key = at(1).to_string(),
                 "MAP" => rules.map.push(at(1).chars().collect()),
                 "REP" => rules.rep.push((at(1).replace('_', " "), at(2).replace('_', " "))),
+                "FORBIDDENWORD" => rules.forbidden = at(1).to_string(),
+                "NEEDAFFIX" => rules.need_affix = at(1).to_string(),
                 kind @ ("PFX" | "SFX") => {
                     let mut fc = at(1).chars();
                     let (Some(flag), None) = (fc.next(), fc.next()) else { return Err(format!("affix dictionary: bad flag in `{line}`")) };
                     if f.len() != 6 {
                         return Err(format!("affix dictionary: bad rule `{line}`"));
                     }
-                    let rule = (flag, at(2) == "Y", zero_empty(at(3)), zero_empty(at(4)), at(5).to_string());
+                    let (add, class) = split_class(at(4));
+                    let rule = (flag, at(2) == "Y", zero_empty(at(3)), zero_empty(add), at(5).to_string(), class.to_string());
                     if kind == "SFX" {
                         rules.suffixes.push(rule);
                     } else {
@@ -882,9 +1063,9 @@ mod tests {
 
     #[test]
     fn unsupported_and_broken_input_is_an_error() {
-        assert!(AffixDict::from_hunspell("FLAG long\n", DIC, &[]).is_err());
+        assert!(AffixDict::from_hunspell("FLAG sideways\n", DIC, &[]).is_err());
         assert!(AffixDict::from_hunspell("COMPOUNDFLAG X\n", DIC, &[]).is_err());
-        assert!(AffixDict::from_hunspell("SFX a Y 1\nSFX a 0 y/b .\n", DIC, &[]).is_err());
+        assert!(AffixDict::from_hunspell("FLAG long\nSFX abc Y 1\nSFX abc 0 y .\n", DIC, &[]).is_err());
         assert!(AffixDict::from_hunspell("SFX a Y 1\nSFX a 0 y [ab\n", DIC, &[]).is_err());
         assert!(AffixDict::from_bytes(b"not deflate").is_err());
         let ok = dict().to_bytes();
@@ -893,6 +1074,66 @@ mod tests {
         assert!(AffixDict::from_bytes(&garbage).is_err(), "prefix longer than the previous word");
         let empty = AffixDict::default();
         assert!(!empty.contains("kot") && !empty.check("Kot") && empty.forms("kot").is_empty());
+    }
+
+    /// Flags of every type, flag aliases, a suffix on a suffix, a prefix a suffix allows, forbidden
+    /// words and stems that need an affix, through the compact format too.
+    #[test]
+    fn flag_types_continuation_classes_and_forbidden_words() {
+        let rules = |a: &str, b: &str, c: &str, x: &str, f: &str, n: &str| {
+            format!(
+                "FORBIDDENWORD {f}\nNEEDAFFIX {n}\nSFX {a} Y 1\nSFX {a} o a o\nSFX {b} Y 1\nSFX {b} 0 e/{c}{comma}{x} .\n\
+                 SFX {c} Y 1\nSFX {c} e ejší e\nPFX {x} Y 1\nPFX {x} 0 ne .\n",
+                comma = if a.starts_with('1') { "," } else { "" }
+            )
+        };
+        let dic = |a: &str, b: &str, f: &str, n: &str| format!("4\nměsto/{a}\nrychl/{b}{n}\nzlé/{f}\nkmen/{n}\n");
+        let cases = [
+            (rules("A", "B", "C", "X", "F", "N"), dic("A", "B", "F", "N")),
+            (format!("FLAG UTF-8\n{}", rules("Á", "Б", "ค", "é", "ß", "ñ")), dic("Á", "Б", "ß", "ñ")),
+            (format!("FLAG long\n{}", rules("Aa", "Ab", "Ac", "Xx", "Ff", "Nn")), dic("Aa", "Ab", "Ff", "Nn")),
+            (format!("FLAG num\n{}", rules("1001", "12", "13", "14", "999", "7")), "4\nměsto/1001\nrychl/12,7\nzlé/999\nkmen/7\n".to_string()),
+        ];
+        for (aff, dic) in cases {
+            let d = AffixDict::from_hunspell(&aff, &dic, &[]).unwrap();
+            for d in [&d, &AffixDict::from_bytes(&d.to_bytes()).unwrap()] {
+                for w in ["město", "města", "rychle", "rychlejší", "nerychle", "nerychlejší"] {
+                    assert!(d.contains(w), "{w}: {aff}");
+                }
+                for w in ["rychl", "zlé", "kmen", "neměsto", "městoe", "rychleejší", "nerychl", "nezlé"] {
+                    assert!(!d.contains(w), "{w}: {aff}");
+                }
+                let mut forms = d.forms("rychl");
+                forms.sort();
+                forms.dedup();
+                assert_eq!(forms, ["nerychle", "nerychlejší", "rychle", "rychlejší"], "{aff}");
+                assert!(d.forms("zlé").is_empty());
+            }
+        }
+        // AF: a word's and an affix's flags are the number of a list.
+        let aff = "AF 2\nAF AX # 1\nAF B # 2\nSFX A Y 1\nSFX A 0 s/2 .\nSFX B Y 1\nSFX B 0 ka .\nPFX X Y 1\nPFX X 0 ne .\n";
+        let d = AffixDict::from_hunspell(aff, "2\nles/1\nhora/9\n", &[]).unwrap();
+        assert!(["les", "less", "lesska", "neles", "neless", "nelesska", "hora"].iter().all(|w| d.contains(w)));
+        assert!(!d.contains("leska") && !d.contains("nehora"));
+        // Every flag in use at once, and one too many.
+        let many = |n: u32| (0..n).map(|i| format!("w{i}/{i}\n")).collect::<String>();
+        assert!(AffixDict::from_hunspell("FLAG num\n", &many(128), &[]).is_ok());
+        assert!(AffixDict::from_hunspell("FLAG num\n", &many(129), &[]).is_err());
+    }
+
+    /// Thousands of suffixes that all take each other cost a lookup no more than a bounded search.
+    #[test]
+    fn hostile_twofold_suffixes_stay_bounded() {
+        let n = 5_000;
+        let mut aff = format!("SFX a Y {n}\n");
+        for k in 0..n {
+            aff.push_str(&format!("SFX a q{k} x/a .\n"));
+        }
+        let d = AffixDict::from_hunspell(&aff, "1\nbaq7/a\n", &[]).unwrap();
+        let t = std::time::Instant::now();
+        assert!(d.contains("bax") && !d.contains("cax"));
+        assert!(d.forms("baq7").len() <= 2 * MAX_FORMS);
+        assert!(t.elapsed().as_secs() < 20, "{:?}", t.elapsed());
     }
 
     proptest::proptest! {

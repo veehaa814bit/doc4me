@@ -42,7 +42,7 @@ use doc4me_geom::{Point, Rect, Spin};
 
 pub use fields::FieldCtx;
 pub use hit::VisualStep;
-pub use para::{LineEnd, ParaLayout};
+pub use para::{LineEnd, ParaLayout, drawn_family};
 pub use table::{CellBorders, autofit_widths, cell_margins, measure_table_columns};
 pub use used::{MAX_USED_FACES, UsedFace};
 
@@ -850,6 +850,11 @@ struct Ctx<'a> {
     /// Section/header selection and header wrap areas, shared by all body paragraphs on a page.
     sections: Vec<(usize, &'a SectionProps)>,
     heads: Vec<HeaderSet>,
+    /// Where each section's headers and footers come from (see [`named_by`]).
+    named: [Vec<[usize; 3]>; 2],
+    /// The width a top-level table's percentage is of, when not the room it is in: that of the
+    /// section an inherited header or footer comes from (see [`with_named`]).
+    pub(crate) pct_base: Option<f32>,
     /// Each section's last block, and whether the section starts on a new page.
     section_starts: Vec<(usize, bool)>,
     feet: Vec<HeaderSet>,
@@ -3057,6 +3062,8 @@ fn layout_pass(
         track_totals: true,
         sections: sections.clone(),
         heads: Vec::new(),
+        named: Default::default(),
+        pct_base: None,
         section_starts: Vec::new(),
         feet: Vec::new(),
         page_wraps: HashMap::new(),
@@ -3069,6 +3076,7 @@ fn layout_pass(
     };
     let (all_heads, all_feet) = (linked_all(&sections, |s| s.headers), linked_all(&sections, |s| s.footers));
     ctx.heads = all_heads.clone();
+    ctx.named = [named_by(&sections, |s| s.headers), named_by(&sections, |s| s.footers)];
     ctx.section_starts = sections.iter().map(|(end, s)| (*end, s.start != SectionStart::Continuous)).collect();
     ctx.feet = all_feet.clone();
     let web = matches!(opts.view, ViewMode::Web | ViewMode::Draft | ViewMode::Outline);
@@ -3163,9 +3171,10 @@ fn layout_pass(
     // Vertical sections are laid out on their pages turned on their side (see `vertical`).
     let turned: Vec<Option<SectionProps>> = sections
         .iter()
-        .map(|(_, s)| {
+        .enumerate()
+        .map(|(si, (_, s))| {
             (!web && s.text_direction.is_turned()).then(|| {
-                let top = body_top_for(&mut ctx, s, s.headers.default);
+                let top = body_top_for(&mut ctx, si, s, s.headers.default);
                 vertical::unturned_sect(s, top)
             })
         })
@@ -3198,7 +3207,11 @@ fn layout_pass(
             let blank = section_side(sect.start, sect.page_num_start, last_number, doc.settings.even_odd_headers, doc.settings.mirror_margins).0;
             if blank && !pb.carry.is_empty() {
                 let heads = si.checked_sub(1).and_then(|k| all_heads.get(k)).copied().unwrap_or_default();
-                let top = if reflow || prev_turn.is_turned() { pb.sect.margin_top.abs() } else { body_top_for(&mut ctx, pb.sect, heads.default) };
+                let top = if reflow || prev_turn.is_turned() {
+                    pb.sect.margin_top.abs()
+                } else {
+                    body_top_for(&mut ctx, si.saturating_sub(1), pb.sect, heads.default)
+                };
                 pb.new_page(block, top);
                 if let Some(page) = pb.pages.last_mut() {
                     page.parity_filler = true;
@@ -3221,10 +3234,10 @@ fn layout_pass(
         ctx.fields.page_format = sections.get(si).map_or(sect.page_num_format, |(_, own)| own.page_num_format);
         // Headers and footers left out are linked to the previous section's, and take its room.
         let (heads, feet) = (all_heads.get(si).copied().unwrap_or_default(), all_feet.get(si).copied().unwrap_or_default());
-        let body_top = if reflow || turn.is_turned() { sect.margin_top.abs() } else { body_top_for(&mut ctx, sect, heads.default) };
-        let first_top = if reflow || turn.is_turned() || !sect.title_page { body_top } else { body_top_for(&mut ctx, sect, heads.first) };
-        let foot_top = if reflow || turn.is_turned() { f32::MAX } else { foot_top_for(&mut ctx, sect, feet.default) };
-        let first_foot = if reflow || turn.is_turned() || !sect.title_page { foot_top } else { foot_top_for(&mut ctx, sect, feet.first) };
+        let body_top = if reflow || turn.is_turned() { sect.margin_top.abs() } else { body_top_for(&mut ctx, si, sect, heads.default) };
+        let first_top = if reflow || turn.is_turned() || !sect.title_page { body_top } else { body_top_for(&mut ctx, si, sect, heads.first) };
+        let foot_top = if reflow || turn.is_turned() { f32::MAX } else { foot_top_for(&mut ctx, si, sect, feet.default) };
+        let first_foot = if reflow || turn.is_turned() || !sect.title_page { foot_top } else { foot_top_for(&mut ctx, si, sect, feet.first) };
         ctx.grid = para::Grid::of(doc, sect);
         let restart = sect.page_num_start;
         if sect.line_numbers.as_ref().is_some_and(|l| l.restart == doc4me_doc::section::LineNumberRestart::Section) {
@@ -3769,7 +3782,7 @@ fn uncounted<T>(ctx: &mut Ctx, lay: impl FnOnce(&mut Ctx) -> T) -> T {
 }
 
 /// Where body text starts: the top margin, or below the header if it's taller.
-fn body_top_for(ctx: &mut Ctx, sect: &SectionProps, header: Option<u32>) -> f32 {
+fn body_top_for(ctx: &mut Ctx, si: usize, sect: &SectionProps, header: Option<u32>) -> f32 {
     // A margin set as exact (negative) holds whatever the header's height, which then runs over it.
     if sect.margin_top < 0.0 {
         return -sect.margin_top;
@@ -3787,7 +3800,9 @@ fn body_top_for(ctx: &mut Ctx, sect: &SectionProps, header: Option<u32>) -> f32 
     };
     let track = std::mem::replace(&mut ctx.track_totals, false);
     // (Only measured: its lists and equations count when it is drawn.)
-    let h = uncounted(ctx, |ctx| layout_box(ctx, StoryRef::Part(id), &blocks, &[], sect.text_width(), None, 0, Some(frame))).height;
+    let h = with_named(ctx, false, si, id, |ctx| {
+        uncounted(ctx, |ctx| layout_box(ctx, StoryRef::Part(id), &blocks, &[], sect.text_width(), None, 0, Some(frame))).height
+    });
     ctx.track_totals = track;
     // Word starts the body right below a header that reaches past the top margin, no gap; ODF
     // keeps the header's spacing.
@@ -3800,7 +3815,7 @@ fn band_gap(gap: f32) -> f32 {
 }
 
 /// Where the footer starts (as `headers_footers` places it), `f32::MAX` without one.
-fn foot_top_for(ctx: &mut Ctx, sect: &SectionProps, footer: Option<u32>) -> f32 {
+fn foot_top_for(ctx: &mut Ctx, si: usize, sect: &SectionProps, footer: Option<u32>) -> f32 {
     if sect.margin_bottom < 0.0 {
         return f32::MAX;
     }
@@ -3811,7 +3826,9 @@ fn foot_top_for(ctx: &mut Ctx, sect: &SectionProps, footer: Option<u32>) -> f32 
     // A page total in the footer is filled in after pagination, like the header's: it doesn't
     // make the body lay out again.
     let track = std::mem::replace(&mut ctx.track_totals, false);
-    let bl = uncounted(ctx, |ctx| layout_box(ctx, StoryRef::Part(id), &blocks, &[], sect.text_width(), None, 0, None));
+    let bl = with_named(ctx, true, si, id, |ctx| {
+        uncounted(ctx, |ctx| layout_box(ctx, StoryRef::Part(id), &blocks, &[], sect.text_width(), None, 0, None))
+    });
     ctx.track_totals = track;
     // The extra leading of multiple spacing under the footer's last line doesn't count: zenodo-106's
     // page number (11 pt at 1.15) leaves the body 1.9 pt more than its whole line box would, and
@@ -3905,10 +3922,10 @@ fn page_wraps(ctx: &mut Ctx, pb: &PageBuilder) -> Arc<PageWraps> {
         let set = ctx.heads.get(page.section).copied().unwrap_or_default();
         let slot = if sect.title_page && first { HfSlot::First } else { HfSlot::Default };
         let measured = measured_for_body(sect, set, slot, id);
-        part_wraps(ctx, id, sect, page.number, false, (body, measured), &mut wraps);
+        with_named(ctx, false, page.section, id, |ctx| part_wraps(ctx, id, sect, page.number, false, (body, measured), &mut wraps));
     }
     if let Some(id) = footer {
-        part_wraps(ctx, id, sect, page.number, true, (body, false), &mut wraps);
+        with_named(ctx, true, page.section, id, |ctx| part_wraps(ctx, id, sect, page.number, true, (body, false), &mut wraps));
     }
     let wraps = Arc::new(wraps);
     ctx.page_wraps.insert(key, wraps.clone());
@@ -7617,6 +7634,49 @@ fn linked_all(sections: &[(usize, &SectionProps)], get: fn(&SectionProps) -> Hea
         .collect()
 }
 
+/// The section that names each part section `si` has in [`linked_all`] (default, first, even):
+/// itself, or the one before it that part is inherited from (`usize::MAX`: no part).
+fn named_by(sections: &[(usize, &SectionProps)], get: fn(&SectionProps) -> HeaderSet) -> Vec<[usize; 3]> {
+    let mut prev = [usize::MAX; 3];
+    let mut out = Vec::with_capacity(sections.len());
+    for (si, (_, s)) in sections.iter().enumerate() {
+        let own = get(s);
+        for (from, part) in prev.iter_mut().zip([own.default, own.first, own.even]) {
+            if part.is_some() {
+                *from = si;
+            }
+        }
+        out.push(prev);
+    }
+    out
+}
+
+/// Lay out header (or, `footer`, footer) `id` on a page of section `si` with `f`. A table's
+/// percentage width in one the section inherits is of the text width of the section it comes
+/// from, as Word has it: a full-width footer table of the portrait pages keeps its width on a
+/// landscape page that goes on with their footer.
+fn with_named<T>(ctx: &mut Ctx, footer: bool, si: usize, id: u32, f: impl FnOnce(&mut Ctx) -> T) -> T {
+    let own = ctx.sections.get(si).map(|(_, s)| *s);
+    let base = own.and_then(|own| {
+        let set = if footer { own.footers } else { own.headers };
+        if [set.default, set.first, set.even].contains(&Some(id)) {
+            return None;
+        }
+        let from = ctx.named.get(usize::from(footer))?.get(si)?;
+        from.iter().find_map(|&k| {
+            let (_, s) = ctx.sections.get(k)?;
+            let set = if footer { s.footers } else { s.headers };
+            [set.default, set.first, set.even].contains(&Some(id)).then(|| s.text_width())
+        })
+    });
+    // (A landscape page's turned onto the portrait sheet are laid out in that sheet's room.)
+    let base = base.filter(|w| w.is_finite() && *w > 0.0).filter(|_| turned_sheet(ctx.doc, &ctx.sections, si).is_none());
+    let before = std::mem::replace(&mut ctx.pct_base, base);
+    let out = f(ctx);
+    ctx.pct_base = before;
+    out
+}
+
 /// Whether section `si` starts a page of its own, so that page is its first ("Different first
 /// page"). A continuous section starts on the page of the section before: its first page is that
 /// one, and the next page it runs onto takes its ordinary header, as in Word (zenodo-115's
@@ -7704,10 +7764,12 @@ fn headers_footers(ctx: &mut Ctx, pages: &mut [Page], sections: &[(usize, &Secti
             let frame =
                 PageFrame { sect: gs, margin_area: area, origin: (x, gs.header), number: ctx.fields.page, mirror: ctx.doc.settings.mirror_margins };
             let measured = measured_for_body(gs, all_heads.get(page.section).copied().unwrap_or_default(), page.hf_slot, id);
-            let mut items = lay_header_box(ctx, frame, page.body.y, measured, |ctx, frame| {
-                layout_box(ctx, StoryRef::Part(id), &blocks, &[], w, None, 0, Some(frame))
-            })
-            .items;
+            let mut items = with_named(ctx, false, page.section, id, |ctx| {
+                lay_header_box(ctx, frame, page.body.y, measured, |ctx, frame| {
+                    layout_box(ctx, StoryRef::Part(id), &blocks, &[], w, None, 0, Some(frame))
+                })
+                .items
+            });
             for it in &mut items {
                 it.translate(x, gs.header);
             }
@@ -7720,10 +7782,13 @@ fn headers_footers(ctx: &mut Ctx, pages: &mut [Page], sections: &[(usize, &Secti
         {
             let blocks = part.blocks.clone();
             // The footer's height fixes where it sits, which page-relative floats need.
-            let h = uncounted(ctx, |ctx| layout_box(ctx, StoryRef::Part(id), &blocks, &[], w, None, 0, None)).height;
+            let h = with_named(ctx, true, page.section, id, |ctx| {
+                uncounted(ctx, |ctx| layout_box(ctx, StoryRef::Part(id), &blocks, &[], w, None, 0, None)).height
+            });
             let top = sheet_h - gs.footer - h;
             let frame = PageFrame { sect: gs, margin_area: None, origin: (x, top), number: ctx.fields.page, mirror: ctx.doc.settings.mirror_margins };
-            let mut items = layout_box(ctx, StoryRef::Part(id), &blocks, &[], w, None, 0, Some(frame)).items;
+            let mut items =
+                with_named(ctx, true, page.section, id, |ctx| layout_box(ctx, StoryRef::Part(id), &blocks, &[], w, None, 0, Some(frame)).items);
             for it in &mut items {
                 it.translate(x, top);
             }

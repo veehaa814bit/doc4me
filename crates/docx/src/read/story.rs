@@ -736,9 +736,11 @@ impl Reader<'_> {
         rels: &Rels,
         depth: usize,
     ) {
-        let math = super::math::read_omath(m, jc);
+        let mut math = super::math::read_omath(m, jc);
         let linear = doc4me_doc::math::to_linear(&math.nodes);
-        self.emit_obj(sc, pb, InlineObject::Equation { linear, display, math }, props);
+        let color = super::math::lift_color(&mut math).map(doc4me_doc::props::TextColor::Rgb);
+        let colored = color.map(|c| CharProps { color: Some(c), ..props.clone() });
+        self.emit_obj(sc, pb, InlineObject::Equation { linear, display, math }, colored.as_ref().unwrap_or(props));
         if let Some(br) = super::math::trailing_break(m) {
             self.read_run_child(sc, pb, br, props, rels, &mut None, depth + 1);
         }

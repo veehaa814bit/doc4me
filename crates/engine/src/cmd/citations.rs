@@ -1405,7 +1405,9 @@ fn table_of_figures(s: &mut Session, v: &Value) -> CmdResult {
     }
     let mut instr = String::from("TOC");
     if style.is_none() && id.is_none() {
-        instr += &format!(" \\c \"{}\"", clean(text("label").unwrap_or("Figure"), "the label")?);
+        // The label's SEQ identifier: Word joins a label of several words with underscores.
+        let ident = clean(text("label").unwrap_or("Figure"), "the label")?.split_whitespace().collect::<Vec<_>>().join("_");
+        instr += &format!(" \\c \"{ident}\"");
         if p::bool(v, "includeLabel") == Some(false) {
             instr += " \\a";
         }

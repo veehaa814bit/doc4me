@@ -245,6 +245,7 @@ fn options(s: &mut Session, v: &Value) -> CmdResult {
         Some(Value::String(f)) if f.trim().is_empty() || f.trim().eq_ignore_ascii_case("auto") => Some(None),
         Some(Value::String(f)) => {
             let path = std::path::PathBuf::from(f.trim());
+            crate::custom_dict::check_target(&path)?;
             Some(Some((crate::custom_dict::load(&path)?, path)))
         }
         Some(_) => return Err(CmdError::Params("`customDictionary` must be a file path or auto".into())),

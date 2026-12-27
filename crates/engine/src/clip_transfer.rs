@@ -266,12 +266,18 @@ pub fn draw_objects_as_pictures(doc: &mut Document) {
     let mut body: Vec<Block> = doc.body.iter().map(|b| (**b).clone()).collect();
     for b in &mut body {
         crate::cmd::paste::each_para(b, 0, &mut |p| {
-            for o in &mut p.objects {
+            // An equation is drawn in the colour of the text it stands in.
+            let colors: Vec<_> = p
+                .objects_with_offsets()
+                .take(MAX_DRAWN)
+                .map(|(at, o)| if matches!(o, InlineObject::Equation { .. }) { color_at(p, at) } else { None })
+                .collect();
+            for (i, o) in p.objects.iter_mut().enumerate() {
                 if drawn >= MAX_DRAWN || !drawn_for_others(o) {
                     continue;
                 }
                 drawn += 1;
-                let Some((png, w, h)) = object_png(&source, o) else { continue };
+                let Some((png, w, h)) = object_png(&source, o, colors.get(i).copied().flatten()) else { continue };
                 let alt = match &*o {
                     InlineObject::Graphic { alt, .. } => alt.clone(),
                     InlineObject::Equation { linear, math, .. } => {
@@ -309,12 +315,17 @@ fn single_object_png(doc: &Document) -> Option<Vec<u8>> {
     if !o.is_drawing() && !matches!(o, InlineObject::Equation { .. }) {
         return None;
     }
-    object_png(doc, o).map(|(png, _, _)| png)
+    object_png(doc, o, color_at(p, 0)).map(|(png, _, _)| png)
 }
 
-/// Draw `o` (with `source`'s styles, pictures and text boxes) on a page of its own and return the
-/// PNG cropped to what was drawn, with its size in points.
-pub fn object_png(source: &Document, o: &InlineObject) -> Option<(Vec<u8>, f32, f32)> {
+/// The text colour object `at` of `p` stands in, which an equation is drawn in.
+fn color_at(p: &Paragraph, at: usize) -> Option<doc4me_doc::props::TextColor> {
+    p.run_ranges().find(|(r, _)| r.contains(&at)).and_then(|(_, c)| c.color)
+}
+
+/// Draw `o` (with `source`'s styles, pictures and text boxes), in text of colour `color`, on a page
+/// of its own and return the PNG cropped to what was drawn, with its size in points.
+fn object_png(source: &Document, o: &InlineObject, color: Option<doc4me_doc::props::TextColor>) -> Option<(Vec<u8>, f32, f32)> {
     let mut o = o.clone();
     if let Some(f) = o.float_mut() {
         *f = Default::default();
@@ -342,7 +353,7 @@ pub fn object_png(source: &Document, o: &InlineObject) -> Option<(Vec<u8>, f32, 
     sp.page_borders = None;
     sp.line_numbers = None;
     let mut p = Paragraph::new();
-    p.insert_object(0, o, &CharProps::default()).ok()?;
+    p.insert_object(0, o, &CharProps { color, ..Default::default() }).ok()?;
     d.body = vec![Arc::new(Block::Para(p))];
     let layout = doc4me_layout::layout(&d, &mut doc4me_layout::LayoutCache::new(), &Default::default());
     let page = layout.pages.first()?;

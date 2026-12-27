@@ -9,7 +9,7 @@ mod drawing_color;
 mod embed;
 mod freeform;
 mod locked_canvas;
-mod math;
+pub(crate) mod math;
 mod props;
 mod sdt;
 mod shape_style;
@@ -604,7 +604,9 @@ impl Reader<'_> {
             root.children("w:font")
                 .filter(|f| f.child_val("w:family") == Some(family))
                 .filter(|f| f.child_val("w:charset").is_none_or(|c| !but.iter().any(|b| c.trim().eq_ignore_ascii_case(b))))
+                // A name may be a list of fallbacks (`Liberation Serif;Times New Roman`).
                 .filter_map(|f| f.attr("w:name"))
+                .flat_map(|n| n.split(';'))
                 .map(str::trim)
                 .filter(|n| !n.is_empty() && n.len() <= MAX_FONT_NAME)
                 .take(MAX_FONT_ALIASES)

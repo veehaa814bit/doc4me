@@ -2,7 +2,7 @@
 
 **Earlier font/section-marker study · 2026-11-15 (Windows confirmed):** [Font/section-marker audit](readiness/latin-metrics-2026-11-15.md): prepared-font corpus page-count matches improve 187→189/220, with zenodo-095 and zenodo-149 newly matching and no page-count regression among previously passing documents. Full CI passes 6/6 (2,554 native tests; one existing ignored); prepared-font tests 83/83. ALSA development setup is repaired. Windows run 43727351543 confirms 190/220 page-count matches and 95.3% excluding deferred; no criteria, references, exclusions or deferred rows changed.
 
-> **Last reviewed:** 2026-12-26 · **Last updated:** 2026-12-26 · **Change:** Radar and bubble charts, theme and group fills, locked canvases, and tracked table rows and cells.
+> **Last reviewed:** 2026-12-26 · **Last updated:** 2026-12-27 · **Change:** Equation colour in DOCX, charts and SmartArt as pictures in HTML, RTF and ODT, and stated picture sizes in ODT.
 
 **Windows verification · 2026-11-16:** ผลทางการจาก [run 43804632296](https://github.com/veevie55/doc4me/actions/runs/43804632296), source `093eaba`, report `15584f5`: **93.4% รวม / 95.3% ไม่นับ 22 deferred**; pages **199/220**, boundaries **104/220**, open/round-trip/stability **220/220**. ไม่ผ่าน pagination 21 page-count และ 116 page-boundary rows; [รายการพร้อมผลวัดภาษาไทย](readiness/blockers-2026-11-14.th.md) และ [English](readiness/blockers-2026-11-14.md) ตรงกับ run นี้. เกณฑ์, deferred และ excluded คงเดิม; เป้าหมาย 100% ยังไม่ถึง.
 
@@ -196,6 +196,7 @@ The [justification review](readiness/justification-review-2026-11-13.md) records
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-27 | minor | DOCX keeps an equation's colour; HTML, RTF and ODT exports carry charts and SmartArt as pictures; ODT pictures keep the size the file states (follows WordCraft) |
 | 2026-12-26 | minor | DOCX draws radar and bubble charts and more chart formatting; reads theme fill styles, group fills and locked canvases; reads and writes tracked row and cell insertions and deletions and `w:tblPrExChange` |
 | 2026-12-26 | minor | DOCX reads and writes arrowhead kinds and sizes, page background pictures, picture brightness, contrast and transparency, custom dashes, gradient outlines, heavy and long underlines, link ScreenTips, text-wrapping breaks and `w:gutterAtTop`; VML gradients, opacity and `o:hr` lines are read |
 | 2026-12-26 | minor | DOCX reader and writer follow craft-docx: alternative format chunks, native ink, chartex, signature lines, drawing links, tracked equations, mail merge source, font table, table style bands and corners |
