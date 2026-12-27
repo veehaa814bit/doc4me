@@ -10,7 +10,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::graphic::PathSeg;
-use crate::para::{GroupChild, InlineObject, ShapeKind};
+use crate::para::{InlineObject, ShapeKind};
 use crate::wordart::TextWarp;
 
 /// An arrowhead's width across its line or length along it (ST_LineEndWidth and
@@ -513,9 +513,16 @@ pub fn end_direction(kind: ShapeKind, w: f32, h: f32, at_end: bool) -> (f32, f32
     if at_end { (ux, uy) } else { (-ux, -uy) }
 }
 
-/// Re-route the glued connectors among a group's members (they share the group's coordinate
-/// space). Returns whether any moved.
-pub fn reroute_group(children: &mut [GroupChild]) -> bool {
+/// Re-route a group's glued connectors. Resolved ends use the shapes' connection sites in child
+/// coordinates; free or unresolved ends keep their displayed position after child scaling and spin.
+/// Returns whether any moved. Non-groups and connectors needing a non-invertible or display-capped
+/// fallback are unchanged.
+pub fn reroute_group(group: &mut InlineObject) -> bool {
+    let InlineObject::Group { w, h, ch_w, ch_h, children, .. } = group else { return false };
+    let fin = doc4me_geom::finite;
+    // Match group_rects: invalid child extents use unit scale; invalid display extents become zero.
+    let sx = if fin(*ch_w) > 0.0 { fin(*w) / *ch_w } else { 1.0 };
+    let sy = if fin(*ch_h) > 0.0 { fin(*h) / *ch_h } else { 1.0 };
     let shapes: Vec<(u32, ShapeKind, [f32; 4], doc4me_geom::Spin)> = children
         .iter()
         .filter_map(|c| match &c.obj {
@@ -537,9 +544,35 @@ pub fn reroute_group(children: &mut [GroupChild]) -> bool {
         if !kind.is_connector() || (extra.start.is_none() && extra.end.is_none()) {
             continue;
         }
-        let (s0, e0) = ends(c.x, c.y, *w, *h, float.flip_h, float.flip_v);
-        let (s, e) = (find(extra.start).unwrap_or(s0), find(extra.end).unwrap_or(e0));
+        let (s, e, fallback) = match (find(extra.start), find(extra.end)) {
+            (Some(s), Some(e)) => (s, e, false),
+            (s, e) => {
+                if !sx.is_finite() || !sy.is_finite() || sx <= 0.0 || sy <= 0.0 {
+                    continue;
+                }
+                // Rendering scales the rectangle before spinning it. Undo only the group scale
+                // so route can rebuild an unrotated child frame without moving fallback ends.
+                let (x, y) = (fin(c.x) * sx, fin(c.y) * sy);
+                let (cw, ch) = ((fin(*w) * sx).clamp(0.0, 4000.0), (fin(*h) * sy).clamp(0.0, 4000.0));
+                let (cx, cy) = (x + cw / 2.0, y + ch / 2.0);
+                let spin = float.spin();
+                let s0 = spin.apply(cx, cy, x, y);
+                let e0 = spin.apply(cx, cy, x + cw, y + ch);
+                (s.unwrap_or((s0.0 / sx, s0.1 / sy)), e.unwrap_or((e0.0 / sx, e0.1 / sy)), true)
+            }
+        };
+        if ![s.0, s.1, e.0, e.1].into_iter().all(f32::is_finite) {
+            continue;
+        }
         let f = route(s, e);
+        if ![f.x, f.y, f.w, f.h].into_iter().all(f32::is_finite) {
+            continue;
+        }
+        // group_rects caps displayed child sizes. A larger fallback span cannot be represented
+        // by an unrotated frame, so keep the original instead of moving its free/unresolved end.
+        if fallback && (f.w * sx > 4000.0 || f.h * sy > 4000.0) {
+            continue;
+        }
         let same = (f.x - c.x).abs() < 0.01 && (f.y - c.y).abs() < 0.01 && (f.w - *w).abs() < 0.01 && (f.h - *h).abs() < 0.01;
         if same && f.flip_h == float.flip_h && f.flip_v == float.flip_v && float.rot == 0.0 {
             continue;
@@ -559,7 +592,7 @@ pub fn reroute_group(children: &mut [GroupChild]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::para::Float;
+    use crate::para::{Float, GroupChild};
 
     fn shape(kind: ShapeKind, w: f32, h: f32, extra: ShapeExtra) -> InlineObject {
         InlineObject::Shape {
@@ -590,22 +623,27 @@ mod tests {
         let a = ShapeExtra { id: 7, ..Default::default() };
         let b = ShapeExtra { id: 9, ..Default::default() };
         let link = ShapeExtra { start: Some(ConnEnd { id: 7, site: 3 }), end: Some(ConnEnd { id: 9, site: 2 }), ..Default::default() };
-        let mut kids = vec![
+        let kids = vec![
             GroupChild { x: 0.0, y: 0.0, obj: shape(ShapeKind::Rectangle, 20.0, 10.0, a) },
             GroupChild { x: 100.0, y: 50.0, obj: shape(ShapeKind::Ellipse, 20.0, 10.0, b) },
             GroupChild { x: 0.0, y: 0.0, obj: shape(ShapeKind::ElbowConnector, 1.0, 1.0, link) },
         ];
-        assert!(reroute_group(&mut kids));
+        let mut group = InlineObject::Group { w: 120.0, h: 60.0, float: Float::default(), ch_w: 120.0, ch_h: 60.0, children: kids, canvas: None };
+        fn members(g: &mut InlineObject) -> &mut Vec<GroupChild> {
+            let InlineObject::Group { children, .. } = g else { panic!() };
+            children
+        }
+        assert!(reroute_group(&mut group));
         // From the rectangle's right side (20, 5) to the ellipse's left side (100, 55).
-        let c = &kids[2];
+        let c = &members(&mut group)[2];
         let InlineObject::Shape { w, h, float, .. } = &c.obj else { panic!() };
         assert_eq!((c.x, c.y, *w, *h, float.flip_h, float.flip_v), (20.0, 5.0, 80.0, 50.0, false, false));
-        assert!(!reroute_group(&mut kids), "settled");
+        assert!(!reroute_group(&mut group), "settled");
         // A connection to a missing id or site keeps that end where it was.
-        if let InlineObject::Shape { extra, .. } = &mut kids[2].obj {
+        if let InlineObject::Shape { extra, .. } = &mut members(&mut group)[2].obj {
             extra.end = Some(ConnEnd { id: 404, site: 0 });
             extra.start = Some(ConnEnd { id: 7, site: 99 });
         }
-        assert!(!reroute_group(&mut kids));
+        assert!(!reroute_group(&mut group));
     }
 }

@@ -168,6 +168,7 @@ fn run(t: &Text, tf: kurbo::Affine, alpha: f32, outlines: bool, out: &mut Vec<Dr
         ranges,
         preserve_words: false,
         x_scale: 1.0,
+        text_bg: None,
     };
     if deg.abs() < 0.01 {
         out.push(draw);

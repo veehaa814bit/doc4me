@@ -299,9 +299,13 @@ pub struct FindState {
     pub ignore_space: bool,
     /// Sounds like (Japanese) and its options.
     pub fuzzy: crate::cmd::find_pattern::Fuzzy,
-    /// Matches from the last search: (start, end).
+    /// Matches from the last search: (start, end). [`Session::find_results`] gives them for the
+    /// document as it is now.
     #[serde(skip)]
     pub results: Vec<(Pos, Pos)>,
+    /// What `results` were found in.
+    #[serde(skip)]
+    pub found_in: Option<find_results::FoundIn>,
     pub current: usize,
     /// Reading Highlight: mark every match of `query` in the body.
     pub highlight: bool,
@@ -320,6 +324,8 @@ struct Undo {
     pending: Option<CharProps>,
     /// [`Session::pending_at`] then.
     pending_at: Option<Pos>,
+    /// Bold waiting at the math caret of the equation there ([`MathEdit::bold`]).
+    math_bold: Option<(Pos, bool)>,
 }
 
 /// A footnote or endnote number is raised by its character style; text typed after it is body text.
@@ -404,6 +410,7 @@ fn value_bytes(v: &Value) -> usize {
 
 #[path = "session/documents.rs"]
 mod documents;
+mod find_results;
 pub use documents::{DocInfo, DocState, MAX_DOCUMENTS};
 
 /// Most pending front-end requests a session keeps.
@@ -1529,6 +1536,7 @@ impl Session {
             table_selection: self.table_selection.clone(),
             pending: self.pending.clone(),
             pending_at: self.pending_at.clone(),
+            math_bold: self.math.as_ref().and_then(|m| Some((m.at.clone(), m.bold?))),
         }));
         if self.history.len() > MAX_UNDO {
             self.history.remove(0);
@@ -1546,6 +1554,7 @@ impl Session {
             table_selection: None,
             pending: self.pending.clone(),
             pending_at: self.pending_at.clone(),
+            math_bold: self.math.as_ref().and_then(|m| Some((m.at.clone(), m.bold?))),
         }));
         if self.history.len() > MAX_UNDO {
             self.history.remove(0);
@@ -1650,10 +1659,18 @@ impl Session {
             table_selection: std::mem::replace(&mut self.table_selection, u.table_selection),
             pending: std::mem::replace(&mut self.pending, u.pending),
             pending_at: std::mem::replace(&mut self.pending_at, u.pending_at),
+            math_bold: self.swap_math_bold(u.math_bold),
         };
         self.redo.push(Arc::new(cur));
         self.touch();
         true
+    }
+    /// Put back the bold waiting at the math caret from an undo step, returning the one it
+    /// replaces for the step the other way. One of another equation does not carry over.
+    fn swap_math_bold(&mut self, bold: Option<(Pos, bool)>) -> Option<(Pos, bool)> {
+        let m = self.math.as_mut()?;
+        let bold = bold.filter(|(at, _)| *at == m.at).map(|(_, b)| b);
+        Some((m.at.clone(), std::mem::replace(&mut m.bold, bold)?))
     }
     /// Would Undo (or Redo) take the document's protection away? Only Stop Protection lifts it.
     pub fn step_lifts_protection(&self, redo: bool) -> bool {
@@ -1670,6 +1687,7 @@ impl Session {
             table_selection: std::mem::replace(&mut self.table_selection, u.table_selection),
             pending: std::mem::replace(&mut self.pending, u.pending),
             pending_at: std::mem::replace(&mut self.pending_at, u.pending_at),
+            math_bold: self.swap_math_bold(u.math_bold),
         };
         self.history.push(Arc::new(cur));
         self.touch();
@@ -2029,6 +2047,7 @@ impl Session {
         let sel_before = (!review && self.review_target.is_some()).then(|| self.sel.clone());
         let from_body = (self.sel.focus.story == StoryRef::Body).then(|| self.sel.clone());
         let result = self.run_command(id, params);
+        self.follow_find_scope();
         if self.document_id != document {
             // Another document is active now: what follows compares this one before and after.
             return result;
@@ -2164,7 +2183,9 @@ impl Session {
         } else if spec.id.starts_with("caret.") {
             self.typing_open = false;
         }
-        // Only the paste right after a tracked cut makes it a move.
+        // Only the paste right after a tracked cut makes it a move. A command that fails gives the
+        // move back below: nothing came between the cut and the paste.
+        let move_before = self.pending_move.clone();
         if (spec.mutates || id.starts_with("table.firstCell") || id.starts_with("table.lastCell"))
             && !matches!(id, "edit.cut" | "edit.paste" | "edit.pasteSpecial")
         {
@@ -2191,6 +2212,7 @@ impl Session {
         let document_id = self.document_id;
         let mark = documents::document_id_mark();
         let waiting = (self.pending.clone(), self.pending_at.clone());
+        let math_bold = self.math.as_ref().and_then(|m| m.bold);
         // Set As Default queues its change to the Normal template and may change `prefs`: both are
         // dropped when the command fails, and the outermost command writes the queue.
         let template_before = std::mem::take(&mut self.pending_template);
@@ -2225,6 +2247,7 @@ impl Session {
             && document_id == self.document_id
             && self.sel == sel_before
             && (&self.pending, &self.pending_at) == (&waiting.0, &waiting.1)
+            && self.math.as_ref().is_none_or(|m| m.bold == math_bold)
             && before_doc.as_ref().is_some_and(|(doc, _, _, _, _, _, column, table, _)| {
                 *column == self.column && *table == self.table_selection && doc.same_content(&self.doc)
             })
@@ -2350,6 +2373,7 @@ impl Session {
                 }
             }
             Err(e) => {
+                self.pending_move = move_before;
                 if let Some(language) = language {
                     self.prefs.default_language = language;
                 }

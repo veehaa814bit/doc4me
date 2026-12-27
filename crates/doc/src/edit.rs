@@ -104,23 +104,24 @@ impl Fragment {
         bytes.saturating_add(serialized_len(&self.styles)).saturating_add(serialized_len(&self.numbering)).saturating_mul(2)
     }
 
+    /// The fragment's text; that of its text boxes when it holds nothing else.
     pub fn plain_text(&self) -> String {
-        let mut d = Document::new();
-        d.body = self.blocks.iter().cloned().map(Arc::new).collect();
-        d.plain_text(crate::StoryRef::Body)
+        self.text_of(|d, story| d.plain_text(story))
     }
     /// The text a copy puts on the clipboard: [`Self::plain_text`] with symbol-font characters
-    /// (Wingdings…) as their Unicode equivalents. A copy of nothing but text boxes gives the
-    /// boxes' text.
+    /// (Wingdings…) as their Unicode equivalents.
     pub fn clipboard_text(&self) -> String {
+        self.text_of(|d, story| d.shown_text(story))
+    }
+    fn text_of(&self, read: impl Fn(&Document, crate::StoryRef) -> String) -> String {
         let mut d = Document::new();
         d.body = self.blocks.iter().cloned().map(Arc::new).collect();
-        let text = d.shown_text(crate::StoryRef::Body);
+        let text = read(&d, crate::StoryRef::Body);
         if text.chars().any(|c| !c.is_whitespace() && c != crate::para::OBJ) || self.parts.is_empty() {
             return text;
         }
         d.parts = self.parts.clone();
-        let boxes: Vec<String> = d.counted_stories().into_iter().skip(1).map(|story| d.shown_text(story)).filter(|t| !t.is_empty()).collect();
+        let boxes: Vec<String> = d.counted_stories().into_iter().skip(1).map(|story| read(&d, story)).filter(|t| !t.is_empty()).collect();
         if boxes.is_empty() { text } else { boxes.join("\n") }
     }
     /// The equation (its linear format and whether it is a display equation) when the fragment

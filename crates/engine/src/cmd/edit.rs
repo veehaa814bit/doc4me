@@ -995,7 +995,8 @@ fn find(s: &mut Session, v: &Value) -> CmdResult {
         return Ok(json!({"count": s.find.results.len()}));
     }
     let story = s.sel.focus.story;
-    s.find.results = search(s, story)?;
+    let found = search(s, story)?;
+    s.set_find_results(found, story, None);
     // Select the first match after the caret.
     let caret = s.sel.focus.clone();
     let idx = s.find.results.iter().position(|(a, _)| *a >= caret).unwrap_or(0);
@@ -1034,13 +1035,14 @@ fn advanced_find(s: &mut Session, v: &Value) -> CmdResult {
     let n = found.len();
     let matches: Vec<Value> = found.iter().take(200).map(|(a, b)| json!({"start": pos_json(a), "end": pos_json(b)})).collect();
     s.find.current = 0;
-    s.find.results = found;
+    s.set_find_results(found, story, within);
     Ok(json!({"count": n, "matches": matches, "highlight": s.find.highlight}))
 }
 
 fn step(s: &mut Session, dir: i64) -> CmdResult {
     let story = s.sel.focus.story;
-    s.find.results = search(s, story)?;
+    let found = search(s, story)?;
+    s.set_find_results(found, story, None);
     let n = s.find.results.len();
     if n == 0 {
         return Err(CmdError::Failed("no matches".into()));
@@ -1072,6 +1074,7 @@ fn replace(s: &mut Session, v: &Value) -> CmdResult {
     need_query(s, v)?;
     let story = s.sel.focus.story;
     let results = search_full(s, story, true)?;
+    let kept = (s.find.results.clone(), s.find.found_in.clone());
     let (a, b) = s.sel.ordered();
     // Replace the current match if selected, then move to the next. The result says which
     // happened: a first call that only selects a match reads as `replaced: 0`.
@@ -1087,6 +1090,8 @@ fn replace(s: &mut Session, v: &Value) -> CmdResult {
         }
         _ => Value::Null,
     };
+    // Results found in a selection only stay limited to it.
+    s.keep_find_scope(kept);
     Ok(json!({"replaced": replaced, "remaining": search(s, story)?.len(), "selected": selected}))
 }
 

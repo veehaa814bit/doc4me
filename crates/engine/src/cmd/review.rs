@@ -111,8 +111,13 @@ pub fn specs() -> Vec<CommandSpec> {
                     .map(|(a, b, _)| s.doc.para_at(&a).and_then(|p| p.text.get(a.off..b.off).map(str::to_string)).unwrap_or_default())
                     .unwrap_or_default(),
             };
+            let w = w.trim().to_string();
             if w.is_empty() {
                 return Err(CmdError::Params("no word".into()));
+            }
+            // Only what the dictionary file gives back when it is next read.
+            if crate::custom_dict::word(&w).is_none() {
+                return Err(CmdError::Params("a dictionary word is one word of at most 64 characters".into()));
             }
             if let Some(file) = &s.prefs.custom_dictionary {
                 crate::custom_dict::save(std::path::Path::new(file), std::slice::from_ref(&w), &[])?;
@@ -1014,7 +1019,8 @@ fn resolve_all(s: &mut Session, accept: bool) -> CmdResult {
             resolve_loose_blocks(blocks, resolution)?;
         }
     }
-    s.doc.revisions.clear();
+    // A change that is still there (nested too deep, in a building block) keeps its author and date.
+    super::kept_revisions::retain_referenced_revisions(&mut s.doc);
     s.clamp_selection();
     sel_result(s)
 }

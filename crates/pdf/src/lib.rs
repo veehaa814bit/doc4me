@@ -1201,7 +1201,9 @@ impl Exporter<'_> {
             self.at.1 = i.saturating_add(1).min(usize::MAX - 1);
             let draws = item_display(self.doc, page, it, &dopts);
             match it {
-                Placed::Lines { story, path, para, l0, l1, .. } if *story != doc4me_layout::DECOR_STORY => {
+                // The notice under a continued note is text too: it shares the decorations' story,
+                // but names its paragraph.
+                Placed::Lines { story, path, para, l0, l1, .. } if *story != doc4me_layout::DECOR_STORY || !path.0.is_empty() => {
                     let idx = self.entry(*story, path, para, *l0..*l1);
                     for i in visual_text_order(&draws) {
                         if let Some(d) = draws.get(i) {
@@ -1301,7 +1303,7 @@ impl Exporter<'_> {
                     self.draw(s, d);
                 }
             }
-            Draw::Glyphs { face, size, glyphs, color, alpha, synth_bold, synth_italic, text, link, ranges, preserve_words, x_scale } => {
+            Draw::Glyphs { face, size, glyphs, color, alpha, synth_bold, synth_italic, text, link, ranges, preserve_words, x_scale, .. } => {
                 let scale = if x_scale.is_finite() && *x_scale > 0.0 && (x_scale - 1.0).abs() > 1e-4 { *x_scale } else { 1.0 };
                 match glyphs.first().map(|g| g.1).filter(|x0| scale != 1.0 && ok(*x0)) {
                     // Scaled letters (`w:w`): drawn stretched across from the run's start, their
@@ -1318,7 +1320,7 @@ impl Exporter<'_> {
                     self.link_rect(face, *size, glyphs, l, scale);
                 }
             }
-            Draw::Fill { rect, color, alpha } => {
+            Draw::Fill { rect, color, alpha, .. } => {
                 if let Some(p) = rect_path(rect) {
                     s.set_stroke(None);
                     s.set_fill(Some(fill(*color, *alpha)));
@@ -1326,7 +1328,7 @@ impl Exporter<'_> {
                     s.set_fill(None);
                 }
             }
-            Draw::Line { x0, y0, x1, y1, width, color, stroke, alpha } => self.line(s, (*x0, *y0, *x1, *y1), *width, *color, *stroke, *alpha),
+            Draw::Line { x0, y0, x1, y1, width, color, stroke, alpha, .. } => self.line(s, (*x0, *y0, *x1, *y1), *width, *color, *stroke, *alpha),
             Draw::Image { rect, media, crop, alpha, fx, link, .. } => {
                 self.picture(s, rect, media, crop, *alpha, *fx);
                 if let Some(l) = link.as_ref().filter(|_| self.opts.include_links) {

@@ -8,6 +8,8 @@ use doc4me_doc::para::InlineObject;
 use doc4me_doc::props::{CharProps, TabAlign, TabLeader, TabStop};
 use doc4me_doc::section::SectionStart;
 use doc4me_doc::{Block, Paragraph, Path, Pos, StoryRef};
+use doc4me_layout::para::ClKind;
+use doc4me_layout::{DocLayout, Placed, ViewMode};
 use serde_json::{Value, json};
 
 use super::references::{FieldCode, leader};
@@ -27,6 +29,7 @@ pub fn specs() -> Vec<CommandSpec> {
             r#"{"type"?: "indented|runIn", "columns"?: 1-4, "rightAlign"?: bool, "tabLeader"?: "dot|hyphen|underscore|none", "headings"?: bool (letter headings)} (replaces an existing index's settings)"#,
         ),
         CommandSpec::new("references.updateIndex", "Update Index", "References › Index", |s, _| {
+            check_index_reachable(s)?;
             super::citations::update_generated(s)?;
             sel_result(s)
         }),
@@ -136,8 +139,142 @@ fn index_field(s: &Session) -> Option<(usize, String)> {
     })
 }
 
+fn laid_out_leader(layout: &DocLayout, path: Path, offset: usize) -> Option<TabLeader> {
+    layout.index.get(&(StoryRef::Body, path))?.iter().find_map(|&(page, item)| {
+        let Placed::Lines { para, l0, l1, .. } = layout.pages.get(page)?.items.get(item)? else { return None };
+        para.lines.get(*l0..*l1)?.iter().find_map(|line| {
+            let tab = (line.c0..line.c1).find(|&i| para.clusters.get(i).is_some_and(|c| c.start == offset && c.kind == ClKind::Tab))?;
+            Some(line.leaders.iter().find(|&&(i, _)| i == tab).map_or(TabLeader::None, |&(_, leader)| leader))
+        })
+    })
+}
+
+/// Read the leader of the first page-number tab that is laid out. Layout chooses the next
+/// stop after the text, including inherited and non-right stops.
+fn entry_leader(s: &mut Session, tabs: &[(usize, usize)]) -> Option<TabLeader> {
+    if tabs.is_empty() {
+        return None;
+    }
+    let from_layout = |layout: &DocLayout| tabs.iter().find_map(|&(block, offset)| laid_out_leader(layout, Path::top(block), offset));
+    // A screen view can reflow the index to a different width or hide its result.
+    if !s.view.read_mode
+        && s.view.mode == ViewMode::Print
+        && !s.view.field_codes
+        && let Some(leader) = from_layout(&s.layout())
+    {
+        return Some(leader);
+    }
+    if let Some(leader) = from_layout(&s.output_layout_of(&s.doc, false, false)) {
+        return Some(leader);
+    }
+    // Measure hidden separators without revealing other hidden text, which could move the tab
+    // past a different stop. The measurement leaves the document and view unchanged.
+    let mut measurement = s.doc.clone();
+    for &(block, offset) in tabs {
+        if let Ok(p) = measurement.para_mut(StoryRef::Body, &Path::top(block)) {
+            let _ = p.format(offset, offset + 1, &|props| props.hidden = Some(false));
+        }
+    }
+    if let Some(leader) = from_layout(&s.output_layout_of(&measurement, false, false)) {
+        return Some(leader);
+    }
+    // If the tab is still absent, retain an unambiguous saved leader.
+    let mut saved = tabs
+        .iter()
+        .filter_map(|&(block, _)| s.doc.body.get(block)?.as_para())
+        .flat_map(|p| s.doc.styles.resolve_para(&p.props).tabs)
+        .map(|tab| tab.leader);
+    let leader = saved.next()?;
+    saved.all(|other| other == leader).then_some(leader)
+}
+
+fn inline_entry_leader(s: &mut Session, i: usize) -> Option<TabLeader> {
+    let tabs: Vec<_> = s
+        .doc
+        .body
+        .iter()
+        .enumerate()
+        .skip(i + 1)
+        .map_while(|(j, b)| Some((j, b.as_para().filter(|p| super::citations::is_list_entry(p))?)))
+        .filter_map(|(j, p)| p.text.rfind('\t').map(|offset| (j, offset)))
+        .collect();
+    entry_leader(s, &tabs)
+}
+
+/// Read the leader before replacing a wrapped INDEX result, within the field's bounds.
+pub(crate) fn wrapped_entry_leader(s: &mut Session, i: usize, start: usize, last: usize, end: usize) -> Option<TabLeader> {
+    let tabs: Vec<_> = (i..=last)
+        .filter_map(|j| {
+            let p = s.doc.body.get(j)?.as_para()?;
+            let from = if j == i { start } else { 0 };
+            let to = if j == last { end } else { p.len() };
+            p.text.get(from..to)?.rfind('\t').map(|offset| (j, from + offset))
+        })
+        .collect();
+    entry_leader(s, &tabs)
+}
+
+/// Whether an INDEX field (a plain one or a range field, as Word files hold it) sits in the main
+/// text's own paragraphs (`main`), or anywhere else a reader sees: a table cell, a text box, a
+/// header or a footer in use. Stored headers and footers no page shows (a first-page header
+/// while Different First Page is off) don't count. Only an index in the main text is rebuilt.
+fn has_index(s: &Session, main: bool) -> bool {
+    s.doc.shown_stories().into_iter().any(|story| {
+        s.doc
+            .para_paths(story)
+            .iter()
+            .filter(|path| (story == StoryRef::Body && path.depth() == 0) == main)
+            .filter_map(|path| s.doc.para(story, path))
+            .any(|p| {
+                p.objects.iter().any(|o| {
+                    matches!(o, InlineObject::Field { instr, .. } | InlineObject::FieldStart { instr, .. } if FieldCode::parse(instr).name == "INDEX")
+                })
+            })
+    })
+}
+
+/// Refuses Insert and Update Index when the document has an index they can't rebuild, even beside
+/// one in the main text, rather than adding a second index or reporting an update that left it
+/// unchanged.
+fn check_index_reachable(s: &Session) -> Result<(), CmdError> {
+    if has_index(s, false) {
+        return Err(CmdError::Failed(
+            "the index is in a table, text box, header or footer, where it can't be updated; move it into the main text, then use Update Index"
+                .into(),
+        ));
+    }
+    // A range-field index after text in its paragraph is not rebuilt either: Update Index only
+    // takes one that starts its paragraph.
+    if range_index_after_text(s) {
+        return Err(CmdError::Failed(
+            "the index follows text in its paragraph, where it can't be updated; put it at the start of its own paragraph in the main text".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// Whether a main-text range-field INDEX has text before it in its paragraph.
+fn range_index_after_text(s: &Session) -> bool {
+    s.doc.body.iter().filter_map(|b| b.as_para()).any(|p| {
+        p.objects_with_offsets().any(|(off, o)| {
+            matches!(o, InlineObject::FieldStart { instr, .. } if FieldCode::parse(instr).name == "INDEX")
+                && !p.text.get(..off).is_some_and(|t| t.chars().all(|c| c.is_whitespace() || c == doc4me_doc::para::OBJ))
+        })
+    })
+}
+
 fn insert_index(s: &mut Session, v: &Value) -> CmdResult {
     let instr = index_instr(v);
+    check_index_reachable(s)?;
+    let leader = p::str(v, "tabLeader").map(leader);
+    // An index saved as a field around its entries is first made a field of its own, so it takes
+    // the new settings rather than a second index being added beside it.
+    if index_field(s).is_none() && has_index(s, true) {
+        super::citations::update_generated(s)?;
+        if index_field(s).is_none() {
+            return Err(CmdError::Failed("the document already has an index; use Update Index to rebuild it".into()));
+        }
+    }
     match index_field(s) {
         Some((i, _)) => {
             // Settings for the index that is there: a new field code, then rebuild it.
@@ -154,7 +291,7 @@ fn insert_index(s: &mut Session, v: &Value) -> CmdResult {
         None => super::citations::generated_list(s, &instr, "Index")?,
     }
     if let Some((i, _)) = index_field(s) {
-        rebuild(s, i, p::str(v, "tabLeader").map(leader))?;
+        rebuild(s, i, leader)?;
     }
     s.clamp_selection();
     sel_result(s)
@@ -271,19 +408,27 @@ pub fn rebuild(s: &mut Session, i: usize, leader: Option<TabLeader>) -> Result<(
     }) else {
         return Ok(());
     };
+    rebuild_from(s, i, leader, instr)
+}
+
+/// [`rebuild`] the index at body block `i` from field code `instr` (that of the index field in it,
+/// when the paragraph holds more than one).
+pub fn rebuild_from(s: &mut Session, i: usize, leader: Option<TabLeader>, instr: String) -> Result<(), CmdError> {
     let f = FieldCode::parse(&instr);
     let lang = super::default_lang(s);
     // Old entries go; keep their leader and the section their columns had.
-    let mut old_leader = None;
+    let leader = leader.or_else(|| inline_entry_leader(s, i)).unwrap_or(TabLeader::Dot);
+    let old_len = s.doc.body.len();
     let mut old_sect = None;
-    while let Some(p) = s.doc.body.get(i + 1).and_then(|b| b.as_para()).filter(|p| p.props.style.as_deref() == Some(ENTRY_STYLE)) {
-        old_leader = old_leader.or_else(|| p.props.tabs.as_ref().and_then(|t| t.last()).map(|t| t.leader));
+    while let Some(p) = s.doc.body.get(i + 1).and_then(|b| b.as_para()).filter(|p| super::citations::is_list_entry(p)) {
         if p.section.is_some() {
             old_sect = p.section.clone();
         }
         s.doc.remove_block(StoryRef::Body, &Path::top(i + 1))?;
     }
-    let leader = leader.or(old_leader).unwrap_or(TabLeader::Dot);
+    if s.doc.body.len() != old_len {
+        s.touch();
+    }
     let cols = f.arg('c').and_then(|c| c.trim().parse::<u32>().ok()).unwrap_or(1).clamp(1, 4);
     let sep = f.arg('e').map(str::to_string).unwrap_or_else(|| ", ".into());
     let run_in = f.has('r');

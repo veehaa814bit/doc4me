@@ -540,7 +540,8 @@ pub fn specs() -> Vec<CommandSpec> {
         .pure(),
         CommandSpec::new("file.saveTemplate", "Save as Template", "File › Save As", |s, v| {
             let path = p::req_str(v, "path")?;
-            let path = if path.ends_with(".dotx") { path.to_string() } else { format!("{path}.dotx") };
+            // A template name keeps its extension: `.dotm` and `.DOTX` too.
+            let path = if super::user_templates::is_template_name(path) { path.to_string() } else { format!("{path}.dotx") };
             let file = std::path::Path::new(&path);
             let stamp =
                 crate::io::save_path_unchanged(file, &s.doc_to_save(), None, &crate::io::ExportOptions::default(), None).map_err(CmdError::Failed)?;
@@ -667,7 +668,8 @@ pub fn specs() -> Vec<CommandSpec> {
             .key(super::non_mac("Alt+Shift+R"))
             .params(
                 r#"{"value"?: bool (true: use the previous section's; false: give this section its own copy; default: toggle), "footer"?: bool (default: what the caret is in, else the header), "section"?: n (0-based; default: the section being edited, else the caret's)} → {linked, section, story}"#,
-            ),
+            )
+            .when(|s| (s.doc.sections().len() < 2).then_some("the document has one section, with none before it to link to")),
         CommandSpec::new("hf.next", "Next Section", "Header & Footer › Navigation", |s, _| super::hf::nav(s, 1)),
         CommandSpec::new("hf.previous", "Previous Section", "Header & Footer › Navigation", |s, _| super::hf::nav(s, -1)),
         CommandSpec::new("hf.position", "Header/Footer Position", "Header & Footer › Position", |s, v| {

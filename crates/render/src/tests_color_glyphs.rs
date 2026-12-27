@@ -62,7 +62,7 @@ fn emoji_page(opts: &RenderOptions) -> Option<(Rendered, Vec<(u32, u32, u32, u32
     let scale = 2.0;
     let img = render_page(&d, page, scale, opts);
     let mut boxes = vec![];
-    for it in page_display(&d, page, &DisplayOptions::default()) {
+    for it in doc4me_layout::display::page_display(&d, page, &DisplayOptions::default()) {
         if let Draw::Glyphs { face, size, glyphs, .. } = it
             && COLOR_EMOJI.contains(&face.family.as_str())
         {

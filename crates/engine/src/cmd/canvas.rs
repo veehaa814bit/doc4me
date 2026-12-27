@@ -34,7 +34,12 @@ pub fn selected_member(s: &Session) -> Option<(Pos, usize, &InlineObject)> {
 /// Whether a member can be picked on its own: a picture, shape or text box that is drawn (a
 /// group inside a canvas isn't, nor a hidden member).
 pub fn pickable(c: &GroupChild) -> bool {
-    c.obj.is_drawing() && !matches!(c.obj, InlineObject::Group { .. })
+    c.obj.is_drawing() && !matches!(c.obj, InlineObject::Group { .. }) && !c.obj.is_hidden()
+}
+
+/// Refuse to replace the canvas while one of its members is picked on its own.
+pub(crate) fn check_member_replacement(s: &Session) -> Result<(), CmdError> {
+    if selected_member(s).is_some() { Err(CmdError::Disabled("a shape inside a drawing canvas is selected".into())) } else { Ok(()) }
 }
 
 /// Largest canvas side and member offset, points (well past any page).

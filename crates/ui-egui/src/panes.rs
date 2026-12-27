@@ -278,7 +278,7 @@ fn nav(app: &mut WordApp, ui: &mut Ui) {
         if !q.is_empty() {
             let _ = app.session.run("edit.find", &json!({"text": q}));
         } else {
-            app.session.find.results.clear();
+            app.session.clear_find_results();
         }
     }
     ui.add_space(4.0);
@@ -297,7 +297,7 @@ fn nav(app: &mut WordApp, ui: &mut Ui) {
         "pages" => page_thumbnails(app, ui),
         "objects" => navigation_objects(app, ui),
         "results" => {
-            let results = app.session.find.results.clone();
+            let results = app.session.find_results().to_vec();
             ui.label(egui::RichText::new(format!("{} results", results.len())).small().weak());
             for (a, b) in results.iter().take(500) {
                 let Some(p) = app.session.doc.para_at(a) else { continue };

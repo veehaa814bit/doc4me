@@ -140,6 +140,7 @@ pub fn write_as(doc: &Document, flavor: Flavor) -> Result<Vec<u8>, DocxError> {
 
 /// A font file to include in the Word package.
 pub use font_embed::EmbedFont;
+pub use story::spell_out_scripts;
 
 /// Write a Word package with these font files embedded, replacing any previous embedded fonts.
 pub fn write_as_embedding(doc: &Document, flavor: Flavor, fonts: &[EmbedFont]) -> Result<Vec<u8>, DocxError> {
@@ -150,6 +151,15 @@ pub fn write_as_embedding(doc: &Document, flavor: Flavor, fonts: &[EmbedFont]) -
 /// without the leading `/`, bytes).
 pub(crate) fn write_parts(doc: &Document, flavor: Flavor) -> Result<Vec<(String, Vec<u8>)>, DocxError> {
     write_parts_with(doc, flavor, None)
+}
+
+/// Whether `doc`, made here, has Thai text and no complex-script language: saving calls it Thai.
+fn infers_thai(doc: &Document) -> bool {
+    !doc.complex_script_from_file
+        && doc.styles.default_chr.lang_bidi.is_none()
+        && std::iter::once(StoryRef::Body)
+            .chain(doc.parts.keys().copied().map(StoryRef::Part))
+            .any(|story| doc.plain_text(story).chars().any(|ch| ('\u{0E00}'..='\u{0E7F}').contains(&ch)))
 }
 
 fn write_parts_with(doc: &Document, flavor: Flavor, fonts: Option<&[EmbedFont]>) -> Result<Vec<(String, Vec<u8>)>, DocxError> {
@@ -182,11 +192,7 @@ fn write_parts_with(doc: &Document, flavor: Flavor, fonts: Option<&[EmbedFont]>)
     // Word formats Thai and the other complex scripts with their own font and size properties;
     // spell out the ones that fall back to the Latin values here.
     let needs_complex_script = doc.complex_script_falls_back();
-    let infer_thai = !doc.complex_script_from_file
-        && doc.styles.default_chr.lang_bidi.is_none()
-        && std::iter::once(StoryRef::Body)
-            .chain(doc.parts.keys().copied().map(StoryRef::Part))
-            .any(|story| doc.plain_text(story).chars().any(|ch| ('\u{0E00}'..='\u{0E7F}').contains(&ch)));
+    let infer_thai = infers_thai(doc);
     let explicit;
     let doc = if needs_complex_script || infer_thai {
         let mut d = doc.clone();

@@ -84,7 +84,7 @@ pub(super) fn combine(s: &mut Session, v: &Value) -> CmdResult {
 fn compare_impl(s: &mut Session, v: &Value, accept_deletions: bool) -> CmdResult {
     // A revised side given as plain text carries no real runs or properties; one opened from a
     // path does. The diff takes the revised formatting only in the latter case.
-    let (revised, plain_revised) = if let Some(t) = p::str(v, "text") {
+    let (mut revised, plain_revised) = if let Some(t) = p::str(v, "text") {
         (Document::from_text(t), true)
     } else if let Some(path) = p::str(v, "path") {
         (crate::io::open_path(std::path::Path::new(path)).map_err(CmdError::Failed)?, false)
@@ -109,12 +109,18 @@ fn compare_impl(s: &mut Session, v: &Value, accept_deletions: bool) -> CmdResult
         characters: matches!(level, Some("character") | Some("char")),
         word_level_explicit: matches!(level, Some("word")),
     };
+    if !plain_revised && s.doc.complex_script_from_file != revised.complex_script_from_file {
+        // Saving marks Thai and Arabic text and spells out its font, size and bold, which a document
+        // made here leaves to the Latin ones: do so on this side too, or they'd all be changes.
+        for doc in [&mut s.doc, &mut revised] {
+            doc4me_docx::spell_out_scripts(doc);
+        }
+    }
     let compare_notes = p::bool(v, "footnotes").unwrap_or(true);
     let mut not_honoured: Vec<&str> = ["moves", "comments", "headersFooters", "textBoxes"].into_iter().filter(|k| v.get(*k).is_some()).collect();
     let author = p::str(v, "author").map(str::trim).filter(|a| !a.is_empty()).map(str::to_string).unwrap_or_else(|| s.author.clone());
     let date = crate::cmd::now_iso();
     let mut budget = MAX_COMPARE_CELLS;
-    let mut revised = revised;
     if accept_deletions {
         accept_tracked_deletions(&mut s.doc);
         accept_tracked_deletions(&mut revised);

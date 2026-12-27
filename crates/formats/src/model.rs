@@ -965,7 +965,7 @@ pub fn flow_paras(doc: &Document, p: &Paragraph, stories: Stories) -> Vec<Para> 
             if std::mem::take(&mut in_control) {
                 continue;
             }
-            if hidden {
+            if hidden || obj.is_some_and(InlineObject::is_hidden) {
                 continue;
             }
             match obj {

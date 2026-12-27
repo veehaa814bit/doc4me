@@ -2,13 +2,13 @@
 
 use doc4me_doc::effects::ShapeEffects;
 use doc4me_doc::form::{FormField, FormKind};
-use doc4me_doc::para::{AltText, Anchor, Float, NoteKind, ShapeKind, Wrap};
+use doc4me_doc::para::{Anchor, Float, NoteKind, ShapeKind, Wrap};
 use std::sync::Arc;
 
 use doc4me_doc::props::{CharProps, LinkHistory, LinkInfo, PropChange, Rgb};
 use doc4me_doc::section::{LineNumberRestart, NoteProps, SectionProps, SectionStart};
 use doc4me_doc::table::Table;
-use doc4me_doc::{Block, Blocks, InlineObject, Paragraph, RevisionKind};
+use doc4me_doc::{Block, Blocks, Document, InlineObject, Paragraph, RevisionKind, StoryRef};
 
 use super::props::{ChangeAttrs, MarkAttrs, borders, open_change, ppr_inner, rpr, rpr_inner, tblpr, tblpr_ex, tcpr, trpr};
 use super::{PartRels, Writer};
@@ -39,6 +39,56 @@ fn script_runs(chars: &[(usize, char)], of: impl Fn(char) -> bool) -> Vec<bool> 
         }
     }
     flags
+}
+
+/// Give `doc`'s runs the complex-script and right-to-left marks saving gives them (Thai, Arabic
+/// and Hebrew text in a document made here has none), so it can be compared with a saved one.
+pub fn spell_out_scripts(doc: &mut Document) {
+    doc.make_complex_script_explicit();
+    if doc.complex_script_from_file {
+        return;
+    }
+    if super::infers_thai(doc) {
+        Arc::make_mut(&mut doc.styles).default_chr.lang_bidi = Some("th-TH".into());
+    }
+    let styles = doc.styles.clone();
+    let stories: Vec<StoryRef> = std::iter::once(StoryRef::Body).chain(doc.parts.keys().copied().map(StoryRef::Part)).collect();
+    for story in stories {
+        for path in doc.para_paths(story) {
+            let Some(p) = doc.para(story, &path) else { continue };
+            if !p.text.chars().any(is_thai) && !doc4me_doc::bidi::has_rtl(&p.text) {
+                continue;
+            }
+            let rtl_para = styles.resolve_para(&p.props).bidi;
+            let para_lang = super::bidi::para_inherits_lang_bidi(&styles, p.props.style.as_deref());
+            let inherits = |c: &CharProps| para_lang || super::bidi::char_style_has_lang_bidi(&styles, c);
+            let mut runs: Vec<doc4me_doc::Run> = Vec::new();
+            for (range, props) in super::bidi::direction_spans(&p.text, rtl_para, p.run_ranges(), inherits) {
+                let chars: Vec<(usize, char)> = p.text.get(range).unwrap_or_default().char_indices().collect();
+                let may = props.cs.is_none() && props.rtl.is_none();
+                let mut last = None;
+                for ((_, c), thai) in chars.iter().zip(script_runs(&chars, is_thai)) {
+                    let mark = thai && may;
+                    match runs.last_mut().filter(|_| last == Some(mark)) {
+                        Some(run) => run.len = run.len.saturating_add(c.len_utf8()),
+                        None => {
+                            let mut props = props.clone().into_owned();
+                            if mark {
+                                props.cs = Some(true);
+                            }
+                            runs.push(doc4me_doc::Run { len: c.len_utf8(), props });
+                        }
+                    }
+                    last = Some(mark);
+                }
+            }
+            if let Ok(p) = doc.para_mut(story, &path) {
+                p.runs = runs;
+                p.normalize();
+                p.touch();
+            }
+        }
+    }
 }
 
 enum Piece<'a> {
@@ -680,7 +730,9 @@ impl Writer<'_> {
                 w.close("w:r");
                 self.rev_close(w, props);
             }
-            InlineObject::Shape { extra, float, .. } if extra.hr.is_some() && float.wrap == Wrap::Inline => self.write_hr(w, o, props),
+            InlineObject::Shape { extra, float, .. } if extra.hr.is_some() && float.wrap == Wrap::Inline && !float.hidden => {
+                self.write_hr(w, o, props)
+            }
             InlineObject::Shape { kind, w: sw, h: sh, float, effects, freeform, extra, story, .. } => {
                 self.rev_open(w, props);
                 w.open("w:r", &[]);
@@ -1003,7 +1055,7 @@ impl Writer<'_> {
         self.used_media.insert(media.clone());
         w.open("pic:pic", &[]);
         w.open("pic:nvPicPr", &[]);
-        nv_props(w, "pic:cNvPr", "0", file, alt, &float.alt, None);
+        nv_props(w, "pic:cNvPr", "0", file, alt, float, None);
         w.open("pic:cNvPicPr", &[]);
         if float.locked {
             w.empty("a:picLocks", &[("noChangeAspect", "1"), ("noChangeArrowheads", "1"), ("noMove", "1"), ("noResize", "1"), ("noCrop", "1")]);
@@ -1197,6 +1249,9 @@ impl Writer<'_> {
             }
             .into(),
         );
+        if float.hidden {
+            style.push("visibility:hidden".into());
+        }
         let style = style.join(";");
         let mut attrs: Vec<(&str, String)> = vec![("style", style)];
         if *kind == ShapeKind::RoundedRectangle {
@@ -1352,7 +1407,7 @@ impl Writer<'_> {
         w.open("wps:wsp", &[]);
         if let Some(id) = id {
             let name = shape_name(*kind, freeform.as_deref(), id);
-            nv_props(w, "wps:cNvPr", id, &name, &float.alt.text, &float.alt, None);
+            nv_props(w, "wps:cNvPr", id, &name, &float.alt.text, float, None);
         }
         if kind.is_connector() {
             // A connector's glued ends (ECMA-376 §20.1.2.2.8 `cNvCxnSpPr`).
@@ -1629,7 +1684,7 @@ impl Writer<'_> {
             Wrap::BehindText | Wrap::InFrontOfText => w.empty("wp:wrapNone", &[]),
         }
         let link = self.drawing_link.take();
-        nv_props(w, "wp:docPr", docpr, name, alt, &float.alt, link.as_deref());
+        nv_props(w, "wp:docPr", docpr, name, alt, float, link.as_deref());
     }
 
     fn table(&mut self, w: &mut W, t: &Table, rels: &mut PartRels, depth: usize) {
@@ -2147,13 +2202,17 @@ fn frame_locks(w: &mut W, locked: bool) {
     }
 }
 
-pub(super) fn nv_props(w: &mut W, tag: &str, id: &str, name: &str, descr: &str, alt: &AltText, link: Option<&str>) {
+pub(super) fn nv_props(w: &mut W, tag: &str, id: &str, name: &str, descr: &str, float: &Float, link: Option<&str>) {
+    let alt = &float.alt;
     let mut attrs = vec![("id", id), ("name", name)];
     if descr != alt.title || descr.is_empty() {
         attrs.push(("descr", descr));
     }
     if !alt.title.is_empty() {
         attrs.push(("title", alt.title.as_str()));
+    }
+    if float.hidden {
+        attrs.push(("hidden", "1"));
     }
     if !alt.decorative && link.is_none() {
         w.empty(tag, &attrs);

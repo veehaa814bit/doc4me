@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+- Text no longer runs off the page in a table row that starts a page and is taller than it.
+- A table narrow enough stands beside a wrapped picture instead of below it. Some documents may paginate slightly differently.
+- Page number fields show the page they are really on, in the section's number format, and page references work in headers and footers.
+- Check Accessibility finds more: low contrast, unclear link text, file names used as descriptions, blank paragraphs used as spacing, and headings made without a style.
+- Borders on selected table cells apply to the whole block, and pressing the same side again removes it.
+- Dropping several pictures at once keeps them all, and pictures, charts and SmartArt fit the table cell, text box or column they go into.
+- Change Picture keeps the new picture's own proportions.
+- Picture corrections, colour and transparency always start from the original picture, so setting them back to zero restores it.
+- Comparing a document with its own saved copy no longer reports formatting changes, including in Thai and Arabic text.
+- Text deleted with Track Changes inside a field result stays a tracked deletion when a Word file is opened.
+- Copying a column block now reaches the system clipboard, and updating thousands of citations is fast.
+- Search results stay on the right words while you edit.
+- Highlighted text is readable in dark mode, and dimmed headers have an even tone.
+- Tables of figures and indexes saved by Word update in place instead of being added twice, and drawings hidden in Word stay hidden.
+- Fixes: a crash when demoting a list item with an invalid level, drawings dragged to another page, split rows of exact height, and Windows device names in file paths.
+
+## [0345e1cf] - 2026-12-27
+
 - The README now has highlights for v1.2.6-rc.3.
 - Page and column ends are closer to WordCraft: a caption stays with its table when the first row has a thick border, rows leave room for the border under them, kept rows move with their header row, balanced columns keep a paragraph's end with the next paragraph, and centred or bottom-aligned cells line up in rows split across pages. Some documents may paginate slightly differently; .docx files are unchanged.
 - Page layout is closer to WordCraft around section breaks, Keep with next, footnotes that continue on the next page, line spacing of mixed fonts, justified text, floating tables and vertical text in table cells. Some documents may paginate slightly differently; .docx files are unchanged.

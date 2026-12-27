@@ -23,7 +23,7 @@ enum Encoding {
 }
 
 /// The dictionary word a line holds, in lower case; `None` for a blank line, comment or phrase.
-fn word(line: &str) -> Option<String> {
+pub(crate) fn word(line: &str) -> Option<String> {
     let w = line.trim();
     let ok = !w.is_empty() && !w.starts_with('#') && w.chars().count() <= MAX_WORD_CHARS && !w.chars().any(|c| c.is_whitespace() || c.is_control());
     ok.then(|| w.to_lowercase())
@@ -43,6 +43,10 @@ fn decode(bytes: &[u8]) -> Result<(Encoding, String), String> {
     }
     if let Some(rest) = bytes.strip_prefix(&[0xFE, 0xFF]) {
         return Ok((Encoding::Utf16Be, utf16(rest, false)?));
+    }
+    // UTF-16 without its mark, as some exports write it: Latin text has every second byte zero.
+    if bytes.len() >= 4 && bytes.iter().skip(1).step_by(2).filter(|b| **b == 0).count() > bytes.len() / 4 {
+        return Ok((Encoding::Utf16Le, utf16(bytes, true)?));
     }
     let (encoding, rest) = match bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]) {
         Some(rest) => (Encoding::Utf8Bom, rest),
@@ -146,6 +150,13 @@ mod tests {
             save(&path, &[], &["mameui".into()]).unwrap();
             assert_eq!(load(&path).unwrap(), ["ภาษาไทย"]);
         }
+        // UTF-16 without its mark is read, and gets the mark when it's saved.
+        let bare = dir.join("bare.dic");
+        std::fs::write(&bare, "Mameui\r\n".encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<_>>()).unwrap();
+        assert_eq!(load(&bare).unwrap(), ["mameui"]);
+        save(&bare, &["ภาษาไทย".into()], &[]).unwrap();
+        assert_eq!(std::fs::read(&bare).unwrap().get(..2), Some(&[0xFF, 0xFE][..]));
+        assert_eq!(load(&bare).unwrap(), ["mameui", "ภาษาไทย"]);
         // Damaged files are refused and left alone.
         let bad = dir.join("bad.dic");
         for bytes in [&[0xFF, 0xFE, 0x41][..], &[0xFF, 0xFE, 0x00, 0xD8], &[0x80, 0x81], b"a\0b"] {

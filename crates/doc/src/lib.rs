@@ -1800,10 +1800,16 @@ impl Document {
     /// and endnotes, then the headers and footers the sections use with their text boxes. Comments
     /// and stories nothing points at aren't included; each story comes once.
     pub fn shown_stories(&self) -> Vec<StoryRef> {
+        self.shown_stories_with_text_boxes(&InlineObject::text_boxes)
+    }
+
+    /// [`Document::shown_stories`], following only the text boxes `text_boxes` lists for each
+    /// object met.
+    pub fn shown_stories_with_text_boxes(&self, text_boxes: &dyn Fn(&InlineObject) -> Vec<u32>) -> Vec<StoryRef> {
         let follow = |o: &InlineObject| -> Vec<(u32, &'static [PartKind])> {
             match o {
                 InlineObject::NoteRef { id, .. } => vec![(*id, &[PartKind::Footnote, PartKind::Endnote][..])],
-                o => o.text_boxes().into_iter().map(|id| (id, &[PartKind::TextBox][..])).collect(),
+                o => text_boxes(o).into_iter().map(|id| (id, &[PartKind::TextBox][..])).collect(),
             }
         };
         let mut roots = Vec::new();

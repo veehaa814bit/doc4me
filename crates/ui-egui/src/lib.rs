@@ -1026,6 +1026,9 @@ impl WordApp {
         }
         let previous_selection = self.session.sel.clone();
         let r = self.execute_user(id, params);
+        if matches!(id, "insert.picture" | "insert.icon" | "insert.onlinePicture") {
+            self.select_inserted_picture(&r);
+        }
         if self.session.sel != previous_selection {
             self.canvas.number_sel = None;
         }
@@ -2062,6 +2065,20 @@ impl WordApp {
         }
     }
 
+    /// Select the picture or icon the person just inserted or pasted, so it shows its handles. The
+    /// command leaves the caret after it, which scripts keep so their next typing doesn't replace it.
+    pub(crate) fn select_inserted_picture(&mut self, r: &Result<Value, String>) {
+        if !r.as_ref().is_ok_and(|v| v.get("media").is_some() && v.get("canvasMember").is_none()) || !self.session.sel.is_collapsed() {
+            return;
+        }
+        let end = self.session.sel.focus.clone();
+        let Some(off) = end.off.checked_sub(doc4me_doc::para::OBJ.len_utf8()) else { return };
+        let start = doc4me_doc::Pos { off, ..end.clone() };
+        if self.session.doc.para_at(&start).and_then(|p| p.object_at(off)).is_some_and(|o| o.is_drawing()) {
+            self.session.sel = doc4me_engine::Selection { anchor: start, focus: end };
+        }
+    }
+
     /// A picked image replaces the pending Change Picture target, else it is inserted.
     fn insert_or_change_picture(&mut self, params: Value) -> Result<Value, String> {
         let target = std::mem::take(&mut self.change_picture_target);
@@ -2436,7 +2453,12 @@ impl WordApp {
                 let img = [".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"].iter().any(|e| lp.ends_with(e));
                 let sheet = [".xlsx", ".xlsm", ".ods"].iter().any(|e| lp.ends_with(e));
                 let _ = if img {
-                    self.run("insert.picture", json!({"path": path}))
+                    let r = self.run("insert.picture", json!({"path": path}));
+                    // Several files dropped at once: the next one goes after this one, not in its place.
+                    if r.as_ref().is_ok_and(|v| v.get("media").is_some() && v.get("canvasMember").is_none()) {
+                        self.session.sel = doc4me_engine::Selection::caret(self.session.sel.focus.clone());
+                    }
+                    r
                 } else if sheet {
                     // A spreadsheet isn't a document: it's a recipient list (#334).
                     self.load_recipients(json!({"path": path}))

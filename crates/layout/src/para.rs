@@ -15,7 +15,7 @@ use doc4me_fonts::FaceRef;
 use doc4me_fonts::ShapeContext;
 
 use crate::NumeralMode;
-use crate::fields::{FIELD_SHADING, FieldCtx, field_code_text, field_text};
+use crate::fields::{FIELD_SHADING, FieldCtx, field_code_text, field_text_on};
 
 /// A face at a size with the formatting needed to draw it.
 #[derive(Clone, Debug)]
@@ -1928,6 +1928,8 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
                         Some(o) if o.is_drawing() => {
                             if let Some((w, h, float)) = o.frame()
                                 && float.wrap == doc4me_doc::para::Wrap::Inline
+                                // A hidden one takes no room, and its line doesn't draw it.
+                                && !float.hidden
                             {
                                 // A picture wider than the line keeps its size, as in Word: it runs past
                                 // the margin and the page edge clips it (see `ParaEnv::fit_objects`).
@@ -2025,7 +2027,7 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
                                             }
                                         }
                                         None => {
-                                            let (t, page_dep) = field_text(instr, result, env.fields);
+                                            let (t, page_dep) = field_text_on(instr, result, env.fields, env.fields.page_at(start));
                                             has_page_fields |= page_dep;
                                             b.shape_wrappable(&t, start, end, &rc);
                                         }
@@ -3283,13 +3285,14 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
 
         // Vertical metrics.
         // The list label is on this line: the first, or the one after an opening page break.
+        let break_only = |c0: usize, c1: usize| {
+            pl.clusters.get(c0..c1).is_some_and(|cs| {
+                cs.iter().any(|c| c.kind == ClKind::PageBreak) && cs.iter().all(|c| matches!(c.kind, ClKind::PageBreak | ClKind::Marker))
+            })
+        };
         let labelled = pl.label.is_some()
-            && (lines.is_empty()
-                || (lines.len() == 1
-                    && lines.first().is_some_and(|l| {
-                        l.end == LineEnd::PageBreak
-                            && pl.clusters.get(l.c0..l.c1).is_some_and(|cs| cs.iter().all(|c| matches!(c.kind, ClKind::PageBreak | ClKind::Marker)))
-                    })));
+            && ((lines.is_empty() && !break_only(c0, c1))
+                || (lines.len() == 1 && lines.first().is_some_and(|l| l.end == LineEnd::PageBreak && break_only(l.c0, l.c1))));
         let picture_spacing = env.table.is_none()
             && grid.is_none()
             && match rp.line_spacing {
@@ -3427,7 +3430,7 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
         // descent doesn't count. Word steps lines with Courier New "o" bullets (10 pt, 3.0 pt
         // descent) by their text's line alone: zenodo-083's 11 pt Times New Roman items 12.65 pt
         // apart, zenodo-107's, zenodo-156's, zenodo-067's and govuk-037's likewise.
-        if first && let Some(lab) = &pl.label {
+        if labelled && let Some(lab) = &pl.label {
             for st in lab.runs.iter().filter_map(|r| pl.styles.get(r.style as usize)) {
                 asc = asc.max(st.ascent);
             }
@@ -3451,7 +3454,10 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
                 // PDF (Symbol's 11.06 pt ascent over the text's 10.27), zenodo-052's on 14 pt
                 // Calibri 0.75 pt (20.4 against 19.65), and zenodo-165's 10 pt numbers on 8 pt text
                 // leave the lines below them 18.5 pt on (not 19.0).
-                if m >= 1.0 && (asc > text_asc + 0.001 || desc > text_desc + 0.001) {
+                // Beside a picture alone on its line the number adds nothing (Word: a 144 pt
+                // picture at 1.25 spacing takes as much with a 24 pt number as without one).
+                let picture_alone = picture_spacing && !text && obj_asc > 0.0;
+                if m >= 1.0 && !picture_alone && (asc > text_asc + 0.001 || desc > text_desc + 0.001) {
                     let text_line = text_asc + text_desc;
                     let scaled = (text_line + (m - 1.0) * lead).max(pictures + (m - 1.0) * lead);
                     let above = (asc - text_asc).max(0.0);
@@ -4197,6 +4203,17 @@ impl ParaLayout {
     /// Width the drawn paragraph mark takes in a selection: its 1 pt gap and 0.6 × font size.
     pub fn mark_width(&self) -> f32 {
         (1.0 + self.mark_size() * 0.6).max(PARA_MARK_WIDTH)
+    }
+
+    /// The room a horizontal rule at cluster `k` is placed in, from its left edge to the end of
+    /// what the line has left. A first-line indent moves that end along: in Word 36 pt of it ends
+    /// the room 36 pt past the right margin, so a rule of the whole line runs over it.
+    pub(crate) fn rule_room(&self, line: &Line, k: usize) -> f32 {
+        if line.rtl {
+            return self.clusters.get(k).map_or(0.0, |c| c.adv);
+        }
+        let first = if line.c0 == 0 { self.rp.indent_first } else { 0.0 };
+        (line.right + first - line.cl_left(k).unwrap_or(0.0)).max(0.0)
     }
 
     /// The line the list label is drawn on: the first, unless the paragraph opens with a page

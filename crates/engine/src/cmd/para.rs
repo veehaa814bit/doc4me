@@ -1306,7 +1306,11 @@ fn outline_step(s: &mut Session, promote: bool) -> CmdResult {
     // Outline view: the headings hidden under a collapsed heading move a level with it.
     let carried = super::outline::hidden_subheadings(s);
     let (a, b) = s.sel.ordered();
-    let paths = s.doc.paths_between(&a, &b);
+    // (Only the selected cells, not those between them.)
+    let paths: Vec<doc4me_doc::Path> = match s.table_text_ranges() {
+        Some(ranges) => ranges.into_iter().map(|(at, _)| at.path).collect(),
+        None => s.doc.paths_between(&a, &b),
+    };
     // The heading before the selection, for promoted body text.
     let before = s
         .doc
@@ -1322,7 +1326,7 @@ fn outline_step(s: &mut Session, promote: bool) -> CmdResult {
         let list = p.props.numbering.filter(|n| n.num != 0);
         let target = match (list, heading_level(s, &p.props)) {
             (Some(n), _) => {
-                let level = if promote { n.level.saturating_sub(1) } else { (n.level + 1).min(8) };
+                let level = if promote { n.level.saturating_sub(1) } else { n.level.saturating_add(1).min(8) };
                 if level != n.level {
                     let para = s.doc.para_mut(a.story, &path)?;
                     para.props.numbering = Some(NumRef { num: n.num, level });
@@ -1379,9 +1383,10 @@ pub(crate) fn shades_text(s: &Session) -> bool {
 fn borders(s: &mut Session, v: &Value) -> CmdResult {
     let table_kind = matches!(p::str(v, "kind"), Some("all" | "outside" | "inside" | "none" | "top" | "bottom" | "left" | "right"));
     if v.get("sides").is_none() && table_kind && s.selected_table_cells().is_some() {
-        let mut params = v.clone();
-        params["scope"] = json!("selection");
-        return super::table::borders(s, &params);
+        let style = p::str(v, "style").map(BorderStyle::from_ooxml).unwrap_or(BorderStyle::Single);
+        let b =
+            Border { style, width: p::f32(v, "width").unwrap_or(0.5).clamp(0.25, 6.0), color: p::str(v, "color").and_then(Rgb::parse), space: 0.0 };
+        return super::cell_borders::cell_block_borders(s, p::str(v, "kind").unwrap_or("all"), b);
     }
     if let Some(sides) = v.get("sides") {
         let b = border_sides(sides, 1.0, 4.0)?;
