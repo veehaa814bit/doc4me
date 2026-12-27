@@ -386,6 +386,15 @@ pub(crate) fn picture(s: &mut Session, v: &Value) -> CmdResult {
     Ok(r)
 }
 
+/// Refuse a picture that would never be drawn, whose size can be read all the same (a TIFF with
+/// JPEG strips): inserted, it was an empty frame.
+pub(crate) fn readable(bytes: &[u8]) -> Result<(), CmdError> {
+    match doc4me_geom::picture::probe(bytes) {
+        Err(doc4me_geom::picture::Refusal::Unsupported(why)) => Err(CmdError::Failed(why.into())),
+        _ => Ok(()),
+    }
+}
+
 /// The media extension of encoded image bytes accepted by `image_size` (TIFF included).
 pub(crate) fn image_ext(bytes: &[u8]) -> &'static str {
     match bytes.get(..4) {
@@ -559,6 +568,9 @@ fn place(s: &mut Session, bytes: Vec<u8>, width: Option<f32>, alt: &str, video: 
         (None, Some((pw, ph))) => (pw as f32 * 0.75, ph as f32 * 0.75),
         (None, None) => return Err(CmdError::Failed("not a supported image (PNG, JPEG, GIF, WebP, BMP, WMF, EMF)".into())),
     };
+    if metafile.is_none() {
+        readable(&bytes)?;
+    }
     let ext = metafile.map_or_else(|| image_ext(&bytes), |(_, _, ext)| ext);
     // Fitted to the room where it goes: the table cell, the text box, the column.
     let max_w = room_at_caret(s);

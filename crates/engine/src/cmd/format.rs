@@ -1326,7 +1326,7 @@ pub fn state(s: &Session) -> Value {
     let style_name = s.doc.styles.get(&style).map(|st| st.name.clone()).unwrap_or(style.clone());
     let font = same(&|r| json!(r.font));
     // The font's substitute when it isn't installed: the face its text is drawn in.
-    let shown_as = font.as_str().and_then(super::font::shown_as);
+    let shown_as = font.as_str().and_then(|f| super::font::shown_as_in(&s.doc, f));
     json!({
         "font": font,
         "fontShownAs": shown_as,

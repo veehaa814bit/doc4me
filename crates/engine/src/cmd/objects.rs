@@ -392,6 +392,7 @@ fn object_specs() -> Vec<CommandSpec> {
                 return Err(CmdError::Params("`path` or `data` required".into()));
             };
             let (px_w, px_h) = doc4me_render::image_size(&bytes).ok_or_else(|| CmdError::Failed("not a supported image".into()))?;
+            super::insert::readable(&bytes)?;
             let ext = super::insert::image_ext(&bytes);
             let key = s.doc.add_media(bytes, ext);
             with_obj(s, |o| {
@@ -1133,7 +1134,11 @@ fn move_object_once(s: &mut Session, pos: &Pos, page: usize, x: f32, y: f32, (w,
         f.x = x.clamp(-MAX_OFFSET, MAX_OFFSET);
         f.y = y.clamp(-MAX_OFFSET, MAX_OFFSET);
     })?;
-    if on_page {
+    // In a header, footer or note there is no text for it to move with: it stays placed on the
+    // page, as every page that shows the header does, whatever is typed above it.
+    if on_page
+        || matches!(story, StoryRef::Part(id) if s.doc.parts.get(&id).is_some_and(|p| matches!(p.kind, doc4me_doc::PartKind::Header | doc4me_doc::PartKind::Footer)))
+    {
         return Ok(at);
     }
     // Then offsets from its paragraph, as laid out with the object there.
@@ -1765,33 +1770,46 @@ fn size(s: &mut Session, v: &Value) -> CmdResult {
     if p::bool(v, "original") == Some(true) {
         (w, h) = original_size(s, &o).ok_or_else(|| CmdError::Disabled("only a picture that can be read has an original size".into()))?;
     }
-    let (w0, h0) = (w, h);
+    let original = p::bool(v, "original") == Some(true);
     if let Some(sc) = p::f32(v, "scale") {
         w *= sc / 100.0;
         h *= sc / 100.0;
     }
-    match (p::f32(v, "width"), p::f32(v, "height")) {
+    let (nw, nh) = (p::f32(v, "width"), p::f32(v, "height"));
+    match (nw, nh) {
         (Some(nw), Some(nh)) => {
             w = nw;
             h = nh;
         }
         (Some(nw), None) => {
-            if lock && w0 > 0.0 {
-                h = h0 * nw / w0;
+            if lock && w > 0.0 {
+                h *= nw / w;
             }
             w = nw;
         }
         (None, Some(nh)) => {
-            if lock && h0 > 0.0 {
-                w = w0 * nh / h0;
+            if lock && h > 0.0 {
+                w *= nh / h;
             }
             h = nh;
         }
         _ => {}
     }
-    // (A side a share of the page makes longer still stays as it shows.)
-    let fit = |v: f32, shown: f32| if v == shown { v } else { v.clamp(1.0, 4000.0) };
-    let (w, h) = (fit(w, shown.0), fit(h, shown.1));
+    // A size that keeps the proportions fits the limits on both sides together: a very wide
+    // picture made taller stays as wide for its height, rather than being squashed.
+    let keep = match (nw, nh) {
+        (Some(_), Some(_)) => false,
+        (None, None) => true,
+        _ => lock,
+    };
+    let (w, h) = if keep && (original || (w0 > 0.0 && h0 > 0.0 && (w, h) != shown)) {
+        fit_together(w, h)
+    } else {
+        // Each side set fits on its own. One left as it was keeps its size: a straight line's 0,
+        // or a side a share of the page makes longer still.
+        let fit = |v: f32, shown: f32| if !original && v == shown { v } else { v.clamp(1.0, 4000.0) };
+        (fit(w, shown.0), fit(h, shown.1))
+    };
     // Any drawing: a group's members scale with its frame (its child space is kept); a chart or
     // SmartArt graphic lays itself out again at the new size.
     let theme = s.doc.settings.theme_colors.clone();
@@ -1800,6 +1818,23 @@ fn size(s: &mut Session, v: &Value) -> CmdResult {
         super::chart::redraw(o, &theme);
         super::smart_art::redraw(o, &theme);
     })
+}
+
+/// `w` × `h` scaled by the one factor nearest 1 that puts both sides at 1 to 4000 points; a shape
+/// too long and thin for that keeps to 4000 on its long side and 1 on the other.
+fn fit_together(w: f32, h: f32) -> (f32, f32) {
+    let (long, short) = (w.max(h), w.min(h));
+    if !(long.is_finite() && short > 0.0) {
+        return (w.clamp(1.0, 4000.0), h.clamp(1.0, 4000.0));
+    }
+    let k = if long > 4000.0 {
+        4000.0 / long
+    } else if short < 1.0 {
+        (1.0 / short).min(4000.0 / long)
+    } else {
+        1.0
+    };
+    ((w * k).clamp(1.0, 4000.0), (h * k).clamp(1.0, 4000.0))
 }
 
 /// Apply an image operation to the selected picture's bitmap (stored as a new PNG).

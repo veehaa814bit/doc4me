@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+- Spelling dictionaries that use Hunspell's advanced affix rules now load.
+- Charts and SmartArt are kept as pictures when you save as HTML, RTF or OpenDocument. They used to be missing.
+- An equation's font colour is saved in Word files, and Font Color changes equations that came from Word.
+- Selecting text across a whole table and copying it copies the table; cutting it removes the table.
+- A table of figures finds captions whose label has two words, and new table styles show their banded rows and columns.
+- Font names written as a list, as LibreOffice does, use the first font you have instead of being reported missing.
+- Percentage-width tables in a header or footer continued from another section keep the width Word gives them.
+- Very long, thin pictures keep their proportions at the size limit, header pictures stay where you drop them, and OpenDocument pictures keep the size stated in the file.
+- Pasting several paragraphs keeps the background that the destination's style gives.
+- A custom dictionary that is a link or read-only is refused when you choose it, and TIFF pictures that can't be shown are refused instead of leaving an empty frame.
 - Text on screen is sharper: lines of text sit on whole pixels, and on Linux letter heights are fitted to the pixel grid as in other apps there. Line breaks, PDFs and prints don't change.
 - A page reference to a bookmark that no longer exists prints and exports as "Error! Bookmark not defined.", in your interface language, instead of an old page number. References in footnotes and text boxes print the right page.
 - Word files with Word 2003's indent rules start lines right after a picture, as Word does.

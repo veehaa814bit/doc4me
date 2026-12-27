@@ -795,14 +795,16 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
     apply_cell_widths(t, &mut grid);
     apply_pct_widths(t, &mut grid, avail);
     let mut total: f32 = grid.iter().sum();
+    // (In an inherited header or footer, the text width of the section it comes from.)
+    let avail_pct = if depth <= 1 { ctx.pct_base.unwrap_or(avail) } else { avail };
     // Before Word 2013 (compatibility mode 14 and earlier) a table stands out into the margin by
     // its cells' side margins, and a percentage width is of that wider room (govuk-044: 97.76% of
     // 453.15 pt + 2 × 5.4 pt = 453.56 pt, the file's grid; Word draws the table that wide).
     let pct_room = if ctx.doc.settings.compat_mode < 15 && !in_cell {
         let m = default_margins(t, style.as_ref());
-        avail + first_cell_left_margin_in(t, m).max(0.0) + last_cell_right_margin_in(t, m).max(0.0)
+        avail_pct + first_cell_left_margin_in(t, m).max(0.0) + last_cell_right_margin_in(t, m).max(0.0)
     } else {
-        avail
+        avail_pct
     };
     // A percentage over 100 makes the table wider than the margins, as in Word: zenodo-136's
     // 104.1% publication table is 728.4 pt wide in a 700.1 pt text width in Word's PDF (as are

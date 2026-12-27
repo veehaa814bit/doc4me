@@ -147,6 +147,14 @@ pub fn shown_as(font: &str) -> Option<String> {
     resolved.substituted.then(|| resolved.face.get().family.clone())
 }
 
+/// [`shown_as`] in `doc`, whose font table may name an alternate or class the font (a missing
+/// roman one is drawn in Cambria's stand-in): the face the page draws it in.
+pub fn shown_as_in(doc: &doc4me_doc::Document, font: &str) -> Option<String> {
+    let family = doc4me_layout::drawn_family(doc, font.trim());
+    let resolved = doc4me_fonts::word::resolve(&family, false, false);
+    (resolved.substituted || !doc4me_fonts::word::names_family(font.trim(), &family)).then(|| resolved.face.get().family.clone())
+}
+
 pub fn warns(font: &str, substitute: &str) -> bool {
     let symbol = matches!(font.trim().to_ascii_lowercase().as_str(), "symbol" | "wingdings" | "wingdings 2" | "wingdings 3" | "webdings");
     !symbol && !doc4me_fonts::word::metric_compatible(font, substitute)

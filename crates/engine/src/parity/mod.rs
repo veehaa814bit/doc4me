@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use crate::{Session, cmd};
 
 mod bidi;
+mod carried_formats;
 mod connectors;
 mod cut_cells;
 mod documents;

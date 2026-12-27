@@ -290,13 +290,19 @@ pub(crate) fn text_width(doc: &Document) -> f32 {
 /// picture's size (as Word does), so formats whose pictures come at their pixel size (HTML,
 /// Markdown, ODT, RTF) are fitted when they are read, as Insert › Pictures does.
 pub(crate) fn fit_block_pictures(b: &mut doc4me_doc::Block, max_w: f32) {
+    fit_pictures_if(b, max_w, &|_, _| true);
+}
+
+/// [`fit_block_pictures`] for the pictures `which` picks by their media and width.
+fn fit_pictures_if(b: &mut doc4me_doc::Block, max_w: f32, which: &dyn Fn(&str, f32) -> bool) {
     crate::cmd::paste::each_para(b, 0, &mut |p| {
         let mut changed = false;
         for o in &mut p.objects {
-            if let doc4me_doc::InlineObject::Image { w, h, float, .. } = o
+            if let doc4me_doc::InlineObject::Image { media, w, h, float, .. } = o
                 && float.wrap == doc4me_doc::para::Wrap::Inline
                 && w.is_finite()
                 && *w > max_w
+                && which(media, *w)
             {
                 let k = max_w / *w;
                 *w = max_w;
@@ -357,6 +363,25 @@ pub(crate) fn fit_pictures(doc: &mut Document) {
     let max_w = text_width(doc);
     for b in &mut doc.body {
         fit_block_pictures(std::sync::Arc::make_mut(b), max_w);
+    }
+}
+
+/// [`fit_pictures`] for an OpenDocument file, which says how big its pictures are: only one at the
+/// size its pixels give it (the file stated none) is fitted. One wider than the text by its own
+/// size is meant to be.
+pub(crate) fn fit_unsized_pictures(doc: &mut Document) {
+    let max_w = text_width(doc);
+    let media = doc.media.clone();
+    // Its size at 96 ppi or a metafile's own, or the 6.5 inches the reader cuts wider ones to.
+    let natural = |key: &str, w: f32| {
+        let own = media.get(key).and_then(|b| {
+            let px = doc4me_render::image_size(b).map(|(pw, _)| pw as f32 * 0.75);
+            px.or_else(|| doc4me_render::metafile_size(b).map(|(w, ..)| w))
+        });
+        own.is_some_and(|own| (w - own.min(468.0)).abs() < 0.5)
+    };
+    for b in &mut doc.body {
+        fit_pictures_if(std::sync::Arc::make_mut(b), max_w, &natural);
     }
 }
 
@@ -776,6 +801,23 @@ pub fn write_file(path: &str, bytes: &[u8]) -> Result<(), String> {
 #[cfg(target_arch = "wasm32")]
 pub fn write_file(path: &str, _bytes: &[u8]) -> Result<(), String> {
     Err(format!("{path}: files are saved through the browser on the web"))
+}
+
+/// Whether saving can replace the file at `path` with new bytes: an ordinary file that isn't
+/// read-only, or none yet. Asked inside the automation read root when there is one.
+pub(crate) fn replaceable_file(path: &str) -> Result<(), String> {
+    crate::file_access::check_read(path)?;
+    let Ok(meta) = std::fs::symlink_metadata(path) else { return Ok(()) };
+    let why = if meta.file_type().is_symlink() {
+        "is a symbolic link: choose the file itself"
+    } else if !meta.is_file() {
+        "is not a file"
+    } else if meta.permissions().readonly() {
+        "is read-only"
+    } else {
+        return Ok(());
+    };
+    Err(format!("{path} {why}"))
 }
 
 /// Copy the file at `from` to `to` (File › Open › Copy File), reading inside the automation read

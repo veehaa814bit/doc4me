@@ -1319,3 +1319,47 @@ mod nested_table {
         inner - body
     }
 }
+
+#[test]
+fn an_inherited_footers_table_is_as_wide_as_in_its_own_section() {
+    use doc4me_doc::section::SectionProps;
+    let width = |landscape_names_it: bool| {
+        let mut d = Document::from_text("Portrait\nLandscape");
+        let mut t = doc4me_doc::Table::new(1, 2, 100.0);
+        t.props.width_pct = Some(100.0);
+        let footer = d.add_part(doc4me_doc::PartKind::Footer, vec![std::sync::Arc::new(doc4me_doc::Block::Table(t))]);
+        let mut portrait = SectionProps::default();
+        portrait.footers.default = Some(footer);
+        d.para_mut(StoryRef::Body, &Path::top(0)).unwrap().section = Some(Box::new(portrait.clone()));
+        let mut landscape = portrait.clone();
+        (landscape.page_w, landscape.page_h) = (portrait.page_h, portrait.page_w);
+        if !landscape_names_it {
+            landscape.footers.default = None;
+        }
+        d.last_section = landscape;
+        // On the landscape page itself, not turned onto the portrait sheet.
+        d.set_custom_prop(crate::TURN_HF_PROP, "off");
+        let l = lay(&d);
+        let cells = l.pages[1].footer.iter().filter_map(|i| if let Placed::Cell { rect, .. } = i { Some(*rect) } else { None });
+        let (x0, x1) = cells.fold((f32::MAX, f32::MIN), |(a, b), r| (a.min(r.x), b.max(r.right())));
+        (x1 - x0, portrait.text_width(), d.last_section.text_width())
+    };
+    let (inherited, portrait, _) = width(false);
+    assert!((inherited - portrait).abs() < 1.0, "inherited: {inherited}, the portrait text {portrait}");
+    let (own, _, landscape) = width(true);
+    assert!((own - landscape).abs() < 1.0, "its own: {own}, the landscape text {landscape}");
+}
+
+#[test]
+fn spaces_before_a_line_break_hang_no_further_than_the_margin() {
+    let mut d = Document::from_text("x");
+    let text = format!("a{}{}b", " ".repeat(200), doc4me_doc::para::LINE_BREAK);
+    d.body = vec![doc4me_doc::para_block(doc4me_doc::Paragraph::with_text(&text, Default::default()))];
+    let right = d.last_section.page_w - d.last_section.margin_right;
+    let l = lay(&d);
+    let caret = l.caret(&Pos::body(0, 201)).unwrap();
+    assert!(caret.x <= right + 0.5, "the caret after the spaces at {}, the margin at {right}", caret.x);
+    for (_, r) in l.selection_rects(&d, &Pos::body(0, 0), &Pos::body(0, text.len()), 0) {
+        assert!(r.right() <= right + 0.5, "{r:?} past the margin at {right}");
+    }
+}

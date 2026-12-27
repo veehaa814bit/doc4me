@@ -621,9 +621,27 @@ pub fn draws_something(c: char) -> bool {
             | '\u{E0000}'..='\u{E0FFF}')
 }
 
+/// The family `doc` draws text in `family` with: itself, its font table's alternate, or the core
+/// font a missing one is drawn in.
+pub fn drawn_family(doc: &Document, family: &str) -> String {
+    font_for_document(doc, family).into_owned()
+}
+
 /// Use a DOCX font-table alternate only when the requested family is unavailable. Keep the
 /// original name in `ResolvedChar` so formatting and round-trip serialization stay unchanged.
 pub(crate) fn font_for_document<'a>(doc: &'a Document, family: &'a str) -> Cow<'a, str> {
+    // A list of fallbacks is the one of them that can be drawn; when none can, the whole list is
+    // in the file's roman or modern class when one of its names is.
+    if family.contains(';') && !doc.font_aliases.contains_key(&family.trim().to_lowercase()) {
+        let one = doc4me_fonts::word::listed_family(family);
+        if doc4me_fonts::word::is_unknown(one) {
+            let listed = |l: &[String]| family.split(';').any(|f| l.iter().any(|r| r.eq_ignore_ascii_case(f.trim())));
+            if listed(&doc.settings.roman_fonts) {
+                return Cow::Borrowed("Cambria");
+            }
+        }
+        return if one.contains(';') { Cow::Borrowed(one) } else { font_for_document(doc, one) };
+    }
     let named = font_for_aliases(&doc.font_aliases, family);
     // An alternate that can be drawn, or the font itself.
     let family = if doc4me_fonts::word::is_unknown(&named) { family } else { return named };
@@ -876,7 +894,7 @@ impl<'a> Builder<'a> {
     ) -> u32 {
         let family = font_for_document(self.env.doc, &rc.font);
         let r = doc4me_fonts::word::resolve(&family, rc.bold, rc.italic);
-        let substituted = r.substituted || !family.eq_ignore_ascii_case(&rc.font);
+        let substituted = r.substituted || !doc4me_fonts::word::names_family(&rc.font, &family);
         let face = face_override.unwrap_or(r.face);
         let fit = if face_override.is_none() { doc4me_fonts::word::metric_fit(&family, rc.bold, rc.italic) } else { None };
         let glyph_scale = fit.map_or(1.0, |f| f.scale(thai));
@@ -1042,7 +1060,7 @@ impl<'a> Builder<'a> {
         let resolved_cs: Option<(FaceRef, bool)> = rc_cs.as_ref().map(|r| {
             let family = font_for_document(self.env.doc, &r.font);
             let resolved = doc4me_fonts::word::resolve(&family, r.bold, r.italic);
-            (resolved.face, resolved.substituted || !family.eq_ignore_ascii_case(&r.font))
+            (resolved.face, resolved.substituted || !doc4me_fonts::word::names_family(&r.font, &family))
         });
         let primary_cs = resolved_cs.map(|(face, _)| face);
         // Chinese, Japanese and Korean characters use the run's East Asian font (`w:eastAsia`) when
@@ -1146,7 +1164,7 @@ impl<'a> Builder<'a> {
             segs.push((seg_start, text.len(), p));
         }
         let missing = MissingFonts {
-            latin: (primary_r.substituted || !primary_family.eq_ignore_ascii_case(&rc.font)).then_some(rc.font.as_str()),
+            latin: (primary_r.substituted || !doc4me_fonts::word::names_family(&rc.font, &primary_family)).then_some(rc.font.as_str()),
             complex: rc_cs.as_ref().filter(|_| resolved_cs.is_some_and(|(_, missing)| missing)).map(|r| r.font.as_str()),
             east_asian: wanted_ea.filter(|(_, r)| r.substituted).map(|(font, _)| font),
             names_east_asian: wanted_ea.is_some(),
@@ -4308,13 +4326,15 @@ impl ParaLayout {
     }
     /// The farthest right a caret goes on left-to-right line `li`: spaces at the end of a line
     /// hang past its right edge, but the caret after them stays at the edge, as in Word (#2146);
-    /// text that overflows the line still carries it. `None` on bidirectional lines.
+    /// text that overflows the line still carries it. Markers and breaks after the spaces hang
+    /// with them. `None` on bidirectional lines.
     pub fn caret_limit(&self, li: usize) -> Option<f32> {
         let l = self.lines.get(li)?;
         if !l.vis.is_empty() {
             return None;
         }
-        let ink = (l.c0..l.c1).rev().find(|&k| self.clusters.get(k).is_some_and(|c| c.kind != ClKind::Space));
+        let hangs = |c: &Cluster| matches!(c.kind, ClKind::Space | ClKind::Marker | ClKind::LineBreak | ClKind::PageBreak | ClKind::ColumnBreak);
+        let ink = (l.c0..l.c1).rev().find(|&k| self.clusters.get(k).is_some_and(|c| !hangs(c)));
         let end = match ink {
             Some(k) => l.xs.get(k + 1 - l.c0).copied(),
             None => l.xs.first().copied(),

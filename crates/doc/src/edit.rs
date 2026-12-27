@@ -1187,6 +1187,11 @@ impl Document {
             }
             return out;
         }
+        // Exactly a whole table (or one nested in a cell): the table, not its cells' paragraphs.
+        if let Some(t) = self.whole_table(&a, &b).and_then(|tp| self.table(a.story, &tp)) {
+            out.push(Block::Table(t.clone()));
+            return out;
+        }
         // The ends are in different containers (a table and the text around it, two tables…):
         // copy in the innermost container holding both, and a table an end is inside comes along
         // from (or up to) that end's row, as Word extends such a selection to whole rows.
@@ -1205,6 +1210,41 @@ impl Document {
             }
         }
         out
+    }
+
+    /// The table whose whole text `a..b` covers when the range runs across its cells: from the
+    /// start of its first paragraph to the end of its last. Of the tables holding both ends, the
+    /// outermost one covered whole (a table nested in a cell when the range covers just it).
+    /// `None` for a range inside one cell, or one that doesn't cover a whole table.
+    pub fn whole_table(&self, a: &Pos, b: &Pos) -> Option<Path> {
+        let (a, b) = order(a, b);
+        if a.story != b.story || a.off != 0 || a.path.parent() == b.path.parent() {
+            return None;
+        }
+        let mut paths: Option<Vec<Path>> = None;
+        // Table block paths are the prefixes of a cell paragraph's path one block deep, then
+        // every three steps (block, row, cell) deeper.
+        let mut n = 1usize;
+        while n.saturating_add(3) <= a.path.0.len() {
+            let pre = a.path.0.get(..n)?;
+            if !b.path.0.starts_with(pre) {
+                return None;
+            }
+            let tp = Path(pre.to_vec());
+            if self.table(a.story, &tp).is_some() {
+                let paths = paths.get_or_insert_with(|| self.para_paths(a.story));
+                let mut inside = paths.iter().filter(|p| p.0.starts_with(pre));
+                if let Some(first) = inside.next() {
+                    let last = inside.next_back().unwrap_or(first);
+                    let end = self.para(a.story, last).map_or(0, Paragraph::len);
+                    if *first == a.path && *last == b.path && b.off >= end {
+                        return Some(tp);
+                    }
+                }
+            }
+            n = n.saturating_add(3);
+        }
+        None
     }
 
     /// [`Document::copy_blocks`] for ends in different containers: the blocks of the innermost
@@ -1545,7 +1585,9 @@ impl Document {
             return Err(DocError::BadOffset(pos.off));
         }
         let dest_empty = self.para_at(pos).is_some_and(Paragraph::is_empty);
-        let dest_shading = self.para_at(pos).and_then(|p| self.styles.resolve_para(&p.props).shading);
+        // The background a table style gives the cell's paragraphs is the destination's own too.
+        let table_para = self.table_style_para(pos);
+        let dest_shading = self.para_at(pos).and_then(|p| self.styles.resolve_para_in(&p.props, table_para.as_ref()).shading);
         self.bring_in(&mut blocks, frag, pos.story, same_doc)?;
         // A table pasted at a paragraph's start stands before it. Splitting at offset zero
         // would leave a new blank paragraph above the table (also in an empty document).
@@ -1591,6 +1633,7 @@ impl Document {
         match first {
             Block::Para(p) => {
                 let src_shading = self.styles.resolve_para(&p.props).shading;
+                let styles = self.styles.clone();
                 let l = self.para_mut(pos.story, &left)?;
                 let keep = l.props.clone();
                 let mut p2 = p;
@@ -1600,10 +1643,14 @@ impl Document {
                 let sect = p2.section.take().filter(|_| pos.story == crate::StoryRef::Body && left.depth() == 0);
                 l.append(p2);
                 let keep_empty = keep.is_empty();
+                let own_shading = keep.shading;
                 l.props = if keep_empty { pprops } else { keep };
                 if dest_shading.is_some() {
-                    // Where the source's style came along, the paragraph keeps its background.
-                    if keep_empty {
+                    // The paragraph keeps its background: inherited where it was inherited, so it
+                    // still follows its style, and stated only where the source's style, which
+                    // came along, would paint another over it.
+                    l.props.shading = own_shading;
+                    if styles.resolve_para_in(&l.props, table_para.as_ref()).shading != dest_shading {
                         l.props.shading = dest_shading;
                     }
                 } else if dest_empty && !keep_empty && l.props.shading.is_none() {
@@ -1637,6 +1684,13 @@ impl Document {
             }
             None => Ok(Pos { story: pos.story, path: right, off: 0 }),
         }
+    }
+
+    /// What the style of the table around `pos` gives the paragraphs in it.
+    fn table_style_para(&self, pos: &Pos) -> Option<crate::ParaProps> {
+        let (tp, _, _) = pos.path.cell()?;
+        let id = self.table(pos.story, &tp)?.props.style.as_deref()?;
+        Some(self.styles.table_style(id)?.para.clone())
     }
 
     /// The blocks of `frag`, to put in `story` cell by cell: what they refer to (pictures, lists,

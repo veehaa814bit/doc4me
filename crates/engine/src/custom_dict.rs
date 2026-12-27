@@ -96,6 +96,12 @@ fn read(path: &Path) -> Result<(Encoding, Vec<String>), CmdError> {
     Ok((encoding, lines))
 }
 
+/// Whether `path` can keep the user dictionary: saving replaces the file, so a symbolic link would
+/// become a file of its own and a read-only one would lose every word added.
+pub fn check_target(path: &Path) -> Result<(), CmdError> {
+    crate::io::replaceable_file(&path.to_string_lossy()).map_err(|e| CmdError::Failed(format!("`customDictionary`: {e}")))
+}
+
 /// The words in the dictionary file at `path`; none when there is no file yet.
 pub fn load(path: &Path) -> Result<Vec<String>, CmdError> {
     Ok(read(path)?.1.iter().filter_map(|l| word(l)).collect())

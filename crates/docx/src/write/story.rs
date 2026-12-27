@@ -633,9 +633,10 @@ impl Writer<'_> {
             InlineObject::Equation { linear, display, math } => {
                 // Automatic equation numbers become text: Word numbers nothing by itself.
                 self.rev_open(w, props);
+                let color = props.color.and_then(|c| if let doc4me_doc::props::TextColor::Rgb(c) = c { Some(c) } else { None });
                 match super::math::resolve_numbers(math, *display, &mut self.eq_number) {
-                    Some(m) => super::math::write_equation(w, linear, *display, &m),
-                    None => super::math::write_equation(w, linear, *display, math),
+                    Some(m) => super::math::write_equation(w, linear, *display, &m, color),
+                    None => super::math::write_equation(w, linear, *display, math, color),
                 }
                 self.rev_close(w, props);
             }

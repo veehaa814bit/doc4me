@@ -350,6 +350,19 @@ fn cut(s: &mut Session, v: &Value) -> CmdResult {
         super::controls::restore_placeholder(s)?;
         return Ok(r);
     }
+    // A text selection over exactly a whole table: the copy is the table, so the table goes, as
+    // Delete Table takes it. (Tracked, the text below is marked deleted, as before.)
+    let (a, b) = s.sel.ordered();
+    if !s.doc.settings.track_changes
+        && s.selected_table_cells().is_none()
+        && let Some(tp) = s.doc.whole_table(&a, &b)
+    {
+        super::controls::check_delete(s, &a, &b)?;
+        s.doc.remove_block(a.story, &tp)?;
+        s.sel = Selection::caret(s.doc.clamp(&Pos { story: a.story, path: tp, off: 0 }));
+        super::controls::restore_placeholder(s)?;
+        return Ok(r);
+    }
     // A tracked cut of a paragraph or sentence may become a move when pasted.
     if !super::moves::cut_tracked(s)? {
         delete_selection(s)?;
