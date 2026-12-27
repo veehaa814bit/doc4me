@@ -3106,7 +3106,7 @@ Caf\'e na\"ive \c{c}a \v{s}\'{e} and {\bfseries grouped bold} after.
             bp.objects
         );
         // Formats without equations keep the text.
-        let md = crate::markdown::export(&d);
+        let md = crate::markdown::export(&d).unwrap();
         assert!(md.contains("π r^2"), "{md}");
     }
 

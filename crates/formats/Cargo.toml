@@ -13,6 +13,7 @@ doc4me-doc = { workspace = true }
 craft-wordmodel = { workspace = true }
 craft-flow = { workspace = true }
 craft-html = { workspace = true }
+craft-markdown = { workspace = true }
 craft-odf = { workspace = true }
 craft-rtf = { workspace = true }
 serde = { workspace = true }

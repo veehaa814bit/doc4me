@@ -21,10 +21,14 @@
 //!   grammar checks. No dictionary files are bundled; without one, words are left unmarked.
 //!   Turkish also uses its syllable rules.
 //! - **Bulgarian**: language-specific syllable hyphenation, without spelling marks.
+//! - **French, Spanish, Indonesian, Hindi and Gujarati**: grammar and typography checks with
+//!   messages in the language ([`fr`], [`es`], [`id`], [`hi`], [`gu`]); spelling from their Language
+//!   pack when installed.
 //! - **Other languages** ([`ProofLang::Other`]): no spelling or grammar marks, like Word without
 //!   the language's proofing tools.
 //! - **Hyphenation** ([`hyphen`]): dictionary and Liang patterns (English, Polish, Portuguese,
-//!   Italian), plus Bulgarian, Turkish and Russian syllable rules and a general fallback.
+//!   Italian), plus Bulgarian, Turkish and Russian syllable rules, the scripts of India between
+//!   aksharas ([`indic`]) and a general fallback.
 //!
 //! [`check_text`] checks a paragraph whose runs are in different languages.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
@@ -33,9 +37,16 @@ pub mod affix;
 pub mod bg;
 pub mod cs;
 pub mod dict;
+mod en_variants;
+pub mod es;
+pub mod fr;
+pub mod gu;
+pub mod hi;
 pub mod hr;
 pub mod hunspell;
 pub mod hyphen;
+pub mod id;
+pub mod indic;
 pub mod it;
 pub mod lang;
 pub mod packs;
@@ -43,9 +54,12 @@ pub mod patterns;
 pub mod pl;
 pub mod pt;
 pub mod ru;
+mod script_checks;
 pub mod th;
 pub mod tr;
 mod vi;
+pub mod voseo;
+mod vowel_letters;
 
 use std::collections::HashSet;
 use std::ops::Range;
@@ -362,22 +376,69 @@ pub fn suggest(word: &str, max: usize) -> Vec<String> {
         }
     }
     scored.sort_by(|a, b| (a.0, a.1, a.2.len().abs_diff(n)).cmp(&(b.0, b.1, b.2.len().abs_diff(n))).then(a.2.cmp(&b.2)));
-    let cap = word.chars().next().is_some_and(char::is_uppercase);
-    let upper = word.chars().all(|c| !c.is_lowercase());
-    scored
-        .into_iter()
-        .take(max)
-        .map(|(_, _, w)| {
-            if upper && n > 1 {
-                w.to_uppercase()
-            } else if cap {
-                let mut c = w.chars();
-                c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or(w)
-            } else {
-                w
+    scored.into_iter().take(max).map(|(_, _, w)| match_case(word, w)).collect()
+}
+
+/// `lower` in the spelling `lang` (an English) wants, when it or a part of a hyphenated compound
+/// is the other dialect's spelling (`colour-blind` → `color-blind` in American English).
+fn english_preferred(lower: &str, lang: ProofLang) -> Option<String> {
+    let mut changed = false;
+    let parts: Vec<String> = lower
+        .split('-')
+        .map(|p| match en_variants::preferred(p, lang) {
+            Some(native) => {
+                changed = true;
+                native
             }
+            None => p.to_string(),
         })
-        .collect()
+        .collect();
+    changed.then(|| parts.join("-"))
+}
+
+/// Is `word` spelled right in the English `lang`? The shared list's words, less the other
+/// dialect's spellings (`colour` in American English, `color` in British), plus this dialect's
+/// spellings of the list's words ([`en_variants`]). The user dictionary overrules both.
+fn is_correct_english(word: &str, lang: ProofLang, opts: &Options) -> bool {
+    let w = word.trim_matches(|c: char| !c.is_alphanumeric() && c != '\'').trim_matches('\'');
+    if accepted_by_options(w, opts) {
+        return true;
+    }
+    let lower = w.to_lowercase().replace('’', "'");
+    if in_user_dictionary(&lower) {
+        return true;
+    }
+    let parts = || lower.split('-').filter(|p| !p.is_empty());
+    if parts().any(|p| en_variants::is_foreign(p, lang) && !in_user_dictionary(p)) {
+        return false;
+    }
+    is_correct_with(w, opts) || (parts().next().is_some() && parts().all(|p| known_core(p) || en_variants::known_variant(p, lang, known_core)))
+}
+
+/// Spelling suggestions in the English `lang`: this dialect's spelling first when `word` is the
+/// other dialect's, then the shared suggestions in this dialect's spelling.
+fn suggest_english(word: &str, max: usize, lang: ProofLang) -> Vec<String> {
+    let native = |w: &str| english_preferred(&w.to_lowercase().replace('’', "'"), lang).map(|p| match_case(word, p));
+    let mut out: Vec<String> = native(word).into_iter().collect();
+    for s in suggest(word, max.saturating_add(2)) {
+        let s = native(&s).unwrap_or(s);
+        if !out.contains(&s) {
+            out.push(s);
+        }
+    }
+    out.truncate(max);
+    out
+}
+
+/// `w` in the letter case of `word`: in capitals, with a first capital, or as it is.
+fn match_case(word: &str, w: String) -> String {
+    if word.chars().nth(1).is_some() && word.chars().all(|c| !c.is_lowercase()) {
+        w.to_uppercase()
+    } else if word.chars().next().is_some_and(char::is_uppercase) {
+        affix::capitalize(&w)
+    } else {
+        w
+    }
 }
 
 /// Optimal string alignment distance, early-exit at 3.
@@ -416,15 +477,52 @@ fn damerau(a: &[char], b: &str) -> usize {
 }
 
 /// Words in `text`: (byte start, byte end).
-pub fn words(text: &str) -> Vec<(usize, usize)> {
+/// Is `c` a combining mark (an accent, a vowel sign, a virama)?
+pub(crate) fn is_mark(c: char) -> bool {
     use unicode_general_category::{GeneralCategory, get_general_category};
+    matches!(get_general_category(c), GeneralCategory::NonspacingMark | GeneralCategory::SpacingMark | GeneralCategory::EnclosingMark)
+}
+
+/// Each run of two or more spaces in `text`, once, over the whole run (a fix replaces it with one
+/// space).
+pub(crate) fn space_runs(text: &str) -> Vec<Range<usize>> {
+    let mut runs = Vec::new();
+    let mut start = None;
+    // A final letter ends the last run.
+    for (i, b) in text.bytes().chain(std::iter::once(b'.')).enumerate() {
+        if b == b' ' {
+            start = start.or(Some(i));
+        } else if let Some(s) = start.take()
+            && i - s >= 2
+        {
+            runs.push(s..i);
+        }
+    }
+    runs
+}
+
+/// Does a whitespace-delimited token look like a web or e-mail address?
+pub(crate) fn is_address(token: &str) -> bool {
+    token.contains("://") || token.contains('@') || token.starts_with("www.")
+}
+
+/// The words of `text`, as byte ranges. A zero-width joiner or non-joiner between two letters or
+/// marks is inside the word, as in Unicode's word boundaries (UAX #29): the scripts of India use it to
+/// choose how a conjunct is drawn, and Persian between a word's parts. Thai has no use for one, so
+/// there it still separates.
+pub fn words(text: &str) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
     let mut start: Option<usize> = None;
     let is_w = |c: char| c.is_alphanumeric() || c == '\'' || c == '’' || c == '-';
     let mut prev: Option<char> = None;
-    for (i, c) in text.char_indices() {
-        let mark = start.is_some()
-            && matches!(get_general_category(c), GeneralCategory::NonspacingMark | GeneralCategory::SpacingMark | GeneralCategory::EnclosingMark);
+    let in_word = |c: char| (c.is_alphanumeric() || is_mark(c)) && !th::is_thai(c);
+    let mut chars = text.char_indices().peekable();
+    while let Some((i, c)) = chars.next() {
+        if start.is_some() && indic::is_joiner(c) && prev.is_some_and(in_word) && chars.peek().is_some_and(|&(_, n)| in_word(n)) {
+            // `prev` stays the letter before, whose script the next one is compared with.
+            continue;
+        }
+        let mark = start.is_some() && is_mark(c);
         match (start, is_w(c) || mark) {
             (None, true) => start = Some(i),
             (Some(s), false) => {
@@ -486,8 +584,8 @@ fn spelling_issue(text: &str, a: usize, b: usize, lang: ProofLang, opts: &Option
     let ts = text.get(..a).and_then(|t| t.rfind(char::is_whitespace)).map(|i| i + 1).unwrap_or(0);
     let te = text.get(b..).and_then(|t| t.find(char::is_whitespace)).map(|i| b + i).unwrap_or(text.len());
     let token = text.get(ts..te).unwrap_or("");
-    let internet = token.contains("://") || token.contains('@') || token.starts_with("www.");
-    if (opts.ignore_internet && internet) || (lang == ProofLang::En && vi::is_vietnamese_word(w)) || is_correct_in_with(w, lang, opts) {
+    let internet = is_address(token);
+    if (opts.ignore_internet && internet) || (lang.is_english() && vi::is_vietnamese_word(w)) || is_correct_in_with(w, lang, opts) {
         return None;
     }
     let message = match lang {
@@ -498,9 +596,50 @@ fn spelling_issue(text: &str, a: usize, b: usize, lang: ProofLang, opts: &Option
         ProofLang::Tr => "Olası yazım hatası",
         ProofLang::Ru => "Возможна орфографическая ошибка",
         ProofLang::Cs => "Možná pravopisná chyba",
+        ProofLang::Pack(_) => pack_spelling_message(lang.primary()),
         _ => "Possible spelling mistake",
     };
     Some(Issue { start: a, end: b, kind: IssueKind::Spelling, message: message.into(), suggestions: Vec::new(), lang })
+}
+
+/// The spelling mark's message in a pack language, when we have it in that language.
+fn pack_spelling_message(primary: &str) -> &'static str {
+    match primary {
+        "pt" => "Possível erro de ortografia",
+        "de" => "Möglicher Rechtschreibfehler",
+        "nl" => "Mogelijke spelfout",
+        "fr" => "Faute d’orthographe possible",
+        "es" => "Posible error de ortografía",
+        "id" => "Kemungkinan salah ejaan",
+        "hi" => "संभावित वर्तनी त्रुटि",
+        "sv" => "Möjligt stavfel",
+        "da" => "Mulig stavefejl",
+        "nb" | "nn" => "Mulig stavefeil",
+        "fi" => "Mahdollinen kirjoitusvirhe",
+        "uk" => "Можлива орфографічна помилка",
+        "el" => "Πιθανό ορθογραφικό λάθος",
+        "ca" => "Possible error ortogràfic",
+        "ro" => "Posibilă greșeală de ortografie",
+        "hu" => "Lehetséges helyesírási hiba",
+        "sk" => "Možná pravopisná chyba",
+        "sl" => "Možna pravopisna napaka",
+        _ => "Possible spelling mistake",
+    }
+}
+
+/// Is `word` one a pack dictionary may lack or spell another way, though it is right in `lang`?
+fn known_to_pack(word: &str, lang: ProofLang, dict: &spellbook::Dictionary) -> bool {
+    // A joiner chooses how a conjunct is drawn, not how the word is spelled.
+    if indic::Script::of(lang).is_some() && word.contains(indic::is_joiner) {
+        let plain = word.replace(indic::is_joiner, "");
+        return dict.check(&plain) || hi::other_nukta_spelling(&plain).is_some_and(|w| dict.check(&w));
+    }
+    match lang.primary() {
+        "hi" => hi::other_nukta_spelling(word).is_some_and(|w| dict.check(&w)),
+        "fr" => fr::elided_word(word).is_some_and(|tail| in_user_dictionary(&tail.to_lowercase())),
+        "es" if lang == ProofLang::Pack("es-uy") => voseo::is_vos_form(word, |infinitive| dict.check(infinitive)),
+        _ => false,
+    }
 }
 
 /// Is `word` spelled correctly in `lang`? Always true in a language without a dictionary.
@@ -511,10 +650,14 @@ pub fn is_correct_in(word: &str, lang: ProofLang) -> bool {
 /// [`is_correct_in`] with the File › Options › Proofing choices.
 pub fn is_correct_in_with(word: &str, lang: ProofLang, opts: &Options) -> bool {
     if let Some(dict) = packs::dictionary(lang) {
-        return word.chars().count() <= 1 || accepted_by_options(word, opts) || in_user_dictionary(&word.to_lowercase()) || dict.check(word);
+        return word.chars().count() <= 1
+            || accepted_by_options(word, opts)
+            || in_user_dictionary(&word.to_lowercase())
+            || dict.check(word)
+            || known_to_pack(word, lang, &dict);
     }
     match lang {
-        ProofLang::En => is_correct_with(word, opts),
+        ProofLang::En | ProofLang::EnGb | ProofLang::EnCa => is_correct_english(word, lang, opts),
         ProofLang::Pl => accepted_by_options(word, opts) || pl::is_correct(word),
         ProofLang::Hr => accepted_by_options(word, opts) || hr::is_correct(word),
         ProofLang::Pt => accepted_by_options(word, opts) || pt::is_correct(word),
@@ -536,12 +679,20 @@ pub fn suggest_in(word: &str, max: usize, lang: ProofLang) -> Vec<String> {
         let mut suggestions = Vec::new();
         if max > 0 && word.len() <= affix::MAX_WORD_BYTES {
             dict.suggest(word, &mut suggestions);
+            // A `vos` form typed without its accent comes first (`veni` → `vení`).
+            if lang == ProofLang::Pack("es-uy")
+                && let Some(form) = voseo::accented(&word.to_lowercase(), |infinitive| dict.check(infinitive))
+            {
+                let form = if word.chars().next().is_some_and(char::is_uppercase) { affix::capitalize(&form) } else { form };
+                suggestions.retain(|s| *s != form);
+                suggestions.insert(0, form);
+            }
             suggestions.truncate(max);
         }
         return suggestions;
     }
     match lang {
-        ProofLang::En => suggest(word, max),
+        ProofLang::En | ProofLang::EnGb | ProofLang::EnCa => suggest_english(word, max, lang),
         ProofLang::Pl => pl::suggest(word, max),
         ProofLang::Hr => hr::suggest(word, max),
         ProofLang::Pt => pt::suggest(word, max),
@@ -568,6 +719,9 @@ pub fn check_grammar_in(text: &str, lang: ProofLang) -> Vec<Issue> {
 pub fn check_grammar_in_with(text: &str, lang: ProofLang, rules: &GrammarRules) -> Vec<Issue> {
     let issues = match lang {
         ProofLang::En => check_grammar_with(text, rules),
+        ProofLang::EnGb | ProofLang::EnCa => {
+            return check_grammar_with(text, rules).into_iter().map(|issue| Issue { lang, ..issue }).collect();
+        }
         ProofLang::Pl => pl::grammar::check_with(text, rules),
         ProofLang::Pt => pt::grammar::check(text),
         ProofLang::It => it::grammar::check(text),
@@ -576,6 +730,11 @@ pub fn check_grammar_in_with(text: &str, lang: ProofLang, rules: &GrammarRules) 
         ProofLang::Ru => ru::grammar::check(text),
         ProofLang::Cs => cs::grammar::check(text),
         ProofLang::Th | ProofLang::Bg | ProofLang::Other => Vec::new(),
+        ProofLang::Pack(_) if lang.primary() == "fr" => fr::check_in(text, lang),
+        ProofLang::Pack(_) if lang.primary() == "es" => es::check(text, lang),
+        ProofLang::Pack("id") => id::check(text),
+        ProofLang::Pack("gu") => gu::check(text),
+        ProofLang::Pack("hi") => hi::check(text),
         ProofLang::Pack(_) => {
             return lang.fallback().map_or_else(Vec::new, |fallback| {
                 check_grammar_in_with(text, fallback, rules).into_iter().map(|issue| Issue { lang, ..issue }).collect()
@@ -616,7 +775,53 @@ fn grammar_rule_enabled(issue: &Issue, rules: &GrammarRules) -> bool {
         ProofLang::Cs if m.starts_with("Opakované slovo") => rules.repeated,
         ProofLang::Cs if m.starts_with("Dvojitá mezera") => rules.spacing,
         ProofLang::Cs => rules.punctuation,
+        ProofLang::Pack(_) => match lang_rule(issue.lang.primary(), m) {
+            Rule::Repeated => rules.repeated,
+            Rule::Spacing => rules.spacing,
+            Rule::Capitalization => rules.capitalization,
+            Rule::WordForms => rules.word_forms,
+            Rule::Punctuation => rules.punctuation,
+        },
         _ => true,
+    }
+}
+
+/// Does Doc4Me have grammar rules for `lang`?
+pub fn has_grammar(lang: ProofLang) -> bool {
+    match lang {
+        ProofLang::Pack(_) => matches!(lang.primary(), "fr" | "es" | "id" | "gu" | "hi") || lang.fallback().is_some_and(has_grammar),
+        ProofLang::Th | ProofLang::Bg | ProofLang::Other => false,
+        _ => true,
+    }
+}
+
+/// The kinds of rule Grammar Settings turns on and off.
+enum Rule {
+    Repeated,
+    Spacing,
+    Capitalization,
+    WordForms,
+    Punctuation,
+}
+
+/// Which kind of rule gave `message` in a pack language with rules (French, Spanish, Indonesian,
+/// Gujarati and Hindi).
+fn lang_rule(primary: &str, message: &str) -> Rule {
+    let is = |prefix: &str| message.starts_with(prefix);
+    match primary {
+        "fr" if is("Mot répété") => Rule::Repeated,
+        "fr" if is("Majuscule") => Rule::Capitalization,
+        "fr" if is("Élision") => Rule::WordForms,
+        "es" if is("Palabra repetida") => Rule::Repeated,
+        "es" if is("Espacio doble") => Rule::Spacing,
+        "id" if is("Kata berulang") => Rule::Repeated,
+        "id" if is("Spasi ganda") => Rule::Spacing,
+        "gu" if is("પુનરાવર્તિત") => Rule::Repeated,
+        "gu" if is("બેવડી જગ્યા") => Rule::Spacing,
+        "gu" if is("સ્વર") => Rule::WordForms,
+        "hi" if is("दोहराया") => Rule::Repeated,
+        "hi" if is("दोहरा रिक्त") => Rule::Spacing,
+        _ => Rule::Punctuation,
     }
 }
 
@@ -811,6 +1016,73 @@ mod tests {
         assert_eq!(spelling("ส่งemialหาครู"), ["emial"]);
     }
 
+    /// The pack languages with rules of their own: messages in the language, the issue's own tag,
+    /// and Grammar Settings turning each kind off.
+    #[test]
+    fn pack_languages_have_grammar_and_its_switches() {
+        let off = GrammarRules { capitalization: false, repeated: false, word_forms: false, punctuation: false, spacing: false };
+        for (tag, text, message, on) in [
+            ("fr-FR", "Bonjour!", "Espace fine insécable", GrammarRules { punctuation: true, ..off }),
+            ("fr-CA", "Je mange le le pain.", "Mot répété", GrammarRules { repeated: true, ..off }),
+            ("fr-BE", "Il vient. elle part.", "Majuscule", GrammarRules { capitalization: true, ..off }),
+            ("fr-FR", "Il sort de avoir faim.", "Élision", GrammarRules { word_forms: true, ..off }),
+            ("es-MX", "Vienes mañana?", "Falta el signo", GrammarRules { punctuation: true, ..off }),
+            ("es-ES", "La la casa.", "Palabra repetida", GrammarRules { repeated: true, ..off }),
+            ("es-AR", "Una  casa.", "Espacio doble", GrammarRules { spacing: true, ..off }),
+            ("id-ID", "anak anak pergi", "Kata berulang", GrammarRules { repeated: true, ..off }),
+            ("id", "Dia  pergi", "Spasi ganda", GrammarRules { spacing: true, ..off }),
+            ("gu-IN", "આ ઘર છે છે", "પુનરાવર્તિત", GrammarRules { repeated: true, ..off }),
+            ("gu-IN", "અાકાશ", "સ્વર", GrammarRules { word_forms: true, ..off }),
+            ("hi-IN", "यह सच है है।", "दोहराया", GrammarRules { repeated: true, ..off }),
+            ("hi-IN", "यह  सच", "दोहरा रिक्त", GrammarRules { spacing: true, ..off }),
+        ] {
+            let lang = ProofLang::from_tag(Some(tag));
+            assert!(has_grammar(lang), "{tag}");
+            let issues = check_grammar_in_with(text, lang, &on);
+            assert_eq!(issues.len(), 1, "{tag} {text}: {issues:?}");
+            assert!(issues[0].message.starts_with(message) && issues[0].lang == lang, "{tag}: {issues:?}");
+            let others = GrammarRules {
+                capitalization: !on.capitalization,
+                repeated: !on.repeated,
+                word_forms: !on.word_forms,
+                punctuation: !on.punctuation,
+                spacing: !on.spacing,
+            };
+            assert!(check_grammar_in_with(text, lang, &others).is_empty(), "{tag} {text}");
+        }
+        assert!(check_grammar_in("Bonjour!", ProofLang::from_tag(Some("fr-CA"))).is_empty(), "Quebec writes no space there");
+        assert!(check_grammar_in("घर घर", ProofLang::from_tag(Some("mr"))).is_empty() && !has_grammar(ProofLang::from_tag(Some("de"))));
+    }
+
+    /// What a pack's dictionary may lack: a user's word after an elision, `vos` forms in Uruguay, the
+    /// other spelling of a nukta letter, and a joiner inside a word.
+    #[test]
+    fn pack_words_the_dictionary_spells_another_way() {
+        let dict = |words: &str| spellbook::Dictionary::new("SET UTF-8\n", &format!("9\n{words}\n")).unwrap();
+        let (uy, mx, hi) = (ProofLang::Pack("es-uy"), ProofLang::Pack("es-mx"), ProofLang::Pack("hi"));
+        let es = dict("tener\nvenir");
+        assert!(known_to_pack("tenés", uy, &es) && known_to_pack("Vení", uy, &es));
+        assert!(!known_to_pack("tenés", mx, &es) && !known_to_pack("cantás", uy, &es));
+        let devanagari = dict("\u{095B}मीन\nपरीक्षण");
+        assert!(known_to_pack("ज\u{093C}मीन", hi, &devanagari));
+        assert!(known_to_pack("परीक्\u{200D}षण", hi, &devanagari) && !known_to_pack("परीक्\u{200D}षणण", hi, &devanagari));
+        let fr = dict("arbre");
+        add_word("zxqmotfr");
+        assert!(known_to_pack("l’zxqmotfr", ProofLang::Pack("fr-ca"), &fr) && !known_to_pack("chat'zxqmotfr", ProofLang::Pack("fr"), &fr));
+        remove_word("zxqmotfr");
+    }
+
+    /// A joiner stays inside a word of any script but Thai, and never at its edge.
+    #[test]
+    fn joiners_are_inside_words() {
+        let split = |t: &str| words(t).into_iter().map(|(a, b)| t.get(a..b).unwrap_or("").to_string()).collect::<Vec<_>>();
+        assert_eq!(split("घर परीक्\u{200D}षण पानी।"), ["घर", "परीक्\u{200D}षण", "पानी"]);
+        assert_eq!(split("می\u{200C}روم"), ["می\u{200C}روم"]);
+        assert_eq!(split("\u{200D}ab\u{200C} c"), ["ab", "c"]);
+        assert_eq!(split("ไทย\u{200D}ไทย"), ["ไทย", "ไทย"]);
+        assert_eq!(split("ab\u{200D}ไทย"), ["ab", "ไทย"]);
+    }
+
     #[test]
     fn dictionary_loads() {
         assert!(dict::Dictionary::en_us().len() > 100_000);
@@ -843,6 +1115,103 @@ mod tests {
         let s = suggest("recieve", 5);
         assert!(s.contains(&"receive".to_string()), "{s:?}");
         assert!(suggest("Wrold", 3).contains(&"World".to_string()));
+    }
+
+    /// Each English accepts its own spellings and flags the other dialect's, suggesting its own
+    /// first, as Word does (WordCraft's test).
+    #[test]
+    fn english_dialects_flag_each_others_spellings() {
+        let (us, gb, ca) = (ProofLang::En, ProofLang::EnGb, ProofLang::EnCa);
+        // (word, right in en-US, right in en-CA, right in en-GB)
+        let cases = [
+            ("color", true, false, false),
+            ("colour", false, true, true),
+            ("colours", false, true, true),
+            ("coloured", false, true, true),
+            ("Colourful", false, true, true),
+            ("colour's", false, true, true),
+            ("honorable", true, false, false),
+            ("neighbourhood", false, true, true),
+            ("center", true, false, false),
+            ("centre", false, true, true),
+            ("centred", false, true, true),
+            ("centring", false, true, true),
+            ("centering", true, false, false),
+            ("theater", true, false, false),
+            ("theatre", true, true, true),
+            ("organize", true, true, true),
+            ("organise", false, false, true),
+            ("organisation", false, false, true),
+            ("organisations", false, false, true),
+            ("realised", false, false, true),
+            ("recognising", false, false, true),
+            ("analyze", true, true, false),
+            ("analyse", false, true, true),
+            ("paralysed", false, true, true),
+            ("defense", true, false, false),
+            ("defence", false, true, true),
+            ("licence", false, true, true),
+            ("license", true, true, true),
+            ("practise", false, true, true),
+            ("traveled", true, false, false),
+            ("travelled", true, true, true),
+            ("catalog", true, false, false),
+            ("catalogue", true, true, true),
+            ("anaemia", false, true, true),
+            ("anemia", true, true, false),
+            ("tire", true, true, true),
+            ("tyre", false, false, true),
+            ("programme", false, true, true),
+            ("program", true, true, true),
+            ("meter", true, true, true),
+            ("metre", false, true, true),
+            ("plough", false, true, true),
+            ("colour-blind", false, true, true),
+            // Words spelled alike everywhere, and real misspellings, are unaffected.
+            ("humorous", true, true, true),
+            ("honorary", true, true, true),
+            ("tour", true, true, true),
+            ("four", true, true, true),
+            ("programmed", true, true, true),
+            ("colourr", false, false, false),
+            ("colorr", false, false, false),
+            ("organisationz", false, false, false),
+        ];
+        for (w, in_us, in_ca, in_gb) in cases {
+            assert_eq!(is_correct_in(w, us), in_us, "en-US: {w}");
+            assert_eq!(is_correct_in(w, ca), in_ca, "en-CA: {w}");
+            assert_eq!(is_correct_in(w, gb), in_gb, "en-GB: {w}");
+            assert_eq!(is_correct_for(w, Some("en-AU")), in_gb, "en-AU follows British spelling: {w}");
+        }
+        // The dialect's own spelling comes first, in the word's case.
+        assert_eq!(suggest_in("colour", 5, us).first().map(String::as_str), Some("color"));
+        assert_eq!(suggest_in("Colours", 5, us).first().map(String::as_str), Some("Colors"));
+        assert_eq!(suggest_in("color", 5, gb).first().map(String::as_str), Some("colour"));
+        assert_eq!(suggest_in("organisation", 5, us).first().map(String::as_str), Some("organization"));
+        assert_eq!(suggest_in("organisation", 5, ca).first().map(String::as_str), Some("organization"));
+        assert_eq!(suggest_in("analyze", 5, gb).first().map(String::as_str), Some("analyse"));
+        assert_eq!(suggest_in("CENTER", 5, gb).first().map(String::as_str), Some("CENTRE"));
+        assert_eq!(suggest_in("colour's", 5, us).first().map(String::as_str), Some("color's"));
+        assert_eq!(suggest_in("colour-blind", 5, us).first().map(String::as_str), Some("color-blind"));
+        // Shared suggestions come in the dialect's spelling, never the other one's.
+        let gb_sugg = suggest_in("colouur", 8, gb);
+        assert!(gb_sugg.contains(&"colour".to_string()) && !gb_sugg.contains(&"color".to_string()), "{gb_sugg:?}");
+        let us_sugg = suggest_in("colouur", 8, us);
+        assert!(us_sugg.contains(&"color".to_string()) && !us_sugg.contains(&"colour".to_string()), "{us_sugg:?}");
+        // A word in the user dictionary is right in every English.
+        add_word("zzcolourzz");
+        assert!(is_correct_in("zzcolourzz", us));
+        // Issues carry the dialect, so suggestions on demand come from the same one.
+        let issues = check_text("The color is nice.", &[(0..18, gb)]);
+        assert_eq!(issues.len(), 1, "{issues:?}");
+        assert_eq!((issues[0].lang, &"The color is nice."[issues[0].start..issues[0].end]), (gb, "color"));
+        let grammar = check_text("the colour is nice.", &[(0..19, gb)]);
+        assert!(grammar.iter().any(|i| i.kind == IssueKind::Grammar && i.lang == gb), "{grammar:?}");
+        assert_eq!(suggest_in("COLOUR", 5, us).first().map(String::as_str), Some("COLOR"));
+        // Latin words in Thai text have no English of their own: both spellings are right.
+        assert!(is_correct_in("colour", ProofLang::Th) && is_correct_in("color", ProofLang::Th));
+        // Grammar issues keep the text's English.
+        assert!(check_grammar_in("This is is fine.", gb).iter().any(|i| i.lang == gb));
     }
 
     /// #1694: `-ically` adverbs come from their `-ic` adjective (specific → specifically).

@@ -223,7 +223,7 @@ fn enter(s: &mut Session) -> Result<(), CmdError> {
             (text, false, lines)
         }
         None => {
-            let text = doc4me_formats::markdown::export(&s.doc);
+            let text = doc4me_formats::markdown::export(&s.doc).map_err(CmdError::Failed)?;
             if text.len() > MAX_SOURCE_BYTES {
                 return Err(CmdError::Failed(too_long()));
             }

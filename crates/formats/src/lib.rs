@@ -73,7 +73,7 @@ pub fn export(ext: &str, doc: &Document) -> Option<Result<Vec<u8>, String>> {
     let ext = ext.trim_start_matches('.').to_ascii_lowercase();
     Some(match ext.as_str() {
         "txt" | "text" => Ok(txt::export(doc)),
-        "md" | "markdown" => Ok(markdown::export(doc).into_bytes()),
+        "md" | "markdown" => markdown::export(doc).map(String::into_bytes),
         "html" | "htm" | "xhtml" => html::export(doc).map(String::into_bytes),
         "rtf" => rtf::export(doc).map(String::into_bytes),
         "odt" => odt::export(doc),

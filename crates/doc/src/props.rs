@@ -1229,6 +1229,11 @@ pub struct ParaProps {
     /// A text frame (`w:framePr` without a drop cap): see [`FrameProps`].
     #[serde(skip_serializing_if = "Option::is_none")]
     pub frame: Option<FrameProps>,
+    /// A list item's paragraph after its first (or a list header's), with no number of its own,
+    /// at this list level (0..=8): formats with list items (ODT, HTML, Markdown) keep it in the
+    /// item. Set only directly, never by a style.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub list_item: Option<u8>,
 }
 
 /// A text frame (`w:framePr`, Word's Insert Frame and Format › Frame…): the paragraph — with the

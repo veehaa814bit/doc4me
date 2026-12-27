@@ -189,6 +189,8 @@ fn every_char_prop_round_trips() {
 fn every_para_prop_round_trips() {
     let b = Border { style: BorderStyle::Double, width: 0.75, color: Some(Rgb(9, 8, 7)), space: 4.0 };
     let pp = ParaProps {
+        // .docx has no list items, only numbered paragraphs.
+        list_item: None,
         text_direction: Some(doc4me_doc::props::ParagraphTextDirection::LrTb),
         space_before_lines: Some(1.5),
         space_after_lines: Some(0.5),

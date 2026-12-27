@@ -615,7 +615,11 @@ pub(crate) fn language_name(tag: Option<&str>) -> String {
         doc4me_engine::proof::ProofLang::Tr => "Turkish".into(),
         doc4me_engine::proof::ProofLang::Ru => "Russian".into(),
         doc4me_engine::proof::ProofLang::Cs => "Czech".into(),
-        doc4me_engine::proof::ProofLang::Pack(locale) => doc4me_engine::proof::packs::find(locale).map_or(tag, |pack| pack.name).into(),
+        // Quebec French has rules of its own and the French pack.
+        doc4me_engine::proof::ProofLang::Pack(locale) => doc4me_engine::proof::packs::find(locale)
+            .or_else(|| doc4me_engine::proof::packs::find(locale.split('-').next().unwrap_or_default()))
+            .map_or(tag, |pack| pack.name)
+            .into(),
         doc4me_engine::proof::ProofLang::En if tag.eq_ignore_ascii_case("en") => "English (United States)".into(),
         _ => tag.to_string(),
     }

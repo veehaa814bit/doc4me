@@ -5,11 +5,17 @@
 /// A language Doc4Me can proof, or [`ProofLang::Other`] for one it can't.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum ProofLang {
-    /// English, any region (`en`, `en-US`, `en-GB`…): the public-domain Moby word list, the
-    /// English grammar rules and the English hyphenation dictionary and patterns. Also text with
-    /// no language at all (Doc4Me's default editing language is US English, like Word's).
+    /// American English (`en`, `en-US` and every region not listed for the other two): the
+    /// public-domain Moby word list with American spellings ([`crate::en_variants`]), the English
+    /// grammar rules and the English hyphenation dictionary and patterns. Also text with no
+    /// language at all (Doc4Me's default editing language is US English, like Word's).
     #[default]
     En,
+    /// British-spelling English (`en-GB`, `en-AU`, `en-NZ`, `en-IE`, `en-IN`, `en-SG`…): as
+    /// [`ProofLang::En`], with British spellings.
+    EnGb,
+    /// Canadian English (`en-CA`): as [`ProofLang::En`], with Canadian spellings.
+    EnCa,
     /// Polish (`pl`, `pl-PL`): the installed Hunspell dictionary (when there is one), the Polish grammar rules and the Polish
     /// hyphenation patterns.
     Pl,
@@ -31,7 +37,8 @@ pub enum ProofLang {
     Ru,
     /// Czech (`cs`, `cs-CZ`): spelling and suggestions when a Hunspell dictionary is installed.
     Cs,
-    /// A language or regional variant supplied by an optional Hunspell pack.
+    /// A language or regional variant supplied by an optional Hunspell pack, or one Doc4Me only has
+    /// grammar or hyphenation rules for (`gu`, `mr`, `fr-ca`…).
     Pack(&'static str),
     /// A language without proofing tools here (`fr-FR`, `ja-JP`, `x-none`…). Like Word without
     /// the language's proofing tools: no spelling or grammar marks, so its words are never
@@ -46,7 +53,7 @@ impl ProofLang {
         [ProofLang::En, ProofLang::Pl, ProofLang::Th, ProofLang::Pt, ProofLang::It, ProofLang::Hr, ProofLang::Tr, ProofLang::Ru, ProofLang::Cs];
 
     /// The proofing language of a BCP 47 tag (`pl-PL`, `en_GB`, `PL`…). Only the primary subtag
-    /// counts. No tag (or an empty one) is English, Doc4Me's default editing language.
+    /// counts, and the region of English. No tag (or an empty one) is English, Doc4Me's default editing language.
     pub fn from_tag(tag: Option<&str>) -> ProofLang {
         let Some(tag) = tag.map(str::trim).filter(|t| !t.is_empty()) else { return ProofLang::En };
         if tag.len() <= 35 && tag.contains(['-', '_']) {
@@ -61,7 +68,11 @@ impl ProofLang {
         }
         let primary = tag.split(['-', '_']).next().unwrap_or("");
         if primary.eq_ignore_ascii_case("en") || primary.eq_ignore_ascii_case("eng") {
-            ProofLang::En
+            match region(tag) {
+                Some(r) if r.eq_ignore_ascii_case("CA") => ProofLang::EnCa,
+                Some(r) if BRITISH_SPELLING.iter().any(|b| b.eq_ignore_ascii_case(r)) => ProofLang::EnGb,
+                _ => ProofLang::En,
+            }
         } else if primary.eq_ignore_ascii_case("pl") || primary.eq_ignore_ascii_case("pol") {
             ProofLang::Pl
         } else if primary.eq_ignore_ascii_case("th") || primary.eq_ignore_ascii_case("tha") {
@@ -80,6 +91,8 @@ impl ProofLang {
             ProofLang::Ru
         } else if primary.eq_ignore_ascii_case("cs") || primary.eq_ignore_ascii_case("ces") || primary.eq_ignore_ascii_case("cze") {
             ProofLang::Cs
+        } else if let Some(rules) = rules_only(tag) {
+            ProofLang::Pack(rules)
         } else if primary.len() <= 8 {
             crate::packs::find(&primary.to_ascii_lowercase()).map_or(ProofLang::Other, |pack| ProofLang::Pack(pack.locale))
         } else {
@@ -91,7 +104,7 @@ impl ProofLang {
     /// empty for [`ProofLang::Other`].
     pub fn code(self) -> &'static str {
         match self {
-            ProofLang::En => "en",
+            ProofLang::En | ProofLang::EnGb | ProofLang::EnCa => "en",
             ProofLang::Pl => "pl",
             ProofLang::Th => "th",
             ProofLang::Bg => "bg",
@@ -106,9 +119,22 @@ impl ProofLang {
         }
     }
 
+    /// Is this one of the Englishes ([`ProofLang::En`], [`ProofLang::EnGb`], [`ProofLang::EnCa`])?
+    pub fn is_english(self) -> bool {
+        matches!(self, ProofLang::En | ProofLang::EnGb | ProofLang::EnCa)
+    }
+
+    /// The primary subtag alone (`fr` of `fr-ca`); empty for [`ProofLang::Other`].
+    pub(crate) fn primary(self) -> &'static str {
+        self.code().split('-').next().unwrap_or("")
+    }
+
     /// Does Doc4Me have spelling proofing for this language?
     pub fn is_proofed(self) -> bool {
-        Self::PROOFED.contains(&self) || crate::packs::dictionary(self).is_some() || self.fallback().is_some_and(Self::is_proofed)
+        self.is_english()
+            || Self::PROOFED.contains(&self)
+            || crate::packs::dictionary(self).is_some()
+            || self.fallback().is_some_and(Self::is_proofed)
     }
 
     pub(crate) fn fallback(self) -> Option<Self> {
@@ -116,6 +142,63 @@ impl ProofLang {
             ProofLang::Pack(tag) => tag.split_once('-').map(|(primary, _)| Self::from_tag(Some(primary))),
             _ => None,
         }
+    }
+}
+
+/// Regions whose English uses British spelling ([`ProofLang::EnGb`]): the United Kingdom (and the
+/// non-standard `UK`), Ireland, Australia, New Zealand, South Africa, India and other Commonwealth
+/// countries, the Crown dependencies and Europe (`150`).
+const BRITISH_SPELLING: [&str; 26] = [
+    "GB", "UK", "IE", "AU", "NZ", "ZA", "IN", "SG", "HK", "MY", "MT", "CY", "GI", "IM", "JE", "GG", "JM", "TT", "BS", "BB", "BZ", "KE", "NG", "GH",
+    "PK", "150",
+];
+
+/// The region of a tag: the first two-letter or three-digit subtag after the language and script,
+/// before any singleton (`x-…` private use, `u-…` extensions); a POSIX `.UTF-8` or `@…` tail is
+/// ignored.
+fn region(tag: &str) -> Option<&str> {
+    let tag = tag.split(['.', '@']).next().unwrap_or("");
+    tag.split(['-', '_'])
+        .skip(1)
+        .take_while(|p| p.len() > 1)
+        .find(|p| (p.len() == 2 && p.bytes().all(|b| b.is_ascii_alphabetic())) || (p.len() == 3 && p.bytes().all(|b| b.is_ascii_digit())))
+}
+
+/// The languages and regions Doc4Me has rules for but no Language pack: Quebec French (its own
+/// typography, the French pack's dictionary) and the languages of India whose words break between
+/// syllables ([`crate::indic`]), in the script those rules are for.
+fn rules_only(tag: &str) -> Option<&'static str> {
+    let tag = tag.split(['.', '@']).next().unwrap_or("");
+    let mut parts = tag.split(['-', '_']);
+    let primary = parts.next()?.to_ascii_lowercase();
+    // Subtags after a singleton (`x-…` private use, `u-…` extensions) are neither script nor region.
+    let rest: Vec<String> = parts.take_while(|p| p.len() > 1).map(str::to_ascii_lowercase).collect();
+    let script = rest.iter().find(|p| p.len() == 4 && p.bytes().all(|b| b.is_ascii_alphabetic())).map(String::as_str);
+    let written_in = |s: &str| script.is_none_or(|x| x == s);
+    match primary.as_str() {
+        "fr" | "fra" | "fre" => Some(if rest.iter().any(|p| p == "ca") { "fr-ca" } else { "fr" }),
+        "gu" | "guj" if written_in("gujr") => Some("gu"),
+        "mr" | "mar" if written_in("deva") => Some("mr"),
+        "ne" | "npi" | "nep" if written_in("deva") => Some("ne"),
+        "sa" | "san" if written_in("deva") => Some("sa"),
+        "mai" if written_in("deva") => Some("mai"),
+        "bho" if written_in("deva") => Some("bho"),
+        "kok" | "gom" if written_in("deva") => Some("kok"),
+        // Kashmiri is written in Arabic script unless its tag says otherwise.
+        "ks" | "kas" if script == Some("deva") => Some("ks"),
+        "bn" | "ben" if written_in("beng") => Some("bn"),
+        "as" | "asm" if written_in("beng") => Some("as"),
+        "pa" | "pan" if written_in("guru") => Some("pa"),
+        "or" | "ori" | "ory" if written_in("orya") => Some("or"),
+        "te" | "tel" if written_in("telu") => Some("te"),
+        "kn" | "kan" if written_in("knda") => Some("kn"),
+        "ml" | "mal" if written_in("mlym") => Some("ml"),
+        // These have packs; only their three-letter codes are new here.
+        "hin" => Some("hi"),
+        "tam" => Some("ta"),
+        "spa" => Some("es"),
+        "ind" => Some("id"),
+        _ => None,
     }
 }
 
@@ -182,9 +265,15 @@ mod tests {
         for t in ["pl", "pl-PL", "PL-pl", "pl_PL", "pl_PL.UTF-8", " pl-PL ", "pol"] {
             assert_eq!(ProofLang::from_tag(Some(t)), ProofLang::Pl, "{t}");
         }
-        for t in ["en", "en-US", "en-GB", "EN_au", "en-Latn-US"] {
+        for t in ["en", "en-US", "en-PH", "en-Latn-US", "eng", "en-US-x-gb"] {
             assert_eq!(ProofLang::from_tag(Some(t)), ProofLang::En, "{t}");
         }
+        for t in ["en-GB", "EN_au", "en_GB.UTF-8", "en-Latn-IN", "en-SG", "en-150"] {
+            assert_eq!(ProofLang::from_tag(Some(t)), ProofLang::EnGb, "{t}");
+            assert_eq!(ProofLang::from_tag(Some(t)).code(), "en");
+        }
+        assert_eq!(ProofLang::from_tag(Some("en-CA")), ProofLang::EnCa);
+        assert!(ProofLang::EnGb.is_proofed() && ProofLang::EnCa.is_proofed());
         for t in ["th", "th-TH", "TH_th", "tha"] {
             assert_eq!(ProofLang::from_tag(Some(t)), ProofLang::Th, "{t}");
         }
@@ -197,6 +286,25 @@ mod tests {
         assert!(ProofLang::Pl.is_proofed() && !ProofLang::Other.is_proofed());
         assert_eq!(ProofLang::Pl.code(), "pl");
         assert_eq!(ProofLang::from_tag(Some("fr-FR")), ProofLang::Pack("fr"));
+        for (t, code) in [
+            ("fr", "fr"),
+            ("fr-CA", "fr-ca"),
+            ("fr_CA.UTF-8", "fr-ca"),
+            ("fr-Latn-CA", "fr-ca"),
+            ("fr-FR-x-ca", "fr"),
+            ("gu-IN", "gu"),
+            ("mar", "mr"),
+            ("hin", "hi"),
+            ("ta-IN", "ta"),
+            ("pa-Guru-IN", "pa"),
+            ("ks-Deva-IN", "ks"),
+        ] {
+            assert_eq!(ProofLang::from_tag(Some(t)), ProofLang::Pack(code), "{t}");
+        }
+        for t in ["pa-Arab", "ks", "kok-Latn", "guz"] {
+            assert_eq!(ProofLang::from_tag(Some(t)), ProofLang::Other, "{t}");
+        }
+        assert!(!ProofLang::Pack("gu").is_proofed(), "no dictionary, so no spelling");
         assert_eq!(ProofLang::from_tag(Some("de_CH")), ProofLang::Pack("de-ch"));
         assert_eq!(ProofLang::from_tag(Some("pt-BR")), ProofLang::Pack("pt-br"));
         assert_eq!(ProofLang::from_tag(Some("pt-PT")), ProofLang::Pack("pt-pt"));

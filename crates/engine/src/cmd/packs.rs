@@ -102,6 +102,7 @@ fn proofing(s: &Session, tag: &str, pack: Option<&str>) -> &'static str {
     match (matches!(lang, L::Pack(_) | L::Other), pack) {
         (false, _) => "grammar_built_in",
         (true, Some(_)) => "install",
+        (true, None) if doc4me_proof::has_grammar(lang) => "grammar_built_in",
         (true, None) => "not_available",
     }
 }

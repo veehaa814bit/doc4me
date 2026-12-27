@@ -2755,6 +2755,29 @@ fn auto_hyphenation_breaks_long_words() {
     let _ = hyphens(&l2);
 }
 
+/// Automatic hyphenation breaks Hindi between syllables, never before a vowel sign or inside a
+/// conjunct.
+#[test]
+fn auto_hyphenation_breaks_hindi_between_syllables() {
+    let text = "विद्यार्थी महाराष्ट्र अंतर्राष्ट्रीयकरण विश्वविद्यालयों परिस्थितियों ".repeat(12);
+    let mut d = Document::from_text(&text);
+    std::sync::Arc::make_mut(&mut d.styles).default_chr.lang = Some("hi-IN".into());
+    d.settings.auto_hyphenation = true;
+    let l = lay(&d);
+    let mut hyphens = 0;
+    for it in &l.pages[0].items {
+        let Placed::Lines { para, .. } = it else { continue };
+        for line in para.lines.iter().filter(|x| x.hyphen.is_some()) {
+            hyphens += 1;
+            let end = line.stop;
+            let next = text.get(end..).and_then(|t| t.chars().next()).unwrap_or(' ');
+            assert!(next.is_alphabetic() && !matches!(next, '\u{093E}'..='\u{094D}' | '\u{0900}'..='\u{0903}'), "{next:?} starts a line");
+            assert!(!text.get(..end).unwrap_or("").ends_with('\u{094D}'), "a conjunct was split");
+        }
+    }
+    assert!(hyphens > 0, "no hyphenated lines");
+}
+
 /// Hyphenation Options (#407): a consecutive-hyphen limit of 1 never lets two lines in a row end
 /// with a hyphen, and words in capitals stay whole when the document says so.
 #[test]
