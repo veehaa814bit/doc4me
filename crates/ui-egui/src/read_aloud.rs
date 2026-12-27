@@ -46,6 +46,15 @@ fn message(e: &str) -> String {
     if e == "Read Aloud isn't available in the browser" {
         return tl!("Read Aloud isn't available in the browser").to_string();
     }
+    // No speech program at all: the player's advice names Linux packages, so say only what is wrong.
+    if e.starts_with("Read Aloud needs a speech program") || e == "Read Aloud couldn't find the system's speech program" {
+        return crate::i18n::fmt(
+            tl!("Read Aloud couldn't start the speech program: {reason}"),
+            &[("reason", tl!("no speech program on this system"))],
+        );
+    }
+    // Speech Dispatcher's messages name the player themselves; the template does already.
+    let e = e.strip_prefix("Read Aloud couldn't use ").or_else(|| e.strip_prefix("Read Aloud couldn't reach ")).unwrap_or(e);
     let (template, reason) = match (e.strip_prefix("Read Aloud couldn't start the speech program: "), e.strip_prefix("couldn't start Read Aloud: ")) {
         (Some(reason), _) => (tl!("Read Aloud couldn't start the speech program: {reason}"), reason),
         (None, Some(reason)) => (tl!("Read Aloud couldn't start: {reason}"), reason),
@@ -184,6 +193,12 @@ mod message_tests {
         assert_eq!(m, "อ่านออกเสียง: เริ่มโปรแกรมเสียงพูดไม่ได้: ระบบนี้ไม่มีโปรแกรมเสียงพูด");
         assert_eq!(super::message("couldn't start Read Aloud: out of threads"), "อ่านออกเสียง: เริ่มไม่ได้: out of threads");
         assert_eq!(super::message("Broken pipe (os error 32)"), "อ่านออกเสียงหยุดแล้ว: Broken pipe (os error 32)");
+        assert_eq!(super::message("Read Aloud couldn't find the system's speech program"), m);
+        assert_eq!(super::message("Read Aloud needs a speech program: install espeak-ng"), m);
+        assert_eq!(
+            super::message("Read Aloud couldn't reach Speech Dispatcher: it started but doesn't answer"),
+            "อ่านออกเสียงหยุดแล้ว: Speech Dispatcher: it started but doesn't answer"
+        );
         crate::i18n::set_current(crate::i18n::Lang::EN);
         assert_eq!(super::message("Read Aloud isn't available in the browser"), "Read Aloud isn't available in the browser");
     }

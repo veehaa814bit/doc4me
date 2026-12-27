@@ -9627,3 +9627,81 @@ fn odd_page_breaks_leave_a_blank_page_of_the_section_before() {
     assert_eq!(pages(SectionStart::OddPage, Some(1)), [(0, 1, false), (1, 1, false)]);
     assert_eq!(pages(SectionStart::OddPage, Some(2)), [(0, 1, false), (1, 3, false)]);
 }
+
+// ODF sections: ported from WordCraft (MIT OR Apache-2.0).
+
+#[test]
+fn an_odf_section_says_whether_its_columns_are_balanced() {
+    use doc4me_doc::section::SectionStart;
+    // The document's last section in two columns: Word's rule leaves it unbalanced (nothing
+    // follows); an ODF section asking for balance gets it there too.
+    let text: Vec<String> = (0..10).map(|i| format!("Short paragraph {i}")).collect();
+    let left_count = |balance: Option<bool>| {
+        let mut d = Document::from_text(&text.join("\n"));
+        d.last_section.columns.count = 2;
+        d.last_section.balance_columns = balance;
+        let b = para_boxes(&lay(&d));
+        let x0 = b[0].1;
+        b.iter().filter(|e| (e.1 - x0).abs() < 1.0).count()
+    };
+    assert_eq!(left_count(None), 10);
+    let n = left_count(Some(true));
+    assert!(n == 5 || n == 6, "{n} in the left column");
+    // A section saying no stays unbalanced even before a continuous break.
+    let mut d = two_column_section(SectionStart::Continuous, vec![]);
+    if let Some(s) = d.para_mut(StoryRef::Body, &Path::top(9)).unwrap().section.as_mut() {
+        s.balance_columns = Some(false);
+    }
+    let (nl, _, nr, _, _) = column_bottoms(&lay(&d));
+    assert_eq!((nl, nr), (10, 0));
+}
+
+/// A header reaching past the top margin: the body starts right below it (Word), or its ODF
+/// spacing further down; a footer reaching above the bottom margin keeps its own spacing too.
+#[test]
+fn odf_header_and_footer_spacing_stays_beside_the_body() {
+    let mut d = Document::from_text(&"Body text.\n".repeat(80));
+    let band = |d: &mut Document, kind| {
+        let mut p = doc4me_doc::Paragraph::new();
+        p.insert_object(0, rect_shape(100.0, 80.0, Default::default()), &Default::default()).unwrap();
+        p.props.space_after = Some(0.0);
+        d.add_part(kind, vec![doc4me_doc::para_block(p)])
+    };
+    d.last_section.headers.default = Some(band(&mut d, doc4me_doc::PartKind::Header));
+    d.last_section.footers.default = Some(band(&mut d, doc4me_doc::PartKind::Footer));
+    let body = |d: &Document| lay(d).pages[0].body;
+    let word = body(&d);
+    assert!(word.y > d.last_section.margin_top && word.bottom() < d.last_section.page_h - d.last_section.margin_bottom);
+    d.last_section.header_gap = 14.0;
+    d.last_section.footer_gap = 9.0;
+    let odf = body(&d);
+    assert!((odf.y - word.y - 14.0).abs() < 0.01, "{odf:?} {word:?}");
+    assert!((word.bottom() - odf.bottom() - 9.0).abs() < 0.01, "{odf:?} {word:?}");
+    // Bad values from a file count as none or are capped; nothing panics.
+    for bad in [f32::NAN, f32::INFINITY, -50.0] {
+        (d.last_section.header_gap, d.last_section.footer_gap) = (bad, bad);
+        assert_eq!(body(&d), word);
+    }
+}
+
+/// A Thai drop cap is enlarged like a Latin one (its size is the complex-script size, which used
+/// to stay at the text's), with the vowel or tone mark on it.
+#[test]
+fn a_thai_drop_cap_is_enlarged_with_its_marks() {
+    for (first, letters) in [("ก", 1), ("กี่", 1), ("เ", 1)] {
+        for size_cs in [None, Some(20.0)] {
+            let cp = doc4me_doc::CharProps { font: Some("Sarabun".into()), size: Some(14.0), size_cs, ..Default::default() };
+            let mut p = doc4me_doc::Paragraph::with_text(&format!("{first}{}", "าลครั้งหนึ่งนานมาแล้วมีหมู่บ้านเล็กอยู่ริมแม่น้ำ".repeat(8)), cp);
+            p.props.drop_cap = Some(3);
+            let mut d = Document::from_text("x");
+            d.body = vec![doc4me_doc::para_block(p)];
+            let l = lay(&d);
+            let pl = l.pages[0].items.iter().find_map(|i| if let Placed::Lines { para, .. } = i { Some(para.clone()) } else { None }).unwrap();
+            let size = |k: usize| pl.clusters.get(k).and_then(|c| pl.styles.get(c.style as usize)).map_or(0.0, |s| s.size);
+            assert_eq!(pl.drop_cap.map(|c| c.0), Some(letters), "{first}");
+            let pitch = pl.lines[2].baseline - pl.lines[1].baseline;
+            let want = (2.0 * pitch + 0.7 * size(1)) / 0.7;
+            assert!((size(0) - want).abs() < 0.5, "{first} {size_cs:?}: cap {} pt, want {want} pt", size(0));
+        }
+    }
+}

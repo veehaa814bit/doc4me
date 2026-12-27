@@ -77,6 +77,12 @@ pub fn cluster_starts(text: &str) -> Vec<usize> {
     out
 }
 
+/// Length in bytes of the letter a drop cap enlarges: the first one with the marks on it (a Thai
+/// vowel or tone mark stays with its consonant). 0 for empty text.
+pub fn drop_cap_len(text: &str) -> usize {
+    next_cluster(text, 0).min(text.len())
+}
+
 /// `off` clamped to `text` and moved back to a character boundary.
 fn char_floor(text: &str, off: usize) -> usize {
     let mut o = off.min(text.len());

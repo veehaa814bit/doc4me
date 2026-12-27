@@ -237,3 +237,28 @@ fn table_cell_style_background_is_shading() {
     let row: Vec<_> = t.rows[0].iter().map(|c| (c.text(), c.shading)).collect();
     assert_eq!(row, vec![("Red".to_string(), Some(Rgb(255, 0, 0))), ("Plain".to_string(), None)]);
 }
+
+/// A header's and footer's spacing and a section's balanced columns come from the file and go
+/// back into it (they used to be dropped on opening).
+#[test]
+fn header_spacing_and_balanced_columns_survive() {
+    let mut d = Document::from_text("หนึ่ง\nสอง\nสาม");
+    let header =
+        d.add_part(doc4me_doc::PartKind::Header, vec![doc4me_doc::para_block(doc4me_doc::Paragraph::with_text("หัวกระดาษ", Default::default()))]);
+    let footer = d.add_part(doc4me_doc::PartKind::Footer, vec![doc4me_doc::para_block(doc4me_doc::Paragraph::with_text("ท้าย", Default::default()))]);
+    d.last_section.headers.default = Some(header);
+    d.last_section.footers.default = Some(footer);
+    (d.last_section.header_gap, d.last_section.footer_gap) = (10.0, 8.0);
+    // The columns of the page's second, continuous section.
+    let first = d.last_section.clone();
+    d.para_mut(doc4me_doc::StoryRef::Body, &doc4me_doc::Path::top(0)).unwrap().section = Some(Box::new(first));
+    d.last_section.start = doc4me_doc::section::SectionStart::Continuous;
+    d.last_section.columns.count = 2;
+    for balance in [Some(true), Some(false)] {
+        d.last_section.balance_columns = balance;
+        let again = super::import(&super::export(&d).unwrap()).unwrap();
+        let s = &again.last_section;
+        assert!((s.header_gap - 10.0).abs() < 0.1 && (s.footer_gap - 8.0).abs() < 0.1, "{} {}", s.header_gap, s.footer_gap);
+        assert_eq!((s.columns.count, s.balance_columns), (2, balance));
+    }
+}

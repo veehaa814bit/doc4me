@@ -1698,6 +1698,14 @@ impl Reader<'_> {
                 part.body.insets = (insets != doc4me_doc::DEFAULT_BOX_INSETS).then_some(insets);
             }
         }
+        // The shape style's text colour (`a:fontRef`, often `lt1`: white on the accent fill).
+        if let Some(id) = story
+            && let Some(c) = wsp.child("wps:style").and_then(|s| s.child("a:fontRef"))
+            && let Some(rgb) = super::drawing_color::color(c, &self.doc.settings.theme_colors)
+            && let Some(part) = self.doc.parts.get_mut(&id)
+        {
+            part.body.auto_color = Some(rgb);
+        }
         let mut extra = ShapeExtra::default();
         let adjust = if prst == "frame" { "adj1" } else { "adj" };
         if matches!(prst, "roundRect" | "frame") {
@@ -2015,6 +2023,7 @@ fn rel_size(e: &El, tag: &str) -> Option<RelSize> {
 
 fn anchor_float(c: &El) -> Float {
     let mut f = Float { wrap: Wrap::Square, z_order: c.attr("relativeHeight").and_then(|v| v.trim().parse().ok()).unwrap_or(0), ..Float::default() };
+    f.outside_cell = c.attr("layoutInCell").is_some() && !on_off_attr(c, "layoutInCell");
     let behind = on_off_attr(c, "behindDoc");
     // Word wraps a position relative to the page's size (`wp14:pctPosVOffset`) in
     // `mc:AlternateContent`; its Fallback gives the same position as an offset.

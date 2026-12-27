@@ -320,6 +320,10 @@ pub struct TextBody {
     /// right edge (zenodo-163's one-line footer box).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub no_wrap: bool,
+    /// What automatic text colour is in the box: its shape style's (`wps:style/a:fontRef`, usually
+    /// white on the accent fill). `None`: black or white by what is behind the text, as elsewhere.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auto_color: Option<props::Rgb>,
 }
 
 /// Word's text box margins, EMU: left, top, right, bottom (0.1", 0.05", 0.1", 0.05").

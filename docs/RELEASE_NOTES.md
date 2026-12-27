@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Click the page margin beside a line to select it, double-click for the paragraph, triple-click for the whole document. Drag to select more lines.
+- Read Aloud uses a voice for the language of each sentence, so Thai text gets a Thai voice where one is installed. On Windows, Thai text is no longer garbled before it is read. On Linux it also works with Speech Dispatcher.
+- Drop Cap has a menu and a dialog for its position, font, number of lines and distance from the text. Pressing Enter after a drop cap starts a plain paragraph. Thai letters are now enlarged too, together with their vowel and tone marks.
+- Picture watermarks in a header that starts with a table are centred on the page instead of sitting in the table cell, and pictures set to stay outside their table cell keep that setting when saved.
+- Text in shapes from Word uses the shape style's colour, usually white on a dark fill, instead of black.
+- OpenDocument files keep the space between headers, footers and the text, and whether columns are balanced.
 - Text no longer runs off the page in a table row that starts a page and is taller than it.
 - A table splits around pictures: it stops above one, goes on beside or below it, and carries on at the right place on the next page or column. Some documents may paginate slightly differently.
 - Pasting a copied table into another table inserts its rows or fills the cells instead of making a table inside a cell. Use Paste as Nested Table for the old result.

@@ -15,6 +15,7 @@ use crate::{WordApp, options::MeasureExt as _};
 #[serde(tag = "form", rename_all = "camelCase")]
 pub enum InsertDialog {
     Columns(ColumnsForm),
+    DropCap(DropCapForm),
     Symbol(SymbolForm),
     Field(FieldForm),
     SmartArt(crate::dialogs_smart_art::SmartArtForm),
@@ -28,6 +29,7 @@ impl InsertDialog {
     pub fn name(&self) -> &'static str {
         match self {
             InsertDialog::Columns(_) => "columns",
+            InsertDialog::DropCap(_) => "dropCap",
             InsertDialog::Symbol(_) => "symbol",
             InsertDialog::Field(_) => "field",
             InsertDialog::SmartArt(_) => "insertSmartArt",
@@ -43,6 +45,7 @@ impl InsertDialog {
     pub fn title(&self) -> &'static str {
         match self {
             InsertDialog::Columns(_) => "Columns",
+            InsertDialog::DropCap(_) => "Drop Cap",
             InsertDialog::Symbol(_) => "Symbol",
             InsertDialog::Field(_) => "Field",
             InsertDialog::SmartArt(_) => "Insert SmartArt",
@@ -55,12 +58,13 @@ impl InsertDialog {
     }
 }
 
-/// The dialog `ui.dialog` opens by `name`: `columns`, `symbol`, `specialCharacters`, `field`,
+/// The dialog `ui.dialog` opens by `name`: `columns`, `dropCap`, `symbol`, `specialCharacters`, `field`,
 /// `insertChart`, `changeChartType` or `chartData` (the last two for the selected chart), or
 /// `insertSmartArt`.
 pub fn open(name: &str, app: &WordApp) -> Option<InsertDialog> {
     Some(match name {
         "columns" => InsertDialog::Columns(ColumnsForm::read(app)),
+        "dropCap" => InsertDialog::DropCap(DropCapForm::read(app)?),
         "symbol" => InsertDialog::Symbol(SymbolForm::new(app, 0)),
         "specialCharacters" => InsertDialog::Symbol(SymbolForm::new(app, 1)),
         "field" => InsertDialog::Field(FieldForm::new(app)),
@@ -78,6 +82,7 @@ pub fn open(name: &str, app: &WordApp) -> Option<InsertDialog> {
 pub fn body(app: &mut WordApp, ui: &mut Ui, d: &mut InsertDialog) -> bool {
     match d {
         InsertDialog::Columns(f) => columns_ui(app, ui, f),
+        InsertDialog::DropCap(f) => drop_cap_ui(app, ui, f),
         InsertDialog::Symbol(f) => symbol_ui(app, ui, f),
         InsertDialog::Field(f) => field_ui(app, ui, f),
         InsertDialog::SmartArt(f) => crate::dialogs_smart_art::picker_ui(app, ui, f),
@@ -607,6 +612,106 @@ fn columns_ui(app: &mut WordApp, ui: &mut Ui, f: &mut ColumnsForm) -> bool {
     let (ok, cancel) = buttons(ui, "OK", "Cancel", true);
     if ok {
         let _ = app.run("layout.columns", f.params());
+    }
+    ok || cancel
+}
+
+// ---------------------------------------------------------------------------------------------
+// Drop Cap
+
+/// The Drop Cap dialog's fields (Insert › Drop Cap › Options…), ported from WordCraft.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DropCapForm {
+    /// `none`, `dropped` or `margin`.
+    pub position: String,
+    /// The letter's font.
+    pub font: String,
+    pub lines: u8,
+    /// Points.
+    pub distance: f32,
+    /// The values it opened with: `insert.dropCap` is sent only a font or distance that changed.
+    #[serde(skip)]
+    was: (String, f32),
+}
+
+impl DropCapForm {
+    /// The paragraph's drop cap; `None` where it can't take one (the button is greyed out).
+    pub fn read(app: &WordApp) -> Option<DropCapForm> {
+        if !app.session.why_disabled("insert.dropCap").is_none() {
+            return None;
+        }
+        let st = doc4me_engine::cmd::insert::drop_cap_state(&app.session);
+        let was = (st.font.clone(), st.distance);
+        Some(DropCapForm { position: st.position.into(), font: st.font, lines: st.lines.clamp(1, 10), distance: st.distance, was })
+    }
+
+    /// `insert.dropCap` parameters.
+    pub fn params(&self) -> Value {
+        if self.position == "none" {
+            return json!({"position": "none"});
+        }
+        let mut v = json!({"position": self.position, "lines": self.lines.clamp(1, 10), "keep": true});
+        if !self.font.trim().is_empty() && self.font != self.was.0 {
+            v["font"] = json!(self.font);
+        }
+        if (self.distance - self.was.1).abs() > 0.001 {
+            v["distance"] = json!(self.distance);
+        }
+        v
+    }
+}
+
+fn drop_cap_ui(app: &mut WordApp, ui: &mut Ui, f: &mut DropCapForm) -> bool {
+    ui.set_width(320.0);
+    ui.label(egui::RichText::new(tl!("Position")).font(semibold(12.5)));
+    for (key, label) in [("none", "None"), ("dropped", "Drop Cap"), ("margin", "Margin")] {
+        if ui.radio(f.position == key, tl!(label)).clicked() {
+            f.position = key.into();
+        }
+    }
+    ui.add_space(6.0);
+    ui.label(egui::RichText::new(tl!("Options")).font(semibold(12.5)));
+    let fams = app.previews.families();
+    let prev = app.previews.font_preview_fn();
+    ui.add_enabled_ui(f.position != "none", |ui| {
+        egui::Grid::new("drop_cap_grid").num_columns(2).spacing(vec2(8.0, 8.0)).show(ui, |ui| {
+            ui.label(tl!("Font:"));
+            let shown = app.previews.font_shown(&f.font);
+            if let Some(pick) = crate::widgets::font_combo(ui, "drop_cap_font", 190.0, &shown, &fams, Some(&*prev)) {
+                if pick == crate::widgets::ADD_FONT {
+                    let _ = app.run("font.add", json!({}));
+                } else if pick == crate::widgets::LOAD_SYSTEM_FONTS {
+                    let _ = app.run("font.loadSystem", json!({}));
+                } else {
+                    f.font = app.previews.font_stored(&pick);
+                }
+            }
+            ui.end_row();
+            ui.label(tl!("Lines:"));
+            ui.add(egui::DragValue::new(&mut f.lines).range(1..=10).clamp_existing_to_range(false));
+            ui.end_row();
+            ui.label(tl!("Distance from text:"));
+            // Shown in the measurement unit, kept in points.
+            let k = crate::options::unit().pt_per_unit();
+            let mut shown = f.distance / k;
+            let edited = ui.add(
+                egui::DragValue::new(&mut shown)
+                    .speed(0.01)
+                    .range(0.0..=1584.0 / k)
+                    .clamp_existing_to_range(false)
+                    .measure(crate::options::unit())
+                    .max_decimals(2),
+            );
+            if edited.changed() {
+                f.distance = shown * k;
+            }
+            ui.end_row();
+        });
+    });
+    let (ok, cancel) = buttons(ui, "OK", "Cancel", true);
+    if ok {
+        let _ = app.run("insert.dropCap", f.params());
     }
     ok || cancel
 }
@@ -1412,6 +1517,29 @@ mod tests {
 
     fn app() -> WordApp {
         WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::from_text("one\ntwo")), Default::default())
+    }
+
+    /// The Drop Cap dialog opens on the paragraph's drop cap, sends only a font or distance that
+    /// changed, and isn't there where a drop cap can't go.
+    #[test]
+    fn drop_cap_dialog_prefills_and_applies() {
+        let mut a = app();
+        let mut f = DropCapForm::read(&a).expect("the dialog");
+        assert_eq!((f.position.as_str(), f.lines), ("none", 3));
+        assert_eq!(f.params(), json!({"position": "none"}));
+        (f.position, f.lines) = ("margin".into(), 4);
+        assert_eq!(f.params(), json!({"position": "margin", "lines": 4, "keep": true}));
+        f.distance = 12.0;
+        f.font = "Liberation Mono".into();
+        a.run("insert.dropCap", f.params()).unwrap();
+        let f = DropCapForm::read(&a).expect("the dialog");
+        assert_eq!((f.position.as_str(), f.lines, f.distance, f.font.as_str()), ("margin", 4, 12.0, "Liberation Mono"));
+        a.run("ui.dialog", json!({"name": "dropCap"})).unwrap();
+        assert!(matches!(&a.dialog, Some(crate::dialogs::Dialog::Insert(d)) if d.name() == "dropCap"));
+        a.dialog = None;
+        a.run("caret.docEnd", json!({})).unwrap();
+        a.run("text.newParagraph", json!({})).unwrap();
+        assert!(DropCapForm::read(&a).is_none(), "an empty paragraph");
     }
 
     /// Ink Equation: the pad recognises each stroke; Insert puts in the (corrected) text.

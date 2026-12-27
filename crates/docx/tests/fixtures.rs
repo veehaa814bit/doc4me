@@ -2126,3 +2126,116 @@ fn a_fields_stale_mark_round_trips() {
     }
     assert_eq!(main_xml(&bytes).matches("w:dirty").count(), 2);
 }
+
+// Ported from WordCraft (MIT OR Apache-2.0).
+
+/// A text box shape's style text colour (`wps:style/a:fontRef`) is kept on its story, as what
+/// automatic text colour means inside it; a box without one has none.
+#[test]
+fn a_text_box_s_style_font_colour_is_read() {
+    let shape = |style: &str| {
+        format!(
+            r#"<w:r><w:drawing><wp:anchor behindDoc="0"><wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:extent cx="1270000" cy="635000"/><wp:wrapNone/><wp:docPr id="1" name="S"/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:spPr><a:prstGeom prst="rect"/></wps:spPr>{style}<wps:txbx><w:txbxContent><w:p><w:r><w:t>In the box</w:t></w:r></w:p></w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>"#
+        )
+    };
+    let style = r#"<wps:style><a:lnRef idx="2"><a:srgbClr val="000000"/></a:lnRef><a:fillRef idx="1"><a:srgbClr val="203040"/></a:fillRef><a:effectRef idx="0"><a:srgbClr val="000000"/></a:effectRef><a:fontRef idx="minor"><a:srgbClr val="FFFFFF"/></a:fontRef></wps:style>"#;
+    let d = read_body(&format!("<w:p>{}{}</w:p>", shape(style), shape("")));
+    let boxes: Vec<_> =
+        paras(&d)[0].objects.iter().filter_map(|o| if let InlineObject::Shape { story: Some(id), .. } = o { Some(*id) } else { None }).collect();
+    let [styled, plain] = boxes.as_slice() else { panic!("{boxes:?}") };
+    assert_eq!(d.parts[styled].body.auto_color, Some(Rgb(0xFF, 0xFF, 0xFF)));
+    assert_eq!(d.parts[plain].body.auto_color, None);
+    // The colour is written with the box, so saving keeps the text as it looked.
+    let again = doc4me_docx::read(&doc4me_docx::write(&d).unwrap()).unwrap();
+    let colors: Vec<_> = again.parts.values().filter(|p| p.kind == doc4me_doc::PartKind::TextBox).map(|p| p.body.auto_color).collect();
+    assert_eq!(colors.iter().flatten().count(), 1, "{colors:?}");
+    assert!(colors.contains(&Some(Rgb(0xFF, 0xFF, 0xFF))));
+}
+
+/// A picture watermark in a header that starts with a table is anchored in a cell
+/// but placed on the page: any VML shape in a header (Word's picture watermark, `o:allowincell="f"`; user-checked
+/// in Word for Mac, the attribute makes no difference) or DrawingML `layoutInCell="0"`. That survives save and reopen; a shape laid out in its cell stays so.
+#[test]
+fn header_cell_picture_placed_on_the_page() {
+    let vml = |allow: &str| {
+        format!(
+            r##"<w:r><w:pict><v:shape id="WordPictureWatermark1" o:spid="_x0000_s2049" type="#_x0000_t75" style="position:absolute;margin-left:0;margin-top:0;width:300pt;height:200pt;z-index:-251657216;mso-position-horizontal:center;mso-position-horizontal-relative:margin;mso-position-vertical:center;mso-position-vertical-relative:margin" {allow}><v:imagedata r:id="rIdP" o:title="" gain="19661f" blacklevel="22938f"/></v:shape></w:pict></w:r>"##
+        )
+    };
+    let anchor = |in_cell: &str| {
+        format!(
+            r#"<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="1" behindDoc="1" locked="0" layoutInCell="{in_cell}" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="margin"><wp:align>center</wp:align></wp:positionH><wp:positionV relativeFrom="margin"><wp:align>center</wp:align></wp:positionV><wp:extent cx="3810000" cy="2540000"/><wp:wrapNone/><wp:docPr id="1" name="Picture 1"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="1" name="p.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdP"/></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="3810000" cy="2540000"/></a:xfrm><a:prstGeom prst="rect"/></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>"#
+        )
+    };
+    let read = |run: &str| {
+        let hdr = format!(
+            r#"<w:hdr {W_NS}><w:tbl><w:tblGrid><w:gridCol w:w="4680"/><w:gridCol w:w="4680"/></w:tblGrid><w:tr><w:tc><w:p><w:r><w:t>Left</w:t></w:r></w:p></w:tc><w:tc><w:p>{run}<w:r><w:t>Right</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p/></w:hdr>"#
+        );
+        let hrels = rels(&[("rIdP", "image", "media/p.png")]);
+        let body = r#"<w:p><w:r><w:t>Body</w:t></w:r></w:p><w:sectPr><w:headerReference w:type="default" r:id="rIdH"/></w:sectPr>"#;
+        let parts = [("word/header1.xml", hdr.as_str()), ("word/_rels/header1.xml.rels", hrels.as_str()), ("word/media/p.png", "\u{89}PNG stand-in")];
+        doc4me_docx::read(&docx(body, &[("rIdH", "header", "header1.xml")], &parts)).unwrap()
+    };
+    let floats = |d: &Document| -> Vec<(bool, Wrap)> {
+        let hid = d.last_section.headers.default.unwrap();
+        let mut out = Vec::new();
+        for b in &d.parts[&hid].blocks {
+            if let Block::Table(t) = &**b {
+                for c in &t.rows[0].cells {
+                    for p in c.blocks.iter().filter_map(|b| b.as_para()) {
+                        out.extend(p.objects.iter().filter_map(|o| o.frame()).map(|(_, _, f)| (f.outside_cell, f.wrap)));
+                    }
+                }
+            }
+        }
+        out
+    };
+    for (run, outside) in [
+        (vml(r#"o:allowincell="f""#), true),
+        (vml(r#"o:allowincell="false""#), true),
+        // Word for Mac draws every VML picture in a header cell on the page, ticked or not.
+        (vml(""), true),
+        (vml(r#"o:allowincell="t""#), true),
+        (anchor("0"), true),
+        (anchor("false"), true),
+        (anchor("1"), false),
+    ] {
+        let d = read(&run);
+        assert_eq!(floats(&d), vec![(outside, Wrap::BehindText)], "{run}");
+        let d2 = doc4me_docx::read(&doc4me_docx::write(&d).unwrap()).unwrap();
+        assert_eq!(floats(&d2), vec![(outside, Wrap::BehindText)], "saved: {run}");
+    }
+}
+
+/// Only header and footer shapes are placed on the page from a cell (what was checked
+/// in Word); a VML picture in a body table cell stays laid out in its cell.
+#[test]
+fn body_cell_vml_picture_stays_in_its_cell() {
+    let pic = r##"<w:r><w:pict><v:shape type="#_x0000_t75" style="position:absolute;margin-left:0;margin-top:0;width:100pt;height:80pt;z-index:-1;mso-position-horizontal:center;mso-position-horizontal-relative:margin;mso-position-vertical:center;mso-position-vertical-relative:margin"><v:imagedata r:id="rIdP"/></v:shape></w:pict></w:r>"##;
+    let body = format!(r#"<w:tbl><w:tblGrid><w:gridCol w:w="4680"/></w:tblGrid><w:tr><w:tc><w:p>{pic}</w:p></w:tc></w:tr></w:tbl><w:p/>"#);
+    let parts = [("word/media/p.png", "\u{89}PNG stand-in")];
+    let d = doc4me_docx::read(&docx(&body, &[("rIdP", "image", "media/p.png")], &parts)).unwrap();
+    let Block::Table(t) = &*d.body[0] else { panic!("table first") };
+    let floats: Vec<bool> = t.rows[0].cells[0]
+        .blocks
+        .iter()
+        .filter_map(|b| b.as_para())
+        .flat_map(|p| p.objects.iter().filter_map(|o| o.frame()).map(|(_, _, f)| f.outside_cell))
+        .collect();
+    assert_eq!(floats, vec![false]);
+}
+
+/// A Thai drop cap is saved with the marks on its letter, and reads back as one paragraph.
+#[test]
+fn thai_drop_cap_keeps_its_marks() {
+    let mut d = doc4me_doc::Document::from_text("กี่ครั้งแล้ว");
+    d.para_mut(doc4me_doc::StoryRef::Body, &doc4me_doc::Path::top(0)).unwrap().props.drop_cap = Some(3);
+    let bytes = doc4me_docx::write(&d).unwrap();
+    let mut xml = String::new();
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(&bytes)).unwrap();
+    std::io::Read::read_to_string(&mut zip.by_name("word/document.xml").unwrap(), &mut xml).unwrap();
+    assert!(xml.contains(">กี่<"), "{xml}");
+    let again = doc4me_docx::read(&bytes).unwrap();
+    let p = again.para(doc4me_doc::StoryRef::Body, &doc4me_doc::Path::top(0)).unwrap();
+    assert_eq!((p.text.as_str(), p.props.drop_cap), ("กี่ครั้งแล้ว", Some(3)));
+}

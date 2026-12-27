@@ -556,3 +556,37 @@ fn drawing_stacking_order_survives_json_and_defaults_for_older_documents() {
         assert_eq!(restored, original);
     }
 }
+
+/// Splitting a paragraph after its first letters leaves the drop cap on the first
+/// paragraph only; the new one (also when it is empty) is plain. A split at offset 0 is unchanged.
+#[test]
+fn split_paragraph_keeps_the_drop_cap_on_the_first_paragraph_only() {
+    let drop_cap = |d: &Document, i: usize| {
+        let p = d.body.get(i).and_then(|b| b.as_para()).map(|p| p.props.clone()).unwrap_or_default();
+        (p.drop_cap, p.drop_cap_margin, p.drop_cap_distance)
+    };
+    let capped = |text: &str| {
+        let mut d = Document::from_text(text);
+        if let Ok(p) = d.para_mut(StoryRef::Body, &Path::top(0)) {
+            p.props.drop_cap = Some(3);
+            p.props.drop_cap_margin = Some(true);
+            p.props.drop_cap_distance = Some(4.0);
+        }
+        d
+    };
+    let cap = (Some(3), Some(true), Some(4.0));
+    let plain = (None, None, None);
+
+    let mut d = capped("Sugar and knowledge");
+    d.split_paragraph(&Pos::body(0, 10)).unwrap();
+    assert_eq!((drop_cap(&d, 0), drop_cap(&d, 1)), (cap, plain));
+
+    let mut d = capped("Sugar");
+    d.split_paragraph(&Pos::body(0, 5)).unwrap();
+    assert_eq!((drop_cap(&d, 0), drop_cap(&d, 1)), (cap, plain));
+
+    // At offset 0 nothing changes: both paragraphs keep the properties, as before.
+    let mut d = capped("Sugar");
+    d.split_paragraph(&Pos::body(0, 0)).unwrap();
+    assert_eq!((drop_cap(&d, 0), drop_cap(&d, 1)), (cap, cap));
+}

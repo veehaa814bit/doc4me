@@ -9,6 +9,10 @@ use crate::props::{
 };
 use crate::styles::{StyleKind, StyleSheet};
 
+/// The room between a drop cap and its text when the paragraph sets none, as a share of the
+/// text's size.
+pub const DROP_CAP_GAP: f32 = 0.3;
+
 /// Concrete character formatting.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

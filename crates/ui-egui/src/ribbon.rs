@@ -517,6 +517,24 @@ pub(crate) fn mi(ui: &mut Ui, app: &mut WordApp, label: &str, id: &str, params: 
     mi_text(ui, app, tl!(label), id, params);
 }
 
+/// The Drop Cap menu: its positions (the paragraph's own marked) and the Drop Cap dialog.
+fn drop_cap_items(ui: &mut Ui, app: &mut WordApp) {
+    let state = doc4me_engine::cmd::insert::drop_cap_state(&app.session);
+    for (label, position) in [("None", "none"), ("Drop Cap", "dropped"), ("Margin", "margin")] {
+        if ui.radio(state.position == position, tl!(label)).clicked() {
+            let _ = app.run("insert.dropCap", drop_cap_payload(position));
+            ui.close();
+        }
+    }
+    ui.separator();
+    mi(ui, app, "Options…", "ui.dialog", json!({"name": "dropCap"}));
+}
+
+/// Another position keeps the drop cap's own lines and distance; None takes it all away.
+fn drop_cap_payload(position: &str) -> Value {
+    if position == "none" { json!({"position": position}) } else { json!({"position": position, "keep": true}) }
+}
+
 /// [`mi`] with a drawn icon before the label.
 fn mi_icon(ui: &mut Ui, app: &mut WordApp, icon: &str, label: &str, id: &str, params: Value) {
     let sc = crate::widgets::shortcut_text(app, id);
@@ -1222,7 +1240,7 @@ fn insert(app: &mut WordApp, ui: &mut Ui) {
             menu_button(ui, app, "wordArt", Some("WordArt"), "WordArt", false, "", |ui, app| {
                 crate::wordart_menus::style_gallery(ui, app, "insert.wordArt")
             });
-            small(ui, app, "dropCap", Some("Drop Cap"), "Drop Cap", "insert.dropCap", json!({}), false);
+            menu_button(ui, app, "dropCap", Some("Drop Cap"), "Drop Cap", false, "insert.dropCap", drop_cap_items);
         });
         stack(ui, |ui| {
             small(ui, app, "signature", None, "Signature Line", "insert.signatureLine", json!({}), false);

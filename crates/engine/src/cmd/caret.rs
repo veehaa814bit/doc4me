@@ -734,16 +734,31 @@ fn drag_unit(s: &mut Session, v: &Value) -> CmdResult {
     if at.story != start.story || end.story != start.story {
         return sel_result(s);
     }
-    let (us, ue) = if unit == Unit::Line {
-        let l = s.layout();
-        l.line_bounds(&at, s.page_hint).unwrap_or_else(|| (at.clone(), at.clone()))
+    let (us, ue) = if unit == Unit::Line { line_unit(s, &at) } else { unit_range(s, &at, unit) };
+    s.sel = if unit == Unit::Document {
+        Selection { anchor: us, focus: ue }
+    } else if at >= start {
+        Selection { focus: ue.max(end.clone()), anchor: start }
     } else {
-        unit_range(s, &at, unit)
+        Selection { focus: us.min(start), anchor: end }
     };
-    s.sel = if at >= start { Selection { focus: ue.max(end.clone()), anchor: start } } else { Selection { focus: us.min(start), anchor: end } };
     s.goal_x = None;
     s.pending = None;
     sel_result(s)
+}
+
+/// The whole visual line holding `at`: its trailing space or break too, and on a paragraph's last
+/// line the paragraph mark (what a click beside the line selects).
+fn line_unit(s: &mut Session, at: &Pos) -> (Pos, Pos) {
+    let hint = s.page_hint;
+    match s.layout().line_span(at, hint) {
+        Some((a, _, true)) => {
+            let end = unit_range(s, at, Unit::Paragraph).1;
+            (a, end)
+        }
+        Some((a, b, false)) => (a, b),
+        None => (at.clone(), at.clone()),
+    }
 }
 
 fn select_line(s: &mut Session, v: &Value) -> CmdResult {
@@ -751,9 +766,10 @@ fn select_line(s: &mut Session, v: &Value) -> CmdResult {
         None | Some(Value::Null) => s.sel.focus.clone(),
         Some(x) => s.doc.clamp(&parse_pos(x).ok_or_else(|| CmdError::Params("bad `pos`".into()))?),
     };
-    let l = s.layout();
-    if let Some((a, b)) = l.line_bounds(&at, s.page_hint) {
-        s.sel = Selection { anchor: a, focus: b };
+    if s.doc.para_at(&at).is_some() {
+        let (anchor, focus) = line_unit(s, &at);
+        s.sel = Selection { anchor, focus };
+        s.pending = None;
     }
     sel_result(s)
 }
