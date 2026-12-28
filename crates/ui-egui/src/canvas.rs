@@ -30,8 +30,12 @@ const EDGE_MAX_DT: f32 = 0.1;
 pub struct CanvasState {
     /// The table size under the pointer in Insert › Table's grid, for this frame.
     pub(crate) table_preview: Option<(usize, usize)>,
-    /// The page with that table in it ([`shown_preview`]).
-    preview: Option<TablePreview>,
+    /// The command under the pointer on the floating toolbar, for this frame.
+    pub(crate) command_preview: Option<(String, serde_json::Value)>,
+    /// The floating toolbar's control that was clicked, while the pointer is still on it.
+    pub(crate) preview_spent: Option<&'static str>,
+    /// The page with that table in it, or as that command would leave it ([`shown_preview`]).
+    preview: Option<PagePreview>,
     textures: HashMap<usize, (u64, TextureHandle)>,
     /// What each page texture was rendered from ([`PageSig`]).
     page_sigs: HashMap<usize, PageSig>,
@@ -175,6 +179,11 @@ impl CanvasState {
         self.preview.as_ref().and_then(|p| p.shown.as_deref())
     }
 
+    /// The command the page was last drawn for, whether or not it could be shown.
+    pub(crate) fn command_previewed(&self) -> Option<&(String, serde_json::Value)> {
+        self.preview.as_ref().filter(|p| !p.table).map(|p| &p.command)
+    }
+
     /// The cached rendering of a page.
     pub(crate) fn page_texture(&self, page: usize) -> Option<&TextureHandle> {
         self.textures.get(&page).map(|(_, t)| t)
@@ -230,26 +239,35 @@ impl CanvasState {
     }
 }
 
-/// Insert › Table's live preview, kept while it is asked for again.
-struct TablePreview {
-    size: (usize, usize),
-    /// The layout it was made beside, and where the caret was.
+/// A live preview, kept while it is asked for again.
+struct PagePreview {
+    command: (String, serde_json::Value),
+    /// Insert › Table's grid asked for it.
+    table: bool,
+    /// The layout it was made beside, and what was selected.
     live: std::sync::Arc<DocLayout>,
     sel: doc4me_engine::Selection,
     shown: Option<std::rc::Rc<doc4me_engine::Preview>>,
 }
 
-/// The page as Insert › Table would leave it, while its grid is pointed at. It runs on a copy:
-/// clicking the grid applies the command to the document.
+/// The page as Insert › Table would leave it while its grid is pointed at, or as a command of the
+/// floating toolbar would while its control is. It runs on a copy: a click applies the command to
+/// the document.
 fn shown_preview(app: &mut WordApp, live: &std::sync::Arc<DocLayout>) -> Option<std::rc::Rc<doc4me_engine::Preview>> {
-    let Some(size) = app.canvas.table_preview.take() else {
+    let command = app.canvas.command_preview.take();
+    let table = app.canvas.table_preview.take().map(|(rows, cols)| ("insert.table".to_string(), json!({"rows": rows, "cols": cols})));
+    let is_table = table.is_some();
+    let Some(command) = table.or(command) else {
         app.canvas.preview = None;
         return None;
     };
-    let kept = |p: &TablePreview| p.size == size && std::sync::Arc::ptr_eq(&p.live, live) && p.sel == app.session.sel;
+    let kept = |p: &PagePreview| p.table == is_table && p.command == command && std::sync::Arc::ptr_eq(&p.live, live) && p.sel == app.session.sel;
     if !app.canvas.preview.as_ref().is_some_and(kept) {
-        let shown = app.session.preview_layout("insert.table", &json!({"rows": size.0, "cols": size.1})).map(std::rc::Rc::new);
-        app.canvas.preview = Some(TablePreview { size, live: live.clone(), sel: app.session.sel.clone(), shown });
+        // A toolbar command that adds or takes away a page isn't shown: the pages would move and
+        // the control with them, out from under the pointer.
+        let shown =
+            app.session.preview_layout(&command.0, &command.1).filter(|p| is_table || p.layout.pages.len() == live.pages.len()).map(std::rc::Rc::new);
+        app.canvas.preview = Some(PagePreview { command, table: is_table, live: live.clone(), sel: app.session.sel.clone(), shown });
     }
     app.canvas.preview.as_ref().and_then(|p| p.shown.clone())
 }
@@ -258,6 +276,8 @@ impl Default for CanvasState {
     fn default() -> Self {
         CanvasState {
             table_preview: None,
+            command_preview: None,
+            preview_spent: None,
             preview: None,
             textures: HashMap::new(),
             page_sigs: HashMap::new(),
@@ -1018,6 +1038,10 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
     let live = app.session.layout();
     let preview = shown_preview(app, &live);
     let layout = preview.as_ref().map_or_else(|| live.clone(), |p| p.layout.clone());
+    // A formatting command keeps every position in the text, so what is drawn over the document
+    // follows the previewed page. A new table moves them: only its page and caret are shown.
+    let table_preview = preview.as_ref().filter(|_| app.canvas.preview.as_ref().is_some_and(|p| p.table)).cloned();
+    let command_preview = preview.is_some() && table_preview.is_none();
     if let Some(anchor) = reflow_anchor
         && let Some(page) = reading_anchor_page(&layout, &anchor)
     {
@@ -1084,7 +1108,9 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
         app.session.page_hint = c.page;
     }
     let mut scroll_target: Option<Rect> = None;
-    if app.canvas.nav_to_caret {
+    if command_preview {
+        // The page holds its place while text reflows under the pointer.
+    } else if app.canvas.nav_to_caret {
         app.canvas.read_target_page = None;
         if let Some(c) = caret
             && let Some(pr) = geo.rects.get(c.page)
@@ -1451,7 +1477,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
         app.canvas.textures.retain(|k, _| keep(k));
         app.canvas.page_sigs.retain(|k, _| keep(k));
         app.canvas.page_rects = rects.clone();
-        if let Some(p) = &preview {
+        if let Some(p) = &table_preview {
             // The preview shows its page and where the caret would be. What is drawn over the
             // document (selection, frames, comments) is placed by the document's own layout.
             app.canvas.mini_anchor = None;
@@ -1482,11 +1508,17 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                 Some(segs) => segs.to_vec(),
                 None => vec![app.session.sel.ordered()],
             };
-            let selected: Vec<_> = if app.session.selected_table_cells().is_some() {
-                selected_table_rects(&app.session, &layout)
-            } else {
-                pieces.iter().flat_map(|(a, b)| layout.selection_rects(&app.session.doc, a, b, app.session.page_hint)).collect()
+            let selected_in = |layout: &DocLayout| -> Vec<_> {
+                if app.session.selected_table_cells().is_some() {
+                    selected_table_rects(&app.session, layout)
+                } else {
+                    pieces.iter().flat_map(|(a, b)| layout.selection_rects(&app.session.doc, a, b, app.session.page_hint)).collect()
+                }
             };
+            let selected = selected_in(&layout);
+            // While a command of the mini toolbar is previewed the bar stays by the selection as it
+            // is, so the control pointed at doesn't move.
+            let still = if command_preview { selected_in(&live) } else { Vec::new() };
             let mut first: Option<Rect> = None;
             let story = app.session.sel.focus.story;
             for (pi, r) in selected {
@@ -1497,6 +1529,14 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                     if first.is_none_or(|f| sr.min.y < f.min.y) {
                         first = Some(sr);
                     }
+                }
+            }
+            for (n, (pi, r)) in still.into_iter().enumerate() {
+                let Some(pr) = rects.get(pi) else { continue };
+                let scale = live.pages.get(pi).map_or(geo.scale, |page| page_screen_scale(*pr, page, geo.scale));
+                let sr = fill_text_area(&painter, &live, pi, story, r, *pr, scale, Color32::TRANSPARENT);
+                if n == 0 || first.is_none_or(|f| sr.min.y < f.min.y) {
+                    first = Some(sr);
                 }
             }
             app.canvas.mini_anchor = first;
@@ -1667,7 +1707,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
     }
     // Screen readers: the document under the canvas, with the caret (#488).
     crate::a11y::expose(app, ui.ctx(), resp.id, &live, &rects, area);
-    if preview.is_some() {
+    if table_preview.is_some() {
         // The pointer is on the grid; a click on the page closes it.
         if let (Some(h), Some(v)) = (hruler, vruler) {
             rulers(app, ui, h, v, &rects, &live, geo.scale);

@@ -460,3 +460,53 @@ fn ligatures_only_when_the_run_asks() {
     assert_eq!(thai(None), 1, "Sarabun joins ฤๅ");
     assert_eq!(thai(Some("none")), 1);
 }
+
+/// A chart or diagram label in a Latin font draws the letters that font lacks in fallback faces,
+/// as body text does, each letter with its marks, and says which characters each glyph stands for.
+#[test]
+fn graphic_labels_draw_what_their_font_lacks_in_a_fallback_face() {
+    use doc4me_doc::graphic::{GraphicItem, TextAlign};
+    let label = "Sales ยอดขายปีที่ 1 total น้ำ";
+    for (family, bold) in [("Calibri", false), ("Arial", true), ("Times New Roman", false), ("TH Sarabun New", false)] {
+        let item = GraphicItem::Text {
+            rect: [0.0, 0.0, 200.0, 20.0],
+            text: label.into(),
+            size: 10.0,
+            color: Rgb::BLACK,
+            bold,
+            align: TextAlign::Center,
+            font: Some(family.into()),
+            angle: 0.0,
+        };
+        let draws = display::text_glyphs(&Document::new(), Rect::new(0.0, 0.0, 200.0, 30.0), &item, 1.0, 1.0);
+        let (mut read, mut pens, mut marks) = (String::new(), Vec::new(), 0);
+        for d in &draws {
+            let display::Draw::Glyphs { face, text, glyphs, ranges, .. } = d else { continue };
+            read.push_str(text);
+            assert!(glyphs.iter().all(|g| g.0 != 0), "{family}: a box in {text:?}");
+            assert!(text.chars().all(|c| c == ' ' || face.covers(c)), "{family}: {text:?} in {}", face.family);
+            assert_eq!(ranges.len(), glyphs.len(), "{family}: {text:?}");
+            assert!(ranges.iter().all(|r| text.get(r.clone()).is_some_and(|t| !t.is_empty())), "{family}: {ranges:?}");
+            marks += usize::from(text.starts_with(['\u{0E35}', '\u{0E48}', '\u{0E49}']));
+            pens.extend(glyphs.first().map(|g| g.1));
+        }
+        assert_eq!(read, label, "{family}: whole and in reading order");
+        assert_eq!(marks, 0, "{family}: a mark cut from its letter");
+        assert!(pens.windows(2).all(|w| matches!(w, [a, b] if a < b)), "{family}: {pens:?}");
+        assert!(pens.first().is_some_and(|x| *x >= 0.0), "{family}: centred in its box");
+    }
+    // Nothing to draw, only spaces, or marks alone: no panic.
+    for text in ["", " ", "\u{0E49}", "\u{200D}", "\u{10FFFF}a"] {
+        let item = GraphicItem::Text {
+            rect: [0.0, 0.0, 200.0, 20.0],
+            text: text.into(),
+            size: 10.0,
+            color: Rgb::BLACK,
+            bold: true,
+            align: TextAlign::Right,
+            font: Some("Arial".into()),
+            angle: 0.0,
+        };
+        display::text_glyphs(&Document::new(), Rect::new(0.0, 0.0, 200.0, 30.0), &item, 1.0, 1.0);
+    }
+}
