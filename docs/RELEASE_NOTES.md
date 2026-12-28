@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [1.2.6-rc.3] - 2026-12-28
+
+- The README now has highlights for v1.2.6-rc.3.
 - Pointing at a style, font, size, colour, line spacing, theme or table style on the ribbon shows the result on the page before you click.
 - When a document is open in two windows, the caret in one keeps its place in the text while you edit in the other.
 - Spelling dictionaries already on your computer, such as LibreOffice's, are used for languages you haven't downloaded.
@@ -63,10 +66,6 @@
 - Highlighted text is readable in dark mode, and dimmed headers have an even tone.
 - Tables of figures and indexes saved by Word update in place instead of being added twice, and drawings hidden in Word stay hidden.
 - Fixes: a crash when demoting a list item with an invalid level, drawings dragged to another page, split rows of exact height, and Windows device names in file paths.
-
-## [0345e1cf] - 2026-12-27
-
-- The README now has highlights for v1.2.6-rc.3.
 - Page and column ends are closer to WordCraft: a caption stays with its table when the first row has a thick border, rows leave room for the border under them, kept rows move with their header row, balanced columns keep a paragraph's end with the next paragraph, and centred or bottom-aligned cells line up in rows split across pages. Some documents may paginate slightly differently; .docx files are unchanged.
 - Page layout is closer to WordCraft around section breaks, Keep with next, footnotes that continue on the next page, line spacing of mixed fonts, justified text, floating tables and vertical text in table cells. Some documents may paginate slightly differently; .docx files are unchanged.
 - Pictures in front of or behind text count when a table cell is centred or bottom-aligned.
