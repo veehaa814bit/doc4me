@@ -3599,3 +3599,51 @@ spacing	Normal	Обычный
 	Only you can change these settings: a click or key an automation client sends doesn't count.	Эти параметры можете изменить только вы: щелчки и клавиши от программы автоматизации не учитываются.
 	Agents can't open or save files: {error}	Агенты не могут открывать и сохранять файлы: {error}
 	Agents can't connect: {error}	Агенты не могут подключиться: {error}
+	Show only records that will be merged	Показать только записи, которые войдут в слияние
+	Editing footnote	Правка сноски
+	Editing endnote	Правка концевой сноски
+	Complex-script font	Шрифт сложных алфавитов
+	East Asian font	Восточноазиатский шрифт
+	East Asian font for shared characters	Восточноазиатский шрифт для общих знаков
+	Symbol font	Символьный шрифт
+	Complex-script size	Размер для сложных алфавитов
+	Complex-script bold	Полужирный для сложных алфавитов
+	Complex-script italic	Курсив для сложных алфавитов
+	Emphasis mark	Знак ударения
+	Character border	Граница знаков
+	Hidden in web view	Скрыто в режиме веб-документа
+	Snap to grid	Привязка к сетке
+	Kerning for fonts	Кернинг для шрифтов
+	{n} pt and above	{n} пт и более
+	Ligatures	Лигатуры
+	Text effects	Текстовые эффекты
+	Complex-script language	Язык сложных алфавитов
+	East Asian language	Восточноазиатский язык
+	Don't check spelling or grammar	Не проверять правописание
+	Right-to-left text	Текст справа налево
+	Complex script	Сложный алфавит
+	East Asian typography	Восточноазиатская типографика
+	Text alignment	Выравнивание текста
+	Text direction	Направление текста
+	Left indent (characters)	Отступ слева (в знаках)
+	Right indent (characters)	Отступ справа (в знаках)
+	First line (characters)	Первая строка (в знаках)
+	{n} characters	{n} зн.
+	Space before (lines)	Интервал перед (в строках)
+	Space after (lines)	Интервал после (в строках)
+	Automatic space before	Автоматический интервал перед
+	Automatic space after	Автоматический интервал после
+	Adjust right indent for document grid	Подбирать отступ справа по сетке документа
+	List item level	Уровень элемента списка
+	In margin	На поле
+	Distance from text	Расстояние от текста
+	Kinsoku line breaking	Перенос строк по правилам кинсоку
+	Break Latin words at line end	Разрывать латинские слова в конце строки
+	Hanging punctuation	Висячая пунктуация
+	Compress punctuation at line start	Сжимать знаки препинания в начале строки
+	Space between East Asian and Latin text	Интервал между восточноазиатским и латинским текстом
+	Space between East Asian text and numbers	Интервал между восточноазиатским текстом и числами
+	Dot above	Точка сверху
+	Comma above	Запятая сверху
+	Circle above	Кружок сверху
+	Dot below	Точка снизу

@@ -18,10 +18,35 @@ pub fn open(ext: &str, bytes: &[u8], page: &doc4me_doc::section::SectionProps) -
                 } else {
                     crate::io::fit_pictures(&mut doc);
                 }
+                draw_charts(&mut doc);
                 doc
             })
         }),
     }
+}
+
+/// Draw the charts a reader left undrawn (ODT charts come as their chart model alone): in the
+/// document's theme colours, at their size.
+pub(crate) fn draw_charts(doc: &mut Document) {
+    use doc4me_doc::para::InlineObject;
+    /// Groups nest at most this deep here (the readers flatten deeper ones).
+    const DEPTH: usize = 16;
+    fn undrawn(o: &InlineObject, depth: usize) -> bool {
+        match o {
+            InlineObject::Graphic { graphic, .. } => graphic.chart.is_some() && graphic.items.is_empty(),
+            InlineObject::Group { children, .. } if depth < DEPTH => children.iter().any(|c| undrawn(&c.obj, depth + 1)),
+            _ => false,
+        }
+    }
+    fn draw(o: &mut InlineObject, theme: &[doc4me_doc::Rgb], depth: usize) {
+        match o {
+            InlineObject::Group { children, .. } if depth < DEPTH => children.iter_mut().for_each(|c| draw(&mut c.obj, theme, depth + 1)),
+            o if undrawn(o, depth) => crate::cmd::chart::redraw(o, theme),
+            _ => {}
+        }
+    }
+    let theme = doc.settings.theme_colors.clone();
+    doc.objects_mut(&|o| undrawn(o, 0), &mut |o| draw(o, &theme, 0));
 }
 
 /// Save to a format other than plain text / JSON.
@@ -47,7 +72,9 @@ pub fn save(ext: &str, doc: &Document, opts: &crate::io::ExportOptions) -> Optio
             Some(doc4me_pdf::export(out.as_ref().unwrap_or(doc), &pdf).map_err(|e| e.to_string()))
         }
         other => {
-            let pictures = matches!(other, "htm" | "html" | "xhtml" | "rtf" | "odt" | "ott" | "fodt").then(|| with_graphic_pictures(doc)).flatten();
+            let pictures = matches!(other, "htm" | "html" | "xhtml" | "rtf" | "odt" | "ott" | "fodt")
+                .then(|| with_graphic_pictures(doc, matches!(other, "odt" | "ott" | "fodt")))
+                .flatten();
             let doc = pictures.as_ref().unwrap_or(doc);
             doc4me_formats::export_with(other, doc, &doc4me_formats::ExportOptions { comments: opts.markup && opts.comments })
         }
@@ -55,12 +82,13 @@ pub fn save(ext: &str, doc: &Document, opts: &crate::io::ExportOptions) -> Optio
 }
 
 /// `doc` with its charts and SmartArt drawings as pictures of themselves, in place and at their
-/// size, for the formats that write pictures but none of these. `None` when it has none.
-fn with_graphic_pictures(doc: &Document) -> Option<Document> {
+/// size, for the formats that write pictures but none of these. OpenDocument has charts of its
+/// own, so with `odf` one with a model stays a chart. `None` when there is nothing to change.
+fn with_graphic_pictures(doc: &Document, odf: bool) -> Option<Document> {
     use doc4me_doc::para::InlineObject;
     let drawn = |o: &InlineObject| {
         matches!(o, InlineObject::Graphic { graphic, w, h, float, .. }
-            if !graphic.items.is_empty() && !float.hidden && w.is_finite() && h.is_finite() && *w > 0.0 && *h > 0.0)
+            if !(odf && graphic.chart.is_some()) && !graphic.items.is_empty() && !float.hidden && w.is_finite() && h.is_finite() && *w > 0.0 && *h > 0.0)
     };
     let mut output = doc.clone();
     let mut media = Document::new();

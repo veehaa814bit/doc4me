@@ -291,7 +291,12 @@ fn fallback_reads_each_installed_font_file_once_however_many_characters_miss() {
 #[test]
 fn coverage_ranges_hold_exactly_the_mapped_characters() {
     let data = renamed("SourceSans3-Regular.ttf");
-    let ranges = coverage_ranges(&data);
+    let dir = font_dir("ranges");
+    let ranges_of = |data: &[u8]| {
+        std::fs::write(dir.join("ranges.ttf"), data).unwrap();
+        file_coverage(&dir.join("ranges.ttf"))
+    };
+    let ranges = ranges_of(&data);
     assert!(ranges.windows(2).all(|w| w[0].1 + 1 < w[1].0), "sorted, disjoint and merged");
     let font = skrifa::FontRef::new(&data).unwrap();
     let mapped: Vec<u32> = font.charmap().mappings().map(|(cp, _)| cp).collect();
@@ -301,8 +306,8 @@ fn coverage_ranges_hold_exactly_the_mapped_characters() {
         assert_eq!(ranges_hold(&ranges, cp), font.charmap().map(cp).is_some(), "U+{cp:04X}");
     }
     // Damaged data indexes as nothing.
-    assert!(coverage_ranges(b"ttcf\0\x01\0\0\xff\xff\xff\xff").is_empty());
-    assert!(coverage_ranges(&data[..100]).is_empty());
+    assert!(ranges_of(b"ttcf\0\x01\0\0\xff\xff\xff\xff").is_empty());
+    assert!(ranges_of(&data[..100]).is_empty());
 }
 
 /// A bundled font renamed by a `name` table holding just its family names: (Windows language id,
@@ -490,4 +495,116 @@ fn a_check_box_draws_every_state_in_one_face() {
     }
     let found = db.fallback_for('☐', primary.id()).unwrap();
     assert_ne!(db.fallback_for('☐', found.id()).map(|f| f.id()), Some(found.id()), "the excluded face stays excluded");
+}
+
+/// A bundled Source Sans 3 Regular renamed `family` (13 characters) that also maps U+30000 (no
+/// bundled font does): its last cmap group, the single character U+1F916, moved there (still the
+/// highest, so the groups stay sorted).
+fn mapping_u30000(family: &str) -> Vec<u8> {
+    let mut regular = renamed_to("SourceSans3-Regular.ttf", family);
+    let (from, to) = ([0x0001_F916_u32.to_be_bytes(); 2].concat(), [0x0003_0000_u32.to_be_bytes(); 2].concat());
+    let mut patched = 0;
+    while let Some(at) = regular.windows(from.len()).position(|w| w == from) {
+        regular[at..at + to.len()].copy_from_slice(&to);
+        patched += 1;
+    }
+    assert!(patched > 0);
+    regular
+}
+
+/// A bundled Source Sans 3 `file` renamed `family` whose last cmap group (the single character
+/// U+1F916) maps `first..=last` instead.
+fn mapping(file: &str, family: &str, first: u32, last: u32) -> Vec<u8> {
+    let mut data = renamed_to(file, family);
+    let from = [0x0001_F916_u32.to_be_bytes(); 2].concat();
+    let to = [first.to_be_bytes(), last.to_be_bytes()].concat();
+    let mut patched = 0;
+    while let Some(at) = data.windows(from.len()).position(|w| w == from) {
+        data[at..at + to.len()].copy_from_slice(&to);
+        patched += 1;
+    }
+    assert!(patched > 0);
+    data
+}
+
+/// [`renamed`]`(file)` with its `glyf` table record tagged `tag`.
+fn with_glyf_as(file: &str, tag: &[u8; 4]) -> Vec<u8> {
+    let mut data = renamed(file);
+    let tables = u16::from_be_bytes([data[4], data[5]]) as usize;
+    let glyf = (0..tables).map(|r| 12 + r * 16).find(|&at| &data[at..at + 4] == b"glyf").unwrap();
+    data[glyf..glyf + 4].copy_from_slice(tag);
+    data
+}
+
+#[test]
+fn faces_without_outlines_are_not_cataloged() {
+    // The Bold's `glyf` table is tagged `hvgl` here, as in a face with outlines only in Apple's
+    // `hvgl` table. Its cmap maps characters, and skrifa reads no outline from it.
+    let hvgl = with_glyf_as("SourceSans3-Bold.ttf", b"hvgl");
+    let font = skrifa::FontRef::new(&hvgl).unwrap();
+    assert!(font.outline_glyphs().get(font.charmap().map('A').unwrap()).is_none());
+    let dir = font_dir("outlines");
+    std::fs::write(dir.join("Sub/Sysfont-Bold.TTF"), &hvgl).unwrap();
+    assert!(file_face_names(&dir.join("Sub/Sysfont-Bold.TTF")).is_empty());
+    // In a collection, the Semibold, which has outlines, is listed.
+    std::fs::write(dir.join("Sysfont.ttc"), collection(&[hvgl, renamed("SourceSans3-Semibold.ttf")])).unwrap();
+    let semibold = format!("{FAMILY} Semibold");
+    assert_eq!(names(&dir.join("Sysfont.ttc")), [(FAMILY.to_string(), "Semibold".to_string(), semibold)]);
+    let db = FontDb::with_font_dirs(vec![dir]);
+    assert_eq!(db.styles(FAMILY), ["Regular", "Semibold"]);
+    assert_eq!(db.load_system_fonts(), 2);
+}
+
+#[test]
+fn a_character_falls_back_to_the_regular_file_of_a_family_whose_heavier_files_sort_first() {
+    // Noto Sans Sinhala's Black file sorts before its Regular, and a character no listed
+    // family maps took the first file that mapped it, so Sinhala was drawn in Black.
+    let dir = font_dir("char-regular");
+    std::fs::write(dir.join("1-heavy-bold.ttf"), mapping("SourceSans3-Bold.ttf", "Sysfont Heavy", 0xF_0008, 0xF_0008)).unwrap();
+    std::fs::write(dir.join("2-heavy-it.ttf"), mapping("SourceSans3-It.ttf", "Sysfont Heavy", 0xF_0008, 0xF_0008)).unwrap();
+    std::fs::write(dir.join("3-heavy-semibold.ttf"), mapping("SourceSans3-Semibold.ttf", "Sysfont Heavy", 0xF_0008, 0xF_0008)).unwrap();
+    std::fs::write(dir.join("4-heavy.ttf"), mapping("SourceSans3-Regular.ttf", "Sysfont Heavy", 0xF_0008, 0xF_0008)).unwrap();
+    let db = FontDb::with_font_dirs(vec![dir]);
+    let latin = db.face(FALLBACK_FAMILY, "Regular");
+    let f = db.fallback_for('\u{F0008}', latin.id()).expect("the family maps it");
+    assert_eq!((f.family.as_str(), f.style.as_str()), ("Sysfont Heavy", "Regular"));
+    // One file of the family is loaded for the character, not all four.
+    assert_eq!(db.read_faces().iter().filter(|f| f.family == "Sysfont Heavy").count(), 1);
+}
+
+#[test]
+fn a_preferred_fallback_family_loads_only_when_it_maps_the_character() {
+    // A character no loaded font covers loaded every installed family in the fallback list up
+    // to one that covers it, and kept them all: an emoji loaded every CJK family a Mac has,
+    // about 500 MB. Malgun Gothic comes before Apple Symbols in that list.
+    let dir = font_dir("preferred");
+    std::fs::write(dir.join("Malgun.ttf"), renamed_to("SourceSans3-Regular.ttf", "Malgun Gothic")).unwrap();
+    std::fs::write(dir.join("Symbols.ttf"), mapping_u30000("Apple Symbols")).unwrap();
+    let db = FontDb::with_font_dirs(vec![dir.clone()]);
+    let latin = db.face(FALLBACK_FAMILY, "Regular");
+    let found = db.fallback_for('\u{30000}', latin.id()).expect("Apple Symbols maps it");
+    assert_eq!(found.family, "Apple Symbols");
+    assert!(!db.is_loaded("Malgun Gothic"), "a family that lacks the character isn't loaded for it");
+    assert_eq!(db.coverage.lock().unwrap().reads, 2, "only the two families' character maps were read");
+    // The fallback order is unchanged: when both map it, the first in the list is chosen.
+    std::fs::write(dir.join("Malgun.ttf"), mapping_u30000("Malgun Gothic")).unwrap();
+    let db = FontDb::with_font_dirs(vec![dir]);
+    let found = db.fallback_for('\u{30000}', latin.id()).expect("both map it");
+    assert_eq!(found.family, "Malgun Gothic");
+    assert!(!db.is_loaded("Apple Symbols"));
+}
+
+#[test]
+fn a_family_named_for_a_heavy_weight_is_that_heavy() {
+    let face = |bytes: &'static [u8], family: &str| {
+        make_face(FontBytes::Static(bytes), 0, family.into(), "Regular".into(), family.into(), Vec::new()).unwrap()
+    };
+    // The file says 400, as the core-fonts Arial Black does: bold must not embolden it again.
+    assert_eq!(face(BUNDLED[0], "Arial Black").weight, 900.0);
+    assert_eq!(face(BUNDLED[0], "Franklin Gothic Heavy ").weight, 900.0);
+    assert_eq!(face(BUNDLED[0], "Segoe UI ExtraBold").weight, 800.0);
+    assert_eq!(face(BUNDLED[0], "Blackadder ITC").weight, 400.0);
+    assert_eq!(face(BUNDLED[0], "Arial").weight, 400.0);
+    // A file that already says it is heavy keeps its own weight (Lato Heavy is 800, not 900).
+    assert_eq!(face(BUNDLED[1], "Source Sans 3 Heavy").weight, 600.0);
 }

@@ -31,6 +31,7 @@ pub mod font_kind;
 pub mod form;
 pub mod freeform;
 pub mod graphic;
+pub mod kept;
 pub mod link;
 pub mod locale_number;
 pub mod math;
@@ -1145,6 +1146,10 @@ pub struct Document {
     /// Kept out of the custom properties people see.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fit_state: Option<shrink::FitState>,
+    /// The markup of the file it was opened from, for writing back what wasn't edited as it was;
+    /// not part of the document (see [`kept`]).
+    #[serde(skip)]
+    pub kept: kept::Kept,
 }
 
 fn same_blocks(a: &Blocks, b: &Blocks) -> bool {
@@ -1347,6 +1352,7 @@ impl Document {
             missing_pictures_truncated: false,
             missing_pictures_total: 0,
             fit_state: None,
+            kept: kept::Kept::default(),
         }
     }
 
@@ -1391,6 +1397,7 @@ impl Document {
             missing_pictures_truncated,
             missing_pictures_total,
             fit_state,
+            kept: _,
         } = self;
         same_blocks(body, &other.body)
             && parts.len() == other.parts.len()

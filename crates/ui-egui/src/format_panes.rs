@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use crate::WordApp;
 use crate::colors::{Remember, Target};
 use crate::options::MeasureExt;
-use crate::ribbon::{mi, saved_list_items, underline_sample};
+use crate::ribbon::{columns_items, margins_items, mi, orientation_items, saved_list_items, size_items, underline_sample};
 use crate::widgets::{combo, menu_button, small, split};
 
 /// A section of a pane that folds; open the first time, then as the user left it.
@@ -52,50 +52,6 @@ fn border_items(ui: &mut Ui, app: &mut WordApp) {
         mi(ui, app, label, cmd, json!({"kind": kind}));
     }
     mi(ui, app, "Borders and Shading…", "para.borders", json!({}));
-}
-
-fn size_menu(ui: &mut Ui, app: &mut WordApp) {
-    for (name, width, height) in doc4me_geom::PAPER_SIZES {
-        mi(
-            ui,
-            app,
-            &format!("{name}   {} × {}", crate::options::length(*width), crate::options::length(*height)),
-            "layout.size",
-            json!({"name": name}),
-        );
-    }
-}
-
-fn orientation_items(ui: &mut Ui, app: &mut WordApp) {
-    mi(ui, app, "Portrait", "layout.orientation", json!({"value": "portrait"}));
-    mi(ui, app, "Landscape", "layout.orientation", json!({"value": "landscape"}));
-}
-
-fn margins_items(ui: &mut Ui, app: &mut WordApp) {
-    for (label, preset) in [
-        ("Normal", "normal"),
-        ("Narrow", "narrow"),
-        ("Moderate", "moderate"),
-        ("Wide", "wide"),
-        ("Mirrored", "mirrored"),
-        ("Office 2003 Default", "office2003"),
-    ] {
-        mi(ui, app, label, "layout.margins", json!({"preset": preset}));
-    }
-    mi(ui, app, "Custom Margins…", "ui.dialog", json!({"name": "pageSetup"}));
-}
-
-fn columns_items(ui: &mut Ui, app: &mut WordApp) {
-    for (label, params) in [
-        ("One", json!({"count": 1})),
-        ("Two", json!({"count": 2})),
-        ("Three", json!({"count": 3})),
-        ("Left", json!({"preset": "left"})),
-        ("Right", json!({"preset": "right"})),
-    ] {
-        mi(ui, app, label, "layout.columns", params);
-    }
-    mi(ui, app, "More Columns…", "ui.dialog", json!({"name": "columns"}));
 }
 
 /// A row of buttons that wraps onto the next line in a narrow pane.
@@ -372,7 +328,7 @@ pub fn page(app: &mut WordApp, ui: &mut Ui) {
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         section(ui, "paper", "Paper", |ui| {
             buttons(ui, |ui| {
-                menu_button(ui, app, "size", Some("Size"), "Size", true, "layout.size", size_menu);
+                menu_button(ui, app, "size", Some("Size"), "Size", true, "layout.size", size_items);
                 menu_button(ui, app, "orientation", Some("Orientation"), "Orientation", true, "layout.orientation", orientation_items);
             });
         });

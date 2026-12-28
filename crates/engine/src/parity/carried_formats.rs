@@ -243,7 +243,7 @@ fn an_odt_picture_keeps_the_size_its_file_states() {
 }
 
 #[test]
-fn a_chart_leaves_for_html_rtf_and_odt_as_a_picture() {
+fn a_chart_leaves_for_html_and_rtf_as_a_picture_and_for_odt_as_a_chart() {
     let mut s = s();
     run(&mut s, "insert.chart", json!({"type": "column", "title": "Sales"}));
     let opts = crate::io::ExportOptions::default();
@@ -251,7 +251,17 @@ fn a_chart_leaves_for_html_rtf_and_odt_as_a_picture() {
     let html = String::from_utf8(save("html")).unwrap();
     assert!(html.contains("data:image/png;base64,"), "a picture of it");
     assert!(String::from_utf8_lossy(&save("rtf")).contains("\\pngblip"));
-    for (ext, bytes) in [("html", save("html")), ("rtf", save("rtf")), ("odt", save("odt"))] {
+    let back = crate::io::open_bytes("t.odt", &save("odt")).unwrap();
+    let charts = |d: &doc4me_doc::Document| {
+        d.body
+            .iter()
+            .filter_map(|b| b.as_para())
+            .flat_map(|p| &p.objects)
+            .filter(|o| matches!(o, InlineObject::Graphic { graphic, .. } if graphic.chart.is_some()))
+            .count()
+    };
+    assert_eq!((charts(&s.doc), charts(&back)), (1, 1), "still a chart");
+    for (ext, bytes) in [("html", save("html")), ("rtf", save("rtf"))] {
         let back = crate::io::open_bytes(&format!("t.{ext}"), &bytes).unwrap();
         let drawn = back.media.values().filter_map(|b| image::load_from_memory(b).ok()).any(|i| {
             let i = i.to_rgba8();

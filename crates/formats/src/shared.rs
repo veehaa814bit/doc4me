@@ -351,6 +351,53 @@ fn separators(s: &NoteSeparators, f: fn(&Blocks) -> Result<cw::Blocks, String>) 
     })
 }
 
+/// The shared copy's paragraphs take the change counters of `own`'s, by which kept markup tells
+/// two paragraphs with the same content apart.
+fn copy_revs(own: &Blocks, shared: &mut cw::Blocks, depth: usize) {
+    for (a, b) in own.iter().zip(shared) {
+        match (&**a, Arc::make_mut(b)) {
+            (doc4me_doc::Block::Para(p), cw::Block::Para(q)) => q.rev = p.rev,
+            (doc4me_doc::Block::Table(t), cw::Block::Table(u)) if depth < 16 => {
+                for (c, d) in t.rows.iter().zip(&mut u.rows).flat_map(|(r, s)| r.cells.iter().zip(&mut s.cells)) {
+                    copy_revs(&c.blocks, &mut d.blocks, depth + 1);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// [`to_shared`], with the markup kept by [`keep_markup`] for its writer.
+pub(crate) fn to_shared_kept(d: &Document) -> Result<cw::Document, String> {
+    let mut o = to_shared(d)?;
+    if let Some(k) = d.kept.get::<cw::kept::Kept>() {
+        revs(d, &mut o);
+        o.kept = k.clone();
+    }
+    Ok(o)
+}
+
+fn revs(d: &Document, o: &mut cw::Document) {
+    copy_revs(&d.body, &mut o.body, 0);
+    for (id, p) in &d.parts {
+        if let Some(q) = o.parts.get_mut(id) {
+            copy_revs(&p.blocks, &mut q.blocks, 0);
+        }
+    }
+}
+
+/// The markup the OpenDocument reader kept in `s` goes along in `d`, what `s` was read into, so
+/// what isn't edited is written back as it was.
+pub(crate) fn keep_markup(s: &cw::Document, d: &mut Document) -> Result<(), String> {
+    if s.kept.of("odt").is_some() {
+        let mut back = to_shared(d)?;
+        revs(d, &mut back);
+        craft_odf::text::refile_kept(s, &mut back);
+        d.kept = doc4me_doc::kept::Kept::new(back.kept);
+    }
+    Ok(())
+}
+
 /// The shared model as Doc4Me's document.
 pub fn from_shared(s: cw::Document) -> Result<Document, String> {
     let mut d = Document::new();

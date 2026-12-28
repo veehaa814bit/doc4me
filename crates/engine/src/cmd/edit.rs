@@ -957,6 +957,41 @@ fn search_matches(s: &Session, story: StoryRef, mode: SearchMode<'_>) -> Result<
     Ok(out)
 }
 
+const SEARCH_STR_PARAMS: &[&str] = &["text", "with"];
+const SEARCH_BOOL_PARAMS: &[&str] =
+    &["matchCase", "wholeWord", "regex", "wildcards", "fuzzy", "special", "matchPrefix", "matchSuffix", "ignorePunct", "ignoreSpace"];
+
+/// Validate search options before mutating retained search state or the document. `null`
+/// parameters or values count as absent, matching `p::props` and `read_opts`.
+fn validate_search_params(s: &Session, v: &Value, requires_query: bool) -> Result<(), CmdError> {
+    let empty = serde_json::Map::new();
+    let params = if v.is_null() { &empty } else { v.as_object().ok_or_else(|| CmdError::Params("parameters must be an object".into()))? };
+    for (key, value) in params {
+        if value.is_null() {
+            continue;
+        }
+        if SEARCH_STR_PARAMS.contains(&key.as_str()) {
+            if !value.is_string() {
+                return Err(CmdError::Params(format!("`{key}` must be a string")));
+            }
+        } else if SEARCH_BOOL_PARAMS.contains(&key.as_str()) && !value.is_boolean() {
+            return Err(CmdError::Params(format!("`{key}` must be a boolean")));
+        }
+    }
+    // Both replacement commands need a query (given or retained). Keep the established error
+    // for a missing query even when the caller supplied a misspelled field instead.
+    if requires_query {
+        need_query(s, v)?;
+    }
+    if let Some(key) = params.keys().find(|key| {
+        let k = key.as_str();
+        !SEARCH_STR_PARAMS.contains(&k) && !SEARCH_BOOL_PARAMS.contains(&k)
+    }) {
+        return Err(CmdError::Params(format!("unknown parameter `{key}`")));
+    }
+    Ok(())
+}
+
 fn read_opts(s: &mut Session, v: &Value) {
     // A new search changes what Reading Highlight marks.
     s.find.highlights = None;
@@ -1015,6 +1050,7 @@ fn fuzzy_options(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 fn find(s: &mut Session, v: &Value) -> CmdResult {
+    validate_search_params(s, v, false)?;
     read_opts(s, v);
     if p::str(v, "text").is_none() {
         s.view.nav_pane = true;
@@ -1097,8 +1133,8 @@ fn need_query(s: &Session, v: &Value) -> Result<(), CmdError> {
 }
 
 fn replace(s: &mut Session, v: &Value) -> CmdResult {
+    validate_search_params(s, v, true)?;
     read_opts(s, v);
-    need_query(s, v)?;
     let story = s.sel.focus.story;
     let results = search_full(s, story, true)?;
     let kept = (s.find.results.clone(), s.find.found_in.clone());
@@ -1126,8 +1162,8 @@ fn replace(s: &mut Session, v: &Value) -> CmdResult {
 /// earlier positions stay valid (one undo step). A `\r` in the replacement (`^p`) splits the
 /// paragraph. Locked content or too many matches in any story stop it before anything changes.
 fn replace_all(s: &mut Session, v: &Value) -> CmdResult {
+    validate_search_params(s, v, true)?;
     read_opts(s, v);
-    need_query(s, v)?;
     let here = s.sel.focus.story;
     let mut stories = s.doc.shown_stories();
     // A story nothing shows (a comment being edited) is searched too when the caret is in it.
@@ -1146,9 +1182,7 @@ fn replace_all(s: &mut Session, v: &Value) -> CmdResult {
         let regions = editable.as_deref().map(|ranges| ranges.get(ranges.partition_point(|(start, _)| start.story < story)..).unwrap_or_default());
         let results = search_matches(s, story, SearchMode::ReplaceAll { editable: regions, limit: MAX_MATCHES })?;
         let edits: Vec<(Pos, Pos, String)> = results.into_iter().map(|Found { a, b, rep, .. }| (a, b, rep.unwrap_or_default())).collect();
-        for (a, b, _) in &edits {
-            super::controls::check_delete(s, a, b)?;
-        }
+        super::controls::check_deletions(s, story, edits.iter().map(|(a, b, _)| (a, b)))?;
         if !edits.is_empty() {
             found.push((story, edits));
         }

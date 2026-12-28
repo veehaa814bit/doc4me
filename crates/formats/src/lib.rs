@@ -107,4 +107,6 @@ pub fn export_with(ext: &str, doc: &Document, opts: &ExportOptions) -> Option<Re
 #[cfg(test)]
 mod odt_flat_tests;
 #[cfg(test)]
+mod odt_kept;
+#[cfg(test)]
 mod tests;

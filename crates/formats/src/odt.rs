@@ -17,8 +17,10 @@ const MIN_TEXT_ROOM: f32 = 36.0;
 /// A shared document opened as a Doc4Me one, its pages keeping the text room the header and
 /// footer bands leave ([`keep_text_room`]).
 fn from_shared(shared: craft_wordmodel::Document) -> Result<Document, String> {
+    let read = shared.clone();
     let mut doc = crate::shared::from_shared(shared)?;
     keep_text_room(&mut doc);
+    crate::shared::keep_markup(&read, &mut doc)?;
     Ok(doc)
 }
 
@@ -83,10 +85,22 @@ pub fn import_flat_on(bytes: &[u8], page: &SectionProps) -> Result<Document, Str
 /// means UTC), so a tracked change is dated by its UTC time where it is known: its `date` is the
 /// local wall-clock time Word writes in `w:date`.
 fn odf_model(doc: &Document) -> Result<craft_wordmodel::Document, String> {
-    let mut shared = crate::shared::to_shared(&with_ptab_stops(doc))?;
+    let mut shared = crate::shared::to_shared_kept(&with_ptab_stops(doc))?;
     for r in &mut shared.revisions {
         if let Some(utc) = &r.date_utc {
             r.date = utc.clone();
+        }
+    }
+    if doc.settings.remove_personal_info {
+        // As in a .docx: no names in the properties, and every remark by "Author". What was kept
+        // of the file could name people too.
+        shared.kept = Default::default();
+        (shared.core.creator, shared.core.last_modified_by) = Default::default();
+        for r in &mut shared.revisions {
+            r.author = "Author".into();
+        }
+        for c in shared.comments.values_mut() {
+            (c.author, c.initials) = ("Author".into(), "A".into());
         }
     }
     Ok(shared)

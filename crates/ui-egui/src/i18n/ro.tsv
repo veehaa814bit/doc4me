@@ -3567,3 +3567,51 @@
 	Only you can change these settings: a click or key an automation client sends doesn't count.	Doar dumneavoastră puteți schimba aceste setări: un clic sau o tastă trimisă de un program de automatizare nu contează.
 	Agents can't open or save files: {error}	Agenții nu pot deschide sau salva fișiere: {error}
 	Agents can't connect: {error}	Agenții nu se pot conecta: {error}
+	Show only records that will be merged	Arată doar înregistrările care vor fi îmbinate
+	Editing footnote	Editing footnote
+	Editing endnote	Editing endnote
+	Complex-script font	Complex-script font
+	East Asian font	East Asian font
+	East Asian font for shared characters	East Asian font for shared characters
+	Symbol font	Symbol font
+	Complex-script size	Complex-script size
+	Complex-script bold	Complex-script bold
+	Complex-script italic	Complex-script italic
+	Emphasis mark	Emphasis mark
+	Character border	Character border
+	Hidden in web view	Hidden in web view
+	Snap to grid	Snap to grid
+	Kerning for fonts	Kerning for fonts
+	{n} pt and above	{n} pt and above
+	Ligatures	Ligatures
+	Text effects	Text effects
+	Complex-script language	Complex-script language
+	East Asian language	East Asian language
+	Don't check spelling or grammar	Don't check spelling or grammar
+	Right-to-left text	Right-to-left text
+	Complex script	Complex script
+	East Asian typography	East Asian typography
+	Text alignment	Text alignment
+	Text direction	Text direction
+	Left indent (characters)	Left indent (characters)
+	Right indent (characters)	Right indent (characters)
+	First line (characters)	First line (characters)
+	{n} characters	{n} characters
+	Space before (lines)	Space before (lines)
+	Space after (lines)	Space after (lines)
+	Automatic space before	Automatic space before
+	Automatic space after	Automatic space after
+	Adjust right indent for document grid	Adjust right indent for document grid
+	List item level	List item level
+	In margin	In margin
+	Distance from text	Distance from text
+	Kinsoku line breaking	Kinsoku line breaking
+	Break Latin words at line end	Break Latin words at line end
+	Hanging punctuation	Hanging punctuation
+	Compress punctuation at line start	Compress punctuation at line start
+	Space between East Asian and Latin text	Space between East Asian and Latin text
+	Space between East Asian text and numbers	Space between East Asian text and numbers
+	Dot above	Dot above
+	Comma above	Comma above
+	Circle above	Circle above
+	Dot below	Dot below

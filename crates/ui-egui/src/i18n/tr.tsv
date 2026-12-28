@@ -3598,3 +3598,51 @@ spacing	Normal	Normal
 	Only you can change these settings: a click or key an automation client sends doesn't count.	Bu ayarları yalnızca siz değiştirebilirsiniz: otomasyon istemcisinin gönderdiği tıklama veya tuş sayılmaz.
 	Agents can't open or save files: {error}	Aracılar dosya açamıyor veya kaydedemiyor: {error}
 	Agents can't connect: {error}	Aracılar bağlanamıyor: {error}
+	Show only records that will be merged	Yalnızca birleştirilecek kayıtları göster
+	Editing footnote	Dipnot düzenleniyor
+	Editing endnote	Sonnot düzenleniyor
+	Complex-script font	Karmaşık yazı tipi
+	East Asian font	Doğu Asya yazı tipi
+	East Asian font for shared characters	Ortak karakterler için Doğu Asya yazı tipi
+	Symbol font	Simge yazı tipi
+	Complex-script size	Karmaşık yazı boyutu
+	Complex-script bold	Karmaşık yazı kalın
+	Complex-script italic	Karmaşık yazı italik
+	Emphasis mark	Vurgu işareti
+	Character border	Karakter kenarlığı
+	Hidden in web view	Web görünümünde gizli
+	Snap to grid	Kılavuza yasla
+	Kerning for fonts	Yazı tipleri için aralık
+	{n} pt and above	{n} nk ve üzeri
+	Ligatures	Bitişik harfler
+	Text effects	Metin efektleri
+	Complex-script language	Karmaşık yazı dili
+	East Asian language	Doğu Asya dili
+	Don't check spelling or grammar	Yazım veya dil bilgisini denetleme
+	Right-to-left text	Sağdan sola metin
+	Complex script	Karmaşık yazı
+	East Asian typography	Doğu Asya tipografisi
+	Text alignment	Metin hizalaması
+	Text direction	Metin yönü
+	Left indent (characters)	Sol girinti (karakter)
+	Right indent (characters)	Sağ girinti (karakter)
+	First line (characters)	İlk satır (karakter)
+	{n} characters	{n} karakter
+	Space before (lines)	Önceki aralık (satır)
+	Space after (lines)	Sonraki aralık (satır)
+	Automatic space before	Otomatik önceki aralık
+	Automatic space after	Otomatik sonraki aralık
+	Adjust right indent for document grid	Sağ girintiyi belge kılavuzuna göre ayarla
+	List item level	Liste öğesi düzeyi
+	In margin	Kenar boşluğunda
+	Distance from text	Metinden uzaklık
+	Kinsoku line breaking	Kinsoku satır sonu
+	Break Latin words at line end	Latin sözcükleri satır sonunda böl
+	Hanging punctuation	Asılı noktalama
+	Compress punctuation at line start	Satır başındaki noktalamayı sıkıştır
+	Space between East Asian and Latin text	Doğu Asya ve Latin metin arasında boşluk
+	Space between East Asian text and numbers	Doğu Asya metni ve sayılar arasında boşluk
+	Dot above	Üstte nokta
+	Comma above	Üstte virgül
+	Circle above	Üstte daire
+	Dot below	Altta nokta

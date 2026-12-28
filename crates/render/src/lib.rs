@@ -308,6 +308,11 @@ pub fn can_render_picture(doc: &Document, key: &str) -> bool {
     vector_for(doc, key).is_some() || pixmap_for(doc, key, Default::default()).is_some()
 }
 
+/// Can the page's background picture `key` be drawn (a raster picture that decodes)?
+pub fn can_render_background(doc: &Document, key: &str) -> bool {
+    doc.media.get(key).is_some_and(|b| image_size(b).is_some()) && pixmap_for(doc, key, Default::default()).is_some()
+}
+
 fn vector_for(doc: &Document, key: &str) -> Option<Arc<Vector>> {
     let bytes = doc.media.get(key)?;
     if !doc4me_metafile::is_metafile(bytes) {

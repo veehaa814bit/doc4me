@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+- `.odt` files keep everything you did not edit: unknown markup, styles and sections are written back as they were.
+- Charts in `.odt` files show and can be edited, and charts are saved to `.odt` as charts instead of pictures.
+- The three-column header and footer is a borderless table, so each part can be typed in on its own.
+- A value picked in a content control takes the control's formatting instead of the grey placeholder look.
+- The Mail Merge Recipients box no longer drops filtered-out recipients on OK; it also gains a Find box and "Show only records that will be merged".
+- Page Setup menus mark the current margins, orientation, size and columns.
+- The Style Inspector names every property in words, and the status bar follows the page in view and says when a footnote or endnote is being edited.
+- Focus mode has an Exit button.
+- Find and Replace commands refuse misspelled or wrongly typed options instead of ignoring them.
+- "Remove my name when saving" now also applies to `.odt` files.
+- Strict PDF and page-image export also checks the page background picture and explains problems in plain words.
+- Fallback fonts are loaded only when they have the needed character, which saves memory with large CJK fonts installed.
 - Chinese and Japanese text gets Word's small space beside Latin letters and digits, so lines break closer to where Word breaks them.
 - Long equations wrap inside brackets, equation rows without an alignment mark are centered, and symbols the math font lacks no longer show as boxes.
 - You can type Thai, Arabic and full-width digits in size and measurement boxes.

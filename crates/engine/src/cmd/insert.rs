@@ -1131,18 +1131,42 @@ fn remove_first_hf(s: &mut Session, header: bool) -> Result<bool, CmdError> {
     Ok(true)
 }
 
+/// Three independently editable cells spanning the section's text width.
+fn three_column_hf(s: &Session, style: &str) -> doc4me_doc::Blocks {
+    let block = s.sel.focus.path.0.first().copied().unwrap_or(0) as usize;
+    // The section `section_mut` would pick, read without making anything unique.
+    let sections = s.doc.sections();
+    let own = sections.iter().position(|(end, _)| block <= *end).filter(|i| i + 1 < sections.len()).and_then(|i| sections.get(i));
+    let width = own.map_or_else(|| s.doc.last_section.text_width(), |(_, sec)| sec.text_width());
+    let mut table = doc4me_doc::Table::new(1, 3, width);
+    table.props.style = Some("TableNormal".into());
+    table.props.width = Some(width);
+    table.props.fixed = true;
+    // Explicit nil borders also override borders inherited from the document's table style.
+    table.props.borders = Some(doc4me_doc::props::Borders::all(doc4me_doc::props::Border::default()));
+    for row in &mut table.rows {
+        for (cell, align) in row.cells.iter_mut().zip([Align::Left, Align::Center, Align::Right]) {
+            let mut para = Paragraph::new().styled(style);
+            para.props.align = Some(align);
+            cell.blocks = vec![para_block(para)];
+        }
+    }
+    // Keep a trailing paragraph so the story can also be edited after the table.
+    vec![std::sync::Arc::new(Block::Table(table)), para_block(Paragraph::new().styled(style))]
+}
+
 fn header_footer(s: &mut Session, v: &Value, header: bool) -> CmdResult {
     let id = hf_part(s, header);
     let style = if header { "Header" } else { "Footer" };
     if let Some(text) = p::str(v, "text") {
         let blocks = text.split('\n').map(|l| para_block(Paragraph::with_text(l, CharProps::default()).styled(style))).collect();
         s.doc.set_story(StoryRef::Part(id), blocks)?;
+    } else if p::str(v, "preset") == Some("blankThree") {
+        let blocks = three_column_hf(s, style);
+        s.doc.set_story(StoryRef::Part(id), blocks)?;
     } else if let Some(preset) = p::str(v, "preset") {
         let mut para = Paragraph::new().styled(style);
         match preset {
-            "blankThree" => {
-                para.insert_text(0, "[Type here]\t[Type here]\t[Type here]", &CharProps::default())?;
-            }
             "title" => {
                 para.insert_text(0, if s.doc.core.title.is_empty() { "[Document title]" } else { &s.doc.core.title }, &CharProps::default())?;
                 para.props.align = Some(Align::Center);
@@ -1672,16 +1696,21 @@ fn drop_cap(s: &mut Session, v: &Value) -> CmdResult {
             s.doc.format_range(&a, &b, &|c| (c.font, c.font_cs) = (Some(font.to_string()), Some(font.to_string())))?;
         }
     }
+    let styles = s.doc.styles.clone();
     super::para::fmt(s, &|p| {
         if none {
             // Explicit, so a style's drop cap stays off too.
             (p.drop_cap, p.drop_cap_margin, p.drop_cap_distance) = (Some(0), None, None);
             return;
         }
-        let own = keep && p.drop_cap.is_some_and(|l| l > 0);
-        p.drop_cap = lines.or(if own { p.drop_cap } else { None }).or(Some(3));
-        p.drop_cap_margin = margin;
-        p.drop_cap_distance = distance.or(if own { p.drop_cap_distance } else { None });
+        // The drop cap the paragraph shows: its own or its style's.
+        let cap = keep.then(|| styles.resolve_para(p)).filter(|r| r.drop_cap > 0);
+        p.drop_cap = lines.or(cap.as_ref().map(|c| c.drop_cap)).or(Some(3));
+        p.drop_cap_distance = distance.or(cap.and_then(|c| c.drop_cap_distance));
+        // Dropped is said outright where the style hangs the letter in the margin.
+        p.drop_cap_margin = None;
+        let hung = styles.resolve_para(p).drop_cap_margin;
+        p.drop_cap_margin = margin.or(hung.then_some(false));
     })
 }
 

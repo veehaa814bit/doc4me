@@ -687,6 +687,58 @@ pub(crate) fn language_menu(ui: &mut Ui, app: &mut WordApp) {
     mi(ui, app, "Hangul Hanja Conversion…", "review.hangulHanja", json!({}));
 }
 
+// Layout › Margins, Orientation, Size, Columns and Line Numbers: the caret section's setting is
+// marked, as Text Direction's is.
+pub(crate) fn margins_items(ui: &mut Ui, app: &mut WordApp) {
+    let current = doc4me_engine::cmd::page::margins_preset_at(&app.session);
+    for (template, k, pt) in [
+        ("Normal  {size} all", "normal", Some(72.0)),
+        ("Narrow  {size} all", "narrow", Some(36.0)),
+        ("Moderate", "moderate", None),
+        ("Wide", "wide", None),
+        ("Mirrored", "mirrored", None),
+        ("Office 2003 Default", "office2003", None),
+    ] {
+        let label =
+            if let Some(pt) = pt { crate::i18n::fmt(tl!(template), &[("size", &crate::options::length(pt))]) } else { tl!(template).to_string() };
+        // Mirrored margins come from the document as well as from the preset.
+        let on = current == Some(k) || (k == "mirrored" && app.session.doc.settings.mirror_margins);
+        mi_check(ui, app, &label, on, "layout.margins", json!({"preset": k}));
+    }
+    ui.separator();
+    mi(ui, app, "Custom Margins…", "ui.dialog", json!({"name": "pageSetup"}));
+}
+
+pub(crate) fn orientation_items(ui: &mut Ui, app: &mut WordApp) {
+    let landscape = doc4me_engine::cmd::page::sect(&app.session).landscape;
+    mi_check(ui, app, "Portrait", !landscape, "layout.orientation", json!({"value": "portrait"}));
+    mi_check(ui, app, "Landscape", landscape, "layout.orientation", json!({"value": "landscape"}));
+}
+
+pub(crate) fn size_items(ui: &mut Ui, app: &mut WordApp) {
+    let page = doc4me_engine::cmd::page::sect(&app.session);
+    let current = doc4me_geom::paper_name(page.page_w, page.page_h);
+    for (n, w, h) in doc4me_geom::PAPER_SIZES {
+        let label = format!("{n}   {} × {}", crate::options::length(*w), crate::options::length(*h));
+        mi_check(ui, app, &label, current == Some(*n), "layout.size", json!({"name": n}));
+    }
+}
+
+pub(crate) fn columns_items(ui: &mut Ui, app: &mut WordApp) {
+    let current = doc4me_engine::cmd::page::columns_preset_at(&app.session);
+    for (label, k, params) in [
+        ("One", "one", json!({"count": 1})),
+        ("Two", "two", json!({"count": 2})),
+        ("Three", "three", json!({"count": 3})),
+        ("Left", "left", json!({"preset": "left"})),
+        ("Right", "right", json!({"preset": "right"})),
+    ] {
+        mi_check(ui, app, label, current == Some(k), "layout.columns", params);
+    }
+    ui.separator();
+    mi(ui, app, "More Columns…", "ui.dialog", json!({"name": "columns"}));
+}
+
 /// A menu item with a check mark when `checked` (the current choice of several).
 fn mi_check(ui: &mut Ui, app: &mut WordApp, label: &str, checked: bool, id: &str, params: Value) {
     // An invisible mark keeps the unchecked labels aligned with the checked one.
@@ -1641,42 +1693,10 @@ fn layout(app: &mut WordApp, ui: &mut Ui) {
                 mi_check(ui, app, label, dir == d, "layout.textDirection", json!({"value": d.ooxml()}));
             }
         });
-        menu_button(ui, app, "margins", Some("Margins"), "Margins", true, "layout.margins", |ui, app| {
-            for (template, k, pt) in [
-                ("Normal  {size} all", "normal", Some(72.0)),
-                ("Narrow  {size} all", "narrow", Some(36.0)),
-                ("Moderate", "moderate", None),
-                ("Wide", "wide", None),
-                ("Mirrored", "mirrored", None),
-                ("Office 2003 Default", "office2003", None),
-            ] {
-                let label = if let Some(pt) = pt {
-                    crate::i18n::fmt(tl!(template), &[("size", &crate::options::length(pt))])
-                } else {
-                    tl!(template).to_string()
-                };
-                mi(ui, app, &label, "layout.margins", json!({"preset": k}));
-            }
-            mi(ui, app, "Custom Margins…", "ui.dialog", json!({"name": "pageSetup"}));
-        });
-        menu_button(ui, app, "orientation", Some("Orientation"), "Orientation", true, "layout.orientation", |ui, app| {
-            mi(ui, app, "Portrait", "layout.orientation", json!({"value": "portrait"}));
-            mi(ui, app, "Landscape", "layout.orientation", json!({"value": "landscape"}));
-        });
-        menu_button(ui, app, "size", Some("Size"), "Size", true, "layout.size", |ui, app| {
-            for (n, w, h) in doc4me_geom::PAPER_SIZES {
-                mi(ui, app, &format!("{n}   {} × {}", crate::options::length(*w), crate::options::length(*h)), "layout.size", json!({"name": n}));
-            }
-        });
-        menu_button(ui, app, "columns", Some("Columns"), "Columns", true, "layout.columns", |ui, app| {
-            mi(ui, app, "One", "layout.columns", json!({"count": 1}));
-            mi(ui, app, "Two", "layout.columns", json!({"count": 2}));
-            mi(ui, app, "Three", "layout.columns", json!({"count": 3}));
-            mi(ui, app, "Left", "layout.columns", json!({"preset": "left"}));
-            mi(ui, app, "Right", "layout.columns", json!({"preset": "right"}));
-            ui.separator();
-            mi(ui, app, "More Columns…", "ui.dialog", json!({"name": "columns"}));
-        });
+        menu_button(ui, app, "margins", Some("Margins"), "Margins", true, "layout.margins", margins_items);
+        menu_button(ui, app, "orientation", Some("Orientation"), "Orientation", true, "layout.orientation", orientation_items);
+        menu_button(ui, app, "size", Some("Size"), "Size", true, "layout.size", size_items);
+        menu_button(ui, app, "columns", Some("Columns"), "Columns", true, "layout.columns", columns_items);
         stack(ui, |ui| {
             menu_button(ui, app, "breaks", Some("Breaks"), "Breaks", false, "layout.break", |ui, app| {
                 ui.label(egui::RichText::new(tl!("Page Breaks")).strong());
@@ -1690,18 +1710,19 @@ fn layout(app: &mut WordApp, ui: &mut Ui) {
                 mi(ui, app, "Odd Page", "layout.break", json!({"kind": "oddPage"}));
             });
             menu_button(ui, app, "lineNumbers", Some("Line Numbers"), "Line Numbers", false, "layout.lineNumbers", |ui, app| {
+                let current = doc4me_engine::cmd::page::line_numbers_at(&app.session);
                 for (l, v) in
                     [("None", "none"), ("Continuous", "continuous"), ("Restart Each Page", "restartPage"), ("Restart Each Section", "restartSection")]
                 {
-                    mi(ui, app, l, "layout.lineNumbers", json!({"value": v}));
+                    mi_check(ui, app, l, current == v, "layout.lineNumbers", json!({"value": v}));
                 }
                 ui.separator();
                 mi(ui, app, "Line Numbering Options…", "ui.dialog", json!({"name": "lineNumbers"}));
             });
             let hy = app.session.doc.settings.auto_hyphenation;
             menu_button(ui, app, "hyphenation", Some("Hyphenation"), "Hyphenation", false, "layout.hyphenation", |ui, app| {
-                mi(ui, app, if hy { "✓ Automatic" } else { "Automatic" }, "layout.hyphenation", json!({"value": true}));
-                mi(ui, app, if hy { "None" } else { "✓ None" }, "layout.hyphenation", json!({"value": false}));
+                mi_check(ui, app, "Automatic", hy, "layout.hyphenation", json!({"value": true}));
+                mi_check(ui, app, "None", !hy, "layout.hyphenation", json!({"value": false}));
                 mi(ui, app, "Manual…", "ui.dialog", json!({"name": "manualHyphenation"}));
                 ui.separator();
                 mi(ui, app, "Hyphenation Options…", "ui.dialog", json!({"name": "hyphenation"}));
@@ -2108,8 +2129,9 @@ fn review(app: &mut WordApp, ui: &mut Ui) {
                 false,
                 "review.markup",
                 |ui, app| {
-                    mi(ui, app, "All Markup", "review.markup", json!({"value": "all"}));
-                    mi(ui, app, "No Markup", "review.markup", json!({"value": "noMarkup"}));
+                    let all = app.session.view.show_markup;
+                    mi_check(ui, app, "All Markup", all, "review.markup", json!({"value": "all"}));
+                    mi_check(ui, app, "No Markup", !all, "review.markup", json!({"value": "noMarkup"}));
                 },
             );
             small(
@@ -3310,6 +3332,29 @@ mod tests {
         assert!((gallery.width() - crate::previews::STYLE_SET_GALLERY_W).abs() < 0.01);
         assert!(used.right() <= gallery.right() + 0.01, "{used:?} {gallery:?}");
         assert!(next_x >= gallery.right() + 8.0 - 0.01, "{next_x} {gallery:?}");
+    }
+
+    /// The Page Setup menus mark the choice the caret's section has.
+    #[test]
+    fn page_setup_menus_mark_the_current_choice() {
+        use egui_kittest::kittest::{NodeT, Queryable};
+        let mut app = WordApp::new(Session::new(doc4me_doc::Document::from_text("Text")), crate::Services::default());
+        app.run("layout.orientation", json!({"value": "landscape"})).unwrap();
+        app.run("layout.margins", json!({"preset": "wide"})).unwrap();
+        app.run("layout.columns", json!({"count": 2})).unwrap();
+        let mut h = egui_kittest::Harness::builder().with_size(vec2(400.0, 900.0)).build_ui_state(
+            |ui, app: &mut WordApp| {
+                margins_items(ui, app);
+                columns_items(ui, app);
+                orientation_items(ui, app);
+            },
+            app,
+        );
+        h.run_steps(2);
+        for (label, on) in [("Wide", true), ("Moderate", false), ("Two", true), ("Three", false), ("Landscape", true), ("Portrait", false)] {
+            let toggled = h.get_by_label_contains(label).accesskit_node().toggled();
+            assert_eq!(toggled == Some(egui::accesskit::Toggled::True), on, "{label}: {toggled:?}");
+        }
     }
 
     /// #658: menu buttons grey out (and don't open) while the command their menu is about is

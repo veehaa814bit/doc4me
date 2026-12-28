@@ -408,7 +408,11 @@ pub fn status_bar(app: &mut WordApp, ui: &mut Ui) {
             ui.horizontal_centered(|ui| {
                 ui.spacing_mut().item_spacing = vec2(14.0, 0.0);
                 let l = app.session.layout();
-                let page = l.caret_on(&app.session.sel.focus, app.session.page_hint).map(|c| c.page + 1).unwrap_or(1);
+                // The page in view, as in Word: the caret's while it is on screen.
+                let page = match app.canvas.viewed_page {
+                    Some(p) => p.min(l.pages.len().saturating_sub(1)) + 1,
+                    None => l.caret_on(&app.session.sel.focus, app.session.page_hint).map(|c| c.page + 1).unwrap_or(1),
+                };
                 // Go To with the platform's shortcut (Ctrl+Alt+G; ⌘⌥G on macOS).
                 let go_to = format!("{} ({})", tl!("Go To"), crate::widgets::shortcut_text(app, "edit.goto"));
                 let st = |ui: &mut Ui, s: &str| {
@@ -438,7 +442,19 @@ pub fn status_bar(app: &mut WordApp, ui: &mut Ui) {
                     let _ = app.run("ui.dialog", json!({"name": "wordCount"}));
                 }
                 if app.session.sel.focus.story != StoryRef::Body && !crate::canvas::in_text_box(app) {
-                    st(ui, tl!("Editing header/footer"));
+                    use doc4me_doc::PartKind;
+                    let kind = match app.session.sel.focus.story {
+                        StoryRef::Part(id) => app.session.doc.parts.get(&id).map(|p| p.kind),
+                        _ => None,
+                    };
+                    st(
+                        ui,
+                        match kind {
+                            Some(PartKind::Footnote) => tl!("Editing footnote"),
+                            Some(PartKind::Endnote) => tl!("Editing endnote"),
+                            _ => tl!("Editing header/footer"),
+                        },
+                    );
                 }
                 // The language at the caret; a click sets the proofing language (Review › Language).
                 let lang = crate::ribbon::caret_language(app);

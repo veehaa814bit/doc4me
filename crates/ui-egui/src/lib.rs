@@ -5415,12 +5415,44 @@ mod tests {
         a.run("mailings.editRecipients", json!({})).unwrap();
         let Some(dialogs::Dialog::RecipientList { fields, rows, .. }) = &a.dialog else { panic!() };
         assert_eq!((fields.clone(), rows.clone()), (vec!["Name".to_string(), "City".into()], vec![vec!["Ada".to_string(), "London".into()]]));
+        // With a filter set the dialog lists every record, and OK keeps them all and the filter.
+        a.dialog = None;
+        a.run("mailings.recipients", json!({"csv": "Name,City\nAda,London\nAlan,Wilmslow\nGrace,London"})).unwrap();
+        a.run("mailings.query", json!({"filter": [{"field": "City", "op": "eq", "value": "London"}]})).unwrap();
+        a.run("mailings.editRecipients", json!({})).unwrap();
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(900.0, 700.0)).build_ui_state(
+            |ui, a: &mut WordApp| {
+                let ctx = ui.ctx().clone();
+                a.logic(&ctx);
+                a.ui(ui);
+            },
+            a,
+        );
+        h.run_steps(3);
+        {
+            use egui_kittest::kittest::Queryable;
+            let removes = |h: &egui_kittest::Harness<'_, WordApp>| h.query_all_by_label("×").count();
+            let all = removes(&h);
+            h.get_by_label("Show only records that will be merged").click();
+            h.run_steps(3);
+            assert_eq!(all - removes(&h), 1, "Alan is not merged");
+            h.get_by_label("Show only records that will be merged").click();
+            h.run_steps(2);
+            h.get_by_label("OK").click();
+            h.run_steps(3);
+        }
+        let a = &mut *h.state_mut();
+        assert!(a.dialog.is_none());
+        assert_eq!(a.session.merge.all_rows.as_ref().map(Vec::len), Some(3), "nobody is lost");
+        assert_eq!(a.session.merge.rows.len(), 2, "and the filter stays");
+        a.run("mailings.query", json!({"clear": true})).unwrap();
         // Manage Fields without a change: the fields are edited in the same dialog.
         a.dialog = None;
         assert_eq!(a.run("mailings.manageFields", json!({})).unwrap(), json!({"pending": "recipientList"}));
-        assert_eq!(dialog_name(&a), Some("recipientList"));
+        assert_eq!(dialog_name(a), Some("recipientList"));
         a.run("mailings.manageFields", json!({"add": "Phone"})).unwrap();
         assert_eq!(a.session.merge.headers, vec!["Name", "City", "Phone"]);
+        assert_eq!(a.session.merge.rows.len(), 3);
         // Type a New List… always starts fresh.
         a.run("ui.dialog", json!({"name": "newRecipientList"})).unwrap();
         let Some(dialogs::Dialog::RecipientList { fields, .. }) = &a.dialog else { panic!() };

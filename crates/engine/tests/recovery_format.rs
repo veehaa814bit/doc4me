@@ -68,3 +68,53 @@ fn existing_native_json_without_byte_stores_still_opens() {
     let doc = doc4me_engine::io::open_bytes("old.json", &serde_json::to_vec(&value).unwrap()).unwrap();
     assert_eq!(doc.plain_text(doc4me_doc::StoryRef::Body), "Old native document");
 }
+
+/// Picture and part bytes are one base64 string each in native JSON (`.json` files and recovery
+/// copies). An array of numbers took about 3.6 times their size, and over ten times in a
+/// pretty-printed `.json` file.
+#[test]
+fn native_json_stores_bytes_as_base64() {
+    let mut doc = Document::from_text("Synthetic");
+    let compact = |d: &Document| serde_json::to_vec(d).unwrap().len();
+    let pretty = |d: &Document| doc4me_engine::io::save_bytes("doc.json", d).unwrap();
+    let (without, without_pretty) = (compact(&doc), pretty(&doc).len());
+    let bytes: Vec<u8> = (0..300_000u32).map(|i| (i.wrapping_mul(2_654_435_761) >> 13) as u8).collect();
+    doc.media.insert("big.png".into(), Arc::new(bytes.clone()));
+    doc.passthrough.insert("customXml/item1.xml".into(), Arc::new(b"<synthetic/>".to_vec()));
+    let saved = pretty(&doc);
+    // Base64 is 4/3 of the bytes; allow a little for names and punctuation.
+    for (with, before) in [(compact(&doc), without), (saved.len(), without_pretty)] {
+        assert!(with - before < bytes.len() * 14 / 10, "{} bytes for {}", with - before, bytes.len());
+    }
+    let value: serde_json::Value = serde_json::from_slice(&saved).unwrap();
+    assert_eq!(value["passthrough"]["customXml/item1.xml"], "PHN5bnRoZXRpYy8+");
+    let reopened = doc4me_engine::io::open_bytes("doc.json", &saved).unwrap();
+    assert_eq!((reopened.media, reopened.passthrough), (doc.media, doc.passthrough));
+}
+
+/// `.json` files and recovery copies written before kept bytes as arrays of numbers: they still
+/// open, with the same bytes.
+#[test]
+fn native_json_with_byte_arrays_still_opens() {
+    let doc = complete_document();
+    let mut value = serde_json::to_value(&doc).unwrap();
+    for (store, parts) in [("media", &doc.media), ("passthrough", &doc.passthrough)] {
+        for (name, bytes) in parts {
+            value[store][name] = serde_json::json!(bytes.as_slice());
+        }
+    }
+    assert!(value["media"]["synthetic.png"].is_array());
+    let reopened = doc4me_engine::io::open_bytes("old.json", &serde_json::to_vec_pretty(&value).unwrap()).unwrap();
+    assert_eq!(reopened, doc);
+}
+
+/// Bytes that are neither base64 nor an array of bytes make the file fail to open, never panic.
+#[test]
+fn native_json_with_bad_bytes_is_an_error() {
+    let saved = doc4me_engine::io::save_bytes("doc.json", &complete_document()).unwrap();
+    for bad in [serde_json::json!("not base64!"), serde_json::json!([1, 2, 300]), serde_json::json!({"a": 1}), serde_json::json!(7)] {
+        let mut value: serde_json::Value = serde_json::from_slice(&saved).unwrap();
+        value["media"]["synthetic.png"] = bad.clone();
+        assert!(doc4me_engine::io::open_bytes("doc.json", &serde_json::to_vec(&value).unwrap()).is_err(), "{bad}");
+    }
+}

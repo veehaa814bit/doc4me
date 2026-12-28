@@ -54,6 +54,7 @@ mod objects;
 mod package;
 mod parts;
 mod path;
+mod refile;
 mod shapes;
 mod strokes;
 mod styles;
@@ -67,6 +68,7 @@ use import::Pages;
 #[cfg(test)]
 use import::{Pictures, apply_page_layout, read_entry, read_meta};
 pub use import::{import, import_on, parse};
+pub use refile::refile_kept;
 #[cfg(test)]
 use limits::{MAX_EXTRA_SPACES, MAX_XML_DEPTH};
 pub use package::{TEMPLATE_MIME, TEXT_MIME, export, export_template};
