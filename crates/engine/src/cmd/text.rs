@@ -231,7 +231,7 @@ fn insert(s: &mut Session, v: &Value) -> CmdResult {
 /// Most lines `text.insert` with `paragraphs` types in one call, for every caller (control
 /// channel, CLI, MCP): each line is an Enter, with its AutoFormat and AutoCorrect, so the work
 /// grows with the line count. More is refused before anything is typed.
-const MAX_TYPED_PARAGRAPHS: usize = 10_000;
+pub const MAX_TYPED_PARAGRAPHS: usize = 10_000;
 
 /// `text.insert` with `paragraphs`: each line typed as it is (`raw`), and between lines the
 /// paragraph break Enter makes ([`enter`]: its AutoFormat and AutoCorrect), all in one command, so

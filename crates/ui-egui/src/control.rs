@@ -93,6 +93,7 @@ pub fn inspect(app: &mut WordApp, ctx: &egui::Context) -> Value {
     let caret = crate::canvas::caret_screen(app).map(|(p, h)| json!({"x": p.x, "y": p.y, "h": h}));
     json!({
         "ui": app.prefs(),
+        "agents": app.agents_json(),
         "view": app.session.view,
         "document": app.session.document_id(),
         "documents": app.session.documents().iter().map(|d| json!({"id": d.id, "title": d.title, "path": d.path, "dirty": d.dirty, "active": d.active})).collect::<Vec<_>>(),
@@ -673,6 +674,9 @@ pub fn handle(app: &mut WordApp, ctx: &egui::Context, req: &ControlRequest) -> O
             let paths: Option<Vec<std::path::PathBuf>> =
                 p.get("paths").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(Into::into).collect());
             let Some(paths) = paths.filter(|v| !v.is_empty()) else { return err("missing `paths`") };
+            for f in &paths {
+                tri!(doc4me_engine::file_access::check_read(&f.to_string_lossy()));
+            }
             if let Some(missing) = paths.iter().find(|f| !f.is_file()) {
                 return err(format!("{}: no such file", missing.display()));
             }

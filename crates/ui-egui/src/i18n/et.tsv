@@ -3566,3 +3566,15 @@ spacing	Normal	Tavaline
 	Stamp Options	Stamp Options
 	Error! Bookmark not defined.	Viga! Järjehoidjat pole määratletud.
 	Error! Reference source not found.	Viga! Viite allikat ei leitud.
+	Let AI agents use this window	Luba tehisintellekti agentidel seda akent kasutada
+	AI apps on this computer can open, edit and save documents in this window through `doc4me-cli mcp`. They open and save files only in the folders below.	Selle arvuti tehisintellektirakendused saavad `doc4me-cli mcp` kaudu selles aknas dokumente avada, muuta ja salvestada. Faile avavad ja salvestavad nad ainult allolevates kaustades.
+	Agents can connect on 127.0.0.1:{port}.	Agendid saavad ühenduda aadressil 127.0.0.1:{port}.
+	Folder agents can open from	Kaust, millest agendid võivad avada
+	Folder agents can save to	Kaust, kuhu agendid võivad salvestada
+	When Doc4Me is closed	Kui Doc4Me on suletud
+	Open Doc4Me	Ava Doc4Me
+	Work without a window	Tööta ilma aknata
+	Ask to open Doc4Me	Palu Doc4Me avada
+	Only you can change these settings: a click or key an automation client sends doesn't count.	Neid sätteid saad muuta ainult sina: automaatikaprogrammi saadetud klõps või klahv ei lähe arvesse.
+	Agents can't open or save files: {error}	Agendid ei saa faile avada ega salvestada: {error}
+	Agents can't connect: {error}	Agendid ei saa ühenduda: {error}

@@ -645,7 +645,11 @@ pub fn specs() -> Vec<CommandSpec> {
             if rows.len() > MAX_SHEET_ROWS || cols > doc4me_doc::table::MAX_COLS {
                 return Err(CmdError::Params(format!("a table holds at most {MAX_SHEET_ROWS} rows and {} columns", doc4me_doc::table::MAX_COLS)));
             }
-            let style = p::str(v, "style").unwrap_or("GridTable1Light");
+            // A file without that style takes the one Insert › Table gives.
+            let style = p::str(v, "style").map(str::to_owned).or_else(|| {
+                let known = |x: &&doc4me_doc::Style| x.kind == doc4me_doc::StyleKind::Table && x.id == "GridTable1Light";
+                s.doc.styles.styles.iter().find(known).map(|x| x.id.clone())
+            });
             s.run("insert.table", &json!({"rows": rows.len().max(1), "cols": cols, "style": style}))?;
             let Some((tp, _, _)) = s.sel.focus.path.cell() else { return sel_result(s) };
             let t = s.doc.table_mut(s.sel.focus.story, &tp)?;
@@ -663,7 +667,7 @@ pub fn specs() -> Vec<CommandSpec> {
             }
             sel_result(s)
         })
-        .params(r#"{"csv"?: string, "values"?: [[cell, …], …] (rows of equal length, at most 1000 rows × 63 columns; wins over csv), "header"?: bool (first row repeats on each page), "style"?: table style name}"#),
+        .params(r#"{"csv"?: string, "values"?: [[cell, …], …] (rows of equal length, at most 1000 rows × 63 columns; wins over csv), "header"?: bool (first row repeats on each page), "style"?: table style name (GridTable1Light if present, otherwise the standard insert-table style)}"#),
         CommandSpec::new("layout.linkToPrevious", "Link to Previous", "Header & Footer › Navigation", super::hf::link_to_previous)
             .key(super::non_mac("Alt+Shift+R"))
             .params(

@@ -3557,3 +3557,15 @@ spacing	Normal	Normal
 	Stamp Options	Stamp Options
 	Error! Bookmark not defined.	Fehler! Textmarke nicht definiert.
 	Error! Reference source not found.	Fehler! Verweisquelle wurde nicht gefunden.
+	Let AI agents use this window	KI-Agenten dürfen dieses Fenster verwenden
+	AI apps on this computer can open, edit and save documents in this window through `doc4me-cli mcp`. They open and save files only in the folders below.	KI-Apps auf diesem Computer können über `doc4me-cli mcp` Dokumente in diesem Fenster öffnen, bearbeiten und speichern. Dateien öffnen und speichern sie nur in den Ordnern unten.
+	Agents can connect on 127.0.0.1:{port}.	Agenten können sich über 127.0.0.1:{port} verbinden.
+	Folder agents can open from	Ordner, aus dem Agenten öffnen dürfen
+	Folder agents can save to	Ordner, in dem Agenten speichern dürfen
+	When Doc4Me is closed	Wenn Doc4Me geschlossen ist
+	Open Doc4Me	Doc4Me öffnen
+	Work without a window	Ohne Fenster arbeiten
+	Ask to open Doc4Me	Um das Öffnen von Doc4Me bitten
+	Only you can change these settings: a click or key an automation client sends doesn't count.	Nur Sie können diese Einstellungen ändern: Klicks oder Tasten eines Automatisierungsprogramms zählen nicht.
+	Agents can't open or save files: {error}	Agenten können keine Dateien öffnen oder speichern: {error}
+	Agents can't connect: {error}	Agenten können sich nicht verbinden: {error}

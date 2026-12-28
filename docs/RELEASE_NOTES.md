@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- You can let AI agents work in your open window from File › Options › Agents. They only open and save files in the folders you choose, and you can turn them off at any time. It is off until you turn it on.
 - Files from Word 6.0 and Word 95 open, and tracked formatting changes in .doc files stay tracked, so you can still accept or reject them.
 - Cutting or deleting a whole table with Track Changes on marks its rows as deleted too, so accepting the change removes the table instead of leaving an empty one.
 - Scripts and AI agents that drive the app can press buttons by name, fill in and answer dialogs, work on a document in the background, and insert a filled table in one step. See docs/control-protocol.md and docs/mcp.md.

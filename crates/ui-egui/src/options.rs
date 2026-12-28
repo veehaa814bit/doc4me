@@ -157,7 +157,7 @@ pub fn page(app: &mut WordApp, ui: &mut Ui) {
                 "accessibility" => accessibility(app, ui),
                 "advanced" => advanced(app, ui),
                 "trustCenter" => trust_center(app, ui),
-                "agents" => agents(ui),
+                "agents" => agents(app, ui),
                 _ => general(app, ui),
             }
         });
@@ -170,7 +170,7 @@ fn section(ui: &mut Ui, title: &str) {
     ui.add_space(2.0);
 }
 
-fn note(ui: &mut Ui, text: &str) {
+pub(crate) fn note(ui: &mut Ui, text: &str) {
     ui.label(RichText::new(tl!(text)).small().weak());
 }
 
@@ -985,9 +985,9 @@ fn onedrive_trust_center(app: &mut WordApp, ui: &mut Ui) {
     }
 }
 
-fn agents(ui: &mut Ui) {
+fn agents(app: &mut WordApp, ui: &mut Ui) {
     section(ui, "Agents");
-    ui.label(tl!("Every command is available to scripts and AI agents: run `doc4me-cli mcp` for an MCP server, or start the app with `--control <port>` for the JSON control channel."));
+    crate::agents::page(app, ui);
 }
 
 /// Optional Thai pattern on the title bar and ribbon strip; None keeps today's default appearance.

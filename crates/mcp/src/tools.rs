@@ -4,8 +4,7 @@ use serde_json::{Value, json};
 
 use crate::backend::Backend;
 
-/// Most lines `type_text` with `paragraphs` types in one call (WordCraft #3692).
-pub const MAX_TYPED_PARAGRAPHS: usize = 10_000;
+use doc4me_engine::cmd::text::MAX_TYPED_PARAGRAPHS;
 
 /// An image tool result from a reply carrying base64 PNG in `png`.
 fn png_result(v: &Value, info: &Value) -> ToolResult {
@@ -134,7 +133,9 @@ pub fn tool_definitions() -> Value {
         tool(
             "type_text",
             "Type text",
-            "Type at the caret (replacing the selection). Use \\n... for line breaks inside text; use execute text.newParagraph for new paragraphs, or `paragraphs: true` to split lines into paragraphs.",
+            &format!(
+                "Type at the caret (replacing the selection). Use \\n... for line breaks inside text; use execute text.newParagraph for new paragraphs, or `paragraphs: true` to split lines into paragraphs (one undo step, at most {MAX_TYPED_PARAGRAPHS} lines)."
+            ),
             with_doc(obj(json!({"text": s("Text"), "paragraphs": {"type": "boolean"}}), &["text"])),
             false
         ),
@@ -236,6 +237,50 @@ fn addressed(mut params: Value, doc: Option<&Value>) -> Value {
     params
 }
 
+/// The active document's id, added to a reply that made one.
+fn with_active_id(b: &mut dyn Backend, r: Result<Value, String>) -> Result<Value, String> {
+    let mut v = r?;
+    if v.get("id").is_none()
+        && let Ok(list) = exec(b, "view.switchWindows", json!({}), None)
+        && let Some(docs) = list.get("documents").and_then(Value::as_array)
+        && let Some(id) = docs.iter().find(|d| d.get("active") == Some(&json!(true))).and_then(|d| d.get("id"))
+        && let Some(o) = v.as_object_mut()
+    {
+        o.insert("id".into(), id.clone());
+    }
+    Ok(v)
+}
+
+/// Whether the arguments `a` of tool `name` are what its schema declares: the required ones there,
+/// each declared one of its type. Null counts as left out; others are ignored.
+pub(crate) fn check_arguments(name: &str, a: &Value) -> Result<(), String> {
+    let tools = tool_definitions();
+    let Some(schema) = tools.as_array().and_then(|t| t.iter().find(|t| t["name"] == name)).map(|t| &t["inputSchema"]) else { return Ok(()) };
+    if !(a.is_object() || a.is_null()) {
+        return Err("the arguments must be an object".into());
+    }
+    let given = |k: &str| a.get(k).filter(|v| !v.is_null());
+    if let Some(k) = schema["required"].as_array().into_iter().flatten().filter_map(Value::as_str).find(|k| given(k).is_none()) {
+        return Err(format!("missing `{k}`"));
+    }
+    for (k, declared) in schema["properties"].as_object().into_iter().flatten() {
+        let (Some(v), Some(kind)) = (given(k), declared["type"].as_str()) else { continue };
+        let fits = match kind {
+            "string" => v.is_string(),
+            "number" => v.is_number(),
+            "integer" => v.is_u64() || v.is_i64(),
+            "boolean" => v.is_boolean(),
+            "array" => v.is_array(),
+            "object" => v.is_object(),
+            _ => true,
+        };
+        if !fits {
+            return Err(format!("`{k}` must be of type {kind}"));
+        }
+    }
+    Ok(())
+}
+
 fn wrap(r: Result<Value, String>) -> ToolResult {
     match r {
         Ok(v) => ToolResult::json(&v),
@@ -244,6 +289,9 @@ fn wrap(r: Result<Value, String>) -> ToolResult {
 }
 
 pub fn call_tool(b: &mut dyn Backend, name: &str, a: &Value) -> ToolResult {
+    if let Err(e) = check_arguments(name, a) {
+        return ToolResult::error(format!("{name}: {e}"));
+    }
     let st = |k: &str| a.get(k).and_then(Value::as_str);
     let doc = a.get("doc").filter(|v| !v.is_null());
     match name {
@@ -301,12 +349,11 @@ pub fn call_tool(b: &mut dyn Backend, name: &str, a: &Value) -> ToolResult {
             }
             ToolResult::json(&Value::Array(out))
         }
-        "new_document" => wrap(exec(
-            b,
-            "file.new",
-            json!({"template": st("template").unwrap_or("blank"), "force": a.get("force").and_then(Value::as_bool) == Some(true)}),
-            None,
-        )),
+        "new_document" => {
+            let force = a.get("force").and_then(Value::as_bool) == Some(true);
+            let r = exec(b, "file.new", json!({"template": st("template").unwrap_or("blank"), "force": force}), None);
+            wrap(with_active_id(b, r))
+        }
         "open_document" => wrap(exec(
             b,
             "file.open",
@@ -337,28 +384,9 @@ pub fn call_tool(b: &mut dyn Backend, name: &str, a: &Value) -> ToolResult {
         "type_text" => {
             let t = st("text").unwrap_or("");
             if a.get("paragraphs").and_then(Value::as_bool).unwrap_or(false) {
-                // Each line is a command and an undo snapshot of the whole document: a text of
-                // millions of lines would take as many (WordCraft #3692). Refused before typing.
-                let lines = t.split('\n').count();
-                if lines > MAX_TYPED_PARAGRAPHS {
-                    return wrap(Err(format!("type_text: `text` has {lines} lines; type at most {MAX_TYPED_PARAGRAPHS} paragraphs per call")));
-                }
-                let mut last = Ok(Value::Null);
-                for (i, line) in t.split('\n').enumerate() {
-                    if i > 0 {
-                        last = exec(b, "text.newParagraph", json!({}), doc);
-                        if last.is_err() {
-                            break;
-                        }
-                    }
-                    if !line.is_empty() {
-                        last = exec(b, "text.insert", json!({"text": line, "raw": true}), doc);
-                    }
-                    if last.is_err() {
-                        break;
-                    }
-                }
-                wrap(last)
+                // One edit and one undo step, all or nothing: the engine splits the lines, gives each
+                // break what Enter gives it, and refuses more than its cap before typing.
+                wrap(exec(b, "text.insert", json!({"text": t, "raw": true, "paragraphs": true}), doc))
             } else {
                 wrap(exec(b, "text.insert", json!({"text": t, "raw": true}), doc))
             }

@@ -22,6 +22,7 @@ macro_rules! tl {
 
 pub mod a11y;
 pub mod a11y_pane;
+pub mod agents;
 mod announce;
 pub mod async_saves;
 pub mod autoscroll;
@@ -376,6 +377,14 @@ pub struct UiState {
     /// Translate, Get Add-ins, Dictate's speech model and release checks. When off, every request
     /// through these services is blocked.
     pub online_services: bool,
+    /// File › Options › Agents: the person lets AI agents use this window ([`agents`]). None of
+    /// these has a command: only the person changes them.
+    pub agents_allowed: bool,
+    /// The folder agents open files from; empty: the default agent folder.
+    pub agents_read_folder: String,
+    /// The folder agents save files to; empty: the default agent folder.
+    pub agents_write_folder: String,
+    pub agents_when_closed: agents::WhenClosed,
     /// File › Options › Trust Center: the public OAuth client ID configured by the user for
     /// Google Drive. This is an identifier, never a client secret or access token.
     pub google_drive_client_id: String,
@@ -473,6 +482,10 @@ impl Default for UiState {
             translator: translator::Settings::default(),
             addins: Vec::new(),
             online_services: true,
+            agents_allowed: false,
+            agents_read_folder: String::new(),
+            agents_write_folder: String::new(),
+            agents_when_closed: Default::default(),
             google_drive_client_id: String::new(),
             onedrive_client_id: String::new(),
             google_drive_client_id_managed: false,
@@ -598,7 +611,12 @@ pub struct WordApp {
     control_rx: Option<std::sync::mpsc::Receiver<ControlRequest>>,
     shot_token: u64,
     queued_shots: Vec<(u64, f64, u32)>,
-    pending_shots: Vec<(u64, Option<String>, Option<egui::Rect>, std::sync::mpsc::Sender<Value>, f64)>,
+    pending_shots: Vec<PendingShot>,
+    agents: Option<agents::Agents>,
+    /// An agent's input is being played: the folders it is kept to, and the frames left.
+    acting: Option<(std::sync::Arc<doc4me_engine::file_access::AutomationRoots>, u8)>,
+    /// The frame that last played input from a control channel.
+    automated_at: Option<u64>,
     pub(crate) synthetic: Vec<egui::Event>,
     /// What the control channel carries from frame to frame.
     pub(crate) control: control_ui::Pending,
@@ -818,6 +836,9 @@ impl WordApp {
             shot_token: 0,
             queued_shots: Vec::new(),
             pending_shots: Vec::new(),
+            agents: None,
+            acting: None,
+            automated_at: None,
             synthetic: Vec::new(),
             control: Default::default(),
             touch_pointer: None,
@@ -2421,7 +2442,9 @@ impl WordApp {
         if self.ctx.is_none() {
             self.ctx = Some(ctx.clone());
         }
+        self.sync_agents(ctx);
         self.drain_control(ctx);
+        self.settle_agent(ctx);
         font_download::tick(self);
         zotero::poll(self, ctx);
         read_aloud::poll(self, ctx);
@@ -2470,8 +2493,10 @@ impl WordApp {
             ctx.request_repaint();
         }
         #[cfg(not(target_arch = "wasm32"))]
+        let roots = self.frame_roots();
+        #[cfg(not(target_arch = "wasm32"))]
         for f in ctx.input(|i| i.raw.dropped_files.clone()) {
-            {
+            agents::confined(roots.as_ref(), || {
                 let path = f.path().to_string_lossy().to_string();
                 let lp = path.to_ascii_lowercase();
                 let img = [".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"].iter().any(|e| lp.ends_with(e));
@@ -2491,7 +2516,7 @@ impl WordApp {
                 } else {
                     self.run("file.open", json!({"path": path}))
                 };
-            }
+            });
         }
         self.report_dirty();
     }
@@ -2611,6 +2636,7 @@ impl WordApp {
                 up.into_iter().chain(other).min().unwrap_or(self.synthetic.len())
             }
         };
+        self.automated_at = Some(self.frames);
         let mut events = Vec::new();
         if let Some(egui::Event::PointerMoved(p) | egui::Event::PointerButton { pos: p, .. }) = self.synthetic.first() {
             events.push(egui::Event::PointerMoved(*p));
@@ -2629,7 +2655,13 @@ impl WordApp {
 
     /// Lay out the window, and the documents' own windows.
     pub fn ui(&mut self, ui: &mut egui::Ui) {
-        self.draw_windows(ui);
+        let roots = self.frame_roots();
+        agents::confined(roots.as_ref(), || self.draw_windows(ui));
+    }
+
+    /// Whether input from a control channel was played in this frame or just before.
+    pub(crate) fn automated(&self) -> bool {
+        self.automated_at.is_some_and(|at| at + 2 >= self.frames)
     }
 
     /// Lay out one window: the active one, or the one being visited.
@@ -2788,11 +2820,26 @@ impl WordApp {
     }
 
     fn drain_control(&mut self, ctx: &egui::Context) {
-        let Some(rx) = self.control_rx.take() else { return };
         if let Some(req) = control_ui::step(self, ctx) {
-            self.handle_control(ctx, req);
+            // A request held for the window's tree, or what is left of an agent's.
+            let roots = self.frame_roots();
+            self.handle_control(ctx, req, roots);
             self.control.tree = None;
         }
+        self.drain_scripts(ctx);
+        while !self.control.busy()
+            && let Some((req, roots)) = self.agent_request()
+        {
+            if req.start() {
+                self.begin_agent(roots.clone());
+                self.handle_control(ctx, req, Some(roots));
+            }
+        }
+    }
+
+    /// The requests of the `--control` port.
+    fn drain_scripts(&mut self, ctx: &egui::Context) {
+        let Some(rx) = self.control_rx.take() else { return };
         // A request waits for the ones before it to have taken effect.
         while !self.control.busy()
             && let Ok(req) = rx.try_recv()
@@ -2802,15 +2849,21 @@ impl WordApp {
                 log::debug!("control request {} dropped: its caller gave up", req.method);
                 continue;
             }
-            self.handle_control(ctx, req);
+            self.handle_control(ctx, req, None);
         }
         self.control_rx = Some(rx);
     }
 
-    fn handle_control(&mut self, ctx: &egui::Context, req: ControlRequest) {
+    /// Answer a request, confined to `roots` when it is an agent's.
+    fn handle_control(
+        &mut self,
+        ctx: &egui::Context,
+        req: ControlRequest,
+        roots: Option<std::sync::Arc<doc4me_engine::file_access::AutomationRoots>>,
+    ) {
         let reply = req.reply.clone();
         let before = self.session.document_id();
-        match control::handle(self, ctx, &req) {
+        match agents::confined(roots.as_ref(), || control::handle(self, ctx, &req)) {
             control::Outcome::Done(v) => {
                 let queued = control::is_input(&req.method) && control_ui::input_waiting(self, ctx);
                 let rest = req.params.get("rest").and_then(Value::as_f64).filter(|r| *r > 0.0);
@@ -2828,7 +2881,7 @@ impl WordApp {
                 self.shot_token += 1;
                 let token = self.shot_token;
                 self.queued_shots.push((token, now_ms() + 120.0, 0));
-                self.pending_shots.push((token, path, region, reply, now_ms() + 8000.0));
+                self.pending_shots.push(PendingShot { token, path, region, reply, deadline: now_ms() + 8000.0, roots });
             }
         }
         let after = self.session.document_id();
@@ -2874,14 +2927,14 @@ impl WordApp {
                 .collect()
         });
         for (token, image) in events {
-            if let Some(i) = self.pending_shots.iter().position(|(t, ..)| *t == token) {
-                let (_, path, region, reply, _) = self.pending_shots.remove(i);
+            if let Some(i) = self.pending_shots.iter().position(|s| s.token == token) {
+                let PendingShot { path, region, reply, roots, .. } = self.pending_shots.remove(i);
                 let scale = ctx.pixels_per_point();
-                let mut v = match region.map(|r| control::crop(&image, r, scale)) {
+                let mut v = agents::confined(roots.as_ref(), || match region.map(|r| control::crop(&image, r, scale)) {
                     None => control::save_screenshot(&image, path.as_deref()),
                     Some(Some(part)) => control::save_screenshot(&part, path.as_deref()),
                     Some(None) => json!({"ok": false, "error": "the region is outside the window"}),
-                };
+                });
                 if let Some(o) = v.get_mut("result").and_then(Value::as_object_mut) {
                     o.insert("mime".into(), json!("image/png"));
                     o.insert("pixels_per_point".into(), json!(scale));
@@ -2890,7 +2943,7 @@ impl WordApp {
             }
         }
         let now = now_ms();
-        self.pending_shots.retain(|(_, _, _, reply, deadline)| {
+        self.pending_shots.retain(|PendingShot { reply, deadline, .. }| {
             if now < *deadline {
                 return true;
             }
@@ -2898,6 +2951,17 @@ impl WordApp {
             false
         });
     }
+}
+
+/// A screenshot asked for by a control channel, until the window has been drawn.
+struct PendingShot {
+    token: u64,
+    path: Option<String>,
+    region: Option<egui::Rect>,
+    reply: std::sync::mpsc::Sender<Value>,
+    deadline: f64,
+    /// The folders of the agent that asked.
+    roots: Option<std::sync::Arc<doc4me_engine::file_access::AutomationRoots>>,
 }
 
 /// Why AutoSave can't cover the document ([`WordApp::autosave_block`]); the switch is greyed out

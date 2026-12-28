@@ -3553,3 +3553,15 @@
 	Stamp Options	Stamp Options
 	Error! Bookmark not defined.	오류! 책갈피가 정의되어 있지 않습니다.
 	Error! Reference source not found.	오류! 참조 원본을 찾을 수 없습니다.
+	Let AI agents use this window	AI 에이전트가 이 창을 사용하도록 허용
+	AI apps on this computer can open, edit and save documents in this window through `doc4me-cli mcp`. They open and save files only in the folders below.	이 컴퓨터의 AI 앱은 `doc4me-cli mcp`를 통해 이 창에서 문서를 열고 편집하고 저장할 수 있습니다. 파일은 아래 폴더에서만 열고 저장합니다.
+	Agents can connect on 127.0.0.1:{port}.	에이전트는 127.0.0.1:{port}에 연결할 수 있습니다.
+	Folder agents can open from	에이전트가 파일을 열 수 있는 폴더
+	Folder agents can save to	에이전트가 파일을 저장할 수 있는 폴더
+	When Doc4Me is closed	Doc4Me가 닫혀 있을 때
+	Open Doc4Me	Doc4Me 열기
+	Work without a window	창 없이 작업
+	Ask to open Doc4Me	Doc4Me를 열도록 요청
+	Only you can change these settings: a click or key an automation client sends doesn't count.	이 설정은 사용자만 변경할 수 있습니다. 자동화 프로그램이 보낸 클릭이나 키는 적용되지 않습니다.
+	Agents can't open or save files: {error}	에이전트가 파일을 열거나 저장할 수 없습니다: {error}
+	Agents can't connect: {error}	에이전트가 연결할 수 없습니다: {error}

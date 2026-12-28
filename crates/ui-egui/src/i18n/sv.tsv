@@ -3555,3 +3555,15 @@
 	Stamp Options	Stamp Options
 	Error! Bookmark not defined.	Fel! Bokmärket är inte definierat.
 	Error! Reference source not found.	Fel! Referenskällan hittades inte.
+	Let AI agents use this window	Låt AI-agenter använda det här fönstret
+	AI apps on this computer can open, edit and save documents in this window through `doc4me-cli mcp`. They open and save files only in the folders below.	AI-appar på den här datorn kan öppna, redigera och spara dokument i det här fönstret via `doc4me-cli mcp`. De öppnar och sparar filer bara i mapparna nedan.
+	Agents can connect on 127.0.0.1:{port}.	Agenter kan ansluta på 127.0.0.1:{port}.
+	Folder agents can open from	Mapp som agenter får öppna från
+	Folder agents can save to	Mapp som agenter får spara i
+	When Doc4Me is closed	När Doc4Me är stängt
+	Open Doc4Me	Öppna Doc4Me
+	Work without a window	Arbeta utan fönster
+	Ask to open Doc4Me	Be om att Doc4Me öppnas
+	Only you can change these settings: a click or key an automation client sends doesn't count.	Bara du kan ändra de här inställningarna: ett klick eller en tangent från ett automationsprogram räknas inte.
+	Agents can't open or save files: {error}	Agenter kan inte öppna eller spara filer: {error}
+	Agents can't connect: {error}	Agenter kan inte ansluta: {error}

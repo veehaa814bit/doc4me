@@ -3558,3 +3558,15 @@
 	Stamp Options	Stamp Options
 	Error! Bookmark not defined.	Kesalahan! Penanda tidak ditentukan.
 	Error! Reference source not found.	Kesalahan! Sumber referensi tidak ditemukan.
+	Let AI agents use this window	Izinkan agen AI menggunakan jendela ini
+	AI apps on this computer can open, edit and save documents in this window through `doc4me-cli mcp`. They open and save files only in the folders below.	Aplikasi AI di komputer ini dapat membuka, mengedit, dan menyimpan dokumen di jendela ini melalui `doc4me-cli mcp`. Aplikasi itu hanya membuka dan menyimpan file di folder di bawah.
+	Agents can connect on 127.0.0.1:{port}.	Agen dapat terhubung di 127.0.0.1:{port}.
+	Folder agents can open from	Folder tempat agen dapat membuka
+	Folder agents can save to	Folder tempat agen dapat menyimpan
+	When Doc4Me is closed	Saat Doc4Me ditutup
+	Open Doc4Me	Buka Doc4Me
+	Work without a window	Bekerja tanpa jendela
+	Ask to open Doc4Me	Minta agar Doc4Me dibuka
+	Only you can change these settings: a click or key an automation client sends doesn't count.	Hanya Anda yang dapat mengubah pengaturan ini: klik atau tombol dari program otomatisasi tidak dihitung.
+	Agents can't open or save files: {error}	Agen tidak dapat membuka atau menyimpan file: {error}
+	Agents can't connect: {error}	Agen tidak dapat terhubung: {error}

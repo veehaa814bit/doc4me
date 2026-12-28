@@ -3555,3 +3555,15 @@
 	Stamp Options	Stamp Options
 	Error! Bookmark not defined.	Eroare! Marcajul în document nu este definit.
 	Error! Reference source not found.	Eroare! Sursa referinței nu a fost găsită.
+	Let AI agents use this window	Permite agenților AI să folosească această fereastră
+	AI apps on this computer can open, edit and save documents in this window through `doc4me-cli mcp`. They open and save files only in the folders below.	Aplicațiile AI de pe acest computer pot deschide, edita și salva documente în această fereastră prin `doc4me-cli mcp`. Deschid și salvează fișiere doar în folderele de mai jos.
+	Agents can connect on 127.0.0.1:{port}.	Agenții se pot conecta la 127.0.0.1:{port}.
+	Folder agents can open from	Folderul din care agenții pot deschide
+	Folder agents can save to	Folderul în care agenții pot salva
+	When Doc4Me is closed	Când Doc4Me este închis
+	Open Doc4Me	Deschide Doc4Me
+	Work without a window	Lucrează fără fereastră
+	Ask to open Doc4Me	Cere deschiderea Doc4Me
+	Only you can change these settings: a click or key an automation client sends doesn't count.	Doar dumneavoastră puteți schimba aceste setări: un clic sau o tastă trimisă de un program de automatizare nu contează.
+	Agents can't open or save files: {error}	Agenții nu pot deschide sau salva fișiere: {error}
+	Agents can't connect: {error}	Agenții nu se pot conecta: {error}

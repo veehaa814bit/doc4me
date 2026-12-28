@@ -26,6 +26,9 @@ pub trait Backend {
 /// Looks up the control key for an address (`HOST:PORT`).
 type KeyFinder = Box<dyn Fn(&str) -> Result<String, String> + Send>;
 
+/// The app answers within 60 s (its own timeout); leave headroom.
+const REPLY_WAIT: Duration = Duration::from_secs(90);
+
 /// A running Doc4Me app, reached through its loopback control port.
 pub struct Remote {
     addr: String,
@@ -96,6 +99,28 @@ impl Remote {
         Ok(r)
     }
 
+    /// Connect to the open window that listens for agents on `port` of this computer with `key`,
+    /// which it must accept.
+    pub fn window(port: u16, key: &str) -> Result<Self, String> {
+        let key = key.to_string();
+        let mut r = Self::connect_with(&format!("127.0.0.1:{port}"), Box::new(move |_| Ok(key.clone()))).map_err(|e| e.to_string())?;
+        // Another program may have the port of a window that is gone: it isn't waited for long.
+        let wait = |r: &Self, d: Duration| r.conn.as_ref().map_or(Ok(()), |(_, s)| s.set_read_timeout(Some(d))).map_err(|e| e.to_string());
+        wait(&r, Duration::from_secs(3))?;
+        let line = r.request_line(0, "auth", &json!({}))?;
+        let reply = r.roundtrip(&line).map_err(|f| f.into_error().to_string())?;
+        if serde_json::from_str::<Value>(&reply).ok().and_then(|v| v.get("ok")?.as_bool()) != Some(true) {
+            return Err("the window refused the key".into());
+        }
+        wait(&r, REPLY_WAIT)?;
+        Ok(r)
+    }
+
+    /// Whether the last exchange left the connection open.
+    pub fn connected(&self) -> bool {
+        self.conn.is_some()
+    }
+
     pub fn addr(&self) -> &str {
         &self.addr
     }
@@ -118,8 +143,7 @@ impl Remote {
             match TcpStream::connect_timeout(&sa, Duration::from_millis(800)) {
                 Ok(s) => {
                     s.set_nodelay(true).ok();
-                    // The app answers within 60 s (its own timeout); leave headroom.
-                    s.set_read_timeout(Some(Duration::from_secs(90))).ok();
+                    s.set_read_timeout(Some(REPLY_WAIT)).ok();
                     self.send_key = may_send_key(&self.addr, s.peer_addr().ok());
                     let read = s.try_clone()?;
                     self.conn = Some((BufReader::new(read), s));

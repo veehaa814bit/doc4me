@@ -1373,6 +1373,7 @@ dependencies = [
 name = "doc4me-cli"
 version = "1.1.4"
 dependencies = [
+ "doc4me-control-key",
  "doc4me-doc",
  "doc4me-engine",
  "doc4me-mcp",
