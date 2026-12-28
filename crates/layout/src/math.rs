@@ -114,6 +114,16 @@ impl MathLayout {
     pub fn hit(&self, x: f32, y: f32) -> Option<&Slot> {
         self.slots.iter().min_by(|a, b| slot_dist(a, x, y).total_cmp(&slot_dist(b, x, y)))
     }
+    /// The extent of the argument at `path` (a numerator, a radicand…): left and right x, and how
+    /// far it reaches above and below the equation's baseline. Spans its caret positions, within
+    /// the equation.
+    pub fn arg_extent(&self, path: &[(usize, usize)]) -> Option<(f32, f32, f32, f32)> {
+        let mut slots = self.slots.iter().filter(|s| s.path == path);
+        let first = slots.next()?;
+        let init = (first.x, first.x, first.y + first.a, first.d - first.y);
+        let (x0, x1, up, down) = slots.fold(init, |(x0, x1, up, down), s| (x0.min(s.x), x1.max(s.x), up.max(s.y + s.a), down.max(s.d - s.y)));
+        Some((x0, x1, up.min(self.ascent), down.min(self.descent)))
+    }
 }
 
 fn slot_dist(s: &Slot, x: f32, y: f32) -> f32 {
@@ -2373,6 +2383,21 @@ mod tests {
         assert_eq!(lines(&one).len(), 1);
         let plain = lay_in(&Math::default(), "a+b=c", false, 400.0, &mp);
         assert!(one.width < 400.0 && (one.width - plain.width).abs() < 0.01, "{} vs {}", one.width, plain.width);
+    }
+
+    #[test]
+    fn an_arguments_extent_spans_its_caret_positions() {
+        let math = doc4me_doc::math::Math { nodes: doc4me_doc::math::parse_linear("y=(a+b)/c"), ..Default::default() };
+        let rc = doc4me_doc::styles::StyleSheet::default().resolve_char(None, &Default::default());
+        let m = layout_equation(&math, "", &rc, true, 400.0, &MathProps::default(), &mut 0);
+        let (nx0, nx1, nup, ndown) = m.arg_extent(&[(1, 0)]).unwrap();
+        let (dx0, dx1, dup, ddown) = m.arg_extent(&[(1, 1)]).unwrap();
+        // The numerator sits above the baseline and the denominator below it, both inside.
+        assert!(nx0 > 0.0 && nx1 > nx0 && nx1 <= m.width, "{nx0} {nx1} {}", m.width);
+        assert!(dx1 > dx0 && dx1 <= m.width);
+        assert!(-ndown > 0.0 && nup <= m.ascent + 0.01, "numerator {nup} {ndown}");
+        assert!(dup < -ndown && ddown > 0.0 && ddown <= m.descent + 0.01, "denominator {dup} {ddown}");
+        assert!(m.arg_extent(&[(9, 0)]).is_none());
     }
 
     #[test]

@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- In text set in columns, the ruler shows the space between them. Drag its edges to change the columns' width and spacing.
+- Point at a tracked change to see what it is, who made it and when.
+- An equation you are editing has a frame, with the part you are in shaded and a button that opens the equation menu.
+- Selecting a comment outlines the text it is about, and Go to works on replies too.
+- Screen readers say what a formatting shortcut did, such as "Bold On" or "Font 14 pt", in your interface language.
+- Search results stay complete after a replacement is refused in a restricted document.
+- Comment times no longer shift by an hour when daylight saving time has changed since they were written.
 - Pointing at a button, font, size or colour on the floating toolbar shows the result on the selected text before you click.
 - Thai, Chinese and other text in a chart or diagram set in a Latin font such as Arial shows its letters. It used to show empty boxes, on screen and in PDFs.
 - New Window opens a full second window on the same document, with its own ribbon, caret, zoom and view. Typing and Undo work from either window, and closing the second one leaves the document open. In the web version it is still a second view inside the page.

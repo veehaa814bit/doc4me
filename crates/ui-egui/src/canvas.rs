@@ -99,6 +99,11 @@ pub struct CanvasState {
     pub context_from_keys: bool,
     /// Where a context menu the keyboard opened shows (a right-click opens it at the pointer).
     context_at: Option<Pos2>,
+    /// Where the equation menu opens for a click on the frame's options button, and whether the
+    /// click's own frame is over.
+    pub(crate) equation_menu: Option<(Pos2, bool)>,
+    /// The grip and the options button of that frame on screen: a press on them isn't on the page.
+    pub(crate) equation_parts: Option<[Rect; 2]>,
     /// Read Mode: the page number typed so far (Enter goes to it).
     pub(crate) read_goto: String,
     /// AutoComplete: the AutoText entry the letters before the caret begin (Enter inserts it).
@@ -140,6 +145,10 @@ pub struct CanvasState {
     balloon_h: f32,
     /// Screen rects of the comment balloons last frame (for the control channel and tests).
     pub balloon_rects: Vec<(u32, Rect)>,
+    /// The comment chosen in the Comments pane, with the document it is in.
+    pub(crate) pane_comment: Option<(u64, u32)>,
+    /// What a screen reader is told now ([`crate::announce`]).
+    pub(crate) announcement: Option<crate::announce::Announcement>,
     /// A paste event arrived since the last Mod+V release (see `keys::canvas_events`).
     pub(crate) pasted: bool,
     /// Draw Table or Eraser is on (`table_pen`): presses draw instead of moving the caret.
@@ -324,6 +333,8 @@ impl Default for CanvasState {
             context_menu_open: false,
             context_from_keys: false,
             context_at: None,
+            equation_menu: None,
+            equation_parts: None,
             read_goto: String::new(),
             autotext_tip: None,
             mini_anchor: None,
@@ -345,6 +356,8 @@ impl Default for CanvasState {
             balloon_reply: false,
             balloon_h: 0.0,
             balloon_rects: Vec::new(),
+            pane_comment: None,
+            announcement: None,
             table_tool: None,
             table_border: doc4me_doc::props::Border { style: doc4me_doc::props::BorderStyle::Single, width: 0.5, color: None, space: 0.0 },
             table_stroke: None,
@@ -1491,6 +1504,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
             return (resp, rects);
         }
         balloons(app, ui, &painter, &rects, &layout, geo.scale);
+        crate::comment_mark::show(app, &painter, &rects, &layout, geo.scale, t.accent);
         // Find › Reading Highlight.
         let marks: Vec<(Pos, Pos)> = app.session.find_highlights().iter().take(5000).cloned().collect();
         for (a, b) in &marks {
@@ -1567,19 +1581,26 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
         }
         // Caret.
         let focused = resp.has_focus() || app.canvas.focused;
-        // Editing an equation: shade it and draw the caret inside it.
+        // Editing an equation: its frame, and the caret inside it.
         let mut math_caret = false;
+        app.canvas.equation_parts = None;
         if let Some(m) = app.session.math.clone()
             && let Some((pi, ex, base, ml)) = layout.equation_geom(&m.at, app.session.page_hint)
             && let Some(pr) = rects.get(pi)
         {
             math_caret = true;
-            let s = geo.scale;
+            let s = layout.pages.get(pi).map_or(geo.scale, |page| page_screen_scale(*pr, page, geo.scale));
             let zone = Rect::from_min_max(
                 pos2(pr.min.x + ex * s - 2.0, pr.min.y + (base - ml.ascent) * s - 2.0),
                 pos2(pr.min.x + (ex + ml.width) * s + 2.0, pr.min.y + (base + ml.descent) * s + 2.0),
             );
-            painter.rect_filled(zone, 2.0, Color32::from_black_alpha(16));
+            let argument = if m.pos.path.is_empty() { None } else { ml.arg_extent(&m.pos.path) }.map(|(x0, x1, up, down)| {
+                Rect::from_min_max(
+                    pos2(pr.min.x + (ex + x0) * s, pr.min.y + (base - up) * s),
+                    pos2(pr.min.x + (ex + x1) * s, pr.min.y + (base + down) * s),
+                )
+            });
+            crate::equation_frame::show(app, ui, &painter, zone, argument);
             if let Some(slot) = ml.slot(&m.pos.path, m.pos.off) {
                 let x = (pr.min.x + (ex + slot.x) * s).round() + 0.5;
                 let y0 = pr.min.y + (base - slot.y - slot.a) * s;
@@ -1816,6 +1837,20 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
         app.canvas.context_at = Some(at);
         egui::Popup::open_id(ui.ctx(), menu);
         crate::ribbon_keys::opened_from_keys(ui.ctx(), menu);
+    }
+    // The options button on the frame of the equation being edited, the frame after its click: the
+    // click itself would close a menu opened with it.
+    match app.canvas.equation_menu.take() {
+        Some((at, false)) => {
+            app.canvas.equation_menu = Some((at, true));
+            ui.ctx().request_repaint();
+        }
+        Some((at, true)) if app.session.math.is_some() => {
+            app.canvas.context_page_number = None;
+            app.canvas.context_at = Some(at);
+            egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(&resp));
+        }
+        _ => {}
     }
     if !middle_gesture && resp.secondary_clicked() {
         app.canvas.context_at = None;
@@ -2209,6 +2244,7 @@ pub fn select_balloon(app: &mut WordApp, ctx: &egui::Context, id: u32) {
     app.canvas.balloon = Some(id);
     app.canvas.balloon_focus = true;
     app.canvas.balloon_h = 0.0;
+    crate::comment_mark::announce(app);
 }
 
 /// Leave the selected balloon, writing back what was typed in it (its fields may not be drawn
@@ -2369,6 +2405,16 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
     // A pen or the eraser (Draw tab) owns the pointer.
     if crate::ink::pointer(app, ui, resp, rects, layout, scale) {
         return;
+    }
+    // The grip and the options button of the equation's frame take their own presses.
+    if let Some(parts) = app.canvas.equation_parts {
+        let at = app.canvas.touch.as_ref().map(|g| g.end).or_else(|| {
+            // Press and release in one frame leave no origin.
+            ui.input(|i| i.pointer.press_origin().or_else(|| if i.pointer.primary_pressed() { i.pointer.interact_pos() } else { None }))
+        });
+        if at.is_some_and(|p| parts.iter().any(|r| r.contains(p))) && !app.canvas.dragging {
+            return;
+        }
     }
     // A finger drags the pages rather than selecting; a tap places the caret where it lifted.
     if let Some(g) = &app.canvas.touch {
@@ -2696,10 +2742,15 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
         app.canvas.unit_drag = None;
         finish_selection(app);
     }
+    let hovered = if resp.hovered() && !app.canvas.dragging { layout.hit_drawn(page, x, y, story) } else { None };
+    // Hover a tracked change: what it is, who made it and when.
+    if let Some(tip) = hovered.as_ref().and_then(|pos| crate::revision_tip::under(app, layout, page, x, y, pos)) {
+        egui::Tooltip::always_open(ui.ctx().clone(), ui.layer_id(), egui::Id::new("revision_tip"), egui::PopupAnchor::Pointer).show(|ui| {
+            ui.label(tip);
+        });
+    }
     // Hover a link: show its target.
-    if resp.hovered()
-        && !app.canvas.dragging
-        && let Some(pos) = layout.hit_drawn(page, x, y, story)
+    if let Some(pos) = hovered
         && let Some((link, tip)) = link_under(app, layout, page, x, y, &pos)
     {
         // The link's own ScreenTip stands in for its address, as in Word.
@@ -2893,6 +2944,8 @@ fn rulers(app: &mut WordApp, ui: &mut Ui, h: Rect, v: Rect, rects: &[Rect], layo
     ] {
         margin_handle(app, ui, edge, zone, |p| (p.x - x0) / scale, &sect);
     }
+    // The spaces between the section's columns; the indent markers go over them.
+    let columns = crate::column_ruler::show(app, ui, layout, pi, bar, x0, scale);
     // Indent markers for the caret's paragraph (relative to its column, or cell text in a table).
     let (col_x, w) = crate::table_ruler::text_area(app, layout, pi).unwrap_or((page.body.x, page.body.w));
     let start = if rtl { page.w - (col_x + w) } else { col_x };
@@ -2929,6 +2982,10 @@ fn rulers(app: &mut WordApp, ui: &mut Ui, h: Rect, v: Rect, rects: &[Rect], layo
         ));
         let tab_ruler = crate::ruler_tabs::Ruler { bar, text, width: w, step: unit / div as f32 / 2.0, rtl, x_of: &px, dist_at: &dist_at };
         crate::ruler_tabs::stops(app, ui, &hp, &tab_ruler, &rp.tabs);
+        // Over the ruler's own surface, where a press sets a tab stop.
+        if let Some(columns) = &columns {
+            crate::column_ruler::grips(app, ui, columns, bar, x0, scale);
+        }
         // Table column borders, registered before the paragraph indent grips.
         crate::table_ruler::columns(app, ui, layout, pi, bar, x0, scale);
         // Dragging the left-indent marker.

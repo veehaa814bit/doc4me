@@ -1,6 +1,6 @@
 # UI parity with Microsoft Word
 
-> **Last reviewed:** 2026-12-27 · **Last updated:** 2026-12-28 · **Change:** New Window has its own view; live previews of Insert › Table and the floating toolbar.
+> **Last reviewed:** 2026-12-28 · **Last updated:** 2026-12-28 · **Change:** Column spaces on the ruler, tips on tracked changes, the frame of an equation being edited, the outline of a chosen comment and spoken formatting shortcuts; before that, New Window has its own view; live previews of Insert › Table and the floating toolbar.
 
 The Ribbon's text highlighter applies the selected color to successive text drags. Quick Parts can save building blocks in the document. Print Preview exposes page navigation and zoom to connected commands. Recovery backs up active work and asks for confirmation before reclaiming older generations. [WordCraft comparison](gaps.md).
 
@@ -54,6 +54,7 @@ own (`AGENTS.md`: no Microsoft iconography, ever).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-28 | minor | Column spaces on the horizontal ruler with edges to drag, a tip on tracked changes, a frame and options button for the equation being edited, an outline on the chosen comment's text, and formatting shortcuts spoken by screen readers (follows WordCraft) |
 | 2026-12-28 | minor | Floating toolbar: pointing at a button, a font or size row or a colour previews it on the selection (follows WordCraft) |
 | 2026-12-28 | minor | New Window is a whole window with its own caret, zoom, view and dialogs; Insert › Table previews the table on the page (follows WordCraft) |
 | 2026-12-27 | minor | On-screen text: baselines on whole device pixels, light hinting on Linux and the BSDs; exports unchanged (follows WordCraft) |

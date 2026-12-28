@@ -102,7 +102,9 @@ pub fn specs() -> Vec<CommandSpec> {
             let mut stories = vec![StoryRef::Body];
             if p::bool(v, "all") == Some(true) {
                 stories.extend(s.doc.shown_stories().into_iter().filter(|st| *st != StoryRef::Body));
-            } else if s.sel.focus.story != StoryRef::Body {
+            }
+            // The caret can be in a story no page shows: a comment, or a header its section left out.
+            if !stories.contains(&s.sel.focus.story) {
                 stories.push(s.sel.focus.story);
             }
             update_fields_in(s, &stories)?;

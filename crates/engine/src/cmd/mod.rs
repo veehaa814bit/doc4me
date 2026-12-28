@@ -745,9 +745,20 @@ pub fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
 /// time, which is what Word shows then too).
 pub fn comment_local_date(c: &doc4me_doc::Comment) -> String {
     let iso = match parse_iso(&c.date_utc) {
-        Some(t) => iso_from_unix_secs(shift_secs(t, local_offset_secs())),
+        Some(t) => iso_from_unix_secs(shift_secs(t, local_offset_secs_at(t))),
         None => c.date.clone(),
     };
+    shown_minutes(&iso)
+}
+
+/// When a tracked change was made, as the person reading it sees it: read as
+/// [`comment_local_date`] reads a comment. Empty when the file gives no date.
+pub fn revision_local_date(r: &Revision) -> String {
+    shown_minutes(&if r.date_utc.is_empty() { r.date.clone() } else { word_date_of(&r.date_utc) })
+}
+
+/// The date and time of day of an ISO-8601 time, to the minute: `YYYY-MM-DD HH:MM`.
+fn shown_minutes(iso: &str) -> String {
     let iso: String = iso.chars().take(16).collect();
     iso.replacen('T', " ", 1)
 }
@@ -808,9 +819,13 @@ mod iso_tests {
 
     #[test]
     fn comments_show_their_utc_time_in_the_local_time_zone() {
-        use super::{comment_local_date, local_offset_secs, shift_secs};
+        use super::{comment_local_date, local_offset_secs_at, shift_secs};
         let c = doc4me_doc::Comment { date: "2025-10-10T14:53:05Z".into(), date_utc: "2025-10-10T07:53:05Z".into(), ..Default::default() };
-        let want = iso_from_unix_secs(shift_secs(1_760_082_785, local_offset_secs())).chars().take(16).collect::<String>().replacen('T', " ", 1);
+        let want = iso_from_unix_secs(shift_secs(1_760_082_785, local_offset_secs_at(1_760_082_785)))
+            .chars()
+            .take(16)
+            .collect::<String>()
+            .replacen('T', " ", 1);
         assert_eq!(comment_local_date(&c), want);
         // Without the UTC time, `w:date` as written: the author's local time.
         let c = doc4me_doc::Comment { date: "2025-10-10T14:53:05Z".into(), ..Default::default() };

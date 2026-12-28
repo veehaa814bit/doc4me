@@ -1,10 +1,10 @@
 //! Small rules that differed: malformed list ids, a move over a failed command, a picked canvas
 //! member, template names, hidden drawings, and free connector ends in a scaled group.
 
-use crate::{CmdError, Session};
+use crate::{CmdError, Selection, Session};
 use doc4me_doc::connector::{ConnEnd, ShapeExtra};
 use doc4me_doc::para::{Float, GroupChild, InlineObject, ShapeKind};
-use doc4me_doc::{Document, Path, StoryRef};
+use doc4me_doc::{Document, Path, Pos, StoryRef};
 use serde_json::{Value, json};
 
 fn s() -> Session {
@@ -420,4 +420,40 @@ fn a_document_equals_its_saved_copy_in_compare() {
         .flat_map(|p| p.run_ranges().map(|(r, c)| (p.text[r].to_string(), c.fmt_change.is_some(), c.cs)).collect::<Vec<_>>())
         .collect();
     assert_eq!(r.unwrap()["changes"], 0, "{kept:?}");
+}
+
+/// A replace refused by protection (outside the editable regions) leaves the matches of the
+/// document that is put back, not those of the one it had begun to change.
+#[test]
+fn a_refused_replace_keeps_the_find_results() {
+    let mut s = Session::new(Document::from_text("Locked cat.\nEditable cat."));
+    s.run("select.text", &json!({"text": "Editable cat."})).unwrap();
+    s.run("review.restrict", &json!({"exception": "add"})).unwrap();
+    s.run("review.restrict", &json!({"mode": "readOnly"})).unwrap();
+    s.run("caret.docStart", &json!({})).unwrap();
+    s.run("edit.find", &json!({"text": "cat"})).unwrap();
+    let matches = s.find_results().to_vec();
+    assert_eq!(matches.len(), 2);
+    let before = (s.doc.clone(), s.sel.clone(), s.rev());
+    s.run("edit.replace", &json!({"with": "dog"})).unwrap_err();
+    assert_eq!((s.doc.clone(), s.sel.clone(), s.rev()), before);
+    assert_eq!(s.find_results(), matches.as_slice());
+}
+
+/// Update Field with `all` reaches the story the caret is in too, though no page shows it.
+#[test]
+fn updating_all_fields_covers_the_carets_story() {
+    use doc4me_doc::{Block, Paragraph, PartKind};
+    let mut d = Document::from_text("one");
+    d.core.creator = "Ada".into();
+    let mut p = Paragraph::new();
+    let field = InlineObject::Field { instr: "AUTHOR".into(), result: "stale".into(), locked: false, dirty: false, code: false, form: None };
+    p.insert_object(0, field, &Default::default()).unwrap();
+    let story = StoryRef::Part(d.add_part(PartKind::Header, vec![std::sync::Arc::new(Block::Para(p))]));
+    let mut s = Session::new(d);
+    let path = s.doc.para_paths(story).remove(0);
+    s.sel = Selection::caret(Pos { story, path: path.clone(), off: 0 });
+    s.run("references.updateFields", &json!({"all": true})).unwrap();
+    let shown = s.doc.para(story, &path).unwrap().objects.iter().any(|o| matches!(o, InlineObject::Field { result, .. } if result == "Ada"));
+    assert!(shown);
 }

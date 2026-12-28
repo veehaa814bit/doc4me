@@ -1246,7 +1246,7 @@ impl Session {
         )
     }
 
-    pub(crate) fn selected_paragraph_paths(&self) -> Vec<Path> {
+    pub fn selected_paragraph_paths(&self) -> Vec<Path> {
         if let Some(ranges) = self.table_text_ranges() {
             return ranges.into_iter().map(|(a, _)| a.path).collect();
         }
@@ -2387,6 +2387,7 @@ impl Session {
                 if let Some((d, s, h, r, t, ev, c, table, _)) = before_doc {
                     self.doc = d;
                     self.sel = s;
+                    self.find_again();
                     self.history = h;
                     self.redo = r;
                     self.typing_open = t;
