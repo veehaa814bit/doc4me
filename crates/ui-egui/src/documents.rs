@@ -112,6 +112,11 @@ impl WordApp {
         self.parked.insert(doc, Parked { scroll, read_first_visible, windows, autosave_path, cloud_target });
     }
 
+    /// The windows on document `doc`, kept while it isn't shown.
+    pub(crate) fn parked_windows(&mut self, doc: u64) -> Option<&mut crate::windows::Windows> {
+        self.parked.get_mut(&doc).map(|p| &mut p.windows)
+    }
+
     /// Give a window what was kept for document `doc`, if anything was.
     pub(crate) fn unpark(
         &mut self,

@@ -49,6 +49,11 @@ impl Relink<'_> {
                             self.table_props(ex);
                         }
                         for cell in &mut row.cells {
+                            if let Some(pic) = &mut cell.props.picture
+                                && let Some(k) = self.media.get(pic.media.as_str())
+                            {
+                                pic.media = k.clone();
+                            }
                             self.shift_change(&mut cell.props.fmt_change);
                             cell.props.ins = cell.props.ins.and_then(|r| self.rev_id(r));
                             cell.props.del = cell.props.del.and_then(|r| self.rev_id(r));

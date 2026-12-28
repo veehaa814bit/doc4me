@@ -31,6 +31,7 @@ fn references<'a>(roots: impl IntoIterator<Item = &'a Block>) -> References<'a> 
                 if let Some(id) = &t.props.style {
                     out.styles.insert(id);
                 }
+                out.images.extend(t.rows.iter().flat_map(|r| &r.cells).filter_map(|c| c.props.picture.as_ref()).map(|p| p.media.as_str()));
                 todo.extend(t.rows.iter().flat_map(|r| &r.cells).flat_map(|c| &c.blocks).map(|b| &**b));
             }
             Block::Para(p) => {
@@ -272,6 +273,11 @@ fn remap(block: &mut Block, maps: &Maps) {
         match b {
             Block::Table(t) => {
                 map_style(&mut t.props.style, &maps.styles);
+                for pic in t.rows.iter_mut().flat_map(|r| &mut r.cells).filter_map(|c| c.props.picture.as_mut()) {
+                    if let Some(key) = maps.images.get(&pic.media) {
+                        pic.media = key.clone();
+                    }
+                }
                 todo.extend(t.rows.iter_mut().flat_map(|r| &mut r.cells).flat_map(|c| &mut c.blocks).map(Arc::make_mut));
             }
             Block::Para(p) => {

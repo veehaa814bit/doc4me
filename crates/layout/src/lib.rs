@@ -6885,7 +6885,7 @@ fn place_table(ctx: &mut Ctx, pb: &mut PageBuilder, t: &doc4me_doc::Table, block
             for it in &row.merge.top {
                 let mut it = it.clone();
                 it.translate(x, y);
-                if matches!(it, Placed::Fill { .. }) {
+                if matches!(it, Placed::Fill { .. }) || table::is_backdrop(&it) {
                     pg.items.push(it);
                 } else {
                     rules.push(it);
@@ -6915,6 +6915,13 @@ fn place_table(ctx: &mut Ctx, pb: &mut PageBuilder, t: &doc4me_doc::Table, block
                     && rect.bottom() > bottom
                 {
                     rect.h = bottom - rect.y;
+                } else if let Placed::Clip { rect, .. } = &*it
+                    && in_spans(&run.spans, rect)
+                    && rect.y < bottom
+                    && rect.bottom() > bottom
+                    && table::is_backdrop(it)
+                {
+                    table::resize_backdrop(it, bottom);
                 }
             }
             pg.items.extend(run.end);
@@ -7849,6 +7856,8 @@ mod tests_bidi;
 mod tests_budget;
 #[cfg(test)]
 mod tests_cell_floats;
+#[cfg(test)]
+mod tests_cell_pictures;
 #[cfg(test)]
 mod tests_complex;
 #[cfg(test)]

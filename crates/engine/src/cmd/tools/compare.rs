@@ -2705,7 +2705,8 @@ fn record_cell_change(
 ) -> Option<Box<doc4me_doc::props::PropChange<doc4me_doc::props::CellProps>>> {
     let old = strip_cell_props(ca);
     let new = strip_cell_props(cb);
-    if ctx.plain_revised || !ctx.opts.formatting || old == new {
+    // (A replaced background picture is content: recorded without formatting changes too.)
+    if ctx.plain_revised || (!ctx.opts.formatting && ca.picture == cb.picture) || old == new {
         return None;
     }
     let fmt_rev = format_revision(doc, ctx.author, ctx.date);
@@ -2868,6 +2869,11 @@ fn remap_block_media(b: &mut Block, map: &mut dyn FnMut(&str) -> Option<String>)
             Block::Table(t) => {
                 for row in &mut t.rows {
                     for cell in &mut row.cells {
+                        if let Some(pic) = &mut cell.props.picture
+                            && let Some(k) = map(&pic.media)
+                        {
+                            pic.media = k;
+                        }
                         todo.extend(cell.blocks.iter_mut().map(Arc::make_mut));
                     }
                 }
@@ -2920,6 +2926,9 @@ fn table_media_keys(table: &doc4me_doc::table::Table) -> Vec<&str> {
                     for cell in row.cells.iter().rev() {
                         for block in cell.blocks.iter().rev() {
                             todo.push(Item::Block(block));
+                        }
+                        if let Some(pic) = &cell.props.picture {
+                            keys.push(pic.media.as_str());
                         }
                     }
                 }

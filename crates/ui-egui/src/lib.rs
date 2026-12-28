@@ -532,6 +532,10 @@ pub struct WordApp {
     pub(crate) beside: Option<compare::Beside>,
     /// The documents' own windows, and which one is active.
     pub(crate) doc_windows: doc_windows::DocWindows,
+    /// The number of the window on the document being drawn, when it isn't the first one
+    /// ([`windows::show_others`]), and whether it was closed by command.
+    pub(crate) view_window: Option<u32>,
+    pub(crate) close_view: bool,
     /// Insert › Screenshot › Screen Clipping in progress.
     pub(crate) screen_clip: Option<screen_clip::Clipping>,
     /// Insert › Online Pictures, while its window is open.
@@ -781,6 +785,8 @@ impl WordApp {
             windows: windows::Windows::default(),
             beside: None,
             doc_windows: Default::default(),
+            view_window: None,
+            close_view: false,
             screen_clip: None,
             online_pictures: None,
             translator: None,
@@ -958,6 +964,11 @@ impl WordApp {
         // Closing the document shown is Close, which asks about its changes; with `id` or `force`
         // the engine closes it without asking.
         let id = if id == "file.closeDocument" && discards_document(id, &params) { "file.close" } else { id };
+        // In another window on the document (View › New Window), Close closes that window.
+        if let (Some(n), "file.close", true) = (self.view_window, id, params.as_object().is_none_or(|p| p.is_empty())) {
+            self.close_view = true;
+            return Ok(json!({"closedWindow": n}));
+        }
         // Insert › Text from File asks for a document when the user hasn't supplied a path.
         if id == "insert.textFromFile" && params.get("path").is_none() && widgets::enabled(self, id) {
             self.pick_text_from_file();
@@ -2566,7 +2577,7 @@ impl WordApp {
     }
 
     /// Lay out one window: the active one, or the one being visited.
-    fn draw(&mut self, ui: &mut egui::Ui) {
+    pub(crate) fn draw(&mut self, ui: &mut egui::Ui) {
         let t0 = now_ms();
         let ctx = ui.ctx().clone();
         i18n::set_current(i18n::Lang::from_pref(&self.ui.language));
@@ -2617,7 +2628,7 @@ impl WordApp {
         dialogs::show(self, &ctx);
         colors::show(self, &ctx);
         // These belong to the app: they show in the active window.
-        if !self.doc_windows.visiting {
+        if !self.doc_windows.visiting && windows::in_front(self, &ctx) {
             #[cfg(not(target_arch = "wasm32"))]
             file_browser::show(self, &ctx);
             zotero::show_alert(self, &ctx);
@@ -2637,7 +2648,8 @@ impl WordApp {
         if let Some(url) = self.canvas.open_url.take() {
             ctx.open_url(egui::OpenUrl::new_tab(url));
         }
-        let title = format!("{}{} - Doc4Me", self.title_stem(), if self.session.dirty { " •" } else { "" });
+        let number = if self.windows.others.is_empty() { String::new() } else { format!(":{}", self.view_window.unwrap_or(1)) };
+        let title = format!("{}{number}{} - Doc4Me", self.title_stem(), if self.session.dirty { " •" } else { "" });
         if title != self.sent_title {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
             self.sent_title = title;

@@ -36,6 +36,7 @@ mod symbols;
 mod table_sort;
 mod tracked_structure;
 mod typing;
+mod window_views;
 
 fn s() -> Session {
     Session::new(doc4me_doc::Document::new())
