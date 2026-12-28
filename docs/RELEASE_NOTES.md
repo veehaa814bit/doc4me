@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Pointing at a button, font, size or colour on the floating toolbar shows the result on the selected text before you click.
+- Thai, Chinese and other text in a chart or diagram set in a Latin font such as Arial shows its letters. It used to show empty boxes, on screen and in PDFs.
 - New Window opens a full second window on the same document, with its own ribbon, caret, zoom and view. Typing and Undo work from either window, and closing the second one leaves the document open. In the web version it is still a second view inside the page.
 - Pointing at a size in Insert › Table shows the table on the page before you click.
 - Background pictures of table cells in OpenDocument files are shown, printed and kept when you save as OpenDocument. Word files can't store them.

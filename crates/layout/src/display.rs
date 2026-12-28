@@ -2102,28 +2102,19 @@ pub(crate) fn text_glyphs(doc: &Document, r: Rect, it: &GraphicItem, alpha: f32,
     // every cluster is set on the original font's width, as in a paragraph (`Builder::shape_with`).
     let fit = doc4me_fonts::word::metric_fit(&family, *bold, false);
     let is_thai = |c: char| ('\u{0E00}'..='\u{0E7F}').contains(&c);
-    let mut runs: Vec<(&str, bool)> = Vec::new();
-    let (mut start, mut cur) = (0, None);
-    for (i, c) in text.char_indices() {
-        let th = is_thai(c);
-        if let Some(prev) = cur.filter(|p| *p != th) {
-            runs.push((text.get(start..i).unwrap_or(""), prev));
-            start = i;
-        }
-        cur = Some(th);
-    }
-    if let Some(th) = cur {
-        runs.push((text.get(start..).unwrap_or(""), th));
-    }
+    let runs = graphic_text_runs(text, resolved.face, *bold, fit.is_some().then_some(&is_thai as &dyn Fn(char) -> bool));
     // (run text, size, glyphs with x counted from the run's start, width)
     let mut pieces = Vec::new();
-    for (run, th) in runs {
+    for (run, th, run_face) in runs {
+        // The fit is the document font's: letters another face draws keep that face's own widths.
+        let fit = fit.filter(|_| run_face.id() == face.id());
         let run_size = size * fit.map_or(1.0, |f| f.scale(th));
-        let shaped = doc4me_fonts::shape(face, run, &[], |c| c);
+        let shaped = doc4me_fonts::shape(run_face.get(), run, &[], |c| c);
         if shaped.is_empty() {
             continue;
         }
-        let kk = run_size / face.upem.max(1.0) as f32;
+        let kk = run_size / run_face.upem.max(1.0) as f32;
+        let ranges = glyph_ranges(&shaped, run.len());
         let bounds = doc4me_doc::cluster::cluster_starts(run);
         let (mut glyphs, mut pen, mut gi) = (Vec::with_capacity(shaped.len()), 0.0f32, 0usize);
         for (bi, &gs) in bounds.iter().enumerate() {
@@ -2150,7 +2141,9 @@ pub(crate) fn text_glyphs(doc: &Document, r: Rect, it: &GraphicItem, alpha: f32,
             }
             pen += adv;
         }
-        pieces.push((run, run_size, glyphs, pen));
+        // (Glyphs left over, of clusters in right-to-left order, would lose their characters.)
+        let ranges = if ranges.len() == glyphs.len() { ranges } else { Vec::new() };
+        pieces.push((run, run_size, glyphs, pen, run_face, ranges));
     }
     if pieces.is_empty() {
         return Vec::new();
@@ -2173,18 +2166,20 @@ pub(crate) fn text_glyphs(doc: &Document, r: Rect, it: &GraphicItem, alpha: f32,
         TextAlign::Right => r.x + r.w - width,
     };
     let mut out = Vec::with_capacity(pieces.len());
-    for (run, run_size, glyphs, w) in pieces {
+    for (run, run_size, glyphs, w, run_face, ranges) in pieces {
+        // A fallback face is emboldened when it has no bold of its own, as in body text.
+        let synth_bold = if run_face.id() == face.id() { resolved.synth_bold } else { *bold && run_face.weight < 600.0 };
         out.push(Draw::Glyphs {
-            face: resolved.face,
+            face: run_face,
             size: run_size,
             glyphs: glyphs.into_iter().map(|(gid, x, y)| (gid, pen + x, baseline + y)).collect(),
             color: *color,
             alpha,
-            synth_bold: resolved.synth_bold,
+            synth_bold,
             synth_italic: false,
             text: run.to_string(),
             link: None,
-            ranges: Vec::new(),
+            ranges,
             preserve_words: false,
             x_scale: 1.0,
             text_bg: None,
@@ -2192,6 +2187,80 @@ pub(crate) fn text_glyphs(doc: &Document, r: Rect, it: &GraphicItem, alpha: f32,
         pen += w;
     }
     out
+}
+
+/// `text` cut into the runs a chart or diagram label is drawn in, each with the face that draws it
+/// and whether it is of the letters `split` tells apart (Thai, for a font fitted to another one's
+/// widths): `primary` where it has the characters, else a fallback face, as in body text, so that
+/// a Thai or Chinese label in a Latin font shows its letters and not boxes. A run `primary` lacks
+/// takes one face covering all of it when there is one, else each character its own. A letter and
+/// its marks are drawn in one face, and spaces stay with the text before them.
+fn graphic_text_runs<'a>(text: &'a str, primary: FaceRef, bold: bool, split: Option<&dyn Fn(char) -> bool>) -> Vec<(&'a str, bool, FaceRef)> {
+    // Characters that show nothing need no glyph: joiners, variation selectors, soft hyphens.
+    let shows = |c: char| !(c.is_whitespace() || matches!(c, '\u{AD}' | '\u{200B}'..='\u{200F}' | '\u{2060}' | '\u{FE00}'..='\u{FE0F}' | '\u{FEFF}'));
+    let starts = doc4me_doc::cluster::cluster_starts(text);
+    // (start, end, told apart by `split`, drawn by `primary`)
+    let mut spans: Vec<(usize, usize, bool, bool)> = Vec::new();
+    for (k, &i) in starts.iter().enumerate() {
+        let end = starts.get(k + 1).copied().unwrap_or(text.len());
+        let Some(s) = text.get(i..end) else { continue };
+        let th = split.is_some_and(|f| s.chars().next().is_some_and(f));
+        let own = s.chars().filter(|c| shows(*c)).all(|c| primary.covers(c));
+        match spans.last_mut() {
+            Some(last) if last.2 == th && (last.3 == own || !s.chars().any(shows)) => last.1 = end,
+            _ => spans.push((i, end, th, own)),
+        }
+    }
+    let db = doc4me_fonts::FontDb::global();
+    let mut out: Vec<(&str, bool, FaceRef)> = Vec::with_capacity(spans.len());
+    for (start, end, th, own) in spans {
+        let Some(s) = text.get(start..end) else { continue };
+        if own {
+            out.push((s, th, primary));
+            continue;
+        }
+        let covering = |s: &str| {
+            let chars: Vec<char> = s.chars().filter(|c| shows(*c)).collect();
+            db.fallback_for_east_asian(&chars, primary.id(), bold, false).map(|f| FaceRef::of(&f))
+        };
+        if let Some(f) = covering(s) {
+            out.push((s, th, f));
+            continue;
+        }
+        let mut run: Option<(FaceRef, usize)> = None;
+        let starts = doc4me_doc::cluster::cluster_starts(s);
+        for (k, &i) in starts.iter().enumerate() {
+            let Some(cl) = s.get(i..starts.get(k + 1).copied().unwrap_or(s.len())) else { continue };
+            if run.is_some() && !cl.chars().any(shows) {
+                continue;
+            }
+            // A face with the whole cluster, else one with its first character.
+            let first = || cl.chars().next().and_then(|c| db.fallback_styled(c, primary.id(), bold, false)).map(|f| FaceRef::of(&f));
+            let f = covering(cl).or_else(first).unwrap_or(primary);
+            match run {
+                Some((cur, _)) if cur.id() == f.id() => {}
+                Some((cur, from)) => {
+                    out.extend(s.get(from..i).map(|t| (t, th, cur)));
+                    run = Some((f, i));
+                }
+                None => run = Some((f, i)),
+            }
+        }
+        if let Some((cur, from)) = run {
+            out.extend(s.get(from..).map(|t| (t, th, cur)));
+        }
+    }
+    out
+}
+
+/// The characters each of `shaped`'s glyphs stands for, in a run `len` bytes long: from its
+/// cluster to the next one in the text, whichever way the run goes.
+fn glyph_ranges(shaped: &[doc4me_fonts::ShapedGlyph], len: usize) -> Vec<std::ops::Range<usize>> {
+    let mut starts: Vec<usize> = shaped.iter().map(|g| g.cluster).collect();
+    starts.sort_unstable();
+    starts.dedup();
+    let end = |c: usize| starts.get(starts.partition_point(|s| *s <= c)).copied().unwrap_or(len);
+    shaped.iter().map(|g| g.cluster.min(len)..end(g.cluster).min(len)).collect()
 }
 
 /// The revision authors in order of first appearance (for their colours): `author`'s place.

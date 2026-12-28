@@ -116,6 +116,28 @@ pub fn show(app: &mut WordApp, ctx: &egui::Context, selection: Rect, viewport: R
         let used = child.min_rect();
         ctx.data_mut(|d| d.insert_temp(shown_id(), [bar, used]));
     });
+    // The page was drawn before the bar: another frame shows this control's preview, or ends it.
+    if app.canvas.command_preview.as_ref() != app.canvas.command_previewed() {
+        ctx.request_repaint();
+    }
+}
+
+/// Asks the page to show what `command` would do while the pointer is on the control `key`. Not
+/// once it is clicked, until the pointer has left it: the page shows what the click did, and a
+/// second preview of Bold would show it undone. Nor while the command is unavailable.
+fn preview(app: &mut WordApp, key: &'static str, resp: Option<&egui::Response>, command: Option<(&str, Value)>) {
+    if resp.is_some_and(egui::Response::clicked) {
+        app.canvas.preview_spent = Some(key);
+    }
+    let Some((id, params)) = command else {
+        if app.canvas.preview_spent == Some(key) {
+            app.canvas.preview_spent = None;
+        }
+        return;
+    };
+    if app.canvas.preview_spent != Some(key) && widgets::enabled(app, id) {
+        app.canvas.command_preview = Some((id.to_string(), params));
+    }
 }
 
 /// The controls in two rows like Word's mini toolbar, reusing the ribbon's widgets so the bar
@@ -124,6 +146,12 @@ fn content(app: &mut WordApp, ui: &mut egui::Ui, t: &Tokens) {
     let st: Value = app.session.run("format.state", &json!({})).unwrap_or_default();
     let flag = |k: &str| st.get(k).and_then(Value::as_bool).unwrap_or(false);
     let align = app.session.doc.para_at(&app.session.sel.focus).map(|p| app.session.doc.styles.resolve_para(&p.props).align).unwrap_or_default();
+    // A button running `id`, previewed while it is pointed at.
+    let button = |ui: &mut egui::Ui, app: &mut WordApp, icon: &str, tip: &str, id: &'static str, on: bool| {
+        let resp = widgets::small(ui, app, icon, None, tip, id, json!({}), on);
+        let over = resp.hovered();
+        preview(app, id, Some(&resp), over.then(|| (id, json!({}))));
+    };
     let row = |ui: &mut egui::Ui, app: &mut WordApp, add: &dyn Fn(&mut egui::Ui, &mut WordApp)| {
         ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), ROW_H), Layout::left_to_right(Align::Center), |ui| {
             ui.set_min_height(ROW_H);
@@ -137,6 +165,7 @@ fn content(app: &mut WordApp, ui: &mut egui::Ui, t: &Tokens) {
         let font = app.previews.font_shown(&stored_font);
         let fams = app.previews.families();
         let prev = app.previews.font_preview_fn();
+        widgets::take_hover(ui.ctx());
         if let Some(f) = widgets::font_combo_warned(ui, "mini_font", COMBO_FONT_W, &font, &fams, Some(&*prev), warning.as_deref()) {
             let _ = if f == crate::widgets::ADD_FONT {
                 app.run("font.add", json!({}))
@@ -146,44 +175,58 @@ fn content(app: &mut WordApp, ui: &mut egui::Ui, t: &Tokens) {
                 let f = app.previews.font_stored(&f);
                 app.run("format.font", json!({"name": f}))
             };
+        } else if let Some(f) = widgets::take_hover(ui.ctx()) {
+            let f = app.previews.font_stored(&f);
+            preview(app, "mini_font", None, Some(("format.font", json!({"name": f}))));
         }
         let size =
             st.get("size").and_then(Value::as_f64).map(|s| if s.fract() == 0.0 { format!("{s:.0}") } else { s.to_string() }).unwrap_or_default();
         let sizes: Vec<String> =
             doc4me_engine::cmd::format::SIZES.iter().map(|s| if s.fract() == 0.0 { format!("{s:.0}") } else { s.to_string() }).collect();
-        if let Some(v) = widgets::combo(ui, "mini_size", COMBO_SIZE_W, &size, &sizes, None)
-            && let Ok(x) = v.trim().parse::<f64>()
-        {
-            let _ = app.run("format.size", json!({"size": x}));
+        widgets::take_hover(ui.ctx());
+        let picked = widgets::combo(ui, "mini_size", COMBO_SIZE_W, &size, &sizes, None);
+        let over = widgets::take_hover(ui.ctx());
+        if let Some(v) = picked {
+            if let Ok(x) = v.trim().parse::<f64>() {
+                let _ = app.run("format.size", json!({"size": x}));
+            }
+        } else if let Some(x) = over.and_then(|v| v.parse::<f64>().ok()) {
+            preview(app, "mini_size", None, Some(("format.size", json!({"size": x}))));
         }
         ui.add_space(GAP);
-        widgets::small(ui, app, "grow", None, "Increase Font Size", "format.growFont", json!({}), false);
-        widgets::small(ui, app, "shrink", None, "Decrease Font Size", "format.shrinkFont", json!({}), false);
+        button(ui, app, "grow", "Increase Font Size", "format.growFont", false);
+        button(ui, app, "shrink", "Decrease Font Size", "format.shrinkFont", false);
     });
 
     row(ui, app, &|ui, app| {
-        widgets::small(ui, app, "bold", None, "Bold", "format.bold", json!({}), flag("bold"));
-        widgets::small(ui, app, "italic", None, "Italic", "format.italic", json!({}), flag("italic"));
-        widgets::small(ui, app, "underline", None, "Underline", "format.underline", json!({}), flag("underline"));
-        widgets::small(ui, app, "strike", None, "Strikethrough", "format.strikethrough", json!({}), flag("strike"));
+        button(ui, app, "bold", "Bold", "format.bold", flag("bold"));
+        button(ui, app, "italic", "Italic", "format.italic", flag("italic"));
+        button(ui, app, "underline", "Underline", "format.underline", flag("underline"));
+        button(ui, app, "strike", "Strikethrough", "format.strikethrough", flag("strike"));
         sep(ui, t);
 
         let hl = app.canvas.last_highlight.clone();
-        widgets::split(ui, app, "highlight", "Text Highlight Color", "format.highlight", json!({"color": hl}), false, None, |ui, app| {
-            highlight_menu(ui, app);
-        });
+        widgets::take_hover(ui.ctx());
+        let main =
+            widgets::split(ui, app, "highlight", "Text Highlight Color", "format.highlight", json!({"color": hl.clone()}), false, None, |ui, app| {
+                highlight_menu(ui, app);
+            });
+        let color = widgets::take_hover(ui.ctx()).or_else(|| main.hovered().then_some(hl));
+        preview(app, "format.highlight", Some(&main), color.map(|c| ("format.highlight", json!({"color": c}))));
         let fc = app.canvas.last_font_color.clone();
         let sw = doc4me_doc::Rgb::parse(&fc).map(crate::theme::c32);
-        widgets::split(ui, app, "fontcolor", "Font Color", "format.color", json!({"color": fc}), false, sw, |ui, app| {
+        let main = widgets::split(ui, app, "fontcolor", "Font Color", "format.color", json!({"color": fc.clone()}), false, sw, |ui, app| {
             font_color_menu(ui, app);
         });
+        let color = widgets::take_hover(ui.ctx()).or_else(|| main.hovered().then_some(fc));
+        preview(app, "format.color", Some(&main), color.map(|c| ("format.color", json!({"color": c}))));
         sep(ui, t);
 
         use doc4me_doc::Align as A;
-        widgets::small(ui, app, "alignLeft", None, "Align Left", "para.alignLeft", json!({}), align == A::Left);
-        widgets::small(ui, app, "alignCenter", None, "Center", "para.alignCenter", json!({}), align == A::Center);
-        widgets::small(ui, app, "alignRight", None, "Align Right", "para.alignRight", json!({}), align == A::Right);
-        widgets::small(ui, app, "justify", None, "Justify", "para.justify", json!({}), align == A::Justify);
+        button(ui, app, "alignLeft", "Align Left", "para.alignLeft", align == A::Left);
+        button(ui, app, "alignCenter", "Center", "para.alignCenter", align == A::Center);
+        button(ui, app, "alignRight", "Align Right", "para.alignRight", align == A::Right);
+        button(ui, app, "justify", "Justify", "para.justify", align == A::Justify);
     });
 }
 
@@ -201,6 +244,7 @@ fn highlight_menu(ui: &mut egui::Ui, app: &mut WordApp) {
             let Some(c) = h.rgb() else { continue };
             let (r, resp) = ui.allocate_exact_size(Vec2::new(18.0, 18.0), Sense::click());
             ui.painter().rect_filled(r, 2.0, egui::Color32::from_rgb(c.0, c.1, c.2));
+            widgets::note_hover(ui, &resp, h.ooxml());
             if resp.on_hover_text(h.name()).clicked() {
                 app.canvas.last_highlight = h.ooxml().to_string();
                 let _ = app.run("format.highlight", json!({"color": h.ooxml()}));
@@ -211,7 +255,9 @@ fn highlight_menu(ui: &mut egui::Ui, app: &mut WordApp) {
             }
         }
     });
-    if ui.pick_label(false, "No Color").clicked() {
+    let none = ui.pick_label(false, "No Color");
+    widgets::note_hover(ui, &none, "none");
+    if none.clicked() {
         let _ = app.run("format.highlight", json!({"color": "none"}));
         ui.close();
     }
@@ -220,7 +266,9 @@ fn highlight_menu(ui: &mut egui::Ui, app: &mut WordApp) {
 /// Font colour: Automatic, the colour grid, Recent Colors and More Colors… (#606).
 fn font_color_menu(ui: &mut egui::Ui, app: &mut WordApp) {
     egui::ScrollArea::vertical().max_height(280.0).show(ui, |ui| {
-        if ui.pick_label(false, "Automatic").clicked() {
+        let auto = ui.pick_label(false, "Automatic");
+        widgets::note_hover(ui, &auto, "auto");
+        if auto.clicked() {
             let _ = app.run("format.color", json!({"color": "auto"}));
             ui.close();
             return;
@@ -339,5 +387,172 @@ mod tests {
         );
         assert!((used.width() - inner.width()).abs() < 0.5, "the bar ({}) should be as wide as its controls ({})", inner.width(), used.width());
         assert!(used.min.x - inner.min.x < 0.5, "the font box starts at the bar's left edge");
+    }
+
+    type H = egui_kittest::Harness<'static, WordApp>;
+
+    fn bar_over(text: &str, selected: &str) -> H {
+        let mut a = WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::new()), Default::default());
+        a.run("text.insert", json!({"text": text})).unwrap();
+        a.run("select.text", json!({"text": selected})).unwrap();
+        let mut h = egui_kittest::Harness::builder().with_size(Vec2::new(1440.0, 900.0)).build_ui_state(
+            |ui, app: &mut WordApp| {
+                let ctx = ui.ctx().clone();
+                app.logic(&ctx);
+                app.ui(ui);
+            },
+            a,
+        );
+        frames(&mut h);
+        h
+    }
+
+    fn frames(h: &mut H) {
+        for _ in 0..6 {
+            h.step();
+        }
+    }
+
+    fn point(h: &mut H, at: egui::Pos2) {
+        h.event(egui::Event::PointerMoved(at));
+        frames(h);
+    }
+
+    fn click(h: &mut H, at: egui::Pos2) {
+        point(h, at);
+        for pressed in [true, false] {
+            h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() });
+            h.step();
+        }
+        frames(h);
+    }
+
+    /// Where the bar's control `k` of row `row` is (0-based, counting `x` points from its left).
+    fn at(h: &H, row: usize, x: f32) -> egui::Pos2 {
+        let [bar, _] = h.ctx.data(|d| d.get_temp::<[Rect; 2]>(shown_id())).expect("the bar is shown");
+        pos2(bar.min.x + PAD_X + x, bar.min.y + PAD_Y + ROW_H / 2.0 + row as f32 * (ROW_H + ROW_GAP))
+    }
+
+    const AWAY: egui::Pos2 = pos2(5.0, 895.0);
+    const BUTTON: f32 = BTN_W + SPACING;
+    /// The left ends of the highlight and font colour buttons, and of the alignments.
+    const HIGHLIGHT: f32 = 4.0 * BUTTON + SEP_W + SPACING;
+    const FONT_COLOR: f32 = HIGHLIGHT + SPLIT_W + SPACING;
+    const ALIGN: f32 = FONT_COLOR + SPLIT_W + SPACING + SEP_W + SPACING;
+
+    fn shown(h: &H) -> Option<(String, Value)> {
+        let c = &h.state().canvas;
+        c.previewed().and_then(|_| c.command_previewed().cloned())
+    }
+
+    #[test]
+    fn pointing_at_a_control_previews_its_command_and_changes_nothing() {
+        let size = COMBO_FONT_W + SPACING + COMBO_SIZE_W + SPACING + GAP;
+        for (row, x, id) in [
+            (0, size + 12.0, "format.growFont"),
+            (0, size + BUTTON + 12.0, "format.shrinkFont"),
+            (1, 12.0, "format.bold"),
+            (1, BUTTON + 12.0, "format.italic"),
+            (1, 2.0 * BUTTON + 12.0, "format.underline"),
+            (1, 3.0 * BUTTON + 12.0, "format.strikethrough"),
+            (1, HIGHLIGHT + 12.0, "format.highlight"),
+            (1, FONT_COLOR + 12.0, "format.color"),
+            (1, ALIGN + BUTTON + 12.0, "para.alignCenter"),
+            (1, ALIGN + 2.0 * BUTTON + 12.0, "para.alignRight"),
+            (1, ALIGN + 3.0 * BUTTON + 12.0, "para.justify"),
+        ] {
+            let mut h = bar_over("The quick brown fox jumps over the lazy dog", "brown fox");
+            let (doc, sel, rev) = (h.state().session.doc.clone(), h.state().session.sel.clone(), h.state().session.rev());
+            let (undo, anchor) = (h.state().session.can_undo(), h.state().canvas.mini_anchor);
+            let p = at(&h, row, x);
+            point(&mut h, p);
+            assert_eq!(shown(&h).map(|c| c.0).as_deref(), Some(id));
+            assert!(h.state().canvas.previewed().is_some_and(|p| p.doc != doc), "{id}: the page shows the change");
+            assert_eq!(h.state().canvas.mini_anchor, anchor, "{id}: the bar stays where it was");
+            point(&mut h, AWAY);
+            assert_eq!(shown(&h), None, "{id}: moving off ends the preview");
+            let s = &h.state().session;
+            assert!(s.doc == doc && s.sel == sel && s.rev() == rev && s.can_undo() == undo, "{id}: the document changed");
+        }
+    }
+
+    #[test]
+    fn a_clicked_control_previews_again_only_after_the_pointer_leaves_it() {
+        let mut h = bar_over("The quick brown fox", "brown");
+        let bold = at(&h, 1, 12.0);
+        let on = |h: &mut H| h.state_mut().session.run("format.state", &json!({})).unwrap()["bold"] == json!(true);
+        click(&mut h, bold);
+        assert!(on(&mut h), "the click made it bold");
+        assert_eq!(shown(&h), None, "the page shows what the click did");
+        point(&mut h, AWAY);
+        point(&mut h, bold);
+        assert_eq!(shown(&h).map(|c| c.0).as_deref(), Some("format.bold"), "and pointed at again, Bold turned off");
+        assert!(on(&mut h));
+    }
+
+    #[test]
+    fn rows_and_swatches_of_the_bars_lists_are_previewed() {
+        let mut h = bar_over("The quick brown fox", "brown");
+        let arrow = at(&h, 0, COMBO_FONT_W + SPACING + COMBO_SIZE_W - 8.0);
+        click(&mut h, arrow);
+        point(&mut h, arrow + Vec2::new(-20.0, 60.0));
+        let (id, params) = shown(&h).expect("a size is previewed");
+        assert_eq!(id, "format.size");
+        assert!(params["size"].as_f64().is_some_and(|s| s > 0.0), "{params}");
+        h.key_press(egui::Key::Escape);
+        frames(&mut h);
+        assert_eq!(shown(&h), None, "closing the list ends it");
+
+        let mut h = bar_over("The quick brown fox", "brown");
+        let arrow = at(&h, 0, COMBO_FONT_W - 8.0);
+        click(&mut h, arrow);
+        point(&mut h, arrow + Vec2::new(-60.0, 80.0));
+        let (id, params) = shown(&h).expect("a font is previewed");
+        assert_eq!(id, "format.font");
+        assert!(params["name"].as_str().is_some_and(|n| !n.is_empty()), "{params}");
+
+        for (x, id, dy) in [(HIGHLIGHT, "format.highlight", 25.0), (FONT_COLOR, "format.color", 70.0)] {
+            let mut h = bar_over("The quick brown fox", "brown");
+            let arrow = at(&h, 1, x + BTN_W + SPACING + 5.0);
+            click(&mut h, arrow);
+            let mut seen = Vec::new();
+            for dx in 0..6 {
+                point(&mut h, arrow + Vec2::new(4.0 + 9.0 * dx as f32, dy));
+                seen.extend(shown(&h).filter(|c| c.0 == id).and_then(|c| c.1["color"].as_str().map(str::to_string)));
+            }
+            seen.dedup();
+            assert!(seen.len() > 1, "{id}: each swatch pointed at is previewed: {seen:?}");
+        }
+    }
+
+    /// Larger text that would need another page isn't previewed: the pages would move under the
+    /// pointer. The click still does it.
+    #[test]
+    fn a_preview_never_adds_a_page() {
+        let mut h = bar_over("a", "a");
+        let a = h.state_mut();
+        a.run("layout.margins", json!({"top": 36, "bottom": 36, "left": 36, "right": 36})).unwrap();
+        a.run("layout.size", json!({"width": 360, "height": 360})).unwrap();
+        a.run("select.all", json!({})).unwrap();
+        a.run("text.insert", json!({"text": "one\ntwo\nthree\nfour\nfive\nsix"})).unwrap();
+        a.run("select.all", json!({})).unwrap();
+        // The largest size that still fits one page.
+        let mut fits = None;
+        for size in [20, 22, 24, 26, 28, 36, 48, 72] {
+            a.run("format.size", json!({"size": size})).unwrap();
+            if a.session.layout().pages.len() > 1 {
+                break;
+            }
+            fits = Some(size);
+        }
+        a.run("format.size", json!({"size": fits.expect("20 pt fits")})).unwrap();
+        frames(&mut h);
+        assert_eq!(h.state_mut().session.layout().pages.len(), 1);
+        let grow = at(&h, 0, COMBO_FONT_W + SPACING + COMBO_SIZE_W + SPACING + GAP + 12.0);
+        point(&mut h, grow);
+        assert_eq!(h.state().canvas.command_previewed().map(|c| c.0.as_str()), Some("format.growFont"), "it was asked for");
+        assert_eq!(shown(&h), None, "but not shown");
+        click(&mut h, grow);
+        assert_eq!(h.state_mut().session.layout().pages.len(), 2);
     }
 }

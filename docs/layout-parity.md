@@ -1,5 +1,7 @@
 # Layout and pagination parity with Microsoft Word
 
+**Chart text in fallback fonts · 2026-12-28.** Text in a chart or diagram whose font lacks its letters (Thai or Chinese in Arial) is drawn in fallback faces, as body text is, on screen and in PDF.
+
 **Inherited header tables and font lists · 2026-12-27.** A percentage-width table in a header or footer a section inherits is sized by the text width of the section it comes from (not where a landscape page's header is turned onto the portrait sheet). A font named as a list (`A;B`) is set in the first one installed. Spaces before a line break hang no further than the margin. Follows WordCraft; not compared with Word itself in this round.
 
 **Page reference errors, Word 2003 indents and modern fonts · 2026-12-27.** Output shows "Error! Bookmark not defined." for a PAGEREF whose bookmark is nowhere in the document, and page references in notes and text boxes show their pages. With `w:doNotSuppressIndentation` before compatibility mode 15, lines start right after a drawing that ends before the indent. A missing font classed as modern is drawn in Calibri, or in Cambria when its alternate is missing too. Follows WordCraft; not compared with Word itself in this round.
@@ -162,6 +164,7 @@ The [justification review](readiness/justification-review-2026-11-13.md) records
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-28 | minor | Chart and diagram text the font lacks is drawn in fallback faces, each letter with its marks (follows WordCraft) |
 | 2026-12-27 | minor | Percentage-width tables in inherited headers and footers take the width of the section they come from, fonts named as a list, and spaces hanging before a line break (follows WordCraft) |
 | 2026-12-27 | minor | PAGEREF to a missing bookmark prints Word's error, page references in notes and text boxes print their pages, Word 2003's indent rules beside drawings, and stand-ins for missing modern fonts (follows WordCraft) |
 | 2026-12-27 | minor | Objects in header and footer cells with Layout in table cell off are placed from the page, wrapped objects left of their cell move in, automatic text takes a shape style's colour, and ODF header and footer spacing and balanced columns are kept (follows WordCraft) |

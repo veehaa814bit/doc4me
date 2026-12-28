@@ -270,7 +270,30 @@ pub fn small(ui: &mut Ui, app: &mut WordApp, icon: &str, label: Option<&str>, ti
     resp
 }
 
-/// A split button: the left part runs `id`, the arrow opens a menu filled by `menu`.
+fn hover_id() -> egui::Id {
+    egui::Id::new("doc4me.optionHover")
+}
+
+/// Notes that the pointer is on `resp`, the choice `value` of a list, colour grid or button, for
+/// [`take_hover`].
+pub(crate) fn note_hover(ui: &Ui, resp: &Response, value: &str) {
+    if resp.hovered() {
+        ui.data_mut(|d| d.insert_temp(hover_id(), value.to_string()));
+    }
+}
+
+/// The choice last noted as pointed at, once: taken before and after drawing a control, it is that
+/// control's (the floating toolbar previews it).
+pub(crate) fn take_hover(ctx: &egui::Context) -> Option<String> {
+    ctx.data_mut(|d| {
+        let v = d.get_temp::<String>(hover_id());
+        d.remove::<String>(hover_id());
+        v
+    })
+}
+
+/// A split button: the left part runs `id`, the arrow opens a menu filled by `menu`. Returns the
+/// left part.
 pub fn split(
     ui: &mut Ui,
     app: &mut WordApp,
@@ -281,7 +304,7 @@ pub fn split(
     checked: bool,
     swatch: Option<Color32>,
     menu: impl FnOnce(&mut Ui, &mut WordApp),
-) {
+) -> Response {
     let tip = tl!(tip);
     let t = Tokens::get(ui.ctx());
     let (r, resp) = ui.allocate_exact_size(vec2(24.0, 22.0), Sense::click());
@@ -310,6 +333,7 @@ pub fn split(
         crate::ribbon_keys::focus_first(ui);
         menu(ui, app);
     });
+    resp
 }
 
 /// Whether a menu button whose menu is about command `id` is on ("" = always).
@@ -579,6 +603,7 @@ pub fn color_grid(ui: &mut Ui, theme: &[doc4me_doc::Rgb]) -> Option<String> {
 pub(crate) fn swatch(ui: &mut Ui, c: doc4me_doc::Rgb) -> bool {
     let (r, resp) = ui.allocate_exact_size(vec2(15.0, 15.0), Sense::click());
     ui.painter().rect_filled(r, 0.0, Color32::from_rgb(c.0, c.1, c.2));
+    note_hover(ui, &resp, &c.hex());
     let t = Tokens::get(ui.ctx());
     ui.painter().rect_stroke(
         r,
@@ -906,17 +931,18 @@ fn list_rows<'a>(
         for k in range {
             let Some(it) = item(k) else { continue };
             let lit = highlight == Some(k);
-            let clicked = match preview {
+            let resp = match preview {
                 Some(p) => {
                     if lit {
                         let r = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), row_h));
                         ui.painter().rect_filled(r, 3.0, fill);
                     }
-                    p(ui, it).clicked()
+                    p(ui, it)
                 }
-                None => ui.pick_label(if highlight.is_some() { lit } else { it == current }, it.as_str()).clicked(),
+                None => ui.pick_label(if highlight.is_some() { lit } else { it == current }, it.as_str()),
             };
-            if clicked {
+            note_hover(ui, &resp, it);
+            if resp.clicked() {
                 out = Some(it.clone());
             }
         }
