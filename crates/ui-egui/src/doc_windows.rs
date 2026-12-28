@@ -16,7 +16,7 @@ macro_rules! window_state {
     ($($(#[$cfg:meta])* $field:ident : $ty:ty),* $(,)?) => {
         /// What a window that isn't the active one keeps of its own.
         #[derive(Default)]
-        struct WindowState {
+        pub(crate) struct WindowState {
             $($(#[$cfg])* $field: $ty,)*
             tab: String,
             backstage: bool,
@@ -24,6 +24,11 @@ macro_rules! window_state {
         }
 
         impl WindowState {
+            fn trade(&mut self, other: &mut WindowState) {
+                std::mem::swap(self, other);
+                self.swap_shared(other);
+            }
+
             /// Trade this state with the active window's.
             fn exchange(&mut self, app: &mut WordApp) {
                 $($(#[$cfg])* std::mem::swap(&mut self.$field, &mut app.$field);)*
@@ -33,6 +38,40 @@ macro_rules! window_state {
             }
         }
     };
+}
+
+/// What a window shares with the other windows on the same document, as fields of `$a` and `$b`.
+macro_rules! swap_shared {
+    ($a:expr, $b:expr) => {
+        std::mem::swap(&mut $a.shown_document, &mut $b.shown_document);
+        std::mem::swap(&mut $a.windows, &mut $b.windows);
+        std::mem::swap(&mut $a.last_autosave, &mut $b.last_autosave);
+        std::mem::swap(&mut $a.dirty_since, &mut $b.dirty_since);
+        std::mem::swap(&mut $a.autosave_path, &mut $b.autosave_path);
+        std::mem::swap(&mut $a.cloud_target, &mut $b.cloud_target);
+        // Answers that arrive between frames come to the document's first window.
+        std::mem::swap(&mut $a.awaiting_save, &mut $b.awaiting_save);
+        std::mem::swap(&mut $a.change_picture_target, &mut $b.change_picture_target);
+        std::mem::swap(&mut $a.recipient_list_pending, &mut $b.recipient_list_pending);
+    };
+}
+
+impl WindowState {
+    /// The state of a new window on the document shown.
+    pub(crate) fn for_new_view() -> WindowState {
+        WindowState { tab: "Home".into(), ..Default::default() }
+    }
+
+    fn swap_shared(&mut self, other: &mut WindowState) {
+        swap_shared!(self, other);
+    }
+
+    /// Trade this state with the one shown, for another window on the same document: all but what
+    /// belongs to the document.
+    pub(crate) fn exchange_view(&mut self, app: &mut WordApp) {
+        self.exchange(app);
+        swap_shared!(self, app);
+    }
 }
 
 window_state! {
@@ -128,11 +167,35 @@ impl DocWindows {
 
 /// Whether the host opens real windows. Inside a page or another window the panes of
 /// [`crate::compare`] show two documents instead.
-fn supported(app: &WordApp) -> bool {
+pub(crate) fn supported(app: &WordApp) -> bool {
     app.services.download.is_none() && app.ctx.as_ref().is_some_and(|c| !c.embed_viewports())
 }
 
 impl WordApp {
+    /// The active document window's id.
+    pub(crate) fn active_window(&self) -> u64 {
+        self.doc_windows.active
+    }
+
+    /// Window `id` was left for another while one of its document's other windows was being
+    /// drawn: give it back its first window's state.
+    pub(crate) fn restore_left_window(&mut self, id: u64, state: &mut WindowState) {
+        if let Some(w) = self.doc_windows.others.iter_mut().find(|w| w.id == id) {
+            state.trade(&mut w.state);
+        }
+    }
+
+    /// The windows on document `doc`, wherever they are kept while another is shown.
+    pub(crate) fn windows_on(&mut self, doc: u64) -> Option<&mut crate::windows::Windows> {
+        if self.shown_document == doc {
+            return Some(&mut self.windows);
+        }
+        if let Some(at) = self.doc_windows.others.iter().position(|w| w.state.shown_document == doc) {
+            return self.doc_windows.others.get_mut(at).map(|w| &mut w.state.windows);
+        }
+        self.parked_windows(doc)
+    }
+
     /// The document windows for `ui.windows`: `{"document", "active"}` each, the first one first.
     pub(crate) fn document_windows(&self) -> Vec<serde_json::Value> {
         let active = self.doc_windows.active;
@@ -514,11 +577,11 @@ mod tests {
         d.frames(2);
         assert!(text(&d.app).contains('!'), "{:?}", text(&d.app));
         // The ribbon tab of one window isn't the other's.
-        d.app.ui.tab = "view".into();
+        d.app.ui.tab = "View".into();
         d.app.run("view.nextWindow", json!({})).unwrap();
         d.frames(2);
         assert_ne!(d.app.session.document_id(), one, "Ctrl+F6 goes to the next window");
-        assert_ne!(d.app.ui.tab, "view");
+        assert_ne!(d.app.ui.tab, "View");
     }
 
     /// The close button of a window closes its document, asking about changes; the first window's
@@ -572,6 +635,101 @@ mod tests {
         d.app.run("view.newWindow", json!({"document": one})).unwrap();
         d.frames(2);
         assert_eq!((d.windows().len(), d.app.session.document_id()), (3, one));
+    }
+
+    fn view_id(d: &Desktop, n: u32) -> ViewportId {
+        ViewportId::from_hash_of(("doc4me-window", d.app.shown_document, n))
+    }
+
+    fn send_view(d: &mut Desktop, n: u32, events: Vec<egui::Event>, close: bool) {
+        let mut info = egui::ViewportInfo::default();
+        if close {
+            info.events.push(egui::ViewportEvent::Close);
+        }
+        let id = view_id(d, n);
+        INPUT.with(|i| i.borrow_mut().insert(id, (events, info)));
+        d.frames(1);
+    }
+
+    fn body(d: &Desktop) -> String {
+        d.app.session.doc.plain_text(StoryRef::Body)
+    }
+
+    fn ctrl(key: egui::Key) -> Vec<egui::Event> {
+        let modifiers = egui::Modifiers { ctrl: true, command: true, ..Default::default() };
+        vec![egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers }]
+    }
+
+    /// New Window opens a whole window with its own caret, zoom and dialogs on the same document;
+    /// typing and Undo reach the document from either.
+    #[test]
+    fn a_new_window_has_a_view_of_its_own() {
+        let mut d = Desktop::new(WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::from_text("One")), Services::default()));
+        d.app.run("caret.docEnd", json!({})).unwrap();
+        d.app.run("view.newWindow", json!({})).unwrap();
+        d.frames(3);
+        assert!(d.app.sent_title.starts_with(&format!("{}:1", d.app.title_stem())), "{}", d.app.sent_title);
+        d.app.run("caret.docStart", json!({})).unwrap();
+        d.app.run("view.zoom", json!({"value": 150})).unwrap();
+        d.frames(1);
+        // The caret of window 2 stayed at the end.
+        send_view(&mut d, 2, vec![egui::Event::Text("!".into())], false);
+        assert_eq!(body(&d), "One!");
+        assert_eq!(d.app.session.sel.focus.off, 0, "this window's caret stays");
+        assert_eq!(d.app.view_window, None);
+        d.app.run("text.insert", json!({"text": "Big "})).unwrap();
+        d.frames(1);
+        assert_eq!(body(&d), "Big One!");
+        send_view(&mut d, 2, ctrl(egui::Key::Z), false);
+        assert_eq!(body(&d), "One!", "Undo is the document's");
+        // A command's dialog opens in the window it was given in.
+        send_view(&mut d, 2, ctrl(egui::Key::H), false);
+        assert!(d.app.dialog.is_none(), "not in the first window");
+        assert!((d.app.session.view.zoom - 1.5).abs() < 0.01 || (d.app.session.view.zoom - 150.0).abs() < 0.01, "{}", d.app.session.view.zoom);
+        // Closing it leaves the document open.
+        send_view(&mut d, 2, Vec::new(), true);
+        d.frames(1);
+        assert!(d.app.windows.others.is_empty());
+        assert_eq!((body(&d).as_str(), d.app.dialog.is_none()), ("One!", true));
+    }
+
+    /// Close in a second window closes just that; another document opened from it leaves both
+    /// documents whole.
+    #[test]
+    fn commands_in_a_second_window_keep_the_first_ones_state() {
+        let mut d = Desktop::new(WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::from_text("One")), Services::default()));
+        let one = d.app.session.document_id();
+        d.app.ui.tab = "View".into();
+        d.app.run("view.newWindow", json!({})).unwrap();
+        d.app.run("view.newWindow", json!({})).unwrap();
+        d.frames(3);
+        send_view(&mut d, 3, ctrl(egui::Key::W), false);
+        d.frames(1);
+        assert_eq!(d.app.windows.numbers(), [1, 2]);
+        assert_eq!(d.app.session.documents().len(), 1);
+        send_view(&mut d, 2, ctrl(egui::Key::N), false);
+        d.frames(2);
+        assert_eq!(d.app.session.documents().len(), 2);
+        assert_ne!(d.app.session.document_id(), one);
+        assert_eq!(d.app.ui.tab, "View");
+        assert!(d.app.windows.others.is_empty(), "the new document has no second window");
+        d.app.run("view.switchWindows", json!({"id": one})).unwrap();
+        d.frames(2);
+        assert_eq!((d.app.session.document_id(), d.app.windows.numbers()), (one, vec![1, 2]));
+        assert_eq!(body(&d), "One");
+        // With documents in windows of their own, too.
+        d.app.run("view.arrangeAll", json!({})).unwrap();
+        d.frames(3);
+        assert_eq!(d.windows().len(), 2);
+        d.app.run("view.switchWindows", json!({"id": one})).unwrap();
+        d.frames(2);
+        d.app.ui.tab = "Layout".into();
+        send_view(&mut d, 2, ctrl(egui::Key::N), false);
+        d.frames(2);
+        assert_eq!((d.windows().len(), d.app.session.documents().len()), (3, 3));
+        d.app.run("view.switchWindows", json!({"id": one})).unwrap();
+        d.frames(2);
+        assert_eq!((d.app.ui.tab.as_str(), d.app.windows.numbers()), ("Layout", vec![1, 2]));
     }
 
     /// AutoSave's file and the caret stay each document's own.

@@ -58,9 +58,99 @@ fn grown(items: &[Placed], by: f32) -> Vec<Placed> {
     for it in &mut items {
         if let Placed::Fill { rect, .. } = it {
             rect.h = (rect.h + by).max(0.0);
+        } else if let Some(bottom) = backdrop_rect(it).map(|r| r.bottom() + by) {
+            resize_backdrop(it, bottom);
         }
     }
     items
+}
+
+/// Most copies drawn of a cell picture tiled at `w` × `h` points. Tiny tiles get fewer: they could
+/// fill any number of small cells with that many.
+fn max_tiles(w: f32, h: f32) -> usize {
+    if w >= 8.0 && h >= 8.0 { 4000 } else { 400 }
+}
+
+/// A cell's background picture in `rect` (the cell's area), cut off at its edges: once at its own
+/// size where its alignment puts it, tiled from the cell's top left, or stretched over the cell.
+fn backdrop(pic: &doc4me_doc::props::CellPicture, rect: Rect, story: StoryRef, path: &[u32]) -> Option<Placed> {
+    use doc4me_doc::props::PictureRepeat;
+    let [w, h] = pic.size;
+    let image = |r: Rect| Placed::Image {
+        rect: r,
+        media: pic.media.clone(),
+        crop: [0.0; 4],
+        story,
+        path: doc4me_doc::Path(path.to_vec()),
+        off: usize::MAX,
+        spin: Default::default(),
+    };
+    let sized = w.is_finite() && h.is_finite() && w > 0.1 && h > 0.1;
+    let items = match pic.repeat {
+        PictureRepeat::Stretch => vec![image(rect)],
+        PictureRepeat::Tile if sized => {
+            let (cols, rows) = ((rect.w / w).ceil().max(1.0), (rect.h / h).ceil().max(1.0));
+            let tiles = cols * rows;
+            // Too many to draw: one stretched over the cell, so it is always covered.
+            if !tiles.is_finite() || tiles > max_tiles(w, h) as f32 {
+                vec![image(rect)]
+            } else {
+                let (cols, rows) = (cols as usize, rows as usize);
+                (0..rows)
+                    .flat_map(|r| (0..cols).map(move |c| (r, c)))
+                    .map(|(r, c)| image(Rect::new(rect.x + c as f32 * w, rect.y + r as f32 * h, w, h)))
+                    .collect()
+            }
+        }
+        PictureRepeat::None if sized => {
+            let at = |a: f32| if a.is_finite() { a.clamp(0.0, 1.0) } else { 0.0 };
+            vec![image(Rect::new(rect.x + (rect.w - w) * at(pic.align[0]), rect.y + (rect.h - h) * at(pic.align[1]), w, h))]
+        }
+        _ => return None,
+    };
+    Some(Placed::Clip { rect, spin: Default::default(), items })
+}
+
+/// The area of a cell's background picture, if `it` is one: it is split and resized with the
+/// cell's shading rather than moved like a picture in the text.
+fn backdrop_rect(it: &Placed) -> Option<Rect> {
+    match it {
+        Placed::Clip { rect, items, .. } if matches!(items.first(), Some(Placed::Image { off: usize::MAX, .. })) => Some(*rect),
+        _ => None,
+    }
+}
+
+pub(crate) fn is_backdrop(it: &Placed) -> bool {
+    backdrop_rect(it).is_some()
+}
+
+/// A cell's background picture made to end at `bottom`: a stretched one fits the new area, a
+/// tiled one gets more rows of tiles or fewer.
+pub(crate) fn resize_backdrop(it: &mut Placed, bottom: f32) {
+    let Placed::Clip { rect, items, .. } = it else { return };
+    let old = *rect;
+    rect.h = (bottom - rect.y).max(0.0);
+    let area = *rect;
+    if let [Placed::Image { rect: image, .. }] = items.as_mut_slice() {
+        if *image == old {
+            *image = area;
+        }
+        return;
+    }
+    let tile = |it: &Placed| if let Placed::Image { rect, .. } = it { *rect } else { Rect::default() };
+    items.retain(|it| tile(it).y < area.bottom());
+    // The last row of tiles again, further down, while the area goes on.
+    let Some(last) = items.last().map(tile).filter(|r| r.h > 0.1) else { return };
+    let row: Vec<Placed> = items.iter().filter(|it| tile(it).y == last.y).cloned().collect();
+    let mut down = last.h;
+    let most = max_tiles(last.w, last.h);
+    while last.y + down < area.bottom() && items.len() + row.len() <= most {
+        items.extend(row.iter().cloned().map(|mut it| {
+            it.translate(0.0, down);
+            it
+        }));
+        down += last.h;
+    }
 }
 
 /// A vertically merged cell's aligned content within its first row's items.
@@ -1245,6 +1335,7 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
     let merge_left = |ri: usize, g: usize| lefts.get(&(ri, g)).copied().unwrap_or(0.0);
     // The fill of the merge going on in each grid column.
     let mut merge_fill: std::collections::HashMap<usize, doc4me_doc::props::Rgb> = std::collections::HashMap::new();
+    let mut merge_picture: std::collections::HashMap<usize, &doc4me_doc::props::CellPicture> = std::collections::HashMap::new();
     for (ri, cells) in rows.into_iter().enumerate() {
         if is_hidden(ri) {
             out.push(RowLayout::default());
@@ -1271,6 +1362,11 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
                 && let Some(f) = c.fill
             {
                 items.push(Placed::Fill { rect, color: f });
+            }
+            // Its background picture goes over the shading and under the text.
+            let picture = t.rows.get(ri).and_then(|r| r.cells.get(ci)).and_then(|cell| cell.props.picture.as_deref());
+            if c.vmerge != VMerge::Continue {
+                items.extend(picture.and_then(|pic| backdrop(pic, rect, story, path)));
             }
             // Pictures behind or in front of the text count towards the alignment, down to their
             // bottom, without making the row taller.
@@ -1371,6 +1467,12 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
             } else if c.vmerge == VMerge::Continue {
                 merge.ends.push((c.x, c.w));
             }
+            if c.vmerge == VMerge::Restart {
+                match picture {
+                    Some(pic) => merge_picture.insert(c.g, pic),
+                    None => merge_picture.remove(&c.g),
+                };
+            }
             match (c.vmerge, c.fill) {
                 (VMerge::Restart, Some(f)) => {
                     merge_fill.insert(c.g, f);
@@ -1381,6 +1483,9 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
                 (VMerge::Continue, _) => {
                     if let Some(color) = merge_fill.get(&c.g) {
                         merge.top.push(Placed::Fill { rect: Rect::new(c.x, 0.0, c.w, merge_left(ri, c.g)), color: *color });
+                    }
+                    if let Some(pic) = merge_picture.get(&c.g) {
+                        merge.top.extend(backdrop(pic, Rect::new(c.x, 0.0, c.w, merge_left(ri, c.g)), story, path));
                     }
                     if !top_vis && let Some(e) = b.top.filter(Border::is_visible) {
                         merge.top.push(Placed::Rule { x0: hx0, y0, x1: hx1, y1: y0, border: e });
@@ -1448,7 +1553,11 @@ pub fn stretched(row: &RowLayout, h: f32) -> RowLayout {
                     *y1 = h;
                 }
             }
-            _ => {}
+            _ => {
+                if backdrop_rect(it).is_some_and(|r| at_bottom(r.bottom())) {
+                    resize_backdrop(it, h);
+                }
+            }
         }
     }
     out.height = h;
@@ -1511,6 +1620,7 @@ pub fn only_page_breaks(row: &RowLayout) -> bool {
                     has_page_break |= line.end == LineEnd::PageBreak;
                 }
             }
+            it if is_backdrop(it) => {}
             Placed::Image { .. } | Placed::Shape { .. } | Placed::Graphic { .. } | Placed::Clip { .. } | Placed::Object { .. } => return false,
             _ => {}
         }
@@ -1836,6 +1946,7 @@ fn split_row_with(row: &RowLayout, cut: f32, keep: bool, limit: f32) -> Option<(
                     *e = e.min(top - before - lift);
                 }
             }
+            it if is_backdrop(it) => {}
             Placed::Image { rect, .. } | Placed::Shape { rect, .. } | Placed::Graphic { rect, .. } | Placed::Clip { rect, .. } => {
                 if rect.bottom() <= cut + 0.01 {
                     kept_any = true;
@@ -1915,6 +2026,19 @@ fn split_row_with(row: &RowLayout, cut: f32, keep: bool, limit: f32) -> Option<(
                     });
                 }
             }
+            // A cell's background picture: the part above the cut stays, and the rest of it goes
+            // on in the continuation's area.
+            Placed::Clip { rect, spin, items } if is_backdrop(it) => {
+                let (above, below) = split_rect(*rect, cut, shift);
+                a.extend(above.map(|rect| Placed::Clip { rect, spin: *spin, items: items.clone() }));
+                b.extend(below.map(|r| {
+                    let mut items = items.clone();
+                    for p in &mut items {
+                        p.translate(0.0, r.y - rect.y.max(cut));
+                    }
+                    Placed::Clip { rect: r, spin: *spin, items }
+                }));
+            }
             Placed::Image { rect, .. }
             | Placed::Shape { rect, .. }
             | Placed::Graphic { rect, .. }
@@ -1974,6 +2098,7 @@ fn split_row_with(row: &RowLayout, cut: f32, keep: bool, limit: f32) -> Option<(
         let bottom = |items: &[Placed]| {
             items
                 .iter()
+                .filter(|it| !is_backdrop(it))
                 .filter_map(|it| match it {
                     Placed::Lines { para, l0, l1, y, .. } => {
                         let base = para.lines.get(*l0).map(|l| l.top).unwrap_or(0.0);
@@ -2010,6 +2135,9 @@ fn split_row_with(row: &RowLayout, cut: f32, keep: bool, limit: f32) -> Option<(
             for it in &mut b {
                 match it {
                     Placed::Fill { rect, .. } | Placed::Cell { rect, .. } => rect.h = rect.h.min((b_height - rect.y).max(0.0)),
+                    Placed::Clip { rect, items, .. } if matches!(items.first(), Some(Placed::Image { off: usize::MAX, .. })) => {
+                        rect.h = rect.h.min((b_height - rect.y).max(0.0));
+                    }
                     Placed::Rule { y0, y1, .. } if (*y0 - *y1).abs() < 0.01 && (*y0 - old_bottom).abs() < 0.02 => {
                         *y0 = b_height;
                         *y1 = b_height;

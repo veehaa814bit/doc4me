@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- New Window opens a full second window on the same document, with its own ribbon, caret, zoom and view. Typing and Undo work from either window, and closing the second one leaves the document open. In the web version it is still a second view inside the page.
+- Pointing at a size in Insert › Table shows the table on the page before you click.
+- Background pictures of table cells in OpenDocument files are shown, printed and kept when you save as OpenDocument. Word files can't store them.
 - Markdown files keep reference links, the first number of a list, lists inside quotes and an item's further paragraphs, and HTML comments no longer show up as text.
 - A list item with more than one paragraph stays one item in OpenDocument, HTML and Markdown files, so the numbers after it no longer start again at 1.
 - English spelling follows the text's region: "colour" is marked in US English and "color" in British English, each with the right spelling suggested first. Canadian English has its own rules.

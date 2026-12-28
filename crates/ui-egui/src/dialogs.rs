@@ -1512,6 +1512,8 @@ pub fn table_grid_picker(ui: &mut Ui, app: &mut WordApp) {
         }
     });
     ui.data_mut(|d| d.insert_temp(id, new_hover));
+    // The page shows the table meanwhile, as in Word.
+    app.canvas.table_preview = (new_hover.0 > 0 && clicked.is_none()).then_some(new_hover);
     if let Some((r, c)) = clicked {
         let _ = app.run("insert.table", json!({"rows": r, "cols": c}));
         ui.close();

@@ -1,9 +1,10 @@
 //! View › Window: more views of the open document, as in Word.
 //!
 //! Split divides the document area into two panes, each scrolled on its own (one selection, as
-//! in Word's split window). New Window opens another window on the same document with its own
-//! scroll position; the document, and so its selection, is shared. Arrange All tiles the
-//! windows, View Side by Side puts two next to each other (with Synchronous Scrolling, which
+//! in Word's split window). New Window opens another window on the same document: a whole one,
+//! with its own ribbon, dialogs, caret, zoom and view, where the system opens several; inside a
+//! page or another window it is a second view with its own scroll position, which shares the
+//! selection. The document and its undo history are always shared. Arrange All tiles the windows, View Side by Side puts two next to each other (with Synchronous Scrolling, which
 //! scrolls them together), and Switch Windows brings one to the front.
 //!
 //! Each view keeps its own [`CanvasState`]; drawing one swaps it into `WordApp::canvas` for the
@@ -14,12 +15,19 @@ use serde_json::{Value, json};
 
 use crate::WordApp;
 use crate::canvas::CanvasState;
+use crate::doc_windows::WindowState;
 
 /// Another window on the document (View › New Window).
 pub struct DocWindow {
     /// 2, 3…: the number after the colon in its title; the first window is 1.
     pub number: u32,
     pub(crate) canvas: CanvasState,
+    /// Its caret and how it shows the document, once it was drawn as a whole window.
+    view: Option<doc4me_engine::WindowView>,
+    /// Its ribbon tab, dialogs and so on, while another window is drawn.
+    state: Option<Box<WindowState>>,
+    /// The lower pane of its own Split, and the upper pane's share.
+    split: (Option<Box<CanvasState>>, f32),
     /// Its close button was pressed: dropped once the frame is drawn.
     closing: bool,
 }
@@ -38,6 +46,8 @@ pub struct Windows {
     compare_with: Option<u32>,
     /// Synchronous Scrolling is on (it only acts while side by side).
     pub sync_scroll: bool,
+    /// The window last used: what belongs to the app (the file browser, Read Aloud…) shows there.
+    front: u32,
     /// Scroll offset of each window (by number) last frame, for Synchronous Scrolling.
     last_offsets: Vec<(u32, egui::Vec2)>,
     /// Windows just scrolled along with another: their next move is that, not the user's.
@@ -57,6 +67,7 @@ impl Default for Windows {
             side_by_side: false,
             compare_with: None,
             sync_scroll: true,
+            front: 1,
             last_offsets: Vec::new(),
             following: Vec::new(),
             focus: None,
@@ -100,7 +111,7 @@ impl Windows {
 
     fn open(&mut self) -> u32 {
         let number = self.others.iter().map(|w| w.number).max().unwrap_or(1) + 1;
-        self.others.push(DocWindow { number, canvas: CanvasState::default(), closing: false });
+        self.others.push(DocWindow { number, canvas: CanvasState::default(), view: None, state: None, split: (None, 0.5), closing: false });
         self.focus = Some(number);
         number
     }
@@ -224,13 +235,89 @@ pub(crate) fn active_document(app: &mut WordApp, ui: &mut Ui) {
 /// Whether any view of the document has the keyboard (so the window's own shortcuts don't run
 /// a second time).
 pub(crate) fn any_canvas_focused(app: &WordApp) -> bool {
-    app.canvas.focused || app.windows.split.as_ref().is_some_and(|c| c.focused) || app.windows.others.iter().any(|w| w.canvas.focused)
+    // (A window with a view of its own handles its own shortcuts.)
+    let inside = app.windows.others.iter().any(|w| w.view.is_none() && w.canvas.focused);
+    app.canvas.focused || app.windows.split.as_ref().is_some_and(|c| c.focused) || inside
+}
+
+/// Whether the user clicked or typed in the window being drawn, or the system closes it.
+fn used(ctx: &egui::Context) -> bool {
+    ctx.input(|i| {
+        i.events
+            .iter()
+            .any(|e| matches!(e, egui::Event::PointerButton { pressed: true, .. } | egui::Event::Key { pressed: true, .. } | egui::Event::Text(_)))
+    })
+}
+
+/// Whether the window being drawn is the one last used of those on its document.
+pub(crate) fn in_front(app: &mut WordApp, ctx: &egui::Context) -> bool {
+    let number = app.view_window.unwrap_or(1);
+    if used(ctx) {
+        app.windows.front = number;
+    }
+    app.windows.front == number
+}
+
+/// Draw window `i` on the document as a whole window: its own state and view are traded with
+/// the first window's for the time that takes.
+fn draw_whole(app: &mut WordApp, ui: &mut Ui, i: usize) {
+    let (home, doc) = (app.active_window(), app.session.document_id());
+    let Some(w) = app.windows.others.get_mut(i) else { return };
+    let number = w.number;
+    let mut state = w.state.take().unwrap_or_else(|| Box::new(WindowState::for_new_view()));
+    let mut canvas = std::mem::take(&mut w.canvas);
+    let mut split = std::mem::take(&mut w.split);
+    let view = w.view.take();
+    let new = view.is_none();
+    let mut view = view.unwrap_or_else(|| app.session.copy_view());
+    state.exchange_view(app);
+    std::mem::swap(&mut app.canvas, &mut canvas);
+    std::mem::swap(&mut app.windows.split, &mut split.0);
+    std::mem::swap(&mut app.windows.split_ratio, &mut split.1);
+    app.session.swap_view(&mut view);
+    if new {
+        // It opens as a window even when the first one fills the screen.
+        app.session.view.full_screen = false;
+        app.canvas.want_focus = true;
+    }
+    app.view_window = Some(number);
+    app.draw(ui);
+    app.view_window = None;
+    let closing = std::mem::take(&mut app.close_view) || ui.ctx().input(|inp| inp.viewport().close_requested());
+    // The document's own first window gets its state back, wherever it is now: a command here can
+    // have brought up another document.
+    if let Some(windows) = app.windows_on(doc) {
+        std::mem::swap(&mut windows.split, &mut split.0);
+        std::mem::swap(&mut windows.split_ratio, &mut split.1);
+    }
+    if app.active_window() != home {
+        app.restore_left_window(home, &mut state);
+    } else if app.session.document_id() == doc && app.shown_document == doc {
+        app.session.swap_view(&mut view);
+        std::mem::swap(&mut app.canvas, &mut canvas);
+        state.exchange_view(app);
+        if let Some(w) = app.windows.others.iter_mut().find(|w| w.number == number) {
+            (w.canvas, w.view, w.state, w.split) = (canvas, Some(view), Some(state), split);
+            w.closing |= closing;
+        }
+    } else {
+        // The new document's page stays; the rest of the window is the first one's again.
+        let shown = std::mem::take(&mut app.canvas);
+        state.exchange_view(app);
+        if app.shown_document != doc {
+            app.canvas = shown;
+        }
+    }
 }
 
 /// Draw the other windows (each a viewport of its own: a real window on the desktop, a window
 /// inside the main one where the host can't open more), then arrange, focus and scroll them
 /// together as asked.
 pub(crate) fn show_others(app: &mut WordApp, ui: &mut Ui) {
+    if app.view_window.is_some() {
+        return;
+    }
+    let whole = crate::doc_windows::supported(app);
     let ctx = ui.ctx().clone();
     let title = app.title_stem();
     for i in 0..app.windows.others.len() {
@@ -238,6 +325,9 @@ pub(crate) fn show_others(app: &mut WordApp, ui: &mut Ui) {
         let name = format!("{title}:{number}");
         let builder = ViewportBuilder::default().with_title(name).with_inner_size([960.0, 720.0]);
         ctx.show_viewport_immediate(viewport_id(app, number), builder, |ui, _class| {
+            if whole {
+                return draw_whole(app, ui, i);
+            }
             let Some(w) = app.windows.others.get_mut(i) else { return };
             let mut canvas = std::mem::take(&mut w.canvas);
             std::mem::swap(&mut app.canvas, &mut canvas);
@@ -259,7 +349,11 @@ pub(crate) fn show_others(app: &mut WordApp, ui: &mut Ui) {
     if app.windows.others.is_empty() && before > 0 {
         app.windows.side_by_side = false;
     }
+    if !app.windows.numbers().contains(&app.windows.front) {
+        app.windows.front = 1;
+    }
     if let Some(n) = app.windows.focus.take() {
+        app.windows.front = n;
         ctx.send_viewport_cmd_to(viewport_id(app, n), ViewportCommand::Focus);
     }
     if let Some(how) = app.windows.arrange.take() {
@@ -378,6 +472,34 @@ mod tests {
         assert_eq!(state(&a)["syncScroll"], false);
         a.run("view.sideBySide", json!({})).unwrap();
         assert_eq!(state(&a)["sideBySide"], false);
+    }
+
+    /// Insert › Table's grid shows the table on the page, and leaves the document alone.
+    #[test]
+    fn the_table_grid_previews_on_the_page() {
+        let mut a = app();
+        let show = |a: &mut WordApp, size| {
+            let ctx = a.ctx.clone().unwrap_or_default();
+            for _ in 0..3 {
+                ctx.run_ui(Default::default(), |ui| {
+                    a.logic(&ui.ctx().clone());
+                    a.canvas.table_preview = size;
+                    a.ui(ui);
+                })
+                .textures_delta
+                .clear();
+            }
+        };
+        show(&mut a, None);
+        let (rev, sel) = (a.session.rev(), a.session.sel.clone());
+        show(&mut a, Some((3, 2)));
+        let shown = a.canvas.previewed().expect("a preview");
+        let cells = shown.layout.pages[0].items.iter().filter(|it| matches!(it, doc4me_layout::Placed::Cell { .. })).count();
+        assert_eq!(cells, 6);
+        assert_eq!((a.session.rev(), &a.session.sel, a.session.can_undo()), (rev, &sel, false));
+        assert!(!a.session.layout().pages[0].items.iter().any(|it| matches!(it, doc4me_layout::Placed::Cell { .. })));
+        show(&mut a, None);
+        assert!(a.canvas.previewed().is_none());
     }
 
     #[test]

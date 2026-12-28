@@ -28,6 +28,10 @@ const EDGE_SPEED_MAX: f32 = 720.0;
 const EDGE_MAX_DT: f32 = 0.1;
 
 pub struct CanvasState {
+    /// The table size under the pointer in Insert › Table's grid, for this frame.
+    pub(crate) table_preview: Option<(usize, usize)>,
+    /// The page with that table in it ([`shown_preview`]).
+    preview: Option<TablePreview>,
     textures: HashMap<usize, (u64, TextureHandle)>,
     /// What each page texture was rendered from ([`PageSig`]).
     page_sigs: HashMap<usize, PageSig>,
@@ -166,6 +170,11 @@ pub struct CanvasState {
 }
 
 impl CanvasState {
+    #[cfg(test)]
+    pub(crate) fn previewed(&self) -> Option<&doc4me_engine::Preview> {
+        self.preview.as_ref().and_then(|p| p.shown.as_deref())
+    }
+
     /// The cached rendering of a page.
     pub(crate) fn page_texture(&self, page: usize) -> Option<&TextureHandle> {
         self.textures.get(&page).map(|(_, t)| t)
@@ -221,9 +230,35 @@ impl CanvasState {
     }
 }
 
+/// Insert › Table's live preview, kept while it is asked for again.
+struct TablePreview {
+    size: (usize, usize),
+    /// The layout it was made beside, and where the caret was.
+    live: std::sync::Arc<DocLayout>,
+    sel: doc4me_engine::Selection,
+    shown: Option<std::rc::Rc<doc4me_engine::Preview>>,
+}
+
+/// The page as Insert › Table would leave it, while its grid is pointed at. It runs on a copy:
+/// clicking the grid applies the command to the document.
+fn shown_preview(app: &mut WordApp, live: &std::sync::Arc<DocLayout>) -> Option<std::rc::Rc<doc4me_engine::Preview>> {
+    let Some(size) = app.canvas.table_preview.take() else {
+        app.canvas.preview = None;
+        return None;
+    };
+    let kept = |p: &TablePreview| p.size == size && std::sync::Arc::ptr_eq(&p.live, live) && p.sel == app.session.sel;
+    if !app.canvas.preview.as_ref().is_some_and(kept) {
+        let shown = app.session.preview_layout("insert.table", &json!({"rows": size.0, "cols": size.1})).map(std::rc::Rc::new);
+        app.canvas.preview = Some(TablePreview { size, live: live.clone(), sel: app.session.sel.clone(), shown });
+    }
+    app.canvas.preview.as_ref().and_then(|p| p.shown.clone())
+}
+
 impl Default for CanvasState {
     fn default() -> Self {
         CanvasState {
+            table_preview: None,
+            preview: None,
             textures: HashMap::new(),
             page_sigs: HashMap::new(),
             page_keys: PageKeys::default(),
@@ -980,7 +1015,9 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
             crate::keys::canvas_events(app, ui.ctx());
         }
     }
-    let layout = app.session.layout();
+    let live = app.session.layout();
+    let preview = shown_preview(app, &live);
+    let layout = preview.as_ref().map_or_else(|| live.clone(), |p| p.layout.clone());
     if let Some(anchor) = reflow_anchor
         && let Some(page) = reading_anchor_page(&layout, &anchor)
     {
@@ -1040,10 +1077,10 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
             app.canvas.scroll_to_caret = true;
         }
     }
-    let caret = layout.caret_on(&app.session.sel_ends().focus, app.session.page_hint);
+    let caret = layout.caret_on(&preview.as_ref().map_or(app.session.sel_ends(), |p| &p.sel).focus, app.session.page_hint);
     // Editing a header/footer (or a note) dims the body; once per frame, for every page.
     let dim_body = dims_body(app, &layout);
-    if let Some(c) = caret {
+    if let Some(c) = caret.filter(|_| preview.is_none()) {
         app.session.page_hint = c.page;
     }
     let mut scroll_target: Option<Rect> = None;
@@ -1239,13 +1276,22 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                         let y0 = ((a[1] * scale_px).floor().max(0.0) as u32).min(ph - 1);
                         let x1 = ((a[2] * scale_px).ceil() as u32).clamp(x0 + 1, pw);
                         let y1 = ((a[3] * scale_px).ceil() as u32).clamp(y0 + 1, ph);
-                        let img = doc4me_render::render_page_area(&app.session.doc, page, scale_px, x0, y0, x1 - x0, y1 - y0, &opts);
+                        let img = doc4me_render::render_page_area(
+                            preview.as_ref().map_or(&app.session.doc, |p| &p.doc),
+                            page,
+                            scale_px,
+                            x0,
+                            y0,
+                            x1 - x0,
+                            y1 - y0,
+                            &opts,
+                        );
                         let ci = egui::ColorImage::from_rgba_unmultiplied([img.width as usize, img.height as usize], &img.to_straight());
                         tex.set_partial([x0 as usize, y0 as usize], ci, egui::TextureOptions::LINEAR);
                         *k = key;
                     }
                     (_, slot) => {
-                        let img = doc4me_render::render_page(&app.session.doc, page, scale_px, &opts);
+                        let img = doc4me_render::render_page(preview.as_ref().map_or(&app.session.doc, |p| &p.doc), page, scale_px, &opts);
                         let ci = egui::ColorImage::from_rgba_unmultiplied([img.width as usize, img.height as usize], &img.to_straight());
                         match slot {
                             Some((k, tex)) => {
@@ -1343,7 +1389,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                 let settings = &app.session.doc.settings;
                 // A section with a document grid (`w:docGrid`) shows that grid: lines at the line
                 // pitch and, for a character grid, columns at the character pitch.
-                let sections = app.session.doc.sections();
+                let sections = preview.as_ref().map_or(&app.session.doc, |p| &p.doc).sections();
                 let sect = sections.get(page.section).map(|(_, s)| *s);
                 let step = match sect.and_then(|s| s.grid_line_pitch().map(|lp| (s, lp))) {
                     Some((s, lp)) => {
@@ -1405,6 +1451,19 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
         app.canvas.textures.retain(|k, _| keep(k));
         app.canvas.page_sigs.retain(|k, _| keep(k));
         app.canvas.page_rects = rects.clone();
+        if let Some(p) = &preview {
+            // The preview shows its page and where the caret would be. What is drawn over the
+            // document (selection, frames, comments) is placed by the document's own layout.
+            app.canvas.mini_anchor = None;
+            if let Some(c) = layout.caret_on(&p.sel.focus, app.session.page_hint)
+                && let Some(pr) = rects.get(c.page)
+            {
+                let scale = layout.pages.get(c.page).map_or(geo.scale, |page| page_screen_scale(*pr, page, geo.scale));
+                let (x, y) = ((pr.min.x + c.x * scale).round() + 0.5, pr.min.y + c.top * scale);
+                painter.line_segment([pos2(x, y), pos2(x, y + c.height * scale)], Stroke::new(1.5, caret_color));
+            }
+            return (resp, rects);
+        }
         balloons(app, ui, &painter, &rects, &layout, geo.scale);
         // Find › Reading Highlight.
         let marks: Vec<(Pos, Pos)> = app.session.find_highlights().iter().take(5000).cloned().collect();
@@ -1607,7 +1666,14 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
         app.ribbon_dropped = false;
     }
     // Screen readers: the document under the canvas, with the caret (#488).
-    crate::a11y::expose(app, ui.ctx(), resp.id, &layout, &rects, area);
+    crate::a11y::expose(app, ui.ctx(), resp.id, &live, &rects, area);
+    if preview.is_some() {
+        // The pointer is on the grid; a click on the page closes it.
+        if let (Some(h), Some(v)) = (hruler, vruler) {
+            rulers(app, ui, h, v, &rects, &live, geo.scale);
+        }
+        return;
+    }
     // Double-click the space between two pages (or the line between them) to hide or show it.
     if !middle_gesture
         && resp.double_clicked()

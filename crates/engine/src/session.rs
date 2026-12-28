@@ -411,7 +411,9 @@ fn value_bytes(v: &Value) -> usize {
 #[path = "session/documents.rs"]
 mod documents;
 mod find_results;
+mod views;
 pub use documents::{DocInfo, DocState, MAX_DOCUMENTS};
+pub use views::{Preview, WindowView};
 
 /// Most pending front-end requests a session keeps.
 pub const MAX_UI_REQUESTS: usize = 64;
