@@ -10,7 +10,10 @@
 //! - `ui.key {key, shift?, alt?, cmd?}`, `ui.text {text}`: keyboard input through egui
 //! - `ui.scroll {dy, dx?, x?, y?, unit?}`: a wheel turn; `ui.touch {phase, x, y, id?, force?}`: a
 //!   finger on a touchscreen
-//! - `ui.screenshot {path?}`: PNG of the window; `ui.render {path?, page?, scale?}`: page PNG
+//! - `ui.accessTree`, `ui.dialog.*` and controls named by `id`, `label` or `control`:
+//!   [`crate::control_ui`]
+//! - `ui.closeWindow`, `ui.clipboard`, `ui.ime`, `ui.drop`, `ui.replayAt`
+//! - `ui.screenshot {path?, region?}`: PNG of the window; `ui.render {path?, page?, scale?}`: page PNG
 //!   (without `path`, both reply with the PNG as base64 `png`)
 //! - `ui.parity`: feature catalog parity
 
@@ -68,7 +71,14 @@ impl ControlRequest {
 
 pub enum Outcome {
     Done(Value),
-    Screenshot { path: Option<String> },
+    Screenshot {
+        path: Option<String>,
+        region: Option<egui::Rect>,
+    },
+    /// The request reads the window's accessibility tree: handle it again once there is one.
+    NeedsTree,
+    /// The reply comes when the dialog has been filled in or answered.
+    Dialog(crate::control_ui::Job),
 }
 
 fn ok(v: Value) -> Outcome {
@@ -84,6 +94,11 @@ pub fn inspect(app: &mut WordApp, ctx: &egui::Context) -> Value {
     json!({
         "ui": app.prefs(),
         "view": app.session.view,
+        "document": app.session.document_id(),
+        "documents": app.session.documents().iter().map(|d| json!({"id": d.id, "title": d.title, "path": d.path, "dirty": d.dirty, "active": d.active})).collect::<Vec<_>>(),
+        "windows": {"current": app.active_window(), "all": app.document_windows()},
+        "dialogs": app.dialog.iter().map(|d| json!({"id": d.name(), "parent": null, "key": d.name(), "fields": serde_json::to_value(d).unwrap_or_default()})).collect::<Vec<_>>(),
+        "status": app.status_msg.as_ref().map(|(m, _)| m),
         "dialog": app.dialog.as_ref().map(|d| serde_json::to_value(d).unwrap_or_default()),
         "window": [r.width(), r.height()],
         "canvasRect": app.canvas.canvas_rect.map(|c| [c.left(), c.top(), c.width(), c.height()]),
@@ -131,12 +146,220 @@ fn mods(p: &Value) -> egui::Modifiers {
     }
 }
 
-fn click_events(app: &mut WordApp, pos: egui::Pos2, button: egui::PointerButton, count: u64, m: egui::Modifiers) {
+fn move_to(app: &mut WordApp, pos: egui::Pos2) {
+    app.control.pointer = Some(pos);
     app.synthetic.push(egui::Event::PointerMoved(pos));
-    for _ in 0..count.clamp(1, 3) {
-        app.synthetic.push(egui::Event::PointerButton { pos, button, pressed: true, modifiers: m });
-        app.synthetic.push(egui::Event::PointerButton { pos, button, pressed: false, modifiers: m });
+}
+
+/// The button goes down (and stays, for `ui.release` to let go of) or up.
+fn press(app: &mut WordApp, pos: egui::Pos2, button: egui::PointerButton, pressed: bool, modifiers: egui::Modifiers) {
+    app.control.held_buttons.retain(|b| *b != button);
+    if pressed {
+        app.control.held_buttons.push(button);
     }
+    app.synthetic.push(egui::Event::PointerButton { pos, button, pressed, modifiers });
+}
+
+fn click_events(app: &mut WordApp, pos: egui::Pos2, button: egui::PointerButton, count: u64, m: egui::Modifiers) {
+    move_to(app, pos);
+    for _ in 0..count.clamp(1, 3) {
+        press(app, pos, button, true, m);
+        press(app, pos, button, false, m);
+    }
+}
+
+fn button(p: &Value) -> Result<egui::PointerButton, String> {
+    match p.get("button") {
+        None | Some(Value::Null) => Ok(egui::PointerButton::Primary),
+        Some(v) => match v.as_str() {
+            Some("left" | "primary") => Ok(egui::PointerButton::Primary),
+            Some("right" | "secondary") => Ok(egui::PointerButton::Secondary),
+            Some("middle") => Ok(egui::PointerButton::Middle),
+            _ => Err(format!("unknown button {v}: use left, right or middle")),
+        },
+    }
+}
+
+/// The place `p` gives: a control's centre moved by `x`, `y`; a point of a page (`coordinates`:
+/// `"document"`, `page`); or a point of the window. `None` when it gives none.
+fn point(app: &mut WordApp, p: &Value) -> Result<Option<egui::Pos2>, String> {
+    let num = |k: &str| match p.get(k) {
+        None | Some(Value::Null) => Ok(None),
+        Some(v) => v.as_f64().map(|v| v as f32).filter(|v| v.is_finite()).map(Some).ok_or_else(|| format!("bad `{k}`")),
+    };
+    let (x, y) = (num("x")?, num("y")?);
+    let (dx, dy) = (x.unwrap_or(0.0), y.unwrap_or(0.0));
+    let on_page = match p.get("coordinates").map(|c| c.as_str()) {
+        None | Some(Some("screen")) => false,
+        Some(Some("document")) => true,
+        _ => return Err("`coordinates` must be \"screen\" or \"document\"".into()),
+    };
+    if crate::control_ui::names_control(p) {
+        let t = crate::control_ui::target(app, p)?.ok_or("no such control")?;
+        let r = t.rect.ok_or("the control has no place on screen")?;
+        return Ok(Some(r.center() + egui::vec2(dx, dy)));
+    }
+    if on_page {
+        let page = match p.get("page") {
+            None | Some(Value::Null) => 0,
+            Some(v) => v.as_u64().and_then(|v| usize::try_from(v).ok()).ok_or("`page` must be a whole number from 0 up")?,
+        };
+        return crate::canvas::page_to_screen(app, page, dx, dy).map(Some).ok_or_else(|| "page not on screen".to_string());
+    }
+    Ok((x.is_some() || y.is_some()).then(|| egui::pos2(dx, dy)))
+}
+
+/// Whether a request names a control, itself or at an end of a drag.
+fn needs_tree(req: &ControlRequest) -> bool {
+    let p = &req.params;
+    match req.method.as_str() {
+        "ui.accessTree" | "ui.dialog.inspect" => true,
+        "ui.click" | "ui.move" | "ui.focus" | "ui.press" | "ui.release" | "ui.wheel" | "ui.scroll" | "ui.drop" => crate::control_ui::names_control(p),
+        "ui.drag" => ["from", "to"].iter().any(|k| p.get(k).is_some_and(crate::control_ui::names_control)),
+        _ => false,
+    }
+}
+
+/// Methods that queue input: their replies wait until it has been drawn.
+pub(crate) fn is_input(method: &str) -> bool {
+    matches!(
+        method,
+        "ui.click"
+            | "ui.clickText"
+            | "ui.move"
+            | "ui.press"
+            | "ui.release"
+            | "ui.drag"
+            | "ui.key"
+            | "ui.scroll"
+            | "ui.wheel"
+            | "ui.touch"
+            | "ui.text"
+            | "ui.type"
+            | "ui.ime"
+            | "ui.drop"
+            | "ui.focus"
+    )
+}
+
+/// The document another than the shown one a request is about (`doc`).
+fn other_document(app: &WordApp, p: &Value) -> Result<Option<u64>, String> {
+    let id = match p.get("doc") {
+        None | Some(Value::Null) => return Ok(None),
+        Some(v) => v.as_u64().ok_or("`doc` must be an open document's id")?,
+    };
+    if !app.session.is_open(id) {
+        return Err(format!("no open document has the id {id}"));
+    }
+    Ok((id != app.session.document_id()).then_some(id))
+}
+
+/// Run a command on an open document that isn't the one shown, which stays as it is.
+fn execute_on(app: &mut WordApp, doc: u64, id: &str, mut params: Value) -> Outcome {
+    if id.starts_with("ui.") || matches!(id, "file.exit" | "file.quit") {
+        return err(format!("`{id}` works on the window: make the document active first (view.switchWindows {{\"id\": {doc}}})"));
+    }
+    let id = if id == "file.close" {
+        if params.get("save").and_then(Value::as_bool) == Some(true) {
+            return err("`save` applies to the shown document only: save this one first, then close it");
+        }
+        params = json!({"id": doc, "force": params.get("force").cloned().unwrap_or(json!(false))});
+        "file.closeDocument"
+    } else {
+        id
+    };
+    if id == "file.closeDocument" {
+        let target = match params.get("id") {
+            None | Some(Value::Null) => doc,
+            Some(v) => match v.as_u64() {
+                Some(t) => t,
+                None => return err("`id` must be an open document's id"),
+            },
+        };
+        if app.session.document_dirty(target) && params.get("force").and_then(Value::as_bool) != Some(true) {
+            return err(UNSAVED);
+        }
+        // Closed from the shown document, so its window goes with it.
+        return match app.execute(id, json!({"id": target, "force": true})) {
+            Ok(v) => ok(v),
+            Err(e) => err(e),
+        };
+    }
+    let r = app.session.with_document(doc, |s| s.run(id, &params));
+    match r {
+        Ok(Ok(v)) => ok(v),
+        Ok(Err(e)) | Err(e) => err(e),
+    }
+}
+
+/// `ui.clipboard`: put these flavours on the clipboard.
+fn set_clipboard(app: &WordApp, ctx: &egui::Context, p: &Value) -> Result<Value, String> {
+    let text = |k: &str| match p.get(k) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) => Ok(Some(s.clone())),
+        Some(_) => Err(format!("`{k}` must be text")),
+    };
+    let (plain, html, rtf) = (text("text")?, text("html")?, text("rtf")?);
+    let png = match text("png")? {
+        None => None,
+        Some(s) => {
+            let bytes = doc4me_engine::cmd::insert::base64_decode(&s).ok_or("`png` is not base64")?;
+            if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+                return Err("`png` is not a PNG picture".into());
+            }
+            Some(bytes)
+        }
+    };
+    if plain.is_none() && html.is_none() && rtf.is_none() && png.is_none() {
+        return Err("give at least one of text, html, rtf, png".into());
+    }
+    let mut offered = Vec::new();
+    match &app.services.system_clipboard {
+        Some(c) => {
+            if plain.is_some() {
+                offered.push("text");
+            }
+            if html.is_some() {
+                offered.push("html");
+            }
+            if rtf.is_some() && c.formats.rtf {
+                offered.push("rtf");
+            }
+            if png.is_some() && c.formats.png {
+                offered.push("png");
+            }
+            if offered.is_empty() {
+                return Err("this system's clipboard doesn't take that from Doc4Me: give text or html too".into());
+            }
+            (c.set)(&doc4me_engine::clip_transfer::SystemClip {
+                text: plain.unwrap_or_default(),
+                html: html.unwrap_or_default(),
+                rtf,
+                png,
+                ..Default::default()
+            })?;
+        }
+        None => {
+            let plain = plain.ok_or("this host's clipboard takes text only")?;
+            ctx.copy_text(plain);
+            offered.push("text");
+        }
+    }
+    Ok(json!({"offered": offered}))
+}
+
+/// `ui.closeWindow`: the close button of a document window.
+fn close_window(app: &mut WordApp, ctx: &egui::Context, p: &Value) -> Result<Value, String> {
+    let id = match p.get("window") {
+        None | Some(Value::Null) => app.active_window(),
+        Some(v) => v.as_u64().ok_or("`window` must be a window's key (ui.inspect's windows)")?,
+    };
+    let viewport = app.window_viewport(id).ok_or_else(|| format!("no window has the key {id}"))?;
+    if matches!(app.dialog, Some(crate::dialogs::Dialog::SaveChanges { .. })) {
+        return Ok(json!({"requested": false, "reason": "a Save prompt is open: answer it first"}));
+    }
+    ctx.send_viewport_cmd_to(viewport, egui::ViewportCommand::Close);
+    Ok(json!({"requested": true}))
 }
 
 /// Programmatic calls never open the Save Changes prompt, so a command that would close a
@@ -172,10 +395,27 @@ pub fn handle(app: &mut WordApp, ctx: &egui::Context, req: &ControlRequest) -> O
     let s = |k: &str| p.get(k).and_then(Value::as_str);
     // Numbers beyond f32 (1e300) count as missing, so no position or delta is infinite.
     let f = |k: &str| p.get(k).and_then(Value::as_f64).map(|v| v as f32).filter(|v| v.is_finite());
+    if app.control.tree.is_none() && needs_tree(req) {
+        return Outcome::NeedsTree;
+    }
+    macro_rules! tri {
+        ($r:expr) => {
+            match $r {
+                Ok(v) => v,
+                Err(e) => return err(e),
+            }
+        };
+    }
     match req.method.as_str() {
         "engine.execute" | "command" => {
             let Some(id) = s("command").or(s("id")) else { return err("missing `command`") };
             let params = p.get("params").cloned().filter(|v| !v.is_null()).unwrap_or(json!({}));
+            if let Some(doc) = tri!(other_document(app, p)) {
+                return execute_on(app, doc, id, params);
+            }
+            if id == "ui.quit" {
+                return quit(app, &params);
+            }
             if let Some(e) = discard_refused(app, id, &params) {
                 return err(e);
             }
@@ -201,22 +441,67 @@ pub fn handle(app: &mut WordApp, ctx: &egui::Context, req: &ControlRequest) -> O
                 json!({"id": "ui.recoveryReclaim", "label": "Reclaim recovery backups", "location": "File › Info", "shortcut": null,
                     "params": r#"{"answer"?: "reclaim|cancel"}"#, "enabled": app.session.recovery_ready() && !app.session.recovery_busy()}),
             ]);
+            // `search`: every word in the id, the label or the place.
+            if let Some(q) = s("search") {
+                let words: Vec<String> = q.split_whitespace().map(str::to_lowercase).collect();
+                commands.retain(|c| {
+                    let text = ["id", "label", "location"].map(|k| c.get(k).and_then(Value::as_str).unwrap_or("")).join(" ").to_lowercase();
+                    words.iter().all(|w| text.contains(w))
+                });
+            }
             ok(Value::Array(commands))
         }
-        "document.inspect" => match app.session.run("document.inspect", p) {
+        "document.inspect" => match tri!(other_document(app, p)) {
+            Some(doc) => execute_on(app, doc, "document.inspect", p.clone()),
+            None => match app.session.run("document.inspect", p) {
+                Ok(v) => ok(v),
+                Err(e) => err(e),
+            },
+        },
+        "ui.accessTree" => match app.control.tree.clone() {
+            Some(t) => ok(crate::control_ui::access_tree(&t)),
+            None => Outcome::NeedsTree,
+        },
+        "ui.dialog.inspect" => match crate::control_ui::inspect_dialog(app, p) {
             Ok(v) => ok(v),
             Err(e) => err(e),
         },
+        "ui.dialog.set" | "ui.dialog.confirm" | "ui.dialog.cancel" => match crate::control_ui::dialog_job(app, ctx, &req.method, p) {
+            Ok(job) => Outcome::Dialog(job),
+            Err(e) => err(e),
+        },
+        "ui.closeWindow" => ok(tri!(close_window(app, ctx, p))),
+        "ui.clipboard" => ok(tri!(set_clipboard(app, ctx, p))),
+        "ui.replayAt" => {
+            let Some(at) = f("at").filter(|v| (0.0..=1.0).contains(v)) else { return err("`at` must be a number from 0 to 1") };
+            tri!(crate::ink::replay_at(app, at));
+            ctx.request_repaint();
+            ok(json!({"at": at}))
+        }
         "ui.inspect" => ok(inspect(app, ctx)),
         "ui.parity" => ok(doc4me_engine::catalog::parity(&app.session.registry)),
         "ui.click" => {
-            let (Some(x), Some(y)) = (f("x"), f("y")) else { return err("missing x/y") };
-            let button = match s("button") {
-                Some("right") => egui::PointerButton::Secondary,
-                _ => egui::PointerButton::Primary,
-            };
+            let button = tri!(button(p));
+            let hold = p.get("hold").and_then(Value::as_bool).unwrap_or(false);
             let count = p.get("count").and_then(Value::as_u64).unwrap_or(1);
-            click_events(app, egui::pos2(x, y), button, count, mods(p));
+            if let Some(t) = tri!(crate::control_ui::target(app, p)) {
+                if t.disabled {
+                    return err("the control is disabled");
+                }
+                // A plain click is the node's own action, which works for a control scrolled out of
+                // sight too; `control` places the pointer on it.
+                if t.click && button == egui::PointerButton::Primary && count == 1 && !hold && mods(p).is_none() && p.get("control").is_none() {
+                    app.synthetic.push(crate::control_ui::action(t.id, egui::accesskit::Action::Click, None));
+                    return ok(json!({"queued": true}));
+                }
+            }
+            let Some(pos) = tri!(point(app, p)) else { return err("missing x/y") };
+            if hold {
+                move_to(app, pos);
+                press(app, pos, button, true, mods(p));
+            } else {
+                click_events(app, pos, button, count, mods(p));
+            }
             ok(json!({"queued": true}))
         }
         "ui.clickText" => {
@@ -228,65 +513,99 @@ pub fn handle(app: &mut WordApp, ctx: &egui::Context, req: &ControlRequest) -> O
             ok(json!({"screen": [pos.x, pos.y]}))
         }
         "ui.move" => {
-            let (Some(x), Some(y)) = (f("x"), f("y")) else { return err("missing x/y") };
-            app.synthetic.push(egui::Event::PointerMoved(egui::pos2(x, y)));
+            let rest = p.get("rest").filter(|v| !v.is_null());
+            if rest.is_some_and(|v| !v.as_f64().is_some_and(|v| (0.0..=10.0).contains(&v))) {
+                return err("`rest` must be 0 to 10 seconds");
+            }
+            let Some(pos) = tri!(point(app, p)) else { return err("missing x/y") };
+            move_to(app, pos);
             ok(json!({"queued": true}))
         }
-        "ui.press" | "ui.release" => {
-            let (Some(x), Some(y)) = (f("x"), f("y")) else { return err("missing x/y") };
-            let pos = egui::pos2(x, y);
-            app.synthetic.push(egui::Event::PointerMoved(pos));
-            app.synthetic.push(egui::Event::PointerButton {
-                pos,
-                button: egui::PointerButton::Primary,
-                pressed: req.method == "ui.press",
-                modifiers: mods(p),
-            });
+        "ui.press" => {
+            let button = tri!(button(p));
+            let Some(pos) = tri!(point(app, p)) else { return err("missing x/y") };
+            move_to(app, pos);
+            press(app, pos, button, true, mods(p));
+            ok(json!({"queued": true}))
+        }
+        "ui.release" => {
+            let at = tri!(point(app, p));
+            let pos = at.or(app.control.pointer).or_else(|| ctx.input(|i| i.pointer.latest_pos())).unwrap_or_default();
+            let m = mods(p);
+            let given = |k: &str| p.get(k).is_some_and(|v| !v.is_null());
+            let mut keys = Vec::new();
+            let mut buttons = Vec::new();
+            if given("key") {
+                let Some(k) = s("key").and_then(key_from) else { return err("unknown key") };
+                keys.push(k);
+            }
+            if given("button") {
+                buttons.push(tri!(button(p)));
+            }
+            if !given("key") && !given("button") {
+                // Everything `hold` keeps down; the primary button when nothing is known to be.
+                keys.append(&mut app.control.held_keys);
+                buttons.append(&mut app.control.held_buttons);
+                if buttons.is_empty() && at.is_some() {
+                    buttons.push(egui::PointerButton::Primary);
+                }
+            }
+            if at.is_some() {
+                move_to(app, pos);
+            }
+            for b in buttons {
+                press(app, pos, b, false, m);
+            }
+            for k in keys {
+                app.control.held_keys.retain(|h| *h != k);
+                app.synthetic.push(egui::Event::Key { key: k, physical_key: None, pressed: false, repeat: false, modifiers: m });
+            }
             ok(json!({"queued": true}))
         }
         "ui.drag" => {
-            let (Some(x), Some(y), Some(tx), Some(ty)) = (f("x"), f("y"), f("toX"), f("toY")) else { return err("missing x/y/toX/toY") };
+            let (from, to) = if p.get("from").is_some() || p.get("to").is_some() {
+                let mut end = |k: &str| match p.get(k) {
+                    Some(v) if v.is_object() => point(app, v)?.ok_or_else(|| format!("`{k}` needs x/y or a control")),
+                    _ => Err(format!("`{k}` must be a point ({{x, y}} or {{control}})")),
+                };
+                (tri!(end("from")), tri!(end("to")))
+            } else {
+                let (Some(x), Some(y), Some(tx), Some(ty)) = (f("x"), f("y"), f("toX"), f("toY")) else { return err("missing x/y/toX/toY") };
+                (egui::pos2(x, y), egui::pos2(tx, ty))
+            };
+            let button = tri!(button(p));
             let m = mods(p);
-            let steps = p.get("steps").and_then(Value::as_u64).unwrap_or(8).clamp(1, 100);
-            app.synthetic.push(egui::Event::PointerMoved(egui::pos2(x, y)));
-            app.synthetic.push(egui::Event::PointerButton {
-                pos: egui::pos2(x, y),
-                button: egui::PointerButton::Primary,
-                pressed: true,
-                modifiers: m,
-            });
+            let steps = p.get("steps").and_then(Value::as_u64).unwrap_or(8).clamp(1, 200);
+            move_to(app, from);
+            press(app, from, button, true, m);
             for i in 1..=steps {
-                let k = i as f32 / steps as f32;
-                app.synthetic.push(egui::Event::PointerMoved(egui::pos2(x + (tx - x) * k, y + (ty - y) * k)));
+                move_to(app, from + (to - from) * (i as f32 / steps as f32));
             }
-            app.synthetic.push(egui::Event::PointerButton {
-                pos: egui::pos2(tx, ty),
-                button: egui::PointerButton::Primary,
-                pressed: false,
-                modifiers: m,
-            });
+            press(app, to, button, false, m);
             ok(json!({"queued": true}))
         }
         "ui.key" => {
             let Some(k) = s("key").and_then(key_from) else { return err("unknown key") };
             let m = mods(p);
             app.synthetic.push(egui::Event::Key { key: k, physical_key: None, pressed: true, repeat: false, modifiers: m });
-            app.synthetic.push(egui::Event::Key { key: k, physical_key: None, pressed: false, repeat: false, modifiers: m });
+            app.control.held_keys.retain(|h| *h != k);
+            if p.get("hold").and_then(Value::as_bool) == Some(true) {
+                app.control.held_keys.push(k);
+            } else {
+                app.synthetic.push(egui::Event::Key { key: k, physical_key: None, pressed: false, repeat: false, modifiers: m });
+            }
             ok(json!({"queued": true}))
         }
-        "ui.scroll" => {
+        "ui.scroll" | "ui.wheel" => {
             // A wheel turn (points; positive y moves the content down) over `x`, `y`, by default
             // the middle of the document area.
-            let at = match (f("x"), f("y")) {
-                (Some(x), Some(y)) => egui::pos2(x, y),
-                _ => app.canvas.canvas_rect.map_or(ctx.content_rect().center(), |r| r.center()),
-            };
+            let at = tri!(point(app, p)).unwrap_or_else(|| app.canvas.canvas_rect.map_or(ctx.content_rect().center(), |r| r.center()));
             let delta = egui::vec2(f("dx").unwrap_or(0.0), f("dy").unwrap_or(0.0));
             if !(delta.x.is_finite() && delta.y.is_finite()) {
                 return err("bad dx/dy");
             }
-            let unit = if s("unit") == Some("line") { egui::MouseWheelUnit::Line } else { egui::MouseWheelUnit::Point };
-            app.synthetic.push(egui::Event::PointerMoved(at));
+            let unit = if matches!(s("unit"), Some("line" | "lines")) { egui::MouseWheelUnit::Line } else { egui::MouseWheelUnit::Point };
+            move_to(app, at);
             app.synthetic.push(egui::Event::MouseWheel { unit, delta, phase: egui::TouchPhase::Move, modifiers: mods(p) });
             ok(json!({"queued": true}))
         }
@@ -325,15 +644,84 @@ pub fn handle(app: &mut WordApp, ctx: &egui::Context, req: &ControlRequest) -> O
             }
             ok(json!({"queued": true}))
         }
-        "ui.text" => {
+        "ui.ime" => {
+            let event = match (s("preedit"), s("commit")) {
+                (Some(text), None) => {
+                    let len = text.chars().count();
+                    let cursor = match p.get("cursor").filter(|c| !c.is_null()) {
+                        None => None,
+                        Some(c) => {
+                            let at = |i: usize| c.get(i).and_then(Value::as_u64).and_then(|v| usize::try_from(v).ok());
+                            match (at(0), at(1)) {
+                                (Some(a), Some(b)) if a <= b && b <= len => Some(a..b),
+                                _ => return err("`cursor` must be [start, end] in the preedit's characters"),
+                            }
+                        }
+                    };
+                    egui::ImeEvent::Preedit { text: text.to_string(), active_range_chars: cursor }
+                }
+                (None, Some(text)) => egui::ImeEvent::Commit(text.to_string()),
+                _ => return err("give `preedit` or `commit`"),
+            };
+            app.synthetic.push(egui::Event::Ime(event));
+            ok(json!({"queued": true}))
+        }
+        "ui.drop" => {
+            if cfg!(target_arch = "wasm32") {
+                return err("files can't be dropped by path in the browser");
+            }
+            let paths: Option<Vec<std::path::PathBuf>> =
+                p.get("paths").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(Into::into).collect());
+            let Some(paths) = paths.filter(|v| !v.is_empty()) else { return err("missing `paths`") };
+            if let Some(missing) = paths.iter().find(|f| !f.is_file()) {
+                return err(format!("{}: no such file", missing.display()));
+            }
+            if let Some(pos) = tri!(point(app, p)) {
+                move_to(app, pos);
+            }
+            if p.get("hover_only").and_then(Value::as_bool) == Some(true) {
+                app.control.hover = paths;
+            } else {
+                app.control.hover.clear();
+                app.control.drop = paths;
+            }
+            ok(json!({"queued": true}))
+        }
+        "ui.text" | "ui.type" => {
             let Some(t) = s("text") else { return err("missing text") };
             app.synthetic.push(egui::Event::Text(t.to_string()));
             ok(json!({"queued": true}))
         }
-        "ui.screenshot" => Outcome::Screenshot { path: s("path").map(str::to_string) },
+        "ui.screenshot" => {
+            if app.active_window() != 0 {
+                return err("only the first document window can be captured: make its document active first (view.switchWindows), or use ui.render");
+            }
+            let region = match p.get("region").filter(|v| !v.is_null()) {
+                None => None,
+                Some(v) => {
+                    let n = |i: usize| v.get(i).and_then(Value::as_f64).map(|v| v as f32).filter(|v| v.is_finite());
+                    match (n(0), n(1), n(2), n(3)) {
+                        (Some(a), Some(b), Some(c), Some(d)) if c > a && d > b => Some(egui::Rect::from_min_max(egui::pos2(a, b), egui::pos2(c, d))),
+                        _ => return err("`region` must be [x0, y0, x1, y1] in points, with x1 > x0 and y1 > y0"),
+                    }
+                }
+            };
+            Outcome::Screenshot { path: s("path").map(str::to_string), region }
+        }
         "ui.render" => {
             let page = p.get("page").and_then(Value::as_u64).unwrap_or(1);
             let scale = f("scale").unwrap_or(2.0);
+            if let Some(doc) = tri!(other_document(app, p)) {
+                if let Some(path) = s("path") {
+                    return execute_on(app, doc, "file.exportPng", json!({"path": path, "page": page, "scale": scale}));
+                }
+                let options = crate::print_page::preview_options(app);
+                return match app.session.with_document(doc, |s| render_png(s, &options, page, scale)) {
+                    Ok(Ok(v)) => ok(v),
+                    Ok(Err(e)) => err(e),
+                    Err(e) => err(e),
+                };
+            }
             match s("path") {
                 Some(path) => match app.session.run("file.exportPng", &json!({"path": path, "page": page, "scale": scale})) {
                     Ok(v) => ok(v),
@@ -341,7 +729,7 @@ pub fn handle(app: &mut WordApp, ctx: &egui::Context, req: &ControlRequest) -> O
                 },
                 // No path: the PNG travels in the reply. Never a fixed name in the shared
                 // temporary folder, where another user could have planted a link to a file.
-                None => match render_png(app, page, scale) {
+                None => match render_png(&app.session, &crate::print_page::preview_options(app), page, scale) {
                     Ok(v) => ok(v),
                     Err(e) => err(e),
                 },
@@ -357,19 +745,20 @@ pub fn handle(app: &mut WordApp, ctx: &egui::Context, req: &ControlRequest) -> O
             ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(size));
             ok(json!({"width": size.x, "height": size.y}))
         }
+        "ui.focus" if crate::control_ui::names_control(p) => {
+            let Some(t) = tri!(crate::control_ui::target(app, p)) else { return err("no such control") };
+            if t.disabled || !t.focus {
+                return err("the control can't take the keyboard");
+            }
+            app.synthetic.push(crate::control_ui::action(t.id, egui::accesskit::Action::Focus, None));
+            ok(json!({"queued": true}))
+        }
         "ui.focus" => {
             ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
             app.canvas.want_focus = true;
             ok(json!({}))
         }
-        "app.quit" => {
-            // Quitting closes the document: unsaved work needs the same explicit `force`.
-            if let Some(e) = quit_refused(app, p) {
-                return err(e);
-            }
-            app.quit_requested = true;
-            ok(json!({}))
-        }
+        "app.quit" | "ui.quit" => quit(app, p),
         other => {
             // Anything else: a command id, held to the same unsaved-work guard.
             if let Some(e) = discard_refused(app, other, p) {
@@ -383,15 +772,38 @@ pub fn handle(app: &mut WordApp, ctx: &egui::Context, req: &ControlRequest) -> O
     }
 }
 
+/// Quitting closes every document: unsaved work needs the same explicit `force`.
+fn quit(app: &mut WordApp, params: &Value) -> Outcome {
+    if let Some(e) = quit_refused(app, params) {
+        return err(e);
+    }
+    app.quit_requested = true;
+    ok(json!({}))
+}
+
 /// A page rendered by the engine, as base64 PNG in the reply (the same shape as the headless
 /// MCP server's `ui.render`).
-fn render_png(app: &WordApp, page: u64, scale: f32) -> Result<Value, String> {
+fn render_png(session: &doc4me_engine::Session, options: &doc4me_render::RenderOptions, page: u64, scale: f32) -> Result<Value, String> {
     let page = usize::try_from(page.max(1)).unwrap_or(usize::MAX).saturating_sub(1);
-    let l = app.session.export_layout();
+    let l = session.export_layout();
     let pg = l.pages.get(page).ok_or_else(|| format!("no page {}", page + 1))?;
-    let img = doc4me_render::render_page(&app.session.doc, pg, scale.clamp(0.1, 8.0), &crate::print_page::preview_options(app));
+    let img = doc4me_render::render_page(&session.doc, pg, scale.clamp(0.1, 8.0), options);
     let png = img.to_png();
     Ok(json!({"png": doc4me_engine::cmd::insert::base64_encode(&png), "width": img.width, "height": img.height, "pages": l.pages.len()}))
+}
+
+/// The part of a window picture `region` (in points) covers, held to the picture.
+pub(crate) fn crop(image: &egui::ColorImage, region: egui::Rect, pixels_per_point: f32) -> Option<egui::ColorImage> {
+    let [w, h] = image.size;
+    let px = |v: f32, max: usize| ((v * pixels_per_point).round().max(0.0) as usize).min(max);
+    let (x0, x1) = (px(region.left(), w), px(region.right(), w));
+    let (y0, y1) = (px(region.top(), h), px(region.bottom(), h));
+    if x1 <= x0 || y1 <= y0 {
+        return None;
+    }
+    let pixels: Vec<egui::Color32> =
+        image.pixels.chunks(w.max(1)).take(y1).skip(y0).filter_map(|row| row.get(x0..x1)).flat_map(|row| row.iter().copied()).collect();
+    (pixels.len() == (x1 - x0).saturating_mul(y1 - y0)).then(|| egui::ColorImage::new([x1 - x0, y1 - y0], pixels))
 }
 
 /// The window screenshot: written to `path` when one was given, else base64 PNG in the reply

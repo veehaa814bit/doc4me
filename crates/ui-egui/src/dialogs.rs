@@ -1552,21 +1552,9 @@ fn count_dialog_frame(ctx: &egui::Context, id: egui::Id) {
     }
 }
 
-pub fn show(app: &mut WordApp, ctx: &egui::Context) {
-    let Some(mut d) = app.dialog.take() else {
-        ctx.data_mut(|d| d.remove::<(egui::Id, u8)>(dialog_top_key()));
-        // A Format dialog of Modify Style closed some other way: back to Modify Style.
-        if let Some(sc) = app.style_scratch.take() {
-            crate::style_format::finish(app, sc);
-        }
-        return;
-    };
-    // Modify Style › Format…: its dialog formats the scratch document (swapped in to draw).
-    let mut scratch = app.style_scratch.take().filter(|_| crate::style_format::uses_scratch(d.name()));
-    let parked = if scratch.is_none() { app.style_scratch.take() } else { None };
-    let mut open = true;
-    let mut close = false;
-    let title = match &d {
+/// The dialog's name in its title bar (English).
+fn window_title(d: &Dialog) -> &'static str {
+    match d {
         Dialog::RenameDocument { .. } => "Rename Document",
         Dialog::Font { .. } => "Font",
         Dialog::Paragraph { .. } => "Paragraph",
@@ -1638,8 +1626,30 @@ pub fn show(app: &mut WordApp, ctx: &egui::Context) {
         Dialog::Frameset(d) => d.title(),
         Dialog::WordPerfectHelp(d) => d.title(),
         Dialog::CustomXml(d) => d.title(),
+    }
+}
+
+/// The id of the window a dialog is drawn in.
+pub(crate) fn window_id(d: &Dialog) -> egui::Id {
+    egui::Id::new(("dialog", window_title(d)))
+}
+
+pub fn show(app: &mut WordApp, ctx: &egui::Context) {
+    let Some(mut d) = app.dialog.take() else {
+        ctx.data_mut(|d| d.remove::<(egui::Id, u8)>(dialog_top_key()));
+        // A Format dialog of Modify Style closed some other way: back to Modify Style.
+        if let Some(sc) = app.style_scratch.take() {
+            crate::style_format::finish(app, sc);
+        }
+        return;
     };
-    let id = egui::Id::new(("dialog", title));
+    // Modify Style › Format…: its dialog formats the scratch document (swapped in to draw).
+    let mut scratch = app.style_scratch.take().filter(|_| crate::style_format::uses_scratch(d.name()));
+    let parked = if scratch.is_none() { app.style_scratch.take() } else { None };
+    let mut open = true;
+    let mut close = false;
+    let title = window_title(&d);
+    let id = window_id(&d);
     let shown = place_dialog(ctx, id, egui::Window::new(tl!(title)).id(id).collapsible(false).resizable(false)).open(&mut open).show(ctx, |ui| {
         ui.set_min_width(340.0);
         if let Some(sc) = scratch.as_mut() {

@@ -79,6 +79,8 @@ impl crate::backend::Backend for FakeApp {
         self.calls.lock().unwrap().push((method.to_string(), params.clone()));
         match method {
             "ui.render" | "ui.screenshot" => Ok(json!({"png": doc4me_engine::cmd::insert::base64_encode(b"\x89PNG"), "width": 1, "height": 1})),
+            "ui.accessTree" => Ok(json!({"nodes": []})),
+            m if m.starts_with("ui.dialog.") || m == "ui.click" => Ok(json!({})),
             other => Err(format!("unexpected {other}")),
         }
     }
@@ -166,4 +168,87 @@ fn render_page_rejects_a_page_number_that_does_not_fit() {
     assert_eq!(r["result"]["isError"], true, "page 2^32: {r}");
     let r = call(&mut s, 31, "tools/call", json!({"name": "render_page", "arguments": {"page": 1, "scale": 0.5}}));
     assert_eq!(r["result"]["isError"], false, "page 1 still renders: {r}");
+}
+
+/// The document tools work on the open document `doc` names, which stays in the background.
+#[test]
+fn tools_address_an_open_document() {
+    let mut s = Server::new(Box::new(Headless::default()));
+    tool(&mut s, "new_document", json!({}));
+    tool(&mut s, "type_text", json!({"text": "First"}));
+    let ids = |s: &mut Server| -> Vec<(u64, bool)> {
+        let l = tool(s, "list_documents", json!({}));
+        l["documents"].as_array().unwrap().iter().map(|d| (d["id"].as_u64().unwrap(), d["active"] == true)).collect()
+    };
+    let first = ids(&mut s).into_iter().find(|(_, active)| *active).unwrap().0;
+    tool(&mut s, "new_document", json!({}));
+    tool(&mut s, "type_text", json!({"text": "Second"}));
+    tool(&mut s, "type_text", json!({"text": " more", "doc": first}));
+    tool(&mut s, "batch", json!({"commands": [{"command": "text.insert", "params": {"text": " again"}}], "doc": first}));
+    assert_eq!(tool(&mut s, "get_text", json!({"doc": first}))["text"].as_str().unwrap().trim(), "First more again");
+    assert_eq!(tool(&mut s, "get_text", json!({}))["text"].as_str().unwrap().trim(), "Second");
+    assert_eq!(tool(&mut s, "inspect_document", json!({"doc": first}))["blocks"][0]["text"], "First more again");
+    let r = call(&mut s, 12, "tools/call", json!({"name": "render_page", "arguments": {"doc": first, "scale": 0.2}}));
+    assert_eq!(r["result"]["content"][0]["type"], "image", "{r}");
+    assert!(ids(&mut s).iter().any(|(id, active)| *id != first && *active), "the second stays active");
+    for bad in [json!(u64::MAX), json!(-1), json!("1"), json!(1.5), json!(1e300), json!({}), json!([first])] {
+        for name in ["get_text", "inspect_document", "render_page"] {
+            let r = call(&mut s, 13, "tools/call", json!({"name": name, "arguments": {"doc": bad}}));
+            assert_eq!(r["result"]["isError"], true, "{name} with doc {bad}: {r}");
+        }
+    }
+}
+
+/// `insert_table` fills a table in one call; bad values are errors and change nothing.
+#[test]
+fn insert_table_fills_a_table() {
+    let mut s = Server::new(Box::new(Headless::default()));
+    let wide: Vec<Value> = (0..64).map(|i| json!(i)).collect();
+    for args in [
+        json!({}),
+        json!({"values": null}),
+        json!({"values": "x"}),
+        json!({"values": [["a", "b"], ["c"]]}),
+        json!({"values": [wide]}),
+        json!({"values": []}),
+    ] {
+        let r = call(&mut s, 12, "tools/call", json!({"name": "insert_table", "arguments": args}));
+        assert_eq!(r["result"]["isError"], true, "{args}: {r}");
+    }
+    assert!(!tool(&mut s, "inspect_document", json!({}))["blocks"].to_string().contains("table"));
+    tool(&mut s, "insert_table", json!({"values": [["Month", "Cases"], ["January", 12]], "header": true}));
+    let blocks = tool(&mut s, "inspect_document", json!({}))["blocks"].to_string();
+    assert!(["Month", "Cases", "January", "12"].iter().all(|c| blocks.contains(c)), "{blocks}");
+}
+
+#[test]
+fn agent_folders_are_the_confinement() {
+    let mut s = Server::new(Box::new(Headless::default()));
+    assert_eq!(tool(&mut s, "agent_folders", json!({})), json!({"read_folder": null, "write_folder": null}));
+    let dir = std::env::temp_dir().canonicalize().unwrap();
+    let roots = doc4me_engine::file_access::AutomationRoots::new(Some(&dir), None).unwrap();
+    let mut s = Server::new(Box::new(Headless::default().with_automation_roots(roots)));
+    let f = tool(&mut s, "agent_folders", json!({}));
+    assert!(f["read_folder"].is_string() && f["write_folder"].is_null(), "{f}");
+}
+
+/// The tools for the app's window go to the control channel's methods.
+#[test]
+fn dialogs_and_controls_go_through_the_app() {
+    let calls = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let mut s = Server::new(Box::new(FakeApp { calls: calls.clone() }));
+    let fields = json!([{"field": "Before", "value": 6}]);
+    for (name, args, method, params) in [
+        ("access_tree", json!({}), "ui.accessTree", json!({})),
+        ("click", json!({"label": "Bold"}), "ui.click", json!({"label": "Bold"})),
+        ("dialog", json!({"action": "inspect"}), "ui.dialog.inspect", json!({"dialog": "top"})),
+        ("dialog", json!({"action": "set", "fields": fields}), "ui.dialog.set", json!({"dialog": "top", "fields": fields})),
+        ("dialog", json!({"action": "confirm", "choice": "OK"}), "ui.dialog.confirm", json!({"dialog": "top", "choice": "OK"})),
+    ] {
+        let r = call(&mut s, 10, "tools/call", json!({"name": name, "arguments": args}));
+        assert_eq!(r["result"]["isError"], false, "{name}: {r}");
+        assert_eq!(calls.lock().unwrap().pop().unwrap(), (method.to_string(), params));
+    }
+    let r = call(&mut s, 10, "tools/call", json!({"name": "dialog", "arguments": {"action": "burn"}}));
+    assert_eq!(r["result"]["isError"], true);
 }

@@ -16,6 +16,11 @@ pub trait Backend {
     fn has_ui(&self) -> bool;
     /// Short human description ("headless", "connected to 127.0.0.1:7981").
     fn describe(&self) -> String;
+    /// The folders file access is confined to: `read_folder` and `write_folder`, each a path or
+    /// `null`. A running app isn't confined.
+    fn agent_folders(&mut self) -> Result<Value, String> {
+        Ok(json!({"read_folder": null, "write_folder": null}))
+    }
 }
 
 /// Looks up the control key for an address (`HOST:PORT`).
@@ -215,7 +220,10 @@ const MAX_REPLY: usize = 128 << 20;
 
 /// Methods that only read: sending them twice does no harm.
 fn is_read_only(method: &str) -> bool {
-    matches!(method, "document.inspect" | "engine.commands" | "ui.inspect" | "ui.parity" | "ui.render" | "ui.screenshot")
+    matches!(
+        method,
+        "document.inspect" | "engine.commands" | "ui.inspect" | "ui.accessTree" | "ui.dialog.inspect" | "ui.parity" | "ui.render" | "ui.screenshot"
+    )
 }
 
 /// One line (with its newline) of at most `max` bytes. An end of stream before any byte, or a

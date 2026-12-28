@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Cutting or deleting a whole table with Track Changes on marks its rows as deleted too, so accepting the change removes the table instead of leaving an empty one.
+- Scripts and AI agents that drive the app can press buttons by name, fill in and answer dialogs, work on a document in the background, and insert a filled table in one step. See docs/control-protocol.md and docs/mcp.md.
+
 ## The README now has highlights for v1.2.6-rc.3 - 2026-12-28
 
 - Pointing at a style, font, size, colour, line spacing, theme or table style on the ribbon shows the result on the page before you click.

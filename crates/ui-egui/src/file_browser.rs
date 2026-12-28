@@ -293,7 +293,7 @@ impl WordApp {
         self.file_browser.open = Some(Box::new(FileBrowser::new(req, after, start, unavailable)));
     }
 
-    /// `ui.fileBrowser`: the built-in browser for `purpose` (document, picture, recipients, save),
+    /// `ui.fileBrowser`: the built-in browser for `purpose` (document, picture, model3d, recipients, save, export),
     /// even when a system dialog was asked for and never showed up (it is given up as cancelled).
     pub(crate) fn browse_builtin(&mut self, purpose: &str) {
         self.give_up_file_dialog();
@@ -307,10 +307,19 @@ impl WordApp {
             "save" => {
                 (FileDialogRequest::Save { name: self.default_save_name(), dir: None }, AfterPick::SaveAs(crate::file_dialogs::AfterSave::Nothing))
             }
+            // The name has no extension: the type chosen in the browser adds its own.
+            "export" => (FileDialogRequest::Save { name: self.title_stem(), dir: None }, AfterPick::Export { ext: "pdf".into() }),
             _ => (FileDialogRequest::Open { purpose: "document".into(), dir: None }, AfterPick::OpenDocument),
         };
         self.pick_document = Some(self.session.document_id());
         self.show_file_browser(req, after, false);
+        if purpose == "export"
+            && let Some(b) = self.file_browser.open.as_mut()
+        {
+            b.filters = crate::print_page::EXPORT_FORMATS.iter().map(|(label, ext)| (tl!(label).to_string(), vec![(*ext).to_string()])).collect();
+            let dir = b.dir.clone();
+            b.navigate(dir);
+        }
     }
 
     /// Close the browser with this answer (`None`: cancelled) and finish what it was for.
@@ -559,6 +568,27 @@ mod tests {
             assert!(b.create_folder(bad).is_err(), "{bad:?}");
         }
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// `ui.fileBrowser` for exports offers File › Export's formats; the one chosen decides what is
+    /// written, whatever the export was asked with.
+    #[test]
+    fn exporting_offers_the_export_formats() {
+        let dir = scratch("export");
+        let mut a = WordApp::new(Session::new(doc4me_doc::Document::from_text("Exported")), Services::default());
+        a.file_browser.last_dir = Some(dir.clone());
+        a.browse_builtin("export");
+        let b = a.file_browser.open.as_mut().unwrap();
+        let types: Vec<&str> = b.filters.iter().map(|(_, e)| e[0].as_str()).collect();
+        assert_eq!(types[..2], ["pdf", "docx"]);
+        assert_eq!(types.len(), crate::print_page::EXPORT_FORMATS.len());
+        b.filter = types.iter().position(|e| *e == "png").unwrap();
+        b.name = "page".into();
+        let Step::Pick(path) = b.accept() else { panic!("a pick") };
+        assert_eq!(path, dir.join("page.png"));
+        a.close_file_browser(Some(path.clone()));
+        assert!(std::fs::read(&path).unwrap().starts_with(b"\x89PNG"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

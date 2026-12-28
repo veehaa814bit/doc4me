@@ -65,6 +65,47 @@ fn text_selected_over_a_whole_table_copies_and_cuts_the_table() {
     assert_eq!(tables(&s), 1);
 }
 
+/// With Track Changes on, a cut table's rows are marked deleted with its text: accepting takes the
+/// table out, rejecting brings it back whole.
+#[test]
+fn a_tracked_cut_of_a_whole_table_marks_its_rows() {
+    let row_marks = |s: &Session| -> Vec<bool> {
+        s.doc
+            .body
+            .iter()
+            .find_map(|b| if let Block::Table(t) = &**b { Some(t.rows.iter().map(|r| r.props.del.is_some()).collect()) } else { None })
+            .unwrap()
+    };
+    // Selected as text, and as a table (its handle); cut, and removed with Backspace.
+    for (handle, command) in [(false, "edit.cut"), (true, "edit.cut"), (true, "text.backspace")] {
+        for accept in [true, false] {
+            let mut s = table_selected();
+            if handle {
+                run(&mut s, "table.selectTable", json!({}));
+            }
+            run(&mut s, "review.trackChanges", json!({"value": true}));
+            run(&mut s, command, json!({}));
+            assert_eq!(row_marks(&s), [true, true], "{command} handle={handle}");
+            // The marks are written to and read from the file.
+            let back = Session::new(doc4me_docx::read(&doc4me_docx::write(&s.doc).unwrap()).unwrap());
+            assert_eq!(row_marks(&back), [true, true]);
+            run(&mut s, if accept { "review.acceptAll" } else { "review.rejectAll" }, json!({}));
+            assert_eq!(tables(&s), usize::from(!accept), "{command} handle={handle} accept={accept}");
+            if !accept {
+                assert_eq!(row_marks(&s), [false, false]);
+                assert!(["a", "b", "c", "d"].iter().all(|t| s.doc.plain_text(StoryRef::Body).contains(t)));
+            }
+        }
+    }
+    // A row the author has just inserted, tracked, never was there for anyone else: it goes at once.
+    let mut s = table_selected();
+    run(&mut s, "review.trackChanges", json!({"value": true}));
+    run(&mut s, "table.insertRows", json!({"below": true}));
+    run(&mut s, "table.selectTable", json!({}));
+    run(&mut s, "edit.cut", json!({}));
+    assert_eq!(row_marks(&s), [true, true]);
+}
+
 #[test]
 fn a_figure_table_finds_a_label_of_two_words() {
     let mut s = s();

@@ -84,6 +84,7 @@ files it was given rather than guarding against other software on the computer.
 |---|---|
 | `list_commands` | every command (filter with `query`) — over 600 of them (625 on 2026-10-25) |
 | `execute` | run one command: `{command: "insert.table", params: {rows: 3, cols: 4}}` |
+| `insert_table` | a table filled from `values` in one call (`header`, `style` optional) |
 | `batch` | run several commands in order |
 | `new_document` | blank, sample, letter, resume, report; opens beside the open documents (`view.switchWindows` lists them, `file.closeDocument` closes one) |
 | `open_document` / `save_document` | docx, doc (open only), odt, rtf, html, md, tex, txt, json; save also pdf, png |
@@ -91,8 +92,10 @@ files it was given rather than guarding against other software on the computer.
 | `select_text` | select the n-th occurrence of some text |
 | `get_text` / `inspect_document` | read the document back (verify without screenshots) |
 | `render_page` | a page as PNG |
+| `list_documents` | the open documents; give an `id` as `doc` to `execute`, `insert_table`, `batch`, `save_document`, `type_text`, `select_text`, `get_text`, `inspect_document` or `render_page` to work on one in the background |
+| `agent_folders` | the folders file access is confined to (`null`: none) |
 | `parity` | feature coverage |
-| `screenshot`, `click`, `key`, `ui_inspect` | app only (`--connect`) |
+| `screenshot`, `click` (by `label`, `id` or `x`, `y`), `key`, `ui_inspect`, `access_tree`, `dialog` (`inspect`, `set`, `confirm`, `cancel`) | app only (`--connect`) |
 
 Resources: `doc4me://document` (inspect) and `doc4me://commands`.
 
