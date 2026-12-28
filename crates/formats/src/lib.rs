@@ -19,6 +19,7 @@ pub mod model;
 pub mod odt;
 pub mod rtf;
 mod shared;
+pub use shared::from_shared;
 pub mod sheet;
 pub mod txt;
 

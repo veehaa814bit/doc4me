@@ -3,12 +3,74 @@
 
 use std::io::Read;
 
+use craft_offcrypto::rc4::{Rc4, md5};
 use sha1::{Digest, Sha1};
 
 use super::{Piece, body_texts, cfb_file, text_doc};
 use crate::DocbinError;
-use crate::crypt::{F_ENCRYPTED, F_OBFUSCATED, Rc4, md5, xor_array, xor_verifier};
 use crate::{is_encrypted, read, read_with_password};
+
+/// The FIB's flags: a password, and XOR obfuscation rather than RC4.
+const F_ENCRYPTED: u16 = 0x0100;
+const F_OBFUSCATED: u16 = 0x8000;
+const PAD_ARRAY: [u8; 15] = [0xBB, 0xFF, 0xFF, 0xBA, 0xFF, 0xFF, 0xB9, 0x80, 0x00, 0xBE, 0x0F, 0x00, 0xBF, 0x0F, 0x00];
+
+const XOR_MATRIX: [u16; 105] = [
+    0xAEFC, 0x4DD9, 0x9BB2, 0x2745, 0x4E8A, 0x9D14, 0x2A09, 0x7B61, 0xF6C2, 0xFDA5, 0xEB6B, 0xC6F7, 0x9DCF, 0x2BBF, 0x4563, 0x8AC6, 0x05AD, 0x0B5A,
+    0x16B4, 0x2D68, 0x5AD0, 0x0375, 0x06EA, 0x0DD4, 0x1BA8, 0x3750, 0x6EA0, 0xDD40, 0xD849, 0xA0B3, 0x5147, 0xA28E, 0x553D, 0xAA7A, 0x44D5, 0x6F45,
+    0xDE8A, 0xAD35, 0x4A4B, 0x9496, 0x390D, 0x721A, 0xEB23, 0xC667, 0x9CEF, 0x29FF, 0x53FE, 0xA7FC, 0x5FD9, 0x47D3, 0x8FA6, 0x0F6D, 0x1EDA, 0x3DB4,
+    0x7B68, 0xF6D0, 0xB861, 0x60E3, 0xC1C6, 0x93AD, 0x377B, 0x6EF6, 0xDDEC, 0x45A0, 0x8B40, 0x06A1, 0x0D42, 0x1A84, 0x3508, 0x6A10, 0xAA51, 0x4483,
+    0x8906, 0x022D, 0x045A, 0x08B4, 0x1168, 0x76B4, 0xED68, 0xCAF1, 0x85C3, 0x1BA7, 0x374E, 0x6E9C, 0x3730, 0x6E60, 0xDCC0, 0xA9A1, 0x4363, 0x86C6,
+    0x1DAD, 0x3331, 0x6662, 0xCCC4, 0x89A9, 0x0373, 0x06E6, 0x0DCC, 0x1021, 0x2042, 0x4084, 0x8108, 0x1231, 0x2462, 0x48C4,
+];
+const INITIAL_CODE: [u16; 15] =
+    [0xE1F0, 0x1D0F, 0xCC9C, 0x84C0, 0x110C, 0x0E10, 0xF1CE, 0x313E, 0x1872, 0xE139, 0xD40F, 0x84F9, 0x280C, 0xA96A, 0x4EC3];
+fn xor_key(pw: &[u8]) -> u16 {
+    let mut key = INITIAL_CODE.get(pw.len().wrapping_sub(1)).copied().unwrap_or(0);
+    let mut current = 0x68i32;
+    for &ch in pw.iter().rev() {
+        let mut ch = ch;
+        for _ in 0..7 {
+            if ch & 0x40 != 0
+                && let Some(m) = usize::try_from(current).ok().and_then(|c| XOR_MATRIX.get(c))
+            {
+                key ^= m;
+            }
+            ch <<= 1;
+            current -= 1;
+        }
+    }
+    key
+}
+
+fn verifier_method1(pw: &[u8]) -> u16 {
+    let mut v = 0u16;
+    for &b in pw.iter().rev().chain(std::iter::once(&(pw.len() as u8))) {
+        let i1 = u16::from(v & 0x4000 != 0);
+        let i2 = v.wrapping_mul(2) & 0x7FFF;
+        v = (i1 | i2) ^ u16::from(b);
+    }
+    v ^ 0xCE4B
+}
+
+fn xor_verifier(pw: &[u8]) -> u32 {
+    (u32::from(xor_key(pw)) << 16) | u32::from(verifier_method1(pw))
+}
+
+fn xor_array(pw: &[u8]) -> [u8; 16] {
+    let key = (xor_verifier(pw) >> 16) as u16;
+    let (high, low) = ((key >> 8) as u8, key as u8);
+    let mut arr = [0u8; 16];
+    for (i, slot) in arr.iter_mut().enumerate() {
+        *slot = pw.get(i).copied().unwrap_or_else(|| PAD_ARRAY.get(i.saturating_sub(pw.len())).copied().unwrap_or(0));
+    }
+    let (pairs, _) = arr.as_chunks_mut::<2>();
+    for pair in pairs {
+        pair[0] = (pair[0] ^ low).rotate_right(1);
+        pair[1] = (pair[1] ^ high).rotate_right(1);
+    }
+    arr
+}
 
 const TEXT: &str = "Secret \u{20ac} plans";
 /// Where the piece table's pair lives in the FIB: `fcClx` of pair 33.
@@ -54,7 +116,7 @@ fn sha1(parts: &[&[u8]]) -> Vec<u8> {
 fn rc4_stream(data: &mut [u8], skip: usize, key: &dyn Fn(u32) -> Vec<u8>) {
     for (n, chunk) in data.chunks_mut(512).enumerate() {
         let orig = chunk.to_vec();
-        Rc4::new(&key(n as u32)).apply(chunk);
+        Rc4::new(&key(n as u32)).expect("a key").apply(chunk);
         let keep = skip.saturating_sub(n * 512).min(chunk.len());
         chunk[..keep].copy_from_slice(&orig[..keep]);
     }
@@ -92,7 +154,7 @@ fn rc4_header(pw: &str) -> (Vec<u8>, Box<dyn Fn(u32) -> Vec<u8>>) {
     let key: Box<dyn Fn(u32) -> Vec<u8>> = Box::new(move |b| md5(&[trunc.as_slice(), &b.to_le_bytes()].concat()).to_vec());
     let verifier = *b"0123456789abcdef";
     let mut enc = [verifier.to_vec(), md5(&verifier).to_vec()].concat();
-    Rc4::new(&key(0)).apply(&mut enc);
+    Rc4::new(&key(0)).expect("a key").apply(&mut enc);
     ([&[1, 0, 1, 0][..], &salt, &enc].concat(), key)
 }
 
@@ -109,7 +171,7 @@ fn capi_header(pw: &str, bits: u32, hflags: u32) -> (Vec<u8>, Box<dyn Fn(u32) ->
     });
     let verifier = *b"fedcba9876543210";
     let mut enc = [verifier.to_vec(), sha1(&[&verifier])].concat();
-    Rc4::new(&key(0)).apply(&mut enc);
+    Rc4::new(&key(0)).expect("a key").apply(&mut enc);
     let mut body = Vec::new();
     for x in [hflags, 0, 0x6801, 0x8004, bits, 1, 0, 0] {
         body.extend_from_slice(&x.to_le_bytes());
