@@ -16,7 +16,7 @@ use doc4me_doc::para::{InlineObject, OBJ};
 use std::collections::HashSet;
 
 use doc4me_doc::props::{CellProps, CharProps, RowProps, TableProps};
-use doc4me_doc::{Block, Blocks, Document, Path, PermRange, Pos, StoryRef};
+use doc4me_doc::{Block, Blocks, ContentControl, ControlKind, Document, Path, PermRange, Pos, StoryRef};
 use serde_json::{Value, json};
 
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
@@ -27,7 +27,7 @@ const MODES: [&str; 5] = ["none", "readOnly", "comments", "trackedChanges", "for
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("review.restrict", "Restrict Editing", "Review › Protect", restrict).params(
-            r#"{"mode"?: "none|readOnly|comments|trackedChanges|forms" (start enforcing; "none" stops), "formatting"?: bool (limit formatting to unlocked styles), "lockedStyles"?: [style id or name] (the styles that can't be applied; every other style is unlocked), "password"?: string (set when enforcing; required to stop a password-protected document), "stop"?: bool, "exception"?: "add" (the selection stays editable for everyone) | "remove" (exceptions touching the selection) | "removeAll"} → state"#,
+            r#"{"mode"?: "none|readOnly|comments|trackedChanges|forms" (start enforcing; "none" only while the document is not protected), "formatting"?: bool (limit formatting to unlocked styles), "lockedStyles"?: [style id or name] (the styles that can't be applied; every other style is unlocked), "password"?: string (set when enforcing; required to stop a password-protected document), "stop"?: bool, "exception"?: "add" (the selection stays editable for everyone) | "remove" (exceptions touching the selection) | "removeAll"} → state"#,
         ),
         CommandSpec::new("review.protectSections", "Section Protection", "Review › Protect", protect_sections).params(
             r#"{"protected"?: [bool] (one per section, in order: protected when the document is protected for filling in forms)} → {"sections": [bool]}"#,
@@ -102,6 +102,14 @@ pub fn state(s: &Session) -> Value {
 /// Is the document's editing or formatting restricted?
 pub fn enforced(doc: &Document) -> bool {
     doc.settings.protection.is_some()
+}
+
+/// Compare cannot resolve revisions in an original whose change tracking is locked.
+pub(super) fn check_compare_original(doc: &Document) -> Result<(), CmdError> {
+    if doc.settings.protection.as_deref() == Some("trackedChanges") {
+        return Err(CmdError::Disabled("review.compare: document protection is in effect for the original document".into()));
+    }
+    Ok(())
 }
 
 /// May `author` edit inside the range?
@@ -329,6 +337,10 @@ fn settles_changes(id: &str) -> bool {
 /// lets it run as long as it only changes the exceptions (checked afterwards with
 /// [`outside_unchanged`]).
 pub(crate) fn check_before(s: &Session, id: &str, params: &Value) -> Result<bool, CmdError> {
+    // Refuse before Session::run forces tracking on. An explicit original is checked after load.
+    if id == "review.compare" && p::str(params, "original").is_none() {
+        check_compare_original(&s.doc)?;
+    }
     let Some(mode) = s.doc.settings.protection.as_deref() else { return Ok(false) };
     if always_allowed(id, params) {
         return Ok(false);
@@ -484,15 +496,33 @@ fn open_sections(doc: &Document) -> Vec<bool> {
 enum Piece {
     Text(String, CharProps),
     Object(Option<InlineObject>),
+    /// A marker of a content control that stays in the form (filling in forms): the fields
+    /// themselves are protected content, only their interiors are open. The start marker says
+    /// which field it is ([`field`]).
+    Field(Option<Box<ContentControl>>),
+    /// A form's field, whose value may change when the form is filled in: what it is, not what
+    /// it holds.
+    FormField(String),
     Mark(Box<doc4me_doc::ParaProps>, CharProps),
     /// Tables nested deeper than the paragraph walk reaches, compared as a whole.
     Deep(Blocks),
     Table(Box<TableProps>, Vec<f32>),
     Row(Box<RowProps>),
     Cell(Box<CellProps>),
-    /// A form's field, whose value may change when the form is filled in: what it is, not what
-    /// it holds.
-    Field(String),
+}
+
+/// A field of a form without what filling it in changes: a ticked box, a chosen item or date, and
+/// whether its placeholder still shows.
+fn field(control: &ContentControl) -> ContentControl {
+    let mut field = control.clone();
+    field.showing_placeholder = false;
+    match &mut field.kind {
+        ControlKind::CheckBox { checked, .. } => *checked = false,
+        ControlKind::ComboBox { last_value, .. } | ControlKind::DropDown { last_value, .. } => last_value.clear(),
+        ControlKind::Date { full_date, .. } => full_date.clear(),
+        _ => {}
+    }
+    field
 }
 
 /// Everything outside the editable ranges, in order.
@@ -549,7 +579,7 @@ fn outside(doc: &Document, author: &str) -> Vec<Piece> {
                             Some(InlineObject::ControlStart { control }) if forms && control.lock.can_edit() && pairs() => {
                                 flush(&mut out, &mut piece, props, &open);
                                 if open.is_empty() {
-                                    out.push(Piece::Field(format!("control {:?} {:?} {}", control.tag, control.title, control.kind.name())));
+                                    out.push(Piece::Field(Some(Box::new(field(control)))));
                                 }
                                 controls += 1;
                                 open.push(u32::MAX - controls);
@@ -560,14 +590,14 @@ fn outside(doc: &Document, author: &str) -> Vec<Piece> {
                                 open.pop();
                                 controls -= 1;
                                 if open.is_empty() {
-                                    out.push(Piece::Field("/control".into()));
+                                    out.push(Piece::Field(None));
                                 }
                                 continue;
                             }
                             Some(InlineObject::Field { instr, form: Some(f), .. }) if forms => {
                                 flush(&mut out, &mut piece, props, &open);
                                 if open.is_empty() {
-                                    out.push(Piece::Field(format!("{instr} {:?} {}", f.name, f.kind_name())));
+                                    out.push(Piece::FormField(format!("{instr} {:?} {}", f.name, f.kind_name())));
                                 }
                                 continue;
                             }

@@ -312,6 +312,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                         let u = Rect::from_center_size(pos2(r.center().x, r.max.y - 2.0), vec2(w - 16.0, 3.0));
                         ui.painter().rect_filled(u, 2.0, t.accent);
                     }
+                    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, active, shown));
                     crate::ribbon_keys::tab(ui, &resp, tab);
                     // The keyboard focus moving onto a tab brings it up, as in Word; the File page
                     // waits for Enter.
@@ -342,6 +343,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                         t.on_accent,
                     );
                     ui.painter().text(pos2(r.min.x + 26.0, r.center().y), Align2::LEFT_CENTER, share, medium(12.0), t.on_accent);
+                    crate::widgets::name_button(&resp, share);
                     if resp.on_hover_text(tl!("Export a copy to share (PDF, Word document)")).clicked() {
                         let _ = app.run("ui.backstage", json!({"value": true, "page": "export"}));
                     }
@@ -500,6 +502,7 @@ fn two_lines(label: &str) -> String {
 /// A chevron over a ribbon edge that is also a button; `true` on the frame it is clicked.
 fn edge_cue(ui: &mut Ui, rect: Rect, glyph: &str, hint: &str, t: &Tokens) -> bool {
     let resp = ui.interact(rect, ui.id().with(glyph), Sense::click()).on_hover_text(hint);
+    crate::widgets::name_button(&resp, hint);
     let ink = if resp.hovered() { t.text } else { t.text_dim };
     ui.painter().rect_filled(rect, 0.0, t.ribbon);
     ui.painter().text(rect.center(), Align2::CENTER_CENTER, glyph, egui::FontId::proportional(18.0), ink);
@@ -613,6 +616,12 @@ pub(crate) fn saved_list_items(ui: &mut Ui, app: &mut WordApp) {
 }
 
 /// The proofing languages the Language menu offers: tag and English name (translated when drawn).
+/// Whether applying Numbering or Bullets leaves blank paragraphs without a list label.
+pub(crate) fn skip_blank_item(ui: &mut Ui, app: &mut WordApp) {
+    let on = app.session.prefs.skip_blank_list_paragraphs;
+    mi_check(ui, app, "Skip blank paragraphs", on, "file.options", json!({"skipBlankListParagraphs": !on}));
+}
+
 pub(crate) const PROOFING_LANGUAGES: [(&str, &str); 11] = [
     ("en-US", "English (United States)"),
     ("en-GB", "English (United Kingdom)"),
@@ -660,6 +669,20 @@ pub(crate) fn caret_language(app: &WordApp) -> String {
     let style = s.doc.para_at(&s.sel.focus).and_then(|p| p.props.style.clone());
     let rc = s.doc.styles.resolve_char(style.as_deref(), &s.typing_props());
     tl!(&language_name(rc.lang.as_deref())).to_string()
+}
+
+/// The caret's language, marked when its spelling can't be checked because no dictionary for it is
+/// on this computer; true when so marked.
+pub(crate) fn caret_language_status(app: &WordApp) -> (String, bool) {
+    let s = &app.session;
+    let style = s.doc.para_at(&s.sel.focus).and_then(|p| p.props.style.clone());
+    let lang = s.doc.styles.resolve_char(style.as_deref(), &s.typing_props()).lang;
+    let name = caret_language(app);
+    if doc4me_engine::proof::missing_dictionary(lang.as_deref()) {
+        (crate::i18n::fmt(tl!("{language} (no dictionary)"), &[("language", &name)]), true)
+    } else {
+        (name, false)
+    }
 }
 
 /// Review › Language (and the status bar's language): set the selection's proofing language, or
@@ -740,7 +763,7 @@ pub(crate) fn columns_items(ui: &mut Ui, app: &mut WordApp) {
 }
 
 /// A menu item with a check mark when `checked` (the current choice of several).
-fn mi_check(ui: &mut Ui, app: &mut WordApp, label: &str, checked: bool, id: &str, params: Value) {
+pub(crate) fn mi_check(ui: &mut Ui, app: &mut WordApp, label: &str, checked: bool, id: &str, params: Value) {
     // An invisible mark keeps the unchecked labels aligned with the checked one.
     let mark = egui::RichText::new("✓");
     let mark = if checked { mark } else { mark.color(egui::Color32::TRANSPARENT) };
@@ -748,6 +771,28 @@ fn mi_check(ui: &mut Ui, app: &mut WordApp, label: &str, checked: bool, id: &str
     let resp = ui.add_enabled(enabled, egui::Button::new((mark, tl!(label))).selected(checked).min_size(vec2(200.0, 0.0)));
     if resp.clicked() {
         crate::widgets::run_from_ribbon(app, id, params);
+        ui.close();
+    }
+}
+
+/// Automatic in a Font Color menu, marked when it is the selected text's colour.
+pub(crate) fn automatic_color_item(ui: &mut Ui, app: &mut WordApp) {
+    let on = doc4me_engine::cmd::format::state(&app.session)["color"] == "auto";
+    choice_item(ui, app, "Automatic", on, "format.color", "auto");
+}
+
+/// No Color in a Text Highlight Color menu, marked when none of the selected text is highlighted.
+pub(crate) fn no_highlight_item(ui: &mut Ui, app: &mut WordApp) {
+    let on = doc4me_engine::cmd::format::state(&app.session)["noHighlight"] == true;
+    choice_item(ui, app, "No Color", on, "format.highlight", "none");
+}
+
+fn choice_item(ui: &mut Ui, app: &mut WordApp, label: &str, on: bool, id: &str, color: &str) {
+    let resp = ui.add_enabled(crate::widgets::enabled(app, id), egui::Button::new(tl!(label)).selected(on).min_size(vec2(200.0, 0.0)));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::RadioButton, ui.is_enabled(), on, tl!(label)));
+    crate::widgets::note_hover(ui, &resp, color);
+    if resp.clicked() {
+        crate::widgets::run_from_ribbon(app, id, json!({"color": color}));
         ui.close();
     }
 }
@@ -834,6 +879,7 @@ pub(crate) fn underline_sample(ui: &mut Ui, app: &mut WordApp, label: &str, styl
             painter.line_segment([pos2(x0, y), pos2(x1, y)], Stroke::new(1.0, t.text));
         }
     }
+    crate::widgets::name_button(&response, tl!(label));
     let response = response.on_hover_text(tl!(label));
     if response.clicked() {
         crate::widgets::run_from_ribbon(app, "format.underline", json!({"style": style}));
@@ -847,7 +893,7 @@ fn home(app: &mut WordApp, ui: &mut Ui) {
     let flag = |k: &str| st.get(k).and_then(Value::as_bool).unwrap_or(false);
     group(ui, "Clipboard", Some("edit.clipboardPane"), app, |ui, app| {
         // The tooltip adds the platform's shortcut (Ctrl+V; ⌘V on macOS).
-        menu_button(ui, app, "paste", Some("Paste"), "Paste", true, "edit.paste", |ui, app| {
+        crate::widgets::big_split(ui, app, "paste", "Paste", "edit.paste", json!({}), |ui, app| {
             mi(ui, app, "Paste", "edit.paste", json!({}));
             mi(ui, app, "Keep Text Only", "edit.pasteText", json!({}));
             mi(ui, app, "Merge Formatting", "edit.pasteMerge", json!({}));
@@ -929,6 +975,12 @@ fn home(app: &mut WordApp, ui: &mut Ui) {
                         let _ = underline_sample(ui, app, l, s);
                     }
                     mi(ui, app, "Words only", "format.underline", json!({"style": "words"}));
+                    mi(ui, app, "None", "format.underline", json!({"value": false}));
+                    let theme = app.session.doc.settings.theme_colors.clone();
+                    crate::ribbon_keys::sub_menu(ui, tl!("Underline Color"), |ui| {
+                        mi(ui, app, "Automatic", "format.underlineColor", json!({"color": "auto"}));
+                        crate::colors::menu(ui, app, &theme, Target::cmd("format.underlineColor"));
+                    });
                     ui.separator();
                     ui.menu_button(tl!("Emphasis Mark"), |ui| {
                         for (name, mark) in [("None", "none"), ("Dot", "dot"), ("Comma", "comma"), ("Circle", "circle"), ("Under Dot", "underDot")] {
@@ -985,7 +1037,8 @@ fn home(app: &mut WordApp, ui: &mut Ui) {
                                 let (r, resp) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::click());
                                 ui.painter().rect_filled(r, 2.0, egui::Color32::from_rgb(c.0, c.1, c.2));
                                 crate::widgets::note_hover(ui, &resp, h.ooxml());
-                                if resp.on_hover_text(h.name()).clicked() {
+                                crate::widgets::name_button(&resp, tl!(h.name()));
+                                if resp.on_hover_text(tl!(h.name())).clicked() {
                                     app.canvas.last_highlight = h.ooxml().to_string();
                                     // At a caret a pick changes the pen's colour while the mode is on.
                                     if app.canvas.highlighter.is_some() && app.session.sel.is_collapsed() {
@@ -1000,14 +1053,14 @@ fn home(app: &mut WordApp, ui: &mut Ui) {
                                 }
                             }
                         });
-                        mi(ui, app, "No Color", "format.highlight", json!({"color": "none"}));
+                        no_highlight_item(ui, app);
                     },
                 );
                 preview_choice(ui, app, "format.highlight", |_, c| Some(json!({"color": c})));
                 let fc = app.canvas.last_font_color.clone();
                 let sw = doc4me_doc::Rgb::parse(&fc).map(crate::theme::c32);
                 split(ui, app, "fontcolor", "Font Color", "format.color", json!({"color": fc}), false, sw, |ui, app| {
-                    mi(ui, app, "Automatic", "format.color", json!({"color": "auto"}));
+                    automatic_color_item(ui, app);
                     let theme = app.session.doc.settings.theme_colors.clone();
                     crate::colors::menu(ui, app, &theme, Target::cmd("format.color").remember(Remember::FontColor));
                 });
@@ -1025,29 +1078,14 @@ fn home(app: &mut WordApp, ui: &mut Ui) {
             crate::widgets::row(ui, |ui| {
                 split(ui, app, "bullets", "Bullets", "para.bullets", json!({}), lists.bullets, None, |ui, app| {
                     ui.label(egui::RichText::new(tl!("Bullet Library")).small().weak());
-                    ui.horizontal(|ui| {
-                        for c in ["•", "○", "▪", "◆", "➢", "✓", "–"] {
-                            // The interface fonts have no ➢, so its tile draws the arrowhead.
-                            let label = if c == "➢" { " " } else { c };
-                            let resp = ui.button(egui::RichText::new(label).size(16.0));
-                            if c == "➢" {
-                                let m = resp.rect.center();
-                                let pts = [(-4.0, -5.0), (5.0, 0.0), (-4.0, 5.0), (-1.5, 0.0)].map(|(x, y)| m + vec2(x, y));
-                                ui.painter().add(egui::Shape::convex_polygon(vec![pts[0], pts[1], pts[3]], Tokens::get(ui.ctx()).text, Stroke::NONE));
-                                ui.painter().add(egui::Shape::convex_polygon(vec![pts[3], pts[1], pts[2]], Tokens::get(ui.ctx()).text, Stroke::NONE));
-                            }
-                            if resp.clicked() {
-                                let _ = app.run("para.bullets", json!({"kind": c}));
-                                ui.close();
-                            }
-                        }
-                    });
+                    crate::bullet_library::tiles(app, ui);
                     mi(ui, app, "None", "para.bullets", json!({"off": true}));
                     ui.separator();
                     if ui.button(tl!("Define New Bullet")).clicked() {
                         app.dialog = crate::dialogs::Dialog::open("defineBullet", app);
                         ui.close();
                     }
+                    skip_blank_item(ui, app);
                 });
                 split(ui, app, "numbering", "Numbering", "para.numbering", json!({}), lists.numbering, None, |ui, app| {
                     for (l, k) in [
@@ -1066,12 +1104,16 @@ fn home(app: &mut WordApp, ui: &mut Ui) {
                     ui.separator();
                     mi(ui, app, "Restart at 1", "para.restartNumbering", json!({}));
                     mi(ui, app, "None", "para.numbering", json!({"off": true}));
+                    ui.separator();
+                    skip_blank_item(ui, app);
                 });
                 split(ui, app, "multilevel", "Multilevel List", "para.multilevel", json!({}), lists.multilevel, None, |ui, app| {
                     mi(ui, app, "1. 1.1. 1.1.1.", "para.multilevel", json!({"kind": "legal"}));
                     mi(ui, app, "I. A. 1. a.", "para.multilevel", json!({"kind": "outline"}));
                     ui.separator();
                     mi(ui, app, "Heading numbers: 1 / 1.1 / 1.1.1", "list.multilevelPreset", json!({"preset": "headings"}));
+                    mi(ui, app, "Heading numbers: 1 / 1.01 / 1.01.01", "list.multilevelPreset", json!({"preset": "paddedHeadings"}));
+                    mi(ui, app, "Statute: 1 / 1(a) / 1(a)(1)", "list.multilevelPreset", json!({"preset": "statute"}));
                     mi(ui, app, "Article I / Section 1.01 / (a)", "list.multilevelPreset", json!({"preset": "article"}));
                     mi(ui, app, "Outline I / A / 1", "list.multilevelPreset", json!({"preset": "outlineHeadings"}));
                     mi(ui, app, "Chapter 1", "list.multilevelPreset", json!({"preset": "chapter"}));
@@ -1342,7 +1384,7 @@ fn insert(app: &mut WordApp, ui: &mut Ui) {
         });
         stack(ui, |ui| {
             small(ui, app, "signature", None, "Signature Line", "insert.signatureLine", json!({}), false);
-            small(ui, app, "dateTime", None, "Date & Time", "insert.dateTime", json!({}), false);
+            small(ui, app, "dateTime", None, "Date & Time", "ui.dialog", json!({"name": "dateTime"}), false);
             small(ui, app, "object", None, "Object", "insert.object", json!({}), false);
         });
         stack(ui, |ui| {
@@ -1577,7 +1619,9 @@ fn gallery_pen(ui: &mut Ui, app: &mut WordApp, i: usize, pen: doc4me_engine::cmd
         InkTool::Highlighter => "Highlighter",
     });
     let size = crate::i18n::fmt(tl!("{n} pt"), &[("n", &pen.width.to_string())]);
-    let resp = resp.on_hover_text(format!("{kind}: {size}, #{}", pen.color.hex()));
+    let tip = format!("{kind}: {size}, #{}", pen.color.hex());
+    crate::widgets::name_button(&resp, &tip);
+    let resp = resp.on_hover_text(tip);
     if resp.clicked() {
         let _ = app.run(pen_command(pen.kind), json!({"color": pen.color.hex(), "width": pen.width}));
     }
@@ -1594,11 +1638,12 @@ fn gallery_pen(ui: &mut Ui, app: &mut WordApp, i: usize, pen: doc4me_engine::cmd
 /// the thumbnails (#638). Returns the box and the space the thumbnails used.
 /// A grid label set 8 pt after the column before it. A grid cell takes no `add_space` (egui
 /// asserts in debug builds), so the gap goes inside the cell.
-fn gap_label(ui: &mut Ui, text: egui::RichText) {
+fn gap_label(ui: &mut Ui, text: egui::RichText) -> egui::Response {
     ui.horizontal(|ui| {
         ui.add_space(8.0);
-        ui.label(text);
-    });
+        ui.label(text)
+    })
+    .inner
 }
 
 fn style_set_box(app: &mut WordApp, ui: &mut Ui) -> (Rect, Rect) {
@@ -1746,7 +1791,7 @@ fn layout(app: &mut WordApp, ui: &mut Ui) {
             let k = u.pt_per_unit();
             let mut l = rp.indent_left / k;
             let mut b = rp.space_before;
-            ui.label(egui::RichText::new(tl!("Left:")).small());
+            let name = ui.label(egui::RichText::new(tl!("Left:")).small()).id;
             if ui
                 .add_sized(
                     FIELD,
@@ -1757,16 +1802,18 @@ fn layout(app: &mut WordApp, ui: &mut Ui) {
                         .measure(u)
                         .max_decimals(2),
                 )
+                .labelled_by(name)
                 .changed()
             {
                 let _ = app.run("para.indents", json!({"left": l * k}));
             }
-            gap_label(ui, egui::RichText::new(tl!("Before:")).small());
+            let name = gap_label(ui, egui::RichText::new(tl!("Before:")).small()).id;
             if ui
                 .add_sized(
                     FIELD,
                     egui::DragValue::new(&mut b).speed(1.0).range(0.0..=1584.0).clamp_existing_to_range(false).suffix(format!(" {}", tl!("pt"))),
                 )
+                .labelled_by(name)
                 .changed()
             {
                 let _ = app.run("para.spacing", json!({"before": b}));
@@ -1774,7 +1821,7 @@ fn layout(app: &mut WordApp, ui: &mut Ui) {
             ui.end_row();
             let mut r = rp.indent_right / k;
             let mut a = rp.space_after;
-            ui.label(egui::RichText::new(tl!("Right:")).small());
+            let name = ui.label(egui::RichText::new(tl!("Right:")).small()).id;
             if ui
                 .add_sized(
                     FIELD,
@@ -1785,16 +1832,18 @@ fn layout(app: &mut WordApp, ui: &mut Ui) {
                         .measure(u)
                         .max_decimals(2),
                 )
+                .labelled_by(name)
                 .changed()
             {
                 let _ = app.run("para.indents", json!({"right": r * k}));
             }
-            gap_label(ui, egui::RichText::new(tl!("After:")).small());
+            let name = gap_label(ui, egui::RichText::new(tl!("After:")).small()).id;
             if ui
                 .add_sized(
                     FIELD,
                     egui::DragValue::new(&mut a).speed(1.0).range(0.0..=1584.0).clamp_existing_to_range(false).suffix(format!(" {}", tl!("pt"))),
                 )
+                .labelled_by(name)
                 .changed()
             {
                 let _ = app.run("para.spacing", json!({"after": a}));
@@ -1939,7 +1988,7 @@ fn references(app: &mut WordApp, ui: &mut Ui) {
         stack(ui, |ui| {
             small(ui, app, "sources", Some("Manage Sources"), "Manage Sources", "references.sources", json!({}), false);
             let current = app.session.bib_style.clone();
-            let label = crate::i18n::fmt(tl!("Style: {style}"), &[("style", &current)]);
+            let label = crate::i18n::fmt(tl!("Style: {style}"), &[("style", tl!(&current))]);
             menu_button(ui, app, "styles", Some(&label), "Citation Style", false, "references.citationStyle", |ui, app| {
                 for st in &doc4me_engine::cmd::citations::STYLES {
                     mi_check(ui, app, st.name, st.name == current, "references.citationStyle", json!({"style": st.name}));
@@ -2047,10 +2096,11 @@ fn mailings(app: &mut WordApp, ui: &mut Ui) {
                 let rows = app.session.merge.rows.len();
                 let maximum = rows.max(1);
                 let mut record = app.session.merge.record.saturating_add(1).min(maximum);
-                let changed = ui
+                let field = ui
                     .add_enabled(rows > 0, egui::DragValue::new(&mut record).range(1..=maximum).clamp_existing_to_range(false))
-                    .on_hover_text("Go to Record")
-                    .changed();
+                    .on_hover_text(tl!("Go to Record"));
+                crate::widgets::name_field(&field, tl!("Go to Record"));
+                let changed = field.changed();
                 if changed {
                     let _ = app.run("mailings.goToRecord", json!({"record": record}));
                 }
@@ -2108,7 +2158,11 @@ fn review(app: &mut WordApp, ui: &mut Ui) {
     group(ui, "Comments", None, app, |ui, app| {
         big(ui, app, "newComment", "New\nComment", "review.newComment", json!({}), false);
         stack(ui, |ui| {
-            small(ui, app, "deleteComment", Some("Delete"), "Delete Comment", "review.deleteComment", json!({}), false);
+            menu_button(ui, app, "deleteComment", Some("Delete"), "Delete Comment", false, "", |ui, app| {
+                mi(ui, app, "Delete Comment", "review.deleteComment", json!({}));
+                mi(ui, app, "Delete All Resolved Comments", "review.deleteComment", json!({"resolved": true}));
+                mi(ui, app, "Delete All Comments in Document", "review.deleteComment", json!({"all": true}));
+            });
             small(ui, app, "prevComment", Some("Previous"), "Previous Comment", "review.previousComment", json!({}), false);
             small(ui, app, "nextComment", Some("Next"), "Next Comment", "review.nextComment", json!({}), false);
         });
@@ -2151,11 +2205,13 @@ fn review(app: &mut WordApp, ui: &mut Ui) {
             mi(ui, app, "Accept This Change", "review.accept", json!({}));
             mi(ui, app, "Accept and Move to Next", "review.acceptAndNext", json!({}));
             mi(ui, app, "Accept All Changes", "review.acceptAll", json!({}));
+            mi(ui, app, "Accept All Changes and Stop Tracking", "review.acceptAll", json!({"stopTracking": true}));
         });
         menu_button(ui, app, "reject", Some("Reject"), "Reject", true, "review.reject", |ui, app| {
             mi(ui, app, "Reject Change", "review.reject", json!({}));
             mi(ui, app, "Reject and Move to Next", "review.rejectAndNext", json!({}));
             mi(ui, app, "Reject All Changes", "review.rejectAll", json!({}));
+            mi(ui, app, "Reject All Changes and Stop Tracking", "review.rejectAll", json!({"stopTracking": true}));
         });
         stack(ui, |ui| {
             small(ui, app, "prevChange", Some("Previous"), "Previous Change", "review.previousChange", json!({}), false);
@@ -2478,6 +2534,7 @@ fn smart_art_design(app: &mut WordApp, ui: &mut Ui) {
                 };
                 ui.painter().rect(r, 3.0, fill, Stroke::new(1.0, if on { t.accent } else { t.border }), egui::StrokeKind::Inside);
                 crate::dialogs_smart_art::preview(ui.painter(), r.shrink(2.0), layout, g.colors, &theme, t.text_dim);
+                crate::widgets::name_button(&resp, tl!(layout.label()));
                 if resp.on_hover_text(tl!(layout.label())).clicked() && !on {
                     let _ = app.run("smartArt.layout", json!({"layout": layout.id()}));
                 }
@@ -2515,6 +2572,7 @@ fn chart_design(app: &mut WordApp, ui: &mut Ui) {
             mi_check(ui, app, "None", chart.title.is_none(), "chart.title", json!({"text": null}));
             let text = chart.title.clone().unwrap_or_else(|| tl!("Chart Title").to_string());
             mi_check(ui, app, "Above Chart", chart.title.is_some(), "chart.title", json!({"text": text}));
+            mi(ui, app, "Edit Title…", "ui.dialog", json!({"name": "chartTitle"}));
         });
         menu_button(ui, app, "legend", Some("Legend"), "Legend", true, "", |ui, app| {
             mi_check(ui, app, "None", chart.legend.is_none(), "chart.legend", json!({"pos": "none"}));
@@ -2583,6 +2641,7 @@ fn shape_format(app: &mut WordApp, ui: &mut Ui) {
                 crate::colors::menu(ui, app, &theme, Target::cmd("shape.fill"));
                 ui.separator();
                 if is_shape {
+                    crate::ribbon_keys::sub_menu(ui, tl!("Gradient"), |ui| crate::shape_gradient::menu(ui, app, true));
                     crate::ribbon_keys::sub_menu(ui, tl!("Transparency"), |ui| {
                         for percent in [0, 25, 50, 75, 100] {
                             mi(ui, app, &format!("{percent}%"), "shape.fill", json!({"transparency": percent}));
@@ -3165,6 +3224,7 @@ fn table_layout(app: &mut WordApp, ui: &mut Ui) {
                 mi(ui, app, "Select Row", "table.selectRow", json!({}));
                 mi(ui, app, "Column", "table.selectColumn", json!({}));
                 mi(ui, app, "Select Table", "table.selectTable", json!({}));
+                mi(ui, app, "Expand Selection", "select.all", json!({"whole": false}));
             });
             let g = app.session.view.table_gridlines;
             small(ui, app, "gridlines", Some("View Gridlines"), "View Gridlines", "table.viewGridlines", json!({}), g);

@@ -69,7 +69,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
         });
         ui.horizontal(|ui| {
             if ui.button(tl!("Date & Time")).clicked() {
-                let _ = app.run("insert.dateTime", json!({}));
+                let _ = app.run("ui.dialog", json!({"name": "dateTime"}));
             }
             if ui.button(tl!("Field…")).clicked() {
                 let _ = app.run("ui.dialog", json!({"name": "field"}));

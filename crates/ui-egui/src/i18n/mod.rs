@@ -26,11 +26,13 @@
 //! - [`fmt`]: fill `{name}` placeholders after a lookup; translators may reorder them.
 
 mod catalog;
+mod messages;
 
 use std::cell::Cell;
 use std::sync::OnceLock;
 
 use catalog::Catalog;
+pub(crate) use messages::{accessibility_issue, proof_message};
 
 /// Languages the interface draws only imperfectly ([`Lang::renders_imperfectly`]): Indic scripts
 /// need shaping and Arabic-script and Hebrew text needs right-to-left layout as well.

@@ -1700,6 +1700,28 @@ pub struct CellProps {
     pub fmt_change: Option<Box<PropChange<CellProps>>>,
 }
 
+impl CellProps {
+    /// The background picture's media keys: its own, and those of the formats a tracked change had
+    /// before it.
+    pub fn picture_keys(&self) -> impl Iterator<Item = &str> {
+        let formats = std::iter::successors(Some(self), |p| p.fmt_change.as_deref().map(|c| &c.old));
+        formats.filter_map(|p| p.picture.as_ref()).map(|p| p.media.as_str())
+    }
+
+    /// Gives the pictures of [`Self::picture_keys`] the names `new` has for them.
+    pub fn rename_pictures(&mut self, mut new: impl FnMut(&str) -> Option<String>) {
+        let mut next = Some(self);
+        while let Some(props) = next {
+            if let Some(pic) = &mut props.picture
+                && let Some(key) = new(&pic.media)
+            {
+                pic.media = key;
+            }
+            next = props.fmt_change.as_deref_mut().map(|c| &mut c.old);
+        }
+    }
+}
+
 /// A cell's background picture: drawn at its own size where `align` puts it, tiled, or stretched
 /// over the cell, and cut off at the cell's edges.
 #[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]

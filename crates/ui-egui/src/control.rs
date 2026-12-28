@@ -304,9 +304,16 @@ fn set_clipboard(app: &WordApp, ctx: &egui::Context, p: &Value) -> Result<Value,
     let png = match text("png")? {
         None => None,
         Some(s) => {
+            // The budgets pasted pictures have: a small file can take gigabytes to decode.
+            if s.len() > 64 << 20 {
+                return Err("`png` is too large".into());
+            }
             let bytes = doc4me_engine::cmd::insert::base64_decode(&s).ok_or("`png` is not base64")?;
             if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
                 return Err("`png` is not a PNG picture".into());
+            }
+            if doc4me_geom::picture::probe(&bytes).is_ok_and(|p| !p.fits(doc4me_geom::MAX_DECODED_BYTES)) {
+                return Err("`png` is too large".into());
             }
             Some(bytes)
         }

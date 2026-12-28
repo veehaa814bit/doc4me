@@ -608,6 +608,8 @@ pub struct LanguageForm {
     pub lang: String,
     pub no_proof: bool,
     pub detect: bool,
+    /// Mark all of the document's text, not only the selection.
+    pub whole: bool,
 }
 
 impl LanguageForm {
@@ -616,12 +618,13 @@ impl LanguageForm {
         let style = s.doc.para_at(&s.sel.focus).and_then(|p| p.props.style.as_deref());
         let here = s.doc.styles.resolve_char(style, &s.typing_props());
         let lang = here.lang.unwrap_or_else(|| "en-US".into());
-        LanguageForm { lang, no_proof: here.no_proof, detect: s.prefs.detect_language }
+        LanguageForm { lang, no_proof: here.no_proof, detect: s.prefs.detect_language, whole: false }
     }
 
     /// `review.language` parameters for OK.
     pub fn params(&self) -> Value {
-        json!({"lang": self.lang, "noProof": self.no_proof, "detect": self.detect})
+        let scope = if self.whole { "document" } else { "selection" };
+        json!({"lang": self.lang, "noProof": self.no_proof, "detect": self.detect, "scope": scope})
     }
 }
 
@@ -636,7 +639,7 @@ fn language_name(tag: &str) -> String {
 }
 
 fn language_ui(app: &mut WordApp, ui: &mut Ui, f: &mut LanguageForm) -> bool {
-    ui.label(tl!("Mark selected text as:"));
+    ui.label(tl!(if f.whole { "Mark the whole document as:" } else { "Mark selected text as:" }));
     let mut list: Vec<(String, String)> = LANGUAGES.iter().map(|(t, _)| (t.to_string(), language_name(t))).collect();
     list.extend(
         doc4me_engine::proof::packs::PACKS
@@ -661,6 +664,7 @@ fn language_ui(app: &mut WordApp, ui: &mut Ui, f: &mut LanguageForm) -> bool {
         });
     });
     ui.add_space(4.0);
+    ui.checkbox(&mut f.whole, tl!("Whole document"));
     ui.checkbox(&mut f.no_proof, tl!("Do not check spelling or grammar"));
     ui.checkbox(&mut f.detect, tl!("Detect language automatically"));
     ui.add_space(4.0);

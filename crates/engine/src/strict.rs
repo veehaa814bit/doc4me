@@ -7,7 +7,7 @@ use serde_json::Value;
 fn reason_label(code: &str) -> String {
     match code {
         "missing" | "missing_part" => "missing from the file",
-        "external_target" | "link_only" => "linked, not stored in the file",
+        "external_target" | "link_only" => "external target, not stored in the file",
         "undecodable" => "can't be decoded",
         "unsupported_format" => "in a format that can't be drawn",
         other => other,

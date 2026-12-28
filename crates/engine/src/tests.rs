@@ -48,6 +48,42 @@ fn txt_save_writes_list_labels() {
 }
 
 #[test]
+fn docx_lists_restart_at_a_section_break_only_when_flagged() {
+    // Generate both DOCX inputs here with Doc4Me's writer. Each uses one list across two sections.
+    for restart in [true, false] {
+        let mut doc = doc4me_doc::Document::from_text("First\nSecond\nThird");
+        let numbering = std::sync::Arc::make_mut(&mut doc.numbering);
+        let id = numbering.add_list(doc4me_doc::ListKind::Numbered);
+        let abstract_id = numbering.num(id).unwrap().abstract_id;
+        numbering.abstracts.iter_mut().find(|a| a.id == abstract_id).unwrap().restart_after_section_break = restart;
+        doc.format_paragraphs(&Pos::body(0, 0), &Pos::body(2, 5), &|p| p.numbering = Some(doc4me_doc::props::NumRef { num: id, level: 0 })).unwrap();
+        doc.para_mut(StoryRef::Body, &doc4me_doc::Path::top(1)).unwrap().section = Some(Box::default());
+
+        for _ in 0..2 {
+            let bytes = doc4me_docx::write(&doc).unwrap();
+            let mut zip = zip::ZipArchive::new(std::io::Cursor::new(&bytes)).unwrap();
+            let xml = std::io::read_to_string(zip.by_name("word/numbering.xml").unwrap()).unwrap();
+            assert_eq!(xml.contains(r#"w15:restartNumberingAfterBreak="1""#), restart);
+
+            doc = doc4me_docx::read(&bytes).unwrap();
+            let layout = Session::new(doc.clone()).layout();
+            let labels: Vec<_> = layout
+                .pages
+                .iter()
+                .flat_map(|page| &page.items)
+                .filter_map(|item| match item {
+                    doc4me_layout::Placed::Lines { para, l0: 0, .. } => para.label.as_ref().map(|label| &label.text),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(labels.len(), 3);
+            assert_ne!(labels[0], labels[1]);
+            assert_eq!(labels[0] == labels[2], restart);
+        }
+    }
+}
+
+#[test]
 fn every_command_has_unique_id() {
     let reg = cmd::registry();
     let mut ids: Vec<&str> = reg.all().iter().map(|c| c.id).collect();
@@ -588,6 +624,34 @@ fn find_replace() {
     assert_eq!(text(&s), "fox dog fox\nCat bird");
     let r = run(&mut s, "edit.find", json!({"text": "\\b\\w{3}\\b", "regex": true, "matchCase": false}));
     assert_eq!(r["count"], 4);
+}
+
+#[test]
+fn inserting_text_rejects_mistyped_options_before_replacing_a_selection() {
+    let mut s = Session::new(doc4me_doc::Document::from_text("keep this"));
+    run(&mut s, "select.all", json!({}));
+    let selection = s.sel.clone();
+    let undo = s.undo_depth();
+    for (key, value) in [("paragraph", json!(true)), ("raw", json!("yes")), ("paragraphs", json!(1))] {
+        let err = s.run("text.insert", &json!({"text": "replacement", (key): value})).unwrap_err();
+        assert!(matches!(err, crate::CmdError::Params(msg) if msg.contains(key)));
+        assert_eq!(text(&s), "keep this");
+        assert_eq!(s.sel, selection);
+        assert_eq!(s.undo_depth(), undo);
+    }
+}
+
+#[test]
+fn paragraph_shortcuts_reject_unexpected_arguments_before_changing_style() {
+    let mut s = Session::new(doc4me_doc::Document::from_text("leave this paragraph alone"));
+    let undo = s.undo_depth();
+    let before = s.doc.para_at(&s.sel.focus).unwrap().props.clone();
+    let err = s.run("para.heading1", &json!({"level": 2})).unwrap_err();
+    assert!(matches!(err, crate::CmdError::Params(msg) if msg.contains("level")));
+    assert_eq!(s.doc.para_at(&s.sel.focus).unwrap().props, before);
+    assert_eq!(s.undo_depth(), undo);
+    run(&mut s, "para.heading1", json!(null));
+    assert_ne!(s.doc.para_at(&s.sel.focus).unwrap().props, before);
 }
 
 #[test]
@@ -3157,6 +3221,22 @@ fn style_inspector_pane_and_hostile_params() {
 
 /// Home › Editing › Find › Advanced Find: every match, in the body or a selection, with Reading Highlight.
 #[test]
+fn no_highlight_is_told_apart_from_mixed_colours() {
+    let mut s = Session::new(doc4me_doc::Document::from_text("one two"));
+    let state = |s: &Session| {
+        let v = crate::cmd::format::state(s);
+        (v["highlight"].is_null(), v["noHighlight"] == true)
+    };
+    run(&mut s, "select.text", json!({"text": "one"}));
+    run(&mut s, "format.highlight", json!({"color": "yellow"}));
+    assert_eq!(state(&s), (false, false));
+    run(&mut s, "select.all", json!({}));
+    assert_eq!(state(&s), (true, false), "mixed");
+    run(&mut s, "select.text", json!({"text": "two"}));
+    assert_eq!(state(&s), (true, true));
+}
+
+#[test]
 fn advanced_find_lists_and_highlights_matches() {
     let mut s = s();
     run(&mut s, "text.insert", json!({"text": "cat dog cat"}));
@@ -4249,6 +4329,80 @@ fn print_markup_exports_comments() {
     let narrow = s.run("file.exportPng", &json!({"path": png.to_string_lossy(), "scale": 1.0})).unwrap()["width"].as_u64().unwrap();
     assert!(wide > narrow + 200, "{wide} vs {narrow}");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A scratch directory made for one test: its name is new (process id, clock and a
+/// counter), it is created exclusively so a leftover directory is never reused, and it is
+/// removed when the guard drops, also when an assertion panics.
+#[cfg(not(target_arch = "wasm32"))]
+struct ScratchDir(std::path::PathBuf);
+
+#[cfg(not(target_arch = "wasm32"))]
+impl ScratchDir {
+    fn new(label: &str) -> Self {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static COUNTER: AtomicUsize = AtomicUsize::new(0);
+        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+        let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("doc4me-{label}-{}-{nanos}-{n}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        Self(dir)
+    }
+
+    fn join(&self, file: &str) -> std::path::PathBuf {
+        self.0.join(file)
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Drop for ScratchDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// #11786: every way of writing a protected document to a .docx keeps its password.
+/// `file.saveTemplate` is left out: PR #10120 fixes it separately.
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn every_writer_keeps_the_password() {
+    let dir = ScratchDir::new("password-writers");
+    let mut s = Session::new(doc4me_doc::Document::from_text("Secret"));
+    s.run("mailings.recipients", &json!({"rows": [{"Name": "Ada"}]})).unwrap();
+    s.run("file.encrypt", &json!({"password": "fixture-pw"})).unwrap();
+    for (command, file, copy) in [
+        ("file.save", "save.docx", false),
+        ("file.saveAs", "save-as.docx", false),
+        ("file.save", "copy.docx", true),
+        ("mailings.finish", "merge.docx", false),
+    ] {
+        let path = dir.join(file);
+        s.run(command, &json!({"path": path.to_string_lossy(), "copy": copy})).unwrap();
+        assert!(doc4me_docx::is_encrypted(&std::fs::read(&path).unwrap()), "{file} is in the clear");
+        let (doc, _) = crate::io::open_path_with(&path, Some("fixture-pw")).unwrap();
+        assert_eq!(doc.plain_text(StoryRef::Body), "Secret", "{file}");
+    }
+}
+
+/// #11786: a merge of a protected document to a format that can't be encrypted is refused.
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn finishing_a_protected_merge_to_an_unencryptable_format_is_refused() {
+    let dir = ScratchDir::new("merge-refused");
+    let mut s = Session::new(doc4me_doc::Document::from_text("Secret"));
+    s.run("mailings.recipients", &json!({"rows": [{"Name": "Ada"}]})).unwrap();
+    s.run("file.encrypt", &json!({"password": "fixture-pw"})).unwrap();
+    for file in ["merge.rtf", "merge.txt"] {
+        let path = dir.join(file);
+        let r = s.run("mailings.finish", &json!({"path": path.to_string_lossy()}));
+        assert!(matches!(r, Err(crate::CmdError::Params(_))), "{file}: {r:?}");
+        assert!(!path.exists(), "{file} was written");
+    }
+    // Without a password, a text file is still a fine place for the merge.
+    s.password = None;
+    let path = dir.join("plain.txt");
+    s.run("mailings.finish", &json!({"path": path.to_string_lossy()})).unwrap();
+    assert!(path.exists());
 }
 
 #[test]

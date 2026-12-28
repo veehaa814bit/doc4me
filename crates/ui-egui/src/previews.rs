@@ -428,6 +428,7 @@ pub fn style_gallery(app: &mut WordApp, ui: &mut Ui, state: &Value) {
         let r = Rect::from_min_size(pos2(area.min.x + 3.0 + k as f32 * 76.0, area.min.y + 3.0), vec2(74.0, area.height() - 6.0));
         let resp = ui.interact(r, ui.id().with(("style_tile", id)), Sense::click());
         let active = *id == current;
+        resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, active, tl!(name)));
         if active {
             ui.painter().rect(r, 3.0, t.checked, Stroke::new(1.0, t.accent), egui::StrokeKind::Inside);
         } else if resp.hovered() {
@@ -487,6 +488,7 @@ pub fn style_gallery(app: &mut WordApp, ui: &mut Ui, state: &Value) {
     for (i, (icon, delta)) in [("chevronUp", -1i32), ("chevronDown", 1), ("more", 0)].iter().enumerate() {
         let br = Rect::from_min_size(pos2(ar.min.x, ar.min.y + thirds * i as f32), vec2(ar.width(), thirds));
         let resp = ui.interact(br, ui.id().with(("gal_arrow", i)), Sense::click());
+        crate::widgets::name_button(&resp, tl!(["Previous Styles", "Next Styles", "Styles Pane"][i]));
         if resp.hovered() {
             ui.painter().rect_filled(br, 2.0, t.hover);
         }
@@ -548,7 +550,12 @@ pub fn style_set_gallery(app: &mut WordApp, ui: &mut Ui) {
             let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2((ir.width() / sz.x).min(1.0), (ir.height() / sz.y).min(1.0)));
             ui.painter().image(h.id(), ir, uv, preview_tint(&t, false));
         }
-        if resp.on_hover_text(format!("Style set: {name}")).clicked() {
+        // The names are commands' parameters: "basic" reads "Basic".
+        let mut shown = name.chars();
+        let shown: String = shown.next().map(|c| c.to_ascii_uppercase()).into_iter().chain(shown).collect();
+        let tip = crate::i18n::fmt(tl!("Style set: {name}"), &[("name", tl!(&shown))]);
+        crate::widgets::name_button(&resp, &tip);
+        if resp.on_hover_text(tip).clicked() {
             let _ = app.run("design.styleSet", json!({"name": name}));
         }
     }

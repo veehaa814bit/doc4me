@@ -30,6 +30,12 @@ pub(crate) fn say(app: &mut WordApp, text: &str) {
     app.canvas.announcement = Some(Announcement { text: text.chars().take(MAX_CHARS).collect(), serial, since: None });
 }
 
+/// What is being said, for tests.
+#[cfg(test)]
+pub(crate) fn current(app: &WordApp) -> Option<&str> {
+    app.canvas.announcement.as_ref().map(|a| a.text.as_str())
+}
+
 /// Says what the shortcut for command `id` did, once it has run; nothing for a command Word
 /// doesn't announce.
 pub(crate) fn after_shortcut(app: &mut WordApp, id: &str) {

@@ -59,6 +59,12 @@ pub(crate) fn delete(app: &mut WordApp, before: usize, after: usize) {
     let typing = app.session.typing_open();
     // One character back, or a selection: Backspace, with all it does (lists, AutoCorrect…).
     let plain = !app.session.sel.is_collapsed() || app.session.selected_table_cells().is_some() || (before == 1 && after == 0);
+    // The caret of a check box stands behind its start: what an input method means is the text in
+    // front of the box, where typing goes too.
+    let caret = match app.session.doc.control_at(&caret) {
+        Some(r) if !plain && matches!(r.control.kind, doc4me_doc::ControlKind::CheckBox { .. }) => r.start,
+        _ => caret,
+    };
     let Some((start, end)) = around(app, &caret, before, after) else { return };
     if plain || start == end {
         if before > 0 {

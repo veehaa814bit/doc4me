@@ -591,13 +591,33 @@ fn metadata(doc: &Document, opts: &PdfOptions) -> Metadata {
     if let Some(lang) = doc.styles.default_chr.lang.clone().filter(|l| !l.is_empty() && l.is_ascii()) {
         m = m.language(lang);
     }
-    let date = parse_iso(&c.created).or_else(|| now_unix().map(civil));
+    let date = parse_iso(&c.created).or_else(|| source_date().and_then(|s| i64::try_from(s).ok()).or_else(now_unix).map(civil));
     if let Some((y, mo, d, h, mi, s)) = date {
         m = m.creation_date(
             DateTime::new(y.clamp(0, 9999) as u16).month(mo).day(d).hour(h).minute(mi).second(s).utc_offset_hour(0).utc_offset_minute(0),
         );
     }
     m
+}
+
+/// The time `SOURCE_DATE_EPOCH` gives the files written now, in Unix seconds, so that writing the
+/// same document twice makes the same bytes (<https://reproducible-builds.org/specs/source-date-epoch/>).
+/// `None` when it isn't set, or [isn't a time a file can hold](source_date_problem).
+pub fn source_date() -> Option<u64> {
+    std::env::var("SOURCE_DATE_EPOCH").ok().as_deref().and_then(epoch_seconds)
+}
+
+/// Why `SOURCE_DATE_EPOCH` is set and still not used, for the command line to say.
+pub fn source_date_problem() -> Option<String> {
+    let v = std::env::var("SOURCE_DATE_EPOCH").ok()?;
+    (!v.trim().is_empty() && epoch_seconds(&v).is_none()).then(|| {
+        format!("SOURCE_DATE_EPOCH={v:?} is not a whole number of seconds from 1970 to 9999-12-31, so saved and exported files take the clock's date")
+    })
+}
+
+/// Up to 9999-12-31T23:59:59Z: a date in a file has a year of four digits.
+fn epoch_seconds(v: &str) -> Option<u64> {
+    v.trim().parse::<u64>().ok().filter(|secs| *secs <= 253_402_300_799)
 }
 
 type Civil = (i64, u8, u8, u8, u8, u8);
@@ -2231,6 +2251,25 @@ pub fn picture_omission(doc: &Document, key: &str) -> Option<&'static str> {
     Some(if explicitly_unsupported { "unsupported_format" } else { "undecodable" })
 }
 
+/// Whether a JPEG has four colour components (CMYK or YCCK), by its frame header (ITU-T T.81 §B.2.2).
+fn is_ink_jpeg(data: &[u8]) -> bool {
+    let mut at = 2usize;
+    while let Some(&[0xFF, marker]) = data.get(at..at.saturating_add(2)) {
+        match marker {
+            0xFF => at = at.saturating_add(1),
+            0x01 | 0xD0..=0xD7 => at = at.saturating_add(2),
+            // The scan or the end comes only after the frame header.
+            0xDA | 0xD9 => return false,
+            0xC0..=0xCF if !matches!(marker, 0xC4 | 0xC8 | 0xCC) => return data.get(at.saturating_add(9)) == Some(&4),
+            _ => {
+                let Some(&[hi, lo]) = data.get(at.saturating_add(2)..at.saturating_add(4)) else { return false };
+                at = at.saturating_add(2).saturating_add(usize::from(u16::from_be_bytes([hi, lo])));
+            }
+        }
+    }
+    false
+}
+
 /// Decode a picture for embedding (validated with the `image` crate first, so a broken file
 /// can't fail the whole export).
 fn load_image(data: &Arc<Vec<u8>>, fx: PicFx) -> Option<Image> {
@@ -2253,8 +2292,13 @@ fn load_image_within(data: &Arc<Vec<u8>>, fx: PicFx, budget: u64) -> Option<Imag
     if w == 0 || h == 0 || w > MAX_IMAGE_SIDE || h > MAX_IMAGE_SIDE {
         return None;
     }
-    // A JPEG goes in as it is unless its pixels change.
-    if !fx.changes_pixels() && fmt == image::ImageFormat::Jpeg && matches!(dec.color(), image::ColorType::L8 | image::ColorType::Rgb8) {
+    // A JPEG goes in as it is unless its pixels change. One in printing inks (CMYK) goes in as the
+    // colours decoded from it: viewers disagree on whether its inks are stored inverted.
+    if !fx.changes_pixels()
+        && fmt == image::ImageFormat::Jpeg
+        && matches!(dec.color(), image::ColorType::L8 | image::ColorType::Rgb8)
+        && !is_ink_jpeg(data)
+    {
         return Image::from_jpeg(data.clone().into(), true).ok();
     }
     let mut px = dec.to_rgba8().into_raw();

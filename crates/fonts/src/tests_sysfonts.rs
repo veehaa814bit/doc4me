@@ -481,6 +481,23 @@ fn symbol_face(file: &str, every: bool) -> Vec<u8> {
 }
 
 #[test]
+fn another_face_under_the_check_box_fonts_name_keeps_its_own_line() {
+    use crate::word::{Resolved, check_box_font_line};
+    let db = FontDb::with_font_dirs(Vec::new());
+    db.set_system_fallback(false);
+    let line = |family: &str, face: Arc<FontFace>| {
+        check_box_font_line(family, &Resolved { face: FaceRef::of(&face), synth_bold: false, synth_italic: false, substituted: false })
+    };
+    assert!(line("MS Gothic", db.face("Inter", "Regular")).is_some());
+    let data = renamed_to("SourceSans3-Regular.ttf", "MS Gothic Cyr");
+    db.add_document_fonts(vec![DocumentFont { family: "MS Gothic Cyr".into(), bold: false, italic: false, data }], true);
+    // Not one em tall, as MS Gothic itself is.
+    let embedded = db.face("MS Gothic Cyr", "Regular");
+    assert!(embedded.named("MS Gothic Cyr"));
+    assert_eq!(line("MS Gothic Cyr", embedded), None);
+}
+
+#[test]
 fn a_check_box_draws_every_state_in_one_face() {
     let db = FontDb::with_font_dirs(Vec::new());
     db.set_system_fallback(false);

@@ -300,6 +300,25 @@ fn the_clipboard_takes_the_flavours_given() {
     assert!(w.refused("ui.clipboard", json!({})).contains("at least one"));
     assert!(w.refused("ui.clipboard", json!({"png": "aGVsbG8="})).contains("not a PNG"));
     assert!(w.refused("ui.clipboard", json!({"png": "!!"})).contains("base64"));
+    // A picture too large to decode is refused before anything is written: one over the app's budget
+    // and one that would take 14 GB.
+    let png = |width: u32, height: u32| {
+        let mut bytes = Vec::new();
+        image::RgbaImage::from_pixel(1, 1, image::Rgba([200, 30, 30, 255]))
+            .write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png)
+            .unwrap();
+        // The size IHDR declares, and its checksum over the new values.
+        bytes[16..20].copy_from_slice(&width.to_be_bytes());
+        bytes[20..24].copy_from_slice(&height.to_be_bytes());
+        let crc =
+            bytes[12..29].iter().fold(u32::MAX, |crc, b| (0..8).fold(crc ^ u32::from(*b), |c, _| (c >> 1) ^ (0xEDB8_8320 & (c & 1).wrapping_neg())));
+        bytes[29..33].copy_from_slice(&(!crc).to_be_bytes());
+        doc4me_engine::cmd::insert::base64_encode(&bytes)
+    };
+    for (w_px, h_px) in [(9_500, 9_500), (60_000, 60_000)] {
+        assert!(w.refused("ui.clipboard", json!({"text": "after", "png": png(w_px, h_px)})).contains("too large"));
+    }
+    assert_eq!(held.borrow().as_ref().map(|c| c.text.clone()).as_deref(), Some("plain"), "a refused request writes nothing");
     // A host with only egui's clipboard: text alone.
     let mut w = Window::new();
     assert_eq!(w.ok("ui.clipboard", json!({"text": "plain"}))["offered"], json!(["text"]));

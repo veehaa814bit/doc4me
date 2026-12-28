@@ -32,10 +32,10 @@ pub fn accessibility(app: &mut WordApp, ui: &mut Ui) {
                 |ui| {
                     for (k, i) in group.into_iter().enumerate() {
                         ui.push_id(k, |ui| {
-                            let text = i["issue"].as_str().unwrap_or("");
+                            let text = crate::i18n::accessibility_issue(i["rule"].as_str().unwrap_or(""), i["issue"].as_str().unwrap_or(""));
                             let r = ui.add(egui::Button::new(egui::RichText::new(text).font(regular(12.5))).frame(false).wrap());
                             if let Some(fix) = i["fix"].as_str() {
-                                ui.label(egui::RichText::new(fix).small().weak());
+                                ui.label(egui::RichText::new(tl!(fix)).small().weak());
                             }
                             if r.clicked() {
                                 picked = Some((i.clone(), None));
@@ -80,7 +80,10 @@ fn issues(app: &mut WordApp, ui: &Ui) -> Vec<Value> {
 /// Select the object an issue is about, or put the caret where it is.
 fn go_to(app: &mut WordApp, issue: &Value) {
     if let Some(sel) = issue.get("select").filter(|s| s.is_object()) {
-        let _ = app.run("select.range", sel.clone());
+        // Also when the text is selected already: the same issue picked again.
+        if app.run("select.range", sel.clone()).is_ok() {
+            crate::mini_toolbar::put_away(app);
+        }
     } else if let Some(pos) = issue.get("pos").filter(|p| p.is_object()) {
         let _ = app.run("caret.set", json!({"pos": pos}));
     }

@@ -272,6 +272,14 @@ pub(crate) fn header(ui: &mut Ui, title: &str) -> bool {
     close
 }
 
+/// Open the Navigation pane on its results for `text`.
+pub(crate) fn find_in_navigation(app: &mut WordApp, ctx: &egui::Context, text: &str) {
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("nav_query"), text.to_string()));
+    app.ui.nav_tab = "results".into();
+    let _ = app.run("view.navigationPane", json!({"value": true}));
+    let _ = app.run("edit.find", json!({"text": text}));
+}
+
 fn nav(app: &mut WordApp, ui: &mut Ui) {
     if header(ui, "Navigation") {
         let _ = app.run("view.navigationPane", json!({"value": false}));
@@ -280,12 +288,42 @@ fn nav(app: &mut WordApp, ui: &mut Ui) {
     let qid = egui::Id::new("nav_query");
     let mut q = ui.data(|d| d.get_temp::<String>(qid)).unwrap_or_default();
     let r = ui.add(crate::widgets::text_line(&mut q).hint_text(tl!("Search document")).desired_width(f32::INFINITY));
+    crate::widgets::name_field(&r, tl!("Search document"));
     if r.changed() {
         ui.data_mut(|d| d.insert_temp(qid, q.clone()));
         if !q.is_empty() {
+            // The list of what the search finds, as in Word.
+            app.ui.nav_tab = "results".into();
+            let before = app.session.sel.clone();
+            // More of the word narrows the match already shown: the search goes on from its start,
+            // not from behind it, or each letter typed would skip one.
+            let find = &app.session.find;
+            let shown = find.results.get(find.current).is_some_and(|(a, b)| *a == before.anchor && *b == before.focus);
+            if shown {
+                app.session.sel = doc4me_engine::Selection::caret(before.anchor.clone());
+            }
             let _ = app.session.run("edit.find", &json!({"text": q}));
+            crate::mini_toolbar::put_away_if_moved(app, &before);
         } else {
             app.session.clear_find_results();
+        }
+    }
+    // Enter goes to the next result and Shift+Enter to the previous one. With Ctrl, Cmd or Alt held,
+    // Enter is another command's key.
+    if r.lost_focus() && !q.is_empty() {
+        let step = ui.input(|i| {
+            i.key_pressed(egui::Key::Enter)
+                .then_some(i.modifiers)
+                .filter(|m| !m.any() || m.shift_only())
+                .map(|m| if m.shift { "edit.findPrevious" } else { "edit.findNext" })
+        });
+        if let Some(step) = step {
+            // The Enter that confirms composed text comes with it: the search has just gone to its first result.
+            let confirms = ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Ime(egui::ImeEvent::Commit(_)))));
+            if !confirms {
+                let _ = app.run(step, json!({"text": q}));
+            }
+            r.request_focus();
         }
     }
     ui.add_space(4.0);
@@ -304,8 +342,10 @@ fn nav(app: &mut WordApp, ui: &mut Ui) {
         "pages" => page_thumbnails(app, ui),
         "objects" => navigation_objects(app, ui),
         "results" => {
-            let results = app.session.find_results().to_vec();
-            ui.label(egui::RichText::new(format!("{} results", results.len())).small().weak());
+            // Another search (the Find dialog's) goes on without the field's results.
+            let other = !q.is_empty() && app.session.find.query != q;
+            let results = if other { Vec::new() } else { app.session.find_results().to_vec() };
+            ui.label(egui::RichText::new(crate::i18n::fmt(tl!("{n} results"), &[("n", &results.len().to_string())])).small().weak());
             for (a, b) in results.iter().take(500) {
                 let Some(p) = app.session.doc.para_at(a) else { continue };
                 let from = p.clamp(a.off.saturating_sub(30));
@@ -323,6 +363,7 @@ fn nav(app: &mut WordApp, ui: &mut Ui) {
                 job.wrap.max_width = ui.available_width();
                 if ui.add(egui::Button::new(job).frame(false)).clicked() {
                     let _ = app.run("select.range", json!({"anchor": a, "focus": b}));
+                    crate::mini_toolbar::put_away(app);
                 }
                 ui.separator();
             }
@@ -808,7 +849,7 @@ fn comments(app: &mut WordApp, ui: &mut Ui) {
                     }
                     let resolved = c.get("resolved").and_then(Value::as_bool).unwrap_or(false);
                     if ui.small_button(if resolved { tl!("Reopen") } else { tl!("Resolve") }).clicked() {
-                        let _ = app.run("review.resolveComment", json!({"id": id}));
+                        let _ = app.run("review.resolveComment", json!({"id": id, "value": !resolved}));
                     }
                     if ui.small_button(tl!("Delete")).clicked() {
                         let _ = app.run("review.deleteComment", json!({"id": id}));
@@ -977,7 +1018,11 @@ pub(crate) fn commit_comment(app: &mut WordApp, ctx: &egui::Context, id: u32) {
     let Some(text) = ctx.data_mut(|d| d.remove_temp::<String>(key)) else { return };
     let Some(part) = app.session.doc.comments.get(&id).map(|c| c.part) else { return };
     if text != app.session.doc.plain_text(StoryRef::Part(part)) {
-        let _ = app.run("review.editComment", json!({"id": id, "text": text}));
+        // A refused edit (a protected document) keeps the text typed, and says why.
+        if let Err(e) = app.run("review.editComment", json!({"id": id, "text": text.clone()})) {
+            ctx.data_mut(|d| d.insert_temp(key, text));
+            app.status(e);
+        }
     }
 }
 
@@ -1011,6 +1056,11 @@ pub(crate) fn reply_editor(app: &mut WordApp, ui: &mut Ui, id: u32, font: Option
     if send {
         r.surrender_focus();
     }
+    if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+        // Escape drops the reply.
+        ui.data_mut(|d| d.remove::<String>(key));
+        return true;
+    }
     if send || r.lost_focus() {
         commit_reply(app, ui.ctx(), id);
         return true;
@@ -1024,7 +1074,10 @@ pub(crate) fn commit_reply(app: &mut WordApp, ctx: &egui::Context, id: u32) {
     let Some(text) = ctx.data_mut(|d| d.remove_temp::<String>(key)) else { return };
     if !text.trim().is_empty() {
         let root = thread_root(app, id);
-        let _ = app.run("review.reply", json!({"id": root, "text": text.trim_end()}));
+        if let Err(e) = app.run("review.reply", json!({"id": root, "text": text.trim_end()})) {
+            ctx.data_mut(|d| d.insert_temp(key, text));
+            app.status(e);
+        }
     }
 }
 
@@ -1130,6 +1183,7 @@ fn level_row(ui: &mut Ui, t: &Tokens, caption: &str, value: &str, dim: bool, tip
                 c,
                 if enabled { t.accent } else { c },
             );
+            crate::widgets::name_button(&resp, tl!(tip));
             let resp = resp.on_hover_text(tl!(tip));
             clicked = enabled && resp.clicked();
         });
@@ -1467,6 +1521,29 @@ mod navigation_tests {
         h.state_mut().run("view.closeReviewingPane", json!({})).unwrap();
         h.run_steps(2);
         assert!(h.query_by_label("No revisions").is_none(), "closed");
+    }
+
+    #[test]
+    fn a_refused_comment_edit_keeps_what_was_typed() {
+        let mut a = WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::from_text("Some text")), Default::default());
+        a.run("select.all", json!({})).unwrap();
+        a.run("review.newComment", json!({"text": "Original"})).unwrap();
+        let id = *a.session.doc.comments.keys().next().unwrap();
+        a.run("review.restrict", json!({"mode": "readOnly"})).unwrap();
+        let ctx = egui::Context::default();
+        let key = edit_key(a.session.document_id(), id);
+        ctx.data_mut(|d| d.insert_temp(key, "Typed".to_string()));
+        commit_comment(&mut a, &ctx, id);
+        assert_eq!(ctx.data(|d| d.get_temp::<String>(key)).as_deref(), Some("Typed"));
+        let reply = reply_key(a.session.document_id(), id);
+        ctx.data_mut(|d| d.insert_temp(reply, "Answer".to_string()));
+        commit_reply(&mut a, &ctx, id);
+        assert_eq!(ctx.data(|d| d.get_temp::<String>(reply)).as_deref(), Some("Answer"));
+        a.run("review.restrict", json!({"stop": true})).unwrap();
+        commit_comment(&mut a, &ctx, id);
+        assert!(ctx.data(|d| d.get_temp::<String>(key)).is_none());
+        let part = a.session.doc.comments[&id].part;
+        assert_eq!(a.session.doc.plain_text(StoryRef::Part(part)), "Typed");
     }
 
     /// Escape puts a comment's text back, Ctrl+Enter writes it, and a resolved one is read-only.

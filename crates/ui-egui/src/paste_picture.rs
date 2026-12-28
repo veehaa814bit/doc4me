@@ -132,12 +132,98 @@ pub(crate) fn insert(app: &mut WordApp, picture: ClipboardPicture) -> Option<Res
 /// Paste text naming copied picture files: insert the pictures when the clipboard holds those
 /// files. False leaves the text to the usual paste.
 pub(crate) fn paste_named_files(app: &mut WordApp, text: &str) -> bool {
-    names_picture_files(text) && paste(app).is_some()
+    paste_named(app, text).is_some()
+}
+
+/// Inserts the copied picture files that `text` names: by their paths, or (Finder) by their names
+/// alone. `None` for any other text, which is text to paste.
+pub(crate) fn paste_named(app: &mut WordApp, text: &str) -> Option<Result<Value, String>> {
+    if names_picture_files(text) {
+        return paste(app);
+    }
+    // The clipboard's files are asked for only when every line ends like a picture's name or is short
+    // enough to be one: any other text is far too common to look each time.
+    let names: Vec<&str> = text.split(['\r', '\n']).filter(|l| !l.trim().is_empty()).take(MAX_FILES + 1).collect();
+    if names.is_empty() || names.len() > MAX_FILES || names.iter().any(|n| n.len() > 255 || n.contains(['/', '\\'])) {
+        return None;
+    }
+    let picture = app.services.clipboard_picture.as_ref()?()?;
+    let ClipboardPicture::Files(files) = &picture else { return None };
+    if !names_files(&names, files) {
+        return None;
+    }
+    // All or nothing: when one of the pictures can't go in, those before it are taken back (from a
+    // macro being recorded too) and the names are pasted as the text they are.
+    let undo = app.session.undo_depth();
+    let steps = app.session.recording.as_ref().map(|(_, steps)| steps.len());
+    let status = app.status_msg.clone();
+    let done = insert(app, picture)?;
+    if done.is_ok() {
+        return Some(done);
+    }
+    while app.session.undo_depth() > undo && app.session.undo() {}
+    if let (Some(n), Some((_, steps))) = (steps, app.session.recording.as_mut()) {
+        steps.truncate(n);
+    }
+    app.status_msg = status;
+    None
+}
+
+/// Whether `names` are the names of `files`, one each and in any order, with or without their
+/// extension (Finder can hide it). On macOS the text is that of the first file alone.
+fn names_files(names: &[&str], files: &[PathBuf]) -> bool {
+    let fits = |name: &str, file: &Path| {
+        [name, name.trim()].into_iter().any(|n| {
+            let n = Some(std::ffi::OsStr::new(n));
+            file.file_name() == n || file.file_stem() == n
+        })
+    };
+    // All or nothing: a file that can't go in leaves the names to be pasted as text.
+    if files.is_empty() || files.len() > MAX_FILES || !files.iter().all(|f| is_picture_file(f) && f.is_file()) {
+        return false;
+    }
+    if let ([name], [first, _, ..]) = (names, files) {
+        return fits(name, first);
+    }
+    // Full names first, so a bare name isn't given the file another line names in full.
+    let mut left: Vec<&PathBuf> = files.iter().collect();
+    let mut bare = Vec::new();
+    for name in names {
+        match left.iter().position(|f| f.file_name() == Some(std::ffi::OsStr::new(name.trim())) || f.file_name() == Some(std::ffi::OsStr::new(name)))
+        {
+            Some(i) => drop(left.swap_remove(i)),
+            None => bare.push(*name),
+        }
+    }
+    names.len() == files.len()
+        && bare.into_iter().all(|name| match left.iter().position(|f| fits(name, f)) {
+            Some(i) => {
+                left.swap_remove(i);
+                true
+            }
+            None => false,
+        })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn copied_files_are_known_by_their_names_alone() {
+        let dir = std::env::temp_dir().join(format!("doc4me-names-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let files: Vec<PathBuf> = ["shot.png", "shot.jpg", "a b.gif"].iter().map(|n| dir.join(n)).collect();
+        for f in &files {
+            std::fs::write(f, b"x").unwrap();
+        }
+        let yes = |names: &[&str], n: usize| names_files(names, &files[..n]);
+        assert!(yes(&["shot"], 1) && yes(&["shot.png"], 1) && yes(&["shot", "shot.png"], 2) && yes(&["a b", "shot.jpg", "shot"], 3));
+        assert!(yes(&["shot.png"], 3), "macOS gives the first name alone");
+        assert!(!yes(&["see shot.png"], 1) && !yes(&["shot", "other"], 2) && !yes(&["shot.png", "shot.png"], 2));
+        assert!(!names_files(&["gone"], &[dir.join("gone.png")]));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
     use crate::Services;
     use doc4me_engine::Session;
 
@@ -148,6 +234,49 @@ mod tests {
 
     fn pictures(a: &mut WordApp) -> usize {
         a.session.run("arrange.selectionPane", &json!({})).unwrap().as_array().map(|x| x.len()).unwrap_or(0)
+    }
+
+    /// Names pasted for files of which one is no picture after all: the names go in as text, and
+    /// nothing is left of the pictures before it.
+    #[test]
+    fn copied_names_match_files_one_to_one() {
+        let dir = std::env::temp_dir().join(format!("doc4me-names-1-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let png = png_from_rgba(4, 4, vec![200; 64]).unwrap();
+        let (a_png, a_jpg, spaced, broken) = (dir.join("a.png"), dir.join("a.jpg"), dir.join(" shot.png"), dir.join("broken.png"));
+        for f in [&a_png, &a_jpg, &spaced] {
+            std::fs::write(f, &png).unwrap();
+        }
+        std::fs::write(&broken, b"not a picture").unwrap();
+        let ab = vec![a_png.clone(), a_jpg];
+        let cases = [
+            (ab.clone(), "a.png\na.jpg", 2),
+            (ab.clone(), "a\na", 2),
+            (ab, "a\ncaption", 0),
+            (vec![spaced], " shot.png", 1),
+            (vec![broken.clone()], "broken.png", 0),
+            (vec![a_png, broken], "a.png\nbroken.png", 0),
+        ];
+        for (files, text, want) in cases {
+            let services = Services {
+                clipboard_text: Some(Box::new(move || Some(text.to_string()))),
+                clipboard_picture: Some(Box::new(move || Some(ClipboardPicture::Files(files.clone())))),
+                ..Default::default()
+            };
+            let mut a = WordApp::new(Session::new(doc4me_doc::Document::new()), services);
+            a.status("earlier message");
+            a.session.recording = Some(("macro".into(), Vec::new()));
+            a.run("edit.paste", json!({})).unwrap();
+            let body = a.session.doc.plain_text(doc4me_doc::StoryRef::Body);
+            let as_text = body.contains(text.lines().last().unwrap().trim());
+            assert_eq!((pictures(&mut a), as_text), (want, want == 0), "{text:?}");
+            let recorded = a.session.recording.iter().flat_map(|(_, steps)| steps).any(|(id, _)| id == "insert.picture");
+            assert_eq!(recorded, want > 0, "a macro doesn't replay a picture that was taken back: {text:?}");
+            if want == 0 {
+                assert_eq!(a.status_msg.as_ref().map(|(m, _)| m.as_str()), Some("earlier message"), "{text:?}");
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Paste with only a picture on the clipboard inserts it at its natural size, one undo step.

@@ -104,6 +104,14 @@ impl Fragment {
         bytes.saturating_add(serialized_len(&self.styles)).saturating_add(serialized_len(&self.numbering)).saturating_mul(2)
     }
 
+    /// The fragment as the body of a new document (default styles).
+    pub fn to_document(&self) -> Document {
+        let mut d = Document::new();
+        d.body = self.blocks.iter().cloned().map(Arc::new).collect();
+        d.parts = self.parts.clone();
+        d.media = self.media.clone();
+        d
+    }
     /// The fragment's text; that of its text boxes when it holds nothing else.
     pub fn plain_text(&self) -> String {
         self.text_of(|d, story| d.plain_text(story))
@@ -144,12 +152,10 @@ impl Fragment {
         }
         found
     }
+    /// A paragraph per line of `s`, with vertical tabs as manual line breaks.
     pub fn from_text(s: &str) -> Fragment {
-        let lines: Vec<&str> = s.split('\n').collect();
-        Fragment {
-            blocks: lines.iter().map(|l| Block::Para(Paragraph::with_text(l.trim_end_matches('\r'), CharProps::default()))).collect(),
-            ..Default::default()
-        }
+        let para = |l: &str| Paragraph::with_text(&l.trim_end_matches('\r').replace('\u{B}', "\n"), CharProps::default());
+        Fragment { blocks: s.split('\n').map(|l| Block::Para(para(l))).collect(), ..Default::default() }
     }
 }
 
@@ -649,6 +655,25 @@ fn referenced_parts(p: &Paragraph) -> impl Iterator<Item = u32> + '_ {
     }))
 }
 
+/// Whether `p` holds more than bookmark starts and ends.
+fn has_content(p: &Paragraph) -> bool {
+    let marks = p.objects.iter().filter(|o| matches!(o, InlineObject::BookmarkStart { .. } | InlineObject::BookmarkEnd { .. })).count();
+    p.len() > marks * crate::para::OBJ.len_utf8()
+}
+
+/// Where whole pasted paragraphs go in `p` for a caret at `off`: at the start when nothing but
+/// bookmark starts come before the caret, so those bookmarks stay with the paragraph's text.
+fn paste_off(p: &Paragraph, off: usize) -> usize {
+    let mut starts = 0;
+    for (at, o) in p.objects_with_offsets() {
+        if at != starts || at >= off || !matches!(o, InlineObject::BookmarkStart { .. }) {
+            break;
+        }
+        starts = at + crate::para::OBJ.len_utf8();
+    }
+    if starts == off { 0 } else { off }
+}
+
 impl Document {
     /// Convert notes between footnotes and endnotes: footnotes (`foot`) become endnotes and
     /// endnotes (`end`) footnotes, both at once to swap them. Each note's kind changes, as do its
@@ -812,6 +837,13 @@ impl Document {
         if bl.is_empty() || matches!(bl.last().map(|b| &**b), Some(Block::Table(_))) {
             bl.push(para_block(Paragraph::new()));
         }
+        if story == crate::StoryRef::Body
+            && path.0.len() == 1
+            && let Some(sec) = b.as_para().and_then(|p| p.section.as_ref())
+            && (sec.compare_title_page.0.is_some() || self.has_live_compare_title_page())
+        {
+            self.sync_compare_hf_title_page();
+        }
         Ok(Arc::try_unwrap(b).unwrap_or_else(|a| (*a).clone()))
     }
 
@@ -928,6 +960,10 @@ impl Document {
                 let following = self.section_mut(a.path.last());
                 for s in between.iter().rev().chain(before.iter()) {
                     following.absorb(s);
+                }
+                let mut dropped = between.iter().chain(before.iter()).peekable();
+                if dropped.peek().is_some() && (dropped.any(|s| s.compare_title_page.0.is_some()) || self.has_live_compare_title_page()) {
+                    self.sync_compare_hf_title_page();
                 }
             }
             return Ok(a);
@@ -1624,7 +1660,14 @@ impl Document {
             target.section = sect;
             return Ok(Pos { off: pos.off + added, ..pos.clone() });
         }
-        // Multi-block: split, merge first into left part, last into right part.
+        // Multi-block: split, merge first into left part, last into right part. Bookmarks that
+        // start the paragraph stay with its text: the paste goes in front of them. A list item at the
+        // end of the paste takes the words after it into the list, so there the caret's place counts.
+        let item = matches!(blocks.last(), Some(Block::Para(p)) if has_content(p) && self.styles.resolve_para(&p.props).numbering.is_some());
+        let off = if item { pos.off } else { self.para_at(pos).map_or(pos.off, |p| paste_off(p, pos.off)) };
+        let pos = &Pos { off, ..pos.clone() };
+        // Taken before the split, which gives the second half the formatting and revision at the caret.
+        let end_mark = self.para_at(pos).map(|p| p.mark.clone()).unwrap_or_default();
         let after = self.split_paragraph(pos)?;
         let left = pos.path.clone();
         let first = blocks.remove(0);
@@ -1674,8 +1717,21 @@ impl Document {
                 let tail = std::mem::replace(r, p.clone());
                 let off = r.len();
                 let sect = tail.section.clone();
+                // Words after the paste end with the paragraph's own mark and keep its formatting.
+                let own = (has_content(&tail) && !item).then(|| {
+                    let mut props = tail.props.clone();
+                    // A split at zero (also before leading bookmarks) keeps the drop cap.
+                    // Keep it on the tail only when the paste leaves its first letter intact.
+                    if pos.off == 0 && has_content(r) {
+                        clear_drop_cap(&mut props);
+                    }
+                    (props, end_mark)
+                });
                 r.append(tail);
                 r.section = sect;
+                if let Some((props, mark)) = own {
+                    (r.props, r.mark) = (props, mark);
+                }
                 Ok(Pos { story: pos.story, path: right, off })
             }
             Some(t @ Block::Table(_)) => {
@@ -1733,6 +1789,13 @@ impl Document {
         }
         Ok(())
     }
+}
+
+/// Take the drop cap (and its options) off a paragraph's properties.
+fn clear_drop_cap(props: &mut crate::props::ParaProps) {
+    props.drop_cap = None;
+    props.drop_cap_margin = None;
+    props.drop_cap_distance = None;
 }
 
 #[cfg(test)]
@@ -2148,5 +2211,262 @@ mod tests {
         assert_eq!(body_height(&d), MAX_TABLE_DEPTH);
         // Nothing is lost: every copy's text is there, below the limit as paragraphs.
         assert_eq!((count(&d.body, 'x'), count(&d.body, 'a')), (256, 256));
+    }
+
+    /// #12082: the initial caret and the end of a story only need its outermost
+    /// paragraphs, even when those are inside tables with empty cells.
+    #[test]
+    fn story_edges_are_found_inside_nested_tables() {
+        let story = StoryRef::Body;
+        let mut d = doc(&["middle"]);
+        let mut table = Table::new(1, 3, 300.0);
+        table.rows[0].cells[0].blocks.clear();
+        table.rows[0].cells[2].blocks.clear();
+        let mut inner = Table::new(1, 2, 100.0);
+        inner.rows[0].cells[1].blocks = vec![crate::para_block(crate::Paragraph::with_text("Last", Default::default()))];
+        table.rows[0].cells[1].blocks = vec![Arc::new(Block::Table(inner))];
+        let edge = Arc::new(Block::Table(table));
+        d.body.insert(0, edge.clone());
+        d.body.push(edge);
+        let edges = |d: &Document| {
+            let paths = d.para_paths(story);
+            let last = paths.last().unwrap();
+            assert_eq!(d.start_of(story), Pos::new(story, paths[0].clone(), 0));
+            assert_eq!(d.end_of(story), Pos::new(story, last.clone(), d.para(story, last).unwrap().len()));
+        };
+        edges(&d);
+        let middle = d.body[1].clone();
+        d.body.splice(1..2, vec![middle; 64]);
+        edges(&d);
+
+        d.body.clear();
+        assert_eq!(d.start_of(story), Pos::body(0, 0));
+        assert_eq!(d.end_of(story), d.start_of(story));
+    }
+
+    /// Pictures inside groups nested past the box depth limit are copied and remapped like any other:
+    /// pasted into a document that uses their key for other bytes, or for none, each shows its own.
+    #[test]
+    fn copy_paste_keeps_pictures_in_deeply_nested_groups() {
+        let image = serde_json::json!({"type": "image", "media": "image1.png", "w": 10.0, "h": 10.0});
+        let mut obj: InlineObject = serde_json::from_value(image).unwrap();
+        for _ in 0..MAX_BOX_DEPTH + 4 {
+            let children = vec![crate::para::GroupChild { x: 0.0, y: 0.0, obj }];
+            obj = InlineObject::Group { w: 10.0, h: 10.0, ch_w: 10.0, ch_h: 10.0, float: Default::default(), children, canvas: None };
+        }
+        let mut src = doc(&[""]);
+        src.media.insert("image1.png".into(), Arc::new(vec![2; 3]));
+        src.para_mut(StoryRef::Body, &Path::top(0)).unwrap().insert_object(0, obj, &CharProps::default()).unwrap();
+        let frag = src.copy_range(&Pos::body(0, 0), &Pos::body(0, src.para(StoryRef::Body, &Path::top(0)).unwrap().len()));
+        for taken in [true, false] {
+            let mut d = doc(&[""]);
+            if taken {
+                d.media.insert("image1.png".into(), Arc::new(vec![1; 3]));
+            }
+            d.insert_fragment(&Pos::body(0, 0), &frag).unwrap();
+            let mut o = &d.para(StoryRef::Body, &Path::top(0)).unwrap().objects[0];
+            while let InlineObject::Group { children, .. } = o {
+                o = &children[0].obj;
+            }
+            let InlineObject::Image { media, .. } = o else { panic!("the picture came through") };
+            assert_eq!(d.media.get(media), src.media.get("image1.png"), "destination key taken: {taken}");
+        }
+    }
+
+    /// A document with one section per line, the last one being `last_section`.
+    fn sectioned(lines: &[&str]) -> Document {
+        let mut d = doc(lines);
+        for i in 0..lines.len() - 1 {
+            if let Some(Block::Para(p)) = d.body.get_mut(i).map(Arc::make_mut) {
+                p.section = Some(Box::default());
+            }
+        }
+        d
+    }
+
+    /// Turns on section `block`'s `title_page` as Compare does, keeping the value it had.
+    fn compare_turns_title_page_on(d: &mut Document, block: usize) {
+        let sec = d.section_mut(block);
+        sec.compare_title_page.0 = Some(sec.title_page);
+        sec.title_page = true;
+    }
+
+    /// #5837: the values from before Compare come back, once.
+    #[test]
+    fn restore_compare_hf_puts_the_flags_back_and_consumes_the_record() {
+        let mut d = sectioned(&["A", "B"]);
+        compare_turns_title_page_on(&mut d, 0);
+        compare_turns_title_page_on(&mut d, 1);
+        d.settings.even_odd_headers = true;
+        d.compare_hf = Some(crate::CompareHfFlags { even_odd: Some(false), ..Default::default() });
+        d.restore_compare_hf();
+        assert!(d.sections().iter().all(|(_, s)| !s.title_page));
+        assert!(!d.settings.even_odd_headers);
+        assert!(d.compare_hf.is_none() && !d.has_live_compare_title_page());
+    }
+
+    /// #5837: however a section break goes, the record follows the section that owns the value.
+    #[test]
+    fn removing_section_breaks_keeps_the_compare_record_on_its_section() {
+        let removals: [fn(&mut Document, usize); 3] = [
+            |d, i| assert!(d.remove_section_break(i)),
+            |d, i| drop(d.remove_block(StoryRef::Body, &Path::top(i)).unwrap()),
+            |d, i| drop(d.delete_range(&Pos::body(i, 0), &Pos::body(i + 1, 0)).unwrap()),
+        ];
+        for remove in removals {
+            let mut d = sectioned(&["A", "B", "C"]);
+            compare_turns_title_page_on(&mut d, 1);
+            d.compare_hf = Some(crate::CompareHfFlags { title_page: vec![(Some(1), false)], even_odd: Some(false) });
+            remove(&mut d, 0);
+            assert_eq!(d.compare_hf.as_ref().unwrap().title_page, [(Some(0), false)]);
+            let mut rejected = d.clone();
+            rejected.restore_compare_hf();
+            assert!(!rejected.sections()[0].1.title_page);
+            let own_break = d.sections()[0].0;
+            remove(&mut d, own_break);
+            assert!(d.compare_hf.unwrap().title_page.is_empty());
+        }
+    }
+
+    /// #12289: a leading bookmark moves the split back to zero. A new paragraph joined
+    /// to the original words must not get a second copy of the destination drop cap.
+    #[test]
+    fn pasting_before_a_bookmark_does_not_repeat_the_drop_cap() {
+        let source = doc(&["First", "Second"]);
+        for end in [0, "Second".len()] {
+            let fragment = source.copy_range(&Pos::body(0, 0), &Pos::body(1, end));
+            let mut d = doc(&["original"]);
+            let p = d.para_mut(StoryRef::Body, &Path::top(0)).unwrap();
+            p.props.drop_cap = Some(3);
+            p.props.drop_cap_margin = Some(true);
+            p.props.drop_cap_distance = Some(4.0);
+            p.props.keep_next = Some(true);
+            let cap = p.props.clone();
+            let caret = d.insert_object(&Pos::body(0, 0), InlineObject::BookmarkStart { name: "start".into() }, &CharProps::default()).unwrap();
+            d.insert_fragment(&caret, &fragment).unwrap();
+
+            assert_eq!(d.para_at(&Pos::body(0, 0)).unwrap().props, cap);
+            let joined = d.para_at(&Pos::body(1, 0)).unwrap();
+            assert_eq!(joined.text, format!("{}{}original", &"Second"[..end], crate::para::OBJ));
+            if end == 0 {
+                // A trailing paragraph break leaves the bookmarked paragraph untouched.
+                assert_eq!(joined.props, cap);
+            } else {
+                assert_eq!(joined.props, ParaProps { keep_next: Some(true), ..Default::default() });
+            }
+        }
+    }
+
+    /// Whole paragraphs pasted at a caret with only bookmark starts before it go in front of them,
+    /// so the bookmarks stay with the paragraph's text; past any other mark or text, the paste goes
+    /// at the caret as before.
+    #[test]
+    fn pasted_paragraphs_leave_the_bookmarks_that_start_a_paragraph() {
+        let obj = crate::para::OBJ.len_utf8();
+        let start = |n: &str| InlineObject::BookmarkStart { name: n.into() };
+        let end = |n: &str| InlineObject::BookmarkEnd { name: n.into() };
+        let src = doc(&["new", "x"]);
+        let f = src.copy_range(&Pos::body(0, 0), &Pos::body(1, 0));
+        // (marks at the start of "kept", caret offset, the paragraph each start ends up in)
+        let cases: [(Vec<InlineObject>, usize, &[&str]); 4] = [
+            (vec![start("a")], obj, &["kept"]),
+            (vec![start("a"), start("b")], 2 * obj, &["kept", "kept"]),
+            (vec![end("z"), start("a")], 2 * obj, &["new"]),
+            (vec![start("a")], obj + 2, &["kenew"]),
+        ];
+        for (marks, off, want) in cases {
+            let mut d = doc(&["first", "kept"]);
+            let p = d.para_mut(StoryRef::Body, &Path::top(1)).unwrap();
+            for (i, m) in marks.into_iter().enumerate() {
+                p.insert_object(i * obj, m, &CharProps::default()).unwrap();
+            }
+            d.insert_fragment(&Pos::body(1, off), &f).unwrap();
+            let mut got = Vec::new();
+            for path in d.para_paths(StoryRef::Body) {
+                let p = d.para(StoryRef::Body, &path).unwrap();
+                let words = p.text.replace(crate::para::OBJ, "");
+                got.extend(p.objects.iter().filter(|o| matches!(o, InlineObject::BookmarkStart { .. })).map(|_| words.clone()));
+            }
+            assert_eq!(got, want, "caret at {off}");
+        }
+        // The last pasted paragraph has words: they join the front of the paragraph, the bookmark
+        // staying just before its own words.
+        let two = doc(&["new", "more", "x"]).copy_range(&Pos::body(0, 0), &Pos::body(1, 4));
+        let mut d = doc(&["first", "kept"]);
+        d.para_mut(StoryRef::Body, &Path::top(1)).unwrap().insert_object(0, start("a"), &CharProps::default()).unwrap();
+        d.insert_fragment(&Pos::body(1, obj), &two).unwrap();
+        let p = d.para(StoryRef::Body, &Path::top(2)).unwrap();
+        assert_eq!(p.text, format!("more{}kept", crate::para::OBJ));
+        assert!(matches!(p.object_at(4), Some(InlineObject::BookmarkStart { .. })));
+    }
+
+    #[test]
+    fn inserting_a_document_relinks_cell_backgrounds() {
+        use crate::props::{CellPicture, CellProps, PropChange};
+        use crate::{Revision, RevisionKind};
+
+        let (mut src, mut dst) = (doc(&["source"]), doc(&["destination"]));
+        let picture = |doc: &mut Document, bytes: &[u8]| {
+            let media = doc.add_media(bytes.to_vec(), "png");
+            Some(Box::new(CellPicture { media, ..Default::default() }))
+        };
+        let mut outer = Table::new(1, 1, 100.0);
+        let cell = &mut outer.rows[0].cells[0];
+        cell.props.picture = picture(&mut src, b"current");
+        src.revisions.push(Revision { kind: RevisionKind::Format, ..Revision::default() });
+        let old = CellProps { picture: picture(&mut src, b"previous"), ..Default::default() };
+        cell.props.fmt_change = PropChange::boxed(0, old);
+        let mut nested = Table::new(1, 1, 50.0);
+        nested.rows[0].cells[0].props.picture = picture(&mut src, b"nested");
+        cell.blocks.insert(0, Arc::new(Block::Table(nested)));
+        src.insert_block(StoryRef::Body, &Path::top(0), Block::Table(outer)).unwrap();
+        for bytes in [b"one", b"two", b"abc"] {
+            dst.add_media(bytes.to_vec(), "png");
+        }
+
+        for b in dst.adopt_document(src, false, &mut 0, &mut Default::default()) {
+            dst.body.push(Arc::new(b));
+        }
+        let cell = &dst.body.iter().find_map(|b| b.as_table()).unwrap().rows[0].cells[0];
+        let previous = &cell.props.fmt_change.as_ref().unwrap().old;
+        let nested = &cell.blocks[0].as_table().unwrap().rows[0].cells[0].props;
+        for (props, expected) in [(&cell.props, "current"), (previous, "previous"), (nested, "nested")] {
+            assert_eq!(dst.media[&props.picture.as_ref().unwrap().media].as_slice(), expected.as_bytes());
+        }
+    }
+
+    /// Cell backgrounds (in a nested table, a text box and a tracked change) come with a copy, under
+    /// new keys where the other document already uses theirs for something else.
+    #[test]
+    fn copied_cell_backgrounds_bring_their_pictures() {
+        use crate::props::{CellPicture, CellProps, PropChange};
+        let picture =
+            |key: &str| CellProps { picture: Some(Box::new(CellPicture { media: key.into(), ..Default::default() })), ..Default::default() };
+        let table = |props: CellProps| {
+            let mut t = Table::new(1, 1, 100.0);
+            t.rows[0].cells[0].props = props;
+            t
+        };
+        let (mut src, mut dst) = (doc(&["x"]), doc(&["y"]));
+        for key in ["nested", "boxed", "tracked"] {
+            src.media.insert(key.into(), Arc::new(key.into()));
+            dst.media.insert(key.into(), Arc::new(b"other".to_vec()));
+        }
+        let change = |old| CellProps { fmt_change: PropChange::boxed(0, old), ..Default::default() };
+        src.insert_block(StoryRef::Body, &Path::top(0), Block::Table(table(change(change(picture("tracked")))))).unwrap();
+        let id = text_box(&mut src, &Pos { story: StoryRef::Body, path: Path(vec![0, 0, 0, 0]), off: 0 }, "box");
+        src.parts.get_mut(&id).unwrap().blocks.insert(0, Arc::new(Block::Table(table(picture("boxed")))));
+        src.table_mut(StoryRef::Body, &Path::top(0)).unwrap().rows[0].cells[0].blocks.insert(0, Arc::new(Block::Table(table(picture("nested")))));
+
+        let copy = src.copy_range(&Pos { story: StoryRef::Body, path: Path(vec![0, 0, 0, 0]), off: 0 }, &Pos::body(1, 0));
+        dst.insert_fragment(&Pos { story: StoryRef::Body, path: Path::top(0), off: 0 }, &copy).unwrap();
+
+        let cell = &dst.body.iter().find_map(|b| b.as_table()).unwrap().rows[0].cells[0];
+        let tracked = &cell.props.fmt_change.as_ref().unwrap().old.fmt_change.as_ref().unwrap().old;
+        let nested = &cell.blocks[0].as_table().unwrap().rows[0].cells[0].props;
+        let boxed = &dst.parts.values().find_map(|p| p.blocks[0].as_table()).unwrap().rows[0].cells[0].props;
+        for (props, bytes) in [(nested, "nested"), (boxed, "boxed"), (tracked, "tracked")] {
+            assert_eq!(dst.media[&props.picture.as_ref().unwrap().media].as_slice(), bytes.as_bytes(), "{bytes}");
+        }
     }
 }

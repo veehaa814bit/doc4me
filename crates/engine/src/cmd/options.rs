@@ -51,14 +51,14 @@ fn folder_param(v: &Value, k: &str) -> Result<Option<Option<String>>, CmdError> 
         Some(Value::Null) => Ok(Some(None)),
         Some(Value::String(t)) if t.trim().is_empty() || t.trim().eq_ignore_ascii_case("auto") => Ok(Some(None)),
         Some(Value::String(t)) => {
-            let t = t.trim();
+            let path = expand_home(k, t.trim(), home_dir().as_deref())?;
+            let t = path.to_string_lossy().into_owned();
             // An agent confined to its folders learns nothing of folders outside them.
-            crate::file_access::check_read(t).map_err(CmdError::Failed)?;
-            let path = std::path::Path::new(t);
+            crate::file_access::check_read(&t).map_err(CmdError::Failed)?;
             if t.len() > MAX_FOLDER_PATH || t.contains('\0') || !path.is_absolute() || !path.is_dir() {
                 return Err(CmdError::Params(format!("`{k}` must be an existing folder, given as a full path")));
             }
-            Ok(Some(Some(t.to_string())))
+            Ok(Some(Some(t)))
         }
         Some(_) => Err(CmdError::Params(format!("`{k}` must be a folder path or null"))),
     }
@@ -79,11 +79,7 @@ fn dictionaries_folder(v: &Value) -> Result<Option<Option<String>>, CmdError> {
     if folder.chars().count() > MAX_DICTIONARY_FOLDER_CHARS || folder.chars().any(char::is_control) {
         return Err(CmdError::Params("`dictionariesFolder` isn't a folder path".into()));
     }
-    let home = std::env::var_os("HOME").filter(|h| !h.is_empty()).map(std::path::PathBuf::from);
-    let path = match (folder.strip_prefix("~/"), home) {
-        (Some(rest), Some(home)) => home.join(rest),
-        _ => std::path::PathBuf::from(folder),
-    };
+    let path = expand_home("dictionariesFolder", folder, home_dir().as_deref())?;
     if !path.is_absolute() {
         return Err(CmdError::Params(format!("`dictionariesFolder`: {folder:?} isn't a full path")));
     }
@@ -92,6 +88,28 @@ fn dictionaries_folder(v: &Value) -> Result<Option<Option<String>>, CmdError> {
         return Err(CmdError::Failed(format!("no folder at {}", path.display())));
     }
     Ok(Some(Some(path.to_string_lossy().into_owned())))
+}
+
+/// The person's home folder: `USERPROFILE` first on Windows, `HOME` first elsewhere, skipping an
+/// empty one.
+fn home_dir() -> Option<std::path::PathBuf> {
+    let set = |name: &str| std::env::var_os(name).filter(|h| !h.is_empty()).map(std::path::PathBuf::from);
+    let (first, second) = if cfg!(windows) { ("USERPROFILE", "HOME") } else { ("HOME", "USERPROFILE") };
+    set(first).or_else(|| set(second))
+}
+
+/// A path typed as `~/…` (`~\…` too on Windows), under the home folder; any other as it is.
+fn expand_home(key: &str, path: &str, home: Option<&std::path::Path>) -> Result<std::path::PathBuf, CmdError> {
+    let prefix = if cfg!(windows) && path.starts_with("~\\") { "~\\" } else { "~/" };
+    let Some(rest) = path.strip_prefix(prefix) else { return Ok(std::path::PathBuf::from(path)) };
+    let Some(home) = home else {
+        return Err(CmdError::Params(format!("`{key}`: cannot expand `{prefix}` because HOME or USERPROFILE is not set")));
+    };
+    // A drive or a root in the rest would replace the home folder.
+    if matches!(std::path::Path::new(rest).components().next(), Some(std::path::Component::Prefix(_) | std::path::Component::RootDir)) {
+        return Err(CmdError::Params(format!("`{key}`: {path:?} must be relative to the home folder")));
+    }
+    Ok(home.join(rest))
 }
 
 /// Word's File Locations: where Open and Save As (Documents) and Insert Picture (Pictures) start.
@@ -149,10 +167,12 @@ fn bidi_options(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 /// The on/off settings by their `file.options` name.
-fn flags() -> [(&'static str, fn(&mut Prefs) -> &mut bool); 10] {
+fn flags() -> [(&'static str, fn(&mut Prefs) -> &mut bool); 12] {
     [
+        ("overrideDocumentZoom", |p| &mut p.override_document_zoom),
         ("typingReplacesSelection", |p| &mut p.typing_replaces_selection),
         ("insertKeyOvertype", |p| &mut p.insert_key_overtype),
+        ("skipBlankListParagraphs", |p| &mut p.skip_blank_list_paragraphs),
         ("overtype", |p| &mut p.overtype),
         ("markGrammar", |p| &mut p.mark_grammar),
         ("ignoreUppercase", |p| &mut p.ignore_uppercase),
@@ -173,6 +193,35 @@ fn bool_param(v: &Value, k: &str) -> Result<Option<bool>, CmdError> {
         None | Some(Value::Null) => Ok(None),
         Some(Value::Bool(b)) => Ok(Some(*b)),
         Some(_) => Err(CmdError::Params(format!("`{k}` must be true or false"))),
+    }
+}
+
+/// The preferred opening zoom: a whole percentage, a fit mode, or the document's own choice.
+fn default_zoom_param(v: &Value) -> Result<Option<doc4me_doc::Zoom>, CmdError> {
+    use doc4me_doc::{Zoom, ZoomFit};
+    match v {
+        Value::Null => Ok(None),
+        Value::String(s) if s == "document" => Ok(None),
+        Value::String(s) if s == "onePage" => Ok(Some(Zoom { percent: 100, fit: Some(ZoomFit::OnePage) })),
+        Value::String(s) if s == "pageWidth" => Ok(Some(Zoom { percent: 100, fit: Some(ZoomFit::PageWidth) })),
+        Value::String(s) if s == "textWidth" => Ok(Some(Zoom { percent: 100, fit: Some(ZoomFit::TextWidth) })),
+        _ => v.as_u64().filter(|n| (10..=500).contains(n)).map(|n| Some(Zoom { percent: n as u32, fit: None })).ok_or_else(|| {
+            CmdError::Params("`defaultZoom` must be a whole percentage from 10 to 500, onePage, pageWidth, textWidth, document, or null".into())
+        }),
+    }
+}
+
+/// Serialize the setting in the same form `file.options` accepts.
+fn default_zoom_value(zoom: Option<doc4me_doc::Zoom>) -> Value {
+    use doc4me_doc::ZoomFit;
+    match zoom {
+        None => json!("document"),
+        Some(z) => match z.fit {
+            Some(ZoomFit::OnePage) => json!("onePage"),
+            Some(ZoomFit::PageWidth) => json!("pageWidth"),
+            Some(ZoomFit::TextWidth) => json!("textWidth"),
+            None => json!(z.percent),
+        },
     }
 }
 
@@ -212,6 +261,7 @@ fn options(s: &mut Session, v: &Value) -> CmdResult {
         Some(Value::String(i)) => Some(i.trim().chars().filter(|c| !c.is_control()).take(MAX_INITIALS_CHARS).collect::<String>()),
         Some(_) => return Err(CmdError::Params("`initials` must be a string".into())),
     };
+    let default_zoom = v.get("defaultZoom").map(default_zoom_param).transpose()?;
     let units = match v.get("units") {
         None | Some(Value::Null) => None,
         Some(Value::String(u)) if u.eq_ignore_ascii_case("auto") => Some(None),
@@ -244,7 +294,7 @@ fn options(s: &mut Session, v: &Value) -> CmdResult {
         Some(Value::Null) => Some(None),
         Some(Value::String(f)) if f.trim().is_empty() || f.trim().eq_ignore_ascii_case("auto") => Some(None),
         Some(Value::String(f)) => {
-            let path = std::path::PathBuf::from(f.trim());
+            let path = expand_home("customDictionary", f.trim(), home_dir().as_deref())?;
             crate::custom_dict::check_target(&path)?;
             Some(Some((crate::custom_dict::load(&path)?, path)))
         }
@@ -327,6 +377,7 @@ fn options(s: &mut Session, v: &Value) -> CmdResult {
 
     let setting = author.is_some()
         || initials.is_some()
+        || default_zoom.is_some()
         || units.is_some()
         || region.is_some()
         || dictionaries_folder.is_some()
@@ -369,6 +420,9 @@ fn options(s: &mut Session, v: &Value) -> CmdResult {
     }
     if let Some(i) = initials {
         s.initials = i;
+    }
+    if let Some(zoom) = default_zoom {
+        s.prefs.default_zoom = zoom;
     }
     if let Some(u) = units {
         match u {
@@ -443,6 +497,8 @@ pub fn current(s: &Session) -> Value {
     json!({
         "author": s.author,
         "initials": s.user_initials(),
+        "defaultZoom": default_zoom_value(pr.default_zoom),
+        "overrideDocumentZoom": pr.override_document_zoom,
         "units": if pr.units_auto { json!("auto") } else { json!(pr.units) },
         "region": pr.region,
         "effectiveRegion": effective_region,
@@ -454,6 +510,7 @@ pub fn current(s: &Session) -> Value {
         "defaultLanguage": pr.default_language,
         "typingReplacesSelection": pr.typing_replaces_selection,
         "insertKeyOvertype": pr.insert_key_overtype,
+        "skipBlankListParagraphs": pr.skip_blank_list_paragraphs,
         "overtype": pr.overtype,
         "marks": pr.marks,
         "checkSpelling": s.view.proofing,

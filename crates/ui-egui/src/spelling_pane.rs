@@ -141,7 +141,8 @@ fn body(ui: &mut Ui, form: &mut SpellingForm) -> Option<Ask> {
     if let Some(lang) = form.issue["lang"].as_str().filter(|l| !l.is_empty()) {
         heading.on_hover_text(lang);
     }
-    let message = if spelling { tl!("Not in Dictionary") } else { tl!(form.issue["message"].as_str().unwrap_or("")) };
+    let message =
+        if spelling { tl!("Not in Dictionary").to_string() } else { crate::i18n::proof_message(form.issue["message"].as_str().unwrap_or("")) };
     ui.label(egui::RichText::new(message).weak());
     ui.add_space(4.0);
 

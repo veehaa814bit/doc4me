@@ -247,7 +247,7 @@ fn controls(tab: &str) -> Vec<Control> {
             m("WordArt", "insert.wordArt"),
             c("Drop Cap", "insert.dropCap"),
             c("Signature Line", "insert.signatureLine"),
-            c("Date & Time", "insert.dateTime"),
+            d("Date & Time", "dateTime"),
             c("Object", "insert.object"),
             m("Stamp", "insert.stamp"),
             c("Equation", "insert.equation"),

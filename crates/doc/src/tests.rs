@@ -590,3 +590,24 @@ fn split_paragraph_keeps_the_drop_cap_on_the_first_paragraph_only() {
     d.split_paragraph(&Pos::body(0, 0)).unwrap();
     assert_eq!((drop_cap(&d, 0), drop_cap(&d, 1)), (cap, cap));
 }
+
+/// Every break in a paragraph separates words, without spaces too. The column break (U+000E) is
+/// the one that Unicode doesn't class as whitespace.
+#[test]
+fn word_count_splits_at_line_page_and_column_breaks() {
+    for brk in [para::LINE_BREAK, para::PAGE_BREAK, para::COLUMN_BREAK] {
+        assert_eq!(count_words(&format!("left{brk}right")), 2, "{brk:?}");
+    }
+}
+
+#[test]
+fn a_control_can_span_a_plain_paragraph_and_close_in_the_last() {
+    let mut d = Document::from_text("before\ninside\nafter");
+    d.body[0] = para_block(para_of_objects(vec![InlineObject::ControlStart { control: Box::default() }]));
+    d.body[2] = para_block(para_of_objects(vec![InlineObject::ControlEnd]));
+    let at = Pos::body(1, 3);
+    let control = d.control_at(&at).unwrap();
+    assert_eq!(control.end, Pos::body(2, 0));
+    assert!(d.control_at(&control.end).is_some());
+    assert!(d.control_at(&Pos::body(2, para::OBJ.len_utf8())).is_none());
+}

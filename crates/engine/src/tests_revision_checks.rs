@@ -424,18 +424,27 @@ fn merged_title_table(lock: Option<&str>) -> Session {
 
 #[test]
 fn delete_columns_leaves_a_merged_cell_that_keeps_a_column_alone() {
-    // Tracked: only A is marked deleted, not the merged title.
-    let mut s = merged_title_table(None);
-    run(&mut s, "review.trackChanges", json!({"value": true}));
-    run(&mut s, "table.deleteColumn", json!({}));
-    assert!(cells_deleted(&s, &[(1, 0)]));
-    assert!(!cells_deleted(&s, &[(0, 0)]), "the merged title was struck");
-    assert!(!cells_deleted(&s, &[(1, 1)]));
-    // Untracked: a lockDelete control in the title doesn't stop the column going.
-    let mut s = merged_title_table(Some("lockDelete"));
-    run(&mut s, "table.deleteColumn", json!({}));
-    assert_eq!(table(&s).map(|t| t.grid.len()), Some(1));
-    assert_eq!(s.doc.control_ranges(StoryRef::Body).len(), 1);
+    // With the caret in A, and with A's column selected, which has the title in it.
+    for (selected, command) in [(false, "table.deleteColumn"), (true, "table.deleteColumn"), (true, "text.backspace")] {
+        let delete = |s: &mut Session| {
+            if selected {
+                run(s, "table.selectColumn", json!({}));
+            }
+            run(s, command, json!({}));
+        };
+        // Tracked: only A is marked deleted, not the merged title.
+        let mut s = merged_title_table(None);
+        run(&mut s, "review.trackChanges", json!({"value": true}));
+        delete(&mut s);
+        assert!(cells_deleted(&s, &[(1, 0)]));
+        assert!(!cells_deleted(&s, &[(0, 0)]), "the merged title was struck");
+        assert!(!cells_deleted(&s, &[(1, 1)]));
+        // Untracked: a lockDelete control in the title doesn't stop the column going.
+        let mut s = merged_title_table(Some("lockDelete"));
+        delete(&mut s);
+        assert_eq!(table(&s).map(|t| t.grid.len()), Some(1));
+        assert_eq!(s.doc.control_ranges(StoryRef::Body).len(), 1);
+    }
 }
 
 #[test]

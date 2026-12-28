@@ -3630,3 +3630,161 @@ spacing	Normal	標準
 	The document or selection changed. Check again to continue.	The document or selection changed. Check again to continue.
 	Recently Used Fonts	Recently Used Fonts
 	All Fonts	All Fonts
+	Macro name:	Macro name:
+	Record…	Record…
+	Stop Recording	Stop Recording
+	There are no macros yet. Record one to add it here.	There are no macros yet. Record one to add it here.
+	Recording “{name}”. Open Macros again to stop.	Recording “{name}”. Open Macros again to stop.
+	Hidden bookmarks	Hidden bookmarks
+	Formula:	Formula:
+	Number format:	Number format:
+	Paste function:	Paste function:
+	Column {n}	Column {n}
+	Accept All Changes and Stop Tracking	Accept All Changes and Stop Tracking
+	Reject All Changes and Stop Tracking	Reject All Changes and Stop Tracking
+	Delete All Comments in Document	Delete All Comments in Document
+	Delete All Resolved Comments	Delete All Resolved Comments
+	Underline Color	Underline Color
+	Mark the whole document as:	Mark the whole document as:
+	Gradient	Gradient
+	No Gradient	No Gradient
+	Light Variations	Light Variations
+	Dark Variations	Dark Variations
+	Theme Gradients	Theme Gradients
+	More Gradients…	More Gradients…
+	To Bottom Right	To Bottom Right
+	To Bottom Left	To Bottom Left
+	To the Right	To the Right
+	To the Left	To the Left
+	To Top Right	To Top Right
+	To Top Left	To Top Left
+	From Center	From Center
+	From Top Left Corner	From Top Left Corner
+	From Top Right Corner	From Top Right Corner
+	From Bottom Left Corner	From Bottom Left Corner
+	From Bottom Right Corner	From Bottom Right Corner
+	Soft	Soft
+	Lit from Top	Lit from Top
+	Deep	Deep
+	Lit from Bottom	Lit from Bottom
+	Center Glow	Center Glow
+	Gradient type:	Gradient type:
+	Straight	Straight
+	Radial	Radial
+	Rectangular	Rectangular
+	Follows shape	Follows shape
+	Angle:	Angle:
+	Add Stop	Add Stop
+	Remove Stop	Remove Stop
+	Gradient stop	Gradient stop
+	Rotate with shape	Rotate with shape
+	{language} (no dictionary)	{language} (no dictionary)
+	Spelling isn't checked: add a dictionary for this language in Options › Proofing.	Spelling isn't checked: add a dictionary for this language in Options › Proofing.
+	Suggested	Suggested
+	Find “{text}” in the document	Find “{text}” in the document
+	Expand Selection	Expand Selection
+	Also: s2 (section), l10 (line), +2 or -1 (from here), %50 (halfway).	Also: s2 (section), l10 (line), +2 or -1 (from here), %50 (halfway).
+	Copy path	Copy path
+	Copied the document path	Copied the document path
+	The document is no longer on the recent list.	The document is no longer on the recent list.
+	Couldn't copy the document path.	Couldn't copy the document path.
+	File not found	File not found
+	Sort Paragraphs	Sort Paragraphs
+	Sort the selected paragraphs by their text	Sort the selected paragraphs by their text
+	The selected paragraphs changed. Close this and choose Sort again.	The selected paragraphs changed. Close this and choose Sort again.
+	Repeated word: "{word}"	Repeated word: "{word}"
+	Heading level skipped (Heading {level} after Heading {previous})	Heading level skipped (Heading {level} after Heading {previous})
+	Text is hard to read: contrast {ratio}:1, {needed}:1 needed	Text is hard to read: contrast {ratio}:1, {needed}:1 needed
+	{n} empty paragraphs in a row	{n} empty paragraphs in a row
+	Row {row} of a table is empty: it looks like spacing	Row {row} of a table is empty: it looks like spacing
+	Column {column} of a table is empty: it looks like spacing	Column {column} of a table is empty: it looks like spacing
+	Alternative text is a file name	Alternative text is a file name
+	Chart or diagram has no alternative text	Chart or diagram has no alternative text
+	Missing alternative text	Missing alternative text
+	Document has no default proofing language	Document has no default proofing language
+	Choose a default proofing language in Review > Language	Choose a default proofing language in Review > Language
+	Document has no title	Document has no title
+	file.properties {title}	file.properties {title}
+	Link text "click here" isn't descriptive	Link text "click here" isn't descriptive
+	Object isn't in line with text, so its reading order is unclear	Object isn't in line with text, so its reading order is unclear
+	Place it in line with text (Layout › Wrap Text)	Place it in line with text (Layout › Wrap Text)
+	Table has merged cells, which screen readers can lose track of	Table has merged cells, which screen readers can lose track of
+	Split the merged cells (Table Layout › Merge)	Split the merged cells (Table Layout › Merge)
+	Table has no alternative text	Table has no alternative text
+	Give it a title or description (table.altText)	Give it a title or description (table.altText)
+	Table has no header row	Table has no header row
+	Repeat the first row as a header row (table.repeatHeader)	Repeat the first row as a header row (table.repeatHeader)
+	This line looks like a heading but is not in the document outline	This line looks like a heading but is not in the document outline
+	Choose the appropriate heading level in Home › Styles	Choose the appropriate heading level in Home › Styles
+	Describe it in the Alt Text pane (object.altText), or mark it decorative	Describe it in the Alt Text pane (object.altText), or mark it decorative
+	Delete the column and use cell margins instead	Delete the column and use cell margins instead
+	Delete the row and use cell margins or spacing instead	Delete the row and use cell margins or spacing instead
+	Use Space Before/After (Layout › Paragraph) or a page break instead of empty paragraphs	Use Space Before/After (Layout › Paragraph) or a page break instead of empty paragraphs
+	Use a darker or lighter text colour, or change the shading behind it	Use a darker or lighter text colour, or change the shading behind it
+	Use the next heading level down, so the outline has no gaps	Use the next heading level down, so the outline has no gaps
+	Custom format	Custom format
+	Update automatically	Update automatically
+	Default format saved.	Default format saved.
+	Defaults were kept. Choose a date format to save new defaults.	Defaults were kept. Choose a date format to save new defaults.
+	Invalid date format. Default was not changed.	Invalid date format. Default was not changed.
+	Reference type:	Reference type:
+	Insert reference to:	Insert reference to:
+	For which item:	For which item:
+	Nothing of this type in the document.	Nothing of this type in the document.
+	Heading	Heading
+	Heading text	Heading text
+	Bookmark text	Bookmark text
+	Entire caption	Entire caption
+	Only label and number	Only label and number
+	Page number	Page number
+	Above/below	Above/below
+	Edit Chart Title	Edit Chart Title
+	Edit Title…	Edit Title…
+	The selection changed while this dialog was open. Cancel, then choose Edit Title again.	The selection changed while this dialog was open. Cancel, then choose Edit Title again.
+	Shadow angle	Shadow angle
+	Shadow distance	Shadow distance
+	Shadow blur	Shadow blur
+	Shadow opacity	Shadow opacity
+	Glow size	Glow size
+	Glow opacity	Glow opacity
+	Default document zoom:	Default document zoom:
+	Use document zoom	Use document zoom
+	Text Width	Text Width
+	Override zoom saved in documents	Override zoom saved in documents
+	Applies to new and opened documents. Saved document zoom takes priority unless you override it.	Applies to new and opened documents. Saved document zoom takes priority unless you override it.
+	Skip blank paragraphs	Skip blank paragraphs
+	Heading numbers: 1 / 1.01 / 1.01.01	Heading numbers: 1 / 1.01 / 1.01.01
+	Statute: 1 / 1(a) / 1(a)(1)	Statute: 1 / 1(a) / 1(a)(1)
+	{n} results	{n} results
+	Couldn't copy to the clipboard. Try again; after a Cut, undo it first.	Couldn't copy to the clipboard. Try again; after a Cut, undo it first.
+	{name} options	{name} options
+	Open list	Open list
+	Account	Account
+	Previous Styles	Previous Styles
+	Next Styles	Next Styles
+	Go to Record	Go to Record
+	Style set: {name}	Style set: {name}
+	Basic	Basic
+	Shaded	Shaded
+	Casual	Casual
+	Minimalist	Minimalist
+	Bright Green	Bright Green
+	Dark Blue	Dark Blue
+	Dark Red	Dark Red
+	Dark Yellow	Dark Yellow
+	Gray-25%	Gray-25%
+	Gray-50%	Gray-50%
+	Green	Green
+	Pink	Pink
+	Teal	Teal
+	Turquoise	Turquoise
+	Violet	Violet
+	White	White
+	Yellow	Yellow
+	Tab stop type	Tab stop type
+	Local font access is not supported by your browser.	Local font access is not supported by your browser.
+	Local font access was denied.	Local font access was denied.
+	Loaded {count} system fonts.	Loaded {count} system fonts.
+	No system fonts were loaded; some failed or were skipped.	No system fonts were loaded; some failed or were skipped.
+	No system fonts were found.	No system fonts were found.
+	All system fonts are already available.	All system fonts are already available.

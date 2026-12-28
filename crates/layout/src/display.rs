@@ -1,8 +1,10 @@
 //! Page → draw items, shared by the raster renderer, the PDF exporter and thumbnails.
 
+use std::collections::HashMap;
+
 use doc4me_doc::connector::{ArrowKind, ArrowStyle, LineCap};
 use doc4me_doc::graphic::{Graphic, GraphicItem, GraphicKind, PathSeg, TextAlign};
-use doc4me_doc::para::{InlineObject, ShapeKind};
+use doc4me_doc::para::{InlineObject, Paragraph, ShapeKind};
 use doc4me_doc::props::{Border, BorderStyle, Rgb, TextColor, TextDirection, Underline};
 use doc4me_doc::section::SectionStart;
 use doc4me_doc::{Block, Document, Path, StoryRef};
@@ -803,10 +805,102 @@ fn rule(x0: f32, y0: f32, x1: f32, y1: f32, b: &Border, alpha: f32) -> Draw {
     Draw::Line { x0, y0, x1, y1, width: rule_width(b), color: b.color.unwrap_or(Rgb::BLACK), stroke: border_stroke(b.style), alpha, text_bg: None }
 }
 
+/// Whether `c` is an inline picture (or other drawing) with room on its line, not an equation, a
+/// check box or a field.
+fn is_inline_picture(c: &crate::para::Cluster, para: Option<&Paragraph>) -> bool {
+    matches!(c.kind, ClKind::Object(o) if c.adv > 0.0 && para.and_then(|p| p.objects.get(o)).is_some_and(InlineObject::is_drawing))
+}
+
+/// The clusters of a run each underline spans, with how far above the baseline it is drawn from.
+///
+/// An inline picture stays on its run's baseline, raised or lowered only by its position, not by
+/// superscript or subscript: its underline goes below the picture. So in such a run the pictures
+/// are underlined apart from the text, whatever the kind of underline.
+fn underline_parts(
+    pl: &ParaLayout,
+    para: Option<&Paragraph>,
+    (k0, k1): (usize, usize),
+    st: &crate::para::StyleRun,
+    underlined: bool,
+) -> Vec<(usize, usize, f32)> {
+    let rc = &st.rc;
+    let is_picture = |k: usize| pl.clusters.get(k).is_some_and(|c| is_inline_picture(c, para));
+    let mut parts: Vec<(usize, usize, f32)> = Vec::new();
+    if underlined && rc.vert_align != doc4me_doc::props::VertAlign::Baseline && (k0..k1).any(is_picture) {
+        let picture_shift = if rc.position.is_finite() { rc.position.clamp(-1584.0, 1584.0) } else { 0.0 };
+        for k in (k0..k1).filter(|k| pl.clusters.get(*k).is_some_and(|c| c.kind != ClKind::Marker)) {
+            let shift = if is_picture(k) { picture_shift } else { st.shift };
+            match parts.last_mut() {
+                Some(part) if part.2 == shift => part.1 = k + 1,
+                _ => parts.push((k, k + 1, shift)),
+            }
+        }
+    }
+    if parts.is_empty() {
+        parts.push((k0, k1, st.shift));
+    }
+    parts
+}
+
+/// The byte ranges of `para` that comments are on, in order and merged where they touch or overlap.
+///
+/// Each start marker is paired with the end marker of the same comment (#11673): ranges nest when a
+/// phrase inside a commented sentence has a comment of its own, and a reply can carry a range over
+/// its parent's words. A range that began in an earlier paragraph runs from this one's start, and
+/// one that ends in a later paragraph runs to this one's end. An end marker ahead of its own start
+/// marker is a broken pair, which shades nothing: every such end is dropped, and that start shades
+/// only if an end marker of its own follows it in this paragraph.
+fn comment_ranges(para: &Paragraph) -> Vec<(usize, usize)> {
+    // Open starts by comment: where, and whether an end of the same comment came ahead of it.
+    let mut open: HashMap<u32, (usize, bool)> = HashMap::new();
+    // Ends with no start before them, by comment, as their places in `ranges`.
+    let mut lone_ends: HashMap<u32, Vec<usize>> = HashMap::new();
+    let mut ranges: Vec<Option<(usize, usize)>> = Vec::new();
+    for off in para.object_offsets() {
+        match para.object_at(off) {
+            Some(InlineObject::CommentStart { id }) => {
+                let broken = lone_ends.remove(id);
+                for at in broken.iter().flatten() {
+                    if let Some(range) = ranges.get_mut(*at) {
+                        *range = None;
+                    }
+                }
+                open.entry(*id).or_insert((off, broken.is_some()));
+            }
+            Some(InlineObject::CommentEnd { id }) => match open.remove(id) {
+                Some((start, _)) => ranges.push(Some((start, off))),
+                None => {
+                    lone_ends.entry(*id).or_default().push(ranges.len());
+                    ranges.push(Some((0, off)));
+                }
+            },
+            _ => {}
+        }
+    }
+    ranges.extend(open.into_values().filter(|(_, broken)| !broken).map(|(start, _)| Some((start, para.len()))));
+    let mut ranges: Vec<(usize, usize)> = ranges.into_iter().flatten().collect();
+    ranges.sort_unstable();
+    let mut merged: Vec<(usize, usize)> = Vec::new();
+    for (start, end) in ranges {
+        match merged.last_mut() {
+            Some(last) if start <= last.1 => last.1 = last.1.max(end),
+            _ => merged.push((start, end)),
+        }
+    }
+    merged
+}
+
 /// The words among clusters `k0..k1` that lie inside `(x0, x1)`, as their left and right edges:
 /// a Words underline draws one line per word, since flat-ended lines per letter would show seams
 /// where they meet.
-fn word_spans(pl: &ParaLayout, line: &crate::para::Line, (k0, k1): (usize, usize), x: f32, (x0, x1): (f32, f32)) -> Vec<(f32, f32)> {
+fn word_spans(
+    pl: &ParaLayout,
+    para: Option<&Paragraph>,
+    line: &crate::para::Line,
+    (k0, k1): (usize, usize),
+    x: f32,
+    (x0, x1): (f32, f32),
+) -> Vec<(f32, f32)> {
     let mut words: Vec<(f32, f32)> = Vec::new();
     // A space ends a word even when condensed spacing leaves it no width.
     let mut apart = true;
@@ -816,7 +910,8 @@ fn word_spans(pl: &ParaLayout, line: &crate::para::Line, (k0, k1): (usize, usize
         if c.kind == ClKind::Marker {
             continue;
         }
-        if c.kind != ClKind::Text {
+        // An inline picture is part of a word (Word underlines it under Words underline, too).
+        if c.kind != ClKind::Text && !is_inline_picture(c, para) {
             apart = true;
             continue;
         }
@@ -1051,21 +1146,7 @@ fn lines(
             && opts.revisions.comments
             && let Some(p) = para
         {
-            let mut open: Option<usize> = None;
-            let mut ranges = Vec::new();
-            for off in p.object_offsets() {
-                match p.object_at(off) {
-                    Some(InlineObject::CommentStart { .. }) => open = open.or(Some(off)),
-                    Some(InlineObject::CommentEnd { .. }) => {
-                        ranges.push((open.take().unwrap_or(0), off));
-                    }
-                    _ => {}
-                }
-            }
-            if let Some(o) = open {
-                ranges.push((o, p.len()));
-            }
-            for (a, b) in ranges {
+            for (a, b) in comment_ranges(p) {
                 if b <= line.start || a >= line.stop {
                     continue;
                 }
@@ -1347,28 +1428,40 @@ fn lines(
             };
             let double = rc.double_strike || del_mark == Some(DeleteMark::DoubleStrikethrough);
             let struck = rc.strike || double || ins_mark == Some(InsertMark::Strikethrough) || del_mark == Some(DeleteMark::Strikethrough);
-            let spans = if underline != Underline::None || struck { line.spans(run_start, end_k) } else { Vec::new() };
-            for (x0, x1) in spans.into_iter().map(|(a, b)| (x + a, x + b)).filter(|(a, b)| b > a) {
-                if underline != Underline::None {
-                    let uy = base - st.shift + st.size * 0.12;
-                    let ucolor = rc.underline_color.unwrap_or(color);
-                    if underline == Underline::Words {
-                        for (a, b) in word_spans(pl, line, (run_start, end_k), x, (x0, x1)) {
-                            out.push(Draw::Line { x0: a, y0: uy, x1: b, y1: uy, width: thick, color: ucolor, stroke: Stroke::Solid, alpha, text_bg });
-                        }
-                    } else {
-                        let w = if underline.is_heavy() { thick * 2.0 } else { thick };
-                        out.push(Draw::Line { x0, y0: uy, x1, y1: uy, width: w, color: ucolor, stroke: stroke_of(underline), alpha, text_bg });
-                        if underline == Underline::DoubleWave {
-                            let y = uy + thick * 3.0;
-                            out.push(Draw::Line { x0, y0: y, x1, y1: y, width: w, color: ucolor, stroke: Stroke::Wave, alpha, text_bg });
+            for (k0, k1, ushift) in underline_parts(pl, para, (run_start, end_k), st, underline != Underline::None) {
+                let spans = if underline != Underline::None || struck { line.spans(k0, k1) } else { Vec::new() };
+                for (x0, x1) in spans.into_iter().map(|(a, b)| (x + a, x + b)).filter(|(a, b)| b > a) {
+                    if underline != Underline::None {
+                        let uy = base - ushift + st.size * 0.12;
+                        let ucolor = rc.underline_color.unwrap_or(color);
+                        if underline == Underline::Words {
+                            for (a, b) in word_spans(pl, para, line, (k0, k1), x, (x0, x1)) {
+                                out.push(Draw::Line {
+                                    x0: a,
+                                    y0: uy,
+                                    x1: b,
+                                    y1: uy,
+                                    width: thick,
+                                    color: ucolor,
+                                    stroke: Stroke::Solid,
+                                    alpha,
+                                    text_bg,
+                                });
+                            }
+                        } else {
+                            let w = if underline.is_heavy() { thick * 2.0 } else { thick };
+                            out.push(Draw::Line { x0, y0: uy, x1, y1: uy, width: w, color: ucolor, stroke: stroke_of(underline), alpha, text_bg });
+                            if underline == Underline::DoubleWave {
+                                let y = uy + thick * 3.0;
+                                out.push(Draw::Line { x0, y0: y, x1, y1: y, width: w, color: ucolor, stroke: Stroke::Wave, alpha, text_bg });
+                            }
                         }
                     }
-                }
-                if struck {
-                    let sy = base - st.shift - st.size * 0.28;
-                    let stroke = if double { Stroke::Double } else { Stroke::Solid };
-                    out.push(Draw::Line { x0, y0: sy, x1, y1: sy, width: thick, color, stroke, alpha, text_bg });
+                    if struck {
+                        let sy = base - st.shift - st.size * 0.28;
+                        let stroke = if double { Stroke::Double } else { Stroke::Solid };
+                        out.push(Draw::Line { x0, y0: sy, x1, y1: sy, width: thick, color, stroke, alpha, text_bg });
+                    }
                 }
             }
             use doc4me_doc::props::EmphasisMark as E;

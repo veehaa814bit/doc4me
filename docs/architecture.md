@@ -27,6 +27,7 @@ winit or rfd.
 | L1 | `metafile` | 3.6k | Windows Metafile (WMF/EMF) parser to neutral paths and bitmap model |
 | L1 | `proof` | 5.1k | Proofing per language (`ProofLang` from a run's `w:lang`): English (public-domain word list), Polish (installed Hunspell dictionary through a Hunspell-style affix engine) and Thai (common misspellings) spelling and suggestions, rule-based grammar for English and Polish, hyphenation dictionary and Liang patterns (English, Polish) |
 | L2 | `layout` | 23.6k | Shaping runs, line breaking, tabs, lists, tables (row splitting, floating tables), pagination, headers/footers, notes, floating objects and wrap, math layout, fields, hit testing; produces a display list |
+| L0 | `validate` | 37k | Checks a `.docx` package from its bytes alone (OPC and ECMA-376 structure), for `doc4me-cli validate`; depends on no other crate here |
 | L2 | `docx` | 26.3k | OOXML WordprocessingML reader and writer (Transitional and Strict namespaces, `.docx/.docm/.dotx/.dotm`), OMML, custom properties, VBA parts preserved |
 | L2 | `docbin` | 7.3k | Word 97-2003 `.doc` reader ([MS-DOC]: FIB, piece table, FKPs, SPRMs, stylesheet, lists, tables, notes, pictures) over a CFB container |
 | L2 | `formats` | 14.1k | TXT, Markdown, HTML, RTF, ODT and LaTeX import/export through a shared intermediate model |
@@ -38,7 +39,7 @@ winit or rfd.
 | L5 | `mcp` | 1.6k | MCP server: every command as a tool; headless or bridged to the running app |
 | L6 | `ui-egui` | 55.8k | Word-style front end: ribbon, keytips, mini-toolbar, Backstage, canvas, rulers, panes, dialogs, Equation tab, i18n catalogs, themes, control channel, headless `ui_shot` example |
 | apps | `doc4me` | 3.9k | Desktop app (eframe + wgpu; logging, window geometry, file associations) |
-| apps | `doc4me-cli` | 0.7k | `convert`, `text`, `inspect`, `run`, `commands`, `parity`, `mcp`, `zotero` |
+| apps | `doc4me-cli` | 0.7k | `convert`, `text`, `inspect`, `validate`, `run`, `commands`, `parity`, `mcp`, `zotero` |
 | apps | `doc4me-web` | 0.7k | Browser build (eframe web runner, WebGPU with WebGL2 fallback) |
 | xtask | `xtask` | 3.0k | Workspace automation, CI, readiness measurements, reports and development tools |
 

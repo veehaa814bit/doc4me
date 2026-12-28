@@ -478,7 +478,7 @@ pub fn measure_table_columns(doc: &doc4me_doc::Document, t: &Table) -> Vec<(f32,
                         }
                         // A nested table keeps its own column widths.
                         Block::Table(inner) => {
-                            let w: f32 = inner.grid.iter().filter(|w| w.is_finite()).map(|w| w.clamp(0.0, 1584.0)).sum();
+                            let w = nested_grid_width(inner).min(1584.0);
                             min = min.max(w);
                             max = max.max(w);
                         }
@@ -848,6 +848,32 @@ fn layout_cell_in(
     rest
 }
 
+/// The widths the cells ask for when they come to more than the table's own width `tw`: each
+/// column's is the widest of the cells it holds alone. `None` when the grid says enough: a column
+/// without such a cell, a merged cell that needs more than its columns, or percentages.
+fn wider_cells(t: &Table, ncols: usize, tw: f32) -> Option<Vec<f32>> {
+    let mut cols = vec![0.0f32; ncols];
+    let mut merged = Vec::new();
+    for row in &t.rows {
+        let mut g = row.first_grid();
+        for cell in &row.cells {
+            if cell.props.width_pct.is_some() {
+                return None;
+            }
+            let w = cell.props.width.filter(|w| w.is_finite()).unwrap_or(0.0).clamp(0.0, UNBOUNDED);
+            if cell.span() == 1 {
+                let col = cols.get_mut(g)?;
+                *col = col.max(w);
+            } else {
+                merged.push((g, cell.span(), w));
+            }
+            g = g.saturating_add(cell.span());
+        }
+    }
+    let fits = |&(g, span, w): &(usize, usize, f32)| cols.get(g..g.saturating_add(span)).is_some_and(|c| w <= c.iter().sum::<f32>() + 0.5);
+    (cols.iter().all(|w| *w > 0.0) && cols.iter().sum::<f32>() > tw + 0.5 && merged.iter().all(fits)).then_some(cols)
+}
+
 pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], avail: f32, depth: usize) -> TableLayout {
     // Nested in a table cell: its path goes through one.
     let in_cell = path.len() > 1;
@@ -878,7 +904,7 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
         && first.cells.iter().all(|c| c.props.span <= 1 && c.props.width_pct.is_none() && c.props.width.is_some_and(|w| w.is_finite() && w > 0.0))
     {
         let widths: Vec<f32> = first.cells.iter().map(|c| c.props.width.unwrap_or(0.0).max(4.0)).collect();
-        if widths.iter().zip(&grid).any(|(a, b)| (a - b).abs() > 1.0) {
+        if widths.iter().sum::<f32>().is_finite() && widths.iter().zip(&grid).any(|(a, b)| (a - b).abs() > 1.0) {
             grid = widths;
         }
     }
@@ -904,6 +930,7 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
         (_, Some(w)) if w > 0.0 => Some(w),
         _ => None,
     };
+    let asked = target.filter(|_| !t.props.fixed).and_then(|tw| wider_cells(t, ncols, tw));
     if let Some(tw) = target {
         let k = tw / total.max(1.0);
         grid.iter_mut().for_each(|w| *w *= k);
@@ -918,10 +945,10 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
     if !t.props.fixed {
         // Measuring lays paragraphs out once more; it mustn't count their equations twice.
         let eq_count = ctx.eq_count;
-        let content = column_content(ctx, t, style.as_ref(), depth);
+        let (content, any) = column_content(ctx, t, style.as_ref(), depth, (story == StoryRef::Body).then_some(path));
         ctx.eq_count = eq_count;
-        if let Some(content) = content {
-            autofit(&mut grid, &content, t, avail);
+        if any || asked.is_some() {
+            autofit(&mut grid, &content, t, avail, asked.as_deref());
             // Never wider than the room it had, however long an unbreakable word.
             let fitted: f32 = grid.iter().sum();
             let cap = avail.max(total);
@@ -2196,9 +2223,6 @@ fn region_text(st: &TableStyleProps, region: Region) -> CellText {
     CellText { para, chr: doc4me_doc::styles::region_chr(st, region) }
 }
 
-/// Each column's narrowest and widest content, cell margins included: its longest word and its
-/// longest line. A cell spanning columns shares what they lack between them; nested tables count
-/// with their own. `None` when every cell is empty.
 /// The table's spacing between cells (`w:tblCellSpacing`), its own or its style's, points: 0 without, capped.
 fn cell_spacing(t: &Table, style: Option<&TableStyleProps>) -> f32 {
     t.props.cell_spacing.or(style.and_then(|s| s.parts.cell_spacing)).filter(|v| v.is_finite()).map_or(0.0, |v| v.clamp(0.0, 72.0))
@@ -2223,21 +2247,26 @@ fn row_gaps(row: &doc4me_doc::Row, end: usize) -> impl Iterator<Item = (usize, u
         .filter_map(|(g, n, w)| w.filter(|w| w.is_finite() && *w > 0.0).map(|w| (g, n, w.min(1584.0))))
 }
 
-fn column_content(ctx: &mut Ctx, t: &Table, style: Option<&TableStyleProps>, depth: usize) -> Option<Vec<(f32, f32)>> {
+/// Each column's narrowest and widest content, cell margins included, and whether any cell holds
+/// something. `at` is the body path of the table, for the page numbers its cells' fields show
+/// ([`super::with_cell_pages`]).
+fn column_content(ctx: &mut Ctx, t: &Table, style: Option<&TableStyleProps>, depth: usize, at: Option<&[u32]>) -> (Vec<(f32, f32)>, bool) {
+    let at = at.filter(|_| !ctx.cell_pages.is_empty());
     let margins_def = default_margins(t, style);
     let mut cols = vec![(0.0f32, 0.0f32); t.cols().max(1)];
     let mut spanning = Vec::new();
     let mut any = false;
     for (ri, row) in t.rows.iter().enumerate() {
         let mut g = row.props.grid_before.min(doc4me_doc::table::MAX_COLS as u32) as usize;
-        for cell in &row.cells {
+        for (ci, cell) in row.cells.iter().enumerate() {
             let span = cell.span();
             // Turned text runs along the cell's height: its line length doesn't widen the column
             // (zenodo-049's 32 pt "INDICE" column of btLr text stays 32 pt wide in Word's PDF), as in
             // `measure_table_columns`.
             if cell.props.vmerge != VMerge::Continue && !cell.props.text_direction.is_turned() {
                 let text = style.map(|st| region_text(st, region_of(t, style, ri, g, cell.span(), cols.len())));
-                let (lo, hi) = blocks_content(ctx, &cell.blocks, text.as_ref(), depth);
+                let cell_at = at.map(|a| [a, &[ri as u32, ci as u32]].concat());
+                let (lo, hi) = blocks_content(ctx, &cell.blocks, text.as_ref(), depth, cell_at.as_deref());
                 any |= hi > 0.0;
                 let m = spaced(cell.props.margins.unwrap_or(margins_def), cell_spacing(t, style));
                 let need = (lo + m[1] + m[3], hi + m[1] + m[3]);
@@ -2261,30 +2290,31 @@ fn column_content(ctx: &mut Ctx, t: &Table, style: Option<&TableStyleProps>, dep
             c.1 += (need.1 - have_hi).max(0.0) / n;
         }
     }
-    any.then_some(cols)
+    (cols, any)
 }
 
 /// The narrowest and widest a block list can be laid out.
-fn blocks_content(ctx: &mut Ctx, blocks: &Blocks, text: Option<&CellText>, depth: usize) -> (f32, f32) {
+fn blocks_content(ctx: &mut Ctx, blocks: &Blocks, text: Option<&CellText>, depth: usize, at: Option<&[u32]>) -> (f32, f32) {
     let (mut lo, mut hi) = (0.0f32, 0.0f32);
-    for b in blocks.iter() {
+    for (i, b) in blocks.iter().enumerate() {
+        let here = at.map(|a| [a, &[i as u32]].concat());
         let (l, h) = match &**b {
             Block::Para(p) if empty_unnumbered(p, ctx.doc) => (0.0, 0.0),
             Block::Para(p) => {
                 let label = list_level(ctx, p).map(|l| (String::new(), l));
-                para_content(&ctx.para_labelled(p, UNBOUNDED, text, &[], label))
+                para_content(&super::with_cell_pages(ctx, here.as_deref(), |ctx| ctx.para_labelled(p, UNBOUNDED, text, &[], label)))
             }
             // A nested table: its fixed width, else its columns' but at least its preferred width
             // (its own, else its grid's when it has preferred widths at all).
             Block::Table(nt) if depth < 8 => {
-                let grid = if is_automatic(nt) { 0.0 } else { nt.grid.iter().filter(|w| w.is_finite()).map(|w| w.max(0.0)).sum() };
+                let grid = if is_automatic(nt) { 0.0 } else { nested_grid_width(nt) };
                 let width = nt.props.width.filter(|w| w.is_finite()).unwrap_or(grid).clamp(0.0, UNBOUNDED);
                 if nt.props.fixed && width > 0.0 {
                     (width, width)
                 } else {
                     let style = table_style(ctx, nt);
-                    let cols = column_content(ctx, nt, style.as_ref(), depth + 1).unwrap_or_default();
-                    let (l, h) = cols.iter().fold((0.0, 0.0), |(l, h), c| (l + c.0, h + c.1));
+                    let (cols, any) = column_content(ctx, nt, style.as_ref(), depth + 1, here.as_deref());
+                    let (l, h) = cols.iter().filter(|_| any).fold((0.0, 0.0), |(l, h), c| (l + c.0, h + c.1));
                     // Its preferred width is what it would like, not the least it needs: Word
                     // keeps zenodo-157's 453.05 pt page-frame cell, whose 444 pt nested table
                     // (8880 twips) is wider than the 442.25 pt inside it, at its grid instead of
@@ -2349,7 +2379,16 @@ fn is_automatic(t: &Table) -> bool {
         && t.rows.iter().all(|r| r.cells.iter().all(|c| c.props.width.is_none() && c.props.width_pct.is_none()))
 }
 
-/// Consistent cell boundaries replace a stale grid without changing its total width.
+/// The width a nested table's columns come to where its content doesn't size them: its cells'
+/// widths where layout takes those over its grid ([`stale_grid_widths`]), else its saved grid's.
+fn nested_grid_width(t: &Table) -> f32 {
+    let ncols = t.cols();
+    let cells = if t.grid.len() == ncols { stale_grid_widths(t, &t.grid) } else { stale_grid_widths(t, &vec![0.0; ncols]) };
+    cells.as_ref().unwrap_or(&t.grid).iter().filter(|w| w.is_finite()).map(|w| w.max(0.0)).sum()
+}
+
+/// Consistent cell boundaries replace a stale grid without changing its total width
+/// ([`stale_grid_widths`] has the tables whose rows change that too).
 /// Every boundary must be declared; missing or conflicting preferences keep the grid.
 fn apply_cell_widths(t: &Table, grid: &mut [f32]) {
     if let Some(widths) = stale_grid_widths(t, grid) {
@@ -2425,12 +2464,17 @@ fn rounded_pct_total(row: &doc4me_doc::Row, columns: usize) -> Option<f32> {
 /// An autofit table whose width matches its complete point-width rows but not its grid takes the
 /// rows. Because `preferred_grid` fills in equal shares of `avail` when `tblGrid` is missing or
 /// has the wrong column count, this also covers tables with no usable grid whose width differs
-/// from `avail`: they take their column widths from the cells instead of equal shares.
+/// from `avail`: they take their column widths from the cells instead of equal shares. A fixed table
+/// without a width of its own is as wide as its rows ask, whatever its grid says.
 fn stale_grid_widths(t: &Table, grid: &[f32]) -> Option<Vec<f32>> {
     const WIDTH_EPSILON: f32 = 0.5;
     const EDGE_EPSILON: f32 = 0.01;
-    let width = t.props.width.filter(|w| w.is_finite() && (w - grid.iter().sum::<f32>()).abs() > WIDTH_EPSILON)?;
-    if t.props.fixed || t.props.width_pct.is_some() || t.rows.is_empty() {
+    let width = t.props.width.filter(|w| w.is_finite());
+    let stale = match width {
+        Some(w) => !t.props.fixed && (w - grid.iter().sum::<f32>()).abs() > WIDTH_EPSILON,
+        None => t.props.fixed,
+    };
+    if !stale || t.props.width_pct.is_some() || t.rows.is_empty() {
         return None;
     }
     let mut edges = vec![None; grid.len() + 1];
@@ -2453,7 +2497,8 @@ fn stale_grid_widths(t: &Table, grid: &[f32]) -> Option<Vec<f32>> {
             return None;
         }
     }
-    if (edges[grid.len()]? - width).abs() > WIDTH_EPSILON {
+    let total = edges[grid.len()]?;
+    if !total.is_finite() || width.is_some_and(|w| (total - w).abs() > WIDTH_EPSILON) {
         return None;
     }
     let widths: Option<Vec<f32>> = edges.windows(2).map(|pair| Some(pair[1]? - pair[0]?)).collect();
@@ -2579,9 +2624,11 @@ const FIXED_PCT_MIN_COLUMN: f32 = 2.0;
 /// - With no preferred width anywhere (the table's and every cell's automatic) the columns come
 ///   from their content alone: each its widest line if they all fit in `avail`, else shared out
 ///   between narrowest and widest in proportion to how much each can give.
-/// - Otherwise the grid stands, but no column is narrower than its longest word: the columns with
-///   room to spare give up the difference.
-fn autofit(grid: &mut [f32], content: &[(f32, f32)], t: &Table, avail: f32) {
+/// - Otherwise the grid stands, but no column is narrower than its longest word: the others give up
+///   the difference, each in proportion to its room above its own longest word, or in equal widths
+///   when the cells give percentages. Where the cells ask for more than the table's own width
+///   (`asked`), every column gives up its part of that in proportion too.
+fn autofit(grid: &mut [f32], content: &[(f32, f32)], t: &Table, avail: f32, asked: Option<&[f32]>) {
     if grid.len() != content.len() || !avail.is_finite() {
         return;
     }
@@ -2617,24 +2664,37 @@ fn autofit(grid: &mut [f32], content: &[(f32, f32)], t: &Table, avail: f32) {
         }
         return;
     }
+    let total: f32 = grid.iter().sum();
     let short: f32 = grid.iter().zip(content).map(|(w, c)| (c.0 - *w).max(0.0)).sum();
-    if short < 0.01 {
+    if let Some(asked) = asked.filter(|a| a.len() == grid.len()) {
+        grid.copy_from_slice(asked);
+    } else if short < 0.01 {
+        return;
+    } else if t.rows.iter().any(|r| r.cells.iter().any(|c| c.props.width_pct.is_some())) {
+        // Columns sized by percentages give equal widths until they reach their own content minimum.
+        let mut rooms: Vec<_> = grid.iter().zip(content).map(|(w, c)| *w - c.0).filter(|room| *room > 0.0).collect();
+        rooms.sort_by(f32::total_cmp);
+        let mut remaining = short;
+        let mut share = 0.0;
+        for (i, room) in rooms.iter().enumerate() {
+            share = remaining / (rooms.len() - i) as f32;
+            if share <= *room {
+                break;
+            }
+            remaining -= room;
+        }
+        for (w, c) in grid.iter_mut().zip(content) {
+            *w = if *w < c.0 { c.0 } else { *w - (*w - c.0).min(share) };
+        }
         return;
     }
-    // Donors give equal widths until they reach their own content minimum.
-    let mut rooms: Vec<_> = grid.iter().zip(content).map(|(w, c)| *w - c.0).filter(|room| *room > 0.0).collect();
-    rooms.sort_by(f32::total_cmp);
-    let mut remaining = short;
-    let mut share = 0.0;
-    for (i, room) in rooms.iter().enumerate() {
-        share = remaining / (rooms.len() - i) as f32;
-        if share <= *room {
-            break;
-        }
-        remaining -= room;
-    }
+    // What is left beside every column's longest word is shared in proportion to how much wider
+    // than that word each column asks to be.
+    let room = total - content.iter().map(|c| c.0).sum::<f32>();
+    let more: f32 = grid.iter().zip(content).map(|(w, c)| (*w - c.0).max(0.0)).sum();
+    let k = if more > 0.0 { (room / more).clamp(0.0, 1.0) } else { 0.0 };
     for (w, c) in grid.iter_mut().zip(content) {
-        *w = if *w < c.0 { c.0 } else { *w - (*w - c.0).min(share) };
+        *w = c.0 + (*w - c.0).max(0.0) * k;
     }
 }
 
@@ -2644,10 +2704,11 @@ mod width_tests {
 
     #[test]
     fn autofit_shares_donor_loss() {
-        let table = Table::new(1, 4, 260.0);
+        let mut table = Table::new(1, 4, 260.0);
+        table.rows[0].cells.iter_mut().for_each(|c| c.props.width_pct = Some(25.0));
         let mut grid = [30.0, 120.0, 20.0, 90.0];
         let content = [(28.0, 28.0), (40.0, 120.0), (40.0, 40.0), (30.0, 90.0)];
-        autofit(&mut grid, &content, &table, 260.0);
+        autofit(&mut grid, &content, &table, 260.0, None);
         assert_eq!(grid, [28.0, 111.0, 40.0, 81.0]);
     }
 
@@ -2655,7 +2716,7 @@ mod width_tests {
     fn autofit_exhausts_donors() {
         let table = Table::new(1, 2, 50.0);
         let mut grid = [30.0, 20.0];
-        autofit(&mut grid, &[(25.0, 25.0), (40.0, 40.0)], &table, 50.0);
+        autofit(&mut grid, &[(25.0, 25.0), (40.0, 40.0)], &table, 50.0, None);
         assert_eq!(grid, [25.0, 40.0]);
     }
 
@@ -2672,11 +2733,11 @@ mod width_tests {
         }
         assert!(is_automatic(&table));
         let mut grid = [200.0, 50.0, 50.0];
-        autofit(&mut grid, &[(500.0, 700.0), (450.0, 400.0), (450.0, 400.0)], &table, 300.0);
+        autofit(&mut grid, &[(500.0, 700.0), (450.0, 400.0), (450.0, 400.0)], &table, 300.0, None);
         assert_eq!(grid, [200.0, 50.0, 50.0]);
         // Content that fits still decides.
         let mut grid = [200.0, 50.0, 50.0];
-        autofit(&mut grid, &[(20.0, 100.0), (10.0, 40.0), (10.0, 40.0)], &table, 300.0);
+        autofit(&mut grid, &[(20.0, 100.0), (10.0, 40.0), (10.0, 40.0)], &table, 300.0, None);
         assert_eq!(grid, [100.0, 40.0, 40.0]);
     }
 
@@ -2684,7 +2745,27 @@ mod width_tests {
     fn autofit_keeps_fitting_widths() {
         let table = Table::new(1, 3, 120.0);
         let mut grid = [30.0, 40.0, 50.0];
-        autofit(&mut grid, &[(10.0, 10.0), (20.0, 20.0), (30.0, 30.0)], &table, 120.0);
+        autofit(&mut grid, &[(10.0, 10.0), (20.0, 20.0), (30.0, 30.0)], &table, 120.0, None);
         assert_eq!(grid, [30.0, 40.0, 50.0]);
+    }
+
+    // #9142: at exactly half a point the grid is not stale, but a complete
+    // row is also close enough to replace a grid that is farther out.
+    // This tests only the stale-grid branch; consistent cell boundaries are
+    // handled by `apply_cell_widths`.
+    #[test]
+    fn stale_grid_and_row_totals_have_opposite_half_point_boundaries() {
+        let mut table = Table::new(1, 2, 200.0);
+        table.props.width = Some(200.0);
+        for sign in [-1.0, 1.0] {
+            for (grid_delta, row_delta, use_row) in [(0.5, 0.0, false), (0.75, 0.5, true), (0.75, 0.75, false)] {
+                let grid = [100.0, 100.0 + sign * grid_delta];
+                let widths = [80.0, 120.0 + sign * row_delta];
+                for (cell, width) in table.rows[0].cells.iter_mut().zip(widths) {
+                    cell.props.width = Some(width);
+                }
+                assert_eq!(stale_grid_widths(&table, &grid).as_deref(), use_row.then_some(widths.as_slice()), "grid {grid:?}, row {widths:?}");
+            }
+        }
     }
 }

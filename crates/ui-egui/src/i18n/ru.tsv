@@ -3659,3 +3659,161 @@ spacing	Normal	Обычный
 	The document or selection changed. Check again to continue.	Документ или выделение изменились. Проверьте снова, чтобы продолжить.
 	Recently Used Fonts	Недавно использованные шрифты
 	All Fonts	Все шрифты
+	Macro name:	Имя макроса:
+	Record…	Записать…
+	Stop Recording	Остановить запись
+	There are no macros yet. Record one to add it here.	Макросов пока нет. Запишите макрос, чтобы добавить его сюда.
+	Recording “{name}”. Open Macros again to stop.	Идёт запись «{name}». Откройте «Макросы» снова, чтобы остановить.
+	Hidden bookmarks	Скрытые закладки
+	Formula:	Формула:
+	Number format:	Формат числа:
+	Paste function:	Вставить функцию:
+	Column {n}	Столбец {n}
+	Accept All Changes and Stop Tracking	Принять все исправления и прекратить отслеживание
+	Reject All Changes and Stop Tracking	Отклонить все исправления и прекратить отслеживание
+	Delete All Comments in Document	Удалить все примечания в документе
+	Delete All Resolved Comments	Удалить все решённые примечания
+	Underline Color	Цвет подчёркивания
+	Mark the whole document as:	Пометить весь документ как:
+	Gradient	Градиент
+	No Gradient	Без градиента
+	Light Variations	Светлые варианты
+	Dark Variations	Тёмные варианты
+	Theme Gradients	Градиенты темы
+	More Gradients…	Другие градиенты…
+	To Bottom Right	Вправо вниз
+	To Bottom Left	Влево вниз
+	To the Right	Вправо
+	To the Left	Влево
+	To Top Right	Вправо вверх
+	To Top Left	Влево вверх
+	From Center	От центра
+	From Top Left Corner	Из верхнего левого угла
+	From Top Right Corner	Из верхнего правого угла
+	From Bottom Left Corner	Из нижнего левого угла
+	From Bottom Right Corner	Из нижнего правого угла
+	Soft	Мягкий
+	Lit from Top	Свет сверху
+	Deep	Глубокий
+	Lit from Bottom	Свет снизу
+	Center Glow	Свечение в центре
+	Gradient type:	Тип градиента:
+	Straight	Прямой
+	Radial	Радиальный
+	Rectangular	Прямоугольный
+	Follows shape	По форме фигуры
+	Angle:	Угол:
+	Add Stop	Добавить точку
+	Remove Stop	Удалить точку
+	Gradient stop	Точка градиента
+	Rotate with shape	Поворачивать вместе с фигурой
+	{language} (no dictionary)	{language} (нет словаря)
+	Spelling isn't checked: add a dictionary for this language in Options › Proofing.	Орфография не проверяется: добавьте словарь этого языка в разделе «Параметры › Правописание».
+	Suggested	Предлагаемые
+	Find “{text}” in the document	Найти «{text}» в документе
+	Expand Selection	Расширить выделение
+	Also: s2 (section), l10 (line), +2 or -1 (from here), %50 (halfway).	Также: s2 (раздел), l10 (строка), +2 или -1 (отсюда), %50 (середина).
+	Copy path	Копировать путь
+	Copied the document path	Путь к документу скопирован
+	The document is no longer on the recent list.	Документа больше нет в списке последних.
+	Couldn't copy the document path.	Не удалось скопировать путь к документу.
+	File not found	Файл не найден
+	Sort Paragraphs	Сортировка абзацев
+	Sort the selected paragraphs by their text	Сортировать выделенные абзацы по тексту
+	The selected paragraphs changed. Close this and choose Sort again.	Выделенные абзацы изменились. Закройте окно и снова выберите «Сортировка».
+	Repeated word: "{word}"	Повтор слова: "{word}"
+	Heading level skipped (Heading {level} after Heading {previous})	Пропущен уровень заголовка (заголовок {level} после заголовка {previous})
+	Text is hard to read: contrast {ratio}:1, {needed}:1 needed	Текст трудно читать: контраст {ratio}:1, нужно {needed}:1
+	{n} empty paragraphs in a row	Пустых абзацев подряд: {n}
+	Row {row} of a table is empty: it looks like spacing	Строка {row} таблицы пуста: похоже, она добавлена для отступа
+	Column {column} of a table is empty: it looks like spacing	Столбец {column} таблицы пуст: похоже, он добавлен для отступа
+	Alternative text is a file name	Замещающий текст — это имя файла
+	Chart or diagram has no alternative text	У диаграммы или схемы нет замещающего текста
+	Missing alternative text	Нет замещающего текста
+	Document has no default proofing language	Для документа не задан язык проверки по умолчанию
+	Choose a default proofing language in Review > Language	Выберите язык проверки в меню «Рецензирование > Язык»
+	Document has no title	У документа нет названия
+	file.properties {title}	file.properties {title}
+	Link text "click here" isn't descriptive	Текст ссылки "click here" ничего не поясняет
+	Object isn't in line with text, so its reading order is unclear	Объект не в тексте, поэтому порядок чтения неясен
+	Place it in line with text (Layout › Wrap Text)	Поместите его в текст (Макет › Обтекание текстом)
+	Table has merged cells, which screen readers can lose track of	В таблице есть объединённые ячейки, программы чтения с экрана могут в них запутаться
+	Split the merged cells (Table Layout › Merge)	Разделите объединённые ячейки (Макет таблицы › Объединение)
+	Table has no alternative text	У таблицы нет замещающего текста
+	Give it a title or description (table.altText)	Добавьте название или описание (table.altText)
+	Table has no header row	В таблице нет строки заголовков
+	Repeat the first row as a header row (table.repeatHeader)	Повторяйте первую строку как заголовок (table.repeatHeader)
+	This line looks like a heading but is not in the document outline	Строка похожа на заголовок, но её нет в структуре документа
+	Choose the appropriate heading level in Home › Styles	Выберите подходящий уровень заголовка: Главная › Стили
+	Describe it in the Alt Text pane (object.altText), or mark it decorative	Опишите его в области «Замещающий текст» (object.altText) или пометьте как декоративный
+	Delete the column and use cell margins instead	Удалите столбец и используйте поля ячеек
+	Delete the row and use cell margins or spacing instead	Удалите строку и используйте поля ячеек или интервалы
+	Use Space Before/After (Layout › Paragraph) or a page break instead of empty paragraphs	Вместо пустых абзацев задайте интервал до/после (Макет › Абзац) или разрыв страницы
+	Use a darker or lighter text colour, or change the shading behind it	Сделайте цвет текста темнее или светлее либо измените заливку под ним
+	Use the next heading level down, so the outline has no gaps	Используйте следующий уровень заголовка, чтобы в структуре не было пропусков
+	Custom format	Собственный формат
+	Update automatically	Обновлять автоматически
+	Default format saved.	Формат по умолчанию сохранён.
+	Defaults were kept. Choose a date format to save new defaults.	Значения по умолчанию не изменены. Выберите формат даты, чтобы сохранить новые.
+	Invalid date format. Default was not changed.	Недопустимый формат даты. Значение по умолчанию не изменено.
+	Reference type:	Тип ссылки:
+	Insert reference to:	Вставить ссылку на:
+	For which item:	Для какого элемента:
+	Nothing of this type in the document.	В документе нет элементов этого типа.
+	Heading	Заголовок
+	Heading text	Текст заголовка
+	Bookmark text	Текст закладки
+	Entire caption	Вся подпись
+	Only label and number	Только подпись и номер
+	Page number	Номер страницы
+	Above/below	Выше/ниже
+	Edit Chart Title	Изменить название диаграммы
+	Edit Title…	Изменить название…
+	The selection changed while this dialog was open. Cancel, then choose Edit Title again.	Выделение изменилось, пока окно было открыто. Нажмите «Отмена» и снова выберите «Изменить название».
+	Shadow angle	Угол тени
+	Shadow distance	Расстояние тени
+	Shadow blur	Размытие тени
+	Shadow opacity	Непрозрачность тени
+	Glow size	Размер свечения
+	Glow opacity	Непрозрачность свечения
+	Default document zoom:	Масштаб документов по умолчанию:
+	Use document zoom	Масштаб документа
+	Text Width	Ширина текста
+	Override zoom saved in documents	Заменять масштаб, сохранённый в документах
+	Applies to new and opened documents. Saved document zoom takes priority unless you override it.	Применяется к новым и открываемым документам. Сохранённый в документе масштаб важнее, если не включена замена.
+	Skip blank paragraphs	Пропускать пустые абзацы
+	Heading numbers: 1 / 1.01 / 1.01.01	Номера заголовков: 1 / 1.01 / 1.01.01
+	Statute: 1 / 1(a) / 1(a)(1)	Закон: 1 / 1(a) / 1(a)(1)
+	{n} results	Результатов: {n}
+	Couldn't copy to the clipboard. Try again; after a Cut, undo it first.	Не удалось скопировать в буфер обмена. Повторите; после вырезания сначала отмените его.
+	{name} options	Параметры: {name}
+	Open list	Открыть список
+	Account	Учётная запись
+	Previous Styles	Предыдущие стили
+	Next Styles	Следующие стили
+	Go to Record	Перейти к записи
+	Style set: {name}	Набор стилей: {name}
+	Basic	Простой
+	Shaded	С заливкой
+	Casual	Повседневный
+	Minimalist	Минимализм
+	Bright Green	Ярко-зелёный
+	Dark Blue	Тёмно-синий
+	Dark Red	Тёмно-красный
+	Dark Yellow	Тёмно-жёлтый
+	Gray-25%	Серый 25%
+	Gray-50%	Серый 50%
+	Green	Зелёный
+	Pink	Розовый
+	Teal	Сине-зелёный
+	Turquoise	Бирюзовый
+	Violet	Фиолетовый
+	White	Белый
+	Yellow	Жёлтый
+	Tab stop type	Тип табуляции
+	Local font access is not supported by your browser.	Браузер не поддерживает доступ к локальным шрифтам.
+	Local font access was denied.	В доступе к локальным шрифтам отказано.
+	Loaded {count} system fonts.	Загружено системных шрифтов: {count}.
+	No system fonts were loaded; some failed or were skipped.	Системные шрифты не загружены; некоторые не удалось прочитать или были пропущены.
+	No system fonts were found.	Системные шрифты не найдены.
+	All system fonts are already available.	Все системные шрифты уже доступны.

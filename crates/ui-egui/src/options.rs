@@ -386,10 +386,59 @@ fn display(app: &mut WordApp, ui: &mut Ui) {
         let _ = app.run("view.ruler", json!({"value": ruler}));
     }
     numeral_picker(app, ui);
+    default_zoom_picker(app, ui);
     ui.add_space(8.0);
     section(ui, "Printing");
     ui.checkbox(&mut app.ui.print_backgrounds, tl!("Print the page color"));
     ui.checkbox(&mut app.ui.update_fields_before_print, tl!("Update fields before printing"));
+}
+
+/// The zoom new and opened documents start at, and whether it wins over the one a document saved.
+fn default_zoom_picker(app: &mut WordApp, ui: &mut Ui) {
+    use doc4me_doc::ZoomFit;
+    let zoom = app.session.prefs.default_zoom;
+    let fits =
+        [(ZoomFit::OnePage, "onePage", "One Page"), (ZoomFit::PageWidth, "pageWidth", "Page Width"), (ZoomFit::TextWidth, "textWidth", "Text Width")];
+    let shown = match zoom {
+        None => tl!("Use document zoom").to_string(),
+        Some(z) => match z.fit {
+            Some(fit) => fits.iter().find(|f| f.0 == fit).map(|f| tl!(f.2).to_string()).unwrap_or_default(),
+            None => format!("{}%", z.percent),
+        },
+    };
+    ui.horizontal(|ui| {
+        let label = ui.label(tl!("Default document zoom:"));
+        egui::ComboBox::from_id_salt("default_zoom")
+            .selected_text(shown)
+            .width(170.0)
+            .show_ui(ui, |ui| {
+                if ui.pick_label(zoom.is_none(), tl!("Use document zoom")).clicked() {
+                    set(app, json!({"defaultZoom": "document"}));
+                }
+                for (fit, id, name) in fits {
+                    if ui.pick_label(zoom.is_some_and(|z| z.fit == Some(fit)), tl!(name)).clicked() {
+                        set(app, json!({"defaultZoom": id}));
+                    }
+                }
+                for percent in [75_u32, 90, 100, 125, 150, 200] {
+                    if ui.pick_label(zoom.is_some_and(|z| z.fit.is_none() && z.percent == percent), format!("{percent}%")).clicked() {
+                        set(app, json!({"defaultZoom": percent}));
+                    }
+                }
+            })
+            .response
+            .labelled_by(label.id);
+        if let Some(z) = zoom.filter(|z| z.fit.is_none()) {
+            let mut percent = z.percent;
+            if ui.add(crate::numfield::NumField::new(&mut percent).range(10..=500).suffix("%")).changed() {
+                set(app, json!({"defaultZoom": percent}));
+            }
+        }
+    });
+    ui.add_enabled_ui(zoom.is_some(), |ui| {
+        flag(app, ui, "Override zoom saved in documents", "overrideDocumentZoom", app.session.prefs.override_document_zoom);
+    });
+    note(ui, "Applies to new and opened documents. Saved document zoom takes priority unless you override it.");
 }
 
 fn proofing(app: &mut WordApp, ui: &mut Ui) {

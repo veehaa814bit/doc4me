@@ -26,6 +26,10 @@ repository = "https://github.com/chatraweechai/doc4me"
 [workspace.dependencies]
 url = "2.5" # MIT OR Apache-2.0
 # Shared readers and writers of the WordCraft family (MIT OR Apache-2.0): OpenDocument, HTML and RTF.
+craft-image-codecs = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4", version = "=0.1.0" }
+craft-tiff = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4", version = "=0.1.0" }
+craft-cfb = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4", version = "=0.1.0" }
+craft-xml = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4", version = "=0.1.0" }
 craft-wordmodel = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4", version = "=0.1.0" }
 craft-flow = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4", version = "=0.1.0" }
 craft-ssip = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4", version = "=0.1.0" }
@@ -42,6 +46,7 @@ doc4me-chart-format = { path = "crates/chart-format" }
 doc4me-fonts = { path = "crates/fonts" }
 doc4me-layout = { path = "crates/layout" }
 doc4me-docx = { path = "crates/docx" }
+doc4me-validate = { path = "crates/validate" }
 doc4me-docbin = { path = "crates/docbin" }
 doc4me-formats = { path = "crates/formats" }
 doc4me-render = { path = "crates/render" }

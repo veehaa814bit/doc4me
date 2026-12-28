@@ -136,10 +136,10 @@ pub fn specs() -> Vec<CommandSpec> {
         })
         .key(super::mac_or("Ctrl+Q", "Mod+Q")),
         CommandSpec::new("para.style", "Apply Style", "Home › Styles", apply_style).params(r#"{"style": string (name or id)}"#),
-        CommandSpec::new("para.normal", "Normal Style", "Home › Styles", |s, _| apply_paragraph_style(s, "Normal")).key("Mod+Shift+N"),
-        CommandSpec::new("para.heading1", "Heading 1", "Home › Styles", |s, _| apply_paragraph_style(s, "Heading1")).key("Mod+Alt+1"),
-        CommandSpec::new("para.heading2", "Heading 2", "Home › Styles", |s, _| apply_paragraph_style(s, "Heading2")).key("Mod+Alt+2"),
-        CommandSpec::new("para.heading3", "Heading 3", "Home › Styles", |s, _| apply_paragraph_style(s, "Heading3")).key("Mod+Alt+3"),
+        CommandSpec::new("para.normal", "Normal Style", "Home › Styles", |s, v| apply_paragraph_style(s, v, "Normal")).key("Mod+Shift+N"),
+        CommandSpec::new("para.heading1", "Heading 1", "Home › Styles", |s, v| apply_paragraph_style(s, v, "Heading1")).key("Mod+Alt+1"),
+        CommandSpec::new("para.heading2", "Heading 2", "Home › Styles", |s, v| apply_paragraph_style(s, v, "Heading2")).key("Mod+Alt+2"),
+        CommandSpec::new("para.heading3", "Heading 3", "Home › Styles", |s, v| apply_paragraph_style(s, v, "Heading3")).key("Mod+Alt+3"),
         CommandSpec::new("para.bullets", "Bullets", "Home › Paragraph", |s, v| list(s, v, ListKind::Bullet)).params(r#"{"kind"?: "bullet" | single char, "off"?: bool}"#).key("Mod+Shift+L"),
         CommandSpec::new("para.numbering", "Numbering", "Home › Paragraph", |s, v| list(s, v, ListKind::Numbered))
             .params(r#"{"kind"?: "numbered|numberedParen|upperLetter|lowerLetter|lowerLetterDot|lowerRoman|outline|thaiNumbers|thaiLetters|thaiCounting", "off"?: bool}"#),
@@ -578,7 +578,8 @@ fn apply_styles(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 /// The dedicated paragraph style shortcuts always target paragraphs.
-fn apply_paragraph_style(s: &mut Session, name: &str) -> CmdResult {
+fn apply_paragraph_style(s: &mut Session, v: &Value, name: &str) -> CmdResult {
+    p::only_keys(v, &[])?;
     apply_named_style(s, name, false)
 }
 
@@ -946,14 +947,66 @@ fn apply_style(s: &mut Session, v: &Value) -> CmdResult {
     apply_named_style(s, p::req_str(v, "style")?, true)
 }
 
+/// Partition the selected paragraphs into `(list_paths, blank_paths)` using the
+/// `skip_blank_list_paragraphs` preference. Blanks are skipped only beside text: a caret in an
+/// empty paragraph starts a list there, and empty table cells selected on their own (a column for
+/// row numbers) are numbered.
+pub(crate) fn list_target_paths(s: &Session) -> (Vec<doc4me_doc::Path>, Vec<doc4me_doc::Path>) {
+    let story = s.sel.ordered().0.story;
+    let selected = s.selected_paragraph_paths();
+    let is_blank = |path: &doc4me_doc::Path| s.doc.para(story, path).is_some_and(|x| x.is_empty());
+    let skip_blank = s.prefs.skip_blank_list_paragraphs && !selected.iter().all(is_blank);
+    selected.into_iter().partition(|path| !(skip_blank && is_blank(path)))
+}
+
+/// Remove numbering, direct list indents, and (when it adds no numbering) `ListParagraph`.
+fn clear_list_props(props: &mut ParaProps, keep_list_style: bool) {
+    props.numbering = Some(NumRef { num: 0, level: 0 });
+    props.indent_left = None;
+    props.indent_first = None;
+    props.indent_left_chars = None;
+    props.indent_first_chars = None;
+    if props.style.as_deref() == Some("ListParagraph") && !keep_list_style {
+        props.style = None;
+    }
+}
+
+/// Apply `f` to `list_paths`, clearing numbering from any skipped `blank_paths` that were already
+/// in a list so no old bullet or number is left among the new list.
+pub(crate) fn apply_to_list_targets(
+    s: &mut Session,
+    list_paths: &[doc4me_doc::Path],
+    blank_paths: &[doc4me_doc::Path],
+    f: &dyn Fn(&mut ParaProps),
+) -> CmdResult {
+    let story = s.sel.ordered().0.story;
+    if !blank_paths.is_empty() {
+        let keep_list_style = s.doc.styles.resolve_para(&ParaProps { style: Some("ListParagraph".into()), ..Default::default() }).numbering.is_some();
+        for path in blank_paths {
+            let para = s.doc.para(story, path);
+            if para.is_some_and(|x| s.doc.styles.resolve_para(&x.props).numbering.is_some_and(|n| n.num != 0)) {
+                let para = s.doc.para_mut(story, path)?;
+                clear_list_props(&mut para.props, keep_list_style);
+                para.touch();
+            }
+        }
+    }
+    for path in list_paths {
+        let para = s.doc.para_mut(story, path)?;
+        f(&mut para.props);
+        para.touch();
+    }
+    sel_result(s)
+}
+
 /// Toggle lists using effective paragraph numbering; an explicit off request removes numbering.
 fn list(s: &mut Session, v: &Value, default: ListKind) -> CmdResult {
     let kind = p::str(v, "kind").and_then(ListKind::parse).unwrap_or(default);
     let off = p::bool(v, "off").unwrap_or(false);
     let a = s.sel.ordered().0;
-    // Toggle: if every selected paragraph already has this kind of list, remove it.
-    let current: Vec<Option<NumRef>> = s
-        .selected_paragraph_paths()
+    let (list_paths, blank_paths) = list_target_paths(s);
+    // Toggle: if every paragraph the list applies to already has this kind of list, remove it.
+    let current: Vec<Option<NumRef>> = list_paths
         .iter()
         .map(|p| s.doc.para(a.story, p).and_then(|x| s.doc.styles.resolve_para(&x.props).numbering).filter(|n| n.num != 0))
         .collect();
@@ -980,16 +1033,7 @@ fn list(s: &mut Session, v: &Value, default: ListKind) -> CmdResult {
     let remove = off || (!current.is_empty() && current.iter().all(|n| n.as_ref().is_some_and(same_kind)));
     if remove {
         let keep_list_style = s.doc.styles.resolve_para(&ParaProps { style: Some("ListParagraph".into()), ..Default::default() }).numbering.is_some();
-        return fmt(s, &|p| {
-            p.numbering = Some(NumRef { num: 0, level: 0 });
-            p.indent_left = None;
-            p.indent_first = None;
-            p.indent_left_chars = None;
-            p.indent_first_chars = None;
-            if p.style.as_deref() == Some("ListParagraph") && !keep_list_style {
-                p.style = None;
-            }
-        });
+        return fmt(s, &|p| clear_list_props(p, keep_list_style));
     }
     // Continue the list of the previous paragraph if it has the same kind; else a new list.
     let prev_num = s
@@ -1007,15 +1051,15 @@ fn list(s: &mut Session, v: &Value, default: ListKind) -> CmdResult {
             _ => super::format::new_list(s, kind),
         },
     };
-    fmt(s, &|p| {
-        let level = p.numbering.filter(|n| n.num != 0).map(|n| n.level).unwrap_or(0);
-        p.numbering = Some(NumRef { num, level });
-        p.indent_left = None;
-        p.indent_first = None;
-        p.indent_left_chars = None;
-        p.indent_first_chars = None;
-        if p.style.is_none() || p.style.as_deref() == Some("Normal") {
-            p.style = Some("ListParagraph".into());
+    apply_to_list_targets(s, &list_paths, &blank_paths, &|props| {
+        let level = props.numbering.filter(|n| n.num != 0).map(|n| n.level).unwrap_or(0);
+        props.numbering = Some(NumRef { num, level });
+        props.indent_left = None;
+        props.indent_first = None;
+        props.indent_left_chars = None;
+        props.indent_first_chars = None;
+        if props.style.is_none() || props.style.as_deref() == Some("Normal") {
+            props.style = Some("ListParagraph".into());
         }
     })
 }
@@ -1522,12 +1566,22 @@ fn create_style(s: &mut Session, v: &Value) -> CmdResult {
         return Err(CmdError::Failed(format!("a style named `{name}` already exists")));
     }
     let id = s.doc.styles.new_id(&name);
-    let based = p::str(v, "basedOn").and_then(|b| s.doc.styles.find(b).map(|x| x.id.clone())).or(Some("Normal".into()));
+    let based = match v.get("basedOn") {
+        None | Some(Value::Null) => "Normal".into(),
+        Some(_) => {
+            // A style stored with padding in its name or ID is found as written; the trimmed text is the fallback.
+            let parent = p::req_str(v, "basedOn")?;
+            if parent.trim().is_empty() {
+                return Err(CmdError::Params("`basedOn` must not be empty".into()));
+            }
+            style_id(s, parent).or_else(|_| style_id(s, parent.trim()))?
+        }
+    };
     let mut st = Style {
         id: id.clone(),
         name,
         kind: StyleKind::Paragraph,
-        based_on: based,
+        based_on: Some(based),
         next: Some(id.clone()),
         quick: true,
         priority: Some(50),
@@ -1556,7 +1610,19 @@ fn modify_style(s: &mut Session, v: &Value) -> CmdResult {
     let id = style_id(s, p::req_str(v, "style")?)?;
     let chr: Option<CharProps> = v.get("chr").map(|c| deserialize_strict("chr", c)).transpose()?;
     let para: Option<ParaProps> = v.get("para").map(|c| deserialize_strict("para", c)).transpose()?;
-    let next = p::str(v, "next").map(str::to_string);
+    // Enter looks up the following style by ID. Resolve names before mutating the style,
+    // so an invalid target also refuses the other changes in this command.
+    let next = match v.get("next") {
+        None | Some(Value::Null) => None,
+        Some(_) => {
+            let name = p::req_str(v, "next")?;
+            let target = s.doc.styles.find(name).ok_or_else(|| CmdError::Params(format!("no style `{name}` for `next`")))?;
+            if target.kind != StyleKind::Paragraph {
+                return Err(CmdError::Params(format!("`next` must be a paragraph style, got `{name}`")));
+            }
+            Some(target.id.clone())
+        }
+    };
     let name = p::str(v, "name").map(str::trim).filter(|n| !n.is_empty()).map(str::to_string);
     // A new name can't be another style's.
     if let Some(n) = name.as_deref()

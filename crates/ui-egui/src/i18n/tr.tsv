@@ -3658,3 +3658,161 @@ spacing	Normal	Normal
 	The document or selection changed. Check again to continue.	Belge veya seçim değişti. Devam etmek için yeniden denetleyin.
 	Recently Used Fonts	Son Kullanılan Yazı Tipleri
 	All Fonts	Tüm Yazı Tipleri
+	Macro name:	Makro adı:
+	Record…	Kaydet…
+	Stop Recording	Kaydı Durdur
+	There are no macros yet. Record one to add it here.	Henüz makro yok. Buraya eklemek için bir makro kaydedin.
+	Recording “{name}”. Open Macros again to stop.	“{name}” kaydediliyor. Durdurmak için Makrolar'ı yeniden açın.
+	Hidden bookmarks	Gizli yer işaretleri
+	Formula:	Formül:
+	Number format:	Sayı biçimi:
+	Paste function:	İşlev yapıştır:
+	Column {n}	Sütun {n}
+	Accept All Changes and Stop Tracking	Tüm Değişiklikleri Kabul Et ve İzlemeyi Durdur
+	Reject All Changes and Stop Tracking	Tüm Değişiklikleri Reddet ve İzlemeyi Durdur
+	Delete All Comments in Document	Belgedeki Tüm Açıklamaları Sil
+	Delete All Resolved Comments	Çözümlenen Tüm Açıklamaları Sil
+	Underline Color	Alt Çizgi Rengi
+	Mark the whole document as:	Tüm belgeyi şu olarak işaretle:
+	Gradient	Gradyan
+	No Gradient	Gradyan Yok
+	Light Variations	Açık Çeşitlemeler
+	Dark Variations	Koyu Çeşitlemeler
+	Theme Gradients	Tema Gradyanları
+	More Gradients…	Diğer Gradyanlar…
+	To Bottom Right	Sağ Alta
+	To Bottom Left	Sol Alta
+	To the Right	Sağa
+	To the Left	Sola
+	To Top Right	Sağ Üste
+	To Top Left	Sol Üste
+	From Center	Merkezden
+	From Top Left Corner	Sol Üst Köşeden
+	From Top Right Corner	Sağ Üst Köşeden
+	From Bottom Left Corner	Sol Alt Köşeden
+	From Bottom Right Corner	Sağ Alt Köşeden
+	Soft	Yumuşak
+	Lit from Top	Üstten Aydınlık
+	Deep	Derin
+	Lit from Bottom	Alttan Aydınlık
+	Center Glow	Merkez Parıltısı
+	Gradient type:	Gradyan türü:
+	Straight	Düz
+	Radial	Dairesel
+	Rectangular	Dikdörtgen
+	Follows shape	Şekli izleyen
+	Angle:	Açı:
+	Add Stop	Durak Ekle
+	Remove Stop	Durağı Kaldır
+	Gradient stop	Gradyan durağı
+	Rotate with shape	Şekille birlikte döndür
+	{language} (no dictionary)	{language} (sözlük yok)
+	Spelling isn't checked: add a dictionary for this language in Options › Proofing.	Yazım denetlenmiyor: Seçenekler › Yazım Denetleme bölümünden bu dil için sözlük ekleyin.
+	Suggested	Önerilen
+	Find “{text}” in the document	Belgede “{text}” bul
+	Expand Selection	Seçimi Genişlet
+	Also: s2 (section), l10 (line), +2 or -1 (from here), %50 (halfway).	Ayrıca: s2 (bölüm), l10 (satır), +2 veya -1 (buradan), %50 (yarısı).
+	Copy path	Yolu kopyala
+	Copied the document path	Belge yolu kopyalandı
+	The document is no longer on the recent list.	Belge artık son kullanılanlar listesinde değil.
+	Couldn't copy the document path.	Belge yolu kopyalanamadı.
+	File not found	Dosya bulunamadı
+	Sort Paragraphs	Paragrafları Sırala
+	Sort the selected paragraphs by their text	Seçili paragrafları metinlerine göre sırala
+	The selected paragraphs changed. Close this and choose Sort again.	Seçili paragraflar değişti. Bunu kapatıp yeniden Sırala'yı seçin.
+	Repeated word: "{word}"	Yinelenen sözcük: "{word}"
+	Heading level skipped (Heading {level} after Heading {previous})	Başlık düzeyi atlanmış (Başlık {previous} sonrası Başlık {level})
+	Text is hard to read: contrast {ratio}:1, {needed}:1 needed	Metnin okunması zor: karşıtlık {ratio}:1, gereken {needed}:1
+	{n} empty paragraphs in a row	Art arda {n} boş paragraf
+	Row {row} of a table is empty: it looks like spacing	Tablonun {row}. satırı boş: boşluk için kullanılmış gibi
+	Column {column} of a table is empty: it looks like spacing	Tablonun {column}. sütunu boş: boşluk için kullanılmış gibi
+	Alternative text is a file name	Alternatif metin bir dosya adı
+	Chart or diagram has no alternative text	Grafiğin veya diyagramın alternatif metni yok
+	Missing alternative text	Alternatif metin eksik
+	Document has no default proofing language	Belgenin varsayılan yazım denetleme dili yok
+	Choose a default proofing language in Review > Language	Gözden Geçir > Dil bölümünden bir dil seçin
+	Document has no title	Belgenin başlığı yok
+	file.properties {title}	file.properties {title}
+	Link text "click here" isn't descriptive	"click here" bağlantı metni açıklayıcı değil
+	Object isn't in line with text, so its reading order is unclear	Nesne metinle aynı hizada değil, bu yüzden okuma sırası belirsiz
+	Place it in line with text (Layout › Wrap Text)	Metinle aynı hizaya getirin (Düzen › Metni Kaydır)
+	Table has merged cells, which screen readers can lose track of	Tabloda ekran okuyucuların yerini şaşırabileceği birleştirilmiş hücreler var
+	Split the merged cells (Table Layout › Merge)	Birleştirilmiş hücreleri bölün (Tablo Düzeni › Birleştir)
+	Table has no alternative text	Tablonun alternatif metni yok
+	Give it a title or description (table.altText)	Bir başlık veya açıklama verin (table.altText)
+	Table has no header row	Tablonun üst bilgi satırı yok
+	Repeat the first row as a header row (table.repeatHeader)	İlk satırı üst bilgi satırı olarak yineleyin (table.repeatHeader)
+	This line looks like a heading but is not in the document outline	Bu satır başlığa benziyor ama belge anahattında yok
+	Choose the appropriate heading level in Home › Styles	Giriş › Stiller bölümünden uygun başlık düzeyini seçin
+	Describe it in the Alt Text pane (object.altText), or mark it decorative	Alternatif Metin bölmesinde açıklayın (object.altText) veya dekoratif olarak işaretleyin
+	Delete the column and use cell margins instead	Sütunu silip hücre kenar boşluklarını kullanın
+	Delete the row and use cell margins or spacing instead	Satırı silip hücre kenar boşluklarını veya aralık kullanın
+	Use Space Before/After (Layout › Paragraph) or a page break instead of empty paragraphs	Boş paragraflar yerine önce/sonra aralığı (Düzen › Paragraf) veya sayfa sonu kullanın
+	Use a darker or lighter text colour, or change the shading behind it	Daha koyu veya açık bir metin rengi kullanın ya da arkasındaki gölgelendirmeyi değiştirin
+	Use the next heading level down, so the outline has no gaps	Anahatta boşluk kalmaması için bir alt başlık düzeyini kullanın
+	Custom format	Özel biçim
+	Update automatically	Otomatik güncelleştir
+	Default format saved.	Varsayılan biçim kaydedildi.
+	Defaults were kept. Choose a date format to save new defaults.	Varsayılanlar korundu. Yeni varsayılanları kaydetmek için bir tarih biçimi seçin.
+	Invalid date format. Default was not changed.	Geçersiz tarih biçimi. Varsayılan değiştirilmedi.
+	Reference type:	Başvuru türü:
+	Insert reference to:	Başvuru ekle:
+	For which item:	Hangi öğe için:
+	Nothing of this type in the document.	Belgede bu türden öğe yok.
+	Heading	Başlık
+	Heading text	Başlık metni
+	Bookmark text	Yer işareti metni
+	Entire caption	Resim yazısının tamamı
+	Only label and number	Yalnızca etiket ve numara
+	Page number	Sayfa numarası
+	Above/below	Yukarıda/aşağıda
+	Edit Chart Title	Grafik Başlığını Düzenle
+	Edit Title…	Başlığı Düzenle…
+	The selection changed while this dialog was open. Cancel, then choose Edit Title again.	Bu iletişim kutusu açıkken seçim değişti. İptal edin, sonra yeniden Başlığı Düzenle'yi seçin.
+	Shadow angle	Gölge açısı
+	Shadow distance	Gölge uzaklığı
+	Shadow blur	Gölge bulanıklığı
+	Shadow opacity	Gölge opaklığı
+	Glow size	Parıltı boyutu
+	Glow opacity	Parıltı opaklığı
+	Default document zoom:	Varsayılan belge yakınlaştırması:
+	Use document zoom	Belgenin yakınlaştırmasını kullan
+	Text Width	Metin Genişliği
+	Override zoom saved in documents	Belgelerde kayıtlı yakınlaştırmayı geçersiz kıl
+	Applies to new and opened documents. Saved document zoom takes priority unless you override it.	Yeni ve açılan belgelere uygulanır. Geçersiz kılmadığınız sürece belgede kayıtlı yakınlaştırma önceliklidir.
+	Skip blank paragraphs	Boş paragrafları atla
+	Heading numbers: 1 / 1.01 / 1.01.01	Başlık numaraları: 1 / 1.01 / 1.01.01
+	Statute: 1 / 1(a) / 1(a)(1)	Kanun: 1 / 1(a) / 1(a)(1)
+	{n} results	{n} sonuç
+	Couldn't copy to the clipboard. Try again; after a Cut, undo it first.	Panoya kopyalanamadı. Yeniden deneyin; Kes işleminden sonra önce geri alın.
+	{name} options	{name} seçenekleri
+	Open list	Listeyi aç
+	Account	Hesap
+	Previous Styles	Önceki Stiller
+	Next Styles	Sonraki Stiller
+	Go to Record	Kayda Git
+	Style set: {name}	Stil kümesi: {name}
+	Basic	Temel
+	Shaded	Gölgeli
+	Casual	Gündelik
+	Minimalist	Minimalist
+	Bright Green	Parlak Yeşil
+	Dark Blue	Koyu Mavi
+	Dark Red	Koyu Kırmızı
+	Dark Yellow	Koyu Sarı
+	Gray-25%	Gri %25
+	Gray-50%	Gri %50
+	Green	Yeşil
+	Pink	Pembe
+	Teal	Deniz Mavisi
+	Turquoise	Turkuaz
+	Violet	Menekşe
+	White	Beyaz
+	Yellow	Sarı
+	Tab stop type	Sekme durağı türü
+	Local font access is not supported by your browser.	Tarayıcınız yerel yazı tiplerine erişimi desteklemiyor.
+	Local font access was denied.	Yerel yazı tiplerine erişim reddedildi.
+	Loaded {count} system fonts.	{count} sistem yazı tipi yüklendi.
+	No system fonts were loaded; some failed or were skipped.	Hiçbir sistem yazı tipi yüklenmedi; bazıları başarısız oldu veya atlandı.
+	No system fonts were found.	Sistem yazı tipi bulunamadı.
+	All system fonts are already available.	Tüm sistem yazı tipleri zaten kullanılabilir.

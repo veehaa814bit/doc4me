@@ -3,6 +3,7 @@ mod comment_anchors;
 mod content_controls;
 mod craft_zip;
 mod drop_cap;
+mod empty_paragraph_merge;
 mod find_validation;
 mod odt_charts;
 mod odt_kept;

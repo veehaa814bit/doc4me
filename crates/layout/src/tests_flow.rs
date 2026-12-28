@@ -982,6 +982,31 @@ mod balanced_tail {
         }
     }
 
+    // #6830: in mode 14 a three-line continuation divides two and one. A following line
+    // goes under the third line, leaving the third column empty even when it is available.
+    #[test]
+    fn mode_14_splits_a_three_line_tail_after_its_second_line() {
+        for cols in [3, 2] {
+            for q in [false, true] {
+                let (lines, next, pages) = columns(&Case { compat: 14, q, ..Case::new(cols, -3, 6) });
+                assert_eq!(pages, 2);
+                assert_eq!(lines[3..], [0, 0, 1], "{cols} columns, following line {q}");
+                assert_eq!(next, q.then_some(1));
+            }
+        }
+    }
+
+    // #6830: a two-line paragraph may split at the start of the first column, but stays
+    // together when another paragraph has already taken the first column.
+    #[test]
+    fn mode_14_keeps_a_two_line_paragraph_starting_in_the_second_column() {
+        for cols in [3, 2] {
+            let pair = |before| columns(&Case { compat: 14, ..Case::new(cols, before, 2) }).0;
+            assert_eq!(pair(0), [0, 1], "{cols} columns, starts the page");
+            assert_eq!(pair(1), [1, 1], "{cols} columns, follows one line");
+        }
+    }
+
     /// The columns of the lines of the `k`-line paragraph (counted from the left, 0 to `cols - 1`),
     /// of "Q1" if there is one, and the number of pages.
     fn columns(c: &Case) -> (Vec<usize>, Option<usize>, usize) {

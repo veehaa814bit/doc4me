@@ -26,15 +26,10 @@ fn section(ui: &mut Ui, id: &str, title: &str, add: impl FnOnce(&mut Ui)) {
 
 fn bullet_list_items(ui: &mut Ui, app: &mut WordApp) {
     ui.separator();
-    // The arrow bullet remains U+27A2 in the document, where a document font can draw it.
-    for (c, shown) in [("•", "•"), ("○", "○"), ("▪", "▪"), ("◆", "◆"), ("\u{27A2}", "▶"), ("✓", "✓"), ("–", "–")] {
-        if ui.button(egui::RichText::new(shown).size(16.0)).clicked() {
-            let _ = app.run("para.bullets", json!({"kind": c}));
-            ui.close();
-        }
-    }
+    crate::bullet_library::tiles(app, ui);
     mi(ui, app, "None", "para.bullets", json!({"off": true}));
     mi(ui, app, "Define New Bullet…", "ui.dialog", json!({"name": "defineBullet"}));
+    crate::ribbon::skip_blank_item(ui, app);
 }
 
 fn border_items(ui: &mut Ui, app: &mut WordApp) {
@@ -139,7 +134,7 @@ pub fn text(app: &mut WordApp, ui: &mut Ui) {
                 let fc = app.canvas.last_font_color.clone();
                 let sw = doc4me_doc::Rgb::parse(&fc).map(crate::theme::c32);
                 split(ui, app, "fontcolor", "Font Color", "format.color", json!({"color": fc}), false, sw, |ui, app| {
-                    mi(ui, app, "Automatic", "format.color", json!({"color": "auto"}));
+                    crate::ribbon::automatic_color_item(ui, app);
                     let theme = app.session.doc.settings.theme_colors.clone();
                     crate::colors::menu(ui, app, &theme, Target::cmd("format.color").remember(Remember::FontColor));
                 });
@@ -152,7 +147,7 @@ pub fn text(app: &mut WordApp, ui: &mut Ui) {
                             ui.close();
                         }
                     }
-                    mi(ui, app, "No Color", "format.highlight", json!({"color": "none"}));
+                    crate::ribbon::no_highlight_item(ui, app);
                 });
             });
         });

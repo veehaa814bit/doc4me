@@ -19,6 +19,7 @@ mod cjk_numbers;
 mod clipboard;
 pub mod cluster;
 pub mod collate;
+mod compare_flags;
 pub mod connector;
 pub mod control;
 pub mod edit;
@@ -61,6 +62,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
+pub use compare_flags::CompareHfFlags;
 pub use control::{ContentControl, ControlKind, ControlLock, ControlRange, ControlWrap};
 pub use fields::FieldRange;
 pub use numbering::{ListKind, Numbering};
@@ -1146,6 +1148,10 @@ pub struct Document {
     /// Kept out of the custom properties people see.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fit_state: Option<shrink::FitState>,
+    /// The header/footer selection flags as they were before Compare changed them (#5837). Not a
+    /// user-visible property.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compare_hf: Option<CompareHfFlags>,
     /// The markup of the file it was opened from, for writing back what wasn't edited as it was;
     /// not part of the document (see [`kept`]).
     #[serde(skip)]
@@ -1352,6 +1358,7 @@ impl Document {
             missing_pictures_truncated: false,
             missing_pictures_total: 0,
             fit_state: None,
+            compare_hf: None,
             kept: kept::Kept::default(),
         }
     }
@@ -1397,6 +1404,7 @@ impl Document {
             missing_pictures_truncated,
             missing_pictures_total,
             fit_state,
+            compare_hf,
             kept: _,
         } = self;
         same_blocks(body, &other.body)
@@ -1428,6 +1436,7 @@ impl Document {
             && *missing_pictures_truncated == other.missing_pictures_truncated
             && *missing_pictures_total == other.missing_pictures_total
             && *fit_state == other.fit_state
+            && *compare_hf == other.compare_hf
     }
 
     pub fn ensure_nonempty(&mut self) {
@@ -1565,13 +1574,18 @@ impl Document {
         out
     }
 
-    /// First and last positions of a story.
+    /// First and last positions of a story. A new session only needs the first
+    /// paragraph for its initial caret, even in a long document (#12082).
+    fn edge_path(&self, s: StoryRef, last: bool) -> Path {
+        self.story(s).and_then(|blocks| story_edge(blocks, last)).unwrap_or_else(|| Path::top(0))
+    }
+
     pub fn start_of(&self, s: StoryRef) -> Pos {
-        let path = self.para_paths(s).into_iter().next().unwrap_or_else(|| Path::top(0));
+        let path = self.edge_path(s, false);
         Pos { story: s, path, off: 0 }
     }
     pub fn end_of(&self, s: StoryRef) -> Pos {
-        let path = self.para_paths(s).pop().unwrap_or_else(|| Path::top(0));
+        let path = self.edge_path(s, true);
         let off = self.para(s, &path).map(|p| p.len()).unwrap_or(0);
         Pos { story: s, path, off }
     }
@@ -1642,12 +1656,112 @@ impl Document {
         out
     }
 
+    /// [`Self::shown_text`] without the text tracked as deleted.
+    pub fn shown_final_text(&self, s: StoryRef) -> String {
+        let mut out = String::new();
+        if let Some(bl) = self.story(s) {
+            story_text_of(bl, &mut out, 0, &Paragraph::shown_final_text);
+        }
+        if out.ends_with('\n') {
+            out.pop();
+        }
+        out
+    }
+
+    /// Visit each paragraph of `b`, giving the character formatting its table's style adds in its cell.
+    fn each_para_in_table_style(&self, b: &Block, chr: Option<&CharProps>, depth: usize, f: &mut dyn FnMut(&Paragraph, Option<&CharProps>)) {
+        match b {
+            Block::Para(p) => f(p, chr),
+            Block::Table(t) if depth < 16 => {
+                let style = t.props.style.as_deref().and_then(|id| self.styles.table_style(id));
+                let ncols = t.cols();
+                for (ri, row) in t.rows.iter().enumerate() {
+                    for (ci, cell) in row.cells.iter().enumerate() {
+                        // A cell merged into the one above shows nothing of its own.
+                        if cell.props.vmerge == props::VMerge::Continue {
+                            continue;
+                        }
+                        let chr = style
+                            .as_ref()
+                            .map(|st| styles::region_chr(st, styles::region_of(t, Some(st), ri, t.grid_col(ri, ci), cell.span(), ncols)));
+                        for b in &cell.blocks {
+                            self.each_para_in_table_style(b, chr.as_ref(), depth.saturating_add(1), f);
+                        }
+                    }
+                }
+            }
+            Block::Table(_) => {}
+        }
+    }
+
+    /// The headers and footers some page shows, in reading order, each with the text box stories it
+    /// shows (nested ones too, a linked chain as its first box, which holds the whole text). Boxes
+    /// that are hidden or tracked as deleted are left out, and every story comes once.
+    pub fn header_footer_stories_with_visible_text_boxes(&self) -> Vec<(StoryRef, Vec<StoryRef>)> {
+        use std::collections::{BTreeMap, BTreeSet};
+        let mut heads = BTreeMap::new();
+        for chain in self.text_box_chains() {
+            if let Some((&head, linked)) = chain.split_first() {
+                heads.extend(linked.iter().map(|&id| (id, head)));
+            }
+        }
+        let mut roots = Vec::new();
+        let (mut headers, mut footers) = (section::HeaderSet::default(), section::HeaderSet::default());
+        for (_, sec) in self.sections() {
+            // A version a section leaves out is the section before's.
+            for (set, own) in [(&mut headers, &sec.headers), (&mut footers, &sec.footers)] {
+                set.default = own.default.or(set.default);
+                set.first = own.first.or(set.first);
+                set.even = own.even.or(set.even);
+                let first = set.first.filter(|_| sec.title_page);
+                let even = set.even.filter(|_| self.settings.even_odd_headers);
+                // By the first page each shows on: page 1, then page 2 (even), then page 3.
+                let order = if sec.title_page { [first, even, set.default] } else { [set.default, even, None] };
+                for id in order.into_iter().flatten() {
+                    let head = self.parts.get(&id).is_some_and(|p| matches!(p.kind, PartKind::Header | PartKind::Footer));
+                    if head && !roots.contains(&id) {
+                        roots.push(id);
+                    }
+                }
+            }
+        }
+        let mut seen: BTreeSet<u32> = BTreeSet::new();
+        roots
+            .into_iter()
+            .map(|root| {
+                let mut stories = vec![StoryRef::Part(root)];
+                let mut i = 0usize;
+                while let Some(story) = stories.get(i).copied() {
+                    i = i.saturating_add(1);
+                    for b in self.story(story).into_iter().flatten() {
+                        self.each_para_in_table_style(b, None, 0, &mut |p, table_chr| {
+                            for (at, o) in p.objects_with_offsets() {
+                                let props = p.props_of_char(at);
+                                let hidden = || self.styles.resolve_char_in(p.props.style.as_deref(), table_chr, props).hidden;
+                                if props.del.is_some() || hidden() {
+                                    continue;
+                                }
+                                for id in o.visible_text_boxes() {
+                                    let id = heads.get(&id).copied().unwrap_or(id);
+                                    if self.parts.get(&id).is_some_and(|p| p.kind == PartKind::TextBox) && seen.insert(id) {
+                                        stories.push(StoryRef::Part(id));
+                                    }
+                                }
+                            }
+                        });
+                    }
+                }
+                (StoryRef::Part(root), stories.split_off(1))
+            })
+            .collect()
+    }
+
     /// The story's text as shown on screen, mapping proprietary symbol-font codes to Unicode
     /// for plain-text output while leaving the document's stored text unchanged.
     pub fn shown_text(&self, s: StoryRef) -> String {
         let mut out = String::new();
         if let Some(bl) = self.story(s) {
-            shown_text_of(bl, &mut out, 0);
+            story_text_of(bl, &mut out, 0, &Paragraph::shown_text);
         }
         if out.ends_with('\n') {
             out.pop();
@@ -1773,6 +1887,9 @@ impl Document {
         let Some(before) = p.section.take() else { return false };
         p.touch();
         self.section_mut(block).absorb(&before);
+        if before.compare_title_page.0.is_some() || self.has_live_compare_title_page() {
+            self.sync_compare_hf_title_page();
+        }
         true
     }
 
@@ -2430,7 +2547,8 @@ pub fn count_words(s: &str) -> usize {
     // The half-width voiced sound marks belong to the kana before them, not a word of their own.
     let word_char = |c: char| c.is_alphanumeric() && !matches!(c, '\u{FF9E}' | '\u{FF9F}');
     let tokens: usize = s
-        .split(|c: char| c.is_whitespace() || matches!(c, '\u{2014}' | '\u{2013}') || c == para::OBJ || is_cjk_word(c))
+        // A column break (U+000E) separates like the other breaks, but isn't whitespace to Unicode.
+        .split(|c: char| c.is_whitespace() || matches!(c, '\u{2014}' | '\u{2013}' | para::COLUMN_BREAK) || c == para::OBJ || is_cjk_word(c))
         .filter(|w| w.chars().any(word_char))
         .map(dictionary_words)
         .sum();
@@ -2515,6 +2633,34 @@ fn dictionary_words(token: &str) -> usize {
     n
 }
 
+/// The first or last paragraph of a story, without collecting the paths of all of them.
+fn story_edge(blocks: &Blocks, last: bool) -> Option<Path> {
+    /// `f` over `slice` from its first item, or from its last when `last`.
+    fn find<T>(slice: &[T], last: bool, mut f: impl FnMut(usize, &T) -> Option<Path>) -> Option<Path> {
+        if last { slice.iter().enumerate().rev().find_map(|(i, x)| f(i, x)) } else { slice.iter().enumerate().find_map(|(i, x)| f(i, x)) }
+    }
+    fn edge(b: &Block, prefix: &mut Vec<u32>, depth: usize, last: bool) -> Option<Path> {
+        if depth > PARA_WALK_DEPTH {
+            return None;
+        }
+        match b {
+            Block::Para(_) => Some(Path(prefix.clone())),
+            Block::Table(t) => find(&t.rows, last, |r, row| {
+                find(&row.cells, last, |c, cell| {
+                    find(&cell.blocks, last, |i, b| {
+                        let len = prefix.len();
+                        prefix.extend([r as u32, c as u32, i as u32]);
+                        let found = edge(b, prefix, depth + 1, last);
+                        prefix.truncate(len);
+                        found
+                    })
+                })
+            }),
+        }
+    }
+    find(blocks, last, |i, b| edge(b, &mut vec![i as u32], 0, last))
+}
+
 fn walk(bl: &Blocks, prefix: &mut Vec<u32>, out: &mut Vec<Path>, depth: usize) {
     if depth > PARA_WALK_DEPTH {
         return;
@@ -2565,14 +2711,14 @@ fn text_of(bl: &Blocks, out: &mut String, depth: usize, final_only: bool) {
     }
 }
 
-fn shown_text_of(bl: &Blocks, out: &mut String, depth: usize) {
+fn story_text_of(bl: &Blocks, out: &mut String, depth: usize, read: &dyn Fn(&Paragraph) -> String) {
     if depth > 16 {
         return;
     }
     for block in bl {
         match &**block {
             Block::Para(para) => {
-                out.push_str(&para.shown_text());
+                out.push_str(&read(para));
                 out.push('\n');
             }
             Block::Table(table) => {
@@ -2582,7 +2728,7 @@ fn shown_text_of(bl: &Blocks, out: &mut String, depth: usize) {
                         .iter()
                         .map(|cell| {
                             let mut text = String::new();
-                            shown_text_of(&cell.blocks, &mut text, depth + 1);
+                            story_text_of(&cell.blocks, &mut text, depth + 1, read);
                             text.trim_end_matches('\n').replace('\n', " ")
                         })
                         .collect();

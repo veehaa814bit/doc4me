@@ -653,7 +653,7 @@ fn object_specs() -> Vec<CommandSpec> {
         .when(has_shape_or_canvas),
         CommandSpec::new("shape.effects", "Shape Effects", "Shape Format › Shape Styles", shape_effects)
             .params(
-                r#"{"shadow"?: preset|{"preset"?, "color"?: "RRGGBB", "transparency"?: %, "blur"?: pt, "distance"?: pt, "angle"?: deg}|null, "glow"?: pt|{"color"?: "RRGGBB", "size"?: pt, "transparency"?: %}|null, "softEdge"?: pt|null}  (shadow presets: offsetBottomRight, offsetBottom, offsetBottomLeft, offsetRight, offsetCenter, offsetLeft, offsetTopRight, offsetTop, offsetTopLeft; an omitted key is left as it is; applies to every shape in the selection)"#,
+                r#"{"merge"?: bool, "shadow"?: preset|{"preset"?, "color"?: "RRGGBB", "transparency"?: %, "blur"?: pt, "distance"?: pt, "angle"?: deg}|null, "glow"?: pt|{"color"?: "RRGGBB", "size"?: pt, "transparency"?: %}|null, "softEdge"?: pt|null}  (merge true keeps each shape’s existing settings for keys omitted from shadow and glow objects unless a preset is chosen. shadow presets: offsetBottomRight, offsetBottom, offsetBottomLeft, offsetRight, offsetCenter, offsetLeft, offsetTopRight, offsetTop, offsetTopLeft; an omitted key is left as it is; applies to every shape in the selection)"#,
             )
             .when(has_shape),
         CommandSpec::new("shape.change", "Change Shape", "Shape Format › Insert Shapes", |s, v| {
@@ -866,6 +866,13 @@ const MAX_EFFECT_SHAPES: usize = 10_000;
 /// `shape.effects`: set or clear the shadow, glow and soft edges of the selected shapes.
 fn shape_effects(s: &mut Session, v: &Value) -> CmdResult {
     use doc4me_doc::effects::{Glow, Shadow, ShapeEffects};
+    // The pane edits one field at a time. With merge, use each shape's own
+    // effect as the base for an object of settings, unless a preset is named.
+    let merge = match v.get("merge") {
+        None => false,
+        Some(Value::Bool(b)) => *b,
+        _ => return Err(CmdError::Params("`merge` must be true or false".into())),
+    };
     let color = |o: &Value| p::str(o, "color").and_then(Rgb::parse);
     // Each change is `None` (leave as it is) or `Some(new value)`.
     let shadow: Option<Option<Shadow>> = match v.get("shadow") {
@@ -875,16 +882,11 @@ fn shape_effects(s: &mut Session, v: &Value) -> CmdResult {
         Some(Value::String(id)) if id == "none" => Some(None),
         Some(Value::String(id)) => Some(Some(Shadow::preset(id).ok_or_else(|| CmdError::Params(format!("unknown shadow preset `{id}`")))?)),
         Some(o @ Value::Object(_)) => {
-            let mut sh = match p::str(o, "preset") {
+            let sh = match p::str(o, "preset") {
                 Some(id) => Shadow::preset(id).ok_or_else(|| CmdError::Params(format!("unknown shadow preset `{id}`")))?,
                 None => Shadow::default(),
             };
-            sh.color = color(o).unwrap_or(sh.color);
-            sh.transparency = p::f32(o, "transparency").unwrap_or(sh.transparency);
-            sh.blur = p::f32(o, "blur").unwrap_or(sh.blur);
-            sh.distance = p::f32(o, "distance").unwrap_or(sh.distance);
-            sh.angle = p::f32(o, "angle").unwrap_or(sh.angle);
-            Some(Some(sh.sanitized()))
+            Some(Some(sh))
         }
         Some(_) => return Err(CmdError::Params("`shadow`: a preset name, an object or null".into())),
     };
@@ -893,17 +895,7 @@ fn shape_effects(s: &mut Session, v: &Value) -> CmdResult {
         Some(Value::Null) => Some(None),
         Some(Value::String(id)) if id == "none" => Some(None),
         Some(n @ Value::Number(_)) => Some(Some(Glow { size: n.as_f64().unwrap_or(0.0) as f32, ..Glow::default() }.sanitized())),
-        Some(o @ Value::Object(_)) => {
-            let d = Glow::default();
-            Some(Some(
-                Glow {
-                    color: color(o).unwrap_or(d.color),
-                    size: p::f32(o, "size").unwrap_or(d.size),
-                    transparency: p::f32(o, "transparency").unwrap_or(d.transparency),
-                }
-                .sanitized(),
-            ))
-        }
+        Some(Value::Object(_)) => Some(Some(Glow::default())),
         Some(_) => return Err(CmdError::Params("`glow`: a size in points, an object or null".into())),
     };
     let soft: Option<Option<f32>> = match v.get("softEdge") {
@@ -928,11 +920,29 @@ fn shape_effects(s: &mut Session, v: &Value) -> CmdResult {
         let o = edit_obj(s, pos, |o| {
             if let InlineObject::Shape { effects, float, w, h, .. } = o {
                 let mut e = *effects;
-                if let Some(x) = shadow {
-                    e.shadow = x;
+                if let Some(mut next) = shadow {
+                    if let (Some(sh), Some(o @ Value::Object(_))) = (&mut next, v.get("shadow")) {
+                        if merge && o.get("preset").is_none() {
+                            *sh = e.shadow.unwrap_or_default();
+                        }
+                        sh.color = color(o).unwrap_or(sh.color);
+                        sh.transparency = p::f32(o, "transparency").unwrap_or(sh.transparency);
+                        sh.blur = p::f32(o, "blur").unwrap_or(sh.blur);
+                        sh.distance = p::f32(o, "distance").unwrap_or(sh.distance);
+                        sh.angle = p::f32(o, "angle").unwrap_or(sh.angle);
+                    }
+                    e.shadow = next;
                 }
-                if let Some(x) = glow {
-                    e.glow = x;
+                if let Some(mut next) = glow {
+                    if let (Some(g), Some(o @ Value::Object(_))) = (&mut next, v.get("glow")) {
+                        if merge {
+                            *g = e.glow.unwrap_or_default();
+                        }
+                        g.color = color(o).unwrap_or(g.color);
+                        g.size = p::f32(o, "size").unwrap_or(g.size);
+                        g.transparency = p::f32(o, "transparency").unwrap_or(g.transparency);
+                    }
+                    e.glow = next;
                 }
                 if let Some(x) = soft {
                     e.soft_edge = x;
@@ -1629,11 +1639,11 @@ fn alt_text(s: &mut Session, v: &Value) -> CmdResult {
     }
     with_obj(s, |o| {
         if let Some(t) = text {
-            o.set_alt_text(t);
+            o.set_alt_text(&p::line_feeds(t));
         }
         if let Some(f) = o.float_mut() {
             if let Some(t) = title {
-                f.alt.title = doc4me_doc::para::cap_alt(t);
+                f.alt.title = doc4me_doc::para::cap_alt(&p::line_feeds(t));
             }
             if let Some(d) = decorative {
                 f.alt.decorative = d;

@@ -163,3 +163,74 @@ fn a_click_below_a_floating_table_goes_to_the_text_not_its_cells() {
     s.run("caret.docEnd", &json!({})).unwrap();
     assert_eq!(s.sel.focus.path, after, "Ctrl+End");
 }
+
+/// Selected from a paragraph before a nested table to one after it, in the same cell: the nested
+/// table is shaded whole, its empty cell too, and the cell around them is not.
+#[test]
+fn a_selection_between_paragraphs_in_a_cell_shades_the_nested_table() {
+    use doc4me_doc::{Block, Paragraph, para_block};
+    use doc4me_layout::Placed;
+    let mut s = table_session(1, 1);
+    let start = cell_pos(&s, 0, 0);
+    let mut nested = Table::new(1, 2, 200.0);
+    let para = |text: &str| para_block(Paragraph::with_text(text, Default::default()));
+    nested.rows[0].cells[0].blocks = vec![para("inside")];
+    let table = table_path(&s);
+    s.doc.table_mut(StoryRef::Body, &table).unwrap().rows[0].cells[0].blocks =
+        vec![para("before"), std::sync::Arc::new(Block::Table(nested)), para("after")];
+    let mut path = start.path.0.clone();
+    *path.last_mut().unwrap() = 2;
+    let end = Pos { path: Path(path.clone()), off: 3, ..start.clone() };
+    *path.last_mut().unwrap() = 1;
+    let layout = s.layout();
+    let shaded = selection_rects(&layout, &s.doc, &start, &end, 0);
+    let cells = |at: &Path| {
+        let rects = layout.pages[0].items.iter().filter_map(|item| match item {
+            Placed::Cell { table, rect, .. } if table == at => Some(*rect),
+            _ => None,
+        });
+        rects.collect::<Vec<_>>()
+    };
+    let (inside, outside) = (cells(&Path(path)), cells(&table));
+    assert_eq!((inside.len(), outside.len()), (2, 1));
+    assert!(inside.iter().all(|rect| shaded.contains(&(0, *rect))), "both inner cells, including the empty one");
+    assert!(!shaded.contains(&(0, outside[0])), "the outer cell is only partly selected");
+    // Text inside one cell stays text.
+    let local = Pos { off: 4, ..start.clone() };
+    assert_eq!(selection_rects(&layout, &s.doc, &start, &local, 0), layout.selection_rects(&s.doc, &start, &local, 0));
+}
+
+/// A drag from the text before a table into it takes whole rows, and they shade every cell
+/// of them (an empty one too), not just their letters; the rows it doesn't take and a table
+/// both ends are in shade their text.
+#[test]
+fn a_selection_into_a_table_shades_its_rows_whole_cells() {
+    let mut s = Session::new(Document::new());
+    s.run("text.insert", &json!({"text": "Intro"})).unwrap();
+    s.run("text.newParagraph", &json!({})).unwrap();
+    s.run("insert.table", &json!({"rows": 3, "cols": 2})).unwrap();
+    fill(&mut s);
+    let emptied = cell_pos(&s, 0, 1);
+    s.sel = Selection { anchor: emptied.clone(), focus: Pos { off: 4, ..emptied } };
+    s.run("text.delete", &json!({})).unwrap();
+    assert!(para(&s, 0, 1).is_empty());
+    s.sel = Selection::caret(Pos::body(0, 2));
+    let into = cell_pos(&s, 1, 0);
+    crate::cmd::table::extend_selection(&mut s, into);
+    let (a, b) = s.sel.ordered();
+    let l = s.layout();
+    let shaded = selection_rects(&l, &s.doc, &a, &b, 0);
+    for r in 0..3 {
+        for c in 0..2 {
+            let cell = cell_rect(&mut s, r, c);
+            assert_eq!(shaded.iter().filter(|(_, x)| *x == cell).count(), usize::from(r < 2), "cell {r},{c}");
+        }
+    }
+    let first = cell_rect(&mut s, 0, 0);
+    let on = |x: &Rect| first.contains(Point::new(x.x + x.w / 2.0, x.y + x.h / 2.0));
+    assert_eq!(shaded.iter().filter(|(_, x)| on(x)).count(), 1, "the cell, its letters not again");
+    assert!(shaded.iter().any(|(_, x)| x.bottom() <= first.y), "and the text before the table");
+    // Both ends in the table (here a whole row of it): its text.
+    let (start, end) = crate::cmd::table::row_ends(&s.doc, StoryRef::Body, &table_path(&s), 2).unwrap();
+    assert_eq!(selection_rects(&l, &s.doc, &start, &end, 0), l.selection_rects(&s.doc, &start, &end, 0));
+}

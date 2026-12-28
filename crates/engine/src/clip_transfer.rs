@@ -78,8 +78,9 @@ fn new_token() -> String {
     // The browser has neither a process id nor `SystemTime` (both panic there).
     #[cfg(not(target_arch = "wasm32"))]
     let (pid, t) = (std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(0));
+    // Its clock and a random number tell one tab's copies from another's.
     #[cfg(target_arch = "wasm32")]
-    let (pid, t) = (0u32, 0u64);
+    let (pid, t) = ((js_sys::Math::random() * f64::from(u32::MAX)) as u32, js_sys::Date::now() as u64);
     format!("{pid:x}-{t:x}-{n:x}")
 }
 

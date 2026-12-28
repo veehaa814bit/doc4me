@@ -2,7 +2,6 @@
 //! with the most-used formatting controls. It mirrors Word's trigger (selection, not caret),
 //! position (above, clamped to the viewport, flipping below when tight) and dismissal rules.
 
-use crate::widgets::SteadyPick as _;
 use egui::{Align, CornerRadius, Layout, Order, Rect, Sense, Vec2, pos2};
 use serde_json::{Value, json};
 
@@ -86,13 +85,34 @@ pub fn visible(app: &WordApp) -> bool {
     if app.ui.keytips != crate::keytips::Phase::Off {
         return false;
     }
+    // Never over a match that Find went to, or what the accessibility checker points at.
+    if app.canvas.mini_dismissed.as_ref() == Some(&app.session.sel) {
+        return false;
+    }
     // Never for a collapsed caret.
     !app.session.sel.is_collapsed()
+}
+
+/// Keeps the bar away from the current selection: Find and the accessibility checker select text to show it, not to
+/// format it. The next selection gets the bar as usual.
+pub(crate) fn put_away(app: &mut WordApp) {
+    app.canvas.mini_dismissed = Some(app.session.sel.clone());
+}
+
+/// [`put_away`] for a search, which leaves the selection at `before` when it finds nothing to go to.
+pub(crate) fn put_away_if_moved(app: &mut WordApp, before: &doc4me_engine::Selection) {
+    if app.session.sel != *before {
+        put_away(app);
+    }
 }
 
 /// Show the bar: `selection` is the screen rect of the selection's first line, `viewport` the
 /// canvas area it must stay inside.
 pub fn show(app: &mut WordApp, ctx: &egui::Context, selection: Rect, viewport: Rect) {
+    // A new selection brings the bar back, even one over the same text.
+    if app.canvas.mini_dismissed.as_ref().is_some_and(|d| *d != app.session.sel) {
+        app.canvas.mini_dismissed = None;
+    }
     if !visible(app) {
         return;
     }
@@ -245,7 +265,8 @@ fn highlight_menu(ui: &mut egui::Ui, app: &mut WordApp) {
             let (r, resp) = ui.allocate_exact_size(Vec2::new(18.0, 18.0), Sense::click());
             ui.painter().rect_filled(r, 2.0, egui::Color32::from_rgb(c.0, c.1, c.2));
             widgets::note_hover(ui, &resp, h.ooxml());
-            if resp.on_hover_text(h.name()).clicked() {
+            widgets::name_button(&resp, tl!(h.name()));
+            if resp.on_hover_text(tl!(h.name())).clicked() {
                 app.canvas.last_highlight = h.ooxml().to_string();
                 let _ = app.run("format.highlight", json!({"color": h.ooxml()}));
                 ui.close();
@@ -255,24 +276,13 @@ fn highlight_menu(ui: &mut egui::Ui, app: &mut WordApp) {
             }
         }
     });
-    let none = ui.pick_label(false, "No Color");
-    widgets::note_hover(ui, &none, "none");
-    if none.clicked() {
-        let _ = app.run("format.highlight", json!({"color": "none"}));
-        ui.close();
-    }
+    crate::ribbon::no_highlight_item(ui, app);
 }
 
 /// Font colour: Automatic, the colour grid, Recent Colors and More Colors… (#606).
 fn font_color_menu(ui: &mut egui::Ui, app: &mut WordApp) {
     egui::ScrollArea::vertical().max_height(280.0).show(ui, |ui| {
-        let auto = ui.pick_label(false, "Automatic");
-        widgets::note_hover(ui, &auto, "auto");
-        if auto.clicked() {
-            let _ = app.run("format.color", json!({"color": "auto"}));
-            ui.close();
-            return;
-        }
+        crate::ribbon::automatic_color_item(ui, app);
         let theme = app.session.doc.settings.theme_colors.clone();
         let target = crate::colors::Target::cmd("format.color").remember(crate::colors::Remember::FontColor);
         crate::colors::menu(ui, app, &theme, target);

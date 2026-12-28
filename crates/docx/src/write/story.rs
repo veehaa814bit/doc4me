@@ -622,9 +622,12 @@ impl Writer<'_> {
                         .find(|style| {
                             style.kind == doc4me_doc::styles::StyleKind::Character && style.name.eq_ignore_ascii_case("annotation reference")
                         })
-                        .map(|style| style.id.as_str())
-                        .unwrap_or("CommentReference");
-                    w.val("w:rStyle", style);
+                        .map(|style| style.id.as_str());
+                    match style {
+                        Some(style) => w.val("w:rStyle", style),
+                        // No such style in the file: its size (8 pt) is written on the mark itself.
+                        None => w.val("w:sz", "16"),
+                    }
                     w.close("w:rPr");
                     w.empty("w:commentReference", &[("w:id", &s)]);
                     w.close("w:r");

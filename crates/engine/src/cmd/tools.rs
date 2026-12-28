@@ -486,7 +486,7 @@ pub fn specs() -> Vec<CommandSpec> {
             let mode = p::str(v, "mode").unwrap_or("readOnly");
             s.run("review.restrict", &json!({"mode": mode}))
         })
-        .params(r#"{"mode": "none|readOnly|comments|trackedChanges"} (starts enforcement; "none" stops it when there is no password; see review.restrict)"#),
+        .params(r#"{"mode": "none|readOnly|comments|trackedChanges"} (starts enforcement; "none" doesn't stop a protected document: use review.restrict {"stop": true})"#),
         CommandSpec::new("file.versions", "Version History", "File › Info", |s, v| {
             // Everything is checked first: a refused restore saves nothing either.
             let restored = match v.get("restore").filter(|r| !r.is_null()) {
@@ -532,6 +532,7 @@ pub fn specs() -> Vec<CommandSpec> {
             // protected template's password doesn't come along.
             doc.settings.attached_template = Some(path.to_string());
             doc.core.created.clear();
+            super::references::refresh_template_fields(&mut doc);
             super::file::add_new(s, doc, v)?;
             s.dirty = true;
             sel_result(s)
@@ -745,6 +746,7 @@ pub fn specs() -> Vec<CommandSpec> {
             let fmt = super::format::auto_num_format(s, doc4me_doc::section::NumFormat::from_ooxml(p::str(v, "format").unwrap_or("decimal")));
             let text = p::str(v, "text").unwrap_or("%1.").to_string();
             let start = p::u64(v, "start").unwrap_or(1).min(100_000) as u32;
+            let (list_paths, blank_paths) = super::para::list_target_paths(s);
             let id = super::format::new_list(s, doc4me_doc::ListKind::Numbered);
             if let Some(a) = s.doc.numbering.abstract_of(id).map(|a| a.id)
                 && let Some(abs) = std::sync::Arc::make_mut(&mut s.doc.numbering).abstracts.iter_mut().find(|x| x.id == a)
@@ -754,7 +756,7 @@ pub fn specs() -> Vec<CommandSpec> {
                 l.text = text;
                 l.start = start;
             }
-            super::para::fmt(s, &|pp| {
+            super::para::apply_to_list_targets(s, &list_paths, &blank_paths, &|pp| {
                 pp.numbering = Some(NumRef { num: id, level: 0 });
                 pp.style = Some("ListParagraph".into());
             })
@@ -1011,11 +1013,31 @@ fn macros(s: &mut Session, v: &Value) -> CmdResult {
     }
     if let Some(n) = p::str(v, "run") {
         let steps = s.macros.get(n).cloned().ok_or_else(|| CmdError::Params(format!("no macro `{n}`")))?;
-        for (id, params) in steps.iter().take(10_000) {
+        let mut completed = 0;
+        let open_at_start = s.documents();
+        let start = open_at_start.iter().find(|d| d.active).map(|d| d.id);
+        let open_before: Vec<u64> = open_at_start.iter().map(|d| d.id).collect();
+        for (index, (id, params)) in steps.iter().take(10_000).enumerate() {
             if id == "tools.macros" {
                 continue;
             }
-            s.run(id, params)?;
+            s.run(id, params).map_err(|error| {
+                // A failed step has already dropped its own queue: what is left is the earlier
+                // steps' Normal template changes, which a failed macro never writes.
+                let unsaved =
+                    if s.pending_template.is_empty() { "" } else { " (the default formatting changes of the completed steps were not saved)" };
+                // The failed macro closes the documents its earlier steps opened, with their
+                // unsaved edits and undo history; the document it started in keeps its edits.
+                // That cleanup runs only while the starting document is still open (a step that
+                // closed or replaced it leaves the new documents open), so say it only then.
+                let closed = if start.is_some_and(|id| s.is_open(id)) && s.documents().iter().any(|d| !open_before.contains(&d.id)) {
+                    " (the documents the completed steps opened are closed again, with their unsaved edits)"
+                } else {
+                    ""
+                };
+                CmdError::Failed(format!("Macro `{n}` stopped at step {} ({completed} completed): {error}{unsaved}{closed}", index + 1))
+            })?;
+            completed += 1;
         }
         return Ok(json!({"ran": n, "steps": steps.len()}));
     }

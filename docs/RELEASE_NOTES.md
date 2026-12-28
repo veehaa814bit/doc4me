@@ -2,6 +2,32 @@
 
 ## [Unreleased]
 
+- The Paste icon on Home pastes at once; the label and arrow below it open the menu.
+- Date and Time, Cross-reference, Chart Title and Cell Margins have dialogs, and a date format of your own can be the default.
+- The Bullets menu has a library that remembers the bullets you define, and lists can be numbered 1.01 or 1(a)(1).
+- Check boxes in the text are reached with the arrow keys and ticked with Space, and are deleted or cut whole.
+- Paste on the ribbon goes into the comment or search box you are typing in instead of the document.
+- Reply, Resolve and Delete in the selected comment balloon work with the mouse.
+- Right-clicking a word inside a selection offers spelling suggestions and synonyms for that word.
+- Selecting across a table shades whole cells, empty ones too.
+- Arrow keys move between table cells the way the table looks, also in right-to-left tables and merged cells.
+- Tables of contents leave out headings that are marked as deleted and get page numbers right after page breaks.
+- Clear All Formatting keeps the paragraph's formatting when only part of its text is selected.
+- Table columns, comment shading, paragraph shading and underlined pictures are laid out closer to Word.
+- Captions and new tables of contents can't be inserted while Track Changes is on, because they could not be rejected; updating a table of contents still works.
+- Options has a default zoom for documents.
+- The web version loads the fonts installed on your computer (Chromium browsers, with your permission) and copies and pastes formatted text.
+- If the window can't start, Doc4Me says why instead of closing silently.
+- Buttons, menus and boxes have names in your language for screen readers.
+- `doc4me-cli validate` also checks the dates and encoding of the document properties.
+- `doc4me-cli validate FILE` checks the structure of a Word file and lists what is wrong with it.
+- `doc4me-cli` opens password-protected files, runs jobs from a JSON script, saves to several files at once and can refuse an export that would leave out characters or pictures. A mistyped command now exits with status 2, and "wrote …" goes to standard output.
+- Bookmark, Macros, table Formula and table Sort have dialogs.
+- Shape Fill has a Gradient menu, and the Format Shape pane edits the gradient's stops, direction and angle.
+- Underline colours, Accept or Reject All with Stop Tracking, and Delete All Comments are on the ribbon menus.
+- Search Commands suggests commands, works with the arrow keys and can search the document instead.
+- CMYK JPEG pictures keep their colours in PDFs whichever viewer opens them.
+- A comment edit or reply that can't be saved keeps your text and says why.
 - F7 opens a Spelling & Grammar pane with suggestions, Ignore, Add to Dictionary and Add to AutoCorrect.
 - Font lists start with your recently used fonts.
 - Backspace and autocorrect of Android keyboards work in the web version.

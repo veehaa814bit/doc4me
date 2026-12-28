@@ -119,6 +119,7 @@ pub(crate) fn selector(app: &mut WordApp, ui: &Ui, corner: Rect) {
     }
     let t = Tokens::get(ui.ctx());
     let r = ui.interact(corner, ui.id().with("ruler_tab_kind"), Sense::click());
+    crate::widgets::name_button(&r, tl!("Tab stop type"));
     if r.clicked() {
         app.canvas.tab_kind = next_kind(app.canvas.tab_kind, false);
     } else if r.secondary_clicked() {
@@ -172,6 +173,7 @@ pub(crate) fn stops(app: &mut WordApp, ui: &Ui, hp: &Painter, g: &Ruler<'_>, tab
     // and dragging places it where the button is released. The edges stay with the margin handles
     // and indent markers, and only the primary button places stops.
     let add = ui.interact(g.text.shrink2(vec2(4.0, 0.0)), ui.id().with("ruler_tab_add"), Sense::click_and_drag());
+    crate::widgets::name_field(&add, tl!("Ruler"));
     let kind = app.canvas.tab_kind;
     let placing = |x: f32| TabDrag { from: None, para: para.clone(), align: kind, leader: TabLeader::None, at: snap(x), off: false };
     if add.clicked()

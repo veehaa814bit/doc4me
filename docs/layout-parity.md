@@ -1,5 +1,7 @@
 # Layout and pagination parity with Microsoft Word
 
+**Table columns, comment shading and picture lines · 2026-12-28.** Columns of a table whose saved grid doesn't fit its cells share the width as Word does, nested and overlapping comments shade their own ranges, consecutive shaded paragraphs join, underlined pictures keep room for the line, a line of pictures takes no extra multiple spacing before Word 2013, and a check box's line is as tall as its font makes it. A row whose short cell stands beside tall lines still moves to the next page whole.
+
 **Asian–Latin spacing and long equations · 2026-12-28.** Text gets the automatic space between Asian letters and Latin letters or digits where the paragraph asks for it (`w:autoSpaceDE`, `w:autoSpaceDN`), and lines break with it. Long equations wrap inside brackets, equation rows without an alignment mark are centred, and symbols the math font lacks come from another font. Follows WordCraft; not compared with Word itself in this round.
 
 **Chart text in fallback fonts · 2026-12-28.** Text in a chart or diagram whose font lacks its letters (Thai or Chinese in Arial) is drawn in fallback faces, as body text is, on screen and in PDF.

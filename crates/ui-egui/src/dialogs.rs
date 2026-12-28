@@ -31,6 +31,9 @@ pub struct FindExtra {
     pub more: bool,
     /// Special ▾ inserts into Replace with (it last had the focus), not Find what.
     pub to_replace: bool,
+    /// Find what takes the keyboard with its text selected: the dialog has just opened.
+    #[serde(skip)]
+    pub focus: bool,
 }
 
 /// The Special ▾ menu: (name, code) for Find what, without and with wildcards.
@@ -228,6 +231,13 @@ pub enum Dialog {
         #[serde(skip)]
         opts_was: [bool; 4],
     },
+    /// Sort Paragraphs: the order, and the text of the paragraphs it opened over (OK sorts no others).
+    ParagraphSort {
+        descending: bool,
+        #[serde(skip)]
+        over: Option<Vec<String>>,
+        message: String,
+    },
     /// Tabs (#320).
     Tabs {
         form: Box<crate::dialogs_para::TabsForm>,
@@ -284,9 +294,6 @@ pub enum Dialog {
         targets: Option<Value>,
         /// Selected internal destination and its displayed text.
         pick: Option<(Value, String)>,
-    },
-    Bookmark {
-        name: String,
     },
     WordCount {
         stats: Value,
@@ -546,6 +553,8 @@ pub enum Dialog {
     /// Drawing Grid, Compatibility Options, Font Substitution, Insert Rows / Cells, Number and
     /// Placeholder Name ([`crate::dialogs_misc`]).
     Misc(Box<crate::dialogs_misc::MiscDialog>),
+    /// Bookmark, Macros, and the table Formula and Sort dialogs ([`crate::dialogs_tools`]).
+    Tools(Box<crate::dialogs_tools::ToolDialog>),
     Data(Box<crate::dialogs_data::DataDialog>),
     /// Word's List Commands: every command, or those with a shortcut.
     ListCommands {
@@ -985,6 +994,7 @@ impl Dialog {
             Dialog::RenameDocument { .. } => "renameDocument",
             Dialog::Font { .. } => "font",
             Dialog::Paragraph { .. } => "paragraph",
+            Dialog::ParagraphSort { .. } => "paragraphSort",
             Dialog::Tabs { .. } => "tabs",
             Dialog::Borders { .. } => "borders",
             Dialog::Find { replace_mode: false, .. } => "find",
@@ -993,7 +1003,6 @@ impl Dialog {
             Dialog::InsertTable { .. } => "insertTable",
             Dialog::PageSetup { .. } => "pageSetup",
             Dialog::Link { .. } => "link",
-            Dialog::Bookmark { .. } => "bookmark",
             Dialog::WordCount { .. } => "wordCount",
             Dialog::Zoom { .. } => "zoom",
             Dialog::Watermark { .. } => "watermark",
@@ -1040,6 +1049,7 @@ impl Dialog {
             Dialog::CustomizeKeyboard { .. } => "customizeKeyboard",
             Dialog::ListCommands { .. } => "listCommands",
             Dialog::Misc(d) => d.name(),
+            Dialog::Tools(d) => d.name(),
             Dialog::Data(d) => d.name(),
             Dialog::CustomizeRibbon { .. } => "customizeRibbon",
             Dialog::Control { .. } => "controlProperties",
@@ -1090,6 +1100,9 @@ impl Dialog {
         }
         if let Some(d) = crate::dialogs_misc::open(name, app) {
             return Some(Dialog::Misc(Box::new(d)));
+        }
+        if let Some(d) = crate::dialogs_tools::open(name, app) {
+            return Some(Dialog::Tools(Box::new(d)));
         }
         if let Some(d) = crate::dialogs_data::open(name, app) {
             return Some(Dialog::Data(Box::new(d)));
@@ -1242,6 +1255,7 @@ impl Dialog {
                     opts_was: [rp.mirror_indents, rp.contextual_spacing, rp.suppress_line_numbers, rp.suppress_hyphens],
                 }
             }
+            "paragraphSort" => Dialog::ParagraphSort { descending: false, over: crate::dialogs_para::sort_basis(app), message: String::new() },
             "tabs" => Dialog::Tabs { form: Box::new(crate::dialogs_para::TabsForm::read(app)?) },
             "borders" | "pageBorders" | "shading" => {
                 let tab = match name {
@@ -1273,6 +1287,7 @@ impl Dialog {
                         || app.session.find.ignore_punct
                         || app.session.find.ignore_space,
                     to_replace: false,
+                    focus: true,
                 },
                 replace_mode: name == "replace",
                 message: String::new(),
@@ -1315,7 +1330,6 @@ impl Dialog {
                 targets: None,
                 pick: None,
             },
-            "bookmark" => Dialog::Bookmark { name: String::new() },
             "wordCount" => Dialog::WordCount { stats: app.session.run("review.wordCount", &json!({})).unwrap_or_default() },
             "zoom" => Dialog::Zoom { percent: (app.session.view.zoom * 100.0).round() },
             "watermark" => Dialog::Watermark { text: "CONFIDENTIAL".into(), diagonal: true },
@@ -1494,10 +1508,14 @@ pub fn table_grid_picker(ui: &mut Ui, app: &mut WordApp) {
     });
     let mut new_hover = (0, 0);
     let mut clicked = None;
-    egui::Grid::new("tgp").spacing(vec2(2.0, 2.0)).show(ui, |ui| {
+    egui::Grid::new("tgp").spacing(vec2(2.0, 2.0)).min_col_width(16.0).min_row_height(16.0).show(ui, |ui| {
         for r in 1..=8 {
             for c in 1..=10 {
                 let (rect, resp) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::click());
+                resp.widget_info(|| {
+                    let name = crate::i18n::fmt(tl!("{cols}×{rows} Table"), &[("cols", &c.to_string()), ("rows", &r.to_string())]);
+                    egui::WidgetInfo::labeled(egui::WidgetType::Button, true, name)
+                });
                 let on = r <= hover.0 && c <= hover.1;
                 ui.painter().rect(
                     rect,
@@ -1506,7 +1524,8 @@ pub fn table_grid_picker(ui: &mut Ui, app: &mut WordApp) {
                     egui::Stroke::new(1.0, if on { t.accent } else { t.border_strong }),
                     egui::StrokeKind::Inside,
                 );
-                if resp.hovered() {
+                // Halfway into the gaps too: between two squares the size stays shown.
+                if ui.rect_contains_pointer(rect.expand(1.0)) {
                     new_hover = (r, c);
                 }
                 if resp.clicked() {
@@ -1563,6 +1582,7 @@ fn window_title(d: &Dialog) -> &'static str {
         Dialog::RenameDocument { .. } => "Rename Document",
         Dialog::Font { .. } => "Font",
         Dialog::Paragraph { .. } => "Paragraph",
+        Dialog::ParagraphSort { .. } => "Sort Paragraphs",
         Dialog::Tabs { .. } => "Tabs",
         Dialog::Borders { .. } => "Borders and Shading",
         Dialog::Find { replace_mode: false, .. } => "Find",
@@ -1571,7 +1591,6 @@ fn window_title(d: &Dialog) -> &'static str {
         Dialog::InsertTable { .. } => "Insert Table",
         Dialog::PageSetup { .. } => "Page Setup",
         Dialog::Link { .. } => "Insert Hyperlink",
-        Dialog::Bookmark { .. } => "Bookmark",
         Dialog::WordCount { .. } => "Word Count",
         Dialog::Zoom { .. } => "Zoom",
         Dialog::Watermark { .. } => "Custom Watermark",
@@ -1618,6 +1637,7 @@ fn window_title(d: &Dialog) -> &'static str {
         Dialog::CustomizeKeyboard { .. } => "Customize Keyboard",
         Dialog::ListCommands { .. } => "List Commands",
         Dialog::Misc(d) => d.title(),
+        Dialog::Tools(d) => d.title(),
         Dialog::Data(d) => d.title(),
         Dialog::CustomizeRibbon { .. } => "Customize Ribbon",
         Dialog::Control { .. } => "Content Control Properties",
@@ -1910,6 +1930,15 @@ fn apply_font(app: &mut WordApp, d: &Dialog) {
     if !changed.is_empty() || !clear.is_empty() {
         let _ = app.run("format.set", json!({"props": changed, "clear": clear}));
     }
+}
+
+/// Give a text field the keyboard with all its text selected.
+fn select_field(ui: &Ui, field: &egui::Response, text: &str) {
+    field.request_focus();
+    let mut state = egui::text_edit::TextEditState::load(ui.ctx(), field.id).unwrap_or_default();
+    let all = egui::text::CCursorRange::two(egui::text::CCursor::new(0), egui::text::CCursor::new(text.chars().count()));
+    state.cursor.set_char_range(Some(all));
+    state.store(ui.ctx(), field.id);
 }
 
 /// Returns true to close.
@@ -2673,6 +2702,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             }
             ok || cancel || tabs
         }
+        Dialog::ParagraphSort { descending, over, message } => crate::dialogs_para::sort(app, ui, descending, over.as_deref(), message),
         Dialog::Tabs { form } => crate::dialogs_para::tabs(app, ui, form),
         Dialog::Borders { form } => crate::dialogs_para::borders(app, ui, form),
         Dialog::Find { query, replace, match_case, whole_word, regex, extra, replace_mode, message } => {
@@ -2686,14 +2716,21 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             });
             ui.horizontal(|ui| {
                 ui.label(tl!("Find what:"));
-                if ui.add(crate::widgets::text_line(query).desired_width(240.0)).gained_focus() {
+                let r = ui.add(crate::widgets::text_line(query).desired_width(240.0));
+                crate::widgets::name_field(&r, tl!("Find what:"));
+                if std::mem::take(&mut extra.focus) {
+                    select_field(ui, &r, query);
+                }
+                if r.gained_focus() {
                     extra.to_replace = false;
                 }
             });
             if *replace_mode {
                 ui.horizontal(|ui| {
                     ui.label(tl!("Replace with:"));
-                    if ui.add(crate::widgets::text_line(replace).desired_width(228.0)).gained_focus() {
+                    let r = ui.add(crate::widgets::text_line(replace).desired_width(228.0));
+                    crate::widgets::name_field(&r, tl!("Replace with:"));
+                    if r.gained_focus() {
                         extra.to_replace = true;
                     }
                 });
@@ -2806,6 +2843,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                 ui.label(tl!("Enter page number:"));
                 ui.add(crate::widgets::text_line(page));
             });
+            ui.label(egui::RichText::new(tl!("Also: s2 (section), l10 (line), +2 or -1 (from here), %50 (halfway).")).small().weak());
             let (ok, cancel) = buttons(ui, tl!("Go To"));
             // Word's destinations as well as a page number: p3, s2, l10, s2p3, +2, -1, %50.
             if ok && let Err(e) = app.run("edit.goto", goto_params(page)) {
@@ -3125,21 +3163,6 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             }
             ok || cancel
         }
-        Dialog::Bookmark { name } => {
-            ui.label(tl!("Bookmark name:"));
-            ui.add(crate::widgets::text_line(name));
-            let marks = app.session.doc.bookmarks();
-            for (n, _) in &marks {
-                if ui.pick_label(false, n).clicked() {
-                    let _ = app.run("edit.goto", json!({"bookmark": n}));
-                }
-            }
-            let (ok, cancel) = buttons(ui, tl!("Add"));
-            if ok {
-                let _ = app.run("insert.bookmark", json!({"name": name}));
-            }
-            ok || cancel
-        }
         Dialog::WordCount { stats } => {
             egui::Grid::new("wc").num_columns(2).spacing(vec2(30.0, 6.0)).show(ui, |ui| {
                 for (l, k) in [
@@ -3443,47 +3466,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
         }
         Dialog::Insert(f) => crate::dialogs_insert::body(app, ui, f),
         Dialog::Refs(f) => crate::dialogs_refs::body(app, ui, f),
-        Dialog::Commands { query } => {
-            let r = ui.add(crate::widgets::text_line(query).hint_text(tl!("Type a command, e.g. \"insert table\"")).desired_width(380.0));
-            r.request_focus();
-            let q = query.to_lowercase();
-            let localized_q = crate::i18n::lowercase(query);
-            let reg = app.session.registry.clone();
-            let mut hits: Vec<&doc4me_engine::CommandSpec> = reg
-                .all()
-                .iter()
-                .filter(|c| {
-                    !q.is_empty()
-                        && (c.label.to_lowercase().contains(&q)
-                            || crate::i18n::lowercase(tl!(c.label)).contains(&localized_q)
-                            || c.id.to_lowercase().contains(&q)
-                            || c.location.to_lowercase().contains(&q)
-                            || crate::i18n::lowercase(&crate::i18n::location(c.location)).contains(&localized_q))
-                })
-                .collect();
-            // Keep an exact command ID and common Insert actions above broad matches on the
-            // Insert location, even when additional commands are registered.
-            hits.sort_by_key(|c| {
-                if c.id.eq_ignore_ascii_case(&q) {
-                    0
-                } else if q == "insert" && matches!(c.id, "insert.table" | "insert.picture" | "insert.shape") {
-                    1
-                } else {
-                    2
-                }
-            });
-            hits.truncate(15);
-            let mut close = false;
-            for c in hits {
-                let sc = crate::widgets::shortcut_text(app, c.id);
-                let label = format!("{}   —   {}", tl!(c.label), crate::i18n::location(c.location));
-                if ui.add(egui::Button::new(label).shortcut_text(sc).min_size(vec2(380.0, 0.0))).clicked() {
-                    let _ = app.run(c.id, json!({}));
-                    close = true;
-                }
-            }
-            close || ui.input(|i| i.key_pressed(egui::Key::Escape))
-        }
+        Dialog::Commands { query } => commands_body(app, ui, query),
         Dialog::Icons { query, category, selected } => icons_body(app, ui, query, category, selected),
         Dialog::PasteSpecial { formats, choice, payload } => {
             ui.label(egui::RichText::new(tl!("Paste as:")).font(semibold(12.5)));
@@ -3767,6 +3750,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
         Dialog::Review(d) => crate::dialogs_review::body(app, ui, d),
         Dialog::CustomizeKeyboard { form } => crate::dialogs_keyboard::customize_keyboard(app, ui, form),
         Dialog::Misc(d) => crate::dialogs_misc::body(app, ui, d),
+        Dialog::Tools(d) => crate::dialogs_tools::body(app, ui, d),
         Dialog::Data(d) => crate::dialogs_data::body(app, ui, d),
         Dialog::ListCommands { all } => {
             ui.radio_value(all, false, tl!("Current keyboard settings"));
@@ -4501,6 +4485,92 @@ fn describe(st: &Value) -> String {
     parts.join(", ")
 }
 
+/// What Search Commands lists before anything is typed.
+const SEARCH_SUGGESTIONS: [&str; 5] = ["insert.table", "insert.picture", "review.spelling", "review.wordCount", "file.print"];
+
+/// Search Commands: the commands matching what is typed, and Find in the document. The arrow keys
+/// choose a row and Enter runs it; the first command that can run now starts chosen.
+fn commands_body(app: &mut WordApp, ui: &mut Ui, query: &mut String) -> bool {
+    use egui::{Key, Modifiers};
+    let (down, up, enter) = ui.input_mut(|i| {
+        let mut pressed = |key| i.consume_key(Modifiers::NONE, key);
+        (pressed(Key::ArrowDown), pressed(Key::ArrowUp), pressed(Key::Enter))
+    });
+    let r = ui.add(crate::widgets::text_line(query).hint_text(tl!("Type a command, e.g. \"insert table\"")).desired_width(380.0));
+    r.request_focus();
+    let q = query.to_lowercase();
+    let localized_q = crate::i18n::lowercase(query);
+    let reg = app.session.registry.clone();
+    let mut hits: Vec<&doc4me_engine::CommandSpec> = if q.trim().is_empty() {
+        ui.label(egui::RichText::new(tl!("Suggested")).small().weak());
+        SEARCH_SUGGESTIONS.iter().filter_map(|id| reg.get(id)).collect()
+    } else {
+        reg.all()
+            .iter()
+            .filter(|c| {
+                c.label.to_lowercase().contains(&q)
+                    || crate::i18n::lowercase(tl!(c.label)).contains(&localized_q)
+                    || c.id.to_lowercase().contains(&q)
+                    || c.location.to_lowercase().contains(&q)
+                    || crate::i18n::lowercase(&crate::i18n::location(c.location)).contains(&localized_q)
+            })
+            .collect()
+    };
+    // Keep an exact command ID and common Insert actions above broad matches on the
+    // Insert location, even when additional commands are registered.
+    hits.sort_by_key(|c| {
+        if c.id.eq_ignore_ascii_case(&q) {
+            0
+        } else if q == "insert" && matches!(c.id, "insert.table" | "insert.picture" | "insert.shape") {
+            1
+        } else {
+            2
+        }
+    });
+    hits.truncate(15);
+    let find = query.trim().to_string();
+    let rows = hits.len() + usize::from(!find.is_empty());
+    let usable: Vec<bool> = hits.iter().map(|c| crate::widgets::enabled(app, c.id)).collect();
+    // The chosen row, kept while the text stays the same.
+    let key = ui.id().with("chosen_command");
+    let kept = ui.data(|d| d.get_temp::<(String, usize)>(key)).filter(|(q, _)| q == query).map(|(_, at)| at);
+    let mut at = kept.unwrap_or_else(|| usable.iter().position(|on| *on).unwrap_or(hits.len()));
+    if down {
+        at = at.saturating_add(1);
+    }
+    if up {
+        at = at.saturating_sub(1);
+    }
+    at = at.min(rows.saturating_sub(1));
+    ui.data_mut(|d| d.insert_temp(key, (query.clone(), at)));
+    let mut chosen = (enter && rows > 0).then_some(at);
+    for (row, (c, on)) in hits.iter().zip(&usable).enumerate() {
+        let sc = crate::widgets::shortcut_text(app, c.id);
+        let label = format!("{}   —   {}", tl!(c.label), crate::i18n::location(c.location));
+        if ui.add_enabled(*on, egui::Button::new(label).selected(row == at).shortcut_text(sc).min_size(vec2(380.0, 0.0))).clicked() {
+            chosen = Some(row);
+        }
+    }
+    if !find.is_empty() {
+        let label = crate::i18n::fmt(tl!("Find “{text}” in the document"), &[("text", &find)]);
+        if ui.add(egui::Button::new(label).selected(at == hits.len()).truncate().min_size(vec2(380.0, 0.0))).clicked() {
+            chosen = Some(hits.len());
+        }
+    }
+    let Some(row) = chosen else { return ui.input(|i| i.key_pressed(Key::Escape)) };
+    match hits.get(row) {
+        Some(_) if !usable.get(row).copied().unwrap_or(false) => false,
+        Some(c) => {
+            let _ = app.run(c.id, json!({}));
+            true
+        }
+        None => {
+            crate::panes::find_in_navigation(app, ui.ctx(), &find);
+            true
+        }
+    }
+}
+
 /// path data; Insert (or a double click) runs `insert.icon`. Returns true to close.
 fn icons_body(app: &mut WordApp, ui: &mut Ui, query: &mut String, category: &mut String, selected: &mut String) -> bool {
     use doc4me_render::icon_lib::{self, Category};
@@ -4861,6 +4931,44 @@ mod tests {
         }
         assert_eq!(serde_json::to_value(&h.state().session.doc).unwrap(), before, "search does not change the document");
         crate::i18n::set_current(crate::i18n::Lang::EN);
+    }
+
+    #[test]
+    fn search_commands_runs_the_chosen_row_and_finds_in_the_document() {
+        use egui_kittest::kittest::Queryable;
+        let mut a = app_with("one needle two");
+        a.dialog = Some(Dialog::Commands { query: String::new() });
+        let mut h = egui_kittest::Harness::builder().with_size(vec2(1440.0, 900.0)).build_ui_state(
+            |ui, app: &mut WordApp| {
+                let ctx = ui.ctx().clone();
+                app.logic(&ctx);
+                app.ui(ui);
+            },
+            a,
+        );
+        h.run_steps(4);
+        h.get_by_label("Suggested");
+        // Down and up again: back on the first suggestion, which Enter runs (Table asks for its size).
+        for key in [egui::Key::ArrowDown, egui::Key::ArrowUp, egui::Key::Enter] {
+            h.key_press(key);
+            h.run_steps(2);
+        }
+        assert!(!matches!(h.state().dialog, Some(Dialog::Commands { .. })), "{:?}", h.state().dialog);
+        // Nothing is named "needle": Enter searches the document for it.
+        h.state_mut().dialog = Some(Dialog::Commands { query: "needle".into() });
+        h.run_steps(4);
+        h.key_press(egui::Key::Enter);
+        h.run_steps(4);
+        assert!(h.state().dialog.is_none() && h.state().session.view.nav_pane);
+        assert_eq!(h.state_mut().session.find_results().len(), 1);
+        // A command that can't run now stays listed, and Enter on it does nothing.
+        h.state_mut().dialog = Some(Dialog::Commands { query: "table.merge".into() });
+        h.run_steps(4);
+        h.key_press(egui::Key::ArrowUp);
+        h.run_steps(2);
+        h.key_press(egui::Key::Enter);
+        h.run_steps(4);
+        assert!(matches!(h.state().dialog, Some(Dialog::Commands { .. })));
     }
 
     /// Open the Paragraph dialog and press OK without changing anything.

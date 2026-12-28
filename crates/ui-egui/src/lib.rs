@@ -28,6 +28,7 @@ pub mod async_saves;
 pub mod autoscroll;
 pub mod backstage;
 pub mod band_motifs;
+pub(crate) mod bullet_library;
 pub mod canvas;
 pub mod caret_glide;
 pub mod chart_format_pane;
@@ -39,6 +40,7 @@ mod column_ruler;
 mod comment_mark;
 mod compare;
 pub mod content_controls;
+mod context_rows;
 pub mod control;
 mod control_ui;
 #[cfg(test)]
@@ -61,6 +63,7 @@ pub mod dialogs_misc;
 pub mod dialogs_notes;
 pub mod dialogs_object;
 pub mod dialogs_para;
+mod dialogs_quick;
 pub mod dialogs_refs;
 pub mod dialogs_review;
 pub mod dialogs_ribbon;
@@ -68,6 +71,7 @@ pub mod dialogs_smart_art;
 pub mod dialogs_style;
 pub mod dialogs_table_style;
 pub mod dialogs_templates;
+pub mod dialogs_tools;
 pub mod dialogs_wphelp;
 pub mod dictate;
 mod doc_windows;
@@ -75,6 +79,7 @@ pub mod documents;
 pub mod drag_readout;
 mod equation_frame;
 pub mod equation_tab;
+mod field_clipboard;
 /// The built-in file browser, for desktops without a system file dialog (#576).
 #[cfg(not(target_arch = "wasm32"))]
 pub mod file_browser;
@@ -113,12 +118,14 @@ pub mod previews;
 pub mod print_page;
 pub mod printing;
 pub mod read_aloud;
+mod recent_files;
 mod revision_tip;
 pub mod ribbon;
 pub mod ribbon_keys;
 pub mod ruler_tabs;
 pub mod screen_clip;
 pub mod scroll;
+mod shape_gradient;
 pub mod spelling_pane;
 pub mod style_format;
 pub mod system_clipboard;
@@ -219,6 +226,9 @@ pub struct Services {
     /// Web: keep a font the user added (stored file name, original bytes) for the next visit
     /// (#582). Desktop fonts are stored by the font database itself, in the app's font folder.
     pub store_font: Option<Box<dyn Fn(&str, &[u8])>>,
+    /// Web: Load System Installed Fonts: asks the browser for the fonts installed on this computer, first
+    /// those of the families given (`font_key`s of the fonts the document asks for and doesn't have).
+    pub load_system_fonts: Option<Box<dyn Fn(std::collections::BTreeSet<String>)>>,
     /// Web: forget a stored font (its stored file name) once the user removes it.
     pub forget_font: Option<Box<dyn Fn(&str)>>,
     /// Desktop: File › Options › General › Make Doc4Me the default for Word documents (#295),
@@ -265,6 +275,10 @@ pub struct UiState {
     pub saved_lists: Vec<dialogs_lists::SavedList>,
     /// Symbols inserted from the Symbol dialog, most recent first (#321).
     pub recent_symbols: Vec<dialogs_insert::RecentSymbol>,
+    /// Date and Time › Set as Default: the date picture, its language and whether it updates.
+    pub date_time_format: String,
+    pub date_time_language: String,
+    pub date_time_update: bool,
     /// Colours picked in the Colors dialog (More Colors…), most recent first (#606).
     pub recent_colors: Vec<String>,
     /// Fonts chosen in a font box or the Font dialog, most recent first.
@@ -355,6 +369,9 @@ pub struct UiState {
     /// Caption labels the user added (References › Insert Caption › New Label), kept between
     /// runs like Word keeps them in its Normal template (#402).
     pub caption_labels: Vec<String>,
+    /// The Bullet Library's bullets (#11245); `None` (never changed) is the built-in library.
+    #[serde(deserialize_with = "crate::bullet_library::lenient", skip_serializing_if = "Option::is_none")]
+    pub bullet_library: Option<Vec<crate::dialogs_bullet::DefineBulletForm>>,
     /// Draw › Add Pen: the pens added to the pen gallery; the session owns them while running.
     /// Entries that aren't pens are dropped on reading.
     #[serde(deserialize_with = "doc4me_engine::cmd::draw::lenient_pens")]
@@ -477,6 +494,10 @@ impl Default for UiState {
             wp_help: dialogs_wphelp::HelpOptions::default(),
             ribbon: doc4me_engine::RibbonLayout::default(),
             caption_labels: Vec::new(),
+            date_time_format: String::new(),
+            date_time_language: String::new(),
+            date_time_update: false,
+            bullet_library: None,
             ink_pens: Vec::new(),
             initials: String::new(),
             options_pane: "general".into(),
@@ -593,6 +614,7 @@ pub struct WordApp {
     /// References › Manage Table of Contents.
     pub lists_pane: lists_pane::ListsPane,
     pub status_msg: Option<(String, f64)>,
+    pub(crate) field_clipboard: field_clipboard::FieldClipboard,
     pub previews: previews::Previews,
     /// Media key of the picture a pending Change Picture replaces (#147).
     pub change_picture_target: Option<String>,
@@ -700,6 +722,7 @@ pub struct WordApp {
     pub zotero: zotero::ZoteroLink,
     /// File › Open: cloud provider links and the current asynchronous Drive request.
     pub(crate) cloud_drive: cloud_drive::State,
+    pub(crate) recent_files: recent_files::RecentFiles,
     /// The selected remote item for the document currently open in the editor.
     cloud_target: Option<cloud_drive::CloudFile>,
     /// Remote save waiting for Google Drive or OneDrive to finish.
@@ -839,6 +862,7 @@ impl WordApp {
             spelling: None,
             lists_pane: Default::default(),
             status_msg: None,
+            field_clipboard: Default::default(),
             previews: previews::Previews::default(),
             integrated_titlebar: false,
             control_rx: None,
@@ -893,6 +917,7 @@ impl WordApp {
             outline_prev_tab: None,
             zotero: zotero::ZoteroLink::default(),
             cloud_drive: cloud_drive::State::default(),
+            recent_files: Default::default(),
             cloud_target: None,
             cloud_save: None,
             next_cloud_save_ticket: 1,
@@ -963,6 +988,9 @@ impl WordApp {
             }
         }
         self.session.prefs = std::mem::take(&mut self.ui.editing);
+        if self.session.prefs.default_zoom.is_some() {
+            self.session.apply_document_zoom();
+        }
         if let Some(folder) = self.session.prefs.proof_packs.remove("pt") {
             self.session.prefs.proof_packs.entry("pt-br".into()).or_insert(folder);
         }
@@ -1059,8 +1087,7 @@ impl WordApp {
             if id == "edit.paste"
                 && !doc4me_copy
                 && self.session.math.is_none()
-                && paste_picture::names_picture_files(&text)
-                && let Some(r) = paste_picture::paste(self)
+                && let Some(r) = paste_picture::paste_named(self, &text)
             {
                 return r;
             }
@@ -1078,7 +1105,17 @@ impl WordApp {
         }
         let previous_selection = self.session.sel.clone();
         let applied = widgets::applied_font(id, &params);
+        // A selection the user makes brings back a mini toolbar that was put away, also over the same text (Ctrl+A in
+        // a document that holds the match alone).
+        if id.starts_with("select.") || (id.starts_with("caret.") && params.get("extend").and_then(Value::as_bool) == Some(true)) {
+            self.canvas.mini_dismissed = None;
+        }
+        // Find goes to a match to show it, from the dialog, the ribbon or a shortcut alike.
+        let searched = matches!(id, "edit.find" | "edit.findNext" | "edit.findPrevious" | "edit.replace");
         let r = self.execute_user(id, params);
+        if searched {
+            mini_toolbar::put_away_if_moved(self, &previous_selection);
+        }
         if let (Ok(_), Some(name)) = (&r, applied) {
             widgets::push_recent_font(&mut self.ui.recent_fonts, &name);
         }
@@ -1165,6 +1202,8 @@ impl WordApp {
                 }
                 self.session.run("file.encrypt", &json!({"password": pw})).map_err(|e| e.to_string())?;
             }
+            let core = &self.session.doc.core;
+            let stamps = (self.session.doc.settings.zoom, core.last_modified_by.clone(), core.created.clone(), core.modified.clone(), core.revision);
             // A save is a save, download or not: advance the revision and modified stamp (#262).
             if matches!(id, "file.save" | "file.saveAs") {
                 self.session.stamp_save();
@@ -1196,6 +1235,10 @@ impl WordApp {
             let marked_saved = matches!(id, "file.save" | "file.saveAs") && keeps_everything(&name) && radio_warning.is_none();
             if marked_saved {
                 self.session.dirty = false;
+            } else {
+                // The document itself wasn't saved: it keeps the stamps it had.
+                let doc = &mut self.session.doc;
+                (doc.settings.zoom, doc.core.last_modified_by, doc.core.created, doc.core.modified, doc.core.revision) = stamps;
             }
             if let Some(ticket) = saves.as_ref().and_then(async_saves::AsyncSaves::take_started) {
                 let document = self.session.document_id();
@@ -1336,6 +1379,15 @@ impl WordApp {
     /// [`WordApp::execute`] for something the user did: a document that turns out to be
     /// password-protected asks for the password (and opens with it) instead of failing (#55).
     pub(crate) fn execute_user(&mut self, id: &str, params: Value) -> Result<Value, String> {
+        // A toolbar button supplies no arguments. Use the Print page's current settings
+        // and picker, leaving explicit print jobs and automation on the engine path (#6121).
+        if id == "file.printPdf"
+            && params.as_object().is_some_and(|p| p.is_empty())
+            && !cfg!(target_arch = "wasm32")
+            && crate::widgets::enabled(self, id)
+        {
+            return self.pick_print_pdf();
+        }
         let retry = (id == "file.open").then(|| params.clone());
         let r = self.execute(id, params);
         if let (Err(e), Some(params)) = (&r, retry)
@@ -1347,6 +1399,18 @@ impl WordApp {
             return Ok(json!({"pending": "password"}));
         }
         r
+    }
+
+    /// Copy path in the recent documents' menu: the whole path as text, only of a document on the list.
+    fn copy_recent_path(&mut self, path: Option<&str>) -> Result<Value, String> {
+        let path = path.filter(|p| !p.is_empty()).ok_or("`path` must name a document on the recent list")?;
+        if !self.ui.recent.iter().any(|r| r == path) {
+            return Err(tl!("The document is no longer on the recent list.").into());
+        }
+        let Some(ctx) = &self.ctx else { return Err(tl!("Couldn't copy the document path.").into()) };
+        ctx.copy_text(path.to_string());
+        self.status(tl!("Copied the document path"));
+        Ok(json!({"copied": true}))
     }
 
     /// Save before New/Open/Close (and the mailings that replace the document): true once the
@@ -1557,6 +1621,7 @@ impl WordApp {
                 "translator" => translator::open(self),
                 "getAddins" => get_addins::open(self),
                 "addFont" => self.pick_font(),
+                "loadSystemFonts" => self.load_system_fonts(),
                 "print" => {
                     self.ui.backstage = true;
                     self.ui.backstage_page = "print".into();
@@ -1937,6 +2002,7 @@ impl WordApp {
                     _ => return Some(Err("`answer` must be discard or cancel".into())),
                 }
             }
+            "ui.recentCopyPath" => return Some(self.copy_recent_path(s("path"))),
             "ui.recentRemove" => {
                 let Some(path) = s("path") else { return Some(Err("`path` (string) is required".into())) };
                 self.ui.recent.retain(|recent| recent != path);
@@ -2395,6 +2461,7 @@ impl WordApp {
         ctx.add_plugin(a11y::FocusGuard);
         ctx.add_plugin(control_ui::Bridge::default());
         self.frame_start = now_ms();
+        field_clipboard::track(self, ctx);
         let lang = i18n::Lang::from_pref(&self.ui.language);
         i18n::set_current(lang);
         doc4me_engine::set_reference_error(i18n::tr(i18n::current(), "Error! Reference source not found."));
@@ -3052,6 +3119,10 @@ fn input_dialog(id: &str, params: &Value) -> Option<&'static str> {
         // Symbol without a character and Field without a code show their dialogs (#321).
         "insert.symbol" if !has("char") => Some("symbol"),
         "insert.field" if !has("instr") => Some("field"),
+        // Cross-reference and Cell Margins without settings show their dialogs; a script that names
+        // the type still gets the list of targets.
+        "insert.crossReference" if !has("target") && !has("to") => Some("crossReference"),
+        "table.cellMargins" if params.as_object().is_none_or(|m| m.is_empty()) => Some("tableCellMargins"),
         // Ink Equation without handwriting shows its writing pad.
         "insert.inkEquation" if !has("strokes") && !has("linear") => Some("inkEquation"),
         // Online Video without an address asks for one.
@@ -3068,6 +3139,7 @@ fn input_dialog(id: &str, params: &Value) -> Option<&'static str> {
         "table.properties" if params.as_object().is_none_or(|m| m.is_empty()) => Some("tableProperties"),
         // Tabs, Borders and Shading, and Page Borders without settings show their dialogs (#320).
         "para.tabs" if params.as_object().is_none_or(|m| m.is_empty()) => Some("tabs"),
+        "para.sort" if params.as_object().is_none_or(|m| m.is_empty()) => Some("paragraphSort"),
         "para.borders" if params.as_object().is_none_or(|m| m.is_empty()) => Some("borders"),
         "design.pageBorders" if params.as_object().is_none_or(|m| m.is_empty()) => Some("pageBorders"),
         // `null` is an answer here: it removes the password.
@@ -3083,6 +3155,10 @@ fn input_dialog(id: &str, params: &Value) -> Option<&'static str> {
         "tools.smartTags" if params.as_object().is_none_or(|m| m.is_empty()) => Some("smartTags"),
         "review.restrict" | "file.protect" if params.as_object().is_none_or(|m| m.is_empty()) => Some("restrictEditing"),
         "insert.bookmark" if !has("name") => Some("bookmark"),
+        // Macros, and a table's Formula and Sort, without settings show their dialogs.
+        "tools.macros" if !["run", "define", "delete"].into_iter().any(has) => Some("macros"),
+        "table.formula" if !has("formula") => Some("tableFormula"),
+        "table.sort" if params.as_object().is_none_or(|m| m.is_empty()) => Some("tableSort"),
         // Word Count from the keyboard or command search shows its dialog, as the ribbon does.
         "review.wordCount" if params.as_object().is_none_or(|m| m.is_empty()) => Some("wordCount"),
         // Content control Properties without settings shows the dialog.
@@ -3203,6 +3279,8 @@ pub fn now_ms() -> f64 {
 
 #[cfg(test)]
 mod hover_stability;
+#[cfg(test)]
+mod next_ui_tests;
 #[cfg(test)]
 mod tests_perf;
 
@@ -4388,6 +4466,16 @@ mod tests {
                 "hook {hook}: the page rendered its Save a copy as picker",
             );
             if hook {
+                // Enter prints too, once.
+                h.key_press(egui::Key::Enter);
+                h.step();
+                h.step();
+                assert_eq!(printed.get(), 1, "Enter printed");
+                printed.set(0);
+                h.state_mut().run("file.print", json!({})).unwrap();
+                for _ in 0..4 {
+                    h.step();
+                }
                 // The page's own Print button (the backstage list has a Print entry too): the last.
                 let buttons: Vec<_> = h.query_all(egui_kittest::kittest::By::new().role(egui::accesskit::Role::Button).label("Print")).collect();
                 buttons.last().expect("a Print button").click();

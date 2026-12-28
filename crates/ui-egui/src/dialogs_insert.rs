@@ -23,6 +23,10 @@ pub enum InsertDialog {
     ChartData(crate::dialogs_chart::ChartDataForm),
     Video(VideoForm),
     InkEquation(InkForm),
+    DateTime(crate::dialogs_quick::DateTimeForm),
+    CrossRef(crate::dialogs_quick::CrossRefForm),
+    ChartTitle(crate::dialogs_quick::ChartTitleForm),
+    CellMargins(crate::dialogs_quick::CellMarginsForm),
 }
 
 impl InsertDialog {
@@ -38,6 +42,10 @@ impl InsertDialog {
             InsertDialog::ChartData(_) => "chartData",
             InsertDialog::Video(_) => "insertVideo",
             InsertDialog::InkEquation(_) => "inkEquation",
+            InsertDialog::DateTime(_) => "dateTime",
+            InsertDialog::CrossRef(_) => "crossReference",
+            InsertDialog::ChartTitle(_) => "chartTitle",
+            InsertDialog::CellMargins(_) => "tableCellMargins",
         }
     }
 
@@ -54,13 +62,17 @@ impl InsertDialog {
             InsertDialog::ChartData(_) => "Edit Data",
             InsertDialog::Video(_) => "Insert Video",
             InsertDialog::InkEquation(_) => "Math Input Control",
+            InsertDialog::DateTime(_) => "Date and Time",
+            InsertDialog::CrossRef(_) => "Cross-reference",
+            InsertDialog::ChartTitle(_) => "Edit Chart Title",
+            InsertDialog::CellMargins(_) => "Cell Margins",
         }
     }
 }
 
 /// The dialog `ui.dialog` opens by `name`: `columns`, `dropCap`, `symbol`, `specialCharacters`, `field`,
-/// `insertChart`, `changeChartType` or `chartData` (the last two for the selected chart), or
-/// `insertSmartArt`.
+/// `insertChart`, `changeChartType`, `chartData` or `chartTitle` (the last three for the selected
+/// chart), `insertSmartArt`, `dateTime`, `crossReference` or `tableCellMargins` (in a table).
 pub fn open(name: &str, app: &WordApp) -> Option<InsertDialog> {
     Some(match name {
         "columns" => InsertDialog::Columns(ColumnsForm::read(app)),
@@ -74,6 +86,10 @@ pub fn open(name: &str, app: &WordApp) -> Option<InsertDialog> {
         "chartData" => InsertDialog::ChartData(crate::dialogs_chart::ChartDataForm::new(app)?),
         "insertVideo" => InsertDialog::Video(VideoForm::default()),
         "inkEquation" => InsertDialog::InkEquation(InkForm::default()),
+        "dateTime" => InsertDialog::DateTime(crate::dialogs_quick::DateTimeForm::new(app)),
+        "crossReference" => InsertDialog::CrossRef(crate::dialogs_quick::CrossRefForm::new(app)),
+        "chartTitle" => InsertDialog::ChartTitle(crate::dialogs_quick::ChartTitleForm::new(app)?),
+        "tableCellMargins" => InsertDialog::CellMargins(crate::dialogs_quick::CellMarginsForm::new(app)?),
         _ => return None,
     })
 }
@@ -90,6 +106,10 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, d: &mut InsertDialog) -> bool {
         InsertDialog::ChartData(f) => crate::dialogs_chart::data_ui(app, ui, f),
         InsertDialog::Video(f) => video_ui(app, ui, f),
         InsertDialog::InkEquation(f) => ink_ui(app, ui, f),
+        InsertDialog::DateTime(f) => crate::dialogs_quick::date_time_ui(app, ui, f),
+        InsertDialog::CrossRef(f) => crate::dialogs_quick::cross_ref_ui(app, ui, f),
+        InsertDialog::ChartTitle(f) => crate::dialogs_quick::chart_title_ui(app, ui, f),
+        InsertDialog::CellMargins(f) => crate::dialogs_quick::cell_margins_ui(app, ui, f),
     }
 }
 

@@ -103,6 +103,16 @@ fn odf_model(doc: &Document) -> Result<craft_wordmodel::Document, String> {
             (c.author, c.initials) = ("Author".into(), "A".into());
         }
     }
+    if doc.settings.remove_date_time {
+        // Comments go without a date. ODF requires one on a tracked change, so those get the epoch.
+        shared.kept = Default::default();
+        for r in &mut shared.revisions {
+            (r.date, r.date_utc) = ("1970-01-01T00:00:00Z".into(), None);
+        }
+        for c in shared.comments.values_mut() {
+            (c.date, c.date_utc) = Default::default();
+        }
+    }
     Ok(shared)
 }
 

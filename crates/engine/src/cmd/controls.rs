@@ -74,6 +74,7 @@ fn locked(s: &mut Session, msg: &str) -> CmdError {
 
 const CANT_DELETE: &str = "This content control can't be deleted.";
 const CANT_EDIT: &str = "The contents of this content control can't be edited.";
+const CLICK_CHECK_BOX: &str = "Click the check box (or use Toggle Check Box) to change it.";
 
 /// A string param, trimmed to what a control keeps.
 fn short(v: &Value, k: &str) -> Option<String> {
@@ -181,12 +182,16 @@ fn placeholder_props(s: &mut Session, base: &CharProps) -> CharProps {
     CharProps { style: Some(placeholder_style_id(&s.doc)), link: None, link_info: None, ..base.clone() }
 }
 
-/// `base` without the placeholder style (for real content), whatever its localized id.
+/// `base` without the placeholder style or tracked revisions (for real content), whatever its
+/// localized id.
 fn content_props(doc: &doc4me_doc::Document, base: &CharProps) -> CharProps {
     let mut p = base.clone();
     if p.style.as_deref().is_some_and(|id| id == PLACEHOLDER_STYLE || id == placeholder_style_id(doc)) {
         p.style = None;
     }
+    p.ins = None;
+    p.del = None;
+    p.fmt_change = None;
     p
 }
 
@@ -332,7 +337,7 @@ pub fn prepare_edit(s: &mut Session) -> Result<Option<CharProps>, CmdError> {
     }
     if !r.control.kind.takes_typing() {
         let msg = match r.control.kind {
-            ControlKind::CheckBox { .. } => "Click the check box (or use Toggle Check Box) to change it.",
+            ControlKind::CheckBox { .. } => CLICK_CHECK_BOX,
             ControlKind::DropDown { .. } => "Choose an entry from the list.",
             _ => "This content control holds a picture.",
         };
@@ -358,8 +363,65 @@ pub fn refuses_paragraph(s: &Session) -> bool {
     })
 }
 
+/// Before a deletion or a cut: a selection from in front of a check box to behind its mark takes
+/// the control's end too, one more step that nobody sees, so that the box goes whole. Where a box
+/// that was put in behind a mark ends together with the box around it, both go. One whose contents
+/// are locked is left to [`check_delete`], which refuses.
+pub fn take_whole_check_box(s: &mut Session) {
+    let (a, mut b) = s.sel.ordered();
+    // Cheap test first: finding the control reads the whole story.
+    while s.doc.para_at(&b).is_some_and(|p| matches!(p.object_at(b.off), Some(InlineObject::ControlEnd)))
+        && let Some(r) = s.doc.control_at(&b)
+        && matches!(r.control.kind, ControlKind::CheckBox { .. })
+        && r.control.lock.can_edit()
+        && !r.is_empty()
+        && a <= r.start
+    {
+        b = after(&b);
+        s.sel = Selection { anchor: a.clone(), focus: b.clone() };
+    }
+}
+
+/// The mark of check box `r`, and whether it is marked as deleted: the first of the box's two
+/// symbols in the control. Other text, a picture or another control can stand beside it (the caret
+/// is still in there after Developer › Check Box). A file can show a symbol that the control
+/// doesn't name: then it is the first text. Of the symbols, and of the text, what is marked as
+/// deleted counts only where nothing else is left.
+fn mark_of(s: &Session, controls: &[ControlRange], r: &ControlRange) -> Option<(Pos, bool)> {
+    let ControlKind::CheckBox { checked_char, unchecked_char, .. } = r.control.kind else { return None };
+    // A symbol font's character is stored as the font's code, or as U+F000 plus that code (see
+    // `doc4me_doc::symbol_fonts`): the control can name the one and hold the other.
+    let code = |c: char| match u32::from(c) {
+        u @ 0xF020..=0xF0FF => u - 0xF000,
+        u => u,
+    };
+    let symbols = [code(checked_char), code(unchecked_char)];
+    let story = r.start.story;
+    let mut mark: Option<((bool, bool), Pos)> = None;
+    for path in s.doc.paths_between(&r.start, &r.end) {
+        let Some(p) = s.doc.para(story, &path) else { continue };
+        let start = if path == r.start.path { r.start.off } else { 0 };
+        let end = if path == r.end.path { r.end.off } else { p.len() };
+        for (run, props) in p.run_ranges() {
+            let from = run.start.max(start);
+            for (i, c) in p.text.get(from..run.end.min(end)).unwrap_or_default().char_indices() {
+                let rank = (!symbols.contains(&code(c)), props.del.is_some());
+                if c == OBJ || mark.as_ref().is_some_and(|(best, _)| *best <= rank) {
+                    continue;
+                }
+                let at = Pos { story, path: path.clone(), off: from + i };
+                if !controls.iter().any(|inner| inner.start > r.start && inner.contains(&at)) {
+                    mark = Some((rank, at));
+                }
+            }
+        }
+    }
+    mark.map(|((_, deleted), at)| (at, deleted))
+}
+
 /// Before a deletion of `a..b`: refuse deleting a control that can't be deleted, or editing
-/// content that can't be edited.
+/// content that can't be edited. A check box's mark goes only with its control: without it there
+/// is nothing to see or to click.
 pub fn check_delete(s: &mut Session, a: &Pos, b: &Pos) -> Result<(), CmdError> {
     check_deletions(s, a.story, std::iter::once((a, b)))
 }
@@ -385,6 +447,15 @@ pub fn check_deletions<'a>(s: &mut Session, story: StoryRef, deletions: impl Int
             }
             if !whole && touches && !r.control.lock.can_edit() {
                 return Err(locked(s, CANT_EDIT));
+            }
+            // Under Track Changes a mark that is already deleted is stepped over, as other text is.
+            if !whole
+                && touches
+                && let Some((at, deleted)) = mark_of(s, &controls, r)
+                && (*a <= at && at < *b)
+                && !(deleted && s.doc.settings.track_changes)
+            {
+                return Err(locked(s, CLICK_CHECK_BOX));
             }
         }
     }
@@ -521,7 +592,7 @@ fn insert_block(s: &mut Session, mut ctl: ContentControl, a: &Pos, b: &Pos) -> C
         s.doc.insert_text(&Pos::new(story, a.path.clone(), 0), &text, &props)?;
     }
     let end_off = s.doc.para(story, &last).map(|p| p.len()).unwrap_or(0);
-    let end_props = s.doc.para(story, &last).map(|p| p.props_at(end_off).clone()).unwrap_or_default();
+    let end_props = s.doc.para(story, &last).map(|p| content_props(&s.doc, p.props_at(end_off))).unwrap_or_default();
     let mut end = Pos::new(story, last.clone(), end_off);
     if item.is_some() {
         end = s.doc.insert_object(&end, InlineObject::ControlEnd, &end_props)?;

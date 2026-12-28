@@ -15,6 +15,7 @@ use doc4me_doc::math::{
     Arg, BrkBin, BrkBinSub, ColJc, FracKind, LimLoc, MAX_DEPTH, MClass, MNode, MRun, MScr, MSty, MathProps, ScriptKind, is_integral, math_alnum,
     parse_linear,
 };
+use doc4me_doc::math_edit::{child, child_count};
 use doc4me_doc::props::{Rgb, TextColor};
 use doc4me_doc::resolve::ResolvedChar;
 use doc4me_fonts::math::{C, Construction, MathTable, glyph_bounds};
@@ -214,7 +215,37 @@ fn display_variant(variants: &[(u32, f32)], base: u32, want: f32) -> (u32, f32) 
     }
 }
 
-/// Lay out an equation set at the size and colour of `rc`. `display`: an equation on a line of
+/// The font size every run of the equation gives itself, `None` where one has none or they differ.
+/// What no run draws (brackets, fraction and root lines, big operators) is as large as the runs
+/// then, not as the text around the equation.
+///
+/// The check visits no more nodes than the layout does ([`MAX_NODES`]); an equation too
+/// large for that has no shared size, so it follows the text around it.
+fn shared_size(nodes: &Arg) -> Option<f32> {
+    fn runs_agree(a: &Arg, size: &mut Option<f32>, left: &mut usize, depth: usize) -> bool {
+        if *left == 0 {
+            return false;
+        }
+        *left -= 1;
+        depth > MAX_DEPTH
+            || a.iter().all(|n| {
+                if *left == 0 {
+                    return false;
+                }
+                *left -= 1;
+                match n {
+                    MNode::Run(r) => r.size.is_some_and(|s| s.is_finite() && *size.get_or_insert(s) == s),
+                    // Matrix cells in order, not by `child` (which counts from the first cell each time).
+                    MNode::Matrix { rows, .. } => rows.iter().flatten().all(|c| runs_agree(c, size, left, depth + 1)),
+                    n => (0..child_count(n)).filter_map(|i| child(n, i)).all(|c| runs_agree(c, size, left, depth + 1)),
+                }
+            })
+    }
+    let (mut size, mut left) = (None, MAX_NODES);
+    if runs_agree(nodes, &mut size, &mut left, 0) { size } else { None }
+}
+
+/// Lay out an equation set at the size (unless its runs all have another: [`shared_size`]) and colour of `rc`. `display`: an equation on a line of
 /// its own (bigger operators, limits above and below, full-size fractions).
 /// `avail` is the width of the line (numbered display equations fill it, wider display equations
 /// wrap to it as `props` says); `counter` counts the document's automatic equation numbers so far
@@ -255,7 +286,7 @@ pub fn layout_equation_with_font_aliases(
         TextColor::Rgb(c) => c,
         TextColor::Auto => Rgb::BLACK,
     };
-    let base = rc.draw_size().clamp(1.0, 1638.0);
+    let base = shared_size(nodes).unwrap_or(rc.draw_size()).clamp(1.0, 1638.0);
     let mut cx = Ctx {
         face,
         t: table,
@@ -2782,6 +2813,32 @@ mod tests {
         let (t1, tk, ratio) = cost_ratio(SCALE, || lay_16(&small), || lay_16(&big));
         eprintln!("t(n) {t1:.4} s, t(8n) {tk:.4} s, ratio {ratio:.1}");
         assert!(ratio < 24.0, "8x the text took {ratio:.1}x the time ({t1:.4} s → {tk:.4} s): not linear");
+    }
+
+    #[test]
+    fn an_equation_with_a_size_of_its_own_is_all_that_size() {
+        use doc4me_doc::math::*;
+        let sized = |lin: &str, size: Option<f32>| {
+            let mut nodes = parse_linear(lin);
+            doc4me_doc::math_edit::each_run_mut(&mut nodes, &mut |r| r.size = size);
+            Math { nodes, ..Default::default() }
+        };
+        let lay = |m: &Math, at: f32| layout_equation(m, "", &ResolvedChar { size: at, ..rc() }, true, 400.0, &MathProps::default(), &mut 0);
+        // Brackets, a fraction, a root and a sum: parts no run draws. In 9 pt text the equation of
+        // 12 pt runs is the one in 12 pt text.
+        let lin = "(x/y)=√(a)+∑_(i=1)^n▒b";
+        let (own, plain) = (lay(&sized(lin, Some(12.0)), 9.0), lay(&sized(lin, None), 12.0));
+        assert!(plain.width > lay(&sized(lin, None), 9.0).width + 1.0);
+        assert_eq!((own.width, own.ascent, own.descent), (plain.width, plain.ascent, plain.descent));
+        // Runs of different sizes, or one without a size: the rest follows the text around.
+        let mut mixed = sized(lin, Some(12.0));
+        let mut first = true;
+        doc4me_doc::math_edit::each_run_mut(&mut mixed.nodes, &mut |r| {
+            if std::mem::take(&mut first) {
+                r.size = None;
+            }
+        });
+        assert!(lay(&mixed, 9.0).width < own.width);
     }
 }
 
