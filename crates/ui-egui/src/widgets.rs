@@ -342,6 +342,47 @@ pub fn split(
     resp
 }
 
+/// A large split button, as Word's Paste: the icon runs `id`, and the label with the drop-down
+/// marker below it opens a menu filled by `menu`. Both grey out while `id` is disabled.
+pub fn big_split(ui: &mut Ui, app: &mut WordApp, icon: &str, label: &str, id: &str, params: Value, menu: impl FnOnce(&mut Ui, &mut WordApp)) {
+    let name = tl!(label);
+    let t = Tokens::get(ui.ctx());
+    let text_w = ui.ctx().fonts_mut(|f| f.layout_no_wrap(name.to_string(), regular(11.5), t.text).size().x);
+    let (r, _) = ui.allocate_exact_size(vec2((text_w + 22.0).max(44.0), CONTENT_H), Sense::hover());
+    let split_y = r.min.y + BIG_LABEL_Y - 1.0;
+    let (face, foot) = (Rect::from_min_max(r.min, pos2(r.max.x, split_y)), Rect::from_min_max(pos2(r.min.x, split_y), r.max));
+    let resp = ui.interact(face, ui.id().with(("split", id)), Sense::click());
+    let aresp = ui.interact(foot, ui.id().with(("splitMenu", id)), Sense::click());
+    keytip_badge(ui, face, id, name);
+    let on = enabled(app, id);
+    let options = crate::i18n::fmt(tl!("{name} options"), &[("name", name)]);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, on, name));
+    aresp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, on, &options));
+    bg(ui, face, &resp, false, &t);
+    bg(ui, foot, &aresp, false, &t);
+    let (c, a, text) = if on { (t.icon, t.accent, t.text) } else { (t.text_disabled, t.text_disabled, t.text_disabled) };
+    icons::paint(ui.painter(), Rect::from_center_size(pos2(r.center().x, r.min.y + BIG_ICON_Y), vec2(32.0, 32.0)), icon, c, a);
+    label_line(ui, r.center().x, r.min.y + BIG_LABEL_Y, name, regular(11.5), text, true);
+    let resp = tooltip(app, resp, name, id);
+    command_menu(&resp, app, id);
+    if !on {
+        return;
+    }
+    crate::ribbon_keys::control(ui, &resp, Some(&aresp), true);
+    crate::ribbon_keys::control(ui, &aresp, Some(&aresp), false);
+    if resp.clicked() {
+        run_from_ribbon(app, id, params);
+    }
+    if aresp.clicked() && !aresp.clicked_by(egui::PointerButton::Primary) {
+        crate::ribbon_keys::opened_from_keys(ui.ctx(), egui::Popup::default_response_id(&aresp));
+    }
+    egui::Popup::menu(&aresp).show(|ui| {
+        ui.set_min_width(200.0);
+        crate::ribbon_keys::focus_first(ui);
+        menu(ui, app);
+    });
+}
+
 /// Whether a menu button whose menu is about command `id` is on ("" = always).
 pub fn menu_enabled(app: &WordApp, id: &str) -> bool {
     id.is_empty() || enabled(app, id)

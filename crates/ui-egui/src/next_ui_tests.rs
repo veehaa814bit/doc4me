@@ -978,7 +978,7 @@ fn the_ribbons_paste_is_for_the_comment_being_typed() {
         h.run_steps(6);
         type_text(&mut h, "Note");
         assert!(h.ctx.text_edit_focused(), "the comment has the keyboard");
-        click_label(&mut h, "Paste");
+        click_label(&mut h, "Paste options");
         pick(&mut h, row);
         h.run_steps(6);
         assert!(h.ctx.text_edit_focused(), "the keyboard is back in the comment");
@@ -990,10 +990,26 @@ fn the_ribbons_paste_is_for_the_comment_being_typed() {
         // Back on the page, Paste is for the page.
         let at = at_text(&mut h, 4);
         click_at(&mut h, at);
-        click_label(&mut h, "Paste");
+        click_label(&mut h, "Paste options");
         pick(&mut h, row);
         assert!(body(h.state()).contains("pasted"), "{row}");
     }
+}
+
+#[test]
+fn the_paste_icon_pastes_at_once() {
+    let services = Services { clipboard_text: Some(Box::new(|| Some(" pasted".into()))), ..Default::default() };
+    let mut app = WordApp::new(Session::new(doc4me_doc::Document::from_text("Body")), services);
+    app.run("ui.tab", json!({"tab": "Home"})).unwrap();
+    app.run("caret.docEnd", json!({})).unwrap();
+    let mut h = rig(app);
+    click_label(&mut h, "Paste");
+    h.run_steps(4);
+    assert!(!has_row(&h, "Keep Text Only"), "no menu opens");
+    assert_eq!(body(h.state()), "Body pasted");
+    click_label(&mut h, "Paste options");
+    h.run_steps(4);
+    assert!(has_row(&h, "Keep Text Only"));
 }
 
 // ---- A shape picked in a drawing canvas ----

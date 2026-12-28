@@ -893,7 +893,7 @@ fn home(app: &mut WordApp, ui: &mut Ui) {
     let flag = |k: &str| st.get(k).and_then(Value::as_bool).unwrap_or(false);
     group(ui, "Clipboard", Some("edit.clipboardPane"), app, |ui, app| {
         // The tooltip adds the platform's shortcut (Ctrl+V; ⌘V on macOS).
-        menu_button(ui, app, "paste", Some("Paste"), "Paste", true, "edit.paste", |ui, app| {
+        crate::widgets::big_split(ui, app, "paste", "Paste", "edit.paste", json!({}), |ui, app| {
             mi(ui, app, "Paste", "edit.paste", json!({}));
             mi(ui, app, "Keep Text Only", "edit.pasteText", json!({}));
             mi(ui, app, "Merge Formatting", "edit.pasteMerge", json!({}));
