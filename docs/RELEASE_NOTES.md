@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- F7 opens a Spelling & Grammar pane with suggestions, Ignore, Add to Dictionary and Add to AutoCorrect.
+- Font lists start with your recently used fonts.
+- Backspace and autocorrect of Android keyboards work in the web version.
+- Hold Ctrl+Shift while dragging an object to copy it straight along one axis.
+- Symbol menus name each character in its tooltip.
+- In a comment, Ctrl+Enter saves and Esc puts the text back; a resolved comment is read-only until you reopen it.
+- The Print page always shows the Pages box.
 - `.odt` files keep everything you did not edit: unknown markup, styles and sections are written back as they were.
 - Charts in `.odt` files show and can be edited, and charts are saved to `.odt` as charts instead of pictures.
 - The three-column header and footer is a borderless table, so each part can be typed in on its own.

@@ -451,6 +451,10 @@ pub fn canvas_events(app: &mut WordApp, ctx: &egui::Context) {
             }
             continue;
         }
+        if let egui::Event::Ime(egui::ImeEvent::DeleteSurrounding { before_chars, after_chars }) = &e {
+            crate::ime_delete::delete(app, *before_chars, *after_chars);
+            continue;
+        }
         // Editing an equation: text and editing keys go into it.
         if app.session.math.is_some() {
             match &e {
@@ -494,7 +498,7 @@ pub fn canvas_events(app: &mut WordApp, ctx: &egui::Context) {
                         }
                         None => t,
                     };
-                    let _ = app.run("text.insert", json!({"text": t}));
+                    crate::ime_delete::insert(app, &t);
                     // AutoComplete: the AutoText entry these letters begin, offered in a tip.
                     if !app.session.building_blocks.is_empty() {
                         app.canvas.autotext_tip =
@@ -509,7 +513,7 @@ pub fn canvas_events(app: &mut WordApp, ctx: &egui::Context) {
                     // A committed composition targets a selected text box just like typed text;
                     // inserting at the body selection would replace the box's anchor instead.
                     crate::objects::enter_text_box(app);
-                    let _ = app.run("text.insert", json!({"text": text}));
+                    crate::ime_delete::insert(app, &text);
                 }
             }
             egui::Event::Paste(t) => {

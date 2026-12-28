@@ -87,6 +87,8 @@ pub struct CanvasState {
     pub focused: bool,
     pub render_ms: f64,
     pub ime_preedit: String,
+    /// What an input method just deleted, until text replaces it.
+    pub(crate) ime_erased: Option<crate::ime_delete::Erased>,
     /// A list number selected by clicking it, formatted at its whole list level.
     pub(crate) number_sel: Option<(StoryRef, doc4me_doc::Path)>,
     /// Document faces added to the interface fonts to draw the input method's composition (#565).
@@ -322,6 +324,7 @@ impl Default for CanvasState {
             focused: false,
             render_ms: 0.0,
             ime_preedit: String::new(),
+            ime_erased: None,
             number_sel: None,
             ime_faces: Vec::new(),
             want_focus: true,
@@ -3868,7 +3871,7 @@ mod tests {
             h.step();
         }
         assert_eq!(h.state().session.undo_depth(), depth, "nothing is written while typing");
-        h.event(egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() });
+        h.event(egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::COMMAND });
         for _ in 0..3 {
             h.step();
         }

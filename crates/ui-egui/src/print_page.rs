@@ -349,13 +349,15 @@ fn settings_panel(app: &mut WordApp, ui: &mut Ui, panel: Rect, lay: &DocLayout, 
             if choice(ui, "print_range", &mut app.ui.print.range, &RANGES) {
                 app.ui.print.preview = if app.ui.print.range == "all" { 0 } else { current.0.min(total.saturating_sub(1)) };
             }
-            if app.ui.print.range == "custom" {
-                ui.add(
-                    crate::widgets::text_line(&mut app.ui.print.pages)
-                        .hint_text(tl!("Pages like 1-3, 5"))
-                        .desired_width(body.width() - 8.0)
-                        .char_limit(doc4me_engine::print::MAX_SPEC_CHARS),
-                );
+            // Typing pages chooses the custom range; clearing them prints everything, as in Word.
+            let pages = ui.add(
+                crate::widgets::text_line(&mut app.ui.print.pages)
+                    .hint_text(tl!("Pages like 1-3, 5"))
+                    .desired_width(body.width() - 8.0)
+                    .char_limit(doc4me_engine::print::MAX_SPEC_CHARS),
+            );
+            if pages.changed() {
+                app.ui.print.range = if app.ui.print.pages.trim().is_empty() { "all" } else { "custom" }.into();
             }
             choice(ui, "print_parity", &mut app.ui.print.parity, &PARITIES);
             ui.label(egui::RichText::new(tl!("Pages per sheet")).font(medium(13.0)));

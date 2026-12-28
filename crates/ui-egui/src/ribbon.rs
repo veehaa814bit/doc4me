@@ -1354,11 +1354,8 @@ fn insert(app: &mut WordApp, ui: &mut Ui) {
         menu_button(ui, app, "symbol", Some("Symbol"), "Symbol", true, "insert.symbol", |ui, app| {
             // Recently used symbols first (their font on hover), then common ones.
             let mut items: Vec<(String, String)> = app.ui.recent_symbols.iter().map(|r| (r.ch.clone(), r.font.clone())).collect();
-            for c in [
-                "©", "®", "™", "§", "¶", "€", "£", "¥", "°", "±", "≠", "≤", "≥", "÷", "×", "∞", "µ", "α", "β", "π", "Ω", "∑", "√", "→", "←", "✓",
-                "★", "♥", "—", "…",
-            ] {
-                if !items.iter().any(|(ch, f)| ch == c && f.is_empty()) {
+            for (c, _) in crate::dialogs_insert::COMMON_SYMBOLS {
+                if !items.iter().any(|(ch, f)| ch.chars().eq([*c]) && f.is_empty()) {
                     items.push((c.to_string(), String::new()));
                 }
             }
@@ -1366,7 +1363,10 @@ fn insert(app: &mut WordApp, ui: &mut Ui) {
             egui::Grid::new("syms").show(ui, |ui| {
                 for (i, (c, font)) in items.iter().enumerate() {
                     let b = ui.button(egui::RichText::new(c).size(16.0));
-                    let b = if font.is_empty() { b } else { b.on_hover_text(font) };
+                    let b = b.on_hover_ui(|ui| {
+                        let tip = c.chars().next().map(|c| crate::dialogs_insert::symbol_tip(c, font));
+                        ui.label(tip.unwrap_or_default());
+                    });
                     if b.clicked() {
                         let params = if font.is_empty() { json!({"char": c}) } else { json!({"char": c, "font": font}) };
                         if app.run("insert.symbol", params).is_ok() {

@@ -680,6 +680,76 @@ pub fn paint_font_warning(p: &egui::Painter, r: Rect) {
     p.circle_filled(at(10.0, 15.0), (1.0 * s).max(0.8), Color32::WHITE);
 }
 
+/// Fonts kept under Recently Used Fonts.
+pub const MAX_RECENT_FONTS: usize = 10;
+/// Longest font name kept there, bytes.
+const MAX_FONT_NAME: usize = 128;
+/// Starts a combo row that is a heading, not a choice.
+const HEADING: char = '\u{2}';
+
+/// Put `name` first in the recently used fonts (once, ignoring case), keeping
+/// [`MAX_RECENT_FONTS`]. A blank or overlong name is not added.
+pub fn push_recent_font(list: &mut Vec<String>, name: &str) {
+    let name = name.trim();
+    if name.is_empty() || name.len() > MAX_FONT_NAME || name.starts_with(HEADING) {
+        return;
+    }
+    let key = name.to_lowercase();
+    list.retain(|f| f.to_lowercase() != key);
+    list.insert(0, name.to_string());
+    list.truncate(MAX_RECENT_FONTS);
+}
+
+/// The saved recent fonts: junk entries are dropped, not the whole settings file.
+pub(crate) fn lenient_recent_fonts<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    let v = <Value as serde::Deserialize>::deserialize(d)?;
+    let mut out = Vec::new();
+    for name in v.as_array().into_iter().flatten().filter_map(Value::as_str).take(4 * MAX_RECENT_FONTS).collect::<Vec<_>>().into_iter().rev() {
+        push_recent_font(&mut out, name);
+    }
+    Ok(out)
+}
+
+/// The family a command applies: `format.font {"name"}` (font boxes) or `format.set
+/// {"props": {"font"}}` (the Font dialog).
+pub(crate) fn applied_font(id: &str, params: &Value) -> Option<String> {
+    let name = match id {
+        "format.font" => params.get("name"),
+        "format.set" => params.get("props").and_then(|p| p.get("font")),
+        _ => None,
+    }?;
+    name.as_str().map(str::to_string)
+}
+
+fn recent_fonts_id() -> egui::Id {
+    egui::Id::new("doc4me.recentFonts")
+}
+
+/// Hand the recently used fonts to the font boxes drawn from the next frame on.
+pub(crate) fn remember_recent_fonts(ctx: &egui::Context, list: &[String]) {
+    let now: std::sync::Arc<Vec<String>> = std::sync::Arc::new(list.to_vec());
+    ctx.data_mut(|d| d.insert_temp(recent_fonts_id(), now));
+}
+
+fn recent_fonts(ctx: &egui::Context) -> std::sync::Arc<Vec<String>> {
+    ctx.data(|d| d.get_temp(recent_fonts_id())).unwrap_or_default()
+}
+
+/// A font box's drop-down: the recently used fonts above all of them, each under its heading.
+/// None without recent fonts: the plain list needs no headings.
+fn font_rows(recent: &[String], items: &[String]) -> Option<Vec<String>> {
+    if recent.is_empty() {
+        return None;
+    }
+    let heading = |s: &str| format!("{HEADING}{s}");
+    let mut rows = Vec::with_capacity(recent.len() + items.len() + 2);
+    rows.push(heading(tl!("Recently Used Fonts")));
+    rows.extend(recent.iter().cloned());
+    rows.push(heading(tl!("All Fonts")));
+    rows.extend(items.iter().cloned());
+    Some(rows)
+}
+
 /// Indices of the `items` matching `query`, ignoring case: exact matches, then the names starting
 /// with it, then those containing it, each group in list order. A blank query matches everything.
 pub fn font_matches(query: &str, items: &[String]) -> Vec<usize> {
@@ -829,7 +899,8 @@ fn combo_impl(
         icons::paint(ui.painter(), Rect::from_center_size(ar.center(), vec2(DROPDOWN, DROPDOWN)), "dropdown", t.icon, t.accent);
         // The list drops from the box's left edge, as in Word, not from the arrow (#535).
         egui::Popup::menu(&aresp).anchor(resp.rect.union(ar)).show(|ui| {
-            if let Some(v) = combo_list(ui, width, current, items, preview) {
+            let rows = search.then(|| font_rows(&recent_fonts(ui.ctx()), items)).flatten();
+            if let Some(v) = combo_list(ui, width, current, rows.as_deref().unwrap_or(items), preview) {
                 out = Some(v);
                 ui.close();
             }
@@ -932,6 +1003,13 @@ fn list_rows<'a>(
         ui.set_min_width(width + 60.0);
         for k in range {
             let Some(it) = item(k) else { continue };
+            if let Some(title) = it.strip_prefix(HEADING) {
+                ui.allocate_ui_with_layout(vec2(ui.available_width(), row_h), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.set_min_height(row_h);
+                    ui.label(egui::RichText::new(title).small().strong());
+                });
+                continue;
+            }
             let lit = highlight == Some(k);
             let resp = match preview {
                 Some(p) => {
@@ -1005,6 +1083,7 @@ pub fn icon_button(ui: &mut Ui, icon: &str, tip: &str) -> Response {
     let st = drawn_state(ui, &resp, false);
     ui.painter().rect_filled(r, CornerRadius::same(4), st.fill);
     icons::paint(ui.painter(), Rect::from_center_size(r.center(), vec2(14.0, 14.0)), icon, t.icon, t.accent);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tip));
     resp.on_hover_text(tip)
 }
 
@@ -1191,6 +1270,32 @@ mod tests {
             .drop_without_applying_deltas();
         }
         out
+    }
+
+    #[test]
+    fn recent_fonts_lead_the_font_list() {
+        let mut list = Vec::new();
+        for n in 0..12 {
+            push_recent_font(&mut list, &format!("Font {n}"));
+        }
+        push_recent_font(&mut list, "font 5");
+        push_recent_font(&mut list, "  ");
+        push_recent_font(&mut list, &"x".repeat(200));
+        assert_eq!(list.len(), MAX_RECENT_FONTS);
+        assert_eq!(list.first().map(String::as_str), Some("font 5"));
+        assert!(!list.iter().any(|f| f == "Font 5"));
+        let rows = font_rows(&list[..2], &["Arial".to_string()]).unwrap();
+        assert_eq!(rows.len(), 5);
+        assert!(rows[0].starts_with(HEADING) && rows[3].starts_with(HEADING));
+        assert_eq!((rows[1].as_str(), rows[4].as_str()), ("font 5", "Arial"));
+        assert_eq!(font_rows(&[], &["Arial".to_string()]), None);
+        let saved: crate::UiState = serde_json::from_value(serde_json::json!({"recentFonts": ["A", 7, "a", "B"]})).unwrap();
+        assert_eq!(saved.recent_fonts, ["A", "B"], "junk and repeats are dropped, the order kept");
+        let mut app = crate::WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::new()), crate::Services::default());
+        app.run("format.font", serde_json::json!({"name": "Arial"})).unwrap();
+        assert_eq!(app.ui.recent_fonts, ["Arial"]);
+        app.execute("format.font", serde_json::json!({"name": "Georgia"})).unwrap();
+        assert_eq!(app.ui.recent_fonts, ["Arial"], "a script's fonts are not the user's");
     }
 
     #[test]

@@ -89,6 +89,7 @@ pub mod guides;
 pub mod hf_pane;
 pub mod i18n;
 pub mod icons;
+mod ime_delete;
 pub mod ink;
 pub mod keys;
 mod keytips;
@@ -118,6 +119,7 @@ pub mod ribbon_keys;
 pub mod ruler_tabs;
 pub mod screen_clip;
 pub mod scroll;
+pub mod spelling_pane;
 pub mod style_format;
 pub mod system_clipboard;
 pub mod table_mouse;
@@ -265,6 +267,9 @@ pub struct UiState {
     pub recent_symbols: Vec<dialogs_insert::RecentSymbol>,
     /// Colours picked in the Colors dialog (More Colors…), most recent first (#606).
     pub recent_colors: Vec<String>,
+    /// Fonts chosen in a font box or the Font dialog, most recent first.
+    #[serde(deserialize_with = "widgets::lenient_recent_fonts")]
+    pub recent_fonts: Vec<String>,
     /// Interface theme: light, dark, or follow the OS appearance (#115).
     pub theme: theme::Appearance,
     /// A faint Thai motif on the title bar and ribbon strip; none preserves the default appearance.
@@ -435,6 +440,7 @@ impl Default for UiState {
             saved_lists: Vec::new(),
             recent_symbols: Vec::new(),
             recent_colors: Vec::new(),
+            recent_fonts: Vec::new(),
             theme: theme::Appearance::default(),
             band_motif: theme::BandMotif::default(),
             pointer: pointer::Pointer::default(),
@@ -582,6 +588,8 @@ pub struct WordApp {
     pub colors: Option<colors::ColorsDialog>,
     /// The Restrict Editing pane (#412).
     pub restrict: dialogs_review::RestrictPane,
+    /// Review › Spelling & Grammar: the issue its pane is on.
+    pub spelling: Option<spelling_pane::SpellingForm>,
     /// References › Manage Table of Contents.
     pub lists_pane: lists_pane::ListsPane,
     pub status_msg: Option<(String, f64)>,
@@ -828,6 +836,7 @@ impl WordApp {
             dialog: None,
             colors: None,
             restrict: Default::default(),
+            spelling: None,
             lists_pane: Default::default(),
             status_msg: None,
             previews: previews::Previews::default(),
@@ -1068,7 +1077,17 @@ impl WordApp {
             return r;
         }
         let previous_selection = self.session.sel.clone();
+        let applied = widgets::applied_font(id, &params);
         let r = self.execute_user(id, params);
+        if let (Ok(_), Some(name)) = (&r, applied) {
+            widgets::push_recent_font(&mut self.ui.recent_fonts, &name);
+        }
+        // Proofing opens its pane; scripts keep the structured result.
+        if matches!(id, "review.spelling" | "review.editor")
+            && let Ok(v) = &r
+        {
+            self.spelling = Some(spelling_pane::SpellingForm::new(self, v.clone()));
+        }
         if matches!(id, "insert.picture" | "insert.icon" | "insert.onlinePicture") {
             self.select_inserted_picture(&r);
         }
@@ -2713,6 +2732,7 @@ impl WordApp {
         form_fields::popup(self, &ctx);
         dialogs::show(self, &ctx);
         colors::show(self, &ctx);
+        widgets::remember_recent_fonts(&ctx, &self.ui.recent_fonts);
         // These belong to the app: they show in the active window.
         if !self.doc_windows.visiting && windows::in_front(self, &ctx) {
             #[cfg(not(target_arch = "wasm32"))]

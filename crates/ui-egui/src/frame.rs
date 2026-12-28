@@ -312,6 +312,17 @@ impl Drag {
         self.deg = doc4me_geom::normalize_degrees((deg / step).round() * step);
     }
 
+    /// Keep a move on the axis the pointer went furthest along, on the page it started on.
+    /// Returns whether that is the horizontal one.
+    pub fn along_axis(&mut self, pointer: Pos2, scale: f32) -> bool {
+        let d = (pointer - self.press) / scale.max(0.01);
+        let across = d.x.abs() >= d.y.abs();
+        let (dx, dy) = if across { (d.x, 0.0) } else { (0.0, d.y) };
+        self.to_page = self.page;
+        self.rect = Rect::new(self.start.x + dx, self.start.y + dy, self.start.w, self.start.h);
+        across
+    }
+
     /// Follow the pointer. A move keeps the grabbed point under it, across pages too; a resize
     /// moves the grabbed edges, keeping `min` size and, with `keep_aspect`, the proportions.
     pub fn update(&mut self, pointer: Pos2, pages: &[egui::Rect], scale: f32, min: f32, keep_aspect: bool) {
@@ -395,6 +406,15 @@ pub fn resized(r: Rect, h: Handle, dx: f32, dy: f32, min: f32, keep_aspect: bool
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_locked_move_keeps_to_the_axis_the_pointer_went_along() {
+        let mut d = Drag::new(Grab::Move, 1, Rect::new(10.0, 20.0, 30.0, 40.0), 0.0, pos2(100.0, 100.0));
+        assert!(d.along_axis(pos2(160.0, 110.0), 2.0));
+        assert_eq!((d.to_page, d.rect), (1, Rect::new(40.0, 20.0, 30.0, 40.0)));
+        assert!(!d.along_axis(pos2(110.0, 40.0), 2.0));
+        assert_eq!(d.rect, Rect::new(10.0, -10.0, 30.0, 40.0));
+    }
 
     const R: Rect = Rect { x: 100.0, y: 50.0, w: 200.0, h: 100.0 };
 

@@ -14,7 +14,7 @@ type Show = fn(&mut WordApp, &mut Ui);
 
 /// The task panes by key, in the order they take their places: the first one of a side is the
 /// outermost.
-const PANES: [(&str, Show); 16] = [
+const PANES: [(&str, Show); 17] = [
     ("table", crate::table_pane::show),
     ("formatShape", crate::object_pane::show),
     ("formatting", show_formatting),
@@ -29,6 +29,7 @@ const PANES: [(&str, Show); 16] = [
     ("styleInspector", show_style_inspector),
     ("accessibility", show_accessibility),
     ("altText", show_alt_text),
+    ("spelling", show_spelling),
     ("restrictEditing", show_restrict_editing),
     ("comments", show_comments),
 ];
@@ -221,6 +222,12 @@ fn show_accessibility(app: &mut WordApp, ui: &mut Ui) {
 fn show_alt_text(app: &mut WordApp, ui: &mut Ui) {
     if app.session.view.alt_text_pane {
         crate::panes::dock(app, ui, "altText", "right", 260.0, crate::a11y_pane::alt_text);
+    }
+}
+
+fn show_spelling(app: &mut WordApp, ui: &mut Ui) {
+    if app.spelling.is_some() {
+        crate::panes::dock(app, ui, "spelling", "right", 280.0, crate::spelling_pane::show);
     }
 }
 
@@ -933,10 +940,14 @@ fn reply_key(document: u64, id: u32) -> egui::Id {
 /// draft until the field loses focus; then [`commit_comment`] writes it back with one
 /// `review.editComment`, so each editing session is one undo step.
 pub(crate) fn comment_editor(app: &mut WordApp, ui: &mut Ui, id: u32, font: Option<egui::FontId>, focus: bool) -> bool {
-    let Some(part) = app.session.doc.comments.get(&id).map(|c| c.part) else { return false };
+    let Some((part, resolved)) = app.session.doc.comments.get(&id).map(|c| (c.part, c.resolved)) else { return false };
     let key = edit_key(app.session.document_id(), id);
     let mut text = ui.data(|d| d.get_temp::<String>(key)).unwrap_or_else(|| app.session.doc.plain_text(StoryRef::Part(part)));
-    let mut edit = crate::widgets::text_box(&mut text).desired_rows(1).desired_width(f32::INFINITY).hint_text(tl!("Add a comment"));
+    // A resolved comment is read-only until it is reopened: its text can still be selected.
+    let locked = if resolved { text.clone() } else { String::new() };
+    let mut locked = locked.as_str();
+    let buffer: &mut dyn egui::TextBuffer = if resolved { &mut locked } else { &mut text };
+    let mut edit = crate::widgets::text_box(buffer).desired_rows(1).desired_width(f32::INFINITY).hint_text(tl!("Add a comment"));
     if let Some(f) = font {
         edit = edit.font(f);
     }
@@ -947,7 +958,14 @@ pub(crate) fn comment_editor(app: &mut WordApp, ui: &mut Ui, id: u32, font: Opti
     if r.changed() {
         ui.data_mut(|d| d.insert_temp(key, text));
     }
-    if r.lost_focus() {
+    // Ctrl+Enter (Cmd+Enter) is done with it, Escape puts the comment's text back.
+    if r.has_focus() && ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Enter)) {
+        r.surrender_focus();
+        commit_comment(app, ui.ctx(), id);
+    } else if r.lost_focus() {
+        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            ui.data_mut(|d| d.remove::<String>(key));
+        }
         commit_comment(app, ui.ctx(), id);
     }
     r.has_focus()
@@ -1449,6 +1467,42 @@ mod navigation_tests {
         h.state_mut().run("view.closeReviewingPane", json!({})).unwrap();
         h.run_steps(2);
         assert!(h.query_by_label("No revisions").is_none(), "closed");
+    }
+
+    /// Escape puts a comment's text back, Ctrl+Enter writes it, and a resolved one is read-only.
+    #[test]
+    fn a_comment_edit_is_written_or_dropped_and_a_resolved_one_is_locked() {
+        use egui_kittest::kittest::Queryable;
+        let mut a = WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::from_text("Alpha one.")), Default::default());
+        a.run("select.text", json!({"text": "Alpha"})).unwrap();
+        a.run("review.newComment", json!({"text": "Parent"})).unwrap();
+        a.run("view.commentsPane", json!({"value": true})).unwrap();
+        let (id, part) = a.session.doc.comments.iter().map(|(id, c)| (*id, c.part)).next().unwrap();
+        let mut h = egui_kittest::Harness::builder().with_size(vec2(1440.0, 900.0)).build_ui_state(
+            |ui, app: &mut WordApp| {
+                comment_editor(app, ui, id, None, false);
+            },
+            a,
+        );
+        h.run_steps(2);
+        let edit = |h: &mut egui_kittest::Harness<'_, WordApp>, typed: &str, key: egui::Key, modifiers: egui::Modifiers| {
+            h.get_by_role(egui::accesskit::Role::MultilineTextInput).focus();
+            h.run_steps(2);
+            h.event(egui::Event::Text(typed.into()));
+            h.run_steps(2);
+            for pressed in [true, false] {
+                h.event(egui::Event::Key { key, physical_key: None, pressed, repeat: false, modifiers });
+            }
+            h.run_steps(3);
+            h.state().session.doc.plain_text(StoryRef::Part(part)).trim_end().to_string()
+        };
+        assert_eq!(edit(&mut h, "zzz", egui::Key::Escape, egui::Modifiers::NONE), "Parent");
+        let ctrl = egui::Modifiers { ctrl: true, command: true, ..Default::default() };
+        let written = edit(&mut h, "!", egui::Key::Enter, ctrl);
+        assert!(written.contains('!') && !written.contains("zzz") && !written.contains('\n'), "{written}");
+        h.state_mut().run("review.resolveComment", json!({"id": id})).unwrap();
+        h.run_steps(2);
+        assert_eq!(edit(&mut h, "?", egui::Key::Enter, ctrl), written);
     }
 
     /// Enter starts a new line in a reply; Ctrl+Enter posts it once and leaves the body alone. A

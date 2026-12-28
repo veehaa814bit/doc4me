@@ -116,6 +116,7 @@ fn cpu_cost(f: impl FnOnce()) -> Option<f64> {
 
 #[test]
 fn conversion_work_scales_with_reference_and_formatting_runs() {
+    const REPEAT: usize = 12;
     let (small, big) = (dense(2_000), dense(16_000));
     let convert = |input: &Document| {
         let mut d = input.clone();
@@ -130,11 +131,12 @@ fn conversion_work_scales_with_reference_and_formatting_runs() {
     convert(&big);
     let (mut t1, mut t8) = (f64::INFINITY, f64::INFINITY);
     for _ in 0..3 {
-        let a = cpu_cost(|| (0..8).for_each(|_| convert(&small)));
-        let b = cpu_cost(|| convert(&big));
+        // The counter moves only every few milliseconds, so each side runs for many of those steps.
+        let a = cpu_cost(|| (0..8 * REPEAT).for_each(|_| convert(&small)));
+        let b = cpu_cost(|| (0..REPEAT).for_each(|_| convert(&big)));
         if let (Some(a), Some(b)) = (a, b) {
-            t1 = t1.min(a / 8.0);
-            t8 = t8.min(b);
+            t1 = t1.min(a / (8 * REPEAT) as f64);
+            t8 = t8.min(b / REPEAT as f64);
         }
     }
     if t1.is_finite() && t8.is_finite() {

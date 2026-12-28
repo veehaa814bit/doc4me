@@ -501,6 +501,8 @@ fn text_args(raw: impl IntoIterator<Item = std::ffi::OsString>) -> Vec<String> {
 }
 
 fn main() -> ExitCode {
+    // Before anything else: on Linux this may restart the program in place.
+    doc4me_engine::malloc_tuning::apply();
     let args = text_args(std::env::args_os().skip(1));
     match run(&args) {
         Ok(()) | Err(Failure::StdoutClosed) => ExitCode::SUCCESS,
