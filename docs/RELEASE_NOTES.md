@@ -2,9 +2,8 @@
 
 ## [Unreleased]
 
-## [1.2.6-rc.3] - 2026-12-28
+## The README now has highlights for v1.2.6-rc.3 - 2026-12-28
 
-- The README now has highlights for v1.2.6-rc.3.
 - Pointing at a style, font, size, colour, line spacing, theme or table style on the ribbon shows the result on the page before you click.
 - When a document is open in two windows, the caret in one keeps its place in the text while you edit in the other.
 - Spelling dictionaries already on your computer, such as LibreOffice's, are used for languages you haven't downloaded.
