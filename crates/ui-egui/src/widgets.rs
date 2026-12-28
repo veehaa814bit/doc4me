@@ -768,6 +768,8 @@ fn combo_impl(
         // The arrow's box is painted here, under the field, once its size is known.
         let arrow_bg = ui.painter().add(egui::Shape::Noop);
         let resp = ui.add(te);
+        #[cfg(test)]
+        ui.data_mut(|d| d.insert_temp(egui::Id::new(("combo_rect", id)), resp.rect));
         if let Some(shown) = shown_as {
             paint_font_warning(ui.painter(), Rect::from_min_size(pos2(resp.rect.min.x + 2.0, resp.rect.center().y - 6.5), vec2(13.0, 13.0)));
             resp.clone().on_hover_text(missing_font_tip(current, shown));

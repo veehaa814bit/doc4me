@@ -287,10 +287,13 @@ pub fn ppr_inner(w: &mut W, p: &ParaProps, framed: bool, num_change: Option<&Cha
         }
     }
     toggle(w, "w:widowControl", p.widow_control);
-    if let Some(nr) = p.numbering {
+    // (A tracked change can be all there is: text numbered by hand in an old version of Word.)
+    if p.numbering.is_some() || num_change.is_some() {
         w.open("w:numPr", &[]);
-        w.val("w:ilvl", &n(nr.level.min(8) as i64));
-        w.val("w:numId", &n(nr.num as i64));
+        if let Some(nr) = p.numbering {
+            w.val("w:ilvl", &n(nr.level.min(8) as i64));
+            w.val("w:numId", &n(nr.num as i64));
+        }
         if let Some(a) = num_change {
             let refs: Vec<(&str, &str)> = a.iter().map(|(k, v)| (*k, v.as_str())).collect();
             w.empty("w:numberingChange", &refs);

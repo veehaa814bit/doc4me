@@ -127,6 +127,8 @@ pub struct FontFace {
     /// The family's names in other languages (宋体 for SimSun), from the `name` table. Lookups by
     /// family name accept them; the font list shows them in a matching interface language.
     pub local_names: Vec<LocalName>,
+    /// The face's PostScript name ("SourceSans3-Bold"), when the font holds one face.
+    postscript: Option<String>,
     /// usWeightClass-style weight (400 = regular).
     pub weight: f32,
     pub italic: bool,
@@ -398,6 +400,8 @@ struct CatalogEntry {
     family: String,
     style: String,
     legacy: String,
+    /// The face's PostScript name ([`postscript_name`]).
+    postscript: Option<String>,
     local: Vec<LocalName>,
     /// A Chinese, Japanese or Korean font ([`FontFace::is_east_asian`]).
     east_asian: bool,
@@ -702,6 +706,12 @@ fn local_names(f: &skrifa::FontRef<'_>, family: &str, id1: Option<&str>) -> Vec<
     out
 }
 
+/// The face's PostScript name (name ID 6), as PDF viewers and design programs name fonts on the
+/// clipboard. The specification allows 63 characters; a damaged font's longer one is no name.
+fn postscript_name(f: &skrifa::FontRef<'_>) -> Option<String> {
+    name(f, &[StringId::POSTSCRIPT_NAME]).filter(|n| n.len() <= 127)
+}
+
 /// A face's family and style names (the default instance's style for a variable font), and its
 /// legacy family name (name ID 1) when it has one.
 pub(crate) fn face_names(f: &skrifa::FontRef<'_>) -> Option<(String, String, Option<String>)> {
@@ -848,6 +858,9 @@ struct Found {
     style: String,
     /// The legacy family name ([`FontFace::legacy_family`]).
     legacy: String,
+    /// The face's PostScript name ([`postscript_name`]); the scan's catalog keeps it.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    postscript: Option<String>,
     /// The family's names in other languages ([`FontFace::local_names`]).
     local: Vec<LocalName>,
     /// A Chinese, Japanese or Korean font ([`FontFace::is_east_asian`]); the scan's catalog keeps it.
@@ -876,13 +889,13 @@ fn font_faces(f: &skrifa::FontRef<'_>, index: u32) -> Vec<Found> {
         let legacy = legacy_family(&family, &style);
         // Name ID 1 names the default instance only: keep the names of the whole family.
         let local = local.iter().filter(|n| n.english.eq_ignore_ascii_case(&family)).cloned().collect();
-        named.push(Found { index, family: family.clone(), style, legacy, local, east_asian, coords });
+        named.push(Found { index, family: family.clone(), style, legacy, postscript: None, local, east_asian, coords });
     }
     if !named.is_empty() {
         return named;
     }
     let legacy = id1.filter(|n| !n.eq_ignore_ascii_case(&family)).unwrap_or_else(|| legacy_family(&family, &style));
-    vec![Found { index, family, style, legacy, local, east_asian, coords: Vec::new() }]
+    vec![Found { index, family, style, legacy, postscript: postscript_name(f), local, east_asian, coords: Vec::new() }]
 }
 
 /// Most faces one font file adds (collection members, variable fonts' named instances).
@@ -946,6 +959,7 @@ fn make_face(bytes: FontBytes, index: u32, family: String, style: String, legacy
         style,
         legacy_family,
         local_names: Vec::new(),
+        postscript: if coords.is_empty() { postscript_name(&f) } else { None },
         weight,
         italic,
         upem: m.units_per_em.max(1) as f64,
@@ -1158,6 +1172,24 @@ impl FontDb {
         None
     }
 
+    /// The face whose PostScript name is `name` ("SourceSans3-BoldIt"): the family name Word lists
+    /// it under and whether it is that family's bold and italic. `None` when no font has it.
+    pub fn by_postscript_name(&self, name: &str) -> Option<(String, bool, bool)> {
+        let is = |p: &Option<String>| p.as_ref().is_some_and(|p| p.eq_ignore_ascii_case(name));
+        let ribbi = |legacy: &str, style: &str| {
+            let bold = base_style(style).split_whitespace().any(|w| w.eq_ignore_ascii_case("bold"));
+            (legacy.to_string(), bold, style_italic(style))
+        };
+        if let Some(f) = self.read_faces().iter().find(|f| is(&f.postscript)) {
+            return Some(ribbi(&f.legacy_family, &f.style));
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(c) = self.read_catalog().iter().find(|c| is(&c.postscript)) {
+            return Some(ribbi(&c.legacy, &c.style));
+        }
+        None
+    }
+
     /// Style names available for `family` (Regular first, then by weight). For a legacy family
     /// name ("Roboto Light"), the styles of the faces it names ("Light", "Light Italic"); for a
     /// localized name (宋体), those of the family it names.
@@ -1286,6 +1318,7 @@ impl FontDb {
                         family: f.family,
                         style: f.style,
                         legacy: f.legacy,
+                        postscript: f.postscript,
                         local: f.local,
                         east_asian: f.east_asian,
                         path: p.clone(),

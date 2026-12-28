@@ -30,10 +30,34 @@ fn repeated_words(text: &str, ws: &[(usize, usize)], lang: ProofLang, v: &mut Ve
     for pair in ws.windows(2) {
         let [(a0, b0), (a1, b1)] = pair else { continue };
         let (Some(w0), Some(w1), Some(gap)) = (text.get(*a0..*b0), text.get(*a1..*b1), text.get(*b0..*a1)) else { continue };
-        if !gap.is_empty() && gap.chars().all(char::is_whitespace) && letters(w0) && w0.to_lowercase() == w1.to_lowercase() {
+        if !gap.is_empty() && gap.chars().all(char::is_whitespace) && letters(w0) && composed(w0) == composed(w1) {
             v.push(issue(*a0, *b1, format!("Palabra repetida: «{w1}»"), vec![w0.to_string()], lang));
         }
     }
+}
+
+/// `w` in lower case with its accents on their letters: the same word typed on a Mac (`más`
+/// as three letters and a combining accent) and on a PC reads alike.
+fn composed(w: &str) -> String {
+    let mut out = String::with_capacity(w.len());
+    for c in w.to_lowercase().chars() {
+        let whole = match (out.chars().next_back(), c) {
+            (Some('a'), '\u{301}') => 'á',
+            (Some('e'), '\u{301}') => 'é',
+            (Some('i'), '\u{301}') => 'í',
+            (Some('o'), '\u{301}') => 'ó',
+            (Some('u'), '\u{301}') => 'ú',
+            (Some('u'), '\u{308}') => 'ü',
+            (Some('n'), '\u{303}') => 'ñ',
+            _ => {
+                out.push(c);
+                continue;
+            }
+        };
+        out.pop();
+        out.push(whole);
+    }
+    out
 }
 
 fn spaces(text: &str, lang: ProofLang, v: &mut Vec<Issue>) {
@@ -186,6 +210,14 @@ mod tests {
 
     /// A closing mark with nothing open is still flagged, after a sentence or a clause that closed
     /// an earlier question, and with the sentence it closes offered with its opening mark.
+    #[test]
+    fn a_repeated_word_is_found_however_its_accents_are_typed() {
+        let found = |text: &str| check(text, ProofLang::Pack("es")).iter().filter(|i| i.message.starts_with("Palabra repetida")).count();
+        assert_eq!(found("Es ma\u{301}s más grande"), 1);
+        assert_eq!(found("El Nin\u{303}o niño"), 1);
+        assert_eq!(found("mas más"), 0, "two words");
+    }
+
     #[test]
     fn closing_marks_with_nothing_open_are_still_flagged() {
         for (text, flagged, offered) in [

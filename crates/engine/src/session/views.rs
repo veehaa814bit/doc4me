@@ -10,12 +10,13 @@ use doc4me_doc::props::CharProps;
 use doc4me_doc::{Pos, StoryRef};
 use doc4me_layout::DocLayout;
 
+use super::follow::Seen;
 use super::{ColumnBlock, LaidOut, MathEdit, Selection, Session, TableSelection, TypedWord, ViewState, Widened};
 use crate::cmd::canvas::CanvasMember;
 
 /// One window's view of a document: its selection and caret state, and how it shows the page
 /// (zoom, view mode, panes, ruler…). Its positions can be stale after edits made through another
-/// window; [`Session::swap_view`] makes them valid again.
+/// window; [`Session::swap_view`] moves them with the text.
 pub struct WindowView {
     sel: Selection,
     view: ViewState,
@@ -41,6 +42,8 @@ pub struct WindowView {
     /// The document and its revision when the view was taken out.
     document_id: u64,
     rev: u64,
+    /// The text its positions are in, as it was then.
+    seen: Seen,
 }
 
 impl WindowView {
@@ -86,18 +89,27 @@ impl Session {
             layout: self.layout.clone(),
             document_id: self.document_id,
             rev: self.rev,
+            seen: self.seen_now(Seen::default()),
         }
+    }
+
+    /// The stories this view's positions are in, for a view taken out now.
+    fn seen_now(&self, last: Seen) -> Seen {
+        let stories = std::iter::once(self.sel.focus.story).chain(self.hf_return.as_ref().map(|s| s.focus.story));
+        Seen::of(self, stories, last)
     }
 
     /// Make `v` the active document's view and leave the one it had in `v`. When the document
     /// changed since `v` was taken out (another window edited it, or `v` is of another document),
-    /// its positions are clamped into the document, and what only made sense for the text it was
+    /// its caret and selection follow the text they were in, clamped into the document, and what only made sense for the text it was
     /// taken from (a column block, selected cells, the word being typed) is dropped.
     pub fn swap_view(&mut self, v: &mut WindowView) {
         let current = v.document_id == self.document_id && v.rev == self.rev;
         let same_document = v.document_id == self.document_id;
         let in_header_footer = replace(&mut v.in_header_footer, self.in_header_footer());
         (v.document_id, v.rev) = (self.document_id, self.rev);
+        let seen = take(&mut v.seen);
+        v.seen = self.seen_now(if current { seen.clone() } else { Seen::default() });
         swap(&mut self.sel, &mut v.sel);
         swap(&mut self.view, &mut v.view);
         swap(&mut self.pending, &mut v.pending);
@@ -121,6 +133,9 @@ impl Session {
             swap(&mut self.layout, &mut v.layout);
             return;
         }
+        // The window left (`v` now) is where the text was edited.
+        self.sel = seen.follow(self, &self.sel, &v.sel.focus);
+        self.hf_return = self.hf_return.take().map(|s| seen.follow(self, &s, &v.sel.focus));
         // The window left has the newer layout: this one starts from it.
         v.layout = self.layout.clone();
         self.hf_return = self.hf_return.take().map(|s| Selection { anchor: self.doc.clamp(&s.anchor), focus: self.doc.clamp(&s.focus) });

@@ -548,12 +548,41 @@ fn mi_icon(ui: &mut Ui, app: &mut WordApp, icon: &str, label: &str, id: &str, pa
 
 /// A menu item whose text is already in the interface language.
 pub(crate) fn mi_text(ui: &mut Ui, app: &mut WordApp, text: &str, id: &str, params: Value) {
+    mi_button(ui, app, text, id, params);
+}
+
+fn mi_button(ui: &mut Ui, app: &mut WordApp, text: &str, id: &str, params: Value) -> egui::Response {
     let sc = crate::widgets::shortcut_text(app, id);
     let enabled = crate::widgets::enabled(app, id);
     let resp = ui.add_enabled(enabled, egui::Button::new(text).shortcut_text(sc).min_size(vec2(200.0, 0.0)));
     if resp.clicked() {
         crate::widgets::run_from_ribbon(app, id, params);
         ui.close();
+    }
+    resp
+}
+
+/// [`mi`], with the page showing what the item would do while it is pointed at.
+fn mi_live(ui: &mut Ui, app: &mut WordApp, label: &str, id: &str, params: Value) {
+    mi_live_text(ui, app, tl!(label), id, params);
+}
+
+/// [`mi_live`] for text already in the interface language.
+fn mi_live_text(ui: &mut Ui, app: &mut WordApp, text: &str, id: &str, params: Value) {
+    let resp = mi_button(ui, app, text, id, params.clone());
+    if resp.hovered() && !resp.clicked() {
+        crate::mini_toolbar::preview(app, "ribbon_menu", None, Some((id, params)));
+    }
+}
+
+/// The choice pointed at in the ribbon control just drawn, shown on the page as `command` would
+/// leave it. Text formatting is shown on selected text only: at a caret it is for what is typed next.
+fn preview_choice(ui: &Ui, app: &mut WordApp, command: &str, params: impl FnOnce(&mut WordApp, String) -> Option<Value>) {
+    if let Some(choice) = crate::widgets::take_hover(ui.ctx())
+        && !app.session.sel.is_collapsed()
+        && let Some(params) = params(app, choice)
+    {
+        crate::mini_toolbar::preview(app, "ribbon_menu", None, Some((command, params)));
     }
 }
 
@@ -788,6 +817,7 @@ fn home(app: &mut WordApp, ui: &mut Ui) {
                 let font = app.previews.font_shown(&stored_font);
                 let fams = app.previews.families();
                 let prev = app.previews.font_preview_fn();
+                crate::widgets::take_hover(ui.ctx());
                 if let Some(f) = crate::widgets::font_combo_warned(ui, "font", 150.0, &font, &fams, Some(&*prev), warning.as_deref()) {
                     let _ = if f == crate::widgets::ADD_FONT {
                         app.run("font.add", json!({}))
@@ -797,6 +827,8 @@ fn home(app: &mut WordApp, ui: &mut Ui) {
                         let f = app.previews.font_stored(&f);
                         app.run("format.font", json!({"name": f}))
                     };
+                } else {
+                    preview_choice(ui, app, "format.font", |app, f| Some(json!({"name": app.previews.font_stored(&f)})));
                 }
                 let size = st
                     .get("size")
@@ -809,6 +841,8 @@ fn home(app: &mut WordApp, ui: &mut Ui) {
                     && let Ok(x) = v.trim().parse::<f64>()
                 {
                     let _ = app.run("format.size", json!({"size": x}));
+                } else {
+                    preview_choice(ui, app, "format.size", |_, v| v.parse::<f64>().ok().map(|x| json!({"size": x})));
                 }
                 ui.add_space(3.0);
                 small(ui, app, "grow", None, "Increase Font Size", "format.growFont", json!({}), false);
@@ -881,6 +915,7 @@ fn home(app: &mut WordApp, ui: &mut Ui) {
                     mi(ui, app, "All Caps", "format.allCaps", json!({}));
                     mi(ui, app, "Double Strikethrough", "format.doubleStrikethrough", json!({}));
                 });
+                crate::widgets::take_hover(ui.ctx());
                 split(
                     ui,
                     app,
@@ -897,6 +932,7 @@ fn home(app: &mut WordApp, ui: &mut Ui) {
                                 let c = h.rgb().unwrap_or(doc4me_doc::Rgb::WHITE);
                                 let (r, resp) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::click());
                                 ui.painter().rect_filled(r, 2.0, egui::Color32::from_rgb(c.0, c.1, c.2));
+                                crate::widgets::note_hover(ui, &resp, h.ooxml());
                                 if resp.on_hover_text(h.name()).clicked() {
                                     app.canvas.last_highlight = h.ooxml().to_string();
                                     // At a caret a pick changes the pen's colour while the mode is on.
@@ -915,6 +951,7 @@ fn home(app: &mut WordApp, ui: &mut Ui) {
                         mi(ui, app, "No Color", "format.highlight", json!({"color": "none"}));
                     },
                 );
+                preview_choice(ui, app, "format.highlight", |_, c| Some(json!({"color": c})));
                 let fc = app.canvas.last_font_color.clone();
                 let sw = doc4me_doc::Rgb::parse(&fc).map(crate::theme::c32);
                 split(ui, app, "fontcolor", "Font Color", "format.color", json!({"color": fc}), false, sw, |ui, app| {
@@ -922,6 +959,7 @@ fn home(app: &mut WordApp, ui: &mut Ui) {
                     let theme = app.session.doc.settings.theme_colors.clone();
                     crate::colors::menu(ui, app, &theme, Target::cmd("format.color").remember(Remember::FontColor));
                 });
+                preview_choice(ui, app, "format.color", |_, c| Some(json!({"color": c})));
             });
         });
     });
@@ -1035,18 +1073,22 @@ fn home(app: &mut WordApp, ui: &mut Ui) {
                 ui.add_space(4.0);
                 menu_button(ui, app, "lineSpacing", None, "Line and Paragraph Spacing", false, "para.lineSpacing", |ui, app| {
                     for v in [1.0, 1.15, 1.5, 2.0, 2.5, 3.0] {
-                        mi(ui, app, &format!("{v}"), "para.lineSpacing", json!({"value": v}));
+                        mi_live(ui, app, &format!("{v}"), "para.lineSpacing", json!({"value": v}));
                     }
                     ui.separator();
                     let (before, after) = spacing_labels(&app.session);
-                    mi(ui, app, before, "para.addSpaceBefore", json!({}));
-                    mi(ui, app, after, "para.removeSpaceAfter", json!({}));
+                    mi_live(ui, app, before, "para.addSpaceBefore", json!({}));
+                    mi_live(ui, app, after, "para.removeSpaceAfter", json!({}));
                     mi(ui, app, "Line Spacing Options…", "para.dialog", json!({}));
                 });
                 split(ui, app, "shading", "Shading", "para.shading", json!({"color": app.canvas.last_shading.clone()}), false, None, |ui, app| {
-                    mi(ui, app, "No Color", "para.shading", json!({"color": null}));
+                    mi_live(ui, app, "No Color", "para.shading", json!({"color": null}));
                     let theme = app.session.doc.settings.theme_colors.clone();
                     crate::colors::menu(ui, app, &theme, Target::cmd("para.shading").remember(Remember::Shading));
+                    // (Shading is the whole paragraph's: it shows at a caret too.)
+                    if let Some(c) = crate::widgets::take_hover(ui.ctx()) {
+                        crate::mini_toolbar::preview(app, "ribbon_menu", None, Some(("para.shading", json!({"color": c}))));
+                    }
                 });
                 split(ui, app, "borders", "Borders", "para.borders", json!({"kind": "bottom"}), false, None, |ui, app| {
                     for (l, k) in [
@@ -1522,7 +1564,7 @@ fn design(app: &mut WordApp, ui: &mut Ui) {
     group(ui, "Themes", None, app, |ui, app| {
         menu_button(ui, app, "themes", Some("Themes"), "Themes", true, "design.themes", |ui, app| {
             for (name, ..) in doc4me_engine::cmd::design::THEMES {
-                mi(ui, app, name, "design.theme", json!({"name": name}));
+                mi_live(ui, app, name, "design.theme", json!({"name": name}));
             }
         });
     });
@@ -1531,12 +1573,12 @@ fn design(app: &mut WordApp, ui: &mut Ui) {
         stack(ui, |ui| {
             menu_button(ui, app, "colors", Some("Colors"), "Theme Colors", false, "design.themeColors", |ui, app| {
                 for (name, ..) in doc4me_engine::cmd::design::THEMES {
-                    mi(ui, app, name, "design.themeColors", json!({"name": name}));
+                    mi_live(ui, app, name, "design.themeColors", json!({"name": name}));
                 }
             });
             menu_button(ui, app, "fonts", Some("Fonts"), "Theme Fonts", false, "design.themeFonts", |ui, app| {
                 for (name, h, b, _) in doc4me_engine::cmd::design::THEMES {
-                    mi_text(ui, app, &format!("{}: {h} / {b}", tl!(name)), "design.themeFonts", json!({"heading": h, "body": b}));
+                    mi_live_text(ui, app, &format!("{}: {h} / {b}", tl!(name)), "design.themeFonts", json!({"heading": h, "body": b}));
                 }
             });
         });
@@ -1553,7 +1595,7 @@ fn design(app: &mut WordApp, ui: &mut Ui) {
                 ] {
                     // "Open" here is a loose spacing, not the File command.
                     let text = if v == "open" { crate::i18n::tc("spacing", l) } else { tl!(l) };
-                    mi_text(ui, app, text, "design.paragraphSpacing", json!({"value": v}));
+                    mi_live_text(ui, app, text, "design.paragraphSpacing", json!({"value": v}));
                 }
             });
             menu_button(ui, app, "scaleFontSizes", Some("Scale Font Sizes"), "Scale Font Sizes", false, "design.scaleFontSizes", |ui, app| {
@@ -2918,11 +2960,18 @@ fn table_design(app: &mut WordApp, ui: &mut Ui) {
         styles.sort_by_key(|(builtin, _, _)| *builtin);
         egui::ScrollArea::horizontal().max_width(420.0).show(ui, |ui| {
             ui.horizontal(|ui| {
+                let mut over = None;
                 for (_, id, name) in styles {
-                    if crate::previews::table_style_tile(ui, app, &id).on_hover_text(name).clicked() {
+                    let tile = crate::previews::table_style_tile(ui, app, &id).on_hover_text(name);
+                    if tile.clicked() {
+                        app.canvas.preview_spent = Some("table_styles");
                         let _ = app.run("table.style", json!({"style": id}));
                     }
+                    if tile.hovered() {
+                        over = Some(id);
+                    }
                 }
+                crate::mini_toolbar::preview(app, "table_styles", None, over.map(|id| ("table.style", json!({"style": id}))));
             });
         });
         stack(ui, |ui| {

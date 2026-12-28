@@ -864,37 +864,25 @@ fn adopt(s: &mut Session, src: Document) -> Fragment {
     Fragment { blocks, parts, radio_source: Some(0), ..Default::default() }
 }
 
-/// Another program's bold face named as a font ("Arial-BoldMT", "LiberationSans-BoldItalic")
-/// becomes the face's family with the bold (and italic) flags, so the Bold button turns it off
-///. Only when the family has a lighter regular face and with those flags draws
-/// in the very face the name picked.
+/// Another program's bold or italic face named as a font ("Arial-BoldMT", "SourceSans3-BoldIt")
+/// becomes the family with the bold and italic flags, so the Bold and Italic buttons turn it off.
+/// Only when they can: the family has a lighter face, and its bold is drawn bold.
 fn bold_face_to_flag(c: &mut CharProps) {
-    const BOLD: [&str; 3] = ["-boldmt", "-bold", " bold"];
-    const BOLD_ITALIC: [&str; 7] = ["-bolditalicmt", "-bolditalic", "-boldobliquemt", "-boldoblique", "-boldit", " bold italic", " bold oblique"];
-    let Some(font) = c.font.as_deref() else { return };
-    let lower = font.to_ascii_lowercase();
-    let italic = BOLD_ITALIC.iter().any(|suffix| lower.ends_with(suffix));
-    if !italic && !BOLD.iter().any(|suffix| lower.ends_with(suffix)) {
+    let Some((family, bold, italic)) = c.font.as_deref().and_then(doc4me_fonts::word::face_name) else { return };
+    if !bold && !italic {
         return;
     }
-    let named = doc4me_fonts::word::resolve(font, false, false);
-    if named.substituted || named.face.weight < 600.0 {
-        return;
-    }
-    let family = named.face.family.to_string();
-    // The face Bold off would draw in (#10993; the italic one for a bold italic name).
-    let unbolded = doc4me_fonts::word::resolve(&family, false, italic).face;
-    if unbolded.weight >= 600.0 {
-        return;
-    }
-    let with_flags = doc4me_fonts::word::resolve(&family, true, italic).face;
-    if with_flags.id() == named.face.id() {
-        c.font = Some(family);
-        c.bold = Some(true);
-        c.bold_cs = Some(true);
-        if italic {
-            c.italic = Some(true);
-            c.italic_cs = Some(true);
+    let family = family.into_owned();
+    if bold {
+        let looks_bold = |r: &doc4me_fonts::word::Resolved| r.synth_bold || r.face.weight >= 600.0;
+        let resolve = |bold| doc4me_fonts::word::resolve(&family, bold, italic);
+        if !looks_bold(&resolve(true)) || looks_bold(&resolve(false)) {
+            return;
         }
+        (c.bold, c.bold_cs) = (Some(true), Some(true));
     }
+    if italic {
+        (c.italic, c.italic_cs) = (Some(true), Some(true));
+    }
+    c.font = Some(family);
 }

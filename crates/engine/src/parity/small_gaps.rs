@@ -457,3 +457,35 @@ fn updating_all_fields_covers_the_carets_story() {
     let shown = s.doc.para(story, &path).unwrap().objects.iter().any(|o| matches!(o, InlineObject::Field { result, .. } if result == "Ada"));
     assert!(shown);
 }
+
+/// A merged cell in the selection: what Cut takes away is what it copied, no more and no less.
+#[test]
+fn a_cut_over_a_merged_cell_clears_what_it_copied() {
+    for merged in [true, false] {
+        let mut s = s();
+        s.run("insert.table", &json!({"rows": 3, "cols": 3})).unwrap();
+        for (i, t) in ["A1", "B1", "C1", "A2", "B2", "C2", "A3", "B3", "C3"].iter().enumerate() {
+            if i > 0 {
+                s.run("text.tab", &json!({})).unwrap();
+            }
+            s.run("text.insert", &json!({"text": t})).unwrap();
+        }
+        let pick = |s: &mut Session, a: &str, b: &str| {
+            s.run("select.text", &json!({"text": a})).unwrap();
+            let from = s.sel.ordered().0;
+            s.run("select.text", &json!({"text": b})).unwrap();
+            s.sel = Selection { anchor: from, focus: s.sel.ordered().1 };
+        };
+        if merged {
+            pick(&mut s, "A1", "B1");
+            s.run("table.merge", &json!({})).unwrap();
+        }
+        pick(&mut s, "A1", "A2");
+        let copied = s.run("edit.copy", &json!({})).unwrap()["text"].as_str().unwrap().to_string();
+        s.run("edit.cut", &json!({})).unwrap();
+        let left = s.doc.plain_text(StoryRef::Body);
+        for t in ["A1", "B1", "C1", "A2", "B2", "C2", "A3", "B3", "C3"] {
+            assert_ne!(copied.contains(t), left.contains(t), "{t}: copied {copied:?}, left {left:?}");
+        }
+    }
+}
