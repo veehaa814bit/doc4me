@@ -30,9 +30,10 @@ const EDGE_MAX_DT: f32 = 0.1;
 pub struct CanvasState {
     /// The table size under the pointer in Insert › Table's grid, for this frame.
     pub(crate) table_preview: Option<(usize, usize)>,
-    /// The command under the pointer on the floating toolbar, for this frame.
+    /// The command under the pointer on the floating toolbar, in a ribbon gallery or in one of the
+    /// ribbon's menus, for this frame.
     pub(crate) command_preview: Option<(String, serde_json::Value)>,
-    /// The floating toolbar's control that was clicked, while the pointer is still on it.
+    /// The control that was clicked, while the pointer is still on it.
     pub(crate) preview_spent: Option<&'static str>,
     /// The page with that table in it, or as that command would leave it ([`shown_preview`]).
     preview: Option<PagePreview>,
@@ -260,7 +261,7 @@ struct PagePreview {
 }
 
 /// The page as Insert › Table would leave it while its grid is pointed at, or as a command of the
-/// floating toolbar would while its control is. It runs on a copy: a click applies the command to
+/// floating toolbar or a ribbon gallery would while its control is. It runs on a copy: a click applies the command to
 /// the document.
 fn shown_preview(app: &mut WordApp, live: &std::sync::Arc<DocLayout>) -> Option<std::rc::Rc<doc4me_engine::Preview>> {
     let command = app.canvas.command_preview.take();

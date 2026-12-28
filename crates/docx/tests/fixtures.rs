@@ -1291,6 +1291,22 @@ fn rotated_ole_objects_round_trip() {
     assert_eq!(o.frame().unwrap().2.effect, [-18.0, 18.0, -18.0, 18.0], "the effect extent is kept as written");
 }
 
+/// Text whose tracked change is that it was numbered (`w:numberingChange` with no list, as old
+/// versions of Word wrote it): the change stays with its author.
+#[test]
+fn a_numbering_change_without_a_list_round_trips() {
+    let body = r#"<w:p><w:pPr><w:numPr><w:numberingChange w:id="6" w:author="Alice" w:date="2026-10-01T00:00:00Z" w:original="1."/></w:numPr></w:pPr><w:r><w:t>Item</w:t></w:r></w:p>"#;
+    let d = read_body(body);
+    let change = |d: &Document| {
+        let p = paras(d)[0].props.clone();
+        let c = p.num_change.clone().expect("the change is kept");
+        (p.numbering, c.original, d.revisions[c.rev as usize].author.clone())
+    };
+    assert_eq!(change(&d), (None, "1.".into(), "Alice".into()));
+    let bytes = doc4me_docx::write(&d).unwrap();
+    assert_eq!(change(&doc4me_docx::read(&bytes).unwrap()), change(&d));
+}
+
 /// Issue #41: tracked formatting changes (ECMA-376 §17.13.5) survive open and save — run,
 /// paragraph mark, paragraph, numbering, table, row, cell and section — each written last in
 /// its parent, holding the properties before the change.

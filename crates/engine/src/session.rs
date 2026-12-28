@@ -411,6 +411,7 @@ fn value_bytes(v: &Value) -> usize {
 #[path = "session/documents.rs"]
 mod documents;
 mod find_results;
+mod follow;
 mod views;
 pub use documents::{DocInfo, DocState, MAX_DOCUMENTS};
 pub use views::{Preview, WindowView};

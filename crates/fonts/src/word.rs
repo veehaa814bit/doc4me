@@ -2,6 +2,7 @@
 //! with metric-compatible substitutes for common proprietary document fonts, and Word-style line
 //! metrics (Windows ascent/descent, which is what Word uses for single line spacing).
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
@@ -431,9 +432,11 @@ fn overpass_weight(family: &str) -> Option<f32> {
 /// Italic"): the family and the style it names, when `family` isn't itself an installed family.
 /// Windows finds such faces by their full names, so Word draws "Arial Bold" with Arial's bold;
 /// families whose names end in other words ("Calibri Light", "Arial Black") stay as they are.
-pub fn face_name(family: &str) -> Option<(&str, bool, bool)> {
+/// PDF viewers and design programs name an installed font's face by its PostScript name
+/// ("SourceSans3-Bold") in what they copy; that is the same face.
+pub fn face_name(family: &str) -> Option<(Cow<'_, str>, bool, bool)> {
     if family.eq_ignore_ascii_case("*Tahoma-Bold-4304") {
-        return Some(("Tahoma", true, false));
+        return Some(("Tahoma".into(), true, false));
     }
     const OVERPASS_STYLES: &[(&str, bool, bool); 4] =
         &[(" extralight", false, false), (" light", false, false), (" semibold", true, false), (" extrabold", true, false)];
@@ -442,7 +445,7 @@ pub fn face_name(family: &str) -> Option<(&str, bool, bool)> {
         && let Some((suffix, bold, italic)) = OVERPASS_STYLES.iter().find(|(suffix, ..)| lower.ends_with(suffix))
     {
         let base = family.get(..family.len() - suffix.len())?.trim_end();
-        return Some((base, *bold, *italic));
+        return Some((base.into(), *bold, *italic));
     }
     const STYLES: [(&str, bool, bool); 7] = [
         (" bold italic", true, true),
@@ -453,19 +456,54 @@ pub fn face_name(family: &str) -> Option<(&str, bool, bool)> {
         (" bold", true, false),
         (" regular", false, false),
     ];
-    let (suffix, bold, italic) = STYLES.iter().find(|(s, ..)| lower.ends_with(s))?;
+    let Some((suffix, bold, italic)) = STYLES.iter().find(|(s, ..)| lower.ends_with(s)) else {
+        // (A PostScript name sets the style off with a hyphen and has no spaces.)
+        let db = FontDb::global();
+        let postscript = family.contains('-') && !family.contains(' ') && !db.has_family(family);
+        if !postscript {
+            return None;
+        }
+        return match db.by_postscript_name(family) {
+            Some((base, bold, italic)) => Some((base.into(), bold, italic)),
+            None => hyphened_style(family, &lower).filter(|(base, ..)| known(db, base)).map(|(base, bold, italic)| (base.into(), bold, italic)),
+        };
+    };
     let base = family.get(..family.len() - suffix.len())?.trim_end();
     if base.is_empty() || FontDb::global().has_family(family) {
         return None;
     }
-    Some((base, *bold, *italic))
+    Some((base.into(), *bold, *italic))
+}
+
+/// Whether `family` is installed, or has an open stand-in made for it that is.
+fn known(db: &FontDb, family: &str) -> bool {
+    db.has_family(family) || open_substitute(family).is_some_and(|open| db.has_family(open))
+}
+
+/// The family and style of a PostScript-like name of a face that isn't installed itself, though
+/// its family may be ("Inter-Bold", "Arial-BoldMT", "TimesNewRomanPS-ItalicMT").
+fn hyphened_style<'a>(family: &'a str, lower: &str) -> Option<(&'a str, bool, bool)> {
+    let (base, style) = (family.get(..lower.rfind('-')?)?, lower.rsplit('-').next()?);
+    let (bold, italic) = match style.strip_suffix("mt").unwrap_or(style) {
+        "bold" => (true, false),
+        "bolditalic" | "boldoblique" | "boldit" => (true, true),
+        "italic" | "oblique" | "it" => (false, true),
+        "regular" => (false, false),
+        _ => return None,
+    };
+    let base = match base.to_ascii_lowercase().as_str() {
+        "timesnewromanps" | "timesnewroman" => "Times New Roman",
+        "couriernewps" | "couriernew" => "Courier New",
+        _ => base,
+    };
+    (!base.is_empty()).then_some((base, bold, italic))
 }
 
 /// The family `family` is drawn with when it isn't installed (Word's Font Substitution), or
 /// `None` when it is.
 pub fn substitute_for(family: &str) -> Option<String> {
     if let Some((base, ..)) = face_name(family) {
-        return substitute_for(base);
+        return substitute_for(&base);
     }
     let db = FontDb::global();
     if let Some(open) = open_substitute(family).filter(|name| db.has_family(name))
@@ -497,7 +535,7 @@ const FAMILY_KEY_MAX: usize = 256;
 /// New Roman, Arimo for Arial, Cousine for Courier New, Carlito for Calibri, Caladea for
 /// Cambria, Gelasio for Georgia, and their Liberation counterparts).
 pub fn same_widths(requested: &str, face: &str) -> bool {
-    let requested = face_name(requested).map_or(requested, |(base, ..)| base);
+    let requested = &*face_name(requested).map_or(Cow::Borrowed(requested), |(base, ..)| base);
     let (r, f) = (requested.trim().to_ascii_lowercase(), face.trim().to_ascii_lowercase());
     if r == f {
         return true;
@@ -630,12 +668,12 @@ pub fn resolve(family: &str, bold: bool, italic: bool) -> Resolved {
     }
     if let Some((base, b, i)) = face_name(family) {
         let r = if let Some(weight) = overpass_weight(family) {
-            let base = resolve(base, false, false);
+            let base = resolve(&base, false, false);
             let style = if i || italic { format!("Italic{{wght:{weight}}}") } else { format!("Regular{{wght:{weight}}}") };
             let face = db.face(&base.face.family, &style);
             Resolved { face: FaceRef::of(&face), substituted: base.substituted, synth_bold: false, synth_italic: false }
         } else {
-            resolve(base, bold || b, italic || i)
+            resolve(&base, bold || b, italic || i)
         };
         let mut c = cache.lock().unwrap_or_else(|e| e.into_inner());
         if c.0 == generation {
@@ -892,7 +930,7 @@ fn is_cambria_math(family: &str) -> bool {
 /// Other families keep the fallback face's own line, because which letters their originals hold
 /// isn't established here.
 pub fn covered_fallback_line(family: &str, size: f64) -> Option<(f64, f64)> {
-    let family = face_name(family).map_or(family, |(base, ..)| base);
+    let family = &*face_name(family).map_or(Cow::Borrowed(family), |(base, ..)| base);
     let f = family.trim().to_ascii_lowercase();
     if !matches!(
         f.as_str(),
@@ -919,7 +957,7 @@ fn is_aptos(family: &str) -> bool {
 /// Sarabun's 1.853 em).
 pub fn single_line(family: &str, face: &crate::FontFace, substituted: bool, size: f64) -> (f64, f64) {
     // "Arial Bold" spaces lines as Arial does.
-    let family = face_name(family).map_or(family, |(base, ..)| base);
+    let family = &*face_name(family).map_or(Cow::Borrowed(family), |(base, ..)| base);
     let classic_postscript = matches!(family.trim().to_ascii_lowercase().as_str(), "times" | "courier" | "helvetica");
     // Aptos's, Cambria Math's and the open variable Overpass's own win metrics aren't what Word
     // spaces them by, so their lines hold when they are installed. Times, Courier and Helvetica
@@ -1177,7 +1215,7 @@ mod tests {
 
     #[test]
     fn legacy_tahoma_bold_alias_preserves_weight_and_metric_style() {
-        assert_eq!(face_name("*Tahoma-Bold-4304"), Some(("Tahoma", true, false)));
+        assert_eq!(face_name("*Tahoma-Bold-4304"), Some(("Tahoma".into(), true, false)));
         let a = resolve("*Tahoma-Bold-4304", false, false);
         let b = resolve("Tahoma", true, false);
         assert_eq!(a.face.style, b.face.style);
@@ -1254,6 +1292,27 @@ mod tests {
         assert_eq!(pick_line(None, None, 1000.0, false), None);
     }
 
+    /// What a PDF viewer copies names a face by its PostScript name: the text keeps its weight and
+    /// slant, and the family is the one the Font box lists.
+    #[test]
+    fn postscript_names_are_the_face_they_name() {
+        for (name, family, bold, italic) in [
+            ("SourceSans3-Bold", "Source Sans 3", true, false),
+            ("sourcesans3-bold", "Source Sans 3", true, false),
+            ("Carlito-BoldItalic", "Carlito", true, true),
+            // No bold of its own among the bundled faces: the family's, made bold.
+            ("Inter-Bold", "Inter", true, false),
+            ("Arial-BoldMT", "Arial", true, false),
+            ("TimesNewRomanPS-BoldItalicMT", "Times New Roman", true, true),
+        ] {
+            assert_eq!(face_name(name), Some((family.into(), bold, italic)), "{name}");
+            assert_eq!(resolve(name, false, false).face.id(), resolve(family, bold, italic).face.id(), "{name}");
+        }
+        for other in ["No-Such", "NoSuchFont-Bold", "-Bold", "-", "Source Sans 3", "ก-Bold", "X-Boldé"] {
+            assert_eq!(face_name(other), None, "{other}");
+        }
+    }
+
     /// A substitute keeps the spacing of the font it stands in for: Cambria 1.172 em and Courier
     /// New 1.133 em whatever draws them, a Thai font drawn with Sarabun near 1.30 em, and the
     /// font asked for its own Word for Windows line (Sarabun 1.853 em).
@@ -1273,7 +1332,7 @@ mod tests {
         assert_eq!(face_name("Calibri Light"), None);
         assert_eq!(face_name("Arial Black"), None);
         assert_eq!(face_name("Bold"), None);
-        assert_eq!(face_name("Bembo Regular"), Some(("Bembo", false, false)));
+        assert_eq!(face_name("Bembo Regular"), Some(("Bembo".into(), false, false)));
     }
 
     /// Symbol and Wingdings keep Word's line when drawn with a substitute: a Symbol bullet makes

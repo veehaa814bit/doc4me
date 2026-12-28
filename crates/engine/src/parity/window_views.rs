@@ -125,3 +125,141 @@ fn a_copied_table_brings_its_cells_pictures() {
     let p = picture(&t.doc).expect("pasted with its picture");
     assert_eq!(t.doc.media.get(&p.media).map(|m| m.as_slice()), Some(PNG));
 }
+
+/// The caret of a second window as it is after `edit` in the first, in the document `s`.
+fn after(s: &mut Session, there: &str, extend: usize, edit: impl FnOnce(&mut Session)) -> (Vec<u32>, usize, String) {
+    let text = |s: &Session| {
+        let (a, b) = s.sel.ordered();
+        s.doc.para(b.story, &b.path).map(|p| p.text.get(a.off.min(b.off)..).unwrap_or("").chars().take(6).collect::<String>()).unwrap_or_default()
+    };
+    s.run("select.text", &json!({"text": there})).unwrap();
+    if extend == 0 {
+        s.sel = Selection::caret(s.sel.ordered().0);
+    }
+    let mut other = s.copy_view();
+    edit(s);
+    s.swap_view(&mut other);
+    let at = s.sel.focus.clone();
+    assert!(s.doc.para_at(&at).is_some_and(|p| at.off <= p.len() && p.text.is_char_boundary(at.off)));
+    (at.path.0, at.off, text(s))
+}
+
+fn at(s: &mut Session, path: &[u32], off: usize) {
+    s.sel = Selection::caret(doc4me_doc::Pos { story: StoryRef::Body, path: doc4me_doc::Path(path.to_vec()), off });
+}
+
+#[test]
+fn a_windows_caret_follows_edits_made_in_another() {
+    let doc = || Session::new(Document::from_text("First line\nภาษาไทย second\nThird word here"));
+    let put = |s: &mut Session, text: &str| drop(s.run("text.insert", &json!({"text": text})).unwrap());
+    // Typing before it, in its paragraph and above; Enter above it.
+    let mut s = doc();
+    let got = after(&mut s, "word", 0, |s| {
+        at(s, &[2], 0);
+        put(s, "ก ");
+        at(s, &[0], 5);
+        s.run("text.newParagraph", &json!({})).unwrap();
+        put(s, "x\ny");
+    });
+    assert_eq!(got.2, "word h");
+    assert!(got.0[0] > 2, "{got:?}");
+    // Its own paragraph split before it, and joined with the one above.
+    let mut s = doc();
+    let got = after(&mut s, "word", 0, |s| {
+        at(s, &[2], 5);
+        s.run("text.newParagraph", &json!({})).unwrap();
+    });
+    assert_eq!((got.0, got.1), (vec![3], 1));
+    let mut s = doc();
+    let got = after(&mut s, "word", 0, |s| {
+        at(s, &[2], 0);
+        s.run("text.backspace", &json!({})).unwrap();
+    });
+    assert_eq!((got.0, got.2.as_str()), (vec![1], "word h"));
+    // Text typed after it or right at it leaves it where it is.
+    let mut s = doc();
+    let got = after(&mut s, "word", 0, |s| {
+        at(s, &[2], 6);
+        put(s, "new ");
+    });
+    assert_eq!((got.0, got.1), (vec![2], 6));
+    // The text it was in goes: where that was.
+    let mut s = doc();
+    let got = after(&mut s, "word", 0, |s| {
+        s.run("select.text", &json!({"text": "Third word here"})).unwrap();
+        s.run("text.delete", &json!({})).unwrap();
+    });
+    assert_eq!((got.0, got.1), (vec![2], 0));
+    // A selection keeps its text.
+    let mut s = doc();
+    let got = after(&mut s, "word", 1, |s| {
+        at(s, &[2], 6);
+        put(s, "word ");
+    });
+    assert_eq!((got.1, s.sel.ordered().0.off), (15, 11));
+    // Undo in the other window.
+    let mut s = doc();
+    at(&mut s, &[0], 0);
+    put(&mut s, "Added");
+    s.run("text.newParagraph", &json!({})).unwrap();
+    let got = after(&mut s, "word", 0, |s| drop(s.run("edit.undo", &json!({})).unwrap()));
+    assert_eq!((got.0.len(), got.1), (1, 6));
+    assert_eq!(got.2, "word h");
+}
+
+#[test]
+fn a_windows_caret_follows_its_table_cell() {
+    let mut s = Session::new(Document::from_text("Above"));
+    s.run("caret.docEnd", &json!({})).unwrap();
+    s.run("insert.table", &json!({"rows": 3, "cols": 2})).unwrap();
+    s.run("text.insert", &json!({"text": "one"})).unwrap();
+    for t in ["two", "three", "cell four"] {
+        s.run("text.tab", &json!({})).unwrap();
+        s.run("text.insert", &json!({"text": t})).unwrap();
+    }
+    // Each edit is followed as it is made, as the windows are drawn one after the other.
+    s.run("select.text", &json!({"text": "four"})).unwrap();
+    let mut other = s.copy_view();
+    for (find, command, params) in [
+        ("one", "table.insertRowAbove", json!({})),
+        ("one", "table.insertColumnLeft", json!({})),
+        ("cell", "text.insert", json!({"text": "The"})),
+        ("Above", "text.insert", json!({"text": "New\nabove"})),
+        ("one", "table.deleteRow", json!({})),
+    ] {
+        s.run("select.text", &json!({"text": find})).unwrap();
+        s.run(command, &params).unwrap();
+        s.swap_view(&mut other);
+        assert_eq!(s.run("edit.copy", &json!({})).unwrap()["text"], "four", "{command}");
+        s.swap_view(&mut other);
+    }
+}
+
+#[test]
+fn text_pasted_in_a_face_named_as_a_font_can_be_made_regular() {
+    let look = |s: &Session| {
+        let p = s.doc.body[0].as_para().unwrap();
+        let c = s.doc.styles.resolve_char(p.props.style.as_deref(), p.props_of_char(0));
+        let r = doc4me_fonts::word::resolve(&c.font, c.bold, c.italic);
+        (r.synth_bold || r.face.weight >= 600.0, r.synth_italic || r.face.italic)
+    };
+    for (family, italic) in [
+        ("Inter-Bold", false),
+        ("Inter Bold", false),
+        ("SourceSans3-Bold", false),
+        ("Carlito-BoldItalic", true),
+        ("Arial-BoldMT", false),
+        ("TimesNewRomanPS-BoldItalicMT", true),
+    ] {
+        let html = format!("<span style=\"font-family:'{family}'\">Bold words</span>");
+        let rtf = format!("{{\\rtf1\\ansi{{\\fonttbl{{\\f0 {family};}}}}\\f0 Bold words\\par}}");
+        for v in [json!({"html": html}), json!({"rtf": rtf})] {
+            let mut s = Session::new(Document::new());
+            s.run("edit.paste", &v).unwrap();
+            assert_eq!(look(&s), (true, italic), "{family}");
+            s.sel.anchor = s.doc.start_of(StoryRef::Body);
+            s.run("format.bold", &json!({})).unwrap();
+            assert_eq!(look(&s), (false, italic), "{family}: the Bold button");
+        }
+    }
+}

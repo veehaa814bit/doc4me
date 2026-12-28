@@ -201,9 +201,10 @@ pub fn set_local_packs(packs: std::collections::BTreeMap<String, String>) {
     reload_dictionaries();
 }
 
-/// Each language that uses an installed Hunspell dictionary, with the `.dic` file found now.
+/// Each language that uses an installed Hunspell dictionary, with the `.dic` file found now, then
+/// the languages of the optional packs that have one on this computer.
 pub fn installed_dictionaries() -> Vec<(ProofLang, Option<std::path::PathBuf>)> {
-    vec![
+    let mut all = vec![
         (ProofLang::Pl, pl::installed_path()),
         (ProofLang::Pt, pt::installed_path()),
         (ProofLang::It, it::installed_path()),
@@ -211,7 +212,9 @@ pub fn installed_dictionaries() -> Vec<(ProofLang, Option<std::path::PathBuf>)> 
         (ProofLang::Tr, tr::installed_path()),
         (ProofLang::Ru, ru::installed_path()),
         (ProofLang::Cs, cs::installed_path()),
-    ]
+    ];
+    all.extend(packs::on_disk().iter().map(|(locale, (_, dic))| (ProofLang::from_tag(Some(locale)), Some(dic.clone()))));
+    all
 }
 
 /// Is `lower` (a lower-case word) in the user dictionary?

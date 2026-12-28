@@ -125,7 +125,7 @@ pub fn show(app: &mut WordApp, ctx: &egui::Context, selection: Rect, viewport: R
 /// Asks the page to show what `command` would do while the pointer is on the control `key`. Not
 /// once it is clicked, until the pointer has left it: the page shows what the click did, and a
 /// second preview of Bold would show it undone. Nor while the command is unavailable.
-fn preview(app: &mut WordApp, key: &'static str, resp: Option<&egui::Response>, command: Option<(&str, Value)>) {
+pub(crate) fn preview(app: &mut WordApp, key: &'static str, resp: Option<&egui::Response>, command: Option<(&str, Value)>) {
     if resp.is_some_and(egui::Response::clicked) {
         app.canvas.preview_spent = Some(key);
     }
@@ -523,6 +523,70 @@ mod tests {
             seen.dedup();
             assert!(seen.len() > 1, "{id}: each swatch pointed at is previewed: {seen:?}");
         }
+    }
+
+    /// The first place along `y` where pointing previews `id`, and the preview's params.
+    fn ribbon_preview(h: &mut H, y: f32, id: &str) -> Option<(egui::Pos2, Value)> {
+        (8..180).map(|i| pos2(i as f32 * 8.0, y)).find_map(|p| {
+            h.event(egui::Event::PointerMoved(p));
+            h.step();
+            h.step();
+            shown(h).filter(|c| c.0 == id).map(|c| (p, c.1))
+        })
+    }
+
+    #[test]
+    fn the_ribbons_styles_are_previewed_on_the_page() {
+        let mut h = bar_over("The quick brown fox", "brown");
+        let (doc, rev) = (h.state().session.doc.clone(), h.state().session.rev());
+        let (mut tile, mut style) = (AWAY, Value::Null);
+        // Any tile but the paragraph's own style.
+        let mut y = 80.0;
+        while y < 160.0 && tile == AWAY {
+            if let Some((p, params)) = ribbon_preview(&mut h, y, "para.style") {
+                (tile, style) = (p, params);
+            }
+            y += 20.0;
+        }
+        assert!(tile != AWAY, "a style is previewed");
+        tile.x += 76.0;
+        point(&mut h, tile);
+        let next = shown(&h).expect("the next tile too").1;
+        assert_ne!(next, style);
+        assert!(h.state().canvas.previewed().is_some_and(|p| p.doc != doc));
+        assert!(h.state().session.doc == doc && h.state().session.rev() == rev, "the document is untouched");
+        point(&mut h, AWAY);
+        assert_eq!(shown(&h), None);
+        click(&mut h, tile);
+        assert_eq!(shown(&h), None, "clicked: the page shows the document");
+        let para = h.state().session.doc.body[0].as_para().unwrap().props.style.clone();
+        assert_eq!(para.as_deref(), next["style"].as_str());
+    }
+
+    #[test]
+    fn the_ribbons_font_and_size_lists_are_previewed_on_selected_text() {
+        let mut h = bar_over("The quick brown fox", "brown");
+        for (combo, id, dy) in [("font", "format.font", 80.0), ("size", "format.size", 60.0)] {
+            // The box's arrow is at the right end of its field.
+            let field = h.ctx.data(|d| d.get_temp::<Rect>(egui::Id::new(("combo_rect", combo)))).expect("the box is drawn");
+            let arrow = pos2(field.max.x + 8.0, field.center().y);
+            click(&mut h, arrow);
+            point(&mut h, arrow + Vec2::new(-24.0, dy));
+            let (got, params) = shown(&h).unwrap_or_else(|| panic!("{id} is previewed"));
+            assert_eq!(got, id);
+            assert!(params["name"].is_string() || params["size"].is_f64(), "{params}");
+            h.key_press(egui::Key::Escape);
+            frames(&mut h);
+            point(&mut h, AWAY);
+            assert_eq!(shown(&h), None, "{id}: closing the list ends it");
+        }
+        // With nothing selected they are for what is typed next: the page stays as it is.
+        h.state_mut().run("caret.docStart", json!({})).unwrap();
+        let field = h.ctx.data(|d| d.get_temp::<Rect>(egui::Id::new(("combo_rect", "size")))).unwrap();
+        let arrow = pos2(field.max.x + 8.0, field.center().y);
+        click(&mut h, arrow);
+        point(&mut h, arrow + Vec2::new(-24.0, 60.0));
+        assert_eq!(shown(&h), None);
     }
 
     /// Larger text that would need another page isn't previewed: the pages would move under the

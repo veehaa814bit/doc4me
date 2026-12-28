@@ -116,7 +116,7 @@ fn follow(before: &[Arc<Block>], after: &[Arc<Block>], p: &Pos, end: bool, caret
 /// Where byte `off` of `old` is in `new`. Repeated words can leave two readings of one edit
 /// ("cat" typed before or after another "cat"): `caret`, at the end of what was typed or where
 /// text was deleted, tells which. `None` when nothing does, or the edit replaced the text there.
-fn follow_offset(old: &[u8], new: &[u8], off: usize, end: bool, caret: Option<usize>) -> Option<usize> {
+pub(super) fn follow_offset(old: &[u8], new: &[u8], off: usize, end: bool, caret: Option<usize>) -> Option<usize> {
     let same_start = old.iter().zip(new).take_while(|(a, b)| a == b).count();
     let same_end = old.iter().rev().zip(new.iter().rev()).take_while(|(a, b)| a == b).count();
     let before = (off <= same_start).then_some(off);

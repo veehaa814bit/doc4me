@@ -423,6 +423,7 @@ pub fn style_gallery(app: &mut WordApp, ui: &mut Ui, state: &Value) {
     let visible = 6usize;
     let (area, _) = ui.allocate_exact_size(vec2(visible as f32 * 76.0 + 18.0, crate::widgets::CONTENT_H), Sense::hover());
     ui.painter().rect(area.shrink(1.0), 4.0, t.input, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+    let mut over = None;
     for (k, (id, name)) in styles.iter().skip(start).take(visible).enumerate() {
         let r = Rect::from_min_size(pos2(area.min.x + 3.0 + k as f32 * 76.0, area.min.y + 3.0), vec2(74.0, area.height() - 6.0));
         let resp = ui.interact(r, ui.id().with(("style_tile", id)), Sense::click());
@@ -470,10 +471,16 @@ pub fn style_gallery(app: &mut WordApp, ui: &mut Ui, state: &Value) {
                 ui.close();
             }
         });
+        if resp.hovered() {
+            over = Some(id.clone());
+        }
         if resp.on_hover_text(name).clicked() {
+            app.canvas.preview_spent = Some("style_gallery");
             let _ = app.run("para.style", json!({"style": id}));
         }
     }
+    // The page shows the text in the style pointed at.
+    crate::mini_toolbar::preview(app, "style_gallery", None, over.map(|id| ("para.style", json!({"style": id}))));
     // Scroll arrows and "more".
     let ar = Rect::from_min_max(pos2(area.max.x - 16.0, area.min.y + 2.0), pos2(area.max.x - 2.0, area.max.y - 2.0));
     let thirds = ar.height() / 3.0;

@@ -934,6 +934,88 @@ static DICTIONARIES: std::sync::RwLock<PackDictionaries> = std::sync::RwLock::ne
 
 pub(crate) fn clear_dictionaries() {
     DICTIONARIES.write().unwrap_or_else(|e| e.into_inner()).clear();
+    *ON_DISK.write().unwrap_or_else(|e| e.into_inner()) = None;
+}
+
+type Pair = (std::path::PathBuf, std::path::PathBuf);
+type OnDisk = std::sync::Arc<std::collections::BTreeMap<&'static str, Pair>>;
+/// What [`on_disk`] found, until the dictionaries are reloaded.
+static ON_DISK: std::sync::RwLock<Option<OnDisk>> = std::sync::RwLock::new(None);
+
+/// Most files looked at in one folder: the dictionaries folder can be set to any folder.
+const MAX_LISTED: usize = 20_000;
+
+/// The Hunspell dictionaries for the languages of the optional packs (`de_DE.dic`, `id_ID.dic`)
+/// that are in the dictionaries folder or where the system and LibreOffice keep theirs. They do
+/// for a language with no pack installed.
+pub(crate) fn on_disk() -> OnDisk {
+    if let Some(found) = &*ON_DISK.read().unwrap_or_else(|e| e.into_inner()) {
+        return found.clone();
+    }
+    let mut slot = ON_DISK.write().unwrap_or_else(|e| e.into_inner());
+    slot.get_or_insert_with(|| std::sync::Arc::new(find_on_disk(crate::hunspell::search_dirs()))).clone()
+}
+
+fn find_on_disk(dirs: Vec<std::path::PathBuf>) -> std::collections::BTreeMap<&'static str, Pair> {
+    // (Languages with a module of their own look for their files themselves.)
+    let locales: Vec<&'static str> =
+        PACKS.iter().map(|p| p.locale).filter(|l| !crate::ProofLang::PROOFED.contains(&crate::ProofLang::from_tag(Some(l)))).collect();
+    let mut found = std::collections::BTreeMap::new();
+    for dir in dirs {
+        // LibreOffice keeps a folder per language.
+        let own = dir.file_name().and_then(|n| n.to_str()).and_then(|n| n.strip_prefix("dict-")).map(str::to_string);
+        match own.as_deref() {
+            None => match_files(&dir, &locales, &mut found),
+            Some("pl") => {
+                let mut bases: Vec<&str> = locales.iter().map(|l| l.split('-').next().unwrap_or(l)).collect();
+                bases.dedup();
+                for base in bases {
+                    match_files(&dir.with_file_name(format!("dict-{base}")), &locales, &mut found);
+                }
+            }
+            Some(_) => {}
+        }
+    }
+    found
+}
+
+/// Give each of `locales` still without a dictionary its best one in `dir`.
+fn match_files(dir: &std::path::Path, locales: &[&'static str], found: &mut std::collections::BTreeMap<&'static str, Pair>) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let mut names: Vec<(String, std::path::PathBuf)> = entries
+        .flatten()
+        .take(MAX_LISTED)
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|e| e == "dic"))
+        .filter_map(|p| Some((p.file_stem()?.to_str()?.replace('_', "-").to_ascii_lowercase(), p)))
+        .collect();
+    names.sort();
+    for locale in locales {
+        if found.contains_key(locale) {
+            continue;
+        }
+        let best = names
+            .iter()
+            .filter_map(|(name, dic)| rank(locale, name).map(|r| (r, name, dic)))
+            .filter(|(.., dic)| dic.is_file() && dic.with_extension("aff").is_file())
+            .min_by_key(|(r, name, _)| (*r, *name));
+        if let Some((.., dic)) = best {
+            found.insert(*locale, (dic.with_extension("aff"), dic.clone()));
+        }
+    }
+}
+
+/// How well a dictionary file called `name` (`de-de`) does for `locale` (`de`): its own name,
+/// the language's own country, then any country that isn't a variant with a pack of its own.
+fn rank(locale: &str, name: &str) -> Option<u8> {
+    if name == locale || (locale == "ca-valencia" && name == "ca-es-valencia") {
+        return Some(0);
+    }
+    let region = name.strip_prefix(locale)?.strip_prefix('-')?;
+    if locale.contains('-') || !(2..=3).contains(&region.len()) || find(name).is_some() {
+        return None;
+    }
+    Some(if region == locale { 1 } else { 2 })
 }
 
 fn read_dictionary(locale: &str, aff: &std::path::Path, dic: &std::path::Path) -> Result<spellbook::Dictionary, String> {
@@ -1034,9 +1116,14 @@ pub(crate) fn dictionary(lang: crate::ProofLang) -> Option<std::sync::Arc<spellb
     cache
         .entry(locale)
         .or_insert_with(|| {
-            let paths = crate::hunspell::PACK_DIRS.read().unwrap_or_else(|e| e.into_inner());
-            let directory = paths.get(locale).or_else(|| (locale == "pt-br").then(|| paths.get("pt")).flatten())?;
-            let (aff, dic) = crate::pack_files(locale, std::path::Path::new(directory))?;
+            let directory = {
+                let paths = crate::hunspell::PACK_DIRS.read().unwrap_or_else(|e| e.into_inner());
+                paths.get(locale).or_else(|| (locale == "pt-br").then(|| paths.get("pt")).flatten()).cloned()
+            };
+            let (aff, dic) = match directory.and_then(|d| crate::pack_files(locale, std::path::Path::new(&d))) {
+                Some(files) => files,
+                None => on_disk().get(locale).cloned()?,
+            };
             match read_dictionary(locale, &aff, &dic) {
                 Ok(dictionary) => Some(std::sync::Arc::new(dictionary)),
                 Err(error) => {
@@ -1046,4 +1133,39 @@ pub(crate) fn dictionary(lang: crate::ProofLang) -> Option<std::sync::Arc<spellb
             }
         })
         .clone()
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod on_disk_tests {
+    use super::*;
+
+    #[test]
+    fn dictionaries_in_a_folder_do_for_their_language() {
+        let dir = std::env::temp_dir().join(format!("doc4me-ondisk-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let libre = dir.join("dict-fr");
+        std::fs::create_dir_all(&libre).unwrap();
+        let put = |dir: &std::path::Path, name: &str| {
+            std::fs::write(dir.join(format!("{name}.dic")), "1\nkata\n").unwrap();
+            std::fs::write(dir.join(format!("{name}.aff")), "SET UTF-8\n").unwrap();
+        };
+        for name in ["id_ID", "de_AT", "de_BE", "es_MX", "sr_Latn_RS", "pl_PL", "hyph_nl_NL", "ภาษา"] {
+            put(&dir, name);
+        }
+        put(&libre, "fr_FR");
+        // A list of words without its rules is no dictionary.
+        std::fs::write(dir.join("sv_SE.dic"), "1\nord\n").unwrap();
+        let found = find_on_disk(vec![dir.clone(), dir.join("dict-pl"), dir.join("missing")]);
+        let names: Vec<(&str, String)> = found.iter().map(|(l, (_, dic))| (*l, dic.file_stem().unwrap().to_string_lossy().into_owned())).collect();
+        let of = |l: &str| names.iter().find(|(n, _)| *n == l).map(|(_, s)| s.as_str());
+        assert_eq!(of("id"), Some("id_ID"));
+        assert_eq!(of("de"), Some("de_BE"), "Austrian German is a variant of its own");
+        assert_eq!(of("de-at"), Some("de_AT"));
+        assert_eq!((of("es"), of("es-mx")), (None, Some("es_MX")));
+        assert_eq!(of("fr"), Some("fr_FR"), "a folder LibreOffice installs");
+        assert_eq!((of("sv"), of("nl"), of("pl")), (None, None, None), "{names:?}");
+        assert!(read_dictionary("id", &dir.join("id_ID.aff"), &dir.join("id_ID.dic")).unwrap().check("kata"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

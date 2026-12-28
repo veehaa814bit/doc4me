@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Pointing at a style, font, size, colour, line spacing, theme or table style on the ribbon shows the result on the page before you click.
+- When a document is open in two windows, the caret in one keeps its place in the text while you edit in the other.
+- Spelling dictionaries already on your computer, such as LibreOffice's, are used for languages you haven't downloaded.
+- Text pasted in a bold or italic face such as Arial-BoldMT uses the main font with Bold or Italic on, so you can turn them off.
+- Tracked changes that took a paragraph out of a list are kept in Word files.
+- Repeated Spanish words are found even when their accents were typed on different systems.
 - In text set in columns, the ruler shows the space between them. Drag its edges to change the columns' width and spacing.
 - Point at a tracked change to see what it is, who made it and when.
 - An equation you are editing has a frame, with the part you are in shaded and a button that opens the equation menu.
