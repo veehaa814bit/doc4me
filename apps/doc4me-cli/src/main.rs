@@ -2,29 +2,54 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 mod automation_args;
+mod opts;
+mod report;
+mod script;
 
+use std::ffi::OsString;
 use std::fmt;
 use std::io::Write;
+use std::path::Path;
 use std::process::ExitCode;
 
 use doc4me_engine::Session;
+use opts::{Opts, Spec, Takes};
+use report::{escape_output_path, escape_text, json_line_safe, write_validate_report};
 use serde_json::{Value, json};
 
 const USAGE: &str = "\
 doc4me-cli — Doc4Me from the command line
 
 USAGE:
-  doc4me-cli convert <in> <out> [--markup]
-                                              convert between formats (docx, doc [read], pdf, odt, rtf, html, md, tex, txt, json, png, jpg/jpeg);
+  doc4me-cli convert <in> <out> [--markup] [--update-fields] [--strict] [--format wordml2003|flatopc]
+                    [--flatten-radio-controls]
+                                              convert between formats (docx, doc [read], pdf, odt, rtf, html, md, tex, txt, json, xml, png, jpg/jpeg);
                                               --markup (Print Markup): comments beside each page and
-                                              tracked changes in pdf/png/jpg, a comment list in html/md/txt
+                                              tracked changes in pdf/png/jpg, a comment list in html/md/txt;
+                                              --update-fields refreshes unlocked fields first;
+                                              --strict (pdf/png/jpg) writes nothing and fails if a character
+                                              can't be drawn or a picture is missing or unreadable, with the
+                                              report on stderr (its last line is JSON);
+                                              --format: the kind of .xml file (default flatopc);
+                                              --flatten-radio-controls writes locked labels in a Word copy
+                                              where editable radio groups can't be kept
   doc4me-cli info <file>                   pages, words, paragraphs, properties (JSON)
-  doc4me-cli text <file>                   plain text
+  doc4me-cli text <file> [--include-stories]
+                                              plain text (--include-stories: headers, footers, their text
+                                              boxes and comments too, labelled)
   doc4me-cli inspect <file>                document structure (JSON)
-  doc4me-cli render <file> <out.png|out.jpg> [--page N] [--scale S]
-  doc4me-cli run [--file F | --template T] --cmd 'id={json}' [--cmd …] [--save OUT] [--print]
-                    [--author NAME]           run commands headlessly, then save (--author names
-                                              who tracked changes and comments are by)
+  doc4me-cli render <file> <out.png|out.jpg> [--page N] [--scale S] [--strict]
+  doc4me-cli validate <file> [--json]      check a Word file's structure: exit 0 for PASS, 1 for FAIL,
+                                              INCOMPLETE or a file that can't be read
+  doc4me-cli run [--file F | --template T] [--script JOB.json] [--cmd 'id={json}' …] [--save OUT …] [--print]
+                    [--page N] [--scale S] [--flatten-radio-controls] [--author NAME]
+                                              run commands headlessly, then save (--author names
+                                              who tracked changes and comments are by; --page and
+                                              --scale are for a png/jpg save). --script (- is stdin) runs
+                                              first: {\"file\"?, \"template\"?, \"commands\": [{\"command\": id,
+                                              \"params\"?: {…}} | id, …], \"save\"?: [OUT, …]}, with paths
+                                              from the script's folder. Templates: blank, sample, letter,
+                                              resume, report, memo
   doc4me-cli commands [--json]             list every command
   doc4me-cli parity [--markdown]           feature-catalog parity
   doc4me-cli mcp [--when-closed open|headless|ask]
@@ -43,15 +68,47 @@ USAGE:
                                               addNote, refresh, removeCodes, setDocPrefs
                                               (--cmd runs first, e.g. --cmd caret.docEnd)
   doc4me-cli --version
+
+A password-protected file (convert, info, text, inspect, render, run): --password-file PATH, --password PASS
+(other programs on the machine can read it) or the variable DOC4ME_PASSWORD, in that order after --password.
+
+Exit status: 0 done, 1 failed, 2 a mistake in the command line (nothing was opened or written).
 ";
 
-fn open(path: &str) -> Result<Session, String> {
+fn open(path: &Path, password: Option<&str>) -> Result<Session, String> {
     let region = system_region();
-    let (doc, _) = doc4me_engine::io::open_path_in(std::path::Path::new(path), None, &region)?;
+    let (doc, encrypted) = doc4me_engine::io::open_path_in(path, password, &region).map_err(|e| {
+        if doc4me_engine::io::needs_password(&e) { format!("{e} (give it with --password-file, --password or DOC4ME_PASSWORD)") } else { e }
+    })?;
     let mut s = Session::new(doc);
     s.system_region = region;
     s.path = Some(path.into());
+    if encrypted {
+        s.password = password.map(doc4me_engine::io::Password::new);
+    }
     Ok(s)
+}
+
+/// The password for a protected file: `--password`, then `--password-file` (a trailing newline is
+/// dropped), then `DOC4ME_PASSWORD` unless it is blank. No error shows it.
+fn password_from(o: &Opts, env: impl FnOnce() -> Option<OsString>) -> Result<Option<String>, Failure> {
+    if let Some(p) = o.value("--password")? {
+        return Ok(Some(p.to_string()));
+    }
+    if let Some(path) = o.os_value("--password-file") {
+        let raw = std::fs::read_to_string(path).map_err(|e| format!("--password-file {}: {e}", Path::new(path).display()))?;
+        return Ok(Some(raw.trim_end_matches(['\r', '\n']).to_string()));
+    }
+    match env().filter(|p| !p.is_empty()) {
+        Some(p) => Ok(Some(p.into_string().map_err(|_| "DOC4ME_PASSWORD is not valid Unicode")?)),
+        None => Ok(None),
+    }
+}
+
+/// Open the file at `i` of the command line, with the password given for it.
+fn open_file(o: &Opts, i: usize) -> Result<Session, Failure> {
+    let password = password_from(o, || std::env::var_os("DOC4ME_PASSWORD"))?;
+    Ok(open(o.file(i), password.as_deref())?)
 }
 
 fn system_region() -> doc4me_engine::Region {
@@ -61,7 +118,11 @@ fn system_region() -> doc4me_engine::Region {
 /// The body text for `text`: the plain-text export, so list items keep their bullet or number label.
 fn listed_text(doc: &doc4me_doc::Document) -> Result<String, String> {
     let bytes = doc4me_engine::io::save_bytes("out.txt", doc)?;
-    Ok(String::from_utf8_lossy(&bytes).replace("\r\n", "\n"))
+    let text = String::from_utf8_lossy(&bytes).replace("\r\n", "\n");
+    // Page and column breaks are control characters in a saved .txt; here they end the line. One at
+    // the start of a line follows a line end already.
+    let text = text.strip_prefix('\u{000C}').unwrap_or(&text).replace("\n\u{000C}", "\n");
+    Ok(text.replace(['\u{000C}', '\u{000E}'], "\n"))
 }
 
 /// `--author NAME`: the author recorded on tracked changes and comments (`file.setAuthor`).
@@ -80,35 +141,6 @@ fn image_export(path: &str) -> Option<&'static str> {
     } else {
         None
     }
-}
-
-fn arg_value(args: &[String], name: &str) -> Option<String> {
-    args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned()
-}
-
-#[derive(Clone, Copy)]
-struct OptionSpec {
-    name: &'static str,
-    takes_value: bool,
-}
-
-fn validate_options(command: &str, args: &[String], specs: &[OptionSpec]) -> Result<(), String> {
-    let mut i = 0;
-    while let Some(arg) = args.get(i) {
-        if let Some(name) = arg.strip_prefix("--") {
-            let Some(spec) = specs.iter().find(|spec| spec.name == arg) else {
-                return Err(format!("{command}: unknown option --{name}"));
-            };
-            if spec.takes_value && args.get(i + 1).is_some_and(|value| !value.starts_with("--")) {
-                i += 2;
-            } else {
-                i += 1;
-            }
-        } else {
-            i += 1;
-        }
-    }
-    Ok(())
 }
 
 /// Take `--automation-read-root` / `--automation-write-root` (each `--flag DIR` or `--flag=DIR`,
@@ -131,39 +163,53 @@ fn automation_roots(
     Ok((roots, left))
 }
 
-const NO_OPTIONS: &[OptionSpec] = &[];
-const CONVERT_OPTIONS: &[OptionSpec] = &[OptionSpec { name: "--markup", takes_value: false }];
-const RENDER_OPTIONS: &[OptionSpec] = &[OptionSpec { name: "--page", takes_value: true }, OptionSpec { name: "--scale", takes_value: true }];
-const RUN_OPTIONS: &[OptionSpec] = &[
-    OptionSpec { name: "--file", takes_value: true },
-    OptionSpec { name: "--template", takes_value: true },
-    OptionSpec { name: "--cmd", takes_value: true },
-    OptionSpec { name: "--save", takes_value: true },
-    OptionSpec { name: "--page", takes_value: true },
-    OptionSpec { name: "--scale", takes_value: true },
-    OptionSpec { name: "--print", takes_value: false },
-    OptionSpec { name: "--author", takes_value: true },
+const PASSWORD: [Spec; 2] = [("--password", Takes::Value), ("--password-file", Takes::Value)];
+const FILE_OPTIONS: &[Spec] = &PASSWORD;
+const TEXT_OPTIONS: &[Spec] = &[PASSWORD[0], PASSWORD[1], ("--include-stories", Takes::Nothing)];
+const CONVERT_OPTIONS: &[Spec] = &[
+    PASSWORD[0],
+    PASSWORD[1],
+    ("--markup", Takes::Nothing),
+    ("--update-fields", Takes::Nothing),
+    ("--strict", Takes::Nothing),
+    ("--flatten-radio-controls", Takes::Nothing),
+    ("--format", Takes::Value),
 ];
-const COMMANDS_OPTIONS: &[OptionSpec] = &[OptionSpec { name: "--json", takes_value: false }];
-const PARITY_OPTIONS: &[OptionSpec] = &[OptionSpec { name: "--markdown", takes_value: false }];
-const MCP_OPTIONS: &[OptionSpec] = &[
-    OptionSpec { name: "--connect", takes_value: true },
-    OptionSpec { name: "--author", takes_value: true },
-    OptionSpec { name: "--headless", takes_value: false },
-    OptionSpec { name: "--when-closed", takes_value: true },
+const RENDER_OPTIONS: &[Spec] = &[PASSWORD[0], PASSWORD[1], ("--page", Takes::Value), ("--scale", Takes::Value), ("--strict", Takes::Nothing)];
+const RUN_OPTIONS: &[Spec] = &[
+    PASSWORD[0],
+    PASSWORD[1],
+    ("--file", Takes::Value),
+    ("--template", Takes::Value),
+    ("--script", Takes::Value),
+    ("--cmd", Takes::Values),
+    ("--save", Takes::Values),
+    ("--page", Takes::Value),
+    ("--scale", Takes::Value),
+    ("--print", Takes::Nothing),
+    ("--flatten-radio-controls", Takes::Nothing),
+    ("--author", Takes::Value),
 ];
-const ZOTERO_OPTIONS: &[OptionSpec] = &[
-    OptionSpec { name: "--cmd", takes_value: true },
-    OptionSpec { name: "--save", takes_value: true },
-    OptionSpec { name: "--trace", takes_value: false },
-    OptionSpec { name: "--port", takes_value: true },
-];
+const JSON_OPTIONS: &[Spec] = &[("--json", Takes::Nothing)];
+const PARITY_OPTIONS: &[Spec] = &[("--markdown", Takes::Nothing)];
+const MCP_OPTIONS: &[Spec] =
+    &[("--connect", Takes::Value), ("--author", Takes::Value), ("--headless", Takes::Nothing), ("--when-closed", Takes::Value)];
+const ZOTERO_OPTIONS: &[Spec] = &[("--cmd", Takes::Values), ("--save", Takes::Value), ("--trace", Takes::Nothing), ("--port", Takes::Value)];
+
+/// The templates `run` starts from (`file.new`).
+const TEMPLATES: &[&str] = &["blank", "sample", "letter", "resume", "report", "memo"];
 
 /// Why a CLI run stopped early.
 #[derive(Debug, PartialEq)]
 enum Failure {
     /// A real error, reported on stderr with a failing exit status.
     Error(String),
+    /// A mistake in the command line, found before anything was opened or written: exit status 2.
+    Usage(String),
+    /// What a `--strict` export refused: its report, already laid out for stderr.
+    Strict(String),
+    /// `validate` found something: the report is on stdout, so only the status says it.
+    NotPassed,
     /// Whoever read stdout closed it (`doc4me-cli commands --json | head`): there is nobody left
     /// to write to, so stop quietly and exit 0 like other command-line tools.
     StdoutClosed,
@@ -172,7 +218,8 @@ enum Failure {
 impl fmt::Display for Failure {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Failure::Error(e) => f.write_str(e),
+            Failure::Error(e) | Failure::Usage(e) | Failure::Strict(e) => f.write_str(e),
+            Failure::NotPassed => f.write_str("the file did not pass"),
             Failure::StdoutClosed => f.write_str("stdout closed"),
         }
     }
@@ -205,105 +252,406 @@ fn write_stdout(write: impl FnOnce(&mut std::io::StdoutLock<'static>) -> std::io
     Ok(())
 }
 
-fn run(args: &[String]) -> Result<(), Failure> {
-    let cmd = args.first().map(String::as_str).unwrap_or("");
-    let rest: Vec<String> = args.iter().skip(1).cloned().collect();
-    let pos = |i: usize| rest.iter().filter(|a| !a.starts_with("--")).nth(i).cloned().ok_or_else(|| format!("missing argument\n\n{USAGE}"));
-    match cmd {
-        "convert" => {
-            validate_options("convert", &rest, CONVERT_OPTIONS)?;
-            let (i, o) = (pos(0)?, pos(1)?);
-            let markup = rest.iter().any(|a| a == "--markup");
-            let mut s = open(&i)?;
-            let r = match image_export(&o) {
-                Some(id) => s.run(id, &json!({"path": o, "page": 1, "markup": markup})),
-                None => s.run("file.save", &json!({"path": o, "markup": markup})),
+/// `--page`: from 1.
+fn page_option(o: &Opts) -> Result<Option<u64>, Failure> {
+    match o.value("--page")? {
+        None => Ok(None),
+        Some(t) => match t.parse::<u64>() {
+            Ok(0) => Err(Failure::Usage(format!("invalid --page `{t}`: page numbers start at 1"))),
+            Ok(n) => Ok(Some(n)),
+            Err(_) => Err(Failure::Usage(format!("invalid --page `{t}`: not a page number"))),
+        },
+    }
+}
+
+/// `--scale`: device pixels per point.
+fn scale_option(o: &Opts) -> Result<Option<f64>, Failure> {
+    match o.value("--scale")? {
+        None => Ok(None),
+        Some(t) => match t.parse::<f64>() {
+            Ok(n) if n.is_finite() && n > 0.0 => Ok(Some(n)),
+            Ok(_) => Err(Failure::Usage(format!("invalid --scale `{t}`: it must be a finite number above 0"))),
+            Err(_) => Err(Failure::Usage(format!("invalid --scale `{t}`: not a number"))),
+        },
+    }
+}
+
+/// Every `--cmd ID` or `--cmd ID={json}`.
+fn cmd_options(o: &Opts) -> Result<Vec<(String, Value)>, Failure> {
+    o.values("--cmd")?
+        .into_iter()
+        .map(|spec| {
+            let (id, params) = match spec.split_once('=') {
+                Some((id, p)) => {
+                    let params: Value = serde_json::from_str(p).map_err(|e| Failure::Usage(format!("--cmd {id}: bad JSON params: {e}")))?;
+                    (id, params)
+                }
+                None => (spec, json!({})),
             };
-            r.map_err(|e| e.to_string())?;
-            eprintln!("wrote {o}");
-            Ok(())
+            if id.is_empty() {
+                return Err(Failure::Usage("--cmd: no command id".into()));
+            }
+            if !params.is_object() {
+                return Err(Failure::Usage(format!("--cmd {id}: the params must be a JSON object")));
+            }
+            Ok((id.to_string(), params))
+        })
+        .collect()
+}
+
+/// The extension of `out` as the writer reads it, in lower case.
+fn output_extension(out: &str) -> String {
+    let file = Path::new(out).file_name().and_then(|name| name.to_str()).unwrap_or("");
+    file.rsplit_once('.').map(|(_, ext)| ext.to_ascii_lowercase()).unwrap_or_default()
+}
+
+/// Is `out` a Word package (.docx, .docm, .dotx, .dotm) by its extension?
+fn is_word_output(out: &str) -> bool {
+    doc4me_engine::io::is_word_package(&output_extension(out))
+}
+
+/// Refuse, before anything is written, an output that can't keep the document's radio groups, in
+/// words of the command line rather than the engine's.
+fn check_radio_groups(s: &Session, out: &str, flatten: bool) -> Result<(), Failure> {
+    if flatten || doc4me_engine::cmd::file::radio_export_warning(&s.doc, out, &json!({"path": out})).is_ok() {
+        return Ok(());
+    }
+    let shown = escape_text(out, false);
+    Err(Failure::Error(if is_word_output(out) {
+        format!("{shown}: Word files cannot keep editable radio groups. Save to ODT, or add --flatten-radio-controls to write locked radio labels")
+    } else {
+        format!(
+            "{shown}: an .{} file cannot keep editable radio groups. Save to ODT, or to a .docx with --flatten-radio-controls to write locked radio labels",
+            output_extension(out)
+        )
+    }))
+}
+
+/// The parameters of `file.save` for a copy at `out`. An output that can't carry the document's
+/// password (pdf, html, txt…) is a plain copy.
+fn save_params(s: &Session, out: &str, flatten: bool) -> Value {
+    let mut v = json!({"path": out});
+    if flatten {
+        v["copy"] = json!(true);
+        v["flattenRadioControls"] = json!(true);
+    }
+    if s.password.is_some() && !doc4me_engine::io::can_encrypt(out) {
+        v["copy"] = json!(true);
+    }
+    v
+}
+
+/// A failed `--strict` export: a refusal carries the report, one `error: …` line for each problem,
+/// then its JSON on one line.
+fn refusal(s: &mut Session, e: doc4me_engine::CmdError, markup: bool, page: Option<u64>) -> Failure {
+    if !matches!(&e, doc4me_engine::CmdError::Failed(m) if m.starts_with("strict export: ")) {
+        return Failure::Error(e.to_string());
+    }
+    let mut params = json!({"markup": markup});
+    if let Some(page) = page {
+        params["page"] = json!(page);
+    }
+    Failure::Strict(match s.run("file.strictReport", &params) {
+        Ok(report) => {
+            let lines = doc4me_engine::strict::lines_from_json(&report);
+            let mut text: String = lines.iter().map(|l| format!("error: {}\n", escape_peer(l))).collect();
+            text += &json_line_safe(&report.to_string());
+            text
         }
+        Err(e) => format!("error: strict: refused, and the report could not be made: {}", escape_text(&e.to_string(), false)),
+    })
+}
+
+/// The confirmation of a save is a result, so it goes to stdout with the others.
+fn wrote(path: &str) -> Result<(), Failure> {
+    write_stdout(|o| writeln!(o, "wrote {}", escape_output_path(path)))
+}
+
+/// What `run` writes to stdout. Once stdout stops taking it, the rest is dropped and the commands
+/// and saves still run; a failure other than a reader that hung up is returned at the end.
+#[derive(Default)]
+struct RunOutput {
+    stopped: bool,
+    failure: Option<Failure>,
+}
+
+impl RunOutput {
+    fn take(&mut self, write: impl FnOnce() -> Result<(), Failure>) {
+        if self.stopped {
+            return;
+        }
+        if let Err(e) = write() {
+            self.stopped = true;
+            if e != Failure::StdoutClosed {
+                self.failure = Some(e);
+            }
+        }
+    }
+}
+
+fn convert(o: &Opts) -> Result<(), Failure> {
+    let out = o.text(1)?.to_string();
+    let ext = output_extension(&out);
+    let image = image_export(&out);
+    let (markup, strict, flatten) = (o.has("--markup"), o.has("--strict"), o.has("--flatten-radio-controls"));
+    // Before the input is opened: a wrong kind of output is a mistake in the command line.
+    if flatten && !is_word_output(&out) {
+        return Err(Failure::Usage("convert: --flatten-radio-controls needs a .docx, .docm, .dotx or .dotm output".into()));
+    }
+    if strict && image.is_none() && ext != "pdf" {
+        return Err(Failure::Usage("convert: --strict needs a .pdf, .png or .jpg output".into()));
+    }
+    let format = o.value("--format")?;
+    if let Some(f) = format {
+        if ext != "xml" {
+            return Err(Failure::Usage("convert: --format needs an .xml output".into()));
+        }
+        if !matches!(f, "wordml2003" | "flatopc") {
+            return Err(Failure::Usage(format!("convert: --format is wordml2003 or flatopc, not `{f}`")));
+        }
+    }
+    let mut s = open_file(o, 0)?;
+    if o.has("--update-fields") {
+        match s.run("references.updateFields", &json!({"all": true})) {
+            Ok(_) => {}
+            // A protected document converts as it is.
+            Err(e @ doc4me_engine::CmdError::Disabled(_)) => eprintln!("doc4me-cli: warning: {e}"),
+            Err(e) => return Err(Failure::Error(e.to_string())),
+        }
+    }
+    let r = match image {
+        Some(id) => s.run(id, &json!({"path": out, "page": 1, "markup": markup, "strict": strict})),
+        None => {
+            check_radio_groups(&s, &out, flatten)?;
+            let mut params = save_params(&s, &out, flatten);
+            params["markup"] = json!(markup);
+            params["strict"] = json!(strict);
+            if let Some(f) = format {
+                params["format"] = json!(f);
+            }
+            if ext == "pdf" {
+                params["metricFontNotices"] = json!(true);
+            }
+            s.run("file.save", &params)
+        }
+    };
+    let saved = match r {
+        Ok(saved) => saved,
+        Err(e) if strict => return Err(refusal(&mut s, e, markup, image.map(|_| 1))),
+        Err(e) => return Err(Failure::Error(e.to_string())),
+    };
+    for pair in saved["metricFontNotices"].as_array().into_iter().flatten() {
+        if let (Some(word), Some(used)) = (pair[0].as_str(), pair[1].as_str())
+            && doc4me_engine::cmd::font::warns(word, used)
+        {
+            eprintln!(
+                "note: {} is drawn in {}, which measures differently, so lines and pages may not match Word's",
+                escape_peer(word),
+                escape_peer(used)
+            );
+        }
+    }
+    if let Some(warning) = saved["warning"].as_str() {
+        eprintln!("doc4me-cli: warning: {}", escape_text(warning, false));
+    }
+    wrote(&out)
+}
+
+fn render(o: &Opts) -> Result<(), Failure> {
+    let out = o.text(1)?.to_string();
+    let page = page_option(o)?.unwrap_or(1);
+    let scale = scale_option(o)?.unwrap_or(2.0);
+    let strict = o.has("--strict");
+    let mut s = open_file(o, 0)?;
+    let mut params = json!({"path": out, "page": page, "scale": scale, "strict": strict});
+    if strict {
+        // The check and its report must see the page as it is written.
+        params["markup"] = json!(false);
+    }
+    match s.run(image_export(&out).unwrap_or("file.exportPng"), &params) {
+        Ok(r) => write_stdout(|o| writeln!(o, "{r}")),
+        Err(e) if strict => Err(refusal(&mut s, e, false, Some(page))),
+        Err(e) => Err(Failure::Error(e.to_string())),
+    }
+}
+
+/// `validate`: a reader that hangs up early must not turn a FAIL into a success.
+fn validate(o: &Opts) -> Result<(), Failure> {
+    let report = doc4me_validate::validate_path(o.file(0)).map_err(|e| escape_text(&format!("{}: {e}", o.file(0).display()), false))?;
+    let written = if o.has("--json") {
+        let json = serde_json::to_string_pretty(&report).unwrap_or_default();
+        write_stdout(|w| writeln!(w, "{json}"))
+    } else {
+        write_stdout(|w| write_validate_report(w, &report))
+    };
+    match written {
+        Ok(()) | Err(Failure::StdoutClosed) => {}
+        Err(e) => return Err(e),
+    }
+    if report.verdict == doc4me_validate::Verdict::Pass { Ok(()) } else { Err(Failure::NotPassed) }
+}
+
+/// The body's text, then every header, footer, their text boxes and the comments, each under a label.
+fn text_with_stories(doc: &doc4me_doc::Document, body: &str) -> String {
+    use doc4me_doc::{PartKind, StoryRef};
+    let mut out = format!("[body]\n{body}");
+    let mut add = |kind: &str, id: u32, story: StoryRef| {
+        out.push_str(&format!("\n[{kind} {id}]\n{}", doc.shown_final_text(story)));
+    };
+    for (story, boxes) in doc.header_footer_stories_with_visible_text_boxes() {
+        let StoryRef::Part(id) = story else { continue };
+        let (kind, box_kind) = match doc.parts.get(&id).map(|part| part.kind) {
+            Some(PartKind::Header) => ("header", "header-text-box"),
+            Some(PartKind::Footer) => ("footer", "footer-text-box"),
+            _ => continue,
+        };
+        add(kind, id, story);
+        for story in boxes {
+            if let StoryRef::Part(id) = story {
+                add(box_kind, id, story);
+            }
+        }
+    }
+    for (&id, comment) in &doc.comments {
+        if doc.parts.get(&comment.part).is_some_and(|part| part.kind == PartKind::Comment) {
+            add("comment", id, StoryRef::Part(comment.part));
+        }
+    }
+    out
+}
+
+fn known_template(name: &str, from: &str) -> Result<(), Failure> {
+    if TEMPLATES.contains(&name) { Ok(()) } else { Err(Failure::Usage(format!("{from}: unknown template `{name}` ({})", TEMPLATES.join(", ")))) }
+}
+
+/// `run`: the script's commands, then the `--cmd` ones; the script's saves, then the `--save` ones.
+fn run_commands(o: &Opts) -> Result<(), Failure> {
+    let (page, scale, cmds) = (page_option(o)?, scale_option(o)?, cmd_options(o)?);
+    let saves = o.values("--save")?;
+    if saves.iter().any(|p| p.is_empty()) {
+        return Err(Failure::Usage("run: --save needs a path".into()));
+    }
+    if o.has("--file") && o.has("--template") {
+        return Err(Failure::Usage("run: give --file or --template, not both".into()));
+    }
+    if let Some(t) = o.value("--template")? {
+        known_template(t, "run")?;
+    }
+    let script = o.os_value("--script").map(|p| script::load(Path::new(p))).transpose()?;
+    if let Some(t) = script.as_ref().and_then(|c| c.template.as_deref()) {
+        known_template(t, "--script")?;
+    }
+    // A source named on the command line wins over both of the script's.
+    let (mut file, mut template) = (o.os_value("--file").map(OsString::from), o.value("--template")?.map(str::to_string));
+    if file.is_none() && template.is_none() {
+        file = script.as_ref().and_then(|c| c.file.as_deref().map(OsString::from));
+        template = script.as_ref().and_then(|c| c.template.clone());
+    }
+    let mut s = match (file, template) {
+        (Some(f), _) => {
+            let password = password_from(o, || std::env::var_os("DOC4ME_PASSWORD"))?;
+            open(Path::new(&f), password.as_deref())?
+        }
+        (None, Some(t)) => {
+            let mut s = Session::new_blank_in(system_region());
+            s.run("file.new", &json!({"template": t, "replaceBlank": true})).map_err(|e| e.to_string())?;
+            s
+        }
+        (None, None) => Session::new_blank_in(system_region()),
+    };
+    if let Some(name) = o.value("--author")? {
+        set_author(&mut s, name)?;
+    }
+    let print = o.has("--print");
+    let mut stdout = RunOutput::default();
+    let step = |s: &mut Session, stdout: &mut RunOutput, id: &str, params: &Value, at: &str| -> Result<(), Failure> {
+        let r = s.run(id, params).map_err(|e| escape_text(&format!("{at}{e}"), false))?;
+        if print {
+            stdout.take(|| write_stdout(|o| writeln!(o, "{id}: {r}")));
+        } else if let Some(warning) = r["warning"].as_str() {
+            eprintln!("doc4me-cli: warning: {}", escape_text(warning, false));
+        }
+        Ok(())
+    };
+    for (n, (id, params)) in script.iter().flat_map(|c| &c.commands).enumerate() {
+        step(&mut s, &mut stdout, id, params, &format!("command {} ({id}): ", n.saturating_add(1)))?;
+    }
+    for (id, params) in &cmds {
+        step(&mut s, &mut stdout, id, params, &format!("{id}: "))?;
+    }
+    let outputs: Vec<&str> = script.iter().flat_map(|c| c.save.iter().map(String::as_str)).chain(saves).collect();
+    let flattens = |out: &str| o.has("--flatten-radio-controls") && is_word_output(out);
+    // Every output is checked before the first is written, so a later one of a wrong kind or in a
+    // missing folder leaves nothing half done.
+    for out in &outputs {
+        let shown = escape_text(out, false);
+        if let Some(p) = Path::new(out).parent().filter(|p| !p.as_os_str().is_empty() && !p.is_dir()) {
+            return Err(Failure::Error(format!("{shown}: folder {} does not exist", escape_text(&p.display().to_string(), false))));
+        }
+        if Path::new(out).is_dir() {
+            return Err(Failure::Error(format!("{shown}: is a folder, not a file")));
+        }
+        if image_export(out).is_none() {
+            check_radio_groups(&s, out, flattens(out))?;
+            let options = doc4me_engine::io::ExportOptions { flatten_radio_controls: flattens(out), ..Default::default() };
+            doc4me_engine::io::save_bytes_opts(out, &s.doc, &options).map_err(|e| escape_text(&e, false))?;
+        }
+    }
+    for out in outputs {
+        let r = match image_export(out) {
+            Some(id) => {
+                let mut v = json!({"path": out});
+                if let Some(n) = page {
+                    v["page"] = json!(n);
+                }
+                if let Some(k) = scale {
+                    v["scale"] = json!(k);
+                }
+                s.run(id, &v)
+            }
+            None => {
+                let v = save_params(&s, out, flattens(out));
+                s.run("file.save", &v)
+            }
+        };
+        r.map_err(|e| escape_text(&format!("{out}: {e}"), false))?;
+        stdout.take(|| wrote(out));
+    }
+    stdout.failure.map_or(Ok(()), Err)
+}
+
+fn run(args: &[OsString]) -> Result<(), Failure> {
+    let cmd = args.first().map(|a| a.to_string_lossy().into_owned()).unwrap_or_default();
+    let rest = args.get(1..).unwrap_or_default();
+    if rest.iter().any(|a| a == "--help" || a == "-h") {
+        return write_stdout(|o| write!(o, "{USAGE}"));
+    }
+    match cmd.as_str() {
+        "convert" => convert(&Opts::parse("convert", rest, &["<in>", "<out>"], CONVERT_OPTIONS)?),
         "info" => {
-            validate_options("info", &rest, NO_OPTIONS)?;
-            let mut s = open(&pos(0)?)?;
+            let mut s = open_file(&Opts::parse("info", rest, &["<file>"], FILE_OPTIONS)?, 0)?;
             let info = serde_json::to_string_pretty(&s.run("file.info", &json!({})).map_err(|e| e.to_string())?).unwrap_or_default();
             write_stdout(|o| writeln!(o, "{info}"))
         }
         "text" => {
-            validate_options("text", &rest, NO_OPTIONS)?;
-            let s = open(&pos(0)?)?;
-            let text = listed_text(&s.doc)?;
+            let o = Opts::parse("text", rest, &["<file>"], TEXT_OPTIONS)?;
+            let s = open_file(&o, 0)?;
+            let body = listed_text(&s.doc)?;
+            let text = if o.has("--include-stories") { text_with_stories(&s.doc, &body) } else { body };
             write_stdout(|o| writeln!(o, "{text}"))
         }
         "inspect" => {
-            validate_options("inspect", &rest, NO_OPTIONS)?;
-            let mut s = open(&pos(0)?)?;
+            let mut s = open_file(&Opts::parse("inspect", rest, &["<file>"], FILE_OPTIONS)?, 0)?;
             let tree = serde_json::to_string_pretty(&s.run("document.inspect", &json!({})).map_err(|e| e.to_string())?).unwrap_or_default();
             write_stdout(|o| writeln!(o, "{tree}"))
         }
-        "render" => {
-            validate_options("render", &rest, RENDER_OPTIONS)?;
-            let (i, o) = (pos(0)?, pos(1)?);
-            let mut s = open(&i)?;
-            let page = arg_value(&rest, "--page").and_then(|p| p.parse::<u64>().ok()).unwrap_or(1);
-            let scale = arg_value(&rest, "--scale").and_then(|p| p.parse::<f64>().ok()).unwrap_or(2.0);
-            let id = image_export(&o).unwrap_or("file.exportPng");
-            let r = s.run(id, &json!({"path": o, "page": page, "scale": scale})).map_err(|e| e.to_string())?;
-            write_stdout(|o| writeln!(o, "{r}"))
-        }
-        "run" => {
-            validate_options("run", &rest, RUN_OPTIONS)?;
-            let mut s = match (arg_value(&rest, "--file"), arg_value(&rest, "--template")) {
-                (Some(f), _) => open(&f)?,
-                (None, Some(t)) => {
-                    let mut s = Session::new_blank_in(system_region());
-                    s.run("file.new", &json!({"template": t})).map_err(|e| e.to_string())?;
-                    s
-                }
-                _ => Session::new_blank_in(system_region()),
-            };
-            if let Some(name) = arg_value(&rest, "--author") {
-                set_author(&mut s, &name)?;
-            }
-            let mut i = 0;
-            while i < rest.len() {
-                if rest.get(i).map(String::as_str) == Some("--cmd") {
-                    let spec = rest.get(i + 1).ok_or("--cmd needs a value")?;
-                    let (id, params) = match spec.split_once('=') {
-                        Some((id, p)) => (id.to_string(), serde_json::from_str::<Value>(p).map_err(|e| format!("{id}: bad JSON params: {e}"))?),
-                        None => (spec.clone(), json!({})),
-                    };
-                    let r = s.run(&id, &params).map_err(|e| format!("{id}: {e}"))?;
-                    if rest.iter().any(|a| a == "--print") {
-                        write_stdout(|o| writeln!(o, "{id}: {r}"))?;
-                    }
-                    i += 2;
-                } else {
-                    i += 1;
-                }
-            }
-            if let Some(out) = arg_value(&rest, "--save") {
-                let r = if let Some(id) = image_export(&out) {
-                    let mut v = json!({"path": out});
-                    if let Some(n) = arg_value(&rest, "--page").and_then(|p| p.parse::<u64>().ok()) {
-                        v["page"] = json!(n);
-                    }
-                    if let Some(k) = arg_value(&rest, "--scale").and_then(|p| p.parse::<f64>().ok()) {
-                        v["scale"] = json!(k);
-                    }
-                    s.run(id, &v)
-                } else {
-                    s.run("file.save", &json!({"path": out}))
-                };
-                r.map_err(|e| e.to_string())?;
-                eprintln!("wrote {out}");
-            }
-            Ok(())
-        }
+        "render" => render(&Opts::parse("render", rest, &["<file>", "<out>"], RENDER_OPTIONS)?),
+        "validate" => validate(&Opts::parse("validate", rest, &["<file>"], JSON_OPTIONS)?),
+        "run" => run_commands(&Opts::parse("run", rest, &[], RUN_OPTIONS)?),
         "commands" => {
-            validate_options("commands", &rest, COMMANDS_OPTIONS)?;
+            let o = Opts::parse("commands", rest, &[], JSON_OPTIONS)?;
             let s = Session::new(doc4me_doc::Document::new());
-            if rest.iter().any(|a| a == "--json") {
+            if o.has("--json") {
                 let list = serde_json::to_string_pretty(&s.registry.describe()).unwrap_or_default();
                 write_stdout(|o| writeln!(o, "{list}"))
             } else {
@@ -316,25 +664,26 @@ fn run(args: &[String]) -> Result<(), Failure> {
             }
         }
         "parity" => {
-            validate_options("parity", &rest, PARITY_OPTIONS)?;
+            let o = Opts::parse("parity", rest, &[], PARITY_OPTIONS)?;
             let s = Session::new(doc4me_doc::Document::new());
             let p = doc4me_engine::catalog::parity(&s.registry);
-            if rest.iter().any(|a| a == "--markdown") {
+            if o.has("--markdown") {
                 write_stdout(|o| write!(o, "{}", parity_markdown(&p)))
             } else {
                 write_stdout(|o| writeln!(o, "{}", serde_json::to_string_pretty(&p).unwrap_or_default()))
             }
         }
         "mcp" => {
-            let (roots, rest) = automation_roots("mcp", &rest)?;
-            validate_options("mcp", &rest, MCP_OPTIONS)?;
-            let author = arg_value(&rest, "--author");
-            let connect = arg_value(&rest, "--connect");
-            let headless = rest.iter().any(|a| a == "--headless");
-            let when_closed = match arg_value(&rest, "--when-closed") {
+            let (roots, rest) = automation_roots("mcp", &text_args(rest.iter().cloned()))?;
+            let rest: Vec<OsString> = rest.into_iter().map(OsString::from).collect();
+            let o = Opts::parse("mcp", &rest, &[], MCP_OPTIONS)?;
+            let author = o.value("--author")?.map(str::to_string);
+            let connect = o.value("--connect")?.map(str::to_string);
+            let headless = o.has("--headless");
+            let when_closed = match o.value("--when-closed")? {
                 None => None,
                 Some(w) => Some(
-                    doc4me_control_key::agents::WhenClosed::from_code(&w).ok_or(format!("mcp: --when-closed is open, headless or ask, not `{w}`"))?,
+                    doc4me_control_key::agents::WhenClosed::from_code(w).ok_or(format!("mcp: --when-closed is open, headless or ask, not `{w}`"))?,
                 ),
             };
             // These say to work without the window, whether or not the person lets agents use it.
@@ -375,6 +724,8 @@ fn run(args: &[String]) -> Result<(), Failure> {
                 }
                 None => {
                     let mut headless = doc4me_mcp::Headless::default();
+                    // The first document and every new one are on the paper of the system's region.
+                    headless.session = Session::new_blank_in(system_region());
                     if let Some(roots) = roots {
                         // Every thread of this process, not only the server's: nothing reaches past the roots.
                         doc4me_engine::file_access::confine_process(roots.clone());
@@ -394,23 +745,23 @@ fn run(args: &[String]) -> Result<(), Failure> {
             Ok(server.serve(stdin.lock(), std::io::stdout())?)
         }
         "zotero" => {
-            validate_options("zotero", &rest, ZOTERO_OPTIONS)?;
-            let name = pos(0)?;
-            let command = doc4me_zotero::Command::from_name(&name).ok_or_else(|| format!("unknown Zotero command `{name}`\n\n{USAGE}"))?;
-            let file = pos(1)?;
-            let mut s = open(&file)?;
-            for spec in rest.iter().zip(rest.iter().skip(1)).filter(|(a, _)| *a == "--cmd").map(|(_, v)| v) {
-                let (id, params) = match spec.split_once('=') {
-                    Some((id, p)) => (id.to_string(), serde_json::from_str::<Value>(p).map_err(|e| format!("{id}: bad JSON params: {e}"))?),
-                    None => (spec.clone(), json!({})),
-                };
-                s.run(&id, &params).map_err(|e| format!("{id}: {e}"))?;
+            let o = Opts::parse("zotero", rest, &["<command>", "<file>"], ZOTERO_OPTIONS)?;
+            let name = o.text(0)?;
+            let command = doc4me_zotero::Command::from_name(name).ok_or_else(|| {
+                Failure::Usage(format!(
+                    "unknown Zotero command `{name}` (addEditCitation, addEditBibliography, addNote, refresh, removeCodes or setDocPrefs)"
+                ))
+            })?;
+            let cmds = cmd_options(&o)?;
+            let mut s = open(o.file(1), None)?;
+            for (id, params) in &cmds {
+                s.run(id, params).map_err(|e| format!("{id}: {e}"))?;
             }
             let mut opts = doc4me_zotero::client::Options::default();
-            if let Some(p) = arg_value(&rest, "--port") {
+            if let Some(p) = o.value("--port")? {
                 opts.addr.set_port(p.parse().map_err(|_| format!("bad port `{p}`"))?);
             }
-            let trace = rest.iter().any(|a| a == "--trace");
+            let trace = o.has("--trace");
             let mut bridge = doc4me_zotero::Bridge::new();
             let mut host = doc4me_zotero::Headless::default();
             let out = doc4me_zotero::client::run_command(&opts, command, &mut |call| {
@@ -426,15 +777,15 @@ fn run(args: &[String]) -> Result<(), Failure> {
                 eprintln!("Zotero: {}", escape_peer(a));
             }
             eprintln!("{} calls, {}", out.calls, if out.completed { "completed" } else { "ended without completing (cancelled?)" });
-            if let Some(o) = arg_value(&rest, "--save") {
-                s.run("file.save", &json!({"path": o})).map_err(|e| e.to_string())?;
-                eprintln!("wrote {o}");
+            if let Some(out) = o.value("--save")? {
+                s.run("file.save", &json!({"path": out})).map_err(|e| e.to_string())?;
+                wrote(out)?;
             }
             Ok(())
         }
         "--version" | "-V" => write_stdout(|o| writeln!(o, "doc4me-cli {}", doc4me_engine::build_info::describe())),
         "" | "help" | "--help" | "-h" => write_stdout(|o| write!(o, "{USAGE}")),
-        other => Err(format!("unknown command `{other}`\n\n{USAGE}").into()),
+        other => Err(Failure::Usage(format!("unknown command `{other}`\n\n{USAGE}"))),
     }
 }
 
@@ -451,20 +802,7 @@ fn clip(s: &str) -> String {
 /// overrides are shown as escapes (`\\`, `\n`, `\u{1b}`), so it can't end its line, drive the
 /// terminal or pass for other output.
 fn escape_peer(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for c in s.chars() {
-        match c {
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if c.is_control() || matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}') => {
-                out.extend(c.escape_unicode())
-            }
-            c => out.push(c),
-        }
-    }
-    out
+    escape_text(s, true)
 }
 
 fn parity_markdown(p: &Value) -> String {
@@ -503,150 +841,27 @@ fn text_args(raw: impl IntoIterator<Item = std::ffi::OsString>) -> Vec<String> {
 fn main() -> ExitCode {
     // Before anything else: on Linux this may restart the program in place.
     doc4me_engine::malloc_tuning::apply();
-    let args = text_args(std::env::args_os().skip(1));
+    if let Some(problem) = doc4me_engine::cmd::source_date_problem() {
+        eprintln!("doc4me-cli: warning: {problem}");
+    }
+    let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     match run(&args) {
         Ok(()) | Err(Failure::StdoutClosed) => ExitCode::SUCCESS,
         Err(Failure::Error(e)) => {
             eprintln!("doc4me-cli: {e}");
             ExitCode::FAILURE
         }
+        Err(Failure::Usage(e)) => {
+            eprintln!("doc4me-cli: {e}");
+            ExitCode::from(2)
+        }
+        Err(Failure::Strict(report)) => {
+            eprintln!("{report}");
+            ExitCode::FAILURE
+        }
+        Err(Failure::NotPassed) => ExitCode::FAILURE,
     }
 }
 
 #[cfg(test)]
-mod tests {
-    /// WordCraft #1440: an argument that isn't valid Unicode no longer panics; the command gets a
-    /// lossy name and reports the file it can't open.
-    #[cfg(unix)]
-    #[test]
-    fn an_argument_that_is_not_unicode_does_not_panic() {
-        use std::os::unix::ffi::OsStringExt;
-        let raw = vec![std::ffi::OsString::from("text"), std::ffi::OsString::from_vec(b"caf\xe9.docx".to_vec())];
-        let args = super::text_args(raw);
-        assert_eq!(args, vec!["text".to_string(), "caf\u{fffd}.docx".to_string()]);
-        assert!(super::run(&args).is_err());
-    }
-
-    use super::*;
-
-    #[test]
-    fn page_images_export_by_extension() {
-        assert_eq!(image_export("out.png"), Some("file.exportPng"));
-        assert_eq!(image_export("out.JPG"), Some("file.exportJpeg"));
-        assert_eq!(image_export("dir.v2/out.jpeg"), Some("file.exportJpeg"));
-        assert_eq!(image_export("out.docx"), None);
-        assert_eq!(image_export("jpg"), None);
-    }
-
-    fn args(values: &[&str]) -> Vec<String> {
-        values.iter().map(|value| (*value).into()).collect()
-    }
-
-    #[test]
-    fn peer_text_stays_on_one_visible_line() {
-        let alert = "Done.\nwrote /etc/passwd\r\u{1b}[2J\u{9b}31m\u{202e}txt.exe\\n\tok é";
-        let shown = escape_peer(alert);
-        assert_eq!(shown, "Done.\\nwrote /etc/passwd\\r\\u{1b}[2J\\u{9b}31m\\u{202e}txt.exe\\\\n\\tok é");
-        assert!(!shown.chars().any(|c| c.is_control()));
-        assert_eq!(escape_peer("Citation (Doe, 2020) — “ok”"), "Citation (Doe, 2020) — “ok”");
-    }
-
-    #[test]
-    fn validators_accept_only_the_documented_options() {
-        assert!(validate_options("info", &args(&["file.docx"]), NO_OPTIONS).is_ok());
-        assert!(validate_options("render", &args(&["in.docx", "out.png", "--page", "2", "--scale", "1.5"]), RENDER_OPTIONS).is_ok());
-        assert!(validate_options("run", &args(&["--cmd", "text.insert={}", "--cmd", "edit.undo", "--print"]), RUN_OPTIONS).is_ok());
-        assert!(validate_options("commands", &args(&["--json"]), COMMANDS_OPTIONS).is_ok());
-        assert!(validate_options("parity", &args(&["--markdown"]), PARITY_OPTIONS).is_ok());
-        assert!(validate_options("mcp", &args(&["--connect", "127.0.0.1:9000"]), MCP_OPTIONS).is_ok());
-        assert!(validate_options("render", &args(&["in.docx", "out.png", "--page"]), RENDER_OPTIONS).is_ok());
-        assert!(
-            validate_options(
-                "zotero",
-                &args(&["refresh", "in.docx", "--cmd", "caret.docEnd", "--save", "out.docx", "--trace", "--port", "23119"]),
-                ZOTERO_OPTIONS
-            )
-            .is_ok()
-        );
-    }
-
-    #[test]
-    fn unknown_options_are_rejected_before_file_access() {
-        assert_eq!(run(&args(&["info", "missing.docx", "--passwrod", "x"])), Err("info: unknown option --passwrod".into()));
-        assert_eq!(run(&args(&["render", "missing.docx", "out.png", "--sclae", "2"])), Err("render: unknown option --sclae".into()));
-        assert_eq!(run(&args(&["zotero", "refresh", "missing.docx", "--prot", "1"])), Err("zotero: unknown option --prot".into()));
-    }
-
-    #[test]
-    fn text_keeps_bullet_and_number_labels() {
-        let doc = doc4me_engine::io::open_bytes("lists.md", b"- alpha\n- beta\n\n1. first\n2. second\n").unwrap();
-        assert_eq!(listed_text(&doc).unwrap(), "\u{2022}\talpha\n\u{2022}\tbeta\n1.\tfirst\n2.\tsecond");
-    }
-
-    #[test]
-    fn author_flag_names_the_headless_session() {
-        assert!(validate_options("run", &args(&["--author", "Claude (copyedit)", "--cmd", "edit.undo"]), RUN_OPTIONS).is_ok());
-        assert!(validate_options("mcp", &args(&["--author", "Claude"]), MCP_OPTIONS).is_ok());
-        let mut s = Session::new(doc4me_doc::Document::new());
-        assert!(set_author(&mut s, " Claude (copyedit) ").is_ok());
-        assert_eq!(s.author, "Claude (copyedit)");
-        assert!(set_author(&mut s, "   ").is_err_and(|e| e.starts_with("--author:")));
-        assert!(run(&args(&["run", "--author", "Claude", "--cmd", "review.trackChanges={\"value\":true}"])).is_ok());
-        // The app's user name is the person's own; a bridge flag must not rewrite it.
-        assert!(run(&args(&["mcp", "--connect", "127.0.0.1:9", "--author", "Claude"])).is_err_and(|e| e.to_string().contains("--author")));
-    }
-
-    #[test]
-    fn automation_root_flags_are_taken_out_of_the_mcp_arguments() {
-        let base = std::env::temp_dir().join(format!("wc-cli-roots-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&base);
-        std::fs::create_dir_all(base.join("in")).unwrap();
-        std::fs::create_dir_all(base.join("out")).unwrap();
-        let (read, write) = (base.join("in").to_string_lossy().into_owned(), base.join("out").to_string_lossy().into_owned());
-
-        let (roots, left) =
-            automation_roots("mcp", &args(&["--automation-read-root", &read, "--author", "Claude", &format!("--automation-write-root={write}")]))
-                .unwrap();
-        let roots = roots.unwrap();
-        assert_eq!(left, args(&["--author", "Claude"]));
-        assert!(roots.read_root().is_some() && roots.write_root().is_some());
-        assert!(validate_options("mcp", &left, MCP_OPTIONS).is_ok());
-
-        // A root left out grants none of its access.
-        let (roots, _) = automation_roots("mcp", &args(&["--automation-read-root", &read])).unwrap();
-        let roots = roots.unwrap();
-        assert!(roots.write_root().is_none());
-        assert!(
-            roots.check(&format!("{write}/x.docx"), doc4me_engine::file_access::Access::Write).unwrap_err().contains("write authority is absent")
-        );
-
-        // No flags: nothing is confined and the arguments pass through.
-        let (roots, left) = automation_roots("mcp", &args(&["--connect", "127.0.0.1:9"])).unwrap();
-        assert!(roots.is_none());
-        assert_eq!(left, args(&["--connect", "127.0.0.1:9"]));
-        let _ = std::fs::remove_dir_all(base);
-    }
-
-    #[test]
-    fn automation_root_flags_reject_bad_operands_and_missing_folders() {
-        for bad in [
-            args(&["--automation-read-root"]),
-            args(&["--automation-read-root", "--author"]),
-            args(&["--automation-write-root="]),
-            args(&["--automation-read-root", "a", "--automation-read-root=b"]),
-        ] {
-            assert!(automation_roots("mcp", &bad).is_err(), "{bad:?}");
-        }
-        let e = automation_roots("mcp", &args(&["--automation-read-root", "/definitely/not/a/folder"])).err().unwrap();
-        assert!(e.starts_with("mcp: cannot open the automation read root"), "{e}");
-        // Through the command line: an error, not a server that quietly runs unconfined.
-        assert!(run(&args(&["mcp", "--automation-write-root", "/definitely/not/a/folder"])).is_err());
-    }
-
-    #[test]
-    fn automation_roots_are_an_error_with_connect() {
-        let dir = std::env::temp_dir().to_string_lossy().into_owned();
-        let e = run(&args(&["mcp", "--connect", "127.0.0.1:9", "--automation-read-root", &dir])).unwrap_err().to_string();
-        assert!(e.contains("--automation-read-root") && e.contains("headless"), "{e}");
-    }
-}
+mod tests;

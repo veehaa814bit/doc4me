@@ -213,6 +213,7 @@ fn untranslated_interface_text() {
         "pageSetup",
         "link",
         "bookmark",
+        "macros",
         "wordCount",
         "zoom",
         "watermark",

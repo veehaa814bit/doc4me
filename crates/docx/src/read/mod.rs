@@ -697,7 +697,9 @@ impl Reader<'_> {
             return None;
         };
         if rel.external {
-            self.missing_picture(rels, id, MissingPictureReason::ExternalTarget);
+            // Named by where it is, as the person reading the report would look for it.
+            let target = if rel.target.is_empty() { id } else { &rel.target };
+            self.missing_picture(rels, target, MissingPictureReason::ExternalTarget);
             return None;
         }
         if let Some(k) = self.media_by_path.get(&rel.target) {

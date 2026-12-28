@@ -2196,9 +2196,6 @@ fn region_text(st: &TableStyleProps, region: Region) -> CellText {
     CellText { para, chr: doc4me_doc::styles::region_chr(st, region) }
 }
 
-/// Each column's narrowest and widest content, cell margins included: its longest word and its
-/// longest line. A cell spanning columns shares what they lack between them; nested tables count
-/// with their own. `None` when every cell is empty.
 /// The table's spacing between cells (`w:tblCellSpacing`), its own or its style's, points: 0 without, capped.
 fn cell_spacing(t: &Table, style: Option<&TableStyleProps>) -> f32 {
     t.props.cell_spacing.or(style.and_then(|s| s.parts.cell_spacing)).filter(|v| v.is_finite()).map_or(0.0, |v| v.clamp(0.0, 72.0))

@@ -815,6 +815,22 @@ impl InlineObject {
         walk(self, 0, &mut out);
         out
     }
+    /// [`Self::text_boxes`] without the hidden boxes, or those in a hidden group.
+    pub fn visible_text_boxes(&self) -> Vec<u32> {
+        fn walk(o: &InlineObject, depth: usize, out: &mut Vec<u32>) {
+            if o.is_hidden() {
+                return;
+            }
+            match o {
+                InlineObject::Shape { story: Some(id), .. } => out.push(*id),
+                InlineObject::Group { children, .. } if depth < MAX_GROUP_DEPTH => children.iter().for_each(|c| walk(&c.obj, depth + 1, out)),
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        walk(self, 0, &mut out);
+        out
+    }
     /// The text box story slots of this object and its group members, to repoint.
     pub fn text_box_slots(&mut self) -> Vec<&mut Option<u32>> {
         fn walk<'a>(o: &'a mut InlineObject, depth: usize, out: &mut Vec<&'a mut Option<u32>>) {
@@ -1031,6 +1047,13 @@ impl Paragraph {
     /// The text as shown on screen: symbol-font codes (Symbol, Wingdings…) become Unicode.
     /// The stored text and its formatting remain unchanged.
     pub fn shown_text(&self) -> String {
+        self.shown_text_with(true)
+    }
+    /// [`Self::shown_text`] without tracked deletions.
+    pub fn shown_final_text(&self) -> String {
+        self.shown_text_with(false)
+    }
+    fn shown_text_with(&self, deleted: bool) -> String {
         let mut out = String::with_capacity(self.text.len());
         let mut objects = 0;
         let mut runs = self.run_ranges().peekable();
@@ -1038,14 +1061,19 @@ impl Paragraph {
             while runs.peek().is_some_and(|(range, _)| range.end <= offset) {
                 runs.next();
             }
+            let props = runs.peek().filter(|(range, _)| range.contains(&offset)).map(|(_, props)| *props);
+            let shown = deleted || props.is_none_or(|p| p.del.is_none());
             if ch == OBJ {
-                if let Some(object) = self.objects.get(objects) {
+                if let Some(object) = self.objects.get(objects).filter(|_| shown) {
                     out.push_str(object.plain_text());
                 }
                 objects += 1;
                 continue;
             }
-            let font = runs.peek().filter(|(range, _)| range.contains(&offset)).and_then(|(_, props)| props.shown_font());
+            if !shown {
+                continue;
+            }
+            let font = props.and_then(|props| props.shown_font());
             out.push(font.and_then(|font| crate::symbol_fonts::symbol_char(font, ch)).unwrap_or(ch));
         }
         out

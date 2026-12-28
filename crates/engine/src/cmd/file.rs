@@ -1138,7 +1138,7 @@ fn export_diagnostics(s: &Session, options: crate::io::ExportOptions, page: Opti
             "strict": if passed { "passed" } else { "failed" },
             "missing_glyphs": glyphs.iter().take(cap).map(|(ch, count)| json!({"cp": format!("U+{:04X}", *ch as u32), "count": count})).collect::<Vec<_>>(),
             "missing_pictures": imported.iter().map(|picture| json!(picture))
-                .chain(missing_pictures.iter().map(|(key, reason)| json!({"part": key, "reason": reason})))
+                .chain(missing_pictures.iter().map(|(key, reason)| json!({"part": format!("word/media/{key}"), "source_part": picture_story(doc, key), "reason": reason})))
                 .chain(background).take(cap).collect::<Vec<_>>(),
             "total_missing_glyphs": glyphs.len(),
             "total_missing_pictures": picture_count,
@@ -1148,6 +1148,37 @@ fn export_diagnostics(s: &Session, options: crate::io::ExportOptions, page: Opti
             "truncated": glyphs.len() > cap || pictures_truncated
         }),
     ))
+}
+
+/// The kind of story the picture `media` is first found in, for a strict report.
+fn picture_story(doc: &Document, media: &str) -> &'static str {
+    use doc4me_doc::{InlineObject, PartKind};
+    fn shows(o: &InlineObject, media: &str, depth: usize) -> bool {
+        match o {
+            InlineObject::Image { media: m, .. } => m == media,
+            InlineObject::Group { children, .. } if depth < 32 => children.iter().any(|c| shows(&c.obj, media, depth.saturating_add(1))),
+            _ => false,
+        }
+    }
+    let within = |blocks: &[std::sync::Arc<doc4me_doc::Block>]| {
+        let mut found = false;
+        for b in blocks {
+            doc4me_doc::edit::each_para(b, 0, &mut |p| found |= p.objects.iter().any(|o| shows(o, media, 0)));
+        }
+        found
+    };
+    if within(&doc.body) {
+        return "document";
+    }
+    match doc.parts.values().find(|p| within(&p.blocks)).map(|p| p.kind) {
+        Some(PartKind::Header) => "header",
+        Some(PartKind::Footer) => "footer",
+        Some(PartKind::Footnote) => "footnotes",
+        Some(PartKind::Endnote) => "endnotes",
+        Some(PartKind::Comment) => "comments",
+        Some(PartKind::TextBox) => "text box",
+        _ => "",
+    }
 }
 
 fn export_png(s: &mut Session, v: &Value) -> CmdResult {
@@ -1624,8 +1655,11 @@ mod font_substitution_tests {
         let mut session = Session::new(doc.clone());
         let report = session.run("file.strictReport", &json!({"markup": false})).unwrap();
         assert_eq!(report["strict"], "failed");
-        assert_eq!(report["missing_pictures"][0], json!({"part": media, "reason": "undecodable"}));
-        assert_eq!(report["missing_pictures"][1], json!({"part": svg, "reason": "unsupported_format"}));
+        assert_eq!(report["missing_pictures"][0], json!({"part": format!("word/media/{media}"), "source_part": "document", "reason": "undecodable"}));
+        assert_eq!(
+            report["missing_pictures"][1],
+            json!({"part": format!("word/media/{svg}"), "source_part": "document", "reason": "unsupported_format"})
+        );
         assert_eq!(session.doc, doc);
         assert!(!session.dirty);
     }

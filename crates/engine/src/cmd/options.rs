@@ -51,14 +51,14 @@ fn folder_param(v: &Value, k: &str) -> Result<Option<Option<String>>, CmdError> 
         Some(Value::Null) => Ok(Some(None)),
         Some(Value::String(t)) if t.trim().is_empty() || t.trim().eq_ignore_ascii_case("auto") => Ok(Some(None)),
         Some(Value::String(t)) => {
-            let t = t.trim();
+            let path = expand_home(k, t.trim(), home_dir().as_deref())?;
+            let t = path.to_string_lossy().into_owned();
             // An agent confined to its folders learns nothing of folders outside them.
-            crate::file_access::check_read(t).map_err(CmdError::Failed)?;
-            let path = std::path::Path::new(t);
+            crate::file_access::check_read(&t).map_err(CmdError::Failed)?;
             if t.len() > MAX_FOLDER_PATH || t.contains('\0') || !path.is_absolute() || !path.is_dir() {
                 return Err(CmdError::Params(format!("`{k}` must be an existing folder, given as a full path")));
             }
-            Ok(Some(Some(t.to_string())))
+            Ok(Some(Some(t)))
         }
         Some(_) => Err(CmdError::Params(format!("`{k}` must be a folder path or null"))),
     }
@@ -79,11 +79,7 @@ fn dictionaries_folder(v: &Value) -> Result<Option<Option<String>>, CmdError> {
     if folder.chars().count() > MAX_DICTIONARY_FOLDER_CHARS || folder.chars().any(char::is_control) {
         return Err(CmdError::Params("`dictionariesFolder` isn't a folder path".into()));
     }
-    let home = std::env::var_os("HOME").filter(|h| !h.is_empty()).map(std::path::PathBuf::from);
-    let path = match (folder.strip_prefix("~/"), home) {
-        (Some(rest), Some(home)) => home.join(rest),
-        _ => std::path::PathBuf::from(folder),
-    };
+    let path = expand_home("dictionariesFolder", folder, home_dir().as_deref())?;
     if !path.is_absolute() {
         return Err(CmdError::Params(format!("`dictionariesFolder`: {folder:?} isn't a full path")));
     }
@@ -92,6 +88,28 @@ fn dictionaries_folder(v: &Value) -> Result<Option<Option<String>>, CmdError> {
         return Err(CmdError::Failed(format!("no folder at {}", path.display())));
     }
     Ok(Some(Some(path.to_string_lossy().into_owned())))
+}
+
+/// The person's home folder: `USERPROFILE` first on Windows, `HOME` first elsewhere, skipping an
+/// empty one.
+fn home_dir() -> Option<std::path::PathBuf> {
+    let set = |name: &str| std::env::var_os(name).filter(|h| !h.is_empty()).map(std::path::PathBuf::from);
+    let (first, second) = if cfg!(windows) { ("USERPROFILE", "HOME") } else { ("HOME", "USERPROFILE") };
+    set(first).or_else(|| set(second))
+}
+
+/// A path typed as `~/…` (`~\…` too on Windows), under the home folder; any other as it is.
+fn expand_home(key: &str, path: &str, home: Option<&std::path::Path>) -> Result<std::path::PathBuf, CmdError> {
+    let prefix = if cfg!(windows) && path.starts_with("~\\") { "~\\" } else { "~/" };
+    let Some(rest) = path.strip_prefix(prefix) else { return Ok(std::path::PathBuf::from(path)) };
+    let Some(home) = home else {
+        return Err(CmdError::Params(format!("`{key}`: cannot expand `{prefix}` because HOME or USERPROFILE is not set")));
+    };
+    // A drive or a root in the rest would replace the home folder.
+    if matches!(std::path::Path::new(rest).components().next(), Some(std::path::Component::Prefix(_) | std::path::Component::RootDir)) {
+        return Err(CmdError::Params(format!("`{key}`: {path:?} must be relative to the home folder")));
+    }
+    Ok(home.join(rest))
 }
 
 /// Word's File Locations: where Open and Save As (Documents) and Insert Picture (Pictures) start.
@@ -244,7 +262,7 @@ fn options(s: &mut Session, v: &Value) -> CmdResult {
         Some(Value::Null) => Some(None),
         Some(Value::String(f)) if f.trim().is_empty() || f.trim().eq_ignore_ascii_case("auto") => Some(None),
         Some(Value::String(f)) => {
-            let path = std::path::PathBuf::from(f.trim());
+            let path = expand_home("customDictionary", f.trim(), home_dir().as_deref())?;
             crate::custom_dict::check_target(&path)?;
             Some(Some((crate::custom_dict::load(&path)?, path)))
         }

@@ -1364,6 +1364,8 @@ pub fn state(s: &Session) -> Value {
         "ligatures": same(&|r| json!(r.ligatures.as_deref().unwrap_or("none"))),
         "color": same(&|r| json!(match r.color { TextColor::Auto => "auto".to_string(), TextColor::Rgb(c) => c.hex() })),
         "highlight": same(&|r| json!(r.highlight.map(|c| c.hex()))),
+        // `highlight` is null for mixed colours too; this is true when nothing is highlighted.
+        "noHighlight": all.iter().all(|r| r.highlight.is_none()),
         "style": style,
         "styleName": style_name,
         // The proofing language (a BCP 47 tag; null when mixed or unset) and "Do not check".

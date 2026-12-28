@@ -385,3 +385,10 @@ DIP/SIPA's. Both package licences permit reproduction and distribution of the un
 
 | Asset | Author | Source | Licence | Used for |
 |---|---|---|---|---|
+
+## Damaged .docx samples for the file checker (2026-12-28)
+
+| Asset | Author | Source | Licence | Used for |
+|---|---|---|---|---|
+| `crates/validate/tests/fixtures/media-magic.docx` | ArtCraft Team and the WordCraft contributors | https://github.com/storytold/wordcraft, `crates/validate/corpus/calibration/26-media-magic.docx`, written by a script from ECMA-376, not by Word | MIT OR Apache-2.0 | test of the file checker: a picture whose bytes aren't a picture |
+| `crates/validate/tests/fixtures/dml-fallback-fractional.docx` | ArtCraft Team and the WordCraft contributors | https://github.com/storytold/wordcraft, `crates/validate/corpus/calibration/29-dml-fallback-fractional.docx`, written by a script from ECMA-376, not by Word | MIT OR Apache-2.0 | test of the file checker: a fractional drawing coordinate |

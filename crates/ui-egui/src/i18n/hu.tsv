@@ -3632,3 +3632,57 @@ spacing	Normal	Normál
 	The document or selection changed. Check again to continue.	A dokumentum vagy a kijelölés megváltozott. A folytatáshoz ellenőrizze újra.
 	Recently Used Fonts	Legutóbb használt betűtípusok
 	All Fonts	Minden betűtípus
+	Macro name:	Makró neve:
+	Record…	Rögzítés…
+	Stop Recording	Rögzítés leállítása
+	There are no macros yet. Record one to add it here.	Még nincsenek makrók. Rögzítsen egyet, hogy itt megjelenjen.
+	Recording “{name}”. Open Macros again to stop.	„{name}” rögzítése folyamatban. A leállításhoz nyissa meg újra a Makrók ablakot.
+	Hidden bookmarks	Rejtett könyvjelzők
+	Formula:	Képlet:
+	Number format:	Számformátum:
+	Paste function:	Függvény beillesztése:
+	Column {n}	{n}. oszlop
+	Accept All Changes and Stop Tracking	Minden módosítás elfogadása és a követés leállítása
+	Reject All Changes and Stop Tracking	Minden módosítás elvetése és a követés leállítása
+	Delete All Comments in Document	A dokumentum összes megjegyzésének törlése
+	Delete All Resolved Comments	Az összes megoldott megjegyzés törlése
+	Underline Color	Aláhúzás színe
+	Mark the whole document as:	A teljes dokumentum megjelölése mint:
+	Gradient	Színátmenet
+	No Gradient	Nincs színátmenet
+	Light Variations	Világos változatok
+	Dark Variations	Sötét változatok
+	Theme Gradients	Témaszínátmenetek
+	More Gradients…	További színátmenetek…
+	To Bottom Right	Jobbra lefelé
+	To Bottom Left	Balra lefelé
+	To the Right	Jobbra
+	To the Left	Balra
+	To Top Right	Jobbra felfelé
+	To Top Left	Balra felfelé
+	From Center	Középről
+	From Top Left Corner	A bal felső sarokból
+	From Top Right Corner	A jobb felső sarokból
+	From Bottom Left Corner	A bal alsó sarokból
+	From Bottom Right Corner	A jobb alsó sarokból
+	Soft	Lágy
+	Lit from Top	Felülről világított
+	Deep	Mély
+	Lit from Bottom	Alulról világított
+	Center Glow	Középső ragyogás
+	Gradient type:	Színátmenet típusa:
+	Straight	Egyenes
+	Radial	Sugaras
+	Rectangular	Téglalap
+	Follows shape	Alakzatot követő
+	Angle:	Szög:
+	Add Stop	Leállási pont hozzáadása
+	Remove Stop	Leállási pont eltávolítása
+	Gradient stop	Színátmenet pontja
+	Rotate with shape	Forgatás az alakzattal
+	{language} (no dictionary)	{language} (nincs szótár)
+	Spelling isn't checked: add a dictionary for this language in Options › Proofing.	A helyesírás nincs ellenőrizve: adjon hozzá szótárt ehhez a nyelvhez a Beállítások › Nyelvi ellenőrzés lapon.
+	Suggested	Javasolt
+	Find “{text}” in the document	„{text}” keresése a dokumentumban
+	Expand Selection	Kijelölés bővítése
+	Also: s2 (section), l10 (line), +2 or -1 (from here), %50 (halfway).	Továbbá: s2 (szakasz), l10 (sor), +2 vagy -1 (innen), %50 (félút).

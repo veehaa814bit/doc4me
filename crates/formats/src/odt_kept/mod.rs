@@ -97,6 +97,21 @@ impl<'a> Package<'a> {
     }
 }
 
+/// With Remove date and time on, comments and tracked changes don't say when they were made.
+#[test]
+fn a_save_without_dates_says_no_time() {
+    let content = format!(
+        r#"<office:document-content {NS_T} xmlns:dc="http://purl.org/dc/elements/1.1/"><office:body><office:text><text:p>Hi<office:annotation office:name="1"><dc:creator>Ann</dc:creator><dc:date>2024-05-06T07:08:09</dc:date><text:p>Note</text:p></office:annotation> there</text:p></office:text></office:body></office:document-content>"#
+    );
+    let file = zip_with(&[("mimetype", b"application/vnd.oasis.opendocument.text"), ("content.xml", content.as_bytes())]);
+    let mut d = crate::odt::import(&file).unwrap();
+    let dated = |d: &doc4me_doc::Document| entry(&crate::odt::export(d).unwrap(), "content.xml").contains("2024-05-06");
+    assert!(dated(&d));
+    d.settings.remove_date_time = true;
+    assert!(!dated(&d));
+    assert!(entry(&crate::odt::export(&d).unwrap(), "content.xml").contains("Ann"), "names stay");
+}
+
 /// With Remove personal information on, no name comes back from the file's own markup, its
 /// properties, comments or tracked changes.
 #[test]

@@ -1,0 +1,27 @@
+[package]
+name = "doc4me-validate"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Structural integrity validation for Doc4Me OOXML (.docx) packages"
+
+[lints]
+workspace = true
+
+[dependencies]
+# Version 3, whose handling of damaged archives the package checks were written against.
+zip = { version = "3", default-features = false, features = ["deflate"] }
+quick-xml = { workspace = true }
+serde = { workspace = true }
+craft-image-codecs = { workspace = true }
+craft-tiff = { workspace = true }
+craft-cfb = { workspace = true }
+craft-xml = { workspace = true }
+png = "0.18"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+rayon = { workspace = true }
+
+[dev-dependencies]
+cfb = { workspace = true }
+serde_json = { workspace = true }

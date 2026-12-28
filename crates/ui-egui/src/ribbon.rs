@@ -662,6 +662,20 @@ pub(crate) fn caret_language(app: &WordApp) -> String {
     tl!(&language_name(rc.lang.as_deref())).to_string()
 }
 
+/// The caret's language, marked when its spelling can't be checked because no dictionary for it is
+/// on this computer; true when so marked.
+pub(crate) fn caret_language_status(app: &WordApp) -> (String, bool) {
+    let s = &app.session;
+    let style = s.doc.para_at(&s.sel.focus).and_then(|p| p.props.style.clone());
+    let lang = s.doc.styles.resolve_char(style.as_deref(), &s.typing_props()).lang;
+    let name = caret_language(app);
+    if doc4me_engine::proof::missing_dictionary(lang.as_deref()) {
+        (crate::i18n::fmt(tl!("{language} (no dictionary)"), &[("language", &name)]), true)
+    } else {
+        (name, false)
+    }
+}
+
 /// Review › Language (and the status bar's language): set the selection's proofing language, or
 /// leave it unchecked. The current choice has a check mark.
 pub(crate) fn language_menu(ui: &mut Ui, app: &mut WordApp) {
@@ -740,7 +754,7 @@ pub(crate) fn columns_items(ui: &mut Ui, app: &mut WordApp) {
 }
 
 /// A menu item with a check mark when `checked` (the current choice of several).
-fn mi_check(ui: &mut Ui, app: &mut WordApp, label: &str, checked: bool, id: &str, params: Value) {
+pub(crate) fn mi_check(ui: &mut Ui, app: &mut WordApp, label: &str, checked: bool, id: &str, params: Value) {
     // An invisible mark keeps the unchecked labels aligned with the checked one.
     let mark = egui::RichText::new("✓");
     let mark = if checked { mark } else { mark.color(egui::Color32::TRANSPARENT) };
@@ -748,6 +762,28 @@ fn mi_check(ui: &mut Ui, app: &mut WordApp, label: &str, checked: bool, id: &str
     let resp = ui.add_enabled(enabled, egui::Button::new((mark, tl!(label))).selected(checked).min_size(vec2(200.0, 0.0)));
     if resp.clicked() {
         crate::widgets::run_from_ribbon(app, id, params);
+        ui.close();
+    }
+}
+
+/// Automatic in a Font Color menu, marked when it is the selected text's colour.
+pub(crate) fn automatic_color_item(ui: &mut Ui, app: &mut WordApp) {
+    let on = doc4me_engine::cmd::format::state(&app.session)["color"] == "auto";
+    choice_item(ui, app, "Automatic", on, "format.color", "auto");
+}
+
+/// No Color in a Text Highlight Color menu, marked when none of the selected text is highlighted.
+pub(crate) fn no_highlight_item(ui: &mut Ui, app: &mut WordApp) {
+    let on = doc4me_engine::cmd::format::state(&app.session)["noHighlight"] == true;
+    choice_item(ui, app, "No Color", on, "format.highlight", "none");
+}
+
+fn choice_item(ui: &mut Ui, app: &mut WordApp, label: &str, on: bool, id: &str, color: &str) {
+    let resp = ui.add_enabled(crate::widgets::enabled(app, id), egui::Button::new(tl!(label)).selected(on).min_size(vec2(200.0, 0.0)));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::RadioButton, ui.is_enabled(), on, tl!(label)));
+    crate::widgets::note_hover(ui, &resp, color);
+    if resp.clicked() {
+        crate::widgets::run_from_ribbon(app, id, json!({"color": color}));
         ui.close();
     }
 }
@@ -929,6 +965,12 @@ fn home(app: &mut WordApp, ui: &mut Ui) {
                         let _ = underline_sample(ui, app, l, s);
                     }
                     mi(ui, app, "Words only", "format.underline", json!({"style": "words"}));
+                    mi(ui, app, "None", "format.underline", json!({"value": false}));
+                    let theme = app.session.doc.settings.theme_colors.clone();
+                    crate::ribbon_keys::sub_menu(ui, tl!("Underline Color"), |ui| {
+                        mi(ui, app, "Automatic", "format.underlineColor", json!({"color": "auto"}));
+                        crate::colors::menu(ui, app, &theme, Target::cmd("format.underlineColor"));
+                    });
                     ui.separator();
                     ui.menu_button(tl!("Emphasis Mark"), |ui| {
                         for (name, mark) in [("None", "none"), ("Dot", "dot"), ("Comma", "comma"), ("Circle", "circle"), ("Under Dot", "underDot")] {
@@ -1000,14 +1042,14 @@ fn home(app: &mut WordApp, ui: &mut Ui) {
                                 }
                             }
                         });
-                        mi(ui, app, "No Color", "format.highlight", json!({"color": "none"}));
+                        no_highlight_item(ui, app);
                     },
                 );
                 preview_choice(ui, app, "format.highlight", |_, c| Some(json!({"color": c})));
                 let fc = app.canvas.last_font_color.clone();
                 let sw = doc4me_doc::Rgb::parse(&fc).map(crate::theme::c32);
                 split(ui, app, "fontcolor", "Font Color", "format.color", json!({"color": fc}), false, sw, |ui, app| {
-                    mi(ui, app, "Automatic", "format.color", json!({"color": "auto"}));
+                    automatic_color_item(ui, app);
                     let theme = app.session.doc.settings.theme_colors.clone();
                     crate::colors::menu(ui, app, &theme, Target::cmd("format.color").remember(Remember::FontColor));
                 });
@@ -2108,7 +2150,11 @@ fn review(app: &mut WordApp, ui: &mut Ui) {
     group(ui, "Comments", None, app, |ui, app| {
         big(ui, app, "newComment", "New\nComment", "review.newComment", json!({}), false);
         stack(ui, |ui| {
-            small(ui, app, "deleteComment", Some("Delete"), "Delete Comment", "review.deleteComment", json!({}), false);
+            menu_button(ui, app, "deleteComment", Some("Delete"), "Delete Comment", false, "", |ui, app| {
+                mi(ui, app, "Delete Comment", "review.deleteComment", json!({}));
+                mi(ui, app, "Delete All Resolved Comments", "review.deleteComment", json!({"resolved": true}));
+                mi(ui, app, "Delete All Comments in Document", "review.deleteComment", json!({"all": true}));
+            });
             small(ui, app, "prevComment", Some("Previous"), "Previous Comment", "review.previousComment", json!({}), false);
             small(ui, app, "nextComment", Some("Next"), "Next Comment", "review.nextComment", json!({}), false);
         });
@@ -2151,11 +2197,13 @@ fn review(app: &mut WordApp, ui: &mut Ui) {
             mi(ui, app, "Accept This Change", "review.accept", json!({}));
             mi(ui, app, "Accept and Move to Next", "review.acceptAndNext", json!({}));
             mi(ui, app, "Accept All Changes", "review.acceptAll", json!({}));
+            mi(ui, app, "Accept All Changes and Stop Tracking", "review.acceptAll", json!({"stopTracking": true}));
         });
         menu_button(ui, app, "reject", Some("Reject"), "Reject", true, "review.reject", |ui, app| {
             mi(ui, app, "Reject Change", "review.reject", json!({}));
             mi(ui, app, "Reject and Move to Next", "review.rejectAndNext", json!({}));
             mi(ui, app, "Reject All Changes", "review.rejectAll", json!({}));
+            mi(ui, app, "Reject All Changes and Stop Tracking", "review.rejectAll", json!({"stopTracking": true}));
         });
         stack(ui, |ui| {
             small(ui, app, "prevChange", Some("Previous"), "Previous Change", "review.previousChange", json!({}), false);
@@ -2583,6 +2631,7 @@ fn shape_format(app: &mut WordApp, ui: &mut Ui) {
                 crate::colors::menu(ui, app, &theme, Target::cmd("shape.fill"));
                 ui.separator();
                 if is_shape {
+                    crate::ribbon_keys::sub_menu(ui, tl!("Gradient"), |ui| crate::shape_gradient::menu(ui, app, true));
                     crate::ribbon_keys::sub_menu(ui, tl!("Transparency"), |ui| {
                         for percent in [0, 25, 50, 75, 100] {
                             mi(ui, app, &format!("{percent}%"), "shape.fill", json!({"transparency": percent}));
@@ -3165,6 +3214,7 @@ fn table_layout(app: &mut WordApp, ui: &mut Ui) {
                 mi(ui, app, "Select Row", "table.selectRow", json!({}));
                 mi(ui, app, "Column", "table.selectColumn", json!({}));
                 mi(ui, app, "Select Table", "table.selectTable", json!({}));
+                mi(ui, app, "Expand Selection", "select.all", json!({"whole": false}));
             });
             let g = app.session.view.table_gridlines;
             small(ui, app, "gridlines", Some("View Gridlines"), "View Gridlines", "table.viewGridlines", json!({}), g);

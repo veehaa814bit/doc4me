@@ -256,14 +256,16 @@ fn comment_references_use_the_documents_annotation_reference_style() {
     let body = text(&files, "word/document.xml");
     assert!(body.contains(r#"<w:rStyle w:val="Odwoaniedokomentarza"/>"#), "{body}");
     assert!(!body.contains(r#"w:val="CommentReference""#), "{body}");
-    // A document without that style keeps the English id.
+    // A document without that style names none; the mark carries its size.
     let mut doc = doc4me_doc::Document::new();
     std::sync::Arc::make_mut(&mut doc.styles).styles.retain(|s| !s.name.eq_ignore_ascii_case("annotation reference"));
     let rebuilt = doc4me_docx::read(&comments_package(true)).unwrap();
     doc.body = rebuilt.body.clone();
     doc.parts = rebuilt.parts.clone();
     doc.comments = rebuilt.comments.clone();
-    assert!(text(&save(&doc), "word/document.xml").contains(r#"w:val="CommentReference""#));
+    let files = save(&doc);
+    let body = text(&files, "word/document.xml");
+    assert!(body.contains(r#"<w:rPr><w:sz w:val="16"/></w:rPr><w:commentReference"#) && !body.contains("CommentReference\""), "{body}");
 }
 
 #[test]

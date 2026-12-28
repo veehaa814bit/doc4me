@@ -3658,3 +3658,57 @@ spacing	Normal	Normal
 	The document or selection changed. Check again to continue.	Belge veya seçim değişti. Devam etmek için yeniden denetleyin.
 	Recently Used Fonts	Son Kullanılan Yazı Tipleri
 	All Fonts	Tüm Yazı Tipleri
+	Macro name:	Makro adı:
+	Record…	Kaydet…
+	Stop Recording	Kaydı Durdur
+	There are no macros yet. Record one to add it here.	Henüz makro yok. Buraya eklemek için bir makro kaydedin.
+	Recording “{name}”. Open Macros again to stop.	“{name}” kaydediliyor. Durdurmak için Makrolar'ı yeniden açın.
+	Hidden bookmarks	Gizli yer işaretleri
+	Formula:	Formül:
+	Number format:	Sayı biçimi:
+	Paste function:	İşlev yapıştır:
+	Column {n}	Sütun {n}
+	Accept All Changes and Stop Tracking	Tüm Değişiklikleri Kabul Et ve İzlemeyi Durdur
+	Reject All Changes and Stop Tracking	Tüm Değişiklikleri Reddet ve İzlemeyi Durdur
+	Delete All Comments in Document	Belgedeki Tüm Açıklamaları Sil
+	Delete All Resolved Comments	Çözümlenen Tüm Açıklamaları Sil
+	Underline Color	Alt Çizgi Rengi
+	Mark the whole document as:	Tüm belgeyi şu olarak işaretle:
+	Gradient	Gradyan
+	No Gradient	Gradyan Yok
+	Light Variations	Açık Çeşitlemeler
+	Dark Variations	Koyu Çeşitlemeler
+	Theme Gradients	Tema Gradyanları
+	More Gradients…	Diğer Gradyanlar…
+	To Bottom Right	Sağ Alta
+	To Bottom Left	Sol Alta
+	To the Right	Sağa
+	To the Left	Sola
+	To Top Right	Sağ Üste
+	To Top Left	Sol Üste
+	From Center	Merkezden
+	From Top Left Corner	Sol Üst Köşeden
+	From Top Right Corner	Sağ Üst Köşeden
+	From Bottom Left Corner	Sol Alt Köşeden
+	From Bottom Right Corner	Sağ Alt Köşeden
+	Soft	Yumuşak
+	Lit from Top	Üstten Aydınlık
+	Deep	Derin
+	Lit from Bottom	Alttan Aydınlık
+	Center Glow	Merkez Parıltısı
+	Gradient type:	Gradyan türü:
+	Straight	Düz
+	Radial	Dairesel
+	Rectangular	Dikdörtgen
+	Follows shape	Şekli izleyen
+	Angle:	Açı:
+	Add Stop	Durak Ekle
+	Remove Stop	Durağı Kaldır
+	Gradient stop	Gradyan durağı
+	Rotate with shape	Şekille birlikte döndür
+	{language} (no dictionary)	{language} (sözlük yok)
+	Spelling isn't checked: add a dictionary for this language in Options › Proofing.	Yazım denetlenmiyor: Seçenekler › Yazım Denetleme bölümünden bu dil için sözlük ekleyin.
+	Suggested	Önerilen
+	Find “{text}” in the document	Belgede “{text}” bul
+	Expand Selection	Seçimi Genişlet
+	Also: s2 (section), l10 (line), +2 or -1 (from here), %50 (halfway).	Ayrıca: s2 (bölüm), l10 (satır), +2 veya -1 (buradan), %50 (yarısı).

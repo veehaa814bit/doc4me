@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+- `doc4me-cli validate FILE` checks the structure of a Word file and lists what is wrong with it.
+- `doc4me-cli` opens password-protected files, runs jobs from a JSON script, saves to several files at once and can refuse an export that would leave out characters or pictures. A mistyped command now exits with status 2, and "wrote …" goes to standard output.
+- Bookmark, Macros, table Formula and table Sort have dialogs.
+- Shape Fill has a Gradient menu, and the Format Shape pane edits the gradient's stops, direction and angle.
+- Underline colours, Accept or Reject All with Stop Tracking, and Delete All Comments are on the ribbon menus.
+- Search Commands suggests commands, works with the arrow keys and can search the document instead.
+- CMYK JPEG pictures keep their colours in PDFs whichever viewer opens them.
+- A comment edit or reply that can't be saved keeps your text and says why.
 - F7 opens a Spelling & Grammar pane with suggestions, Ignore, Add to Dictionary and Add to AutoCorrect.
 - Font lists start with your recently used fonts.
 - Backspace and autocorrect of Android keyboards work in the web version.

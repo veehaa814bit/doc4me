@@ -54,6 +54,7 @@ own (`AGENTS.md`: no Microsoft iconography, ever).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-28 | minor | Bookmark, Macros, table Formula and Sort dialogs; shape gradient editor; more ribbon menu choices; Search Commands by keyboard (follows WordCraft) |
 | 2026-12-28 | minor | F7 opens a Spelling & Grammar pane; Recently Used Fonts; Ctrl+Shift drag copies along an axis; symbol names in tooltips; resolved comments are read-only; Android soft-keyboard deletes (follows WordCraft) |
 | 2026-12-28 | minor | Page Setup menus mark the current choice; Mail Merge Recipients: Find, "Show only records that will be merged", filtered rows kept on OK; Style Inspector names properties in words; status bar follows the page in view; Exit button in Focus (follows WordCraft) |
 | 2026-12-28 | minor | File › Options › Agents lets AI agents use the open window, kept to two folders ([mcp.md](mcp.md#working-in-the-open-window)) |

@@ -3642,3 +3642,57 @@ spacing	Normal	Звичайний
 	The document or selection changed. Check again to continue.	The document or selection changed. Check again to continue.
 	Recently Used Fonts	Recently Used Fonts
 	All Fonts	All Fonts
+	Macro name:	Macro name:
+	Record…	Record…
+	Stop Recording	Stop Recording
+	There are no macros yet. Record one to add it here.	There are no macros yet. Record one to add it here.
+	Recording “{name}”. Open Macros again to stop.	Recording “{name}”. Open Macros again to stop.
+	Hidden bookmarks	Hidden bookmarks
+	Formula:	Formula:
+	Number format:	Number format:
+	Paste function:	Paste function:
+	Column {n}	Column {n}
+	Accept All Changes and Stop Tracking	Accept All Changes and Stop Tracking
+	Reject All Changes and Stop Tracking	Reject All Changes and Stop Tracking
+	Delete All Comments in Document	Delete All Comments in Document
+	Delete All Resolved Comments	Delete All Resolved Comments
+	Underline Color	Underline Color
+	Mark the whole document as:	Mark the whole document as:
+	Gradient	Gradient
+	No Gradient	No Gradient
+	Light Variations	Light Variations
+	Dark Variations	Dark Variations
+	Theme Gradients	Theme Gradients
+	More Gradients…	More Gradients…
+	To Bottom Right	To Bottom Right
+	To Bottom Left	To Bottom Left
+	To the Right	To the Right
+	To the Left	To the Left
+	To Top Right	To Top Right
+	To Top Left	To Top Left
+	From Center	From Center
+	From Top Left Corner	From Top Left Corner
+	From Top Right Corner	From Top Right Corner
+	From Bottom Left Corner	From Bottom Left Corner
+	From Bottom Right Corner	From Bottom Right Corner
+	Soft	Soft
+	Lit from Top	Lit from Top
+	Deep	Deep
+	Lit from Bottom	Lit from Bottom
+	Center Glow	Center Glow
+	Gradient type:	Gradient type:
+	Straight	Straight
+	Radial	Radial
+	Rectangular	Rectangular
+	Follows shape	Follows shape
+	Angle:	Angle:
+	Add Stop	Add Stop
+	Remove Stop	Remove Stop
+	Gradient stop	Gradient stop
+	Rotate with shape	Rotate with shape
+	{language} (no dictionary)	{language} (no dictionary)
+	Spelling isn't checked: add a dictionary for this language in Options › Proofing.	Spelling isn't checked: add a dictionary for this language in Options › Proofing.
+	Suggested	Suggested
+	Find “{text}” in the document	Find “{text}” in the document
+	Expand Selection	Expand Selection
+	Also: s2 (section), l10 (line), +2 or -1 (from here), %50 (halfway).	Also: s2 (section), l10 (line), +2 or -1 (from here), %50 (halfway).

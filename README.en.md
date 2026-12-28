@@ -123,6 +123,7 @@ the ALSA headers (`libasound2-dev` on Debian and Ubuntu, `alsa-lib-devel` on Fed
 cargo run --release -p doc4me                 # the app
 cargo run --release -p doc4me -- --sample     # the app with the sample document
 cargo run --release -p doc4me-cli -- convert in.docx out.pdf
+cargo run --release -p doc4me-cli -- validate in.docx
 ```
 
 Before sending a change, run `cargo xtask ci` (format, clippy, tests, assets, layering and the

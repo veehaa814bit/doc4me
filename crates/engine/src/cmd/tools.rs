@@ -486,7 +486,7 @@ pub fn specs() -> Vec<CommandSpec> {
             let mode = p::str(v, "mode").unwrap_or("readOnly");
             s.run("review.restrict", &json!({"mode": mode}))
         })
-        .params(r#"{"mode": "none|readOnly|comments|trackedChanges"} (starts enforcement; "none" stops it when there is no password; see review.restrict)"#),
+        .params(r#"{"mode": "none|readOnly|comments|trackedChanges"} (starts enforcement; "none" doesn't stop a protected document: use review.restrict {"stop": true})"#),
         CommandSpec::new("file.versions", "Version History", "File › Info", |s, v| {
             // Everything is checked first: a refused restore saves nothing either.
             let restored = match v.get("restore").filter(|r| !r.is_null()) {

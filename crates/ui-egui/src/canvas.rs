@@ -1929,7 +1929,13 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
             ui.ctx().set_cursor_icon(egui::CursorIcon::None);
             paint_highlighter_pen(ui, p, color);
         } else {
-            ui.ctx().set_cursor_icon(over_object.unwrap_or(if bar { egui::CursorIcon::Default } else { egui::CursorIcon::Text }));
+            ui.ctx().set_cursor_icon(over_object.unwrap_or(if bar {
+                egui::CursorIcon::Default
+            } else if app.session.painter.is_some() {
+                egui::CursorIcon::Copy
+            } else {
+                egui::CursorIcon::Text
+            }));
         }
     }
     crate::table_resize::cursor(app, ui, &resp, &layout, &rects, geo.scale);

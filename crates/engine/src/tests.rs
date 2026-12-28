@@ -3157,6 +3157,22 @@ fn style_inspector_pane_and_hostile_params() {
 
 /// Home › Editing › Find › Advanced Find: every match, in the body or a selection, with Reading Highlight.
 #[test]
+fn no_highlight_is_told_apart_from_mixed_colours() {
+    let mut s = Session::new(doc4me_doc::Document::from_text("one two"));
+    let state = |s: &Session| {
+        let v = crate::cmd::format::state(s);
+        (v["highlight"].is_null(), v["noHighlight"] == true)
+    };
+    run(&mut s, "select.text", json!({"text": "one"}));
+    run(&mut s, "format.highlight", json!({"color": "yellow"}));
+    assert_eq!(state(&s), (false, false));
+    run(&mut s, "select.all", json!({}));
+    assert_eq!(state(&s), (true, false), "mixed");
+    run(&mut s, "select.text", json!({"text": "two"}));
+    assert_eq!(state(&s), (true, true));
+}
+
+#[test]
 fn advanced_find_lists_and_highlights_matches() {
     let mut s = s();
     run(&mut s, "text.insert", json!({"text": "cat dog cat"}));

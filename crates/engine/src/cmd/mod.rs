@@ -621,10 +621,17 @@ pub fn now_unix() -> u64 {
     }
 }
 
-/// ISO-8601 timestamp (UTC, seconds): for what is stored (revision and comment dates, versions,
-/// `core.modified`). Dates and times people read use [`now_local`].
+/// ISO-8601 timestamp (UTC, seconds): for what is stored (revision and comment dates, versions). Dates and times people read use [`now_local`].
 pub fn now_iso() -> String {
     iso_from_unix_secs(now_unix())
+}
+
+pub use doc4me_pdf::source_date_problem;
+
+/// The time a saved file records as its own (`core.modified`): `SOURCE_DATE_EPOCH` when it is set,
+/// else the clock. A comment or a tracked change keeps the time it was made ([`now_iso`]).
+pub fn saved_iso() -> String {
+    doc4me_pdf::source_date().map_or_else(now_iso, iso_from_unix_secs)
 }
 
 /// The computer's offset from UTC now, in seconds (east positive): the system time zone, or the

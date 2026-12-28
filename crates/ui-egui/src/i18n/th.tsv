@@ -3639,3 +3639,57 @@ spacing	Normal	ปกติ
 	The document or selection changed. Check again to continue.	เอกสารหรือส่วนที่เลือกเปลี่ยนไป ตรวจอีกครั้งเพื่อทำต่อ
 	Recently Used Fonts	ฟอนต์ที่ใช้ล่าสุด
 	All Fonts	ฟอนต์ทั้งหมด
+	Macro name:	ชื่อแมโคร:
+	Record…	บันทึก…
+	Stop Recording	หยุดบันทึก
+	There are no macros yet. Record one to add it here.	ยังไม่มีแมโคร บันทึกแมโครเพื่อเพิ่มไว้ที่นี่
+	Recording “{name}”. Open Macros again to stop.	กำลังบันทึก “{name}” เปิดแมโครอีกครั้งเพื่อหยุด
+	Hidden bookmarks	ที่คั่นหน้าที่ซ่อน
+	Formula:	สูตร:
+	Number format:	รูปแบบตัวเลข:
+	Paste function:	วางฟังก์ชัน:
+	Column {n}	คอลัมน์ {n}
+	Accept All Changes and Stop Tracking	ยอมรับการเปลี่ยนแปลงทั้งหมดและหยุดติดตาม
+	Reject All Changes and Stop Tracking	ปฏิเสธการเปลี่ยนแปลงทั้งหมดและหยุดติดตาม
+	Delete All Comments in Document	ลบข้อคิดเห็นทั้งหมดในเอกสาร
+	Delete All Resolved Comments	ลบข้อคิดเห็นที่แก้ไขแล้วทั้งหมด
+	Underline Color	สีขีดเส้นใต้
+	Mark the whole document as:	ทำเครื่องหมายทั้งเอกสารเป็น:
+	Gradient	ไล่สี
+	No Gradient	ไม่ไล่สี
+	Light Variations	แบบสีอ่อน
+	Dark Variations	แบบสีเข้ม
+	Theme Gradients	ไล่สีตามธีม
+	More Gradients…	ไล่สีเพิ่มเติม…
+	To Bottom Right	ไปขวาล่าง
+	To Bottom Left	ไปซ้ายล่าง
+	To the Right	ไปทางขวา
+	To the Left	ไปทางซ้าย
+	To Top Right	ไปขวาบน
+	To Top Left	ไปซ้ายบน
+	From Center	จากกึ่งกลาง
+	From Top Left Corner	จากมุมซ้ายบน
+	From Top Right Corner	จากมุมขวาบน
+	From Bottom Left Corner	จากมุมซ้ายล่าง
+	From Bottom Right Corner	จากมุมขวาล่าง
+	Soft	นุ่มนวล
+	Lit from Top	สว่างจากด้านบน
+	Deep	เข้มลึก
+	Lit from Bottom	สว่างจากด้านล่าง
+	Center Glow	เรืองกลาง
+	Gradient type:	ชนิดการไล่สี:
+	Straight	แนวตรง
+	Radial	รัศมี
+	Rectangular	สี่เหลี่ยม
+	Follows shape	ตามรูปร่าง
+	Angle:	มุม:
+	Add Stop	เพิ่มจุดสี
+	Remove Stop	เอาจุดสีออก
+	Gradient stop	จุดสี
+	Rotate with shape	หมุนตามรูปร่าง
+	{language} (no dictionary)	{language} (ไม่มีพจนานุกรม)
+	Spelling isn't checked: add a dictionary for this language in Options › Proofing.	ไม่ได้ตรวจตัวสะกด: เพิ่มพจนานุกรมของภาษานี้ได้ที่ ตัวเลือก › การพิสูจน์อักษร
+	Suggested	แนะนำ
+	Find “{text}” in the document	ค้นหา “{text}” ในเอกสาร
+	Expand Selection	ขยายการเลือก
+	Also: s2 (section), l10 (line), +2 or -1 (from here), %50 (halfway).	ใช้ได้ด้วย: s2 (ส่วน), l10 (บรรทัด), +2 หรือ -1 (จากตรงนี้), %50 (กึ่งกลาง)

@@ -136,6 +136,7 @@ fn shape(app: &mut WordApp, ui: &mut Ui) {
                 mi(ui, app, "No Color", "shape.fill", json!({"color": null}));
                 crate::colors::menu(ui, app, &theme, Target::cmd("shape.fill"));
                 ui.separator();
+                crate::ribbon_keys::sub_menu(ui, tl!("Gradient"), |ui| crate::shape_gradient::menu(ui, app, false));
                 for percent in [0, 25, 50, 75, 100] {
                     mi(ui, app, &format!("{percent}% Transparency"), "shape.fill", json!({"transparency": percent}));
                 }
@@ -184,6 +185,9 @@ fn shape(app: &mut WordApp, ui: &mut Ui) {
                 },
             );
         });
+        if let Some(g) = &extra.gradient {
+            crate::shape_gradient::editor(app, ui, g);
+        }
         if doc4me_engine::cmd::canvas::selected_canvas(&app.session).is_some() {
             row(ui, |ui| {
                 crate::widgets::small(ui, app, "canvas", Some("Fit Canvas"), "Fit Drawing Canvas", "canvas.fit", json!({}), false);

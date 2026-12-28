@@ -3659,3 +3659,57 @@ spacing	Normal	Обычный
 	The document or selection changed. Check again to continue.	Документ или выделение изменились. Проверьте снова, чтобы продолжить.
 	Recently Used Fonts	Недавно использованные шрифты
 	All Fonts	Все шрифты
+	Macro name:	Имя макроса:
+	Record…	Записать…
+	Stop Recording	Остановить запись
+	There are no macros yet. Record one to add it here.	Макросов пока нет. Запишите макрос, чтобы добавить его сюда.
+	Recording “{name}”. Open Macros again to stop.	Идёт запись «{name}». Откройте «Макросы» снова, чтобы остановить.
+	Hidden bookmarks	Скрытые закладки
+	Formula:	Формула:
+	Number format:	Формат числа:
+	Paste function:	Вставить функцию:
+	Column {n}	Столбец {n}
+	Accept All Changes and Stop Tracking	Принять все исправления и прекратить отслеживание
+	Reject All Changes and Stop Tracking	Отклонить все исправления и прекратить отслеживание
+	Delete All Comments in Document	Удалить все примечания в документе
+	Delete All Resolved Comments	Удалить все решённые примечания
+	Underline Color	Цвет подчёркивания
+	Mark the whole document as:	Пометить весь документ как:
+	Gradient	Градиент
+	No Gradient	Без градиента
+	Light Variations	Светлые варианты
+	Dark Variations	Тёмные варианты
+	Theme Gradients	Градиенты темы
+	More Gradients…	Другие градиенты…
+	To Bottom Right	Вправо вниз
+	To Bottom Left	Влево вниз
+	To the Right	Вправо
+	To the Left	Влево
+	To Top Right	Вправо вверх
+	To Top Left	Влево вверх
+	From Center	От центра
+	From Top Left Corner	Из верхнего левого угла
+	From Top Right Corner	Из верхнего правого угла
+	From Bottom Left Corner	Из нижнего левого угла
+	From Bottom Right Corner	Из нижнего правого угла
+	Soft	Мягкий
+	Lit from Top	Свет сверху
+	Deep	Глубокий
+	Lit from Bottom	Свет снизу
+	Center Glow	Свечение в центре
+	Gradient type:	Тип градиента:
+	Straight	Прямой
+	Radial	Радиальный
+	Rectangular	Прямоугольный
+	Follows shape	По форме фигуры
+	Angle:	Угол:
+	Add Stop	Добавить точку
+	Remove Stop	Удалить точку
+	Gradient stop	Точка градиента
+	Rotate with shape	Поворачивать вместе с фигурой
+	{language} (no dictionary)	{language} (нет словаря)
+	Spelling isn't checked: add a dictionary for this language in Options › Proofing.	Орфография не проверяется: добавьте словарь этого языка в разделе «Параметры › Правописание».
+	Suggested	Предлагаемые
+	Find “{text}” in the document	Найти «{text}» в документе
+	Expand Selection	Расширить выделение
+	Also: s2 (section), l10 (line), +2 or -1 (from here), %50 (halfway).	Также: s2 (раздел), l10 (строка), +2 или -1 (отсюда), %50 (середина).

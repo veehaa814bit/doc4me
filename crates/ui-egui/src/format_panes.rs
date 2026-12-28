@@ -139,7 +139,7 @@ pub fn text(app: &mut WordApp, ui: &mut Ui) {
                 let fc = app.canvas.last_font_color.clone();
                 let sw = doc4me_doc::Rgb::parse(&fc).map(crate::theme::c32);
                 split(ui, app, "fontcolor", "Font Color", "format.color", json!({"color": fc}), false, sw, |ui, app| {
-                    mi(ui, app, "Automatic", "format.color", json!({"color": "auto"}));
+                    crate::ribbon::automatic_color_item(ui, app);
                     let theme = app.session.doc.settings.theme_colors.clone();
                     crate::colors::menu(ui, app, &theme, Target::cmd("format.color").remember(Remember::FontColor));
                 });
@@ -152,7 +152,7 @@ pub fn text(app: &mut WordApp, ui: &mut Ui) {
                             ui.close();
                         }
                     }
-                    mi(ui, app, "No Color", "format.highlight", json!({"color": "none"}));
+                    crate::ribbon::no_highlight_item(ui, app);
                 });
             });
         });

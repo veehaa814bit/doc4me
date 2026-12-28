@@ -313,8 +313,12 @@ fn settings_panel(app: &mut WordApp, ui: &mut Ui, panel: Rect, lay: &DocLayout, 
                 let _ = app.run("ui.printCancel", json!({}));
             }
             let hook = native || app.services.print.is_some();
+            let ready = hook && (!native || app.printing.ready());
+            // Return prints while no box or button has the keyboard: a focused one takes it itself.
+            let free = ui.memory(|m| m.focused().is_none()) && app.dialog.is_none() && !app.file_dialog_open() && !egui::Popup::is_any_open(ui.ctx());
+            let enter = ready && free && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
             ui.horizontal(|ui| {
-                if hook && ui.add_enabled(!native || app.printing.ready(), egui::Button::new(tl!("Print"))).clicked() {
+                if (hook && ui.add_enabled(ready, egui::Button::new(tl!("Print"))).clicked()) || enter {
                     let params = app.ui.print.params();
                     let _ = app.run("ui.print", params);
                 }

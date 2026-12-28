@@ -91,6 +91,7 @@ Doc4Me ยังอยู่ในระยะ **alpha**
 cargo run --release -p doc4me                 # เปิดโปรแกรม
 cargo run --release -p doc4me -- --sample     # เปิดโปรแกรมพร้อมเอกสารตัวอย่าง
 cargo run --release -p doc4me-cli -- convert in.docx out.pdf
+cargo run --release -p doc4me-cli -- validate in.docx
 ```
 
 ก่อนส่งการแก้ไข ให้รัน `cargo xtask ci` (จัดรูปแบบโค้ด clippy เทสต์ asset การแบ่งชั้นของโค้ด และ build

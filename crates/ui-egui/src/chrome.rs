@@ -457,8 +457,9 @@ pub fn status_bar(app: &mut WordApp, ui: &mut Ui) {
                     );
                 }
                 // The language at the caret; a click sets the proofing language (Review › Language).
-                let lang = crate::ribbon::caret_language(app);
-                let resp = st(ui, &lang).on_hover_text(tl!("Language"));
+                let (lang, missing) = crate::ribbon::caret_language_status(app);
+                let tip = if missing { "Spelling isn't checked: add a dictionary for this language in Options › Proofing." } else { "Language" };
+                let resp = st(ui, &lang).on_hover_text(tl!(tip));
                 egui::Popup::menu(&resp).show(|ui| {
                     ui.set_min_width(200.0);
                     crate::ribbon::language_menu(ui, app);

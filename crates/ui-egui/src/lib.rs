@@ -68,6 +68,7 @@ pub mod dialogs_smart_art;
 pub mod dialogs_style;
 pub mod dialogs_table_style;
 pub mod dialogs_templates;
+pub mod dialogs_tools;
 pub mod dialogs_wphelp;
 pub mod dictate;
 mod doc_windows;
@@ -119,6 +120,7 @@ pub mod ribbon_keys;
 pub mod ruler_tabs;
 pub mod screen_clip;
 pub mod scroll;
+mod shape_gradient;
 pub mod spelling_pane;
 pub mod style_format;
 pub mod system_clipboard;
@@ -3083,6 +3085,10 @@ fn input_dialog(id: &str, params: &Value) -> Option<&'static str> {
         "tools.smartTags" if params.as_object().is_none_or(|m| m.is_empty()) => Some("smartTags"),
         "review.restrict" | "file.protect" if params.as_object().is_none_or(|m| m.is_empty()) => Some("restrictEditing"),
         "insert.bookmark" if !has("name") => Some("bookmark"),
+        // Macros, and a table's Formula and Sort, without settings show their dialogs.
+        "tools.macros" if !["run", "define", "delete"].into_iter().any(has) => Some("macros"),
+        "table.formula" if !has("formula") => Some("tableFormula"),
+        "table.sort" if params.as_object().is_none_or(|m| m.is_empty()) => Some("tableSort"),
         // Word Count from the keyboard or command search shows its dialog, as the ribbon does.
         "review.wordCount" if params.as_object().is_none_or(|m| m.is_empty()) => Some("wordCount"),
         // Content control Properties without settings shows the dialog.
@@ -4388,6 +4394,16 @@ mod tests {
                 "hook {hook}: the page rendered its Save a copy as picker",
             );
             if hook {
+                // Enter prints too, once.
+                h.key_press(egui::Key::Enter);
+                h.step();
+                h.step();
+                assert_eq!(printed.get(), 1, "Enter printed");
+                printed.set(0);
+                h.state_mut().run("file.print", json!({})).unwrap();
+                for _ in 0..4 {
+                    h.step();
+                }
                 // The page's own Print button (the backstage list has a Print entry too): the last.
                 let buttons: Vec<_> = h.query_all(egui_kittest::kittest::By::new().role(egui::accesskit::Role::Button).label("Print")).collect();
                 buttons.last().expect("a Print button").click();

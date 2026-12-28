@@ -1642,12 +1642,112 @@ impl Document {
         out
     }
 
+    /// [`Self::shown_text`] without the text tracked as deleted.
+    pub fn shown_final_text(&self, s: StoryRef) -> String {
+        let mut out = String::new();
+        if let Some(bl) = self.story(s) {
+            story_text_of(bl, &mut out, 0, &Paragraph::shown_final_text);
+        }
+        if out.ends_with('\n') {
+            out.pop();
+        }
+        out
+    }
+
+    /// Visit each paragraph of `b`, giving the character formatting its table's style adds in its cell.
+    fn each_para_in_table_style(&self, b: &Block, chr: Option<&CharProps>, depth: usize, f: &mut dyn FnMut(&Paragraph, Option<&CharProps>)) {
+        match b {
+            Block::Para(p) => f(p, chr),
+            Block::Table(t) if depth < 16 => {
+                let style = t.props.style.as_deref().and_then(|id| self.styles.table_style(id));
+                let ncols = t.cols();
+                for (ri, row) in t.rows.iter().enumerate() {
+                    for (ci, cell) in row.cells.iter().enumerate() {
+                        // A cell merged into the one above shows nothing of its own.
+                        if cell.props.vmerge == props::VMerge::Continue {
+                            continue;
+                        }
+                        let chr = style
+                            .as_ref()
+                            .map(|st| styles::region_chr(st, styles::region_of(t, Some(st), ri, t.grid_col(ri, ci), cell.span(), ncols)));
+                        for b in &cell.blocks {
+                            self.each_para_in_table_style(b, chr.as_ref(), depth.saturating_add(1), f);
+                        }
+                    }
+                }
+            }
+            Block::Table(_) => {}
+        }
+    }
+
+    /// The headers and footers some page shows, in reading order, each with the text box stories it
+    /// shows (nested ones too, a linked chain as its first box, which holds the whole text). Boxes
+    /// that are hidden or tracked as deleted are left out, and every story comes once.
+    pub fn header_footer_stories_with_visible_text_boxes(&self) -> Vec<(StoryRef, Vec<StoryRef>)> {
+        use std::collections::{BTreeMap, BTreeSet};
+        let mut heads = BTreeMap::new();
+        for chain in self.text_box_chains() {
+            if let Some((&head, linked)) = chain.split_first() {
+                heads.extend(linked.iter().map(|&id| (id, head)));
+            }
+        }
+        let mut roots = Vec::new();
+        let (mut headers, mut footers) = (section::HeaderSet::default(), section::HeaderSet::default());
+        for (_, sec) in self.sections() {
+            // A version a section leaves out is the section before's.
+            for (set, own) in [(&mut headers, &sec.headers), (&mut footers, &sec.footers)] {
+                set.default = own.default.or(set.default);
+                set.first = own.first.or(set.first);
+                set.even = own.even.or(set.even);
+                let first = set.first.filter(|_| sec.title_page);
+                let even = set.even.filter(|_| self.settings.even_odd_headers);
+                // By the first page each shows on: page 1, then page 2 (even), then page 3.
+                let order = if sec.title_page { [first, even, set.default] } else { [set.default, even, None] };
+                for id in order.into_iter().flatten() {
+                    let head = self.parts.get(&id).is_some_and(|p| matches!(p.kind, PartKind::Header | PartKind::Footer));
+                    if head && !roots.contains(&id) {
+                        roots.push(id);
+                    }
+                }
+            }
+        }
+        let mut seen: BTreeSet<u32> = BTreeSet::new();
+        roots
+            .into_iter()
+            .map(|root| {
+                let mut stories = vec![StoryRef::Part(root)];
+                let mut i = 0usize;
+                while let Some(story) = stories.get(i).copied() {
+                    i = i.saturating_add(1);
+                    for b in self.story(story).into_iter().flatten() {
+                        self.each_para_in_table_style(b, None, 0, &mut |p, table_chr| {
+                            for (at, o) in p.objects_with_offsets() {
+                                let props = p.props_of_char(at);
+                                let hidden = || self.styles.resolve_char_in(p.props.style.as_deref(), table_chr, props).hidden;
+                                if props.del.is_some() || hidden() {
+                                    continue;
+                                }
+                                for id in o.visible_text_boxes() {
+                                    let id = heads.get(&id).copied().unwrap_or(id);
+                                    if self.parts.get(&id).is_some_and(|p| p.kind == PartKind::TextBox) && seen.insert(id) {
+                                        stories.push(StoryRef::Part(id));
+                                    }
+                                }
+                            }
+                        });
+                    }
+                }
+                (StoryRef::Part(root), stories.split_off(1))
+            })
+            .collect()
+    }
+
     /// The story's text as shown on screen, mapping proprietary symbol-font codes to Unicode
     /// for plain-text output while leaving the document's stored text unchanged.
     pub fn shown_text(&self, s: StoryRef) -> String {
         let mut out = String::new();
         if let Some(bl) = self.story(s) {
-            shown_text_of(bl, &mut out, 0);
+            story_text_of(bl, &mut out, 0, &Paragraph::shown_text);
         }
         if out.ends_with('\n') {
             out.pop();
@@ -2565,14 +2665,14 @@ fn text_of(bl: &Blocks, out: &mut String, depth: usize, final_only: bool) {
     }
 }
 
-fn shown_text_of(bl: &Blocks, out: &mut String, depth: usize) {
+fn story_text_of(bl: &Blocks, out: &mut String, depth: usize, read: &dyn Fn(&Paragraph) -> String) {
     if depth > 16 {
         return;
     }
     for block in bl {
         match &**block {
             Block::Para(para) => {
-                out.push_str(&para.shown_text());
+                out.push_str(&read(para));
                 out.push('\n');
             }
             Block::Table(table) => {
@@ -2582,7 +2682,7 @@ fn shown_text_of(bl: &Blocks, out: &mut String, depth: usize) {
                         .iter()
                         .map(|cell| {
                             let mut text = String::new();
-                            shown_text_of(&cell.blocks, &mut text, depth + 1);
+                            story_text_of(&cell.blocks, &mut text, depth + 1, read);
                             text.trim_end_matches('\n').replace('\n', " ")
                         })
                         .collect();

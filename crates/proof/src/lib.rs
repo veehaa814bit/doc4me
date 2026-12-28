@@ -217,6 +217,31 @@ pub fn installed_dictionaries() -> Vec<(ProofLang, Option<std::path::PathBuf>)> 
     all
 }
 
+/// Is spelling for this BCP 47 tag unchecked only because its dictionary isn't on this computer?
+/// False for a language no dictionary is offered for. Asked every frame, so the last answer is kept
+/// until the dictionaries are reloaded.
+pub fn missing_dictionary(tag: Option<&str>) -> bool {
+    static LAST: RwLock<Option<(u64, String, bool)>> = RwLock::new(None);
+    let tag = tag.unwrap_or_default();
+    let generation = dictionary_generation();
+    if let Some((at, t, missing)) = &*LAST.read().unwrap_or_else(|e| e.into_inner())
+        && *at == generation
+        && t == tag
+    {
+        return *missing;
+    }
+    let lang = ProofLang::from_tag(Some(tag));
+    let missing = !lang.is_english() && lang != ProofLang::Th && {
+        let installed = installed_dictionaries();
+        let has = |l: ProofLang| installed.iter().any(|(at, path)| *at == l && path.is_some());
+        let lower = tag.to_ascii_lowercase();
+        let offered = [lower.as_str(), lower.split('-').next().unwrap_or_default()].into_iter().filter_map(packs::find).any(|p| p.spelling);
+        (offered || ProofLang::PROOFED.contains(&lang)) && !has(lang) && !lang.fallback().is_some_and(has)
+    };
+    *LAST.write().unwrap_or_else(|e| e.into_inner()) = Some((generation, tag.to_string(), missing));
+    missing
+}
+
 /// Is `lower` (a lower-case word) in the user dictionary?
 pub(crate) fn in_user_dictionary(lower: &str) -> bool {
     user_words().read().unwrap_or_else(|e| e.into_inner()).contains(lower)
@@ -1005,6 +1030,20 @@ mod tests {
 
     /// Thai typed against Latin with no space: the Latin word is spelled by itself, the Thai left
     /// to the Thai check.
+    #[test]
+    fn only_languages_with_a_dictionary_to_add_are_reported_missing() {
+        for tag in [None, Some(""), Some("en-US"), Some("en-GB"), Some("th-TH"), Some("tlh"), Some("x"), Some("é")] {
+            assert!(!missing_dictionary(tag), "{tag:?}");
+        }
+        // Whether these are installed depends on the computer.
+        let installed = |l| installed_dictionaries().iter().any(|(at, path)| *at == l && path.is_some());
+        for tag in ["pl-PL", "it-IT", "fr-FR", "de-DE"] {
+            let lang = ProofLang::from_tag(Some(tag));
+            assert_eq!(missing_dictionary(Some(tag)), !installed(lang), "{tag}");
+            assert_eq!(missing_dictionary(Some(tag)), !installed(lang), "{tag}: kept");
+        }
+    }
+
     #[test]
     fn thai_glued_to_latin_is_two_words() {
         let spelling = |t: &str| -> Vec<String> {
