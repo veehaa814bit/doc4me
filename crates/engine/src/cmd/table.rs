@@ -2187,16 +2187,22 @@ pub(crate) fn clear_selection(s: &mut Session) -> Result<Option<Pos>, CmdError> 
 pub(crate) fn remove_selected_table(s: &mut Session) -> Result<Option<Pos>, CmdError> {
     let Some(sel) = s.selected_table_cells().filter(|t| t.whole_table).cloned() else { return Ok(None) };
     super::controls::check_delete(s, &sel.sel.anchor, &sel.sel.focus)?;
-    let spans = text_spans(s, sel.story, std::slice::from_ref(&sel.table.0));
-    if guard_delete(s, &spans)?.is_some() {
-        s.table_selection = None;
-        return Ok(Some(s.sel.focus.clone()));
-    }
-    s.doc.remove_block(sel.story, &sel.table)?;
-    let at = s.doc.clamp(&Pos { story: sel.story, path: sel.table, off: 0 });
-    s.sel = Selection::caret(at.clone());
+    take_table(s, sel.story, &sel.table).map(Some)
+}
+
+/// Take the table at `tp` out, as Cut does. With Track Changes on its text and its rows are marked
+/// deleted instead, so accepting takes the table and rejecting leaves it as it was.
+pub(crate) fn take_table(s: &mut Session, story: StoryRef, tp: &Path) -> Result<Pos, CmdError> {
     s.table_selection = None;
-    Ok(Some(at))
+    s.sel = Selection::caret(s.doc.clamp(&Pos { story, path: tp.clone(), off: 0 }));
+    let spans = text_spans(s, story, std::slice::from_ref(&tp.0));
+    if guard_delete(s, &spans)?.is_some() {
+        let n = s.doc.table(story, tp).map_or(0, |t| t.rows.len());
+        track_deleted_rows(s, tp, &(0..n).collect())?;
+    } else {
+        remove_table(s, tp)?;
+    }
+    Ok(s.sel.focus.clone())
 }
 
 pub(crate) fn prepare_replacement(s: &mut Session) -> Result<(), CmdError> {

@@ -3567,3 +3567,15 @@ spacing	Normal	ปกติ
 	Stamp Options	ตัวเลือกตรายาง
 	Error! Bookmark not defined.	ข้อผิดพลาด! ไม่ได้กำหนดที่คั่นหน้า
 	Error! Reference source not found.	ข้อผิดพลาด! ไม่พบแหล่งที่มาของการอ้างอิง
+	Let AI agents use this window	ให้เอเจนต์ AI ใช้หน้าต่างนี้
+	AI apps on this computer can open, edit and save documents in this window through `doc4me-cli mcp`. They open and save files only in the folders below.	แอป AI บนคอมพิวเตอร์เครื่องนี้เปิด แก้ไข และบันทึกเอกสารในหน้าต่างนี้ได้ผ่าน `doc4me-cli mcp` โดยเปิดและบันทึกไฟล์ได้เฉพาะในโฟลเดอร์ด้านล่าง
+	Agents can connect on 127.0.0.1:{port}.	เอเจนต์เชื่อมต่อได้ที่ 127.0.0.1:{port}
+	Folder agents can open from	โฟลเดอร์ที่เอเจนต์เปิดไฟล์ได้
+	Folder agents can save to	โฟลเดอร์ที่เอเจนต์บันทึกไฟล์ได้
+	When Doc4Me is closed	เมื่อปิด Doc4Me อยู่
+	Open Doc4Me	เปิด Doc4Me
+	Work without a window	ทำงานโดยไม่มีหน้าต่าง
+	Ask to open Doc4Me	ขอให้เปิด Doc4Me
+	Only you can change these settings: a click or key an automation client sends doesn't count.	มีเพียงคุณที่เปลี่ยนการตั้งค่านี้ได้ การคลิกหรือกดแป้นที่โปรแกรมอัตโนมัติส่งมาไม่นับ
+	Agents can't open or save files: {error}	เอเจนต์เปิดหรือบันทึกไฟล์ไม่ได้: {error}
+	Agents can't connect: {error}	เอเจนต์เชื่อมต่อไม่ได้: {error}

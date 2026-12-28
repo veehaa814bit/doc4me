@@ -22,7 +22,9 @@ const INSTRUCTIONS: &str = "Doc4Me is a word processor (a Microsoft Word clone).
 parameters with list_commands and run them with execute (or several with batch). Positions are \
 {story:\"body\", path:[block,(row,cell,block)...], off:byteOffset}. Typical flow: new_document → type_text \
 \"Hello\" → execute text.newParagraph → execute para.style {style:\"Heading 1\"} → select_text {text:\"Hello\"} → \
-execute format.bold → inspect_document to verify → render_page to look at the result → save {path:\"out.docx\"}.";
+execute format.bold → inspect_document to verify → render_page to look at the result → save {path:\"out.docx\"}. \
+Several documents can be open: list_documents gives their ids, and `doc` on execute, batch and the other document tools \
+works on one without switching.";
 
 /// Longest request line accepted on stdin.
 const MAX_LINE: usize = 32 << 20;
@@ -30,11 +32,12 @@ const MAX_LINE: usize = 32 << 20;
 enum Line {
     End,
     TooLong,
+    /// Not UTF-8: refused, so no text is changed on its way to the document.
+    NotText,
     Text(String),
 }
 
-/// The next line of at most `max` bytes. A longer one is read to its end and dropped, a line
-/// that is not UTF-8 is replaced lossily (the JSON parser then rejects it).
+/// The next line of at most `max` bytes. A longer one is read to its end and dropped.
 fn read_line(input: &mut impl BufRead, max: usize) -> std::io::Result<Line> {
     let mut buf = Vec::new();
     let n = Read::take(&mut *input, max as u64 + 1).read_until(b'\n', &mut buf)?;
@@ -57,7 +60,7 @@ fn read_line(input: &mut impl BufRead, max: usize) -> std::io::Result<Line> {
         }
         return Ok(Line::TooLong);
     }
-    Ok(Line::Text(String::from_utf8_lossy(&buf).into_owned()))
+    Ok(String::from_utf8(buf).map_or(Line::NotText, Line::Text))
 }
 
 /// Resource URIs.
@@ -105,6 +108,7 @@ impl Server {
             let reply = match read_line(&mut input, max)? {
                 Line::End => return Ok(()),
                 Line::TooLong => Some(error(Value::Null, INVALID_REQUEST, format!("request line longer than {max} bytes")).to_string()),
+                Line::NotText => Some(error(Value::Null, PARSE_ERROR, "parse error: the line is not UTF-8").to_string()),
                 Line::Text(line) => self.handle_line(&line),
             };
             if let Some(reply) = reply {

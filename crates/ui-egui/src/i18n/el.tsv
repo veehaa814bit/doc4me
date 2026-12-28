@@ -3557,3 +3557,15 @@
 	Stamp Options	Stamp Options
 	Error! Bookmark not defined.	Σφάλμα! Δεν έχει οριστεί σελιδοδείκτης.
 	Error! Reference source not found.	Σφάλμα! Η πηγή της αναφοράς δεν βρέθηκε.
+	Let AI agents use this window	Να επιτρέπεται σε πράκτορες AI η χρήση αυτού του παραθύρου
+	AI apps on this computer can open, edit and save documents in this window through `doc4me-cli mcp`. They open and save files only in the folders below.	Οι εφαρμογές AI σε αυτόν τον υπολογιστή μπορούν να ανοίγουν, να επεξεργάζονται και να αποθηκεύουν έγγραφα σε αυτό το παράθυρο μέσω του `doc4me-cli mcp`. Ανοίγουν και αποθηκεύουν αρχεία μόνο στους παρακάτω φακέλους.
+	Agents can connect on 127.0.0.1:{port}.	Οι πράκτορες μπορούν να συνδεθούν στο 127.0.0.1:{port}.
+	Folder agents can open from	Φάκελος από τον οποίο μπορούν να ανοίγουν οι πράκτορες
+	Folder agents can save to	Φάκελος στον οποίο μπορούν να αποθηκεύουν οι πράκτορες
+	When Doc4Me is closed	Όταν το Doc4Me είναι κλειστό
+	Open Doc4Me	Άνοιγμα του Doc4Me
+	Work without a window	Εργασία χωρίς παράθυρο
+	Ask to open Doc4Me	Αίτημα για άνοιγμα του Doc4Me
+	Only you can change these settings: a click or key an automation client sends doesn't count.	Μόνο εσείς μπορείτε να αλλάξετε αυτές τις ρυθμίσεις: ένα κλικ ή πλήκτρο από πρόγραμμα αυτοματισμού δεν μετράει.
+	Agents can't open or save files: {error}	Οι πράκτορες δεν μπορούν να ανοίξουν ή να αποθηκεύσουν αρχεία: {error}
+	Agents can't connect: {error}	Οι πράκτορες δεν μπορούν να συνδεθούν: {error}

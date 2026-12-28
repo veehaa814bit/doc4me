@@ -79,6 +79,8 @@ impl crate::backend::Backend for FakeApp {
         self.calls.lock().unwrap().push((method.to_string(), params.clone()));
         match method {
             "ui.render" | "ui.screenshot" => Ok(json!({"png": doc4me_engine::cmd::insert::base64_encode(b"\x89PNG"), "width": 1, "height": 1})),
+            "ui.accessTree" => Ok(json!({"nodes": []})),
+            m if m.starts_with("ui.dialog.") || m == "ui.click" => Ok(json!({})),
             other => Err(format!("unexpected {other}")),
         }
     }
@@ -108,32 +110,16 @@ fn render_and_screenshot_through_the_app_use_no_temp_file() {
     }
 }
 
-/// WordCraft #3692: `type_text` with `paragraphs` types each line as a command and an undo
-/// snapshot, so a text of more than `MAX_TYPED_PARAGRAPHS` lines is refused before anything is
-/// typed.
-#[test]
-fn type_text_refuses_too_many_paragraphs_before_typing() {
-    let mut s = Server::new(Box::new(Headless::default()));
-    tool(&mut s, "new_document", json!({}));
-    let before = tool(&mut s, "get_text", json!({}));
-    let many = "x\n".repeat(crate::tools::MAX_TYPED_PARAGRAPHS);
-    let r = call(&mut s, 9, "tools/call", json!({"name": "type_text", "arguments": {"text": many, "paragraphs": true}}));
-    assert_eq!(r["result"]["isError"], true, "{r}");
-    assert_eq!(tool(&mut s, "get_text", json!({})), before, "nothing was typed");
-    tool(&mut s, "type_text", json!({"text": "a\nb", "paragraphs": true}));
-}
-
-/// A backend whose paragraph break is refused while text insertion would succeed.
+/// A backend that refuses every command, as for a paragraph break in a one-line control.
 struct RefusesParagraph {
-    calls: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+    calls: std::sync::Arc<std::sync::Mutex<Vec<Value>>>,
 }
 
 impl crate::backend::Backend for RefusesParagraph {
     fn call(&mut self, _method: &str, params: Value) -> Result<Value, String> {
-        let command = params["command"].as_str().unwrap_or("").to_string();
-        self.calls.lock().unwrap().push(command.clone());
-        match command.as_str() {
-            "text.newParagraph" => Err("paragraph break refused".into()),
+        self.calls.lock().unwrap().push(params.clone());
+        match params["params"]["paragraphs"].as_bool() {
+            Some(true) => Err("paragraph break refused".into()),
             _ => Ok(json!({"ok": true})),
         }
     }
@@ -143,17 +129,6 @@ impl crate::backend::Backend for RefusesParagraph {
     fn describe(&self) -> String {
         "refuses paragraphs".into()
     }
-}
-
-/// #1356: a refused paragraph break is reported and the next line is not typed after it.
-#[test]
-fn type_text_stops_at_a_refused_paragraph_break() {
-    let calls = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-    let mut s = Server::new(Box::new(RefusesParagraph { calls: calls.clone() }));
-    let r = call(&mut s, 11, "tools/call", json!({"name": "type_text", "arguments": {"text": "one\ntwo", "paragraphs": true}}));
-    assert_eq!(r["result"]["isError"], true, "{r}");
-    assert!(r["result"]["content"][0]["text"].as_str().unwrap().contains("paragraph break refused"), "{r}");
-    assert_eq!(*calls.lock().unwrap(), vec!["text.insert", "text.newParagraph"]);
 }
 
 /// #3676: a page number that cannot fit an index is rejected, not silently rendered as
@@ -166,4 +141,348 @@ fn render_page_rejects_a_page_number_that_does_not_fit() {
     assert_eq!(r["result"]["isError"], true, "page 2^32: {r}");
     let r = call(&mut s, 31, "tools/call", json!({"name": "render_page", "arguments": {"page": 1, "scale": 0.5}}));
     assert_eq!(r["result"]["isError"], false, "page 1 still renders: {r}");
+}
+
+/// The document tools work on the open document `doc` names, which stays in the background.
+#[test]
+fn tools_address_an_open_document() {
+    let mut s = Server::new(Box::new(Headless::default()));
+    tool(&mut s, "new_document", json!({}));
+    tool(&mut s, "type_text", json!({"text": "First"}));
+    let ids = |s: &mut Server| -> Vec<(u64, bool)> {
+        let l = tool(s, "list_documents", json!({}));
+        l["documents"].as_array().unwrap().iter().map(|d| (d["id"].as_u64().unwrap(), d["active"] == true)).collect()
+    };
+    let first = ids(&mut s).into_iter().find(|(_, active)| *active).unwrap().0;
+    tool(&mut s, "new_document", json!({}));
+    tool(&mut s, "type_text", json!({"text": "Second"}));
+    tool(&mut s, "type_text", json!({"text": " more", "doc": first}));
+    tool(&mut s, "batch", json!({"commands": [{"command": "text.insert", "params": {"text": " again"}}], "doc": first}));
+    assert_eq!(tool(&mut s, "get_text", json!({"doc": first}))["text"].as_str().unwrap().trim(), "First more again");
+    assert_eq!(tool(&mut s, "get_text", json!({}))["text"].as_str().unwrap().trim(), "Second");
+    assert_eq!(tool(&mut s, "inspect_document", json!({"doc": first}))["blocks"][0]["text"], "First more again");
+    let r = call(&mut s, 12, "tools/call", json!({"name": "render_page", "arguments": {"doc": first, "scale": 0.2}}));
+    assert_eq!(r["result"]["content"][0]["type"], "image", "{r}");
+    assert!(ids(&mut s).iter().any(|(id, active)| *id != first && *active), "the second stays active");
+    for bad in [json!(u64::MAX), json!(-1), json!("1"), json!(1.5), json!(1e300), json!({}), json!([first])] {
+        for name in ["get_text", "inspect_document", "render_page"] {
+            let r = call(&mut s, 13, "tools/call", json!({"name": name, "arguments": {"doc": bad}}));
+            assert_eq!(r["result"]["isError"], true, "{name} with doc {bad}: {r}");
+        }
+    }
+}
+
+/// `insert_table` fills a table in one call; bad values are errors and change nothing.
+#[test]
+fn insert_table_fills_a_table() {
+    let mut s = Server::new(Box::new(Headless::default()));
+    let wide: Vec<Value> = (0..64).map(|i| json!(i)).collect();
+    for args in [
+        json!({}),
+        json!({"values": null}),
+        json!({"values": "x"}),
+        json!({"values": [["a", "b"], ["c"]]}),
+        json!({"values": [wide]}),
+        json!({"values": []}),
+    ] {
+        let r = call(&mut s, 12, "tools/call", json!({"name": "insert_table", "arguments": args}));
+        assert_eq!(r["result"]["isError"], true, "{args}: {r}");
+    }
+    assert!(!tool(&mut s, "inspect_document", json!({}))["blocks"].to_string().contains("table"));
+    tool(&mut s, "insert_table", json!({"values": [["Month", "Cases"], ["January", 12]], "header": true}));
+    let blocks = tool(&mut s, "inspect_document", json!({}))["blocks"].to_string();
+    assert!(["Month", "Cases", "January", "12"].iter().all(|c| blocks.contains(c)), "{blocks}");
+}
+
+#[test]
+fn agent_folders_are_the_confinement() {
+    let mut s = Server::new(Box::new(Headless::default()));
+    assert_eq!(tool(&mut s, "agent_folders", json!({})), json!({"read_folder": null, "write_folder": null}));
+    let dir = std::env::temp_dir().canonicalize().unwrap();
+    let roots = doc4me_engine::file_access::AutomationRoots::new(Some(&dir), None).unwrap();
+    let mut s = Server::new(Box::new(Headless::default().with_automation_roots(roots)));
+    let f = tool(&mut s, "agent_folders", json!({}));
+    assert!(f["read_folder"].is_string() && f["write_folder"].is_null(), "{f}");
+}
+
+/// The tools for the app's window go to the control channel's methods.
+#[test]
+fn dialogs_and_controls_go_through_the_app() {
+    let calls = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let mut s = Server::new(Box::new(FakeApp { calls: calls.clone() }));
+    let fields = json!([{"field": "Before", "value": 6}]);
+    for (name, args, method, params) in [
+        ("access_tree", json!({}), "ui.accessTree", json!({})),
+        ("click", json!({"label": "Bold"}), "ui.click", json!({"label": "Bold"})),
+        ("dialog", json!({"action": "inspect"}), "ui.dialog.inspect", json!({"dialog": "top"})),
+        ("dialog", json!({"action": "set", "fields": fields}), "ui.dialog.set", json!({"dialog": "top", "fields": fields})),
+        ("dialog", json!({"action": "confirm", "choice": "OK"}), "ui.dialog.confirm", json!({"dialog": "top", "choice": "OK"})),
+    ] {
+        let r = call(&mut s, 10, "tools/call", json!({"name": name, "arguments": args}));
+        assert_eq!(r["result"]["isError"], false, "{name}: {r}");
+        assert_eq!(calls.lock().unwrap().pop().unwrap(), (method.to_string(), params));
+    }
+    let r = call(&mut s, 10, "tools/call", json!({"name": "dialog", "arguments": {"action": "burn"}}));
+    assert_eq!(r["result"]["isError"], true);
+}
+
+/// A top-level argument the tool's schema does not declare is ignored, as it was before the
+/// server moved to the shared core (#6972): the advertised schemas leave the object open, so a
+/// client that follows them may send one, and the call it made before must still run.
+/// Arguments the schema does declare are still checked: one of the wrong type is refused before
+/// the tool runs.
+#[test]
+fn unknown_top_level_arguments_are_ignored() {
+    let mut s = Server::new(Box::new(Headless::default()));
+    tool(&mut s, "new_document", json!({}));
+    tool(&mut s, "type_text", json!({"text": "Hello", "bogus": 1}));
+    let text = tool(&mut s, "get_text", json!({"extra": true}));
+    assert_eq!(text["text"], json!("Hello"));
+    // A declared argument of the wrong type is still an error before the tool runs.
+    let r = call(&mut s, 9, "tools/call", json!({"name": "get_text", "arguments": {"doc": "1"}}));
+    assert_eq!(r["result"]["isError"], true, "{r}");
+    assert!(r["result"]["content"][0]["text"].as_str().unwrap().contains("must be of type"), "{r}");
+    // The shared core trims the line before parsing (a no-break space is whitespace to Rust's
+    // `trim`), so a call it would accept is filtered rather than answered with a parse error.
+    let line = json!({"jsonrpc": "2.0", "id": 12, "method": "tools/call", "params": {"name": "get_text", "arguments": {"extra": true}}});
+    let r: Value = serde_json::from_str(&s.handle_line(&format!("\u{a0}{line}")).expect("reply")).expect("json");
+    assert_eq!(r["result"]["isError"], false, "{r}");
+}
+
+/// The document's paragraphs as (text, in a list) from `inspect_document`.
+fn paragraphs(s: &mut Server) -> Vec<(String, bool)> {
+    let doc = tool(s, "inspect_document", json!({}));
+    doc["blocks"].as_array().unwrap().iter().map(|b| (b["text"].as_str().unwrap_or("").to_string(), !b["list"].is_null())).collect()
+}
+
+/// `type_text` with `paragraphs` is one command: it used to be a `text.newParagraph` and a
+/// `text.insert` per line, each snapshotting the whole document for Undo (quadratic: 10,000 lines
+/// took 2.8 s; one command takes 7 ms) and each its own Undo step (#3973). The document it makes
+/// is the one the per-line way made, a CRLF is one break, and one Undo takes all of it back.
+#[test]
+fn type_text_paragraphs_is_one_step_and_makes_the_same_paragraphs() {
+    let per_line = |s: &mut Server, text: &str| {
+        for (i, line) in text.split('\n').enumerate() {
+            if i > 0 {
+                tool(s, "execute", json!({"command": "text.newParagraph"}));
+            }
+            if !line.is_empty() {
+                tool(s, "type_text", json!({"text": line}));
+            }
+        }
+    };
+    let setup = |s: &mut Server, listed: bool| {
+        tool(s, "new_document", json!({}));
+        tool(s, "type_text", json!({"text": "Start"}));
+        if listed {
+            tool(s, "execute", json!({"command": "para.bullets"}));
+        }
+    };
+    for listed in [false, true] {
+        // Text AutoCorrect has nothing to change, so only the paragraphs are compared.
+        for text in ["One\nTwo\nThree", "One\n\n\nTwo", "\nLead", "Trail\n", "A b  c\n  Indented\n\tTabbed", "X"] {
+            let mut old = Server::new(Box::new(Headless::default()));
+            setup(&mut old, listed);
+            per_line(&mut old, text);
+            let mut new = Server::new(Box::new(Headless::default()));
+            setup(&mut new, listed);
+            tool(&mut new, "type_text", json!({"text": text, "paragraphs": true}));
+            assert_eq!(paragraphs(&mut new), paragraphs(&mut old), "{text:?} (in a list: {listed})");
+        }
+    }
+
+    // Each break is the Enter it stands for: Enter's AutoCorrect (a capital for a sentence's
+    // first word, a fixed typo) runs on the word the break ends, so "one" is capitalised and
+    // "teh" is fixed; the last line, which no Enter follows, is left as typed (#3692).
+    let mut s = Server::new(Box::new(Headless::default()));
+    tool(&mut s, "new_document", json!({}));
+    tool(&mut s, "type_text", json!({"text": "one\ntwo teh\nthree", "paragraphs": true}));
+    let texts: Vec<String> = paragraphs(&mut s).into_iter().map(|p| p.0).collect();
+    assert_eq!(texts, ["One", "two the", "three"]);
+
+    // CRLF is one break per line end.
+    let mut s = Server::new(Box::new(Headless::default()));
+    tool(&mut s, "new_document", json!({}));
+    tool(&mut s, "type_text", json!({"text": "a\r\nb\r\nc", "paragraphs": true}));
+    let texts: Vec<String> = paragraphs(&mut s).into_iter().map(|p| p.0).collect();
+    // A CRLF is one break, and each break capitalises the word it ends (Enter's AutoCorrect).
+    assert_eq!(texts, ["A", "B", "c"]);
+
+    // One Undo step takes all the lines back.
+    let mut s = Server::new(Box::new(Headless::default()));
+    tool(&mut s, "new_document", json!({}));
+    tool(&mut s, "type_text", json!({"text": "keep"}));
+    // Moving the caret ends the typing that "keep" was part of, so it isn't undone with the rest.
+    tool(&mut s, "execute", json!({"command": "caret.docEnd"}));
+    tool(&mut s, "type_text", json!({"text": "\none\ntwo\nthree\nfour", "paragraphs": true}));
+    assert_eq!(paragraphs(&mut s).len(), 5);
+    tool(&mut s, "execute", json!({"command": "edit.undo"}));
+    let texts: Vec<String> = paragraphs(&mut s).into_iter().map(|p| p.0).collect();
+    assert_eq!(texts, ["keep"], "one Undo removes every line");
+}
+
+/// #1356: a refused paragraph break is reported, and nothing of the text goes in without it: the
+/// lines are one command, all or nothing.
+#[test]
+fn type_text_paragraphs_reports_a_refusal_and_types_nothing_after_it() {
+    let calls = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let mut s = Server::new(Box::new(RefusesParagraph { calls: calls.clone() }));
+    let r = call(&mut s, 11, "tools/call", json!({"name": "type_text", "arguments": {"text": "one\ntwo", "paragraphs": true}}));
+    assert_eq!(r["result"]["isError"], true, "{r}");
+    assert!(r["result"]["content"][0]["text"].as_str().unwrap().contains("paragraph break refused"), "{r}");
+    let calls = calls.lock().unwrap();
+    assert_eq!(calls.len(), 1, "{calls:?}");
+    assert_eq!(calls[0]["command"], "text.insert");
+    assert_eq!(calls[0]["params"]["text"], "one\ntwo");
+    assert_eq!(calls[0]["params"]["paragraphs"], true);
+}
+
+/// #3692: typed paragraphs are one edit and one undo step, not a command (and a whole-document
+/// undo snapshot) per line; too many lines are refused by the engine before anything is typed.
+#[test]
+fn type_text_paragraphs_are_one_undo_step_with_a_line_cap() {
+    let mut s = Server::new(Box::new(Headless::default()));
+    tool(&mut s, "new_document", json!({}));
+    let lines: Vec<String> = (0..2000).map(|i| format!("Line {i}")).collect();
+    tool(&mut s, "type_text", json!({"text": lines.join("\r\n"), "paragraphs": true}));
+    let text = tool(&mut s, "get_text", json!({}))["text"].as_str().unwrap().to_string();
+    assert!(text.contains("Line 0") && text.contains("Line 1999"), "{}", text.len());
+    let paras = |s: &mut Server| tool(s, "inspect_document", json!({}))["blocks"].as_array().unwrap().len();
+    assert_eq!(paras(&mut s), 2000);
+    tool(&mut s, "execute", json!({"command": "edit.undo"}));
+    assert_eq!(paras(&mut s), 1, "one Undo takes all the lines back out");
+    assert!(!tool(&mut s, "get_text", json!({}))["text"].as_str().unwrap().contains("Line"));
+
+    // One line over the engine's cap ("x\n" repeated gives a last, empty line): refused, nothing typed.
+    let many = "x\n".repeat(doc4me_engine::cmd::text::MAX_TYPED_PARAGRAPHS);
+    let r = call(&mut s, 12, "tools/call", json!({"name": "type_text", "arguments": {"text": many, "paragraphs": true}}));
+    assert_eq!(r["result"]["isError"], true, "{r}");
+    assert!(r["result"]["content"][0]["text"].as_str().unwrap().contains("at most 10000 paragraphs"), "{r}");
+    assert_eq!(paras(&mut s), 1, "nothing typed");
+    assert!(!tool(&mut s, "get_text", json!({}))["text"].as_str().unwrap().contains('x'));
+}
+
+/// Ultrareview of #3692: each typed paragraph break is Enter's own (text.newParagraph's
+/// implementation), so a one-line content control refuses it, and all of the text with it.
+#[test]
+fn type_text_paragraphs_are_refused_in_a_one_line_control() {
+    let mut s = Server::new(Box::new(Headless::default()));
+    tool(&mut s, "new_document", json!({}));
+    tool(&mut s, "type_text", json!({"text": "Name: "}));
+    tool(&mut s, "execute", json!({"command": "developer.plainText", "params": {"tag": "name"}}));
+    tool(&mut s, "execute", json!({"command": "caret.right"}));
+    let before = tool(&mut s, "get_text", json!({}))["text"].clone();
+    let r = call(&mut s, 13, "tools/call", json!({"name": "type_text", "arguments": {"text": "Ada\nLovelace", "paragraphs": true}}));
+    assert_eq!(r["result"]["isError"], true, "{r}");
+    assert_eq!(tool(&mut s, "get_text", json!({}))["text"], before, "nothing typed");
+    assert_eq!(tool(&mut s, "inspect_document", json!({}))["blocks"].as_array().unwrap().len(), 1);
+}
+
+/// Ultrareview of #3692: Enter's AutoFormat runs on each typed paragraph break ("---" becomes a
+/// border, "+---+---+" a table), and the lines are still one undo step however many of them
+/// AutoFormat changes.
+#[test]
+fn type_text_paragraphs_autoformat_like_enter_in_one_undo_step() {
+    let mut s = Server::new(Box::new(Headless::default()));
+    tool(&mut s, "new_document", json!({}));
+    tool(&mut s, "type_text", json!({"text": "Above\n---\nBelow\n+---+---+\nCell", "paragraphs": true}));
+    let blocks = tool(&mut s, "inspect_document", json!({}))["blocks"].clone();
+    let blocks = blocks.as_array().unwrap();
+    assert_eq!(blocks[0]["text"], "Above", "{blocks:?}");
+    assert!(blocks[0]["props"]["borders"]["bottom"].is_object(), "--- is a border: {blocks:?}");
+    assert_eq!(blocks[1]["text"], "Below", "{blocks:?}");
+    assert_eq!(blocks[2]["type"], "table", "+---+---+ is a table: {blocks:?}");
+    assert!(blocks[2].to_string().contains("Cell"), "typing goes on in its first cell: {blocks:?}");
+    tool(&mut s, "execute", json!({"command": "edit.undo"}));
+    assert_eq!(tool(&mut s, "inspect_document", json!({}))["blocks"].as_array().unwrap().len(), 1, "one Undo");
+    assert_eq!(tool(&mut s, "get_text", json!({}))["text"].as_str().unwrap().trim(), "");
+
+    // Many AutoFormatted lines: still one undo step (no snapshot per line).
+    let lines: Vec<&str> = (0..500).flat_map(|_| ["Text", "==="]).collect();
+    tool(&mut s, "type_text", json!({"text": lines.join("\n"), "paragraphs": true}));
+    assert_eq!(tool(&mut s, "inspect_document", json!({}))["blocks"].as_array().unwrap().len(), 501);
+    tool(&mut s, "execute", json!({"command": "edit.undo"}));
+    assert_eq!(tool(&mut s, "inspect_document", json!({}))["blocks"].as_array().unwrap().len(), 1, "one Undo");
+}
+
+#[test]
+fn insert_table_without_a_style_works_in_an_imported_document() {
+    let mut doc = doc4me_doc::Document::from_text("Existing paragraph");
+    std::sync::Arc::make_mut(&mut doc.styles).styles.retain(|style| style.id != "GridTable1Light");
+    let path = std::env::temp_dir().join(format!("doc4me-mcp-style-free-table-{}.docx", std::process::id()));
+    doc4me_engine::io::save_path(&path, &doc).unwrap();
+    let mut server = Server::new(Box::new(Headless::default()));
+    tool(&mut server, "open_document", json!({"path": path}));
+    let _ = std::fs::remove_file(&path);
+    tool(&mut server, "execute", json!({"command": "caret.docEnd"}));
+
+    let missing = call(
+        &mut server,
+        1,
+        "tools/call",
+        json!({"name": "insert_table", "arguments": {"values": [["North", "South"]], "style": "GridTable1Light"}}),
+    );
+    assert_eq!(missing["result"]["isError"], true, "an explicitly requested missing style is still an error");
+    tool(&mut server, "insert_table", json!({"values": [["North", "South"], [12, 7]], "header": true}));
+    let inspected = tool(&mut server, "inspect_document", json!({}));
+    let table = inspected["blocks"].as_array().unwrap().iter().find(|block| block["type"] == "table").expect("filled table");
+    let table = table.to_string();
+    for cell in ["North", "South", "12", "7"] {
+        assert!(table.contains(cell), "{cell} missing in {table}");
+    }
+}
+
+/// #2242: malformed `insert_table` arguments are tool errors, not panics.
+#[test]
+fn insert_table_rejects_hostile_values() {
+    let mut s = Server::new(Box::new(Headless::default()));
+    let wide: Vec<Value> = (0..64).map(|i| json!(i)).collect();
+    for args in [
+        json!({}),
+        json!({"values": "x"}),
+        json!({"values": [["a", "b"], ["c"]]}),
+        json!({"values": [wide]}),
+        json!({"values": [[{"a": 1}]]}),
+        json!({"values": []}),
+    ] {
+        let r = call(&mut s, 12, "tools/call", json!({"name": "insert_table", "arguments": args}));
+        assert_eq!(r["result"]["isError"], true, "{args}: {r}");
+    }
+}
+
+/// An explicit `values: null` is a tool error and changes nothing: no table, and the undo history
+/// still ends with the earlier edit (one Undo takes that back, not a phantom table insertion).
+#[test]
+fn insert_table_rejects_null_values_without_changing_the_document() {
+    let mut s = Server::new(Box::new(Headless::default()));
+    tool(&mut s, "new_document", json!({}));
+    tool(&mut s, "type_text", json!({"text": "keep"}));
+    let r = call(&mut s, 13, "tools/call", json!({"name": "insert_table", "arguments": {"values": null}}));
+    assert_eq!(r["result"]["isError"], true, "{r}");
+    assert_eq!(paragraphs(&mut s).len(), 1, "no table or paragraph added");
+    assert_eq!(tool(&mut s, "get_text", json!({}))["text"].as_str().unwrap(), "keep");
+    assert!(!tool(&mut s, "inspect_document", json!({}))["blocks"].to_string().contains("table"));
+    tool(&mut s, "execute", json!({"command": "edit.undo"}));
+    assert_eq!(tool(&mut s, "get_text", json!({}))["text"].as_str().unwrap(), "", "the undo step is the typing, not an insert");
+}
+
+#[test]
+fn invalid_utf8_does_not_change_arguments_or_stop_later_requests() {
+    let mut s = Server::new(Box::new(Headless::default()));
+    tool(&mut s, "new_document", json!({}));
+    let mut input = br#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"type_text","arguments":{"text":"bad"}}}"#.to_vec();
+    let pos = input.windows(3).position(|w| w == b"bad").unwrap();
+    input[pos] = 0xff;
+    input.push(b'\n');
+    input.extend_from_slice(
+        b"{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"type_text\",\"arguments\":{\"text\":\"good\"}}}\n",
+    );
+    let mut out = Vec::new();
+    s.serve(std::io::Cursor::new(input), &mut out).unwrap();
+    let replies: Vec<Value> = String::from_utf8(out).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+    assert_eq!(replies.len(), 2);
+    assert_eq!(replies[0]["error"]["code"], -32700);
+    assert_eq!(replies[1]["id"], 2);
+    assert_eq!(replies[1]["result"]["isError"], false);
+    assert_eq!(tool(&mut s, "get_text", json!({}))["text"], "good", "malformed text must never reach the backend");
 }

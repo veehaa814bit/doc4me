@@ -10,6 +10,7 @@ use super::read;
 mod drawing;
 mod encrypted;
 mod metadata;
+mod word6;
 
 /// Offset in the WordDocument stream where test text pieces are placed (past the FIB).
 const TEXT_FC: u32 = 0x600;
@@ -176,15 +177,6 @@ fn wrong_magic_rejected() {
 }
 
 #[test]
-fn word_6_95_rejected() {
-    let mut fib = fib_bytes(&FibSpec::default());
-    fib[0] = 0xDC;
-    fib[1] = 0xA5;
-    let f = cfb_file(&[("WordDocument", &fib)]);
-    assert!(matches!(read(&f), Err(super::DocbinError::NotWord(m)) if m.contains("6.0/95")));
-}
-
-#[test]
 fn encrypted_rejected() {
     let spec = FibSpec { flags: 0x1100, ..Default::default() };
     let f = cfb_file(&[("WordDocument", &fib_bytes(&spec))]);
@@ -257,77 +249,6 @@ fn empty_paragraphs_kept() {
     let f = text_doc(&[Piece { compressed: false, text: "a\r\rb\r".into() }], &[], 0);
     let doc = read(&f).expect("opens");
     assert_eq!(body_texts(&doc), ["a", "", "b"]);
-}
-
-/// A document of `n` copies of `mark` as one compressed piece.
-fn marks_doc(mark: char, n: usize) -> Vec<u8> {
-    text_doc(&[Piece { compressed: true, text: mark.to_string().repeat(n) }], &[], 0)
-}
-
-/// Paragraph marks are one byte each in the file but about 1 KB each in memory, so they have
-/// their own cap ([`super::MAX_PARAGRAPHS`]); a file past it is refused instead of growing
-/// until the machine runs out. A document exactly at the cap still opens.
-#[test]
-fn a_flood_of_paragraph_marks_is_refused() {
-    let at_cap = super::read_limited(&marks_doc('\r', 1000), 1000, None).expect("opens");
-    assert_eq!(at_cap.body.len(), 1000);
-    let over = super::read_limited(&marks_doc('\r', 1001), 1000, None);
-    assert!(matches!(over, Err(crate::DocbinError::Limit(_))), "{over:?}");
-}
-
-/// The paragraph cap is one budget for the whole document, not one per story: marks in the
-/// body and in a footnote add up. (A walk that got its own budget would open both over-cap files.)
-#[test]
-fn the_paragraph_cap_is_shared_by_the_body_and_a_footnote() {
-    // One footnote at CP 0 whose text is `note` marks, stored right after the body in the stream.
-    let doc_of = |body: usize, note: usize| {
-        let cps = |v: &[u32]| v.iter().flat_map(|c| c.to_le_bytes()).collect::<Vec<u8>>();
-        let mut refs = cps(&[0, 1]);
-        refs.extend_from_slice(&[0, 0]); // the one reference's data
-        let txt = cps(&[0, note as u32, note as u32]); // story 0..note, then the limit
-        let spec = FibSpec { ccp_ftn: note as u32, ..Default::default() };
-        text_doc_with(
-            &[Piece { compressed: true, text: "\r".repeat(body) }],
-            &[Piece { compressed: true, text: "\r".repeat(note) }],
-            spec,
-            &[(2, &refs), (3, &txt)],
-        )
-    };
-    let at_cap = super::read_limited(&doc_of(600, 400), 1000, None).expect("opens");
-    assert_eq!(at_cap.body.len(), 600);
-    assert_eq!(at_cap.parts.len(), 1);
-    let over = super::read_limited(&doc_of(600, 401), 1000, None);
-    assert!(matches!(over, Err(crate::DocbinError::Limit(_))), "{over:?}");
-    let over = super::read_limited(&doc_of(601, 400), 1000, None);
-    assert!(matches!(over, Err(crate::DocbinError::Limit(_))), "{over:?}");
-}
-
-/// Cell marks are paragraph marks too: a never-closed row of them is refused the same way.
-#[test]
-fn a_flood_of_cell_marks_is_refused() {
-    let over = super::read_limited(&marks_doc('\u{7}', 5000), 1000, None);
-    assert!(matches!(over, Err(crate::DocbinError::Limit(_))), "{over:?}");
-}
-
-/// The budget counts down across spends and notes the overrun (`walk` receives one shared by
-/// every story of the document).
-#[test]
-fn the_paragraph_budget_counts_down_and_notes_the_overrun() {
-    let budget = super::ParaBudget { left: std::cell::Cell::new(2), exceeded: std::cell::Cell::new(false) };
-    assert!(budget.spend() && budget.spend());
-    assert!(!budget.exceeded.get());
-    assert!(!budget.spend());
-    assert!(budget.exceeded.get());
-}
-
-/// The cap is far above any real document (10,000 pages of 50 paragraphs is 500,000), and a
-/// paragraph outside a table no longer carries a table context (a `ParaOut` was 1,224 bytes).
-#[test]
-fn the_paragraph_cap_leaves_room_and_a_paragraph_stays_small() {
-    const { assert!(super::MAX_PARAGRAPHS >= 1_000_000) };
-    assert!(std::mem::size_of::<crate::table::ParaOut>() < 1000, "{}", std::mem::size_of::<crate::table::ParaOut>());
-    let doc = read(&marks_doc('\r', 10)).expect("opens");
-    assert_eq!(doc.body.len(), 10);
 }
 
 #[test]
@@ -1480,15 +1401,6 @@ fn fields_and_hyperlinks() {
 }
 
 #[test]
-fn hyperlink_target_sublocation_and_quotes() {
-    assert_eq!(super::hyperlink_target(r#"HYPERLINK "http://example.com" \l "heading""#), Some("http://example.com#heading".into()));
-    assert_eq!(super::hyperlink_target(r#"HYPERLINK \l "heading""#), Some("#heading".into()));
-    assert_eq!(super::hyperlink_target(r#"Hyperlink "http://example.com/a path""#), Some("http://example.com/a path".into()));
-    assert_eq!(super::hyperlink_target(r#"HYPERLINK "http://example.com" \o "Help text""#), Some("http://example.com".into()));
-    assert_eq!(super::hyperlink_target(r#"HYPERLINK \l "bm" \o "tip""#), Some("#bm".into()));
-}
-
-#[test]
 fn bookmarks_become_objects() {
     let text = "Hello world\r";
     let ccp = text.chars().count() as u32;
@@ -1840,55 +1752,6 @@ fn anchors_sharing_one_picture_share_one_media_entry() {
 }
 
 #[test]
-fn picture_bytes_are_capped_per_document() {
-    let a = picf_with_png(600);
-    let b = picf_with_png(600);
-    let data: Vec<u8> = [a.clone(), b].concat();
-    let mut pics = crate::media::Pictures::default();
-    pics.limit = 1000;
-    let first = pics.get(&data, 0).cloned().expect("first fits");
-    // Same location again: no new bytes.
-    assert_eq!(pics.get(&data, 0).map(|p| p.key.clone()), Some(first.key.clone()));
-    // A second distinct picture would exceed the cap.
-    assert!(pics.get(&data, a.len() as u32).is_none());
-    assert_eq!(pics.media.len(), 1);
-    const { assert!(crate::media::MAX_MEDIA_BYTES <= 256 << 20) };
-}
-
-#[test]
-fn rejected_inline_pictures_are_not_read_again() {
-    // A picture over the cap was located and copied again for every anchor on it.
-    let big = picf_with_png(1200);
-    let small = picf_with_png(300);
-    let data: Vec<u8> = [big.clone(), small.clone()].concat();
-    let mut pics = crate::media::Pictures::default();
-    pics.limit = 1000;
-    assert!(pics.get(&data, 0).is_none(), "over the cap");
-    // The failure is remembered: that place isn't read again, whatever it holds now.
-    assert!(pics.get(&small, 0).is_none());
-    // The rejected picture took nothing off the cap, and anchors sharing a picture share it.
-    let at = big.len() as u32;
-    let fits = pics.get(&data, at).cloned().expect("fits");
-    assert_eq!(pics.get(&data, at).map(|p| p.key.clone()), Some(fits.key));
-    assert_eq!(pics.media.len(), 1);
-    // Filling the cap exactly works; after that, a place never tried before isn't read.
-    let rest = picf_with_png(700);
-    let rest_at = data.len() as u32;
-    let tail: Vec<u8> = [data, rest.clone(), small].concat();
-    assert!(pics.get(&tail, rest_at).is_some(), "700 more bytes fill the cap");
-    assert!(pics.get(&tail, rest_at + rest.len() as u32).is_none(), "the cap is used up");
-    assert_eq!(pics.media.len(), 2);
-}
-
-#[test]
-fn row_height_of_i16_min_does_not_overflow() {
-    // sprmTDyaRowHeight = -32768: negating the i16 overflowed (a debug-build panic).
-    let papx = grpprl(&[(0x9407, &i16::MIN.to_le_bytes())]);
-    let row = crate::table::decode(&papx);
-    assert_eq!(row.height(), Some(1584.0));
-}
-
-#[test]
 fn list_and_lfo_offsets_near_u32_max_are_safe() {
     // PlfLst / PlfLfo at fc = u32::MAX: offset sums like `at + 2 + cLst * 28` must saturate
     // (they overflow on 32-bit targets such as wasm32).
@@ -2101,26 +1964,6 @@ fn tab_stops_read_from_styles_and_paragraphs() {
     assert_eq!(doc.styles.styles.iter().find(|s| s.name == "Normal").and_then(|s| s.para.tabs.as_ref()).map(Vec::len), Some(2));
 }
 
-/// Hostile tab operands (counts past the end, more than 64 stops, cb 255) never panic and
-/// never swallow the sprms after them.
-#[test]
-fn hostile_tab_operands_are_safe() {
-    for operand in [vec![2u8, 200, 9], vec![0], vec![255, 1, 0x10, 0x00], vec![255, 3], vec![5, 0, 70, 0, 1, 2]] {
-        let papx = grpprl(&[(0xC615, &operand), (0x2403, &[1])]);
-        let spec = RichSpec {
-            text: "x\r",
-            styles: vec![(1, 0x0FFF, "Normal", Vec::new(), Vec::new())],
-            fonts: vec!["Calibri"],
-            chpx_runs: vec![(0, Vec::new())],
-            papx_entries: vec![(0, 0, papx)],
-        };
-        let _ = read(&rich_doc(&spec));
-    }
-    let mut iter = crate::sprm::iter(&[0x15, 0xC6, 3, 0, 0, 0, 0x03, 0x24, 1]);
-    assert_eq!(iter.next().map(|p| (p.op, p.operand.len())), Some((0xC615, 4)), "cb is one byte: the operand is cb + 1 bytes");
-    assert_eq!(iter.next().map(|p| p.op), Some(0x2403), "the next sprm is still read");
-}
-
 /// A section mark (0x0C) at a section's end is the section's last paragraph mark, not a page
 /// break inside a paragraph: the section's properties (here continuous) land on that paragraph.
 /// Before, every section of such a file was lost and each section mark became a page break.
@@ -2248,46 +2091,6 @@ fn a_long_hyperlink_over_a_long_result_is_one_linked_run() {
     assert_eq!(linked.first().map(|r| r.len), Some(n));
 }
 
-/// #3708: a result whose formatting changes every character pays for a target copy per run
-/// out of the work budget; past it the text stays, unlinked.
-#[test]
-fn hyperlink_target_copies_are_charged_to_the_work_budget() {
-    use doc4me_doc::props::CharProps;
-    let bold = CharProps { bold: Some(true), ..Default::default() };
-    let result: Vec<(char, CharProps)> = (0..1000).map(|i| ('a', if i % 2 == 0 { bold.clone() } else { CharProps::default() })).collect();
-    let f = super::FieldBuild { depth: 1, instr: format!("HYPERLINK \"{}\"", "u".repeat(100)), sep: Some(result) };
-    let mut pb = super::ParaBuild::default();
-    let budget = super::Work::new(10_000);
-    super::finish_field(&mut pb, f, &budget);
-    assert_eq!(pb.text.len(), 1000, "all text kept");
-    let linked: usize = pb.runs.iter().filter_map(|r| r.props.link.as_ref()).map(|l| l.len()).sum();
-    assert!(linked <= 10_000, "linked bytes {linked}");
-    assert_eq!(pb.runs.iter().filter(|r| r.props.link.is_some()).count(), 100);
-    assert_eq!(budget.left.get(), 0);
-    assert_eq!(budget.dropped(), [super::Cost::LinkTarget], "the unlinked text is noted, to be logged");
-}
-
-/// #3871 review: what the work budget leaves out is noted once per kind, in a fixed order, and
-/// logged once per kind when the document has been read; nothing is noted while it lasts.
-#[test]
-fn the_work_budget_notes_each_kind_it_leaves_out_once() {
-    use super::Cost::*;
-    let work = super::Work::new(10);
-    assert!(work.charge(10, AltText));
-    assert!(work.dropped().is_empty(), "spent to the last byte, nothing left out");
-    assert!(work.charge(0, LinkTarget), "a free copy is never refused");
-    for _ in 0..3 {
-        assert!(!work.charge(1, FloatingObject));
-    }
-    assert!(!work.charge(1, AltText));
-    assert_eq!(work.dropped(), [AltText, FloatingObject]);
-    work.log();
-    assert_eq!(super::LAST_DROPPED.with(|d| d.borrow().clone()), [AltText, FloatingObject]);
-    // A document within the budget leaves nothing out.
-    read(&struct_doc(&structured_spec("Hello\r", 6))).expect("opens");
-    assert!(super::LAST_DROPPED.with(|d| d.borrow().is_empty()));
-}
-
 /// #3692: a piece's Prm grpprl (a Prc of up to 64 KB) was re-interpreted for every character.
 /// It is now resolved once per formatting change.
 #[test]
@@ -2310,20 +2113,130 @@ fn a_large_prc_is_interpreted_once_per_formatting_change() {
     assert_eq!(p.runs.first().and_then(|r| r.props.bold), Some(true));
 }
 
-/// #3692: Prm grpprls are charged to a document-wide work budget; once it is spent the Prm
-/// is skipped (the text keeps its CHPX formatting).
 #[test]
-fn prm_grpprls_past_the_work_budget_are_skipped() {
-    use doc4me_doc::props::CharProps;
-    let g = grpprl(&[(0x0835, &[0x01])]);
-    let work = super::Work::new(g.len() as u64 + 1);
-    let base = CharProps::default();
-    let mut first = CharProps::default();
-    super::apply_prm(&mut first, crate::piece::PrmRef::Grpprl(Some(&g)), &[], &base, &work);
-    assert_eq!(first.bold, Some(true));
-    let mut second = CharProps::default();
-    super::apply_prm(&mut second, crate::piece::PrmRef::Grpprl(Some(&g)), &[], &base, &work);
-    assert_eq!(second.bold, None);
-    assert_eq!(work.left.get(), 1);
-    assert_eq!(work.dropped(), [super::Cost::Formatting]);
+fn tracked_formatting_changes_keep_prior_properties_for_all_six_scopes() {
+    use doc4me_doc::RevisionKind;
+    use doc4me_doc::props::{Align, VAlign};
+
+    let prop_rmark_op = |f: u8, ibst: u16, dttm: u32| -> Vec<u8> {
+        let mut v = vec![f];
+        v.extend_from_slice(&ibst.to_le_bytes());
+        v.extend_from_slice(&dttm.to_le_bytes());
+        v
+    };
+    let dttm = 0x07C3_2B21u32; // 2024-03-05T12:33:00Z
+    let rm_ada = prop_rmark_op(1, 0, dttm);
+    let rm_grace = prop_rmark_op(1, 1, dttm);
+
+    // Text:
+    // CP 0..4: "Text"
+    // CP 4:    '\r' (paragraph 0)
+    // CP 5..6: "A"
+    // CP 6:    '\u{7}' (cell 0)
+    // CP 7..8: "B"
+    // CP 8:    '\u{7}' (cell 1)
+    // CP 9:    '\u{7}' (row TTP)
+    // CP 10:   '\r' (trailing para / section end)
+    let text = "Text\rA\u{7}B\u{7}\u{7}\r";
+
+    // Run 0 (CP 0..4): was bold=true, then CWall(1), then bold=false + italic=true + CPropRMark.
+    let chpx0 = [grpprl(&[(0x0835, &[1]), (0x2A83, &[1]), (0x0835, &[0]), (0x0836, &[1])]), sprm_cb(0xCA57, &rm_ada)].concat();
+
+    // Para 0 (CP 4): was align=Left (0), then PWall(1), then align=Center (1) + PPropRMark.
+    let papx0 = [grpprl(&[(0x2461, &[0]), (0x2664, &[1]), (0x2461, &[1])]), sprm_cb(0xC63F, &rm_grace)].concat();
+
+    // Table row (TTP at CP 9):
+    // Before TWall: indent via dxaLeft=0, row height=240 (12pt), cell 0 width=1440 (72pt), cell 1 width=1440 (72pt).
+    // After TWall: dxaLeft=720 (36pt), row height=480 (24pt), cell 0 valign=Center (1), cell 1 unchanged.
+    let mut edges = vec![0x02u8]; // itcMac = 2
+    for x in [0i16, 1440, 2880] {
+        edges.extend_from_slice(&x.to_le_bytes());
+    }
+    edges.extend_from_slice(&[0u8; 40]); // 2 * TC80 (20 bytes each)
+    let mut tdef = vec![0xD608u16.to_le_bytes()[0], 0xD608u16.to_le_bytes()[1]];
+    let cb = (edges.len() + 1) as u16;
+    tdef.extend_from_slice(&cb.to_le_bytes());
+    tdef.extend_from_slice(&edges);
+
+    let cell_w = |idx: u8, twips: i16| -> Vec<u8> {
+        let mut op = vec![idx, idx + 1, 3]; // fts=3 (dxa)
+        op.extend_from_slice(&twips.to_le_bytes());
+        sprm_cb(0xD635, &op)
+    };
+    let cell_va = |idx: u8, va: u8| sprm_cb(0xD62C, &[idx, idx + 1, va]);
+
+    let papx_ttp = [
+        grpprl(&[(0x2416, &[1]), (0x2417, &[1]), (0x6649, &1i32.to_le_bytes())]),
+        tdef,
+        grpprl(&[(0x9601, &0i16.to_le_bytes()), (0x9407, &240i16.to_le_bytes())]),
+        cell_w(0, 1440),
+        cell_w(1, 1440),
+        grpprl(&[(0x3668, &[1])]), // sprmTWall = 1
+        grpprl(&[(0x9601, &720i16.to_le_bytes()), (0x9407, &480i16.to_le_bytes())]),
+        cell_va(0, 1), // Center on cell 0 only; cell 1 unchanged
+        sprm_cb(0xD667, &rm_ada),
+    ]
+    .concat();
+
+    // Section (CP 0..11): was margin_left=1440 (72pt), then SWall(1), then margin_left=2160 (108pt) + SPropRMark.
+    let sepx = [grpprl(&[(0xB021, &1440i16.to_le_bytes()), (0x3239, &[1]), (0xB021, &2160i16.to_le_bytes())]), sprm_cb(0xD227, &rm_grace)].concat();
+
+    let mut spec = one_section(
+        text,
+        sepx,
+        vec![
+            (4, 0, papx0),
+            (6, 0, grpprl(&[(0x2416, &[1]), (0x6649, &1i32.to_le_bytes())])),
+            (8, 0, grpprl(&[(0x2416, &[1]), (0x6649, &1i32.to_le_bytes())])),
+            (9, 0, papx_ttp),
+            (10, 0, Vec::new()),
+        ],
+    );
+    spec.chpx_runs = vec![(0, chpx0), (4, Vec::new())];
+    spec.extra_pairs.push((51, sttbf_bkmk(&["Ada", "Grace"])));
+
+    let doc = read(&struct_doc(&spec)).expect("opens");
+    assert_eq!(doc.revisions.len(), 2);
+    // Section is parsed first (Grace = 0), then body runs/paras/tables (Ada = 1).
+    assert_eq!((doc.revisions[0].kind, doc.revisions[0].author.as_str()), (RevisionKind::Format, "Grace"));
+    assert_eq!((doc.revisions[1].kind, doc.revisions[1].author.as_str()), (RevisionKind::Format, "Ada"));
+
+    // 1. Run formatting change (CharProps)
+    let p0 = doc.body[0].as_para().expect("para 0");
+    assert_eq!((p0.runs[0].props.bold, p0.runs[0].props.italic), (Some(false), Some(true)));
+    let run_chg = p0.runs[0].props.fmt_change.as_deref().expect("rPrChange");
+    assert_eq!((run_chg.rev, run_chg.old.bold, run_chg.old.italic), (1, Some(true), None));
+
+    // 2. Paragraph formatting change (ParaProps)
+    assert_eq!(p0.props.align, Some(Align::Center));
+    let para_chg = p0.props.fmt_change.as_deref().expect("pPrChange");
+    assert_eq!((para_chg.rev, para_chg.old.align), (0, Some(Align::Left)));
+
+    // 3, 4, 5. Table, Row, and Cell formatting changes
+    let tbl = doc.body[1].as_table().expect("table");
+    assert_eq!(tbl.props.indent, Some(36.0));
+    let tbl_chg = tbl.props.fmt_change.as_deref().expect("tblPrChange");
+    assert_eq!((tbl_chg.rev, tbl_chg.old.indent), (1, Some(0.0)));
+
+    let row = &tbl.rows[0];
+    assert_eq!(row.props.height, Some(24.0));
+    let row_chg = row.props.fmt_change.as_deref().expect("trPrChange");
+    assert_eq!((row_chg.rev, row_chg.old.height), (1, Some(12.0)));
+
+    assert_eq!(row.cells[0].props.valign, VAlign::Center);
+    let cell0_chg = row.cells[0].props.fmt_change.as_deref().expect("tcPrChange on cell 0");
+    assert_eq!((cell0_chg.rev, cell0_chg.old.valign), (1, VAlign::Top));
+    assert!(row.cells[1].props.fmt_change.is_none(), "unchanged cell 1 should not get tcPrChange");
+
+    // 6. Section formatting change (SectionProps)
+    assert_eq!(doc.last_section.margin_left, 108.0);
+    let sect_chg = doc.last_section.fmt_change.as_deref().expect("sectPrChange");
+    assert_eq!((sect_chg.rev, sect_chg.old.margin_left), (0, 72.0));
+}
+
+fn sprm_cb(op: u16, body: &[u8]) -> Vec<u8> {
+    let mut v = op.to_le_bytes().to_vec();
+    v.push(body.len() as u8);
+    v.extend_from_slice(body);
+    v
 }

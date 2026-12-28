@@ -283,27 +283,8 @@ pub fn replay_tick(app: &mut WordApp, ctx: &egui::Context) {
         app.canvas.ink_ui.replay = None;
         return;
     }
-    if app.canvas.ink_ui.replay.is_none() {
-        let mut start = 0.0;
-        let strokes: Vec<ReplayStroke> = doc4me_engine::cmd::draw::strokes_in_drawing_order(&mut app.session)
-            .into_iter()
-            .map(|(page, k)| {
-                let paths = k.paths();
-                let len: f32 = paths.iter().map(|p| path_len(p)).sum();
-                let dur = (len / REPLAY_SPEED).clamp(0.15, 2.5);
-                let alpha = (k.freeform.alpha.clamp(0.0, 1.0) * 255.0).round() as u8;
-                let c = k.color.unwrap_or_default();
-                let width = if k.width.is_finite() { k.width.clamp(0.25, 72.0) } else { 1.0 };
-                let st = ReplayStroke { page, paths, color: Color32::from_rgba_unmultiplied(c.0, c.1, c.2, alpha), width, start, dur };
-                start += dur + REPLAY_GAP;
-                st
-            })
-            .collect();
-        if strokes.is_empty() {
-            stop_replay(app);
-            return;
-        }
-        app.canvas.ink_ui.replay = Some(Replay { strokes, t: 0.0, playing: true });
+    if app.canvas.ink_ui.replay.is_none() && !start_replay(app) {
+        return;
     }
     let dt = ctx.input(|i| i.stable_dt).clamp(0.0, 0.1);
     if let Some(r) = app.canvas.ink_ui.replay.as_mut()
@@ -315,6 +296,52 @@ pub fn replay_tick(app: &mut WordApp, ctx: &egui::Context) {
         }
         ctx.request_repaint();
     }
+}
+
+/// Read the strokes and start replaying them; false (and replay off) with no ink to replay.
+fn start_replay(app: &mut WordApp) -> bool {
+    let mut start = 0.0;
+    let strokes: Vec<ReplayStroke> = doc4me_engine::cmd::draw::strokes_in_drawing_order(&mut app.session)
+        .into_iter()
+        .map(|(page, k)| {
+            let paths = k.paths();
+            let len: f32 = paths.iter().map(|p| path_len(p)).sum();
+            let dur = (len / REPLAY_SPEED).clamp(0.15, 2.5);
+            let alpha = (k.freeform.alpha.clamp(0.0, 1.0) * 255.0).round() as u8;
+            let c = k.color.unwrap_or_default();
+            let width = if k.width.is_finite() { k.width.clamp(0.25, 72.0) } else { 1.0 };
+            let st = ReplayStroke { page, paths, color: Color32::from_rgba_unmultiplied(c.0, c.1, c.2, alpha), width, start, dur };
+            start += dur + REPLAY_GAP;
+            st
+        })
+        .collect();
+    if strokes.is_empty() {
+        stop_replay(app);
+        return false;
+    }
+    app.canvas.ink_ui.replay = Some(Replay { strokes, t: 0.0, playing: true });
+    true
+}
+
+/// Hold Ink Replay `at` this fraction (0 to 1) of its length.
+pub(crate) fn replay_at(app: &mut WordApp, at: f32) -> Result<(), String> {
+    if !app.session.view.draw.replay {
+        return Err("Ink Replay is off: turn it on first (draw.replay)".into());
+    }
+    if app.canvas.ink_ui.replay.is_none() && !start_replay(app) {
+        return Err("the document has no ink to replay".into());
+    }
+    if let Some(r) = app.canvas.ink_ui.replay.as_mut() {
+        r.t = at.clamp(0.0, 1.0) * r.end();
+        r.playing = false;
+    }
+    Ok(())
+}
+
+/// How far Ink Replay is, as a fraction of its length.
+#[cfg(test)]
+pub(crate) fn replay_fraction(app: &WordApp) -> Option<f32> {
+    app.canvas.ink_ui.replay.as_ref().map(|r| r.t / r.end())
 }
 
 impl Replay {

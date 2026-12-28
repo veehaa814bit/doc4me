@@ -3558,3 +3558,15 @@ spacing	Normal	標準
 	Stamp Options	Stamp Options
 	Error! Bookmark not defined.	エラー! ブックマークが定義されていません。
 	Error! Reference source not found.	エラー! 参照元が見つかりません。
+	Let AI agents use this window	AI エージェントにこのウィンドウの使用を許可する
+	AI apps on this computer can open, edit and save documents in this window through `doc4me-cli mcp`. They open and save files only in the folders below.	このコンピューターの AI アプリは、`doc4me-cli mcp` を通じてこのウィンドウで文書を開き、編集し、保存できます。ファイルを開いたり保存したりできるのは下のフォルダーだけです。
+	Agents can connect on 127.0.0.1:{port}.	エージェントは 127.0.0.1:{port} に接続できます。
+	Folder agents can open from	エージェントが開けるフォルダー
+	Folder agents can save to	エージェントが保存できるフォルダー
+	When Doc4Me is closed	Doc4Me が閉じているとき
+	Open Doc4Me	Doc4Me を開く
+	Work without a window	ウィンドウなしで作業する
+	Ask to open Doc4Me	Doc4Me を開くよう求める
+	Only you can change these settings: a click or key an automation client sends doesn't count.	これらの設定を変更できるのはあなただけです。自動化プログラムが送ったクリックやキーは無効です。
+	Agents can't open or save files: {error}	エージェントはファイルを開いたり保存したりできません: {error}
+	Agents can't connect: {error}	エージェントは接続できません: {error}

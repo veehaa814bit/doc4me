@@ -135,6 +135,8 @@ pub struct FontFace {
     bytes: FontBytes,
     index: u32,
     pub upem: f64,
+    /// Average character width in font units (`OS/2.xAvgCharWidth`; half the em for East Asian fonts).
+    pub avg_char_width: f64,
     /// Ascender in font units (positive = up).
     pub ascent: f64,
     /// Descender in font units (positive = down).
@@ -662,6 +664,9 @@ fn fallback_order(faces: &[Arc<FontFace>], exclude: u32, rtl: bool) -> Vec<&Arc<
 
 const FALLBACK_CACHE_MAX: usize = 20_000;
 
+/// The ballot boxes ☐ ☑ ☒: a check box's unchecked symbol and its two usual checked ones.
+const BALLOT_BOXES: [char; 3] = ['\u{2610}', '\u{2611}', '\u{2612}'];
+
 static NEXT_ID: AtomicU32 = AtomicU32::new(1);
 const OUTLINE_CACHE_MAX: usize = 50_000;
 /// Hinted outlines and hinting instances kept (one instance per face and text size on screen).
@@ -672,6 +677,18 @@ const MAX_HINTED_ELEMENTS: usize = 100_000;
 /// Sizes hinted, in device pixels per em: smaller text is too small to read, and in larger text the
 /// grey edge rows are too thin a part of the letters to matter.
 const HINT_PPEM: std::ops::RangeInclusive<f32> = 4.0..=96.0;
+
+/// The font's average character width in font units: `OS/2.xAvgCharWidth`, or half the em when the
+/// table is missing or says nothing. An East Asian font gets half the em whatever its table says,
+/// as the width of its half-width cell.
+fn avg_char_width(f: &skrifa::FontRef<'_>, upem: f64) -> f64 {
+    use skrifa::raw::TableProvider;
+    let half = upem / 2.0;
+    if east_asian_font(f) {
+        return half;
+    }
+    f.os2().ok().map(|t| f64::from(t.x_avg_char_width())).filter(|v| v.is_finite() && *v > 0.0).unwrap_or(half).min(upem)
+}
 
 fn name(font: &skrifa::FontRef<'_>, ids: &[StringId]) -> Option<String> {
     ids.iter().find_map(|id| font.localized_strings(*id).english_or_first().map(|s| s.to_string()).filter(|s| !s.is_empty()))
@@ -963,6 +980,7 @@ fn make_face(bytes: FontBytes, index: u32, family: String, style: String, legacy
         weight,
         italic,
         upem: m.units_per_em.max(1) as f64,
+        avg_char_width: avg_char_width(&f, m.units_per_em.max(1) as f64),
         ascent: m.ascent as f64,
         descent: -(m.descent as f64),
         cap_height: m.cap_height.map(|v| v as f64).filter(|v| *v > 0.0).unwrap_or(m.ascent as f64 * 0.72),
@@ -1581,7 +1599,13 @@ impl FontDb {
             _ => "Italic",
         };
         let styled = self.face(&base.family, style);
-        Some(if styled.family.eq_ignore_ascii_case(&base.family) && styled.covers(c) && styled.id != exclude { styled } else { base })
+        // A bold face with only some of the ballot boxes would change the box's look when ticked.
+        let boxes = |f: &FontFace| !BALLOT_BOXES.contains(&c) || BALLOT_BOXES.iter().all(|b| f.covers(*b));
+        Some(if styled.family.eq_ignore_ascii_case(&base.family) && styled.covers(c) && styled.id != exclude && boxes(&styled) {
+            styled
+        } else {
+            base
+        })
     }
 
     /// The fallback search, cached per (character, excluded face) until more faces load.
@@ -1613,11 +1637,42 @@ impl FontDb {
 
     /// The fallback face for `c`, and the number of loaded faces it was chosen from.
     fn search_fallback(&self, c: char, exclude: u32) -> (Option<Arc<FontFace>>, usize) {
+        if let Some((face, n)) = self.ballot_box_fallback(c, exclude) {
+            return (Some(face), n);
+        }
         let (found, n) = self.loaded_fallback(c, exclude);
         if found.is_some() {
             return (found, n);
         }
         self.system_search(c, exclude)
+    }
+
+    /// For a ballot box (☐ ☑ ☒), the first of the symbol faces ([`crate::word::SYMBOL`], in that
+    /// order) that has all three, so a check box looks the same ticked and unticked: one face with
+    /// only two of them would leave the third to another. `None` when no listed face has them all.
+    /// With the face, the number of loaded faces before the search.
+    fn ballot_box_fallback(&self, c: char, exclude: u32) -> Option<(Arc<FontFace>, usize)> {
+        if !BALLOT_BOXES.contains(&c) {
+            return None;
+        }
+        let n = self.read_faces().len();
+        let all = |f: &Arc<FontFace>| f.id != exclude && BALLOT_BOXES.iter().all(|b| f.covers(*b));
+        if let Some(face) = crate::word::SYMBOL.iter().find_map(|family| self.find(family, "Regular").filter(all)) {
+            return Some((face, n));
+        }
+        // An installed one, when system fonts may be used.
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.sys.lock().unwrap_or_else(|e| e.into_inner()).enabled {
+            for family in crate::word::SYMBOL {
+                if !self.is_loaded(family)
+                    && self.load_cataloged(family)
+                    && let Some(face) = self.find(family, "Regular").filter(all)
+                {
+                    return Some((face, self.read_faces().len()));
+                }
+            }
+        }
+        None
     }
 
     /// [`Self::search_fallback`] when no loaded face covers `c`: load a system font that does,

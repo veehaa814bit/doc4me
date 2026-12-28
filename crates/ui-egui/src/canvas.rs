@@ -2599,8 +2599,8 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
             // A place in the document: Back (Alt+Left) returns from it.
             if link.starts_with('#') {
                 let _ = app.run("web.follow", json!({"link": link}));
-            } else if is_followable_link(&link) {
-                app.canvas.open_url = Some(link);
+            } else if let Some(url) = doc4me_doc::link::followable_url(&link) {
+                app.canvas.open_url = Some(url);
             } else {
                 app.status(tl!("Only web (http, https) and email (mailto) links can be followed"));
             }
@@ -3543,12 +3543,6 @@ fn link_under(app: &WordApp, layout: &DocLayout, page: usize, x: f32, y: f32, po
     })
 }
 
-/// Whether Ctrl/⌘+click may hand a document's hyperlink to the system: web and email links only,
-/// so a document can't launch `file:` paths, programs or custom-scheme handlers.
-fn is_followable_link(url: &str) -> bool {
-    doc4me_doc::link::is_web_or_mail_link(url)
-}
-
 #[cfg(test)]
 #[path = "canvas_highlighter_tests.rs"]
 mod highlighter_tests;
@@ -3892,7 +3886,7 @@ mod tests {
     #[test]
     fn only_web_and_email_links_are_followed() {
         for ok in ["https://example.com/a?b#c", "http://example.com", "HTTPS://EXAMPLE.COM", "mailto:someone@example.com"] {
-            assert!(is_followable_link(ok), "{ok}");
+            assert!(doc4me_doc::link::followable_url(ok).is_some(), "{ok}");
         }
         for bad in [
             "file:///etc/passwd",
@@ -3907,8 +3901,11 @@ mod tests {
             "https\u{0}://example.com",
             "",
             "example.com",
+            // The opener would read these as paths of local files.
+            "https://host:99999/",
+            "https://",
         ] {
-            assert!(!is_followable_link(bad), "{bad:?}");
+            assert!(doc4me_doc::link::followable_url(bad).is_none(), "{bad:?}");
         }
     }
 

@@ -9,6 +9,28 @@ pub fn is_web_or_mail_link(url: &str) -> bool {
     ["http", "https", "mailto"].iter().any(|s| scheme.eq_ignore_ascii_case(s))
 }
 
+/// The URL Ctrl/⌘+click may hand to the system: a web or email link ([`is_web_or_mail_link`]). On
+/// the desktop it must also parse as a URL, and a web link must have a host: the opener reads a
+/// string that doesn't (`https://host:99999/`) as the path of a local file.
+pub fn followable_url(url: &str) -> Option<String> {
+    is_web_or_mail_link(url).then(|| opened_form(url)).flatten()
+}
+
+/// The browser's `window.open` reads the link itself and never opens a local file.
+#[cfg(target_arch = "wasm32")]
+fn opened_form(url: &str) -> Option<String> {
+    Some(url.to_string())
+}
+
+/// The parsed, normalised URL. A raw `|`, which `url` leaves as it is, would pipe into another
+/// command in an opener that goes through a shell; `%7C` reads the same.
+#[cfg(not(target_arch = "wasm32"))]
+fn opened_form(url: &str) -> Option<String> {
+    let parsed = url::Url::parse(url).ok()?;
+    let ok = parsed.scheme() == "mailto" || parsed.host_str().is_some_and(|h| !h.is_empty());
+    ok.then(|| parsed.as_str().replace('|', "%7C"))
+}
+
 /// Whether a hyperlink may be written as an `href` (or Markdown destination) in an exported file:
 /// a web or email link, a bookmark (`#name`) or a relative path. Scripts (`javascript:`,
 /// `vbscript:`), `data:`, `file:` and every other scheme are refused, read the way a browser reads

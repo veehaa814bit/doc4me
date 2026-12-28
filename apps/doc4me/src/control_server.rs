@@ -9,7 +9,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
@@ -107,6 +107,34 @@ pub fn start(port: u16, ctx: egui::Context, settings: Option<&Path>) -> Option<(
     Some((serve_on(listener, ctx, key, FIRST_REQUEST), key_file))
 }
 
+/// Serve the window to AI agents (File › Options › Agents): any free port, with a new key, both in
+/// the file `doc4me-cli mcp` finds the window by. It stops when the person turns agents off or the
+/// window closes.
+pub fn start_agents(ctx: &egui::Context, settings: &Path) -> Result<doc4me_ui_egui::agents::Server, String> {
+    use doc4me_control_key::agents::AgentWindow;
+    let listener = TcpListener::bind(("127.0.0.1", 0)).map_err(|e| e.to_string())?;
+    let port = listener.local_addr().map_err(|e| e.to_string())?.port();
+    let window = AgentWindow { port, key: random_key()? };
+    let file = AgentWindow::path(settings);
+    write_key_file(&file, &window.text())?;
+    let stopped = Arc::new(AtomicBool::new(false));
+    let limits = Limits { first: FIRST_REQUEST, wait: REPLY_WAIT, max_unauthenticated: MAX_UNAUTHENTICATED };
+    let requests = serve_until(listener, ctx.clone(), window.key.clone(), limits, stopped.clone());
+    log::info!("AI agents may use this window on 127.0.0.1:{port}");
+    let settings = settings.to_path_buf();
+    let stop = move || {
+        stopped.store(true, Ordering::SeqCst);
+        // Another Doc4Me may have put its own window there since.
+        if AgentWindow::read(&settings).as_ref() == Some(&window) {
+            let _ = std::fs::remove_file(AgentWindow::path(&settings));
+        }
+        // Wakes the thread that waits for connections, which then ends and closes the port.
+        let _ = TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_millis(200));
+        log::info!("AI agents no longer use this window");
+    };
+    Ok(doc4me_ui_egui::agents::Server { port, requests, stop: Box::new(stop) })
+}
+
 /// A new key: 32 random bytes from the operating system, as hex.
 fn random_key() -> Result<String, String> {
     let mut b = [0u8; 32];
@@ -149,18 +177,28 @@ struct Limits {
 }
 
 fn serve_with(listener: TcpListener, ctx: egui::Context, key: String, limits: Limits) -> Receiver<ControlRequest> {
+    serve_until(listener, ctx, key, limits, Arc::new(AtomicBool::new(false)))
+}
+
+/// Serve until `stopped`: then no connection is taken, and none already open is answered.
+fn serve_until(listener: TcpListener, ctx: egui::Context, key: String, limits: Limits, stopped: Arc<AtomicBool>) -> Receiver<ControlRequest> {
     let (tx, rx) = channel::<ControlRequest>();
     let key: Arc<str> = key.into();
     let unauthenticated = Arc::new(AtomicUsize::new(0));
     let accept = move || {
         for stream in listener.incoming().flatten() {
+            if stopped.load(Ordering::SeqCst) {
+                return;
+            }
             let Some(admission) = Admission::enter(&unauthenticated, limits.max_unauthenticated) else {
                 log::warn!("control server: too many unauthenticated connections, one closed");
                 continue;
             };
-            let (tx, ctx, key) = (tx.clone(), ctx.clone(), key.clone());
+            let (tx, ctx, key, stopped) = (tx.clone(), ctx.clone(), key.clone(), stopped.clone());
             // A thread that cannot start closes this connection only (the guard releases its slot).
-            if let Err(e) = std::thread::Builder::new().name("control-conn".into()).spawn(move || serve(stream, tx, ctx, &key, limits, admission)) {
+            if let Err(e) =
+                std::thread::Builder::new().name("control-conn".into()).spawn(move || serve(stream, tx, ctx, &key, limits, admission, &stopped))
+            {
                 log::warn!("control server: no thread for a connection: {e}");
             }
         }
@@ -231,7 +269,15 @@ fn discard_rest_of_line(r: &mut BufReader<Timed>) {
     }
 }
 
-fn serve(stream: TcpStream, tx: Sender<ControlRequest>, ctx: egui::Context, key: &str, limits: Limits, mut admission: Admission) {
+fn serve(
+    stream: TcpStream,
+    tx: Sender<ControlRequest>,
+    ctx: egui::Context,
+    key: &str,
+    limits: Limits,
+    mut admission: Admission,
+    stopped: &AtomicBool,
+) {
     let Ok(read) = stream.try_clone() else { return };
     let mut out = stream;
     // One overall deadline from accept to the first authorised request; after it, none.
@@ -250,6 +296,9 @@ fn serve(stream: TcpStream, tx: Sender<ControlRequest>, ctx: egui::Context, key:
                 break;
             }
         };
+        if stopped.load(Ordering::SeqCst) {
+            break;
+        }
         if line.is_empty() {
             continue;
         }
@@ -324,6 +373,38 @@ mod tests {
         let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let port = listener.local_addr().unwrap().port();
         (port, serve_on(listener, egui::Context::default(), KEY.to_string(), first))
+    }
+
+    #[test]
+    fn agents_find_the_window_until_they_are_turned_off() {
+        use doc4me_control_key::agents::AgentWindow;
+        let dir = std::env::temp_dir().join(format!("doc4me-agent-window-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let s = start_agents(&egui::Context::default(), &dir).unwrap();
+        let w = AgentWindow::read(&dir).unwrap();
+        assert_eq!((w.port, w.key.len()), (s.port, 64));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::metadata(AgentWindow::path(&dir)).unwrap().permissions().mode() & 0o777, 0o600);
+        }
+        let mut c = TcpStream::connect(("127.0.0.1", s.port)).unwrap();
+        let mut lines = BufReader::new(c.try_clone().unwrap()).lines();
+        writeln!(c, "{}", json!({"id": 1, "method": "auth", "key": w.key})).unwrap();
+        assert!(lines.next().unwrap().unwrap().contains("\"ok\":true"));
+        (s.stop)();
+        assert!(AgentWindow::read(&dir).is_none());
+        // The connection already open is not answered any more, and no new one is taken.
+        let _ = writeln!(c, "{}", json!({"id": 2, "method": "document.inspect", "key": w.key}));
+        assert!(!matches!(lines.next(), Some(Ok(_))));
+        assert!(s.requests.recv_timeout(Duration::from_millis(300)).is_err());
+        // Another Doc4Me's file stays.
+        let s = start_agents(&egui::Context::default(), &dir).unwrap();
+        let other = AgentWindow { port: 1, key: "ab".into() };
+        std::fs::write(AgentWindow::path(&dir), other.text()).unwrap();
+        (s.stop)();
+        assert_eq!(AgentWindow::read(&dir), Some(other));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     fn boot() -> (u16, Receiver<ControlRequest>) {

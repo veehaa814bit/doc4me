@@ -52,6 +52,9 @@ struct App {
     word: WordApp,
     rescue: Option<WindowGeometry>,
     key_file: Option<control_server::KeyFile>,
+    /// The agent settings as last saved: a change is saved at once, for `doc4me-cli mcp` to see and
+    /// so that turning agents off survives a crash.
+    agents_saved: AgentsPrefs,
     dialogs: file_dialogs::Launcher,
     #[cfg(target_os = "macos")]
     apple_events: fmv_macos_events::Inbox,
@@ -169,6 +172,11 @@ impl eframe::App for App {
         #[cfg(target_os = "macos")]
         apple_events::poll(&self.apple_events, &mut self.word, ctx);
         self.word.logic(ctx);
+        let agents = agents_prefs(&self.word);
+        if agents != self.agents_saved {
+            self.agents_saved = agents;
+            save_prefs(&self.word);
+        }
         self.dialogs.show(frame);
         let prev = self.word.ui.window;
         let pixels_per_point = ctx.pixels_per_point();
@@ -203,6 +211,7 @@ impl eframe::App for App {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 self.word.quit_requested = false;
                 self.word.session.finish_recovery();
+                self.word.stop_agents();
                 schedule_macos_terminate(&self.word, self.key_file.as_ref());
             }
             #[cfg(not(target_os = "macos"))]
@@ -222,6 +231,7 @@ impl eframe::App for App {
         #[cfg(not(target_arch = "wasm32"))]
         print_spooler::finish_pending_jobs();
         self.word.session.finish_recovery();
+        self.word.stop_agents();
         save_prefs(&self.word);
         if let Some(key_file) = &self.key_file {
             key_file.remove();
@@ -325,6 +335,13 @@ fn saved_ui() -> Option<UiState> {
 #[cfg(all(unix, not(target_os = "macos")))]
 fn use_x11(choice: doc4me_ui_egui::ui_commands::DisplayServer, x11: bool, force_wayland: bool) -> bool {
     x11 && !force_wayland && choice != doc4me_ui_egui::ui_commands::DisplayServer::Wayland
+}
+
+type AgentsPrefs = (bool, String, String, doc4me_ui_egui::agents::WhenClosed);
+
+fn agents_prefs(app: &WordApp) -> AgentsPrefs {
+    let ui = &app.ui;
+    (ui.agents_allowed, ui.agents_read_folder.clone(), ui.agents_write_folder.clone(), ui.agents_when_closed)
 }
 
 fn save_prefs(app: &WordApp) {
@@ -515,6 +532,14 @@ fn main() -> eframe::Result {
                 app = app.with_control(rx);
                 key_file = file;
             }
+            // AI agents come in only while the person lets them (File › Options › Agents).
+            if prefs_enabled()
+                && let Some(dir) = doc4me_control_key::settings_dir()
+            {
+                let start = move |ctx: &egui::Context| control_server::start_agents(ctx, &dir);
+                app = app.with_agents(doc4me_ui_egui::agents::Agents::new(Box::new(start), doc4me_control_key::agents::default_agent_folder()));
+            }
+            let agents_saved = agents_prefs(&app);
             // Without a document, File › Home first, when the user wants it.
             if app.ui.start_screen && files.is_empty() && !sample {
                 let _ = app.run("ui.backstage", serde_json::json!({"value": true, "page": "home"}));
@@ -528,6 +553,7 @@ fn main() -> eframe::Result {
                 word: app,
                 rescue: restored,
                 key_file,
+                agents_saved,
                 dialogs,
                 #[cfg(target_os = "macos")]
                 apple_events: apple_events.connect(&cc.egui_ctx),

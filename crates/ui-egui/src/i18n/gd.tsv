@@ -3556,3 +3556,15 @@
 	Stamp Options	Stamp Options
 	Error! Bookmark not defined.	Mearachd! Cha deach an comharra-leabhair a mhìneachadh.
 	Error! Reference source not found.	Mearachd! Cha deach bun-tùs an iomraidh a lorg.
+	Let AI agents use this window	Let AI agents use this window
+	AI apps on this computer can open, edit and save documents in this window through `doc4me-cli mcp`. They open and save files only in the folders below.	AI apps on this computer can open, edit and save documents in this window through `doc4me-cli mcp`. They open and save files only in the folders below.
+	Agents can connect on 127.0.0.1:{port}.	Agents can connect on 127.0.0.1:{port}.
+	Folder agents can open from	Folder agents can open from
+	Folder agents can save to	Folder agents can save to
+	When Doc4Me is closed	When Doc4Me is closed
+	Open Doc4Me	Open Doc4Me
+	Work without a window	Work without a window
+	Ask to open Doc4Me	Ask to open Doc4Me
+	Only you can change these settings: a click or key an automation client sends doesn't count.	Only you can change these settings: a click or key an automation client sends doesn't count.
+	Agents can't open or save files: {error}	Agents can't open or save files: {error}
+	Agents can't connect: {error}	Agents can't connect: {error}

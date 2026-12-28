@@ -3560,3 +3560,15 @@ spacing	Normal	Normál
 	Stamp Options	Stamp Options
 	Error! Bookmark not defined.	Hiba! A könyvjelző nincs definiálva.
 	Error! Reference source not found.	Hiba! A hivatkozás forrása nem található.
+	Let AI agents use this window	Az AI-ügynökök használhatják ezt az ablakot
+	AI apps on this computer can open, edit and save documents in this window through `doc4me-cli mcp`. They open and save files only in the folders below.	A számítógépen lévő AI-alkalmazások a `doc4me-cli mcp` segítségével dokumentumokat nyithatnak meg, szerkeszthetnek és menthetnek ebben az ablakban. Fájlokat csak az alábbi mappákban nyitnak meg és mentenek.
+	Agents can connect on 127.0.0.1:{port}.	Az ügynökök itt csatlakozhatnak: 127.0.0.1:{port}.
+	Folder agents can open from	Mappa, ahonnan az ügynökök megnyithatnak
+	Folder agents can save to	Mappa, ahová az ügynökök menthetnek
+	When Doc4Me is closed	Ha a Doc4Me be van zárva
+	Open Doc4Me	A Doc4Me megnyitása
+	Work without a window	Munka ablak nélkül
+	Ask to open Doc4Me	A Doc4Me megnyitásának kérése
+	Only you can change these settings: a click or key an automation client sends doesn't count.	Ezeket a beállításokat csak Ön módosíthatja: az automatizáló programtól érkező kattintás vagy billentyű nem számít.
+	Agents can't open or save files: {error}	Az ügynökök nem nyithatnak meg és nem menthetnek fájlokat: {error}
+	Agents can't connect: {error}	Az ügynökök nem tudnak csatlakozni: {error}

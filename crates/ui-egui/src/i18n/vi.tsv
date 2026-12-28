@@ -3557,3 +3557,15 @@
 	Stamp Options	Stamp Options
 	Error! Bookmark not defined.	Lỗi! Dấu trang chưa được xác định.
 	Error! Reference source not found.	Lỗi! Không tìm thấy nguồn tham chiếu.
+	Let AI agents use this window	Cho phép tác nhân AI dùng cửa sổ này
+	AI apps on this computer can open, edit and save documents in this window through `doc4me-cli mcp`. They open and save files only in the folders below.	Ứng dụng AI trên máy tính này có thể mở, sửa và lưu tài liệu trong cửa sổ này qua `doc4me-cli mcp`. Chúng chỉ mở và lưu tệp trong các thư mục bên dưới.
+	Agents can connect on 127.0.0.1:{port}.	Tác nhân có thể kết nối tại 127.0.0.1:{port}.
+	Folder agents can open from	Thư mục tác nhân có thể mở tệp
+	Folder agents can save to	Thư mục tác nhân có thể lưu tệp
+	When Doc4Me is closed	Khi Doc4Me đã đóng
+	Open Doc4Me	Mở Doc4Me
+	Work without a window	Làm việc không có cửa sổ
+	Ask to open Doc4Me	Yêu cầu mở Doc4Me
+	Only you can change these settings: a click or key an automation client sends doesn't count.	Chỉ bạn mới thay đổi được các cài đặt này: cú nhấp hoặc phím do chương trình tự động gửi không được tính.
+	Agents can't open or save files: {error}	Tác nhân không thể mở hoặc lưu tệp: {error}
+	Agents can't connect: {error}	Tác nhân không thể kết nối: {error}

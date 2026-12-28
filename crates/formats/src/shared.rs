@@ -352,7 +352,7 @@ fn separators(s: &NoteSeparators, f: fn(&Blocks) -> Result<cw::Blocks, String>) 
 }
 
 /// The shared model as Doc4Me's document.
-pub(crate) fn from_shared(s: cw::Document) -> Result<Document, String> {
+pub fn from_shared(s: cw::Document) -> Result<Document, String> {
     let mut d = Document::new();
     d.body = blocks_to_own(&s.body)?;
     d.last_section = conv(&s.last_section, To::Own)?;

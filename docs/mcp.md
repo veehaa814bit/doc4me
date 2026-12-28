@@ -4,9 +4,10 @@ Doc4Me speaks the [Model Context Protocol](https://modelcontextprotocol.io) over
 Claude and other agents can write and edit documents.
 
 ```sh
-doc4me-cli mcp                          # headless session (no window)
-doc4me --control 7981 &                 # or: drive the running app…
-doc4me-cli mcp --connect 127.0.0.1:7981 # …including clicks, keys and screenshots
+doc4me-cli mcp                          # the open window while you let agents use it, else a session without one
+doc4me-cli mcp --headless               # always a session without a window
+doc4me --control 7981 &                 # or, for scripts: an app with a fixed port…
+doc4me-cli mcp --connect 127.0.0.1:7981 # …that isn't confined to any folder
 ```
 
 Claude Code: `claude mcp add doc4me -- doc4me-cli mcp`.
@@ -14,6 +15,32 @@ Claude Code: `claude mcp add doc4me -- doc4me-cli mcp`.
 With `--connect`, the bridge sends the app's control key, which it reads from
 `DOC4ME_CONTROL_KEY` or from the key file the app writes at start. It sends the key only to
 loopback addresses; see [Keys](control-protocol.md#keys).
+
+## Working in the open window
+
+Turn on **File › Options › Agents › Let AI agents use this window**. It is off until you do.
+`doc4me-cli mcp` then finds the window by itself, with no port or key in the client's
+configuration, and agents can see and use the window as well as its documents.
+
+- **Folders.** Agents open and save files only in the two folders on that page; left empty, both are
+  `Doc4Me Agents` in your Documents folder. The limits in
+  [Confining file access](#confining-file-access) apply to their commands and to what their clicks
+  and keys do. A document you have open yourself can still be read and edited, but not saved outside
+  the folders.
+- **Only you change these settings.** They have no command, and a click or key an automation client
+  sends on that page can turn agents off but not let them in further.
+- **Turning it off** closes the port and stops requests at once, also those waiting their turn.
+- **When Doc4Me is closed**, the page's choice decides: open Doc4Me (the default), work without a
+  window in the same folders, or ask the agent to have it opened. `--when-closed open|headless|ask`
+  overrides it. A session that went on without a window stays without one until the client starts
+  the server again.
+- `--headless`, `--author` and the `--automation-*-root` flags always give a session without a window.
+- With more than one Doc4Me running, agents get the one that let them in last.
+
+While it is on, the app listens on a free port of 127.0.0.1 with a new key, both in
+`<settings>/agent-window` (mode 0600 on Unix), and removes the file when you turn it off or close
+the window. Any program running as you can read that file, so the switch guards against unwanted
+connections, not against other software of yours.
 
 ## Tracked changes by an agent
 
@@ -64,8 +91,8 @@ config works across the suite) keep the agent to the folders you give it:
   given once (`--flag <dir>` or `--flag=<dir>`).
 
 The flags confine the headless server; `--connect` with them is an error, since the server would
-otherwise talk to an app that isn't confined. Doc4Me's desktop app has no equivalent flags yet,
-so a running app (`doc4me --control`) is not confined.
+otherwise talk to an app that isn't confined: `doc4me --control` opens a port for scripts, with no
+folders. Agents let in from File › Options › Agents are confined to the folders on that page.
 
 What the roots do not cover: commands that take no path (`text.insert`, `execute` of anything that
 works on the open document) can still read and change that document, and `get_text` and
@@ -84,6 +111,7 @@ files it was given rather than guarding against other software on the computer.
 |---|---|
 | `list_commands` | every command (filter with `query`) — over 600 of them (625 on 2026-10-25) |
 | `execute` | run one command: `{command: "insert.table", params: {rows: 3, cols: 4}}` |
+| `insert_table` | a table filled from `values` in one call (`header`, `style` optional) |
 | `batch` | run several commands in order |
 | `new_document` | blank, sample, letter, resume, report; opens beside the open documents (`view.switchWindows` lists them, `file.closeDocument` closes one) |
 | `open_document` / `save_document` | docx, doc (open only), odt, rtf, html, md, tex, txt, json; save also pdf, png |
@@ -91,8 +119,10 @@ files it was given rather than guarding against other software on the computer.
 | `select_text` | select the n-th occurrence of some text |
 | `get_text` / `inspect_document` | read the document back (verify without screenshots) |
 | `render_page` | a page as PNG |
+| `list_documents` | the open documents; give an `id` as `doc` to `execute`, `insert_table`, `batch`, `save_document`, `type_text`, `select_text`, `get_text`, `inspect_document` or `render_page` to work on one in the background |
+| `agent_folders` | the folders file access is confined to (`null`: none) |
 | `parity` | feature coverage |
-| `screenshot`, `click`, `key`, `ui_inspect` | app only (`--connect`) |
+| `screenshot`, `click` (by `label`, `id` or `x`, `y`), `key`, `ui_inspect`, `access_tree`, `dialog` (`inspect`, `set`, `confirm`, `cancel`) | app only (`--connect`) |
 
 Resources: `doc4me://document` (inspect) and `doc4me://commands`.
 

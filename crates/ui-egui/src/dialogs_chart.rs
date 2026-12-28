@@ -65,8 +65,7 @@ impl ChartDataForm {
                     values.push(Value::Null);
                     continue;
                 }
-                // A decimal comma is read as a point.
-                match t.parse::<f64>().or_else(|_| t.replace(',', ".").parse::<f64>()).ok().filter(|v| v.is_finite()) {
+                match crate::numfield::parse_plain(t) {
                     Some(v) => values.push(json!(v)),
                     None => {
                         let at = self.categories.get(i).filter(|c| !c.is_empty()).cloned().unwrap_or_else(|| (i + 1).to_string());

@@ -177,6 +177,11 @@ impl WordApp {
         self.doc_windows.active
     }
 
+    /// The viewport of document window `id`, when there is one.
+    pub(crate) fn window_viewport(&self, id: u64) -> Option<ViewportId> {
+        self.doc_windows.list(self.shown_document).iter().any(|(w, _)| *w == id).then(|| viewport(id))
+    }
+
     /// Window `id` was left for another while one of its document's other windows was being
     /// drawn: give it back its first window's state.
     pub(crate) fn restore_left_window(&mut self, id: u64, state: &mut WindowState) {
@@ -199,7 +204,11 @@ impl WordApp {
     /// The document windows for `ui.windows`: `{"document", "active"}` each, the first one first.
     pub(crate) fn document_windows(&self) -> Vec<serde_json::Value> {
         let active = self.doc_windows.active;
-        self.doc_windows.list(self.shown_document).into_iter().map(|(id, doc)| serde_json::json!({"document": doc, "active": id == active})).collect()
+        self.doc_windows
+            .list(self.shown_document)
+            .into_iter()
+            .map(|(id, doc)| serde_json::json!({"window": id, "document": doc, "active": id == active}))
+            .collect()
     }
 
     /// Give open document `doc` a window of its own and make it the active one. False when the
@@ -491,8 +500,9 @@ mod tests {
             DRAWN.with(|d| d.borrow_mut().clear());
             self.time += 0.1;
             let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0));
-            let raw = egui::RawInput { screen_rect: Some(screen), time: Some(self.time), events, ..Default::default() };
+            let mut raw = egui::RawInput { screen_rect: Some(screen), time: Some(self.time), events, ..Default::default() };
             let app = &mut self.app;
+            app.raw_input_hook(&mut raw);
             let mut out = self.ctx.clone().run_ui(raw, |ui| {
                 let ctx = ui.ctx().clone();
                 app.logic(&ctx);
@@ -582,6 +592,41 @@ mod tests {
         d.frames(2);
         assert_ne!(d.app.session.document_id(), one, "Ctrl+F6 goes to the next window");
         assert_ne!(d.app.ui.tab, "View");
+    }
+
+    /// The control channel's input and controls are the active window's, whichever it is.
+    #[test]
+    fn control_input_goes_to_the_active_window() {
+        let (mut d, [_, two, _]) = three();
+        let (tx, rx) = std::sync::mpsc::channel();
+        d.app.control_rx = Some(rx);
+        d.app.run("view.switchWindows", json!({"id": two})).unwrap();
+        d.frames(3);
+        assert_ne!(d.app.doc_windows.active, 0);
+        let ask = |d: &mut Desktop, method: &str, params: serde_json::Value| {
+            let (req, reply) = crate::ControlRequest::new(method, params);
+            tx.send(req).unwrap();
+            for _ in 0..80 {
+                d.frames(1);
+                if let Ok(v) = reply.try_recv() {
+                    return v;
+                }
+            }
+            panic!("no reply to {method}");
+        };
+        let r = ask(&mut d, "ui.click", json!({"label": "Italic"}));
+        assert_eq!(r["ok"], true, "{r}");
+        assert_eq!(d.app.session.document_id(), two);
+        assert_eq!(d.app.session.run("format.state", &json!({})).unwrap()["italic"], true, "in the second window's ribbon");
+        d.app.canvas.want_focus = true;
+        d.frames(2);
+        let r = ask(&mut d, "ui.type", json!({"text": " typed"}));
+        assert_eq!(r["ok"], true, "{r}");
+        assert_eq!(text(&d.app), "Two typed");
+        let r = ask(&mut d, "ui.screenshot", json!({}));
+        assert!(r["error"].as_str().is_some_and(|e| e.contains("first document window")), "{r}");
+        let r = ask(&mut d, "ui.closeWindow", json!({"window": 0}));
+        assert_eq!(r["result"]["requested"], true, "{r}");
     }
 
     /// The close button of a window closes its document, asking about changes; the first window's

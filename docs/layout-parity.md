@@ -1,5 +1,7 @@
 # Layout and pagination parity with Microsoft Word
 
+**Asian–Latin spacing and long equations · 2026-12-28.** Text gets the automatic space between Asian letters and Latin letters or digits where the paragraph asks for it (`w:autoSpaceDE`, `w:autoSpaceDN`), and lines break with it. Long equations wrap inside brackets, equation rows without an alignment mark are centred, and symbols the math font lacks come from another font. Follows WordCraft; not compared with Word itself in this round.
+
 **Chart text in fallback fonts · 2026-12-28.** Text in a chart or diagram whose font lacks its letters (Thai or Chinese in Arial) is drawn in fallback faces, as body text is, on screen and in PDF.
 
 **Inherited header tables and font lists · 2026-12-27.** A percentage-width table in a header or footer a section inherits is sized by the text width of the section it comes from (not where a landscape page's header is turned onto the portrait sheet). A font named as a list (`A;B`) is set in the first one installed. Spaces before a line break hang no further than the margin. Follows WordCraft; not compared with Word itself in this round.
@@ -164,6 +166,7 @@ The [justification review](readiness/justification-review-2026-11-13.md) records
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-28 | minor | Automatic space between Asian and Latin text, equations wrapped inside brackets, centred equation rows, and stand-ins for symbols the math font lacks (follows WordCraft) |
 | 2026-12-28 | minor | Chart and diagram text the font lacks is drawn in fallback faces, each letter with its marks (follows WordCraft) |
 | 2026-12-27 | minor | Percentage-width tables in inherited headers and footers take the width of the section they come from, fonts named as a list, and spaces hanging before a line break (follows WordCraft) |
 | 2026-12-27 | minor | PAGEREF to a missing bookmark prints Word's error, page references in notes and text boxes print their pages, Word 2003's indent rules beside drawings, and stand-ins for missing modern fonts (follows WordCraft) |

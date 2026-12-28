@@ -295,6 +295,37 @@ fn radical_sign_need(a: f32, d: f32, gap: f32) -> f32 {
     a + d + gap
 }
 
+/// A bracketed term of a display equation: its atom, its node and the caret offset before it.
+struct DisplayFence {
+    atom: usize,
+    node: usize,
+    offset: usize,
+}
+
+/// A bracketed term laid out as atoms of the equation, in place of its own atom.
+struct FenceExpansion {
+    atom: usize,
+    left: Bx,
+    inner: Vec<Bx>,
+    right: Bx,
+}
+
+/// `atoms` with each expansion (listed from the last atom to the first) in its atom's place.
+fn rebuild_fence_atoms(atoms: Vec<Bx>, mut expansions: Vec<FenceExpansion>) -> Vec<Bx> {
+    let added: usize = expansions.iter().map(|f| f.inner.len() + 1).sum();
+    let mut expanded = Vec::with_capacity(atoms.len() + added);
+    for (i, atom) in atoms.into_iter().enumerate() {
+        if let Some(fence) = expansions.pop_if(|f| f.atom == i) {
+            expanded.push(fence.left);
+            expanded.extend(fence.inner);
+            expanded.push(fence.right);
+        } else {
+            expanded.push(atom);
+        }
+    }
+    expanded
+}
+
 /// Layout style: script level (0 = text size, 1 = script, 2 = script-script), display or inline,
 /// cramped (superscripts lowered: inside radicals, denominators, subscripts).
 #[derive(Clone, Copy, Debug)]
@@ -617,6 +648,11 @@ impl Ctx<'_> {
     /// The atoms of a row with their alignment segment (`&` starts a new segment). `u0`: the
     /// unit offset of the row's first node (for caret slots).
     fn row(&mut self, a: &[MNode], st: St, depth: usize, u0: usize) -> Vec<(Bx, usize)> {
+        self.row_with_fences(a, st, depth, u0, None)
+    }
+
+    /// [`Self::row`], also listing the plain bracketed terms in it (brackets around one argument).
+    fn row_with_fences(&mut self, a: &[MNode], st: St, depth: usize, u0: usize, mut fences: Option<&mut Vec<DisplayFence>>) -> Vec<(Bx, usize)> {
         let mut out = Vec::new();
         if depth > MAX_DEPTH {
             return out;
@@ -669,12 +705,69 @@ impl Ctx<'_> {
                     let w = b.w;
                     b.slot(&path, u, 0.0);
                     b.slot(&path, u + 1, w);
+                    if let Some(fences) = fences.as_deref_mut()
+                        && matches!(n, MNode::Delim { elems, .. } if elems.len() == 1)
+                    {
+                        fences.push(DisplayFence { atom: out.len(), node: i, offset: u });
+                    }
                     out.push((b, seg));
                     u += 1;
                 }
             }
         }
         out
+    }
+
+    /// Lay out the content of bracketed terms wider than a line as atoms of the equation itself,
+    /// so the line can break at the operators inside the brackets. Only plain runs are opened (no
+    /// manual breaks, alignment marks or normal text). Whether any was.
+    fn open_display_fences(&mut self, a: &[MNode], st: St, atoms: &mut Vec<Bx>, fences: Vec<DisplayFence>, avail: f32) -> bool {
+        let mut expansions = Vec::new();
+        // Right to left, so that the terms found first keep the remaining node budget.
+        for fence in fences.into_iter().rev() {
+            let Some(old) = atoms.get(fence.atom) else { continue };
+            if old.w <= avail || self.nodes >= MAX_NODES {
+                continue;
+            }
+            let Some(MNode::Delim { beg: Some(beg), end: Some(end), grow, shp_match, elems, .. }) = a.get(fence.node) else { continue };
+            let [inner] = elems.as_slice() else { continue };
+            if inner.len() > MAX_NODES.saturating_sub(self.nodes)
+                || !inner.iter().all(|n| matches!(n, MNode::Run(run) if !run.nor && !run.lit && run.brk.is_none() && !run.text.contains('&')))
+            {
+                continue;
+            }
+            self.path.push((fence.node, 0));
+            let mut parts: Vec<Bx> = self.row(inner, st, 1, 0).into_iter().map(|(b, _)| b).collect();
+            let has_break = parts
+                .iter()
+                .zip(classes(&parts))
+                .any(|(b, (first, last))| b.glyph.is_some() && !b.transparent && first == last && matches!(first, Cls::Bin | Cls::Rel));
+            // Carets inside the brackets keep the height they have in the unbroken term.
+            if has_break && let Some(slot) = old.slots.iter().find(|s| s.path == self.path) {
+                let (sa, sd) = (slot.a, slot.d);
+                for s in parts.iter_mut().flat_map(|b| &mut b.slots) {
+                    s.a = sa;
+                    s.d = sd;
+                }
+            }
+            self.path.pop();
+            if !has_break {
+                continue;
+            }
+            let asc = parts.iter().map(|b| b.a).fold(0.0f32, f32::max);
+            let desc = parts.iter().map(|b| b.d).fold(0.0f32, f32::max);
+            let mut left = self.delimiter(*beg, asc, desc, st, *grow, *shp_match).cls(Cls::Open);
+            left.slot(&self.path, fence.offset, 0.0);
+            let mut right = self.delimiter(*end, asc, desc, st, *grow, *shp_match).cls(Cls::Close);
+            let rw = right.w;
+            right.slot(&self.path, fence.offset + 1, rw);
+            expansions.push(FenceExpansion { atom: fence.atom, left, inner: parts, right });
+        }
+        if expansions.is_empty() {
+            return false;
+        }
+        *atoms = rebuild_fence_atoms(std::mem::take(atoms), expansions);
+        true
     }
 
     /// Glyph run for `text` in `face` at `size`: a box with ink extents.
@@ -733,6 +826,17 @@ impl Ctx<'_> {
             b.items.push(MItem::Glyphs { face, size, color, synth_bold: synth.0, synth_italic: synth.1, glyphs, text: text.to_string() });
         }
         b
+    }
+
+    /// `c` in the math font, or in a fallback font when the math font lacks it: an operator,
+    /// delimiter or accent the font doesn't cover would otherwise draw as a missing-glyph box.
+    fn char_glyphs(&self, c: char, size: f32, color: Rgb) -> Bx {
+        let face = if self.face.covers(c) {
+            self.face
+        } else {
+            FontDb::global().fallback_for(c, self.face.id()).map(|f| FaceRef::of(&f)).unwrap_or(self.face)
+        };
+        self.glyphs(face, &c.to_string(), size, 0, color, (false, false))
     }
 
     /// A single glyph by id (size variants, assembly parts).
@@ -916,7 +1020,11 @@ impl Ctx<'_> {
                 if *grow {
                     target = target.max(e.a + e.d);
                 }
-                let op = if *grow && target > 0.0 && self.t.is_some() {
+                let op = if base_gid == 0 {
+                    // The math font lacks the operator: a fallback font's glyph, display-sized.
+                    let s = if st.display { size * 1.4 } else { size };
+                    self.char_glyphs(*chr, s, self.color)
+                } else if *grow && target > 0.0 && self.t.is_some() {
                     self.stretch_v(base_gid, target, size).unwrap_or_else(|| self.glyph_id(base_gid, size, self.color))
                 } else if target > 0.0 && self.t.is_some() {
                     // The smallest size variant at least the font's display operator height, as the
@@ -926,11 +1034,8 @@ impl Ctx<'_> {
                     let variants = self.t.as_ref().and_then(|t| t.vert.get(&base_gid)).map(|c| c.variants.as_slice()).unwrap_or(&[]);
                     let (g, f) = display_variant(variants, base_gid, target * self.upem / size);
                     self.glyph_id(g, size * f, self.color)
-                } else if base_gid != 0 {
-                    self.glyph_id(base_gid, size, self.color)
                 } else {
-                    let s = if st.display { size * 1.4 } else { size };
-                    self.glyphs(self.face, &chr.to_string(), s, 0, self.color, (false, false))
+                    self.glyph_id(base_gid, size, self.color)
                 };
                 // Centre the operator on the math axis.
                 let dy = self.axis(st) - (op.a - op.d) / 2.0;
@@ -1151,7 +1256,7 @@ impl Ctx<'_> {
     fn delimiter(&self, c: char, a: f32, d: f32, st: St, grow: bool, exact: bool) -> Bx {
         let size = self.size(st);
         let axis = self.axis(st);
-        let mut glyph = self.glyphs(self.face, &c.to_string(), size, 0, self.color, (false, false));
+        let mut glyph = self.char_glyphs(c, size, self.color);
         glyph.glyph = None;
         if !grow {
             return glyph;
@@ -1337,8 +1442,8 @@ impl Ctx<'_> {
                 let b = self.sub(0, e, st, d);
                 let size = self.size(st);
                 let gid = self.face.glyph_for(*chr);
-                let g =
-                    self.stretch_h(gid, b.w, size).unwrap_or_else(|| self.glyphs(self.face, &chr.to_string(), size, 0, self.color, (false, false)));
+                let stretched = if gid != 0 { self.stretch_h(gid, b.w, size) } else { None };
+                let g = stretched.unwrap_or_else(|| self.char_glyphs(*chr, size, self.color));
                 let w = b.w.max(g.w);
                 let (ba, bd, bw) = (b.a, b.d, b.w);
                 let (ga, gd, gw) = (g.a, g.d, g.w);
@@ -1549,14 +1654,14 @@ impl Ctx<'_> {
         } else if gid != 0 {
             self.glyph_id(gid, size, color)
         } else {
-            self.glyphs(self.face, &chr.to_string(), size, 0, color, (false, false))
+            self.char_glyphs(chr, size, color)
         };
         acc.glyph = None;
         // Horizontal: the base's attachment point under the accent's.
         let base_x = b.glyph.map(|(_, _, ax)| ax).unwrap_or(b.w / 2.0);
         let acc_x = {
             let single = acc.items.first().and_then(|it| match it {
-                MItem::Glyphs { glyphs, .. } if glyphs.len() == 1 => glyphs.first().map(|g| g.0),
+                MItem::Glyphs { face, glyphs, .. } if glyphs.len() == 1 && face.id() == self.face.id() => glyphs.first().map(|g| g.0),
                 _ => None,
             });
             let k = size / self.upem;
@@ -1650,40 +1755,39 @@ impl Ctx<'_> {
             }
             segs_rows.push(segs.into_iter().map(hcat).collect());
         }
-        let ncols = segs_rows.iter().map(|r| r.len()).max().unwrap_or(1);
+        let ncols = segs_rows.iter().map(Vec::len).max().unwrap_or(1);
+        // Rows without `&` are centred below, so they don't widen the aligned columns.
         let mut col_w = vec![0.0f32; ncols];
-        // Rows without `&` take no part in the alignment columns (they centre instead).
-        for r in segs_rows.iter().filter(|r| ncols == 1 || r.len() > 1) {
+        let mut lone_w = 0.0f32;
+        for r in &segs_rows {
+            if let [b] = r.as_slice() {
+                lone_w = lone_w.max(b.w);
+                continue;
+            }
             for (i, b) in r.iter().enumerate() {
                 if let Some(c) = col_w.get_mut(i) {
                     *c = c.max(b.w);
                 }
             }
         }
-        let total: f32 = col_w.iter().sum();
+        let cols: f32 = col_w.iter().sum();
+        let total = cols.max(lone_w);
         let mut placed = Vec::new();
         for (r, path) in segs_rows.into_iter().zip(row_paths) {
             let mut row = Bx::default();
             let mut x = 0.0f32;
-            let single = r.len() == 1 && ncols > 1;
+            // A row without `&` is centred in the array, as Word does; the aligned rows are
+            // centred as one block when such a row is wider than they are.
+            let single = r.len() == 1;
             for (i, b) in r.into_iter().enumerate() {
                 let cw = col_w.get(i).copied().unwrap_or(0.0);
                 let bw = b.w;
-                let dx = if ncols == 1 {
-                    0.0
-                } else if single {
-                    // A row without `&` is centred across the whole array.
-                    (total - bw) / 2.0
-                } else if i % 2 == 0 {
-                    cw - bw
-                } else {
-                    0.0
-                };
+                let dx = if single || i % 2 == 1 { 0.0 } else { cw - bw };
                 row.put(b, x + dx, 0.0);
-                x += cw;
+                x += if single { bw } else { cw };
                 row.w = row.w.max(x);
             }
-            let rx = if ncols == 1 { (total - row.w) / 2.0 } else { 0.0 };
+            let rx = (total - if single { row.w } else { cols }) / 2.0;
             finalize(&mut row, &path, em);
             placed.push((row, rx.max(0.0)));
         }
@@ -1765,11 +1869,22 @@ impl Ctx<'_> {
     /// `m:wrapRight`, or aligned at an operator of the first line (`m:alnAt`).
     fn wrapped(&mut self, a: &[MNode], st: St, avail: f32, mp: &MathProps) -> Bx {
         let em = self.em(st);
-        let atoms: Vec<Bx> = self.row(a, st, 0, 0).into_iter().map(|(b, _)| b).collect();
-        let gaps = gaps_between(&atoms, st, em);
+        let mut fences = Vec::new();
+        let mut atoms: Vec<Bx> = self.row_with_fences(a, st, 0, 0, Some(&mut fences)).into_iter().map(|(b, _)| b).collect();
+        let mut gaps = gaps_between(&atoms, st, em);
         let total: f32 = atoms.iter().map(|b| b.w).sum::<f32>() + gaps.iter().sum::<f32>();
         let manual = atoms.iter().skip(1).any(|b| b.brk.is_some());
-        if atoms.len() < 2 || (!manual && total <= avail + 0.01) {
+        if !manual && total <= avail + 0.01 {
+            let mut b = compose(atoms, st, em);
+            finalize(&mut b, &self.path, em);
+            return b;
+        }
+        let indent = if mp.wrap_indent.is_finite() { mp.wrap_indent.clamp(0.0, 1584.0) } else { 0.0 }.min(avail * 0.5);
+        let continuation = if mp.wrap_right { avail } else { avail - indent };
+        if st.display && !manual && self.open_display_fences(a, st, &mut atoms, fences, continuation) {
+            gaps = gaps_between(&atoms, st, em);
+        }
+        if atoms.len() < 2 {
             let mut b = compose(atoms, st, em);
             finalize(&mut b, &self.path, em);
             return b;
@@ -1828,7 +1943,6 @@ impl Ctx<'_> {
                 Some((i, (end, self.op_glyph(b, start, st)?)))
             })
             .collect();
-        let indent = if mp.wrap_indent.is_finite() { mp.wrap_indent.clamp(0.0, 1584.0) } else { 0.0 }.min(avail * 0.5);
         // Greedy fill: lines as lists of chunks (index into `bounds`).
         let mut lines: Vec<(usize, usize)> = Vec::new();
         let mut cur_w = 0.0f32;
@@ -1839,7 +1953,7 @@ impl Ctx<'_> {
             let lead = gaps.get(s).copied().unwrap_or(0.0);
             let info = starts.get(&s).copied();
             let copy_w = info.and_then(|v| v.1).and_then(|i| repeats.get(&i)).map_or(0.0, |r| r.1.w + lead);
-            let line_avail = if lines.len() <= 1 || mp.wrap_right { avail } else { avail - indent };
+            let line_avail = if lines.len() <= 1 { avail } else { continuation };
             match lines.last_mut() {
                 Some(l) if info.is_some_and(|v| v.0.is_none()) && cur_w + lead + w <= line_avail + 0.01 => {
                     l.1 = c + 1;
@@ -2670,3 +2784,7 @@ mod tests {
         assert!(ratio < 24.0, "8x the text took {ratio:.1}x the time ({t1:.4} s → {tk:.4} s): not linear");
     }
 }
+
+#[cfg(test)]
+#[path = "math_wrap_tests.rs"]
+mod wrap_tests;

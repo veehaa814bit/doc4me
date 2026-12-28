@@ -3570,3 +3570,15 @@ spacing	Normal	标准
 	Stamp Options	Stamp Options
 	Error! Bookmark not defined.	错误！未定义书签。
 	Error! Reference source not found.	错误！未找到引用源。
+	Let AI agents use this window	允许 AI 代理使用此窗口
+	AI apps on this computer can open, edit and save documents in this window through `doc4me-cli mcp`. They open and save files only in the folders below.	此计算机上的 AI 应用可以通过 `doc4me-cli mcp` 在此窗口中打开、编辑和保存文档。它们只能在下面的文件夹中打开和保存文件。
+	Agents can connect on 127.0.0.1:{port}.	代理可以连接到 127.0.0.1:{port}。
+	Folder agents can open from	代理可以从中打开文件的文件夹
+	Folder agents can save to	代理可以保存文件的文件夹
+	When Doc4Me is closed	Doc4Me 关闭时
+	Open Doc4Me	打开 Doc4Me
+	Work without a window	不使用窗口工作
+	Ask to open Doc4Me	请求打开 Doc4Me
+	Only you can change these settings: a click or key an automation client sends doesn't count.	只有您可以更改这些设置：自动化程序发送的点击或按键无效。
+	Agents can't open or save files: {error}	代理无法打开或保存文件：{error}
+	Agents can't connect: {error}	代理无法连接：{error}

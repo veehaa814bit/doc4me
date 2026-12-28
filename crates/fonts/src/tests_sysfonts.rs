@@ -457,3 +457,37 @@ fn font_list_previews_load_nothing_for_good() {
     assert_eq!(db.loaded_font_bytes(), used, "memory stays bounded across previews");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Source Sans 3 under the name of the symbol font "Apple Symbols", its ☑ mapped as ☒ too when
+/// `every`: the bundled face has ☐ and ☑ only.
+fn symbol_face(file: &str, every: bool) -> Vec<u8> {
+    let mut data = renamed_to(file, "Apple Symbols");
+    if every {
+        // A format 12 group U+2610..U+2611 becomes U+2610..U+2612.
+        let (from, to) = ([0x2610_u32, 0x2611].map(u32::to_be_bytes).concat(), [0x2610_u32, 0x2612].map(u32::to_be_bytes).concat());
+        let mut patched = 0;
+        while let Some(at) = data.windows(from.len()).position(|w| w == from) {
+            data[at..at + to.len()].copy_from_slice(&to);
+            patched += 1;
+        }
+        assert!(patched > 0);
+    }
+    data
+}
+
+#[test]
+fn a_check_box_draws_every_state_in_one_face() {
+    let db = FontDb::with_font_dirs(Vec::new());
+    db.set_system_fallback(false);
+    let primary = db.face("Inter", "Regular");
+    assert!(!primary.covers('☐'), "the requested face lacks the boxes");
+    let face = |file, bold| DocumentFont { family: "Apple Symbols".into(), bold, italic: false, data: symbol_face(file, !bold) };
+    db.add_document_fonts(vec![face("SourceSans3-Regular.ttf", false), face("SourceSans3-Bold.ttf", true)], true);
+    for bold in [false, true] {
+        let faces: Vec<u32> =
+            ['☐', '☑', '☒'].iter().map(|c| db.fallback_styled(*c, primary.id(), bold, false).expect("a face has it").id()).collect();
+        assert!(faces.iter().all(|f| *f == faces[0]), "one face for every state (bold {bold}): {faces:?}");
+    }
+    let found = db.fallback_for('☐', primary.id()).unwrap();
+    assert_ne!(db.fallback_for('☐', found.id()).map(|f| f.id()), Some(found.id()), "the excluded face stays excluded");
+}

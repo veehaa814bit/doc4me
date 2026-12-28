@@ -992,9 +992,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "craft-cfb"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4#c09cc994ba803972cbf7ae7f0c911035a6f43ce4"
+
+[[package]]
 name = "craft-codepage"
 version = "0.1.0"
 source = "git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4#c09cc994ba803972cbf7ae7f0c911035a6f43ce4"
+
+[[package]]
+name = "craft-doc-binary"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4#c09cc994ba803972cbf7ae7f0c911035a6f43ce4"
+dependencies = [
+ "chrono",
+ "craft-cfb",
+ "craft-codepage",
+ "craft-offcrypto",
+ "craft-wordmodel",
+ "image",
+ "log",
+ "md4",
+ "miniz_oxide 0.9.1",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "craft-flow"
@@ -1080,6 +1102,23 @@ dependencies = [
  "image",
  "js-sys",
  "log",
+ "sha1",
+ "sha2",
+ "thiserror 2.0.21",
+ "zeroize",
+]
+
+[[package]]
+name = "craft-offcrypto"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=c09cc994ba803972cbf7ae7f0c911035a6f43ce4#c09cc994ba803972cbf7ae7f0c911035a6f43ce4"
+dependencies = [
+ "aes",
+ "base64 0.23.1",
+ "craft-cfb",
+ "craft-xml",
+ "getrandom 0.3.4",
+ "hmac",
  "sha1",
  "sha2",
  "thiserror 2.0.21",
@@ -1334,6 +1373,7 @@ dependencies = [
 name = "doc4me-cli"
 version = "1.1.4"
 dependencies = [
+ "doc4me-control-key",
  "doc4me-doc",
  "doc4me-engine",
  "doc4me-mcp",
@@ -1361,6 +1401,7 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "unicode-segmentation",
+ "url",
 ]
 
 [[package]]
@@ -1369,15 +1410,16 @@ version = "1.1.4"
 dependencies = [
  "cfb",
  "chrono",
+ "craft-doc-binary",
+ "craft-offcrypto",
  "doc4me-doc",
+ "doc4me-formats",
  "doc4me-geom",
  "image",
- "log",
  "miniz_oxide 0.8.9",
  "proptest",
  "serde_json",
  "sha1",
- "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1463,6 +1505,7 @@ dependencies = [
  "base64 0.22.1",
  "cfb",
  "chardetng",
+ "chrono",
  "craft-flow",
  "craft-html",
  "craft-markdown",
@@ -3039,6 +3082,15 @@ name = "mach2"
 version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dae608c151f68243f2b000364e1f7b186d9c29845f7d2d85bd31b9ad77ad552b"
+
+[[package]]
+name = "md4"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bd76fb0fd6b2e4be62a73f8e0858ca97f81babcb1af322dcaca196f735f17f80"
+dependencies = [
+ "digest",
+]
 
 [[package]]
 name = "memchr"

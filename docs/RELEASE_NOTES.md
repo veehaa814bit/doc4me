@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+- Chinese and Japanese text gets Word's small space beside Latin letters and digits, so lines break closer to where Word breaks them.
+- Long equations wrap inside brackets, equation rows without an alignment mark are centered, and symbols the math font lacks no longer show as boxes.
+- You can type Thai, Arabic and full-width digits in size and measurement boxes.
+- A check box keeps the same look when you tick it, even when its font is missing.
+- Dates and times in `.ods` mail-merge lists are read correctly, including time zones and fractions of a second.
+- Malformed web links are no longer handed to the system, which could have opened a local file.
+- You can let AI agents work in your open window from File › Options › Agents. They only open and save files in the folders you choose, and you can turn them off at any time. It is off until you turn it on.
+- Files from Word 6.0 and Word 95 open, and tracked formatting changes in .doc files stay tracked, so you can still accept or reject them.
+- Cutting or deleting a whole table with Track Changes on marks its rows as deleted too, so accepting the change removes the table instead of leaving an empty one.
+- Scripts and AI agents that drive the app can press buttons by name, fill in and answer dialogs, work on a document in the background, and insert a filled table in one step. See docs/control-protocol.md and docs/mcp.md.
+
+## The README now has highlights for v1.2.6-rc.3 - 2026-12-28
+
 - Pointing at a style, font, size, colour, line spacing, theme or table style on the ribbon shows the result on the page before you click.
 - When a document is open in two windows, the caret in one keeps its place in the text while you edit in the other.
 - Spelling dictionaries already on your computer, such as LibreOffice's, are used for languages you haven't downloaded.
@@ -63,10 +76,6 @@
 - Highlighted text is readable in dark mode, and dimmed headers have an even tone.
 - Tables of figures and indexes saved by Word update in place instead of being added twice, and drawings hidden in Word stay hidden.
 - Fixes: a crash when demoting a list item with an invalid level, drawings dragged to another page, split rows of exact height, and Windows device names in file paths.
-
-## [0345e1cf] - 2026-12-27
-
-- The README now has highlights for v1.2.6-rc.3.
 - Page and column ends are closer to WordCraft: a caption stays with its table when the first row has a thick border, rows leave room for the border under them, kept rows move with their header row, balanced columns keep a paragraph's end with the next paragraph, and centred or bottom-aligned cells line up in rows split across pages. Some documents may paginate slightly differently; .docx files are unchanged.
 - Page layout is closer to WordCraft around section breaks, Keep with next, footnotes that continue on the next page, line spacing of mixed fonts, justified text, floating tables and vertical text in table cells. Some documents may paginate slightly differently; .docx files are unchanged.
 - Pictures in front of or behind text count when a table cell is centred or bottom-aligned.

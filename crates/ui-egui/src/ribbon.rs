@@ -838,7 +838,7 @@ fn home(app: &mut WordApp, ui: &mut Ui) {
                 let sizes: Vec<String> =
                     doc4me_engine::cmd::format::SIZES.iter().map(|s| if s.fract() == 0.0 { format!("{s:.0}") } else { s.to_string() }).collect();
                 if let Some(v) = combo(ui, "size", 52.0, &size, &sizes, None)
-                    && let Ok(x) = v.trim().parse::<f64>()
+                    && let Some(x) = crate::numfield::parse_plain(&v)
                 {
                     let _ = app.run("format.size", json!({"size": x}));
                 } else {

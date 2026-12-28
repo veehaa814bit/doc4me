@@ -10,16 +10,17 @@ workspace = true
 
 [dependencies]
 doc4me-doc = { workspace = true }
-doc4me-geom = { workspace = true }
-cfb = { workspace = true }
-image = { workspace = true }
-miniz_oxide = { workspace = true }
-sha1 = { workspace = true }
-chrono = { workspace = true }
-thiserror = { workspace = true }
-log = { workspace = true }
+doc4me-formats = { workspace = true }
+craft-doc-binary = { workspace = true }
 
 [dev-dependencies]
+craft-offcrypto = { workspace = true }
 doc4me-doc = { workspace = true, features = ["test-support"] }
+doc4me-geom = { workspace = true }
+cfb = { workspace = true }
+sha1 = { workspace = true }
+image = { workspace = true }
+miniz_oxide = { workspace = true }
+chrono = { workspace = true }
 proptest = { workspace = true }
 serde_json = { workspace = true }

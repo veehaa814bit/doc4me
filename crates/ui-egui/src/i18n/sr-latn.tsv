@@ -3568,3 +3568,15 @@ spacing	Normal	Normalno
 	Stamp Options	Stamp Options
 	Error! Bookmark not defined.	Greška! Obeleživač nije definisan.
 	Error! Reference source not found.	Greška! Izvor reference nije pronađen.
+	Let AI agents use this window	Dozvoli AI agentima da koriste ovaj prozor
+	AI apps on this computer can open, edit and save documents in this window through `doc4me-cli mcp`. They open and save files only in the folders below.	AI aplikacije na ovom računaru mogu da otvaraju, uređuju i čuvaju dokumente u ovom prozoru preko `doc4me-cli mcp`. Datoteke otvaraju i čuvaju samo u fasciklama ispod.
+	Agents can connect on 127.0.0.1:{port}.	Agenti mogu da se povežu na 127.0.0.1:{port}.
+	Folder agents can open from	Fascikla iz koje agenti mogu da otvaraju
+	Folder agents can save to	Fascikla u koju agenti mogu da čuvaju
+	When Doc4Me is closed	Kada je Doc4Me zatvoren
+	Open Doc4Me	Otvori Doc4Me
+	Work without a window	Radi bez prozora
+	Ask to open Doc4Me	Zatraži otvaranje programa Doc4Me
+	Only you can change these settings: a click or key an automation client sends doesn't count.	Samo vi možete da menjate ova podešavanja: klik ili taster koji pošalje program za automatizaciju ne računa se.
+	Agents can't open or save files: {error}	Agenti ne mogu da otvaraju ni čuvaju datoteke: {error}
+	Agents can't connect: {error}	Agenti ne mogu da se povežu: {error}

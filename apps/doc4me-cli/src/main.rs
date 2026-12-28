@@ -27,7 +27,9 @@ USAGE:
                                               who tracked changes and comments are by)
   doc4me-cli commands [--json]             list every command
   doc4me-cli parity [--markdown]           feature-catalog parity
-  doc4me-cli mcp [--connect HOST:PORT | --author NAME] [--automation-read-root DIR] [--automation-write-root DIR]
+  doc4me-cli mcp [--when-closed open|headless|ask]
+  doc4me-cli mcp --connect HOST:PORT
+  doc4me-cli mcp [--headless] [--author NAME] [--automation-read-root DIR] [--automation-write-root DIR]
                                               MCP server on stdio (headless, or bridged to the app).
                                               --automation-read-root / --automation-write-root confine
                                               the files the agent's commands read (open, insert text
@@ -144,7 +146,12 @@ const RUN_OPTIONS: &[OptionSpec] = &[
 ];
 const COMMANDS_OPTIONS: &[OptionSpec] = &[OptionSpec { name: "--json", takes_value: false }];
 const PARITY_OPTIONS: &[OptionSpec] = &[OptionSpec { name: "--markdown", takes_value: false }];
-const MCP_OPTIONS: &[OptionSpec] = &[OptionSpec { name: "--connect", takes_value: true }, OptionSpec { name: "--author", takes_value: true }];
+const MCP_OPTIONS: &[OptionSpec] = &[
+    OptionSpec { name: "--connect", takes_value: true },
+    OptionSpec { name: "--author", takes_value: true },
+    OptionSpec { name: "--headless", takes_value: false },
+    OptionSpec { name: "--when-closed", takes_value: true },
+];
 const ZOTERO_OPTIONS: &[OptionSpec] = &[
     OptionSpec { name: "--cmd", takes_value: true },
     OptionSpec { name: "--save", takes_value: true },
@@ -323,6 +330,21 @@ fn run(args: &[String]) -> Result<(), Failure> {
             validate_options("mcp", &rest, MCP_OPTIONS)?;
             let author = arg_value(&rest, "--author");
             let connect = arg_value(&rest, "--connect");
+            let headless = rest.iter().any(|a| a == "--headless");
+            let when_closed = match arg_value(&rest, "--when-closed") {
+                None => None,
+                Some(w) => Some(
+                    doc4me_control_key::agents::WhenClosed::from_code(&w).ok_or(format!("mcp: --when-closed is open, headless or ask, not `{w}`"))?,
+                ),
+            };
+            // These say to work without the window, whether or not the person lets agents use it.
+            let own_session = headless || author.is_some() || roots.is_some();
+            if connect.is_some() && headless {
+                return Err("mcp: give --connect or --headless, not both".into());
+            }
+            if when_closed.is_some() && (connect.is_some() || own_session) {
+                return Err("mcp: --when-closed goes with the open window only: leave out --connect, --headless, --author and the roots".into());
+            }
             if roots.is_some() && connect.is_some() {
                 return Err(
                     "mcp: --automation-read-root and --automation-write-root confine the headless server; a running app is not confined by them"
@@ -340,6 +362,16 @@ fn run(args: &[String]) -> Result<(), Failure> {
                         eprintln!("doc4me-cli: {w}");
                     }
                     Box::new(remote)
+                }
+                None if !own_session && let Some(settings) = doc4me_control_key::settings_dir() => {
+                    let launch = std::env::current_exe().ok().and_then(|cli| doc4me_mcp::live::launcher(&cli));
+                    Box::new(doc4me_mcp::Live::new(doc4me_mcp::LiveConfig {
+                        settings,
+                        default_folder: doc4me_control_key::agents::default_agent_folder(),
+                        when_closed,
+                        launch,
+                        launch_wait: std::time::Duration::from_secs(40),
+                    }))
                 }
                 None => {
                     let mut headless = doc4me_mcp::Headless::default();

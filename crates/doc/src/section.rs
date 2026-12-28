@@ -272,6 +272,8 @@ impl NumFormat {
             NumFormat::UpperLetter => letters(n).to_uppercase(),
             NumFormat::LowerLetter => letters(n),
             NumFormat::Ordinal => format!("{n}{}", ordinal_suffix(n)),
+            NumFormat::Hex => format!("{n:X}"),
+            NumFormat::CardinalText | NumFormat::OrdinalText if n > 999_999 => n.to_string(),
             NumFormat::CardinalText => cardinal_text(n),
             NumFormat::OrdinalText => ordinal_text(n),
             NumFormat::Bullet | NumFormat::None => String::new(),
@@ -314,7 +316,6 @@ impl NumFormat {
             NumFormat::ThaiCounting => thai_counting(n),
             NumFormat::Decimal
             | NumFormat::DecimalHalfWidth
-            | NumFormat::Hex
             | NumFormat::VietnameseCounting
             | NumFormat::Hebrew1
             | NumFormat::Hebrew2
@@ -1023,6 +1024,27 @@ impl SectionProps {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hexadecimal_numbers() {
+        assert_eq!(NumFormat::Hex.format(10), "A");
+        assert_eq!(NumFormat::Hex.format(15), "F");
+        assert_eq!(NumFormat::Hex.format(16), "10");
+        assert_eq!(NumFormat::Hex.format(255), "FF");
+    }
+
+    #[test]
+    fn spelled_out_numbers_keep_their_digits_past_999999() {
+        for (format, last_text) in [
+            (NumFormat::CardinalText, "Nine Hundred Ninety-Nine Thousand Nine Hundred Ninety-Nine"),
+            (NumFormat::OrdinalText, "Nine Hundred Ninety-Nine Thousand Nine Hundred Ninety-Ninth"),
+        ] {
+            assert_eq!(format.format(999_999), last_text);
+            for n in [1_000_000, 1_000_001, 2_000_000_000, u32::MAX] {
+                assert_eq!(format.format(n), NumFormat::Decimal.format(n), "{format:?} at {n}");
+            }
+        }
+    }
 
     #[test]
     fn number_formats() {

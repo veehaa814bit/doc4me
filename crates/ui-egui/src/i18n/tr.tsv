@@ -3586,3 +3586,15 @@ spacing	Normal	Normal
 	Stamp Options	Stamp Options
 	Error! Bookmark not defined.	Hata! Yer işareti tanımlanmamış.
 	Error! Reference source not found.	Hata! Başvuru kaynağı bulunamadı.
+	Let AI agents use this window	Yapay zekâ aracılarının bu pencereyi kullanmasına izin ver
+	AI apps on this computer can open, edit and save documents in this window through `doc4me-cli mcp`. They open and save files only in the folders below.	Bu bilgisayardaki yapay zekâ uygulamaları `doc4me-cli mcp` aracılığıyla bu pencerede belge açabilir, düzenleyebilir ve kaydedebilir. Dosyaları yalnızca aşağıdaki klasörlerde açar ve kaydederler.
+	Agents can connect on 127.0.0.1:{port}.	Aracılar 127.0.0.1:{port} üzerinden bağlanabilir.
+	Folder agents can open from	Aracıların dosya açabileceği klasör
+	Folder agents can save to	Aracıların dosya kaydedebileceği klasör
+	When Doc4Me is closed	Doc4Me kapalıyken
+	Open Doc4Me	Doc4Me'yi aç
+	Work without a window	Penceresiz çalış
+	Ask to open Doc4Me	Doc4Me'nin açılmasını iste
+	Only you can change these settings: a click or key an automation client sends doesn't count.	Bu ayarları yalnızca siz değiştirebilirsiniz: otomasyon istemcisinin gönderdiği tıklama veya tuş sayılmaz.
+	Agents can't open or save files: {error}	Aracılar dosya açamıyor veya kaydedemiyor: {error}
+	Agents can't connect: {error}	Aracılar bağlanamıyor: {error}

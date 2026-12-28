@@ -709,7 +709,7 @@ fn xlsx_value(c: &XCell, shared: &[String], formats: &[Option<DateKind>], date19
     } else if kind.eq_ignore_ascii_case("b") {
         if v == "1" || v.eq_ignore_ascii_case("true") { "TRUE" } else { "FALSE" }.into()
     } else if kind.eq_ignore_ascii_case("d") {
-        iso_datetime(v).unwrap_or_else(|| v.to_string())
+        iso_datetime(v).map(capped).unwrap_or_else(|| v.to_string())
     } else if v.is_empty() {
         c.inline.clone()
     } else {
@@ -781,53 +781,160 @@ fn civil(z: i64) -> (i64, i64, i64) {
 }
 
 /// An ISO 8601 date or date-time (`2024-03-05`, `2024-03-05T13:45:00.000`) as `yyyy-mm-dd`,
-/// with ` hh:mm[:ss]` when the time isn't midnight.
+/// with ` hh:mm[:ss]` when the time isn't midnight. `None` unless the whole value is a valid
+/// calendar date and clock time.
 fn iso_datetime(v: &str) -> Option<String> {
-    let (date, time) = v.split_once('T').unwrap_or((v, ""));
-    let mut it = date.splitn(3, '-');
-    let y: i64 = it.next()?.parse().ok()?;
-    let m: u32 = it.next()?.parse().ok()?;
-    let d: u32 = it.next()?.get(..2)?.parse().ok()?;
-    if !(1..=12).contains(&m) || !(1..=31).contains(&d) {
-        return None;
-    }
-    let mut out = format!("{y:04}-{m:02}-{d:02}");
-    let hms: Vec<u32> = time.split(['Z', '+', '.']).next().unwrap_or("").split(':').filter_map(|p| p.parse().ok()).collect();
-    if let [h, mi, rest @ ..] = hms.as_slice() {
-        let s = rest.first().copied().unwrap_or(0);
-        if (*h, *mi, s) != (0, 0, 0) {
-            out.push_str(&if s == 0 { format!(" {h:02}:{mi:02}") } else { format!(" {h:02}:{mi:02}:{s:02}") });
+    use chrono::Datelike;
+    let v = v.trim();
+    let (date, time) = match v.split_once('T') {
+        Some((date, time)) => (date, Some(time)),
+        None => (v, None),
+    };
+    // A date alone may carry a zone (`Z` or `±hh:mm`), which is left out.
+    let date = match (time, date.strip_suffix('Z')) {
+        (None, Some(d)) => d,
+        (None, None) if date.len() > 6 && date.get(date.len() - 6..).is_some_and(|z| z.starts_with(['+', '-']) && z.get(3..4) == Some(":")) => {
+            zone_offset(date.get(date.len() - 5..)?)?;
+            date.get(..date.len() - 6)?
+        }
+        _ => date,
+    };
+    let date = chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").ok()?;
+    let mut out = format!("{:04}-{:02}-{:02}", date.year(), date.month(), date.day());
+    if let Some(time) = time {
+        let (clock, fraction) = clock_time(time)?;
+        if clock != chrono::NaiveTime::MIN || !fraction.is_empty() {
+            out.push(' ');
+            out.push_str(&hh_mm((clock, fraction)));
         }
     }
     Some(out)
 }
 
-/// An ISO 8601 duration time (`PT13H45M00S`) or clock time (`13:45[:00]`) as `hh:mm[:ss]`.
+/// A clock time `hh:mm[:ss[.s…]]` with an optional `Z` or `±hh:mm` zone (one, not both), which is
+/// left out. The seconds' fraction comes back as its digits as written, trailing zeros dropped,
+/// so a fraction finer than a nanosecond is kept.
+fn clock_time(t: &str) -> Option<(chrono::NaiveTime, String)> {
+    let t = match (t.strip_suffix('Z'), t.rfind(['+', '-'])) {
+        (Some(t), _) => t,
+        (None, Some(i)) => {
+            zone_offset(t.get(i + 1..)?)?;
+            t.get(..i)?
+        }
+        (None, None) => t,
+    };
+    let (clock, fraction) = match t.split_once('.') {
+        // A fraction needs whole seconds before it.
+        Some((t, frac)) => {
+            if frac.is_empty() || !frac.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            (chrono::NaiveTime::parse_from_str(t, "%H:%M:%S").ok()?, frac.trim_end_matches('0'))
+        }
+        None => (chrono::NaiveTime::parse_from_str(t, "%H:%M:%S").or_else(|_| chrono::NaiveTime::parse_from_str(t, "%H:%M")).ok()?, ""),
+    };
+    // A leap second (`23:59:60`) is not a time a cell holds.
+    (chrono::Timelike::nanosecond(&clock) < 1_000_000_000).then(|| (clock, fraction.to_string()))
+}
+
+/// A zone offset's `hh:mm`, two digits each and at most `14:00` as XML Schema allows.
+fn zone_offset(z: &str) -> Option<()> {
+    use chrono::Timelike;
+    let two_digit = z.len() == 5 && z.bytes().enumerate().all(|(i, b)| if i == 2 { b == b':' } else { b.is_ascii_digit() });
+    if !two_digit {
+        return None;
+    }
+    let z = chrono::NaiveTime::parse_from_str(z, "%H:%M").ok()?;
+    (z.hour() < 14 || (z.hour() == 14 && z.minute() == 0)).then_some(())
+}
+
+/// `hh:mm`, with `:ss` when the seconds aren't zero and their fraction when it isn't.
+fn hh_mm((t, fraction): (chrono::NaiveTime, String)) -> String {
+    use chrono::Timelike;
+    let (h, m, s) = (t.hour(), t.minute(), t.second());
+    if !fraction.is_empty() {
+        format!("{h:02}:{m:02}:{s:02}.{fraction}")
+    } else if s == 0 {
+        format!("{h:02}:{m:02}")
+    } else {
+        format!("{h:02}:{m:02}:{s:02}")
+    }
+}
+
+/// An ISO 8601 duration (`PT13H45M00S`, `P1DT2H`, `-PT1H`) or clock time (`13:45[:00]`) as
+/// `hh:mm[:ss]`, a duration's days counted as hours and a negative one with a leading `-`.
+/// `None` for anything else, years and months included.
 fn iso_time(v: &str) -> Option<String> {
     let t = v.trim();
-    if let Some(t) = t.strip_prefix("PT") {
-        let (mut h, mut m, mut s) = (0u64, 0u64, 0f64);
-        let mut num = String::new();
-        for c in t.chars() {
-            match c {
-                'H' => h = std::mem::take(&mut num).parse().ok()?,
-                'M' => m = std::mem::take(&mut num).parse().ok()?,
-                'S' => s = std::mem::take(&mut num).parse().ok()?,
-                c if num.len() < 20 => num.push(c),
-                _ => return None,
+    let (negative, t) = match t.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, t),
+    };
+    let Some(t) = t.strip_prefix('P') else {
+        return if negative { None } else { clock_time(t).map(hh_mm) };
+    };
+    let (days, t, has_t) = match t.split_once('T') {
+        Some((days, time)) => (days, time, true),
+        None => (t, "", false),
+    };
+    // A `T` needs a time after it.
+    if has_t && t.is_empty() {
+        return None;
+    }
+    let mut any = !days.is_empty();
+    let days: u64 = if days.is_empty() { 0 } else { days.strip_suffix('D')?.parse().ok()? };
+    let (mut h, mut m, mut s) = (0u64, 0u64, 0u64);
+    // The seconds' fraction digits, kept as written.
+    let mut fraction = String::new();
+    let mut num = String::new();
+    // Units come in the order H, M, S, each at most once.
+    let mut next_unit = 0;
+    for c in t.chars() {
+        let unit = match c {
+            'H' => 1,
+            'M' => 2,
+            'S' => 3,
+            '0'..='9' | '.' if num.len() < 20 => {
+                num.push(c);
+                continue;
+            }
+            _ => return None,
+        };
+        if unit <= next_unit {
+            return None;
+        }
+        next_unit = unit;
+        let n = std::mem::take(&mut num);
+        match unit {
+            1 => h = n.parse().ok()?,
+            2 => m = n.parse().ok()?,
+            _ => {
+                let (whole, frac) = n.split_once('.').unwrap_or((&n, ""));
+                if whole.is_empty() || (n.contains('.') && frac.is_empty()) || !frac.bytes().all(|b| b.is_ascii_digit()) {
+                    return None;
+                }
+                s = whole.parse().ok()?;
+                fraction = frac.trim_end_matches('0').to_string();
             }
         }
-        let s = s.round() as u64;
-        return Some(if s == 0 { format!("{h:02}:{m:02}") } else { format!("{h:02}:{m:02}:{s:02}") });
+        any = true;
     }
-    // xs:time: hh:mm[:ss[.sss]][Z|+...]
-    let hms: Vec<u32> =
-        t.split(['Z', '+', '-']).next().unwrap_or("").split(':').filter_map(|p| p.split('.').next().and_then(|x| x.parse().ok())).collect();
-    if let [h, mi, rest @ ..] = hms.as_slice() {
-        let s = rest.first().copied().unwrap_or(0);
-        return Some(if s == 0 { format!("{h:02}:{mi:02}") } else { format!("{h:02}:{mi:02}:{s:02}") });
+    if !any || !num.is_empty() {
+        return None;
     }
-    None
+    // A duration too long to count in hours is not a time.
+    m = m.checked_add(s / 60)?;
+    s %= 60;
+    h = h.checked_add(m / 60)?.checked_add(days.checked_mul(24)?)?;
+    m %= 60;
+    let sign = if negative && ((h, m, s) != (0, 0, 0) || !fraction.is_empty()) { "-" } else { "" };
+    Some(if !fraction.is_empty() {
+        format!("{sign}{h:02}:{m:02}:{s:02}.{fraction}")
+    } else if s == 0 {
+        format!("{sign}{h:02}:{m:02}")
+    } else {
+        format!("{sign}{h:02}:{m:02}:{s:02}")
+    })
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -996,13 +1103,20 @@ fn ods_read(xml: &[u8], want: Option<usize>) -> Result<(Vec<String>, Vec<Vec<Str
     Ok((names, grid.rows))
 }
 
+/// `s` cut to the longest text a cell holds.
+fn capped(s: String) -> String {
+    let mut out = String::new();
+    push_capped(&mut out, &s);
+    out
+}
+
 fn ods_value(c: &OCell) -> String {
     let v = c.value.as_deref().map(str::trim);
     let kind = c.kind.trim().to_ascii_lowercase();
     match (kind.as_str(), v) {
         ("float", Some(v)) => v.parse::<f64>().map(number).unwrap_or_else(|_| c.text.clone()),
-        ("date", Some(v)) => iso_datetime(v).unwrap_or_else(|| c.text.clone()),
-        ("time", Some(v)) => iso_time(v).unwrap_or_else(|| c.text.clone()),
+        ("date", Some(v)) => iso_datetime(v).map(capped).unwrap_or_else(|| c.text.clone()),
+        ("time", Some(v)) => iso_time(v).map(capped).unwrap_or_else(|| c.text.clone()),
         ("boolean", Some(v)) => if v.eq_ignore_ascii_case("true") || v == "1" { "TRUE" } else { "FALSE" }.into(),
         ("percentage" | "currency", Some(v)) if c.text.trim().is_empty() => v.parse::<f64>().map(number).unwrap_or_else(|_| c.text.clone()),
         ("string", Some(v)) if c.text.trim().is_empty() => {
@@ -1179,7 +1293,7 @@ mod tests {
     #[test]
     fn test_sheet_extended_value_parsing() {
         assert_eq!(iso_time("13:45:00").as_deref(), Some("13:45"));
-        assert_eq!(iso_time("13:45:30.500").as_deref(), Some("13:45:30"));
+        assert_eq!(iso_time("13:45:30.500").as_deref(), Some("13:45:30.5"));
         assert_eq!(iso_time("13:45:30Z").as_deref(), Some("13:45:30"));
         assert_eq!(iso_time("PT13H45M").as_deref(), Some("13:45"));
 
@@ -1271,3 +1385,7 @@ mod tests {
         assert_eq!(rows.iter().map(Vec::len).sum::<usize>(), MAX_CELLS);
     }
 }
+
+#[cfg(test)]
+#[path = "sheet_iso_tests.rs"]
+mod iso_tests;

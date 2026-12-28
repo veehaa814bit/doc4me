@@ -312,7 +312,9 @@ impl WordApp {
                 if let Some(asked) = self.ask_radio_export(&path) {
                     return Ok(asked);
                 }
-                let r = match ext.as_str() {
+                // A type chosen in the file browser goes before the one the export was asked with.
+                let chosen = std::path::Path::new(&path).extension().and_then(|e| e.to_str()).map_or(ext, str::to_ascii_lowercase);
+                let r = match chosen.as_str() {
                     "png" => self.run("file.exportPng", json!({"path": path})),
                     "jpg" | "jpeg" => self.run("file.exportJpeg", json!({"path": path})),
                     _ => self.run("file.saveAs", json!({"path": path})),
