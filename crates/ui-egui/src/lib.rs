@@ -22,6 +22,7 @@ macro_rules! tl {
 
 pub mod a11y;
 pub mod a11y_pane;
+mod announce;
 pub mod async_saves;
 pub mod autoscroll;
 pub mod backstage;
@@ -33,6 +34,8 @@ pub mod chrome;
 pub mod citation_options;
 pub mod cloud_drive;
 pub mod colors;
+mod column_ruler;
+mod comment_mark;
 mod compare;
 pub mod content_controls;
 pub mod control;
@@ -66,6 +69,7 @@ pub mod dictate;
 mod doc_windows;
 pub mod documents;
 pub mod drag_readout;
+mod equation_frame;
 pub mod equation_tab;
 /// The built-in file browser, for desktops without a system file dialog (#576).
 #[cfg(not(target_arch = "wasm32"))]
@@ -104,6 +108,7 @@ pub mod previews;
 pub mod print_page;
 pub mod printing;
 pub mod read_aloud;
+mod revision_tip;
 pub mod ribbon;
 pub mod ribbon_keys;
 pub mod ruler_tabs;
@@ -2670,6 +2675,7 @@ impl WordApp {
             ctx.request_repaint();
         }
         crate::ribbon_keys::end_frame(&ctx);
+        crate::announce::expose(self, &ctx);
         // Typing and formatting land here, after `logic` has reported.
         self.report_dirty();
         // Paint a selected arrow only after every widget has had a chance to request a cursor.

@@ -120,7 +120,9 @@ fn dispatch(app: &mut WordApp, key: Key, m: Modifiers) -> bool {
     let Some(name) = key_name(key) else { return false };
     let reg = app.session.registry.clone();
     if let Some(spec) = app.session.keymap.resolve(&reg, &combo(m, name, true)) {
-        let _ = app.run(spec.id, json!({}));
+        if app.run(spec.id, json!({})).is_ok() {
+            crate::announce::after_shortcut(app, spec.id);
+        }
         return true;
     }
     // Shift extends caret movement; Shift+Backspace still erases (#707).

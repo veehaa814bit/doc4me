@@ -781,14 +781,18 @@ fn comments(app: &mut WordApp, ui: &mut Ui) {
                     }
                 });
                 // Editable comment text (one undo step per edit, like the balloons).
-                comment_editor(app, ui, id as u32, None, false);
+                if comment_editor(app, ui, id as u32, None, false) {
+                    crate::comment_mark::choose_in_pane(app, id as u32);
+                }
                 let open_key = egui::Id::new(("comment_reply_open", id));
                 let mut replying = ui.data(|d| d.get_temp::<bool>(open_key)).unwrap_or(false);
                 ui.horizontal(|ui| {
-                    if ui.small_button(tl!("Go to")).clicked()
-                        && let Some(a) = c.get("anchor").filter(|a| !a.is_null())
-                    {
-                        let _ = app.run("caret.set", json!({"pos": a}));
+                    if ui.small_button(tl!("Go to")).clicked() {
+                        crate::comment_mark::choose_in_pane(app, id as u32);
+                        let on = crate::comment_mark::go_to(&app.session, id as u32).and_then(|p| serde_json::to_value(&p).ok());
+                        if let Some(a) = on.or_else(|| c.get("anchor").filter(|a| !a.is_null()).cloned()) {
+                            let _ = app.run("caret.set", json!({"pos": a}));
+                        }
                     }
                     if ui.small_button(tl!("Reply")).clicked() {
                         replying = true;
@@ -928,8 +932,8 @@ fn reply_key(document: u64, id: u32) -> egui::Id {
 /// A comment's text, editable in place (the Comments pane and the balloons). Typing stays in a
 /// draft until the field loses focus; then [`commit_comment`] writes it back with one
 /// `review.editComment`, so each editing session is one undo step.
-pub(crate) fn comment_editor(app: &mut WordApp, ui: &mut Ui, id: u32, font: Option<egui::FontId>, focus: bool) {
-    let Some(part) = app.session.doc.comments.get(&id).map(|c| c.part) else { return };
+pub(crate) fn comment_editor(app: &mut WordApp, ui: &mut Ui, id: u32, font: Option<egui::FontId>, focus: bool) -> bool {
+    let Some(part) = app.session.doc.comments.get(&id).map(|c| c.part) else { return false };
     let key = edit_key(app.session.document_id(), id);
     let mut text = ui.data(|d| d.get_temp::<String>(key)).unwrap_or_else(|| app.session.doc.plain_text(StoryRef::Part(part)));
     let mut edit = crate::widgets::text_box(&mut text).desired_rows(1).desired_width(f32::INFINITY).hint_text(tl!("Add a comment"));
@@ -946,6 +950,7 @@ pub(crate) fn comment_editor(app: &mut WordApp, ui: &mut Ui, id: u32, font: Opti
     if r.lost_focus() {
         commit_comment(app, ui.ctx(), id);
     }
+    r.has_focus()
 }
 
 /// Write a comment's draft text back, when it has one that differs from the comment.

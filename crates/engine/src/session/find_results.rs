@@ -37,6 +37,15 @@ impl Session {
         }
     }
 
+    /// The document was put back after a command failed: whatever the command searched is of a
+    /// document that is no more, though the revision may read the same. They are found again when
+    /// next asked for.
+    pub(crate) fn find_again(&mut self) {
+        if let Some(from) = &mut self.find.found_in {
+            from.rev = u64::MAX;
+        }
+    }
+
     /// Put back the results `kept` of a search limited to a selection that a Replace searched over.
     pub(crate) fn keep_find_scope(&mut self, (results, from): (Vec<(Pos, Pos)>, Option<FoundIn>)) {
         if from.as_ref().is_some_and(|f| f.scope.is_some()) {
