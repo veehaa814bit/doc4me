@@ -48,7 +48,7 @@ fn strict_refuses_an_uncovered_character_and_writes_nothing() {
     let pdf = d.join("out.pdf");
     let png = d.join("out.png");
     let msg = refused(s.run("file.exportPdf", &json!({"path": pdf, "strict": true})));
-    assert!(msg.contains(&format!("\"cp\":\"U+{:04X}\"", c as u32)), "{msg}");
+    assert!(msg.contains(&format!("U+{:04X} (×1)", c as u32)), "{msg}");
     refused(s.run("file.save", &json!({"path": pdf, "strict": true})));
     refused(s.run("file.saveAs", &json!({"path": pdf, "strict": true})));
     refused(s.run("file.exportPng", &json!({"path": png, "strict": true})));

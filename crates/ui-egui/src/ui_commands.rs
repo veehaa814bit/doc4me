@@ -340,6 +340,12 @@ pub(crate) fn focus_strip(app: &mut WordApp, ui: &mut Ui) {
                     app.ribbon_dropped = true;
                 }
             });
+            // Focus hides the button that turned it on: a way out for the mouse, over the strip's end.
+            let end = egui::Rect::from_center_size(ui.max_rect().right_center() - vec2(44.0, 0.0), vec2(72.0, 18.0));
+            let exit = egui::Button::new(egui::RichText::new(tl!("Exit")).font(medium(11.0)).color(t.text_dim)).frame(false);
+            if ui.put(end, exit).on_hover_text(format!("{} (Esc)", tl!("Exit"))).clicked() {
+                let _ = app.run("view.focus", json!({"value": false}));
+            }
         });
 }
 

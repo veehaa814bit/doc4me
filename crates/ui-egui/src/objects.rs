@@ -43,6 +43,9 @@ pub struct ObjectDrag {
     picture: bool,
     /// Ctrl/⌘ was held while moving, so release places a copy.
     copy: bool,
+    /// Pressed with Ctrl+Shift on a selected object: a click takes it out of the selection, a
+    /// drag places a copy.
+    click_adds: bool,
     /// Dragging a connector's end (false: its start, true: its end) to this page point.
     end: Option<(bool, (f32, f32))>,
     /// Alignment guides the drag snapped to, shown until release.
@@ -207,6 +210,8 @@ pub fn pointer(app: &mut WordApp, ui: &Ui, resp: &egui::Response, pages: &[Rect]
                 // Pictures keep their proportions from a corner unless Shift; shapes only with Shift.
                 d.drag.update(at, pages, scale, d.min, d.picture != shift);
                 d.guides.clear();
+                // Ctrl+Shift moves the copy straight across or straight down.
+                let across = (d.copy && shift && d.drag.moved && d.object.floating()).then(|| d.drag.along_axis(at, scale));
                 let free = ui.input(|i| i.modifiers.alt);
                 let g = if free || !d.drag.moved { None } else { grid(app, layout, d.drag.to_page, scale) };
                 if let Some(g) = g {
@@ -217,8 +222,20 @@ pub fn pointer(app: &mut WordApp, ui: &Ui, resp: &egui::Response, pages: &[Rect]
                     let ratio = d.picture != shift;
                     snap_resize(layout, &mut d, scale, ratio);
                 }
+                if let Some(across) = across {
+                    // Snapping keeps to the axis.
+                    let (start, axis) = (d.drag.start, if across { guides::Axis::X } else { guides::Axis::Y });
+                    if across {
+                        d.drag.rect.y = start.y
+                    } else {
+                        d.drag.rect.x = start.x
+                    }
+                    d.guides.retain(|g| g.axis == axis);
+                }
             }
             app.canvas.obj_drag = Some(d);
+        } else if !d.drag.moved && d.click_adds {
+            let _ = app.run("select.addObject", json!({"pos": d.object.pos()}));
         } else {
             drop(app, &d);
         }
@@ -236,8 +253,16 @@ pub fn pointer(app: &mut WordApp, ui: &Ui, resp: &egui::Response, pages: &[Rect]
     // A selected connector's end: drag it to glue it.
     if pressed && let Some((object, which)) = connector_end_at(app, layout, pages, scale, at) {
         let drag = Drag::new(Grab::Move, object.page, object.rect, 0.0, at);
-        app.canvas.obj_drag =
-            Some(ObjectDrag { drag, object, min: 0.0, picture: false, copy: false, end: Some((which, (0.0, 0.0))), guides: Vec::new() });
+        app.canvas.obj_drag = Some(ObjectDrag {
+            drag,
+            object,
+            min: 0.0,
+            picture: false,
+            copy: false,
+            click_adds: false,
+            end: Some((which, (0.0, 0.0))),
+            guides: Vec::new(),
+        });
         return true;
     }
     let Some((object, grab)) = grab_at(app, layout, pages, scale, at) else { return false };
@@ -249,7 +274,14 @@ pub fn pointer(app: &mut WordApp, ui: &Ui, resp: &egui::Response, pages: &[Rect]
     // Shift/Ctrl+click adds an object to the selected ones (or takes it out), for Group.
     let adding = ui.input(|i| i.modifiers.shift || i.modifiers.command);
     let already_selected = selected(app).is_some_and(|(pos, _)| pos == object.pos());
-    if pressed && adding && grab == Grab::Move && selected(app).is_some() && (!already_selected || ui.input(|i| i.modifiers.shift)) {
+    // Ctrl+Shift on the selected object can be either: the release tells (`click_adds`).
+    let click_adds = already_selected
+        && grab == Grab::Move
+        && ui.input(|i| i.modifiers.shift && i.modifiers.command)
+        && !fixed(app, &object)
+        && !locked(app, &object)
+        && movable(app, &object);
+    if pressed && adding && !click_adds && grab == Grab::Move && selected(app).is_some() && (!already_selected || ui.input(|i| i.modifiers.shift)) {
         let _ = app.run("select.addObject", json!({"pos": object.pos()}));
         return true;
     }
@@ -269,7 +301,7 @@ pub fn pointer(app: &mut WordApp, ui: &Ui, resp: &egui::Response, pages: &[Rect]
         if !fixed(app, &object) && (grab != Grab::Move || movable(app, &object)) {
             let copy = grab == Grab::Move && ui.input(|i| i.modifiers.command);
             let drag = Drag::new(grab, object.page, object.rect, object.spin.deg, at).with_corner(corner_of(app, &object).unwrap_or(0.0));
-            app.canvas.obj_drag = Some(ObjectDrag { drag, object, min, picture, copy, end: None, guides: Vec::new() });
+            app.canvas.obj_drag = Some(ObjectDrag { drag, object, min, picture, copy, click_adds, end: None, guides: Vec::new() });
         }
     }
     true

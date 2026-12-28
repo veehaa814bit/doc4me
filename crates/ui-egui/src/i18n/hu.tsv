@@ -3572,3 +3572,63 @@ spacing	Normal	Normál
 	Only you can change these settings: a click or key an automation client sends doesn't count.	Ezeket a beállításokat csak Ön módosíthatja: az automatizáló programtól érkező kattintás vagy billentyű nem számít.
 	Agents can't open or save files: {error}	Az ügynökök nem nyithatnak meg és nem menthetnek fájlokat: {error}
 	Agents can't connect: {error}	Az ügynökök nem tudnak csatlakozni: {error}
+	Show only records that will be merged	Csak a körlevélbe kerülő rekordok megjelenítése
+	Editing footnote	Lábjegyzet szerkesztése
+	Editing endnote	Végjegyzet szerkesztése
+	Complex-script font	Összetett írásrendszer betűtípusa
+	East Asian font	Kelet-ázsiai betűtípus
+	East Asian font for shared characters	Kelet-ázsiai betűtípus a közös karakterekhez
+	Symbol font	Szimbólum-betűtípus
+	Complex-script size	Összetett írásrendszer mérete
+	Complex-script bold	Félkövér összetett írásrendszer
+	Complex-script italic	Dőlt összetett írásrendszer
+	Emphasis mark	Kiemelőjel
+	Character border	Karakterszegély
+	Hidden in web view	Webes nézetben rejtett
+	Snap to grid	Rácshoz igazítás
+	Kerning for fonts	Betűk alávágása
+	{n} pt and above	{n} pont és nagyobb
+	Ligatures	Ligatúrák
+	Text effects	Szövegeffektusok
+	Complex-script language	Összetett írásrendszer nyelve
+	East Asian language	Kelet-ázsiai nyelv
+	Don't check spelling or grammar	Helyesírás és nyelvhelyesség ellenőrzése nélkül
+	Right-to-left text	Jobbról balra írt szöveg
+	Complex script	Összetett írásrendszer
+	East Asian typography	Kelet-ázsiai tipográfia
+	Text alignment	Szöveg igazítása
+	Text direction	Szövegirány
+	Left indent (characters)	Bal behúzás (karakter)
+	Right indent (characters)	Jobb behúzás (karakter)
+	First line (characters)	Első sor (karakter)
+	{n} characters	{n} karakter
+	Space before (lines)	Térköz előtte (sor)
+	Space after (lines)	Térköz utána (sor)
+	Automatic space before	Automatikus térköz előtte
+	Automatic space after	Automatikus térköz utána
+	Adjust right indent for document grid	Jobb behúzás igazítása a dokumentumrácshoz
+	List item level	Listaelem szintje
+	In margin	A margón
+	Distance from text	Távolság a szövegtől
+	Kinsoku line breaking	Kinszoku sortörés
+	Break Latin words at line end	Latin szavak törése a sor végén
+	Hanging punctuation	Függő írásjelek
+	Compress punctuation at line start	Írásjelek tömörítése a sor elején
+	Space between East Asian and Latin text	Térköz a kelet-ázsiai és a latin szöveg között
+	Space between East Asian text and numbers	Térköz a kelet-ázsiai szöveg és a számok között
+	Dot above	Pont felül
+	Comma above	Vessző felül
+	Circle above	Kör felül
+	Dot below	Pont alul
+	Check Again	Ellenőrzés újra
+	Not in Dictionary	Nincs a szótárban
+	Suggestions	Javaslatok
+	Ignore Once	Kihagyás
+	Change…	Módosítás…
+	Change to:	Módosítás erre:
+	Add to AutoCorrect	Hozzáadás az automatikus javításhoz
+	AutoCorrect Options…	Automatikus javítás beállításai…
+	More options	További lehetőségek
+	The document or selection changed. Check again to continue.	A dokumentum vagy a kijelölés megváltozott. A folytatáshoz ellenőrizze újra.
+	Recently Used Fonts	Legutóbb használt betűtípusok
+	All Fonts	Minden betűtípus

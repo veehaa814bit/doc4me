@@ -3579,3 +3579,63 @@ spacing	Normal	ปกติ
 	Only you can change these settings: a click or key an automation client sends doesn't count.	มีเพียงคุณที่เปลี่ยนการตั้งค่านี้ได้ การคลิกหรือกดแป้นที่โปรแกรมอัตโนมัติส่งมาไม่นับ
 	Agents can't open or save files: {error}	เอเจนต์เปิดหรือบันทึกไฟล์ไม่ได้: {error}
 	Agents can't connect: {error}	เอเจนต์เชื่อมต่อไม่ได้: {error}
+	Show only records that will be merged	แสดงเฉพาะระเบียนที่จะผสาน
+	Editing footnote	กำลังแก้ไขเชิงอรรถ
+	Editing endnote	กำลังแก้ไขอ้างอิงท้ายเรื่อง
+	Complex-script font	ฟอนต์สำหรับอักษรซับซ้อน
+	East Asian font	ฟอนต์เอเชียตะวันออก
+	East Asian font for shared characters	ใช้ฟอนต์เอเชียตะวันออกกับอักขระร่วม
+	Symbol font	ฟอนต์สัญลักษณ์
+	Complex-script size	ขนาดสำหรับอักษรซับซ้อน
+	Complex-script bold	ตัวหนาสำหรับอักษรซับซ้อน
+	Complex-script italic	ตัวเอียงสำหรับอักษรซับซ้อน
+	Emphasis mark	เครื่องหมายเน้น
+	Character border	เส้นขอบอักขระ
+	Hidden in web view	ซ่อนในมุมมองเว็บ
+	Snap to grid	ยึดตามเส้นตาราง
+	Kerning for fonts	การจัดช่องไฟระหว่างตัวอักษร
+	{n} pt and above	{n} พอยต์ขึ้นไป
+	Ligatures	อักษรควบ
+	Text effects	ลักษณะพิเศษของข้อความ
+	Complex-script language	ภาษาสำหรับอักษรซับซ้อน
+	East Asian language	ภาษาเอเชียตะวันออก
+	Don't check spelling or grammar	ไม่ตรวจการสะกดหรือไวยากรณ์
+	Right-to-left text	ข้อความจากขวาไปซ้าย
+	Complex script	อักษรซับซ้อน
+	East Asian typography	การจัดพิมพ์แบบเอเชียตะวันออก
+	Text alignment	การจัดแนวข้อความ
+	Text direction	ทิศทางข้อความ
+	Left indent (characters)	เยื้องซ้าย (อักขระ)
+	Right indent (characters)	เยื้องขวา (อักขระ)
+	First line (characters)	บรรทัดแรก (อักขระ)
+	{n} characters	{n} อักขระ
+	Space before (lines)	ระยะห่างก่อน (บรรทัด)
+	Space after (lines)	ระยะห่างหลัง (บรรทัด)
+	Automatic space before	ระยะห่างก่อนอัตโนมัติ
+	Automatic space after	ระยะห่างหลังอัตโนมัติ
+	Adjust right indent for document grid	ปรับเยื้องขวาตามเส้นตารางเอกสาร
+	List item level	ระดับรายการ
+	In margin	ในระยะขอบ
+	Distance from text	ระยะห่างจากข้อความ
+	Kinsoku line breaking	การตัดบรรทัดแบบคินโซกุ
+	Break Latin words at line end	ตัดคำละตินที่ท้ายบรรทัด
+	Hanging punctuation	เครื่องหมายวรรคตอนล้ำขอบ
+	Compress punctuation at line start	บีบเครื่องหมายวรรคตอนที่ต้นบรรทัด
+	Space between East Asian and Latin text	เว้นระยะระหว่างข้อความเอเชียตะวันออกกับละติน
+	Space between East Asian text and numbers	เว้นระยะระหว่างข้อความเอเชียตะวันออกกับตัวเลข
+	Dot above	จุดด้านบน
+	Comma above	จุลภาคด้านบน
+	Circle above	วงกลมด้านบน
+	Dot below	จุดด้านล่าง
+	Check Again	ตรวจอีกครั้ง
+	Not in Dictionary	ไม่มีในพจนานุกรม
+	Suggestions	คำแนะนำ
+	Ignore Once	ข้ามครั้งนี้
+	Change…	เปลี่ยน…
+	Change to:	เปลี่ยนเป็น:
+	Add to AutoCorrect	เพิ่มในการแก้ไขอัตโนมัติ
+	AutoCorrect Options…	ตัวเลือกการแก้ไขอัตโนมัติ…
+	More options	ตัวเลือกเพิ่มเติม
+	The document or selection changed. Check again to continue.	เอกสารหรือส่วนที่เลือกเปลี่ยนไป ตรวจอีกครั้งเพื่อทำต่อ
+	Recently Used Fonts	ฟอนต์ที่ใช้ล่าสุด
+	All Fonts	ฟอนต์ทั้งหมด

@@ -14,7 +14,7 @@ type Show = fn(&mut WordApp, &mut Ui);
 
 /// The task panes by key, in the order they take their places: the first one of a side is the
 /// outermost.
-const PANES: [(&str, Show); 16] = [
+const PANES: [(&str, Show); 17] = [
     ("table", crate::table_pane::show),
     ("formatShape", crate::object_pane::show),
     ("formatting", show_formatting),
@@ -29,6 +29,7 @@ const PANES: [(&str, Show); 16] = [
     ("styleInspector", show_style_inspector),
     ("accessibility", show_accessibility),
     ("altText", show_alt_text),
+    ("spelling", show_spelling),
     ("restrictEditing", show_restrict_editing),
     ("comments", show_comments),
 ];
@@ -221,6 +222,12 @@ fn show_accessibility(app: &mut WordApp, ui: &mut Ui) {
 fn show_alt_text(app: &mut WordApp, ui: &mut Ui) {
     if app.session.view.alt_text_pane {
         crate::panes::dock(app, ui, "altText", "right", 260.0, crate::a11y_pane::alt_text);
+    }
+}
+
+fn show_spelling(app: &mut WordApp, ui: &mut Ui) {
+    if app.spelling.is_some() {
+        crate::panes::dock(app, ui, "spelling", "right", 280.0, crate::spelling_pane::show);
     }
 }
 
@@ -933,10 +940,14 @@ fn reply_key(document: u64, id: u32) -> egui::Id {
 /// draft until the field loses focus; then [`commit_comment`] writes it back with one
 /// `review.editComment`, so each editing session is one undo step.
 pub(crate) fn comment_editor(app: &mut WordApp, ui: &mut Ui, id: u32, font: Option<egui::FontId>, focus: bool) -> bool {
-    let Some(part) = app.session.doc.comments.get(&id).map(|c| c.part) else { return false };
+    let Some((part, resolved)) = app.session.doc.comments.get(&id).map(|c| (c.part, c.resolved)) else { return false };
     let key = edit_key(app.session.document_id(), id);
     let mut text = ui.data(|d| d.get_temp::<String>(key)).unwrap_or_else(|| app.session.doc.plain_text(StoryRef::Part(part)));
-    let mut edit = crate::widgets::text_box(&mut text).desired_rows(1).desired_width(f32::INFINITY).hint_text(tl!("Add a comment"));
+    // A resolved comment is read-only until it is reopened: its text can still be selected.
+    let locked = if resolved { text.clone() } else { String::new() };
+    let mut locked = locked.as_str();
+    let buffer: &mut dyn egui::TextBuffer = if resolved { &mut locked } else { &mut text };
+    let mut edit = crate::widgets::text_box(buffer).desired_rows(1).desired_width(f32::INFINITY).hint_text(tl!("Add a comment"));
     if let Some(f) = font {
         edit = edit.font(f);
     }
@@ -947,7 +958,14 @@ pub(crate) fn comment_editor(app: &mut WordApp, ui: &mut Ui, id: u32, font: Opti
     if r.changed() {
         ui.data_mut(|d| d.insert_temp(key, text));
     }
-    if r.lost_focus() {
+    // Ctrl+Enter (Cmd+Enter) is done with it, Escape puts the comment's text back.
+    if r.has_focus() && ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Enter)) {
+        r.surrender_focus();
+        commit_comment(app, ui.ctx(), id);
+    } else if r.lost_focus() {
+        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            ui.data_mut(|d| d.remove::<String>(key));
+        }
         commit_comment(app, ui.ctx(), id);
     }
     r.has_focus()
@@ -1122,13 +1140,26 @@ fn level_row(ui: &mut Ui, t: &Tokens, caption: &str, value: &str, dim: bool, tip
 
 /// Readable descriptions of the inspector's `direct` entries (`[{"prop", "value"}]`).
 fn direct_list(v: &Value) -> Vec<String> {
-    v.as_array().map(|a| a.iter().take(64).map(|d| describe(d["prop"].as_str().unwrap_or(""), &d["value"])).collect()).unwrap_or_default()
+    v.as_array().map(|a| describe_props(a)).unwrap_or_default()
 }
 
 /// Each `{"prop", "value"}` of a list (the Style Inspector's, or a formatting change's) as text.
 pub(crate) fn describe_props(list: &[Value]) -> Vec<String> {
     // A style's change holds its paragraph and character properties as lists of their own.
+    let has = |key: &str| list.iter().any(|d| d["prop"].as_str() == Some(key));
+    // Setting a point indent also zeroes the matching character-based one (to cancel an inherited
+    // value): not something the user set, so it is left out next to its point indent.
+    let bookkeeping = |d: &&Value| {
+        let point = match d["prop"].as_str() {
+            Some("indentLeftChars") => "indentLeft",
+            Some("indentRightChars") => "indentRight",
+            Some("indentFirstChars") => "indentFirst",
+            _ => return false,
+        };
+        d["value"].as_f64() == Some(0.0) && has(point)
+    };
     list.iter()
+        .filter(|d| !bookkeeping(d))
         .flat_map(|d| {
             d["value"].as_array().filter(|_| matches!(d["prop"].as_str(), Some("para" | "chr"))).map_or(std::slice::from_ref(d), Vec::as_slice)
         })
@@ -1137,56 +1168,104 @@ pub(crate) fn describe_props(list: &[Value]) -> Vec<String> {
         .collect()
 }
 
-/// "Bold", "Not Italic", "Font: Arial", "Size: 14 pt"…
-fn describe(prop: &str, v: &Value) -> String {
-    let label = match prop {
+/// The English label (the translation key) of a serialized character or paragraph property.
+fn label_for(prop: &str) -> Option<&'static str> {
+    Some(match prop {
         "font" => "Font",
+        "fontCs" => "Complex-script font",
+        "fontEa" => "East Asian font",
+        "hintEa" => "East Asian font for shared characters",
+        "symFont" => "Symbol font",
         "size" => "Size",
+        "sizeCs" => "Complex-script size",
         "bold" => "Bold",
+        "boldCs" => "Complex-script bold",
         "italic" => "Italic",
+        "italicCs" => "Complex-script italic",
         "underline" => "Underline",
         "underlineColor" => "Underline color",
+        "emphasis" => "Emphasis mark",
         "strike" => "Strikethrough",
         "doubleStrike" => "Double strikethrough",
         "color" => "Font color",
         "highlight" => "Highlight",
         "shading" => "Shading",
+        "border" => "Character border",
         "vertAlign" => "Position",
         "caps" => "All caps",
         "smallCaps" => "Small caps",
         "hidden" => "Hidden",
+        "webHidden" => "Hidden in web view",
+        "snapToGrid" => "Snap to grid",
         "spacing" => "Character spacing",
         "scale" => "Scale",
         "position" => "Raised/lowered",
+        "kern" => "Kerning for fonts",
+        "ligatures" => "Ligatures",
         "outline" => "Outline",
         "shadow" => "Shadow",
         "emboss" => "Emboss",
         "engrave" => "Engrave",
+        "textEffects" => "Text effects",
+        "lang" => "Language",
+        "langBidi" => "Complex-script language",
+        "langEa" => "East Asian language",
+        "noProof" => "Don't check spelling or grammar",
+        "rtl" => "Right-to-left text",
+        "cs" => "Complex script",
+        "fitText" => "Fit Text",
+        "eastAsian" => "East Asian typography",
+        "link" | "linkInfo" => "Hyperlink",
+        "breakClear" => "Text Wrapping",
         "align" => "Alignment",
+        "textAlignment" => "Text alignment",
+        "textDirection" => "Text direction",
         "indentLeft" => "Left indent",
         "indentRight" => "Right indent",
         "indentFirst" => "First line",
+        "indentLeftChars" => "Left indent (characters)",
+        "indentRightChars" => "Right indent (characters)",
+        "indentFirstChars" => "First line (characters)",
         "spaceBefore" => "Space before",
         "spaceAfter" => "Space after",
+        "spaceBeforeLines" => "Space before (lines)",
+        "spaceAfterLines" => "Space after (lines)",
+        "spaceBeforeAuto" => "Automatic space before",
+        "spaceAfterAuto" => "Automatic space after",
         "lineSpacing" => "Line spacing",
         "contextualSpacing" => "Don't add space between paragraphs of the same style",
         "mirrorIndents" => "Mirror indents",
+        "adjustRightIndent" => "Adjust right indent for document grid",
         "keepNext" => "Keep with next",
         "keepLines" => "Keep lines together",
         "pageBreakBefore" => "Page break before",
         "widowControl" => "Widow/Orphan control",
         "outlineLevel" => "Outline level",
+        "numbering" => "Numbering",
+        "listItem" => "List item level",
         "tabs" => "Tabs",
         "borders" => "Borders",
         "suppressHyphens" => "Don't hyphenate",
         "suppressLineNumbers" => "Suppress line numbers",
         "bidi" => "Right-to-left",
         "dropCap" => "Drop cap",
+        "dropCapMargin" => "In margin",
+        "dropCapDistance" => "Distance from text",
+        "kinsoku" => "Kinsoku line breaking",
+        "wordWrap" => "Break Latin words at line end",
+        "overflowPunct" => "Hanging punctuation",
+        "topLinePunct" => "Compress punctuation at line start",
+        "autoSpaceDE" => "Space between East Asian and Latin text",
+        "autoSpaceDN" => "Space between East Asian text and numbers",
+        "frame" => "Frame",
         "style" => "Style",
-        "numbering" => "Numbering",
-        "lang" => "Language",
-        other => other,
-    };
+        _ => return None,
+    })
+}
+
+/// "Bold", "Not Italic", "Font: Arial", "Size: 14 pt"…
+fn describe(prop: &str, v: &Value) -> String {
+    let label = label_for(prop).unwrap_or(prop);
     let label = tl!(label);
     let pt = |x: f64| crate::i18n::fmt(tl!("{n} pt"), &[("n", &trim_num(x))]);
     let hex = |c: &Value| -> Option<String> {
@@ -1202,6 +1281,28 @@ fn describe(prop: &str, v: &Value) -> String {
             l @ 0..=8 => crate::i18n::fmt(tl!("Level {n}"), &[("n", &(l + 1).to_string())]),
             _ => tl!("Body Text").to_string(),
         },
+        ("font" | "fontCs" | "fontEa" | "symFont" | "lang" | "langEa" | "langBidi" | "style" | "link", Value::String(s)) => {
+            s.chars().take(64).collect()
+        }
+        ("kern", Value::Number(n)) => match n.as_f64().unwrap_or(0.0) {
+            x if x > 0.0 => crate::i18n::fmt(tl!("{n} pt and above"), &[("n", &trim_num(x))]),
+            _ => tl!("Off").to_string(),
+        },
+        ("indentLeftChars" | "indentRightChars" | "indentFirstChars", Value::Number(n)) => {
+            crate::i18n::fmt(tl!("{n} characters"), &[("n", &trim_num(n.as_f64().unwrap_or(0.0)))])
+        }
+        ("spaceBeforeLines" | "spaceAfterLines", Value::Number(n)) => {
+            crate::i18n::fmt(tl!("{n} lines"), &[("n", &trim_num(n.as_f64().unwrap_or(0.0)))])
+        }
+        ("listItem", Value::Number(n)) => crate::i18n::fmt(tl!("Level {n}"), &[("n", &(n.as_u64().unwrap_or(0) + 1).to_string())]),
+        ("emphasis", Value::String(s)) => tl!(match s.as_str() {
+            "dot" => "Dot above",
+            "comma" => "Comma above",
+            "circle" => "Circle above",
+            "underDot" => "Dot below",
+            _ => "None",
+        })
+        .to_string(),
         ("dropCap", Value::Number(n)) => crate::i18n::fmt(tl!("{n} lines"), &[("n", &n.to_string())]),
         (_, Value::Number(n)) => pt(n.as_f64().unwrap_or(0.0)),
         ("align", Value::String(s)) => tl!(match s.as_str() {
@@ -1250,6 +1351,54 @@ fn camel_words(s: &str) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod inspector_tests {
+    use super::*;
+
+    fn one(prop: &str, value: Value) -> String {
+        describe(prop, &value)
+    }
+
+    #[test]
+    fn properties_are_described_in_words() {
+        assert_eq!(one("emphasis", json!("underDot")), "Emphasis mark: Dot below");
+        assert_eq!(one("snapToGrid", json!(false)), "Not Snap to grid");
+        assert_eq!(one("symFont", json!("wingDings")), "Symbol font: wingDings", "a font name is shown as it is");
+        assert_eq!(one("langEa", json!("ja-JP")), "East Asian language: ja-JP");
+        assert_eq!(one("kern", json!(12.0)), "Kerning for fonts: 12 pt and above");
+        assert_eq!(one("indentLeftChars", json!(1.5)), "Left indent (characters): 1.5 characters");
+        assert_eq!(one("spaceAfterLines", json!(0.5)), "Space after (lines): 0.5 lines");
+        let list = |items: &[(&str, f64)]| describe_props(&items.iter().map(|(k, v)| json!({"prop": k, "value": v})).collect::<Vec<_>>());
+        assert_eq!(list(&[("indentLeft", 36.0), ("indentLeftChars", 0.0)]).len(), 1);
+        assert_eq!(list(&[("indentLeftChars", 0.0)]).len(), 1);
+        assert_eq!(list(&[("indentRight", 36.0), ("indentLeftChars", 0.0)]).len(), 2);
+    }
+
+    /// Every property the model has shows under a label, not its raw key.
+    #[test]
+    fn every_shown_property_has_a_label() {
+        let source = include_str!("../../doc/src/props.rs");
+        for name in ["CharProps", "ParaProps"] {
+            let body = source.split_once(&format!("pub struct {name} {{")).unwrap().1.split_once("\n}").unwrap().0;
+            let mut renamed = None;
+            let mut seen = 0;
+            for line in body.lines().map(str::trim) {
+                if let Some((_, r)) = line.split_once("rename = \"") {
+                    renamed = r.split_once('"').map(|r| r.0.to_string());
+                }
+                let Some(field) = line.strip_prefix("pub ").and_then(|l| l.split_once(':')).map(|l| l.0) else { continue };
+                let mut words = field.split('_');
+                let camel = words.next().unwrap().to_string() + &words.map(|w| w[..1].to_uppercase() + &w[1..]).collect::<String>();
+                let key = renamed.take().unwrap_or(camel);
+                seen += 1;
+                // Tracked-change bookkeeping is never listed as a property.
+                assert!(matches!(&*key, "ins" | "del" | "fmtChange" | "numChange") || label_for(&key).is_some(), "{name}.{key}");
+            }
+            assert!(seen > 30);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1318,6 +1467,42 @@ mod navigation_tests {
         h.state_mut().run("view.closeReviewingPane", json!({})).unwrap();
         h.run_steps(2);
         assert!(h.query_by_label("No revisions").is_none(), "closed");
+    }
+
+    /// Escape puts a comment's text back, Ctrl+Enter writes it, and a resolved one is read-only.
+    #[test]
+    fn a_comment_edit_is_written_or_dropped_and_a_resolved_one_is_locked() {
+        use egui_kittest::kittest::Queryable;
+        let mut a = WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::from_text("Alpha one.")), Default::default());
+        a.run("select.text", json!({"text": "Alpha"})).unwrap();
+        a.run("review.newComment", json!({"text": "Parent"})).unwrap();
+        a.run("view.commentsPane", json!({"value": true})).unwrap();
+        let (id, part) = a.session.doc.comments.iter().map(|(id, c)| (*id, c.part)).next().unwrap();
+        let mut h = egui_kittest::Harness::builder().with_size(vec2(1440.0, 900.0)).build_ui_state(
+            |ui, app: &mut WordApp| {
+                comment_editor(app, ui, id, None, false);
+            },
+            a,
+        );
+        h.run_steps(2);
+        let edit = |h: &mut egui_kittest::Harness<'_, WordApp>, typed: &str, key: egui::Key, modifiers: egui::Modifiers| {
+            h.get_by_role(egui::accesskit::Role::MultilineTextInput).focus();
+            h.run_steps(2);
+            h.event(egui::Event::Text(typed.into()));
+            h.run_steps(2);
+            for pressed in [true, false] {
+                h.event(egui::Event::Key { key, physical_key: None, pressed, repeat: false, modifiers });
+            }
+            h.run_steps(3);
+            h.state().session.doc.plain_text(StoryRef::Part(part)).trim_end().to_string()
+        };
+        assert_eq!(edit(&mut h, "zzz", egui::Key::Escape, egui::Modifiers::NONE), "Parent");
+        let ctrl = egui::Modifiers { ctrl: true, command: true, ..Default::default() };
+        let written = edit(&mut h, "!", egui::Key::Enter, ctrl);
+        assert!(written.contains('!') && !written.contains("zzz") && !written.contains('\n'), "{written}");
+        h.state_mut().run("review.resolveComment", json!({"id": id})).unwrap();
+        h.run_steps(2);
+        assert_eq!(edit(&mut h, "?", egui::Key::Enter, ctrl), written);
     }
 
     /// Enter starts a new line in a reply; Ctrl+Enter posts it once and leaves the body alone. A

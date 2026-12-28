@@ -1031,7 +1031,7 @@ fn strict_report(s: &mut Session, v: &Value) -> CmdResult {
 
 fn require_strict(s: &Session, options: crate::io::ExportOptions, page: Option<usize>) -> Result<(), CmdError> {
     let (passed, report) = export_diagnostics(s, options, page)?;
-    if passed { Ok(()) } else { Err(CmdError::Failed(format!("strict export: {report}"))) }
+    if passed { Ok(()) } else { Err(CmdError::Failed(format!("strict export: {}", crate::strict::lines_from_json(&report).join("; ")))) }
 }
 
 fn export_diagnostics(s: &Session, options: crate::io::ExportOptions, page: Option<usize>) -> Result<(bool, Value), CmdError> {
@@ -1113,11 +1113,22 @@ fn export_diagnostics(s: &Session, options: crate::io::ExportOptions, page: Opti
             }
         }
     }
-    let imported = if pdf { doc.missing_pictures.as_slice() } else { &[] };
+    // So is the page's own picture. (The page image draws a raster one only.)
+    let background = doc.settings.page_picture.as_ref().filter(|_| !pages.is_empty()).and_then(|pic| {
+        let reason = if pdf {
+            doc4me_pdf::picture_omission(doc, &pic.media)
+        } else if !doc.media.contains_key(&pic.media) {
+            Some("missing")
+        } else {
+            (!doc4me_render::can_render_background(doc, &pic.media)).then_some("undecodable")
+        };
+        reason.map(|reason| json!({"part": pic.media, "source_part": "background", "reason": reason}))
+    });
+    let imported = doc.missing_pictures.as_slice();
     let missing_pictures = pictures.iter().filter_map(|(key, reason)| reason.map(|reason| (key, reason))).collect::<Vec<_>>();
-    let import_count = if pdf { doc.missing_pictures_total.max(imported.len()) } else { 0 };
-    let picture_count = import_count.saturating_add(missing_pictures.len());
-    let pictures_truncated = (pdf && doc.missing_pictures_truncated) || picture_count > 256;
+    let import_count = doc.missing_pictures_total.max(imported.len());
+    let picture_count = import_count.saturating_add(missing_pictures.len()).saturating_add(usize::from(background.is_some()));
+    let pictures_truncated = doc.missing_pictures_truncated || picture_count > 256;
     let passed = glyphs.is_empty() && picture_count == 0 && !pictures_truncated && unidentified == 0;
     let cap = 256;
     Ok((
@@ -1127,7 +1138,8 @@ fn export_diagnostics(s: &Session, options: crate::io::ExportOptions, page: Opti
             "strict": if passed { "passed" } else { "failed" },
             "missing_glyphs": glyphs.iter().take(cap).map(|(ch, count)| json!({"cp": format!("U+{:04X}", *ch as u32), "count": count})).collect::<Vec<_>>(),
             "missing_pictures": imported.iter().map(|picture| json!(picture))
-                .chain(missing_pictures.iter().map(|(key, reason)| json!({"part": key, "reason": reason}))).take(cap).collect::<Vec<_>>(),
+                .chain(missing_pictures.iter().map(|(key, reason)| json!({"part": key, "reason": reason})))
+                .chain(background).take(cap).collect::<Vec<_>>(),
             "total_missing_glyphs": glyphs.len(),
             "total_missing_pictures": picture_count,
             "unidentified_glyphs": unidentified,

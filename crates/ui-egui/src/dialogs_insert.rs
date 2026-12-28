@@ -961,6 +961,50 @@ fn glyph_image(font: &str, c: char, ppp: f32) -> Option<egui::ColorImage> {
 }
 
 /// One grid cell; returns the click response.
+/// The common symbols Insert › Symbol offers after the recent ones, with their Unicode names.
+pub(crate) const COMMON_SYMBOLS: &[(char, &str)] = &[
+    ('\u{A9}', "COPYRIGHT SIGN"),
+    ('\u{AE}', "REGISTERED SIGN"),
+    ('\u{2122}', "TRADE MARK SIGN"),
+    ('\u{A7}', "SECTION SIGN"),
+    ('\u{B6}', "PILCROW SIGN"),
+    ('\u{20AC}', "EURO SIGN"),
+    ('\u{A3}', "POUND SIGN"),
+    ('\u{A5}', "YEN SIGN"),
+    ('\u{B0}', "DEGREE SIGN"),
+    ('\u{B1}', "PLUS-MINUS SIGN"),
+    ('\u{2260}', "NOT EQUAL TO"),
+    ('\u{2264}', "LESS-THAN OR EQUAL TO"),
+    ('\u{2265}', "GREATER-THAN OR EQUAL TO"),
+    ('\u{F7}', "DIVISION SIGN"),
+    ('\u{D7}', "MULTIPLICATION SIGN"),
+    ('\u{221E}', "INFINITY"),
+    ('\u{B5}', "MICRO SIGN"),
+    ('\u{3B1}', "GREEK SMALL LETTER ALPHA"),
+    ('\u{3B2}', "GREEK SMALL LETTER BETA"),
+    ('\u{3C0}', "GREEK SMALL LETTER PI"),
+    ('\u{3A9}', "GREEK CAPITAL LETTER OMEGA"),
+    ('\u{2211}', "N-ARY SUMMATION"),
+    ('\u{221A}', "SQUARE ROOT"),
+    ('\u{2192}', "RIGHTWARDS ARROW"),
+    ('\u{2190}', "LEFTWARDS ARROW"),
+    ('\u{2713}', "CHECK MARK"),
+    ('\u{2605}', "BLACK STAR"),
+    ('\u{2665}', "BLACK HEART SUIT"),
+    ('\u{2014}', "EM DASH"),
+    ('\u{2026}', "HORIZONTAL ELLIPSIS"),
+];
+
+/// What a symbol's tile says about it: its name where known, its code and its font.
+pub(crate) fn symbol_tip(c: char, font: &str) -> String {
+    let code = format!("U+{:04X}", c as u32);
+    let named = match COMMON_SYMBOLS.iter().find(|(k, _)| *k == c) {
+        Some((_, name)) => format!("{name} ({code})"),
+        None => code,
+    };
+    if font.is_empty() { named } else { format!("{named}\n{font}") }
+}
+
 fn symbol_cell(app: &mut WordApp, ui: &mut Ui, font: &str, c: char, selected: bool, t: &Tokens) -> egui::Response {
     let (r, resp) = ui.allocate_exact_size(vec2(CELL, CELL), Sense::click());
     let fill = if selected {
@@ -976,7 +1020,10 @@ fn symbol_cell(app: &mut WordApp, ui: &mut Ui, font: &str, c: char, selected: bo
         let tint = if selected { t.on_accent } else { t.text };
         ui.painter().image(tex.id(), Rect::from_center_size(r.center(), sz), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), tint);
     }
-    resp
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, c));
+    resp.on_hover_ui(|ui| {
+        ui.label(symbol_tip(c, font));
+    })
 }
 
 fn symbol_ui(app: &mut WordApp, ui: &mut Ui, f: &mut SymbolForm) -> bool {

@@ -18,6 +18,7 @@ pub mod io;
 pub mod io_ext;
 pub mod keymap;
 mod locale;
+pub mod malloc_tuning;
 pub mod math_gallery;
 pub mod model3d;
 pub mod normal_template;
@@ -27,6 +28,7 @@ pub mod ribbon;
 pub mod sample;
 mod session;
 pub mod speech;
+mod strict;
 
 use std::collections::HashMap;
 

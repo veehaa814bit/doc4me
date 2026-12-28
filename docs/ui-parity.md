@@ -1,6 +1,6 @@
 # UI parity with Microsoft Word
 
-> **Last reviewed:** 2026-12-28 · **Last updated:** 2026-12-28 · **Change:** File › Options › Agents lets AI agents use the open window.
+> **Last reviewed:** 2026-12-28 · **Last updated:** 2026-12-28 · **Change:** Spelling & Grammar pane, recently used fonts, axis-locked drag copy.
 
 The Ribbon's text highlighter applies the selected color to successive text drags. Quick Parts can save building blocks in the document. Print Preview exposes page navigation and zoom to connected commands. Recovery backs up active work and asks for confirmation before reclaiming older generations. [WordCraft comparison](gaps.md).
 
@@ -54,6 +54,8 @@ own (`AGENTS.md`: no Microsoft iconography, ever).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-28 | minor | F7 opens a Spelling & Grammar pane; Recently Used Fonts; Ctrl+Shift drag copies along an axis; symbol names in tooltips; resolved comments are read-only; Android soft-keyboard deletes (follows WordCraft) |
+| 2026-12-28 | minor | Page Setup menus mark the current choice; Mail Merge Recipients: Find, "Show only records that will be merged", filtered rows kept on OK; Style Inspector names properties in words; status bar follows the page in view; Exit button in Focus (follows WordCraft) |
 | 2026-12-28 | minor | File › Options › Agents lets AI agents use the open window, kept to two folders ([mcp.md](mcp.md#working-in-the-open-window)) |
 | 2026-12-28 | minor | Ribbon live previews (styles, font, size, colours, shading, line spacing, themes, table styles), and the caret of a second window follows edits made in the first |
 | 2026-12-28 | minor | Column spaces on the horizontal ruler with edges to drag, a tip on tracked changes, a frame and options button for the equation being edited, an outline on the chosen comment's text, and formatting shortcuts spoken by screen readers (follows WordCraft) |

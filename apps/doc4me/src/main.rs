@@ -404,6 +404,8 @@ fn app_icon() -> Option<egui::IconData> {
 }
 
 fn main() -> eframe::Result {
+    // Before anything else: on Linux this may restart the program in place.
+    doc4me_engine::malloc_tuning::apply();
     // First, so the panic hook and every start-up warning are recorded (`logging`).
     let logger = logging::install();
     logging::install_panic_hook();

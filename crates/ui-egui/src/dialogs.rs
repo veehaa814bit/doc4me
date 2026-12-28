@@ -449,6 +449,7 @@ pub enum Dialog {
         fields: Vec<String>,
         rows: Vec<Vec<String>>,
         message: String,
+        view: RecipientView,
     },
     /// Mailings › Select Recipients › Use an Existing List… picked a workbook with several sheets
     /// (#334): which sheet holds the recipients, and whether its first row names the fields.
@@ -1372,11 +1373,15 @@ impl Dialog {
             "recipientList" | "newRecipientList" => {
                 let m = &app.session.merge;
                 if name == "recipientList" && !m.headers.is_empty() {
-                    Dialog::RecipientList { fields: m.headers.clone(), rows: m.rows.clone(), message: String::new() }
+                    // Every record, also those Filter and Sort leaves out of the merge: OK writes the whole
+                    // list back.
+                    let rows = m.all_rows.as_ref().unwrap_or(&m.rows).clone();
+                    let view = RecipientView { existing: true, ..Default::default() };
+                    Dialog::RecipientList { fields: m.headers.clone(), rows, message: String::new(), view }
                 } else {
                     let fields: Vec<String> = NEW_LIST_FIELDS.iter().map(|f| f.to_string()).collect();
                     let rows = vec![vec![String::new(); fields.len()]];
-                    Dialog::RecipientList { fields, rows, message: String::new() }
+                    Dialog::RecipientList { fields, rows, message: String::new(), view: RecipientView::default() }
                 }
             }
             "insertMergeField" => {
@@ -3650,7 +3655,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             false
         }
         Dialog::FontDownload { fonts, dont_show } => crate::font_download::body(app, ui, fonts, dont_show),
-        Dialog::RecipientList { fields, rows, message } => recipient_list(app, ui, fields, rows, message),
+        Dialog::RecipientList { fields, rows, message, view } => recipient_list(app, ui, fields, rows, message, view),
         Dialog::InsertMergeField { fields, field } => {
             if fields.is_empty() {
                 ui.label(egui::RichText::new(tl!("Select recipients first to choose from their fields.")).small().weak());
@@ -3940,8 +3945,60 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
     }
 }
 
+/// What the Recipient List dialog shows of its list. View only: nothing here changes the list or
+/// the merge.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct RecipientView {
+    /// Only records with a cell containing this (any case) are shown.
+    pub find: String,
+    /// Show only the records the filter keeps.
+    pub only_merged: bool,
+    /// The current list is edited (it keeps its filter and sort), not a new one typed.
+    #[serde(skip)]
+    existing: bool,
+    /// A cell had the keyboard in the last frame.
+    #[serde(skip)]
+    in_cell: bool,
+    /// The rows held while one of their cells is edited (see [`hold_rows`]).
+    #[serde(skip)]
+    held: Option<Vec<usize>>,
+}
+
+/// The Recipient List's rows on show: indices into `rows`, in list order, matching `find` and,
+/// with `only_merged`, kept by the filter (`kept`).
+fn visible_recipients(rows: &[Vec<String>], kept: Option<&[bool]>, find: &str, only_merged: bool) -> Vec<usize> {
+    let needle = find.trim().to_lowercase();
+    let merged = |i: usize| !only_merged || kept.is_none_or(|k| k.get(i) == Some(&true));
+    let found = |row: &[String]| needle.is_empty() || row.iter().any(|c| c.to_lowercase().contains(&needle));
+    rows.iter().enumerate().filter(|(i, row)| merged(*i) && found(row)).map(|(i, _)| i).collect()
+}
+
+/// The rows to show: `fresh`, except while a cell is being edited, when the rows shown as the edit
+/// began stay put, so a row the edit stops matching doesn't vanish (or slide another record under
+/// the cursor) mid-edit. `rows` is the list's length.
+fn hold_rows(fresh: Vec<usize>, held: &mut Option<Vec<usize>>, editing: bool, rows: usize) -> Vec<usize> {
+    if !editing {
+        *held = None;
+        return fresh;
+    }
+    match held {
+        Some(h) => h.iter().copied().filter(|&r| r < rows).collect(),
+        None => {
+            *held = Some(fresh.clone());
+            fresh
+        }
+    }
+}
+
 /// The Recipient List dialog's body: a file button, the editable table, OK/Cancel. True to close.
-fn recipient_list(app: &mut WordApp, ui: &mut Ui, fields: &mut Vec<String>, rows: &mut Vec<Vec<String>>, message: &mut String) -> bool {
+fn recipient_list(
+    app: &mut WordApp,
+    ui: &mut Ui,
+    fields: &mut Vec<String>,
+    rows: &mut Vec<Vec<String>>,
+    message: &mut String,
+    view: &mut RecipientView,
+) -> bool {
     const CELL_W: f32 = 120.0;
     const X_W: f32 = 18.0;
     const ROW_H: f32 = 24.0;
@@ -3968,7 +4025,28 @@ fn recipient_list(app: &mut WordApp, ui: &mut Ui, fields: &mut Vec<String>, rows
         let _ = app.run("ui.dialog", json!({"name": "filterSort"}));
         return true;
     }
-    ui.add_space(6.0);
+    ui.add_space(4.0);
+    // Which records the filter keeps, of the list as it stands here.
+    let kept = view.existing.then(|| doc4me_engine::cmd::mailings::merged_rows(&app.session, fields, rows)).flatten();
+    if kept.is_none() {
+        view.only_merged = false;
+    }
+    let fresh = visible_recipients(rows, kept.as_deref(), &view.find, view.only_merged);
+    // A press that ends an edit completes its click on release: the rows stay put until then.
+    let held_press = view.held.is_some() && ui.input(|i| i.pointer.any_down() || i.pointer.any_released());
+    let visible = hold_rows(fresh, &mut view.held, std::mem::take(&mut view.in_cell) || held_press, rows.len());
+    ui.horizontal(|ui| {
+        let label = ui.label(tl!("Find:"));
+        ui.add(egui::TextEdit::singleline(&mut view.find).desired_width(160.0)).labelled_by(label.id);
+        if visible.len() < rows.len() {
+            let (n, of) = (visible.len().to_string(), rows.len().to_string());
+            ui.label(crate::i18n::fmt(tl!("{n} of {of} recipients"), &[("n", &n), ("of", &of)]));
+        }
+    });
+    if kept.is_some() {
+        ui.checkbox(&mut view.only_merged, tl!("Show only records that will be merged"));
+    }
+    ui.add_space(4.0);
     let mut remove_field = None;
     let can_remove = fields.len() > 1;
     let mut remove_row = None;
@@ -3986,12 +4064,14 @@ fn recipient_list(app: &mut WordApp, ui: &mut Ui, fields: &mut Vec<String>, rows
                 }
             });
             ui.separator();
-            egui::ScrollArea::vertical().id_salt("recipients_v").max_height(260.0).show_rows(ui, ROW_H, rows.len(), |ui, range| {
-                for r in range {
+            egui::ScrollArea::vertical().id_salt("recipients_v").max_height(260.0).show_rows(ui, ROW_H, visible.len(), |ui, range| {
+                for &r in visible.get(range).unwrap_or_default() {
                     let Some(row) = rows.get_mut(r) else { continue };
                     ui.horizontal(|ui| {
-                        for c in row.iter_mut() {
-                            ui.add_sized([CELL_W, ROW_H - 4.0], egui::TextEdit::singleline(c));
+                        for (i, c) in row.iter_mut().enumerate() {
+                            // A record keeps its boxes' identity whatever rows are shown around it.
+                            let id = egui::Id::new(("recipient_cell", r, i));
+                            view.in_cell |= ui.add_sized([CELL_W, ROW_H - 4.0], egui::TextEdit::singleline(c).id(id)).has_focus();
                             // Under the field's remove button.
                             ui.allocate_exact_size(vec2(x_w, X_W), Sense::hover());
                         }
@@ -4013,10 +4093,15 @@ fn recipient_list(app: &mut WordApp, ui: &mut Ui, fields: &mut Vec<String>, rows
     }
     if let Some(r) = remove_row.filter(|r| *r < rows.len()) {
         rows.remove(r);
+        view.held = None;
     }
     ui.horizontal(|ui| {
         if ui.button(tl!("New Entry")).clicked() {
             rows.push(vec![String::new(); fields.len()]);
+            // The new, empty entry must not be hidden by the search.
+            view.find.clear();
+            view.only_merged = false;
+            view.held = None;
         }
         if ui.button(tl!("Add Field")).clicked() {
             fields.push(String::new());
@@ -4032,7 +4117,12 @@ fn recipient_list(app: &mut WordApp, ui: &mut Ui, fields: &mut Vec<String>, rows
     if !ok {
         return cancel;
     }
-    match recipient_table(fields, rows).map_err(|e| tl!(e).to_string()).and_then(|params| app.load_recipients(params)) {
+    let existing = view.existing;
+    let save = |params: Value| {
+        // Edited records keep the list's filter and sort.
+        if existing { app.run("mailings.editRecipients", params) } else { app.load_recipients(params) }
+    };
+    match recipient_table(fields, rows).map_err(|e| tl!(e).to_string()).and_then(save) {
         Ok(_) => true,
         Err(e) => {
             *message = e;
@@ -4556,6 +4646,21 @@ fn goto_params(page: &str) -> Value {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_recipient_list_shows_matching_rows_and_holds_them_during_an_edit() {
+        use super::{hold_rows, visible_recipients};
+        let rows: Vec<Vec<String>> = ["Ada", "Alan", "Émile"].iter().map(|n| vec![n.to_string(), "x".into()]).collect();
+        assert_eq!(visible_recipients(&rows, None, " ÉM ", true), [2]);
+        assert_eq!(visible_recipients(&rows, Some(&[true, false, true]), "a", true), [0]);
+        assert_eq!(visible_recipients(&rows, Some(&[true, false, true]), "", false), [0, 1, 2]);
+        let mut held = None;
+        assert_eq!(hold_rows(vec![0, 2], &mut held, true, 4), [0, 2]);
+        assert_eq!(hold_rows(vec![2], &mut held, true, 4), [0, 2], "an edit doesn't move the rows");
+        assert_eq!(hold_rows(vec![], &mut held, true, 1), [0], "a row past the end is dropped");
+        assert_eq!(hold_rows(vec![2], &mut held, false, 4), [2]);
+        assert_eq!(held, None);
+    }
+
     use super::*;
 
     /// Go To's page box: a page, +n / -n from the current page (a typographic minus too), empty

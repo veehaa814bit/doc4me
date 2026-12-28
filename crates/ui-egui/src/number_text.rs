@@ -262,6 +262,11 @@ pub fn show(ui: &mut Ui, id: egui::Id, label: &str, text: &mut String, width: f3
             match ev {
                 Event::Text(s) | Event::Paste(s) => changed |= type_text(&mut pieces, &mut cursor, &s),
                 Event::Ime(egui::ImeEvent::Commit(s)) => changed |= type_text(&mut pieces, &mut cursor, &s),
+                Event::Ime(egui::ImeEvent::DeleteSurrounding { before_chars, .. }) => {
+                    for _ in 0..before_chars.min(cursor) {
+                        changed |= key(&mut pieces, &mut cursor, egui::Key::Backspace);
+                    }
+                }
                 Event::Key { key: k, pressed: true, modifiers, .. } if !modifiers.command => changed |= key(&mut pieces, &mut cursor, k),
                 _ => {}
             }

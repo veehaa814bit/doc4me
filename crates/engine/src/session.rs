@@ -1571,6 +1571,16 @@ impl Session {
     pub fn join_next_undo(&mut self) {
         self.join_next = true;
     }
+    /// Whether typed text joins the last undo step.
+    pub fn typing_open(&self) -> bool {
+        self.typing_open
+    }
+    /// Go on with the last typing step: text that corrected it belongs to it.
+    pub fn continue_typing(&mut self) {
+        if self.undo_label() == Some("Typing") {
+            self.typing_open = true;
+        }
+    }
     /// Called by a mutating command asked only for its settings (a dialog opening with them):
     /// its run leaves no undo step, keeps Redo and Repeat, and doesn't mark the document changed.
     pub fn only_read(&mut self) {

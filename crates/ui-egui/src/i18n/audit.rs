@@ -137,6 +137,8 @@ impl Exempt {
         names.extend(doc4me_engine::proof::user_dictionary());
         // The published pack catalog supplies its own names in the language being selected.
         names.extend(doc4me_engine::proof::packs::PACKS.iter().map(|pack| pack.name.to_string()));
+        // What the spelling pane offers for the word it is on: words of the document's language.
+        names.extend(app.spelling.iter().flat_map(|f| f.suggestions()));
         // Recognized Functions: math notation (sin, log…), the same in every language.
         names.extend(doc4me_doc::math_linear::FUNCTION_NAMES.iter().map(|n| n.to_string()));
         names.extend(app.session.prefs.math_functions.iter().flatten().cloned());

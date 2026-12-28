@@ -53,6 +53,15 @@ pub struct Embedded {
     pub refs: Vec<EmbeddedRef>,
 }
 
+impl Embedded {
+    /// Is it an object embedded in an OpenDocument file (a spreadsheet in an .odt), not Word
+    /// markup? Its files are kept in [`crate::Document::passthrough`] for the ODT writer; other
+    /// formats show it as its picture.
+    pub fn is_odf_object(&self) -> bool {
+        self.xml.trim_start().starts_with("<wordcraft:odf-object")
+    }
+}
+
 /// One relationship an [`Embedded`] object uses.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct EmbeddedRef {

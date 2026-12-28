@@ -715,8 +715,18 @@ fn with_unmodelled(ours: &str, theirs: &str) -> String {
         out
     };
     let have: BTreeSet<String> = attrs_of(ours).into_iter().map(|(k, _)| k).collect();
-    let extra: String = attrs_of(theirs)
+    let read = attrs_of(theirs);
+    // The model's title is the file's label, or its title when it had no label: written as the
+    // other one, or taken away, the read one is out of date, like a lock or a value taken away.
+    let labelled = read.iter().any(|(k, _)| k == "form:label");
+    let stale = |k: &str| match k {
+        "form:label" | "form:disabled" => true,
+        "form:title" => !labelled,
+        _ => k.starts_with("form:current-"),
+    };
+    let extra: String = read
         .into_iter()
+        .filter(|(k, _)| !stale(k))
         .filter(|(k, _)| !have.contains(k) && !matches!(k.as_str(), "form:id" | "xml:id" | "form:name") && !k.starts_with("xmlns"))
         .map(|(k, v)| format!(" {k}=\"{}\"", super::writer::x(&v)))
         .collect();

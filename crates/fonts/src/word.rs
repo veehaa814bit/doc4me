@@ -114,7 +114,29 @@ fn substitutes(family: &str) -> &'static [&'static str] {
     const APTOS_NARROW: &[&str] = &["Intos Narrow", "Roboto", "Intos", "Carlito", "Arial", "Liberation Sans", "Source Sans 3"];
     const APTOS_SERIF: &[&str] =
         &["Intos Serif", "Caladea", "Times New Roman", "Liberation Serif", "Georgia", "Noto Serif", "DejaVu Serif", "Source Serif 4"];
+    // Hebrew and Khmer document fonts: the platform's own faces first, then the open ones, so a
+    // missing font keeps letters of its script (and Latin beside them) in one face.
+    #[cfg(windows)]
+    const HEBREW: &[&str] = &["Noto Sans Hebrew", "David", "Miriam", "Segoe UI", "Arial", "Tahoma", "DejaVu Sans", "Source Sans 3"];
+    #[cfg(target_os = "macos")]
+    const HEBREW: &[&str] = &["Helvetica", "Noto Sans Hebrew", "Arial", "Tahoma", "Geeza Pro", "DejaVu Sans", "Source Sans 3"];
+    #[cfg(not(any(windows, target_os = "macos")))]
+    const HEBREW: &[&str] = &["Noto Sans Hebrew", "Segoe UI", "Arial", "Tahoma", "DejaVu Sans", "Source Sans 3"];
+    // The Khmer OS fonts are wider than the system's Khmer fonts, which Word draws a missing one
+    // in; whatever Khmer font a document happens to load would wrap lines where Word doesn't.
+    #[cfg(windows)]
+    const KHMER: &[&str] = &["Leelawadee UI", "Khmer UI", "DaunPenh", "MoolBoran", "Noto Sans Khmer"];
+    #[cfg(target_os = "macos")]
+    const KHMER: &[&str] = &["Khmer Sangam MN", "Khmer MN", "Noto Sans Khmer"];
+    #[cfg(not(any(windows, target_os = "macos")))]
+    const KHMER: &[&str] = &["Noto Sans Khmer", "Noto Serif Khmer"];
     let f = family.to_ascii_lowercase();
+    if is_hebrew(&f) {
+        return HEBREW;
+    }
+    if is_khmer(&f) {
+        return KHMER;
+    }
     if f.chars().filter(|c| !c.is_whitespace()).eq("thsarabunnew".chars()) {
         return TH_SARABUN_NEW;
     }
@@ -255,6 +277,17 @@ fn open_substitute(family: &str) -> Option<&'static str> {
         "source serif 4" => Some("Source Serif 4"),
         _ => None,
     }
+}
+
+/// Khmer document fonts: the Khmer OS family, Khmer Mool1 and the like, Windows' and the Mac's
+/// own and Noto's. Matched by name only.
+fn is_khmer(f: &str) -> bool {
+    f.contains("khmer") || matches!(f, "daunpenh" | "moolboran" | "limon" | "battambang" | "bokor" | "dangrek" | "angkor")
+}
+
+/// Hebrew document fonts.
+fn is_hebrew(f: &str) -> bool {
+    matches!(f, "david" | "miriam") || f.contains("hebrew")
 }
 
 /// Thai document fonts that the bundled Sarabun stands in for when they aren't installed. `f` is
@@ -1821,5 +1854,15 @@ mod tests {
         // JetBrains Mono ships only Regular here.
         let r = resolve("JetBrains Mono", true, true);
         assert!(r.synth_bold && r.synth_italic);
+    }
+
+    #[test]
+    fn hebrew_and_khmer_fonts_substitute_faces_of_their_script() {
+        for f in ["David", "Miriam", "Arial Hebrew", "Calibri Hebrew", "Noto Sans Hebrew", "SomeFont Hebrew"] {
+            assert!(substitutes(f).contains(&"Noto Sans Hebrew"), "{f}");
+        }
+        for f in ["Khmer OS Bokor", "Khmer OS Battambang", "Khmer Mool1", "Khmer OS Muol Light", "DaunPenh"] {
+            assert!(substitutes(f).iter().any(|s| s.contains("Khmer")), "{f}: {:?}", substitutes(f));
+        }
     }
 }

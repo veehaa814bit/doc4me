@@ -702,7 +702,7 @@ impl Writer<'_> {
             }
             InlineObject::Image { media, w: iw, h: ih, alt, float, ole, .. } => {
                 // An OLE object read from a file: the object itself, at its current size.
-                if let Some(src) = ole.as_deref()
+                if let Some(src) = ole.as_deref().filter(|o| !o.is_odf_object())
                     && let Some(obj) = self.embedded_xml(src, rels, Some((*iw, *ih, float, alt.as_str())))
                 {
                     self.rev_open(w, props);

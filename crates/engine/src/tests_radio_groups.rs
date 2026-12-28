@@ -405,6 +405,15 @@ fn radio_labels_show_beside_the_choices_and_save_back_into_them() {
     let north = clipboard_radio(&kept, "North");
     assert_eq!((north.1, north.2), (true, false));
     assert_eq!(clipboard_radio(&kept, "South"), (north.0, false, true));
+    // Unlocked and untitled, neither comes back from the file's own markup.
+    let mut doc = kept.clone();
+    let at = doc.control_ranges(StoryRef::Body).remove(0).start;
+    let control = doc.control_mut(&at).unwrap();
+    control.title.clear();
+    control.lock = Default::default();
+    let saved = String::from_utf8(crate::io::save_bytes("d.fodt", &doc).unwrap()).unwrap();
+    let radio = saved.split("<form:radio").nth(1).unwrap().split('>').next().unwrap();
+    assert!(!radio.contains("North") && !radio.contains("disabled=\"true\""), "{radio}");
 }
 
 /// Recovery files and the clipboard use the Word format: the groups survive there, with no loss.

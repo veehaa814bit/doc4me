@@ -643,16 +643,14 @@ fn rule_value(rule: &Value) -> String {
 
 /// Filter and Sort (Edit Recipient List › Refine recipient list): which records the merge uses,
 /// and in what order. The whole list stays; `clear` brings it back.
-fn query(s: &mut Session, v: &Value) -> CmdResult {
-    let has = |k: &str| v.get(k).is_some_and(|x| !x.is_null());
-    if !has("filter") && !has("sort") && p::bool(v, "clear") != Some(true) {
-        let of = s.merge.all_rows.as_ref().map_or(s.merge.rows.len(), Vec::len);
-        return Ok(json!({"records": s.merge.rows.len(), "of": of, "query": s.merge.query}));
-    }
+/// A filter rule: field, comparison, value, joined to the rule above by Or.
+type FilterRule = (usize, String, String, bool);
+
+/// A query's rules and sort keys (field, descending), checked against the list's `headers`.
+fn read_query(headers: &[String], v: &Value) -> Result<(Vec<FilterRule>, Vec<(usize, bool)>), CmdError> {
     let field = |name: &str| {
-        s.merge.headers.iter().position(|h| h == name || h.eq_ignore_ascii_case(name)).ok_or_else(|| CmdError::Params(format!("no field `{name}`")))
+        headers.iter().position(|h| h == name || h.eq_ignore_ascii_case(name)).ok_or_else(|| CmdError::Params(format!("no field `{name}`")))
     };
-    // Rules: (field, op, value, joined by or).
     let mut rules = Vec::new();
     for r in v.get("filter").and_then(Value::as_array).into_iter().flatten().take(MAX_RULES + 1) {
         if rules.len() == MAX_RULES {
@@ -680,42 +678,61 @@ fn query(s: &mut Session, v: &Value) -> CmdResult {
         }
         keys.push((field(p::str(k, "field").unwrap_or(""))?, p::bool(k, "descending").unwrap_or(false)));
     }
+    Ok((rules, keys))
+}
+
+/// Whether the filter `rules` keep `row`. And binds before Or: the rules split into Or groups
+/// whose rules must all hold.
+fn rules_keep(rules: &[FilterRule], row: &[String]) -> bool {
+    let test = |(f, op, value, _): &FilterRule| {
+        let cell = row.get(*f).map_or("", String::as_str);
+        let ord = compare_values(cell, value);
+        match op.as_str() {
+            "eq" => ord.is_eq(),
+            "ne" => !ord.is_eq(),
+            "lt" => ord.is_lt(),
+            "gt" => ord.is_gt(),
+            "le" => ord.is_le(),
+            "ge" => ord.is_ge(),
+            "blank" => cell.trim().is_empty(),
+            "notBlank" => !cell.trim().is_empty(),
+            "contains" => cell.to_lowercase().contains(&value.to_lowercase()),
+            _ => !cell.to_lowercase().contains(&value.to_lowercase()),
+        }
+    };
+    if rules.is_empty() {
+        return true;
+    }
+    let mut groups: Vec<Vec<&FilterRule>> = Vec::new();
+    for r in rules {
+        match groups.last_mut() {
+            Some(g) if !r.3 => g.push(r),
+            _ => groups.push(vec![r]),
+        }
+    }
+    groups.iter().any(|g| g.iter().all(|r| test(r)))
+}
+
+/// Which of `rows` the filter in effect keeps, by `headers` (the list as it is being edited);
+/// `None` with no filter, or when a rule names a field the list no longer has.
+pub fn merged_rows(s: &Session, headers: &[String], rows: &[Vec<String>]) -> Option<Vec<bool>> {
+    let (rules, _) = read_query(headers, &s.merge.query).ok()?;
+    (!rules.is_empty()).then(|| rows.iter().map(|r| rules_keep(&rules, r)).collect())
+}
+
+fn query(s: &mut Session, v: &Value) -> CmdResult {
+    let has = |k: &str| v.get(k).is_some_and(|x| !x.is_null());
+    if !has("filter") && !has("sort") && p::bool(v, "clear") != Some(true) {
+        let of = s.merge.all_rows.as_ref().map_or(s.merge.rows.len(), Vec::len);
+        return Ok(json!({"records": s.merge.rows.len(), "of": of, "query": s.merge.query}));
+    }
+    let (rules, keys) = read_query(&s.merge.headers, v)?;
     let all = s.merge.all_rows.take().unwrap_or_else(|| s.merge.rows.clone());
     if p::bool(v, "clear") == Some(true) || (rules.is_empty() && keys.is_empty()) {
         s.merge.rows = all;
         s.merge.query = Value::Null;
     } else {
-        let test = |row: &[String], (f, op, value, _): &(usize, String, String, bool)| {
-            let cell = row.get(*f).map_or("", String::as_str);
-            let ord = compare_values(cell, value);
-            match op.as_str() {
-                "eq" => ord.is_eq(),
-                "ne" => !ord.is_eq(),
-                "lt" => ord.is_lt(),
-                "gt" => ord.is_gt(),
-                "le" => ord.is_le(),
-                "ge" => ord.is_ge(),
-                "blank" => cell.trim().is_empty(),
-                "notBlank" => !cell.trim().is_empty(),
-                "contains" => cell.to_lowercase().contains(&value.to_lowercase()),
-                _ => !cell.to_lowercase().contains(&value.to_lowercase()),
-            }
-        };
-        // And binds before Or: the rules split into Or groups whose rules must all hold.
-        let keep = |row: &[String]| {
-            if rules.is_empty() {
-                return true;
-            }
-            let mut groups: Vec<Vec<&(usize, String, String, bool)>> = Vec::new();
-            for r in &rules {
-                match groups.last_mut() {
-                    Some(g) if !r.3 => g.push(r),
-                    _ => groups.push(vec![r]),
-                }
-            }
-            groups.iter().any(|g| g.iter().all(|r| test(row, r)))
-        };
-        let mut rows: Vec<Vec<String>> = all.iter().filter(|r| keep(r)).cloned().collect();
+        let mut rows: Vec<Vec<String>> = all.iter().filter(|r| rules_keep(&rules, r)).cloned().collect();
         rows.sort_by(|a, b| {
             keys.iter()
                 .map(|(f, desc)| {

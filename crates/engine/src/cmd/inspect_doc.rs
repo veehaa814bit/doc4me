@@ -54,6 +54,10 @@ pub(super) fn inspect_doc(s: &mut Session, v: &Value) -> CmdResult {
             _ => {}
         }
     }
+    if !remove.is_empty() {
+        // Markup kept from the file could write back what was just removed.
+        s.doc.kept = Default::default();
+    }
     s.clamp_selection();
     // What a removal couldn't reach: hidden text still there, or kept in objects we don't model.
     let residual: Vec<Value> = if remove.iter().any(|r| r == "hidden") {

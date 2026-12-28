@@ -79,12 +79,16 @@ pub struct CanvasState {
     pub open_url: Option<String>,
     /// Screen rects of pages last frame (for the control channel: page ↔ screen coordinates).
     pub page_rects: Vec<Rect>,
+    /// The page being looked at (see [`viewed_page`]), which the status bar names.
+    pub viewed_page: Option<usize>,
     /// Effective scale (screen points per document point).
     pub scale: f32,
     pub canvas_rect: Option<Rect>,
     pub focused: bool,
     pub render_ms: f64,
     pub ime_preedit: String,
+    /// What an input method just deleted, until text replaces it.
+    pub(crate) ime_erased: Option<crate::ime_delete::Erased>,
     /// A list number selected by clicking it, formatted at its whole list level.
     pub(crate) number_sel: Option<(StoryRef, doc4me_doc::Path)>,
     /// Document faces added to the interface fonts to draw the input method's composition (#565).
@@ -314,11 +318,13 @@ impl Default for CanvasState {
             last_shading: "FFF2CC".into(),
             open_url: None,
             page_rects: Vec::new(),
+            viewed_page: None,
             scale: PX_PER_PT,
             canvas_rect: None,
             focused: false,
             render_ms: 0.0,
             ime_preedit: String::new(),
+            ime_erased: None,
             number_sel: None,
             ime_faces: Vec::new(),
             want_focus: true,
@@ -884,6 +890,40 @@ fn dirty_area(old: &PageSig, new: &PageSig, page: &Page) -> Option<[f32; 4]> {
     let a = [(a[0] - ROOM).max(0.0), (a[1] - ROOM).max(0.0), (a[2] + ROOM).min(page.w), (a[3] + ROOM).min(page.h)];
     let finite = a.iter().all(|v| v.is_finite());
     (finite && a[2] > a[0] && a[3] > a[1] && (a[2] - a[0]) * (a[3] - a[1]) <= page.w * page.h * 0.5).then_some(a)
+}
+
+/// The page being looked at: the page of `caret` (page, top, bottom) while any of it is inside the
+/// window, else the page at the window's top: the first whose shown band (with Hide White Space
+/// the rects overlap in the hidden margins) ends below it, the last page past the end. A page
+/// that shows no more there than the gap to the row of pages below doesn't count: Go To leaves
+/// such a sliver of the page above.
+fn viewed_page(caret: Option<(usize, f32, f32)>, rects: &[Rect], bands: &[(f32, f32)], window: egui::Rangef) -> usize {
+    if let Some((page, from, to)) = caret
+        && to >= window.min
+        && from <= window.max
+    {
+        return page;
+    }
+    // Each page's shown top and bottom.
+    let shown: Vec<(f32, f32)> =
+        rects.iter().enumerate().map(|(i, r)| bands.get(i).map_or((r.min.y, r.max.y), |b| (r.min.y + b.0, r.min.y + b.1))).collect();
+    let last = shown.len().saturating_sub(1);
+    let mut i = 0;
+    while let Some(&(top, mut bottom)) = shown.get(i) {
+        // The pages of a row overlap in height; the next row starts below them all.
+        let mut end = i + 1;
+        while let Some(next) = shown.get(end).filter(|n| n.0 < bottom && n.1 > top) {
+            bottom = bottom.max(next.1);
+            end += 1;
+        }
+        let gap = shown.get(end..).unwrap_or_default().iter().take(end - i).map(|n| n.0 - bottom).fold(f32::INFINITY, f32::min);
+        let gap = if gap.is_finite() { gap.max(0.0) } else { 0.0 };
+        if let Some(k) = (i..end).find(|k| shown.get(*k).is_some_and(|s| s.1 > window.min + gap)) {
+            return k;
+        }
+        i = end;
+    }
+    last
 }
 
 fn to_screen(origin: Pos2, page_rect: Rect, scale: f32, x: f32, y: f32) -> Pos2 {
@@ -1491,6 +1531,12 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
         app.canvas.textures.retain(|k, _| keep(k));
         app.canvas.page_sigs.retain(|k, _| keep(k));
         app.canvas.page_rects = rects.clone();
+        let caret = layout.caret_on(&app.session.sel.focus, app.session.page_hint).and_then(|c| {
+            let (r, page) = (rects.get(c.page)?, layout.pages.get(c.page)?);
+            let top = r.min.y + c.top * page_screen_scale(*r, page, geo.scale);
+            Some((c.page, top, top + c.height * page_screen_scale(*r, page, geo.scale)))
+        });
+        app.canvas.viewed_page = Some(viewed_page(caret, &rects, &geo.bands, clip.y_range()));
         if let Some(p) = &table_preview {
             // The preview shows its page and where the caret would be. What is drawn over the
             // document (selection, frames, comments) is placed by the document's own layout.
@@ -2755,7 +2801,8 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
         && let Some((link, tip)) = link_under(app, layout, page, x, y, &pos)
     {
         // The link's own ScreenTip stands in for its address, as in Word.
-        let link = tip.unwrap_or(link);
+        // A bookmark Doc4Me or Word made for itself (`_Toc123`, `_Ref42`) has no name to show.
+        let link = tip.unwrap_or(if link.starts_with("#_") { tl!("This document").to_string() } else { link });
         let key = if cfg!(target_os = "macos") { "⌘" } else { "Ctrl" };
         let tip = format!("{link}\n{}", crate::i18n::fmt(tl!("{key}+Click to follow link"), &[("key", key)]));
         egui::Tooltip::always_open(ui.ctx().clone(), ui.layer_id(), egui::Id::new("link_tip"), egui::PopupAnchor::Pointer).show(|ui| {
@@ -3824,7 +3871,7 @@ mod tests {
             h.step();
         }
         assert_eq!(h.state().session.undo_depth(), depth, "nothing is written while typing");
-        h.event(egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() });
+        h.event(egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::COMMAND });
         for _ in 0..3 {
             h.step();
         }
@@ -4181,6 +4228,29 @@ mod tests {
         assert!(after1 > centre && after1 > after2, "right to left: the numbers rise away from the right margin");
         assert!((after1 - (2.0 * centre - before1)).abs() < 1.0, "1 mirrors about the page centre: {before1} → {after1}");
         assert!((after2 - (2.0 * centre - before2)).abs() < 1.0, "2 mirrors about the page centre: {before2} → {after2}");
+    }
+
+    #[test]
+    fn the_page_in_view_follows_the_caret_while_it_is_on_screen() {
+        let page = |x: f32, y: f32, h: f32| Rect::from_min_size(pos2(x, y), vec2(80.0, h));
+        let at = |top: f32| egui::Rangef::new(top, top + 100.0);
+        let one: Vec<Rect> = (0..4).map(|i| page(0.0, i as f32 * 110.0, 100.0)).collect();
+        let bands = vec![(0.0, 100.0); 4];
+        let caret = |p: usize, y: f32| Some((p, p as f32 * 110.0 + y, p as f32 * 110.0 + y + 10.0));
+        assert_eq!(viewed_page(caret(1, 5.0), &one, &bands, egui::Rangef::new(0.0, 150.0)), 1);
+        assert_eq!(viewed_page(caret(0, 5.0), &one, &bands, at(330.0)), 3, "the caret is off screen");
+        assert_eq!(viewed_page(None, &one, &bands, at(220.0)), 2, "no caret: the top page");
+        assert_eq!(viewed_page(None, &one, &bands, at(316.0)), 3, "4 points of page 2 is a sliver");
+        assert_eq!(viewed_page(None, &one, &bands, at(300.0)), 2);
+        assert_eq!(viewed_page(None, &one, &bands, at(900.0)), 3, "past the end");
+        // Two columns, the last row not full, and pages of different heights in a row.
+        let two = [page(0.0, 0.0, 100.0), page(90.0, 0.0, 100.0), page(0.0, 110.0, 100.0)];
+        assert_eq!(viewed_page(None, &two, &bands, at(96.0)), 2);
+        assert_eq!(viewed_page(None, &two, &bands, at(80.0)), 0);
+        let uneven = [page(0.0, 0.0, 100.0), page(90.0, 0.0, 200.0), page(0.0, 210.0, 100.0)];
+        assert_eq!(viewed_page(None, &uneven, &[(0.0, 100.0), (0.0, 200.0), (0.0, 100.0)], at(50.0)), 0);
+        assert_eq!(viewed_page(None, &uneven, &[(0.0, 100.0), (0.0, 200.0), (0.0, 100.0)], at(196.0)), 2);
+        assert_eq!(viewed_page(None, &[], &[], at(0.0)), 0);
     }
 
     #[test]
