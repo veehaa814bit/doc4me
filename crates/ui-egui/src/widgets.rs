@@ -176,6 +176,10 @@ pub(crate) fn bg(ui: &Ui, r: Rect, resp: &Response, checked: bool, t: &Tokens) {
 /// continues without another click, as in Word (#686). Interface commands (`ui.*`) open dialogs,
 /// panes and tabs that take focus themselves, so they keep it.
 pub(crate) fn run_from_ribbon(app: &mut WordApp, id: &str, params: Value) {
+    // Typing in a comment or a pane's box: Paste is for that.
+    if crate::field_clipboard::route(app, id) {
+        return;
+    }
     let _ = app.run(id, params);
     if !id.starts_with("ui.") {
         app.canvas.want_focus = true;
@@ -310,6 +314,8 @@ pub fn split(
     let (r, resp) = ui.allocate_exact_size(vec2(24.0, 22.0), Sense::click());
     keytip_badge(ui, r, id, tip);
     let (ar, aresp) = ui.allocate_exact_size(vec2(11.0, 22.0), Sense::click());
+    name_button(&resp, tip);
+    name_button(&aresp, &crate::i18n::fmt(tl!("{name} options"), &[("name", tip)]));
     bg(ui, r, &resp, checked, &t);
     bg(ui, ar, &aresp, false, &t);
     let ic = Rect::from_center_size(r.center(), vec2(17.0, 17.0));
@@ -451,7 +457,9 @@ pub fn group_titled(ui: &mut Ui, id_title: &str, title: &str, launcher: Option<&
             ui.painter().rect_filled(lr.expand(2.0), 2.0, t.hover);
         }
         icons::paint(ui.painter(), lr, "launcher", t.text_dim, t.accent);
-        if resp.on_hover_text(crate::i18n::fmt(tl!("{group} settings"), &[("group", title)])).clicked() {
+        let hint = crate::i18n::fmt(tl!("{group} settings"), &[("group", title)]);
+        name_button(&resp, &hint);
+        if resp.on_hover_text(hint).clicked() {
             let _ = app.run(cmd, serde_json::json!({}));
         }
     }
@@ -603,6 +611,7 @@ pub fn color_grid(ui: &mut Ui, theme: &[doc4me_doc::Rgb]) -> Option<String> {
 pub(crate) fn swatch(ui: &mut Ui, c: doc4me_doc::Rgb) -> bool {
     let (r, resp) = ui.allocate_exact_size(vec2(15.0, 15.0), Sense::click());
     ui.painter().rect_filled(r, 0.0, Color32::from_rgb(c.0, c.1, c.2));
+    name_button(&resp, &format!("#{}", c.hex()));
     note_hover(ui, &resp, &c.hex());
     let t = Tokens::get(ui.ctx());
     ui.painter().rect_stroke(
@@ -793,6 +802,18 @@ struct ComboSearch {
     view_h: f32,
 }
 
+/// What the ribbon's and mini toolbar's boxes are for, which no text beside them says.
+fn combo_name(id: &str) -> Option<&'static str> {
+    Some(match id {
+        "font" | "mini_font" | "pane_font" => tl!("Font"),
+        "size" | "mini_size" | "pane_size" => tl!("Font Size"),
+        "outlineLevel" => tl!("Outline Level"),
+        "outlineShowLevel" => tl!("Show Level"),
+        "pane_line_spacing" => tl!("Line Spacing"),
+        _ => return None,
+    })
+}
+
 fn combo_impl(
     ui: &mut Ui,
     id: &str,
@@ -838,6 +859,10 @@ fn combo_impl(
         // The arrow's box is painted here, under the field, once its size is known.
         let arrow_bg = ui.painter().add(egui::Shape::Noop);
         let resp = ui.add(te);
+        let name = combo_name(id);
+        if let Some(name) = name {
+            name_field(&resp, name);
+        }
         #[cfg(test)]
         ui.data_mut(|d| d.insert_temp(egui::Id::new(("combo_rect", id)), resp.rect));
         if let Some(shown) = shown_as {
@@ -889,6 +914,7 @@ fn combo_impl(
             out = Some(text.clone());
         }
         let (ar, aresp) = ui.allocate_exact_size(vec2(16.0, resp.rect.height()), Sense::click());
+        name_button(&aresp, &name.map_or_else(|| tl!("Open list").to_string(), |name| crate::i18n::fmt(tl!("{name} options"), &[("name", name)])));
         // It reaches one border width under the field, so the field's right border is the only line
         // between them: two borders side by side read as a double-width divider.
         let ar_radius = CornerRadius { nw: 0, sw: 0, ne: r.ne, se: r.se };
@@ -1076,6 +1102,16 @@ pub fn primary_button(ui: &Ui, text: impl Into<String>) -> egui::Button<'static>
     egui::Button::new(egui::RichText::new(text.into()).color(t.on_accent)).fill(t.accent)
 }
 
+/// Name a painted button for screen readers and UI automation.
+pub fn name_button(resp: &Response, name: &str) {
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, resp.enabled(), name));
+}
+
+/// Name a text box or number box for screen readers, keeping what it says of its value.
+pub fn name_field(resp: &Response, name: &str) {
+    resp.ctx.accesskit_node_builder(resp.id, |node| node.set_label(name));
+}
+
 /// A frameless 22 px icon button (pane close buttons): ribbon-style hover and press feedback.
 pub fn icon_button(ui: &mut Ui, icon: &str, tip: &str) -> Response {
     let t = Tokens::get(ui.ctx());
@@ -1120,6 +1156,7 @@ fn icon_text_button_with(ui: &mut Ui, icon: &str, text: &str, font: egui::FontId
     let text_x = r.min.x + pad.x + icon_w + 4.0;
     let text_w = galley.size().x;
     ui.painter().galley(pos2(text_x, r.center().y - galley.size().y / 2.0), galley, st.text);
+    name_button(&resp, text);
     if marker {
         let c = pos2(text_x + text_w + 4.0 + DROPDOWN / 2.0, r.center().y);
         icons::paint(ui.painter(), Rect::from_center_size(c, vec2(DROPDOWN, DROPDOWN)), "dropdown", st.text, st.text);

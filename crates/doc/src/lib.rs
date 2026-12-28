@@ -19,6 +19,7 @@ mod cjk_numbers;
 mod clipboard;
 pub mod cluster;
 pub mod collate;
+mod compare_flags;
 pub mod connector;
 pub mod control;
 pub mod edit;
@@ -61,6 +62,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
+pub use compare_flags::CompareHfFlags;
 pub use control::{ContentControl, ControlKind, ControlLock, ControlRange, ControlWrap};
 pub use fields::FieldRange;
 pub use numbering::{ListKind, Numbering};
@@ -1146,6 +1148,10 @@ pub struct Document {
     /// Kept out of the custom properties people see.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fit_state: Option<shrink::FitState>,
+    /// The header/footer selection flags as they were before Compare changed them (#5837). Not a
+    /// user-visible property.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compare_hf: Option<CompareHfFlags>,
     /// The markup of the file it was opened from, for writing back what wasn't edited as it was;
     /// not part of the document (see [`kept`]).
     #[serde(skip)]
@@ -1352,6 +1358,7 @@ impl Document {
             missing_pictures_truncated: false,
             missing_pictures_total: 0,
             fit_state: None,
+            compare_hf: None,
             kept: kept::Kept::default(),
         }
     }
@@ -1397,6 +1404,7 @@ impl Document {
             missing_pictures_truncated,
             missing_pictures_total,
             fit_state,
+            compare_hf,
             kept: _,
         } = self;
         same_blocks(body, &other.body)
@@ -1428,6 +1436,7 @@ impl Document {
             && *missing_pictures_truncated == other.missing_pictures_truncated
             && *missing_pictures_total == other.missing_pictures_total
             && *fit_state == other.fit_state
+            && *compare_hf == other.compare_hf
     }
 
     pub fn ensure_nonempty(&mut self) {
@@ -1565,13 +1574,18 @@ impl Document {
         out
     }
 
-    /// First and last positions of a story.
+    /// First and last positions of a story. A new session only needs the first
+    /// paragraph for its initial caret, even in a long document (#12082).
+    fn edge_path(&self, s: StoryRef, last: bool) -> Path {
+        self.story(s).and_then(|blocks| story_edge(blocks, last)).unwrap_or_else(|| Path::top(0))
+    }
+
     pub fn start_of(&self, s: StoryRef) -> Pos {
-        let path = self.para_paths(s).into_iter().next().unwrap_or_else(|| Path::top(0));
+        let path = self.edge_path(s, false);
         Pos { story: s, path, off: 0 }
     }
     pub fn end_of(&self, s: StoryRef) -> Pos {
-        let path = self.para_paths(s).pop().unwrap_or_else(|| Path::top(0));
+        let path = self.edge_path(s, true);
         let off = self.para(s, &path).map(|p| p.len()).unwrap_or(0);
         Pos { story: s, path, off }
     }
@@ -1873,6 +1887,9 @@ impl Document {
         let Some(before) = p.section.take() else { return false };
         p.touch();
         self.section_mut(block).absorb(&before);
+        if before.compare_title_page.0.is_some() || self.has_live_compare_title_page() {
+            self.sync_compare_hf_title_page();
+        }
         true
     }
 
@@ -2530,7 +2547,8 @@ pub fn count_words(s: &str) -> usize {
     // The half-width voiced sound marks belong to the kana before them, not a word of their own.
     let word_char = |c: char| c.is_alphanumeric() && !matches!(c, '\u{FF9E}' | '\u{FF9F}');
     let tokens: usize = s
-        .split(|c: char| c.is_whitespace() || matches!(c, '\u{2014}' | '\u{2013}') || c == para::OBJ || is_cjk_word(c))
+        // A column break (U+000E) separates like the other breaks, but isn't whitespace to Unicode.
+        .split(|c: char| c.is_whitespace() || matches!(c, '\u{2014}' | '\u{2013}' | para::COLUMN_BREAK) || c == para::OBJ || is_cjk_word(c))
         .filter(|w| w.chars().any(word_char))
         .map(dictionary_words)
         .sum();
@@ -2613,6 +2631,34 @@ fn dictionary_words(token: &str) -> usize {
     };
     memo.lock().unwrap_or_else(|e| e.into_inner()).insert(token, n);
     n
+}
+
+/// The first or last paragraph of a story, without collecting the paths of all of them.
+fn story_edge(blocks: &Blocks, last: bool) -> Option<Path> {
+    /// `f` over `slice` from its first item, or from its last when `last`.
+    fn find<T>(slice: &[T], last: bool, mut f: impl FnMut(usize, &T) -> Option<Path>) -> Option<Path> {
+        if last { slice.iter().enumerate().rev().find_map(|(i, x)| f(i, x)) } else { slice.iter().enumerate().find_map(|(i, x)| f(i, x)) }
+    }
+    fn edge(b: &Block, prefix: &mut Vec<u32>, depth: usize, last: bool) -> Option<Path> {
+        if depth > PARA_WALK_DEPTH {
+            return None;
+        }
+        match b {
+            Block::Para(_) => Some(Path(prefix.clone())),
+            Block::Table(t) => find(&t.rows, last, |r, row| {
+                find(&row.cells, last, |c, cell| {
+                    find(&cell.blocks, last, |i, b| {
+                        let len = prefix.len();
+                        prefix.extend([r as u32, c as u32, i as u32]);
+                        let found = edge(b, prefix, depth + 1, last);
+                        prefix.truncate(len);
+                        found
+                    })
+                })
+            }),
+        }
+    }
+    find(blocks, last, |i, b| edge(b, &mut vec![i as u32], 0, last))
 }
 
 fn walk(bl: &Blocks, prefix: &mut Vec<u32>, out: &mut Vec<Path>, depth: usize) {

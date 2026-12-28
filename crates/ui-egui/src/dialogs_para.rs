@@ -225,6 +225,45 @@ pub fn tabs(app: &mut WordApp, ui: &mut Ui, f: &mut TabsForm) -> bool {
     ok || cancel
 }
 
+/// The text of the paragraphs that `para.sort` sorts now: the selection's, without one it only ends at the start of.
+/// `None` when they aren't in one place.
+pub(crate) fn sort_basis(app: &WordApp) -> Option<Vec<String>> {
+    let (a, b) = app.session.sel.ordered();
+    if a.path.parent() != b.path.parent() {
+        return None;
+    }
+    let (first, mut last) = (a.path.last(), b.path.last());
+    if last > first && b.off == 0 {
+        last -= 1;
+    }
+    (first..=last).map(|i| app.session.doc.para(a.story, &a.path.with_last(i)).map(|p| p.text.clone())).collect()
+}
+
+/// Home › Sort: the order, and OK. Returns true to close.
+pub fn sort(app: &mut WordApp, ui: &mut Ui, descending: &mut bool, over: Option<&[String]>, message: &mut String) -> bool {
+    ui.set_min_width(260.0);
+    ui.label(egui::RichText::new(tl!("Sort the selected paragraphs by their text")).weak());
+    ui.add_space(4.0);
+    ui.radio_value(descending, false, tl!("Ascending"));
+    ui.radio_value(descending, true, tl!("Descending"));
+    if !message.is_empty() {
+        ui.colored_label(ui.visuals().error_fg_color, message.as_str());
+    }
+    let (ok, cancel) = buttons(ui, tl!("OK"));
+    if ok {
+        // An agent can edit or select something else behind the dialog.
+        if sort_basis(app).as_deref() != over {
+            *message = tl!("The selected paragraphs changed. Close this and choose Sort again.").to_string();
+            return false;
+        }
+        if let Err(error) = app.run("para.sort", json!({"descending": *descending})) {
+            *message = error;
+            return false;
+        }
+    }
+    ok || cancel
+}
+
 /// A border setting: the presets on the left of the Borders and Page Border tabs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]

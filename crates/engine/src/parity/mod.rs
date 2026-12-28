@@ -9,17 +9,33 @@ use crate::{Session, cmd};
 
 mod bidi;
 mod carried_formats;
+mod clear_formatting;
 mod connectors;
 mod cut_cells;
 mod documents;
 mod find_apostrophes;
 mod find_paragraphs;
+mod find_picked_formatting;
 mod font_sizes;
 mod fonts;
 mod format_painter;
 mod home_borders;
 mod items_and_frames;
+mod language_on_blocks;
+mod line_breaks_in_fields;
 mod linked_styles;
+mod next_citations;
+mod next_controls;
+mod next_insert;
+mod next_lists;
+mod next_objects;
+mod next_references;
+mod next_tests;
+mod next_tests_documents;
+mod next_tests_para_tools;
+mod next_tests_typing;
+mod next_tools;
+mod next_user_templates;
 mod normal_template;
 mod objects_arc;
 mod page_number_formats_in_lists;
@@ -28,7 +44,9 @@ mod paragraph_sort;
 mod paste_line_breaks;
 mod paste_table_in_cell;
 mod pushed_line;
+mod read_line_breaks;
 mod relative_size;
+mod replace_all_caret;
 mod revision_checks;
 mod similar;
 mod small_gaps;
@@ -2053,6 +2071,22 @@ fn copy_and_paste_selected_custom_text_box_duplicates_dimensions_styling_and_tex
     assert!(fill.is_some());
 }
 
+/// File › Info, the status bar and Word Count give one number for one document (#11941).
+#[test]
+fn file_info_counts_the_words_word_count_does() {
+    let mut s = s();
+    run(&mut s, "text.insert", json!({"text": "one two"}));
+    run(&mut s, "references.footnote", json!({"text": "three four five"}));
+    for (notes, words) in [(true, 5), (false, 2)] {
+        let counted = run(&mut s, "review.wordCount", json!({"includeTextBoxes": notes}))["words"].as_u64();
+        assert_eq!(counted, Some(words));
+        for command in ["file.info", "document.inspect"] {
+            assert_eq!(run(&mut s, command, json!({}))["words"].as_u64(), counted, "{command}, notes counted: {notes}");
+        }
+        assert_eq!(s.word_count() as u64, words);
+    }
+}
+
 #[test]
 fn word_count_includes_numbered_list_labels_in_words_but_not_characters() {
     let mut d = doc4me_doc::Document::new();
@@ -2265,6 +2299,86 @@ fn style_props_refuse_unknown_fields() {
     run(&mut s, "styles.modify", json!({"style": "Normal", "chr": {"bold": true}, "para": {"align": "center"}}));
     let normal = s.doc.styles.get("Normal").expect("Normal");
     assert_eq!((normal.chr.bold, normal.para.align), (Some(true), Some(Align::Center)));
+}
+
+#[test]
+fn styles_create_refuses_an_unknown_parent_without_applying_a_new_style() {
+    let mut s = s();
+    let before = s.doc.clone();
+    for parent in [json!("Heding 1"), json!(""), json!(42)] {
+        let result = s.run("styles.create", &json!({"name":"Callout","basedOn":parent}));
+        let Err(crate::CmdError::Params(message)) = result else { panic!("unexpected result for {parent}: {result:?}") };
+        if let Some(name) = parent.as_str().filter(|n| !n.is_empty()) {
+            assert!(message.contains(name), "{message}");
+        }
+        assert_eq!(s.doc, before);
+        assert_eq!(s.undo_depth(), 0);
+    }
+    let result = s.run("styles.create", &json!({"name":"Callout","basedOn":"   "}));
+    assert!(matches!(&result, Err(crate::CmdError::Params(m)) if m.contains("basedOn")), "{result:?}");
+    assert_eq!(s.doc, before);
+    assert_eq!(s.undo_depth(), 0);
+    let result = s.run("styles.create", &json!({"name":"Callout","basedOn":""}));
+    assert!(matches!(&result, Err(crate::CmdError::Params(m)) if m.contains("basedOn")), "{result:?}");
+    run(&mut s, "styles.create", json!({"name":"Callout","basedOn":" heading 1 "}));
+    assert_eq!(s.doc.styles.find("Callout").unwrap().based_on.as_deref(), Some("Heading1"));
+}
+
+#[test]
+fn styles_create_finds_a_parent_whose_stored_name_has_padding_as_written() {
+    use doc4me_doc::styles::{Style, StyleKind};
+    let mut s = s();
+    Arc::make_mut(&mut s.doc.styles).upsert(Style {
+        id: "Padded".into(),
+        name: " Heading 1 ".into(),
+        kind: StyleKind::Paragraph,
+        ..Default::default()
+    });
+    run(&mut s, "styles.create", json!({"name":"Callout","basedOn":" Heading 1 "}));
+    assert_eq!(s.doc.styles.find("Callout").unwrap().based_on.as_deref(), Some("Padded"));
+    // A stored style with a blank name is not a parent a blank `basedOn` can pick.
+    Arc::make_mut(&mut s.doc.styles).upsert(Style { id: "Blank".into(), name: "  ".into(), kind: StyleKind::Paragraph, ..Default::default() });
+    let before = s.doc.clone();
+    let result = s.run("styles.create", &json!({"name":"Other","basedOn":"  "}));
+    assert!(matches!(&result, Err(crate::CmdError::Params(m)) if m.contains("basedOn")), "{result:?}");
+    assert_eq!(s.doc, before);
+}
+
+/// #12137: Enter follows the paragraph style ID, even when the command named it by its display name.
+#[test]
+fn styles_modify_resolves_the_next_paragraph_style_before_enter() {
+    for next in ["No Spacing", "no spacing", "NoSpacing"] {
+        let mut s = s();
+        let original = s.doc.styles.get("Heading1").unwrap().next.clone();
+        run(&mut s, "styles.modify", json!({"style": "Heading 1", "next": next}));
+        assert_eq!(s.doc.styles.get("Heading1").unwrap().next.as_deref(), Some("NoSpacing"));
+        run(&mut s, "edit.undo", json!({}));
+        assert_eq!(s.doc.styles.get("Heading1").unwrap().next, original);
+        run(&mut s, "edit.redo", json!({}));
+        run(&mut s, "para.style", json!({"style": "Heading 1"}));
+        run(&mut s, "text.insert", json!({"text": "Title"}));
+        run(&mut s, "text.newParagraph", json!({}));
+        run(&mut s, "text.insert", json!({"text": "Body"}));
+        let reopened = doc4me_docx::read(&doc4me_docx::write(&s.doc).unwrap()).unwrap();
+        for doc in [&s.doc, &reopened] {
+            assert_eq!(doc.styles.get("Heading1").unwrap().next.as_deref(), Some("NoSpacing"));
+            let body = doc.body[1].as_para().unwrap();
+            assert_eq!(body.props.style.as_deref(), Some("NoSpacing"));
+            assert_eq!(doc.styles.resolve_para(&body.props).space_after, 0.0);
+        }
+    }
+}
+
+#[test]
+fn styles_modify_rejects_an_invalid_next_style_before_changing_formatting() {
+    let mut s = s();
+    let before = s.doc.clone();
+    for next in [json!("Nonexistent"), json!("Strong"), json!("TableGrid"), json!(""), json!(42)] {
+        let result = s.run("styles.modify", &json!({"style": "Heading1", "next": next, "chr": {"size": 37}, "name": "New title"}));
+        assert!(matches!(result, Err(crate::CmdError::Params(_))), "{next}: {result:?}");
+        assert_eq!(s.doc, before);
+        assert_eq!(s.undo_depth(), 0);
+    }
 }
 
 /// #9203: `styles.modify` rejects unknown keys in `para` and `chr` (such as snake_case names)
@@ -3765,6 +3879,135 @@ fn rtf_list_round_trip_keeps_text() {
     }
 }
 
+/// #2080: defaults apply on New/Open, saved zoom wins unless explicitly overridden.
+#[test]
+fn default_document_zoom_respects_saved_zoom_and_explicit_override() {
+    use doc4me_doc::{Document, Zoom, ZoomFit};
+    let mut session = s();
+    run(&mut session, "file.options", json!({"defaultZoom": 125}));
+    assert_eq!(session.view.zoom, 1.0, "changing the preference does not zoom this document");
+    run(&mut session, "file.new", json!({}));
+    assert_eq!(session.view.zoom, 1.25);
+    assert!(!session.dirty && session.doc.settings.zoom.is_none());
+    let mut doc = Document::from_text("Synthetic zoom fixture");
+    doc.settings.zoom = Some(Zoom { percent: 175, fit: Some(ZoomFit::OnePage) });
+    let bytes = doc4me_docx::write(&doc).unwrap();
+    let data = cmd::insert::base64_encode(&bytes);
+    run(&mut session, "file.open", json!({"path": "synthetic.docx", "data": data}));
+    assert_eq!(session.view.zoom, 1.75);
+    assert_eq!(session.view.fit, "onePage");
+    run(&mut session, "file.options", json!({"overrideDocumentZoom": true}));
+    assert_eq!(session.view.zoom, 1.75, "the preference leaves the current view alone");
+    run(&mut session, "file.open", json!({"path": "synthetic.docx", "data": data}));
+    assert_eq!(session.view.zoom, 1.25);
+    assert!(session.view.fit.is_empty());
+    assert_eq!(session.doc.settings.zoom, doc.settings.zoom, "opening does not rewrite the stored zoom");
+    assert!(!session.dirty);
+    run(&mut session, "file.open", json!({"path": "synthetic.txt", "data": cmd::insert::base64_encode(b"plain text")}));
+    assert_eq!(session.view.zoom, 1.25);
+    run(&mut session, "file.options", json!({"defaultZoom": "pageWidth"}));
+    run(&mut session, "file.new", json!({"template": "letter"}));
+    assert_eq!(session.view.fit, "pageWidth");
+    assert!(session.view.single_column);
+    run(&mut session, "file.options", json!({"defaultZoom": "document"}));
+    run(&mut session, "file.open", json!({"path": "synthetic.docx", "data": data}));
+    assert_eq!(session.view.fit, "onePage");
+    assert_eq!(session.view.zoom, 1.75);
+    let mut legacy = Session::new(Document::new());
+    legacy.view.zoom = 0.8;
+    legacy.view.fit = "pageWidth".into();
+    legacy.set_document(doc);
+    assert_eq!(legacy.view.zoom, 0.8, "without a preference, non-file document switches keep their old view");
+    assert_eq!(legacy.view.fit, "pageWidth");
+}
+
+/// #2080: opening a second document applies the default without resetting either parked view.
+#[test]
+fn default_document_zoom_keeps_independent_open_document_views() {
+    let mut session = s();
+    run(&mut session, "file.options", json!({"defaultZoom": 125}));
+    run(&mut session, "text.insert", json!({"text": "Keep this synthetic document"}));
+    run(&mut session, "view.zoom", json!({"value": 175}));
+    let first = session.document_id();
+    run(
+        &mut session,
+        "file.open",
+        json!({
+            "path": "synthetic-second-zoom.txt",
+            "data": cmd::insert::base64_encode(b"Second synthetic document")
+        }),
+    );
+    let second = session.document_id();
+    assert_ne!(first, second);
+    assert_eq!(session.documents().len(), 2);
+    assert_eq!(session.view.zoom, 1.25);
+    run(&mut session, "view.zoom", json!({"value": 160}));
+    session.activate(first).unwrap();
+    assert!(session.dirty, "the unsaved first document remains open");
+    assert_eq!(session.view.zoom, 1.75);
+    run(&mut session, "file.options", json!({"defaultZoom": 200}));
+    assert_eq!(session.view.zoom, 1.75, "changing defaults leaves the current view alone");
+    session.activate(second).unwrap();
+    assert_eq!(session.view.zoom, 1.6, "activating an open document keeps its own zoom");
+}
+
+/// #2080: replacing the last closed document uses configured defaults without changing legacy views.
+#[test]
+fn default_document_zoom_applies_when_closing_the_last_document() {
+    for (preference, zoom, fit) in [(json!(125), 1.25, ""), (json!("pageWidth"), 1.0, "pageWidth")] {
+        let mut session = s();
+        run(&mut session, "file.options", json!({"defaultZoom": preference}));
+        run(&mut session, "view.zoom", json!({"value": 175}));
+        let closed = session.document_id();
+        session.close_document(closed).unwrap();
+        assert_ne!(session.document_id(), closed);
+        assert_eq!(session.documents().len(), 1);
+        assert_eq!(session.view.zoom, zoom);
+        assert_eq!(session.view.fit, fit);
+        assert!(!session.dirty && session.doc.settings.zoom.is_none());
+    }
+    let mut legacy = s();
+    legacy.view.zoom = 0.8;
+    legacy.view.fit = "onePage".into();
+    let closed = legacy.document_id();
+    legacy.close_document(closed).unwrap();
+    assert_eq!(legacy.view.zoom, 0.8, "no configured default keeps the previous zoom");
+    assert_eq!(legacy.view.fit, "onePage");
+}
+
+/// #2080: invalid options are atomic and legacy saved preferences keep their other values.
+#[test]
+fn default_document_zoom_validates_options_and_saved_preferences() {
+    use doc4me_doc::{Zoom, ZoomFit};
+    let mut session = s();
+    for value in [json!(0), json!(501), json!(-1), json!(125.5), json!(true), json!({}), json!([]), json!("invalid")] {
+        let prefs = session.prefs.clone();
+        assert!(session.run("file.options", &json!({"defaultZoom": value, "units": "centimeters"})).is_err());
+        assert_eq!(session.prefs, prefs);
+    }
+    run(&mut session, "file.options", json!({"defaultZoom": "onePage", "overrideDocumentZoom": true}));
+    assert_eq!(session.prefs.default_zoom, Some(Zoom { percent: 100, fit: Some(ZoomFit::OnePage) }));
+    let before = session.prefs.clone();
+    assert!(session.run("file.options", &json!({"defaultZoom": 200, "overrideDocumentZoom": "yes"})).is_err());
+    assert_eq!(session.prefs, before);
+    run(&mut session, "file.options", json!({"defaultZoom": null}));
+    assert!(session.prefs.default_zoom.is_none());
+    for value in [
+        json!(false),
+        json!("onePage"),
+        json!({"percent": 0}),
+        json!({"percent": 501}),
+        json!({"percent": 125.5}),
+        json!({"percent": 100, "fit": "invalid"}),
+    ] {
+        let prefs: crate::Prefs = serde_json::from_value(json!({"defaultZoom": value, "ignoreNumbers": false})).unwrap();
+        assert!(prefs.default_zoom.is_none());
+        assert!(!prefs.ignore_numbers);
+    }
+    let legacy: crate::Prefs = serde_json::from_value(json!({"ignoreNumbers": false})).unwrap();
+    assert!(legacy.default_zoom.is_none() && !legacy.override_document_zoom);
+}
+
 /// #3490: `table.cellMargins` preserves existing margins for any sides not passed.
 #[test]
 fn table_cell_margins_preserves_unpassed_sides() {
@@ -3854,6 +4097,89 @@ fn a_single_file_web_page_saved_as_doc_opens_by_content() {
         let doc = crate::io::open_bytes(name, mht.as_bytes()).unwrap_or_else(|e| panic!("{name}: {e}"));
         assert_eq!(doc.plain_text(StoryRef::Body), "Izvje\u{161}taj", "{name}");
     }
+}
+
+#[test]
+fn page_keys_and_clicks_stay_on_the_target_copy_of_a_repeated_table_heading() {
+    use doc4me_doc::{Block, Document, Paragraph, Table, para_block};
+
+    // One tall body row per page, all under the same heading.
+    let mut table = Table::new(4, 1, 360.0);
+    table.rows[0].props.header = true;
+    table.rows[0].cells[0].blocks = vec![para_block(Paragraph::with_text("Heading", Default::default()))];
+    for row in table.rows.iter_mut().skip(1) {
+        row.props.height = Some(400.0);
+        row.props.height_rule = doc4me_doc::props::HeightRule::AtLeast;
+    }
+    let mut doc = Document::new();
+    doc.body.insert(0, Arc::new(Block::Table(table)));
+    let mut s = Session::new(doc);
+    run(&mut s, "caret.docStart", json!({}));
+    let heading = s.sel.focus.clone();
+    let layout = s.layout();
+    assert!(layout.pages.len() >= 3);
+    let at = layout.caret(&heading).unwrap();
+    for (command, target) in [("caret.pageDown", 1), ("caret.pageDown", 2), ("caret.pageUp", 1)] {
+        run(&mut s, command, json!({}));
+        assert_eq!(s.sel.focus.path, heading.path);
+        assert_eq!(layout.caret_on(&s.sel.focus, s.page_hint).unwrap().page, target, "{command}");
+    }
+    run(&mut s, "caret.set", json!({"page": 2, "x": at.x, "y": at.top + at.height / 2.0}));
+    assert_eq!(s.sel.focus.path, heading.path);
+    assert_eq!(layout.caret_on(&s.sel.focus, s.page_hint).unwrap().page, 2);
+    assert_eq!(layout.caret_on(&heading, layout.pages.len()).unwrap().page, at.page);
+
+    // Document Start must still go to the original row, even from the same offset.
+    run(&mut s, "caret.docStart", json!({}));
+    assert_eq!(layout.caret_on(&s.sel.focus, s.page_hint).unwrap().page, at.page);
+}
+
+#[test]
+fn down_from_bottom_of_table_page_moves_to_next_page_heading_copy() {
+    use doc4me_doc::{Block, Document, Paragraph, Path, Table, para_block};
+
+    // One tall body row per page, all under a repeated heading row.
+    let mut table = Table::new(4, 1, 360.0);
+    table.rows[0].props.header = true;
+    table.rows[0].cells[0].blocks = vec![para_block(Paragraph::with_text("Heading", Default::default()))];
+    for (i, row) in table.rows.iter_mut().skip(1).enumerate() {
+        row.props.height = Some(400.0);
+        row.props.height_rule = doc4me_doc::props::HeightRule::AtLeast;
+        row.cells[0].blocks = vec![para_block(Paragraph::with_text(&format!("Row {}", i + 1), Default::default()))];
+    }
+    let mut doc = Document::new();
+    doc.body.insert(0, Arc::new(Block::Table(table)));
+    let mut s = Session::new(doc);
+    run(&mut s, "caret.docStart", json!({}));
+    let layout = s.layout();
+    assert!(layout.pages.len() >= 3);
+
+    // Down from page 0 heading -> Row 1 on page 0.
+    run(&mut s, "caret.down", json!({}));
+    assert_eq!(s.sel.focus.path, Path(vec![0, 1, 0, 0]));
+    assert_eq!(layout.caret_on(&s.sel.focus, s.page_hint).unwrap().page, 0);
+
+    // Down from Row 1 on page 0 -> repeated Heading on page 1, not page 0.
+    run(&mut s, "caret.down", json!({}));
+    assert_eq!(s.sel.focus.path, Path(vec![0, 0, 0, 0]));
+    assert_eq!(s.page_hint, 1);
+    assert_eq!(layout.caret_on(&s.sel.focus, s.page_hint).unwrap().page, 1);
+
+    // Down again -> Row 2 on page 1, then repeated Heading on page 2.
+    run(&mut s, "caret.down", json!({}));
+    assert_eq!(s.sel.focus.path, Path(vec![0, 2, 0, 0]));
+    assert_eq!(layout.caret_on(&s.sel.focus, s.page_hint).unwrap().page, 1);
+
+    run(&mut s, "caret.down", json!({}));
+    assert_eq!(s.sel.focus.path, Path(vec![0, 0, 0, 0]));
+    assert_eq!(s.page_hint, 2);
+    assert_eq!(layout.caret_on(&s.sel.focus, s.page_hint).unwrap().page, 2);
+
+    // Up from the repeated Heading on page 2 -> Row 2 on page 1.
+    run(&mut s, "caret.up", json!({}));
+    assert_eq!(s.sel.focus.path, Path(vec![0, 2, 0, 0]));
+    assert_eq!(s.page_hint, 1);
+    assert_eq!(layout.caret_on(&s.sel.focus, s.page_hint).unwrap().page, 1);
 }
 
 #[test]
@@ -4233,7 +4559,7 @@ fn the_word_a_synonym_replaces_keeps_its_quotes() {
     run(&mut s, "text.insert", json!({"text": "a ‘good’ day don’t"}));
     let word = |s: &mut Session, off: usize| {
         run(s, "caret.set", json!({"pos": Pos::body(0, off)}));
-        let (a, b) = crate::cmd::review::thesaurus_word(s).unwrap();
+        let (a, b) = crate::cmd::review::thesaurus_word(s, &s.sel.focus).unwrap();
         s.doc.para_at(&a).unwrap().text[a.off..b.off].to_string()
     };
     assert_eq!(word(&mut s, 6), "good");

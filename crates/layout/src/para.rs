@@ -279,6 +279,9 @@ pub struct Label {
     pub runs: Vec<LabelRun>,
     pub x: f32,
     pub width: f32,
+    /// Where the text after the label starts, from the line's start edge and before the paragraph's
+    /// alignment moves it: past the label's own alignment and its tab or space.
+    pub(crate) text_x: f32,
 }
 
 /// Ruby text laid out over its base text's cluster.
@@ -570,6 +573,8 @@ struct Builder<'a> {
     /// Clusters that never end a line: a bracket of combined text, and the combined text before
     /// its closing bracket (see `shape_combined`).
     keep_with_next: Vec<usize>,
+    /// Every line of the paragraph has the height its settings give, whatever is on it.
+    exact_lines: bool,
 }
 
 /// Missing fonts named by the run's Latin, complex-script and East Asian properties.
@@ -934,6 +939,15 @@ impl<'a> Builder<'a> {
             (None, None) => (doc4me_fonts::word::line_metrics(&face), line_size as f64 / face.upem.max(1.0)),
         };
         let (mut ascent, mut descent) = ((a * k) as f32, (d * k) as f32);
+        // A check box's font has a line of its own, not at exact spacing nor for text of the run
+        // drawn in another East Asian font.
+        let other_font = face_override.is_some_and(|f| f.id() != r.face.id() && f.is_east_asian());
+        if !self.exact_lines
+            && !other_font
+            && let Some((a, d)) = doc4me_fonts::word::check_box_font_line(&rc.font, &r)
+        {
+            (ascent, descent) = ((a * line_size as f64) as f32, (d * line_size as f64) as f32);
+        }
         use doc4me_doc::props::EmphasisMark as E;
         match rc.emphasis {
             E::None => {}
@@ -1780,6 +1794,7 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
     let mut b = Builder {
         env,
         legacy_calibri,
+        exact_lines: matches!(rp.line_spacing, doc4me_doc::props::LineSpacing::Exactly(_)),
         styles: Vec::new(),
         style_index: Default::default(),
         glyphs: Vec::new(),
@@ -2431,7 +2446,7 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
             x += c.adv;
         }
         b.glyphs.truncate(before_g);
-        Label { text, style, glyphs, runs, x: 0.0, width: x }
+        Label { text, style, glyphs, runs, x: 0.0, width: x, text_x: 0.0 }
     });
 
     let list_item = rp.numbering.is_some_and(|n| n.num != 0);
@@ -3040,6 +3055,7 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
                 LevelSuffix::Space => end + pl.styles.get(lab.style as usize).map(|s| s.size * 0.25).unwrap_or(3.0),
                 LevelSuffix::Nothing => end,
             };
+            lab.text_x = x;
         }
         let line_start_x = x;
         let c0 = i;
@@ -3444,6 +3460,8 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
         // Whether text or an equation needs descent below the baseline. Outside table cells,
         // spaces, alignment tabs and break markers don't add descent to a pictures-only line.
         let mut text = false;
+        // Whether a picture is underlined: its font's descent stays below it for the underline (Word).
+        let mut underlined = false;
         let mut any = false;
         let dropped = pl.drop_cap.map_or(0, |d| d.0);
         // A tab doesn't make a line holding text taller, whatever its font (zenodo-091: Word steps
@@ -3496,6 +3514,7 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
                         obj_asc = obj_asc.max(c.obj_h);
                         // A text box is no picture: its line keeps the font's descent.
                         text |= pl.inline_boxes.iter().any(|k| c.kind == ClKind::Object(*k));
+                        underlined |= st.rc.underline != doc4me_doc::props::Underline::None;
                         (st.ascent, st.descent)
                     }
                 } else {
@@ -3573,10 +3592,22 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
         // picture also keeps its descent. So do table cells: zenodo-157's rows of an 11 pt heading
         // and a picture (1.15 spacing) are 1.9 pt taller than the picture in Word's PDF.
         let natural = asc + desc;
-        let below = if text || (labelled && matches!(rp.line_spacing, LineSpacing::AtLeast(_))) { desc } else { 0.0 };
+        let below = if text || underlined || (labelled && matches!(rp.line_spacing, LineSpacing::AtLeast(_))) { desc } else { 0.0 };
         let pictures = if obj_asc > asc { obj_asc + below } else { 0.0 };
+        // Before Word 2013 layout a wrapped line of only pictures takes no extra spacing: it holds
+        // neither the paragraph mark nor text (Word, 80 pt pictures one per line at double spacing:
+        // 80 pt apart in compatibility mode 14, 80 pt and the font's height in 15). A list label is text.
+        let pictures_only = picture_spacing && !text && obj_asc > 0.0;
+        let last = c1.checked_sub(1).and_then(|k| pl.clusters.get(k)).map(|c| c.kind);
+        let wrapped = c1 < n && !matches!(last, Some(ClKind::LineBreak | ClKind::PageBreak | ClKind::ColumnBreak));
+        let line_spacing = match rp.line_spacing {
+            LineSpacing::Multiple(m) if pictures_only && wrapped && !labelled && env.doc.settings.compat_mode < doc4me_doc::COMPAT_MODE_CURRENT => {
+                LineSpacing::Multiple(m.min(1.0))
+            }
+            other => other,
+        };
         // Document grid: the line takes whole line pitches, its text centred in them.
-        let (height, centred) = match (rp.line_spacing, grid) {
+        let (height, centred) = match (line_spacing, grid) {
             (LineSpacing::Multiple(m), Some(g)) => ((g.snap_height(natural) * m).max(g.snap_height(pictures)), true),
             (LineSpacing::AtLeast(v), Some(g)) => (g.snap_height(natural.max(pictures)).max(v), true),
             (LineSpacing::Multiple(m), None) => {
@@ -3589,7 +3620,7 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
                 // leave the lines below them 18.5 pt on (not 19.0).
                 // Beside a picture alone on its line the number adds nothing (Word: a 144 pt
                 // picture at 1.25 spacing takes as much with a 24 pt number as without one).
-                let picture_alone = picture_spacing && !text && obj_asc > 0.0;
+                let picture_alone = pictures_only && !underlined;
                 if m >= 1.0 && !picture_alone && (asc > text_asc + 0.001 || desc > text_desc + 0.001) {
                     let text_line = text_asc + text_desc;
                     let scaled = (text_line + (m - 1.0) * lead).max(pictures + (m - 1.0) * lead);
@@ -3606,13 +3637,12 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
         let baseline = if centred {
             let up = asc.max(obj_asc);
             top + ((height - up - desc) / 2.0).max(0.0) + up
-        } else if picture_spacing
-            && !text
-            && obj_asc > 0.0
-            && let LineSpacing::Multiple(m) = rp.line_spacing
+        } else if pictures_only
+            && !underlined
+            && let LineSpacing::Multiple(m) = line_spacing
         {
             top + (natural * m.min(1.0)).max(obj_asc)
-        } else if picture_spacing && !text && obj_asc > 0.0 && matches!(rp.line_spacing, LineSpacing::AtLeast(_)) {
+        } else if pictures_only && !underlined && matches!(rp.line_spacing, LineSpacing::AtLeast(_)) {
             // Pictures alone stand on the bottom of their line.
             top + height
         } else if let LineSpacing::Exactly(_) = rp.line_spacing
@@ -3659,7 +3689,8 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
         let last_tab = (c0..c1).rev().find(|k| pl.clusters.get(*k).is_some_and(|c| c.kind == ClKind::Tab));
         let align_from = last_tab.map(|k| k + 1).unwrap_or(c0);
         let display = pl.displays.iter().find(|(ci, _)| *ci >= c0 && *ci < c1).map(|d| d.1);
-        let align = if env.joined && lines.is_empty() { Align::Left } else { rp.align };
+        // One whose first word did not fit there and moved below is aligned as an ordinary line.
+        let align = if env.joined && lines.is_empty() && top <= 0.0 { Align::Left } else { rp.align };
         let shift = match (display, align) {
             (Some(MathJc::Left), _) => 0.0,
             (Some(MathJc::Right), _) => slack,

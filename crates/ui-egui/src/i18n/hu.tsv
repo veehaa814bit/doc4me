@@ -3686,3 +3686,107 @@ spacing	Normal	Normál
 	Find “{text}” in the document	„{text}” keresése a dokumentumban
 	Expand Selection	Kijelölés bővítése
 	Also: s2 (section), l10 (line), +2 or -1 (from here), %50 (halfway).	Továbbá: s2 (szakasz), l10 (sor), +2 vagy -1 (innen), %50 (félút).
+	Copy path	Elérési út másolása
+	Copied the document path	A dokumentum elérési útja a vágólapra került
+	The document is no longer on the recent list.	A dokumentum már nincs a legutóbbiak listáján.
+	Couldn't copy the document path.	Nem sikerült másolni a dokumentum elérési útját.
+	File not found	A fájl nem található
+	Sort Paragraphs	Bekezdések rendezése
+	Sort the selected paragraphs by their text	A kijelölt bekezdések rendezése szövegük szerint
+	The selected paragraphs changed. Close this and choose Sort again.	A kijelölt bekezdések megváltoztak. Zárja be, és válassza újra a Rendezést.
+	Repeated word: "{word}"	Ismételt szó: "{word}"
+	Heading level skipped (Heading {level} after Heading {previous})	Kimaradt egy címsorszint ({level}. szint a(z) {previous}. szint után)
+	Text is hard to read: contrast {ratio}:1, {needed}:1 needed	A szöveg nehezen olvasható: kontraszt {ratio}:1, szükséges: {needed}:1
+	{n} empty paragraphs in a row	{n} üres bekezdés egymás után
+	Row {row} of a table is empty: it looks like spacing	A táblázat {row}. sora üres: térköznek tűnik
+	Column {column} of a table is empty: it looks like spacing	A táblázat {column}. oszlopa üres: térköznek tűnik
+	Alternative text is a file name	A helyettesítő szöveg egy fájlnév
+	Chart or diagram has no alternative text	A diagramnak vagy ábrának nincs helyettesítő szövege
+	Missing alternative text	Hiányzó helyettesítő szöveg
+	Document has no default proofing language	A dokumentumnak nincs alapértelmezett nyelvi ellenőrzési nyelve
+	Choose a default proofing language in Review > Language	Válasszon nyelvet itt: Véleményezés > Nyelv
+	Document has no title	A dokumentumnak nincs címe
+	file.properties {title}	file.properties {title}
+	Link text "click here" isn't descriptive	A "click here" hivatkozásszöveg nem leíró jellegű
+	Object isn't in line with text, so its reading order is unclear	Az objektum nincs egy sorban a szöveggel, ezért nem egyértelmű az olvasási sorrendje
+	Place it in line with text (Layout › Wrap Text)	Helyezze a szöveggel egy sorba (Elrendezés › Körbefuttatás)
+	Table has merged cells, which screen readers can lose track of	A táblázatban egyesített cellák vannak, amelyekben a képernyőolvasók eltévedhetnek
+	Split the merged cells (Table Layout › Merge)	Ossza fel az egyesített cellákat (Táblázatelrendezés › Egyesítés)
+	Table has no alternative text	A táblázatnak nincs helyettesítő szövege
+	Give it a title or description (table.altText)	Adjon meg címet vagy leírást (table.altText)
+	Table has no header row	A táblázatnak nincs fejlécsora
+	Repeat the first row as a header row (table.repeatHeader)	Ismételje az első sort fejlécsorként (table.repeatHeader)
+	This line looks like a heading but is not in the document outline	Ez a sor címsornak tűnik, de nem szerepel a dokumentum vázlatában
+	Choose the appropriate heading level in Home › Styles	Válassza ki a megfelelő címsorszintet: Kezdőlap › Stílusok
+	Describe it in the Alt Text pane (object.altText), or mark it decorative	Írja le a Helyettesítő szöveg panelen (object.altText), vagy jelölje dekoratívnak
+	Delete the column and use cell margins instead	Törölje az oszlopot, és használjon cellamargót
+	Delete the row and use cell margins or spacing instead	Törölje a sort, és használjon cellamargót vagy térközt
+	Use Space Before/After (Layout › Paragraph) or a page break instead of empty paragraphs	Üres bekezdések helyett használjon térközt (Elrendezés › Bekezdés) vagy oldaltörést
+	Use a darker or lighter text colour, or change the shading behind it	Használjon sötétebb vagy világosabb szövegszínt, vagy módosítsa a mögötte lévő árnyékolást
+	Use the next heading level down, so the outline has no gaps	Használja a következő címsorszintet, hogy a vázlatban ne legyen hézag
+	Custom format	Egyéni formátum
+	Update automatically	Automatikus frissítés
+	Default format saved.	Az alapértelmezett formátum mentve.
+	Defaults were kept. Choose a date format to save new defaults.	Az alapértékek megmaradtak. Új alapértékhez válasszon dátumformátumot.
+	Invalid date format. Default was not changed.	Érvénytelen dátumformátum. Az alapérték nem változott.
+	Reference type:	Hivatkozás típusa:
+	Insert reference to:	Hivatkozás beszúrása erre:
+	For which item:	Melyik elemhez:
+	Nothing of this type in the document.	A dokumentumban nincs ilyen típusú elem.
+	Heading	Címsor
+	Heading text	Címsor szövege
+	Bookmark text	Könyvjelző szövege
+	Entire caption	Teljes felirat
+	Only label and number	Csak címke és szám
+	Page number	Oldalszám
+	Above/below	Fent/lent
+	Edit Chart Title	Diagramcím szerkesztése
+	Edit Title…	Cím szerkesztése…
+	The selection changed while this dialog was open. Cancel, then choose Edit Title again.	A kijelölés megváltozott, amíg az ablak nyitva volt. Kattintson a Mégse gombra, majd válassza újra a Cím szerkesztése parancsot.
+	Shadow angle	Árnyék szöge
+	Shadow distance	Árnyék távolsága
+	Shadow blur	Árnyék elmosása
+	Shadow opacity	Árnyék átlátszatlansága
+	Glow size	Ragyogás mérete
+	Glow opacity	Ragyogás átlátszatlansága
+	Default document zoom:	Dokumentumok alapértelmezett nagyítása:
+	Use document zoom	A dokumentum nagyítása
+	Text Width	Szövegszélesség
+	Override zoom saved in documents	A dokumentumokban mentett nagyítás felülbírálása
+	Applies to new and opened documents. Saved document zoom takes priority unless you override it.	Új és megnyitott dokumentumokra vonatkozik. A dokumentumban mentett nagyítás elsőbbséget élvez, hacsak felül nem bírálja.
+	Skip blank paragraphs	Üres bekezdések kihagyása
+	Heading numbers: 1 / 1.01 / 1.01.01	Címsorszámok: 1 / 1.01 / 1.01.01
+	Statute: 1 / 1(a) / 1(a)(1)	Jogszabály: 1 / 1(a) / 1(a)(1)
+	{n} results	{n} találat
+	Couldn't copy to the clipboard. Try again; after a Cut, undo it first.	Nem sikerült a vágólapra másolni. Próbálja újra; kivágás után előbb vonja vissza.
+	{name} options	{name} beállításai
+	Open list	Lista megnyitása
+	Account	Fiók
+	Previous Styles	Előző stílusok
+	Next Styles	Következő stílusok
+	Go to Record	Ugrás rekordra
+	Style set: {name}	Stíluskészlet: {name}
+	Basic	Egyszerű
+	Shaded	Árnyékolt
+	Casual	Hétköznapi
+	Minimalist	Minimalista
+	Bright Green	Élénkzöld
+	Dark Blue	Sötétkék
+	Dark Red	Sötétvörös
+	Dark Yellow	Sötétsárga
+	Gray-25%	Szürke 25%
+	Gray-50%	Szürke 50%
+	Green	Zöld
+	Pink	Rózsaszín
+	Teal	Pávakék
+	Turquoise	Türkiz
+	Violet	Ibolya
+	White	Fehér
+	Yellow	Sárga
+	Tab stop type	Tabulátor típusa
+	Local font access is not supported by your browser.	A böngésző nem támogatja a helyi betűtípusok elérését.
+	Local font access was denied.	A helyi betűtípusok elérése megtagadva.
+	Loaded {count} system fonts.	{count} rendszerbetűtípus betöltve.
+	No system fonts were loaded; some failed or were skipped.	Nem töltődött be rendszerbetűtípus; néhány hibás volt vagy kimaradt.
+	No system fonts were found.	Nem található rendszerbetűtípus.
+	All system fonts are already available.	Minden rendszerbetűtípus már elérhető.

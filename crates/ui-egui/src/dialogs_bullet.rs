@@ -3,16 +3,16 @@
 
 use crate::widgets::SteadyPick as _;
 use egui::{Align2, FontFamily, FontId, Sense, Ui, pos2, vec2};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::WordApp;
 use crate::theme::{Tokens, regular, semibold};
 
-const ALIGNMENTS: [(&str, &str); 3] = [("left", "Left"), ("center", "Center"), ("right", "Right")];
+pub(crate) const ALIGNMENTS: [(&str, &str); 3] = [("left", "Left"), ("center", "Center"), ("right", "Right")];
 
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct DefineBulletForm {
     pub ch: String,
     /// Empty means to use the paragraph's font.
@@ -58,7 +58,7 @@ impl DefineBulletForm {
         }
     }
 
-    fn plain(ch: &str) -> Self {
+    pub(crate) fn plain(ch: &str) -> Self {
         Self { ch: ch.into(), font: String::new(), size: String::new(), bold: false, italic: false, color: String::new(), align: "left".into() }
     }
 
@@ -66,7 +66,18 @@ impl DefineBulletForm {
         self.size.trim().parse::<f32>().ok().filter(|size| size.is_finite() && (1.0..=1638.0).contains(size)).unwrap_or(11.0).clamp(5.0, 20.0)
     }
 
-    fn params(&self) -> Value {
+    /// The bullet's own formatting, for its picture in the Bullet Library.
+    pub(crate) fn chr(&self) -> doc4me_doc::props::CharProps {
+        doc4me_doc::props::CharProps {
+            font: (!self.font.trim().is_empty()).then(|| self.font.trim().to_string()),
+            bold: self.bold.then_some(true),
+            italic: self.italic.then_some(true),
+            color: doc4me_doc::Rgb::parse(&self.color).map(doc4me_doc::props::TextColor::Rgb),
+            ..Default::default()
+        }
+    }
+
+    pub(crate) fn params(&self) -> Value {
         let mut params = json!({
             "char": self.ch,
             "font": self.font.trim(),
@@ -149,9 +160,12 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, form: &mut DefineBulletForm) -> bool
     preview(ui, form);
     let enabled = form.ch.chars().count() == 1 && !form.ch.chars().any(char::is_control);
     let (ok, cancel) = crate::dialogs_insert::buttons(ui, "OK", "Cancel", enabled);
-    if ok && let Err(error) = app.run("para.defineBullet", form.params()) {
-        app.status(error);
-        return false;
+    if ok {
+        if let Err(error) = app.run("para.defineBullet", form.params()) {
+            app.status(error);
+            return false;
+        }
+        crate::bullet_library::add(&mut app.ui.bullet_library, form);
     }
     ok || cancel
 }

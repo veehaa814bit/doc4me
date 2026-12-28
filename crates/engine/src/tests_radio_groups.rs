@@ -4,7 +4,7 @@ use serde_json::json;
 
 use doc4me_doc::{Pos, StoryRef};
 
-use crate::tests::scratch_dir;
+use crate::tests::{scratch_dir, tiny_png};
 use crate::{Selection, Session};
 
 fn run(s: &mut Session, id: &str, v: serde_json::Value) -> serde_json::Value {
@@ -323,6 +323,61 @@ fn rtf_save_of_radio_groups_is_refused_and_keeps_the_odt() {
 
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
+fn mhtml_pictures_with_case_distinct_paths_survive_docx_conversion() {
+    use doc4me_doc::InlineObject;
+    // Original synthetic archive. Compare the bytes reached from each paragraph after reopening,
+    // since keeping both media parts alone would miss two references to the same picture.
+    let red = tiny_png();
+    let blue = {
+        let mut out = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(3, 2, image::Rgba([0, 0, 255, 255])))
+            .write_to(&mut out, image::ImageFormat::Png)
+            .unwrap();
+        out.into_inner()
+    };
+    let part = |name: &str, png: &[u8]| {
+        let data = doc4me_formats::model::base64_encode(png);
+        format!(
+            "--B\r\nContent-Type: image/png\r\nContent-Location: https://example.invalid/reports/{name}\r\n\
+                 Content-Transfer-Encoding: base64\r\n\r\n{data}\r\n"
+        )
+    };
+    let upper = part("Item.png", &red);
+    let lower = part("item.png", &blue);
+    for (first, second) in [(&upper, &lower), (&lower, &upper)] {
+        for prefix in ["", "https://example.invalid/reports/"] {
+            let archive = format!(
+                "MIME-Version: 1.0\r\nContent-Type: multipart/related; boundary=B\r\n\r\n\
+                 --B\r\nContent-Type: text/html\r\nContent-Location: https://example.invalid/reports/index.html\r\n\r\n\
+                 <p><img src=\"{prefix}Item.png\"></p><p><img src=\"{prefix}item.png\"></p>\r\n{first}{second}--B--\r\n"
+            );
+            let chunk = docx_with_chunk(r#"<w:altChunk r:id="rIdC"/>"#, "mht", "message/rfc822", archive.as_bytes());
+            for (name, bytes) in [("report.mht", archive.as_bytes()), ("chunk.docx", chunk.as_slice())] {
+                let doc = crate::io::open_bytes(name, bytes).unwrap();
+                let saved = crate::io::save_bytes("converted.docx", &doc).unwrap();
+                let reopened = crate::io::open_bytes("converted.docx", &saved).unwrap();
+                let pictures: Vec<_> = reopened
+                    .para_paths(StoryRef::Body)
+                    .iter()
+                    .filter_map(|path| reopened.para(StoryRef::Body, path))
+                    .map(|para| {
+                        para.objects
+                            .iter()
+                            .filter_map(|object| match object {
+                                InlineObject::Image { media, .. } => Some(reopened.media[media].as_slice()),
+                                _ => None,
+                            })
+                            .collect::<Vec<_>>()
+                    })
+                    .collect();
+                assert_eq!(pictures, [vec![red.as_slice()], vec![blue.as_slice()]], "{name}, prefix {prefix:?}");
+            }
+        }
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
 fn docx_radio_export_refuses_before_writing_and_warns_only_on_flattened_copy() {
     use doc4me_doc::ControlKind;
 
@@ -475,4 +530,30 @@ fn a_foreign_form_leaves_the_numbers_of_cut_local_forms_free() {
     assert_eq!(clipboard_radio(&s.doc, "East"), (local, true, true));
     run(&mut s, "developer.toggleCheckBox", json!({"control": "ForeignWest"}));
     assert!(clipboard_radio(&s.doc, "East").2, "the local group is its own");
+}
+
+/// A Word package whose body holds `body` and, as `rIdC`, the chunk part `word/afchunk.{ext}`.
+#[cfg(not(target_arch = "wasm32"))]
+fn docx_with_chunk(body: &str, ext: &str, content_type: &str, chunk: &[u8]) -> Vec<u8> {
+    let files: [(String, Vec<u8>); 4] = [
+        (
+            "[Content_Types].xml".into(),
+            format!(r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="{ext}" ContentType="{content_type}"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>"#).into_bytes(),
+        ),
+        ("_rels/.rels".into(), br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#.to_vec()),
+        (
+            "word/_rels/document.xml.rels".into(),
+            format!(r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdC" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/aFChunk" Target="afchunk.{ext}"/></Relationships>"#).into_bytes(),
+        ),
+        (
+            "word/document.xml".into(),
+            format!(r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>{body}</w:body></w:document>"#).into_bytes(),
+        ),
+    ];
+    let mut zw = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for (name, bytes) in files.iter().map(|(n, b)| (n.as_str(), b.as_slice())).chain([(format!("word/afchunk.{ext}").as_str(), chunk)]) {
+        zw.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+        std::io::Write::write_all(&mut zw, bytes).unwrap();
+    }
+    zw.finish().unwrap().into_inner()
 }

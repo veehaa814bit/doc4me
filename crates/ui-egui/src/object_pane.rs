@@ -124,6 +124,72 @@ fn row(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
     });
 }
 
+/// A slider of one shadow or glow setting. The shape changes when the pointer lets go (or a key or
+/// a typed value changes it), so one drag is one undo step.
+fn effect_slider(app: &mut WordApp, ui: &mut Ui, label: &str, (effect, key): (&str, &str), value: f32, max: f32, suffix: &str) {
+    // The document keeps transparency; people set opacity.
+    let opacity = key == "transparency";
+    let shown = if opacity { 100.0 - value } else { value };
+    let id = ui.id().with((effect, key));
+    let mut v = ui.data(|d| d.get_temp::<f32>(id)).unwrap_or(shown);
+    let min = if key == "size" { 0.1 } else { 0.0 };
+    let name = ui.label(tl!(label));
+    let out = ui
+        .horizontal(|ui| {
+            let slider = ui.add(egui::Slider::new(&mut v, min..=max).show_value(false)).labelled_by(name.id);
+            crate::widgets::name_field(&slider, tl!(label));
+            let field = ui
+                .add(egui::DragValue::new(&mut v).range(min..=max).clamp_existing_to_range(false).max_decimals(1).suffix(suffix))
+                .labelled_by(name.id);
+            crate::widgets::name_field(&field, tl!(label));
+            slider.union(field)
+        })
+        .inner;
+    ui.end_row();
+    if out.dragged() {
+        ui.data_mut(|d| d.insert_temp(id, v));
+        return;
+    }
+    let let_go = out.drag_stopped();
+    ui.data_mut(|d| d.remove::<f32>(id));
+    if (let_go || out.changed()) && (v - shown).abs() > 1e-3 {
+        let v = if opacity { 100.0 - v } else { v };
+        if let Err(error) = app.run("shape.effects", json!({"merge": true, effect: {key: v}})) {
+            app.status(error);
+        }
+    }
+}
+
+/// The shape's shadow and glow: whether it has them, and their settings while it does.
+fn effect_settings(app: &mut WordApp, ui: &mut Ui, effects: &doc4me_doc::effects::ShapeEffects) {
+    use doc4me_doc::effects::{MAX_BLUR, MAX_DISTANCE, MAX_GLOW};
+    let shadow = doc4me_doc::effects::SHADOW_PRESETS.first().map_or(json!(null), |(id, _)| json!(id));
+    row(ui, |ui| {
+        for (label, key, on, first) in [("Shadow", "shadow", effects.shadow.is_some(), shadow), ("Glow", "glow", effects.glow.is_some(), json!(8.0))]
+        {
+            let mut want = on;
+            if ui.checkbox(&mut want, tl!(label)).changed() {
+                let _ = app.run("shape.effects", json!({ key: if want { first } else { json!(null) } }));
+            }
+        }
+    });
+    if effects.shadow.is_none() && effects.glow.is_none() {
+        return;
+    }
+    egui::Grid::new("shape_effects").num_columns(2).show(ui, |ui| {
+        if let Some(s) = &effects.shadow {
+            effect_slider(app, ui, "Shadow angle", ("shadow", "angle"), s.angle, 360.0, "°");
+            effect_slider(app, ui, "Shadow distance", ("shadow", "distance"), s.distance, MAX_DISTANCE, " pt");
+            effect_slider(app, ui, "Shadow blur", ("shadow", "blur"), s.blur, MAX_BLUR, " pt");
+            effect_slider(app, ui, "Shadow opacity", ("shadow", "transparency"), s.transparency, 100.0, "%");
+        }
+        if let Some(g) = &effects.glow {
+            effect_slider(app, ui, "Glow size", ("glow", "size"), g.size, MAX_GLOW, " pt");
+            effect_slider(app, ui, "Glow opacity", ("glow", "transparency"), g.transparency, 100.0, "%");
+        }
+    });
+}
+
 fn shape(app: &mut WordApp, ui: &mut Ui) {
     let selected = doc4me_engine::cmd::objects::selected(&app.session).map(|(_, object)| object.clone());
     let Some(doc4me_doc::para::InlineObject::Shape { fill, stroke, stroke_width, effects, extra, kind, w, h, .. }) = selected else { return };
@@ -185,6 +251,7 @@ fn shape(app: &mut WordApp, ui: &mut Ui) {
                 },
             );
         });
+        effect_settings(app, ui, &effects);
         if let Some(g) = &extra.gradient {
             crate::shape_gradient::editor(app, ui, g);
         }
@@ -439,6 +506,7 @@ fn chart(app: &mut WordApp, ui: &mut Ui) {
             crate::widgets::menu_button(ui, app, "chartTitle", Some("Chart Title"), "Chart Title", false, "chart.title", |ui, app| {
                 mi(ui, app, "No Title", "chart.title", json!({"text": null}));
                 mi(ui, app, "Above Chart", "chart.title", json!({"text": chart.title.clone().unwrap_or_else(|| tl!("Chart Title").to_string())}));
+                mi(ui, app, "Edit Title…", "ui.dialog", json!({"name": "chartTitle"}));
             });
             crate::widgets::menu_button(ui, app, "legend", Some("Legend"), "Legend", false, "chart.legend", |ui, app| {
                 mi(ui, app, "No Legend", "chart.legend", json!({"pos": "none"}));

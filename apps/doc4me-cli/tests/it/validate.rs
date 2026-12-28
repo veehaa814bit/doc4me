@@ -73,7 +73,7 @@ fn a_document_with_one_of_everything_passes() {
 {"command":"insert.chart"},{"command":"insert.shape","params":{"kind":"star"}},{"command":"insert.textBox"},
 {"command":"insert.smartArt"},{"command":"insert.wordArt","params":{"text":"Art"}},
 {"command":"insert.header","params":{"text":"H"}},{"command":"insert.footer","params":{"text":"F"}},
-{"command":"insert.closeHeader"},{"command":"design.watermark","params":{"text":"DRAFT"}},{"command":"references.caption"},{"command":"references.toc"},{"command":"references.footnote","params":{"text":"fn"}}
+{"command":"insert.closeHeader"},{"command":"design.watermark","params":{"text":"DRAFT"}},{"command":"review.trackChanges","params":{"value":false}},{"command":"references.caption"},{"command":"references.toc"},{"command":"references.footnote","params":{"text":"fn"}}
 ],"save":["big.docx"]}"#,
     )
     .unwrap();

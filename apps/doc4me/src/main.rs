@@ -19,6 +19,7 @@ mod default_apps;
 mod dictate;
 mod fetch;
 mod file_dialogs;
+mod gpu_limits;
 #[cfg(any(target_os = "windows", test))]
 mod graphics;
 mod logging;
@@ -29,6 +30,7 @@ mod print_spooler;
 mod region;
 mod screen_clip;
 mod shared_prefs;
+mod start_failure;
 mod system_clipboard;
 
 use doc4me_engine::Session;
@@ -337,6 +339,15 @@ fn use_x11(choice: doc4me_ui_egui::ui_commands::DisplayServer, x11: bool, force_
     x11 && !force_wayland && choice != doc4me_ui_egui::ui_commands::DisplayServer::Wayland
 }
 
+/// The display the app asks for, with the input-method variables (`unset` when missing or empty) for the log: XIM can
+/// swallow keys under X11, and a bug report needs to say which one is in use.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn display_line(x11: bool, env: impl Fn(&str) -> Option<std::ffi::OsString>) -> String {
+    let im = |name: &str| env(name).filter(|v| !v.is_empty()).map_or_else(|| "unset".to_string(), |v| v.to_string_lossy().into_owned());
+    let display = if x11 { "X11" } else { "the desktop's own" };
+    format!("{display}; input method: XMODIFIERS={}, GTK_IM_MODULE={}, QT_IM_MODULE={}", im("XMODIFIERS"), im("GTK_IM_MODULE"), im("QT_IM_MODULE"))
+}
+
 type AgentsPrefs = (bool, String, String, doc4me_ui_egui::agents::WhenClosed);
 
 fn agents_prefs(app: &WordApp) -> AgentsPrefs {
@@ -475,6 +486,10 @@ fn main() -> eframe::Result {
     // FXC, which needs no DLL of ours (#603; see graphics.rs).
     #[cfg(target_os = "windows")]
     graphics::configure(&mut options, eframe::wgpu::Backends::from_env());
+    // After `graphics::configure`: a small GPU is asked for no more than it has.
+    if let eframe::egui_wgpu::WgpuSetup::CreateNew(setup) = &mut options.wgpu_options.wgpu_setup {
+        gpu_limits::keep_within_adapter(setup);
+    }
     load_user_fonts();
     let restored = saved_window();
     if let Some(window) = restored {
@@ -484,11 +499,15 @@ fn main() -> eframe::Result {
     // winit has no file drag-and-drop on Wayland (only on X11), so dropping files from the file
     // manager showed a "no" cursor. Run through XWayland when it's there; DOC4ME_WAYLAND=1
     // keeps the native Wayland backend.
-    if use_x11(
+    let x11 = use_x11(
         saved_ui().map(|ui| ui.display_server).unwrap_or_default(),
         std::env::var_os("DISPLAY").is_some(),
         std::env::var_os("DOC4ME_WAYLAND").is_some(),
-    ) {
+    );
+    #[cfg(all(unix, not(target_os = "macos")))]
+    log::info!("display: {}", display_line(x11, |name| std::env::var_os(name)));
+    #[cfg(all(unix, not(target_os = "macos")))]
+    if x11 {
         options.event_loop_builder = Some(Box::new(|b| {
             use winit::platform::x11::EventLoopBuilderExtX11;
             b.with_x11();
@@ -500,7 +519,7 @@ fn main() -> eframe::Result {
     let apple_events = apple_events::AppleEvents::install();
     #[cfg(target_os = "macos")]
     let apple_events = &apple_events;
-    eframe::run_native(
+    let result = eframe::run_native(
         "Doc4Me",
         options,
         Box::new(move |cc| {
@@ -562,7 +581,12 @@ fn main() -> eframe::Result {
                 window_fit: WindowFit::new(restored),
             }))
         }),
-    )
+    );
+    // Say why instead of exiting silently (`start_failure`).
+    if let Err(e) = &result {
+        start_failure::report(e);
+    }
+    result
 }
 
 fn apply_built_cloud_client_ids(app: &mut WordApp) {
@@ -573,5 +597,14 @@ fn apply_built_cloud_client_ids(app: &mut WordApp) {
     if !DESKTOP_ONEDRIVE_CLIENT_ID.is_empty() {
         app.ui.onedrive_client_id = DESKTOP_ONEDRIVE_CLIENT_ID.to_string();
         app.ui.onedrive_client_id_managed = true;
+    }
+}
+
+#[cfg(all(test, unix, not(target_os = "macos")))]
+mod tests {
+    #[test]
+    fn the_display_line_names_the_input_method_environment() {
+        let line = super::display_line(true, |name| (name == "XMODIFIERS").then(|| "@im=ibus".into()));
+        assert_eq!(line, "X11; input method: XMODIFIERS=@im=ibus, GTK_IM_MODULE=unset, QT_IM_MODULE=unset");
     }
 }

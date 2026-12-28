@@ -26,15 +26,10 @@ fn section(ui: &mut Ui, id: &str, title: &str, add: impl FnOnce(&mut Ui)) {
 
 fn bullet_list_items(ui: &mut Ui, app: &mut WordApp) {
     ui.separator();
-    // The arrow bullet remains U+27A2 in the document, where a document font can draw it.
-    for (c, shown) in [("•", "•"), ("○", "○"), ("▪", "▪"), ("◆", "◆"), ("\u{27A2}", "▶"), ("✓", "✓"), ("–", "–")] {
-        if ui.button(egui::RichText::new(shown).size(16.0)).clicked() {
-            let _ = app.run("para.bullets", json!({"kind": c}));
-            ui.close();
-        }
-    }
+    crate::bullet_library::tiles(app, ui);
     mi(ui, app, "None", "para.bullets", json!({"off": true}));
     mi(ui, app, "Define New Bullet…", "ui.dialog", json!({"name": "defineBullet"}));
+    crate::ribbon::skip_blank_item(ui, app);
 }
 
 fn border_items(ui: &mut Ui, app: &mut WordApp) {

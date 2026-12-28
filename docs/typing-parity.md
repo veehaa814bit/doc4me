@@ -1,6 +1,6 @@
 # Typing parity with Word
 
-> **Last reviewed:** 2026-11-18 · **Last updated:** 2026-12-27 · **Change:** Enter after a drop cap starts a plain paragraph; before that, selecting into and across tables takes whole rows and cells; page breaks take their own paragraph, the word being typed gets no squiggle, and `crates/engine/src/parity/typing.rs` pins more keys; before that, Backspace and Delete remove an adjacent section break with its paragraph mark; previous changes include Shift+Enter line height and Thai list AutoFormat. · **Target:** Microsoft Word (Microsoft 365) for Windows (measured until 2026-10-21 against Word for Mac 16.113.4; not re-measured on Windows yet)
+> **Last reviewed:** 2026-11-18 · **Last updated:** 2026-12-28 · **Change:** Check boxes in the text are reached with the arrow keys, ticked with Space and deleted whole; arrow keys follow what is seen in right-to-left and merged table cells.
 
 What Word does when you type, observed black-box (same keystrokes typed into Word and
 Doc4Me, results read back paragraph by paragraph) and pinned by tests in
@@ -184,6 +184,7 @@ The title bar's **AutoFormat** switch (Thai: รูปแบบอัตโน�
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-28 | minor | Check boxes: arrow keys reach them, Space ticks them, Delete, Backspace and Cut take them whole; arrow keys across table cells follow the lines and columns as they are seen |
 | 2026-12-27 | minor | Enter in a paragraph with a drop cap starts a plain paragraph |
 | 2026-12-25 | minor | Selections that reach into tables take whole rows and cells |
 | 2026-12-25 | major | AutoCorrect, smart quotes, automatic lists, borders, tabs and indents matched key by key; page breaks and the word being typed; `parity/typing.rs` |

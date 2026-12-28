@@ -24,7 +24,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .params(r#"{"num"?: list id (default: the caret's list)} → {"num", "levels": [as list.define]}"#)
             .pure(),
         CommandSpec::new("list.multilevelPreset", "Multilevel List Library", "Home › Paragraph › Multilevel List", preset)
-            .params(r#"{"preset": "headings" | "article" | "outlineHeadings" | "chapter"} — a new list linked to Heading 1–9"#),
+            .params(r#"{"preset": "headings" (1 / 1.1 / 1.1.1) | "paddedHeadings" (1 / 1.01 / 1.01.01) | "statute" (1 / 1(a) / 1(a)(1) / 1(a)(1)A / 1(a)(1)A(i)) | "article" | "outlineHeadings" | "chapter"} — a new list linked to Heading 1–9"#),
     ]
 }
 
@@ -36,7 +36,28 @@ fn preset_levels(preset: &str) -> Option<Vec<Level>> {
             let n = i + 1;
             let at = |indent| Level { indent, hanging: indent, style: Some(format!("Heading{n}")), ..Level::default() };
             let (format, text, indent) = match preset {
-                "headings" => (F::Decimal, (1..=n).map(|k| format!("%{k}")).collect::<Vec<_>>().join("."), 21.6 + 7.2 * i as f32),
+                "headings" | "paddedHeadings" => {
+                    let format = if preset == "paddedHeadings" && i > 0 { F::DecimalZero } else { F::Decimal };
+                    let indent = if preset == "paddedHeadings" { 21.6 + 14.4 * i as f32 } else { 21.6 + 7.2 * i as f32 };
+                    (format, (1..=n).map(|k| format!("%{k}")).collect::<Vec<_>>().join("."), indent)
+                }
+                "statute" => {
+                    // Keep the entire reference on each heading. After the fifth level,
+                    // repeat the four sublevels for the rest of the outline.
+                    let (format, text) = [
+                        (F::Decimal, "%1"),
+                        (F::LowerLetter, "%1(%2)"),
+                        (F::Decimal, "%1(%2)(%3)"),
+                        (F::UpperLetter, "%1(%2)(%3)%4"),
+                        (F::LowerRoman, "%1(%2)(%3)%4(%5)"),
+                        (F::LowerLetter, "%1(%2)(%3)%4(%5)(%6)"),
+                        (F::Decimal, "%1(%2)(%3)%4(%5)(%6)(%7)"),
+                        (F::UpperLetter, "%1(%2)(%3)%4(%5)(%6)(%7)%8"),
+                        (F::LowerRoman, "%1(%2)(%3)%4(%5)(%6)(%7)%8(%9)"),
+                    ]
+                    .get(i)?;
+                    (*format, text.to_string(), 21.6 + 18.0 * i as f32)
+                }
                 "article" => match i {
                     0 => (F::UpperRoman, "Article %1.".to_string(), 0.0),
                     1 => (F::DecimalZero, "Section %1.%2".to_string(), 0.0),
@@ -82,7 +103,8 @@ fn preset_levels(preset: &str) -> Option<Vec<Level>> {
 
 fn preset(s: &mut Session, v: &Value) -> CmdResult {
     let id = p::req_str(v, "preset")?;
-    let levels = preset_levels(id).ok_or_else(|| CmdError::Params("`preset` must be headings, article, outlineHeadings or chapter".into()))?;
+    let levels = preset_levels(id)
+        .ok_or_else(|| CmdError::Params("`preset` must be headings, paddedHeadings, statute, article, outlineHeadings or chapter".into()))?;
     let levels: Vec<Value> = levels.iter().map(level_json).collect();
     let created = define(s, &json!({"levels": levels, "apply": false, "name": id}))?;
     let num = created
@@ -307,9 +329,10 @@ pub fn define_bullet(s: &mut Session, v: &Value) -> CmdResult {
 
     let styles = s.doc.styles.clone();
     let level_of = |props: &doc4me_doc::props::ParaProps| styles.resolve_para(props).numbering.filter(|n| n.num != 0).map_or(0, |n| n.level);
-    let story = s.sel.focus.story;
+    let story = s.sel.ordered().0.story;
+    let (list_paths, blank_paths) = super::para::list_target_paths(s);
     let used: std::collections::BTreeSet<u8> =
-        s.selected_paragraph_paths().iter().filter_map(|path| s.doc.para(story, path)).map(|para| level_of(&para.props)).collect();
+        list_paths.iter().filter_map(|path| s.doc.para(story, path)).map(|para| level_of(&para.props)).collect();
     let mut levels = levels_for(ListKind::BulletChar(ch));
     for level in used {
         if let Some(level) = levels.get_mut(usize::from(level)) {
@@ -339,7 +362,7 @@ pub fn define_bullet(s: &mut Session, v: &Value) -> CmdResult {
     let num_id = numbering.next_num_id();
     numbering.nums.push(Num { id: num_id, abstract_id, ..Default::default() });
 
-    super::para::fmt(s, &|props| {
+    super::para::apply_to_list_targets(s, &list_paths, &blank_paths, &|props| {
         let level = level_of(props);
         props.numbering = Some(NumRef { num: num_id, level });
         props.indent_left = None;
@@ -416,6 +439,19 @@ fn define(s: &mut Session, v: &Value) -> CmdResult {
             nid
         }
     };
+    // Skipped blank paragraphs that were in a list before this command: only those have numbering to
+    // clear. Worked out before the styles are linked below, so a blank paragraph that is numbered
+    // only by a style linked in this call is left alone (a direct "no list" would override the link).
+    // Once the styles are linked, those the linked styles number in this list are dropped as well.
+    let apply = p::bool(v, "apply").unwrap_or(true);
+    let (list_paths, blank_paths) = if apply { super::para::list_target_paths(s) } else { Default::default() };
+    let blank_paths: Vec<_> = {
+        let story = s.sel.ordered().0.story;
+        blank_paths
+            .into_iter()
+            .filter(|path| s.doc.para(story, path).is_some_and(|x| s.doc.styles.resolve_para(&x.props).numbering.is_some_and(|n| n.num != 0)))
+            .collect()
+    };
     // Levels linked to a paragraph style number every paragraph in that style.
     let mut linked = Vec::new();
     for (i, l) in levels.iter().enumerate() {
@@ -428,7 +464,20 @@ fn define(s: &mut Session, v: &Value) -> CmdResult {
     if !linked.is_empty() {
         touch_styles(s, &linked)?;
     }
-    if p::bool(v, "apply").unwrap_or(true) {
+    // A blank paragraph with no numbering of its own that a linked style numbers in this list now
+    // follows that style, whether the link is new or was already there: leave it alone.
+    let blank_paths: Vec<_> = {
+        let story = s.sel.ordered().0.story;
+        blank_paths
+            .into_iter()
+            .filter(|path| {
+                s.doc.para(story, path).is_none_or(|x| {
+                    x.props.numbering.is_some_and(|n| n.num != 0) || s.doc.styles.resolve_para(&x.props).numbering.is_none_or(|n| n.num != num)
+                })
+            })
+            .collect()
+    };
+    if apply {
         // The style each level is linked to (its id), by level.
         let level_style: Vec<Option<String>> = levels
             .iter()
@@ -436,10 +485,10 @@ fn define(s: &mut Session, v: &Value) -> CmdResult {
             .collect();
         // Applying a linked heading style also clears direct font, size, and colour overrides so
         // the paragraph takes the style's look.
-        let story = s.sel.focus.story;
-        let paths = s.selected_paragraph_paths();
+        let story = s.sel.ordered().0.story;
+        let paths = list_paths;
         let before: Vec<Option<String>> = paths.iter().map(|path| s.doc.para(story, path).and_then(|para| para.props.style.clone())).collect();
-        super::para::fmt(s, &|pp| {
+        super::para::apply_to_list_targets(s, &paths, &blank_paths, &|pp| {
             // A paragraph in a style linked to one of these levels is numbered by that style.
             if pp.style.as_ref().is_some_and(|style| level_style.iter().flatten().any(|linked| linked == style)) {
                 pp.numbering = None;

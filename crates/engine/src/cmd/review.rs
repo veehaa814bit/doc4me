@@ -141,7 +141,7 @@ pub fn specs() -> Vec<CommandSpec> {
         })
         .pure(),
         CommandSpec::new("review.applySuggestion", "Change", "Review › Proofing", |s, v| {
-            let text = p::req_str(v, "text")?.to_string();
+            let text = p::line_feeds(p::req_str(v, "text")?);
             if let Some((a, b, _)) = issue_here(s) {
                 s.sel = Selection { anchor: a, focus: b };
             }
@@ -168,7 +168,7 @@ pub fn specs() -> Vec<CommandSpec> {
 }
 
 fn new_comment(s: &mut Session, v: &Value) -> CmdResult {
-    let text = p::str(v, "text").unwrap_or("").to_string();
+    let text = p::line_feeds(p::str(v, "text").unwrap_or(""));
     let (a, b) = s.sel.ordered();
     let (a, b) = if a == b {
         // Comment on the word at the caret.
@@ -215,9 +215,9 @@ fn reply(s: &mut Session, v: &Value) -> CmdResult {
     if !s.doc.comments.contains_key(&parent) {
         return Err(CmdError::Params("no such comment".into()));
     }
-    let text = p::req_str(v, "text")?;
+    let text = p::line_feeds(p::req_str(v, "text")?);
     let style = comment_style(s);
-    let part = s.doc.add_part(PartKind::Comment, vec![para_block(comment_para(text, style.as_deref()))]);
+    let part = s.doc.add_part(PartKind::Comment, vec![para_block(comment_para(&text, style.as_deref()))]);
     let id = doc4me_doc::free_id(s.doc.comments.keys().copied(), 0);
     let initials = s.user_initials();
     s.doc.comments.insert(
@@ -240,7 +240,7 @@ fn reply(s: &mut Session, v: &Value) -> CmdResult {
 fn edit_comment(s: &mut Session, v: &Value) -> CmdResult {
     validate_comment_id(v)?;
     let id = p::u64(v, "id").and_then(|x| u32::try_from(x).ok()).ok_or_else(|| CmdError::Params("`id` required".into()))?;
-    let text = p::req_str(v, "text")?;
+    let text = p::line_feeds(p::req_str(v, "text")?);
     let part = s.doc.comments.get(&id).map(|c| c.part).ok_or_else(|| CmdError::Params("no such comment".into()))?;
     const MAX_PARAGRAPHS: usize = 10_000;
     if text.matches('\n').nth(MAX_PARAGRAPHS - 1).is_some() {
@@ -975,8 +975,59 @@ fn resolve_sel_with(s: &mut Session, v: &Value, accept: bool) -> CmdResult {
     resolve_sel(s, accept, p::bool(v, "next") == Some(true))
 }
 
+/// Inserting a note takes the caret into it. If resolving revisions removes its last
+/// reference, put the caret at the anchor before remapping offsets and joining paragraphs.
+/// When that anchor lies in another note that loses its last reference too (a note inserted
+/// from inside a note), the caret goes on to that note's anchor, so it ends in a story that stays.
+fn removed_note_anchor(s: &Session, resolution: Resolution<'_>) -> Option<Pos> {
+    let mut note = s.sel.focus.story;
+    let mut seen = Vec::new();
+    let mut at = None;
+    while let StoryRef::Part(id) = note {
+        if seen.contains(&id) {
+            break;
+        }
+        seen.push(id);
+        let Some(anchor) = single_removed_note_anchor(s, id, resolution) else { break };
+        note = anchor.story;
+        at = Some(anchor);
+    }
+    at
+}
+
+/// The anchor of note `id` when resolving removes every reference to it from other shown stories.
+/// The note's own number is not a reference from another story.
+fn single_removed_note_anchor(s: &Session, id: u32, resolution: Resolution<'_>) -> Option<Pos> {
+    let note = StoryRef::Part(id);
+    if !matches!(s.doc.parts.get(&id)?.kind, PartKind::Footnote | PartKind::Endnote) {
+        return None;
+    }
+    let mut anchor = None;
+    for story in s.doc.shown_stories().into_iter().filter(|st| *st != note) {
+        for path in s.doc.para_paths(story) {
+            let para = s.doc.para(story, &path)?;
+            let mut runs = para.run_ranges().peekable();
+            for (off, obj) in para.objects_with_offsets() {
+                if !matches!(obj, InlineObject::NoteRef { id: target, .. } if *target == id) {
+                    continue;
+                }
+                while runs.next_if(|(range, _)| range.end <= off).is_some() {}
+                let (_, props) = runs.peek()?;
+                if !resolution.removes(props.ins.is_some(), props.del) {
+                    return None;
+                }
+                anchor.get_or_insert_with(|| Pos::new(story, path.clone(), off));
+            }
+        }
+    }
+    anchor
+}
+
 fn resolve_all(s: &mut Session, accept: bool) -> CmdResult {
     let resolution = if accept { Resolution::AcceptAll } else { Resolution::Reject };
+    if let Some(at) = removed_note_anchor(s, resolution) {
+        s.sel = Selection::caret(at);
+    }
     let mut offsets = [&s.sel.anchor, &s.sel.focus].map(|end| resolved_offset(s, end, resolution));
     s.sel.anchor.off = offsets[0];
     s.sel.focus.off = offsets[1];
@@ -1649,15 +1700,14 @@ fn suggestions(s: &mut Session, v: &Value) -> CmdResult {
 /// The word at the caret that the thesaurus looks up and a chosen synonym replaces: the word unit
 /// without the spaces after it or the quotes around it, so `‘good’` is `good`, and its quotes stay
 /// when it is replaced; an apostrophe inside a word (`don’t`) is kept.
-pub fn thesaurus_word(s: &Session) -> Option<(Pos, Pos)> {
-    let f = &s.sel.focus;
-    let p = s.doc.para_at(f)?;
-    let (a, b) = p.word_at(f.off);
+pub fn thesaurus_word(s: &Session, at: &Pos) -> Option<(Pos, Pos)> {
+    let p = s.doc.para_at(at)?;
+    let (a, b) = p.word_at(at.off);
     let w = p.text.get(a..b)?;
     let edge = |c: char| c.is_whitespace() || matches!(c, '’' | '‘' | '\'');
     let start = a + (w.len() - w.trim_start_matches(edge).len());
     let end = (a + w.trim_end_matches(edge).len()).max(start);
-    Some((Pos { off: start, ..f.clone() }, Pos { off: end, ..f.clone() }))
+    Some((Pos { off: start, ..at.clone() }, Pos { off: end, ..at.clone() }))
 }
 
 /// A tiny built-in thesaurus of common words (our own list).
@@ -1696,7 +1746,7 @@ fn thesaurus(s: &mut Session, v: &Value) -> CmdResult {
     let word = match p::str(v, "word") {
         Some(w) => w.to_lowercase(),
         None => {
-            let (a, b) = thesaurus_word(s).ok_or_else(|| CmdError::Failed("no word".into()))?;
+            let (a, b) = thesaurus_word(s, &s.sel.focus).ok_or_else(|| CmdError::Failed("no word".into()))?;
             s.doc.para_at(&a).and_then(|p| p.text.get(a.off..b.off)).unwrap_or("").to_lowercase()
         }
     };

@@ -112,6 +112,9 @@ impl Session {
         v.seen = self.seen_now(if current { seen.clone() } else { Seen::default() });
         swap(&mut self.sel, &mut v.sel);
         swap(&mut self.view, &mut v.view);
+        // The saved pen gallery belongs to the session: it stays in the active slot, so showing a
+        // window again cannot undo a change to it. The picked tool travels with the view.
+        swap(&mut self.view.draw.pens, &mut v.view.draw.pens);
         swap(&mut self.pending, &mut v.pending);
         swap(&mut self.pending_at, &mut v.pending_at);
         swap(&mut self.goal_x, &mut v.goal_x);

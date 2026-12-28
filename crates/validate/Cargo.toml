@@ -9,6 +9,7 @@ description = "Structural integrity validation for Doc4Me OOXML (.docx) packages
 workspace = true
 
 [dependencies]
+chrono = { workspace = true }
 # Version 3, whose handling of damaged archives the package checks were written against.
 zip = { version = "3", default-features = false, features = ["deflate"] }
 quick-xml = { workspace = true }
@@ -25,3 +26,4 @@ rayon = { workspace = true }
 [dev-dependencies]
 cfb = { workspace = true }
 serde_json = { workspace = true }
+sha2 = { workspace = true }

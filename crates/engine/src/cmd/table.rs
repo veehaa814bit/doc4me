@@ -125,7 +125,7 @@ pub fn specs() -> Vec<CommandSpec> {
             }
             let set = |x: Option<&str>, cur: &Option<String>| match x {
                 Some(x) if x.trim().is_empty() => None,
-                Some(x) => Some(doc4me_doc::para::cap_alt(x)),
+                Some(x) => Some(doc4me_doc::para::cap_alt(&p::line_feeds(x))),
                 None => cur.clone(),
             };
             with_table(s, |t| {
@@ -1061,13 +1061,28 @@ fn del_col(s: &mut Session, _: &Value) -> CmdResult {
     if ncols <= 1 {
         return del_table(s, &Value::Null);
     }
-    // Every grid column a selected cell covers goes (the caret's alone without a selection).
+    // A short row can end before the selection does, and a merged cell can reach past it.
+    // Delete only the columns both occupied by selected cells and in the selected range.
     let mut cols = std::collections::BTreeSet::new();
-    for (rr, cc) in cells {
+    for &(rr, cc) in &cells {
         let g = t.grid_col(rr, cc);
         let span = t.rows.get(rr).and_then(|x| x.cells.get(cc)).map_or(1, doc4me_doc::Cell::span);
         cols.extend(g..g.saturating_add(span).min(ncols));
     }
+    // A merged cell reaches past the selected columns: a column in which a row with selected
+    // cells has another, unselected cell stays.
+    let selected_rows: std::collections::BTreeSet<usize> = cells.iter().map(|x| x.0).collect();
+    cols.retain(|g| {
+        selected_rows.iter().all(|&rr| {
+            t.rows.get(rr).is_none_or(|row| {
+                (0..row.cells.len()).all(|cc| {
+                    let from = t.grid_col(rr, cc);
+                    let to = from.saturating_add(row.cells.get(cc).map_or(1, doc4me_doc::Cell::span));
+                    !(from..to).contains(g) || cells.contains(&(rr, cc))
+                })
+            })
+        })
+    });
     if cols.is_empty() {
         cols.insert(t.grid_col(r, c));
     }
@@ -1905,7 +1920,7 @@ fn cell_in_path(p: &[u32], i: usize) -> Option<(Path, usize, usize)> {
 }
 
 /// Where row `r` of table `tp` starts and ends: its first cell's start and its last cell's end.
-fn row_ends(doc: &doc4me_doc::Document, story: StoryRef, tp: &Path, r: usize) -> Option<(Pos, Pos)> {
+pub(super) fn row_ends(doc: &doc4me_doc::Document, story: StoryRef, tp: &Path, r: usize) -> Option<(Pos, Pos)> {
     let mut row = tp.0.clone();
     row.push(u32::try_from(r).ok()?);
     let mut paths = doc.para_paths(story).into_iter().filter(|q| q.0.starts_with(&row));

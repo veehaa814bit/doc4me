@@ -221,7 +221,13 @@ fn paste_special(s: &mut Session, v: &Value) -> CmdResult {
             format!("the clipboard has no {fmt} content (available: {})", ids.join(", "))
         }));
     };
-    let frag = match fmt {
+    // This document's own copy as HTML or RTF, which can be what a tracked cut took away.
+    let own = match fmt {
+        "html" | "rtf" if v.get(fmt).is_none_or(Value::is_null) => own_copy(s, v).is_some(),
+        "html" => matches!(marked_copy(s, v), Some((_, Origin::Ours))),
+        _ => false,
+    };
+    let mut frag = match fmt {
         "text" => {
             super::paste_text_spaced(s, &src.replace("\r\n", "\r").replace('\n', "\r"))?;
             let mut r = sel_result(s)?;
@@ -241,6 +247,10 @@ fn paste_special(s: &mut Session, v: &Value) -> CmdResult {
         "html" => adopt(s, import_html(&src, p::str(v, "html").and(p::str(v, "text")))),
         _ => adopt(s, doc4me_formats::rtf::import(src.as_bytes()).map_err(|e| CmdError::Failed(format!("bad RTF: {e}")))?),
     };
+    // Not with text boxes: read from HTML or RTF, they have lost what their links are found by.
+    if own && frag.parts.is_empty() {
+        frag.radio_source = s.clipboard.as_ref().and_then(|copy| copy.radio_source);
+    }
     insert_spaced(s, frag)?;
     let mut r = sel_result(s)?;
     r["pastedAs"] = json!(fmt);

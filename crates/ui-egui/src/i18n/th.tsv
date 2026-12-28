@@ -3693,3 +3693,107 @@ spacing	Normal	ปกติ
 	Find “{text}” in the document	ค้นหา “{text}” ในเอกสาร
 	Expand Selection	ขยายการเลือก
 	Also: s2 (section), l10 (line), +2 or -1 (from here), %50 (halfway).	ใช้ได้ด้วย: s2 (ส่วน), l10 (บรรทัด), +2 หรือ -1 (จากตรงนี้), %50 (กึ่งกลาง)
+	Copy path	คัดลอกเส้นทางไฟล์
+	Copied the document path	คัดลอกเส้นทางของเอกสารแล้ว
+	The document is no longer on the recent list.	เอกสารนี้ไม่อยู่ในรายการล่าสุดแล้ว
+	Couldn't copy the document path.	คัดลอกเส้นทางของเอกสารไม่ได้
+	File not found	ไม่พบไฟล์
+	Sort Paragraphs	เรียงลำดับย่อหน้า
+	Sort the selected paragraphs by their text	เรียงย่อหน้าที่เลือกตามข้อความ
+	The selected paragraphs changed. Close this and choose Sort again.	ย่อหน้าที่เลือกเปลี่ยนไปแล้ว ปิดกล่องนี้แล้วเลือกเรียงลำดับอีกครั้ง
+	Repeated word: "{word}"	คำซ้ำ: "{word}"
+	Heading level skipped (Heading {level} after Heading {previous})	ข้ามระดับหัวเรื่อง (หัวเรื่อง {level} อยู่ถัดจากหัวเรื่อง {previous})
+	Text is hard to read: contrast {ratio}:1, {needed}:1 needed	ข้อความอ่านยาก: ความต่างสี {ratio}:1 ควรมีอย่างน้อย {needed}:1
+	{n} empty paragraphs in a row	ย่อหน้าว่างติดกัน {n} ย่อหน้า
+	Row {row} of a table is empty: it looks like spacing	แถวที่ {row} ของตารางว่างเปล่า ดูเหมือนใช้เว้นระยะ
+	Column {column} of a table is empty: it looks like spacing	คอลัมน์ที่ {column} ของตารางว่างเปล่า ดูเหมือนใช้เว้นระยะ
+	Alternative text is a file name	ข้อความแสดงแทนเป็นชื่อไฟล์
+	Chart or diagram has no alternative text	แผนภูมิหรือไดอะแกรมไม่มีข้อความแสดงแทน
+	Missing alternative text	ไม่มีข้อความแสดงแทน
+	Document has no default proofing language	เอกสารไม่มีภาษาพิสูจน์อักษรเริ่มต้น
+	Choose a default proofing language in Review > Language	เลือกภาษาพิสูจน์อักษรเริ่มต้นที่ ตรวจทาน > ภาษา
+	Document has no title	เอกสารไม่มีชื่อเรื่อง
+	file.properties {title}	file.properties {title}
+	Link text "click here" isn't descriptive	ข้อความลิงก์ "click here" ไม่ได้บอกว่าลิงก์ไปที่ใด
+	Object isn't in line with text, so its reading order is unclear	วัตถุไม่ได้อยู่ในบรรทัดเดียวกับข้อความ ลำดับการอ่านจึงไม่ชัดเจน
+	Place it in line with text (Layout › Wrap Text)	จัดให้อยู่ในบรรทัดเดียวกับข้อความ (เค้าโครง › ตัดข้อความ)
+	Table has merged cells, which screen readers can lose track of	ตารางมีเซลล์ที่ผสานกัน โปรแกรมอ่านหน้าจออาจอ่านตำแหน่งผิด
+	Split the merged cells (Table Layout › Merge)	แยกเซลล์ที่ผสานกัน (เค้าโครงตาราง › ผสาน)
+	Table has no alternative text	ตารางไม่มีข้อความแสดงแทน
+	Give it a title or description (table.altText)	ใส่ชื่อหรือคำอธิบายให้ตาราง (table.altText)
+	Table has no header row	ตารางไม่มีแถวหัวตาราง
+	Repeat the first row as a header row (table.repeatHeader)	ให้แถวแรกเป็นแถวหัวตารางที่ซ้ำทุกหน้า (table.repeatHeader)
+	This line looks like a heading but is not in the document outline	บรรทัดนี้ดูเหมือนหัวเรื่องแต่ไม่อยู่ในโครงร่างเอกสาร
+	Choose the appropriate heading level in Home › Styles	เลือกระดับหัวเรื่องที่เหมาะสมที่ หน้าแรก › สไตล์
+	Describe it in the Alt Text pane (object.altText), or mark it decorative	อธิบายวัตถุในบานหน้าต่างข้อความแสดงแทน (object.altText) หรือทำเครื่องหมายว่าเป็นของตกแต่ง
+	Delete the column and use cell margins instead	ลบคอลัมน์นี้แล้วใช้ระยะขอบเซลล์แทน
+	Delete the row and use cell margins or spacing instead	ลบแถวนี้แล้วใช้ระยะขอบเซลล์หรือระยะห่างแทน
+	Use Space Before/After (Layout › Paragraph) or a page break instead of empty paragraphs	ใช้ระยะก่อน/หลังย่อหน้า (เค้าโครง › ย่อหน้า) หรือตัวแบ่งหน้าแทนย่อหน้าว่าง
+	Use a darker or lighter text colour, or change the shading behind it	ใช้สีข้อความที่เข้มหรืออ่อนกว่านี้ หรือเปลี่ยนแรเงาด้านหลัง
+	Use the next heading level down, so the outline has no gaps	ใช้ระดับหัวเรื่องถัดลงไป โครงร่างจะได้ไม่ขาดช่วง
+	Custom format	รูปแบบกำหนดเอง
+	Update automatically	อัปเดตโดยอัตโนมัติ
+	Default format saved.	บันทึกรูปแบบเริ่มต้นแล้ว
+	Defaults were kept. Choose a date format to save new defaults.	คงค่าเริ่มต้นเดิมไว้ เลือกรูปแบบวันที่เพื่อบันทึกค่าเริ่มต้นใหม่
+	Invalid date format. Default was not changed.	รูปแบบวันที่ไม่ถูกต้อง ค่าเริ่มต้นไม่เปลี่ยน
+	Reference type:	ชนิดการอ้างอิง:
+	Insert reference to:	แทรกการอ้างอิงถึง:
+	For which item:	สำหรับรายการใด:
+	Nothing of this type in the document.	ไม่มีรายการชนิดนี้ในเอกสาร
+	Heading	หัวเรื่อง
+	Heading text	ข้อความหัวเรื่อง
+	Bookmark text	ข้อความที่คั่นหน้า
+	Entire caption	คำอธิบายทั้งหมด
+	Only label and number	เฉพาะป้ายชื่อและหมายเลข
+	Page number	หมายเลขหน้า
+	Above/below	ด้านบน/ด้านล่าง
+	Edit Chart Title	แก้ไขชื่อแผนภูมิ
+	Edit Title…	แก้ไขชื่อ…
+	The selection changed while this dialog was open. Cancel, then choose Edit Title again.	ส่วนที่เลือกเปลี่ยนไประหว่างเปิดกล่องโต้ตอบนี้ ให้ยกเลิกแล้วเลือกแก้ไขชื่ออีกครั้ง
+	Shadow angle	มุมเงา
+	Shadow distance	ระยะเงา
+	Shadow blur	ความเบลอของเงา
+	Shadow opacity	ความทึบของเงา
+	Glow size	ขนาดการเรืองแสง
+	Glow opacity	ความทึบของการเรืองแสง
+	Default document zoom:	การซูมเริ่มต้นของเอกสาร:
+	Use document zoom	ใช้การซูมของเอกสาร
+	Text Width	ความกว้างข้อความ
+	Override zoom saved in documents	ใช้แทนการซูมที่บันทึกไว้ในเอกสาร
+	Applies to new and opened documents. Saved document zoom takes priority unless you override it.	ใช้กับเอกสารใหม่และเอกสารที่เปิด การซูมที่บันทึกไว้ในเอกสารมีผลก่อน เว้นแต่เลือกใช้แทน
+	Skip blank paragraphs	ข้ามย่อหน้าว่าง
+	Heading numbers: 1 / 1.01 / 1.01.01	หมายเลขหัวเรื่อง: 1 / 1.01 / 1.01.01
+	Statute: 1 / 1(a) / 1(a)(1)	กฎหมาย: 1 / 1(a) / 1(a)(1)
+	{n} results	{n} ผลลัพธ์
+	Couldn't copy to the clipboard. Try again; after a Cut, undo it first.	คัดลอกไปยังคลิปบอร์ดไม่ได้ ลองอีกครั้ง หากเพิ่งตัด ให้เลิกทำก่อน
+	{name} options	ตัวเลือก {name}
+	Open list	เปิดรายการ
+	Account	บัญชี
+	Previous Styles	สไตล์ก่อนหน้า
+	Next Styles	สไตล์ถัดไป
+	Go to Record	ไปที่ระเบียน
+	Style set: {name}	ชุดสไตล์: {name}
+	Basic	พื้นฐาน
+	Shaded	แรเงา
+	Casual	สบาย ๆ
+	Minimalist	มินิมัล
+	Bright Green	เขียวสว่าง
+	Dark Blue	น้ำเงินเข้ม
+	Dark Red	แดงเข้ม
+	Dark Yellow	เหลืองเข้ม
+	Gray-25%	เทา 25%
+	Gray-50%	เทา 50%
+	Green	เขียว
+	Pink	ชมพู
+	Teal	เขียวอมน้ำเงิน
+	Turquoise	ฟ้าคราม
+	Violet	ม่วง
+	White	ขาว
+	Yellow	เหลือง
+	Tab stop type	ชนิดแท็บหยุด
+	Local font access is not supported by your browser.	เบราว์เซอร์นี้ไม่รองรับการเข้าถึงฟอนต์ในเครื่อง
+	Local font access was denied.	ไม่ได้รับอนุญาตให้เข้าถึงฟอนต์ในเครื่อง
+	Loaded {count} system fonts.	โหลดฟอนต์ของระบบแล้ว {count} ฟอนต์
+	No system fonts were loaded; some failed or were skipped.	ไม่ได้โหลดฟอนต์ของระบบ บางฟอนต์โหลดไม่สำเร็จหรือถูกข้าม
+	No system fonts were found.	ไม่พบฟอนต์ของระบบ
+	All system fonts are already available.	ฟอนต์ของระบบทั้งหมดพร้อมใช้งานอยู่แล้ว

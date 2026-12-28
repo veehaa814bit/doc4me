@@ -347,10 +347,10 @@ fn hit_and_caret_agree() {
         assert_eq!(back, pos, "off {off}");
     }
     let c1 = l.caret(&Pos::body(1, 0)).unwrap();
-    let (down, _) = l.vertical(&Pos::body(0, 0), None, 1, 0).unwrap();
+    let (down, _, _) = l.vertical(&Pos::body(0, 0), None, 1, 0).unwrap();
     assert_eq!(down.path, Path::top(1));
     assert!(c1.top > l.caret(&Pos::body(0, 0)).unwrap().top);
-    let (up, _) = l.vertical(&Pos::body(1, 3), None, -1, 0).unwrap();
+    let (up, _, _) = l.vertical(&Pos::body(1, 3), None, -1, 0).unwrap();
     assert_eq!(up.path, Path::top(0));
 }
 
@@ -1727,7 +1727,7 @@ fn border_lines(d: &Document) -> Vec<(f32, f32, f32, f32)> {
     border_lines_in(d, &lay(d))
 }
 
-fn border_lines_in(d: &Document, l: &DocLayout) -> Vec<(f32, f32, f32, f32)> {
+pub(crate) fn border_lines_in(d: &Document, l: &DocLayout) -> Vec<(f32, f32, f32, f32)> {
     display::page_display(d, &l.pages[0], &display::DisplayOptions::default())
         .into_iter()
         .filter_map(|i| if let display::Draw::Line { x0, y0, x1, y1, .. } = i { Some((x0, y0, x1, y1)) } else { None })
@@ -6957,7 +6957,15 @@ fn footer_page_total_needs_one_body_pass() {
     d.last_section.footers.default = Some(id);
     let first = |d: &Document| {
         let totals = Totals::first_guess(d.sections().len());
-        layout_pass(d, &mut LayoutCache::new(), &LayoutOptions::default(), &HashMap::new(), &totals, true, (&EarlyFloats::new(), true))
+        layout_pass(
+            d,
+            &mut LayoutCache::new(),
+            &LayoutOptions::default(),
+            (&HashMap::new(), &Default::default()),
+            &totals,
+            true,
+            (&EarlyFloats::new(), true),
+        )
     };
     assert!(matches!(first(&d), Pass::Done(l) if l.pages.len() == 3), "the footer's total asked for another pass");
     // The same field in the body is only known once every page is laid out.
@@ -9853,4 +9861,168 @@ fn word_2003_indent_rules_keep_the_indent_where_they_do_not_apply() {
     let (margin, _) = word_2003_indent_lefts(11, true, &|f| f.x = -197.0, false, &|_| {});
     assert!(margin.iter().all(|&x| x >= -0.01), "no line starts in the margin: {margin:?}");
     assert!((margin[0] - 0.0).abs() < 0.01, "the line starts at the paragraph's edge: {margin:?}");
+}
+
+#[test]
+fn consecutive_unbordered_shaded_paragraphs_shade_the_space_between_them() {
+    // #12243: consecutive paragraphs with the same shading, no borders, and space after draw as
+    // one continuous shaded box (both screen rendering and PDF draw the layout's `Placed::Fill`).
+    let (shade, other) = (doc4me_doc::props::Rgb(0xED, 0xF1, 0xF4), doc4me_doc::props::Rgb(0xDD, 0xE2, 0xE7));
+    let shaded = |middle| {
+        let mut d = Document::from_text("Before\nfirst shaded paragraph\nsecond shaded paragraph\nthird shaded paragraph\nAfter");
+        for i in 1..4 {
+            let p = d.para_mut(StoryRef::Body, &Path::top(i)).unwrap();
+            p.props.shading = Some(if i == 2 { middle } else { shade });
+            (p.props.space_before, p.props.space_after) = (Some(0.0), Some(6.0));
+        }
+        let l = lay(&d);
+        let items = &l.pages[0].items;
+        let lines: Vec<(f32, f32)> = items
+            .iter()
+            .filter_map(|i| if let Placed::Lines { y, para, l0, l1, .. } = i { item_bottom(*y, para, *l0, *l1).map(|b| (*y, b)) } else { None })
+            .collect();
+        let fills: Vec<Rect> = items.iter().filter_map(|i| if let Placed::Fill { rect, .. } = i { Some(*rect) } else { None }).collect();
+        (lines, fills)
+    };
+    let (lines, fills) = shaded(shade);
+    assert_eq!(fills.len(), 1, "{fills:?}");
+    // One continuous band spans all three paragraphs and the 6 pt spaces between them.
+    assert!(lines[2].0 - lines[1].1 > 5.9 && lines[3].0 - lines[2].1 > 5.9, "{lines:?}");
+    assert!(fills[0].y <= lines[1].0 + 0.01 && fills[0].bottom() >= lines[3].1 - 0.01, "{lines:?} {fills:?}");
+    assert!(fills[0].y >= lines[0].1 - 0.01 && fills[0].bottom() <= lines[4].0 + 0.01, "{lines:?} {fills:?}");
+    // A different shading colour breaks the band and leaves the gaps unshaded.
+    let (_, fills) = shaded(other);
+    assert_eq!(fills.len(), 3, "{fills:?}");
+    assert!(fills[1].y - fills[0].bottom() > 5.9 && fills[2].y - fills[1].bottom() > 5.9, "{fills:?}");
+}
+
+#[test]
+fn unbordered_shading_joins_paragraphs_by_the_indents_they_are_laid_out_with() {
+    // #12243: the gap is shaded only between fills with the same sides, whatever the indents
+    // were given in.
+    let shade = doc4me_doc::props::Rgb(0xED, 0xF1, 0xF4);
+    // The fills of two shaded paragraphs with space between them, `set` changing each.
+    let fills = |in_cell: bool, set: &dyn Fn(&mut Paragraph, usize)| {
+        let mut d = Document::from_text("first\nsecond");
+        for i in 0..2 {
+            let p = d.para_mut(StoryRef::Body, &Path::top(i)).unwrap();
+            p.props.shading = Some(shade);
+            (p.props.space_before, p.props.space_after) = (Some(0.0), Some(6.0));
+            set(p, i);
+        }
+        if in_cell {
+            let mut table = Table::new(1, 1, 300.0);
+            table.rows[0].cells[0].blocks = d.body.clone();
+            d.body = vec![Arc::new(Block::Table(table))];
+        }
+        let items = lay(&d).pages[0].items.clone();
+        items.iter().filter_map(|i| if let Placed::Fill { rect, color } = i { (*color == shade).then_some(*rect) } else { None }).collect::<Vec<_>>()
+    };
+    for in_cell in [false, true] {
+        // One character is the paragraph mark's size: different sizes, different indents.
+        let chars = |sizes: [f32; 2]| {
+            fills(in_cell, &|p, i| {
+                p.props.indent_left_chars = Some(1.0);
+                p.mark.size = Some(sizes[i]);
+            })
+        };
+        assert_eq!(chars([12.0, 12.0]).len(), 1, "cell {in_cell}");
+        let apart = chars([12.0, 24.0]);
+        assert!(apart.len() == 2 && apart[1].y - apart[0].bottom() > 5.9, "cell {in_cell}: {apart:?}");
+        // The same indent given in characters and in points.
+        let same = fills(in_cell, &|p, i| {
+            p.mark.size = Some(24.0);
+            if i == 0 {
+                p.props.indent_left_chars = Some(1.0);
+            } else {
+                p.props.indent_left = Some(24.0);
+            }
+        });
+        assert_eq!(same.len(), 1, "cell {in_cell}: {same:?}");
+        // A hanging indent moves the fill's side out.
+        let hanging = fills(in_cell, &|p, i| {
+            p.props.indent_left = Some(36.0);
+            p.props.indent_first = Some(if i == 0 { 0.0 } else { -18.0 });
+        });
+        assert!(hanging.len() == 2 && hanging[1].y - hanging[0].bottom() > 5.9, "cell {in_cell}: {hanging:?}");
+    }
+    // In a cell, shading at the column's edge or beyond it runs out to the cell's edge: indents
+    // of 0 and -3 pt draw the same sides there, and different ones in the body.
+    let out = |in_cell: bool| fills(in_cell, &|p, i| p.props.indent_left = Some(if i == 0 { 0.0 } else { -3.0 }));
+    let (cell, body) = (out(true), out(false));
+    assert_eq!(cell.len(), 1, "{cell:?}");
+    assert!(body.len() == 2 && body[1].y - body[0].bottom() > 5.9, "{body:?}");
+}
+
+#[test]
+fn a_shaded_paragraph_that_shares_a_line_is_joined_to_the_fill_drawn_above_it() {
+    // #3986: `Omega` goes on from `Alpha`'s line (its mark is hidden) and draws no fill of its
+    // own there, so `After` is joined to what is drawn, `Alpha`'s sides, not `Omega`'s.
+    let shade = doc4me_doc::props::Rgb(0xED, 0xF1, 0xF4);
+    let fills = |after_indent: f32| {
+        let mut d = Document::from_text("Alpha\nOmega\nAfter");
+        d.para_mut(StoryRef::Body, &Path::top(0)).unwrap().mark.hidden = Some(true);
+        for i in 0..3 {
+            let p = d.para_mut(StoryRef::Body, &Path::top(i)).unwrap();
+            p.props.shading = Some(shade);
+            (p.props.space_before, p.props.space_after) = (Some(0.0), Some(if i == 1 { 6.0 } else { 0.0 }));
+            if i == 1 {
+                p.props.indent_left = Some(20.0);
+            }
+            if i == 2 {
+                p.props.indent_left = Some(after_indent);
+            }
+        }
+        let items = lay(&d).pages[0].items.clone();
+        items.iter().filter_map(|i| if let Placed::Fill { rect, color } = i { (*color == shade).then_some(*rect) } else { None }).collect::<Vec<_>>()
+    };
+    // With `Alpha`'s own sides the gap is shaded; with `Omega`'s it is not.
+    let same = fills(0.0);
+    assert_eq!(same.len(), 1, "{same:?}");
+    let apart = fills(20.0);
+    assert!(apart.len() == 2 && apart[1].y - apart[0].bottom() > 5.9, "{apart:?}");
+}
+
+/// #11472: a numbered paragraph in a widthless frame gets the room its number takes, and no more:
+/// the text stays on one line and ends at the page edge the frame is aligned to.
+#[test]
+fn a_numbered_widthless_frame_fits_its_number_and_text() {
+    use doc4me_doc::numbering::LevelSuffix::{Nothing, Space, Tab};
+    use doc4me_doc::para::{Anchor, FloatAlign};
+    use doc4me_doc::props::{FrameProps, FrameWrap, NumRef};
+    let check = |align, suffix, (left, first): (f32, f32), bidi: bool, text: &str| {
+        let mut d = Document::from_text(&format!("Unframed\n{text}"));
+        d.last_section.page_w = 432.0;
+        (d.last_section.margin_left, d.last_section.margin_right) = (36.0, 36.0);
+        let numbering = Arc::make_mut(&mut d.numbering);
+        let num = numbering.add_list(doc4me_doc::ListKind::Numbered);
+        let level = &mut numbering.abstracts.last_mut().unwrap().levels[0];
+        (level.align, level.suffix) = (align, suffix);
+        let p = d.para_mut(StoryRef::Body, &Path::top(1)).unwrap();
+        p.props.numbering = Some(NumRef { num, level: 0 });
+        (p.props.indent_left, p.props.indent_first, p.props.bidi) = (Some(left), Some(first), Some(bidi));
+        p.props.frame = Some(FrameProps {
+            h_rel: Anchor::Page,
+            v_rel: Anchor::Page,
+            // The side the text ends on, so a frame too wide leaves a gap there.
+            h_align: Some(if bidi { FloatAlign::Start } else { FloatAlign::End }),
+            y: 110.0,
+            wrap: FrameWrap::None,
+            ..Default::default()
+        });
+        let l = lay(&d);
+        let opening_break = usize::from(text.starts_with('\u{c}'));
+        let (start, end) = (l.caret(&Pos::body(1, opening_break)).unwrap(), l.caret(&Pos::body(1, text.len())).unwrap());
+        let case = format!("{align:?} {suffix:?} {left} {first} {text:?}");
+        assert!((start.top - end.top).abs() < 0.5, "{case} wraps: {start:?} {end:?}");
+        assert!((end.x - if bidi { 0.0 } else { 432.0 }).abs() < 0.6, "{case} misses the edge: {end:?}");
+    };
+    for align in [Align::Left, Align::Center, Align::Right] {
+        for (suffix, indents) in [(Tab, (0.0, 0.0)), (Tab, (20.0, 15.0)), (Tab, (36.0, -18.0)), (Space, (0.0, 0.0)), (Nothing, (20.0, 15.0))] {
+            check(align, suffix, indents, false, "alpha beta");
+            check(align, suffix, indents, true, "\u{5d0}\u{5d1}\u{5d2} \u{5d3}\u{5d4}\u{5d5}");
+            // After an opening page break the text starts at the left indent.
+            check(align, suffix, indents, false, "\u{c}alpha beta");
+        }
+    }
 }

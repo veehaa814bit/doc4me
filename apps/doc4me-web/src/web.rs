@@ -1,7 +1,7 @@
 //! The browser shell: web `Services`, drag-and-drop, the unsaved-changes guard and the eframe
 //! web runner.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use doc4me_engine::Session;
@@ -11,6 +11,8 @@ use doc4me_ui_egui::{
 };
 use wasm_bindgen::{JsCast as _, closure::Closure};
 
+use crate::copy_formats::{Copy, Writes};
+
 const DOC_EXTS: &[&str] =
     &["docx", "docm", "dotx", "dotm", "doc", "dot", "odt", "rtf", "txt", "md", "html", "htm", "mht", "mhtml", "tex", "json", "xml"];
 const IMAGE_EXTS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "bmp", "wmf", "emf"];
@@ -18,6 +20,7 @@ const RECIPIENT_EXTS: &[&str] = &["csv", "tsv", "txt", "xlsx", "xlsm", "ods"];
 mod cloud_drive;
 mod fetch;
 mod font_store;
+mod system_fonts;
 const CANVAS_ID: &str = "doc4me_canvas";
 const LOADING_ID: &str = "doc4me_loading";
 const CLOUD_SETTINGS_KEY: &str = "doc4me-cloud-settings-v1";
@@ -69,7 +72,8 @@ pub fn start() {
                     } else {
                         Session::new_blank_in(doc4me_ui_egui::i18n::system_region())
                     };
-                    let mut app = WordApp::new(session, services(inbox.clone(), cc.egui_ctx.clone(), dirty, saves.clone()));
+                    let messages = system_fonts::Messages::default();
+                    let mut app = WordApp::new(session, services(inbox.clone(), cc.egui_ctx.clone(), dirty, saves.clone(), messages.clone()));
                     let cloud_settings = restore_cloud_settings(&mut app);
                     app.session.normal_store = Some(std::sync::Arc::new(NormalStore));
                     if !query().contains("sample") {
@@ -77,7 +81,7 @@ pub fn start() {
                         app.replace_startup_document(doc);
                     }
                     app.autosave = false;
-                    Ok(Box::new(WebShell { app, inbox, cloud_settings }))
+                    Ok(Box::new(WebShell { app, messages, inbox, cloud_settings }))
                 }),
             )
             .await;
@@ -170,6 +174,8 @@ fn set_legal_footer_hidden(document: &web_sys::Document, hidden: bool) {
 /// and feed them through the inbox.
 struct WebShell {
     app: WordApp,
+    /// What work that finished since the last frame has to say.
+    messages: system_fonts::Messages,
     inbox: Inbox,
     cloud_settings: String,
 }
@@ -191,6 +197,12 @@ impl eframe::App for WebShell {
                 }
             });
         }
+        for message in std::mem::take(&mut *self.messages.borrow_mut()) {
+            self.app.status(message);
+        }
+        if COPY_FAILED.replace(false) {
+            self.app.status(doc4me_ui_egui::i18n::t("Couldn't copy to the clipboard. Try again; after a Cut, undo it first.").to_string());
+        }
         self.app.logic(ctx);
         persist_cloud_settings(&self.app, &mut self.cloud_settings);
     }
@@ -204,6 +216,99 @@ impl eframe::App for WebShell {
     }
 }
 
+thread_local! {
+    static WRITES: RefCell<Writes> = RefCell::default();
+    /// Set when the last copy reached the clipboard in no form: the next frame tells the user ([`WebShell::logic`]).
+    static COPY_FAILED: Cell<bool> = const { Cell::new(false) };
+    /// The HTML of the browser's last paste event and when it came: the Paste that event starts takes it.
+    static PASTED_HTML: RefCell<Option<(f64, String)>> = const { RefCell::new(None) };
+}
+
+/// How long (ms) the HTML of a paste event waits for the Paste it belongs to.
+const PASTED_HTML_MS: f64 = 1000.0;
+
+/// Copy and Paste with formatting: a copy goes out as text with its HTML beside it, and Paste gets the HTML the
+/// browser's paste event brought.
+fn system_clipboard(ctx: egui::Context) -> doc4me_ui_egui::system_clipboard::SystemClipboard {
+    doc4me_ui_egui::system_clipboard::SystemClipboard {
+        formats: Default::default(),
+        set: Box::new(move |clip| copy_out(&ctx, clip)),
+        get: Box::new(|| {
+            let pasted = PASTED_HTML.with_borrow_mut(Option::take);
+            let html = pasted.filter(|(at, _)| (0.0..PASTED_HTML_MS).contains(&(js_sys::Date::now() - at))).map(|(_, html)| html);
+            doc4me_ui_egui::system_clipboard::RichClipboard { html, rtf: None }
+        }),
+    }
+}
+
+/// Puts a copy on the browser's clipboard. A browser without clipboard items gets the text from eframe (the error
+/// says so to the caller). One that refuses the item gets the text written on its own; if that is refused too, the
+/// status bar says so, and the user tries again (a new gesture is allowed to write).
+fn copy_out(ctx: &egui::Context, clip: &doc4me_engine::clip_transfer::SystemClip) -> Result<(), String> {
+    let copy = crate::copy_formats::browser_copy(clip);
+    if !WRITES.with_borrow_mut(|w| w.start(&copy)) {
+        return Ok(());
+    }
+    // Started here, while the copy event or the click still allows it.
+    let mut write = match write_item(&copy) {
+        Ok(write) => write,
+        Err(e) => {
+            WRITES.with_borrow_mut(Writes::ended);
+            return Err(format!("{e:?}"));
+        }
+    };
+    let ctx = ctx.clone();
+    let mut written = copy;
+    wasm_bindgen_futures::spawn_local(async move {
+        loop {
+            let mut result = wasm_bindgen_futures::JsFuture::from(write).await;
+            if let Err(e) = &result {
+                log::error!("couldn't copy the item: {e:?}");
+                // Still the copy under way, so that a newer one waits for the text and is written after it.
+                let text = write_text(&written.text).unwrap_or_else(|e| js_sys::Promise::reject(&e));
+                result = wasm_bindgen_futures::JsFuture::from(text).await;
+            }
+            let next = WRITES.with_borrow_mut(Writes::ended);
+            // A newer copy replaces this one, whatever became of it.
+            if let (Err(e), None) = (&result, &next) {
+                log::error!("couldn't copy the text: {e:?}");
+                COPY_FAILED.set(true);
+                ctx.request_repaint();
+            }
+            let Some(next) = next else { return };
+            write = write_item(&next).unwrap_or_else(|e| js_sys::Promise::reject(&e));
+            written = next;
+        }
+    });
+    Ok(())
+}
+
+/// The page's clipboard, where the browser gives it one (a page served over HTTPS or from this computer).
+fn clipboard() -> Result<web_sys::Clipboard, wasm_bindgen::JsValue> {
+    let window = web_sys::window().filter(web_sys::Window::is_secure_context).ok_or("the page has no clipboard access")?;
+    Ok(window.navigator().clipboard())
+}
+
+/// Asks the browser to write `text` alone. An error means that the write did not start.
+fn write_text(text: &str) -> Result<js_sys::Promise, wasm_bindgen::JsValue> {
+    Ok(clipboard()?.write_text(text))
+}
+
+/// Asks the browser to write `copy` as one clipboard item. An error means that the write did not start.
+fn write_item(copy: &Copy) -> Result<js_sys::Promise, wasm_bindgen::JsValue> {
+    let clipboard = clipboard()?;
+    let formats = js_sys::Object::new();
+    for (mime, data) in [("text/plain", Some(&copy.text)), ("text/html", copy.html.as_ref())] {
+        let Some(data) = data else { continue };
+        let options = web_sys::BlobPropertyBag::new();
+        options.set_type(mime);
+        let blob = web_sys::Blob::new_with_str_sequence_and_options(&js_sys::Array::of1(&data.into()), &options)?;
+        js_sys::Reflect::set(&formats, &mime.into(), &blob)?;
+    }
+    let item = web_sys::ClipboardItem::new_with_record_from_str_to_blob_promise(&formats)?;
+    Ok(clipboard.write(&js_sys::Array::of1(&item)))
+}
+
 /// Largest picture pasted from the browser's clipboard (as `insert.picture` allows).
 const MAX_PASTED_BYTES: f64 = (200u32 << 20) as f64;
 /// Most pictures one paste inserts.
@@ -211,12 +316,15 @@ const MAX_PASTED_PICTURES: u32 = 20;
 
 /// Pasting a picture (#45): eframe's paste handler only reads text, so a clipboard holding just
 /// pictures (a screenshot, a browser's Copy Image) is read here and the pictures arrive through
-/// the inbox like dropped ones. A clipboard with text is left to eframe.
+/// the inbox like dropped ones. A clipboard with text is left to eframe; its HTML is kept for the
+/// Paste that follows ([`system_clipboard`]), so this runs before eframe's handler.
 fn listen_for_pasted_pictures(inbox: Inbox, ctx: egui::Context) -> Result<(), String> {
     let document = web_sys::window().and_then(|w| w.document()).ok_or("no document")?;
     let on_paste = wasm_bindgen::closure::Closure::<dyn FnMut(web_sys::ClipboardEvent)>::new(move |e: web_sys::ClipboardEvent| {
         let Some(data) = e.clipboard_data() else { return };
         if !data.get_data("text").unwrap_or_default().is_empty() {
+            let html = data.get_data("text/html").ok().filter(|html| !html.trim().is_empty());
+            PASTED_HTML.with_borrow_mut(|kept| *kept = html.map(|html| (js_sys::Date::now(), html)));
             return;
         }
         let Some(files) = data.files() else { return };
@@ -244,19 +352,21 @@ fn listen_for_pasted_pictures(inbox: Inbox, ctx: egui::Context) -> Result<(), St
             });
         }
     });
-    document.add_event_listener_with_callback("paste", on_paste.as_ref().unchecked_ref()).map_err(|e| format!("{e:?}"))?;
+    document.add_event_listener_with_callback_and_bool("paste", on_paste.as_ref().unchecked_ref(), true).map_err(|e| format!("{e:?}"))?;
     // The listener lives as long as the page.
     on_paste.forget();
     Ok(())
 }
 
 /// `dirty` is the flag the `beforeunload` guard reads ([`guard_unload`]).
-fn services(inbox: Inbox, ctx: egui::Context, dirty: Rc<Cell<bool>>, saves: AsyncSaves) -> Services {
+fn services(inbox: Inbox, ctx: egui::Context, dirty: Rc<Cell<bool>>, saves: AsyncSaves, messages: system_fonts::Messages) -> Services {
+    let font_ctx = ctx.clone();
     let open_inbox = inbox.clone();
     let save_ctx = ctx.clone();
     let fetch_ctx = ctx.clone();
     let cloud_ctx = ctx.clone();
     let async_saves = saves.clone();
+    let copy_ctx = ctx.clone();
     Services {
         open_async: Some(Box::new(move |purpose: &str| {
             let inbox = open_inbox.clone();
@@ -295,8 +405,10 @@ fn services(inbox: Inbox, ctx: egui::Context, dirty: Rc<Cell<bool>>, saves: Asyn
         animations_enabled: Some(animations_enabled()),
         fetch: Some(fetch::hook(fetch_ctx)),
         cloud_drive: Some(cloud_drive::hook(&cloud_ctx)),
+        load_system_fonts: Some(Box::new(move |preferred| system_fonts::load(font_ctx.clone(), messages.clone(), preferred))),
         store_font: Some(Box::new(font_store::store)),
         forget_font: Some(Box::new(font_store::forget)),
+        system_clipboard: Some(system_clipboard(copy_ctx)),
         ..Default::default()
     }
 }

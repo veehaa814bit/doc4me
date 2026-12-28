@@ -31,6 +31,9 @@ pub struct FindExtra {
     pub more: bool,
     /// Special ▾ inserts into Replace with (it last had the focus), not Find what.
     pub to_replace: bool,
+    /// Find what takes the keyboard with its text selected: the dialog has just opened.
+    #[serde(skip)]
+    pub focus: bool,
 }
 
 /// The Special ▾ menu: (name, code) for Find what, without and with wildcards.
@@ -227,6 +230,13 @@ pub enum Dialog {
         /// `opts` when the dialog opened: OK sets only the ones that changed.
         #[serde(skip)]
         opts_was: [bool; 4],
+    },
+    /// Sort Paragraphs: the order, and the text of the paragraphs it opened over (OK sorts no others).
+    ParagraphSort {
+        descending: bool,
+        #[serde(skip)]
+        over: Option<Vec<String>>,
+        message: String,
     },
     /// Tabs (#320).
     Tabs {
@@ -984,6 +994,7 @@ impl Dialog {
             Dialog::RenameDocument { .. } => "renameDocument",
             Dialog::Font { .. } => "font",
             Dialog::Paragraph { .. } => "paragraph",
+            Dialog::ParagraphSort { .. } => "paragraphSort",
             Dialog::Tabs { .. } => "tabs",
             Dialog::Borders { .. } => "borders",
             Dialog::Find { replace_mode: false, .. } => "find",
@@ -1244,6 +1255,7 @@ impl Dialog {
                     opts_was: [rp.mirror_indents, rp.contextual_spacing, rp.suppress_line_numbers, rp.suppress_hyphens],
                 }
             }
+            "paragraphSort" => Dialog::ParagraphSort { descending: false, over: crate::dialogs_para::sort_basis(app), message: String::new() },
             "tabs" => Dialog::Tabs { form: Box::new(crate::dialogs_para::TabsForm::read(app)?) },
             "borders" | "pageBorders" | "shading" => {
                 let tab = match name {
@@ -1275,6 +1287,7 @@ impl Dialog {
                         || app.session.find.ignore_punct
                         || app.session.find.ignore_space,
                     to_replace: false,
+                    focus: true,
                 },
                 replace_mode: name == "replace",
                 message: String::new(),
@@ -1495,10 +1508,14 @@ pub fn table_grid_picker(ui: &mut Ui, app: &mut WordApp) {
     });
     let mut new_hover = (0, 0);
     let mut clicked = None;
-    egui::Grid::new("tgp").spacing(vec2(2.0, 2.0)).show(ui, |ui| {
+    egui::Grid::new("tgp").spacing(vec2(2.0, 2.0)).min_col_width(16.0).min_row_height(16.0).show(ui, |ui| {
         for r in 1..=8 {
             for c in 1..=10 {
                 let (rect, resp) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::click());
+                resp.widget_info(|| {
+                    let name = crate::i18n::fmt(tl!("{cols}×{rows} Table"), &[("cols", &c.to_string()), ("rows", &r.to_string())]);
+                    egui::WidgetInfo::labeled(egui::WidgetType::Button, true, name)
+                });
                 let on = r <= hover.0 && c <= hover.1;
                 ui.painter().rect(
                     rect,
@@ -1507,7 +1524,8 @@ pub fn table_grid_picker(ui: &mut Ui, app: &mut WordApp) {
                     egui::Stroke::new(1.0, if on { t.accent } else { t.border_strong }),
                     egui::StrokeKind::Inside,
                 );
-                if resp.hovered() {
+                // Halfway into the gaps too: between two squares the size stays shown.
+                if ui.rect_contains_pointer(rect.expand(1.0)) {
                     new_hover = (r, c);
                 }
                 if resp.clicked() {
@@ -1564,6 +1582,7 @@ fn window_title(d: &Dialog) -> &'static str {
         Dialog::RenameDocument { .. } => "Rename Document",
         Dialog::Font { .. } => "Font",
         Dialog::Paragraph { .. } => "Paragraph",
+        Dialog::ParagraphSort { .. } => "Sort Paragraphs",
         Dialog::Tabs { .. } => "Tabs",
         Dialog::Borders { .. } => "Borders and Shading",
         Dialog::Find { replace_mode: false, .. } => "Find",
@@ -1911,6 +1930,15 @@ fn apply_font(app: &mut WordApp, d: &Dialog) {
     if !changed.is_empty() || !clear.is_empty() {
         let _ = app.run("format.set", json!({"props": changed, "clear": clear}));
     }
+}
+
+/// Give a text field the keyboard with all its text selected.
+fn select_field(ui: &Ui, field: &egui::Response, text: &str) {
+    field.request_focus();
+    let mut state = egui::text_edit::TextEditState::load(ui.ctx(), field.id).unwrap_or_default();
+    let all = egui::text::CCursorRange::two(egui::text::CCursor::new(0), egui::text::CCursor::new(text.chars().count()));
+    state.cursor.set_char_range(Some(all));
+    state.store(ui.ctx(), field.id);
 }
 
 /// Returns true to close.
@@ -2674,6 +2702,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             }
             ok || cancel || tabs
         }
+        Dialog::ParagraphSort { descending, over, message } => crate::dialogs_para::sort(app, ui, descending, over.as_deref(), message),
         Dialog::Tabs { form } => crate::dialogs_para::tabs(app, ui, form),
         Dialog::Borders { form } => crate::dialogs_para::borders(app, ui, form),
         Dialog::Find { query, replace, match_case, whole_word, regex, extra, replace_mode, message } => {
@@ -2687,14 +2716,21 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             });
             ui.horizontal(|ui| {
                 ui.label(tl!("Find what:"));
-                if ui.add(crate::widgets::text_line(query).desired_width(240.0)).gained_focus() {
+                let r = ui.add(crate::widgets::text_line(query).desired_width(240.0));
+                crate::widgets::name_field(&r, tl!("Find what:"));
+                if std::mem::take(&mut extra.focus) {
+                    select_field(ui, &r, query);
+                }
+                if r.gained_focus() {
                     extra.to_replace = false;
                 }
             });
             if *replace_mode {
                 ui.horizontal(|ui| {
                     ui.label(tl!("Replace with:"));
-                    if ui.add(crate::widgets::text_line(replace).desired_width(228.0)).gained_focus() {
+                    let r = ui.add(crate::widgets::text_line(replace).desired_width(228.0));
+                    crate::widgets::name_field(&r, tl!("Replace with:"));
+                    if r.gained_focus() {
                         extra.to_replace = true;
                     }
                 });

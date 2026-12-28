@@ -1230,6 +1230,11 @@ const MAX_MERGED_BLOCKS: usize = 200_000;
 /// are merged too: with merge fields in them, each letter becomes its own section with its own
 /// header/footer copies.
 fn finish(s: &mut Session, v: &Value) -> CmdResult {
+    if let Some(path) = p::str(v, "path") {
+        let path = std::path::Path::new(path);
+        let name = path.file_name().map_or_else(|| path.to_string_lossy(), |n| n.to_string_lossy());
+        crate::cmd::file::check_keeps_password(s, &name).map_err(CmdError::Params)?;
+    }
     let (from, to) = merge_range(s, v)?;
     let blank_lines = p::bool(v, "blankLines").unwrap_or(false);
     let directory = s.merge.kind == "directory";
@@ -1325,7 +1330,8 @@ fn finish(s: &mut Session, v: &Value) -> CmdResult {
     }
     out.ensure_nonempty();
     if let Some(path) = p::str(v, "path") {
-        crate::io::save_path(std::path::Path::new(path), &out).map_err(CmdError::Failed)?;
+        let password = s.password.as_ref().map(crate::io::Password::as_str);
+        crate::io::save_path_with(std::path::Path::new(path), &out, password, &Default::default()).map_err(CmdError::Failed)?;
         return Ok(json!({"records": count, "path": path}));
     }
     // Another document: this one stays open with its fields, list and undo history.
@@ -1473,7 +1479,8 @@ const MAX_LABEL_TEXT: usize = 2_000;
 fn label_text(v: &Value, key: &str) -> Result<Option<String>, CmdError> {
     match p::str(v, key) {
         Some(t) if t.chars().count() > MAX_LABEL_TEXT => Err(CmdError::Params(format!("`{key}` is longer than {MAX_LABEL_TEXT} characters"))),
-        t => Ok(t.map(str::to_string)),
+        // A copied manual line break is a line of the address (#3383).
+        t => Ok(t.map(p::line_feeds)),
     }
 }
 

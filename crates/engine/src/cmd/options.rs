@@ -167,10 +167,12 @@ fn bidi_options(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 /// The on/off settings by their `file.options` name.
-fn flags() -> [(&'static str, fn(&mut Prefs) -> &mut bool); 10] {
+fn flags() -> [(&'static str, fn(&mut Prefs) -> &mut bool); 12] {
     [
+        ("overrideDocumentZoom", |p| &mut p.override_document_zoom),
         ("typingReplacesSelection", |p| &mut p.typing_replaces_selection),
         ("insertKeyOvertype", |p| &mut p.insert_key_overtype),
+        ("skipBlankListParagraphs", |p| &mut p.skip_blank_list_paragraphs),
         ("overtype", |p| &mut p.overtype),
         ("markGrammar", |p| &mut p.mark_grammar),
         ("ignoreUppercase", |p| &mut p.ignore_uppercase),
@@ -191,6 +193,35 @@ fn bool_param(v: &Value, k: &str) -> Result<Option<bool>, CmdError> {
         None | Some(Value::Null) => Ok(None),
         Some(Value::Bool(b)) => Ok(Some(*b)),
         Some(_) => Err(CmdError::Params(format!("`{k}` must be true or false"))),
+    }
+}
+
+/// The preferred opening zoom: a whole percentage, a fit mode, or the document's own choice.
+fn default_zoom_param(v: &Value) -> Result<Option<doc4me_doc::Zoom>, CmdError> {
+    use doc4me_doc::{Zoom, ZoomFit};
+    match v {
+        Value::Null => Ok(None),
+        Value::String(s) if s == "document" => Ok(None),
+        Value::String(s) if s == "onePage" => Ok(Some(Zoom { percent: 100, fit: Some(ZoomFit::OnePage) })),
+        Value::String(s) if s == "pageWidth" => Ok(Some(Zoom { percent: 100, fit: Some(ZoomFit::PageWidth) })),
+        Value::String(s) if s == "textWidth" => Ok(Some(Zoom { percent: 100, fit: Some(ZoomFit::TextWidth) })),
+        _ => v.as_u64().filter(|n| (10..=500).contains(n)).map(|n| Some(Zoom { percent: n as u32, fit: None })).ok_or_else(|| {
+            CmdError::Params("`defaultZoom` must be a whole percentage from 10 to 500, onePage, pageWidth, textWidth, document, or null".into())
+        }),
+    }
+}
+
+/// Serialize the setting in the same form `file.options` accepts.
+fn default_zoom_value(zoom: Option<doc4me_doc::Zoom>) -> Value {
+    use doc4me_doc::ZoomFit;
+    match zoom {
+        None => json!("document"),
+        Some(z) => match z.fit {
+            Some(ZoomFit::OnePage) => json!("onePage"),
+            Some(ZoomFit::PageWidth) => json!("pageWidth"),
+            Some(ZoomFit::TextWidth) => json!("textWidth"),
+            None => json!(z.percent),
+        },
     }
 }
 
@@ -230,6 +261,7 @@ fn options(s: &mut Session, v: &Value) -> CmdResult {
         Some(Value::String(i)) => Some(i.trim().chars().filter(|c| !c.is_control()).take(MAX_INITIALS_CHARS).collect::<String>()),
         Some(_) => return Err(CmdError::Params("`initials` must be a string".into())),
     };
+    let default_zoom = v.get("defaultZoom").map(default_zoom_param).transpose()?;
     let units = match v.get("units") {
         None | Some(Value::Null) => None,
         Some(Value::String(u)) if u.eq_ignore_ascii_case("auto") => Some(None),
@@ -345,6 +377,7 @@ fn options(s: &mut Session, v: &Value) -> CmdResult {
 
     let setting = author.is_some()
         || initials.is_some()
+        || default_zoom.is_some()
         || units.is_some()
         || region.is_some()
         || dictionaries_folder.is_some()
@@ -387,6 +420,9 @@ fn options(s: &mut Session, v: &Value) -> CmdResult {
     }
     if let Some(i) = initials {
         s.initials = i;
+    }
+    if let Some(zoom) = default_zoom {
+        s.prefs.default_zoom = zoom;
     }
     if let Some(u) = units {
         match u {
@@ -461,6 +497,8 @@ pub fn current(s: &Session) -> Value {
     json!({
         "author": s.author,
         "initials": s.user_initials(),
+        "defaultZoom": default_zoom_value(pr.default_zoom),
+        "overrideDocumentZoom": pr.override_document_zoom,
         "units": if pr.units_auto { json!("auto") } else { json!(pr.units) },
         "region": pr.region,
         "effectiveRegion": effective_region,
@@ -472,6 +510,7 @@ pub fn current(s: &Session) -> Value {
         "defaultLanguage": pr.default_language,
         "typingReplacesSelection": pr.typing_replaces_selection,
         "insertKeyOvertype": pr.insert_key_overtype,
+        "skipBlankListParagraphs": pr.skip_blank_list_paragraphs,
         "overtype": pr.overtype,
         "marks": pr.marks,
         "checkSpelling": s.view.proofing,

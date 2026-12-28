@@ -161,6 +161,8 @@ pub fn insert_button(ui: &mut Ui, app: &mut WordApp) {
     let bottom = Rect::from_min_max(pos2(r.min.x, r.min.y + BIG_LABEL_Y - 2.0), r.max);
     let rt = ui.interact(top, ui.id().with("eq_insert_top"), Sense::click());
     let rb = ui.interact(bottom, ui.id().with("eq_insert_bottom"), Sense::click());
+    crate::widgets::name_button(&rt, tl!("Equation"));
+    crate::widgets::name_button(&rb, &crate::i18n::fmt(tl!("{name} options"), &[("name", tl!("Equation"))]));
     for (rr, resp) in [(top, &rt), (bottom, &rb)] {
         if resp.hovered() {
             ui.painter().rect_filled(rr, 4.0, t.hover);

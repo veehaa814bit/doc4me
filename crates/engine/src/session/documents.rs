@@ -251,15 +251,13 @@ impl ViewState {
 
 impl Session {
     /// Swap the active document's state with `d`'s: `d` then holds the document that was active.
-    /// Its typing, joined steps and picked canvas member end there, as the user went elsewhere.
+    /// Its typing and joined steps end there, as the user went elsewhere.
     fn swap_doc(&mut self, d: &mut DocState) {
         crate::cmd::md_source::apply(self);
         d.view.stay_in_window(&self.view);
         self.typing_open = false;
-        self.member = None;
         self.join_next = false;
         self.exchange(d);
-        self.member = None;
         self.join_next = false;
     }
 
@@ -435,6 +433,9 @@ impl Session {
         self.swap_doc(&mut d);
         self.others.push(d);
         self.stop_reading_elsewhere();
+        if self.prefs.default_zoom.is_some() {
+            self.apply_document_zoom();
+        }
         id
     }
 

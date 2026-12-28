@@ -96,6 +96,13 @@ pub struct CanvasState {
     pub want_focus: bool,
     pub context_issue: Option<serde_json::Value>,
     pub context_synonyms: Option<serde_json::Value>,
+    /// Where in the selection the right click that opened the context menu landed, when its proofing rows are for the
+    /// word there rather than for the selection or the caret.
+    pub(crate) context_click: Option<Pos>,
+    /// What the menu's proofing rows were looked up for.
+    pub(crate) context_rows: crate::context_rows::ContextRows,
+    /// The selection Find or the accessibility checker made to show it: the mini toolbar stays away from it.
+    pub(crate) mini_dismissed: Option<doc4me_engine::Selection>,
     /// Page number state under a right-click in the header or footer area.
     pub context_page_number: Option<(usize, doc4me_engine::cmd::page_number::PageNumber)>,
     /// The right-click context menu is open (the mini toolbar stands down while it is).
@@ -241,6 +248,14 @@ impl CanvasState {
         }
     }
 
+    /// The rows and columns of the table the page shows while Insert › Table's grid is pointed at.
+    #[cfg(test)]
+    pub(crate) fn previewed_table(&self) -> Option<(usize, usize)> {
+        let shown = self.preview.as_ref().filter(|p| p.table && p.shown.is_some())?;
+        let n = |key: &str| shown.command.1.get(key)?.as_u64().map(|n| n as usize);
+        Some((n("rows")?, n("cols")?))
+    }
+
     /// Scroll to `offset` next frame (Synchronous Scrolling moves the other windows so).
     pub(crate) fn request_scroll(&mut self, offset: egui::Vec2) {
         self.scroll_request = Some(offset);
@@ -330,6 +345,9 @@ impl Default for CanvasState {
             want_focus: true,
             context_issue: None,
             context_synonyms: None,
+            context_click: None,
+            context_rows: Default::default(),
+            mini_dismissed: None,
             context_page_number: None,
             obj_drag: None,
             crop: None,
@@ -1090,12 +1108,18 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
         }
     }
     let live = app.session.layout();
+    let asked = (app.canvas.table_preview, app.canvas.command_preview.clone());
     let preview = shown_preview(app, &live);
     let layout = preview.as_ref().map_or_else(|| live.clone(), |p| p.layout.clone());
     // A formatting command keeps every position in the text, so what is drawn over the document
     // follows the previewed page. A new table moves them: only its page and caret are shown.
     let table_preview = preview.as_ref().filter(|_| app.canvas.preview.as_ref().is_some_and(|p| p.table)).cloned();
     let command_preview = preview.is_some() && table_preview.is_none();
+    // `shown_layout` takes the preview that Insert › Table's grid or the mini toolbar asked for, and neither asks again
+    // before the real run. A measuring run puts the request back: without that, the page lost the preview for a frame.
+    if ui.is_sizing_pass() {
+        (app.canvas.table_preview, app.canvas.command_preview) = asked;
+    }
     if let Some(anchor) = reflow_anchor
         && let Some(page) = reading_anchor_page(&layout, &anchor)
     {
@@ -1573,7 +1597,8 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                 if app.session.selected_table_cells().is_some() {
                     selected_table_rects(&app.session, layout)
                 } else {
-                    pieces.iter().flat_map(|(a, b)| layout.selection_rects(&app.session.doc, a, b, app.session.page_hint)).collect()
+                    let (doc, hint) = (&app.session.doc, app.session.page_hint);
+                    pieces.iter().flat_map(|(a, b)| doc4me_engine::cmd::table_mouse::selection_rects(layout, doc, a, b, hint)).collect()
                 }
             };
             let selected = selected_in(&layout);
@@ -1755,7 +1780,12 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
     let (resp, rects) = out.inner;
     let middle_gesture = app.canvas.auto_scroll.blocks_input();
     // A click on the page leaves the selected comment balloon.
-    if !middle_gesture && app.canvas.balloon.is_some() && ui.input(|i| i.pointer.any_pressed()) && resp.contains_pointer() {
+    // (Its own card lies over the page: a press on Reply or Resolve is not one on the page.)
+    let on_balloon = |app: &WordApp| {
+        let at = ui.input(|i| i.pointer.interact_pos());
+        app.canvas.balloon_rects.iter().any(|(id, card)| app.canvas.balloon == Some(*id) && at.is_some_and(|at| card.contains(at)))
+    };
+    if !middle_gesture && app.canvas.balloon.is_some() && ui.input(|i| i.pointer.any_pressed()) && resp.contains_pointer() && !on_balloon(app) {
         deselect_balloon(app, ui.ctx());
     }
     // Focus: the canvas takes keyboard focus on click and keeps Tab/arrows.
@@ -1838,11 +1868,11 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
             app.canvas.context_synonyms = None;
         } else if let Some(pos) = layout.hit_drawn(page, x, y, app.session.sel.focus.story) {
             let (a, b) = app.session.sel.ordered();
-            if !(a <= pos && pos <= b) || app.session.sel.is_collapsed() {
-                app.session.sel = doc4me_engine::Selection::caret(pos);
+            let inside = !app.session.sel.is_collapsed() && a <= pos && pos <= b;
+            if !inside {
+                app.session.sel = doc4me_engine::Selection::caret(pos.clone());
             }
-            app.canvas.context_issue = app.session.run("review.suggestions", &json!({})).ok().filter(|v| !v.is_null());
-            app.canvas.context_synonyms = app.session.run("review.thesaurus", &json!({})).ok().and_then(|v| v.get("synonyms").cloned());
+            crate::context_rows::look_up_clicked(app, inside.then_some(pos));
         }
     }
     if !middle_gesture && resp.secondary_clicked() {
@@ -1877,8 +1907,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
             app.canvas.context_issue = None;
             app.canvas.context_synonyms = None;
         } else {
-            app.canvas.context_issue = app.session.run("review.suggestions", &json!({})).ok().filter(|v| !v.is_null());
-            app.canvas.context_synonyms = app.session.run("review.thesaurus", &json!({})).ok().and_then(|v| v.get("synonyms").cloned());
+            crate::context_rows::look_up(app, None);
         }
         let menu = egui::Popup::default_response_id(&resp);
         app.canvas.context_at = Some(at);
@@ -2184,6 +2213,7 @@ fn balloons(app: &mut WordApp, ui: &mut Ui, painter: &egui::Painter, rects: &[Re
                     y += h;
                 }
                 let r = ui.interact(card, ui.id().with(("balloon", *id)), Sense::click());
+                crate::widgets::name_button(&r, tl!("Comment"));
                 if r.hovered() {
                     ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                 }
@@ -2278,7 +2308,7 @@ fn active_balloon(app: &mut WordApp, ui: &mut Ui, painter: &egui::Painter, id: u
         app.canvas.balloon_focus = true;
     }
     if resolve {
-        let _ = app.run("review.resolveComment", json!({"id": id}));
+        let _ = app.run("review.resolveComment", json!({"id": id, "value": !resolved}));
     }
     if delete {
         deselect_balloon(app, ui.ctx());
@@ -3129,7 +3159,12 @@ enum RulerMark {
 
 /// Double-click a ruler to open Page Setup.
 fn page_setup_on_double_click(app: &mut WordApp, ui: &Ui, area: Rect, id: &str) {
-    if area.is_positive() && ui.interact(area, ui.id().with(id), Sense::click()).double_clicked() {
+    if !area.is_positive() {
+        return;
+    }
+    let ruler = ui.interact(area, ui.id().with(id), Sense::click());
+    crate::widgets::name_field(&ruler, tl!("Ruler"));
+    if ruler.double_clicked() {
         let _ = app.run("ui.dialog", json!({"name": "pageSetup"}));
     }
 }
@@ -3413,7 +3448,16 @@ fn equation_menu(app: &mut WordApp, ui: &mut Ui) {
 }
 
 fn context_menu(app: &mut WordApp, ui: &mut Ui) {
+    crate::context_rows::refresh(app, ui);
     crate::ribbon_keys::focus_first(ui);
+    // New ids once rows have gone: a release, a typed letter or a screen reader's click names the row it was for by its
+    // id, and the ids follow the order of the rows, so with the old ones it could run another row.
+    let ids = app.canvas.context_rows.ids;
+    ui.push_id(ids, |ui| context_menu_rows(app, ui));
+    crate::context_rows::note_focus(app, ui);
+}
+
+fn context_menu_rows(app: &mut WordApp, ui: &mut Ui) {
     if app.session.math.is_some() {
         return equation_menu(app, ui);
     }
@@ -3451,19 +3495,27 @@ fn context_menu(app: &mut WordApp, ui: &mut Ui) {
             .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
             .unwrap_or_default();
         // English rules' messages are catalog keys; Polish rules already explain in Polish.
-        ui.label(egui::RichText::new(tl!(issue.get("message").and_then(|m| m.as_str()).unwrap_or(""))).small().weak());
+        let message = crate::i18n::proof_message(issue.get("message").and_then(|m| m.as_str()).unwrap_or(""));
+        ui.label(egui::RichText::new(message).small().weak());
         if sugg.is_empty() {
             ui.label(egui::RichText::new(tl!("(no suggestions)")).italics());
         }
         for sgt in sugg {
             if ui.button(egui::RichText::new(&sgt).strong()).clicked() {
-                let _ = app.run("review.applySuggestion", json!({"text": sgt}));
+                // The command changes the issue at the caret.
+                let before = app.session.sel.clone();
+                let moved = app.canvas.context_click.clone().map(|at| app.session.sel = doc4me_engine::Selection::caret(at)).is_some();
+                // A refused edit leaves the selection as the menu found it.
+                if app.run("review.applySuggestion", json!({"text": sgt})).is_err() && moved {
+                    app.session.sel = before;
+                }
                 ui.close();
             }
         }
         if issue.get("kind").and_then(|k| k.as_str()) == Some("spelling") {
-            item(ui, app, "Ignore All", "review.ignoreAll", json!({}));
-            item(ui, app, "Add to Dictionary", "review.addToDictionary", json!({}));
+            let word = issue.get("text").and_then(|w| w.as_str()).map_or_else(|| json!({}), |w| json!({"word": w}));
+            item(ui, app, "Ignore All", "review.ignoreAll", word.clone());
+            item(ui, app, "Add to Dictionary", "review.addToDictionary", word);
         }
         ui.separator();
     }
@@ -3488,9 +3540,14 @@ fn context_menu(app: &mut WordApp, ui: &mut Ui) {
             for w in syn.iter().filter_map(|x| x.as_str()) {
                 if ui.button(w).clicked() {
                     // The word that was looked up; quotes around it stay.
-                    if let Some((anchor, focus)) = doc4me_engine::cmd::review::thesaurus_word(&app.session) {
+                    let at = app.canvas.context_click.clone().unwrap_or_else(|| app.session.sel.focus.clone());
+                    if let Some((anchor, focus)) = doc4me_engine::cmd::review::thesaurus_word(&app.session, &at) {
+                        let before = app.session.sel.clone();
                         app.session.sel = doc4me_engine::Selection { anchor, focus };
-                        let _ = app.run("text.insert", json!({"text": w, "raw": true}));
+                        // A refused edit leaves the selection as the menu found it.
+                        if app.run("text.insert", json!({"text": w, "raw": true})).is_err() {
+                            app.session.sel = before;
+                        }
                     }
                     ui.close();
                 }

@@ -1,6 +1,6 @@
 # UI parity with Microsoft Word
 
-> **Last reviewed:** 2026-12-28 · **Last updated:** 2026-12-28 · **Change:** Spelling & Grammar pane, recently used fonts, axis-locked drag copy.
+> **Last reviewed:** 2026-12-28 · **Last updated:** 2026-12-28 · **Change:** Date and Time, Cross-reference, Chart Title and Cell Margins dialogs; bullet library; ribbon Paste into comments; shortcut menu for the word clicked; control names for screen readers.
 
 The Ribbon's text highlighter applies the selected color to successive text drags. Quick Parts can save building blocks in the document. Print Preview exposes page navigation and zoom to connected commands. Recovery backs up active work and asks for confirmation before reclaiming older generations. [WordCraft comparison](gaps.md).
 
@@ -54,6 +54,7 @@ own (`AGENTS.md`: no Microsoft iconography, ever).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-28 | minor | Date and Time, Cross-reference, Chart Title and Cell Margins dialogs, a bullet library, whole-cell shading of selections across tables, ribbon Paste into the comment being typed, a shortcut menu that is for the word clicked, and translated names on ribbon, title bar and pane controls |
 | 2026-12-28 | minor | Bookmark, Macros, table Formula and Sort dialogs; shape gradient editor; more ribbon menu choices; Search Commands by keyboard (follows WordCraft) |
 | 2026-12-28 | minor | F7 opens a Spelling & Grammar pane; Recently Used Fonts; Ctrl+Shift drag copies along an axis; symbol names in tooltips; resolved comments are read-only; Android soft-keyboard deletes (follows WordCraft) |
 | 2026-12-28 | minor | Page Setup menus mark the current choice; Mail Merge Recipients: Find, "Show only records that will be merged", filtered rows kept on OK; Style Inspector names properties in words; status bar follows the page in view; Exit button in Focus (follows WordCraft) |

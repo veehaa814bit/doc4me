@@ -672,6 +672,19 @@ pub struct HeaderSet {
     pub even: Option<u32>,
 }
 
+/// A section's `title_page` as it was before Compare changed it (#5837).
+///
+/// Carried on the section itself, so adding or removing section breaks keeps it with the section
+/// that owned it. Ignored by `==` and not serialized.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct CompareTitlePage(pub Option<bool>);
+
+impl PartialEq for CompareTitlePage {
+    fn eq(&self, _other: &Self) -> bool {
+        true
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Columns {
@@ -861,6 +874,9 @@ pub struct SectionProps {
     /// the end of the document, `Some(false)` never.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub balance_columns: Option<bool>,
+    /// `title_page` before Compare changed it (#5837).
+    #[serde(skip)]
+    pub compare_title_page: CompareTitlePage,
     /// Left editable when the document is protected for filling in forms (`w:formProt
     /// w:val="0"`, Restrict Editing › Select sections…); sections are protected by default.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -915,6 +931,7 @@ impl Default for SectionProps {
             no_endnote: None,
             footnote_columns: None,
             balance_columns: None,
+            compare_title_page: CompareTitlePage::default(),
             form_unprotected: false,
             form_prot: None,
         }

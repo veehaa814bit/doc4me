@@ -288,12 +288,42 @@ fn nav(app: &mut WordApp, ui: &mut Ui) {
     let qid = egui::Id::new("nav_query");
     let mut q = ui.data(|d| d.get_temp::<String>(qid)).unwrap_or_default();
     let r = ui.add(crate::widgets::text_line(&mut q).hint_text(tl!("Search document")).desired_width(f32::INFINITY));
+    crate::widgets::name_field(&r, tl!("Search document"));
     if r.changed() {
         ui.data_mut(|d| d.insert_temp(qid, q.clone()));
         if !q.is_empty() {
+            // The list of what the search finds, as in Word.
+            app.ui.nav_tab = "results".into();
+            let before = app.session.sel.clone();
+            // More of the word narrows the match already shown: the search goes on from its start,
+            // not from behind it, or each letter typed would skip one.
+            let find = &app.session.find;
+            let shown = find.results.get(find.current).is_some_and(|(a, b)| *a == before.anchor && *b == before.focus);
+            if shown {
+                app.session.sel = doc4me_engine::Selection::caret(before.anchor.clone());
+            }
             let _ = app.session.run("edit.find", &json!({"text": q}));
+            crate::mini_toolbar::put_away_if_moved(app, &before);
         } else {
             app.session.clear_find_results();
+        }
+    }
+    // Enter goes to the next result and Shift+Enter to the previous one. With Ctrl, Cmd or Alt held,
+    // Enter is another command's key.
+    if r.lost_focus() && !q.is_empty() {
+        let step = ui.input(|i| {
+            i.key_pressed(egui::Key::Enter)
+                .then_some(i.modifiers)
+                .filter(|m| !m.any() || m.shift_only())
+                .map(|m| if m.shift { "edit.findPrevious" } else { "edit.findNext" })
+        });
+        if let Some(step) = step {
+            // The Enter that confirms composed text comes with it: the search has just gone to its first result.
+            let confirms = ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Ime(egui::ImeEvent::Commit(_)))));
+            if !confirms {
+                let _ = app.run(step, json!({"text": q}));
+            }
+            r.request_focus();
         }
     }
     ui.add_space(4.0);
@@ -312,8 +342,10 @@ fn nav(app: &mut WordApp, ui: &mut Ui) {
         "pages" => page_thumbnails(app, ui),
         "objects" => navigation_objects(app, ui),
         "results" => {
-            let results = app.session.find_results().to_vec();
-            ui.label(egui::RichText::new(format!("{} results", results.len())).small().weak());
+            // Another search (the Find dialog's) goes on without the field's results.
+            let other = !q.is_empty() && app.session.find.query != q;
+            let results = if other { Vec::new() } else { app.session.find_results().to_vec() };
+            ui.label(egui::RichText::new(crate::i18n::fmt(tl!("{n} results"), &[("n", &results.len().to_string())])).small().weak());
             for (a, b) in results.iter().take(500) {
                 let Some(p) = app.session.doc.para_at(a) else { continue };
                 let from = p.clamp(a.off.saturating_sub(30));
@@ -331,6 +363,7 @@ fn nav(app: &mut WordApp, ui: &mut Ui) {
                 job.wrap.max_width = ui.available_width();
                 if ui.add(egui::Button::new(job).frame(false)).clicked() {
                     let _ = app.run("select.range", json!({"anchor": a, "focus": b}));
+                    crate::mini_toolbar::put_away(app);
                 }
                 ui.separator();
             }
@@ -816,7 +849,7 @@ fn comments(app: &mut WordApp, ui: &mut Ui) {
                     }
                     let resolved = c.get("resolved").and_then(Value::as_bool).unwrap_or(false);
                     if ui.small_button(if resolved { tl!("Reopen") } else { tl!("Resolve") }).clicked() {
-                        let _ = app.run("review.resolveComment", json!({"id": id}));
+                        let _ = app.run("review.resolveComment", json!({"id": id, "value": !resolved}));
                     }
                     if ui.small_button(tl!("Delete")).clicked() {
                         let _ = app.run("review.deleteComment", json!({"id": id}));
@@ -1150,6 +1183,7 @@ fn level_row(ui: &mut Ui, t: &Tokens, caption: &str, value: &str, dim: bool, tip
                 c,
                 if enabled { t.accent } else { c },
             );
+            crate::widgets::name_button(&resp, tl!(tip));
             let resp = resp.on_hover_text(tl!(tip));
             clicked = enabled && resp.clicked();
         });

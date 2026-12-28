@@ -792,3 +792,13 @@ fn comment_paragraphs_take_the_comment_text_style() {
         assert_eq!(styles_of(&s, id), vec![None]);
     }
 }
+
+/// #5837: rejecting a section's format change keeps what `Reject All` restores `title_page` from.
+#[test]
+fn rejecting_a_section_format_change_keeps_the_compare_title_page() {
+    let change = doc4me_doc::props::PropChange { rev: 0, old: Default::default() };
+    let mut s = doc4me_doc::SectionProps { fmt_change: Some(Box::new(change)), ..Default::default() };
+    s.compare_title_page.0 = Some(true);
+    crate::cmd::fmt_revisions::resolve_section(&mut s, false);
+    assert_eq!(s.compare_title_page.0, Some(true));
+}

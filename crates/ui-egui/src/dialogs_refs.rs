@@ -285,6 +285,11 @@ pub struct CaptionForm {
     pub new_label: String,
 }
 
+/// The caption labels beside the built-in ones: the user's own, and those the document's captions use.
+pub fn own_caption_labels(app: &WordApp) -> Vec<String> {
+    CaptionForm::read(app).labels.into_iter().filter(|l| !BUILT_IN_LABELS.contains(&l.as_str())).collect()
+}
+
 impl CaptionForm {
     pub fn read(app: &WordApp) -> CaptionForm {
         let mut labels: Vec<String> = BUILT_IN_LABELS.iter().map(|l| l.to_string()).collect();

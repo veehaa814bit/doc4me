@@ -163,6 +163,11 @@ pub fn opened_from_keys(ctx: &Context, popup: Id) {
     });
 }
 
+/// The open menu's rows are new ones and the keyboard was on an old one: the first takes the focus.
+pub fn focus_first_again(ctx: &Context) {
+    with(ctx, |s| s.focus_first = 3);
+}
+
 /// Ctrl+Shift+F10 asked for this command's tooltip.
 pub fn tip_shown(ctx: &Context, id: Id) -> bool {
     with(ctx, |s| s.tip == Some(id))

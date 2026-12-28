@@ -730,6 +730,13 @@ pub struct Prefs {
     /// Mark grammar errors as you type (with Check spelling as you type on).
     pub mark_grammar: bool,
     pub ignore_uppercase: bool,
+    /// Numbering and Bullets leave blank paragraphs between text unnumbered.
+    pub skip_blank_list_paragraphs: bool,
+    /// Preferred zoom for new and opened documents; absent keeps the view's.
+    #[serde(deserialize_with = "lenient_default_zoom")]
+    pub default_zoom: Option<doc4me_doc::Zoom>,
+    /// Prefer `default_zoom` even when the document records a zoom of its own.
+    pub override_document_zoom: bool,
     pub ignore_numbers: bool,
     pub ignore_internet: bool,
     /// AutoCorrect Options: replacements, capitalization and AutoFormat As You Type (per user, as
@@ -828,6 +835,13 @@ pub enum PasteMode {
     Text,
 }
 
+/// A damaged saved zoom must not discard the other saved settings.
+fn lenient_default_zoom<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<doc4me_doc::Zoom>, D::Error> {
+    use serde::Deserialize as _;
+    let value = serde_json::Value::deserialize(d)?;
+    Ok(serde_json::from_value::<doc4me_doc::Zoom>(value).ok().filter(|z| (10..=500).contains(&z.percent)))
+}
+
 impl Default for Prefs {
     fn default() -> Self {
         Prefs {
@@ -846,6 +860,9 @@ impl Default for Prefs {
             marks: Default::default(),
             mark_grammar: true,
             ignore_uppercase: true,
+            skip_blank_list_paragraphs: true,
+            default_zoom: None,
+            override_document_zoom: false,
             ignore_numbers: true,
             ignore_internet: true,
             detect_language: true,
@@ -1445,12 +1462,16 @@ impl Session {
     /// continuous page. The view's own layout stays cached.
     pub(crate) fn page_layout(&mut self) -> Arc<DocLayout> {
         let view = (self.view.mode, self.view.read_mode);
-        if view == (ViewMode::Print, false) {
+        // Showing hidden text or field codes is a display choice too.
+        if view == (ViewMode::Print, false) && !self.view.marks && !self.prefs.marks.hidden && !self.view.field_codes {
             return self.layout();
         }
         (self.view.mode, self.view.read_mode) = (ViewMode::Print, false);
         let shown = self.layout.take();
+        let marks = (self.view.marks, self.prefs.marks.hidden, self.view.field_codes);
+        (self.view.marks, self.prefs.marks.hidden, self.view.field_codes) = (false, false, false);
         let l = self.layout();
+        (self.view.marks, self.prefs.marks.hidden, self.view.field_codes) = marks;
         (self.view.mode, self.view.read_mode) = view;
         self.layout = shown;
         l
@@ -1756,6 +1777,18 @@ impl Session {
         self.dirty = false;
         self.made_rev = self.rev;
         self.relayout();
+    }
+
+    /// Restore a document's saved zoom, or the user's default. Hosts also call this after
+    /// loading preferences for the first document; it changes only presentation, not the file.
+    /// Returns whether an explicit saved or preferred zoom was applied.
+    pub fn apply_document_zoom(&mut self) -> bool {
+        let preferred = self.prefs.default_zoom.filter(|z| (10..=500).contains(&z.percent));
+        let saved = self.doc.settings.zoom;
+        let zoom = if self.prefs.override_document_zoom { preferred.or(saved) } else { saved.or(preferred) };
+        let Some(zoom) = zoom else { return false };
+        crate::cmd::view::restore_zoom(self, zoom);
+        true
     }
 
     /// A snapshot to put back with [`Session::restore`], for a caller that runs a command and
@@ -2135,7 +2168,9 @@ impl Session {
             }
             p
         };
-        let steps_before = self.recording.as_ref().map(|(_, steps)| steps.len());
+        // Caret and selection commands add a macro step too, but a macro runner may leave its
+        // successful prefix in the document.
+        let steps_before = self.recording.as_ref().filter(|_| record || spec.mutates).map(|(_, steps)| steps.len());
         if record && let Some((_, steps)) = self.recording.as_mut() {
             steps.push((id.to_string(), kept()));
         }
@@ -2170,7 +2205,7 @@ impl Session {
                 self.redo.clone(),
                 self.typing_open,
                 self.undo_evicted,
-                self.column.clone(),
+                (self.column.clone(), self.column_mode),
                 self.table_selection.clone(),
                 self.dirty,
             ))
@@ -2200,7 +2235,7 @@ impl Session {
         // move back below: nothing came between the cut and the paste.
         let move_before = self.pending_move.clone();
         if (spec.mutates || id.starts_with("table.firstCell") || id.starts_with("table.lastCell"))
-            && !matches!(id, "edit.cut" | "edit.paste" | "edit.pasteSpecial")
+            && !matches!(id, "edit.cut" | "edit.paste" | "edit.pasteMerge" | "edit.pasteSpecial")
         {
             self.pending_move = None;
         }
@@ -2219,7 +2254,7 @@ impl Session {
         // Comparing can put an untitled document here: refused, this one keeps its file and versions.
         let identity = matches!(id, "review.compare" | "review.combine").then(|| (self.path.clone(), self.file_name.clone(), self.versions.clone()));
         // A refused default proofing language isn't kept for new documents either.
-        let language = (id == "review.language").then(|| self.prefs.default_language.clone());
+        let language = (id == "review.language").then(|| (self.prefs.default_language.clone(), self.prefs.detect_language));
         let sel_before = self.sel.clone();
         let cells_before = self.table_selection.clone();
         let document_id = self.document_id;
@@ -2262,7 +2297,7 @@ impl Session {
             && (&self.pending, &self.pending_at) == (&waiting.0, &waiting.1)
             && self.math.as_ref().is_none_or(|m| m.bold == math_bold)
             && before_doc.as_ref().is_some_and(|(doc, _, _, _, _, _, column, table, _)| {
-                *column == self.column && *table == self.table_selection && doc.same_content(&self.doc)
+                column.0 == self.column && *table == self.table_selection && doc.same_content(&self.doc)
             })
             // A connector left stale (by a file or an older edit) is rerouted: that is a change.
             && !(crate::cmd::connectors::reroutes_after(id) && crate::cmd::connectors::reroute(self));
@@ -2387,8 +2422,9 @@ impl Session {
             }
             Err(e) => {
                 self.pending_move = move_before;
-                if let Some(language) = language {
-                    self.prefs.default_language = language;
+                if let Some((default, detect)) = language {
+                    self.prefs.default_language = default;
+                    self.prefs.detect_language = detect;
                 }
                 if let Some((path, name, versions)) = identity {
                     self.path = path;
@@ -2404,21 +2440,19 @@ impl Session {
                     self.typing_open = t;
                     // The steps the command pushed out are back, so they no longer count as gone.
                     self.undo_evicted = ev;
-                    self.column = c;
+                    (self.column, self.column_mode) = c;
                     self.table_selection = table;
                     if let Some(blocks) = blocks_before {
                         self.building_blocks = blocks;
                     }
-                    // A refused edit did nothing: Repeat still means the command before it, and a
-                    // macro being recorded doesn't keep the step. Other failures stay repeatable.
-                    if matches!(e, CmdError::Disabled(_)) {
-                        if let Some(last) = last_command {
-                            self.last_command = last;
-                        }
-                        if let (Some(len), Some((_, steps))) = (steps_before, self.recording.as_mut()) {
-                            steps.truncate(len);
-                        }
+                    // The edit was taken back: Repeat still means the command before it.
+                    if let Some(last) = last_command {
+                        self.last_command = last;
                     }
+                }
+                // Nor does a macro being recorded keep the step of a command that failed.
+                if let (Some(len), Some((_, steps))) = (steps_before, self.recording.as_mut()) {
+                    steps.truncate(len);
                 }
                 if self.document_id == document_id {
                     if let Some(back) = hf_return_before {
@@ -2497,6 +2531,10 @@ impl Session {
     pub fn selected_text(&self) -> String {
         if let Some(ranges) = self.table_text_ranges() {
             return ranges.into_iter().filter_map(|(a, _)| self.doc.para(a.story, &a.path).map(|p| p.plain_text())).collect::<Vec<_>>().join("\n");
+        }
+        if let Some(rows) = self.column_segments() {
+            // A block selection: each row's piece, as Copy takes it.
+            return rows.iter().map(|(a, b)| self.doc.copy_range(a, b).plain_text()).collect::<Vec<_>>().join("\n");
         }
         let (a, b) = self.sel.ordered();
         self.doc.copy_range(&a, &b).plain_text()

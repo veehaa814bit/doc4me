@@ -146,7 +146,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .params(r#"{"mode"?: "sentence|lower|upper|title|toggle"}"#),
         CommandSpec::new("format.thaiDigits", "Convert to Thai Digits", "Home › Font", |s, _| convert_digits(s, true)),
         CommandSpec::new("format.arabicDigits", "Convert to Arabic Digits", "Home › Font", |s, _| convert_digits(s, false)),
-        CommandSpec::new("format.clear", "Clear All Formatting", "Home › Font", clear),
+        CommandSpec::new("format.clear", "Clear All Formatting", "Home › Font", |s, _| clear_all(s, false)),
         // Word's Ctrl+Space; ⌘Space is Spotlight, so Word for Mac uses ⌃Space.
         CommandSpec::new("format.resetChar", "Reset Character Formatting", "Home › Font", reset_char).key(super::mac_or("Ctrl+Space", "Mod+Space")),
         CommandSpec::new("format.spacing", "Character Spacing", "Home › Font › Font › Advanced", |s, v| {
@@ -203,7 +203,7 @@ fn target(s: &Session) -> Option<(Pos, Pos)> {
 }
 
 /// The non-empty rows of a column selection, if one is active.
-fn column_rows(s: &Session) -> Option<Vec<(Pos, Pos)>> {
+pub(super) fn column_rows(s: &Session) -> Option<Vec<(Pos, Pos)>> {
     if let Some(ranges) = s.table_text_ranges() {
         return Some(ranges);
     }
@@ -1231,16 +1231,18 @@ fn convert_chars(src: &str, mode: &str, para_start: bool, turkic: &[bool]) -> Ve
     out
 }
 
-fn clear(s: &mut Session, _: &Value) -> CmdResult {
-    match target(s) {
+/// Clear character formatting from the target. Ordinary partial selections keep paragraph
+/// formatting. Each row of a block selection uses the block's paragraph reset behavior.
+pub(super) fn clear_all(s: &mut Session, reset_paragraphs: bool) -> CmdResult {
+    let text_box = selected_text_box(s);
+    let ordinary_range = !reset_paragraphs && text_box.is_none() && !s.sel.is_collapsed();
+    match text_box.or_else(|| target(s)) {
         Some((a, b)) => {
-            s.doc.format_range(&a, &b, &|c| *c = c.cleared())?;
-            // Clear Formatting also resets the paragraph to Normal.
-            s.doc.format_paragraphs(&a, &b, &|p| {
-                let num = p.numbering;
-                *p = Default::default();
-                p.numbering = num.filter(|_| false);
-            })?;
+            let partial_end = if ordinary_range { partial_paragraph_end(&s.doc, &a, &b) } else { None };
+            s.doc.format_range(&a, partial_end.as_ref().unwrap_or(&b), &|c| *c = c.cleared())?;
+            if partial_end.is_none() {
+                s.doc.format_paragraphs(&a, &b, &|p| *p = Default::default())?;
+            }
         }
         None => {
             s.pending = Some(CharProps::default());
@@ -1249,6 +1251,23 @@ fn clear(s: &mut Session, _: &Value) -> CmdResult {
         }
     }
     sel_result(s)
+}
+
+/// The end of a proper text subrange of one paragraph. At the next paragraph's start,
+/// the selection includes the preceding break. End the character change before the next mark.
+fn partial_paragraph_end(doc: &doc4me_doc::Document, a: &Pos, b: &Pos) -> Option<Pos> {
+    if a.story != b.story {
+        return None;
+    }
+    let para = doc.para_at(a)?;
+    let end = if a.path == b.path {
+        b.off
+    } else if b.off == 0 && doc.para_paths_in(a, b).len() == 1 {
+        para.len()
+    } else {
+        return None;
+    };
+    (a.off < end && (a.off > 0 || end < para.len())).then(|| Pos { off: end, ..a.clone() })
 }
 
 /// Remove direct character formatting, keeping the paragraph and any character style.

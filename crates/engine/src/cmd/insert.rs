@@ -759,6 +759,9 @@ fn link(s: &mut Session, v: &Value) -> CmdResult {
     if s.sel.is_collapsed() {
         let text = p::str(v, "text").unwrap_or(&label).to_string();
         let mut props = s.typing_props();
+        if !text.is_empty() {
+            crate::cmd::mark_inline_insertion(s, &mut props);
+        }
         (props.link, props.link_info) = (Some(url.clone()), info);
         props.style = style;
         let at = s.sel.focus.clone();
@@ -1060,33 +1063,56 @@ fn new_empty_headers(s: &Session) -> Vec<u32> {
         .collect()
 }
 
+/// Takes every header and footer out of the document: the default, first-page and even-page slot
+/// of every section, and the parts themselves, wherever the caret is. Whether anything was taken.
+pub(crate) fn remove_all_headers_footers(doc: &mut doc4me_doc::Document) -> bool {
+    let mut ids: Vec<u32> = doc.parts.iter().filter(|(_, p)| matches!(p.kind, PartKind::Header | PartKind::Footer)).map(|(id, _)| *id).collect();
+    // A slot whose part is already gone goes too.
+    for (_, sec) in doc.sections() {
+        for set in [&sec.headers, &sec.footers] {
+            ids.extend([set.default, set.first, set.even].into_iter().flatten());
+        }
+    }
+    ids.sort_unstable();
+    ids.dedup();
+    strip_headers(doc, &ids)
+}
+
 /// Takes headers/footers `ids` out of the document and every section that refers to them;
-/// whether anything was taken away.
+/// whether anything was taken away: a part removed or a section's slot cleared (a slot may refer
+/// to a part that is already gone or is no header or footer: the slot is cleared, but only header
+/// and footer parts are removed).
 fn strip_headers(doc: &mut doc4me_doc::Document, ids: &[u32]) -> bool {
     if ids.is_empty() {
         return false;
     }
     let clear = |set: &mut doc4me_doc::section::HeaderSet| {
+        let mut cleared = false;
         for slot in [&mut set.default, &mut set.first, &mut set.even] {
             if slot.is_some_and(|id| ids.contains(&id)) {
                 *slot = None;
+                cleared = true;
             }
         }
+        cleared
     };
-    clear(&mut doc.last_section.headers);
-    clear(&mut doc.last_section.footers);
+    let mut any = clear(&mut doc.last_section.headers);
+    any |= clear(&mut doc.last_section.footers);
     for path in doc.para_paths(StoryRef::Body) {
         if doc.para(StoryRef::Body, &path).is_some_and(|p| p.section.is_some())
             && let Ok(p) = doc.para_mut(StoryRef::Body, &path)
             && let Some(sec) = p.section.as_mut()
         {
-            clear(&mut sec.headers);
-            clear(&mut sec.footers);
+            any |= clear(&mut sec.headers);
+            any |= clear(&mut sec.footers);
         }
     }
-    let mut any = false;
+    // A slot may name a part that isn't a header or footer (a note, say): the slot goes, the
+    // part stays.
     for id in ids {
-        any |= doc.parts.remove(id).is_some();
+        if doc.parts.get(id).is_some_and(|p| matches!(p.kind, PartKind::Header | PartKind::Footer)) {
+            any |= doc.parts.remove(id).is_some();
+        }
     }
     any
 }
@@ -1233,10 +1259,7 @@ fn page_number(s: &mut Session, v: &Value) -> CmdResult {
     if position == "current" {
         // With AutoFormat on, the page numbers show Thai digits.
         super::format::auto_thai_page_numbers(s);
-        let props = s.typing_props();
-        let at = delete_selection(s)?;
-        let end = s.doc.insert_object(&at, field, &props)?;
-        s.sel = Selection::caret(end);
+        insert_inline_field(s, field, s.typing_props())?;
         return sel_result(s);
     }
     let header = position == "top";
@@ -1612,7 +1635,8 @@ fn section_first_has_own(section: &doc4me_doc::section::SectionProps, header: bo
 fn drop_cap_off(s: &Session) -> Option<&'static str> {
     let why = drop_cap_selection_off(s)?;
     let story = s.sel.focus.story;
-    let has_cap = s.selected_paragraph_paths().iter().any(|path| s.doc.para(story, path).is_some_and(|p| p.props.drop_cap.is_some_and(|l| l > 0)));
+    let has_cap =
+        s.selected_paragraph_paths().iter().any(|path| s.doc.para(story, path).is_some_and(|p| s.doc.styles.resolve_para(&p.props).drop_cap > 0));
     (!has_cap).then_some(why)
 }
 
@@ -1699,8 +1723,9 @@ fn drop_cap(s: &mut Session, v: &Value) -> CmdResult {
     let styles = s.doc.styles.clone();
     super::para::fmt(s, &|p| {
         if none {
-            // Explicit, so a style's drop cap stays off too.
-            (p.drop_cap, p.drop_cap_margin, p.drop_cap_distance) = (Some(0), None, None);
+            (p.drop_cap, p.drop_cap_margin, p.drop_cap_distance) = (None, None, None);
+            // Said outright only where the paragraph's style has a drop cap.
+            p.drop_cap = (styles.resolve_para(p).drop_cap > 0).then_some(0);
             return;
         }
         // The drop cap the paragraph shows: its own or its style's.
@@ -1768,8 +1793,24 @@ fn date_names(lang: Option<&str>) -> DateNames {
     }
 }
 
+/// Insert one field at the caret, tracking it as an insertion of its own.
+fn insert_inline_field(s: &mut Session, field: InlineObject, mut props: CharProps) -> Result<(), CmdError> {
+    let at = delete_selection(s)?;
+    crate::cmd::mark_inline_insertion(s, &mut props);
+    s.sel = Selection::caret(s.doc.insert_object(&at, field, &props)?);
+    Ok(())
+}
+
+/// Whether a date picture is one `insert.dateTime` takes.
+pub fn valid_date_picture(fmt: &str) -> bool {
+    !fmt.is_empty() && fmt.len() <= 120 && !fmt.contains('"') && !fmt.contains('\\')
+}
+
 fn date_time(s: &mut Session, v: &Value) -> CmdResult {
     let fmt = p::str(v, "format").unwrap_or("M/d/yyyy");
+    if !valid_date_picture(fmt) {
+        return Err(CmdError::Params("invalid date picture".into()));
+    }
     let language = p::str(v, "language").map(str::trim).filter(|l| !l.is_empty());
     if language.is_some_and(|l| l.len() > 35 || !l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')) {
         return Err(CmdError::Params("`language` is a language tag like th-TH".into()));
@@ -1780,13 +1821,11 @@ fn date_time(s: &mut Session, v: &Value) -> CmdResult {
     }
     let text = format_date_in(fmt, props.lang.as_deref().or(s.doc.styles.default_chr.lang.as_deref()));
     if p::bool(v, "update").unwrap_or(false) {
-        let at = delete_selection(s)?;
-        let end = s.doc.insert_object(
-            &at,
+        insert_inline_field(
+            s,
             InlineObject::Field { instr: format!("DATE \\@ \"{fmt}\""), result: text, locked: false, dirty: false, code: false, form: None },
-            &props,
+            props,
         )?;
-        s.sel = Selection::caret(end);
     } else if language.is_some() {
         // The date is marked in its language; typing goes on in the text's own.
         let base = s.typing_props();
@@ -2022,9 +2061,7 @@ fn field(s: &mut Session, v: &Value) -> CmdResult {
         super::format::auto_thai_page_numbers(s);
     }
     let props = s.typing_props();
-    let at = delete_selection(s)?;
-    let end = s.doc.insert_object(&at, InlineObject::Field { instr, result, locked: false, dirty: false, code: false, form: None }, &props)?;
-    s.sel = Selection::caret(end);
+    insert_inline_field(s, InlineObject::Field { instr, result, locked: false, dirty: false, code: false, form: None }, props)?;
     let _ = super::references::update_fields(s);
     sel_result(s)
 }

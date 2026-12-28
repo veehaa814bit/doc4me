@@ -581,6 +581,11 @@ fn run_commands(o: &Opts) -> Result<(), Failure> {
     }
     let outputs: Vec<&str> = script.iter().flat_map(|c| c.save.iter().map(String::as_str)).chain(saves).collect();
     let flattens = |out: &str| o.has("--flatten-radio-controls") && is_word_output(out);
+    if let Some(n) = page.filter(|_| outputs.iter().any(|out| image_export(out).is_some()))
+        && !doc4me_engine::cmd::file::has_page_to_export(&mut s, n)
+    {
+        return Err(Failure::Error(format!("no page {n}")));
+    }
     // Every output is checked before the first is written, so a later one of a wrong kind or in a
     // missing folder leaves nothing half done.
     for out in &outputs {

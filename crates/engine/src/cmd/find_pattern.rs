@@ -639,7 +639,9 @@ pub fn expand(pieces: &[Piece], found: &str, group: &dyn Fn(usize) -> Option<Str
             Piece::Lit(t) => out.push_str(t),
             Piece::Found => out.push_str(&as_inserted(found)),
             Piece::Group(n) => out.push_str(&as_inserted(&group(*n).unwrap_or_default())),
-            Piece::Clip => out.push_str(&clip.replace("\r\n", "\r").replace('\n', "\r")),
+            // The clipboard's new lines are paragraph marks and its vertical tabs manual line breaks;
+            // Replace with reads `\r` and `\n` for them.
+            Piece::Clip => out.push_str(&clip.replace("\r\n", "\r").replace('\n', "\r").replace('\u{B}', "\n")),
             Piece::Named(_) => {}
             Piece::Quote(q) => {
                 let curly = match quotes {
@@ -716,5 +718,11 @@ mod code_tests {
         assert!(finds("^0065", "A") && finds("^13", "a\rb"));
         // Without the leading zero the code isn't Windows-1252.
         assert!(!finds("^151", "\u{2014}"));
+    }
+
+    #[test]
+    fn the_clipboard_in_replace_with_keeps_paragraph_marks_and_line_breaks_apart() {
+        let rep = super::expand(&super::parse_replace("^c", &Opts::default()), "", &|_| None, "a\u{B}b\nc\r\nd", super::Quotes::Straight);
+        assert_eq!(rep, "a\nb\rc\rd");
     }
 }

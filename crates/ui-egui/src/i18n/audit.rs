@@ -139,6 +139,11 @@ impl Exempt {
         names.extend(doc4me_engine::proof::packs::PACKS.iter().map(|pack| pack.name.to_string()));
         // What the spelling pane offers for the word it is on: words of the document's language.
         names.extend(app.spelling.iter().flat_map(|f| f.suggestions()));
+        // Date & Time: today's date in each format, the formats themselves and the languages' own
+        // names go into the document in the language chosen there.
+        if app.dialog.is_some() {
+            names.extend(crate::dialogs_quick::date_samples());
+        }
         // Recognized Functions: math notation (sin, log…), the same in every language.
         names.extend(doc4me_doc::math_linear::FUNCTION_NAMES.iter().map(|n| n.to_string()));
         names.extend(app.session.prefs.math_functions.iter().flatten().cloned());

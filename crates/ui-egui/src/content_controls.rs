@@ -1,5 +1,5 @@
 //! Content controls on the page: the frame and title tab of the control the caret is in (every
-//! control in Design Mode), check boxes that tick on click, and the list or calendar of a
+//! control in Design Mode), check boxes that tick on a click or Space, and the list or calendar of a
 //! drop-down, combo box or date picker. Everything ends in a `developer.*` command.
 
 use crate::widgets::SteadyPick as _;
@@ -7,7 +7,7 @@ use doc4me_doc::Pos;
 use doc4me_doc::control::{ControlKind, ControlRange};
 use doc4me_layout::DocLayout;
 use egui::{Align2, Rect, Stroke, Ui, pos2, vec2};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::WordApp;
 use crate::theme::{Tokens, regular};
@@ -144,7 +144,7 @@ pub fn paint(app: &mut WordApp, painter: &egui::Painter, t: &Tokens, layout: &Do
 /// After the canvas handled the pointer: a click ticks a check box or opens a list/calendar.
 pub fn clicks(app: &mut WordApp, resp: &egui::Response) {
     if let Some(at) = access(&app.controls.checks, resp) {
-        toggle(app, &at);
+        click_toggle(app, &at);
         return;
     }
     if !resp.clicked() {
@@ -160,13 +160,15 @@ pub fn clicks(app: &mut WordApp, resp: &egui::Response) {
         return;
     }
     if let Some(at) = app.controls.checks.iter().find(|c| c.rect.contains(p)).map(|c| c.at.clone()) {
-        toggle(app, &at);
+        click_toggle(app, &at);
     }
 }
 
-fn toggle(app: &mut WordApp, at: &Pos) {
-    let at = serde_json::to_value(at).unwrap_or_default();
-    let _ = app.run("developer.toggleCheckBox", json!({"at": at}));
+/// A click puts the caret at the box, as it does in a text or list control, so the next keys are for that box. The
+/// toggle names the box too: a click never ticks another one, wherever the caret is.
+fn click_toggle(app: &mut WordApp, at: &Pos) {
+    let _ = app.run("caret.set", json!({"pos": at}));
+    let _ = toggle(app, at);
 }
 
 /// Tells assistive technology about the check boxes and radio choices on the page; returns the
@@ -195,6 +197,41 @@ fn access(checks: &[Check], resp: &egui::Response) -> Option<Pos> {
         }
     }
     pressed
+}
+
+/// Ticks or clears the check box whose content starts at `at`, and leaves the caret in front of its mark. Choosing a radio
+/// choice clears the one that was on. That can move the chosen one, if both stand in one paragraph and the two symbols
+/// differ in length: it is the one of its group that is on now.
+fn toggle(app: &mut WordApp, at: &Pos) -> Result<Value, String> {
+    let controls = |app: &WordApp| app.session.doc.control_ranges(at.story).into_iter();
+    let radio = controls(app).find(|r| r.content_start() == *at).and_then(|r| r.control.radio);
+    let answer = app.run("developer.toggleCheckBox", json!({"at": at}))?;
+    if let Some(radio) = radio {
+        let chosen = |r: &ControlRange| {
+            matches!(r.control.kind, ControlKind::CheckBox { checked: true, .. })
+                && r.control.radio_state().is_some_and(|state| state.form == radio.form && state.group == radio.group)
+        };
+        if let Some(now) = controls(app).find(chosen).map(|r| r.content_start()).filter(|now| now != at) {
+            let _ = app.run("caret.set", json!({"pos": now}));
+        }
+    }
+    Ok(answer)
+}
+
+/// Space with the caret in front of a check box's mark, where a click on the box puts it: ticks or clears the box and
+/// says so. `false` when the caret is elsewhere, and Space is typed; also behind the mark, where a click beside the box
+/// puts it. A box that refuses takes the key as well, so that nothing is typed beside it.
+pub(crate) fn space(app: &mut WordApp) -> bool {
+    let sel = &app.session.sel;
+    let at_box = |r: &ControlRange| matches!(r.control.kind, ControlKind::CheckBox { .. }) && sel.is_collapsed() && sel.focus == r.content_start();
+    let Some(r) = app.session.doc.control_at(&sel.focus).filter(at_box) else { return false };
+    let answer = toggle(app, &r.content_start());
+    if let Some(on) = answer.ok().and_then(|state| state["checked"].as_bool()) {
+        // The page has the keyboard, so a screen reader hears nothing from the box itself.
+        let name = if r.control.title.is_empty() { tl!("Check box") } else { r.control.title.as_str() };
+        crate::announce::say(app, &format!("{name} {}", if on { tl!("On") } else { tl!("Off") }));
+    }
+    true
 }
 
 fn date_of(app: &WordApp, at: &Pos) -> Option<(i64, u32, u32)> {
@@ -334,6 +371,8 @@ mod tests {
         let check = |h: &egui_kittest::Harness<'_, WordApp>, selected: &str| {
             let node = h.get_by_role_and_label(Role::RadioButton, selected);
             assert_eq!(node.accesskit_node().toggled(), Some(Toggled::True));
+            let other = h.get_by_role_and_label(egui::accesskit::Role::RadioButton, if selected == "North" { "South" } else { "North" });
+            assert_eq!(other.accesskit_node().toggled(), Some(egui::accesskit::Toggled::False));
             let ranges = h.state().session.doc.control_ranges(doc4me_doc::StoryRef::Body);
             let on: Vec<_> = ranges.iter().filter(|r| matches!(r.control.kind, ControlKind::CheckBox { checked: true, .. })).collect();
             assert_eq!(on.iter().map(|r| r.control.title.as_str()).collect::<Vec<_>>(), [selected]);
@@ -349,6 +388,10 @@ mod tests {
         }
         h.run_steps(3);
         check(&h, "North");
+        // Space at a choice that is on changes nothing, and is not typed.
+        press_space(&mut h);
+        check(&h, "North");
+        assert_eq!(said(&h), "North On");
         assert_eq!(h.state().session.undo_depth(), depth + 1);
         h.state_mut().run("edit.undo", json!({})).unwrap();
         h.run_steps(3);
@@ -357,5 +400,287 @@ mod tests {
         h.run_steps(3);
         check(&h, "North");
         assert_eq!(h.state().session.undo_depth(), depth + 1);
+    }
+
+    fn press_space(h: &mut egui_kittest::Harness<'_, WordApp>) {
+        let key = |pressed| egui::Event::Key { key: egui::Key::Space, physical_key: None, pressed, repeat: false, modifiers: Default::default() };
+        for event in [key(true), egui::Event::Text(" ".into()), key(false)] {
+            h.event(event);
+        }
+        h.run_steps(2);
+    }
+
+    /// The announcement for screen readers.
+    fn said(h: &egui_kittest::Harness<'_, WordApp>) -> String {
+        crate::announce::current(h.state()).unwrap_or_default().to_string()
+    }
+
+    /// The text, with each check box as [ ] or [x].
+    fn body(h: &egui_kittest::Harness<'_, WordApp>) -> String {
+        let text = h.state().session.doc.plain_text(doc4me_doc::StoryRef::Body);
+        text.replace('\u{2610}', "[ ]").replace('\u{2612}', "[x]")
+    }
+
+    /// A window on `app` whose page has the keyboard.
+    fn page_harness(app: WordApp) -> egui_kittest::Harness<'static, WordApp> {
+        let mut h = egui_kittest::Harness::builder().with_size(vec2(1440.0, 900.0)).build_ui_state(
+            |ui, app: &mut WordApp| {
+                let ctx = ui.ctx().clone();
+                app.logic(&ctx);
+                app.ui(ui);
+            },
+            app,
+        );
+        h.state_mut().canvas.want_focus = true;
+        h.run_steps(6);
+        h
+    }
+
+    /// `text` with a check box at the end of each of `paragraphs`.
+    fn check_box_harness(text: &str, paragraphs: &[usize]) -> egui_kittest::Harness<'static, WordApp> {
+        let mut app = WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::from_text(text)), Default::default());
+        for &i in paragraphs {
+            app.run("caret.set", json!({"pos": Pos::body(i, 0)})).unwrap();
+            app.run("caret.end", json!({})).unwrap();
+            app.run("developer.checkBox", json!({})).unwrap();
+        }
+        page_harness(app)
+    }
+
+    fn click_at(h: &mut egui_kittest::Harness<'_, WordApp>, at: egui::Pos2) {
+        h.event(egui::Event::PointerMoved(at));
+        h.step();
+        for pressed in [true, false] {
+            h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() });
+            h.step();
+        }
+        h.run_steps(3);
+    }
+
+    fn click_check_box(h: &mut egui_kittest::Harness<'_, WordApp>, nth: usize) {
+        let at = h.get_all_by_role_and_label(Role::CheckBox, "Check box").nth(nth).unwrap().rect().center();
+        click_at(h, at);
+    }
+
+    fn check_box_is_ticked(h: &egui_kittest::Harness<'_, WordApp>) -> bool {
+        let ranges = h.state().session.doc.control_ranges(doc4me_doc::StoryRef::Body);
+        ranges.iter().any(|r| matches!(r.control.kind, ControlKind::CheckBox { checked: true, .. }))
+    }
+
+    #[test]
+    fn space_after_a_click_on_a_check_box_ticks_that_box_and_leaves_the_text() {
+        let mut h = check_box_harness("Keep this\nOne\nTwo", &[1, 2]);
+        h.state_mut().run("select.range", json!({"anchor": Pos::body(0, 0), "focus": Pos::body(0, 4)})).unwrap();
+        click_check_box(&mut h, 1);
+        assert_eq!(body(&h), "Keep this\nOne[ ]\nTwo[x]", "the click ticks the box");
+        press_space(&mut h);
+        assert_eq!(body(&h), "Keep this\nOne[ ]\nTwo[ ]", "Space clears the box that was clicked");
+        assert_eq!(said(&h), "Check box Off");
+        h.state_mut().run("edit.undo", json!({})).unwrap();
+        assert_eq!(body(&h), "Keep this\nOne[ ]\nTwo[x]", "Undo takes back the Space alone");
+        h.state_mut().run("edit.redo", json!({})).unwrap();
+        press_space(&mut h);
+        assert_eq!(body(&h), "Keep this\nOne[ ]\nTwo[x]", "after Undo and Redo, the caret is still at the box");
+        assert_eq!(said(&h), "Check box On");
+    }
+
+    /// Nothing refuses `caret.set` at a box that is on the page, so the test makes the command unavailable.
+    #[test]
+    fn a_click_ticks_the_check_box_it_is_on_even_when_the_caret_stays_at_another() {
+        let mut h = check_box_harness("One\nTwo", &[0, 1]);
+        let mut specs = h.state().session.registry.all().to_vec();
+        specs.iter_mut().find(|spec| spec.id == "caret.set").unwrap().enabled = |_| Some("refused by the test");
+        h.state_mut().session.registry = std::sync::Arc::new(doc4me_engine::Registry::new(specs));
+        let caret = h.state().session.sel.clone();
+        click_check_box(&mut h, 0);
+        assert_eq!(h.state().session.sel, caret, "the caret is still at the second box");
+        assert_eq!(body(&h), "One[x]\nTwo[ ]");
+    }
+
+    #[test]
+    fn the_arrow_keys_reach_a_check_box_and_space_ticks_it() {
+        let mut h = check_box_harness("One", &[0]);
+        h.state_mut().run("caret.set", json!({"pos": Pos::body(0, 3)})).unwrap();
+        press_space(&mut h);
+        assert_eq!(body(&h), "One [ ]", "the caret is in front of the control, not in it");
+        h.key_press(egui::Key::ArrowRight);
+        h.run_steps(2);
+        press_space(&mut h);
+        assert_eq!(body(&h), "One [x]");
+    }
+
+    /// The choice that is cleared stands in front of the other one in the same line, and its two symbols differ in length.
+    #[test]
+    fn the_caret_stays_at_a_radio_choice_that_moves_when_the_other_is_cleared() {
+        for click in [true, false] {
+            let mut app = WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::from_text("a b")), Default::default());
+            for (at, title, on) in [(3, "South", false), (1, "North", true)] {
+                app.run("caret.set", json!({"pos": Pos::body(0, at)})).unwrap();
+                app.run("developer.checkBox", json!({"title": title, "checked": on})).unwrap();
+                app.run("developer.properties", json!({"checkedSymbol": "x"})).unwrap();
+                let start = app.session.doc.control_at(&app.session.sel.focus).unwrap().start;
+                app.session.doc.control_mut(&start).unwrap().radio = Some(Default::default());
+            }
+            let south = app.session.doc.control_ranges(doc4me_doc::StoryRef::Body)[1].content_start();
+            let mut h = page_harness(app);
+            assert_eq!(body(&h), "ax b[ ]");
+            if click {
+                let at = h.get_by_role_and_label(egui::accesskit::Role::RadioButton, "South").rect().center();
+                click_at(&mut h, at);
+            } else {
+                h.state_mut().run("caret.set", json!({"pos": south})).unwrap();
+                press_space(&mut h);
+            }
+            assert_eq!(body(&h), "a[ ] bx");
+            press_space(&mut h);
+            assert_eq!(body(&h), "a[ ] bx", "Space at the choice that is on is not typed; chosen with a click: {click}");
+            assert_eq!(said(&h), "South On");
+        }
+    }
+
+    #[test]
+    fn space_is_typed_when_the_caret_is_not_at_a_check_box() {
+        let mut h = check_box_harness("Keep this\nOne\n", &[1]);
+        h.state_mut().run("caret.set", json!({"pos": Pos::body(0, 4)})).unwrap();
+        let (top, height) = crate::canvas::caret_screen(h.state_mut()).unwrap();
+        let text = top + vec2(0.0, height / 2.0);
+        click_check_box(&mut h, 0);
+        h.key_press(egui::Key::ArrowRight);
+        h.run_steps(2);
+        press_space(&mut h);
+        assert_eq!(body(&h), "Keep this\nOne[x] \n", "an arrow key took the caret past the mark");
+        click_check_box(&mut h, 0);
+        click_at(&mut h, text);
+        press_space(&mut h);
+        assert_eq!(body(&h), "Keep  this\nOne[ ] \n", "a click took it to other text");
+        click_check_box(&mut h, 0);
+        for pressed in [true, false] {
+            h.event(egui::Event::PointerButton { pos: text, button: egui::PointerButton::Secondary, pressed, modifiers: Default::default() });
+            h.run_steps(2);
+        }
+        h.key_press(egui::Key::Escape);
+        h.run_steps(2);
+        press_space(&mut h);
+        assert_eq!(body(&h), "Keep   this\nOne[x] \n", "so did a right click, whose menu was closed again");
+        click_check_box(&mut h, 0);
+        for at in [Pos::body(1, 0), Pos::body(0, 4)] {
+            h.state_mut().execute("caret.set", json!({"pos": at})).unwrap();
+        }
+        press_space(&mut h);
+        assert_eq!(body(&h), "Keep    this\nOne[ ] \n", "so did an agent, to where it was before the click");
+        let at = h.state().session.doc.control_ranges(doc4me_doc::StoryRef::Body)[0].content_start();
+        h.state_mut().run("select.range", json!({"anchor": Pos::body(1, 0), "focus": at})).unwrap();
+        press_space(&mut h);
+        assert_eq!(body(&h), "Keep    this\n [ ] \n", "text selected up to the box is replaced");
+        h.state_mut().run("caret.docEnd", json!({})).unwrap();
+        h.state_mut().run("developer.plainText", json!({})).unwrap();
+        press_space(&mut h);
+        assert_eq!(body(&h), "Keep    this\n [ ] \n ", "the caret is in a text control");
+    }
+
+    #[test]
+    fn text_other_than_the_space_key_is_typed_in_front_of_the_check_box() {
+        let mut h = check_box_harness("One", &[0]);
+        let commit = egui::Event::Ime(egui::ImeEvent::Commit(" ".into()));
+        let replace =
+            |before_chars| vec![egui::Event::Ime(egui::ImeEvent::DeleteSurrounding { before_chars, after_chars: 0 }), egui::Event::Text(" ".into())];
+        let steps = [
+            (vec![egui::Event::Text("x".into())], "Onex[x]", "a letter"),
+            (vec![commit], "Onex [ ]", "an input method's space"),
+            (replace(2), "One [x]", "a space in place of what an input method erased"),
+        ];
+        for (events, text, what) in steps {
+            click_check_box(&mut h, 0);
+            for e in events {
+                h.event(e);
+            }
+            h.run_steps(2);
+            assert_eq!(body(&h), text, "{what}");
+        }
+        // The text in front of the box is locked now, so the deletion is refused.
+        h.state_mut().run("select.range", json!({"anchor": Pos::body(0, 0), "focus": Pos::body(0, 4)})).unwrap();
+        h.state_mut().run("developer.plainText", json!({})).unwrap();
+        h.state_mut().run("developer.properties", json!({"lockEdit": true})).unwrap();
+        let at = h.state().session.doc.control_ranges(doc4me_doc::StoryRef::Body)[1].content_start();
+        h.state_mut().run("caret.set", json!({"pos": at})).unwrap();
+        for e in replace(1) {
+            h.event(e);
+        }
+        h.run_steps(2);
+        assert_eq!(body(&h), "One  [x]", "a space for text that an input method could not erase");
+    }
+
+    #[test]
+    fn space_after_a_click_on_a_check_box_is_not_typed_into_an_open_equation() {
+        let mut h = check_box_harness("\nOne", &[1]);
+        h.state_mut().run("caret.docStart", json!({})).unwrap();
+        h.state_mut().run("insert.equation", json!({"linear": "x"})).unwrap();
+        h.run_steps(2);
+        click_check_box(&mut h, 0);
+        assert!(h.state().session.math.is_none(), "the caret has left the equation");
+        press_space(&mut h);
+        assert_eq!(body(&h), "x\nOne[ ]", "ticked and cleared");
+    }
+
+    #[test]
+    fn space_after_a_click_on_a_locked_check_box_types_nothing() {
+        let mut h = check_box_harness("Keep this\nOne", &[1]);
+        h.state_mut().run("developer.properties", json!({"lockEdit": true})).unwrap();
+        h.state_mut().run("select.range", json!({"anchor": Pos::body(0, 0), "focus": Pos::body(0, 4)})).unwrap();
+        click_check_box(&mut h, 0);
+        press_space(&mut h);
+        assert_eq!(body(&h), "Keep this\nOne[ ]");
+    }
+
+    #[test]
+    fn a_check_box_ticked_far_from_the_caret_stays_in_view() {
+        let mut h = check_box_harness(&"Line\n".repeat(160), &[120]);
+        h.state_mut().session.sel = doc4me_engine::Selection::caret(Pos::body(0, 0));
+        let shown = h.state().canvas.scroll_offset;
+        click_check_box(&mut h, 0);
+        assert!(check_box_is_ticked(&h));
+        assert_eq!(h.state().canvas.scroll_offset, shown, "the click leaves the view, with the caret pages away");
+        h.state_mut().canvas.scroll_offset = Default::default();
+        h.run_steps(2);
+        press_space(&mut h);
+        h.run_steps(4);
+        assert!(!check_box_is_ticked(&h));
+        let shown = h.query_by_role_and_label(egui::accesskit::Role::CheckBox, "Check box").is_some();
+        assert!(shown, "Space brings the view back to the box it clears");
+    }
+
+    /// #11882: a screen reader learns from a check box's node whether the box is ticked.
+    #[test]
+    fn a_check_box_reports_in_the_access_tree_whether_it_is_ticked() {
+        type Window = egui_kittest::Harness<'static, WordApp>;
+        let mut app = WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::from_text("One\nTwo")), Default::default());
+        for (i, tag) in ["one", "two"].into_iter().enumerate() {
+            app.run("caret.set", json!({"pos": Pos::body(i, 0)})).unwrap();
+            app.run("developer.checkBox", json!({"tag": tag, "checked": tag == "one"})).unwrap();
+        }
+        let mut h = page_harness(app);
+        let click = |h: &mut Window, i: usize| {
+            let at = h.get_all_by_role_and_label(Role::CheckBox, "Check box").nth(i).unwrap().rect().center();
+            click_at(h, at);
+        };
+        let reported = |h: &Window| -> Vec<Option<Toggled>> {
+            h.get_all_by_role_and_label(Role::CheckBox, "Check box").map(|n| n.accesskit_node().toggled()).collect()
+        };
+        let (on, off) = (Some(Toggled::True), Some(Toggled::False));
+        assert_eq!(reported(&h), [on, off], "as the document has them");
+        click(&mut h, 1);
+        assert_eq!(reported(&h), [on, on], "after a click on the second");
+        h.state_mut().run("edit.undo", json!({})).unwrap();
+        h.run_steps(2);
+        assert_eq!(reported(&h), [on, off], "after Undo");
+
+        // A box that refuses the click stays as it is, and says so.
+        h.state_mut().run("developer.properties", json!({"control": "one", "lockEdit": true})).unwrap();
+        click(&mut h, 0);
+        assert_eq!(reported(&h), [on, off], "the first is locked");
+        h.state_mut().run("review.restrict", json!({"mode": "readOnly"})).unwrap();
+        h.run_steps(2);
+        click(&mut h, 1);
+        assert_eq!(reported(&h), [on, off], "the document is protected");
     }
 }

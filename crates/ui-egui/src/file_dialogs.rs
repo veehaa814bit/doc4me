@@ -77,7 +77,7 @@ pub(crate) enum AfterPick {
     /// Save the document there as a template (`.dotx` unless the name says otherwise).
     SaveTemplate,
     /// Write the PDF of these print settings there (File › Print › Save these pages as PDF).
-    PrintPdf { settings: Value },
+    PrintPdf { document: u64, settings: Value },
     /// Load the picked CSV/TSV/text file or spreadsheet as the mail-merge recipients (#240, #334).
     Recipients,
     /// Add the picked font file (#582).
@@ -324,8 +324,13 @@ impl WordApp {
                 }
                 r
             }
-            AfterPick::PrintPdf { settings } => {
+            AfterPick::PrintPdf { document, settings } => {
                 let Some(path) = picked else { return Ok(json!({"cancelled": true})) };
+                if document != self.session.document_id() {
+                    let error = tl!("The document changed while the file dialog was open.").to_string();
+                    self.status(error.clone());
+                    return Err(error);
+                }
                 let mut params = settings;
                 params["path"] = json!(path);
                 let r = self.run("file.printPdf", params);
@@ -459,9 +464,20 @@ impl WordApp {
     /// File › Print › Save these pages as PDF: ask where, then write the pages the print
     /// settings choose.
     pub(crate) fn print_pdf_dialog(&mut self) {
+        let _ = self.pick_print_pdf();
+    }
+
+    pub(crate) fn pick_print_pdf(&mut self) -> Result<Value, String> {
         let name = format!("{}.pdf", self.title_stem());
-        let settings = self.ui.print.params();
-        let _ = self.ask_file(FileDialogRequest::Save { name, dir: None }, AfterPick::PrintPdf { settings });
+        // The Print Markup choice of now, not of when the answer comes.
+        let mut settings = self.ui.print.params();
+        settings["markup"] = json!(self.session.prefs.print_markup);
+        let document = self.session.document_id();
+        match self.ask_file(FileDialogRequest::Save { name, dir: None }, AfterPick::PrintPdf { document, settings }) {
+            Asked::Pending => Ok(json!({"pending": "printPdf"})),
+            Asked::Done(result) => result,
+            Asked::Busy => Err(tl!("A file dialog is already open.").to_string()),
+        }
     }
 
     pub(crate) fn open_dialog(&mut self) {
@@ -496,6 +512,16 @@ impl WordApp {
             return;
         }
         let _ = self.ask_file(FileDialogRequest::Open { purpose: "model3d".into(), dir: None }, AfterPick::Model3d);
+    }
+
+    /// Load System Installed Fonts in the browser: those the document asks for and doesn't have first.
+    pub(crate) fn load_system_fonts(&mut self) {
+        let Some(load) = &self.services.load_system_fonts else {
+            self.status(tl!("All system fonts are already available."));
+            return;
+        };
+        use doc4me_engine::cmd::font::{font_key, missing_fonts};
+        load(missing_fonts(&self.session.layout()).into_iter().map(|missing| font_key(&missing.font)).collect());
     }
 
     /// Pick a font file to add (Add Font…; web: it arrives through the inbox).
@@ -850,5 +876,79 @@ mod tests {
         assert_eq!(a.session.merge.headers, vec!["Name"]);
         assert_eq!(a.session.merge.rows.len(), 2);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// #6121: a toolbar command has no path. Only the interactive request should ask for one.
+    #[test]
+    fn print_to_pdf_asks_for_a_path_and_keeps_the_print_settings() {
+        let (mut a, files) = async_app();
+        typed(&mut a);
+        assert!(a.execute("file.printPdf", json!({})).is_err());
+        assert!(files.borrow().is_empty());
+
+        a.run("file.printPdf", json!({})).unwrap();
+        assert_eq!(files.borrow().len(), 1);
+        answer(&files, None);
+        assert_eq!(a.poll_file_dialog().unwrap().unwrap()["cancelled"], true);
+
+        let dir = scratch("toolbar-print-pdf");
+        let path = dir.join("sheets.pdf");
+        a.ui.print.copies = 2;
+        a.run("file.printPdf", json!({})).unwrap();
+        a.ui.print.copies = 1;
+        answer(&files, Some(path.to_str().unwrap()));
+        let result = a.poll_file_dialog().unwrap().unwrap();
+        assert_eq!(result["copies"], 2);
+        assert!(std::fs::read(&path).unwrap().starts_with(b"%PDF-"));
+        assert!(a.session.dirty && a.session.path.is_none());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// The Print Markup choice at the time the dialog opened is the one the PDF is written with.
+    #[test]
+    fn print_to_pdf_keeps_the_print_markup_choice_it_asked_with() {
+        let (mut a, files) = async_app();
+        a.session.doc.core.created = "2026-01-01T00:00:00Z".into();
+        a.run("review.trackChanges", json!({"value": true})).unwrap();
+        typed(&mut a);
+        let settings = a.ui.print.params();
+        let printed = |a: &WordApp, markup: bool| {
+            let mut with = settings.clone();
+            with["markup"] = json!(markup);
+            a.session.print_pdf(&with).unwrap().0
+        };
+        let (clean, marked) = (printed(&a, false), printed(&a, true));
+        assert_ne!(clean, marked, "the tracked change shows only with Print Markup");
+
+        let dir = scratch("toolbar-print-markup");
+        for (before, after, expected) in [(false, true, &clean), (true, false, &marked)] {
+            let path = dir.join(format!("markup-{before}.pdf"));
+            a.run("file.printMarkup", json!({"value": before})).unwrap();
+            a.run("file.printPdf", json!({})).unwrap();
+            a.run("file.printMarkup", json!({"value": after})).unwrap();
+            answer(&files, Some(path.to_str().unwrap()));
+            a.poll_file_dialog().unwrap().unwrap();
+            assert_eq!(&std::fs::read(&path).unwrap(), expected, "Print Markup {before} when asked, {after} when answered");
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// The answer prints the document it was asked for, though another one is shown by then.
+    #[test]
+    fn print_to_pdf_prints_the_document_it_was_asked_for_after_a_switch() {
+        let (mut a, files) = async_app();
+        typed(&mut a);
+        let asked = a.session.document_id();
+        a.run("file.printPdf", json!({})).unwrap();
+        a.session.add_document(doc4me_doc::Document::from_text("Other document")).unwrap();
+        let dir = scratch("toolbar-print-switched");
+        let path = dir.join("asked.pdf");
+        answer(&files, Some(path.to_str().unwrap()));
+        a.poll_file_dialog().unwrap().unwrap();
+        assert_eq!(a.session.document_id(), asked);
+        let mut with = a.ui.print.params();
+        with["markup"] = json!(false);
+        assert_eq!(std::fs::read(&path).unwrap(), a.session.print_pdf(&with).unwrap().0);
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

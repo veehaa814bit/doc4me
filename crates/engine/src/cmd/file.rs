@@ -304,6 +304,7 @@ fn new(s: &mut Session, v: &Value) -> CmdResult {
     sel_result(s)
 }
 
+/// Applies the opening-zoom preference only to the newly opened document.
 fn open(s: &mut Session, v: &Value) -> CmdResult {
     let Some(path) = p::str(v, "path") else {
         s.push_ui_request(json!({"open": "openFile"}));
@@ -318,7 +319,7 @@ fn open(s: &mut Session, v: &Value) -> CmdResult {
         return Ok(json!({
             "path": s.path.as_ref().map(|p| p.to_string_lossy()),
             "paragraphs": s.doc.paragraph_count(),
-            "words": s.doc.word_count(),
+            "words": s.word_count(),
             "encrypted": s.password.is_some(),
             "alreadyOpen": true,
             "id": id,
@@ -353,9 +354,7 @@ fn open(s: &mut Session, v: &Value) -> CmdResult {
     let id = s.add_opened_document(doc)?;
     // The zoom the document was saved at; one that keeps none opens at 100%, unless a fit mode
     // is on, which stays.
-    if let Some(z) = s.doc.settings.zoom {
-        super::view::restore_zoom(s, z);
-    } else if s.view.fit.is_empty() {
+    if !s.apply_document_zoom() && s.view.fit.is_empty() {
         super::view::restore_zoom(s, doc4me_doc::Zoom { percent: 100, fit: None });
     }
     if remote {
@@ -384,7 +383,7 @@ fn open(s: &mut Session, v: &Value) -> CmdResult {
     Ok(json!({
         "path": path,
         "paragraphs": s.doc.paragraph_count(),
-        "words": s.doc.word_count(),
+        "words": s.word_count(),
         "encrypted": encrypted,
         "substitutedFonts": substituted,
         "repairs": s.doc.repairs.len(),
@@ -396,13 +395,17 @@ fn open(s: &mut Session, v: &Value) -> CmdResult {
 /// A Markdown file's own text as `file.open` finds it: the bytes the caller hands over (base64 in
 /// `data`), else the file at `path`. `FileText::from_bytes` keeps it only when it can be written
 /// back as it is.
-fn markdown_file_text(path: &str, v: &Value) -> super::md_source::FileText {
+pub(crate) fn markdown_file_text(path: &str, v: &Value) -> super::md_source::FileText {
     if let Some(data) = p::str(v, "data") {
         return super::insert::base64_decode(data).map(|bytes| super::md_source::FileText::from_bytes(&bytes)).unwrap_or_default();
     }
     crate::io::read_file_capped(path, super::md_source::MAX_SOURCE_BYTES as u64, "Markdown file")
         .map(|bytes| super::md_source::FileText::from_bytes(&bytes))
-        .unwrap_or_default()
+        .unwrap_or_else(|_| {
+            // No path and no error text: a file name can say whose document it is.
+            log::warn!("file.open: cannot read the head of the Markdown file");
+            Default::default()
+        })
 }
 
 /// The Letter Wizard's fields by parameter name.
@@ -799,6 +802,16 @@ fn font_substitution(s: &mut Session, v: &Value) -> CmdResult {
     Ok(json!({"fonts": left, "converted": converted}))
 }
 
+/// A save (not a copy) to the file `name` while the document has a password: only the formats
+/// [`crate::io::can_encrypt`] names keep it, so any other is refused, writing nothing.
+pub(crate) fn check_keeps_password(s: &Session, name: &str) -> Result<(), String> {
+    if s.password.is_none() || crate::io::can_encrypt(name) {
+        return Ok(());
+    }
+    let ext = std::path::Path::new(name).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    Err(format!(".{ext} files can't keep the document's password: remove it first (Encrypt with Password), or write a copy (\"copy\": true)"))
+}
+
 /// File › Info › Protect Document › Encrypt with Password: the password Word documents are saved
 /// with from now on, or none.
 fn encrypt(s: &mut Session, v: &Value) -> CmdResult {
@@ -925,10 +938,8 @@ fn save(s: &mut Session, v: &Value) -> CmdResult {
     let markdown = super::md_source::is_markdown_file;
     let saves_document = own_file || DOCUMENT_EXTS.contains(&ext.as_str()) || (markdown(&path) && s.path.as_deref().is_some_and(markdown));
     // No save but a copy puts the document on disk without its password.
-    if !as_copy && s.password.is_some() && !crate::io::can_encrypt(&path.to_string_lossy()) {
-        return Err(CmdError::Params(format!(
-            ".{ext} files can't keep the document's password: remove it first (Encrypt with Password), or write a copy (\"copy\": true)"
-        )));
+    if !as_copy {
+        check_keeps_password(s, &path.to_string_lossy()).map_err(CmdError::Params)?;
     }
     if let Some(pw) = new_password.and_then(Value::as_str) {
         s.clear_recovery_before_password()?;
@@ -948,7 +959,7 @@ fn save(s: &mut Session, v: &Value) -> CmdResult {
         Some(text) => crate::io::write_unchanged(&path, text.as_bytes(), unchanged),
         None => crate::io::save_path_unchanged(&path, &s.doc_to_save(), password, &opts, unchanged),
     };
-    if written.is_err() || as_copy {
+    if written.is_err() || as_copy || !saves_document {
         (s.doc.settings.zoom, s.doc.core.last_modified_by, s.doc.core.created, s.doc.core.modified, s.doc.core.revision) = before;
     }
     let stamp = written.map_err(CmdError::Failed)?;
@@ -1195,6 +1206,14 @@ fn export_jpeg(s: &mut Session, v: &Value) -> CmdResult {
     export_page(s, v, Some(quality))
 }
 
+/// Whether a page-image export of page `page` (from 1) has a page to draw: a caller that writes
+/// several files checks this before the first.
+pub fn has_page_to_export(s: &mut Session, page: u64) -> bool {
+    let markup = export_options(s, &json!({})).markup;
+    let doc = s.output_doc();
+    s.export_layout_of(&doc, markup).pages.get(crate::p::page_index(page)).is_some()
+}
+
 /// Write one page as a picture: PNG, or JPEG at quality `jpeg` (on white, since JPEG has no
 /// transparency).
 fn export_page(s: &mut Session, v: &Value, jpeg: Option<u8>) -> CmdResult {
@@ -1226,7 +1245,8 @@ fn properties(s: &mut Session, v: &Value) -> CmdResult {
     let c = &mut s.doc.core;
     let set = |dst: &mut String, k: &str| {
         if let Some(x) = p::str(v, k) {
-            *dst = x.to_string();
+            // A copied manual line break is `\n` (#3383).
+            *dst = p::line_feeds(x);
         }
     };
     set(&mut c.title, "title");
@@ -1263,6 +1283,8 @@ fn properties(s: &mut Session, v: &Value) -> CmdResult {
                 }
                 _ => return Err(bad()),
             };
+            let value = p::line_feeds(value);
+            let value = value.as_str();
             if value.len() > MAX_CUSTOM_VALUE {
                 return Err(bad());
             }
@@ -1292,7 +1314,7 @@ fn info(s: &mut Session, _: &Value) -> CmdResult {
         "path": s.path.as_ref().map(|p| p.to_string_lossy().to_string()),
         "dirty": s.dirty,
         "pages": l.pages.len(),
-        "words": s.doc.word_count(),
+        "words": s.word_count(),
         "paragraphs": s.doc.paragraph_count(),
         "properties": s.doc.core,
         "trackChanges": s.doc.settings.track_changes,
@@ -1489,7 +1511,7 @@ fn inspect(s: &mut Session, v: &Value) -> CmdResult {
         "parts": parts,
         "selection": {"anchor": pos_json(&s.sel.anchor), "focus": pos_json(&s.sel.focus), "text": s.selected_text()},
         "pages": l.pages.len(),
-        "words": s.doc.word_count(),
+        "words": s.word_count(),
         "sections": s.doc.sections().iter().map(|(end, sp)| json!({"endBlock": end, "props": sp})).collect::<Vec<_>>(),
         "comments": s.doc.comments.len(),
         "trackChanges": s.doc.settings.track_changes,

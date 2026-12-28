@@ -607,6 +607,34 @@ pub fn metric_compatible(requested: &str, substitute: &str) -> bool {
         })
 }
 
+/// The (ascent, descent) in em of a line with a run in MS Gothic, the font of a check box's symbols
+/// unless the document names another ([MS-DOCX] 2.6.3.28, 2.6.3.29): 1.3 em, the font's one em and
+/// the room an automatic line leaves around it, as [`single_line`] has them for the font. It isn't
+/// an open font. Without it a symbol face draws the box, and those faces' own lines differ (Apple
+/// Symbols' is 1 em, Noto Sans Symbols 2's 1.7 em), so a form would lay out differently on each
+/// computer.
+pub fn check_box_font_line(family: &str, resolved: &Resolved) -> Option<(f64, f64)> {
+    // The font's English and Japanese names. Japanese documents use the second. A charset name
+    // (`MS Gothic Cyr`) stands for the font itself.
+    const NAMES: [&str; 2] = ["MS Gothic", "ＭＳ ゴシック"];
+    let family = family.trim();
+    let base = charset_base_family(family);
+    if !NAMES.iter().any(|name| base.eq_ignore_ascii_case(name)) {
+        return None;
+    }
+    // Another face can have the run's name or either of these (the font table's alternate can map
+    // one to the other), embedded in the document or installed: one that isn't one em tall keeps
+    // its line.
+    let face = &resolved.face;
+    let named = face.named(family) || NAMES.iter().any(|name| face.named(name));
+    (!named || one_em(line_metrics(face), face.upem)).then_some((258.0 / 256.0, 74.0 / 256.0))
+}
+
+/// Is a line's (ascent, descent) one `upem` em tall?
+fn one_em((ascent, descent): (f64, f64), upem: f64) -> bool {
+    upem > 0.0 && ((ascent + descent) / upem - 1.0).abs() < 0.005
+}
+
 /// Windows' legacy charset suffixes stand for the base family (`Arial CE`, `Times New Roman Cyr`).
 pub(crate) fn charset_base_family(family: &str) -> &str {
     const SUFFIXES: &[&str] = &[" cyr", " ce", " greek", " tur", " baltic", " (arabic)", " (hebrew)", " (vietnamese)"];

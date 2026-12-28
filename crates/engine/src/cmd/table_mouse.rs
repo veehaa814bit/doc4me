@@ -10,7 +10,7 @@
 use doc4me_doc::para::Anchor;
 use doc4me_doc::props::TableFloat;
 use doc4me_doc::{Document, Path, Pos, StoryRef, Table};
-use doc4me_geom::Rect;
+use doc4me_geom::{Point, Rect};
 use doc4me_layout::{DocLayout, Placed};
 use serde_json::Value;
 
@@ -364,6 +364,89 @@ fn add_columns(s: &mut Session, story: StoryRef, tp: &Path, span: (usize, usize)
         }
     }
     table::set_cell_selection(s, tp, cells, false)
+}
+
+/// What a selection from `a` to `b` shades, as in Word: its text, but every cell of a table row
+/// that it takes from start to end, an empty cell too, on every page the row is on. In a table that
+/// both ends are in it is the text (whole cells there are [`Session::selected_table_cells`]).
+pub fn selection_rects(l: &DocLayout, doc: &Document, a: &Pos, b: &Pos, page_hint: usize) -> Vec<(usize, Rect)> {
+    let text = l.selection_rects(doc, a, b, page_hint);
+    let (a, b) = if a <= b { (a, b) } else { (b, a) };
+    if a.story != b.story {
+        return text;
+    }
+    // A selection confined to paragraphs in one block list cannot take a whole row.
+    // This includes text inside a cell, but a nested table between the ends still
+    // needs the cell pass. Avoid walking every page for a local selection.
+    if a.path.parent() == b.path.parent()
+        && let Some(blocks) = doc.container(a.story, &a.path)
+        && let Some(span) = blocks.get(a.path.last()..=b.path.last())
+        && span.iter().all(|block| block.as_para().is_some())
+    {
+        return text;
+    }
+    let mut seen = std::collections::BTreeMap::new();
+    let mut cells = Vec::new();
+    for (pi, pg) in l.pages.iter().enumerate() {
+        for it in &pg.items {
+            // A vertically merged cell's box spans its rows as in `cell_rects`.
+            if let Placed::Cell { rect, table, row, story, covered: false, .. } = it
+                && *story == a.story
+                && row_taken(doc, a, b, table, *row, &mut seen)
+                && !outer_row_taken(doc, a, b, table, &mut seen)
+            {
+                cells.push((pi, *rect));
+            }
+        }
+    }
+    if cells.is_empty() {
+        return text;
+    }
+    let mut out: Vec<(usize, Rect)> = text
+        .into_iter()
+        .filter(|(pi, r)| {
+            let mid = Point::new(r.x + r.w / 2.0, r.y + r.h / 2.0);
+            !cells.iter().any(|(cp, c)| cp == pi && c.contains(mid))
+        })
+        .collect();
+    out.extend(cells);
+    out
+}
+
+/// Whether the selection `a`..`b` (in order, one story) takes row `r` of table `tp` whole: it
+/// runs from the row's start (or before it) to its end (or past it) and doesn't both start and
+/// end in the table. Remembered in `seen`.
+fn row_taken(doc: &Document, a: &Pos, b: &Pos, tp: &Path, r: usize, seen: &mut std::collections::BTreeMap<(Path, usize), bool>) -> bool {
+    if let Some(&taken) = seen.get(&(tp.clone(), r)) {
+        return taken;
+    }
+    let inside = |p: &Pos| p.path.0.len() > tp.0.len() && p.path.0.starts_with(&tp.0);
+    let taken = if inside(a) && inside(b) {
+        false
+    } else {
+        let mut row = tp.0.clone();
+        row.push(u32::try_from(r).unwrap_or(u32::MAX));
+        let (a_in, b_in) = (a.path.0.starts_with(&row), b.path.0.starts_with(&row));
+        // Where the row starts and ends matters only for an end in it.
+        let ends = if a_in || b_in { table::row_ends(doc, a.story, tp, r) } else { None };
+        let from = if a_in { ends.as_ref().is_some_and(|(start, _)| start == a) } else { a.path.0 < row };
+        let to = if b_in { ends.as_ref().is_some_and(|(_, end)| end == b) } else { b.path.0 > row };
+        from && to
+    };
+    seen.insert((tp.clone(), r), taken);
+    taken
+}
+
+/// Whether a row of a table that table `tp` is nested in is taken whole (it shades instead).
+fn outer_row_taken(doc: &Document, a: &Pos, b: &Pos, tp: &Path, seen: &mut std::collections::BTreeMap<(Path, usize), bool>) -> bool {
+    let mut p = tp.clone();
+    while let Some((outer, r, _)) = p.cell() {
+        if row_taken(doc, a, b, &outer, r, seen) {
+            return true;
+        }
+        p = outer;
+    }
+    false
 }
 
 /// The click: `page`, `x`, `y` and the resize reach.

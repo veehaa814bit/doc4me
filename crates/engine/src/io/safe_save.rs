@@ -85,9 +85,32 @@ struct Os;
 impl Ops for Os {}
 
 /// Another program can hold a file for a moment on Windows; the same errors stand for a share
-/// that never replaces files.
+/// that never replaces files. `ResourceBusy` is how a Samba share opened from a Linux file manager
+/// can refuse to replace a file.
 fn refused(e: &io::Error) -> bool {
-    matches!(e.kind(), io::ErrorKind::PermissionDenied | io::ErrorKind::AlreadyExists) || (cfg!(windows) && matches!(e.raw_os_error(), Some(32 | 33)))
+    matches!(e.kind(), io::ErrorKind::PermissionDenied | io::ErrorKind::AlreadyExists | io::ErrorKind::ResourceBusy)
+        || (cfg!(windows) && matches!(e.raw_os_error(), Some(32 | 33)))
+}
+
+/// Whether the file at `path` is gone. For a moment the system can go on listing a file that a
+/// network share has already deleted, so a listed file is opened too.
+fn is_gone(path: &Path) -> bool {
+    is_gone_with(path, || {
+        let mut options = OpenOptions::new();
+        options.read(true);
+        // Never wait for a pipe, or follow a link, that took the file's place in between.
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::custom_flags(&mut options, libc::O_NOFOLLOW | libc::O_NONBLOCK);
+        options.open(path).map(drop)
+    })
+}
+
+fn is_gone_with(path: &Path, open: impl FnOnce() -> io::Result<()>) -> bool {
+    let missing = |e: io::Error| e.kind() == io::ErrorKind::NotFound;
+    match fs::symlink_metadata(path) {
+        Ok(meta) => meta.is_file() && open().err().is_some_and(missing),
+        Err(e) => missing(e),
+    }
 }
 
 fn replace(temp: &Path, destination: &Path, may_move_aside: bool, os: &impl Ops) -> Result<(), Failed> {
@@ -100,6 +123,12 @@ fn replace(temp: &Path, destination: &Path, may_move_aside: bool, os: &impl Ops)
         result = os.rename(temp, destination);
     }
     let Err(e) = result else { return Ok(()) };
+    // The share deleted the old file and then refused the name: there is nothing left to move aside.
+    if refused(&e) && is_gone(destination) {
+        return os
+            .place(temp, destination)
+            .map_err(|e| Failed { error: io::Error::new(e.kind(), format!("{e}; the new version is at {}", temp.display())), keep_temp: true });
+    }
     let meta = fs::symlink_metadata(destination);
     let plain = meta.is_ok_and(|m| m.is_file() && !(cfg!(windows) && m.permissions().readonly()));
     if !may_move_aside || !plain || !refused(&e) { Err(Failed::unchanged(e)) } else { move_aside(temp, destination, e, os) }
@@ -191,20 +220,64 @@ fn finish(
 }
 
 fn skip_unsupported(e: io::Error) -> io::Result<()> {
-    if e.kind() == io::ErrorKind::Unsupported
-        || (cfg!(unix) && e.raw_os_error() == Some(25))
-        || (cfg!(target_vendor = "apple") && e.raw_os_error() == Some(45))
-    {
-        Ok(())
+    // ENOTTY; ENOTSUP and EOPNOTSUPP, which std doesn't count as `Unsupported`; and on Apple
+    // systems EINVAL, how some file systems refuse a full flush.
+    const CODES: &[i32] = if cfg!(any(target_os = "linux", target_os = "android")) {
+        &[25, 95]
+    } else if cfg!(target_vendor = "apple") {
+        &[22, 25, 45, 102]
+    } else if cfg!(unix) {
+        &[25, 45]
     } else {
-        Err(e)
-    }
+        &[]
+    };
+    if e.kind() == io::ErrorKind::Unsupported || e.raw_os_error().is_some_and(|code| CODES.contains(&code)) { Ok(()) } else { Err(e) }
 }
 
 fn replace_with(path: &Path, private: bool, may_move_aside: bool, prepare: impl FnOnce(&mut File) -> io::Result<()>) -> io::Result<()> {
-    let mut temp = Temporary::create(path, private)?;
+    let mut temp = match Temporary::create(path, private) {
+        Ok(temp) => temp,
+        // macOS lets an app write the file picked in the Save panel inside a protected folder, not
+        // a temporary file beside it; a read-only folder refuses it too.
+        Err(e) if e.kind() == io::ErrorKind::PermissionDenied => return create_directly(path, e, prepare),
+        Err(e) => return Err(e),
+    };
     prepare(temp.file()?)?;
     temp.commit(path, may_move_aside, &Os)
+}
+
+/// No temporary file may be created beside `path` (`refused` says why). A file that doesn't exist
+/// yet is created directly (there is no previous version to lose) and removed again if the save
+/// fails. Anything already at `path` is left untouched, and the error says how to save instead.
+fn create_directly(path: &Path, refused: io::Error, prepare: impl FnOnce(&mut File) -> io::Result<()>) -> io::Result<()> {
+    // `create_new` never opens an existing file or follows a link, so it can't touch one.
+    let mut file = match OpenOptions::new().write(true).create_new(true).open(path) {
+        Ok(file) => file,
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+            return Err(guided(
+                refused,
+                "This folder doesn't let Doc4Me create the temporary file a safe save needs, so the existing file was left unchanged.",
+            ));
+        }
+        Err(e) if e.kind() == io::ErrorKind::PermissionDenied => return Err(guided(e, "Doc4Me can't create files in this folder.")),
+        Err(e) => return Err(e),
+    };
+    let Err(failed) = prepare(&mut file) else { return Ok(()) };
+    drop(file);
+    match fs::remove_file(path) {
+        Ok(()) => Err(failed),
+        Err(e) => Err(io::Error::new(failed.kind(), format!("{failed}; removing the incomplete new file also failed ({e})"))),
+    }
+}
+
+/// `e`, then `why`, then how to save anyway: Save As to another folder, or access to this one.
+fn guided(e: io::Error, why: &str) -> io::Error {
+    let access = if cfg!(target_os = "macos") {
+        "allow Doc4Me to use this folder in System Settings › Privacy & Security › Files and Folders"
+    } else {
+        "get write access to this folder"
+    };
+    io::Error::new(e.kind(), format!("{e}. {why} Use Save As to save the document in another folder, or {access}, then save again."))
 }
 
 struct Temporary {
@@ -421,6 +494,40 @@ mod tests {
 
     fn names(d: &Scratch) -> usize {
         fs::read_dir(&d.0).unwrap().count()
+    }
+
+    /// A share deletes the old file and then refuses its name: the new version still takes it.
+    #[test]
+    fn a_share_that_deletes_the_file_and_refuses_the_name_still_saves() {
+        struct Deletes;
+        impl Ops for Deletes {
+            fn rename(&self, _: &Path, to: &Path) -> io::Result<()> {
+                let _ = fs::remove_file(to);
+                Err(io::ErrorKind::ResourceBusy.into())
+            }
+        }
+        let d = Scratch::new();
+        fs::write(d.target(), b"old").unwrap();
+        let mut t = Temporary::create(&d.target(), true).unwrap();
+        t.file().unwrap().write_all(b"new").unwrap();
+        t.commit(&d.target(), false, &Deletes).unwrap();
+        assert_eq!((fs::read(d.target()).unwrap(), names(&d)), (b"new".to_vec(), 1));
+        // Listed, but no longer there when opened.
+        assert!(is_gone_with(&d.target(), || Err(io::ErrorKind::NotFound.into())));
+        assert!(!is_gone_with(&d.target(), || Err(io::ErrorKind::PermissionDenied.into())) && !is_gone(&d.target()));
+    }
+
+    #[test]
+    fn a_folder_that_refuses_temporary_files_takes_a_new_file_and_never_touches_an_old_one() {
+        let d = Scratch::new();
+        let denied = || io::Error::from(io::ErrorKind::PermissionDenied);
+        create_directly(&d.target(), denied(), |f| f.write_all(b"first")).unwrap();
+        let e = create_directly(&d.target(), denied(), |f| f.write_all(b"second")).unwrap_err().to_string();
+        assert!(e.contains("left unchanged") && e.contains("Save As"), "{e}");
+        assert_eq!(fs::read(d.target()).unwrap(), b"first");
+        let other = d.0.join("other.docx");
+        assert!(create_directly(&other, denied(), |f| f.write_all(b"half").and(Err(io::Error::other("full")))).is_err());
+        assert!(!other.exists(), "an incomplete new file is removed");
     }
 
     #[test]

@@ -331,6 +331,8 @@ pub fn canvas_events(app: &mut WordApp, ctx: &egui::Context) {
         }
         return;
     }
+    // An input method erased text, or tried to: the text after it is its replacement, not the Space key.
+    let mut replacing = false;
     for e in events {
         match &e {
             egui::Event::Key { pressed: true, .. } => {
@@ -429,7 +431,10 @@ pub fn canvas_events(app: &mut WordApp, ctx: &egui::Context) {
         }
         // An Alt shortcut (Alt+Shift+D, Alt+F7…) may also send its key's text; it isn't typed.
         match &e {
-            egui::Event::Key { pressed: true, .. } => app.canvas.swallow_text = false,
+            egui::Event::Key { pressed: true, .. } => {
+                app.canvas.swallow_text = false;
+                replacing = false;
+            }
             egui::Event::Text(_) if std::mem::take(&mut app.canvas.swallow_text) => continue,
             _ => {}
         }
@@ -452,6 +457,8 @@ pub fn canvas_events(app: &mut WordApp, ctx: &egui::Context) {
             continue;
         }
         if let egui::Event::Ime(egui::ImeEvent::DeleteSurrounding { before_chars, after_chars }) = &e {
+            // The text after it replaces what it erases, also when the deletion is refused.
+            replacing = *before_chars > 0 || *after_chars > 0;
             crate::ime_delete::delete(app, *before_chars, *after_chars);
             continue;
         }
@@ -498,6 +505,11 @@ pub fn canvas_events(app: &mut WordApp, ctx: &egui::Context) {
                         }
                         None => t,
                     };
+                    // The Space key ticks or clears the check box at the caret.
+                    let replaces = std::mem::take(&mut replacing) || app.canvas.ime_erased.is_some();
+                    if t == " " && !replaces && crate::content_controls::space(app) {
+                        continue;
+                    }
                     crate::ime_delete::insert(app, &t);
                     // AutoComplete: the AutoText entry these letters begin, offered in a tip.
                     if !app.session.building_blocks.is_empty() {
@@ -535,6 +547,11 @@ pub fn canvas_events(app: &mut WordApp, ctx: &egui::Context) {
                 let _ = app.run(id, json!({}));
             }
             egui::Event::Key { key, pressed: true, modifiers, .. } => {
+                // Escape closes the dialog on top of the page; what it shows there (a match of Find)
+                // stays selected.
+                if key == Key::Escape && modifiers.is_none() && app.dialog.is_some() {
+                    continue;
+                }
                 // Enter takes the AutoText entry the tip offers; any other key puts the tip away.
                 if app.canvas.autotext_tip.take().is_some() && key == Key::Enter && modifiers.is_none() {
                     let _ = app.run("insert.autoTextComplete", json!({"apply": true}));
