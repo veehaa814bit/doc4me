@@ -100,10 +100,23 @@ impl Unit {
     }
 }
 
+/// ASCII digits and decimal separators for those of other scripts: Thai (`๐`–`๙`), Arabic-Indic
+/// (`٠`–`٩`, `٫`), Extended Arabic-Indic (`۰`–`۹`) and full-width (`０`–`９`, `．`, `，`).
+pub fn ascii_digits(s: &str) -> String {
+    let digit = |c: char, zero: char| char::from_digit((c as u32).wrapping_sub(zero as u32), 10);
+    let fold = |c: char| match c {
+        '\u{066B}' | '\u{FF0E}' => '.',
+        '\u{FF0C}' => ',',
+        _ => ['\u{0E50}', '\u{0660}', '\u{06F0}', '\u{FF10}'].into_iter().find_map(|zero| digit(c, zero)).unwrap_or(c),
+    };
+    s.chars().map(fold).collect()
+}
+
 /// Parse a measurement typed by a user: `1"`, `1 in`, `2.5cm`, `12pt`, `3 pi`, `10 mm`, `1.5 li`
-/// (lines are 12 pt). A bare number is in `default`. Returns points.
+/// (lines are 12 pt). A bare number is in `default`, and digits of other
+/// scripts count like ASCII ones ([`ascii_digits`]). Returns points.
 pub fn parse_measure(s: &str, default: Unit) -> Option<f32> {
-    let t = s.trim().to_ascii_lowercase().replace('\u{2212}', "-");
+    let t = ascii_digits(s.trim()).to_ascii_lowercase().replace('\u{2212}', "-");
     if t.is_empty() {
         return None;
     }
@@ -144,13 +157,40 @@ impl Point {
     }
 }
 
-/// An axis-aligned rectangle (points, y down). `w`/`h` are never negative when built with [`Rect::new`].
+/// An axis-aligned rectangle (points, y down). `w`/`h` are finite and never negative, whether the
+/// rectangle was built with [`Rect::new`] or deserialized (both go through the same checks).
 #[derive(Clone, Copy, Debug, PartialEq, Default, Serialize, Deserialize)]
+#[serde(from = "RectRaw")]
 pub struct Rect {
     pub x: f32,
     pub y: f32,
     pub w: f32,
     pub h: f32,
+}
+
+/// The unchecked shape of a [`Rect`] on the wire; converting it applies [`Rect::new`]'s rules.
+#[derive(Deserialize)]
+struct RectRaw {
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+}
+
+impl From<RectRaw> for Rect {
+    fn from(r: RectRaw) -> Self {
+        Rect::new(r.x, r.y, r.w, r.h)
+    }
+}
+
+/// Where two crossed edges meet: both land on their midpoint.
+fn collapse(lo: f32, hi: f32) -> (f32, f32) {
+    if hi < lo {
+        let m = lo * 0.5 + hi * 0.5;
+        (m, m)
+    } else {
+        (lo, hi)
+    }
 }
 
 impl Rect {
@@ -174,10 +214,15 @@ impl Rect {
         let y = self.y.min(o.y);
         Rect::new(x, y, self.right().max(o.right()) - x, self.bottom().max(o.bottom()) - y)
     }
+    /// Shrunk by `l`, `t`, `r`, `b` on the left, top, right and bottom (grown for negative values).
+    /// If the edges cross, the result has zero size at the middle of where they crossed.
     pub fn inset(&self, l: f32, t: f32, r: f32, b: f32) -> Rect {
-        Rect::new(self.x + l, self.y + t, self.w - l - r, self.h - t - b)
+        let (l, t, r, b) = (finite(l), finite(t), finite(r), finite(b));
+        let (x0, x1) = collapse(self.x + l, self.right() - r);
+        let (y0, y1) = collapse(self.y + t, self.bottom() - b);
+        Rect::new(x0, y0, x1 - x0, y1 - y0)
     }
-    /// Grown by `d` on every side (shrunk for negative `d`, down to zero size).
+    /// Grown by `d` on every side (shrunk for negative `d`, down to zero size at the centre).
     pub fn expand(&self, d: f32) -> Rect {
         self.inset(-d, -d, -d, -d)
     }
@@ -338,6 +383,49 @@ pub fn fit_to_paper(page_w: f32, page_h: f32, paper_w: f32, paper_h: f32) -> Pap
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_digits_of_other_scripts() {
+        let two_cm = parse_measure("2 cm", Unit::Inches).unwrap();
+        assert_eq!(parse_measure("\u{0662} cm", Unit::Inches), Some(two_cm)); // Arabic-Indic ٢
+        assert_eq!(parse_measure("\u{06F2} cm", Unit::Inches), Some(two_cm)); // Extended ۲
+        assert_eq!(parse_measure("\u{FF12} cm", Unit::Inches), Some(two_cm)); // Full-width ２
+        let two_and_half = parse_measure("2.5 cm", Unit::Inches).unwrap();
+        assert_eq!(parse_measure("\u{0662}\u{066B}\u{0665} cm", Unit::Inches), Some(two_and_half)); // ٢٫٥
+        assert_eq!(parse_measure("\u{FF12}\u{FF0E}\u{FF15}cm", Unit::Inches), Some(two_and_half)); // ２．５
+        assert_eq!(parse_measure("\u{0663}", Unit::Points), Some(3.0));
+        assert_eq!(parse_measure("๒.๕ cm", Unit::Inches), Some(two_and_half)); // Thai
+    }
+
+    #[test]
+    fn rect_edges_are_in_contains_but_not_intersects() {
+        let a = Rect::new(0.0, 0.0, 10.0, 10.0);
+        let b = Rect::new(10.0, 0.0, 10.0, 10.0); // shares the edge x = 10
+        assert!(!a.intersects(&b));
+        assert!(a.contains(Point::new(10.0, 5.0)) && b.contains(Point::new(10.0, 5.0)));
+    }
+
+    #[test]
+    fn inset_past_zero_collapses_to_center() {
+        let r = Rect::new(0.0, 0.0, 10.0, 10.0);
+        assert_eq!(r.inset(8.0, 8.0, 8.0, 8.0), Rect::new(5.0, 5.0, 0.0, 0.0));
+        assert_eq!(r.expand(-8.0), Rect::new(5.0, 5.0, 0.0, 0.0));
+        assert_eq!(r.expand(-20.0), Rect::new(5.0, 5.0, 0.0, 0.0));
+        // Only one axis crosses: the other keeps its size.
+        assert_eq!(r.inset(0.0, 8.0, 0.0, 8.0), Rect::new(0.0, 5.0, 10.0, 0.0));
+        // Growing still works, and hostile insets are ignored rather than poisoning the result.
+        assert_eq!(r.expand(1.0), Rect::new(-1.0, -1.0, 12.0, 12.0));
+        assert_eq!(r.inset(f32::NAN, 0.0, 0.0, 0.0), r);
+    }
+
+    #[test]
+    fn rects_are_cleaned_when_deserialized() {
+        use serde::de::value::{Error, MapDeserializer};
+        let fields = [("x", f32::NAN), ("y", 1.0), ("w", -5.0), ("h", 2.0)];
+        let parsed: Result<Rect, Error> = Rect::deserialize(MapDeserializer::new(fields.into_iter()));
+        assert!(parsed.is_ok());
+        assert_eq!(parsed.unwrap_or_default(), Rect::new(0.0, 1.0, 0.0, 2.0));
+    }
 
     #[test]
     fn pages_fit_other_paper() {

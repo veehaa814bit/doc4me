@@ -1709,7 +1709,7 @@ pub(crate) fn buttons(ui: &mut Ui, ok: &str) -> (bool, bool) {
 /// The Font dialog preview's size: the Size box's points between 6 and 72, else 12. `"NaN"` and
 /// `"inf"` parse as floats too, and a NaN font size trips epaint's glyph assertion (#3663).
 fn preview_size(size: &str) -> f32 {
-    size.trim().parse::<f32>().ok().filter(|pt| pt.is_finite()).unwrap_or(12.0).clamp(6.0, 72.0)
+    crate::numfield::parse_plain(size).map_or(12.0, |pt| pt.clamp(6.0, 72.0) as f32)
 }
 
 /// The character properties the Font dialog's fields stand for.
@@ -1797,10 +1797,10 @@ fn font_props(d: &Dialog) -> serde_json::Map<String, Value> {
     if !font_cs.trim().is_empty() {
         props.insert("fontCs".into(), json!(font_cs.trim()));
     }
-    if let Ok(s) = size.trim().parse::<f64>() {
+    if let Some(s) = crate::numfield::parse_plain(size) {
         props.insert("size".into(), json!(s));
     }
-    if let Ok(s) = size_cs.trim().parse::<f64>() {
+    if let Some(s) = crate::numfield::parse_plain(size_cs) {
         props.insert("sizeCs".into(), json!(s));
     }
     if !lang.trim().is_empty() {

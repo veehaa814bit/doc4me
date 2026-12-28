@@ -10,7 +10,9 @@
 //! Sources (Unicode's own published data; no font file was read):
 //! - Symbol: the Adobe Symbol encoding table published by Unicode,
 //!   <https://www.unicode.org/Public/MAPPINGS/VENDORS/ADOBE/symbol.txt> (codes it maps to the
-//!   private use area are left out; 0x6D maps to GREEK SMALL LETTER MU).
+//!   private use area are left out, except the parenthesis pieces whose published glyph names
+//!   correspond to U+239B–U+23A0 in <https://www.unicode.org/charts/PDF/U2300.pdf>;
+//!   0x6D maps to GREEK SMALL LETTER MU).
 //! - Wingdings, Wingdings 2, Wingdings 3, Webdings: the correspondence tables in "Status of
 //!   encoding of Wingdings and Webdings Symbols", Unicode L2/12-368 (WG2 N4384, M. Suignard,
 //!   2012), the frozen repertoire of the Unicode 7.0 encoding (earlier drafts L2/11-052,
@@ -19,8 +21,8 @@
 //!
 //! Tables are indexed by code − 0x20; 0 = no Unicode equivalent.
 
-/// The symbol fonts this module knows, by lowercase family name.
-fn table(family: &str) -> Option<&'static [u32; 224]> {
+/// The symbol table for a single family name, by lowercase family name.
+fn single_table(family: &str) -> Option<&'static [u32; 224]> {
     let f = family.trim();
     if f.eq_ignore_ascii_case("symbol") || f.eq_ignore_ascii_case("symbol (pcl6)") {
         Some(&SYMBOL)
@@ -35,6 +37,12 @@ fn table(family: &str) -> Option<&'static [u32; 224]> {
     } else {
         None
     }
+}
+
+/// The symbol fonts this module knows, by lowercase family name; a list (`Symbol;Arial`) is the
+/// first it knows.
+fn table(family: &str) -> Option<&'static [u32; 224]> {
+    if family.contains(';') { family.split(';').map(str::trim).find_map(single_table) } else { single_table(family) }
 }
 
 /// Whether `family` is one of Word's symbol fonts (Symbol, Wingdings, Wingdings 2, Wingdings 3,
@@ -94,10 +102,10 @@ const SYMBOL: [u32; 224] = [
     0x222A, 0x2283, 0x2287, 0x2284, 0x2282, 0x2286, 0x2208, 0x2209, // 0xC8
     0x2220, 0x2207, 0x0000, 0x0000, 0x0000, 0x220F, 0x221A, 0x22C5, // 0xD0
     0x00AC, 0x2227, 0x2228, 0x21D4, 0x21D0, 0x21D1, 0x21D2, 0x21D3, // 0xD8
-    0x25CA, 0x2329, 0x0000, 0x0000, 0x0000, 0x2211, 0x0000, 0x0000, // 0xE0
-    0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, // 0xE8
-    0x0000, 0x232A, 0x222B, 0x2320, 0x0000, 0x2321, 0x0000, 0x0000, // 0xF0
-    0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, // 0xF8
+    0x25CA, 0x2329, 0x0000, 0x0000, 0x0000, 0x2211, 0x239B, 0x239C, // 0xE0
+    0x239D, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, // 0xE8
+    0x0000, 0x232A, 0x222B, 0x2320, 0x0000, 0x2321, 0x239E, 0x239F, // 0xF0
+    0x23A0, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, // 0xF8
 ];
 
 const WEBDINGS: [u32; 224] = [
@@ -223,3 +231,106 @@ const WINGDINGS_3: [u32; 224] = [
     0x1F897, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, // 0xF0
     0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, // 0xF8
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn both_storage_forms_map_alike() {
+        for f in ["Symbol", "Wingdings", "Wingdings 2", "Wingdings 3", "Webdings"] {
+            assert!(is_symbol_font(f));
+            for code in 0x20u32..=0xFF {
+                let (Some(pua), Some(plain)) = (char::from_u32(0xF000 + code), char::from_u32(code)) else { continue };
+                if code == 0xAD {
+                    assert_eq!(symbol_char(f, plain), None);
+                    continue;
+                }
+                assert_eq!(symbol_char(f, pua), symbol_char(f, plain), "{f} {code:#X}");
+            }
+        }
+    }
+
+    #[test]
+    fn symbol_font_chars_map_to_unicode() {
+        assert_eq!(symbol_char("Symbol", '\u{F0B7}'), Some('\u{2022}'));
+        assert_eq!(symbol_char("symbol", '\u{F0B7}'), Some('\u{2022}'));
+        assert_eq!(symbol_char("Wingdings", '\u{F0A7}'), Some('\u{25AA}'));
+        // The same code stored bare, as Microsoft's own specification documents do.
+        assert_eq!(symbol_char("Wingdings", '\u{A7}'), Some('\u{25AA}'));
+        assert_eq!(symbol_char("Symbol", '\u{B7}'), Some('\u{2022}'));
+        assert_eq!(symbol_char("Calibri", '\u{A7}'), None, "only symbol fonts");
+        assert_eq!(symbol_char("Wingdings", '\u{100}'), None);
+        assert_eq!(symbol_char("Wingdings", '\u{F0D8}'), Some('\u{2B9A}'));
+        // Same code, other font; unknown codes; ordinary characters.
+        assert_eq!(symbol_char("Arial", '\u{F0B7}'), None);
+        assert_eq!(symbol_char("Symbol", '\u{F041}'), Some('\u{391}'));
+        assert_eq!(symbol_char("Symbol", '\u{10FFFF}'), None);
+    }
+
+    #[test]
+    fn pcl6_symbol_encoding() {
+        for family in ["Symbol (PCL6)", " symbol (pcl6) "] {
+            assert!(is_symbol_font(family));
+            for code in 0x20..=0xFF {
+                let c = char::from_u32(code).unwrap();
+                assert_eq!(symbol_char(family, c), symbol_char("Symbol", c));
+                let pua = char::from_u32(0xF000 + code).unwrap();
+                assert_eq!(symbol_char(family, pua), symbol_char("Symbol", pua));
+            }
+            assert_eq!(symbol_char(family, '\u{F0B3}'), Some('≥'));
+        }
+        assert!(!is_symbol_font("Symbol (unknown)"));
+    }
+
+    #[test]
+    fn symbol_uses_the_adobe_symbol_encoding() {
+        assert_eq!(symbol_char("Symbol", '\u{F061}'), Some('α'));
+        assert_eq!(symbol_char("symbol", 'a'), Some('α'));
+        assert_eq!(symbol_char("Symbol", 'm'), Some('μ'));
+        assert_eq!(symbol_char("Symbol", 'W'), Some('Ω'));
+        assert_eq!(symbol_char("Symbol", '\u{F0B7}'), Some('•'));
+        assert_eq!(symbol_char("Symbol", '\u{F0A5}'), Some('∞'));
+        assert_eq!(symbol_char("Symbol", '\u{F0D6}'), Some('√'));
+        // The radical extender is private use in the Adobe table: no equivalent.
+        assert_eq!(symbol_char("Symbol", '\u{F060}'), None);
+    }
+
+    #[test]
+    fn wingdings_codes() {
+        assert_eq!(symbol_char("Wingdings", '\u{F04A}'), Some('☺'));
+        assert_eq!(symbol_char("Wingdings", 'J'), Some('☺'));
+        assert_eq!(symbol_char("Wingdings", 'L'), Some('☹'));
+        assert_eq!(symbol_char("Wingdings", '\u{F0FC}'), Some('✓'));
+        assert_eq!(symbol_char("Wingdings", '\u{F0FE}'), Some('\u{1F5F9}'));
+        assert_eq!(symbol_char("Wingdings", '\u{F06E}'), Some('◼'));
+        assert_eq!(symbol_char("Wingdings", '\u{F0A7}'), Some('▪'));
+        assert_eq!(symbol_char("Wingdings", '\u{F076}'), Some('❖'));
+        assert_eq!(symbol_char("Wingdings", '\u{F028}'), Some('\u{1F57F}'));
+        // The one character Unicode didn't encode.
+        assert_eq!(symbol_char("Wingdings", '\u{F0FF}'), None);
+    }
+
+    #[test]
+    fn wingdings_2_3_and_webdings_codes() {
+        assert_eq!(symbol_char("Wingdings 2", '\u{F050}'), Some('\u{1F5F8}'));
+        assert_eq!(symbol_char("Wingdings 2", 'O'), Some('\u{1F5F4}'));
+        assert_eq!(symbol_char("Wingdings 2", '\u{F0FA}'), None);
+        assert_eq!(symbol_char("Wingdings 3", '\u{F021}'), Some('⭠'));
+        assert_eq!(symbol_char("Wingdings 3", '\u{F0F1}'), None);
+        assert_eq!(symbol_char("Webdings", '\u{F059}'), Some('\u{1F394}'));
+        assert_eq!(symbol_char("Webdings", 'a'), Some('\u{2714}'));
+        assert_eq!(symbol_char("Webdings", '\u{F0FF}'), Some('\u{1F54A}'));
+    }
+
+    #[test]
+    fn other_fonts_and_characters_are_left_alone() {
+        assert!(!is_symbol_font("Arial"));
+        assert_eq!(symbol_char("Arial", '\u{F04A}'), None);
+        assert_eq!(symbol_char("Wingdings", '\u{1F600}'), None);
+        assert_eq!(symbol_char("Wingdings", '\u{10FFFF}'), None);
+        assert_eq!(symbol_char("Wingdings", '\u{1F}'), None);
+        assert_eq!(map_text("Wingdings", "J\u{F04C}é"), "☺☹\u{1F879}");
+        assert_eq!(map_text("Arial", "J\u{F04C}"), "J\u{F04C}");
+    }
+}

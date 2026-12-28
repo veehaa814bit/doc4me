@@ -22,6 +22,7 @@ doc4me-geom = { workspace = true, features = ["image"] }
 image = { workspace = true }
 quick-xml = { workspace = true }
 zip = { workspace = true }
+chrono = { workspace = true }
 log = { workspace = true }
 encoding_rs = { workspace = true }
 chardetng = { workspace = true }

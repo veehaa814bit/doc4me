@@ -19,6 +19,11 @@ thiserror = { workspace = true }
 unicode-segmentation = { workspace = true }
 icu_segmenter = { workspace = true }
 
+# Followed links are parsed for the desktop opener (`link::followable_url`); the web build's
+# `window.open` reads links itself.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+url = { workspace = true }
+
 [features]
 # Test inputs other crates' tests share (`cfb_guard::repeating_difat_sample`,
 # `zip_guard::zip64_entry_count_sample`); turned on only as a

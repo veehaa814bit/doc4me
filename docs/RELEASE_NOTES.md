@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Chinese and Japanese text gets Word's small space beside Latin letters and digits, so lines break closer to where Word breaks them.
+- Long equations wrap inside brackets, equation rows without an alignment mark are centered, and symbols the math font lacks no longer show as boxes.
+- You can type Thai, Arabic and full-width digits in size and measurement boxes.
+- A check box keeps the same look when you tick it, even when its font is missing.
+- Dates and times in `.ods` mail-merge lists are read correctly, including time zones and fractions of a second.
+- Malformed web links are no longer handed to the system, which could have opened a local file.
 - You can let AI agents work in your open window from File › Options › Agents. They only open and save files in the folders you choose, and you can turn them off at any time. It is off until you turn it on.
 - Files from Word 6.0 and Word 95 open, and tracked formatting changes in .doc files stay tracked, so you can still accept or reject them.
 - Cutting or deleting a whole table with Track Changes on marks its rows as deleted too, so accepting the change removes the table instead of leaving an empty one.

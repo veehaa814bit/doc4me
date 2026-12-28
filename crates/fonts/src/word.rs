@@ -35,6 +35,9 @@ pub fn resolve_for_text(family: &str, text: &str) -> Resolved {
     }
 }
 
+/// Families with symbols, in the order they stand in for a symbol font.
+pub(crate) const SYMBOL: &[&str] = &["Noto Sans Symbols", "Noto Sans Symbols 2", "Source Sans 3", "Apple Symbols", "Segoe UI Symbol", "DejaVu Sans"];
+
 /// Substitutes to try, in order, for a family that isn't installed. Bundled open fonts come before
 /// proprietary system fonts, so the same document gets the same freely licensed face on Windows
 /// and Linux. Intos ↔ Aptos, Carlito ↔ Calibri, Caladea ↔ Cambria, Arimo ↔ Arial, and Tinos ↔
@@ -61,7 +64,6 @@ fn substitutes(family: &str) -> &'static [&'static str] {
     // Times New Roman first for the same reason: "Times" (a Mac font) has its widths, and on
     // Windows fell through to Source Serif 4 (corpus govuk-006, govuk-020).
     const TIMES: &[&str] = &["Tinos", "Times New Roman", "Liberation Serif", "Times", "Source Serif 4"];
-    const SYMBOL: &[&str] = &["Noto Sans Symbols", "Noto Sans Symbols 2", "Source Sans 3", "Apple Symbols", "Segoe UI Symbol", "DejaVu Sans"];
     const CJK_SANS: &[&str] = &["Noto Sans CJK SC", "BIZ UDPGothic", "NanumGothic", "Doc4MeHangul", "Source Sans 3"];
     const CJK_SERIF: &[&str] = &["Shippori Mincho", "BIZ UDMincho", "Noto Sans CJK SC", "Source Serif 4"];
     // Verdana: DejaVu Sans (Bitstream Vera's design) sets English text 1.2% narrower in regular

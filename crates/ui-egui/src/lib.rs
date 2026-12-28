@@ -1516,10 +1516,8 @@ impl WordApp {
         }
         font_notice::request(self, req);
         // Play Video: the browser, for web addresses only.
-        if let Some(url) = req.get("openUrl").and_then(Value::as_str)
-            && doc4me_doc::link::is_web_or_mail_link(url)
-        {
-            self.canvas.open_url = Some(url.to_string());
+        if let Some(url) = req.get("openUrl").and_then(Value::as_str).and_then(doc4me_doc::link::followable_url) {
+            self.canvas.open_url = Some(url);
         }
         if let Some(what) = req.get("open").and_then(Value::as_str) {
             match what {

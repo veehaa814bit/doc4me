@@ -46,7 +46,7 @@ pub fn check(bytes: &[u8], max_entries: u64) -> Result<(), String> {
             continue;
         }
         let (Some(on_disk), Some(total), Some(cd_offset)) = (u16_at(at + 8), u16_at(at + 10), u32_at(at + 16)) else { continue };
-        let zip64 = total == u16::MAX || cd_offset == u32::MAX;
+        let zip64 = total == u16::MAX || u32_at(at + 12) == Some(u32::MAX) || cd_offset == u32::MAX;
         if zip64
             && let Some(locator) = at.checked_sub(20)
             && bytes.get(locator..locator + 4) == Some(EOCD64_LOCATOR.as_slice())

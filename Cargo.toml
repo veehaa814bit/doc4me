@@ -24,6 +24,7 @@ rust-version = "1.90"
 repository = "https://github.com/chatraweechai/doc4me"
 
 [workspace.dependencies]
+url = "2.5" # MIT OR Apache-2.0
 # Shared readers and writers of the WordCraft family (MIT OR Apache-2.0): OpenDocument, HTML and RTF.
 craft-wordmodel = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4", version = "=0.1.0" }
 craft-flow = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4", version = "=0.1.0" }

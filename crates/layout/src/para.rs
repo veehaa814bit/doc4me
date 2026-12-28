@@ -375,6 +375,16 @@ pub struct ParaLayout {
     pub shown: Vec<(usize, String, Vec<std::ops::Range<usize>>)>,
     /// Shapes drawn around overstruck field text (enclosed characters, `EQ \o`), by cluster index.
     pub enclosures: Vec<(usize, Enclosed)>,
+    /// Room after a cluster between Asian text and Latin text or digits ([`auto_space`]), by
+    /// cluster index, sorted. It is part of the cluster's advance.
+    pub auto_space: Vec<(usize, f32)>,
+}
+
+impl ParaLayout {
+    /// The automatic space in cluster `k`'s advance ([`auto_space`]), 0 without one.
+    fn auto_space_after(&self, k: usize) -> f32 {
+        self.auto_space.binary_search_by_key(&k, |a| a.0).ok().and_then(|i| self.auto_space.get(i)).map_or(0.0, |a| a.1)
+    }
 }
 
 /// A shape drawn over a cluster (an enclosed character's circle, square, triangle or diamond),
@@ -2192,6 +2202,30 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
     if rp.snap_to_grid {
         snap_chars(&mut b, &p.text, &env.grid);
     }
+    // Text snapping to every cell of a character grid (`snapToChars`) keeps to its cells. On a
+    // `linesAndChars` grid Word keeps the automatic space, as on a line grid.
+    let auto_space = if p.text.is_ascii() && b.shown.is_empty() || (rp.snap_to_grid && env.grid.snap_all && env.grid.chars.is_some()) {
+        Vec::new()
+    } else {
+        // Each run's end byte and the East Asian font it names, when that is installed.
+        let ea: Vec<(usize, Option<FaceRef>)> = if rp.auto_space_de || rp.auto_space_dn {
+            p.run_ranges()
+                .map(|(range, props)| {
+                    let rc = resolve(props);
+                    let face = rc.font_ea.as_deref().filter(|f| !f.trim().is_empty()).map(|f| {
+                        let family = font_for_document(env.doc, f);
+                        (doc4me_fonts::word::resolve(&family, rc.bold, rc.italic), doc4me_fonts::word::names_family(f, &family))
+                    });
+                    (range.end, face.filter(|(r, named)| *named && !r.substituted).map(|(r, _)| r.face))
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let ea_lacks =
+            |at: usize, c: char| ea.get(ea.partition_point(|(end, _)| *end <= at)).and_then(|(_, face)| *face).is_some_and(|f: FaceRef| !f.covers(c));
+        auto_space(&mut b, &p.text, rp.auto_space_de, rp.auto_space_dn, ea_lacks)
+    };
     // Break opportunities and hyphenation points come from the text as laid out: hidden text that is
     // not shown and, without markup, tracked deletions are left out, so a space or soft hyphen there
     // is no place to break, and words are hyphenated as they read.
@@ -2409,6 +2443,7 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
         clusters: b.clusters,
         shown: b.shown,
         lines: Vec::new(),
+        auto_space,
         mark_style: 0,
         joined: env.joined,
         row_est: 0.0,
@@ -2619,6 +2654,73 @@ fn slack_word(pl: &ParaLayout, j: usize, x: f32, line_x: f32, right_edge: f32) -
     }
     let word = end_x - line_x;
     (word > 0.0 && end_x - right_edge <= word * SUBSTITUTE_SLACK).then_some(k)
+}
+
+/// The room automatic spacing leaves after a Latin character drawn in `st`: half its face's
+/// average character width, the figure a platform's text metrics report. Times New Roman gives
+/// 0.199 of the font size, Calibri 0.258, Cambria 0.304 (see [`auto_space`]).
+fn auto_space_room(st: &StyleRun) -> f32 {
+    let ratio = if st.face.upem > 0.0 { st.face.avg_char_width / st.face.upem } else { 0.5 };
+    let ratio = if ratio.is_finite() { ratio.clamp(0.0, 1.0) as f32 } else { 0.5 };
+    if st.size.is_finite() { (st.size * ratio / 2.0).clamp(0.0, 400.0) } else { 0.0 }
+}
+
+/// Automatic spacing (`w:autoSpaceDE`, `w:autoSpaceDN`): room between Asian text and Latin text or
+/// digits that touch, across runs. The room goes after the first of the two characters and takes
+/// that character's own size: a quarter of it in front of a Latin run, half the Latin face's
+/// average character width after it ([`auto_space_room`]), as Word sets it. A field or note
+/// number is classed by the text it shows. Returns the room by cluster index.
+///
+/// `ea_lacks(at, c)`: the run at byte `at` names an installed East Asian font that has no glyph
+/// for `c`. Word adds no room beside such a character, though a substituted face draws it.
+fn auto_space(b: &mut Builder, text: &str, de: bool, dn: bool, ea_lacks: impl Fn(usize, char) -> bool) -> Vec<(usize, f32)> {
+    let mut out = Vec::new();
+    if !de && !dn {
+        return out;
+    }
+    let mut shown = b.shown.iter().map(|s| (s.0, s.1.as_str())).peekable();
+    // The previous text cluster: index, its last character and its start byte.
+    let mut prev: Option<(usize, char, usize)> = None;
+    for k in 0..b.clusters.len() {
+        let Some(c) = b.clusters.get(k) else { break };
+        match c.kind {
+            ClKind::Text => {}
+            ClKind::Marker if c.adv == 0.0 => continue,
+            _ => {
+                prev = None;
+                continue;
+            }
+        }
+        while shown.next_if(|s| s.0 < k).is_some() {}
+        let s = match shown.peek() {
+            Some(&(i, t)) if i == k => t,
+            _ => text.get(c.start..c.end).unwrap_or(""),
+        };
+        let (Some(first), Some(last)) = (s.chars().next(), s.chars().next_back()) else {
+            prev = None;
+            continue;
+        };
+        let start = c.start;
+        if let Some((pk, pc, pstart)) = prev
+            && let Some(side) = crate::kinsoku::auto_space(pc, first, de, dn)
+            && !match side {
+                crate::kinsoku::AsianSide::Left => ea_lacks(pstart, pc),
+                crate::kinsoku::AsianSide::Right => ea_lacks(start, first),
+            }
+        {
+            let st = b.clusters.get(pk).and_then(|p| b.styles.get(p.style as usize));
+            let gap = match side {
+                crate::kinsoku::AsianSide::Left => st.map_or(0.0, |st| if st.size.is_finite() { (st.size / 4.0).clamp(0.0, 400.0) } else { 0.0 }),
+                crate::kinsoku::AsianSide::Right => st.map_or(0.0, auto_space_room),
+            };
+            if let Some(pc) = b.clusters.get_mut(pk) {
+                pc.adv += gap;
+                out.push((pk, gap));
+            }
+        }
+        prev = Some((k, last, start));
+    }
+    out
 }
 
 /// Character spacing control "compress punctuation" (`w:characterSpacingControl`): where two
@@ -3101,9 +3203,11 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
                 }
             });
             let shrink = if shrink_spaces && tab_shrinks { space_shrink_room(space_w, space_n) } else { 0.0 };
-            let squeezed = !absorbs && shrink > 0.0 && x + c.adv > right_edge + 0.01 && x + c.adv <= right_edge + shrink + 0.01;
+            // The automatic space after the line's last character takes no room.
+            let end_x = x + c.adv - pl.auto_space_after(j);
+            let squeezed = !absorbs && shrink > 0.0 && end_x > right_edge + 0.01 && end_x <= right_edge + shrink + 0.01;
             let mut fits = absorbs
-                || x + c.adv <= right_edge + shrink + 0.01
+                || end_x <= right_edge + shrink + 0.01
                 || c.kind == ClKind::Space
                 || c.kind == ClKind::Marker
                 || slack_until.is_some_and(|e| j <= e);
@@ -3544,7 +3648,11 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
                 Some(ClKind::Space) | Some(ClKind::Marker) | Some(ClKind::LineBreak) | Some(ClKind::PageBreak) | Some(ClKind::ColumnBreak) => {
                     content_end = xs.get(k - c0).copied().unwrap_or(content_end);
                 }
-                _ => break,
+                _ => {
+                    // The automatic space after the line's last character goes with the wrap.
+                    content_end -= pl.auto_space_after(k);
+                    break;
+                }
             }
         }
         let slack = right_edge - content_end;

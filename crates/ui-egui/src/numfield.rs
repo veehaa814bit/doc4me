@@ -115,9 +115,10 @@ fn clamp_to(value: f64, range: &RangeInclusive<f64>) -> f64 {
     if value.is_nan() { value } else { value.clamp(*range.start(), *range.end()) }
 }
 
-/// The plain number a field reads: spaces ignored, a Unicode minus or a decimal comma accepted.
-fn parse_plain(text: &str) -> Option<f64> {
-    let text: String = text
+/// The plain number a field reads: spaces ignored, a Unicode minus, a decimal comma or the digits
+/// of another script (Thai, Arabic, full-width) accepted.
+pub(crate) fn parse_plain(text: &str) -> Option<f64> {
+    let text: String = doc4me_geom::ascii_digits(text)
         .chars()
         .filter(|c| !c.is_whitespace())
         .map(|c| {

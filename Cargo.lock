@@ -1401,6 +1401,7 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "unicode-segmentation",
+ "url",
 ]
 
 [[package]]
@@ -1504,6 +1505,7 @@ dependencies = [
  "base64 0.22.1",
  "cfb",
  "chardetng",
+ "chrono",
  "craft-flow",
  "craft-html",
  "craft-markdown",

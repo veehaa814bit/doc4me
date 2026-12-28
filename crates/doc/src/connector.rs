@@ -354,8 +354,9 @@ impl LineDash {
 /// Maximum radius: half the shorter side, producing round ends.
 pub const MAX_CORNER: u32 = 50_000;
 
-/// Default rounded-rectangle radius (16% of the shorter side).
-pub const DEFAULT_CORNER: f32 = 0.16;
+/// Default rounded-rectangle radius: a sixth of the shorter side, the preset's default `adj` of
+/// 16667 (ECMA-376 §20.1.10.56).
+pub const DEFAULT_CORNER: f32 = 16_667.0 / 100_000.0;
 
 /// A frame's border width without its own: `frame`'s default `adj1`, 12.5% of the shorter side.
 pub const DEFAULT_FRAME: f32 = 0.125;
@@ -592,6 +593,21 @@ pub fn reroute_group(group: &mut InlineObject) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn corner_radius_follows_the_shorter_side() {
+        let near = |a: f32, b: f32| (a - b).abs() < 1e-4;
+        assert!(near(corner_radius(None, 200.0, 100.0), 16.667));
+        assert!(near(corner_radius(None, 300.0, 40.0), 6.6668));
+        assert!(near(corner_radius(None, 60.0, 150.0), 10.0002));
+        assert!(near(corner_radius(None, 200.0, 100.0), corner_radius(Some(16_667), 200.0, 100.0)), "the preset's default");
+        assert!(near(corner_radius(Some(0), 200.0, 100.0), 0.0));
+        assert!(near(corner_radius(Some(3_565), 100.0, 200.0), 3.565));
+        assert!(near(corner_radius(Some(MAX_CORNER), 200.0, 100.0), 50.0));
+        assert!(near(corner_radius(Some(u32::MAX), 200.0, 100.0), 50.0), "capped at a half-circle end");
+        assert!(near(corner_radius(Some(10_000), f32::NAN, 100.0), 0.0));
+        assert!(near(corner_radius(Some(10_000), -5.0, 100.0), 0.0));
+    }
     use crate::para::{Float, GroupChild};
 
     fn shape(kind: ShapeKind, w: f32, h: f32, extra: ShapeExtra) -> InlineObject {
