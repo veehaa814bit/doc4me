@@ -3883,3 +3883,17 @@ spacing	Normal	Обычный
 	Middle Right	Посередине справа
 	Bottom Center	Внизу по центру
 	More Layout Options…	Дополнительные параметры макета…
+	Imported 1 source	Импортирован 1 источник
+	Imported {n} sources	Импортировано источников: {n}
+	No new sources in that file	В этом файле нет новых источников
+	Added 1 font	Добавлен 1 шрифт
+	Added {n} fonts	Добавлено шрифтов: {n}
+	{names} and {n} more	{names} и ещё {n}
+	{added}; {count} couldn't be read: {names}	{added}; не удалось прочитать {count}: {names}
+	{added}; {n} skipped (limit {max})	{added}; пропущено {n} (предел {max})
+	Saved {path}	Сохранено: {path}
+	The embedded file isn't in the document any more.	Внедрённого файла больше нет в документе.
+	Word 2003 XML Document (*.xml)	XML-документ Word 2003 (*.xml)
+	Import…	Импорт…
+	Add the sources of a Word bibliography file (.xml) to this document.	Добавить в этот документ источники из файла библиографии Word (.xml).
+	Bibliography sources	Источники библиографии

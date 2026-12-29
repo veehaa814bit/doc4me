@@ -3856,3 +3856,17 @@ spacing	Normal	Normál
 	Middle Right	Középen jobbra
 	Bottom Center	Alul középen
 	More Layout Options…	További elrendezési lehetőségek…
+	Imported 1 source	1 forrás importálva
+	Imported {n} sources	{n} forrás importálva
+	No new sources in that file	Nincs új forrás abban a fájlban
+	Added 1 font	1 betűtípus hozzáadva
+	Added {n} fonts	{n} betűtípus hozzáadva
+	{names} and {n} more	{names} és még {n}
+	{added}; {count} couldn't be read: {names}	{added}; {count} nem olvasható: {names}
+	{added}; {n} skipped (limit {max})	{added}; {n} kihagyva (legfeljebb {max})
+	Saved {path}	Mentve: {path}
+	The embedded file isn't in the document any more.	A beágyazott fájl már nincs a dokumentumban.
+	Word 2003 XML Document (*.xml)	Word 2003 XML-dokumentum (*.xml)
+	Import…	Importálás…
+	Add the sources of a Word bibliography file (.xml) to this document.	Egy Word-irodalomjegyzékfájl (.xml) forrásainak hozzáadása ehhez a dokumentumhoz.
+	Bibliography sources	Irodalomjegyzék forrásai

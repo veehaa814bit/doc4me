@@ -3863,3 +3863,17 @@ spacing	Normal	ปกติ
 	Middle Right	ขวากลาง
 	Bottom Center	กึ่งกลางล่าง
 	More Layout Options…	ตัวเลือกเค้าโครงเพิ่มเติม…
+	Imported 1 source	นำเข้าแหล่งอ้างอิง 1 รายการแล้ว
+	Imported {n} sources	นำเข้าแหล่งอ้างอิง {n} รายการแล้ว
+	No new sources in that file	ไม่มีแหล่งอ้างอิงใหม่ในไฟล์นั้น
+	Added 1 font	เพิ่มฟอนต์ 1 แบบแล้ว
+	Added {n} fonts	เพิ่มฟอนต์ {n} แบบแล้ว
+	{names} and {n} more	{names} และอีก {n} รายการ
+	{added}; {count} couldn't be read: {names}	{added} อ่านไม่ได้ {count} ไฟล์: {names}
+	{added}; {n} skipped (limit {max})	{added} ข้ามไป {n} ไฟล์ (จำกัด {max})
+	Saved {path}	บันทึก {path} แล้ว
+	The embedded file isn't in the document any more.	ไฟล์ที่ฝังไว้ไม่อยู่ในเอกสารแล้ว
+	Word 2003 XML Document (*.xml)	เอกสาร Word 2003 XML (*.xml)
+	Import…	นำเข้า…
+	Add the sources of a Word bibliography file (.xml) to this document.	เพิ่มแหล่งอ้างอิงจากไฟล์บรรณานุกรมของ Word (.xml) ลงในเอกสารนี้
+	Bibliography sources	แหล่งอ้างอิงบรรณานุกรม

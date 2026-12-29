@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+- Zooming with Ctrl and the mouse wheel or a pinch keeps the place under the pointer or your fingers. The zoom slider keeps the middle of the view, and a resized window keeps its top line.
+- Switching between documents brings each one back where you were reading.
+- Saving a document opened from .doc or .mht asks for a new file and leaves the old one alone.
+- Save dialogs start in the document's folder. If a file can't be written while closing, the question comes back with the reason.
+- File › Export also writes Word 2003 XML.
+- Manage Sources imports the sources of a Word bibliography file.
+- Add several font files at once, by picking or dropping them.
+- Templates you save have a folder of their own and show in File › New right away.
+- Right-click the word count in the status bar to count characters instead.
+- A new document window opens beside the one you were in, at the same size, or maximized like it.
 - Press Alt or F10 for KeyTips on every ribbon button, box and dialog launcher, on the contextual and Developer tabs too, in every interface language. Buttons with a menu open it.
 - Insert and Edit Hyperlink have a dialog with text, address, tip and places in the document. Right-click a link to edit, open, copy or remove it.
 - Position places a picture or shape in line, at one of nine places on the page, or opens the layout options.

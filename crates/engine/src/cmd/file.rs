@@ -804,7 +804,7 @@ fn font_substitution(s: &mut Session, v: &Value) -> CmdResult {
 
 /// A save (not a copy) to the file `name` while the document has a password: only the formats
 /// [`crate::io::can_encrypt`] names keep it, so any other is refused, writing nothing.
-pub(crate) fn check_keeps_password(s: &Session, name: &str) -> Result<(), String> {
+pub fn check_keeps_password(s: &Session, name: &str) -> Result<(), String> {
     if s.password.is_none() || crate::io::can_encrypt(name) {
         return Ok(());
     }
@@ -865,8 +865,10 @@ fn close_document(s: &mut Session, v: &Value) -> CmdResult {
 
 /// Formats that keep the document, so a save in one makes that file the document's own.
 const DOCUMENT_EXTS: [&str; 10] = ["docx", "docm", "dotx", "dotm", "odt", "ott", "fodt", "rtf", "json", "xml"];
-const FORMAT_WORD_2003: &str = "wordml2003";
-const FORMAT_FLAT_OPC: &str = "flatopc";
+/// `format` of a save to .xml: Word 2003 XML Document.
+pub const FORMAT_WORD_2003: &str = "wordml2003";
+/// `format` of a save to .xml: Word XML Document (Flat OPC).
+pub const FORMAT_FLAT_OPC: &str = "flatopc";
 
 fn save(s: &mut Session, v: &Value) -> CmdResult {
     // A copy is written and nothing else: the document keeps its own file, unsaved changes and

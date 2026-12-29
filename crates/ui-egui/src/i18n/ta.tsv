@@ -3849,3 +3849,17 @@
 	Middle Right	Middle Right
 	Bottom Center	Bottom Center
 	More Layout Options…	More Layout Options…
+	Imported 1 source	1 மூலம் இறக்குமதி செய்யப்பட்டது
+	Imported {n} sources	{n} மூலங்கள் இறக்குமதி செய்யப்பட்டன
+	No new sources in that file	அந்தக் கோப்பில் புதிய மூலங்கள் இல்லை
+	Added 1 font	1 எழுத்துரு சேர்க்கப்பட்டது
+	Added {n} fonts	{n} எழுத்துருக்கள் சேர்க்கப்பட்டன
+	{names} and {n} more	{names} மற்றும் மேலும் {n}
+	{added}; {count} couldn't be read: {names}	{added}; {count} கோப்புகளைப் படிக்க முடியவில்லை: {names}
+	{added}; {n} skipped (limit {max})	{added}; {n} தவிர்க்கப்பட்டன (வரம்பு {max})
+	Saved {path}	Saved {path}
+	The embedded file isn't in the document any more.	The embedded file isn't in the document any more.
+	Word 2003 XML Document (*.xml)	Word 2003 XML ஆவணம் (*.xml)
+	Import…	இறக்குமதி செய்…
+	Add the sources of a Word bibliography file (.xml) to this document.	Add the sources of a Word bibliography file (.xml) to this document.
+	Bibliography sources	Bibliography sources

@@ -3855,3 +3855,17 @@ spacing	Normal	標準
 	Middle Right	Middle Right
 	Bottom Center	Bottom Center
 	More Layout Options…	More Layout Options…
+	Imported 1 source	Imported 1 source
+	Imported {n} sources	Imported {n} sources
+	No new sources in that file	No new sources in that file
+	Added 1 font	已新增 1 個字型
+	Added {n} fonts	已新增 {n} 個字型
+	{names} and {n} more	{names} 等另外 {n} 個
+	{added}; {count} couldn't be read: {names}	{added}；{count} 個無法讀取：{names}
+	{added}; {n} skipped (limit {max})	{added}；已略過 {n} 個（上限 {max}）
+	Saved {path}	Saved {path}
+	The embedded file isn't in the document any more.	The embedded file isn't in the document any more.
+	Word 2003 XML Document (*.xml)	Word 2003 XML 文件 (*.xml)
+	Import…	匯入…
+	Add the sources of a Word bibliography file (.xml) to this document.	Add the sources of a Word bibliography file (.xml) to this document.
+	Bibliography sources	Bibliography sources

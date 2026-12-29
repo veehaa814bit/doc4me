@@ -3851,3 +3851,17 @@
 	Middle Right	Middle Right
 	Bottom Center	Bottom Center
 	More Layout Options…	More Layout Options…
+	Imported 1 source	Importoval sa 1 zdroj
+	Imported {n} sources	Importovaných zdrojov: {n}
+	No new sources in that file	V tomto súbore sa nenašli žiadne nové zdroje
+	Added 1 font	Pridané 1 písmo
+	Added {n} fonts	Pridaných písiem: {n}
+	{names} and {n} more	{names}; ďalšie položky: {n}
+	{added}; {count} couldn't be read: {names}	{added}; nepodarilo sa prečítať písma ({count}): {names}
+	{added}; {n} skipped (limit {max})	{added}; preskočené: {n} (limit {max})
+	Saved {path}	Saved {path}
+	The embedded file isn't in the document any more.	The embedded file isn't in the document any more.
+	Word 2003 XML Document (*.xml)	Dokument Word 2003 XML (*.xml)
+	Import…	Importovať…
+	Add the sources of a Word bibliography file (.xml) to this document.	Add the sources of a Word bibliography file (.xml) to this document.
+	Bibliography sources	Bibliography sources

@@ -3849,3 +3849,17 @@
 	Middle Right	Middle Right
 	Bottom Center	Bottom Center
 	More Layout Options…	More Layout Options…
+	Imported 1 source	1 ਸਰੋਤ ਆਯਾਤ ਕੀਤਾ ਗਿਆ
+	Imported {n} sources	{n} ਸਰੋਤ ਆਯਾਤ ਕੀਤੇ ਗਏ
+	No new sources in that file	ਉਸ ਫ਼ਾਈਲ ਵਿੱਚ ਕੋਈ ਨਵਾਂ ਸਰੋਤ ਨਹੀਂ
+	Added 1 font	1 ਫ਼ੌਂਟ ਜੋੜਿਆ ਗਿਆ
+	Added {n} fonts	{n} ਫ਼ੌਂਟ ਜੋੜੇ ਗਏ
+	{names} and {n} more	{names} ਅਤੇ ਹੋਰ {n}
+	{added}; {count} couldn't be read: {names}	{added}; {count} ਪੜ੍ਹੇ ਨਹੀਂ ਜਾ ਸਕੇ: {names}
+	{added}; {n} skipped (limit {max})	{added}; {n} ਛੱਡੇ ਗਏ (ਹੱਦ {max})
+	Saved {path}	Saved {path}
+	The embedded file isn't in the document any more.	The embedded file isn't in the document any more.
+	Word 2003 XML Document (*.xml)	Word 2003 XML ਦਸਤਾਵੇਜ਼ (*.xml)
+	Import…	ਆਯਾਤ ਕਰੋ…
+	Add the sources of a Word bibliography file (.xml) to this document.	Add the sources of a Word bibliography file (.xml) to this document.
+	Bibliography sources	Bibliography sources

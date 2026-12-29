@@ -3868,3 +3868,17 @@ spacing	Normal	Нормално
 	Middle Right	Middle Right
 	Bottom Center	Bottom Center
 	More Layout Options…	More Layout Options…
+	Imported 1 source	Imported 1 source
+	Imported {n} sources	Imported {n} sources
+	No new sources in that file	No new sources in that file
+	Added 1 font	Додат је 1 фонт
+	Added {n} fonts	Додато фонтова: {n}
+	{names} and {n} more	{names} и још {n}
+	{added}; {count} couldn't be read: {names}	{added}; није могуће прочитати ({count}): {names}
+	{added}; {n} skipped (limit {max})	{added}; прескочено: {n} (ограничење {max})
+	Saved {path}	Saved {path}
+	The embedded file isn't in the document any more.	The embedded file isn't in the document any more.
+	Word 2003 XML Document (*.xml)	Word 2003 XML документ (*.xml)
+	Import…	Увези…
+	Add the sources of a Word bibliography file (.xml) to this document.	Add the sources of a Word bibliography file (.xml) to this document.
+	Bibliography sources	Bibliography sources

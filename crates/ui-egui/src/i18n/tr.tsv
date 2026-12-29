@@ -3882,3 +3882,17 @@ spacing	Normal	Normal
 	Middle Right	Sağ Orta
 	Bottom Center	Alt Orta
 	More Layout Options…	Diğer Düzen Seçenekleri…
+	Imported 1 source	1 kaynak içeri aktarıldı
+	Imported {n} sources	{n} kaynak içeri aktarıldı
+	No new sources in that file	O dosyada yeni kaynak yok
+	Added 1 font	1 yazı tipi eklendi
+	Added {n} fonts	{n} yazı tipi eklendi
+	{names} and {n} more	{names} ve {n} tane daha
+	{added}; {count} couldn't be read: {names}	{added}; {count} dosya okunamadı: {names}
+	{added}; {n} skipped (limit {max})	{added}; {n} dosya atlandı (en çok {max})
+	Saved {path}	{path} kaydedildi
+	The embedded file isn't in the document any more.	Gömülü dosya artık belgede yok.
+	Word 2003 XML Document (*.xml)	Word 2003 XML Belgesi (*.xml)
+	Import…	İçeri Aktar…
+	Add the sources of a Word bibliography file (.xml) to this document.	Bir Word kaynakça dosyasındaki (.xml) kaynakları bu belgeye ekler.
+	Bibliography sources	Kaynakça kaynakları

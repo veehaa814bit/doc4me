@@ -3849,3 +3849,17 @@
 	Middle Right	Middle Right
 	Bottom Center	Bottom Center
 	More Layout Options…	More Layout Options…
+	Imported 1 source	Imported 1 source
+	Imported {n} sources	Imported {n} sources
+	No new sources in that file	No new sources in that file
+	Added 1 font	글꼴 1개를 추가했습니다
+	Added {n} fonts	글꼴 {n}개를 추가했습니다
+	{names} and {n} more	{names} 외 {n}개
+	{added}; {count} couldn't be read: {names}	{added}; 읽을 수 없는 파일 {count}개: {names}
+	{added}; {n} skipped (limit {max})	{added}; {n}개 건너뜀 (한도 {max})
+	Saved {path}	Saved {path}
+	The embedded file isn't in the document any more.	The embedded file isn't in the document any more.
+	Word 2003 XML Document (*.xml)	Word 2003 XML 문서 (*.xml)
+	Import…	가져오기…
+	Add the sources of a Word bibliography file (.xml) to this document.	Add the sources of a Word bibliography file (.xml) to this document.
+	Bibliography sources	Bibliography sources

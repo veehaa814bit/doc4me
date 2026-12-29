@@ -262,10 +262,18 @@ fn new_page(app: &mut WordApp, ui: &mut Ui) {
 }
 
 /// File › New lists personal `.dotx`/`.dotm` files from the folder in File Locations.
+const PERSONAL_TEMPLATES: &str = "backstage_personal_templates";
+
+/// Read the folder of the person's templates again the next time File › New shows them.
+pub(crate) fn forget_personal_templates(ctx: &egui::Context) {
+    ctx.data_mut(|d| d.remove::<(String, Result<doc4me_engine::cmd::user_templates::Listing, String>)>(egui::Id::new(PERSONAL_TEMPLATES)));
+}
+
 fn personal_templates(app: &mut WordApp, ui: &mut Ui, query: &str) {
     use doc4me_engine::cmd::user_templates::{Listing, PersonalTemplate};
-    let Some(dir) = app.session.prefs.user_templates_folder.clone() else { return };
-    let cache_id = egui::Id::new("backstage_personal_templates");
+    // The app's own folder isn't there until a template was saved to it.
+    let Some(dir) = app.user_templates_dir().filter(|d| std::path::Path::new(d).is_dir()) else { return };
+    let cache_id = egui::Id::new(PERSONAL_TEMPLATES);
     let cached = ui.ctx().data(|d| d.get_temp::<(String, Result<Listing, String>)>(cache_id));
     let mut result = match cached {
         Some((cached_dir, listing)) if cached_dir == dir => listing,

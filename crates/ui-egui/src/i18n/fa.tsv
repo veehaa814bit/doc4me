@@ -3849,3 +3849,17 @@
 	Middle Right	Middle Right
 	Bottom Center	Bottom Center
 	More Layout Options…	More Layout Options…
+	Imported 1 source	۱ منبع درون‌ریزی شد
+	Imported {n} sources	{n} منبع درون‌ریزی شد
+	No new sources in that file	منبع جدیدی در آن فایل نیست
+	Added 1 font	۱ قلم افزوده شد
+	Added {n} fonts	{n} قلم افزوده شد
+	{names} and {n} more	{names} و {n} مورد دیگر
+	{added}; {count} couldn't be read: {names}	{added}؛ {count} مورد خوانده نشد: {names}
+	{added}; {n} skipped (limit {max})	{added}؛ {n} مورد نادیده گرفته شد (حد {max})
+	Saved {path}	Saved {path}
+	The embedded file isn't in the document any more.	The embedded file isn't in the document any more.
+	Word 2003 XML Document (*.xml)	سند XML Word 2003 (*.xml)
+	Import…	درون‌ریزی…
+	Add the sources of a Word bibliography file (.xml) to this document.	Add the sources of a Word bibliography file (.xml) to this document.
+	Bibliography sources	Bibliography sources

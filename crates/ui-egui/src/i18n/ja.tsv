@@ -3854,3 +3854,17 @@ spacing	Normal	標準
 	Middle Right	Middle Right
 	Bottom Center	Bottom Center
 	More Layout Options…	More Layout Options…
+	Imported 1 source	Imported 1 source
+	Imported {n} sources	Imported {n} sources
+	No new sources in that file	No new sources in that file
+	Added 1 font	フォントを 1 件追加しました
+	Added {n} fonts	フォントを {n} 件追加しました
+	{names} and {n} more	{names} ほか {n} 件
+	{added}; {count} couldn't be read: {names}	{added}。読み込めなかったもの {count} 件: {names}
+	{added}; {n} skipped (limit {max})	{added}。{n} 件をスキップしました (上限 {max})
+	Saved {path}	Saved {path}
+	The embedded file isn't in the document any more.	The embedded file isn't in the document any more.
+	Word 2003 XML Document (*.xml)	Word 2003 XML ドキュメント (*.xml)
+	Import…	インポート…
+	Add the sources of a Word bibliography file (.xml) to this document.	Add the sources of a Word bibliography file (.xml) to this document.
+	Bibliography sources	Bibliography sources

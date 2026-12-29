@@ -99,16 +99,31 @@ fn embedded_file(s: &Session) -> Result<(String, std::sync::Arc<Vec<u8>>), &'sta
 }
 
 /// The file the selected embedded object holds: its name and contents.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct EmbeddedFile {
     pub name: String,
+    /// The package part that holds it, which says which object it is.
+    pub part: String,
     pub bytes: std::sync::Arc<Vec<u8>>,
+}
+
+impl std::fmt::Debug for EmbeddedFile {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("EmbeddedFile").field("name", &self.name).field("part", &self.part).field("bytes", &self.bytes.len()).finish()
+    }
+}
+
+/// The embedded file kept as `part` ([`EmbeddedFile::part`]), if it is still in the document: a
+/// question about it is answered later, when something else may be selected.
+pub fn embedded_part(s: &Session, part: &str) -> Option<EmbeddedFile> {
+    let bytes = s.doc.passthrough.get(part)?;
+    Some(EmbeddedFile { name: file_name(part), part: part.to_string(), bytes: std::sync::Arc::clone(bytes) })
 }
 
 /// The selected embedded object's file, or why there is none to save or open.
 pub fn selected_embedded_file(s: &Session) -> Result<EmbeddedFile, &'static str> {
     let (part, bytes) = embedded_file(s)?;
-    Ok(EmbeddedFile { name: file_name(&part), bytes })
+    Ok(EmbeddedFile { name: file_name(&part), part, bytes })
 }
 
 /// A package part's file name, whatever separators its path uses.
@@ -2238,9 +2253,15 @@ fn save_embedded(s: &mut Session, v: &Value) -> CmdResult {
     let name = file_name(&part);
     // Without a path the window asks for one, as Save As does.
     let Some(path) = p::str(v, "path").filter(|x| !x.trim().is_empty()) else {
-        s.push_ui_request(json!({"open": "saveEmbedded"}));
+        s.push_ui_request(json!({"open": "saveEmbedded", "part": part}));
         return Ok(json!({"saved": false, "dialog": "saveEmbedded", "name": name, "part": part, "bytes": bytes.len()}));
     };
+    write_embedded(s, &EmbeddedFile { name: name.clone(), part: part.clone(), bytes: std::sync::Arc::clone(&bytes) }, path)?;
+    Ok(json!({"saved": true, "path": path, "name": name, "part": part, "bytes": bytes.len()}))
+}
+
+/// Write an embedded object's file to `path`, never over the open document's own file.
+pub fn write_embedded(s: &Session, file: &EmbeddedFile, path: &str) -> Result<(), CmdError> {
     let destination = std::path::Path::new(path);
     if let Some(open) = &s.path {
         let destination = destination.canonicalize().unwrap_or_else(|_| destination.to_path_buf());
@@ -2250,8 +2271,7 @@ fn save_embedded(s: &mut Session, v: &Value) -> CmdResult {
             return Err(CmdError::Failed("the embedded file can't replace the open document".into()));
         }
     }
-    crate::io::write_file(path, &bytes).map_err(CmdError::Failed)?;
-    Ok(json!({"saved": true, "path": path, "name": name, "part": part, "bytes": bytes.len()}))
+    crate::io::write_file(path, &file.bytes).map_err(CmdError::Failed)
 }
 
 fn recolor(img: image::DynamicImage, mode: &str, sat: f32) -> image::DynamicImage {

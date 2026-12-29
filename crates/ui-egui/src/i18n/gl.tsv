@@ -3854,3 +3854,17 @@
 	Middle Right	Middle Right
 	Bottom Center	Bottom Center
 	More Layout Options…	More Layout Options…
+	Imported 1 source	Importouse 1 fonte
+	Imported {n} sources	Importáronse {n} fontes
+	No new sources in that file	Non hai novas fontes bibliográficas nese ficheiro
+	Added 1 font	Engadiuse 1 tipo de letra
+	Added {n} fonts	Engadíronse {n} tipos de letra
+	{names} and {n} more	{names} e {n} máis
+	{added}; {count} couldn't be read: {names}	{added}; non se puideron ler {count}: {names}
+	{added}; {n} skipped (limit {max})	{added}; omitíronse {n} (límite {max})
+	Saved {path}	Saved {path}
+	The embedded file isn't in the document any more.	The embedded file isn't in the document any more.
+	Word 2003 XML Document (*.xml)	Documento XML de Word 2003 (*.xml)
+	Import…	Importar…
+	Add the sources of a Word bibliography file (.xml) to this document.	Add the sources of a Word bibliography file (.xml) to this document.
+	Bibliography sources	Bibliography sources

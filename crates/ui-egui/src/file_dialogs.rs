@@ -24,13 +24,19 @@ pub enum FileDialogRequest {
     /// `pick_open`.
     /// `dir` is the folder the dialog starts in (`None`: the system's choice).
     Open { purpose: String, dir: Option<String> },
+    /// Pick one file or several (Add Font): the answer has every path.
+    OpenMany { purpose: String, dir: Option<String> },
     /// Pick a path to save to, given a suggested file name.
     Save { name: String, dir: Option<String> },
 }
 
-/// The host's answer to a [`FileDialogRequest`]: the picked path, `Ok(None)` when the user
-/// cancelled, or an error when no system dialog could be shown (the app then shows its own).
-pub type FileDialogAnswer = Result<Option<String>, String>;
+/// The host's answer to a [`FileDialogRequest`]: the picked paths (one, but for `OpenMany`), none
+/// when the user cancelled, or an error when no system dialog could be shown (the app then shows
+/// its own).
+pub type FileDialogAnswer = Result<Vec<String>, String>;
+
+/// Most fonts added in one go; the rest of a larger choice is left out, and the status bar says so.
+pub(crate) const MAX_FONTS_PER_PICK: usize = 2000;
 
 const PICTURES: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "bmp", "wmf", "emf"];
 const DOCUMENTS: &[&str] =
@@ -45,6 +51,7 @@ pub fn open_filters(purpose: &str) -> &'static [(&'static str, &'static [&'stati
         "model3d" => &[("3D Models", doc4me_engine::model3d::EXTENSIONS)],
         "stamps" => &[("Stamps", &[doc4me_engine::cmd::stamps::FILE_EXT])],
         "font" => &[("Fonts", doc4me_fonts::FONT_FILE_EXTS)],
+        "sources" => &[("Bibliography sources", &["xml"]), ("All files", &["*"])],
         "recipients" => &[("Recipient lists", &["csv", "tsv", "txt", "xlsx", "xlsm", "xls", "ods"]), ("All files", &["*"])],
         _ => &[("Documents", DOCUMENTS), ("Word document", &["docx"]), ("All files", &["*"])],
     }
@@ -68,8 +75,10 @@ pub(crate) enum AfterPick {
     PagePicture,
     /// Save the selected picture there in its original image format.
     SavePicture,
-    /// Save the selected embedded object's file there.
-    SaveEmbedded,
+    /// Save this embedded object's file there, whatever is selected by then.
+    SaveEmbedded { file: doc4me_engine::cmd::objects::EmbeddedFile },
+    /// Add the sources of the picked Word bibliography file (Manage Sources › Import).
+    Sources,
     /// Write the person's own stamps there (Insert › Stamp › Export My Stamps).
     ExportStamps,
     /// Add the stamps in the picked file to the person's own (Insert › Stamp › Import Stamps).
@@ -108,6 +117,8 @@ pub(crate) struct PendingDialog {
     rx: Receiver<FileDialogAnswer>,
     req: FileDialogRequest,
     after: AfterPick,
+    /// The folders of the agent whose input asked for the file: its answer comes on a later frame.
+    roots: Option<std::sync::Arc<doc4me_engine::file_access::AutomationRoots>>,
 }
 
 /// How asking for a file went.
@@ -136,9 +147,26 @@ impl WordApp {
         false
     }
 
-    /// The request with the folder it starts in, from File › Options › Advanced › File Locations:
-    /// Documents for documents, templates and recipient lists (Save As beside a document that has
-    /// a file), Pictures for pictures. A folder already given, or none set, is left as it is.
+    /// The folder the document's file is in; for one opened by a bare name, the working folder.
+    pub(crate) fn document_dir(&self) -> Option<String> {
+        let path = std::path::absolute(self.session.path.as_ref()?).ok()?;
+        path.parent().filter(|dir| dir.is_dir()).map(|dir| dir.to_string_lossy().into_owned())
+    }
+
+    /// The folder of the person's own templates: the one in File Locations while it can be used,
+    /// else the app's own, which is made when a template is first saved.
+    pub fn user_templates_dir(&self) -> Option<String> {
+        let saved = self.session.prefs.user_templates_folder.as_deref().map(str::trim);
+        saved
+            .filter(|f| doc4me_engine::cmd::user_templates::check_dir(f).is_ok() && std::path::Path::new(f).is_dir())
+            .map(str::to_string)
+            .or_else(|| self.services.templates_dir.as_ref().map(|d| d.to_string_lossy().into_owned()))
+    }
+
+    /// The request with the folder it starts in: a save beside the document's own file, else the
+    /// folders of File › Options › Advanced › File Locations: Documents for documents, templates
+    /// and recipient lists, Pictures for pictures. A folder already given, or none set, is left as
+    /// it is.
     pub(crate) fn with_start_dir(&self, req: FileDialogRequest) -> FileDialogRequest {
         let prefs = &self.session.prefs;
         let usable = |d: &Option<String>| d.clone().filter(|d| std::path::Path::new(d).is_dir());
@@ -151,9 +179,8 @@ impl WordApp {
                 };
                 FileDialogRequest::Open { purpose, dir }
             }
-            FileDialogRequest::Save { name, dir: None } if prefs.documents_dir.is_some() => {
-                let beside = self.session.path.as_ref().and_then(|p| p.parent()).filter(|d| d.is_dir()).map(|d| d.to_string_lossy().into_owned());
-                FileDialogRequest::Save { name, dir: beside.or_else(|| usable(&prefs.documents_dir)) }
+            FileDialogRequest::Save { name, dir: None } => {
+                FileDialogRequest::Save { name, dir: self.document_dir().or_else(|| usable(&prefs.documents_dir)) }
             }
             req => req,
         }
@@ -171,12 +198,14 @@ impl WordApp {
         self.pick_document = Some(self.session.document_id());
         if let Some(show) = &self.services.file_dialog {
             let rx = show(req.clone());
-            self.file_dialog = Some(PendingDialog { rx, req, after });
+            self.file_dialog = Some(PendingDialog { rx, req, after, roots: doc4me_engine::file_access::current() });
             // A host that answered at once (or failed to show anything) is handled right away.
             return self.poll_file_dialog().map_or(Asked::Pending, Asked::Done);
         }
         let picked = match &req {
-            FileDialogRequest::Open { purpose, .. } => self.services.pick_open.as_ref().and_then(|f| f(purpose)),
+            FileDialogRequest::Open { purpose, .. } | FileDialogRequest::OpenMany { purpose, .. } => {
+                self.services.pick_open.as_ref().and_then(|f| f(purpose))
+            }
             FileDialogRequest::Save { name, .. } => self.services.pick_save.as_ref().and_then(|f| f(name)),
         };
         Asked::Done(self.finish_pick(after, picked))
@@ -189,16 +218,17 @@ impl WordApp {
             None | Some(Err(TryRecvError::Empty)) => return None,
             Some(Ok(answer)) => answer,
             // The host dropped the dialog without an answer: as good as cancelled.
-            Some(Err(TryRecvError::Disconnected)) => Ok(None),
+            Some(Err(TryRecvError::Disconnected)) => Ok(Vec::new()),
         };
         let d = self.file_dialog.take()?;
-        match answer {
-            Ok(picked) => Some(self.finish_pick(d.after, picked)),
+        let roots = d.roots.clone();
+        doc4me_engine::file_access::confine(roots.as_ref(), || match answer {
+            Ok(picked) => Some(self.finish_picks(d.after, picked)),
             Err(reason) => {
                 log::warn!("no system file dialog ({reason}); showing the built-in file browser");
                 self.dialog_unavailable(d.req, d.after)
             }
-        }
+        })
     }
 
     /// Treat the system dialog the host is showing as cancelled, e.g. one that never showed up.
@@ -207,6 +237,20 @@ impl WordApp {
         if let Some(d) = self.file_dialog.take() {
             let _ = self.finish_pick(d.after, None);
         }
+    }
+
+    /// The system dialog the host is showing, if it asks for the same as `purpose` of
+    /// `ui.fileBrowser`: the built-in browser then takes over what it was for.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn take_over_file_dialog(&mut self, purpose: &str) -> Option<(FileDialogRequest, AfterPick)> {
+        let d = self.file_dialog.as_ref()?;
+        let same = match (&d.req, &d.after) {
+            (_, AfterPick::Export { .. }) => purpose == "export",
+            (_, AfterPick::SaveAs(_)) => purpose == "save",
+            (FileDialogRequest::Open { purpose: asked, .. } | FileDialogRequest::OpenMany { purpose: asked, .. }, _) => asked == purpose,
+            (FileDialogRequest::Save { .. }, _) => false,
+        };
+        self.file_dialog.take_if(|_| same).map(|d| (d.req, d.after))
     }
 
     /// The host couldn't show a system dialog (#576): ask in the built-in browser instead, which
@@ -221,6 +265,52 @@ impl WordApp {
     #[cfg(target_arch = "wasm32")]
     fn dialog_unavailable(&mut self, _req: FileDialogRequest, after: AfterPick) -> Option<Result<Value, String>> {
         Some(self.finish_pick(after, None))
+    }
+
+    /// [`WordApp::finish_pick`] with every path picked: only Add Font takes more than one.
+    pub(crate) fn finish_picks(&mut self, after: AfterPick, mut picked: Vec<String>) -> Result<Value, String> {
+        if matches!(after, AfterPick::Font) && picked.len() > 1 {
+            self.pick_document = None;
+            return self.add_fonts(picked.into_iter().map(|path| (path.clone(), json!({"path": path}))).collect());
+        }
+        let first = (!picked.is_empty()).then(|| picked.swap_remove(0));
+        self.finish_pick(after, first)
+    }
+
+    /// Add font files, each as (its name or path, `font.add`'s parameters). Several at once end
+    /// with one message on the status bar: how many went in, and which couldn't be read.
+    pub(crate) fn add_fonts(&mut self, mut fonts: Vec<(String, Value)>) -> Result<Value, String> {
+        if fonts.len() <= 1 {
+            return fonts.pop().map_or_else(|| Ok(json!({"cancelled": true})), |(_, params)| self.run("font.add", params));
+        }
+        let skipped = fonts.len().saturating_sub(MAX_FONTS_PER_PICK);
+        fonts.truncate(MAX_FONTS_PER_PICK);
+        let (mut added, mut failed) = (0usize, Vec::new());
+        for (path, params) in fonts {
+            match self.run("font.add", params) {
+                Ok(_) => added += 1,
+                Err(e) => {
+                    log::warn!("couldn't add font {path}: {e}");
+                    failed.push(std::path::Path::new(&path).file_name().map_or(path.clone(), |n| n.to_string_lossy().into_owned()));
+                }
+            }
+        }
+        use crate::i18n::fmt;
+        let mut said = if added == 1 { tl!("Added 1 font").to_string() } else { fmt(tl!("Added {n} fonts"), &[("n", &added.to_string())]) };
+        if !failed.is_empty() {
+            let mut names = failed.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
+            if failed.len() > 3 {
+                names = fmt(tl!("{names} and {n} more"), &[("names", &names), ("n", &(failed.len() - 3).to_string())]);
+            }
+            said =
+                fmt(tl!("{added}; {count} couldn't be read: {names}"), &[("added", &said), ("count", &failed.len().to_string()), ("names", &names)]);
+        }
+        if skipped > 0 {
+            let (n, max) = (skipped.to_string(), MAX_FONTS_PER_PICK.to_string());
+            said = fmt(tl!("{added}; {n} skipped (limit {max})"), &[("added", &said), ("n", &n), ("max", &max)]);
+        }
+        self.status(said);
+        Ok(json!({"added": added, "failed": failed, "skipped": skipped}))
     }
 
     /// Do what the dialog was for with the picked path (`None`: the user cancelled).
@@ -258,9 +348,33 @@ impl WordApp {
                 let Some(path) = picked else { return Ok(json!({"cancelled": true})) };
                 self.run("picture.save", json!({"path": path}))
             }
-            AfterPick::SaveEmbedded => {
+            AfterPick::SaveEmbedded { file } => {
                 let Some(path) = picked else { return Ok(json!({"cancelled": true})) };
-                self.run("object.saveEmbedded", json!({"path": path}))
+                match doc4me_engine::cmd::objects::write_embedded(&self.session, &file, &path) {
+                    Ok(()) => {
+                        self.status(crate::i18n::fmt(tl!("Saved {path}"), &[("path", &path)]));
+                        Ok(json!({"saved": true, "path": path, "name": file.name, "bytes": file.bytes.len()}))
+                    }
+                    Err(e) => {
+                        let e = e.to_string();
+                        self.status(e.clone());
+                        Err(e)
+                    }
+                }
+            }
+            AfterPick::Sources => {
+                let Some(path) = picked else { return Ok(json!({"cancelled": true})) };
+                let before = self.session.doc.sources.len();
+                let r = self.run("references.sources", json!({"import": path}));
+                if r.is_ok() {
+                    let said = match self.session.doc.sources.len().saturating_sub(before) {
+                        0 => tl!("No new sources in that file").to_string(),
+                        1 => tl!("Imported 1 source").to_string(),
+                        n => crate::i18n::fmt(tl!("Imported {n} sources"), &[("n", &n.to_string())]),
+                    };
+                    self.status(said);
+                }
+                r
             }
             AfterPick::ExportStamps => {
                 let Some(path) = picked else { return Ok(json!({"cancelled": true})) };
@@ -280,6 +394,10 @@ impl WordApp {
                     std::path::Path::new(&path).extension().is_some_and(|e| ["dotx", "dotm", "ott"].iter().any(|t| e.eq_ignore_ascii_case(t)));
                 if !template {
                     path.push_str(".dotx");
+                }
+                // File › New reads the folder again.
+                if let Some(ctx) = &self.ctx {
+                    crate::backstage::forget_personal_templates(ctx);
                 }
                 self.run("file.saveAs", json!({"path": path}))
             }
@@ -313,7 +431,14 @@ impl WordApp {
             AfterPick::Export { ext } => {
                 self.export_error.clear();
                 let Some(path) = picked else { return Ok(json!({"cancelled": true})) };
-                let path = match self.typed_name(path, &ext) {
+                // Two export types write .xml: which one is said, whatever the name or the file there.
+                let xml = match ext.as_str() {
+                    "xml" => Some(doc4me_engine::cmd::file::FORMAT_FLAT_OPC),
+                    crate::print_page::EXPORT_WORD_2003 => Some(doc4me_engine::cmd::file::FORMAT_WORD_2003),
+                    _ => None,
+                };
+                let named = if xml.is_some() { self.xml_name(path) } else { self.typed_name(path, &ext) };
+                let path = match named {
                     Ok(path) => path,
                     Err(e) => {
                         self.export_error.clone_from(&e);
@@ -329,6 +454,7 @@ impl WordApp {
                     "png" => self.run("file.exportPng", json!({"path": path})),
                     "jpg" | "jpeg" => self.run("file.exportJpeg", json!({"path": path})),
                     // A copy: the document keeps its own file and its unsaved changes.
+                    "xml" if xml.is_some() => self.run("file.saveAs", json!({"path": path, "copy": true, "format": xml})),
                     _ => self.run("file.saveAs", json!({"path": path, "copy": true})),
                 };
                 match &r {
@@ -370,10 +496,9 @@ impl WordApp {
                 {
                     return Ok(asked);
                 }
-                let saved = picked.is_some_and(|path| {
-                    self.run("file.save", json!({"path": path}))
-                        .is_ok_and(|v| v.get("saved").and_then(Value::as_bool) == Some(true) || v.get("downloaded").is_some())
-                });
+                let cancelled = picked.is_none();
+                let result = picked.map(|path| self.run("file.save", json!({"path": path})));
+                let saved = matches!(&result, Some(Ok(v)) if v.get("saved").and_then(Value::as_bool) == Some(true) || v.get("downloaded").is_some());
                 if saved {
                     self.ui.backstage = false;
                     self.canvas.want_focus = true;
@@ -387,6 +512,14 @@ impl WordApp {
                         Ok(json!({"saved": saved}))
                     }
                     AfterSave::Continue { then, params, document } => {
+                        // The question comes back with the reason, so nothing is lost by a full disk.
+                        if let Some(Err(e)) = &result {
+                            return Err(self.save_failed(e, then, params, document));
+                        }
+                        // No name given: the document stays, and so does the app.
+                        if cancelled {
+                            self.quit_unsaved.clear();
+                        }
                         if !self.safely_saved(saved) || document != self.session.document_id() {
                             return Ok(json!({"done": false}));
                         }
@@ -411,7 +544,15 @@ impl WordApp {
     /// File › Save As › Word Template: ask where, starting in the personal templates folder.
     pub(crate) fn save_as_template_dialog(&mut self) -> Result<Value, String> {
         let name = format!("{}.dotx", self.title_stem());
-        let dir = self.session.prefs.user_templates_folder.clone().filter(|d| std::path::Path::new(d).is_dir());
+        let dir = self.user_templates_dir();
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(d) = &dir
+            && !std::path::Path::new(d).is_dir()
+            && let Err(e) = doc4me_engine::file_access::check_write(d).and_then(|()| std::fs::create_dir_all(d).map_err(|e| e.to_string()))
+        {
+            log::warn!("templates folder {d}: {e}");
+        }
+        let dir = dir.filter(|d| std::path::Path::new(d).is_dir());
         match self.ask_file(FileDialogRequest::Save { name, dir: dir.clone() }, AfterPick::SaveTemplate) {
             Asked::Done(r) => r,
             Asked::Pending => Ok(json!({"pending": "saveAsTemplate", "dir": dir})),
@@ -419,13 +560,16 @@ impl WordApp {
         }
     }
 
-    /// Save the selected embedded object's file: ask where.
-    pub(crate) fn save_embedded_dialog(&mut self) -> Result<Value, String> {
-        let file = doc4me_engine::cmd::objects::selected_embedded_file(&self.session).map_err(str::to_string)?;
+    /// Save this embedded file: ask where. The answer is for it, whatever is selected by then.
+    pub(crate) fn save_embedded_file(&mut self, mut file: doc4me_engine::cmd::objects::EmbeddedFile) -> Result<Value, String> {
         if let Some(download) = &self.services.download {
+            // A page around the app takes a file of the document's own name for the document.
+            if self.session.path.as_ref().and_then(|p| p.file_name()).is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case(&file.name)) {
+                file.name = format!("embedded-{}", file.name);
+            }
             return download(&file.name, &file.bytes).map(|()| json!({"downloaded": file.name, "bytes": file.bytes.len()}));
         }
-        match self.ask_file(FileDialogRequest::Save { name: file.name, dir: None }, AfterPick::SaveEmbedded) {
+        match self.ask_file(FileDialogRequest::Save { name: file.name.clone(), dir: None }, AfterPick::SaveEmbedded { file }) {
             Asked::Done(r) => r,
             Asked::Pending => Ok(json!({"pending": "saveEmbedded"})),
             Asked::Busy => Ok(json!({"done": false})),
@@ -475,6 +619,18 @@ impl WordApp {
         self.with_ending(path, ext)
     }
 
+    /// The name an XML export is written under: `notes.docx` becomes `notes.xml`, and `notes.v2`
+    /// (no document's ending) `notes.v2.xml`.
+    fn xml_name(&mut self, path: String) -> Result<String, String> {
+        let named = std::path::Path::new(&path).extension().and_then(|e| e.to_str()).unwrap_or_default();
+        if path.is_empty() || named.eq_ignore_ascii_case("xml") {
+            return Ok(path);
+        }
+        let known = ["doc", "htm"].iter().chain(doc4me_engine::io::SAVE_EXTS).any(|x| named.eq_ignore_ascii_case(x));
+        let stem = if known { path.get(..path.len().saturating_sub(named.len() + 1)).unwrap_or(&path).to_string() } else { path };
+        self.with_ending(stem, "xml")
+    }
+
     /// The path with `ext` added: refused when a file of that name is there, as the file dialog asked
     /// about the name without it.
     fn with_ending(&mut self, path: String, ext: &str) -> Result<String, String> {
@@ -507,7 +663,7 @@ impl WordApp {
 
     /// File › Export: ask where to save a copy in this format, then write it.
     pub(crate) fn export_dialog(&mut self, ext: &str) {
-        let name = format!("{}.{ext}", self.title_stem());
+        let name = format!("{}.{}", self.title_stem(), crate::print_page::export_file_ext(ext));
         let _ = self.ask_file(FileDialogRequest::Save { name, dir: None }, AfterPick::Export { ext: ext.to_string() });
     }
 
@@ -580,7 +736,13 @@ impl WordApp {
             f("font");
             return;
         }
-        let _ = self.ask_file(FileDialogRequest::Open { purpose: "font".into(), dir: None }, AfterPick::Font);
+        let _ = self.ask_file(FileDialogRequest::OpenMany { purpose: "font".into(), dir: None }, AfterPick::Font);
+    }
+
+    /// Pick a Word bibliography file whose sources to add (Manage Sources › Import).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn pick_sources(&mut self) {
+        let _ = self.ask_file(FileDialogRequest::Open { purpose: "sources".into(), dir: None }, AfterPick::Sources);
     }
 
     /// Pick a document to insert at the caret (Insert › Text from File).
@@ -622,7 +784,7 @@ mod tests {
     /// Answer the dialog the host is showing (the last one asked for).
     fn answer(shown: &Shown, picked: Option<&str>) {
         let (_, tx) = shown.borrow_mut().pop().unwrap();
-        tx.send(Ok(picked.map(str::to_string))).unwrap();
+        tx.send(Ok(picked.map(str::to_string).into_iter().collect())).unwrap();
     }
 
     fn typed(a: &mut WordApp) {
@@ -757,7 +919,10 @@ mod tests {
         let r = a.run("file.saveAs", json!({})).unwrap();
         assert_eq!(r, json!({"saved": false}));
         assert!(a.file_dialog_open(), "F12's saveAs request opens the dialog");
-        assert_eq!(shown.borrow()[0].0, FileDialogRequest::Save { name: "two.docx".into(), dir: None });
+        assert_eq!(
+            shown.borrow()[0].0,
+            FileDialogRequest::Save { name: "two.docx".into(), dir: Some(dir.join("sub").to_string_lossy().into_owned()) }
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

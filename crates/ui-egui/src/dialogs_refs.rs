@@ -1531,6 +1531,10 @@ fn sources_ui(app: &mut WordApp, ui: &mut Ui, selected: &mut Option<usize>) -> N
                 corporate: !s.corporate.trim().is_empty(),
             })));
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        if ui.button(tl!("Import…")).on_hover_text(tl!("Add the sources of a Word bibliography file (.xml) to this document.")).clicked() {
+            app.pick_sources();
+        }
         if ui.add_enabled(src.is_some(), egui::Button::new(tl!("Delete"))).clicked()
             && let Some(s) = &src
         {

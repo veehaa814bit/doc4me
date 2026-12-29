@@ -475,8 +475,20 @@ pub fn status_bar(app: &mut WordApp, ui: &mut Ui) {
                     let sw = kind.count(&app.session.selected_text());
                     crate::i18n::fmt(tl!(kind.selected()), &[("selected", &sw.to_string()), ("words", &words.to_string())])
                 };
-                if fits(ui, &wtxt, texts_end) && st(ui, &wtxt).clicked() {
-                    let _ = app.run("ui.dialog", json!({"name": "wordCount"}));
+                if fits(ui, &wtxt, texts_end) {
+                    let resp = st(ui, &wtxt);
+                    // What is counted, as in File › Options › Advanced.
+                    resp.context_menu(|ui| {
+                        for unit in crate::ui_commands::StatusCount::ALL {
+                            if ui.selectable_label(unit == kind, tl!(unit.label())).clicked() {
+                                let _ = app.run("ui.statusCount", json!({"value": unit.code()}));
+                                ui.close();
+                            }
+                        }
+                    });
+                    if resp.clicked() {
+                        let _ = app.run("ui.dialog", json!({"name": "wordCount"}));
+                    }
                 }
                 if app.session.sel.focus.story != StoryRef::Body && !crate::canvas::in_text_box(app) {
                     use doc4me_doc::PartKind;

@@ -3849,3 +3849,17 @@
 	Middle Right	Middle Right
 	Bottom Center	Bottom Center
 	More Layout Options…	More Layout Options…
+	Imported 1 source	1 ഉറവിടം ഇറക്കുമതി ചെയ്തു
+	Imported {n} sources	{n} ഉറവിടങ്ങൾ ഇറക്കുമതി ചെയ്തു
+	No new sources in that file	ആ ഫയലിൽ പുതിയ ഉറവിടങ്ങളില്ല
+	Added 1 font	1 അക്ഷരരൂപം ചേർത്തു
+	Added {n} fonts	{n} അക്ഷരരൂപങ്ങൾ ചേർത്തു
+	{names} and {n} more	{names}, കൂടാതെ {n} എണ്ണം കൂടി
+	{added}; {count} couldn't be read: {names}	{added}; വായിക്കാനാവാത്തവ: {count}: {names}
+	{added}; {n} skipped (limit {max})	{added}; ഒഴിവാക്കിയവ: {n} (പരിധി {max})
+	Saved {path}	Saved {path}
+	The embedded file isn't in the document any more.	The embedded file isn't in the document any more.
+	Word 2003 XML Document (*.xml)	Word 2003 XML ഡോക്യുമെന്റ് (*.xml)
+	Import…	ഇറക്കുമതി ചെയ്യുക…
+	Add the sources of a Word bibliography file (.xml) to this document.	Add the sources of a Word bibliography file (.xml) to this document.
+	Bibliography sources	Bibliography sources

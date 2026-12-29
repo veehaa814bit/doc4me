@@ -3860,3 +3860,17 @@ spacing	Normal	Normalne
 	Middle Right	Middle Right
 	Bottom Center	Bottom Center
 	More Layout Options…	More Layout Options…
+	Imported 1 source	Zaimportowano 1 źródło
+	Imported {n} sources	Zaimportowano źródła: {n}
+	No new sources in that file	Ten plik nie zawiera nowych źródeł
+	Added 1 font	Dodano 1 czcionkę
+	Added {n} fonts	Dodano czcionek: {n}
+	{names} and {n} more	{names} i {n} więcej
+	{added}; {count} couldn't be read: {names}	{added}; nie udało się odczytać ({count}): {names}
+	{added}; {n} skipped (limit {max})	{added}; pominięto: {n} (limit {max})
+	Saved {path}	Zapisano plik: {path}
+	The embedded file isn't in the document any more.	The embedded file isn't in the document any more.
+	Word 2003 XML Document (*.xml)	Dokument XML programu Word 2003 (*.xml)
+	Import…	Importuj…
+	Add the sources of a Word bibliography file (.xml) to this document.	Add the sources of a Word bibliography file (.xml) to this document.
+	Bibliography sources	Bibliography sources

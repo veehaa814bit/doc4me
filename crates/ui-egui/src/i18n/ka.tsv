@@ -3849,3 +3849,17 @@
 	Middle Right	Middle Right
 	Bottom Center	Bottom Center
 	More Layout Options…	More Layout Options…
+	Imported 1 source	იმპორტირებული წყარო: 1
+	Imported {n} sources	იმპორტირებული წყარო: {n}
+	No new sources in that file	იმ ფაილში ახალი წყაროები არ არის
+	Added 1 font	დაემატა 1 შრიფტი
+	Added {n} fonts	დაემატა შრიფტი: {n}
+	{names} and {n} more	{names} და კიდევ {n}
+	{added}; {count} couldn't be read: {names}	{added}; ვერ წაიკითხა ({count}): {names}
+	{added}; {n} skipped (limit {max})	{added}; გამოტოვებულია {n} (ზღვარი: {max})
+	Saved {path}	Saved {path}
+	The embedded file isn't in the document any more.	The embedded file isn't in the document any more.
+	Word 2003 XML Document (*.xml)	Word 2003 XML დოკუმენტი (*.xml)
+	Import…	იმპორტი…
+	Add the sources of a Word bibliography file (.xml) to this document.	Add the sources of a Word bibliography file (.xml) to this document.
+	Bibliography sources	Bibliography sources

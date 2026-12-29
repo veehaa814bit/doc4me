@@ -3849,3 +3849,17 @@
 	Middle Right	Middle Right
 	Bottom Center	Bottom Center
 	More Layout Options…	More Layout Options…
+	Imported 1 source	1 మూలం దిగుమతి చేయబడింది
+	Imported {n} sources	{n} మూలాలు దిగుమతి చేయబడ్డాయి
+	No new sources in that file	ఆ ఫైల్‌లో కొత్త మూలాలు లేవు
+	Added 1 font	1 ఫాంట్ జోడించబడింది
+	Added {n} fonts	{n} ఫాంట్‌లు జోడించబడ్డాయి
+	{names} and {n} more	{names} మరియు మరో {n}
+	{added}; {count} couldn't be read: {names}	{added}; చదవలేకపోయినవి {count}: {names}
+	{added}; {n} skipped (limit {max})	{added}; దాటవేసినవి {n} (పరిమితి {max})
+	Saved {path}	Saved {path}
+	The embedded file isn't in the document any more.	The embedded file isn't in the document any more.
+	Word 2003 XML Document (*.xml)	Word 2003 XML పత్రం (*.xml)
+	Import…	దిగుమతి చేయి…
+	Add the sources of a Word bibliography file (.xml) to this document.	Add the sources of a Word bibliography file (.xml) to this document.
+	Bibliography sources	Bibliography sources

@@ -1,6 +1,6 @@
 # UI parity with Microsoft Word
 
-> **Last reviewed:** 2026-12-29 · **Last updated:** 2026-12-29 · **Change:** KeyTips on every ribbon control, a hyperlink dialog, a Position menu, command search that opens the right place, and File pages that say why. Before: Page Setup, Paragraph and Font keep what the selection differs in, Custom Properties has a dialog, and dialogs block the window behind them.
+> **Last reviewed:** 2026-12-29 · **Last updated:** 2026-12-29 · **Change:** Zooming and resizing keep the place being read, Save As for documents opened from read-only formats, Word 2003 XML export, several fonts at once, importing sources, and new windows beside the last. Before: KeyTips on every ribbon control, a hyperlink dialog, a Position menu, command search that opens the right place, and File pages that say why. Before: Page Setup, Paragraph and Font keep what the selection differs in, Custom Properties has a dialog, and dialogs block the window behind them.
 
 The Ribbon's text highlighter applies the selected color to successive text drags. Quick Parts can save building blocks in the document. Print Preview exposes page navigation and zoom to connected commands. Recovery backs up active work and asks for confirmation before reclaiming older generations. [WordCraft comparison](gaps.md).
 
@@ -37,7 +37,7 @@ own (`AGENTS.md`: no Microsoft iconography, ever).
 | Tables on the page: drag column and row borders, resize handle past the bottom-right corner | ✅ resize cursors, dashed guide, one undo step per drag, selection kept; Shift moves one column; Esc cancels (#217). Missing: Ctrl and Alt drags, the left edge, borders of selected cells only, double-click AutoFit | ✅ | 80% | 1–2 |
 | Rotation handle, crop handles on canvas, alignment guides, smart guides | rotation handle (Shift: 15° steps), turned frames resize along their axes (#332); crop handles and guides missing | ✅ | 25% | 3–5 |
 | Selection: word/sentence/paragraph clicks, dragging after a double-click/triple-click/Ctrl+click extends by whole words/paragraphs/sentences (#549), Shift extend, F8 extend mode, column (Alt+drag, #237) | ✅ | ✅ | 90% | 1 |
-| Zoom: Ctrl+scroll, pinch (#179), zoom buttons (#232), pages side by side when zoomed out (#251) | ✅ | ✅ | 85% | — |
+| Zoom: Ctrl+scroll and pinch about the pointer or fingers (#179), zoom buttons (#232), pages side by side when zoomed out (#251); the place being read stays in view | ✅ | ✅ | 90% | — |
 | Touchpad smooth/inertial scroll | ✅ (#252) | ✅ | 90% | — |
 | Reading Mode | Existing Read Mode ribbon button opens a read-only, viewport-column layout with animated horizontal paging, transient width/text/spacing controls, heading navigation (Navigation pane) and resize anchoring; print/export layout unchanged | reading-optimized view and navigation | 75% | 1–2 |
 | Status bar (page x of y, words, language, view buttons, zoom slider) | ✅ (the language is the caret's; a click sets the proofing language) | ✅ | 85% | — |
@@ -54,6 +54,7 @@ own (`AGENTS.md`: no Microsoft iconography, ever).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-29 | minor | Zoom and resize keep the place being read (Ctrl+wheel under the pointer, pinch between the fingers, slider in the middle); documents come back where they were read; Save of a .doc or .mht asks for a new file; Word 2003 XML export; several fonts at once; Import… in Manage Sources; a templates folder of the app's own; the count menu in the status bar; new windows cascade (follows WordCraft) |
 | 2026-12-29 | minor | KeyTips on every button, box and launcher of the main, contextual and Developer tabs, opening the real menus; Insert/Edit Hyperlink dialog and link items in the shortcut menu; Position menu; command search opens where a command needs more; reasons on the File pages; templates from the system start a document; Modify Style for new documents; title and status bar fit narrow windows (follows WordCraft; KeyTip letters not compared with Word) |
 | 2026-12-29 | minor | Dialogs: Page Setup with paper, layout and Apply to; Paragraph with Special, every line spacing and a preview; blank or half-filled boxes over text that differs in Font and Paragraph; Custom Properties; dialogs keep typing, shortcuts and clicks from the document and shake at a press beside them; refusals shown in the dialog (follows WordCraft) |
 | 2026-12-29 | minor | Align menu with six positions against the page or margins; links on pictures, shapes and text boxes; objects behind text dragged through it; size boxes in the interface unit that keep finer values; shortcuts from ribbon and pane boxes; formatting bar beside the shortcut menu; keytips of the contextual tabs; names on every box for screen readers (WordCraft's window tests, 153 of 274 kept) |

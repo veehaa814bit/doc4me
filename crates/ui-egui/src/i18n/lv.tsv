@@ -3855,3 +3855,17 @@
 	Middle Right	Middle Right
 	Bottom Center	Bottom Center
 	More Layout Options…	More Layout Options…
+	Imported 1 source	Importēts 1 avots
+	Imported {n} sources	Importēti {n} avoti
+	No new sources in that file	Šajā failā nav jaunu avotu
+	Added 1 font	Pievienots 1 fonts
+	Added {n} fonts	Pievienoti {n} fonti
+	{names} and {n} more	{names} un vēl {n}
+	{added}; {count} couldn't be read: {names}	{added}; {count} neizdevās nolasīt: {names}
+	{added}; {n} skipped (limit {max})	{added}; {n} izlaisti (ierobežojums {max})
+	Saved {path}	Saved {path}
+	The embedded file isn't in the document any more.	The embedded file isn't in the document any more.
+	Word 2003 XML Document (*.xml)	Word 2003 XML dokuments (*.xml)
+	Import…	Importēt…
+	Add the sources of a Word bibliography file (.xml) to this document.	Add the sources of a Word bibliography file (.xml) to this document.
+	Bibliography sources	Bibliography sources

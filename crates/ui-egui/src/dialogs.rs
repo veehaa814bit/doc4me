@@ -385,9 +385,11 @@ pub enum Dialog {
         name: String,
     },
     ReclaimRecovery,
-    /// What to do with the selected embedded object's file: open it with another app or save it.
+    /// What to do with an embedded object's file: open it with another app or save it. `part` says
+    /// which object it was asked about, whatever is selected by the time of the answer.
     EmbeddedFile {
         name: String,
+        part: String,
         open_with: bool,
     },
     /// Mailings › Select Recipients / Edit Recipient List: a table of recipients to type or
@@ -2838,7 +2840,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             let _ = app.run("ui.saveChanges", json!({"answer": answer}));
             true
         }
-        Dialog::EmbeddedFile { name, open_with } => {
+        Dialog::EmbeddedFile { name, open_with, .. } => {
             ui.label(crate::i18n::fmt(tl!("What do you want to do with {name}?"), &[("name", name)]));
             ui.label(tl!("Files inside a document can come from anyone. Open only those you trust."));
             let answer = ui

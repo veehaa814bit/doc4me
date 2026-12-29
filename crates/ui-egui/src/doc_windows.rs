@@ -8,7 +8,7 @@
 //! takes ([`WordApp::enter`]); a click, a key or the system's focus in it makes it the active one
 //! for good. A document shows in at most one of these windows.
 
-use egui::{ViewportBuilder, ViewportCommand, ViewportId};
+use egui::{ViewportCommand, ViewportId};
 
 use crate::WordApp;
 
@@ -131,6 +131,8 @@ pub(crate) struct DocWindows {
     active_focused: bool,
     others: Vec<Window>,
     opened: u64,
+    /// By window id: the window it was opened from, and where it opened, once it was drawn.
+    places: Vec<(u64, u64, Option<crate::windows::Placement>)>,
     /// Bring this window to the front once the windows are drawn.
     focus: Option<u64>,
     /// Arrange All waits for the windows it opened to be drawn.
@@ -231,6 +233,7 @@ impl WordApp {
         self.unpark(doc, &mut state.canvas, &mut state.windows, &mut state.autosave_path, &mut state.cloud_target);
         self.doc_windows.opened = self.doc_windows.opened.saturating_add(1);
         let id = self.doc_windows.opened;
+        self.doc_windows.places.push((id, self.doc_windows.active, None));
         self.doc_windows.others.push(Window { id, focused: false, state });
         self.activate_window(id);
         self.doc_windows.focus = Some(id);
@@ -395,7 +398,8 @@ impl WordApp {
             if id == 0 || !self.doc_windows.list(self.shown_document).iter().any(|(w, _)| *w == id) {
                 continue;
             }
-            let builder = ViewportBuilder::default().with_inner_size([1200.0, 800.0]).with_min_inner_size([480.0, 320.0]);
+            let place = self.window_place(&ctx, id);
+            let builder = place.builder().with_min_inner_size([480.0, 320.0]);
             ctx.show_viewport_immediate(viewport(id), builder, |ui, _| self.draw_window(id, ui));
         }
         self.close_empty_windows();
@@ -409,11 +413,29 @@ impl WordApp {
         }
     }
 
+    /// Where window `id` opens: beside the one it was opened from.
+    fn window_place(&mut self, ctx: &egui::Context, id: u64) -> crate::windows::Placement {
+        let places = &self.doc_windows.places;
+        if let Some(place) = places.iter().find(|p| p.0 == id).and_then(|p| p.2) {
+            return place;
+        }
+        let first = places.iter().find(|p| p.0 == id).map(|p| p.1);
+        let before = places.iter().rev().map(|p| p.0).filter(|n| *n < id).chain([0]);
+        let from: Vec<_> = first.into_iter().chain(before).map(|n| (viewport(n), places.iter().find(|p| p.0 == n).and_then(|p| p.2))).collect();
+        let place = crate::windows::Placement::beside(ctx, &from, egui::vec2(1200.0, 800.0));
+        if let Some(p) = self.doc_windows.places.iter_mut().find(|p| p.0 == id) {
+            p.2 = Some(place);
+        }
+        place
+    }
+
     /// Documents can close without their window's help (a script, a macro).
     fn close_empty_windows(&mut self) {
         while let Some(doc) = self.doc_windows.others.iter().map(|w| w.state.shown_document).find(|d| !self.session.is_open(*d)) {
             self.retire_window_of(doc);
         }
+        let open = self.doc_windows.list(self.shown_document);
+        self.doc_windows.places.retain(|p| open.iter().any(|(id, _)| *id == p.0));
     }
 
     fn draw_window(&mut self, id: u64, ui: &mut egui::Ui) {
@@ -541,6 +563,67 @@ mod tests {
     fn click(at: egui::Pos2) -> Vec<egui::Event> {
         let button = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
         vec![egui::Event::PointerMoved(at), button(true), button(false)]
+    }
+
+    /// A new window opens a little below and beside the one it was opened from, as large as that
+    /// one, back at the screen's edge where it would leave it, and maximized if that one is. It
+    /// keeps the place it got: another one would move the window under the user's hands.
+    #[test]
+    fn a_new_window_opens_beside_the_one_before() {
+        use crate::windows::Placement;
+        let rect = |x, y, w, h| Some(egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(w, h)));
+        let info = |outer, inner| egui::ViewportInfo {
+            outer_rect: outer,
+            inner_rect: inner,
+            monitor_size: Some(egui::vec2(1600.0, 1000.0)),
+            maximized: Some(false),
+            ..Default::default()
+        };
+        let ctx = egui::Context::default();
+        let root = ViewportId::ROOT;
+        let default = egui::vec2(1200.0, 800.0);
+        let place = |i: egui::ViewportInfo, given: Option<Placement>| {
+            let mut raw = egui::RawInput::default();
+            raw.viewports.insert(root, i);
+            let mut p = None;
+            ctx.run_ui(raw, |_| p = Some(Placement::beside(&ctx, &[(viewport(7), None), (root, given)], default))).textures_delta.clear();
+            p.unwrap()
+        };
+        let at = |p: Placement| (p.builder().position, p.builder().inner_size.unwrap(), p.builder().maximized);
+        let plain = place(info(rect(100.0, 50.0, 916.0, 638.0), rect(108.0, 80.0, 900.0, 600.0)), None);
+        assert_eq!(at(plain), (Some(egui::pos2(126.0, 76.0)), egui::vec2(900.0, 600.0), None));
+        let low = place(info(rect(100.0, 350.0, 916.0, 638.0), rect(108.0, 380.0, 900.0, 600.0)), None);
+        assert_eq!(at(low).0, Some(egui::pos2(126.0, 0.0)), "only the axis that would leave the screen starts over");
+        let right = place(info(rect(680.0, 50.0, 916.0, 638.0), rect(688.0, 80.0, 900.0, 600.0)), None);
+        assert_eq!(at(right).0, Some(egui::pos2(0.0, 76.0)));
+        let second = place(info(rect(1700.0, 50.0, 916.0, 638.0), rect(1708.0, 80.0, 900.0, 600.0)), None);
+        assert_eq!(at(second).0, Some(egui::pos2(1726.0, 76.0)), "it stays on another screen");
+        let mut large = info(rect(0.0, 0.0, 1600.0, 1000.0), rect(0.0, 30.0, 1600.0, 970.0));
+        large.maximized = Some(true);
+        assert_eq!(at(place(large, None)), (Some(egui::pos2(26.0, 26.0)), default, Some(true)));
+        // Wayland says nothing about places, but knows a maximized window.
+        let unknown = egui::ViewportInfo { maximized: Some(true), ..Default::default() };
+        assert_eq!(at(place(unknown, None)), (None, default, Some(true)));
+        for (outer, inner) in [
+            (rect(50.0, 70.0, 0.0, 0.0), rect(50.0, 70.0, 800.0, 600.0)),
+            (rect(50.0, 70.0, 800.0, 600.0), rect(50.0, 70.0, f32::INFINITY, 600.0)),
+            (rect(f32::NAN, 70.0, 800.0, 600.0), rect(50.0, 70.0, 800.0, 600.0)),
+        ] {
+            assert_eq!(at(place(info(outer, inner), None)), (None, default, None));
+        }
+        // One opened in the same frame hasn't been shown yet: the place it was given counts.
+        assert_eq!(at(place(Default::default(), Some(plain))).0, Some(egui::pos2(152.0, 102.0)));
+
+        let (mut d, ids) = three();
+        let places = d.app.doc_windows.places.clone();
+        assert_eq!(places.len(), 2);
+        assert!(places.iter().all(|p| p.2.is_some()), "{places:?}");
+        d.frames(3);
+        assert_eq!(d.app.doc_windows.places, places);
+        d.app.run("file.closeDocument", json!({"id": ids[2], "force": true})).unwrap();
+        d.frames(2);
+        assert_eq!(d.windows().len(), 2);
+        assert_eq!(d.app.doc_windows.places.len(), 1);
     }
 
     /// Documents "One", "Two" and "Three", the last one active, each in its window.

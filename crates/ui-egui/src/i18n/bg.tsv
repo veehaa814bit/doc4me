@@ -3854,3 +3854,17 @@
 	Middle Right	Middle Right
 	Bottom Center	Bottom Center
 	More Layout Options…	More Layout Options…
+	Imported 1 source	Imported 1 source
+	Imported {n} sources	Imported {n} sources
+	No new sources in that file	No new sources in that file
+	Added 1 font	Добавен 1 шрифт
+	Added {n} fonts	Добавени шрифтове: {n}
+	{names} and {n} more	{names} и още {n}
+	{added}; {count} couldn't be read: {names}	{added}; не можаха да се прочетат ({count}): {names}
+	{added}; {n} skipped (limit {max})	{added}; пропуснати: {n} (ограничение {max})
+	Saved {path}	Saved {path}
+	The embedded file isn't in the document any more.	The embedded file isn't in the document any more.
+	Word 2003 XML Document (*.xml)	XML документ на Word 2003 (*.xml)
+	Import…	Импортиране…
+	Add the sources of a Word bibliography file (.xml) to this document.	Add the sources of a Word bibliography file (.xml) to this document.
+	Bibliography sources	Bibliography sources

@@ -3849,3 +3849,17 @@
 	Middle Right	Middle Right
 	Bottom Center	Bottom Center
 	More Layout Options…	More Layout Options…
+	Imported 1 source	1টি উৎস আমদানি হয়েছে
+	Imported {n} sources	{n}টি উৎস আমদানি হয়েছে
+	No new sources in that file	ওই ফাইলে নতুন কোনো উৎস নেই
+	Added 1 font	১টি ফন্ট যোগ হয়েছে
+	Added {n} fonts	{n}টি ফন্ট যোগ হয়েছে
+	{names} and {n} more	{names} ও আরও {n}টি
+	{added}; {count} couldn't be read: {names}	{added}; {count}টি পড়া যায়নি: {names}
+	{added}; {n} skipped (limit {max})	{added}; {n}টি বাদ গেছে (সীমা {max})
+	Saved {path}	Saved {path}
+	The embedded file isn't in the document any more.	The embedded file isn't in the document any more.
+	Word 2003 XML Document (*.xml)	Word 2003 XML নথি (*.xml)
+	Import…	আমদানি…
+	Add the sources of a Word bibliography file (.xml) to this document.	Add the sources of a Word bibliography file (.xml) to this document.
+	Bibliography sources	Bibliography sources

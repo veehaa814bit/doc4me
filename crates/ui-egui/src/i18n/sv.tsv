@@ -3851,3 +3851,17 @@
 	Middle Right	Middle Right
 	Bottom Center	Bottom Center
 	More Layout Options…	More Layout Options…
+	Imported 1 source	Importerade 1 källa
+	Imported {n} sources	Importerade {n} källor
+	No new sources in that file	Inga nya källor i den filen
+	Added 1 font	Lade till 1 typsnitt
+	Added {n} fonts	Lade till {n} typsnitt
+	{names} and {n} more	{names} och {n} till
+	{added}; {count} couldn't be read: {names}	{added}; {count} kunde inte läsas: {names}
+	{added}; {n} skipped (limit {max})	{added}; {n} hoppades över (gräns {max})
+	Saved {path}	Saved {path}
+	The embedded file isn't in the document any more.	The embedded file isn't in the document any more.
+	Word 2003 XML Document (*.xml)	Word 2003 XML-dokument (*.xml)
+	Import…	Importera…
+	Add the sources of a Word bibliography file (.xml) to this document.	Add the sources of a Word bibliography file (.xml) to this document.
+	Bibliography sources	Bibliography sources

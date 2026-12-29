@@ -3849,3 +3849,17 @@
 	Middle Right	Middle Right
 	Bottom Center	Bottom Center
 	More Layout Options…	More Layout Options…
+	Imported 1 source	מקורות שיובאו: 1
+	Imported {n} sources	מקורות שיובאו: {n}
+	No new sources in that file	אין מקורות חדשים בקובץ הזה
+	Added 1 font	נוסף גופן אחד
+	Added {n} fonts	נוספו גופנים: {n}
+	{names} and {n} more	{names} ועוד {n}
+	{added}; {count} couldn't be read: {names}	{added}; לא ניתן היה לקרוא {count}: {names}
+	{added}; {n} skipped (limit {max})	{added}; דולגו {n} (המגבלה היא {max})
+	Saved {path}	Saved {path}
+	The embedded file isn't in the document any more.	The embedded file isn't in the document any more.
+	Word 2003 XML Document (*.xml)	מסמך XML של Word 2003 (*.xml)
+	Import…	ייבוא…
+	Add the sources of a Word bibliography file (.xml) to this document.	Add the sources of a Word bibliography file (.xml) to this document.
+	Bibliography sources	Bibliography sources

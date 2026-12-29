@@ -153,6 +153,7 @@ pub mod widgets;
 pub mod window_geometry;
 pub mod windows;
 pub mod wordart_menus;
+mod zoom_anchor;
 pub mod zotero;
 
 use doc4me_engine::Session;
@@ -210,6 +211,9 @@ pub struct Services {
     /// the system's `curl`, the web app the browser. See [`net`].
     pub fetch: Option<Box<dyn Fn(net::FetchRequest) -> std::sync::mpsc::Receiver<net::FetchAnswer>>>,
     pub language_pack_root: Option<std::path::PathBuf>,
+    /// Desktop: the app's own folder for the person's templates, used while File › Options names
+    /// no folder that can be used. It is made when a template is first saved.
+    pub templates_dir: Option<std::path::PathBuf>,
     /// Browse and open Google Drive or OneDrive documents. OAuth and network access remain in the
     /// host (desktop system browser or browser OAuth in the web app); this hook answers asynchronously.
     pub cloud_drive: Option<cloud_drive::CloudDriveHook>,
@@ -1258,7 +1262,7 @@ impl WordApp {
             // Text typed in Markdown Source goes into the document first, as for the engine's save.
             doc4me_engine::cmd::md_source::apply(&mut self.session);
             let name = params.get("path").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| self.default_save_name());
-            let name = if id == "file.exportPdf" && !name.ends_with(".pdf") { format!("{name}.pdf") } else { name };
+            let name = if id == "file.exportPdf" && !name.to_ascii_lowercase().ends_with(".pdf") { format!("{name}.pdf") } else { name };
             let radio_warning = doc4me_engine::cmd::file::radio_export_warning(&self.session.doc, &name, &params)?;
             let lower = name.to_ascii_lowercase();
             let name = if id == "file.exportJpeg" && !lower.ends_with(".jpg") && !lower.ends_with(".jpeg") { format!("{name}.jpg") } else { name };
@@ -1271,6 +1275,13 @@ impl WordApp {
                 }
                 self.session.run("file.encrypt", &json!({"password": pw})).map_err(|e| e.to_string())?;
             }
+            // A copy in the clear of a document that has a password is never handed to the browser.
+            if matches!(id, "file.save" | "file.saveAs")
+                && let Err(why) = doc4me_engine::cmd::file::check_keeps_password(&self.session, &name)
+            {
+                self.status(why.clone());
+                return Err(why);
+            }
             let core = &self.session.doc.core;
             let stamps = (self.session.doc.settings.zoom, core.last_modified_by.clone(), core.created.clone(), core.modified.clone(), core.revision);
             // A save is a save, download or not: advance the revision and modified stamp (#262).
@@ -1281,7 +1292,18 @@ impl WordApp {
             let password =
                 if matches!(id, "file.save" | "file.saveAs") { self.session.password.as_ref().map(doc4me_engine::Password::as_str) } else { None };
             let opts = doc4me_engine::cmd::file::export_options(&self.session, &params);
-            let bytes = doc4me_engine::io::save_bytes_with(&name, &self.session.doc, password, &opts)?;
+            let written = doc4me_engine::io::save_bytes_with(&name, &self.session.doc, password, &opts);
+            // A save that never happened leaves no stamps.
+            let restore = |doc: &mut doc4me_doc::Document, stamps| {
+                (doc.settings.zoom, doc.core.last_modified_by, doc.core.created, doc.core.modified, doc.core.revision) = stamps;
+            };
+            let bytes = match written {
+                Ok(bytes) => bytes,
+                Err(e) => {
+                    restore(&mut self.session.doc, stamps);
+                    return Err(e);
+                }
+            };
             // A ticket left over from an unrelated download (for example Save Picture) isn't this
             // document save.
             let saves = self.services.async_saves.clone();
@@ -1297,6 +1319,7 @@ impl WordApp {
                 let msg = i18n::fmt(tl!("Couldn't download {name}: {error}"), &[("name", &name), ("error", &e)]);
                 log::error!("download of {name} failed: {e}");
                 self.status(msg.clone());
+                restore(&mut self.session.doc, stamps);
                 return Err(msg);
             }
             // An export is a copy, and so is a save in a format that doesn't keep everything (a
@@ -1306,8 +1329,7 @@ impl WordApp {
                 self.session.dirty = false;
             } else {
                 // The document itself wasn't saved: it keeps the stamps it had.
-                let doc = &mut self.session.doc;
-                (doc.settings.zoom, doc.core.last_modified_by, doc.core.created, doc.core.modified, doc.core.revision) = stamps;
+                restore(&mut self.session.doc, stamps);
             }
             if let Some(ticket) = saves.as_ref().and_then(async_saves::AsyncSaves::take_started) {
                 let document = self.session.document_id();
@@ -1421,7 +1443,7 @@ impl WordApp {
             }
             // A new document: ask where through Save As; the command runs once that has saved,
             // which with the desktop's non-blocking dialog is on a later frame (#94).
-            SaveChoice::Save if self.session.path.is_none() && self.services.download.is_none() && self.cloud_target.is_none() => {
+            SaveChoice::Save if self.save_needs_name() => {
                 return match self.save_as(file_dialogs::AfterSave::Continue { then, params, document }) {
                     file_dialogs::Asked::Done(r) => r,
                     file_dialogs::Asked::Pending => Ok(json!({"pending": "saveAs"})),
@@ -1446,6 +1468,18 @@ impl WordApp {
         self.execute_user(&then, params).map(|r| json!({"done": true, "result": r}))
     }
 
+    /// Whether Save has to ask for a file first: a new document, or one opened from a format that
+    /// is only read (a binary Word file, a web archive). Its file is left as it is.
+    pub(crate) fn save_needs_name(&self) -> bool {
+        if self.services.download.is_some() || self.cloud_target.is_some() {
+            return false;
+        }
+        self.session
+            .path
+            .as_ref()
+            .is_none_or(|p| p.extension().is_some_and(|e| ["doc", "dot", "mht", "mhtml"].iter().any(|read_only| e.eq_ignore_ascii_case(read_only))))
+    }
+
     /// [`WordApp::execute`] for something the user did: a document that turns out to be
     /// password-protected asks for the password (and opens with it) instead of failing (#55).
     pub(crate) fn execute_user(&mut self, id: &str, params: Value) -> Result<Value, String> {
@@ -1457,6 +1491,13 @@ impl WordApp {
             && crate::widgets::enabled(self, id)
         {
             return self.pick_print_pdf();
+        }
+        if id == "file.save" && self.session.path.is_some() && params.as_object().is_some_and(|p| p.is_empty()) && self.save_needs_name() {
+            return match self.save_as(file_dialogs::AfterSave::Nothing) {
+                file_dialogs::Asked::Done(r) => r,
+                file_dialogs::Asked::Pending => Ok(json!({"pending": "saveAs"})),
+                file_dialogs::Asked::Busy => Ok(json!({"saved": false})),
+            };
         }
         let opens = matches!(id, "file.open" | "file.newFromTemplate");
         let retry = opens.then(|| params.clone());
@@ -1755,7 +1796,11 @@ impl WordApp {
                 "insertPicture" => self.pick_picture(),
                 "pagePicture" => self.pick_page_picture(),
                 "saveEmbedded" => {
-                    if let Err(e) = self.save_embedded_dialog() {
+                    // The object the command was given for, which may not be the one selected now.
+                    let part = req.get("part").and_then(Value::as_str);
+                    let file = part.and_then(|part| doc4me_engine::cmd::objects::embedded_part(&self.session, part));
+                    let gone = || tl!("The embedded file isn't in the document any more.").to_string();
+                    if let Err(e) = file.ok_or_else(gone).and_then(|file| self.save_embedded_file(file)) {
                         self.status(e);
                     }
                 }
@@ -2743,6 +2788,15 @@ impl WordApp {
         let roots = self.frame_roots();
         #[cfg(not(target_arch = "wasm32"))]
         let dropped = if self.modal_open() { Vec::new() } else { ctx.input(|i| i.raw.dropped_files.clone()) };
+        // Several font files dropped at once are added together, with one message.
+        #[cfg(not(target_arch = "wasm32"))]
+        let (fonts, dropped): (Vec<_>, Vec<_>) =
+            dropped.into_iter().partition(|f| doc4me_fonts::is_font_file_name(&f.path().to_string_lossy().to_ascii_lowercase()));
+        #[cfg(not(target_arch = "wasm32"))]
+        if !fonts.is_empty() {
+            let fonts = fonts.iter().map(|f| f.path().to_string_lossy().into_owned()).map(|p| (p.clone(), json!({"path": p}))).collect();
+            let _ = agents::confined(roots.as_ref(), || self.add_fonts(fonts));
+        }
         #[cfg(not(target_arch = "wasm32"))]
         for f in dropped {
             agents::confined(roots.as_ref(), || {
@@ -2760,8 +2814,6 @@ impl WordApp {
                 } else if sheet {
                     // A spreadsheet isn't a document: it's a recipient list (#334).
                     self.load_recipients(json!({"path": path}))
-                } else if doc4me_fonts::is_font_file_name(&lp) {
-                    self.run("font.add", json!({"path": path}))
                 } else {
                     self.open_from_platform(&path, None)
                 };
@@ -3055,6 +3107,16 @@ impl WordApp {
     fn drain_inbox(&mut self) {
         let Some(inbox) = self.services.inbox.clone() else { return };
         let files = std::mem::take(&mut *inbox.lock().unwrap_or_else(|e| e.into_inner()));
+        let (fonts, files): (Vec<_>, Vec<_>) = files
+            .into_iter()
+            .partition(|(name, _)| !name.starts_with(PAGE_PICTURE_INBOX) && doc4me_fonts::is_font_file_name(&name.to_ascii_lowercase()));
+        if !fonts.is_empty() {
+            let data = |bytes: &[u8]| doc4me_engine::cmd::insert::base64_encode(bytes);
+            let fonts = fonts.into_iter().map(|(name, bytes)| (name.clone(), json!({"name": name, "data": data(&bytes)}))).collect();
+            if self.add_fonts(fonts).is_ok() {
+                self.ui.backstage = false;
+            }
+        }
         for (name, bytes) in files {
             let lower = name.to_ascii_lowercase();
             let img = [".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"].iter().any(|e| lower.ends_with(e));
@@ -3070,8 +3132,6 @@ impl WordApp {
                 self.run("insert.model3d", json!({"name": name, "data": doc4me_engine::cmd::insert::base64_encode(&bytes)}))
             } else if sheet {
                 self.load_recipients(json!({"path": name, "data": doc4me_engine::cmd::insert::base64_encode(&bytes)}))
-            } else if doc4me_fonts::is_font_file_name(&lower) {
-                self.run("font.add", json!({"name": name, "data": doc4me_engine::cmd::insert::base64_encode(&bytes)}))
             } else if list {
                 self.load_recipients(json!({"csv": doc4me_engine::io::decode_text(&bytes)}))
             } else if img {
@@ -3541,11 +3601,17 @@ mod window_fields;
 #[path = "window_tests/file_page.rs"]
 mod window_file_page;
 #[cfg(test)]
+#[path = "window_tests/file_pickers.rs"]
+mod window_file_pickers;
+#[cfg(test)]
 #[path = "window_tests/font_dialog.rs"]
 mod window_font_dialog;
 #[cfg(test)]
 #[path = "window_tests/format_shape.rs"]
 mod window_format_shape;
+#[cfg(test)]
+#[path = "window_tests/keeps_place.rs"]
+mod window_keeps_place;
 #[cfg(test)]
 #[path = "window_tests/keyboard_home.rs"]
 mod window_keyboard_home;

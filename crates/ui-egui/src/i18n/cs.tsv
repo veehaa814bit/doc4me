@@ -3859,3 +3859,17 @@ spacing	Normal	Normální
 	Middle Right	Middle Right
 	Bottom Center	Bottom Center
 	More Layout Options…	More Layout Options…
+	Imported 1 source	Importován 1 pramen
+	Imported {n} sources	Importované prameny: {n}
+	No new sources in that file	V tom souboru nejsou žádné nové prameny
+	Added 1 font	Přidáno 1 písmo
+	Added {n} fonts	Přidaná písma: {n}
+	{names} and {n} more	{names} a dalších {n}
+	{added}; {count} couldn't be read: {names}	{added}; nelze přečíst ({count}): {names}
+	{added}; {n} skipped (limit {max})	{added}; přeskočeno: {n} (limit {max})
+	Saved {path}	Saved {path}
+	The embedded file isn't in the document any more.	The embedded file isn't in the document any more.
+	Word 2003 XML Document (*.xml)	Dokument Word 2003 XML (*.xml)
+	Import…	Importovat…
+	Add the sources of a Word bibliography file (.xml) to this document.	Add the sources of a Word bibliography file (.xml) to this document.
+	Bibliography sources	Bibliography sources
