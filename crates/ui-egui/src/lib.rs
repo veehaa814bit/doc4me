@@ -114,6 +114,7 @@ mod list_levels;
 pub mod lists_pane;
 pub mod md_source;
 pub mod mini_toolbar;
+mod nav_tree;
 pub mod net;
 pub mod number_select;
 mod number_text;
@@ -677,6 +678,7 @@ pub struct WordApp {
     pub(crate) dialog_pick: Option<String>,
     /// The Navigation pane's search box.
     pub(crate) nav_search: panes::NavSearch,
+    pub(crate) nav_tree: nav_tree::NavTree,
     /// Alternative text still being typed.
     pub(crate) alt_draft: Option<a11y_pane::AltDraft>,
     /// Why the last File › Export wrote nothing, said on the Export page (it covers the status bar).
@@ -1022,6 +1024,7 @@ impl WordApp {
             font_generation: doc4me_fonts::FontDb::global().generation(),
             dialog_pick: None,
             nav_search: panes::NavSearch::default(),
+            nav_tree: Default::default(),
             alt_draft: None,
             export_error: String::new(),
             page_error: String::new(),

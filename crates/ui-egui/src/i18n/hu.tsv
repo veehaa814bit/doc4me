@@ -4277,3 +4277,6 @@ spacing	Normal	Normál
 	Animation effects are turned off because the window is drawn without a graphics card.	Az animációs effektusok ki vannak kapcsolva, mert az ablakot nem videokártya rajzolja.
 	Choose where to save with Doc4Me's own browser when the system file dialog doesn't appear.	Válassza ki a mentés helyét a Doc4Me saját tallózójában, ha a rendszer fájlablaka nem jelenik meg.
 	No matches	Nincs találat
+	Expand All	Az összes kibontása
+	Collapse All	Az összes összecsukása
+	Show Heading Levels	Címsorszintek megjelenítése

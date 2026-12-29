@@ -87,11 +87,9 @@ pub fn specs() -> Vec<CommandSpec> {
         .params(BLOCK)
         .when(in_outline)
         .pure(),
-        // Clicking a symbol: the paragraph and everything under it.
-        CommandSpec::new("outline.selectSubtree", "Select Heading and Content", "Outlining › Outline Tools", select_subtree)
-            .params(BLOCK)
-            .when(in_outline)
-            .pure(),
+        // Clicking a symbol: the paragraph and everything under it. The Navigation pane has it in
+        // every view.
+        CommandSpec::new("outline.selectSubtree", "Select Heading and Content", "Outlining › Outline Tools", select_subtree).params(BLOCK).pure(),
         CommandSpec::new("outline.showLevel", "Show Level", "Outlining › Outline Tools", |s, v| {
             let level = match v.get("level") {
                 Some(Value::String(a)) if a.eq_ignore_ascii_case("all") => 0,

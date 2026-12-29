@@ -603,10 +603,12 @@ impl Session {
     }
 
     /// A command that failed after opening documents (ids from `mark` on): they close again and
-    /// `home`, where it started, is active.
-    pub(super) fn return_to(&mut self, home: u64, mark: u64) {
+    /// `home`, where it started, is active. `keep_unsaved`: the command did its work and failed
+    /// later, so a document with text that is in no file stays open.
+    pub(super) fn return_to(&mut self, home: u64, mark: u64, keep_unsaved: bool) {
         let _ = self.switch_to(home);
-        let opened: Vec<u64> = self.order.iter().copied().filter(|d| *d >= mark && *d != home).collect();
+        let opened: Vec<u64> =
+            self.order.iter().copied().filter(|d| *d >= mark && *d != home && !(keep_unsaved && self.document_dirty(*d))).collect();
         for d in opened {
             self.remove_parked(d);
         }

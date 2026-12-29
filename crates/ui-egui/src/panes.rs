@@ -402,7 +402,11 @@ fn nav(app: &mut WordApp, ui: &mut Ui) {
                 job.append(pre, 0.0, fmt(ui.visuals().text_color()));
                 // The match is marked the way Find marks it on the page, per theme (#656).
                 let mark = Tokens::get(ui.ctx()).find_highlight;
-                job.append(hit, 0.0, egui::TextFormat { font_id: semibold(12.0), background: mark, color: ui.visuals().text_color(), ..Default::default() });
+                job.append(
+                    hit,
+                    0.0,
+                    egui::TextFormat { font_id: semibold(12.0), background: mark, color: ui.visuals().text_color(), ..Default::default() },
+                );
                 job.append(post, 0.0, fmt(ui.visuals().text_color()));
                 job.wrap.max_width = ui.available_width();
                 if ui.add(egui::Button::new(job).frame(false)).clicked() {
@@ -412,56 +416,7 @@ fn nav(app: &mut WordApp, ui: &mut Ui) {
                 ui.separator();
             }
         }
-        _ => {
-            let caret = app.session.sel.focus.clone();
-            let mut current: Option<usize> = None;
-            let mut items = Vec::new();
-            // Read numbered heading labels from the rendered first line, as the page shows them.
-            let numbers: std::collections::HashMap<doc4me_doc::Path, String> = app
-                .session
-                .layout()
-                .pages
-                .iter()
-                .flat_map(|page| &page.items)
-                .filter_map(|item| match item {
-                    doc4me_layout::Placed::Lines { story: StoryRef::Body, path, para, l0: 0, .. } => {
-                        para.label.as_ref().map(|label| (path.clone(), label.text.trim().to_string())).filter(|(_, text)| !text.is_empty())
-                    }
-                    _ => None,
-                })
-                .collect();
-            for path in app.session.doc.para_paths(StoryRef::Body) {
-                let Some(p) = app.session.doc.para(StoryRef::Body, &path) else { continue };
-                let rp = app.session.doc.styles.resolve_para(&p.props);
-                if let Some(lv) = rp.outline_level {
-                    let txt = p.plain_text().trim().to_string();
-                    if txt.is_empty() || rp.style.starts_with("TOC") {
-                        continue;
-                    }
-                    if path <= caret.path {
-                        current = Some(items.len());
-                    }
-                    let txt = match numbers.get(&path) {
-                        Some(number) => format!("{number} {txt}"),
-                        None => txt,
-                    };
-                    items.push((path, lv, txt));
-                }
-            }
-            if items.is_empty() {
-                ui.label(egui::RichText::new(tl!("Create an interactive outline of your document.\n\nIt's a great way to keep track of where you are or quickly move your content around.\n\nTo get started, go to the Home tab and apply Heading styles to the headings in your document.")).weak());
-            }
-            for (i, (path, lv, txt)) in items.into_iter().enumerate() {
-                if nav_heading(ui, lv, &txt, current == Some(i)).clicked() {
-                    let _ = app.run("caret.set", json!({"pos": Pos { story: StoryRef::Body, path, off: 0 }}));
-                    // Align the chosen heading's page immediately against this pane, rather
-                    // than the indeterminate minimum movement from scroll_to_rect.
-                    app.canvas.nav_to_caret = true;
-                    app.canvas.scroll_to_caret = false;
-                    app.canvas.want_focus = true;
-                }
-            }
-        }
+        _ => crate::nav_tree::show(app, ui),
     });
 }
 
@@ -681,22 +636,6 @@ fn page_content_key(page: &doc4me_layout::Page) -> u64 {
         }
     }
     hasher.finish()
-}
-
-/// Constrain each heading to the available pane width so long document text cannot
-/// enlarge the panel. The full heading stays accessible on hover. The text keeps to the left
-/// (the trailing `grow` atom takes the spare width), so the levels' indents line up.
-fn nav_heading(ui: &mut Ui, level: u8, text: &str, selected: bool) -> egui::Response {
-    ui.horizontal(|ui| {
-        ui.add_space(level as f32 * 14.0);
-        let label = egui::RichText::new(text).font(if level == 0 { semibold(12.5) } else { regular(12.5) });
-        ui.add_sized(
-            vec2(ui.available_width(), ui.spacing().interact_size.y),
-            egui::Button::selectable(selected, (label, egui::Atom::grow())).truncate(),
-        )
-        .on_hover_text(text)
-    })
-    .inner
 }
 
 /// Items collected by Copy and Cut, newest first; clicking one pastes it at the caret.
@@ -1660,7 +1599,7 @@ mod navigation_tests {
                 let result = egui::Panel::left("navigation_test")
                     .default_size(width)
                     .resizable(true)
-                    .show(ui, |ui| egui::ScrollArea::vertical().show(ui, |ui| nav_heading(ui, level, &text, true)).inner);
+                    .show(ui, |ui| egui::ScrollArea::vertical().show(ui, |ui| crate::nav_tree::row(ui, level, &text, true, None).0).inner);
                 panel_rect = result.response.rect;
                 heading_rect = result.inner.rect;
             });

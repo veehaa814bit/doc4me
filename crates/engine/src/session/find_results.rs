@@ -84,6 +84,12 @@ impl Session {
         }
     }
 
+    /// The results of a search limited to a selection, for [`Self::keep_find_scope`].
+    pub(crate) fn scoped_find(&self) -> Option<(Vec<(Pos, Pos)>, Option<FoundIn>)> {
+        let from = self.find.found_in.as_ref().filter(|from| from.scope.is_some())?;
+        Some((self.find.results.clone(), Some(from.clone())))
+    }
+
     /// Put back the results `kept` of a search limited to a selection that a Replace searched over.
     pub(crate) fn keep_find_scope(&mut self, (results, from): (Vec<(Pos, Pos)>, Option<FoundIn>)) {
         if from.as_ref().is_some_and(|f| f.scope.is_some()) {

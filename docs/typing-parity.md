@@ -1,6 +1,6 @@
 # Typing parity with Word
 
-> **Last reviewed:** 2026-11-18 · **Last updated:** 2026-12-29 · **Change:** Typing goes on in the document after a click on a tab, a check box, empty ribbon space or the status bar; Enter in a ribbon menu is not typed on the page; Ctrl+H opens Find and Replace
+> **Last reviewed:** 2026-11-18 · **Last updated:** 2026-12-29 · **Change:** Alt with a letter that is no command types nothing. Before: Typing goes on in the document after a click on a tab, a check box, empty ribbon space or the status bar; Enter in a ribbon menu is not typed on the page; Ctrl+H opens Find and Replace
 
 What Word does when you type, observed black-box (same keystrokes typed into Word and
 Doc4Me, results read back paragraph by paragraph) and pinned by tests in
@@ -71,6 +71,7 @@ Windows/Linux keys are given first, macOS second.
 | Ctrl+A in a table | all of the document, also when it ends in a table | `select_all_keeps_the_whole_story_when_it_ends_in_a_table` |
 | triple-click a cell's last paragraph | the cell, so dragging its border moves only that row | `a_single_selected_cells_borders_move_only_in_its_row` |
 | Shift+F5 | Go Back: the caret cycles through the last four places edited, most recent first | `shift_f5_goes_back_through_the_last_edits` |
+| Alt+letter without a command (Alt+Y; not on macOS) | types nothing, also where the system sends the letter (not compared with Word) | `keytips::tests::alt_with_a_tabs_letter_goes_there_at_once` |
 | Alt+X (no macOS default) | the hex code before the caret (up to six digits, `U+` optional) or the selected code becomes its character; otherwise the character before the caret becomes its code (`é` ↔ `00E9`); one undo step | `alt_x_toggles_between_a_character_and_its_code` |
 
 ## AutoCorrect and AutoFormat as you type
@@ -184,6 +185,7 @@ The title bar's **AutoFormat** switch (Thai: รูปแบบอัตโน�
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-29 | minor | Alt with a letter that is no command types nothing |
 | 2026-12-29 | minor | The page takes the keyboard back when nothing else has it (a tab, a check box, empty ribbon space, the status bar, Enter in a ribbon box); Enter choosing a ribbon menu item no longer replaces the selected text; Ctrl+H always opens Find and Replace |
 | 2026-12-29 | minor | Escape in a text box selects the box; an input method's deletions keep the controls and objects beside the text and are one undo step with what replaces them |
 | 2026-12-28 | minor | Check boxes: arrow keys reach them, Space ticks them, Delete, Backspace and Cut take them whole; arrow keys across table cells follow the lines and columns as they are seen |

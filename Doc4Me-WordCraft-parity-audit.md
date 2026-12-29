@@ -5,7 +5,7 @@
 | โปรเจกต์ | Snapshot ที่ตรวจ |
 |---|---|
 | Doc4Me | [`9007fa7173`](https://github.com/veevie55/doc4me/commit/9007fa7173ebd904e37a975f961cceb72bb2be48) |
-| WordCraft | [`a17fb394ae`](https://github.com/storytold/wordcraft/commit/a17fb394ae96148bd9fa77716420e0459d924728) เดิม [`835203a847`](https://github.com/storytold/wordcraft/commit/835203a8478c5193852a7e037b2ea118e961cd53) [`9c2d5b4580`](https://github.com/storytold/wordcraft/commit/9c2d5b45808661bb1cabfd844e313808d4531afa) และ [`90587517ca`](https://github.com/storytold/wordcraft/commit/90587517caf77d831da8c2d2781c733000e581c6) |
+| WordCraft | [`402187ea2f`](https://github.com/storytold/wordcraft/commit/402187ea2f9169813a7b7e169194d819d226b949) เดิม [`a17fb394ae`](https://github.com/storytold/wordcraft/commit/a17fb394ae96148bd9fa77716420e0459d924728) [`835203a847`](https://github.com/storytold/wordcraft/commit/835203a8478c5193852a7e037b2ea118e961cd53) [`9c2d5b4580`](https://github.com/storytold/wordcraft/commit/9c2d5b45808661bb1cabfd844e313808d4531afa) และ [`90587517ca`](https://github.com/storytold/wordcraft/commit/90587517caf77d831da8c2d2781c733000e581c6) |
 
 แถว Doc4Me คือ snapshot ตอนเริ่มตรวจ
 
@@ -16,10 +16,21 @@
 | คำสั่งของเครื่องยนต์ | Doc4Me ประกาศ 840 ชื่อ มีครบทั้ง 684 ชื่อของ WordCraft ที่ไม่ใช่คำสั่งในเทสต์ |
 | ชื่อพารามิเตอร์ที่ต่างกัน 149 รายการ | รับชื่อของ WordCraft ครบแล้ว ภาคผนวกแสดงข้อความสัญญาตอนเริ่มตรวจ ไม่ใช่ของโค้ดปัจจุบัน |
 | คำสั่ง UI | มีครบ 20 ชื่อที่รายงานเดิมไม่พบ `ui.discord` ตอบข้อผิดพลาดเพราะ Doc4Me ไม่มีชุมชน Discord |
-| เทสต์ของ Doc4Me | 7,240 รายการผ่าน ไม่มีที่ไม่ผ่าน 2026-12-29 |
+| เทสต์ของ Doc4Me | 7,258 รายการผ่าน ไม่มีที่ไม่ผ่าน 2026-12-29 |
 | เทสต์เครื่องยนต์ของ WordCraft ที่คอมไพล์ได้ | ผ่าน 1,719 ไม่ผ่าน 50 วัดกับ `90587517ca` ไม่ได้รันซ้ำรอบนี้ |
 | เทสต์ layout ของ WordCraft ที่คอมไพล์ได้ | ผ่าน 760 ไม่ผ่าน 96 วัดในรอบไล่เทสต์การจัดหน้า ไม่ได้รันซ้ำรอบนี้ |
 | เทสต์ UI ของ WordCraft | ทั้งหมด 1,682 ชื่อ อยู่ใน Doc4Me แล้ว 424 ชื่อ นำมารันแล้วแต่ไม่ได้เก็บ 121 ชื่อ อ่านเทียบกับ Doc4Me แล้ว 1,137 ชื่อ ไม่เหลือชื่อที่ยังไม่ได้อ่าน การอ่านเทียบไม่ใช่การรัน เทสต์เหล่านี้ผูกกับโครงสร้างของ WordCraft จึงคอมไพล์กับ Doc4Me ไม่ได้ |
+
+**รอบบาน Navigation ปุ่มลัดของหน้า File และการกันโปรแกรมล้ม 2026-12-29** เทียบกับ WordCraft [`402187ea2f`](https://github.com/storytold/wordcraft/commit/402187ea2f9169813a7b7e169194d819d226b949) ซึ่งใหม่กว่า `a17fb394ae` อยู่ 28 commit
+
+| เรื่อง | สถานะใน Doc4Me |
+|---|---|
+| หัวข้อในบาน Navigation ยุบและขยายได้ | พอร์ตแล้ว `ui-egui/src/nav_tree.rs` Doc4Me เพิ่มเมนูคลิกขวาแบบ Word |
+| ลากหัวข้อเพื่อย้ายลำดับ | ยังไม่มีทั้งสองโปรแกรม |
+| KeyTips ของหน้า File | พอร์ตแล้ว `ui-egui/src/{keytips,backstage}.rs` |
+| กด Alt ค้างพร้อมตัวอักษรของแท็บ | Doc4Me เพิ่มเอง `ui-egui/src/keytips.rs` |
+| ตัวกันล้มครอบการตรวจก่อนคำสั่งและงานหลังคำสั่ง | พอร์ตแล้ว `engine/src/session.rs` เทสต์ใน `engine/src/tests_run_guard.rs` |
+| ภาษาโปรแกรมคุชราต เบงกาลี มราฐี เตลูกู มลยาฬัม และโอเดีย | มีอยู่ก่อนแล้ว พร้อมฟอนต์ที่มากับโปรแกรม |
 
 **รอบตัวอย่างฟอนต์ การค้นหาคำสั่ง และแพ็กภาษา 2026-12-29** อ่านเทียบเทสต์ UI ของ WordCraft ที่เหลือจนครบ
 

@@ -19,6 +19,20 @@ const PAGES: [(&str, &str); 10] = [
     ("options", "Options"),
 ];
 
+/// The pages' KeyTips after Alt, F: Word's letters.
+pub(crate) const KEYTIPS: [(&str, &str); 10] = [
+    ("home", "H"),
+    ("new", "N"),
+    ("open", "O"),
+    ("info", "I"),
+    ("save", "S"),
+    ("saveAs", "A"),
+    ("print", "P"),
+    ("export", "E"),
+    ("close", "C"),
+    ("options", "T"),
+];
+
 pub fn show(app: &mut WordApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
     let mac = app.integrated_titlebar;
@@ -75,34 +89,15 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                     if active { semibold(14.0) } else { medium(14.0) },
                     egui::Color32::WHITE,
                 );
+                if app.ui.keytips == crate::keytips::Phase::Backstage
+                    && let Some((_, letter)) = KEYTIPS.iter().find(|(page, _)| *page == id)
+                {
+                    // Over the end of the page's name.
+                    let at = Rect::from_center_size(pos2(r.max.x - 28.0, r.center().y), vec2(20.0, 17.0));
+                    app.keytip_rects.push((at, (*letter).into()));
+                }
                 if resp.clicked() {
-                    app.page_error.clear();
-                    match id {
-                        // A document without a file goes to the Save As page (as in Word) instead
-                        // of `file.save`, which would also open the native Save As dialog.
-                        // In the browser a save is a download, so it saves right away.
-                        "save" if app.session.path.is_none() && app.services.download.is_none() => {
-                            app.ui.backstage_page = "saveAs".into();
-                        }
-                        "save" => {
-                            let r = app.run("file.save", json!({}));
-                            if r.is_ok_and(|v| v.get("saved").and_then(serde_json::Value::as_bool) == Some(true) || v.get("downloaded").is_some()) {
-                                app.ui.backstage = false;
-                                app.canvas.want_focus = true;
-                            } else {
-                                app.ui.backstage_page = "saveAs".into();
-                            }
-                        }
-                        "saveAs" => {
-                            app.ui.backstage_page = "saveAs".into();
-                        }
-                        // Not a page: `file.close` asks Save / Don't Save / Cancel first when there
-                        // are unsaved changes, and Cancel leaves the Backstage where it was.
-                        "close" => {
-                            let _ = app.run("file.close", json!({}));
-                        }
-                        _ => app.ui.backstage_page = id.into(),
-                    }
+                    go(app, id);
                 }
             }
             ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
@@ -131,6 +126,32 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
             _ => home_page(app, ui),
         });
     });
+}
+
+/// What the File page's list does with `id`: turns to the page, or saves or closes the document.
+pub(crate) fn go(app: &mut WordApp, id: &str) {
+    app.page_error.clear();
+    match id {
+        // A document without a file goes to the Save As page (as in Word) instead of `file.save`,
+        // which would also open the native Save As dialog. In the browser a save is a download, so
+        // it saves right away.
+        "save" if app.session.path.is_none() && app.services.download.is_none() => app.ui.backstage_page = "saveAs".into(),
+        "save" => {
+            let r = app.run("file.save", json!({}));
+            if r.is_ok_and(|v| v.get("saved").and_then(serde_json::Value::as_bool) == Some(true) || v.get("downloaded").is_some()) {
+                app.ui.backstage = false;
+                app.canvas.want_focus = true;
+            } else {
+                app.ui.backstage_page = "saveAs".into();
+            }
+        }
+        // Not a page: `file.close` asks Save / Don't Save / Cancel first when there are unsaved
+        // changes, and Cancel leaves the Backstage where it was.
+        "close" => {
+            let _ = app.run("file.close", json!({}));
+        }
+        _ => app.ui.backstage_page = id.into(),
+    }
 }
 
 fn heading(ui: &mut Ui, s: &str) {

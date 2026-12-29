@@ -4303,3 +4303,6 @@ spacing	Normal	Normal
 	Animation effects are turned off because the window is drawn without a graphics card.	Pencere ekran kartı olmadan çizildiği için animasyon efektleri kapalı.
 	Choose where to save with Doc4Me's own browser when the system file dialog doesn't appear.	Sistem dosya penceresi açılmıyorsa kaydedilecek yeri Doc4Me'nin kendi gözatıcısıyla seçin.
 	No matches	Eşleşme yok
+	Expand All	Tümünü Genişlet
+	Collapse All	Tümünü Daralt
+	Show Heading Levels	Başlık Düzeylerini Göster

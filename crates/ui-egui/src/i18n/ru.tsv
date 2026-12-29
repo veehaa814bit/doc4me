@@ -4304,3 +4304,6 @@ spacing	Normal	Обычный
 	Animation effects are turned off because the window is drawn without a graphics card.	Анимация выключена, так как окно рисуется без видеокарты.
 	Choose where to save with Doc4Me's own browser when the system file dialog doesn't appear.	Выберите место сохранения в собственном обозревателе Doc4Me, если системное окно выбора файлов не появляется.
 	No matches	Ничего не найдено
+	Expand All	Развернуть все
+	Collapse All	Свернуть все
+	Show Heading Levels	Показать уровни заголовков

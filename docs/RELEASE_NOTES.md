@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- The Navigation pane shows headings as a tree. Fold them with the triangle or the Left and Right arrow keys, and right-click a heading to promote, demote, select or delete it with its content.
+- Alt, F shows a letter on each entry of the File page, such as P for Print and A for Save As.
+- Alt with a tab's letter goes there at once: Alt+F, Alt+H, Alt+N. Alt+X, Alt+Q and your own shortcuts still work.
+- If something fails after a command has done its work, Doc4Me stays open, puts the document back as it was and shows an error. This was already so for a failure in the command itself.
+- Alt with a letter that does nothing no longer types that letter.
 - The Font dialog's preview is drawn like the document: the real font, small caps, every underline, effects and the page's colour.
 - Search Commands finds words in any order, such as "insert table", and puts the command of that name first. Tab and Shift+Tab move through the results.
 - Customize Keyboard, Customize Ribbon and Quick Access Toolbar have a Search box that looks through every category.

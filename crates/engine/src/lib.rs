@@ -271,6 +271,8 @@ mod tests_radio_groups;
 #[cfg(test)]
 mod tests_revision_checks;
 #[cfg(test)]
+mod tests_run_guard;
+#[cfg(test)]
 mod tests_saved_view;
 #[cfg(test)]
 mod tests_tables;

@@ -666,15 +666,19 @@ pub fn canvas_events(app: &mut WordApp, ctx: &egui::Context) {
                 if key == Key::Escape && modifiers.is_none() && leave_full_screen(app, ctx, true) {
                     continue;
                 }
-                app.canvas.swallow_text = dispatch(app, key, modifiers) && modifiers.alt;
+                let ran = dispatch(app, key, modifiers);
+                // Some systems send the letter of a chord that does nothing (Alt+Y) too; it isn't
+                // typed, as in Word. In browsers such text can be an accented letter.
+                let stray = !cfg!(target_arch = "wasm32") && alt_codes && alt_only(&modifiers) && is_letter(key);
+                app.canvas.swallow_text = ran && modifiers.alt || stray;
             }
             _ => {}
         }
     }
 }
 
-/// Command shortcuts when the canvas isn't focused but no text field is either.
-fn alt_codes_supported(ctx: &egui::Context) -> bool {
+/// Whether Alt is free for codes and KeyTips: on a Mac, in a browser too, Option types accents.
+pub(crate) fn alt_codes_supported(ctx: &egui::Context) -> bool {
     !cfg!(target_os = "macos") && ctx.os() != egui::os::OperatingSystem::Mac
 }
 
@@ -695,6 +699,11 @@ fn alt_code_digit(key: Key) -> Option<char> {
         },
         10,
     )
+}
+
+/// A to Z.
+pub(crate) fn is_letter(key: Key) -> bool {
+    key_name(key).is_some_and(|name| matches!(name.as_bytes(), [c] if c.is_ascii_alphabetic()))
 }
 
 fn alt_only(m: &Modifiers) -> bool {
@@ -907,6 +916,7 @@ fn field_key(key: Key) -> bool {
     )
 }
 
+/// Command shortcuts when the canvas isn't focused but no text field is either.
 pub fn global_shortcuts(app: &mut WordApp, ctx: &egui::Context) {
     // The Markdown Source pane is the document: its field takes the editing keys, Ctrl+S and the
     // like still run.

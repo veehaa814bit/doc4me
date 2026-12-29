@@ -4284,3 +4284,6 @@ spacing	Normal	ปกติ
 	Animation effects are turned off because the window is drawn without a graphics card.	ปิดเอฟเฟกต์ภาพเคลื่อนไหวไว้ เพราะหน้าต่างนี้วาดโดยไม่ใช้การ์ดจอ
 	Choose where to save with Doc4Me's own browser when the system file dialog doesn't appear.	เลือกที่บันทึกด้วยหน้าต่างเรียกดูของ Doc4Me เอง เมื่อหน้าต่างเลือกไฟล์ของระบบไม่ขึ้นมา
 	No matches	ไม่พบรายการที่ตรงกัน
+	Expand All	ขยายทั้งหมด
+	Collapse All	ยุบทั้งหมด
+	Show Heading Levels	แสดงระดับหัวเรื่อง
