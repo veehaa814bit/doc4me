@@ -11,7 +11,7 @@ workspace = true
 [dependencies]
 chrono = { workspace = true }
 # Version 3, whose handling of damaged archives the package checks were written against.
-zip = { version = "3", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 quick-xml = { workspace = true }
 serde = { workspace = true }
 craft-image-codecs = { workspace = true }
