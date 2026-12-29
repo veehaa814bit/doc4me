@@ -355,7 +355,14 @@ impl FrameForm {
 
 fn frame_body(app: &mut WordApp, ui: &mut Ui, f: &mut FrameForm) -> bool {
     let pt = |ui: &mut Ui, v: &mut f32, enabled: bool| {
-        ui.add_enabled(enabled, egui::DragValue::new(v).range(0.0..=1584.0).clamp_existing_to_range(false).speed(0.5).suffix(" pt"));
+        ui.add_enabled(
+            enabled,
+            egui::DragValue::new(v)
+                .range(0.0..=1584.0)
+                .clamp_existing_to_range(false)
+                .speed(0.5)
+                .suffix(crate::options::suffix(doc4me_geom::Unit::Points)),
+        );
     };
     ui.label(egui::RichText::new(tl!("Text wrapping")).strong());
     ui.horizontal(|ui| {
@@ -412,7 +419,14 @@ fn frame_body(app: &mut WordApp, ui: &mut Ui, f: &mut FrameForm) -> bool {
                 ui.pick_value(pos, "at".to_string(), name("at"));
             });
             ui.label(tl!("At:"));
-            ui.add_enabled(*pos == "at", egui::DragValue::new(at).range(-1584.0..=1584.0).clamp_existing_to_range(false).speed(0.5).suffix(" pt"));
+            ui.add_enabled(
+                *pos == "at",
+                egui::DragValue::new(at)
+                    .range(-1584.0..=1584.0)
+                    .clamp_existing_to_range(false)
+                    .speed(0.5)
+                    .suffix(crate::options::suffix(doc4me_geom::Unit::Points)),
+            );
             ui.end_row();
             ui.label(tl!("Relative to:"));
             let rels: [(&str, &str); 3] = if horizontal {
@@ -427,7 +441,13 @@ fn frame_body(app: &mut WordApp, ui: &mut Ui, f: &mut FrameForm) -> bool {
                 }
             });
             ui.label(tl!("Distance from text:"));
-            ui.add(egui::DragValue::new(space).range(0.0..=1584.0).clamp_existing_to_range(false).speed(0.5).suffix(" pt"));
+            ui.add(
+                egui::DragValue::new(space)
+                    .range(0.0..=1584.0)
+                    .clamp_existing_to_range(false)
+                    .speed(0.5)
+                    .suffix(crate::options::suffix(doc4me_geom::Unit::Points)),
+            );
             ui.end_row();
         });
     }
@@ -1048,7 +1068,13 @@ fn check_box_options(ui: &mut Ui, f: &mut OptionsForm) {
     ui.horizontal(|ui| {
         ui.radio_value(&mut f.auto_size, true, tl!("Auto"));
         ui.radio_value(&mut f.auto_size, false, tl!("Exactly"));
-        ui.add_enabled(!f.auto_size, egui::DragValue::new(&mut f.size).range(1.0..=1638.0).clamp_existing_to_range(false).suffix(" pt"));
+        ui.add_enabled(
+            !f.auto_size,
+            egui::DragValue::new(&mut f.size)
+                .range(1.0..=1638.0)
+                .clamp_existing_to_range(false)
+                .suffix(crate::options::suffix(doc4me_geom::Unit::Points)),
+        );
     });
     ui.add_space(4.0);
     ui.label(tl!("Default value:"));

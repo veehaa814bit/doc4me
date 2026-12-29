@@ -158,3 +158,27 @@ fn word_count_keeps_its_text_box_setting() {
     assert!(words(&h, "7"));
     assert_eq!(h.get_by_role_and_label(Role::CheckBox, LABEL).accesskit_node().toggled(), Some(Toggled::True));
 }
+
+/// The Language dialog opens at the text's language, however it is written, and a letter goes to
+/// the next language that starts with it.
+#[test]
+fn the_language_list_shows_the_texts_language() {
+    let mut a = crate::WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::from_text("Text")), crate::Services::default());
+    a.run("select.all", serde_json::json!({})).unwrap();
+    a.run("review.language", serde_json::json!({"lang": "vi"})).unwrap();
+    a.run("ui.dialog", serde_json::json!({"name": "language"})).unwrap();
+    let mut h = crate::window_app::harness(a);
+    crate::window_rig::frames(&mut h, 4);
+    let row = |h: &crate::window_rig::Window, name: &str| h.get_by_label(name).rect();
+    let list = h.get_by_label("Mark selected text as:").rect().bottom()..=h.get_by_label("Whole document").rect().top();
+    assert!(list.contains(&row(&h, "Vietnamese").center().y), "{:?} in {list:?}", row(&h, "Vietnamese"));
+    for name in ["Tamil", "Thai", "Turkish", "Tamil", "Thai"] {
+        h.event(egui::Event::Text("t".into()));
+        crate::window_rig::frames(&mut h, 4);
+        assert!(list.contains(&row(&h, name).center().y), "{name}");
+    }
+    h.get_by_label("OK").click();
+    crate::window_rig::frames(&mut h, 3);
+    let state = h.state_mut().run("format.state", serde_json::json!({})).unwrap();
+    assert_eq!(state["lang"], "th-TH");
+}

@@ -2662,6 +2662,19 @@ impl Session {
         let (a, b) = self.sel.ordered();
         self.doc.copy_range(&a, &b).plain_text()
     }
+
+    /// The selected text as Copy hands it to other programs: symbol font characters as their
+    /// Unicode ones, objects left out.
+    pub fn selected_clipboard_text(&self) -> String {
+        if self.selected_table_cells().is_some() {
+            return self.selected_text();
+        }
+        if let Some(rows) = self.column_segments() {
+            return rows.iter().map(|(a, b)| self.doc.copy_range(a, b).clipboard_text()).collect::<Vec<_>>().join("\n");
+        }
+        let (a, b) = self.sel.ordered();
+        self.doc.copy_range(&a, &b).clipboard_text()
+    }
 }
 
 /// The word being typed, left without a spelling squiggle until the caret leaves it.

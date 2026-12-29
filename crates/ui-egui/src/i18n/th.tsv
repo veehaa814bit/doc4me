@@ -3884,3 +3884,123 @@ spacing	Normal	ปกติ
 	Page Number Format	รูปแบบหมายเลขหน้า
 	Continue from previous section	ต่อเนื่องจากส่วนก่อนหน้า
 	Page numbering	ลำดับหมายเลขหน้า
+	Default (field language)	ค่าเริ่มต้น (ภาษาของฟิลด์)
+	Uppercase	ตัวพิมพ์ใหญ่ทั้งหมด
+	Lowercase	ตัวพิมพ์เล็กทั้งหมด
+	First capital	ตัวแรกเป็นตัวพิมพ์ใหญ่
+	Title case	ตัวแรกของทุกคำเป็นตัวพิมพ์ใหญ่
+	Style name:	ชื่อรูปแบบ:
+	Text of the nearest paragraph in a style, for running headers	ข้อความของย่อหน้าที่ใกล้ที่สุดในรูปแบบที่กำหนด สำหรับหัวกระดาษที่เปลี่ยนตามเนื้อหา
+	Take the last match on the page	ใช้ย่อหน้าสุดท้ายที่ตรงกันบนหน้า
+	Show its list number	แสดงเลขลำดับของย่อหน้านั้น
+	Show its number relative to this field	แสดงเลขลำดับโดยเทียบกับตำแหน่งของฟิลด์นี้
+	Show its number with all higher levels	แสดงเลขลำดับพร้อมระดับที่สูงกว่าทั้งหมด
+	Number only, without the label's words	เฉพาะตัวเลข ไม่รวมคำในป้าย
+	Add whether it is above or below	เพิ่มคำบอกว่าอยู่ด้านบนหรือด้านล่าง
+	There is nothing on the clipboard that can be pasted here.	ไม่มีสิ่งที่วางตรงนี้ได้ในคลิปบอร์ด
+	English (Australia)	อังกฤษ (ออสเตรเลีย)
+	English (Canada)	อังกฤษ (แคนาดา)
+	English (India)	อังกฤษ (อินเดีย)
+	English (Ireland)	อังกฤษ (ไอร์แลนด์)
+	English (New Zealand)	อังกฤษ (นิวซีแลนด์)
+	English (South Africa)	อังกฤษ (แอฟริกาใต้)
+	Spanish (Latin America)	สเปน (ลาตินอเมริกา)
+	Afrikaans	แอฟริกานส์
+	Belarusian	เบลารุส
+	Bosnian	บอสเนีย
+	Catalan	คาตาลัน
+	Catalan (Valencian)	คาตาลัน (บาเลนเซีย)
+	Welsh	เวลส์
+	Esperanto	เอสเปรันโต
+	Persian	เปอร์เซีย
+	Irish	ไอริช
+	Galician	กาลิเซีย
+	Armenian	อาร์เมเนีย
+	Icelandic	ไอซ์แลนด์
+	Georgian	จอร์เจีย
+	Lithuanian	ลิทัวเนีย
+	Latvian	ลัตเวีย
+	Macedonian	มาซิโดเนีย
+	Norwegian (Nynorsk)	นอร์เวย์ (นีนอสก์)
+	Romanian	โรมาเนีย
+	Slovak	สโลวัก
+	Slovenian	สโลวีเนีย
+	Albanian	แอลเบเนีย
+	Swahili	สวาฮิลี
+	Tamil	ทมิฬ
+	U.A.E.	สหรัฐอาหรับเอมิเรตส์
+	Angola	แองโกลา
+	Argentina	อาร์เจนตินา
+	Austria	ออสเตรีย
+	Australia	ออสเตรเลีย
+	Bosnia and Herzegovina	บอสเนียและเฮอร์เซโกวีนา
+	Belgium	เบลเยียม
+	Bolivia	โบลิเวีย
+	Brazil	บราซิล
+	Belarus	เบลารุส
+	Canada	แคนาดา
+	Switzerland	สวิตเซอร์แลนด์
+	Chile	ชิลี
+	China	จีน
+	Colombia	โคลอมเบีย
+	Costa Rica	คอสตาริกา
+	Cuba	คิวบา
+	Cabo Verde	กาบูเวร์ดี
+	Cyprus	ไซปรัส
+	Germany	เยอรมนี
+	Dominican Republic	สาธารณรัฐโดมินิกัน
+	Ecuador	เอกวาดอร์
+	Egypt	อียิปต์
+	Spain	สเปน
+	Finland	ฟินแลนด์
+	France	ฝรั่งเศส
+	United Kingdom	สหราชอาณาจักร
+	Equatorial Guinea	อิเควทอเรียลกินี
+	Guatemala	กัวเตมาลา
+	Hong Kong SAR	เขตบริหารพิเศษฮ่องกง
+	Honduras	ฮอนดูรัส
+	Ireland	ไอร์แลนด์
+	India	อินเดีย
+	Iraq	อิรัก
+	Italy	อิตาลี
+	Jamaica	จาเมกา
+	Jordan	จอร์แดน
+	Kuwait	คูเวต
+	Kazakhstan	คาซัคสถาน
+	Lebanon	เลบานอน
+	Liechtenstein	ลิกเตนสไตน์
+	Luxembourg	ลักเซมเบิร์ก
+	Morocco	โมร็อกโก
+	Monaco	โมนาโก
+	Montenegro	มอนเตเนโกร
+	Macao SAR	เขตบริหารพิเศษมาเก๊า
+	Mexico	เม็กซิโก
+	Malaysia	มาเลเซีย
+	Mozambique	โมซัมบิก
+	Nicaragua	นิการากัว
+	Netherlands	เนเธอร์แลนด์
+	New Zealand	นิวซีแลนด์
+	Panama	ปานามา
+	Peru	เปรู
+	Philippines	ฟิลิปปินส์
+	Puerto Rico	เปอร์โตริโก
+	Portugal	โปรตุเกส
+	Paraguay	ปารากวัย
+	Qatar	กาตาร์
+	Russia	รัสเซีย
+	Singapore	สิงคโปร์
+	El Salvador	เอลซัลวาดอร์
+	Syria	ซีเรีย
+	Taiwan	ไต้หวัน
+	Ukraine	ยูเครน
+	United States	สหรัฐอเมริกา
+	Uruguay	อุรุกวัย
+	Venezuela	เวเนซุเอลา
+	South Africa	แอฟริกาใต้
+	{language} ({region})	{language} ({region})
+	Portuguese	โปรตุเกส
+	Chinese	จีน
+	Norwegian	นอร์เวย์
+	cm	ซม.
+	mm	มม.
+	pi	pi

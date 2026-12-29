@@ -3874,3 +3874,123 @@
 	Page Number Format	Μορφή αριθμού σελίδας
 	Continue from previous section	Συνέχεια από προηγούμενη ενότητα
 	Page numbering	Αρίθμηση σελίδων
+	Default (field language)	Default (field language)
+	Uppercase	Uppercase
+	Lowercase	Lowercase
+	First capital	First capital
+	Title case	Title case
+	Style name:	Όνομα στυλ:
+	Text of the nearest paragraph in a style, for running headers	Text of the nearest paragraph in a style, for running headers
+	Take the last match on the page	Λήψη τελευταίας αντιστοίχισης στη σελίδα
+	Show its list number	Εμφάνιση του αριθμού λίστας του
+	Show its number relative to this field	Εμφάνιση του αριθμού του σε σχέση με αυτό το πεδίο
+	Show its number with all higher levels	Εμφάνιση του αριθμού του με όλα τα ανώτερα επίπεδα
+	Number only, without the label's words	Μόνο ο αριθμός, χωρίς τις λέξεις της ετικέτας
+	Add whether it is above or below	Προσθήκη αν βρίσκεται πάνω ή κάτω
+	There is nothing on the clipboard that can be pasted here.	There is nothing on the clipboard that can be pasted here.
+	English (Australia)	Αγγλικά (Αυστραλία)
+	English (Canada)	Αγγλικά (Καναδάς)
+	English (India)	Αγγλικά (Ινδία)
+	English (Ireland)	Αγγλικά (Ιρλανδία)
+	English (New Zealand)	Αγγλικά (Νέα Ζηλανδία)
+	English (South Africa)	Αγγλικά (Νότια Αφρική)
+	Spanish (Latin America)	Spanish (Latin America)
+	Afrikaans	Afrikaans
+	Belarusian	Belarusian
+	Bosnian	Bosnian
+	Catalan	Catalan
+	Catalan (Valencian)	Catalan (Valencian)
+	Welsh	Welsh
+	Esperanto	Esperanto
+	Persian	Persian
+	Irish	Irish
+	Galician	Galician
+	Armenian	Armenian
+	Icelandic	Icelandic
+	Georgian	Georgian
+	Lithuanian	Lithuanian
+	Latvian	Latvian
+	Macedonian	Macedonian
+	Norwegian (Nynorsk)	Norwegian (Nynorsk)
+	Romanian	Ρουμανικά
+	Slovak	Slovak
+	Slovenian	Slovenian
+	Albanian	Albanian
+	Swahili	Swahili
+	Tamil	Tamil
+	U.A.E.	U.A.E.
+	Angola	Angola
+	Argentina	Argentina
+	Austria	Austria
+	Australia	Australia
+	Bosnia and Herzegovina	Bosnia and Herzegovina
+	Belgium	Belgium
+	Bolivia	Bolivia
+	Brazil	Brazil
+	Belarus	Belarus
+	Canada	Canada
+	Switzerland	Switzerland
+	Chile	Chile
+	China	China
+	Colombia	Colombia
+	Costa Rica	Costa Rica
+	Cuba	Cuba
+	Cabo Verde	Cabo Verde
+	Cyprus	Cyprus
+	Germany	Germany
+	Dominican Republic	Dominican Republic
+	Ecuador	Ecuador
+	Egypt	Egypt
+	Spain	Spain
+	Finland	Finland
+	France	France
+	United Kingdom	United Kingdom
+	Equatorial Guinea	Equatorial Guinea
+	Guatemala	Guatemala
+	Hong Kong SAR	Hong Kong SAR
+	Honduras	Honduras
+	Ireland	Ireland
+	India	India
+	Iraq	Iraq
+	Italy	Italy
+	Jamaica	Jamaica
+	Jordan	Jordan
+	Kuwait	Kuwait
+	Kazakhstan	Kazakhstan
+	Lebanon	Lebanon
+	Liechtenstein	Liechtenstein
+	Luxembourg	Luxembourg
+	Morocco	Morocco
+	Monaco	Monaco
+	Montenegro	Montenegro
+	Macao SAR	Macao SAR
+	Mexico	Mexico
+	Malaysia	Malaysia
+	Mozambique	Mozambique
+	Nicaragua	Nicaragua
+	Netherlands	Netherlands
+	New Zealand	New Zealand
+	Panama	Panama
+	Peru	Peru
+	Philippines	Philippines
+	Puerto Rico	Puerto Rico
+	Portugal	Portugal
+	Paraguay	Paraguay
+	Qatar	Qatar
+	Russia	Russia
+	Singapore	Singapore
+	El Salvador	El Salvador
+	Syria	Syria
+	Taiwan	Taiwan
+	Ukraine	Ukraine
+	United States	United States
+	Uruguay	Uruguay
+	Venezuela	Venezuela
+	South Africa	South Africa
+	{language} ({region})	{language} ({region})
+	Portuguese	Πορτογαλικά
+	Chinese	Chinese
+	Norwegian	Norwegian
+	cm	cm
+	mm	mm
+	pi	pi

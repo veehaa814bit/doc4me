@@ -3883,3 +3883,123 @@ spacing	Normal	Tavaline
 	Page Number Format	Leheküljenumbri vorming
 	Continue from previous section	Jätka eelmisest jaotisest
 	Page numbering	Lehekülgede nummerdamine
+	Default (field language)	Default (field language)
+	Uppercase	Uppercase
+	Lowercase	Lowercase
+	First capital	First capital
+	Title case	Title case
+	Style name:	Stiili nimi:
+	Text of the nearest paragraph in a style, for running headers	Text of the nearest paragraph in a style, for running headers
+	Take the last match on the page	Võta lehe viimane vaste
+	Show its list number	Näita selle loendinumbrit
+	Show its number relative to this field	Näita selle numbrit selle välja suhtes
+	Show its number with all higher levels	Näita selle numbrit koos kõigi kõrgemate tasemetega
+	Number only, without the label's words	Ainult number, ilma sildi sõnadeta
+	Add whether it is above or below	Lisa, kas see on üleval või all
+	There is nothing on the clipboard that can be pasted here.	There is nothing on the clipboard that can be pasted here.
+	English (Australia)	Inglise (Austraalia)
+	English (Canada)	Inglise (Kanada)
+	English (India)	Inglise (India)
+	English (Ireland)	Inglise (Iirimaa)
+	English (New Zealand)	Inglise (Uus-Meremaa)
+	English (South Africa)	Inglise (Lõuna-Aafrika)
+	Spanish (Latin America)	Spanish (Latin America)
+	Afrikaans	afrikaani
+	Belarusian	valgevene
+	Bosnian	bosnia
+	Catalan	katalaani
+	Catalan (Valencian)	katalaani (valentsia)
+	Welsh	kõmri
+	Esperanto	esperanto
+	Persian	pärsia
+	Irish	iiri
+	Galician	galeegi
+	Armenian	armeenia
+	Icelandic	islandi
+	Georgian	gruusia
+	Lithuanian	leedu
+	Latvian	läti
+	Macedonian	makedoonia
+	Norwegian (Nynorsk)	norra (uusnorra)
+	Romanian	Rumeenia
+	Slovak	slovaki
+	Slovenian	sloveeni
+	Albanian	albaania
+	Swahili	suahiili
+	Tamil	tamili
+	U.A.E.	Araabia Ühendemiraadid
+	Angola	Angola
+	Argentina	Argentina
+	Austria	Austria
+	Australia	Austraalia
+	Bosnia and Herzegovina	Bosnia ja Hertsegoviina
+	Belgium	Belgia
+	Bolivia	Boliivia
+	Brazil	Brasiilia
+	Belarus	Valgevene
+	Canada	Kanada
+	Switzerland	Šveits
+	Chile	Tšiili
+	China	Hiina
+	Colombia	Colombia
+	Costa Rica	Costa Rica
+	Cuba	Kuuba
+	Cabo Verde	Cabo Verde
+	Cyprus	Küpros
+	Germany	Saksamaa
+	Dominican Republic	Dominikaani Vabariik
+	Ecuador	Ecuador
+	Egypt	Egiptus
+	Spain	Hispaania
+	Finland	Soome
+	France	Prantsusmaa
+	United Kingdom	Ühendkuningriik
+	Equatorial Guinea	Ekvatoriaal-Guinea
+	Guatemala	Guatemala
+	Hong Kong SAR	Hongkongi erihalduspiirkond
+	Honduras	Honduras
+	Ireland	Iirimaa
+	India	India
+	Iraq	Iraak
+	Italy	Itaalia
+	Jamaica	Jamaica
+	Jordan	Jordaania
+	Kuwait	Kuveit
+	Kazakhstan	Kasahstan
+	Lebanon	Liibanon
+	Liechtenstein	Liechtenstein
+	Luxembourg	Luksemburg
+	Morocco	Maroko
+	Monaco	Monaco
+	Montenegro	Montenegro
+	Macao SAR	Macao erihalduspiirkond
+	Mexico	Mehhiko
+	Malaysia	Malaisia
+	Mozambique	Mosambiik
+	Nicaragua	Nicaragua
+	Netherlands	Holland
+	New Zealand	Uus-Meremaa
+	Panama	Panama
+	Peru	Peruu
+	Philippines	Filipiinid
+	Puerto Rico	Puerto Rico
+	Portugal	Portugal
+	Paraguay	Paraguay
+	Qatar	Katar
+	Russia	Venemaa
+	Singapore	Singapur
+	El Salvador	El Salvador
+	Syria	Süüria
+	Taiwan	Taiwan
+	Ukraine	Ukraina
+	United States	Ameerika Ühendriigid
+	Uruguay	Uruguay
+	Venezuela	Venezuela
+	South Africa	Lõuna-Aafrika Vabariik
+	{language} ({region})	{language} ({region})
+	Portuguese	Portuguese
+	Chinese	Chinese
+	Norwegian	Norwegian
+	cm	cm
+	mm	mm
+	pi	pi

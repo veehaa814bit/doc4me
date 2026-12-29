@@ -6,6 +6,7 @@
 //! same result without the dialog. Shown through [`crate::dialogs::Dialog::Refs`].
 
 use crate::widgets::SteadyPick as _;
+use doc4me_doc::props::TabLeader;
 use doc4me_doc::{Block, Source, StyleKind};
 use doc4me_engine::cmd::references::FieldCode;
 use egui::{Sense, Ui, vec2};
@@ -125,7 +126,7 @@ impl RefsDialog {
 
 /// The dialog `ui.dialog` opens by `name`: `caption`, `index`, `markEntry`, `markTocEntry`, `toc`,
 /// `sourceManager` or `createSource` (which inserts a citation of the new source).
-pub fn open(name: &str, app: &WordApp) -> Option<RefsDialog> {
+pub fn open(name: &str, app: &mut WordApp) -> Option<RefsDialog> {
     Some(match name {
         "caption" => RefsDialog::Caption(CaptionForm::read(app)),
         "index" => RefsDialog::Index(IndexForm::read(app)),
@@ -140,7 +141,7 @@ pub fn open(name: &str, app: &WordApp) -> Option<RefsDialog> {
         "autoCaption" => auto_caption_dialog(app, None),
         "sourceManager" => RefsDialog::Sources { selected: None },
         "createSource" => RefsDialog::Source(Box::new(SourceForm::new(true, false))),
-        "tableOfFigures" => RefsDialog::Figures(FiguresForm::default()),
+        "tableOfFigures" => RefsDialog::Figures(FiguresForm::read(app)),
         "tableOfAuthorities" => RefsDialog::Authorities(AuthoritiesForm { category: 0, passim: true, leader: "dot".into() }),
         "markCitation" => RefsDialog::MarkCitation(MarkCitationForm::new(app)),
         _ => return None,
@@ -151,7 +152,7 @@ pub fn open(name: &str, app: &WordApp) -> Option<RefsDialog> {
 pub fn body(app: &mut WordApp, ui: &mut Ui, d: &mut RefsDialog) -> bool {
     let next = match d {
         RefsDialog::Caption(f) => caption_ui(app, ui, f),
-        RefsDialog::CaptionNumbering { form, was } => numbering_ui(ui, form, was),
+        RefsDialog::CaptionNumbering { form, was } => numbering_ui(app, ui, form, was),
         RefsDialog::NewLabel(f) => new_label_ui(app, ui, f),
         RefsDialog::AutoCaption { rows, labels, back } => auto_caption_ui(app, ui, rows, labels, back),
         RefsDialog::Index(f) => index_ui(app, ui, f),
@@ -207,12 +208,26 @@ fn choice<T: PartialEq + Clone>(ui: &mut Ui, id: &str, value: &mut T, options: &
 const LEADERS: [(&str, &str); 4] = [("none", "(none)"), ("dot", "........"), ("hyphen", "--------"), ("underscore", "________")];
 
 fn leader_char(l: &str) -> Option<char> {
-    match l {
-        "dot" => Some('.'),
-        "hyphen" => Some('-'),
-        "underscore" => Some('_'),
-        _ => None,
+    doc4me_engine::cmd::references::leader(l).char()
+}
+
+/// A leader as the dialogs and commands name it.
+fn leader_name(leader: Option<TabLeader>) -> String {
+    match leader {
+        Some(TabLeader::None) => "none",
+        Some(TabLeader::Hyphen) => "hyphen",
+        Some(TabLeader::Underscore) => "underscore",
+        Some(TabLeader::MiddleDot) => "middleDot",
+        Some(TabLeader::Dot) | None => "dot",
     }
+    .into()
+}
+
+/// The Tab leader list. A document's middle dots are offered while they are its leader.
+fn leader_choice(ui: &mut Ui, id: &str, leader: &mut String) {
+    let own = (leader == "middleDot").then_some(("middleDot", "········"));
+    let options: Vec<(String, &str)> = LEADERS.into_iter().chain(own).map(|(v, l)| (v.to_string(), l)).collect();
+    choice(ui, id, leader, &options);
 }
 
 /// Sample lines on a white card: (indent level, text, page or empty), with `leader` filling up
@@ -283,6 +298,19 @@ pub struct CaptionForm {
     pub separator: String,
     /// New Label's text.
     pub new_label: String,
+    /// The label and number the caption will get, as last worked out.
+    #[serde(skip)]
+    shown: Option<Box<CaptionShown>>,
+}
+
+/// A caption's label and number, and what they were worked out from.
+#[derive(Clone, Debug, PartialEq)]
+struct CaptionShown {
+    document: u64,
+    rev: u64,
+    over: doc4me_engine::Selection,
+    options: Value,
+    text: String,
 }
 
 /// The caption labels beside the built-in ones: the user's own, and those the document's captions use.
@@ -312,8 +340,9 @@ impl CaptionForm {
                 .body
                 .get(app.session.sel.focus.path.0.first().copied().unwrap_or(0) as usize)
                 .is_some_and(|b| matches!(&**b, Block::Table(_)));
+        let last = Some(&app.ui.last_caption_label).filter(|l| labels.contains(l)).map_or("Figure", String::as_str);
         CaptionForm {
-            label: if in_table { "Table" } else { "Figure" }.into(),
+            label: if in_table { "Table" } else { last }.into(),
             labels,
             text: String::new(),
             position: "below".into(),
@@ -323,11 +352,29 @@ impl CaptionForm {
             chapter_level: 1,
             separator: "-".into(),
             new_label: String::new(),
+            shown: None,
         }
     }
 
-    /// The number as it will show (`Figure 1-A`).
+    /// Works out the number the caption will get where it goes in, counting the captions there are.
+    fn prepare(&mut self, app: &WordApp) {
+        let mut options = self.params();
+        options["text"] = json!("");
+        let (document, rev, over) = (app.session.document_id(), app.session.rev(), &app.session.sel);
+        if self.shown.as_ref().is_some_and(|s| (s.document, s.rev) == (document, rev) && s.over == *over && s.options == options) {
+            return;
+        }
+        let text = doc4me_engine::cmd::references::caption_preview(&app.session, &options).unwrap_or_else(|_| self.example());
+        self.shown = Some(Box::new(CaptionShown { document, rev, over: over.clone(), options, text }));
+    }
+
+    /// The label and number as they will show (`Figure 1-A`).
     pub fn preview(&self) -> String {
+        self.shown.as_ref().map_or_else(|| self.example(), |s| s.text.clone())
+    }
+
+    /// The label and the first number of the chosen format.
+    fn example(&self) -> String {
         let n = match self.format.as_str() {
             "alphabetic" => "a",
             "ALPHABETIC" => "A",
@@ -358,11 +405,11 @@ impl CaptionForm {
 }
 
 fn caption_ui(app: &mut WordApp, ui: &mut Ui, f: &mut CaptionForm) -> Next {
-    ui.label(tl!("Caption:"));
-    ui.horizontal(|ui| {
-        ui.label(f.preview());
-        ui.add(crate::widgets::text_line(&mut f.text).desired_width(220.0).hint_text(tl!("Caption text")));
-    });
+    f.prepare(app);
+    let label = ui.label(tl!("Caption:"));
+    // The label and number have a row of their own: a long label takes none of the field's width.
+    ui.add(egui::Label::new(f.preview()).truncate());
+    ui.add(crate::widgets::text_line(&mut f.text).desired_width(300.0).hint_text(tl!("Caption text"))).labelled_by(label.id);
     ui.add_space(6.0);
     let mut then = None;
     egui::Grid::new("cap_opts").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
@@ -403,13 +450,16 @@ fn caption_ui(app: &mut WordApp, ui: &mut Ui, f: &mut CaptionForm) -> Next {
         return go(g);
     }
     let (ok, cancel) = buttons(ui, tl!("OK"));
-    if ok && let Err(e) = app.run("references.caption", f.params()) {
-        app.status(e);
+    if ok {
+        match app.run("references.caption", f.params()) {
+            Ok(_) => app.ui.last_caption_label = f.label.clone(),
+            Err(e) => app.status(e),
+        }
     }
     if ok || cancel { Next::Close } else { Next::Stay }
 }
 
-fn numbering_ui(ui: &mut Ui, f: &mut CaptionForm, was: &CaptionForm) -> Next {
+fn numbering_ui(app: &mut WordApp, ui: &mut Ui, f: &mut CaptionForm, was: &CaptionForm) -> Next {
     egui::Grid::new("cap_num").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
         ui.label(tl!("Format:"));
         let opts: Vec<(String, &str)> = NUMBER_FORMATS.iter().map(|(v, l)| (v.to_string(), *l)).collect();
@@ -435,6 +485,7 @@ fn numbering_ui(ui: &mut Ui, f: &mut CaptionForm, was: &CaptionForm) -> Next {
         });
     });
     ui.add_space(4.0);
+    f.prepare(app);
     ui.label(crate::i18n::fmt(tl!("Example: {sample}"), &[("sample", &f.preview())]));
     let (ok, cancel) = buttons(ui, tl!("OK"));
     if ok {
@@ -552,21 +603,24 @@ pub struct IndexForm {
 
 /// The first field in the body whose name is `name`.
 fn body_field(app: &WordApp, name: &str) -> Option<FieldCode> {
+    // A table as Word saves it is a field around its entries.
     app.session.doc.body.iter().filter_map(|b| b.as_para()).flat_map(|p| p.objects.iter()).find_map(|o| match o {
-        doc4me_doc::InlineObject::Field { instr, .. } => Some(FieldCode::parse(instr)).filter(|f| f.name == name && (name != "TOC" || !f.has('c'))),
+        doc4me_doc::InlineObject::Field { instr, .. } | doc4me_doc::InlineObject::FieldStart { instr, .. } => {
+            Some(FieldCode::parse(instr)).filter(|f| f.name == name && (name != "TOC" || !f.has('c')))
+        }
         _ => None,
     })
 }
 
 impl IndexForm {
     /// The index in the document, or Word's defaults for a new one (two columns).
-    pub fn read(app: &WordApp) -> IndexForm {
-        match body_field(app, "INDEX") {
-            Some(f) => IndexForm {
+    pub fn read(app: &mut WordApp) -> IndexForm {
+        match doc4me_engine::cmd::index::index_settings(&mut app.session) {
+            Some((f, leader)) => IndexForm {
                 kind: if f.has('r') { "runIn" } else { "indented" }.into(),
                 columns: f.arg('c').and_then(|c| c.trim().parse().ok()).unwrap_or(1).clamp(1, 4),
                 right_align: f.arg('e').is_some_and(|e| e.contains('\t')),
-                leader: "dot".into(),
+                leader: leader_name(leader),
                 headings: f.has('h'),
             },
             None => IndexForm { kind: "indented".into(), columns: 2, right_align: false, leader: "dot".into(), headings: true },
@@ -612,8 +666,7 @@ fn index_ui(app: &mut WordApp, ui: &mut Ui, f: &mut IndexForm) -> Next {
         ui.end_row();
         ui.label(tl!("Tab leader:"));
         ui.add_enabled_ui(f.right_align, |ui| {
-            let opts: Vec<(String, &str)> = LEADERS.iter().map(|(v, l)| (v.to_string(), *l)).collect();
-            choice(ui, "idx_leader", &mut f.leader, &opts);
+            leader_choice(ui, "idx_leader", &mut f.leader);
         });
         ui.end_row();
         ui.label("");
@@ -807,6 +860,8 @@ fn mark_toc_ui(app: &mut WordApp, ui: &mut Ui, f: &mut MarkTocForm) -> Next {
 #[serde(rename_all = "camelCase")]
 pub struct FiguresForm {
     pub label: String,
+    /// The labels to choose from: the built-in ones, the user's and the document's.
+    pub labels: Vec<String>,
     pub include_label: bool,
     pub page_numbers: bool,
     pub right_align: bool,
@@ -818,10 +873,12 @@ pub struct FiguresForm {
     pub identifier: String,
 }
 
-impl Default for FiguresForm {
-    fn default() -> Self {
+impl FiguresForm {
+    /// A new table of figures, with every caption label there is to choose from.
+    pub fn read(app: &WordApp) -> FiguresForm {
         FiguresForm {
             label: "Figure".into(),
+            labels: FIGURE_LABELS.iter().map(|l| l.to_string()).chain(own_caption_labels(app)).collect(),
             include_label: true,
             page_numbers: true,
             right_align: true,
@@ -832,9 +889,7 @@ impl Default for FiguresForm {
             identifier: "F".into(),
         }
     }
-}
 
-impl FiguresForm {
     /// `references.tableOfFigures` parameters.
     pub fn params(&self) -> Value {
         let mut v = json!({
@@ -858,14 +913,25 @@ const FIGURE_LABELS: [&str; 3] = ["Figure", "Table", "Equation"];
 
 fn figures_ui(app: &mut WordApp, ui: &mut Ui, f: &mut FiguresForm) -> Next {
     let from_options = f.use_style || f.use_tc;
+    let lines: Vec<(usize, String, String)> = [(1, "1"), (2, "3")]
+        .iter()
+        .map(|(n, page)| {
+            let label = if f.include_label && !from_options { format!("{} {n}: ", tl!(f.label.as_str())) } else { String::new() };
+            (0, format!("{label}{}", tl!("Text")), if f.page_numbers { page.to_string() } else { String::new() })
+        })
+        .collect();
+    sample(ui, &lines, f.right_align, leader_char(&f.leader));
+    ui.add_space(6.0);
     ui.add_enabled_ui(!from_options, |ui| {
         ui.horizontal(|ui| {
-            ui.label(tl!("Caption label:"));
-            egui::ComboBox::from_id_salt("tof_label").selected_text(tl!(f.label.as_str())).width(120.0).show_ui(ui, |ui| {
-                for l in FIGURE_LABELS {
-                    ui.pick_value(&mut f.label, l.to_string(), tl!(l));
+            let label = ui.label(tl!("Caption label:"));
+            let combo = egui::ComboBox::from_id_salt("tof_label").selected_text(tl!(f.label.as_str())).width(160.0);
+            let shown = combo.show_ui(ui, |ui| {
+                for l in &f.labels {
+                    ui.pick_value(&mut f.label, l.clone(), tl!(l.as_str()));
                 }
             });
+            shown.response.labelled_by(label.id);
         });
         ui.checkbox(&mut f.include_label, tl!("Include label and number"));
     });
@@ -878,8 +944,7 @@ fn figures_ui(app: &mut WordApp, ui: &mut Ui, f: &mut FiguresForm) -> Next {
         ui.horizontal(|ui| {
             ui.label(tl!("Tab leader:"));
             ui.add_enabled_ui(f.right_align, |ui| {
-                let opts: Vec<(String, &str)> = LEADERS.iter().map(|(v, l)| (v.to_string(), *l)).collect();
-                choice(ui, "tof_leader", &mut f.leader, &opts);
+                leader_choice(ui, "tof_leader", &mut f.leader);
             });
         });
     });
@@ -1134,17 +1199,11 @@ impl TocForm {
             .iter()
             .filter_map(|b| b.as_para())
             .find(|p| p.props.style.as_deref().is_some_and(|s| s.starts_with("TOC") && s != "TOCHeading"))
-            .and_then(|p| p.props.tabs.as_ref()?.last().map(|t| t.leader));
+            .and_then(|p| app.session.doc.styles.resolve_para(&p.props).tabs.last().map(|t| t.leader));
         TocForm {
             page_numbers: !f.has('n'),
             right_align: f.arg('p').is_none_or(|p| p.contains('\t')),
-            leader: match leader {
-                Some(doc4me_doc::props::TabLeader::None) => "none",
-                Some(doc4me_doc::props::TabLeader::Hyphen) => "hyphen",
-                Some(doc4me_doc::props::TabLeader::Underscore) => "underscore",
-                _ => "dot",
-            }
-            .into(),
+            leader: leader_name(leader),
             hyperlinks: f.has('h'),
             levels: levels.clamp(1, 9),
             heading_styles: f.has('o'),
@@ -1186,8 +1245,7 @@ fn toc_ui(app: &mut WordApp, ui: &mut Ui, f: &mut TocForm) -> Next {
         ui.horizontal(|ui| {
             ui.label(tl!("Tab leader:"));
             ui.add_enabled_ui(f.right_align, |ui| {
-                let opts: Vec<(String, &str)> = LEADERS.iter().map(|(v, l)| (v.to_string(), *l)).collect();
-                choice(ui, "toc_leader", &mut f.leader, &opts);
+                leader_choice(ui, "toc_leader", &mut f.leader);
             });
         });
     });
@@ -1684,7 +1742,112 @@ mod tests {
         f.right_align = true;
         a.run("references.index", f.params()).unwrap();
         assert!(instrs(&a).contains(&"INDEX \\h \"A\" \\c \"2\" \\e \"\t\" \\r".to_string()), "{:?}", instrs(&a));
-        assert_eq!(IndexForm::read(&a), f, "the dialog shows the index's settings");
+        assert_eq!(IndexForm::read(&mut a), f, "the dialog shows the index's settings");
+        // The leader is the document's own: OK with nothing changed keeps it, so does another setting.
+        f.kind = "indented".into();
+        for leader in ["hyphen", "middleDot", "none"] {
+            f.leader = leader.into();
+            a.run("references.index", f.params()).unwrap();
+            assert_eq!(IndexForm::read(&mut a), f);
+        }
+    }
+
+    /// An index or table as Word saves it is a field around its entries: the dialogs read its
+    /// settings, and an unchanged OK leaves them and the leader as they were.
+    #[test]
+    fn dialogs_read_a_field_that_holds_its_entries() {
+        use doc4me_doc::Path;
+        use doc4me_doc::props::TabLeader;
+        // The one-field list the command makes, as Word's field around the entries.
+        let as_range = |a: &mut WordApp, name: &str, instr: &str| -> usize {
+            let named = |o: &InlineObject| matches!(o, InlineObject::Field { instr, .. } if instr.starts_with(name));
+            let at = a.session.doc.body.iter().position(|b| b.as_para().is_some_and(|p| p.objects.iter().any(named))).unwrap();
+            let p = a.session.doc.para_mut(StoryRef::Body, &Path::top(at)).unwrap();
+            let off = p.objects_with_offsets().find(|(_, o)| named(o)).unwrap().0;
+            p.delete(0, off).unwrap();
+            *p.objects.iter_mut().find(|o| named(o)).unwrap() = InlineObject::FieldStart { instr: instr.into(), locked: false, dirty: false };
+            let entry = a.session.doc.para_mut(StoryRef::Body, &Path::top(at + 1)).unwrap();
+            entry.insert_object(entry.len(), InlineObject::FieldEnd, &Default::default()).unwrap();
+            a.session.touch();
+            at + 1
+        };
+        let mut a = app("Kilns are hot.");
+        a.run("select.text", json!({"text": "Kilns"})).unwrap();
+        a.session.run("references.markEntry", &json!({})).unwrap();
+        a.session.run("caret.docEnd", &json!({})).unwrap();
+        let settings = json!({"type": "runIn", "columns": 3, "rightAlign": true, "headings": false, "tabLeader": "hyphen"});
+        a.session.run("references.index", &settings).unwrap();
+        let instr = "INDEX \\c \"3\" \\e \"\t\" \\r";
+        let entry = as_range(&mut a, "INDEX", instr);
+        a.run("references.index", json!({})).unwrap();
+        let RefsDialog::Index(f) = form(&a) else { panic!() };
+        assert_eq!((f.kind.as_str(), f.columns, f.right_align, f.headings, f.leader.as_str()), ("runIn", 3, true, false, "hyphen"));
+        assert_eq!(a.session.doc.field_ranges(StoryRef::Body)[0].instr, instr, "opening the dialog changes nothing");
+        a.run("references.index", f.params()).unwrap();
+        assert!(instrs(&a).contains(&instr.to_string()), "{:?}", instrs(&a));
+        assert!(a.session.doc.field_ranges(StoryRef::Body).is_empty());
+        let tabs = a.session.doc.body[entry].as_para().unwrap().props.tabs.clone().unwrap();
+        assert_eq!(tabs.last().unwrap().leader, TabLeader::Hyphen);
+
+        let mut a = app("Intro\nText");
+        a.run("select.text", json!({"text": "Intro"})).unwrap();
+        a.run("styles.apply", json!({"style": "Heading 1"})).unwrap();
+        a.run("caret.docStart", json!({})).unwrap();
+        a.session.run("references.toc", &json!({"levels": 2, "tabLeader": "underscore"})).unwrap();
+        as_range(&mut a, "TOC", "TOC \\o \"1-2\" \\h \\z");
+        let f = TocForm::read(&a);
+        assert_eq!((f.levels, f.hyperlinks, f.outline_levels, f.leader.as_str()), (2, true, false, "underscore"));
+    }
+
+    /// Insert Caption shows the number the caption gets where the caret is, opens on the label used
+    /// last, and Table of Figures offers every label the document has.
+    #[test]
+    fn captions_show_their_number_and_remember_the_label() {
+        let mut a = app("One\nTwo\nThree");
+        a.ui.caption_labels.push("Plate".into());
+        let caption = |a: &mut WordApp, at: &str, label: &str| {
+            a.run("select.text", json!({"text": at})).unwrap();
+            a.dialog = None;
+            a.run("references.caption", json!({})).unwrap();
+            let RefsDialog::Caption(mut f) = form(a) else { panic!() };
+            let opened = f.label.clone();
+            f.label = label.into();
+            f.prepare(a);
+            (opened, f.preview(), f)
+        };
+        let insert = |a: &mut WordApp, f: &CaptionForm| {
+            let mut h = crate::window_app::harness(WordApp::new(Session::new(a.session.doc.clone()), Services::default()));
+            h.state_mut().ui.caption_labels = a.ui.caption_labels.clone();
+            h.state_mut().session.sel = a.session.sel.clone();
+            h.state_mut().dialog = Some(Dialog::Refs(Box::new(RefsDialog::Caption(f.clone()))));
+            h.run_steps(3);
+            use egui_kittest::kittest::Queryable as _;
+            h.get_by_label(&f.preview());
+            h.get_by_label("OK").click();
+            h.run_steps(3);
+            a.session = Session::new(h.state().session.doc.clone());
+            a.ui.last_caption_label = h.state().ui.last_caption_label.clone();
+        };
+        let (opened, shown, f) = caption(&mut a, "One", "Plate");
+        assert_eq!((opened.as_str(), shown.as_str()), ("Figure", "Plate 1"));
+        insert(&mut a, &f);
+        let (opened, shown, f) = caption(&mut a, "Three", "Plate");
+        assert_eq!((opened.as_str(), shown.as_str()), ("Plate", "Plate 2"));
+        insert(&mut a, &f);
+        // Between the two it is the second, and the other labels count on their own.
+        let (_, shown, mut f) = caption(&mut a, "Two", "Plate");
+        assert_eq!(shown, "Plate 2");
+        f.format = "ROMAN".into();
+        f.prepare(&a);
+        assert_eq!(f.preview(), "Plate II");
+        f.label = "Table".into();
+        f.prepare(&a);
+        assert_eq!(f.preview(), "Table I");
+        assert!(FiguresForm::read(&a).labels.contains(&"Plate".to_string()));
+        assert_eq!(a.prefs().last_caption_label, "Plate");
+        // A label the user has deleted is no longer offered.
+        a.ui.caption_labels.clear();
+        assert_eq!(CaptionForm::read(&a).label, "Figure");
     }
 
     /// #402: Custom Table of Contents and its Options make the TOC switches, and the dialog

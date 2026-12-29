@@ -3880,3 +3880,123 @@ spacing	Normal	Normální
 	Page Number Format	Formát čísel stránek
 	Continue from previous section	Pokračovat z předchozího oddílu
 	Page numbering	Číslování stránek
+	Default (field language)	Default (field language)
+	Uppercase	Uppercase
+	Lowercase	Lowercase
+	First capital	First capital
+	Title case	Title case
+	Style name:	Název stylu:
+	Text of the nearest paragraph in a style, for running headers	Text of the nearest paragraph in a style, for running headers
+	Take the last match on the page	Vzít poslední shodu na stránce
+	Show its list number	Zobrazit jeho číslo v seznamu
+	Show its number relative to this field	Zobrazit jeho číslo vzhledem k tomuto poli
+	Show its number with all higher levels	Zobrazit jeho číslo se všemi vyššími úrovněmi
+	Number only, without the label's words	Jen číslo, bez slov popisku
+	Add whether it is above or below	Doplnit, zda je výše, nebo níže
+	There is nothing on the clipboard that can be pasted here.	There is nothing on the clipboard that can be pasted here.
+	English (Australia)	Angličtina (Austrálie)
+	English (Canada)	Angličtina (Kanada)
+	English (India)	Angličtina (Indie)
+	English (Ireland)	Angličtina (Irsko)
+	English (New Zealand)	Angličtina (Nový Zéland)
+	English (South Africa)	Angličtina (Jihoafrická republika)
+	Spanish (Latin America)	Spanish (Latin America)
+	Afrikaans	afrikánština
+	Belarusian	běloruština
+	Bosnian	bosenština
+	Catalan	katalánština
+	Catalan (Valencian)	katalánština (valencijská)
+	Welsh	velština
+	Esperanto	esperanto
+	Persian	perština
+	Irish	irština
+	Galician	galicijština
+	Armenian	arménština
+	Icelandic	islandština
+	Georgian	gruzínština
+	Lithuanian	litevština
+	Latvian	lotyština
+	Macedonian	makedonština
+	Norwegian (Nynorsk)	norština (nynorsk)
+	Romanian	Rumunština
+	Slovak	slovenština
+	Slovenian	slovinština
+	Albanian	albánština
+	Swahili	svahilština
+	Tamil	tamilština
+	U.A.E.	SAE
+	Angola	Angola
+	Argentina	Argentina
+	Austria	Rakousko
+	Australia	Austrálie
+	Bosnia and Herzegovina	Bosna a Hercegovina
+	Belgium	Belgie
+	Bolivia	Bolívie
+	Brazil	Brazílie
+	Belarus	Bělorusko
+	Canada	Kanada
+	Switzerland	Švýcarsko
+	Chile	Chile
+	China	Čína
+	Colombia	Kolumbie
+	Costa Rica	Kostarika
+	Cuba	Kuba
+	Cabo Verde	Kapverdy
+	Cyprus	Kypr
+	Germany	Německo
+	Dominican Republic	Dominikánská republika
+	Ecuador	Ekvádor
+	Egypt	Egypt
+	Spain	Španělsko
+	Finland	Finsko
+	France	Francie
+	United Kingdom	Spojené království
+	Equatorial Guinea	Rovníková Guinea
+	Guatemala	Guatemala
+	Hong Kong SAR	SAR Hongkong
+	Honduras	Honduras
+	Ireland	Irsko
+	India	Indie
+	Iraq	Irák
+	Italy	Itálie
+	Jamaica	Jamajka
+	Jordan	Jordánsko
+	Kuwait	Kuvajt
+	Kazakhstan	Kazachstán
+	Lebanon	Libanon
+	Liechtenstein	Lichtenštejnsko
+	Luxembourg	Lucembursko
+	Morocco	Maroko
+	Monaco	Monako
+	Montenegro	Černá Hora
+	Macao SAR	SAR Macao
+	Mexico	Mexiko
+	Malaysia	Malajsie
+	Mozambique	Mosambik
+	Nicaragua	Nikaragua
+	Netherlands	Nizozemsko
+	New Zealand	Nový Zéland
+	Panama	Panama
+	Peru	Peru
+	Philippines	Filipíny
+	Puerto Rico	Portoriko
+	Portugal	Portugalsko
+	Paraguay	Paraguay
+	Qatar	Katar
+	Russia	Rusko
+	Singapore	Singapur
+	El Salvador	Salvador
+	Syria	Sýrie
+	Taiwan	Tchaj-wan
+	Ukraine	Ukrajina
+	United States	Spojené státy
+	Uruguay	Uruguay
+	Venezuela	Venezuela
+	South Africa	Jihoafrická republika
+	{language} ({region})	{language} ({region})
+	Portuguese	Portugalština
+	Chinese	Chinese
+	Norwegian	Norwegian
+	cm	cm
+	mm	mm
+	pi	pi

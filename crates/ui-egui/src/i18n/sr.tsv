@@ -3889,3 +3889,123 @@ spacing	Normal	Нормално
 	Page Number Format	Формат броја странице
 	Continue from previous section	Настави од претходног одељка
 	Page numbering	Нумерација страница
+	Default (field language)	Default (field language)
+	Uppercase	Uppercase
+	Lowercase	Lowercase
+	First capital	First capital
+	Title case	Title case
+	Style name:	Назив стила:
+	Text of the nearest paragraph in a style, for running headers	Text of the nearest paragraph in a style, for running headers
+	Take the last match on the page	Узми последње подударање на страници
+	Show its list number	Прикажи његов број у листи
+	Show its number relative to this field	Прикажи његов број у односу на ово поље
+	Show its number with all higher levels	Прикажи његов број са свим вишим нивоима
+	Number only, without the label's words	Само број, без речи из ознаке
+	Add whether it is above or below	Додај да ли је изнад или испод
+	There is nothing on the clipboard that can be pasted here.	There is nothing on the clipboard that can be pasted here.
+	English (Australia)	Енглески (Аустралија)
+	English (Canada)	Енглески (Канада)
+	English (India)	Енглески (Индија)
+	English (Ireland)	Енглески (Ирска)
+	English (New Zealand)	Енглески (Нови Зеланд)
+	English (South Africa)	Енглески (Јужна Африка)
+	Spanish (Latin America)	Spanish (Latin America)
+	Afrikaans	африканс
+	Belarusian	белоруски
+	Bosnian	босански
+	Catalan	каталонски
+	Catalan (Valencian)	каталонски (валенсијски)
+	Welsh	велшки
+	Esperanto	есперанто
+	Persian	персијски
+	Irish	ирски
+	Galician	галицијски
+	Armenian	јерменски
+	Icelandic	исландски
+	Georgian	грузијски
+	Lithuanian	литвански
+	Latvian	летонски
+	Macedonian	македонски
+	Norwegian (Nynorsk)	норвешки (њунорск)
+	Romanian	Румунски
+	Slovak	словачки
+	Slovenian	словеначки
+	Albanian	албански
+	Swahili	свахили
+	Tamil	тамилски
+	U.A.E.	Уједињени Арапски Емирати
+	Angola	Ангола
+	Argentina	Аргентина
+	Austria	Аустрија
+	Australia	Аустралија
+	Bosnia and Herzegovina	Босна и Херцеговина
+	Belgium	Белгија
+	Bolivia	Боливија
+	Brazil	Бразил
+	Belarus	Белорусија
+	Canada	Канада
+	Switzerland	Швајцарска
+	Chile	Чиле
+	China	Кина
+	Colombia	Колумбија
+	Costa Rica	Костарика
+	Cuba	Куба
+	Cabo Verde	Зеленортска Острва
+	Cyprus	Кипар
+	Germany	Немачка
+	Dominican Republic	Доминиканска Република
+	Ecuador	Еквадор
+	Egypt	Египат
+	Spain	Шпанија
+	Finland	Финска
+	France	Француска
+	United Kingdom	Уједињено Краљевство
+	Equatorial Guinea	Екваторијална Гвинеја
+	Guatemala	Гватемала
+	Hong Kong SAR	Хонгконг САР
+	Honduras	Хондурас
+	Ireland	Ирска
+	India	Индија
+	Iraq	Ирак
+	Italy	Италија
+	Jamaica	Јамајка
+	Jordan	Јордан
+	Kuwait	Кувајт
+	Kazakhstan	Казахстан
+	Lebanon	Либан
+	Liechtenstein	Лихтенштајн
+	Luxembourg	Луксембург
+	Morocco	Мароко
+	Monaco	Монако
+	Montenegro	Црна Гора
+	Macao SAR	Макао САР
+	Mexico	Мексико
+	Malaysia	Малезија
+	Mozambique	Мозамбик
+	Nicaragua	Никарагва
+	Netherlands	Холандија
+	New Zealand	Нови Зеланд
+	Panama	Панама
+	Peru	Перу
+	Philippines	Филипини
+	Puerto Rico	Порторико
+	Portugal	Португалија
+	Paraguay	Парагвај
+	Qatar	Катар
+	Russia	Русија
+	Singapore	Сингапур
+	El Salvador	Салвадор
+	Syria	Сирија
+	Taiwan	Тајван
+	Ukraine	Украјина
+	United States	Сједињене Америчке Државе
+	Uruguay	Уругвај
+	Venezuela	Венецуела
+	South Africa	Јужноафричка Република
+	{language} ({region})	{language} ({region})
+	Portuguese	Portuguese
+	Chinese	Chinese
+	Norwegian	Norwegian
+	cm	цм
+	mm	мм
+	pi	pi

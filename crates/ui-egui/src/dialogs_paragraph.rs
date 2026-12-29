@@ -316,8 +316,7 @@ fn space(ui: &mut Ui, v: &mut Option<f32>) {
                 if t.eq_ignore_ascii_case("auto") || t == tl!("Auto") {
                     return Some(-1.0);
                 }
-                let number = t.strip_suffix(tl!("pt")).unwrap_or(t);
-                doc4me_geom::parse_measure(number.trim(), doc4me_geom::Unit::Points).map(f64::from)
+                crate::options::parse_length(t, doc4me_geom::Unit::Points)
             }),
     );
     if r.changed() && v.is_some_and(|v| v < 0.0) {
@@ -392,15 +391,11 @@ fn line_at(ui: &mut Ui, line: &mut Option<LineSpacing>) {
     };
     let field =
         NumField::maybe(&mut at, 1.0).speed(if points { 1.0 } else { 0.5 }).range(range).clamp_existing_to_range(false).max_decimals(2).width(76.0);
-    let field = if points { field.suffix(format!(" {}", tl!("pt"))) } else { field };
+    let field = if points { field.suffix(crate::options::suffix(doc4me_geom::Unit::Points)) } else { field };
     let field = field.custom_formatter(|n, _| crate::options::localized(&egui::emath::format_with_decimals_in_range(n, 0..=2)));
     let field = field.custom_parser(move |text| {
         let t = text.trim();
-        if points {
-            doc4me_geom::parse_measure(t.strip_suffix(tl!("pt")).unwrap_or(t).trim(), doc4me_geom::Unit::Points).map(f64::from)
-        } else {
-            crate::numfield::parse_plain(t)
-        }
+        if points { crate::options::parse_length(t, doc4me_geom::Unit::Points) } else { crate::numfield::parse_plain(t) }
     });
     if ui.add(field).changed()
         && let Some(x) = at

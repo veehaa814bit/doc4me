@@ -282,7 +282,7 @@ fn content(app: &mut WordApp, ui: &mut egui::Ui, t: &Tokens) {
         let picked = widgets::combo(ui, "mini_size", COMBO_SIZE_W, &size, &sizes, None);
         let over = widgets::take_hover(ui.ctx());
         if let Some(v) = picked {
-            if let Ok(x) = v.trim().parse::<f64>() {
+            if let Some(x) = crate::numfield::parse_plain(&v) {
                 let _ = app.run("format.size", json!({"size": x}));
             }
         } else if let Some(x) = over.and_then(|v| v.parse::<f64>().ok()) {

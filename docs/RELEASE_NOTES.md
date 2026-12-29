@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+- The Field dialog has STYLEREF, for a heading's text in the header, and capitalization for text fields.
+- The Index and Table of Contents dialogs open with the settings of the one Word made in the document.
+- Caption shows the number it will get and remembers your last label. Table of Figures lists your own labels.
+- Merge Formatting keeps bold, links, tables and pictures from other programs.
+- On Linux and BSD, text you select can be pasted in other programs with the middle mouse button.
+- Languages show by name and region, such as German (Austria), and the Language dialog lists many more. Type a letter to jump in the list.
+- Insert › Shapes shows the shapes as a grid of pictures.
+- Lengths use your language's units, such as ซม. in Thai and см in Russian.
+- The mouse wheel steps the ribbon's number boxes while you are in one.
+- Tab and Shift+Tab in the SmartArt text pane change an item's level.
+- The user name can no longer be changed while the document is protected, and a name you cleared stays blank.
 - Layout, Format Picture and Format Shape show the size in percent of the original too, with Lock aspect ratio, the original size and Reset. The Size group's corner button on Picture Format and Shape Format opens it.
 - Format Page Numbers has its own dialog: choose the number format, continue from the section before or start at a number, typed as 4, iv, d or ๔.
 - Ctrl+F searches from the Navigation pane, with the text you selected. What it finds is marked on the page while the pane is open. Advanced Find… still opens the Find dialog.

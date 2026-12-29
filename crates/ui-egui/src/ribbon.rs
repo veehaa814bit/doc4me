@@ -542,7 +542,7 @@ fn drop_cap_payload(position: &str) -> Value {
 }
 
 /// [`mi`] with a drawn icon before the label.
-fn mi_icon(ui: &mut Ui, app: &mut WordApp, icon: &str, label: &str, id: &str, params: Value) {
+pub(crate) fn mi_icon(ui: &mut Ui, app: &mut WordApp, icon: &str, label: &str, id: &str, params: Value) {
     let sc = crate::widgets::shortcut_text(app, id);
     let enabled = crate::widgets::enabled(app, id);
     let resp = ui.add_enabled_ui(enabled, |ui| crate::widgets::icon_menu_item(ui, icon, tl!(label), &sc, 200.0)).inner;
@@ -639,64 +639,60 @@ pub(crate) const PROOFING_LANGUAGES: [(&str, &str); 11] = [
     ("cs-CZ", "Czech"),
 ];
 
-/// The English name of a proofing language tag, as the status bar shows it (no tag: Doc4Me's
-/// default, US English; a tag without a name here: the tag).
-pub(crate) fn language_name(tag: Option<&str>) -> String {
-    let tag = tag.unwrap_or("en-US");
-    if let Some((_, name)) = PROOFING_LANGUAGES.iter().find(|(t, _)| t.eq_ignore_ascii_case(tag)) {
-        return (*name).to_string();
-    }
-    match doc4me_engine::proof::ProofLang::from_tag(Some(tag)) {
-        doc4me_engine::proof::ProofLang::Pl => "Polish".into(),
-        doc4me_engine::proof::ProofLang::Th => "Thai".into(),
-        doc4me_engine::proof::ProofLang::Bg => "Bulgarian".into(),
-        doc4me_engine::proof::ProofLang::Pt => "Portuguese".into(),
-        doc4me_engine::proof::ProofLang::It => "Italian".into(),
-        doc4me_engine::proof::ProofLang::Hr => "Croatian".into(),
-        doc4me_engine::proof::ProofLang::Tr => "Turkish".into(),
-        doc4me_engine::proof::ProofLang::Ru => "Russian".into(),
-        doc4me_engine::proof::ProofLang::Cs => "Czech".into(),
-        // Quebec French has rules of its own and the French pack.
-        doc4me_engine::proof::ProofLang::Pack(locale) => doc4me_engine::proof::packs::find(locale)
-            .or_else(|| doc4me_engine::proof::packs::find(locale.split('-').next().unwrap_or_default()))
-            .map_or(tag, |pack| pack.name)
-            .into(),
-        doc4me_engine::proof::ProofLang::En if tag.eq_ignore_ascii_case("en") => "English (United States)".into(),
-        _ => tag.to_string(),
-    }
-}
-
 /// The language at the caret (resolved through the styles), translated, for the status bar.
 pub(crate) fn caret_language(app: &WordApp) -> String {
+    crate::language_names::shown(caret_tag(app).as_deref())
+}
+
+/// The caret's language tag, from the text, its style or the document's default.
+fn caret_tag(app: &WordApp) -> Option<String> {
     let s = &app.session;
     let style = s.doc.para_at(&s.sel.focus).and_then(|p| p.props.style.clone());
-    let rc = s.doc.styles.resolve_char(style.as_deref(), &s.caret_props());
-    tl!(&language_name(rc.lang.as_deref())).to_string()
+    s.doc.styles.resolve_char(style.as_deref(), &s.caret_props()).lang
 }
 
 /// The caret's language, marked when its spelling can't be checked because no dictionary for it is
 /// on this computer; true when so marked.
 pub(crate) fn caret_language_status(app: &WordApp) -> (String, bool) {
-    let s = &app.session;
-    let style = s.doc.para_at(&s.sel.focus).and_then(|p| p.props.style.clone());
-    let lang = s.doc.styles.resolve_char(style.as_deref(), &s.caret_props()).lang;
     let name = caret_language(app);
-    if doc4me_engine::proof::missing_dictionary(lang.as_deref()) {
+    if doc4me_engine::proof::missing_dictionary(caret_tag(app).as_deref()) {
         (crate::i18n::fmt(tl!("{language} (no dictionary)"), &[("language", &name)]), true)
     } else {
         (name, false)
     }
 }
 
+/// Review › Language's list, as tags and names: the languages Doc4Me proofs itself, those of the
+/// installed language packs, and above them the text's own language when it is another one.
+pub(crate) fn menu_languages(app: &WordApp, current: &str) -> Vec<(String, String)> {
+    let mut tags: Vec<String> = PROOFING_LANGUAGES.iter().map(|(t, _)| t.to_string()).collect();
+    let listed = |tags: &[String], tag: &str| tags.iter().any(|t| crate::language_names::same(t, tag));
+    for locale in app.session.prefs.proof_packs.keys() {
+        let tag = crate::language_names::tag_for_pack(locale);
+        if !listed(&tags, &tag) {
+            tags.push(tag);
+        }
+    }
+    if !current.is_empty() && !listed(&tags, current) {
+        tags.insert(0, current.to_string());
+    }
+    tags.into_iter().map(|tag| (tag.clone(), crate::language_names::shown(Some(&tag)))).collect()
+}
+
 /// Review › Language (and the status bar's language): set the selection's proofing language, or
 /// leave it unchecked. The current choice has a check mark.
 pub(crate) fn language_menu(ui: &mut Ui, app: &mut WordApp) {
     let st = app.session.run("format.state", &json!({})).unwrap_or_default();
-    let current = st.get("lang").and_then(Value::as_str).unwrap_or("").to_string();
+    // Text with no language of its own is in its style's or the document's, as the status bar shows.
+    let current = match st.get("lang").and_then(Value::as_str) {
+        Some(tag) => tag.to_string(),
+        None if app.session.sel.is_collapsed() => caret_tag(app).unwrap_or_else(|| "en-US".into()),
+        None => String::new(),
+    };
     let no_proof = st.get("noProof").and_then(Value::as_bool).unwrap_or(false);
-    for (tag, name) in PROOFING_LANGUAGES {
-        let on = current.eq_ignore_ascii_case(tag) || (tag == "pl-PL" && current.eq_ignore_ascii_case("pl"));
-        mi_check(ui, app, name, on, "review.language", json!({"lang": tag}));
+    for (tag, name) in menu_languages(app, &current) {
+        let on = crate::language_names::same(&current, &tag);
+        mi_check(ui, app, &name, on, "review.language", json!({"lang": tag}));
     }
     ui.separator();
     mi_check(ui, app, "Do Not Check Spelling or Grammar", no_proof, "review.language", json!({"noProof": !no_proof}));
@@ -1275,39 +1271,7 @@ fn insert(app: &mut WordApp, ui: &mut Ui) {
             mi(ui, app, "This Device…", "insert.picture", json!({}));
             mi(ui, app, "Online Pictures…", "insert.onlinePicture", json!({}));
         });
-        menu_button(ui, app, "shapes", Some("Shapes"), "Shapes", true, "insert.shape", |ui, app| {
-            for (l, k) in [
-                ("Rectangle", "rectangle"),
-                ("Rounded Rectangle", "roundedRectangle"),
-                ("Oval", "ellipse"),
-                ("Triangle", "triangle"),
-                ("Diamond", "diamond"),
-                ("Line", "line"),
-                ("Arrow", "arrow"),
-                ("Star", "star"),
-                ("Heart", "heart"),
-                ("Frame", "frame"),
-            ] {
-                mi_icon(ui, app, &format!("shape.{k}"), l, "insert.shape", json!({"kind": k}));
-            }
-            for (l, k) in more_shapes() {
-                mi_icon(ui, app, &format!("shape.{k}"), &l, "insert.shape", json!({"kind": k}));
-            }
-            ui.separator();
-            mi_icon(ui, app, "canvas", "New Drawing Canvas", "insert.canvas", json!({}));
-            // Connectors: glue their ends to shapes by dragging them (shape.connect).
-            for (l, k, arrow) in [
-                ("Straight Connector", "straightConnector", "none"),
-                ("Straight Arrow Connector", "straightConnector", "end"),
-                ("Elbow Connector", "elbowConnector", "none"),
-                ("Elbow Arrow Connector", "elbowConnector", "end"),
-                ("Curved Connector", "curvedConnector", "none"),
-                ("Curved Arrow Connector", "curvedConnector", "end"),
-            ] {
-                let icon = if arrow == "end" { k.replace("Connector", "ArrowConnector") } else { k.to_string() };
-                mi_icon(ui, app, &format!("shape.{icon}"), l, "insert.shape", json!({"kind": k, "arrow": arrow}));
-            }
-        });
+        menu_button(ui, app, "shapes", Some("Shapes"), "Shapes", true, "insert.shape", crate::shape_menu::show);
         stack(ui, |ui| {
             small(ui, app, "icons", Some("Icons"), "Icons", "insert.icon", json!({}), false);
             small(ui, app, "model3d", Some("3D Models"), "Insert a 3D model from a file (.glb, .stl, .obj)", "insert.model3d", json!({}), false);
@@ -1802,6 +1766,7 @@ fn layout(app: &mut WordApp, ui: &mut Ui) {
             // Indents in the File › Options unit.
             let u = crate::options::unit();
             let k = u.pt_per_unit();
+            let side = f64::from(-792.0 / k)..=f64::from(1584.0 / k);
             let mut l = rp.indent_left / k;
             let mut b = rp.space_before;
             let name = ui.label(egui::RichText::new(tl!("Left:")).small()).id;
@@ -1817,7 +1782,9 @@ fn layout(app: &mut WordApp, ui: &mut Ui) {
                         .max_decimals(2),
                 )
                 .labelled_by(name);
-            if crate::widgets::scrubbed(app, &field, l != rp.indent_left / k) {
+            if crate::widgets::scrubbed(app, &field, l != rp.indent_left / k)
+                || crate::widgets::wheeled(app, ui, &field, &mut l, crate::options::step(u), side.clone())
+            {
                 let _ = app.run("para.indents", json!({"left": l * k}));
             }
             let name = gap_label(ui, egui::RichText::new(tl!("Before:")).small()).id;
@@ -1829,10 +1796,10 @@ fn layout(app: &mut WordApp, ui: &mut Ui) {
                         .range(0.0..=1584.0)
                         .clamp_existing_to_range(false)
                         .update_while_editing(false)
-                        .suffix(format!(" {}", tl!("pt"))),
+                        .suffix(crate::options::suffix(doc4me_geom::Unit::Points)),
                 )
                 .labelled_by(name);
-            if crate::widgets::scrubbed(app, &field, b != rp.space_before) {
+            if crate::widgets::scrubbed(app, &field, b != rp.space_before) || crate::widgets::wheeled(app, ui, &field, &mut b, 6.0, 0.0..=1584.0) {
                 let _ = app.run("para.spacing", json!({"before": b}));
             }
             ui.end_row();
@@ -1851,7 +1818,9 @@ fn layout(app: &mut WordApp, ui: &mut Ui) {
                         .max_decimals(2),
                 )
                 .labelled_by(name);
-            if crate::widgets::scrubbed(app, &field, r != rp.indent_right / k) {
+            if crate::widgets::scrubbed(app, &field, r != rp.indent_right / k)
+                || crate::widgets::wheeled(app, ui, &field, &mut r, crate::options::step(u), side)
+            {
                 let _ = app.run("para.indents", json!({"right": r * k}));
             }
             let name = gap_label(ui, egui::RichText::new(tl!("After:")).small()).id;
@@ -1863,10 +1832,10 @@ fn layout(app: &mut WordApp, ui: &mut Ui) {
                         .range(0.0..=1584.0)
                         .clamp_existing_to_range(false)
                         .update_while_editing(false)
-                        .suffix(format!(" {}", tl!("pt"))),
+                        .suffix(crate::options::suffix(doc4me_geom::Unit::Points)),
                 )
                 .labelled_by(name);
-            if crate::widgets::scrubbed(app, &field, a != rp.space_after) {
+            if crate::widgets::scrubbed(app, &field, a != rp.space_after) || crate::widgets::wheeled(app, ui, &field, &mut a, 6.0, 0.0..=1584.0) {
                 let _ = app.run("para.spacing", json!({"after": a}));
             }
             ui.end_row();
@@ -1987,7 +1956,8 @@ pub(crate) fn object_size_field(ui: &mut Ui, app: &mut WordApp, label: &str, key
     };
     ui.ctx().accesskit_node_builder(r.id, |node| node.set_description(hint));
     let r = r.on_hover_text(hint);
-    if crate::widgets::scrubbed(app, &r, v != pt / k) {
+    let range = f64::from(least / k)..=f64::from(2000.0 / k);
+    if crate::widgets::scrubbed(app, &r, v != pt / k) || crate::widgets::wheeled(app, ui, &r, &mut v, crate::options::step(unit), range) {
         params[key] = json!(v * k);
         let _ = app.run("picture.size", params);
     }
@@ -2008,7 +1978,7 @@ pub(crate) fn rotation_field(ui: &mut Ui, app: &mut WordApp) {
             .suffix("°"),
     );
     crate::widgets::name_field(&r, tl!("Rotation:"));
-    if crate::widgets::scrubbed(app, &r, deg != deg0) {
+    if crate::widgets::scrubbed(app, &r, deg != deg0) || crate::widgets::wheeled(app, ui, &r, &mut deg, 1.0, -360.0..=360.0) {
         let _ = app.run("arrange.rotation", json!({"degrees": deg}));
     }
 }
@@ -2859,9 +2829,11 @@ fn shape_format(app: &mut WordApp, ui: &mut Ui) {
                         .range(0.0..=max)
                         .clamp_existing_to_range(false)
                         .update_while_editing(false)
-                        .suffix(" pt"),
+                        .suffix(crate::options::suffix(doc4me_geom::Unit::Points)),
                 );
-                if crate::widgets::scrubbed(app, &field, value != radius.0) {
+                if crate::widgets::scrubbed(app, &field, value != radius.0)
+                    || crate::widgets::wheeled(app, ui, &field, &mut value, 1.0, 0.0..=f64::from(max))
+                {
                     let _ = app.run("shape.cornerRadius", json!({"radius": value}));
                 }
             });
@@ -3038,7 +3010,7 @@ fn picture_format(app: &mut WordApp, ui: &mut Ui) {
                             .update_while_editing(false)
                             .suffix("%"),
                     );
-                    if crate::widgets::scrubbed(app, &r, v != crop0[i] * 100.0) {
+                    if crate::widgets::scrubbed(app, &r, v != crop0[i] * 100.0) || crate::widgets::wheeled(app, ui, &r, &mut v, 1.0, 0.0..=45.0) {
                         let mut c = crop0;
                         c[i] = (v / 100.0).clamp(0.0, 0.45);
                         let _ = app.run("picture.crop", json!({"left": c[0], "top": c[1], "right": c[2], "bottom": c[3]}));
@@ -3276,7 +3248,8 @@ pub(crate) fn cell_size_boxes(ui: &mut Ui, app: &mut WordApp) {
                     .max_decimals(2),
             );
             crate::widgets::name_field(&r, tl!(label));
-            if crate::widgets::scrubbed(app, &r, v != pt / k) {
+            let range = f64::from(1.0 / k)..=f64::from(1584.0 / k);
+            if crate::widgets::scrubbed(app, &r, v != pt / k) || crate::widgets::wheeled(app, ui, &r, &mut v, crate::options::step(unit), range) {
                 out = Some(v * k);
             }
         });

@@ -98,7 +98,7 @@ pub fn text(app: &mut WordApp, ui: &mut Ui) {
                 let sizes: Vec<String> =
                     doc4me_engine::cmd::format::SIZES.iter().map(|s| if s.fract() == 0.0 { format!("{s:.0}") } else { s.to_string() }).collect();
                 if let Some(v) = combo(ui, "pane_size", 64.0, &size, &sizes, None)
-                    && let Ok(x) = v.trim().parse::<f64>()
+                    && let Some(x) = crate::numfield::parse_plain(&v)
                 {
                     let _ = app.run("format.size", json!({"size": x}));
                 }
@@ -242,13 +242,13 @@ pub fn paragraph(app: &mut WordApp, ui: &mut Ui) {
             use doc4me_doc::props::LineSpacing as L;
             let line = match rp.line_spacing {
                 L::Multiple(m) => format!("{m}"),
-                L::AtLeast(p) => format!("≥ {p} pt"),
-                L::Exactly(p) => format!("{p} pt"),
+                L::AtLeast(p) => format!("≥ {p}{}", crate::options::suffix(doc4me_geom::Unit::Points)),
+                L::Exactly(p) => format!("{p}{}", crate::options::suffix(doc4me_geom::Unit::Points)),
             };
             field(ui, "Line spacing", |ui| {
                 let items: Vec<String> = ["1", "1.15", "1.5", "2", "2.5", "3"].iter().map(|s| s.to_string()).collect();
                 if let Some(v) = combo(ui, "pane_line_spacing", FIELD.x, &line, &items, None)
-                    && let Ok(x) = v.trim().parse::<f64>()
+                    && let Some(x) = crate::numfield::parse_plain(&v)
                 {
                     let _ = app.run("para.lineSpacing", json!({"value": x}));
                 }
@@ -256,7 +256,13 @@ pub fn paragraph(app: &mut WordApp, ui: &mut Ui) {
             let (mut b, mut a) = (rp.space_before, rp.space_after);
             field(ui, "Before paragraph", |ui| {
                 if ui
-                    .add_sized(FIELD, crate::numfield::NumField::new(&mut b).speed(1.0).range(0.0..=1584.0).suffix(format!(" {}", tl!("pt"))))
+                    .add_sized(
+                        FIELD,
+                        crate::numfield::NumField::new(&mut b)
+                            .speed(1.0)
+                            .range(0.0..=1584.0)
+                            .suffix(crate::options::suffix(doc4me_geom::Unit::Points)),
+                    )
                     .changed()
                 {
                     let _ = app.run("para.spacing", json!({"before": b}));
@@ -264,7 +270,13 @@ pub fn paragraph(app: &mut WordApp, ui: &mut Ui) {
             });
             field(ui, "After paragraph", |ui| {
                 if ui
-                    .add_sized(FIELD, crate::numfield::NumField::new(&mut a).speed(1.0).range(0.0..=1584.0).suffix(format!(" {}", tl!("pt"))))
+                    .add_sized(
+                        FIELD,
+                        crate::numfield::NumField::new(&mut a)
+                            .speed(1.0)
+                            .range(0.0..=1584.0)
+                            .suffix(crate::options::suffix(doc4me_geom::Unit::Points)),
+                    )
                     .changed()
                 {
                     let _ = app.run("para.spacing", json!({"after": a}));

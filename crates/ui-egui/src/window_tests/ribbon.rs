@@ -380,6 +380,62 @@ fn the_width_box_distinguishes_its_displayed_value_from_a_finer_edit() {
     assert_eq!((width(&h), h.state().session.undo_depth()), (finer, undo), "leaving with the displayed value is a no-op");
 }
 
+/// The wheel over the focused Width box steps the column once a notch, from the finer stored value
+/// too, and the box keeps the keyboard; so does an arrow key.
+#[test]
+fn the_width_box_steps_by_wheel_and_arrow() {
+    use egui::accesskit::Role;
+
+    let mut app = WordApp::new(Session::new(doc4me_doc::Document::new()), crate::Services::default());
+    app.run("file.options", json!({"units": "inches"})).unwrap();
+    app.run("insert.table", json!({"rows": 2, "cols": 3})).unwrap();
+    app.run("table.columnWidth", json!({"width": 143.8})).unwrap();
+    let (path, _, _) = app.session.sel.focus.path.cell().unwrap();
+    let width = |h: &Harness| h.state().session.doc.table(doc4me_doc::StoryRef::Body, &path).unwrap().grid[0];
+    let mut h = tab_harness(app, "Table Layout");
+    let stored = width(&h);
+    let at = h.get_by_role_and_label(Role::SpinButton, "Width:").rect().center();
+    h.get_by_role_and_label(Role::SpinButton, "Width:").click();
+    h.event(egui::Event::PointerMoved(at));
+    crate::window_rig::frames(&mut h, 2);
+    h.key_press(egui::Key::ArrowUp);
+    crate::window_rig::frames(&mut h, 3);
+    assert!(width(&h) > stored, "an arrow key steps the width: {}", width(&h));
+    h.state_mut().run("edit.undo", json!({})).unwrap();
+    crate::window_rig::frames(&mut h, 2);
+    assert_eq!(width(&h), stored);
+    let focus = h.ctx.memory(|m| m.focused());
+    assert!(focus.is_some(), "the box keeps the keyboard");
+    let mut last = stored;
+    for _ in 0..2 {
+        h.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Line,
+            delta: vec2(0.0, 1.0),
+            phase: egui::TouchPhase::Move,
+            modifiers: egui::Modifiers::NONE,
+        });
+        crate::window_rig::frames(&mut h, 3);
+        assert!(width(&h) > last, "each notch widens the column: {} after {last}", width(&h));
+        assert_eq!(h.ctx.memory(|m| m.focused()), focus, "the box keeps the keyboard");
+        last = width(&h);
+    }
+}
+
+/// Review › Language marks the text's language however it is written, and lists it when the short
+/// list doesn't have it.
+#[test]
+fn the_language_menu_marks_the_language_of_the_text() {
+    for (tag, name) in [("en-US", "English (United States)"), ("ces", "Czech"), ("de-AT", "German (Austria)"), ("pt-AO", "Portuguese (Angola)")] {
+        let mut app = WordApp::new(Session::new(doc4me_doc::Document::from_text("Text")), crate::Services::default());
+        app.run("select.all", json!({})).unwrap();
+        app.run("review.language", json!({"lang": tag})).unwrap();
+        app.run("caret.docEnd", json!({})).unwrap();
+        let list = menu_languages(&app, tag);
+        assert_eq!(list.iter().filter(|(t, n)| crate::language_names::same(t, tag) && n == name).count(), 1, "{tag}: {list:?}");
+        assert_eq!(caret_language(&app), name);
+    }
+}
+
 /// Typing the shown value and leaving the field by a click or a shortcut is as much a no-op as Enter or Tab.
 #[test]
 fn the_width_box_ignores_the_shown_value_when_left_by_a_click_or_shortcut() {

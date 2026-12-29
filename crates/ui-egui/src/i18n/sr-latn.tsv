@@ -3885,3 +3885,123 @@ spacing	Normal	Normalno
 	Page Number Format	Format broja stranice
 	Continue from previous section	Nastavi od prethodnog odeljka
 	Page numbering	Numeracija stranica
+	Default (field language)	Default (field language)
+	Uppercase	Uppercase
+	Lowercase	Lowercase
+	First capital	First capital
+	Title case	Title case
+	Style name:	Naziv stila:
+	Text of the nearest paragraph in a style, for running headers	Text of the nearest paragraph in a style, for running headers
+	Take the last match on the page	Uzmi poslednje podudaranje na stranici
+	Show its list number	Prikaži njegov broj u listi
+	Show its number relative to this field	Prikaži njegov broj u odnosu na ovo polje
+	Show its number with all higher levels	Prikaži njegov broj sa svim višim nivoima
+	Number only, without the label's words	Samo broj, bez reči iz oznake
+	Add whether it is above or below	Dodaj da li je iznad ili ispod
+	There is nothing on the clipboard that can be pasted here.	There is nothing on the clipboard that can be pasted here.
+	English (Australia)	Engleski (Australija)
+	English (Canada)	Engleski (Kanada)
+	English (India)	Engleski (Indija)
+	English (Ireland)	Engleski (Irska)
+	English (New Zealand)	Engleski (Novi Zeland)
+	English (South Africa)	Engleski (Južna Afrika)
+	Spanish (Latin America)	Spanish (Latin America)
+	Afrikaans	afrikans
+	Belarusian	beloruski
+	Bosnian	bosanski
+	Catalan	katalonski
+	Catalan (Valencian)	katalonski (valensijski)
+	Welsh	velški
+	Esperanto	esperanto
+	Persian	persijski
+	Irish	irski
+	Galician	galicijski
+	Armenian	jermenski
+	Icelandic	islandski
+	Georgian	gruzijski
+	Lithuanian	litvanski
+	Latvian	letonski
+	Macedonian	makedonski
+	Norwegian (Nynorsk)	norveški (njunorsk)
+	Romanian	Rumunski
+	Slovak	slovački
+	Slovenian	slovenački
+	Albanian	albanski
+	Swahili	svahili
+	Tamil	tamilski
+	U.A.E.	Ujedinjeni Arapski Emirati
+	Angola	Angola
+	Argentina	Argentina
+	Austria	Austrija
+	Australia	Australija
+	Bosnia and Herzegovina	Bosna i Hercegovina
+	Belgium	Belgija
+	Bolivia	Bolivija
+	Brazil	Brazil
+	Belarus	Belorusija
+	Canada	Kanada
+	Switzerland	Švajcarska
+	Chile	Čile
+	China	Kina
+	Colombia	Kolumbija
+	Costa Rica	Kostarika
+	Cuba	Kuba
+	Cabo Verde	Zelenortska Ostrva
+	Cyprus	Kipar
+	Germany	Nemačka
+	Dominican Republic	Dominikanska Republika
+	Ecuador	Ekvador
+	Egypt	Egipat
+	Spain	Španija
+	Finland	Finska
+	France	Francuska
+	United Kingdom	Ujedinjeno Kraljevstvo
+	Equatorial Guinea	Ekvatorijalna Gvineja
+	Guatemala	Gvatemala
+	Hong Kong SAR	Hongkong SAR
+	Honduras	Honduras
+	Ireland	Irska
+	India	Indija
+	Iraq	Irak
+	Italy	Italija
+	Jamaica	Jamajka
+	Jordan	Jordan
+	Kuwait	Kuvajt
+	Kazakhstan	Kazahstan
+	Lebanon	Liban
+	Liechtenstein	Lihtenštajn
+	Luxembourg	Luksemburg
+	Morocco	Maroko
+	Monaco	Monako
+	Montenegro	Crna Gora
+	Macao SAR	Makao SAR
+	Mexico	Meksiko
+	Malaysia	Malezija
+	Mozambique	Mozambik
+	Nicaragua	Nikaragva
+	Netherlands	Holandija
+	New Zealand	Novi Zeland
+	Panama	Panama
+	Peru	Peru
+	Philippines	Filipini
+	Puerto Rico	Portoriko
+	Portugal	Portugalija
+	Paraguay	Paragvaj
+	Qatar	Katar
+	Russia	Rusija
+	Singapore	Singapur
+	El Salvador	Salvador
+	Syria	Sirija
+	Taiwan	Tajvan
+	Ukraine	Ukrajina
+	United States	Sjedinjene Američke Države
+	Uruguay	Urugvaj
+	Venezuela	Venecuela
+	South Africa	Južnoafrička Republika
+	{language} ({region})	{language} ({region})
+	Portuguese	Portuguese
+	Chinese	Chinese
+	Norwegian	Norwegian
+	cm	cm
+	mm	mm
+	pi	pi

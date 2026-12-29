@@ -147,7 +147,7 @@ pub fn format_switch(instr: &str) -> Option<NumFormat> {
 
 /// A field's capitalization switch (`\* Upper`, `\* Lower`, `\* Caps`, `\* FirstCap`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum CaseSwitch {
+pub enum CaseSwitch {
     Upper,
     Lower,
     Caps,
@@ -156,7 +156,7 @@ enum CaseSwitch {
 
 /// The capitalization switches in a field code, in the order they appear. Quoted text and
 /// doubled backslashes cannot start a switch.
-fn case_switches(instr: &str) -> Vec<CaseSwitch> {
+pub fn case_switches(instr: &str) -> Vec<CaseSwitch> {
     let mut chars = instr.chars().peekable();
     let mut quoted = false;
     let mut cases = Vec::new();

@@ -3870,3 +3870,123 @@
 	Page Number Format	ପୃଷ୍ଠା ସଂଖ୍ୟା ଫର୍ମାଟ
 	Continue from previous section	ପୂର୍ବ ବିଭାଗରୁ ଜାରି ରଖନ୍ତୁ
 	Page numbering	ପୃଷ୍ଠା କ୍ରମାଙ୍କନ
+	Default (field language)	ଡିଫଲ୍ଟ (ଫିଲ୍ଡର ଭାଷା)
+	Uppercase	Uppercase
+	Lowercase	Lowercase
+	First capital	First capital
+	Title case	Title case
+	Style name:	ଶୈଳୀ ନାମ:
+	Text of the nearest paragraph in a style, for running headers	Text of the nearest paragraph in a style, for running headers
+	Take the last match on the page	ପୃଷ୍ଠାର ଶେଷ ମେଳ ନିଅନ୍ତୁ
+	Show its list number	ଏହାର ତାଲିକା ସଂଖ୍ୟା ଦେଖାନ୍ତୁ
+	Show its number relative to this field	ଏହି ଫିଲ୍ଡ ତୁଳନାରେ ଏହାର ସଂଖ୍ୟା ଦେଖାନ୍ତୁ
+	Show its number with all higher levels	ସମସ୍ତ ଉପର ସ୍ତର ସହ ଏହାର ସଂଖ୍ୟା ଦେଖାନ୍ତୁ
+	Number only, without the label's words	କେବଳ ସଂଖ୍ୟା, ଲେବଲର ଶବ୍ଦ ବିନା
+	Add whether it is above or below	ଏହା ଉପରେ ନା ତଳେ ଅଛି, ତାହା ଯୋଡ଼ନ୍ତୁ
+	There is nothing on the clipboard that can be pasted here.	There is nothing on the clipboard that can be pasted here.
+	English (Australia)	ଇଂରାଜୀ (ଅଷ୍ଟ୍ରେଲିଆ)
+	English (Canada)	ଇଂରାଜୀ (କାନାଡା)
+	English (India)	ଇଂରାଜୀ (ଭାରତ)
+	English (Ireland)	ଇଂରାଜୀ (ଆୟରଲ୍ୟାଣ୍ଡ)
+	English (New Zealand)	ଇଂରାଜୀ (ନ୍ୟୁଜିଲ୍ୟାଣ୍ଡ)
+	English (South Africa)	ଇଂରାଜୀ (ଦକ୍ଷିଣ ଆଫ୍ରିକା)
+	Spanish (Latin America)	ସ୍ପାନିସ (ଲାଟିନ ଆମେରିକା)
+	Afrikaans	ଆଫ୍ରିକାନ୍ସ
+	Belarusian	ବେଲାରୁଷୀୟ
+	Bosnian	ବୋସନୀୟ
+	Catalan	କାଟାଲାନ
+	Catalan (Valencian)	କାଟାଲାନ (ଭାଲେନ୍ସୀୟ)
+	Welsh	ୱେଲସ
+	Esperanto	ଏସ୍ପେରାଣ୍ଟୋ
+	Persian	ଫାର୍ସୀ
+	Irish	ଆଇରିସ
+	Galician	ଗାଲିସୀୟ
+	Armenian	ଆର୍ମେନୀୟ
+	Icelandic	ଆଇସଲ୍ୟାଣ୍ଡୀୟ
+	Georgian	ଜର୍ଜୀୟ
+	Lithuanian	ଲିଥୁଆନୀୟ
+	Latvian	ଲାଟଭୀୟ
+	Macedonian	ମାସିଡୋନୀୟ
+	Norwegian (Nynorsk)	ନରୱେଜୀୟ (ନିନର୍ସ୍କ)
+	Romanian	ରୋମାନୀୟ
+	Slovak	ସ୍ଲୋଭାକ
+	Slovenian	ସ୍ଲୋଭେନୀୟ
+	Albanian	ଆଲବାନୀୟ
+	Swahili	ସ୍ୱାହିଲି
+	Tamil	ତାମିଲ
+	U.A.E.	ସଂଯୁକ୍ତ ଆରବ ଏମିରେଟ୍ସ
+	Angola	ଆଙ୍ଗୋଲା
+	Argentina	ଆର୍ଜେଣ୍ଟିନା
+	Austria	ଅଷ୍ଟ୍ରିଆ
+	Australia	ଅଷ୍ଟ୍ରେଲିଆ
+	Bosnia and Herzegovina	ବୋସନିଆ ଓ ହର୍ଜେଗୋଭିନା
+	Belgium	ବେଲଜିୟମ
+	Bolivia	ବୋଲିଭିଆ
+	Brazil	ବ୍ରାଜିଲ
+	Belarus	ବେଲାରୁଷ
+	Canada	କାନାଡା
+	Switzerland	ସ୍ୱିଜରଲ୍ୟାଣ୍ଡ
+	Chile	ଚିଲି
+	China	ଚୀନ
+	Colombia	କଲମ୍ବିଆ
+	Costa Rica	କୋଷ୍ଟା ରିକା
+	Cuba	କ୍ୟୁବା
+	Cabo Verde	କାବୋ ଭର୍ଡେ
+	Cyprus	ସାଇପ୍ରସ
+	Germany	ଜର୍ମାନୀ
+	Dominican Republic	ଡୋମିନିକାନ ରିପବ୍ଲିକ
+	Ecuador	ଇକ୍ୱାଡୋର
+	Egypt	ମିଶର
+	Spain	ସ୍ପେନ
+	Finland	ଫିନଲ୍ୟାଣ୍ଡ
+	France	ଫ୍ରାନ୍ସ
+	United Kingdom	ଯୁକ୍ତରାଜ୍ୟ
+	Equatorial Guinea	ଇକ୍ୱାଟୋରିଆଲ ଗିନି
+	Guatemala	ଗୁଆଟେମାଲା
+	Hong Kong SAR	ହଂକଂ SAR
+	Honduras	ହଣ୍ଡୁରାସ
+	Ireland	ଆୟରଲ୍ୟାଣ୍ଡ
+	India	ଭାରତ
+	Iraq	ଇରାକ
+	Italy	ଇଟାଲୀ
+	Jamaica	ଜାମାଇକା
+	Jordan	ଜର୍ଡାନ
+	Kuwait	କୁଏତ
+	Kazakhstan	କାଜାଖସ୍ତାନ
+	Lebanon	ଲେବାନନ
+	Liechtenstein	ଲିଚେଟେନଷ୍ଟାଇନ
+	Luxembourg	ଲକ୍ସେମବର୍ଗ
+	Morocco	ମୋରୋକ୍କୋ
+	Monaco	ମୋନାକୋ
+	Montenegro	ମଣ୍ଟେନେଗ୍ରୋ
+	Macao SAR	ମାକାଓ SAR
+	Mexico	ମେକ୍ସିକୋ
+	Malaysia	ମାଲେସିଆ
+	Mozambique	ମୋଜାମ୍ବିକ
+	Nicaragua	ନିକାରାଗୁଆ
+	Netherlands	ନେଦରଲ୍ୟାଣ୍ଡସ
+	New Zealand	ନ୍ୟୁଜିଲ୍ୟାଣ୍ଡ
+	Panama	ପାନାମା
+	Peru	ପେରୁ
+	Philippines	ଫିଲିପାଇନସ
+	Puerto Rico	ପୁଏର୍ତ୍ତୋ ରିକୋ
+	Portugal	ପର୍ତ୍ତୁଗାଲ
+	Paraguay	ପାରାଗୁଏ
+	Qatar	କତାର
+	Russia	ରୁଷିଆ
+	Singapore	ସିଙ୍ଗାପୁର
+	El Salvador	ଏଲ ସାଲଭାଡୋର
+	Syria	ସିରିଆ
+	Taiwan	ତାଇୱାନ
+	Ukraine	ୟୁକ୍ରେନ
+	United States	ଯୁକ୍ତରାଷ୍ଟ୍ର ଆମେରିକା
+	Uruguay	ଉରୁଗୁଏ
+	Venezuela	ଭେନେଜୁଏଲା
+	South Africa	ଦକ୍ଷିଣ ଆଫ୍ରିକା
+	{language} ({region})	{language} ({region})
+	Portuguese	ପର୍ତ୍ତୁଗୀଜ
+	Chinese	Chinese
+	Norwegian	Norwegian
+	cm	cm
+	mm	mm
+	pi	pi

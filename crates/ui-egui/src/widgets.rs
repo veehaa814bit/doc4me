@@ -1117,19 +1117,7 @@ fn turn_wheel(ui: &Ui, resp: &Response, wheel: &mut ComboWheel, items: &[String]
         wheel.rest = 0.0;
         return;
     }
-    let turned = ui.input_mut(|i| {
-        let mut notches = 0.0f32;
-        for e in &i.events {
-            if let egui::Event::MouseWheel { unit, delta, modifiers, .. } = e
-                && !modifiers.any()
-                && delta.y.is_finite()
-            {
-                notches -= if *unit == egui::MouseWheelUnit::Point { delta.y / WHEEL_NOTCH } else { delta.y };
-            }
-        }
-        i.smooth_scroll_delta = egui::Vec2::ZERO;
-        notches
-    });
+    let turned = wheel_notches(ui);
     if turned == 0.0 {
         return;
     }
@@ -1276,6 +1264,72 @@ pub(crate) fn scrubbed(app: &mut WordApp, field: &Response, moved: bool) -> bool
         app.session.join_next_undo();
     }
     changed
+}
+
+/// The wheel over a number field that has the keyboard steps its value to the next multiple of
+/// `step`, once a notch; true when it moved. The notches of one turn are one Undo step. The page
+/// under the field doesn't scroll.
+pub(crate) fn wheeled<N: egui::emath::Numeric>(
+    app: &mut WordApp,
+    ui: &Ui,
+    field: &Response,
+    value: &mut N,
+    step: f64,
+    range: std::ops::RangeInclusive<f64>,
+) -> bool {
+    /// What is left below a whole notch, and when the wheel last turned.
+    #[derive(Clone, Copy, Default)]
+    struct Turn {
+        rest: f32,
+        at: Option<f64>,
+    }
+    let id = field.id.with("wheel");
+    if !field.has_focus() || !field.contains_pointer() {
+        ui.data_mut(|d| d.remove::<Turn>(id));
+        return false;
+    }
+    let turned = wheel_notches(ui);
+    if turned == 0.0 {
+        return false;
+    }
+    let mut turn: Turn = ui.data(|d| d.get_temp(id)).unwrap_or_default();
+    turn.rest = (turn.rest - turned).clamp(-100.0, 100.0);
+    let whole = f64::from(turn.rest.trunc());
+    turn.rest = turn.rest.fract();
+    let now = ui.input(|i| i.time);
+    let old = value.to_f64();
+    let new = if whole > 0.0 { ((old / step + 1e-3).floor() + whole) * step } else { ((old / step - 1e-3).ceil() + whole) * step };
+    // A value outside the range is left there until it is turned back to it.
+    let new = new.clamp(range.start().min(old), range.end().max(old));
+    let moved = whole != 0.0 && new.is_finite() && new != old;
+    if moved {
+        *value = N::from_f64(new);
+        // The field shows the new number, not what was being typed in it.
+        ui.data_mut(|d| d.remove_temp::<String>(field.id));
+        if turn.at.is_some_and(|at| now - at < 0.6) {
+            app.session.join_next_undo();
+        }
+        turn.at = Some(now);
+    }
+    ui.data_mut(|d| d.insert_temp(id, turn));
+    moved
+}
+
+/// How many notches the wheel turned in this frame (down is positive), which then scrolls nothing.
+fn wheel_notches(ui: &Ui) -> f32 {
+    ui.input_mut(|i| {
+        let mut notches = 0.0f32;
+        for e in &i.events {
+            if let egui::Event::MouseWheel { unit, delta, modifiers, .. } = e
+                && !modifiers.any()
+                && delta.y.is_finite()
+            {
+                notches -= if *unit == egui::MouseWheelUnit::Point { delta.y / WHEEL_NOTCH } else { delta.y };
+            }
+        }
+        i.smooth_scroll_delta = egui::Vec2::ZERO;
+        notches
+    })
 }
 
 /// Where the widget `id` is, if it was drawn in this frame or the last one. Unlike

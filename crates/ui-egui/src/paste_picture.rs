@@ -311,7 +311,7 @@ mod tests {
         assert_eq!(pictures(&mut a), 0);
         // Copied files that aren't pictures leave Paste to the usual clipboard.
         let mut a = app_with(|| Some(ClipboardPicture::Files(vec![PathBuf::from("/tmp/notes.txt")])));
-        assert_eq!(a.run("edit.paste", json!({})).unwrap_err(), "the clipboard is empty");
+        assert_eq!(a.run("edit.paste", json!({})).unwrap_err(), "There is nothing on the clipboard that can be pasted here.");
     }
 
     /// The ribbon and context-menu Paste commands send no text; the system clipboard's text is

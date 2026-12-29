@@ -1959,16 +1959,15 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                     });
                     ui.end_row();
                     ui.label(tl!("Language:"));
-                    let lang_name = crate::dialogs_layout::LANGUAGES
-                        .iter()
-                        .find(|(tag, _)| tag.eq_ignore_ascii_case(lang))
-                        .map_or_else(|| if lang.is_empty() { tl!("Automatic").to_string() } else { lang.clone() }, |(_, name)| tl!(name).to_string());
+                    let lang_name = if lang.is_empty() { tl!("Automatic").to_string() } else { crate::language_names::shown(Some(lang)) };
                     egui::ComboBox::from_id_salt("fontdlg_language").selected_text(lang_name).show_ui(ui, |ui| {
                         if ui.pick_label(lang.is_empty(), tl!("Automatic")).clicked() {
                             lang.clear();
                         }
-                        for (tag, name) in crate::dialogs_layout::LANGUAGES {
-                            ui.pick_value(lang, tag.to_string(), tl!(name));
+                        for (tag, name) in crate::language_names::named() {
+                            if ui.pick_label(crate::language_names::same(lang, tag), name).clicked() {
+                                *lang = tag.to_string();
+                            }
                         }
                     });
                     ui.end_row();
@@ -2048,7 +2047,12 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                         let edited = ui
                             .add_enabled(
                                 kind.is_some_and(|k| k != 0),
-                                crate::numfield::NumField::maybe(&mut by, 1.0).speed(0.1).range(0.0..=1584.0).suffix(" pt").spinner().width(76.0),
+                                crate::numfield::NumField::maybe(&mut by, 1.0)
+                                    .speed(0.1)
+                                    .range(0.0..=1584.0)
+                                    .suffix(crate::options::suffix(doc4me_geom::Unit::Points))
+                                    .spinner()
+                                    .width(76.0),
                             )
                             .changed();
                         if (kind != was || edited)

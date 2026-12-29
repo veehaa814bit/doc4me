@@ -389,6 +389,8 @@ fn services(file_dialog: file_dialogs::Hook, ctx: &egui::Context) -> Services {
         animations_enabled: Some(animations::hook(ctx)),
         clipboard_text: Some(Box::new(|| arboard::Clipboard::new().ok()?.get_text().ok())),
         system_clipboard: Some(system_clipboard::service()),
+        #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+        set_primary_text: Some(Box::new(system_clipboard::set_primary)),
         ..Default::default()
     }
 }

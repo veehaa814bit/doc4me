@@ -214,6 +214,18 @@ pub(crate) fn wrapped_entry_leader(s: &mut Session, i: usize, start: usize, last
     entry_leader(s, &tabs)
 }
 
+/// The index Insert Index will update, and the leader before its page numbers now.
+pub fn index_settings(s: &mut Session) -> Option<(FieldCode, Option<TabLeader>)> {
+    if let Some((i, instr)) = index_field(s) {
+        return Some((FieldCode::parse(&instr), inline_entry_leader(s, i)));
+    }
+    (0..s.doc.body.len()).find_map(|i| {
+        let w = super::wrapped_lists::wrapped_list(s, i)?;
+        let field = FieldCode::parse(&w.instr);
+        (field.name == "INDEX").then(|| (field, wrapped_entry_leader(s, i, w.start, w.last, w.end)))
+    })
+}
+
 /// Whether an INDEX field (a plain one or a range field, as Word files hold it) sits in the main
 /// text's own paragraphs (`main`), or anywhere else a reader sees: a table cell, a text box, a
 /// header or a footer in use. Stored headers and footers no page shows (a first-page header

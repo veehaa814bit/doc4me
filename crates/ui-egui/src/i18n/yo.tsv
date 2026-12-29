@@ -3864,3 +3864,123 @@
 	Page Number Format	Page Number Format
 	Continue from previous section	Continue from previous section
 	Page numbering	Page numbering
+	Default (field language)	Default (field language)
+	Uppercase	Uppercase
+	Lowercase	Lowercase
+	First capital	First capital
+	Title case	Title case
+	Style name:	Style name:
+	Text of the nearest paragraph in a style, for running headers	Text of the nearest paragraph in a style, for running headers
+	Take the last match on the page	Take the last match on the page
+	Show its list number	Show its list number
+	Show its number relative to this field	Show its number relative to this field
+	Show its number with all higher levels	Show its number with all higher levels
+	Number only, without the label's words	Number only, without the label's words
+	Add whether it is above or below	Add whether it is above or below
+	There is nothing on the clipboard that can be pasted here.	There is nothing on the clipboard that can be pasted here.
+	English (Australia)	English (Australia)
+	English (Canada)	English (Canada)
+	English (India)	English (India)
+	English (Ireland)	English (Ireland)
+	English (New Zealand)	English (New Zealand)
+	English (South Africa)	English (South Africa)
+	Spanish (Latin America)	Spanish (Latin America)
+	Afrikaans	Afrikaans
+	Belarusian	Belarusian
+	Bosnian	Bosnian
+	Catalan	Catalan
+	Catalan (Valencian)	Catalan (Valencian)
+	Welsh	Welsh
+	Esperanto	Esperanto
+	Persian	Persian
+	Irish	Irish
+	Galician	Galician
+	Armenian	Armenian
+	Icelandic	Icelandic
+	Georgian	Georgian
+	Lithuanian	Lithuanian
+	Latvian	Latvian
+	Macedonian	Macedonian
+	Norwegian (Nynorsk)	Norwegian (Nynorsk)
+	Romanian	Romanian
+	Slovak	Slovak
+	Slovenian	Slovenian
+	Albanian	Albanian
+	Swahili	Swahili
+	Tamil	Tamil
+	U.A.E.	U.A.E.
+	Angola	Angola
+	Argentina	Argentina
+	Austria	Austria
+	Australia	Australia
+	Bosnia and Herzegovina	Bosnia and Herzegovina
+	Belgium	Belgium
+	Bolivia	Bolivia
+	Brazil	Brazil
+	Belarus	Belarus
+	Canada	Canada
+	Switzerland	Switzerland
+	Chile	Chile
+	China	China
+	Colombia	Colombia
+	Costa Rica	Costa Rica
+	Cuba	Cuba
+	Cabo Verde	Cabo Verde
+	Cyprus	Cyprus
+	Germany	Germany
+	Dominican Republic	Dominican Republic
+	Ecuador	Ecuador
+	Egypt	Egypt
+	Spain	Spain
+	Finland	Finland
+	France	France
+	United Kingdom	United Kingdom
+	Equatorial Guinea	Equatorial Guinea
+	Guatemala	Guatemala
+	Hong Kong SAR	Hong Kong SAR
+	Honduras	Honduras
+	Ireland	Ireland
+	India	India
+	Iraq	Iraq
+	Italy	Italy
+	Jamaica	Jamaica
+	Jordan	Jordan
+	Kuwait	Kuwait
+	Kazakhstan	Kazakhstan
+	Lebanon	Lebanon
+	Liechtenstein	Liechtenstein
+	Luxembourg	Luxembourg
+	Morocco	Morocco
+	Monaco	Monaco
+	Montenegro	Montenegro
+	Macao SAR	Macao SAR
+	Mexico	Mexico
+	Malaysia	Malaysia
+	Mozambique	Mozambique
+	Nicaragua	Nicaragua
+	Netherlands	Netherlands
+	New Zealand	New Zealand
+	Panama	Panama
+	Peru	Peru
+	Philippines	Philippines
+	Puerto Rico	Puerto Rico
+	Portugal	Portugal
+	Paraguay	Paraguay
+	Qatar	Qatar
+	Russia	Russia
+	Singapore	Singapore
+	El Salvador	El Salvador
+	Syria	Syria
+	Taiwan	Taiwan
+	Ukraine	Ukraine
+	United States	United States
+	Uruguay	Uruguay
+	Venezuela	Venezuela
+	South Africa	South Africa
+	{language} ({region})	{language} ({region})
+	Portuguese	Portuguese
+	Chinese	Chinese
+	Norwegian	Norwegian
+	cm	cm
+	mm	mm
+	pi	pi

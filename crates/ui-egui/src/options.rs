@@ -41,7 +41,39 @@ pub(crate) fn localized(number: &str) -> String {
 
 /// A length in the selected unit and region's decimal format.
 pub fn length(pt: f32) -> String {
-    unit().format_with(pt, decimal())
+    length_in(unit(), pt)
+}
+
+/// A length in `unit`, with the region's decimal separator and the unit as the interface's
+/// language writes it.
+pub fn length_in(unit: Unit, pt: f32) -> String {
+    let text = unit.format_with(pt, decimal());
+    text.strip_suffix(unit.suffix()).map_or(text.clone(), |number| format!("{number}{}", suffix(unit)))
+}
+
+/// What a length in `unit` ends with, as the interface's language writes it (` см` in Russian).
+/// Inches are `"` everywhere.
+pub fn suffix(unit: Unit) -> String {
+    abbreviation(unit).map_or(unit.suffix().to_string(), |name| format!(" {name}"))
+}
+
+fn abbreviation(unit: Unit) -> Option<&'static str> {
+    Some(match unit {
+        Unit::Inches => return None,
+        Unit::Centimeters => tl!("cm"),
+        Unit::Millimeters => tl!("mm"),
+        Unit::Points => tl!("pt"),
+        Unit::Picas => tl!("pi"),
+    })
+}
+
+/// What a notch of the wheel changes a length by, in `unit`.
+pub fn step(unit: Unit) -> f64 {
+    match unit {
+        Unit::Inches | Unit::Centimeters => 0.1,
+        Unit::Picas => 0.5,
+        Unit::Millimeters | Unit::Points => 1.0,
+    }
 }
 
 /// Add the selected measurement unit and regional decimal separator to a length field.
@@ -53,7 +85,7 @@ pub trait MeasureExt: Sized {
 impl MeasureExt for crate::numfield::NumField<'_> {
     fn measure(self, unit: Unit) -> Self {
         let sep = decimal();
-        self.suffix(unit.suffix())
+        self.suffix(suffix(unit))
             .custom_formatter(move |n, decimals| {
                 let s = egui::emath::format_with_decimals_in_range(n, decimals);
                 if sep == '.' { s } else { s.replace('.', &sep.to_string()) }
@@ -72,7 +104,7 @@ impl MeasureExt for egui::DragValue<'_> {
         // What the field shows, which is rounded: left as it is, it doesn't change the value.
         let shown = std::rc::Rc::new(std::cell::RefCell::new(String::new()));
         let showing = shown.clone();
-        self.suffix(unit.suffix())
+        self.suffix(suffix(unit))
             .custom_formatter(move |n, decimals| {
                 let s = egui::emath::format_with_decimals_in_range(n, decimals);
                 let s = if sep == '.' { s } else { s.replace('.', &sep.to_string()) };
@@ -92,8 +124,18 @@ impl MeasureExt for egui::DragValue<'_> {
     }
 }
 
-fn parse_length(text: &str, unit: Unit) -> Option<f64> {
-    let text: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+/// A typed length in `unit`, in any unit, by its English name or as the interface's language
+/// writes it.
+pub(crate) fn parse_length(text: &str, unit: Unit) -> Option<f64> {
+    let mut text: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+    for (known, _) in UNITS {
+        let Some(name) = abbreviation(known) else { continue };
+        let name: String = name.chars().filter(|c| !c.is_whitespace()).collect();
+        if let Some(number) = text.strip_suffix(name.as_str()).filter(|_| !name.is_ascii()) {
+            text = format!("{number}{}", known.suffix().trim());
+            break;
+        }
+    }
     doc4me_geom::parse_measure(&text, unit).map(|pt| f64::from(pt / unit.pt_per_unit()))
 }
 
@@ -247,10 +289,14 @@ fn general(app: &mut WordApp, ui: &mut Ui) {
     section(ui, "Personalize");
     egui::Grid::new("options_user").num_columns(2).spacing(vec2(8.0, 6.0)).show(ui, |ui| {
         ui.label(tl!("User name:"));
+        // Protection lets people into parts of the document by this name.
+        let free = !doc4me_engine::cmd::protect::enforced(&app.session.doc);
         let mut n = app.session.author.clone();
-        let field = ui.add(crate::widgets::text_line(&mut n).desired_width(260.0));
+        let field = crate::widgets::text_line(&mut n).desired_width(260.0).char_limit(doc4me_engine::cmd::file::MAX_AUTHOR_CHARS);
+        let field = ui.add_enabled(free, field).on_disabled_hover_text(tl!("Stop Protection"));
+        crate::widgets::name_field(&field, tl!("User name:"));
         if field.changed() {
-            app.session.author = n;
+            app.session.author = n.chars().filter(|c| !c.is_control()).collect();
         }
         ui.end_row();
         ui.label(tl!("Initials:"));
@@ -533,50 +579,51 @@ fn custom_dictionary(app: &mut WordApp, ui: &mut Ui) {
     ui.data_mut(|d| d.insert_temp(id, word));
     ui.add_space(4.0);
     let saved = app.session.prefs.custom_dictionary.clone().unwrap_or_default();
-    let id = egui::Id::new("options_dictionary_file");
-    let mut file = ui.data(|d| d.get_temp::<String>(id)).unwrap_or_else(|| saved.clone());
-    ui.label(tl!("Dictionary file:"));
+    path_setting(app, ui, "Dictionary file:", "Not set: kept with the settings", "customDictionary", &saved);
+    note(ui, "A text file with one word per line, such as CUSTOM.DIC, that other programs can share.");
+}
+
+/// A file or folder setting that is typed: Enter or Apply saves it, not each key, which would pass
+/// through shorter names that exist too. Leaving the page, or a change of the setting from
+/// elsewhere, drops what was typed and not applied.
+fn path_setting(app: &mut WordApp, ui: &mut Ui, label: &str, hint: &str, key: &str, saved: &str) {
+    #[derive(Clone, Default)]
+    struct Draft {
+        text: String,
+        saved: String,
+        pass: u64,
+    }
+    let id = egui::Id::new(("options_path", key));
+    let pass = ui.ctx().cumulative_pass_nr();
+    let draft: Option<Draft> = ui.data(|d| d.get_temp(id));
+    let mut text = draft.filter(|d| d.saved == saved && pass.saturating_sub(d.pass) <= 2).map_or_else(|| saved.to_string(), |d| d.text);
+    let name = ui.label(tl!(label)).id;
+    let mut apply = None;
     ui.horizontal(|ui| {
-        ui.add(crate::widgets::text_line(&mut file).desired_width(320.0).hint_text(tl!("Not set: kept with the settings")));
-        let changed = file.trim() != saved;
-        if ui.add_enabled(changed, egui::Button::new(tl!("Apply"))).clicked() {
-            set(app, json!({"customDictionary": file.trim()}));
+        let field = ui.add(crate::widgets::text_line(&mut text).desired_width(320.0).hint_text(tl!(hint))).labelled_by(name);
+        crate::widgets::name_field(&field, tl!(label));
+        let enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        let changed = text.trim() != saved;
+        if ui.add_enabled(changed, egui::Button::new(tl!("Apply"))).clicked() || (enter && changed) {
+            apply = Some(if text.trim().is_empty() { "auto".to_string() } else { text.trim().to_string() });
         }
         if ui.add_enabled(!saved.is_empty(), egui::Button::new(tl!("Clear"))).clicked() {
-            set(app, json!({"customDictionary": "auto"}));
-            file.clear();
+            apply = Some("auto".into());
         }
     });
-    ui.data_mut(|d| d.insert_temp(id, file));
-    note(ui, "A text file with one word per line, such as CUSTOM.DIC, that other programs can share.");
+    // A refused path stays in the box to be put right.
+    if let Some(path) = apply
+        && let Err(error) = app.run("file.options", json!({ key: path }))
+    {
+        app.status(error);
+    }
+    ui.data_mut(|d| d.insert_temp(id, Draft { text, saved: saved.to_string(), pass }));
 }
 
 /// Search a user-selected folder for Hunspell dictionaries before the system locations.
 fn dictionaries(app: &mut WordApp, ui: &mut Ui) {
     let saved = app.session.prefs.dictionaries_folder.clone().unwrap_or_default();
-    let id = egui::Id::new("options_dictionaries_folder");
-    let mut folder = ui.data(|d| d.get_temp::<String>(id)).unwrap_or_else(|| saved.clone());
-    ui.label(tl!("Dictionaries folder:"));
-    ui.horizontal(|ui| {
-        let r = ui.add(egui::TextEdit::singleline(&mut folder).desired_width(320.0).hint_text(tl!("Not set: the system's usual places")));
-        let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        let changed = folder.trim() != saved;
-        if ui.add_enabled(changed, egui::Button::new(tl!("Apply"))).clicked() || (enter && changed) {
-            if let Err(e) = app.run("file.options", json!({"dictionariesFolder": folder.trim()})) {
-                app.status(e);
-            } else {
-                folder = app.session.prefs.dictionaries_folder.clone().unwrap_or_default();
-            }
-        }
-        if ui.add_enabled(!saved.is_empty(), egui::Button::new(tl!("Clear"))).clicked() {
-            if let Err(e) = app.run("file.options", json!({"dictionariesFolder": "auto"})) {
-                app.status(e);
-            } else {
-                folder.clear();
-            }
-        }
-    });
-    ui.data_mut(|d| d.insert_temp(id, folder));
+    path_setting(app, ui, "Dictionaries folder:", "Not set: the system's usual places", "dictionariesFolder", &saved);
     note(ui, "Hunspell .aff and .dic files here are searched before the system's usual places.");
     for (lang, path) in doc4me_engine::proof::installed_dictionaries() {
         let source = path.map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| tl!("Not installed").to_string());
@@ -653,13 +700,13 @@ fn language(app: &mut WordApp, ui: &mut Ui) {
     ui.add_space(8.0);
     section(ui, "Default proofing language for new documents");
     let chosen = app.session.prefs.default_language.clone();
-    let label = chosen.as_deref().map(|tag| crate::ribbon::language_name(Some(tag))).unwrap_or_else(|| tl!("Use editing language").to_string());
+    let label = chosen.as_deref().map(|tag| crate::language_names::shown(Some(tag))).unwrap_or_else(|| tl!("Use editing language").to_string());
     egui::ComboBox::from_id_salt("default_proofing_language").selected_text(label).width(270.0).show_ui(ui, |ui| {
         if ui.pick_label(chosen.is_none(), tl!("Use editing language")).clicked() {
             set(app, json!({"defaultLanguage": "auto"}));
         }
-        for (tag, name) in crate::ribbon::PROOFING_LANGUAGES {
-            if ui.pick_label(chosen.as_deref().is_some_and(|x| x.eq_ignore_ascii_case(tag)), tl!(name)).clicked() {
+        for (tag, name) in crate::ribbon::menu_languages(app, chosen.as_deref().unwrap_or_default()) {
+            if ui.pick_label(chosen.as_deref().is_some_and(|x| crate::language_names::same(x, &tag)), name).clicked() {
                 set(app, json!({"defaultLanguage": tag}));
             }
         }
@@ -683,7 +730,7 @@ fn language(app: &mut WordApp, ui: &mut Ui) {
             let locale = pack.locale;
             let installed = app.session.prefs.proof_packs.contains_key(locale);
             ui.horizontal(|ui| {
-                ui.label(pack.name);
+                ui.label(crate::language_names::shown(Some(&crate::language_names::tag_for_pack(locale)))).on_hover_text(pack.name);
                 if let Some((done, total)) = app.language_pack_download.as_ref().and_then(|job| job.bytes(locale)) {
                     ui.add(egui::ProgressBar::new(done as f32 / total as f32).show_percentage());
                     ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));

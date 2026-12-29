@@ -105,6 +105,7 @@ mod ime_delete;
 pub mod ink;
 pub mod keys;
 mod keytips;
+mod language_names;
 pub mod language_packs;
 mod line_looks;
 mod list_levels;
@@ -124,6 +125,7 @@ pub mod paste_picture;
 pub mod pointer;
 mod position_menu;
 pub mod previews;
+mod primary_selection;
 pub mod print_page;
 pub mod printing;
 pub mod read_aloud;
@@ -136,6 +138,7 @@ mod ruler_tabs;
 pub mod screen_clip;
 pub mod scroll;
 mod shape_gradient;
+mod shape_menu;
 pub mod spelling_pane;
 pub mod style_format;
 pub mod system_clipboard;
@@ -234,6 +237,9 @@ pub struct Services {
     /// Desktop: the text on the system clipboard, if any. Ctrl+V gets it from egui's paste event;
     /// the ribbon and context-menu Paste read it here (#584).
     pub clipboard_text: Option<Box<dyn Fn() -> Option<String>>>,
+    /// Linux and the BSDs: put text on the primary selection, which a middle click in another
+    /// program pastes. False when the system didn't take it. See [`primary_selection`].
+    pub set_primary_text: Option<Box<dyn Fn(&str) -> bool>>,
     /// Desktop: the system clipboard in more formats than text (HTML, RTF, pictures), so copied
     /// objects reach other programs and other Doc4Me windows. See [`system_clipboard`].
     pub system_clipboard: Option<system_clipboard::SystemClipboard>,
@@ -314,8 +320,8 @@ pub struct UiState {
     #[serde(rename = "dark", skip_serializing)]
     pub(crate) legacy_dark: Option<bool>,
     pub nav_tab: String,
-    /// User name (File › Options) for comments and tracked changes; empty keeps the default.
-    pub author: String,
+    /// User name (File › Options) for comments and tracked changes. `None` keeps the default.
+    pub author: Option<String>,
     /// Desktop: the main window's size and position, restored at the next launch.
     pub window: Option<window_geometry::WindowGeometry>,
     /// Interface language: `auto` (follow the system) or a code from [`i18n::LANGUAGES`].
@@ -387,6 +393,8 @@ pub struct UiState {
     /// Caption labels the user added (References › Insert Caption › New Label), kept between
     /// runs like Word keeps them in its Normal template (#402).
     pub caption_labels: Vec<String>,
+    /// The label Insert Caption used last, which it offers next time.
+    pub last_caption_label: String,
     /// The Bullet Library's bullets (#11245); `None` (never changed) is the built-in library.
     #[serde(deserialize_with = "crate::bullet_library::lenient", skip_serializing_if = "Option::is_none")]
     pub bullet_library: Option<Vec<crate::dialogs_bullet::DefineBulletForm>>,
@@ -483,7 +491,7 @@ impl Default for UiState {
             animations: theme::Animations::default(),
             legacy_dark: None,
             nav_tab: "headings".into(),
-            author: String::new(),
+            author: None,
             window: None,
             language: i18n::AUTO.into(),
             editing: doc4me_engine::Prefs::default(),
@@ -514,6 +522,7 @@ impl Default for UiState {
             wp_help: dialogs_wphelp::HelpOptions::default(),
             ribbon: doc4me_engine::RibbonLayout::default(),
             caption_labels: Vec::new(),
+            last_caption_label: String::new(),
             date_time_format: String::new(),
             date_time_language: String::new(),
             date_time_update: false,
@@ -635,6 +644,8 @@ pub struct WordApp {
     pub lists_pane: lists_pane::ListsPane,
     pub status_msg: Option<(String, f64)>,
     pub(crate) field_clipboard: field_clipboard::FieldClipboard,
+    /// Selections put on the primary selection so far, by any window.
+    pub(crate) primary_offers: u64,
     pub previews: previews::Previews,
     /// Media key of the picture a pending Change Picture replaces (#147).
     pub change_picture_target: Option<String>,
@@ -917,6 +928,7 @@ impl WordApp {
             lists_pane: Default::default(),
             status_msg: None,
             field_clipboard: Default::default(),
+            primary_offers: 0,
             previews: previews::Previews::default(),
             integrated_titlebar: false,
             control_rx: None,
@@ -1012,7 +1024,7 @@ impl WordApp {
     /// preferences.
     pub fn prefs(&self) -> UiState {
         let mut ui = self.ui.clone();
-        ui.author = self.session.author.clone();
+        ui.author = Some(self.session.author.clone());
         ui.initials = self.session.initials.clone();
         ui.dictionary = doc4me_engine::proof::user_dictionary();
         ui.editing = self.session.prefs.clone();
@@ -1039,8 +1051,8 @@ impl WordApp {
             self.ui.theme = if dark { theme::Appearance::Dark } else { theme::Appearance::Light };
         }
         // The session owns the name from here on; `prefs` copies it back when saving.
-        let author = std::mem::take(&mut self.ui.author);
-        if !author.trim().is_empty() {
+        // A name the user cleared stays blank.
+        if let Some(author) = self.ui.author.take().filter(|name| name.is_empty() || !name.trim().is_empty()) {
             self.session.author = author;
         }
         self.session.initials = std::mem::take(&mut self.ui.initials).chars().take(doc4me_engine::cmd::options::MAX_INITIALS_CHARS).collect();
@@ -1150,10 +1162,11 @@ impl WordApp {
         // The ribbon and context-menu Paste commands send no text: read the system clipboard's, as
         // Ctrl+V's paste event carries it (#584).
         let mut params = params;
-        // Paste and Paste Special also get the clipboard's HTML and RTF: a Doc4Me copy (ours or
+        // All but Keep Text Only also get the clipboard's HTML and RTF: a Doc4Me copy (ours or
         // another window's) or another program's formatted content.
-        let doc4me_copy = matches!(id, "edit.paste" | "edit.pasteSpecial") && system_clipboard::add_rich(self, &mut params);
-        if matches!(id, "edit.paste" | "edit.pasteText" | "edit.pasteMerge" | "edit.pasteSpecial")
+        let pastes = matches!(id, "edit.paste" | "edit.pasteText" | "edit.pasteMerge" | "edit.pasteNestedTable" | "edit.pasteSpecial");
+        let doc4me_copy = pastes && id != "edit.pasteText" && system_clipboard::add_rich(self, &mut params);
+        if pastes
             && params.get("text").is_none()
             && let Some(text) = self.services.clipboard_text.as_ref().and_then(|f| f()).filter(|t| !t.is_empty())
             && let Some(o) = params.as_object_mut()
@@ -1172,7 +1185,7 @@ impl WordApp {
         // Paste without system clipboard text: a picture there is newer than our own copy (copying
         // here replaces the clipboard), so it wins (#45), unless the clipboard holds a Doc4Me
         // copy, whose picture is only for other programs.
-        if id == "edit.paste"
+        if matches!(id, "edit.paste" | "edit.pasteMerge" | "edit.pasteNestedTable")
             && params.get("text").is_none()
             && !doc4me_copy
             && let Some(r) = paste_picture::paste(self)
@@ -1189,7 +1202,18 @@ impl WordApp {
         }
         // Find goes to a match to show it, from the dialog, the ribbon or a shortcut alike.
         let searched = matches!(id, "edit.find" | "edit.findNext" | "edit.findPrevious" | "edit.replace");
-        let r = self.execute_user(id, params);
+        let mut r = self.execute_user(id, params);
+        // The clipboard can hold what no paste reads (a copied file, a sound): that isn't empty.
+        if pastes && (self.services.system_clipboard.is_some() || self.services.clipboard_picture.is_some()) {
+            r = r.map_err(|e| {
+                if e != "the clipboard is empty" {
+                    return e;
+                }
+                let e = tl!("There is nothing on the clipboard that can be pasted here.").to_string();
+                self.status(e.clone());
+                e
+            });
+        }
         if searched {
             mini_toolbar::put_away_if_moved(self, &previous_selection);
         }
@@ -3096,6 +3120,7 @@ impl WordApp {
         crate::announce::expose(self, &ctx);
         // Typing and formatting land here, after `logic` has reported.
         self.report_dirty();
+        primary_selection::share(self, &ctx);
         // Paint a selected arrow only after every widget has had a chance to request a cursor.
         pointer::paint(&ctx, self.ui.pointer);
     }
@@ -4523,7 +4548,7 @@ mod tests {
 
         // A later rename is what gets saved next, not the name loaded at startup.
         second.run("file.setAuthor", json!({"name": "Grace Hopper"})).unwrap();
-        assert_eq!(second.prefs().author, "Grace Hopper");
+        assert_eq!(second.prefs().author.as_deref(), Some("Grace Hopper"));
     }
 
     const UNSAVED: &str = "My unsaved novel chapter";
@@ -5679,6 +5704,13 @@ mod tests {
         assert_eq!(a.session.author, default);
         assert_eq!(a.ui.theme, theme::Appearance::Dark);
         assert!(!a.ui.backstage);
+        a.apply_prefs(serde_json::from_str(r#"{"author": "   "}"#).unwrap());
+        assert_eq!(a.session.author, default);
+        a.session.author.clear();
+        let saved = serde_json::to_string(&a.prefs()).unwrap();
+        let mut b = app();
+        b.apply_prefs(serde_json::from_str(&saved).unwrap());
+        assert_eq!(b.session.author, "", "a name cleared on purpose stays cleared");
     }
 
     /// #115: the old dark-mode switch migrates to Light/Dark; a saved System stays System, and the
