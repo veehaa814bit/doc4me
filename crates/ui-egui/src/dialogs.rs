@@ -4032,7 +4032,8 @@ mod tests {
             ("tr", "italik", "İtalik   —   Giriş › Yazı Tipi"),
             ("tr", "İTALİK", "İtalik   —   Giriş › Yazı Tipi"),
             ("tr", "içindekiler", "İçindekiler Tablosu   —   Başvurular › İçindekiler Tablosu"),
-            ("tr", "YAZI TİPİ", "İtalik   —   Giriş › Yazı Tipi"),
+            // Commands with the words in their names fill the list before the rest of their group.
+            ("tr", "YAZI TİPİ", "Yazı Tipi Boyutu   —   Giriş › Yazı Tipi"),
             ("tr", "INSERT", "Tablo   —   Ekle › Tablolar"),
             ("tr", "INSERT.TABLE", "Tablo   —   Ekle › Tablolar"),
             ("tr", "FORMAT.ITALIC", "İtalik   —   Giriş › Yazı Tipi"),

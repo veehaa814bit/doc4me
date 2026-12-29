@@ -3038,48 +3038,48 @@ spacing	Normal	Обычный
 	Hanja to Hangul	Ханча в хангыль
 	Put the caret in Korean text to choose its Hanja.	Поместите курсор в корейский текст, чтобы выбрать ханча.
 	The selection, or the whole document when nothing is selected.	Выделенный фрагмент или весь документ, если ничего не выделено.
-	Add frame	Add frame
-	Attributes:	Attributes:
-	Border color:	Border color:
-	Border width:	Border width:
-	Choose how the custom XML editor displays names and removes schema references.	Choose how the custom XML editor displays names and removes schema references.
-	Confirm before removing a schema reference	Confirm before removing a schema reference
-	Elements:	Elements:
-	Enter an absolute HTTP(S) or URN schema URI.	Enter an absolute HTTP(S) or URN schema URI.
-	Frame URL	Frame URL
-	Frame borders:	Frame borders:
-	Frame spacing:	Frame spacing:
-	Frames:	Frames:
-	Frameset Properties	Frameset Properties
+	Add frame	Добавить рамку
+	Attributes:	Атрибуты:
+	Border color:	Цвет границы:
+	Border width:	Ширина границы:
+	Choose how the custom XML editor displays names and removes schema references.	Укажите, как редактор настраиваемого XML показывает имена и удаляет ссылки на схемы.
+	Confirm before removing a schema reference	Запрашивать подтверждение перед удалением ссылки на схему
+	Elements:	Элементы:
+	Enter an absolute HTTP(S) or URN schema URI.	Введите абсолютный URI схемы вида HTTP(S) или URN.
+	Frame URL	URL рамки
+	Frame borders:	Границы рамок:
+	Frame spacing:	Расстояние между рамками:
+	Frames:	Рамки:
+	Frameset Properties	Свойства набора рамок
 	Hide	Скрыть
-	Margin height:	Margin height:
-	Margin width:	Margin width:
-	No resize	No resize
-	No schema references	No schema references
+	Margin height:	Высота поля:
+	Margin width:	Ширина поля:
+	No resize	Без изменения размера
+	No schema references	Нет ссылок на схемы
 	Optional	Опционально
-	Optional, 0–1000	Optional, 0–1000
-	Pixels (0–100)	Pixels (0–100)
-	Remove Attribute	Remove Attribute
-	Remove schema reference {schema}?	Remove schema reference {schema}?
-	Rows:	Rows:
-	Schema Library	Schema Library
-	Schema URI:	Schema URI:
-	Schemas:	Schemas:
-	Scrolling:	Scrolling:
-	Select a custom XML store with editable datastore properties first.	Select a custom XML store with editable datastore properties first.
-	Select an XML element to add, change, or remove one of its attributes.	Select an XML element to add, change, or remove one of its attributes.
-	Selected element: {name}	Selected element: {name}
-	Set Attribute	Set Attribute
-	Show namespace URIs beside XML names	Show namespace URIs beside XML names
-	Store: {store}	Store: {store}
-	This XML store is preserved but cannot be edited here.	This XML store is preserved but cannot be edited here.
-	This document has no custom XML stores.	This document has no custom XML stores.
-	This store has no datastore properties part for schema references.	This store has no datastore properties part for schema references.
-	This store has no elements available for editing.	This store has no elements available for editing.
+	Optional, 0–1000	Необязательно, 0–1000
+	Pixels (0–100)	Пиксели (0–100)
+	Remove Attribute	Удалить атрибут
+	Remove schema reference {schema}?	Удалить ссылку на схему {schema}?
+	Rows:	Строки:
+	Schema Library	Библиотека схем
+	Schema URI:	URI схемы:
+	Schemas:	Схемы:
+	Scrolling:	Прокрутка:
+	Select a custom XML store with editable datastore properties first.	Сначала выберите хранилище настраиваемого XML с изменяемыми свойствами хранилища данных.
+	Select an XML element to add, change, or remove one of its attributes.	Выберите элемент XML, чтобы добавить, изменить или удалить его атрибут.
+	Selected element: {name}	Выбранный элемент: {name}
+	Set Attribute	Задать атрибут
+	Show namespace URIs beside XML names	Показывать URI пространств имён рядом с именами XML
+	Store: {store}	Хранилище: {store}
+	This XML store is preserved but cannot be edited here.	Это хранилище XML сохраняется, но изменить его здесь нельзя.
+	This document has no custom XML stores.	В этом документе нет хранилищ настраиваемого XML.
+	This store has no datastore properties part for schema references.	В этом хранилище нет части со свойствами для ссылок на схемы.
+	This store has no elements available for editing.	В этом хранилище нет элементов для изменения.
 	Value:	Значение:
-	View and manage schema references associated with custom XML stores.	View and manage schema references associated with custom XML stores.
-	XML Element Attributes	XML Element Attributes
-	XML Options	XML Options
+	View and manage schema references associated with custom XML stores.	Просмотр ссылок на схемы хранилищ настраиваемого XML и управление ими.
+	XML Element Attributes	Атрибуты элемента XML
+	XML Options	Параметры XML
 	e.g. 25%,*	e.g. 25%,*
 	e.g. 30%,*	e.g. 30%,*
 	Web	Web
@@ -3106,280 +3106,280 @@ spacing	Normal	Обычный
 	Update All	Обновить всё
 
 # English fallback entries: replace with native translations in a future localization pass.
-	1 font not installed	1 font not installed
-	A booklet is printed on landscape sheets with two pages side by side, then folded.	A booklet is printed on landscape sheets with two pages side by side, then folded.
-	Add Space After Paragraph	Add Space After Paragraph
-	Applies to new blank documents. Open documents and templates keep their own fonts.	Applies to new blank documents. Open documents and templates keep their own fonts.
-	Black arrow	Black arrow
-	Book fold	Book fold
+	1 font not installed	Не установлен 1 шрифт
+	A booklet is printed on landscape sheets with two pages side by side, then folded.	Брошюра печатается на альбомных листах по две страницы рядом, затем листы складываются.
+	Add Space After Paragraph	Добавить интервал после абзаца
+	Applies to new blank documents. Open documents and templates keep their own fonts.	Применяется к новым пустым документам. Открытые документы и шаблоны сохраняют свои шрифты.
+	Black arrow	Чёрная стрелка
+	Book fold	Брошюра
 	Bookmarks	Закладки
-	Bottom edge	Bottom edge
-	Bring in Front of Text	Bring in Front of Text
+	Bottom edge	Нижний край
+	Bring in Front of Text	Поместить перед текстом
 	Bring to Front	На передний план
-	Browse Google Drive…	Browse Google Drive…
-	Browse OneDrive…	Browse OneDrive…
-	Bullet character	Bullet character
-	Cat	Cat
-	Centred across the page.	Centred across the page.
-	Changes only the arrow. The pointers for typing text, links and resizing stay the system's.	Changes only the arrow. The pointers for typing text, links and resizing stay the system's.
-	Check Automatically	Check Automatically
+	Browse Google Drive…	Обзор Google Диска…
+	Browse OneDrive…	Обзор OneDrive…
+	Bullet character	Символ маркера
+	Cat	Кошка
+	Centred across the page.	По центру страницы.
+	Changes only the arrow. The pointers for typing text, links and resizing stay the system's.	Меняется только стрелка. Указатели для ввода текста, ссылок и изменения размера остаются системными.
+	Check Automatically	Проверять автоматически
 	Check for Updates	Проверить обновления
-	Check for updates automatically?	Check for updates automatically?
-	Check for updates when Doc4Me starts	Check for updates when Doc4Me starts
-	Check for\nUpdates	Check for\nUpdates
-	Check the internet connection, then try again from Help › Check for Updates.	Check the internet connection, then try again from Help › Check for Updates.
-	Checking for updates…	Checking for updates…
-	Chick	Chick
-	Choose a document to open	Choose a document to open
+	Check for updates automatically?	Проверять обновления автоматически?
+	Check for updates when Doc4Me starts	Проверять обновления при запуске Doc4Me
+	Check for\nUpdates	Проверить\nобновления
+	Check the internet connection, then try again from Help › Check for Updates.	Проверьте подключение к Интернету и повторите попытку в меню «Справка» › «Проверить обновления».
+	Checking for updates…	Проверка обновлений…
+	Chick	Цыплёнок
+	Choose a document to open	Выберите документ, который нужно открыть
 	Clear all	Очистить все
-	Comes with Windows; not offered on its own	Comes with Windows; not offered on its own
-	Complex-script font:	Complex-script font:
-	Complex-script language:	Complex-script language:
-	Complex-script size:	Complex-script size:
-	Complex-script style:	Complex-script style:
-	Connecting to cloud storage…	Connecting to cloud storage…
-	Continue Numbering	Continue Numbering
-	Continue without restoring	Continue without restoring
-	Corner Radius	Corner Radius
-	Couldn't check for updates	Couldn't check for updates
-	Couldn't save {name} to cloud storage: {error}	Couldn't save {name} to cloud storage: {error}
-	Couldn't save {name}, so it is still open and nothing was lost: {error}	Couldn't save {name}, so it is still open and nothing was lost: {error}
-	Default font:	Default font:
-	Different first page	Different first page
-	Discard recovery copy	Discard recovery copy
-	Discard the recovery copy of {name}?	Discard the recovery copy of {name}?
-	Distance:	Distance:
-	Doc4Me can ask GitHub once a day when it starts whether a newer version has been released, then offer the download.	Doc4Me can ask GitHub once a day when it starts whether a newer version has been released, then offer the download.
-	Doc4Me doesn't remember the documents you open. Turn it on in File › Options › Advanced.	Doc4Me doesn't remember the documents you open. Turn it on in File › Options › Advanced.
-	Doc4Me {version} is available.	Doc4Me {version} is available.
-	Doc4Me {version} is the latest version.	Doc4Me {version} is the latest version.
-	Don't Check	Don't Check
-	Don't show on the first page of the section	Don't show on the first page of the section
-	Dot dot dash	Dot dot dash
+	Comes with Windows; not offered on its own	Входит в состав Windows; отдельно не предлагается
+	Complex-script font:	Шрифт для сложных письменностей:
+	Complex-script language:	Язык сложной письменности:
+	Complex-script size:	Размер для сложных письменностей:
+	Complex-script style:	Начертание для сложных письменностей:
+	Connecting to cloud storage…	Подключение к облачному хранилищу…
+	Continue Numbering	Продолжить нумерацию
+	Continue without restoring	Продолжить без восстановления
+	Corner Radius	Радиус скругления
+	Couldn't check for updates	Не удалось проверить обновления
+	Couldn't save {name} to cloud storage: {error}	Не удалось сохранить {name} в облачное хранилище: {error}
+	Couldn't save {name}, so it is still open and nothing was lost: {error}	Не удалось сохранить {name}, поэтому документ остался открытым и ничего не потеряно: {error}
+	Default font:	Шрифт по умолчанию:
+	Different first page	Особый колонтитул первой страницы
+	Discard recovery copy	Удалить копию для восстановления
+	Discard the recovery copy of {name}?	Удалить копию для восстановления документа {name}?
+	Distance:	Расстояние:
+	Doc4Me can ask GitHub once a day when it starts whether a newer version has been released, then offer the download.	Doc4Me может раз в день при запуске узнавать у GitHub, вышла ли новая версия, и предлагать её скачать.
+	Doc4Me doesn't remember the documents you open. Turn it on in File › Options › Advanced.	Doc4Me не запоминает открываемые документы. Включите это в разделе «Файл» › «Параметры» › «Дополнительно».
+	Doc4Me {version} is available.	Доступна версия Doc4Me {version}.
+	Doc4Me {version} is the latest version.	Doc4Me {version} — последняя версия.
+	Don't Check	Не проверять
+	Don't show on the first page of the section	Не показывать на первой странице раздела
+	Dot dot dash	Две точки и тире
 	Dot-dot-dash	Штрихпунктирный с двумя точками
-	Double wave	Double wave
+	Double wave	Двойная волна
 	Download	Скачать
-	Download from {publisher}	Download from {publisher}
-	Download the font, unpack the .zip file, then pick the font files:	Download the font, unpack the .zip file, then pick the font files:
-	Elephant	Elephant
-	Facing pages	Facing pages
-	Font Effects	Font Effects
-	Font in the document	Font in the document
+	Download from {publisher}	Скачать с сайта {publisher}
+	Download the font, unpack the .zip file, then pick the font files:	Скачайте шрифт, распакуйте файл .zip и выберите файлы шрифта:
+	Elephant	Слон
+	Facing pages	Парные страницы
+	Font Effects	Эффекты шрифта
+	Font in the document	Шрифт в документе
 	Font size:	Размер шрифта:
-	Fonts come with licence terms. Read the publisher's terms on the download page: following them is up to you.	Fonts come with licence terms. Read the publisher's terms on the download page: following them is up to you.
-	For the web app, register a Google Web application client and a Microsoft Single-page application redirect URI. The GitHub Pages redirect URI is https://veevie55.github.io/doc4me/oauth-callback.html; on another host use <site-base>/oauth-callback.html. Doc4Me uses PKCE for Microsoft sign-in, keeps access tokens only in browser memory, and stores only public client IDs in browser preferences. Saving requests the provider's write permission.	For the web app, register a Google Web application client and a Microsoft Single-page application redirect URI. The GitHub Pages redirect URI is https://veevie55.github.io/doc4me/oauth-callback.html; on another host use <site-base>/oauth-callback.html. Doc4Me uses PKCE for Microsoft sign-in, keeps access tokens only in browser memory, and stores only public client IDs in browser preferences. Saving requests the provider's write permission.
-	Formatting Pane	Formatting Pane
-	Get it from	Get it from
-	Get the Missing Fonts	Get the Missing Fonts
-	Get the Missing Fonts…	Get the Missing Fonts…
-	Gold arrow	Gold arrow
-	Google Drive OAuth client ID	Google Drive OAuth client ID
+	Fonts come with licence terms. Read the publisher's terms on the download page: following them is up to you.	У шрифтов есть условия лицензии. Прочтите условия издателя на странице загрузки: их соблюдение — ваша ответственность.
+	For the web app, register a Google Web application client and a Microsoft Single-page application redirect URI. The GitHub Pages redirect URI is https://veevie55.github.io/doc4me/oauth-callback.html; on another host use <site-base>/oauth-callback.html. Doc4Me uses PKCE for Microsoft sign-in, keeps access tokens only in browser memory, and stores only public client IDs in browser preferences. Saving requests the provider's write permission.	Для веб-версии зарегистрируйте клиент Google типа Web application и URI перенаправления Microsoft типа Single-page application. URI перенаправления GitHub Pages: https://veevie55.github.io/doc4me/oauth-callback.html; на другом узле используйте <site-base>/oauth-callback.html. Для входа через Microsoft Doc4Me использует PKCE, хранит токены доступа только в памяти браузера, а в настройках браузера — только открытые идентификаторы клиентов. При сохранении запрашивается разрешение поставщика на запись.
+	Formatting Pane	Панель форматирования
+	Get it from	Где получить
+	Get the Missing Fonts	Получение недостающих шрифтов
+	Get the Missing Fonts…	Получить недостающие шрифты…
+	Gold arrow	Золотая стрелка
+	Google Drive OAuth client ID	Идентификатор клиента OAuth для Google Диска
 	Grey boxes are level numbers; add one from Include level number from. Type anything around them, such as a dot or ข้อ.	Grey boxes are level numbers; add one from Include level number from. Type anything around them, such as a dot or a Thai list marker.
-	Gutter:	Gutter:
-	Its licence limits who may use it: read the terms first.	Its licence limits who may use it: read the terms first.
-	Kan Khod	Kan Khod
-	Krajang	Krajang
+	Gutter:	Переплёт:
+	Its licence limits who may use it: read the terms first.	Лицензия ограничивает круг пользователей: сначала прочтите условия.
+	Kan Khod	Кан-кхот
+	Krajang	Кра-джанг
 	Language:	Язык:
-	Large arrow	Large arrow
+	Large arrow	Большая стрелка
 	Later	Позже
-	Line Arrangement	Line Arrangement
+	Line Arrangement	Расположение строк
 	Link to:	Связать с:
-	List name:	List name:
-	Local recovery is unavailable or still loading.	Local recovery is unavailable or still loading.
-	Measured from the left edge to the start of the number.	Measured from the left edge to the start of the number.
-	Measured from the right edge to the end of the number.	Measured from the right edge to the end of the number.
-	Measured to the baseline of the number.	Measured to the baseline of the number.
+	List name:	Имя списка:
+	Local recovery is unavailable or still loading.	Локальное восстановление недоступно или ещё загружается.
+	Measured from the left edge to the start of the number.	Измеряется от левого края до начала номера.
+	Measured from the right edge to the end of the number.	Измеряется от правого края до конца номера.
+	Measured to the baseline of the number.	Измеряется до базовой линии номера.
 	Mirror margins	Зеркальные поля
 	More Underlines…	Другие подчёркивания…
-	Mouse pointer:	Mouse pointer:
-	Multiple pages:	Multiple pages:
-	My Lists	My Lists
-	No downloadable fonts are listed for this document.	No downloadable fonts are listed for this document.
-	No recovery copies.	No recovery copies.
-	No supported documents were found in the cloud folder.	No supported documents were found in the cloud folder.
-	Not installed — shown as	Not installed — shown as
-	Object order	Object order
-	Object Pane	Object Pane
-	Objects	Objects
-	Official memo	Official memo
-	OneDrive OAuth client ID	OneDrive OAuth client ID
-	Online Pictures (Openverse), Translate (MyMemory or your LibreTranslate server), Get Add-ins, Dictate's speech model, and Google Drive and OneDrive connect only when you use them. Turned off, Doc4Me makes no connection of its own.	Online Pictures (Openverse), Translate (MyMemory or your LibreTranslate server), Get Add-ins, Dictate's speech model, and Google Drive and OneDrive connect only when you use them. Turned off, Doc4Me makes no connection of its own.
-	Only the release request is sent. No document or personal information is included. Change this in File › Options › General.	Only the release request is sent. No document or personal information is included. Change this in File › Options › General.
-	Open from Google Drive	Open from Google Drive
-	Open from Google Drive or OneDrive	Open from Google Drive or OneDrive
+	Mouse pointer:	Указатель мыши:
+	Multiple pages:	Несколько страниц:
+	My Lists	Мои списки
+	No downloadable fonts are listed for this document.	Для этого документа нет шрифтов, доступных для скачивания.
+	No recovery copies.	Копий для восстановления нет.
+	No supported documents were found in the cloud folder.	В облачной папке нет поддерживаемых документов.
+	Not installed — shown as	Не установлен — показан как
+	Object order	Порядок объектов
+	Object Pane	Панель объекта
+	Objects	Объекты
+	Official memo	Служебная записка
+	OneDrive OAuth client ID	Идентификатор клиента OAuth для OneDrive
+	Online Pictures (Openverse), Translate (MyMemory or your LibreTranslate server), Get Add-ins, Dictate's speech model, and Google Drive and OneDrive connect only when you use them. Turned off, Doc4Me makes no connection of its own.	Изображения из Интернета (Openverse), перевод (MyMemory или ваш сервер LibreTranslate), получение надстроек, речевая модель диктовки, Google Диск и OneDrive подключаются, только когда вы ими пользуетесь. Если выключить, Doc4Me не устанавливает собственных подключений.
+	Only the release request is sent. No document or personal information is included. Change this in File › Options › General.	Отправляется только запрос о версии, без данных документа и личных сведений. Изменить это можно в разделе «Файл» › «Параметры» › «Общие».
+	Open from Google Drive	Открыть с Google Диска
+	Open from Google Drive or OneDrive	Открыть с Google Диска или из OneDrive
 	Open link	Открыть ссылку
-	Open recovery copies…	Open recovery copies…
-	Or install it for every app: copy the font files to the .local/share/fonts folder in your home folder, then restart Doc4Me.	Or install it for every app: copy the font files to the .local/share/fonts folder in your home folder, then restart Doc4Me.
-	Or install it for every app: double-click each font file and choose Install in Font Book, then restart Doc4Me.	Or install it for every app: double-click each font file and choose Install in Font Book, then restart Doc4Me.
-	Or install it for every app: select the font files, right-click and choose Install, then restart Doc4Me.	Or install it for every app: select the font files, right-click and choose Install, then restart Doc4Me.
-	Order	Order
-	Page Number Position	Page Number Position
-	Page Number Position…	Page Number Position…
+	Open recovery copies…	Открыть копии для восстановления…
+	Or install it for every app: copy the font files to the .local/share/fonts folder in your home folder, then restart Doc4Me.	Или установите для всех программ: скопируйте файлы шрифта в папку .local/share/fonts домашней папки и перезапустите Doc4Me.
+	Or install it for every app: double-click each font file and choose Install in Font Book, then restart Doc4Me.	Или установите для всех программ: дважды щёлкните каждый файл шрифта, выберите установку в приложении «Шрифты» и перезапустите Doc4Me.
+	Or install it for every app: select the font files, right-click and choose Install, then restart Doc4Me.	Или установите для всех программ: выделите файлы шрифта, щёлкните правой кнопкой мыши, выберите «Установить» и перезапустите Doc4Me.
+	Order	Порядок
+	Page Number Position	Положение номера страницы
+	Page Number Position…	Положение номера страницы…
 	Page Setup…	Параметры страницы…
-	Paste a Google Drive link	Paste a Google Drive link
-	Paste a Google Drive or OneDrive link	Paste a Google Drive or OneDrive link
-	Pha khao ma	Pha khao ma
-	Pikul flowers	Pikul flowers
+	Paste a Google Drive link	Вставьте ссылку Google Диска
+	Paste a Google Drive or OneDrive link	Вставьте ссылку Google Диска или OneDrive
+	Pha khao ma	Пха-као-ма
+	Pikul flowers	Цветы пикуль
 	Place in This Document	Место в документе
-	Place the cursor in a table to apply a table style.	Place the cursor in a table to apply a table style.
-	Place the cursor in a table to edit table style options.	Place the cursor in a table to edit table style options.
-	Place the page number at a set distance from the edges of the paper.	Place the page number at a set distance from the edges of the paper.
-	Prajam Yam	Prajam Yam
-	Rabbit	Rabbit
-	Raise (+) or lower (−) by (pt):	Raise (+) or lower (−) by (pt):
-	Recover documents	Recover documents
-	Recovery copy	Recovery copy
-	Recovery is disabled while this document has a password.	Recovery is disabled while this document has a password.
-	Remember recently opened documents	Remember recently opened documents
-	Remove from list	Remove from list
-	Remove from My Lists	Remove from My Lists
-	Remove Space Before Paragraph	Remove Space Before Paragraph
-	Restore an unsaved copy after Doc4Me closes unexpectedly.	Restore an unsaved copy after Doc4Me closes unexpectedly.
-	Restore opens an unsaved copy. Your original file stays unchanged.	Restore opens an unsaved copy. Your original file stays unchanged.
-	Save a copy as	Save a copy as
-	Save as Picture…	Save as Picture…
-	Save in My Lists, for every document	Save in My Lists, for every document
-	Saved {name} to {provider}.	Saved {name} to {provider}.
-	Saving {name} to cloud storage…	Saving {name} to cloud storage…
+	Place the cursor in a table to apply a table style.	Поместите курсор в таблицу, чтобы применить стиль таблицы.
+	Place the cursor in a table to edit table style options.	Поместите курсор в таблицу, чтобы изменить параметры её стиля.
+	Place the page number at a set distance from the edges of the paper.	Поместить номер страницы на заданном расстоянии от краёв листа.
+	Prajam Yam	Праджам-ям
+	Rabbit	Кролик
+	Raise (+) or lower (−) by (pt):	Сдвиг вверх (+) или вниз (−) на (пт):
+	Recover documents	Восстановить документы
+	Recovery copy	Копия для восстановления
+	Recovery is disabled while this document has a password.	Восстановление отключено, пока у документа есть пароль.
+	Remember recently opened documents	Запоминать недавно открытые документы
+	Remove from list	Удалить из списка
+	Remove from My Lists	Удалить из моих списков
+	Remove Space Before Paragraph	Убрать интервал перед абзацем
+	Restore an unsaved copy after Doc4Me closes unexpectedly.	Восстановить несохранённую копию после неожиданного закрытия Doc4Me.
+	Restore opens an unsaved copy. Your original file stays unchanged.	При восстановлении открывается несохранённая копия. Исходный файл не изменяется.
+	Save a copy as	Сохранить копию как
+	Save as Picture…	Сохранить как рисунок…
+	Save in My Lists, for every document	Сохранить в моих списках для всех документов
+	Saved {name} to {provider}.	Документ {name} сохранён: {provider}.
+	Saving {name} to cloud storage…	Сохранение {name} в облачное хранилище…
 	Saving {name} was cancelled, so it is still open and nothing was lost.	Сохранение {name} отменено. Документ по-прежнему открыт, ничего не потеряно.
-	Scale and Spacing	Scale and Spacing
-	Scale width (%):	Scale width (%):
-	Select a picture, shape, chart or SmartArt graphic to edit its formatting.	Select a picture, shape, chart or SmartArt graphic to edit its formatting.
+	Scale and Spacing	Масштаб и интервалы
+	Scale width (%):	Масштаб по ширине (%):
+	Select a picture, shape, chart or SmartArt graphic to edit its formatting.	Выберите рисунок, фигуру, диаграмму или рисунок SmartArt, чтобы изменить форматирование.
 	Select a place in this document:	Выберите место в документе:
-	Send Behind Text	Send Behind Text
+	Send Behind Text	Поместить за текстом
 	Send to Back	На задний план
-	Set up a Google desktop OAuth client	Set up a Google desktop OAuth client
-	Set up a Google web OAuth client	Set up a Google web OAuth client
-	Set up a Microsoft desktop app	Set up a Microsoft desktop app
-	Set up a Microsoft web app	Set up a Microsoft web app
-	Shading behind the selected characters (not the highlight color).	Shading behind the selected characters (not the highlight color).
-	Sheets in booklet:	Sheets in booklet:
-	Shown in substitute fonts. Click for details.	Shown in substitute fonts. Click for details.
-	Shown with	Shown with
-	Single pages	Single pages
-	Skip this version	Skip this version
+	Set up a Google desktop OAuth client	Настроить клиент Google OAuth для компьютера
+	Set up a Google web OAuth client	Настроить клиент Google OAuth для Интернета
+	Set up a Microsoft desktop app	Настроить классическое приложение Microsoft
+	Set up a Microsoft web app	Настроить веб-приложение Microsoft
+	Shading behind the selected characters (not the highlight color).	Заливка за выделенными символами (не цвет выделения).
+	Sheets in booklet:	Листов в брошюре:
+	Shown in substitute fonts. Click for details.	Показано заменяющими шрифтами. Щёлкните, чтобы узнать подробности.
+	Shown with	Показан шрифтом
+	Single pages	Отдельные страницы
+	Skip this version	Пропустить эту версию
 	Start-up	Запуск
-	System pointer	System pointer
-	Table Pane	Table Pane
-	Take every document off this list. The files stay where they are.	Take every document off this list. The files stay where they are.
-	Tell me where to get a document's missing fonts	Tell me where to get a document's missing fonts
-	Text Boundaries	Text Boundaries
-	Text boundaries around the page text	Text boundaries around the page text
-	Text Decoration	Text Decoration
-	The cloud copy was saved; newer local edits still need saving.	The cloud copy was saved; newer local edits still need saving.
-	Their text is shown in another font, so it may not look as it was written.	Their text is shown in another font, so it may not look as it was written.
-	This cannot be undone. Your original file stays unchanged.	This cannot be undone. Your original file stays unchanged.
-	This document uses fonts that aren't installed	This document uses fonts that aren't installed
-	Top bar motif:	Top bar motif:
-	Top edge	Top edge
+	System pointer	Системный указатель
+	Table Pane	Панель таблицы
+	Take every document off this list. The files stay where they are.	Убрать из этого списка все документы. Сами файлы останутся на месте.
+	Tell me where to get a document's missing fonts	Подсказывать, где взять недостающие шрифты документа
+	Text Boundaries	Границы текста
+	Text boundaries around the page text	Границы вокруг текста страницы
+	Text Decoration	Оформление текста
+	The cloud copy was saved; newer local edits still need saving.	Облачная копия сохранена; более новые изменения на компьютере ещё не сохранены.
+	Their text is shown in another font, so it may not look as it was written.	Их текст показан другим шрифтом и может выглядеть не так, как был написан.
+	This cannot be undone. Your original file stays unchanged.	Это действие нельзя отменить. Исходный файл не изменяется.
+	This document uses fonts that aren't installed	В документе используются шрифты, которые не установлены
+	Top bar motif:	Узор верхней панели:
+	Top edge	Верхний край
 	Top of the Document	Начало документа
-	Underlining:	Underlining:
-	Unsaved copies can be recovered from File › Recover.	Unsaved copies can be recovered from File › Recover.
-	Update checks are unavailable in this build.	Update checks are unavailable in this build.
+	Underlining:	Подчёркивание:
+	Unsaved copies can be recovered from File › Recover.	Несохранённые копии можно восстановить в меню «Файл» › «Восстановление».
+	Update checks are unavailable in this build.	В этой сборке проверка обновлений недоступна.
 	Updates	Обновления
-	Use a public desktop app registration and PKCE. Google may require its Desktop app client secret during token exchange; if configured, it is included in the built app as a public, extractable value and is not saved in preferences. OAuth tokens stay in memory and in a private, temporary curl config that is removed after each request; tokens aren't saved in preferences. Saving asks for write access (Google Drive: drive; OneDrive: Files.ReadWrite). Doc4Me uses it to save the document you choose.	Use a public desktop app registration and PKCE. Google may require its Desktop app client secret during token exchange; if configured, it is included in the built app as a public, extractable value and is not saved in preferences. OAuth tokens stay in memory and in a private, temporary curl config that is removed after each request; tokens aren't saved in preferences. Saving asks for write access (Google Drive: drive; OneDrive: Files.ReadWrite). Doc4Me uses it to save the document you choose.
-	Use Doc4Me's default font	Use Doc4Me's default font
-	View only — no changes or suggestions	View only — no changes or suggestions
+	Use a public desktop app registration and PKCE. Google may require its Desktop app client secret during token exchange; if configured, it is included in the built app as a public, extractable value and is not saved in preferences. OAuth tokens stay in memory and in a private, temporary curl config that is removed after each request; tokens aren't saved in preferences. Saving asks for write access (Google Drive: drive; OneDrive: Files.ReadWrite). Doc4Me uses it to save the document you choose.	Используйте регистрацию общедоступного классического приложения и PKCE. При обмене токенов Google может потребовать секрет клиента для классического приложения; если он настроен, он включается в собранную программу как открытое, извлекаемое значение и не сохраняется в настройках. Токены OAuth остаются в памяти и в закрытом временном файле настроек curl, который удаляется после каждого запроса; в настройках токены не сохраняются. При сохранении запрашивается доступ на запись (Google Диск: drive; OneDrive: Files.ReadWrite). Doc4Me использует его, чтобы сохранить выбранный документ.
+	Use Doc4Me's default font	Использовать шрифт Doc4Me по умолчанию
+	View only — no changes or suggestions	Только просмотр — без изменений и предложений
 	Waiting for the save to finish…	Ожидание завершения сохранения…
-	When creating new documents	When creating new documents
-	White arrow	White arrow
-	You have {version}. The download page has what's new and how to install it.	You have {version}. The download page has what's new and how to install it.
-	You're up to date	You're up to date
-	{n} fonts not installed	{n} fonts not installed
+	When creating new documents	При создании документов
+	White arrow	Белая стрелка
+	You have {version}. The download page has what's new and how to install it.	У вас версия {version}. На странице загрузки описано, что нового и как установить.
+	You're up to date	У вас последняя версия
+	{n} fonts not installed	Не установлено шрифтов: {n}
 	…and {n} more	…и ещё {n}
 
 # Command registry label fallbacks: replace with native translations in a future localization pass.
 	AutoFit Column by Double-Clicking	Автоподбор ширины столбца двойным щелчком
-	Book Fold	Book Fold
-	Context Menu	Context Menu
+	Book Fold	Брошюра
+	Context Menu	Контекстное меню
 	Copy to	Копировать в
-	Current Selection	Current Selection
+	Current Selection	Текущее выделение
 	Delete Bookmark	Удалить закладку
-	Drag Selected Text	Drag Selected Text
-	Embed Fonts in the File	Embed Fonts in the File
+	Drag Selected Text	Перетаскивание выделенного текста
+	Embed Fonts in the File	Внедрить шрифты в файл
 	Filter Recipients	Фильтр получателей
-	Font Embedding Settings	Font Embedding Settings
-	Format Chart	Format Chart
-	Format Selection	Format Selection
+	Font Embedding Settings	Параметры внедрения шрифтов
+	Format Chart	Формат диаграммы
+	Format Selection	Формат выделенного
 	Full Screen	Во весь экран
-	Header & Footer State	Header & Footer State
-	Hide Page Number on This Page	Hide Page Number on This Page
+	Header & Footer State	Состояние колонтитулов
+	Hide Page Number on This Page	Скрыть номер на этой странице
 	Insert Row or Column by Clicking	Вставить строку или столбец щелчком
 	Load System Installed Fonts…	Загрузить установленные системные шрифты…
 	Lock	Заблокировать
-	Missing Fonts	Missing Fonts
-	Move Line Ends	Move Line Ends
+	Missing Fonts	Недостающие шрифты
+	Move Line Ends	Переместить концы линии
 	Move Table by Dragging	Переместить таблицу перетаскиванием
-	Page Number on Page	Page Number on Page
-	Panes	Panes
+	Page Number on Page	Номер на странице
+	Panes	Панели
 	Privacy Options	Параметры конфиденциальности
 	Privacy Settings	Текущие параметры конфиденциальности
-	Remove Empty New Headers and Footers	Remove Empty New Headers and Footers
+	Remove Empty New Headers and Footers	Удалить пустые новые колонтитулы
 	Rename Document	Переименовать документ
-	Save as Picture	Save as Picture
+	Save as Picture	Сохранить как рисунок
 	Select Table Cells by Clicking	Выделить ячейки таблицы щелчком
-	Show Document Text	Show Document Text
+	Show Document Text	Показывать текст документа
 	Sort Recipients	Сортировка получателей
-	Table of Contents Settings	Table of Contents Settings
-	Tables of Contents	Tables of Contents
+	Table of Contents Settings	Параметры оглавления
+	Tables of Contents	Оглавления
 	Title Bar	Строка заголовка
-	Turn on Landscape Pages	Turn on Landscape Pages
+	Turn on Landscape Pages	Поворачивать альбомные страницы
 	Type Character Code	Ввести код символа
 	Undo Actions	Отменить действия
 	Undo History	Журнал отмены
-	View only	View only
+	View only	Только просмотр
 
 # Audit-visible English fallback entries: localize in a future session.
-	Automatic follows the system region for new blank documents, default units, and decimal separators.	Automatic follows the system region for new blank documents, default units, and decimal separators.
-	Back to the formatting the text had when this opened	Back to the formatting the text had when this opened
+	Automatic follows the system region for new blank documents, default units, and decimal separators.	«Автоматически» — новые пустые документы, единицы измерения и десятичный разделитель следуют региону системы.
+	Back to the formatting the text had when this opened	Вернуть форматирование, которое было у текста при открытии
 	Background	Фон
 	Border	Граница
 	Bulgarian	Болгарский
-	Chart Area	Chart Area
+	Chart Area	Область диаграммы
 	Croatian	Хорватский
-	Data and Type	Data and Type
+	Data and Type	Данные и тип
 	Dictionaries	Словари
 	Dictionaries folder:	Папка словарей:
-	Do not embed common system fonts	Do not embed common system fonts
-	Embed fonts in the file	Embed fonts in the file
-	Embed only the characters used in the document (best for reducing file size)	Embed only the characters used in the document (best for reducing file size)
-	Envelope #10   4.12" × 9.5"	Envelope #10   4.12" × 9.5"
+	Do not embed common system fonts	Не внедрять обычные системные шрифты
+	Embed fonts in the file	Внедрить шрифты в файл
+	Embed only the characters used in the document (best for reducing file size)	Внедрять только используемые в документе знаки (уменьшает размер файла)
+	Envelope #10   4.12" × 9.5"	Конверт № 10   4,12" × 9,5"
 	Executive   7.25" × 10.5"	Executive   7.25" × 10.5"
 	Existing File or Web Page	Файл или веб-страница
-	Fill and Line	Fill and Line
+	Fill and Line	Заливка и линия
 	Full\nScreen	Во весь\nэкран
-	Horizontal Axis	Horizontal Axis
-	Hunspell .aff and .dic files here are searched before the system's usual places.	Hunspell .aff and .dic files here are searched before the system's usual places.
+	Horizontal Axis	Горизонтальная ось
+	Hunspell .aff and .dic files here are searched before the system's usual places.	Файлы Hunspell .aff и .dic из этой папки проверяются раньше обычных системных мест.
 	Leave out the date and time of comments and tracked changes when saving	Не сохранять дату и время примечаний и отслеживаемых изменений
 	Legal   8.5" × 14"	Legal   8.5" × 14"
 	Letter   8.5" × 11"	Letter   8.5" × 11"
-	Loose	Loose
-	Manage Lists	Manage Lists
-	Manage Tables of Contents…	Manage Tables of Contents…
+	Loose	Свободно
+	Manage Lists	Управление списками
+	Manage Tables of Contents…	Управление оглавлениями…
 	Narrow  {size} all	Узкие  {size} со всех сторон
 	Normal  {size} all	Обычные  {size} со всех сторон
-	Not installed	Not installed
+	Not installed	Не установлен
 	Not set: the system's usual places	Не задана: стандартные расположения в системе
-	Object Formatting	Object Formatting
-	Off, File › Home and Open list no documents, and the list is cleared.	Off, File › Home and Open list no documents, and the list is cleared.
-	People who open the document see its text in the fonts you used, even without them installed. A font whose licence doesn't allow embedding is left out.	People who open the document see its text in the fonts you used, even without them installed. A font whose licence doesn't allow embedding is left out.
-	Plot Area	Plot Area
-	Preserve fidelity when sharing this document	Preserve fidelity when sharing this document
+	Object Formatting	Форматирование объекта
+	Off, File › Home and Open list no documents, and the list is cleared.	Если выключить, разделы «Файл» › «Главная» и «Открыть» не показывают документы, а список очищается.
+	People who open the document see its text in the fonts you used, even without them installed. A font whose licence doesn't allow embedding is left out.	Открывшие документ увидят текст вашими шрифтами, даже если они не установлены. Шрифт, лицензия которого не разрешает внедрение, пропускается.
+	Plot Area	Область построения
+	Preserve fidelity when sharing this document	Сохранять точность при передаче этого документа
 	Privacy for this document	Конфиденциальность этого документа
 	Region:	Регион:
 	Remove my name from comments, changes and file properties when saving	Удалять моё имя из примечаний, изменений и свойств файла при сохранении
-	Rows and Columns	Rows and Columns
+	Rows and Columns	Строки и столбцы
 	Shape	Фигура
-	Size and Position	Size and Position
-	Snap objects to alignment guides	Snap objects to alignment guides
+	Size and Position	Размер и положение
+	Snap objects to alignment guides	Привязывать объекты к направляющим выравнивания
 	Statement   5.5" × 8.5"	Statement   5.5" × 8.5"
 	Tabloid   11" × 17"	Tabloid   11" × 17"
 	The document you are editing keeps the names and dates; only the saved file leaves them out.	Редактируемый документ сохраняет имена и даты; их не будет только в сохранённом файле.
-	Vertical Axis	Vertical Axis
-	While moving or resizing a picture or shape, snap to page edges, margins, centres, and nearby objects. Hold Alt to move freely.	While moving or resizing a picture or shape, snap to page edges, margins, centres, and nearby objects. Hold Alt to move freely.
-	Show full Ribbon (3 rows)	Show full Ribbon (3 rows)
-	Compact Ribbon (2 rows)	Compact Ribbon (2 rows)
-	Hide Ribbon commands (1 row)	Hide Ribbon commands (1 row)
+	Vertical Axis	Вертикальная ось
+	While moving or resizing a picture or shape, snap to page edges, margins, centres, and nearby objects. Hold Alt to move freely.	При перемещении рисунка или фигуры и изменении размера привязывать к краям страницы, полям, центрам и соседним объектам. Удерживайте Alt, чтобы двигать свободно.
+	Show full Ribbon (3 rows)	Полная лента (3 ряда)
+	Compact Ribbon (2 rows)	Компактная лента (2 ряда)
+	Hide Ribbon commands (1 row)	Скрыть команды ленты (1 ряд)
 	Open Embedded File With…	Открыть вложенный файл с помощью…
 	Save Embedded File As…	Сохранить вложенный файл как…
 	Save as Word Template…	Сохранить как шаблон Word…
@@ -3437,105 +3437,105 @@ spacing	Normal	Обычный
 	Choose an app to open the file with.	Выберите приложение, чтобы открыть файл.
 	Couldn't show the app chooser: {error}	Не удалось показать выбор приложения: {error}
 	Show Ribbon	Показать ленту
-	No built-in templates match your search.	No built-in templates match your search.
-	Personal templates	Personal templates
-	No personal templates found.	No personal templates found.
-	Some templates were omitted. Narrow the folder or remove old templates.	Some templates were omitted. Narrow the folder or remove old templates.
-	Discard…	Discard…
-	Reclaim backups…	Reclaim backups…
-	Same as Previous	Same as Previous
-	{kind} -Section {n}-	{kind} -Section {n}-
-	The page starts right after a table, so its page number can't be hidden on its own.	The page starts right after a table, so its page number can't be hidden on its own.
-	The page starts in the middle of a paragraph, so its page number can't be hidden on its own.	The page starts in the middle of a paragraph, so its page number can't be hidden on its own.
-	Series	Series
+	No built-in templates match your search.	Нет встроенных шаблонов, подходящих под запрос.
+	Personal templates	Личные шаблоны
+	No personal templates found.	Личные шаблоны не найдены.
+	Some templates were omitted. Narrow the folder or remove old templates.	Часть шаблонов не показана. Выберите папку поменьше или удалите старые шаблоны.
+	Discard…	Удалить…
+	Reclaim backups…	Освободить место от резервных копий…
+	Same as Previous	Как в предыдущем
+	{kind} -Section {n}-	{kind} – раздел {n}
+	The page starts right after a table, so its page number can't be hidden on its own.	Страница начинается сразу после таблицы, поэтому её номер нельзя скрыть отдельно.
+	The page starts in the middle of a paragraph, so its page number can't be hidden on its own.	Страница начинается в середине абзаца, поэтому её номер нельзя скрыть отдельно.
+	Series	Ряд
 	Solid	Сплошная
-	No line	No line
-	Compound type	Compound type
-	Dash type	Dash type
-	Rounded corners	Rounded corners
-	Gridlines have no effects.	Gridlines have no effects.
-	Automatic font size	Automatic font size
-	This part shows no text.	This part shows no text.
-	Reset to Automatic	Reset to Automatic
-	Chart Type	Chart Type
+	No line	Нет линии
+	Compound type	Тип составной линии
+	Dash type	Тип штриха
+	Rounded corners	Скруглённые углы
+	Gridlines have no effects.	У линий сетки нет эффектов.
+	Automatic font size	Автоматический размер шрифта
+	This part shows no text.	В этой части нет текста.
+	Reset to Automatic	Вернуть автоматические параметры
+	Chart Type	Тип диаграммы
 	Undo 1 Action	Отменить действие
 	Undo {n} Actions	Отменить действий: {n}
-	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes
+	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes	Обрезка на странице работает только для неповёрнутых рисунков: сначала задайте поворот 0° или используйте поля обрезки
 	Document name	Имя документа
 	Rename	Переименовать
-	Strikethrough:	Strikethrough:
-	Word files keep one border all round the characters, so there are no separate sides.	Word files keep one border all round the characters, so there are no separate sides.
-	Remove older recovery backups while keeping the most recent readable copy?	Remove older recovery backups while keeping the most recent readable copy?
+	Strikethrough:	Зачёркивание:
+	Word files keep one border all round the characters, so there are no separate sides.	В файлах Word вокруг знаков хранится одна общая граница, поэтому отдельных сторон нет.
+	Remove older recovery backups while keeping the most recent readable copy?	Удалить старые резервные копии для восстановления, оставив последнюю читаемую?
 	Discard	Отменить
-	Item Color	Item Color
-	Use Style Color	Use Style Color
-	Reset to Parent	Reset to Parent
-	Based on:	Based on:
-	Style for following paragraph:	Style for following paragraph:
-	Style type:	Style type:
-	Thai text like Latin text	Thai text like Latin text
-	Copy the Latin font, size, bold and italic to Thai text	Copy the Latin font, size, bold and italic to Thai text
-	Underline color:	Underline color:
-	Character spacing (pt):	Character spacing (pt):
-	Kerning for fonts (pt) and up:	Kerning for fonts (pt) and up:
-	(no tab stops)	(no tab stops)
-	Delete All	Delete All
-	Special:	Special:
-	Hanging	Hanging
-	Before (pt):	Before (pt):
+	Item Color	Цвет элемента
+	Use Style Color	Использовать цвет стиля
+	Reset to Parent	Вернуть как у родителя
+	Based on:	Основан на стиле:
+	Style for following paragraph:	Стиль следующего абзаца:
+	Style type:	Тип стиля:
+	Thai text like Latin text	Тайский текст как латинский
+	Copy the Latin font, size, bold and italic to Thai text	Перенести шрифт, размер, полужирное и курсивное начертание латиницы на тайский текст
+	Underline color:	Цвет подчёркивания:
+	Character spacing (pt):	Межзнаковый интервал (пт):
+	Kerning for fonts (pt) and up:	Кернинг для шрифтов (пт) и крупнее:
+	(no tab stops)	(нет позиций табуляции)
+	Delete All	Удалить все
+	Special:	Первая строка:
+	Hanging	Выступ
+	Before (pt):	Перед (пт):
 	Multiple	Несколько
-	After (pt):	After (pt):
-	Lines:	Lines:
-	Points:	Points:
-	Between paragraphs	Between paragraphs
-	Width (pt):	Width (pt):
-	Distance from text (pt):	Distance from text (pt):
-	Body text	Body text
+	After (pt):	После (пт):
+	Lines:	Строк:
+	Points:	Пункты:
+	Between paragraphs	Между абзацами
+	Width (pt):	Ширина (пт):
+	Distance from text (pt):	Расстояние от текста (пт):
+	Body text	Основной текст
 	Level	Уровень
-	Number paragraphs in this style with:	Number paragraphs in this style with:
-	(no numbering)	(no numbering)
-	New list: {sample}	New list: {sample}
-	The level is linked to this style, as Define New Multilevel List's Link level to style does.	The level is linked to this style, as Define New Multilevel List's Link level to style does.
-	Display drop caps	Display drop caps
-	Don't show this again	Don't show this again
-	Picture from File	Picture from File
-	Go to Header	Go to Header
-	Go to Footer	Go to Footer
-	Continue from Previous Section	Continue from Previous Section
+	Number paragraphs in this style with:	Нумеровать абзацы этого стиля:
+	(no numbering)	(без нумерации)
+	New list: {sample}	Новый список: {sample}
+	The level is linked to this style, as Define New Multilevel List's Link level to style does.	Уровень связывается с этим стилем, как при выборе связи уровня со стилем в окне нового многоуровневого списка.
+	Display drop caps	Показывать буквицы
+	Don't show this again	Больше не показывать
+	Picture from File	Рисунок из файла
+	Go to Header	Перейти к верхнему колонтитулу
+	Go to Footer	Перейти к нижнему колонтитулу
+	Continue from Previous Section	Продолжить с предыдущего раздела
 	Start at 	Start at
-	Language pack downloads require the desktop app.	Language pack downloads require the desktop app.
-	This language pack is unavailable.	This language pack is unavailable.
-	A language pack is already downloading.	A language pack is already downloading.
-	Language pack installed.	Language pack installed.
-	Editing is disabled	Editing is disabled
+	Language pack downloads require the desktop app.	Для скачивания языковых пакетов нужна программа для компьютера.
+	This language pack is unavailable.	Этот языковой пакет недоступен.
+	A language pack is already downloading.	Языковой пакет уже скачивается.
+	Language pack installed.	Языковой пакет установлен.
+	Editing is disabled	Изменение отключено
 	Select a picture first.	Сначала выберите рисунок.
-	Exit Full Screen View	Exit Full Screen View
+	Exit Full Screen View	Выйти из полноэкранного режима
 	Unlock	Разблокировать
-	Once a day, Doc4Me asks GitHub whether a newer version has been released, then offers its download page. Only the request is sent.	Once a day, Doc4Me asks GitHub whether a newer version has been released, then offers its download page. Only the request is sent.
-	Use editing language	Use editing language
-	Local Hunspell dictionary folder	Local Hunspell dictionary folder
-	Install	Install
-	Printer settings	Printer settings
-	Native printer settings are unavailable here.	Native printer settings are unavailable here.
-	Printing goes through a PDF you can print from any viewer.	Printing goes through a PDF you can print from any viewer.
+	Once a day, Doc4Me asks GitHub whether a newer version has been released, then offers its download page. Only the request is sent.	Раз в день Doc4Me узнаёт у GitHub, вышла ли новая версия, и предлагает страницу загрузки. Отправляется только этот запрос.
+	Use editing language	Использовать язык редактирования
+	Local Hunspell dictionary folder	Локальная папка словарей Hunspell
+	Install	Установить
+	Printer settings	Параметры принтера
+	Native printer settings are unavailable here.	Системные параметры принтера здесь недоступны.
+	Printing goes through a PDF you can print from any viewer.	Печать выполняется через PDF, который можно напечатать из любой программы просмотра.
 	Submitting print job…	Отправка задания на печать…
-	Emphasis Mark	Emphasis Mark
-	Paragraph Tools	Paragraph Tools
-	Save to Document	Save to Document
-	Locked: it can't be moved, resized or edited.	Locked: it can't be moved, resized or edited.
+	Emphasis Mark	Знак выделения
+	Paragraph Tools	Инструменты абзаца
+	Save to Document	Сохранить в документе
+	Locked: it can't be moved, resized or edited.	Заблокировано: нельзя переместить, изменить размер или содержимое.
 	Dash	Штрих
-	Select Member	Select Member
-	Member	Member
-	Corner Radius:	Corner Radius:
+	Select Member	Выбрать элемент группы
+	Member	Элемент группы
+	Corner Radius:	Радиус скругления:
 	OpenDocument Text Template (*.ott)	Шаблон текста OpenDocument (*.ott)
 	Flat OpenDocument Text (*.fodt)	Текст OpenDocument одним XML-файлом (*.fodt)
 	Merge cells before split	Объединить ячейки перед разбиением
 	The number must be between 1 and {max}.	Число должно быть от 1 до {max}.
-	The number must be a divisor of {max}.	The number must be a divisor of {max}.
-	Highlighter off: {error}	Highlighter off: {error}
-	Word files cannot keep editable radio groups. Make a copy with the choices as locked labels? This document stays as it is; save it as ODT to keep the groups.	Word files cannot keep editable radio groups. Make a copy with the choices as locked labels? This document stays as it is; save it as ODT to keep the groups.
-	The document changed. Choose Export again to confirm the current document.	The document changed. Choose Export again to confirm the current document.
-	Radio choices in the Word copy are locked labels. Save as ODT to keep editable groups.	Radio choices in the Word copy are locked labels. Save as ODT to keep editable groups.
+	The number must be a divisor of {max}.	Число должно быть делителем {max}.
+	Highlighter off: {error}	Выделение цветом выключено: {error}
+	Word files cannot keep editable radio groups. Make a copy with the choices as locked labels? This document stays as it is; save it as ODT to keep the groups.	Файлы Word не сохраняют изменяемые группы переключателей. Создать копию, где варианты станут заблокированными надписями? Этот документ не изменится; чтобы сохранить группы, сохраните его в формате ODT.
+	The document changed. Choose Export again to confirm the current document.	Документ изменился. Выберите «Экспорт» ещё раз, чтобы подтвердить текущий документ.
+	Radio choices in the Word copy are locked labels. Save as ODT to keep editable groups.	Варианты переключателей в копии Word — заблокированные надписи. Сохраните в формате ODT, чтобы группы остались изменяемыми.
 	The document already fits on one page.	Документ уже помещается на одной странице.
 	Unable to fit document to one page: content on the final page exceeds limits for aesthetic page reduction.	Не удалось уместить документ на одной странице: на последней странице слишком много содержимого.
 	Unable to fit document to one page: explicit page or section breaks prevent page reduction.	Не удалось уместить документ на одной странице: мешают разрывы страниц или разделов.
@@ -3551,28 +3551,28 @@ spacing	Normal	Обычный
 	Commas	Запятые
 	Other:	Другой:
 	Stamp	Штамп
-	Receive	Receive
-	Draft and Check	Draft and Check
-	Assignment	Assignment
-	Route and Sign	Route and Sign
-	My Stamps	My Stamps
-	Receive Stamp	Receive Stamp
-	Receive Stamp with Sections	Receive Stamp with Sections
-	Draft, Type, Proofread	Draft, Type, Proofread
-	Draft, Type, Proofread (Right)	Draft, Type, Proofread (Right)
-	Draft, Type, Proofread (Centred)	Draft, Type, Proofread (Centred)
-	Type, Proofread, Check	Type, Proofread, Check
-	Assign for Action	Assign for Action
-	Note to the Director	Note to the Director
-	Director's Order	Director's Order
-	Certified True Copy	Certified True Copy
-	No stamps saved yet	No stamps saved yet
-	Export My Stamps…	Export My Stamps…
-	Import Stamps…	Import Stamps…
-	Save Selection as Stamp	Save Selection as Stamp
-	Unit name on stamps	Unit name on stamps
-	Stamp Place	Stamp Place
-	Stamp Ink	Stamp Ink
+	Receive	Получение
+	Draft and Check	Составление и проверка
+	Assignment	Поручение
+	Route and Sign	Согласование и подпись
+	My Stamps	Мои штампы
+	Receive Stamp	Штамп получения
+	Receive Stamp with Sections	Штамп получения с разделами
+	Draft, Type, Proofread	Составил, напечатал, вычитал
+	Draft, Type, Proofread (Right)	Составил, напечатал, вычитал (справа)
+	Draft, Type, Proofread (Centred)	Составил, напечатал, вычитал (по центру)
+	Type, Proofread, Check	Напечатал, вычитал, проверил
+	Assign for Action	Поручить исполнение
+	Note to the Director	Записка директору
+	Director's Order	Распоряжение директора
+	Certified True Copy	Копия верна
+	No stamps saved yet	Сохранённых штампов пока нет
+	Export My Stamps…	Экспорт моих штампов…
+	Import Stamps…	Импорт штампов…
+	Save Selection as Stamp	Сохранить выделенное как штамп
+	Unit name on stamps	Название подразделения на штампах
+	Stamp Place	Место штампа
+	Stamp Ink	Цвет штампа
 	Top Right	Сверху справа
 	Bottom Right	Снизу справа
 	Bottom Left	Снизу слева
@@ -3580,11 +3580,11 @@ spacing	Normal	Обычный
 	Red	Красный
 	Black	Чёрный
 	Stamps	Штампы
-	Delete Stamp	Delete Stamp
-	Export My Stamps	Export My Stamps
-	Import Stamps	Import Stamps
-	Rename Stamp	Rename Stamp
-	Stamp Options	Stamp Options
+	Delete Stamp	Удалить штамп
+	Export My Stamps	Экспорт моих штампов
+	Import Stamps	Импорт штампов
+	Rename Stamp	Переименовать штамп
+	Stamp Options	Параметры штампа
 	Error! Bookmark not defined.	Ошибка! Закладка не определена.
 	Error! Reference source not found.	Ошибка! Источник ссылки не найден.
 	Let AI agents use this window	Разрешить ИИ-агентам использовать это окно
@@ -4757,3 +4757,11 @@ spacing	Normal	Обычный
 	{path} is read-only	{path} доступен только для чтения
 	{path} is not a file	{path} — это не файл
 	{path} is a symbolic link: choose the file itself	{path} — символическая ссылка: выберите сам файл
+	Printer Properties	Свойства принтера
+	Printer Properties…	Свойства принтера…
+	Opens the printer's own settings. What you set there is kept for this printer and used by other programs too.	Открывает собственные настройки принтера. Они сохраняются для этого принтера и действуют и в других программах.
+	Couldn't open the printer's properties: {error}	Не удалось открыть свойства принтера: {error}
+	Asking the printer…	Запрос к принтеру…
+	This printer lists no settings of its own.	У этого принтера нет собственных настроек.
+	For the next print job only.	Только для следующего задания печати.
+	Use the printer's own settings	Использовать настройки принтера

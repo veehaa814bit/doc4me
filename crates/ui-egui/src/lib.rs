@@ -131,6 +131,7 @@ mod position_menu;
 pub mod previews;
 mod primary_selection;
 pub mod print_page;
+pub mod printer_options;
 pub mod printer_papers;
 pub mod printing;
 pub mod read_aloud;
@@ -210,6 +211,10 @@ pub struct Services {
     pub printers: Option<printing::Discover>,
     /// The papers a printer has, by its name: envelopes, photo papers and other forms of its own.
     pub print_papers: Option<printer_papers::Ask>,
+    /// What a printer's driver offers for a job beside, by the printer's name: trays, kinds of paper, qualities.
+    pub printer_options: Option<printer_options::Ask>,
+    /// Windows: opens the driver's own settings window for a printer.
+    pub printer_window: Option<printer_options::OpenWindow>,
     /// Submit a prepared PDF to the selected system printer.
     pub print_native: Option<printing::Submit>,
     /// Desktop: show the system's app chooser for a copy of a file (its name and contents) taken
@@ -2393,6 +2398,7 @@ impl WordApp {
             // Send the document to the system print flow (web, desktop). `file.print` opens the Print
             // page; this is the button on it, and the one programmatic call that opens system UI
             // here, like `ui.openFileDialog` — only when the host can print.
+            "ui.printProperties" => return Some(printer_options::command(self, p)),
             "ui.printSettings" => return Some(printing::settings(&mut self.printing, p, self.services.printers.as_ref())),
             "ui.printSubmit" => return Some(printing::submit(self, p)),
             "ui.print" => {

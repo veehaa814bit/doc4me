@@ -171,8 +171,11 @@ pub fn specs() -> Vec<CommandSpec> {
 }
 
 /// Insert a block after the caret's paragraph (splitting it if the caret is mid-paragraph).
-pub(crate) fn insert_block_at_caret(s: &mut Session, block: Block) -> Result<Path, CmdError> {
+pub(crate) fn insert_block_at_caret(s: &mut Session, mut block: Block) -> Result<Path, CmdError> {
     let at = delete_selection(s)?;
+    if s.doc.settings.track_changes {
+        super::table::mark_rows_inserted(s, std::slice::from_mut(&mut block), None);
+    }
     let len = s.doc.para_at(&at).map(|p| p.len()).unwrap_or(0);
     let insert_at = if at.off == 0 {
         at.path.clone()

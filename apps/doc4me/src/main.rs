@@ -379,6 +379,8 @@ fn services(file_dialog: file_dialogs::Hook, ctx: &egui::Context) -> Services {
         print: Some(print::hook()),
         printers: Some(print_spooler::discover()),
         print_papers: Some(print_spooler::papers),
+        printer_options: (!craft_print::HAS_PRINTER_PREFERENCES).then_some(print_spooler::options),
+        printer_window: craft_print::HAS_PRINTER_PREFERENCES.then_some(print_spooler::open_window),
         print_native: Some(print_spooler::submit()),
         open_with: open_with::hook(ctx),
         clipboard_picture: Some(Box::new(clipboard_picture)),

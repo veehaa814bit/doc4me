@@ -378,6 +378,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
     let ctx = ui.ctx().clone();
     if crate::backstage::just_shown(&ctx, "print_page_drawn") {
         app.printing.opened();
+        app.printing.properties.forget();
     }
     let lay = layout_of(app, &ctx);
     let sheets = sheets_of(app, &app.ui.print, &lay);
@@ -488,6 +489,7 @@ fn settings_panel(app: &mut WordApp, ui: &mut Ui, panel: Rect, lay: &DocLayout) 
                 } else {
                     ui.label(tl!("Native printer settings are unavailable here."));
                 }
+                crate::printer_options::show(app, ui);
                 ui.add_space(8.0);
             }
             ui.label(egui::RichText::new(tl!("Copies")).font(medium(13.0)));

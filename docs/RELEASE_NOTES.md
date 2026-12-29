@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Printer Properties on the Print page. On Linux and macOS it lists what the printer's driver offers, such as the paper tray, paper type and quality, for the next job. On Windows it opens the driver's own window.
+- Cutting a table column with Track Changes on strikes only that column, not the cells beside it.
+- A table inserted or pasted with Track Changes on goes away completely when you reject it.
+- An error in Markdown Source no longer loses the text you were editing.
+- 355 more texts of the interface are translated into Russian, Hungarian and Turkish.
 - When a command can't run, the reason is shown in the language of the interface, without the command's internal name. Reasons a file didn't open, save, print or download are translated too.
 - Thai names of styles, bookmarks and files read normally in messages instead of as codes such as `\u{e31}`.
 - Floating panes come back where you left them, at the size you gave them.

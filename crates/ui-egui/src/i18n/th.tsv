@@ -4737,3 +4737,11 @@ spacing	Normal	ปกติ
 	{path} is read-only	{path} อ่านได้อย่างเดียว
 	{path} is not a file	{path} ไม่ใช่ไฟล์
 	{path} is a symbolic link: choose the file itself	{path} เป็นลิงก์ ให้เลือกตัวไฟล์จริง
+	Printer Properties	คุณสมบัติเครื่องพิมพ์
+	Printer Properties…	คุณสมบัติเครื่องพิมพ์…
+	Opens the printer's own settings. What you set there is kept for this printer and used by other programs too.	เปิดการตั้งค่าของเครื่องพิมพ์เอง สิ่งที่ตั้งไว้จะอยู่กับเครื่องพิมพ์นี้และโปรแกรมอื่นใช้ด้วย
+	Couldn't open the printer's properties: {error}	เปิดคุณสมบัติของเครื่องพิมพ์ไม่ได้: {error}
+	Asking the printer…	กำลังถามเครื่องพิมพ์…
+	This printer lists no settings of its own.	เครื่องพิมพ์นี้ไม่มีการตั้งค่าของตัวเอง
+	For the next print job only.	ใช้กับงานพิมพ์ถัดไปงานเดียว
+	Use the printer's own settings	ใช้การตั้งค่าของเครื่องพิมพ์

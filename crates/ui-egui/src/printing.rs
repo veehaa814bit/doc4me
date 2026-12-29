@@ -79,6 +79,8 @@ pub struct State {
     handover: Handover,
     /// The papers the chosen printer has.
     pub papers: crate::printer_papers::Papers,
+    /// What its driver offers beside, and what the next job asks for.
+    pub properties: crate::printer_options::Properties,
     /// How the last job went has been said, in the status bar or on the Print page.
     pub(crate) told: bool,
     /// The Print page was opened again after it was: it isn't repeated there.
@@ -172,6 +174,8 @@ impl State {
                 Ok(Ok(receipt)) => {
                     self.submission = None;
                     self.message = Some(Feedback::Submitted(receipt));
+                    // The driver's options were chosen for this job; the next one starts from the printer's own.
+                    self.properties.forget();
                     ctx.request_repaint();
                 }
                 Ok(Err(error)) => {
@@ -207,6 +211,7 @@ impl State {
             if ui.add_enabled(!self.discovering(), egui::Button::new(&labels.refresh)).clicked() {
                 self.refresh(discover);
                 self.papers = Default::default();
+                self.properties = Default::default();
             }
             ui.label(&labels.duplex);
             egui::ComboBox::from_id_salt("doc4me_print_duplex")
@@ -249,6 +254,9 @@ pub fn commands(app: &crate::WordApp) -> Vec<serde_json::Value> {
             "params":"printer?: discovered name; copies?: integer 1..999; duplex?: printerDefault|off|longEdge|shortEdge|null; grayscale?: bool; refresh?: bool. Empty params inspect printer/copies/duplex/grayscale, printers, busy/discovering/ready and status/detail. Updates are atomic; refresh discovers only on native hosts. Never submits or opens a dialog.",
             "enabled":true}),
         json!({"id":"ui.printSubmit", "label":"Submit print job", "location":"File › Print", "shortcut":null, "params":submit_params, "enabled":enabled}),
+        json!({"id":"ui.printProperties", "label":"Printer Properties", "location":"File › Print", "shortcut":null,
+            "params":"choices?: {option: one of its choices, or null for the printer's own}, for the next job on the printer of ui.printSettings; a wrong one changes none. → {printer, finding, options: [{key, label, group, value, default, choices: [{value, label}]}], driverWindow}. The printer is asked at the first call: call again while finding is true. driverWindow: the driver's own window is used instead (Windows), opened only by the button on the Print page. Never submits.",
+            "enabled":app.services.print_native.is_some() && !app.printing.settings.printer.is_empty()}),
         json!({"id":"ui.printCancel", "label":"Cancel printing", "location":"File › Print", "shortcut":null,
             "params":"Takes back the job being submitted. → {\"cancelled\": bool} (false: the printer already has it)", "enabled":app.printing.busy()}),
         json!({"id":"ui.print", "label":"Print (alias of ui.printSubmit)", "location":"File › Print", "shortcut":null, "params":submit_params, "enabled":enabled}),
@@ -313,6 +321,7 @@ pub fn settings(state: &mut State, params: &serde_json::Value, discover: Option<
     let refresh = object.get("refresh").map(|value| value.as_bool().ok_or("refresh must be a boolean")).transpose()?.unwrap_or(false);
     if refresh {
         state.papers = Default::default();
+        state.properties = Default::default();
         let discover = discover.ok_or("native printer discovery is unavailable here")?;
         if !state.refresh(discover) {
             return Err("printer discovery or submission is already active".into());
@@ -465,6 +474,7 @@ pub fn submit(app: &mut crate::WordApp, params: &serde_json::Value) -> Result<se
             if app.printing.busy() {
                 return Err("a print job is already being submitted".into());
             }
+            print_options.extend(app.printing.properties.for_job(&settings.printer));
             app.printing.handover = Handover::default();
             app.printing.begin(submit(bytes, settings, collate, print_options, app.printing.handover.clone())).map_err(str::to_owned)?;
             app.print_feedback_seen = None;

@@ -3037,48 +3037,48 @@ spacing	Normal	Normal
 	Hanja to Hangul	Hanja'dan Hangul'a
 	Put the caret in Korean text to choose its Hanja.	Hanja seçmek için imleci Korece metne yerleştirin.
 	The selection, or the whole document when nothing is selected.	Seçim veya hiçbir şey seçili değilse belgenin tamamı.
-	Add frame	Add frame
-	Attributes:	Attributes:
-	Border color:	Border color:
-	Border width:	Border width:
-	Choose how the custom XML editor displays names and removes schema references.	Choose how the custom XML editor displays names and removes schema references.
-	Confirm before removing a schema reference	Confirm before removing a schema reference
-	Elements:	Elements:
-	Enter an absolute HTTP(S) or URN schema URI.	Enter an absolute HTTP(S) or URN schema URI.
-	Frame URL	Frame URL
-	Frame borders:	Frame borders:
-	Frame spacing:	Frame spacing:
-	Frames:	Frames:
-	Frameset Properties	Frameset Properties
+	Add frame	Çerçeve ekle
+	Attributes:	Öznitelikler:
+	Border color:	Kenarlık rengi:
+	Border width:	Kenarlık genişliği:
+	Choose how the custom XML editor displays names and removes schema references.	Özel XML düzenleyicisinin adları nasıl göstereceğini ve şema başvurularını nasıl kaldıracağını seçin.
+	Confirm before removing a schema reference	Şema başvurusunu kaldırmadan önce onay iste
+	Elements:	Öğeler:
+	Enter an absolute HTTP(S) or URN schema URI.	Mutlak bir HTTP(S) veya URN şema URI'si girin.
+	Frame URL	Çerçeve URL'si
+	Frame borders:	Çerçeve kenarlıkları:
+	Frame spacing:	Çerçeve aralığı:
+	Frames:	Çerçeveler:
+	Frameset Properties	Çerçeve Kümesi Özellikleri
 	Hide	Gizle
-	Margin height:	Margin height:
-	Margin width:	Margin width:
-	No resize	No resize
-	No schema references	No schema references
+	Margin height:	Kenar boşluğu yüksekliği:
+	Margin width:	Kenar boşluğu genişliği:
+	No resize	Yeniden boyutlandırma yok
+	No schema references	Şema başvurusu yok
 	Optional	İsteğe bağlı
-	Optional, 0–1000	Optional, 0–1000
-	Pixels (0–100)	Pixels (0–100)
-	Remove Attribute	Remove Attribute
-	Remove schema reference {schema}?	Remove schema reference {schema}?
-	Rows:	Rows:
-	Schema Library	Schema Library
-	Schema URI:	Schema URI:
-	Schemas:	Schemas:
-	Scrolling:	Scrolling:
-	Select a custom XML store with editable datastore properties first.	Select a custom XML store with editable datastore properties first.
-	Select an XML element to add, change, or remove one of its attributes.	Select an XML element to add, change, or remove one of its attributes.
-	Selected element: {name}	Selected element: {name}
-	Set Attribute	Set Attribute
-	Show namespace URIs beside XML names	Show namespace URIs beside XML names
-	Store: {store}	Store: {store}
-	This XML store is preserved but cannot be edited here.	This XML store is preserved but cannot be edited here.
-	This document has no custom XML stores.	This document has no custom XML stores.
-	This store has no datastore properties part for schema references.	This store has no datastore properties part for schema references.
-	This store has no elements available for editing.	This store has no elements available for editing.
+	Optional, 0–1000	İsteğe bağlı, 0–1000
+	Pixels (0–100)	Piksel (0–100)
+	Remove Attribute	Özniteliği Kaldır
+	Remove schema reference {schema}?	{schema} şema başvurusu kaldırılsın mı?
+	Rows:	Satırlar:
+	Schema Library	Şema Kitaplığı
+	Schema URI:	Şema URI'si:
+	Schemas:	Şemalar:
+	Scrolling:	Kaydırma:
+	Select a custom XML store with editable datastore properties first.	Önce veri deposu özellikleri düzenlenebilen bir özel XML deposu seçin.
+	Select an XML element to add, change, or remove one of its attributes.	Özniteliklerinden birini eklemek, değiştirmek veya kaldırmak için bir XML öğesi seçin.
+	Selected element: {name}	Seçilen öğe: {name}
+	Set Attribute	Özniteliği Ayarla
+	Show namespace URIs beside XML names	XML adlarının yanında ad alanı URI'lerini göster
+	Store: {store}	Depo: {store}
+	This XML store is preserved but cannot be edited here.	Bu XML deposu korunur ancak burada düzenlenemez.
+	This document has no custom XML stores.	Bu belgede özel XML deposu yok.
+	This store has no datastore properties part for schema references.	Bu depoda şema başvuruları için veri deposu özellikleri bölümü yok.
+	This store has no elements available for editing.	Bu depoda düzenlenebilecek öğe yok.
 	Value:	Değer:
-	View and manage schema references associated with custom XML stores.	View and manage schema references associated with custom XML stores.
-	XML Element Attributes	XML Element Attributes
-	XML Options	XML Options
+	View and manage schema references associated with custom XML stores.	Özel XML depolarıyla ilişkili şema başvurularını görüntüleyin ve yönetin.
+	XML Element Attributes	XML Öğesi Öznitelikleri
+	XML Options	XML Seçenekleri
 	e.g. 25%,*	e.g. 25%,*
 	e.g. 30%,*	e.g. 30%,*
 	Web	ağ
@@ -3105,280 +3105,280 @@ spacing	Normal	Normal
 	Update All	Tümünü Güncelle
 
 # English fallback entries: replace with native translations in a future localization pass.
-	1 font not installed	1 font not installed
-	A booklet is printed on landscape sheets with two pages side by side, then folded.	A booklet is printed on landscape sheets with two pages side by side, then folded.
-	Add Space After Paragraph	Add Space After Paragraph
-	Applies to new blank documents. Open documents and templates keep their own fonts.	Applies to new blank documents. Open documents and templates keep their own fonts.
-	Black arrow	Black arrow
-	Book fold	Book fold
+	1 font not installed	1 yazı tipi yüklü değil
+	A booklet is printed on landscape sheets with two pages side by side, then folded.	Kitapçık, yan yana iki sayfa olacak biçimde yatay yapraklara yazdırılır, sonra katlanır.
+	Add Space After Paragraph	Paragraftan Sonra Boşluk Ekle
+	Applies to new blank documents. Open documents and templates keep their own fonts.	Yeni boş belgelere uygulanır. Açık belgeler ve şablonlar kendi yazı tiplerini korur.
+	Black arrow	Siyah ok
+	Book fold	Kitap katlama
 	Bookmarks	Yer işaretleri
-	Bottom edge	Bottom edge
-	Bring in Front of Text	Bring in Front of Text
+	Bottom edge	Alt kenar
+	Bring in Front of Text	Metnin Önüne Getir
 	Bring to Front	En Öne Getir
-	Browse Google Drive…	Browse Google Drive…
-	Browse OneDrive…	Browse OneDrive…
-	Bullet character	Bullet character
-	Cat	Cat
-	Centred across the page.	Centred across the page.
-	Changes only the arrow. The pointers for typing text, links and resizing stay the system's.	Changes only the arrow. The pointers for typing text, links and resizing stay the system's.
-	Check Automatically	Check Automatically
+	Browse Google Drive…	Google Drive'a Göz At…
+	Browse OneDrive…	OneDrive'a Göz At…
+	Bullet character	Madde işareti karakteri
+	Cat	Kedi
+	Centred across the page.	Sayfada ortalanır.
+	Changes only the arrow. The pointers for typing text, links and resizing stay the system's.	Yalnızca oku değiştirir. Metin yazma, bağlantı ve yeniden boyutlandırma işaretçileri sisteminki olarak kalır.
+	Check Automatically	Otomatik Denetle
 	Check for Updates	Güncellemeleri Kontrol Et
-	Check for updates automatically?	Check for updates automatically?
-	Check for updates when Doc4Me starts	Check for updates when Doc4Me starts
-	Check for\nUpdates	Check for\nUpdates
-	Check the internet connection, then try again from Help › Check for Updates.	Check the internet connection, then try again from Help › Check for Updates.
-	Checking for updates…	Checking for updates…
-	Chick	Chick
-	Choose a document to open	Choose a document to open
+	Check for updates automatically?	Güncelleştirmeler otomatik denetlensin mi?
+	Check for updates when Doc4Me starts	Doc4Me başladığında güncelleştirmeleri denetle
+	Check for\nUpdates	Güncelleştirmeleri\nDenetle
+	Check the internet connection, then try again from Help › Check for Updates.	İnternet bağlantısını denetleyin, sonra Yardım › Güncelleştirmeleri Denetle'den yeniden deneyin.
+	Checking for updates…	Güncelleştirmeler denetleniyor…
+	Chick	Civciv
+	Choose a document to open	Açılacak belgeyi seçin
 	Clear all	Tümünü temizle
-	Comes with Windows; not offered on its own	Comes with Windows; not offered on its own
-	Complex-script font:	Complex-script font:
-	Complex-script language:	Complex-script language:
-	Complex-script size:	Complex-script size:
-	Complex-script style:	Complex-script style:
-	Connecting to cloud storage…	Connecting to cloud storage…
-	Continue Numbering	Continue Numbering
-	Continue without restoring	Continue without restoring
-	Corner Radius	Corner Radius
-	Couldn't check for updates	Couldn't check for updates
-	Couldn't save {name} to cloud storage: {error}	Couldn't save {name} to cloud storage: {error}
-	Couldn't save {name}, so it is still open and nothing was lost: {error}	Couldn't save {name}, so it is still open and nothing was lost: {error}
-	Default font:	Default font:
-	Different first page	Different first page
-	Discard recovery copy	Discard recovery copy
-	Discard the recovery copy of {name}?	Discard the recovery copy of {name}?
-	Distance:	Distance:
-	Doc4Me can ask GitHub once a day when it starts whether a newer version has been released, then offer the download.	Doc4Me can ask GitHub once a day when it starts whether a newer version has been released, then offer the download.
-	Doc4Me doesn't remember the documents you open. Turn it on in File › Options › Advanced.	Doc4Me doesn't remember the documents you open. Turn it on in File › Options › Advanced.
-	Doc4Me {version} is available.	Doc4Me {version} is available.
-	Doc4Me {version} is the latest version.	Doc4Me {version} is the latest version.
-	Don't Check	Don't Check
-	Don't show on the first page of the section	Don't show on the first page of the section
-	Dot dot dash	Dot dot dash
+	Comes with Windows; not offered on its own	Windows ile gelir; tek başına sunulmaz
+	Complex-script font:	Karmaşık yazı yazı tipi:
+	Complex-script language:	Karmaşık yazı dili:
+	Complex-script size:	Karmaşık yazı boyutu:
+	Complex-script style:	Karmaşık yazı biçimi:
+	Connecting to cloud storage…	Bulut depolamaya bağlanılıyor…
+	Continue Numbering	Numaralandırmaya Devam Et
+	Continue without restoring	Geri yüklemeden devam et
+	Corner Radius	Köşe Yarıçapı
+	Couldn't check for updates	Güncelleştirmeler denetlenemedi
+	Couldn't save {name} to cloud storage: {error}	{name} bulut depolamaya kaydedilemedi: {error}
+	Couldn't save {name}, so it is still open and nothing was lost: {error}	{name} kaydedilemedi; bu yüzden hâlâ açık ve hiçbir şey kaybolmadı: {error}
+	Default font:	Varsayılan yazı tipi:
+	Different first page	Farklı ilk sayfa
+	Discard recovery copy	Kurtarma kopyasını at
+	Discard the recovery copy of {name}?	{name} belgesinin kurtarma kopyası atılsın mı?
+	Distance:	Uzaklık:
+	Doc4Me can ask GitHub once a day when it starts whether a newer version has been released, then offer the download.	Doc4Me, başladığında günde bir kez GitHub'a yeni bir sürüm yayımlanıp yayımlanmadığını sorabilir ve indirmeyi önerebilir.
+	Doc4Me doesn't remember the documents you open. Turn it on in File › Options › Advanced.	Doc4Me açtığınız belgeleri hatırlamıyor. Bunu Dosya › Seçenekler › Gelişmiş bölümünde açın.
+	Doc4Me {version} is available.	Doc4Me {version} kullanılabilir.
+	Doc4Me {version} is the latest version.	Doc4Me {version} en son sürümdür.
+	Don't Check	Denetleme
+	Don't show on the first page of the section	Bölümün ilk sayfasında gösterme
+	Dot dot dash	Nokta nokta çizgi
 	Dot-dot-dash	Nokta-nokta-çizgi
-	Double wave	Double wave
+	Double wave	Çift dalga
 	Download	İndir
-	Download from {publisher}	Download from {publisher}
-	Download the font, unpack the .zip file, then pick the font files:	Download the font, unpack the .zip file, then pick the font files:
-	Elephant	Elephant
-	Facing pages	Facing pages
-	Font Effects	Font Effects
-	Font in the document	Font in the document
+	Download from {publisher}	{publisher} sitesinden indir
+	Download the font, unpack the .zip file, then pick the font files:	Yazı tipini indirin, .zip dosyasını açın, sonra yazı tipi dosyalarını seçin:
+	Elephant	Fil
+	Facing pages	Karşılıklı sayfalar
+	Font Effects	Yazı Tipi Efektleri
+	Font in the document	Belgedeki yazı tipi
 	Font size:	Yazı tipi boyutu:
-	Fonts come with licence terms. Read the publisher's terms on the download page: following them is up to you.	Fonts come with licence terms. Read the publisher's terms on the download page: following them is up to you.
-	For the web app, register a Google Web application client and a Microsoft Single-page application redirect URI. The GitHub Pages redirect URI is https://veevie55.github.io/doc4me/oauth-callback.html; on another host use <site-base>/oauth-callback.html. Doc4Me uses PKCE for Microsoft sign-in, keeps access tokens only in browser memory, and stores only public client IDs in browser preferences. Saving requests the provider's write permission.	For the web app, register a Google Web application client and a Microsoft Single-page application redirect URI. The GitHub Pages redirect URI is https://veevie55.github.io/doc4me/oauth-callback.html; on another host use <site-base>/oauth-callback.html. Doc4Me uses PKCE for Microsoft sign-in, keeps access tokens only in browser memory, and stores only public client IDs in browser preferences. Saving requests the provider's write permission.
-	Formatting Pane	Formatting Pane
-	Get it from	Get it from
-	Get the Missing Fonts	Get the Missing Fonts
-	Get the Missing Fonts…	Get the Missing Fonts…
-	Gold arrow	Gold arrow
-	Google Drive OAuth client ID	Google Drive OAuth client ID
+	Fonts come with licence terms. Read the publisher's terms on the download page: following them is up to you.	Yazı tipleri lisans koşullarıyla gelir. Yayımcının koşullarını indirme sayfasında okuyun: bunlara uymak size bağlıdır.
+	For the web app, register a Google Web application client and a Microsoft Single-page application redirect URI. The GitHub Pages redirect URI is https://veevie55.github.io/doc4me/oauth-callback.html; on another host use <site-base>/oauth-callback.html. Doc4Me uses PKCE for Microsoft sign-in, keeps access tokens only in browser memory, and stores only public client IDs in browser preferences. Saving requests the provider's write permission.	Web uygulaması için bir Google Web application istemcisi ve bir Microsoft Single-page application yönlendirme URI'si kaydedin. GitHub Pages yönlendirme URI'si https://veevie55.github.io/doc4me/oauth-callback.html adresidir; başka bir sunucuda <site-base>/oauth-callback.html kullanın. Doc4Me, Microsoft oturum açma için PKCE kullanır, erişim belirteçlerini yalnızca tarayıcı belleğinde tutar ve tarayıcı tercihlerinde yalnızca genel istemci kimliklerini saklar. Kaydetme, sağlayıcının yazma iznini ister.
+	Formatting Pane	Biçimlendirme Bölmesi
+	Get it from	Edinilecek yer
+	Get the Missing Fonts	Eksik Yazı Tiplerini Edinin
+	Get the Missing Fonts…	Eksik Yazı Tiplerini Edinin…
+	Gold arrow	Altın ok
+	Google Drive OAuth client ID	Google Drive OAuth istemci kimliği
 	Grey boxes are level numbers; add one from Include level number from. Type anything around them, such as a dot or ข้อ.	Grey boxes are level numbers; add one from Include level number from. Type anything around them, such as a dot or a Thai list marker.
-	Gutter:	Gutter:
-	Its licence limits who may use it: read the terms first.	Its licence limits who may use it: read the terms first.
-	Kan Khod	Kan Khod
-	Krajang	Krajang
+	Gutter:	Cilt payı:
+	Its licence limits who may use it: read the terms first.	Lisansı kimlerin kullanabileceğini sınırlar: önce koşulları okuyun.
+	Kan Khod	Kan Khod deseni
+	Krajang	Krajang deseni
 	Language:	Language:
-	Large arrow	Large arrow
+	Large arrow	Büyük ok
 	Later	Daha sonra
-	Line Arrangement	Line Arrangement
+	Line Arrangement	Satır Düzeni
 	Link to:	Bağlantı:
-	List name:	List name:
-	Local recovery is unavailable or still loading.	Local recovery is unavailable or still loading.
-	Measured from the left edge to the start of the number.	Measured from the left edge to the start of the number.
-	Measured from the right edge to the end of the number.	Measured from the right edge to the end of the number.
-	Measured to the baseline of the number.	Measured to the baseline of the number.
+	List name:	Liste adı:
+	Local recovery is unavailable or still loading.	Yerel kurtarma kullanılamıyor veya hâlâ yükleniyor.
+	Measured from the left edge to the start of the number.	Sol kenardan numaranın başlangıcına kadar ölçülür.
+	Measured from the right edge to the end of the number.	Sağ kenardan numaranın sonuna kadar ölçülür.
+	Measured to the baseline of the number.	Numaranın taban çizgisine kadar ölçülür.
 	Mirror margins	Yansıtılmış kenar boşlukları
 	More Underlines…	Diğer Alt Çizgiler…
-	Mouse pointer:	Mouse pointer:
-	Multiple pages:	Multiple pages:
-	My Lists	My Lists
-	No downloadable fonts are listed for this document.	No downloadable fonts are listed for this document.
-	No recovery copies.	No recovery copies.
-	No supported documents were found in the cloud folder.	No supported documents were found in the cloud folder.
-	Not installed — shown as	Not installed — shown as
-	Object order	Object order
-	Object Pane	Object Pane
-	Objects	Objects
-	Official memo	Official memo
-	OneDrive OAuth client ID	OneDrive OAuth client ID
-	Online Pictures (Openverse), Translate (MyMemory or your LibreTranslate server), Get Add-ins, Dictate's speech model, and Google Drive and OneDrive connect only when you use them. Turned off, Doc4Me makes no connection of its own.	Online Pictures (Openverse), Translate (MyMemory or your LibreTranslate server), Get Add-ins, Dictate's speech model, and Google Drive and OneDrive connect only when you use them. Turned off, Doc4Me makes no connection of its own.
-	Only the release request is sent. No document or personal information is included. Change this in File › Options › General.	Only the release request is sent. No document or personal information is included. Change this in File › Options › General.
-	Open from Google Drive	Open from Google Drive
-	Open from Google Drive or OneDrive	Open from Google Drive or OneDrive
+	Mouse pointer:	Fare işaretçisi:
+	Multiple pages:	Birden çok sayfa:
+	My Lists	Listelerim
+	No downloadable fonts are listed for this document.	Bu belge için indirilebilir yazı tipi listelenmiyor.
+	No recovery copies.	Kurtarma kopyası yok.
+	No supported documents were found in the cloud folder.	Bulut klasöründe desteklenen belge bulunamadı.
+	Not installed — shown as	Yüklü değil — şununla gösteriliyor
+	Object order	Nesne sırası
+	Object Pane	Nesne Bölmesi
+	Objects	Nesneler
+	Official memo	Resmî yazı
+	OneDrive OAuth client ID	OneDrive OAuth istemci kimliği
+	Online Pictures (Openverse), Translate (MyMemory or your LibreTranslate server), Get Add-ins, Dictate's speech model, and Google Drive and OneDrive connect only when you use them. Turned off, Doc4Me makes no connection of its own.	Çevrimiçi Resimler (Openverse), Çeviri (MyMemory veya LibreTranslate sunucunuz), Eklenti Edinme, Dikte'nin konuşma modeli ile Google Drive ve OneDrive yalnızca kullandığınızda bağlanır. Kapatıldığında Doc4Me kendiliğinden bağlantı kurmaz.
+	Only the release request is sent. No document or personal information is included. Change this in File › Options › General.	Yalnızca sürüm isteği gönderilir. Belge veya kişisel bilgi içermez. Bunu Dosya › Seçenekler › Genel bölümünde değiştirebilirsiniz.
+	Open from Google Drive	Google Drive'dan aç
+	Open from Google Drive or OneDrive	Google Drive veya OneDrive'dan aç
 	Open link	Bağlantıyı aç
-	Open recovery copies…	Open recovery copies…
-	Or install it for every app: copy the font files to the .local/share/fonts folder in your home folder, then restart Doc4Me.	Or install it for every app: copy the font files to the .local/share/fonts folder in your home folder, then restart Doc4Me.
-	Or install it for every app: double-click each font file and choose Install in Font Book, then restart Doc4Me.	Or install it for every app: double-click each font file and choose Install in Font Book, then restart Doc4Me.
-	Or install it for every app: select the font files, right-click and choose Install, then restart Doc4Me.	Or install it for every app: select the font files, right-click and choose Install, then restart Doc4Me.
-	Order	Order
-	Page Number Position	Page Number Position
-	Page Number Position…	Page Number Position…
+	Open recovery copies…	Kurtarma kopyalarını aç…
+	Or install it for every app: copy the font files to the .local/share/fonts folder in your home folder, then restart Doc4Me.	Ya da tüm uygulamalar için yükleyin: yazı tipi dosyalarını ev klasörünüzdeki .local/share/fonts klasörüne kopyalayın, sonra Doc4Me'yi yeniden başlatın.
+	Or install it for every app: double-click each font file and choose Install in Font Book, then restart Doc4Me.	Ya da tüm uygulamalar için yükleyin: her yazı tipi dosyasını çift tıklayın, Font Book'ta yükleyin, sonra Doc4Me'yi yeniden başlatın.
+	Or install it for every app: select the font files, right-click and choose Install, then restart Doc4Me.	Ya da tüm uygulamalar için yükleyin: yazı tipi dosyalarını seçip sağ tıklayın, Yükle'yi seçin, sonra Doc4Me'yi yeniden başlatın.
+	Order	Sıra
+	Page Number Position	Sayfa Numarası Konumu
+	Page Number Position…	Sayfa Numarası Konumu…
 	Page Setup…	Sayfa Yapısı…
-	Paste a Google Drive link	Paste a Google Drive link
-	Paste a Google Drive or OneDrive link	Paste a Google Drive or OneDrive link
-	Pha khao ma	Pha khao ma
-	Pikul flowers	Pikul flowers
+	Paste a Google Drive link	Google Drive bağlantısını yapıştırın
+	Paste a Google Drive or OneDrive link	Google Drive veya OneDrive bağlantısını yapıştırın
+	Pha khao ma	Pha khao ma deseni
+	Pikul flowers	Pikul çiçekleri
 	Place in This Document	Bu Belgede Bir Yer
-	Place the cursor in a table to apply a table style.	Place the cursor in a table to apply a table style.
-	Place the cursor in a table to edit table style options.	Place the cursor in a table to edit table style options.
-	Place the page number at a set distance from the edges of the paper.	Place the page number at a set distance from the edges of the paper.
-	Prajam Yam	Prajam Yam
-	Rabbit	Rabbit
-	Raise (+) or lower (−) by (pt):	Raise (+) or lower (−) by (pt):
-	Recover documents	Recover documents
-	Recovery copy	Recovery copy
-	Recovery is disabled while this document has a password.	Recovery is disabled while this document has a password.
-	Remember recently opened documents	Remember recently opened documents
-	Remove from list	Remove from list
-	Remove from My Lists	Remove from My Lists
-	Remove Space Before Paragraph	Remove Space Before Paragraph
-	Restore an unsaved copy after Doc4Me closes unexpectedly.	Restore an unsaved copy after Doc4Me closes unexpectedly.
-	Restore opens an unsaved copy. Your original file stays unchanged.	Restore opens an unsaved copy. Your original file stays unchanged.
-	Save a copy as	Save a copy as
-	Save as Picture…	Save as Picture…
-	Save in My Lists, for every document	Save in My Lists, for every document
-	Saved {name} to {provider}.	Saved {name} to {provider}.
-	Saving {name} to cloud storage…	Saving {name} to cloud storage…
+	Place the cursor in a table to apply a table style.	Tablo stili uygulamak için imleci bir tabloya yerleştirin.
+	Place the cursor in a table to edit table style options.	Tablo stili seçeneklerini düzenlemek için imleci bir tabloya yerleştirin.
+	Place the page number at a set distance from the edges of the paper.	Sayfa numarasını kâğıdın kenarlarından belirli bir uzaklığa yerleştirin.
+	Prajam Yam	Prajam Yam deseni
+	Rabbit	Tavşan
+	Raise (+) or lower (−) by (pt):	Yükseltme (+) veya alçaltma (−) (pt):
+	Recover documents	Belgeleri kurtar
+	Recovery copy	Kurtarma kopyası
+	Recovery is disabled while this document has a password.	Bu belgenin parolası olduğu sürece kurtarma kapalıdır.
+	Remember recently opened documents	Son açılan belgeleri hatırla
+	Remove from list	Listeden kaldır
+	Remove from My Lists	Listelerimden Kaldır
+	Remove Space Before Paragraph	Paragraftan Önceki Boşluğu Kaldır
+	Restore an unsaved copy after Doc4Me closes unexpectedly.	Doc4Me beklenmedik biçimde kapandıktan sonra kaydedilmemiş bir kopyayı geri yükleyin.
+	Restore opens an unsaved copy. Your original file stays unchanged.	Geri yükleme, kaydedilmemiş bir kopya açar. Özgün dosyanız değişmez.
+	Save a copy as	Kopyayı farklı kaydet
+	Save as Picture…	Resim Olarak Kaydet…
+	Save in My Lists, for every document	Tüm belgeler için Listelerime kaydet
+	Saved {name} to {provider}.	{name} şuraya kaydedildi: {provider}.
+	Saving {name} to cloud storage…	{name} bulut depolamaya kaydediliyor…
 	Saving {name} was cancelled, so it is still open and nothing was lost.	{name} kaydetme işlemi iptal edildi; belge hâlâ açık ve hiçbir şey kaybolmadı.
-	Scale and Spacing	Scale and Spacing
-	Scale width (%):	Scale width (%):
-	Select a picture, shape, chart or SmartArt graphic to edit its formatting.	Select a picture, shape, chart or SmartArt graphic to edit its formatting.
+	Scale and Spacing	Ölçek ve Aralık
+	Scale width (%):	Genişlik ölçeği (%):
+	Select a picture, shape, chart or SmartArt graphic to edit its formatting.	Biçimlendirmesini düzenlemek için bir resim, şekil, grafik veya SmartArt grafiği seçin.
 	Select a place in this document:	Select a place in this document:
-	Send Behind Text	Send Behind Text
+	Send Behind Text	Metnin Arkasına Gönder
 	Send to Back	En Arkaya Gönder
-	Set up a Google desktop OAuth client	Set up a Google desktop OAuth client
-	Set up a Google web OAuth client	Set up a Google web OAuth client
-	Set up a Microsoft desktop app	Set up a Microsoft desktop app
-	Set up a Microsoft web app	Set up a Microsoft web app
-	Shading behind the selected characters (not the highlight color).	Shading behind the selected characters (not the highlight color).
-	Sheets in booklet:	Sheets in booklet:
-	Shown in substitute fonts. Click for details.	Shown in substitute fonts. Click for details.
-	Shown with	Shown with
-	Single pages	Single pages
-	Skip this version	Skip this version
+	Set up a Google desktop OAuth client	Google masaüstü OAuth istemcisi ayarla
+	Set up a Google web OAuth client	Google web OAuth istemcisi ayarla
+	Set up a Microsoft desktop app	Microsoft masaüstü uygulaması ayarla
+	Set up a Microsoft web app	Microsoft web uygulaması ayarla
+	Shading behind the selected characters (not the highlight color).	Seçili karakterlerin arkasındaki gölgelendirme (vurgu rengi değil).
+	Sheets in booklet:	Kitapçıktaki yaprak sayısı:
+	Shown in substitute fonts. Click for details.	Yedek yazı tipleriyle gösteriliyor. Ayrıntılar için tıklayın.
+	Shown with	Şununla gösteriliyor
+	Single pages	Tek sayfalar
+	Skip this version	Bu sürümü atla
 	Start-up	Başlangıç
-	System pointer	System pointer
-	Table Pane	Table Pane
-	Take every document off this list. The files stay where they are.	Take every document off this list. The files stay where they are.
-	Tell me where to get a document's missing fonts	Tell me where to get a document's missing fonts
-	Text Boundaries	Text Boundaries
-	Text boundaries around the page text	Text boundaries around the page text
-	Text Decoration	Text Decoration
-	The cloud copy was saved; newer local edits still need saving.	The cloud copy was saved; newer local edits still need saving.
-	Their text is shown in another font, so it may not look as it was written.	Their text is shown in another font, so it may not look as it was written.
-	This cannot be undone. Your original file stays unchanged.	This cannot be undone. Your original file stays unchanged.
-	This document uses fonts that aren't installed	This document uses fonts that aren't installed
-	Top bar motif:	Top bar motif:
-	Top edge	Top edge
+	System pointer	Sistem işaretçisi
+	Table Pane	Tablo Bölmesi
+	Take every document off this list. The files stay where they are.	Tüm belgeleri bu listeden çıkarın. Dosyalar yerinde kalır.
+	Tell me where to get a document's missing fonts	Belgedeki eksik yazı tiplerinin nereden edinileceğini söyle
+	Text Boundaries	Metin Sınırları
+	Text boundaries around the page text	Sayfa metninin çevresindeki sınırlar
+	Text Decoration	Metin Süslemesi
+	The cloud copy was saved; newer local edits still need saving.	Bulut kopyası kaydedildi; daha yeni yerel düzenlemelerin hâlâ kaydedilmesi gerekiyor.
+	Their text is shown in another font, so it may not look as it was written.	Metinleri başka bir yazı tipiyle gösterildiğinden yazıldığı gibi görünmeyebilir.
+	This cannot be undone. Your original file stays unchanged.	Bu geri alınamaz. Özgün dosyanız değişmez.
+	This document uses fonts that aren't installed	Bu belge, yüklü olmayan yazı tipleri kullanıyor
+	Top bar motif:	Üst çubuk deseni:
+	Top edge	Üst kenar
 	Top of the Document	Top of the Document
-	Underlining:	Underlining:
-	Unsaved copies can be recovered from File › Recover.	Unsaved copies can be recovered from File › Recover.
-	Update checks are unavailable in this build.	Update checks are unavailable in this build.
+	Underlining:	Altı çizili:
+	Unsaved copies can be recovered from File › Recover.	Kaydedilmemiş kopyalar Dosya › Kurtar bölümünden kurtarılabilir.
+	Update checks are unavailable in this build.	Bu derlemede güncelleştirme denetimi kullanılamıyor.
 	Updates	Güncellemeler
-	Use a public desktop app registration and PKCE. Google may require its Desktop app client secret during token exchange; if configured, it is included in the built app as a public, extractable value and is not saved in preferences. OAuth tokens stay in memory and in a private, temporary curl config that is removed after each request; tokens aren't saved in preferences. Saving asks for write access (Google Drive: drive; OneDrive: Files.ReadWrite). Doc4Me uses it to save the document you choose.	Use a public desktop app registration and PKCE. Google may require its Desktop app client secret during token exchange; if configured, it is included in the built app as a public, extractable value and is not saved in preferences. OAuth tokens stay in memory and in a private, temporary curl config that is removed after each request; tokens aren't saved in preferences. Saving asks for write access (Google Drive: drive; OneDrive: Files.ReadWrite). Doc4Me uses it to save the document you choose.
-	Use Doc4Me's default font	Use Doc4Me's default font
-	View only — no changes or suggestions	View only — no changes or suggestions
+	Use a public desktop app registration and PKCE. Google may require its Desktop app client secret during token exchange; if configured, it is included in the built app as a public, extractable value and is not saved in preferences. OAuth tokens stay in memory and in a private, temporary curl config that is removed after each request; tokens aren't saved in preferences. Saving asks for write access (Google Drive: drive; OneDrive: Files.ReadWrite). Doc4Me uses it to save the document you choose.	Genel bir masaüstü uygulama kaydı ve PKCE kullanın. Google, belirteç değişiminde Masaüstü uygulaması istemci gizli anahtarını isteyebilir; yapılandırılmışsa derlenen uygulamaya genel, çıkarılabilir bir değer olarak eklenir ve tercihlere kaydedilmez. OAuth belirteçleri bellekte ve her istekten sonra silinen özel, geçici bir curl yapılandırmasında kalır; tercihlere kaydedilmez. Kaydetme yazma erişimi ister (Google Drive: drive; OneDrive: Files.ReadWrite). Doc4Me bunu, seçtiğiniz belgeyi kaydetmek için kullanır.
+	Use Doc4Me's default font	Doc4Me'nin varsayılan yazı tipini kullan
+	View only — no changes or suggestions	Yalnızca görüntüleme — değişiklik ve öneri yok
 	Waiting for the save to finish…	Kaydetme işleminin bitmesi bekleniyor…
-	When creating new documents	When creating new documents
-	White arrow	White arrow
-	You have {version}. The download page has what's new and how to install it.	You have {version}. The download page has what's new and how to install it.
-	You're up to date	You're up to date
-	{n} fonts not installed	{n} fonts not installed
+	When creating new documents	Yeni belge oluştururken
+	White arrow	Beyaz ok
+	You have {version}. The download page has what's new and how to install it.	Sürümünüz {version}. Yenilikler ve yükleme yönergeleri indirme sayfasındadır.
+	You're up to date	Güncelsiniz
+	{n} fonts not installed	{n} yazı tipi yüklü değil
 	…and {n} more	…ve {n} daha
 
 # Command registry label fallbacks: replace with native translations in a future localization pass.
 	AutoFit Column by Double-Clicking	Sütunu Çift Tıklayarak Otomatik Sığdır
-	Book Fold	Book Fold
-	Context Menu	Context Menu
+	Book Fold	Kitap Katlama
+	Context Menu	Bağlam Menüsü
 	Copy to	Şuraya kopyala
-	Current Selection	Current Selection
+	Current Selection	Geçerli Seçim
 	Delete Bookmark	Yer İşaretini Sil
-	Drag Selected Text	Drag Selected Text
-	Embed Fonts in the File	Embed Fonts in the File
+	Drag Selected Text	Seçili Metni Sürükle
+	Embed Fonts in the File	Yazı Tiplerini Dosyaya Ekle
 	Filter Recipients	Alıcıları filtrele
-	Font Embedding Settings	Font Embedding Settings
-	Format Chart	Format Chart
-	Format Selection	Format Selection
+	Font Embedding Settings	Yazı Tipi Ekleme Ayarları
+	Format Chart	Grafiği Biçimlendir
+	Format Selection	Seçimi Biçimlendir
 	Full Screen	Tam ekran
-	Header & Footer State	Header & Footer State
-	Hide Page Number on This Page	Hide Page Number on This Page
+	Header & Footer State	Üst Bilgi ve Alt Bilgi Durumu
+	Hide Page Number on This Page	Bu Sayfada Sayfa Numarasını Gizle
 	Insert Row or Column by Clicking	Tıklayarak Satır veya Sütun Ekle
 	Load System Installed Fonts…	Yüklü Sistem Yazı Tiplerini Yükle…
 	Lock	Kilit
-	Missing Fonts	Missing Fonts
-	Move Line Ends	Move Line Ends
+	Missing Fonts	Eksik Yazı Tipleri
+	Move Line Ends	Çizgi Uçlarını Taşı
 	Move Table by Dragging	Tabloyu Sürükleyerek Taşı
-	Page Number on Page	Page Number on Page
-	Panes	Panes
+	Page Number on Page	Sayfadaki Sayfa Numarası
+	Panes	Bölmeler
 	Privacy Options	Gizlilik Seçenekleri
 	Privacy Settings	Geçerli gizlilik ayarları
-	Remove Empty New Headers and Footers	Remove Empty New Headers and Footers
+	Remove Empty New Headers and Footers	Boş Yeni Üst ve Alt Bilgileri Kaldır
 	Rename Document	Belgeyi yeniden adlandır
-	Save as Picture	Save as Picture
+	Save as Picture	Resim Olarak Kaydet
 	Select Table Cells by Clicking	Tablo Hücrelerini Tıklayarak Seç
-	Show Document Text	Show Document Text
+	Show Document Text	Belge Metnini Göster
 	Sort Recipients	Alıcıları sırala
-	Table of Contents Settings	Table of Contents Settings
-	Tables of Contents	Tables of Contents
+	Table of Contents Settings	İçindekiler Tablosu Ayarları
+	Tables of Contents	İçindekiler Tabloları
 	Title Bar	Başlık Çubuğu
-	Turn on Landscape Pages	Turn on Landscape Pages
+	Turn on Landscape Pages	Yatay Sayfaları Döndür
 	Type Character Code	Karakter Kodu Yaz
 	Undo Actions	Eylemleri Geri Al
 	Undo History	Geri Alma Geçmişi
-	View only	View only
+	View only	Yalnızca görüntüleme
 
 # Audit-visible English fallback entries: localize in a future session.
-	Automatic follows the system region for new blank documents, default units, and decimal separators.	Automatic follows the system region for new blank documents, default units, and decimal separators.
-	Back to the formatting the text had when this opened	Back to the formatting the text had when this opened
+	Automatic follows the system region for new blank documents, default units, and decimal separators.	Otomatik; yeni boş belgeler, varsayılan birimler ve ondalık ayırıcılar için sistem bölgesini izler.
+	Back to the formatting the text had when this opened	Bu açıldığında metnin sahip olduğu biçimlendirmeye dön
 	Background	Arka plan
 	Border	Sınır
 	Bulgarian	Bulgarca
-	Chart Area	Chart Area
+	Chart Area	Grafik Alanı
 	Croatian	Hırvatça
-	Data and Type	Data and Type
+	Data and Type	Veri ve Tür
 	Dictionaries	Sözlükler
 	Dictionaries folder:	Sözlük klasörü:
-	Do not embed common system fonts	Do not embed common system fonts
-	Embed fonts in the file	Embed fonts in the file
-	Embed only the characters used in the document (best for reducing file size)	Embed only the characters used in the document (best for reducing file size)
-	Envelope #10   4.12" × 9.5"	Envelope #10   4.12" × 9.5"
+	Do not embed common system fonts	Yaygın sistem yazı tiplerini ekleme
+	Embed fonts in the file	Yazı tiplerini dosyaya ekle
+	Embed only the characters used in the document (best for reducing file size)	Yalnızca belgede kullanılan karakterleri ekle (dosya boyutunu azaltmak için en iyisi)
+	Envelope #10   4.12" × 9.5"	Zarf No. 10   4,12" × 9,5"
 	Executive   7.25" × 10.5"	Executive   7.25" × 10.5"
 	Existing File or Web Page	Varolan Dosya veya Web Sayfası
-	Fill and Line	Fill and Line
+	Fill and Line	Dolgu ve Çizgi
 	Full\nScreen	Tam\nekran
-	Horizontal Axis	Horizontal Axis
-	Hunspell .aff and .dic files here are searched before the system's usual places.	Hunspell .aff and .dic files here are searched before the system's usual places.
+	Horizontal Axis	Yatay Eksen
+	Hunspell .aff and .dic files here are searched before the system's usual places.	Buradaki Hunspell .aff ve .dic dosyaları, sistemin olağan yerlerinden önce aranır.
 	Leave out the date and time of comments and tracked changes when saving	Kaydederken açıklamaların ve izlenen değişikliklerin tarih ve saatini dahil etme
 	Legal   8.5" × 14"	Legal   8.5" × 14"
 	Letter   8.5" × 11"	Letter   8.5" × 11"
-	Loose	Loose
-	Manage Lists	Manage Lists
-	Manage Tables of Contents…	Manage Tables of Contents…
+	Loose	Gevşek
+	Manage Lists	Listeleri Yönet
+	Manage Tables of Contents…	İçindekiler Tablolarını Yönet…
 	Narrow  {size} all	Dar  her kenar {size}
 	Normal  {size} all	Normal  her kenar {size}
-	Not installed	Not installed
+	Not installed	Yüklü değil
 	Not set: the system's usual places	Ayarlanmadı: sistemin olağan konumları
-	Object Formatting	Object Formatting
-	Off, File › Home and Open list no documents, and the list is cleared.	Off, File › Home and Open list no documents, and the list is cleared.
-	People who open the document see its text in the fonts you used, even without them installed. A font whose licence doesn't allow embedding is left out.	People who open the document see its text in the fonts you used, even without them installed. A font whose licence doesn't allow embedding is left out.
-	Plot Area	Plot Area
-	Preserve fidelity when sharing this document	Preserve fidelity when sharing this document
+	Object Formatting	Nesne Biçimlendirmesi
+	Off, File › Home and Open list no documents, and the list is cleared.	Kapalıyken Dosya › Giriş ve Aç hiçbir belge listelemez ve liste temizlenir.
+	People who open the document see its text in the fonts you used, even without them installed. A font whose licence doesn't allow embedding is left out.	Belgeyi açanlar, yüklü olmasalar bile metni kullandığınız yazı tipleriyle görür. Lisansı eklemeye izin vermeyen yazı tipleri dışarıda bırakılır.
+	Plot Area	Çizim Alanı
+	Preserve fidelity when sharing this document	Bu belgeyi paylaşırken görünümü koru
 	Privacy for this document	Bu belgenin gizliliği
 	Region:	Bölge:
 	Remove my name from comments, changes and file properties when saving	Kaydederken adımı açıklamalardan, değişikliklerden ve dosya özelliklerinden kaldır
-	Rows and Columns	Rows and Columns
+	Rows and Columns	Satırlar ve Sütunlar
 	Shape	Şekil
-	Size and Position	Size and Position
-	Snap objects to alignment guides	Snap objects to alignment guides
+	Size and Position	Boyut ve Konum
+	Snap objects to alignment guides	Nesneleri hizalama kılavuzlarına yasla
 	Statement   5.5" × 8.5"	Statement   5.5" × 8.5"
 	Tabloid   11" × 17"	Tabloid   11" × 17"
 	The document you are editing keeps the names and dates; only the saved file leaves them out.	Düzenlediğiniz belge adları ve tarihleri korur; yalnızca kaydedilen dosya bunları içermez.
-	Vertical Axis	Vertical Axis
-	While moving or resizing a picture or shape, snap to page edges, margins, centres, and nearby objects. Hold Alt to move freely.	While moving or resizing a picture or shape, snap to page edges, margins, centres, and nearby objects. Hold Alt to move freely.
-	Show full Ribbon (3 rows)	Show full Ribbon (3 rows)
-	Compact Ribbon (2 rows)	Compact Ribbon (2 rows)
-	Hide Ribbon commands (1 row)	Hide Ribbon commands (1 row)
+	Vertical Axis	Dikey Eksen
+	While moving or resizing a picture or shape, snap to page edges, margins, centres, and nearby objects. Hold Alt to move freely.	Bir resmi veya şekli taşırken ya da boyutlandırırken sayfa kenarlarına, kenar boşluklarına, merkezlere ve yakındaki nesnelere yaslar. Serbestçe taşımak için Alt tuşunu basılı tutun.
+	Show full Ribbon (3 rows)	Tam Şeridi göster (3 satır)
+	Compact Ribbon (2 rows)	Sıkışık Şerit (2 satır)
+	Hide Ribbon commands (1 row)	Şerit komutlarını gizle (1 satır)
 	Open Embedded File With…	Gömülü Dosyayı Birlikte Aç…
 	Save Embedded File As…	Gömülü Dosyayı Farklı Kaydet…
 	Save as Word Template…	Word Şablonu Olarak Kaydet…
@@ -3436,105 +3436,105 @@ spacing	Normal	Normal
 	Choose an app to open the file with.	Dosyayı açacak uygulamayı seçin.
 	Couldn't show the app chooser: {error}	Uygulama seçici gösterilemedi: {error}
 	Show Ribbon	Şeridi Göster
-	No built-in templates match your search.	No built-in templates match your search.
-	Personal templates	Personal templates
-	No personal templates found.	No personal templates found.
-	Some templates were omitted. Narrow the folder or remove old templates.	Some templates were omitted. Narrow the folder or remove old templates.
-	Discard…	Discard…
-	Reclaim backups…	Reclaim backups…
-	Same as Previous	Same as Previous
-	{kind} -Section {n}-	{kind} -Section {n}-
-	The page starts right after a table, so its page number can't be hidden on its own.	The page starts right after a table, so its page number can't be hidden on its own.
-	The page starts in the middle of a paragraph, so its page number can't be hidden on its own.	The page starts in the middle of a paragraph, so its page number can't be hidden on its own.
-	Series	Series
+	No built-in templates match your search.	Aramanızla eşleşen yerleşik şablon yok.
+	Personal templates	Kişisel şablonlar
+	No personal templates found.	Kişisel şablon bulunamadı.
+	Some templates were omitted. Narrow the folder or remove old templates.	Bazı şablonlar atlandı. Klasörü daraltın veya eski şablonları kaldırın.
+	Discard…	At…
+	Reclaim backups…	Yedeklerin yerini aç…
+	Same as Previous	Öncekiyle Aynı
+	{kind} -Section {n}-	{kind} - Bölüm {n} -
+	The page starts right after a table, so its page number can't be hidden on its own.	Sayfa bir tablodan hemen sonra başladığından numarası tek başına gizlenemez.
+	The page starts in the middle of a paragraph, so its page number can't be hidden on its own.	Sayfa bir paragrafın ortasında başladığından numarası tek başına gizlenemez.
+	Series	Seri
 	Solid	Sürekli
-	No line	No line
-	Compound type	Compound type
-	Dash type	Dash type
-	Rounded corners	Rounded corners
-	Gridlines have no effects.	Gridlines have no effects.
-	Automatic font size	Automatic font size
-	This part shows no text.	This part shows no text.
-	Reset to Automatic	Reset to Automatic
-	Chart Type	Chart Type
+	No line	Çizgi yok
+	Compound type	Bileşik tür
+	Dash type	Kesik çizgi türü
+	Rounded corners	Yuvarlatılmış köşeler
+	Gridlines have no effects.	Kılavuz çizgilerinin efekti yoktur.
+	Automatic font size	Otomatik yazı tipi boyutu
+	This part shows no text.	Bu bölüm metin göstermiyor.
+	Reset to Automatic	Otomatiğe Sıfırla
+	Chart Type	Grafik Türü
 	Undo 1 Action	1 Eylemi Geri Al
 	Undo {n} Actions	{n} Eylemi Geri Al
-	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes
+	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes	Sayfada kırpma, döndürülmemiş resimlerde çalışır: önce Döndürme'yi 0° yapın veya kırpma kutularını kullanın
 	Document name	Belge adı
 	Rename	Yeniden adlandır
-	Strikethrough:	Strikethrough:
-	Word files keep one border all round the characters, so there are no separate sides.	Word files keep one border all round the characters, so there are no separate sides.
-	Remove older recovery backups while keeping the most recent readable copy?	Remove older recovery backups while keeping the most recent readable copy?
+	Strikethrough:	Üstü çizili:
+	Word files keep one border all round the characters, so there are no separate sides.	Word dosyaları karakterlerin çevresinde tek bir kenarlık tutar, bu yüzden ayrı kenarlar yoktur.
+	Remove older recovery backups while keeping the most recent readable copy?	En son okunabilir kopya korunarak eski kurtarma yedekleri kaldırılsın mı?
 	Discard	Yoksay
-	Item Color	Item Color
-	Use Style Color	Use Style Color
-	Reset to Parent	Reset to Parent
-	Based on:	Based on:
-	Style for following paragraph:	Style for following paragraph:
-	Style type:	Style type:
-	Thai text like Latin text	Thai text like Latin text
-	Copy the Latin font, size, bold and italic to Thai text	Copy the Latin font, size, bold and italic to Thai text
-	Underline color:	Underline color:
-	Character spacing (pt):	Character spacing (pt):
-	Kerning for fonts (pt) and up:	Kerning for fonts (pt) and up:
-	(no tab stops)	(no tab stops)
-	Delete All	Delete All
-	Special:	Special:
-	Hanging	Hanging
-	Before (pt):	Before (pt):
+	Item Color	Öğe Rengi
+	Use Style Color	Stil Rengini Kullan
+	Reset to Parent	Üst Öğeye Sıfırla
+	Based on:	Temel alınan:
+	Style for following paragraph:	Sonraki paragrafın stili:
+	Style type:	Stil türü:
+	Thai text like Latin text	Tay metni Latin metin gibi
+	Copy the Latin font, size, bold and italic to Thai text	Latin yazı tipini, boyutunu, kalın ve italik biçimini Tay metnine kopyala
+	Underline color:	Alt çizgi rengi:
+	Character spacing (pt):	Karakter aralığı (pt):
+	Kerning for fonts (pt) and up:	Şu boyuttan (pt) itibaren karakter aralığı ayarı:
+	(no tab stops)	(sekme durağı yok)
+	Delete All	Tümünü Sil
+	Special:	Özel:
+	Hanging	Asılı
+	Before (pt):	Önce (pt):
 	Multiple	Birden çok
-	After (pt):	After (pt):
-	Lines:	Lines:
-	Points:	Points:
-	Between paragraphs	Between paragraphs
-	Width (pt):	Width (pt):
-	Distance from text (pt):	Distance from text (pt):
-	Body text	Body text
+	After (pt):	Sonra (pt):
+	Lines:	Satırlar:
+	Points:	Punto:
+	Between paragraphs	Paragraflar arasında
+	Width (pt):	Genişlik (pt):
+	Distance from text (pt):	Metinden uzaklık (pt):
+	Body text	Gövde metni
 	Level	Seviye
-	Number paragraphs in this style with:	Number paragraphs in this style with:
-	(no numbering)	(no numbering)
-	New list: {sample}	New list: {sample}
-	The level is linked to this style, as Define New Multilevel List's Link level to style does.	The level is linked to this style, as Define New Multilevel List's Link level to style does.
-	Display drop caps	Display drop caps
-	Don't show this again	Don't show this again
-	Picture from File	Picture from File
-	Go to Header	Go to Header
-	Go to Footer	Go to Footer
-	Continue from Previous Section	Continue from Previous Section
+	Number paragraphs in this style with:	Bu stildeki paragrafları şununla numaralandır:
+	(no numbering)	(numaralandırma yok)
+	New list: {sample}	Yeni liste: {sample}
+	The level is linked to this style, as Define New Multilevel List's Link level to style does.	Düzey bu stile bağlanır; Yeni Çok Düzeyli Liste Tanımla'daki düzeyi stile bağlama seçeneği gibi.
+	Display drop caps	Büyük ilk harfleri göster
+	Don't show this again	Bunu bir daha gösterme
+	Picture from File	Dosyadan Resim
+	Go to Header	Üst Bilgiye Git
+	Go to Footer	Alt Bilgiye Git
+	Continue from Previous Section	Önceki Bölümden Devam Et
 	Start at 	Start at
-	Language pack downloads require the desktop app.	Language pack downloads require the desktop app.
-	This language pack is unavailable.	This language pack is unavailable.
-	A language pack is already downloading.	A language pack is already downloading.
-	Language pack installed.	Language pack installed.
-	Editing is disabled	Editing is disabled
+	Language pack downloads require the desktop app.	Dil paketi indirmek için masaüstü uygulaması gerekir.
+	This language pack is unavailable.	Bu dil paketi kullanılamıyor.
+	A language pack is already downloading.	Bir dil paketi zaten indiriliyor.
+	Language pack installed.	Dil paketi yüklendi.
+	Editing is disabled	Düzenleme devre dışı
 	Select a picture first.	Önce bir resim seçin.
-	Exit Full Screen View	Exit Full Screen View
+	Exit Full Screen View	Tam Ekran Görünümünden Çık
 	Unlock	Kilidi aç
-	Once a day, Doc4Me asks GitHub whether a newer version has been released, then offers its download page. Only the request is sent.	Once a day, Doc4Me asks GitHub whether a newer version has been released, then offers its download page. Only the request is sent.
-	Use editing language	Use editing language
-	Local Hunspell dictionary folder	Local Hunspell dictionary folder
-	Install	Install
-	Printer settings	Printer settings
-	Native printer settings are unavailable here.	Native printer settings are unavailable here.
-	Printing goes through a PDF you can print from any viewer.	Printing goes through a PDF you can print from any viewer.
+	Once a day, Doc4Me asks GitHub whether a newer version has been released, then offers its download page. Only the request is sent.	Doc4Me günde bir kez GitHub'a yeni bir sürüm yayımlanıp yayımlanmadığını sorar, sonra indirme sayfasını önerir. Yalnızca istek gönderilir.
+	Use editing language	Düzenleme dilini kullan
+	Local Hunspell dictionary folder	Yerel Hunspell sözlük klasörü
+	Install	Yükle
+	Printer settings	Yazıcı ayarları
+	Native printer settings are unavailable here.	Yerel yazıcı ayarları burada kullanılamıyor.
+	Printing goes through a PDF you can print from any viewer.	Yazdırma, herhangi bir görüntüleyiciden yazdırabileceğiniz bir PDF üzerinden yapılır.
 	Submitting print job…	Yazdırma işi gönderiliyor…
-	Emphasis Mark	Emphasis Mark
-	Paragraph Tools	Paragraph Tools
-	Save to Document	Save to Document
-	Locked: it can't be moved, resized or edited.	Locked: it can't be moved, resized or edited.
+	Emphasis Mark	Vurgu İşareti
+	Paragraph Tools	Paragraf Araçları
+	Save to Document	Belgeye Kaydet
+	Locked: it can't be moved, resized or edited.	Kilitli: taşınamaz, boyutlandırılamaz veya düzenlenemez.
 	Dash	Tire
-	Select Member	Select Member
-	Member	Member
-	Corner Radius:	Corner Radius:
+	Select Member	Üyeyi Seç
+	Member	Üye
+	Corner Radius:	Köşe Yarıçapı:
 	OpenDocument Text Template (*.ott)	OpenDocument Metin Şablonu (*.ott)
 	Flat OpenDocument Text (*.fodt)	Tek XML dosyalı OpenDocument Metni (*.fodt)
 	Merge cells before split	Bölmeden önce hücreleri birleştir
 	The number must be between 1 and {max}.	Sayı 1 ile {max} arasında olmalıdır.
-	The number must be a divisor of {max}.	The number must be a divisor of {max}.
-	Highlighter off: {error}	Highlighter off: {error}
-	Word files cannot keep editable radio groups. Make a copy with the choices as locked labels? This document stays as it is; save it as ODT to keep the groups.	Word files cannot keep editable radio groups. Make a copy with the choices as locked labels? This document stays as it is; save it as ODT to keep the groups.
-	The document changed. Choose Export again to confirm the current document.	The document changed. Choose Export again to confirm the current document.
-	Radio choices in the Word copy are locked labels. Save as ODT to keep editable groups.	Radio choices in the Word copy are locked labels. Save as ODT to keep editable groups.
+	The number must be a divisor of {max}.	Sayı, {max} sayısının bir böleni olmalıdır.
+	Highlighter off: {error}	Vurgulayıcı kapandı: {error}
+	Word files cannot keep editable radio groups. Make a copy with the choices as locked labels? This document stays as it is; save it as ODT to keep the groups.	Word dosyaları düzenlenebilir seçenek düğmesi gruplarını saklayamaz. Seçeneklerin kilitli etiketler olduğu bir kopya oluşturulsun mu? Bu belge olduğu gibi kalır; grupları korumak için ODT olarak kaydedin.
+	The document changed. Choose Export again to confirm the current document.	Belge değişti. Geçerli belgeyi onaylamak için yeniden Dışarı Aktar'ı seçin.
+	Radio choices in the Word copy are locked labels. Save as ODT to keep editable groups.	Word kopyasındaki seçenekler kilitli etiketlerdir. Grupları düzenlenebilir tutmak için ODT olarak kaydedin.
 	The document already fits on one page.	Belge zaten bir sayfaya sığıyor.
 	Unable to fit document to one page: content on the final page exceeds limits for aesthetic page reduction.	Belge bir sayfaya sığdırılamadı: son sayfada çok fazla içerik var.
 	Unable to fit document to one page: explicit page or section breaks prevent page reduction.	Belge bir sayfaya sığdırılamadı: sayfa veya bölüm sonları engelliyor.
@@ -3550,28 +3550,28 @@ spacing	Normal	Normal
 	Commas	Virgüller
 	Other:	Diğer:
 	Stamp	Damga
-	Receive	Receive
-	Draft and Check	Draft and Check
-	Assignment	Assignment
-	Route and Sign	Route and Sign
-	My Stamps	My Stamps
-	Receive Stamp	Receive Stamp
-	Receive Stamp with Sections	Receive Stamp with Sections
-	Draft, Type, Proofread	Draft, Type, Proofread
-	Draft, Type, Proofread (Right)	Draft, Type, Proofread (Right)
-	Draft, Type, Proofread (Centred)	Draft, Type, Proofread (Centred)
-	Type, Proofread, Check	Type, Proofread, Check
-	Assign for Action	Assign for Action
-	Note to the Director	Note to the Director
-	Director's Order	Director's Order
-	Certified True Copy	Certified True Copy
-	No stamps saved yet	No stamps saved yet
-	Export My Stamps…	Export My Stamps…
-	Import Stamps…	Import Stamps…
-	Save Selection as Stamp	Save Selection as Stamp
-	Unit name on stamps	Unit name on stamps
-	Stamp Place	Stamp Place
-	Stamp Ink	Stamp Ink
+	Receive	Teslim Alma
+	Draft and Check	Taslak ve Kontrol
+	Assignment	Görevlendirme
+	Route and Sign	Yönlendirme ve İmza
+	My Stamps	Damgalarım
+	Receive Stamp	Teslim Alındı Damgası
+	Receive Stamp with Sections	Bölümlü Teslim Alındı Damgası
+	Draft, Type, Proofread	Taslak, Yazım, Düzelti
+	Draft, Type, Proofread (Right)	Taslak, Yazım, Düzelti (Sağda)
+	Draft, Type, Proofread (Centred)	Taslak, Yazım, Düzelti (Ortada)
+	Type, Proofread, Check	Yazım, Düzelti, Kontrol
+	Assign for Action	İşlem İçin Görevlendir
+	Note to the Director	Müdüre Not
+	Director's Order	Müdür Talimatı
+	Certified True Copy	Aslı Gibidir
+	No stamps saved yet	Henüz kaydedilmiş damga yok
+	Export My Stamps…	Damgalarımı Dışarı Aktar…
+	Import Stamps…	Damgaları İçeri Aktar…
+	Save Selection as Stamp	Seçimi Damga Olarak Kaydet
+	Unit name on stamps	Damgalardaki birim adı
+	Stamp Place	Damga Yeri
+	Stamp Ink	Damga Mürekkebi
 	Top Right	Sağ Üst
 	Bottom Right	Sağ Alt
 	Bottom Left	Sol Alt
@@ -3579,11 +3579,11 @@ spacing	Normal	Normal
 	Red	Kırmızı
 	Black	Siyah
 	Stamps	Damgalar
-	Delete Stamp	Delete Stamp
-	Export My Stamps	Export My Stamps
-	Import Stamps	Import Stamps
-	Rename Stamp	Rename Stamp
-	Stamp Options	Stamp Options
+	Delete Stamp	Damgayı Sil
+	Export My Stamps	Damgalarımı Dışarı Aktar
+	Import Stamps	Damgaları İçeri Aktar
+	Rename Stamp	Damgayı Yeniden Adlandır
+	Stamp Options	Damga Seçenekleri
 	Error! Bookmark not defined.	Hata! Yer işareti tanımlanmamış.
 	Error! Reference source not found.	Hata! Başvuru kaynağı bulunamadı.
 	Let AI agents use this window	Yapay zekâ aracılarının bu pencereyi kullanmasına izin ver
@@ -4756,3 +4756,11 @@ spacing	Normal	Normal
 	{path} is read-only	{path} salt okunur
 	{path} is not a file	{path} bir dosya değil
 	{path} is a symbolic link: choose the file itself	{path} bir sembolik bağlantı: dosyanın kendisini seçin
+	Printer Properties	Yazıcı Özellikleri
+	Printer Properties…	Yazıcı Özellikleri…
+	Opens the printer's own settings. What you set there is kept for this printer and used by other programs too.	Yazıcının kendi ayarlarını açar. Orada yaptığınız ayarlar bu yazıcı için saklanır ve diğer programlarda da kullanılır.
+	Couldn't open the printer's properties: {error}	Yazıcının özellikleri açılamadı: {error}
+	Asking the printer…	Yazıcıya soruluyor…
+	This printer lists no settings of its own.	Bu yazıcı kendine ait ayar listelemiyor.
+	For the next print job only.	Yalnızca sonraki yazdırma işi için.
+	Use the printer's own settings	Yazıcının kendi ayarlarını kullan

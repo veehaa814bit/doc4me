@@ -277,3 +277,117 @@ fn table3_doc() -> Session {
     }
     s
 }
+
+/// The column is copied and cleared alike: the merged cell whole, and nothing of the column beside it.
+#[test]
+fn cutting_the_column_ending_in_a_short_row_clears_every_cell_it_copies() {
+    let mut s = table_with_a_short_last_row();
+    run(&mut s, "table.selectColumn", json!({}));
+    let before = s.doc.clone();
+    run(&mut s, "edit.cut", json!({}));
+    let cut = s.doc.clone();
+    run(&mut s, "caret.docStart", json!({}));
+    run(&mut s, "edit.paste", json!({}));
+    assert_eq!(body_table_cells(&s), [vec!["A1B1", "B2", "B3"], vec!["", "C1", "A2", "", "C2", "A3", ""]]);
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!(s.doc, cut);
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!(s.doc, before);
+}
+
+/// Contents that can't be deleted refuse the cut of the column they are in, not of the one beside it.
+#[test]
+fn cutting_a_column_checks_the_lock_of_its_own_cells() {
+    for (col, refused) in [(1, true), (2, false)] {
+        let mut s = table_with_a_short_last_row();
+        let b3 = s.sel.focus.clone();
+        // The merged cell of the first row, then the column's own.
+        let column = [(0, 0), (1, 1), (2, 1)];
+        let cell = Pos::new(StoryRef::Body, Path(vec![1, 1, col, 0]), 0);
+        run(&mut s, "caret.set", json!({"pos": cell}));
+        run(&mut s, "developer.checkBox", json!({"tag": "keep"}));
+        assert!(s.doc.control_ranges(StoryRef::Body).iter().any(|r| r.start == cell && !r.control.block));
+        run(&mut s, "developer.properties", json!({"control": "keep", "lockDelete": true}));
+        run(&mut s, "caret.set", json!({"pos": b3}));
+        run(&mut s, "table.selectColumn", json!({}));
+        let before = s.doc.clone();
+        let cut = s.run("edit.cut", &json!({}));
+        assert_eq!(cut.is_err(), refused, "column {col}");
+        if refused {
+            assert!(s.status.contains("can't be deleted"), "{}", s.status);
+            assert_eq!(s.doc, before);
+            assert_eq!(crate::cmd::table::selected_cells(&s), column);
+        } else {
+            assert!(!s.doc.para_at(&cell).unwrap().is_empty(), "C2 is another column's");
+            run(&mut s, "edit.undo", json!({}));
+            assert_eq!(s.doc, before);
+        }
+    }
+}
+
+/// Under Track Changes a cut strikes the column that was cut, not the cells beside it; pasted right after, it is a move,
+/// and rejecting everything gives the table back.
+#[test]
+fn a_tracked_cut_of_a_column_strikes_that_column_only() {
+    let struck = |s: &Session| -> Vec<String> {
+        let Block::Table(t) = s.doc.body[1].as_ref() else { panic!("the table") };
+        let paras = t.rows.iter().flat_map(|r| &r.cells).flat_map(|c| &c.blocks).filter_map(|b| b.as_para());
+        paras.filter(|p| p.run_ranges().any(|(_, c)| c.del.is_some())).map(|p| p.text.to_string()).collect()
+    };
+    let mut s = table3_doc();
+    run(&mut s, "caret.set", json!({"pos": {"story": "body", "path": [1, 1, 1, 0], "off": 0}}));
+    run(&mut s, "table.selectColumn", json!({}));
+    let before = s.doc.clone();
+    run(&mut s, "review.trackChanges", json!({"value": true}));
+    run(&mut s, "edit.cut", json!({}));
+    assert_eq!(struck(&s), ["B1", "B2", "B3"]);
+    run(&mut s, "caret.docStart", json!({}));
+    run(&mut s, "edit.paste", json!({}));
+    let changes = run(&mut s, "review.changes", json!({}));
+    let kinds = |kind: &str| changes.as_array().unwrap().iter().filter(|c| c["kind"] == kind).filter_map(|c| c["text"].as_str()).collect::<String>();
+    assert_eq!((kinds("moveFrom").as_str(), kinds("delete").as_str()), ("B1B2B3", ""));
+    // Rejected, the pasted table is gone and the first is as it was.
+    run(&mut s, "review.rejectAll", json!({}));
+    let texts = |d: &Document| -> Vec<Vec<String>> {
+        let table = |b: &std::sync::Arc<Block>| match b.as_ref() {
+            Block::Table(t) => Some(t.rows.iter().flat_map(|r| &r.cells).map(|c| c.blocks[0].as_para().unwrap().text.to_string()).collect()),
+            _ => None,
+        };
+        d.body.iter().filter_map(table).collect()
+    };
+    assert_eq!(texts(&s.doc), texts(&before));
+}
+
+/// A table put in under Track Changes is an insertion of its rows: Reject takes the whole table away again, Accept keeps
+/// it, and its text is not needed for either.
+#[test]
+fn a_table_inserted_under_track_changes_goes_with_reject() {
+    let tables = |s: &Session| s.doc.body.iter().filter(|b| matches!(b.as_ref(), Block::Table(_))).count();
+    for paste in [false, true] {
+        for (answer, kept) in [("review.rejectAll", 0), ("review.acceptAll", 1)] {
+            let mut s = s();
+            run(&mut s, "document.setText", json!({"text": "Intro"}));
+            if paste {
+                let mut from = Session::new(Document::new());
+                run(&mut from, "insert.table", json!({"rows": 2, "cols": 2}));
+                run(&mut from, "table.selectTable", json!({}));
+                run(&mut from, "edit.copy", json!({}));
+                s.clipboard = from.clipboard.clone();
+                s.clipboard_text = from.clipboard_text.clone();
+            }
+            run(&mut s, "review.trackChanges", json!({"value": true}));
+            run(&mut s, "caret.docEnd", json!({}));
+            if paste {
+                run(&mut s, "edit.paste", json!({}));
+            } else {
+                run(&mut s, "insert.table", json!({"rows": 2, "cols": 2}));
+            }
+            assert_eq!(tables(&s), 1);
+            let changes = run(&mut s, "review.changes", json!({}));
+            assert_eq!(changes.as_array().unwrap().iter().filter(|c| c["kind"] == "rowInsert").count(), 2, "pasted: {paste}");
+            run(&mut s, answer, json!({}));
+            assert_eq!(tables(&s), kept, "{answer}, pasted: {paste}");
+            assert!(s.doc.plain_text(StoryRef::Body).starts_with("Intro"));
+        }
+    }
+}

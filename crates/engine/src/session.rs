@@ -2374,18 +2374,32 @@ impl Session {
         result
     }
 
-    /// Runs a Markdown Source command, putting the document back if it panics.
+    /// Runs a Markdown Source command. One that fails, in its own work or by a panic, leaves the text being
+    /// edited, the document, its undo steps and the unsaved flag as they were.
     fn run_source(&mut self, id: &str, run: fn(&mut Session, &Value) -> crate::CmdResult, params: &Value) -> Result<Value, CmdError> {
-        let before = (self.doc.clone(), self.sel.clone(), self.md_source.clone());
+        let (doc, sel, source, file) = (self.doc.clone(), self.sel.clone(), self.md_source.clone(), self.md_file.clone());
+        let (history, redo, evicted) = (self.history.clone(), self.redo.clone(), self.undo_evicted);
+        let (dirty, rev) = (self.dirty, self.rev);
         self.typing_open = false;
-        self.math = None;
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(self, params)))
-            .unwrap_or_else(|_| Err(CmdError::Failed(format!("{id}: internal error"))));
+        let math = self.math.take();
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let value = run(self, params)?;
+            self.clamp_selection();
+            #[cfg(test)]
+            injected_panic();
+            Ok(value)
+        }))
+        .unwrap_or_else(|p| Err(panicked(id, &*p)));
         if let Err(e) = &result {
-            (self.doc, self.sel, self.md_source) = before;
+            if self.rev != rev {
+                // What was made of the text's document (its layout) isn't of the one that comes back.
+                self.rev = self.rev.wrapping_add(1);
+            }
+            (self.doc, self.sel, self.md_source, self.md_file) = (doc, sel, source, file);
+            (self.history, self.redo, self.undo_evicted) = (history, redo, evicted);
+            (self.dirty, self.math) = (dirty, math);
             self.status = e.to_string();
         }
-        self.clamp_selection();
         result
     }
 

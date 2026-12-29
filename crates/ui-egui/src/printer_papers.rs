@@ -20,49 +20,27 @@ pub struct Paper {
 /// The papers of a printer by its name. May take a while: it is asked on a thread of its own.
 pub type Ask = fn(&str) -> Vec<Paper>;
 
-/// What the chosen printer answered, or is still being asked.
-#[derive(Default)]
-pub struct Papers {
+/// A list the chosen printer answered with, or is still being asked for.
+pub(crate) struct Asked<T> {
     printer: String,
-    list: Vec<Paper>,
-    pending: Option<Receiver<Vec<Paper>>>,
+    list: Vec<T>,
+    pending: Option<Receiver<Vec<T>>>,
 }
 
-impl Papers {
-    /// The papers of the printer asked last, when it has answered.
-    pub fn list(&self) -> &[Paper] {
+impl<T> Default for Asked<T> {
+    fn default() -> Self {
+        Asked { printer: String::new(), list: Vec::new(), pending: None }
+    }
+}
+
+impl<T: Send + 'static> Asked<T> {
+    pub(crate) fn list(&self) -> &[T] {
         &self.list
     }
 
-    /// Ask `printer` when it isn't the one asked last, or `again`, and take an answer that has come.
-    pub(crate) fn update(&mut self, printer: &str, again: bool, ask: Option<Ask>, ctx: Option<&egui::Context>) {
-        if again || self.printer != printer {
-            *self = Papers { printer: printer.to_owned(), ..Default::default() };
-            if let Some(ask) = ask.filter(|_| !printer.is_empty()) {
-                let (send, receive) = channel();
-                let (printer, ctx) = (printer.to_owned(), ctx.cloned());
-                let asked = std::thread::Builder::new().name("printer-papers".into()).spawn(move || {
-                    let _ = send.send(ask(&printer));
-                    if let Some(ctx) = ctx {
-                        ctx.request_repaint();
-                    }
-                });
-                match asked {
-                    Ok(_) => self.pending = Some(receive),
-                    Err(error) => log::warn!("couldn't ask the printer for its papers: {error}"),
-                }
-            }
-        }
-        match self.pending.as_ref().map(Receiver::try_recv) {
-            Some(Ok(mut papers)) => {
-                let fits = |side: f32| (1.0..=14_400.0).contains(&side);
-                papers.retain(|p| fits(p.size.0) && fits(p.size.1) && !p.name.trim().is_empty());
-                papers.truncate(MAX_PAPERS);
-                (self.list, self.pending) = (papers, None);
-            }
-            Some(Err(TryRecvError::Disconnected)) => self.pending = None,
-            Some(Err(TryRecvError::Empty)) | None => {}
-        }
+    /// Whether the printer asked last is this one.
+    pub(crate) fn is_of(&self, printer: &str) -> bool {
+        self.printer == printer
     }
 
     /// Whether the printer hasn't answered yet.
@@ -70,16 +48,73 @@ impl Papers {
         self.pending.is_some()
     }
 
+    /// Ask `printer` when it isn't the one asked last, or `again`, and take an answer that has come. True when it was
+    /// asked anew: what was known is of another printer or out of date.
+    pub(crate) fn update(&mut self, printer: &str, again: bool, ask: Option<fn(&str) -> Vec<T>>, ctx: Option<&egui::Context>) -> bool {
+        let anew = again || self.printer != printer;
+        if anew {
+            *self = Asked { printer: printer.to_owned(), ..Default::default() };
+            if let Some(ask) = ask.filter(|_| !printer.is_empty()) {
+                let (send, receive) = channel();
+                let (printer, ctx) = (printer.to_owned(), ctx.cloned());
+                let asked = std::thread::Builder::new().name("printer-question".into()).spawn(move || {
+                    let _ = send.send(ask(&printer));
+                    if let Some(ctx) = ctx {
+                        ctx.request_repaint();
+                    }
+                });
+                match asked {
+                    Ok(_) => self.pending = Some(receive),
+                    Err(error) => log::warn!("couldn't ask the printer: {error}"),
+                }
+            }
+        }
+        match self.pending.as_ref().map(Receiver::try_recv) {
+            Some(Ok(list)) => (self.list, self.pending) = (list, None),
+            Some(Err(TryRecvError::Disconnected)) => self.pending = None,
+            Some(Err(TryRecvError::Empty)) | None => {}
+        }
+        anew
+    }
+}
+
+/// The papers of the chosen printer.
+#[derive(Default)]
+pub struct Papers(Asked<Paper>);
+
+impl Papers {
+    /// The papers of the printer asked last, when it has answered.
+    pub fn list(&self) -> &[Paper] {
+        self.0.list()
+    }
+
+    /// Ask `printer` when it isn't the one asked last, or `again`, and take an answer that has come.
+    pub(crate) fn update(&mut self, printer: &str, again: bool, ask: Option<Ask>, ctx: Option<&egui::Context>) {
+        let asking = self.0.asking();
+        let anew = self.0.update(printer, again, ask, ctx);
+        if (asking || anew) && !self.0.asking() {
+            let fits = |side: f32| (1.0..=14_400.0).contains(&side);
+            let papers = &mut self.0.list;
+            papers.retain(|p| fits(p.size.0) && fits(p.size.1) && !p.name.trim().is_empty());
+            papers.truncate(MAX_PAPERS);
+        }
+    }
+
+    /// Whether the printer hasn't answered yet.
+    pub(crate) fn asking(&self) -> bool {
+        self.0.asking()
+    }
+
     /// The first paper of this size, either way up, to within a millimetre.
     pub(crate) fn sized(&self, w: f32, h: f32) -> Option<&Paper> {
         let near = |a: f32, b: f32| (a - b).abs() < POINTS_PER_MM;
-        self.list.iter().find(|p| near(p.size.0, w.min(h)) && near(p.size.1, w.max(h)))
+        self.0.list.iter().find(|p| near(p.size.0, w.min(h)) && near(p.size.1, w.max(h)))
     }
 
     /// The paper of this name, or whose own word is this, in any case.
     pub(crate) fn named(&self, name: &str) -> Option<&Paper> {
         let same = |text: &str| text.eq_ignore_ascii_case(name.trim());
-        self.list.iter().find(|p| same(&p.media)).or_else(|| self.list.iter().find(|p| same(&p.name)))
+        self.0.list.iter().find(|p| same(&p.media)).or_else(|| self.0.list.iter().find(|p| same(&p.name)))
     }
 }
 

@@ -4727,3 +4727,11 @@ spacing	Normal	Normal
 	{path} is read-only	{path} is read-only
 	{path} is not a file	{path} is not a file
 	{path} is a symbolic link: choose the file itself	{path} is a symbolic link: choose the file itself
+	Printer Properties	Printer Properties
+	Printer Properties…	Printer Properties…
+	Opens the printer's own settings. What you set there is kept for this printer and used by other programs too.	Opens the printer's own settings. What you set there is kept for this printer and used by other programs too.
+	Couldn't open the printer's properties: {error}	Couldn't open the printer's properties: {error}
+	Asking the printer…	Drucker wird abgefragt…
+	This printer lists no settings of its own.	This printer lists no settings of its own.
+	For the next print job only.	For the next print job only.
+	Use the printer's own settings	Use the printer's own settings
