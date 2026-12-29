@@ -227,7 +227,7 @@ pub(crate) fn markers(app: &mut WordApp, ui: &Ui, hp: &Painter, g: &Ruler<'_>, v
                     ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Foreground, ui.id().with("ruler_indent_guide"))).with_clip_rect(area);
                 guide.extend(Shape::dashed_line(&[pos2(x, area.min.y), pos2(x, area.max.y)], Stroke::new(1.0, t.text_dim), 3.0, 3.0));
             }
-            let label = format!("{} {}", tl!(m.label()), units.format_with(v.value(m), crate::options::decimal()));
+            let label = format!("{} {}", tl!(m.label()), crate::options::length_in(units, v.value(m)));
             egui::Tooltip::always_open(ui.ctx().clone(), ui.layer_id(), ui.id().with("ruler_indent_tip"), egui::PopupAnchor::Pointer).show(|ui| {
                 ui.label(label);
             });

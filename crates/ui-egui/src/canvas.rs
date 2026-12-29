@@ -30,6 +30,8 @@ const EDGE_MAX_DT: f32 = 0.1;
 pub struct CanvasState {
     /// Where the found text is on the pages, kept while the document, its layout and the search stay.
     found: Option<FoundMarks>,
+    /// The selection this window last put on the primary selection (Linux and the BSDs).
+    pub(crate) primary: Option<crate::primary_selection::Offer>,
     /// The table size under the pointer in Insert › Table's grid, for this frame.
     pub(crate) table_preview: Option<(usize, usize)>,
     /// The command under the pointer on the floating toolbar, in a ribbon gallery or in one of the
@@ -396,6 +398,7 @@ impl Default for CanvasState {
     fn default() -> Self {
         CanvasState {
             found: None,
+            primary: None,
             table_preview: None,
             command_preview: None,
             preview_spent: None,

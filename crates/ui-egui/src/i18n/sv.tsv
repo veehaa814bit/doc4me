@@ -3872,3 +3872,123 @@
 	Page Number Format	Format för sidnummer
 	Continue from previous section	Fortsätt från föregående avsnitt
 	Page numbering	Sidnumrering
+	Default (field language)	Default (field language)
+	Uppercase	Uppercase
+	Lowercase	Lowercase
+	First capital	First capital
+	Title case	Title case
+	Style name:	Stilnamn:
+	Text of the nearest paragraph in a style, for running headers	Text of the nearest paragraph in a style, for running headers
+	Take the last match on the page	Använd den sista träffen på sidan
+	Show its list number	Visa dess listnummer
+	Show its number relative to this field	Visa dess nummer i förhållande till det här fältet
+	Show its number with all higher levels	Visa dess nummer med alla högre nivåer
+	Number only, without the label's words	Endast nummer, utan etikettens ord
+	Add whether it is above or below	Lägg till om det är ovanför eller nedanför
+	There is nothing on the clipboard that can be pasted here.	There is nothing on the clipboard that can be pasted here.
+	English (Australia)	Engelska (Australien)
+	English (Canada)	Engelska (Kanada)
+	English (India)	Engelska (Indien)
+	English (Ireland)	Engelska (Irland)
+	English (New Zealand)	Engelska (Nya Zeeland)
+	English (South Africa)	Engelska (Sydafrika)
+	Spanish (Latin America)	Spanska (Latinamerika)
+	Afrikaans	afrikaans
+	Belarusian	belarusiska
+	Bosnian	bosniska
+	Catalan	katalanska
+	Catalan (Valencian)	katalanska (valencianska)
+	Welsh	walesiska
+	Esperanto	esperanto
+	Persian	persiska
+	Irish	iriska
+	Galician	galiciska
+	Armenian	armeniska
+	Icelandic	isländska
+	Georgian	georgiska
+	Lithuanian	litauiska
+	Latvian	lettiska
+	Macedonian	makedonska
+	Norwegian (Nynorsk)	norska (nynorska)
+	Romanian	Rumänska
+	Slovak	slovakiska
+	Slovenian	slovenska
+	Albanian	albanska
+	Swahili	swahili
+	Tamil	tamil
+	U.A.E.	Förenade arabemiraten
+	Angola	Angola
+	Argentina	Argentina
+	Austria	Österrike
+	Australia	Australien
+	Bosnia and Herzegovina	Bosnien och Hercegovina
+	Belgium	Belgien
+	Bolivia	Bolivia
+	Brazil	Brasilien
+	Belarus	Belarus
+	Canada	Kanada
+	Switzerland	Schweiz
+	Chile	Chile
+	China	Kina
+	Colombia	Colombia
+	Costa Rica	Costa Rica
+	Cuba	Kuba
+	Cabo Verde	Kap Verde
+	Cyprus	Cypern
+	Germany	Tyskland
+	Dominican Republic	Dominikanska republiken
+	Ecuador	Ecuador
+	Egypt	Egypten
+	Spain	Spanien
+	Finland	Finland
+	France	Frankrike
+	United Kingdom	Storbritannien
+	Equatorial Guinea	Ekvatorialguinea
+	Guatemala	Guatemala
+	Hong Kong SAR	Hongkong SAR
+	Honduras	Honduras
+	Ireland	Irland
+	India	Indien
+	Iraq	Irak
+	Italy	Italien
+	Jamaica	Jamaica
+	Jordan	Jordanien
+	Kuwait	Kuwait
+	Kazakhstan	Kazakstan
+	Lebanon	Libanon
+	Liechtenstein	Liechtenstein
+	Luxembourg	Luxemburg
+	Morocco	Marocko
+	Monaco	Monaco
+	Montenegro	Montenegro
+	Macao SAR	Macao SAR
+	Mexico	Mexiko
+	Malaysia	Malaysia
+	Mozambique	Moçambique
+	Nicaragua	Nicaragua
+	Netherlands	Nederländerna
+	New Zealand	Nya Zeeland
+	Panama	Panama
+	Peru	Peru
+	Philippines	Filippinerna
+	Puerto Rico	Puerto Rico
+	Portugal	Portugal
+	Paraguay	Paraguay
+	Qatar	Qatar
+	Russia	Ryssland
+	Singapore	Singapore
+	El Salvador	El Salvador
+	Syria	Syrien
+	Taiwan	Taiwan
+	Ukraine	Ukraina
+	United States	USA
+	Uruguay	Uruguay
+	Venezuela	Venezuela
+	South Africa	Sydafrika
+	{language} ({region})	{language} ({region})
+	Portuguese	Portugisiska
+	Chinese	Chinese
+	Norwegian	Norwegian
+	cm	cm
+	mm	mm
+	pi	pi

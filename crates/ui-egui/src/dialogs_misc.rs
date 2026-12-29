@@ -481,7 +481,7 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, d: &mut MiscDialog) -> bool {
                 let field = if auto {
                     // Auto stands alone, without the unit the field adds after a number.
                     let unit = crate::options::unit();
-                    let parse = move |t: &str| doc4me_geom::parse_measure(t.trim(), unit).map(|pt| f64::from(pt / unit.pt_per_unit()));
+                    let parse = move |t: &str| crate::options::parse_length(t, unit);
                     egui::DragValue::new(&mut f.width)
                         .speed(0.01)
                         .range(0.0..=1584.0 / unit.pt_per_unit())

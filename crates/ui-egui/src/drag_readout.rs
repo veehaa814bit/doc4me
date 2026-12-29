@@ -4,7 +4,7 @@ use doc4me_geom::Unit;
 use egui::{Color32, Painter, Pos2, Rect, vec2};
 
 pub fn readout_text(unit: Unit, resizing: bool, r: doc4me_geom::Rect) -> String {
-    let n = |pt: f32| unit.format_with(pt, crate::options::decimal());
+    let n = |pt: f32| crate::options::length_in(unit, pt);
     if resizing {
         format!("{} {}   {} {}", tl!("W:"), n(r.w), tl!("H:"), n(r.h))
     } else {
@@ -39,9 +39,9 @@ pub fn menu_lines(app: &mut crate::WordApp) -> Option<[String; 2]> {
         format!(
             "{} {}   {} {}",
             tl!("Right:"),
-            unit.format_with(page_width - object.rect.x - object.rect.w, crate::options::decimal()),
+            crate::options::length_in(unit, page_width - object.rect.x - object.rect.w),
             tl!("Bottom:"),
-            unit.format_with(page.h - object.rect.y - object.rect.h, crate::options::decimal())
+            crate::options::length_in(unit, page.h - object.rect.y - object.rect.h)
         ),
     ])
 }

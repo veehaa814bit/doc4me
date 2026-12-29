@@ -3872,3 +3872,123 @@ spacing	Normal	Normal
 	Page Number Format	Format des numéros de page
 	Continue from previous section	Continuer depuis la section précédente
 	Page numbering	Numérotation des pages
+	Default (field language)	Par défaut (langue du champ)
+	Uppercase	Uppercase
+	Lowercase	Lowercase
+	First capital	First capital
+	Title case	Title case
+	Style name:	Nom du style :
+	Text of the nearest paragraph in a style, for running headers	Text of the nearest paragraph in a style, for running headers
+	Take the last match on the page	Prendre la dernière correspondance de la page
+	Show its list number	Afficher son numéro de liste
+	Show its number relative to this field	Afficher son numéro par rapport à ce champ
+	Show its number with all higher levels	Afficher son numéro avec tous les niveaux supérieurs
+	Number only, without the label's words	Le numéro seul, sans les mots de l'étiquette
+	Add whether it is above or below	Indiquer s'il se trouve plus haut ou plus bas
+	There is nothing on the clipboard that can be pasted here.	There is nothing on the clipboard that can be pasted here.
+	English (Australia)	Anglais (Australie)
+	English (Canada)	Anglais (Canada)
+	English (India)	Anglais (Inde)
+	English (Ireland)	Anglais (Irlande)
+	English (New Zealand)	Anglais (Nouvelle-Zélande)
+	English (South Africa)	Anglais (Afrique du Sud)
+	Spanish (Latin America)	Espagnol (Amérique latine)
+	Afrikaans	Afrikaans
+	Belarusian	Biélorusse
+	Bosnian	Bosniaque
+	Catalan	Catalan
+	Catalan (Valencian)	Catalan (valencien)
+	Welsh	Gallois
+	Esperanto	Espéranto
+	Persian	Persan
+	Irish	Irlandais
+	Galician	Galicien
+	Armenian	Arménien
+	Icelandic	Islandais
+	Georgian	Géorgien
+	Lithuanian	Lituanien
+	Latvian	Letton
+	Macedonian	Macédonien
+	Norwegian (Nynorsk)	Norvégien (nynorsk)
+	Romanian	Roumain
+	Slovak	Slovaque
+	Slovenian	Slovène
+	Albanian	Albanais
+	Swahili	Swahili
+	Tamil	Tamoul
+	U.A.E.	Émirats arabes unis
+	Angola	Angola
+	Argentina	Argentine
+	Austria	Autriche
+	Australia	Australie
+	Bosnia and Herzegovina	Bosnie-Herzégovine
+	Belgium	Belgique
+	Bolivia	Bolivie
+	Brazil	Brésil
+	Belarus	Biélorussie
+	Canada	Canada
+	Switzerland	Suisse
+	Chile	Chili
+	China	Chine
+	Colombia	Colombie
+	Costa Rica	Costa Rica
+	Cuba	Cuba
+	Cabo Verde	Cap-Vert
+	Cyprus	Chypre
+	Germany	Allemagne
+	Dominican Republic	République dominicaine
+	Ecuador	Équateur
+	Egypt	Égypte
+	Spain	Espagne
+	Finland	Finlande
+	France	France
+	United Kingdom	Royaume-Uni
+	Equatorial Guinea	Guinée équatoriale
+	Guatemala	Guatemala
+	Hong Kong SAR	R.A.S. de Hong Kong
+	Honduras	Honduras
+	Ireland	Irlande
+	India	Inde
+	Iraq	Irak
+	Italy	Italie
+	Jamaica	Jamaïque
+	Jordan	Jordanie
+	Kuwait	Koweït
+	Kazakhstan	Kazakhstan
+	Lebanon	Liban
+	Liechtenstein	Liechtenstein
+	Luxembourg	Luxembourg
+	Morocco	Maroc
+	Monaco	Monaco
+	Montenegro	Monténégro
+	Macao SAR	R.A.S. de Macao
+	Mexico	Mexique
+	Malaysia	Malaisie
+	Mozambique	Mozambique
+	Nicaragua	Nicaragua
+	Netherlands	Pays-Bas
+	New Zealand	Nouvelle-Zélande
+	Panama	Panama
+	Peru	Pérou
+	Philippines	Philippines
+	Puerto Rico	Porto Rico
+	Portugal	Portugal
+	Paraguay	Paraguay
+	Qatar	Qatar
+	Russia	Russie
+	Singapore	Singapour
+	El Salvador	Salvador
+	Syria	Syrie
+	Taiwan	Taïwan
+	Ukraine	Ukraine
+	United States	États-Unis
+	Uruguay	Uruguay
+	Venezuela	Venezuela
+	South Africa	Afrique du Sud
+	{language} ({region})	{language} ({region})
+	Portuguese	Portugais
+	Chinese	Chinese
+	Norwegian	Norwegian
+	cm	cm
+	mm	mm
+	pi	pi

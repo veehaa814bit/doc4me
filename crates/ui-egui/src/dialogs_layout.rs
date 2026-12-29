@@ -684,40 +684,6 @@ fn manual_ui(app: &mut WordApp, ui: &mut Ui, f: &mut ManualForm) -> bool {
 // ---------------------------------------------------------------------------------------------
 // Language
 
-/// Proofing languages offered, by BCP 47 tag, with their English names (translated for display).
-pub const LANGUAGES: [(&str, &str); 30] = [
-    ("en-US", "English (United States)"),
-    ("en-GB", "English (United Kingdom)"),
-    ("de-DE", "German (Germany)"),
-    ("fr-FR", "French (France)"),
-    ("es-ES", "Spanish (Spain)"),
-    ("es-MX", "Spanish (Mexico)"),
-    ("it-IT", "Italian"),
-    ("pt-BR", "Portuguese (Brazil)"),
-    ("pt-PT", "Portuguese (Portugal)"),
-    ("nl-NL", "Dutch"),
-    ("sv-SE", "Swedish"),
-    ("da-DK", "Danish"),
-    ("nb-NO", "Norwegian (Bokmål)"),
-    ("fi-FI", "Finnish"),
-    ("et-EE", "Estonian"),
-    ("pl-PL", "Polish"),
-    ("cs-CZ", "Czech"),
-    ("uk-UA", "Ukrainian"),
-    ("ru-RU", "Russian"),
-    ("sr-Cyrl-RS", "Serbian (Cyrillic)"),
-    ("sr-Latn-RS", "Serbian (Latin)"),
-    ("el-GR", "Greek"),
-    ("tr-TR", "Turkish"),
-    ("ja-JP", "Japanese"),
-    ("zh-CN", "Chinese (Simplified)"),
-    ("zh-TW", "Chinese (Traditional)"),
-    ("ko-KR", "Korean"),
-    ("th-TH", "Thai"),
-    ("ar-SA", "Arabic"),
-    ("he-IL", "Hebrew"),
-];
-
 /// The Language dialog's fields.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -733,6 +699,20 @@ pub struct LanguageForm {
     was: (String, bool),
     #[serde(skip)]
     proof_clicked: bool,
+    /// The languages to choose from: tags and names.
+    #[serde(skip)]
+    list: Vec<(String, String)>,
+    /// The chosen language has been scrolled to.
+    #[serde(skip)]
+    in_view: bool,
+}
+
+/// The language after `current` in the list whose name starts with `letter`, from the top again
+/// after the last one.
+fn next_by_letter(list: &[(String, String)], current: &str, letter: &str) -> Option<String> {
+    let from = list.iter().position(|(tag, _)| tag == current).map_or(0, |at| at + 1);
+    let starts = |(_, name): &&(String, String)| name.to_lowercase().starts_with(&letter.to_lowercase());
+    list.iter().skip(from).chain(list.iter().take(from)).find(starts).map(|(tag, _)| tag.clone())
 }
 
 impl LanguageForm {
@@ -740,9 +720,12 @@ impl LanguageForm {
         let s = &app.session;
         let style = s.doc.para_at(&s.sel.focus).and_then(|p| p.props.style.as_deref());
         let here = s.doc.styles.resolve_char(style, &s.caret_props());
-        let lang = here.lang.unwrap_or_else(|| "en-US".into());
+        let own = here.lang.unwrap_or_else(|| "en-US".into());
+        let list = crate::language_names::all(&own);
+        // The text's own spelling of a listed tag (`de` for `de-DE`) is that row.
+        let lang = list.iter().map(|(tag, _)| tag).find(|tag| crate::language_names::same(tag, &own)).cloned().unwrap_or(own);
         let was = (lang.clone(), here.no_proof);
-        LanguageForm { lang, no_proof: here.no_proof, detect: s.prefs.detect_language, whole: false, was, proof_clicked: false }
+        LanguageForm { lang, no_proof: here.no_proof, detect: s.prefs.detect_language, whole: false, was, proof_clicked: false, list, in_view: false }
     }
 
     /// `review.language` parameters for OK.
@@ -763,35 +746,23 @@ impl LanguageForm {
     }
 }
 
-/// A language's name in the interface language (the tag itself when we don't know it).
-fn language_name(tag: &str) -> String {
-    LANGUAGES
-        .iter()
-        .find(|(t, _)| t.eq_ignore_ascii_case(tag))
-        .map(|(_, n)| tl!(n).to_string())
-        .or_else(|| doc4me_engine::proof::packs::find(&tag.to_ascii_lowercase()).map(|pack| pack.name.to_string()))
-        .unwrap_or_else(|| tag.to_string())
-}
-
 fn language_ui(app: &mut WordApp, ui: &mut Ui, f: &mut LanguageForm) -> bool {
     ui.label(tl!(if f.whole { "Mark the whole document as:" } else { "Mark selected text as:" }));
-    let mut list: Vec<(String, String)> = LANGUAGES.iter().map(|(t, _)| (t.to_string(), language_name(t))).collect();
-    list.extend(
-        doc4me_engine::proof::packs::PACKS
-            .iter()
-            .filter(|pack| !LANGUAGES.iter().any(|(tag, _)| tag.eq_ignore_ascii_case(pack.locale)))
-            .map(|pack| (pack.locale.to_string(), pack.name.to_string())),
-    );
-    if !list.iter().any(|(tag, _)| tag.eq_ignore_ascii_case(&f.lang)) {
-        list.push((f.lang.clone(), f.lang.clone()));
+    // A letter goes to the next language that starts with it: the dialog has nothing to type in.
+    let typed = ui.input(|i| i.events.iter().find_map(|e| if let egui::Event::Text(t) = e { Some(t.trim().to_string()) } else { None }));
+    if let Some(tag) = typed.filter(|t| !t.is_empty()).and_then(|letter| next_by_letter(&f.list, &f.lang, &letter)) {
+        f.lang = tag;
+        f.in_view = false;
     }
-    list.sort_by_key(|a| a.1.to_lowercase());
     egui::Frame::NONE.stroke(egui::Stroke::new(1.0, crate::theme::Tokens::get(ui.ctx()).border_strong)).inner_margin(4.0).show(ui, |ui| {
         egui::ScrollArea::vertical().max_height(220.0).min_scrolled_height(220.0).show(ui, |ui| {
             ui.set_min_width(300.0);
-            for (tag, name) in &list {
-                let on = f.lang.eq_ignore_ascii_case(tag);
+            for (tag, name) in &f.list {
+                let on = f.lang == *tag;
                 let r = ui.pick_label(on, name.as_str());
+                if on && !std::mem::replace(&mut f.in_view, true) {
+                    r.scroll_to_me(Some(egui::Align::Center));
+                }
                 if r.clicked() {
                     f.lang = tag.clone();
                 }
@@ -808,7 +779,10 @@ fn language_ui(app: &mut WordApp, ui: &mut Ui, f: &mut LanguageForm) -> bool {
         if let Err(error) = app.run("review.language.preferred", json!({"lang": f.lang})) {
             app.status(error);
         } else {
-            app.status(crate::i18n::fmt(tl!("{language} is now the document's default language."), &[("language", &language_name(&f.lang))]));
+            app.status(crate::i18n::fmt(
+                tl!("{language} is now the document's default language."),
+                &[("language", &crate::language_names::shown(Some(&f.lang)))],
+            ));
         }
     }
     let (ok, cancel) = buttons(ui, "OK", true);
@@ -1220,7 +1194,6 @@ mod tests {
         a.run("review.language", json!({"lang": "fr-FR", "default": true})).unwrap();
         assert_eq!(a.session.doc.styles.default_chr.lang.as_deref(), Some("fr-FR"));
         assert!(a.dialog.is_none());
-        assert_eq!(language_name("xx-YY"), "xx-YY", "an unknown tag shows as itself");
     }
 
     /// #2717: language and no-proof can come from defaults or either kind of style.

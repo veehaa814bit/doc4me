@@ -206,12 +206,20 @@ fn effect_settings(app: &mut WordApp, ui: &mut Ui, effects: &doc4me_doc::effects
     egui::Grid::new("shape_effects").num_columns(2).show(ui, |ui| {
         if let Some(s) = &effects.shadow {
             effect_slider(app, ui, "Shadow angle", ("shadow", "angle"), s.angle, 360.0, "°");
-            effect_slider(app, ui, "Shadow distance", ("shadow", "distance"), s.distance, MAX_DISTANCE, " pt");
-            effect_slider(app, ui, "Shadow blur", ("shadow", "blur"), s.blur, MAX_BLUR, " pt");
+            effect_slider(
+                app,
+                ui,
+                "Shadow distance",
+                ("shadow", "distance"),
+                s.distance,
+                MAX_DISTANCE,
+                &crate::options::suffix(doc4me_geom::Unit::Points),
+            );
+            effect_slider(app, ui, "Shadow blur", ("shadow", "blur"), s.blur, MAX_BLUR, &crate::options::suffix(doc4me_geom::Unit::Points));
             effect_slider(app, ui, "Shadow opacity", ("shadow", "transparency"), s.transparency, 100.0, "%");
         }
         if let Some(g) = &effects.glow {
-            effect_slider(app, ui, "Glow size", ("glow", "size"), g.size, MAX_GLOW, " pt");
+            effect_slider(app, ui, "Glow size", ("glow", "size"), g.size, MAX_GLOW, &crate::options::suffix(doc4me_geom::Unit::Points));
             effect_slider(app, ui, "Glow opacity", ("glow", "transparency"), g.transparency, 100.0, "%");
         }
     });

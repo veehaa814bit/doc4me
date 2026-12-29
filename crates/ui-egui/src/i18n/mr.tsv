@@ -3870,3 +3870,123 @@
 	Page Number Format	पान क्रमांक स्वरूप
 	Continue from previous section	मागील विभागापासून पुढे सुरू ठेवा
 	Page numbering	पान क्रमांकन
+	Default (field language)	डीफॉल्ट (फील्डची भाषा)
+	Uppercase	Uppercase
+	Lowercase	Lowercase
+	First capital	First capital
+	Title case	Title case
+	Style name:	शैलीचे नाव:
+	Text of the nearest paragraph in a style, for running headers	Text of the nearest paragraph in a style, for running headers
+	Take the last match on the page	पानावरील शेवटची जुळणी घ्या
+	Show its list number	त्याचा सूची क्रमांक दाखवा
+	Show its number relative to this field	त्याचा क्रमांक या फील्डच्या सापेक्ष दाखवा
+	Show its number with all higher levels	सर्व वरच्या स्तरांसह त्याचा क्रमांक दाखवा
+	Number only, without the label's words	लेबलच्या शब्दांशिवाय, फक्त क्रमांक
+	Add whether it is above or below	वर आहे की खाली ते जोडा
+	There is nothing on the clipboard that can be pasted here.	There is nothing on the clipboard that can be pasted here.
+	English (Australia)	इंग्रजी (ऑस्ट्रेलिया)
+	English (Canada)	इंग्रजी (कॅनडा)
+	English (India)	इंग्रजी (भारत)
+	English (Ireland)	इंग्रजी (आयर्लंड)
+	English (New Zealand)	इंग्रजी (न्यूझीलंड)
+	English (South Africa)	इंग्रजी (दक्षिण आफ्रिका)
+	Spanish (Latin America)	स्पॅनिश (लॅटिन अमेरिका)
+	Afrikaans	आफ्रिकान्स
+	Belarusian	बेलारुशियन
+	Bosnian	बोस्नियन
+	Catalan	कॅटलान
+	Catalan (Valencian)	कॅटलान (व्हॅलेन्सियन)
+	Welsh	वेल्श
+	Esperanto	एस्पेरांतो
+	Persian	फारसी
+	Irish	आयरिश
+	Galician	गॅलिशियन
+	Armenian	आर्मेनियन
+	Icelandic	आइसलँडिक
+	Georgian	जॉर्जियन
+	Lithuanian	लिथुआनियन
+	Latvian	लाटव्हियन
+	Macedonian	मॅसेडोनियन
+	Norwegian (Nynorsk)	नॉर्वेजियन (नीनॉर्स्क)
+	Romanian	रोमानियन
+	Slovak	स्लोव्हाक
+	Slovenian	स्लोव्हेनियन
+	Albanian	अल्बेनियन
+	Swahili	स्वाहिली
+	Tamil	तमिळ
+	U.A.E.	संयुक्त अरब अमिराती
+	Angola	अंगोला
+	Argentina	अर्जेंटिना
+	Austria	ऑस्ट्रिया
+	Australia	ऑस्ट्रेलिया
+	Bosnia and Herzegovina	बोस्निया आणि हर्झेगोविना
+	Belgium	बेल्जियम
+	Bolivia	बोलिव्हिया
+	Brazil	ब्राझील
+	Belarus	बेलारूस
+	Canada	कॅनडा
+	Switzerland	स्वित्झर्लंड
+	Chile	चिली
+	China	चीन
+	Colombia	कोलंबिया
+	Costa Rica	कोस्टा रिका
+	Cuba	क्युबा
+	Cabo Verde	केप व्हर्डे
+	Cyprus	सायप्रस
+	Germany	जर्मनी
+	Dominican Republic	डोमिनिकन प्रजासत्ताक
+	Ecuador	इक्वेडोर
+	Egypt	इजिप्त
+	Spain	स्पेन
+	Finland	फिनलंड
+	France	फ्रान्स
+	United Kingdom	युनायटेड किंगडम
+	Equatorial Guinea	विषुववृत्तीय गिनी
+	Guatemala	ग्वाटेमाला
+	Hong Kong SAR	हाँगकाँग SAR
+	Honduras	होंडुरास
+	Ireland	आयर्लंड
+	India	भारत
+	Iraq	इराक
+	Italy	इटली
+	Jamaica	जमैका
+	Jordan	जॉर्डन
+	Kuwait	कुवेत
+	Kazakhstan	कझाकस्तान
+	Lebanon	लेबनॉन
+	Liechtenstein	लिकटेनस्टाइन
+	Luxembourg	लक्झेंबर्ग
+	Morocco	मोरोक्को
+	Monaco	मोनॅको
+	Montenegro	माँटेनेग्रो
+	Macao SAR	मकाऊ SAR
+	Mexico	मेक्सिको
+	Malaysia	मलेशिया
+	Mozambique	मोझांबिक
+	Nicaragua	निकाराग्वा
+	Netherlands	नेदरलँड्स
+	New Zealand	न्यूझीलंड
+	Panama	पनामा
+	Peru	पेरू
+	Philippines	फिलिपिन्स
+	Puerto Rico	पोर्तो रिको
+	Portugal	पोर्तुगाल
+	Paraguay	पॅराग्वे
+	Qatar	कतार
+	Russia	रशिया
+	Singapore	सिंगापूर
+	El Salvador	एल साल्व्हाडोर
+	Syria	सीरिया
+	Taiwan	तैवान
+	Ukraine	युक्रेन
+	United States	युनायटेड स्टेट्स
+	Uruguay	उरुग्वे
+	Venezuela	व्हेनेझुएला
+	South Africa	दक्षिण आफ्रिका
+	{language} ({region})	{language} ({region})
+	Portuguese	पोर्तुगीज
+	Chinese	Chinese
+	Norwegian	Norwegian
+	cm	cm
+	mm	mm
+	pi	pi

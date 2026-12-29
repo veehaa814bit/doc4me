@@ -3870,3 +3870,123 @@
 	Page Number Format	페이지 번호 서식
 	Continue from previous section	이전 구역에서 계속
 	Page numbering	페이지 번호 매기기
+	Default (field language)	Default (field language)
+	Uppercase	Uppercase
+	Lowercase	Lowercase
+	First capital	First capital
+	Title case	Title case
+	Style name:	스타일 이름:
+	Text of the nearest paragraph in a style, for running headers	Text of the nearest paragraph in a style, for running headers
+	Take the last match on the page	쪽에서 마지막으로 찾은 것 쓰기
+	Show its list number	목록 번호 보이기
+	Show its number relative to this field	이 필드 기준의 상대 번호 보이기
+	Show its number with all higher levels	모든 상위 단계를 붙인 번호 보이기
+	Number only, without the label's words	이름표 글 없이 번호만
+	Add whether it is above or below	위인지 아래인지 덧붙이기
+	There is nothing on the clipboard that can be pasted here.	There is nothing on the clipboard that can be pasted here.
+	English (Australia)	영어(오스트레일리아)
+	English (Canada)	영어(캐나다)
+	English (India)	영어(인도)
+	English (Ireland)	영어(아일랜드)
+	English (New Zealand)	영어(뉴질랜드)
+	English (South Africa)	영어(남아프리카 공화국)
+	Spanish (Latin America)	Spanish (Latin America)
+	Afrikaans	아프리칸스어
+	Belarusian	벨라루스어
+	Bosnian	보스니아어
+	Catalan	카탈루냐어
+	Catalan (Valencian)	카탈루냐어(발렌시아어)
+	Welsh	웨일스어
+	Esperanto	에스페란토
+	Persian	페르시아어
+	Irish	아일랜드어
+	Galician	갈리시아어
+	Armenian	아르메니아어
+	Icelandic	아이슬란드어
+	Georgian	조지아어
+	Lithuanian	리투아니아어
+	Latvian	라트비아어
+	Macedonian	마케도니아어
+	Norwegian (Nynorsk)	노르웨이어(뉘노르스크)
+	Romanian	루마니아어
+	Slovak	슬로바키아어
+	Slovenian	슬로베니아어
+	Albanian	알바니아어
+	Swahili	스와힐리어
+	Tamil	타밀어
+	U.A.E.	아랍에미리트
+	Angola	앙골라
+	Argentina	아르헨티나
+	Austria	오스트리아
+	Australia	오스트레일리아
+	Bosnia and Herzegovina	보스니아 헤르체고비나
+	Belgium	벨기에
+	Bolivia	볼리비아
+	Brazil	브라질
+	Belarus	벨라루스
+	Canada	캐나다
+	Switzerland	스위스
+	Chile	칠레
+	China	중국
+	Colombia	콜롬비아
+	Costa Rica	코스타리카
+	Cuba	쿠바
+	Cabo Verde	카보베르데
+	Cyprus	키프로스
+	Germany	독일
+	Dominican Republic	도미니카 공화국
+	Ecuador	에콰도르
+	Egypt	이집트
+	Spain	스페인
+	Finland	핀란드
+	France	프랑스
+	United Kingdom	영국
+	Equatorial Guinea	적도 기니
+	Guatemala	과테말라
+	Hong Kong SAR	홍콩 특별행정구
+	Honduras	온두라스
+	Ireland	아일랜드
+	India	인도
+	Iraq	이라크
+	Italy	이탈리아
+	Jamaica	자메이카
+	Jordan	요르단
+	Kuwait	쿠웨이트
+	Kazakhstan	카자흐스탄
+	Lebanon	레바논
+	Liechtenstein	리히텐슈타인
+	Luxembourg	룩셈부르크
+	Morocco	모로코
+	Monaco	모나코
+	Montenegro	몬테네그로
+	Macao SAR	마카오 특별행정구
+	Mexico	멕시코
+	Malaysia	말레이시아
+	Mozambique	모잠비크
+	Nicaragua	니카라과
+	Netherlands	네덜란드
+	New Zealand	뉴질랜드
+	Panama	파나마
+	Peru	페루
+	Philippines	필리핀
+	Puerto Rico	푸에르토리코
+	Portugal	포르투갈
+	Paraguay	파라과이
+	Qatar	카타르
+	Russia	러시아
+	Singapore	싱가포르
+	El Salvador	엘살바도르
+	Syria	시리아
+	Taiwan	대만
+	Ukraine	우크라이나
+	United States	미국
+	Uruguay	우루과이
+	Venezuela	베네수엘라
+	South Africa	남아프리카 공화국
+	{language} ({region})	{language}({region})
+	Portuguese	Português
+	Chinese	Chinese
+	Norwegian	Norwegian
+	cm	cm
+	mm	mm
+	pi	pi

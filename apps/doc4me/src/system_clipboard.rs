@@ -42,6 +42,18 @@ fn set(clip: &SystemClip) -> Result<(), String> {
     with_clipboard(|c| c.set_html(clip.html.as_str(), Some(clip.text.as_str())))
 }
 
+/// Put text on the X11 or Wayland primary selection. Kept on the same connection as the clipboard,
+/// which goes on serving it.
+#[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+pub fn set_primary(text: &str) -> bool {
+    use arboard::{LinuxClipboardKind, SetExtLinux as _};
+    let written = with_clipboard(|c| c.set().clipboard(LinuxClipboardKind::Primary).text(text));
+    if let Err(e) = &written {
+        log::debug!("primary selection: {e}");
+    }
+    written.is_ok()
+}
+
 #[cfg(target_os = "macos")]
 fn set(clip: &SystemClip) -> Result<(), String> {
     with_clipboard(|c| c.set_html(clip.html.as_str(), Some(clip.text.as_str())))?;

@@ -3875,3 +3875,123 @@ spacing	Normal	標準
 	Page Number Format	ページ番号の書式
 	Continue from previous section	前のセクションから続ける
 	Page numbering	ページ番号
+	Default (field language)	Default (field language)
+	Uppercase	Uppercase
+	Lowercase	Lowercase
+	First capital	First capital
+	Title case	Title case
+	Style name:	スタイル名:
+	Text of the nearest paragraph in a style, for running headers	Text of the nearest paragraph in a style, for running headers
+	Take the last match on the page	ページ内で最後に一致したものを使う
+	Show its list number	リスト番号を表示
+	Show its number relative to this field	このフィールドを基準にした番号を表示
+	Show its number with all higher levels	上位のすべてのレベルを含めた番号を表示
+	Number only, without the label's words	ラベルの語を除いて番号のみ
+	Add whether it is above or below	上にあるか下にあるかを付け加える
+	There is nothing on the clipboard that can be pasted here.	There is nothing on the clipboard that can be pasted here.
+	English (Australia)	英語（オーストラリア）
+	English (Canada)	英語（カナダ）
+	English (India)	英語（インド）
+	English (Ireland)	英語（アイルランド）
+	English (New Zealand)	英語（ニュージーランド）
+	English (South Africa)	英語（南アフリカ）
+	Spanish (Latin America)	Spanish (Latin America)
+	Afrikaans	アフリカーンス語
+	Belarusian	ベラルーシ語
+	Bosnian	ボスニア語
+	Catalan	カタルーニャ語
+	Catalan (Valencian)	カタルーニャ語（バレンシア語）
+	Welsh	ウェールズ語
+	Esperanto	エスペラント語
+	Persian	ペルシア語
+	Irish	アイルランド語
+	Galician	ガリシア語
+	Armenian	アルメニア語
+	Icelandic	アイスランド語
+	Georgian	ジョージア語
+	Lithuanian	リトアニア語
+	Latvian	ラトビア語
+	Macedonian	マケドニア語
+	Norwegian (Nynorsk)	ノルウェー語（ニーノシュク）
+	Romanian	ルーマニア語
+	Slovak	スロバキア語
+	Slovenian	スロベニア語
+	Albanian	アルバニア語
+	Swahili	スワヒリ語
+	Tamil	タミル語
+	U.A.E.	アラブ首長国連邦
+	Angola	アンゴラ
+	Argentina	アルゼンチン
+	Austria	オーストリア
+	Australia	オーストラリア
+	Bosnia and Herzegovina	ボスニア・ヘルツェゴビナ
+	Belgium	ベルギー
+	Bolivia	ボリビア
+	Brazil	ブラジル
+	Belarus	ベラルーシ
+	Canada	カナダ
+	Switzerland	スイス
+	Chile	チリ
+	China	中国
+	Colombia	コロンビア
+	Costa Rica	コスタリカ
+	Cuba	キューバ
+	Cabo Verde	カーボベルデ
+	Cyprus	キプロス
+	Germany	ドイツ
+	Dominican Republic	ドミニカ共和国
+	Ecuador	エクアドル
+	Egypt	エジプト
+	Spain	スペイン
+	Finland	フィンランド
+	France	フランス
+	United Kingdom	英国
+	Equatorial Guinea	赤道ギニア
+	Guatemala	グアテマラ
+	Hong Kong SAR	香港特別行政区
+	Honduras	ホンジュラス
+	Ireland	アイルランド
+	India	インド
+	Iraq	イラク
+	Italy	イタリア
+	Jamaica	ジャマイカ
+	Jordan	ヨルダン
+	Kuwait	クウェート
+	Kazakhstan	カザフスタン
+	Lebanon	レバノン
+	Liechtenstein	リヒテンシュタイン
+	Luxembourg	ルクセンブルク
+	Morocco	モロッコ
+	Monaco	モナコ
+	Montenegro	モンテネグロ
+	Macao SAR	マカオ特別行政区
+	Mexico	メキシコ
+	Malaysia	マレーシア
+	Mozambique	モザンビーク
+	Nicaragua	ニカラグア
+	Netherlands	オランダ
+	New Zealand	ニュージーランド
+	Panama	パナマ
+	Peru	ペルー
+	Philippines	フィリピン
+	Puerto Rico	プエルトリコ
+	Portugal	ポルトガル
+	Paraguay	パラグアイ
+	Qatar	カタール
+	Russia	ロシア
+	Singapore	シンガポール
+	El Salvador	エルサルバドル
+	Syria	シリア
+	Taiwan	台湾
+	Ukraine	ウクライナ
+	United States	米国
+	Uruguay	ウルグアイ
+	Venezuela	ベネズエラ
+	South Africa	南アフリカ
+	{language} ({region})	{language}（{region}）
+	Portuguese	ポルトガル語
+	Chinese	Chinese
+	Norwegian	Norwegian
+	cm	cm
+	mm	mm
+	pi	pi

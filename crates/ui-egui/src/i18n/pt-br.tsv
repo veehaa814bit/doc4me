@@ -3887,3 +3887,123 @@ spacing	Normal	Normal
 	Page Number Format	Formato do número de página
 	Continue from previous section	Continuar da seção anterior
 	Page numbering	Numeração de páginas
+	Default (field language)	Padrão (idioma do campo)
+	Uppercase	Uppercase
+	Lowercase	Lowercase
+	First capital	First capital
+	Title case	Title case
+	Style name:	Nome do estilo:
+	Text of the nearest paragraph in a style, for running headers	Text of the nearest paragraph in a style, for running headers
+	Take the last match on the page	Usar a última ocorrência da página
+	Show its list number	Mostrar seu número na lista
+	Show its number relative to this field	Mostrar seu número em relação a este campo
+	Show its number with all higher levels	Mostrar seu número com todos os níveis acima
+	Number only, without the label's words	Só o número, sem as palavras do rótulo
+	Add whether it is above or below	Acrescentar se está acima ou abaixo
+	There is nothing on the clipboard that can be pasted here.	There is nothing on the clipboard that can be pasted here.
+	English (Australia)	Inglês (Austrália)
+	English (Canada)	Inglês (Canadá)
+	English (India)	Inglês (Índia)
+	English (Ireland)	Inglês (Irlanda)
+	English (New Zealand)	Inglês (Nova Zelândia)
+	English (South Africa)	Inglês (África do Sul)
+	Spanish (Latin America)	Espanhol (América Latina)
+	Afrikaans	Africâner
+	Belarusian	Bielorrusso
+	Bosnian	Bósnio
+	Catalan	Catalão
+	Catalan (Valencian)	Catalão (valenciano)
+	Welsh	Galês
+	Esperanto	Esperanto
+	Persian	Persa
+	Irish	Irlandês
+	Galician	Galego
+	Armenian	Armênio
+	Icelandic	Islandês
+	Georgian	Georgiano
+	Lithuanian	Lituano
+	Latvian	Letão
+	Macedonian	Macedônio
+	Norwegian (Nynorsk)	Norueguês (nynorsk)
+	Romanian	Romeno
+	Slovak	Eslovaco
+	Slovenian	Esloveno
+	Albanian	Albanês
+	Swahili	Suaíli
+	Tamil	Tâmil
+	U.A.E.	Emirados Árabes Unidos
+	Angola	Angola
+	Argentina	Argentina
+	Austria	Áustria
+	Australia	Austrália
+	Bosnia and Herzegovina	Bósnia e Herzegovina
+	Belgium	Bélgica
+	Bolivia	Bolívia
+	Brazil	Brasil
+	Belarus	Belarus
+	Canada	Canadá
+	Switzerland	Suíça
+	Chile	Chile
+	China	China
+	Colombia	Colômbia
+	Costa Rica	Costa Rica
+	Cuba	Cuba
+	Cabo Verde	Cabo Verde
+	Cyprus	Chipre
+	Germany	Alemanha
+	Dominican Republic	República Dominicana
+	Ecuador	Equador
+	Egypt	Egito
+	Spain	Espanha
+	Finland	Finlândia
+	France	França
+	United Kingdom	Reino Unido
+	Equatorial Guinea	Guiné Equatorial
+	Guatemala	Guatemala
+	Hong Kong SAR	RAE de Hong Kong
+	Honduras	Honduras
+	Ireland	Irlanda
+	India	Índia
+	Iraq	Iraque
+	Italy	Itália
+	Jamaica	Jamaica
+	Jordan	Jordânia
+	Kuwait	Kuwait
+	Kazakhstan	Cazaquistão
+	Lebanon	Líbano
+	Liechtenstein	Liechtenstein
+	Luxembourg	Luxemburgo
+	Morocco	Marrocos
+	Monaco	Mônaco
+	Montenegro	Montenegro
+	Macao SAR	RAE de Macau
+	Mexico	México
+	Malaysia	Malásia
+	Mozambique	Moçambique
+	Nicaragua	Nicarágua
+	Netherlands	Países Baixos
+	New Zealand	Nova Zelândia
+	Panama	Panamá
+	Peru	Peru
+	Philippines	Filipinas
+	Puerto Rico	Porto Rico
+	Portugal	Portugal
+	Paraguay	Paraguai
+	Qatar	Catar
+	Russia	Rússia
+	Singapore	Singapura
+	El Salvador	El Salvador
+	Syria	Síria
+	Taiwan	Taiwan
+	Ukraine	Ucrânia
+	United States	Estados Unidos
+	Uruguay	Uruguai
+	Venezuela	Venezuela
+	South Africa	África do Sul
+	{language} ({region})	{language} ({region})
+	Portuguese	Português
+	Chinese	Chinese
+	Norwegian	Norwegian
+	cm	cm
+	mm	mm
+	pi	pi

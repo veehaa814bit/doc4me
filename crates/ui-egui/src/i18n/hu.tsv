@@ -3877,3 +3877,123 @@ spacing	Normal	Normál
 	Page Number Format	Oldalszámok formátuma
 	Continue from previous section	Folytatás az előző szakasztól
 	Page numbering	Oldalszámozás
+	Default (field language)	Alapértelmezett (a mező nyelve)
+	Uppercase	Csupa nagybetű
+	Lowercase	Csupa kisbetű
+	First capital	Első betű nagy
+	Title case	Minden szó nagy kezdőbetűvel
+	Style name:	Stílus neve:
+	Text of the nearest paragraph in a style, for running headers	A legközelebbi, adott stílusú bekezdés szövege élőfejekhez
+	Take the last match on the page	Az oldal utolsó találata
+	Show its list number	A bekezdés számának megjelenítése
+	Show its number relative to this field	A szám megjelenítése ehhez a mezőhöz képest
+	Show its number with all higher levels	A szám megjelenítése az összes felsőbb szinttel
+	Number only, without the label's words	Csak a szám, a címke szavai nélkül
+	Add whether it is above or below	Annak jelzése, hogy fentebb vagy lentebb van
+	There is nothing on the clipboard that can be pasted here.	A vágólapon nincs semmi, ami ide beilleszthető.
+	English (Australia)	Angol (Ausztrália)
+	English (Canada)	Angol (Kanada)
+	English (India)	Angol (India)
+	English (Ireland)	Angol (Írország)
+	English (New Zealand)	Angol (Új-Zéland)
+	English (South Africa)	Angol (Dél-Afrika)
+	Spanish (Latin America)	Spanyol (Latin-Amerika)
+	Afrikaans	afrikaans
+	Belarusian	Belarusz
+	Bosnian	Bosnyák
+	Catalan	Katalán
+	Catalan (Valencian)	Katalán (valenciai)
+	Welsh	Walesi
+	Esperanto	Eszperantó
+	Persian	Perzsa
+	Irish	Ír
+	Galician	Galíciai
+	Armenian	Örmény
+	Icelandic	Izlandi
+	Georgian	Grúz
+	Lithuanian	Litván
+	Latvian	Lett
+	Macedonian	Macedón
+	Norwegian (Nynorsk)	Norvég (nynorsk)
+	Romanian	Román
+	Slovak	Szlovák
+	Slovenian	Szlovén
+	Albanian	Albán
+	Swahili	Szuahéli
+	Tamil	tamil
+	U.A.E.	Egyesült Arab Emírségek
+	Angola	Angola
+	Argentina	Argentína
+	Austria	Ausztria
+	Australia	Ausztrália
+	Bosnia and Herzegovina	Bosznia-Hercegovina
+	Belgium	Belgium
+	Bolivia	Bolívia
+	Brazil	Brazília
+	Belarus	Fehéroroszország
+	Canada	Kanada
+	Switzerland	Svájc
+	Chile	Chile
+	China	Kína
+	Colombia	Kolumbia
+	Costa Rica	Costa Rica
+	Cuba	Kuba
+	Cabo Verde	Zöld-foki Köztársaság
+	Cyprus	Ciprus
+	Germany	Németország
+	Dominican Republic	Dominikai Köztársaság
+	Ecuador	Ecuador
+	Egypt	Egyiptom
+	Spain	Spanyolország
+	Finland	Finnország
+	France	Franciaország
+	United Kingdom	Egyesült Királyság
+	Equatorial Guinea	Egyenlítői-Guinea
+	Guatemala	Guatemala
+	Hong Kong SAR	Hongkong KKT
+	Honduras	Honduras
+	Ireland	Írország
+	India	India
+	Iraq	Irak
+	Italy	Olaszország
+	Jamaica	Jamaica
+	Jordan	Jordánia
+	Kuwait	Kuvait
+	Kazakhstan	Kazahsztán
+	Lebanon	Libanon
+	Liechtenstein	Liechtenstein
+	Luxembourg	Luxemburg
+	Morocco	Marokkó
+	Monaco	Monaco
+	Montenegro	Montenegró
+	Macao SAR	Makaó KKT
+	Mexico	Mexikó
+	Malaysia	Malajzia
+	Mozambique	Mozambik
+	Nicaragua	Nicaragua
+	Netherlands	Hollandia
+	New Zealand	Új-Zéland
+	Panama	Panama
+	Peru	Peru
+	Philippines	Fülöp-szigetek
+	Puerto Rico	Puerto Rico
+	Portugal	Portugália
+	Paraguay	Paraguay
+	Qatar	Katar
+	Russia	Oroszország
+	Singapore	Szingapúr
+	El Salvador	Salvador
+	Syria	Szíria
+	Taiwan	Tajvan
+	Ukraine	Ukrajna
+	United States	Amerikai Egyesült Államok
+	Uruguay	Uruguay
+	Venezuela	Venezuela
+	South Africa	Dél-afrikai Köztársaság
+	{language} ({region})	{language} ({region})
+	Portuguese	Portugál
+	Chinese	Kínai
+	Norwegian	Norvég
+	cm	cm
+	mm	mm
+	pi	pi

@@ -3904,3 +3904,123 @@ spacing	Normal	Обычный
 	Page Number Format	Формат номера страницы
 	Continue from previous section	Продолжить из предыдущего раздела
 	Page numbering	Нумерация страниц
+	Default (field language)	По умолчанию (язык поля)
+	Uppercase	Все прописные
+	Lowercase	Все строчные
+	First capital	Первая прописная
+	Title case	Каждое слово с прописной
+	Style name:	Имя стиля:
+	Text of the nearest paragraph in a style, for running headers	Текст ближайшего абзаца с заданным стилем, для колонтитулов
+	Take the last match on the page	Последнее совпадение на странице
+	Show its list number	Показывать номер абзаца
+	Show its number relative to this field	Показывать номер относительно этого поля
+	Show its number with all higher levels	Показывать номер со всеми вышестоящими уровнями
+	Number only, without the label's words	Только номер, без слов
+	Add whether it is above or below	Добавлять, выше или ниже
+	There is nothing on the clipboard that can be pasted here.	В буфере обмена нет ничего, что можно вставить сюда.
+	English (Australia)	Английский (Австралия)
+	English (Canada)	Английский (Канада)
+	English (India)	Английский (Индия)
+	English (Ireland)	Английский (Ирландия)
+	English (New Zealand)	Английский (Новая Зеландия)
+	English (South Africa)	Английский (Южная Африка)
+	Spanish (Latin America)	Испанский (Латинская Америка)
+	Afrikaans	Африкаанс
+	Belarusian	Белорусский
+	Bosnian	Боснийский
+	Catalan	Каталанский
+	Catalan (Valencian)	Каталанский (валенсийский)
+	Welsh	Валлийский
+	Esperanto	Эсперанто
+	Persian	Персидский
+	Irish	Ирландский
+	Galician	Галисийский
+	Armenian	Армянский
+	Icelandic	Исландский
+	Georgian	Грузинский
+	Lithuanian	Литовский
+	Latvian	Латышский
+	Macedonian	Македонский
+	Norwegian (Nynorsk)	Норвежский (нюнорск)
+	Romanian	Румынский
+	Slovak	Словацкий
+	Slovenian	Словенский
+	Albanian	Албанский
+	Swahili	Суахили
+	Tamil	Тамильский
+	U.A.E.	ОАЭ
+	Angola	Ангола
+	Argentina	Аргентина
+	Austria	Австрия
+	Australia	Австралия
+	Bosnia and Herzegovina	Босния и Герцеговина
+	Belgium	Бельгия
+	Bolivia	Боливия
+	Brazil	Бразилия
+	Belarus	Беларусь
+	Canada	Канада
+	Switzerland	Швейцария
+	Chile	Чили
+	China	Китай
+	Colombia	Колумбия
+	Costa Rica	Коста-Рика
+	Cuba	Куба
+	Cabo Verde	Кабо-Верде
+	Cyprus	Кипр
+	Germany	Германия
+	Dominican Republic	Доминиканская Республика
+	Ecuador	Эквадор
+	Egypt	Египет
+	Spain	Испания
+	Finland	Финляндия
+	France	Франция
+	United Kingdom	Великобритания
+	Equatorial Guinea	Экваториальная Гвинея
+	Guatemala	Гватемала
+	Hong Kong SAR	САР Гонконг
+	Honduras	Гондурас
+	Ireland	Ирландия
+	India	Индия
+	Iraq	Ирак
+	Italy	Италия
+	Jamaica	Ямайка
+	Jordan	Иордания
+	Kuwait	Кувейт
+	Kazakhstan	Казахстан
+	Lebanon	Ливан
+	Liechtenstein	Лихтенштейн
+	Luxembourg	Люксембург
+	Morocco	Марокко
+	Monaco	Монако
+	Montenegro	Черногория
+	Macao SAR	САР Макао
+	Mexico	Мексика
+	Malaysia	Малайзия
+	Mozambique	Мозамбик
+	Nicaragua	Никарагуа
+	Netherlands	Нидерланды
+	New Zealand	Новая Зеландия
+	Panama	Панама
+	Peru	Перу
+	Philippines	Филиппины
+	Puerto Rico	Пуэрто-Рико
+	Portugal	Португалия
+	Paraguay	Парагвай
+	Qatar	Катар
+	Russia	Россия
+	Singapore	Сингапур
+	El Salvador	Сальвадор
+	Syria	Сирия
+	Taiwan	Тайвань
+	Ukraine	Украина
+	United States	Соединённые Штаты
+	Uruguay	Уругвай
+	Venezuela	Венесуэла
+	South Africa	Южная Африка
+	{language} ({region})	{language} ({region})
+	Portuguese	Португальский
+	Chinese	Китайский
+	Norwegian	Норвежский
+	cm	см
+	mm	мм
+	pi	пк

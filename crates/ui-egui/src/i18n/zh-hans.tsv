@@ -3887,3 +3887,123 @@ spacing	Normal	标准
 	Page Number Format	页码格式
 	Continue from previous section	续前节
 	Page numbering	页码编号
+	Default (field language)	Default (field language)
+	Uppercase	Uppercase
+	Lowercase	Lowercase
+	First capital	First capital
+	Title case	Title case
+	Style name:	样式名称：
+	Text of the nearest paragraph in a style, for running headers	Text of the nearest paragraph in a style, for running headers
+	Take the last match on the page	取本页最后一个匹配项
+	Show its list number	显示其列表编号
+	Show its number relative to this field	显示相对于此域的编号
+	Show its number with all higher levels	显示含所有上级层次的编号
+	Number only, without the label's words	只要编号，不要标签中的文字
+	Add whether it is above or below	注明位于上方还是下方
+	There is nothing on the clipboard that can be pasted here.	There is nothing on the clipboard that can be pasted here.
+	English (Australia)	英语（澳大利亚）
+	English (Canada)	英语（加拿大）
+	English (India)	英语（印度）
+	English (Ireland)	英语（爱尔兰）
+	English (New Zealand)	英语（新西兰）
+	English (South Africa)	英语（南非）
+	Spanish (Latin America)	Spanish (Latin America)
+	Afrikaans	南非荷兰语
+	Belarusian	白俄罗斯语
+	Bosnian	波斯尼亚语
+	Catalan	加泰罗尼亚语
+	Catalan (Valencian)	加泰罗尼亚语（巴伦西亚语）
+	Welsh	威尔士语
+	Esperanto	世界语
+	Persian	波斯语
+	Irish	爱尔兰语
+	Galician	加利西亚语
+	Armenian	亚美尼亚语
+	Icelandic	冰岛语
+	Georgian	格鲁吉亚语
+	Lithuanian	立陶宛语
+	Latvian	拉脱维亚语
+	Macedonian	马其顿语
+	Norwegian (Nynorsk)	挪威语（新挪威语）
+	Romanian	罗马尼亚语
+	Slovak	斯洛伐克语
+	Slovenian	斯洛文尼亚语
+	Albanian	阿尔巴尼亚语
+	Swahili	斯瓦希里语
+	Tamil	泰米尔语
+	U.A.E.	阿联酋
+	Angola	安哥拉
+	Argentina	阿根廷
+	Austria	奥地利
+	Australia	澳大利亚
+	Bosnia and Herzegovina	波斯尼亚和黑塞哥维那
+	Belgium	比利时
+	Bolivia	玻利维亚
+	Brazil	巴西
+	Belarus	白俄罗斯
+	Canada	加拿大
+	Switzerland	瑞士
+	Chile	智利
+	China	中国
+	Colombia	哥伦比亚
+	Costa Rica	哥斯达黎加
+	Cuba	古巴
+	Cabo Verde	佛得角
+	Cyprus	塞浦路斯
+	Germany	德国
+	Dominican Republic	多米尼加共和国
+	Ecuador	厄瓜多尔
+	Egypt	埃及
+	Spain	西班牙
+	Finland	芬兰
+	France	法国
+	United Kingdom	英国
+	Equatorial Guinea	赤道几内亚
+	Guatemala	危地马拉
+	Hong Kong SAR	中国香港特别行政区
+	Honduras	洪都拉斯
+	Ireland	爱尔兰
+	India	印度
+	Iraq	伊拉克
+	Italy	意大利
+	Jamaica	牙买加
+	Jordan	约旦
+	Kuwait	科威特
+	Kazakhstan	哈萨克斯坦
+	Lebanon	黎巴嫩
+	Liechtenstein	列支敦士登
+	Luxembourg	卢森堡
+	Morocco	摩洛哥
+	Monaco	摩纳哥
+	Montenegro	黑山
+	Macao SAR	中国澳门特别行政区
+	Mexico	墨西哥
+	Malaysia	马来西亚
+	Mozambique	莫桑比克
+	Nicaragua	尼加拉瓜
+	Netherlands	荷兰
+	New Zealand	新西兰
+	Panama	巴拿马
+	Peru	秘鲁
+	Philippines	菲律宾
+	Puerto Rico	波多黎各
+	Portugal	葡萄牙
+	Paraguay	巴拉圭
+	Qatar	卡塔尔
+	Russia	俄罗斯
+	Singapore	新加坡
+	El Salvador	萨尔瓦多
+	Syria	叙利亚
+	Taiwan	台湾
+	Ukraine	乌克兰
+	United States	美国
+	Uruguay	乌拉圭
+	Venezuela	委内瑞拉
+	South Africa	南非
+	{language} ({region})	{language}（{region}）
+	Portuguese	葡萄牙语
+	Chinese	Chinese
+	Norwegian	Norwegian
+	cm	厘米
+	mm	毫米
+	pi	派卡

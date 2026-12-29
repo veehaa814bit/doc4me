@@ -303,7 +303,24 @@ pub fn text_pane(app: &mut WordApp, ui: &mut Ui) {
                 ui.add_space(f32::from(it.level) * 16.0);
                 ui.label(egui::RichText::new("•").color(t.text_dim));
                 let mut text = it.text.clone();
-                let r = ui.add(crate::widgets::text_line(&mut text).id_salt(("smart_art_item", i)).desired_width(f32::INFINITY));
+                let line = crate::widgets::text_line(&mut text).id_salt(("smart_art_item", i)).lock_focus(true);
+                let r = ui.add(line.desired_width(f32::INFINITY));
+                // Tab moves the item down a level and Shift+Tab up, and the row keeps the keyboard.
+                // One that can't go there stays.
+                if r.has_focus() {
+                    let pressed = |m| ui.input_mut(|input| input.consume_key(m, egui::Key::Tab));
+                    let to = if pressed(egui::Modifiers::SHIFT) {
+                        Some("smartArt.promote")
+                    } else if pressed(egui::Modifiers::NONE) {
+                        Some("smartArt.demote")
+                    } else {
+                        None
+                    };
+                    if let Some(command) = to {
+                        app.smart_art_typing = None;
+                        let _ = app.session.run(command, &json!({"index": i}));
+                    }
+                }
                 if want_focus == Some(i) {
                     r.request_focus();
                 }
@@ -383,6 +400,45 @@ mod tests {
         let levels: Vec<u64> = v["items"].as_array().unwrap().iter().map(|i| i["level"].as_u64().unwrap()).collect();
         assert_eq!(levels, [0, 1, 1, 2, 2]);
         assert_eq!(items_with(&g, 0, "Boss")["items"][0]["text"], "Boss");
+    }
+
+    /// Tab in the Text Pane moves the item with the keyboard down a level with the items under it,
+    /// Shift+Tab up; the row keeps the keyboard, and typing goes on in it.
+    #[test]
+    fn tab_in_the_text_pane_changes_the_items_level() {
+        use egui_kittest::kittest::{By, Queryable as _};
+        let mut app = WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::new()), crate::Services::default());
+        app.run("insert.smartArt", json!({"layout": "hierarchy"})).unwrap();
+        app.run("smartArt.textPane", json!({"value": true})).unwrap();
+        let levels = |app: &WordApp| -> Vec<u8> {
+            doc4me_engine::cmd::smart_art::selected_smart_art(&app.session).unwrap().items.iter().map(|i| i.level).collect()
+        };
+        assert_eq!(levels(&app), [0, 1, 2, 1, 2, 2]);
+        let mut h = crate::window_app::harness(app);
+        h.run_steps(3);
+        let focus = |h: &mut egui_kittest::Harness<'static, WordApp>, text: &str| {
+            h.query_all(By::new().role(egui::accesskit::Role::TextInput).value(text)).next().unwrap().focus();
+            h.run_steps(2);
+        };
+        let tab = |h: &mut egui_kittest::Harness<'static, WordApp>, shift: bool| {
+            h.key_press_modifiers(if shift { egui::Modifiers::SHIFT } else { egui::Modifiers::NONE }, egui::Key::Tab);
+            h.run_steps(2);
+        };
+        // The item before it is above it already.
+        focus(&mut h, "Design");
+        tab(&mut h, false);
+        assert_eq!((levels(h.state()), h.state().smart_art_item), (vec![0, 1, 2, 1, 2, 2], Some(1)));
+        focus(&mut h, "Build");
+        tab(&mut h, false);
+        assert_eq!(levels(h.state()), [0, 1, 2, 2, 3, 3]);
+        tab(&mut h, false);
+        assert_eq!(levels(h.state()), [0, 1, 2, 3, 4, 4], "the same row takes the next Tab");
+        tab(&mut h, true);
+        assert_eq!(levels(h.state()), [0, 1, 2, 2, 3, 3]);
+        h.event(egui::Event::Text("er".into()));
+        h.run_steps(2);
+        let g = doc4me_engine::cmd::smart_art::selected_smart_art(&h.state().session).unwrap();
+        assert!(g.items[3].text.contains("er") && g.items.iter().all(|i| !i.text.contains('\t')), "{:?}", g.items);
     }
 
     /// #2832: the separators between the picker's columns made the dialog as tall as the window.

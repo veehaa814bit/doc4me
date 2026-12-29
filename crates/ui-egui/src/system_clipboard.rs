@@ -58,7 +58,15 @@ pub(crate) fn publish(app: &mut WordApp) {
 pub(crate) fn add_rich(app: &WordApp, params: &mut Value) -> bool {
     let Some(c) = &app.services.system_clipboard else { return false };
     let Some(o) = params.as_object_mut() else { return false };
-    if !o.contains_key("html") && !o.contains_key("rtf") {
+    let rich_given = o.contains_key("html") || o.contains_key("rtf");
+    // Text that isn't the clipboard's: a paste event whose clipboard has been replaced since (a
+    // program that types through the clipboard puts the old one back), or a script's own. The
+    // formats there now are not that text's.
+    let current = |given: &str| app.services.clipboard_text.as_ref().and_then(|f| f()).is_none_or(|live| same_text(&live, given));
+    if !rich_given && !o.get("text").and_then(Value::as_str).is_none_or(current) {
+        return false;
+    }
+    if !rich_given {
         let rich = (c.get)();
         if let Some(h) = rich.html.filter(|h| !h.trim().is_empty() && h.len() <= doc4me_engine::clip_transfer::MAX_HTML_BYTES) {
             o.insert("html".into(), Value::String(h));
@@ -69,6 +77,11 @@ pub(crate) fn add_rich(app: &WordApp, params: &mut Value) -> bool {
     }
     let marker = format!("<!--{} ", doc4me_engine::clip_transfer::MARKER);
     o.get("html").and_then(Value::as_str).is_some_and(|h| h.contains(&marker))
+}
+
+/// Whether two readings of the clipboard's text are the same but for how lines end.
+fn same_text(a: &str, b: &str) -> bool {
+    a == b || a.replace("\r\n", "\n") == b.replace("\r\n", "\n")
 }
 
 #[cfg(test)]
@@ -174,6 +187,20 @@ mod tests {
         let p = a.session.doc.body[0].as_para().unwrap();
         assert_eq!(p.text, "ตัวหนา");
         assert_eq!(p.runs[0].props.bold, Some(true));
+        // Merge Formatting keeps the emphasis, Keep Text Only nothing.
+        for (id, bold) in [("edit.pasteMerge", Some(true)), ("edit.pasteNestedTable", Some(true)), ("edit.pasteText", None)] {
+            a.run("document.setText", json!({"text": ""})).unwrap();
+            a.run(id, json!({})).unwrap();
+            let p = a.session.doc.body[0].as_para().unwrap();
+            assert_eq!((p.text.as_str(), p.runs[0].props.bold), ("ตัวหนา", bold), "{id}");
+        }
+        // Text the clipboard no longer holds (a paste event, a script) doesn't take what is there now.
+        for (text, bold) in [("ตัวหนา", Some(true)), ("อื่น", None)] {
+            a.run("document.setText", json!({"text": ""})).unwrap();
+            a.run("edit.paste", json!({"text": text})).unwrap();
+            let p = a.session.doc.body[0].as_para().unwrap();
+            assert_eq!((p.text.as_str(), p.runs[0].props.bold), (text, bold));
+        }
         // A failing clipboard still copies (the text goes through egui).
         a.run("select.all", json!({})).unwrap();
         assert!(a.run("edit.copy", json!({})).is_ok());

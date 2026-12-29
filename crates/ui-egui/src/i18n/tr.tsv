@@ -3903,3 +3903,123 @@ spacing	Normal	Normal
 	Page Number Format	Sayfa Numarası Biçimi
 	Continue from previous section	Önceki bölümden devam et
 	Page numbering	Sayfa numaralandırma
+	Default (field language)	Varsayılan (alan dili)
+	Uppercase	Tümü büyük harf
+	Lowercase	Tümü küçük harf
+	First capital	İlk harf büyük
+	Title case	Her sözcüğün ilk harfi büyük
+	Style name:	Stil adı:
+	Text of the nearest paragraph in a style, for running headers	Belirli bir stildeki en yakın paragrafın metni, değişen üst bilgiler için
+	Take the last match on the page	Sayfadaki son eşleşmeyi al
+	Show its list number	Liste numarasını göster
+	Show its number relative to this field	Numarasını bu alana göre göster
+	Show its number with all higher levels	Numarasını tüm üst düzeylerle göster
+	Number only, without the label's words	Yalnızca numara, etiketteki sözcükler olmadan
+	Add whether it is above or below	Yukarıda mı aşağıda mı olduğunu ekle
+	There is nothing on the clipboard that can be pasted here.	Panoda buraya yapıştırılabilecek bir şey yok.
+	English (Australia)	İngilizce (Avustralya)
+	English (Canada)	İngilizce (Kanada)
+	English (India)	İngilizce (Hindistan)
+	English (Ireland)	İngilizce (İrlanda)
+	English (New Zealand)	İngilizce (Yeni Zelanda)
+	English (South Africa)	İngilizce (Güney Afrika)
+	Spanish (Latin America)	İspanyolca (Latin Amerika)
+	Afrikaans	Afrikanca
+	Belarusian	Belarusça
+	Bosnian	Boşnakça
+	Catalan	Katalanca
+	Catalan (Valencian)	Katalanca (Valensiyaca)
+	Welsh	Galce
+	Esperanto	Esperanto
+	Persian	Farsça
+	Irish	İrlandaca
+	Galician	Galiçyaca
+	Armenian	Ermenice
+	Icelandic	İzlandaca
+	Georgian	Gürcüce
+	Lithuanian	Litvanca
+	Latvian	Letonca
+	Macedonian	Makedonca
+	Norwegian (Nynorsk)	Norveççe (Nynorsk)
+	Romanian	Rumence
+	Slovak	Slovakça
+	Slovenian	Slovence
+	Albanian	Arnavutça
+	Swahili	Svahili
+	Tamil	Tamilce
+	U.A.E.	Birleşik Arap Emirlikleri
+	Angola	Angola
+	Argentina	Arjantin
+	Austria	Avusturya
+	Australia	Avustralya
+	Bosnia and Herzegovina	Bosna-Hersek
+	Belgium	Belçika
+	Bolivia	Bolivya
+	Brazil	Brezilya
+	Belarus	Belarus
+	Canada	Kanada
+	Switzerland	İsviçre
+	Chile	Şili
+	China	Çin
+	Colombia	Kolombiya
+	Costa Rica	Kosta Rika
+	Cuba	Küba
+	Cabo Verde	Yeşil Burun Adaları
+	Cyprus	Kıbrıs
+	Germany	Almanya
+	Dominican Republic	Dominik Cumhuriyeti
+	Ecuador	Ekvador
+	Egypt	Mısır
+	Spain	İspanya
+	Finland	Finlandiya
+	France	Fransa
+	United Kingdom	Birleşik Krallık
+	Equatorial Guinea	Ekvator Ginesi
+	Guatemala	Guatemala
+	Hong Kong SAR	Hong Kong ÖİB
+	Honduras	Honduras
+	Ireland	İrlanda
+	India	Hindistan
+	Iraq	Irak
+	Italy	İtalya
+	Jamaica	Jamaika
+	Jordan	Ürdün
+	Kuwait	Kuveyt
+	Kazakhstan	Kazakistan
+	Lebanon	Lübnan
+	Liechtenstein	Lihtenştayn
+	Luxembourg	Lüksemburg
+	Morocco	Fas
+	Monaco	Monako
+	Montenegro	Karadağ
+	Macao SAR	Makao ÖİB
+	Mexico	Meksika
+	Malaysia	Malezya
+	Mozambique	Mozambik
+	Nicaragua	Nikaragua
+	Netherlands	Hollanda
+	New Zealand	Yeni Zelanda
+	Panama	Panama
+	Peru	Peru
+	Philippines	Filipinler
+	Puerto Rico	Porto Riko
+	Portugal	Portekiz
+	Paraguay	Paraguay
+	Qatar	Katar
+	Russia	Rusya
+	Singapore	Singapur
+	El Salvador	El Salvador
+	Syria	Suriye
+	Taiwan	Tayvan
+	Ukraine	Ukrayna
+	United States	Amerika Birleşik Devletleri
+	Uruguay	Uruguay
+	Venezuela	Venezuela
+	South Africa	Güney Afrika
+	{language} ({region})	{language} ({region})
+	Portuguese	Portekizce
+	Chinese	Çince
+	Norwegian	Norveççe
+	cm	cm
+	mm	mm
+	pi	pi

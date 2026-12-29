@@ -3881,3 +3881,123 @@ spacing	Normal	Normalne
 	Page Number Format	Format numerów stron
 	Continue from previous section	Kontynuuj od poprzedniej sekcji
 	Page numbering	Numeracja stron
+	Default (field language)	Domyślny (język pola)
+	Uppercase	Uppercase
+	Lowercase	Lowercase
+	First capital	First capital
+	Title case	Title case
+	Style name:	Nazwa stylu:
+	Text of the nearest paragraph in a style, for running headers	Text of the nearest paragraph in a style, for running headers
+	Take the last match on the page	Weź ostatnie dopasowanie na stronie
+	Show its list number	Pokaż jego numer na liście
+	Show its number relative to this field	Pokaż jego numer względem tego pola
+	Show its number with all higher levels	Pokaż jego numer ze wszystkimi wyższymi poziomami
+	Number only, without the label's words	Tylko numer, bez słów etykiety
+	Add whether it is above or below	Dodaj, czy jest wyżej, czy niżej
+	There is nothing on the clipboard that can be pasted here.	There is nothing on the clipboard that can be pasted here.
+	English (Australia)	Angielski (Australia)
+	English (Canada)	Angielski (Kanada)
+	English (India)	Angielski (Indie)
+	English (Ireland)	Angielski (Irlandia)
+	English (New Zealand)	Angielski (Nowa Zelandia)
+	English (South Africa)	Angielski (Republika Południowej Afryki)
+	Spanish (Latin America)	Hiszpański (Ameryka Łacińska)
+	Afrikaans	afrikaans
+	Belarusian	białoruski
+	Bosnian	bośniacki
+	Catalan	kataloński
+	Catalan (Valencian)	kataloński (walencki)
+	Welsh	walijski
+	Esperanto	esperanto
+	Persian	perski
+	Irish	irlandzki
+	Galician	galicyjski
+	Armenian	ormiański
+	Icelandic	islandzki
+	Georgian	gruziński
+	Lithuanian	litewski
+	Latvian	łotewski
+	Macedonian	macedoński
+	Norwegian (Nynorsk)	norweski (nynorsk)
+	Romanian	Rumuński
+	Slovak	słowacki
+	Slovenian	słoweński
+	Albanian	albański
+	Swahili	suahili
+	Tamil	tamilski
+	U.A.E.	Zjednoczone Emiraty Arabskie
+	Angola	Angola
+	Argentina	Argentyna
+	Austria	Austria
+	Australia	Australia
+	Bosnia and Herzegovina	Bośnia i Hercegowina
+	Belgium	Belgia
+	Bolivia	Boliwia
+	Brazil	Brazylia
+	Belarus	Białoruś
+	Canada	Kanada
+	Switzerland	Szwajcaria
+	Chile	Chile
+	China	Chiny
+	Colombia	Kolumbia
+	Costa Rica	Kostaryka
+	Cuba	Kuba
+	Cabo Verde	Republika Zielonego Przylądka
+	Cyprus	Cypr
+	Germany	Niemcy
+	Dominican Republic	Dominikana
+	Ecuador	Ekwador
+	Egypt	Egipt
+	Spain	Hiszpania
+	Finland	Finlandia
+	France	Francja
+	United Kingdom	Wielka Brytania
+	Equatorial Guinea	Gwinea Równikowa
+	Guatemala	Gwatemala
+	Hong Kong SAR	SRA Hongkong
+	Honduras	Honduras
+	Ireland	Irlandia
+	India	Indie
+	Iraq	Irak
+	Italy	Włochy
+	Jamaica	Jamajka
+	Jordan	Jordania
+	Kuwait	Kuwejt
+	Kazakhstan	Kazachstan
+	Lebanon	Liban
+	Liechtenstein	Liechtenstein
+	Luxembourg	Luksemburg
+	Morocco	Maroko
+	Monaco	Monako
+	Montenegro	Czarnogóra
+	Macao SAR	SRA Makau
+	Mexico	Meksyk
+	Malaysia	Malezja
+	Mozambique	Mozambik
+	Nicaragua	Nikaragua
+	Netherlands	Holandia
+	New Zealand	Nowa Zelandia
+	Panama	Panama
+	Peru	Peru
+	Philippines	Filipiny
+	Puerto Rico	Portoryko
+	Portugal	Portugalia
+	Paraguay	Paragwaj
+	Qatar	Katar
+	Russia	Rosja
+	Singapore	Singapur
+	El Salvador	Salwador
+	Syria	Syria
+	Taiwan	Tajwan
+	Ukraine	Ukraina
+	United States	Stany Zjednoczone
+	Uruguay	Urugwaj
+	Venezuela	Wenezuela
+	South Africa	Republika Południowej Afryki
+	{language} ({region})	{language} ({region})
+	Portuguese	Portugalski
+	Chinese	Chinese
+	Norwegian	Norwegian
+	cm	cm
+	mm	mm
+	pi	pi

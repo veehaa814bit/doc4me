@@ -8,6 +8,9 @@ use egui::{Color32, Rect, Sense, Stroke, Ui, pos2, vec2};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use doc4me_engine::cmd::mailings::mergefield_name as merge_field_name;
+use doc4me_layout::fields::CaseSwitch;
+
 use crate::theme::{Tokens, regular, semibold};
 use crate::{WordApp, options::MeasureExt as _};
 
@@ -1020,7 +1023,7 @@ pub(crate) fn symbol_tip(c: char, font: &str) -> String {
     let code = format!("U+{:04X}", c as u32);
     let named = match COMMON_SYMBOLS.iter().find(|(k, _)| *k == c) {
         Some((_, name)) => format!("{name} ({code})"),
-        None => code,
+        None => subset_of(c).map_or(code.clone(), |block| format!("{code} ({})", tl!(block))),
     };
     if font.is_empty() { named } else { format!("{named}\n{font}") }
 }
@@ -1148,11 +1151,13 @@ fn symbol_ui(app: &mut WordApp, ui: &mut Ui, f: &mut SymbolForm) -> bool {
             for r in recent.iter().take(GRID_COLS) {
                 let Some(c) = r.ch.chars().next() else { continue };
                 let rfont = if r.font.is_empty() { f.text_font.clone() } else { r.font.clone() };
-                let resp = symbol_cell(app, ui, &rfont, c, false, &t);
+                // Named by what it is: an inserted symbol moves to the front with its focus.
+                let resp = ui.push_id((&r.ch, &r.font), |ui| symbol_cell(app, ui, &rfont, c, false, &t)).inner;
                 if resp.clicked() || resp.double_clicked() {
                     f.font = r.font.clone();
-                    f.selected = Some(c);
                     f.load();
+                    // Also one its font has no glyph for, which the font's characters don't list.
+                    f.selected = Some(c);
                     f.sync_code();
                     f.scroll_to = f.row_of(c);
                 }
@@ -1253,6 +1258,8 @@ pub enum FieldKind {
     Sequence,
     Merge,
     Toc,
+    /// STYLEREF: a style, and what of its paragraph to show.
+    Style,
     Plain,
 }
 
@@ -1280,6 +1287,7 @@ pub const FIELDS: &[(&str, &str, &str)] = &[
     ("SEQ", "Numbering", "A numbered sequence (figures, tables…)"),
     ("PAGEREF", "Links and References", "Page on which a bookmarked passage falls"),
     ("REF", "Links and References", "Copy of the text a bookmark marks"),
+    ("STYLEREF", "Links and References", "Text of the nearest paragraph in a style, for running headers"),
     ("TOC", "Index and Tables", "A table of contents"),
     ("MERGEFIELD", "Mail Merge", "A mail merge field"),
 ];
@@ -1321,6 +1329,36 @@ pub const NUMBER_FORMATS: &[(&str, &str)] = &[
     ("OrdText", "First, Second, Third, …"),
 ];
 
+/// Capitalization formats for the `\*` switch of a text field: (switch, switch value, label).
+const TEXT_FORMATS: &[(Option<CaseSwitch>, &str, &str)] = &[
+    (None, "", "(none)"),
+    (Some(CaseSwitch::Upper), "Upper", "Uppercase"),
+    (Some(CaseSwitch::Lower), "Lower", "Lowercase"),
+    (Some(CaseSwitch::FirstCap), "FirstCap", "First capital"),
+    (Some(CaseSwitch::Caps), "Caps", "Title case"),
+];
+
+/// STYLEREF's options (ECMA-376 Part 1, 17.16.5.59): switch letter and label.
+const STYLEREF_SWITCHES: &[(char, &str)] = &[
+    ('l', "Take the last match on the page"),
+    ('n', "Show its list number"),
+    ('r', "Show its number relative to this field"),
+    ('w', "Show its number with all higher levels"),
+    ('t', "Number only, without the label's words"),
+    ('p', "Add whether it is above or below"),
+];
+
+/// Whether `name`'s result is text, which the dialog offers a capitalization for.
+fn takes_text_format(name: &str) -> bool {
+    matches!(name, "AUTHOR" | "COMMENTS" | "FILENAME" | "KEYWORDS" | "LASTSAVEDBY" | "SUBJECT" | "TITLE" | "REF" | "STYLEREF" | "MERGEFIELD")
+}
+
+/// The capitalization switches of a field code as their [`TEXT_FORMATS`] values, in order.
+fn text_formats(code: &str) -> Vec<&'static str> {
+    let value = |case: CaseSwitch| TEXT_FORMATS.iter().find(|f| f.0 == Some(case)).map(|f| f.1);
+    doc4me_layout::fields::case_switches(code).into_iter().filter_map(value).collect()
+}
+
 pub fn field_kind(name: &str) -> FieldKind {
     match name {
         "DATE" | "TIME" | "CREATEDATE" | "SAVEDATE" | "PRINTDATE" => FieldKind::Date,
@@ -1329,6 +1367,7 @@ pub fn field_kind(name: &str) -> FieldKind {
         "SEQ" => FieldKind::Sequence,
         "MERGEFIELD" => FieldKind::Merge,
         "TOC" => FieldKind::Toc,
+        "STYLEREF" => FieldKind::Style,
         _ => FieldKind::Plain,
     }
 }
@@ -1340,12 +1379,20 @@ pub fn field_kind(name: &str) -> FieldKind {
 pub struct FieldForm {
     pub category: String,
     pub name: String,
-    /// `\@` picture for date fields.
+    /// `\@` picture for date fields; empty for the default of the text's language.
     pub date_format: String,
     /// `\*` value for number fields (empty = none).
     pub number_format: String,
-    /// Bookmark (REF, PAGEREF), sequence name (SEQ) or merge field (MERGEFIELD).
+    /// `\*` capitalization value for text fields (empty = none).
+    pub text_format: String,
+    /// Every capitalization switch of the code typed in Field Codes: the code keeps them all while
+    /// the list shows the last of them.
+    #[serde(skip)]
+    typed_formats: Vec<&'static str>,
+    /// Bookmark (REF, PAGEREF), sequence name (SEQ), merge field (MERGEFIELD) or style (STYLEREF).
     pub target: String,
+    /// STYLEREF switches, as their letters ([`STYLEREF_SWITCHES`]).
+    pub style_switches: String,
     /// Keep the formatting applied to the result when it updates (`\* MERGEFORMAT`).
     pub preserve: bool,
     /// Field Codes: type the code directly.
@@ -1355,6 +1402,9 @@ pub struct FieldForm {
     bookmarks: Vec<String>,
     #[serde(skip)]
     merge_fields: Vec<String>,
+    /// Paragraph and character style names, for STYLEREF.
+    #[serde(skip)]
+    styles: Vec<String>,
 }
 
 impl FieldForm {
@@ -1362,17 +1412,25 @@ impl FieldForm {
         let mut bookmarks: Vec<String> = app.session.doc.bookmarks().into_iter().map(|(n, _)| n).filter(|n| !n.starts_with('_')).collect();
         bookmarks.sort();
         bookmarks.dedup();
+        let named = |s: &&doc4me_doc::Style| matches!(s.kind, doc4me_doc::StyleKind::Paragraph | doc4me_doc::StyleKind::Character) && !s.hidden;
+        let mut styles: Vec<String> = app.session.doc.styles.styles.iter().filter(named).map(|s| s.name.clone()).collect();
+        styles.sort_by_key(|n| n.to_lowercase());
+        styles.dedup();
         let mut f = FieldForm {
             category: FIELD_CATEGORIES.first().copied().unwrap_or("(All)").to_string(),
             name: "DATE".into(),
-            date_format: DATE_FORMATS.first().copied().unwrap_or("M/d/yyyy").to_string(),
+            date_format: String::new(),
             number_format: String::new(),
+            text_format: String::new(),
+            typed_formats: Vec::new(),
             target: String::new(),
+            style_switches: String::new(),
             preserve: true,
             codes: false,
             code: String::new(),
             bookmarks,
             merge_fields: app.session.merge.headers.clone(),
+            styles,
         };
         f.select("DATE");
         f
@@ -1382,15 +1440,19 @@ impl FieldForm {
     pub fn select(&mut self, name: &str) {
         self.name = name.to_string();
         self.number_format.clear();
+        self.date_format.clear();
+        self.style_switches.clear();
+        self.choose_text_format("");
         self.target = match field_kind(name) {
             FieldKind::Bookmark => self.bookmarks.first().cloned().unwrap_or_default(),
             FieldKind::Sequence => "Figure".into(),
             FieldKind::Merge => self.merge_fields.first().cloned().unwrap_or_default(),
+            FieldKind::Style => {
+                let heading = self.styles.iter().find(|n| n.eq_ignore_ascii_case("Heading 1"));
+                heading.or(self.styles.first()).cloned().unwrap_or_else(|| "Heading 1".into())
+            }
             _ => String::new(),
         };
-        if field_kind(name) == FieldKind::Date {
-            self.date_format = if name == "TIME" { "h:mm am/pm" } else { "M/d/yyyy" }.into();
-        }
         self.code = self.instruction();
     }
 
@@ -1413,10 +1475,23 @@ impl FieldForm {
                 }
             }
             FieldKind::Toc => s.push_str(" \\o \"1-3\" \\h \\z \\u"),
+            FieldKind::Style if !target.is_empty() => {
+                s.push_str(&format!(" \"{}\"", target.replace(['"', '\\'], "")));
+                for (c, _) in STYLEREF_SWITCHES.iter().filter(|(c, _)| self.style_switches.contains(*c)) {
+                    s.push_str(&format!(" \\{c}"));
+                }
+            }
             _ => {}
         }
         if matches!(field_kind(&self.name), FieldKind::Number | FieldKind::Sequence) && !self.number_format.is_empty() {
             s.push_str(&format!(" \\* {}", self.number_format));
+        }
+        if takes_text_format(&self.name) && !self.text_format.is_empty() {
+            let chosen = [self.text_format.as_str()];
+            let typed = self.typed_formats.last().is_some_and(|v| *v == self.text_format);
+            for v in if typed { self.typed_formats.as_slice() } else { &chosen } {
+                s.push_str(&format!(" \\* {v}"));
+            }
         }
         if self.preserve && field_kind(&self.name) != FieldKind::Toc {
             s.push_str(" \\* MERGEFORMAT");
@@ -1429,23 +1504,35 @@ impl FieldForm {
         if self.codes { self.code.trim().to_string() } else { self.instruction() }
     }
 
+    /// The Format list of a text field: the choice replaces the switches kept from a typed code.
+    fn choose_text_format(&mut self, value: &str) {
+        self.text_format = value.to_string();
+        self.typed_formats.clear();
+    }
+
+    /// Field Codes and Hide Codes. Showing the code starts it from the options; hiding it takes the
+    /// capitalization of a code typed for the chosen field.
+    fn toggle_codes(&mut self) {
+        let named = |code: &str| merge_field_name(code).map_or_else(|| doc4me_layout::fields::field_name(code), |_| "MERGEFIELD".into());
+        if !self.codes {
+            self.code = self.instruction();
+        } else if takes_text_format(&self.name) && named(&self.code) == self.name {
+            self.typed_formats = text_formats(&self.code);
+            self.text_format = self.typed_formats.last().copied().unwrap_or_default().to_string();
+        }
+        self.codes = !self.codes;
+    }
+
     /// The `insert.field` parameters (a merge field shows «name» until merged).
     pub fn params(&self) -> Option<Value> {
         let code = self.final_code();
         if code.is_empty() || code.len() > 4096 {
             return None;
         }
-        let name = doc4me_layout::fields::field_name(&code);
-        Some(if name == "MERGEFIELD" { json!({"instr": code, "result": format!("«{}»", merge_field_name(&code))}) } else { json!({"instr": code}) })
-    }
-}
-
-/// The merge field a `MERGEFIELD` code names (quoted names may hold spaces).
-fn merge_field_name(code: &str) -> String {
-    let rest = code.trim_start().split_once(char::is_whitespace).map(|x| x.1.trim_start()).unwrap_or("");
-    match rest.strip_prefix('"') {
-        Some(q) => q.split('"').next().unwrap_or("").to_string(),
-        None => rest.split_whitespace().next().unwrap_or("").to_string(),
+        Some(match merge_field_name(&code) {
+            Some(field) => json!({"instr": code, "result": format!("«{field}»")}),
+            None => json!({"instr": code}),
+        })
     }
 }
 
@@ -1506,10 +1593,7 @@ fn field_ui(app: &mut WordApp, ui: &mut Ui, f: &mut FieldForm) -> bool {
     ui.horizontal(|ui| {
         let label = if f.codes { "Hide Codes" } else { "Field Codes" };
         if ui.button(tl!(label)).clicked() {
-            if !f.codes {
-                f.code = f.instruction();
-            }
-            f.codes = !f.codes;
+            f.toggle_codes();
         }
     });
     let params = f.params();
@@ -1523,10 +1607,13 @@ fn field_ui(app: &mut WordApp, ui: &mut Ui, f: &mut FieldForm) -> bool {
 fn field_options(ui: &mut Ui, f: &mut FieldForm, t: &Tokens) {
     match field_kind(&f.name) {
         FieldKind::Date => {
-            ui.label(tl!("Date formats:"));
-            ui.add(crate::widgets::text_line(&mut f.date_format).desired_width(f32::INFINITY));
+            let label = ui.label(tl!("Date formats:"));
+            ui.add(crate::widgets::text_line(&mut f.date_format).desired_width(f32::INFINITY)).labelled_by(label.id);
             egui::Frame::new().stroke(Stroke::new(1.0, t.border)).inner_margin(2.0).show(ui, |ui| {
                 egui::ScrollArea::vertical().id_salt("field_dates").max_height(170.0).auto_shrink([false, false]).show(ui, |ui| {
+                    if ui.pick_label(f.date_format.trim().is_empty(), tl!("Default (field language)")).clicked() {
+                        f.date_format.clear();
+                    }
                     for pic in DATE_FORMATS {
                         let sample = doc4me_engine::cmd::insert::format_date(pic);
                         if ui.pick_label(f.date_format == *pic, sample).on_hover_text(*pic).clicked() {
@@ -1538,36 +1625,43 @@ fn field_options(ui: &mut Ui, f: &mut FieldForm, t: &Tokens) {
         }
         FieldKind::Number | FieldKind::Sequence => {
             if field_kind(&f.name) == FieldKind::Sequence {
-                ui.label(tl!("Sequence name:"));
-                ui.add(crate::widgets::text_line(&mut f.target).desired_width(200.0));
+                let label = ui.label(tl!("Sequence name:"));
+                ui.add(crate::widgets::text_line(&mut f.target).desired_width(200.0)).labelled_by(label.id);
             }
-            ui.label(tl!("Format:"));
+            let label = ui.label(tl!("Format:"));
             let shown = NUMBER_FORMATS.iter().find(|(v, _)| *v == f.number_format).map(|(_, l)| *l).unwrap_or("(none)");
-            egui::ComboBox::from_id_salt("field_number").selected_text(if shown == "(none)" { tl!(shown) } else { shown }).width(200.0).show_ui(
-                ui,
-                |ui| {
+            egui::ComboBox::from_id_salt("field_number")
+                .selected_text(if shown == "(none)" { tl!(shown) } else { shown })
+                .width(200.0)
+                .show_ui(ui, |ui| {
                     for (v, l) in NUMBER_FORMATS {
                         ui.pick_value(&mut f.number_format, (*v).to_string(), if *l == "(none)" { tl!(l) } else { l });
                     }
-                },
-            );
+                })
+                .response
+                .labelled_by(label.id);
         }
         FieldKind::Bookmark => {
-            ui.label(tl!("Bookmark name:"));
+            let label = ui.label(tl!("Bookmark name:"));
             if f.bookmarks.is_empty() {
-                ui.add(crate::widgets::text_line(&mut f.target).desired_width(200.0));
+                ui.add(crate::widgets::text_line(&mut f.target).desired_width(200.0)).labelled_by(label.id);
                 ui.label(egui::RichText::new(tl!("The document has no bookmarks yet.")).small().color(t.text_dim));
             } else {
-                egui::ComboBox::from_id_salt("field_bookmark").selected_text(f.target.clone()).width(200.0).show_ui(ui, |ui| {
-                    for b in &f.bookmarks {
-                        ui.pick_value(&mut f.target, b.clone(), b);
-                    }
-                });
+                egui::ComboBox::from_id_salt("field_bookmark")
+                    .selected_text(f.target.clone())
+                    .width(200.0)
+                    .show_ui(ui, |ui| {
+                        for b in &f.bookmarks {
+                            ui.pick_value(&mut f.target, b.clone(), b);
+                        }
+                    })
+                    .response
+                    .labelled_by(label.id);
             }
         }
         FieldKind::Merge => {
-            ui.label(tl!("Field name:"));
-            ui.add(crate::widgets::text_line(&mut f.target).desired_width(200.0));
+            let label = ui.label(tl!("Field name:"));
+            ui.add(crate::widgets::text_line(&mut f.target).desired_width(200.0)).labelled_by(label.id);
             if !f.merge_fields.is_empty() {
                 ui.horizontal_wrapped(|ui| {
                     for m in f.merge_fields.clone() {
@@ -1578,8 +1672,51 @@ fn field_options(ui: &mut Ui, f: &mut FieldForm, t: &Tokens) {
                 });
             }
         }
+        FieldKind::Style => {
+            let label = ui.label(tl!("Style name:"));
+            egui::ComboBox::from_id_salt("field_style")
+                .selected_text(tl!(&f.target))
+                .width(200.0)
+                .show_ui(ui, |ui| {
+                    for name in &f.styles {
+                        ui.pick_value(&mut f.target, name.clone(), tl!(name));
+                    }
+                })
+                .response
+                .labelled_by(label.id);
+            for (letter, label) in STYLEREF_SWITCHES {
+                let mut on = f.style_switches.contains(*letter);
+                if ui.checkbox(&mut on, tl!(label)).changed() {
+                    f.style_switches.retain(|c| c != *letter);
+                    if on {
+                        f.style_switches.push(*letter);
+                    }
+                }
+            }
+        }
+        FieldKind::Toc | FieldKind::Plain if takes_text_format(&f.name) => {}
         FieldKind::Toc | FieldKind::Plain => {
             ui.label(egui::RichText::new(tl!("This field has no options.")).small().color(t.text_dim));
+        }
+    }
+    if takes_text_format(&f.name) {
+        let label = ui.label(tl!("Format:"));
+        let shown = TEXT_FORMATS.iter().find(|x| x.1 == f.text_format).map_or("(none)", |x| x.2);
+        let mut picked = None;
+        egui::ComboBox::from_id_salt("field_text_format")
+            .selected_text(tl!(shown))
+            .width(200.0)
+            .show_ui(ui, |ui| {
+                for (_, value, name) in TEXT_FORMATS {
+                    if ui.pick_label(f.text_format == *value, tl!(name)).clicked() {
+                        picked = Some(*value);
+                    }
+                }
+            })
+            .response
+            .labelled_by(label.id);
+        if let Some(value) = picked {
+            f.choose_text_format(value);
         }
     }
 }
@@ -1708,7 +1845,7 @@ mod tests {
     fn field_dialog_builds_the_instruction() {
         let a = app();
         let mut f = FieldForm::new(&a);
-        assert_eq!(f.instruction(), r#"DATE \@ "M/d/yyyy" \* MERGEFORMAT"#);
+        assert_eq!(f.instruction(), r"DATE \* MERGEFORMAT", "in the text's own language");
         f.date_format = "yyyy-MM-dd".into();
         f.preserve = false;
         assert_eq!(f.instruction(), r#"DATE \@ "yyyy-MM-dd""#);
@@ -1730,6 +1867,94 @@ mod tests {
         assert_eq!(f.final_code(), "NUMPAGES \\* Arabic");
         f.code = "  ".into();
         assert!(f.params().is_none());
+    }
+
+    /// Text fields take a capitalization, before MERGEFORMAT; the others never do.
+    #[test]
+    fn a_text_fields_format_is_its_capitalization_switch() {
+        let a = app();
+        let mut f = FieldForm::new(&a);
+        f.select("AUTHOR");
+        assert_eq!(f.instruction(), r"AUTHOR \* MERGEFORMAT");
+        for v in ["Upper", "Lower", "FirstCap", "Caps"] {
+            f.choose_text_format(v);
+            assert_eq!(f.instruction(), format!(r"AUTHOR \* {v} \* MERGEFORMAT"));
+        }
+        f.select("REF");
+        f.target = "intro".into();
+        f.choose_text_format("Upper");
+        assert_eq!(f.instruction(), r"REF intro \h \* Upper \* MERGEFORMAT");
+        f.select("STYLEREF");
+        f.style_switches = "nl".into();
+        f.choose_text_format("Caps");
+        f.preserve = false;
+        assert_eq!(f.instruction(), r#"STYLEREF "Heading 1" \l \n \* Caps"#);
+        f.select("TITLE");
+        assert_eq!(f.instruction(), "TITLE", "another field starts afresh");
+        for name in ["DATE", "PAGE", "PAGEREF", "SEQ", "TOC"] {
+            f.select(name);
+            let before = f.instruction();
+            f.text_format = "Upper".into();
+            assert_eq!(f.instruction(), before, "{name}");
+        }
+    }
+
+    /// Hide Codes takes over every capitalization switch of a code typed for the chosen field.
+    #[test]
+    fn hide_codes_keeps_the_typed_capitalization() {
+        let a = app();
+        let mut f = FieldForm::new(&a);
+        let typed = |f: &mut FieldForm, code: &str| {
+            f.toggle_codes();
+            assert!(f.codes);
+            f.code = code.into();
+            f.toggle_codes();
+        };
+        f.select("SUBJECT");
+        typed(&mut f, r#"SUBJECT "a \* Upper" \* lower \* CAPS \* MERGEFORMAT"#);
+        assert_eq!((f.text_format.as_str(), f.final_code().as_str()), ("Caps", r"SUBJECT \* Lower \* Caps \* MERGEFORMAT"));
+        typed(&mut f, r"TITLE \* Upper");
+        assert_eq!(f.text_format, "Caps", "a code for another field leaves the list as it was");
+        // A chosen format is the only one, and going back to the typed one brings no others.
+        f.choose_text_format("Upper");
+        f.choose_text_format("Caps");
+        assert_eq!(f.final_code(), r"SUBJECT \* Caps \* MERGEFORMAT");
+        typed(&mut f, "SUBJECT");
+        assert_eq!(f.text_format, "");
+        // A merge field's name can follow the type with no space.
+        f.select("MERGEFIELD");
+        f.toggle_codes();
+        f.code = r#"MERGEFIELD"First Name" \* Lower"#.into();
+        assert_eq!(f.params().unwrap()["result"], "«First Name»");
+        f.toggle_codes();
+        assert_eq!(f.text_format, "Lower");
+        f.select("MERGEFIELD");
+        typed(&mut f, r"MERGEFIELDX \* Lower");
+        assert_eq!(f.text_format, "");
+    }
+
+    /// DATE and TIME follow the text's language, and stay so when updated.
+    #[test]
+    fn date_fields_start_in_the_texts_language() {
+        let mut a = app();
+        a.run("review.language", json!({"lang": "th-TH", "default": true})).unwrap();
+        let mut f = FieldForm::new(&a);
+        for name in ["DATE", "TIME"] {
+            f.select(name);
+            a.run("insert.field", f.params().unwrap()).unwrap();
+        }
+        let shown = |a: &WordApp| -> Vec<String> {
+            let p = a.session.doc.body.first().and_then(|b| b.as_para()).unwrap();
+            let result =
+                |o: &doc4me_doc::InlineObject| if let doc4me_doc::InlineObject::Field { result, .. } = o { Some(result.clone()) } else { None };
+            p.objects.iter().filter_map(result).collect()
+        };
+        let first = shown(&a);
+        assert_eq!(first.len(), 2);
+        assert_eq!(first[0], doc4me_engine::cmd::insert::format_date_in("d/M/yyyy", Some("th-TH")));
+        assert!(first[1].contains(':') && !first[1].to_lowercase().contains('m'), "{first:?}");
+        a.run("references.updateFields", json!({"all": true})).unwrap();
+        assert_eq!(shown(&a)[0], first[0]);
     }
 }
 

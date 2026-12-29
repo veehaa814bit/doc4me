@@ -3870,3 +3870,123 @@
 	Page Number Format	გვერდის ნომრის ფორმატი
 	Continue from previous section	წინა სექციიდან გაგრძელება
 	Page numbering	გვერდების დანომვრა
+	Default (field language)	Default (field language)
+	Uppercase	Uppercase
+	Lowercase	Lowercase
+	First capital	First capital
+	Title case	Title case
+	Style name:	სტილის სახელი:
+	Text of the nearest paragraph in a style, for running headers	Text of the nearest paragraph in a style, for running headers
+	Take the last match on the page	გვერდზე ბოლო დამთხვევის აღება
+	Show its list number	სიის ნომრის ჩვენება
+	Show its number relative to this field	ნომრის ჩვენება ამ ველთან მიმართებით
+	Show its number with all higher levels	ნომრის ჩვენება ყველა ზედა დონით
+	Number only, without the label's words	მხოლოდ ნომერი, იარლიყის სიტყვების გარეშე
+	Add whether it is above or below	ზემოთ თუ ქვემოთ მდებარეობის დამატება
+	There is nothing on the clipboard that can be pasted here.	There is nothing on the clipboard that can be pasted here.
+	English (Australia)	ინგლისური (ავსტრალია)
+	English (Canada)	ინგლისური (კანადა)
+	English (India)	ინგლისური (ინდოეთი)
+	English (Ireland)	ინგლისური (ირლანდია)
+	English (New Zealand)	ინგლისური (ახალი ზელანდია)
+	English (South Africa)	ინგლისური (სამხრეთ აფრიკა)
+	Spanish (Latin America)	ესპანური (ლათინური ამერიკა)
+	Afrikaans	აფრიკაანსი
+	Belarusian	ბელარუსული
+	Bosnian	ბოსნიური
+	Catalan	კატალანური
+	Catalan (Valencian)	კატალანური (ვალენსიური)
+	Welsh	უელსური
+	Esperanto	ესპერანტო
+	Persian	სპარსული
+	Irish	ირლანდიური
+	Galician	გალისიური
+	Armenian	სომხური
+	Icelandic	ისლანდიური
+	Georgian	ქართული
+	Lithuanian	ლიტვური
+	Latvian	ლატვიური
+	Macedonian	მაკედონიური
+	Norwegian (Nynorsk)	ნორვეგიული (ნინორსკი)
+	Romanian	რუმინული
+	Slovak	სლოვაკური
+	Slovenian	სლოვენური
+	Albanian	ალბანური
+	Swahili	სუაჰილი
+	Tamil	ტამილური
+	U.A.E.	არაბთა გაერთიანებული საემიროები
+	Angola	ანგოლა
+	Argentina	არგენტინა
+	Austria	ავსტრია
+	Australia	ავსტრალია
+	Bosnia and Herzegovina	ბოსნია და ჰერცეგოვინა
+	Belgium	ბელგია
+	Bolivia	ბოლივია
+	Brazil	ბრაზილია
+	Belarus	ბელარუსი
+	Canada	კანადა
+	Switzerland	შვეიცარია
+	Chile	ჩილე
+	China	ჩინეთი
+	Colombia	კოლუმბია
+	Costa Rica	კოსტა-რიკა
+	Cuba	კუბა
+	Cabo Verde	კაბო-ვერდე
+	Cyprus	კვიპროსი
+	Germany	გერმანია
+	Dominican Republic	დომინიკის რესპუბლიკა
+	Ecuador	ეკვადორი
+	Egypt	ეგვიპტე
+	Spain	ესპანეთი
+	Finland	ფინეთი
+	France	საფრანგეთი
+	United Kingdom	გაერთიანებული სამეფო
+	Equatorial Guinea	ეკვატორული გვინეა
+	Guatemala	გვატემალა
+	Hong Kong SAR	ჰონკონგის სპეციალური ადმინისტრაციული რაიონი
+	Honduras	ჰონდურასი
+	Ireland	ირლანდია
+	India	ინდოეთი
+	Iraq	ერაყი
+	Italy	იტალია
+	Jamaica	იამაიკა
+	Jordan	იორდანია
+	Kuwait	ქუვეითი
+	Kazakhstan	ყაზახეთი
+	Lebanon	ლიბანი
+	Liechtenstein	ლიხტენშტაინი
+	Luxembourg	ლუქსემბურგი
+	Morocco	მაროკო
+	Monaco	მონაკო
+	Montenegro	მონტენეგრო
+	Macao SAR	მაკაოს სპეციალური ადმინისტრაციული რაიონი
+	Mexico	მექსიკა
+	Malaysia	მალაიზია
+	Mozambique	მოზამბიკი
+	Nicaragua	ნიკარაგუა
+	Netherlands	ნიდერლანდები
+	New Zealand	ახალი ზელანდია
+	Panama	პანამა
+	Peru	პერუ
+	Philippines	ფილიპინები
+	Puerto Rico	პუერტო-რიკო
+	Portugal	პორტუგალია
+	Paraguay	პარაგვაი
+	Qatar	კატარი
+	Russia	რუსეთი
+	Singapore	სინგაპური
+	El Salvador	სალვადორი
+	Syria	სირია
+	Taiwan	ტაივანი
+	Ukraine	უკრაინა
+	United States	ამერიკის შეერთებული შტატები
+	Uruguay	ურუგვაი
+	Venezuela	ვენესუელა
+	South Africa	სამხრეთ აფრიკა
+	{language} ({region})	{language} ({region})
+	Portuguese	Portuguese
+	Chinese	Chinese
+	Norwegian	Norwegian
+	cm	სმ
+	mm	მმ
+	pi	პკ

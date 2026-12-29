@@ -3870,3 +3870,123 @@
 	Page Number Format	पृष्ठ संख्या फ़ॉर्मेट
 	Continue from previous section	पिछले सेक्शन से जारी रखें
 	Page numbering	पृष्ठ क्रमांकन
+	Default (field language)	डिफ़ॉल्ट (फ़ील्ड की भाषा)
+	Uppercase	Uppercase
+	Lowercase	Lowercase
+	First capital	First capital
+	Title case	Title case
+	Style name:	शैली का नाम:
+	Text of the nearest paragraph in a style, for running headers	Text of the nearest paragraph in a style, for running headers
+	Take the last match on the page	पृष्ठ पर अंतिम मेल लें
+	Show its list number	इसकी सूची संख्या दिखाएँ
+	Show its number relative to this field	इस फ़ील्ड के सापेक्ष इसकी संख्या दिखाएँ
+	Show its number with all higher levels	सभी ऊँचे स्तरों के साथ इसकी संख्या दिखाएँ
+	Number only, without the label's words	केवल संख्या, लेबल के शब्दों के बिना
+	Add whether it is above or below	ऊपर है या नीचे, यह जोड़ें
+	There is nothing on the clipboard that can be pasted here.	There is nothing on the clipboard that can be pasted here.
+	English (Australia)	अंग्रेज़ी (ऑस्ट्रेलिया)
+	English (Canada)	अंग्रेज़ी (कनाडा)
+	English (India)	अंग्रेज़ी (भारत)
+	English (Ireland)	अंग्रेज़ी (आयरलैंड)
+	English (New Zealand)	अंग्रेज़ी (न्यूज़ीलैंड)
+	English (South Africa)	अंग्रेज़ी (दक्षिण अफ़्रीका)
+	Spanish (Latin America)	स्पेनिश (लैटिन अमेरिका)
+	Afrikaans	अफ़्रीकांस
+	Belarusian	बेलारूसी
+	Bosnian	बोस्नियाई
+	Catalan	कातालान
+	Catalan (Valencian)	कातालान (वालेंसियाई)
+	Welsh	वेल्श
+	Esperanto	एस्पेरांतो
+	Persian	फ़ारसी
+	Irish	आयरिश
+	Galician	गैलिशियाई
+	Armenian	आर्मेनियाई
+	Icelandic	आइसलैंडिक
+	Georgian	जॉर्जियाई
+	Lithuanian	लिथुआनियाई
+	Latvian	लातवियाई
+	Macedonian	मैसेडोनियाई
+	Norwegian (Nynorsk)	नॉर्वेजियन (नीनॉर्स्क)
+	Romanian	रोमानियाई
+	Slovak	स्लोवाक
+	Slovenian	स्लोवेनियाई
+	Albanian	अल्बानियाई
+	Swahili	स्वाहिली
+	Tamil	तमिल
+	U.A.E.	संयुक्त अरब अमीरात
+	Angola	अंगोला
+	Argentina	अर्जेंटीना
+	Austria	ऑस्ट्रिया
+	Australia	ऑस्ट्रेलिया
+	Bosnia and Herzegovina	बोस्निया और हर्ज़ेगोविना
+	Belgium	बेल्जियम
+	Bolivia	बोलीविया
+	Brazil	ब्राज़ील
+	Belarus	बेलारूस
+	Canada	कनाडा
+	Switzerland	स्विट्ज़रलैंड
+	Chile	चिली
+	China	चीन
+	Colombia	कोलंबिया
+	Costa Rica	कोस्टा रिका
+	Cuba	क्यूबा
+	Cabo Verde	काबो वर्डे
+	Cyprus	साइप्रस
+	Germany	जर्मनी
+	Dominican Republic	डोमिनिकन गणराज्य
+	Ecuador	इक्वाडोर
+	Egypt	मिस्र
+	Spain	स्पेन
+	Finland	फ़िनलैंड
+	France	फ़्रांस
+	United Kingdom	यूनाइटेड किंगडम
+	Equatorial Guinea	इक्वेटोरियल गिनी
+	Guatemala	ग्वाटेमाला
+	Hong Kong SAR	हांगकांग SAR
+	Honduras	होंडुरास
+	Ireland	आयरलैंड
+	India	भारत
+	Iraq	इराक़
+	Italy	इटली
+	Jamaica	जमैका
+	Jordan	जॉर्डन
+	Kuwait	कुवैत
+	Kazakhstan	कज़ाख़स्तान
+	Lebanon	लेबनान
+	Liechtenstein	लिक्टेंस्टाइन
+	Luxembourg	लक्ज़मबर्ग
+	Morocco	मोरक्को
+	Monaco	मोनाको
+	Montenegro	मोंटेनेग्रो
+	Macao SAR	मकाओ SAR
+	Mexico	मेक्सिको
+	Malaysia	मलेशिया
+	Mozambique	मोज़ाम्बिक
+	Nicaragua	निकारागुआ
+	Netherlands	नीदरलैंड
+	New Zealand	न्यूज़ीलैंड
+	Panama	पनामा
+	Peru	पेरू
+	Philippines	फ़िलीपींस
+	Puerto Rico	प्यूर्टो रिको
+	Portugal	पुर्तगाल
+	Paraguay	पराग्वे
+	Qatar	क़तर
+	Russia	रूस
+	Singapore	सिंगापुर
+	El Salvador	अल सल्वाडोर
+	Syria	सीरिया
+	Taiwan	ताइवान
+	Ukraine	यूक्रेन
+	United States	संयुक्त राज्य
+	Uruguay	उरुग्वे
+	Venezuela	वेनेज़ुएला
+	South Africa	दक्षिण अफ़्रीका
+	{language} ({region})	{language} ({region})
+	Portuguese	पुर्तगाली
+	Chinese	Chinese
+	Norwegian	Norwegian
+	cm	सेमी
+	mm	मिमी
+	pi	pi

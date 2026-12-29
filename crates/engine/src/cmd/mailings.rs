@@ -967,7 +967,8 @@ fn merge_fields(doc: &Document) -> Vec<String> {
     v
 }
 
-fn mergefield_name(instr: &str) -> Option<String> {
+/// The merge field a `MERGEFIELD` code names; `None` for another field.
+pub fn mergefield_name(instr: &str) -> Option<String> {
     // The field type ignores case and ends at a space or a quote, so `MERGEFIELDX` is another field.
     let t = instr.trim();
     let (kind, rest) = t.split_at_checked(t.find(|c: char| c.is_whitespace() || c == '"').unwrap_or(t.len()))?;

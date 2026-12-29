@@ -3870,3 +3870,123 @@
 	Page Number Format	പേജ് നമ്പർ ഫോർമാറ്റ്
 	Continue from previous section	മുൻ വിഭാഗത്തിൽ നിന്ന് തുടരുക
 	Page numbering	പേജ് അക്കമിടൽ
+	Default (field language)	സ്വതേയുള്ളത് (ഫീൽഡിന്റെ ഭാഷ)
+	Uppercase	Uppercase
+	Lowercase	Lowercase
+	First capital	First capital
+	Title case	Title case
+	Style name:	ശൈലിയുടെ പേര്:
+	Text of the nearest paragraph in a style, for running headers	Text of the nearest paragraph in a style, for running headers
+	Take the last match on the page	പേജിലെ അവസാന പൊരുത്തം എടുക്കുക
+	Show its list number	ഇതിന്റെ ലിസ്റ്റ് നമ്പർ കാണിക്കുക
+	Show its number relative to this field	ഈ ഫീൽഡിന് ആപേക്ഷികമായി ഇതിന്റെ നമ്പർ കാണിക്കുക
+	Show its number with all higher levels	എല്ലാ ഉയർന്ന തലങ്ങളോടും കൂടി ഇതിന്റെ നമ്പർ കാണിക്കുക
+	Number only, without the label's words	നമ്പർ മാത്രം, ലേബലിലെ വാക്കുകളില്ലാതെ
+	Add whether it is above or below	മുകളിലാണോ താഴെയാണോ എന്നത് ചേർക്കുക
+	There is nothing on the clipboard that can be pasted here.	There is nothing on the clipboard that can be pasted here.
+	English (Australia)	ഇംഗ്ലീഷ് (ഓസ്ട്രേലിയ)
+	English (Canada)	ഇംഗ്ലീഷ് (കാനഡ)
+	English (India)	ഇംഗ്ലീഷ് (ഇന്ത്യ)
+	English (Ireland)	ഇംഗ്ലീഷ് (അയർലൻഡ്)
+	English (New Zealand)	ഇംഗ്ലീഷ് (ന്യൂസിലാൻഡ്)
+	English (South Africa)	ഇംഗ്ലീഷ് (ദക്ഷിണാഫ്രിക്ക)
+	Spanish (Latin America)	സ്പാനിഷ് (ലാറ്റിൻ അമേരിക്ക)
+	Afrikaans	ആഫ്രിക്കാൻസ്
+	Belarusian	ബെലാറൂസിയൻ
+	Bosnian	ബോസ്നിയൻ
+	Catalan	കറ്റാലൻ
+	Catalan (Valencian)	കറ്റാലൻ (വലൻസിയൻ)
+	Welsh	വെൽഷ്
+	Esperanto	എസ്പെരാന്റോ
+	Persian	പേർഷ്യൻ
+	Irish	ഐറിഷ്
+	Galician	ഗലീഷ്യൻ
+	Armenian	അർമേനിയൻ
+	Icelandic	ഐസ്‌ലാൻഡിക്
+	Georgian	ജോർജിയൻ
+	Lithuanian	ലിത്വാനിയൻ
+	Latvian	ലാത്വിയൻ
+	Macedonian	മാസിഡോണിയൻ
+	Norwegian (Nynorsk)	നോർവീജിയൻ (നീനോർസ്ക്)
+	Romanian	റൊമാനിയൻ
+	Slovak	സ്ലോവാക്
+	Slovenian	സ്ലോവേനിയൻ
+	Albanian	അൽബേനിയൻ
+	Swahili	സ്വാഹിലി
+	Tamil	തമിഴ്
+	U.A.E.	യു.എ.ഇ.
+	Angola	അംഗോള
+	Argentina	അർജന്റീന
+	Austria	ഓസ്ട്രിയ
+	Australia	ഓസ്ട്രേലിയ
+	Bosnia and Herzegovina	ബോസ്നിയ ഹെർസഗോവിന
+	Belgium	ബെൽജിയം
+	Bolivia	ബൊളീവിയ
+	Brazil	ബ്രസീൽ
+	Belarus	ബെലാറൂസ്
+	Canada	കാനഡ
+	Switzerland	സ്വിറ്റ്സർലൻഡ്
+	Chile	ചിലി
+	China	ചൈന
+	Colombia	കൊളംബിയ
+	Costa Rica	കോസ്റ്റാറിക്ക
+	Cuba	ക്യൂബ
+	Cabo Verde	കേപ് വെർദെ
+	Cyprus	സൈപ്രസ്
+	Germany	ജർമ്മനി
+	Dominican Republic	ഡൊമിനിക്കൻ റിപ്പബ്ലിക്
+	Ecuador	ഇക്വഡോർ
+	Egypt	ഈജിപ്ത്
+	Spain	സ്പെയിൻ
+	Finland	ഫിൻലൻഡ്
+	France	ഫ്രാൻസ്
+	United Kingdom	യുണൈറ്റഡ് കിംഗ്ഡം
+	Equatorial Guinea	ഇക്വറ്റോറിയൽ ഗിനി
+	Guatemala	ഗ്വാട്ടിമാല
+	Hong Kong SAR	ഹോങ്കോങ് SAR
+	Honduras	ഹോണ്ടുറാസ്
+	Ireland	അയർലൻഡ്
+	India	ഇന്ത്യ
+	Iraq	ഇറാഖ്
+	Italy	ഇറ്റലി
+	Jamaica	ജമൈക്ക
+	Jordan	ജോർദാൻ
+	Kuwait	കുവൈറ്റ്
+	Kazakhstan	കസാഖിസ്ഥാൻ
+	Lebanon	ലെബനൻ
+	Liechtenstein	ലിച്ചെൻസ്റ്റൈൻ
+	Luxembourg	ലക്സംബർഗ്
+	Morocco	മൊറോക്കോ
+	Monaco	മൊണാക്കോ
+	Montenegro	മോണ്ടിനെഗ്രോ
+	Macao SAR	മക്കാവു SAR
+	Mexico	മെക്സിക്കോ
+	Malaysia	മലേഷ്യ
+	Mozambique	മൊസാംബിക്
+	Nicaragua	നിക്കരാഗ്വ
+	Netherlands	നെതർലൻഡ്സ്
+	New Zealand	ന്യൂസിലാൻഡ്
+	Panama	പനാമ
+	Peru	പെറു
+	Philippines	ഫിലിപ്പീൻസ്
+	Puerto Rico	പ്യൂർട്ടോ റിക്കോ
+	Portugal	പോർച്ചുഗൽ
+	Paraguay	പരാഗ്വേ
+	Qatar	ഖത്തർ
+	Russia	റഷ്യ
+	Singapore	സിംഗപ്പൂർ
+	El Salvador	എൽ സാൽവഡോർ
+	Syria	സിറിയ
+	Taiwan	തായ്‌വാൻ
+	Ukraine	യുക്രെയ്ൻ
+	United States	യുണൈറ്റഡ് സ്റ്റേറ്റ്സ്
+	Uruguay	ഉറുഗ്വേ
+	Venezuela	വെനസ്വേല
+	South Africa	ദക്ഷിണാഫ്രിക്ക
+	{language} ({region})	{language} ({region})
+	Portuguese	പോർച്ചുഗീസ്
+	Chinese	Chinese
+	Norwegian	Norwegian
+	cm	cm
+	mm	mm
+	pi	pi

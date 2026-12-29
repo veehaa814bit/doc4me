@@ -3887,3 +3887,123 @@ spacing	Normal	Звичайний
 	Page Number Format	Формат номерів сторінок
 	Continue from previous section	Продовжити з попереднього розділу
 	Page numbering	Нумерація сторінок
+	Default (field language)	Default (field language)
+	Uppercase	Uppercase
+	Lowercase	Lowercase
+	First capital	First capital
+	Title case	Title case
+	Style name:	Назва стилю:
+	Text of the nearest paragraph in a style, for running headers	Text of the nearest paragraph in a style, for running headers
+	Take the last match on the page	Брати останній збіг на сторінці
+	Show its list number	Показувати його номер у списку
+	Show its number relative to this field	Показувати його номер відносно цього поля
+	Show its number with all higher levels	Показувати його номер з усіма вищими рівнями
+	Number only, without the label's words	Лише номер, без слів мітки
+	Add whether it is above or below	Додавати, вище він чи нижче
+	There is nothing on the clipboard that can be pasted here.	There is nothing on the clipboard that can be pasted here.
+	English (Australia)	Англійська (Австралія)
+	English (Canada)	Англійська (Канада)
+	English (India)	Англійська (Індія)
+	English (Ireland)	Англійська (Ірландія)
+	English (New Zealand)	Англійська (Нова Зеландія)
+	English (South Africa)	Англійська (Південна Африка)
+	Spanish (Latin America)	Spanish (Latin America)
+	Afrikaans	Африкаанс
+	Belarusian	Білоруська
+	Bosnian	Боснійська
+	Catalan	Каталонська
+	Catalan (Valencian)	Каталонська (валенсійська)
+	Welsh	Валлійська
+	Esperanto	Есперанто
+	Persian	Перська
+	Irish	Ірландська
+	Galician	Галісійська
+	Armenian	Вірменська
+	Icelandic	Ісландська
+	Georgian	Грузинська
+	Lithuanian	Литовська
+	Latvian	Латвійська
+	Macedonian	Македонська
+	Norwegian (Nynorsk)	Норвезька (нюнорськ)
+	Romanian	Румунська
+	Slovak	Словацька
+	Slovenian	Словенська
+	Albanian	Албанська
+	Swahili	Суахілі
+	Tamil	Тамільська
+	U.A.E.	ОАЕ
+	Angola	Ангола
+	Argentina	Аргентина
+	Austria	Австрія
+	Australia	Австралія
+	Bosnia and Herzegovina	Боснія і Герцеговина
+	Belgium	Бельгія
+	Bolivia	Болівія
+	Brazil	Бразилія
+	Belarus	Білорусь
+	Canada	Канада
+	Switzerland	Швейцарія
+	Chile	Чилі
+	China	Китай
+	Colombia	Колумбія
+	Costa Rica	Коста-Рика
+	Cuba	Куба
+	Cabo Verde	Кабо-Верде
+	Cyprus	Кіпр
+	Germany	Німеччина
+	Dominican Republic	Домініканська Республіка
+	Ecuador	Еквадор
+	Egypt	Єгипет
+	Spain	Іспанія
+	Finland	Фінляндія
+	France	Франція
+	United Kingdom	Велика Британія
+	Equatorial Guinea	Екваторіальна Гвінея
+	Guatemala	Гватемала
+	Hong Kong SAR	САР Гонконг
+	Honduras	Гондурас
+	Ireland	Ірландія
+	India	Індія
+	Iraq	Ірак
+	Italy	Італія
+	Jamaica	Ямайка
+	Jordan	Йорданія
+	Kuwait	Кувейт
+	Kazakhstan	Казахстан
+	Lebanon	Ліван
+	Liechtenstein	Ліхтенштейн
+	Luxembourg	Люксембург
+	Morocco	Марокко
+	Monaco	Монако
+	Montenegro	Чорногорія
+	Macao SAR	САР Макао
+	Mexico	Мексика
+	Malaysia	Малайзія
+	Mozambique	Мозамбік
+	Nicaragua	Нікарагуа
+	Netherlands	Нідерланди
+	New Zealand	Нова Зеландія
+	Panama	Панама
+	Peru	Перу
+	Philippines	Філіппіни
+	Puerto Rico	Пуерто-Рико
+	Portugal	Португалія
+	Paraguay	Парагвай
+	Qatar	Катар
+	Russia	Росія
+	Singapore	Сінгапур
+	El Salvador	Сальвадор
+	Syria	Сирія
+	Taiwan	Тайвань
+	Ukraine	Україна
+	United States	Сполучені Штати
+	Uruguay	Уругвай
+	Venezuela	Венесуела
+	South Africa	Південна Африка
+	{language} ({region})	{language} ({region})
+	Portuguese	Португальська
+	Chinese	Chinese
+	Norwegian	Norwegian
+	cm	см
+	mm	мм
+	pi	pi

@@ -660,7 +660,7 @@ fn shape_ui(ui: &mut Ui, f: &mut ShapeForm, theme: &[doc4me_doc::Rgb]) {
                         .range(0.0..=72.0)
                         .clamp_existing_to_range(false)
                         .speed(0.25)
-                        .suffix(" pt")
+                        .suffix(crate::options::suffix(doc4me_geom::Unit::Points))
                         .max_decimals(2),
                 );
                 ui.end_row();

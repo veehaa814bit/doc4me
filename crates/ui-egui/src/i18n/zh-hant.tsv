@@ -3876,3 +3876,123 @@ spacing	Normal	標準
 	Page Number Format	頁碼格式
 	Continue from previous section	接續前一節
 	Page numbering	頁碼編號
+	Default (field language)	Default (field language)
+	Uppercase	Uppercase
+	Lowercase	Lowercase
+	First capital	First capital
+	Title case	Title case
+	Style name:	樣式名稱：
+	Text of the nearest paragraph in a style, for running headers	Text of the nearest paragraph in a style, for running headers
+	Take the last match on the page	取本頁最後一個相符項目
+	Show its list number	顯示其清單編號
+	Show its number relative to this field	顯示相對於此欄位的編號
+	Show its number with all higher levels	顯示含所有上層層級的編號
+	Number only, without the label's words	只要編號，不要標籤中的文字
+	Add whether it is above or below	註明位於上方還是下方
+	There is nothing on the clipboard that can be pasted here.	There is nothing on the clipboard that can be pasted here.
+	English (Australia)	英文（澳洲）
+	English (Canada)	英文（加拿大）
+	English (India)	英文（印度）
+	English (Ireland)	英文（愛爾蘭）
+	English (New Zealand)	英文（紐西蘭）
+	English (South Africa)	英文（南非）
+	Spanish (Latin America)	Spanish (Latin America)
+	Afrikaans	南非荷蘭文
+	Belarusian	白俄羅斯文
+	Bosnian	波士尼亞文
+	Catalan	加泰隆尼亞文
+	Catalan (Valencian)	加泰隆尼亞文（瓦倫西亞文）
+	Welsh	威爾斯文
+	Esperanto	世界語
+	Persian	波斯文
+	Irish	愛爾蘭文
+	Galician	加利西亞文
+	Armenian	亞美尼亞文
+	Icelandic	冰島文
+	Georgian	喬治亞文
+	Lithuanian	立陶宛文
+	Latvian	拉脫維亞文
+	Macedonian	馬其頓文
+	Norwegian (Nynorsk)	挪威文（新挪威文）
+	Romanian	羅馬尼亞文
+	Slovak	斯洛伐克文
+	Slovenian	斯洛維尼亞文
+	Albanian	阿爾巴尼亞文
+	Swahili	斯瓦希里文
+	Tamil	坦米爾文
+	U.A.E.	阿拉伯聯合大公國
+	Angola	安哥拉
+	Argentina	阿根廷
+	Austria	奧地利
+	Australia	澳洲
+	Bosnia and Herzegovina	波士尼亞與赫塞哥維納
+	Belgium	比利時
+	Bolivia	玻利維亞
+	Brazil	巴西
+	Belarus	白俄羅斯
+	Canada	加拿大
+	Switzerland	瑞士
+	Chile	智利
+	China	中國
+	Colombia	哥倫比亞
+	Costa Rica	哥斯大黎加
+	Cuba	古巴
+	Cabo Verde	維德角
+	Cyprus	賽普勒斯
+	Germany	德國
+	Dominican Republic	多明尼加共和國
+	Ecuador	厄瓜多
+	Egypt	埃及
+	Spain	西班牙
+	Finland	芬蘭
+	France	法國
+	United Kingdom	英國
+	Equatorial Guinea	赤道幾內亞
+	Guatemala	瓜地馬拉
+	Hong Kong SAR	香港特別行政區
+	Honduras	宏都拉斯
+	Ireland	愛爾蘭
+	India	印度
+	Iraq	伊拉克
+	Italy	義大利
+	Jamaica	牙買加
+	Jordan	約旦
+	Kuwait	科威特
+	Kazakhstan	哈薩克
+	Lebanon	黎巴嫩
+	Liechtenstein	列支敦斯登
+	Luxembourg	盧森堡
+	Morocco	摩洛哥
+	Monaco	摩納哥
+	Montenegro	蒙特內哥羅
+	Macao SAR	澳門特別行政區
+	Mexico	墨西哥
+	Malaysia	馬來西亞
+	Mozambique	莫三比克
+	Nicaragua	尼加拉瓜
+	Netherlands	荷蘭
+	New Zealand	紐西蘭
+	Panama	巴拿馬
+	Peru	秘魯
+	Philippines	菲律賓
+	Puerto Rico	波多黎各
+	Portugal	葡萄牙
+	Paraguay	巴拉圭
+	Qatar	卡達
+	Russia	俄羅斯
+	Singapore	新加坡
+	El Salvador	薩爾瓦多
+	Syria	敘利亞
+	Taiwan	台灣
+	Ukraine	烏克蘭
+	United States	美國
+	Uruguay	烏拉圭
+	Venezuela	委內瑞拉
+	South Africa	南非
+	{language} ({region})	{language}（{region}）
+	Portuguese	葡萄牙文
+	Chinese	Chinese
+	Norwegian	Norwegian
+	cm	公分
+	mm	公釐
+	pi	派卡
