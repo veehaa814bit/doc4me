@@ -5,6 +5,16 @@ Previous records remain in [`CHANGELOG.new.md`](CHANGELOG.new.md) and
 
 ## [Unreleased]
 
+### Release workflow
+
+#### เปลี่ยนแปลง
+
+- เมื่อไม่มี release notes ตัวสร้างโน้ตจะแจ้ง notice และ workflow เผยแพร่ tag กับไฟล์ release ต่อโดยไม่สร้างหรือเติมไฟล์โน้ตว่าง; เพิ่ม `--allow-missing` และตรวจการเผยแพร่ต่อใน `.github/workflows/release_yml` ให้สอดคล้องกับ workflow แพลตฟอร์มอื่น ผลต่อผู้ใช้คือ release ยังเผยแพร่ artifact และข้อมูล commit/checksum ได้ ส่วนเนื้อหาโน้ตจะว่างเมื่อไม่มีข้อมูล ไม่กระทบเอกสาร `.docx` หรือการติดตั้ง (`tools/release_notes.py`, `tools/test_linux_release.rb`)
+
+#### การตรวจสอบ
+
+- `python3 tools/test_release_notes.py` และ `ruby tools/test_linux_release.rb` ผ่าน รวมกรณีไม่มี release notes ซึ่งตรวจว่า workflow เผยแพร่ release ต่อด้วยโน้ตว่าง
+
 ### v1.2.6 · ฟอนต์ตามธีมของข้อความไทย ไม้บรรทัด รูปที่หมุน และไฟล์ ODT · 2026-12-29
 
 พอร์ตจาก WordCraft [`a17fb394ae`](https://github.com/storytold/wordcraft/commit/a17fb394ae96148bd9fa77716420e0459d924728) ส่วนที่พบจากการไล่เทียบเทสต์ของ WordCraft ที่ยังคอมไพล์กับ Doc4Me ไม่ได้

@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Releases continue to publish their build files, source commit and checksums when release notes are missing; the workflow skips the notes and publishes without note text.
 - Thai text in Word files that use the theme's fonts is drawn in the theme's Thai font, such as Cordia New, and stays tied to the theme when you save. Changing the theme fonts changes that text too.
 - Drag the first line, hanging, left and right indent markers on the ruler, each on its own; Esc takes the drag back. The ruler shows the page you are looking at.
 - OpenDocument (`.odt`) files keep the space around their tables and paragraphs, and their tab stops, as the file sets them.
