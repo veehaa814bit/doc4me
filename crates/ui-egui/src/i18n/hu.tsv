@@ -3841,3 +3841,18 @@ spacing	Normal	Normál
 	This document has no custom properties.	A dokumentumnak nincsenek egyéni tulajdonságai.
 	Properties that aren't text, such as numbers and dates, can only be deleted.	A nem szöveges tulajdonságok, például a számok és dátumok, csak törölhetők.
 	There are no records from {from} to {to}.	Nincs rekord {from} és {to} között.
+	New documents based on this template	Az ezen a sablonon alapuló új dokumentumok
+	Edit Hyperlink	Link szerkesztése
+	Edit Hyperlink…	Link szerkesztése…
+	Copy Hyperlink	Link másolása
+	E-mail Address	E-mail-cím
+	E-mail address:	E-mail-cím:
+	<<Selection in document>>	<<Kijelölés a dokumentumban>>
+	With Text Wrapping	Körbefuttatott szöveggel
+	Top Left	Bal felső
+	Top Center	Felül középen
+	Middle Left	Középen balra
+	Middle Center	Középen
+	Middle Right	Középen jobbra
+	Bottom Center	Alul középen
+	More Layout Options…	További elrendezési lehetőségek…

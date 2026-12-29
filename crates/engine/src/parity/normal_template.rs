@@ -610,6 +610,52 @@ fn set_as_default_obeys_limit_formatting() {
     assert!(store.get().is_none(), "and nothing is saved");
 }
 
+/// Modify Style's "New documents based on this template": the change and the saved style are one
+/// command. A template that can't be saved changes nothing, and Repeat doesn't save it again.
+#[test]
+fn modify_style_saves_the_style_for_new_documents() {
+    struct ReadOnly;
+    impl NormalStore for ReadOnly {
+        fn load(&self) -> Result<Option<Vec<u8>>, String> {
+            Ok(None)
+        }
+        fn save(&self, _: &[u8]) -> Result<(), String> {
+            Err("read-only".into())
+        }
+        fn reset(&self) -> Result<(), String> {
+            Err("read-only".into())
+        }
+    }
+    let italic = |d: &Document| d.styles.get("Normal").and_then(|s| s.chr.italic);
+    let change = json!({"style": "Normal", "chr": {"italic": true}, "newDocuments": true});
+    let store = MemoryStore::new();
+    let mut s = session(&store);
+    run(&mut s, "styles.modify", change.clone());
+    assert_eq!((italic(&s.doc), s.undo_depth()), (Some(true), 1), "this document too, in one step");
+    let mut fresh = session(&store);
+    assert_eq!(italic(&fresh.normal_document()), Some(true), "and new ones");
+    let saved = store.get();
+    run(&mut s, "styles.modify", json!({"style": "Normal", "chr": {"italic": false}}));
+    assert_eq!(store.get(), saved, "without the box only this document changes");
+    run(&mut s, "styles.modify", json!({"style": "Normal", "chr": {"bold": true}, "newDocuments": true}));
+    let saved = store.get();
+    run(&mut s, "styles.modify", json!({"style": "Normal", "chr": {"bold": false}}));
+    run(&mut s, "edit.repeat", json!({}));
+    assert_eq!(store.get(), saved, "Repeat saves no defaults");
+
+    let mut s = Session::new(Document::new());
+    s.normal_store = Some(Arc::new(ReadOnly));
+    let before = (s.doc.styles.clone(), s.undo_depth());
+    let e = s.run("styles.modify", &change).expect_err("the template can't be saved").to_string();
+    assert!(e.contains("read-only"), "{e}");
+    assert_eq!((s.doc.styles.clone(), s.undo_depth()), before, "nothing changed");
+
+    // Without a template the session's own preferences keep it.
+    let mut s = Session::new(Document::new());
+    s.run("styles.modify", &change).unwrap();
+    assert_eq!(italic(&s.blank_document()), Some(true));
+}
+
 /// A numbered style saved for new documents brings its list, so a new
 /// document's headings keep their numbers, and the first list made there is a list of its own.
 #[test]

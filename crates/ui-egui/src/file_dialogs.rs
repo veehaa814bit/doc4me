@@ -237,7 +237,10 @@ impl WordApp {
             AfterPick::OpenDocument => {
                 let Some(path) = picked else { return Ok(json!({"cancelled": true})) };
                 let r = self.run("file.open", json!({"path": path}));
-                self.ui.backstage = false;
+                // A file that wouldn't open leaves File › Open there, with the reason on it.
+                if r.is_ok() {
+                    self.ui.backstage = false;
+                }
                 r
             }
             AfterPick::Picture => {
@@ -479,6 +482,7 @@ impl WordApp {
         if self.services.download.is_none() && std::path::Path::new(&full).exists() {
             let error = crate::i18n::fmt(tl!("{path} already exists; choose another name"), &[("path", &full)]);
             self.status(error.clone());
+            self.page_error.clone_from(&error);
             return Err(error);
         }
         Ok(full)
@@ -686,6 +690,23 @@ mod tests {
         a.logic(&egui::Context::default());
         assert_eq!(body_text(&a), "Imported section");
         assert!(!a.file_dialog_open());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Insert › Object asks for the file whose contents go in; Cancel puts nothing there.
+    #[test]
+    fn insert_object_asks_for_a_file_and_inserts_its_contents() {
+        let dir = scratch("insert-object");
+        let path = dir.join("quote.txt");
+        std::fs::write(&path, "Imported quotation").unwrap();
+        let (mut a, shown) = async_app();
+        for picked in [None, Some(path.to_string_lossy().into_owned())] {
+            assert_eq!(a.run("insert.object", json!({})).unwrap(), json!({"pending": "insertObject"}));
+            answer(&shown, picked.as_deref());
+            a.poll_file_dialog().unwrap().unwrap();
+            assert_eq!(a.session.dirty, picked.is_some());
+        }
+        assert_eq!(body_text(&a), "Imported quotation");
         let _ = std::fs::remove_dir_all(dir);
     }
 

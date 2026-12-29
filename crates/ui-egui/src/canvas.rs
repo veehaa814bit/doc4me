@@ -130,10 +130,12 @@ pub struct CanvasState {
     pub(crate) menu_bar: Option<crate::mini_toolbar::MenuBar>,
     /// Align (Picture and Shape Format) goes by the page instead of the margins.
     pub(crate) align_to_page: bool,
-    /// A menu or list was open in the last frame.
-    popup_open: bool,
-    /// The last frame closed one.
-    popup_closed: bool,
+    /// The last frame left the keyboard nowhere.
+    unfocused: bool,
+    /// The page's own widget, last frame.
+    pub(crate) id: Option<egui::Id>,
+    /// This frame's Enter or Space is for something else: a menu item, a button or a box has the keyboard.
+    pub(crate) keys_elsewhere: bool,
     /// Page number state under a right-click in the header or footer area.
     pub context_page_number: Option<(usize, doc4me_engine::cmd::page_number::PageNumber)>,
     /// The right-click context menu is open (the mini toolbar stands down while it is).
@@ -172,7 +174,7 @@ pub struct CanvasState {
     pub(crate) scroll_offset: egui::Vec2,
     pub(crate) scroll_max: egui::Vec2,
     /// Explicit page turn to apply on the next frame (reading navigation buttons/keys).
-    scroll_request: Option<egui::Vec2>,
+    pub(crate) scroll_request: Option<egui::Vec2>,
     /// The viewport (the content's visible rect on screen) at the end of last frame; the
     /// drag-select edge auto-scroll decides this frame's scroll from it (#688).
     pub(crate) viewport: Option<egui::Rect>,
@@ -393,8 +395,9 @@ impl Default for CanvasState {
             smart_art_run: None,
             menu_bar: None,
             align_to_page: false,
-            popup_open: false,
-            popup_closed: false,
+            unfocused: false,
+            id: None,
+            keys_elsewhere: false,
             context_page_number: None,
             obj_drag: None,
             crop: None,
@@ -1927,21 +1930,20 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
     if !middle_gesture && resp.contains_pointer() && ui.input(|i| i.pointer.any_pressed()) {
         app.canvas.mini_dismissed = None;
     }
-    // A menu or list has closed and left the keyboard nowhere: typing goes on in the document. From
-    // the frame after, as the key that closed it (Escape) is not for the page.
-    let popup = egui::Popup::is_any_open(ui.ctx());
-    let closed = std::mem::replace(&mut app.canvas.popup_open, popup) && !popup;
-    if std::mem::replace(&mut app.canvas.popup_closed, closed)
-        && !popup
-        && app.dialog.is_none()
-        && app.colors.is_none()
-        && ui.memory(|m| m.focused().is_none())
-    {
+    // The keyboard is nowhere: a menu or list has closed, Enter has ended a box of the ribbon, or a
+    // check box or the ribbon's empty space was clicked. Typing goes on in the document, as in Word.
+    // From the frame after, as the key that did it (Escape) is not for the page.
+    let nowhere = app.dialog.is_none()
+        && !app.modal_open()
+        && !egui::Popup::is_any_open(ui.ctx())
+        && !ui.input(|i| i.pointer.any_down())
+        && ui.memory(|m| m.focused().is_none());
+    if std::mem::replace(&mut app.canvas.unfocused, nowhere) && nowhere {
         app.canvas.want_focus = true;
-    }
-    if closed {
+    } else if nowhere {
         ui.ctx().request_repaint();
     }
+    app.canvas.id = Some(resp.id);
     // Focus: the canvas takes keyboard focus on click and keeps Tab/arrows.
     // Not while a dialog is to be answered: the page has the keyboard again once it closes.
     let held = app.modal_open();
@@ -2111,8 +2113,11 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
         let free = app.canvas.text_drag.is_none() && app.canvas.obj_drag.is_none() && app.canvas.crop_drag.is_none();
         // Ctrl/⌘ over a link shows the hand, as a click there follows it; with Shift only on text,
         // where it still does.
-        let hand =
-            mods.command && free && !app.canvas.dragging && at.is_some_and(|p| link_at(app, &layout, &rects, geo.scale, p, !mods.shift).is_some());
+        let hand = mods.command
+            && free
+            && !app.canvas.dragging
+            && app.session.painter.is_none()
+            && at.is_some_and(|p| link_at(app, &layout, &rects, geo.scale, p, !mods.shift).is_some());
         let over_object = if hand { Some(egui::CursorIcon::PointingHand) } else { over_object };
         // The grey around the pages keeps the arrow, unless a drag begun on a page goes on there.
         let grey = free
@@ -2140,7 +2145,10 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
     crate::table_mouse::cursor(app, ui, &resp, &layout, &rects, geo.scale);
     crate::table_pen::cursor(app, ui, &resp);
     app.canvas.auto_scroll.paint(ui, area);
-    if !keys_first && app.canvas.focused && !matches!(app.dialog, Some(crate::dialogs::Dialog::SaveChanges { .. })) {
+    // The Enter that chose from a menu gives the page the keyboard, and isn't typed on it: it would
+    // put a paragraph mark in place of the selected text.
+    let ours = !app.canvas.keys_elsewhere || resp.clicked() || resp.drag_started();
+    if !keys_first && ours && app.canvas.focused && !matches!(app.dialog, Some(crate::dialogs::Dialog::SaveChanges { .. })) {
         let escape_ends_scroll = app.canvas.auto_scroll.active() && ui.input(|i| i.key_pressed(egui::Key::Escape));
         if !escape_ends_scroll {
             crate::keys::canvas_events(app, ui.ctx());
@@ -2918,8 +2926,18 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
             return;
         }
         app.canvas.column_drag = None;
+        let story_before = app.session.sel.focus.story;
         let set = app.run("caret.set", json!({"pos": pj, "extend": mods.shift}));
         app.canvas.highlight_press = set.is_ok();
+        // Going into a text box shows Shape Format; clicks inside it then keep the tab the user chose.
+        if !mods.shift
+            && !mods.command
+            && app.session.sel.focus.story != story_before
+            && in_text_box(app)
+            && crate::ribbon::has_shape_selected(&app.session)
+        {
+            app.ui.tab = "Shape Format".into();
+        }
         // Double-click selects a word, triple-click a paragraph, Ctrl/⌘+click a sentence; holding
         // the button and dragging then extends by whole units (Word, #549).
         let unit = match clicks {
@@ -3023,7 +3041,10 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
         app.canvas.unit_drag = None;
         finish_selection(app);
     }
-    let hovered = if resp.hovered() && !app.canvas.dragging { layout.hit_drawn(page, x, y, story) } else { None };
+    // A press is done with the pointer, and a tip would lie over the shortcut menu.
+    let tips =
+        resp.hovered() && !app.canvas.dragging && !app.canvas.context_menu_open && !ui.input(|i| i.pointer.any_pressed() || i.pointer.any_down());
+    let hovered = if tips && !resp.secondary_clicked() { layout.hit_drawn(page, x, y, story) } else { None };
     // Hover a tracked change: what it is, who made it and when.
     if let Some(tip) = hovered.as_ref().and_then(|pos| crate::revision_tip::under(app, layout, page, x, y, pos)) {
         egui::Tooltip::always_open(ui.ctx().clone(), ui.layer_id(), egui::Id::new("revision_tip"), egui::PopupAnchor::Pointer).show(|ui| {
@@ -3795,7 +3816,21 @@ fn context_menu_rows(app: &mut WordApp, ui: &mut Ui) {
     }
     item(ui, app, "Font…", "ui.dialog", json!({"name": "font"}));
     item(ui, app, "Paragraph…", "ui.dialog", json!({"name": "paragraph"}));
-    item(ui, app, "Link…", "ui.dialog", json!({"name": "link"}));
+    match doc4me_engine::cmd::insert::link_here(&app.session) {
+        Some(link) => {
+            item(ui, app, "Edit Hyperlink…", "ui.dialog", json!({"name": "link"}));
+            if ui.button(tl!("Open Hyperlink")).clicked() {
+                follow_link(app, &link.url);
+                ui.close();
+            }
+            if ui.button(tl!("Copy Hyperlink")).clicked() {
+                ui.ctx().copy_text(link.url);
+                ui.close();
+            }
+            item(ui, app, "Remove Hyperlink", "insert.removeLink", json!({}));
+        }
+        None => item(ui, app, "Link…", "ui.dialog", json!({"name": "link"})),
+    }
     item(ui, app, "New Comment", "review.newComment", json!({}));
     if !doc4me_engine::cmd::fields::selected(&app.session).is_empty() {
         ui.separator();

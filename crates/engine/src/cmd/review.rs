@@ -1628,6 +1628,11 @@ fn issue_at(s: &Session, at: &Pos) -> Option<(Pos, Pos, doc4me_proof::Issue)> {
     para_issues(s, at.story, &at.path).into_iter().find(|(a, b, _)| a.off <= at.off && at.off <= b.off)
 }
 
+/// Whether the caret is in a word that spelling or grammar marks.
+pub fn on_issue(s: &Session) -> bool {
+    issue_here(s).is_some()
+}
+
 /// The issue proofing acts on: the one the selection covers exactly (F7 selects it), which can
 /// lie inside another ("sentense sentense": each word's spelling, and the repeated word), else the
 /// one at the caret.

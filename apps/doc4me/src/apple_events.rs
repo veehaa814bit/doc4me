@@ -42,15 +42,10 @@ pub fn poll(inbox: &Inbox, app: &mut WordApp, ctx: &egui::Context) {
         match e {
             Event::Open(paths) => {
                 for p in paths.iter().filter_map(|p| p.to_str()) {
-                    match app.run("file.open", serde_json::json!({"path": p})) {
-                        // Leave Backstage, as opening from the Open dialog does.
-                        Ok(_) => app.ui.backstage = false,
-                        Err(e) => {
-                            log::warn!("{p}: {e}");
-                            let e = e.to_string();
-                            let msg = doc4me_ui_egui::tl!("Couldn't open {path}: {error}");
-                            app.status(doc4me_ui_egui::i18n::fmt(msg, &[("path", p), ("error", &e)]));
-                        }
+                    // Leave Backstage, as opening from the Open dialog does. A refusal is on the
+                    // status bar already.
+                    if app.open_from_platform(p, None).is_ok() {
+                        app.ui.backstage = false;
                     }
                 }
             }

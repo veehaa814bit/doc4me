@@ -1873,7 +1873,7 @@ fn layout(app: &mut WordApp, ui: &mut Ui) {
         });
     });
     group(ui, "Arrange", None, app, |ui, app| {
-        big(ui, app, "position", "Position", "arrange.position", json!({}), false);
+        crate::position_menu::button(ui, app);
         wrap_menu(ui, app);
         stack(ui, |ui| {
             small(ui, app, "bringForward", Some("Bring Forward"), "Bring Forward", "arrange.bringForward", json!({}), false);
@@ -2015,7 +2015,9 @@ pub(crate) fn rotation_field(ui: &mut Ui, app: &mut WordApp) {
 
 /// Arrange › Group: Group (Shift+click objects to select several) and Ungroup.
 fn group_menu(ui: &mut Ui, app: &mut WordApp, label: Option<&str>) {
-    menu_button(ui, app, "group", label, "Group", false, "arrange.group", |ui, app| {
+    // One selected group has nothing to group, but its Ungroup is in this menu.
+    let on = if app.session.why_disabled("arrange.ungroup").is_none() { "arrange.ungroup" } else { "arrange.group" };
+    menu_button(ui, app, "group", label, "Group", false, on, |ui, app| {
         mi(ui, app, "Group", "arrange.group", json!({}));
         mi(ui, app, "Ungroup", "arrange.ungroup", json!({}));
     });
@@ -2688,13 +2690,30 @@ fn chart_design(app: &mut WordApp, ui: &mut Ui) {
     });
 }
 
+/// The outline's colour and width of the selected shape, text box or drawing canvas.
+pub(crate) fn selected_outline(s: &doc4me_engine::Session) -> Option<(doc4me_doc::Rgb, f32)> {
+    match doc4me_engine::cmd::objects::selected_or_text_box(s)?.1 {
+        doc4me_doc::para::InlineObject::Shape { stroke, stroke_width, .. } => stroke.map(|c| (c, stroke_width)),
+        o => o.canvas_style().and_then(|c| c.stroke.map(|stroke| (stroke, c.stroke_width))),
+    }
+}
+
+/// Shape Outline › Weight: the outline's own weight is ticked, and a new one keeps its colour (black
+/// when there was no outline).
+pub(crate) fn outline_weights(ui: &mut Ui, app: &mut WordApp) {
+    let outline = selected_outline(&app.session);
+    let color = outline.map_or(doc4me_doc::Rgb::BLACK, |o| o.0).hex();
+    for w in [0.25_f32, 0.5, 0.75, 1.0, 1.5, 2.25, 3.0, 4.5, 6.0] {
+        let tick = if outline.is_some_and(|o| (o.1 - w).abs() < 0.01) { " ✓" } else { "" };
+        mi(ui, app, &format!("{w} pt{tick}"), "shape.outline", json!({"color": color, "width": w}));
+    }
+}
+
 /// Shape Format: fill, outline and effects of the selected shape, and its arrangement.
 fn shape_format(app: &mut WordApp, ui: &mut Ui) {
-    let (stroke, glow_size, extra, is_shape) = match doc4me_engine::cmd::objects::selected_or_text_box(&app.session) {
-        Some((_, doc4me_doc::para::InlineObject::Shape { stroke, effects, extra, .. })) => {
-            (stroke, effects.glow.map(|g| g.size), extra.clone(), true)
-        }
-        _ => (None, None, doc4me_doc::connector::ShapeExtra::default(), false),
+    let (glow_size, extra, is_shape) = match doc4me_engine::cmd::objects::selected_or_text_box(&app.session) {
+        Some((_, doc4me_doc::para::InlineObject::Shape { effects, extra, .. })) => (effects.glow.map(|g| g.size), extra.clone(), true),
+        _ => (None, doc4me_doc::connector::ShapeExtra::default(), false),
     };
     let locked = doc4me_engine::cmd::objects::selection_locked(&app.session);
     let theme = app.session.doc.settings.theme_colors.clone();
@@ -2725,12 +2744,7 @@ fn shape_format(app: &mut WordApp, ui: &mut Ui) {
                 mi(ui, app, "No Color", "shape.outline", json!({"color": null}));
                 crate::colors::menu(ui, app, &theme, Target::cmd("shape.outline"));
                 ui.separator();
-                crate::ribbon_keys::sub_menu(ui, tl!("Weight"), |ui| {
-                    let color = stroke.unwrap_or(doc4me_doc::Rgb::BLACK).hex();
-                    for w in [0.25, 0.5, 0.75, 1.0, 1.5, 2.25, 3.0, 4.5, 6.0] {
-                        mi(ui, app, &format!("{w} pt"), "shape.outline", json!({"color": color, "width": w}));
-                    }
-                });
+                crate::ribbon_keys::sub_menu(ui, tl!("Weight"), |ui| outline_weights(ui, app));
                 if is_shape {
                     crate::ribbon_keys::sub_menu(ui, tl!("Dash"), |ui| {
                         for (label, dash) in
@@ -2800,7 +2814,7 @@ fn shape_format(app: &mut WordApp, ui: &mut Ui) {
     });
     shape_text_group(app, ui);
     group(ui, "Arrange", None, app, |ui, app| {
-        big(ui, app, "position", "Position", "arrange.position", json!({}), false);
+        crate::position_menu::button(ui, app);
         wrap_menu(ui, app);
         stack(ui, |ui| {
             rotate_menu(ui, app, Some("Rotate"));
@@ -2985,7 +2999,7 @@ fn picture_format(app: &mut WordApp, ui: &mut Ui) {
     });
     alt_text_group(ui, app);
     group(ui, "Arrange", None, app, |ui, app| {
-        big(ui, app, "position", "Position", "arrange.position", json!({}), false);
+        crate::position_menu::button(ui, app);
         wrap_menu(ui, app);
         stack(ui, |ui| {
             rotate_menu(ui, app, Some("Rotate"));
@@ -3603,4 +3617,4 @@ mod tests {
 
 #[cfg(test)]
 #[path = "window_tests/ribbon.rs"]
-mod window_ribbon;
+pub(crate) mod window_ribbon;

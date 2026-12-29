@@ -116,22 +116,15 @@ fn tooltip(app: &WordApp, resp: Response, label: &str, id: &str) -> Response {
 
 /// Record a keytip badge over a control's rect when keytips are showing commands. `ui` reaches
 /// the phase and badge list through egui memory, so widgets without `&mut WordApp` can record too.
-fn keytip_badge(ui: &Ui, rect: Rect, id: &str, name: &str) {
+/// `name` is the control's English name.
+pub(crate) fn keytip_badge(ui: &Ui, rect: Rect, id: &str, name: &str) {
     if ui.data(|d| d.get_temp::<crate::keytips::Phase>(crate::keytips::phase_id())) != Some(crate::keytips::Phase::Commands) {
         return;
     }
     let tab = ui.data(|d| d.get_temp::<String>(crate::keytips::tab_id())).unwrap_or_default();
-    let controls = crate::keytips::controls_public(&tab);
-    // Match by command id first; fall back to tooltip prefix, since widget tooltips carry
-    // extra text ("Paste (Ctrl+V)") the canonical control name does not.
-    let Some(i) = controls
-        .iter()
-        .position(|c| c.id == id && id != "ui.dialog")
-        .or_else(|| controls.iter().position(|c| c.tip == name))
-        .or_else(|| controls.iter().position(|c| name.starts_with(c.tip)))
-    else {
-        return;
-    };
+    #[cfg(test)]
+    ui.data_mut(|d| d.get_temp_mut_or_default::<Vec<(String, String)>>(egui::Id::new("keytip_controls")).push((id.to_string(), name.to_string())));
+    let Some(i) = crate::keytips::control_at(&tab, id, name) else { return };
     let letter = ui.data(|d| d.get_temp::<Vec<String>>(crate::keytips::letters_id().with(&tab))).and_then(|l| l.get(i).cloned());
     if let Some(l) = letter {
         ui.data_mut(|d| {
@@ -216,14 +209,15 @@ pub fn label_line(ui: &Ui, cx: f32, y: f32, text: &str, font: egui::FontId, colo
 
 #[allow(clippy::too_many_arguments)]
 fn big_button(ui: &mut Ui, app: &mut WordApp, icon: &str, label: &str, id: &str, params: Value, menu: bool, checked: bool) -> Response {
-    let label = tl!(label);
+    let (english, label) = (label.replace('\n', " "), tl!(label));
     let t = Tokens::get(ui.ctx());
     let galley_w =
         label.split('\n').map(|l| ui.ctx().fonts_mut(|f| f.layout_no_wrap(l.to_string(), regular(11.5), t.text).size().x)).fold(0.0, f32::max);
     let w = (galley_w + 12.0).max(44.0);
     let (r, resp) = ui.allocate_exact_size(vec2(w, CONTENT_H), Sense::click());
-    keytip_badge(ui, r, id, &label.replace('\n', " "));
+    keytip_badge(ui, r, id, &english);
     let on = enabled(app, id);
+    let chosen = on && crate::keytips::pressed(ui.ctx(), id, &english).is_some();
     bg(ui, r, &resp, checked, &t);
     let ic = Rect::from_center_size(pos2(r.center().x, r.min.y + BIG_ICON_Y), vec2(32.0, 32.0));
     let (c, a) = if on { (t.icon, t.accent) } else { (t.text_disabled, t.text_disabled) };
@@ -237,7 +231,10 @@ fn big_button(ui: &mut Ui, app: &mut WordApp, icon: &str, label: &str, id: &str,
     let resp = tooltip(app, resp, &label.replace('\n', " "), id);
     command_menu(&resp, app, id);
     crate::ribbon_keys::control(ui, &resp, menu.then_some(&resp), !menu);
-    if resp.clicked() && on && !menu {
+    if chosen && menu {
+        crate::ribbon_keys::open_list(ui.ctx(), &resp);
+    }
+    if (resp.clicked() || chosen) && on && !menu {
         run_from_ribbon(app, id, params);
     }
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, on, label.replace('\n', " ")));
@@ -251,12 +248,13 @@ pub fn small(ui: &mut Ui, app: &mut WordApp, icon: &str, label: Option<&str>, ti
         Some((context, english)) => crate::i18n::tc(context, english),
         None => tl!(l),
     });
-    let tip = tl!(tip);
+    let (english, tip) = (tip, tl!(tip));
     let t = Tokens::get(ui.ctx());
     let text_w = label.map(|l| ui.ctx().fonts_mut(|f| f.layout_no_wrap(l.to_string(), regular(11.5), t.text).size().x) + 6.0).unwrap_or(0.0);
     let (r, resp) = ui.allocate_exact_size(vec2(24.0 + text_w, 22.0), Sense::click());
-    keytip_badge(ui, r, id, tip);
+    keytip_badge(ui, r, id, english);
     let on = enabled(app, id);
+    let chosen = on && crate::keytips::pressed(ui.ctx(), id, english).is_some();
     bg(ui, r, &resp, checked, &t);
     let ic = Rect::from_center_size(pos2(r.min.x + 12.0, r.center().y), vec2(17.0, 17.0));
     let (c, a) = if on { (t.icon, t.accent) } else { (t.text_disabled, t.text_disabled) };
@@ -267,7 +265,7 @@ pub fn small(ui: &mut Ui, app: &mut WordApp, icon: &str, label: Option<&str>, ti
     let resp = tooltip(app, resp, tip, id);
     command_menu(&resp, app, id);
     crate::ribbon_keys::control(ui, &resp, None, true);
-    if resp.clicked() && on {
+    if (resp.clicked() || chosen) && on {
         run_from_ribbon(app, id, params);
     }
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, on, tip));
@@ -309,10 +307,11 @@ pub fn split(
     swatch: Option<Color32>,
     menu: impl FnOnce(&mut Ui, &mut WordApp),
 ) -> Response {
-    let tip = tl!(tip);
+    let (english, tip) = (tip, tl!(tip));
     let t = Tokens::get(ui.ctx());
     let (r, resp) = ui.allocate_exact_size(vec2(24.0, 22.0), Sense::click());
-    keytip_badge(ui, r, id, tip);
+    keytip_badge(ui, r, id, english);
+    let chosen = crate::keytips::pressed(ui.ctx(), id, english);
     let (ar, aresp) = ui.allocate_exact_size(vec2(11.0, 22.0), Sense::click());
     name_button(&resp, tip);
     name_button(&aresp, &crate::i18n::fmt(tl!("{name} options"), &[("name", tip)]));
@@ -328,8 +327,11 @@ pub fn split(
     command_menu(&resp, app, id);
     crate::ribbon_keys::control(ui, &resp, Some(&aresp), true);
     crate::ribbon_keys::control(ui, &aresp, Some(&aresp), false);
-    if resp.clicked() {
+    if resp.clicked() || chosen == Some(false) {
         run_from_ribbon(app, id, params);
+    }
+    if chosen == Some(true) {
+        crate::ribbon_keys::open_list(ui.ctx(), &aresp);
     }
     if aresp.clicked() && !aresp.clicked_by(egui::PointerButton::Primary) {
         crate::ribbon_keys::opened_from_keys(ui.ctx(), egui::Popup::default_response_id(&aresp));
@@ -353,8 +355,9 @@ pub fn big_split(ui: &mut Ui, app: &mut WordApp, icon: &str, label: &str, id: &s
     let (face, foot) = (Rect::from_min_max(r.min, pos2(r.max.x, split_y)), Rect::from_min_max(pos2(r.min.x, split_y), r.max));
     let resp = ui.interact(face, ui.id().with(("split", id)), Sense::click());
     let aresp = ui.interact(foot, ui.id().with(("splitMenu", id)), Sense::click());
-    keytip_badge(ui, face, id, name);
+    keytip_badge(ui, face, id, label);
     let on = enabled(app, id);
+    let chosen = if on { crate::keytips::pressed(ui.ctx(), id, label) } else { None };
     let options = crate::i18n::fmt(tl!("{name} options"), &[("name", name)]);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, on, name));
     aresp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, on, &options));
@@ -370,8 +373,11 @@ pub fn big_split(ui: &mut Ui, app: &mut WordApp, icon: &str, label: &str, id: &s
     }
     crate::ribbon_keys::control(ui, &resp, Some(&aresp), true);
     crate::ribbon_keys::control(ui, &aresp, Some(&aresp), false);
-    if resp.clicked() {
+    if resp.clicked() || chosen == Some(false) {
         run_from_ribbon(app, id, params);
+    }
+    if chosen == Some(true) {
+        crate::ribbon_keys::open_list(ui.ctx(), &aresp);
     }
     if aresp.clicked() && !aresp.clicked_by(egui::PointerButton::Primary) {
         crate::ribbon_keys::opened_from_keys(ui.ctx(), egui::Popup::default_response_id(&aresp));
@@ -399,7 +405,7 @@ pub fn menu_button(
     id: &str,
     menu: impl FnOnce(&mut Ui, &mut WordApp),
 ) {
-    let (label, tip) = (label.map(|l| tl!(l)), tl!(tip));
+    let (label, english, tip) = (label.map(|l| tl!(l)), tip, tl!(tip));
     let t = Tokens::get(ui.ctx());
     // `id` names the command the menu is about (Header for the Header menu…); while it is
     // disabled the button greys out and doesn't open, like the other ribbon buttons. "" = always on.
@@ -413,7 +419,7 @@ pub fn menu_button(
             .fold(0.0, f32::max);
         let w = (galley_w + 22.0).max(44.0);
         let (r, resp) = ui.allocate_exact_size(vec2(w, CONTENT_H), Sense::click());
-        keytip_badge(ui, r, "menu", tip);
+        keytip_badge(ui, r, id, english);
         bg(ui, r, &resp, false, &t);
         icons::paint(ui.painter(), Rect::from_center_size(pos2(r.center().x, r.min.y + BIG_ICON_Y), vec2(32.0, 32.0)), icon, c, a);
         let lines: Vec<&str> = label.unwrap_or("").split('\n').collect();
@@ -426,7 +432,7 @@ pub fn menu_button(
     } else {
         let text_w = label.map(|l| ui.ctx().fonts_mut(|f| f.layout_no_wrap(l.to_string(), regular(11.5), t.text).size().x) + 6.0).unwrap_or(0.0);
         let (r, resp) = ui.allocate_exact_size(vec2(24.0 + text_w + 10.0, 22.0), Sense::click());
-        keytip_badge(ui, r, "menu", tip);
+        keytip_badge(ui, r, id, english);
         bg(ui, r, &resp, false, &t);
         icons::paint(ui.painter(), Rect::from_center_size(pos2(r.min.x + 12.0, r.center().y), vec2(17.0, 17.0)), icon, c, a);
         if let Some(l) = label {
@@ -448,6 +454,9 @@ pub fn menu_button(
         return;
     }
     crate::ribbon_keys::control(ui, &resp, Some(&resp), false);
+    if crate::keytips::pressed(ui.ctx(), id, english).is_some() {
+        crate::ribbon_keys::open_list(ui.ctx(), &resp);
+    }
     // Enter or Space opened it: its first item takes the focus.
     if resp.clicked() && !resp.clicked_by(egui::PointerButton::Primary) {
         crate::ribbon_keys::opened_from_keys(ui.ctx(), egui::Popup::default_response_id(&resp));
@@ -491,8 +500,7 @@ pub fn group_titled(ui: &mut Ui, id_title: &str, title: &str, launcher: Option<&
     if labels_visible && let Some(cmd) = launcher {
         let lr = Rect::from_center_size(pos2(r.max.x - 6.0, title_y), vec2(11.0, 11.0));
         let resp = ui.interact(lr, ui.id().with(("launch", id_title)), Sense::click());
-        // Only a launcher with a keytip of its own (Clipboard's F, O) gets a badge: matched by
-        // command, never by the group's name.
+        // Matched by command, never by the group's name.
         keytip_badge(ui, lr, cmd, "");
         if resp.hovered() {
             ui.painter().rect_filled(lr.expand(2.0), 2.0, t.hover);
@@ -500,7 +508,7 @@ pub fn group_titled(ui: &mut Ui, id_title: &str, title: &str, launcher: Option<&
         icons::paint(ui.painter(), lr, "launcher", t.text_dim, t.accent);
         let hint = crate::i18n::fmt(tl!("{group} settings"), &[("group", title)]);
         name_button(&resp, &hint);
-        if resp.on_hover_text(hint).clicked() {
+        if resp.on_hover_text(hint).clicked() || crate::keytips::pressed(ui.ctx(), cmd, "").is_some() {
             let _ = app.run(cmd, serde_json::json!({}));
         }
     }
@@ -843,6 +851,41 @@ struct ComboSearch {
     view_h: f32,
 }
 
+/// How long the wheel rests over a box before what it turned to is applied, in seconds.
+const WHEEL_REST: f64 = 0.2;
+/// Points of a touchpad's scroll that count as one notch of a wheel.
+const WHEEL_NOTCH: f32 = 40.0;
+
+/// The wheel turning through a combo's list: the value it is at, applied once it rests.
+#[derive(Clone, Default)]
+struct ComboWheel {
+    value: Option<String>,
+    since: f64,
+    /// What is left of a touchpad's scroll below a whole notch.
+    rest: f32,
+}
+
+/// The item `by` places from `current` in a combo's list, where `current` need not be in it: the
+/// next one down is then the first after it, by number or by name. None past either end.
+fn stepped<'a>(items: &'a [String], current: &str, by: i32) -> Option<&'a String> {
+    let current = current.trim();
+    let place = items.iter().position(|i| i.eq_ignore_ascii_case(current) || i.to_lowercase() == current.to_lowercase());
+    let to = match place {
+        Some(at) => i64::try_from(at).ok()?.checked_add(i64::from(by))?,
+        None => {
+            let number = |s: &str| crate::numfield::parse_plain(s);
+            let after = |i: &String| match (number(i), number(current)) {
+                (Some(a), Some(b)) => a > b,
+                _ => i.to_lowercase() > current.to_lowercase(),
+            };
+            let next = i64::try_from(items.iter().position(after).unwrap_or(items.len())).ok()?;
+            if by > 0 { next.checked_add(i64::from(by) - 1)? } else { next.checked_add(i64::from(by))? }
+        }
+    };
+    let last = i64::try_from(items.len()).ok()?.checked_sub(1)?;
+    items.get(usize::try_from(to.clamp(0, last.max(0))).ok()?).filter(|i| i.as_str() != current)
+}
+
 /// What the ribbon's and mini toolbar's boxes are for, which no text beside them says.
 fn combo_name(id: &str) -> Option<&'static str> {
     Some(match id {
@@ -871,6 +914,8 @@ fn combo_impl(
     let search_id = ui.id().with(("combo_search", id));
     let mut text = ui.data_mut(|d| d.get_temp::<String>(edit_id)).unwrap_or_else(|| current.to_string());
     let mut s: ComboSearch = if search { ui.data_mut(|d| d.get_temp(search_id)).unwrap_or_default() } else { ComboSearch::default() };
+    let wheel_id = ui.id().with(("combo_wheel", id));
+    let mut wheel: ComboWheel = ui.data_mut(|d| d.get_temp(wheel_id)).unwrap_or_default();
     let mut focused = false;
     let t = Tokens::get(ui.ctx());
     ui.horizontal(|ui| {
@@ -883,9 +928,10 @@ fn combo_impl(
             v.corner_radius.ne = 0;
             v.corner_radius.se = 0;
         }
-        // Up/Down move the list's highlight: take them before the text field moves its cursor.
+        // Up/Down move the list's highlight, or step through the items when none is showing: take
+        // them before the text field moves its cursor.
         let mut step = 0i32;
-        if s.open && ui.memory(|m| m.has_focus(te_id)) {
+        if ui.memory(|m| m.has_focus(te_id)) {
             ui.input_mut(|i| {
                 if i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown) {
                     step += 1;
@@ -896,6 +942,9 @@ fn combo_impl(
             });
         }
         let left_margin = if shown_as.is_some() { 19.0 } else { 4.0 };
+        if let Some(value) = &wheel.value {
+            text.clone_from(value);
+        }
         let te = egui::TextEdit::singleline(&mut text).id(te_id).desired_width(width - 16.0).font(regular(12.0)).margin(vec2(left_margin, 3.0));
         // The arrow's box is painted here, under the field, once its size is known.
         let arrow_bg = ui.painter().add(egui::Shape::Noop);
@@ -911,9 +960,44 @@ fn combo_impl(
             paint_font_warning(ui.painter(), Rect::from_min_size(pos2(resp.rect.min.x + 2.0, resp.rect.center().y - 6.5), vec2(13.0, 13.0)));
             resp.clone().on_hover_text(missing_font_tip(current, shown));
         }
-        keytip_badge(ui, resp.rect, "combo", id);
+        // The boxes' keytips put the keyboard in them.
+        let command = match id {
+            "font" => "format.font",
+            "size" => "format.size",
+            "outlineLevel" => "outline.level",
+            "outlineShowLevel" => "outline.showLevel",
+            _ => "",
+        };
+        if !command.is_empty() {
+            keytip_badge(ui, resp.rect, command, "");
+        }
+        if !command.is_empty() && crate::keytips::pressed(ui.ctx(), command, "").is_some() {
+            crate::dialogs::select_field(ui, &resp, &text);
+            resp.scroll_to_me(None);
+        }
         focused = resp.has_focus();
         let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        if !s.open {
+            if step != 0 {
+                out = stepped(items, wheel.value.as_deref().unwrap_or(&text), step).cloned();
+                wheel = ComboWheel::default();
+            }
+            turn_wheel(ui, &resp, &mut wheel, items, &text, focused);
+            if let Some(value) = wheel.value.clone() {
+                let now = ui.input(|i| i.time);
+                if enter {
+                    text = value;
+                    wheel = ComboWheel::default();
+                } else if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                    wheel = ComboWheel::default();
+                } else if !focused || now - wheel.since >= WHEEL_REST {
+                    out = Some(value);
+                    wheel = ComboWheel::default();
+                } else {
+                    ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
+                }
+            }
+        }
         let mut reveal = step != 0;
         if search && resp.changed() {
             s.open = true;
@@ -1022,8 +1106,42 @@ fn combo_impl(
         if search {
             d.insert_temp(search_id, s);
         }
+        d.insert_temp(wheel_id, wheel);
     });
     out
+}
+
+/// The wheel over a combo that has the keyboard turns through its list, and scrolls nothing else.
+fn turn_wheel(ui: &Ui, resp: &Response, wheel: &mut ComboWheel, items: &[String], text: &str, focused: bool) {
+    if !focused || !resp.hovered() {
+        wheel.rest = 0.0;
+        return;
+    }
+    let turned = ui.input_mut(|i| {
+        let mut notches = 0.0f32;
+        for e in &i.events {
+            if let egui::Event::MouseWheel { unit, delta, modifiers, .. } = e
+                && !modifiers.any()
+                && delta.y.is_finite()
+            {
+                notches -= if *unit == egui::MouseWheelUnit::Point { delta.y / WHEEL_NOTCH } else { delta.y };
+            }
+        }
+        i.smooth_scroll_delta = egui::Vec2::ZERO;
+        notches
+    });
+    if turned == 0.0 {
+        return;
+    }
+    wheel.rest = (wheel.rest + turned).clamp(-100.0, 100.0);
+    let whole = wheel.rest.trunc();
+    wheel.rest -= whole;
+    if whole != 0.0
+        && let Some(value) = stepped(items, wheel.value.as_deref().unwrap_or(text), whole as i32)
+    {
+        wheel.value = Some(value.clone());
+    }
+    wheel.since = ui.input(|i| i.time);
 }
 
 /// Height of a row drawn by a combo's preview closure (`Previews::font_preview_fn`'s entries).

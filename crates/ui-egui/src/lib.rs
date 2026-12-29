@@ -37,6 +37,7 @@ pub mod citation_options;
 pub mod cloud_drive;
 pub mod colors;
 mod column_ruler;
+mod command_search;
 mod comment_mark;
 mod compare;
 mod composition;
@@ -59,6 +60,7 @@ pub mod dialogs_frameset;
 pub mod dialogs_insert;
 pub mod dialogs_keyboard;
 pub mod dialogs_layout;
+pub mod dialogs_link;
 pub mod dialogs_lists;
 pub mod dialogs_misc;
 pub mod dialogs_notes;
@@ -120,6 +122,7 @@ pub mod options;
 pub mod panes;
 pub mod paste_picture;
 pub mod pointer;
+mod position_menu;
 pub mod previews;
 pub mod print_page;
 pub mod printing;
@@ -653,6 +656,8 @@ pub struct WordApp {
     pub(crate) alt_draft: Option<a11y_pane::AltDraft>,
     /// Why the last File › Export wrote nothing, said on the Export page (it covers the status bar).
     pub(crate) export_error: String,
+    /// Why the last open or save asked for on a File page didn't happen, said on that page.
+    pub(crate) page_error: String,
     /// macOS: the window has no title bar; leave room for the traffic lights.
     pub integrated_titlebar: bool,
     control_rx: Option<std::sync::mpsc::Receiver<ControlRequest>>,
@@ -697,6 +702,8 @@ pub struct WordApp {
     system_animations: Option<bool>,
     /// Whether egui's own animations were last switched on or off ([`theme::apply_animations`]).
     applied_animations: Option<bool>,
+    /// egui's zoom factor in the pass before, which the screen's size in this one is measured with.
+    pass_zoom: Option<f32>,
     pub frame_ms: f64,
     /// Frames laid out since the start (`ui.inspect` reports it, for frame rates).
     pub frames: u64,
@@ -931,6 +938,7 @@ impl WordApp {
             applied_editing: None,
             system_animations: None,
             applied_animations: None,
+            pass_zoom: None,
             frame_ms: 0.0,
             frames: 0,
             frame_start: 0.0,
@@ -978,6 +986,7 @@ impl WordApp {
             dialog_pick: None,
             alt_draft: None,
             export_error: String::new(),
+            page_error: String::new(),
             file_dialog: None,
             #[cfg(not(target_arch = "wasm32"))]
             file_browser: file_browser::State::default(),
@@ -1016,6 +1025,8 @@ impl WordApp {
     pub fn apply_prefs(&mut self, ui: UiState) {
         self.ui = ui;
         self.ui.backstage = false;
+        // As in Word, the app starts on Home, not on the tab it was closed with.
+        self.ui.tab = "Home".into();
         // A `ui.json` from before the theme setting: its dark-mode switch picks Dark or Light.
         if let Some(dark) = self.ui.legacy_dark.take() {
             self.ui.theme = if dark { theme::Appearance::Dark } else { theme::Appearance::Light };
@@ -1086,9 +1097,10 @@ impl WordApp {
             return Ok(json!({"closedWindow": n}));
         }
         // Insert › Text from File asks for a document when the user hasn't supplied a path.
-        if id == "insert.textFromFile" && params.get("path").is_none() && widgets::enabled(self, id) {
+        // So does Insert › Object, which puts the document's contents in too.
+        if matches!(id, "insert.textFromFile" | "insert.object") && params.get("path").is_none() && widgets::enabled(self, id) {
             self.pick_text_from_file();
-            return Ok(json!({"pending": "insertTextFromFile"}));
+            return Ok(json!({"pending": if id == "insert.object" { "insertObject" } else { "insertTextFromFile" }}));
         }
         // 3D Models without a file picks one first (no undo step for asking).
         if id == "insert.model3d" && params.get("path").is_none() && params.get("data").is_none() && widgets::enabled(self, id) {
@@ -1101,6 +1113,13 @@ impl WordApp {
         {
             self.dialog = dialogs::Dialog::open(name, self);
             return Ok(json!({"pending": name}));
+        }
+        // Others open the pane, the menu or the File page where it is given.
+        if params.as_object().is_none_or(|p| p.is_empty())
+            && widgets::enabled(self, id)
+            && let Some(result) = command_search::open_place(self, id)
+        {
+            return result;
         }
         if flushes_comment_drafts(id, &params) {
             panes::flush_comment_drafts(self);
@@ -1439,17 +1458,65 @@ impl WordApp {
         {
             return self.pick_print_pdf();
         }
-        let retry = (id == "file.open").then(|| params.clone());
+        let opens = matches!(id, "file.open" | "file.newFromTemplate");
+        let retry = opens.then(|| params.clone());
+        // On a File page the refusal belongs on the page: it covers the status bar.
+        let page = self.ui.backstage
+            && (opens || matches!(id, "file.save" | "file.saveAs" | "file.saveTemplate"))
+            && params.get("copy").and_then(Value::as_bool) != Some(true);
+        if page {
+            self.page_error.clear();
+        }
         let r = self.execute(id, params);
+        let retry_path = retry.as_ref().and_then(|p| p.get("path")).and_then(Value::as_str).map(str::to_string);
         if let (Err(e), Some(params)) = (&r, retry)
             && doc4me_engine::io::needs_password(e)
         {
             let path = params.get("path").and_then(Value::as_str).unwrap_or("");
             let name = std::path::Path::new(path).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| path.to_string());
-            self.dialog = Some(dialogs::Dialog::Password { name, params, password: Default::default(), message: String::new() });
+            self.dialog =
+                Some(dialogs::Dialog::Password { name, command: id.to_string(), params, password: Default::default(), message: String::new() });
             return Ok(json!({"pending": "password"}));
         }
+        if let Err(e) = &r {
+            let said = match retry_path.filter(|p| !p.is_empty()) {
+                Some(path) => self.report_open_failure(&path, e),
+                None => e.clone(),
+            };
+            if page {
+                self.page_error = said;
+            }
+        }
         r
+    }
+
+    /// Say on the status bar which file wouldn't open and why, whatever handed it over (a File
+    /// page, the command line, a drop, another program). Returns the message.
+    pub fn report_open_failure(&mut self, path: &str, error: &str) -> String {
+        log::warn!("{path}: {error}");
+        // Some causes begin with the path, which the message has already.
+        let cause = error.strip_prefix(path).and_then(|e| e.strip_prefix(": ")).unwrap_or(error);
+        let said = i18n::fmt(tl!("Couldn't open {path}: {error}"), &[("path", path), ("error", cause)]);
+        self.status(said.clone());
+        said
+    }
+
+    /// Open a file the system handed over: a double-click in the file manager, the command line, a
+    /// drop. As in Word a template starts a new document there; File › Open opens the template.
+    pub fn open_from_platform(&mut self, path: &str, data: Option<&str>) -> Result<Value, String> {
+        let mut params = json!({"path": path});
+        if let Some(data) = data {
+            params["data"] = json!(data);
+        }
+        let template = std::path::Path::new(path)
+            .extension()
+            .and_then(std::ffi::OsStr::to_str)
+            .is_some_and(|e| ["dotx", "dotm", "dot"].iter().any(|t| e.eq_ignore_ascii_case(t)));
+        if template {
+            params["replaceBlank"] = json!(true);
+            return self.run("file.newFromTemplate", params);
+        }
+        self.run("file.open", params)
     }
 
     /// Copy path in the recent documents' menu: the whole path as text, only of a document on the list.
@@ -1800,6 +1867,7 @@ impl WordApp {
                 json!({"tab": self.ui.tab})
             }
             "ui.backstage" => {
+                self.page_error.clear();
                 self.ui.backstage = p.get("value").and_then(Value::as_bool).unwrap_or(!self.ui.backstage);
                 if let Some(pg) = s("page") {
                     self.ui.backstage_page = pg.into();
@@ -2600,8 +2668,14 @@ impl WordApp {
         // Interface size (#475): egui's zoom factor multiplies the display scale the system reports
         // (native pixels per point), so it adds to it rather than replacing it. Keyboard zoom is
         // off (above), so nothing else changes the factor; `set_zoom_factor` repaints only on change.
-        let zoom = self.ui.interface_size.zoom_factor();
-        if ctx.zoom_factor() != zoom {
+        // The input's screen size was measured in the points of the pass before this one.
+        let measured = self.pass_zoom.replace(ctx.zoom_factor()).unwrap_or(1.0);
+        let native = ctx.native_pixels_per_point().unwrap_or(1.0);
+        let screen =
+            ctx.input(|i| i.viewport().monitor_size).filter(|_| cfg!(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32"))));
+        let zoom = self.ui.interface_size.zoom_factor_on(native, screen.map(|s| s * native * measured));
+        // Rounding in the screen's size must not make it swing.
+        if (ctx.zoom_factor() - zoom).abs() > if zoom == self.ui.interface_size.zoom_factor() { 0.0 } else { 0.005 } {
             ctx.set_zoom_factor(zoom);
         }
         // Animation effects: the host is asked every frame what the system says (it answers from
@@ -2689,7 +2763,7 @@ impl WordApp {
                 } else if doc4me_fonts::is_font_file_name(&lp) {
                     self.run("font.add", json!({"path": path}))
                 } else {
-                    self.run("file.open", json!({"path": path}))
+                    self.open_from_platform(&path, None)
                 };
             });
         }
@@ -2863,9 +2937,12 @@ impl WordApp {
         crate::keytips::logic(self, &ctx);
         crate::keys::field_alt_codes(self, &ctx);
         crate::ribbon_keys::logic(self, &ctx);
+        self.canvas.keys_elsewhere = ctx.memory(|m| m.focused()).is_some_and(|id| Some(id) != self.canvas.id)
+            && ctx.input(|i| i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::Space));
         if self.ui.backstage {
             backstage::show(self, ui);
         } else {
+            self.page_error.clear();
             if !self.session.view.full_screen_view {
                 chrome::title_bar(self, ui);
                 if ui_commands::ribbon_hidden(self) {
@@ -2999,8 +3076,11 @@ impl WordApp {
                 self.load_recipients(json!({"csv": doc4me_engine::io::decode_text(&bytes)}))
             } else if img {
                 self.insert_or_change_picture(json!({"data": doc4me_engine::cmd::insert::base64_encode(&bytes)}))
-            } else {
+            } else if self.ui.backstage {
+                // Picked on the File page.
                 self.run("file.open", json!({"path": name, "data": doc4me_engine::cmd::insert::base64_encode(&bytes)}))
+            } else {
+                self.open_from_platform(&name, Some(&doc4me_engine::cmd::insert::base64_encode(&bytes)))
             };
             if r.is_ok() {
                 self.ui.backstage = false;
@@ -3258,7 +3338,27 @@ fn input_dialog(id: &str, params: &Value) -> Option<&'static str> {
         "tools.autocorrect" if params.as_object().is_none_or(|m| m.is_empty()) => Some("autoCorrect"),
         "tools.smartTags" if params.as_object().is_none_or(|m| m.is_empty()) => Some("smartTags"),
         "review.restrict" | "file.protect" if params.as_object().is_none_or(|m| m.is_empty()) => Some("restrictEditing"),
-        "insert.bookmark" if !has("name") => Some("bookmark"),
+        "insert.bookmark" | "insert.deleteBookmark" if !has("name") => Some("bookmark"),
+        // Replace without a text to look for: Find and Replace.
+        "edit.replace" if !has("text") => Some("replace"),
+        // Font Size (Ctrl+Shift+P) without a size, as Font without a name: the Font dialog.
+        "format.size" if !has("size") => Some("font"),
+        "format.set" | "format.setDefault" if !has("props") => Some("font"),
+        "format.spacing" | "format.position" if !has("points") => Some("font"),
+        "format.scale" if !has("percent") => Some("font"),
+        "format.underlineColor" if !has("color") => Some("font"),
+        "para.set" | "para.setDefault" if !has("props") => Some("paragraph"),
+        "edit.replaceAll" if !has("text") => Some("replace"),
+        "styles.create" if !has("name") => Some("newStyle"),
+        "styles.delete" | "styles.setVisibility" if !has("style") => Some("manageStyles"),
+        "styles.copyFrom" if !has("path") => Some("organizer"),
+        "styles.rename" if !has("style") => Some("organizer"),
+        "tools.attachTemplate" if !has("path") => Some("templates"),
+        "table.newStyle" if !has("name") => Some("newTableStyle"),
+        "references.convertNotes" if !has("to") => Some("noteOptions"),
+        "insert.database" if !["csv", "path", "data", "rows"].into_iter().any(has) => Some("insertDatabase"),
+        "mailings.headerSource" if !has("path") => Some("createHeaderSource"),
+        "format.font" if !has("name") && !has("eastAsia") => Some("font"),
         // Macros, and a table's Formula and Sort, without settings show their dialogs.
         "tools.macros" if !["run", "define", "delete"].into_iter().any(has) => Some("macros"),
         "table.formula" if !has("formula") => Some("tableFormula"),
@@ -3341,6 +3441,10 @@ fn input_dialog(id: &str, params: &Value) -> Option<&'static str> {
         "table.positioning" if params.as_object().is_none_or(|m| m.is_empty()) => Some("tablePositioning"),
         // Layout, Format Picture and Format Shape for the selected object.
         "arrange.layout" if params.as_object().is_none_or(|m| m.is_empty()) => Some("objectLayout"),
+        "arrange.rotation" | "shape.rotation" if !has("degrees") => Some("objectLayout"),
+        "table.columnWidth" if !has("width") => Some("tableProperties"),
+        "table.rowHeight" if !has("height") => Some("tableProperties"),
+        "table.altText" if !has("text") && !has("title") => Some("tableProperties"),
         "picture.format" if params.as_object().is_none_or(|m| m.is_empty()) => Some("formatPicture"),
         "shape.format" if params.as_object().is_none_or(|m| m.is_empty()) => Some("formatShape"),
         // Modify Style without a style: the style of the paragraph at the caret.
@@ -3434,20 +3538,41 @@ mod window_dialog_checks;
 #[path = "window_tests/fields.rs"]
 mod window_fields;
 #[cfg(test)]
+#[path = "window_tests/file_page.rs"]
+mod window_file_page;
+#[cfg(test)]
 #[path = "window_tests/font_dialog.rs"]
 mod window_font_dialog;
 #[cfg(test)]
 #[path = "window_tests/format_shape.rs"]
 mod window_format_shape;
 #[cfg(test)]
+#[path = "window_tests/keyboard_home.rs"]
+mod window_keyboard_home;
+#[cfg(test)]
+#[path = "window_tests/links.rs"]
+mod window_links;
+#[cfg(test)]
 #[path = "window_tests/modal_dialogs.rs"]
 mod window_modal_dialogs;
+#[cfg(test)]
+#[path = "window_tests/narrow_windows.rs"]
+mod window_narrow_windows;
 #[cfg(test)]
 #[path = "window_tests/page_and_paragraph.rs"]
 mod window_page_and_paragraph;
 #[cfg(test)]
+#[path = "window_tests/page_pointer.rs"]
+mod window_page_pointer;
+#[cfg(test)]
+#[path = "window_tests/ribbon_tips.rs"]
+mod window_ribbon_tips;
+#[cfg(test)]
 #[path = "window_tests/rig.rs"]
 mod window_rig;
+#[cfg(test)]
+#[path = "window_tests/styles_and_shapes.rs"]
+mod window_styles_and_shapes;
 
 #[cfg(test)]
 mod tests {
@@ -5483,6 +5608,40 @@ mod tests {
         assert_eq!(a.session.view.zoom, doc_zoom, "document zoom is a separate setting");
     }
 
+    /// A system that reports a huge scale on a small screen doesn't draw the interface larger than
+    /// the screen has room for; a chosen size and a scale that fits stay as they are.
+    #[test]
+    fn a_huge_system_scale_leaves_room_for_the_window() {
+        use theme::InterfaceSize;
+        let at = |native: f32, w: f32, h: f32| InterfaceSize::DEFAULT.zoom_factor_on(native, Some(egui::vec2(w, h)));
+        for (native, w, h) in [(1.0, 1366.0, 768.0), (1.5, 1366.0, 768.0), (1.5, 1920.0, 1080.0), (2.0, 3840.0, 2160.0), (1.0, 640.0, 480.0)] {
+            assert_eq!(at(native, w, h), 1.0, "{native} on {w}x{h}");
+        }
+        assert!((at(3.0, 1366.0, 768.0) * 3.0 - 1366.0 / 900.0).abs() < 0.001);
+        assert_eq!(at(3.0, 640.0, 480.0) * 3.0, 1.0, "never below one pixel per point");
+        assert_eq!(InterfaceSize::DEFAULT.zoom_factor_on(3.0, None), 1.0);
+        for junk in [f32::NAN, f32::INFINITY, 0.0, -5.0] {
+            assert_eq!((at(junk, 1366.0, 768.0), at(3.0, junk, 768.0), at(3.0, 1366.0, junk)), (1.0, 1.0, 1.0));
+        }
+        assert_eq!(InterfaceSize::from_percent(150.0).unwrap().zoom_factor_on(3.0, Some(egui::vec2(1366.0, 768.0))), 1.5);
+
+        // Through the app: the screen's size comes in the points of the pass before, and the zoom
+        // settles instead of swinging.
+        let ctx = egui::Context::default();
+        let mut a = app();
+        let mut seen = Vec::new();
+        for _ in 0..6 {
+            let mut input = egui::RawInput::default();
+            let v = input.viewports.entry(egui::ViewportId::ROOT).or_default();
+            v.native_pixels_per_point = Some(3.0);
+            v.monitor_size = Some(egui::vec2(1366.0, 768.0) / (3.0 * ctx.zoom_factor()));
+            ctx.run_ui(input, |ui| a.logic(ui.ctx())).drop_without_applying_deltas();
+            seen.push(ctx.pixels_per_point());
+        }
+        assert!(seen[2..].iter().all(|p| (p - 1366.0 / 900.0).abs() < 0.01), "{seen:?}");
+        assert_eq!(a.run("ui.interfaceSize", json!({})).unwrap()["percent"], 100, "the setting itself stays");
+    }
+
     /// #115: System follows the OS appearance (light when unknown); the manual choices ignore it.
     #[test]
     fn interface_theme_resolves_against_the_os_appearance() {
@@ -5591,7 +5750,8 @@ mod tests {
     fn prefs_without_editing_keep_its_defaults() {
         let mut a = app();
         a.apply_prefs(serde_json::from_str(r#"{"tab": "Insert", "dark": true}"#).unwrap());
-        assert_eq!((a.ui.tab.as_str(), a.ui.theme), ("Insert", theme::Appearance::Dark));
+        // The app starts on Home, whatever tab it was closed with.
+        assert_eq!((a.ui.tab.as_str(), a.ui.theme), ("Home", theme::Appearance::Dark));
         assert!(a.session.prefs.count_notes, "text boxes and notes count by default");
     }
 

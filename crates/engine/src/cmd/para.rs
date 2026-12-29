@@ -219,7 +219,7 @@ pub fn specs() -> Vec<CommandSpec> {
         .pure(),
         CommandSpec::new("styles.create", "Create a Style", "Home › Styles", create_style).params(r#"{"name": string, "basedOn"?: string, "fromSelection"?: bool}"#),
         CommandSpec::new("styles.modify", "Modify Style", "Home › Styles", modify_style).params(
-            r#"{"style": string, "chr"?: CharProps, "para"?: ParaProps, "name"?: string, "next"?: string, "basedOn"?: style | null, "list"?: {"num"?: id, "kind"?: kind} | null, "listLevel"?: 0..8, "clear"?: ["shading"|"borders"|"underlineColor"], "resetFormatting"?: bool}"#,
+            r#"{"style": string, "chr"?: CharProps, "para"?: ParaProps, "name"?: string, "next"?: string, "basedOn"?: style | null, "list"?: {"num"?: id, "kind"?: kind} | null, "listLevel"?: 0..8, "clear"?: ["shading"|"borders"|"underlineColor"], "resetFormatting"?: bool, "newDocuments"?: bool (new blank documents have the style like this too; when that can't be saved, nothing changes)}"#,
         ),
         CommandSpec::new("styles.updateToMatch", "Update Style to Match Selection", "Home › Styles", update_to_match).params(r#"{"style"?: string}"#),
         CommandSpec::new("styles.delete", "Delete Style", "Home › Styles", delete_style).params(r#"{"style": string (name or id; custom styles only)}"#),
@@ -1806,6 +1806,9 @@ fn modify_style(s: &mut Session, v: &Value) -> CmdResult {
     std::sync::Arc::make_mut(&mut s.doc.styles).follow_base_lists();
     // Every paragraph's layout depends on styles: bump all revisions.
     touch_all(s);
+    if p::bool(v, "newDocuments") == Some(true) {
+        super::defaults::set_styles(s, &json!({"style": id, "scope": "new"}))?;
+    }
     sel_result(s)
 }
 

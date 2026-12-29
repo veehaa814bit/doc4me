@@ -347,12 +347,14 @@ pub fn title_bar(app: &mut WordApp, ui: &mut Ui) {
                         }
                     });
                     ui.add_space(8.0);
-                    // Search ("Tell me").
-                    let (r, resp) = ui.allocate_exact_size(vec2(260.0, control_h), Sense::click());
+                    // Search ("Tell me"): narrower where the window is, down to its icon alone.
+                    let room = ui.available_width() - 8.0;
+                    let search_w = if room < 90.0 { control_h } else { room.min(260.0) };
+                    let (r, resp) = ui.allocate_exact_size(vec2(search_w, control_h), Sense::click());
                     ui.painter().rect(r, 6.0, if resp.hovered() { t.input } else { t.ribbon }, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
                     icons::paint(
                         ui.painter(),
-                        Rect::from_center_size(pos2(r.min.x + 16.0, r.center().y), vec2(16.0, 16.0)),
+                        Rect::from_center_size(pos2(r.min.x + (search_w / 2.0).min(16.0), r.center().y), vec2(16.0, 16.0)),
                         "search",
                         t.text_dim,
                         t.accent,
@@ -362,7 +364,7 @@ pub fn title_bar(app: &mut WordApp, ui: &mut Ui) {
                     let pfont = TypeRung::Control.regular();
                     let ptrack = TypeRung::Control.tracking();
                     paint_text(
-                        ui.painter(),
+                        &ui.painter_at(r.shrink2(vec2(4.0, 0.0))),
                         pos2(r.min.x + 30.0, r.center().y - TypeRung::Control.line_height() / 2.0),
                         Align2::LEFT_TOP,
                         ph,
@@ -423,8 +425,20 @@ pub fn status_bar(app: &mut WordApp, ui: &mut Ui) {
         )
         .show(ui, |ui| {
             crate::ribbon_keys::stop(ui, crate::ribbon_keys::Region::Status, ui.max_rect());
+            let controls_key = ui.id().with("status_controls_width");
             ui.horizontal_centered(|ui| {
                 ui.spacing_mut().item_spacing = vec2(14.0, 0.0);
+                // The texts stop before the controls on the right, whose width is the last frame's.
+                let controls_w = ui.data(|d| d.get_temp::<f32>(controls_key)).unwrap_or(0.0);
+                let limit = ui.max_rect().max.x - controls_w - 14.0;
+                let message = app.status_msg.as_ref().filter(|(_, at)| crate::now_ms() - at < 6000.0).map(|(m, _)| m.clone());
+                let message_w = message
+                    .as_deref()
+                    .map_or(0.0, |m| text_width(ui.painter(), m, &TypeRung::Caption.regular(), TypeRung::Caption.tracking(), t.accent_text) + 1.0);
+                // In a narrow window a text that doesn't fit is left out; a message goes before all of
+                // them but the page number.
+                let texts_end = limit - if message_w > 0.0 { message_w.min(220.0) + 14.0 } else { 0.0 };
+                let room = |ui: &Ui, w: f32, end: f32| ui.cursor().min.x + w <= end;
                 let l = app.session.layout();
                 // The page in view, as in Word: the caret's while it is on screen.
                 let page = match app.canvas.viewed_page {
@@ -442,6 +456,10 @@ pub fn status_bar(app: &mut WordApp, ui: &mut Ui) {
                     crate::widgets::name_button(&resp, s);
                     resp
                 };
+                // The texts after the page number: only where there is room.
+                let fits = |ui: &Ui, s: &str, end: f32| {
+                    room(ui, text_width(ui.painter(), s, &TypeRung::Caption.regular(), TypeRung::Caption.tracking(), t.text_dim) + 1.0, end)
+                };
                 if st(ui, &crate::i18n::fmt(tl!("Page {page} of {pages}"), &[("page", &page.to_string()), ("pages", &l.pages.len().to_string())]))
                     .on_hover_text(go_to)
                     .clicked()
@@ -457,7 +475,7 @@ pub fn status_bar(app: &mut WordApp, ui: &mut Ui) {
                     let sw = kind.count(&app.session.selected_text());
                     crate::i18n::fmt(tl!(kind.selected()), &[("selected", &sw.to_string()), ("words", &words.to_string())])
                 };
-                if st(ui, &wtxt).clicked() {
+                if fits(ui, &wtxt, texts_end) && st(ui, &wtxt).clicked() {
                     let _ = app.run("ui.dialog", json!({"name": "wordCount"}));
                 }
                 if app.session.sel.focus.story != StoryRef::Body && !crate::canvas::in_text_box(app) {
@@ -466,41 +484,39 @@ pub fn status_bar(app: &mut WordApp, ui: &mut Ui) {
                         StoryRef::Part(id) => app.session.doc.parts.get(&id).map(|p| p.kind),
                         _ => None,
                     };
-                    st(
-                        ui,
-                        match kind {
-                            Some(PartKind::Footnote) => tl!("Editing footnote"),
-                            Some(PartKind::Endnote) => tl!("Editing endnote"),
-                            _ => tl!("Editing header/footer"),
-                        },
-                    );
+                    let said = match kind {
+                        Some(PartKind::Footnote) => tl!("Editing footnote"),
+                        Some(PartKind::Endnote) => tl!("Editing endnote"),
+                        _ => tl!("Editing header/footer"),
+                    };
+                    if fits(ui, said, texts_end) {
+                        st(ui, said);
+                    }
                 }
                 // The language at the caret; a click sets the proofing language (Review › Language).
                 let (lang, missing) = crate::ribbon::caret_language_status(app);
                 let tip = if missing { "Spelling isn't checked: add a dictionary for this language in Options › Proofing." } else { "Language" };
-                let resp = st(ui, &lang).on_hover_text(tl!(tip));
-                egui::Popup::menu(&resp).show(|ui| {
-                    ui.set_min_width(200.0);
-                    crate::ribbon::language_menu(ui, app);
-                });
-                if app.session.doc.settings.track_changes {
-                    st(ui, tl!("Track Changes: On"));
+                if fits(ui, &lang, texts_end) {
+                    let resp = st(ui, &lang).on_hover_text(tl!(tip));
+                    egui::Popup::menu(&resp).show(|ui| {
+                        ui.set_min_width(200.0);
+                        crate::ribbon::language_menu(ui, app);
+                    });
+                }
+                let tracking = tl!("Track Changes: On");
+                if app.session.doc.settings.track_changes && fits(ui, tracking, texts_end) {
+                    st(ui, tracking);
                 }
                 let missing = app.cached_missing_fonts(&l).0;
                 let count = missing.iter().filter(|f| !f.metric_compatible).count();
-                if count > 0 {
-                    let label = if count == 1 {
-                        tl!("1 font not installed").to_string()
-                    } else {
-                        crate::i18n::fmt(tl!("{n} fonts not installed"), &[("n", &count.to_string())])
-                    };
-                    let (r, resp) = ui.allocate_exact_size(
-                        vec2(
-                            17.0 + text_width(ui.painter(), &label, &TypeRung::Caption.regular(), TypeRung::Caption.tracking(), t.text_dim),
-                            TypeRung::Caption.line_height(),
-                        ),
-                        Sense::click(),
-                    );
+                let label = if count == 1 {
+                    tl!("1 font not installed").to_string()
+                } else {
+                    crate::i18n::fmt(tl!("{n} fonts not installed"), &[("n", &count.to_string())])
+                };
+                let label_w = 17.0 + text_width(ui.painter(), &label, &TypeRung::Caption.regular(), TypeRung::Caption.tracking(), t.text_dim);
+                if count > 0 && room(ui, label_w, texts_end) {
+                    let (r, resp) = ui.allocate_exact_size(vec2(label_w, TypeRung::Caption.line_height()), Sense::click());
                     crate::widgets::paint_font_warning(ui.painter(), Rect::from_min_size(pos2(r.min.x, r.center().y - 6.5), vec2(13.0, 13.0)));
                     paint_text(
                         ui.painter(),
@@ -534,29 +550,52 @@ pub fn status_bar(app: &mut WordApp, ui: &mut Ui) {
                         }
                     });
                 }
-                if app.session.prefs.overtype && st(ui, tl!("Overtype")).on_hover_text(tl!("Click to switch back to inserting")).clicked() {
+                if app.session.prefs.overtype
+                    && fits(ui, tl!("Overtype"), texts_end)
+                    && st(ui, tl!("Overtype")).on_hover_text(tl!("Click to switch back to inserting")).clicked()
+                {
                     let _ = app.run("text.overtype", json!({"value": false}));
                 }
                 // F8: Word's Selection Mode indicator.
-                if app.session.extend_mode {
+                if app.session.extend_mode && fits(ui, tl!("Extend Selection"), texts_end) {
                     st(ui, tl!("Extend Selection"));
                 }
                 // F2 / Shift+F2 wait for Enter, as Word asks.
                 if let Some(m) = &app.session.move_text {
-                    st(ui, tl!(if m.copy { "Copy to where?" } else { "Move to where?" }));
+                    let asked = tl!(if m.copy { "Copy to where?" } else { "Move to where?" });
+                    if fits(ui, asked, texts_end) {
+                        st(ui, asked);
+                    }
                 }
                 // A protected form's selected field: its status bar text.
-                if let Some(s) = crate::form_fields::status_text(app) {
+                if let Some(s) = crate::form_fields::status_text(app)
+                    && fits(ui, &s, texts_end)
+                {
                     st(ui, &s);
                 }
-                if let Some((msg, at)) = &app.status_msg
-                    && crate::now_ms() - at < 6000.0
-                {
-                    let font = TypeRung::Caption.regular();
-                    let track = TypeRung::Caption.tracking();
-                    paint_text(ui.painter(), pos2(ui.cursor().min.x, ui.cursor().min.y), Align2::LEFT_TOP, msg, &font, track, t.accent_text);
-                    ui.allocate_space(vec2(text_width(ui.painter(), msg, &font, track, t.accent_text) + 1.0, TypeRung::Caption.line_height()));
+                if let Some(msg) = &message {
+                    // Cut short where the controls begin; pointing at it shows the whole message.
+                    let w = message_w.min((limit - ui.cursor().min.x).max(0.0));
+                    let (r, resp) = ui.allocate_exact_size(vec2(w, TypeRung::Caption.line_height()), Sense::hover());
+                    let format = egui::TextFormat {
+                        font_id: TypeRung::Caption.regular(),
+                        extra_letter_spacing: TypeRung::Caption.tracking(),
+                        color: t.accent_text,
+                        ..Default::default()
+                    };
+                    let mut job = egui::text::LayoutJob::single_section(msg.clone(), format);
+                    job.wrap = egui::text::TextWrapping::truncate_at_width(w);
+                    let galley = ui.painter().layout_job(job);
+                    // Said by a screen reader as it comes up.
+                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, msg));
+                    ui.ctx().accesskit_node_builder(resp.id, |node| node.set_live(egui::accesskit::Live::Polite));
+                    if galley.elided {
+                        resp.on_hover_text(msg);
+                    }
+                    ui.painter().galley(r.min, galley, t.accent_text);
                 }
+                let texts_max = ui.max_rect().max.x;
+                let mut controls_start = texts_max;
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.spacing_mut().item_spacing = vec2(4.0, 0.0);
                     let reading = app.session.view.read_mode;
@@ -647,10 +686,16 @@ pub fn status_bar(app: &mut WordApp, ui: &mut Ui) {
                         t.text_dim,
                     );
                     crate::widgets::name_button(&resp, focus);
+                    controls_start = r.min.x;
                     if resp.clicked() {
                         let _ = app.run("view.focus", json!({}));
                     }
                 });
+                let width = texts_max - controls_start;
+                if (width - controls_w).abs() > 0.5 {
+                    ui.data_mut(|d| d.insert_temp(controls_key, width));
+                    ui.ctx().request_repaint();
+                }
             });
         });
 }

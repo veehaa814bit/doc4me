@@ -3848,3 +3848,18 @@ spacing	Normal	ปกติ
 	This document has no custom properties.	เอกสารนี้ไม่มีคุณสมบัติแบบกำหนดเอง
 	Properties that aren't text, such as numbers and dates, can only be deleted.	คุณสมบัติที่ไม่ใช่ข้อความ เช่น ตัวเลขและวันที่ ลบได้อย่างเดียว
 	There are no records from {from} to {to}.	ไม่มีระเบียนตั้งแต่ {from} ถึง {to}
+	New documents based on this template	เอกสารใหม่ที่ใช้แม่แบบนี้
+	Edit Hyperlink	แก้ไขลิงก์
+	Edit Hyperlink…	แก้ไขลิงก์…
+	Copy Hyperlink	คัดลอกลิงก์
+	E-mail Address	ที่อยู่อีเมล
+	E-mail address:	ที่อยู่อีเมล:
+	<<Selection in document>>	<<ส่วนที่เลือกในเอกสาร>>
+	With Text Wrapping	ให้ข้อความล้อมรอบ
+	Top Left	ซ้ายบน
+	Top Center	กึ่งกลางบน
+	Middle Left	ซ้ายกลาง
+	Middle Center	กึ่งกลางหน้า
+	Middle Right	ขวากลาง
+	Bottom Center	กึ่งกลางล่าง
+	More Layout Options…	ตัวเลือกเค้าโครงเพิ่มเติม…

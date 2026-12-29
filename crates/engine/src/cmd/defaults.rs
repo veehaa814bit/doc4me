@@ -166,7 +166,7 @@ fn set_page(s: &mut Session, v: &Value) -> CmdResult {
     Ok(json!({"saved": true, "scope": "new"}))
 }
 
-fn set_styles(s: &mut Session, v: &Value) -> CmdResult {
+pub(crate) fn set_styles(s: &mut Session, v: &Value) -> CmdResult {
     let scope = Scope::of(v)?;
     let one = match p::str(v, "style") {
         None => None,

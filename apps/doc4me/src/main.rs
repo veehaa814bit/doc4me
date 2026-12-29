@@ -566,9 +566,8 @@ fn main() -> eframe::Result {
                 let _ = app.run("ui.backstage", serde_json::json!({"value": true, "page": "home"}));
             }
             for f in files {
-                if let Err(e) = app.run("file.open", serde_json::json!({"path": f})) {
-                    log::warn!("{f}: {e}");
-                }
+                // A refusal is logged and on the status bar already.
+                let _ = app.open_from_platform(&f, None);
             }
             Ok(Box::new(App {
                 word: app,

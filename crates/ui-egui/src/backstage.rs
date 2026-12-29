@@ -76,6 +76,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                     egui::Color32::WHITE,
                 );
                 if resp.clicked() {
+                    app.page_error.clear();
                     match id {
                         // A document without a file goes to the Save As page (as in Word) instead
                         // of `file.save`, which would also open the native Save As dialog.
@@ -218,6 +219,7 @@ fn home_page(app: &mut WordApp, ui: &mut Ui) {
             "Good evening"
         },
     );
+    page_refusal(app, ui);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing = vec2(18.0, 0.0);
         for (label, template) in TEMPLATES.into_iter().take(HOME_TEMPLATES) {
@@ -237,6 +239,7 @@ fn home_page(app: &mut WordApp, ui: &mut Ui) {
 fn new_page(app: &mut WordApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
     heading(ui, "New");
+    page_refusal(app, ui);
     let id = egui::Id::new("backstage_template_search");
     let mut query = ui.ctx().data(|d| d.get_temp::<String>(id)).unwrap_or_default();
     let search = ui.add(crate::widgets::text_line(&mut query).hint_text(tl!("Search for templates")).desired_width(360.0));
@@ -310,9 +313,7 @@ fn personal_templates(app: &mut WordApp, ui: &mut Ui, query: &str) {
             let caption = if template.category.is_empty() { template.label.clone() } else { format!("{} · {}", template.category, template.label) };
             let response = ui.button(&caption);
             if response.clicked() {
-                let _ = app.run("file.newFromTemplate", serde_json::json!({"path": template.path}));
-                app.ui.backstage = false;
-                app.canvas.want_focus = true;
+                leave_with(app, "file.newFromTemplate", json!({"path": template.path}));
             }
             if let Some(title) = template.title.as_deref() {
                 response.on_hover_text(title);
@@ -385,9 +386,7 @@ fn open_list(app: &mut WordApp, ui: &mut Ui) {
         }
         resp.context_menu(|ui| {
             if ui.button(tl!("Open")).clicked() {
-                let _ = app.run("file.open", json!({"path": p}));
-                app.ui.backstage = false;
-                app.canvas.want_focus = true;
+                leave_with(app, "file.open", json!({"path": p}));
                 ui.close();
             }
             if ui.button(tl!("Copy path")).clicked() {
@@ -409,15 +408,14 @@ fn open_list(app: &mut WordApp, ui: &mut Ui) {
         if remove {
             let _ = app.run("ui.recentRemove", json!({"path": p}));
         } else if resp.clicked() {
-            let _ = app.run("file.open", json!({"path": p}));
-            app.ui.backstage = false;
-            app.canvas.want_focus = true;
+            leave_with(app, "file.open", json!({"path": p}));
         }
     }
 }
 
 fn open_page(app: &mut WordApp, ui: &mut Ui) {
     heading(ui, "Open");
+    page_refusal(app, ui);
     if ui.button(egui::RichText::new(tl!("Browse…")).font(medium(14.0))).clicked() {
         let _ = app.run("ui.openFileDialog", json!({}));
     }
@@ -494,6 +492,7 @@ fn open_page(app: &mut WordApp, ui: &mut Ui) {
 /// opens it, which is not what Save As is for.
 fn save_as_page(app: &mut WordApp, ui: &mut Ui) {
     heading(ui, "Save As");
+    page_refusal(app, ui);
     if ui.button(egui::RichText::new(tl!("Browse…")).font(medium(14.0))).clicked() {
         app.save_as_dialog();
     }
@@ -681,6 +680,25 @@ fn export_page(app: &mut WordApp, ui: &mut Ui) {
     export_refusal(app, ui);
     ui.add_space(12.0);
     crate::print_page::export_formats(app, ui);
+}
+
+/// Open or start a document from a File page and go to it. One that can't be opened leaves the page
+/// there, with the reason on it.
+fn leave_with(app: &mut WordApp, id: &str, params: serde_json::Value) {
+    if app.run(id, params).is_ok() {
+        app.ui.backstage = false;
+        app.canvas.want_focus = true;
+    }
+}
+
+/// Why nothing was opened or saved from this page, said to a screen reader too.
+fn page_refusal(app: &WordApp, ui: &mut Ui) {
+    if app.page_error.is_empty() {
+        return;
+    }
+    let said = ui.colored_label(Tokens::get(ui.ctx()).red, app.page_error.as_str());
+    ui.ctx().accesskit_node_builder(said.id, |node| node.set_live(egui::accesskit::Live::Assertive));
+    ui.add_space(12.0);
 }
 
 /// Why the last export wrote nothing: the File page covers the status bar.

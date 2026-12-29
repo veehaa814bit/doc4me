@@ -211,6 +211,8 @@ pub struct StyleForm {
     #[serde(skip)]
     pub extra_para: serde_json::Map<String, Value>,
     pub reset_formatting: bool,
+    /// "New documents based on this template": OK also saves the style for new blank documents.
+    pub new_documents: bool,
     /// Why the style couldn't be changed.
     pub message: String,
 }
@@ -367,6 +369,7 @@ impl StyleForm {
             extra_chr: serde_json::Map::new(),
             extra_para: serde_json::Map::new(),
             reset_formatting: false,
+            new_documents: false,
             message: String::new(),
         };
         f.start = Some(Box::new(f.clone()));
@@ -730,6 +733,9 @@ impl StyleForm {
         if self.reset_formatting {
             v["resetFormatting"] = json!(true);
         }
+        if self.new_documents {
+            v["newDocuments"] = json!(true);
+        }
         // What a style can only not have, rather than have as none.
         let mut clear = Vec::new();
         if self.changed(|f| f.underline_color.clone()) && self.underline_color.trim().eq_ignore_ascii_case("auto") {
@@ -857,6 +863,7 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, f: &mut StyleForm, back: &mut bool, 
         },
         vec2(720.0, 64.0),
     );
+    ui.checkbox(&mut f.new_documents, tl!("New documents based on this template"));
     if !f.message.is_empty() {
         ui.colored_label(crate::theme::Tokens::get(ui.ctx()).red, f.message.as_str());
     }
@@ -935,7 +942,7 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, f: &mut StyleForm, back: &mut bool, 
             // (so the next Apply or OK sends only what changes after this).
             Ok(_) if apply => {
                 if let Some(fresh) = StyleForm::read(app, &f.id) {
-                    *f = StyleForm { page: f.page.clone(), tab: f.tab, ..fresh };
+                    *f = StyleForm { page: f.page.clone(), tab: f.tab, new_documents: f.new_documents, ..fresh };
                 }
             }
             Ok(_) => {}

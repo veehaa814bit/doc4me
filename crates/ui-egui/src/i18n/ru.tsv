@@ -3868,3 +3868,18 @@ spacing	Normal	Обычный
 	This document has no custom properties.	В этом документе нет настраиваемых свойств.
 	Properties that aren't text, such as numbers and dates, can only be deleted.	Свойства, которые не являются текстом, например числа и даты, можно только удалить.
 	There are no records from {from} to {to}.	Нет записей с {from} по {to}.
+	New documents based on this template	Новые документы на основе этого шаблона
+	Edit Hyperlink	Изменение гиперссылки
+	Edit Hyperlink…	Изменить гиперссылку…
+	Copy Hyperlink	Копировать гиперссылку
+	E-mail Address	Адрес электронной почты
+	E-mail address:	Адрес электронной почты:
+	<<Selection in document>>	<<Выделенный фрагмент документа>>
+	With Text Wrapping	С обтеканием текстом
+	Top Left	Вверху слева
+	Top Center	Вверху по центру
+	Middle Left	Посередине слева
+	Middle Center	По центру страницы
+	Middle Right	Посередине справа
+	Bottom Center	Внизу по центру
+	More Layout Options…	Дополнительные параметры макета…

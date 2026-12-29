@@ -3867,3 +3867,18 @@ spacing	Normal	Normal
 	This document has no custom properties.	Bu belgede özel özellik yok.
 	Properties that aren't text, such as numbers and dates, can only be deleted.	Metin olmayan özellikler (sayılar, tarihler gibi) yalnızca silinebilir.
 	There are no records from {from} to {to}.	{from} ile {to} arasında kayıt yok.
+	New documents based on this template	Bu şablonu temel alan yeni belgeler
+	Edit Hyperlink	Bağlantıyı Düzenle
+	Edit Hyperlink…	Bağlantıyı Düzenle…
+	Copy Hyperlink	Bağlantıyı Kopyala
+	E-mail Address	E-posta Adresi
+	E-mail address:	E-posta adresi:
+	<<Selection in document>>	<<Belgedeki seçim>>
+	With Text Wrapping	Metin Kaydırmayla
+	Top Left	Sol Üst
+	Top Center	Üst Orta
+	Middle Left	Sol Orta
+	Middle Center	Tam Orta
+	Middle Right	Sağ Orta
+	Bottom Center	Alt Orta
+	More Layout Options…	Diğer Düzen Seçenekleri…

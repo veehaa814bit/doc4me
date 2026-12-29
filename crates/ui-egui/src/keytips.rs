@@ -123,22 +123,225 @@ const TAB_LETTERS: [(&str, &str); 12] = [
 /// launcher (F, O); Insert › Object (J, J), SmartArt (M) and WordArt (W); Review › Show Comments
 /// (P, 1), Language (U) and Language Preferences (L); View › Read Mode (F).
 fn word_letter(tab: &str, tip: &str) -> Option<&'static str> {
-    Some(match (tab, tip) {
-        ("Home", "Clipboard") => "FO",
-        ("Insert", "Object") => "JJ",
-        ("Insert", "SmartArt") => "M",
-        ("Insert", "WordArt") => "W",
-        ("Mailings", "Finish & Merge") => "F",
-        ("Review", "Show Comments") => "P1",
-        ("Review", "Language") => "U",
-        ("Review", "Language Preferences") => "L",
-        ("View", "Read Mode") => "F",
-        _ => return None,
-    })
+    let letters: &[(&str, &str)] = match tab {
+        "Home" => &[
+            ("Clipboard", "FO"),
+            ("Paste", "V"),
+            ("Cut", "X"),
+            ("Copy", "C"),
+            ("Format Painter", "FP"),
+            ("Font", "FF"),
+            ("Font Size", "FS"),
+            ("Increase Font Size", "FG"),
+            ("Decrease Font Size", "FK"),
+            ("Change Case", "7"),
+            ("Clear All Formatting", "E"),
+            ("Bold", "1"),
+            ("Italic", "2"),
+            ("Underline", "3"),
+            ("Strikethrough", "4"),
+            ("Subscript", "5"),
+            ("Superscript", "6"),
+            ("Text Effects and Typography", "FT"),
+            ("Text Highlight Color", "I"),
+            ("Font Color", "FC"),
+            ("Font settings", "FN"),
+            ("Bullets", "U"),
+            ("Numbering", "N"),
+            ("Multilevel List", "M"),
+            ("Decrease Indent", "AO"),
+            ("Increase Indent", "AI"),
+            ("Sort", "SO"),
+            ("Show/Hide ¶", "8"),
+            ("Align Left", "AL"),
+            ("Center", "AC"),
+            ("Align Right", "AR"),
+            ("Justify", "AJ"),
+            ("Line and Paragraph Spacing", "K"),
+            ("Shading", "H"),
+            ("Borders", "B"),
+            ("Paragraph settings", "PG"),
+            ("Styles Pane", "FY"),
+            ("Find", "FD"),
+            ("Replace", "R"),
+            ("Select", "SL"),
+            ("Dictate", "D"),
+        ],
+        "Insert" => &[
+            ("Cover Page", "V"),
+            ("Blank Page", "NP"),
+            ("Page Break", "B"),
+            ("Table", "T"),
+            ("Pictures", "P"),
+            ("Shapes", "SH"),
+            ("SmartArt", "M"),
+            ("Chart", "C"),
+            ("Screenshot", "SC"),
+            ("Link", "I"),
+            ("Bookmark", "K"),
+            ("Cross-reference", "RF"),
+            ("Header", "H"),
+            ("Footer", "O"),
+            ("Page Number", "NU"),
+            ("Text Box", "X"),
+            ("Quick Parts", "Q"),
+            ("WordArt", "W"),
+            ("Drop Cap", "RC"),
+            ("Signature Line", "G"),
+            ("Date & Time", "D"),
+            ("Object", "JJ"),
+            ("Equation", "E"),
+            ("Symbol", "U"),
+        ],
+        "Design" => &[
+            ("Themes", "TH"),
+            ("Theme Colors", "TC"),
+            ("Theme Fonts", "TF"),
+            ("Effects", "TE"),
+            ("Watermark", "PW"),
+            ("Page Color", "PC"),
+            ("Page Borders", "PB"),
+        ],
+        "Layout" => &[
+            ("Margins", "M"),
+            ("Orientation", "O"),
+            ("Size", "SZ"),
+            ("Columns", "J"),
+            ("Breaks", "B"),
+            ("Line Numbers", "LN"),
+            ("Hyphenation", "H"),
+            ("Page Setup settings", "SP"),
+            ("Paragraph settings", "PG"),
+            ("Position", "PO"),
+            ("Wrap Text", "TW"),
+            ("Bring Forward", "AF"),
+            ("Send Backward", "AE"),
+            ("Selection Pane", "AP"),
+            ("Align", "AA"),
+            ("Group", "AG"),
+            ("Rotate", "AY"),
+        ],
+        "References" => &[
+            ("Table of Contents", "T"),
+            ("Add Text", "A"),
+            ("Update Table", "U"),
+            ("Insert Footnote", "F"),
+            ("Insert Endnote", "E"),
+            ("Next Footnote", "O"),
+            ("Show Notes", "H"),
+            ("Footnotes settings", "Q"),
+            ("Insert Citation", "C"),
+            ("Manage Sources", "M"),
+            ("Citation Style", "L"),
+            ("Bibliography", "B"),
+            ("Insert Caption", "P"),
+            ("Insert Table of Figures", "G"),
+            ("Update Table of Figures", "V"),
+            ("Cross-reference", "RF"),
+            ("Mark Entry", "N"),
+            ("Insert Index", "X"),
+            ("Update Index", "D"),
+            ("Mark Citation", "I"),
+        ],
+        "Mailings" => &[
+            ("Envelopes", "E"),
+            ("Labels", "L"),
+            ("Start Mail Merge", "S"),
+            ("Select Recipients", "R"),
+            ("Edit Recipient List", "D"),
+            ("Highlight Merge Fields", "H"),
+            ("Address Block", "A"),
+            ("Greeting Line", "G"),
+            ("Insert Merge Field", "I"),
+            ("Rules", "U"),
+            ("Match Fields", "T"),
+            ("Preview Results", "P"),
+            ("Find Recipient", "N"),
+            ("Check for Errors", "K"),
+            ("Finish & Merge", "F"),
+        ],
+        "Review" => &[("Show Comments", "P1"), ("Language", "U"), ("Language Preferences", "L"), ("Track Changes", "G")],
+        "View" => &[
+            ("Read Mode", "F"),
+            ("Print Layout", "P"),
+            ("Web Layout", "L"),
+            ("Outline", "U"),
+            ("Draft", "E"),
+            ("Zoom", "Q"),
+            ("100%", "J"),
+            ("One Page", "1"),
+            ("Multiple Pages", "2"),
+            ("Page Width", "I"),
+            ("New Window", "N"),
+            ("Arrange All", "A"),
+            ("Split", "S"),
+            ("View Side by Side", "B"),
+            ("Synchronous Scrolling", "VS"),
+            ("Switch Windows", "W"),
+            ("Macros", "M"),
+        ],
+        "Developer" => &[
+            ("Rich Text Content Control", "Q"),
+            ("Plain Text Content Control", "E"),
+            ("Design Mode", "DM"),
+            ("Legacy Tools", "N"),
+            ("Properties", "L"),
+        ],
+        "Table Design" => &[("Table Styles", "S"), ("Shading", "H"), ("Borders", "B")],
+        "Picture Format" | "Shape Format" => &[
+            ("Corrections", "R"),
+            ("Color", "I"),
+            ("Reset Picture", "Q"),
+            ("Picture Styles", "K"),
+            ("Picture Border", "SO"),
+            ("Shape Fill", "SF"),
+            ("Shape Outline", "SO"),
+            ("Shape Effects", "SE"),
+            ("Text Fill", "TI"),
+            ("Text Outline", "TO"),
+            ("Text Effects", "TX"),
+            ("Position", "PO"),
+            ("Wrap Text", "TW"),
+            ("Align", "AA"),
+            ("Group", "AG"),
+            ("Rotate", "AY"),
+        ],
+        "Table Layout" => &[
+            ("Select", "K"),
+            ("View Gridlines", "TG"),
+            ("Properties", "O"),
+            ("Delete", "D"),
+            ("Insert Above", "A"),
+            ("Insert Below", "E"),
+            ("Insert Left", "L"),
+            ("Insert Right", "R"),
+            ("Merge Cells", "M"),
+            ("Split Cells", "P"),
+            ("Split Table", "Q"),
+            ("AutoFit", "F"),
+            ("Align Top Left", "TL"),
+            ("Align Top Center", "TC"),
+            ("Align Top Right", "TR"),
+            ("Align Center Left", "CL"),
+            ("Align Center", "CC"),
+            ("Align Center Right", "CR"),
+            ("Align Bottom Left", "BL"),
+            ("Align Bottom Center", "BC"),
+            ("Align Bottom Right", "BR"),
+            ("Text Direction", "G"),
+            ("Cell Margins", "N"),
+            ("Sort", "SO"),
+            ("Repeat Header Rows", "J"),
+            ("Convert to Text", "V"),
+            ("Formula", "UL"),
+        ],
+        _ => &[],
+    };
+    letters.iter().find(|(name, _)| *name == tip).map(|(_, l)| *l)
 }
 
 /// Word's contextual tabs take two letters (Alt, J, T for Table Design), while they show.
-const CONTEXT_TAB_LETTERS: [(&str, &str); 7] = [
+const CONTEXT_TAB_LETTERS: [(&str, &str); 8] = [
     ("Table Design", "JT"),
     ("Table Layout", "JL"),
     ("Picture Format", "JP"),
@@ -146,6 +349,7 @@ const CONTEXT_TAB_LETTERS: [(&str, &str); 7] = [
     ("SmartArt Design", "JS"),
     ("Chart Design", "JC"),
     ("Equation", "JE"),
+    ("Outlining", "U"),
 ];
 
 /// Old menu keys: sequences of Word 2003's menus that Word for Windows still takes after Alt, with
@@ -227,34 +431,58 @@ fn shortcut_letter(app: &WordApp, id: &str) -> Option<char> {
 struct Control {
     tip: &'static str,
     target: Target,
+    /// It is a menu, or has a list that its command needs a choice from.
+    menu: bool,
 }
 
 /// A tab's controls in the order they are drawn; mirrors `ribbon.rs`, so badges land in order.
 fn controls(tab: &str) -> Vec<Control> {
-    let c = |tip: &'static str, id: &'static str| Control { tip, target: Target::Cmd { id, params: serde_json::json!({}) } };
-    let m = c;
-    let d = |tip: &'static str, name: &'static str| Control { tip, target: Target::Dialog { name } };
-    let p = |tip: &'static str, id: &'static str, params: serde_json::Value| Control { tip, target: Target::Cmd { id, params } };
+    let c = |tip: &'static str, id: &'static str| Control { tip, target: Target::Cmd { id, params: serde_json::json!({}) }, menu: false };
+    // A menu.
+    let m = |tip: &'static str, id: &'static str| Control { menu: true, ..c(tip, id) };
+    let d = |tip: &'static str, name: &'static str| Control { tip, target: Target::Dialog { name }, menu: false };
+    let p = |tip: &'static str, id: &'static str, params: serde_json::Value| Control { tip, target: Target::Cmd { id, params }, menu: false };
+    let align = |tip: &'static str, value: &'static str| p(tip, "table.cellAlign", serde_json::json!({ "value": value }));
     match tab {
         "Home" => vec![
             // The Clipboard group's launcher: the Clipboard pane.
             c("Clipboard", "edit.clipboardPane"),
-            m("Paste", "edit.paste"),
+            c("Font", "format.font"),
+            c("Font Size", "format.size"),
+            c("Increase Font Size", "format.growFont"),
+            c("Decrease Font Size", "format.shrinkFont"),
+            m("Change Case", "format.changeCase"),
+            c("Convert to Thai Digits", "format.thaiDigits"),
+            c("Convert to Arabic Digits", "format.arabicDigits"),
+            c("Clear All Formatting", "format.clear"),
+            c("Phonetic Guide", "format.phonetic"),
+            c("Character Border", "format.border"),
+            c("Enclose Characters", "format.enclose"),
+            m("Character Spacing", "format.spacing"),
+            c("Font settings", "format.fontDialog"),
+            c("Paragraph settings", "para.dialog"),
+            c("Distributed", "para.distribute"),
+            c("Thai Distributed", "para.thaiDistribute"),
+            c("Asian Layout", "format.horizontalInVertical"),
+            c("Left-to-Right Text Direction", "para.ltr"),
+            c("Right-to-Left Text Direction", "para.rtl"),
+            c("Styles Pane", "styles.pane"),
+            c("Paste", "edit.paste"),
             c("Cut", "edit.cut"),
             c("Copy", "edit.copy"),
             c("Format Painter", "edit.formatPainter"),
             c("Bold", "format.bold"),
             c("Italic", "format.italic"),
-            m("Underline", "format.underline"),
+            c("Underline", "format.underline"),
             c("Strikethrough", "format.strikethrough"),
             c("Subscript", "format.subscript"),
             c("Superscript", "format.superscript"),
             m("Text Effects and Typography", "format.outline"),
-            m("Text Highlight Color", "ui.highlighter"),
+            c("Text Highlight Color", "ui.highlighter"),
             m("Font Color", "format.color"),
-            m("Bullets", "para.bullets"),
-            m("Numbering", "para.numbering"),
-            m("Multilevel List", "para.multilevel"),
+            c("Bullets", "para.bullets"),
+            c("Numbering", "para.numbering"),
+            c("Multilevel List", "para.multilevel"),
             c("Decrease Indent", "para.outdent"),
             c("Increase Indent", "para.indent"),
             c("Sort", "para.sort"),
@@ -294,9 +522,9 @@ fn controls(tab: &str) -> Vec<Control> {
             m("Footer", "insert.footer"),
             m("Page Number", "insert.pageNumber"),
             c("Text Box", "insert.textBox"),
-            c("Quick Parts", "insert.quickParts"),
+            m("Quick Parts", "insert.quickParts"),
             m("WordArt", "insert.wordArt"),
-            c("Drop Cap", "insert.dropCap"),
+            m("Drop Cap", "insert.dropCap"),
             c("Signature Line", "insert.signatureLine"),
             d("Date & Time", "dateTime"),
             c("Object", "insert.object"),
@@ -312,6 +540,8 @@ fn controls(tab: &str) -> Vec<Control> {
             c("Pencil", "draw.pencil"),
             c("Highlighter", "draw.highlighter"),
             m("Add Pen", "draw.addPen"),
+            m("Thickness", "draw.pen"),
+            m("Color", "draw.pen"),
             c("Ink to Shape", "draw.inkToShape"),
             c("Ink to Math", "draw.inkToMath"),
             c("Drawing Canvas", "insert.canvas"),
@@ -322,13 +552,18 @@ fn controls(tab: &str) -> Vec<Control> {
             m("Theme Colors", "design.themeColors"),
             m("Theme Fonts", "design.themeFonts"),
             m("Paragraph Spacing", "design.paragraphSpacing"),
+            m("Scale Font Sizes", "design.scaleFontSizes"),
             c("Effects", "design.effects"),
             c("Set as Default", "design.setDefault"),
             m("Watermark", "design.watermark"),
             m("Page Color", "design.pageColor"),
-            m("Page Borders", "design.pageBorders"),
+            c("Page Borders", "design.pageBorders"),
         ],
         "Layout" => vec![
+            c("Page Setup settings", "layout.pageSetup"),
+            c("Paragraph settings", "para.dialog"),
+            c("Fit One Page", "layout.fitOnePage"),
+            c("Object order", "arrange.bringToFront"),
             m("Text Direction", "layout.textDirection"),
             m("Margins", "layout.margins"),
             m("Orientation", "layout.orientation"),
@@ -337,14 +572,14 @@ fn controls(tab: &str) -> Vec<Control> {
             m("Breaks", "layout.break"),
             m("Line Numbers", "layout.lineNumbers"),
             m("Hyphenation", "layout.hyphenation"),
-            c("Position", "arrange.position"),
-            c("Wrap Text", "arrange.wrap"),
+            m("Position", "arrange.position"),
+            m("Wrap Text", "arrange.wrap"),
             c("Bring Forward", "arrange.bringForward"),
             c("Send Backward", "arrange.sendBackward"),
             c("Selection Pane", "arrange.selectionPane"),
-            Control { tip: "Align", target: Target::Menu("align") },
-            c("Group", "arrange.group"),
-            c("Rotate", "arrange.rotate"),
+            Control { tip: "Align", target: Target::Menu("align"), menu: false },
+            m("Group", "arrange.group"),
+            m("Rotate", "arrange.rotate"),
         ],
         "References" => vec![
             m("Table of Contents", "references.toc"),
@@ -354,32 +589,35 @@ fn controls(tab: &str) -> Vec<Control> {
             c("Insert Endnote", "references.endnote"),
             c("Next Footnote", "references.nextFootnote"),
             c("Show Notes", "references.notes"),
+            c("Footnotes settings", "references.noteOptions"),
             c("Researcher", "references.researcher"),
-            c("Insert Citation", "references.citation"),
+            m("Insert Citation", "references.citation"),
             c("Manage Sources", "references.sources"),
             m("Citation Style", "references.citationStyle"),
             c("Bibliography", "references.bibliography"),
             c("Insert Caption", "references.caption"),
             c("Insert Table of Figures", "references.tableOfFigures"),
-            c("Update Table", "references.updateFigures"),
+            c("Update Table of Figures", "references.updateFigures"),
+            c("Manage Lists", "ui.listsPane"),
             c("Cross-reference", "insert.crossReference"),
             c("Mark Entry", "references.markEntry"),
             c("Insert Index", "references.index"),
             c("Update Index", "references.updateIndex"),
             c("Mark Citation", "references.markCitation"),
             c("Insert Table of Authorities", "references.tableOfAuthorities"),
+            c("Update Table", "references.updateAuthorities"),
         ],
         "Mailings" => vec![
             c("Envelopes", "mailings.envelopes"),
             c("Labels", "mailings.labels"),
-            c("Start Mail Merge", "mailings.start"),
-            c("Select Recipients", "mailings.recipients"),
+            m("Start Mail Merge", "mailings.start"),
+            m("Select Recipients", "mailings.recipients"),
             c("Edit Recipient List", "mailings.editRecipients"),
             c("Highlight Merge Fields", "mailings.highlightFields"),
             c("Address Block", "mailings.addressBlock"),
             c("Greeting Line", "mailings.greetingLine"),
             c("Insert Merge Field", "mailings.insertField"),
-            c("Rules", "mailings.rules"),
+            m("Rules", "mailings.rules"),
             c("Match Fields", "mailings.matchFields"),
             c("Preview Results", "mailings.preview"),
             p("First Record", "mailings.first", serde_json::json!({})),
@@ -388,7 +626,7 @@ fn controls(tab: &str) -> Vec<Control> {
             p("Last Record", "mailings.last", serde_json::json!({})),
             c("Find Recipient", "mailings.findRecipient"),
             c("Check for Errors", "mailings.checkErrors"),
-            Control { tip: "Finish & Merge", target: Target::Menu("finish") },
+            Control { tip: "Finish & Merge", target: Target::Menu("finish"), menu: false },
         ],
         "Review" => vec![
             c("Spelling & Grammar", "review.spelling"),
@@ -397,19 +635,20 @@ fn controls(tab: &str) -> Vec<Control> {
             c("Read Aloud", "review.readAloud"),
             c("Check Accessibility", "file.accessibility"),
             c("Translate", "review.translate"),
-            Control { tip: "Language", target: Target::Menu("language") },
+            Control { tip: "Language", target: Target::Menu("language"), menu: false },
             // Not a button of its own (it is in the Language list), but Word gives it a keytip.
             p("Language Preferences", "file.options", serde_json::json!({"pane": "language"})),
             c("New Comment", "review.newComment"),
-            c("Delete", "review.deleteComment"),
+            m("Delete Comment", "review.deleteComment"),
             c("Previous", "review.previousComment"),
             c("Next", "review.nextComment"),
-            Control { tip: "Show Comments", target: Target::Menu("comments") },
+            Control { tip: "Show Comments", target: Target::Menu("comments"), menu: false },
             c("Track Changes", "review.trackChanges"),
+            c("Tracking settings", "review.trackingOptions"),
             m("Display for Review", "review.markup"),
             c("Reviewing Pane", "view.reviewingPane"),
-            m("Accept", "review.acceptAndNext"),
-            m("Reject", "review.rejectAndNext"),
+            c("Accept", "review.acceptAndNext"),
+            c("Reject", "review.rejectAndNext"),
             c("Previous", "review.previousChange"),
             c("Next", "review.nextChange"),
             c("Compare", "review.compare"),
@@ -429,10 +668,16 @@ fn controls(tab: &str) -> Vec<Control> {
             c("Side to Side", "view.sideToSide"),
             d("Zoom", "zoom"),
             c("100%", "view.zoom100"),
+            c("Zoom In", "view.zoomIn"),
+            c("Zoom Out", "view.zoomOut"),
             c("One Page", "view.onePage"),
             c("Multiple Pages", "view.multiplePages"),
             c("Page Width", "view.pageWidth"),
             c("Switch Modes", "view.darkMode"),
+            m("Screen Paper Color", "view.paperColor"),
+            m("Screen Text Smoothing", "view.textSmoothing"),
+            m("Interface Theme", "ui.theme"),
+            c("Full Screen View", "view.fullScreenView"),
             c("New Window", "view.newWindow"),
             c("Arrange All", "view.arrangeAll"),
             c("Split", "view.split"),
@@ -441,11 +686,102 @@ fn controls(tab: &str) -> Vec<Control> {
             c("Synchronous Scrolling", "view.syncScroll"),
             m("Switch Windows", "view.switchWindows"),
             c("Macros", "tools.macros"),
+            c("Templates", "tools.templates"),
         ],
         "Help" => vec![d("Help", "about"), d("Commands", "commands")],
-        "Table Design" => {
-            vec![m("Shading", "table.shading"), m("Borders", "table.borders"), c("Border Painter", "table.borderPainter")]
-        }
+        "Developer" => vec![
+            c("Rich Text Content Control", "developer.richText"),
+            c("Plain Text Content Control", "developer.plainText"),
+            c("Picture Content Control", "developer.picture"),
+            c("Building Block Gallery Content Control", "developer.buildingBlock"),
+            c("Check Box Content Control", "developer.checkBox"),
+            c("Combo Box Content Control", "developer.comboBox"),
+            c("Drop-Down List Content Control", "developer.dropDown"),
+            c("Date Picker Content Control", "developer.datePicker"),
+            c("Repeating Section Content Control", "developer.repeatingSection"),
+            m("Legacy Tools", "developer.formField"),
+            c("Design Mode", "developer.designMode"),
+            c("Properties", "developer.properties"),
+        ],
+        "Table Design" => vec![
+            m("Table Styles", "table.style"),
+            m("Shading", "table.shading"),
+            m("Borders", "table.borders"),
+            c("Border Painter", "table.borderPainter"),
+        ],
+        "Picture Format" => vec![
+            m("Corrections", "picture.corrections"),
+            m("Color", "picture.color"),
+            m("Icon Color", "picture.iconColor"),
+            m("Transparency", "picture.transparency"),
+            c("Change Picture", "ui.changePicture"),
+            c("Reset Picture", "picture.reset"),
+            m("Picture Styles", "picture.style"),
+            m("Picture Border", "picture.border"),
+            c("Alt Text", "view.altTextPane"),
+            m("Position", "arrange.position"),
+            m("Wrap Text", "arrange.wrapText"),
+            m("Rotate", "arrange.rotate"),
+            m("Align", "arrange.align"),
+            m("Group", "arrange.group"),
+        ],
+        "Shape Format" => vec![
+            m("Shape Fill", "shape.fill"),
+            m("Shape Outline", "shape.outline"),
+            m("Shape Effects", "shape.effects"),
+            c("Alt Text", "view.altTextPane"),
+            m("Drawing Canvas", "canvas.fit"),
+            m("WordArt Styles", "wordArt.style"),
+            m("Text Fill", "wordArt.textFill"),
+            m("Text Outline", "wordArt.textOutline"),
+            m("Text Effects", "wordArt.transform"),
+            m("Text Direction", "shape.textDirection"),
+            m("Align Text", "shape.alignText"),
+            c("Create Link", "ui.linkTextBox"),
+            m("Position", "arrange.position"),
+            m("Wrap Text", "arrange.wrapText"),
+            m("Rotate", "arrange.rotate"),
+            m("Align", "arrange.align"),
+            c("Lock", "shape.lock"),
+        ],
+        "SmartArt Design" => vec![
+            m("Add Shape", "smartArt.addShape"),
+            c("Promote", "smartArt.promote"),
+            c("Demote", "smartArt.demote"),
+            c("Text Pane", "smartArt.textPane"),
+            m("Change Colors", "smartArt.colors"),
+            c("Reset Graphic", "smartArt.reset"),
+        ],
+        "Chart Design" => vec![
+            m("Chart Title", "chart.title"),
+            m("Legend", "chart.legend"),
+            m("Data Labels", "chart.dataLabels"),
+            c("Edit Data", "chart.editData"),
+            c("Change Chart Type", "chart.type"),
+        ],
+        "Equation" => vec![
+            p("Type equations in the linear format (UnicodeMath)", "equation.inputFormat", serde_json::json!({"format": "unicode"})),
+            p("Type equations in LaTeX", "equation.inputFormat", serde_json::json!({"format": "latex"})),
+            m("Convert", "equation.convert"),
+            c("Normal Text", "equation.normalText"),
+            p("Show the equation on a line of its own", "equation.display", serde_json::json!({"value": true})),
+            p("Show the equation in the line of text", "equation.display", serde_json::json!({"value": false})),
+            c("Number", "equation.number"),
+            m("Justification", "equation.justify"),
+        ],
+        "Outlining" => vec![
+            c("Promote to Heading 1", "outline.promoteToHeading1"),
+            c("Promote", "outline.promote"),
+            c("Level", "outline.level"),
+            c("Demote", "outline.demote"),
+            c("Demote to Body Text", "outline.demoteToBody"),
+            c("Move Up", "outline.moveUp"),
+            c("Move Down", "outline.moveDown"),
+            c("Expand", "outline.expand"),
+            c("Collapse", "outline.collapse"),
+            c("Show Level", "outline.showLevel"),
+            c("Close Outline View", "outline.close"),
+        ],
         "Table Layout" => vec![
             m("Select", "table.selectCell"),
             c("View Gridlines", "table.viewGridlines"),
@@ -463,6 +799,17 @@ fn controls(tab: &str) -> Vec<Control> {
             m("AutoFit", "table.autofit"),
             c("Distribute Rows", "table.distributeRows"),
             c("Distribute Columns", "table.distributeColumns"),
+            align("Align Top Left", "topLeft"),
+            align("Align Top Center", "topCenter"),
+            align("Align Top Right", "topRight"),
+            align("Align Center Left", "centerLeft"),
+            align("Align Center", "center"),
+            align("Align Center Right", "centerRight"),
+            align("Align Bottom Left", "bottomLeft"),
+            align("Align Bottom Center", "bottomCenter"),
+            align("Align Bottom Right", "bottomRight"),
+            c("Text Direction", "table.textDirection"),
+            c("Cell Margins", "table.cellMargins"),
             c("Sort", "table.sort"),
             c("Repeat Header Rows", "table.repeatHeader"),
             c("Convert to Text", "table.toText"),
@@ -480,7 +827,10 @@ fn letters_for(app: &WordApp, tab: &str) -> Vec<String> {
     let ctrls = controls(tab);
     let n = ctrls.len();
     let mut out: Vec<Option<String>> = vec![None; n];
-    let mut used: Vec<char> = Vec::new();
+    // A badge no other one starts with, or starts: the first would act before the second is typed.
+    fn free(out: &[Option<String>], badge: &str) -> bool {
+        !out.iter().flatten().any(|o| o.starts_with(badge) || badge.starts_with(o.as_str()))
+    }
 
     // Candidate letters for a control: its own shortcut letter, then its name's letters, then
     // the initials of its words — all uppercase, alphanumeric only.
@@ -505,8 +855,9 @@ fn letters_for(app: &WordApp, tab: &str) -> Vec<String> {
 
     // Pass 0: Word's own keytips.
     for (i, ctl) in ctrls.iter().enumerate() {
-        if let Some(l) = word_letter(tab, ctl.tip) {
-            used.extend(l.chars());
+        if let Some(l) = word_letter(tab, ctl.tip)
+            && free(&out, l)
+        {
             out[i] = Some(l.to_string());
         }
     }
@@ -516,9 +867,8 @@ fn letters_for(app: &WordApp, tab: &str) -> Vec<String> {
             continue;
         }
         if let Some(c) = shortcut_letter(app, id_of(ctl))
-            && !used.contains(&c)
+            && free(&out, &c.to_string())
         {
-            used.push(c);
             out[i] = Some(c.to_string());
         }
     }
@@ -528,26 +878,27 @@ fn letters_for(app: &WordApp, tab: &str) -> Vec<String> {
             continue;
         }
         let own = shortcut_letter(app, id_of(ctl));
+        // With more controls to come than letters left, one letter stays to start two-letter badges.
+        let left = ('A'..='Z').filter(|c| free(&out, &c.to_string()) && !reserved.contains(c)).count();
+        let crowded = out.iter().filter(|o| o.is_none()).count() > left;
         let chosen = candidates(ctl, own)
             .into_iter()
-            .find(|c| !used.contains(c) && !reserved.contains(c))
-            .or_else(|| ('A'..='Z').find(|c| !used.contains(c) && !reserved.contains(c)));
+            .find(|c| free(&out, &c.to_string()) && !reserved.contains(c) && (left > 1 || !crowded))
+            .or_else(|| ('A'..='Z').find(|c| free(&out, &c.to_string()) && !reserved.contains(c) && (left > 1 || !crowded)));
         match chosen {
-            Some(c) => {
-                used.push(c);
-                out[i] = Some(c.to_string());
-            }
+            Some(c) => out[i] = Some(c.to_string()),
             None => {
-                // Two-letter badge fallback: a tab has at most ~20 controls, so this succeeds;
-                // the "?n" form keeps assignment total rather than panicking.
-                let two = ('A'..='Z').flat_map(|a| ('A'..='Z').map(move |b| format!("{a}{b}"))).find(|s| {
-                    let mut ch = s.chars();
-                    let (a, b) = (ch.next().unwrap_or('?'), ch.next().unwrap_or('?'));
-                    !out.iter().flatten().any(|o| o == s) && !reserved.contains(&a) && !reserved.contains(&b)
-                });
-                let two = two.unwrap_or_else(|| format!("?{}", out.iter().flatten().count()));
-                used.extend(two.chars());
-                out[i] = Some(two);
+                // Two letters: the name's own where they are free. The "?n" form keeps assignment
+                // total rather than panicking.
+                let name: Vec<char> = candidates(ctl, own);
+                let first = |a: &char| !reserved.contains(a);
+                let two = name
+                    .iter()
+                    .filter(|a| first(a))
+                    .flat_map(|a| name.iter().map(move |b| format!("{a}{b}")))
+                    .chain(('A'..='Z').filter(first).flat_map(|a| ('A'..='Z').map(move |b| format!("{a}{b}"))))
+                    .find(|s| free(&out, s));
+                out[i] = Some(two.unwrap_or_else(|| format!("?{}", out.iter().flatten().count())));
             }
         }
     }
@@ -564,6 +915,18 @@ fn letters(app: &WordApp) -> (Vec<(&'static str, String)>, Vec<(String, Vec<Stri
         .map(|t| ((*t).to_string(), letters_for(app, t)))
         .collect();
     (tabs, cmds)
+}
+
+/// A tab's controls by name with their badges.
+#[cfg(test)]
+pub(crate) fn tips(app: &WordApp, tab: &str) -> Vec<(&'static str, String)> {
+    controls(tab).iter().map(|c| c.tip).zip(letters_for(app, tab)).collect()
+}
+
+/// The badge of one of a tab's controls.
+#[cfg(test)]
+pub(crate) fn letter(app: &WordApp, tab: &str, control: &str) -> String {
+    tips(app, tab).into_iter().find(|(tip, _)| *tip == control).map(|(_, l)| l).unwrap_or_default()
 }
 
 /// A keytip control as the ribbon needs to see it: its tooltip and its command id.
@@ -585,6 +948,111 @@ pub fn controls_public(tab: &str) -> Vec<ControlInfo> {
             },
         })
         .collect()
+}
+
+/// Which of the tab's controls a ribbon button is: the one with its command and name, else with one
+/// of them. `name` is the English one: what is drawn is translated.
+pub(crate) fn control_at(tab: &str, id: &str, name: &str) -> Option<usize> {
+    let controls = controls_public(tab);
+    let same_id = |c: &ControlInfo| c.id == id && !matches!(id, "" | "ui.dialog");
+    controls
+        .iter()
+        .position(|c| same_id(c) && c.tip == name)
+        .or_else(|| controls.iter().position(|c| c.tip == name))
+        .or_else(|| controls.iter().position(same_id))
+}
+
+/// A control of the open tab chosen by its keytip or in the command search: the ribbon does what a
+/// click on it does when it draws it next. So a menu opens (its command alone would fail, or put the
+/// first of its choices in), and Font Color gives the colour the button shows.
+#[derive(Clone)]
+struct Press {
+    tab: String,
+    at: usize,
+    /// Open the list beside a split button instead of running its command.
+    list: bool,
+    /// Passes left to be drawn in; then the command runs by itself.
+    left: u8,
+}
+
+fn press_id() -> egui::Id {
+    egui::Id::new("wc_keytips_press")
+}
+
+fn press(app: &mut WordApp, ctx: &egui::Context, tab: String, at: usize, list: bool) {
+    // Focus hides the ribbon again when the keytips end; the menu needs it.
+    app.ribbon_dropped = app.session.view.focus_mode;
+    ctx.data_mut(|d| d.insert_temp(press_id(), Press { tab, at, list, left: 3 }));
+    ctx.request_repaint();
+}
+
+/// How the button being drawn was chosen, once: `Some(true)` opens its list.
+pub(crate) fn pressed(ctx: &egui::Context, id: &str, name: &str) -> Option<bool> {
+    let p = ctx.data(|d| d.get_temp::<Press>(press_id()))?;
+    // The same buttons also make the floating toolbar.
+    if !crate::ribbon_keys::is_recording(ctx) || control_at(&p.tab, id, name) != Some(p.at) {
+        return None;
+    }
+    ctx.data_mut(|d| d.remove::<Press>(press_id()));
+    Some(p.list)
+}
+
+/// A chosen control that the ribbon hasn't drawn (it has no button, or is off): its command runs.
+fn finish_press(app: &mut WordApp, ctx: &egui::Context) {
+    let Some(mut p) = ctx.data(|d| d.get_temp::<Press>(press_id())) else { return };
+    if p.left > 0 {
+        p.left -= 1;
+        ctx.data_mut(|d| d.insert_temp(press_id(), p));
+        ctx.request_repaint();
+        return;
+    }
+    ctx.data_mut(|d| d.remove::<Press>(press_id()));
+    if let Some(control) = controls(&p.tab).into_iter().nth(p.at) {
+        control.target.run(app);
+    }
+}
+
+/// Opens the ribbon menu of a command that is one, on the tab it is on. False when it has none.
+pub(crate) fn open_menu(app: &mut WordApp, id: &str) -> bool {
+    let at = menu_of(app, id);
+    open_list(app, id, at)
+}
+
+/// Opens the list beside a command's button (Multilevel List runs by itself, and has one).
+pub(crate) fn open_list_of(app: &mut WordApp, id: &str) -> bool {
+    let at = button_of(app, id);
+    open_list(app, id, at)
+}
+
+fn open_list(app: &mut WordApp, id: &str, at: Option<(&'static str, usize)>) -> bool {
+    if let Some(ctx) = app.ctx.clone()
+        && !app.session.view.full_screen_view
+        && !app.session.view.read_mode
+        && crate::widgets::enabled(app, id)
+        && let Some((tab, at)) = at
+    {
+        let _ = app.run("ui.tab", serde_json::json!({ "tab": tab }));
+        if app.ui.tab == tab {
+            press(app, &ctx, tab.to_string(), at, true);
+            return true;
+        }
+    }
+    false
+}
+
+/// The tab, of those that show, with a menu for the command, and which of its controls that is.
+pub(crate) fn menu_of(app: &WordApp, id: &str) -> Option<(&'static str, usize)> {
+    button_of(app, id).filter(|(tab, at)| controls(tab).get(*at).is_some_and(|c| c.menu))
+}
+
+/// The tab, of those that show, with a button for the command, and which of its controls that is.
+fn button_of(app: &WordApp, id: &str) -> Option<(&'static str, usize)> {
+    let hidden: Vec<String> = app.session.ribbon.tabs().iter().filter(|t| t.hidden).map(|t| t.name.clone()).collect();
+    badge_tabs(app).into_iter().filter(|tab| !hidden.iter().any(|h| h == tab)).find_map(|tab| {
+        // The first is the command's own: Pen is no menu, though Thickness beside it is about the pen too.
+        let at = controls(tab).iter().position(|c| matches!(c.target, Target::Cmd { id: i, .. } if i == id))?;
+        Some((tab, at))
+    })
 }
 
 /// A keytip badge: letters or toolbar numbers, high contrast in both themes.
@@ -698,21 +1166,18 @@ pub fn handle_key(app: &mut WordApp, key: egui::Key) -> bool {
                         let ls = letters_for(app, &tab);
                         let ctrls = controls(&tab);
                         let pending = ls.iter().any(|l| l.len() > typed.len() && l.starts_with(&typed));
-                        let mut hit: Option<Target> = None;
-                        for (ctl, l) in ctrls.into_iter().zip(ls) {
-                            if l == typed {
-                                hit = Some(ctl.target);
-                                break;
-                            }
-                        }
-                        let Some(t) = hit else {
+                        let hit = ctrls.into_iter().zip(ls).enumerate().find(|(_, (_, l))| *l == typed).map(|(at, (ctl, _))| (at, ctl.target));
+                        let Some((at, t)) = hit else {
                             if pending {
                                 app.ui.keytip_prefix = typed;
                             }
                             return true;
                         };
                         app.ui.keytips = Phase::Off;
-                        t.run(app);
+                        match (&t, app.ctx.clone()) {
+                            (Target::Cmd { .. }, Some(ctx)) => press(app, &ctx, tab, at, false),
+                            _ => t.run(app),
+                        }
                     }
                     Phase::Menu(menu) => {
                         let Some((_, _, t)) = menu_items(menu).into_iter().find(|(l, _, _)| *l == name) else { return true };
@@ -778,7 +1243,8 @@ use crate::keys;
 /// (not the canvas) has focus; the canvas lets Alt open keytips and `canvas_events` swallows
 /// typing while they show.
 pub fn suppressed(app: &WordApp, ctx: &egui::Context) -> bool {
-    !app.ui.keytips_enabled || app.ui.backstage || app.dialog.is_some() || (ctx.egui_wants_keyboard_input() && !app.canvas.focused)
+    // (A button or a menu with the keyboard types nothing.)
+    !app.ui.keytips_enabled || app.ui.backstage || app.dialog.is_some() || (ctx.text_edit_focused() && !app.canvas.focused)
 }
 
 /// Native backends report Alt through both key and modifier events, in either order. Track
@@ -808,6 +1274,7 @@ fn alt_transition(app: &mut WordApp, pressed: bool, modifiers: egui::Modifiers, 
 /// uses. On macOS they never arm from Alt at all, because Option is how you type accented
 /// characters there and hijacking it would swallow the next letter.
 pub fn logic(app: &mut WordApp, ctx: &egui::Context) {
+    finish_press(app, ctx);
     if suppressed(app, ctx) || !ctx.input(|i| i.focused) {
         app.ui.keytips = Phase::Off;
         app.ui.keytip_prefix.clear();
@@ -906,8 +1373,11 @@ pub fn logic(app: &mut WordApp, ctx: &egui::Context) {
     if ALT_ARMS && alt_released && !other_key {
         app.ui.keytips = if app.ui.keytips == Phase::Tabs { Phase::Off } else { Phase::Tabs };
         app.ui.keytip_prefix.clear();
+        // An open menu goes: the letters are for the ribbon.
+        egui::Popup::close_all(ctx);
     } else if f10 {
         activate(app);
+        egui::Popup::close_all(ctx);
     }
     if app.ui.keytips == Phase::Off {
         app.ui.keytip_prefix.clear();
@@ -1151,7 +1621,8 @@ mod tests {
         for (_, ls) in &cmds {
             let mut seen = Vec::new();
             for l in ls {
-                assert!(!seen.contains(l), "duplicate badge letter {l}");
+                assert!(!seen.iter().any(|s: &String| s.starts_with(l.as_str()) || l.starts_with(s.as_str())), "badge {l} beside {seen:?}");
+                assert!(!l.starts_with('?'), "no letters left: {ls:?}");
                 seen.push(l.clone());
             }
         }
@@ -1179,6 +1650,10 @@ mod tests {
                 .collect();
             for (i, l) in ls.iter().enumerate() {
                 let id = ids.get(i).map(|s| s.as_str()).unwrap_or("");
+                // Word's own come first: a keytip's letter is typed after Alt is let go.
+                if ctrls.get(i).is_some_and(|c| word_letter(tab, c.tip).is_some()) {
+                    continue;
+                }
                 if let Some(sc) = shortcut_letter(&a, id) {
                     assert_eq!(l, &sc.to_string(), "{tab}: {id} should keep its shortcut letter {sc}");
                 } else if reserved.contains(&l.chars().next().unwrap_or('?')) {

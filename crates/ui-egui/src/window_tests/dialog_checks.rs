@@ -125,7 +125,7 @@ fn modify_style_says_why_it_refuses() {
     };
     edit(&mut h, "Normal");
     assert!(h.state().dialog.is_some());
-    h.get_by_label_contains("already exists");
+    assert_eq!(h.query_all_by_label_contains("already exists").count(), 2, "in the dialog and on the status bar");
     edit(&mut h, "Ours");
     assert!(h.state().dialog.is_none());
     let style = h.state().session.doc.styles.find("Ours").unwrap();

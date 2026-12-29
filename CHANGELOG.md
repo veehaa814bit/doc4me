@@ -5,6 +5,56 @@ Previous records remain in [`CHANGELOG.new.md`](CHANGELOG.new.md) and
 
 ## [Unreleased]
 
+### v1.2.6 · KeyTips ทุกปุ่ม ค้นหาคำสั่งที่เปิดถูกที่ เมนูตำแหน่งวัตถุ กล่องลิงก์ และแป้นพิมพ์ที่กลับมาที่หน้าเอกสาร · 2026-12-29
+
+พอร์ตจาก WordCraft [`a17fb394ae`](https://github.com/storytold/wordcraft/commit/a17fb394ae96148bd9fa77716420e0459d924728) จากการอ่านเทียบเทสต์หน้าต่างของ WordCraft เพิ่ม 74 ข้อ
+
+#### เพิ่ม
+
+- **กล่อง Insert Hyperlink และ Edit Hyperlink** แก้ข้อความ ที่อยู่ คำแนะนำ และลิงก์ไปหัวเรื่องหรือบุ๊กมาร์กในเอกสาร เมนูคลิกขวาบนลิงก์มี Edit, Open, Copy และ Remove Hyperlink Remove เอาออกทั้งลิงก์แม้เคอร์เซอร์อยู่กลางข้อความ (`ui-egui/src/{dialogs_link,canvas}.rs`, `engine/src/cmd/insert.rs`)
+- **เมนู Position** บนแท็บ Layout, Picture Format และ Shape Format มีในบรรทัดกับข้อความ เก้าตำแหน่งบนหน้า และ More Layout Options… เดิมเป็นปุ่มที่วางวัตถุกลางหน้าอย่างเดียว (`ui-egui/src/position_menu.rs`)
+- **KeyTips** ครบทุกปุ่ม ช่องฟอนต์และขนาด ปุ่มมุมกลุ่ม และแท็บตามบริบท (Table Design, Picture Format, Shape Format, SmartArt, Chart, Equation, Outlining) กับแท็บ Developer ปุ่มที่มีเมนูเปิดเมนูจริง และแสดงในหน้าจอภาษาไทยด้วย ตัวอักษรกำหนดเองตามความจำ ยังไม่ได้เทียบกับ Word (`ui-egui/src/{keytips,widgets,equation_tab}.rs`)
+- **ค้นหาคำสั่ง** คำสั่งที่ต้องระบุค่าก่อนเปิดกล่อง เมนู บานหน้าต่าง หรือหน้า File ที่ตั้งค่านั้น แทนข้อความ bad parameters คำสั่งภายในที่ใช้ไม่ได้จากช่องค้นหาไม่แสดงแล้ว (`ui-egui/src/command_search.rs`)
+- **Modify Style มี "New documents based on this template"** บันทึกสไตล์ลงแม่แบบของเอกสารใหม่ ถ้าเขียนแม่แบบไม่ได้ กล่องบอกเหตุผลและเปิดค้างไว้ (`ui-egui/src/dialogs_style.rs`, `engine/src/cmd/{para,defaults}.rs`)
+- **Insert › Object** ถามหาไฟล์แล้วแทรกเนื้อหา (`ui-egui/src/file_dialogs.rs`)
+- **ปุ่ม Group บนริบบอน** ใช้ได้เมื่อเลือกวัตถุสองชิ้นขึ้นไป และเมนูมี Ungroup (`ui-egui/src/ribbon.rs`)
+
+#### เปลี่ยนแปลง
+
+- **เปิดไฟล์แม่แบบ (.dotx, .dotm, .dot) จากตัวจัดการไฟล์หรือลากมาวาง** สร้างเอกสารใหม่จากแม่แบบ File › Open ยังเปิดตัวแม่แบบเองเหมือนเดิม (`ui-egui/src/lib.rs`, `apps/doc4me/src/{main,apple_events}.rs`)
+- **โปรแกรมเริ่มที่แท็บ Home ทุกครั้ง** ไม่ใช่แท็บที่ปิดไว้ (`ui-egui/src/lib.rs`)
+- **ช่อง Font และ Font Size** กดลูกศรหรือหมุนล้อเมาส์เพื่อเลื่อนค่าได้เมื่อช่องนั้นมีแป้นพิมพ์อยู่ (`ui-egui/src/widgets.rs`)
+- **คลิกเข้ากล่องข้อความ** เปิดแท็บ Shape Format หนึ่งครั้ง หลังจากนั้นคงแท็บที่ผู้ใช้เลือก (`ui-egui/src/canvas.rs`)
+- **ขนาดหน้าจอโปรแกรมบนจอเล็กที่ระบบตั้งสเกลสูงมาก** ลดลงให้หน้าต่างพอดีจอ ขนาดที่ผู้ใช้เลือกเองไม่เปลี่ยน (`ui-egui/src/theme.rs`)
+
+#### แก้ไข
+
+- **กด Enter เลือกรายการในเมนูริบบอนด้วยแป้นพิมพ์แล้วข้อความที่เลือกไว้หาย** เพราะ Enter ตัวเดียวกันไปขึ้นย่อหน้าใหม่ในเอกสาร (`ui-egui/src/{canvas,lib}.rs`)
+- **Ctrl+H** ไม่เปิดกล่องเมื่อยังไม่เคยค้นหา และแทนที่ข้อความทันทีหลังเคยแทนที่ ตอนนี้เปิดกล่อง Find and Replace ที่แท็บ Replace ทุกครั้ง (`engine/src/cmd/edit.rs`)
+- **พิมพ์ต่อไม่ได้หลังคลิกแท็บ ช่องทำเครื่องหมาย ที่ว่างบนริบบอน หรือแถบสถานะ** แป้นพิมพ์กลับมาที่เอกสารเอง (`ui-egui/src/canvas.rs`)
+- **หน้า File ไม่บอกเหตุผลเมื่อเปิดหรือบันทึกไม่สำเร็จ** ข้อความอยู่บนแถบสถานะที่หน้านั้นบังไว้ ตอนนี้แสดงบนหน้า File (`ui-egui/src/{backstage,lib}.rs`)
+- **รหัสผ่านของแม่แบบที่เข้ารหัส** ถามแล้วเปิดเป็นเอกสารใหม่ ไม่ใช่เปิดตัวแม่แบบ (`ui-egui/src/dialogs.rs`)
+- **แถบชื่อและแถบสถานะในหน้าต่างแคบ** ปุ่มทับกันหรือล้นออกนอกหน้าต่าง (`ui-egui/src/chrome.rs`)
+- **บาน Styles** ปุ่ม Delete ของสไตล์ที่มีมาในโปรแกรมกดได้แต่ลบไม่ได้ ตอนนี้เป็นสีจาง (`ui-egui/src/panes.rs`)
+- **ตัวชี้เมาส์ของ Format Painter** ถูกรูปมือของลิงก์บังเมื่อกด Ctrl และคำแนะนำของลิงก์ทับเมนูคลิกขวา (`ui-egui/src/canvas.rs`)
+- **Shape Outline › Weight** ไม่ติ๊กความหนาของผืนผ้าใบวาดภาพ และเปลี่ยนความหนาแล้วสีเส้นหาย (`ui-egui/src/ribbon.rs`)
+
+#### ความเข้ากันได้
+
+- รูปแบบไฟล์ไม่เปลี่ยน .docx เดิมเปิดและบันทึกได้เหมือนเดิม ติดตั้งทับรุ่นก่อนได้ การตั้งค่าเดิมคงอยู่ ยกเว้นแท็บที่ปิดไว้ซึ่งไม่ถูกจำแล้ว
+- คำสั่งเดิมทุกคำสั่งรับพารามิเตอร์เดิม `insert.removeLink` เมื่อไม่ได้เลือกข้อความเอาออกทั้งลิงก์ที่เคอร์เซอร์อยู่
+
+#### การตรวจสอบ
+
+- `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo xtask assets`, `layers`, `parity` และ `wasm` ผ่าน
+- เทสต์ทั้งหมด 7,037 รายการผ่าน ไม่มีที่ไม่ผ่าน เทสต์หน้าต่างจริงที่เพิ่ม 40 ข้ออยู่ใน `ui-egui/src/window_tests/{ribbon_tips,links,page_pointer,keyboard_home,narrow_windows,file_page,styles_and_shapes}.rs` เทสต์ KeyTips ตรวจทุกแท็บในภาษาอังกฤษและไทย และเทสต์หนึ่งข้อรันทุกคำสั่งที่ช่องค้นหาแสดงบนทุกแท็บ
+
+#### ข้อจำกัดที่ทราบ
+
+- ตัวอักษร KeyTips ยังไม่ได้เทียบกับ Word และแกลเลอรีสไตล์บนแท็บ Home กับแกลเลอรีโครงสร้างสมการยังไม่มี KeyTip
+- ขนาดหน้าจอโปรแกรมบนจอเล็กคิดจากจอของหน้าต่างหลักเท่านั้น
+- ยังไม่ได้เทียบภาพกับ Microsoft Word และยังไม่ได้ลองบน Windows, macOS และโปรแกรมอ่านหน้าจอจริงในรอบนี้
+
 ### v1.2.6 · กล่องโต้ตอบที่เก็บค่าเดิมของเอกสาร กล่อง Custom Properties และคำแปล 55 ภาษา · 2026-12-29
 
 พอร์ตจาก WordCraft [`a17fb394ae`](https://github.com/storytold/wordcraft/commit/a17fb394ae96148bd9fa77716420e0459d924728) จากการเทียบเทสต์กล่องโต้ตอบ 48 ข้อของ WordCraft และเติมคำแปลจาก [craft-i18n `fa24f0d`](https://github.com/storytold/craft-i18n/commit/fa24f0d1b1096c62f67f4b4906683e0f62e01299)

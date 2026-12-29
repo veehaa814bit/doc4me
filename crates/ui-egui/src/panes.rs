@@ -792,7 +792,9 @@ fn styles(app: &mut WordApp, ui: &mut Ui) {
                         let _ = app.run("styles.updateToMatch", json!({"style": id}));
                         ui.close();
                     }
-                    if ui.button(tl!("Delete")).clicked() {
+                    // Built-in styles stay in the document, as in Word.
+                    let custom = app.session.doc.styles.get(&id).is_some_and(|s| !s.builtin);
+                    if ui.add_enabled(custom, egui::Button::new(tl!("Delete"))).clicked() {
                         let _ = app.run("styles.delete", json!({"style": id}));
                         ui.close();
                     }

@@ -245,16 +245,8 @@ pub enum Dialog {
         form: Box<crate::dialogs_properties::PropertiesForm>,
     },
     Link {
-        url: String,
-        text: String,
-        /// The ScreenTip.
-        tip: String,
-        /// Link to a place in the document instead of an external address.
-        place: bool,
-        /// The document's link targets, loaded when the internal tab is first shown.
-        targets: Option<Value>,
-        /// Selected internal destination and its displayed text.
-        pick: Option<(Value, String)>,
+        #[serde(flatten)]
+        form: Box<crate::dialogs_link::LinkForm>,
     },
     WordCount {
         stats: Value,
@@ -461,10 +453,12 @@ pub enum Dialog {
         #[serde(skip)]
         basis: Box<TableForm>,
     },
-    /// Opening a password-protected document (#55): the password, then `file.open` with
-    /// `params` again. The password is never serialised or printed.
+    /// Opening a password-protected document (#55): the password, then `command` (`file.open`, or
+    /// `file.newFromTemplate`) with `params` again. The password is never serialised or printed.
     Password {
         name: String,
+        #[serde(skip)]
+        command: String,
         #[serde(skip)]
         params: Value,
         #[serde(skip)]
@@ -1061,14 +1055,7 @@ impl Dialog {
                 let tab = if name == "paperSize" { crate::dialogs_page::PAPER_TAB } else { 0 };
                 Dialog::PageSetup { form: Box::new(crate::dialogs_page::PageForm::read(app, tab)) }
             }
-            "link" => Dialog::Link {
-                url: "https://".into(),
-                text: app.session.selected_text(),
-                tip: link_tip(app),
-                place: false,
-                targets: None,
-                pick: None,
-            },
+            "link" => Dialog::Link { form: Box::new(crate::dialogs_link::LinkForm::read(app)) },
             "wordCount" => Dialog::WordCount { stats: app.session.run("review.wordCount", &json!({})).unwrap_or_default() },
             "zoom" => Dialog::Zoom { percent: (app.session.view.zoom * 100.0).round() },
             "watermark" => Dialog::Watermark { text: "CONFIDENTIAL".into(), diagonal: true },
@@ -1376,6 +1363,7 @@ fn window_title(d: &Dialog) -> &'static str {
         Dialog::InsertTable { .. } => "Insert Table",
         Dialog::PageSetup { .. } => "Page Setup",
         Dialog::Properties { .. } => "Custom Properties",
+        Dialog::Link { form } if form.editing => "Edit Hyperlink",
         Dialog::Link { .. } => "Insert Hyperlink",
         Dialog::WordCount { .. } => "Word Count",
         Dialog::Zoom { .. } => "Zoom",
@@ -1512,12 +1500,6 @@ pub fn show(app: &mut WordApp, ctx: &egui::Context) {
 }
 
 /// The ScreenTip of the hyperlink at the selection, for Insert Hyperlink.
-fn link_tip(app: &WordApp) -> String {
-    let (from, _) = app.session.sel.ordered();
-    let tip = app.session.doc.para_at(&from).and_then(|p| p.props_of_char(from.off).link_tooltip().map(str::to_string));
-    tip.unwrap_or_default()
-}
-
 pub(crate) fn buttons(ui: &mut Ui, ok: &str) -> (bool, bool) {
     let mut r = (false, false);
     ui.add_space(8.0);
@@ -1768,7 +1750,7 @@ fn settle(mixed: &mut Vec<String>, key: &str) {
 }
 
 /// Give a text field the keyboard with all its text selected.
-fn select_field(ui: &Ui, field: &egui::Response, text: &str) {
+pub(crate) fn select_field(ui: &Ui, field: &egui::Response, text: &str) {
     field.request_focus();
     let mut state = egui::text_edit::TextEditState::load(ui.ctx(), field.id).unwrap_or_default();
     let all = egui::text::CCursorRange::two(egui::text::CCursor::new(0), egui::text::CCursor::new(text.chars().count()));
@@ -2520,91 +2502,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
         }
         Dialog::PageSetup { form } => crate::dialogs_page::show(app, ui, form),
         Dialog::Properties { form } => crate::dialogs_properties::show(app, ui, form),
-        Dialog::Link { url, text, tip, place, targets, pick } => {
-            ui.horizontal(|ui| {
-                ui.label(tl!("Link to:"));
-                ui.pick_value(place, false, tl!("Existing File or Web Page"));
-                if ui.pick_value(place, true, tl!("Place in This Document")).clicked() && targets.is_none() {
-                    *targets = app.run("link.targets", json!({})).ok();
-                }
-            });
-            ui.add_space(4.0);
-            egui::Grid::new("lnk").num_columns(2).show(ui, |ui| {
-                ui.label(tl!("Text to display:"));
-                ui.add(crate::widgets::text_line(text));
-                ui.end_row();
-                // The ScreenTip.
-                ui.label(tl!("Description:"));
-                ui.add(crate::widgets::text_line(tip));
-                ui.end_row();
-                if !*place {
-                    ui.label(tl!("Address:"));
-                    ui.add(crate::widgets::text_line(url));
-                    ui.end_row();
-                }
-            });
-            if *place {
-                ui.add_space(4.0);
-                ui.label(tl!("Select a place in this document:"));
-                let mut chosen: Option<(Value, String)> = None;
-                egui::Frame::group(ui.style()).show(ui, |ui| {
-                    egui::ScrollArea::vertical().max_height(220.0).min_scrolled_height(160.0).auto_shrink([false, true]).show(ui, |ui| {
-                        let is = |key: &str, value: &Value| pick.as_ref().is_some_and(|(params, _)| params.get(key) == Some(value));
-                        let top = tl!("Top of the Document").to_string();
-                        if ui.pick_label(is("top", &json!(true)), &top).clicked() {
-                            chosen = Some((json!({"top": true}), top));
-                        }
-                        let headings = targets.as_ref().and_then(|t| t.get("headings")).and_then(Value::as_array).cloned().unwrap_or_default();
-                        if !headings.is_empty() {
-                            ui.label(egui::RichText::new(tl!("Headings")).font(semibold(12.5)));
-                        }
-                        for heading in &headings {
-                            let (block, level) =
-                                (heading.get("block").cloned().unwrap_or_default(), heading.get("level").and_then(Value::as_u64).unwrap_or(1));
-                            let label = heading.get("text").and_then(Value::as_str).unwrap_or_default().to_string();
-                            ui.horizontal(|ui| {
-                                ui.add_space(14.0 * level.saturating_sub(1).min(8) as f32 + 8.0);
-                                if ui.pick_label(is("heading", &block), &label).clicked() {
-                                    chosen = Some((json!({"heading": block}), label));
-                                }
-                            });
-                        }
-                        let bookmarks = targets.as_ref().and_then(|t| t.get("bookmarks")).and_then(Value::as_array).cloned().unwrap_or_default();
-                        if !bookmarks.is_empty() {
-                            ui.label(egui::RichText::new(tl!("Bookmarks")).font(semibold(12.5)));
-                        }
-                        for name in bookmarks.iter().filter_map(Value::as_str) {
-                            ui.horizontal(|ui| {
-                                ui.add_space(8.0);
-                                if ui.pick_label(is("bookmark", &json!(name)), name).clicked() {
-                                    chosen = Some((json!({"bookmark": name}), name.to_string()));
-                                }
-                            });
-                        }
-                    });
-                });
-                if let Some(choice) = chosen {
-                    if text.is_empty() || pick.as_ref().is_some_and(|(_, previous)| previous == text) {
-                        *text = choice.1.clone();
-                    }
-                    *pick = Some(choice);
-                }
-            }
-            let (ok, cancel) = buttons(ui, tl!("OK"));
-            if ok {
-                if *place {
-                    let Some((mut params, _)) = pick.clone() else { return false };
-                    if !text.is_empty() {
-                        params["text"] = json!(text);
-                    }
-                    params["tooltip"] = json!(tip);
-                    let _ = app.run("insert.link", params);
-                } else {
-                    let _ = app.run("insert.link", json!({"url": url, "text": text, "tooltip": tip}));
-                }
-            }
-            ok || cancel
-        }
+        Dialog::Link { form } => crate::dialogs_link::show(app, ui, form),
         Dialog::WordCount { stats } => {
             // The setting can be changed meanwhile (the control channel).
             if stats.get("includeTextBoxes").and_then(Value::as_bool).is_some_and(|on| on != app.session.prefs.count_notes)
@@ -2827,7 +2725,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
         Dialog::TableStyle(f) => crate::dialogs_table_style::body(app, ui, f),
         Dialog::Insert(f) => crate::dialogs_insert::body(app, ui, f),
         Dialog::Refs(f) => crate::dialogs_refs::body(app, ui, f),
-        Dialog::Commands { query } => commands_body(app, ui, query),
+        Dialog::Commands { query } => crate::command_search::show(app, ui, query),
         Dialog::Icons { query, category, selected } => icons_body(app, ui, query, category, selected),
         Dialog::PasteSpecial { formats, choice, payload } => {
             ui.label(egui::RichText::new(tl!("Paste as:")).font(semibold(12.5)));
@@ -3025,7 +2923,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             }
             cancel
         }
-        Dialog::Password { name, params, password, message } => {
+        Dialog::Password { name, command, params, password, message } => {
             ui.label(crate::i18n::fmt(tl!("{name} is protected with a password."), &[("name", name)]));
             ui.add_space(4.0);
             ui.horizontal(|ui| {
@@ -3045,7 +2943,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                     o.insert("password".into(), json!(password.as_str()));
                 }
                 // `execute`, not `run`: Save Changes was asked when the open began.
-                match app.execute("file.open", p) {
+                match app.execute(command, p) {
                     Ok(_) => {
                         app.ui.backstage = false;
                         return true;
@@ -3763,92 +3661,6 @@ fn describe(st: &Value) -> String {
     parts.join(", ")
 }
 
-/// What Search Commands lists before anything is typed.
-const SEARCH_SUGGESTIONS: [&str; 5] = ["insert.table", "insert.picture", "review.spelling", "review.wordCount", "file.print"];
-
-/// Search Commands: the commands matching what is typed, and Find in the document. The arrow keys
-/// choose a row and Enter runs it; the first command that can run now starts chosen.
-fn commands_body(app: &mut WordApp, ui: &mut Ui, query: &mut String) -> bool {
-    use egui::{Key, Modifiers};
-    let (down, up, enter) = ui.input_mut(|i| {
-        let mut pressed = |key| i.consume_key(Modifiers::NONE, key);
-        (pressed(Key::ArrowDown), pressed(Key::ArrowUp), pressed(Key::Enter))
-    });
-    let r = ui.add(crate::widgets::text_line(query).hint_text(tl!("Type a command, e.g. \"insert table\"")).desired_width(380.0));
-    r.request_focus();
-    let q = query.to_lowercase();
-    let localized_q = crate::i18n::lowercase(query);
-    let reg = app.session.registry.clone();
-    let mut hits: Vec<&doc4me_engine::CommandSpec> = if q.trim().is_empty() {
-        ui.label(egui::RichText::new(tl!("Suggested")).small().weak());
-        SEARCH_SUGGESTIONS.iter().filter_map(|id| reg.get(id)).collect()
-    } else {
-        reg.all()
-            .iter()
-            .filter(|c| {
-                c.label.to_lowercase().contains(&q)
-                    || crate::i18n::lowercase(tl!(c.label)).contains(&localized_q)
-                    || c.id.to_lowercase().contains(&q)
-                    || c.location.to_lowercase().contains(&q)
-                    || crate::i18n::lowercase(&crate::i18n::location(c.location)).contains(&localized_q)
-            })
-            .collect()
-    };
-    // Keep an exact command ID and common Insert actions above broad matches on the
-    // Insert location, even when additional commands are registered.
-    hits.sort_by_key(|c| {
-        if c.id.eq_ignore_ascii_case(&q) {
-            0
-        } else if q == "insert" && matches!(c.id, "insert.table" | "insert.picture" | "insert.shape") {
-            1
-        } else {
-            2
-        }
-    });
-    hits.truncate(15);
-    let find = query.trim().to_string();
-    let rows = hits.len() + usize::from(!find.is_empty());
-    let usable: Vec<bool> = hits.iter().map(|c| crate::widgets::enabled(app, c.id)).collect();
-    // The chosen row, kept while the text stays the same.
-    let key = ui.id().with("chosen_command");
-    let kept = ui.data(|d| d.get_temp::<(String, usize)>(key)).filter(|(q, _)| q == query).map(|(_, at)| at);
-    let mut at = kept.unwrap_or_else(|| usable.iter().position(|on| *on).unwrap_or(hits.len()));
-    if down {
-        at = at.saturating_add(1);
-    }
-    if up {
-        at = at.saturating_sub(1);
-    }
-    at = at.min(rows.saturating_sub(1));
-    ui.data_mut(|d| d.insert_temp(key, (query.clone(), at)));
-    let mut chosen = (enter && rows > 0).then_some(at);
-    for (row, (c, on)) in hits.iter().zip(&usable).enumerate() {
-        let sc = crate::widgets::shortcut_text(app, c.id);
-        let label = format!("{}   —   {}", tl!(c.label), crate::i18n::location(c.location));
-        if ui.add_enabled(*on, egui::Button::new(label).selected(row == at).shortcut_text(sc).min_size(vec2(380.0, 0.0))).clicked() {
-            chosen = Some(row);
-        }
-    }
-    if !find.is_empty() {
-        let label = crate::i18n::fmt(tl!("Find “{text}” in the document"), &[("text", &find)]);
-        if ui.add(egui::Button::new(label).selected(at == hits.len()).truncate().min_size(vec2(380.0, 0.0))).clicked() {
-            chosen = Some(hits.len());
-        }
-    }
-    let Some(row) = chosen else { return ui.input(|i| i.key_pressed(Key::Escape)) };
-    match hits.get(row) {
-        Some(_) if !usable.get(row).copied().unwrap_or(false) => false,
-        Some(c) => {
-            let _ = app.run(c.id, json!({}));
-            true
-        }
-        None => {
-            crate::panes::find_in_navigation(app, ui.ctx(), &find);
-            true
-        }
-    }
-}
-
 /// path data; Insert (or a double click) runs `insert.icon`. Returns true to close.
 fn icons_body(app: &mut WordApp, ui: &mut Ui, query: &mut String, category: &mut String, selected: &mut String) -> bool {
     use doc4me_render::icon_lib::{self, Category};
@@ -4070,14 +3882,16 @@ mod tests {
     fn insert_hyperlink_takes_and_shows_a_screentip() {
         let mut app = app_with("");
         app.run("ui.dialog", json!({"name": "link"})).unwrap();
-        let Some(Dialog::Link { url, text, tip, .. }) = app.dialog.as_mut() else { panic!("no Link dialog") };
-        (*url, *text, *tip) = ("https://example.org/".into(), "here".into(), "More about it".into());
+        let Some(Dialog::Link { form }) = app.dialog.as_mut() else { panic!("no Link dialog") };
+        (form.url, form.text, form.tip) = ("https://example.org/".into(), "here".into(), "More about it".into());
         let mut app = press_ok(app, |_| {});
         let tip = |app: &WordApp| app.session.doc.body[0].as_para().unwrap().props_of_char(0).link_tooltip().map(str::to_string);
         assert_eq!(tip(&app).as_deref(), Some("More about it"));
         app.run("select.text", json!({"text": "here"})).unwrap();
         app.run("ui.dialog", json!({"name": "link"})).unwrap();
-        assert!(matches!(&app.dialog, Some(Dialog::Link { tip, .. }) if tip == "More about it"));
+        assert!(
+            matches!(&app.dialog, Some(Dialog::Link { form }) if form.tip == "More about it" && form.url == "https://example.org/" && form.editing)
+        );
     }
 
     #[test]

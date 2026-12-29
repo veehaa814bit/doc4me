@@ -104,6 +104,11 @@ pub fn recording(ctx: &Context, area: Rect, on: bool) {
     with(ctx, |s| (s.building.area, s.building.recording) = (Some(area), on));
 }
 
+/// The commands being drawn are the ribbon's.
+pub(crate) fn is_recording(ctx: &Context) -> bool {
+    with(ctx, |s| s.building.recording)
+}
+
 /// Whether the text box with the keyboard is one of the ribbon's.
 pub(crate) fn field_on_ribbon(ctx: &Context) -> bool {
     let Some(field) = ctx.memory(|m| m.focused()).and_then(|id| crate::widgets::place(ctx, id)) else { return false };
@@ -169,6 +174,15 @@ pub fn opened_from_keys(ctx: &Context, popup: Id) {
         s.list = Some(popup);
         s.focus_first = 3;
     });
+}
+
+/// Opens the list of the command `resp`, as Enter on it does.
+pub fn open_list(ctx: &Context, resp: &Response) {
+    let popup = Popup::default_response_id(resp);
+    opened_from_keys(ctx, popup);
+    Popup::open_id(ctx, popup);
+    // Where it is, in a window too narrow for the whole tab.
+    resp.scroll_to_me(None);
 }
 
 /// The open menu's rows are new ones and the keyboard was on an old one: the first takes the focus.

@@ -102,7 +102,7 @@ fn page_setup_says_why_margins_dont_fit() {
     let Some(Dialog::PageSetup { form }) = &h.state().dialog else { panic!("closed") };
     let why = form.message.clone();
     assert!(!why.is_empty());
-    assert!(h.query_by_label(&why).is_some(), "{why}");
+    assert_eq!(h.query_all_by_label(&why).count(), 2, "in the dialog and on the status bar: {why}");
     assert_eq!(h.state().session.doc, before);
     fill(&mut h, "Left:", "3");
     click(&mut h, Role::Button, "OK");

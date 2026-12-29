@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+- Press Alt or F10 for KeyTips on every ribbon button, box and dialog launcher, on the contextual and Developer tabs too, in every interface language. Buttons with a menu open it.
+- Insert and Edit Hyperlink have a dialog with text, address, tip and places in the document. Right-click a link to edit, open, copy or remove it.
+- Position places a picture or shape in line, at one of nine places on the page, or opens the layout options.
+- Command search opens the dialog, menu, pane or File page where a command needs more from you.
+- Modify Style can change the style for new documents too.
+- Opening a template from the file manager starts a new document from it; File › Open still opens the template.
+- Doc4Me starts on the Home tab. Clicking into a text box shows Shape Format.
+- Choosing a ribbon menu item with Enter no longer deletes the selected text, and Ctrl+H always opens Find and Replace.
+- Typing goes on in the document after you click a tab, a check box, empty ribbon space or the status bar.
+- The File pages say why a document couldn't be opened or saved.
+- The arrow keys and the mouse wheel step the Font and Font Size boxes.
+- The title bar and status bar fit narrow windows, and the interface fits small screens with a very large system scale.
 - Page Setup has paper size, header and footer distance, vertical alignment, different first page and Apply to. When the margins don't fit the paper it says so and stays open.
 - Paragraph has first line and hanging indents, every kind of line spacing, outline level and a preview.
 - Font and Paragraph over text that differs leave those boxes blank, and OK changes only what you set.
