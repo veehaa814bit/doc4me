@@ -358,7 +358,7 @@ fn default_margins(t: &Table, style: Option<&TableStyleProps>) -> [f32; 4] {
 pub fn cell_margins(doc: &doc4me_doc::Document, t: &Table, row: usize, cell: usize) -> [f32; 4] {
     let style = t.props.style.as_deref().and_then(|id| doc.styles.table_style(id));
     let defaults = default_margins(t, style.as_ref());
-    t.rows.get(row).and_then(|r| r.cells.get(cell)).and_then(|c| c.props.margins).unwrap_or(defaults)
+    t.rows.get(row).and_then(|r| r.cells.get(cell)).map_or(defaults, |c| c.props.resolved_margins(defaults))
 }
 
 /// The most paragraphs [`measure_table_columns`] lays out: a huge table is measured by its first
@@ -438,7 +438,7 @@ pub fn measure_table_columns(doc: &doc4me_doc::Document, t: &Table) -> Vec<(f32,
         let mut g = row.props.grid_before.min(doc4me_doc::table::MAX_COLS as u32) as usize;
         for cell in &row.cells {
             let span = cell.span();
-            let margins = cell.props.margins.unwrap_or(margins_def);
+            let margins = cell.props.resolved_margins(margins_def);
             let side = margins[1].max(0.0) + margins[3].max(0.0);
             let text = style.as_ref().map(|st| region_text(st, region_of(t, style.as_ref(), ri, g, span, ncols)));
             let env = crate::para::ParaEnv {
@@ -597,7 +597,7 @@ pub(crate) fn table_margins(doc: &doc4me_doc::Document, t: &Table) -> [f32; 4] {
 
 /// The right margin of the first row's last cell (the table's default without a row).
 fn last_cell_right_margin_in(t: &Table, def: [f32; 4]) -> f32 {
-    t.rows.first().and_then(|r| r.cells.last()).and_then(|c| c.props.margins).unwrap_or(def)[3]
+    t.rows.first().and_then(|r| r.cells.last()).map_or(def, |c| c.props.resolved_margins(def))[3]
 }
 
 /// How far an older-mode document (compatibility mode below 15) moves a table in the text out
@@ -612,7 +612,7 @@ fn legacy_outdent(t: &Table, style: Option<&TableStyleProps>, def: [f32; 4]) -> 
 }
 
 fn first_cell_left_margin_in(t: &Table, def: [f32; 4]) -> f32 {
-    t.rows.first().and_then(|r| r.cells.first()).and_then(|c| c.props.margins).unwrap_or(def)[1]
+    t.rows.first().and_then(|r| r.cells.first()).map_or(def, |c| c.props.resolved_margins(def))[1]
 }
 
 /// A cell's borders from the table style's conditional regions `r` it is in, later regions
@@ -1106,7 +1106,7 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
         // The row's largest top and bottom insets and its tallest cell content (see below).
         let (mut row_top, mut row_bottom, mut content) = (0.0f32, 0.0f32, 0.0f32);
         // The largest bottom margin the row's cells ask for, without borders or cell spacing.
-        let exact_extra = row.cells.iter().map(|c| c.props.margins.unwrap_or(margins_def)[2]).fold(0.0f32, f32::max);
+        let exact_extra = row.cells.iter().map(|c| c.props.resolved_margins(margins_def)[2]).fold(0.0f32, f32::max);
         let is_header = header_rows && ri == 0;
         let is_total = t.props.look.total_row && ri + 1 == nrows && nrows > 1;
         for (ci, cell) in row.cells.iter().enumerate() {
@@ -1116,7 +1116,7 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
             // Right to left: grid columns run from the right edge. The cell's margins stay on the
             // sides they name, as in Word.
             let (x0, x1) = if rtl { ((acc - x1).max(0.0), (acc - x0).max(0.0)) } else { (x0, x1) };
-            let margins = spaced(cell.props.margins.unwrap_or(margins_def), spacing);
+            let margins = spaced(cell.props.resolved_margins(margins_def), spacing);
             // The table's own inset from its edge, above the first row and below the last, and
             // with spacing between cells the table's frame border outside the cells' own (Word:
             // govuk-031's frame line stands 2.76 pt above its first cell's border, 0.75 pt of
@@ -1704,7 +1704,7 @@ fn row_margin(ctx: &Ctx, t: &Table, ri: usize, side: usize) -> f32 {
         row.cells
             .iter()
             .filter(|c| c.props.vmerge != VMerge::Continue)
-            .map(|c| c.props.margins.unwrap_or(def).get(side).copied().unwrap_or(0.0))
+            .map(|c| c.props.resolved_margins(def).get(side).copied().unwrap_or(0.0))
             .filter(|m| m.is_finite())
             .fold(0.0f32, f32::max)
             .clamp(0.0, 72.0)
@@ -2299,7 +2299,7 @@ fn column_content(ctx: &mut Ctx, t: &Table, style: Option<&TableStyleProps>, dep
                 let cell_at = at.map(|a| [a, &[ri as u32, ci as u32]].concat());
                 let (lo, hi) = blocks_content(ctx, &cell.blocks, text.as_ref(), depth, cell_at.as_deref());
                 any |= hi > 0.0;
-                let m = spaced(cell.props.margins.unwrap_or(margins_def), cell_spacing(t, style));
+                let m = spaced(cell.props.resolved_margins(margins_def), cell_spacing(t, style));
                 let need = (lo + m[1] + m[3], hi + m[1] + m[3]);
                 match cols.get_mut(g) {
                     Some(col) if span == 1 => *col = (col.0.max(need.0), col.1.max(need.1)),

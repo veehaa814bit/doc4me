@@ -29,7 +29,7 @@ pub(crate) fn text_area(app: &WordApp, layout: &DocLayout, page: usize) -> Optio
     let table = app.session.doc.table(story, &tp)?;
     let cell = table.rows.get(r)?.cells.get(c)?;
     let style_margins = table.props.style.as_deref().and_then(|id| app.session.doc.styles.table_style(id)).and_then(|style| style.parts.cell_margins);
-    let m = cell.props.margins.or(table.props.cell_margins).or(style_margins).unwrap_or([0.0, 5.4, 0.0, 5.4]);
+    let m = cell.props.resolved_margins(table.props.cell_margins.or(style_margins).unwrap_or([0.0, 5.4, 0.0, 5.4]));
     let (left, right) = (m[1].max(0.0), m[3].max(0.0));
     Some((b.x + left, (b.w - left - right).max(0.0)))
 }

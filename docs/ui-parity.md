@@ -1,6 +1,6 @@
 # UI parity with Microsoft Word
 
-> **Last reviewed:** 2026-12-29 · **Last updated:** 2026-12-29 · **Change:** Cross-references are links (Ctrl+click), Read Mode page colours, a caret that shows on dark highlighting, the ¶ in its own font, a note in pictures too large to open, and Change List Level draws each level.
+> **Last reviewed:** 2026-12-29 · **Last updated:** 2026-12-29 · **Change:** The ruler's four indent markers drag on their own, with names and one undo step. Before: cross-references are links (Ctrl+click), Read Mode page colours, a caret that shows on dark highlighting, the ¶ in its own font, a note in pictures too large to open, and Change List Level draws each level.
 
 The Ribbon's text highlighter applies the selected color to successive text drags. Quick Parts can save building blocks in the document. Print Preview exposes page navigation and zoom to connected commands. Recovery backs up active work and asks for confirmation before reclaiming older generations. [WordCraft comparison](gaps.md).
 
@@ -32,7 +32,7 @@ own (`AGENTS.md`: no Microsoft iconography, ever).
 | Task panes (Navigation, Styles, Comments, Reviewing, Format Picture/Shape, Thesaurus, Accessibility, Clipboard, Selection) | Navigation (long headings truncate with an ellipsis instead of expanding the pane, #759), Styles, Comments, Thesaurus, Restrict Editing, Accessibility (grouped findings, jump-to, fixes) and Alt Text (#386), Read Aloud, Zotero; Style Inspector (#236); Clipboard pane (#264) open | all | 70% | 4–6 |
 | Context menus (right-click) | text, spelling suggestions, fields (Update Field, Edit Field…, Toggle Field Codes, #339); right-click selects a picture, shape or text box and offers Wrap Text (styles, Move with Text / Fix Position on Page, #513); tables partial | rich per context | 60% | 3–5 |
 | Backstage (Home, New, Open, Info, Save As, Print, Share, Export, Options) | Home and New separate (#254), Info properties kept (#268), Options in Word's panes with working settings (#485), Print page with preview, page range and copies (#641) | | 68% | 4–6 |
-| Rulers: indents, tabs, margins, table columns | indents draggable (one undo, #62); tabs; table column drag pending (#49) | ✅ | 70% | 2–3 |
+| Rulers: indents, tabs, margins, table columns | First Line, Hanging, Left and Right Indent markers drag on their own (one undo, Esc takes back); tabs; margins; text and table columns | ✅ | 85% | 1–2 |
 | On-canvas objects: select, drag, resize handles, nudge | ✅ tested (#228); Shift+click selects multiple pictures, shapes and text boxes; Copy/Cut and Ctrl+C/Ctrl+V transfer each selected object once with its appearance and text box formatting | ✅ | 75% | — |
 | Tables on the page: drag column and row borders, resize handle past the bottom-right corner | ✅ resize cursors, dashed guide, one undo step per drag, selection kept; Shift moves one column; Esc cancels (#217). Missing: Ctrl and Alt drags, the left edge, borders of selected cells only, double-click AutoFit | ✅ | 80% | 1–2 |
 | Rotation handle, crop handles on canvas, alignment guides, smart guides | rotation handle (Shift: 15° steps), turned frames resize along their axes (#332); crop handles and guides missing | ✅ | 25% | 3–5 |
@@ -54,6 +54,7 @@ own (`AGENTS.md`: no Microsoft iconography, ever).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-29 | minor | Ruler: First Line, Hanging, Left and Right Indent markers, each dragged on its own and named on hover, snapping to the ruler's grid; the ruler shows the page in view and works in table cells and text boxes (follows WordCraft) |
 | 2026-12-29 | minor | Bullets, Numbering and Multilevel List: Change List Level shows each level the list defines as a drawn tile, with the current one marked; a click or the level's number moves the paragraph (follows WordCraft) |
 | 2026-12-29 | minor | Ctrl+click on a cross-reference (`REF … \h`) goes to its target; Read Mode Sepia and Inverse colour the page, the caret contrasts with what is behind it, a picture too large to open says so, and the ¶ is drawn in its own font, an input method's composition is drawn in the document's font, and a click in a grouped text box's text edits it (follows WordCraft) |
 | 2026-12-28 | trivial | Home › Paste is a split button: the icon pastes, the label and arrow open the menu |

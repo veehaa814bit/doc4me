@@ -720,6 +720,8 @@ fn env_hash(doc: &Document, opts: &LayoutOptions) -> u64 {
                 doc.settings.do_not_expand_shift_return,
                 doc.settings.allow_space_of_same_style_in_table,
                 doc.settings.do_not_suppress_indentation,
+                // An ODF document's drawing heights, padding and default tab stops differ.
+                doc.settings.odf.map(|o| o.tabs_from_indent),
             ),
             (doc.settings.hide_spelling_errors, doc.settings.hide_grammar_errors),
         ),
@@ -4711,7 +4713,6 @@ fn float_items(o: &InlineObject, rect: Rect, outer: (Spin, Point), story: StoryR
     }
 }
 
-/// A group's members, each with its rectangle when the group is at `rect`.
 /// `rect` moved (not turned) to where `spin` about `centre` takes its centre: a group member's
 /// frame inside its turned group.
 fn carried(rect: Rect, spin: Spin, centre: Point) -> Rect {
@@ -4720,6 +4721,7 @@ fn carried(rect: Rect, spin: Spin, centre: Point) -> Rect {
     Rect::new(rect.x + nx - cx, rect.y + ny - cy, rect.w, rect.h)
 }
 
+/// A group's members, each with its rectangle when the group is at `rect`.
 fn group_members(o: &InlineObject, rect: Rect) -> Vec<(Rect, &InlineObject)> {
     // Hidden members aren't placed (nor their text boxes laid out).
     o.group_rects(rect.x, rect.y, rect.w, rect.h)
@@ -4727,6 +4729,12 @@ fn group_members(o: &InlineObject, rect: Rect) -> Vec<(Rect, &InlineObject)> {
         .filter(|(_, c)| !c.is_hidden())
         .map(|([x, y, w, h], c)| (Rect::new(x, y, w, h), c))
         .collect()
+}
+
+/// [`group_members`] that are text boxes.
+pub(crate) fn group_text_boxes<'a>(doc: &Document, o: &'a InlineObject, rect: Rect) -> Vec<(Rect, &'a InlineObject)> {
+    let is_box = |c: &InlineObject| c.text_box().is_some_and(|id| doc.parts.get(&id).is_some_and(|p| p.kind == doc4me_doc::PartKind::TextBox));
+    group_members(o, rect).into_iter().filter(|(_, c)| is_box(c)).collect()
 }
 
 /// Wrap areas a page starts with: by page index, the floating objects (block, object
@@ -5175,7 +5183,15 @@ fn place_objects(
                 })
             } else {
                 let cx = x + line.cl_left(k).unwrap_or(0.0);
-                display::inline_rect(Some(obj), cx, c.object_base(y + (line.baseline - fl.top)), c.adv, c.obj_h, pl.rule_room(line, k))
+                display::inline_rect(
+                    Some(obj),
+                    cx,
+                    c.object_base(y + (line.baseline - fl.top)),
+                    c.adv,
+                    c.obj_h,
+                    pl.rule_room(line, k),
+                    ctx.doc.settings.compat_mode >= doc4me_doc::COMPAT_MODE_CURRENT,
+                )
             };
             let mut items = Vec::new();
             // Floating ones are drawn here; inline ones with their line.
@@ -5195,13 +5211,9 @@ fn place_objects(
             // too deep, too many).
             let centre = Point::new(rect.x + rect.w / 2.0, rect.y + rect.h / 2.0);
             let boxes: Vec<(u32, Rect)> = match obj {
-                InlineObject::Group { .. } => group_members(obj, rect)
+                InlineObject::Group { .. } => group_text_boxes(ctx.doc, obj, rect)
                     .into_iter()
-                    .filter_map(|(r, c)| {
-                        c.text_box()
-                            .filter(|id| ctx.doc.parts.get(id).is_some_and(|p| p.kind == doc4me_doc::PartKind::TextBox))
-                            .map(|id| (id, carried(r, float.spin(), centre)))
-                    })
+                    .filter_map(|(r, c)| Some((c.text_box()?, carried(r, float.spin(), centre))))
                     .collect(),
                 _ => text_box.map(|id| (id, rect)).into_iter().collect(),
             };
@@ -6754,7 +6766,7 @@ fn keep_next_room(ctx: &mut Ctx, block: usize, width: f32, after: f32, mut margi
                 let cant_split = t.rows.first().is_some_and(|r| r.props.cant_split) || is_layered_panel(t);
                 // The space after the paragraph before stands above the table too: zenodo-069's
                 // "Tableau 3" caption (10 pt after) goes to page 11 with its table in Word's PDF.
-                need += after;
+                need += after + t.props.own_space().0;
                 need += table_header_start_need(ctx, t, &tl).unwrap_or_else(|| {
                     // (All of a first row that can't leave a line for the next page: zenodo-069's
                     // "Tableau 3" caption goes to page 11 with its table in Word's PDF.)
@@ -7196,6 +7208,10 @@ fn place_table(ctx: &mut Ctx, pb: &mut PageBuilder, t: &doc4me_doc::Table, block
             .map(|(r, b, c, w, k)| (Rect::new(r.x, pb.y, r.w, (r.bottom() - pb.y).max(0.0)), *b, c.clone(), *w, *k))
             .collect();
         pb.y = below(&same_spot, pb.y, x0, x1);
+    }
+    // Its own space above (ODT), not at the top of a page.
+    if !pb.at_top() {
+        pb.y += t.props.own_space().0;
     }
     // One narrow enough stands beside the drawings there instead, as in Word, and its rows above a
     // drawing further down stay there, the others going on below it.
@@ -7913,6 +7929,8 @@ fn place_table(ctx: &mut Ctx, pb: &mut PageBuilder, t: &doc4me_doc::Table, block
         notes(ctx, pb, &carried);
     }
     whole_page(pb);
+    // Its own space below (ODT).
+    pb.y += t.props.own_space().1;
 }
 
 /// Footnotes referenced in the cell lines of a placed table row (or part of one) go to the
@@ -8343,6 +8361,8 @@ mod tests_linear;
 mod tests_nbsp;
 #[cfg(test)]
 mod tests_numeral;
+#[cfg(test)]
+mod tests_odf;
 #[cfg(test)]
 mod tests_page_ends;
 #[cfg(test)]

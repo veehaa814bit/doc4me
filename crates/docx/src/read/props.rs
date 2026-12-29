@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use doc4me_doc::para::cap_alt;
 use doc4me_doc::props::{
     Align, Border, BorderStyle, Borders, CellProps, CharProps, HeightRule, Highlight, LineSpacing, NumRef, ParaProps, Rgb, RowProps, TabAlign,
-    TabLeader, TabStop, TableFloat, TableLook, TableProps, TextAlignment, TextColor, TextDirection, Underline, VAlign, VMerge, VertAlign,
+    TabLeader, TabStop, TableFloat, TableLook, TableProps, TextAlignment, TextColor, TextDirection, ThemeFont, Underline, VAlign, VMerge, VertAlign,
 };
 use doc4me_doc::section::{
     ChapterSep, Columns, DocGrid, DocGridType, LineNumberRestart, LineNumbering, MAX_CHAR_SPACE, MAX_GRID_PITCH, NotePos, NoteProps, NoteRestart,
@@ -89,10 +89,6 @@ fn bounded_font_list(v: &str) -> Option<String> {
 /// Longest font name (or list of them) kept, bytes.
 const MAX_FONT_NAME: usize = 256;
 
-/// The font Word draws a complex-script theme slot in when the settings name no such language, or
-/// the theme has no font for it.
-const BIDI_THEME_FALLBACK_FONT: &str = "Times New Roman";
-
 /// A theme font set (`a:majorFont` or `a:minorFont`): its complex-script and East Asian
 /// typefaces and its per-script fonts (`a:font script="Arab" typeface="Times New Roman"`).
 #[derive(Default, Clone, Debug)]
@@ -103,6 +99,15 @@ pub struct ThemeFontSet {
 }
 
 impl ThemeFontSet {
+    /// These fonts as [`crate::package::THEME_FONTS`] keeps them, `key` being `major` or `minor`.
+    pub fn lines(&self, key: &str) -> String {
+        let clean = |v: &str| !v.is_empty() && !v.contains(['\t', '\n', '\r']);
+        let faces = [("face", "ea", self.ea.as_str()), ("face", "cs", self.cs.as_str())];
+        let scripts = self.scripts.iter().map(|(s, f)| ("script", s.as_str(), f.as_str()));
+        let kept = faces.into_iter().chain(scripts).filter(|(_, which, face)| clean(which) && clean(face));
+        kept.map(|(kind, which, face)| format!("{key}\t{kind}\t{which}\t{face}\n")).collect()
+    }
+
     /// `direct` when the theme gives one, else the font for `script`, else nothing.
     fn pick(&self, direct: &str, script: Option<&str>) -> String {
         if !direct.is_empty() {
@@ -192,7 +197,7 @@ impl PropCtx {
             _ => latin,
         };
         if script.is_empty() && t.ends_with("Bidi") {
-            return Some(BIDI_THEME_FALLBACK_FONT.to_string());
+            return Some(doc4me_doc::props::BIDI_THEME_FALLBACK_FONT.to_string());
         }
         let f = if script.is_empty() { latin } else { script };
         (!f.is_empty()).then(|| f.clone())
@@ -217,6 +222,29 @@ impl PropCtx {
         self.minor_bidi = of(minor, &self.minor_font);
         self.major_ea = major.pick(&major.ea, east_asia.and_then(script_for_language));
         self.minor_ea = minor.pick(&minor.ea, east_asia.and_then(script_for_language));
+    }
+
+    /// The fonts `majorEastAsia`, `minorEastAsia`, `majorBidi` and `minorBidi` stand for.
+    pub fn script_fonts(&self) -> doc4me_doc::props::ThemeScriptFonts {
+        doc4me_doc::props::ThemeScriptFonts {
+            major_ea: self.major_ea.clone(),
+            minor_ea: self.minor_ea.clone(),
+            major_cs: self.major_bidi.clone(),
+            minor_cs: self.minor_bidi.clone(),
+        }
+    }
+
+    /// The font and slot of a complex-script or East Asian theme font attribute of `w:rFonts`. An
+    /// East Asian slot the theme gives no font for has none: Word then takes one for the text's
+    /// language.
+    fn script_theme_font(&self, v: Option<&str>) -> Option<(Option<String>, ThemeFont)> {
+        let slot = ThemeFont::from_ooxml(v?)?;
+        let font = match slot {
+            ThemeFont::MajorEastAsia => Some(self.major_ea.clone()),
+            ThemeFont::MinorEastAsia => Some(self.minor_ea.clone()),
+            _ => self.theme_font(slot.ooxml()),
+        };
+        Some((font.filter(|f| !f.is_empty()), slot))
     }
 
     /// The theme colour `e` names in `attr` (`w:themeColor`, `w:themeFill`), through the colour
@@ -300,12 +328,23 @@ impl PropCtx {
                                 .and_then(bounded_font_list)
                             },
                         );
-                    // The complex-script font (Persian, Arabic, Hebrew text). A `w:cstheme` font is
-                    // left to inherit: the theme's per-script fonts aren't read.
-                    c.font_cs = k.attr("w:cs").filter(|f| !f.is_empty() && f.len() < 256).map(str::to_string);
-                    // The East Asian font (Chinese, Japanese, Korean text). A `w:eastAsiaTheme` font
-                    // is left to inherit, like `w:cstheme`.
-                    c.font_ea = k.attr("w:eastAsia").filter(|f| !f.is_empty() && f.len() < 256).map(str::to_string);
+                    // The Latin slots are kept while `font` came from them, for the save.
+                    if c.font.is_some() {
+                        let slot = |a: &str| k.attr(a).and_then(ThemeFont::from_ooxml);
+                        (c.font_ascii_theme, c.font_hansi_theme) = (slot("w:asciiTheme"), slot("w:hAnsiTheme"));
+                    }
+                    // The complex-script font (Thai, Persian, Arabic, Hebrew text) and the East Asian
+                    // one (Chinese, Japanese, Korean text): a theme font over the named one, as for
+                    // the Latin font.
+                    let plain = |a: &str| k.attr(a).filter(|f| !f.is_empty() && f.len() < 256).map(str::to_string);
+                    c.font_cs = plain("w:cs");
+                    if let Some((Some(f), slot)) = self.script_theme_font(k.attr("w:cstheme")) {
+                        (c.font_cs, c.font_cs_theme) = (Some(f), Some(slot));
+                    }
+                    c.font_ea = plain("w:eastAsia");
+                    if let Some((f, slot)) = self.script_theme_font(k.attr("w:eastAsiaTheme")) {
+                        (c.font_ea, c.font_ea_theme) = (f, Some(slot));
+                    }
                     if let Some(h) = k.attr("w:hint") {
                         c.hint_ea = Some(h == "eastAsia");
                     }
@@ -599,14 +638,19 @@ pub fn margins(e: &El) -> [f32; 4] {
     margins_over(e, [0.0; 4])
 }
 
-/// Margins element → [top, left, bottom, right], the sides it leaves out taken from `base`: a
-/// cell's `w:tcMar` that sets only its left margin keeps the table's others (govuk-020: a cell
-/// with left 0 keeps the default 5.4 pt right margin in Word's PDF).
+/// Margins element → [top, left, bottom, right], the sides it leaves out taken from `base`.
 pub fn margins_over(e: &El, base: [f32; 4]) -> [f32; 4] {
-    let get = |names: &[&str], i: usize| {
-        names.iter().find_map(|n| e.child(n)).and_then(|c| tw(c, "w:w")).unwrap_or(base.get(i).copied().unwrap_or(0.0)).clamp(0.0, 1584.0)
-    };
-    [get(&["w:top"], 0), get(&["w:left", "w:start"], 1), get(&["w:bottom"], 2), get(&["w:right", "w:end"], 3)]
+    let mut m = base;
+    for (to, side) in m.iter_mut().zip(margin_sides(e)) {
+        *to = side.unwrap_or(*to);
+    }
+    m
+}
+
+/// The sides a margins element sets: top, left, bottom, right.
+fn margin_sides(e: &El) -> [Option<f32>; 4] {
+    let get = |names: &[&str]| names.iter().find_map(|n| e.child(n)).and_then(|c| tw(c, "w:w")).map(|v| v.clamp(0.0, 1584.0));
+    [get(&["w:top"]), get(&["w:left", "w:start"]), get(&["w:bottom"]), get(&["w:right", "w:end"])]
 }
 
 impl PropCtx {
@@ -753,7 +797,16 @@ pub fn tcpr(pc: &PropCtx, e: &El) -> (CellProps, bool) {
             "w:shd" => c.shading = pc.shd_fill(k),
             "w:noWrap" => c.no_wrap = on_off(k),
             "w:hideMark" => c.hide_mark = on_off(k),
-            "w:tcMar" => c.margins = Some(margins(k)),
+            "w:tcMar" => {
+                // The sides it leaves out follow the table's margins (govuk-020: `w:tcMar` with only
+                // a left margin keeps the 5.4 pt right one in Word's PDF).
+                let sides = margin_sides(k);
+                c.margins = match sides {
+                    [Some(t), Some(l), Some(b), Some(r)] => Some([t, l, b, r]),
+                    _ => None,
+                };
+                c.partial_margins = (c.margins.is_none() && sides.iter().any(Option::is_some)).then_some(sides);
+            }
             "w:textDirection" => {
                 c.text_direction = TextDirection::from_ooxml(k.attr("w:val").unwrap_or(""));
                 c.text_direction_set = k.attr("w:val") == Some("lrTb");

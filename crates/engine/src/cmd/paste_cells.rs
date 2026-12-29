@@ -322,6 +322,7 @@ impl CellFormatting {
             dest.borders = src.borders;
             dest.valign = src.valign;
             dest.margins = src.margins;
+            dest.partial_margins = src.partial_margins;
             dest.text_direction = src.text_direction;
             dest.text_direction_set = src.text_direction_set;
             dest.no_wrap = src.no_wrap;

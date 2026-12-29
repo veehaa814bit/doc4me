@@ -1,12 +1,54 @@
 //! Property writers, in ECMA-376 schema element order.
 
+use doc4me_doc::Settings;
 use doc4me_doc::props::{
     Align, Border, BorderStyle, Borders, CellProps, CharProps, HeightRule, Highlight, LineSpacing, ParaProps, RowProps, TabAlign, TabLeader,
-    TableFloat, TableLook, TableProps, TextColor, VAlign, VMerge, VertAlign,
+    TableFloat, TableLook, TableProps, TextColor, ThemeFont, VAlign, VMerge, VertAlign,
 };
 
 use crate::units::{n, twips};
 use crate::xml::W;
+
+thread_local! {
+    /// The theme fonts of the document being written, for the theme slots of `w:rFonts`.
+    static THEME: std::cell::RefCell<Option<Settings>> = const { std::cell::RefCell::new(None) };
+}
+
+/// While it lives, `w:rFonts` keeps the theme slots that name their font in `settings`' theme.
+pub(super) struct ThemeScope(Option<Settings>);
+
+impl ThemeScope {
+    pub(super) fn enter(settings: &Settings) -> ThemeScope {
+        // The theme's fonts alone.
+        let fonts = Settings {
+            major_font: settings.major_font.clone(),
+            minor_font: settings.minor_font.clone(),
+            theme_script_fonts: settings.theme_script_fonts.clone(),
+            ..Settings::default()
+        };
+        ThemeScope(THEME.with(|t| t.replace(Some(fonts))))
+    }
+}
+
+impl Drop for ThemeScope {
+    fn drop(&mut self) {
+        let before = self.0.take();
+        THEME.with(|t| t.replace(before));
+    }
+}
+
+/// A theme slot worth writing beside `font`: it names that font in the theme being saved. When the
+/// font or the theme was changed it is left out, so Word shows `font` as Doc4Me does. An East Asian
+/// slot the theme gives no font for goes with no font.
+fn theme_slot(slot: Option<ThemeFont>, font: Option<&str>) -> Option<&'static str> {
+    let slot = slot?;
+    let names = |s: &Settings| match (s.theme_font(slot), font) {
+        (Some(a), Some(b)) => a.eq_ignore_ascii_case(b),
+        (None, None) => true,
+        _ => false,
+    };
+    THEME.with(|t| t.borrow().as_ref().is_some_and(names)).then(|| slot.ooxml())
+}
 
 fn toggle(w: &mut W, name: &str, v: Option<bool>) {
     match v {
@@ -47,6 +89,17 @@ pub fn rpr_inner(w: &mut W, c: &CharProps) {
     }
     if let Some(cs) = &c.font_cs {
         fonts.push(("w:cs", cs));
+    }
+    let slots = [
+        ("w:asciiTheme", c.font_ascii_theme, &c.font),
+        ("w:hAnsiTheme", c.font_hansi_theme, &c.font),
+        ("w:eastAsiaTheme", c.font_ea_theme, &c.font_ea),
+        ("w:cstheme", c.font_cs_theme, &c.font_cs),
+    ];
+    for (name, slot, font) in slots {
+        if let Some(v) = theme_slot(slot, font.as_deref()) {
+            fonts.push((name, v));
+        }
     }
     if c.hint_ea == Some(true) {
         fonts.push(("w:hint", "eastAsia"));
@@ -427,9 +480,16 @@ pub fn ppr_inner(w: &mut W, p: &ParaProps, framed: bool, num_change: Option<&Cha
 }
 
 pub fn margins(w: &mut W, tag: &str, m: &[f32; 4]) {
+    some_margins(w, tag, &m.map(Some));
+}
+
+/// Margins of the sides that are set (top, left, bottom, right).
+fn some_margins(w: &mut W, tag: &str, sides: &[Option<f32>; 4]) {
     w.open(tag, &[]);
-    for (name, v) in ["w:top", "w:left", "w:bottom", "w:right"].iter().zip(m.iter()) {
-        w.empty(name, &[("w:w", &twips(v.clamp(0.0, 1584.0))), ("w:type", "dxa")]);
+    for (name, v) in ["w:top", "w:left", "w:bottom", "w:right"].iter().zip(sides) {
+        if let Some(v) = v {
+            w.empty(name, &[("w:w", &twips(doc4me_geom::finite(*v).clamp(0.0, 1584.0))), ("w:type", "dxa")]);
+        }
     }
     w.close(tag);
 }
@@ -663,6 +723,8 @@ fn tcpr_inner(w: &mut W, c: &CellProps) {
     }
     if let Some(m) = &c.margins {
         margins(w, "w:tcMar", m);
+    } else if let Some(sides) = c.partial_margins.filter(|m| m.iter().any(Option::is_some)) {
+        some_margins(w, "w:tcMar", &sides);
     }
     if c.text_direction.is_turned() || c.text_direction_set {
         w.val("w:textDirection", c.text_direction.ooxml());

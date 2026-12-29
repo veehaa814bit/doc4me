@@ -163,6 +163,11 @@ fn every_char_prop_round_trips() {
         cs: Some(true),
         font_cs: Some("B Nazanin".into()),
         font_ea: Some("宋体".into()),
+        // Slots are kept while the theme names the font: see `theme_font_slots_are_resolved_and_kept`.
+        font_ascii_theme: None,
+        font_hansi_theme: None,
+        font_ea_theme: None,
+        font_cs_theme: None,
         hint_ea: Some(true),
         size_cs: Some(13.0),
         bold_cs: Some(false),

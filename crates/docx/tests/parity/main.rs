@@ -6,6 +6,7 @@
 
 mod alt_chunks;
 mod bidi_runs;
+mod cell_margin_inheritance;
 mod char_units;
 mod citations;
 mod comment_save_cost;

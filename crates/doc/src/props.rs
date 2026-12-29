@@ -555,6 +555,18 @@ pub struct CharProps {
     /// inherit, then `font`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub font_ea: Option<String>,
+    /// The theme font slots `font`, `font_ea` and `font_cs` were named by (`w:rFonts/@w:asciiTheme`,
+    /// `@w:hAnsiTheme`, `@w:eastAsiaTheme`, `@w:cstheme`), kept so saving writes them back while they
+    /// still name those fonts: the text goes on following the theme in Word. A slot belongs to its
+    /// font ([`CharProps::overlay`]); an East Asian slot the theme gives no font for has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub font_ascii_theme: Option<ThemeFont>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub font_hansi_theme: Option<ThemeFont>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub font_ea_theme: Option<ThemeFont>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub font_cs_theme: Option<ThemeFont>,
     /// The run is hinted as East Asian (`w:rFonts/@w:hint="eastAsia"`): characters both Latin and
     /// East Asian fonts hold (±, ×, °, curly quotes…) use the East Asian font. Latin letters keep
     /// the Latin font.
@@ -656,9 +668,19 @@ impl CharProps {
     /// The fields of `self` that differ from `base` (equal ones unset): what `self` adds when
     /// overlaid on `base`.
     pub fn minus(mut self, base: &CharProps) -> CharProps {
-        drop_same_fields!(self, base; style, font, sym_font, size, bold, italic, underline, underline_color, emphasis, strike, double_strike, color, highlight,
+        // A font and its theme slots are one value: they differ, or are unset, together.
+        if (&self.font, self.font_ascii_theme, self.font_hansi_theme) == (&base.font, base.font_ascii_theme, base.font_hansi_theme) {
+            (self.font, self.font_ascii_theme, self.font_hansi_theme) = (None, None, None);
+        }
+        if (&self.font_ea, self.font_ea_theme) == (&base.font_ea, base.font_ea_theme) {
+            (self.font_ea, self.font_ea_theme) = (None, None);
+        }
+        if (&self.font_cs, self.font_cs_theme) == (&base.font_cs, base.font_cs_theme) {
+            (self.font_cs, self.font_cs_theme) = (None, None);
+        }
+        drop_same_fields!(self, base; style, sym_font, size, bold, italic, underline, underline_color, emphasis, strike, double_strike, color, highlight,
             shading, border, vert_align, caps, small_caps, hidden, web_hidden, snap_to_grid, spacing, scale, position, kern, outline, shadow, emboss, engrave, lang, no_proof, rtl,
-            cs, font_cs, hint_ea, size_cs, bold_cs, italic_cs, lang_bidi, lang_ea, fit_text, east_asian, link, link_info, break_clear, ins, del);
+            cs, hint_ea, size_cs, bold_cs, italic_cs, lang_bidi, lang_ea, ligatures, fit_text, east_asian, link, link_info, break_clear, ins, del);
         self
     }
 
@@ -667,9 +689,24 @@ impl CharProps {
     /// Plain and complex-script properties inherit independently. Commands that intend to
     /// format both scripts must set both values explicitly.
     pub fn overlay(&mut self, patch: &CharProps) {
-        overlay_fields!(self, patch; style, font, sym_font, size, bold, italic, underline, underline_color, emphasis, strike, double_strike, color, highlight,
+        // A font brings its theme slots, or none: a slot left from the text below would name
+        // another font, and Word reads it over the named one. An East Asian slot can come alone
+        // (the theme has no font for it), and then replaces the font named below too.
+        if patch.font.is_some() {
+            self.font.clone_from(&patch.font);
+            (self.font_ascii_theme, self.font_hansi_theme) = (patch.font_ascii_theme, patch.font_hansi_theme);
+        }
+        if patch.font_ea.is_some() || patch.font_ea_theme.is_some() {
+            self.font_ea.clone_from(&patch.font_ea);
+            self.font_ea_theme = patch.font_ea_theme;
+        }
+        if patch.font_cs.is_some() {
+            self.font_cs.clone_from(&patch.font_cs);
+            self.font_cs_theme = patch.font_cs_theme;
+        }
+        overlay_fields!(self, patch; style, sym_font, size, bold, italic, underline, underline_color, emphasis, strike, double_strike, color, highlight,
             shading, border, vert_align, caps, small_caps, hidden, web_hidden, snap_to_grid, spacing, scale, position, kern, outline, shadow, emboss, engrave, lang, no_proof, rtl,
-            cs, font_cs, font_ea, hint_ea, size_cs, bold_cs, italic_cs, lang_bidi, lang_ea, ligatures, fit_text, east_asian, link, ins, del, fmt_change, break_clear);
+            cs, hint_ea, size_cs, bold_cs, italic_cs, lang_bidi, lang_ea, ligatures, fit_text, east_asian, link, ins, del, fmt_change, break_clear);
         // A link brings its own details, or none.
         if patch.link.is_some() || patch.link_info.is_some() {
             self.link_info = patch.link_info.clone();
@@ -684,6 +721,18 @@ impl CharProps {
     }
     pub fn is_empty(&self) -> bool {
         *self == CharProps::default()
+    }
+    /// Set the font by name (`None`: inherit it), so it no longer follows the theme.
+    pub fn set_font(&mut self, font: Option<String>) {
+        (self.font, self.font_ascii_theme, self.font_hansi_theme) = (font, None, None);
+    }
+    /// Set the complex-script font by name (`None`: inherit it).
+    pub fn set_font_cs(&mut self, font: Option<String>) {
+        (self.font_cs, self.font_cs_theme) = (font, None);
+    }
+    /// Set the East Asian font by name (`None`: inherit it).
+    pub fn set_font_ea(&mut self, font: Option<String>) {
+        (self.font_ea, self.font_ea_theme) = (font, None);
     }
     /// The font a character of this run is shown in: the symbol's own font when it has one
     /// ([`Self::sym_font`]), else the run's font.
@@ -723,6 +772,77 @@ impl CharProps {
     /// The hyperlink's ScreenTip.
     pub fn link_tooltip(&self) -> Option<&str> {
         self.link_info.as_ref().and_then(|i| i.tooltip.as_deref()).filter(|t| !t.is_empty())
+    }
+}
+
+/// A theme font slot of `w:rFonts` (`ST_Theme`, ECMA-376 §17.18.96): the theme's heading (major) or
+/// body (minor) font for one kind of text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ThemeFont {
+    MajorEastAsia,
+    MajorBidi,
+    MajorAscii,
+    MajorHAnsi,
+    MinorEastAsia,
+    MinorBidi,
+    MinorAscii,
+    MinorHAnsi,
+}
+
+impl ThemeFont {
+    pub const ALL: [ThemeFont; 8] = [
+        ThemeFont::MajorEastAsia,
+        ThemeFont::MajorBidi,
+        ThemeFont::MajorAscii,
+        ThemeFont::MajorHAnsi,
+        ThemeFont::MinorEastAsia,
+        ThemeFont::MinorBidi,
+        ThemeFont::MinorAscii,
+        ThemeFont::MinorHAnsi,
+    ];
+    /// The OOXML `ST_Theme` value.
+    pub fn ooxml(self) -> &'static str {
+        match self {
+            ThemeFont::MajorEastAsia => "majorEastAsia",
+            ThemeFont::MajorBidi => "majorBidi",
+            ThemeFont::MajorAscii => "majorAscii",
+            ThemeFont::MajorHAnsi => "majorHAnsi",
+            ThemeFont::MinorEastAsia => "minorEastAsia",
+            ThemeFont::MinorBidi => "minorBidi",
+            ThemeFont::MinorAscii => "minorAscii",
+            ThemeFont::MinorHAnsi => "minorHAnsi",
+        }
+    }
+    /// The slot an `ST_Theme` value names; `None` for any value outside the schema.
+    pub fn from_ooxml(v: &str) -> Option<ThemeFont> {
+        ThemeFont::ALL.into_iter().find(|t| t.ooxml() == v)
+    }
+    /// One of the heading fonts (`major…`) rather than the body ones.
+    pub fn is_major(self) -> bool {
+        matches!(self, ThemeFont::MajorEastAsia | ThemeFont::MajorBidi | ThemeFont::MajorAscii | ThemeFont::MajorHAnsi)
+    }
+}
+
+/// The fonts a document's theme gives East Asian and complex-script text, for the theme languages
+/// of its settings (`w:themeFontLang`); empty where it gives none. The Latin ones are
+/// [`Settings::major_font`](crate::Settings) and `minor_font`.
+#[derive(Clone, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ThemeScriptFonts {
+    pub major_ea: String,
+    pub minor_ea: String,
+    pub major_cs: String,
+    pub minor_cs: String,
+}
+
+/// The font Word draws a complex-script theme slot in when the settings name no such language, or
+/// the theme has no font for it.
+pub const BIDI_THEME_FALLBACK_FONT: &str = "Times New Roman";
+
+impl ThemeScriptFonts {
+    pub fn is_empty(&self) -> bool {
+        *self == ThemeScriptFonts::default()
     }
 }
 
@@ -1552,6 +1672,21 @@ pub struct TableProps {
     /// the right margin.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub bidi_visual: bool,
+    /// Space above and below a table in the text flow, points (an ODT table's `fo:margin-top` and
+    /// `fo:margin-bottom`; Word has none). Added to the spacing of the paragraphs around it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub space_before: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub space_after: Option<f32>,
+}
+
+impl TableProps {
+    /// The space above and below it that counts, points: at most 22 inches, Word's largest
+    /// paragraph spacing.
+    pub fn own_space(&self) -> (f32, f32) {
+        let of = |v: Option<f32>| v.filter(|v| v.is_finite() && *v > 0.0).map_or(0.0, |v| v.min(1584.0));
+        (of(self.space_before), of(self.space_after))
+    }
 }
 
 /// Where a floating table sits; the text after it wraps around it.
@@ -1676,6 +1811,9 @@ pub struct CellProps {
     pub valign: VAlign,
     /// Cell margins override (top, left, bottom, right), points.
     pub margins: Option<[f32; 4]>,
+    /// An override of some sides only, `margins` being unset; the others follow the table's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub partial_margins: Option<[Option<f32>; 4]>,
     /// Which way the cell's text runs.
     pub text_direction: TextDirection,
     /// The file states the horizontal direction (`lrTb`) outright; saving writes it back.
@@ -1701,6 +1839,21 @@ pub struct CellProps {
 }
 
 impl CellProps {
+    /// The cell's margins in a table whose own are `defaults` (top, left, bottom, right).
+    pub fn resolved_margins(&self, defaults: [f32; 4]) -> [f32; 4] {
+        self.margins.unwrap_or_else(|| {
+            let mut m = defaults;
+            for (to, side) in m.iter_mut().zip(self.partial_margins.unwrap_or_default()) {
+                *to = side.unwrap_or(*to);
+            }
+            m
+        })
+    }
+    /// Does the cell set no margins of its own?
+    pub fn table_margins(&self) -> bool {
+        self.margins.is_none() && self.partial_margins.is_none()
+    }
+
     /// The background picture's media keys: its own, and those of the formats a tracked change had
     /// before it.
     pub fn picture_keys(&self) -> impl Iterator<Item = &str> {

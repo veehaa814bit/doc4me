@@ -1918,6 +1918,79 @@ fn bidi_theme_slots_follow_the_theme_font_language() {
     }
 }
 
+/// Text set in theme fonts, as Word writes it by default: Thai takes the theme's font for the Thai
+/// script, East Asian text the one for the theme's East Asian language, and saving keeps the slots
+/// and the theme's fonts, so the text goes on following the theme in Word.
+#[test]
+fn theme_font_slots_are_resolved_and_kept_through_a_save() {
+    use doc4me_doc::props::ThemeFont;
+    let theme = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="T"><a:themeElements><a:fontScheme name="F"><a:majorFont><a:latin typeface="Verdana"/><a:ea typeface=""/><a:cs typeface=""/><a:font script="Jpan" typeface="Yu Gothic Light"/><a:font script="Thai" typeface="Angsana New"/></a:majorFont><a:minorFont><a:latin typeface="Tahoma"/><a:ea typeface=""/><a:cs typeface=""/><a:font script="Jpan" typeface="Yu Mincho"/><a:font script="Thai" typeface="Cordia New"/></a:minorFont></a:fontScheme></a:themeElements></a:theme>"#;
+    let styles = format!(
+        r#"<w:styles {W_NS}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:asciiTheme="minorHAnsi" w:eastAsiaTheme="minorEastAsia" w:hAnsiTheme="minorHAnsi" w:cstheme="minorBidi"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:rPr><w:rFonts w:asciiTheme="majorHAnsi" w:eastAsiaTheme="majorEastAsia" w:hAnsiTheme="majorHAnsi" w:cstheme="majorBidi"/></w:rPr></w:style></w:styles>"#
+    );
+    let body = r#"<w:p><w:r><w:t>เนื้อความ</w:t></w:r></w:p><w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>หัวเรื่อง</w:t></w:r></w:p><w:p><w:r><w:rPr><w:rFonts w:ascii="Georgia" w:hAnsi="Georgia" w:eastAsia="MS Mincho" w:cs="TH Sarabun New"/></w:rPr><w:t>ตรง</w:t></w:r></w:p>"#;
+    let open = |font_lang: &str| {
+        let settings = format!(r#"<w:settings {W_NS}>{font_lang}</w:settings>"#);
+        let rels = [
+            ("rId7", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings", "settings.xml"),
+            ("rId8", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles", "styles.xml"),
+            ("rId9", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme", "theme/theme1.xml"),
+        ];
+        let parts = [("word/theme/theme1.xml", theme), ("word/settings.xml", settings.as_str()), ("word/styles.xml", styles.as_str())];
+        doc4me_docx::read(&docx(body, &rels, &parts)).unwrap()
+    };
+    let shown = |d: &Document| -> Vec<(String, String, Option<String>)> {
+        let of = |p: &&Paragraph| {
+            let c = d.styles.resolve_char(p.props.style.as_deref(), &p.runs[0].props);
+            (c.font, c.font_cs, c.font_ea)
+        };
+        paras(d).iter().map(of).collect()
+    };
+    let row = |a: &str, b: &str, c: &str| (a.to_string(), b.to_string(), Some(c.to_string()));
+    let want = vec![
+        row("Tahoma", "Cordia New", "Yu Mincho"),
+        row("Verdana", "Angsana New", "Yu Gothic Light"),
+        row("Georgia", "TH Sarabun New", "MS Mincho"),
+    ];
+    let d = open(r#"<w:themeFontLang w:val="en-US" w:eastAsia="ja-JP" w:bidi="th-TH"/>"#);
+    assert_eq!(shown(&d), want);
+    let heading = &d.styles.get("Heading1").unwrap().chr;
+    assert_eq!((heading.font_cs_theme, heading.font_ea_theme), (Some(ThemeFont::MajorBidi), Some(ThemeFont::MajorEastAsia)));
+
+    // Saved: the slots, beside the fonts they name, and the theme's fonts for every script.
+    let out = doc4me_docx::write(&d).unwrap();
+    let parts = unzip(&out);
+    let saved = text(&parts, "word/styles.xml");
+    for (attr, values) in [
+        ("w:cstheme", ["minorBidi", "majorBidi"]),
+        ("w:eastAsiaTheme", ["minorEastAsia", "majorEastAsia"]),
+        ("w:asciiTheme", ["minorHAnsi", "majorHAnsi"]),
+    ] {
+        assert_eq!(attr_values(&saved, "w:rFonts", attr), values, "{attr}");
+    }
+    let saved = text(&parts, "word/theme/theme1.xml");
+    assert_eq!(attr_values(&saved, "a:font", "typeface"), ["Yu Gothic Light", "Angsana New", "Yu Mincho", "Cordia New"]);
+    assert!(attr_values(&text(&parts, "word/document.xml"), "w:rFonts", "w:cstheme").is_empty(), "a named font has no slot");
+    let again = doc4me_docx::read(&out).unwrap();
+    assert_eq!(shown(&again), want);
+    assert_eq!(again.styles.get("Heading1").unwrap().chr, *heading);
+
+    // A font chosen in place of the theme's drops the slot, which Word would read over it.
+    let mut d = again;
+    std::sync::Arc::make_mut(&mut d.styles).get_mut("Heading1").unwrap().chr.font_cs = Some("Sarabun".into());
+    let saved = text(&unzip(&doc4me_docx::write(&d).unwrap()), "word/styles.xml");
+    assert_eq!(attr_values(&saved, "w:rFonts", "w:cstheme"), ["minorBidi"]);
+
+    // No East Asian theme language: the slot names no font, and is kept so; Thai with no
+    // complex-script theme language is Times New Roman's, as in Word.
+    let d = open(r#"<w:themeFontLang w:val="en-US"/>"#);
+    let c = d.styles.resolve_char(Some("Heading1"), &Default::default());
+    assert_eq!((c.font_cs.as_str(), c.font_ea), ("Times New Roman", None));
+    let saved = text(&unzip(&doc4me_docx::write(&d).unwrap()), "word/styles.xml");
+    assert_eq!(attr_values(&saved, "w:rFonts", "w:eastAsiaTheme"), ["minorEastAsia", "majorEastAsia"]);
+    assert!(attr_values(&saved, "w:rFonts", "w:eastAsia").is_empty());
+}
+
 /// A `w:rFonts` fallback list longer than the reader keeps is cut at the last complete family
 /// within the bound, so the family a real list would pick survives while a hostile list cannot
 /// cost its whole length in every piece of text drawn in it.

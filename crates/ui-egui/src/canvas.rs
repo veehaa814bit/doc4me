@@ -183,6 +183,8 @@ pub struct CanvasState {
     pub tab_kind: doc4me_doc::props::TabAlign,
     /// A tab stop being placed or dragged on the ruler.
     pub(crate) tab_drag: Option<crate::ruler_tabs::TabDrag>,
+    /// A margin, indent or column edge being dragged on a ruler.
+    pub(crate) live_drag: Option<crate::ruler_indents::LiveDrag>,
     /// The last key ran an Alt shortcut: the text its key sends (it may arrive a frame later)
     /// isn't typed. The next key press clears it.
     pub(crate) swallow_text: bool,
@@ -399,6 +401,7 @@ impl Default for CanvasState {
             table_drag: None,
             tab_kind: Default::default(),
             tab_drag: None,
+            live_drag: None,
             link_from: None,
             a11y: Default::default(),
         }
@@ -3068,8 +3071,12 @@ fn rulers(app: &mut WordApp, ui: &mut Ui, h: Rect, v: Rect, rects: &[Rect], layo
     p.rect_filled(h, 0.0, t.canvas);
     p.rect_filled(v, 0.0, t.canvas);
     crate::ruler_tabs::selector(app, ui, corner);
-    let pi = app.session.page_hint.min(layout.pages.len().saturating_sub(1));
+    let caret_page = app.session.page_hint.min(layout.pages.len().saturating_sub(1));
+    let pi = ruler_page(rects, caret_page, app.canvas.canvas_rect);
     let (Some(page), Some(pr)) = (layout.pages.get(pi), rects.get(pi)) else { return };
+    let on_caret_page = pi == caret_page;
+    // `layout.margins` edits the caret's section: on a page of another one the margins are only shown.
+    let own_section = layout.pages.get(caret_page).is_some_and(|p| p.section == page.section);
     let scale = page_screen_scale(*pr, page, scale);
     let sect = app.session.doc.sections().get(page.section).map(|(_, s)| (*s).clone()).unwrap_or_default();
     // Horizontal.
@@ -3080,13 +3087,24 @@ fn rulers(app: &mut WordApp, ui: &mut Ui, h: Rect, v: Rect, rects: &[Rect], layo
     let text = Rect::from_min_max(pos2(x0 + page.body.x * scale, bar.min.y), pos2(x0 + page.body.right() * scale, bar.max.y));
     hp.rect_filled(text, 0.0, t.ruler);
     page_setup_on_double_click(app, ui, bar.intersect(h), "ruler_h_page_setup");
-    let rp = app.session.doc.para_at(&app.session.sel.focus).map(|para| app.session.doc.styles.resolve_para(&para.props));
+    // As the page draws it: a list level's indents are in the layout's formatting, not in the styles'.
+    let focus = app.session.sel.focus.clone();
+    let rp = on_caret_page
+        .then(|| {
+            layout
+                .para_props_at(&focus, pi)
+                .cloned()
+                .or_else(|| app.session.doc.para_at(&focus).map(|para| app.session.doc.styles.resolve_para(&para.props)))
+        })
+        .flatten();
     // Graduations in the File › Options unit.
     let (unit, div, step) = ruler_scale(app.session.units());
     // The caret paragraph's reading direction anchors the whole scale (#692): for a right-to-left
     // paragraph it runs from the page's right edge and the numbers increase right-to-left, so the
     // ruler matches the indent and tab markers, which sit at the paragraph's start edge.
-    let rtl = rp.as_ref().is_some_and(|rp| rp.bidi);
+    let rtl = rp.as_ref().map_or(sect.rtl && !on_caret_page, |rp| rp.bidi);
+    // What a drag snaps to.
+    let grid = crate::ruler_indents::drag_step(ui, unit, div);
     let origin = if rtl { page.w - page.body.right() } else { page.body.x };
     // A distance along the reading direction (points from the page's start edge) and back.
     let sx = |d: f32| ruler_x(d, x0, scale, page.w, rtl);
@@ -3109,88 +3127,32 @@ fn rulers(app: &mut WordApp, ui: &mut Ui, h: Rect, v: Rect, rects: &[Rect], layo
         (MarginEdge::Left, Rect::from_min_max(pos2(le - 10.0, bar.min.y), pos2(le + 3.0, bar.max.y))),
         (MarginEdge::Right, Rect::from_min_max(pos2(re - 3.0, bar.min.y), pos2(re + 10.0, bar.max.y))),
     ] {
-        margin_handle(app, ui, edge, zone, |p| (p.x - x0) / scale, &sect);
+        if own_section {
+            margin_handle(app, ui, edge, zone, |p| (p.x - x0) / scale, &sect, grid);
+        }
     }
     // The spaces between the section's columns; the indent markers go over them.
-    let columns = crate::column_ruler::show(app, ui, layout, pi, bar, x0, scale);
-    // Indent markers for the caret's paragraph (relative to its column, or cell text in a table).
-    let (col_x, w) = crate::table_ruler::text_area(app, layout, pi).unwrap_or((page.body.x, page.body.w));
+    let columns = if on_caret_page { crate::column_ruler::show(app, ui, layout, pi, bar, x0, scale) } else { None };
+    // The caret line's column: of the text, its table cell or its text box.
+    let (col_x, w) =
+        layout.para_column_at(&focus, pi).or_else(|| crate::table_ruler::text_area(app, layout, pi)).unwrap_or((page.body.x, page.body.w));
     let start = if rtl { page.w - (col_x + w) } else { col_x };
     if let Some(rp) = rp {
         // Indents and tabs are measured from the paragraph's start edge: the right margin of a
         // right-to-left paragraph, where the start-indent markers sit.
         let px = |s: f32| sx(start + s);
         let dist_at = |x: f32| s_at(x) - start;
-        let first = px(rp.indent_left + rp.indent_first);
-        let left = px(rp.indent_left);
-        let right = px(w - rp.indent_right);
-        let c = t.text_dim;
-        hp.add(egui::Shape::convex_polygon(
-            vec![pos2(first - 4.5, bar.min.y), pos2(first + 4.5, bar.min.y), pos2(first, bar.min.y + 5.0)],
-            t.ruler,
-            Stroke::new(1.0, c),
-        ));
-        hp.add(egui::Shape::convex_polygon(
-            vec![pos2(left - 4.5, bar.max.y - 3.0), pos2(left + 4.5, bar.max.y - 3.0), pos2(left, bar.max.y - 8.0)],
-            t.ruler,
-            Stroke::new(1.0, c),
-        ));
-        hp.rect(
-            Rect::from_min_max(pos2(left - 4.5, bar.max.y - 3.0), pos2(left + 4.5, bar.max.y + 1.0)),
-            0.0,
-            t.ruler,
-            Stroke::new(1.0, c),
-            egui::StrokeKind::Inside,
-        );
-        hp.add(egui::Shape::convex_polygon(
-            vec![pos2(right - 4.5, bar.max.y - 1.0), pos2(right + 4.5, bar.max.y - 1.0), pos2(right, bar.max.y - 6.0)],
-            t.ruler,
-            Stroke::new(1.0, c),
-        ));
         let tab_ruler = crate::ruler_tabs::Ruler { bar, text, width: w, step: unit / div as f32 / 2.0, rtl, x_of: &px, dist_at: &dist_at };
         crate::ruler_tabs::stops(app, ui, &hp, &tab_ruler, &rp.tabs);
         // Over the ruler's own surface, where a press sets a tab stop.
         if let Some(columns) = &columns {
-            crate::column_ruler::grips(app, ui, columns, bar, x0, scale);
+            crate::column_ruler::grips(app, ui, columns, bar, x0, scale, grid);
         }
         // Table column borders, registered before the paragraph indent grips.
         crate::table_ruler::columns(app, ui, layout, pi, bar, x0, scale);
-        // Dragging the left-indent marker.
-        let id = ui.id().with("ruler_left");
-        let mr = Rect::from_center_size(pos2(left, bar.max.y - 3.0), vec2(12.0, 12.0));
-        let r = ui.interact(mr, id, Sense::drag());
-        if r.dragged()
-            && let Some(pp) = r.interact_pointer_pos()
-        {
-            let pt = dist_at(pp.x).clamp(-col_x, (w - 18.0).max(-col_x));
-            let snapped = (pt / 4.5).round() * 4.5;
-            if !r.drag_started() {
-                app.session.join_next_undo();
-            }
-            let _ = app.run("para.indents", json!({"left": snapped}));
-        }
-        let fr = Rect::from_center_size(pos2(first, bar.min.y + 3.0), vec2(12.0, 10.0));
-        let r = ui.interact(fr, ui.id().with("ruler_first"), Sense::drag());
-        if r.dragged()
-            && let Some(pp) = r.interact_pointer_pos()
-        {
-            let pt = dist_at(pp.x) - rp.indent_left;
-            if !r.drag_started() {
-                app.session.join_next_undo();
-            }
-            let _ = app.run("para.indents", json!({"firstLine": (pt / 4.5).round() * 4.5}));
-        }
-        let rr = Rect::from_center_size(pos2(right, bar.max.y - 3.0), vec2(12.0, 12.0));
-        let r = ui.interact(rr, ui.id().with("ruler_right"), Sense::drag());
-        if r.dragged()
-            && let Some(pp) = r.interact_pointer_pos()
-        {
-            let pt = w - dist_at(pp.x);
-            if !r.drag_started() {
-                app.session.join_next_undo();
-            }
-            let _ = app.run("para.indents", json!({"right": (pt / 4.5).round() * 4.5}));
-        }
+        // The indent markers, over all of those.
+        let indents = crate::ruler_indents::Indents::of(&rp, page.number, app.session.doc.settings.odf.is_some());
+        crate::ruler_indents::markers(app, ui, &hp, &tab_ruler, &indents, (start, page.w - start - w), grid);
     }
     // Vertical.
     let vp = ui.painter_at(v);
@@ -3202,7 +3164,9 @@ fn rulers(app: &mut WordApp, ui: &mut Ui, h: Rect, v: Rect, rects: &[Rect], layo
     page_setup_on_double_click(app, ui, vbar.intersect(v), "ruler_v_page_setup");
     for (edge, ey) in [(MarginEdge::Top, te), (MarginEdge::Bottom, be)] {
         let zone = Rect::from_min_max(pos2(vbar.min.x, ey - 4.0), pos2(vbar.max.x, ey + 4.0));
-        margin_handle(app, ui, edge, zone, |p| (p.y - y0) / scale, &sect);
+        if own_section {
+            margin_handle(app, ui, edge, zone, |p| (p.y - y0) / scale, &sect, grid);
+        }
     }
     let origin = page.body.y;
     let mut k = -((origin / unit).ceil() as i32) * div;
@@ -3228,7 +3192,9 @@ fn rulers(app: &mut WordApp, ui: &mut Ui, h: Rect, v: Rect, rects: &[Rect], layo
             break;
         }
     }
-    crate::table_ruler::rows(app, ui, layout, pi, vbar, y0, scale);
+    if on_caret_page {
+        crate::table_ruler::rows(app, ui, layout, pi, vbar, y0, scale);
+    }
 }
 
 /// One mark drawn along a horizontal ruler.
@@ -3238,6 +3204,21 @@ enum RulerMark {
     Label(i32),
     /// A tick line, `len` screen points long.
     Tick(f32),
+}
+
+/// The page the rulers show: the caret's, or while that is scrolled out of `view` the page most of
+/// is in it, so the rulers still line up with what is on the screen.
+fn ruler_page(rects: &[Rect], caret_page: usize, view: Option<Rect>) -> usize {
+    let Some(view) = view else { return caret_page };
+    let area = |r: &Rect| {
+        let r = r.intersect(view);
+        if r.is_positive() { r.width() * r.height() } else { 0.0 }
+    };
+    if rects.get(caret_page).is_some_and(|r| area(r) > 0.0) {
+        return caret_page;
+    }
+    let most = rects.iter().enumerate().map(|(i, r)| (i, area(r))).filter(|(_, a)| *a > 0.0).max_by(|a, b| a.1.total_cmp(&b.1));
+    most.map_or(caret_page, |(i, _)| i)
 }
 
 /// Double-click a ruler to open Page Setup.
@@ -3347,9 +3328,9 @@ impl MarginEdge {
 const MIN_TEXT: f32 = 72.0;
 
 /// The margin (points) after dragging `edge` of the text area on a ruler to `at` points from the
-/// page's left (or top) edge: snapped to 1/16 inch, never negative, and leaving at least an inch
-/// of text between it and the opposite margin.
-pub(crate) fn dragged_margin(edge: MarginEdge, at: f32, s: &doc4me_doc::section::SectionProps) -> f32 {
+/// page's left (or top) edge: snapped to `step` points, never negative, and leaving at least an
+/// inch of text between it and the opposite margin.
+pub(crate) fn dragged_margin(edge: MarginEdge, at: f32, s: &doc4me_doc::section::SectionProps, step: f32) -> f32 {
     let (raw, room, cur) = match edge {
         MarginEdge::Left => (at - s.gutter, s.page_w - s.margin_right - s.gutter - MIN_TEXT, s.margin_left),
         MarginEdge::Right => (s.page_w - at, s.page_w - s.margin_left - s.gutter - MIN_TEXT, s.margin_right),
@@ -3359,31 +3340,43 @@ pub(crate) fn dragged_margin(edge: MarginEdge, at: f32, s: &doc4me_doc::section:
     if !raw.is_finite() || !room.is_finite() {
         return cur;
     }
-    ((raw / 4.5).round() * 4.5).clamp(0.0, room.max(0.0))
+    crate::ruler_indents::snap(raw, step).clamp(0.0, room.max(0.0))
 }
 
 /// A draggable margin edge on a ruler: `to_pt` turns the pointer into points from the page's
 /// left (or top) edge. A whole drag is one undo step, through `layout.margins`.
-fn margin_handle(app: &mut WordApp, ui: &Ui, edge: MarginEdge, zone: Rect, to_pt: impl Fn(Pos2) -> f32, sect: &doc4me_doc::section::SectionProps) {
+fn margin_handle(
+    app: &mut WordApp,
+    ui: &Ui,
+    edge: MarginEdge,
+    zone: Rect,
+    to_pt: impl Fn(Pos2) -> f32,
+    sect: &doc4me_doc::section::SectionProps,
+    step: f32,
+) {
     let cursor =
         if matches!(edge, MarginEdge::Left | MarginEdge::Right) { egui::CursorIcon::ResizeHorizontal } else { egui::CursorIcon::ResizeVertical };
     let r = ui.interact(zone, ui.id().with(("ruler_margin", edge)), Sense::drag()).on_hover_cursor(cursor);
+    crate::widgets::name_button(&r, tl!(edge.label()));
     let r = if r.dragged() { r } else { r.on_hover_text(tl!(edge.label())) };
-    if r.dragged()
-        && let Some(pp) = r.interact_pointer_pos()
-    {
+    if let Some(pp) = crate::ruler_indents::live_drag(app, ui, &r) {
         let v = if app.session.doc.settings.gutter_at_top {
             // The gutter lies above the text, so it is no part of the sides, and the top edge is
             // the margin and the gutter together.
             let sides = doc4me_doc::section::SectionProps { gutter: 0.0, ..sect.clone() };
-            dragged_margin(edge, to_pt(pp) - if edge == MarginEdge::Top { sect.gutter } else { 0.0 }, &sides)
+            dragged_margin(edge, to_pt(pp) - if edge == MarginEdge::Top { sect.gutter } else { 0.0 }, &sides, step)
         } else {
-            dragged_margin(edge, to_pt(pp), sect)
+            dragged_margin(edge, to_pt(pp), sect, step)
         };
-        if !r.drag_started() {
-            app.session.join_next_undo();
+        let was = match edge {
+            MarginEdge::Left => sect.margin_left,
+            MarginEdge::Right => sect.margin_right,
+            MarginEdge::Top => sect.margin_top,
+            MarginEdge::Bottom => sect.margin_bottom,
+        };
+        if (v - was).abs() > 1e-3 {
+            crate::ruler_indents::live_run(app, "layout.margins", json!({ edge.param(): v }));
         }
-        let _ = app.run("layout.margins", json!({ edge.param(): v }));
     }
 }
 
@@ -3873,21 +3866,21 @@ mod tests {
             gutter: 0.0,
             ..Default::default()
         };
-        assert_eq!(dragged_margin(MarginEdge::Left, 100.0, &s), 99.0, "snapped to 1/16 inch");
-        assert_eq!(dragged_margin(MarginEdge::Right, 612.0 - 36.0, &s), 36.0);
-        assert_eq!(dragged_margin(MarginEdge::Left, -50.0, &s), 0.0, "never negative");
-        assert_eq!(dragged_margin(MarginEdge::Left, 600.0, &s), 612.0 - 72.0 - 72.0, "an inch of text is left");
-        assert_eq!(dragged_margin(MarginEdge::Right, 0.0, &s), 612.0 - 72.0 - 72.0);
-        assert_eq!(dragged_margin(MarginEdge::Top, 9.0, &s), 9.0);
-        assert_eq!(dragged_margin(MarginEdge::Bottom, 100.0, &s), 792.0 - 72.0 - 72.0);
+        assert_eq!(dragged_margin(MarginEdge::Left, 100.0, &s, 4.5), 99.0, "snapped to 1/16 inch");
+        assert_eq!(dragged_margin(MarginEdge::Right, 612.0 - 36.0, &s, 4.5), 36.0);
+        assert_eq!(dragged_margin(MarginEdge::Left, -50.0, &s, 4.5), 0.0, "never negative");
+        assert_eq!(dragged_margin(MarginEdge::Left, 600.0, &s, 4.5), 612.0 - 72.0 - 72.0, "an inch of text is left");
+        assert_eq!(dragged_margin(MarginEdge::Right, 0.0, &s, 4.5), 612.0 - 72.0 - 72.0);
+        assert_eq!(dragged_margin(MarginEdge::Top, 9.0, &s, 4.5), 9.0);
+        assert_eq!(dragged_margin(MarginEdge::Bottom, 100.0, &s, 4.5), 792.0 - 72.0 - 72.0);
         let g = doc4me_doc::section::SectionProps { gutter: 36.0, ..s.clone() };
-        assert_eq!(dragged_margin(MarginEdge::Left, 144.0, &g), 108.0, "the gutter isn't margin");
-        assert_eq!(dragged_margin(MarginEdge::Left, f32::NAN, &s), 72.0, "junk keeps the margin");
+        assert_eq!(dragged_margin(MarginEdge::Left, 144.0, &g, 4.5), 108.0, "the gutter isn't margin");
+        assert_eq!(dragged_margin(MarginEdge::Left, f32::NAN, &s, 4.5), 72.0, "junk keeps the margin");
 
         // Through the command: the result is applied and is one undo step.
         let mut app = WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::new()), Default::default());
         let sect = doc4me_engine::cmd::page::sect(&app.session);
-        let v = dragged_margin(MarginEdge::Left, sect.page_w, &sect);
+        let v = dragged_margin(MarginEdge::Left, sect.page_w, &sect, 4.5);
         app.run("layout.margins", json!({"left": v})).unwrap();
         let after = doc4me_engine::cmd::page::sect(&app.session);
         assert!(after.page_w - after.margin_left - after.margin_right - after.gutter >= MIN_TEXT - 0.01);

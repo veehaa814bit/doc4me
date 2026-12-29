@@ -1673,7 +1673,7 @@ pub(crate) fn edit_obj(s: &mut Session, pos: &Pos, f: impl Fn(&mut InlineObject)
 
 fn edit_float(s: &mut Session, pos: &Pos, f: impl Fn(&mut Float)) -> Result<InlineObject, CmdError> {
     edit_obj(s, pos, |o| {
-        let before = o.frame().map(|(_, _, f)| f.spin());
+        let before = o.frame().map(|(_, _, f)| (f.spin(), f.is_bare_turn()));
         if let Some(float) = o.float_mut() {
             f(float);
         }
@@ -1696,7 +1696,7 @@ pub(crate) fn top_of_stack(doc: &doc4me_doc::Document) -> u32 {
 fn with_float(s: &mut Session, f: impl Fn(&mut Float)) -> CmdResult {
     let top = top_of_stack(&s.doc);
     with_obj(s, |o| {
-        let before = o.frame().map(|(_, _, f)| f.spin());
+        let before = o.frame().map(|(_, _, f)| (f.spin(), f.is_bare_turn()));
         if let Some(float) = o.float_mut() {
             let was_inline = float.wrap == Wrap::Inline;
             f(float);
@@ -1718,10 +1718,12 @@ fn with_float(s: &mut Session, f: impl Fn(&mut Float)) -> CmdResult {
 /// bounds' overhang, as Word rewrites it when an object is rotated, keeping the room for its
 /// shadow and glow. Layout takes an inline object's room from its size and effect extent only,
 /// as Word does (zenodo-085's picture turned 5° with no effect extent takes just its height).
-fn keep_rotated_room(o: &mut InlineObject, before: Option<doc4me_geom::Spin>) {
+fn keep_rotated_room(o: &mut InlineObject, before: Option<(doc4me_geom::Spin, bool)>) {
     let Some((w, h, f)) = o.frame() else { return };
-    let Some(before) = before.filter(|b| *b != f.spin()) else { return };
-    let old = Float { rot: before.deg, flip_h: before.flip_h, flip_v: before.flip_v, ..Float::default() }.spin_pad(w, h);
+    let Some((before, bare)) = before.filter(|(b, _)| *b != f.spin()) else { return };
+    // One turned with no room for the turn (another program's file) had none to take back.
+    let old =
+        if bare { (0.0, 0.0) } else { Float { rot: before.deg, flip_h: before.flip_h, flip_v: before.flip_v, ..Float::default() }.spin_pad(w, h) };
     let new = f.spin_pad(w, h);
     let (dx, dy) = (new.0 - old.0, new.1 - old.1);
     if let Some(float) = o.float_mut() {
@@ -3051,6 +3053,23 @@ mod tests {
 
     /// #332: Rotate and Flip turn the frame (an angle and mirroring), never the pixels; an exact
     /// angle is normalised; each is one undo step; the rotated frame takes its rotated room.
+    /// A picture another program turned with no room for the turn: turning it on gives its line the
+    /// room of its new turned bounds, not the change from bounds it never had.
+    #[test]
+    fn turning_a_picture_that_kept_no_room_gives_it_its_turned_bounds() {
+        let mut s = Session::new(doc4me_doc::Document::from_text(""));
+        s.run("insert.shape", &json!({"kind": "rectangle"})).unwrap();
+        s.run("arrange.wrap", &json!({"wrap": "inline"})).unwrap();
+        with_float(&mut s, |f| f.rot = 90.0).unwrap();
+        with_float(&mut s, |f| f.effect = [0.0; 4]).unwrap();
+        let float = |s: &Session| selected(s).unwrap().1.frame().unwrap().2.clone();
+        assert!(float(&s).is_bare_turn(), "{:?}", float(&s));
+        s.run("arrange.rotation", &json!({"degrees": 45})).unwrap();
+        let (w, h, f) = selected(&s).unwrap().1.frame().map(|(w, h, f)| (w, h, f.clone())).unwrap();
+        let (x, y) = f.spin_pad(w, h);
+        assert!(f.effect.iter().zip([x, y, x, y]).all(|(a, b)| (a - b).abs() < 0.01), "{f:?} against {x}, {y}");
+    }
+
     #[test]
     fn rotate_and_flip_turn_the_frame_not_the_pixels() {
         let mut s = Session::new(doc4me_doc::Document::new());

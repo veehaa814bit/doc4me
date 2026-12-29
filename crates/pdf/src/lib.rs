@@ -38,7 +38,7 @@ use doc4me_doc::section::NumFormat;
 use doc4me_doc::{Document, Path as DocPath, Rgb, StoryRef};
 use doc4me_fonts::FaceRef;
 use doc4me_geom::Rect;
-use doc4me_layout::display::{DisplayOptions, Draw, MarkupOptions, Stroke as LineStyle, item_display};
+use doc4me_layout::display::{DisplayOptions, Draw, ItemDisplay, MarkupOptions, Stroke as LineStyle};
 use doc4me_layout::paint::Paint;
 use doc4me_layout::para::{ClKind, LineEnd};
 use doc4me_layout::wordart::ArtPaint;
@@ -736,6 +736,17 @@ fn ok(v: f32) -> bool {
     v.is_finite() && v.abs() < 1e6
 }
 
+/// A centred page picture's size: its natural size (pixels at 96 dpi), made smaller by one factor
+/// both ways where it is more than four pages wide or tall, so it keeps its shape.
+fn centred_size(pw: u32, ph: u32, w: f32, h: f32) -> (f32, f32) {
+    let (nw, nh) = (pw as f32 * 0.75, ph as f32 * 0.75);
+    if !(nw > 0.0 && nh > 0.0) {
+        return (0.0, 0.0);
+    }
+    let k = ((w * 4.0) / nw).min((h * 4.0) / nh).min(1.0);
+    (nw * k, nh * k)
+}
+
 fn rect_path(r: &Rect) -> Option<Path> {
     if !(ok(r.x) && ok(r.y) && ok(r.w) && ok(r.h)) || r.w <= 0.0 || r.h <= 0.0 {
         return None;
@@ -1213,9 +1224,10 @@ impl Exporter<'_> {
             placeholders: false,
             ..Default::default()
         };
+        let shown = ItemDisplay::new(self.doc, page);
         for (order, it) in page.header.iter().map(|it| (0, it)).chain(page.footer.iter().map(|it| (usize::MAX, it))) {
             self.at.1 = order;
-            let draws = item_display(self.doc, page, it, &dopts);
+            let draws = shown.draws(it, &dopts);
             self.tagged(s, Role::Artifact(ArtifactType::Other), None, |me, s| {
                 for d in &draws {
                     me.draw(s, d);
@@ -1224,7 +1236,7 @@ impl Exporter<'_> {
         }
         for (i, it) in page.items.iter().enumerate() {
             self.at.1 = i.saturating_add(1).min(usize::MAX - 1);
-            let draws = item_display(self.doc, page, it, &dopts);
+            let draws = shown.draws(it, &dopts);
             match it {
                 // The notice under a continued note is text too: it shares the decorations' story,
                 // but names its paragraph.
@@ -1587,13 +1599,19 @@ impl Exporter<'_> {
     }
 
     /// The page's picture or texture fill: tiled at 96 dpi for a `tile` fill (when that is a sane
-    /// number of tiles), else stretched over the page.
+    /// number of tiles), once in the middle for a `center` one, else stretched over the page.
     fn page_picture(&mut self, s: &mut Surface, pic: &doc4me_doc::PagePicture, w: f32, h: f32) {
         const MAX_TILES: f32 = 40_000.0;
         if !(w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0) || !self.doc.media.contains_key(&pic.media) {
             return;
         }
         let size = self.doc.media.get(&pic.media).and_then(|b| doc4me_geom::picture::probe(b).ok()).map(|p| (p.width, p.height));
+        // Centred once at its natural size (an ODT page background that doesn't repeat).
+        if let Some((pw, ph)) = size.filter(|_| pic.fill_type.eq_ignore_ascii_case("center")) {
+            let (iw, ih) = centred_size(pw, ph, w, h);
+            self.picture(s, &Rect::new((w - iw) / 2.0, (h - ih) / 2.0, iw, ih), &pic.media, &[0.0; 4], 1.0, PicFx::default());
+            return;
+        }
         if let Some((pw, ph)) = size.filter(|_| pic.fill_type.eq_ignore_ascii_case("tile")) {
             let (tw, th) = (pw as f32 * 0.75, ph as f32 * 0.75);
             if tw >= 1.0 && th >= 1.0 && (w / tw).ceil() * (h / th).ceil() <= MAX_TILES {

@@ -360,3 +360,69 @@ fn grouped_vertical_merges_across_page_breaks_lay_out_in_linear_time() {
         assert_layout_linear(name, 80, |n| grouped(n, valign, dir), &opts);
     }
 }
+
+/// Draws every item of the first page on its own, as the PDF export does.
+fn draw_items((d, l): &(Document, DocLayout), opts: &display::DisplayOptions) -> usize {
+    let Some(p) = l.pages.first() else { return 0 };
+    let shown = display::ItemDisplay::new(d, p);
+    p.header.iter().chain(&p.footer).chain(&p.items).map(|it| std::hint::black_box(shown.draws(it, opts)).len()).sum()
+}
+
+/// The PDF export draws a page one item at a time: each line in a clipped cell collected the page's
+/// clipped cells again (WordCraft #3866).
+#[test]
+fn drawing_items_one_by_one_collects_the_clipped_cells_once() {
+    let laid = |n: usize| {
+        let d = clipped_table(n);
+        let l = lay(&d, &LayoutOptions::default());
+        (d, l)
+    };
+    let opts = display::DisplayOptions::default();
+    assert_linear_on("clipped cells, items one by one", 2, 16, laid, |dl| {
+        std::hint::black_box(draw_items(dl, &opts));
+    });
+}
+
+/// Each line of a warped text box looked for the box's other lines on the whole page.
+#[test]
+fn drawing_a_warped_boxs_lines_one_by_one_finds_them_once() {
+    use doc4me_doc::para::{Anchor, Float, ShapeKind, Wrap};
+    let laid = |n: usize| {
+        let mut d = Document::from_text("Under the box.");
+        let line = |_| {
+            let mut p = Paragraph::with_text("w", CharProps { size: Some(1.0), ..Default::default() });
+            p.mark.size = Some(1.0);
+            (p.props.space_before, p.props.space_after) = (Some(0.0), Some(0.0));
+            doc4me_doc::para_block(p)
+        };
+        let id = d.add_part(doc4me_doc::PartKind::TextBox, (0..n).map(line).collect());
+        let shape = InlineObject::Shape {
+            kind: ShapeKind::TextBox,
+            w: 200.0,
+            h: 600.0,
+            fill: None,
+            stroke: None,
+            stroke_width: 0.0,
+            float: Float { wrap: Wrap::InFrontOfText, h_rel: Anchor::Column, v_rel: Anchor::Paragraph, ..Default::default() },
+            story: Some(id),
+            effects: Default::default(),
+            freeform: None,
+            extra: doc4me_doc::connector::ShapeExtra { warp: doc4me_doc::wordart::TextWarp::new("textChevron"), ..Default::default() },
+        };
+        d.insert_object(&Pos::body(0, 0), shape, &Default::default()).unwrap();
+        let l = lay(&d, &LayoutOptions::default());
+        (d, l)
+    };
+    let lines = laid(SCALE * 30).1.pages[0].items.iter().filter(|it| matches!(it, Placed::Lines { story: StoryRef::Part(_), .. })).count();
+    assert!(lines >= SCALE * 30, "the box's lines are all on the page: {lines}");
+    let opts = display::DisplayOptions::default();
+    // Bent text is drawn once, with its first line.
+    let one = laid(5);
+    let shown = display::ItemDisplay::new(&one.0, &one.1.pages[0]);
+    let art = |it: &Placed| shown.draws(it, &opts).iter().filter(|d| matches!(d, display::Draw::Art { .. })).count();
+    let arts: Vec<usize> = one.1.pages[0].items.iter().filter(|it| matches!(it, Placed::Lines { story: StoryRef::Part(_), .. })).map(art).collect();
+    assert_eq!(arts, [5, 0, 0, 0, 0]);
+    assert_linear_on("a warped box's lines drawn one by one", 4, 30, laid, |dl| {
+        std::hint::black_box(draw_items(dl, &opts));
+    });
+}

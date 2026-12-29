@@ -559,26 +559,67 @@ fn items_display(doc: &Document, items: &[Placed], opts: &DisplayOptions, a: f32
     }
 }
 
-/// What one placed item of `page` draws, as [`page_display`] draws it there: a text box's line turned
-/// or bent with its box (bent text is drawn whole with its first line). For a caller that tags each
-/// item on its own.
-pub fn item_display(doc: &Document, page: &Page, it: &Placed, opts: &DisplayOptions) -> Vec<Draw> {
-    let one =
-        Page { w: page.w, h: page.h, section: page.section, number: page.number, body: page.body, items: vec![it.clone()], ..Default::default() };
-    if let Placed::Lines { story: StoryRef::Part(id), .. } = it {
-        for items in [&page.items, &page.header, &page.footer] {
-            let frames = text_frames(items);
-            if !frames.iter().any(|(f, ..)| f == id) {
-                continue;
+/// A page's draw items one placed item at a time, for a caller that draws and tags each item on its
+/// own (the PDF export): each as [`page_display`] draws it there, so a text box's line is turned or
+/// bent with its box (bent text is drawn whole with its first line). What the page's items share, its
+/// text boxes' frames and the cells cut off at their edge, is worked out once for the page, not once
+/// for every item.
+pub struct ItemDisplay<'a> {
+    doc: &'a Document,
+    page: &'a Page,
+    /// The body, the header and the footer.
+    parts: [PartDisplay<'a>; 3],
+}
+
+/// What the items of a page's body, header or footer share ([`ItemDisplay`]).
+struct PartDisplay<'a> {
+    items: &'a [Placed],
+    frames: Vec<(u32, Rect, Spin)>,
+    clips: ExactCells,
+    /// The warped text boxes by the story each shows: frame, warp and lines, in order.
+    warps: HashMap<u32, (Rect, doc4me_doc::wordart::TextWarp, Vec<&'a Placed>)>,
+}
+
+impl<'a> PartDisplay<'a> {
+    fn new(doc: &Document, items: &'a [Placed]) -> Self {
+        let mut warps = HashMap::new();
+        for (id, rect, warp) in warped_boxes(doc, items) {
+            warps.entry(id).or_insert((rect, warp, Vec::new()));
+        }
+        if !warps.is_empty() {
+            for it in items {
+                if let Placed::Lines { story: StoryRef::Part(id), .. } = it
+                    && let Some(w) = warps.get_mut(id)
+                {
+                    w.2.push(it);
+                }
             }
-            let spin = turned_frame(&frames, it).and_then(|k| frames.get(k)).copied();
-            if let Some((_, rect, warp)) = warped_boxes(doc, items).into_iter().find(|(w, ..)| w == id) {
-                let lines: Vec<&Placed> = items.iter().filter(|i| matches!(i, Placed::Lines { story: StoryRef::Part(s), .. } if s == id)).collect();
+        }
+        PartDisplay { items, frames: text_frames(items), clips: exact_cells(doc, items), warps }
+    }
+}
+
+impl<'a> ItemDisplay<'a> {
+    pub fn new(doc: &'a Document, page: &'a Page) -> Self {
+        ItemDisplay { doc, page, parts: [&page.items, &page.header, &page.footer].map(|items| PartDisplay::new(doc, items)) }
+    }
+
+    /// What `it`, one of the page's items, draws.
+    pub fn draws(&self, it: &Placed, opts: &DisplayOptions) -> Vec<Draw> {
+        let (doc, page) = (self.doc, self.page);
+        let one =
+            Page { w: page.w, h: page.h, section: page.section, number: page.number, body: page.body, items: vec![it.clone()], ..Default::default() };
+        if let Placed::Lines { story: StoryRef::Part(id), .. } = it
+            && let Some(part) = self.parts.iter().find(|p| p.warps.contains_key(id) || p.frames.iter().any(|(f, ..)| f == id))
+        {
+            let spin = turned_frame(&part.frames, it).and_then(|k| part.frames.get(k)).copied();
+            let ours = part.items.as_ptr_range().contains(&std::ptr::from_ref(it));
+            if let Some((rect, warp, lines)) = part.warps.get(id).filter(|_| ours) {
                 let mut out = Vec::new();
                 if lines.first().is_some_and(|l| std::ptr::eq(*l, it)) {
                     let mut inner = Vec::new();
-                    warped_text(doc, &lines, rect, &warp, opts, 1.0, &mut inner);
-                    spun(spin.map_or(Spin::default(), |s| s.2), rect, inner, &mut out);
+                    warped_text(doc, lines, *rect, warp, opts, 1.0, &mut inner);
+                    spun(spin.map_or(Spin::default(), |s| s.2), *rect, inner, &mut out);
                 }
                 return out;
             }
@@ -587,16 +628,14 @@ pub fn item_display(doc: &Document, page: &Page, it: &Placed, opts: &DisplayOpti
                 spun(spin, rect, page_display(doc, &one, opts), &mut out);
                 return out;
             }
-            break;
         }
-    }
-    if matches!(it, Placed::Lines { .. }) {
-        let clip = [&page.items, &page.header, &page.footer].into_iter().find_map(|items| cell_clip(&exact_cells(doc, items), it));
-        if let Some(rect) = clip {
+        if matches!(it, Placed::Lines { .. })
+            && let Some(rect) = self.parts.iter().find_map(|p| cell_clip(&p.clips, it))
+        {
             return vec![Draw::Clip { rect, items: page_display(doc, &one, opts) }];
         }
+        page_display(doc, &one, opts)
     }
-    page_display(doc, &one, opts)
 }
 
 /// The cells among `items` that cut their text off at their edges, as in Word, rather than let it
@@ -624,7 +663,7 @@ fn exact_cells(doc: &Document, items: &[Placed]) -> ExactCells {
         let exact = |r: &doc4me_doc::Row| r.props.height_rule == doc4me_doc::props::HeightRule::Exact && r.props.height.is_some_and(|h| h > 0.0);
         let of_row = t.and_then(|t| t.rows.get(*row));
         let narrow = margins.is_some_and(|m| {
-            let m = of_row.and_then(|r| r.cells.get(*cell)).and_then(|c| c.props.margins).unwrap_or(m);
+            let m = of_row.and_then(|r| r.cells.get(*cell)).map_or(m, |c| c.props.resolved_margins(m));
             rect.w - m[1] - m[3] < 4.0
         });
         if (narrow || of_row.is_some_and(exact))
@@ -688,19 +727,45 @@ pub(crate) fn frame_near(frames: &[(u32, Rect, Spin)], id: u32, x: f32, y: f32) 
     frames.iter().enumerate().filter(|(_, (s, ..))| *s == id).min_by(|(_, (_, a, _)), (_, (_, b, _))| away(a).total_cmp(&away(b))).map(|(k, _)| k)
 }
 
-/// The text boxes among `items` whose text is warped (Text Effects › Transform, drawn bent): their
-/// story, frame and warp. Empty, without a walk of the document, when none is.
+/// The text boxes among `items` whose text is warped (Text Effects › Transform, drawn bent), those in
+/// groups too: the story each shows, its frame and its warp. The paragraphs holding the items'
+/// objects are walked once each.
 fn warped_boxes(doc: &Document, items: &[Placed]) -> Vec<(u32, Rect, doc4me_doc::wordart::TextWarp)> {
-    items
-        .iter()
-        .filter_map(|it| {
-            let Placed::Object { rect, story, path, off, text_box: Some(id), .. } = it else { return None };
-            match doc.para(*story, path)?.object_at(*off)? {
-                InlineObject::Shape { extra, .. } => extra.warp.clone().filter(|w| !w.is_plain()).map(|w| (*id, *rect, w)),
-                _ => None,
+    // The objects that show text, by paragraph: a page may hold many from one long paragraph.
+    let mut objects: HashMap<(StoryRef, &Path), HashMap<usize, Option<&InlineObject>>> = HashMap::new();
+    for it in items {
+        if let Placed::Object { story, path, off, text_box, group_boxes, .. } = it
+            && (text_box.is_some() || !group_boxes.is_empty())
+        {
+            objects.entry((*story, path)).or_default().insert(*off, None);
+        }
+    }
+    for ((story, path), wanted) in &mut objects {
+        let Some(last) = wanted.keys().max().copied() else { continue };
+        let Some(p) = doc.para(*story, path) else { continue };
+        for (off, o) in p.objects_with_offsets().take_while(|(off, _)| *off <= last) {
+            if let Some(slot) = wanted.get_mut(&off) {
+                *slot = Some(o);
             }
-        })
-        .collect()
+        }
+    }
+    let bent = |o: &InlineObject| match o {
+        InlineObject::Shape { extra, .. } => extra.warp.clone().filter(|w| !w.is_plain()),
+        _ => None,
+    };
+    let mut out = Vec::new();
+    for it in items {
+        let Placed::Object { rect, story, path, off, text_box, group_boxes, .. } = it else { continue };
+        let Some(o) = objects.get(&(*story, path)).and_then(|m| m.get(off)).copied().flatten() else { continue };
+        if let Some(id) = text_box {
+            out.extend(bent(o).map(|w| (*id, *rect, w)));
+        }
+        // A group's text boxes, each where the group carries it, as its text is laid out.
+        for ((r, id), member) in group_boxes.iter().zip(crate::group_text_boxes(doc, o, *rect)) {
+            out.extend(bent(member.1).map(|w| (*id, Rect::new(rect.x + r.x, rect.y + r.y, r.w, r.h), w)));
+        }
+    }
+    out
 }
 
 /// The text of a warped text box at `rect`: its lines' letters as outlines bent by `warp`, the
@@ -1574,6 +1639,7 @@ fn lines(
             });
         }
         // Inline objects.
+        let modern = doc.settings.compat_mode >= doc4me_doc::COMPAT_MODE_CURRENT;
         for k in line.c0..line.c1 {
             let Some(c) = pl.clusters.get(k) else { continue };
             let ClKind::Object(oi) = c.kind else { continue };
@@ -1582,12 +1648,21 @@ fn lines(
             }
             let cx = x + line.cl_left(k).unwrap_or(0.0);
             let obj = para.and_then(|p| p.objects.get(oi));
-            let rect = inline_rect(obj, cx, c.object_base(base), c.adv, c.obj_h, pl.rule_room(line, k));
+            let rect = inline_rect(obj, cx, c.object_base(base), c.adv, c.obj_h, pl.rule_room(line, k), modern);
             let spin = obj.and_then(InlineObject::frame).map(|(_, _, f)| f.spin()).unwrap_or_default();
             match obj {
                 Some(o @ (InlineObject::Image { .. } | InlineObject::Shape { .. } | InlineObject::Group { .. })) => {
                     let link = pl.styles.get(c.style as usize).and_then(|st| st.rc.link.as_ref()).filter(|l| !l.is_empty());
-                    object_draws(doc, o, rect, Spin::default(), alpha, opts, link, out)
+                    // A turn its line keeps no room for overhangs it: Word cuts the object at the
+                    // line's top and bottom, not at its sides.
+                    if o.frame().is_some_and(|(w, h, f)| f.is_bare_turn() && f.spin_pad(w, h).1 > f.bare_pad(w, h, modern).1 + 0.01) {
+                        let mut items = Vec::new();
+                        object_draws(doc, o, rect, Spin::default(), alpha, opts, link, &mut items);
+                        let band = Rect::new(rect.x - 4000.0, top, rect.w + 8000.0, line.height.max(0.0));
+                        out.push(Draw::Clip { rect: band, items });
+                    } else {
+                        object_draws(doc, o, rect, Spin::default(), alpha, opts, link, out)
+                    }
                 }
                 Some(InlineObject::Graphic { graphic, alt, .. }) => {
                     let mut draws = Vec::new();
@@ -2546,7 +2621,7 @@ pub(crate) fn leader_xs(left: f32, right: f32, pitch: f32) -> Vec<f32> {
 /// Where inline object `obj` is drawn, given its cluster's box (`adv` × `obj_h` standing on
 /// `base` at `cx`, see [`crate::para::Cluster::object_base`]): inside the room kept for its effects.
 /// A rotated one's unrotated frame, centred in that room.
-pub(crate) fn inline_rect(obj: Option<&InlineObject>, cx: f32, base: f32, adv: f32, obj_h: f32, line: f32) -> Rect {
+pub(crate) fn inline_rect(obj: Option<&InlineObject>, cx: f32, base: f32, adv: f32, obj_h: f32, line: f32, modern: bool) -> Rect {
     // The line's box less the effect extent, which holds a rotated object's overhang as Word's
     // does: the object's own (unrotated) frame, which is drawn turned about its centre.
     let frame = obj.and_then(InlineObject::frame);
@@ -2560,6 +2635,18 @@ pub(crate) fn inline_rect(obj: Option<&InlineObject>, cx: f32, base: f32, adv: f
     {
         let rw = hr.width(room.w, *w);
         return Rect::new(hr.left(room.x, line, rw), room.y, rw, room.h);
+    }
+    // A turned object whose file keeps no room for the turn: the line may have kept the frame with
+    // its width and height exchanged (`Float::bare_pad`). The frame itself, centred in that room.
+    if let Some((w, h, float)) = frame {
+        let (px, py) = float.bare_pad(w, h, modern);
+        if (px, py) != (0.0, 0.0) {
+            let (w, h) = (doc4me_geom::finite(w).clamp(1.0, 4000.0), doc4me_geom::finite(h).clamp(1.0, 4000.0));
+            // The line's box is that room, perhaps scaled down to fit the line.
+            let k = room.w / h;
+            let (fw, fh) = (w * k, h * k);
+            return Rect::new(room.x + (room.w - fw) / 2.0, room.y + (room.h - fh) / 2.0, fw, fh);
+        }
     }
     room
 }

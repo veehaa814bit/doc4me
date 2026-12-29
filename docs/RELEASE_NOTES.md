@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+- Thai text in Word files that use the theme's fonts is drawn in the theme's Thai font, such as Cordia New, and stays tied to the theme when you save. Changing the theme fonts changes that text too.
+- Drag the first line, hanging, left and right indent markers on the ruler, each on its own; Esc takes the drag back. The ruler shows the page you are looking at.
+- OpenDocument (`.odt`) files keep the space around their tables and paragraphs, and their tab stops, as the file sets them.
+- Turned pictures in a line take the room Word gives them.
+- Table cells that set only some of their margins take the others from the table.
+- Files that name no font open in Times New Roman, as in Word. New documents still use Sarabun.
+- A page background picture set in the middle of the page is no longer stretched in PDFs.
+- WordArt-style text in a text box inside a group is drawn with its effect.
 - Cross-references are links: Ctrl+click goes to the heading, figure or bookmark they refer to, and PDFs keep the link.
 - Text frames keep their footnotes, logos and place on the page, and text that has no room beside a frame goes on to the next page.
 - Pictures in a line move up and down with the position set for their text, and raised or lowered text no longer makes lines taller than Word does.

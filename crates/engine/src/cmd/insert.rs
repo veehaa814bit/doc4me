@@ -297,19 +297,23 @@ fn format_cell_marks(t: &mut Table, at: &CharProps) {
         for b in &mut cell.blocks {
             if let Block::Para(p) = std::sync::Arc::make_mut(b) {
                 let mark = &mut p.mark;
-                for (to, from) in [
-                    (&mut mark.font, &at.font),
-                    (&mut mark.font_cs, &at.font_cs),
-                    (&mut mark.font_ea, &at.font_ea),
-                    (&mut mark.lang, &at.lang),
-                    (&mut mark.lang_bidi, &at.lang_bidi),
-                    (&mut mark.lang_ea, &at.lang_ea),
-                ] {
+                // The fonts, each with its theme slot.
+                mark.overlay(&CharProps {
+                    font: at.font.clone(),
+                    font_ascii_theme: at.font_ascii_theme,
+                    font_hansi_theme: at.font_hansi_theme,
+                    font_cs: at.font_cs.clone(),
+                    font_cs_theme: at.font_cs_theme,
+                    font_ea: at.font_ea.clone(),
+                    font_ea_theme: at.font_ea_theme,
+                    ..Default::default()
+                });
+                for (to, from) in [(&mut mark.lang, &at.lang), (&mut mark.lang_bidi, &at.lang_bidi), (&mut mark.lang_ea, &at.lang_ea)] {
                     if from.is_some() {
                         to.clone_from(from);
                     }
                 }
-                if at.font_ea.is_some() || at.hint_ea.is_some() {
+                if at.font_ea.is_some() || at.font_ea_theme.is_some() || at.hint_ea.is_some() {
                     mark.hint_ea = at.hint_ea;
                 }
                 if at.size.is_some() {
@@ -1393,7 +1397,7 @@ fn matches_generated_page_number(sample: &mut Paragraph, existing: &Paragraph) -
     let normalize = |para: &mut Paragraph| {
         let canonicalize = |props: &mut CharProps| {
             if props.font_cs == props.font {
-                props.font_cs = None;
+                props.set_font_cs(None);
             }
             if props.size_cs == props.size {
                 props.size_cs = None;

@@ -758,6 +758,30 @@ impl DocLayout {
         items_of(p, story).filter(|it| matches!(it, Placed::Lines { story: s, path: q, .. } if *s == story && q == path)).map(|it| (pi, it)).collect()
     }
 
+    /// The formatting the paragraph at `pos` is laid out with. Unlike the styles' own answer it has
+    /// the list level's indents, indents given in characters as points and, in an ODF document, the
+    /// padding beside the text.
+    pub fn para_props_at(&self, pos: &Pos, page_hint: usize) -> Option<&doc4me_doc::resolve::ResolvedPara> {
+        self.pieces(pos.story, &pos.path, page_hint).into_iter().find_map(|(_, it)| match it {
+            Placed::Lines { para, .. } => Some(&para.rp),
+            _ => None,
+        })
+    }
+
+    /// The column the line at `pos` runs in on page `page`: its page x and width, for a paragraph
+    /// in the text, a table cell or a text box (none for text turned on its side).
+    pub fn para_column_at(&self, pos: &Pos, page: usize) -> Option<(f32, f32)> {
+        let p = self.pages.get(page)?;
+        // A web page has no height; it mirrors no indents.
+        let web = p.h > 1e6;
+        self.pieces(pos.story, &pos.path, page).into_iter().filter(|(pi, _)| *pi == page).find_map(|(_, it)| match it {
+            Placed::Lines { para, l0, l1, x, turn: TextDirection::Horizontal, .. } if (*l0..*l1).contains(&para.line_of(pos.off)) => {
+                Some((*x - crate::mirror_shift(&para.rp, p.number, web), para.width))
+            }
+            _ => None,
+        })
+    }
+
     /// Caret geometry for a position.
     pub fn caret(&self, pos: &Pos) -> Option<Caret> {
         self.caret_on(pos, 0)

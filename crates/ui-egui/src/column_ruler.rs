@@ -10,6 +10,7 @@ use egui::{Rect, Sense, Ui, pos2};
 use serde_json::{Value, json};
 
 use crate::WordApp;
+use crate::ruler_indents::snap;
 use crate::theme::Tokens;
 
 /// Which edge of the space between two columns a drag grabs, in reading order: the end of the
@@ -33,7 +34,7 @@ pub(crate) fn show(app: &WordApp, ui: &Ui, layout: &DocLayout, pi: usize, bar: R
 }
 
 /// Applies a drag of the edges of the spaces [`show`] drew: one undo step for the whole drag.
-pub(crate) fn grips(app: &mut WordApp, ui: &Ui, cols: &ColumnGaps, bar: Rect, x0: f32, scale: f32) {
+pub(crate) fn grips(app: &mut WordApp, ui: &Ui, cols: &ColumnGaps, bar: Rect, x0: f32, scale: f32, step: f32) {
     if !draggable(&cols.sect) {
         return;
     }
@@ -41,23 +42,18 @@ pub(crate) fn grips(app: &mut WordApp, ui: &Ui, cols: &ColumnGaps, bar: Rect, x0
         let (sl, sr) = (x0 + l * scale, x0 + r * scale);
         let (end, start) = if cols.sect.rtl { (sr, sl) } else { (sl, sr) };
         for (grip, x) in [(GapGrip::End, end), (GapGrip::Start, start)] {
-            // Half a narrow space each, so both its edges can be grabbed.
-            let (out, inside) = (3.0, ((sr - sl) / 2.0).clamp(0.0, 4.0));
+            // Half a narrow space each, so both its edges can be grabbed; a wide one is grabbed from
+            // within it, past an indent marker standing on the edge.
+            let (out, inside) = (3.0, ((sr - sl) / 2.0).clamp(0.0, 10.0));
             let (a, b) = if x == sl && (sl != sr || grip == GapGrip::End) { (out, inside) } else { (inside, out) };
             let zone = Rect::from_min_max(pos2(x - a, bar.min.y), pos2(x + b, bar.max.y));
             let resp = ui.interact(zone, ui.id().with(("ruler_gap", i, grip)), Sense::drag()).on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
             let resp = if resp.dragged() { resp } else { resp.on_hover_text(tl!("Columns")) };
-            if !resp.dragged() || scale <= 0.0 {
-                continue;
-            }
-            let Some(p) = resp.interact_pointer_pos() else { continue };
+            let Some(p) = crate::ruler_indents::live_drag(app, ui, &resp).filter(|_| scale > 0.0) else { continue };
             let from_left = (p.x - x0) / scale - cols.origin;
             let at = if cols.sect.rtl { cols.sect.text_width() - from_left } else { from_left };
-            if let Some(params) = column_drag(&cols.sect, i, grip, at) {
-                if !resp.drag_started() {
-                    app.session.join_next_undo();
-                }
-                let _ = app.run("layout.columns", params);
+            if let Some(params) = column_drag(&cols.sect, i, grip, at, step) {
+                crate::ruler_indents::live_run(app, "layout.columns", params);
             }
         }
     }
@@ -136,9 +132,9 @@ fn gaps_of(s: &SectionProps) -> Vec<(f32, f32)> {
 /// reading order) to `at` points from the text area's start edge (its right edge in a
 /// right-to-left section). Equal columns stay equal, so every space changes, as in Word;
 /// between unequal columns only the column at that edge and the space change. Columns stay at
-/// least a quarter inch wide and the space 0–300 pt, snapped to 1/16 inch. `None` when there is
-/// no such space or `at` is junk.
-pub(crate) fn column_drag(s: &SectionProps, gap: usize, grip: GapGrip, at: f32) -> Option<Value> {
+/// least a quarter inch wide and the space 0–300 pt, snapped to `step` points. `None` when there
+/// is no such space or `at` is junk.
+pub(crate) fn column_drag(s: &SectionProps, gap: usize, grip: GapGrip, at: f32, step: f32) -> Option<Value> {
     let n = s.columns.count as usize;
     if !at.is_finite() || !draggable(s) || gap + 1 >= n {
         return None;
@@ -154,16 +150,17 @@ pub(crate) fn column_drag(s: &SectionProps, gap: usize, grip: GapGrip, at: f32) 
             _ => at * nf / (i + 1.0) - tw,
         };
         let most = ((tw - MIN_COLUMN * nf) / (nf - 1.0)).clamp(0.0, MAX_SPACE);
-        // Snapped, and at the limit the last 1/16 inch below it.
-        let space = (space / 4.5).round() * 4.5;
-        let space = if space > most { (most / 4.5).floor() * 4.5 } else { space.max(0.0) };
+        // Snapped, and at the limit the last step below it.
+        let space = snap(space, step);
+        let limit = if step > 0.0 { (most / step).floor() * step } else { most };
+        let space = if space > most { limit } else { space.max(0.0) };
         return Some(json!({"count": n, "space": space, "separator": sep, "apply": "section"}));
     }
     // Unequal columns: (width, space after) each.
     let mut cols = s.columns.widths.clone();
     let start: f32 = cols.iter().take(gap).map(|(w, sp)| w + sp).sum();
     let (&(w0, sp), &(w1, sp1)) = (cols.get(gap)?, cols.get(gap + 1)?);
-    let at = (at / 4.5).round() * 4.5;
+    let at = snap(at, step);
     let (end0, start1, end1) = (start + w0, start + w0 + sp, start + w0 + sp + w1);
     let (w0, sp, w1) = match grip {
         GapGrip::End => {
@@ -241,23 +238,23 @@ mod tests {
     fn dragging_an_edge_between_equal_columns_changes_the_spacing() {
         let s = equal(2, 36.0);
         // The first column's end, from 216 to 207: 9 pt more space each side, 18 in all.
-        let v = column_drag(&s, 0, GapGrip::End, 207.0).unwrap_or_default();
+        let v = column_drag(&s, 0, GapGrip::End, 207.0, 4.5).unwrap_or_default();
         assert_eq!(v, json!({"count": 2, "space": 54.0, "separator": false, "apply": "section"}));
         // The second column's start, from 252 to 261: the same.
-        assert_eq!(column_drag(&s, 0, GapGrip::Start, 261.0).unwrap_or_default()["space"], 54.0);
+        assert_eq!(column_drag(&s, 0, GapGrip::Start, 261.0, 4.5).unwrap_or_default()["space"], 54.0);
         // Past the middle the space closes; it never goes negative.
-        assert_eq!(column_drag(&s, 0, GapGrip::End, 400.0).unwrap_or_default()["space"], 0.0);
+        assert_eq!(column_drag(&s, 0, GapGrip::End, 400.0, 4.5).unwrap_or_default()["space"], 0.0);
         // At most 300 pt: 297, the last 1/16 inch below it.
-        assert_eq!(column_drag(&s, 0, GapGrip::End, 0.0).unwrap_or_default()["space"], 297.0);
+        assert_eq!(column_drag(&s, 0, GapGrip::End, 0.0, 4.5).unwrap_or_default()["space"], 297.0);
         // And it never leaves a column narrower than a quarter inch.
         let narrow = equal(12, 0.0);
         let most = (468.0 - 18.0 * 12.0) / 11.0;
-        let space = column_drag(&narrow, 0, GapGrip::End, 0.0).unwrap_or_default()["space"].as_f64().unwrap_or(0.0) as f32;
+        let space = column_drag(&narrow, 0, GapGrip::End, 0.0, 4.5).unwrap_or_default()["space"].as_f64().unwrap_or(0.0) as f32;
         assert!(space <= most, "{space} leaves every column a quarter inch ({most})");
         assert_eq!(space % 4.5, 0.0, "{space} is on the 1/16 inch grid at the limit too");
         // Three columns: the second space's start edge, from 336 to 345.
         let s = equal(3, 36.0);
-        assert_eq!(column_drag(&s, 1, GapGrip::Start, 345.0).unwrap_or_default()["space"], 49.5);
+        assert_eq!(column_drag(&s, 1, GapGrip::Start, 345.0, 4.5).unwrap_or_default()["space"], 49.5);
     }
 
     /// between unequal columns only the column at the dragged edge and the space change.
@@ -265,32 +262,32 @@ mod tests {
     fn dragging_between_unequal_columns_changes_its_neighbours() {
         let s = letter(Columns { count: 3, space: 18.0, widths: vec![(100.0, 18.0), (200.0, 18.0), (132.0, 0.0)], ..Default::default() });
         // The first column's end, 100 → 90: it narrows and the space after it widens.
-        assert_eq!(widths(&column_drag(&s, 0, GapGrip::End, 90.0).unwrap_or_default()), vec![(90.0, 28.0), (200.0, 18.0), (132.0, 0.0)]);
+        assert_eq!(widths(&column_drag(&s, 0, GapGrip::End, 90.0, 4.5).unwrap_or_default()), vec![(90.0, 28.0), (200.0, 18.0), (132.0, 0.0)]);
         // The third column's start, 336 → 300, back into the second column: it stops at the
         // second column's end (318), the space closes and the third column takes it.
-        assert_eq!(widths(&column_drag(&s, 1, GapGrip::Start, 300.0).unwrap_or_default()), vec![(100.0, 18.0), (200.0, 0.0), (150.0, 0.0)]);
+        assert_eq!(widths(&column_drag(&s, 1, GapGrip::Start, 300.0, 4.5).unwrap_or_default()), vec![(100.0, 18.0), (200.0, 0.0), (150.0, 0.0)]);
         // The second column's start, 118 → 1000: the column never gets narrower than a quarter
         // inch.
-        assert_eq!(widths(&column_drag(&s, 0, GapGrip::Start, 1000.0).unwrap_or_default()), vec![(100.0, 200.0), (18.0, 18.0), (132.0, 0.0)]);
+        assert_eq!(widths(&column_drag(&s, 0, GapGrip::Start, 1000.0, 4.5).unwrap_or_default()), vec![(100.0, 200.0), (18.0, 18.0), (132.0, 0.0)]);
     }
 
     /// Junk positions and spaces that aren't there change nothing.
     #[test]
     fn column_drags_ignore_junk() {
         let s = equal(2, 36.0);
-        assert!(column_drag(&s, 0, GapGrip::End, f32::NAN).is_none());
-        assert!(column_drag(&s, 1, GapGrip::End, 100.0).is_none(), "two columns have one space");
-        assert!(column_drag(&equal(1, 36.0), 0, GapGrip::Start, 100.0).is_none());
-        assert!(column_drag(&equal(13, 0.0), 0, GapGrip::End, 10.0).is_none(), "more columns than the command takes");
+        assert!(column_drag(&s, 0, GapGrip::End, f32::NAN, 4.5).is_none());
+        assert!(column_drag(&s, 1, GapGrip::End, 100.0, 4.5).is_none(), "two columns have one space");
+        assert!(column_drag(&equal(1, 36.0), 0, GapGrip::Start, 100.0, 4.5).is_none());
+        assert!(column_drag(&equal(13, 0.0), 0, GapGrip::End, 10.0, 4.5).is_none(), "more columns than the command takes");
         // Unequal widths from a file that the command wouldn't take back aren't dragged.
         let narrow = letter(Columns { count: 2, widths: vec![(5.0, 0.0), (463.0, 0.0)], ..Default::default() });
-        assert!(column_drag(&narrow, 0, GapGrip::End, 30.0).is_none(), "a column under a quarter inch");
+        assert!(column_drag(&narrow, 0, GapGrip::End, 30.0, 4.5).is_none(), "a column under a quarter inch");
         let wide = letter(Columns { count: 2, widths: vec![(100.0, 400.0), (50.0, 0.0)], ..Default::default() });
-        assert!(column_drag(&wide, 0, GapGrip::End, 90.0).is_none(), "a space over 300 pt");
+        assert!(column_drag(&wide, 0, GapGrip::End, 90.0, 4.5).is_none(), "a space over 300 pt");
         let over = letter(Columns { count: 2, widths: vec![(300.0, 18.0), (300.0, 0.0)], ..Default::default() });
-        assert!(column_drag(&over, 0, GapGrip::End, 290.0).is_none(), "wider than the text");
+        assert!(column_drag(&over, 0, GapGrip::End, 290.0, 4.5).is_none(), "wider than the text");
         let last = letter(Columns { count: 2, widths: vec![(200.0, 18.0), (250.0, 999.0)], ..Default::default() });
-        assert!(column_drag(&last, 0, GapGrip::End, 190.0).is_some(), "the last column's space after it doesn't count");
+        assert!(column_drag(&last, 0, GapGrip::End, 190.0, 4.5).is_some(), "the last column's space after it doesn't count");
     }
 
     /// Through the command: a drag's result is applied to the caret's section, keeps the line
@@ -302,7 +299,7 @@ mod tests {
         let before = doc4me_engine::cmd::page::sect(&app.session);
         // The first column's end, 9 pt to the left: 18 pt more space, the columns still equal.
         let end = before.column_boxes()[0].0 + before.column_boxes()[0].1;
-        let params = column_drag(&before, 0, GapGrip::End, end - 9.0).unwrap();
+        let params = column_drag(&before, 0, GapGrip::End, end - 9.0, 4.5).unwrap();
         app.run("layout.columns", params).unwrap();
         let after = doc4me_engine::cmd::page::sect(&app.session);
         assert_eq!(after.columns.count, 2);

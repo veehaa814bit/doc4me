@@ -5,6 +5,40 @@ Previous records remain in [`CHANGELOG.new.md`](CHANGELOG.new.md) and
 
 ## [Unreleased]
 
+### v1.2.6 · ฟอนต์ตามธีมของข้อความไทย ไม้บรรทัด รูปที่หมุน และไฟล์ ODT · 2026-12-29
+
+พอร์ตจาก WordCraft [`a17fb394ae`](https://github.com/storytold/wordcraft/commit/a17fb394ae96148bd9fa77716420e0459d924728) ส่วนที่พบจากการไล่เทียบเทสต์ของ WordCraft ที่ยังคอมไพล์กับ Doc4Me ไม่ได้
+
+#### เพิ่ม
+
+- **ฟอนต์ตามธีมใน .docx (`w:asciiTheme`, `w:hAnsiTheme`, `w:eastAsiaTheme`, `w:cstheme`)** ข้อความไทยในไฟล์ Word ที่ใช้ฟอนต์ของธีมแสดงด้วยฟอนต์ไทยของธีมนั้น เช่น Cordia New หรือ Angsana New ตามภาษาใน `w:themeFontLang` และบันทึกกลับแล้วยังผูกกับธีมอยู่ เดิมบันทึกเป็นชื่อฟอนต์ตายตัว เปลี่ยนฟอนต์หรือธีมในแท็บ Design แล้วข้อความที่ผูกกับธีมเปลี่ยนตาม ส่วนข้อความที่เลือกฟอนต์เองไม่เปลี่ยน (`doc/src/{props,lib}.rs`, `docx/src/{package,read,write}`, `engine/src/cmd/design.rs`)
+- **เครื่องหมายเยื้องบนไม้บรรทัด** ลากบรรทัดแรก บรรทัดที่เหลือ (Hanging) ซ้าย และขวาแยกกันได้เหมือน Word ชี้แล้วบอกชื่อ การลากหนึ่งครั้งเป็นการเลิกทำหนึ่งขั้น กด Esc ระหว่างลากเพื่อคืนค่า ไม้บรรทัดแสดงหน้าที่กำลังดู และใช้ได้ในเซลล์ตารางกับกล่องข้อความ แปลข้อความใหม่ครบ 90 ภาษา (`ui-egui/src/{ruler_indents,canvas,column_ruler}.rs`)
+- **ข้อความบิดรูป (Transform) ในกล่องข้อความที่อยู่ในกลุ่ม** แสดงบนจอและใน PDF (`layout/src/{lib,display}.rs`)
+
+#### เปลี่ยนแปลง
+
+- **ไฟล์ ODT** จัดหน้าตามกติกาของ OpenDocument คือระยะในกรอบของย่อหน้ามีผลแม้ไม่มีเส้นขอบ แท็บเริ่มต้นวัดจากการเยื้องเมื่อไฟล์กำหนดไว้ ตารางมีระยะก่อนและหลังของตัวเอง และการรวมระยะระหว่างย่อหน้าเป็นไปตามไฟล์ (`doc/src/{lib,table}.rs`, `layout/src/{para,lib}.rs`, `formats/src/shared.rs`)
+- **PDF ของเอกสารที่มีข้อมูลต่อหน้ามาก** เตรียมข้อมูลผู้แก้ไขและเซลล์ที่ถูกตัดครั้งเดียวต่อหน้า เดิมทำใหม่ทุกวัตถุ (`layout/src/display.rs`, `pdf/src/lib.rs`)
+- **เอกสารที่ไม่ระบุฟอนต์เลย** แสดงและส่งออกเป็น Times New Roman เหมือน Word เดิมเป็น Sarabun เอกสารใหม่ของ Doc4Me ระบุฟอนต์ไว้แล้วจึงยังเป็น Sarabun (`doc/src/{styles,resolve}.rs`, `formats/src/shared.rs`)
+
+#### แก้ไข
+
+- **รูปในบรรทัดที่หมุนโดยไฟล์ไม่ได้เผื่อที่ไว้** บรรทัดสูงและกว้างเท่ากรอบของรูปเหมือน Word และสลับกว้างกับสูงเมื่อหมุนใกล้ 90 องศาในโหมด Word 2013 ขึ้นไป ส่วนที่เลยบรรทัดถูกตัด รูปที่หมุนใน Doc4Me ยังเผื่อที่ให้เหมือนเดิม (`doc/src/para.rs`, `layout/src/{para,display}.rs`, `engine/src/cmd/objects.rs`)
+- **ระยะขอบเซลล์ที่กำหนดเพียงบางด้าน (`w:tcMar`)** ด้านที่ไม่ได้กำหนดใช้ค่าของตาราง แม้แก้ระยะขอบของตารางทีหลัง และบันทึกเฉพาะด้านที่กำหนด เดิมเติมครบสี่ด้านตอนเปิด (`doc/src/table.rs`, `docx/src/{read,write}`, `layout/src/table.rs`)
+- **ตารางในไฟล์ที่ไม่มีสไตล์ตารางเริ่มต้น** ระยะขอบเซลล์ที่ไม่ได้กำหนดเป็น 0 เหมือน Word เดิมใช้ 5.4 pt (`docx/src/read/{mod,story}.rs`)
+- **รูปพื้นหลังหน้าแบบอยู่กลางหน้าใน PDF** วาดครั้งเดียวด้วยขนาดของรูปเองเหมือนบนจอ เดิมยืดเต็มหน้า (`pdf/src/lib.rs`)
+
+#### ความเข้ากันได้
+
+- .docx ที่บันทึกจากรุ่นก่อนเปิดได้เหมือนเดิม ข้อความที่เคยบันทึกเป็นชื่อฟอนต์ตายตัวจะไม่กลับไปผูกกับธีมเอง
+- เอกสารเดิมที่ผูกฟอนต์กับธีม ไม่มีสไตล์ตารางเริ่มต้น หรือไม่ระบุฟอนต์ อาจขึ้นหน้าใหม่ต่างจากรุ่นก่อน เพราะจัดหน้าตาม Word
+
+#### การตรวจสอบ
+
+- `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo xtask assets`, `layers`, `parity` และ `wasm` ผ่าน
+- เทสต์ทั้งหมด 6,644 รายการผ่าน ไม่มีที่ไม่ผ่าน เทสต์ใหม่อยู่ใน `docx/tests/parity/{fixtures,cell_margin_inheritance}.rs`, `layout/src/{tests_line_box,tests_odf,tests_textbox,tests_linear}.rs`, `engine/src/parity/theme_slots.rs`, `formats/src/odt_flat_tests.rs`, `pdf/src/tests.rs` และ `ui-egui/src/ruler_indents.rs`
+- ยังไม่ได้เทียบภาพกับ Microsoft Word ในรอบนี้
+
 ### v1.2.6 · การจัดหน้าใกล้ Word ขึ้น กรอบข้อความ ตำแหน่งรูปในบรรทัด จุดไข่ปลานำ และรูป WMF/EMF · 2026-12-29
 
 พอร์ตจาก WordCraft ช่วง [`9c2d5b4580`](https://github.com/storytold/wordcraft/commit/9c2d5b45808661bb1cabfd844e313808d4531afa) ถึง [`a17fb394ae`](https://github.com/storytold/wordcraft/commit/a17fb394ae96148bd9fa77716420e0459d924728) และจุดที่ต่างซึ่งพบจากการรันเทสต์ layout ของ WordCraft กับ Doc4Me
