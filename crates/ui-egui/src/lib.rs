@@ -819,6 +819,30 @@ impl SaveChoice {
     }
 }
 
+/// Commands that move neither the caret nor the text, so the view stays where the user is reading.
+const KEEP_VIEW: &[&str] = &[
+    "file.save",
+    "file.saveAs",
+    "file.saveTemplate",
+    "file.exportPdf",
+    "file.exportPng",
+    "file.exportJpeg",
+    "file.printPdf",
+    "file.print",
+    "file.printMarkup",
+    "file.properties",
+    "file.info",
+    "file.rename",
+    "file.privacy",
+    "file.privacyOptions",
+    "file.setAuthor",
+    "file.compatibility",
+    "file.encrypt",
+    "file.share",
+    "file.options",
+    "object.saveEmbedded",
+];
+
 impl WordApp {
     pub fn new(session: Session, services: Services) -> Self {
         // Tests never start the system's speech program (which would speak on the developer's
@@ -1251,6 +1275,7 @@ impl WordApp {
             return Ok(json!({"downloaded": name, "bytes": bytes.len()}));
         }
         let old_path = (id == "file.rename").then(|| self.session.path.clone()).flatten();
+        let stroke_step = self.steps_over_a_stroke(id, &params);
         let r = self.session.run(id, &params).map_err(|e| e.to_string());
         if r.is_ok() {
             table_pen::remember(self, id, &params);
@@ -1284,7 +1309,7 @@ impl WordApp {
         if let Ok(v) = &r {
             self.keep_web_font(id, &params, v);
         }
-        self.after_command(id);
+        self.after_command(id, r.is_ok() && stroke_step);
         if let Err(e) = &r {
             self.status(e.clone());
         }
@@ -1549,7 +1574,27 @@ impl WordApp {
         }
     }
 
-    fn after_command(&mut self, id: &str) {
+    /// Run a command for a pointer gesture on the page: the pointer shows where the user is
+    /// working, so the view stays there instead of going to the caret.
+    pub(crate) fn run_keep_view(&mut self, id: &str, params: Value) -> Result<Value, String> {
+        let before = std::mem::replace(&mut self.canvas.keep_view, true);
+        let r = self.run(id, params);
+        self.canvas.keep_view = before;
+        r
+    }
+
+    /// Whether Undo or Redo is about to take back or bring back one pen stroke and nothing else: the
+    /// caret stays where it is in the text, so the view stays on the drawing.
+    fn steps_over_a_stroke(&self, id: &str, params: &Value) -> bool {
+        match id {
+            "edit.undo" => self.session.stroke_step_keeps_selection(false),
+            "edit.undoTo" if doc4me_engine::p::u64(params, "count") == Some(1) => self.session.stroke_step_keeps_selection(false),
+            "edit.redo" => self.session.stroke_step_keeps_selection(true),
+            _ => false,
+        }
+    }
+
+    fn after_command(&mut self, id: &str, stroke_step: bool) {
         options::sync(self);
         self.canvas.caret_visible_since = now_ms();
         if id == "view.outline" {
@@ -1561,8 +1606,13 @@ impl WordApp {
         if id == "view.readMode" {
             self.canvas.read_first_visible = None;
         }
-        // Drawing leaves the caret where it was: following it would pull the view off the ink.
-        if !id.starts_with("view.") && !id.starts_with("document.") && !id.starts_with("format.state") && !id.starts_with("draw.") {
+        // Drawing leaves the caret where it was: following it would pull the view off the ink. So
+        // do saving, exporting, printing and the document's properties; and with the whole story
+        // selected (Select All) its end is not what the user is looking at.
+        let whole_story = id == "select.all" || (!self.session.sel.is_collapsed() && self.session.selects_whole_story());
+        if self.canvas.keep_view || stroke_step || whole_story {
+            self.canvas.scroll_to_caret = false;
+        } else if !KEEP_VIEW.contains(&id) && !["ui.", "view.", "document.", "format.state", "draw."].iter().any(|p| id.starts_with(p)) {
             self.canvas.scroll_to_caret = true;
         }
         for req in std::mem::take(&mut self.session.ui_requests) {
@@ -2204,7 +2254,7 @@ impl WordApp {
         let Some(off) = end.off.checked_sub(doc4me_doc::para::OBJ.len_utf8()) else { return };
         let start = doc4me_doc::Pos { off, ..end.clone() };
         if self.session.doc.para_at(&start).and_then(|p| p.object_at(off)).is_some_and(|o| o.is_drawing()) {
-            self.session.sel = doc4me_engine::Selection { anchor: start, focus: end };
+            self.session.set_selection(doc4me_engine::Selection { anchor: start, focus: end });
         }
     }
 
@@ -2592,7 +2642,7 @@ impl WordApp {
                     let r = self.run("insert.picture", json!({"path": path}));
                     // Several files dropped at once: the next one goes after this one, not in its place.
                     if r.as_ref().is_ok_and(|v| v.get("media").is_some() && v.get("canvasMember").is_none()) {
-                        self.session.sel = doc4me_engine::Selection::caret(self.session.sel.focus.clone());
+                        self.session.set_selection(doc4me_engine::Selection::caret(self.session.sel.focus.clone()));
                     }
                     r
                 } else if sheet {
@@ -3283,7 +3333,15 @@ pub fn now_ms() -> f64 {
 #[cfg(test)]
 mod hover_stability;
 #[cfg(test)]
+mod keep_view_tests;
+#[cfg(test)]
 mod next_ui_tests;
+#[cfg(test)]
+mod object_mouse_tests;
+#[cfg(test)]
+mod table_border_tests;
+#[cfg(test)]
+mod table_mouse_tests;
 #[cfg(test)]
 mod tests_perf;
 

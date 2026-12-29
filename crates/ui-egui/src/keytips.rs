@@ -720,14 +720,16 @@ pub fn suppressed(app: &WordApp, ctx: &egui::Context) -> bool {
 
 /// Native backends report Alt through both key and modifier events, in either order. Track
 /// the transition once; the key-up event can still carry the old `alt: true` modifier state.
-fn alt_transition(app: &mut WordApp, pressed: bool, modifiers: egui::Modifiers) -> bool {
+/// `dragging`: a mouse button is held, so Alt belongs to the drag (it frees an object from the
+/// guides) and is no tap.
+fn alt_transition(app: &mut WordApp, pressed: bool, modifiers: egui::Modifiers, dragging: bool) -> bool {
     let other_modifier = modifiers.ctrl || modifiers.shift || modifiers.command || modifiers.mac_cmd;
     if pressed {
         if !app.ui.alt_pressed {
             app.ui.alt_chord_used = false;
         }
         app.ui.alt_pressed = true;
-        app.ui.alt_chord_used |= other_modifier;
+        app.ui.alt_chord_used |= other_modifier || dragging;
         false
     } else {
         let released = std::mem::take(&mut app.ui.alt_pressed);
@@ -758,6 +760,7 @@ pub fn logic(app: &mut WordApp, ctx: &egui::Context) {
     // On macOS Option+key types accents, so Alt must never arm keytips there.
     const ALT_ARMS: bool = !cfg!(target_os = "macos");
     let events: Vec<egui::Event> = ctx.input(|i| i.events.clone());
+    let dragging = ctx.input(|i| i.pointer.any_down());
     let mut other_key = false;
     let mut alt_released = false;
     let mut f10 = false;
@@ -765,7 +768,7 @@ pub fn logic(app: &mut WordApp, ctx: &egui::Context) {
         match e {
             egui::Event::Key { key, pressed, modifiers, .. } => {
                 if is_alt(*key) {
-                    alt_released |= alt_transition(app, *pressed, *modifiers);
+                    alt_released |= alt_transition(app, *pressed, *modifiers, dragging);
                 } else if *pressed {
                     other_key = true;
                     app.ui.alt_chord_used = true;
@@ -775,7 +778,7 @@ pub fn logic(app: &mut WordApp, ctx: &egui::Context) {
                 }
             }
             egui::Event::ModifiersChanged(modifiers) => {
-                alt_released |= alt_transition(app, modifiers.alt, *modifiers);
+                alt_released |= alt_transition(app, modifiers.alt, *modifiers, dragging);
             }
             egui::Event::PointerButton { pressed: true, .. } => {
                 other_key = true;

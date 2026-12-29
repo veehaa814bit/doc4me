@@ -202,11 +202,11 @@ fn edit(s: &mut Session, f: impl Fn(&mut ChartSpec) -> Result<(), CmdError>) -> 
     f(&mut spec)?;
     let next = Arc::new(chart_graphic(spec, &s.doc.settings.theme_colors, w, h));
     let out = json!({"chart": next.chart.as_deref()});
-    let para = s.doc.para_mut(pos.story, &pos.path)?;
-    if let Some(InlineObject::Graphic { graphic, .. }) = para.object_at_mut(pos.off) {
-        *graphic = next;
-    }
-    para.touch();
+    super::objects::edit_obj(s, &pos, |o| {
+        if let InlineObject::Graphic { graphic, .. } = o {
+            *graphic = next.clone();
+        }
+    })?;
     Ok(out)
 }
 

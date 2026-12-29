@@ -426,7 +426,7 @@ fn current(s: &Session) -> Result<MathEdit, CmdError> {
     s.math.clone().ok_or_else(|| CmdError::Disabled("not editing an equation".into()))
 }
 
-/// Caps typing at `MAX_EQUATION_TYPE_CHARS`; empty text is a classified no-op. Linear form
+/// Caps typing at `MAX_TYPE_CHARS`; empty text is a classified no-op. Linear form
 /// inserts literal runs, while built-up form applies AutoCorrect and build-up before spaces and
 /// relational characters.
 fn type_text(s: &mut Session, v: &Value) -> CmdResult {

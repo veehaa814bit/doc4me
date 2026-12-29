@@ -23,7 +23,7 @@ pub fn active(app: &WordApp) -> Option<(StoryRef, Path)> {
 
 /// Select a paragraph's number and put the caret at the paragraph start.
 pub fn select(app: &mut WordApp, story: StoryRef, path: Path) {
-    app.session.sel = doc4me_engine::Selection::caret(Pos { story, path: path.clone(), off: 0 });
+    app.session.set_selection(doc4me_engine::Selection::caret(Pos { story, path: path.clone(), off: 0 }));
     app.canvas.number_sel = Some((story, path));
 }
 

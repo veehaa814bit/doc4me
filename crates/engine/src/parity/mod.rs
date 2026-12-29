@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use crate::{Session, cmd};
 
 mod bidi;
+mod canvas_members;
 mod carried_formats;
 mod clear_formatting;
 mod connectors;
@@ -43,6 +44,7 @@ mod para_tools;
 mod paragraph_sort;
 mod paste_line_breaks;
 mod paste_table_in_cell;
+mod ported_commands;
 mod pushed_line;
 mod read_line_breaks;
 mod relative_size;

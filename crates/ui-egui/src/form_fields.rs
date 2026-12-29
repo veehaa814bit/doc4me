@@ -103,7 +103,7 @@ pub fn clicks(app: &mut WordApp, resp: &egui::Response) {
     let at_json = serde_json::to_value(&at).unwrap_or_default();
     if !protected(app) {
         if resp.double_clicked() {
-            app.session.sel = doc4me_engine::Selection { anchor: at.clone(), focus: after(&at) };
+            app.session.set_selection(doc4me_engine::Selection { anchor: at.clone(), focus: after(&at) });
             crate::widgets::run_from_ribbon(app, "developer.formFieldOptions", json!({}));
         }
         return;
@@ -112,7 +112,7 @@ pub fn clicks(app: &mut WordApp, resp: &egui::Response) {
         return;
     }
     let Some((f, value)) = doc4me_engine::cmd::forms::field_at(&app.session, &at) else { return };
-    app.session.sel = doc4me_engine::Selection { anchor: at.clone(), focus: after(&at) };
+    app.session.set_selection(doc4me_engine::Selection { anchor: at.clone(), focus: after(&at) });
     if !f.enabled {
         return;
     }

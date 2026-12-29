@@ -340,7 +340,7 @@ fn grouped_vertical_merges_across_page_breaks_lay_out_in_linear_time() {
             let start = i % 5 == 0;
             row.cells[0].props.vmerge = if start { VMerge::Restart } else { VMerge::Continue };
             if start {
-                row.cells[0].props.valign = valign;
+                row.cells[0].props.valign = Some(valign);
                 row.cells[0].props.text_direction = dir;
                 row.cells[0].blocks = vec![doc4me_doc::para_block(Paragraph::with_text("Group", CharProps::default()))];
             }

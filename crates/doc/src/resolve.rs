@@ -64,6 +64,9 @@ pub struct ResolvedChar {
     /// East Asian font (Chinese, Japanese and Korean text), when one is set.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub font_ea: Option<String>,
+    /// The theme slot naming `font_ea`; without a face there (`font_ea` is `None`) East Asian
+    /// text is in `font`.
+    pub font_ea_theme: Option<crate::props::ThemeFont>,
     /// Characters shared by Latin and East Asian fonts use `font_ea` ([`CharProps::hint_ea`]).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hint_ea: bool,
@@ -130,6 +133,7 @@ impl From<&CharProps> for ResolvedChar {
                 .or_else(|| c.font.clone())
                 .unwrap_or_else(|| crate::styles::UNNAMED_FONT.to_string()),
             font_ea: c.font_ea.clone(),
+            font_ea_theme: c.font_ea_theme,
             hint_ea: c.hint_ea.unwrap_or(false),
             size_cs: c.size_cs.or(c.size).unwrap_or(11.0).clamp(1.0, 1638.0),
             // A run marked complex script (`w:cs`) is bold and italic only by `w:bCs` and `w:iCs`:

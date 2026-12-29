@@ -3795,3 +3795,14 @@ spacing	Normal	Normál
 	First Line Indent	Első sor behúzása
 	Left Indent	Bal behúzás
 	Right Indent	Jobb behúzás
+	Odd Banded Rows	Páratlan sávos sorok
+	Even Banded Rows	Páros sávos sorok
+	Odd Banded Columns	Páratlan sávos oszlopok
+	Even Banded Columns	Páros sávos oszlopok
+	Top Left Cell	Bal felső cella
+	Top Right Cell	Jobb felső cella
+	Bottom Left Cell	Bal alsó cella
+	Bottom Right Cell	Jobb alsó cella
+	Inside Horizontal Border	Belső vízszintes szegély
+	Inside Vertical Border	Belső függőleges szegély
+	Apply to edges	Alkalmazás az élekre

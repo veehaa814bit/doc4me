@@ -1808,7 +1808,8 @@ pub struct CellProps {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub picture: Option<Box<CellPicture>>,
     pub borders: Option<Borders>,
-    pub valign: VAlign,
+    /// Vertical alignment of the content; `None` takes the table style's, else the top.
+    pub valign: Option<VAlign>,
     /// Cell margins override (top, left, bottom, right), points.
     pub margins: Option<[f32; 4]>,
     /// An override of some sides only, `margins` being unset; the others follow the table's.

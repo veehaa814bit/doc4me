@@ -774,6 +774,16 @@ fn omitted_width(k: &El) -> Option<f32> {
     }
 }
 
+/// A cell's `w:vAlign`.
+pub fn cell_valign(e: &El) -> Option<VAlign> {
+    Some(match e.attr("w:val") {
+        Some("center") => VAlign::Center,
+        Some("both") => VAlign::Justify,
+        Some("bottom") => VAlign::Bottom,
+        _ => VAlign::Top,
+    })
+}
+
 /// `w:tcPr`; returns the props and whether the cell is a legacy `hMerge` continuation.
 pub fn tcpr(pc: &PropCtx, e: &El) -> (CellProps, bool) {
     let mut c = CellProps { span: 1, ..Default::default() };
@@ -812,12 +822,7 @@ pub fn tcpr(pc: &PropCtx, e: &El) -> (CellProps, bool) {
                 c.text_direction_set = k.attr("w:val") == Some("lrTb");
             }
             "w:vAlign" => {
-                c.valign = match k.attr("w:val") {
-                    Some("center") => VAlign::Center,
-                    Some("both") => VAlign::Justify,
-                    Some("bottom") => VAlign::Bottom,
-                    _ => VAlign::Top,
-                }
+                c.valign = cell_valign(k);
             }
             _ => {}
         }

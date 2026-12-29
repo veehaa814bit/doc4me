@@ -184,7 +184,7 @@ fn swatch(ui: &mut Ui, g: &Gradient, name: &str) -> bool {
 pub fn menu(ui: &mut Ui, app: &mut WordApp, pane: bool) {
     let theme = app.session.doc.settings.theme_colors.clone();
     let accent = |i: usize| theme.get(4 + i).copied().unwrap_or(Rgb(68, 114, 196));
-    let main = match doc4me_engine::cmd::objects::selected(&app.session) {
+    let main = match doc4me_engine::cmd::objects::selected_or_text_box(&app.session) {
         Some((_, InlineObject::Shape { fill: Some(c), .. })) => c,
         _ => accent(0),
     };

@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+- Table styles have all their thirteen parts (header and total rows, first and last columns, bands and corners), each with its own font, colours, borders and alignment. New Table Style and Modify Table Style edit them with a live sample.
+- Shapes, pictures and text boxes inside a drawing canvas are picked, moved, resized, turned and cropped on their own with the mouse, and Shape Format works on the one picked.
+- Shape Format shows while you type in a text box, and formats that box.
+- The page stays where you are reading when you save, export, print, select everything, undo a pen stroke or drag a table or a shape.
+- Selecting table rows, columns or cells with the mouse keeps them selected when you let go.
+- Typing right after a click in a text box goes into the box, and a double-click there selects the word.
+- The move and resize handles of a table show while the caret is in it. Shift+click beside a row extends the selection into the table; triple-click selects the document.
+- Floating lines have a handle at each end. Hold Alt while dragging to place an object freely.
+- Text with footnotes or endnotes can be copied and pasted. Keep Text Only with nothing on the clipboard no longer deletes the selected text.
+- Pictures you paste shrink to the cell, text box or column they go in.
+- Captions with labels of your own are found by cross-references and tables of figures.
+- Styles built on a list style follow it when its list changes, and style sets keep the styles you made.
+- New installations measure in your region's unit, such as centimetres in Thailand. Your existing setting stays.
 - Releases continue to publish their build files, source commit and checksums when release notes are missing; the workflow skips the notes and publishes without note text.
 - Thai text in Word files that use the theme's fonts is drawn in the theme's Thai font, such as Cordia New, and stays tied to the theme when you save. Changing the theme fonts changes that text too.
 - Drag the first line, hanging, left and right indent markers on the ruler, each on its own; Esc takes the drag back. The ruler shows the page you are looking at.

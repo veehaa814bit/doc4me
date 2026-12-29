@@ -3805,3 +3805,14 @@ spacing	Normal	Звичайний
 	First Line Indent	First Line Indent
 	Left Indent	Left Indent
 	Right Indent	Right Indent
+	Odd Banded Rows	Odd Banded Rows
+	Even Banded Rows	Even Banded Rows
+	Odd Banded Columns	Odd Banded Columns
+	Even Banded Columns	Even Banded Columns
+	Top Left Cell	Top Left Cell
+	Top Right Cell	Top Right Cell
+	Bottom Left Cell	Bottom Left Cell
+	Bottom Right Cell	Bottom Right Cell
+	Inside Horizontal Border	Inside Horizontal Border
+	Inside Vertical Border	Inside Vertical Border
+	Apply to edges	Apply to edges

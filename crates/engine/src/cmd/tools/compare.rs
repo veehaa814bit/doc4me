@@ -2778,14 +2778,9 @@ fn diff_table(
     t
 }
 
-/// When a change was made, in UTC when the file says so.
-fn instant(r: &doc4me_doc::Revision) -> &str {
-    if r.date_utc.is_empty() { &r.date } else { &r.date_utc }
-}
-
 /// Find or create the formatting revision entry for `author` and `date`.
 fn format_revision(doc: &mut Document, author: &str, date: &str) -> u32 {
-    if let Some(i) = doc.revisions.iter().rposition(|r| r.kind == RevisionKind::Format && r.author == author && instant(r) == date) {
+    if let Some(i) = doc.revisions.iter().rposition(|r| r.kind == RevisionKind::Format && r.author == author && r.instant() == date) {
         return u32::try_from(i).unwrap_or(u32::MAX);
     }
     doc.revisions.push(made_revision(RevisionKind::Format, author.to_string(), date.to_string()));

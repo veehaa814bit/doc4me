@@ -2,7 +2,7 @@
 //! above a column, left of a row, along a cell's left edge — the pointer becomes a selection
 //! arrow and a click selects the column, row or cell (a drag goes on selecting); left of a row
 //! border or above a column border a "+" button shows, and a click adds a row or column there;
-//! over a table a move handle shows past its top-left corner: a click selects the table, a drag
+//! over a table, and while the caret is in one, a move handle shows past its top-left corner: a click selects the table, a drag
 //! moves it, with a dashed outline of where it goes. What each spot is and does is the engine's
 //! (`cmd::table_mouse`); this sends the presses as its commands, in page points.
 
@@ -26,9 +26,9 @@ pub(crate) struct TableDrag {
     /// The resize reach at the press (page points).
     reach: f32,
     target: Target,
-    /// Cmd/Ctrl was held at the press: the column joined (or left) the selection once; moving
-    /// the pointer doesn't toggle it again.
-    add: bool,
+    /// The press said it all, and moving the pointer changes nothing: Cmd/Ctrl added a column to
+    /// the selected ones (or took it out), or the whole document is selected.
+    done: bool,
     /// The row a Shift+click extends from, read at the press.
     anchor_row: Option<usize>,
 }
@@ -36,6 +36,35 @@ pub(crate) struct TableDrag {
 /// Whether the table mouse is in reach: when resizing is, and not while a border is dragged.
 fn available(app: &WordApp) -> bool {
     crate::table_resize::available(app) && app.canvas.table_resize.is_none()
+}
+
+/// Counts a press at `at` with those just before it: 1, 2 or 3 clicks in a row.
+fn press(app: &mut WordApp, ui: &Ui, at: Pos2) -> u8 {
+    let now = ui.input(|i| i.time);
+    let (delay, dist) = ui.ctx().options(|o| (o.input_options.max_double_click_delay, o.input_options.max_click_dist));
+    let clicks = crate::canvas::press_count(app.canvas.last_press, now, at, delay, dist);
+    app.canvas.last_press = Some((now, at, clicks));
+    clicks
+}
+
+/// Whether the selection starts in the table of `geom`.
+fn anchored_in(app: &WordApp, geom: &doc4me_engine::cmd::table_resize::ResizeTarget) -> bool {
+    let cells = app.session.selected_table_cells().is_some_and(|c| c.story == geom.story && c.table == geom.table);
+    let anchor = &app.session.sel.anchor;
+    cells || (anchor.story == geom.story && anchor.path.cell().is_some_and(|(t, ..)| t == geom.table))
+}
+
+/// Shift+click beside row `row` with the selection started outside the table: the ordinary
+/// Shift+click into a table, which takes the rows up to that one.
+fn extend_into(app: &mut WordApp, geom: &doc4me_engine::cmd::table_resize::ResizeTarget, row: usize) {
+    let cells = app.session.doc.table(geom.story, &geom.table).and_then(|t| t.rows.get(row)).map_or(0, |r| r.cells.len());
+    let (Ok(row), Some(Ok(last))) = (u32::try_from(row), cells.checked_sub(1).map(u32::try_from)) else { return };
+    let mut path = geom.table.0.clone();
+    path.extend([row, last, 0]);
+    let pos = doc4me_doc::Pos { story: geom.story, path: doc4me_doc::Path(path), off: 0 };
+    if let Err(e) = app.run_keep_view("caret.set", json!({"pos": pos, "extend": true})) {
+        app.status(e);
+    }
 }
 
 /// The spot under screen point `p`: page, page point, resize reach and the spot.
@@ -74,7 +103,7 @@ pub fn pointer(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect]
             // Released: a drag moves the table (one undo step), a click selects it.
             let moved = (d.to.0 - d.from.0).abs() >= 0.5 || (d.to.1 - d.from.1).abs() >= 0.5;
             let id = if moved && table_mouse::movable(&d.target.geom) { "table.moveDrag" } else { "table.selectAt" };
-            if let Err(e) = app.run(id, at) {
+            if let Err(e) = app.run_keep_view(id, at) {
                 app.status(e);
             }
             return true;
@@ -82,14 +111,14 @@ pub fn pointer(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect]
         // A selection area: the selection follows the pointer until the button goes up. A
         // double-click along a cell's left edge selects its row, as in Word.
         if down {
-            if d.to != d.sent && !d.add {
+            if d.to != d.sent && !d.done {
                 d.sent = d.to;
-                let _ = app.run("table.selectAt", at);
+                let _ = app.run_keep_view("table.selectAt", at);
             }
             app.canvas.table_drag = Some(d);
         } else if matches!(d.target.spot, Spot::Cell(..))
             && resp.double_clicked()
-            && let Err(e) = app.run("table.selectRow", json!({}))
+            && let Err(e) = app.run_keep_view("table.selectRow", json!({}))
         {
             app.status(e);
         } else {
@@ -103,6 +132,22 @@ pub fn pointer(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect]
     }
     let Some(p) = latest else { return false };
     let Some((page, x, y, reach, target)) = target_at(app, layout, rects, scale, p) else { return false };
+    let mods = ui.input(|i| i.modifiers);
+    let clicks = press(app, ui, p);
+    if let Spot::Row(row) = target.spot {
+        if mods.shift && !anchored_in(app, &target.geom) {
+            extend_into(app, &target.geom, row);
+            return true;
+        }
+        // A triple-click or Ctrl/Cmd+click beside a row selects the whole document, as beside a line.
+        if !mods.shift && (clicks >= 3 || mods.command) {
+            if let Err(e) = app.run_keep_view("select.all", json!({"whole": true})) {
+                app.status(e);
+            }
+            app.canvas.table_drag = Some(TableDrag { page, from: (x, y), to: (x, y), sent: (x, y), reach, target, done: true, anchor_row: None });
+            return true;
+        }
+    }
     // Cmd (macOS) / Ctrl on a column's area adds it to the columns already selected.
     let add = ui.input(|i| i.modifiers.command) && matches!(target.spot, Spot::Column(_));
     // Shift on a row's area takes the rows from the selected ones' anchor, kept while dragging.
@@ -116,18 +161,18 @@ pub fn pointer(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect]
     }
     match target.spot {
         Spot::InsertRow(_) | Spot::InsertColumn(_) => {
-            if let Err(e) = app.run("table.insertAt", at) {
+            if let Err(e) = app.run_keep_view("table.insertAt", at) {
                 app.status(e);
             }
         }
         spot => {
             // A selection area selects at once; the move handle waits for the release.
             if spot != Spot::Handle
-                && let Err(e) = app.run("table.selectAt", at)
+                && let Err(e) = app.run_keep_view("table.selectAt", at)
             {
                 app.status(e);
             }
-            app.canvas.table_drag = Some(TableDrag { page, from: (x, y), to: (x, y), sent: (x, y), reach, target, add, anchor_row });
+            app.canvas.table_drag = Some(TableDrag { page, from: (x, y), to: (x, y), sent: (x, y), reach, target, done: add, anchor_row });
         }
     }
     true
@@ -152,7 +197,7 @@ pub fn cursor(app: &WordApp, ui: &Ui, resp: &egui::Response, layout: &DocLayout,
     ui.ctx().set_cursor_icon(icon);
 }
 
-/// The move handle of the table under the pointer; an insert button under the pointer with the
+/// The move handle of the caret's table and of the table under the pointer; an insert button under the pointer with the
 /// border it inserts at; the selection arrow over a selection area; and while the handle is
 /// dragged, a dashed outline of where the table goes.
 pub fn paint(app: &WordApp, painter: &egui::Painter, t: &Tokens, layout: &DocLayout, rects: &[Rect], scale: f32) {
@@ -181,6 +226,17 @@ pub fn paint(app: &WordApp, painter: &egui::Painter, t: &Tokens, layout: &DocLay
     if !available(app) {
         return;
     }
+    let grip = |page: usize, h: doc4me_geom::Rect| {
+        if let (Some(a), Some(b)) = (to_screen(rects, layout, scale, page, h.x, h.y), to_screen(rects, layout, scale, page, h.right(), h.bottom())) {
+            move_handle(painter, Rect::from_two_pos(a, b), t);
+        }
+    };
+    // The caret's table shows its move handle wherever the pointer is, as in Word.
+    let own: Vec<_> =
+        crate::table_resize::caret_handles(app, painter.clip_rect(), layout, rects).into_iter().filter_map(|(page, h, _)| Some((page, h?))).collect();
+    for (page, h) in &own {
+        grip(*page, *h);
+    }
     let Some(p) = hover else { return };
     let Some((page, x, y)) = crate::canvas::page_at(rects, layout, scale, p) else { return };
     let Some(sc) = page_scale(rects, layout, scale, page) else { return };
@@ -188,8 +244,8 @@ pub fn paint(app: &WordApp, painter: &egui::Painter, t: &Tokens, layout: &DocLay
     let s = |x: f32, y: f32| to_screen(rects, layout, scale, page, x, y);
     if let Some(g) = table_mouse::handle_table(layout, doc, story, page, x, y, reach) {
         let h = table_mouse::handle(&g);
-        if let (Some(a), Some(b)) = (s(h.x, h.y), s(h.right(), h.bottom())) {
-            move_handle(painter, Rect::from_two_pos(a, b), t);
+        if !own.contains(&(page, h)) {
+            grip(page, h);
         }
     }
     let Some(target) = table_mouse::target_at(layout, doc, story, page, x, y, reach) else { return };

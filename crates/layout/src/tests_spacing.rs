@@ -371,7 +371,7 @@ fn a_picture_in_front_of_the_text_counts_in_a_merged_cell_s_vertical_alignment()
         }
         for (ri, row) in t.rows.iter_mut().enumerate() {
             let cell = &mut row.cells[0];
-            cell.props.valign = VAlign::Center;
+            cell.props.valign = Some(VAlign::Center);
             cell.props.margins = Some([0.0; 4]);
             cell.props.vmerge = if ri == 0 { VMerge::Restart } else { VMerge::Continue };
             let mut p = doc4me_doc::Paragraph::with_text("", Default::default());
@@ -568,7 +568,7 @@ fn cell_frame_centres_empty() {
     t.rows[0].props.height = Some(182.5);
     t.rows[0].props.height_rule = HeightRule::Exact;
     for (ci, cell) in t.rows[0].cells.iter_mut().enumerate() {
-        cell.props.valign = VAlign::Center;
+        cell.props.valign = Some(VAlign::Center);
         cell.props.margins = Some([0.0; 4]);
         let mut p = doc4me_doc::Paragraph::with_text("", Default::default());
         p.props.space_before = Some(0.0);

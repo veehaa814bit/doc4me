@@ -27,9 +27,10 @@ pub fn paint_readout(painter: &Painter, text: String, frame: Rect, page: Rect) {
 }
 
 pub fn menu_lines(app: &mut crate::WordApp) -> Option<[String; 2]> {
-    let (pos, _) = doc4me_engine::cmd::objects::selected(&app.session)?;
+    doc4me_engine::cmd::objects::selected(&app.session)?;
     let layout = app.session.layout();
-    let object = layout.object(&pos, app.session.page_hint)?;
+    // The canvas member picked on its own has a frame of its own.
+    let (object, _) = crate::objects::active(app, &layout)?;
     let page = layout.pages.get(object.page)?;
     let unit = crate::options::unit();
     let page_width = (page.w - page.markup).max(0.0);

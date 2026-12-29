@@ -85,6 +85,11 @@ pub fn visible(app: &WordApp) -> bool {
     if app.ui.keytips != crate::keytips::Phase::Off {
         return false;
     }
+    // Never for whole cells: above them it would cover the table's column selection areas, insert
+    // buttons and move handle.
+    if app.session.selected_table_cells().is_some() {
+        return false;
+    }
     // Never over a match that Find went to, or what the accessibility checker points at.
     if app.canvas.mini_dismissed.as_ref() == Some(&app.session.sel) {
         return false;

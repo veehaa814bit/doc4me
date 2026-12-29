@@ -458,10 +458,12 @@ fn define(s: &mut Session, v: &Value) -> CmdResult {
         let Some(id) = l.style.as_deref().map(|st| s.doc.styles.find(st).map(|x| x.id.clone()).unwrap_or_else(|| st.to_string())) else { continue };
         if let Some(st) = std::sync::Arc::make_mut(&mut s.doc.styles).get_mut(&id) {
             st.para.numbering = Some(NumRef { num, level: i as u8 });
+            st.numbering_from_base = false;
             linked.push(id);
         }
     }
     if !linked.is_empty() {
+        linked.append(&mut std::sync::Arc::make_mut(&mut s.doc.styles).follow_base_lists());
         touch_styles(s, &linked)?;
     }
     // A blank paragraph with no numbering of its own that a linked style numbers in this list now

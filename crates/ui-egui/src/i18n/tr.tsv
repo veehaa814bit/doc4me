@@ -3821,3 +3821,14 @@ spacing	Normal	Normal
 	First Line Indent	İlk Satır Girintisi
 	Left Indent	Sol Girinti
 	Right Indent	Sağ Girinti
+	Odd Banded Rows	Tek Şeritli Satırlar
+	Even Banded Rows	Çift Şeritli Satırlar
+	Odd Banded Columns	Tek Şeritli Sütunlar
+	Even Banded Columns	Çift Şeritli Sütunlar
+	Top Left Cell	Sol Üst Hücre
+	Top Right Cell	Sağ Üst Hücre
+	Bottom Left Cell	Sol Alt Hücre
+	Bottom Right Cell	Sağ Alt Hücre
+	Inside Horizontal Border	Yatay İç Kenarlık
+	Inside Vertical Border	Dikey İç Kenarlık
+	Apply to edges	Kenarlara uygula

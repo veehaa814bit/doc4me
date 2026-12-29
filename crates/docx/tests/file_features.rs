@@ -84,7 +84,7 @@ fn even_bands_corner_cells_and_region_alignment_round_trip() {
     let part = |n: u8| PartFormat {
         fill: Some(Rgb(n, 0, 0)),
         chr: CharProps { italic: Some(true), italic_cs: Some(true), ..Default::default() },
-        borders: None,
+        ..Default::default()
     };
     let parts = TableStyleParts {
         band_size: Some(1),

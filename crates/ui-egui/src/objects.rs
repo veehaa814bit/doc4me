@@ -11,6 +11,10 @@
 //! While dragging, nothing is laid out or rendered: the preview is the object's own pixels taken
 //! from its page's cached texture. The drop is one command, one relayout.
 //!
+//! Inside a drawing canvas a press on a member picks that member (`select.member`): it shows its
+//! own frame, and moves, resizes and turns inside the canvas. A press in a text box member's text
+//! puts the caret there, and one where no member is picks the canvas.
+//!
 //! A selected connector shows a handle at each end instead of a frame: dragging one onto a shape
 //! glues it to the nearest connection site there (`shape.connect`), elsewhere leaves it free.
 
@@ -50,20 +54,27 @@ pub struct ObjectDrag {
     end: Option<(bool, (f32, f32))>,
     /// Alignment guides the drag snapped to, shown until release.
     guides: Vec<guides::Guide>,
+    /// Where the pointer was with Alt held (free of guides and grid), and Shift and Ctrl then: the
+    /// object keeps that place while the pointer stays there, so letting go of Alt just before the
+    /// button doesn't snap it after all.
+    free_at: Option<(Pos2, bool, bool)>,
 }
 
 /// How near (screen points) a press must be to a connector's end to grab it.
 const END_GRAB: f32 = 7.0;
 
-/// The selected connector's start and end on its page (points), and its layout.
-fn connector_ends(app: &WordApp, layout: &DocLayout) -> Option<(ObjectHit, (f32, f32), (f32, f32))> {
+/// The start and end of the selected line or connector on its page (points), and its layout: a
+/// floating one in the body, where `shape.connect` moves them. Such a line shows and takes handles
+/// at its ends only, as in Word: the frame's handles would sit on a level line, so pressing it there
+/// would slant it rather than move it. Any other keeps its frame's handles.
+pub(crate) fn connector_ends(app: &WordApp, layout: &DocLayout) -> Option<(ObjectHit, (f32, f32), (f32, f32))> {
     let (pos, InlineObject::Shape { kind, float, .. }) = selected(app)? else { return None };
-    if !kind.is_connector() {
+    if !kind.is_open() || float.locked || pos.story != StoryRef::Body || float.wrap == Wrap::Inline {
         return None;
     }
     let (flip_h, flip_v) = (float.flip_h, float.flip_v);
     let o = layout.object(&pos, app.session.page_hint)?;
-    let (a, b) = doc4me_doc::connector::ends(o.rect.x, o.rect.y, o.rect.w, o.rect.h, flip_h, flip_v);
+    let (a, b) = doc4me_engine::cmd::connectors::page_ends(o.rect, flip_h, flip_v, o.spin.deg);
     Some((o, a, b))
 }
 
@@ -114,15 +125,82 @@ fn active_story(app: &WordApp, layout: &DocLayout) -> StoryRef {
 /// Whether the object under `hit` keeps its place and size: charts and diagrams can be selected
 /// and deleted, not moved or resized (they aren't written back on save yet), so they get no
 /// handles, no move cursor and no drag.
-fn fixed(app: &WordApp, hit: &ObjectHit) -> bool {
-    let pos = hit.pos();
-    matches!(app.session.doc.para_at(&pos).and_then(|p| p.object_at(pos.off)), Some(InlineObject::Graphic { .. })) || locked(app, hit)
+pub(crate) fn fixed(app: &WordApp, hit: &ObjectHit) -> bool {
+    matches!(hit_object(app, hit), Some(InlineObject::Graphic { .. })) || locked(app, hit)
 }
 
-/// Whether the drawing under `hit` is locked against changes.
+/// The object a hit is: the one at its position, or the canvas member it names.
+fn hit_object<'a>(app: &'a WordApp, hit: &ObjectHit) -> Option<&'a InlineObject> {
+    let pos = hit.pos();
+    let o = app.session.doc.para_at(&pos)?.object_at(pos.off)?;
+    match (hit.member, o) {
+        (None, _) => Some(o),
+        (Some(i), InlineObject::Group { children, canvas: Some(_), .. }) => children.get(i).map(|c| &c.obj),
+        _ => None,
+    }
+}
+
+/// The members of the canvas laid out at `canvas` that can be picked on their own, lowest first,
+/// each as a hit of its own: its frame where the canvas draws it, and its own turn. None in a
+/// turned canvas, whose members are drawn turned with it.
+fn member_hits<'a>(app: &'a WordApp, canvas: &'a ObjectHit) -> impl DoubleEndedIterator<Item = ObjectHit> + 'a {
+    let pos = canvas.pos();
+    let o = app.session.doc.para_at(&pos).and_then(|p| p.object_at(pos.off));
+    let o = o.filter(|o| o.is_canvas() && canvas.member.is_none() && canvas.spin.is_identity());
+    let r = canvas.rect;
+    let rects = o.map(|o| o.member_rects(r.x, r.y, r.w, r.h)).unwrap_or_default();
+    let children = match o {
+        Some(InlineObject::Group { children, .. }) => children.as_slice(),
+        _ => &[],
+    };
+    rects.into_iter().filter_map(move |(index, [x, y, w, h])| {
+        let member = children.get(index).filter(|c| doc4me_engine::cmd::canvas::pickable(c))?;
+        let text_box = match &member.obj {
+            InlineObject::Shape { story: Some(id), .. } if app.session.doc.parts.get(id).is_some_and(|p| p.kind == PartKind::TextBox) => Some(*id),
+            _ => None,
+        };
+        Some(ObjectHit {
+            rect: doc4me_geom::Rect::new(x, y, w, h),
+            spin: member.obj.frame().map(|(_, _, f)| f.spin()).unwrap_or_default(),
+            text_box,
+            // The canvas places it, not the text: any of its handles can move its top-left corner.
+            wrap: Wrap::InFrontOfText,
+            member: Some(index),
+            ..canvas.clone()
+        })
+    })
+}
+
+/// The member of the canvas hit `canvas` under the page point (x, y), topmost first.
+fn member_at(app: &WordApp, canvas: &ObjectHit, x: f32, y: f32, edge: f32) -> Option<ObjectHit> {
+    // Members are drawn clipped to the canvas: only what shows is grabbed.
+    if !canvas.rect.contains(doc4me_geom::Point::new(x, y)) {
+        return None;
+    }
+    member_hits(app, canvas).rev().find(|m| m.rect.expand(edge).contains(m.unspin(x, y)))
+}
+
+/// Select the object under a press: a canvas member on its own, in its canvas.
+fn select_hit(app: &mut WordApp, hit: &ObjectHit) {
+    let pos = hit.pos();
+    let end = Pos { off: pos.off + OBJ.len_utf8(), ..pos.clone() };
+    let _ = app.run_keep_view("select.range", json!({"anchor": pos, "focus": end}));
+    if let Some(index) = hit.member {
+        let _ = app.run_keep_view("select.member", json!({"index": index}));
+    }
+}
+
+/// Whether the object of `hit` is the one selected: a canvas is not while a member of it is.
+fn is_selected(app: &WordApp, hit: &ObjectHit) -> bool {
+    let member = doc4me_engine::cmd::canvas::selected_member(&app.session).map(|(_, i, _)| i);
+    member == hit.member && selected(app).is_some_and(|(pos, _)| pos == hit.pos())
+}
+
+/// Whether the drawing under `hit`, or the canvas it is in, is locked against changes.
 fn locked(app: &WordApp, hit: &ObjectHit) -> bool {
     let pos = hit.pos();
-    app.session.doc.para_at(&pos).and_then(|p| p.object_at(pos.off)).and_then(InlineObject::frame).is_some_and(|(_, _, f)| f.locked)
+    let is_locked = |o: Option<&InlineObject>| o.and_then(InlineObject::frame).is_some_and(|(_, _, f)| f.locked);
+    is_locked(app.session.doc.para_at(&pos).and_then(|p| p.object_at(pos.off))) || is_locked(hit_object(app, hit))
 }
 
 fn locked_press_id() -> egui::Id {
@@ -131,7 +209,7 @@ fn locked_press_id() -> egui::Id {
 
 /// The rounded rectangle's corner radius, for its canvas adjustment handle.
 fn corner_of(app: &WordApp, hit: &ObjectHit) -> Option<f32> {
-    match app.session.doc.para_at(&hit.pos()).and_then(|p| p.object_at(hit.off))? {
+    match hit_object(app, hit)? {
         InlineObject::Shape { kind: doc4me_doc::para::ShapeKind::RoundedRectangle, extra, .. } => {
             Some(doc4me_doc::connector::corner_radius(extra.corner, hit.rect.w, hit.rect.h))
         }
@@ -139,9 +217,10 @@ fn corner_of(app: &WordApp, hit: &ObjectHit) -> Option<f32> {
     }
 }
 
-/// The story of the selected text box.
+/// The story of the selected text box, a picked canvas member too.
 fn selected_text_box(app: &WordApp) -> Option<u32> {
-    match selected(app)? {
+    let member = doc4me_engine::cmd::canvas::selected_member(&app.session).map(|(pos, _, o)| (pos, o));
+    match member.or_else(|| selected(app))? {
         (_, InlineObject::Shape { story: Some(id), .. }) if app.session.doc.parts.get(id).is_some_and(|p| p.kind == PartKind::TextBox) => Some(*id),
         _ => None,
     }
@@ -151,7 +230,10 @@ fn selected_text_box(app: &WordApp) -> Option<u32> {
 pub fn active(app: &WordApp, layout: &DocLayout) -> Option<(ObjectHit, bool)> {
     let hint = app.session.page_hint;
     if let Some((pos, _)) = selected(app) {
-        return layout.object(&pos, hint).map(|o| (o, false));
+        let whole = layout.object(&pos, hint)?;
+        let picked = doc4me_engine::cmd::canvas::selected_member(&app.session)
+            .and_then(|(_, index, _)| member_hits(app, &whole).find(|m| m.member == Some(index)));
+        return Some((picked.unwrap_or(whole), false));
     }
     match app.session.sel.focus.story {
         StoryRef::Part(id) if crate::canvas::in_text_box(app) => layout.text_box(id, hint).map(|o| (o, true)),
@@ -195,12 +277,20 @@ pub fn pointer(app: &mut WordApp, ui: &Ui, resp: &egui::Response, pages: &[Rect]
                 && let Some((_, (x, y))) = d.end
             {
                 let key = if which { "end" } else { "start" };
-                let _ = app.run("shape.connect", json!({key: {"x": x, "y": y, "page": d.object.page}}));
+                let _ = app.run_keep_view("shape.connect", json!({key: {"x": x, "y": y, "page": d.object.page}}));
             }
             return true;
         }
         if ui.input(|i| i.pointer.primary_down()) {
-            d.copy = ui.input(|i| i.modifiers.command) && d.drag.grab == Grab::Move;
+            let mods = ui.input(|i| i.modifiers);
+            let here = Some((at, mods.shift, mods.command));
+            if d.drag.moved && !mods.alt && d.free_at == here {
+                app.canvas.obj_drag = Some(d);
+                return true;
+            }
+            d.free_at = here.filter(|_| mods.alt);
+            // A canvas member moves, it isn't copied.
+            d.copy = ui.input(|i| i.modifiers.command) && d.drag.grab == Grab::Move && d.object.member.is_none();
             let shift = ui.input(|i| i.modifiers.shift);
             if d.drag.grab == Grab::Rotate {
                 d.drag.turn_to(at, pages, scale, shift);
@@ -235,7 +325,7 @@ pub fn pointer(app: &mut WordApp, ui: &Ui, resp: &egui::Response, pages: &[Rect]
             }
             app.canvas.obj_drag = Some(d);
         } else if !d.drag.moved && d.click_adds {
-            let _ = app.run("select.addObject", json!({"pos": d.object.pos()}));
+            let _ = app.run_keep_view("select.addObject", json!({"pos": d.object.pos()}));
         } else {
             drop(app, &d);
         }
@@ -262,6 +352,7 @@ pub fn pointer(app: &mut WordApp, ui: &Ui, resp: &egui::Response, pages: &[Rect]
             click_adds: false,
             end: Some((which, (0.0, 0.0))),
             guides: Vec::new(),
+            free_at: None,
         });
         return true;
     }
@@ -273,6 +364,9 @@ pub fn pointer(app: &mut WordApp, ui: &Ui, resp: &egui::Response, pages: &[Rect]
     }
     // Shift/Ctrl+click adds an object to the selected ones (or takes it out), for Group.
     let adding = ui.input(|i| i.modifiers.shift || i.modifiers.command);
+    // Added to a selection, a canvas goes in whole.
+    let whole = if adding && object.member.is_some() { layout.object(&object.pos(), object.page) } else { None };
+    let object = whole.unwrap_or(object);
     let already_selected = selected(app).is_some_and(|(pos, _)| pos == object.pos());
     // Ctrl+Shift on the selected object can be either: the release tells (`click_adds`).
     let click_adds = already_selected
@@ -282,15 +376,16 @@ pub fn pointer(app: &mut WordApp, ui: &Ui, resp: &egui::Response, pages: &[Rect]
         && !locked(app, &object)
         && movable(app, &object);
     if pressed && adding && !click_adds && grab == Grab::Move && selected(app).is_some() && (!already_selected || ui.input(|i| i.modifiers.shift)) {
-        let _ = app.run("select.addObject", json!({"pos": object.pos()}));
+        let _ = app.run_keep_view("select.addObject", json!({"pos": object.pos()}));
         return true;
     }
     if pressed {
-        let pos = object.pos();
-        let end = Pos { off: pos.off + OBJ.len_utf8(), ..pos.clone() };
-        let _ = app.run("select.range", json!({"anchor": pos, "focus": end}));
-        let (min, picture) = match selected(app) {
-            Some((_, o)) => (doc4me_engine::cmd::objects::min_size(o), matches!(o, InlineObject::Image { .. })),
+        // A frame handle belongs to what is selected already.
+        if !is_selected(app, &object) || !app.session.also_selected.is_empty() {
+            select_hit(app, &object);
+        }
+        let (min, picture) = match selected(app).and_then(|_| hit_object(app, &object)) {
+            Some(o) => (doc4me_engine::cmd::objects::min_size(o), matches!(o, InlineObject::Image { .. })),
             None => return true,
         };
         if locked(app, &object) {
@@ -299,9 +394,9 @@ pub fn pointer(app: &mut WordApp, ui: &Ui, resp: &egui::Response, pages: &[Rect]
         }
         // Objects in table cells can be selected and resized, not moved; charts neither.
         if !fixed(app, &object) && (grab != Grab::Move || movable(app, &object)) {
-            let copy = grab == Grab::Move && ui.input(|i| i.modifiers.command);
+            let copy = grab == Grab::Move && object.member.is_none() && ui.input(|i| i.modifiers.command);
             let drag = Drag::new(grab, object.page, object.rect, object.spin.deg, at).with_corner(corner_of(app, &object).unwrap_or(0.0));
-            app.canvas.obj_drag = Some(ObjectDrag { drag, object, min, picture, copy, click_adds, end: None, guides: Vec::new() });
+            app.canvas.obj_drag = Some(ObjectDrag { drag, object, min, picture, copy, click_adds, end: None, guides: Vec::new(), free_at: None });
         }
     }
     true
@@ -322,7 +417,7 @@ fn link_click(app: &mut WordApp, layout: &DocLayout, pages: &[Rect], scale: f32,
         return;
     };
     let end = Pos { off: from.off + OBJ.len_utf8(), ..from.clone() };
-    let _ = app.run("select.range", json!({"anchor": from, "focus": end}));
+    let _ = app.run_keep_view("select.range", json!({"anchor": from, "focus": end}));
     if let Err(e) = app.run("shape.link", json!({"target": target.pos()})) {
         app.status(e);
     }
@@ -335,11 +430,10 @@ pub fn select_at(app: &mut WordApp, layout: &DocLayout, pages: &[Rect], scale: f
         return false;
     }
     let Some((object, _)) = grab_at(app, layout, pages, scale, at) else { return false };
-    let pos = object.pos();
     // Already selected (alone or among several picked for Group): keep the selection.
-    if !doc4me_engine::cmd::objects::picked_objects(&app.session).contains(&pos) {
-        let end = Pos { off: pos.off + OBJ.len_utf8(), ..pos.clone() };
-        let _ = app.run("select.range", json!({"anchor": pos, "focus": end}));
+    let picked = doc4me_engine::cmd::objects::picked_objects(&app.session);
+    if !(is_selected(app, &object) || (picked.len() > 1 && picked.contains(&object.pos()))) {
+        select_hit(app, &object);
     }
     true
 }
@@ -348,7 +442,9 @@ pub fn select_at(app: &mut WordApp, layout: &DocLayout, pages: &[Rect], scale: f
 /// being edited (body, or the header/footer).
 fn grab_at(app: &WordApp, layout: &DocLayout, pages: &[Rect], scale: f32, at: Pos2) -> Option<(ObjectHit, Grab)> {
     let story = active_story(app, layout);
-    let handle = active(app, layout).filter(|(o, _)| o.story == story && !fixed(app, o)).and_then(|(o, _)| {
+    // A line's own handles are its ends (`connector_end_at`).
+    let framed = connector_ends(app, layout).is_none();
+    let handle = active(app, layout).filter(|(o, _)| framed && o.story == story && !fixed(app, o)).and_then(|(o, _)| {
         let f = screen(pages, scale, o.page, o.rect)?;
         if frame::rotate_handle_at(f, o.spin.deg, at) {
             return Some((o, Grab::Rotate));
@@ -365,14 +461,18 @@ fn grab_at(app: &WordApp, layout: &DocLayout, pages: &[Rect], scale: f32, at: Po
         let (page, x, y) = crate::canvas::page_at(pages, layout, scale, at)?;
         // Selectable: body objects (table cells too) or the header/footer's own objects;
         // notes' objects aren't yet.
-        layout.object_at_in(page, x, y, EDGE / scale.max(0.01), story).map(|o| (o, Grab::Move))
+        let edge = EDGE / scale.max(0.01);
+        let o = layout.object_at_in(page, x, y, edge, story)?;
+        // Inside a canvas, the member there.
+        Some((member_at(app, &o, x, y, edge).unwrap_or(o), Grab::Move))
     })
 }
 
 /// Objects that can be dragged to a new place: those in the own paragraphs of the body or of a
 /// header/footer.
 fn movable(app: &WordApp, o: &ObjectHit) -> bool {
-    o.path.depth() == 0 && selectable_story(app, o.story)
+    // A canvas member moves inside its canvas, wherever the canvas is.
+    (o.member.is_some() || o.path.depth() == 0) && selectable_story(app, o.story)
 }
 
 /// The drawing grid used while View › Gridlines is on.
@@ -505,15 +605,15 @@ fn drop(app: &mut WordApp, d: &ObjectDrag) {
     let r = d.drag.rect;
     let params = match d.drag.grab {
         Grab::Rotate => {
-            let _ = app.run("arrange.rotation", json!({"degrees": d.drag.deg}));
+            let _ = app.run_keep_view("arrange.rotation", json!({"degrees": d.drag.deg}));
             return;
         }
         Grab::Corner => {
-            let _ = app.run("shape.cornerRadius", json!({"radius": d.drag.corner}));
+            let _ = app.run_keep_view("shape.cornerRadius", json!({"radius": d.drag.corner}));
             return;
         }
         Grab::Move if d.copy => {
-            let _ = app.run("arrange.copyTo", json!({"page": d.drag.to_page, "x": r.x, "y": r.y}));
+            let _ = app.run_keep_view("arrange.copyTo", json!({"page": d.drag.to_page, "x": r.x, "y": r.y}));
             return;
         }
         Grab::Move => json!({"page": d.drag.to_page, "x": r.x, "y": r.y}),
@@ -523,7 +623,7 @@ fn drop(app: &mut WordApp, d: &ObjectDrag) {
         }
         Grab::Resize(_) => json!({"width": r.w, "height": r.h}),
     };
-    let _ = app.run("arrange.bounds", params);
+    let _ = app.run_keep_view("arrange.bounds", params);
 }
 
 /// Draw the frame of the active object, or the drag preview.
@@ -535,8 +635,10 @@ pub fn paint(app: &WordApp, painter: &Painter, t: &Tokens, layout: &DocLayout, p
         paint_end_drag(app, d, painter, t, layout, pages, scale);
         return;
     }
-    if let Some((o, a, b)) = connector_ends(app, layout) {
-        // A connector: a handle at each end (filled when glued).
+    if !app.canvas.obj_drag.as_ref().is_some_and(|d| d.drag.moved)
+        && let Some((o, a, b)) = connector_ends(app, layout)
+    {
+        // A line or connector: a handle at each end (filled when glued).
         let glued = match selected(app) {
             Some((_, InlineObject::Shape { extra, .. })) => (extra.start.is_some(), extra.end.is_some()),
             _ => (false, false),
@@ -631,12 +733,14 @@ fn paint_end_drag(app: &WordApp, d: &ObjectDrag, painter: &Painter, t: &Tokens, 
     let fixed = if which { a } else { b };
     let snap = doc4me_engine::cmd::connectors::SNAP;
     let mut best: Option<((f32, f32), f32)> = None;
-    if let Some(pg) = layout.pages.get(d.object.page) {
+    // A plain line's ends don't glue.
+    let glues = matches!(selected(app), Some((_, InlineObject::Shape { kind, .. })) if kind.is_connector());
+    if let Some(pg) = layout.pages.get(d.object.page).filter(|_| glues) {
         for it in &pg.items {
             let doc4me_layout::Placed::Object { rect, spin, story: StoryRef::Body, path, off, .. } = it else { continue };
             let pos = Pos { story: StoryRef::Body, path: path.clone(), off: *off };
             let Some(InlineObject::Shape { kind, .. }) = app.session.doc.para_at(&pos).and_then(|p| p.object_at(pos.off)) else { continue };
-            if kind.is_connector() || pos == d.object.pos() {
+            if kind.is_open() || pos == d.object.pos() {
                 continue;
             }
             let r = [rect.x, rect.y, rect.w, rect.h];

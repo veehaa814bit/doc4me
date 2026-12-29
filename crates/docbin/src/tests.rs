@@ -2223,9 +2223,9 @@ fn tracked_formatting_changes_keep_prior_properties_for_all_six_scopes() {
     let row_chg = row.props.fmt_change.as_deref().expect("trPrChange");
     assert_eq!((row_chg.rev, row_chg.old.height), (1, Some(12.0)));
 
-    assert_eq!(row.cells[0].props.valign, VAlign::Center);
+    assert_eq!(row.cells[0].props.valign, Some(VAlign::Center));
     let cell0_chg = row.cells[0].props.fmt_change.as_deref().expect("tcPrChange on cell 0");
-    assert_eq!((cell0_chg.rev, cell0_chg.old.valign), (1, VAlign::Top));
+    assert_eq!((cell0_chg.rev, cell0_chg.old.valign.unwrap_or_default()), (1, VAlign::Top));
     assert!(row.cells[1].props.fmt_change.is_none(), "unchanged cell 1 should not get tcPrChange");
 
     // 6. Section formatting change (SectionProps)

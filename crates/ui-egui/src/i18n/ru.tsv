@@ -3822,3 +3822,14 @@ spacing	Normal	Обычный
 	First Line Indent	Отступ первой строки
 	Left Indent	Отступ слева
 	Right Indent	Отступ справа
+	Odd Banded Rows	Нечётные полосы строк
+	Even Banded Rows	Чётные полосы строк
+	Odd Banded Columns	Нечётные полосы столбцов
+	Even Banded Columns	Чётные полосы столбцов
+	Top Left Cell	Левая верхняя ячейка
+	Top Right Cell	Правая верхняя ячейка
+	Bottom Left Cell	Левая нижняя ячейка
+	Bottom Right Cell	Правая нижняя ячейка
+	Inside Horizontal Border	Внутренняя горизонтальная граница
+	Inside Vertical Border	Внутренняя вертикальная граница
+	Apply to edges	Применить к границам

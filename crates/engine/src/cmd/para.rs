@@ -348,11 +348,17 @@ fn set_props(s: &mut Session, v: &Value) -> CmdResult {
     let indent = |k: &str| p::f32(&page, k).map(|x| x.clamp(-1584.0, 1584.0));
     let (left, right) = (indent("left"), indent("right"));
     let story = s.sel.focus.story;
+    // A frame's new geometry leaves its anchor lock alone unless that is given too.
+    let keeps_lock = v.pointer("/props/frame").is_some_and(|f| f.is_object() && f.get("anchorLock").is_none());
     for path in s.selected_paragraph_paths() {
         let Some(para) = s.doc.para(story, &path) else { continue };
         let rtl = s.doc.styles.resolve_para(&para.props.clone().overlaid(&props)).bidi;
+        let locked = keeps_lock && para.props.frame.as_ref().is_some_and(|f| f.anchor_lock);
         let para = s.doc.para_mut(story, &path)?;
         para.props.overlay(&props);
+        if let Some(f) = para.props.frame.as_mut().filter(|_| locked) {
+            f.anchor_lock = true;
+        }
         if let Some(a) = align {
             para.props.align = Some(a.visual(rtl));
         }
@@ -1630,6 +1636,11 @@ fn modify_style(s: &mut Session, v: &Value) -> CmdResult {
     {
         return Err(CmdError::Failed(format!("a style named `{n}` already exists")));
     }
+    if let Some(n) = name.as_deref()
+        && s.doc.styles.get(&id).is_some_and(|x| x.kind == StyleKind::Table)
+    {
+        super::table_style::check_normal_table_name(s, n, Some(&id))?;
+    }
     // The space before/after given in points wins over the style's spacing in lines, its own or
     // inherited, unless the lines are given too: as for a paragraph, `w:beforeLines="0"`.
     let cancel = para.as_ref().map(|pp| {
@@ -1712,12 +1723,14 @@ fn modify_style(s: &mut Session, v: &Value) -> CmdResult {
     if p::bool(v, "resetFormatting").unwrap_or(false) {
         st.chr = CharProps::default();
         st.para = ParaProps::default();
+        st.numbering_from_base = false;
     }
     if let Some(c) = chr {
         st.chr.overlay(&c);
     }
     if let Some(n) = numbering {
         st.para.numbering = n;
+        st.numbering_from_base = false;
     }
     for c in &clear {
         match c.as_str() {
@@ -1727,6 +1740,9 @@ fn modify_style(s: &mut Session, v: &Value) -> CmdResult {
         }
     }
     if let Some(pp) = para {
+        if pp.numbering.is_some() {
+            st.numbering_from_base = false;
+        }
         st.para.overlay(&pp);
         st.para.cancel_char_indents(
             pp.indent_left.is_some() && pp.indent_left_chars.is_none(),
@@ -1751,6 +1767,8 @@ fn modify_style(s: &mut Session, v: &Value) -> CmdResult {
     if let Some(n) = name {
         st.name = n;
     }
+    // A style that sets only a list level takes its (new) base's list.
+    std::sync::Arc::make_mut(&mut s.doc.styles).follow_base_lists();
     // Every paragraph's layout depends on styles: bump all revisions.
     touch_all(s);
     sel_result(s)

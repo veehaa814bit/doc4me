@@ -45,6 +45,9 @@ pub struct CanvasState {
     /// A gesture on a touchscreen over the document ([`touch_input`]).
     touch: Option<TouchGesture>,
     pub scroll_to_caret: bool,
+    /// The command running comes from the pointer on the page, which stays where it is
+    /// ([`WordApp::run_keep_view`]).
+    pub(crate) keep_view: bool,
     /// A heading navigation click aligns its page against the navigation pane, not just visible.
     pub(crate) nav_to_caret: bool,
     /// Touchpad travel not yet converted to an entire reading-column turn.
@@ -69,7 +72,7 @@ pub struct CanvasState {
     pub(crate) text_drag: Option<TextDrag>,
     /// The last primary press on the page (time, screen point, clicks in a row), to count
     /// double- and triple-presses as they go down (egui reports them on release).
-    last_press: Option<(f64, Pos2, u8)>,
+    pub(crate) last_press: Option<(f64, Pos2, u8)>,
     /// A drag after a double-click, triple-click or Ctrl/⌘+click: the unit it extends by, the
     /// unit first selected, and the last position the pointer hit.
     unit_drag: Option<UnitDrag>,
@@ -131,7 +134,7 @@ pub struct CanvasState {
     /// A picture, shape or text box being dragged by its frame.
     pub(crate) obj_drag: Option<crate::objects::ObjectDrag>,
     /// The selected picture in interactive crop mode, and an active crop-handle drag.
-    pub(crate) crop: Option<Pos>,
+    pub(crate) crop: Option<(Pos, Option<usize>)>,
     pub(crate) crop_drag: Option<crate::crop::CropDrag>,
     /// An ink stroke being drawn with a pen (Draw tab).
     pub(crate) ink: Option<crate::ink::InkDrag>,
@@ -321,6 +324,7 @@ impl Default for CanvasState {
             page_keys: PageKeys::default(),
             touch: None,
             scroll_to_caret: true,
+            keep_view: false,
             nav_to_caret: false,
             read_wheel_accum: 0.0,
             read_viewport: None,
@@ -435,7 +439,7 @@ pub(crate) struct TextDrag {
 
 /// Clicks in a row for a press at `at` (time `now`) after `last`: within the double-click
 /// delay and distance it counts up to 3 (a triple-click), otherwise it starts again at 1.
-fn press_count(last: Option<(f64, Pos2, u8)>, now: f64, at: Pos2, delay: f64, dist: f32) -> u8 {
+pub(crate) fn press_count(last: Option<(f64, Pos2, u8)>, now: f64, at: Pos2, delay: f64, dist: f32) -> u8 {
     match last {
         Some((t, p, n)) if now - t >= 0.0 && now - t < delay && p.distance(at) <= dist => n.saturating_add(1).min(3),
         _ => 1,
@@ -1139,7 +1143,13 @@ fn selected_table_rects(session: &doc4me_engine::Session, layout: &DocLayout) ->
     out
 }
 
-pub fn show(app: &mut WordApp, ui: &mut Ui) {
+/// The canvas of a window that shows one document in one pane.
+pub(crate) const MAIN: &str = "document_canvas";
+
+/// The page view, as the canvas called `name`: no other in its window has that name. It keeps the
+/// keyboard focus and a press that is going on when a pane opens or closes beside it; counted from
+/// its place among the window's parts, it would be another widget then.
+pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash + std::fmt::Debug) {
     let t = Tokens::get(ui.ctx());
     let full = ui.available_rect_before_wrap();
     // Full pagination is expensive. During a resize keep the already laid-out columns and
@@ -1300,7 +1310,8 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
     }
     app.canvas.scroll_to_caret = false;
     let mut origin = area.min;
-    let mut ui_area = ui.new_child(egui::UiBuilder::new().max_rect(area));
+    let id = egui::Id::new((egui::Id::new(name), ui.ctx().viewport_id()));
+    let mut ui_area = ui.new_child(egui::UiBuilder::new().max_rect(area).id(id));
     // The canvas scrolls itself on wheel/touchpad input (crate::scroll): touchpads 1:1 with
     // momentum, wheel notches eased in (or all at once with animation effects off). Applied
     // before drawing, so it shows this frame. In reading mode, wheel and touchpad events turn
@@ -1386,9 +1397,6 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
         origin = ui.min_rect().min - viewport.min.to_vec2();
         let content = Rect::from_min_size(ui.min_rect().min, geo.size);
         let resp = ui.allocate_rect(content, Sense::click_and_drag());
-        if resp.clicked() || resp.drag_started() {
-            app.session.table_selection = None;
-        }
         if let Some(tr) = scroll_target {
             ui.scroll_to_rect(Rect::from_min_size(ui.min_rect().min + tr.min.to_vec2(), tr.size()), None);
         }
@@ -1929,7 +1937,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
     {
         match layout.equation_hit(page, x, y, app.session.sel.focus.story) {
             Some((at, inner)) => {
-                app.session.sel = doc4me_engine::Selection::caret(at);
+                app.session.set_selection(doc4me_engine::Selection::caret(at));
                 let _ = app.run("equation.edit", json!({"pos": serde_json::to_value(&inner).unwrap_or_default()}));
             }
             None if app.session.math.is_some() => {
@@ -1956,7 +1964,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
             let (a, b) = app.session.sel.ordered();
             let inside = !app.session.sel.is_collapsed() && a <= pos && pos <= b;
             if !inside {
-                app.session.sel = doc4me_engine::Selection::caret(pos.clone());
+                app.session.set_selection(doc4me_engine::Selection::caret(pos.clone()));
             }
             crate::context_rows::look_up_clicked(app, inside.then_some(pos));
         }
@@ -2314,7 +2322,7 @@ fn balloons(app: &mut WordApp, ui: &mut Ui, painter: &egui::Painter, rects: &[Re
     }
     if let Some((id, p)) = clicked {
         select_balloon(app, ui.ctx(), id);
-        app.session.sel = doc4me_engine::Selection::caret(p);
+        app.session.set_selection(doc4me_engine::Selection::caret(p));
     }
 }
 
@@ -2670,14 +2678,14 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
             let _ = app.run(id, json!({}));
             let _ = s;
             if let Some(pos) = app.session.layout().hit_drawn(page, x, y, app.session.sel.focus.story) {
-                app.session.sel = doc4me_engine::Selection::caret(pos);
+                app.session.set_selection(doc4me_engine::Selection::caret(pos));
             }
             return;
         }
         if matches!(story, StoryRef::Part(_)) && !in_text_box(app) && layout.header_footer_zone(page, x, y).is_none() {
             let _ = app.run("insert.closeHeader", json!({}));
             if let Some(pos) = layout.hit_drawn(page, x, y, StoryRef::Body) {
-                app.session.sel = doc4me_engine::Selection::caret(pos);
+                app.session.set_selection(doc4me_engine::Selection::caret(pos));
             }
             return;
         }
@@ -2685,7 +2693,7 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
         if let Some(pos) = layout.hit_drawn(page, x, y, story)
             && let Some(field) = field_showing_code(app, &pos)
         {
-            app.session.sel = doc4me_engine::Selection::caret(field);
+            app.session.set_selection(doc4me_engine::Selection::caret(field));
             let _ = app.run("fields.setCode", json!({}));
             return;
         }
@@ -2741,7 +2749,7 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
         if !mods.shift
             && let Some((at, inner)) = layout.equation_hit(page, x, y, story)
         {
-            app.session.sel = doc4me_engine::Selection::caret(at);
+            app.session.set_selection(doc4me_engine::Selection::caret(at));
             let _ = app.run("equation.edit", json!({"pos": serde_json::to_value(&inner).unwrap_or_default()}));
             app.session.page_hint = page;
             return;
@@ -2844,7 +2852,7 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
             egui::CursorIcon::Grabbing
         });
     } else if app.canvas.dragging
-        && ui.input(|i| i.pointer.primary_released())
+        && !ui.input(|i| i.pointer.primary_down())
         && let Some(d) = app.canvas.text_drag.take()
     {
         app.canvas.dragging = false;
@@ -2905,7 +2913,8 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
         }
         // The pointer was clamped into the viewport above, so when the edge auto-scroll moves the
         // content under it, this hit-test keeps the selection growing (#688).
-    } else if app.canvas.dragging && ui.input(|i| i.pointer.primary_released()) {
+    } else if app.canvas.dragging && !ui.input(|i| i.pointer.primary_down()) {
+        // Also one frame late, when the press and the release came in the same frame.
         app.canvas.dragging = false;
         app.canvas.column_drag = None;
         app.canvas.unit_drag = None;

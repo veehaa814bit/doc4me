@@ -1,11 +1,13 @@
 //! Resizing tables with the mouse, like Word: over a column border the pointer turns into a
-//! column-resize arrow, over a row's bottom border a row-resize arrow; over a table a small
-//! handle shows past its bottom-right corner. Dragging shows a dashed preview of the new border
+//! column-resize arrow, over a row's bottom border a row-resize arrow; over a table, and
+//! while the caret is in one, a small handle shows past its bottom-right corner. Dragging shows a dashed preview of the new border
 //! (or outline); releasing runs `table.resizeDrag` with page coordinates, one undo step. Shift
 //! while releasing a column border changes only the column on its left. The geometry decisions
 //! are the engine's (`cmd::table_resize`).
 
+use doc4me_engine::cmd::table_mouse;
 use doc4me_engine::cmd::table_resize::{self, Edge, Plan, ResizeTarget, Share};
+use doc4me_geom::Rect as PageRect;
 use doc4me_layout::DocLayout;
 use egui::{Pos2, Rect, Stroke, Ui, pos2};
 use serde_json::json;
@@ -117,7 +119,7 @@ pub fn pointer(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect]
             if resp.double_clicked() && matches!(d.target.edge, Edge::Column(_)) {
                 let sc = page_scale(rects, layout, scale, d.page).unwrap_or(1.0);
                 let params = json!({"page": d.page, "x": d.from.0, "y": d.from.1, "reach": REACH_PX / sc});
-                if let Err(e) = app.run("table.fitColumn", params) {
+                if let Err(e) = app.run_keep_view("table.fitColumn", params) {
                     app.status(e);
                 }
             }
@@ -129,7 +131,7 @@ pub fn pointer(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect]
             "page": d.page, "x": d.from.0, "y": d.from.1, "toX": d.to.0, "toY": d.to.1,
             "shift": share == Share::LeftOnly, "ctrl": share == Share::Proportional, "reach": REACH_PX / sc,
         });
-        if let Err(e) = app.run("table.resizeDrag", params) {
+        if let Err(e) = app.run_keep_view("table.resizeDrag", params) {
             app.status(e);
         }
         return true;
@@ -182,23 +184,42 @@ pub(crate) fn moved(app: &WordApp, ctx: &egui::Context, page: usize, column: boo
 /// The resize arrow over a border or the handle, and while dragging.
 pub fn cursor(app: &WordApp, ui: &Ui, resp: &egui::Response, layout: &DocLayout, rects: &[Rect], scale: f32) {
     let edge = match &app.canvas.table_resize {
-        Some(d) => Some(d.target.edge),
+        Some(d) => Some((d.target.edge, d.target.rtl)),
         None if resp.hovered() && available(app) => {
-            ui.input(|i| i.pointer.latest_pos()).and_then(|p| target_at(app, layout, rects, scale, p)).map(|(_, _, _, t)| t.edge)
+            ui.input(|i| i.pointer.latest_pos()).and_then(|p| target_at(app, layout, rects, scale, p)).map(|(_, _, _, t)| (t.edge, t.rtl))
         }
         None => None,
     };
     let icon = match edge {
-        Some(Edge::Column(_)) => egui::CursorIcon::ResizeColumn,
-        Some(Edge::Row(_)) => egui::CursorIcon::ResizeRow,
-        Some(Edge::Corner) => egui::CursorIcon::ResizeNwSe,
+        Some((Edge::Column(_), _)) => egui::CursorIcon::ResizeColumn,
+        Some((Edge::Row(_), _)) => egui::CursorIcon::ResizeRow,
+        // Its handle is at the bottom left.
+        Some((Edge::Corner, true)) => egui::CursorIcon::ResizeNeSw,
+        Some((Edge::Corner, false)) => egui::CursorIcon::ResizeNwSe,
         None => return,
     };
     ui.ctx().set_cursor_icon(icon);
 }
 
-/// The handle past the bottom-right corner of the table under the pointer, and while dragging,
-/// a dashed preview of the new border or outline.
+/// The move and resize handles (page points) of the table the caret is in, on the pages in view:
+/// they show while the caret is in a table, not only under the pointer.
+pub(crate) fn caret_handles(app: &WordApp, view: Rect, layout: &DocLayout, rects: &[Rect]) -> Vec<(usize, Option<PageRect>, Option<PageRect>)> {
+    let focus = &app.session.sel.focus;
+    let Some((table, _, _)) = focus.path.cell() else { return Vec::new() };
+    let handles = |page: usize| table_mouse::caret_handles(layout, &app.session.doc, focus.story, &table, page);
+    (0..rects.len().min(layout.pages.len()))
+        // A handle sits a little outside its page when the table reaches the page's edge.
+        .filter(|page| rects.get(*page).is_some_and(|r| r.expand(24.0).intersects(view)))
+        .map(|page| {
+            let (moves, sizes) = handles(page);
+            (page, moves, sizes)
+        })
+        .filter(|(_, moves, sizes)| moves.is_some() || sizes.is_some())
+        .collect()
+}
+
+/// The handle past the bottom-right corner of the caret's table and of the table under the
+/// pointer, and while dragging, a dashed preview of the new border or outline.
 pub fn paint(app: &WordApp, painter: &egui::Painter, t: &Tokens, layout: &DocLayout, rects: &[Rect], scale: f32) {
     let s = |page: usize, x: f32, y: f32| to_screen(rects, layout, scale, page, x, y);
     let dash = Stroke::new(1.0, t.text);
@@ -236,16 +257,25 @@ pub fn paint(app: &WordApp, painter: &egui::Painter, t: &Tokens, layout: &DocLay
     if !available(app) {
         return;
     }
-    // The handle shows while the pointer is over the table (or on the handle itself).
+    let square = |page: usize, h: PageRect| {
+        if let (Some(a), Some(b)) = (s(page, h.x, h.y), s(page, h.right(), h.bottom())) {
+            let r = Rect::from_two_pos(a, b);
+            painter.rect_filled(r, 0.0, egui::Color32::WHITE);
+            painter.rect_stroke(r, 0.0, Stroke::new(1.0, t.text_dim), egui::StrokeKind::Inside);
+        }
+    };
+    // The caret's table shows its handle wherever the pointer is, as in Word.
+    let own: Vec<_> = caret_handles(app, painter.clip_rect(), layout, rects).into_iter().filter_map(|(page, _, h)| Some((page, h?))).collect();
+    for (page, h) in &own {
+        square(*page, *h);
+    }
+    // Another table shows its own while the pointer is over it (or on the handle itself).
     let Some(p) = painter.ctx().input(|i| i.pointer.hover_pos()) else { return };
     let Some((page, x, y)) = crate::canvas::page_at(rects, layout, scale, p) else { return };
     let Some(sc) = page_scale(rects, layout, scale, page) else { return };
     let Some(tg) = table_resize::table_under(layout, &app.session.doc, page, x, y, REACH_PX / sc) else { return };
-    let h = tg.handle();
-    if let (Some(a), Some(b)) = (s(page, h.x, h.y), s(page, h.right(), h.bottom())) {
-        let r = Rect::from_two_pos(a, b);
-        painter.rect_filled(r, 0.0, egui::Color32::WHITE);
-        painter.rect_stroke(r, 0.0, Stroke::new(1.0, t.text_dim), egui::StrokeKind::Inside);
+    if !own.contains(&(page, tg.handle())) {
+        square(page, tg.handle());
     }
 }
 

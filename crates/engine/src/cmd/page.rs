@@ -95,11 +95,12 @@ pub fn specs() -> Vec<CommandSpec> {
             let va = match p::str(v, "value") {
                 Some("center") => doc4me_doc::props::VAlign::Center,
                 Some("bottom") => doc4me_doc::props::VAlign::Bottom,
+                Some("justify" | "both" | "justified") => doc4me_doc::props::VAlign::Justify,
                 _ => doc4me_doc::props::VAlign::Top,
             };
             with_sect(s, |x| x.valign = va)
         })
-        .params(r#"{"value": "top|center|bottom"}"#),
+        .params(r#"{"value": "top|center|justify|bottom"}"#),
         CommandSpec::new("layout.sectionRtl", "Right-to-Left Section", "Layout › Page Setup", |s, v| {
             let on = p::bool(v, "value").unwrap_or(!sect(s).rtl);
             with_sect(s, |x| x.rtl = on)

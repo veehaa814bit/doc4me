@@ -73,7 +73,7 @@ pub fn specs() -> Vec<CommandSpec> {
                 x => return Err(CmdError::Params(format!("unknown alignment `{x}`"))),
             };
             with_cells(s, |cl| {
-                cl.props.valign = va;
+                cl.props.valign = Some(va);
                 for b in &mut cl.blocks {
                     if let Block::Para(p) = std::sync::Arc::make_mut(b) {
                         p.props.align = Some(h);
@@ -164,7 +164,7 @@ pub fn specs() -> Vec<CommandSpec> {
         })
         .params(r#"{"value"?: bool} (true: the first column stands at the right; without a value it toggles)"#)),
         t(CommandSpec::new("table.properties", "Properties", "Table Layout › Table", properties).params(
-            r#"{"align"?: "left|center|right", "rtl"?: bool, "width"?: pt|null, "widthPct"?: percent, "indent"?: pt, "rowHeight"?: pt|null, "rowHeightRule"?: "atLeast|exact", "allowBreak"?: bool, "headerRow"?: bool, "columnWidth"?: pt, "cellWidth"?: pt|null, "valign"?: "top|center|bottom", "wrapping"?: "none|around" (or "wrap")} (row, column and cell settings apply to the selected rows, columns and cells, or the caret's; without settings it returns the caret's current ones)"#,
+            r#"{"align"?: "left|center|right", "rtl"?: bool, "width"?: pt|null, "widthPct"?: percent, "indent"?: pt, "rowHeight"?: pt|null, "rowHeightRule"?: "atLeast|exact", "allowBreak"?: bool, "headerRow"?: bool, "columnWidth"?: pt, "cellWidth"?: pt|null, "valign"?: "top|center|bottom" | null (the table style's), "wrapping"?: "none|around" (or "wrap")} (row, column and cell settings apply to the selected rows, columns and cells, or the caret's; without settings it returns the caret's current ones)"#,
         )),
         // Word's Cell Options (Table Properties › Cell › Options…) and Table Positioning (Table ›
         // Text wrapping › Positioning…) dialogs.
@@ -192,7 +192,7 @@ fn autofit(s: &mut Session, v: &Value) -> CmdResult {
         "fixed" => with_table(s, |t| t.props.fixed = true),
         "contents" => {
             let t = s.doc.table(story, &tp).ok_or_else(|| CmdError::Disabled("the cursor isn't in a table".into()))?;
-            let avail = (tw - t.props.indent.filter(|i| i.is_finite()).unwrap_or(0.0).max(0.0)).max(72.0);
+            let avail = (tw - s.doc.table_indent(t).max(0.0)).max(72.0);
             let widths = doc4me_layout::autofit_widths(&doc4me_layout::measure_table_columns(&s.doc, t), avail);
             with_table(s, |t| {
                 t.props.fixed = false;
@@ -377,11 +377,13 @@ fn properties(s: &mut Session, v: &Value) -> CmdResult {
         Some("exact") => Some(HeightRule::Exact),
         Some(x) => return Err(CmdError::Params(format!("unknown height rule `{x}`"))),
     };
+    // `null` gives the vertical alignment back to the table style.
     let valign = match p::str(v, "valign") {
+        None if v.get("valign").is_some_and(Value::is_null) => Some(None),
         None => None,
-        Some("top") => Some(VAlign::Top),
-        Some("center") => Some(VAlign::Center),
-        Some("bottom") => Some(VAlign::Bottom),
+        Some("top") => Some(Some(VAlign::Top)),
+        Some("center") => Some(Some(VAlign::Center)),
+        Some("bottom") => Some(Some(VAlign::Bottom)),
         Some(x) => return Err(CmdError::Params(format!("unknown vertical alignment `{x}`"))),
     };
     // `null` clears a preferred size (automatic); a number sets it.
@@ -419,6 +421,8 @@ fn properties(s: &mut Session, v: &Value) -> CmdResult {
     // The selected cells (a whole table, rows, a column…), else the caret's.
     let cells = Some(selected_cells(s)).filter(|c| !c.is_empty()).unwrap_or_else(|| vec![(r, c)]);
     let rows: std::collections::BTreeSet<usize> = cells.iter().map(|&(r, _)| r).collect();
+    // What the table's own indent counts from when it sets none: its style's.
+    let style_indent = s.doc.table(s.sel.focus.story, &tp).map_or(0.0, |t| s.doc.table_indent(t));
     with_table(s, |t| {
         if let Some(a) = align {
             t.props.align = Some(a);
@@ -439,7 +443,7 @@ fn properties(s: &mut Session, v: &Value) -> CmdResult {
                     h_rel: doc4me_doc::para::Anchor::Column,
                     v_rel: doc4me_doc::para::Anchor::Paragraph,
                     h_align,
-                    x: if h_align.is_none() { t.props.indent.unwrap_or(0.0) } else { 0.0 },
+                    x: if h_align.is_none() { t.props.indent.unwrap_or(style_indent) } else { 0.0 },
                     dist: [9.0, 0.0, 9.0, 0.0],
                     overlap: true,
                     ..Default::default()
@@ -451,7 +455,7 @@ fn properties(s: &mut Session, v: &Value) -> CmdResult {
         {
             f.h_align = float_align_for_table(t.props.align, t.props.bidi_visual);
             if f.h_align.is_none() {
-                f.x = t.props.indent.unwrap_or(0.0);
+                f.x = t.props.indent.unwrap_or(style_indent);
             }
         } else if let Some(i) = indent
             && let Some(f) = &mut t.props.float

@@ -614,7 +614,7 @@ fn pasted_cells_keep_the_copied_cells_formatting_and_the_destinations_widths() {
         for (c, cell) in row.cells.iter_mut().enumerate() {
             cell.props.shading = Some(Rgb(200, 10 * r as u8, 10 * c as u8));
             cell.props.borders = Some(Borders::all(Border { style: BorderStyle::Double, width: 1.5, color: Some(Rgb(0, 0, 255)), space: 0.0 }));
-            cell.props.valign = VAlign::Bottom;
+            cell.props.valign = Some(VAlign::Bottom);
             cell.props.margins = Some([3.0, 9.0, 3.0, 9.0]);
             cell.props.text_direction = TextDirection::Down;
             cell.props.width = Some(40.0);
@@ -627,7 +627,7 @@ fn pasted_cells_keep_the_copied_cells_formatting_and_the_destinations_widths() {
         let mut d = table("d", 3, 3);
         for cell in d.rows.iter_mut().flat_map(|r| &mut r.cells) {
             cell.props.shading = Some(Rgb(0, 128, 0));
-            cell.props.valign = VAlign::Center;
+            cell.props.valign = Some(VAlign::Center);
         }
         s.doc.body[0] = Arc::new(Block::Table(d));
         let dest_width = t0(&s).rows[0].cells[0].props.width;
@@ -650,7 +650,7 @@ fn pasted_cells_keep_the_copied_cells_formatting_and_the_destinations_widths() {
         }
         // A destination cell the paste did not reach keeps its own formatting.
         let untouched = &t.rows[0].cells[0];
-        assert_eq!((untouched.props.shading, untouched.props.valign), (Some(Rgb(0, 128, 0)), VAlign::Center));
+        assert_eq!((untouched.props.shading, untouched.props.valign), (Some(Rgb(0, 128, 0)), Some(VAlign::Center)));
         assert_ne!(untouched.props.shading, source.rows[0].cells[0].props.shading);
     }
 }
@@ -666,7 +666,7 @@ fn merge_formatting_keeps_destination_cell_formatting_when_overwriting_or_insert
         for cell in source.rows.iter_mut().flat_map(|r| &mut r.cells) {
             cell.props.shading = Some(Rgb(200, 30, 30));
             cell.props.borders = Some(Borders::all(Border { style: BorderStyle::Double, width: 1.5, color: None, space: 0.0 }));
-            cell.props.valign = VAlign::Bottom;
+            cell.props.valign = Some(VAlign::Bottom);
             cell.props.margins = Some([3.0, 9.0, 3.0, 9.0]);
             cell.props.width = Some(40.0);
             let mut para = Paragraph::with_text(&cell_text(cell), CharProps { bold: Some(true), ..Default::default() });
@@ -678,7 +678,7 @@ fn merge_formatting_keeps_destination_cell_formatting_when_overwriting_or_insert
             for (c, cell) in row.cells.iter_mut().enumerate() {
                 cell.props.shading = Some(Rgb(10 * r as u8, 128, 10 * c as u8));
                 cell.props.borders = Some(Borders::all(Border { style: BorderStyle::Single, width: 1.0, color: None, space: 0.0 }));
-                cell.props.valign = VAlign::Center;
+                cell.props.valign = Some(VAlign::Center);
                 cell.props.margins = Some([2.0, 5.0, 2.0, 5.0]);
                 let mut para = Paragraph::with_text(&cell_text(cell), CharProps::default());
                 para.props.align = Some(Align::Center);

@@ -20,20 +20,15 @@ enum Kind {
 
 pub fn show(app: &mut WordApp, ui: &mut Ui) {
     // Editing inside a text box opens the same shape controls without moving the caret.
-    let text_box = if crate::ribbon::has_shape_selected(&app.session) {
-        None
-    } else {
-        doc4me_engine::cmd::objects::text_box_target(&app.session).and_then(|(pos, _)| {
-            let end = doc4me_doc::Pos { off: pos.off.checked_add(doc4me_doc::para::OBJ.len_utf8())?, ..pos.clone() };
-            Some(doc4me_engine::Selection { anchor: pos, focus: end })
-        })
-    };
-    let closed_id = egui::Id::new("editing_text_box_object_pane_closed");
-    if text_box.is_none() {
+    let text_box =
+        doc4me_engine::cmd::objects::selected(&app.session).is_none() && doc4me_engine::cmd::objects::text_box_target(&app.session).is_some();
+    let closed_id = egui::Id::new(("editing_text_box_object_pane_closed", ui.ctx().viewport_id()));
+    if !text_box {
         ui.ctx().data_mut(|data| data.remove::<bool>(closed_id));
     }
     let hidden = ui.ctx().data(|data| data.get_temp::<bool>(closed_id)).unwrap_or(false);
-    if !app.session.view.object_pane && (text_box.is_none() || hidden) {
+    let by_itself = opens_by_itself(ui.ctx(), text_box && !hidden);
+    if !app.session.view.object_pane && !by_itself {
         return;
     }
     let kind = if doc4me_engine::cmd::smart_art::selected_smart_art(&app.session).is_some() {
@@ -43,7 +38,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
             Some((_, doc4me_doc::para::InlineObject::Image { .. })) => Some(Kind::Picture),
             Some((_, doc4me_doc::para::InlineObject::Graphic { graphic, .. })) if graphic.chart.is_some() => Some(Kind::Chart),
             Some((_, doc4me_doc::para::InlineObject::Shape { .. })) => Some(Kind::Shape),
-            _ if text_box.is_some() => Some(Kind::Shape),
+            _ if text_box => Some(Kind::Shape),
             _ => None,
         }
     };
@@ -52,23 +47,28 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
         Some(Kind::Picture) => "Picture",
         Some(Kind::Chart) => "Chart",
         Some(Kind::SmartArt) => "SmartArt",
-        None => "Object Formatting",
+        None if app.session.view.object_pane => "Object Formatting",
+        None => "Shape",
     };
     crate::panes::dock(app, ui, "formatShape", "right", 310.0, |app, ui| {
         if crate::panes::header(ui, title) {
-            if text_box.is_some() && !app.session.view.object_pane {
+            if text_box && !app.session.view.object_pane {
                 ui.ctx().data_mut(|data| data.insert_temp(closed_id, true));
             } else {
                 let _ = app.run("view.objectPane", json!({"value": false}));
             }
             return;
         }
+        if kind.is_none() && !app.session.view.object_pane {
+            return; // Closing (`opens_by_itself`).
+        }
         let Some(kind) = kind else {
             ui.label(tl!("Select a picture, shape, chart or SmartArt graphic to edit its formatting."));
             return;
         };
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            let previous = text_box.as_ref().map(|boxed| std::mem::replace(&mut app.session.sel, boxed.clone()));
+            let previous = doc4me_engine::cmd::objects::pick_text_box(&mut app.session);
+            let picked = app.session.sel.clone();
             let had_dialog = app.dialog.is_some();
             arrange_order(app, ui);
             match kind {
@@ -77,14 +77,34 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                 Kind::Chart => chart(app, ui),
                 Kind::SmartArt => smart_art(app, ui),
             }
-            if let (Some(boxed), Some(caret)) = (&text_box, previous)
-                && app.session.sel == *boxed
+            if let Some(caret) = previous
+                && app.session.sel == picked
                 && (had_dialog || app.dialog.is_none())
             {
-                app.session.sel = caret;
+                app.session.set_selection(caret);
             }
         });
     });
+}
+
+/// Whether the pane is open for the text box being edited, `wanted` or not. It opens and closes
+/// once the mouse is done with the page: the page moves over to make room, so in the middle of a
+/// click the rest of it (the second half of a double-click, or a button still held) would land
+/// somewhere else.
+fn opens_by_itself(ctx: &egui::Context, wanted: bool) -> bool {
+    let id = egui::Id::new(("editing_text_box_object_pane", ctx.viewport_id()));
+    let open = ctx.data(|data| data.get_temp::<bool>(id)).unwrap_or(false);
+    if open == wanted {
+        return open;
+    }
+    let delay = ctx.options(|o| o.input_options.max_double_click_delay);
+    let (down, since) = ctx.input(|i| (i.pointer.any_down(), f64::from(i.pointer.time_since_last_click())));
+    if down || since < delay {
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64((delay - since).clamp(0.02, 1.0)));
+        return open;
+    }
+    ctx.data_mut(|data| data.insert_temp(id, wanted));
+    wanted
 }
 
 fn arrange_order(app: &mut WordApp, ui: &mut Ui) {

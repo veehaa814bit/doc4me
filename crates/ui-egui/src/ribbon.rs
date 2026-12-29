@@ -22,12 +22,11 @@ pub fn has_picture_selected(s: &doc4me_engine::Session) -> bool {
     matches!(doc4me_engine::cmd::objects::selected(s), Some((_, doc4me_doc::para::InlineObject::Image { .. })))
 }
 
-/// Whether the selection is a shape, text box or Drawing Canvas (so Shape Format is shown).
+/// Whether Shape Format is shown: a shape, group or drawing canvas is selected, or the caret is in
+/// a text box's text.
 pub fn has_shape_selected(s: &doc4me_engine::Session) -> bool {
-    match doc4me_engine::cmd::objects::selected(s) {
-        Some((_, o)) => matches!(o, doc4me_doc::para::InlineObject::Shape { .. }) || o.is_canvas(),
-        None => false,
-    }
+    use doc4me_doc::para::InlineObject;
+    matches!(doc4me_engine::cmd::objects::selected_or_text_box(s), Some((_, InlineObject::Shape { .. } | InlineObject::Group { .. })))
 }
 
 /// Reading controls replace editing tabs entirely. All settings are transient view controls.
@@ -667,7 +666,7 @@ pub(crate) fn language_name(tag: Option<&str>) -> String {
 pub(crate) fn caret_language(app: &WordApp) -> String {
     let s = &app.session;
     let style = s.doc.para_at(&s.sel.focus).and_then(|p| p.props.style.clone());
-    let rc = s.doc.styles.resolve_char(style.as_deref(), &s.typing_props());
+    let rc = s.doc.styles.resolve_char(style.as_deref(), &s.caret_props());
     tl!(&language_name(rc.lang.as_deref())).to_string()
 }
 
@@ -676,7 +675,7 @@ pub(crate) fn caret_language(app: &WordApp) -> String {
 pub(crate) fn caret_language_status(app: &WordApp) -> (String, bool) {
     let s = &app.session;
     let style = s.doc.para_at(&s.sel.focus).and_then(|p| p.props.style.clone());
-    let lang = s.doc.styles.resolve_char(style.as_deref(), &s.typing_props()).lang;
+    let lang = s.doc.styles.resolve_char(style.as_deref(), &s.caret_props()).lang;
     let name = caret_language(app);
     if doc4me_engine::proof::missing_dictionary(lang.as_deref()) {
         (crate::i18n::fmt(tl!("{language} (no dictionary)"), &[("language", &name)]), true)
@@ -815,8 +814,8 @@ pub(crate) const WRAP_STYLES: [(&str, doc4me_doc::para::Wrap, &str); 7] = {
 /// current one checked), then Move with Text / Fix Position on Page for a floating one. The
 /// canvas context menu shows it; the ribbon's Wrap Text button can share it.
 pub(crate) fn wrap_text_items(ui: &mut Ui, app: &mut WordApp) {
-    use doc4me_engine::cmd::objects::{moves_with_text, selected};
-    let state = selected(&app.session).and_then(|(_, o)| o.frame().map(|(_, _, f)| (f.wrap, moves_with_text(f))));
+    use doc4me_engine::cmd::objects::{moves_with_text, selected_or_text_box};
+    let state = selected_or_text_box(&app.session).and_then(|(_, o)| o.frame().map(|(_, _, f)| (f.wrap, moves_with_text(f))));
     let wrap = state.map(|(w, _)| w);
     for (label, w, v) in WRAP_STYLES {
         mi_check(ui, app, label, wrap == Some(w), "arrange.wrap", json!({"wrap": v}));
@@ -1880,8 +1879,9 @@ fn layout(app: &mut WordApp, ui: &mut Ui) {
 /// Arrange › Wrap Text: how the selected object sits in the text, and (Square, Tight, Through)
 /// which of its sides text flows on.
 pub(crate) fn wrap_menu(ui: &mut Ui, app: &mut WordApp) {
-    let (wrap, side) =
-        doc4me_engine::cmd::objects::selected(&app.session).and_then(|(_, o)| o.frame().map(|(_, _, f)| (f.wrap, f.wrap_text))).unwrap_or_default();
+    let (wrap, side) = doc4me_engine::cmd::objects::selected_or_text_box(&app.session)
+        .and_then(|(_, o)| o.frame().map(|(_, _, f)| (f.wrap, f.wrap_text)))
+        .unwrap_or_default();
     menu_button(ui, app, "wrapText", Some("Wrap\nText"), "Wrap Text", true, "arrange.wrapText", |ui, app| {
         use doc4me_doc::para::{Wrap, WrapText};
         for (l, w, v) in [
@@ -1920,7 +1920,8 @@ pub(crate) fn rotate_menu(ui: &mut Ui, app: &mut WordApp, label: Option<&str>) {
 
 /// Size › Rotation: the selected object's exact angle (a drag of the field is one undo step).
 pub(crate) fn rotation_field(ui: &mut Ui, app: &mut WordApp) {
-    let deg0 = doc4me_engine::cmd::objects::selected(&app.session).and_then(|(_, o)| o.frame().map(|(_, _, f)| f.spin().deg)).unwrap_or(0.0);
+    let deg0 =
+        doc4me_engine::cmd::objects::selected_or_text_box(&app.session).and_then(|(_, o)| o.frame().map(|(_, _, f)| f.spin().deg)).unwrap_or(0.0);
     ui.label(egui::RichText::new(tl!("Rotation:")).small());
     let mut deg = deg0;
     let r = ui.add(egui::DragValue::new(&mut deg).speed(1.0).range(-360.0..=360.0).clamp_existing_to_range(false).max_decimals(1).suffix("°"));
@@ -2618,7 +2619,7 @@ fn chart_design(app: &mut WordApp, ui: &mut Ui) {
 
 /// Shape Format: fill, outline and effects of the selected shape, and its arrangement.
 fn shape_format(app: &mut WordApp, ui: &mut Ui) {
-    let (stroke, glow_size, extra, is_shape) = match doc4me_engine::cmd::objects::selected(&app.session) {
+    let (stroke, glow_size, extra, is_shape) = match doc4me_engine::cmd::objects::selected_or_text_box(&app.session) {
         Some((_, doc4me_doc::para::InlineObject::Shape { stroke, effects, extra, .. })) => {
             (stroke, effects.glow.map(|g| g.size), extra.clone(), true)
         }
@@ -2765,7 +2766,7 @@ fn shape_format(app: &mut WordApp, ui: &mut Ui) {
             crate::widgets::row(ui, |ui| rotation_field(ui, app));
         });
     });
-    if let Some(radius) = doc4me_engine::cmd::objects::selected(&app.session).and_then(|(_, o)| match o {
+    if let Some(radius) = doc4me_engine::cmd::objects::selected_or_text_box(&app.session).and_then(|(_, o)| match o {
         doc4me_doc::para::InlineObject::Shape { kind: doc4me_doc::para::ShapeKind::RoundedRectangle, extra, w, h, .. } => {
             Some((doc4me_doc::connector::corner_radius(extra.corner, w, h), (w.min(h) / 2.0).max(0.0)))
         }

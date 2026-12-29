@@ -670,7 +670,11 @@ fn clip_index(s: &Session, v: &Value) -> Result<usize, CmdError> {
 }
 
 /// Paste a collected item through the normal paste path. The clipboard itself stays as it was.
-fn paste_clip(s: &mut Session, f: Fragment, cells: bool) -> CmdResult {
+fn paste_clip(s: &mut Session, mut f: Fragment, cells: bool) -> CmdResult {
+    // The copy this item stands in for may hold radio groups cut from this document.
+    if let Some(own) = s.clipboard.as_ref().filter(|c| c.radio_source == Some(s.document_id())) {
+        f.radio_reserved = own.radio_forms();
+    }
     let saved = s.clipboard.replace(f);
     let r = paste_with(s, &json!({}), cells);
     s.clipboard = saved;
@@ -701,6 +705,10 @@ fn paste_text(s: &mut Session, v: &Value) -> CmdResult {
         Some(t) => t.to_string(),
         None => super::paste::own_copy(s, v).map(Fragment::plain_text).unwrap_or_default(),
     };
+    // Nothing to paste must not delete the selection.
+    if text.is_empty() {
+        return Err(CmdError::Failed("the clipboard is empty".into()));
+    }
     super::paste_text_spaced(s, &text.replace("\r\n", "\r").replace('\n', "\r"))?;
     sel_result(s)
 }

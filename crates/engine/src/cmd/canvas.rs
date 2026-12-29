@@ -31,6 +31,42 @@ pub fn selected_member(s: &Session) -> Option<(Pos, usize, &InlineObject)> {
     Some((pos, m.index, &c.obj))
 }
 
+/// The canvas member whose text the caret is in, with no object selected: the canvas's position,
+/// the member's index and the member.
+pub fn text_box_member(s: &Session) -> Option<(Pos, usize, &InlineObject)> {
+    let StoryRef::Part(id) = s.sel.focus.story else { return None };
+    if !s.doc.parts.get(&id).is_some_and(|p| p.kind == PartKind::TextBox) || super::objects::selected(s).is_some() {
+        return None;
+    }
+    let after = s.doc.text_box_anchor(id)?;
+    let pos = Pos { off: after.off.checked_sub(doc4me_doc::para::OBJ.len_utf8())?, ..after };
+    let InlineObject::Group { children, canvas: Some(_), .. } = s.doc.para_at(&pos)?.object_at(pos.off)? else { return None };
+    let holds = |c: &GroupChild| pickable(c) && matches!(c.obj, InlineObject::Shape { story: Some(story), .. } if story == id);
+    let (index, c) = children.iter().enumerate().find(|(_, c)| holds(c))?;
+    Some((pos, index, &c.obj))
+}
+
+/// The canvas member object commands change: the one picked, or the text box the caret is in.
+pub(crate) fn active_member(s: &Session) -> Option<(Pos, usize, &InlineObject)> {
+    selected_member(s).or_else(|| text_box_member(s))
+}
+
+/// Pick member `index` of the canvas that is the selection.
+pub(crate) fn pick(s: &mut Session, index: usize) {
+    s.member = Some(CanvasMember { sel: s.sel.clone(), index });
+}
+
+/// Run `f` with member `index` of the canvas at `pos` picked, then put the selection back.
+pub(crate) fn with_member(s: &mut Session, pos: Pos, index: usize, f: impl FnOnce(&mut Session) -> CmdResult) -> CmdResult {
+    let end = Pos { off: pos.off.saturating_add(doc4me_doc::para::OBJ.len_utf8()), ..pos.clone() };
+    let sel = std::mem::replace(&mut s.sel, Selection { anchor: pos, focus: end });
+    let also = std::mem::take(&mut s.also_selected);
+    let before = s.member.replace(CanvasMember { sel: s.sel.clone(), index });
+    let out = f(s);
+    (s.sel, s.also_selected, s.member) = (sel, also, before);
+    out
+}
+
 /// Whether a member can be picked on its own: a picture, shape or text box that is drawn (a
 /// group inside a canvas isn't, nor a hidden member).
 pub fn pickable(c: &GroupChild) -> bool {
@@ -44,6 +80,8 @@ pub(crate) fn check_member_replacement(s: &Session) -> Result<(), CmdError> {
 
 /// Largest canvas side and member offset, points (well past any page).
 const MAX_SIDE: f32 = 4000.0;
+/// Why a member can't be dragged out of its canvas or into the text.
+const MEMBER_STAYS: &str = "a shape can't leave its drawing canvas";
 /// Smallest canvas side, points.
 const MIN_SIDE: f32 = 9.0;
 /// Room Fit leaves around the members, points (none: Word's Fit hugs the drawing).
@@ -328,19 +366,127 @@ pub(crate) fn member_command(s: &mut Session, id: &str) -> Option<CmdResult> {
     }
 }
 
-pub(super) fn edit_selected_member(s: &mut Session, f: &impl Fn(&mut InlineObject)) -> Option<CmdResult> {
-    let (pos, index, _) = selected_member(s)?;
+/// Unlock the canvas at `pos` itself.
+pub(crate) fn unlock(s: &mut Session, pos: &Pos) -> Result<(), CmdError> {
+    let para = s.doc.para_mut(pos.story, &pos.path)?;
+    if let Some(float) = para.object_at_mut(pos.off).and_then(InlineObject::float_mut)
+        && float.locked
+    {
+        float.locked = false;
+        para.touch();
+        s.touch();
+    }
+    Ok(())
+}
+
+/// Change the active member's own object when `pos` is its canvas's place. `None`: no active member
+/// there.
+pub(crate) fn edit_member_object(s: &mut Session, pos: &Pos, f: impl Fn(&mut InlineObject)) -> Option<Result<InlineObject, CmdError>> {
+    let (at, index, _) = active_member(s).filter(|(at, ..)| at == pos)?;
     let mut changed = None;
-    let result = edit_canvas(s, &pos, |_, _, children| {
+    let result = edit_canvas(s, &at, |_, _, children| {
         if let Some(member) = children.get_mut(index) {
             f(&mut member.obj);
             changed = Some(member.obj.clone());
         }
     });
-    Some(result.and_then(|_| {
-        let object = changed.ok_or_else(|| CmdError::Failed("the member vanished".into()))?;
-        Ok(json!({"object": object}))
+    Some(result.and_then(|_| changed.ok_or_else(|| CmdError::Failed("the member vanished".into()))))
+}
+
+/// Move or Resize with a member active: `x` and `y` (the page point of its top-left corner, as
+/// dragging its frame gives it) and the size become its place and size in the canvas. `None`: no
+/// member.
+pub(crate) fn member_bounds(s: &mut Session, v: &Value) -> Option<CmdResult> {
+    let (pos, index, obj) = active_member(s)?;
+    let (w0, h0, _) = obj.frame()?;
+    if v.get("to").is_some_and(|to| !to.is_null()) {
+        return Some(Err(CmdError::Disabled(MEMBER_STAYS.into())));
+    }
+    let to = match (p::f32(v, "x"), p::f32(v, "y")) {
+        (Some(x), Some(y)) => Some((x, y)),
+        (None, None) => None,
+        _ => return Some(Err(CmdError::Params("`x` and `y` go together".into()))),
+    };
+    // A drop on another page would put it outside its canvas.
+    if to.is_some()
+        && let Some(page) = p::u64(v, "page").and_then(|n| usize::try_from(n).ok())
+        && s.layout().object(&pos, s.page_hint).is_some_and(|o| o.page != page)
+    {
+        return Some(Err(CmdError::Disabled(MEMBER_STAYS.into())));
+    }
+    let (nw, nh) = (p::f32(v, "width"), p::f32(v, "height"));
+    Some(edit_member(s, &pos, index, |frame, (sx, sy), c| {
+        if let Some((x, y)) = to {
+            c.x = clean((x - frame.x) / sx).clamp(-MAX_SIDE, MAX_SIDE);
+            c.y = clean((y - frame.y) / sy).clamp(-MAX_SIDE, MAX_SIDE);
+        }
+        let w = nw.map_or(w0, |w| clean(w / sx).clamp(1.0, MAX_SIDE));
+        let h = nh.map_or(h0, |h| clean(h / sy).clamp(1.0, MAX_SIDE));
+        if (w, h) != (w0, h0) {
+            c.obj.set_size(w, h);
+        }
     }))
+}
+
+/// Nudge with a member active: it moves inside the canvas. `None`: no member.
+pub(crate) fn member_nudge(s: &mut Session, dx: f32, dy: f32) -> Option<CmdResult> {
+    let (pos, index, _) = active_member(s)?;
+    Some(edit_member(s, &pos, index, |_, (sx, sy), c| {
+        c.x = clean(c.x + dx / sx).clamp(-MAX_SIDE, MAX_SIDE);
+        c.y = clean(c.y + dy / sy).clamp(-MAX_SIDE, MAX_SIDE);
+    }))
+}
+
+/// Bring Forward, Send Backward, to the front or to the back with a member active: its place
+/// among the canvas's members, which are drawn in order. `None`: no member.
+pub(crate) fn member_reorder(s: &mut Session, forward: bool, extreme: bool) -> Option<CmdResult> {
+    let (pos, index, _) = active_member(s)?;
+    let mut to = index;
+    let result = edit_canvas(s, &pos, |_, _, children| {
+        let last = children.len().saturating_sub(1);
+        to = match (forward, extreme) {
+            (true, true) => last,
+            (true, false) => index.saturating_add(1).min(last),
+            (false, true) => 0,
+            (false, false) => index.saturating_sub(1),
+        };
+        if index <= last && to != index {
+            let c = children.remove(index);
+            children.insert(to, c);
+        }
+    });
+    if let Some(m) = s.member.as_mut().filter(|m| m.index == index) {
+        m.index = to;
+    }
+    Some(result.map(|_| {
+        let object = active_member(s).map(|(_, _, o)| serde_json::to_value(o).unwrap_or(Value::Null));
+        json!({"object": object, "member": to})
+    }))
+}
+
+/// Change member `index` of the canvas at `pos`: `f` gets the canvas's frame on the page, how much
+/// its members' space is stretched there and the member.
+fn edit_member(s: &mut Session, pos: &Pos, index: usize, f: impl FnOnce(doc4me_geom::Rect, (f32, f32), &mut GroupChild)) -> CmdResult {
+    let frame = s.layout().object(pos, s.page_hint).ok_or_else(|| CmdError::Failed("the drawing canvas isn't laid out".into()))?.rect;
+    let mut member = Value::Null;
+    edit_canvas_scaled(s, pos, |space, children| {
+        let scale = |on_page: f32, own: f32| if own > 0.0 && on_page > 0.0 { on_page / own } else { 1.0 };
+        if let Some(c) = children.get_mut(index) {
+            f(frame, (scale(frame.w, space.0), scale(frame.h, space.1)), c);
+            member = serde_json::to_value(&c.obj).unwrap_or(Value::Null);
+        }
+    })?;
+    Ok(json!({"object": member, "pos": super::pos_json(pos), "member": index}))
+}
+
+/// [`edit_canvas`] for `f` that needs the size of the space the members are placed in, not the
+/// canvas's own.
+fn edit_canvas_scaled(s: &mut Session, pos: &Pos, f: impl FnOnce((f32, f32), &mut Vec<GroupChild>)) -> Result<InlineObject, CmdError> {
+    let space = match s.doc.para_at(pos).and_then(|p| p.object_at(pos.off)) {
+        Some(InlineObject::Group { ch_w, ch_h, .. }) => (clean(*ch_w), clean(*ch_h)),
+        _ => (0.0, 0.0),
+    };
+    edit_canvas(s, pos, |_, _, children| f(space, children))
 }
 
 /// Shape Fill and Shape Outline on a selected canvas colour its background and border.

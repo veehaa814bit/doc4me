@@ -300,7 +300,7 @@ fn nav(app: &mut WordApp, ui: &mut Ui) {
             let find = &app.session.find;
             let shown = find.results.get(find.current).is_some_and(|(a, b)| *a == before.anchor && *b == before.focus);
             if shown {
-                app.session.sel = doc4me_engine::Selection::caret(before.anchor.clone());
+                app.session.set_selection(doc4me_engine::Selection::caret(before.anchor.clone()));
             }
             let _ = app.session.run("edit.find", &json!({"text": q}));
             crate::mini_toolbar::put_away_if_moved(app, &before);

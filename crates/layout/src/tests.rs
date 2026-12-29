@@ -481,16 +481,21 @@ fn cpu_cost(f: &mut impl FnMut()) -> f64 {
 /// How much more `big` costs than `small`, for `big` an input `scale` times the size of `small`'s:
 /// (small, big, big / small), ~`scale` when linear and ~`scale`² when quadratic. Each is the
 /// cheapest of several runs after a warm-up, the runs alternating so a busy spell slows both sizes
-/// alike; `small` is timed `scale` times over per run, so both timings are long against the clock's
-/// resolution.
+/// alike; `small` is timed `scale` times over per run, and both are repeated until a run is long
+/// against the scheduler's count, which can stand still for a tick (up to 10 ms) and then read as no
+/// time at all.
 pub(crate) fn cost_ratio(scale: usize, mut small: impl FnMut(), mut big: impl FnMut()) -> (f64, f64, f64) {
+    const RUN: f64 = 0.04;
     small();
+    let warm_up = std::time::Instant::now();
     big();
-    let mut small_scaled = || (0..scale).for_each(|_| small());
+    let reps = (RUN / warm_up.elapsed().as_secs_f64().max(1e-6)).ceil().clamp(1.0, 4000.0) as usize;
+    let mut small_scaled = || (0..scale * reps).for_each(|_| small());
+    let mut big_repeated = || (0..reps).for_each(|_| big());
     let (mut t1, mut tk) = (f64::INFINITY, f64::INFINITY);
     for _ in 0..5 {
-        t1 = t1.min(cpu_cost(&mut small_scaled) / scale as f64);
-        tk = tk.min(cpu_cost(&mut big));
+        t1 = t1.min(cpu_cost(&mut small_scaled) / (scale * reps) as f64);
+        tk = tk.min(cpu_cost(&mut big_repeated) / reps as f64);
     }
     (t1, tk, tk / t1.max(1e-9))
 }
@@ -8304,7 +8309,7 @@ fn a_centred_merge_broken_by_the_page_centres_its_text_on_the_page() {
         t.rows[ri].props.height_rule = HeightRule::Exact;
         t.rows[ri].props.cant_split = true;
         t.rows[ri].cells[0].props.vmerge = if ri == 0 { VMerge::Restart } else { VMerge::Continue };
-        t.rows[ri].cells[0].props.valign = VAlign::Center;
+        t.rows[ri].cells[0].props.valign = Some(VAlign::Center);
     }
     t.rows[0].cells[0].blocks = vec![doc4me_doc::para_block(doc4me_doc::Paragraph::with_text("M", Default::default()))];
     let mut d = Document::new();
@@ -8424,7 +8429,7 @@ fn a_row_with_a_centred_cell_splits_with_the_cell_aligned_on_the_page() {
     use doc4me_doc::props::VAlign;
     let mut t = Table::new(1, 2, 300.0);
     t.rows[0].cells[0].blocks = (0..20).map(|_| doc4me_doc::para_block(doc4me_doc::Paragraph::with_text("xx", Default::default()))).collect();
-    t.rows[0].cells[1].props.valign = VAlign::Center;
+    t.rows[0].cells[1].props.valign = Some(VAlign::Center);
     t.rows[0].cells[1].blocks = vec![doc4me_doc::para_block(doc4me_doc::Paragraph::with_text("YYY", Default::default()))];
     let mut d = Document::new();
     d.body = (0..15).map(|_| doc4me_doc::para_block(doc4me_doc::Paragraph::with_text("p", Default::default()))).collect();
