@@ -264,6 +264,9 @@ pub fn logic(app: &mut WordApp, ctx: &Context) {
             }
         }
     }
+    if app.modal_open() {
+        return;
+    }
     let events = ctx.input(|i| i.events.clone());
     let mut consumed = Vec::new();
     let canvas = crate::windows::any_canvas_focused(app);

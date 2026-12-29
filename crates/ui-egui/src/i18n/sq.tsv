@@ -237,7 +237,7 @@
 	Attach Template	Bashkëngjit shabllon
 	Attach…	Bashkëngjit…
 	Author	Autori
-	Auto	Auto
+	Auto	Automatik
 	AutoCaption	Titull automatik
 	AutoCaption…	Titull automatik…
 	AutoComplete	Plotësim automatik
@@ -1673,7 +1673,7 @@
 	Nonbreaking Hyphen	Vizë e pandashme
 	Nonbreaking Space	Hapësirë e pandashme
 	None	Asnjë
-	Normal	Normal
+	Normal	Normale
 	Normal  1" all	Normal  1" të gjitha
 	Normal Indent	Dhëmbëzim normal
 	Normal probability density	Dendësia normale e probabilitetit
@@ -3026,7 +3026,7 @@
 	Margin width:	Margin width:
 	No resize	No resize
 	No schema references	No schema references
-	Optional	Optional
+	Optional	Opsionale
 	Optional, 0–1000	Optional, 0–1000
 	Pixels (0–100)	Pixels (0–100)
 	Remove Attribute	Remove Attribute
@@ -3046,7 +3046,7 @@
 	This document has no custom XML stores.	This document has no custom XML stores.
 	This store has no datastore properties part for schema references.	This store has no datastore properties part for schema references.
 	This store has no elements available for editing.	This store has no elements available for editing.
-	Value:	Value:
+	Value:	Vlera:
 	View and manage schema references associated with custom XML stores.	View and manage schema references associated with custom XML stores.
 	XML Element Attributes	XML Element Attributes
 	XML Options	XML Options
@@ -3063,7 +3063,7 @@
 	Applies to new blank documents. Open documents and templates keep their own fonts.	Applies to new blank documents. Open documents and templates keep their own fonts.
 	Black arrow	Black arrow
 	Book fold	Book fold
-	Bookmarks	Bookmarks
+	Bookmarks	Libërshënuesit
 	Bottom edge	Bottom edge
 	Bring in Front of Text	Bring in Front of Text
 	Bring to Front	Bring to Front
@@ -3083,7 +3083,7 @@
 	Checking for updates…	Checking for updates…
 	Chick	Chick
 	Choose a document to open	Choose a document to open
-	Clear all	Clear all
+	Clear all	Pastro të gjitha
 	Comes with Windows; not offered on its own	Comes with Windows; not offered on its own
 	Complex-script font:	Complex-script font:
 	Complex-script language:	Complex-script language:
@@ -3111,7 +3111,7 @@
 	Dot dot dash	Dot dot dash
 	Dot-dot-dash	Dot-dot-dash
 	Double wave	Double wave
-	Download	Download
+	Download	Shkarko
 	Download from {publisher}	Download from {publisher}
 	Download the font, unpack the .zip file, then pick the font files:	Download the font, unpack the .zip file, then pick the font files:
 	Each line shows	Each line shows
@@ -3120,7 +3120,7 @@
 	Figures	Figures
 	Font Effects	Font Effects
 	Font in the document	Font in the document
-	Font size:	Font size:
+	Font size:	Madhësia e shkronjave:
 	Fonts come with licence terms. Read the publisher's terms on the download page: following them is up to you.	Fonts come with licence terms. Read the publisher's terms on the download page: following them is up to you.
 	For the web app, register a Google Web application client and a Microsoft Single-page application redirect URI. The GitHub Pages redirect URI is https://veevie55.github.io/doc4me/oauth-callback.html; on another host use <site-base>/oauth-callback.html. Doc4Me uses PKCE for Microsoft sign-in, keeps access tokens only in browser memory, and stores only public client IDs in browser preferences. Saving requests the provider's write permission.	For the web app, register a Google Web application client and a Microsoft Single-page application redirect URI. The GitHub Pages redirect URI is https://veevie55.github.io/doc4me/oauth-callback.html; on another host use <site-base>/oauth-callback.html. Doc4Me uses PKCE for Microsoft sign-in, keeps access tokens only in browser memory, and stores only public client IDs in browser preferences. Saving requests the provider's write permission.
 	Formatting Pane	Formatting Pane
@@ -3141,7 +3141,7 @@
 	Label, number and title	Label, number and title
 	Language:	Language:
 	Large arrow	Large arrow
-	Later	Later
+	Later	Më vonë
 	Line Arrangement	Line Arrangement
 	Link to:	Link to:
 	List name:	List name:
@@ -3170,7 +3170,7 @@
 	Only the release request is sent. No document or personal information is included. Change this in File › Options › General.	Only the release request is sent. No document or personal information is included. Change this in File › Options › General.
 	Open from Google Drive	Open from Google Drive
 	Open from Google Drive or OneDrive	Open from Google Drive or OneDrive
-	Open link	Open link
+	Open link	Hap lidhjen
 	Open recovery copies…	Open recovery copies…
 	Or install it for every app: copy the font files to the .local/share/fonts folder in your home folder, then restart Doc4Me.	Or install it for every app: copy the font files to the .local/share/fonts folder in your home folder, then restart Doc4Me.
 	Or install it for every app: double-click each font file and choose Install in Font Book, then restart Doc4Me.	Or install it for every app: double-click each font file and choose Install in Font Book, then restart Doc4Me.
@@ -3301,7 +3301,7 @@
 # Audit-visible English fallback entries: localize in a future session.
 	Automatic follows the system region for new blank documents, default units, and decimal separators.	Automatic follows the system region for new blank documents, default units, and decimal separators.
 	Back to the formatting the text had when this opened	Back to the formatting the text had when this opened
-	Background	Background
+	Background	Sfondi
 	Border	Border
 	Bulgarian	Bulgarian
 	Chart Area	Chart Area
@@ -3395,7 +3395,7 @@
 	6 pages per sheet	6 pages per sheet
 	9 pages per sheet	9 pages per sheet
 	16 pages per sheet	16 pages per sheet
-	Booklet	Booklet
+	Booklet	Broshurë
 	Booklet, right to left	Booklet, right to left
 	No scaling	No scaling
 	Cancel printing	Cancel printing
@@ -3417,7 +3417,7 @@
 	The page starts right after a table, so its page number can't be hidden on its own.	The page starts right after a table, so its page number can't be hidden on its own.
 	The page starts in the middle of a paragraph, so its page number can't be hidden on its own.	The page starts in the middle of a paragraph, so its page number can't be hidden on its own.
 	Series	Series
-	Solid	Solid
+	Solid	I plotë
 	No line	No line
 	Compound type	Compound type
 	Dash type	Dash type
@@ -3431,11 +3431,11 @@
 	Undo {n} Actions	Undo {n} Actions
 	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes
 	Document name	Document name
-	Rename	Rename
+	Rename	Riemërto
 	Strikethrough:	Strikethrough:
 	Word files keep one border all round the characters, so there are no separate sides.	Word files keep one border all round the characters, so there are no separate sides.
 	Remove older recovery backups while keeping the most recent readable copy?	Remove older recovery backups while keeping the most recent readable copy?
-	Discard	Discard
+	Discard	Hidhe tej
 	Item Color	Item Color
 	Use Style Color	Use Style Color
 	Reset to Parent	Reset to Parent
@@ -3452,7 +3452,7 @@
 	Special:	Special:
 	Hanging	Hanging
 	Before (pt):	Before (pt):
-	Multiple	Multiple
+	Multiple	Të shumëfishta
 	After (pt):	After (pt):
 	Lines:	Lines:
 	Points:	Points:
@@ -3479,7 +3479,7 @@
 	Editing is disabled	Editing is disabled
 	Select a picture first.	Select a picture first.
 	Exit Full Screen View	Exit Full Screen View
-	Unlock	Unlock
+	Unlock	Shkyç
 	Once a day, Doc4Me asks GitHub whether a newer version has been released, then offers its download page. Only the request is sent.	Once a day, Doc4Me asks GitHub whether a newer version has been released, then offers its download page. Only the request is sent.
 	Use editing language	Use editing language
 	Local Hunspell dictionary folder	Local Hunspell dictionary folder
@@ -3519,7 +3519,7 @@
 	Separate text with	Separate text with
 	Commas	Commas
 	Other:	Other:
-	Stamp	Stamp
+	Stamp	Vulë
 	Receive	Receive
 	Draft and Check	Draft and Check
 	Assignment	Assignment
@@ -3545,10 +3545,10 @@
 	Top Right	Top Right
 	Bottom Right	Bottom Right
 	Bottom Left	Bottom Left
-	Blue	Blue
-	Red	Red
-	Black	Black
-	Stamps	Stamps
+	Blue	Blu
+	Red	E kuqe
+	Black	E zezë
+	Stamps	Vulat
 	Delete Stamp	Delete Stamp
 	Export My Stamps	Export My Stamps
 	Import Stamps	Import Stamps
@@ -3616,7 +3616,7 @@
 	Comma above	Comma above
 	Circle above	Circle above
 	Dot below	Dot below
-	Check Again	Check Again
+	Check Again	Kontrollo përsëri
 	Not in Dictionary	Not in Dictionary
 	Suggestions	Suggestions
 	Ignore Once	Ignore Once
@@ -3624,7 +3624,7 @@
 	Change to:	Change to:
 	Add to AutoCorrect	Add to AutoCorrect
 	AutoCorrect Options…	AutoCorrect Options…
-	More options	More options
+	More options	Më shumë opsione
 	The document or selection changed. Check again to continue.	The document or selection changed. Check again to continue.
 	Recently Used Fonts	Recently Used Fonts
 	All Fonts	All Fonts
@@ -3637,7 +3637,7 @@
 	Formula:	Formula:
 	Number format:	Number format:
 	Paste function:	Paste function:
-	Column {n}	Column {n}
+	Column {n}	Kolona {n}
 	Accept All Changes and Stop Tracking	Accept All Changes and Stop Tracking
 	Reject All Changes and Stop Tracking	Reject All Changes and Stop Tracking
 	Delete All Comments in Document	Delete All Comments in Document
@@ -3734,7 +3734,7 @@
 	Bookmark text	Bookmark text
 	Entire caption	Entire caption
 	Only label and number	Only label and number
-	Page number	Page number
+	Page number	Numri i faqes
 	Above/below	Above/below
 	Edit Chart Title	Edit Chart Title
 	Edit Title…	Edit Title…
@@ -3772,13 +3772,13 @@
 	Dark Yellow	Dark Yellow
 	Gray-25%	Gray-25%
 	Gray-50%	Gray-50%
-	Green	Green
-	Pink	Pink
+	Green	Jeshile
+	Pink	Rozë
 	Teal	Teal
 	Turquoise	Turquoise
 	Violet	Violet
 	White	White
-	Yellow	Yellow
+	Yellow	E verdhë
 	Tab stop type	Tab stop type
 	Local font access is not supported by your browser.	Local font access is not supported by your browser.
 	Local font access was denied.	Local font access was denied.
@@ -3817,3 +3817,23 @@
 	Align to Margin	Align to Margin
 	Type a size in any unit, such as 3 cm or 300 px.	Type a size in any unit, such as 3 cm or 300 px.
 	Type a size in any unit, such as 5 cm or 300 px. The other side follows, so the picture keeps its proportions.	Type a size in any unit, such as 5 cm or 300 px. The other side follows, so the picture keeps its proportions.
+	1.5 lines	1.5 lines
+	Outline level:	Outline level:
+	Paper	Paper
+	Paper size:	Paper size:
+	Custom size	Madhësi e personalizuar
+	Section start:	Section start:
+	New Column	New Column
+	Selected text	Selected text
+	Header from Top	Header from Top
+	Footer from Bottom	Footer from Bottom
+	More Paper Sizes…	More Paper Sizes…
+	Custom Properties	Custom Properties
+	Advanced Properties…	Advanced Properties…
+	Modify	Modify
+	Property names are 1–{max} characters.	Property names are 1–{max} characters.
+	Property values are at most {max} bytes.	Property values are at most {max} bytes.
+	Only text properties can be changed.	Only text properties can be changed.
+	This document has no custom properties.	This document has no custom properties.
+	Properties that aren't text, such as numbers and dates, can only be deleted.	Properties that aren't text, such as numbers and dates, can only be deleted.
+	There are no records from {from} to {to}.	There are no records from {from} to {to}.

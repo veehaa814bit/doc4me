@@ -940,7 +940,7 @@
 	Expanded	Extins
 	Exponential	Exponențială
 	Exponential series	Serie exponențială
-	Export	Export
+	Export	Exportare
 	Export a copy to share (PDF, Word document)	Exportați o copie pentru partajare (PDF, document Word)
 	Export Page as JPEG	Export pagină ca JPEG
 	Export Page as PNG	Export pagină ca PNG
@@ -974,7 +974,7 @@
 	Fill color:	Culoare de umplere:
 	Fill:	Umplere:
 	Filling in forms	Completarea formularelor
-	Film	Film
+	Film	Peliculă
 	Filter and Sort	Filtrare și sortare
 	Filter and Sort…	Filtrare și sortare…
 	Filter Records	Filtrare înregistrări
@@ -1201,7 +1201,7 @@
 	Include page numbers	Includeți numerele de pagină
 	Increase Font Size	Mărire dimensiune font
 	Increase Indent	Mărire indent
-	Indent	Indent
+	Indent	Indentare
 	Indent from left:	Indent de la stânga:
 	Indentation	Indentare
 	Indented	Indentat
@@ -1672,7 +1672,7 @@
 	Nonbreaking Hyphen	Cratimă nedespărțitoare
 	Nonbreaking Space	Spațiu nedespărțitor
 	None	Niciunul
-	Normal	Normal
+	Normal	Normală
 	Normal  1" all	Normal  1" peste tot
 	Normal Indent	Indent normal
 	Normal probability density	Densitatea de probabilitate normală
@@ -1808,7 +1808,7 @@
 	Page Breaks	Întreruperi de pagină
 	Page Color	Culoare pagină
 	Page display	Afișare pagină
-	Page Down	Page Down
+	Page Down	Pagină în jos
 	Page image (*.jpg, *.jpeg)	Imagine de pagină (*.jpg, *.jpeg)
 	Page image (*.png)	Imagine de pagină (*.png)
 	Page Movement	Deplasare pagină
@@ -1818,7 +1818,7 @@
 	Page on which a bookmarked passage falls	Pagina pe care se află un pasaj marcat
 	Page Setup	Inițializare pagină
 	Page title	Titlul paginii
-	Page Up	Page Up
+	Page Up	Pagină în sus
 	Page Width	Lățime pagină
 	Page width	Lățime pagină
 	Page X of Y	Pagina X din Y
@@ -3020,12 +3020,12 @@
 	Frame spacing:	Frame spacing:
 	Frames:	Frames:
 	Frameset Properties	Frameset Properties
-	Hide	Hide
+	Hide	Ascundere
 	Margin height:	Margin height:
 	Margin width:	Margin width:
 	No resize	No resize
 	No schema references	No schema references
-	Optional	Optional
+	Optional	Opțional
 	Optional, 0–1000	Optional, 0–1000
 	Pixels (0–100)	Pixels (0–100)
 	Remove Attribute	Remove Attribute
@@ -3045,7 +3045,7 @@
 	This document has no custom XML stores.	This document has no custom XML stores.
 	This store has no datastore properties part for schema references.	This store has no datastore properties part for schema references.
 	This store has no elements available for editing.	This store has no elements available for editing.
-	Value:	Value:
+	Value:	Valoare:
 	View and manage schema references associated with custom XML stores.	View and manage schema references associated with custom XML stores.
 	XML Element Attributes	XML Element Attributes
 	XML Options	XML Options
@@ -3062,10 +3062,10 @@
 	Applies to new blank documents. Open documents and templates keep their own fonts.	Applies to new blank documents. Open documents and templates keep their own fonts.
 	Black arrow	Black arrow
 	Book fold	Book fold
-	Bookmarks	Bookmarks
+	Bookmarks	Semne de carte
 	Bottom edge	Bottom edge
 	Bring in Front of Text	Bring in Front of Text
-	Bring to Front	Bring to Front
+	Bring to Front	Aducere în față
 	Browse Google Drive…	Browse Google Drive…
 	Browse OneDrive…	Browse OneDrive…
 	Bullet character	Bullet character
@@ -3074,15 +3074,15 @@
 	Centred across the page.	Centred across the page.
 	Changes only the arrow. The pointers for typing text, links and resizing stay the system's.	Changes only the arrow. The pointers for typing text, links and resizing stay the system's.
 	Check Automatically	Check Automatically
-	Check for Updates	Check for Updates
+	Check for Updates	Căutare actualizări
 	Check for updates automatically?	Check for updates automatically?
 	Check for updates when Doc4Me starts	Check for updates when Doc4Me starts
 	Check for\nUpdates	Check for\nUpdates
 	Check the internet connection, then try again from Help › Check for Updates.	Check the internet connection, then try again from Help › Check for Updates.
-	Checking for updates…	Checking for updates…
+	Checking for updates…	Se caută actualizări…
 	Chick	Chick
 	Choose a document to open	Choose a document to open
-	Clear all	Clear all
+	Clear all	Golire totală
 	Comes with Windows; not offered on its own	Comes with Windows; not offered on its own
 	Complex-script font:	Complex-script font:
 	Complex-script language:	Complex-script language:
@@ -3108,9 +3108,9 @@
 	Don't Check	Don't Check
 	Don't show on the first page of the section	Don't show on the first page of the section
 	Dot dot dash	Dot dot dash
-	Dot-dot-dash	Dot-dot-dash
+	Dot-dot-dash	Punct-punct-linie
 	Double wave	Double wave
-	Download	Download
+	Download	Descărcare
 	Download from {publisher}	Download from {publisher}
 	Download the font, unpack the .zip file, then pick the font files:	Download the font, unpack the .zip file, then pick the font files:
 	Each line shows	Each line shows
@@ -3119,7 +3119,7 @@
 	Figures	Figures
 	Font Effects	Font Effects
 	Font in the document	Font in the document
-	Font size:	Font size:
+	Font size:	Dimensiune font:
 	Fonts come with licence terms. Read the publisher's terms on the download page: following them is up to you.	Fonts come with licence terms. Read the publisher's terms on the download page: following them is up to you.
 	For the web app, register a Google Web application client and a Microsoft Single-page application redirect URI. The GitHub Pages redirect URI is https://veevie55.github.io/doc4me/oauth-callback.html; on another host use <site-base>/oauth-callback.html. Doc4Me uses PKCE for Microsoft sign-in, keeps access tokens only in browser memory, and stores only public client IDs in browser preferences. Saving requests the provider's write permission.	For the web app, register a Google Web application client and a Microsoft Single-page application redirect URI. The GitHub Pages redirect URI is https://veevie55.github.io/doc4me/oauth-callback.html; on another host use <site-base>/oauth-callback.html. Doc4Me uses PKCE for Microsoft sign-in, keeps access tokens only in browser memory, and stores only public client IDs in browser preferences. Saving requests the provider's write permission.
 	Formatting Pane	Formatting Pane
@@ -3140,17 +3140,17 @@
 	Label, number and title	Label, number and title
 	Language:	Language:
 	Large arrow	Large arrow
-	Later	Later
+	Later	Mai târziu
 	Line Arrangement	Line Arrangement
-	Link to:	Link to:
+	Link to:	Legătură către:
 	List name:	List name:
 	List settings are unavailable.	List settings are unavailable.
 	Local recovery is unavailable or still loading.	Local recovery is unavailable or still loading.
 	Measured from the left edge to the start of the number.	Measured from the left edge to the start of the number.
 	Measured from the right edge to the end of the number.	Measured from the right edge to the end of the number.
 	Measured to the baseline of the number.	Measured to the baseline of the number.
-	Mirror margins	Mirror margins
-	More Underlines…	More Underlines…
+	Mirror margins	Margini în oglindă
+	More Underlines…	Mai multe sublinieri…
 	Mouse pointer:	Mouse pointer:
 	Multiple pages:	Multiple pages:
 	My Lists	My Lists
@@ -3169,7 +3169,7 @@
 	Only the release request is sent. No document or personal information is included. Change this in File › Options › General.	Only the release request is sent. No document or personal information is included. Change this in File › Options › General.
 	Open from Google Drive	Open from Google Drive
 	Open from Google Drive or OneDrive	Open from Google Drive or OneDrive
-	Open link	Open link
+	Open link	Deschidere link
 	Open recovery copies…	Open recovery copies…
 	Or install it for every app: copy the font files to the .local/share/fonts folder in your home folder, then restart Doc4Me.	Or install it for every app: copy the font files to the .local/share/fonts folder in your home folder, then restart Doc4Me.
 	Or install it for every app: double-click each font file and choose Install in Font Book, then restart Doc4Me.	Or install it for every app: double-click each font file and choose Install in Font Book, then restart Doc4Me.
@@ -3178,12 +3178,12 @@
 	page	page
 	Page Number Position	Page Number Position
 	Page Number Position…	Page Number Position…
-	Page Setup…	Page Setup…
+	Page Setup…	Configurare pagină…
 	Paste a Google Drive link	Paste a Google Drive link
 	Paste a Google Drive or OneDrive link	Paste a Google Drive or OneDrive link
 	Pha khao ma	Pha khao ma
 	Pikul flowers	Pikul flowers
-	Place in This Document	Place in This Document
+	Place in This Document	Plasare în acest document
 	Place the cursor in a table to apply a table style.	Place the cursor in a table to apply a table style.
 	Place the cursor in a table to edit table style options.	Place the cursor in a table to edit table style options.
 	Place the page number at a set distance from the edges of the paper.	Place the page number at a set distance from the edges of the paper.
@@ -3204,13 +3204,13 @@
 	Save in My Lists, for every document	Save in My Lists, for every document
 	Saved {name} to {provider}.	Saved {name} to {provider}.
 	Saving {name} to cloud storage…	Saving {name} to cloud storage…
-	Saving {name} was cancelled, so it is still open and nothing was lost.	Saving {name} was cancelled, so it is still open and nothing was lost.
+	Saving {name} was cancelled, so it is still open and nothing was lost.	Salvarea fișierului {name} a fost anulată, deci rămâne deschis și nu s-a pierdut nimic.
 	Scale and Spacing	Scale and Spacing
 	Scale width (%):	Scale width (%):
 	Select a picture, shape, chart or SmartArt graphic to edit its formatting.	Select a picture, shape, chart or SmartArt graphic to edit its formatting.
 	Select a place in this document:	Select a place in this document:
 	Send Behind Text	Send Behind Text
-	Send to Back	Send to Back
+	Send to Back	Trimitere în spate
 	Set up a Google desktop OAuth client	Set up a Google desktop OAuth client
 	Set up a Google web OAuth client	Set up a Google web OAuth client
 	Set up a Microsoft desktop app	Set up a Microsoft desktop app
@@ -3222,7 +3222,7 @@
 	Shown with	Shown with
 	Single pages	Single pages
 	Skip this version	Skip this version
-	Start-up	Start-up
+	Start-up	Pornire
 	System pointer	System pointer
 	Tab leader	Tab leader
 	Table Pane	Table Pane
@@ -3244,105 +3244,105 @@
 	Unsaved copies can be recovered from File › Recover.	Unsaved copies can be recovered from File › Recover.
 	Update All	Update All
 	Update checks are unavailable in this build.	Update checks are unavailable in this build.
-	Updates	Updates
+	Updates	Actualizări
 	Use a public desktop app registration and PKCE. Google may require its Desktop app client secret during token exchange; if configured, it is included in the built app as a public, extractable value and is not saved in preferences. OAuth tokens stay in memory and in a private, temporary curl config that is removed after each request; tokens aren't saved in preferences. Saving asks for write access (Google Drive: drive; OneDrive: Files.ReadWrite). Doc4Me uses it to save the document you choose.	Use a public desktop app registration and PKCE. Google may require its Desktop app client secret during token exchange; if configured, it is included in the built app as a public, extractable value and is not saved in preferences. OAuth tokens stay in memory and in a private, temporary curl config that is removed after each request; tokens aren't saved in preferences. Saving asks for write access (Google Drive: drive; OneDrive: Files.ReadWrite). Doc4Me uses it to save the document you choose.
 	Use Doc4Me's default font	Use Doc4Me's default font
 	View only — no changes or suggestions	View only — no changes or suggestions
-	Waiting for the save to finish…	Waiting for the save to finish…
+	Waiting for the save to finish…	Se așteaptă terminarea salvării…
 	When creating new documents	When creating new documents
 	White arrow	White arrow
 	You have {version}. The download page has what's new and how to install it.	You have {version}. The download page has what's new and how to install it.
 	You're up to date	You're up to date
 	{n} fonts not installed	{n} fonts not installed
-	…and {n} more	…and {n} more
+	…and {n} more	…și încă {n}
 
 # Command registry label fallbacks: replace with native translations in a future localization pass.
-	AutoFit Column by Double-Clicking	AutoFit Column by Double-Clicking
+	AutoFit Column by Double-Clicking	Potrivire automată a coloanei prin dublu clic
 	Book Fold	Book Fold
 	Context Menu	Context Menu
-	Copy to	Copy to
+	Copy to	Copiază în
 	Current Selection	Current Selection
-	Delete Bookmark	Delete Bookmark
+	Delete Bookmark	Ștergere marcaj
 	Drag Selected Text	Drag Selected Text
 	Embed Fonts in the File	Embed Fonts in the File
-	Filter Recipients	Filter Recipients
+	Filter Recipients	Filtrare destinatari
 	Font Embedding Settings	Font Embedding Settings
 	Format Chart	Format Chart
 	Format Selection	Format Selection
-	Full Screen	Full Screen
+	Full Screen	Ecran complet
 	Header & Footer State	Header & Footer State
 	Hide Page Number on This Page	Hide Page Number on This Page
-	Insert Row or Column by Clicking	Insert Row or Column by Clicking
-	Load System Installed Fonts…	Load System Installed Fonts…
-	Lock	Lock
+	Insert Row or Column by Clicking	Inserare rând sau coloană prin clic
+	Load System Installed Fonts…	Încărcare fonturi instalate în sistem…
+	Lock	Blocare
 	Missing Fonts	Missing Fonts
 	Move Line Ends	Move Line Ends
-	Move Table by Dragging	Move Table by Dragging
+	Move Table by Dragging	Mutare tabel prin tragere
 	Page Number on Page	Page Number on Page
 	Panes	Panes
-	Privacy Options	Privacy Options
-	Privacy Settings	Privacy Settings
+	Privacy Options	Opțiuni de confidențialitate
+	Privacy Settings	Setări de confidențialitate
 	Remove Empty New Headers and Footers	Remove Empty New Headers and Footers
-	Rename Document	Rename Document
+	Rename Document	Redenumire document
 	Save as Picture	Save as Picture
-	Select Table Cells by Clicking	Select Table Cells by Clicking
+	Select Table Cells by Clicking	Selectare celule de tabel prin clic
 	Show Document Text	Show Document Text
-	Sort Recipients	Sort Recipients
+	Sort Recipients	Sortare destinatari
 	Table of Contents Settings	Table of Contents Settings
 	Tables of Contents	Tables of Contents
-	Title Bar	Title Bar
+	Title Bar	Bară de titlu
 	Turn on Landscape Pages	Turn on Landscape Pages
-	Type Character Code	Type Character Code
-	Undo Actions	Undo Actions
-	Undo History	Undo History
+	Type Character Code	Introducere cod de caracter
+	Undo Actions	Anulare acțiuni
+	Undo History	Istoric anulări
 	View only	View only
 
 # Audit-visible English fallback entries: localize in a future session.
 	Automatic follows the system region for new blank documents, default units, and decimal separators.	Automatic follows the system region for new blank documents, default units, and decimal separators.
 	Back to the formatting the text had when this opened	Back to the formatting the text had when this opened
-	Background	Background
-	Border	Border
-	Bulgarian	Bulgarian
+	Background	Fundal
+	Border	Margine
+	Bulgarian	bulgară
 	Chart Area	Chart Area
-	Croatian	Croatian
+	Croatian	Croată
 	Data and Type	Data and Type
-	Dictionaries	Dictionaries
-	Dictionaries folder:	Dictionaries folder:
+	Dictionaries	Dicționare
+	Dictionaries folder:	Folderul dicționarelor:
 	Do not embed common system fonts	Do not embed common system fonts
 	Embed fonts in the file	Embed fonts in the file
 	Embed only the characters used in the document (best for reducing file size)	Embed only the characters used in the document (best for reducing file size)
 	Envelope #10   4.12" × 9.5"	Envelope #10   4.12" × 9.5"
 	Executive   7.25" × 10.5"	Executive   7.25" × 10.5"
-	Existing File or Web Page	Existing File or Web Page
+	Existing File or Web Page	Fișier existent sau pagină web
 	Fill and Line	Fill and Line
-	Full\nScreen	Full\nScreen
+	Full\nScreen	Ecran\nîntreg
 	Horizontal Axis	Horizontal Axis
 	Hunspell .aff and .dic files here are searched before the system's usual places.	Hunspell .aff and .dic files here are searched before the system's usual places.
-	Leave out the date and time of comments and tracked changes when saving	Leave out the date and time of comments and tracked changes when saving
+	Leave out the date and time of comments and tracked changes when saving	Omiteți data și ora comentariilor și a modificărilor urmărite la salvare
 	Legal   8.5" × 14"	Legal   8.5" × 14"
 	Letter   8.5" × 11"	Letter   8.5" × 11"
 	Loose	Loose
 	Manage Lists	Manage Lists
 	Manage Tables of Contents…	Manage Tables of Contents…
-	Narrow  {size} all	Narrow  {size} all
-	Normal  {size} all	Normal  {size} all
+	Narrow  {size} all	Îngust  {size} peste tot
+	Normal  {size} all	Normal  {size} peste tot
 	Not installed	Not installed
-	Not set: the system's usual places	Not set: the system's usual places
+	Not set: the system's usual places	Nesetat: locurile uzuale din sistem
 	Object Formatting	Object Formatting
 	Off, File › Home and Open list no documents, and the list is cleared.	Off, File › Home and Open list no documents, and the list is cleared.
 	People who open the document see its text in the fonts you used, even without them installed. A font whose licence doesn't allow embedding is left out.	People who open the document see its text in the fonts you used, even without them installed. A font whose licence doesn't allow embedding is left out.
 	Plot Area	Plot Area
 	Preserve fidelity when sharing this document	Preserve fidelity when sharing this document
-	Privacy for this document	Privacy for this document
-	Region:	Region:
-	Remove my name from comments, changes and file properties when saving	Remove my name from comments, changes and file properties when saving
+	Privacy for this document	Confidențialitate pentru acest document
+	Region:	Regiune:
+	Remove my name from comments, changes and file properties when saving	Eliminați numele meu din comentarii, modificări și proprietățile fișierului la salvare
 	Rows and Columns	Rows and Columns
-	Shape	Shape
+	Shape	Formă
 	Size and Position	Size and Position
 	Snap objects to alignment guides	Snap objects to alignment guides
 	Statement   5.5" × 8.5"	Statement   5.5" × 8.5"
 	Tabloid   11" × 17"	Tabloid   11" × 17"
-	The document you are editing keeps the names and dates; only the saved file leaves them out.	The document you are editing keeps the names and dates; only the saved file leaves them out.
+	The document you are editing keeps the names and dates; only the saved file leaves them out.	Documentul pe care îl editați păstrează numele și datele; doar fișierul salvat le omite.
 	Vertical Axis	Vertical Axis
 	While moving or resizing a picture or shape, snap to page edges, margins, centres, and nearby objects. Hold Alt to move freely.	While moving or resizing a picture or shape, snap to page edges, margins, centres, and nearby objects. Hold Alt to move freely.
 	Show full Ribbon (3 rows)	Show full Ribbon (3 rows)
@@ -3350,18 +3350,18 @@
 	Hide Ribbon commands (1 row)	Hide Ribbon commands (1 row)
 	Open Embedded File With…	Open Embedded File With…
 	Save Embedded File As…	Save Embedded File As…
-	Save as Word Template…	Save as Word Template…
+	Save as Word Template…	Salvare ca șablon Word…
 	What do you want to do with {name}?	What do you want to do with {name}?
 	Files inside a document can come from anyone. Open only those you trust.	Files inside a document can come from anyone. Open only those you trust.
 	Open With…	Open With…
-	Save As…	Save As…
+	Save As…	Salvare ca…
 	Embedded File	Embedded File
 	Show only the comment at the cursor	Show only the comment at the cursor
-	Moved from:	Moved from:
-	Moved to:	Moved to:
+	Moved from:	Mutat din:
+	Moved to:	Mutat în:
 	Add a period with double-space	Add a period with double-space
 	Set left- and first-indent with tabs and backspaces	Set left- and first-indent with tabs and backspaces
-	Correct TWo INitial CApitals	Correct TWo INitial CApitals
+	Correct TWo INitial CApitals	Corectează DOuă MAjuscule inițiale
 	Correct accidental use of cAPS LOCK key	Correct accidental use of cAPS LOCK key
 	Keep these initial capitals:	Keep these initial capitals:
 	Automatically add words to list	Automatically add words to list
@@ -3377,7 +3377,7 @@
 	The status bar counts:	The status bar counts:
 	Linux display server (next start):	Linux display server (next start):
 	Slow	Slow
-	Fast	Fast
+	Fast	Rapid
 	Wayland	Wayland
 	X11	X11
 	{words} characters	{words} characters
@@ -3394,7 +3394,7 @@
 	6 pages per sheet	6 pages per sheet
 	9 pages per sheet	9 pages per sheet
 	16 pages per sheet	16 pages per sheet
-	Booklet	Booklet
+	Booklet	Broșură
 	Booklet, right to left	Booklet, right to left
 	No scaling	No scaling
 	Cancel printing	Cancel printing
@@ -3416,7 +3416,7 @@
 	The page starts right after a table, so its page number can't be hidden on its own.	The page starts right after a table, so its page number can't be hidden on its own.
 	The page starts in the middle of a paragraph, so its page number can't be hidden on its own.	The page starts in the middle of a paragraph, so its page number can't be hidden on its own.
 	Series	Series
-	Solid	Solid
+	Solid	Continuu
 	No line	No line
 	Compound type	Compound type
 	Dash type	Dash type
@@ -3426,15 +3426,15 @@
 	This part shows no text.	This part shows no text.
 	Reset to Automatic	Reset to Automatic
 	Chart Type	Chart Type
-	Undo 1 Action	Undo 1 Action
-	Undo {n} Actions	Undo {n} Actions
+	Undo 1 Action	Anulare 1 acțiune
+	Undo {n} Actions	Anulare {n} acțiuni
 	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes
-	Document name	Document name
-	Rename	Rename
+	Document name	Numele documentului
+	Rename	Redenumire
 	Strikethrough:	Strikethrough:
 	Word files keep one border all round the characters, so there are no separate sides.	Word files keep one border all round the characters, so there are no separate sides.
 	Remove older recovery backups while keeping the most recent readable copy?	Remove older recovery backups while keeping the most recent readable copy?
-	Discard	Discard
+	Discard	Renunțare
 	Item Color	Item Color
 	Use Style Color	Use Style Color
 	Reset to Parent	Reset to Parent
@@ -3451,7 +3451,7 @@
 	Special:	Special:
 	Hanging	Hanging
 	Before (pt):	Before (pt):
-	Multiple	Multiple
+	Multiple	Multiplu
 	After (pt):	After (pt):
 	Lines:	Lines:
 	Points:	Points:
@@ -3459,7 +3459,7 @@
 	Width (pt):	Width (pt):
 	Distance from text (pt):	Distance from text (pt):
 	Body text	Body text
-	Level	Level
+	Level	Nivel
 	Number paragraphs in this style with:	Number paragraphs in this style with:
 	(no numbering)	(no numbering)
 	New list: {sample}	New list: {sample}
@@ -3476,9 +3476,9 @@
 	A language pack is already downloading.	A language pack is already downloading.
 	Language pack installed.	Language pack installed.
 	Editing is disabled	Editing is disabled
-	Select a picture first.	Select a picture first.
+	Select a picture first.	Selectați mai întâi o imagine.
 	Exit Full Screen View	Exit Full Screen View
-	Unlock	Unlock
+	Unlock	Deblocare
 	Once a day, Doc4Me asks GitHub whether a newer version has been released, then offers its download page. Only the request is sent.	Once a day, Doc4Me asks GitHub whether a newer version has been released, then offers its download page. Only the request is sent.
 	Use editing language	Use editing language
 	Local Hunspell dictionary folder	Local Hunspell dictionary folder
@@ -3486,19 +3486,19 @@
 	Printer settings	Printer settings
 	Native printer settings are unavailable here.	Native printer settings are unavailable here.
 	Printing goes through a PDF you can print from any viewer.	Printing goes through a PDF you can print from any viewer.
-	Submitting print job…	Submitting print job…
+	Submitting print job…	Se trimite lucrarea de imprimare…
 	Emphasis Mark	Emphasis Mark
 	Paragraph Tools	Paragraph Tools
 	Save to Document	Save to Document
 	Locked: it can't be moved, resized or edited.	Locked: it can't be moved, resized or edited.
-	Dash	Dash
+	Dash	Linie
 	Select Member	Select Member
 	Member	Member
 	Corner Radius:	Corner Radius:
 	OpenDocument Text Template (*.ott)	OpenDocument Text Template (*.ott)
 	Flat OpenDocument Text (*.fodt)	Flat OpenDocument Text (*.fodt)
-	Merge cells before split	Merge cells before split
-	The number must be between 1 and {max}.	The number must be between 1 and {max}.
+	Merge cells before split	Îmbină celulele înainte de împărțire
+	The number must be between 1 and {max}.	Numărul trebuie să fie între 1 și {max}.
 	The number must be a divisor of {max}.	The number must be a divisor of {max}.
 	Highlighter off: {error}	Highlighter off: {error}
 	Word files cannot keep editable radio groups. Make a copy with the choices as locked labels? This document stays as it is; save it as ODT to keep the groups.	Word files cannot keep editable radio groups. Make a copy with the choices as locked labels? This document stays as it is; save it as ODT to keep the groups.
@@ -3509,16 +3509,16 @@
 	Unable to fit document to one page: explicit page or section breaks prevent page reduction.	Unable to fit document to one page: explicit page or section breaks prevent page reduction.
 	Unable to fit document to one page: no permitted typography adjustment could remove a page.	Unable to fit document to one page: no permitted typography adjustment could remove a page.
 	Unable to shrink document further without reducing text beyond readability limits.	Unable to shrink document further without reducing text beyond readability limits.
-	Table size	Table size
-	AutoFit behavior	AutoFit behavior
-	Initial column width:	Initial column width:
-	AutoFit to contents	AutoFit to contents
-	AutoFit to window	AutoFit to window
-	Separate text at	Separate text at
+	Table size	Dimensiune tabel
+	AutoFit behavior	Comportament de potrivire automată
+	Initial column width:	Lățimea inițială a coloanei:
+	AutoFit to contents	Potrivire automată la conținut
+	AutoFit to window	Potrivire automată la fereastră
+	Separate text at	Separă textul la
 	Separate text with	Separate text with
-	Commas	Commas
-	Other:	Other:
-	Stamp	Stamp
+	Commas	Virgule
+	Other:	Altele:
+	Stamp	Ștampilă
 	Receive	Receive
 	Draft and Check	Draft and Check
 	Assignment	Assignment
@@ -3541,13 +3541,13 @@
 	Unit name on stamps	Unit name on stamps
 	Stamp Place	Stamp Place
 	Stamp Ink	Stamp Ink
-	Top Right	Top Right
-	Bottom Right	Bottom Right
-	Bottom Left	Bottom Left
-	Blue	Blue
-	Red	Red
-	Black	Black
-	Stamps	Stamps
+	Top Right	Sus dreapta
+	Bottom Right	Jos dreapta
+	Bottom Left	Jos stânga
+	Blue	Albastru
+	Red	Roșu
+	Black	Negru
+	Stamps	Ștampile
 	Delete Stamp	Delete Stamp
 	Export My Stamps	Export My Stamps
 	Import Stamps	Import Stamps
@@ -3568,8 +3568,8 @@
 	Agents can't open or save files: {error}	Agenții nu pot deschide sau salva fișiere: {error}
 	Agents can't connect: {error}	Agenții nu se pot conecta: {error}
 	Show only records that will be merged	Arată doar înregistrările care vor fi îmbinate
-	Editing footnote	Editing footnote
-	Editing endnote	Editing endnote
+	Editing footnote	Editare notă de subsol
+	Editing endnote	Editare notă de final
 	Complex-script font	Complex-script font
 	East Asian font	East Asian font
 	East Asian font for shared characters	East Asian font for shared characters
@@ -3603,8 +3603,8 @@
 	Automatic space after	Automatic space after
 	Adjust right indent for document grid	Adjust right indent for document grid
 	List item level	List item level
-	In margin	In margin
-	Distance from text	Distance from text
+	In margin	În margine
+	Distance from text	Distanța față de text
 	Kinsoku line breaking	Kinsoku line breaking
 	Break Latin words at line end	Break Latin words at line end
 	Hanging punctuation	Hanging punctuation
@@ -3615,77 +3615,77 @@
 	Comma above	Comma above
 	Circle above	Circle above
 	Dot below	Dot below
-	Check Again	Check Again
+	Check Again	Căutare din nou
 	Not in Dictionary	Not in Dictionary
 	Suggestions	Suggestions
 	Ignore Once	Ignore Once
-	Change…	Change…
+	Change…	Modificare…
 	Change to:	Change to:
 	Add to AutoCorrect	Add to AutoCorrect
 	AutoCorrect Options…	AutoCorrect Options…
-	More options	More options
+	More options	Mai multe opțiuni
 	The document or selection changed. Check again to continue.	The document or selection changed. Check again to continue.
-	Recently Used Fonts	Recently Used Fonts
-	All Fonts	All Fonts
+	Recently Used Fonts	Fonturi folosite recent
+	All Fonts	Toate fonturile
 	Macro name:	Macro name:
 	Record…	Record…
-	Stop Recording	Stop Recording
+	Stop Recording	Oprire înregistrare
 	There are no macros yet. Record one to add it here.	There are no macros yet. Record one to add it here.
 	Recording “{name}”. Open Macros again to stop.	Recording “{name}”. Open Macros again to stop.
-	Hidden bookmarks	Hidden bookmarks
-	Formula:	Formula:
+	Hidden bookmarks	Marcaje ascunse
+	Formula:	Formulă:
 	Number format:	Number format:
-	Paste function:	Paste function:
-	Column {n}	Column {n}
+	Paste function:	Lipiți funcția:
+	Column {n}	Coloana {n}
 	Accept All Changes and Stop Tracking	Accept All Changes and Stop Tracking
 	Reject All Changes and Stop Tracking	Reject All Changes and Stop Tracking
 	Delete All Comments in Document	Delete All Comments in Document
 	Delete All Resolved Comments	Delete All Resolved Comments
-	Underline Color	Underline Color
+	Underline Color	Culoare subliniere
 	Mark the whole document as:	Mark the whole document as:
-	Gradient	Gradient
-	No Gradient	No Gradient
-	Light Variations	Light Variations
-	Dark Variations	Dark Variations
+	Gradient	Degrade
+	No Gradient	Fără degrade
+	Light Variations	Variante luminoase
+	Dark Variations	Variante întunecate
 	Theme Gradients	Theme Gradients
-	More Gradients…	More Gradients…
+	More Gradients…	Mai multe degradeuri…
 	To Bottom Right	To Bottom Right
 	To Bottom Left	To Bottom Left
 	To the Right	To the Right
 	To the Left	To the Left
 	To Top Right	To Top Right
 	To Top Left	To Top Left
-	From Center	From Center
-	From Top Left Corner	From Top Left Corner
-	From Top Right Corner	From Top Right Corner
-	From Bottom Left Corner	From Bottom Left Corner
-	From Bottom Right Corner	From Bottom Right Corner
-	Soft	Soft
-	Lit from Top	Lit from Top
-	Deep	Deep
-	Lit from Bottom	Lit from Bottom
-	Center Glow	Center Glow
+	From Center	Din centru
+	From Top Left Corner	Din colțul din stânga sus
+	From Top Right Corner	Din colțul din dreapta sus
+	From Bottom Left Corner	Din colțul din stânga jos
+	From Bottom Right Corner	Din colțul din dreapta jos
+	Soft	Moale
+	Lit from Top	Luminat de sus
+	Deep	Adânc
+	Lit from Bottom	Luminat de jos
+	Center Glow	Strălucire centrală
 	Gradient type:	Gradient type:
 	Straight	Straight
 	Radial	Radial
-	Rectangular	Rectangular
+	Rectangular	Dreptunghiular
 	Follows shape	Follows shape
-	Angle:	Angle:
-	Add Stop	Add Stop
+	Angle:	Unghi:
+	Add Stop	Adăugare marcaj
 	Remove Stop	Remove Stop
 	Gradient stop	Gradient stop
-	Rotate with shape	Rotate with shape
-	{language} (no dictionary)	{language} (no dictionary)
+	Rotate with shape	Rotire odată cu forma
+	{language} (no dictionary)	{language} (fără dicționar)
 	Spelling isn't checked: add a dictionary for this language in Options › Proofing.	Spelling isn't checked: add a dictionary for this language in Options › Proofing.
-	Suggested	Suggested
-	Find “{text}” in the document	Find “{text}” in the document
+	Suggested	Sugerat
+	Find “{text}” in the document	Căutare „{text}” în document
 	Expand Selection	Expand Selection
 	Also: s2 (section), l10 (line), +2 or -1 (from here), %50 (halfway).	Also: s2 (section), l10 (line), +2 or -1 (from here), %50 (halfway).
 	Copy path	Copy path
 	Copied the document path	Copied the document path
 	The document is no longer on the recent list.	The document is no longer on the recent list.
 	Couldn't copy the document path.	Couldn't copy the document path.
-	File not found	File not found
+	File not found	Fișierul nu a fost găsit
 	Sort Paragraphs	Sort Paragraphs
 	Sort the selected paragraphs by their text	Sort the selected paragraphs by their text
 	The selected paragraphs changed. Close this and choose Sort again.	The selected paragraphs changed. Close this and choose Sort again.
@@ -3724,16 +3724,16 @@
 	Default format saved.	Default format saved.
 	Defaults were kept. Choose a date format to save new defaults.	Defaults were kept. Choose a date format to save new defaults.
 	Invalid date format. Default was not changed.	Invalid date format. Default was not changed.
-	Reference type:	Reference type:
-	Insert reference to:	Insert reference to:
-	For which item:	For which item:
+	Reference type:	Tip de referință:
+	Insert reference to:	Inserează referință la:
+	For which item:	Pentru elementul:
 	Nothing of this type in the document.	Nothing of this type in the document.
-	Heading	Heading
-	Heading text	Heading text
+	Heading	Titlu
+	Heading text	Text titlu
 	Bookmark text	Bookmark text
 	Entire caption	Entire caption
 	Only label and number	Only label and number
-	Page number	Page number
+	Page number	Număr pagină
 	Above/below	Above/below
 	Edit Chart Title	Edit Chart Title
 	Edit Title…	Edit Title…
@@ -3754,14 +3754,14 @@
 	Statute: 1 / 1(a) / 1(a)(1)	Statute: 1 / 1(a) / 1(a)(1)
 	{n} results	{n} results
 	Couldn't copy to the clipboard. Try again; after a Cut, undo it first.	Couldn't copy to the clipboard. Try again; after a Cut, undo it first.
-	{name} options	{name} options
+	{name} options	Opțiuni {name}
 	Open list	Open list
-	Account	Account
+	Account	Cont
 	Previous Styles	Previous Styles
 	Next Styles	Next Styles
-	Go to Record	Go to Record
+	Go to Record	Salt la înregistrare
 	Style set: {name}	Style set: {name}
-	Basic	Basic
+	Basic	De bază
 	Shaded	Shaded
 	Casual	Casual
 	Minimalist	Minimalist
@@ -3771,38 +3771,38 @@
 	Dark Yellow	Dark Yellow
 	Gray-25%	Gray-25%
 	Gray-50%	Gray-50%
-	Green	Green
-	Pink	Pink
+	Green	Verde
+	Pink	Roz
 	Teal	Teal
 	Turquoise	Turquoise
 	Violet	Violet
-	White	White
-	Yellow	Yellow
+	White	Alb
+	Yellow	Galben
 	Tab stop type	Tab stop type
-	Local font access is not supported by your browser.	Local font access is not supported by your browser.
-	Local font access was denied.	Local font access was denied.
-	Loaded {count} system fonts.	Loaded {count} system fonts.
+	Local font access is not supported by your browser.	Browserul dvs. nu acceptă accesul la fonturile locale.
+	Local font access was denied.	Accesul la fonturile locale a fost refuzat.
+	Loaded {count} system fonts.	S-au încărcat {count} fonturi de sistem.
 	No system fonts were loaded; some failed or were skipped.	No system fonts were loaded; some failed or were skipped.
 	No system fonts were found.	No system fonts were found.
-	All system fonts are already available.	All system fonts are already available.
+	All system fonts are already available.	Toate fonturile de sistem sunt deja disponibile.
 	Picture too large to display	Picture too large to display
 	Make the picture smaller to show it	Make the picture smaller to show it
-	First Line Indent	First Line Indent
+	First Line Indent	Indentare primă linie
 	Left Indent	Left Indent
 	Right Indent	Right Indent
-	Odd Banded Rows	Odd Banded Rows
-	Even Banded Rows	Even Banded Rows
-	Odd Banded Columns	Odd Banded Columns
-	Even Banded Columns	Even Banded Columns
-	Top Left Cell	Top Left Cell
-	Top Right Cell	Top Right Cell
-	Bottom Left Cell	Bottom Left Cell
-	Bottom Right Cell	Bottom Right Cell
-	Inside Horizontal Border	Inside Horizontal Border
-	Inside Vertical Border	Inside Vertical Border
+	Odd Banded Rows	Rânduri alternante impare
+	Even Banded Rows	Rânduri alternante pare
+	Odd Banded Columns	Coloane alternante impare
+	Even Banded Columns	Coloane alternante pare
+	Top Left Cell	Celula din stânga sus
+	Top Right Cell	Celula din dreapta sus
+	Bottom Left Cell	Celula din stânga jos
+	Bottom Right Cell	Celula din dreapta jos
+	Inside Horizontal Border	Bordură orizontală interioară
+	Inside Vertical Border	Bordură verticală interioară
 	Apply to edges	Apply to edges
 	{path} already exists; choose another name	{path} already exists; choose another name
-	Old menu keys: Alt, {keys}. Keep typing, or press Esc to cancel.	Old menu keys: Alt, {keys}. Keep typing, or press Esc to cancel.
+	Old menu keys: Alt, {keys}. Keep typing, or press Esc to cancel.	Taste de meniu vechi: Alt, {keys}. Continuați să tastați sau apăsați Esc pentru a anula.
 	Comments from the document properties	Comments from the document properties
 	Tags from the document properties	Tags from the document properties
 	Who saved this document last	Who saved this document last
@@ -3815,4 +3815,24 @@
 	Align to Page	Align to Page
 	Align to Margin	Align to Margin
 	Type a size in any unit, such as 3 cm or 300 px.	Type a size in any unit, such as 3 cm or 300 px.
-	Type a size in any unit, such as 5 cm or 300 px. The other side follows, so the picture keeps its proportions.	Type a size in any unit, such as 5 cm or 300 px. The other side follows, so the picture keeps its proportions.
+	Type a size in any unit, such as 5 cm or 300 px. The other side follows, so the picture keeps its proportions.	Scrieți o dimensiune în orice unitate, de exemplu 5 cm sau 300 px. Cealaltă latură urmează, așa că imaginea își păstrează proporțiile.
+	1.5 lines	1.5 lines
+	Outline level:	Outline level:
+	Paper	Hârtie
+	Paper size:	Dimensiune hârtie:
+	Custom size	Dimensiune personalizată
+	Section start:	Section start:
+	New Column	New Column
+	Selected text	Text selectat
+	Header from Top	Header from Top
+	Footer from Bottom	Footer from Bottom
+	More Paper Sizes…	Mai multe dimensiuni de hârtie…
+	Custom Properties	Custom Properties
+	Advanced Properties…	Advanced Properties…
+	Modify	Modificare
+	Property names are 1–{max} characters.	Property names are 1–{max} characters.
+	Property values are at most {max} bytes.	Property values are at most {max} bytes.
+	Only text properties can be changed.	Only text properties can be changed.
+	This document has no custom properties.	This document has no custom properties.
+	Properties that aren't text, such as numbers and dates, can only be deleted.	Properties that aren't text, such as numbers and dates, can only be deleted.
+	There are no records from {from} to {to}.	There are no records from {from} to {to}.

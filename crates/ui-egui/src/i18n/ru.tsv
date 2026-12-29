@@ -3051,12 +3051,12 @@ spacing	Normal	Обычный
 	Frame spacing:	Frame spacing:
 	Frames:	Frames:
 	Frameset Properties	Frameset Properties
-	Hide	Hide
+	Hide	Скрыть
 	Margin height:	Margin height:
 	Margin width:	Margin width:
 	No resize	No resize
 	No schema references	No schema references
-	Optional	Optional
+	Optional	Опционально
 	Optional, 0–1000	Optional, 0–1000
 	Pixels (0–100)	Pixels (0–100)
 	Remove Attribute	Remove Attribute
@@ -3076,7 +3076,7 @@ spacing	Normal	Обычный
 	This document has no custom XML stores.	This document has no custom XML stores.
 	This store has no datastore properties part for schema references.	This store has no datastore properties part for schema references.
 	This store has no elements available for editing.	This store has no elements available for editing.
-	Value:	Value:
+	Value:	Значение:
 	View and manage schema references associated with custom XML stores.	View and manage schema references associated with custom XML stores.
 	XML Element Attributes	XML Element Attributes
 	XML Options	XML Options
@@ -3112,10 +3112,10 @@ spacing	Normal	Обычный
 	Applies to new blank documents. Open documents and templates keep their own fonts.	Applies to new blank documents. Open documents and templates keep their own fonts.
 	Black arrow	Black arrow
 	Book fold	Book fold
-	Bookmarks	Bookmarks
+	Bookmarks	Закладки
 	Bottom edge	Bottom edge
 	Bring in Front of Text	Bring in Front of Text
-	Bring to Front	Bring to Front
+	Bring to Front	На передний план
 	Browse Google Drive…	Browse Google Drive…
 	Browse OneDrive…	Browse OneDrive…
 	Bullet character	Bullet character
@@ -3123,7 +3123,7 @@ spacing	Normal	Обычный
 	Centred across the page.	Centred across the page.
 	Changes only the arrow. The pointers for typing text, links and resizing stay the system's.	Changes only the arrow. The pointers for typing text, links and resizing stay the system's.
 	Check Automatically	Check Automatically
-	Check for Updates	Check for Updates
+	Check for Updates	Проверить обновления
 	Check for updates automatically?	Check for updates automatically?
 	Check for updates when Doc4Me starts	Check for updates when Doc4Me starts
 	Check for\nUpdates	Check for\nUpdates
@@ -3131,7 +3131,7 @@ spacing	Normal	Обычный
 	Checking for updates…	Checking for updates…
 	Chick	Chick
 	Choose a document to open	Choose a document to open
-	Clear all	Clear all
+	Clear all	Очистить все
 	Comes with Windows; not offered on its own	Comes with Windows; not offered on its own
 	Complex-script font:	Complex-script font:
 	Complex-script language:	Complex-script language:
@@ -3156,16 +3156,16 @@ spacing	Normal	Обычный
 	Don't Check	Don't Check
 	Don't show on the first page of the section	Don't show on the first page of the section
 	Dot dot dash	Dot dot dash
-	Dot-dot-dash	Dot-dot-dash
+	Dot-dot-dash	Штрихпунктирный с двумя точками
 	Double wave	Double wave
-	Download	Download
+	Download	Скачать
 	Download from {publisher}	Download from {publisher}
 	Download the font, unpack the .zip file, then pick the font files:	Download the font, unpack the .zip file, then pick the font files:
 	Elephant	Elephant
 	Facing pages	Facing pages
 	Font Effects	Font Effects
 	Font in the document	Font in the document
-	Font size:	Font size:
+	Font size:	Размер шрифта:
 	Fonts come with licence terms. Read the publisher's terms on the download page: following them is up to you.	Fonts come with licence terms. Read the publisher's terms on the download page: following them is up to you.
 	For the web app, register a Google Web application client and a Microsoft Single-page application redirect URI. The GitHub Pages redirect URI is https://veevie55.github.io/doc4me/oauth-callback.html; on another host use <site-base>/oauth-callback.html. Doc4Me uses PKCE for Microsoft sign-in, keeps access tokens only in browser memory, and stores only public client IDs in browser preferences. Saving requests the provider's write permission.	For the web app, register a Google Web application client and a Microsoft Single-page application redirect URI. The GitHub Pages redirect URI is https://veevie55.github.io/doc4me/oauth-callback.html; on another host use <site-base>/oauth-callback.html. Doc4Me uses PKCE for Microsoft sign-in, keeps access tokens only in browser memory, and stores only public client IDs in browser preferences. Saving requests the provider's write permission.
 	Formatting Pane	Formatting Pane
@@ -3179,18 +3179,18 @@ spacing	Normal	Обычный
 	Its licence limits who may use it: read the terms first.	Its licence limits who may use it: read the terms first.
 	Kan Khod	Kan Khod
 	Krajang	Krajang
-	Language:	Language:
+	Language:	Язык:
 	Large arrow	Large arrow
-	Later	Later
+	Later	Позже
 	Line Arrangement	Line Arrangement
-	Link to:	Link to:
+	Link to:	Связать с:
 	List name:	List name:
 	Local recovery is unavailable or still loading.	Local recovery is unavailable or still loading.
 	Measured from the left edge to the start of the number.	Measured from the left edge to the start of the number.
 	Measured from the right edge to the end of the number.	Measured from the right edge to the end of the number.
 	Measured to the baseline of the number.	Measured to the baseline of the number.
-	Mirror margins	Mirror margins
-	More Underlines…	More Underlines…
+	Mirror margins	Зеркальные поля
+	More Underlines…	Другие подчёркивания…
 	Mouse pointer:	Mouse pointer:
 	Multiple pages:	Multiple pages:
 	My Lists	My Lists
@@ -3207,7 +3207,7 @@ spacing	Normal	Обычный
 	Only the release request is sent. No document or personal information is included. Change this in File › Options › General.	Only the release request is sent. No document or personal information is included. Change this in File › Options › General.
 	Open from Google Drive	Open from Google Drive
 	Open from Google Drive or OneDrive	Open from Google Drive or OneDrive
-	Open link	Open link
+	Open link	Открыть ссылку
 	Open recovery copies…	Open recovery copies…
 	Or install it for every app: copy the font files to the .local/share/fonts folder in your home folder, then restart Doc4Me.	Or install it for every app: copy the font files to the .local/share/fonts folder in your home folder, then restart Doc4Me.
 	Or install it for every app: double-click each font file and choose Install in Font Book, then restart Doc4Me.	Or install it for every app: double-click each font file and choose Install in Font Book, then restart Doc4Me.
@@ -3215,12 +3215,12 @@ spacing	Normal	Обычный
 	Order	Order
 	Page Number Position	Page Number Position
 	Page Number Position…	Page Number Position…
-	Page Setup…	Page Setup…
+	Page Setup…	Параметры страницы…
 	Paste a Google Drive link	Paste a Google Drive link
 	Paste a Google Drive or OneDrive link	Paste a Google Drive or OneDrive link
 	Pha khao ma	Pha khao ma
 	Pikul flowers	Pikul flowers
-	Place in This Document	Place in This Document
+	Place in This Document	Место в документе
 	Place the cursor in a table to apply a table style.	Place the cursor in a table to apply a table style.
 	Place the cursor in a table to edit table style options.	Place the cursor in a table to edit table style options.
 	Place the page number at a set distance from the edges of the paper.	Place the page number at a set distance from the edges of the paper.
@@ -3241,13 +3241,13 @@ spacing	Normal	Обычный
 	Save in My Lists, for every document	Save in My Lists, for every document
 	Saved {name} to {provider}.	Saved {name} to {provider}.
 	Saving {name} to cloud storage…	Saving {name} to cloud storage…
-	Saving {name} was cancelled, so it is still open and nothing was lost.	Saving {name} was cancelled, so it is still open and nothing was lost.
+	Saving {name} was cancelled, so it is still open and nothing was lost.	Сохранение {name} отменено. Документ по-прежнему открыт, ничего не потеряно.
 	Scale and Spacing	Scale and Spacing
 	Scale width (%):	Scale width (%):
 	Select a picture, shape, chart or SmartArt graphic to edit its formatting.	Select a picture, shape, chart or SmartArt graphic to edit its formatting.
-	Select a place in this document:	Select a place in this document:
+	Select a place in this document:	Выберите место в документе:
 	Send Behind Text	Send Behind Text
-	Send to Back	Send to Back
+	Send to Back	На задний план
 	Set up a Google desktop OAuth client	Set up a Google desktop OAuth client
 	Set up a Google web OAuth client	Set up a Google web OAuth client
 	Set up a Microsoft desktop app	Set up a Microsoft desktop app
@@ -3258,7 +3258,7 @@ spacing	Normal	Обычный
 	Shown with	Shown with
 	Single pages	Single pages
 	Skip this version	Skip this version
-	Start-up	Start-up
+	Start-up	Запуск
 	System pointer	System pointer
 	Table Pane	Table Pane
 	Take every document off this list. The files stay where they are.	Take every document off this list. The files stay where they are.
@@ -3272,109 +3272,109 @@ spacing	Normal	Обычный
 	This document uses fonts that aren't installed	This document uses fonts that aren't installed
 	Top bar motif:	Top bar motif:
 	Top edge	Top edge
-	Top of the Document	Top of the Document
+	Top of the Document	Начало документа
 	Underlining:	Underlining:
 	Unsaved copies can be recovered from File › Recover.	Unsaved copies can be recovered from File › Recover.
 	Update checks are unavailable in this build.	Update checks are unavailable in this build.
-	Updates	Updates
+	Updates	Обновления
 	Use a public desktop app registration and PKCE. Google may require its Desktop app client secret during token exchange; if configured, it is included in the built app as a public, extractable value and is not saved in preferences. OAuth tokens stay in memory and in a private, temporary curl config that is removed after each request; tokens aren't saved in preferences. Saving asks for write access (Google Drive: drive; OneDrive: Files.ReadWrite). Doc4Me uses it to save the document you choose.	Use a public desktop app registration and PKCE. Google may require its Desktop app client secret during token exchange; if configured, it is included in the built app as a public, extractable value and is not saved in preferences. OAuth tokens stay in memory and in a private, temporary curl config that is removed after each request; tokens aren't saved in preferences. Saving asks for write access (Google Drive: drive; OneDrive: Files.ReadWrite). Doc4Me uses it to save the document you choose.
 	Use Doc4Me's default font	Use Doc4Me's default font
 	View only — no changes or suggestions	View only — no changes or suggestions
-	Waiting for the save to finish…	Waiting for the save to finish…
+	Waiting for the save to finish…	Ожидание завершения сохранения…
 	When creating new documents	When creating new documents
 	White arrow	White arrow
 	You have {version}. The download page has what's new and how to install it.	You have {version}. The download page has what's new and how to install it.
 	You're up to date	You're up to date
 	{n} fonts not installed	{n} fonts not installed
-	…and {n} more	…and {n} more
+	…and {n} more	…и ещё {n}
 
 # Command registry label fallbacks: replace with native translations in a future localization pass.
-	AutoFit Column by Double-Clicking	AutoFit Column by Double-Clicking
+	AutoFit Column by Double-Clicking	Автоподбор ширины столбца двойным щелчком
 	Book Fold	Book Fold
 	Context Menu	Context Menu
-	Copy to	Copy to
+	Copy to	Копировать в
 	Current Selection	Current Selection
-	Delete Bookmark	Delete Bookmark
+	Delete Bookmark	Удалить закладку
 	Drag Selected Text	Drag Selected Text
 	Embed Fonts in the File	Embed Fonts in the File
-	Filter Recipients	Filter Recipients
+	Filter Recipients	Фильтр получателей
 	Font Embedding Settings	Font Embedding Settings
 	Format Chart	Format Chart
 	Format Selection	Format Selection
-	Full Screen	Full Screen
+	Full Screen	Во весь экран
 	Header & Footer State	Header & Footer State
 	Hide Page Number on This Page	Hide Page Number on This Page
-	Insert Row or Column by Clicking	Insert Row or Column by Clicking
-	Load System Installed Fonts…	Load System Installed Fonts…
-	Lock	Lock
+	Insert Row or Column by Clicking	Вставить строку или столбец щелчком
+	Load System Installed Fonts…	Загрузить установленные системные шрифты…
+	Lock	Заблокировать
 	Missing Fonts	Missing Fonts
 	Move Line Ends	Move Line Ends
-	Move Table by Dragging	Move Table by Dragging
+	Move Table by Dragging	Переместить таблицу перетаскиванием
 	Page Number on Page	Page Number on Page
 	Panes	Panes
-	Privacy Options	Privacy Options
-	Privacy Settings	Privacy Settings
+	Privacy Options	Параметры конфиденциальности
+	Privacy Settings	Текущие параметры конфиденциальности
 	Remove Empty New Headers and Footers	Remove Empty New Headers and Footers
-	Rename Document	Rename Document
+	Rename Document	Переименовать документ
 	Save as Picture	Save as Picture
-	Select Table Cells by Clicking	Select Table Cells by Clicking
+	Select Table Cells by Clicking	Выделить ячейки таблицы щелчком
 	Show Document Text	Show Document Text
-	Sort Recipients	Sort Recipients
+	Sort Recipients	Сортировка получателей
 	Table of Contents Settings	Table of Contents Settings
 	Tables of Contents	Tables of Contents
-	Title Bar	Title Bar
+	Title Bar	Строка заголовка
 	Turn on Landscape Pages	Turn on Landscape Pages
-	Type Character Code	Type Character Code
-	Undo Actions	Undo Actions
-	Undo History	Undo History
+	Type Character Code	Ввести код символа
+	Undo Actions	Отменить действия
+	Undo History	Журнал отмены
 	View only	View only
 
 # Audit-visible English fallback entries: localize in a future session.
 	Automatic follows the system region for new blank documents, default units, and decimal separators.	Automatic follows the system region for new blank documents, default units, and decimal separators.
 	Back to the formatting the text had when this opened	Back to the formatting the text had when this opened
-	Background	Background
-	Border	Border
-	Bulgarian	Bulgarian
+	Background	Фон
+	Border	Граница
+	Bulgarian	Болгарский
 	Chart Area	Chart Area
-	Croatian	Croatian
+	Croatian	Хорватский
 	Data and Type	Data and Type
-	Dictionaries	Dictionaries
-	Dictionaries folder:	Dictionaries folder:
+	Dictionaries	Словари
+	Dictionaries folder:	Папка словарей:
 	Do not embed common system fonts	Do not embed common system fonts
 	Embed fonts in the file	Embed fonts in the file
 	Embed only the characters used in the document (best for reducing file size)	Embed only the characters used in the document (best for reducing file size)
 	Envelope #10   4.12" × 9.5"	Envelope #10   4.12" × 9.5"
 	Executive   7.25" × 10.5"	Executive   7.25" × 10.5"
-	Existing File or Web Page	Existing File or Web Page
+	Existing File or Web Page	Файл или веб-страница
 	Fill and Line	Fill and Line
-	Full\nScreen	Full\nScreen
+	Full\nScreen	Во весь\nэкран
 	Horizontal Axis	Horizontal Axis
 	Hunspell .aff and .dic files here are searched before the system's usual places.	Hunspell .aff and .dic files here are searched before the system's usual places.
-	Leave out the date and time of comments and tracked changes when saving	Leave out the date and time of comments and tracked changes when saving
+	Leave out the date and time of comments and tracked changes when saving	Не сохранять дату и время примечаний и отслеживаемых изменений
 	Legal   8.5" × 14"	Legal   8.5" × 14"
 	Letter   8.5" × 11"	Letter   8.5" × 11"
 	Loose	Loose
 	Manage Lists	Manage Lists
 	Manage Tables of Contents…	Manage Tables of Contents…
-	Narrow  {size} all	Narrow  {size} all
-	Normal  {size} all	Normal  {size} all
+	Narrow  {size} all	Узкие  {size} со всех сторон
+	Normal  {size} all	Обычные  {size} со всех сторон
 	Not installed	Not installed
-	Not set: the system's usual places	Not set: the system's usual places
+	Not set: the system's usual places	Не задана: стандартные расположения в системе
 	Object Formatting	Object Formatting
 	Off, File › Home and Open list no documents, and the list is cleared.	Off, File › Home and Open list no documents, and the list is cleared.
 	People who open the document see its text in the fonts you used, even without them installed. A font whose licence doesn't allow embedding is left out.	People who open the document see its text in the fonts you used, even without them installed. A font whose licence doesn't allow embedding is left out.
 	Plot Area	Plot Area
 	Preserve fidelity when sharing this document	Preserve fidelity when sharing this document
-	Privacy for this document	Privacy for this document
-	Region:	Region:
-	Remove my name from comments, changes and file properties when saving	Remove my name from comments, changes and file properties when saving
+	Privacy for this document	Конфиденциальность этого документа
+	Region:	Регион:
+	Remove my name from comments, changes and file properties when saving	Удалять моё имя из примечаний, изменений и свойств файла при сохранении
 	Rows and Columns	Rows and Columns
-	Shape	Shape
+	Shape	Фигура
 	Size and Position	Size and Position
 	Snap objects to alignment guides	Snap objects to alignment guides
 	Statement   5.5" × 8.5"	Statement   5.5" × 8.5"
 	Tabloid   11" × 17"	Tabloid   11" × 17"
-	The document you are editing keeps the names and dates; only the saved file leaves them out.	The document you are editing keeps the names and dates; only the saved file leaves them out.
+	The document you are editing keeps the names and dates; only the saved file leaves them out.	Редактируемый документ сохраняет имена и даты; их не будет только в сохранённом файле.
 	Vertical Axis	Vertical Axis
 	While moving or resizing a picture or shape, snap to page edges, margins, centres, and nearby objects. Hold Alt to move freely.	While moving or resizing a picture or shape, snap to page edges, margins, centres, and nearby objects. Hold Alt to move freely.
 	Show full Ribbon (3 rows)	Show full Ribbon (3 rows)
@@ -3448,7 +3448,7 @@ spacing	Normal	Обычный
 	The page starts right after a table, so its page number can't be hidden on its own.	The page starts right after a table, so its page number can't be hidden on its own.
 	The page starts in the middle of a paragraph, so its page number can't be hidden on its own.	The page starts in the middle of a paragraph, so its page number can't be hidden on its own.
 	Series	Series
-	Solid	Solid
+	Solid	Сплошная
 	No line	No line
 	Compound type	Compound type
 	Dash type	Dash type
@@ -3458,15 +3458,15 @@ spacing	Normal	Обычный
 	This part shows no text.	This part shows no text.
 	Reset to Automatic	Reset to Automatic
 	Chart Type	Chart Type
-	Undo 1 Action	Undo 1 Action
-	Undo {n} Actions	Undo {n} Actions
+	Undo 1 Action	Отменить действие
+	Undo {n} Actions	Отменить действий: {n}
 	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes
-	Document name	Document name
-	Rename	Rename
+	Document name	Имя документа
+	Rename	Переименовать
 	Strikethrough:	Strikethrough:
 	Word files keep one border all round the characters, so there are no separate sides.	Word files keep one border all round the characters, so there are no separate sides.
 	Remove older recovery backups while keeping the most recent readable copy?	Remove older recovery backups while keeping the most recent readable copy?
-	Discard	Discard
+	Discard	Отменить
 	Item Color	Item Color
 	Use Style Color	Use Style Color
 	Reset to Parent	Reset to Parent
@@ -3483,7 +3483,7 @@ spacing	Normal	Обычный
 	Special:	Special:
 	Hanging	Hanging
 	Before (pt):	Before (pt):
-	Multiple	Multiple
+	Multiple	Несколько
 	After (pt):	After (pt):
 	Lines:	Lines:
 	Points:	Points:
@@ -3491,7 +3491,7 @@ spacing	Normal	Обычный
 	Width (pt):	Width (pt):
 	Distance from text (pt):	Distance from text (pt):
 	Body text	Body text
-	Level	Level
+	Level	Уровень
 	Number paragraphs in this style with:	Number paragraphs in this style with:
 	(no numbering)	(no numbering)
 	New list: {sample}	New list: {sample}
@@ -3508,9 +3508,9 @@ spacing	Normal	Обычный
 	A language pack is already downloading.	A language pack is already downloading.
 	Language pack installed.	Language pack installed.
 	Editing is disabled	Editing is disabled
-	Select a picture first.	Select a picture first.
+	Select a picture first.	Сначала выберите рисунок.
 	Exit Full Screen View	Exit Full Screen View
-	Unlock	Unlock
+	Unlock	Разблокировать
 	Once a day, Doc4Me asks GitHub whether a newer version has been released, then offers its download page. Only the request is sent.	Once a day, Doc4Me asks GitHub whether a newer version has been released, then offers its download page. Only the request is sent.
 	Use editing language	Use editing language
 	Local Hunspell dictionary folder	Local Hunspell dictionary folder
@@ -3518,19 +3518,19 @@ spacing	Normal	Обычный
 	Printer settings	Printer settings
 	Native printer settings are unavailable here.	Native printer settings are unavailable here.
 	Printing goes through a PDF you can print from any viewer.	Printing goes through a PDF you can print from any viewer.
-	Submitting print job…	Submitting print job…
+	Submitting print job…	Отправка задания на печать…
 	Emphasis Mark	Emphasis Mark
 	Paragraph Tools	Paragraph Tools
 	Save to Document	Save to Document
 	Locked: it can't be moved, resized or edited.	Locked: it can't be moved, resized or edited.
-	Dash	Dash
+	Dash	Штрих
 	Select Member	Select Member
 	Member	Member
 	Corner Radius:	Corner Radius:
 	OpenDocument Text Template (*.ott)	Шаблон текста OpenDocument (*.ott)
 	Flat OpenDocument Text (*.fodt)	Текст OpenDocument одним XML-файлом (*.fodt)
-	Merge cells before split	Merge cells before split
-	The number must be between 1 and {max}.	The number must be between 1 and {max}.
+	Merge cells before split	Объединить ячейки перед разбиением
+	The number must be between 1 and {max}.	Число должно быть от 1 до {max}.
 	The number must be a divisor of {max}.	The number must be a divisor of {max}.
 	Highlighter off: {error}	Highlighter off: {error}
 	Word files cannot keep editable radio groups. Make a copy with the choices as locked labels? This document stays as it is; save it as ODT to keep the groups.	Word files cannot keep editable radio groups. Make a copy with the choices as locked labels? This document stays as it is; save it as ODT to keep the groups.
@@ -3550,7 +3550,7 @@ spacing	Normal	Обычный
 	Separate text with	Разделять текст знаком
 	Commas	Запятые
 	Other:	Другой:
-	Stamp	Stamp
+	Stamp	Штамп
 	Receive	Receive
 	Draft and Check	Draft and Check
 	Assignment	Assignment
@@ -3573,13 +3573,13 @@ spacing	Normal	Обычный
 	Unit name on stamps	Unit name on stamps
 	Stamp Place	Stamp Place
 	Stamp Ink	Stamp Ink
-	Top Right	Top Right
-	Bottom Right	Bottom Right
-	Bottom Left	Bottom Left
-	Blue	Blue
-	Red	Red
-	Black	Black
-	Stamps	Stamps
+	Top Right	Сверху справа
+	Bottom Right	Снизу справа
+	Bottom Left	Снизу слева
+	Blue	Синий
+	Red	Красный
+	Black	Чёрный
+	Stamps	Штампы
 	Delete Stamp	Delete Stamp
 	Export My Stamps	Export My Stamps
 	Import Stamps	Import Stamps
@@ -3848,3 +3848,23 @@ spacing	Normal	Обычный
 	Align to Margin	Выравнивать по полю
 	Type a size in any unit, such as 3 cm or 300 px.	Введите размер в любых единицах, например 3 cm или 300 px.
 	Type a size in any unit, such as 5 cm or 300 px. The other side follows, so the picture keeps its proportions.	Введите размер в любых единицах, например 5 cm или 300 px. Другая сторона изменится следом, чтобы рисунок сохранил пропорции.
+	1.5 lines	1,5 строки
+	Outline level:	Уровень:
+	Paper	Размер бумаги
+	Paper size:	Размер бумаги:
+	Custom size	Другой размер
+	Section start:	Начать раздел:
+	New Column	С новой колонки
+	Selected text	Выделенный текст
+	Header from Top	Верхний колонтитул от края
+	Footer from Bottom	Нижний колонтитул от края
+	More Paper Sizes…	Другие размеры страниц…
+	Custom Properties	Настраиваемые свойства
+	Advanced Properties…	Дополнительные свойства…
+	Modify	Изменить
+	Property names are 1–{max} characters.	Имя свойства может содержать 1–{max} знаков.
+	Property values are at most {max} bytes.	Значение свойства может занимать не более {max} байт.
+	Only text properties can be changed.	Изменять можно только текстовые свойства.
+	This document has no custom properties.	В этом документе нет настраиваемых свойств.
+	Properties that aren't text, such as numbers and dates, can only be deleted.	Свойства, которые не являются текстом, например числа и даты, можно только удалить.
+	There are no records from {from} to {to}.	Нет записей с {from} по {to}.

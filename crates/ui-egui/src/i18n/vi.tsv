@@ -65,7 +65,7 @@
 	A space before punctuation, doubled marks, Polish commas before conjunctions.	Khoảng trắng trước dấu câu, dấu bị lặp, dấu phẩy tiếng Ba Lan trước liên từ.
 	A table of contents	Mục lục
 	A table's rows keep the same columns here.	Các hàng của một bảng giữ cùng các cột ở đây.
-	A xor B	A xor B
+	A xor B	A XOR B
 	A, B, C, …	A, B, C, …
 	Markdown	Markdown
 	Markdown Source	Văn bản Markdown
@@ -271,10 +271,10 @@
 	AutoSave saves every change to the file (needs a saved document)	Tự động lưu ghi mọi thay đổi vào tệp (cần tài liệu đã lưu)
 	AutoSave writes your changes to the file a moment after you stop typing.	Tự động lưu ghi thay đổi vào tệp ngay sau khi bạn ngừng gõ.
 	AutoText	Văn bản tự động
-	B4 (JIS)   10.12" × 14.33"	B4 (JIS)   10.12" × 14.33"
-	B5 (JIS)   7.17" × 10.12"	B5 (JIS)   7.17" × 10.12"
+	B4 (JIS)   10.12" × 14.33"	Giấy B4 (JIS) 10.12" × 14.33"
+	B5 (JIS)   7.17" × 10.12"	Giấy B5 (JIS) 7.17" × 10.12"
 	Back	Quay lại
-	Backspace	Backspace
+	Backspace	Xóa lùi
 	Balloons	Bong bóng
 	Banded Columns	Cột xen kẽ
 	Banded Rows	Hàng xen kẽ
@@ -935,7 +935,7 @@
 	Example: {sample}	Ví dụ: {sample}
 	Exceptions (optional)	Ngoại lệ (tùy chọn)
 	Exceptions…	Ngoại lệ…
-	Executive   7.25" × 10.50"	Executive   7.25" × 10.50"
+	Executive   7.25" × 10.50"	Giấy Executive 7.25" × 10.50"
 	Exit	Thoát
 	Expand	Mở rộng
 	Expand or Collapse Heading	Mở rộng hoặc thu gọn đề mục
@@ -1130,7 +1130,7 @@
 	Hebrew	Tiếng Do Thái
 	Height:	Chiều cao:
 	Help	Trợ giúp
-	Hex:	Hex:
+	Hex:	Mã hex:
 	Hidden	Ẩn
 	Hidden text	Văn bản ẩn
 	Hide Codes	Ẩn mã
@@ -1394,13 +1394,13 @@
 	Left:	Trái:
 	Leftwards Arrow Above	Mũi tên hướng trái phía trên
 	Leftwards Harpoon Above	Móc hướng trái phía trên
-	Legal   8.50" × 14.00"	Legal   8.50" × 14.00"
+	Legal   8.50" × 14.00"	Giấy Legal 8.50" × 14.00"
 	Legal style numbering	Đánh số kiểu văn bản pháp lý
 	Legend	Chú giải biểu đồ
 	Less than	Nhỏ hơn
 	Less than or equal	Nhỏ hơn hoặc bằng
 	Letter	Thư
-	Letter   8.50" × 11.00"	Letter   8.50" × 11.00"
+	Letter   8.50" × 11.00"	Giấy Letter 8.50" × 11.00"
 	Letter headings	Đề mục thư
 	Letter-Like Symbols	Ký hiệu dạng chữ cái
 	Letters	Thư
@@ -1720,7 +1720,7 @@
 	Odd Page	Trang lẻ
 	Odd pages only	Chỉ trang lẻ
 	Off	Tắt
-	Office	Office
+	Office	Văn phòng
 	Office 2003 Default	Mặc định Office 2003
 	Offset (pt):	Độ lệch (pt):
 	Offset: Bottom	Lệch: Dưới
@@ -1757,7 +1757,7 @@
 	Open a file with Doc4Me's own browser when the system file dialog doesn't appear.	Mở tệp bằng trình duyệt riêng của Doc4Me khi hộp thoại tệp của hệ thống không xuất hiện.
 	Open Data Source…	Mở nguồn dữ liệu…
 	Open Hyperlink	Mở siêu liên kết
-	OpenDocument Text (*.odt)	OpenDocument Text (*.odt)
+	OpenDocument Text (*.odt)	Tệp văn bản OpenDocument (*.odt)
 	Opening print dialog…	Đang mở hộp thoại in…
 	Opens .docx, .doc, .rtf and .odt files and Word templates with Doc4Me from now on.	Từ nay mở tệp .docx, .doc, .rtf, .odt và mẫu Word bằng Doc4Me.
 	Opens Settings › Default apps, where you choose Doc4Me for .docx and the other document types.	Mở Cài đặt › Ứng dụng mặc định, nơi bạn chọn Doc4Me cho .docx và các loại tài liệu khác.
@@ -1810,7 +1810,7 @@
 	Page Breaks	Ngắt trang
 	Page Color	Màu trang
 	Page display	Hiển thị trang
-	Page Down	Page Down
+	Page Down	Chuyển xuống một trang
 	Page image (*.jpg, *.jpeg)	Ảnh trang (*.jpg, *.jpeg)
 	Page image (*.png)	Ảnh trang (*.png)
 	Page Movement	Di chuyển trang
@@ -1820,7 +1820,7 @@
 	Page on which a bookmarked passage falls	Trang chứa đoạn được đánh dấu trang
 	Page Setup	Thiết lập trang
 	Page title	Tiêu đề trang
-	Page Up	Page Up
+	Page Up	Chuyển lên một trang
 	Page Width	Độ rộng trang
 	Page width	Độ rộng trang
 	Page X of Y	Trang X / Y
@@ -1984,7 +1984,7 @@
 	Reading Highlight	Tô sáng khi đọc
 	Reading Line Spacing	Giãn dòng khi đọc
 	Reading Mode	Chế độ đọc
-	Sepia	Sepia
+	Sepia	Nâu sepia
 	Inverse	Đảo ngược
 	Reading Speed	Tốc độ đọc
 	Reading Text Size	Cỡ chữ khi đọc
@@ -2171,7 +2171,7 @@
 	Screen clipping ended without a picture.	Chụp vùng màn hình kết thúc mà không có ảnh.
 	Screen clipping isn't available here. Copy a picture of the screen, then paste it.	Không thể chụp vùng màn hình ở đây. Hãy sao chép ảnh màn hình rồi dán vào.
 	Screenshot	Ảnh chụp màn hình
-	Script	Script
+	Script	Chỉ số
 	Scripts	Script
 	Scroll ribbon left	Cuộn dải băng sang trái
 	Scroll ribbon right	Cuộn dải băng sang phải
@@ -2387,7 +2387,7 @@
 	Spelling &\nGrammar	Chính tả &\nngữ pháp
 	Spelling and grammar are checked in English (United States).	Chính tả và ngữ pháp được kiểm tra bằng tiếng Anh (Hoa Kỳ).
 	Spelling Suggestions	Gợi ý chính tả
-	Spike	Spike
+	Spike	Bộ gom
 	Split	Tách
 	Split apart page break and paragraph mark	Tách ngắt trang và dấu đoạn văn
 	Split Cells	Tách ô
@@ -2414,7 +2414,7 @@
 	Start Mail Merge	Bắt đầu phối thư
 	Start Mail\nMerge	Bắt đầu\nphối thư
 	State	Tỉnh/Bang
-	Statement   5.50" × 8.50"	Statement   5.50" × 8.50"
+	Statement   5.50" × 8.50"	Giấy Statement 5.50" × 8.50"
 	Statistics	Thống kê
 	Status Bar	Thanh trạng thái
 	Statutes	Đạo luật
@@ -2512,7 +2512,7 @@
 	Table Styles	Kiểu bảng
 	Table styles:	Kiểu bảng:
 	Tables	Bảng
-	Tabloid   11.00" × 17.00"	Tabloid   11.00" × 17.00"
+	Tabloid   11.00" × 17.00"	Giấy Tabloid 11.00" × 17.00"
 	Tabs	Tab
 	Tabs…	Tab…
 	Tabular List	Danh sách dạng bảng
@@ -3022,12 +3022,12 @@
 	Frame spacing:	Frame spacing:
 	Frames:	Frames:
 	Frameset Properties	Frameset Properties
-	Hide	Hide
+	Hide	Ẩn
 	Margin height:	Margin height:
 	Margin width:	Margin width:
 	No resize	No resize
 	No schema references	No schema references
-	Optional	Optional
+	Optional	Không bắt buộc
 	Optional, 0–1000	Optional, 0–1000
 	Pixels (0–100)	Pixels (0–100)
 	Remove Attribute	Remove Attribute
@@ -3047,7 +3047,7 @@
 	This document has no custom XML stores.	This document has no custom XML stores.
 	This store has no datastore properties part for schema references.	This store has no datastore properties part for schema references.
 	This store has no elements available for editing.	This store has no elements available for editing.
-	Value:	Value:
+	Value:	Giá trị:
 	View and manage schema references associated with custom XML stores.	View and manage schema references associated with custom XML stores.
 	XML Element Attributes	XML Element Attributes
 	XML Options	XML Options
@@ -3064,10 +3064,10 @@
 	Applies to new blank documents. Open documents and templates keep their own fonts.	Applies to new blank documents. Open documents and templates keep their own fonts.
 	Black arrow	Black arrow
 	Book fold	Book fold
-	Bookmarks	Bookmarks
+	Bookmarks	Dấu trang
 	Bottom edge	Bottom edge
 	Bring in Front of Text	Bring in Front of Text
-	Bring to Front	Bring to Front
+	Bring to Front	Đưa lên trên cùng
 	Browse Google Drive…	Browse Google Drive…
 	Browse OneDrive…	Browse OneDrive…
 	Bullet character	Bullet character
@@ -3076,7 +3076,7 @@
 	Centred across the page.	Centred across the page.
 	Changes only the arrow. The pointers for typing text, links and resizing stay the system's.	Changes only the arrow. The pointers for typing text, links and resizing stay the system's.
 	Check Automatically	Check Automatically
-	Check for Updates	Check for Updates
+	Check for Updates	Kiểm tra cập nhật
 	Check for updates automatically?	Check for updates automatically?
 	Check for updates when Doc4Me starts	Check for updates when Doc4Me starts
 	Check for\nUpdates	Check for\nUpdates
@@ -3084,7 +3084,7 @@
 	Checking for updates…	Checking for updates…
 	Chick	Chick
 	Choose a document to open	Choose a document to open
-	Clear all	Clear all
+	Clear all	Xóa tất cả
 	Comes with Windows; not offered on its own	Comes with Windows; not offered on its own
 	Complex-script font:	Complex-script font:
 	Complex-script language:	Complex-script language:
@@ -3110,9 +3110,9 @@
 	Don't Check	Don't Check
 	Don't show on the first page of the section	Don't show on the first page of the section
 	Dot dot dash	Dot dot dash
-	Dot-dot-dash	Dot-dot-dash
+	Dot-dot-dash	Nét chấm chấm gạch
 	Double wave	Double wave
-	Download	Download
+	Download	Tải xuống
 	Download from {publisher}	Download from {publisher}
 	Download the font, unpack the .zip file, then pick the font files:	Download the font, unpack the .zip file, then pick the font files:
 	Each line shows	Each line shows
@@ -3121,7 +3121,7 @@
 	Figures	Figures
 	Font Effects	Font Effects
 	Font in the document	Font in the document
-	Font size:	Font size:
+	Font size:	Cỡ chữ:
 	Fonts come with licence terms. Read the publisher's terms on the download page: following them is up to you.	Fonts come with licence terms. Read the publisher's terms on the download page: following them is up to you.
 	For the web app, register a Google Web application client and a Microsoft Single-page application redirect URI. The GitHub Pages redirect URI is https://veevie55.github.io/doc4me/oauth-callback.html; on another host use <site-base>/oauth-callback.html. Doc4Me uses PKCE for Microsoft sign-in, keeps access tokens only in browser memory, and stores only public client IDs in browser preferences. Saving requests the provider's write permission.	For the web app, register a Google Web application client and a Microsoft Single-page application redirect URI. The GitHub Pages redirect URI is https://veevie55.github.io/doc4me/oauth-callback.html; on another host use <site-base>/oauth-callback.html. Doc4Me uses PKCE for Microsoft sign-in, keeps access tokens only in browser memory, and stores only public client IDs in browser preferences. Saving requests the provider's write permission.
 	Formatting Pane	Formatting Pane
@@ -3140,19 +3140,19 @@
 	Kan Khod	Kan Khod
 	Krajang	Krajang
 	Label, number and title	Label, number and title
-	Language:	Language:
+	Language:	Ngôn ngữ:
 	Large arrow	Large arrow
-	Later	Later
+	Later	Để sau
 	Line Arrangement	Line Arrangement
-	Link to:	Link to:
+	Link to:	Liên kết tới:
 	List name:	List name:
 	List settings are unavailable.	List settings are unavailable.
 	Local recovery is unavailable or still loading.	Local recovery is unavailable or still loading.
 	Measured from the left edge to the start of the number.	Measured from the left edge to the start of the number.
 	Measured from the right edge to the end of the number.	Measured from the right edge to the end of the number.
 	Measured to the baseline of the number.	Measured to the baseline of the number.
-	Mirror margins	Mirror margins
-	More Underlines…	More Underlines…
+	Mirror margins	Lề đối xứng
+	More Underlines…	Kiểu gạch chân khác…
 	Mouse pointer:	Mouse pointer:
 	Multiple pages:	Multiple pages:
 	My Lists	My Lists
@@ -3171,7 +3171,7 @@
 	Only the release request is sent. No document or personal information is included. Change this in File › Options › General.	Only the release request is sent. No document or personal information is included. Change this in File › Options › General.
 	Open from Google Drive	Open from Google Drive
 	Open from Google Drive or OneDrive	Open from Google Drive or OneDrive
-	Open link	Open link
+	Open link	Mở liên kết
 	Open recovery copies…	Open recovery copies…
 	Or install it for every app: copy the font files to the .local/share/fonts folder in your home folder, then restart Doc4Me.	Or install it for every app: copy the font files to the .local/share/fonts folder in your home folder, then restart Doc4Me.
 	Or install it for every app: double-click each font file and choose Install in Font Book, then restart Doc4Me.	Or install it for every app: double-click each font file and choose Install in Font Book, then restart Doc4Me.
@@ -3185,7 +3185,7 @@
 	Paste a Google Drive or OneDrive link	Paste a Google Drive or OneDrive link
 	Pha khao ma	Pha khao ma
 	Pikul flowers	Pikul flowers
-	Place in This Document	Place in This Document
+	Place in This Document	Vị trí trong tài liệu này
 	Place the cursor in a table to apply a table style.	Place the cursor in a table to apply a table style.
 	Place the cursor in a table to edit table style options.	Place the cursor in a table to edit table style options.
 	Place the page number at a set distance from the edges of the paper.	Place the page number at a set distance from the edges of the paper.
@@ -3206,13 +3206,13 @@
 	Save in My Lists, for every document	Save in My Lists, for every document
 	Saved {name} to {provider}.	Saved {name} to {provider}.
 	Saving {name} to cloud storage…	Saving {name} to cloud storage…
-	Saving {name} was cancelled, so it is still open and nothing was lost.	Saving {name} was cancelled, so it is still open and nothing was lost.
+	Saving {name} was cancelled, so it is still open and nothing was lost.	Đã hủy lưu {name}, nên tài liệu vẫn mở và không mất gì.
 	Scale and Spacing	Scale and Spacing
 	Scale width (%):	Scale width (%):
 	Select a picture, shape, chart or SmartArt graphic to edit its formatting.	Select a picture, shape, chart or SmartArt graphic to edit its formatting.
 	Select a place in this document:	Select a place in this document:
 	Send Behind Text	Send Behind Text
-	Send to Back	Send to Back
+	Send to Back	Đưa xuống dưới cùng
 	Set up a Google desktop OAuth client	Set up a Google desktop OAuth client
 	Set up a Google web OAuth client	Set up a Google web OAuth client
 	Set up a Microsoft desktop app	Set up a Microsoft desktop app
@@ -3224,7 +3224,7 @@
 	Shown with	Shown with
 	Single pages	Single pages
 	Skip this version	Skip this version
-	Start-up	Start-up
+	Start-up	Khởi động
 	System pointer	System pointer
 	Tab leader	Tab leader
 	Table Pane	Table Pane
@@ -3246,105 +3246,105 @@
 	Unsaved copies can be recovered from File › Recover.	Unsaved copies can be recovered from File › Recover.
 	Update All	Update All
 	Update checks are unavailable in this build.	Update checks are unavailable in this build.
-	Updates	Updates
+	Updates	Cập nhật
 	Use a public desktop app registration and PKCE. Google may require its Desktop app client secret during token exchange; if configured, it is included in the built app as a public, extractable value and is not saved in preferences. OAuth tokens stay in memory and in a private, temporary curl config that is removed after each request; tokens aren't saved in preferences. Saving asks for write access (Google Drive: drive; OneDrive: Files.ReadWrite). Doc4Me uses it to save the document you choose.	Use a public desktop app registration and PKCE. Google may require its Desktop app client secret during token exchange; if configured, it is included in the built app as a public, extractable value and is not saved in preferences. OAuth tokens stay in memory and in a private, temporary curl config that is removed after each request; tokens aren't saved in preferences. Saving asks for write access (Google Drive: drive; OneDrive: Files.ReadWrite). Doc4Me uses it to save the document you choose.
 	Use Doc4Me's default font	Use Doc4Me's default font
 	View only — no changes or suggestions	View only — no changes or suggestions
-	Waiting for the save to finish…	Waiting for the save to finish…
+	Waiting for the save to finish…	Đang chờ lưu xong…
 	When creating new documents	When creating new documents
 	White arrow	White arrow
 	You have {version}. The download page has what's new and how to install it.	You have {version}. The download page has what's new and how to install it.
 	You're up to date	You're up to date
 	{n} fonts not installed	{n} fonts not installed
-	…and {n} more	…and {n} more
+	…and {n} more	…và {n} nữa
 
 # Command registry label fallbacks: replace with native translations in a future localization pass.
-	AutoFit Column by Double-Clicking	AutoFit Column by Double-Clicking
+	AutoFit Column by Double-Clicking	Tự động điều chỉnh cột bằng cách bấm đúp
 	Book Fold	Book Fold
 	Context Menu	Context Menu
-	Copy to	Copy to
+	Copy to	Sao chép tới
 	Current Selection	Current Selection
-	Delete Bookmark	Delete Bookmark
+	Delete Bookmark	Xóa dấu trang
 	Drag Selected Text	Drag Selected Text
 	Embed Fonts in the File	Embed Fonts in the File
-	Filter Recipients	Filter Recipients
+	Filter Recipients	Lọc người nhận
 	Font Embedding Settings	Font Embedding Settings
 	Format Chart	Format Chart
 	Format Selection	Format Selection
-	Full Screen	Full Screen
+	Full Screen	Toàn màn hình
 	Header & Footer State	Header & Footer State
 	Hide Page Number on This Page	Hide Page Number on This Page
-	Insert Row or Column by Clicking	Insert Row or Column by Clicking
-	Load System Installed Fonts…	Load System Installed Fonts…
-	Lock	Lock
+	Insert Row or Column by Clicking	Chèn hàng hoặc cột bằng cách bấm
+	Load System Installed Fonts…	Tải phông chữ đã cài trên hệ thống…
+	Lock	Khóa
 	Missing Fonts	Missing Fonts
 	Move Line Ends	Move Line Ends
-	Move Table by Dragging	Move Table by Dragging
+	Move Table by Dragging	Di chuyển bảng bằng cách kéo
 	Page Number on Page	Page Number on Page
 	Panes	Panes
-	Privacy Options	Privacy Options
-	Privacy Settings	Privacy Settings
+	Privacy Options	Tùy chọn quyền riêng tư
+	Privacy Settings	Cài đặt quyền riêng tư
 	Remove Empty New Headers and Footers	Remove Empty New Headers and Footers
-	Rename Document	Rename Document
+	Rename Document	Đổi tên tài liệu
 	Save as Picture	Save as Picture
-	Select Table Cells by Clicking	Select Table Cells by Clicking
+	Select Table Cells by Clicking	Chọn ô trong bảng bằng cách bấm
 	Show Document Text	Show Document Text
-	Sort Recipients	Sort Recipients
+	Sort Recipients	Sắp xếp người nhận
 	Table of Contents Settings	Table of Contents Settings
 	Tables of Contents	Tables of Contents
-	Title Bar	Title Bar
+	Title Bar	Thanh tiêu đề
 	Turn on Landscape Pages	Turn on Landscape Pages
-	Type Character Code	Type Character Code
-	Undo Actions	Undo Actions
-	Undo History	Undo History
+	Type Character Code	Nhập mã ký tự
+	Undo Actions	Hoàn tác các thao tác
+	Undo History	Lịch sử hoàn tác
 	View only	View only
 
 # Audit-visible English fallback entries: localize in a future session.
 	Automatic follows the system region for new blank documents, default units, and decimal separators.	Automatic follows the system region for new blank documents, default units, and decimal separators.
 	Back to the formatting the text had when this opened	Back to the formatting the text had when this opened
-	Background	Background
-	Border	Border
-	Bulgarian	Bulgarian
+	Background	Nền
+	Border	Viền
+	Bulgarian	Tiếng Bulgaria
 	Chart Area	Chart Area
-	Croatian	Croatian
+	Croatian	Tiếng Croatia
 	Data and Type	Data and Type
-	Dictionaries	Dictionaries
-	Dictionaries folder:	Dictionaries folder:
+	Dictionaries	Từ điển
+	Dictionaries folder:	Thư mục từ điển:
 	Do not embed common system fonts	Do not embed common system fonts
 	Embed fonts in the file	Embed fonts in the file
 	Embed only the characters used in the document (best for reducing file size)	Embed only the characters used in the document (best for reducing file size)
 	Envelope #10   4.12" × 9.5"	Envelope #10   4.12" × 9.5"
 	Executive   7.25" × 10.5"	Executive   7.25" × 10.5"
-	Existing File or Web Page	Existing File or Web Page
+	Existing File or Web Page	Tệp hoặc trang web hiện có
 	Fill and Line	Fill and Line
-	Full\nScreen	Full\nScreen
+	Full\nScreen	Toàn\nmàn hình
 	Horizontal Axis	Horizontal Axis
 	Hunspell .aff and .dic files here are searched before the system's usual places.	Hunspell .aff and .dic files here are searched before the system's usual places.
-	Leave out the date and time of comments and tracked changes when saving	Leave out the date and time of comments and tracked changes when saving
+	Leave out the date and time of comments and tracked changes when saving	Bỏ ngày giờ của nhận xét và thay đổi được theo dõi khi lưu
 	Legal   8.5" × 14"	Legal   8.5" × 14"
 	Letter   8.5" × 11"	Letter   8.5" × 11"
 	Loose	Loose
 	Manage Lists	Manage Lists
 	Manage Tables of Contents…	Manage Tables of Contents…
-	Narrow  {size} all	Narrow  {size} all
-	Normal  {size} all	Normal  {size} all
+	Narrow  {size} all	Hẹp  {size} mọi cạnh
+	Normal  {size} all	Thường  {size} mọi cạnh
 	Not installed	Not installed
-	Not set: the system's usual places	Not set: the system's usual places
+	Not set: the system's usual places	Chưa đặt: các vị trí thông thường của hệ thống
 	Object Formatting	Object Formatting
 	Off, File › Home and Open list no documents, and the list is cleared.	Off, File › Home and Open list no documents, and the list is cleared.
 	People who open the document see its text in the fonts you used, even without them installed. A font whose licence doesn't allow embedding is left out.	People who open the document see its text in the fonts you used, even without them installed. A font whose licence doesn't allow embedding is left out.
 	Plot Area	Plot Area
 	Preserve fidelity when sharing this document	Preserve fidelity when sharing this document
-	Privacy for this document	Privacy for this document
-	Region:	Region:
-	Remove my name from comments, changes and file properties when saving	Remove my name from comments, changes and file properties when saving
+	Privacy for this document	Quyền riêng tư cho tài liệu này
+	Region:	Khu vực:
+	Remove my name from comments, changes and file properties when saving	Gỡ tên tôi khỏi nhận xét, thay đổi và thuộc tính tệp khi lưu
 	Rows and Columns	Rows and Columns
-	Shape	Shape
+	Shape	Hình dạng
 	Size and Position	Size and Position
 	Snap objects to alignment guides	Snap objects to alignment guides
 	Statement   5.5" × 8.5"	Statement   5.5" × 8.5"
 	Tabloid   11" × 17"	Tabloid   11" × 17"
-	The document you are editing keeps the names and dates; only the saved file leaves them out.	The document you are editing keeps the names and dates; only the saved file leaves them out.
+	The document you are editing keeps the names and dates; only the saved file leaves them out.	Tài liệu bạn đang sửa vẫn giữ tên và ngày giờ; chỉ tệp được lưu là bỏ chúng đi.
 	Vertical Axis	Vertical Axis
 	While moving or resizing a picture or shape, snap to page edges, margins, centres, and nearby objects. Hold Alt to move freely.	While moving or resizing a picture or shape, snap to page edges, margins, centres, and nearby objects. Hold Alt to move freely.
 	Show full Ribbon (3 rows)	Show full Ribbon (3 rows)
@@ -3352,18 +3352,18 @@
 	Hide Ribbon commands (1 row)	Hide Ribbon commands (1 row)
 	Open Embedded File With…	Open Embedded File With…
 	Save Embedded File As…	Save Embedded File As…
-	Save as Word Template…	Save as Word Template…
+	Save as Word Template…	Lưu dưới dạng mẫu Word…
 	What do you want to do with {name}?	What do you want to do with {name}?
 	Files inside a document can come from anyone. Open only those you trust.	Files inside a document can come from anyone. Open only those you trust.
 	Open With…	Open With…
-	Save As…	Save As…
+	Save As…	Lưu thành…
 	Embedded File	Embedded File
 	Show only the comment at the cursor	Show only the comment at the cursor
-	Moved from:	Moved from:
-	Moved to:	Moved to:
+	Moved from:	Đã di chuyển từ:
+	Moved to:	Đã di chuyển đến:
 	Add a period with double-space	Add a period with double-space
 	Set left- and first-indent with tabs and backspaces	Set left- and first-indent with tabs and backspaces
-	Correct TWo INitial CApitals	Correct TWo INitial CApitals
+	Correct TWo INitial CApitals	Sửa lỗi viết hoa hai chữ cái đầu
 	Correct accidental use of cAPS LOCK key	Correct accidental use of cAPS LOCK key
 	Keep these initial capitals:	Keep these initial capitals:
 	Automatically add words to list	Automatically add words to list
@@ -3379,7 +3379,7 @@
 	The status bar counts:	The status bar counts:
 	Linux display server (next start):	Linux display server (next start):
 	Slow	Slow
-	Fast	Fast
+	Fast	Nhanh
 	Wayland	Wayland
 	X11	X11
 	{words} characters	{words} characters
@@ -3396,7 +3396,7 @@
 	6 pages per sheet	6 pages per sheet
 	9 pages per sheet	9 pages per sheet
 	16 pages per sheet	16 pages per sheet
-	Booklet	Booklet
+	Booklet	Sách nhỏ
 	Booklet, right to left	Booklet, right to left
 	No scaling	No scaling
 	Cancel printing	Cancel printing
@@ -3418,7 +3418,7 @@
 	The page starts right after a table, so its page number can't be hidden on its own.	The page starts right after a table, so its page number can't be hidden on its own.
 	The page starts in the middle of a paragraph, so its page number can't be hidden on its own.	The page starts in the middle of a paragraph, so its page number can't be hidden on its own.
 	Series	Series
-	Solid	Solid
+	Solid	Liền
 	No line	No line
 	Compound type	Compound type
 	Dash type	Dash type
@@ -3428,15 +3428,15 @@
 	This part shows no text.	This part shows no text.
 	Reset to Automatic	Reset to Automatic
 	Chart Type	Chart Type
-	Undo 1 Action	Undo 1 Action
-	Undo {n} Actions	Undo {n} Actions
+	Undo 1 Action	Hoàn tác 1 thao tác
+	Undo {n} Actions	Hoàn tác {n} thao tác
 	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes
-	Document name	Document name
-	Rename	Rename
+	Document name	Tên tài liệu
+	Rename	Đổi tên
 	Strikethrough:	Strikethrough:
 	Word files keep one border all round the characters, so there are no separate sides.	Word files keep one border all round the characters, so there are no separate sides.
 	Remove older recovery backups while keeping the most recent readable copy?	Remove older recovery backups while keeping the most recent readable copy?
-	Discard	Discard
+	Discard	Loại bỏ
 	Item Color	Item Color
 	Use Style Color	Use Style Color
 	Reset to Parent	Reset to Parent
@@ -3453,7 +3453,7 @@
 	Special:	Special:
 	Hanging	Hanging
 	Before (pt):	Before (pt):
-	Multiple	Multiple
+	Multiple	Nhiều
 	After (pt):	After (pt):
 	Lines:	Lines:
 	Points:	Points:
@@ -3461,7 +3461,7 @@
 	Width (pt):	Width (pt):
 	Distance from text (pt):	Distance from text (pt):
 	Body text	Body text
-	Level	Level
+	Level	Cân ngang
 	Number paragraphs in this style with:	Number paragraphs in this style with:
 	(no numbering)	(no numbering)
 	New list: {sample}	New list: {sample}
@@ -3478,9 +3478,9 @@
 	A language pack is already downloading.	A language pack is already downloading.
 	Language pack installed.	Language pack installed.
 	Editing is disabled	Editing is disabled
-	Select a picture first.	Select a picture first.
+	Select a picture first.	Hãy chọn ảnh trước.
 	Exit Full Screen View	Exit Full Screen View
-	Unlock	Unlock
+	Unlock	Mở khóa
 	Once a day, Doc4Me asks GitHub whether a newer version has been released, then offers its download page. Only the request is sent.	Once a day, Doc4Me asks GitHub whether a newer version has been released, then offers its download page. Only the request is sent.
 	Use editing language	Use editing language
 	Local Hunspell dictionary folder	Local Hunspell dictionary folder
@@ -3488,19 +3488,19 @@
 	Printer settings	Printer settings
 	Native printer settings are unavailable here.	Native printer settings are unavailable here.
 	Printing goes through a PDF you can print from any viewer.	Printing goes through a PDF you can print from any viewer.
-	Submitting print job…	Submitting print job…
+	Submitting print job…	Đang gửi lệnh in…
 	Emphasis Mark	Emphasis Mark
 	Paragraph Tools	Paragraph Tools
 	Save to Document	Save to Document
 	Locked: it can't be moved, resized or edited.	Locked: it can't be moved, resized or edited.
-	Dash	Dash
+	Dash	Nét đứt
 	Select Member	Select Member
 	Member	Member
 	Corner Radius:	Corner Radius:
 	OpenDocument Text Template (*.ott)	OpenDocument Text Template (*.ott)
 	Flat OpenDocument Text (*.fodt)	Flat OpenDocument Text (*.fodt)
-	Merge cells before split	Merge cells before split
-	The number must be between 1 and {max}.	The number must be between 1 and {max}.
+	Merge cells before split	Gộp ô trước khi tách
+	The number must be between 1 and {max}.	Số phải nằm trong khoảng từ 1 đến {max}.
 	The number must be a divisor of {max}.	The number must be a divisor of {max}.
 	Highlighter off: {error}	Highlighter off: {error}
 	Word files cannot keep editable radio groups. Make a copy with the choices as locked labels? This document stays as it is; save it as ODT to keep the groups.	Word files cannot keep editable radio groups. Make a copy with the choices as locked labels? This document stays as it is; save it as ODT to keep the groups.
@@ -3511,16 +3511,16 @@
 	Unable to fit document to one page: explicit page or section breaks prevent page reduction.	Unable to fit document to one page: explicit page or section breaks prevent page reduction.
 	Unable to fit document to one page: no permitted typography adjustment could remove a page.	Unable to fit document to one page: no permitted typography adjustment could remove a page.
 	Unable to shrink document further without reducing text beyond readability limits.	Unable to shrink document further without reducing text beyond readability limits.
-	Table size	Table size
-	AutoFit behavior	AutoFit behavior
-	Initial column width:	Initial column width:
-	AutoFit to contents	AutoFit to contents
-	AutoFit to window	AutoFit to window
-	Separate text at	Separate text at
+	Table size	Kích thước bảng
+	AutoFit behavior	Tự khớp
+	Initial column width:	Độ rộng cột ban đầu:
+	AutoFit to contents	Tự khớp nội dung
+	AutoFit to window	Tự khớp cửa sổ
+	Separate text at	Tách văn bản tại
 	Separate text with	Separate text with
-	Commas	Commas
-	Other:	Other:
-	Stamp	Stamp
+	Commas	Dấu phẩy
+	Other:	Khác:
+	Stamp	Con dấu
 	Receive	Receive
 	Draft and Check	Draft and Check
 	Assignment	Assignment
@@ -3543,13 +3543,13 @@
 	Unit name on stamps	Unit name on stamps
 	Stamp Place	Stamp Place
 	Stamp Ink	Stamp Ink
-	Top Right	Top Right
-	Bottom Right	Bottom Right
-	Bottom Left	Bottom Left
-	Blue	Blue
-	Red	Red
-	Black	Black
-	Stamps	Stamps
+	Top Right	Trên phải
+	Bottom Right	Dưới phải
+	Bottom Left	Dưới trái
+	Blue	Xanh dương
+	Red	Đỏ
+	Black	Đen
+	Stamps	Con dấu
 	Delete Stamp	Delete Stamp
 	Export My Stamps	Export My Stamps
 	Import Stamps	Import Stamps
@@ -3570,8 +3570,8 @@
 	Agents can't open or save files: {error}	Tác nhân không thể mở hoặc lưu tệp: {error}
 	Agents can't connect: {error}	Tác nhân không thể kết nối: {error}
 	Show only records that will be merged	Chỉ hiện các bản ghi sẽ được trộn
-	Editing footnote	Editing footnote
-	Editing endnote	Editing endnote
+	Editing footnote	Đang chỉnh sửa chú thích chân trang
+	Editing endnote	Đang chỉnh sửa chú thích cuối tài liệu
 	Complex-script font	Complex-script font
 	East Asian font	East Asian font
 	East Asian font for shared characters	East Asian font for shared characters
@@ -3590,11 +3590,11 @@
 	Complex-script language	Complex-script language
 	East Asian language	East Asian language
 	Don't check spelling or grammar	Don't check spelling or grammar
-	Right-to-left text	Right-to-left text
+	Right-to-left text	Văn bản từ phải sang trái
 	Complex script	Complex script
 	East Asian typography	East Asian typography
 	Text alignment	Text alignment
-	Text direction	Text direction
+	Text direction	Hướng văn bản
 	Left indent (characters)	Left indent (characters)
 	Right indent (characters)	Right indent (characters)
 	First line (characters)	First line (characters)
@@ -3605,8 +3605,8 @@
 	Automatic space after	Automatic space after
 	Adjust right indent for document grid	Adjust right indent for document grid
 	List item level	List item level
-	In margin	In margin
-	Distance from text	Distance from text
+	In margin	Trong lề
+	Distance from text	Khoảng cách tới văn bản
 	Kinsoku line breaking	Kinsoku line breaking
 	Break Latin words at line end	Break Latin words at line end
 	Hanging punctuation	Hanging punctuation
@@ -3617,7 +3617,7 @@
 	Comma above	Comma above
 	Circle above	Circle above
 	Dot below	Dot below
-	Check Again	Check Again
+	Check Again	Kiểm tra lại
 	Not in Dictionary	Not in Dictionary
 	Suggestions	Suggestions
 	Ignore Once	Ignore Once
@@ -3625,62 +3625,62 @@
 	Change to:	Change to:
 	Add to AutoCorrect	Add to AutoCorrect
 	AutoCorrect Options…	AutoCorrect Options…
-	More options	More options
+	More options	Tùy chọn khác
 	The document or selection changed. Check again to continue.	The document or selection changed. Check again to continue.
-	Recently Used Fonts	Recently Used Fonts
-	All Fonts	All Fonts
+	Recently Used Fonts	Phông chữ dùng gần đây
+	All Fonts	Tất cả phông chữ
 	Macro name:	Macro name:
 	Record…	Record…
-	Stop Recording	Stop Recording
+	Stop Recording	Dừng ghi
 	There are no macros yet. Record one to add it here.	There are no macros yet. Record one to add it here.
 	Recording “{name}”. Open Macros again to stop.	Recording “{name}”. Open Macros again to stop.
-	Hidden bookmarks	Hidden bookmarks
-	Formula:	Formula:
+	Hidden bookmarks	Dấu trang ẩn
+	Formula:	Công thức:
 	Number format:	Number format:
-	Paste function:	Paste function:
-	Column {n}	Column {n}
+	Paste function:	Dán hàm:
+	Column {n}	Cột {n}
 	Accept All Changes and Stop Tracking	Accept All Changes and Stop Tracking
 	Reject All Changes and Stop Tracking	Reject All Changes and Stop Tracking
 	Delete All Comments in Document	Delete All Comments in Document
 	Delete All Resolved Comments	Delete All Resolved Comments
-	Underline Color	Underline Color
+	Underline Color	Màu gạch chân
 	Mark the whole document as:	Mark the whole document as:
-	Gradient	Gradient
-	No Gradient	No Gradient
-	Light Variations	Light Variations
-	Dark Variations	Dark Variations
+	Gradient	Chuyển màu
+	No Gradient	Không chuyển màu
+	Light Variations	Biến thể sáng
+	Dark Variations	Biến thể tối
 	Theme Gradients	Theme Gradients
-	More Gradients…	More Gradients…
+	More Gradients…	Thêm chuyển màu…
 	To Bottom Right	To Bottom Right
 	To Bottom Left	To Bottom Left
 	To the Right	To the Right
 	To the Left	To the Left
 	To Top Right	To Top Right
 	To Top Left	To Top Left
-	From Center	From Center
-	From Top Left Corner	From Top Left Corner
-	From Top Right Corner	From Top Right Corner
-	From Bottom Left Corner	From Bottom Left Corner
-	From Bottom Right Corner	From Bottom Right Corner
-	Soft	Soft
-	Lit from Top	Lit from Top
-	Deep	Deep
-	Lit from Bottom	Lit from Bottom
-	Center Glow	Center Glow
+	From Center	Từ giữa
+	From Top Left Corner	Từ góc trên bên trái
+	From Top Right Corner	Từ góc trên bên phải
+	From Bottom Left Corner	Từ góc dưới bên trái
+	From Bottom Right Corner	Từ góc dưới bên phải
+	Soft	Mềm
+	Lit from Top	Chiếu sáng từ trên
+	Deep	Sâu
+	Lit from Bottom	Chiếu sáng từ dưới
+	Center Glow	Phát sáng ở giữa
 	Gradient type:	Gradient type:
 	Straight	Straight
-	Radial	Radial
-	Rectangular	Rectangular
+	Radial	Hướng tâm
+	Rectangular	Hình chữ nhật
 	Follows shape	Follows shape
-	Angle:	Angle:
-	Add Stop	Add Stop
+	Angle:	Góc:
+	Add Stop	Thêm điểm dừng
 	Remove Stop	Remove Stop
 	Gradient stop	Gradient stop
-	Rotate with shape	Rotate with shape
-	{language} (no dictionary)	{language} (no dictionary)
+	Rotate with shape	Xoay cùng hình
+	{language} (no dictionary)	{language} (không có từ điển)
 	Spelling isn't checked: add a dictionary for this language in Options › Proofing.	Spelling isn't checked: add a dictionary for this language in Options › Proofing.
-	Suggested	Suggested
-	Find “{text}” in the document	Find “{text}” in the document
+	Suggested	Đề xuất
+	Find “{text}” in the document	Tìm “{text}” trong tài liệu
 	Expand Selection	Expand Selection
 	Also: s2 (section), l10 (line), +2 or -1 (from here), %50 (halfway).	Also: s2 (section), l10 (line), +2 or -1 (from here), %50 (halfway).
 	Copy path	Copy path
@@ -3726,16 +3726,16 @@
 	Default format saved.	Default format saved.
 	Defaults were kept. Choose a date format to save new defaults.	Defaults were kept. Choose a date format to save new defaults.
 	Invalid date format. Default was not changed.	Invalid date format. Default was not changed.
-	Reference type:	Reference type:
-	Insert reference to:	Insert reference to:
-	For which item:	For which item:
+	Reference type:	Loại tham chiếu:
+	Insert reference to:	Chèn tham chiếu tới:
+	For which item:	Cho mục nào:
 	Nothing of this type in the document.	Nothing of this type in the document.
-	Heading	Heading
-	Heading text	Heading text
+	Heading	Đề mục
+	Heading text	Văn bản đề mục
 	Bookmark text	Bookmark text
 	Entire caption	Entire caption
 	Only label and number	Only label and number
-	Page number	Page number
+	Page number	Số trang
 	Above/below	Above/below
 	Edit Chart Title	Edit Chart Title
 	Edit Title…	Edit Title…
@@ -3756,14 +3756,14 @@
 	Statute: 1 / 1(a) / 1(a)(1)	Statute: 1 / 1(a) / 1(a)(1)
 	{n} results	{n} results
 	Couldn't copy to the clipboard. Try again; after a Cut, undo it first.	Couldn't copy to the clipboard. Try again; after a Cut, undo it first.
-	{name} options	{name} options
+	{name} options	Tùy chọn của {name}
 	Open list	Open list
-	Account	Account
+	Account	Tài khoản
 	Previous Styles	Previous Styles
 	Next Styles	Next Styles
-	Go to Record	Go to Record
+	Go to Record	Đi tới bản ghi
 	Style set: {name}	Style set: {name}
-	Basic	Basic
+	Basic	Cơ bản
 	Shaded	Shaded
 	Casual	Casual
 	Minimalist	Minimalist
@@ -3773,38 +3773,38 @@
 	Dark Yellow	Dark Yellow
 	Gray-25%	Gray-25%
 	Gray-50%	Gray-50%
-	Green	Green
-	Pink	Pink
+	Green	Xanh lá
+	Pink	Hồng
 	Teal	Teal
 	Turquoise	Turquoise
-	Violet	Violet
-	White	White
-	Yellow	Yellow
+	Violet	Tím
+	White	Trắng
+	Yellow	Vàng
 	Tab stop type	Tab stop type
-	Local font access is not supported by your browser.	Local font access is not supported by your browser.
-	Local font access was denied.	Local font access was denied.
-	Loaded {count} system fonts.	Loaded {count} system fonts.
+	Local font access is not supported by your browser.	Trình duyệt của bạn không hỗ trợ truy cập phông chữ cục bộ.
+	Local font access was denied.	Quyền truy cập phông chữ cục bộ đã bị từ chối.
+	Loaded {count} system fonts.	Đã tải {count} phông chữ hệ thống.
 	No system fonts were loaded; some failed or were skipped.	No system fonts were loaded; some failed or were skipped.
 	No system fonts were found.	No system fonts were found.
-	All system fonts are already available.	All system fonts are already available.
+	All system fonts are already available.	Tất cả phông chữ hệ thống đã có sẵn.
 	Picture too large to display	Picture too large to display
 	Make the picture smaller to show it	Make the picture smaller to show it
-	First Line Indent	First Line Indent
+	First Line Indent	Thụt lề dòng đầu
 	Left Indent	Left Indent
 	Right Indent	Right Indent
-	Odd Banded Rows	Odd Banded Rows
-	Even Banded Rows	Even Banded Rows
-	Odd Banded Columns	Odd Banded Columns
-	Even Banded Columns	Even Banded Columns
-	Top Left Cell	Top Left Cell
-	Top Right Cell	Top Right Cell
-	Bottom Left Cell	Bottom Left Cell
-	Bottom Right Cell	Bottom Right Cell
-	Inside Horizontal Border	Inside Horizontal Border
-	Inside Vertical Border	Inside Vertical Border
+	Odd Banded Rows	Hàng xen kẽ lẻ
+	Even Banded Rows	Hàng xen kẽ chẵn
+	Odd Banded Columns	Cột xen kẽ lẻ
+	Even Banded Columns	Cột xen kẽ chẵn
+	Top Left Cell	Ô trên cùng bên trái
+	Top Right Cell	Ô trên cùng bên phải
+	Bottom Left Cell	Ô dưới cùng bên trái
+	Bottom Right Cell	Ô dưới cùng bên phải
+	Inside Horizontal Border	Viền ngang bên trong
+	Inside Vertical Border	Viền dọc bên trong
 	Apply to edges	Apply to edges
 	{path} already exists; choose another name	{path} already exists; choose another name
-	Old menu keys: Alt, {keys}. Keep typing, or press Esc to cancel.	Old menu keys: Alt, {keys}. Keep typing, or press Esc to cancel.
+	Old menu keys: Alt, {keys}. Keep typing, or press Esc to cancel.	Phím menu cũ: Alt, {keys}. Tiếp tục gõ hoặc nhấn Esc để hủy.
 	Comments from the document properties	Comments from the document properties
 	Tags from the document properties	Tags from the document properties
 	Who saved this document last	Who saved this document last
@@ -3817,4 +3817,24 @@
 	Align to Page	Align to Page
 	Align to Margin	Align to Margin
 	Type a size in any unit, such as 3 cm or 300 px.	Type a size in any unit, such as 3 cm or 300 px.
-	Type a size in any unit, such as 5 cm or 300 px. The other side follows, so the picture keeps its proportions.	Type a size in any unit, such as 5 cm or 300 px. The other side follows, so the picture keeps its proportions.
+	Type a size in any unit, such as 5 cm or 300 px. The other side follows, so the picture keeps its proportions.	Nhập kích thước theo đơn vị bất kỳ, ví dụ 5 cm hoặc 300 px. Cạnh còn lại thay đổi theo, nên ảnh giữ nguyên tỷ lệ.
+	1.5 lines	1.5 lines
+	Outline level:	Outline level:
+	Paper	Giấy
+	Paper size:	Khổ giấy:
+	Custom size	Kích thước tùy chỉnh
+	Section start:	Section start:
+	New Column	New Column
+	Selected text	Văn bản đã chọn
+	Header from Top	Header from Top
+	Footer from Bottom	Footer from Bottom
+	More Paper Sizes…	Thêm khổ giấy…
+	Custom Properties	Custom Properties
+	Advanced Properties…	Advanced Properties…
+	Modify	Sửa đổi
+	Property names are 1–{max} characters.	Property names are 1–{max} characters.
+	Property values are at most {max} bytes.	Property values are at most {max} bytes.
+	Only text properties can be changed.	Only text properties can be changed.
+	This document has no custom properties.	This document has no custom properties.
+	Properties that aren't text, such as numbers and dates, can only be deleted.	Properties that aren't text, such as numbers and dates, can only be deleted.
+	There are no records from {from} to {to}.	There are no records from {from} to {to}.

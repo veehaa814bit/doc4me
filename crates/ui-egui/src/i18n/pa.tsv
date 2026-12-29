@@ -1177,8 +1177,8 @@
 	Icons	ਆਈਕਨ
 	Identity Matrices	ਇਕਾਈ ਮੈਟ੍ਰਿਕਸ
 	IEEE	IEEE
-	If…Then…Else	If…Then…Else
-	If…Then…Else…	If…Then…Else…
+	If…Then…Else	ਜੇ…ਤਾਂ…ਨਹੀਂ ਤਾਂ
+	If…Then…Else…	ਜੇ…ਤਾਂ…ਨਹੀਂ ਤਾਂ…
 	Ignore All	ਸਾਰੇ ਅਣਡਿੱਠ ਕਰੋ
 	Ignore punctuation characters	ਵਿਰਾਮ ਚਿੰਨ੍ਹ ਅਣਡਿੱਠ ਕਰੋ
 	Ignore web and file addresses	ਵੈੱਬ ਅਤੇ ਫਾਈਲ ਪਤੇ ਅਣਡਿੱਠ ਕਰੋ
@@ -3060,10 +3060,10 @@
 	Applies to new blank documents. Open documents and templates keep their own fonts.	Applies to new blank documents. Open documents and templates keep their own fonts.
 	Black arrow	Black arrow
 	Book fold	Book fold
-	Bookmarks	Bookmarks
+	Bookmarks	ਬੁੱਕਮਾਰਕ
 	Bottom edge	Bottom edge
 	Bring in Front of Text	Bring in Front of Text
-	Bring to Front	Bring to Front
+	Bring to Front	ਸਭ ਤੋਂ ਅੱਗੇ ਲਿਆਓ
 	Browse Google Drive…	Browse Google Drive…
 	Browse OneDrive…	Browse OneDrive…
 	Bullet character	Bullet character
@@ -3072,15 +3072,15 @@
 	Centred across the page.	Centred across the page.
 	Changes only the arrow. The pointers for typing text, links and resizing stay the system's.	Changes only the arrow. The pointers for typing text, links and resizing stay the system's.
 	Check Automatically	Check Automatically
-	Check for Updates	Check for Updates
+	Check for Updates	ਅੱਪਡੇਟਾਂ ਦੀ ਜਾਂਚ ਕਰੋ
 	Check for updates automatically?	Check for updates automatically?
 	Check for updates when Doc4Me starts	Check for updates when Doc4Me starts
 	Check for\nUpdates	Check for\nUpdates
 	Check the internet connection, then try again from Help › Check for Updates.	Check the internet connection, then try again from Help › Check for Updates.
-	Checking for updates…	Checking for updates…
+	Checking for updates…	ਅੱਪਡੇਟਾਂ ਦੀ ਜਾਂਚ ਹੋ ਰਹੀ ਹੈ…
 	Chick	Chick
 	Choose a document to open	Choose a document to open
-	Clear all	Clear all
+	Clear all	ਸਭ ਸਾਫ਼ ਕਰੋ
 	Comes with Windows; not offered on its own	Comes with Windows; not offered on its own
 	Complex-script font:	Complex-script font:
 	Complex-script language:	Complex-script language:
@@ -3089,15 +3089,15 @@
 	Connecting to cloud storage…	Connecting to cloud storage…
 	Contents	Contents
 	Continue Numbering	Continue Numbering
-	Continue without restoring	Continue without restoring
+	Continue without restoring	ਮੁੜ ਪ੍ਰਾਪਤ ਕੀਤੇ ਬਿਨਾਂ ਜਾਰੀ ਰੱਖੋ
 	Corner Radius	Corner Radius
 	Couldn't check for updates	Couldn't check for updates
 	Couldn't save {name} to cloud storage: {error}	Couldn't save {name} to cloud storage: {error}
-	Couldn't save {name}, so it is still open and nothing was lost: {error}	Couldn't save {name}, so it is still open and nothing was lost: {error}
+	Couldn't save {name}, so it is still open and nothing was lost: {error}	{name} ਸੰਭਾਲਿਆ ਨਹੀਂ ਜਾ ਸਕਿਆ, ਇਸ ਲਈ ਇਹ ਹਾਲੇ ਖੁੱਲ੍ਹਾ ਹੈ ਅਤੇ ਕੁਝ ਵੀ ਨਹੀਂ ਗੁਆਚਿਆ: {error}
 	Default font:	Default font:
 	Different first page	Different first page
 	Discard recovery copy	Discard recovery copy
-	Discard the recovery copy of {name}?	Discard the recovery copy of {name}?
+	Discard the recovery copy of {name}?	{name} ਦੀ ਮੁੜ ਪ੍ਰਾਪਤੀ ਕਾਪੀ ਹਟਾਉਣੀ ਹੈ?
 	Distance:	Distance:
 	Doc4Me can ask GitHub once a day when it starts whether a newer version has been released, then offer the download.	Doc4Me can ask GitHub once a day when it starts whether a newer version has been released, then offer the download.
 	Doc4Me doesn't remember the documents you open. Turn it on in File › Options › Advanced.	Doc4Me doesn't remember the documents you open. Turn it on in File › Options › Advanced.
@@ -3106,9 +3106,9 @@
 	Don't Check	Don't Check
 	Don't show on the first page of the section	Don't show on the first page of the section
 	Dot dot dash	Dot dot dash
-	Dot-dot-dash	Dot-dot-dash
+	Dot-dot-dash	ਬਿੰਦੀ-ਬਿੰਦੀ-ਡੈਸ਼
 	Double wave	Double wave
-	Download	Download
+	Download	ਡਾਊਨਲੋਡ ਕਰੋ
 	Download from {publisher}	Download from {publisher}
 	Download the font, unpack the .zip file, then pick the font files:	Download the font, unpack the .zip file, then pick the font files:
 	Each line shows	Each line shows
@@ -3117,7 +3117,7 @@
 	Figures	Figures
 	Font Effects	Font Effects
 	Font in the document	Font in the document
-	Font size:	Font size:
+	Font size:	ਫ਼ੌਂਟ ਦਾ ਆਕਾਰ:
 	Fonts come with licence terms. Read the publisher's terms on the download page: following them is up to you.	Fonts come with licence terms. Read the publisher's terms on the download page: following them is up to you.
 	For the web app, register a Google Web application client and a Microsoft Single-page application redirect URI. The GitHub Pages redirect URI is https://veevie55.github.io/doc4me/oauth-callback.html; on another host use <site-base>/oauth-callback.html. Doc4Me uses PKCE for Microsoft sign-in, keeps access tokens only in browser memory, and stores only public client IDs in browser preferences. Saving requests the provider's write permission.	For the web app, register a Google Web application client and a Microsoft Single-page application redirect URI. The GitHub Pages redirect URI is https://veevie55.github.io/doc4me/oauth-callback.html; on another host use <site-base>/oauth-callback.html. Doc4Me uses PKCE for Microsoft sign-in, keeps access tokens only in browser memory, and stores only public client IDs in browser preferences. Saving requests the provider's write permission.
 	Formatting Pane	Formatting Pane
@@ -3138,25 +3138,25 @@
 	Label, number and title	Label, number and title
 	Language:	Language:
 	Large arrow	Large arrow
-	Later	Later
+	Later	ਬਾਅਦ ਵਿੱਚ
 	Line Arrangement	Line Arrangement
-	Link to:	Link to:
+	Link to:	ਇਸ ਨਾਲ ਲਿੰਕ ਕਰੋ:
 	List name:	List name:
 	List settings are unavailable.	List settings are unavailable.
-	Local recovery is unavailable or still loading.	Local recovery is unavailable or still loading.
+	Local recovery is unavailable or still loading.	ਸਥਾਨਕ ਮੁੜ ਪ੍ਰਾਪਤੀ ਉਪਲਬਧ ਨਹੀਂ ਜਾਂ ਹਾਲੇ ਲੋਡ ਹੋ ਰਹੀ ਹੈ.
 	Measured from the left edge to the start of the number.	Measured from the left edge to the start of the number.
 	Measured from the right edge to the end of the number.	Measured from the right edge to the end of the number.
 	Measured to the baseline of the number.	Measured to the baseline of the number.
-	Mirror margins	Mirror margins
-	More Underlines…	More Underlines…
+	Mirror margins	ਆਹਮੋ-ਸਾਹਮਣੇ ਹਾਸ਼ੀਏ
+	More Underlines…	ਹੋਰ ਹੇਠਲੀਆਂ ਰੇਖਾਵਾਂ…
 	Mouse pointer:	Mouse pointer:
 	Multiple pages:	Multiple pages:
 	My Lists	My Lists
 	No downloadable fonts are listed for this document.	No downloadable fonts are listed for this document.
-	No recovery copies.	No recovery copies.
+	No recovery copies.	ਮੁੜ ਪ੍ਰਾਪਤੀ ਦੀਆਂ ਕਾਪੀਆਂ ਨਹੀਂ ਹਨ.
 	No supported documents were found in the cloud folder.	No supported documents were found in the cloud folder.
 	Not in the document yet	Not in the document yet
-	Not installed — shown as	Not installed — shown as
+	Not installed — shown as	ਇੰਸਟਾਲ ਨਹੀਂ — ਇਸ ਤਰ੍ਹਾਂ ਦਿਖਾਇਆ
 	Number only	Number only
 	Object order	Object order
 	Object Pane	Object Pane
@@ -3167,7 +3167,7 @@
 	Only the release request is sent. No document or personal information is included. Change this in File › Options › General.	Only the release request is sent. No document or personal information is included. Change this in File › Options › General.
 	Open from Google Drive	Open from Google Drive
 	Open from Google Drive or OneDrive	Open from Google Drive or OneDrive
-	Open link	Open link
+	Open link	ਲਿੰਕ ਖੋਲ੍ਹੋ
 	Open recovery copies…	Open recovery copies…
 	Or install it for every app: copy the font files to the .local/share/fonts folder in your home folder, then restart Doc4Me.	Or install it for every app: copy the font files to the .local/share/fonts folder in your home folder, then restart Doc4Me.
 	Or install it for every app: double-click each font file and choose Install in Font Book, then restart Doc4Me.	Or install it for every app: double-click each font file and choose Install in Font Book, then restart Doc4Me.
@@ -3176,39 +3176,39 @@
 	page	page
 	Page Number Position	Page Number Position
 	Page Number Position…	Page Number Position…
-	Page Setup…	Page Setup…
+	Page Setup…	ਸਫ਼ਾ ਸੈੱਟਅੱਪ…
 	Paste a Google Drive link	Paste a Google Drive link
 	Paste a Google Drive or OneDrive link	Paste a Google Drive or OneDrive link
 	Pha khao ma	Pha khao ma
 	Pikul flowers	Pikul flowers
-	Place in This Document	Place in This Document
+	Place in This Document	ਇਸ ਦਸਤਾਵੇਜ਼ ਵਿੱਚ ਥਾਂ
 	Place the cursor in a table to apply a table style.	Place the cursor in a table to apply a table style.
 	Place the cursor in a table to edit table style options.	Place the cursor in a table to edit table style options.
 	Place the page number at a set distance from the edges of the paper.	Place the page number at a set distance from the edges of the paper.
 	Prajam Yam	Prajam Yam
 	Rabbit	Rabbit
 	Raise (+) or lower (−) by (pt):	Raise (+) or lower (−) by (pt):
-	Recover documents	Recover documents
+	Recover documents	ਦਸਤਾਵੇਜ਼ ਮੁੜ ਪ੍ਰਾਪਤ ਕਰੋ
 	Recovery copy	Recovery copy
-	Recovery is disabled while this document has a password.	Recovery is disabled while this document has a password.
+	Recovery is disabled while this document has a password.	ਜਦੋਂ ਇਸ ਦਸਤਾਵੇਜ਼ ਦਾ ਪਾਸਵਰਡ ਹੋਵੇ ਤਾਂ ਮੁੜ ਪ੍ਰਾਪਤੀ ਬੰਦ ਰਹਿੰਦੀ ਹੈ.
 	Remember recently opened documents	Remember recently opened documents
 	Remove from list	Remove from list
 	Remove from My Lists	Remove from My Lists
 	Remove Space Before Paragraph	Remove Space Before Paragraph
 	Restore an unsaved copy after Doc4Me closes unexpectedly.	Restore an unsaved copy after Doc4Me closes unexpectedly.
-	Restore opens an unsaved copy. Your original file stays unchanged.	Restore opens an unsaved copy. Your original file stays unchanged.
+	Restore opens an unsaved copy. Your original file stays unchanged.	ਮੁੜ ਪ੍ਰਾਪਤੀ ਇੱਕ ਨਾ ਸੰਭਾਲੀ ਕਾਪੀ ਖੋਲ੍ਹਦੀ ਹੈ. ਤੁਹਾਡੀ ਮੂਲ ਫ਼ਾਈਲ ਜਿਵੇਂ ਦੀ ਤਿਵੇਂ ਰਹਿੰਦੀ ਹੈ.
 	Save a copy as	Save a copy as
 	Save as Picture…	Save as Picture…
 	Save in My Lists, for every document	Save in My Lists, for every document
 	Saved {name} to {provider}.	Saved {name} to {provider}.
 	Saving {name} to cloud storage…	Saving {name} to cloud storage…
-	Saving {name} was cancelled, so it is still open and nothing was lost.	Saving {name} was cancelled, so it is still open and nothing was lost.
+	Saving {name} was cancelled, so it is still open and nothing was lost.	{name} ਸੰਭਾਲਣਾ ਰੱਦ ਕੀਤਾ ਗਿਆ, ਇਸ ਲਈ ਇਹ ਹਾਲੇ ਖੁੱਲ੍ਹਾ ਹੈ ਅਤੇ ਕੁਝ ਵੀ ਨਹੀਂ ਗੁਆਚਿਆ.
 	Scale and Spacing	Scale and Spacing
 	Scale width (%):	Scale width (%):
 	Select a picture, shape, chart or SmartArt graphic to edit its formatting.	Select a picture, shape, chart or SmartArt graphic to edit its formatting.
-	Select a place in this document:	Select a place in this document:
+	Select a place in this document:	ਇਸ ਦਸਤਾਵੇਜ਼ ਵਿੱਚ ਥਾਂ ਚੁਣੋ:
 	Send Behind Text	Send Behind Text
-	Send to Back	Send to Back
+	Send to Back	ਸਭ ਤੋਂ ਪਿੱਛੇ ਭੇਜੋ
 	Set up a Google desktop OAuth client	Set up a Google desktop OAuth client
 	Set up a Google web OAuth client	Set up a Google web OAuth client
 	Set up a Microsoft desktop app	Set up a Microsoft desktop app
@@ -3216,11 +3216,11 @@
 	Shading behind the selected characters (not the highlight color).	Shading behind the selected characters (not the highlight color).
 	Sheets in booklet:	Sheets in booklet:
 	Show caption label over number column	Show caption label over number column
-	Shown in substitute fonts. Click for details.	Shown in substitute fonts. Click for details.
+	Shown in substitute fonts. Click for details.	ਬਦਲਵੇਂ ਫ਼ੌਂਟਾਂ ਵਿੱਚ ਦਿਖਾਇਆ ਗਿਆ. ਵੇਰਵਿਆਂ ਲਈ ਕਲਿੱਕ ਕਰੋ.
 	Shown with	Shown with
 	Single pages	Single pages
 	Skip this version	Skip this version
-	Start-up	Start-up
+	Start-up	ਸ਼ੁਰੂਆਤ
 	System pointer	System pointer
 	Tab leader	Tab leader
 	Table Pane	Table Pane
@@ -3232,115 +3232,115 @@
 	Thai report	Thai report
 	The cloud copy was saved; newer local edits still need saving.	The cloud copy was saved; newer local edits still need saving.
 	Their text is shown in another font, so it may not look as it was written.	Their text is shown in another font, so it may not look as it was written.
-	This cannot be undone. Your original file stays unchanged.	This cannot be undone. Your original file stays unchanged.
+	This cannot be undone. Your original file stays unchanged.	ਇਹ ਵਾਪਸ ਨਹੀਂ ਕੀਤਾ ਜਾ ਸਕਦਾ. ਤੁਹਾਡੀ ਮੂਲ ਫ਼ਾਈਲ ਜਿਵੇਂ ਦੀ ਤਿਵੇਂ ਰਹਿੰਦੀ ਹੈ.
 	This document uses fonts that aren't installed	This document uses fonts that aren't installed
 	Title only	Title only
 	Top bar motif:	Top bar motif:
 	Top edge	Top edge
-	Top of the Document	Top of the Document
+	Top of the Document	ਦਸਤਾਵੇਜ਼ ਦੇ ਉੱਪਰ
 	Underlining:	Underlining:
 	Unsaved copies can be recovered from File › Recover.	Unsaved copies can be recovered from File › Recover.
 	Update All	Update All
 	Update checks are unavailable in this build.	Update checks are unavailable in this build.
-	Updates	Updates
+	Updates	ਅੱਪਡੇਟ
 	Use a public desktop app registration and PKCE. Google may require its Desktop app client secret during token exchange; if configured, it is included in the built app as a public, extractable value and is not saved in preferences. OAuth tokens stay in memory and in a private, temporary curl config that is removed after each request; tokens aren't saved in preferences. Saving asks for write access (Google Drive: drive; OneDrive: Files.ReadWrite). Doc4Me uses it to save the document you choose.	Use a public desktop app registration and PKCE. Google may require its Desktop app client secret during token exchange; if configured, it is included in the built app as a public, extractable value and is not saved in preferences. OAuth tokens stay in memory and in a private, temporary curl config that is removed after each request; tokens aren't saved in preferences. Saving asks for write access (Google Drive: drive; OneDrive: Files.ReadWrite). Doc4Me uses it to save the document you choose.
 	Use Doc4Me's default font	Use Doc4Me's default font
 	View only — no changes or suggestions	View only — no changes or suggestions
-	Waiting for the save to finish…	Waiting for the save to finish…
+	Waiting for the save to finish…	ਸੰਭਾਲਣਾ ਮੁਕੰਮਲ ਹੋਣ ਦੀ ਉਡੀਕ ਹੋ ਰਹੀ ਹੈ…
 	When creating new documents	When creating new documents
 	White arrow	White arrow
 	You have {version}. The download page has what's new and how to install it.	You have {version}. The download page has what's new and how to install it.
 	You're up to date	You're up to date
 	{n} fonts not installed	{n} fonts not installed
-	…and {n} more	…and {n} more
+	…and {n} more	…ਅਤੇ {n} ਹੋਰ
 
 # Command registry label fallbacks: replace with native translations in a future localization pass.
-	AutoFit Column by Double-Clicking	AutoFit Column by Double-Clicking
+	AutoFit Column by Double-Clicking	ਦੋ ਵਾਰ ਕਲਿੱਕ ਕਰਕੇ ਕਾਲਮ ਆਪਣੇ ਆਪ ਫਿੱਟ ਕਰੋ
 	Book Fold	Book Fold
 	Context Menu	Context Menu
-	Copy to	Copy to
+	Copy to	ਇੱਥੇ ਕਾਪੀ ਕਰੋ
 	Current Selection	Current Selection
-	Delete Bookmark	Delete Bookmark
+	Delete Bookmark	ਬੁੱਕਮਾਰਕ ਮਿਟਾਓ
 	Drag Selected Text	Drag Selected Text
 	Embed Fonts in the File	Embed Fonts in the File
-	Filter Recipients	Filter Recipients
+	Filter Recipients	ਪ੍ਰਾਪਤਕਰਤਾ ਫਿਲਟਰ ਕਰੋ
 	Font Embedding Settings	Font Embedding Settings
 	Format Chart	Format Chart
 	Format Selection	Format Selection
-	Full Screen	Full Screen
+	Full Screen	ਪੂਰੀ ਸਕ੍ਰੀਨ
 	Header & Footer State	Header & Footer State
 	Hide Page Number on This Page	Hide Page Number on This Page
-	Insert Row or Column by Clicking	Insert Row or Column by Clicking
-	Load System Installed Fonts…	Load System Installed Fonts…
-	Lock	Lock
+	Insert Row or Column by Clicking	ਕਲਿੱਕ ਕਰਕੇ ਕਤਾਰ ਜਾਂ ਕਾਲਮ ਪਾਓ
+	Load System Installed Fonts…	ਸਿਸਟਮ ਵਿੱਚ ਇੰਸਟਾਲ ਫ਼ੌਂਟ ਲੋਡ ਕਰੋ…
+	Lock	ਲਾਕ ਕਰੋ
 	Missing Fonts	Missing Fonts
 	Move Line Ends	Move Line Ends
-	Move Table by Dragging	Move Table by Dragging
+	Move Table by Dragging	ਖਿੱਚ ਕੇ ਸਾਰਣੀ ਲਿਜਾਓ
 	Page Number on Page	Page Number on Page
 	Panes	Panes
-	Privacy Options	Privacy Options
-	Privacy Settings	Privacy Settings
+	Privacy Options	ਨਿੱਜਤਾ ਚੋਣਾਂ
+	Privacy Settings	ਨਿੱਜਤਾ ਸੈਟਿੰਗਾਂ
 	Remove Empty New Headers and Footers	Remove Empty New Headers and Footers
-	Rename Document	Rename Document
+	Rename Document	ਦਸਤਾਵੇਜ਼ ਦਾ ਨਾਮ ਬਦਲੋ
 	Save as Picture	Save as Picture
-	Select Table Cells by Clicking	Select Table Cells by Clicking
+	Select Table Cells by Clicking	ਕਲਿੱਕ ਕਰਕੇ ਸਾਰਣੀ ਦੇ ਸੈੱਲ ਚੁਣੋ
 	Show Document Text	Show Document Text
-	Sort Recipients	Sort Recipients
+	Sort Recipients	ਪ੍ਰਾਪਤਕਰਤਾ ਕ੍ਰਮਬੱਧ ਕਰੋ
 	Table of Contents Settings	Table of Contents Settings
 	Tables of Contents	Tables of Contents
-	Title Bar	Title Bar
+	Title Bar	ਸਿਰਲੇਖ ਪੱਟੀ
 	Turn on Landscape Pages	Turn on Landscape Pages
-	Type Character Code	Type Character Code
-	Undo Actions	Undo Actions
-	Undo History	Undo History
+	Type Character Code	ਅੱਖਰ ਕੋਡ ਟਾਈਪ ਕਰੋ
+	Undo Actions	ਕਾਰਵਾਈਆਂ ਵਾਪਸ ਕਰੋ
+	Undo History	ਵਾਪਸ ਕਰਨ ਦਾ ਇਤਿਹਾਸ
 	View only	View only
 
 # Audit-visible English fallback entries: localize in a future session.
 	Automatic follows the system region for new blank documents, default units, and decimal separators.	Automatic follows the system region for new blank documents, default units, and decimal separators.
 	Back to the formatting the text had when this opened	Back to the formatting the text had when this opened
-	Background	Background
-	Border	Border
-	Bulgarian	Bulgarian
+	Background	ਪਿੱਛੋਕੜ
+	Border	ਕਿਨਾਰਾ
+	Bulgarian	ਬੁਲਗਾਰੀ
 	Chart Area	Chart Area
-	Croatian	Croatian
+	Croatian	ਕ੍ਰੋਏਸ਼ੀਆਈ
 	Data and Type	Data and Type
-	Dictionaries	Dictionaries
-	Dictionaries folder:	Dictionaries folder:
+	Dictionaries	ਸ਼ਬਦਕੋਸ਼
+	Dictionaries folder:	ਸ਼ਬਦਕੋਸ਼ਾਂ ਦਾ ਫੋਲਡਰ:
 	Do not embed common system fonts	Do not embed common system fonts
 	Embed fonts in the file	Embed fonts in the file
 	Embed only the characters used in the document (best for reducing file size)	Embed only the characters used in the document (best for reducing file size)
 	Envelope #10   4.12" × 9.5"	Envelope #10   4.12" × 9.5"
 	Executive   7.25" × 10.5"	Executive   7.25" × 10.5"
-	Existing File or Web Page	Existing File or Web Page
+	Existing File or Web Page	ਮੌਜੂਦਾ ਫ਼ਾਈਲ ਜਾਂ ਵੈੱਬ ਸਫ਼ਾ
 	Fill and Line	Fill and Line
-	Full\nScreen	Full\nScreen
+	Full\nScreen	ਪੂਰੀ\nਸਕ੍ਰੀਨ
 	Horizontal Axis	Horizontal Axis
 	Hunspell .aff and .dic files here are searched before the system's usual places.	Hunspell .aff and .dic files here are searched before the system's usual places.
-	Leave out the date and time of comments and tracked changes when saving	Leave out the date and time of comments and tracked changes when saving
+	Leave out the date and time of comments and tracked changes when saving	ਸੰਭਾਲਣ ਵੇਲੇ ਟਿੱਪਣੀਆਂ ਅਤੇ ਨਿਗਰਾਨੀ ਕੀਤੀਆਂ ਤਬਦੀਲੀਆਂ ਦੀ ਮਿਤੀ ਤੇ ਸਮਾਂ ਸ਼ਾਮਲ ਨਾ ਕਰੋ
 	Legal   8.5" × 14"	Legal   8.5" × 14"
 	Letter   8.5" × 11"	Letter   8.5" × 11"
 	Loose	Loose
 	Manage Lists	Manage Lists
 	Manage Tables of Contents…	Manage Tables of Contents…
-	Narrow  {size} all	Narrow  {size} all
-	Normal  {size} all	Normal  {size} all
+	Narrow  {size} all	ਤੰਗ  {size} ਸਭ ਪਾਸੇ
+	Normal  {size} all	ਆਮ  {size} ਸਭ ਪਾਸੇ
 	Not installed	Not installed
-	Not set: the system's usual places	Not set: the system's usual places
+	Not set: the system's usual places	ਸੈੱਟ ਨਹੀਂ ਕੀਤਾ: ਸਿਸਟਮ ਦੀਆਂ ਆਮ ਥਾਵਾਂ
 	Object Formatting	Object Formatting
 	Off, File › Home and Open list no documents, and the list is cleared.	Off, File › Home and Open list no documents, and the list is cleared.
 	People who open the document see its text in the fonts you used, even without them installed. A font whose licence doesn't allow embedding is left out.	People who open the document see its text in the fonts you used, even without them installed. A font whose licence doesn't allow embedding is left out.
 	Plot Area	Plot Area
 	Preserve fidelity when sharing this document	Preserve fidelity when sharing this document
-	Privacy for this document	Privacy for this document
-	Region:	Region:
-	Remove my name from comments, changes and file properties when saving	Remove my name from comments, changes and file properties when saving
+	Privacy for this document	ਇਸ ਦਸਤਾਵੇਜ਼ ਲਈ ਨਿੱਜਤਾ
+	Region:	ਖੇਤਰ:
+	Remove my name from comments, changes and file properties when saving	ਸੰਭਾਲਣ ਵੇਲੇ ਟਿੱਪਣੀਆਂ, ਤਬਦੀਲੀਆਂ ਅਤੇ ਫ਼ਾਈਲ ਵਿਸ਼ੇਸ਼ਤਾਵਾਂ ਵਿੱਚੋਂ ਮੇਰਾ ਨਾਮ ਹਟਾਓ
 	Rows and Columns	Rows and Columns
-	Shape	Shape
+	Shape	ਸ਼ਕਲ
 	Size and Position	Size and Position
 	Snap objects to alignment guides	Snap objects to alignment guides
 	Statement   5.5" × 8.5"	Statement   5.5" × 8.5"
 	Tabloid   11" × 17"	Tabloid   11" × 17"
-	The document you are editing keeps the names and dates; only the saved file leaves them out.	The document you are editing keeps the names and dates; only the saved file leaves them out.
+	The document you are editing keeps the names and dates; only the saved file leaves them out.	ਤੁਹਾਡੇ ਵੱਲੋਂ ਸੋਧਿਆ ਜਾ ਰਿਹਾ ਦਸਤਾਵੇਜ਼ ਨਾਮ ਅਤੇ ਮਿਤੀਆਂ ਰੱਖਦਾ ਹੈ; ਸਿਰਫ਼ ਸੰਭਾਲੀ ਫ਼ਾਈਲ ਵਿੱਚੋਂ ਇਹ ਛੱਡੇ ਜਾਂਦੇ ਹਨ.
 	Vertical Axis	Vertical Axis
 	While moving or resizing a picture or shape, snap to page edges, margins, centres, and nearby objects. Hold Alt to move freely.	While moving or resizing a picture or shape, snap to page edges, margins, centres, and nearby objects. Hold Alt to move freely.
 	Show full Ribbon (3 rows)	Show full Ribbon (3 rows)
@@ -3348,18 +3348,18 @@
 	Hide Ribbon commands (1 row)	Hide Ribbon commands (1 row)
 	Open Embedded File With…	Open Embedded File With…
 	Save Embedded File As…	Save Embedded File As…
-	Save as Word Template…	Save as Word Template…
+	Save as Word Template…	Word ਨਮੂਨੇ ਵਜੋਂ ਸੰਭਾਲੋ…
 	What do you want to do with {name}?	What do you want to do with {name}?
 	Files inside a document can come from anyone. Open only those you trust.	Files inside a document can come from anyone. Open only those you trust.
 	Open With…	Open With…
-	Save As…	Save As…
+	Save As…	ਹੋਰ ਨਾਮ ਨਾਲ ਸੰਭਾਲੋ…
 	Embedded File	Embedded File
 	Show only the comment at the cursor	Show only the comment at the cursor
-	Moved from:	Moved from:
-	Moved to:	Moved to:
-	Add a period with double-space	Add a period with double-space
-	Set left- and first-indent with tabs and backspaces	Set left- and first-indent with tabs and backspaces
-	Correct TWo INitial CApitals	Correct TWo INitial CApitals
+	Moved from:	ਇੱਥੋਂ ਲਿਜਾਇਆ:
+	Moved to:	ਇੱਥੇ ਲਿਜਾਇਆ:
+	Add a period with double-space	ਦੋ ਖਾਲੀ ਥਾਵਾਂ ਨਾਲ ਬਿੰਦੀ ਜੋੜੋ
+	Set left- and first-indent with tabs and backspaces	ਟੈਬਾਂ ਅਤੇ Backspace ਨਾਲ ਖੱਬਾ ਅਤੇ ਪਹਿਲੀ ਲਾਈਨ ਦਾ ਅੰਦਰਲਾ ਹਾਸ਼ੀਆ ਸੈੱਟ ਕਰੋ
+	Correct TWo INitial CApitals	ਦੋ ਸ਼ੁਰੂਆਤੀ ਵੱਡੇ ਅੱਖਰ ਸੁਧਾਰੋ (TWo INitial CApitals)
 	Correct accidental use of cAPS LOCK key	Correct accidental use of cAPS LOCK key
 	Keep these initial capitals:	Keep these initial capitals:
 	Automatically add words to list	Automatically add words to list
@@ -3375,7 +3375,7 @@
 	The status bar counts:	The status bar counts:
 	Linux display server (next start):	Linux display server (next start):
 	Slow	Slow
-	Fast	Fast
+	Fast	ਤੇਜ਼
 	Wayland	Wayland
 	X11	X11
 	{words} characters	{words} characters
@@ -3383,20 +3383,20 @@
 	Right-click to move this pane	Right-click to move this pane
 	Dock on the Left	Dock on the Left
 	Dock on the Right	Dock on the Right
-	Float	Float
-	Pages per sheet	Pages per sheet
-	Scale to paper size	Scale to paper size
+	Float	ਤੈਰਦਾ ਰੱਖੋ
+	Pages per sheet	ਹਰ ਸ਼ੀਟ ਉੱਤੇ ਸਫ਼ੇ
+	Scale to paper size	ਕਾਗਜ਼ ਦੇ ਆਕਾਰ ਮੁਤਾਬਕ ਪੈਮਾਨਾ ਬਦਲੋ
 	1 page per sheet	1 page per sheet
 	2 pages per sheet	2 pages per sheet
 	4 pages per sheet	4 pages per sheet
 	6 pages per sheet	6 pages per sheet
 	9 pages per sheet	9 pages per sheet
 	16 pages per sheet	16 pages per sheet
-	Booklet	Booklet
+	Booklet	ਪੁਸਤਿਕਾ
 	Booklet, right to left	Booklet, right to left
 	No scaling	No scaling
-	Cancel printing	Cancel printing
-	Printing cancelled. Nothing was sent to the printer.	Printing cancelled. Nothing was sent to the printer.
+	Cancel printing	ਛਪਾਈ ਰੱਦ ਕਰੋ
+	Printing cancelled. Nothing was sent to the printer.	ਛਪਾਈ ਰੱਦ ਕੀਤੀ ਗਈ. ਪ੍ਰਿੰਟਰ ਨੂੰ ਕੁਝ ਨਹੀਂ ਭੇਜਿਆ ਗਿਆ.
 	The printer already has this job. Cancel it in the system's print queue.	The printer already has this job. Cancel it in the system's print queue.
 	Embedded files can't be opened on this system yet. Save a copy instead.	Embedded files can't be opened on this system yet. Save a copy instead.
 	This kind of file can only be saved, not opened from the document.	This kind of file can only be saved, not opened from the document.
@@ -3407,14 +3407,14 @@
 	Personal templates	Personal templates
 	No personal templates found.	No personal templates found.
 	Some templates were omitted. Narrow the folder or remove old templates.	Some templates were omitted. Narrow the folder or remove old templates.
-	Discard…	Discard…
+	Discard…	ਨਾ ਰੱਖੋ…
 	Reclaim backups…	Reclaim backups…
 	Same as Previous	Same as Previous
 	{kind} -Section {n}-	{kind} -Section {n}-
 	The page starts right after a table, so its page number can't be hidden on its own.	The page starts right after a table, so its page number can't be hidden on its own.
 	The page starts in the middle of a paragraph, so its page number can't be hidden on its own.	The page starts in the middle of a paragraph, so its page number can't be hidden on its own.
 	Series	Series
-	Solid	Solid
+	Solid	ਠੋਸ
 	No line	No line
 	Compound type	Compound type
 	Dash type	Dash type
@@ -3425,14 +3425,14 @@
 	Reset to Automatic	Reset to Automatic
 	Chart Type	Chart Type
 	Undo 1 Action	Undo 1 Action
-	Undo {n} Actions	Undo {n} Actions
-	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes
-	Document name	Document name
-	Rename	Rename
+	Undo {n} Actions	{n} ਕਾਰਵਾਈਆਂ ਵਾਪਸ ਕਰੋ
+	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes	ਸਫ਼ੇ ਉੱਤੇ ਕੱਟਣ ਦੀ ਸਹੂਲਤ ਨਾ ਘੁਮਾਏ ਚਿੱਤਰਾਂ ਉੱਤੇ ਕੰਮ ਕਰਦੀ ਹੈ: ਪਹਿਲਾਂ ਘੁੰਮਾਅ 0° ਕਰੋ, ਜਾਂ ਕੱਟਣ ਵਾਲੇ ਡੱਬੇ ਵਰਤੋ
+	Document name	ਦਸਤਾਵੇਜ਼ ਦਾ ਨਾਮ
+	Rename	ਨਾਮ ਬਦਲੋ
 	Strikethrough:	Strikethrough:
 	Word files keep one border all round the characters, so there are no separate sides.	Word files keep one border all round the characters, so there are no separate sides.
 	Remove older recovery backups while keeping the most recent readable copy?	Remove older recovery backups while keeping the most recent readable copy?
-	Discard	Discard
+	Discard	ਨਾ ਰੱਖੋ
 	Item Color	Item Color
 	Use Style Color	Use Style Color
 	Reset to Parent	Reset to Parent
@@ -3449,7 +3449,7 @@
 	Special:	Special:
 	Hanging	Hanging
 	Before (pt):	Before (pt):
-	Multiple	Multiple
+	Multiple	ਕਈ
 	After (pt):	After (pt):
 	Lines:	Lines:
 	Points:	Points:
@@ -3457,7 +3457,7 @@
 	Width (pt):	Width (pt):
 	Distance from text (pt):	Distance from text (pt):
 	Body text	Body text
-	Level	Level
+	Level	ਪੱਧਰ
 	Number paragraphs in this style with:	Number paragraphs in this style with:
 	(no numbering)	(no numbering)
 	New list: {sample}	New list: {sample}
@@ -3474,30 +3474,30 @@
 	A language pack is already downloading.	A language pack is already downloading.
 	Language pack installed.	Language pack installed.
 	Editing is disabled	Editing is disabled
-	Select a picture first.	Select a picture first.
+	Select a picture first.	ਪਹਿਲਾਂ ਚਿੱਤਰ ਚੁਣੋ.
 	Exit Full Screen View	Exit Full Screen View
-	Unlock	Unlock
+	Unlock	ਤਾਲਾ ਖੋਲ੍ਹੋ
 	Once a day, Doc4Me asks GitHub whether a newer version has been released, then offers its download page. Only the request is sent.	Once a day, Doc4Me asks GitHub whether a newer version has been released, then offers its download page. Only the request is sent.
 	Use editing language	Use editing language
 	Local Hunspell dictionary folder	Local Hunspell dictionary folder
-	Install	Install
+	Install	ਇੰਸਟਾਲ ਕਰੋ
 	Printer settings	Printer settings
 	Native printer settings are unavailable here.	Native printer settings are unavailable here.
 	Printing goes through a PDF you can print from any viewer.	Printing goes through a PDF you can print from any viewer.
-	Submitting print job…	Submitting print job…
+	Submitting print job…	ਛਪਾਈ ਕੰਮ ਭੇਜਿਆ ਜਾ ਰਿਹਾ ਹੈ…
 	Emphasis Mark	Emphasis Mark
 	Paragraph Tools	Paragraph Tools
 	Save to Document	Save to Document
 	Locked: it can't be moved, resized or edited.	Locked: it can't be moved, resized or edited.
-	Dash	Dash
+	Dash	ਡੈਸ਼
 	Select Member	Select Member
 	Member	Member
 	Corner Radius:	Corner Radius:
 	OpenDocument Text Template (*.ott)	OpenDocument Text Template (*.ott)
 	Flat OpenDocument Text (*.fodt)	Flat OpenDocument Text (*.fodt)
-	Merge cells before split	Merge cells before split
-	The number must be between 1 and {max}.	The number must be between 1 and {max}.
-	The number must be a divisor of {max}.	The number must be a divisor of {max}.
+	Merge cells before split	ਵੰਡਣ ਤੋਂ ਪਹਿਲਾਂ ਸੈੱਲ ਮਿਲਾਓ
+	The number must be between 1 and {max}.	ਅੰਕ 1 ਅਤੇ {max} ਵਿਚਕਾਰ ਹੋਣਾ ਚਾਹੀਦਾ ਹੈ.
+	The number must be a divisor of {max}.	ਅੰਕ {max} ਦਾ ਭਾਜਕ ਹੋਣਾ ਚਾਹੀਦਾ ਹੈ.
 	Highlighter off: {error}	Highlighter off: {error}
 	Word files cannot keep editable radio groups. Make a copy with the choices as locked labels? This document stays as it is; save it as ODT to keep the groups.	Word files cannot keep editable radio groups. Make a copy with the choices as locked labels? This document stays as it is; save it as ODT to keep the groups.
 	The document changed. Choose Export again to confirm the current document.	The document changed. Choose Export again to confirm the current document.
@@ -3507,16 +3507,16 @@
 	Unable to fit document to one page: explicit page or section breaks prevent page reduction.	Unable to fit document to one page: explicit page or section breaks prevent page reduction.
 	Unable to fit document to one page: no permitted typography adjustment could remove a page.	Unable to fit document to one page: no permitted typography adjustment could remove a page.
 	Unable to shrink document further without reducing text beyond readability limits.	Unable to shrink document further without reducing text beyond readability limits.
-	Table size	Table size
-	AutoFit behavior	AutoFit behavior
-	Initial column width:	Initial column width:
-	AutoFit to contents	AutoFit to contents
-	AutoFit to window	AutoFit to window
-	Separate text at	Separate text at
-	Separate text with	Separate text with
-	Commas	Commas
-	Other:	Other:
-	Stamp	Stamp
+	Table size	ਸਾਰਣੀ ਦਾ ਆਕਾਰ
+	AutoFit behavior	ਆਪਣੇ ਆਪ ਫਿੱਟ ਹੋਣ ਦਾ ਵਿਹਾਰ
+	Initial column width:	ਕਾਲਮ ਦੀ ਸ਼ੁਰੂਆਤੀ ਚੌੜਾਈ:
+	AutoFit to contents	ਸਮੱਗਰੀ ਮੁਤਾਬਕ ਆਪਣੇ ਆਪ ਫਿੱਟ ਕਰੋ
+	AutoFit to window	ਵਿੰਡੋ ਮੁਤਾਬਕ ਆਪਣੇ ਆਪ ਫਿੱਟ ਕਰੋ
+	Separate text at	ਲਿਖਤ ਨੂੰ ਇੱਥੇ ਵੱਖ ਕਰੋ
+	Separate text with	ਲਿਖਤ ਇਸ ਨਾਲ ਵੱਖ ਕਰੋ
+	Commas	ਕਾਮੇ
+	Other:	ਹੋਰ:
+	Stamp	ਮੋਹਰ
 	Receive	Receive
 	Draft and Check	Draft and Check
 	Assignment	Assignment
@@ -3539,13 +3539,13 @@
 	Unit name on stamps	Unit name on stamps
 	Stamp Place	Stamp Place
 	Stamp Ink	Stamp Ink
-	Top Right	Top Right
-	Bottom Right	Bottom Right
-	Bottom Left	Bottom Left
-	Blue	Blue
-	Red	Red
-	Black	Black
-	Stamps	Stamps
+	Top Right	ਉੱਪਰ ਸੱਜੇ
+	Bottom Right	ਹੇਠਾਂ ਸੱਜੇ
+	Bottom Left	ਹੇਠਾਂ ਖੱਬੇ
+	Blue	ਨੀਲਾ
+	Red	ਲਾਲ
+	Black	ਕਾਲਾ
+	Stamps	ਮੋਹਰਾਂ
 	Delete Stamp	Delete Stamp
 	Export My Stamps	Export My Stamps
 	Import Stamps	Import Stamps
@@ -3565,9 +3565,9 @@
 	Only you can change these settings: a click or key an automation client sends doesn't count.	Only you can change these settings: a click or key an automation client sends doesn't count.
 	Agents can't open or save files: {error}	Agents can't open or save files: {error}
 	Agents can't connect: {error}	Agents can't connect: {error}
-	Show only records that will be merged	Show only records that will be merged
-	Editing footnote	Editing footnote
-	Editing endnote	Editing endnote
+	Show only records that will be merged	ਸਿਰਫ਼ ਮਿਲਾਏ ਜਾਣ ਵਾਲੇ ਰਿਕਾਰਡ ਦਿਖਾਓ
+	Editing footnote	ਪੈਰ-ਟਿੱਪਣੀ ਸੋਧਣਾ
+	Editing endnote	ਅੰਤ-ਨੋਟ ਸੋਧਣਾ
 	Complex-script font	Complex-script font
 	East Asian font	East Asian font
 	East Asian font for shared characters	East Asian font for shared characters
@@ -3578,7 +3578,7 @@
 	Emphasis mark	Emphasis mark
 	Character border	Character border
 	Hidden in web view	Hidden in web view
-	Snap to grid	Snap to grid
+	Snap to grid	ਗਰਿੱਡ ਨਾਲ ਸਨੈਪ ਕਰੋ
 	Kerning for fonts	Kerning for fonts
 	{n} pt and above	{n} pt and above
 	Ligatures	Ligatures
@@ -3601,8 +3601,8 @@
 	Automatic space after	Automatic space after
 	Adjust right indent for document grid	Adjust right indent for document grid
 	List item level	List item level
-	In margin	In margin
-	Distance from text	Distance from text
+	In margin	ਹਾਸ਼ੀਏ ਵਿੱਚ
+	Distance from text	ਲਿਖਤ ਤੋਂ ਫ਼ਾਸਲਾ
 	Kinsoku line breaking	Kinsoku line breaking
 	Break Latin words at line end	Break Latin words at line end
 	Hanging punctuation	Hanging punctuation
@@ -3613,73 +3613,73 @@
 	Comma above	Comma above
 	Circle above	Circle above
 	Dot below	Dot below
-	Check Again	Check Again
-	Not in Dictionary	Not in Dictionary
-	Suggestions	Suggestions
+	Check Again	ਮੁੜ ਜਾਂਚੋ
+	Not in Dictionary	ਸ਼ਬਦਕੋਸ਼ ਵਿੱਚ ਨਹੀਂ
+	Suggestions	ਸੁਝਾਅ
 	Ignore Once	Ignore Once
-	Change…	Change…
-	Change to:	Change to:
-	Add to AutoCorrect	Add to AutoCorrect
-	AutoCorrect Options…	AutoCorrect Options…
-	More options	More options
-	The document or selection changed. Check again to continue.	The document or selection changed. Check again to continue.
-	Recently Used Fonts	Recently Used Fonts
-	All Fonts	All Fonts
-	Macro name:	Macro name:
-	Record…	Record…
-	Stop Recording	Stop Recording
-	There are no macros yet. Record one to add it here.	There are no macros yet. Record one to add it here.
+	Change…	ਬਦਲੋ…
+	Change to:	ਇਸ ਵਿੱਚ ਬਦਲੋ:
+	Add to AutoCorrect	ਆਪਣੇ ਆਪ ਸੁਧਾਰ ਦੀ ਸੂਚੀ ਵਿੱਚ ਜੋੜੋ
+	AutoCorrect Options…	ਆਪਣੇ ਆਪ ਸੁਧਾਰ ਦੀਆਂ ਚੋਣਾਂ…
+	More options	ਹੋਰ ਚੋਣਾਂ
+	The document or selection changed. Check again to continue.	ਦਸਤਾਵੇਜ਼ ਜਾਂ ਚੋਣ ਬਦਲ ਗਈ. ਜਾਰੀ ਰਹਿਣ ਲਈ ਮੁੜ ਜਾਂਚੋ.
+	Recently Used Fonts	ਹਾਲ ਵਿੱਚ ਵਰਤੇ ਫ਼ੌਂਟ
+	All Fonts	ਸਾਰੇ ਫ਼ੌਂਟ
+	Macro name:	ਮੈਕਰੋ ਦਾ ਨਾਮ:
+	Record…	ਰਿਕਾਰਡ ਕਰੋ…
+	Stop Recording	ਰਿਕਾਰਡਿੰਗ ਰੋਕੋ
+	There are no macros yet. Record one to add it here.	ਹਾਲੇ ਕੋਈ ਮੈਕਰੋ ਨਹੀਂ ਹੈ. ਇੱਥੇ ਜੋੜਨ ਲਈ ਇੱਕ ਰਿਕਾਰਡ ਕਰੋ.
 	Recording “{name}”. Open Macros again to stop.	Recording “{name}”. Open Macros again to stop.
-	Hidden bookmarks	Hidden bookmarks
-	Formula:	Formula:
+	Hidden bookmarks	ਲੁਕੇ ਬੁੱਕਮਾਰਕ
+	Formula:	ਫਾਰਮੂਲਾ:
 	Number format:	Number format:
-	Paste function:	Paste function:
-	Column {n}	Column {n}
-	Accept All Changes and Stop Tracking	Accept All Changes and Stop Tracking
-	Reject All Changes and Stop Tracking	Reject All Changes and Stop Tracking
+	Paste function:	ਫਲਨ ਚਿਪਕਾਓ:
+	Column {n}	ਕਾਲਮ {n}
+	Accept All Changes and Stop Tracking	ਸਾਰੀਆਂ ਤਬਦੀਲੀਆਂ ਸਵੀਕਾਰ ਕਰੋ ਅਤੇ ਨਿਗਰਾਨੀ ਬੰਦ ਕਰੋ
+	Reject All Changes and Stop Tracking	ਸਾਰੀਆਂ ਤਬਦੀਲੀਆਂ ਰੱਦ ਕਰੋ ਅਤੇ ਨਿਗਰਾਨੀ ਬੰਦ ਕਰੋ
 	Delete All Comments in Document	Delete All Comments in Document
 	Delete All Resolved Comments	Delete All Resolved Comments
-	Underline Color	Underline Color
+	Underline Color	ਹੇਠਲੀ ਰੇਖਾ ਦਾ ਰੰਗ
 	Mark the whole document as:	Mark the whole document as:
-	Gradient	Gradient
-	No Gradient	No Gradient
-	Light Variations	Light Variations
-	Dark Variations	Dark Variations
+	Gradient	ਗ੍ਰੇਡੀਐਂਟ
+	No Gradient	ਕੋਈ ਗ੍ਰੇਡੀਐਂਟ ਨਹੀਂ
+	Light Variations	ਹਲਕੇ ਰੂਪ
+	Dark Variations	ਗੂੜ੍ਹੇ ਰੂਪ
 	Theme Gradients	Theme Gradients
-	More Gradients…	More Gradients…
+	More Gradients…	ਹੋਰ ਗ੍ਰੇਡੀਐਂਟ…
 	To Bottom Right	To Bottom Right
 	To Bottom Left	To Bottom Left
 	To the Right	To the Right
 	To the Left	To the Left
 	To Top Right	To Top Right
 	To Top Left	To Top Left
-	From Center	From Center
-	From Top Left Corner	From Top Left Corner
-	From Top Right Corner	From Top Right Corner
-	From Bottom Left Corner	From Bottom Left Corner
-	From Bottom Right Corner	From Bottom Right Corner
-	Soft	Soft
-	Lit from Top	Lit from Top
-	Deep	Deep
-	Lit from Bottom	Lit from Bottom
-	Center Glow	Center Glow
+	From Center	ਵਿਚਕਾਰੋਂ
+	From Top Left Corner	ਉੱਪਰਲੇ ਖੱਬੇ ਕੋਨੇ ਤੋਂ
+	From Top Right Corner	ਉੱਪਰਲੇ ਸੱਜੇ ਕੋਨੇ ਤੋਂ
+	From Bottom Left Corner	ਹੇਠਲੇ ਖੱਬੇ ਕੋਨੇ ਤੋਂ
+	From Bottom Right Corner	ਹੇਠਲੇ ਸੱਜੇ ਕੋਨੇ ਤੋਂ
+	Soft	ਨਰਮ
+	Lit from Top	ਉੱਪਰੋਂ ਰੌਸ਼ਨੀ
+	Deep	ਡੂੰਘਾ
+	Lit from Bottom	ਹੇਠਿਓਂ ਰੌਸ਼ਨੀ
+	Center Glow	ਵਿਚਕਾਰ ਚਮਕ
 	Gradient type:	Gradient type:
 	Straight	Straight
-	Radial	Radial
-	Rectangular	Rectangular
+	Radial	ਰੇਡੀਅਲ
+	Rectangular	ਆਇਤਾਕਾਰ
 	Follows shape	Follows shape
-	Angle:	Angle:
+	Angle:	ਕੋਣ:
 	Add Stop	Add Stop
 	Remove Stop	Remove Stop
 	Gradient stop	Gradient stop
-	Rotate with shape	Rotate with shape
-	{language} (no dictionary)	{language} (no dictionary)
+	Rotate with shape	ਆਕਾਰ ਨਾਲ ਘੁਮਾਓ
+	{language} (no dictionary)	{language} (ਸ਼ਬਦਕੋਸ਼ ਨਹੀਂ)
 	Spelling isn't checked: add a dictionary for this language in Options › Proofing.	Spelling isn't checked: add a dictionary for this language in Options › Proofing.
-	Suggested	Suggested
-	Find “{text}” in the document	Find “{text}” in the document
+	Suggested	ਸੁਝਾਇਆ
+	Find “{text}” in the document	ਦਸਤਾਵੇਜ਼ ਵਿੱਚ “{text}” ਲੱਭੋ
 	Expand Selection	Expand Selection
 	Also: s2 (section), l10 (line), +2 or -1 (from here), %50 (halfway).	Also: s2 (section), l10 (line), +2 or -1 (from here), %50 (halfway).
-	Copy path	Copy path
+	Copy path	ਮਾਰਗ ਕਾਪੀ ਕਰੋ
 	Copied the document path	Copied the document path
 	The document is no longer on the recent list.	The document is no longer on the recent list.
 	Couldn't copy the document path.	Couldn't copy the document path.
@@ -3722,17 +3722,17 @@
 	Default format saved.	Default format saved.
 	Defaults were kept. Choose a date format to save new defaults.	Defaults were kept. Choose a date format to save new defaults.
 	Invalid date format. Default was not changed.	Invalid date format. Default was not changed.
-	Reference type:	Reference type:
-	Insert reference to:	Insert reference to:
-	For which item:	For which item:
-	Nothing of this type in the document.	Nothing of this type in the document.
-	Heading	Heading
-	Heading text	Heading text
-	Bookmark text	Bookmark text
-	Entire caption	Entire caption
-	Only label and number	Only label and number
-	Page number	Page number
-	Above/below	Above/below
+	Reference type:	ਹਵਾਲੇ ਦੀ ਕਿਸਮ:
+	Insert reference to:	ਇਸ ਦਾ ਹਵਾਲਾ ਪਾਓ:
+	For which item:	ਕਿਹੜੀ ਚੀਜ਼ ਲਈ:
+	Nothing of this type in the document.	ਦਸਤਾਵੇਜ਼ ਵਿੱਚ ਇਸ ਕਿਸਮ ਦੀ ਕੋਈ ਚੀਜ਼ ਨਹੀਂ.
+	Heading	ਸਿਰਲੇਖ
+	Heading text	ਸਿਰਲੇਖ ਦੀ ਲਿਖਤ
+	Bookmark text	ਬੁੱਕਮਾਰਕ ਦੀ ਲਿਖਤ
+	Entire caption	ਪੂਰੀ ਸਿਰਲੇਖੀ ਟਿੱਪਣੀ
+	Only label and number	ਸਿਰਫ਼ ਲੇਬਲ ਅਤੇ ਨੰਬਰ
+	Page number	ਸਫ਼ਾ ਨੰਬਰ
+	Above/below	ਉੱਪਰ/ਹੇਠਾਂ
 	Edit Chart Title	Edit Chart Title
 	Edit Title…	Edit Title…
 	The selection changed while this dialog was open. Cancel, then choose Edit Title again.	The selection changed while this dialog was open. Cancel, then choose Edit Title again.
@@ -3752,55 +3752,55 @@
 	Statute: 1 / 1(a) / 1(a)(1)	Statute: 1 / 1(a) / 1(a)(1)
 	{n} results	{n} results
 	Couldn't copy to the clipboard. Try again; after a Cut, undo it first.	Couldn't copy to the clipboard. Try again; after a Cut, undo it first.
-	{name} options	{name} options
+	{name} options	{name} ਦੀਆਂ ਚੋਣਾਂ
 	Open list	Open list
-	Account	Account
+	Account	ਖਾਤਾ
 	Previous Styles	Previous Styles
 	Next Styles	Next Styles
-	Go to Record	Go to Record
+	Go to Record	ਰਿਕਾਰਡ ਉੱਤੇ ਜਾਓ
 	Style set: {name}	Style set: {name}
-	Basic	Basic
+	Basic	ਮੁੱਢਲਾ
 	Shaded	Shaded
 	Casual	Casual
 	Minimalist	Minimalist
-	Bright Green	Bright Green
-	Dark Blue	Dark Blue
-	Dark Red	Dark Red
-	Dark Yellow	Dark Yellow
-	Gray-25%	Gray-25%
-	Gray-50%	Gray-50%
-	Green	Green
-	Pink	Pink
-	Teal	Teal
-	Turquoise	Turquoise
-	Violet	Violet
-	White	White
-	Yellow	Yellow
+	Bright Green	ਚਮਕੀਲਾ ਹਰਾ
+	Dark Blue	ਗੂੜ੍ਹਾ ਨੀਲਾ
+	Dark Red	ਗੂੜ੍ਹਾ ਲਾਲ
+	Dark Yellow	ਗੂੜ੍ਹਾ ਪੀਲਾ
+	Gray-25%	ਸਲੇਟੀ-25%
+	Gray-50%	ਸਲੇਟੀ-50%
+	Green	ਹਰਾ
+	Pink	ਗੁਲਾਬੀ
+	Teal	ਨੀਲਾ-ਹਰਾ
+	Turquoise	ਫਿਰੋਜ਼ੀ
+	Violet	ਜਾਮਨੀ
+	White	ਚਿੱਟਾ
+	Yellow	ਪੀਲਾ
 	Tab stop type	Tab stop type
-	Local font access is not supported by your browser.	Local font access is not supported by your browser.
-	Local font access was denied.	Local font access was denied.
-	Loaded {count} system fonts.	Loaded {count} system fonts.
+	Local font access is not supported by your browser.	ਤੁਹਾਡਾ ਬ੍ਰਾਊਜ਼ਰ ਸਥਾਨਕ ਫ਼ੌਂਟ ਪਹੁੰਚ ਦਾ ਸਮਰਥਨ ਨਹੀਂ ਕਰਦਾ.
+	Local font access was denied.	ਸਥਾਨਕ ਫ਼ੌਂਟ ਪਹੁੰਚ ਦੀ ਇਜਾਜ਼ਤ ਨਹੀਂ ਦਿੱਤੀ ਗਈ.
+	Loaded {count} system fonts.	ਸਿਸਟਮ ਦੇ {count} ਫ਼ੌਂਟ ਲੋਡ ਕੀਤੇ ਗਏ.
 	No system fonts were loaded; some failed or were skipped.	No system fonts were loaded; some failed or were skipped.
 	No system fonts were found.	No system fonts were found.
-	All system fonts are already available.	All system fonts are already available.
+	All system fonts are already available.	ਸਿਸਟਮ ਦੇ ਸਾਰੇ ਫ਼ੌਂਟ ਪਹਿਲਾਂ ਹੀ ਉਪਲਬਧ ਹਨ.
 	Picture too large to display	Picture too large to display
 	Make the picture smaller to show it	Make the picture smaller to show it
-	First Line Indent	First Line Indent
+	First Line Indent	ਪਹਿਲੀ ਲਾਈਨ ਦਾ ਹਾਸ਼ੀਆ
 	Left Indent	Left Indent
 	Right Indent	Right Indent
-	Odd Banded Rows	Odd Banded Rows
-	Even Banded Rows	Even Banded Rows
-	Odd Banded Columns	Odd Banded Columns
-	Even Banded Columns	Even Banded Columns
-	Top Left Cell	Top Left Cell
-	Top Right Cell	Top Right Cell
-	Bottom Left Cell	Bottom Left Cell
-	Bottom Right Cell	Bottom Right Cell
-	Inside Horizontal Border	Inside Horizontal Border
-	Inside Vertical Border	Inside Vertical Border
+	Odd Banded Rows	ਟਾਂਕ ਨੰਬਰ ਵਾਲੀਆਂ ਰੰਗਦਾਰ ਕਤਾਰਾਂ
+	Even Banded Rows	ਜਿਸਤ ਨੰਬਰ ਵਾਲੀਆਂ ਰੰਗਦਾਰ ਕਤਾਰਾਂ
+	Odd Banded Columns	ਟਾਂਕ ਨੰਬਰ ਵਾਲੇ ਰੰਗਦਾਰ ਕਾਲਮ
+	Even Banded Columns	ਜਿਸਤ ਨੰਬਰ ਵਾਲੇ ਰੰਗਦਾਰ ਕਾਲਮ
+	Top Left Cell	ਉੱਪਰ ਖੱਬਾ ਸੈੱਲ
+	Top Right Cell	ਉੱਪਰ ਸੱਜਾ ਸੈੱਲ
+	Bottom Left Cell	ਹੇਠਾਂ ਖੱਬਾ ਸੈੱਲ
+	Bottom Right Cell	ਹੇਠਾਂ ਸੱਜਾ ਸੈੱਲ
+	Inside Horizontal Border	ਅੰਦਰਲਾ ਲੇਟਵਾਂ ਕਿਨਾਰਾ
+	Inside Vertical Border	ਅੰਦਰਲਾ ਖੜ੍ਹਵਾਂ ਕਿਨਾਰਾ
 	Apply to edges	Apply to edges
 	{path} already exists; choose another name	{path} already exists; choose another name
-	Old menu keys: Alt, {keys}. Keep typing, or press Esc to cancel.	Old menu keys: Alt, {keys}. Keep typing, or press Esc to cancel.
+	Old menu keys: Alt, {keys}. Keep typing, or press Esc to cancel.	ਪੁਰਾਣੀਆਂ ਮੀਨੂ ਕੁੰਜੀਆਂ: Alt, {keys}. ਟਾਈਪ ਕਰਦੇ ਰਹੋ, ਜਾਂ ਰੱਦ ਕਰਨ ਲਈ Esc ਦਬਾਓ.
 	Comments from the document properties	Comments from the document properties
 	Tags from the document properties	Tags from the document properties
 	Who saved this document last	Who saved this document last
@@ -3812,5 +3812,25 @@
 	Align Bottom	Align Bottom
 	Align to Page	Align to Page
 	Align to Margin	Align to Margin
-	Type a size in any unit, such as 3 cm or 300 px.	Type a size in any unit, such as 3 cm or 300 px.
-	Type a size in any unit, such as 5 cm or 300 px. The other side follows, so the picture keeps its proportions.	Type a size in any unit, such as 5 cm or 300 px. The other side follows, so the picture keeps its proportions.
+	Type a size in any unit, such as 3 cm or 300 px.	ਕਿਸੇ ਵੀ ਇਕਾਈ ਵਿੱਚ ਆਕਾਰ ਟਾਈਪ ਕਰੋ, ਜਿਵੇਂ 3 cm ਜਾਂ 300 px.
+	Type a size in any unit, such as 5 cm or 300 px. The other side follows, so the picture keeps its proportions.	ਕਿਸੇ ਵੀ ਇਕਾਈ ਵਿੱਚ ਆਕਾਰ ਟਾਈਪ ਕਰੋ, ਜਿਵੇਂ 5 cm ਜਾਂ 300 px. ਦੂਜਾ ਪਾਸਾ ਵੀ ਨਾਲ ਬਦਲਦਾ ਹੈ, ਇਸ ਲਈ ਚਿੱਤਰ ਦਾ ਅਨੁਪਾਤ ਕਾਇਮ ਰਹਿੰਦਾ ਹੈ.
+	1.5 lines	1.5 lines
+	Outline level:	Outline level:
+	Paper	ਕਾਗਜ਼
+	Paper size:	ਕਾਗਜ਼ ਦਾ ਆਕਾਰ:
+	Custom size	ਕਸਟਮ ਆਕਾਰ
+	Section start:	Section start:
+	New Column	New Column
+	Selected text	ਚੁਣੀ ਲਿਖਤ
+	Header from Top	Header from Top
+	Footer from Bottom	Footer from Bottom
+	More Paper Sizes…	ਹੋਰ ਕਾਗਜ਼ ਆਕਾਰ…
+	Custom Properties	Custom Properties
+	Advanced Properties…	ਉੱਨਤ ਵਿਸ਼ੇਸ਼ਤਾਵਾਂ…
+	Modify	ਸੋਧੋ
+	Property names are 1–{max} characters.	ਵਿਸ਼ੇਸ਼ਤਾ ਦੇ ਨਾਮ 1–{max} ਅੱਖਰਾਂ ਦੇ ਹਨ.
+	Property values are at most {max} bytes.	ਵਿਸ਼ੇਸ਼ਤਾ ਦੇ ਮੁੱਲ ਵੱਧ ਤੋਂ ਵੱਧ {max} ਬਾਈਟਾਂ ਦੇ ਹਨ.
+	Only text properties can be changed.	ਸਿਰਫ਼ ਲਿਖਤ ਦੀਆਂ ਵਿਸ਼ੇਸ਼ਤਾਵਾਂ ਬਦਲੀਆਂ ਜਾ ਸਕਦੀਆਂ ਹਨ.
+	This document has no custom properties.	ਇਸ ਦਸਤਾਵੇਜ਼ ਵਿੱਚ ਕੋਈ ਕਸਟਮ ਵਿਸ਼ੇਸ਼ਤਾ ਨਹੀਂ ਹੈ.
+	Properties that aren't text, such as numbers and dates, can only be deleted.	Properties that aren't text, such as numbers and dates, can only be deleted.
+	There are no records from {from} to {to}.	There are no records from {from} to {to}.

@@ -72,8 +72,8 @@
 	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Uložené. Pre úpravy vo formátovanom zobrazení bol Markdown zapísaný znova, takže jeho vlastné rozloženie sa nezachovalo.
 	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Tento dokument má obsah, ktorý Markdown nedokáže uchovať. Zmena textu tu ho odstráni; jedno vrátenie späť ho potom obnoví.
 	a, b, c, …	a, b, c, …
-	AaBbCcDd	AaBbCcDd
-	AaBbYyZz	AaBbYyZz
+	AaBbCcDd	AaÁáČčĎď
+	AaBbYyZz	AaÁáÔôŽž
 	About	O programe
 	About Doc4Me	O programe Doc4Me
 	Above Chart	Nad grafom
@@ -1808,7 +1808,7 @@
 	Page Breaks	Zlomy strán
 	Page Color	Farba strany
 	Page display	Zobrazenie strany
-	Page Down	Page Down
+	Page Down	O stranu nadol
 	Page image (*.jpg, *.jpeg)	Obrázok strany (*.jpg, *.jpeg)
 	Page image (*.png)	Obrázok strany (*.png)
 	Page Movement	Posun strán
@@ -1818,7 +1818,7 @@
 	Page on which a bookmarked passage falls	Strana, na ktorej sa nachádza pasáž označená záložkou
 	Page Setup	Vzhľad strany
 	Page title	Názov strany
-	Page Up	Page Up
+	Page Up	O stranu nahor
 	Page Width	Šírka strany
 	Page width	Šírka strany
 	Page X of Y	Strana X z Y
@@ -1952,7 +1952,7 @@
 	Protect	Chrániť
 	Protect Document	Chrániť dokument
 	PRs	PR
-	pt	pt
+	pt	b
 	Publisher	Vydavateľ
 	Punctuation	Interpunkcia
 	Put the caret in a content control first.	Najprv umiestnite kurzor do ovládacieho prvku obsahu.
@@ -2844,11 +2844,11 @@
 	{n} entries marked.	Označené položky: {n}.
 	{n} lines	Riadky: {n}
 	{n} of {of} recipients	Adresáti: {n} z {of}
-	{n} pt	{n} pt
+	{n} pt	{n} b
 	{n} records	Záznamy: {n}
 	{n} revisions	Revízie: {n}
 	{selected} of {words} words	Počet slov: {words}; vybraté: {selected}
-	{size} pt	{size} pt
+	{size} pt	{size} b
 	{words} words	Počet slov: {words}
 	{w} × {h} in	{w} × {h} in
 	{w} × {h} mm	{w} × {h} mm
@@ -3020,12 +3020,12 @@
 	Frame spacing:	Frame spacing:
 	Frames:	Frames:
 	Frameset Properties	Frameset Properties
-	Hide	Hide
+	Hide	Skryť
 	Margin height:	Margin height:
 	Margin width:	Margin width:
 	No resize	No resize
 	No schema references	No schema references
-	Optional	Optional
+	Optional	Voliteľné
 	Optional, 0–1000	Optional, 0–1000
 	Pixels (0–100)	Pixels (0–100)
 	Remove Attribute	Remove Attribute
@@ -3045,7 +3045,7 @@
 	This document has no custom XML stores.	This document has no custom XML stores.
 	This store has no datastore properties part for schema references.	This store has no datastore properties part for schema references.
 	This store has no elements available for editing.	This store has no elements available for editing.
-	Value:	Value:
+	Value:	Hodnota:
 	View and manage schema references associated with custom XML stores.	View and manage schema references associated with custom XML stores.
 	XML Element Attributes	XML Element Attributes
 	XML Options	XML Options
@@ -3062,27 +3062,27 @@
 	Applies to new blank documents. Open documents and templates keep their own fonts.	Applies to new blank documents. Open documents and templates keep their own fonts.
 	Black arrow	Black arrow
 	Book fold	Book fold
-	Bookmarks	Bookmarks
+	Bookmarks	Záložky
 	Bottom edge	Bottom edge
 	Bring in Front of Text	Bring in Front of Text
-	Bring to Front	Bring to Front
+	Bring to Front	Preniesť úplne dopredu
 	Browse Google Drive…	Browse Google Drive…
 	Browse OneDrive…	Browse OneDrive…
-	Bullet character	Bullet character
+	Bullet character	Znak odrážky
 	Caption label	Caption label
 	Cat	Cat
 	Centred across the page.	Centred across the page.
 	Changes only the arrow. The pointers for typing text, links and resizing stay the system's.	Changes only the arrow. The pointers for typing text, links and resizing stay the system's.
 	Check Automatically	Check Automatically
-	Check for Updates	Check for Updates
+	Check for Updates	Vyhľadať aktualizácie
 	Check for updates automatically?	Check for updates automatically?
 	Check for updates when Doc4Me starts	Check for updates when Doc4Me starts
 	Check for\nUpdates	Check for\nUpdates
 	Check the internet connection, then try again from Help › Check for Updates.	Check the internet connection, then try again from Help › Check for Updates.
-	Checking for updates…	Checking for updates…
+	Checking for updates…	Vyhľadávajú sa aktualizácie…
 	Chick	Chick
 	Choose a document to open	Choose a document to open
-	Clear all	Clear all
+	Clear all	Vymazať všetko
 	Comes with Windows; not offered on its own	Comes with Windows; not offered on its own
 	Complex-script font:	Complex-script font:
 	Complex-script language:	Complex-script language:
@@ -3091,15 +3091,15 @@
 	Connecting to cloud storage…	Connecting to cloud storage…
 	Contents	Contents
 	Continue Numbering	Continue Numbering
-	Continue without restoring	Continue without restoring
+	Continue without restoring	Pokračovať bez obnovenia
 	Corner Radius	Corner Radius
 	Couldn't check for updates	Couldn't check for updates
 	Couldn't save {name} to cloud storage: {error}	Couldn't save {name} to cloud storage: {error}
-	Couldn't save {name}, so it is still open and nothing was lost: {error}	Couldn't save {name}, so it is still open and nothing was lost: {error}
+	Couldn't save {name}, so it is still open and nothing was lost: {error}	Dokument {name} sa nepodarilo uložiť, preto zostal otvorený a nič sa nestratilo: {error}
 	Default font:	Default font:
 	Different first page	Different first page
-	Discard recovery copy	Discard recovery copy
-	Discard the recovery copy of {name}?	Discard the recovery copy of {name}?
+	Discard recovery copy	Zahodiť kópiu na obnovenie
+	Discard the recovery copy of {name}?	Zahodiť kópiu na obnovenie dokumentu {name}?
 	Distance:	Distance:
 	Doc4Me can ask GitHub once a day when it starts whether a newer version has been released, then offer the download.	Doc4Me can ask GitHub once a day when it starts whether a newer version has been released, then offer the download.
 	Doc4Me doesn't remember the documents you open. Turn it on in File › Options › Advanced.	Doc4Me doesn't remember the documents you open. Turn it on in File › Options › Advanced.
@@ -3108,9 +3108,9 @@
 	Don't Check	Don't Check
 	Don't show on the first page of the section	Don't show on the first page of the section
 	Dot dot dash	Dot dot dash
-	Dot-dot-dash	Dot-dot-dash
+	Dot-dot-dash	Bodka-bodka-pomlčka
 	Double wave	Double wave
-	Download	Download
+	Download	Stiahnuť
 	Download from {publisher}	Download from {publisher}
 	Download the font, unpack the .zip file, then pick the font files:	Download the font, unpack the .zip file, then pick the font files:
 	Each line shows	Each line shows
@@ -3119,13 +3119,13 @@
 	Figures	Figures
 	Font Effects	Font Effects
 	Font in the document	Font in the document
-	Font size:	Font size:
-	Fonts come with licence terms. Read the publisher's terms on the download page: following them is up to you.	Fonts come with licence terms. Read the publisher's terms on the download page: following them is up to you.
+	Font size:	Veľkosť písma:
+	Fonts come with licence terms. Read the publisher's terms on the download page: following them is up to you.	Na písma sa vzťahujú licenčné podmienky. Prečítajte si ich na stránke vydavateľa, z ktorej písmo sťahujete. Za ich dodržanie zodpovedáte vy.
 	For the web app, register a Google Web application client and a Microsoft Single-page application redirect URI. The GitHub Pages redirect URI is https://veevie55.github.io/doc4me/oauth-callback.html; on another host use <site-base>/oauth-callback.html. Doc4Me uses PKCE for Microsoft sign-in, keeps access tokens only in browser memory, and stores only public client IDs in browser preferences. Saving requests the provider's write permission.	For the web app, register a Google Web application client and a Microsoft Single-page application redirect URI. The GitHub Pages redirect URI is https://veevie55.github.io/doc4me/oauth-callback.html; on another host use <site-base>/oauth-callback.html. Doc4Me uses PKCE for Microsoft sign-in, keeps access tokens only in browser memory, and stores only public client IDs in browser preferences. Saving requests the provider's write permission.
 	Formatting Pane	Formatting Pane
 	Get it from	Get it from
-	Get the Missing Fonts	Get the Missing Fonts
-	Get the Missing Fonts…	Get the Missing Fonts…
+	Get the Missing Fonts	Získať chýbajúce písma
+	Get the Missing Fonts…	Získať chýbajúce písma…
 	Gold arrow	Gold arrow
 	Google Drive OAuth client ID	Google Drive OAuth client ID
 	Grey boxes are level numbers; add one from Include level number from. Type anything around them, such as a dot or ข้อ.	Grey boxes are level numbers; add one from Include level number from. Type anything around them, such as a dot or a Thai list marker.
@@ -3134,31 +3134,31 @@
 	Hyphens	Hyphens
 	In the document	In the document
 	Insert at Cursor	Insert at Cursor
-	Its licence limits who may use it: read the terms first.	Its licence limits who may use it: read the terms first.
+	Its licence limits who may use it: read the terms first.	Licencia obmedzuje okruh používateľov. Najprv si prečítajte podmienky.
 	Kan Khod	Kan Khod
 	Krajang	Krajang
 	Label, number and title	Label, number and title
-	Language:	Language:
+	Language:	Jazyk:
 	Large arrow	Large arrow
-	Later	Later
+	Later	Neskôr
 	Line Arrangement	Line Arrangement
-	Link to:	Link to:
+	Link to:	Prepojiť s:
 	List name:	List name:
 	List settings are unavailable.	List settings are unavailable.
-	Local recovery is unavailable or still loading.	Local recovery is unavailable or still loading.
+	Local recovery is unavailable or still loading.	Lokálna obnova nie je dostupná alebo sa ešte načítava.
 	Measured from the left edge to the start of the number.	Measured from the left edge to the start of the number.
 	Measured from the right edge to the end of the number.	Measured from the right edge to the end of the number.
 	Measured to the baseline of the number.	Measured to the baseline of the number.
-	Mirror margins	Mirror margins
-	More Underlines…	More Underlines…
+	Mirror margins	Zrkadlové okraje
+	More Underlines…	Ďalšie podčiarknutia…
 	Mouse pointer:	Mouse pointer:
 	Multiple pages:	Multiple pages:
 	My Lists	My Lists
 	No downloadable fonts are listed for this document.	No downloadable fonts are listed for this document.
-	No recovery copies.	No recovery copies.
+	No recovery copies.	Žiadne kópie na obnovenie.
 	No supported documents were found in the cloud folder.	No supported documents were found in the cloud folder.
 	Not in the document yet	Not in the document yet
-	Not installed — shown as	Not installed — shown as
+	Not installed — shown as	Nenainštalované – zobrazuje sa ako
 	Number only	Number only
 	Object order	Object order
 	Object Pane	Object Pane
@@ -3169,48 +3169,48 @@
 	Only the release request is sent. No document or personal information is included. Change this in File › Options › General.	Only the release request is sent. No document or personal information is included. Change this in File › Options › General.
 	Open from Google Drive	Open from Google Drive
 	Open from Google Drive or OneDrive	Open from Google Drive or OneDrive
-	Open link	Open link
+	Open link	Otvoriť odkaz
 	Open recovery copies…	Open recovery copies…
 	Or install it for every app: copy the font files to the .local/share/fonts folder in your home folder, then restart Doc4Me.	Or install it for every app: copy the font files to the .local/share/fonts folder in your home folder, then restart Doc4Me.
 	Or install it for every app: double-click each font file and choose Install in Font Book, then restart Doc4Me.	Or install it for every app: double-click each font file and choose Install in Font Book, then restart Doc4Me.
 	Or install it for every app: select the font files, right-click and choose Install, then restart Doc4Me.	Or install it for every app: select the font files, right-click and choose Install, then restart Doc4Me.
-	Order	Order
+	Order	Poradie
 	page	page
 	Page Number Position	Page Number Position
 	Page Number Position…	Page Number Position…
-	Page Setup…	Page Setup…
+	Page Setup…	Nastavenie strany…
 	Paste a Google Drive link	Paste a Google Drive link
 	Paste a Google Drive or OneDrive link	Paste a Google Drive or OneDrive link
 	Pha khao ma	Pha khao ma
 	Pikul flowers	Pikul flowers
-	Place in This Document	Place in This Document
+	Place in This Document	Umiestniť do tohto dokumentu
 	Place the cursor in a table to apply a table style.	Place the cursor in a table to apply a table style.
 	Place the cursor in a table to edit table style options.	Place the cursor in a table to edit table style options.
 	Place the page number at a set distance from the edges of the paper.	Place the page number at a set distance from the edges of the paper.
 	Prajam Yam	Prajam Yam
 	Rabbit	Rabbit
 	Raise (+) or lower (−) by (pt):	Raise (+) or lower (−) by (pt):
-	Recover documents	Recover documents
-	Recovery copy	Recovery copy
-	Recovery is disabled while this document has a password.	Recovery is disabled while this document has a password.
+	Recover documents	Obnoviť dokumenty
+	Recovery copy	Kópia na obnovenie
+	Recovery is disabled while this document has a password.	Obnova nie je dostupná, kým má tento dokument nastavené heslo.
 	Remember recently opened documents	Remember recently opened documents
 	Remove from list	Remove from list
 	Remove from My Lists	Remove from My Lists
 	Remove Space Before Paragraph	Remove Space Before Paragraph
 	Restore an unsaved copy after Doc4Me closes unexpectedly.	Restore an unsaved copy after Doc4Me closes unexpectedly.
-	Restore opens an unsaved copy. Your original file stays unchanged.	Restore opens an unsaved copy. Your original file stays unchanged.
+	Restore opens an unsaved copy. Your original file stays unchanged.	Obnovením sa otvorí neuložená kópia. Pôvodný súbor zostane nezmenený.
 	Save a copy as	Save a copy as
 	Save as Picture…	Save as Picture…
 	Save in My Lists, for every document	Save in My Lists, for every document
 	Saved {name} to {provider}.	Saved {name} to {provider}.
 	Saving {name} to cloud storage…	Saving {name} to cloud storage…
-	Saving {name} was cancelled, so it is still open and nothing was lost.	Saving {name} was cancelled, so it is still open and nothing was lost.
+	Saving {name} was cancelled, so it is still open and nothing was lost.	Ukladanie dokumentu {name} sa zrušilo, preto zostáva otvorený a nič sa nestratilo.
 	Scale and Spacing	Scale and Spacing
 	Scale width (%):	Scale width (%):
 	Select a picture, shape, chart or SmartArt graphic to edit its formatting.	Select a picture, shape, chart or SmartArt graphic to edit its formatting.
-	Select a place in this document:	Select a place in this document:
+	Select a place in this document:	Vyberte miesto v tomto dokumente:
 	Send Behind Text	Send Behind Text
-	Send to Back	Send to Back
+	Send to Back	Presunúť úplne dozadu
 	Set up a Google desktop OAuth client	Set up a Google desktop OAuth client
 	Set up a Google web OAuth client	Set up a Google web OAuth client
 	Set up a Microsoft desktop app	Set up a Microsoft desktop app
@@ -3218,11 +3218,11 @@
 	Shading behind the selected characters (not the highlight color).	Shading behind the selected characters (not the highlight color).
 	Sheets in booklet:	Sheets in booklet:
 	Show caption label over number column	Show caption label over number column
-	Shown in substitute fonts. Click for details.	Shown in substitute fonts. Click for details.
+	Shown in substitute fonts. Click for details.	Používajú sa náhradné písma. Kliknutím zobrazíte podrobnosti.
 	Shown with	Shown with
 	Single pages	Single pages
 	Skip this version	Skip this version
-	Start-up	Start-up
+	Start-up	Spustenie
 	System pointer	System pointer
 	Tab leader	Tab leader
 	Table Pane	Table Pane
@@ -3234,115 +3234,115 @@
 	Thai report	Thai report
 	The cloud copy was saved; newer local edits still need saving.	The cloud copy was saved; newer local edits still need saving.
 	Their text is shown in another font, so it may not look as it was written.	Their text is shown in another font, so it may not look as it was written.
-	This cannot be undone. Your original file stays unchanged.	This cannot be undone. Your original file stays unchanged.
+	This cannot be undone. Your original file stays unchanged.	Tento krok sa nedá vrátiť späť. Pôvodný súbor zostane nezmenený.
 	This document uses fonts that aren't installed	This document uses fonts that aren't installed
 	Title only	Title only
 	Top bar motif:	Top bar motif:
 	Top edge	Top edge
-	Top of the Document	Top of the Document
+	Top of the Document	Začiatok dokumentu
 	Underlining:	Underlining:
 	Unsaved copies can be recovered from File › Recover.	Unsaved copies can be recovered from File › Recover.
 	Update All	Update All
 	Update checks are unavailable in this build.	Update checks are unavailable in this build.
-	Updates	Updates
+	Updates	Aktualizácie
 	Use a public desktop app registration and PKCE. Google may require its Desktop app client secret during token exchange; if configured, it is included in the built app as a public, extractable value and is not saved in preferences. OAuth tokens stay in memory and in a private, temporary curl config that is removed after each request; tokens aren't saved in preferences. Saving asks for write access (Google Drive: drive; OneDrive: Files.ReadWrite). Doc4Me uses it to save the document you choose.	Use a public desktop app registration and PKCE. Google may require its Desktop app client secret during token exchange; if configured, it is included in the built app as a public, extractable value and is not saved in preferences. OAuth tokens stay in memory and in a private, temporary curl config that is removed after each request; tokens aren't saved in preferences. Saving asks for write access (Google Drive: drive; OneDrive: Files.ReadWrite). Doc4Me uses it to save the document you choose.
 	Use Doc4Me's default font	Use Doc4Me's default font
 	View only — no changes or suggestions	View only — no changes or suggestions
-	Waiting for the save to finish…	Waiting for the save to finish…
+	Waiting for the save to finish…	Čaká sa na dokončenie ukladania…
 	When creating new documents	When creating new documents
 	White arrow	White arrow
 	You have {version}. The download page has what's new and how to install it.	You have {version}. The download page has what's new and how to install it.
 	You're up to date	You're up to date
 	{n} fonts not installed	{n} fonts not installed
-	…and {n} more	…and {n} more
+	…and {n} more	…a ďalšie ({n})
 
 # Command registry label fallbacks: replace with native translations in a future localization pass.
-	AutoFit Column by Double-Clicking	AutoFit Column by Double-Clicking
+	AutoFit Column by Double-Clicking	Prispôsobiť šírku stĺpca dvojitým kliknutím
 	Book Fold	Book Fold
-	Context Menu	Context Menu
-	Copy to	Copy to
+	Context Menu	Kontextová ponuka
+	Copy to	Kopírovať do
 	Current Selection	Current Selection
-	Delete Bookmark	Delete Bookmark
+	Delete Bookmark	Odstrániť záložku
 	Drag Selected Text	Drag Selected Text
 	Embed Fonts in the File	Embed Fonts in the File
-	Filter Recipients	Filter Recipients
+	Filter Recipients	Filtrovať príjemcov
 	Font Embedding Settings	Font Embedding Settings
 	Format Chart	Format Chart
 	Format Selection	Format Selection
-	Full Screen	Full Screen
+	Full Screen	Celá obrazovka
 	Header & Footer State	Header & Footer State
 	Hide Page Number on This Page	Hide Page Number on This Page
-	Insert Row or Column by Clicking	Insert Row or Column by Clicking
-	Load System Installed Fonts…	Load System Installed Fonts…
-	Lock	Lock
-	Missing Fonts	Missing Fonts
+	Insert Row or Column by Clicking	Vložiť riadok alebo stĺpec kliknutím
+	Load System Installed Fonts…	Načítať systémové písma…
+	Lock	Uzamknúť
+	Missing Fonts	Chýbajúce písma
 	Move Line Ends	Move Line Ends
-	Move Table by Dragging	Move Table by Dragging
+	Move Table by Dragging	Presunúť tabuľku potiahnutím
 	Page Number on Page	Page Number on Page
 	Panes	Panes
-	Privacy Options	Privacy Options
-	Privacy Settings	Privacy Settings
+	Privacy Options	Možnosti ochrany súkromia
+	Privacy Settings	Nastavenia ochrany súkromia
 	Remove Empty New Headers and Footers	Remove Empty New Headers and Footers
-	Rename Document	Rename Document
+	Rename Document	Premenovať dokument
 	Save as Picture	Save as Picture
-	Select Table Cells by Clicking	Select Table Cells by Clicking
+	Select Table Cells by Clicking	Vyberať bunky tabuľky kliknutím
 	Show Document Text	Show Document Text
-	Sort Recipients	Sort Recipients
+	Sort Recipients	Zoradiť príjemcov
 	Table of Contents Settings	Table of Contents Settings
 	Tables of Contents	Tables of Contents
-	Title Bar	Title Bar
+	Title Bar	Záhlavie okna
 	Turn on Landscape Pages	Turn on Landscape Pages
-	Type Character Code	Type Character Code
-	Undo Actions	Undo Actions
-	Undo History	Undo History
+	Type Character Code	Zadať kód znaku
+	Undo Actions	Vrátiť späť akcie
+	Undo History	História vrátených akcií
 	View only	View only
 
 # Audit-visible English fallback entries: localize in a future session.
 	Automatic follows the system region for new blank documents, default units, and decimal separators.	Automatic follows the system region for new blank documents, default units, and decimal separators.
 	Back to the formatting the text had when this opened	Back to the formatting the text had when this opened
-	Background	Background
-	Border	Border
-	Bulgarian	Bulgarian
+	Background	Pozadie
+	Border	Orámovanie
+	Bulgarian	bulharčina
 	Chart Area	Chart Area
-	Croatian	Croatian
+	Croatian	Chorvátčina
 	Data and Type	Data and Type
-	Dictionaries	Dictionaries
-	Dictionaries folder:	Dictionaries folder:
+	Dictionaries	Slovníky
+	Dictionaries folder:	Priečinok so slovníkmi:
 	Do not embed common system fonts	Do not embed common system fonts
 	Embed fonts in the file	Embed fonts in the file
 	Embed only the characters used in the document (best for reducing file size)	Embed only the characters used in the document (best for reducing file size)
 	Envelope #10   4.12" × 9.5"	Envelope #10   4.12" × 9.5"
 	Executive   7.25" × 10.5"	Executive   7.25" × 10.5"
-	Existing File or Web Page	Existing File or Web Page
+	Existing File or Web Page	Existujúci súbor alebo webová stránka
 	Fill and Line	Fill and Line
-	Full\nScreen	Full\nScreen
+	Full\nScreen	Celá\nobrazovka
 	Horizontal Axis	Horizontal Axis
 	Hunspell .aff and .dic files here are searched before the system's usual places.	Hunspell .aff and .dic files here are searched before the system's usual places.
-	Leave out the date and time of comments and tracked changes when saving	Leave out the date and time of comments and tracked changes when saving
+	Leave out the date and time of comments and tracked changes when saving	Pri ukladaní vynechať dátum a čas komentárov a sledovaných zmien
 	Legal   8.5" × 14"	Legal   8.5" × 14"
 	Letter   8.5" × 11"	Letter   8.5" × 11"
 	Loose	Loose
 	Manage Lists	Manage Lists
 	Manage Tables of Contents…	Manage Tables of Contents…
-	Narrow  {size} all	Narrow  {size} all
-	Normal  {size} all	Normal  {size} all
+	Narrow  {size} all	Úzke okraje: {size} zo všetkých strán
+	Normal  {size} all	Normálne okraje: {size} zo všetkých strán
 	Not installed	Not installed
-	Not set: the system's usual places	Not set: the system's usual places
+	Not set: the system's usual places	Nenastavené: bežné systémové umiestnenia
 	Object Formatting	Object Formatting
 	Off, File › Home and Open list no documents, and the list is cleared.	Off, File › Home and Open list no documents, and the list is cleared.
 	People who open the document see its text in the fonts you used, even without them installed. A font whose licence doesn't allow embedding is left out.	People who open the document see its text in the fonts you used, even without them installed. A font whose licence doesn't allow embedding is left out.
 	Plot Area	Plot Area
 	Preserve fidelity when sharing this document	Preserve fidelity when sharing this document
-	Privacy for this document	Privacy for this document
-	Region:	Region:
-	Remove my name from comments, changes and file properties when saving	Remove my name from comments, changes and file properties when saving
+	Privacy for this document	Ochrana súkromia v tomto dokumente
+	Region:	Oblasť:
+	Remove my name from comments, changes and file properties when saving	Pri ukladaní odstrániť moje meno z komentárov, zmien a vlastností súboru
 	Rows and Columns	Rows and Columns
-	Shape	Shape
+	Shape	Tvar
 	Size and Position	Size and Position
 	Snap objects to alignment guides	Snap objects to alignment guides
 	Statement   5.5" × 8.5"	Statement   5.5" × 8.5"
 	Tabloid   11" × 17"	Tabloid   11" × 17"
-	The document you are editing keeps the names and dates; only the saved file leaves them out.	The document you are editing keeps the names and dates; only the saved file leaves them out.
+	The document you are editing keeps the names and dates; only the saved file leaves them out.	V upravovanom dokumente mená a dátumy zostanú; vynechajú sa iba z uloženého súboru.
 	Vertical Axis	Vertical Axis
 	While moving or resizing a picture or shape, snap to page edges, margins, centres, and nearby objects. Hold Alt to move freely.	While moving or resizing a picture or shape, snap to page edges, margins, centres, and nearby objects. Hold Alt to move freely.
 	Show full Ribbon (3 rows)	Show full Ribbon (3 rows)
@@ -3350,24 +3350,24 @@
 	Hide Ribbon commands (1 row)	Hide Ribbon commands (1 row)
 	Open Embedded File With…	Open Embedded File With…
 	Save Embedded File As…	Save Embedded File As…
-	Save as Word Template…	Save as Word Template…
+	Save as Word Template…	Uložiť ako šablónu Wordu…
 	What do you want to do with {name}?	What do you want to do with {name}?
 	Files inside a document can come from anyone. Open only those you trust.	Files inside a document can come from anyone. Open only those you trust.
 	Open With…	Open With…
-	Save As…	Save As…
+	Save As…	Uložiť ako…
 	Embedded File	Embedded File
 	Show only the comment at the cursor	Show only the comment at the cursor
-	Moved from:	Moved from:
-	Moved to:	Moved to:
-	Add a period with double-space	Add a period with double-space
-	Set left- and first-indent with tabs and backspaces	Set left- and first-indent with tabs and backspaces
-	Correct TWo INitial CApitals	Correct TWo INitial CApitals
+	Moved from:	Presunuté z:
+	Moved to:	Presunuté do:
+	Add a period with double-space	Po dvojitom stlačení medzerníka vložiť bodku
+	Set left- and first-indent with tabs and backspaces	Nastavovať ľavé odsadenie a odsadenie prvého riadka tabulátorom a klávesom Backspace
+	Correct TWo INitial CApitals	Opraviť DVe POčiatočné VElké PÍsmená
 	Correct accidental use of cAPS LOCK key	Correct accidental use of cAPS LOCK key
 	Keep these initial capitals:	Keep these initial capitals:
 	Automatically add words to list	Automatically add words to list
-	Automatically as you type	Automatically as you type
+	Automatically as you type	Automaticky počas písania
 	Show File › Home when Doc4Me starts	Show File › Home when Doc4Me starts
-	Dictionary file:	Dictionary file:
+	Dictionary file:	Súbor slovníka:
 	Not set: kept with the settings	Not set: kept with the settings
 	A text file with one word per line, such as CUSTOM.DIC, that other programs can share.	A text file with one word per line, such as CUSTOM.DIC, that other programs can share.
 	Adjust sentence and word spacing when pasting	Adjust sentence and word spacing when pasting
@@ -3377,7 +3377,7 @@
 	The status bar counts:	The status bar counts:
 	Linux display server (next start):	Linux display server (next start):
 	Slow	Slow
-	Fast	Fast
+	Fast	Rýchle
 	Wayland	Wayland
 	X11	X11
 	{words} characters	{words} characters
@@ -3385,20 +3385,20 @@
 	Right-click to move this pane	Right-click to move this pane
 	Dock on the Left	Dock on the Left
 	Dock on the Right	Dock on the Right
-	Float	Float
-	Pages per sheet	Pages per sheet
-	Scale to paper size	Scale to paper size
+	Float	Uvoľniť
+	Pages per sheet	Počet strán na hárok
+	Scale to paper size	Prispôsobiť veľkosti papiera
 	1 page per sheet	1 page per sheet
 	2 pages per sheet	2 pages per sheet
 	4 pages per sheet	4 pages per sheet
 	6 pages per sheet	6 pages per sheet
 	9 pages per sheet	9 pages per sheet
 	16 pages per sheet	16 pages per sheet
-	Booklet	Booklet
+	Booklet	Brožúra
 	Booklet, right to left	Booklet, right to left
 	No scaling	No scaling
-	Cancel printing	Cancel printing
-	Printing cancelled. Nothing was sent to the printer.	Printing cancelled. Nothing was sent to the printer.
+	Cancel printing	Zrušiť tlač
+	Printing cancelled. Nothing was sent to the printer.	Tlač bola zrušená. Do tlačiarne sa nič neodoslalo.
 	The printer already has this job. Cancel it in the system's print queue.	The printer already has this job. Cancel it in the system's print queue.
 	Embedded files can't be opened on this system yet. Save a copy instead.	Embedded files can't be opened on this system yet. Save a copy instead.
 	This kind of file can only be saved, not opened from the document.	This kind of file can only be saved, not opened from the document.
@@ -3409,33 +3409,33 @@
 	Personal templates	Personal templates
 	No personal templates found.	No personal templates found.
 	Some templates were omitted. Narrow the folder or remove old templates.	Some templates were omitted. Narrow the folder or remove old templates.
-	Discard…	Discard…
+	Discard…	Zahodiť…
 	Reclaim backups…	Reclaim backups…
 	Same as Previous	Same as Previous
 	{kind} -Section {n}-	{kind} -Section {n}-
 	The page starts right after a table, so its page number can't be hidden on its own.	The page starts right after a table, so its page number can't be hidden on its own.
 	The page starts in the middle of a paragraph, so its page number can't be hidden on its own.	The page starts in the middle of a paragraph, so its page number can't be hidden on its own.
 	Series	Series
-	Solid	Solid
-	No line	No line
+	Solid	Plné
+	No line	Bez čiary
 	Compound type	Compound type
-	Dash type	Dash type
+	Dash type	Typ čiarkovania
 	Rounded corners	Rounded corners
 	Gridlines have no effects.	Gridlines have no effects.
 	Automatic font size	Automatic font size
 	This part shows no text.	This part shows no text.
 	Reset to Automatic	Reset to Automatic
 	Chart Type	Chart Type
-	Undo 1 Action	Undo 1 Action
-	Undo {n} Actions	Undo {n} Actions
-	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes
-	Document name	Document name
-	Rename	Rename
+	Undo 1 Action	Vrátiť späť 1 akciu
+	Undo {n} Actions	Vrátiť späť akcie ({n})
+	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes	Orezávanie priamo na stránke funguje len pri neotočených obrázkoch: najprv nastavte Otočenie na 0° alebo použite polia na orezanie
+	Document name	Názov dokumentu
+	Rename	Premenovať
 	Strikethrough:	Strikethrough:
 	Word files keep one border all round the characters, so there are no separate sides.	Word files keep one border all round the characters, so there are no separate sides.
 	Remove older recovery backups while keeping the most recent readable copy?	Remove older recovery backups while keeping the most recent readable copy?
-	Discard	Discard
-	Item Color	Item Color
+	Discard	Zahodiť
+	Item Color	Farba položky
 	Use Style Color	Use Style Color
 	Reset to Parent	Reset to Parent
 	Based on:	Based on:
@@ -3451,7 +3451,7 @@
 	Special:	Special:
 	Hanging	Hanging
 	Before (pt):	Before (pt):
-	Multiple	Multiple
+	Multiple	Viaceré
 	After (pt):	After (pt):
 	Lines:	Lines:
 	Points:	Points:
@@ -3459,13 +3459,13 @@
 	Width (pt):	Width (pt):
 	Distance from text (pt):	Distance from text (pt):
 	Body text	Body text
-	Level	Level
+	Level	Úroveň
 	Number paragraphs in this style with:	Number paragraphs in this style with:
 	(no numbering)	(no numbering)
 	New list: {sample}	New list: {sample}
 	The level is linked to this style, as Define New Multilevel List's Link level to style does.	The level is linked to this style, as Define New Multilevel List's Link level to style does.
 	Display drop caps	Display drop caps
-	Don't show this again	Don't show this again
+	Don't show this again	Viac nezobrazovať
 	Picture from File	Picture from File
 	Go to Header	Go to Header
 	Go to Footer	Go to Footer
@@ -3476,30 +3476,30 @@
 	A language pack is already downloading.	A language pack is already downloading.
 	Language pack installed.	Language pack installed.
 	Editing is disabled	Editing is disabled
-	Select a picture first.	Select a picture first.
+	Select a picture first.	Najprv vyberte obrázok.
 	Exit Full Screen View	Exit Full Screen View
-	Unlock	Unlock
+	Unlock	Odomknúť
 	Once a day, Doc4Me asks GitHub whether a newer version has been released, then offers its download page. Only the request is sent.	Once a day, Doc4Me asks GitHub whether a newer version has been released, then offers its download page. Only the request is sent.
 	Use editing language	Use editing language
 	Local Hunspell dictionary folder	Local Hunspell dictionary folder
-	Install	Install
+	Install	Nainštalovať
 	Printer settings	Printer settings
 	Native printer settings are unavailable here.	Native printer settings are unavailable here.
 	Printing goes through a PDF you can print from any viewer.	Printing goes through a PDF you can print from any viewer.
-	Submitting print job…	Submitting print job…
-	Emphasis Mark	Emphasis Mark
-	Paragraph Tools	Paragraph Tools
+	Submitting print job…	Odosiela sa tlačová úloha…
+	Emphasis Mark	Značka zvýraznenia
+	Paragraph Tools	Nástroje odseku
 	Save to Document	Save to Document
 	Locked: it can't be moved, resized or edited.	Locked: it can't be moved, resized or edited.
-	Dash	Dash
+	Dash	Čiarka
 	Select Member	Select Member
 	Member	Member
 	Corner Radius:	Corner Radius:
-	OpenDocument Text Template (*.ott)	OpenDocument Text Template (*.ott)
-	Flat OpenDocument Text (*.fodt)	Flat OpenDocument Text (*.fodt)
-	Merge cells before split	Merge cells before split
-	The number must be between 1 and {max}.	The number must be between 1 and {max}.
-	The number must be a divisor of {max}.	The number must be a divisor of {max}.
+	OpenDocument Text Template (*.ott)	Šablóna textu OpenDocument (*.ott)
+	Flat OpenDocument Text (*.fodt)	Text OpenDocument v jednom súbore (*.fodt)
+	Merge cells before split	Pred rozdelením zlúčiť bunky
+	The number must be between 1 and {max}.	Číslo musí byť od 1 do {max}.
+	The number must be a divisor of {max}.	Číslo musí byť deliteľom čísla {max}.
 	Highlighter off: {error}	Highlighter off: {error}
 	Word files cannot keep editable radio groups. Make a copy with the choices as locked labels? This document stays as it is; save it as ODT to keep the groups.	Word files cannot keep editable radio groups. Make a copy with the choices as locked labels? This document stays as it is; save it as ODT to keep the groups.
 	The document changed. Choose Export again to confirm the current document.	The document changed. Choose Export again to confirm the current document.
@@ -3509,16 +3509,16 @@
 	Unable to fit document to one page: explicit page or section breaks prevent page reduction.	Unable to fit document to one page: explicit page or section breaks prevent page reduction.
 	Unable to fit document to one page: no permitted typography adjustment could remove a page.	Unable to fit document to one page: no permitted typography adjustment could remove a page.
 	Unable to shrink document further without reducing text beyond readability limits.	Unable to shrink document further without reducing text beyond readability limits.
-	Table size	Table size
-	AutoFit behavior	AutoFit behavior
-	Initial column width:	Initial column width:
-	AutoFit to contents	AutoFit to contents
-	AutoFit to window	AutoFit to window
-	Separate text at	Separate text at
-	Separate text with	Separate text with
-	Commas	Commas
-	Other:	Other:
-	Stamp	Stamp
+	Table size	Veľkosť tabuľky
+	AutoFit behavior	Automatické prispôsobenie
+	Initial column width:	Počiatočná šírka stĺpca:
+	AutoFit to contents	Prispôsobiť obsahu
+	AutoFit to window	Prispôsobiť oknu
+	Separate text at	Oddeliť text podľa
+	Separate text with	Oddeliť text pomocou
+	Commas	Čiarky
+	Other:	Iné:
+	Stamp	Pečiatka
 	Receive	Receive
 	Draft and Check	Draft and Check
 	Assignment	Assignment
@@ -3541,13 +3541,13 @@
 	Unit name on stamps	Unit name on stamps
 	Stamp Place	Stamp Place
 	Stamp Ink	Stamp Ink
-	Top Right	Top Right
-	Bottom Right	Bottom Right
-	Bottom Left	Bottom Left
-	Blue	Blue
-	Red	Red
-	Black	Black
-	Stamps	Stamps
+	Top Right	Vpravo hore
+	Bottom Right	Vpravo dole
+	Bottom Left	Vľavo dole
+	Blue	Modrá
+	Red	Červená
+	Black	Čierna
+	Stamps	Pečiatky
 	Delete Stamp	Delete Stamp
 	Export My Stamps	Export My Stamps
 	Import Stamps	Import Stamps
@@ -3565,11 +3565,11 @@
 	Work without a window	Work without a window
 	Ask to open Doc4Me	Ask to open Doc4Me
 	Only you can change these settings: a click or key an automation client sends doesn't count.	Only you can change these settings: a click or key an automation client sends doesn't count.
-	Agents can't open or save files: {error}	Agents can't open or save files: {error}
+	Agents can't open or save files: {error}	Agenti nemôžu otvárať ani ukladať súbory: {error}
 	Agents can't connect: {error}	Agents can't connect: {error}
 	Show only records that will be merged	Zobraziť len záznamy, ktoré sa zlúčia
-	Editing footnote	Editing footnote
-	Editing endnote	Editing endnote
+	Editing footnote	Úprava poznámky pod čiarou
+	Editing endnote	Úprava vysvetlivky
 	Complex-script font	Complex-script font
 	East Asian font	East Asian font
 	East Asian font for shared characters	East Asian font for shared characters
@@ -3580,7 +3580,7 @@
 	Emphasis mark	Emphasis mark
 	Character border	Character border
 	Hidden in web view	Hidden in web view
-	Snap to grid	Snap to grid
+	Snap to grid	Prichytávať k mriežke
 	Kerning for fonts	Kerning for fonts
 	{n} pt and above	{n} pt and above
 	Ligatures	Ligatures
@@ -3588,11 +3588,11 @@
 	Complex-script language	Complex-script language
 	East Asian language	East Asian language
 	Don't check spelling or grammar	Don't check spelling or grammar
-	Right-to-left text	Right-to-left text
+	Right-to-left text	Text sprava doľava
 	Complex script	Complex script
 	East Asian typography	East Asian typography
 	Text alignment	Text alignment
-	Text direction	Text direction
+	Text direction	Smer textu
 	Left indent (characters)	Left indent (characters)
 	Right indent (characters)	Right indent (characters)
 	First line (characters)	First line (characters)
@@ -3603,8 +3603,8 @@
 	Automatic space after	Automatic space after
 	Adjust right indent for document grid	Adjust right indent for document grid
 	List item level	List item level
-	In margin	In margin
-	Distance from text	Distance from text
+	In margin	Na okraji
+	Distance from text	Vzdialenosť od textu
 	Kinsoku line breaking	Kinsoku line breaking
 	Break Latin words at line end	Break Latin words at line end
 	Hanging punctuation	Hanging punctuation
@@ -3615,77 +3615,77 @@
 	Comma above	Comma above
 	Circle above	Circle above
 	Dot below	Dot below
-	Check Again	Check Again
-	Not in Dictionary	Not in Dictionary
-	Suggestions	Suggestions
-	Ignore Once	Ignore Once
-	Change…	Change…
-	Change to:	Change to:
-	Add to AutoCorrect	Add to AutoCorrect
-	AutoCorrect Options…	AutoCorrect Options…
-	More options	More options
-	The document or selection changed. Check again to continue.	The document or selection changed. Check again to continue.
-	Recently Used Fonts	Recently Used Fonts
-	All Fonts	All Fonts
-	Macro name:	Macro name:
-	Record…	Record…
-	Stop Recording	Stop Recording
-	There are no macros yet. Record one to add it here.	There are no macros yet. Record one to add it here.
+	Check Again	Znova skontrolovať
+	Not in Dictionary	Nie je v slovníku
+	Suggestions	Návrhy
+	Ignore Once	Tentoraz ignorovať
+	Change…	Zmeniť…
+	Change to:	Zmeniť na:
+	Add to AutoCorrect	Pridať do automatických opráv
+	AutoCorrect Options…	Možnosti automatických opráv…
+	More options	Ďalšie možnosti
+	The document or selection changed. Check again to continue.	Dokument alebo výber sa zmenil. Ak chcete pokračovať, zopakujte kontrolu.
+	Recently Used Fonts	Nedávno použité písma
+	All Fonts	Všetky písma
+	Macro name:	Názov makra:
+	Record…	Nahrať…
+	Stop Recording	Zastaviť nahrávanie
+	There are no macros yet. Record one to add it here.	Zatiaľ tu nie sú žiadne makrá. Nahrajte makro a zobrazí sa tu.
 	Recording “{name}”. Open Macros again to stop.	Recording “{name}”. Open Macros again to stop.
-	Hidden bookmarks	Hidden bookmarks
-	Formula:	Formula:
+	Hidden bookmarks	Skryté záložky
+	Formula:	Vzorec:
 	Number format:	Number format:
-	Paste function:	Paste function:
-	Column {n}	Column {n}
-	Accept All Changes and Stop Tracking	Accept All Changes and Stop Tracking
-	Reject All Changes and Stop Tracking	Reject All Changes and Stop Tracking
-	Delete All Comments in Document	Delete All Comments in Document
-	Delete All Resolved Comments	Delete All Resolved Comments
-	Underline Color	Underline Color
-	Mark the whole document as:	Mark the whole document as:
-	Gradient	Gradient
-	No Gradient	No Gradient
-	Light Variations	Light Variations
-	Dark Variations	Dark Variations
+	Paste function:	Funkcia prilepenia:
+	Column {n}	Stĺpec {n}
+	Accept All Changes and Stop Tracking	Prijať všetky zmeny a zastaviť sledovanie
+	Reject All Changes and Stop Tracking	Odmietnuť všetky zmeny a zastaviť sledovanie
+	Delete All Comments in Document	Odstrániť všetky komentáre v dokumente
+	Delete All Resolved Comments	Odstrániť všetky vyriešené komentáre
+	Underline Color	Farba podčiarknutia
+	Mark the whole document as:	Označiť celý dokument ako:
+	Gradient	Prechod
+	No Gradient	Bez prechodu
+	Light Variations	Svetlé varianty
+	Dark Variations	Tmavé varianty
 	Theme Gradients	Theme Gradients
-	More Gradients…	More Gradients…
+	More Gradients…	Ďalšie prechody…
 	To Bottom Right	To Bottom Right
 	To Bottom Left	To Bottom Left
 	To the Right	To the Right
 	To the Left	To the Left
 	To Top Right	To Top Right
 	To Top Left	To Top Left
-	From Center	From Center
-	From Top Left Corner	From Top Left Corner
-	From Top Right Corner	From Top Right Corner
-	From Bottom Left Corner	From Bottom Left Corner
-	From Bottom Right Corner	From Bottom Right Corner
-	Soft	Soft
-	Lit from Top	Lit from Top
-	Deep	Deep
-	Lit from Bottom	Lit from Bottom
-	Center Glow	Center Glow
+	From Center	Zo stredu
+	From Top Left Corner	Z ľavého horného rohu
+	From Top Right Corner	Z pravého horného rohu
+	From Bottom Left Corner	Z ľavého dolného rohu
+	From Bottom Right Corner	Z pravého dolného rohu
+	Soft	Jemný
+	Lit from Top	Osvetlený zhora
+	Deep	Sýty
+	Lit from Bottom	Osvetlený zdola
+	Center Glow	Žiara zo stredu
 	Gradient type:	Gradient type:
 	Straight	Straight
-	Radial	Radial
-	Rectangular	Rectangular
+	Radial	Radiálny
+	Rectangular	Obdĺžnikový
 	Follows shape	Follows shape
-	Angle:	Angle:
-	Add Stop	Add Stop
+	Angle:	Uhol:
+	Add Stop	Pridať zarážku
 	Remove Stop	Remove Stop
 	Gradient stop	Gradient stop
-	Rotate with shape	Rotate with shape
-	{language} (no dictionary)	{language} (no dictionary)
+	Rotate with shape	Otáčať s tvarom
+	{language} (no dictionary)	{language} (bez slovníka)
 	Spelling isn't checked: add a dictionary for this language in Options › Proofing.	Spelling isn't checked: add a dictionary for this language in Options › Proofing.
-	Suggested	Suggested
-	Find “{text}” in the document	Find “{text}” in the document
+	Suggested	Navrhnuté
+	Find “{text}” in the document	Nájsť „{text}“ v dokumente
 	Expand Selection	Expand Selection
 	Also: s2 (section), l10 (line), +2 or -1 (from here), %50 (halfway).	Also: s2 (section), l10 (line), +2 or -1 (from here), %50 (halfway).
-	Copy path	Copy path
+	Copy path	Kopírovať cestu
 	Copied the document path	Copied the document path
 	The document is no longer on the recent list.	The document is no longer on the recent list.
 	Couldn't copy the document path.	Couldn't copy the document path.
-	File not found	File not found
+	File not found	Súbor sa nenašiel
 	Sort Paragraphs	Sort Paragraphs
 	Sort the selected paragraphs by their text	Sort the selected paragraphs by their text
 	The selected paragraphs changed. Close this and choose Sort again.	The selected paragraphs changed. Close this and choose Sort again.
@@ -3721,20 +3721,20 @@
 	Use the next heading level down, so the outline has no gaps	Use the next heading level down, so the outline has no gaps
 	Custom format	Custom format
 	Update automatically	Update automatically
-	Default format saved.	Default format saved.
+	Default format saved.	Predvolený formát bol uložený.
 	Defaults were kept. Choose a date format to save new defaults.	Defaults were kept. Choose a date format to save new defaults.
 	Invalid date format. Default was not changed.	Invalid date format. Default was not changed.
-	Reference type:	Reference type:
-	Insert reference to:	Insert reference to:
-	For which item:	For which item:
-	Nothing of this type in the document.	Nothing of this type in the document.
-	Heading	Heading
-	Heading text	Heading text
-	Bookmark text	Bookmark text
-	Entire caption	Entire caption
-	Only label and number	Only label and number
-	Page number	Page number
-	Above/below	Above/below
+	Reference type:	Typ odkazu:
+	Insert reference to:	Vložiť odkaz na:
+	For which item:	Pre ktorú položku:
+	Nothing of this type in the document.	V dokumente nie sú žiadne položky tohto typu.
+	Heading	Nadpis
+	Heading text	Text nadpisu
+	Bookmark text	Text záložky
+	Entire caption	Celý popis
+	Only label and number	Len označenie a číslo
+	Page number	Číslo strany
+	Above/below	Nad/pod
 	Edit Chart Title	Edit Chart Title
 	Edit Title…	Edit Title…
 	The selection changed while this dialog was open. Cancel, then choose Edit Title again.	The selection changed while this dialog was open. Cancel, then choose Edit Title again.
@@ -3754,55 +3754,55 @@
 	Statute: 1 / 1(a) / 1(a)(1)	Statute: 1 / 1(a) / 1(a)(1)
 	{n} results	{n} results
 	Couldn't copy to the clipboard. Try again; after a Cut, undo it first.	Couldn't copy to the clipboard. Try again; after a Cut, undo it first.
-	{name} options	{name} options
+	{name} options	Možnosti pre {name}
 	Open list	Open list
-	Account	Account
+	Account	Účet
 	Previous Styles	Previous Styles
 	Next Styles	Next Styles
-	Go to Record	Go to Record
+	Go to Record	Prejsť na záznam
 	Style set: {name}	Style set: {name}
-	Basic	Basic
+	Basic	Základné
 	Shaded	Shaded
 	Casual	Casual
 	Minimalist	Minimalist
-	Bright Green	Bright Green
-	Dark Blue	Dark Blue
-	Dark Red	Dark Red
-	Dark Yellow	Dark Yellow
-	Gray-25%	Gray-25%
-	Gray-50%	Gray-50%
-	Green	Green
-	Pink	Pink
-	Teal	Teal
-	Turquoise	Turquoise
-	Violet	Violet
-	White	White
-	Yellow	Yellow
+	Bright Green	Jasnozelená
+	Dark Blue	Tmavomodrá
+	Dark Red	Tmavočervená
+	Dark Yellow	Tmavožltá
+	Gray-25%	Sivá 25 %
+	Gray-50%	Sivá 50 %
+	Green	Zelená
+	Pink	Ružová
+	Teal	Modrozelená
+	Turquoise	Tyrkysová
+	Violet	Fialová
+	White	Biela
+	Yellow	Žltá
 	Tab stop type	Tab stop type
-	Local font access is not supported by your browser.	Local font access is not supported by your browser.
-	Local font access was denied.	Local font access was denied.
-	Loaded {count} system fonts.	Loaded {count} system fonts.
+	Local font access is not supported by your browser.	Prehliadač nepodporuje prístup k miestnym písmam.
+	Local font access was denied.	Prístup k miestnym písmam bol zamietnutý.
+	Loaded {count} system fonts.	Načítaných systémových písiem: {count}.
 	No system fonts were loaded; some failed or were skipped.	No system fonts were loaded; some failed or were skipped.
 	No system fonts were found.	No system fonts were found.
-	All system fonts are already available.	All system fonts are already available.
+	All system fonts are already available.	Všetky systémové písma sú už dostupné.
 	Picture too large to display	Picture too large to display
 	Make the picture smaller to show it	Make the picture smaller to show it
-	First Line Indent	First Line Indent
+	First Line Indent	Odsadenie prvého riadka
 	Left Indent	Left Indent
 	Right Indent	Right Indent
-	Odd Banded Rows	Odd Banded Rows
-	Even Banded Rows	Even Banded Rows
-	Odd Banded Columns	Odd Banded Columns
-	Even Banded Columns	Even Banded Columns
-	Top Left Cell	Top Left Cell
-	Top Right Cell	Top Right Cell
-	Bottom Left Cell	Bottom Left Cell
-	Bottom Right Cell	Bottom Right Cell
-	Inside Horizontal Border	Inside Horizontal Border
-	Inside Vertical Border	Inside Vertical Border
+	Odd Banded Rows	Nepárne pruhované riadky
+	Even Banded Rows	Párne pruhované riadky
+	Odd Banded Columns	Nepárne pruhované stĺpce
+	Even Banded Columns	Párne pruhované stĺpce
+	Top Left Cell	Ľavá horná bunka
+	Top Right Cell	Pravá horná bunka
+	Bottom Left Cell	Ľavá dolná bunka
+	Bottom Right Cell	Pravá dolná bunka
+	Inside Horizontal Border	Vnútorné vodorovné orámovanie
+	Inside Vertical Border	Vnútorné zvislé orámovanie
 	Apply to edges	Apply to edges
 	{path} already exists; choose another name	{path} already exists; choose another name
-	Old menu keys: Alt, {keys}. Keep typing, or press Esc to cancel.	Old menu keys: Alt, {keys}. Keep typing, or press Esc to cancel.
+	Old menu keys: Alt, {keys}. Keep typing, or press Esc to cancel.	Staré klávesy ponúk: Alt, {keys}. Pokračujte v písaní alebo zrušte klávesom Esc.
 	Comments from the document properties	Comments from the document properties
 	Tags from the document properties	Tags from the document properties
 	Who saved this document last	Who saved this document last
@@ -3814,5 +3814,25 @@
 	Align Bottom	Align Bottom
 	Align to Page	Align to Page
 	Align to Margin	Align to Margin
-	Type a size in any unit, such as 3 cm or 300 px.	Type a size in any unit, such as 3 cm or 300 px.
-	Type a size in any unit, such as 5 cm or 300 px. The other side follows, so the picture keeps its proportions.	Type a size in any unit, such as 5 cm or 300 px. The other side follows, so the picture keeps its proportions.
+	Type a size in any unit, such as 3 cm or 300 px.	Zadajte veľkosť v ľubovoľnej jednotke, napríklad 3 cm alebo 300 px.
+	Type a size in any unit, such as 5 cm or 300 px. The other side follows, so the picture keeps its proportions.	Zadajte veľkosť v ľubovoľnej jednotke, napríklad 5 cm alebo 300 px. Druhá strana sa prispôsobí, takže obrázok si zachová proporcie.
+	1.5 lines	1.5 lines
+	Outline level:	Outline level:
+	Paper	Papier
+	Paper size:	Veľkosť papiera:
+	Custom size	Vlastná veľkosť
+	Section start:	Section start:
+	New Column	New Column
+	Selected text	Vybraný text
+	Header from Top	Header from Top
+	Footer from Bottom	Footer from Bottom
+	More Paper Sizes…	Ďalšie veľkosti papiera…
+	Custom Properties	Vlastné vlastnosti
+	Advanced Properties…	Rozšírené vlastnosti…
+	Modify	Upraviť
+	Property names are 1–{max} characters.	Názov vlastnosti musí mať 1 až {max} znakov.
+	Property values are at most {max} bytes.	Hodnota vlastnosti môže mať najviac {max} bajtov.
+	Only text properties can be changed.	Meniť možno iba textové vlastnosti.
+	This document has no custom properties.	Tento dokument nemá vlastné vlastnosti.
+	Properties that aren't text, such as numbers and dates, can only be deleted.	Properties that aren't text, such as numbers and dates, can only be deleted.
+	There are no records from {from} to {to}.	There are no records from {from} to {to}.

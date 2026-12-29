@@ -44,7 +44,7 @@
 	2×2 Matrix in Double Bars	Matriks 2×2 dalam Garis Ganda
 	2×2 Matrix in Parentheses	Matriks 2×2 dalam Kurung
 	2×3 Empty Matrix	Matriks Kosong 2×3
-	3-D	3-D
+	3-D	3D
 	3. Merge the data with the document	3. Gabungkan data dengan dokumen
 	3. Start enforcement	3. Mulai penegakan
 	3D Models	Model 3D
@@ -699,7 +699,7 @@
 	Decorative objects only add visual interest: screen readers skip them.	Objek dekoratif hanya menambah daya tarik visual: pembaca layar melewatinya.
 	Decrease Font Size	Perkecil Ukuran Font
 	Decrease Indent	Kurangi Indentasi
-	Default	Default
+	Default	Bawaan
 	Default Paragraph Font	Font Paragraf Default
 	Default tab stops:	Tab stop default:
 	Define New Bullet	Tentukan Poin Baru
@@ -970,7 +970,7 @@
 	Fields:	Bidang:
 	Field…	Bidang…
 	Figure	Gambar
-	File	File
+	File	Berkas
 	File name:	Nama file:
 	Fill	Isian
 	Fill & Line	Isian & Garis
@@ -1114,7 +1114,7 @@
 	Harvard (Anglia)	Harvard (Anglia)
 	Hat	Topi
 	Header	Header
-	Header & Footer	Header & Footer
+	Header & Footer	Header dan Footer
 	Header Options	Opsi Header
 	Header Options:	Opsi Header:
 	Header Row	Baris Header
@@ -1168,7 +1168,7 @@
 	Hyperbolic Secant Function	Fungsi Sekan Hiperbolik
 	Hyperbolic Sine Function	Fungsi Sinus Hiperbolik
 	Hyperbolic Tangent Function	Fungsi Tangen Hiperbolik
-	Hyperlink	Hyperlink
+	Hyperlink	Tautan
 	Hyphenate at:	Beri tanda hubung pada:
 	Hyphenate words in CAPS	Beri tanda hubung pada kata berhuruf KAPITAL
 	Hyphenation	Pemenggalan Kata
@@ -1721,7 +1721,7 @@
 	Odd Page	Halaman Ganjil
 	Odd pages only	Hanya halaman ganjil
 	Off	Nonaktif
-	Office	Office
+	Office	Kantor
 	Office 2003 Default	Default Office 2003
 	Offset (pt):	Offset (pt):
 	Offset: Bottom	Offset: Bawah
@@ -2111,8 +2111,8 @@
 	Ribbon and Quick Access Toolbar:	Pita dan Toolbar Akses Cepat:
 	Ribbon tabs	Tab pita
 	Rich Text Content Control	Kontrol Konten Teks Kaya
-	Rich Text Format (*.rtf)	Rich Text Format (*.rtf)
-	Rich Text Format (RTF)	Rich Text Format (RTF)
+	Rich Text Format (*.rtf)	Format Teks Kaya (*.rtf)
+	Rich Text Format (RTF)	Format Teks Kaya (RTF)
 	Right	Kanan
 	Right (vertical)	Kanan (vertikal)
 	Right align page numbers	Rata kanan nomor halaman
@@ -2813,7 +2813,7 @@
 	Write a reply	Tulis balasan
 	Write math here with the mouse or a pen.	Tulis rumus matematika di sini dengan mouse atau pena.
 	Writing Style: Grammar	Gaya Penulisan: Tata Bahasa
-	x bar	x bar
+	x bar	x garis atas
 	Year	Tahun
 	Yes	Ya
 	Yields	Menghasilkan
@@ -3023,12 +3023,12 @@
 	Frame spacing:	Frame spacing:
 	Frames:	Frames:
 	Frameset Properties	Frameset Properties
-	Hide	Hide
+	Hide	Sembunyikan
 	Margin height:	Margin height:
 	Margin width:	Margin width:
 	No resize	No resize
 	No schema references	No schema references
-	Optional	Optional
+	Optional	Opsional
 	Optional, 0–1000	Optional, 0–1000
 	Pixels (0–100)	Pixels (0–100)
 	Remove Attribute	Remove Attribute
@@ -3048,7 +3048,7 @@
 	This document has no custom XML stores.	This document has no custom XML stores.
 	This store has no datastore properties part for schema references.	This store has no datastore properties part for schema references.
 	This store has no elements available for editing.	This store has no elements available for editing.
-	Value:	Value:
+	Value:	Nilai:
 	View and manage schema references associated with custom XML stores.	View and manage schema references associated with custom XML stores.
 	XML Element Attributes	XML Element Attributes
 	XML Options	XML Options
@@ -3065,10 +3065,10 @@
 	Applies to new blank documents. Open documents and templates keep their own fonts.	Applies to new blank documents. Open documents and templates keep their own fonts.
 	Black arrow	Black arrow
 	Book fold	Book fold
-	Bookmarks	Bookmarks
+	Bookmarks	Bookmark
 	Bottom edge	Bottom edge
 	Bring in Front of Text	Bring in Front of Text
-	Bring to Front	Bring to Front
+	Bring to Front	Bawa ke Depan
 	Browse Google Drive…	Browse Google Drive…
 	Browse OneDrive…	Browse OneDrive…
 	Bullet character	Bullet character
@@ -3085,7 +3085,7 @@
 	Checking for updates…	Checking for updates…
 	Chick	Chick
 	Choose a document to open	Choose a document to open
-	Clear all	Clear all
+	Clear all	Hapus semua
 	Comes with Windows; not offered on its own	Comes with Windows; not offered on its own
 	Complex-script font:	Complex-script font:
 	Complex-script language:	Complex-script language:
@@ -3113,7 +3113,7 @@
 	Dot dot dash	Dot dot dash
 	Dot-dot-dash	Dot-dot-dash
 	Double wave	Double wave
-	Download	Download
+	Download	Unduh
 	Download from {publisher}	Download from {publisher}
 	Download the font, unpack the .zip file, then pick the font files:	Download the font, unpack the .zip file, then pick the font files:
 	Each line shows	Each line shows
@@ -3122,7 +3122,7 @@
 	Figures	Figures
 	Font Effects	Font Effects
 	Font in the document	Font in the document
-	Font size:	Font size:
+	Font size:	Ukuran font:
 	Fonts come with licence terms. Read the publisher's terms on the download page: following them is up to you.	Fonts come with licence terms. Read the publisher's terms on the download page: following them is up to you.
 	For the web app, register a Google Web application client and a Microsoft Single-page application redirect URI. The GitHub Pages redirect URI is https://veevie55.github.io/doc4me/oauth-callback.html; on another host use <site-base>/oauth-callback.html. Doc4Me uses PKCE for Microsoft sign-in, keeps access tokens only in browser memory, and stores only public client IDs in browser preferences. Saving requests the provider's write permission.	For the web app, register a Google Web application client and a Microsoft Single-page application redirect URI. The GitHub Pages redirect URI is https://veevie55.github.io/doc4me/oauth-callback.html; on another host use <site-base>/oauth-callback.html. Doc4Me uses PKCE for Microsoft sign-in, keeps access tokens only in browser memory, and stores only public client IDs in browser preferences. Saving requests the provider's write permission.
 	Formatting Pane	Formatting Pane
@@ -3141,18 +3141,18 @@
 	Kan Khod	Kan Khod
 	Krajang	Krajang
 	Label, number and title	Label, number and title
-	Language:	Language:
+	Language:	Bahasa:
 	Large arrow	Large arrow
-	Later	Later
+	Later	Nanti
 	Line Arrangement	Line Arrangement
-	Link to:	Link to:
+	Link to:	Tautkan ke:
 	List name:	List name:
 	List settings are unavailable.	List settings are unavailable.
 	Local recovery is unavailable or still loading.	Local recovery is unavailable or still loading.
 	Measured from the left edge to the start of the number.	Measured from the left edge to the start of the number.
 	Measured from the right edge to the end of the number.	Measured from the right edge to the end of the number.
 	Measured to the baseline of the number.	Measured to the baseline of the number.
-	Mirror margins	Mirror margins
+	Mirror margins	Margin cermin
 	More Underlines…	More Underlines…
 	Mouse pointer:	Mouse pointer:
 	Multiple pages:	Multiple pages:
@@ -3172,7 +3172,7 @@
 	Only the release request is sent. No document or personal information is included. Change this in File › Options › General.	Only the release request is sent. No document or personal information is included. Change this in File › Options › General.
 	Open from Google Drive	Open from Google Drive
 	Open from Google Drive or OneDrive	Open from Google Drive or OneDrive
-	Open link	Open link
+	Open link	Buka tautan
 	Open recovery copies…	Open recovery copies…
 	Or install it for every app: copy the font files to the .local/share/fonts folder in your home folder, then restart Doc4Me.	Or install it for every app: copy the font files to the .local/share/fonts folder in your home folder, then restart Doc4Me.
 	Or install it for every app: double-click each font file and choose Install in Font Book, then restart Doc4Me.	Or install it for every app: double-click each font file and choose Install in Font Book, then restart Doc4Me.
@@ -3186,7 +3186,7 @@
 	Paste a Google Drive or OneDrive link	Paste a Google Drive or OneDrive link
 	Pha khao ma	Pha khao ma
 	Pikul flowers	Pikul flowers
-	Place in This Document	Place in This Document
+	Place in This Document	Tempat di Dokumen Ini
 	Place the cursor in a table to apply a table style.	Place the cursor in a table to apply a table style.
 	Place the cursor in a table to edit table style options.	Place the cursor in a table to edit table style options.
 	Place the page number at a set distance from the edges of the paper.	Place the page number at a set distance from the edges of the paper.
@@ -3207,13 +3207,13 @@
 	Save in My Lists, for every document	Save in My Lists, for every document
 	Saved {name} to {provider}.	Saved {name} to {provider}.
 	Saving {name} to cloud storage…	Saving {name} to cloud storage…
-	Saving {name} was cancelled, so it is still open and nothing was lost.	Saving {name} was cancelled, so it is still open and nothing was lost.
+	Saving {name} was cancelled, so it is still open and nothing was lost.	Penyimpanan {name} dibatalkan, jadi dokumen tetap terbuka dan tidak ada yang hilang.
 	Scale and Spacing	Scale and Spacing
 	Scale width (%):	Scale width (%):
 	Select a picture, shape, chart or SmartArt graphic to edit its formatting.	Select a picture, shape, chart or SmartArt graphic to edit its formatting.
 	Select a place in this document:	Select a place in this document:
 	Send Behind Text	Send Behind Text
-	Send to Back	Send to Back
+	Send to Back	Kirim ke Belakang
 	Set up a Google desktop OAuth client	Set up a Google desktop OAuth client
 	Set up a Google web OAuth client	Set up a Google web OAuth client
 	Set up a Microsoft desktop app	Set up a Microsoft desktop app
@@ -3225,7 +3225,7 @@
 	Shown with	Shown with
 	Single pages	Single pages
 	Skip this version	Skip this version
-	Start-up	Start-up
+	Start-up	Saat Mulai
 	System pointer	System pointer
 	Tab leader	Tab leader
 	Table Pane	Table Pane
@@ -3251,101 +3251,101 @@
 	Use a public desktop app registration and PKCE. Google may require its Desktop app client secret during token exchange; if configured, it is included in the built app as a public, extractable value and is not saved in preferences. OAuth tokens stay in memory and in a private, temporary curl config that is removed after each request; tokens aren't saved in preferences. Saving asks for write access (Google Drive: drive; OneDrive: Files.ReadWrite). Doc4Me uses it to save the document you choose.	Use a public desktop app registration and PKCE. Google may require its Desktop app client secret during token exchange; if configured, it is included in the built app as a public, extractable value and is not saved in preferences. OAuth tokens stay in memory and in a private, temporary curl config that is removed after each request; tokens aren't saved in preferences. Saving asks for write access (Google Drive: drive; OneDrive: Files.ReadWrite). Doc4Me uses it to save the document you choose.
 	Use Doc4Me's default font	Use Doc4Me's default font
 	View only — no changes or suggestions	View only — no changes or suggestions
-	Waiting for the save to finish…	Waiting for the save to finish…
+	Waiting for the save to finish…	Menunggu penyimpanan selesai…
 	When creating new documents	When creating new documents
 	White arrow	White arrow
 	You have {version}. The download page has what's new and how to install it.	You have {version}. The download page has what's new and how to install it.
 	You're up to date	You're up to date
 	{n} fonts not installed	{n} fonts not installed
-	…and {n} more	…and {n} more
+	…and {n} more	…dan {n} lagi
 
 # Command registry label fallbacks: replace with native translations in a future localization pass.
-	AutoFit Column by Double-Clicking	AutoFit Column by Double-Clicking
+	AutoFit Column by Double-Clicking	Sesuaikan Otomatis Kolom dengan Klik Ganda
 	Book Fold	Book Fold
 	Context Menu	Context Menu
-	Copy to	Copy to
+	Copy to	Salin ke
 	Current Selection	Current Selection
-	Delete Bookmark	Delete Bookmark
+	Delete Bookmark	Hapus Penanda
 	Drag Selected Text	Drag Selected Text
 	Embed Fonts in the File	Embed Fonts in the File
-	Filter Recipients	Filter Recipients
+	Filter Recipients	Saring Penerima
 	Font Embedding Settings	Font Embedding Settings
 	Format Chart	Format Chart
 	Format Selection	Format Selection
-	Full Screen	Full Screen
+	Full Screen	Layar Penuh
 	Header & Footer State	Header & Footer State
 	Hide Page Number on This Page	Hide Page Number on This Page
-	Insert Row or Column by Clicking	Insert Row or Column by Clicking
-	Load System Installed Fonts…	Load System Installed Fonts…
-	Lock	Lock
+	Insert Row or Column by Clicking	Sisipkan Baris atau Kolom dengan Mengklik
+	Load System Installed Fonts…	Muat Font Sistem Terpasang…
+	Lock	Kunci
 	Missing Fonts	Missing Fonts
 	Move Line Ends	Move Line Ends
-	Move Table by Dragging	Move Table by Dragging
+	Move Table by Dragging	Pindahkan Tabel dengan Menyeret
 	Page Number on Page	Page Number on Page
 	Panes	Panes
-	Privacy Options	Privacy Options
-	Privacy Settings	Privacy Settings
+	Privacy Options	Opsi Privasi
+	Privacy Settings	Pengaturan Privasi
 	Remove Empty New Headers and Footers	Remove Empty New Headers and Footers
-	Rename Document	Rename Document
+	Rename Document	Ganti Nama Dokumen
 	Save as Picture	Save as Picture
-	Select Table Cells by Clicking	Select Table Cells by Clicking
+	Select Table Cells by Clicking	Pilih Sel Tabel dengan Mengklik
 	Show Document Text	Show Document Text
-	Sort Recipients	Sort Recipients
+	Sort Recipients	Urutkan Penerima
 	Table of Contents Settings	Table of Contents Settings
 	Tables of Contents	Tables of Contents
-	Title Bar	Title Bar
+	Title Bar	Bilah Judul
 	Turn on Landscape Pages	Turn on Landscape Pages
-	Type Character Code	Type Character Code
-	Undo Actions	Undo Actions
-	Undo History	Undo History
+	Type Character Code	Ketik Kode Karakter
+	Undo Actions	Batalkan Tindakan
+	Undo History	Riwayat Pembatalan
 	View only	View only
 
 # Audit-visible English fallback entries: localize in a future session.
 	Automatic follows the system region for new blank documents, default units, and decimal separators.	Automatic follows the system region for new blank documents, default units, and decimal separators.
 	Back to the formatting the text had when this opened	Back to the formatting the text had when this opened
-	Background	Background
-	Border	Border
-	Bulgarian	Bulgarian
+	Background	Latar Belakang
+	Border	Batas
+	Bulgarian	Bulgaria
 	Chart Area	Chart Area
-	Croatian	Croatian
+	Croatian	Kroasia
 	Data and Type	Data and Type
-	Dictionaries	Dictionaries
-	Dictionaries folder:	Dictionaries folder:
+	Dictionaries	Kamus
+	Dictionaries folder:	Folder kamus:
 	Do not embed common system fonts	Do not embed common system fonts
 	Embed fonts in the file	Embed fonts in the file
 	Embed only the characters used in the document (best for reducing file size)	Embed only the characters used in the document (best for reducing file size)
 	Envelope #10   4.12" × 9.5"	Envelope #10   4.12" × 9.5"
 	Executive   7.25" × 10.5"	Executive   7.25" × 10.5"
-	Existing File or Web Page	Existing File or Web Page
+	Existing File or Web Page	Berkas atau Halaman Web yang Ada
 	Fill and Line	Fill and Line
-	Full\nScreen	Full\nScreen
+	Full\nScreen	Layar\nPenuh
 	Horizontal Axis	Horizontal Axis
 	Hunspell .aff and .dic files here are searched before the system's usual places.	Hunspell .aff and .dic files here are searched before the system's usual places.
-	Leave out the date and time of comments and tracked changes when saving	Leave out the date and time of comments and tracked changes when saving
+	Leave out the date and time of comments and tracked changes when saving	Hilangkan tanggal dan waktu komentar serta perubahan terlacak saat menyimpan
 	Legal   8.5" × 14"	Legal   8.5" × 14"
 	Letter   8.5" × 11"	Letter   8.5" × 11"
 	Loose	Loose
 	Manage Lists	Manage Lists
 	Manage Tables of Contents…	Manage Tables of Contents…
-	Narrow  {size} all	Narrow  {size} all
-	Normal  {size} all	Normal  {size} all
+	Narrow  {size} all	Sempit  semua {size}
+	Normal  {size} all	Normal  semua {size}
 	Not installed	Not installed
-	Not set: the system's usual places	Not set: the system's usual places
+	Not set: the system's usual places	Belum diatur: lokasi biasa sistem
 	Object Formatting	Object Formatting
 	Off, File › Home and Open list no documents, and the list is cleared.	Off, File › Home and Open list no documents, and the list is cleared.
 	People who open the document see its text in the fonts you used, even without them installed. A font whose licence doesn't allow embedding is left out.	People who open the document see its text in the fonts you used, even without them installed. A font whose licence doesn't allow embedding is left out.
 	Plot Area	Plot Area
 	Preserve fidelity when sharing this document	Preserve fidelity when sharing this document
-	Privacy for this document	Privacy for this document
-	Region:	Region:
-	Remove my name from comments, changes and file properties when saving	Remove my name from comments, changes and file properties when saving
+	Privacy for this document	Privasi dokumen ini
+	Region:	Wilayah:
+	Remove my name from comments, changes and file properties when saving	Hapus nama saya dari komentar, perubahan, dan properti berkas saat menyimpan
 	Rows and Columns	Rows and Columns
-	Shape	Shape
+	Shape	Bentuk
 	Size and Position	Size and Position
 	Snap objects to alignment guides	Snap objects to alignment guides
 	Statement   5.5" × 8.5"	Statement   5.5" × 8.5"
 	Tabloid   11" × 17"	Tabloid   11" × 17"
-	The document you are editing keeps the names and dates; only the saved file leaves them out.	The document you are editing keeps the names and dates; only the saved file leaves them out.
+	The document you are editing keeps the names and dates; only the saved file leaves them out.	Dokumen yang sedang Anda edit tetap menyimpan nama dan tanggal; hanya berkas tersimpan yang menghilangkannya.
 	Vertical Axis	Vertical Axis
 	While moving or resizing a picture or shape, snap to page edges, margins, centres, and nearby objects. Hold Alt to move freely.	While moving or resizing a picture or shape, snap to page edges, margins, centres, and nearby objects. Hold Alt to move freely.
 	Show full Ribbon (3 rows)	Show full Ribbon (3 rows)
@@ -3353,18 +3353,18 @@
 	Hide Ribbon commands (1 row)	Hide Ribbon commands (1 row)
 	Open Embedded File With…	Open Embedded File With…
 	Save Embedded File As…	Save Embedded File As…
-	Save as Word Template…	Save as Word Template…
+	Save as Word Template…	Simpan sebagai Templat Word…
 	What do you want to do with {name}?	What do you want to do with {name}?
 	Files inside a document can come from anyone. Open only those you trust.	Files inside a document can come from anyone. Open only those you trust.
 	Open With…	Open With…
-	Save As…	Save As…
+	Save As…	Simpan Sebagai…
 	Embedded File	Embedded File
 	Show only the comment at the cursor	Show only the comment at the cursor
-	Moved from:	Moved from:
-	Moved to:	Moved to:
+	Moved from:	Dipindahkan dari:
+	Moved to:	Dipindahkan ke:
 	Add a period with double-space	Add a period with double-space
 	Set left- and first-indent with tabs and backspaces	Set left- and first-indent with tabs and backspaces
-	Correct TWo INitial CApitals	Correct TWo INitial CApitals
+	Correct TWo INitial CApitals	Perbaiki DUA HURUF BESAR di Awal
 	Correct accidental use of cAPS LOCK key	Correct accidental use of cAPS LOCK key
 	Keep these initial capitals:	Keep these initial capitals:
 	Automatically add words to list	Automatically add words to list
@@ -3380,7 +3380,7 @@
 	The status bar counts:	The status bar counts:
 	Linux display server (next start):	Linux display server (next start):
 	Slow	Slow
-	Fast	Fast
+	Fast	Cepat
 	Wayland	Wayland
 	X11	X11
 	{words} characters	{words} characters
@@ -3397,7 +3397,7 @@
 	6 pages per sheet	6 pages per sheet
 	9 pages per sheet	9 pages per sheet
 	16 pages per sheet	16 pages per sheet
-	Booklet	Booklet
+	Booklet	Buku kecil
 	Booklet, right to left	Booklet, right to left
 	No scaling	No scaling
 	Cancel printing	Cancel printing
@@ -3419,7 +3419,7 @@
 	The page starts right after a table, so its page number can't be hidden on its own.	The page starts right after a table, so its page number can't be hidden on its own.
 	The page starts in the middle of a paragraph, so its page number can't be hidden on its own.	The page starts in the middle of a paragraph, so its page number can't be hidden on its own.
 	Series	Series
-	Solid	Solid
+	Solid	Utuh
 	No line	No line
 	Compound type	Compound type
 	Dash type	Dash type
@@ -3429,15 +3429,15 @@
 	This part shows no text.	This part shows no text.
 	Reset to Automatic	Reset to Automatic
 	Chart Type	Chart Type
-	Undo 1 Action	Undo 1 Action
-	Undo {n} Actions	Undo {n} Actions
+	Undo 1 Action	Batalkan 1 Tindakan
+	Undo {n} Actions	Batalkan {n} Tindakan
 	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes
-	Document name	Document name
-	Rename	Rename
+	Document name	Nama dokumen
+	Rename	Ganti Nama
 	Strikethrough:	Strikethrough:
 	Word files keep one border all round the characters, so there are no separate sides.	Word files keep one border all round the characters, so there are no separate sides.
 	Remove older recovery backups while keeping the most recent readable copy?	Remove older recovery backups while keeping the most recent readable copy?
-	Discard	Discard
+	Discard	Buang
 	Item Color	Item Color
 	Use Style Color	Use Style Color
 	Reset to Parent	Reset to Parent
@@ -3454,7 +3454,7 @@
 	Special:	Special:
 	Hanging	Hanging
 	Before (pt):	Before (pt):
-	Multiple	Multiple
+	Multiple	Banyak
 	After (pt):	After (pt):
 	Lines:	Lines:
 	Points:	Points:
@@ -3479,9 +3479,9 @@
 	A language pack is already downloading.	A language pack is already downloading.
 	Language pack installed.	Language pack installed.
 	Editing is disabled	Editing is disabled
-	Select a picture first.	Select a picture first.
+	Select a picture first.	Pilih gambar terlebih dahulu.
 	Exit Full Screen View	Exit Full Screen View
-	Unlock	Unlock
+	Unlock	Buka kunci
 	Once a day, Doc4Me asks GitHub whether a newer version has been released, then offers its download page. Only the request is sent.	Once a day, Doc4Me asks GitHub whether a newer version has been released, then offers its download page. Only the request is sent.
 	Use editing language	Use editing language
 	Local Hunspell dictionary folder	Local Hunspell dictionary folder
@@ -3489,19 +3489,19 @@
 	Printer settings	Printer settings
 	Native printer settings are unavailable here.	Native printer settings are unavailable here.
 	Printing goes through a PDF you can print from any viewer.	Printing goes through a PDF you can print from any viewer.
-	Submitting print job…	Submitting print job…
+	Submitting print job…	Mengirim tugas cetak…
 	Emphasis Mark	Emphasis Mark
 	Paragraph Tools	Paragraph Tools
 	Save to Document	Save to Document
 	Locked: it can't be moved, resized or edited.	Locked: it can't be moved, resized or edited.
-	Dash	Dash
+	Dash	Garis
 	Select Member	Select Member
 	Member	Member
 	Corner Radius:	Corner Radius:
 	OpenDocument Text Template (*.ott)	OpenDocument Text Template (*.ott)
 	Flat OpenDocument Text (*.fodt)	Flat OpenDocument Text (*.fodt)
-	Merge cells before split	Merge cells before split
-	The number must be between 1 and {max}.	The number must be between 1 and {max}.
+	Merge cells before split	Gabungkan sel sebelum dipisah
+	The number must be between 1 and {max}.	Angka harus antara 1 dan {max}.
 	The number must be a divisor of {max}.	The number must be a divisor of {max}.
 	Highlighter off: {error}	Highlighter off: {error}
 	Word files cannot keep editable radio groups. Make a copy with the choices as locked labels? This document stays as it is; save it as ODT to keep the groups.	Word files cannot keep editable radio groups. Make a copy with the choices as locked labels? This document stays as it is; save it as ODT to keep the groups.
@@ -3512,16 +3512,16 @@
 	Unable to fit document to one page: explicit page or section breaks prevent page reduction.	Unable to fit document to one page: explicit page or section breaks prevent page reduction.
 	Unable to fit document to one page: no permitted typography adjustment could remove a page.	Unable to fit document to one page: no permitted typography adjustment could remove a page.
 	Unable to shrink document further without reducing text beyond readability limits.	Unable to shrink document further without reducing text beyond readability limits.
-	Table size	Table size
-	AutoFit behavior	AutoFit behavior
-	Initial column width:	Initial column width:
-	AutoFit to contents	AutoFit to contents
-	AutoFit to window	AutoFit to window
-	Separate text at	Separate text at
+	Table size	Ukuran tabel
+	AutoFit behavior	Perilaku Sesuaikan Otomatis
+	Initial column width:	Lebar kolom awal:
+	AutoFit to contents	Sesuaikan Otomatis ke Isi
+	AutoFit to window	Sesuaikan Otomatis ke Jendela
+	Separate text at	Pisahkan teks di
 	Separate text with	Separate text with
-	Commas	Commas
-	Other:	Other:
-	Stamp	Stamp
+	Commas	Koma
+	Other:	Lainnya:
+	Stamp	Stempel
 	Receive	Receive
 	Draft and Check	Draft and Check
 	Assignment	Assignment
@@ -3544,13 +3544,13 @@
 	Unit name on stamps	Unit name on stamps
 	Stamp Place	Stamp Place
 	Stamp Ink	Stamp Ink
-	Top Right	Top Right
-	Bottom Right	Bottom Right
-	Bottom Left	Bottom Left
-	Blue	Blue
-	Red	Red
-	Black	Black
-	Stamps	Stamps
+	Top Right	Kanan atas
+	Bottom Right	Kanan bawah
+	Bottom Left	Kiri bawah
+	Blue	Biru
+	Red	Merah
+	Black	Hitam
+	Stamps	Stempel
 	Delete Stamp	Delete Stamp
 	Export My Stamps	Export My Stamps
 	Import Stamps	Import Stamps
@@ -3606,8 +3606,8 @@
 	Automatic space after	Automatic space after
 	Adjust right indent for document grid	Adjust right indent for document grid
 	List item level	List item level
-	In margin	In margin
-	Distance from text	Distance from text
+	In margin	Di margin
+	Distance from text	Jarak dari teks
 	Kinsoku line breaking	Kinsoku line breaking
 	Break Latin words at line end	Break Latin words at line end
 	Hanging punctuation	Hanging punctuation
@@ -3618,7 +3618,7 @@
 	Comma above	Comma above
 	Circle above	Circle above
 	Dot below	Dot below
-	Check Again	Check Again
+	Check Again	Periksa Lagi
 	Not in Dictionary	Not in Dictionary
 	Suggestions	Suggestions
 	Ignore Once	Ignore Once
@@ -3626,62 +3626,62 @@
 	Change to:	Change to:
 	Add to AutoCorrect	Add to AutoCorrect
 	AutoCorrect Options…	AutoCorrect Options…
-	More options	More options
+	More options	Opsi lainnya
 	The document or selection changed. Check again to continue.	The document or selection changed. Check again to continue.
-	Recently Used Fonts	Recently Used Fonts
-	All Fonts	All Fonts
+	Recently Used Fonts	Font yang Baru Digunakan
+	All Fonts	Semua Font
 	Macro name:	Macro name:
 	Record…	Record…
-	Stop Recording	Stop Recording
+	Stop Recording	Hentikan Rekaman
 	There are no macros yet. Record one to add it here.	There are no macros yet. Record one to add it here.
 	Recording “{name}”. Open Macros again to stop.	Recording “{name}”. Open Macros again to stop.
-	Hidden bookmarks	Hidden bookmarks
-	Formula:	Formula:
+	Hidden bookmarks	Penanda tersembunyi
+	Formula:	Rumus:
 	Number format:	Number format:
-	Paste function:	Paste function:
-	Column {n}	Column {n}
+	Paste function:	Tempel fungsi:
+	Column {n}	Kolom {n}
 	Accept All Changes and Stop Tracking	Accept All Changes and Stop Tracking
 	Reject All Changes and Stop Tracking	Reject All Changes and Stop Tracking
 	Delete All Comments in Document	Delete All Comments in Document
 	Delete All Resolved Comments	Delete All Resolved Comments
 	Underline Color	Underline Color
 	Mark the whole document as:	Mark the whole document as:
-	Gradient	Gradient
-	No Gradient	No Gradient
-	Light Variations	Light Variations
-	Dark Variations	Dark Variations
+	Gradient	Gradien
+	No Gradient	Tanpa Gradien
+	Light Variations	Variasi Terang
+	Dark Variations	Variasi Gelap
 	Theme Gradients	Theme Gradients
-	More Gradients…	More Gradients…
+	More Gradients…	Gradien Lainnya…
 	To Bottom Right	To Bottom Right
 	To Bottom Left	To Bottom Left
 	To the Right	To the Right
 	To the Left	To the Left
 	To Top Right	To Top Right
 	To Top Left	To Top Left
-	From Center	From Center
-	From Top Left Corner	From Top Left Corner
-	From Top Right Corner	From Top Right Corner
-	From Bottom Left Corner	From Bottom Left Corner
-	From Bottom Right Corner	From Bottom Right Corner
-	Soft	Soft
-	Lit from Top	Lit from Top
-	Deep	Deep
-	Lit from Bottom	Lit from Bottom
-	Center Glow	Center Glow
+	From Center	Dari Tengah
+	From Top Left Corner	Dari Sudut Kiri Atas
+	From Top Right Corner	Dari Sudut Kanan Atas
+	From Bottom Left Corner	Dari Sudut Kiri Bawah
+	From Bottom Right Corner	Dari Sudut Kanan Bawah
+	Soft	Lembut
+	Lit from Top	Disinari dari Atas
+	Deep	Dalam
+	Lit from Bottom	Disinari dari Bawah
+	Center Glow	Cahaya Tengah
 	Gradient type:	Gradient type:
 	Straight	Straight
 	Radial	Radial
-	Rectangular	Rectangular
+	Rectangular	Persegi Panjang
 	Follows shape	Follows shape
-	Angle:	Angle:
-	Add Stop	Add Stop
+	Angle:	Sudut:
+	Add Stop	Tambah Stop
 	Remove Stop	Remove Stop
 	Gradient stop	Gradient stop
-	Rotate with shape	Rotate with shape
-	{language} (no dictionary)	{language} (no dictionary)
+	Rotate with shape	Putar bersama bentuk
+	{language} (no dictionary)	{language} (tanpa kamus)
 	Spelling isn't checked: add a dictionary for this language in Options › Proofing.	Spelling isn't checked: add a dictionary for this language in Options › Proofing.
-	Suggested	Suggested
-	Find “{text}” in the document	Find “{text}” in the document
+	Suggested	Disarankan
+	Find “{text}” in the document	Cari “{text}” di dokumen
 	Expand Selection	Expand Selection
 	Also: s2 (section), l10 (line), +2 or -1 (from here), %50 (halfway).	Also: s2 (section), l10 (line), +2 or -1 (from here), %50 (halfway).
 	Copy path	Copy path
@@ -3727,16 +3727,16 @@
 	Default format saved.	Default format saved.
 	Defaults were kept. Choose a date format to save new defaults.	Defaults were kept. Choose a date format to save new defaults.
 	Invalid date format. Default was not changed.	Invalid date format. Default was not changed.
-	Reference type:	Reference type:
-	Insert reference to:	Insert reference to:
-	For which item:	For which item:
+	Reference type:	Jenis referensi:
+	Insert reference to:	Sisipkan referensi ke:
+	For which item:	Untuk item mana:
 	Nothing of this type in the document.	Nothing of this type in the document.
-	Heading	Heading
-	Heading text	Heading text
+	Heading	Judul
+	Heading text	Teks judul
 	Bookmark text	Bookmark text
 	Entire caption	Entire caption
 	Only label and number	Only label and number
-	Page number	Page number
+	Page number	Nomor halaman
 	Above/below	Above/below
 	Edit Chart Title	Edit Chart Title
 	Edit Title…	Edit Title…
@@ -3757,14 +3757,14 @@
 	Statute: 1 / 1(a) / 1(a)(1)	Statute: 1 / 1(a) / 1(a)(1)
 	{n} results	{n} results
 	Couldn't copy to the clipboard. Try again; after a Cut, undo it first.	Couldn't copy to the clipboard. Try again; after a Cut, undo it first.
-	{name} options	{name} options
+	{name} options	Opsi {name}
 	Open list	Open list
-	Account	Account
+	Account	Akun
 	Previous Styles	Previous Styles
 	Next Styles	Next Styles
 	Go to Record	Go to Record
 	Style set: {name}	Style set: {name}
-	Basic	Basic
+	Basic	Dasar
 	Shaded	Shaded
 	Casual	Casual
 	Minimalist	Minimalist
@@ -3774,38 +3774,38 @@
 	Dark Yellow	Dark Yellow
 	Gray-25%	Gray-25%
 	Gray-50%	Gray-50%
-	Green	Green
-	Pink	Pink
+	Green	Hijau
+	Pink	Merah muda
 	Teal	Teal
 	Turquoise	Turquoise
 	Violet	Violet
-	White	White
-	Yellow	Yellow
+	White	Putih
+	Yellow	Kuning
 	Tab stop type	Tab stop type
-	Local font access is not supported by your browser.	Local font access is not supported by your browser.
-	Local font access was denied.	Local font access was denied.
-	Loaded {count} system fonts.	Loaded {count} system fonts.
+	Local font access is not supported by your browser.	Akses font lokal tidak didukung oleh peramban Anda.
+	Local font access was denied.	Akses font lokal ditolak.
+	Loaded {count} system fonts.	{count} font sistem dimuat.
 	No system fonts were loaded; some failed or were skipped.	No system fonts were loaded; some failed or were skipped.
 	No system fonts were found.	No system fonts were found.
-	All system fonts are already available.	All system fonts are already available.
+	All system fonts are already available.	Semua font sistem sudah tersedia.
 	Picture too large to display	Picture too large to display
 	Make the picture smaller to show it	Make the picture smaller to show it
-	First Line Indent	First Line Indent
+	First Line Indent	Indentasi Baris Pertama
 	Left Indent	Left Indent
 	Right Indent	Right Indent
-	Odd Banded Rows	Odd Banded Rows
-	Even Banded Rows	Even Banded Rows
-	Odd Banded Columns	Odd Banded Columns
-	Even Banded Columns	Even Banded Columns
-	Top Left Cell	Top Left Cell
-	Top Right Cell	Top Right Cell
-	Bottom Left Cell	Bottom Left Cell
-	Bottom Right Cell	Bottom Right Cell
-	Inside Horizontal Border	Inside Horizontal Border
-	Inside Vertical Border	Inside Vertical Border
+	Odd Banded Rows	Baris Selang-seling Ganjil
+	Even Banded Rows	Baris Selang-seling Genap
+	Odd Banded Columns	Kolom Selang-seling Ganjil
+	Even Banded Columns	Kolom Selang-seling Genap
+	Top Left Cell	Sel Kiri Atas
+	Top Right Cell	Sel Kanan Atas
+	Bottom Left Cell	Sel Kiri Bawah
+	Bottom Right Cell	Sel Kanan Bawah
+	Inside Horizontal Border	Batas Horisontal Dalam
+	Inside Vertical Border	Batas Vertikal Dalam
 	Apply to edges	Apply to edges
 	{path} already exists; choose another name	{path} already exists; choose another name
-	Old menu keys: Alt, {keys}. Keep typing, or press Esc to cancel.	Old menu keys: Alt, {keys}. Keep typing, or press Esc to cancel.
+	Old menu keys: Alt, {keys}. Keep typing, or press Esc to cancel.	Tombol menu lama: Alt, {keys}. Lanjutkan mengetik, atau tekan Esc untuk membatalkan.
 	Comments from the document properties	Comments from the document properties
 	Tags from the document properties	Tags from the document properties
 	Who saved this document last	Who saved this document last
@@ -3818,4 +3818,24 @@
 	Align to Page	Align to Page
 	Align to Margin	Align to Margin
 	Type a size in any unit, such as 3 cm or 300 px.	Type a size in any unit, such as 3 cm or 300 px.
-	Type a size in any unit, such as 5 cm or 300 px. The other side follows, so the picture keeps its proportions.	Type a size in any unit, such as 5 cm or 300 px. The other side follows, so the picture keeps its proportions.
+	Type a size in any unit, such as 5 cm or 300 px. The other side follows, so the picture keeps its proportions.	Ketik ukuran dalam satuan apa pun, misalnya 5 cm atau 300 px. Sisi lainnya mengikuti, sehingga gambar tetap proporsional.
+	1.5 lines	1.5 lines
+	Outline level:	Outline level:
+	Paper	Kertas
+	Paper size:	Ukuran kertas:
+	Custom size	Ukuran kustom
+	Section start:	Section start:
+	New Column	New Column
+	Selected text	Teks terpilih
+	Header from Top	Header from Top
+	Footer from Bottom	Footer from Bottom
+	More Paper Sizes…	Ukuran Kertas Lainnya…
+	Custom Properties	Custom Properties
+	Advanced Properties…	Advanced Properties…
+	Modify	Ubah
+	Property names are 1–{max} characters.	Property names are 1–{max} characters.
+	Property values are at most {max} bytes.	Property values are at most {max} bytes.
+	Only text properties can be changed.	Only text properties can be changed.
+	This document has no custom properties.	This document has no custom properties.
+	Properties that aren't text, such as numbers and dates, can only be deleted.	Properties that aren't text, such as numbers and dates, can only be deleted.
+	There are no records from {from} to {to}.	There are no records from {from} to {to}.

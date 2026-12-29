@@ -34,6 +34,11 @@ pub fn decimal() -> char {
     DECIMAL.get()
 }
 
+/// A number as text with the region's decimal separator.
+pub(crate) fn localized(number: &str) -> String {
+    if decimal() == '.' { number.to_string() } else { number.replace('.', &decimal().to_string()) }
+}
+
 /// A length in the selected unit and region's decimal format.
 pub fn length(pt: f32) -> String {
     unit().format_with(pt, decimal())

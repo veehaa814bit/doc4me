@@ -253,6 +253,6 @@ fn boxes_take_the_name_beside_or_over_them() {
     let mut h = harness(a);
     frames(&mut h, 3);
     for (side, value) in [("Top:", "1.00\""), ("Left:", "1.00\""), ("Gutter:", "0.00\"")] {
-        assert_eq!(h.get_by_role_and_label(Role::SpinButton, side).value().as_deref(), Some(value), "{side}");
+        assert_eq!(h.get_by_role_and_label(Role::TextInput, side).value().as_deref(), Some(value), "{side}");
     }
 }

@@ -184,6 +184,7 @@ The title bar's **AutoFormat** switch (Thai: รูปแบบอัตโน�
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-29 | minor | Escape in a text box selects the box; an input method's deletions keep the controls and objects beside the text and are one undo step with what replaces them |
 | 2026-12-28 | minor | Check boxes: arrow keys reach them, Space ticks them, Delete, Backspace and Cut take them whole; arrow keys across table cells follow the lines and columns as they are seen |
 | 2026-12-27 | minor | Enter in a paragraph with a drop cap starts a plain paragraph |
 | 2026-12-25 | minor | Selections that reach into tables take whole rows and cells |

@@ -251,6 +251,8 @@ mod tests_clip_transfer;
 #[cfg(test)]
 mod tests_define_bullet;
 #[cfg(test)]
+mod tests_dialog_state;
+#[cfg(test)]
 mod tests_drawing_details;
 #[cfg(test)]
 mod tests_fit_one_page;
@@ -262,6 +264,8 @@ mod tests_forms;
 mod tests_frames;
 #[cfg(test)]
 mod tests_page_number_formats;
+#[cfg(test)]
+mod tests_page_setup;
 #[cfg(test)]
 mod tests_radio_groups;
 #[cfg(test)]

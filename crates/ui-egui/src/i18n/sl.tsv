@@ -73,8 +73,8 @@
 	Saved. Edits in the formatted view meant writing the Markdown out again, so its own layout wasn't kept.	Shranjeno. Zaradi urejanja v oblikovanem pogledu je bil Markdown zapisan znova, zato njegova lastna postavitev ni ohranjena.
 	This document has content Markdown can't hold. Changing the text here removes it; one Undo afterwards brings it back.	Ta dokument ima vsebino, ki je Markdown ne more ohraniti. Sprememba besedila tukaj jo odstrani; ena razveljavitev nato jo povrne.
 	a, b, c, …	a, b, c,…
-	AaBbCcDd	AaBbCcDd
-	AaBbYyZz	AaBbYyZz
+	AaBbCcDd	AaBbČčŽž
+	AaBbYyZz	AaBbČčŠšŽž
 	About	O programu
 	About Doc4Me	O programu Doc4Me
 	Above Chart	Nad grafikonom
@@ -232,7 +232,7 @@
 	Assign	Dodeli
 	At least	Najmanj
 	At least {n}	Najmanj {n}
-	Atelier	Atelier
+	Atelier	Atelje
 	Atmosphere	Atmosfera
 	Attach Template	Pripni predlogo
 	Attach…	Pripni…
@@ -273,7 +273,7 @@
 	B4 (JIS)   10.12" × 14.33"	B4 (JIS)   10,12" × 14,33"
 	B5 (JIS)   7.17" × 10.12"	B5 (JIS)   7,17" × 10,12"
 	Back	Nazaj
-	Backspace	Backspace
+	Backspace	Vračalka
 	Balloons	Oblački
 	Banded Columns	Pasovni stolpci
 	Banded Rows	Pasovne vrstice
@@ -1809,7 +1809,7 @@
 	Page Breaks	Prelomi strani
 	Page Color	Barva strani
 	Page display	Prikaz strani
-	Page Down	Page Down
+	Page Down	Stran navzdol
 	Page image (*.jpg, *.jpeg)	Slika strani (*.jpg, *.jpeg)
 	Page image (*.png)	Slika strani (*.png)
 	Page Movement	Premikanje po straneh
@@ -1819,7 +1819,7 @@
 	Page on which a bookmarked passage falls	Stran, na kateri je odlomek, označen z zaznamkom
 	Page Setup	Priprava strani
 	Page title	Naslov strani
-	Page Up	Page Up
+	Page Up	Stran navzgor
 	Page Width	Širina strani
 	Page width	Širina strani
 	Page X of Y	Stran X od Y
@@ -2109,8 +2109,8 @@
 	Ribbon and Quick Access Toolbar:	Trak in orodna vrstica za hitri dostop:
 	Ribbon tabs	Zavihki traku
 	Rich Text Content Control	Kontrolnik vsebine z obogatenim besedilom
-	Rich Text Format (*.rtf)	Rich Text Format (*.rtf)
-	Rich Text Format (RTF)	Rich Text Format (RTF)
+	Rich Text Format (*.rtf)	Obogateno besedilo (*.rtf)
+	Rich Text Format (RTF)	Obogateno besedilo (RTF)
 	Right	Desno
 	Right (vertical)	Desno (navpično)
 	Right align page numbers	Poravnaj številke strani desno
@@ -3021,12 +3021,12 @@
 	Frame spacing:	Frame spacing:
 	Frames:	Frames:
 	Frameset Properties	Frameset Properties
-	Hide	Hide
+	Hide	Skrij
 	Margin height:	Margin height:
 	Margin width:	Margin width:
 	No resize	No resize
 	No schema references	No schema references
-	Optional	Optional
+	Optional	Neobvezno
 	Optional, 0–1000	Optional, 0–1000
 	Pixels (0–100)	Pixels (0–100)
 	Remove Attribute	Remove Attribute
@@ -3046,7 +3046,7 @@
 	This document has no custom XML stores.	This document has no custom XML stores.
 	This store has no datastore properties part for schema references.	This store has no datastore properties part for schema references.
 	This store has no elements available for editing.	This store has no elements available for editing.
-	Value:	Value:
+	Value:	Vrednost:
 	View and manage schema references associated with custom XML stores.	View and manage schema references associated with custom XML stores.
 	XML Element Attributes	XML Element Attributes
 	XML Options	XML Options
@@ -3063,7 +3063,7 @@
 	Applies to new blank documents. Open documents and templates keep their own fonts.	Applies to new blank documents. Open documents and templates keep their own fonts.
 	Black arrow	Black arrow
 	Book fold	Book fold
-	Bookmarks	Bookmarks
+	Bookmarks	Zaznamki
 	Bottom edge	Bottom edge
 	Bring in Front of Text	Bring in Front of Text
 	Bring to Front	Bring to Front
@@ -3083,7 +3083,7 @@
 	Checking for updates…	Checking for updates…
 	Chick	Chick
 	Choose a document to open	Choose a document to open
-	Clear all	Clear all
+	Clear all	Počisti vse
 	Comes with Windows; not offered on its own	Comes with Windows; not offered on its own
 	Complex-script font:	Complex-script font:
 	Complex-script language:	Complex-script language:
@@ -3111,7 +3111,7 @@
 	Dot dot dash	Dot dot dash
 	Dot-dot-dash	Dot-dot-dash
 	Double wave	Double wave
-	Download	Download
+	Download	Prenesi
 	Download from {publisher}	Download from {publisher}
 	Download the font, unpack the .zip file, then pick the font files:	Download the font, unpack the .zip file, then pick the font files:
 	Each line shows	Each line shows
@@ -3120,7 +3120,7 @@
 	Figures	Figures
 	Font Effects	Font Effects
 	Font in the document	Font in the document
-	Font size:	Font size:
+	Font size:	Velikost pisave:
 	Fonts come with licence terms. Read the publisher's terms on the download page: following them is up to you.	Fonts come with licence terms. Read the publisher's terms on the download page: following them is up to you.
 	For the web app, register a Google Web application client and a Microsoft Single-page application redirect URI. The GitHub Pages redirect URI is https://veevie55.github.io/doc4me/oauth-callback.html; on another host use <site-base>/oauth-callback.html. Doc4Me uses PKCE for Microsoft sign-in, keeps access tokens only in browser memory, and stores only public client IDs in browser preferences. Saving requests the provider's write permission.	For the web app, register a Google Web application client and a Microsoft Single-page application redirect URI. The GitHub Pages redirect URI is https://veevie55.github.io/doc4me/oauth-callback.html; on another host use <site-base>/oauth-callback.html. Doc4Me uses PKCE for Microsoft sign-in, keeps access tokens only in browser memory, and stores only public client IDs in browser preferences. Saving requests the provider's write permission.
 	Formatting Pane	Formatting Pane
@@ -3141,16 +3141,16 @@
 	Label, number and title	Label, number and title
 	Language:	Language:
 	Large arrow	Large arrow
-	Later	Later
+	Later	Prekliči
 	Line Arrangement	Line Arrangement
-	Link to:	Link to:
+	Link to:	Povezava do:
 	List name:	List name:
 	List settings are unavailable.	List settings are unavailable.
 	Local recovery is unavailable or still loading.	Local recovery is unavailable or still loading.
 	Measured from the left edge to the start of the number.	Measured from the left edge to the start of the number.
 	Measured from the right edge to the end of the number.	Measured from the right edge to the end of the number.
 	Measured to the baseline of the number.	Measured to the baseline of the number.
-	Mirror margins	Mirror margins
+	Mirror margins	Zrcalni robovi
 	More Underlines…	More Underlines…
 	Mouse pointer:	Mouse pointer:
 	Multiple pages:	Multiple pages:
@@ -3170,7 +3170,7 @@
 	Only the release request is sent. No document or personal information is included. Change this in File › Options › General.	Only the release request is sent. No document or personal information is included. Change this in File › Options › General.
 	Open from Google Drive	Open from Google Drive
 	Open from Google Drive or OneDrive	Open from Google Drive or OneDrive
-	Open link	Open link
+	Open link	Odpri povezavo
 	Open recovery copies…	Open recovery copies…
 	Or install it for every app: copy the font files to the .local/share/fonts folder in your home folder, then restart Doc4Me.	Or install it for every app: copy the font files to the .local/share/fonts folder in your home folder, then restart Doc4Me.
 	Or install it for every app: double-click each font file and choose Install in Font Book, then restart Doc4Me.	Or install it for every app: double-click each font file and choose Install in Font Book, then restart Doc4Me.
@@ -3184,7 +3184,7 @@
 	Paste a Google Drive or OneDrive link	Paste a Google Drive or OneDrive link
 	Pha khao ma	Pha khao ma
 	Pikul flowers	Pikul flowers
-	Place in This Document	Place in This Document
+	Place in This Document	Mesto v tem dokumentu
 	Place the cursor in a table to apply a table style.	Place the cursor in a table to apply a table style.
 	Place the cursor in a table to edit table style options.	Place the cursor in a table to edit table style options.
 	Place the page number at a set distance from the edges of the paper.	Place the page number at a set distance from the edges of the paper.
@@ -3205,7 +3205,7 @@
 	Save in My Lists, for every document	Save in My Lists, for every document
 	Saved {name} to {provider}.	Saved {name} to {provider}.
 	Saving {name} to cloud storage…	Saving {name} to cloud storage…
-	Saving {name} was cancelled, so it is still open and nothing was lost.	Saving {name} was cancelled, so it is still open and nothing was lost.
+	Saving {name} was cancelled, so it is still open and nothing was lost.	Shranjevanje dokumenta {name} je bilo preklicano, zato je še vedno odprt in nič ni bilo izgubljeno.
 	Scale and Spacing	Scale and Spacing
 	Scale width (%):	Scale width (%):
 	Select a picture, shape, chart or SmartArt graphic to edit its formatting.	Select a picture, shape, chart or SmartArt graphic to edit its formatting.
@@ -3223,7 +3223,7 @@
 	Shown with	Shown with
 	Single pages	Single pages
 	Skip this version	Skip this version
-	Start-up	Start-up
+	Start-up	Zagon
 	System pointer	System pointer
 	Tab leader	Tab leader
 	Table Pane	Table Pane
@@ -3249,7 +3249,7 @@
 	Use a public desktop app registration and PKCE. Google may require its Desktop app client secret during token exchange; if configured, it is included in the built app as a public, extractable value and is not saved in preferences. OAuth tokens stay in memory and in a private, temporary curl config that is removed after each request; tokens aren't saved in preferences. Saving asks for write access (Google Drive: drive; OneDrive: Files.ReadWrite). Doc4Me uses it to save the document you choose.	Use a public desktop app registration and PKCE. Google may require its Desktop app client secret during token exchange; if configured, it is included in the built app as a public, extractable value and is not saved in preferences. OAuth tokens stay in memory and in a private, temporary curl config that is removed after each request; tokens aren't saved in preferences. Saving asks for write access (Google Drive: drive; OneDrive: Files.ReadWrite). Doc4Me uses it to save the document you choose.
 	Use Doc4Me's default font	Use Doc4Me's default font
 	View only — no changes or suggestions	View only — no changes or suggestions
-	Waiting for the save to finish…	Waiting for the save to finish…
+	Waiting for the save to finish…	Čakanje na konec shranjevanja…
 	When creating new documents	When creating new documents
 	White arrow	White arrow
 	You have {version}. The download page has what's new and how to install it.	You have {version}. The download page has what's new and how to install it.
@@ -3258,92 +3258,92 @@
 	…and {n} more	…and {n} more
 
 # Command registry label fallbacks: replace with native translations in a future localization pass.
-	AutoFit Column by Double-Clicking	AutoFit Column by Double-Clicking
+	AutoFit Column by Double-Clicking	Samodejno prilagodi stolpec z dvoklikom
 	Book Fold	Book Fold
 	Context Menu	Context Menu
-	Copy to	Copy to
+	Copy to	Kopiraj v
 	Current Selection	Current Selection
-	Delete Bookmark	Delete Bookmark
+	Delete Bookmark	Izbriši zaznamek
 	Drag Selected Text	Drag Selected Text
 	Embed Fonts in the File	Embed Fonts in the File
-	Filter Recipients	Filter Recipients
+	Filter Recipients	Filtriraj prejemnike
 	Font Embedding Settings	Font Embedding Settings
 	Format Chart	Format Chart
 	Format Selection	Format Selection
-	Full Screen	Full Screen
+	Full Screen	Celozaslonski način
 	Header & Footer State	Header & Footer State
 	Hide Page Number on This Page	Hide Page Number on This Page
-	Insert Row or Column by Clicking	Insert Row or Column by Clicking
-	Load System Installed Fonts…	Load System Installed Fonts…
+	Insert Row or Column by Clicking	Vstavi vrstico ali stolpec s klikom
+	Load System Installed Fonts…	Naloži nameščene sistemske pisave…
 	Lock	Lock
 	Missing Fonts	Missing Fonts
 	Move Line Ends	Move Line Ends
-	Move Table by Dragging	Move Table by Dragging
+	Move Table by Dragging	Premikaj tabelo z vlečenjem
 	Page Number on Page	Page Number on Page
 	Panes	Panes
-	Privacy Options	Privacy Options
-	Privacy Settings	Privacy Settings
+	Privacy Options	Možnosti zasebnosti
+	Privacy Settings	Nastavitve zasebnosti
 	Remove Empty New Headers and Footers	Remove Empty New Headers and Footers
-	Rename Document	Rename Document
+	Rename Document	Preimenuj dokument
 	Save as Picture	Save as Picture
-	Select Table Cells by Clicking	Select Table Cells by Clicking
+	Select Table Cells by Clicking	Izbiraj celice tabele s klikom
 	Show Document Text	Show Document Text
-	Sort Recipients	Sort Recipients
+	Sort Recipients	Razvrsti prejemnike
 	Table of Contents Settings	Table of Contents Settings
 	Tables of Contents	Tables of Contents
-	Title Bar	Title Bar
+	Title Bar	Naslovna vrstica
 	Turn on Landscape Pages	Turn on Landscape Pages
-	Type Character Code	Type Character Code
-	Undo Actions	Undo Actions
-	Undo History	Undo History
+	Type Character Code	Vnesite kodo znaka
+	Undo Actions	Razveljavi dejanja
+	Undo History	Zgodovina razveljavitev
 	View only	View only
 
 # Audit-visible English fallback entries: localize in a future session.
 	Automatic follows the system region for new blank documents, default units, and decimal separators.	Automatic follows the system region for new blank documents, default units, and decimal separators.
 	Back to the formatting the text had when this opened	Back to the formatting the text had when this opened
-	Background	Background
+	Background	Ozadje
 	Border	Border
-	Bulgarian	Bulgarian
+	Bulgarian	bolgarščina
 	Chart Area	Chart Area
-	Croatian	Croatian
+	Croatian	Hrvaščina
 	Data and Type	Data and Type
-	Dictionaries	Dictionaries
-	Dictionaries folder:	Dictionaries folder:
+	Dictionaries	Slovarji
+	Dictionaries folder:	Mapa s slovarji:
 	Do not embed common system fonts	Do not embed common system fonts
 	Embed fonts in the file	Embed fonts in the file
 	Embed only the characters used in the document (best for reducing file size)	Embed only the characters used in the document (best for reducing file size)
 	Envelope #10   4.12" × 9.5"	Envelope #10   4.12" × 9.5"
 	Executive   7.25" × 10.5"	Executive   7.25" × 10.5"
-	Existing File or Web Page	Existing File or Web Page
+	Existing File or Web Page	Obstoječa datoteka ali spletna stran
 	Fill and Line	Fill and Line
-	Full\nScreen	Full\nScreen
+	Full\nScreen	Celozaslonski\nnačin
 	Horizontal Axis	Horizontal Axis
 	Hunspell .aff and .dic files here are searched before the system's usual places.	Hunspell .aff and .dic files here are searched before the system's usual places.
-	Leave out the date and time of comments and tracked changes when saving	Leave out the date and time of comments and tracked changes when saving
+	Leave out the date and time of comments and tracked changes when saving	Pri shranjevanju izpusti datum in uro komentarjev ter sprememb s sledenjem
 	Legal   8.5" × 14"	Legal   8.5" × 14"
 	Letter   8.5" × 11"	Letter   8.5" × 11"
 	Loose	Loose
 	Manage Lists	Manage Lists
 	Manage Tables of Contents…	Manage Tables of Contents…
-	Narrow  {size} all	Narrow  {size} all
-	Normal  {size} all	Normal  {size} all
+	Narrow  {size} all	Ozki  {size} povsod
+	Normal  {size} all	Navadni  {size} povsod
 	Not installed	Not installed
-	Not set: the system's usual places	Not set: the system's usual places
+	Not set: the system's usual places	Ni nastavljeno: običajna sistemska mesta
 	Object Formatting	Object Formatting
 	Off, File › Home and Open list no documents, and the list is cleared.	Off, File › Home and Open list no documents, and the list is cleared.
 	People who open the document see its text in the fonts you used, even without them installed. A font whose licence doesn't allow embedding is left out.	People who open the document see its text in the fonts you used, even without them installed. A font whose licence doesn't allow embedding is left out.
 	Plot Area	Plot Area
 	Preserve fidelity when sharing this document	Preserve fidelity when sharing this document
-	Privacy for this document	Privacy for this document
-	Region:	Region:
-	Remove my name from comments, changes and file properties when saving	Remove my name from comments, changes and file properties when saving
+	Privacy for this document	Zasebnost za ta dokument
+	Region:	Regija:
+	Remove my name from comments, changes and file properties when saving	Pri shranjevanju odstrani moje ime iz komentarjev, sprememb in lastnosti datoteke
 	Rows and Columns	Rows and Columns
 	Shape	Shape
 	Size and Position	Size and Position
 	Snap objects to alignment guides	Snap objects to alignment guides
 	Statement   5.5" × 8.5"	Statement   5.5" × 8.5"
 	Tabloid   11" × 17"	Tabloid   11" × 17"
-	The document you are editing keeps the names and dates; only the saved file leaves them out.	The document you are editing keeps the names and dates; only the saved file leaves them out.
+	The document you are editing keeps the names and dates; only the saved file leaves them out.	Dokument, ki ga urejate, ohrani imena in datume; izpusti jih samo shranjena datoteka.
 	Vertical Axis	Vertical Axis
 	While moving or resizing a picture or shape, snap to page edges, margins, centres, and nearby objects. Hold Alt to move freely.	While moving or resizing a picture or shape, snap to page edges, margins, centres, and nearby objects. Hold Alt to move freely.
 	Show full Ribbon (3 rows)	Show full Ribbon (3 rows)
@@ -3362,7 +3362,7 @@
 	Moved to:	Moved to:
 	Add a period with double-space	Add a period with double-space
 	Set left- and first-indent with tabs and backspaces	Set left- and first-indent with tabs and backspaces
-	Correct TWo INitial CApitals	Correct TWo INitial CApitals
+	Correct TWo INitial CApitals	Popravi DVe ZAčetni VEliki črki
 	Correct accidental use of cAPS LOCK key	Correct accidental use of cAPS LOCK key
 	Keep these initial capitals:	Keep these initial capitals:
 	Automatically add words to list	Automatically add words to list
@@ -3395,7 +3395,7 @@
 	6 pages per sheet	6 pages per sheet
 	9 pages per sheet	9 pages per sheet
 	16 pages per sheet	16 pages per sheet
-	Booklet	Booklet
+	Booklet	Knjižica
 	Booklet, right to left	Booklet, right to left
 	No scaling	No scaling
 	Cancel printing	Cancel printing
@@ -3417,7 +3417,7 @@
 	The page starts right after a table, so its page number can't be hidden on its own.	The page starts right after a table, so its page number can't be hidden on its own.
 	The page starts in the middle of a paragraph, so its page number can't be hidden on its own.	The page starts in the middle of a paragraph, so its page number can't be hidden on its own.
 	Series	Series
-	Solid	Solid
+	Solid	Polno
 	No line	No line
 	Compound type	Compound type
 	Dash type	Dash type
@@ -3427,15 +3427,15 @@
 	This part shows no text.	This part shows no text.
 	Reset to Automatic	Reset to Automatic
 	Chart Type	Chart Type
-	Undo 1 Action	Undo 1 Action
-	Undo {n} Actions	Undo {n} Actions
+	Undo 1 Action	Razveljavi 1 dejanje
+	Undo {n} Actions	Razveljavi dejanja: {n}
 	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes
-	Document name	Document name
-	Rename	Rename
+	Document name	Ime dokumenta
+	Rename	Preimenuj
 	Strikethrough:	Strikethrough:
 	Word files keep one border all round the characters, so there are no separate sides.	Word files keep one border all round the characters, so there are no separate sides.
 	Remove older recovery backups while keeping the most recent readable copy?	Remove older recovery backups while keeping the most recent readable copy?
-	Discard	Discard
+	Discard	Zavrzi
 	Item Color	Item Color
 	Use Style Color	Use Style Color
 	Reset to Parent	Reset to Parent
@@ -3452,7 +3452,7 @@
 	Special:	Special:
 	Hanging	Hanging
 	Before (pt):	Before (pt):
-	Multiple	Multiple
+	Multiple	Več
 	After (pt):	After (pt):
 	Lines:	Lines:
 	Points:	Points:
@@ -3477,9 +3477,9 @@
 	A language pack is already downloading.	A language pack is already downloading.
 	Language pack installed.	Language pack installed.
 	Editing is disabled	Editing is disabled
-	Select a picture first.	Select a picture first.
+	Select a picture first.	Najprej izberite sliko.
 	Exit Full Screen View	Exit Full Screen View
-	Unlock	Unlock
+	Unlock	Odkleni
 	Once a day, Doc4Me asks GitHub whether a newer version has been released, then offers its download page. Only the request is sent.	Once a day, Doc4Me asks GitHub whether a newer version has been released, then offers its download page. Only the request is sent.
 	Use editing language	Use editing language
 	Local Hunspell dictionary folder	Local Hunspell dictionary folder
@@ -3487,7 +3487,7 @@
 	Printer settings	Printer settings
 	Native printer settings are unavailable here.	Native printer settings are unavailable here.
 	Printing goes through a PDF you can print from any viewer.	Printing goes through a PDF you can print from any viewer.
-	Submitting print job…	Submitting print job…
+	Submitting print job…	Pošiljanje tiskalnega posla…
 	Emphasis Mark	Emphasis Mark
 	Paragraph Tools	Paragraph Tools
 	Save to Document	Save to Document
@@ -3519,7 +3519,7 @@
 	Separate text with	Separate text with
 	Commas	Commas
 	Other:	Other:
-	Stamp	Stamp
+	Stamp	Žig
 	Receive	Receive
 	Draft and Check	Draft and Check
 	Assignment	Assignment
@@ -3545,10 +3545,10 @@
 	Top Right	Top Right
 	Bottom Right	Bottom Right
 	Bottom Left	Bottom Left
-	Blue	Blue
-	Red	Red
-	Black	Black
-	Stamps	Stamps
+	Blue	Modra
+	Red	Rdeča
+	Black	Črna
+	Stamps	Žigi
 	Delete Stamp	Delete Stamp
 	Export My Stamps	Export My Stamps
 	Import Stamps	Import Stamps
@@ -3589,11 +3589,11 @@
 	Complex-script language	Complex-script language
 	East Asian language	East Asian language
 	Don't check spelling or grammar	Don't check spelling or grammar
-	Right-to-left text	Right-to-left text
+	Right-to-left text	Besedilo od desne proti levi
 	Complex script	Complex script
 	East Asian typography	East Asian typography
 	Text alignment	Text alignment
-	Text direction	Text direction
+	Text direction	Smer besedila
 	Left indent (characters)	Left indent (characters)
 	Right indent (characters)	Right indent (characters)
 	First line (characters)	First line (characters)
@@ -3616,15 +3616,15 @@
 	Comma above	Comma above
 	Circle above	Circle above
 	Dot below	Dot below
-	Check Again	Check Again
+	Check Again	Ponovno preveri
 	Not in Dictionary	Not in Dictionary
-	Suggestions	Suggestions
+	Suggestions	Predlogi
 	Ignore Once	Ignore Once
 	Change…	Change…
 	Change to:	Change to:
 	Add to AutoCorrect	Add to AutoCorrect
 	AutoCorrect Options…	AutoCorrect Options…
-	More options	More options
+	More options	Več možnosti
 	The document or selection changed. Check again to continue.	The document or selection changed. Check again to continue.
 	Recently Used Fonts	Recently Used Fonts
 	All Fonts	All Fonts
@@ -3633,11 +3633,11 @@
 	Stop Recording	Stop Recording
 	There are no macros yet. Record one to add it here.	There are no macros yet. Record one to add it here.
 	Recording “{name}”. Open Macros again to stop.	Recording “{name}”. Open Macros again to stop.
-	Hidden bookmarks	Hidden bookmarks
+	Hidden bookmarks	Skriti zaznamki
 	Formula:	Formula:
 	Number format:	Number format:
-	Paste function:	Paste function:
-	Column {n}	Column {n}
+	Paste function:	Funkcija lepljenja:
+	Column {n}	Stolpec {n}
 	Accept All Changes and Stop Tracking	Accept All Changes and Stop Tracking
 	Reject All Changes and Stop Tracking	Reject All Changes and Stop Tracking
 	Delete All Comments in Document	Delete All Comments in Document
@@ -3676,13 +3676,13 @@
 	Remove Stop	Remove Stop
 	Gradient stop	Gradient stop
 	Rotate with shape	Rotate with shape
-	{language} (no dictionary)	{language} (no dictionary)
+	{language} (no dictionary)	{language} (ni slovarja)
 	Spelling isn't checked: add a dictionary for this language in Options › Proofing.	Spelling isn't checked: add a dictionary for this language in Options › Proofing.
-	Suggested	Suggested
-	Find “{text}” in the document	Find “{text}” in the document
+	Suggested	Predlagano
+	Find “{text}” in the document	Najdi »{text}« v dokumentu
 	Expand Selection	Expand Selection
 	Also: s2 (section), l10 (line), +2 or -1 (from here), %50 (halfway).	Also: s2 (section), l10 (line), +2 or -1 (from here), %50 (halfway).
-	Copy path	Copy path
+	Copy path	Kopiraj pot
 	Copied the document path	Copied the document path
 	The document is no longer on the recent list.	The document is no longer on the recent list.
 	Couldn't copy the document path.	Couldn't copy the document path.
@@ -3725,16 +3725,16 @@
 	Default format saved.	Default format saved.
 	Defaults were kept. Choose a date format to save new defaults.	Defaults were kept. Choose a date format to save new defaults.
 	Invalid date format. Default was not changed.	Invalid date format. Default was not changed.
-	Reference type:	Reference type:
-	Insert reference to:	Insert reference to:
-	For which item:	For which item:
+	Reference type:	Vrsta sklica:
+	Insert reference to:	Vstavi sklic na:
+	For which item:	Za kateri element:
 	Nothing of this type in the document.	Nothing of this type in the document.
-	Heading	Heading
-	Heading text	Heading text
+	Heading	Naslov
+	Heading text	Besedilo naslova
 	Bookmark text	Bookmark text
 	Entire caption	Entire caption
 	Only label and number	Only label and number
-	Page number	Page number
+	Page number	Številka strani
 	Above/below	Above/below
 	Edit Chart Title	Edit Chart Title
 	Edit Title…	Edit Title…
@@ -3757,10 +3757,10 @@
 	Couldn't copy to the clipboard. Try again; after a Cut, undo it first.	Couldn't copy to the clipboard. Try again; after a Cut, undo it first.
 	{name} options	{name} options
 	Open list	Open list
-	Account	Account
+	Account	Račun
 	Previous Styles	Previous Styles
 	Next Styles	Next Styles
-	Go to Record	Go to Record
+	Go to Record	Pojdi na zapis
 	Style set: {name}	Style set: {name}
 	Basic	Basic
 	Shaded	Shaded
@@ -3772,35 +3772,35 @@
 	Dark Yellow	Dark Yellow
 	Gray-25%	Gray-25%
 	Gray-50%	Gray-50%
-	Green	Green
-	Pink	Pink
+	Green	Zelena
+	Pink	Roza
 	Teal	Teal
 	Turquoise	Turquoise
 	Violet	Violet
 	White	White
-	Yellow	Yellow
+	Yellow	Rumena
 	Tab stop type	Tab stop type
-	Local font access is not supported by your browser.	Local font access is not supported by your browser.
-	Local font access was denied.	Local font access was denied.
-	Loaded {count} system fonts.	Loaded {count} system fonts.
+	Local font access is not supported by your browser.	Vaš brskalnik ne podpira dostopa do lokalnih pisav.
+	Local font access was denied.	Dostop do lokalnih pisav je bil zavrnjen.
+	Loaded {count} system fonts.	Naloženih sistemskih pisav: {count}.
 	No system fonts were loaded; some failed or were skipped.	No system fonts were loaded; some failed or were skipped.
 	No system fonts were found.	No system fonts were found.
-	All system fonts are already available.	All system fonts are already available.
+	All system fonts are already available.	Vse sistemske pisave so že na voljo.
 	Picture too large to display	Picture too large to display
 	Make the picture smaller to show it	Make the picture smaller to show it
 	First Line Indent	First Line Indent
 	Left Indent	Left Indent
 	Right Indent	Right Indent
-	Odd Banded Rows	Odd Banded Rows
-	Even Banded Rows	Even Banded Rows
-	Odd Banded Columns	Odd Banded Columns
-	Even Banded Columns	Even Banded Columns
-	Top Left Cell	Top Left Cell
-	Top Right Cell	Top Right Cell
-	Bottom Left Cell	Bottom Left Cell
-	Bottom Right Cell	Bottom Right Cell
-	Inside Horizontal Border	Inside Horizontal Border
-	Inside Vertical Border	Inside Vertical Border
+	Odd Banded Rows	Lihe pasaste vrstice
+	Even Banded Rows	Sode pasaste vrstice
+	Odd Banded Columns	Lihi pasasti stolpci
+	Even Banded Columns	Sodi pasasti stolpci
+	Top Left Cell	Zgornja leva celica
+	Top Right Cell	Zgornja desna celica
+	Bottom Left Cell	Spodnja leva celica
+	Bottom Right Cell	Spodnja desna celica
+	Inside Horizontal Border	Notranja vodoravna obroba
+	Inside Vertical Border	Notranja navpična obroba
 	Apply to edges	Apply to edges
 	{path} already exists; choose another name	{path} already exists; choose another name
 	Old menu keys: Alt, {keys}. Keep typing, or press Esc to cancel.	Old menu keys: Alt, {keys}. Keep typing, or press Esc to cancel.
@@ -3817,3 +3817,23 @@
 	Align to Margin	Align to Margin
 	Type a size in any unit, such as 3 cm or 300 px.	Type a size in any unit, such as 3 cm or 300 px.
 	Type a size in any unit, such as 5 cm or 300 px. The other side follows, so the picture keeps its proportions.	Type a size in any unit, such as 5 cm or 300 px. The other side follows, so the picture keeps its proportions.
+	1.5 lines	1.5 lines
+	Outline level:	Outline level:
+	Paper	Papir
+	Paper size:	Velikost papirja:
+	Custom size	Velikost po meri
+	Section start:	Section start:
+	New Column	New Column
+	Selected text	Selected text
+	Header from Top	Header from Top
+	Footer from Bottom	Footer from Bottom
+	More Paper Sizes…	Več velikosti papirja…
+	Custom Properties	Custom Properties
+	Advanced Properties…	Advanced Properties…
+	Modify	Modify
+	Property names are 1–{max} characters.	Property names are 1–{max} characters.
+	Property values are at most {max} bytes.	Property values are at most {max} bytes.
+	Only text properties can be changed.	Only text properties can be changed.
+	This document has no custom properties.	This document has no custom properties.
+	Properties that aren't text, such as numbers and dates, can only be deleted.	Properties that aren't text, such as numbers and dates, can only be deleted.
+	There are no records from {from} to {to}.	There are no records from {from} to {to}.

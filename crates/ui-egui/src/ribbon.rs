@@ -748,6 +748,8 @@ pub(crate) fn size_items(ui: &mut Ui, app: &mut WordApp) {
         let label = format!("{n}   {} × {}", crate::options::length(*w), crate::options::length(*h));
         mi_check(ui, app, &label, current == Some(*n), "layout.size", json!({"name": n}));
     }
+    ui.separator();
+    mi(ui, app, "More Paper Sizes…", "ui.dialog", json!({"name": "paperSize"}));
 }
 
 pub(crate) fn columns_items(ui: &mut Ui, app: &mut WordApp) {

@@ -1398,7 +1398,7 @@
 	Legend	Şərti işarələr
 	Less than	Kiçikdir
 	Less than or equal	Kiçik və ya bərabərdir
-	Letter	Letter
+	Letter	Məktub
 	Letter   8.50" × 11.00"	Letter   8,50" × 11,00"
 	Letter headings	Hərf başlıqları
 	Letter-Like Symbols	Hərfəbənzər simvollar
@@ -1731,7 +1731,7 @@
 	Offset: Top	Sürüşmə: yuxarı
 	Offset: Top Left	Sürüşmə: yuxarı sol
 	Offset: Top Right	Sürüşmə: yuxarı sağ
-	OK	OK
+	OK	Oldu
 	Omit	Buraxılsın
 	On	Yandırılıb
 	On: the caret glides to its new place when you type or use the arrow keys, and its blink fades. Off: it jumps and blinks on and off.	Yandırılıb: yazdıqda və ya ox düymələrindən istifadə etdikdə kursor yeni yerinə sürüşür, yanıb-sönməsi isə tədricən olur. Söndürülüb: kursor tullanır və kəskin yanıb-sönür.
@@ -1983,7 +1983,7 @@
 	Reading Highlight	Oxu vurğulaması
 	Reading Line Spacing	Oxu sətirarası intervalı
 	Reading Mode	Oxu rejimi
-	Sepia	Sepia
+	Sepia	Sepiya
 	Inverse	Tərs
 	Reading Speed	Oxu sürəti
 	Reading Text Size	Oxu mətninin ölçüsü
@@ -3021,7 +3021,7 @@
 	Frame spacing:	Frame spacing:
 	Frames:	Frames:
 	Frameset Properties	Frameset Properties
-	Hide	Hide
+	Hide	Gizlət
 	Margin height:	Margin height:
 	Margin width:	Margin width:
 	No resize	No resize
@@ -3052,7 +3052,7 @@
 	XML Options	XML Options
 	e.g. 25%,*	e.g. 25%,*
 	e.g. 30%,*	e.g. 30%,*
-	Web	Web
+	Web	Veb
 	XML	XML
 	The interface can't draw {language} correctly yet: letters that join or change order, and right-to-left text, may look wrong. Use it anyway?	İnterfeys {language} dilini hələ düzgün çəkə bilmir: birləşən və ya yerini dəyişən hərflər, sağdan sola mətn səhv görünə bilər. Yenə də istifadə edilsin?
 
@@ -3066,7 +3066,7 @@
 	Bookmarks	Bookmarks
 	Bottom edge	Bottom edge
 	Bring in Front of Text	Bring in Front of Text
-	Bring to Front	Bring to Front
+	Bring to Front	Ən önə gətir
 	Browse Google Drive…	Browse Google Drive…
 	Browse OneDrive…	Browse OneDrive…
 	Bullet character	Bullet character
@@ -3075,7 +3075,7 @@
 	Centred across the page.	Centred across the page.
 	Changes only the arrow. The pointers for typing text, links and resizing stay the system's.	Changes only the arrow. The pointers for typing text, links and resizing stay the system's.
 	Check Automatically	Check Automatically
-	Check for Updates	Check for Updates
+	Check for Updates	Yeniləmələri yoxlayın
 	Check for updates automatically?	Check for updates automatically?
 	Check for updates when Doc4Me starts	Check for updates when Doc4Me starts
 	Check for\nUpdates	Check for\nUpdates
@@ -3179,7 +3179,7 @@
 	page	page
 	Page Number Position	Page Number Position
 	Page Number Position…	Page Number Position…
-	Page Setup…	Page Setup…
+	Page Setup…	Səhifə Quraşdırma…
 	Paste a Google Drive link	Paste a Google Drive link
 	Paste a Google Drive or OneDrive link	Paste a Google Drive or OneDrive link
 	Pha khao ma	Pha khao ma
@@ -3211,7 +3211,7 @@
 	Select a picture, shape, chart or SmartArt graphic to edit its formatting.	Select a picture, shape, chart or SmartArt graphic to edit its formatting.
 	Select a place in this document:	Select a place in this document:
 	Send Behind Text	Send Behind Text
-	Send to Back	Send to Back
+	Send to Back	Ən arxaya göndər
 	Set up a Google desktop OAuth client	Set up a Google desktop OAuth client
 	Set up a Google web OAuth client	Set up a Google web OAuth client
 	Set up a Microsoft desktop app	Set up a Microsoft desktop app
@@ -3245,7 +3245,7 @@
 	Unsaved copies can be recovered from File › Recover.	Unsaved copies can be recovered from File › Recover.
 	Update All	Update All
 	Update checks are unavailable in this build.	Update checks are unavailable in this build.
-	Updates	Updates
+	Updates	Yeniləmələr
 	Use a public desktop app registration and PKCE. Google may require its Desktop app client secret during token exchange; if configured, it is included in the built app as a public, extractable value and is not saved in preferences. OAuth tokens stay in memory and in a private, temporary curl config that is removed after each request; tokens aren't saved in preferences. Saving asks for write access (Google Drive: drive; OneDrive: Files.ReadWrite). Doc4Me uses it to save the document you choose.	Use a public desktop app registration and PKCE. Google may require its Desktop app client secret during token exchange; if configured, it is included in the built app as a public, extractable value and is not saved in preferences. OAuth tokens stay in memory and in a private, temporary curl config that is removed after each request; tokens aren't saved in preferences. Saving asks for write access (Google Drive: drive; OneDrive: Files.ReadWrite). Doc4Me uses it to save the document you choose.
 	Use Doc4Me's default font	Use Doc4Me's default font
 	View only — no changes or suggestions	View only — no changes or suggestions
@@ -3255,7 +3255,7 @@
 	You have {version}. The download page has what's new and how to install it.	You have {version}. The download page has what's new and how to install it.
 	You're up to date	You're up to date
 	{n} fonts not installed	{n} fonts not installed
-	…and {n} more	…and {n} more
+	…and {n} more	…və daha çox {n}
 
 # Command registry label fallbacks: replace with native translations in a future localization pass.
 	AutoFit Column by Double-Clicking	AutoFit Column by Double-Clicking
@@ -3270,12 +3270,12 @@
 	Font Embedding Settings	Font Embedding Settings
 	Format Chart	Format Chart
 	Format Selection	Format Selection
-	Full Screen	Full Screen
+	Full Screen	Tam ekran
 	Header & Footer State	Header & Footer State
 	Hide Page Number on This Page	Hide Page Number on This Page
 	Insert Row or Column by Clicking	Insert Row or Column by Clicking
 	Load System Installed Fonts…	Load System Installed Fonts…
-	Lock	Lock
+	Lock	Kilid
 	Missing Fonts	Missing Fonts
 	Move Line Ends	Move Line Ends
 	Move Table by Dragging	Move Table by Dragging
@@ -3301,8 +3301,8 @@
 # Audit-visible English fallback entries: localize in a future session.
 	Automatic follows the system region for new blank documents, default units, and decimal separators.	Automatic follows the system region for new blank documents, default units, and decimal separators.
 	Back to the formatting the text had when this opened	Back to the formatting the text had when this opened
-	Background	Background
-	Border	Border
+	Background	Arxa plan
+	Border	Sərhəd
 	Bulgarian	Bulgarian
 	Chart Area	Chart Area
 	Croatian	Croatian
@@ -3338,7 +3338,7 @@
 	Region:	Region:
 	Remove my name from comments, changes and file properties when saving	Remove my name from comments, changes and file properties when saving
 	Rows and Columns	Rows and Columns
-	Shape	Shape
+	Shape	Forma
 	Size and Position	Size and Position
 	Snap objects to alignment guides	Snap objects to alignment guides
 	Statement   5.5" × 8.5"	Statement   5.5" × 8.5"
@@ -3355,7 +3355,7 @@
 	What do you want to do with {name}?	What do you want to do with {name}?
 	Files inside a document can come from anyone. Open only those you trust.	Files inside a document can come from anyone. Open only those you trust.
 	Open With…	Open With…
-	Save As…	Save As…
+	Save As…	Fərqli saxla…
 	Embedded File	Embedded File
 	Show only the comment at the cursor	Show only the comment at the cursor
 	Moved from:	Moved from:
@@ -3378,7 +3378,7 @@
 	The status bar counts:	The status bar counts:
 	Linux display server (next start):	Linux display server (next start):
 	Slow	Slow
-	Fast	Fast
+	Fast	Tez
 	Wayland	Wayland
 	X11	X11
 	{words} characters	{words} characters
@@ -3417,7 +3417,7 @@
 	The page starts right after a table, so its page number can't be hidden on its own.	The page starts right after a table, so its page number can't be hidden on its own.
 	The page starts in the middle of a paragraph, so its page number can't be hidden on its own.	The page starts in the middle of a paragraph, so its page number can't be hidden on its own.
 	Series	Series
-	Solid	Solid
+	Solid	Möhkəm
 	No line	No line
 	Compound type	Compound type
 	Dash type	Dash type
@@ -3431,7 +3431,7 @@
 	Undo {n} Actions	Undo {n} Actions
 	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes
 	Document name	Document name
-	Rename	Rename
+	Rename	Adını dəyiş
 	Strikethrough:	Strikethrough:
 	Word files keep one border all round the characters, so there are no separate sides.	Word files keep one border all round the characters, so there are no separate sides.
 	Remove older recovery backups while keeping the most recent readable copy?	Remove older recovery backups while keeping the most recent readable copy?
@@ -3460,7 +3460,7 @@
 	Width (pt):	Width (pt):
 	Distance from text (pt):	Distance from text (pt):
 	Body text	Body text
-	Level	Level
+	Level	Səviyyə
 	Number paragraphs in this style with:	Number paragraphs in this style with:
 	(no numbering)	(no numbering)
 	New list: {sample}	New list: {sample}
@@ -3479,7 +3479,7 @@
 	Editing is disabled	Editing is disabled
 	Select a picture first.	Select a picture first.
 	Exit Full Screen View	Exit Full Screen View
-	Unlock	Unlock
+	Unlock	Kilidi açın
 	Once a day, Doc4Me asks GitHub whether a newer version has been released, then offers its download page. Only the request is sent.	Once a day, Doc4Me asks GitHub whether a newer version has been released, then offers its download page. Only the request is sent.
 	Use editing language	Use editing language
 	Local Hunspell dictionary folder	Local Hunspell dictionary folder
@@ -3492,7 +3492,7 @@
 	Paragraph Tools	Paragraph Tools
 	Save to Document	Save to Document
 	Locked: it can't be moved, resized or edited.	Locked: it can't be moved, resized or edited.
-	Dash	Dash
+	Dash	tire
 	Select Member	Select Member
 	Member	Member
 	Corner Radius:	Corner Radius:
@@ -3519,7 +3519,7 @@
 	Separate text with	Separate text with
 	Commas	Commas
 	Other:	Other:
-	Stamp	Stamp
+	Stamp	Möhür
 	Receive	Receive
 	Draft and Check	Draft and Check
 	Assignment	Assignment
@@ -3542,12 +3542,12 @@
 	Unit name on stamps	Unit name on stamps
 	Stamp Place	Stamp Place
 	Stamp Ink	Stamp Ink
-	Top Right	Top Right
-	Bottom Right	Bottom Right
-	Bottom Left	Bottom Left
-	Blue	Blue
-	Red	Red
-	Black	Black
+	Top Right	Yuxarı sağ
+	Bottom Right	Aşağı sağ
+	Bottom Left	Aşağı Sol
+	Blue	Mavi
+	Red	Qırmızı
+	Black	Qara
 	Stamps	Stamps
 	Delete Stamp	Delete Stamp
 	Export My Stamps	Export My Stamps
@@ -3620,7 +3620,7 @@
 	Not in Dictionary	Not in Dictionary
 	Suggestions	Suggestions
 	Ignore Once	Ignore Once
-	Change…	Change…
+	Change…	Dəyiş…
 	Change to:	Change to:
 	Add to AutoCorrect	Add to AutoCorrect
 	AutoCorrect Options…	AutoCorrect Options…
@@ -3630,7 +3630,7 @@
 	All Fonts	All Fonts
 	Macro name:	Macro name:
 	Record…	Record…
-	Stop Recording	Stop Recording
+	Stop Recording	Qeydi dayandırın
 	There are no macros yet. Record one to add it here.	There are no macros yet. Record one to add it here.
 	Recording “{name}”. Open Macros again to stop.	Recording “{name}”. Open Macros again to stop.
 	Hidden bookmarks	Hidden bookmarks
@@ -3644,7 +3644,7 @@
 	Delete All Resolved Comments	Delete All Resolved Comments
 	Underline Color	Underline Color
 	Mark the whole document as:	Mark the whole document as:
-	Gradient	Gradient
+	Gradient	Qradient
 	No Gradient	No Gradient
 	Light Variations	Light Variations
 	Dark Variations	Dark Variations
@@ -3656,23 +3656,23 @@
 	To the Left	To the Left
 	To Top Right	To Top Right
 	To Top Left	To Top Left
-	From Center	From Center
+	From Center	Mərkəzdən
 	From Top Left Corner	From Top Left Corner
 	From Top Right Corner	From Top Right Corner
 	From Bottom Left Corner	From Bottom Left Corner
 	From Bottom Right Corner	From Bottom Right Corner
-	Soft	Soft
+	Soft	Yumşaq
 	Lit from Top	Lit from Top
-	Deep	Deep
+	Deep	Dərin
 	Lit from Bottom	Lit from Bottom
 	Center Glow	Center Glow
 	Gradient type:	Gradient type:
 	Straight	Straight
 	Radial	Radial
-	Rectangular	Rectangular
+	Rectangular	Düzbucaqlı
 	Follows shape	Follows shape
-	Angle:	Angle:
-	Add Stop	Add Stop
+	Angle:	Bucaq:
+	Add Stop	Stop əlavə edin
 	Remove Stop	Remove Stop
 	Gradient stop	Gradient stop
 	Rotate with shape	Rotate with shape
@@ -3686,7 +3686,7 @@
 	Copied the document path	Copied the document path
 	The document is no longer on the recent list.	The document is no longer on the recent list.
 	Couldn't copy the document path.	Couldn't copy the document path.
-	File not found	File not found
+	File not found	Fayl tapılmadı
 	Sort Paragraphs	Sort Paragraphs
 	Sort the selected paragraphs by their text	Sort the selected paragraphs by their text
 	The selected paragraphs changed. Close this and choose Sort again.	The selected paragraphs changed. Close this and choose Sort again.
@@ -3755,14 +3755,14 @@
 	Statute: 1 / 1(a) / 1(a)(1)	Statute: 1 / 1(a) / 1(a)(1)
 	{n} results	{n} results
 	Couldn't copy to the clipboard. Try again; after a Cut, undo it first.	Couldn't copy to the clipboard. Try again; after a Cut, undo it first.
-	{name} options	{name} options
+	{name} options	{name} seçimləri
 	Open list	Open list
 	Account	Account
 	Previous Styles	Previous Styles
 	Next Styles	Next Styles
 	Go to Record	Go to Record
 	Style set: {name}	Style set: {name}
-	Basic	Basic
+	Basic	Əsas
 	Shaded	Shaded
 	Casual	Casual
 	Minimalist	Minimalist
@@ -3772,13 +3772,13 @@
 	Dark Yellow	Dark Yellow
 	Gray-25%	Gray-25%
 	Gray-50%	Gray-50%
-	Green	Green
+	Green	Yaşıl
 	Pink	Pink
 	Teal	Teal
 	Turquoise	Turquoise
-	Violet	Violet
-	White	White
-	Yellow	Yellow
+	Violet	Bənövşəyi
+	White	Ağ
+	Yellow	Sarı
 	Tab stop type	Tab stop type
 	Local font access is not supported by your browser.	Local font access is not supported by your browser.
 	Local font access was denied.	Local font access was denied.
@@ -3788,7 +3788,7 @@
 	All system fonts are already available.	All system fonts are already available.
 	Picture too large to display	Picture too large to display
 	Make the picture smaller to show it	Make the picture smaller to show it
-	First Line Indent	First Line Indent
+	First Line Indent	Birinci sətir abzası
 	Left Indent	Left Indent
 	Right Indent	Right Indent
 	Odd Banded Rows	Odd Banded Rows
@@ -3817,3 +3817,23 @@
 	Align to Margin	Align to Margin
 	Type a size in any unit, such as 3 cm or 300 px.	Type a size in any unit, such as 3 cm or 300 px.
 	Type a size in any unit, such as 5 cm or 300 px. The other side follows, so the picture keeps its proportions.	Type a size in any unit, such as 5 cm or 300 px. The other side follows, so the picture keeps its proportions.
+	1.5 lines	1.5 lines
+	Outline level:	Outline level:
+	Paper	Kağız
+	Paper size:	Paper size:
+	Custom size	Custom size
+	Section start:	Section start:
+	New Column	New Column
+	Selected text	Selected text
+	Header from Top	Header from Top
+	Footer from Bottom	Footer from Bottom
+	More Paper Sizes…	More Paper Sizes…
+	Custom Properties	Custom Properties
+	Advanced Properties…	Advanced Properties…
+	Modify	Dəyişdirin
+	Property names are 1–{max} characters.	Property names are 1–{max} characters.
+	Property values are at most {max} bytes.	Property values are at most {max} bytes.
+	Only text properties can be changed.	Only text properties can be changed.
+	This document has no custom properties.	This document has no custom properties.
+	Properties that aren't text, such as numbers and dates, can only be deleted.	Properties that aren't text, such as numbers and dates, can only be deleted.
+	There are no records from {from} to {to}.	There are no records from {from} to {to}.

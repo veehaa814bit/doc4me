@@ -2454,7 +2454,7 @@ preview	Title	ชื่อเรื่อง
 	Word level	ระดับคำ
 	Word Right	ไปทางขวาหนึ่งคำ
 	Word XML Document (*.xml)	เอกสาร Word XML (*.xml)
-	WordArt	WordArt
+	WordArt	อักษรศิลป์
 	WordArt Styles	สไตล์ WordArt
 	Words	คำ
 	Words only	เฉพาะคำ
@@ -3054,51 +3054,51 @@ spacing	Normal	ปกติ
 	Hanja to Hangul	ฮันจาเป็นฮันกึล
 	Put the caret in Korean text to choose its Hanja.	วางเคอร์เซอร์ในข้อความภาษาเกาหลีเพื่อเลือกฮันจา
 	The selection, or the whole document when nothing is selected.	ส่วนที่เลือก หรือทั้งเอกสารเมื่อไม่ได้เลือกอะไร
-	Add frame	Add frame
-	Attributes:	Attributes:
-	Border color:	Border color:
-	Border width:	Border width:
-	Choose how the custom XML editor displays names and removes schema references.	Choose how the custom XML editor displays names and removes schema references.
-	Confirm before removing a schema reference	Confirm before removing a schema reference
-	Elements:	Elements:
-	Enter an absolute HTTP(S) or URN schema URI.	Enter an absolute HTTP(S) or URN schema URI.
-	Frame URL	Frame URL
-	Frame borders:	Frame borders:
-	Frame spacing:	Frame spacing:
-	Frames:	Frames:
-	Frameset Properties	Frameset Properties
-	Hide	Hide
-	Margin height:	Margin height:
-	Margin width:	Margin width:
-	No resize	No resize
-	No schema references	No schema references
-	Optional	Optional
-	Optional, 0–1000	Optional, 0–1000
-	Pixels (0–100)	Pixels (0–100)
-	Remove Attribute	Remove Attribute
-	Remove schema reference {schema}?	Remove schema reference {schema}?
-	Rows:	Rows:
-	Schema Library	Schema Library
-	Schema URI:	Schema URI:
-	Schemas:	Schemas:
-	Scrolling:	Scrolling:
-	Select a custom XML store with editable datastore properties first.	Select a custom XML store with editable datastore properties first.
-	Select an XML element to add, change, or remove one of its attributes.	Select an XML element to add, change, or remove one of its attributes.
-	Selected element: {name}	Selected element: {name}
-	Set Attribute	Set Attribute
-	Show namespace URIs beside XML names	Show namespace URIs beside XML names
-	Store: {store}	Store: {store}
-	This XML store is preserved but cannot be edited here.	This XML store is preserved but cannot be edited here.
-	This document has no custom XML stores.	This document has no custom XML stores.
-	This store has no datastore properties part for schema references.	This store has no datastore properties part for schema references.
-	This store has no elements available for editing.	This store has no elements available for editing.
-	Value:	Value:
-	View and manage schema references associated with custom XML stores.	View and manage schema references associated with custom XML stores.
-	XML Element Attributes	XML Element Attributes
-	XML Options	XML Options
+	Add frame	เพิ่มเฟรม
+	Attributes:	แอตทริบิวต์:
+	Border color:	สีเส้นขอบ:
+	Border width:	ความหนาเส้นขอบ:
+	Choose how the custom XML editor displays names and removes schema references.	เลือกวิธีที่ตัวแก้ไข XML แบบกำหนดเองแสดงชื่อและเอาการอ้างอิงสคีมาออก
+	Confirm before removing a schema reference	ยืนยันก่อนเอาการอ้างอิงสคีมาออก
+	Elements:	องค์ประกอบ:
+	Enter an absolute HTTP(S) or URN schema URI.	ใส่ URI ของสคีมาแบบเต็มที่เป็น HTTP(S) หรือ URN
+	Frame URL	URL ของเฟรม
+	Frame borders:	เส้นขอบเฟรม:
+	Frame spacing:	ระยะห่างเฟรม:
+	Frames:	เฟรม:
+	Frameset Properties	คุณสมบัติชุดเฟรม
+	Hide	ซ่อน
+	Margin height:	ความสูงระยะขอบ:
+	Margin width:	ความกว้างระยะขอบ:
+	No resize	ห้ามปรับขนาด
+	No schema references	ไม่มีการอ้างอิงสคีมา
+	Optional	ไม่บังคับ
+	Optional, 0–1000	ไม่บังคับ 0–1000
+	Pixels (0–100)	พิกเซล (0–100)
+	Remove Attribute	เอาแอตทริบิวต์ออก
+	Remove schema reference {schema}?	เอาการอ้างอิงสคีมา {schema} ออกหรือไม่
+	Rows:	แถว:
+	Schema Library	คลังสคีมา
+	Schema URI:	URI ของสคีมา:
+	Schemas:	สคีมา:
+	Scrolling:	การเลื่อน:
+	Select a custom XML store with editable datastore properties first.	เลือกที่เก็บ XML แบบกำหนดเองที่แก้ไขคุณสมบัติที่เก็บข้อมูลได้ก่อน
+	Select an XML element to add, change, or remove one of its attributes.	เลือกองค์ประกอบ XML เพื่อเพิ่ม เปลี่ยน หรือเอาแอตทริบิวต์ออก
+	Selected element: {name}	องค์ประกอบที่เลือก: {name}
+	Set Attribute	ตั้งค่าแอตทริบิวต์
+	Show namespace URIs beside XML names	แสดง URI ของเนมสเปซข้างชื่อ XML
+	Store: {store}	ที่เก็บ: {store}
+	This XML store is preserved but cannot be edited here.	ที่เก็บ XML นี้ถูกเก็บไว้ตามเดิมแต่แก้ไขที่นี่ไม่ได้
+	This document has no custom XML stores.	เอกสารนี้ไม่มีที่เก็บ XML แบบกำหนดเอง
+	This store has no datastore properties part for schema references.	ที่เก็บนี้ไม่มีส่วนคุณสมบัติที่เก็บข้อมูลสำหรับการอ้างอิงสคีมา
+	This store has no elements available for editing.	ที่เก็บนี้ไม่มีองค์ประกอบที่แก้ไขได้
+	Value:	ค่า:
+	View and manage schema references associated with custom XML stores.	ดูและจัดการการอ้างอิงสคีมาของที่เก็บ XML แบบกำหนดเอง
+	XML Element Attributes	แอตทริบิวต์ขององค์ประกอบ XML
+	XML Options	ตัวเลือก XML
 	e.g. 25%,*	e.g. 25%,*
 	e.g. 30%,*	e.g. 30%,*
-	Web	Web
+	Web	เว็บ
 	XML	XML
 	The interface can't draw {language} correctly yet: letters that join or change order, and right-to-left text, may look wrong. Use it anyway?	อินเทอร์เฟซยังวาด {language} ได้ไม่ถูกต้อง ตัวอักษรที่เชื่อมกันหรือสลับลำดับ และข้อความจากขวาไปซ้ายอาจแสดงผิด ใช้ต่อหรือไม่
 	Mirror margins	ระยะขอบแบบสะท้อน
@@ -3225,9 +3225,9 @@ spacing	Normal	ปกติ
 	Order	ลำดับชั้น
 	Object order	ลำดับชั้นของวัตถุ
 	Save a copy as	บันทึกสำเนาเป็น
-	Open from Google Drive	Open from Google Drive
+	Open from Google Drive	เปิดจาก Google Drive
 	Open from Google Drive or OneDrive	เปิดจาก Google Drive หรือ OneDrive
-	Paste a Google Drive link	Paste a Google Drive link
+	Paste a Google Drive link	วางลิงก์ Google Drive
 	Paste a Google Drive or OneDrive link	วางลิงก์ Google Drive หรือ OneDrive
 	Open link	เปิดลิงก์
 	Browse Google Drive…	เรียกดู Google Drive…
@@ -3269,97 +3269,97 @@ spacing	Normal	ปกติ
 	Update All	อัปเดตทั้งหมด
 
 # Command registry label fallbacks: replace with native translations in a future localization pass.
-	AutoFit Column by Double-Clicking	AutoFit Column by Double-Clicking
-	Book Fold	Book Fold
-	Context Menu	Context Menu
-	Copy to	Copy to
-	Current Selection	Current Selection
-	Delete Bookmark	Delete Bookmark
-	Drag Selected Text	Drag Selected Text
-	Embed Fonts in the File	Embed Fonts in the File
-	Filter Recipients	Filter Recipients
-	Font Embedding Settings	Font Embedding Settings
-	Format Chart	Format Chart
-	Format Selection	Format Selection
-	Full Screen	Full Screen
-	Header & Footer State	Header & Footer State
-	Hide Page Number on This Page	Hide Page Number on This Page
-	Insert Row or Column by Clicking	Insert Row or Column by Clicking
-	Load System Installed Fonts…	Load System Installed Fonts…
-	Lock	Lock
-	Missing Fonts	Missing Fonts
-	Move Line Ends	Move Line Ends
-	Move Table by Dragging	Move Table by Dragging
-	Page Number on Page	Page Number on Page
-	Panes	Panes
-	Privacy Options	Privacy Options
-	Privacy Settings	Privacy Settings
-	Remove Empty New Headers and Footers	Remove Empty New Headers and Footers
-	Rename Document	Rename Document
-	Save as Picture	Save as Picture
-	Select Table Cells by Clicking	Select Table Cells by Clicking
-	Show Document Text	Show Document Text
-	Sort Recipients	Sort Recipients
-	Table of Contents Settings	Table of Contents Settings
-	Tables of Contents	Tables of Contents
-	Title Bar	Title Bar
-	Turn on Landscape Pages	Turn on Landscape Pages
-	Type Character Code	Type Character Code
-	Undo Actions	Undo Actions
-	Undo History	Undo History
-	View only	View only
+	AutoFit Column by Double-Clicking	ปรับความกว้างคอลัมน์พอดีอัตโนมัติด้วยการดับเบิลคลิก
+	Book Fold	พับเป็นเล่ม
+	Context Menu	เมนูทางลัด
+	Copy to	คัดลอกไปยัง
+	Current Selection	ส่วนที่เลือกปัจจุบัน
+	Delete Bookmark	ลบบุ๊กมาร์ก
+	Drag Selected Text	ลากข้อความที่เลือก
+	Embed Fonts in the File	ฝังแบบอักษรในไฟล์
+	Filter Recipients	กรองผู้รับ
+	Font Embedding Settings	การตั้งค่าการฝังแบบอักษร
+	Format Chart	จัดรูปแบบแผนภูมิ
+	Format Selection	จัดรูปแบบส่วนที่เลือก
+	Full Screen	เต็มหน้าจอ
+	Header & Footer State	สถานะหัวกระดาษและท้ายกระดาษ
+	Hide Page Number on This Page	ซ่อนเลขหน้าในหน้านี้
+	Insert Row or Column by Clicking	แทรกแถวหรือคอลัมน์ด้วยการคลิก
+	Load System Installed Fonts…	โหลดแบบอักษรที่ติดตั้งในระบบ…
+	Lock	ล็อก
+	Missing Fonts	แบบอักษรที่ขาดหายไป
+	Move Line Ends	ย้ายปลายเส้น
+	Move Table by Dragging	ย้ายตารางโดยการลาก
+	Page Number on Page	เลขหน้าบนหน้า
+	Panes	บานหน้าต่าง
+	Privacy Options	ตัวเลือกความเป็นส่วนตัว
+	Privacy Settings	การตั้งค่าความเป็นส่วนตัว
+	Remove Empty New Headers and Footers	เอาหัวกระดาษและท้ายกระดาษใหม่ที่ว่างออก
+	Rename Document	เปลี่ยนชื่อเอกสาร
+	Save as Picture	บันทึกเป็นรูปภาพ
+	Select Table Cells by Clicking	เลือกเซลล์ตารางโดยการคลิก
+	Show Document Text	แสดงข้อความในเอกสาร
+	Sort Recipients	เรียงลำดับผู้รับ
+	Table of Contents Settings	การตั้งค่าสารบัญ
+	Tables of Contents	สารบัญ
+	Title Bar	แถบชื่อเรื่อง
+	Turn on Landscape Pages	เปิดใช้หน้าแนวนอน
+	Type Character Code	พิมพ์รหัสอักขระ
+	Undo Actions	เลิกทำการกระทำ
+	Undo History	ประวัติการเลิกทำ
+	View only	ดูเท่านั้น
 
 # Audit-visible English fallback entries: localize in a future session.
-	Automatic follows the system region for new blank documents, default units, and decimal separators.	Automatic follows the system region for new blank documents, default units, and decimal separators.
-	Back to the formatting the text had when this opened	Back to the formatting the text had when this opened
-	Background	Background
-	Border	Border
-	Bulgarian	Bulgarian
-	Chart Area	Chart Area
-	Croatian	Croatian
-	Data and Type	Data and Type
-	Dictionaries	Dictionaries
-	Dictionaries folder:	Dictionaries folder:
-	Do not embed common system fonts	Do not embed common system fonts
-	Embed fonts in the file	Embed fonts in the file
-	Embed only the characters used in the document (best for reducing file size)	Embed only the characters used in the document (best for reducing file size)
-	Envelope #10   4.12" × 9.5"	Envelope #10   4.12" × 9.5"
+	Automatic follows the system region for new blank documents, default units, and decimal separators.	อัตโนมัติจะใช้ภูมิภาคของระบบกับเอกสารเปล่าใหม่ หน่วยเริ่มต้น และเครื่องหมายทศนิยม
+	Back to the formatting the text had when this opened	กลับไปเป็นรูปแบบที่ข้อความมีอยู่ตอนเปิดกล่องนี้
+	Background	พื้นหลัง
+	Border	เส้นขอบ
+	Bulgarian	ภาษาบัลแกเรีย
+	Chart Area	พื้นที่แผนภูมิ
+	Croatian	ภาษาโครเอเชีย
+	Data and Type	ข้อมูลและชนิด
+	Dictionaries	พจนานุกรม
+	Dictionaries folder:	โฟลเดอร์พจนานุกรม:
+	Do not embed common system fonts	ไม่ฝังแบบอักษรทั่วไปของระบบ
+	Embed fonts in the file	ฝังแบบอักษรในไฟล์
+	Embed only the characters used in the document (best for reducing file size)	ฝังเฉพาะอักขระที่ใช้ในเอกสาร (ช่วยลดขนาดไฟล์ได้ดีที่สุด)
+	Envelope #10   4.12" × 9.5"	ซองจดหมาย #10   4.12" × 9.5"
 	Executive   7.25" × 10.5"	Executive   7.25" × 10.5"
-	Existing File or Web Page	Existing File or Web Page
-	Fill and Line	Fill and Line
-	Full\nScreen	Full\nScreen
-	Horizontal Axis	Horizontal Axis
-	Hunspell .aff and .dic files here are searched before the system's usual places.	Hunspell .aff and .dic files here are searched before the system's usual places.
-	Leave out the date and time of comments and tracked changes when saving	Leave out the date and time of comments and tracked changes when saving
+	Existing File or Web Page	ไฟล์หรือหน้าเว็บที่มีอยู่
+	Fill and Line	สีเติมและเส้น
+	Full\nScreen	เต็ม\nหน้าจอ
+	Horizontal Axis	แกนนอน
+	Hunspell .aff and .dic files here are searched before the system's usual places.	ค้นหาไฟล์ Hunspell .aff และ .dic ที่นี่ก่อนตำแหน่งปกติของระบบ
+	Leave out the date and time of comments and tracked changes when saving	ไม่ใส่วันที่และเวลาของความคิดเห็นและการเปลี่ยนแปลงที่ติดตามเมื่อบันทึก
 	Legal   8.5" × 14"	Legal   8.5" × 14"
 	Letter   8.5" × 11"	Letter   8.5" × 11"
-	Loose	Loose
-	Manage Lists	Manage Lists
-	Manage Tables of Contents…	Manage Tables of Contents…
-	Narrow  {size} all	Narrow  {size} all
-	Normal  {size} all	Normal  {size} all
-	Not installed	Not installed
-	Not set: the system's usual places	Not set: the system's usual places
-	Object Formatting	Object Formatting
-	Off, File › Home and Open list no documents, and the list is cleared.	Off, File › Home and Open list no documents, and the list is cleared.
-	People who open the document see its text in the fonts you used, even without them installed. A font whose licence doesn't allow embedding is left out.	People who open the document see its text in the fonts you used, even without them installed. A font whose licence doesn't allow embedding is left out.
-	Plot Area	Plot Area
-	Preserve fidelity when sharing this document	Preserve fidelity when sharing this document
-	Privacy for this document	Privacy for this document
-	Region:	Region:
-	Remove my name from comments, changes and file properties when saving	Remove my name from comments, changes and file properties when saving
-	Rows and Columns	Rows and Columns
-	Shape	Shape
-	Size and Position	Size and Position
-	Snap objects to alignment guides	Snap objects to alignment guides
+	Loose	หลวม
+	Manage Lists	จัดการรายการ
+	Manage Tables of Contents…	จัดการสารบัญ…
+	Narrow  {size} all	แคบ  {size} ทั้งหมด
+	Normal  {size} all	ปกติ  {size} ทั้งหมด
+	Not installed	ไม่ได้ติดตั้ง
+	Not set: the system's usual places	ไม่ได้ตั้งค่า: ตำแหน่งปกติของระบบ
+	Object Formatting	การจัดรูปแบบวัตถุ
+	Off, File › Home and Open list no documents, and the list is cleared.	เมื่อปิด ไฟล์ › หน้าแรก และ เปิด จะไม่แสดงรายการเอกสาร และรายการจะถูกล้าง
+	People who open the document see its text in the fonts you used, even without them installed. A font whose licence doesn't allow embedding is left out.	ผู้ที่เปิดเอกสารจะเห็นข้อความในแบบอักษรที่คุณใช้ แม้ไม่ได้ติดตั้งไว้ แบบอักษรที่สัญญาอนุญาตไม่ยอมให้ฝังจะไม่ถูกใส่ไป
+	Plot Area	พื้นที่ลงจุด
+	Preserve fidelity when sharing this document	รักษาความเที่ยงตรงเมื่อแชร์เอกสารนี้
+	Privacy for this document	ความเป็นส่วนตัวของเอกสารนี้
+	Region:	ภูมิภาค:
+	Remove my name from comments, changes and file properties when saving	เอาชื่อของฉันออกจากความคิดเห็น การเปลี่ยนแปลง และคุณสมบัติไฟล์เมื่อบันทึก
+	Rows and Columns	แถวและคอลัมน์
+	Shape	รูปร่าง
+	Size and Position	ขนาดและตำแหน่ง
+	Snap objects to alignment guides	จัดวัตถุให้ติดกับเส้นบอกแนว
 	Statement   5.5" × 8.5"	Statement   5.5" × 8.5"
 	Tabloid   11" × 17"	Tabloid   11" × 17"
-	The document you are editing keeps the names and dates; only the saved file leaves them out.	The document you are editing keeps the names and dates; only the saved file leaves them out.
-	Vertical Axis	Vertical Axis
-	While moving or resizing a picture or shape, snap to page edges, margins, centres, and nearby objects. Hold Alt to move freely.	While moving or resizing a picture or shape, snap to page edges, margins, centres, and nearby objects. Hold Alt to move freely.
-	Show full Ribbon (3 rows)	Show full Ribbon (3 rows)
-	Compact Ribbon (2 rows)	Compact Ribbon (2 rows)
-	Hide Ribbon commands (1 row)	Hide Ribbon commands (1 row)
+	The document you are editing keeps the names and dates; only the saved file leaves them out.	เอกสารที่คุณกำลังแก้ไขยังเก็บชื่อและวันที่ไว้ เฉพาะไฟล์ที่บันทึกเท่านั้นที่ไม่มีข้อมูลเหล่านี้
+	Vertical Axis	แกนตั้ง
+	While moving or resizing a picture or shape, snap to page edges, margins, centres, and nearby objects. Hold Alt to move freely.	ขณะย้ายหรือปรับขนาดรูปภาพหรือรูปร่าง ให้ติดกับขอบหน้า ระยะขอบ จุดกึ่งกลาง และวัตถุใกล้เคียง กด Alt ค้างไว้เพื่อย้ายอย่างอิสระ
+	Show full Ribbon (3 rows)	แสดงริบบอนเต็ม (3 แถว)
+	Compact Ribbon (2 rows)	ริบบอนแบบย่อ (2 แถว)
+	Hide Ribbon commands (1 row)	ซ่อนคำสั่งริบบอน (1 แถว)
 	Open Embedded File With…	เปิดไฟล์ที่ฝังด้วย…
 	Save Embedded File As…	บันทึกไฟล์ที่ฝังเป็น…
 	Save as Word Template…	บันทึกเป็นเทมเพลต Word…
@@ -3828,3 +3828,23 @@ spacing	Normal	ปกติ
 	Align to Margin	จัดแนวกับระยะขอบ
 	Type a size in any unit, such as 3 cm or 300 px.	พิมพ์ขนาดเป็นหน่วยใดก็ได้ เช่น 3 cm หรือ 300 px
 	Type a size in any unit, such as 5 cm or 300 px. The other side follows, so the picture keeps its proportions.	พิมพ์ขนาดเป็นหน่วยใดก็ได้ เช่น 5 cm หรือ 300 px อีกด้านจะปรับตามเพื่อให้รูปภาพคงสัดส่วนเดิม
+	1.5 lines	1.5 บรรทัด
+	Outline level:	ระดับเค้าร่าง:
+	Paper	กระดาษ
+	Paper size:	ขนาดกระดาษ:
+	Custom size	ขนาดกำหนดเอง
+	Section start:	เริ่มส่วน:
+	New Column	คอลัมน์ใหม่
+	Selected text	ข้อความที่เลือก
+	Header from Top	หัวกระดาษจากขอบบน
+	Footer from Bottom	ท้ายกระดาษจากขอบล่าง
+	More Paper Sizes…	ขนาดกระดาษเพิ่มเติม…
+	Custom Properties	คุณสมบัติแบบกำหนดเอง
+	Advanced Properties…	คุณสมบัติขั้นสูง…
+	Modify	ปรับเปลี่ยน
+	Property names are 1–{max} characters.	ชื่อคุณสมบัติมีได้ 1–{max} อักขระ
+	Property values are at most {max} bytes.	ค่าของคุณสมบัติมีได้ไม่เกิน {max} ไบต์
+	Only text properties can be changed.	เปลี่ยนได้เฉพาะคุณสมบัติชนิดข้อความ
+	This document has no custom properties.	เอกสารนี้ไม่มีคุณสมบัติแบบกำหนดเอง
+	Properties that aren't text, such as numbers and dates, can only be deleted.	คุณสมบัติที่ไม่ใช่ข้อความ เช่น ตัวเลขและวันที่ ลบได้อย่างเดียว
+	There are no records from {from} to {to}.	ไม่มีระเบียนตั้งแต่ {from} ถึง {to}

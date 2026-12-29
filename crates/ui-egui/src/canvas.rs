@@ -1943,7 +1943,9 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
         ui.ctx().request_repaint();
     }
     // Focus: the canvas takes keyboard focus on click and keeps Tab/arrows.
-    if resp.clicked() || resp.drag_started() || app.canvas.want_focus {
+    // Not while a dialog is to be answered: the page has the keyboard again once it closes.
+    let held = app.modal_open();
+    if !held && (resp.clicked() || resp.drag_started() || app.canvas.want_focus) {
         resp.request_focus();
         app.canvas.want_focus = false;
     }
@@ -1952,7 +1954,7 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
             m.set_focus_lock_filter(resp.id, egui::EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: true })
         });
     }
-    app.canvas.focused = resp.has_focus();
+    app.canvas.focused = resp.has_focus() && !held;
     // Focus: back in the text, the ribbon goes away again.
     if resp.clicked() {
         app.ribbon_dropped = false;

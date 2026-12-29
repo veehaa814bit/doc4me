@@ -340,8 +340,10 @@ pub(crate) fn show(app: &mut WordApp, ctx: &egui::Context) {
     let t = Tokens::get(ctx);
     let mut open = true;
     let mut done: Option<Option<PathBuf>> = None;
-    egui::Window::new(tl!(b.title()))
-        .id(egui::Id::new("builtin_file_browser"))
+    let id = egui::Id::new("builtin_file_browser");
+    crate::dialogs::backdrop(ctx, id);
+    let shown = egui::Window::new(tl!(b.title()))
+        .id(id)
         .collapsible(false)
         .resizable(false)
         .anchor(Align2::CENTER_CENTER, vec2(0.0, -20.0))
@@ -350,6 +352,9 @@ pub(crate) fn show(app: &mut WordApp, ctx: &egui::Context) {
             ui.set_width(620.0);
             done = body(ui, &mut b, &t);
         });
+    if let Some(shown) = shown {
+        ctx.memory_mut(|m| m.set_modal_layer(shown.response.layer_id));
+    }
     if !open {
         done = Some(None);
     }

@@ -1949,7 +1949,7 @@
 	Properties	خصوصیات
 	Protect	محفوظ کریں
 	Protect Document	دستاویز محفوظ کریں
-	PRs	PRs
+	PRs	PR
 	pt	pt
 	Publisher	ناشر
 	Punctuation	اوقاف
@@ -3060,10 +3060,10 @@
 	Applies to new blank documents. Open documents and templates keep their own fonts.	Applies to new blank documents. Open documents and templates keep their own fonts.
 	Black arrow	Black arrow
 	Book fold	Book fold
-	Bookmarks	Bookmarks
+	Bookmarks	بُک مارکس
 	Bottom edge	Bottom edge
 	Bring in Front of Text	Bring in Front of Text
-	Bring to Front	Bring to Front
+	Bring to Front	سب سے آگے لائیں
 	Browse Google Drive…	Browse Google Drive…
 	Browse OneDrive…	Browse OneDrive…
 	Bullet character	Bullet character
@@ -3072,15 +3072,15 @@
 	Centred across the page.	Centred across the page.
 	Changes only the arrow. The pointers for typing text, links and resizing stay the system's.	Changes only the arrow. The pointers for typing text, links and resizing stay the system's.
 	Check Automatically	Check Automatically
-	Check for Updates	Check for Updates
+	Check for Updates	اپ ڈیٹس چیک کریں
 	Check for updates automatically?	Check for updates automatically?
 	Check for updates when Doc4Me starts	Check for updates when Doc4Me starts
 	Check for\nUpdates	Check for\nUpdates
 	Check the internet connection, then try again from Help › Check for Updates.	Check the internet connection, then try again from Help › Check for Updates.
-	Checking for updates…	Checking for updates…
+	Checking for updates…	اپ ڈیٹس چیک ہو رہی ہیں…
 	Chick	Chick
 	Choose a document to open	Choose a document to open
-	Clear all	Clear all
+	Clear all	سب صاف کریں
 	Comes with Windows; not offered on its own	Comes with Windows; not offered on its own
 	Complex-script font:	Complex-script font:
 	Complex-script language:	Complex-script language:
@@ -3108,7 +3108,7 @@
 	Dot dot dash	Dot dot dash
 	Dot-dot-dash	Dot-dot-dash
 	Double wave	Double wave
-	Download	Download
+	Download	ڈاؤن لوڈ کریں
 	Download from {publisher}	Download from {publisher}
 	Download the font, unpack the .zip file, then pick the font files:	Download the font, unpack the .zip file, then pick the font files:
 	Each line shows	Each line shows
@@ -3117,7 +3117,7 @@
 	Figures	Figures
 	Font Effects	Font Effects
 	Font in the document	Font in the document
-	Font size:	Font size:
+	Font size:	فونٹ کا سائز:
 	Fonts come with licence terms. Read the publisher's terms on the download page: following them is up to you.	Fonts come with licence terms. Read the publisher's terms on the download page: following them is up to you.
 	For the web app, register a Google Web application client and a Microsoft Single-page application redirect URI. The GitHub Pages redirect URI is https://veevie55.github.io/doc4me/oauth-callback.html; on another host use <site-base>/oauth-callback.html. Doc4Me uses PKCE for Microsoft sign-in, keeps access tokens only in browser memory, and stores only public client IDs in browser preferences. Saving requests the provider's write permission.	For the web app, register a Google Web application client and a Microsoft Single-page application redirect URI. The GitHub Pages redirect URI is https://veevie55.github.io/doc4me/oauth-callback.html; on another host use <site-base>/oauth-callback.html. Doc4Me uses PKCE for Microsoft sign-in, keeps access tokens only in browser memory, and stores only public client IDs in browser preferences. Saving requests the provider's write permission.
 	Formatting Pane	Formatting Pane
@@ -3138,7 +3138,7 @@
 	Label, number and title	Label, number and title
 	Language:	Language:
 	Large arrow	Large arrow
-	Later	Later
+	Later	بعد میں
 	Line Arrangement	Line Arrangement
 	Link to:	Link to:
 	List name:	List name:
@@ -3167,7 +3167,7 @@
 	Only the release request is sent. No document or personal information is included. Change this in File › Options › General.	Only the release request is sent. No document or personal information is included. Change this in File › Options › General.
 	Open from Google Drive	Open from Google Drive
 	Open from Google Drive or OneDrive	Open from Google Drive or OneDrive
-	Open link	Open link
+	Open link	لنک کھولیں
 	Open recovery copies…	Open recovery copies…
 	Or install it for every app: copy the font files to the .local/share/fonts folder in your home folder, then restart Doc4Me.	Or install it for every app: copy the font files to the .local/share/fonts folder in your home folder, then restart Doc4Me.
 	Or install it for every app: double-click each font file and choose Install in Font Book, then restart Doc4Me.	Or install it for every app: double-click each font file and choose Install in Font Book, then restart Doc4Me.
@@ -3176,7 +3176,7 @@
 	page	page
 	Page Number Position	Page Number Position
 	Page Number Position…	Page Number Position…
-	Page Setup…	Page Setup…
+	Page Setup…	صفحہ سیٹ اپ…
 	Paste a Google Drive link	Paste a Google Drive link
 	Paste a Google Drive or OneDrive link	Paste a Google Drive or OneDrive link
 	Pha khao ma	Pha khao ma
@@ -3208,7 +3208,7 @@
 	Select a picture, shape, chart or SmartArt graphic to edit its formatting.	Select a picture, shape, chart or SmartArt graphic to edit its formatting.
 	Select a place in this document:	Select a place in this document:
 	Send Behind Text	Send Behind Text
-	Send to Back	Send to Back
+	Send to Back	سب سے پیچھے بھیجیں
 	Set up a Google desktop OAuth client	Set up a Google desktop OAuth client
 	Set up a Google web OAuth client	Set up a Google web OAuth client
 	Set up a Microsoft desktop app	Set up a Microsoft desktop app
@@ -3242,7 +3242,7 @@
 	Unsaved copies can be recovered from File › Recover.	Unsaved copies can be recovered from File › Recover.
 	Update All	Update All
 	Update checks are unavailable in this build.	Update checks are unavailable in this build.
-	Updates	Updates
+	Updates	اپ ڈیٹس
 	Use a public desktop app registration and PKCE. Google may require its Desktop app client secret during token exchange; if configured, it is included in the built app as a public, extractable value and is not saved in preferences. OAuth tokens stay in memory and in a private, temporary curl config that is removed after each request; tokens aren't saved in preferences. Saving asks for write access (Google Drive: drive; OneDrive: Files.ReadWrite). Doc4Me uses it to save the document you choose.	Use a public desktop app registration and PKCE. Google may require its Desktop app client secret during token exchange; if configured, it is included in the built app as a public, extractable value and is not saved in preferences. OAuth tokens stay in memory and in a private, temporary curl config that is removed after each request; tokens aren't saved in preferences. Saving asks for write access (Google Drive: drive; OneDrive: Files.ReadWrite). Doc4Me uses it to save the document you choose.
 	Use Doc4Me's default font	Use Doc4Me's default font
 	View only — no changes or suggestions	View only — no changes or suggestions
@@ -3252,7 +3252,7 @@
 	You have {version}. The download page has what's new and how to install it.	You have {version}. The download page has what's new and how to install it.
 	You're up to date	You're up to date
 	{n} fonts not installed	{n} fonts not installed
-	…and {n} more	…and {n} more
+	…and {n} more	…اور {n} مزید
 
 # Command registry label fallbacks: replace with native translations in a future localization pass.
 	AutoFit Column by Double-Clicking	AutoFit Column by Double-Clicking
@@ -3267,12 +3267,12 @@
 	Font Embedding Settings	Font Embedding Settings
 	Format Chart	Format Chart
 	Format Selection	Format Selection
-	Full Screen	Full Screen
+	Full Screen	فل اسکرین
 	Header & Footer State	Header & Footer State
 	Hide Page Number on This Page	Hide Page Number on This Page
 	Insert Row or Column by Clicking	Insert Row or Column by Clicking
 	Load System Installed Fonts…	Load System Installed Fonts…
-	Lock	Lock
+	Lock	مقفل کریں
 	Missing Fonts	Missing Fonts
 	Move Line Ends	Move Line Ends
 	Move Table by Dragging	Move Table by Dragging
@@ -3298,8 +3298,8 @@
 # Audit-visible English fallback entries: localize in a future session.
 	Automatic follows the system region for new blank documents, default units, and decimal separators.	Automatic follows the system region for new blank documents, default units, and decimal separators.
 	Back to the formatting the text had when this opened	Back to the formatting the text had when this opened
-	Background	Background
-	Border	Border
+	Background	پس منظر
+	Border	بارڈر
 	Bulgarian	Bulgarian
 	Chart Area	Chart Area
 	Croatian	Croatian
@@ -3335,7 +3335,7 @@
 	Region:	Region:
 	Remove my name from comments, changes and file properties when saving	Remove my name from comments, changes and file properties when saving
 	Rows and Columns	Rows and Columns
-	Shape	Shape
+	Shape	شکل
 	Size and Position	Size and Position
 	Snap objects to alignment guides	Snap objects to alignment guides
 	Statement   5.5" × 8.5"	Statement   5.5" × 8.5"
@@ -3352,7 +3352,7 @@
 	What do you want to do with {name}?	What do you want to do with {name}?
 	Files inside a document can come from anyone. Open only those you trust.	Files inside a document can come from anyone. Open only those you trust.
 	Open With…	Open With…
-	Save As…	Save As…
+	Save As…	محفوظ کریں بطور…
 	Embedded File	Embedded File
 	Show only the comment at the cursor	Show only the comment at the cursor
 	Moved from:	Moved from:
@@ -3375,7 +3375,7 @@
 	The status bar counts:	The status bar counts:
 	Linux display server (next start):	Linux display server (next start):
 	Slow	Slow
-	Fast	Fast
+	Fast	تیز
 	Wayland	Wayland
 	X11	X11
 	{words} characters	{words} characters
@@ -3392,7 +3392,7 @@
 	6 pages per sheet	6 pages per sheet
 	9 pages per sheet	9 pages per sheet
 	16 pages per sheet	16 pages per sheet
-	Booklet	Booklet
+	Booklet	کتابچہ
 	Booklet, right to left	Booklet, right to left
 	No scaling	No scaling
 	Cancel printing	Cancel printing
@@ -3414,7 +3414,7 @@
 	The page starts right after a table, so its page number can't be hidden on its own.	The page starts right after a table, so its page number can't be hidden on its own.
 	The page starts in the middle of a paragraph, so its page number can't be hidden on its own.	The page starts in the middle of a paragraph, so its page number can't be hidden on its own.
 	Series	Series
-	Solid	Solid
+	Solid	ٹھوس
 	No line	No line
 	Compound type	Compound type
 	Dash type	Dash type
@@ -3428,11 +3428,11 @@
 	Undo {n} Actions	Undo {n} Actions
 	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes
 	Document name	Document name
-	Rename	Rename
+	Rename	نام تبدیل کریں
 	Strikethrough:	Strikethrough:
 	Word files keep one border all round the characters, so there are no separate sides.	Word files keep one border all round the characters, so there are no separate sides.
 	Remove older recovery backups while keeping the most recent readable copy?	Remove older recovery backups while keeping the most recent readable copy?
-	Discard	Discard
+	Discard	ترک کریں
 	Item Color	Item Color
 	Use Style Color	Use Style Color
 	Reset to Parent	Reset to Parent
@@ -3449,7 +3449,7 @@
 	Special:	Special:
 	Hanging	Hanging
 	Before (pt):	Before (pt):
-	Multiple	Multiple
+	Multiple	متعدد
 	After (pt):	After (pt):
 	Lines:	Lines:
 	Points:	Points:
@@ -3457,7 +3457,7 @@
 	Width (pt):	Width (pt):
 	Distance from text (pt):	Distance from text (pt):
 	Body text	Body text
-	Level	Level
+	Level	لیول
 	Number paragraphs in this style with:	Number paragraphs in this style with:
 	(no numbering)	(no numbering)
 	New list: {sample}	New list: {sample}
@@ -3476,7 +3476,7 @@
 	Editing is disabled	Editing is disabled
 	Select a picture first.	Select a picture first.
 	Exit Full Screen View	Exit Full Screen View
-	Unlock	Unlock
+	Unlock	غیر مقفل کریں
 	Once a day, Doc4Me asks GitHub whether a newer version has been released, then offers its download page. Only the request is sent.	Once a day, Doc4Me asks GitHub whether a newer version has been released, then offers its download page. Only the request is sent.
 	Use editing language	Use editing language
 	Local Hunspell dictionary folder	Local Hunspell dictionary folder
@@ -3489,7 +3489,7 @@
 	Paragraph Tools	Paragraph Tools
 	Save to Document	Save to Document
 	Locked: it can't be moved, resized or edited.	Locked: it can't be moved, resized or edited.
-	Dash	Dash
+	Dash	ڈیش
 	Select Member	Select Member
 	Member	Member
 	Corner Radius:	Corner Radius:
@@ -3516,7 +3516,7 @@
 	Separate text with	Separate text with
 	Commas	Commas
 	Other:	Other:
-	Stamp	Stamp
+	Stamp	اسٹیمپ
 	Receive	Receive
 	Draft and Check	Draft and Check
 	Assignment	Assignment
@@ -3539,13 +3539,13 @@
 	Unit name on stamps	Unit name on stamps
 	Stamp Place	Stamp Place
 	Stamp Ink	Stamp Ink
-	Top Right	Top Right
-	Bottom Right	Bottom Right
-	Bottom Left	Bottom Left
-	Blue	Blue
-	Red	Red
-	Black	Black
-	Stamps	Stamps
+	Top Right	اوپر دائیں
+	Bottom Right	نیچے دائیں
+	Bottom Left	نیچے بائیں
+	Blue	نیلا
+	Red	سرخ
+	Black	سیاہ
+	Stamps	مہریں
 	Delete Stamp	Delete Stamp
 	Export My Stamps	Export My Stamps
 	Import Stamps	Import Stamps
@@ -3613,35 +3613,35 @@
 	Comma above	Comma above
 	Circle above	Circle above
 	Dot below	Dot below
-	Check Again	Check Again
+	Check Again	دوبارہ چیک کریں
 	Not in Dictionary	Not in Dictionary
 	Suggestions	Suggestions
 	Ignore Once	Ignore Once
-	Change…	Change…
+	Change…	تبدیل کریں…
 	Change to:	Change to:
 	Add to AutoCorrect	Add to AutoCorrect
 	AutoCorrect Options…	AutoCorrect Options…
-	More options	More options
+	More options	مزید اختیارات
 	The document or selection changed. Check again to continue.	The document or selection changed. Check again to continue.
 	Recently Used Fonts	Recently Used Fonts
 	All Fonts	All Fonts
 	Macro name:	Macro name:
 	Record…	Record…
-	Stop Recording	Stop Recording
+	Stop Recording	ریکارڈنگ روکیں
 	There are no macros yet. Record one to add it here.	There are no macros yet. Record one to add it here.
 	Recording “{name}”. Open Macros again to stop.	Recording “{name}”. Open Macros again to stop.
 	Hidden bookmarks	Hidden bookmarks
 	Formula:	Formula:
 	Number format:	Number format:
 	Paste function:	Paste function:
-	Column {n}	Column {n}
+	Column {n}	کالم {n}
 	Accept All Changes and Stop Tracking	Accept All Changes and Stop Tracking
 	Reject All Changes and Stop Tracking	Reject All Changes and Stop Tracking
 	Delete All Comments in Document	Delete All Comments in Document
 	Delete All Resolved Comments	Delete All Resolved Comments
 	Underline Color	Underline Color
 	Mark the whole document as:	Mark the whole document as:
-	Gradient	Gradient
+	Gradient	گریڈیئنٹ
 	No Gradient	No Gradient
 	Light Variations	Light Variations
 	Dark Variations	Dark Variations
@@ -3653,23 +3653,23 @@
 	To the Left	To the Left
 	To Top Right	To Top Right
 	To Top Left	To Top Left
-	From Center	From Center
+	From Center	مرکز سے
 	From Top Left Corner	From Top Left Corner
 	From Top Right Corner	From Top Right Corner
 	From Bottom Left Corner	From Bottom Left Corner
 	From Bottom Right Corner	From Bottom Right Corner
-	Soft	Soft
+	Soft	نرم
 	Lit from Top	Lit from Top
-	Deep	Deep
+	Deep	زیادہ گہرا
 	Lit from Bottom	Lit from Bottom
 	Center Glow	Center Glow
 	Gradient type:	Gradient type:
 	Straight	Straight
-	Radial	Radial
-	Rectangular	Rectangular
+	Radial	شعاعی
+	Rectangular	مستطیل
 	Follows shape	Follows shape
-	Angle:	Angle:
-	Add Stop	Add Stop
+	Angle:	زاویہ:
+	Add Stop	اسٹاپ شامل کریں
 	Remove Stop	Remove Stop
 	Gradient stop	Gradient stop
 	Rotate with shape	Rotate with shape
@@ -3683,7 +3683,7 @@
 	Copied the document path	Copied the document path
 	The document is no longer on the recent list.	The document is no longer on the recent list.
 	Couldn't copy the document path.	Couldn't copy the document path.
-	File not found	File not found
+	File not found	فائل نہیں ملی
 	Sort Paragraphs	Sort Paragraphs
 	Sort the selected paragraphs by their text	Sort the selected paragraphs by their text
 	The selected paragraphs changed. Close this and choose Sort again.	The selected paragraphs changed. Close this and choose Sort again.
@@ -3731,7 +3731,7 @@
 	Bookmark text	Bookmark text
 	Entire caption	Entire caption
 	Only label and number	Only label and number
-	Page number	Page number
+	Page number	صفحہ نمبر
 	Above/below	Above/below
 	Edit Chart Title	Edit Chart Title
 	Edit Title…	Edit Title…
@@ -3752,14 +3752,14 @@
 	Statute: 1 / 1(a) / 1(a)(1)	Statute: 1 / 1(a) / 1(a)(1)
 	{n} results	{n} results
 	Couldn't copy to the clipboard. Try again; after a Cut, undo it first.	Couldn't copy to the clipboard. Try again; after a Cut, undo it first.
-	{name} options	{name} options
+	{name} options	{name} کے اختیارات
 	Open list	Open list
 	Account	Account
 	Previous Styles	Previous Styles
 	Next Styles	Next Styles
 	Go to Record	Go to Record
 	Style set: {name}	Style set: {name}
-	Basic	Basic
+	Basic	بنیادی
 	Shaded	Shaded
 	Casual	Casual
 	Minimalist	Minimalist
@@ -3769,13 +3769,13 @@
 	Dark Yellow	Dark Yellow
 	Gray-25%	Gray-25%
 	Gray-50%	Gray-50%
-	Green	Green
-	Pink	Pink
+	Green	سبز
+	Pink	گلابی
 	Teal	Teal
 	Turquoise	Turquoise
-	Violet	Violet
-	White	White
-	Yellow	Yellow
+	Violet	وایلیٹ
+	White	سفید
+	Yellow	پیلا
 	Tab stop type	Tab stop type
 	Local font access is not supported by your browser.	Local font access is not supported by your browser.
 	Local font access was denied.	Local font access was denied.
@@ -3785,7 +3785,7 @@
 	All system fonts are already available.	All system fonts are already available.
 	Picture too large to display	Picture too large to display
 	Make the picture smaller to show it	Make the picture smaller to show it
-	First Line Indent	First Line Indent
+	First Line Indent	پہلی لائن حاشیہ
 	Left Indent	Left Indent
 	Right Indent	Right Indent
 	Odd Banded Rows	Odd Banded Rows
@@ -3814,3 +3814,23 @@
 	Align to Margin	Align to Margin
 	Type a size in any unit, such as 3 cm or 300 px.	Type a size in any unit, such as 3 cm or 300 px.
 	Type a size in any unit, such as 5 cm or 300 px. The other side follows, so the picture keeps its proportions.	Type a size in any unit, such as 5 cm or 300 px. The other side follows, so the picture keeps its proportions.
+	1.5 lines	1.5 lines
+	Outline level:	Outline level:
+	Paper	کاغذ
+	Paper size:	Paper size:
+	Custom size	Custom size
+	Section start:	Section start:
+	New Column	New Column
+	Selected text	Selected text
+	Header from Top	Header from Top
+	Footer from Bottom	Footer from Bottom
+	More Paper Sizes…	More Paper Sizes…
+	Custom Properties	Custom Properties
+	Advanced Properties…	Advanced Properties…
+	Modify	تبدیل کریں
+	Property names are 1–{max} characters.	Property names are 1–{max} characters.
+	Property values are at most {max} bytes.	Property values are at most {max} bytes.
+	Only text properties can be changed.	Only text properties can be changed.
+	This document has no custom properties.	This document has no custom properties.
+	Properties that aren't text, such as numbers and dates, can only be deleted.	Properties that aren't text, such as numbers and dates, can only be deleted.
+	There are no records from {from} to {to}.	There are no records from {from} to {to}.

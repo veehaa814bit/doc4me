@@ -1,6 +1,6 @@
 # UI parity with Microsoft Word
 
-> **Last reviewed:** 2026-12-29 · **Last updated:** 2026-12-29 · **Change:** Align has all six positions, objects follow links and can be dragged from behind the text, size boxes use the interface unit, shortcuts work from ribbon and pane boxes, and boxes in dialogs have names for screen readers.
+> **Last reviewed:** 2026-12-29 · **Last updated:** 2026-12-29 · **Change:** Page Setup, Paragraph and Font keep what the selection differs in, Custom Properties has a dialog, and dialogs block the window behind them. Before: Align has all six positions, objects follow links, size boxes use the interface unit, and boxes in dialogs have names for screen readers.
 
 The Ribbon's text highlighter applies the selected color to successive text drags. Quick Parts can save building blocks in the document. Print Preview exposes page navigation and zoom to connected commands. Recovery backs up active work and asks for confirmation before reclaiming older generations. [WordCraft comparison](gaps.md).
 
@@ -54,6 +54,7 @@ own (`AGENTS.md`: no Microsoft iconography, ever).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-29 | minor | Dialogs: Page Setup with paper, layout and Apply to; Paragraph with Special, every line spacing and a preview; blank or half-filled boxes over text that differs in Font and Paragraph; Custom Properties; dialogs keep typing, shortcuts and clicks from the document and shake at a press beside them; refusals shown in the dialog (follows WordCraft) |
 | 2026-12-29 | minor | Align menu with six positions against the page or margins; links on pictures, shapes and text boxes; objects behind text dragged through it; size boxes in the interface unit that keep finer values; shortcuts from ribbon and pane boxes; formatting bar beside the shortcut menu; keytips of the contextual tabs; names on every box for screen readers (WordCraft's window tests, 153 of 274 kept) |
 | 2026-12-29 | minor | Mouse on the page: members of a drawing canvas are picked, moved, resized, turned and cropped on their own; floating lines take end handles; the caret's table shows its move and resize handles; Shift+click, triple-click and Ctrl+click beside table rows; cell selections stay after the release; the view stays put after saving, exporting, Select All, undoing a pen stroke and pointer gestures. Shape Format shows while a text box's text is edited, and its pane opens after the click is over. New Table Style and Modify Table Style edit all thirteen parts. New installs use the region's unit (follows WordCraft; not compared side by side with Word) |
 | 2026-12-29 | minor | Ruler: First Line, Hanging, Left and Right Indent markers, each dragged on its own and named on hover, snapping to the ruler's grid; the ruler shows the page in view and works in table cells and text boxes (follows WordCraft) |

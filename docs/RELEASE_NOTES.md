@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+- Page Setup has paper size, header and footer distance, vertical alignment, different first page and Apply to. When the margins don't fit the paper it says so and stays open.
+- Paragraph has first line and hanging indents, every kind of line spacing, outline level and a preview.
+- Font and Paragraph over text that differs leave those boxes blank, and OK changes only what you set.
+- File › Info › Advanced Properties… adds, changes and deletes the document's custom properties.
+- While a dialog is open, typing, shortcuts and clicks no longer reach the document behind it. Find, Replace, Go To, Symbol, Cross-reference and the like still work beside the document.
+- Number boxes no longer change a document's value just by showing it.
+- Modify Style and the mail merge records dialog say what is wrong and stay open instead of dropping or changing what you typed.
+- Space before or after a paragraph set in points replaces automatic spacing.
+- More of the interface is translated: 9,060 entries in 55 languages. Thai is complete apart from names such as products, paper sizes and keys.
 - Align on Layout, Shape Format and Picture Format has all six positions: left, center, right, top, middle and bottom, against the page or the margins.
 - Links on pictures, shapes and text boxes work: point to see the address, Ctrl+click to follow it.
 - Pictures and shapes behind the text can be dragged through it. Ctrl+Shift+drag copies along a straight line.

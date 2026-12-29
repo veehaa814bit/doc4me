@@ -63,7 +63,10 @@ pub mod dialogs_lists;
 pub mod dialogs_misc;
 pub mod dialogs_notes;
 pub mod dialogs_object;
+pub mod dialogs_page;
 pub mod dialogs_para;
+pub mod dialogs_paragraph;
+pub mod dialogs_properties;
 mod dialogs_quick;
 pub mod dialogs_refs;
 pub mod dialogs_review;
@@ -1760,6 +1763,12 @@ impl WordApp {
         self.ui.theme.is_dark(self.ctx.as_ref().and_then(|ctx| system_theme(ctx, self.desktop_dark)))
     }
 
+    /// Something has to be answered before the document: a dialog other than Find and its like, the
+    /// Colors dialog or the file browser.
+    pub(crate) fn modal_open(&self) -> bool {
+        self.dialog.as_ref().is_some_and(|d| !d.modeless()) || self.colors.is_some() || self.file_browser_open()
+    }
+
     /// Whether animation effects are on: the Animation effects setting, where `System` follows
     /// what the system last reported (on when it reports nothing).
     pub fn animations_on(&self) -> bool {
@@ -2659,7 +2668,9 @@ impl WordApp {
         #[cfg(not(target_arch = "wasm32"))]
         let roots = self.frame_roots();
         #[cfg(not(target_arch = "wasm32"))]
-        for f in ctx.input(|i| i.raw.dropped_files.clone()) {
+        let dropped = if self.modal_open() { Vec::new() } else { ctx.input(|i| i.raw.dropped_files.clone()) };
+        #[cfg(not(target_arch = "wasm32"))]
+        for f in dropped {
             agents::confined(roots.as_ref(), || {
                 let path = f.path().to_string_lossy().to_string();
                 let lp = path.to_ascii_lowercase();
@@ -3414,11 +3425,26 @@ mod window_app_chrome;
 #[path = "window_tests/app_ribbon.rs"]
 mod window_app_ribbon;
 #[cfg(test)]
+#[path = "window_tests/custom_properties.rs"]
+mod window_custom_properties;
+#[cfg(test)]
+#[path = "window_tests/dialog_checks.rs"]
+mod window_dialog_checks;
+#[cfg(test)]
 #[path = "window_tests/fields.rs"]
 mod window_fields;
 #[cfg(test)]
+#[path = "window_tests/font_dialog.rs"]
+mod window_font_dialog;
+#[cfg(test)]
 #[path = "window_tests/format_shape.rs"]
 mod window_format_shape;
+#[cfg(test)]
+#[path = "window_tests/modal_dialogs.rs"]
+mod window_modal_dialogs;
+#[cfg(test)]
+#[path = "window_tests/page_and_paragraph.rs"]
+mod window_page_and_paragraph;
 #[cfg(test)]
 #[path = "window_tests/rig.rs"]
 mod window_rig;

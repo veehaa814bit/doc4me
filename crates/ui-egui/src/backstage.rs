@@ -54,7 +54,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
             };
             crate::widgets::name_button(&back, tl!("Back"));
             // Escape in the built-in file browser closes only the browser.
-            if back.clicked() || (!app.file_dialog_open() && ui.input(|i| i.key_pressed(egui::Key::Escape))) {
+            if back.clicked() || (!app.file_dialog_open() && !app.modal_open() && ui.input(|i| i.key_pressed(egui::Key::Escape))) {
                 app.ui.backstage = false;
                 app.canvas.want_focus = true;
             }
@@ -540,6 +540,9 @@ fn info_page(app: &mut WordApp, ui: &mut Ui) {
         }
         if focused != app.info_editing.map(|(f, _)| f) {
             app.info_editing = None;
+        }
+        if ui.button(tl!("Advanced Properties…")).clicked() {
+            let _ = app.run("ui.dialog", json!({"name": "customProperties"}));
         }
         // Protect Document › Encrypt with Password (#55).
         ui.add_space(18.0);

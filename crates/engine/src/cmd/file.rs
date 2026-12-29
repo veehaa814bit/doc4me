@@ -1317,9 +1317,9 @@ fn properties(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 /// Longest custom property name (Word's limit).
-const MAX_CUSTOM_NAME: usize = 255;
+pub const MAX_CUSTOM_NAME: usize = 255;
 /// Largest custom property value we accept from a command.
-const MAX_CUSTOM_VALUE: usize = 1024 * 1024;
+pub const MAX_CUSTOM_VALUE: usize = 1024 * 1024;
 
 fn info(s: &mut Session, _: &Value) -> CmdResult {
     let l = s.layout();

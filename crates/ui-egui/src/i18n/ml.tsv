@@ -180,7 +180,7 @@
 	Alt Text	ഇതര ടെക്സ്റ്റ്
 	Alt text	ഇതര വാചകം
 	Alt Text Pane	ഇതര ടെക്സ്റ്റ് പാളി
-	Alt:	Alt:
+	Alt:	പകരം:
 	Alt\nText	ഇതര\nടെക്സ്റ്റ്
 	And	ഒപ്പം
 	Angle Brackets	കോൺ ബ്രാക്കറ്റുകൾ
@@ -270,7 +270,7 @@
 	B4 (JIS)   10.12" × 14.33"	B4 (JIS)   10.12" × 14.33"
 	B5 (JIS)   7.17" × 10.12"	B5 (JIS)   7.17" × 10.12"
 	Back	പിന്നോട്ട്
-	Backspace	Backspace
+	Backspace	ബാക്ക്സ്പേസ്
 	Balloons	ബലൂണുകൾ
 	Banded Columns	ബാൻഡഡ് നിരകൾ
 	Banded Rows	ബാൻഡഡ് വരികൾ
@@ -1177,8 +1177,8 @@
 	Icons	ഐക്കണുകൾ
 	Identity Matrices	ഐഡന്റിറ്റി മാട്രിക്സുകൾ
 	IEEE	IEEE
-	If…Then…Else	If…Then…Else
-	If…Then…Else…	If…Then…Else…
+	If…Then…Else	എങ്കിൽ…അപ്പോൾ…അല്ലെങ്കിൽ
+	If…Then…Else…	എങ്കിൽ…അപ്പോൾ…അല്ലെങ്കിൽ…
 	Ignore All	എല്ലാം അവഗണിക്കുക
 	Ignore punctuation characters	ചിഹ്നന പ്രതീകങ്ങൾ അവഗണിക്കുക
 	Ignore web and file addresses	വെബ്, ഫയൽ വിലാസങ്ങൾ അവഗണിക്കുക
@@ -1716,7 +1716,7 @@
 	Odd Page	ഒറ്റ പേജ്
 	Odd pages only	ഒറ്റ പേജുകൾ മാത്രം
 	Off	ഓഫ്
-	Office	Office
+	Office	ഓഫീസ്
 	Office 2003 Default	Office 2003 സ്ഥിരസ്ഥിതി
 	Offset (pt):	ഓഫ്സെറ്റ് (pt):
 	Offset: Bottom	ഓഫ്സെറ്റ്: താഴെ
@@ -2605,7 +2605,7 @@
 	To:	സ്വീകർത്താവ്:
 	TOA Heading	TOA തലക്കെട്ട്
 	TOC Heading	TOC തലക്കെട്ട്
-	TOC {n}	TOC {n}
+	TOC {n}	ഉള്ളടക്കപ്പട്ടിക {n}
 	Today	ഇന്ന്
 	tOGGLE cASE	കേസ് വിപരീതമാക്കുക
 	Toggle Check Box	ചെക്ക് ബോക്സ് ടോഗിൾ ചെയ്യുക
@@ -3060,24 +3060,24 @@
 	Applies to new blank documents. Open documents and templates keep their own fonts.	Applies to new blank documents. Open documents and templates keep their own fonts.
 	Black arrow	Black arrow
 	Book fold	Book fold
-	Bookmarks	Bookmarks
+	Bookmarks	ബുക്ക്‌മാർക്കുകൾ
 	Bottom edge	Bottom edge
 	Bring in Front of Text	Bring in Front of Text
-	Bring to Front	Bring to Front
+	Bring to Front	ഏറ്റവും മുന്നിലെത്തിക്കുക
 	Browse Google Drive…	Browse Google Drive…
 	Browse OneDrive…	Browse OneDrive…
-	Bullet character	Bullet character
+	Bullet character	ബുള്ളറ്റ് ചിഹ്നം
 	Caption label	Caption label
 	Cat	Cat
 	Centred across the page.	Centred across the page.
 	Changes only the arrow. The pointers for typing text, links and resizing stay the system's.	Changes only the arrow. The pointers for typing text, links and resizing stay the system's.
 	Check Automatically	Check Automatically
-	Check for Updates	Check for Updates
+	Check for Updates	അപ്ഡേറ്റുകൾ പരിശോധിക്കുക
 	Check for updates automatically?	Check for updates automatically?
 	Check for updates when Doc4Me starts	Check for updates when Doc4Me starts
 	Check for\nUpdates	Check for\nUpdates
 	Check the internet connection, then try again from Help › Check for Updates.	Check the internet connection, then try again from Help › Check for Updates.
-	Checking for updates…	Checking for updates…
+	Checking for updates…	അപ്ഡേറ്റുകൾ പരിശോധിക്കുന്നു…
 	Chick	Chick
 	Choose a document to open	Choose a document to open
 	Clear all	Clear all
@@ -3089,15 +3089,15 @@
 	Connecting to cloud storage…	Connecting to cloud storage…
 	Contents	Contents
 	Continue Numbering	Continue Numbering
-	Continue without restoring	Continue without restoring
+	Continue without restoring	പുനഃസ്ഥാപിക്കാതെ തുടരുക
 	Corner Radius	Corner Radius
 	Couldn't check for updates	Couldn't check for updates
 	Couldn't save {name} to cloud storage: {error}	Couldn't save {name} to cloud storage: {error}
-	Couldn't save {name}, so it is still open and nothing was lost: {error}	Couldn't save {name}, so it is still open and nothing was lost: {error}
+	Couldn't save {name}, so it is still open and nothing was lost: {error}	{name} സംരക്ഷിക്കാനായില്ല, അതിനാൽ അത് ഇപ്പോഴും തുറന്നിരിക്കുന്നു, ഒന്നും നഷ്ടപ്പെട്ടിട്ടില്ല: {error}
 	Default font:	Default font:
 	Different first page	Different first page
-	Discard recovery copy	Discard recovery copy
-	Discard the recovery copy of {name}?	Discard the recovery copy of {name}?
+	Discard recovery copy	വീണ്ടെടുക്കൽ പകർപ്പ് ഉപേക്ഷിക്കുക
+	Discard the recovery copy of {name}?	{name} എന്നതിന്റെ വീണ്ടെടുക്കൽ പകർപ്പ് ഉപേക്ഷിക്കണോ?
 	Distance:	Distance:
 	Doc4Me can ask GitHub once a day when it starts whether a newer version has been released, then offer the download.	Doc4Me can ask GitHub once a day when it starts whether a newer version has been released, then offer the download.
 	Doc4Me doesn't remember the documents you open. Turn it on in File › Options › Advanced.	Doc4Me doesn't remember the documents you open. Turn it on in File › Options › Advanced.
@@ -3106,57 +3106,57 @@
 	Don't Check	Don't Check
 	Don't show on the first page of the section	Don't show on the first page of the section
 	Dot dot dash	Dot dot dash
-	Dot-dot-dash	Dot-dot-dash
+	Dot-dot-dash	കുത്ത്-കുത്ത്-ഡാഷ്
 	Double wave	Double wave
-	Download	Download
+	Download	ഡൗൺലോഡ് ചെയ്യുക
 	Download from {publisher}	Download from {publisher}
 	Download the font, unpack the .zip file, then pick the font files:	Download the font, unpack the .zip file, then pick the font files:
 	Each line shows	Each line shows
 	Elephant	Elephant
 	Facing pages	Facing pages
-	Figures	Figures
+	Figures	അക്കങ്ങൾ
 	Font Effects	Font Effects
 	Font in the document	Font in the document
 	Font size:	Font size:
-	Fonts come with licence terms. Read the publisher's terms on the download page: following them is up to you.	Fonts come with licence terms. Read the publisher's terms on the download page: following them is up to you.
+	Fonts come with licence terms. Read the publisher's terms on the download page: following them is up to you.	അക്ഷരരൂപങ്ങൾക്ക് ലൈസൻസ് വ്യവസ്ഥകളുണ്ട്. ഡൗൺലോഡ് പേജിൽ പ്രസാധകരുടെ വ്യവസ്ഥകൾ വായിക്കുക: അവ പാലിക്കേണ്ടത് നിങ്ങളുടെ ഉത്തരവാദിത്തമാണ്.
 	For the web app, register a Google Web application client and a Microsoft Single-page application redirect URI. The GitHub Pages redirect URI is https://veevie55.github.io/doc4me/oauth-callback.html; on another host use <site-base>/oauth-callback.html. Doc4Me uses PKCE for Microsoft sign-in, keeps access tokens only in browser memory, and stores only public client IDs in browser preferences. Saving requests the provider's write permission.	For the web app, register a Google Web application client and a Microsoft Single-page application redirect URI. The GitHub Pages redirect URI is https://veevie55.github.io/doc4me/oauth-callback.html; on another host use <site-base>/oauth-callback.html. Doc4Me uses PKCE for Microsoft sign-in, keeps access tokens only in browser memory, and stores only public client IDs in browser preferences. Saving requests the provider's write permission.
 	Formatting Pane	Formatting Pane
 	Get it from	Get it from
-	Get the Missing Fonts	Get the Missing Fonts
-	Get the Missing Fonts…	Get the Missing Fonts…
+	Get the Missing Fonts	ഇല്ലാത്ത അക്ഷരരൂപങ്ങൾ നേടുക
+	Get the Missing Fonts…	ഇല്ലാത്ത അക്ഷരരൂപങ്ങൾ നേടുക…
 	Gold arrow	Gold arrow
 	Google Drive OAuth client ID	Google Drive OAuth client ID
 	Grey boxes are level numbers; add one from Include level number from. Type anything around them, such as a dot or ข้อ.	Grey boxes are level numbers; add one from Include level number from. Type anything around them, such as a dot or a Thai list marker.
 	Gutter:	Gutter:
 	Heading levels	Heading levels
-	Hyphens	Hyphens
+	Hyphens	ഹൈഫനുകൾ
 	In the document	In the document
 	Insert at Cursor	Insert at Cursor
-	Its licence limits who may use it: read the terms first.	Its licence limits who may use it: read the terms first.
+	Its licence limits who may use it: read the terms first.	ഇത് ആർക്കൊക്കെ ഉപയോഗിക്കാമെന്ന് ഇതിന്റെ ലൈസൻസ് പരിമിതപ്പെടുത്തുന്നു: ആദ്യം വ്യവസ്ഥകൾ വായിക്കുക.
 	Kan Khod	Kan Khod
 	Krajang	Krajang
 	Label, number and title	Label, number and title
-	Language:	Language:
+	Language:	ഭാഷ:
 	Large arrow	Large arrow
-	Later	Later
+	Later	പിന്നീട്
 	Line Arrangement	Line Arrangement
-	Link to:	Link to:
+	Link to:	ലിങ്ക് ചെയ്യേണ്ടത്:
 	List name:	List name:
 	List settings are unavailable.	List settings are unavailable.
-	Local recovery is unavailable or still loading.	Local recovery is unavailable or still loading.
+	Local recovery is unavailable or still loading.	ഈ കമ്പ്യൂട്ടറിലെ വീണ്ടെടുക്കൽ ലഭ്യമല്ല അല്ലെങ്കിൽ ഇപ്പോഴും ലോഡ് ചെയ്യുകയാണ്.
 	Measured from the left edge to the start of the number.	Measured from the left edge to the start of the number.
 	Measured from the right edge to the end of the number.	Measured from the right edge to the end of the number.
 	Measured to the baseline of the number.	Measured to the baseline of the number.
-	Mirror margins	Mirror margins
-	More Underlines…	More Underlines…
+	Mirror margins	പ്രതിബിംബ മാർജിനുകൾ
+	More Underlines…	കൂടുതൽ അടിവരകൾ…
 	Mouse pointer:	Mouse pointer:
 	Multiple pages:	Multiple pages:
 	My Lists	My Lists
 	No downloadable fonts are listed for this document.	No downloadable fonts are listed for this document.
-	No recovery copies.	No recovery copies.
+	No recovery copies.	വീണ്ടെടുക്കൽ പകർപ്പുകളൊന്നുമില്ല.
 	No supported documents were found in the cloud folder.	No supported documents were found in the cloud folder.
 	Not in the document yet	Not in the document yet
-	Not installed — shown as	Not installed — shown as
+	Not installed — shown as	ഇൻസ്റ്റാൾ ചെയ്തിട്ടില്ല — കാണിക്കുന്നത്
 	Number only	Number only
 	Object order	Object order
 	Object Pane	Object Pane
@@ -3167,12 +3167,12 @@
 	Only the release request is sent. No document or personal information is included. Change this in File › Options › General.	Only the release request is sent. No document or personal information is included. Change this in File › Options › General.
 	Open from Google Drive	Open from Google Drive
 	Open from Google Drive or OneDrive	Open from Google Drive or OneDrive
-	Open link	Open link
+	Open link	ലിങ്ക് തുറക്കുക
 	Open recovery copies…	Open recovery copies…
 	Or install it for every app: copy the font files to the .local/share/fonts folder in your home folder, then restart Doc4Me.	Or install it for every app: copy the font files to the .local/share/fonts folder in your home folder, then restart Doc4Me.
 	Or install it for every app: double-click each font file and choose Install in Font Book, then restart Doc4Me.	Or install it for every app: double-click each font file and choose Install in Font Book, then restart Doc4Me.
 	Or install it for every app: select the font files, right-click and choose Install, then restart Doc4Me.	Or install it for every app: select the font files, right-click and choose Install, then restart Doc4Me.
-	Order	Order
+	Order	ക്രമം
 	page	page
 	Page Number Position	Page Number Position
 	Page Number Position…	Page Number Position…
@@ -3181,34 +3181,34 @@
 	Paste a Google Drive or OneDrive link	Paste a Google Drive or OneDrive link
 	Pha khao ma	Pha khao ma
 	Pikul flowers	Pikul flowers
-	Place in This Document	Place in This Document
+	Place in This Document	ഈ ഡോക്യുമെന്റിലെ സ്ഥാനം
 	Place the cursor in a table to apply a table style.	Place the cursor in a table to apply a table style.
 	Place the cursor in a table to edit table style options.	Place the cursor in a table to edit table style options.
 	Place the page number at a set distance from the edges of the paper.	Place the page number at a set distance from the edges of the paper.
 	Prajam Yam	Prajam Yam
 	Rabbit	Rabbit
 	Raise (+) or lower (−) by (pt):	Raise (+) or lower (−) by (pt):
-	Recover documents	Recover documents
+	Recover documents	ഡോക്യുമെന്റുകൾ വീണ്ടെടുക്കുക
 	Recovery copy	Recovery copy
-	Recovery is disabled while this document has a password.	Recovery is disabled while this document has a password.
+	Recovery is disabled while this document has a password.	ഈ ഡോക്യുമെന്റിന് പാസ്‌വേഡ് ഉള്ളിടത്തോളം വീണ്ടെടുക്കൽ പ്രവർത്തനരഹിതമാണ്.
 	Remember recently opened documents	Remember recently opened documents
 	Remove from list	Remove from list
 	Remove from My Lists	Remove from My Lists
 	Remove Space Before Paragraph	Remove Space Before Paragraph
 	Restore an unsaved copy after Doc4Me closes unexpectedly.	Restore an unsaved copy after Doc4Me closes unexpectedly.
-	Restore opens an unsaved copy. Your original file stays unchanged.	Restore opens an unsaved copy. Your original file stays unchanged.
+	Restore opens an unsaved copy. Your original file stays unchanged.	പുനഃസ്ഥാപിക്കുമ്പോൾ സംരക്ഷിക്കാത്ത ഒരു പകർപ്പ് തുറക്കും. നിങ്ങളുടെ യഥാർത്ഥ ഫയലിന് മാറ്റമുണ്ടാകില്ല.
 	Save a copy as	Save a copy as
 	Save as Picture…	Save as Picture…
 	Save in My Lists, for every document	Save in My Lists, for every document
 	Saved {name} to {provider}.	Saved {name} to {provider}.
 	Saving {name} to cloud storage…	Saving {name} to cloud storage…
-	Saving {name} was cancelled, so it is still open and nothing was lost.	Saving {name} was cancelled, so it is still open and nothing was lost.
+	Saving {name} was cancelled, so it is still open and nothing was lost.	{name} സംരക്ഷിക്കുന്നത് റദ്ദാക്കി, അതിനാൽ അത് ഇപ്പോഴും തുറന്നിരിക്കുന്നു, ഒന്നും നഷ്ടപ്പെട്ടിട്ടില്ല.
 	Scale and Spacing	Scale and Spacing
 	Scale width (%):	Scale width (%):
 	Select a picture, shape, chart or SmartArt graphic to edit its formatting.	Select a picture, shape, chart or SmartArt graphic to edit its formatting.
-	Select a place in this document:	Select a place in this document:
+	Select a place in this document:	ഈ ഡോക്യുമെന്റിൽ ഒരു സ്ഥാനം തിരഞ്ഞെടുക്കുക:
 	Send Behind Text	Send Behind Text
-	Send to Back	Send to Back
+	Send to Back	ഏറ്റവും പിന്നിലേക്ക് അയയ്ക്കുക
 	Set up a Google desktop OAuth client	Set up a Google desktop OAuth client
 	Set up a Google web OAuth client	Set up a Google web OAuth client
 	Set up a Microsoft desktop app	Set up a Microsoft desktop app
@@ -3216,11 +3216,11 @@
 	Shading behind the selected characters (not the highlight color).	Shading behind the selected characters (not the highlight color).
 	Sheets in booklet:	Sheets in booklet:
 	Show caption label over number column	Show caption label over number column
-	Shown in substitute fonts. Click for details.	Shown in substitute fonts. Click for details.
+	Shown in substitute fonts. Click for details.	പകരമുള്ള അക്ഷരരൂപങ്ങളിൽ കാണിക്കുന്നു. വിശദാംശങ്ങൾക്ക് ക്ലിക്ക് ചെയ്യുക.
 	Shown with	Shown with
 	Single pages	Single pages
 	Skip this version	Skip this version
-	Start-up	Start-up
+	Start-up	ആരംഭം
 	System pointer	System pointer
 	Tab leader	Tab leader
 	Table Pane	Table Pane
@@ -3232,115 +3232,115 @@
 	Thai report	Thai report
 	The cloud copy was saved; newer local edits still need saving.	The cloud copy was saved; newer local edits still need saving.
 	Their text is shown in another font, so it may not look as it was written.	Their text is shown in another font, so it may not look as it was written.
-	This cannot be undone. Your original file stays unchanged.	This cannot be undone. Your original file stays unchanged.
+	This cannot be undone. Your original file stays unchanged.	ഇത് പഴയപടിയാക്കാനാവില്ല. നിങ്ങളുടെ യഥാർത്ഥ ഫയലിന് മാറ്റമുണ്ടാകില്ല.
 	This document uses fonts that aren't installed	This document uses fonts that aren't installed
 	Title only	Title only
 	Top bar motif:	Top bar motif:
 	Top edge	Top edge
-	Top of the Document	Top of the Document
+	Top of the Document	ഡോക്യുമെന്റിന്റെ മുകൾഭാഗം
 	Underlining:	Underlining:
 	Unsaved copies can be recovered from File › Recover.	Unsaved copies can be recovered from File › Recover.
 	Update All	Update All
 	Update checks are unavailable in this build.	Update checks are unavailable in this build.
-	Updates	Updates
+	Updates	അപ്ഡേറ്റുകൾ
 	Use a public desktop app registration and PKCE. Google may require its Desktop app client secret during token exchange; if configured, it is included in the built app as a public, extractable value and is not saved in preferences. OAuth tokens stay in memory and in a private, temporary curl config that is removed after each request; tokens aren't saved in preferences. Saving asks for write access (Google Drive: drive; OneDrive: Files.ReadWrite). Doc4Me uses it to save the document you choose.	Use a public desktop app registration and PKCE. Google may require its Desktop app client secret during token exchange; if configured, it is included in the built app as a public, extractable value and is not saved in preferences. OAuth tokens stay in memory and in a private, temporary curl config that is removed after each request; tokens aren't saved in preferences. Saving asks for write access (Google Drive: drive; OneDrive: Files.ReadWrite). Doc4Me uses it to save the document you choose.
 	Use Doc4Me's default font	Use Doc4Me's default font
 	View only — no changes or suggestions	View only — no changes or suggestions
-	Waiting for the save to finish…	Waiting for the save to finish…
+	Waiting for the save to finish…	സംരക്ഷിച്ചുതീരാൻ കാത്തിരിക്കുന്നു…
 	When creating new documents	When creating new documents
 	White arrow	White arrow
 	You have {version}. The download page has what's new and how to install it.	You have {version}. The download page has what's new and how to install it.
 	You're up to date	You're up to date
 	{n} fonts not installed	{n} fonts not installed
-	…and {n} more	…and {n} more
+	…and {n} more	…കൂടാതെ {n} എണ്ണം കൂടി
 
 # Command registry label fallbacks: replace with native translations in a future localization pass.
-	AutoFit Column by Double-Clicking	AutoFit Column by Double-Clicking
+	AutoFit Column by Double-Clicking	ഡബിൾ-ക്ലിക്ക് ചെയ്ത് നിര സ്വയം പാകമാക്കുക
 	Book Fold	Book Fold
-	Context Menu	Context Menu
-	Copy to	Copy to
+	Context Menu	സന്ദർഭ മെനു
+	Copy to	പകർത്തേണ്ട ഇടം
 	Current Selection	Current Selection
-	Delete Bookmark	Delete Bookmark
+	Delete Bookmark	ബുക്ക്‌മാർക്ക് ഇല്ലാതാക്കുക
 	Drag Selected Text	Drag Selected Text
 	Embed Fonts in the File	Embed Fonts in the File
-	Filter Recipients	Filter Recipients
+	Filter Recipients	സ്വീകർത്താക്കളെ ഫിൽട്ടർ ചെയ്യുക
 	Font Embedding Settings	Font Embedding Settings
 	Format Chart	Format Chart
 	Format Selection	Format Selection
-	Full Screen	Full Screen
+	Full Screen	പൂർണ്ണ സ്ക്രീൻ
 	Header & Footer State	Header & Footer State
 	Hide Page Number on This Page	Hide Page Number on This Page
-	Insert Row or Column by Clicking	Insert Row or Column by Clicking
-	Load System Installed Fonts…	Load System Installed Fonts…
-	Lock	Lock
-	Missing Fonts	Missing Fonts
+	Insert Row or Column by Clicking	ക്ലിക്ക് ചെയ്ത് വരിയോ നിരയോ ചേർക്കുക
+	Load System Installed Fonts…	സിസ്റ്റത്തിൽ ഇൻസ്റ്റാൾ ചെയ്ത അക്ഷരരൂപങ്ങൾ ലോഡ് ചെയ്യുക…
+	Lock	ലോക്ക് ചെയ്യുക
+	Missing Fonts	ഇല്ലാത്ത അക്ഷരരൂപങ്ങൾ
 	Move Line Ends	Move Line Ends
-	Move Table by Dragging	Move Table by Dragging
+	Move Table by Dragging	വലിച്ച് പട്ടിക നീക്കുക
 	Page Number on Page	Page Number on Page
 	Panes	Panes
-	Privacy Options	Privacy Options
-	Privacy Settings	Privacy Settings
+	Privacy Options	സ്വകാര്യതാ ഓപ്ഷനുകൾ
+	Privacy Settings	സ്വകാര്യതാ ക്രമീകരണങ്ങൾ
 	Remove Empty New Headers and Footers	Remove Empty New Headers and Footers
-	Rename Document	Rename Document
+	Rename Document	ഡോക്യുമെന്റിന്റെ പേര് മാറ്റുക
 	Save as Picture	Save as Picture
-	Select Table Cells by Clicking	Select Table Cells by Clicking
+	Select Table Cells by Clicking	ക്ലിക്ക് ചെയ്ത് പട്ടികയിലെ സെല്ലുകൾ തിരഞ്ഞെടുക്കുക
 	Show Document Text	Show Document Text
-	Sort Recipients	Sort Recipients
+	Sort Recipients	സ്വീകർത്താക്കളെ അടുക്കുക
 	Table of Contents Settings	Table of Contents Settings
 	Tables of Contents	Tables of Contents
-	Title Bar	Title Bar
+	Title Bar	ശീർഷക ബാർ
 	Turn on Landscape Pages	Turn on Landscape Pages
-	Type Character Code	Type Character Code
-	Undo Actions	Undo Actions
-	Undo History	Undo History
+	Type Character Code	അക്ഷര കോഡ് ടൈപ്പ് ചെയ്യുക
+	Undo Actions	പ്രവർത്തനങ്ങൾ പഴയപടിയാക്കുക
+	Undo History	പഴയപടിയാക്കൽ ചരിത്രം
 	View only	View only
 
 # Audit-visible English fallback entries: localize in a future session.
 	Automatic follows the system region for new blank documents, default units, and decimal separators.	Automatic follows the system region for new blank documents, default units, and decimal separators.
 	Back to the formatting the text had when this opened	Back to the formatting the text had when this opened
-	Background	Background
-	Border	Border
-	Bulgarian	Bulgarian
+	Background	പശ്ചാത്തലം
+	Border	അതിര്
+	Bulgarian	ബൾഗേറിയൻ
 	Chart Area	Chart Area
-	Croatian	Croatian
+	Croatian	ക്രൊയേഷ്യൻ
 	Data and Type	Data and Type
-	Dictionaries	Dictionaries
-	Dictionaries folder:	Dictionaries folder:
+	Dictionaries	നിഘണ്ടുക്കൾ
+	Dictionaries folder:	നിഘണ്ടുക്കളുടെ ഫോൾഡർ:
 	Do not embed common system fonts	Do not embed common system fonts
 	Embed fonts in the file	Embed fonts in the file
 	Embed only the characters used in the document (best for reducing file size)	Embed only the characters used in the document (best for reducing file size)
 	Envelope #10   4.12" × 9.5"	Envelope #10   4.12" × 9.5"
 	Executive   7.25" × 10.5"	Executive   7.25" × 10.5"
-	Existing File or Web Page	Existing File or Web Page
+	Existing File or Web Page	നിലവിലുള്ള ഫയൽ അല്ലെങ്കിൽ വെബ് പേജ്
 	Fill and Line	Fill and Line
-	Full\nScreen	Full\nScreen
+	Full\nScreen	പൂർണ്ണ\nസ്ക്രീൻ
 	Horizontal Axis	Horizontal Axis
 	Hunspell .aff and .dic files here are searched before the system's usual places.	Hunspell .aff and .dic files here are searched before the system's usual places.
-	Leave out the date and time of comments and tracked changes when saving	Leave out the date and time of comments and tracked changes when saving
+	Leave out the date and time of comments and tracked changes when saving	സംരക്ഷിക്കുമ്പോൾ അഭിപ്രായങ്ങളുടെയും ട്രാക്ക് ചെയ്ത മാറ്റങ്ങളുടെയും തീയതിയും സമയവും ഒഴിവാക്കുക
 	Legal   8.5" × 14"	Legal   8.5" × 14"
 	Letter   8.5" × 11"	Letter   8.5" × 11"
 	Loose	Loose
 	Manage Lists	Manage Lists
 	Manage Tables of Contents…	Manage Tables of Contents…
-	Narrow  {size} all	Narrow  {size} all
-	Normal  {size} all	Normal  {size} all
-	Not installed	Not installed
-	Not set: the system's usual places	Not set: the system's usual places
+	Narrow  {size} all	ഇടുങ്ങിയത്  എല്ലാ വശവും {size}
+	Normal  {size} all	സാധാരണ  എല്ലാ വശവും {size}
+	Not installed	ഇൻസ്റ്റാൾ ചെയ്തിട്ടില്ല
+	Not set: the system's usual places	സജ്ജമാക്കിയിട്ടില്ല: സിസ്റ്റത്തിലെ സാധാരണ സ്ഥാനങ്ങൾ
 	Object Formatting	Object Formatting
 	Off, File › Home and Open list no documents, and the list is cleared.	Off, File › Home and Open list no documents, and the list is cleared.
 	People who open the document see its text in the fonts you used, even without them installed. A font whose licence doesn't allow embedding is left out.	People who open the document see its text in the fonts you used, even without them installed. A font whose licence doesn't allow embedding is left out.
 	Plot Area	Plot Area
 	Preserve fidelity when sharing this document	Preserve fidelity when sharing this document
-	Privacy for this document	Privacy for this document
-	Region:	Region:
-	Remove my name from comments, changes and file properties when saving	Remove my name from comments, changes and file properties when saving
+	Privacy for this document	ഈ ഡോക്യുമെന്റിന്റെ സ്വകാര്യത
+	Region:	മേഖല:
+	Remove my name from comments, changes and file properties when saving	സംരക്ഷിക്കുമ്പോൾ അഭിപ്രായങ്ങൾ, മാറ്റങ്ങൾ, ഫയൽ പ്രോപ്പർട്ടികൾ എന്നിവയിൽ നിന്ന് എന്റെ പേര് നീക്കം ചെയ്യുക
 	Rows and Columns	Rows and Columns
-	Shape	Shape
+	Shape	ആകൃതി
 	Size and Position	Size and Position
 	Snap objects to alignment guides	Snap objects to alignment guides
 	Statement   5.5" × 8.5"	Statement   5.5" × 8.5"
 	Tabloid   11" × 17"	Tabloid   11" × 17"
-	The document you are editing keeps the names and dates; only the saved file leaves them out.	The document you are editing keeps the names and dates; only the saved file leaves them out.
+	The document you are editing keeps the names and dates; only the saved file leaves them out.	നിങ്ങൾ തിരുത്തുന്ന ഡോക്യുമെന്റിൽ പേരുകളും തീയതികളും നിലനിൽക്കും; സംരക്ഷിച്ച ഫയലിൽ മാത്രമാണ് അവ ഒഴിവാക്കുന്നത്.
 	Vertical Axis	Vertical Axis
 	While moving or resizing a picture or shape, snap to page edges, margins, centres, and nearby objects. Hold Alt to move freely.	While moving or resizing a picture or shape, snap to page edges, margins, centres, and nearby objects. Hold Alt to move freely.
 	Show full Ribbon (3 rows)	Show full Ribbon (3 rows)
@@ -3348,24 +3348,24 @@
 	Hide Ribbon commands (1 row)	Hide Ribbon commands (1 row)
 	Open Embedded File With…	Open Embedded File With…
 	Save Embedded File As…	Save Embedded File As…
-	Save as Word Template…	Save as Word Template…
+	Save as Word Template…	Word ടെംപ്ലേറ്റായി സംരക്ഷിക്കുക…
 	What do you want to do with {name}?	What do you want to do with {name}?
 	Files inside a document can come from anyone. Open only those you trust.	Files inside a document can come from anyone. Open only those you trust.
 	Open With…	Open With…
-	Save As…	Save As…
+	Save As…	മറ്റൊരു പേരിൽ സംരക്ഷിക്കുക…
 	Embedded File	Embedded File
 	Show only the comment at the cursor	Show only the comment at the cursor
-	Moved from:	Moved from:
-	Moved to:	Moved to:
-	Add a period with double-space	Add a period with double-space
-	Set left- and first-indent with tabs and backspaces	Set left- and first-indent with tabs and backspaces
-	Correct TWo INitial CApitals	Correct TWo INitial CApitals
+	Moved from:	ഇവിടെ നിന്ന് നീക്കി:
+	Moved to:	ഇവിടേക്ക് നീക്കി:
+	Add a period with double-space	രണ്ടുതവണ സ്പേസ് അമർത്തുമ്പോൾ പൂർണ്ണവിരാമം ചേർക്കുക
+	Set left- and first-indent with tabs and backspaces	ടാബുകളും ബാക്ക്സ്പേസുകളും ഉപയോഗിച്ച് ഇടത്, ആദ്യ വരി ഇൻഡന്റുകൾ സജ്ജമാക്കുക
+	Correct TWo INitial CApitals	തുടക്കത്തിലെ രണ്ട് വലിയക്ഷരങ്ങൾ തിരുത്തുക
 	Correct accidental use of cAPS LOCK key	Correct accidental use of cAPS LOCK key
 	Keep these initial capitals:	Keep these initial capitals:
 	Automatically add words to list	Automatically add words to list
-	Automatically as you type	Automatically as you type
+	Automatically as you type	ടൈപ്പ് ചെയ്യുമ്പോൾ സ്വയമേവ
 	Show File › Home when Doc4Me starts	Show File › Home when Doc4Me starts
-	Dictionary file:	Dictionary file:
+	Dictionary file:	നിഘണ്ടു ഫയൽ:
 	Not set: kept with the settings	Not set: kept with the settings
 	A text file with one word per line, such as CUSTOM.DIC, that other programs can share.	A text file with one word per line, such as CUSTOM.DIC, that other programs can share.
 	Adjust sentence and word spacing when pasting	Adjust sentence and word spacing when pasting
@@ -3374,8 +3374,8 @@
 	Touchpad speed:	Touchpad speed:
 	The status bar counts:	The status bar counts:
 	Linux display server (next start):	Linux display server (next start):
-	Slow	Slow
-	Fast	Fast
+	Slow	പതുക്കെ
+	Fast	വേഗം
 	Wayland	Wayland
 	X11	X11
 	{words} characters	{words} characters
@@ -3383,9 +3383,9 @@
 	Right-click to move this pane	Right-click to move this pane
 	Dock on the Left	Dock on the Left
 	Dock on the Right	Dock on the Right
-	Float	Float
-	Pages per sheet	Pages per sheet
-	Scale to paper size	Scale to paper size
+	Float	ഫ്ലോട്ട്
+	Pages per sheet	ഓരോ ഷീറ്റിലും പേജുകൾ
+	Scale to paper size	കടലാസ് വലുപ്പത്തിനനുസരിച്ച് മാറ്റുക
 	1 page per sheet	1 page per sheet
 	2 pages per sheet	2 pages per sheet
 	4 pages per sheet	4 pages per sheet
@@ -3395,8 +3395,8 @@
 	Booklet	Booklet
 	Booklet, right to left	Booklet, right to left
 	No scaling	No scaling
-	Cancel printing	Cancel printing
-	Printing cancelled. Nothing was sent to the printer.	Printing cancelled. Nothing was sent to the printer.
+	Cancel printing	അച്ചടി റദ്ദാക്കുക
+	Printing cancelled. Nothing was sent to the printer.	അച്ചടി റദ്ദാക്കി. പ്രിന്ററിലേക്ക് ഒന്നും അയച്ചിട്ടില്ല.
 	The printer already has this job. Cancel it in the system's print queue.	The printer already has this job. Cancel it in the system's print queue.
 	Embedded files can't be opened on this system yet. Save a copy instead.	Embedded files can't be opened on this system yet. Save a copy instead.
 	This kind of file can only be saved, not opened from the document.	This kind of file can only be saved, not opened from the document.
@@ -3407,17 +3407,17 @@
 	Personal templates	Personal templates
 	No personal templates found.	No personal templates found.
 	Some templates were omitted. Narrow the folder or remove old templates.	Some templates were omitted. Narrow the folder or remove old templates.
-	Discard…	Discard…
+	Discard…	ഉപേക്ഷിക്കുക…
 	Reclaim backups…	Reclaim backups…
 	Same as Previous	Same as Previous
 	{kind} -Section {n}-	{kind} -Section {n}-
 	The page starts right after a table, so its page number can't be hidden on its own.	The page starts right after a table, so its page number can't be hidden on its own.
 	The page starts in the middle of a paragraph, so its page number can't be hidden on its own.	The page starts in the middle of a paragraph, so its page number can't be hidden on its own.
 	Series	Series
-	Solid	Solid
-	No line	No line
+	Solid	ഒറ്റനിറം
+	No line	രേഖയില്ല
 	Compound type	Compound type
-	Dash type	Dash type
+	Dash type	വരയിടലിന്റെ തരം
 	Rounded corners	Rounded corners
 	Gridlines have no effects.	Gridlines have no effects.
 	Automatic font size	Automatic font size
@@ -3425,15 +3425,15 @@
 	Reset to Automatic	Reset to Automatic
 	Chart Type	Chart Type
 	Undo 1 Action	Undo 1 Action
-	Undo {n} Actions	Undo {n} Actions
-	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes
-	Document name	Document name
-	Rename	Rename
+	Undo {n} Actions	{n} പ്രവർത്തനങ്ങൾ പഴയപടിയാക്കുക
+	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes	പേജിൽ വച്ചുള്ള ക്രോപ്പിംഗ് തിരിക്കാത്ത ചിത്രങ്ങളിലേ പ്രവർത്തിക്കൂ: ആദ്യം തിരിവ് 0° ആക്കുക, അല്ലെങ്കിൽ ക്രോപ്പ് ബോക്സുകൾ ഉപയോഗിക്കുക
+	Document name	ഡോക്യുമെന്റിന്റെ പേര്
+	Rename	പേര് മാറ്റുക
 	Strikethrough:	Strikethrough:
 	Word files keep one border all round the characters, so there are no separate sides.	Word files keep one border all round the characters, so there are no separate sides.
 	Remove older recovery backups while keeping the most recent readable copy?	Remove older recovery backups while keeping the most recent readable copy?
-	Discard	Discard
-	Item Color	Item Color
+	Discard	ഉപേക്ഷിക്കുക
+	Item Color	ഇനത്തിന്റെ നിറം
 	Use Style Color	Use Style Color
 	Reset to Parent	Reset to Parent
 	Based on:	Based on:
@@ -3447,9 +3447,9 @@
 	(no tab stops)	(no tab stops)
 	Delete All	Delete All
 	Special:	Special:
-	Hanging	Hanging
+	Hanging	ഹാംഗിംഗ്
 	Before (pt):	Before (pt):
-	Multiple	Multiple
+	Multiple	ഒന്നിലധികം
 	After (pt):	After (pt):
 	Lines:	Lines:
 	Points:	Points:
@@ -3457,13 +3457,13 @@
 	Width (pt):	Width (pt):
 	Distance from text (pt):	Distance from text (pt):
 	Body text	Body text
-	Level	Level
+	Level	തലം
 	Number paragraphs in this style with:	Number paragraphs in this style with:
 	(no numbering)	(no numbering)
 	New list: {sample}	New list: {sample}
 	The level is linked to this style, as Define New Multilevel List's Link level to style does.	The level is linked to this style, as Define New Multilevel List's Link level to style does.
 	Display drop caps	Display drop caps
-	Don't show this again	Don't show this again
+	Don't show this again	ഇത് വീണ്ടും കാണിക്കരുത്
 	Picture from File	Picture from File
 	Go to Header	Go to Header
 	Go to Footer	Go to Footer
@@ -3476,28 +3476,28 @@
 	Editing is disabled	Editing is disabled
 	Select a picture first.	Select a picture first.
 	Exit Full Screen View	Exit Full Screen View
-	Unlock	Unlock
+	Unlock	അൺലോക്ക് ചെയ്യുക
 	Once a day, Doc4Me asks GitHub whether a newer version has been released, then offers its download page. Only the request is sent.	Once a day, Doc4Me asks GitHub whether a newer version has been released, then offers its download page. Only the request is sent.
 	Use editing language	Use editing language
 	Local Hunspell dictionary folder	Local Hunspell dictionary folder
-	Install	Install
+	Install	ഇൻസ്റ്റാൾ ചെയ്യുക
 	Printer settings	Printer settings
 	Native printer settings are unavailable here.	Native printer settings are unavailable here.
 	Printing goes through a PDF you can print from any viewer.	Printing goes through a PDF you can print from any viewer.
-	Submitting print job…	Submitting print job…
-	Emphasis Mark	Emphasis Mark
-	Paragraph Tools	Paragraph Tools
+	Submitting print job…	അച്ചടി ജോലി സമർപ്പിക്കുന്നു…
+	Emphasis Mark	ഊന്നൽ ചിഹ്നം
+	Paragraph Tools	ഖണ്ഡികാ ഉപകരണങ്ങൾ
 	Save to Document	Save to Document
 	Locked: it can't be moved, resized or edited.	Locked: it can't be moved, resized or edited.
-	Dash	Dash
+	Dash	ഡാഷ്
 	Select Member	Select Member
 	Member	Member
 	Corner Radius:	Corner Radius:
-	OpenDocument Text Template (*.ott)	OpenDocument Text Template (*.ott)
-	Flat OpenDocument Text (*.fodt)	Flat OpenDocument Text (*.fodt)
-	Merge cells before split	Merge cells before split
-	The number must be between 1 and {max}.	The number must be between 1 and {max}.
-	The number must be a divisor of {max}.	The number must be a divisor of {max}.
+	OpenDocument Text Template (*.ott)	OpenDocument എഴുത്ത് ടെംപ്ലേറ്റ് (*.ott)
+	Flat OpenDocument Text (*.fodt)	ഫ്ലാറ്റ് OpenDocument എഴുത്ത് (*.fodt)
+	Merge cells before split	വിഭജിക്കുന്നതിന് മുമ്പ് സെല്ലുകൾ ഒന്നിപ്പിക്കുക
+	The number must be between 1 and {max}.	സംഖ്യ 1-നും {max}-നും ഇടയിലായിരിക്കണം.
+	The number must be a divisor of {max}.	സംഖ്യ {max}-ന്റെ ഘടകമായിരിക്കണം.
 	Highlighter off: {error}	Highlighter off: {error}
 	Word files cannot keep editable radio groups. Make a copy with the choices as locked labels? This document stays as it is; save it as ODT to keep the groups.	Word files cannot keep editable radio groups. Make a copy with the choices as locked labels? This document stays as it is; save it as ODT to keep the groups.
 	The document changed. Choose Export again to confirm the current document.	The document changed. Choose Export again to confirm the current document.
@@ -3507,16 +3507,16 @@
 	Unable to fit document to one page: explicit page or section breaks prevent page reduction.	Unable to fit document to one page: explicit page or section breaks prevent page reduction.
 	Unable to fit document to one page: no permitted typography adjustment could remove a page.	Unable to fit document to one page: no permitted typography adjustment could remove a page.
 	Unable to shrink document further without reducing text beyond readability limits.	Unable to shrink document further without reducing text beyond readability limits.
-	Table size	Table size
-	AutoFit behavior	AutoFit behavior
-	Initial column width:	Initial column width:
-	AutoFit to contents	AutoFit to contents
-	AutoFit to window	AutoFit to window
-	Separate text at	Separate text at
-	Separate text with	Separate text with
-	Commas	Commas
-	Other:	Other:
-	Stamp	Stamp
+	Table size	പട്ടികയുടെ വലുപ്പം
+	AutoFit behavior	സ്വയം പാകമാക്കൽ രീതി
+	Initial column width:	ആദ്യ നിര വീതി:
+	AutoFit to contents	ഉള്ളടക്കത്തിന് സ്വയം പാകമാക്കുക
+	AutoFit to window	വിൻഡോയ്ക്ക് സ്വയം പാകമാക്കുക
+	Separate text at	എഴുത്ത് വേർതിരിക്കേണ്ട ഇടം
+	Separate text with	എഴുത്ത് വേർതിരിക്കേണ്ട ചിഹ്നം
+	Commas	കോമകൾ
+	Other:	മറ്റുള്ളത്:
+	Stamp	സ്റ്റാമ്പ്
 	Receive	Receive
 	Draft and Check	Draft and Check
 	Assignment	Assignment
@@ -3539,12 +3539,12 @@
 	Unit name on stamps	Unit name on stamps
 	Stamp Place	Stamp Place
 	Stamp Ink	Stamp Ink
-	Top Right	Top Right
-	Bottom Right	Bottom Right
-	Bottom Left	Bottom Left
-	Blue	Blue
-	Red	Red
-	Black	Black
+	Top Right	മുകളിൽ വലത്
+	Bottom Right	താഴെ വലത്
+	Bottom Left	താഴെ ഇടത്
+	Blue	നീല
+	Red	ചുവപ്പ്
+	Black	കറുപ്പ്
 	Stamps	Stamps
 	Delete Stamp	Delete Stamp
 	Export My Stamps	Export My Stamps
@@ -3553,21 +3553,21 @@
 	Stamp Options	Stamp Options
 	Error! Bookmark not defined.	പിശക്! ബുക്ക്മാർക്ക് നിർവചിച്ചിട്ടില്ല.
 	Error! Reference source not found.	പിശക്! റഫറൻസിന്റെ ഉറവിടം കണ്ടെത്തിയില്ല.
-	Let AI agents use this window	Let AI agents use this window
+	Let AI agents use this window	ഈ വിൻഡോ ഉപയോഗിക്കാൻ AI ഏജന്റുകളെ അനുവദിക്കുക
 	AI apps on this computer can open, edit and save documents in this window through `doc4me-cli mcp`. They open and save files only in the folders below.	AI apps on this computer can open, edit and save documents in this window through `doc4me-cli mcp`. They open and save files only in the folders below.
-	Agents can connect on 127.0.0.1:{port}.	Agents can connect on 127.0.0.1:{port}.
-	Folder agents can open from	Folder agents can open from
-	Folder agents can save to	Folder agents can save to
+	Agents can connect on 127.0.0.1:{port}.	ഏജന്റുകൾക്ക് 127.0.0.1:{port}-ൽ ബന്ധിപ്പിക്കാം.
+	Folder agents can open from	ഏജന്റുകൾക്ക് തുറക്കാവുന്ന ഫോൾഡർ
+	Folder agents can save to	ഏജന്റുകൾക്ക് സംരക്ഷിക്കാവുന്ന ഫോൾഡർ
 	When Doc4Me is closed	When Doc4Me is closed
 	Open Doc4Me	Open Doc4Me
-	Work without a window	Work without a window
+	Work without a window	വിൻഡോയില്ലാതെ പ്രവർത്തിക്കുക
 	Ask to open Doc4Me	Ask to open Doc4Me
 	Only you can change these settings: a click or key an automation client sends doesn't count.	Only you can change these settings: a click or key an automation client sends doesn't count.
-	Agents can't open or save files: {error}	Agents can't open or save files: {error}
+	Agents can't open or save files: {error}	ഏജന്റുകൾക്ക് ഫയലുകൾ തുറക്കാനോ സംരക്ഷിക്കാനോ കഴിയില്ല: {error}
 	Agents can't connect: {error}	Agents can't connect: {error}
-	Show only records that will be merged	Show only records that will be merged
-	Editing footnote	Editing footnote
-	Editing endnote	Editing endnote
+	Show only records that will be merged	മെർജ് ചെയ്യുന്ന റെക്കോർഡുകൾ മാത്രം കാണിക്കുക
+	Editing footnote	അടിക്കുറിപ്പ് തിരുത്തുന്നു
+	Editing endnote	അവസാനക്കുറിപ്പ് തിരുത്തുന്നു
 	Complex-script font	Complex-script font
 	East Asian font	East Asian font
 	East Asian font for shared characters	East Asian font for shared characters
@@ -3590,7 +3590,7 @@
 	Complex script	Complex script
 	East Asian typography	East Asian typography
 	Text alignment	Text alignment
-	Text direction	Text direction
+	Text direction	എഴുത്തിന്റെ ദിശ
 	Left indent (characters)	Left indent (characters)
 	Right indent (characters)	Right indent (characters)
 	First line (characters)	First line (characters)
@@ -3601,8 +3601,8 @@
 	Automatic space after	Automatic space after
 	Adjust right indent for document grid	Adjust right indent for document grid
 	List item level	List item level
-	In margin	In margin
-	Distance from text	Distance from text
+	In margin	മാർജിനിൽ
+	Distance from text	എഴുത്തിൽ നിന്നുള്ള ദൂരം
 	Kinsoku line breaking	Kinsoku line breaking
 	Break Latin words at line end	Break Latin words at line end
 	Hanging punctuation	Hanging punctuation
@@ -3613,77 +3613,77 @@
 	Comma above	Comma above
 	Circle above	Circle above
 	Dot below	Dot below
-	Check Again	Check Again
-	Not in Dictionary	Not in Dictionary
-	Suggestions	Suggestions
-	Ignore Once	Ignore Once
-	Change…	Change…
-	Change to:	Change to:
-	Add to AutoCorrect	Add to AutoCorrect
-	AutoCorrect Options…	AutoCorrect Options…
-	More options	More options
-	The document or selection changed. Check again to continue.	The document or selection changed. Check again to continue.
-	Recently Used Fonts	Recently Used Fonts
-	All Fonts	All Fonts
-	Macro name:	Macro name:
-	Record…	Record…
-	Stop Recording	Stop Recording
-	There are no macros yet. Record one to add it here.	There are no macros yet. Record one to add it here.
+	Check Again	വീണ്ടും പരിശോധിക്കുക
+	Not in Dictionary	നിഘണ്ടുവിലില്ല
+	Suggestions	നിർദ്ദേശങ്ങൾ
+	Ignore Once	ഒരു തവണ അവഗണിക്കുക
+	Change…	മാറ്റുക…
+	Change to:	ഇങ്ങനെ മാറ്റുക:
+	Add to AutoCorrect	സ്വയം തിരുത്തലിൽ ചേർക്കുക
+	AutoCorrect Options…	സ്വയം തിരുത്തൽ ഓപ്ഷനുകൾ…
+	More options	കൂടുതൽ ഓപ്ഷനുകൾ
+	The document or selection changed. Check again to continue.	ഡോക്യുമെന്റോ തിരഞ്ഞെടുത്തതോ മാറി. തുടരാൻ വീണ്ടും പരിശോധിക്കുക.
+	Recently Used Fonts	അടുത്തിടെ ഉപയോഗിച്ച അക്ഷരരൂപങ്ങൾ
+	All Fonts	എല്ലാ അക്ഷരരൂപങ്ങളും
+	Macro name:	മാക്രോയുടെ പേര്:
+	Record…	റെക്കോർഡ് ചെയ്യുക…
+	Stop Recording	റെക്കോർഡിംഗ് നിർത്തുക
+	There are no macros yet. Record one to add it here.	ഇതുവരെ മാക്രോകളൊന്നുമില്ല. ഇവിടെ ചേർക്കാൻ ഒന്ന് റെക്കോർഡ് ചെയ്യുക.
 	Recording “{name}”. Open Macros again to stop.	Recording “{name}”. Open Macros again to stop.
-	Hidden bookmarks	Hidden bookmarks
-	Formula:	Formula:
+	Hidden bookmarks	മറച്ച ബുക്ക്‌മാർക്കുകൾ
+	Formula:	സൂത്രവാക്യം:
 	Number format:	Number format:
-	Paste function:	Paste function:
-	Column {n}	Column {n}
-	Accept All Changes and Stop Tracking	Accept All Changes and Stop Tracking
-	Reject All Changes and Stop Tracking	Reject All Changes and Stop Tracking
-	Delete All Comments in Document	Delete All Comments in Document
-	Delete All Resolved Comments	Delete All Resolved Comments
-	Underline Color	Underline Color
-	Mark the whole document as:	Mark the whole document as:
-	Gradient	Gradient
-	No Gradient	No Gradient
-	Light Variations	Light Variations
-	Dark Variations	Dark Variations
+	Paste function:	ഫംഗ്ഷൻ ഒട്ടിക്കുക:
+	Column {n}	നിര {n}
+	Accept All Changes and Stop Tracking	എല്ലാ മാറ്റങ്ങളും സ്വീകരിച്ച് ട്രാക്കിംഗ് നിർത്തുക
+	Reject All Changes and Stop Tracking	എല്ലാ മാറ്റങ്ങളും നിരസിച്ച് ട്രാക്കിംഗ് നിർത്തുക
+	Delete All Comments in Document	ഡോക്യുമെന്റിലെ എല്ലാ അഭിപ്രായങ്ങളും ഇല്ലാതാക്കുക
+	Delete All Resolved Comments	പരിഹരിച്ച എല്ലാ അഭിപ്രായങ്ങളും ഇല്ലാതാക്കുക
+	Underline Color	അടിവരയുടെ നിറം
+	Mark the whole document as:	മുഴുവൻ ഡോക്യുമെന്റും ഇങ്ങനെ അടയാളപ്പെടുത്തുക:
+	Gradient	ഗ്രേഡിയന്റ്
+	No Gradient	ഗ്രേഡിയന്റ് ഇല്ല
+	Light Variations	ഇളം വകഭേദങ്ങൾ
+	Dark Variations	ഇരുണ്ട വകഭേദങ്ങൾ
 	Theme Gradients	Theme Gradients
-	More Gradients…	More Gradients…
+	More Gradients…	കൂടുതൽ ഗ്രേഡിയന്റുകൾ…
 	To Bottom Right	To Bottom Right
 	To Bottom Left	To Bottom Left
 	To the Right	To the Right
 	To the Left	To the Left
 	To Top Right	To Top Right
 	To Top Left	To Top Left
-	From Center	From Center
-	From Top Left Corner	From Top Left Corner
-	From Top Right Corner	From Top Right Corner
-	From Bottom Left Corner	From Bottom Left Corner
-	From Bottom Right Corner	From Bottom Right Corner
-	Soft	Soft
-	Lit from Top	Lit from Top
-	Deep	Deep
-	Lit from Bottom	Lit from Bottom
-	Center Glow	Center Glow
+	From Center	മധ്യത്തിൽ നിന്ന്
+	From Top Left Corner	മുകളിൽ ഇടത് മൂലയിൽ നിന്ന്
+	From Top Right Corner	മുകളിൽ വലത് മൂലയിൽ നിന്ന്
+	From Bottom Left Corner	താഴെ ഇടത് മൂലയിൽ നിന്ന്
+	From Bottom Right Corner	താഴെ വലത് മൂലയിൽ നിന്ന്
+	Soft	മൃദു
+	Lit from Top	മുകളിൽ നിന്ന് പ്രകാശം
+	Deep	ഗാഢം
+	Lit from Bottom	താഴെ നിന്ന് പ്രകാശം
+	Center Glow	മധ്യത്തിൽ തിളക്കം
 	Gradient type:	Gradient type:
 	Straight	Straight
-	Radial	Radial
-	Rectangular	Rectangular
+	Radial	റേഡിയൽ
+	Rectangular	ദീർഘചതുരാകൃതി
 	Follows shape	Follows shape
-	Angle:	Angle:
+	Angle:	കോൺ:
 	Add Stop	Add Stop
 	Remove Stop	Remove Stop
 	Gradient stop	Gradient stop
-	Rotate with shape	Rotate with shape
-	{language} (no dictionary)	{language} (no dictionary)
+	Rotate with shape	ആകൃതിക്കൊപ്പം തിരിക്കുക
+	{language} (no dictionary)	{language} (നിഘണ്ടുവില്ല)
 	Spelling isn't checked: add a dictionary for this language in Options › Proofing.	Spelling isn't checked: add a dictionary for this language in Options › Proofing.
-	Suggested	Suggested
-	Find “{text}” in the document	Find “{text}” in the document
-	Expand Selection	Expand Selection
+	Suggested	നിർദ്ദേശിച്ചവ
+	Find “{text}” in the document	ഡോക്യുമെന്റിൽ “{text}” കണ്ടെത്തുക
+	Expand Selection	തിരഞ്ഞെടുത്തത് വികസിപ്പിക്കുക
 	Also: s2 (section), l10 (line), +2 or -1 (from here), %50 (halfway).	Also: s2 (section), l10 (line), +2 or -1 (from here), %50 (halfway).
 	Copy path	Copy path
 	Copied the document path	Copied the document path
 	The document is no longer on the recent list.	The document is no longer on the recent list.
 	Couldn't copy the document path.	Couldn't copy the document path.
-	File not found	File not found
+	File not found	ഫയൽ കണ്ടെത്തിയില്ല
 	Sort Paragraphs	Sort Paragraphs
 	Sort the selected paragraphs by their text	Sort the selected paragraphs by their text
 	The selected paragraphs changed. Close this and choose Sort again.	The selected paragraphs changed. Close this and choose Sort again.
@@ -3718,21 +3718,21 @@
 	Use a darker or lighter text colour, or change the shading behind it	Use a darker or lighter text colour, or change the shading behind it
 	Use the next heading level down, so the outline has no gaps	Use the next heading level down, so the outline has no gaps
 	Custom format	Custom format
-	Update automatically	Update automatically
-	Default format saved.	Default format saved.
+	Update automatically	സ്വയമേവ അപ്ഡേറ്റ് ചെയ്യുക
+	Default format saved.	സ്വതേയുള്ള ഫോർമാറ്റ് സംരക്ഷിച്ചു.
 	Defaults were kept. Choose a date format to save new defaults.	Defaults were kept. Choose a date format to save new defaults.
 	Invalid date format. Default was not changed.	Invalid date format. Default was not changed.
-	Reference type:	Reference type:
-	Insert reference to:	Insert reference to:
-	For which item:	For which item:
-	Nothing of this type in the document.	Nothing of this type in the document.
-	Heading	Heading
-	Heading text	Heading text
-	Bookmark text	Bookmark text
-	Entire caption	Entire caption
-	Only label and number	Only label and number
-	Page number	Page number
-	Above/below	Above/below
+	Reference type:	റഫറൻസ് തരം:
+	Insert reference to:	ഇതിലേക്കുള്ള റഫറൻസ് ചേർക്കുക:
+	For which item:	ഏത് ഇനത്തിന്:
+	Nothing of this type in the document.	ഡോക്യുമെന്റിൽ ഈ തരത്തിലുള്ള ഒന്നുമില്ല.
+	Heading	തലക്കെട്ട്
+	Heading text	തലക്കെട്ടിലെ എഴുത്ത്
+	Bookmark text	ബുക്ക്‌മാർക്ക് എഴുത്ത്
+	Entire caption	മുഴുവൻ ക്യാപ്ഷൻ
+	Only label and number	ലേബലും നമ്പറും മാത്രം
+	Page number	പേജ് നമ്പർ
+	Above/below	മുകളിൽ/താഴെ
 	Edit Chart Title	Edit Chart Title
 	Edit Title…	Edit Title…
 	The selection changed while this dialog was open. Cancel, then choose Edit Title again.	The selection changed while this dialog was open. Cancel, then choose Edit Title again.
@@ -3752,55 +3752,55 @@
 	Statute: 1 / 1(a) / 1(a)(1)	Statute: 1 / 1(a) / 1(a)(1)
 	{n} results	{n} results
 	Couldn't copy to the clipboard. Try again; after a Cut, undo it first.	Couldn't copy to the clipboard. Try again; after a Cut, undo it first.
-	{name} options	{name} options
+	{name} options	{name} ഓപ്ഷനുകൾ
 	Open list	Open list
-	Account	Account
+	Account	അക്കൗണ്ട്
 	Previous Styles	Previous Styles
 	Next Styles	Next Styles
-	Go to Record	Go to Record
+	Go to Record	റെക്കോർഡിലേക്ക് പോകുക
 	Style set: {name}	Style set: {name}
-	Basic	Basic
+	Basic	അടിസ്ഥാനം
 	Shaded	Shaded
 	Casual	Casual
 	Minimalist	Minimalist
-	Bright Green	Bright Green
-	Dark Blue	Dark Blue
-	Dark Red	Dark Red
-	Dark Yellow	Dark Yellow
-	Gray-25%	Gray-25%
-	Gray-50%	Gray-50%
-	Green	Green
-	Pink	Pink
-	Teal	Teal
-	Turquoise	Turquoise
-	Violet	Violet
-	White	White
-	Yellow	Yellow
+	Bright Green	തിളങ്ങുന്ന പച്ച
+	Dark Blue	കടുംനീല
+	Dark Red	കടുംചുവപ്പ്
+	Dark Yellow	കടുംമഞ്ഞ
+	Gray-25%	ചാരനിറം-25%
+	Gray-50%	ചാരനിറം-50%
+	Green	പച്ച
+	Pink	പിങ്ക്
+	Teal	നീലപ്പച്ച
+	Turquoise	ടർക്കോയ്സ്
+	Violet	വയലറ്റ്
+	White	വെള്ള
+	Yellow	മഞ്ഞ
 	Tab stop type	Tab stop type
-	Local font access is not supported by your browser.	Local font access is not supported by your browser.
-	Local font access was denied.	Local font access was denied.
-	Loaded {count} system fonts.	Loaded {count} system fonts.
+	Local font access is not supported by your browser.	കമ്പ്യൂട്ടറിലെ അക്ഷരരൂപങ്ങൾ എടുക്കുന്നതിനെ നിങ്ങളുടെ ബ്രൗസർ പിന്തുണയ്ക്കുന്നില്ല.
+	Local font access was denied.	കമ്പ്യൂട്ടറിലെ അക്ഷരരൂപങ്ങൾ എടുക്കാൻ അനുമതി ലഭിച്ചില്ല.
+	Loaded {count} system fonts.	ലോഡ് ചെയ്ത സിസ്റ്റം അക്ഷരരൂപങ്ങൾ: {count}.
 	No system fonts were loaded; some failed or were skipped.	No system fonts were loaded; some failed or were skipped.
 	No system fonts were found.	No system fonts were found.
-	All system fonts are already available.	All system fonts are already available.
+	All system fonts are already available.	സിസ്റ്റത്തിലെ എല്ലാ അക്ഷരരൂപങ്ങളും ഇതിനകം ലഭ്യമാണ്.
 	Picture too large to display	Picture too large to display
 	Make the picture smaller to show it	Make the picture smaller to show it
-	First Line Indent	First Line Indent
+	First Line Indent	ആദ്യ വരി ഇൻഡന്റ്
 	Left Indent	Left Indent
 	Right Indent	Right Indent
-	Odd Banded Rows	Odd Banded Rows
-	Even Banded Rows	Even Banded Rows
-	Odd Banded Columns	Odd Banded Columns
-	Even Banded Columns	Even Banded Columns
-	Top Left Cell	Top Left Cell
-	Top Right Cell	Top Right Cell
-	Bottom Left Cell	Bottom Left Cell
-	Bottom Right Cell	Bottom Right Cell
-	Inside Horizontal Border	Inside Horizontal Border
-	Inside Vertical Border	Inside Vertical Border
+	Odd Banded Rows	ഒറ്റസംഖ്യാ പട്ടയിട്ട വരികൾ
+	Even Banded Rows	ഇരട്ടസംഖ്യാ പട്ടയിട്ട വരികൾ
+	Odd Banded Columns	ഒറ്റസംഖ്യാ പട്ടയിട്ട നിരകൾ
+	Even Banded Columns	ഇരട്ടസംഖ്യാ പട്ടയിട്ട നിരകൾ
+	Top Left Cell	മുകളിൽ ഇടത് സെൽ
+	Top Right Cell	മുകളിൽ വലത് സെൽ
+	Bottom Left Cell	താഴെ ഇടത് സെൽ
+	Bottom Right Cell	താഴെ വലത് സെൽ
+	Inside Horizontal Border	അകത്തെ തിരശ്ചീന അതിര്
+	Inside Vertical Border	അകത്തെ ലംബ അതിര്
 	Apply to edges	Apply to edges
 	{path} already exists; choose another name	{path} already exists; choose another name
-	Old menu keys: Alt, {keys}. Keep typing, or press Esc to cancel.	Old menu keys: Alt, {keys}. Keep typing, or press Esc to cancel.
+	Old menu keys: Alt, {keys}. Keep typing, or press Esc to cancel.	പഴയ മെനു കീകൾ: Alt, {keys}. ടൈപ്പ് ചെയ്യുന്നത് തുടരുക, അല്ലെങ്കിൽ റദ്ദാക്കാൻ Esc അമർത്തുക.
 	Comments from the document properties	Comments from the document properties
 	Tags from the document properties	Tags from the document properties
 	Who saved this document last	Who saved this document last
@@ -3812,5 +3812,25 @@
 	Align Bottom	Align Bottom
 	Align to Page	Align to Page
 	Align to Margin	Align to Margin
-	Type a size in any unit, such as 3 cm or 300 px.	Type a size in any unit, such as 3 cm or 300 px.
-	Type a size in any unit, such as 5 cm or 300 px. The other side follows, so the picture keeps its proportions.	Type a size in any unit, such as 5 cm or 300 px. The other side follows, so the picture keeps its proportions.
+	Type a size in any unit, such as 3 cm or 300 px.	3 cm അല്ലെങ്കിൽ 300 px പോലെ ഏത് ഏകകത്തിലും വലുപ്പം ടൈപ്പ് ചെയ്യുക.
+	Type a size in any unit, such as 5 cm or 300 px. The other side follows, so the picture keeps its proportions.	5 cm അല്ലെങ്കിൽ 300 px പോലെ ഏത് ഏകകത്തിലും വലുപ്പം ടൈപ്പ് ചെയ്യുക. ചിത്രത്തിന്റെ അനുപാതം നിലനിൽക്കാൻ മറ്റേ വശവും അതിനൊപ്പം മാറും.
+	1.5 lines	1.5 വരി
+	Outline level:	Outline level:
+	Paper	കടലാസ്
+	Paper size:	കടലാസ് വലുപ്പം:
+	Custom size	ഇഷ്ടാനുസൃത വലുപ്പം
+	Section start:	Section start:
+	New Column	New Column
+	Selected text	തിരഞ്ഞെടുത്ത എഴുത്ത്
+	Header from Top	Header from Top
+	Footer from Bottom	Footer from Bottom
+	More Paper Sizes…	കൂടുതൽ കടലാസ് വലുപ്പങ്ങൾ…
+	Custom Properties	ഇഷ്ടാനുസൃത പ്രോപ്പർട്ടികൾ
+	Advanced Properties…	വിപുലമായ പ്രോപ്പർട്ടികൾ…
+	Modify	പരിഷ്കരിക്കുക
+	Property names are 1–{max} characters.	പ്രോപ്പർട്ടി പേരുകൾക്ക് 1–{max} അക്ഷരങ്ങൾ വേണം.
+	Property values are at most {max} bytes.	പ്രോപ്പർട്ടി മൂല്യങ്ങൾ പരമാവധി {max} ബൈറ്റ് ആകാം.
+	Only text properties can be changed.	എഴുത്തിന്റെ പ്രോപ്പർട്ടികൾ മാത്രമേ മാറ്റാനാകൂ.
+	This document has no custom properties.	ഈ ഡോക്യുമെന്റിന് ഇഷ്ടാനുസൃത പ്രോപ്പർട്ടികളൊന്നുമില്ല.
+	Properties that aren't text, such as numbers and dates, can only be deleted.	Properties that aren't text, such as numbers and dates, can only be deleted.
+	There are no records from {from} to {to}.	There are no records from {from} to {to}.
