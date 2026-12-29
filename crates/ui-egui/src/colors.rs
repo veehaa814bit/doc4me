@@ -231,12 +231,18 @@ pub fn apply(app: &mut WordApp, ctx: &egui::Context, target: &Target, hex: &str)
 
 /// The colour a target has now (the dialog's Current swatch).
 fn current_of(app: &mut WordApp, target: &Target) -> Option<Rgb> {
-    let Target::Run { cmd, .. } = target else { return None };
+    let Target::Run { cmd, params, at, .. } = target else { return None };
+    // One of several colours the command sets, as a gradient's stop: the one its place holds.
+    if let Some(color) = params.pointer(at).and_then(Value::as_str).and_then(parse) {
+        return Some(color);
+    }
     match cmd.as_str() {
-        "format.color" => {
+        "format.color" | "format.underlineColor" => {
             let st = app.session.run("format.state", &json!({})).ok()?;
-            st.get("color").and_then(Value::as_str).and_then(parse)
+            st.get(if cmd == "format.color" { "color" } else { "underlineColor" }).and_then(Value::as_str).and_then(parse)
         }
+        "design.pageColor" => app.session.doc.settings.page_color,
+        "shape.fill" | "shape.outline" | "shape.effects" => doc4me_engine::cmd::objects::current_color(&app.session, cmd),
         "para.shading" => doc4me_engine::cmd::para::current_shading(&app.session),
         "table.shading" => doc4me_engine::cmd::table::current_shading(&app.session),
         _ => None,
@@ -850,6 +856,41 @@ mod tests {
         let mut value = String::new();
         take_field(&ctx, id, &mut value);
         assert_eq!(value, "7A3EC8");
+    }
+
+    /// More Colors… starts from the colour the shapes, the page, the underline or a gradient's stop has now, and from
+    /// none where there is none or the shapes differ.
+    #[test]
+    fn the_dialog_starts_from_what_the_target_has() {
+        let mut app = WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::from_text("Text")), Default::default());
+        let now = |app: &mut WordApp, cmd: &str| current_of(app, &Target::cmd(cmd)).map(Rgb::hex);
+        for cmd in ["shape.fill", "shape.outline", "shape.effects", "design.pageColor", "format.underlineColor"] {
+            assert_eq!(now(&mut app, cmd), None, "{cmd}");
+        }
+        app.run("design.pageColor", json!({"color": "FFF2CC"})).unwrap();
+        assert_eq!(now(&mut app, "design.pageColor").as_deref(), Some("FFF2CC"));
+        app.run("select.all", json!({})).unwrap();
+        app.run("format.underline", json!({"value": true})).unwrap();
+        app.run("format.underlineColor", json!({"color": "AA1100"})).unwrap();
+        assert_eq!(now(&mut app, "format.underlineColor").as_deref(), Some("AA1100"));
+        app.run("insert.shape", json!({"kind": "rectangle"})).unwrap();
+        app.run("shape.fill", json!({"color": "112233"})).unwrap();
+        app.run("shape.outline", json!({"color": "445566"})).unwrap();
+        app.run("shape.effects", json!({"glow": {"color": "778899", "size": 8.0}})).unwrap();
+        assert_eq!(now(&mut app, "shape.fill").as_deref(), Some("112233"));
+        assert_eq!(now(&mut app, "shape.outline").as_deref(), Some("445566"));
+        let glow = Target::at("shape.effects", json!({"glow": {"color": null, "size": 8.0}}), "/glow/color");
+        assert_eq!(current_of(&mut app, &glow).map(Rgb::hex).as_deref(), Some("778899"));
+        // A stop of a gradient carries its own colour in the command.
+        let stop = Target::at("shape.fill", json!({"gradient": {"stops": [{"pos": 0, "color": "ABCDEF"}]}}), "/gradient/stops/0/color");
+        assert_eq!(current_of(&mut app, &stop).map(Rgb::hex).as_deref(), Some("ABCDEF"));
+        // Two shapes of different colours have no current one.
+        app.run("insert.shape", json!({"kind": "ellipse"})).unwrap();
+        app.run("shape.outline", json!({"color": "445566"})).unwrap();
+        app.run("shape.fill", json!({"color": "010203"})).unwrap();
+        app.run("select.objects", json!({"index": 0})).unwrap();
+        app.run("select.addObject", json!({"index": 1})).unwrap();
+        assert_eq!((now(&mut app, "shape.fill"), now(&mut app, "shape.outline").as_deref()), (None, Some("445566")));
     }
 }
 

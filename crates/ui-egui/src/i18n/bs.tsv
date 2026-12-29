@@ -4268,3 +4268,12 @@
 	Word Macro-Enabled Document (*.docm)	Word Macro-Enabled Document (*.docm)
 	Word Template (*.dotx)	Word Template (*.dotx)
 	Word Macro-Enabled Template (*.dotm)	Word Macro-Enabled Template (*.dotm)
+	Couldn't read the picture on the clipboard: {error}	Couldn't read the picture on the clipboard: {error}
+	Hidden text is not shown unless you display it.	Hidden text is not shown unless you display it.
+	Screen paper color:	Screen paper color:
+	Screen text smoothing:	Screen text smoothing:
+	Screen only. Printing and exports keep the document's colours.	Screen only. Printing and exports keep the document's colours.
+	Screen only. Subpixel smoothing makes the edges of page text finer sideways, with faint colour in them, and takes longer to draw.	Screen only. Subpixel smoothing makes the edges of page text finer sideways, with faint colour in them, and takes longer to draw.
+	Animation effects are turned off because the window is drawn without a graphics card.	Animation effects are turned off because the window is drawn without a graphics card.
+	Choose where to save with Doc4Me's own browser when the system file dialog doesn't appear.	Choose where to save with Doc4Me's own browser when the system file dialog doesn't appear.
+	No matches	Nema podudaranja

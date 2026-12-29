@@ -584,6 +584,12 @@ fn mi_wide(ui: &mut Ui, app: &mut WordApp, text: &str, id: &str, params: Value, 
     resp
 }
 
+/// The colours the page can have on screen: what `view.paperColor` takes.
+pub(crate) const SCREEN_PAPERS: [(&str, &str); 4] = [("Document", "document"), ("Green", "green"), ("Cream", "cream"), ("Gray", "gray")];
+
+/// How the edges of page text are smoothed on screen: what `view.textSmoothing` takes.
+pub(crate) const TEXT_SMOOTHING: [(&str, &str); 3] = [("System", "system"), ("Grayscale", "grayscale"), ("Subpixel", "subpixel")];
+
 /// [`mi`], with the page showing what the item would do while it is pointed at.
 fn mi_live(ui: &mut Ui, app: &mut WordApp, label: &str, id: &str, params: Value) {
     mi_live_text(ui, app, tl!(label), id, params);
@@ -2432,12 +2438,12 @@ fn view(app: &mut WordApp, ui: &mut Ui) {
     group(ui, "Dark Mode", None, app, |ui, app| {
         big(ui, app, "darkMode", "Switch\nModes", "view.darkMode", json!({}), false);
         menu_button(ui, app, "pageColor", Some("Paper Color"), "Screen Paper Color", true, "", |ui, app| {
-            for (label, value) in [("Document", "document"), ("Green", "green"), ("Cream", "cream"), ("Gray", "gray")] {
+            for (label, value) in SCREEN_PAPERS {
                 mi(ui, app, label, "view.paperColor", json!({"value": value}));
             }
         });
         menu_button(ui, app, "font", Some("Text Smoothing"), "Screen Text Smoothing", true, "", |ui, app| {
-            for (label, value) in [("System", "system"), ("Grayscale", "grayscale"), ("Subpixel", "subpixel")] {
+            for (label, value) in TEXT_SMOOTHING {
                 mi(ui, app, label, "view.textSmoothing", json!({"value": value}));
             }
         });

@@ -4295,3 +4295,12 @@ spacing	Normal	Обычный
 	Word Macro-Enabled Document (*.docm)	Документ Word с макросами (*.docm)
 	Word Template (*.dotx)	Шаблон Word (*.dotx)
 	Word Macro-Enabled Template (*.dotm)	Шаблон Word с макросами (*.dotm)
+	Couldn't read the picture on the clipboard: {error}	Не удалось прочитать рисунок из буфера обмена: {error}
+	Hidden text is not shown unless you display it.	Скрытый текст не виден, пока не включён его показ.
+	Screen paper color:	Цвет бумаги на экране:
+	Screen text smoothing:	Сглаживание текста на экране:
+	Screen only. Printing and exports keep the document's colours.	Только на экране. При печати и экспорте сохраняются цвета документа.
+	Screen only. Subpixel smoothing makes the edges of page text finer sideways, with faint colour in them, and takes longer to draw.	Только на экране. Субпиксельное сглаживание делает края букв тоньше по горизонтали, с лёгким цветом по краям, и рисуется дольше.
+	Animation effects are turned off because the window is drawn without a graphics card.	Анимация выключена, так как окно рисуется без видеокарты.
+	Choose where to save with Doc4Me's own browser when the system file dialog doesn't appear.	Выберите место сохранения в собственном обозревателе Doc4Me, если системное окно выбора файлов не появляется.
+	No matches	Ничего не найдено

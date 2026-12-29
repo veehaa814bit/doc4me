@@ -4268,3 +4268,12 @@ spacing	Normal	Normál
 	Word Macro-Enabled Document (*.docm)	Makróbarát Word-dokumentum (*.docm)
 	Word Template (*.dotx)	Word-sablon (*.dotx)
 	Word Macro-Enabled Template (*.dotm)	Makróbarát Word-sablon (*.dotm)
+	Couldn't read the picture on the clipboard: {error}	A vágólapon lévő kép nem olvasható: {error}
+	Hidden text is not shown unless you display it.	A rejtett szöveg csak akkor látszik, ha megjeleníted.
+	Screen paper color:	Papír színe a képernyőn:
+	Screen text smoothing:	Szöveg simítása a képernyőn:
+	Screen only. Printing and exports keep the document's colours.	Csak a képernyőn. Nyomtatáskor és exportáláskor a dokumentum színei maradnak.
+	Screen only. Subpixel smoothing makes the edges of page text finer sideways, with faint colour in them, and takes longer to draw.	Csak a képernyőn. A szubpixeles simítás vízszintesen finomabbá teszi a betűk szélét, halvány színnel, és tovább tart a rajzolása.
+	Animation effects are turned off because the window is drawn without a graphics card.	Az animációs effektusok ki vannak kapcsolva, mert az ablakot nem videokártya rajzolja.
+	Choose where to save with Doc4Me's own browser when the system file dialog doesn't appear.	Válassza ki a mentés helyét a Doc4Me saját tallózójában, ha a rendszer fájlablaka nem jelenik meg.
+	No matches	Nincs találat

@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+- The Font dialog's preview is drawn like the document: the real font, small caps, every underline, effects and the page's colour.
+- Search Commands finds words in any order, such as "insert table", and puts the command of that name first. Tab and Shift+Tab move through the results.
+- Customize Keyboard, Customize Ribbon and Quick Access Toolbar have a Search box that looks through every category.
+- More Colors… also starts from the current colour of shapes, glows, the page, underlines and gradient stops.
+- Chinese, Japanese and other text that the interface fonts lack shows in titles, comments, file lists and the Navigation pane when your computer has a font for it. It used to be a row of boxes in a Thai or English interface.
+- Language packs can be searched by name or code, are sorted for your language, and list installed packs first.
+- File › Options › General has the screen's paper colour and text smoothing.
+- The Print button leads the settings on the Print page.
+- Save As and Export have Browse in Doc4Me… on Linux and BSD, for when the system's file dialog doesn't appear.
+- With windows on several screens, a large interface size shrinks to fit the smallest screen.
+- Animations that follow the system stop when the window is drawn without a graphics card, as in many virtual machines.
+- Pasting a picture that can't be read says so, instead of calling the clipboard empty.
+- Recent files open again when Doc4Me is started from another folder. On the web, the list no longer shows names that can't be reopened.
 - File › Print previews the sheets of paper as they print: booklets and several pages per sheet show each page in its place.
 - Scale to paper size lists every standard size and, on Linux and macOS, the papers your printer has, such as photo papers, envelopes and borderless sheets.
 - Print jobs tell the printer which paper they are for. An A5 document could come out on the printer's usual A4.

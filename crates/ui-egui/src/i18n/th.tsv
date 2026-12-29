@@ -4275,3 +4275,12 @@ spacing	Normal	ปกติ
 	Word Macro-Enabled Document (*.docm)	เอกสาร Word ที่มีแมโคร (*.docm)
 	Word Template (*.dotx)	เทมเพลต Word (*.dotx)
 	Word Macro-Enabled Template (*.dotm)	เทมเพลต Word ที่มีแมโคร (*.dotm)
+	Couldn't read the picture on the clipboard: {error}	อ่านรูปภาพในคลิปบอร์ดไม่ได้: {error}
+	Hidden text is not shown unless you display it.	ข้อความที่ซ่อนจะไม่แสดง จนกว่าจะเลือกให้แสดง
+	Screen paper color:	สีกระดาษบนจอ:
+	Screen text smoothing:	ความเรียบของตัวอักษรบนจอ:
+	Screen only. Printing and exports keep the document's colours.	เฉพาะบนจอ การพิมพ์และการส่งออกยังใช้สีของเอกสาร
+	Screen only. Subpixel smoothing makes the edges of page text finer sideways, with faint colour in them, and takes longer to draw.	เฉพาะบนจอ แบบพิกเซลย่อยทำให้ขอบตัวอักษรละเอียดขึ้นในแนวนอน แต่มีสีจาง ๆ ที่ขอบและใช้เวลาวาดนานขึ้น
+	Animation effects are turned off because the window is drawn without a graphics card.	ปิดเอฟเฟกต์ภาพเคลื่อนไหวไว้ เพราะหน้าต่างนี้วาดโดยไม่ใช้การ์ดจอ
+	Choose where to save with Doc4Me's own browser when the system file dialog doesn't appear.	เลือกที่บันทึกด้วยหน้าต่างเรียกดูของ Doc4Me เอง เมื่อหน้าต่างเลือกไฟล์ของระบบไม่ขึ้นมา
+	No matches	ไม่พบรายการที่ตรงกัน

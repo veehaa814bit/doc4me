@@ -82,11 +82,26 @@ impl RecentFiles {
     }
 }
 
+/// The document at `path` as the recent list has it: the whole path, so that it opens again from another folder too.
+/// `None` in the browser, where a picked file is only a name.
+pub(crate) fn entry(path: &std::path::Path) -> Option<String> {
+    std::path::absolute(path).ok().map(|path| path.to_string_lossy().into_owned())
+}
+
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
 
     /// Deletion and restoration are both noticed, and a share or a relative path is never called missing.
+    /// A file named from the folder the app was started in is listed by its whole path.
+    #[test]
+    fn a_relative_path_is_listed_whole() {
+        let whole = std::env::current_dir().unwrap().join("notes.docx");
+        assert_eq!(super::entry(std::path::Path::new("notes.docx")).as_deref(), whole.to_str());
+        assert_eq!(super::entry(&whole).as_deref(), whole.to_str());
+        assert_eq!(super::entry(std::path::Path::new("")), None);
+    }
+
     #[test]
     fn a_deleted_document_is_missing_until_it_is_back() {
         let dir = std::env::temp_dir().join(format!("doc4me-recent-{}", std::process::id()));

@@ -213,6 +213,26 @@ fn open_print(h: &mut crate::window_rig::Window) {
     crate::window_rig::frames(h, 4);
 }
 
+/// Print leads the page's settings, above the printer, and is painted as the page's main button.
+#[test]
+fn the_print_button_leads_the_settings() {
+    fn filled(shape: &egui::Shape, area: egui::Rect, color: egui::Color32) -> bool {
+        match shape {
+            egui::Shape::Vec(shapes) => shapes.iter().any(|shape| filled(shape, area, color)),
+            egui::Shape::Rect(rect) => {
+                rect.fill == color && rect.rect.expand(1.0).contains_rect(area.shrink(1.0)) && rect.rect.width() < area.width() + 8.0
+            }
+            _ => false,
+        }
+    }
+    let h = printing(Ok("job".into()));
+    let printer = h.get_by_label("Printer settings").rect();
+    let button = h.query_all_by_label("Print").map(|n| n.rect()).filter(|r| r.max.y <= printer.min.y && r.min.x >= printer.min.x - 1.0);
+    let accent = crate::theme::Tokens::get(&h.ctx).accent;
+    let painted = |r: &egui::Rect| h.output().shapes.iter().any(|clipped| filled(&clipped.shape, *r, accent));
+    assert_eq!(button.filter(painted).count(), 1, "one main button, above {printer:?}");
+}
+
 /// A job that is away brings the document back, as Save does; one that fails stays on the Print
 /// page, beside the settings that may put it right.
 #[test]

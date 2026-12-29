@@ -1,6 +1,6 @@
 # Hardware parity with Microsoft Word
 
-> **Last reviewed:** 2026-11-15 · **Last updated:** 2026-12-29 · **Change:** Print jobs name their paper and orientation to the printer, and the papers of a CUPS queue are offered on the Print page; not tried on a real printer. Before: minor (reviewed against `main` as of 2026-11-15 and the latest Windows readiness report; physical device checks remain deferred where listed) · **Target:** Microsoft Word (Microsoft 365) for Windows
+> **Last reviewed:** 2026-11-15 · **Last updated:** 2026-12-29 · **Change:** Animations that follow the system stop when the window is drawn without a graphics card; not tried on a real virtual machine. Before: Print jobs name their paper and orientation to the printer, and the papers of a CUPS queue are offered on the Print page; not tried on a real printer. Before: minor (reviewed against `main` as of 2026-11-15 and the latest Windows readiness report; physical device checks remain deferred where listed) · **Target:** Microsoft Word (Microsoft 365) for Windows
 
 Deferred work was explicitly resumed. Native printing, pressure-sensitive ink and scanner/camera acquisition still have implementation gaps in addition to unavailable physical devices; multi-monitor and microphone checks require physical Windows verification. See [the 22-row completion plan](readiness/deferred-plan.md).
 
@@ -25,6 +25,7 @@ pens, microphones (Dictate) and speakers (Read Aloud), and displays.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-29 | minor | Animations that follow the system stop when the window is drawn without a graphics card; not tried on a real virtual machine |
 | 2026-12-29 | minor | Print jobs name their paper and orientation to the printer, and the papers of a CUPS queue are offered on the Print page; not tried on a real printer |
 | 2026-11-07 | minor | Deferred work was explicitly resumed. Native printing, pressure-sensitive ink and scanner/camera acquisition still have implementation gaps in addition to unavailable physical devices; multi-monitor and microphone checks require physical Windows verification. See [the 22-row completion plan](readiness/deferred-plan.md). |
 | 2026-11-06 | minor | Treat monitor dimensions as scale-dependent when comparing restored window geometry; synthetic regression tests cover DPI-only changes. Readiness `hw-003` remains deferred until tested on the owner's multiple-monitor Windows setup. |

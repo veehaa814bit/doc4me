@@ -2547,6 +2547,26 @@ pub fn picked_objects(s: &Session) -> Vec<Pos> {
     out
 }
 
+/// The colour the shapes and canvases a colour command would change all have now, for a colour picker to start from:
+/// their solid fill (`shape.fill`), outline (`shape.outline`) or glow (`shape.effects`). `None` without one, or where
+/// they differ.
+pub fn current_color(s: &Session, command: &str) -> Option<Rgb> {
+    let one = |o: &InlineObject| match (command, o) {
+        ("shape.fill", InlineObject::Shape { fill, extra, .. }) => fill.filter(|_| extra.gradient.is_none()),
+        ("shape.fill", o) => o.canvas_style().and_then(|c| c.fill),
+        ("shape.outline", InlineObject::Shape { stroke, .. }) => *stroke,
+        ("shape.outline", o) => o.canvas_style().and_then(|c| c.stroke),
+        ("shape.effects", InlineObject::Shape { effects, .. }) => effects.glow.as_ref().map(|g| g.color),
+        _ => None,
+    };
+    let takes = if command == "shape.effects" { is_shape } else { is_shape_or_canvas };
+    let mut all = target_objects(s, crate::ObjectTargets { takes, each: true })
+        .into_iter()
+        .filter_map(|pos| s.doc.para_at(&pos).and_then(|q| q.object_at(pos.off)).map(one));
+    let first = all.next()??;
+    all.all(|c| c == Some(first)).then_some(first)
+}
+
 /// The objects `targets` takes among those selected (the selection's own and those added to it), or,
 /// with no object selected, the text box whose text the caret is in.
 fn target_objects(s: &Session, targets: crate::ObjectTargets) -> Vec<Pos> {

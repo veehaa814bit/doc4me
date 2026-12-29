@@ -120,8 +120,6 @@ pub struct CanvasState {
     pub(crate) ime_erased: Option<crate::ime_delete::Erased>,
     /// A list number selected by clicking it, formatted at its whole list level.
     pub(crate) number_sel: Option<(StoryRef, doc4me_doc::Path)>,
-    /// Document faces added to the interface fonts to draw the input method's composition (#565).
-    pub(crate) ime_faces: Vec<std::sync::Arc<doc4me_fonts::FontFace>>,
     pub want_focus: bool,
     pub context_issue: Option<serde_json::Value>,
     pub context_synonyms: Option<serde_json::Value>,
@@ -288,7 +286,6 @@ impl CanvasState {
         self.last_shading.clone_from(&from.last_shading);
         self.table_border.clone_from(&from.table_border);
         self.tab_kind = from.tab_kind;
-        self.ime_faces = std::mem::take(&mut from.ime_faces);
         if let Some(url) = from.open_url.take() {
             self.open_url = Some(url);
         }
@@ -449,7 +446,6 @@ impl Default for CanvasState {
             ime_composed: None,
             ime_erased: None,
             number_sel: None,
-            ime_faces: Vec::new(),
             want_focus: true,
             context_issue: None,
             context_synonyms: None,
@@ -2014,13 +2010,13 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
                 // (Bangla, Thai ...): borrow the document fonts' fallback faces, or it draws as boxes (#565).
                 let new = crate::theme::faces_for_preedit(
                     &app.canvas.ime_preedit,
-                    &app.canvas.ime_faces,
+                    &app.borrowed_faces,
                     |c| (c as u32) < 0x250,
                     |c| doc4me_fonts::FontDb::global().fallback_for(c, u32::MAX),
                 );
                 if !new.is_empty() {
-                    app.canvas.ime_faces.extend(new);
-                    crate::theme::install_fonts_extra(ui.ctx(), app.fonts_hans, app.fonts_system_cjk, &app.canvas.ime_faces);
+                    app.borrowed_faces.extend(new);
+                    crate::theme::install_fonts_extra(ui.ctx(), app.fonts_hans, app.fonts_system_cjk, &app.borrowed_faces);
                     ui.ctx().request_repaint();
                 }
                 // (Across the page, in turned text, the caret has a width and no height.)

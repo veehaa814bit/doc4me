@@ -41,9 +41,28 @@ fn paint_math(app: &mut WordApp, ui: &Ui, r: Rect, key: &str, linear: &str, node
         }
         None => {
             let t = Tokens::get(ui.ctx());
-            ui.painter().text(r.center(), Align2::CENTER_CENTER, linear, regular(11.0), t.text_dim);
+            let font = regular(11.0);
+            let text = readable(linear, |c| ui.fonts_mut(|f| f.has_glyph(&font, c)));
+            ui.painter().text(r.center(), Align2::CENTER_CENTER, text, font, t.text_dim);
         }
     }
+}
+
+/// `linear` in characters the interface font has: one it lacks reads as its UnicodeMath name (`\u{2201}` → `\complement`) or,
+/// without one, as its code.
+fn readable(linear: &str, covered: impl Fn(char) -> bool) -> String {
+    let mut text = String::with_capacity(linear.len());
+    for c in linear.chars() {
+        if c.is_whitespace() || covered(c) {
+            text.push(c);
+        } else if let Some(name) = doc4me_doc::math_symbols::name_of(c) {
+            text.push('\\');
+            text.push_str(name);
+        } else {
+            text.push_str(&format!("U+{:04X}", u32::from(c)));
+        }
+    }
+    text
 }
 
 /// A big ribbon button whose picture is an equation; opens `menu`.
@@ -390,4 +409,18 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
             }
         });
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::readable;
+
+    #[test]
+    fn a_character_the_font_lacks_reads_as_its_name() {
+        let covered = |c: char| c.is_ascii() || matches!(c, '∞' | '→');
+        assert_eq!(readable("x+y", covered), "x+y");
+        assert_eq!(readable("x+\u{2201}", covered), "x+\\complement");
+        assert_eq!(readable("lim┬(n→∞)", covered), "lim\\below(n→∞)");
+        assert_eq!(readable("\u{E123}", covered), "U+E123");
+    }
 }

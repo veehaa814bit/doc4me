@@ -274,6 +274,46 @@ pub fn style_snippet(base: &Document, para: Paragraph, w: f32, h: f32, ppp: f32,
     snippet_blocks(base, vec![Block::Para(para)], w, h, ppp, margin, None, dark)
 }
 
+/// The Font dialog's sample: `text` with `props`, then a raised or lowered "2" when the properties are superscript's or
+/// subscript's, drawn as the document draws text on `paper`, in the middle of a `w`×`h` pt box.
+pub fn font_sample(text: &str, props: &CharProps, (w, h, ppp): (f32, f32, f32), paper: doc4me_doc::Rgb, dark: bool) -> Option<egui::ColorImage> {
+    use doc4me_doc::props::{TextColor, Underline, VertAlign};
+    let mut props = props.clone();
+    // Automatic text is black, or white on a dark page.
+    if !matches!(props.color, Some(TextColor::Rgb(_))) {
+        let bright = u32::from(paper.0) * 299 + u32::from(paper.1) * 587 + u32::from(paper.2) * 114 >= 128_000;
+        props.color = Some(TextColor::Rgb(if bright { doc4me_doc::Rgb::BLACK } else { doc4me_doc::Rgb::WHITE }));
+    }
+    // Hidden text is dotted, as it is where hidden text is shown.
+    if props.hidden.take() == Some(true) && matches!(props.underline, None | Some(Underline::None)) {
+        props.underline = Some(Underline::Dotted);
+    }
+    let mark = props.vert_align.take().filter(|v| !matches!(v, VertAlign::Baseline));
+    let mut p = Paragraph::with_text(text, props.clone());
+    if let Some(v) = mark {
+        p.text.push('2');
+        p.runs.push(doc4me_doc::Run { len: 1, props: CharProps { vert_align: Some(v), ..props } });
+    }
+    p.props.align = Some(doc4me_doc::props::Align::Center);
+    p.props.space_before = Some(0.0);
+    p.props.space_after = Some(0.0);
+    p.props.line_spacing = Some(doc4me_doc::props::LineSpacing::Multiple(1.0));
+    let d = snippet_doc(&Document::new(), vec![Block::Para(p)], w, 0.0);
+    let l = doc4me_layout::layout(&d, &mut doc4me_layout::LayoutCache::new(), &Default::default());
+    let page = l.pages.first()?;
+    let line = page.items.iter().find_map(|it| match it {
+        doc4me_layout::Placed::Lines { para, y, .. } => Some((*y, para.height)),
+        _ => None,
+    });
+    // Text taller than the box shows from its top.
+    let top = line.map_or(0.0, |(y, height)| if height > h { y } else { y + (height - h) / 2.0 });
+    let mut opts = crate::canvas::screen_render_options();
+    opts.paper = paper;
+    opts.dark = dark;
+    let img = doc4me_render::render_area(&d, page, 0.0, top, w, h, ppp, &opts);
+    Some(egui::ColorImage::from_rgba_unmultiplied([img.width as usize, img.height as usize], &img.to_straight()))
+}
+
 /// How a gallery draws a page preview: as rendered on a light interface or on Switch Modes' dark
 /// page, and dimmed in the dark theme so a white page isn't the brightest thing on screen (#663).
 pub fn preview_tint(t: &Tokens, dark_page: bool) -> egui::Color32 {
@@ -595,6 +635,36 @@ pub fn table_style_tile(ui: &mut Ui, app: &mut WordApp, style: &str) -> Response
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The Font dialog's sample is drawn as the document draws text: every property shows, and the paper and Switch
+    /// Modes count.
+    #[test]
+    fn the_font_sample_shows_what_the_fields_say() {
+        use doc4me_doc::props::{Underline, VertAlign};
+        let white = doc4me_doc::Rgb::WHITE;
+        let plain = CharProps { size: Some(20.0), ..Default::default() };
+        let draw = |p: &CharProps, paper, dark| font_sample("AaBbYyZz", p, (200.0, 40.0, 1.0), paper, dark).unwrap();
+        let usual = draw(&plain, white, false);
+        assert_eq!(usual.size, [200, 40]);
+        for (what, p) in [
+            ("font", CharProps { font: Some("Source Code Pro".into()), ..plain.clone() }),
+            ("size", CharProps { size: Some(30.0), ..plain.clone() }),
+            ("bold", CharProps { bold: Some(true), ..plain.clone() }),
+            ("small caps", CharProps { small_caps: Some(true), ..plain.clone() }),
+            ("underline", CharProps { underline: Some(Underline::Wave), ..plain.clone() }),
+            ("superscript", CharProps { vert_align: Some(VertAlign::Superscript), ..plain.clone() }),
+            ("hidden", CharProps { hidden: Some(true), ..plain.clone() }),
+            ("spacing", CharProps { spacing: Some(3.0), ..plain.clone() }),
+        ] {
+            assert_ne!(draw(&p, white, false).pixels, usual.pixels, "{what}");
+        }
+        assert_ne!(draw(&plain, white, true).pixels, usual.pixels, "Switch Modes");
+        // Automatic text reads on a dark page too, and text taller than the box still shows.
+        let navy = doc4me_doc::Rgb(0, 0, 64);
+        assert!(draw(&plain, navy, false).pixels.iter().any(|p| p.r() > 200), "white on a dark page");
+        let tall = CharProps { size: Some(72.0), ..plain };
+        assert!(draw(&tall, white, false).pixels.iter().any(|p| p.r() < 60));
+    }
 
     /// #848: each trip through the Font box loaded every family it showed, for good. Entries are
     /// now drawn with a face read for the preview alone: installed families stay unloaded.

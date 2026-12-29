@@ -407,8 +407,12 @@ fn clipboard_picture() -> Option<ClipboardPicture> {
     {
         return Some(ClipboardPicture::Files(files));
     }
-    let image = clipboard.get_image().ok()?;
-    Some(ClipboardPicture::Pixels { width: image.width, height: image.height, rgba: image.bytes.into_owned() })
+    match clipboard.get_image() {
+        Ok(image) => Some(ClipboardPicture::Pixels { width: image.width, height: image.height, rgba: image.bytes.into_owned() }),
+        // No picture there, or a clipboard that never has any.
+        Err(arboard::Error::ContentNotAvailable | arboard::Error::ClipboardNotSupported) => None,
+        Err(e) => Some(ClipboardPicture::Unreadable(e.to_string())),
+    }
 }
 
 /// Window, Dock and taskbar icon.
@@ -550,6 +554,15 @@ fn main() -> eframe::Result {
                 }
             }
             app.watch_desktop_theme(&cc.egui_ctx);
+            // Drawn by the processor (a virtual machine without a graphics card), animations that follow the system stop.
+            if let Some(state) = &cc.wgpu_render_state {
+                let info = state.adapter.get_info();
+                let software = info.device_type == eframe::wgpu::DeviceType::Cpu;
+                if software {
+                    log::info!("drawing in software on {}: animations that follow the system are off", info.name);
+                }
+                app.set_software_drawing(software);
+            }
             app.ui.window = restored;
             app.integrated_titlebar = cfg!(target_os = "macos");
             let mut key_file = None;

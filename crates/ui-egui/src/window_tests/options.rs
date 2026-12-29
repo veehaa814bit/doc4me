@@ -175,3 +175,28 @@ fn interface_size_takes_a_size_between_the_choices() {
     crate::window_rig::frames(&mut h, 3);
     assert_eq!(h.state().ui.interface_size.percent(), 137);
 }
+
+/// The paper and the smoothing of the page on screen are chosen here too, not only on the View tab.
+#[test]
+fn the_page_on_screen_has_its_colour_and_smoothing_here() {
+    use egui::accesskit::Role;
+    use egui_kittest::kittest::Queryable;
+    let mut a = app();
+    a.run("ui.backstage", json!({"value": true, "page": "options", "pane": "general"})).unwrap();
+    let mut h = crate::window_rig::builder().build_app(a);
+    options_frames(&mut h, 3);
+    let pick = |h: &mut egui_kittest::Harness<'static, WordApp>, name: &str, choice: &str| {
+        h.get_by_role_and_label(Role::ComboBox, name).click();
+        options_frames(h, 3);
+        h.query_all_by_label(choice).last().expect("the choice is listed").click();
+        options_frames(h, 3);
+    };
+    pick(&mut h, "Screen paper color:", "Cream");
+    pick(&mut h, "Screen text smoothing:", "Subpixel");
+    let prefs = &h.state().session.prefs;
+    assert_eq!((prefs.screen_paper.as_deref(), prefs.screen_text_smoothing.as_deref()), (Some("cream"), Some("subpixel")));
+    pick(&mut h, "Screen paper color:", "Document");
+    pick(&mut h, "Screen text smoothing:", "System");
+    let prefs = &h.state().session.prefs;
+    assert_eq!((prefs.screen_paper.as_deref(), prefs.screen_text_smoothing.as_deref()), (None, None), "the first choice is the default");
+}

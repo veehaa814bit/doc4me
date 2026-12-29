@@ -193,13 +193,24 @@ fn run(app: &mut WordApp, id: &str) {
 /// What Search Commands lists before anything is typed.
 const SEARCH_SUGGESTIONS: [&str; 5] = ["insert.table", "insert.picture", "review.spelling", "review.wordCount", "file.print"];
 
+/// Whether a command has every word of `query` in its name (as shown or in English), its id or its place on the ribbon.
+pub(crate) fn finds(c: &doc4me_engine::CommandSpec, query: &str) -> bool {
+    let english = format!("{}\n{}\n{}", c.id, c.label, c.location).to_lowercase();
+    let shown = crate::i18n::lowercase(&format!("{}\n{}", tl!(c.label), crate::i18n::location(c.location)));
+    query.split_whitespace().all(|w| english.contains(&w.to_lowercase()) || shown.contains(&crate::i18n::lowercase(w)))
+}
+
 /// Search Commands: the commands matching what is typed, and Find in the document. The arrow keys
-/// choose a row and Enter runs it; the first command that can run now starts chosen.
+/// and Tab choose a row and Enter runs it; the first command that can run now starts chosen.
 pub(crate) fn show(app: &mut WordApp, ui: &mut Ui, query: &mut String) -> bool {
     use egui::{Key, Modifiers};
     let (down, up, enter) = ui.input_mut(|i| {
         let mut pressed = |key| i.consume_key(Modifiers::NONE, key);
-        (pressed(Key::ArrowDown), pressed(Key::ArrowUp), pressed(Key::Enter))
+        let (down, up, enter) = (pressed(Key::ArrowDown), pressed(Key::ArrowUp), pressed(Key::Enter));
+        // Tab goes on to the commands found, as Down does: the box has the keyboard all the time.
+        // Shift+Tab is asked for first, as a plain Tab matches it too.
+        let up = i.consume_key(Modifiers::SHIFT, Key::Tab) || up;
+        (i.consume_key(Modifiers::NONE, Key::Tab) || down, up, enter)
     });
     let r = ui.add(crate::widgets::text_line(query).hint_text(tl!("Type a command, e.g. \"insert table\"")).desired_width(380.0));
     crate::widgets::name_field(&r, tl!("Search Commands"));
@@ -214,27 +225,24 @@ pub(crate) fn show(app: &mut WordApp, ui: &mut Ui, query: &mut String) -> bool {
         ui.label(egui::RichText::new(tl!("Suggested")).small().weak());
         SEARCH_SUGGESTIONS.iter().filter_map(|id| reg.get(id)).collect()
     } else {
-        reg.all()
-            .iter()
-            .filter(|c| listed(c.id))
-            .filter(|c| {
-                c.label.to_lowercase().contains(&q)
-                    || crate::i18n::lowercase(tl!(c.label)).contains(&localized_q)
-                    || c.id.to_lowercase().contains(&q)
-                    || c.location.to_lowercase().contains(&q)
-                    || crate::i18n::lowercase(&crate::i18n::location(c.location)).contains(&localized_q)
-            })
-            .collect()
+        reg.all().iter().filter(|c| listed(c.id)).filter(|c| finds(c, query)).collect()
     };
-    // Keep an exact command ID and common Insert actions above broad matches on the
-    // Insert location, even when additional commands are registered.
-    hits.sort_by_key(|c| {
-        if c.id.eq_ignore_ascii_case(&q) {
+    // An exact command ID ("insert table" for insert.table) and common Insert actions come above
+    // broad matches on the Insert location, even when additional commands are registered; then
+    // the commands with the text in their name, before those with it in their place or id.
+    let (typed, typed_localized) = (q.trim(), localized_q.trim());
+    hits.sort_by_cached_key(|c| {
+        let named = |has: fn(&str, &str) -> bool| has(&c.label.to_lowercase(), typed) || has(&crate::i18n::lowercase(tl!(c.label)), typed_localized);
+        if c.id.eq_ignore_ascii_case(typed) || c.id.replace('.', " ").eq_ignore_ascii_case(typed) {
             0
-        } else if q == "insert" && matches!(c.id, "insert.table" | "insert.picture" | "insert.shape") {
+        } else if typed == "insert" && matches!(c.id, "insert.table" | "insert.picture" | "insert.shape") {
             1
-        } else {
+        } else if named(|name, typed| name == typed) {
             2
+        } else if named(|name, typed| name.contains(typed)) {
+            3
+        } else {
+            4
         }
     });
     hits.truncate(15);

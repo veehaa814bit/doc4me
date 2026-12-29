@@ -140,6 +140,7 @@ pub mod ribbon_keys;
 pub mod ruler_indents;
 mod ruler_tabs;
 pub mod screen_clip;
+mod screen_glyphs;
 pub mod scroll;
 mod shape_gradient;
 mod shape_line;
@@ -710,6 +711,9 @@ pub struct WordApp {
     /// CJK text is (about to be) on screen in a non-CJK interface, e.g. the language names in
     /// File ▸ Options: load the installed CJK fallback font if no embedded face covers it.
     pub(crate) want_system_cjk: bool,
+    /// Document faces the interface borrows for what people wrote in scripts its own fonts lack (see [`screen_glyphs`]).
+    pub(crate) borrowed_faces: Vec<std::sync::Arc<doc4me_fonts::FontFace>>,
+    pub(crate) screen_glyphs: screen_glyphs::ScreenGlyphs,
     /// File › Options › Interface language: a language the interface draws only imperfectly,
     /// picked and waiting for the user to confirm it ([`i18n::Lang::renders_imperfectly`]).
     pub(crate) language_warning: Option<i18n::Lang>,
@@ -724,6 +728,8 @@ pub struct WordApp {
     applied_editing: Option<i18n::Lang>,
     /// What the system last said about its animation effects ([`Services::animations_enabled`]).
     system_animations: Option<bool>,
+    /// Whether the processor draws the window ([`WordApp::set_software_drawing`]).
+    software_drawing: bool,
     /// Whether egui's own animations were last switched on or off ([`theme::apply_animations`]).
     applied_animations: Option<bool>,
     /// egui's zoom factor in the pass before, which the screen's size in this one is measured with.
@@ -956,6 +962,8 @@ impl WordApp {
             fonts_hans: false,
             fonts_system_cjk: false,
             want_system_cjk: false,
+            borrowed_faces: Vec::new(),
+            screen_glyphs: Default::default(),
             language_warning: None,
             fonts_frames: 0,
             applied_theme: None,
@@ -964,6 +972,7 @@ impl WordApp {
             desktop_dark: None,
             applied_editing: None,
             system_animations: None,
+            software_drawing: false,
             applied_animations: None,
             pass_zoom: None,
             frame_ms: 0.0,
@@ -1072,6 +1081,10 @@ impl WordApp {
             if !w.is_empty() && w.chars().count() <= doc4me_engine::cmd::options::MAX_WORD_CHARS {
                 doc4me_engine::proof::add_word(w);
             }
+        }
+        // An older version listed the names of files picked in the browser, which open nothing.
+        if cfg!(target_arch = "wasm32") {
+            self.ui.recent.clear();
         }
         self.session.prefs = std::mem::take(&mut self.ui.editing);
         if self.session.prefs.default_zoom.is_some() {
@@ -1849,7 +1862,7 @@ impl WordApp {
         }
         self.handle_requests();
         if self.ui.remember_recent
-            && let Some(p) = self.session.path.as_ref().map(|p| p.to_string_lossy().to_string())
+            && let Some(p) = self.session.path.as_deref().and_then(recent_files::entry)
             && self.ui.recent.first() != Some(&p)
         {
             self.ui.recent.retain(|r| *r != p);
@@ -1997,9 +2010,23 @@ impl WordApp {
     }
 
     /// Whether animation effects are on: the Animation effects setting, where `System` follows
-    /// what the system last reported (on when it reports nothing).
+    /// what the system last reported (on when it reports nothing), and is off while the processor
+    /// draws the window.
     pub fn animations_on(&self) -> bool {
-        self.ui.animations.enabled(self.system_animations)
+        self.ui.animations.enabled(if self.software_drawing { Some(false) } else { self.system_animations })
+    }
+
+    /// Whether the processor draws the window, as the desktop app finds once it knows the graphics
+    /// adapter (a virtual machine without a GPU: WARP, llvmpipe). Every frame of an animation costs
+    /// it a whole redraw, so animations that follow the system stop (WordCraft #2221); On in
+    /// File › Options still animates.
+    pub fn set_software_drawing(&mut self, on: bool) {
+        self.software_drawing = on;
+    }
+
+    /// See [`WordApp::set_software_drawing`].
+    pub(crate) fn software_drawing(&self) -> bool {
+        self.software_drawing
     }
 
     /// What the system last said about its animation effects (`None`: it doesn't say).
@@ -2802,7 +2829,7 @@ impl WordApp {
         // interface that doesn't open the language list.
         let system_cjk = self.fonts_system_cjk || self.want_system_cjk || lang.uses_cjk();
         if !self.styled || lang.prefers_hans() != self.fonts_hans || system_cjk != self.fonts_system_cjk {
-            theme::install_fonts_extra(ctx, lang.prefers_hans(), system_cjk, &self.canvas.ime_faces);
+            theme::install_fonts_extra(ctx, lang.prefers_hans(), system_cjk, &self.borrowed_faces);
             self.fonts_hans = lang.prefers_hans();
             self.fonts_system_cjk = system_cjk;
             // Mod with -, = and 0 are Word shortcuts (optional hyphen, subscript, paragraph spacing);
@@ -2834,10 +2861,15 @@ impl WordApp {
         // off (above), so nothing else changes the factor; `set_zoom_factor` repaints only on change.
         // The input's screen size was measured in the points of the pass before this one.
         let measured = self.pass_zoom.replace(ctx.zoom_factor()).unwrap_or(1.0);
-        let native = ctx.native_pixels_per_point().unwrap_or(1.0);
-        let screen =
-            ctx.input(|i| i.viewport().monitor_size).filter(|_| cfg!(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32"))));
-        let zoom = self.ui.interface_size.zoom_factor_on(native, screen.map(|s| s * native * measured));
+        // All windows share the factor, each on a screen with a scale of its own: the least any of them takes.
+        let screens = ctx.input(|i| i.raw.viewports.values().map(|v| (v.native_pixels_per_point.unwrap_or(1.0), v.monitor_size)).collect::<Vec<_>>());
+        let zoom = screens
+            .into_iter()
+            .map(|(native, screen)| {
+                let screen = screen.filter(|_| cfg!(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32"))));
+                self.ui.interface_size.zoom_factor_on(native, screen.map(|s| s * native * measured))
+            })
+            .fold(self.ui.interface_size.zoom_factor(), f32::min);
         // Rounding in the screen's size must not make it swing.
         if (ctx.zoom_factor() - zoom).abs() > if zoom == self.ui.interface_size.zoom_factor() { 0.0 } else { 0.005 } {
             ctx.set_zoom_factor(zoom);
@@ -3215,6 +3247,7 @@ impl WordApp {
             ctx.request_repaint();
         }
         crate::ribbon_keys::end_frame(&ctx);
+        screen_glyphs::borrow(self, &ctx);
         crate::announce::expose(self, &ctx);
         // Typing and formatting land here, after `logic` has reported.
         self.report_dirty();
@@ -5995,6 +6028,21 @@ mod tests {
             v.monitor_size = Some(egui::vec2(1366.0, 768.0) / (3.0 * ctx.zoom_factor()));
             ctx.run_ui(input, |ui| a.logic(ui.ctx())).drop_without_applying_deltas();
             seen.push(ctx.pixels_per_point());
+        }
+        assert!(seen[2..].iter().all(|p| (p - 1366.0 / 900.0).abs() < 0.01), "{seen:?}");
+        // A second window on the small screen, the first one on a large screen: the factor they share fits both.
+        let ctx = egui::Context::default();
+        let mut seen = Vec::new();
+        for _ in 0..6 {
+            let mut input = egui::RawInput::default();
+            let small = egui::ViewportId::from_hash_of("second");
+            for (id, native, size) in [(egui::ViewportId::ROOT, 1.0, egui::vec2(3840.0, 2160.0)), (small, 3.0, egui::vec2(1366.0, 768.0))] {
+                let v = input.viewports.entry(id).or_default();
+                v.native_pixels_per_point = Some(native);
+                v.monitor_size = Some(size / (native * ctx.zoom_factor()));
+            }
+            ctx.run_ui(input, |ui| a.logic(ui.ctx())).drop_without_applying_deltas();
+            seen.push(ctx.zoom_factor() * 3.0);
         }
         assert!(seen[2..].iter().all(|p| (p - 1366.0 / 900.0).abs() < 0.01), "{seen:?}");
         assert_eq!(a.run("ui.interfaceSize", json!({})).unwrap()["percent"], 100, "the setting itself stays");

@@ -21,6 +21,8 @@ const ALL: &str = "";
 pub struct KeyboardForm {
     /// A ribbon tab (the first part of commands' locations), or empty for All Commands.
     pub category: String,
+    /// Words the listed commands have; with any, commands of every category are listed.
+    pub filter: String,
     /// The selected command id.
     pub command: String,
     /// The key picked in "Keys for this command" (for Remove).
@@ -100,6 +102,31 @@ fn pressed_key(ui: &Ui) -> Option<String> {
     out
 }
 
+/// The commands to list: those of `category`, or, once `query` has words, those of every category with all the words in
+/// their name (as shown or in English), their id or their place on the ribbon.
+pub(crate) fn matching(app: &WordApp, category: &str, query: &str) -> Vec<(String, String)> {
+    let ids = if query.trim().is_empty() { commands(app, category) } else { commands(app, ALL) };
+    ids.into_iter()
+        .filter(|(id, _)| app.session.registry.get(id).is_some_and(|c| crate::command_search::finds(c, query)))
+        .map(|(id, l)| (id.to_string(), l))
+        .collect()
+}
+
+/// `wanted` while it is listed, or the first row.
+pub(crate) fn pick_in(rows: &[(String, String)], wanted: &str) -> String {
+    let id = |r: &(String, String)| r.0.clone();
+    rows.iter().find(|r| r.0 == wanted).or(rows.first()).map(id).unwrap_or_default()
+}
+
+/// The box that narrows the command list; true when what it says changed.
+pub(crate) fn search(ui: &mut Ui, query: &mut String) -> bool {
+    let shown = ui.horizontal(|ui| {
+        let name = ui.label(tl!("Search"));
+        ui.add(crate::widgets::text_line(query).desired_width(240.0)).labelled_by(name.id).changed()
+    });
+    shown.inner
+}
+
 /// A bordered, scrolling list of (value, text) rows; returns the clicked value.
 pub(crate) fn list(ui: &mut Ui, id: &str, size: egui::Vec2, rows: &[(String, String)], selected: &str) -> Option<String> {
     let mut picked = None;
@@ -143,12 +170,20 @@ pub fn customize_keyboard(app: &mut WordApp, ui: &mut Ui, f: &mut KeyboardForm) 
     heading(ui, "Choose a command");
     let mut cats: Vec<(String, String)> = categories(app).into_iter().map(|c| (c.clone(), tl!(&c).to_string())).collect();
     cats.push((ALL.to_string(), tl!("All Commands").to_string()));
-    let cmds: Vec<(String, String)> = commands(app, &f.category).into_iter().map(|(id, l)| (id.to_string(), l)).collect();
+    if search(ui, &mut f.filter) {
+        let was = std::mem::take(&mut f.command);
+        f.command = pick_in(&matching(app, &f.category, &f.filter), &was);
+        if f.command != was {
+            f.current.clear();
+        }
+    }
+    let cmds = matching(app, &f.category, &f.filter);
     ui.horizontal_top(|ui| {
         ui.vertical(|ui| {
             ui.label(tl!("Categories:"));
             if let Some(c) = list(ui, "kb_categories", vec2(left, 170.0), &cats, &f.category) {
                 f.category = c;
+                f.filter.clear();
                 f.command = commands(app, &f.category).first().map(|(id, _)| (*id).to_string()).unwrap_or_default();
                 f.current.clear();
             }

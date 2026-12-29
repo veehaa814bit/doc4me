@@ -4294,3 +4294,12 @@ spacing	Normal	Normal
 	Word Macro-Enabled Document (*.docm)	Makro İçerebilen Word Belgesi (*.docm)
 	Word Template (*.dotx)	Word Şablonu (*.dotx)
 	Word Macro-Enabled Template (*.dotm)	Makro İçerebilen Word Şablonu (*.dotm)
+	Couldn't read the picture on the clipboard: {error}	Panodaki resim okunamadı: {error}
+	Hidden text is not shown unless you display it.	Gizli metin, gösterilmesi seçilmedikçe görünmez.
+	Screen paper color:	Ekrandaki kâğıt rengi:
+	Screen text smoothing:	Ekranda metin yumuşatma:
+	Screen only. Printing and exports keep the document's colours.	Yalnızca ekranda. Yazdırma ve dışa aktarma belgenin renklerini korur.
+	Screen only. Subpixel smoothing makes the edges of page text finer sideways, with faint colour in them, and takes longer to draw.	Yalnızca ekranda. Alt piksel yumuşatma harf kenarlarını yatayda inceltir, kenarlarda hafif renk bırakır ve çizimi daha uzun sürer.
+	Animation effects are turned off because the window is drawn without a graphics card.	Pencere ekran kartı olmadan çizildiği için animasyon efektleri kapalı.
+	Choose where to save with Doc4Me's own browser when the system file dialog doesn't appear.	Sistem dosya penceresi açılmıyorsa kaydedilecek yeri Doc4Me'nin kendi gözatıcısıyla seçin.
+	No matches	Eşleşme yok

@@ -172,6 +172,11 @@ impl Exempt {
             || plain.starts_with('@') // contributor handles
             || plain.starts_with("Style") || plain.starts_with("Table Style ") // a new style's default name
             || plain.contains('┬') || plain.contains('\u{2061}') // equation input (UnicodeMath), drawn as math
+            || plain.split_once('\\').is_some_and(|(_, rest)| {
+                // A symbol the interface font lacks, named in equation input (`\qed`) until its picture is drawn.
+                let name: String = rest.chars().take_while(char::is_ascii_alphabetic).collect();
+                doc4me_doc::math_symbols::symbol(&name).is_some()
+            })
             || matches!(plain, "Doc4Me" | "Doc4Me User" | "https://" | "auto" | "I. II. III." | "i. ii. iii.")
             || plain == "CONFIDENTIAL" // the watermark dialog's text: document content, kept as typed
             || plain == "Figure 1" // the caption dialog's sample: the label goes into the document as is

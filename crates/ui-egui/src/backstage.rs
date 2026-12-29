@@ -421,6 +421,10 @@ pub(crate) fn just_shown(ctx: &egui::Context, id: &'static str) -> bool {
 }
 
 fn open_list(app: &mut WordApp, ui: &mut Ui) {
+    // The browser gives a picked file's contents and name, not where it is: there is nothing to open again.
+    if cfg!(target_arch = "wasm32") {
+        return;
+    }
     let t = Tokens::get(ui.ctx());
     let width = ui.available_width().min(700.0);
     ui.allocate_ui_with_layout(vec2(width, 24.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
@@ -606,6 +610,15 @@ fn save_as_page(app: &mut WordApp, ui: &mut Ui) {
     page_refusal(app, ui);
     if ui.button(egui::RichText::new(tl!("Browse…")).font(medium(14.0))).clicked() {
         app.save_as_dialog();
+    }
+    // Linux and the BSDs: as on the Open page, for a system dialog that doesn't show up.
+    #[cfg(all(unix, not(target_os = "macos"), not(target_arch = "wasm32")))]
+    if ui
+        .button(egui::RichText::new(tl!("Browse in Doc4Me…")).font(medium(14.0)))
+        .on_hover_text(tl!("Choose where to save with Doc4Me's own browser when the system file dialog doesn't appear."))
+        .clicked()
+    {
+        let _ = app.run("ui.fileBrowser", json!({"purpose": "save"}));
     }
     if ui.button(tl!("Save as Word Template…")).clicked() {
         let _ = app.run("ui.saveAsTemplate", json!({}));

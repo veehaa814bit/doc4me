@@ -453,24 +453,15 @@ fn settings_panel(app: &mut WordApp, ui: &mut Ui, panel: Rect, lay: &DocLayout) 
             let native = app.services.print_native.is_some();
             if native {
                 app.ui.print.copies = app.printing.settings.copies;
-                ui.label(tl!("Printer settings"));
-                if let Some(discover) = app.services.printers.as_ref() {
-                    crate::printing::show(&mut app.printing, ui, discover, |text| tl!(text).to_string());
-                } else {
-                    ui.label(tl!("Native printer settings are unavailable here."));
-                }
-                ui.add_space(8.0);
             }
-            if native && app.printing.busy() && ui.button(tl!("Cancel printing")).clicked() {
-                let _ = app.run("ui.printCancel", json!({}));
-            }
+            // The button leads the settings, above the printer, where it needs no scrolling.
             let hook = native || app.services.print.is_some();
             let ready = hook && (!native || app.printing.ready());
             // Return prints while no box or button has the keyboard: a focused one takes it itself.
             let free = ui.memory(|m| m.focused().is_none()) && app.dialog.is_none() && !app.file_dialog_open() && !egui::Popup::is_any_open(ui.ctx());
             let enter = ready && free && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
             ui.horizontal(|ui| {
-                if (hook && ui.add_enabled(ready, egui::Button::new(tl!("Print"))).clicked()) || enter {
+                if (hook && ui.add_enabled(ready, crate::widgets::primary_button(ui, tl!("Print"))).clicked()) || enter {
                     let params = app.ui.print.params();
                     let _ = app.run("ui.print", params);
                 }
@@ -478,6 +469,9 @@ fn settings_panel(app: &mut WordApp, ui: &mut Ui, panel: Rect, lay: &DocLayout) 
                     app.print_pdf_dialog();
                 }
             });
+            if native && app.printing.busy() && ui.button(tl!("Cancel printing")).clicked() {
+                let _ = app.run("ui.printCancel", json!({}));
+            }
             crate::backstage::export_refusal(app, ui);
             if !native && hook {
                 ui.label(
@@ -487,6 +481,15 @@ fn settings_panel(app: &mut WordApp, ui: &mut Ui, panel: Rect, lay: &DocLayout) 
                 ui.label(egui::RichText::new(tl!("Printing goes through a PDF you can print from any viewer.")).color(t.text_dim));
             }
             ui.add_space(8.0);
+            if native {
+                ui.label(tl!("Printer settings"));
+                if let Some(discover) = app.services.printers.as_ref() {
+                    crate::printing::show(&mut app.printing, ui, discover, |text| tl!(text).to_string());
+                } else {
+                    ui.label(tl!("Native printer settings are unavailable here."));
+                }
+                ui.add_space(8.0);
+            }
             ui.label(egui::RichText::new(tl!("Copies")).font(medium(13.0)));
             ui.horizontal(|ui| {
                 let mut copies = app.ui.print.copies;
@@ -724,6 +727,15 @@ pub fn export_formats(app: &mut WordApp, ui: &mut Ui) {
             app.export_dialog(ext);
         }
         ui.add_space(4.0);
+    }
+    // Linux and the BSDs: the built-in browser, which lists these formats too, when the system dialog doesn't show up.
+    #[cfg(all(unix, not(target_os = "macos"), not(target_arch = "wasm32")))]
+    if ui
+        .add(egui::Button::new(egui::RichText::new(tl!("Browse in Doc4Me…")).font(medium(13.5))).min_size(vec2(320.0, 34.0)))
+        .on_hover_text(tl!("Choose where to save with Doc4Me's own browser when the system file dialog doesn't appear."))
+        .clicked()
+    {
+        let _ = app.run("ui.fileBrowser", json!({"purpose": "export"}));
     }
 }
 
