@@ -1929,15 +1929,37 @@ fn reorder(s: &mut Session, forward: bool, extreme: bool) -> CmdResult {
 /// A picture's original size in points, less what is cropped: the pixels, at 96 per inch, of the
 /// bitmap its adjustments started from.
 pub(crate) fn original_size(s: &Session, o: &InlineObject) -> Option<(f32, f32)> {
-    let InlineObject::Image { media, crop, .. } = o else { return None };
-    let key = s.originals.get(media).unwrap_or(media);
-    let bytes = s.doc.media.get(key).or_else(|| s.doc.media.get(media))?;
-    let (w, h) = doc4me_render::image_size(bytes)?;
-    let part = |lo: f32, hi: f32| (1.0 - lo - hi).max(0.05);
-    let (w, h) = (w as f32 * 0.75 * part(crop[0], crop[2]), h as f32 * 0.75 * part(crop[1], crop[3]));
+    let (w, h) = original(s, o)?.cropped;
     // Past the largest size both sides shrink together.
     let k = (4000.0 / w.max(h).max(1.0)).min(1.0);
     Some((w * k, h * k))
+}
+
+/// The size a picture came with, in points.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct OriginalSize {
+    /// The whole picture, and what its crop leaves of it.
+    pub full: (f32, f32),
+    pub cropped: (f32, f32),
+    /// A bitmap's pixels; none for a drawing (WMF, EMF).
+    pub pixels: Option<(u32, u32)>,
+}
+
+fn original(s: &Session, o: &InlineObject) -> Option<OriginalSize> {
+    let InlineObject::Image { media, crop, .. } = o else { return None };
+    let key = s.originals.get(media).unwrap_or(media);
+    let bytes = s.doc.media.get(key).or_else(|| s.doc.media.get(media))?;
+    let (full, pixels) = match doc4me_render::image_size(bytes) {
+        Some((w, h)) => ((w as f32 * 0.75, h as f32 * 0.75), Some((w, h))),
+        None => doc4me_render::metafile_size(bytes).map(|(w, h, _)| ((w, h), None))?,
+    };
+    let part = |lo: f32, hi: f32| (1.0 - lo - hi).max(0.05);
+    Some(OriginalSize { full, cropped: (full.0 * part(crop[0], crop[2]), full.1 * part(crop[1], crop[3])), pixels })
+}
+
+/// The original size of the selected picture, `None` with none selected or one that can't be read.
+pub fn selected_original(s: &Session) -> Option<OriginalSize> {
+    original(s, &selected(s)?.1)
 }
 
 fn size(s: &mut Session, v: &Value) -> CmdResult {
@@ -2001,7 +2023,7 @@ fn size(s: &mut Session, v: &Value) -> CmdResult {
 
 /// `w` × `h` scaled by the one factor nearest 1 that puts both sides at 1 to 4000 points; a shape
 /// too long and thin for that keeps to 4000 on its long side and 1 on the other.
-fn fit_together(w: f32, h: f32) -> (f32, f32) {
+pub fn fit_together(w: f32, h: f32) -> (f32, f32) {
     let (long, short) = (w.max(h), w.min(h));
     if !(long.is_finite() && short > 0.0) {
         return (w.clamp(1.0, 4000.0), h.clamp(1.0, 4000.0));

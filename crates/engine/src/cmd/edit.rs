@@ -1068,7 +1068,7 @@ fn find(s: &mut Session, v: &Value) -> CmdResult {
     read_opts(s, v);
     if p::str(v, "text").is_none() {
         s.view.nav_pane = true;
-        s.push_ui_request(json!({"open": "find"}));
+        s.push_ui_request(json!({"focus": "navSearch"}));
         return Ok(json!({"count": s.find.results.len()}));
     }
     let story = s.sel.focus.story;

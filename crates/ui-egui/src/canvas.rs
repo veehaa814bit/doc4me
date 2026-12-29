@@ -28,6 +28,8 @@ const EDGE_SPEED_MAX: f32 = 720.0;
 const EDGE_MAX_DT: f32 = 0.1;
 
 pub struct CanvasState {
+    /// Where the found text is on the pages, kept while the document, its layout and the search stay.
+    found: Option<FoundMarks>,
     /// The table size under the pointer in Insert › Table's grid, for this frame.
     pub(crate) table_preview: Option<(usize, usize)>,
     /// The command under the pointer on the floating toolbar, in a ribbon gallery or in one of the
@@ -186,6 +188,8 @@ pub struct CanvasState {
     pub balloon: Option<u32>,
     /// Give the selected balloon's text field keyboard focus on its next frame.
     pub(crate) balloon_focus: bool,
+    /// A comment just made in the Comments pane (its document and number), whose field takes the keyboard.
+    pub(crate) new_comment: Option<(u64, u32)>,
     /// The selected balloon shows a reply field.
     pub(crate) balloon_reply: bool,
     /// The selected balloon's height last frame (screen points), for its click area.
@@ -316,6 +320,56 @@ struct PagePreview {
     shown: Option<std::rc::Rc<doc4me_engine::Preview>>,
 }
 
+/// Most matches marked on the pages.
+const MAX_FOUND_MARKS: usize = 5000;
+
+/// The marked matches' places: page, story and rectangle in page points.
+type FoundRects = std::rc::Rc<Vec<(usize, StoryRef, doc4me_geom::Rect)>>;
+
+/// The places of the found text, and what they were worked out from.
+struct FoundMarks {
+    key: doc4me_engine::FindKey,
+    rev: u64,
+    page_hint: usize,
+    /// Held, so that another layout can't have its address.
+    layout: std::sync::Arc<DocLayout>,
+    rects: FoundRects,
+}
+
+/// Where the page marks found text: every match with Reading Highlight on, otherwise the matches of
+/// the Navigation pane's search while the pane is open, whichever of its tabs shows.
+pub(crate) fn found_marks(app: &mut WordApp, layout: &std::sync::Arc<DocLayout>) -> FoundRects {
+    let reading = app.session.find.highlight;
+    let key = if reading {
+        Some(app.session.highlight_key())
+    } else if app.session.view.nav_pane && crate::panes::results_are_navigations(app) {
+        app.session.find_key().cloned()
+    } else {
+        None
+    };
+    let Some(key) = key else {
+        app.canvas.found = None;
+        return FoundRects::default();
+    };
+    let (rev, page_hint) = (app.session.rev(), app.session.page_hint);
+    if let Some(kept) = &app.canvas.found
+        && kept.key == key
+        && (kept.rev, kept.page_hint) == (rev, page_hint)
+        && std::sync::Arc::ptr_eq(&kept.layout, layout)
+    {
+        return kept.rects.clone();
+    }
+    let found = if reading { app.session.find_highlights() } else { app.session.find_results() };
+    let found: Vec<(Pos, Pos)> = found.iter().take(MAX_FOUND_MARKS).cloned().collect();
+    let mut rects = Vec::new();
+    for (a, b) in &found {
+        rects.extend(layout.selection_rects(&app.session.doc, a, b, page_hint).into_iter().map(|(page, r)| (page, a.story, r)));
+    }
+    let rects = FoundRects::new(rects);
+    app.canvas.found = Some(FoundMarks { key, rev, page_hint, layout: layout.clone(), rects: rects.clone() });
+    rects
+}
+
 /// The page as Insert › Table would leave it while its grid is pointed at, or as a command of the
 /// floating toolbar or a ribbon gallery would while its control is. It runs on a copy: a click applies the command to
 /// the document.
@@ -341,6 +395,7 @@ fn shown_preview(app: &mut WordApp, live: &std::sync::Arc<DocLayout>) -> Option<
 impl Default for CanvasState {
     fn default() -> Self {
         CanvasState {
+            found: None,
             table_preview: None,
             command_preview: None,
             preview_spent: None,
@@ -431,6 +486,7 @@ impl Default for CanvasState {
             cols: 1,
             balloon: None,
             balloon_focus: false,
+            new_comment: None,
             balloon_reply: false,
             balloon_h: 0.0,
             balloon_rects: Vec::new(),
@@ -1709,14 +1765,11 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
         }
         balloons(app, ui, &painter, &rects, &layout, geo.scale);
         crate::comment_mark::show(app, &painter, &rects, &layout, geo.scale, t.accent);
-        // Find › Reading Highlight.
-        let marks: Vec<(Pos, Pos)> = app.session.find_highlights().iter().take(5000).cloned().collect();
-        for (a, b) in &marks {
-            for (pi, r) in layout.selection_rects(&app.session.doc, a, b, app.session.page_hint) {
-                if let Some(pr) = rects.get(pi) {
-                    let scale = layout.pages.get(pi).map_or(geo.scale, |page| page_screen_scale(*pr, page, geo.scale));
-                    fill_text_area(&painter, &layout, pi, a.story, r, *pr, scale, t.find_highlight);
-                }
+        // Find › Reading Highlight, and what the Navigation pane's search found.
+        for (pi, story, r) in found_marks(app, &layout).iter() {
+            if let Some(pr) = rects.get(*pi).filter(|pr| pr.intersects(clip)) {
+                let scale = layout.pages.get(*pi).map_or(geo.scale, |page| page_screen_scale(*pr, page, geo.scale));
+                fill_text_area(&painter, &layout, *pi, *story, *r, *pr, scale, t.find_highlight);
             }
         }
         // Selection (a selected object shows its frame instead).
@@ -4714,6 +4767,10 @@ mod window_canvas;
 #[cfg(test)]
 #[path = "window_tests/canvas_markup.rs"]
 mod window_canvas_markup;
+
+#[cfg(test)]
+#[path = "window_tests/comments_pane.rs"]
+mod window_comments_pane;
 
 #[cfg(test)]
 #[path = "window_tests/canvas_overlays.rs"]

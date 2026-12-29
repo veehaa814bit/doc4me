@@ -3868,3 +3868,10 @@ spacing	Normal	標準
 	Import…	インポート…
 	Add the sources of a Word bibliography file (.xml) to this document.	Add the sources of a Word bibliography file (.xml) to this document.
 	Bibliography sources	Bibliography sources
+	Relative to original picture size	元の図のサイズを基準にする
+	Original size	元のサイズ
+	{width} × {height} pixels	{width} × {height} ピクセル
+	Size settings	Size settings
+	Page Number Format	ページ番号の書式
+	Continue from previous section	前のセクションから続ける
+	Page numbering	ページ番号

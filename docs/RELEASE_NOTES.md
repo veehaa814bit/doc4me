@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Layout, Format Picture and Format Shape show the size in percent of the original too, with Lock aspect ratio, the original size and Reset. The Size group's corner button on Picture Format and Shape Format opens it.
+- Format Page Numbers has its own dialog: choose the number format, continue from the section before or start at a number, typed as 4, iv, d or ๔.
+- Ctrl+F searches from the Navigation pane, with the text you selected. What it finds is marked on the page while the pane is open. Advanced Find… still opens the Find dialog.
+- New Comment puts the keyboard in the comment, and Resolve keeps what you were still typing in it.
+- Table Properties over rows or cells that differ changes only what you set.
+- Language for the whole document changes only what you set, so text marked not to be checked stays that way.
 - Zooming with Ctrl and the mouse wheel or a pinch keeps the place under the pointer or your fingers. The zoom slider keeps the middle of the view, and a resized window keeps its top line.
 - Switching between documents brings each one back where you were reading.
 - Saving a document opened from .doc or .mht asks for a new file and leaves the old one alone.

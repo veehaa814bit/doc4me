@@ -724,6 +724,7 @@ fn controls(tab: &str) -> Vec<Control> {
             m("Rotate", "arrange.rotate"),
             m("Align", "arrange.align"),
             m("Group", "arrange.group"),
+            c("Size settings", "picture.size"),
         ],
         "Shape Format" => vec![
             m("Shape Fill", "shape.fill"),
@@ -743,6 +744,7 @@ fn controls(tab: &str) -> Vec<Control> {
             m("Rotate", "arrange.rotate"),
             m("Align", "arrange.align"),
             c("Lock", "shape.lock"),
+            c("Size settings", "shape.size"),
         ],
         "SmartArt Design" => vec![
             m("Add Shape", "smartArt.addShape"),

@@ -573,8 +573,12 @@ pub struct TableForm {
     pub column_width: f32,
     pub cell_width_on: bool,
     pub cell_width: f32,
-    /// `top`, `center` or `bottom`.
+    /// `top`, `center` or `bottom`; empty while the selected cells differ.
     pub valign: String,
+    /// The settings the selected rows and cells differ in, by their `table.properties` names. Left
+    /// alone they stay as they are; one that is set is for all of them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub mixed: Vec<String>,
 }
 
 impl TableForm {
@@ -590,6 +594,22 @@ impl TableForm {
         let tw = doc4me_engine::cmd::page::sect(s).text_width();
         let width = t.props.width_pct.filter(|p| *p > 0.0).map(|p| tw * p.min(100.0) / 100.0).or(t.props.width.filter(|w| *w > 0.0));
         let fin = |v: f32| if v.is_finite() { v } else { 0.0 };
+        // What the selected rows and cells don't agree on.
+        let cells = doc4me_engine::cmd::table::selected_cells(s);
+        let rows: std::collections::BTreeSet<usize> = cells.iter().map(|(r, _)| *r).collect();
+        let row_differs = |same: &dyn Fn(&doc4me_doc::props::RowProps) -> bool| rows.iter().any(|r| t.rows.get(*r).is_some_and(|x| !same(&x.props)));
+        let height = |p: &doc4me_doc::props::RowProps| p.height.filter(|_| p.height_rule != HeightRule::Auto).map(|h| (h, p.height_rule));
+        let at = doc4me_layout::cell_valign(&s.doc, t, r, c);
+        let differs = [
+            ("allowBreak", row_differs(&|p| p.cant_split == row.cant_split)),
+            ("headerRow", row_differs(&|p| p.header == row.header)),
+            ("rowHeight", row_differs(&|p| height(p) == height(&row))),
+            ("cellWidth", cells.iter().any(|(r, c)| t.rows.get(*r).and_then(|x| x.cells.get(*c)).is_some_and(|x| x.props.width != cell.width))),
+            ("valign", cells.iter().any(|(r, c)| doc4me_layout::cell_valign(&s.doc, t, *r, *c) != at)),
+        ];
+        let mixed: Vec<String> = differs.into_iter().filter(|(_, d)| *d).map(|(k, _)| k.to_string()).collect();
+        // A click on a box that is mixed switches the setting on, for all.
+        let whole = |k: &str| !mixed.iter().any(|m| m == k);
         Some(TableForm {
             width_on: width.is_some(),
             width: fin(width.unwrap_or(tw)) / k,
@@ -602,20 +622,22 @@ impl TableForm {
             indent: fin(s.doc.table_indent(t)) / k,
             rtl: t.props.bidi_visual,
             wrap_around: t.props.float.is_some(),
-            row_height_on: row.height.is_some() && row.height_rule != HeightRule::Auto,
+            row_height_on: whole("rowHeight") && row.height.is_some() && row.height_rule != HeightRule::Auto,
             row_height: fin(row.height.unwrap_or(18.0)) / k,
             row_exact: row.height_rule == HeightRule::Exact,
-            allow_break: !row.cant_split,
-            header_row: row.header,
+            allow_break: whole("allowBreak") && !row.cant_split,
+            header_row: whole("headerRow") && row.header,
             column_width: fin(t.grid.get(t.grid_col(r, c)).copied().unwrap_or(72.0)) / k,
-            cell_width_on: cell.width.is_some(),
+            cell_width_on: whole("cellWidth") && cell.width.is_some(),
             cell_width: fin(cell.width.unwrap_or(72.0)) / k,
-            valign: match doc4me_layout::cell_valign(&s.doc, t, r, c) {
+            valign: match at {
+                _ if !whole("valign") => "",
                 VAlign::Center => "center",
                 VAlign::Bottom => "bottom",
                 _ => "top",
             }
             .into(),
+            mixed,
         })
     }
 
@@ -623,6 +645,8 @@ impl TableForm {
     pub fn changes(&self, basis: &TableForm) -> Value {
         let k = crate::options::unit().pt_per_unit();
         let moved = |a: f32, b: f32| (a - b).abs() > 1e-4;
+        // The rows differed, and now have one setting.
+        let settled = |k: &str| basis.mixed.iter().any(|m| m == k) && !self.mixed.iter().any(|m| m == k);
         let mut v = serde_json::Map::new();
         if self.width_on != basis.width_on || (self.width_on && moved(self.width, basis.width)) {
             v.insert("width".into(), if self.width_on { json!(self.width * k) } else { Value::Null });
@@ -636,22 +660,23 @@ impl TableForm {
         if self.rtl != basis.rtl {
             v.insert("rtl".into(), json!(self.rtl));
         }
-        if self.row_height_on != basis.row_height_on
+        if settled("rowHeight")
+            || self.row_height_on != basis.row_height_on
             || (self.row_height_on && (moved(self.row_height, basis.row_height) || self.row_exact != basis.row_exact))
         {
             v.insert("rowHeight".into(), if self.row_height_on { json!(self.row_height * k) } else { Value::Null });
             v.insert("rowHeightRule".into(), json!(if self.row_exact { "exact" } else { "atLeast" }));
         }
-        if self.allow_break != basis.allow_break {
+        if settled("allowBreak") || self.allow_break != basis.allow_break {
             v.insert("allowBreak".into(), json!(self.allow_break));
         }
-        if self.header_row != basis.header_row {
+        if settled("headerRow") || self.header_row != basis.header_row {
             v.insert("headerRow".into(), json!(self.header_row));
         }
         if moved(self.column_width, basis.column_width) {
             v.insert("columnWidth".into(), json!(self.column_width * k));
         }
-        if self.cell_width_on != basis.cell_width_on || (self.cell_width_on && moved(self.cell_width, basis.cell_width)) {
+        if settled("cellWidth") || self.cell_width_on != basis.cell_width_on || (self.cell_width_on && moved(self.cell_width, basis.cell_width)) {
             v.insert("cellWidth".into(), if self.cell_width_on { json!(self.cell_width * k) } else { Value::Null });
         }
         if self.valign != basis.valign {
@@ -3429,7 +3454,7 @@ fn table_properties(ui: &mut Ui, f: &mut TableForm) -> Option<&'static str> {
     });
     heading(ui, "Row");
     egui::Grid::new("tp_row").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
-        ui.checkbox(&mut f.row_height_on, tl!("Specify height:"));
+        part_check(ui, &mut f.mixed, "rowHeight", &mut f.row_height_on, tl!("Specify height:"));
         ui.horizontal(|ui| {
             ui.add_enabled(f.row_height_on, len(&mut f.row_height, 0.02, unit));
             ui.add_enabled_ui(f.row_height_on, |ui| {
@@ -3441,8 +3466,8 @@ fn table_properties(ui: &mut Ui, f: &mut TableForm) -> Option<&'static str> {
         });
         ui.end_row();
     });
-    ui.checkbox(&mut f.allow_break, tl!("Allow row to break across pages"));
-    ui.checkbox(&mut f.header_row, tl!("Repeat as header row on each page"));
+    part_check(ui, &mut f.mixed, "allowBreak", &mut f.allow_break, tl!("Allow row to break across pages"));
+    part_check(ui, &mut f.mixed, "headerRow", &mut f.header_row, tl!("Repeat as header row on each page"));
     heading(ui, "Column");
     egui::Grid::new("tp_col").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
         ui.label(tl!("Preferred width:"));
@@ -3451,7 +3476,7 @@ fn table_properties(ui: &mut Ui, f: &mut TableForm) -> Option<&'static str> {
     });
     heading(ui, "Cell");
     egui::Grid::new("tp_cell").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
-        ui.checkbox(&mut f.cell_width_on, tl!("Preferred width:"));
+        part_check(ui, &mut f.mixed, "cellWidth", &mut f.cell_width_on, tl!("Preferred width:"));
         ui.add_enabled(f.cell_width_on, len(&mut f.cell_width, 0.1, unit));
         ui.end_row();
         ui.label(tl!("Vertical alignment:"));

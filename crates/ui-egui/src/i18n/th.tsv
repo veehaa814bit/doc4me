@@ -3877,3 +3877,10 @@ spacing	Normal	ปกติ
 	Import…	นำเข้า…
 	Add the sources of a Word bibliography file (.xml) to this document.	เพิ่มแหล่งอ้างอิงจากไฟล์บรรณานุกรมของ Word (.xml) ลงในเอกสารนี้
 	Bibliography sources	แหล่งอ้างอิงบรรณานุกรม
+	Relative to original picture size	สัมพันธ์กับขนาดรูปภาพดั้งเดิม
+	Original size	ขนาดดั้งเดิม
+	{width} × {height} pixels	{width} × {height} พิกเซล
+	Size settings	การตั้งค่าขนาด
+	Page Number Format	รูปแบบหมายเลขหน้า
+	Continue from previous section	ต่อเนื่องจากส่วนก่อนหน้า
+	Page numbering	ลำดับหมายเลขหน้า

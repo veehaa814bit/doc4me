@@ -3897,3 +3897,10 @@ spacing	Normal	Обычный
 	Import…	Импорт…
 	Add the sources of a Word bibliography file (.xml) to this document.	Добавить в этот документ источники из файла библиографии Word (.xml).
 	Bibliography sources	Источники библиографии
+	Relative to original picture size	Относительно исходного размера рисунка
+	Original size	Исходный размер
+	{width} × {height} pixels	{width} × {height} пикселей
+	Size settings	Параметры размера
+	Page Number Format	Формат номера страницы
+	Continue from previous section	Продолжить из предыдущего раздела
+	Page numbering	Нумерация страниц

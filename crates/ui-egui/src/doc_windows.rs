@@ -93,6 +93,7 @@ window_state! {
     recipient_list_pending: bool,
     header_source: Option<String>,
     dialog_pick: Option<String>,
+    nav_search: crate::panes::NavSearch,
     keytip_rects: Vec<(egui::Rect, String)>,
     keytip_menu_at: Option<egui::Pos2>,
     font_notice: Option<String>,

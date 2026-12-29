@@ -136,7 +136,7 @@ fn place(app: &WordApp, id: &'static str) -> Option<Place> {
 /// Commands that alone only answer what is set, for the boxes that show it: found here, they open those.
 fn shown_by(id: &str) -> Option<Place> {
     Some(match id {
-        "arrange.bounds" | "shape.size" | "picture.size" => Place::Dialog("objectLayout"),
+        "arrange.bounds" | "shape.size" | "picture.size" => Place::Dialog("objectSize"),
         "picture.crop" => Place::Command("ui.crop"),
         "equation.functions" => Place::Dialog("mathFunctions"),
         "file.info" | "file.properties" | "file.inspect" | "file.compatibility" | "file.versions" => Place::File("info", ""),
@@ -148,7 +148,7 @@ fn shown_by(id: &str) -> Option<Place> {
         "hf.position" | "layout.differentFirstPage" | "layout.documentGrid" | "layout.sectionRtl" | "layout.verticalAlign" => {
             Place::Dialog("pageSetup")
         }
-        "layout.pageNumberFormat" => Place::Dialog("pageNumberPosition"),
+        "layout.pageNumberFormat" => Place::Dialog("pageNumbers"),
         "references.lists" => Place::Command("ui.listsPane"),
         "review.changes" => Place::Command("view.reviewingPane"),
         "review.comments" => Place::Command("view.commentsPane"),
@@ -271,7 +271,7 @@ pub(crate) fn show(app: &mut WordApp, ui: &mut Ui, query: &mut String) -> bool {
             true
         }
         None => {
-            crate::panes::find_in_navigation(app, ui.ctx(), &find);
+            crate::panes::find_in_navigation(app, &find);
             true
         }
     }

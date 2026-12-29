@@ -25,7 +25,7 @@ fn find_validation_rejects_bad_options_before_opening_navigation() {
     for params in [Value::Null, json!({}), json!({"text": null})] {
         s.run("edit.find", &params).unwrap();
         assert!(s.view.nav_pane);
-        assert_eq!(s.ui_requests.last(), Some(&json!({"open": "find"})));
+        assert_eq!(s.ui_requests.last(), Some(&json!({"focus": "navSearch"})));
     }
 }
 

@@ -1223,7 +1223,7 @@ fn home(app: &mut WordApp, ui: &mut Ui) {
     group(ui, "Editing", None, app, |ui, app| {
         stack(ui, |ui| {
             menu_button(ui, app, "find", Some("Find"), "Find", false, "edit.find", |ui, app| {
-                mi(ui, app, "Find", "ui.dialog", json!({"name": "find"}));
+                mi(ui, app, "Find", "edit.find", json!({}));
                 mi(ui, app, "Advanced Find…", "edit.advancedFind", json!({}));
                 mi(ui, app, "Go To…", "ui.dialog", json!({"name": "goto"}));
             });
@@ -2831,7 +2831,7 @@ fn shape_format(app: &mut WordApp, ui: &mut Ui) {
             );
         });
     });
-    group(ui, "Size", None, app, |ui, app| {
+    group(ui, "Size", Some("shape.size"), app, |ui, app| {
         let (w0, h0) = doc4me_engine::cmd::objects::selected_size(&mut app.session).unwrap_or((0.0, 0.0));
         stack(ui, |ui| {
             crate::widgets::row(ui, |ui| {
@@ -3010,7 +3010,7 @@ fn picture_format(app: &mut WordApp, ui: &mut Ui) {
     if !first {
         return;
     }
-    group(ui, "Size", None, app, |ui, app| {
+    group(ui, "Size", Some("picture.size"), app, |ui, app| {
         let (media, off, crop0, alt0) = match doc4me_engine::cmd::objects::selected(&app.session) {
             Some((pos, doc4me_doc::para::InlineObject::Image { media, alt, crop, .. })) => (media, pos.off, crop, alt),
             _ => (String::new(), 0, [0.0; 4], String::new()),

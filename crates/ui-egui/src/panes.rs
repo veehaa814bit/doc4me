@@ -272,12 +272,60 @@ pub(crate) fn header(ui: &mut Ui, title: &str) -> bool {
     close
 }
 
+/// The Navigation pane's search box.
+#[derive(Default)]
+pub(crate) struct NavSearch {
+    /// What is in it.
+    pub query: String,
+    /// The search it ran last: Find's current results are the pane's for as long as they are of that one.
+    pub found: Option<doc4me_engine::FindKey>,
+    /// Ctrl+F: the box takes the keyboard next, with the text selected in the document in it.
+    pub focus: bool,
+}
+
+/// The longest selection Ctrl+F searches for, in characters.
+const MAX_PICKED: usize = 255;
+
+/// The selected text as Ctrl+F puts it in the search box, when it is something to search for: text
+/// within one line. A `^` in it stands for itself.
+fn picked_text(app: &WordApp) -> Option<String> {
+    if app.session.sel.is_collapsed() {
+        return None;
+    }
+    let text = app.session.selected_text();
+    let usable = !text.trim().is_empty() && !text.contains(['\n', '\r', '\u{fffc}']) && text.chars().count() <= MAX_PICKED;
+    usable.then(|| if app.session.find.literal || app.session.find.regex { text } else { text.replace('^', "^^") })
+}
+
+/// Search the document for what is in the pane's box, from the start of the selection: more of the
+/// word narrows the match already shown, and the selected text is its own first match.
+fn search_from_navigation(app: &mut WordApp) {
+    // The list of what the search finds, as in Word.
+    app.ui.nav_tab = "results".into();
+    let before = app.session.sel.clone();
+    let start = app.session.sel.ordered().0;
+    app.session.set_selection(doc4me_engine::Selection::caret(start));
+    let found = app.session.run("edit.find", &json!({"text": app.nav_search.query}));
+    if found.is_err() || app.session.find.results.is_empty() {
+        app.session.set_selection(before.clone());
+    }
+    app.nav_search.found = found.ok().and_then(|_| app.session.find_key().cloned());
+    crate::mini_toolbar::put_away_if_moved(app, &before);
+}
+
+/// Whether Find's current results are of the search in the pane's box, not of another one (the Find
+/// dialog's, or one with other options or within a selection).
+pub(crate) fn results_are_navigations(app: &WordApp) -> bool {
+    !app.nav_search.query.is_empty() && app.nav_search.found.is_some() && app.session.find_key() == app.nav_search.found.as_ref()
+}
+
 /// Open the Navigation pane on its results for `text`.
-pub(crate) fn find_in_navigation(app: &mut WordApp, ctx: &egui::Context, text: &str) {
-    ctx.data_mut(|d| d.insert_temp(egui::Id::new("nav_query"), text.to_string()));
+pub(crate) fn find_in_navigation(app: &mut WordApp, text: &str) {
+    app.nav_search.query = text.to_string();
     app.ui.nav_tab = "results".into();
     let _ = app.run("view.navigationPane", json!({"value": true}));
-    let _ = app.run("edit.find", json!({"text": text}));
+    let found = app.run("edit.find", json!({"text": text}));
+    app.nav_search.found = found.ok().and_then(|_| app.session.find_key().cloned());
 }
 
 fn nav(app: &mut WordApp, ui: &mut Ui) {
@@ -285,27 +333,24 @@ fn nav(app: &mut WordApp, ui: &mut Ui) {
         let _ = app.run("view.navigationPane", json!({"value": false}));
         return;
     }
-    let qid = egui::Id::new("nav_query");
-    let mut q = ui.data(|d| d.get_temp::<String>(qid)).unwrap_or_default();
+    let focus = std::mem::take(&mut app.nav_search.focus);
+    let picked = if focus { picked_text(app) } else { None };
+    let mut q = picked.clone().unwrap_or_else(|| app.nav_search.query.clone());
     let r = ui.add(crate::widgets::text_line(&mut q).hint_text(tl!("Search document")).desired_width(f32::INFINITY));
     crate::widgets::name_field(&r, tl!("Search document"));
-    if r.changed() {
-        ui.data_mut(|d| d.insert_temp(qid, q.clone()));
+    if focus {
+        // The page doesn't take the keyboard back, and the formatting bar leaves the selection.
+        app.canvas.want_focus = false;
+        crate::mini_toolbar::put_away(app);
+        crate::dialogs::select_field(ui, &r, &q);
+    }
+    if r.changed() || picked.is_some() {
+        app.nav_search.query = q.clone();
         if !q.is_empty() {
-            // The list of what the search finds, as in Word.
-            app.ui.nav_tab = "results".into();
-            let before = app.session.sel.clone();
-            // More of the word narrows the match already shown: the search goes on from its start,
-            // not from behind it, or each letter typed would skip one.
-            let find = &app.session.find;
-            let shown = find.results.get(find.current).is_some_and(|(a, b)| *a == before.anchor && *b == before.focus);
-            if shown {
-                app.session.set_selection(doc4me_engine::Selection::caret(before.anchor.clone()));
-            }
-            let _ = app.session.run("edit.find", &json!({"text": q}));
-            crate::mini_toolbar::put_away_if_moved(app, &before);
+            search_from_navigation(app);
         } else {
             app.session.clear_find_results();
+            app.nav_search.found = None;
         }
     }
     // Enter goes to the next result and Shift+Enter to the previous one. With Ctrl, Cmd or Alt held,
@@ -320,8 +365,8 @@ fn nav(app: &mut WordApp, ui: &mut Ui) {
         if let Some(step) = step {
             // The Enter that confirms composed text comes with it: the search has just gone to its first result.
             let confirms = ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Ime(egui::ImeEvent::Commit(_)))));
-            if !confirms {
-                let _ = app.run(step, json!({"text": q}));
+            if !confirms && app.run(step, json!({"text": q})).is_ok() {
+                app.nav_search.found = app.session.find_key().cloned();
             }
             r.request_focus();
         }
@@ -343,8 +388,7 @@ fn nav(app: &mut WordApp, ui: &mut Ui) {
         "objects" => navigation_objects(app, ui),
         "results" => {
             // Another search (the Find dialog's) goes on without the field's results.
-            let other = !q.is_empty() && app.session.find.query != q;
-            let results = if other { Vec::new() } else { app.session.find_results().to_vec() };
+            let results = if results_are_navigations(app) { app.session.find_results().to_vec() } else { Vec::new() };
             ui.label(egui::RichText::new(crate::i18n::fmt(tl!("{n} results"), &[("n", &results.len().to_string())])).small().weak());
             for (a, b) in results.iter().take(500) {
                 let Some(p) = app.session.doc.para_at(a) else { continue };
@@ -817,6 +861,12 @@ fn comments(app: &mut WordApp, ui: &mut Ui) {
     }
     ui.separator();
     let list = app.session.run("review.comments", &json!({})).unwrap_or_default();
+    // A comment just made has the keyboard: the page doesn't take it back.
+    let document = app.session.document_id();
+    let typing_in = app.canvas.new_comment.take().filter(|(of, _)| *of == document).map(|(_, id)| id);
+    if typing_in.is_some() {
+        app.canvas.want_focus = false;
+    }
     let t = Tokens::get(ui.ctx());
     egui::ScrollArea::vertical().show(ui, |ui| {
         for c in list.as_array().cloned().unwrap_or_default() {
@@ -838,10 +888,20 @@ fn comments(app: &mut WordApp, ui: &mut Ui) {
                 // Editable comment text (one undo step per edit, like the balloons). A long one scrolls
                 // in its card: the buttons and the next comment stay in reach.
                 let text = egui::ScrollArea::vertical().id_salt(("comment_text", id)).max_height(MAX_COMMENT_H);
-                if text.show(ui, |ui| comment_editor(app, ui, id as u32, None, false)).inner {
+                if text
+                    .show(ui, |ui| {
+                        let new = typing_in == Some(id as u32);
+                        let focused = comment_editor(app, ui, id as u32, None, new);
+                        if new {
+                            ui.scroll_to_cursor(None);
+                        }
+                        focused
+                    })
+                    .inner
+                {
                     crate::comment_mark::choose_in_pane(app, id as u32);
                 }
-                let open_key = egui::Id::new(("comment_reply_open", id));
+                let open_key = reply_open_key(document, id as u32);
                 let mut replying = ui.data(|d| d.get_temp::<bool>(open_key)).unwrap_or(false);
                 ui.horizontal(|ui| {
                     if ui.small_button(tl!("Go to")).clicked() {
@@ -854,7 +914,7 @@ fn comments(app: &mut WordApp, ui: &mut Ui) {
                     if ui.small_button(tl!("Reply")).clicked() {
                         replying = true;
                         ui.data_mut(|d| d.insert_temp(open_key, true));
-                        ui.data_mut(|d| d.insert_temp(egui::Id::new(("comment_reply_focus", id)), true));
+                        ui.data_mut(|d| d.insert_temp(open_key.with("focus"), true));
                     }
                     let resolved = c.get("resolved").and_then(Value::as_bool).unwrap_or(false);
                     if ui.small_button(if resolved { tl!("Reopen") } else { tl!("Resolve") }).clicked() {
@@ -865,7 +925,7 @@ fn comments(app: &mut WordApp, ui: &mut Ui) {
                     }
                 });
                 if replying {
-                    let focus = ui.data_mut(|d| d.remove_temp::<bool>(egui::Id::new(("comment_reply_focus", id)))).unwrap_or(false);
+                    let focus = ui.data_mut(|d| d.remove_temp::<bool>(open_key.with("focus"))).unwrap_or(false);
                     if reply_editor(app, ui, id as u32, None, focus) {
                         ui.data_mut(|d| d.remove::<bool>(open_key));
                     }
@@ -986,6 +1046,39 @@ fn reply_key(document: u64, id: u32) -> egui::Id {
     egui::Id::new(("comment_reply", document, id))
 }
 
+/// Whether comment `id`'s card in the pane shows its reply field.
+fn reply_open_key(document: u64, id: u32) -> egui::Id {
+    egui::Id::new(("comment_reply_open", document, id))
+}
+
+/// A comment or reply was made: it starts clean, though a deleted one may have left a draft under
+/// its number.
+pub(crate) fn forget_drafts(app: &WordApp, id: u32) {
+    let (Some(ctx), document) = (app.ctx.as_ref(), app.session.document_id()) else { return };
+    ctx.data_mut(|d| {
+        d.remove::<String>(edit_key(document, id));
+        d.remove::<String>(reply_key(document, id));
+        d.remove::<bool>(reply_open_key(document, id));
+    });
+}
+
+/// Takes the keyboard to comment `id`, just made with nothing in it: what is typed next is the
+/// comment, and never replaces the text it is on.
+pub(crate) fn type_in_new_comment(app: &mut WordApp, id: u32) {
+    let Some(ctx) = app.ctx.clone() else { return };
+    if app.session.view.comments_pane {
+        app.canvas.new_comment = Some((app.session.document_id(), id));
+        crate::comment_mark::choose_in_pane(app, id);
+    } else {
+        crate::canvas::select_balloon(app, &ctx, id);
+    }
+    // Nothing typed before the field is drawn goes to the page.
+    if let Some(page) = app.canvas.id {
+        ctx.memory_mut(|m| m.surrender_focus(page));
+    }
+    ctx.request_repaint();
+}
+
 /// A comment's text, editable in place (the Comments pane and the balloons). Typing stays in a
 /// draft until the field loses focus; then [`commit_comment`] writes it back with one
 /// `review.editComment`, so each editing session is one undo step.
@@ -1038,10 +1131,28 @@ pub(crate) fn commit_comment(app: &mut WordApp, ctx: &egui::Context, id: u32) {
 /// Write the comments and replies still being typed into their documents, all the open ones: a save
 /// has them, and a close sees them as unsaved changes. A refused one stays a draft, and says why.
 pub(crate) fn flush_comment_drafts(app: &mut WordApp) {
-    let Some(ctx) = app.ctx.clone() else { return };
     let documents: Vec<u64> = app.session.documents().iter().map(|d| d.id).collect();
+    flush_drafts_of(app, &documents, None);
+    crate::a11y_pane::flush_draft(app);
+}
+
+/// Before the discussion of comment `v` names is resolved: what is still being typed in it is written,
+/// as a resolved comment is read-only. Drafts in other discussions stay drafts.
+pub(crate) fn flush_discussion(app: &mut WordApp, v: &Value) {
+    let Ok(id) = doc4me_engine::cmd::review::resolve_comment_target(&app.session, v) else { return };
+    if app.session.doc.comments.get(&id).is_some_and(|c| c.resolved) {
+        return;
+    }
+    let root = doc4me_engine::cmd::review::discussion_root(&app.session.doc, id);
+    let document = app.session.document_id();
+    flush_drafts_of(app, &[document], Some(root));
+}
+
+/// Write the drafts of `documents`, only those in the discussion of comment `root` when one is given.
+fn flush_drafts_of(app: &mut WordApp, documents: &[u64], root: Option<u32>) {
+    let Some(ctx) = app.ctx.clone() else { return };
     let mut refused = None;
-    for document in documents {
+    for &document in documents {
         let drafts = |s: &doc4me_engine::Session| -> Vec<(u32, bool, String)> {
             let typed = |id: &u32| {
                 let edit = ctx.data(|d| d.get_temp::<String>(edit_key(document, *id))).map(|t| (*id, false, t));
@@ -1052,6 +1163,9 @@ pub(crate) fn flush_comment_drafts(app: &mut WordApp) {
         };
         let _ = app.session.with_document(document, |s| {
             for (id, reply, text) in drafts(s) {
+                if root.is_some_and(|root| doc4me_engine::cmd::review::discussion_root(&s.doc, id) != root) {
+                    continue;
+                }
                 let key = if reply { reply_key(document, id) } else { edit_key(document, id) };
                 let Some((part, parent)) = s.doc.comments.get(&id).map(|c| (c.part, c.parent)) else { continue };
                 let done = if reply && text.trim().is_empty() {
@@ -1074,7 +1188,6 @@ pub(crate) fn flush_comment_drafts(app: &mut WordApp) {
     if let Some(e) = refused {
         app.status(e);
     }
-    crate::a11y_pane::flush_draft(app);
 }
 
 /// The comment a reply to `id` answers: replies to a reply join its thread.

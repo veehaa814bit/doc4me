@@ -656,6 +656,8 @@ pub struct WordApp {
     /// A file picked for the open dialog (Templates and Add-ins › Attach…, Organizer ›
     /// Browse…); the dialog takes it on its next frame.
     pub(crate) dialog_pick: Option<String>,
+    /// The Navigation pane's search box.
+    pub(crate) nav_search: panes::NavSearch,
     /// Alternative text still being typed.
     pub(crate) alt_draft: Option<a11y_pane::AltDraft>,
     /// Why the last File › Export wrote nothing, said on the Export page (it covers the status bar).
@@ -988,6 +990,7 @@ impl WordApp {
             update_started: false,
             font_generation: doc4me_fonts::FontDb::global().generation(),
             dialog_pick: None,
+            nav_search: panes::NavSearch::default(),
             alt_draft: None,
             export_error: String::new(),
             page_error: String::new(),
@@ -1177,6 +1180,7 @@ impl WordApp {
             return r;
         }
         let previous_selection = self.session.sel.clone();
+        let empty_comment = id == "review.newComment" && params.get("text").and_then(Value::as_str).is_none_or(|t| t.trim().is_empty());
         let applied = widgets::applied_font(id, &params);
         // A selection the user makes brings back a mini toolbar that was put away, also over the same text (Ctrl+A in
         // a document that holds the match alone).
@@ -1191,6 +1195,12 @@ impl WordApp {
         }
         if let (Ok(_), Some(name)) = (&r, applied) {
             widgets::push_recent_font(&mut self.ui.recent_fonts, &name);
+        }
+        if empty_comment
+            && let Ok(v) = &r
+            && let Some(comment) = v.get("id").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok())
+        {
+            panes::type_in_new_comment(self, comment);
         }
         // Proofing opens its pane; scripts keep the structured result.
         if matches!(id, "review.spelling" | "review.editor")
@@ -1338,6 +1348,9 @@ impl WordApp {
             }
             return Ok(json!({"downloaded": name, "bytes": bytes.len()}));
         }
+        if id == "review.resolveComment" {
+            panes::flush_discussion(self, &params);
+        }
         let old_path = (id == "file.rename").then(|| self.session.path.clone()).flatten();
         let stroke_step = self.steps_over_a_stroke(id, &params);
         let r = self.session.run(id, &params).map_err(|e| e.to_string());
@@ -1372,6 +1385,11 @@ impl WordApp {
         }
         if let Ok(v) = &r {
             self.keep_web_font(id, &params, v);
+        }
+        if matches!(id, "review.newComment" | "review.reply")
+            && let Some(comment) = r.as_ref().ok().and_then(|v| v.get("id")?.as_u64()).and_then(|n| u32::try_from(n).ok())
+        {
+            panes::forget_drafts(self, comment);
         }
         self.after_command(id, r.is_ok() && stroke_step);
         if let Err(e) = &r {
@@ -1786,6 +1804,11 @@ impl WordApp {
         // Play Video: the browser, for web addresses only.
         if let Some(url) = req.get("openUrl").and_then(Value::as_str).and_then(doc4me_doc::link::followable_url) {
             self.canvas.open_url = Some(url);
+        }
+        // Ctrl+F: what is typed next goes to the Navigation pane's search box.
+        if req.get("focus").and_then(Value::as_str) == Some("navSearch") {
+            self.nav_search.focus = true;
+            self.ui.nav_tab = "results".into();
         }
         if let Some(what) = req.get("open").and_then(Value::as_str) {
             match what {
@@ -3500,8 +3523,10 @@ fn input_dialog(id: &str, params: &Value) -> Option<&'static str> {
         "table.cellOptions" if params.as_object().is_none_or(|m| m.is_empty()) => Some("cellOptions"),
         "table.positioning" if params.as_object().is_none_or(|m| m.is_empty()) => Some("tablePositioning"),
         // Layout, Format Picture and Format Shape for the selected object.
+        "layout.pageNumberFormat" if params.as_object().is_none_or(|m| m.is_empty()) => Some("pageNumbers"),
         "arrange.layout" if params.as_object().is_none_or(|m| m.is_empty()) => Some("objectLayout"),
-        "arrange.rotation" | "shape.rotation" if !has("degrees") => Some("objectLayout"),
+        "arrange.rotation" | "shape.rotation" if !has("degrees") => Some("objectSize"),
+        "picture.size" | "shape.size" if params.as_object().is_none_or(|m| m.is_empty()) => Some("objectSize"),
         "table.columnWidth" if !has("width") => Some("tableProperties"),
         "table.rowHeight" if !has("height") => Some("tableProperties"),
         "table.altText" if !has("text") && !has("title") => Some("tableProperties"),
@@ -3625,8 +3650,14 @@ mod window_modal_dialogs;
 #[path = "window_tests/narrow_windows.rs"]
 mod window_narrow_windows;
 #[cfg(test)]
+#[path = "window_tests/nav_search.rs"]
+mod window_nav_search;
+#[cfg(test)]
 #[path = "window_tests/page_and_paragraph.rs"]
 mod window_page_and_paragraph;
+#[cfg(test)]
+#[path = "window_tests/page_numbers.rs"]
+mod window_page_numbers;
 #[cfg(test)]
 #[path = "window_tests/page_pointer.rs"]
 mod window_page_pointer;
@@ -3812,6 +3843,50 @@ mod tests {
         let basis = g.clone();
         g.rtl = true;
         assert_eq!(g.changes(&basis), json!({"rtl": true}));
+    }
+
+    /// Table Properties over several rows: a setting they differ in shows as mixed and stays as it
+    /// is when left alone; one click gives it to all of them.
+    #[test]
+    fn table_properties_of_rows_that_differ() {
+        use egui_kittest::kittest::Queryable as _;
+        let rows = |a: &WordApp| {
+            let (tp, _, _) = a.session.sel.focus.path.cell().unwrap();
+            let t = a.session.doc.table(a.session.sel.focus.story, &tp).unwrap();
+            t.rows.iter().map(|r| (r.props.cant_split, r.props.height)).collect::<Vec<_>>()
+        };
+        let mut a = app();
+        a.run("insert.table", json!({"rows": 3, "cols": 2})).unwrap();
+        a.run("table.properties", json!({"allowBreak": false, "rowHeight": 40.0, "valign": "bottom"})).unwrap();
+        a.run("table.selectTable", json!({})).unwrap();
+        let form = dialogs::TableForm::read(&a).unwrap();
+        assert_eq!(form.mixed, ["allowBreak", "rowHeight", "valign"]);
+        assert_eq!(form.changes(&form), json!({}));
+        assert_eq!((form.valign.as_str(), form.header_row), ("", false));
+
+        a.run("table.properties", json!({})).unwrap();
+        let (before, undo) = (rows(&a), a.session.undo_depth());
+        let mut h = window_app::harness(a);
+        h.run_steps(3);
+        h.get_by_label("OK").click();
+        h.run_steps(3);
+        assert!(h.state().dialog.is_none());
+        assert_eq!((rows(h.state()), h.state().session.undo_depth()), (before, undo), "left alone, nothing changes");
+
+        h.state_mut().run("table.properties", json!({})).unwrap();
+        h.run_steps(3);
+        h.get_by_label("Allow row to break across pages").click();
+        h.run_steps(2);
+        // On and off again: no row has a height of its own any more.
+        for _ in 0..2 {
+            h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Specify height:").click();
+            h.run_steps(2);
+        }
+        h.get_by_label("OK").click();
+        h.run_steps(3);
+        assert_eq!(rows(h.state()), [(false, None); 3]);
+        let form = dialogs::TableForm::read(h.state()).unwrap();
+        assert_eq!((form.mixed.as_slice(), form.allow_break), (["valign".to_string()].as_slice(), true));
     }
 
     /// Home › Font › Enclose Characters (#297): the button opens the dialog on the selected
