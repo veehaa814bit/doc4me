@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## The README now has highlights for v1.2.6-rc.3 - 2026-12-29
+
 - The Paste icon on Home pastes at once; the label and arrow below it open the menu.
 - Date and Time, Cross-reference, Chart Title and Cell Margins have dialogs, and a date format of your own can be the default.
 - The Bullets menu has a library that remembers the bullets you define, and lists can be numbered 1.01 or 1(a)(1).
@@ -57,9 +59,6 @@
 - Files from Word 6.0 and Word 95 open, and tracked formatting changes in .doc files stay tracked, so you can still accept or reject them.
 - Cutting or deleting a whole table with Track Changes on marks its rows as deleted too, so accepting the change removes the table instead of leaving an empty one.
 - Scripts and AI agents that drive the app can press buttons by name, fill in and answer dialogs, work on a document in the background, and insert a filled table in one step. See docs/control-protocol.md and docs/mcp.md.
-
-## The README now has highlights for v1.2.6-rc.3 - 2026-12-28
-
 - Pointing at a style, font, size, colour, line spacing, theme or table style on the ribbon shows the result on the page before you click.
 - When a document is open in two windows, the caret in one keeps its place in the text while you edit in the other.
 - Spelling dictionaries already on your computer, such as LibreOffice's, are used for languages you haven't downloaded.
