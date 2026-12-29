@@ -21,9 +21,6 @@
 - `doc4me-cli validate` reads file names in packages the way current zip tools do, and says when a name can't be known.
 - In equations, a number with several digits or a decimal point is one item: `12.5^2` squares all of it.
 - A line two paragraphs share gets one line number.
-
-## The README now has highlights for v1.2.6-rc.3 - 2026-12-29
-
 - The Paste icon on Home pastes at once; the label and arrow below it open the menu.
 - Date and Time, Cross-reference, Chart Title and Cell Margins have dialogs, and a date format of your own can be the default.
 - The Bullets menu has a library that remembers the bullets you define, and lists can be numbered 1.01 or 1(a)(1).
