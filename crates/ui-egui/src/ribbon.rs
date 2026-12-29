@@ -1081,6 +1081,7 @@ fn home(app: &mut WordApp, ui: &mut Ui) {
                     crate::bullet_library::tiles(app, ui);
                     mi(ui, app, "None", "para.bullets", json!({"off": true}));
                     ui.separator();
+                    crate::list_levels::submenu(app, ui);
                     if ui.button(tl!("Define New Bullet")).clicked() {
                         app.dialog = crate::dialogs::Dialog::open("defineBullet", app);
                         ui.close();
@@ -1105,6 +1106,7 @@ fn home(app: &mut WordApp, ui: &mut Ui) {
                     mi(ui, app, "Restart at 1", "para.restartNumbering", json!({}));
                     mi(ui, app, "None", "para.numbering", json!({"off": true}));
                     ui.separator();
+                    crate::list_levels::submenu(app, ui);
                     skip_blank_item(ui, app);
                 });
                 split(ui, app, "multilevel", "Multilevel List", "para.multilevel", json!({}), lists.multilevel, None, |ui, app| {
@@ -1120,9 +1122,7 @@ fn home(app: &mut WordApp, ui: &mut Ui) {
                     ui.separator();
                     mi(ui, app, "Define New Multilevel List…", "list.define", json!({}));
                     ui.separator();
-                    for lv in 0..5u64 {
-                        mi(ui, app, &format!("Change to Level {}", lv + 1), "para.listLevel", json!({"level": lv}));
-                    }
+                    crate::list_levels::submenu(app, ui);
                     saved_list_items(ui, app);
                 });
                 ui.add_space(4.0);

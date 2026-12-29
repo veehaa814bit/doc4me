@@ -16,6 +16,9 @@
 - A picture too large to open says so instead of showing an empty box.
 - The caret can be seen on dark highlighting.
 - Pages with large pictures scroll more smoothly.
+- The Bullets, Numbering and Multilevel List menus show a picture of each list level under Change List Level; click one, or type its number, to move the paragraph there.
+- An equation with a power on a power, such as `〖a^b〗^c`, keeps its form when you edit it, without gaining brackets.
+- `doc4me-cli validate` reads file names in packages the way current zip tools do, and says when a name can't be known.
 - In equations, a number with several digits or a decimal point is one item: `12.5^2` squares all of it.
 - A line two paragraphs share gets one line number.
 

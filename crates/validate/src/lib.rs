@@ -8633,9 +8633,10 @@ mod budget_tests {
         assert_eq!(report.verdict, Verdict::Incomplete, "findings: {:?}", report.findings);
     }
 
-    /// CodeRabbit PR#18 (CWE-409): successful reads exceeding `part_bytes` must still charge `total_bytes`.
+    /// A part that holds more than it declares (CWE-409) is given up where its declared size ends,
+    /// so a small declared size can't spend the package's budget: the part after it is still read.
     #[test]
-    fn coderabbit_oversized_part_decompression_charges_total_budget() {
+    fn a_part_larger_than_it_declares_is_not_read_past_its_size() {
         use std::io::{Cursor, Write};
         use zip::write::SimpleFileOptions;
 
@@ -8661,7 +8662,7 @@ mod budget_tests {
         }
         let mut bytes = w.finish().unwrap().into_inner();
         // Forge `word/over1.xml`'s declared uncompressed size in both local and central headers so
-        // it bypasses the header pre-check and trips `buf.len() > limits.part_bytes` during inflate.
+        // it bypasses the header pre-check.
         for (sig, usize_at, nlen_at, name_at) in [(b"PK\x03\x04", 22, 26, 30), (b"PK\x01\x02", 24, 28, 46)] {
             for i in 0..bytes.len().saturating_sub(name_at) {
                 if bytes.get(i..i + 4) != Some(sig) {
@@ -8677,10 +8678,10 @@ mod budget_tests {
         let report = validate_bytes_limited(&bytes, Limits { part_bytes, total_bytes: prefix + 550, ..Limits::default() });
         assert_eq!(report.verdict, Verdict::Incomplete, "{report:?}");
         assert!(
-            report.coverage_notes.iter().any(|n| n.contains("word/over1.xml") && n.contains("decompresses past the 450-byte per-part limit")),
+            report.coverage_notes.iter().any(|n| n.contains("word/over1.xml") && n.contains("could not be decompressed and was not checked")),
             "{report:?}"
         );
-        assert!(report.coverage_notes.iter().any(|n| n.contains("word/over2.xml") && n.contains("total limit")), "{report:?}");
+        assert!(!report.coverage_notes.iter().any(|n| n.contains("word/over2.xml")), "{report:?}");
     }
 
     /// The byte-limit test's twin at the archive entry limit: the
@@ -12113,8 +12114,8 @@ mod round5_completeness_tests {
             let mut entry = input.by_index(i).unwrap();
             let mut data = Vec::new();
             entry.read_to_end(&mut data).unwrap();
-            output.start_file(entry.name(), zip::write::SimpleFileOptions::default()).unwrap();
-            output.write_all(if entry.name() == target { text.as_bytes() } else { &data }).unwrap();
+            output.start_file(entry.name().unwrap(), zip::write::SimpleFileOptions::default()).unwrap();
+            output.write_all(if entry.name().unwrap() == target { text.as_bytes() } else { &data }).unwrap();
         }
         output.finish().unwrap().into_inner()
     }

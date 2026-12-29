@@ -15,7 +15,7 @@ fn zipit(records: &[Record]) -> Vec<u8> {
         assert_eq!(placeholder.len(), r.name.len());
         let mut opts = zip::write::FileOptions::<zip::write::ExtendedFileOptions>::default().compression_method(zip::CompressionMethod::Deflated);
         if !r.extra.is_empty() {
-            opts.add_extra_data(0xcafe, vec![0; r.extra.len() - 4].into_boxed_slice(), false).unwrap();
+            opts.add_extra_field(0xcaff, vec![0; r.extra.len() - 4].into_boxed_slice(), false).unwrap();
         }
         writer.start_file(placeholder, opts).unwrap();
         writer.write_all(&r.body).unwrap();
@@ -167,17 +167,35 @@ fn h6_p1_p7_p13_decoded_and_raw_note_duplicates_both_orders_and_path() {
     }
 }
 #[test]
-fn h6_p1l_lossy_names_and_literal_replacement_collapse() {
-    fn_pair(Record::new(b"word/a\xff\xff.xml", 0x800, footnotes(&[1])), Record::new(b"word/a\xfe\xfe.xml", 0x800, footnotes(&[])), "word/a��.xml");
-    fn_pair(Record::new("word/a�.xml", 0x800, footnotes(&[1])), Record::new(b"word/a\xff.xml", 0x800, footnotes(&[])), "word/a�.xml");
+fn h6_p1l_names_that_are_not_the_utf8_they_claim_are_unknown() {
+    // A name marked as UTF-8 that isn't: one reader shows replacement characters, another (zip 9)
+    // reads it as CP437. What it is called is unknown, so nothing is said about what is missing.
+    for (first, second, name) in [
+        (Record::new(b"word/a\xff\xff.xml", 0x800, footnotes(&[1])), Record::new(b"word/a\xfe\xfe.xml", 0x800, footnotes(&[])), "word/a��.xml"),
+        (Record::new("word/a�.xml", 0x800, footnotes(&[1])), Record::new(b"word/a\xff.xml", 0x800, footnotes(&[])), "word/a�.xml"),
+        (Record::new("word/a�.xml", 0x800, footnotes(&[1])), Record::new(b"word/a\xff\xff.xml", 0x800, footnotes(&[])), "word/a�.xml"),
+    ] {
+        for reverse in [false, true] {
+            let mut all = records(note_doc(name));
+            let pair = if reverse { [&second, &first] } else { [&first, &second] };
+            all.extend(pair.map(|r| Record { name: r.name.clone(), flags: r.flags, extra: r.extra.clone(), body: r.body.clone() }));
+            let report = validate_bytes(&zipit(&all));
+            assert_eq!(report.verdict, Verdict::Incomplete, "{report:?}");
+            exact_rules(&report, &[]);
+            assert!(!report.checks_run.contains(&"REF-NOTE"));
+            assert!(report.coverage_notes.iter().any(|n| n.contains("marked as UTF-8 but is not")), "{report:?}");
+        }
+    }
 }
 #[test]
-fn h6_p2_unicode_path_duplicate_and_rejection_controls() {
+fn h6_p2_unicode_path_duplicate_and_ignored_controls() {
     fn_pair(
         Record::new("word/fα.xml", 0x800, footnotes(&[1])),
         Record::new("word/fB.xml", 0, footnotes(&[])).unicode(1, b"word/fB.xml", "word/fα.xml".as_bytes()),
         "word/fα.xml",
     );
+    // One that is for another name (its CRC differs), or isn't UTF-8, is ignored: the part keeps its
+    // stored name, so there is one of each.
     let mut bad = Record::new("word/fB.xml", 0, footnotes(&[])).unicode(1, b"word/fB.xml", "word/fα.xml".as_bytes());
     bad.extra[5] ^= 1;
     for bad in [bad, Record::new("word/fB.xml", 0, footnotes(&[])).unicode(1, b"word/fB.xml", b"\xff")] {
@@ -192,9 +210,10 @@ fn h6_p2_unicode_path_duplicate_and_rejection_controls() {
                 base[5].extra = bad.extra.clone();
             }
             let report = validate_bytes(&zipit(&base));
-            assert_eq!(report.verdict, Verdict::Fail);
-            exact_rules(&report, &["PKG-NOT-ZIP"]);
-            assert_eq!(report.checks_run, ["PKG-NOT-ZIP"]);
+            assert_eq!(report.verdict, Verdict::Pass, "{report:?}");
+            exact_rules(&report, &[]);
+            assert!(report.checks_run.contains(&"PKG-DUP-ENTRY"));
+            assert!(report.checks_run.contains(&"REF-NOTE"));
         }
     }
 }
@@ -204,7 +223,6 @@ fn h6_negative_controls_p1n_p1o_p1u_p2d_p4_p5_p6_p11() {
     let pairs = vec![
         (Record::new(b"word/f\x80.xml", 0, empty), Record::new(b"word/f\x81.xml", 0, empty)),
         (Record::new("word/fü.xml", 0x800, empty), Record::new("word/fé.xml", 0x800, empty)),
-        (Record::new("word/a�.xml", 0x800, empty), Record::new(b"word/a\xff\xff.xml", 0x800, empty)),
         (Record::new("word/fα.xml", 0x800, empty), Record::new("word/fB.xml", 0, empty).unicode(1, b"word/fB.xml", "word/fβ.xml".as_bytes())),
         (Record::new("word/f.xml", 0, empty), Record::new("word\\f.xml", 0, empty)),
         (Record::new("word/é.xml", 0x800, empty), Record::new("word/e\u{301}.xml", 0x800, empty)),

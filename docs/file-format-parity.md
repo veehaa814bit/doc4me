@@ -196,6 +196,7 @@ The [justification review](readiness/justification-review-2026-11-13.md) records
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-29 | trivial | `.tex`: a script on a script exports as a TeX group (`{a^b}^c`); equations keep that form in linear text (follows WordCraft) |
 | 2026-12-29 | minor | `.docx` `w:framePr`: a vertical position of 0 or none on the page or margins is in line with the text, and the very top is written as 1 twip, as Word does; WMF/EMF through the shared `craft-metafile` reader, with fallback fonts for its text (follows WordCraft) |
 | 2026-12-28 | minor | `.odt`: unedited paragraphs, tables, indexes, sections and styles are written back as read; charts are drawn, edited and written as charts; embedded spreadsheets become their picture in `.docx` (follows WordCraft) |
 | 2026-12-28 | minor | `.doc`: Word 6.0/95 files open and tracked formatting is kept (shared `craft-doc-binary` reader); password-protected row corrected |

@@ -235,7 +235,7 @@ fn plain(recs: &[Rec]) -> Vec<u8> {
     out
 }
 /// My F1-class extension: sentinel count/offset (both parsers take the ZIP64 path). The locator
-/// points at a decoy EOCD64 that zip 3.0.0 rejects (it is not adjacent to the locator, so its
+/// points at a decoy EOCD64 that the reader rejects (it is not adjacent to the locator, so its
 /// record size is "inconsistent"); the reader then scans forward to the real EOCD64 and derives
 /// archive_offset = real - decoy. The validator reads the locator's target verbatim.
 fn eocd64_decoy(recs: &[Rec], decoy: &[usize]) -> Vec<u8> {
@@ -482,25 +482,22 @@ fn eocd64_coordinate_witness() {
     assert_eq!(reader.central_directory_start(), 1959);
     assert_eq!(reader.offset(), 56);
     assert_eq!(reader.central_directory_start(), real_at);
-    assert_eq!(reader.len(), 5);
+    assert_eq!(reader.len(), 6);
     assert!(decoy_at > real_at);
 }
 
 // Instance 4: the latest EOCD finds a CDFH signature but that central header is truncated.
-// get_metadata retries the earlier, honest EOCD after read_central_header fails.
+// That footer's directory ends at it, so other readers use it: the reader refuses the archive rather
+// than taking the earlier, honest one.
 #[test]
-fn reader_retry_earlier_eocd() {
+fn reader_refuses_a_truncated_last_directory() {
     let mut z = plain(&clean_recs(false));
-    let honest = zip::ZipArchive::new(Cursor::new(z.as_slice())).unwrap().central_directory_start();
     let broken = z.len() as u32;
     z.extend(0x0201_4b50u32.to_le_bytes());
     write_eocd(&mut z, 1, 4, broken);
-    let reader = zip::ZipArchive::new(Cursor::new(z.as_slice())).unwrap();
-    assert_eq!(reader.central_directory_start(), honest);
-    assert_eq!(reader.len(), 5);
-    let r = run("instance 4 retry earlier EOCD", &z);
-    assert_eq!(r.verdict, Verdict::Incomplete);
-    assert!(r.findings.is_empty());
+    assert!(zip::ZipArchive::new(Cursor::new(z.as_slice())).is_err());
+    let r = run("instance 4 truncated last directory", &z);
+    assert_eq!(rules(&r), ["PKG-NOT-ZIP@-"]);
 }
 
 // Instance 5: the advertised zip32 offset points four bytes before the real CDFH.
@@ -720,8 +717,9 @@ fn zip32_disk_count_must_agree_with_total() {
     let mut z = plain(&same_name_recs());
     let end = z.len() - 22;
     z[end + 8..end + 10].copy_from_slice(&5u16.to_le_bytes());
-    assert_eq!(zip::ZipArchive::new(Cursor::new(z.as_slice())).unwrap().len(), 5);
-    assert_disputed(&run("extent on-disk count differs", &z));
+    // One disk of several: the reader doesn't open it.
+    assert!(zip::ZipArchive::new(Cursor::new(z.as_slice())).is_err());
+    assert_eq!(rules(&run("extent on-disk count differs", &z)), ["PKG-NOT-ZIP@-"]);
 }
 
 // The unwalked suffix remains unknown. Preserve proven prefix duplicates even when

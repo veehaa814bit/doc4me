@@ -713,6 +713,7 @@ pub fn linear_to_latex(linear: &str) -> String {
 fn linear_to_latex_at(linear: &str, depth: usize) -> String {
     let chars: Vec<char> = linear.chars().collect();
     let parens = closers(&chars, '(', ')');
+    let invisible = closers(&chars, '〖', '〗');
     let mut o = String::new();
     let mut i = 0;
     let sub = |s: &str| if depth < MAX_NEST { linear_to_latex_at(s, depth + 1) } else { escape_math_text(s) };
@@ -731,6 +732,18 @@ fn linear_to_latex_at(linear: &str, depth: usize) -> String {
             continue;
         }
         match c {
+            // Invisible brackets only group (`〖a^b〗^c`), as TeX's braces do. One without its other half
+            // says nothing, and no font of the preamble has it.
+            '〖' | '〗' => {
+                match balanced(&chars, &invisible, i).filter(|_| c == '〖') {
+                    Some((inner, end)) => {
+                        o.push_str(&format!("{{{}}}", sub(&inner)));
+                        i = end;
+                    }
+                    None => i += 1,
+                }
+                continue;
+            }
             '^' | '_' => {
                 // Never `^^`: TeX reads `^^5c` as a backslash, which would start a command.
                 if c == '^' && o.ends_with('^') {
@@ -810,7 +823,7 @@ fn linear_to_latex_at(linear: &str, depth: usize) -> String {
 
 fn escape_math_text(s: &str) -> String {
     let mut o = String::new();
-    for c in s.chars().filter(|c| !matches!(c, '{' | '}' | '\\' | '$' | '%' | '#' | '&') && !c.is_control()) {
+    for c in s.chars().filter(|c| !matches!(c, '{' | '}' | '\\' | '$' | '%' | '#' | '&' | '〖' | '〗') && !c.is_control()) {
         // Never `^^` (see `linear_to_latex_at`).
         if c == '^' && o.ends_with('^') {
             continue;
