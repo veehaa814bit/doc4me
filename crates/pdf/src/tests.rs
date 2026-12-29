@@ -1363,6 +1363,58 @@ fn a_page_picture_goes_behind_every_page_and_changes_with_its_corrections() {
     assert!(export(&d, &PdfOptions::default()).unwrap().len().abs_diff(plain.len()) < 64, "no picture is held");
 }
 
+/// Where each picture lands: its corners' bounding box in page space, from the bottom left.
+fn picture_boxes(bytes: &[u8]) -> Vec<kurbo::Rect> {
+    use hayro_interpret::font::Glyph;
+    use hayro_interpret::{
+        BlendMode, ClipPath, Context, Device, GlyphDrawMode, Image, InterpreterCache, InterpreterSettings, Paint, PathDrawMode, SoftMask,
+        interpret_page,
+    };
+    struct Boxes(Vec<kurbo::Rect>);
+    impl Device<'_> for Boxes {
+        fn set_soft_mask(&mut self, _: Option<SoftMask<'_>>) {}
+        fn set_blend_mode(&mut self, _: BlendMode) {}
+        fn draw_path(&mut self, _: &kurbo::BezPath, _: kurbo::Affine, _: &Paint<'_>, _: &PathDrawMode) {}
+        fn push_clip_path(&mut self, _: &ClipPath) {}
+        fn push_transparency_group(&mut self, _: f32, _: Option<SoftMask<'_>>, _: BlendMode) {}
+        fn draw_glyph(&mut self, _: &Glyph<'_>, _: kurbo::Affine, _: kurbo::Affine, _: &Paint<'_>, _: &GlyphDrawMode) {}
+        fn draw_image(&mut self, image: Image<'_, '_>, transform: kurbo::Affine) {
+            let size = kurbo::Rect::new(0.0, 0.0, f64::from(image.width()), f64::from(image.height()));
+            self.0.push(transform.transform_rect_bbox(size));
+        }
+        fn pop_clip_path(&mut self) {}
+        fn pop_transparency_group(&mut self) {}
+    }
+    let pdf = hayro_syntax::Pdf::new(bytes.to_vec()).expect("parse");
+    let cache = InterpreterCache::new();
+    let mut f = Boxes(Vec::new());
+    for page in pdf.pages().iter() {
+        let mut ctx = Context::new(kurbo::Affine::IDENTITY, kurbo::Rect::new(0.0, 0.0, 1.0, 1.0), &cache, pdf.xref(), InterpreterSettings::default());
+        interpret_page(page, &mut ctx, &mut f);
+    }
+    f.0
+}
+
+#[test]
+fn a_centred_page_picture_is_drawn_once_at_its_own_size() {
+    // An ODT page background that doesn't repeat. It was stretched over the whole page.
+    let mut d = Document::from_text("Text");
+    let media = d.add_media(png(), "png");
+    d.settings.page_picture = Some(doc4me_doc::PagePicture { media, fill_type: "center".into(), title: String::new() });
+    let boxes = picture_boxes(&export(&d, &PdfOptions::default()).unwrap());
+    let (w, h) = (f64::from(d.last_section.page_w), f64::from(d.last_section.page_h));
+    // 16 × 8 pixels at 96 dpi: 12 × 6 points.
+    let want = kurbo::Rect::new(w / 2.0 - 6.0, h / 2.0 - 3.0, w / 2.0 + 6.0, h / 2.0 + 3.0);
+    assert_eq!(boxes.len(), 1, "{boxes:?}");
+    let b = boxes[0];
+    assert!([b.x0 - want.x0, b.y0 - want.y0, b.x1 - want.x1, b.y1 - want.y1].iter().all(|d| d.abs() < 0.01), "{b:?} is not {want:?}");
+    // One far bigger than the page keeps its shape.
+    assert_eq!(crate::centred_size(400, 200, 612.0, 792.0), (300.0, 150.0));
+    let (w, h) = crate::centred_size(40_000, 1_000, 100.0, 100.0);
+    assert!((w - 400.0).abs() < 0.01 && (h - 10.0).abs() < 0.01, "{w} × {h}");
+    assert_eq!(crate::centred_size(0, 5, 100.0, 100.0), (0.0, 0.0));
+}
+
 // The title in the viewer's title bar: ported from WordCraft (MIT OR Apache-2.0).
 
 /// What a reader sees of the catalog's `/ViewerPreferences`, the Info title and the page count.

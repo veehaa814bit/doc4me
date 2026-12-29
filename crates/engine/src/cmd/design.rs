@@ -1,7 +1,7 @@
 //! Design tab: themes, style sets, colours, fonts, paragraph spacing, watermark, page colour, borders.
 
-use doc4me_doc::props::{Border, BorderStyle, Borders, LineSpacing, Rgb, TextColor};
-use doc4me_doc::{Watermark, styles};
+use doc4me_doc::props::{Border, BorderStyle, Borders, CharProps, LineSpacing, Rgb, TextColor};
+use doc4me_doc::{StoryRef, Watermark, styles};
 use serde_json::{Value, json};
 
 use super::sel_result;
@@ -174,8 +174,10 @@ fn set_fonts(s: &mut Session, heading: &str, body: &str) {
     // the headings and the title take the heading font.
     let settings = &s.doc.settings;
     let old_heading = (settings.major_font != settings.minor_font).then(|| settings.major_font.clone());
+    let old = [settings.major_font.clone(), settings.minor_font.clone()];
     s.doc.settings.major_font = heading.into();
     s.doc.settings.minor_font = body.into();
+    follow_theme_fonts(s, &old);
     std::sync::Arc::make_mut(&mut s.doc.styles).default_chr.font = Some(body.into());
     for st in &mut std::sync::Arc::make_mut(&mut s.doc.styles).styles {
         if let Some(f) = &st.chr.font
@@ -184,6 +186,46 @@ fn set_fonts(s: &mut Session, heading: &str, body: &str) {
             st.chr.font = Some(heading.into());
         } else if st.chr.font.is_some() && st.chr.font.as_deref() != Some(heading) {
             st.chr.font = Some(body.into());
+        }
+    }
+}
+
+/// After the theme's fonts changed from `old` (heading, body): text a file set in a theme font
+/// slot takes the slot's new font, as in Word.
+fn follow_theme_fonts(s: &mut Session, old: &[String; 2]) {
+    let (heading, body) = (s.doc.settings.major_font.clone(), s.doc.settings.minor_font.clone());
+    let follow = |c: &mut CharProps| -> bool {
+        let Some(slot) = c.font_ascii_theme.or(c.font_hansi_theme) else { return false };
+        let [was_heading, was_body] = old;
+        let (was, now) = if slot.is_major() { (was_heading, &heading) } else { (was_body, &body) };
+        let follows = was != now && c.font.as_deref() == Some(was.as_str());
+        if follows {
+            c.font = Some(now.clone());
+        }
+        follows
+    };
+    let sheet = std::sync::Arc::make_mut(&mut s.doc.styles);
+    follow(&mut sheet.default_chr);
+    for st in &mut sheet.styles {
+        follow(&mut st.chr);
+    }
+    let stories: Vec<StoryRef> = std::iter::once(StoryRef::Body).chain(s.doc.parts.keys().map(|id| StoryRef::Part(*id))).collect();
+    for story in stories {
+        for path in s.doc.para_paths(story) {
+            // Only paragraphs with such text are touched.
+            let at = doc4me_doc::Pos { story, path: path.clone(), off: 0 };
+            let themed = |c: &CharProps| c.font_ascii_theme.is_some() || c.font_hansi_theme.is_some();
+            if !s.doc.para_at(&at).is_some_and(|p| themed(&p.mark) || p.runs.iter().any(|r| themed(&r.props))) {
+                continue;
+            }
+            let Ok(para) = s.doc.para_mut(story, &path) else { continue };
+            let mut changed = follow(&mut para.mark);
+            for run in &mut para.runs {
+                changed |= follow(&mut run.props);
+            }
+            if changed {
+                para.touch();
+            }
         }
     }
 }
@@ -255,8 +297,9 @@ fn style_set(s: &mut Session, v: &Value) -> CmdResult {
     // Keep custom styles and fonts.
     let customs: Vec<_> = s.doc.styles.styles.iter().filter(|x| !x.builtin).cloned().collect();
     fresh.styles.extend(customs);
-    fresh.default_chr.font = s.doc.styles.default_chr.font.clone();
-    fresh.default_chr.font_cs = s.doc.styles.default_chr.font_cs.clone();
+    let (to, was) = (&mut fresh.default_chr, &s.doc.styles.default_chr);
+    (to.font, to.font_ascii_theme, to.font_hansi_theme) = (was.font.clone(), was.font_ascii_theme, was.font_hansi_theme);
+    (to.font_cs, to.font_cs_theme) = (was.font_cs.clone(), was.font_cs_theme);
     s.doc.styles = std::sync::Arc::new(fresh);
     let (h, b) = (s.doc.settings.major_font.clone(), s.doc.settings.minor_font.clone());
     set_fonts(s, &h, &b);

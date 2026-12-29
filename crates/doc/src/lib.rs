@@ -554,6 +554,9 @@ pub struct Settings {
     /// Theme fonts (major = headings, minor = body).
     pub major_font: String,
     pub minor_font: String,
+    /// The theme's fonts for East Asian and complex-script (Thai, Arabic…) text.
+    #[serde(skip_serializing_if = "props::ThemeScriptFonts::is_empty")]
+    pub theme_script_fonts: props::ThemeScriptFonts,
     /// Theme colours: dk1 lt1 dk2 lt2 accent1..6 hlink folHlink.
     pub theme_colors: Vec<Rgb>,
     pub theme_name: String,
@@ -593,6 +596,10 @@ pub struct Settings {
     /// it Word, since 2007, puts the larger of the two between them.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub add_para_spacing: bool,
+    /// The document was opened from ODF: the standard's rules that differ from Word's apply as it
+    /// is laid out.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub odf: Option<OdfLayout>,
     /// A page break that ends a paragraph sends the paragraph mark to the next page, as Word 2010
     /// and earlier did (`w:splitPgBreakAndParaMark`); otherwise the mark stays with the break, in
     /// Word 2010 documents (compatibility mode 14) too, as Word lays them out today.
@@ -632,6 +639,18 @@ pub struct Settings {
     /// layout of a normal word-processing document.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub html_frameset: Option<HtmlFrameset>,
+}
+
+/// A document opened from ODF, for the layout: rules of the standard that differ from Word's (a
+/// paragraph's padding takes room on a side without a border, XSL's box model) apply, and what
+/// the file says about laying it out.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct OdfLayout {
+    /// Default tab stops are measured from the paragraph's left indent (LibreOffice's
+    /// `TabsRelativeToIndent` in the file; from the margin when it doesn't say). The document's
+    /// own stops are held from the margin either way.
+    pub tabs_from_indent: bool,
 }
 
 /// How an HTML frame scrolls (`<frame scrolling=...>`).
@@ -1044,6 +1063,7 @@ impl Default for Settings {
             watermark: None,
             major_font: styles::HEADING_FONT.into(),
             minor_font: styles::BODY_FONT.into(),
+            theme_script_fonts: props::ThemeScriptFonts::default(),
             theme_colors: THEME_COLORS.to_vec(),
             theme_name: "Craft".into(),
             footnote_format: section::NumFormat::Decimal,
@@ -1056,6 +1076,7 @@ impl Default for Settings {
             compat_mode: COMPAT_MODE_CURRENT,
             app_version: None,
             add_para_spacing: false,
+            odf: None,
             split_page_break_mark: false,
             adjust_line_height_in_table: false,
             grid_h: DEFAULT_GRID,
@@ -1283,6 +1304,24 @@ impl Document {
         if self.repairs.len() < MAX_REPAIRS {
             self.repairs.push(Repair { message: message.to_string(), what: what.into() });
         }
+    }
+}
+
+impl Settings {
+    /// The font a theme font slot stands for here; `None` when the theme gives none (Word has one
+    /// for complex-script text all the same).
+    pub fn theme_font(&self, slot: props::ThemeFont) -> Option<&str> {
+        use props::ThemeFont as T;
+        let scripts = &self.theme_script_fonts;
+        let (font, fallback) = match slot {
+            T::MajorAscii | T::MajorHAnsi => (&self.major_font, None),
+            T::MinorAscii | T::MinorHAnsi => (&self.minor_font, None),
+            T::MajorEastAsia => (&scripts.major_ea, None),
+            T::MinorEastAsia => (&scripts.minor_ea, None),
+            T::MajorBidi => (&scripts.major_cs, Some(props::BIDI_THEME_FALLBACK_FONT)),
+            T::MinorBidi => (&scripts.minor_cs, Some(props::BIDI_THEME_FALLBACK_FONT)),
+        };
+        Some(font.as_str()).filter(|f| !f.is_empty()).or(fallback)
     }
 }
 

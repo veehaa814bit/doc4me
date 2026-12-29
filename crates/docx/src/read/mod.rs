@@ -108,6 +108,9 @@ pub(crate) struct Reader<'p> {
     graphic_budget: usize,
     /// The theme's fill styles, for shapes that take their fill from it.
     theme_fills: shape_style::ThemeFills,
+    /// The package has no default table style (no styles part, or none marked `w:default`): Word
+    /// then gives a table that names no style no cell margins.
+    no_default_table_style: bool,
     /// The fill of the group being read (what its members' `a:grpFill` stands for).
     group_fill: Option<shape_style::ReadFill>,
     /// Drawing ids connectors are glued to (`a:stCxn`, `a:endCxn`), and whether any shape's id
@@ -188,6 +191,7 @@ fn read_opened_in<'p>(pkg: &'p Package, chunks: ChunkState<'p>) -> Result<(Docum
         graphics: HashMap::new(),
         graphic_budget: chunks.graphic,
         theme_fills: Default::default(),
+        no_default_table_style: true,
         group_fill: None,
         chunks,
         next_perm: 0,
@@ -841,6 +845,11 @@ impl Reader<'_> {
                     .collect();
                 self.pc.theme_sets[i] = props::ThemeFontSet { cs: tf("a:cs"), ea: tf("a:ea"), scripts };
             }
+            // Kept for the save, which writes the theme from the model.
+            let kept: String = self.pc.theme_sets.iter().zip(["major", "minor"]).map(|(set, key)| set.lines(key)).collect();
+            if !kept.is_empty() {
+                self.doc.passthrough.insert(crate::package::THEME_FONTS.into(), Arc::new(kept.into_bytes()));
+            }
             let face =
                 |n: &str| fs.child(n).and_then(|f| f.child("a:latin")).and_then(|l| l.attr("typeface")).filter(|t| !t.is_empty()).map(str::to_string);
             if let Some(f) = face("a:majorFont") {
@@ -853,6 +862,14 @@ impl Reader<'_> {
         self.pc.major_font = self.doc.settings.major_font.clone();
         self.pc.minor_font = self.doc.settings.minor_font.clone();
         self.pc.theme = self.doc.settings.theme_colors.clone();
+        // Until the settings name the theme languages.
+        self.apply_theme_languages(None, None);
+    }
+
+    /// Pick the theme's fonts for complex-script and East Asian text, and keep them in the model.
+    fn apply_theme_languages(&mut self, bidi: Option<&str>, east_asia: Option<&str>) {
+        self.pc.apply_theme_languages(bidi, east_asia);
+        self.doc.settings.theme_script_fonts = self.pc.script_fonts();
     }
 
     /// `w:settings/w:clrSchemeMapping`: which scheme colour text1, background1… stand for.
@@ -903,7 +920,24 @@ impl Reader<'_> {
         let lang = root.child("w:themeFontLang");
         let bidi = lang.and_then(|l| l.attr("w:bidi")).map(str::to_string);
         let ea = lang.and_then(|l| l.attr("w:eastAsia")).map(str::to_string);
-        self.pc.apply_theme_languages(bidi.as_deref(), ea.as_deref());
+        self.apply_theme_languages(bidi.as_deref(), ea.as_deref());
+    }
+
+    /// Whether a style the reader keeps is a default table style. One defined again is its last
+    /// definition.
+    fn has_default_table_style(&self, root: &El) -> bool {
+        let mut defaults: HashSet<String> = HashSet::new();
+        for s in root.children("w:style").take(10_000) {
+            let Some(raw_id) = s.attr("w:styleId").filter(|i| !i.is_empty()) else { continue };
+            let id = self.pc.style_id(raw_id);
+            let default = s.attr("w:default").is_some_and(|v| !matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "false" | "off"));
+            if default && s.attr("w:type") == Some("table") {
+                defaults.insert(id);
+            } else {
+                defaults.remove(&id);
+            }
+        }
+        !defaults.is_empty()
     }
 
     fn read_styles(&mut self, path: &str) -> Result<(), DocxError> {
@@ -940,6 +974,7 @@ impl Reader<'_> {
                 self.pc.alias.insert(id.to_string(), canonical);
             }
         }
+        self.no_default_table_style = !self.has_default_table_style(&root);
         let mut sheet = StyleSheet::empty();
         sheet.default_para_present = root.child("w:docDefaults").and_then(|dd| dd.child("w:pPrDefault")).is_some();
         if let Some(dd) = root.child("w:docDefaults") {

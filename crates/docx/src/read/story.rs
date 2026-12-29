@@ -1806,12 +1806,37 @@ impl Reader<'_> {
 
     // ---- tables ----
 
+    /// The cell margins a table in style `style` starts from: the style's, else Word's 0.08" left
+    /// and right, or none in a file with no default table style.
+    fn table_margin_base(&self, style: Option<&str>) -> [f32; 4] {
+        style.and_then(|id| self.doc.styles.table_style(id)).and_then(|s| s.parts.cell_margins).unwrap_or(if self.no_default_table_style {
+            [0.0; 4]
+        } else {
+            [0.0, 5.4, 0.0, 5.4]
+        })
+    }
+
+    /// The cell margins of a table whose properties `p` gives, into `props`. Zero ones Word has for
+    /// want of a default table style are kept as the table's own: a save writes a default one.
+    fn table_margins(&self, p: Option<&El>, props: &mut doc4me_doc::props::TableProps) {
+        let base = self.table_margin_base(props.style.as_deref());
+        if let Some(m) = p.and_then(|p| p.child("w:tblCellMar")) {
+            props.cell_margins = Some(margins_over(m, base));
+        } else if self.no_default_table_style
+            && props.style.as_deref().and_then(|id| self.doc.styles.table_style(id)).is_none_or(|s| s.parts.cell_margins.is_none())
+        {
+            props.cell_margins = Some(base);
+        }
+    }
+
     fn read_table(&mut self, sc: &mut StoryCtx, t: &El, rels: &Rels, depth: usize) -> Option<Table> {
         let mut table = Table::default();
         if let Some(p) = t.child("w:tblPr") {
             table.props = self.pc.tblpr(p);
             if let Some(ch) = p.child("w:tblPrChange") {
-                let old = ch.child("w:tblPr").map(|o| self.pc.tblpr(o)).unwrap_or_default();
+                let mut old = ch.child("w:tblPr").map(|o| self.pc.tblpr(o)).unwrap_or_default();
+                // Rejecting the change brings back these properties, with the same margins.
+                self.table_margins(ch.child("w:tblPr"), &mut old);
                 table.props.fmt_change = PropChange::boxed(self.revision(RevisionKind::Format, ch), old);
             }
         }
@@ -1822,20 +1847,7 @@ impl Reader<'_> {
                 .map(|c| crate::units::tw(c, "w:w").unwrap_or(0.0).clamp(0.0, crate::units::MAX_LEN_PT))
                 .collect();
         }
-        // Cell margins a table or cell leaves out come from the level above: the table's from its
-        // style (else Word's 0 / 5.4 pt), a cell's from the table's (govuk-020: `w:tcMar` with
-        // only a left margin keeps the 5.4 pt right one in Word's PDF).
-        let style_margins = table
-            .props
-            .style
-            .as_deref()
-            .and_then(|id| self.doc.styles.table_style(id))
-            .and_then(|s| s.parts.cell_margins)
-            .unwrap_or([0.0, 5.4, 0.0, 5.4]);
-        if let Some(m) = t.child("w:tblPr").and_then(|p| p.child("w:tblCellMar")) {
-            table.props.cell_margins = Some(margins_over(m, style_margins));
-        }
-        let base_margins = table.props.cell_margins.unwrap_or(style_margins);
+        self.table_margins(t.child("w:tblPr"), &mut table.props);
         let mut rows = Vec::new();
         collect(t, "w:tr", &mut rows, &mut Vec::new(), 0);
         for (tr, row_controls) in rows.into_iter().take(MAX_ROWS) {
@@ -1863,9 +1875,6 @@ impl Reader<'_> {
                     .child("w:tcPr")
                     .map(|p| tcpr(&self.pc, p))
                     .unwrap_or_else(|| (doc4me_doc::props::CellProps { span: 1, ..Default::default() }, false));
-                if let Some(m) = tc.child("w:tcPr").and_then(|p| p.child("w:tcMar")) {
-                    props.margins = Some(margins_over(m, base_margins));
-                }
                 if let Some(ch) = tc.child("w:tcPr").and_then(|p| p.child("w:tcPrChange")) {
                     let old = ch.child("w:tcPr").map(|o| tcpr(&self.pc, o).0).unwrap_or_default();
                     props.fmt_change = PropChange::boxed(self.revision(RevisionKind::Format, ch), old);

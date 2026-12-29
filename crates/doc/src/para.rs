@@ -344,6 +344,23 @@ impl Float {
         let (bw, bh) = self.spin().extent(w, h);
         ((bw - w) / 2.0, (bh - h) / 2.0)
     }
+    /// An inline object turned with no room kept for the turn (`wp:effectExtent` missing or zero,
+    /// as files from other programs have it): Word keeps its line to the object's frame and lets
+    /// the turned object overhang it. See [`Float::bare_pad`].
+    pub fn is_bare_turn(&self) -> bool {
+        self.wrap == Wrap::Inline && self.spin().deg != 0.0 && self.effect_extent() == [0.0; 4]
+    }
+    /// How far the line's room for a [`Float::is_bare_turn`] reaches past its `w` × `h` frame on
+    /// each side (x, y): none, but Word 2013 and later layout (`modern`) exchanges the frame's
+    /// width and height from 45° up to 135° and from 225° up to 315°. Zero for any other object.
+    pub fn bare_pad(&self, w: f32, h: f32, modern: bool) -> (f32, f32) {
+        let deg = self.spin().deg;
+        if !modern || !self.is_bare_turn() || !((45.0..135.0).contains(&deg) || (225.0..315.0).contains(&deg)) {
+            return (0.0, 0.0);
+        }
+        let (w, h) = (doc4me_geom::finite(w).clamp(0.0, 4000.0), doc4me_geom::finite(h).clamp(0.0, 4000.0));
+        ((h - w) / 2.0, (w - h) / 2.0)
+    }
     /// The effect extents, finite and clamped (left, top, right, bottom); negative where a turned
     /// object is narrower than its frame.
     pub fn effect_extent(&self) -> [f32; 4] {

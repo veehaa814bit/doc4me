@@ -3799,3 +3799,6 @@ spacing	Normal	ปกติ
 	All system fonts are already available.	ฟอนต์ของระบบทั้งหมดพร้อมใช้งานอยู่แล้ว
 	Picture too large to display	รูปใหญ่เกินกว่าจะแสดงได้
 	Make the picture smaller to show it	ย่อรูปให้เล็กลงเพื่อแสดง
+	First Line Indent	การเยื้องบรรทัดแรก
+	Left Indent	การเยื้องซ้าย
+	Right Indent	การเยื้องขวา

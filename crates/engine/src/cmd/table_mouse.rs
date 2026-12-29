@@ -669,8 +669,8 @@ fn room_after(l: &DocLayout, doc: &Document, page: usize, target: &ResizeTarget)
         return room(margin);
     };
     let style = t.props.style.as_deref().and_then(|id| doc.styles.table_style(id));
-    let own = t.rows.get(row).and_then(|r| r.cells.get(cell)).and_then(|c| c.props.margins);
-    let margins = own.or(t.props.cell_margins).or(style.and_then(|props| props.parts.cell_margins)).unwrap_or([0.0, 5.4, 0.0, 5.4]);
+    let whole = t.props.cell_margins.or(style.and_then(|props| props.parts.cell_margins)).unwrap_or([0.0, 5.4, 0.0, 5.4]);
+    let margins = t.rows.get(row).and_then(|r| r.cells.get(cell)).map_or(whole, |c| c.props.resolved_margins(whole));
     // A cell's margins are on the sides they name in a right-to-left table too.
     let (left, right) = (margins[1], margins[3]);
     room(if target.rtl { (b.rect.x + left).max(margin) } else { (b.rect.right() - right).min(margin) })

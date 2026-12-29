@@ -169,6 +169,7 @@ fn write_parts_with(doc: &Document, flavor: Flavor, fonts: Option<&[EmbedFont]>)
         Some((d, id)) => (d, Some(*id)),
         None => (doc, None),
     };
+    let _theme = props::ThemeScope::enter(&doc.settings);
     // A range field must be whole in the file: drop markers that lost their partner in editing.
     let balanced;
     let doc = if doc.has_unbalanced_field_ranges() {
@@ -1364,11 +1365,25 @@ fn theme_xml(doc: &Document) -> Vec<u8> {
     }
     w.close("a:clrScheme");
     w.open("a:fontScheme", &[("name", name)]);
-    for (tag, face) in [("a:majorFont", &s.major_font), ("a:minorFont", &s.minor_font)] {
+    // The file's own East Asian, complex-script and per-script fonts, which the theme slots a save
+    // keeps resolve through in Word.
+    let kept = doc.passthrough.get(crate::package::THEME_FONTS).and_then(|b| std::str::from_utf8(b).ok()).unwrap_or_default();
+    let kept: Vec<[&str; 4]> = kept
+        .lines()
+        .filter_map(|l| {
+            let mut it = l.splitn(4, '\t');
+            Some([it.next()?, it.next()?, it.next()?, it.next()?])
+        })
+        .collect();
+    for (key, tag, face) in [("major", "a:majorFont", &s.major_font), ("minor", "a:minorFont", &s.minor_font)] {
+        let of = |which: &str| kept.iter().find(|[k, kind, w, _]| *k == key && *kind == "face" && *w == which).map_or("", |[.., f]| *f);
         w.open(tag, &[]);
         w.empty("a:latin", &[("typeface", face)]);
-        w.empty("a:ea", &[("typeface", "")]);
-        w.empty("a:cs", &[("typeface", "")]);
+        w.empty("a:ea", &[("typeface", of("ea"))]);
+        w.empty("a:cs", &[("typeface", of("cs"))]);
+        for [_, _, script, f] in kept.iter().filter(|[k, kind, ..]| *k == key && *kind == "script") {
+            w.empty("a:font", &[("script", script), ("typeface", f)]);
+        }
         w.close(tag);
     }
     w.close("a:fontScheme");

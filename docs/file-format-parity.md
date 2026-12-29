@@ -2,7 +2,7 @@
 
 **Earlier font/section-marker study · 2026-11-15 (Windows confirmed):** [Font/section-marker audit](readiness/latin-metrics-2026-11-15.md): prepared-font corpus page-count matches improve 187→189/220, with zenodo-095 and zenodo-149 newly matching and no page-count regression among previously passing documents. Full CI passes 6/6 (2,554 native tests; one existing ignored); prepared-font tests 83/83. ALSA development setup is repaired. Windows run 43727351543 confirms 190/220 page-count matches and 95.3% excluding deferred; no criteria, references, exclusions or deferred rows changed.
 
-> **Last reviewed:** 2026-12-26 · **Last updated:** 2026-12-29 · **Change:** `.docx`: text frames with no vertical position stand with their text, as Word reads them; WMF/EMF pictures use the shared `craft-metafile` reader.
+> **Last reviewed:** 2026-12-26 · **Last updated:** 2026-12-29 · **Change:** `.docx`: theme font slots are resolved for every script and kept, and partial cell margins stay partial; ODT layout settings. Before: text frames with no vertical position stand with their text, as Word reads them; WMF/EMF pictures use the shared `craft-metafile` reader.
 
 **Windows verification · 2026-11-16:** ผลทางการจาก [run 43804632296](https://github.com/veevie55/doc4me/actions/runs/43804632296), source `093eaba`, report `15584f5`: **93.4% รวม / 95.3% ไม่นับ 22 deferred**; pages **199/220**, boundaries **104/220**, open/round-trip/stability **220/220**. ไม่ผ่าน pagination 21 page-count และ 116 page-boundary rows; [รายการพร้อมผลวัดภาษาไทย](readiness/blockers-2026-11-14.th.md) และ [English](readiness/blockers-2026-11-14.md) ตรงกับ run นี้. เกณฑ์, deferred และ excluded คงเดิม; เป้าหมาย 100% ยังไม่ถึง.
 
@@ -85,7 +85,7 @@ Measured by grepping `crates/docx/src/read` and `src/write` for the OOXML elemen
 | Word ink (`w14:contentPart`, InkML) | 🟡 | ✅ | Kept whole and moved, sized and turned with its object; shown as the file's preview picture, strokes are not editable |
 | 3D models | ❌ | ❌ | Dropped on read, not preserved on save |
 | Equations (OMML `m:oMath`) | ✅ | ✅ | #191; manual breaks (`m:brk`) and the settings' `m:mathPr` wrapping options (#326) |
-| Themes, font table, settings, compatibility mode | ✅ | ✅ | Embedded fonts (`w:embedRegular` and the bold and italic parts) are read; attached template (`w:attachedTemplate` and its external relationship) and `w:linkStyles` round-trip (#377). The template path comes from the file, so opening never reads it: styles update from it only on an explicit Update Styles |
+| Themes, font table, settings, compatibility mode | ✅ | ✅ | Theme font slots (`w:asciiTheme`, `w:hAnsiTheme`, `w:eastAsiaTheme`, `w:cstheme`) name the theme's font for the script and `w:themeFontLang`, and are saved while the text keeps that font; Embedded fonts (`w:embedRegular` and the bold and italic parts) are read; attached template (`w:attachedTemplate` and its external relationship) and `w:linkStyles` round-trip (#377). The template path comes from the file, so opening never reads it: styles update from it only on an explicit Update Styles |
 | Custom XML parts, document properties, bibliography sources | 🟡 | 🟡 | Custom XML stores reached from the package/main document preserve opaque data, properties and relationships; binding evaluation remains absent. Custom properties round-trip; bibliography model I/O remains separate (#532 open) |
 | Section text direction (`w:textDirection` in `w:sectPr`, §17.6.20) | ✅ | ✅ | `tbRl`, `btLr` (and `tbRlV`/`tbLrV`, read as `tbRl`); `lrTbV` and unknown values read as horizontal (#491) |
 | Ruby (`w:ruby`: `w:rubyPr`, `w:rt`, `w:rubyBase`) | ✅ | ✅ | #288; base and ruby text with their run formatting, alignment, sizes, raise, language |
@@ -196,6 +196,7 @@ The [justification review](readiness/justification-review-2026-11-13.md) records
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-29 | minor | `.docx`: theme font slots for Latin, East Asian and complex scripts (Thai) read, followed and saved; `w:tcMar` with some sides keeps the others the table's; no default table style means zero cell margins; a file that names no font is Times New Roman, in RTF and ODT exports too. `.odt`: table space, paragraph padding, tab and paragraph-spacing settings reach the layout (follows WordCraft) |
 | 2026-12-29 | trivial | `.tex`: a script on a script exports as a TeX group (`{a^b}^c`); equations keep that form in linear text (follows WordCraft) |
 | 2026-12-29 | minor | `.docx` `w:framePr`: a vertical position of 0 or none on the page or margins is in line with the text, and the very top is written as 1 twip, as Word does; WMF/EMF through the shared `craft-metafile` reader, with fallback fonts for its text (follows WordCraft) |
 | 2026-12-28 | minor | `.odt`: unedited paragraphs, tables, indexes, sections and styles are written back as read; charts are drawn, edited and written as charts; embedded spreadsheets become their picture in `.docx` (follows WordCraft) |

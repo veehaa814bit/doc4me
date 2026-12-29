@@ -515,24 +515,24 @@ fn cell_options(s: &mut Session, v: &Value) -> CmdResult {
     let whole = table_margins(s, t);
     if !["sameAsTable", "top", "bottom", "left", "right", "wrap"].iter().any(|k| v.get(*k).is_some()) {
         let cp = t.rows.get(r).and_then(|x| x.cells.get(c)).map(|x| x.props.clone()).unwrap_or_default();
-        let m = cp.margins.unwrap_or(whole);
+        let m = cp.resolved_margins(whole);
         s.only_read();
-        return Ok(json!({"sameAsTable": cp.margins.is_none(), "top": m[0], "left": m[1], "bottom": m[2], "right": m[3], "wrap": !cp.no_wrap}));
+        return Ok(json!({"sameAsTable": cp.table_margins(), "top": m[0], "left": m[1], "bottom": m[2], "right": m[3], "wrap": !cp.no_wrap}));
     }
     let same = p::bool(v, "sameAsTable");
     let sides = ["top", "left", "bottom", "right"].map(|k| p::f32(v, k).map(|x| x.clamp(0.0, 144.0)));
     let wrap = p::bool(v, "wrap");
     with_cells(s, |cl| {
         if same == Some(true) {
-            cl.props.margins = None;
+            (cl.props.margins, cl.props.partial_margins) = (None, None);
         } else if same == Some(false) || sides.iter().any(Option::is_some) {
-            let mut m = cl.props.margins.unwrap_or(whole);
+            let mut m = cl.props.resolved_margins(whole);
             for (x, side) in m.iter_mut().zip(sides) {
                 if let Some(side) = side {
                     *x = side;
                 }
             }
-            cl.props.margins = Some(m);
+            (cl.props.margins, cl.props.partial_margins) = (Some(m), None);
         }
         if let Some(w) = wrap {
             cl.props.no_wrap = !w;

@@ -425,3 +425,62 @@ fn a_chain_box_inside_its_own_story_keeps_the_outer_text() {
     d.insert_object(&Pos { story: StoryRef::Part(a), path: Path::top(0), off: 5 }, inner, &Default::default()).unwrap();
     assert!(!lines(&lay(&d), a).is_empty());
 }
+
+/// A warped text box inside a group (WordArt in a Word 2007 locked canvas) is drawn bent
+/// and stretched over its frame, as one on its own is, by the PDF export too (it draws the page
+/// one item at a time); without the warp its text is plain.
+#[test]
+fn a_warped_text_box_in_a_group_is_drawn_bent() {
+    use doc4me_doc::para::{Anchor, Float, GroupChild, ShapeKind, Wrap};
+    use kurbo::Shape as _;
+    let drawn = |warp: Option<doc4me_doc::wordart::TextWarp>| {
+        let mut d = Document::from_text("Under the group.");
+        let id = d.add_part(PartKind::TextBox, vec![para_block(Paragraph::with_text("Wide", Default::default()))]);
+        let member = InlineObject::Shape {
+            kind: ShapeKind::TextBox,
+            w: 200.0,
+            h: 60.0,
+            fill: None,
+            stroke: None,
+            stroke_width: 0.0,
+            float: Float::default(),
+            story: Some(id),
+            effects: Default::default(),
+            freeform: None,
+            extra: doc4me_doc::connector::ShapeExtra { warp, ..Default::default() },
+        };
+        let float = Float { wrap: Wrap::InFrontOfText, h_rel: Anchor::Column, v_rel: Anchor::Paragraph, x: 20.0, y: 20.0, ..Default::default() };
+        let group = InlineObject::Group {
+            w: 240.0,
+            h: 100.0,
+            float,
+            ch_w: 240.0,
+            ch_h: 100.0,
+            children: vec![GroupChild { x: 20.0, y: 20.0, obj: member }],
+            canvas: None,
+        };
+        d.insert_object(&Pos::body(0, 0), group, &Default::default()).unwrap();
+        let l = lay(&d);
+        let page = &l.pages[0];
+        let arts = |draws: Vec<crate::display::Draw>| {
+            draws
+                .into_iter()
+                .filter_map(|i| match i {
+                    crate::display::Draw::Art { path, .. } => Some(path.bounding_box()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        // The page as drawn on screen, and one item at a time as the PDF export draws it.
+        let shown = crate::display::ItemDisplay::new(&d, page);
+        let opts = Default::default();
+        let per_item = page.header.iter().chain(&page.footer).chain(&page.items).flat_map(|it| shown.draws(it, &opts)).collect();
+        (arts(crate::display::page_display(&d, page, &opts)), arts(per_item))
+    };
+    let (bent, per_item) = drawn(doc4me_doc::wordart::TextWarp::new("textChevron"));
+    let [art] = bent.as_slice() else { panic!("one bent text: {bent:?}") };
+    // Stretched over the 200 pt frame inside its 7.2 pt margins.
+    assert!((art.width() - 185.6).abs() < 2.0, "{art:?}");
+    assert_eq!(per_item, bent, "the PDF export draws it bent too");
+    assert_eq!(drawn(None), (Vec::new(), Vec::new()), "plain text without a warp");
+}

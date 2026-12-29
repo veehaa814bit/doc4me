@@ -71,6 +71,12 @@ pub const SETTINGS_ORIG: &str = "doc4me:settings.orig";
 pub const APP_PROPERTIES_ORIG: &str = "doc4me:appProperties.orig";
 /// Original style part used to retain Word's latent-style catalog.
 pub const STYLES_ORIG: &str = "doc4me:styles.orig";
+/// The theme's East Asian, complex-script and per-script typefaces (`a:ea`, `a:cs`, `a:font
+/// script="Thai"` in `a:majorFont` / `a:minorFont`), which the model holds only for the document's
+/// own theme languages: `major|minor\tface\tea|cs\t<typeface>` and `major|minor\tscript\t<script>
+/// \t<typeface>` lines. Written back into the theme on save, so the theme slots a save keeps
+/// (`w:eastAsiaTheme`, `w:cstheme`) name the same fonts in Word. Not a package part.
+pub const THEME_FONTS: &str = "doc4me:theme.fonts";
 /// Unmodelled package and main-document relationships, one tab-delimited row per root.
 /// The mail merge data sources a file's settings relate to (see `write::mail_merge`). Without this
 /// entry the document is saved as an ordinary one: what a finished merge gives.

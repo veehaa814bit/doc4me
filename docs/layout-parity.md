@@ -1,5 +1,7 @@
 # Layout and pagination parity with Microsoft Word
 
+**Turned pictures, cell margins and OpenDocument · 2026-12-29.** An inline picture turned without room recorded for it keeps its line to its frame (width and height exchanged near a quarter turn from Word 2013 on) and is cut at the line; a cell's missing margins are the table's, and zero in a file with no default table style; OpenDocument files lay out with their own paragraph padding, table space and tab origin. Follows WordCraft; not measured against Word here. Tests: `tests_line_box.rs`, `tests_odf.rs`, `tests_textbox.rs`.
+
 **Text frames, line boxes and tab leaders · 2026-12-29.** A text frame's footnotes stand at the foot of the page, its floating pictures stay with it, and text it leaves no room for goes on to the next page; frames work in table cells. Inline pictures and text raised or lowered with `w:position` move the line's box instead of growing it, picture heights count in whole twips, dot leaders stand on Word's 600 dpi grid, the ¶ is drawn in its own font, and rows with a minimum height over a page split on a page of their own. A line two paragraphs share (hidden paragraph mark) has one line number.
 
 **Table columns, comment shading and picture lines · 2026-12-28.** Columns of a table whose saved grid doesn't fit its cells share the width as Word does, nested and overlapping comments shade their own ranges, consecutive shaded paragraphs join, underlined pictures keep room for the line, a line of pictures takes no extra multiple spacing before Word 2013, and a check box's line is as tall as its font makes it. A row whose short cell stands beside tall lines still moves to the next page whole.
@@ -54,7 +56,7 @@
 
 **Earlier font/section-marker study · 2026-11-15 (Windows confirmed):** [Font/section-marker audit](readiness/latin-metrics-2026-11-15.md): prepared-font corpus page-count matches improve 187→189/220, with zenodo-095 and zenodo-149 newly matching and no page-count regression among previously passing documents. Full CI passes 6/6 (2,554 native tests; one existing ignored); prepared-font tests 83/83. ALSA development setup is repaired. Windows run 43727351543 confirms 190/220 page-count matches and 95.3% excluding deferred; no criteria, references, exclusions or deferred rows changed.
 
-> **Last reviewed:** 2026-12-27 · **Last updated:** 2026-12-27 · **Change:** Percentage tables in inherited headers and footers, and fonts named as a list, follow WordCraft. Windows corpus figures were not measured again.
+> **Last reviewed:** 2026-12-29 · **Last updated:** 2026-12-29 · **Change:** Turned inline pictures without recorded room, partial cell margins and OpenDocument layout settings follow WordCraft. Windows corpus figures were not measured again.
 
 **Windows verification · 2026-11-16:** ผลทางการจาก [run 43804632296](https://github.com/veevie55/doc4me/actions/runs/43804632296), source `093eaba`, report `15584f5`: **93.4% รวม / 95.3% ไม่นับ 22 deferred**; pages **199/220**, boundaries **104/220**, open/round-trip/stability **220/220**. ไม่ผ่าน pagination 21 page-count และ 116 page-boundary rows; [รายการพร้อมผลวัดภาษาไทย](readiness/blockers-2026-11-14.th.md) และ [English](readiness/blockers-2026-11-14.md) ตรงกับ run นี้. เกณฑ์, deferred และ excluded คงเดิม; เป้าหมาย 100% ยังไม่ถึง.
 
@@ -170,6 +172,7 @@ The [justification review](readiness/justification-review-2026-11-13.md) records
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-29 | minor | Inline pictures turned without recorded room, partial cell margins, zero margins without a default table style, ODT padding, table space and tab origin, warped text in grouped text boxes, Times New Roman where no font is named (follows WordCraft) |
 | 2026-12-29 | minor | Text frames with notes, floats and page ends, raised and lowered pictures and text, tab leaders on Word's grid, tall table rows, floating tables, script fonts and combining marks, line-end kerning, row borders (`w:tblPrEx`), columns under 4 pt, turned text in at-least rows, notes continued in vertically aligned sections (follows WordCraft) |
 | 2026-12-28 | minor | Automatic space between Asian and Latin text, equations wrapped inside brackets, centred equation rows, and stand-ins for symbols the math font lacks (follows WordCraft) |
 | 2026-12-28 | minor | Chart and diagram text the font lacks is drawn in fallback faces, each letter with its marks (follows WordCraft) |

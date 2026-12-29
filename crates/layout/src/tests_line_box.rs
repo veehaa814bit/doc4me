@@ -451,19 +451,19 @@ fn an_inline_picture_moves_with_its_runs_position() {
     let (c, line, _) = line_of(-30.0);
     assert_eq!((c.obj_h - c.obj_d, c.obj_d), (0.0, 30.0));
     assert!(line.top + line.height - line.baseline >= 30.0 - 0.01, "{line:?}");
-    let r = display::inline_rect(Some(&picture(40.0, 30.0, Default::default())), 0.0, c.object_base(100.0), c.adv, c.obj_h, c.adv);
+    let r = display::inline_rect(Some(&picture(40.0, 30.0, Default::default())), 0.0, c.object_base(100.0), c.adv, c.obj_h, c.adv, true);
     assert_eq!((r.y, r.h), (100.0, 30.0));
     // Lowered further than that: the line reaches as far down, the picture's top staying on the
     // baseline (Word).
     let (c, line, _) = line_of(-500.0);
     assert_eq!((c.obj_h - c.obj_d, c.obj_d), (-470.0, 500.0));
     assert!(line.top + line.height - line.baseline >= 500.0 - 0.01, "{line:?}");
-    let r = display::inline_rect(Some(&picture(40.0, 30.0, Default::default())), 0.0, c.object_base(100.0), c.adv, c.obj_h, c.adv);
+    let r = display::inline_rect(Some(&picture(40.0, 30.0, Default::default())), 0.0, c.object_base(100.0), c.adv, c.obj_h, c.adv, true);
     assert_eq!((r.y, r.h), (100.0, 30.0));
     // Raised: it stands clear of the baseline, as tall as before.
     let (c, _, _) = line_of(6.0);
     assert_eq!((c.obj_h - c.obj_d, c.obj_d), (36.0, -6.0));
-    let r = display::inline_rect(Some(&picture(40.0, 30.0, Default::default())), 0.0, c.object_base(100.0), c.adv, c.obj_h, c.adv);
+    let r = display::inline_rect(Some(&picture(40.0, 30.0, Default::default())), 0.0, c.object_base(100.0), c.adv, c.obj_h, c.adv, true);
     assert_eq!((r.y, r.h), (64.0, 30.0));
 }
 
@@ -733,4 +733,76 @@ fn even_page_header_does_not_retry_with_declared_margins() {
         rect.y
     };
     assert!((even_shape_y(Wrap::Square) - even_shape_y(Wrap::BehindText)).abs() < 0.01);
+}
+
+/// A cell that sets only some of its margins takes the others from the table: a row of a line 11 pt
+/// high grows with the table's top and bottom margins though its cell has a left one of its own.
+#[test]
+fn a_cells_partial_margins_leave_the_others_to_the_table() {
+    let height = |top, bottom| {
+        let mut table = Table::new(1, 1, 200.0);
+        table.props.style = None;
+        table.props.cell_margins = Some([top, 2.25, bottom, 2.75]);
+        let cell = &mut table.rows[0].cells[0];
+        cell.props.partial_margins = Some([None, Some(0.0), None, None]);
+        assert_eq!(cell.props.resolved_margins([top, 2.25, bottom, 2.75]), [top, 0.0, bottom, 2.75]);
+        let mut para = Paragraph::with_text("Point", Default::default());
+        para.props.line_spacing = Some(doc4me_doc::props::LineSpacing::Exactly(11.0));
+        (para.props.space_before, para.props.space_after) = (Some(0.0), Some(0.0));
+        cell.blocks = vec![doc4me_doc::para_block(para)];
+        let mut doc = Document::new();
+        doc.body = vec![std::sync::Arc::new(Block::Table(table))];
+        let l = lay(&doc);
+        l.pages[0].items.iter().find_map(|i| if let Placed::Cell { rect, .. } = i { Some(rect.h) } else { None }).unwrap()
+    };
+    assert!((height(2.75, 2.75) - 16.5).abs() < 0.01);
+    assert!((height(6.0, 8.0) - 25.0).abs() < 0.01);
+}
+
+/// A turned inline picture whose file kept no room for the turn: Word keeps its line to the frame
+/// (Word 2007 layout), or to the frame with width and height exchanged near a quarter turn (Word
+/// 2013 and later), and cuts what overhangs the line at its top and bottom.
+#[test]
+fn a_turned_inline_picture_without_room_keeps_its_line_to_the_frame() {
+    use doc4me_doc::para::Float;
+    let room = |rot: f32, effect: [f32; 4], compat: u32| {
+        let float = Float { rot, effect, ..Default::default() };
+        let mut d = Document::from_text("");
+        d.settings.compat_mode = compat;
+        if let Some(Block::Para(p)) = d.body.get_mut(0).map(std::sync::Arc::make_mut) {
+            p.insert_object(0, picture(120.0, 60.0, float.clone()), &Default::default()).unwrap();
+        }
+        let l = lay(&d);
+        let Some(Placed::Lines { para, .. }) = l.pages[0].items.iter().find(|i| matches!(i, Placed::Lines { .. })) else { panic!() };
+        let c = para.clusters.iter().find(|c| matches!(c.kind, para::ClKind::Object(_))).unwrap();
+        // Drawn unscaled, centred in that room.
+        let r = display::inline_rect(Some(&picture(120.0, 60.0, float)), 0.0, 200.0, c.adv, c.obj_h, c.adv, compat >= 15);
+        assert!((r.w - 120.0).abs() < 0.01 && (r.h - 60.0).abs() < 0.01, "{rot}° compat {compat}: {r:?}");
+        assert!((r.x + r.w / 2.0 - c.adv / 2.0).abs() < 0.01 && (r.y + r.h / 2.0 - (200.0 - c.obj_h / 2.0)).abs() < 0.01, "{rot}°: {r:?}");
+        // Only one that overhangs its line is cut.
+        let (sin, cos) = (rot.to_radians().sin().abs(), rot.to_radians().cos().abs());
+        let overhangs = effect == [0.0; 4] && c.obj_h < 120.0 * sin + 60.0 * cos - 0.1;
+        let clips: Vec<Rect> = display::page_display(&d, &l.pages[0], &Default::default())
+            .iter()
+            .filter_map(|i| if let display::Draw::Clip { rect, .. } = i { Some(*rect) } else { None })
+            .collect();
+        assert_eq!(clips.len(), usize::from(overhangs), "{rot}° compat {compat}: {clips:?}");
+        if let Some(band) = clips.first() {
+            assert!(band.h >= c.obj_h && band.w > 4000.0, "{band:?}");
+        }
+        (c.adv.round(), c.obj_h.round())
+    };
+    let bare = [0.0; 4];
+    assert_eq!(room(90.0, bare, 12), (120.0, 60.0));
+    assert_eq!(room(45.0, bare, 12), (120.0, 60.0));
+    assert_eq!(room(180.0, bare, 12), (120.0, 60.0));
+    assert_eq!(room(90.0, bare, 15), (60.0, 120.0));
+    assert_eq!(room(45.0, bare, 15), (60.0, 120.0));
+    assert_eq!(room(135.0, bare, 15), (120.0, 60.0));
+    assert_eq!(room(270.0, bare, 15), (60.0, 120.0));
+    // Room recorded, as Word and Doc4Me write it: the turned bounds, in any layout.
+    assert_eq!(room(90.0, [-30.0, 30.0, -30.0, 30.0], 12), (60.0, 120.0));
+    let pad = |w: f32, h: f32| (Float { rot: 45.0, ..Default::default() }).spin_pad(w, h);
+    let (x, y) = pad(120.0, 60.0);
+    assert_eq!(room(45.0, [x, y, x, y], 15), (127.0, 127.0));
 }

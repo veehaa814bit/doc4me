@@ -1851,11 +1851,16 @@ fn cell_margins_a_file_leaves_out_come_from_the_level_above() {
     // 5.4 pt. zenodo-154: `w:tblCellMar` with only top and bottom keeps Word's 5.4 pt sides.
     let body = r#"<w:tbl><w:tblPr><w:tblCellMar><w:top w:w="57" w:type="dxa"/><w:bottom w:w="57" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>
 <w:tr><w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/><w:tcMar><w:left w:w="0" w:type="dxa"/></w:tcMar></w:tcPr><w:p/></w:tc><w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>"#;
-    let d = read_body(body);
+    // Both files have Word's default table style, as Word's do; without one the sides would be 0.
+    let styles = format!(
+        r#"<w:styles {W_NS}><w:style w:type="table" w:default="1" w:styleId="TableNormal"><w:name w:val="Normal Table"/><w:tblPr><w:tblCellMar><w:left w:w="108" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style></w:styles>"#
+    );
+    let d = doc4me_docx::read(&docx(body, &[("rId1", "styles", "styles.xml")], &[("word/styles.xml", &styles)])).unwrap();
     let Some(Block::Table(t)) = d.body.first().map(|b| &**b) else { panic!("a table") };
     assert_eq!(t.props.cell_margins, Some([2.85, 5.4, 2.85, 5.4]));
-    assert_eq!(t.rows[0].cells[0].props.margins, Some([2.85, 0.0, 2.85, 5.4]));
-    assert_eq!(t.rows[0].cells[1].props.margins, None);
+    let (first, second) = (&t.rows[0].cells[0].props, &t.rows[0].cells[1].props);
+    assert_eq!(first.resolved_margins([2.85, 5.4, 2.85, 5.4]), [2.85, 0.0, 2.85, 5.4]);
+    assert!(second.table_margins());
 }
 
 #[test]

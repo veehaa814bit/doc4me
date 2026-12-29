@@ -87,7 +87,7 @@ pub struct ResolvedChar {
 impl From<&CharProps> for ResolvedChar {
     fn from(c: &CharProps) -> ResolvedChar {
         ResolvedChar {
-            font: c.shown_font().unwrap_or(crate::styles::BODY_FONT).to_string(),
+            font: c.shown_font().unwrap_or(crate::styles::UNNAMED_FONT).to_string(),
             size: c.size.unwrap_or(DEFAULT_FONT_SIZE).clamp(1.0, 1638.0),
             bold: c.bold.unwrap_or(false),
             italic: c.italic.unwrap_or(false),
@@ -128,7 +128,7 @@ impl From<&CharProps> for ResolvedChar {
                 .filter(|f| !f.trim().is_empty())
                 .or_else(|| c.font_cs.clone())
                 .or_else(|| c.font.clone())
-                .unwrap_or_else(|| crate::styles::BODY_FONT.to_string()),
+                .unwrap_or_else(|| crate::styles::UNNAMED_FONT.to_string()),
             font_ea: c.font_ea.clone(),
             hint_ea: c.hint_ea.unwrap_or(false),
             size_cs: c.size_cs.or(c.size).unwrap_or(11.0).clamp(1.0, 1638.0),
@@ -233,6 +233,10 @@ pub struct ResolvedPara {
     pub tabs: Vec<TabStop>,
     pub shading: Option<Rgb>,
     pub borders: Option<Borders>,
+    /// Padding on the sides without a line (top, left, bottom, right), points. ODF's box model
+    /// (XSL's) keeps it for documents opened from ODF (`Settings::odf`); Word drops it.
+    #[serde(default)]
+    pub padding: [f32; 4],
     pub bidi: bool,
     pub drop_cap: u8,
     /// The drop cap hangs in the margin.
@@ -337,6 +341,10 @@ impl ResolvedPara {
             tabs,
             shading: p.shading,
             borders: p.borders.filter(Borders::any_visible),
+            padding: p.borders.map_or([0.0; 4], |b| {
+                [b.top, b.left, b.bottom, b.right]
+                    .map(|s| s.filter(|l| !l.is_visible() && l.space.is_finite() && l.space > 0.0).map_or(0.0, |l| l.space.min(1584.0)))
+            }),
             bidi: p.bidi.unwrap_or(false),
             drop_cap: p.drop_cap.unwrap_or(0).min(10),
             drop_cap_margin: p.drop_cap_margin == Some(true),

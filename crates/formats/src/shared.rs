@@ -91,6 +91,7 @@ fn to_shared_object(m: &mut Map<String, Value>) {
         }
         m.insert("eastAsianLayout".into(), Value::Object(out));
     }
+    rename(m, "addParaSpacing", "sumParagraphSpacing");
     rename(m, "template", "tmpl");
     rename(m, "zOrder", "z");
     rename(m, "insets", "inset");
@@ -231,6 +232,7 @@ fn to_own_object(m: &mut Map<String, Value>) {
         out.insert("brackets".into(), json!(text(&ea, "combineBrackets").unwrap_or("none")));
         m.insert("eastAsian".into(), Value::Object(out));
     }
+    rename(m, "sumParagraphSpacing", "addParaSpacing");
     rename(m, "tmpl", "template");
     rename(m, "z", "zOrder");
     rename(m, "inset", "insets");
@@ -327,7 +329,12 @@ pub(crate) fn to_shared(d: &Document) -> Result<cw::Document, String> {
     for (id, p) in &d.parts {
         o.parts.insert(*id, conv(p, To::Shared)?);
     }
-    o.styles = Arc::new(conv(&*d.styles, To::Shared)?);
+    let mut styles: cw::StyleSheet = conv(&*d.styles, To::Shared)?;
+    // The shared writers have a default font of their own for a document that names none.
+    if styles.default_chr.font.is_none() {
+        styles.default_chr.font = Some(doc4me_doc::styles::UNNAMED_FONT.into());
+    }
+    o.styles = Arc::new(styles);
     o.numbering = Arc::new(conv(&*d.numbering, To::Shared)?);
     o.comments = conv(&d.comments, To::Shared)?;
     o.revisions = conv(&d.revisions, To::Shared)?;

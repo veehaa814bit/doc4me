@@ -360,6 +360,8 @@ pub struct ParaLayout {
     pub label: Option<Label>,
     /// Sum of line heights (without space before/after).
     pub height: f32,
+    /// The width it was laid out in: its column's, cell's or text box's.
+    pub width: f32,
     pub text_len: usize,
     /// Paragraph contains fields whose text depends on the page.
     pub has_page_fields: bool,
@@ -1944,6 +1946,19 @@ fn joining_text(p: &Paragraph, env: &ParaEnv, resolve: &impl Fn(&CharProps) -> A
     Some(shown)
 }
 
+/// ODF keeps a paragraph's padding on a side without a border (XSL's box model; Word drops it):
+/// the room it takes is added to the spacing above or below, or to the indent beside.
+fn odf_padding(rp: &mut ResolvedPara) {
+    let [top, left, bottom, right] = rp.padding;
+    rp.space_before += top;
+    rp.space_after += bottom;
+    // Padding is on a physical side, the indents on a logical one: in a right-to-left paragraph
+    // the left padding is at its end.
+    let (start, end) = if rp.bidi { (right, left) } else { (left, right) };
+    rp.indent_left += start;
+    rp.indent_right += end;
+}
+
 /// Lay out one paragraph.
 pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
     let doc = env.doc;
@@ -1992,6 +2007,10 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
         if p.props.indent_first.is_none() && p.props.indent_first_chars.is_none_or(|c| c == 0.0) && !style_first {
             rp.indent_first = -lvl.hanging;
         }
+    }
+    // ODF (XSL's box model): padding takes room whether or not a side has a border.
+    if doc.settings.odf.is_some() {
+        odf_padding(&mut rp);
     }
     let resolve = |c: &CharProps| -> Arc<ResolvedChar> { Arc::new(doc.styles.resolve_char_in(para_style, table_chr, c)) };
     let levels = bidi_levels(&p.text, rp.bidi);
@@ -2213,10 +2232,12 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
                                     _ => w,
                                 };
                                 let h = env.fitted.iter().find(|(i, _)| *i == k).map_or(h, |(_, h)| *h);
+                                // ODF uses the drawing's full height.
                                 // Word drops what a height has past a whole twip (2,661,310 EMU, 209.552 pt,
                                 // is drawn 209.55 pt high). In whole EMUs first: the points stored may
                                 // be a rounding short of the twip.
-                                let h = (((h as f64 * 12_700.0).round() / 635.0).floor() / 20.0) as f32;
+                                let h =
+                                    if env.doc.settings.odf.is_some() { h } else { (((h as f64 * 12_700.0).round() / 635.0).floor() / 20.0) as f32 };
                                 let (w, h) = (w.clamp(1.0, 4000.0), h.clamp(1.0, 4000.0));
                                 let s = if env.fit_objects && w > maxw { maxw / w } else { 1.0 };
                                 // The line makes room for the picture's extent and its effect extent
@@ -2225,10 +2246,11 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
                                 // extent takes just its height in Word's PDF, 32.7 pt less than its
                                 // turned bounds). Rotating in Doc4Me fills it in the same way.
                                 let [el, et, er, eb] = float.effect_extent();
+                                let (px, py) = float.bare_pad(w * s, h * s, env.doc.settings.compat_mode >= doc4me_doc::COMPAT_MODE_CURRENT);
                                 if matches!(o, InlineObject::Shape { kind: doc4me_doc::para::ShapeKind::TextBox, .. }) {
                                     inline_boxes.push(k);
                                 }
-                                push(&mut b, ClKind::Object(k), (w * s + el + er).max(1.0), (h * s + et + eb).max(1.0));
+                                push(&mut b, ClKind::Object(k), (w * s + el + er + 2.0 * px).max(1.0), (h * s + et + eb + 2.0 * py).max(1.0));
                                 // Raised or lowered with its run (`w:position`), as in Word.
                                 if let Some(c) = b.clusters.last_mut() {
                                     c.obj_d = 0.0 - doc4me_geom::finite(rc.position).clamp(-4000.0, 4000.0);
@@ -2694,6 +2716,7 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
         clusters: b.clusters,
         shown: b.shown,
         lines: Vec::new(),
+        width: env.width,
         auto_space,
         mark_style: 0,
         joined: env.joined,
@@ -2851,8 +2874,9 @@ impl DecimalScan {
 }
 
 /// Next tab stop after `x` (column coordinates): explicit stops, the hanging-indent implicit stop,
-/// then default stops.
-fn next_tab(x: f32, tabs: &[TabStop], default_tab: f32, hanging_at: Option<f32>) -> TabStop {
+/// then default stops, every `default_tab` from `origin` (the margin, 0, or for an ODF document
+/// whose tabs are measured from the indent, the paragraph's left indent).
+fn next_tab(x: f32, tabs: &[TabStop], default_tab: f32, hanging_at: Option<f32>, origin: f32) -> TabStop {
     let mut best: Option<TabStop> = tabs.iter().copied().filter(|t| t.pos > x + 0.01).min_by(|a, b| a.pos.total_cmp(&b.pos));
     if let Some(h) = hanging_at
         && h > x + 0.01
@@ -2867,8 +2891,10 @@ fn next_tab(x: f32, tabs: &[TabStop], default_tab: f32, hanging_at: Option<f32>)
         // one (a second tab in a row, or a line starting at -72 pt) stays put. Measured on Word
         // 2016+: a line starting at -72 pt with a leading tab stays at -72, at -60 goes to -36;
         // "a\t\tX" at -60 puts X at -36, not 0. Letterheads with negative indents rely on it.
+        let origin = if origin.is_finite() { origin.clamp(-1584.0, 1584.0) } else { 0.0 };
+        let x = x - origin;
         let n = if x < -0.01 { ((x - 0.01) / d).ceil() } else { ((x + 0.01) / d).floor() + 1.0 };
-        TabStop { pos: (n * d).min(1e6), align: TabAlign::Left, leader: TabLeader::None }
+        TabStop { pos: (n * d + origin).min(1e6), align: TabAlign::Left, leader: TabLeader::None }
     })
 }
 
@@ -3204,6 +3230,8 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
     let width = env.width.max(12.0);
     let base_right = (width - rp.indent_right).max(1.0);
     let default_tab = env.doc.settings.default_tab;
+    // Where the default stops are counted from: ODF's may be from the indent.
+    let tab_origin = if env.doc.settings.odf.is_some_and(|o| o.tabs_from_indent) { rp.indent_left } else { 0.0 };
     // On a line shared with the paragraph before, that one's text holds this one back, not its
     // own indents.
     let first_left = if env.joined { (rp.indent_left + rp.indent_first).min(0.0) } else { rp.indent_left + rp.indent_first };
@@ -3360,7 +3388,7 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
                 // takes no tab: the text starts there, as in Word, and not at the next stop.
                 LevelSuffix::Tab if lab.width <= 0.01 && (end - rp.indent_left).abs() <= 0.01 => end,
                 LevelSuffix::Tab => {
-                    let t = next_tab(end, &rp.tabs, default_tab, hanging_at).pos;
+                    let t = next_tab(end, &rp.tabs, default_tab, hanging_at, tab_origin).pos;
                     // The level's own tab stop after the number, when it comes first.
                     match level.and_then(|l| l.tab).filter(|p| p.is_finite() && *p > end + 0.01) {
                         Some(p) if p < t => p,
@@ -3420,7 +3448,7 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
                         .iter()
                         .find(|t| t.0 == j)
                         .map(|&(_, align, base, leader)| ptab_stop(align, base, leader, width, (rp.indent_left, rp.indent_right)));
-                    let mut stop = ptab.unwrap_or_else(|| next_tab(x, &rp.tabs, default_tab, hanging_at));
+                    let mut stop = ptab.unwrap_or_else(|| next_tab(x, &rp.tabs, default_tab, hanging_at, tab_origin));
                     if ptab.is_none() && clamp_far_tabs && matches!(stop.align, TabAlign::Right | TabAlign::Center) && stop.pos > width + 0.01 {
                         // Past the margin, Word 2013 and later end the text at the right indent, as
                         // a right tab, with the leader.
@@ -3596,7 +3624,7 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
                 {
                     let ptab = pl.ptabs.iter().find(|t| t.0 == tj);
                     let next = ptab.map_or_else(
-                        || next_tab(rp.indent_left, &rp.tabs, default_tab, hanging_at),
+                        || next_tab(rp.indent_left, &rp.tabs, default_tab, hanging_at, tab_origin),
                         |&(_, align, base, leader)| ptab_stop(align, base, leader, width, (rp.indent_left, rp.indent_right)),
                     );
                     let from = if matches!(next.align, TabAlign::Left | TabAlign::Bar | TabAlign::Clear) { next.pos } else { rp.indent_left };

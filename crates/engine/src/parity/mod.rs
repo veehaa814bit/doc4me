@@ -52,6 +52,7 @@ mod similar;
 mod small_gaps;
 mod symbols;
 mod table_sort;
+mod theme_slots;
 mod tracked_structure;
 mod typing;
 mod window_views;

@@ -1557,7 +1557,7 @@ fn picked_format(s: &Session) -> (doc4me_doc::props::CharProps, Option<doc4me_do
     // Formatting only: not the source's hyperlink or revision marks.
     let mut chr = s.doc.para_at(&f).map(|p| p.props_of_char(f.off).clone().without_symbol().formatting()).unwrap_or_default();
     if chr.font.as_deref().is_some_and(doc4me_doc::symbol_fonts::is_symbol_font) {
-        chr.font = None;
+        chr.set_font(None);
     }
     let para = paragraph_format_selection(s).then(|| s.doc.para_at(&f).map(|p| p.props.formatting()).unwrap_or_default());
     (chr, para)

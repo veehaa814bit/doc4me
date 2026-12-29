@@ -378,6 +378,10 @@ pub const HEADING_BLUE: Rgb = Rgb(0x0F, 0x47, 0x61);
 /// Latin text alike. Substituted by layout when not installed.
 pub const BODY_FONT: &str = "Sarabun";
 pub const HEADING_FONT: &str = "Sarabun";
+/// The font of text that no run, style or document default names a font for: Word draws it in Times
+/// New Roman, so a file that names none opens as it does there. New documents name [`BODY_FONT`] in
+/// their defaults and never come to this.
+pub const UNNAMED_FONT: &str = "Times New Roman";
 
 fn chr() -> CharProps {
     CharProps::default()

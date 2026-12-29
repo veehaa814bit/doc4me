@@ -1203,8 +1203,12 @@ pub(crate) fn describe_props(list: &[Value]) -> Vec<String> {
     let has = |key: &str| list.iter().any(|d| d["prop"].as_str() == Some(key));
     // Setting a point indent also zeroes the matching character-based one (to cancel an inherited
     // value): not something the user set, so it is left out next to its point indent.
+    // The theme slot a font comes from goes with the font.
     let bookkeeping = |d: &&Value| {
         let point = match d["prop"].as_str() {
+            Some("fontAsciiTheme" | "fontHansiTheme") => return has("font"),
+            Some("fontEaTheme") => return has("fontEa"),
+            Some("fontCsTheme") => return has("fontCs"),
             Some("indentLeftChars") => "indentLeft",
             Some("indentRightChars") => "indentRight",
             Some("indentFirstChars") => "indentFirst",
@@ -1228,6 +1232,7 @@ fn label_for(prop: &str) -> Option<&'static str> {
         "font" => "Font",
         "fontCs" => "Complex-script font",
         "fontEa" => "East Asian font",
+        "fontAsciiTheme" | "fontHansiTheme" | "fontEaTheme" | "fontCsTheme" => "Theme Fonts",
         "hintEa" => "East Asian font for shared characters",
         "symFont" => "Symbol font",
         "size" => "Size",
@@ -1338,6 +1343,9 @@ fn describe(prop: &str, v: &Value) -> String {
         ("font" | "fontCs" | "fontEa" | "symFont" | "lang" | "langEa" | "langBidi" | "style" | "link", Value::String(s)) => {
             s.chars().take(64).collect()
         }
+        ("fontAsciiTheme" | "fontHansiTheme" | "fontEaTheme" | "fontCsTheme", Value::String(s)) => {
+            tl!(if s.starts_with("major") { "Headings" } else { "Body Text" }).to_string()
+        }
         ("kern", Value::Number(n)) => match n.as_f64().unwrap_or(0.0) {
             x if x > 0.0 => crate::i18n::fmt(tl!("{n} pt and above"), &[("n", &trim_num(x))]),
             _ => tl!("Off").to_string(),
@@ -1424,6 +1432,10 @@ mod inspector_tests {
         assert_eq!(one("kern", json!(12.0)), "Kerning for fonts: 12 pt and above");
         assert_eq!(one("indentLeftChars", json!(1.5)), "Left indent (characters): 1.5 characters");
         assert_eq!(one("spaceAfterLines", json!(0.5)), "Space after (lines): 0.5 lines");
+        assert_eq!(one("fontCsTheme", json!("minorBidi")), "Theme Fonts: Body Text");
+        let themed = [json!({"prop": "font", "value": "Tahoma"}), json!({"prop": "fontAsciiTheme", "value": "majorHAnsi"})];
+        assert_eq!(describe_props(&themed), ["Font: Tahoma"], "the slot goes with its font");
+        assert_eq!(describe_props(&themed[1..]), ["Theme Fonts: Headings"]);
         let list = |items: &[(&str, f64)]| describe_props(&items.iter().map(|(k, v)| json!({"prop": k, "value": v})).collect::<Vec<_>>());
         assert_eq!(list(&[("indentLeft", 36.0), ("indentLeftChars", 0.0)]).len(), 1);
         assert_eq!(list(&[("indentLeftChars", 0.0)]).len(), 1);

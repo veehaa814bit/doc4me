@@ -410,11 +410,11 @@ fn font(s: &mut Session, v: &Value) -> CmdResult {
     });
     apply(s, &|c| {
         if let Some(n) = &name {
-            c.font = Some(n.clone());
-            c.font_cs = Some(n.clone());
+            c.set_font(Some(n.clone()));
+            c.set_font_cs(Some(n.clone()));
         }
         if let Some(n) = &ea {
-            c.font_ea = Some(n.clone());
+            c.set_font_ea(Some(n.clone()));
         }
     })
 }

@@ -635,12 +635,12 @@ type Reset = (fn(&CharProps) -> bool, fn(&mut CharProps));
 /// Word keeps highlight, superscript and subscript, scale, shading, borders, the underline's
 /// colour, language, no-proof and the character style whatever they cover, so they are not here.
 const RESETS: [Reset; 24] = [
-    (|c| c.font.is_some(), |c| c.font = None),
-    (|c| c.font_cs.is_some(), |c| c.font_cs = None),
+    (|c| c.font.is_some(), |c| c.set_font(None)),
+    (|c| c.font_cs.is_some(), |c| c.set_font_cs(None)),
     (
-        |c| c.font_ea.is_some() || c.hint_ea.is_some(),
+        |c| c.font_ea.is_some() || c.font_ea_theme.is_some() || c.hint_ea.is_some(),
         |c| {
-            c.font_ea = None;
+            c.set_font_ea(None);
             c.hint_ea = None;
         },
     ),
