@@ -3333,7 +3333,7 @@ fn apply_highlighter(app: &mut WordApp) {
     let Some(color) = app.canvas.highlighter.clone() else { return };
     if let Err(e) = app.run("format.highlight", json!({ "color": color })) {
         app.canvas.highlighter = None;
-        app.status(crate::i18n::fmt(tl!("Highlighter off: {error}"), &[("error", &e)]));
+        app.status(crate::i18n::fmt(tl!("Highlighter off: {error}"), &[("error", &crate::i18n::reason(&e))]));
     }
 }
 
@@ -3918,7 +3918,9 @@ fn context_menu_rows(app: &mut WordApp, ui: &mut Ui) {
     let item = |ui: &mut Ui, app: &mut WordApp, label: &str, id: &str, params: serde_json::Value| {
         let sc = crate::widgets::shortcut_text(app, id);
         let on = crate::widgets::enabled(app, id);
-        if ui.add_enabled(on, crate::widgets::menu_row(tl!(label), sc)).clicked() {
+        let row = ui.add_enabled(on, crate::widgets::menu_row(tl!(label), sc));
+        crate::widgets::say_menu_item(&row, tl!(label), None);
+        if row.clicked() {
             let _ = app.run(id, params);
             ui.close();
         }
@@ -3926,7 +3928,7 @@ fn context_menu_rows(app: &mut WordApp, ui: &mut Ui) {
     if let Some((page, state)) = app.canvas.context_page_number {
         use doc4me_engine::cmd::page_number::PageNumber;
         let label = if state == PageNumber::Hidden { "Show Page Number on This Page" } else { "Hide Page Number on This Page" };
-        if ui.button(tl!(label)).clicked() {
+        if crate::widgets::menu_choice(ui, tl!(label)).clicked() {
             if let Err(error) = app.run("hf.hidePageNumber", json!({"page": page, "hide": state != PageNumber::Hidden})) {
                 let message = if error.contains("table") {
                     tl!("The page starts right after a table, so its page number can't be hidden on its own.").to_string()
@@ -3953,7 +3955,7 @@ fn context_menu_rows(app: &mut WordApp, ui: &mut Ui) {
             ui.label(egui::RichText::new(tl!("(no suggestions)")).italics());
         }
         for sgt in sugg {
-            if ui.button(egui::RichText::new(&sgt).strong()).clicked() {
+            if crate::widgets::menu_choice(ui, egui::RichText::new(&sgt).strong()).clicked() {
                 // The command changes the issue at the caret.
                 let before = app.session.sel.clone();
                 let moved = app.canvas.context_click.clone().map(|at| app.session.sel = doc4me_engine::Selection::caret(at)).is_some();
@@ -3973,7 +3975,9 @@ fn context_menu_rows(app: &mut WordApp, ui: &mut Ui) {
     }
     item(ui, app, "Cut", "edit.cut", json!({}));
     let copies = crate::widgets::enabled(app, "edit.copy");
-    if ui.add_enabled(copies, crate::widgets::menu_row(tl!("Copy"), crate::widgets::shortcut_text(app, "edit.copy"))).clicked() {
+    let copy = ui.add_enabled(copies, crate::widgets::menu_row(tl!("Copy"), crate::widgets::shortcut_text(app, "edit.copy")));
+    crate::widgets::say_menu_item(&copy, tl!("Copy"), None);
+    if copy.clicked() {
         // `WordApp::run` hands the copy to the system clipboard.
         let _ = app.run("edit.copy", json!({}));
         ui.close();
@@ -3995,7 +3999,7 @@ fn context_menu_rows(app: &mut WordApp, ui: &mut Ui) {
     if let Some(syn) = app.canvas.context_synonyms.clone().and_then(|v| v.as_array().cloned()).filter(|a| !a.is_empty()) {
         crate::ribbon_keys::sub_menu(ui, tl!("Synonyms"), |ui| {
             for w in syn.iter().filter_map(|x| x.as_str()) {
-                if ui.button(w).clicked() {
+                if crate::widgets::menu_choice(ui, w).clicked() {
                     // The word that was looked up; quotes around it stay.
                     let at = app.canvas.context_click.clone().unwrap_or_else(|| app.session.sel.focus.clone());
                     if let Some((anchor, focus)) = doc4me_engine::cmd::review::thesaurus_word(&app.session, &at) {
@@ -4016,11 +4020,11 @@ fn context_menu_rows(app: &mut WordApp, ui: &mut Ui) {
     match doc4me_engine::cmd::insert::link_here(&app.session) {
         Some(link) => {
             item(ui, app, "Edit Hyperlink…", "ui.dialog", json!({"name": "link"}));
-            if ui.button(tl!("Open Hyperlink")).clicked() {
+            if crate::widgets::menu_choice(ui, tl!("Open Hyperlink")).clicked() {
                 follow_link(app, &link.url);
                 ui.close();
             }
-            if ui.button(tl!("Copy Hyperlink")).clicked() {
+            if crate::widgets::menu_choice(ui, tl!("Copy Hyperlink")).clicked() {
                 ui.ctx().copy_text(link.url);
                 ui.close();
             }

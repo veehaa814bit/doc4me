@@ -4,7 +4,7 @@
 
 use crate::widgets::SteadyPick as _;
 use doc4me_doc::{Pos, StoryRef};
-use egui::{Stroke, Ui, vec2};
+use egui::{Rect, Stroke, Ui, vec2};
 use serde_json::{Value, json};
 
 use crate::WordApp;
@@ -72,27 +72,56 @@ fn dock_request() -> egui::Id {
     egui::Id::new("task_pane_dock_request")
 }
 
+/// Where a floating pane was left, brought back inside `screen`, which may be smaller than it was.
+fn saved_rect(app: &WordApp, key: &str, screen: Rect) -> Option<Rect> {
+    let [x, y, w, h] = *app.ui.pane_rects.get(key)?;
+    if ![x, y, w, h].iter().all(|n| n.is_finite()) || w <= 0.0 || h <= 0.0 {
+        return None;
+    }
+    let size = vec2(w.max(160.0), h.max(120.0)).min(screen.size());
+    let at = egui::pos2(x.min(screen.max.x - size.x).max(screen.min.x), y.min(screen.max.y - size.y).max(screen.min.y));
+    Some(Rect::from_min_size(at, size))
+}
+
 /// Show a task pane where the user keeps it: docked on the left or right, or floating over the
 /// document. `usual` is its side until it is moved.
 pub(crate) fn dock(app: &mut WordApp, ui: &mut Ui, key: &'static str, usual: &str, width: f32, add: impl FnOnce(&mut WordApp, &mut Ui)) {
     let t = Tokens::get(ui.ctx());
     let frame = egui::Frame::NONE.fill(t.panel).inner_margin(10).stroke(Stroke::new(1.0, t.border));
     let place = place(app, key, usual).to_string();
+    let screen = ui.ctx().content_rect();
+    let left = saved_rect(app, key, screen).unwrap_or_else(|| {
+        let at = egui::pos2((screen.center().x - width / 2.0).max(screen.min.x), screen.min.y + 160.0);
+        Rect::from_min_size(at, vec2(width, 420.0))
+    });
+    let floats = place == "float";
     let contents = |ui: &mut Ui| {
+        // As large as the user made it, not only as large as what it shows now.
+        if floats {
+            ui.set_min_size(ui.available_size());
+        }
         crate::ribbon_keys::stop(ui, crate::ribbon_keys::Region::Pane, ui.max_rect());
         add(app, ui);
     };
-    if place == "float" {
-        let screen = ui.ctx().content_rect();
-        egui::Window::new(key)
+    if floats {
+        let shown = egui::Window::new(key)
             .id(egui::Id::new(("task_pane_float", key)))
             .title_bar(false)
             .resizable(true)
-            .default_pos(egui::pos2((screen.center().x - width / 2.0).max(screen.min.x), screen.min.y + 160.0))
-            .default_size(vec2(width, 420.0))
+            .default_rect(left)
             .constrain_to(screen)
             .frame(frame.corner_radius(6).shadow(ui.style().visuals.window_shadow))
             .show(ui.ctx(), contents);
+        // Kept for the next start once a drag of the pane or of its edge is over.
+        if let Some(shown) = shown
+            && !ui.input(|i| i.pointer.any_down())
+        {
+            let r = shown.response.rect;
+            let now = [r.min.x, r.min.y, r.width(), r.height()];
+            if now.iter().all(|n| n.is_finite()) && app.ui.pane_rects.get(key) != Some(&now) {
+                app.ui.pane_rects.insert(key.into(), now);
+            }
+        }
     } else {
         // Each side keeps its own width.
         let id = egui::Id::new((key, place == "left"));

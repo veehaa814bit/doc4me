@@ -94,7 +94,7 @@ pub(crate) fn insert(app: &mut WordApp, picture: ClipboardPicture) -> Option<Res
         },
         ClipboardPicture::Unreadable(why) => {
             log::warn!("clipboard picture: {why}");
-            let e = crate::i18n::fmt(tl!("Couldn't read the picture on the clipboard: {error}"), &[("error", &why)]);
+            let e = crate::i18n::fmt(tl!("Couldn't read the picture on the clipboard: {error}"), &[("error", &crate::i18n::reason(&why))]);
             app.status(e.clone());
             Err(e)
         }

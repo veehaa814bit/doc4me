@@ -80,7 +80,7 @@ impl std::fmt::Display for UserFontError {
             UserFontError::Unusable(e) => write!(f, "the font couldn't be read: {e}"),
             UserFontError::AlreadyAvailable(families) => write!(f, "already available: {}", families.join(", ")),
             UserFontError::TooMany => write!(f, "too many added fonts (at most {MAX_USER_FONTS}); remove some first"),
-            UserFontError::NotUserFont(family) => write!(f, "{family:?} isn't a font you added"),
+            UserFontError::NotUserFont(family) => write!(f, "\"{family}\" isn't a font you added"),
         }
     }
 }

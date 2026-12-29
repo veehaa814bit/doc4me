@@ -168,7 +168,7 @@ fn schema_library_body(
         if let Some(store) = stores.iter().find(|store| store.id == *selected_store) {
             ui.label(crate::i18n::fmt(crate::tl!("Store: {store}"), &[("store", &store.id)]));
             if let Some(error) = &store.error {
-                ui.label(egui::RichText::new(error).small().color(ui.visuals().error_fg_color));
+                ui.label(egui::RichText::new(crate::i18n::refusal(error)).small().color(ui.visuals().error_fg_color));
             }
             if store.properties_part.is_none() {
                 ui.label(egui::RichText::new(crate::tl!("This store has no datastore properties part for schema references.")).small().weak());
@@ -275,7 +275,7 @@ fn attributes_body(
                 *selected_path = store.elements.first().map_or_else(String::new, |element| element.path.clone());
             }
             if let Some(error) = &store.error {
-                ui.label(egui::RichText::new(error).small().color(ui.visuals().error_fg_color));
+                ui.label(egui::RichText::new(crate::i18n::refusal(error)).small().color(ui.visuals().error_fg_color));
             }
             if store.elements.is_empty() {
                 ui.label(crate::tl!("This store has no elements available for editing."));
@@ -409,7 +409,7 @@ fn qualified_label(name: &str, namespace: Option<&str>, show_namespaces: bool) -
 
 fn show_message(ui: &mut Ui, message: &str) {
     if !message.is_empty() {
-        ui.label(egui::RichText::new(message).small().color(ui.visuals().error_fg_color));
+        ui.label(egui::RichText::new(crate::i18n::refusal(message)).small().color(ui.visuals().error_fg_color));
     }
 }
 

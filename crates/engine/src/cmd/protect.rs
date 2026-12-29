@@ -144,7 +144,7 @@ fn restrict(s: &mut Session, v: &Value) -> CmdResult {
     if let Some(m) = mode
         && !MODES.contains(&m)
     {
-        return Err(CmdError::Params(format!("unknown `mode` {m:?}: none, readOnly, comments, trackedChanges or forms")));
+        return Err(CmdError::Params(format!("unknown `mode` \"{m}\": none, readOnly, comments, trackedChanges or forms")));
     }
     let formatting = p::bool(v, "formatting");
     let explicit_stop = p::bool(v, "stop") == Some(true);
@@ -420,7 +420,7 @@ fn check_formatting(s: &Session, id: &str, params: &Value) -> Result<(), CmdErro
     };
     if let Some(name) = style {
         let locked = s.doc.styles.styles.iter().any(|st| st.locked && (st.id == name || st.name.eq_ignore_ascii_case(name)));
-        return if locked { Err(CmdError::Disabled(format!("{id}: the style {name:?} is locked in this document"))) } else { Ok(()) };
+        return if locked { Err(CmdError::Disabled(format!("{id}: the style \"{name}\" is locked in this document"))) } else { Ok(()) };
     }
     let direct = (id.starts_with("format.")
         && !matches!(id, "format.changeCase" | "format.thaiDigits" | "format.arabicDigits" | "format.state" | "format.fontDialog"))

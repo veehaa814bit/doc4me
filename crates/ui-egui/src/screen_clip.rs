@@ -96,7 +96,7 @@ pub(crate) fn poll(app: &mut WordApp, ctx: &egui::Context) {
 
 fn failed(app: &mut WordApp, reason: &str) {
     log::warn!("screen clipping: {reason}");
-    app.status(crate::i18n::fmt(tl!("Screen clipping didn't work: {reason}"), &[("reason", reason)]));
+    app.status(crate::i18n::fmt(tl!("Screen clipping didn't work: {reason}"), &[("reason", &crate::i18n::reason(reason))]));
 }
 
 #[cfg(test)]

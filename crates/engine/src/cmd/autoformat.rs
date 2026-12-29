@@ -645,7 +645,7 @@ fn review(s: &mut Session, v: &Value) -> CmdResult {
                 };
             }
         }
-        Some(other) => return Err(CmdError::Params(format!("unknown action {other:?}"))),
+        Some(other) => return Err(CmdError::Params(format!("unknown action \"{other}\""))),
     }
     Ok(json!({"changes": changes(s)}))
 }

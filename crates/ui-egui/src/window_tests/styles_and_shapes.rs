@@ -10,7 +10,7 @@ use serde_json::json;
 
 use crate::WordApp;
 use crate::dialogs::Dialog;
-use crate::ribbon::window_ribbon::{click_button, click_row, tab_harness};
+use crate::ribbon::window_ribbon::{checked, click_button, click_row, tab_harness};
 use crate::window_app::harness;
 use crate::window_rig::{BuildApp as _, Window, builder, frames};
 
@@ -155,7 +155,7 @@ fn a_canvas_outline_keeps_its_colour_with_a_new_weight() {
     let mut h = tab_harness(a, "Shape Format");
     click_button(&mut h, "Shape Outline");
     click_row(&mut h, "Weight");
-    h.get_by_label_contains("1.5 pt ✓");
+    assert!(checked(&h).iter().any(|row| row == "1.5 pt"), "its weight is ticked: {:?}", checked(&h));
     click_row(&mut h, "3 pt");
     let blue = doc4me_doc::Rgb::parse("1F4E79").unwrap();
     assert_eq!(crate::ribbon::selected_outline(&h.state().session), Some((blue, 3.0)));

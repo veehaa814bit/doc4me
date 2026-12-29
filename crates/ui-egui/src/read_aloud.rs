@@ -64,7 +64,7 @@ fn message(e: &str) -> String {
         "no speech program on this system" => tl!("no speech program on this system"),
         other => other,
     };
-    crate::i18n::fmt(template, &[("reason", reason)])
+    crate::i18n::fmt(template, &[("reason", &crate::i18n::reason(reason))])
 }
 
 /// The page rectangles (in page units) of the sentence being read, to highlight.
@@ -156,7 +156,7 @@ pub fn show(app: &mut WordApp, ctx: &egui::Context) {
                 run = Some(("readAloud.skipCitations", json!({"value": skip})));
             }
             if let Some(e) = app.session.read_aloud.error() {
-                ui.label(egui::RichText::new(e).color(t.red).small());
+                ui.label(egui::RichText::new(crate::i18n::refusal(&e)).color(t.red).small());
             }
         });
     if !open {

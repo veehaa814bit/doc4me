@@ -1385,6 +1385,29 @@ pub fn name_field(resp: &Response, name: &str) {
     resp.ctx.accesskit_node_builder(resp.id, |node| node.set_label(name));
 }
 
+/// Tell a screen reader that a row just shown is an item of a menu, not a button. `ticked` is for a
+/// row with a tick mark: whether it has it. A tick at the end of `label` is read as one too.
+pub(crate) fn say_menu_item(row: &Response, label: &str, ticked: Option<bool>) {
+    use egui::accesskit::{Role, Toggled};
+    let (name, ticked) = label.strip_suffix(" ✓").map_or((label, ticked), |name| (name, Some(true)));
+    row.ctx.accesskit_node_builder(row.id, |node| {
+        node.set_label(name);
+        node.set_role(if ticked.is_some() { Role::MenuItemCheckBox } else { Role::MenuItem });
+        if let Some(on) = ticked {
+            node.set_toggled(if on { Toggled::True } else { Toggled::False });
+        }
+    });
+}
+
+/// A row of a menu that runs no command of its own: a suggestion, a synonym, a link's row.
+pub(crate) fn menu_choice(ui: &mut Ui, text: impl Into<egui::RichText>) -> Response {
+    let text = text.into();
+    let name = text.text().to_string();
+    let row = ui.button(text);
+    say_menu_item(&row, &name, None);
+    row
+}
+
 /// Tell a screen reader that a link just shown is one: egui's selectable text says it is a label.
 pub fn say_link(link: Response) -> Response {
     link.ctx.accesskit_node_builder(link.id, |node| node.set_role(egui::accesskit::Role::Link));

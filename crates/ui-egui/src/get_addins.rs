@@ -33,7 +33,7 @@ pub(crate) fn open(app: &mut WordApp) {
     let mut store = Store::default();
     match crate::net::start(app, FetchRequest::get(addins::CATALOG_URL, addins::MAX_CATALOG_BYTES)) {
         Ok(rx) => store.catalog = Some(Pending::new(rx)),
-        Err(e) => store.message = Some(crate::i18n::fmt(tl!("Couldn't get the add-in list: {reason}"), &[("reason", &e)])),
+        Err(e) => store.message = Some(crate::i18n::fmt(tl!("Couldn't get the add-in list: {reason}"), &[("reason", &crate::i18n::reason(&e))])),
     }
     store.mine = store.catalog.is_none() && !app.ui.addins.is_empty();
     app.addins_store = Some(store);
@@ -95,7 +95,9 @@ pub(crate) fn poll(app: &mut WordApp, ctx: &egui::Context) {
                     store.message = entries.is_empty().then(|| tl!("No add-ins are listed yet.").to_string());
                     store.entries = entries;
                 }
-                Err(e) => store.message = Some(crate::i18n::fmt(tl!("Couldn't get the add-in list: {reason}"), &[("reason", &e)])),
+                Err(e) => {
+                    store.message = Some(crate::i18n::fmt(tl!("Couldn't get the add-in list: {reason}"), &[("reason", &crate::i18n::reason(&e))]))
+                }
             }
         }
     }
@@ -115,7 +117,7 @@ pub(crate) fn poll(app: &mut WordApp, ctx: &egui::Context) {
         if let Some(store) = app.addins_store.as_mut() {
             store.message = Some(match result {
                 Ok(_) => crate::i18n::fmt(tl!("{name} was added. Its macros are under My Add-ins and View › Macros."), &[("name", &entry.name)]),
-                Err(e) => crate::i18n::fmt(tl!("Couldn't add {name}: {reason}"), &[("name", &entry.name), ("reason", &e)]),
+                Err(e) => crate::i18n::fmt(tl!("Couldn't add {name}: {reason}"), &[("name", &entry.name), ("reason", &crate::i18n::reason(&e))]),
             });
         }
     }
@@ -130,7 +132,10 @@ fn start_add(app: &mut WordApp, entry: Entry) {
             store.message = Some(tl!("Downloading…").to_string());
             store.adding = Some((entry, Pending::new(rx)));
         }
-        Err(e) => store.message = Some(crate::i18n::fmt(tl!("Couldn't add {name}: {reason}"), &[("name", &entry.name), ("reason", &e)])),
+        Err(e) => {
+            store.message =
+                Some(crate::i18n::fmt(tl!("Couldn't add {name}: {reason}"), &[("name", &entry.name), ("reason", &crate::i18n::reason(&e))]))
+        }
     }
 }
 
@@ -146,7 +151,7 @@ pub(crate) fn show(app: &mut WordApp, ctx: &egui::Context) {
     let mut add = None;
     let mut run = None;
     let mut drop_id = None;
-    egui::Window::new(tl!("Add-ins"))
+    let window = egui::Window::new(tl!("Add-ins"))
         .id(egui::Id::new("get-addins"))
         .open(&mut open)
         .collapsible(false)
@@ -213,6 +218,9 @@ pub(crate) fn show(app: &mut WordApp, ctx: &egui::Context) {
                     .color(t.text_dim),
             );
         });
+    if window.is_some_and(|w| crate::dialog_keys::escape_leaves(ctx, w.response.layer_id)) {
+        open = false;
+    }
     if let Some(e) = add {
         start_add(app, e);
     }

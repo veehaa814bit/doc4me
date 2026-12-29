@@ -339,7 +339,7 @@ fn autocorrect_options(s: &mut Session, v: &Value) -> CmdResult {
         if AUTOCORRECT.iter().any(|(a, _)| *a == f) && !ac.removed.iter().any(|r| r == f) {
             ac.removed.push(f.to_string());
         } else if n == ac.entries.len() {
-            return Err(CmdError::Params(format!("no AutoCorrect entry {f:?}")));
+            return Err(CmdError::Params(format!("no AutoCorrect entry \"{f}\"")));
         }
     }
     if let Some(e) = p::str(v, "addException") {
@@ -866,7 +866,7 @@ fn language(s: &mut Session, v: &Value) -> CmdResult {
     let lang = match p::str(v, "lang") {
         Some(t) => Some(
             doc4me_proof::lang::normalize_tag(t)
-                .ok_or_else(|| CmdError::Params(format!("`lang` must be a language tag such as pl-PL or en-US, not {t:?}")))?,
+                .ok_or_else(|| CmdError::Params(format!("`lang` must be a language tag such as pl-PL or en-US, not \"{t}\"")))?,
         ),
         None => None,
     };
@@ -926,7 +926,7 @@ fn language(s: &mut Session, v: &Value) -> CmdResult {
 fn preferred_language(s: &mut Session, v: &Value) -> CmdResult {
     let raw = p::req_str(v, "lang")?;
     let lang = doc4me_proof::lang::normalize_tag(raw)
-        .ok_or_else(|| CmdError::Params(format!("`lang` must be a language tag such as pl-PL or en-US, not {raw:?}")))?;
+        .ok_or_else(|| CmdError::Params(format!("`lang` must be a language tag such as pl-PL or en-US, not \"{raw}\"")))?;
     s.prefs.default_language = Some(lang.clone());
     Ok(json!({"preferred": lang}))
 }

@@ -90,7 +90,7 @@ fn chinese_conversion(s: &mut Session, v: &Value) -> CmdResult {
         }
         Some("simplified") => Direction::Simplified,
         Some("traditional") => Direction::Traditional,
-        Some(other) => return Err(CmdError::Params(format!("to: simplified or traditional, not {other:?}"))),
+        Some(other) => return Err(CmdError::Params(format!("to: simplified or traditional, not \"{other}\""))),
     };
     convert(s, to, p::bool(v, "variants").unwrap_or(false))
 }

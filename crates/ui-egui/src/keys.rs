@@ -120,8 +120,9 @@ fn dispatch(app: &mut WordApp, key: Key, m: Modifiers) -> bool {
     let Some(name) = key_name(key) else { return false };
     let reg = app.session.registry.clone();
     if let Some(spec) = app.session.keymap.resolve(&reg, &combo(m, name, true)) {
-        if app.run(spec.id, json!({})).is_ok() {
-            crate::announce::after_shortcut(app, spec.id);
+        let id = browsing(app, spec.id);
+        if app.run(id, json!({})).is_ok() {
+            crate::announce::after_shortcut(app, id);
         }
         return true;
     }
@@ -133,7 +134,21 @@ fn dispatch(app: &mut WordApp, key: Key, m: Modifiers) -> bool {
         let _ = app.run(spec.id, params);
         return true;
     }
+    // The way back from an interface size that leaves no room to reach Options.
+    if key == Key::Num0 && m.command && m.shift && !m.alt {
+        return app.run("ui.resetInterfaceSize", json!({})).is_ok();
+    }
     false
+}
+
+/// Ctrl+Page Down and Up go through what was last searched for, as in Word: from match to match
+/// while there are any, else from page to page.
+fn browsing<'a>(app: &WordApp, id: &'a str) -> &'a str {
+    match id {
+        "caret.nextPage" if !app.session.find.results.is_empty() => "edit.findNext",
+        "caret.prevPage" if !app.session.find.results.is_empty() => "edit.findPrevious",
+        _ => id,
+    }
 }
 
 /// How a command bound to a plain key runs when Shift is also held and nothing is bound to the

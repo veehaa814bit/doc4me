@@ -546,6 +546,7 @@ pub(crate) fn mi_icon(ui: &mut Ui, app: &mut WordApp, icon: &str, label: &str, i
     let sc = crate::widgets::shortcut_text(app, id);
     let enabled = crate::widgets::enabled(app, id);
     let resp = ui.add_enabled_ui(enabled, |ui| crate::widgets::icon_menu_item(ui, icon, tl!(label), &sc, 200.0)).inner;
+    crate::widgets::say_menu_item(&resp, tl!(label), None);
     if resp.clicked() {
         crate::widgets::run_from_ribbon(app, id, params);
         ui.close();
@@ -577,6 +578,7 @@ fn mi_wide(ui: &mut Ui, app: &mut WordApp, text: &str, id: &str, params: Value, 
     let sc = crate::widgets::shortcut_text(app, id);
     let enabled = crate::widgets::enabled(app, id);
     let resp = ui.add_enabled(enabled, crate::widgets::menu_row(text, sc).min_size(vec2(width, 0.0)));
+    crate::widgets::say_menu_item(&resp, text, None);
     if resp.clicked() {
         crate::widgets::run_from_ribbon(app, id, params);
         ui.close();
@@ -792,6 +794,7 @@ pub(crate) fn mi_check(ui: &mut Ui, app: &mut WordApp, label: &str, checked: boo
     let mark = if checked { mark } else { mark.color(egui::Color32::TRANSPARENT) };
     let enabled = crate::widgets::enabled(app, id);
     let resp = ui.add_enabled(enabled, egui::Button::new((mark, tl!(label))).selected(checked).min_size(vec2(200.0, 0.0)));
+    crate::widgets::say_menu_item(&resp, tl!(label), Some(checked));
     if resp.clicked() {
         crate::widgets::run_from_ribbon(app, id, params);
         ui.close();
@@ -2637,6 +2640,7 @@ fn smart_art_design(app: &mut WordApp, ui: &mut Ui) {
     group(ui, "Reset", None, app, |ui, app| {
         big(ui, app, "resetGraphic", "Reset\nGraphic", "smartArt.reset", json!({}), false);
     });
+    graphic_size(app, ui);
 }
 
 /// Chart Design: the selected chart's elements (title, legend, data labels), its data and type,
@@ -2672,6 +2676,11 @@ fn chart_design(app: &mut WordApp, ui: &mut Ui) {
     group(ui, "Type", None, app, |ui, app| {
         big(ui, app, "changeChartType", "Change\nChart Type", "chart.type", json!({}), false);
     });
+    graphic_size(app, ui);
+}
+
+/// Chart Design and SmartArt Design › Size: the graphic's height and width as it is drawn.
+fn graphic_size(app: &mut WordApp, ui: &mut Ui) {
     group(ui, "Size", None, app, |ui, app| {
         let (w0, h0) = doc4me_engine::cmd::objects::selected_size(&mut app.session).unwrap_or((0.0, 0.0));
         stack(ui, |ui| {

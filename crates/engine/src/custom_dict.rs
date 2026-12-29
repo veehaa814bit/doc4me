@@ -74,7 +74,7 @@ fn encode(lines: &[String], encoding: Encoding) -> Vec<u8> {
 fn read(path: &Path) -> Result<(Encoding, Vec<String>), CmdError> {
     let name = path.to_string_lossy();
     if !path.is_absolute() || name.chars().any(char::is_control) {
-        return Err(CmdError::Params(format!("`customDictionary`: {name:?} isn't a full path to a file")));
+        return Err(CmdError::Params(format!("`customDictionary`: \"{name}\" isn't a full path to a file")));
     }
     crate::file_access::check_read(&name).map_err(CmdError::Failed)?;
     crate::file_access::check_write(&name).map_err(CmdError::Failed)?;

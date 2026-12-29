@@ -1495,7 +1495,7 @@ fn keep_place(s: &mut Session, a: &Pos, b: &Pos, len: usize, at: &Pos) {
 
 fn goto(s: &mut Session, v: &Value) -> CmdResult {
     if let Some(t) = p::str(v, "to") {
-        let to = parse_destination(t).ok_or_else(|| CmdError::Params(format!("{t:?} isn't a destination (p3, s2, l10, s2p3, +2, -1, %50)")))?;
+        let to = parse_destination(t).ok_or_else(|| CmdError::Params(format!("\"{t}\" isn't a destination (p3, s2, l10, s2p3, +2, -1, %50)")))?;
         if let Some((at, page)) = destination(s, &to, false) {
             s.sel = Selection::caret(at);
             s.page_hint = page;

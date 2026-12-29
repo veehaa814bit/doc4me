@@ -131,7 +131,7 @@ pub(crate) fn stop(app: &mut WordApp) {
 
 fn failed(app: &mut WordApp, reason: &str) {
     log::warn!("dictation: {reason}");
-    app.status(crate::i18n::fmt(tl!("Dictation stopped: {reason}"), &[("reason", reason)]));
+    app.status(crate::i18n::fmt(tl!("Dictation stopped: {reason}"), &[("reason", &crate::i18n::reason(reason))]));
 }
 
 /// Type `text` at the insertion point, with a space before it when it follows a word (not in

@@ -388,6 +388,8 @@ pub struct UiState {
     pub display_server: ui_commands::DisplayServer,
     /// Where the user put the task panes: `left`, `right` or `float` by pane key.
     pub pane_docks: std::collections::BTreeMap<String, String>,
+    /// Where the user left each floating task pane, `[x, y, width, height]` by pane key.
+    pub pane_rects: std::collections::BTreeMap<String, [f32; 4]>,
     /// Task panes the user moved in front of others, by key; the rest keep their usual order.
     pub pane_order: Vec<String>,
     /// Snap selected pictures and shapes to nearby page, margin and object edges.
@@ -525,6 +527,7 @@ impl Default for UiState {
             start_screen: false,
             display_server: Default::default(),
             pane_docks: Default::default(),
+            pane_rects: Default::default(),
             pane_order: Vec::new(),
             alignment_guides: true,
             keyboard: doc4me_engine::KeyMap::default(),
@@ -1392,7 +1395,7 @@ impl WordApp {
                 if let Some(saves) = &saves {
                     let _ = saves.take_started();
                 }
-                let msg = i18n::fmt(tl!("Couldn't download {name}: {error}"), &[("name", &name), ("error", &e)]);
+                let msg = i18n::fmt(tl!("Couldn't download {name}: {error}"), &[("name", &name), ("error", &i18n::reason(&e))]);
                 log::error!("download of {name} failed: {e}");
                 self.status(msg.clone());
                 restore(&mut self.session.doc, stamps);
@@ -1550,7 +1553,7 @@ impl WordApp {
                 Ok(PromptSave::Saved) if panes::has_drafts(self, document) => {
                     let error = panes::flush_comment_drafts(self).unwrap_or_default();
                     return Err(self.prompt_again(
-                        i18n::fmt(tl!("What you typed in a comment isn't saved: {error}"), &[("error", &error)]),
+                        i18n::fmt(tl!("What you typed in a comment isn't saved: {error}"), &[("error", &i18n::reason(&error))]),
                         then,
                         params,
                         document,
@@ -1642,7 +1645,7 @@ impl WordApp {
         log::warn!("{path}: {error}");
         // Some causes begin with the path, which the message has already.
         let cause = error.strip_prefix(path).and_then(|e| e.strip_prefix(": ")).unwrap_or(error);
-        let said = i18n::fmt(tl!("Couldn't open {path}: {error}"), &[("path", path), ("error", cause)]);
+        let said = i18n::fmt(tl!("Couldn't open {path}: {error}"), &[("path", path), ("error", &i18n::reason(cause))]);
         self.status(said.clone());
         said
     }
@@ -1717,7 +1720,10 @@ impl WordApp {
 
     fn save_failed(&mut self, error: &str, then: String, params: Value, document: u64) -> String {
         let name = self.prompt_name();
-        let message = i18n::fmt(tl!("Couldn't save {name}, so it is still open and nothing was lost: {error}"), &[("name", &name), ("error", error)]);
+        let message = i18n::fmt(
+            tl!("Couldn't save {name}, so it is still open and nothing was lost: {error}"),
+            &[("name", &name), ("error", &i18n::reason(error))],
+        );
         log::error!("save from the Save Changes prompt failed: {error}");
         self.prompt_again(message, then, params, document)
     }
@@ -1746,7 +1752,7 @@ impl WordApp {
                     }
                 }
                 if let async_saves::SaveOutcome::Failed(error) = &outcome {
-                    let msg = i18n::fmt(tl!("Couldn't download {name}: {error}"), &[("name", &save.name), ("error", error)]);
+                    let msg = i18n::fmt(tl!("Couldn't download {name}: {error}"), &[("name", &save.name), ("error", &i18n::reason(error))]);
                     log::error!("the save picker couldn't save {}: {error}", save.name);
                     self.status(msg);
                 }
@@ -2161,7 +2167,7 @@ impl WordApp {
                 if let Some(v) = s("value") {
                     match theme::Appearance::from_code(v) {
                         Some(a) => self.ui.theme = a,
-                        None => return Some(Err(format!("unknown theme {v:?}; use light, dark or system"))),
+                        None => return Some(Err(format!("unknown theme \"{v}\"; use light, dark or system"))),
                     }
                 }
                 json!({"theme": self.ui.theme.code(), "dark": self.ui_is_dark()})
@@ -2169,7 +2175,7 @@ impl WordApp {
             "ui.bandMotif" => {
                 if let Some(value) = s("value") {
                     let Some(motif) = theme::BandMotif::from_code(value) else {
-                        return Some(Err(format!("unknown motif {value:?}; use none, prajamYam, krajang, kanKhod, pikul or phaKhaoMa")));
+                        return Some(Err(format!("unknown motif \"{value}\"; use none, prajamYam, krajang, kanKhod, pikul or phaKhaoMa")));
                     };
                     self.ui.band_motif = motif;
                 }
@@ -2240,7 +2246,7 @@ impl WordApp {
                 if let Some(v) = s("value") {
                     match theme::Animations::from_code(v) {
                         Some(a) => self.ui.animations = a,
-                        None => return Some(Err(format!("unknown animations setting {v:?}; use system, on or off"))),
+                        None => return Some(Err(format!("unknown animations setting \"{v}\"; use system, on or off"))),
                     }
                 }
                 self.read_system_animations();
@@ -2463,7 +2469,7 @@ impl WordApp {
             }
             Err(e) => {
                 log::error!("print failed: {e}");
-                let msg = i18n::fmt(tl!("Print failed: {error}"), &[("error", &e)]);
+                let msg = i18n::fmt(tl!("Print failed: {error}"), &[("error", &i18n::reason(&e))]);
                 self.status(msg.clone());
                 Err(msg)
             }
@@ -2489,7 +2495,7 @@ impl WordApp {
             }
             Err(e) => {
                 log::warn!("make default app: {e}");
-                let msg = i18n::fmt(tl!("Couldn't make Doc4Me the default: {error}"), &[("error", &e)]);
+                let msg = i18n::fmt(tl!("Couldn't make Doc4Me the default: {error}"), &[("error", &i18n::reason(&e))]);
                 self.status(msg.clone());
                 Err(msg)
             }
@@ -2519,7 +2525,7 @@ impl WordApp {
             return match download(&name, &bytes) {
                 Ok(()) => Ok(json!({"downloaded": name, "bytes": bytes.len()})),
                 Err(error) => {
-                    let message = i18n::fmt(tl!("Couldn't download {name}: {error}"), &[("name", &name), ("error", &error)]);
+                    let message = i18n::fmt(tl!("Couldn't download {name}: {error}"), &[("name", &name), ("error", &i18n::reason(&error))]);
                     self.status(message.clone());
                     Err(message)
                 }
@@ -2797,7 +2803,8 @@ impl WordApp {
             Ok(_) if same_document => self.status(tl!("The cloud copy was saved; newer local edits still need saving.")),
             Ok(_) => log::info!("saved a cloud document that is no longer open: {}", save.name),
             Err(error) => {
-                let message = i18n::fmt(tl!("Couldn't save {name} to cloud storage: {error}"), &[("name", &save.name), ("error", &error)]);
+                let message =
+                    i18n::fmt(tl!("Couldn't save {name} to cloud storage: {error}"), &[("name", &save.name), ("error", &i18n::reason(&error))]);
                 self.status(message);
             }
         }
@@ -3068,7 +3075,10 @@ impl WordApp {
             if let Err(e) = self.session.run("file.save", &json!({"ifUnchanged": true})) {
                 log::warn!("AutoSave failed: {e}");
                 self.autosave_file.allowed = None;
-                self.status(i18n::fmt(tl!("AutoSave failed: {error}. Save the document to turn AutoSave back on."), &[("error", &e.to_string())]));
+                self.status(i18n::fmt(
+                    tl!("AutoSave failed: {error}. Save the document to turn AutoSave back on."),
+                    &[("error", &i18n::reason(&e.to_string()))],
+                ));
             }
         }
     }
@@ -5956,8 +5966,69 @@ mod tests {
         assert_eq!((odd.theme, odd.tab.as_str()), (Appearance::Light, "Insert"));
     }
 
+    /// Ctrl+Page Down and Up go from match to match while a search has any, and from page to page
+    /// otherwise, as in Word.
+    #[test]
+    fn ctrl_page_keys_browse_the_matches_of_a_search() {
+        let mut a = crate::window_app::app();
+        a.autosave = false;
+        a.run("text.insert", json!({"text": "lamp one lamp two lamp"})).unwrap();
+        a.run("insert.pageBreak", json!({})).unwrap();
+        a.run("text.insert", json!({"text": "second page"})).unwrap();
+        a.run("caret.docStart", json!({})).unwrap();
+        a.run("edit.find", json!({"text": "lamp"})).unwrap();
+        let mut h = crate::window_app::harness(a);
+        h.run_steps(4);
+        let press = |h: &mut egui_kittest::Harness<'static, WordApp>, key: egui::Key| {
+            h.state_mut().canvas.want_focus = true;
+            h.run_steps(3);
+            h.key_press_modifiers(egui::Modifiers::COMMAND, key);
+            h.run_steps(3);
+        };
+        let at = |h: &egui_kittest::Harness<'static, WordApp>| h.state().session.sel.focus.off;
+        let first = at(&h);
+        press(&mut h, egui::Key::PageDown);
+        assert_eq!(h.state().session.selected_text(), "lamp");
+        assert!(at(&h) > first, "the next match");
+        press(&mut h, egui::Key::PageUp);
+        assert_eq!((h.state().session.selected_text().as_str(), at(&h)), ("lamp", first), "and back");
+        h.state_mut().session.clear_find_results();
+        press(&mut h, egui::Key::PageDown);
+        assert!(h.state().session.sel.is_collapsed(), "no match is selected: the top of the next page");
+    }
+
     /// #475: the interface size is kept between runs; junk saved values read as 100 % and
     /// out-of-range ones are clamped, without losing the other preferences.
+    /// Ctrl+Shift+0 returns to the usual interface size, unless it is bound to something else or
+    /// typed with AltGr.
+    #[test]
+    fn ctrl_shift_0_resets_the_interface_size() {
+        let press = |h: &mut egui_kittest::Harness<'static, WordApp>, modifiers: egui::Modifiers| {
+            let key = |pressed| egui::Event::Key { key: egui::Key::Num0, physical_key: Some(egui::Key::Num0), pressed, repeat: false, modifiers };
+            h.event(key(true));
+            h.event(key(false));
+            h.run_steps(3);
+        };
+        let shift = egui::Modifiers { ctrl: true, command: true, shift: true, ..Default::default() };
+        let mut h = crate::window_app::harness(crate::window_app::app());
+        h.state_mut().run("ui.interfaceSize", json!({"percent": 150})).unwrap();
+        h.run_steps(3);
+        press(&mut h, egui::Modifiers { alt: true, shift: false, ..shift });
+        assert_eq!(h.state().ui.interface_size.percent(), 150, "AltGr+0 types a character");
+        press(&mut h, shift);
+        assert_eq!(h.state().ui.interface_size.percent(), 100);
+        h.state_mut().run("ui.interfaceSize", json!({"percent": 150})).unwrap();
+        {
+            let session = &mut h.state_mut().session;
+            let registry = session.registry.clone();
+            session.keymap.assign(&registry, "view.focus", "Mod+Shift+0").unwrap();
+        }
+        h.run_steps(3);
+        press(&mut h, shift);
+        assert_eq!(h.state().ui.interface_size.percent(), 150, "the person's own shortcut wins");
+        assert!(h.state().session.view.focus_mode);
+    }
+
     #[test]
     fn interface_size_survives_a_restart_and_clamps_junk() {
         let mut a = app();

@@ -4287,3 +4287,453 @@ spacing	Normal	ปกติ
 	Expand All	ขยายทั้งหมด
 	Collapse All	ยุบทั้งหมด
 	Show Heading Levels	แสดงระดับหัวเรื่อง
+	the copied content is damaged	เนื้อหาที่คัดลอกมาเสียหาย
+	the add-in catalog lists no add-ins	แคตตาล็อก Add-in ไม่มี Add-in
+	the add-in is too large	Add-in มีขนาดใหญ่เกินไป
+	the add-in doesn't match its catalog entry (SHA-256)	Add-in ไม่ตรงกับรายการในแคตตาล็อก (SHA-256)
+	the add-in has no valid id	Add-in ไม่มีรหัสที่ใช้ได้
+	the add-in has no macros	Add-in ไม่มีแมโคร
+	the add-in has too many macros	Add-in มีแมโครมากเกินไป
+	an add-in macro has no name	แมโครใน Add-in ไม่มีชื่อ
+	there are no AutoFormat changes to review (run AutoFormat with review)	ไม่มีการเปลี่ยนแปลงจากการจัดรูปแบบอัตโนมัติให้ตรวจทาน
+	the document changed after AutoFormat, so its changes can't be reviewed any more	เอกสารเปลี่ยนไปหลังจัดรูปแบบอัตโนมัติ จึงตรวจทานการเปลี่ยนแปลงนั้นไม่ได้แล้ว
+	the paragraph at the insertion point wasn't changed by AutoFormat	การจัดรูปแบบอัตโนมัติไม่ได้เปลี่ยนย่อหน้าตรงเคอร์เซอร์
+	that change is gone	การเปลี่ยนแปลงนั้นไม่มีอยู่แล้ว
+	select a drawing canvas first	เลือกพื้นที่วาดภาพก่อน
+	the drawing canvas is full	พื้นที่วาดภาพเต็มแล้ว
+	the member could not be copied	คัดลอกชิ้นส่วนนั้นไม่ได้
+	no text on that page	หน้านั้นไม่มีข้อความ
+	no table cells are selected	ยังไม่ได้เลือกเซลล์ของตาราง
+	this chart can't be edited	แก้ไขแผนภูมินี้ไม่ได้
+	a placeholder's name is letters, digits, _ and -, with no spaces	ชื่อตัวยึดตำแหน่งใช้ได้เฉพาะตัวอักษร ตัวเลข _ และ - โดยไม่มีช่องว่าง
+	lists go in the main text	รายการประเภทนี้ต้องอยู่ในเนื้อความหลัก
+	the identifier is one letter, A–Z	ตัวระบุเป็นตัวอักษรเดียว A–Z
+	the category is 1–16	หมวดเป็นเลข 1–16
+	a category name has up to 40 characters, on one line, without quotes	ชื่อหมวดยาวได้ไม่เกิน 40 ตัวอักษร อยู่ในบรรทัดเดียว และไม่มีเครื่องหมายคำพูด
+	the category is 0 (All) or 1–16	หมวดเป็น 0 (ทั้งหมด) หรือ 1–16
+	cross-reference target is gone	ไม่มีสิ่งที่การอ้างอิงโยงชี้ถึงแล้ว
+	select a connector first	เลือกเส้นเชื่อมต่อก่อน
+	select a line first	เลือกเส้นก่อน
+	connectors glue to shapes and text boxes	เส้นเชื่อมต่อยึดกับรูปร่างและกล่องข้อความได้เท่านั้น
+	only floating connectors in the body text can be glued	ยึดได้เฉพาะเส้นเชื่อมต่อแบบลอยในเนื้อความ
+	a connector's ends stay on its page	ปลายทั้งสองของเส้นเชื่อมต่อต้องอยู่ในหน้าเดียวกัน
+	the selection isn't in a content control	ส่วนที่เลือกไม่ได้อยู่ในตัวควบคุมเนื้อหา
+	the selection isn't in a check box	ส่วนที่เลือกไม่ได้อยู่ในช่องทำเครื่องหมาย
+	the selection isn't in a combo box or drop-down list	ส่วนที่เลือกไม่ได้อยู่ในกล่องคำสั่งผสมหรือรายการดรอปดาวน์
+	the selection isn't in a date picker	ส่วนที่เลือกไม่ได้อยู่ในตัวเลือกวันที่
+	Select a different radio choice to change the group.	เลือกปุ่มตัวเลือกอื่นเพื่อเปลี่ยนค่าของกลุ่ม
+	The radio choices overlap or span multiple paragraphs.	ปุ่มตัวเลือกซ้อนทับกันหรือคร่อมหลายย่อหน้า
+	no such entry	ไม่มีรายการนี้
+	the page has no picture	หน้านี้ไม่มีรูปภาพ
+	not a supported image (PNG, JPEG, GIF, WebP, BMP)	ไม่ใช่ไฟล์รูปภาพที่รองรับ (PNG, JPEG, GIF, WebP, BMP)
+	no ink stroke there	ตรงนั้นไม่มีเส้นหมึก
+	no text on that page to anchor to	หน้านั้นไม่มีข้อความให้ยึดตำแหน่ง
+	a lasso loop needs at least three points	ลากบ่วงบาศให้เป็นวงรอบสิ่งที่ต้องการเลือก
+	nothing is selected with the lasso	ยังไม่ได้เลือกอะไรด้วยบ่วงบาศ
+	nothing selected can be moved	สิ่งที่เลือกย้ายไม่ได้
+	nothing selected to delete	ยังไม่ได้เลือกสิ่งที่จะลบ
+	nothing selected has an outline to recolour	สิ่งที่เลือกไม่มีเส้นกรอบให้เปลี่ยนสี
+	none of the selected strokes looks like a shape	ไม่มีเส้นที่เลือกเส้นใดดูเป็นรูปร่าง
+	there is no ink to replay	ไม่มีหมึกให้เล่นซ้ำ
+	use Stop Protection to lift the document's protection	ใช้หยุดการป้องกันเพื่อยกเลิกการป้องกันเอกสาร
+	whole cells or a column of text can't be dragged	ลากเซลล์ทั้งเซลล์หรือข้อความแบบคอลัมน์ไม่ได้
+	select the text to drag first	เลือกข้อความที่จะลากก่อน
+	there's no text there to drop into	ตรงนั้นไม่มีข้อความให้วางลง
+	dropped onto the selection itself: nothing moves	วางทับส่วนที่เลือกเอง จึงไม่มีอะไรย้าย
+	no followed hyperlink to go back from	ยังไม่ได้เปิดลิงก์ที่จะย้อนกลับได้
+	nothing to go forward to	ไม่มีจุดให้ไปข้างหน้า
+	the place to move to is gone	ไม่มีตำแหน่งที่จะไปแล้ว
+	no such clipboard item	ไม่มีรายการนี้ในคลิปบอร์ด
+	switch to Web Layout before refreshing the page	เปลี่ยนเป็นมุมมองเค้าโครงเว็บก่อนรีเฟรชหน้า
+	not editing an equation	ไม่ได้กำลังแก้ไขสมการ
+	no equation at the caret	ไม่มีสมการตรงเคอร์เซอร์
+	select handwritten math with the Lasso first	ใช้บ่วงบาศเลือกสมการที่เขียนด้วยมือก่อน
+	equation nesting limit exceeded	สมการซ้อนกันหลายชั้นเกินไป
+	no equation there	ตรงนั้นไม่มีสมการ
+	there is no equation to insert	ไม่มีสมการให้แทรก
+	the selection has no handwriting	ส่วนที่เลือกไม่มีลายมือ
+	nothing to delete	ไม่มีอะไรให้ลบ
+	the field code would be too long	รหัสเขตข้อมูลจะยาวเกินไป
+	the document has no links to files	เอกสารไม่มีลิงก์ไปยังไฟล์
+	linked files are refreshed through the browser on the web	บนเว็บ เบราว์เซอร์เป็นผู้อัปเดตไฟล์ที่ลิงก์ไว้
+	this picture link has no editable result range	รูปภาพที่ลิงก์นี้ไม่มีผลลัพธ์ที่แก้ไขได้
+	the linked source is not a supported raster image	ไฟล์ที่ลิงก์ไว้ไม่ใช่รูปภาพที่รองรับ
+	GOTOBUTTON names no bookmark	GOTOBUTTON ไม่ได้ระบุที่คั่นหน้า
+	HYPERLINK has no address	HYPERLINK ไม่มีที่อยู่
+	Field Click works on GOTOBUTTON, MACROBUTTON and HYPERLINK fields	คลิกเขตข้อมูลใช้ได้กับ GOTOBUTTON, MACROBUTTON และ HYPERLINK
+	Enter a valid document name (up to 200 characters, without path separators).	ใส่ชื่อเอกสารที่ใช้ได้ (ไม่เกิน 200 ตัวอักษร และไม่มีตัวคั่นโฟลเดอร์)
+	Files are renamed through the browser on the web.	บนเว็บ เบราว์เซอร์เป็นผู้เปลี่ยนชื่อไฟล์
+	bundled template could not be opened	เปิดเทมเพลตที่มากับโปรแกรมไม่ได้
+	Export the radio choices to a separate file.	ส่งออกตัวเลือกไปยังไฟล์แยกต่างหาก
+	only Word documents (.docx, .docm, .dotx, .dotm) and OpenDocument text (.odt, .ott) can be saved with a password	บันทึกพร้อมรหัสผ่านได้เฉพาะเอกสาร Word (.docx, .docm, .dotx, .dotm) และข้อความ OpenDocument (.odt, .ott)
+	no paragraph there	ตรงนั้นไม่มีย่อหน้า
+	the file is already in that folder	ไฟล์อยู่ในโฟลเดอร์นั้นอยู่แล้ว
+	a [ needs a closing ]	[ ต้องมี ] ปิด
+	[ ] needs at least one character	[ ] ต้องมีอย่างน้อยหนึ่งตัวอักษร
+	there's no form field there	ตรงนั้นไม่มีช่องของแบบฟอร์ม
+	the selection isn't on a form field	ส่วนที่เลือกไม่ได้อยู่ที่ช่องของแบบฟอร์ม
+	a form field's bookmark name has up to 20 characters, no spaces, and doesn't start with a digit	ชื่อที่คั่นหน้าของช่องแบบฟอร์มยาวได้ไม่เกิน 20 ตัวอักษร ไม่มีช่องว่าง และไม่ขึ้นต้นด้วยตัวเลข
+	a drop-down form field has up to 25 entries	ช่องดรอปดาวน์มีได้ไม่เกิน 25 รายการ
+	each drop-down entry has 1–50 characters	แต่ละรายการของดรอปดาวน์ยาว 1–50 ตัวอักษร
+	no such entry in the list	ในรายการไม่มีค่านี้
+	this form field fills itself in	ช่องนี้เติมค่าให้เอง
+	this form field can't be filled in	กรอกช่องนี้ไม่ได้
+	the document has no form fields to fill in	เอกสารไม่มีช่องแบบฟอร์มให้กรอก
+	Frameset Properties applies to an HTML frameset document	คุณสมบัติชุดเฟรมใช้กับเอกสารชุดเฟรม HTML
+	select Korean text in one paragraph	เลือกข้อความภาษาเกาหลีในย่อหน้าเดียว
+	put the caret in Korean text, or select it	วางเคอร์เซอร์ในข้อความภาษาเกาหลีหรือเลือกข้อความนั้น
+	the first section has no previous section to link to	ส่วนแรกไม่มีส่วนก่อนหน้าให้ลิงก์ถึง
+	edit a header or footer first	เปิดแก้ไขหัวกระดาษหรือท้ายกระดาษก่อน
+	that section has no pages	ส่วนนั้นไม่มีหน้า
+	nothing to look for	ยังไม่ได้ใส่สิ่งที่จะค้นหา
+	the index is in a table, text box, header or footer, where it can't be updated; move it into the main text, then use Update Index	ดัชนีอยู่ในตาราง กล่องข้อความ หรือหัว/ท้ายกระดาษ จึงอัปเดตไม่ได้ ย้ายมาไว้ในเนื้อความหลักแล้วใช้อัปเดตดัชนี
+	the index follows text in its paragraph, where it can't be updated; put it at the start of its own paragraph in the main text	ดัชนีอยู่ต่อจากข้อความในย่อหน้าเดียวกัน จึงอัปเดตไม่ได้ วางดัชนีไว้ต้นย่อหน้าของตัวเองในเนื้อความหลัก
+	the document already has an index; use Update Index to rebuild it	เอกสารมีดัชนีอยู่แล้ว ใช้อัปเดตดัชนีเพื่อสร้างใหม่
+	couldn't draw the model	วาดแบบจำลองไม่ได้
+	couldn't draw the icon	วาดไอคอนไม่ได้
+	bookmark names start with a letter or underscore, contain only letters, numbers or underscores, and have at most 40 characters	ชื่อที่คั่นหน้าต้องขึ้นต้นด้วยตัวอักษรหรือขีดล่าง มีได้เฉพาะตัวอักษร ตัวเลข และขีดล่าง และยาวไม่เกิน 40 ตัว
+	invalid date picture	รูปแบบวันที่ไม่ถูกต้อง
+	letters and Roman numerals start at 1	ตัวอักษรและเลขโรมันเริ่มที่ 1
+	bad field code	รหัสเขตข้อมูลไม่ถูกต้อง
+	the document tracks changes: stop tracking before removing hidden text, headers or footers	เอกสารกำลังติดตามการเปลี่ยนแปลง หยุดติดตามก่อนลบข้อความที่ซ่อน หัวกระดาษ หรือท้ายกระดาษ
+	the multilevel list could not be created	สร้างรายการหลายระดับไม่ได้
+	font name too long	ชื่อฟอนต์ยาวเกินไป
+	a recipient list keeps at least one field	รายชื่อผู้รับต้องเหลืออย่างน้อยหนึ่งเขตข้อมูล
+	the header source has no sheet to read	แหล่งข้อมูลหัวคอลัมน์ไม่มีแผ่นงานให้อ่าน
+	the header source is empty	แหล่งข้อมูลหัวคอลัมน์ว่างอยู่
+	choose at least one field	เลือกอย่างน้อยหนึ่งเขตข้อมูล
+	no records in that range	ไม่มีระเบียนในช่วงนั้น
+	too many headers and footers to merge	มีหัวกระดาษและท้ายกระดาษมากเกินกว่าจะผสาน
+	only for Markdown (.md) files	ใช้ได้กับไฟล์ Markdown (.md) เท่านั้น
+	not in a protected document	ใช้ในเอกสารที่ถูกป้องกันไม่ได้
+	only in Markdown Source	ใช้ได้ในมุมมองซอร์ส Markdown เท่านั้น
+	no paragraph at caret	ไม่มีย่อหน้าตรงเคอร์เซอร์
+	no paragraph at the caret	ไม่มีย่อหน้าตรงเคอร์เซอร์
+	no paragraph at the selection	ไม่มีย่อหน้าตรงส่วนที่เลือก
+	no paragraphs selected	ยังไม่ได้เลือกย่อหน้า
+	no paragraph selected	ยังไม่ได้เลือกย่อหน้า
+	no paragraph here	ตรงนี้ไม่มีย่อหน้า
+	select an embedded object first	เลือกวัตถุที่ฝังไว้ก่อน
+	this object is linked to a file outside the document, not stored in it	วัตถุนี้ลิงก์ไปยังไฟล์ภายนอก ไม่ได้เก็บอยู่ในเอกสาร
+	this object is stored in an older format whose file can't be saved yet	วัตถุนี้เก็บในรูปแบบเก่าที่ยังบันทึกออกเป็นไฟล์ไม่ได้
+	this picture holds no embedded file	รูปภาพนี้ไม่มีไฟล์ฝังอยู่
+	a drawing canvas can't be ungrouped	ยกเลิกการจัดกลุ่มพื้นที่วาดภาพไม่ได้
+	a drawing canvas can't be grouped	จัดกลุ่มพื้นที่วาดภาพไม่ได้
+	a group holding ink can't be ungrouped	ยกเลิกกลุ่มที่มีหมึกอยู่ไม่ได้
+	select a rounded rectangle first	เลือกสี่เหลี่ยมมุมมนก่อน
+	the video has no web address	วิดีโอนี้ไม่มีที่อยู่เว็บ
+	select an online video first	เลือกวิดีโอออนไลน์ก่อน
+	not a supported image	ไม่ใช่ไฟล์รูปภาพที่รองรับ
+	a gradient fills a shape or text box: select one first	การไล่ระดับสีใช้เติมรูปร่างหรือกล่องข้อความ เลือกสักชิ้นก่อน
+	this text box isn't linked to another	กล่องข้อความนี้ไม่ได้ลิงก์กับกล่องอื่น
+	select a text box linked to another first	เลือกกล่องข้อความที่ลิงก์กับกล่องอื่นก่อน
+	this text box is already linked: break the link first	กล่องข้อความนี้ลิงก์อยู่แล้ว ให้ตัดลิงก์ก่อน
+	no object there	ตรงนั้นไม่มีวัตถุ
+	the target isn't a text box	ปลายทางไม่ใช่กล่องข้อความ
+	a text box can't link to itself or to a box its text already runs through	กล่องข้อความลิงก์กับตัวเองหรือกับกล่องที่ข้อความไหลผ่านอยู่แล้วไม่ได้
+	another text box already links to that one	มีกล่องข้อความอื่นลิงก์มาที่กล่องนั้นอยู่แล้ว
+	the text box to link to must be empty	กล่องข้อความปลายทางต้องว่าง
+	no shape selected	ยังไม่ได้เลือกรูปร่าง
+	no picture or shape selected	ยังไม่ได้เลือกรูปภาพหรือรูปร่าง
+	only objects in the body text, headers and footers can be moved	ย้ายได้เฉพาะวัตถุในเนื้อความ หัวกระดาษ และท้ายกระดาษ
+	no object selected	ยังไม่ได้เลือกวัตถุ
+	no floating object selected	ยังไม่ได้เลือกวัตถุแบบลอย
+	too many floating objects	มีวัตถุแบบลอยมากเกินไป
+	only a picture that can be read has an original size	รูปภาพที่อ่านไม่ได้ไม่มีขนาดเดิม
+	picture data missing	ข้อมูลรูปภาพหายไป
+	the embedded file can't replace the open document	บันทึกไฟล์ที่ฝังไว้ทับเอกสารที่เปิดอยู่ไม่ได้
+	picture is too large to edit	รูปภาพใหญ่เกินกว่าจะแก้ไข
+	no picture or shape there	ตรงนั้นไม่มีรูปภาพหรือรูปร่าง
+	select two or more pictures or shapes first	เลือกรูปภาพหรือรูปร่างอย่างน้อยสองชิ้นก่อน
+	nothing to group	ไม่มีอะไรให้จัดกลุ่ม
+	objects in different stories (body, header, footer) can't be grouped	จัดกลุ่มวัตถุที่อยู่คนละส่วน (เนื้อความ หัวกระดาษ ท้ายกระดาษ) ไม่ได้
+	only objects in the body text, headers and footers (not in tables) can be grouped	จัดกลุ่มได้เฉพาะวัตถุในเนื้อความ หัวกระดาษ และท้ายกระดาษที่ไม่ได้อยู่ในตาราง
+	only groups in the body text, headers and footers can be ungrouped in line with text	กลุ่มที่อยู่ในบรรทัดเดียวกับข้อความ ยกเลิกได้เฉพาะในเนื้อความ หัวกระดาษ และท้ายกระดาษ
+	the group is empty	กลุ่มว่างอยู่
+	there are no floating shapes	ไม่มีรูปร่างแบบลอย
+	select paragraphs to change their level	เลือกย่อหน้าที่จะเปลี่ยนระดับ
+	language packs require local files	ชุดภาษาต้องใช้ไฟล์ในเครื่อง
+	hyphenation patterns must be UTF-8	ไฟล์รูปแบบการแบ่งคำต้องเป็น UTF-8
+	margins leave no room for text	ระยะขอบไม่เหลือที่ให้ข้อความ
+	the columns are wider than the selected section	คอลัมน์กว้างกว่าส่วนที่เลือก
+	select text in the main story outside tables	เลือกข้อความในเนื้อความหลักที่อยู่นอกตาราง
+	select text to format with columns	เลือกข้อความที่จะจัดเป็นคอลัมน์
+	the document tracks formatting changes: Fit One Page cannot record its style changes as formatting revisions	เอกสารกำลังติดตามการจัดรูปแบบ คำสั่งพอดีหนึ่งหน้าบันทึกการเปลี่ยนสไตล์เป็นการแก้ไขที่ติดตามไม่ได้
+	too many paragraphs to fit in one operation	มีย่อหน้ามากเกินกว่าจะปรับให้พอดีในครั้งเดียว
+	page numbers are hidden page by page in Print Layout	ซ่อนเลขหน้าทีละหน้าได้ในมุมมองเค้าโครงเหมือนพิมพ์
+	this page shows no page number	หน้านี้ไม่แสดงเลขหน้า
+	this page doesn't start with a new paragraph	หน้านี้ไม่ได้ขึ้นต้นด้วยย่อหน้าใหม่
+	the page starts right after a table	หน้านี้เริ่มต่อจากตารางทันที
+	no previous compatible list	ไม่มีรายการก่อนหน้าที่ต่อกันได้
+	select paragraphs in one place (not across table cells) to move them	เลือกย่อหน้าที่อยู่ในที่เดียวกัน (ไม่คร่อมเซลล์ของตาราง) เพื่อย้าย
+	a table is in the way	มีตารางขวางอยู่
+	sorting tables isn't supported here; use Table › Sort	เรียงลำดับตารางตรงนี้ไม่ได้ ใช้ตาราง › เรียงลำดับ
+	select paragraphs without section breaks to sort	เลือกย่อหน้าที่ไม่มีตัวแบ่งส่วนเพื่อเรียงลำดับ
+	no such style	ไม่มีสไตล์นี้
+	the copied table is missing	ไม่พบตารางที่คัดลอกมา
+	no phonetic guide at the selection	ส่วนที่เลือกไม่มีคำอ่านกำกับ
+	select the text, within one paragraph, to set a phonetic guide over	เลือกข้อความในย่อหน้าเดียวเพื่อใส่คำอ่านกำกับ
+	a phonetic guide goes over plain text (no objects, tabs or breaks)	คำอ่านกำกับใส่ได้กับข้อความธรรมดาที่ไม่มีวัตถุ แท็บ หรือตัวแบ่ง
+	stop protection before changing which sections are protected	หยุดการป้องกันก่อนเปลี่ยนส่วนที่ป้องกัน
+	document protection is in effect for the original document	เอกสารต้นฉบับถูกป้องกันอยู่
+	stop protection before changing the exceptions	หยุดการป้องกันก่อนเปลี่ยนข้อยกเว้น
+	stop protection before changing the formatting restrictions	หยุดการป้องกันก่อนเปลี่ยนข้อจำกัดการจัดรูปแบบ
+	type the document's password to stop protection	ใส่รหัสผ่านของเอกสารเพื่อหยุดการป้องกัน
+	the password is incorrect	รหัสผ่านไม่ถูกต้อง
+	select the text that stays editable	เลือกข้อความที่ให้แก้ไขได้ต่อไป
+	heading is gone	ไม่มีหัวเรื่องนั้นแล้ว
+	endnotes can't start again on each page	อ้างอิงท้ายเรื่องเริ่มนับใหม่ทุกหน้าไม่ได้
+	no word	ไม่มีคำ
+	a dictionary word is one word of at most 64 characters	คำในพจนานุกรมต้องเป็นคำเดียวและยาวไม่เกิน 64 ตัวอักษร
+	no such comment	ไม่มีความเห็นนี้
+	no comment here	ตรงนี้ไม่มีความเห็น
+	the document is protected; stop protection to change whether moves are tracked	เอกสารถูกป้องกันอยู่ หยุดการป้องกันก่อนเปลี่ยนการติดตามการย้าย
+	this item is already at the top level	รายการนี้อยู่ระดับบนสุดแล้ว
+	this item can't go down a level (it needs an item before it at its level)	ลดระดับรายการนี้ไม่ได้ ต้องมีรายการระดับเดียวกันอยู่ก่อนหน้า
+	this item has no shape of its own: it is text in another item's shape	รายการนี้ไม่มีรูปร่างของตัวเอง เป็นข้อความในรูปร่างของรายการอื่น
+	the graphic has no items	กราฟิกนี้ไม่มีรายการ
+	this SmartArt graphic can't be edited	แก้ไขกราฟิก SmartArt นี้ไม่ได้
+	there's no citation after the caret	ไม่มีการอ้างอิงหลังเคอร์เซอร์
+	this is too large to keep as a stamp	ใหญ่เกินกว่าจะเก็บเป็นตรายาง
+	there are no stamps of yours to export	ยังไม่มีตรายางของคุณให้ส่งออก
+	this isn't a Doc4Me stamps file	ไฟล์นี้ไม่ใช่ไฟล์ตรายางของ Doc4Me
+	no table	ไม่มีตาราง
+	no table selected	ยังไม่ได้เลือกตาราง
+	only top-level tables in the body text can wrap text	ตัดข้อความรอบตารางได้เฉพาะตารางชั้นนอกสุดในเนื้อความ
+	too many table rows	ตารางมีแถวมากเกินไป
+	too many table columns	ตารางมีคอลัมน์มากเกินไป
+	select a rectangle of complete cells to merge	เลือกเซลล์ทั้งเซลล์เป็นรูปสี่เหลี่ยมเพื่อผสาน
+	choose Merge before splitting to split several cells into rows	เลือกผสานก่อนแยกเพื่อแยกหลายเซลล์เป็นแถว
+	repair the inconsistent vertical merge before splitting it	การผสานแนวตั้งของเซลล์นี้ไม่สมบูรณ์ แก้ไขก่อนแยก
+	move the enclosing row control before splitting into rows	ย้ายตัวควบคุมที่ครอบแถวก่อนแยกเป็นแถว
+	too many table grid columns for an equal split	ตารางมีคอลัมน์มากเกินกว่าจะแยกให้เท่ากัน
+	can't split at the first row	แยกตารางที่แถวแรกไม่ได้
+	no rows selected	ยังไม่ได้เลือกแถว
+	repeat the first row and consecutive rows beneath it	แถวหัวตารางซ้ำต้องเริ่มจากแถวแรกและต่อเนื่องกัน
+	paint a horizontal or vertical border	ลากไปตามเส้นขอบแนวนอนหรือแนวตั้ง
+	paint a shorter border stroke	ลากเส้นขอบให้สั้นลง
+	no table border within 3 pt of the stroke	ไม่มีเส้นขอบตารางใกล้แนวที่ลาก
+	split vertically merged cells before sorting their rows	แยกเซลล์ที่ผสานแนวตั้งก่อนเรียงลำดับแถว
+	there's no table there	ตรงนั้นไม่มีตาราง
+	the table has no cells	ตารางไม่มีเซลล์
+	no cells selected	ยังไม่ได้เลือกเซลล์
+	the selected table is gone	ไม่มีตารางที่เลือกไว้แล้ว
+	select paragraphs to convert	เลือกย่อหน้าที่จะแปลง
+	select only paragraphs to convert	เลือกเฉพาะย่อหน้าที่จะแปลง
+	convert paragraphs within a single section	แปลงได้เฉพาะย่อหน้าที่อยู่ในส่วนเดียวกัน
+	there's no text to put a table at there	ตรงนั้นไม่มีข้อความให้วางตาราง
+	there's no paragraph there	ตรงนั้นไม่มีย่อหน้า
+	the table isn't there any more	ไม่มีตารางนั้นแล้ว
+	the line crosses only part of a merged cell; draw it across the whole cell	เส้นผ่านเซลล์ที่ผสานไว้แค่บางส่วน ให้ลากผ่านทั้งเซลล์
+	the table has too many rows	ตารางมีแถวมากเกินไป
+	splitting a vertically merged cell across rows isn't supported; erase its merge first	แยกเซลล์ที่ผสานแนวตั้งข้ามแถวไม่ได้ ให้ลบการผสานก่อน
+	the row isn't there any more	ไม่มีแถวนั้นแล้ว
+	there's no border between two cells there	ตรงนั้นไม่มีเส้นขอบระหว่างสองเซลล์
+	the cells aren't there any more	ไม่มีเซลล์นั้นแล้ว
+	the result is not a number	ผลลัพธ์ไม่ใช่ตัวเลข
+	Formula too complex	สูตรซับซ้อนเกินไป
+	division by zero	หารด้วยศูนย์
+	IF takes three arguments: a condition, the value when it is true, and the value when it is false	IF ต้องมีสามค่า คือ เงื่อนไข ค่าเมื่อเป็นจริง และค่าเมื่อเป็นเท็จ
+	DEFINED takes one argument	DEFINED ต้องมีหนึ่งค่า
+	ROUND takes two arguments	ROUND ต้องมีสองค่า
+	MOD takes two arguments	MOD ต้องมีสองค่า
+	the table can't take another row or column	เพิ่มแถวหรือคอลัมน์ในตารางนี้อีกไม่ได้
+	only a table in the main text can be moved	ย้ายได้เฉพาะตารางในเนื้อความหลัก
+	there's no table border or resize handle there	ตรงนั้นไม่มีเส้นขอบหรือจุดปรับขนาดของตาราง
+	the cells there are too narrow to move that border	เซลล์ตรงนั้นแคบเกินกว่าจะเลื่อนเส้นขอบ
+	the cursor isn't in a table with a style	เคอร์เซอร์ไม่ได้อยู่ในตารางที่มีสไตล์
+	a style can't be based on itself	สไตล์อิงตัวเองไม่ได้
+	this content control takes no paragraph breaks	ตัวควบคุมเนื้อหานี้ขึ้นย่อหน้าใหม่ไม่ได้
+	select a character code in one paragraph	เลือกรหัสอักขระในย่อหน้าเดียว
+	select a character code (like 00E9) or one character	เลือกรหัสอักขระ (เช่น 00E9) หรืออักขระหนึ่งตัว
+	no character or code before the caret	ไม่มีอักขระหรือรหัสก่อนเคอร์เซอร์
+	too many AutoCorrect entries	รายการแก้ไขอัตโนมัติมีมากเกินไป
+	an exception is one abbreviation, like "approx."	ข้อยกเว้นเป็นคำย่อหนึ่งคำ เช่น "approx."
+	an exception is one word, like "IDs"	ข้อยกเว้นเป็นคำหนึ่งคำ เช่น "IDs"
+	no such exception (the built-in ones stay)	ไม่มีข้อยกเว้นนี้ (รายการที่มากับโปรแกรมลบไม่ได้)
+	no such version	ไม่มีเวอร์ชันนี้
+	stop protection before changing the whole document's language	หยุดการป้องกันก่อนเปลี่ยนภาษาของทั้งเอกสาร
+	select the content to save	เลือกเนื้อหาที่จะบันทึก
+	a building block needs a name of at most 1024 bytes	ส่วนสำเร็จรูปต้องมีชื่อและชื่อต้องไม่ยาวเกินไป
+	this building block is too large to save in the document	ส่วนสำเร็จรูปนี้ใหญ่เกินกว่าจะเก็บในเอกสาร
+	the stored building block is damaged	ส่วนสำเร็จรูปที่เก็บไว้เสียหาย
+	the document's building block storage is full	ที่เก็บส่วนสำเร็จรูปของเอกสารเต็มแล้ว
+	no AutoText entry begins with the word before the caret	ไม่มีข้อความอัตโนมัติที่ขึ้นต้นด้วยคำก่อนเคอร์เซอร์
+	templates aren't listed from a network folder	ไม่แสดงเทมเพลตจากโฟลเดอร์เครือข่าย
+	templates folders can't be listed on the web	บนเว็บแสดงรายการโฟลเดอร์เทมเพลตไม่ได้
+	select a shape or WordArt first	เลือกรูปร่างหรืออักษรศิลป์ก่อน
+	custom XML with a document type declaration cannot be edited	แก้ไข XML แบบกำหนดเองที่ประกาศชนิดเอกสารไม่ได้
+	the XML element path no longer exists	ไม่มีองค์ประกอบ XML นั้นแล้ว
+	the attribute already has that value or does not exist	แอตทริบิวต์มีค่านั้นอยู่แล้วหรือไม่มีแอตทริบิวต์นั้น
+	half a character at its end	อักขระตัวสุดท้ายไม่ครบ
+	it isn't a text file	ไม่ใช่ไฟล์ข้อความ
+	dictionary files need the desktop app	ไฟล์พจนานุกรมใช้ได้ในแอปบนเดสก์ท็อปเท่านั้น
+	there is no ink to recognise	ไม่มีหมึกให้แปลง
+	no math was recognised	อ่านสมการจากลายมือไม่ได้
+	the published language pack index does not match this build	ดัชนีชุดภาษาที่เผยแพร่ไม่ตรงกับโปรแกรมรุ่นนี้
+	the language pack does not match the published size	ขนาดของชุดภาษาไม่ตรงกับที่เผยแพร่
+	the language pack does not match the published checksum	ค่าตรวจสอบของชุดภาษาไม่ตรงกับที่เผยแพร่
+	the language pack has too many entries	ชุดภาษามีไฟล์มากเกินไป
+	the language pack does not contain a dictionary pair	ชุดภาษาไม่มีพจนานุกรม
+	unknown language pack	ไม่รู้จักชุดภาษานี้
+	the model is larger than 200 MB	แบบจำลองใหญ่เกิน 200 MB
+	only binary glTF (.glb) models can be inserted	แทรกได้เฉพาะแบบจำลอง glTF แบบไบนารี (.glb)
+	not a 3D model Doc4Me can read (glTF binary .glb, STL or OBJ)	ไม่ใช่แบบจำลอง 3 มิติที่ Doc4Me อ่านได้ (glTF แบบไบนารี .glb, STL หรือ OBJ)
+	the model has no triangles to show	แบบจำลองไม่มีพื้นผิวให้แสดง
+	the model has too many vertices	แบบจำลองมีจุดมากเกินไป
+	only glTF 2.0 models can be inserted	แทรกได้เฉพาะแบบจำลอง glTF 2.0
+	the glTF file has no JSON chunk	ไฟล์ glTF ไม่สมบูรณ์
+	compressed (Draco) glTF models can't be read yet	ยังอ่านแบบจำลอง glTF ที่บีบอัดแบบ Draco ไม่ได้
+	the model is too large to draw	แบบจำลองใหญ่เกินกว่าจะวาด
+	the page range is too long	ช่วงหน้ายาวเกินไป
+	the document has no pages	เอกสารไม่มีหน้า
+	finish recovery before protecting this document	กู้คืนเอกสารให้เสร็จก่อนป้องกันเอกสารนี้
+	no such recovery copy	ไม่มีสำเนากู้คืนนี้
+	local recovery is available on desktop only	การกู้คืนในเครื่องใช้ได้เฉพาะแอปบนเดสก์ท็อป
+	unsupported recovery file	ไฟล์กู้คืนนี้ไม่รองรับ
+	Some recovery files could not be read. Earlier valid copies are listed when available.	อ่านไฟล์กู้คืนบางไฟล์ไม่ได้ ถ้ามีสำเนาก่อนหน้าที่ใช้ได้จะแสดงแทน
+	recovery folder is full; discard an older copy	โฟลเดอร์กู้คืนเต็มแล้ว ให้ทิ้งสำเนาเก่า
+	recovery is busy; try again when it finishes	กำลังกู้คืนอยู่ ลองใหม่เมื่อเสร็จ
+	a tab needs a name	แท็บต้องมีชื่อ
+	too many tabs	มีแท็บมากเกินไป
+	a group needs a name	กลุ่มต้องมีชื่อ
+	too many groups on this tab	แท็บนี้มีกลุ่มมากเกินไป
+	too many commands in this group	กลุ่มนี้มีคำสั่งมากเกินไป
+	the new name is empty	ชื่อใหม่ว่างอยู่
+	the Quick Access Toolbar is full	แถบเครื่องมือด่วนเต็มแล้ว
+	macro "{name}" uses "{command}", which this version of Doc4Me doesn't have	แมโคร "{name}" ใช้ "{command}" ซึ่ง Doc4Me รุ่นนี้ไม่มี
+	macro "{name}" uses "{command}", which add-ins may not use	แมโคร "{name}" ใช้ "{command}" ซึ่งไม่อนุญาตให้ Add-in ใช้
+	macro "{name}" passes "{command}" a file, data or an address, which add-ins may not do	แมโคร "{name}" ส่งไฟล์ ข้อมูล หรือที่อยู่ให้ "{command}" ซึ่งไม่อนุญาตให้ Add-in ทำ
+	the pen gallery holds at most {n} pens	แกลเลอรีปากกาเก็บได้ไม่เกิน {n} ด้าม
+	page {page} already has {n} ink strokes	หน้า {page} มีเส้นหมึก {n} เส้นแล้ว
+	Replace All exceeded {n} replacements per story. No text was changed.	แทนที่ทั้งหมดเกิน {n} ตำแหน่งต่อส่วนของเอกสาร จึงไม่ได้เปลี่ยนข้อความใด
+	"{text}" isn't a destination (p3, s2, l10, s2p3, +2, -1, %50)	"{text}" ไม่ใช่ปลายทางที่ใช้ได้ (p3, s2, l10, s2p3, +2, -1, %50)
+	a function name is 1–{n} letters A–Z	ชื่อฟังก์ชันเป็นตัวอักษร A–Z ยาว 1–{n} ตัว
+	at most {n} function names	มีชื่อฟังก์ชันได้ไม่เกิน {n} ชื่อ
+	the Find what text is longer than {n} characters	ข้อความที่ค้นหายาวเกิน {n} ตัวอักษร
+	counts go up to {n}	จำนวนครั้งใส่ได้ไม่เกิน {n}
+	[{from}-{to}] is not in ascending order	[{from}-{to}] ไม่ได้เรียงจากน้อยไปมาก
+	the font file is larger than {n} MB	ไฟล์ฟอนต์ใหญ่เกิน {n} MB
+	the default text is longer than the maximum length ({n})	ข้อความเริ่มต้นยาวเกินความยาวสูงสุด ({n})
+	there's already a bookmark called "{name}"	มีที่คั่นหน้าชื่อ "{name}" อยู่แล้ว
+	"{text}" isn't a valid number	"{text}" ไม่ใช่ตัวเลขที่ใช้ได้
+	"{text}" isn't a valid date	"{text}" ไม่ใช่วันที่ที่ใช้ได้
+	this form field takes at most {n} characters	ช่องนี้ใส่ได้ไม่เกิน {n} ตัวอักษร
+	select at most {n} syllables	เลือกได้ไม่เกิน {n} พยางค์
+	give one Hanja for each of the {n} selected characters	ใส่ฮันจาหนึ่งตัวต่อหนึ่งในตัวอักษรที่เลือกทั้ง {n} ตัว
+	not a readable picture: {e}	อ่านรูปภาพนี้ไม่ได้: {e}
+	couldn't convert the picture: {e}	แปลงรูปภาพไม่ได้: {e}
+	can't decode the picture: {e}	ถอดรหัสรูปภาพไม่ได้: {e}
+	a recipient list has at most {n} fields	รายชื่อผู้รับมีเขตข้อมูลได้ไม่เกิน {n} เขต
+	a field name has 1–{n} characters on one line: "{name}"	ชื่อเขตข้อมูลยาว 1–{n} ตัวอักษรในบรรทัดเดียว: "{name}"
+	the field "{name}" is listed twice	มีเขตข้อมูล "{name}" ซ้ำกัน
+	couldn't save the header source: {e}	บันทึกแหล่งข้อมูลหัวคอลัมน์ไม่ได้: {e}
+	at most {n} filter rules	ตั้งเงื่อนไขกรองได้ไม่เกิน {n} ข้อ
+	at most {n} sort fields	เรียงลำดับได้ไม่เกิน {n} เขตข้อมูล
+	a table has at most {n} columns; choose fewer fields	ตารางมีได้ไม่เกิน {n} คอลัมน์ ให้เลือกเขตข้อมูลน้อยลง
+	no records from {from} to {to} (the list has {n})	ไม่มีระเบียนที่ {from} ถึง {to} (รายชื่อมี {n} ระเบียน)
+	too many objects to group (at most {n})	วัตถุมากเกินกว่าจะจัดกลุ่ม (ไม่เกิน {n} ชิ้น)
+	no folder at {path}	ไม่พบโฟลเดอร์ {path}
+	the text ({width} pt) is too narrow for these columns: each must be at least 0.25" wide	ข้อความกว้าง {width} pt แคบเกินไปสำหรับคอลัมน์เหล่านี้ แต่ละคอลัมน์ต้องกว้างอย่างน้อย 0.25 นิ้ว
+	the columns ({columns} pt) are wider than the text ({width} pt)	คอลัมน์รวมกัน {columns} pt กว้างกว่าข้อความซึ่งกว้าง {width} pt
+	at most {n} tab stops	ตั้งแท็บหยุดได้ไม่เกิน {n} ตำแหน่ง
+	select at most {n} paragraphs to process them in one command	เลือกได้ไม่เกิน {n} ย่อหน้าต่อหนึ่งคำสั่ง
+	convert at most {n} line breaks at once	แปลงตัวแบ่งบรรทัดได้ครั้งละไม่เกิน {n} ตัว
+	insert at most {n} blank paragraphs at once	แทรกย่อหน้าว่างได้ครั้งละไม่เกิน {n} ย่อหน้า
+	a phonetic guide covers at most {n} characters	คำอ่านกำกับครอบได้ไม่เกิน {n} ตัวอักษร
+	the style "{name}" is locked in this document	สไตล์ "{name}" ถูกล็อกในเอกสารนี้
+	a comment can have at most {n} paragraphs	ความเห็นมีได้ไม่เกิน {n} ย่อหน้า
+	a SmartArt graphic holds at most {n} items	กราฟิก SmartArt มีได้ไม่เกิน {n} รายการ
+	a stamp can be at most {n} KB (pictures included)	ตรายางมีขนาดได้ไม่เกิน {n} KB (รวมรูปภาพ)
+	you can keep up to {n} stamps: delete some first	เก็บตรายางได้ไม่เกิน {n} ชิ้น ให้ลบบางชิ้นก่อน
+	the stamps file is larger than {n} MB	ไฟล์ตรายางใหญ่เกิน {n} MB
+	The number must be between 1 and {n}.	จำนวนต้องอยู่ระหว่าง 1 ถึง {n}
+	The number must be a divisor of {n}.	จำนวนต้องหาร {n} ลงตัว
+	a table can't have more than {n} columns	ตารางมีเกิน {n} คอลัมน์ไม่ได้
+	syntax error: {e}	รูปแบบสูตรผิด: {e}
+	{name} doesn't hold a number	{name} ไม่ใช่ตัวเลข
+	{name} takes one argument	{name} ต้องมีหนึ่งค่า
+	{name} takes no arguments	{name} ไม่รับค่าใด
+	{name} has no numbers to test	{name} ไม่มีตัวเลขให้ตรวจ
+	a style name has 1 to {n} characters	ชื่อสไตล์ยาว 1 ถึง {n} ตัวอักษร
+	"{code}" isn't a character code	"{code}" ไม่ใช่รหัสอักขระ
+	an entry replaces 1–{n} characters (one line) with at most {max}	รายการหนึ่งแทนที่ 1–{n} ตัวอักษร (บรรทัดเดียว) ด้วยข้อความไม่เกิน {max} ตัวอักษร
+	no AutoCorrect entry "{name}"	ไม่มีรายการแก้ไขอัตโนมัติ "{name}"
+	a table holds at most {rows} rows and {columns} columns	ตารางมีได้ไม่เกิน {rows} แถวและ {columns} คอลัมน์
+	{name}: can't open web pages	{name}: เปิดหน้าเว็บไม่ได้
+	{name}: can't open web archives	{name}: เปิดไฟล์เว็บเก็บถาวรไม่ได้
+	{name}: not a document or text file Doc4Me can open	{name}: ไม่ใช่เอกสารหรือไฟล์ข้อความที่ Doc4Me เปิดได้
+	{name}: file is larger than 2 GB	{name}: ไฟล์ใหญ่เกิน 2 GB
+	{name}: not a file	{name}: ไม่ใช่ไฟล์
+	{name} is open: close that document first, or save under another name	{name} เปิดอยู่ ให้ปิดเอกสารนั้นก่อน หรือบันทึกเป็นชื่ออื่น
+	custom property names are 1–{n} characters	ชื่อคุณสมบัติแบบกำหนดเองยาว 1–{n} ตัวอักษร
+	the model has more than {n} triangles	แบบจำลองมีพื้นผิวสามเหลี่ยมเกิน {n} ชิ้น
+	{n} documents are open: close one first	เปิดเอกสารอยู่ {n} ฉบับแล้ว ให้ปิดสักฉบับก่อน
+	couldn't start Read Aloud: {e}	เริ่มอ่านออกเสียงไม่ได้: {e}
+	recovery copy is in use or cannot be locked: {e}	สำเนากู้คืนกำลังใช้งานอยู่หรือล็อกไม่ได้: {e}
+	{pages} pages × {copies} copies is more than the {n} pages one print job can hold	{pages} หน้า × {copies} สำเนา เกิน {n} หน้าที่พิมพ์ได้ในงานเดียว
+	The command stopped because of an error in Doc4Me: {e}	คำสั่งหยุดเพราะเกิดข้อผิดพลาดใน Doc4Me: {e}
+	the Normal template could not be updated	อัปเดตเทมเพลต Normal ไม่ได้
+	not a Word XML document	ไม่ใช่เอกสาร XML ของ Word
+	the document is damaged (its integrity check failed)	เอกสารเสียหาย (ตรวจความสมบูรณ์ไม่ผ่าน)
+	the document is too large to encrypt	เอกสารใหญ่เกินกว่าจะเข้ารหัส
+	the password is empty	รหัสผ่านว่างอยู่
+	this file isn't protected with a password (only certificate encryption is listed)	ไฟล์นี้ไม่ได้ใช้รหัสผ่าน แต่เข้ารหัสด้วยใบรับรอง
+	this file uses Standard encryption (Office 2007), which Doc4Me can't open yet	ไฟล์นี้เข้ารหัสแบบมาตรฐานของ Office 2007 ซึ่ง Doc4Me ยังเปิดไม่ได้
+	this file uses extensible encryption, which Doc4Me can't open	ไฟล์นี้เข้ารหัสแบบขยายได้ ซึ่ง Doc4Me เปิดไม่ได้
+	no bibliography sources in the file	ไฟล์นี้ไม่มีแหล่งอ้างอิง
+	no such sheet	ไม่มีแผ่นงานนี้
+	not an Excel or OpenDocument spreadsheet	ไม่ใช่สเปรดชีต Excel หรือ OpenDocument
+	the sheet can't be found in the workbook	ไม่พบแผ่นงานในสมุดงาน
+	the spreadsheet has no sheets	สเปรดชีตไม่มีแผ่นงาน
+	the workbook has no sheets	สมุดงานไม่มีแผ่นงาน
+	the workbook is password-protected; remove the password in Excel (or save it as .xlsx) and select it again	สมุดงานมีรหัสผ่าน ให้เอารหัสผ่านออกใน Excel (หรือบันทึกเป็น .xlsx) แล้วเลือกใหม่
+	the workbook is too large	สมุดงานใหญ่เกินไป
+	this Excel workbook is older than Excel 97 and isn't supported; save it as .xlsx and select it again	สมุดงานนี้เก่ากว่า Excel 97 จึงไม่รองรับ ให้บันทึกเป็น .xlsx แล้วเลือกใหม่
+	this is an Excel 5.0/95 workbook, which isn't supported; save it as .xlsx (Excel Workbook) and select it again	สมุดงานนี้เป็นรุ่น Excel 5.0/95 ซึ่งไม่รองรับ ให้บันทึกเป็น .xlsx แล้วเลือกใหม่
+	the document has no pages to export	เอกสารไม่มีหน้าให้ส่งออก
+	a print job may contain at most 5000 logical pages	งานพิมพ์หนึ่งงานมีได้ไม่เกิน 5000 หน้า
+	damaged file	ไฟล์เสียหาย
+	the font file is empty	ไฟล์ฟอนต์ว่างเปล่า
+	not a font file (TrueType, OpenType, TTC, WOFF or WOFF2)	ไม่ใช่ไฟล์ฟอนต์ (TrueType, OpenType, TTC, WOFF หรือ WOFF2)
+	it doesn't hold a TrueType or OpenType font	ไม่มีฟอนต์ TrueType หรือ OpenType อยู่ภายใน
+	not a valid OpenType file	ไม่ใช่ไฟล์ OpenType ที่ใช้ได้
+	a copied picture's bytes are missing	ข้อมูลของรูปภาพที่คัดลอกหายไป
+	clipboard content exceeds the size budget	เนื้อหาในคลิปบอร์ดใหญ่เกินไป
+	copied objects exceed the 128 MiB paste limit	วัตถุที่คัดลอกใหญ่เกิน 128 MiB จึงวางไม่ได้
+	copied pictures exceed the 128 MiB paste limit	รูปภาพที่คัดลอกใหญ่เกิน 128 MiB จึงวางไม่ได้
+	enter the address or embed code of an online video	ใส่ที่อยู่หรือโค้ดฝังของวิดีโอออนไลน์
+	only web (https) addresses of online videos can be inserted	แทรกได้เฉพาะที่อยู่เว็บ (https) ของวิดีโอออนไลน์
+	the embed code has no src address	โค้ดฝังไม่มีที่อยู่ src
+	No such file or directory (os error 2)	ไม่พบไฟล์หรือโฟลเดอร์นี้
+	Permission denied (os error 13)	ไม่มีสิทธิ์เข้าถึง
+	File exists (os error 17)	มีไฟล์ชื่อนี้อยู่แล้ว
+	Is a directory (os error 21)	นี่คือโฟลเดอร์ ไม่ใช่ไฟล์
+	No space left on device (os error 28)	พื้นที่ดิสก์เต็ม
+	Read-only file system (os error 30)	ไดรฟ์นี้เขียนไม่ได้ อ่านได้อย่างเดียว
+	no content control is called "{name}"	ไม่มีตัวควบคุมเนื้อหาชื่อ "{name}"
+	no form field is called "{name}"	ไม่มีช่องแบบฟอร์มชื่อ "{name}"
+	not a valid zip package: {e}	ไฟล์เสียหายหรือไม่ใช่ไฟล์ Word: {e}
+	missing part: {name}	ไฟล์ขาดส่วนประกอบ {name}
+	malformed XML: {e}	XML ในไฟล์ผิดรูปแบบ: {e}
+	limit exceeded: {e}	เกินขีดจำกัด: {e}
+	not a Word document: {e}	ไม่ใช่เอกสาร Word: {e}
+	encrypted document: {e}	เอกสารเข้ารหัส: {e}
+	passwords are at most {n} characters	รหัสผ่านยาวได้ไม่เกิน {n} ตัวอักษร
+	page {n} does not exist	ไม่มีหน้า {n}
+	PDF writing failed: {e}	เขียน PDF ไม่สำเร็จ: {e}
+	the web font couldn't be read: {e}	อ่านเว็บฟอนต์ไม่ได้: {e}
+	the font couldn't be read: {e}	อ่านฟอนต์ไม่ได้: {e}
+	the font file is too large ({n} MB; at most {max} MB)	ไฟล์ฟอนต์ใหญ่เกินไป ({n} MB ได้ไม่เกิน {max} MB)
+	too many added fonts (at most {n}); remove some first	เพิ่มฟอนต์ไว้มากเกินไป (ไม่เกิน {n}) ให้เอาบางฟอนต์ออกก่อน
+	"{name}" isn't a font you added	"{name}" ไม่ใช่ฟอนต์ที่คุณเพิ่มไว้
+	already available: {name}	มีอยู่แล้ว: {name}
+	tables can't nest more than {n} deep	ซ้อนตารางได้ไม่เกิน {n} ชั้น
+	Could not rename document: {e}	เปลี่ยนชื่อเอกสารไม่ได้: {e}
+	no matching Hunspell pair for {name}	ไม่มีพจนานุกรม Hunspell สำหรับ {name}
+	Zotero isn't running (start Zotero and try again): {e}	Zotero ไม่ได้ทำงานอยู่ ให้เปิด Zotero แล้วลองใหม่: {e}
+	connection to Zotero failed: {e}	เชื่อมต่อ Zotero ไม่ได้: {e}
+	unexpected data from Zotero: {e}	ได้รับข้อมูลที่ไม่คาดไว้จาก Zotero: {e}
+	{path} is read-only	{path} อ่านได้อย่างเดียว
+	{path} is not a file	{path} ไม่ใช่ไฟล์
+	{path} is a symbolic link: choose the file itself	{path} เป็นลิงก์ ให้เลือกตัวไฟล์จริง

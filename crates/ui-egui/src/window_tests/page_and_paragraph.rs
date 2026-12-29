@@ -106,8 +106,8 @@ fn page_setup_says_why_margins_dont_fit() {
     fill(&mut h, "Left:", "18");
     click(&mut h, Role::Button, "OK");
     let Some(Dialog::PageSetup { form }) = &h.state().dialog else { panic!("closed") };
-    let why = form.message.clone();
-    assert!(!why.is_empty());
+    let why = crate::i18n::refusal(&form.message).into_owned();
+    assert!(why.starts_with("The margins"), "without the kind of refusal it is: {why}");
     assert_eq!(h.query_all_by_label(&why).count(), 2, "in the dialog and on the status bar: {why}");
     assert_eq!(h.state().session.doc, before);
     fill(&mut h, "Left:", "3");

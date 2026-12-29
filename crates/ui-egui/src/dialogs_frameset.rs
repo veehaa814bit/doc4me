@@ -165,7 +165,7 @@ fn frame_params(frame: &FrameForm, index: usize) -> Result<Value, String> {
         }
         let number = value.parse::<u16>().ok().filter(|number| *number <= 1000).ok_or_else(|| {
             let error = fmt(tl!("{field} must be a whole number from 0 to {max}"), &[("field", field_name(label)), ("max", "1000")]);
-            fmt(tl!("Frame {n}: {error}"), &[("n", &index.to_string()), ("error", &error)])
+            fmt(tl!("Frame {n}: {error}"), &[("n", &index.to_string()), ("error", &crate::i18n::reason(&error))])
         })?;
         Ok(json!(number))
     };

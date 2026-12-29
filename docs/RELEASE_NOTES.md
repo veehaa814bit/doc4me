@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- When a command can't run, the reason is shown in the language of the interface, without the command's internal name. Reasons a file didn't open, save, print or download are translated too.
+- Thai names of styles, bookmarks and files read normally in messages instead of as codes such as `\u{e31}`.
+- Floating panes come back where you left them, at the size you gave them.
+- SmartArt Design has a Size group with the graphic's height and width.
+- Ctrl+Page Down and Ctrl+Page Up go from match to match while a search has any. Ctrl+Shift+0 sets the interface size back to 100%.
+- Escape closes the Online Pictures, Translator and Add-ins windows while the keyboard is in them.
+- Screen readers hear menu rows as menu items, ticked or not.
 - The Navigation pane shows headings as a tree. Fold them with the triangle or the Left and Right arrow keys, and right-click a heading to promote, demote, select or delete it with its content.
 - Alt, F shows a letter on each entry of the File page, such as P for Print and A for Save As.
 - Alt with a tab's letter goes there at once: Alt+F, Alt+H, Alt+N. Alt+X, Alt+Q and your own shortcuts still work.

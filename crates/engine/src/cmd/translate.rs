@@ -58,7 +58,7 @@ fn translate(s: &mut Session, v: &Value) -> CmdResult {
             let language = language_of(s, &s.sel.focus.path.clone());
             Ok(json!({"text": text, "language": language}))
         }
-        Some(other) => Err(CmdError::Params(format!("scope {other:?}: use \"selection\" or \"document\""))),
+        Some(other) => Err(CmdError::Params(format!("scope \"{other}\": use \"selection\" or \"document\""))),
     }
 }
 

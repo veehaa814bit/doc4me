@@ -96,7 +96,7 @@ fn target(s: &Session, v: &Value) -> Result<Pos, CmdError> {
         return all(s)
             .into_iter()
             .find(|at| field_at(s, at).is_some_and(|(f, _)| f.name.eq_ignore_ascii_case(name)))
-            .ok_or_else(|| CmdError::Failed(format!("no form field is called {name:?}")));
+            .ok_or_else(|| CmdError::Failed(format!("no form field is called \"{name}\"")));
     }
     if let Some(at) = v.get("at").and_then(super::parse_pos) {
         return near(s, &at).ok_or_else(|| CmdError::Disabled("there's no form field there".into()));
@@ -204,7 +204,7 @@ fn apply_options(f: &mut FormField, v: &Value) -> Result<bool, CmdError> {
     match &mut f.kind {
         FormKind::Text { input, default, max_len, format } => {
             if let Some(t) = p::str(v, "textType") {
-                *input = TextType::from_name(t).ok_or_else(|| CmdError::Params(format!("unknown textType {t:?}")))?;
+                *input = TextType::from_name(t).ok_or_else(|| CmdError::Params(format!("unknown textType \"{t}\"")))?;
             }
             if let Some(n) = v.get("maxLength") {
                 let n = n.as_u64().filter(|n| *n <= 32767).ok_or_else(|| CmdError::Params("maxLength: 0 (unlimited) to 32767".into()))?;
@@ -358,7 +358,7 @@ fn options(s: &mut Session, v: &Value) -> CmdResult {
         && !n.trim().eq_ignore_ascii_case(&old_name)
         && taken(s, n.trim())
     {
-        return Err(CmdError::Params(format!("there's already a bookmark called {:?}", n.trim())));
+        return Err(CmdError::Params(format!("there's already a bookmark called \"{}\"", n.trim())));
     }
     let follow = apply_options(&mut f, v)?;
     if follow {
@@ -445,7 +445,7 @@ fn insert(s: &mut Session, v: &Value) -> CmdResult {
     if let Some(n) = p::str(v, "name").map(str::trim).filter(|n| !n.is_empty())
         && taken(s, n)
     {
-        return Err(CmdError::Params(format!("there's already a bookmark called {n:?}")));
+        return Err(CmdError::Params(format!("there's already a bookmark called \"{n}\"")));
     }
     apply_options(&mut f, v)?;
     let result = match f.kind {
@@ -496,11 +496,11 @@ pub fn text_value(f: &FormField, typed: &str) -> Result<String, CmdError> {
     let out = match input {
         _ if typed.trim().is_empty() => String::new(),
         TextType::Number => {
-            let n = parse_number(&typed).ok_or_else(|| CmdError::Params(format!("{:?} isn't a valid number", typed.trim())))?;
+            let n = parse_number(&typed).ok_or_else(|| CmdError::Params(format!("\"{}\" isn't a valid number", typed.trim())))?;
             if format.is_empty() { typed.trim().to_string() } else { form::format_number(n, format) }
         }
         TextType::Date => {
-            let (y, m, d) = parse_date(&typed, format).ok_or_else(|| CmdError::Params(format!("{:?} isn't a valid date", typed.trim())))?;
+            let (y, m, d) = parse_date(&typed, format).ok_or_else(|| CmdError::Params(format!("\"{}\" isn't a valid date", typed.trim())))?;
             if format.is_empty() {
                 typed.trim().to_string()
             } else {

@@ -565,11 +565,11 @@ fn field_list(a: &Value) -> Result<Vec<String>, CmdError> {
         return Err(CmdError::Params(format!("give 1–{MAX_FIELDS} field names")));
     }
     if let Some(bad) = names.iter().find(|n| n.is_empty() || n.chars().count() > MAX_FIELD_CHARS || n.contains(['\n', '\r', '\t'])) {
-        return Err(CmdError::Params(format!("a field name has 1–{MAX_FIELD_CHARS} characters on one line: {bad:?}")));
+        return Err(CmdError::Params(format!("a field name has 1–{MAX_FIELD_CHARS} characters on one line: \"{bad}\"")));
     }
     let mut seen = std::collections::HashSet::new();
     if let Some(dup) = names.iter().find(|n| !seen.insert(n.to_lowercase())) {
-        return Err(CmdError::Params(format!("the field {dup:?} is listed twice")));
+        return Err(CmdError::Params(format!("the field \"{dup}\" is listed twice")));
     }
     Ok(names)
 }

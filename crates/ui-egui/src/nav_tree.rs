@@ -172,7 +172,9 @@ pub(crate) fn show(app: &mut WordApp, ui: &mut Ui) {
 fn menu(ui: &mut Ui, i: usize, group: Option<bool>, tree: bool, top: bool) -> Option<Act> {
     let mut act = None;
     let mut item = |ui: &mut Ui, on: bool, label: &str, chosen: Act| {
-        if ui.add_enabled(on, egui::Button::new(label)).clicked() {
+        let row = ui.add_enabled(on, egui::Button::new(label));
+        crate::widgets::say_menu_item(&row, label, None);
+        if row.clicked() {
             act = Some(chosen);
         }
     };

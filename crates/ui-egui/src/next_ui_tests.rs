@@ -780,14 +780,19 @@ fn right_click(h: &mut Rig, at: egui::Pos2) {
     assert!(h.state().canvas.context_menu_open, "the menu is open");
 }
 
+/// A menu's row: an item of the menu, or a choice without a command of its own.
+fn row_role(role: Role) -> bool {
+    matches!(role, Role::Button | Role::MenuItem | Role::MenuItemCheckBox)
+}
+
 fn has_row(h: &Rig, label: &str) -> bool {
-    h.query_all_by_label_contains(label).any(|n| n.accesskit_node().role() == Role::Button)
+    h.query_all_by_label_contains(label).any(|n| row_role(n.accesskit_node().role()))
 }
 
 /// Where the open menu's row is: below the ribbon's own buttons, its name alone or before its shortcut.
 fn row_at(h: &Rig, label: &str) -> egui::Pos2 {
     let named = |l: &str| l.strip_prefix(label).is_some_and(|rest| rest.trim().is_empty() || (rest.starts_with(' ') && rest.contains('+')));
-    let rows = h.query_all_by_label_contains(label).filter(|n| n.accesskit_node().role() == Role::Button);
+    let rows = h.query_all_by_label_contains(label).filter(|n| row_role(n.accesskit_node().role()));
     let rows = rows.filter(|n| n.accesskit_node().label().is_some_and(|l| named(&l)));
     rows.map(|n| n.rect().center()).max_by(|a, b| a.y.total_cmp(&b.y)).expect("the row")
 }
@@ -903,7 +908,7 @@ fn the_keyboards_menu_keeps_the_keyboard_when_its_rows_go() {
     h.run_steps(2);
     press_key(&mut h, egui::Key::F10, egui::Modifiers::SHIFT);
     assert!(has_row(&h, "Ignore All"));
-    let in_menu = |h: &Rig| h.query_all_by_role(Role::Button).any(|n| n.accesskit_node().is_focused());
+    let in_menu = |h: &Rig| h.query_all(egui_kittest::kittest::By::new().predicate(|n| row_role(n.role()) && n.is_focused())).next().is_some();
     assert!(in_menu(&h), "the menu has the keyboard");
     h.state_mut().run("caret.docEnd", json!({})).unwrap();
     h.run_steps(5);

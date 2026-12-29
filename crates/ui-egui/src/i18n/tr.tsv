@@ -4306,3 +4306,453 @@ spacing	Normal	Normal
 	Expand All	Tümünü Genişlet
 	Collapse All	Tümünü Daralt
 	Show Heading Levels	Başlık Düzeylerini Göster
+	the copied content is damaged	Kopyalanan içerik hasarlı
+	the add-in catalog lists no add-ins	Eklenti kataloğunda eklenti yok
+	the add-in is too large	Eklenti çok büyük
+	the add-in doesn't match its catalog entry (SHA-256)	Eklenti katalog girdisiyle eşleşmiyor (SHA-256)
+	the add-in has no valid id	Eklentinin geçerli bir kimliği yok
+	the add-in has no macros	Eklentide makro yok
+	the add-in has too many macros	Eklentide çok fazla makro var
+	an add-in macro has no name	Bir eklenti makrosunun adı yok
+	there are no AutoFormat changes to review (run AutoFormat with review)	Gözden geçirilecek Otomatik Biçimlendir değişikliği yok
+	the document changed after AutoFormat, so its changes can't be reviewed any more	Belge Otomatik Biçimlendir'den sonra değişti, bu yüzden değişiklikleri artık gözden geçirilemez
+	the paragraph at the insertion point wasn't changed by AutoFormat	İmleçteki paragraf Otomatik Biçimlendir tarafından değiştirilmedi
+	that change is gone	O değişiklik artık yok
+	select a drawing canvas first	Önce bir çizim tuvali seçin
+	the drawing canvas is full	Çizim tuvali dolu
+	the member could not be copied	Öğe kopyalanamadı
+	no text on that page	O sayfada metin yok
+	no table cells are selected	Seçili tablo hücresi yok
+	this chart can't be edited	Bu grafik düzenlenemez
+	a placeholder's name is letters, digits, _ and -, with no spaces	Yer tutucu adı harf, rakam, _ ve - içerir; boşluk içermez
+	lists go in the main text	Listeler ana metne eklenir
+	the identifier is one letter, A–Z	Tanımlayıcı tek bir harftir, A–Z
+	the category is 1–16	Kategori 1–16 arasındadır
+	a category name has up to 40 characters, on one line, without quotes	Kategori adı en çok 40 karakterdir, tek satırdadır ve tırnak içermez
+	the category is 0 (All) or 1–16	Kategori 0 (Tümü) veya 1–16'dır
+	cross-reference target is gone	Çapraz başvurunun hedefi artık yok
+	select a connector first	Önce bir bağlayıcı seçin
+	select a line first	Önce bir çizgi seçin
+	connectors glue to shapes and text boxes	Bağlayıcılar şekillere ve metin kutularına bağlanır
+	only floating connectors in the body text can be glued	Yalnızca gövde metnindeki kayan bağlayıcılar bağlanabilir
+	a connector's ends stay on its page	Bağlayıcının uçları kendi sayfasında kalır
+	the selection isn't in a content control	Seçim bir içerik denetiminde değil
+	the selection isn't in a check box	Seçim bir onay kutusunda değil
+	the selection isn't in a combo box or drop-down list	Seçim bir birleşik giriş kutusunda veya açılan listede değil
+	the selection isn't in a date picker	Seçim bir tarih seçicide değil
+	Select a different radio choice to change the group.	Grubu değiştirmek için başka bir seçenek düğmesi seçin.
+	The radio choices overlap or span multiple paragraphs.	Seçenek düğmeleri çakışıyor veya birden çok paragrafa yayılıyor.
+	no such entry	Böyle bir girdi yok
+	the page has no picture	Sayfada resim yok
+	not a supported image (PNG, JPEG, GIF, WebP, BMP)	Desteklenen bir resim değil (PNG, JPEG, GIF, WebP, BMP)
+	no ink stroke there	Orada mürekkep çizgisi yok
+	no text on that page to anchor to	O sayfada bağlanacak metin yok
+	a lasso loop needs at least three points	Seçmek istediklerinizin çevresine bir kement çizin
+	nothing is selected with the lasso	Kementle seçilmiş bir şey yok
+	nothing selected can be moved	Seçilenler taşınamaz
+	nothing selected to delete	Silinecek bir şey seçilmedi
+	nothing selected has an outline to recolour	Seçilenlerin yeniden renklendirilecek bir ana hattı yok
+	none of the selected strokes looks like a shape	Seçili çizgilerin hiçbiri bir şekle benzemiyor
+	there is no ink to replay	Yeniden oynatılacak mürekkep yok
+	use Stop Protection to lift the document's protection	Belgenin korumasını kaldırmak için Korumayı Durdur'u kullanın
+	whole cells or a column of text can't be dragged	Tüm hücreler veya bir metin sütunu sürüklenemez
+	select the text to drag first	Önce sürüklenecek metni seçin
+	there's no text there to drop into	Orada bırakılacak bir metin yok
+	dropped onto the selection itself: nothing moves	Seçimin kendi üzerine bırakıldı: hiçbir şey taşınmadı
+	no followed hyperlink to go back from	Geri dönülecek izlenmiş bir köprü yok
+	nothing to go forward to	İleri gidilecek bir yer yok
+	the place to move to is gone	Gidilecek yer artık yok
+	no such clipboard item	Panoda böyle bir öğe yok
+	switch to Web Layout before refreshing the page	Sayfayı yenilemeden önce Web Düzeni'ne geçin
+	not editing an equation	Bir denklem düzenlenmiyor
+	no equation at the caret	İmleçte denklem yok
+	select handwritten math with the Lasso first	Önce el yazısı matematiği Kement ile seçin
+	equation nesting limit exceeded	Denklemde çok fazla iç içe düzey var
+	no equation there	Orada denklem yok
+	there is no equation to insert	Eklenecek denklem yok
+	the selection has no handwriting	Seçimde el yazısı yok
+	nothing to delete	Silinecek bir şey yok
+	the field code would be too long	Alan kodu çok uzun olur
+	the document has no links to files	Belgede dosya bağlantısı yok
+	linked files are refreshed through the browser on the web	Web'de bağlı dosyalar tarayıcı üzerinden yenilenir
+	this picture link has no editable result range	Bu resim bağlantısının düzenlenebilir bir sonucu yok
+	the linked source is not a supported raster image	Bağlı kaynak desteklenen bir resim değil
+	GOTOBUTTON names no bookmark	GOTOBUTTON bir yer işareti belirtmiyor
+	HYPERLINK has no address	HYPERLINK alanının adresi yok
+	Field Click works on GOTOBUTTON, MACROBUTTON and HYPERLINK fields	Alan Tıklaması GOTOBUTTON, MACROBUTTON ve HYPERLINK alanlarında çalışır
+	Enter a valid document name (up to 200 characters, without path separators).	Geçerli bir belge adı girin (en çok 200 karakter, yol ayırıcısı olmadan).
+	Files are renamed through the browser on the web.	Web'de dosyalar tarayıcı üzerinden yeniden adlandırılır.
+	bundled template could not be opened	Birlikte gelen şablon açılamadı
+	Export the radio choices to a separate file.	Seçenek düğmelerini ayrı bir dosyaya aktarın.
+	only Word documents (.docx, .docm, .dotx, .dotm) and OpenDocument text (.odt, .ott) can be saved with a password	Yalnızca Word belgeleri (.docx, .docm, .dotx, .dotm) ve OpenDocument metinleri (.odt, .ott) parolayla kaydedilebilir
+	no paragraph there	Orada paragraf yok
+	the file is already in that folder	Dosya zaten o klasörde
+	a [ needs a closing ]	[ için kapatan ] gerekir
+	[ ] needs at least one character	[ ] en az bir karakter ister
+	there's no form field there	Orada form alanı yok
+	the selection isn't on a form field	Seçim bir form alanında değil
+	a form field's bookmark name has up to 20 characters, no spaces, and doesn't start with a digit	Form alanının yer işareti adı en çok 20 karakterdir, boşluk içermez ve rakamla başlamaz
+	a drop-down form field has up to 25 entries	Açılan form alanında en çok 25 girdi olabilir
+	each drop-down entry has 1–50 characters	Her açılan liste girdisi 1–50 karakterdir
+	no such entry in the list	Listede böyle bir girdi yok
+	this form field fills itself in	Bu form alanı kendiliğinden doldurulur
+	this form field can't be filled in	Bu form alanı doldurulamaz
+	the document has no form fields to fill in	Belgede doldurulacak form alanı yok
+	Frameset Properties applies to an HTML frameset document	Çerçeve Kümesi Özellikleri bir HTML çerçeve kümesi belgesine uygulanır
+	select Korean text in one paragraph	Tek bir paragraftaki Korece metni seçin
+	put the caret in Korean text, or select it	İmleci Korece metne koyun veya metni seçin
+	the first section has no previous section to link to	İlk bölümün bağlanacağı önceki bir bölüm yok
+	edit a header or footer first	Önce bir üst bilgi veya alt bilgiyi düzenleyin
+	that section has no pages	O bölümün sayfası yok
+	nothing to look for	Aranacak bir şey yok
+	the index is in a table, text box, header or footer, where it can't be updated; move it into the main text, then use Update Index	Dizin bir tabloda, metin kutusunda, üst veya alt bilgide olduğundan güncelleştirilemez; ana metne taşıyıp Dizini Güncelleştir'i kullanın
+	the index follows text in its paragraph, where it can't be updated; put it at the start of its own paragraph in the main text	Dizin, paragrafında metinden sonra geldiği için güncelleştirilemez; ana metinde kendi paragrafının başına koyun
+	the document already has an index; use Update Index to rebuild it	Belgede zaten bir dizin var; yeniden oluşturmak için Dizini Güncelleştir'i kullanın
+	couldn't draw the model	Model çizilemedi
+	couldn't draw the icon	Simge çizilemedi
+	bookmark names start with a letter or underscore, contain only letters, numbers or underscores, and have at most 40 characters	Yer işareti adı bir harf veya alt çizgiyle başlar, yalnızca harf, sayı veya alt çizgi içerir ve en çok 40 karakterdir
+	invalid date picture	Geçersiz tarih biçimi
+	letters and Roman numerals start at 1	Harfler ve Roma rakamları 1'den başlar
+	bad field code	Geçersiz alan kodu
+	the document tracks changes: stop tracking before removing hidden text, headers or footers	Belge değişiklikleri izliyor: gizli metni, üst veya alt bilgileri kaldırmadan önce izlemeyi durdurun
+	the multilevel list could not be created	Çok düzeyli liste oluşturulamadı
+	font name too long	Yazı tipi adı çok uzun
+	a recipient list keeps at least one field	Alıcı listesinde en az bir alan kalmalıdır
+	the header source has no sheet to read	Üst bilgi kaynağında okunacak sayfa yok
+	the header source is empty	Üst bilgi kaynağı boş
+	choose at least one field	En az bir alan seçin
+	no records in that range	O aralıkta kayıt yok
+	too many headers and footers to merge	Birleştirilemeyecek kadar çok üst ve alt bilgi var
+	only for Markdown (.md) files	Yalnızca Markdown (.md) dosyaları için
+	not in a protected document	Korumalı bir belgede kullanılamaz
+	only in Markdown Source	Yalnızca Markdown Kaynağı'nda
+	no paragraph at caret	İmleçte paragraf yok
+	no paragraph at the caret	İmleçte paragraf yok
+	no paragraph at the selection	Seçimde paragraf yok
+	no paragraphs selected	Seçili paragraf yok
+	no paragraph selected	Seçili paragraf yok
+	no paragraph here	Burada paragraf yok
+	select an embedded object first	Önce katıştırılmış bir nesne seçin
+	this object is linked to a file outside the document, not stored in it	Bu nesne belgede saklanmıyor, belge dışındaki bir dosyaya bağlı
+	this object is stored in an older format whose file can't be saved yet	Bu nesne, dosyası henüz kaydedilemeyen eski bir biçimde saklanıyor
+	this picture holds no embedded file	Bu resimde katıştırılmış dosya yok
+	a drawing canvas can't be ungrouped	Çizim tuvalinin grubu çözülemez
+	a drawing canvas can't be grouped	Çizim tuvali gruplanamaz
+	a group holding ink can't be ungrouped	Mürekkep içeren bir grup çözülemez
+	select a rounded rectangle first	Önce yuvarlatılmış bir dikdörtgen seçin
+	the video has no web address	Videonun web adresi yok
+	select an online video first	Önce çevrimiçi bir video seçin
+	not a supported image	Desteklenen bir resim değil
+	a gradient fills a shape or text box: select one first	Gradyan bir şekli veya metin kutusunu doldurur: önce birini seçin
+	this text box isn't linked to another	Bu metin kutusu başka bir kutuya bağlı değil
+	select a text box linked to another first	Önce başka bir kutuya bağlı bir metin kutusu seçin
+	this text box is already linked: break the link first	Bu metin kutusu zaten bağlı: önce bağlantıyı kesin
+	no object there	Orada nesne yok
+	the target isn't a text box	Hedef bir metin kutusu değil
+	a text box can't link to itself or to a box its text already runs through	Bir metin kutusu kendisine veya metninin zaten geçtiği bir kutuya bağlanamaz
+	another text box already links to that one	O kutuya zaten başka bir metin kutusu bağlı
+	the text box to link to must be empty	Bağlanacak metin kutusu boş olmalıdır
+	no shape selected	Seçili şekil yok
+	no picture or shape selected	Seçili resim veya şekil yok
+	only objects in the body text, headers and footers can be moved	Yalnızca gövde metnindeki, üst ve alt bilgilerdeki nesneler taşınabilir
+	no object selected	Seçili nesne yok
+	no floating object selected	Seçili kayan nesne yok
+	too many floating objects	Çok fazla kayan nesne var
+	only a picture that can be read has an original size	Yalnızca okunabilen bir resmin özgün boyutu vardır
+	picture data missing	Resim verileri eksik
+	the embedded file can't replace the open document	Katıştırılmış dosya açık belgenin yerini alamaz
+	picture is too large to edit	Resim düzenlenemeyecek kadar büyük
+	no picture or shape there	Orada resim veya şekil yok
+	select two or more pictures or shapes first	Önce iki veya daha fazla resim ya da şekil seçin
+	nothing to group	Gruplanacak bir şey yok
+	objects in different stories (body, header, footer) can't be grouped	Farklı bölümlerdeki (gövde, üst bilgi, alt bilgi) nesneler gruplanamaz
+	only objects in the body text, headers and footers (not in tables) can be grouped	Yalnızca gövde metnindeki, üst ve alt bilgilerdeki (tablolarda olmayan) nesneler gruplanabilir
+	only groups in the body text, headers and footers can be ungrouped in line with text	Metinle aynı hizadaki gruplar yalnızca gövde metninde, üst ve alt bilgilerde çözülebilir
+	the group is empty	Grup boş
+	there are no floating shapes	Kayan şekil yok
+	select paragraphs to change their level	Düzeylerini değiştirmek için paragrafları seçin
+	language packs require local files	Dil paketleri yerel dosyalar gerektirir
+	hyphenation patterns must be UTF-8	Heceleme desenleri UTF-8 olmalıdır
+	margins leave no room for text	Kenar boşlukları metne yer bırakmıyor
+	the columns are wider than the selected section	Sütunlar seçili bölümden daha geniş
+	select text in the main story outside tables	Ana metinde tablo dışındaki metni seçin
+	select text to format with columns	Sütunlara ayrılacak metni seçin
+	the document tracks formatting changes: Fit One Page cannot record its style changes as formatting revisions	Belge biçimlendirme değişikliklerini izliyor: Tek Sayfaya Sığdır, stil değişikliklerini düzeltme olarak kaydedemez
+	too many paragraphs to fit in one operation	Tek işlemde sığdırılamayacak kadar çok paragraf var
+	page numbers are hidden page by page in Print Layout	Sayfa numaraları Yazdırma Düzeni'nde tek tek gizlenir
+	this page shows no page number	Bu sayfada sayfa numarası yok
+	this page doesn't start with a new paragraph	Bu sayfa yeni bir paragrafla başlamıyor
+	the page starts right after a table	Sayfa bir tablodan hemen sonra başlıyor
+	no previous compatible list	Uyumlu önceki liste yok
+	select paragraphs in one place (not across table cells) to move them	Taşımak için tek bir yerdeki paragrafları seçin (tablo hücreleri arasında değil)
+	a table is in the way	Yolda bir tablo var
+	sorting tables isn't supported here; use Table › Sort	Tablolar burada sıralanamaz; Tablo › Sırala'yı kullanın
+	select paragraphs without section breaks to sort	Sıralamak için bölüm sonu içermeyen paragrafları seçin
+	no such style	Böyle bir stil yok
+	the copied table is missing	Kopyalanan tablo yok
+	no phonetic guide at the selection	Seçimde fonetik kılavuz yok
+	select the text, within one paragraph, to set a phonetic guide over	Üzerine fonetik kılavuz konacak metni tek bir paragrafta seçin
+	a phonetic guide goes over plain text (no objects, tabs or breaks)	Fonetik kılavuz düz metnin üzerine konur (nesne, sekme veya kesme olmadan)
+	stop protection before changing which sections are protected	Hangi bölümlerin korunduğunu değiştirmeden önce korumayı durdurun
+	document protection is in effect for the original document	Özgün belge korumalı
+	stop protection before changing the exceptions	Özel durumları değiştirmeden önce korumayı durdurun
+	stop protection before changing the formatting restrictions	Biçimlendirme kısıtlamalarını değiştirmeden önce korumayı durdurun
+	type the document's password to stop protection	Korumayı durdurmak için belgenin parolasını yazın
+	the password is incorrect	Parola yanlış
+	select the text that stays editable	Düzenlenebilir kalacak metni seçin
+	heading is gone	Başlık artık yok
+	endnotes can't start again on each page	Son notlar her sayfada yeniden başlayamaz
+	no word	Kelime yok
+	a dictionary word is one word of at most 64 characters	Sözlük kelimesi en çok 64 karakterlik tek bir kelimedir
+	no such comment	Böyle bir açıklama yok
+	no comment here	Burada açıklama yok
+	the document is protected; stop protection to change whether moves are tracked	Belge korumalı; taşımaların izlenmesini değiştirmek için korumayı durdurun
+	this item is already at the top level	Bu öğe zaten en üst düzeyde
+	this item can't go down a level (it needs an item before it at its level)	Bu öğe bir düzey indirilemez (önünde aynı düzeyde bir öğe olmalı)
+	this item has no shape of its own: it is text in another item's shape	Bu öğenin kendi şekli yok: başka bir öğenin şeklindeki metindir
+	the graphic has no items	Grafikte öğe yok
+	this SmartArt graphic can't be edited	Bu SmartArt grafiği düzenlenemez
+	there's no citation after the caret	İmleçten sonra alıntı yok
+	this is too large to keep as a stamp	Bu, damga olarak saklanamayacak kadar büyük
+	there are no stamps of yours to export	Dışa aktarılacak kendi damganız yok
+	this isn't a Doc4Me stamps file	Bu bir Doc4Me damga dosyası değil
+	no table	Tablo yok
+	no table selected	Seçili tablo yok
+	only top-level tables in the body text can wrap text	Yalnızca gövde metnindeki en üst düzey tablolar metin kaydırabilir
+	too many table rows	Çok fazla tablo satırı var
+	too many table columns	Çok fazla tablo sütunu var
+	select a rectangle of complete cells to merge	Birleştirmek için tam hücrelerden oluşan bir dikdörtgen seçin
+	choose Merge before splitting to split several cells into rows	Birkaç hücreyi satırlara bölmek için bölmeden önce birleştirmeyi seçin
+	repair the inconsistent vertical merge before splitting it	Bölmeden önce tutarsız dikey birleştirmeyi onarın
+	move the enclosing row control before splitting into rows	Satırlara bölmeden önce satırı çevreleyen denetimi taşıyın
+	too many table grid columns for an equal split	Eşit bölme için çok fazla tablo ızgara sütunu var
+	can't split at the first row	İlk satırdan bölünemez
+	no rows selected	Seçili satır yok
+	repeat the first row and consecutive rows beneath it	İlk satırı ve hemen altındaki ardışık satırları yineleyin
+	paint a horizontal or vertical border	Yatay veya dikey bir kenarlık boyayın
+	paint a shorter border stroke	Daha kısa bir kenarlık çizin
+	no table border within 3 pt of the stroke	Çizginin yakınında tablo kenarlığı yok
+	split vertically merged cells before sorting their rows	Satırları sıralamadan önce dikey birleştirilmiş hücreleri bölün
+	there's no table there	Orada tablo yok
+	the table has no cells	Tabloda hücre yok
+	no cells selected	Seçili hücre yok
+	the selected table is gone	Seçili tablo artık yok
+	select paragraphs to convert	Dönüştürülecek paragrafları seçin
+	select only paragraphs to convert	Dönüştürmek için yalnızca paragrafları seçin
+	convert paragraphs within a single section	Tek bir bölümdeki paragrafları dönüştürün
+	there's no text to put a table at there	Orada tablo konacak metin yok
+	there's no paragraph there	Orada paragraf yok
+	the table isn't there any more	Tablo artık orada değil
+	the line crosses only part of a merged cell; draw it across the whole cell	Çizgi birleştirilmiş hücrenin yalnızca bir kısmından geçiyor; tüm hücre boyunca çizin
+	the table has too many rows	Tabloda çok fazla satır var
+	splitting a vertically merged cell across rows isn't supported; erase its merge first	Dikey birleştirilmiş bir hücre satırlara bölünemez; önce birleştirmeyi silin
+	the row isn't there any more	Satır artık orada değil
+	there's no border between two cells there	Orada iki hücre arasında kenarlık yok
+	the cells aren't there any more	Hücreler artık orada değil
+	the result is not a number	Sonuç bir sayı değil
+	Formula too complex	Formül çok karmaşık
+	division by zero	Sıfıra bölme
+	IF takes three arguments: a condition, the value when it is true, and the value when it is false	IF üç bağımsız değişken alır: koşul, doğruysa değer ve yanlışsa değer
+	DEFINED takes one argument	DEFINED bir bağımsız değişken alır
+	ROUND takes two arguments	ROUND iki bağımsız değişken alır
+	MOD takes two arguments	MOD iki bağımsız değişken alır
+	the table can't take another row or column	Tablo başka satır veya sütun alamaz
+	only a table in the main text can be moved	Yalnızca ana metindeki bir tablo taşınabilir
+	there's no table border or resize handle there	Orada tablo kenarlığı veya boyutlandırma tutamacı yok
+	the cells there are too narrow to move that border	Oradaki hücreler kenarlığı taşımak için çok dar
+	the cursor isn't in a table with a style	İmleç stili olan bir tabloda değil
+	a style can't be based on itself	Bir stil kendisine dayandırılamaz
+	this content control takes no paragraph breaks	Bu içerik denetiminde yeni paragraf açılamaz
+	select a character code in one paragraph	Tek bir paragrafta bir karakter kodu seçin
+	select a character code (like 00E9) or one character	Bir karakter kodu (00E9 gibi) veya tek bir karakter seçin
+	no character or code before the caret	İmleçten önce karakter veya kod yok
+	too many AutoCorrect entries	Çok fazla Otomatik Düzelt girdisi var
+	an exception is one abbreviation, like "approx."	Özel durum, "approx." gibi tek bir kısaltmadır
+	an exception is one word, like "IDs"	Özel durum, "IDs" gibi tek bir kelimedir
+	no such exception (the built-in ones stay)	Böyle bir özel durum yok (yerleşik olanlar kalır)
+	no such version	Böyle bir sürüm yok
+	stop protection before changing the whole document's language	Tüm belgenin dilini değiştirmeden önce korumayı durdurun
+	select the content to save	Kaydedilecek içeriği seçin
+	a building block needs a name of at most 1024 bytes	Yapı taşının çok uzun olmayan bir adı olmalıdır
+	this building block is too large to save in the document	Bu yapı taşı belgeye kaydedilemeyecek kadar büyük
+	the stored building block is damaged	Saklanan yapı taşı hasarlı
+	the document's building block storage is full	Belgenin yapı taşı deposu dolu
+	no AutoText entry begins with the word before the caret	İmleçten önceki kelimeyle başlayan bir Otomatik Metin girdisi yok
+	templates aren't listed from a network folder	Şablonlar ağ klasöründen listelenmez
+	templates folders can't be listed on the web	Web'de şablon klasörleri listelenemez
+	select a shape or WordArt first	Önce bir şekil veya WordArt seçin
+	custom XML with a document type declaration cannot be edited	Belge türü bildirimi içeren özel XML düzenlenemez
+	the XML element path no longer exists	XML öğesi artık yok
+	the attribute already has that value or does not exist	Öznitelik zaten bu değere sahip veya yok
+	half a character at its end	sonunda yarım bir karakter var
+	it isn't a text file	metin dosyası değil
+	dictionary files need the desktop app	Sözlük dosyaları masaüstü uygulamasını gerektirir
+	there is no ink to recognise	Tanınacak mürekkep yok
+	no math was recognised	Matematik tanınamadı
+	the published language pack index does not match this build	Yayımlanan dil paketi dizini bu derlemeyle eşleşmiyor
+	the language pack does not match the published size	Dil paketi yayımlanan boyutla eşleşmiyor
+	the language pack does not match the published checksum	Dil paketi yayımlanan sağlama toplamıyla eşleşmiyor
+	the language pack has too many entries	Dil paketinde çok fazla girdi var
+	the language pack does not contain a dictionary pair	Dil paketi bir sözlük içermiyor
+	unknown language pack	Bilinmeyen dil paketi
+	the model is larger than 200 MB	Model 200 MB'tan büyük
+	only binary glTF (.glb) models can be inserted	Yalnızca ikili glTF (.glb) modelleri eklenebilir
+	not a 3D model Doc4Me can read (glTF binary .glb, STL or OBJ)	Doc4Me'nin okuyabildiği bir 3B model değil (ikili glTF .glb, STL veya OBJ)
+	the model has no triangles to show	Modelde gösterilecek yüzey yok
+	the model has too many vertices	Modelde çok fazla köşe var
+	only glTF 2.0 models can be inserted	Yalnızca glTF 2.0 modelleri eklenebilir
+	the glTF file has no JSON chunk	glTF dosyası eksik
+	compressed (Draco) glTF models can't be read yet	Sıkıştırılmış (Draco) glTF modelleri henüz okunamıyor
+	the model is too large to draw	Model çizilemeyecek kadar büyük
+	the page range is too long	Sayfa aralığı çok uzun
+	the document has no pages	Belgede sayfa yok
+	finish recovery before protecting this document	Bu belgeyi korumadan önce kurtarmayı bitirin
+	no such recovery copy	Böyle bir kurtarma kopyası yok
+	local recovery is available on desktop only	Yerel kurtarma yalnızca masaüstünde kullanılabilir
+	unsupported recovery file	Desteklenmeyen kurtarma dosyası
+	Some recovery files could not be read. Earlier valid copies are listed when available.	Bazı kurtarma dosyaları okunamadı. Varsa daha önceki geçerli kopyalar listelenir.
+	recovery folder is full; discard an older copy	Kurtarma klasörü dolu; eski bir kopyayı atın
+	recovery is busy; try again when it finishes	Kurtarma meşgul; bitince yeniden deneyin
+	a tab needs a name	Sekmenin bir adı olmalı
+	too many tabs	Çok fazla sekme var
+	a group needs a name	Grubun bir adı olmalı
+	too many groups on this tab	Bu sekmede çok fazla grup var
+	too many commands in this group	Bu grupta çok fazla komut var
+	the new name is empty	Yeni ad boş
+	the Quick Access Toolbar is full	Hızlı Erişim Araç Çubuğu dolu
+	macro "{name}" uses "{command}", which this version of Doc4Me doesn't have	"{name}" makrosu, bu Doc4Me sürümünde olmayan "{command}" komutunu kullanıyor
+	macro "{name}" uses "{command}", which add-ins may not use	"{name}" makrosu, eklentilerin kullanamayacağı "{command}" komutunu kullanıyor
+	macro "{name}" passes "{command}" a file, data or an address, which add-ins may not do	"{name}" makrosu "{command}" komutuna dosya, veri veya adres geçiriyor; eklentiler bunu yapamaz
+	the pen gallery holds at most {n} pens	Kalem galerisinde en çok {n} kalem olabilir
+	page {page} already has {n} ink strokes	{page}. sayfada zaten {n} mürekkep çizgisi var
+	Replace All exceeded {n} replacements per story. No text was changed.	Tümünü Değiştir, bölüm başına {n} değişikliği aştı. Hiçbir metin değiştirilmedi.
+	"{text}" isn't a destination (p3, s2, l10, s2p3, +2, -1, %50)	"{text}" bir hedef değil (p3, s2, l10, s2p3, +2, -1, %50)
+	a function name is 1–{n} letters A–Z	İşlev adı 1–{n} harften oluşur, A–Z
+	at most {n} function names	En çok {n} işlev adı
+	the Find what text is longer than {n} characters	Aranan metin {n} karakterden uzun
+	counts go up to {n}	Sayı en çok {n} olabilir
+	[{from}-{to}] is not in ascending order	[{from}-{to}] artan sırada değil
+	the font file is larger than {n} MB	Yazı tipi dosyası {n} MB'tan büyük
+	the default text is longer than the maximum length ({n})	Varsayılan metin en fazla uzunluktan ({n}) uzun
+	there's already a bookmark called "{name}"	"{name}" adlı bir yer işareti zaten var
+	"{text}" isn't a valid number	"{text}" geçerli bir sayı değil
+	"{text}" isn't a valid date	"{text}" geçerli bir tarih değil
+	this form field takes at most {n} characters	Bu form alanı en çok {n} karakter alır
+	select at most {n} syllables	En çok {n} hece seçin
+	give one Hanja for each of the {n} selected characters	Seçili {n} karakterin her biri için bir Hanja verin
+	not a readable picture: {e}	Resim okunamıyor: {e}
+	couldn't convert the picture: {e}	Resim dönüştürülemedi: {e}
+	can't decode the picture: {e}	Resmin kodu çözülemedi: {e}
+	a recipient list has at most {n} fields	Alıcı listesinde en çok {n} alan olabilir
+	a field name has 1–{n} characters on one line: "{name}"	Alan adı tek satırda 1–{n} karakterdir: "{name}"
+	the field "{name}" is listed twice	"{name}" alanı iki kez listelenmiş
+	couldn't save the header source: {e}	Üst bilgi kaynağı kaydedilemedi: {e}
+	at most {n} filter rules	En çok {n} filtre kuralı
+	at most {n} sort fields	En çok {n} sıralama alanı
+	a table has at most {n} columns; choose fewer fields	Bir tabloda en çok {n} sütun olabilir; daha az alan seçin
+	no records from {from} to {to} (the list has {n})	{from} ile {to} arasında kayıt yok (listede {n} var)
+	too many objects to group (at most {n})	Gruplanamayacak kadar çok nesne var (en çok {n})
+	no folder at {path}	Klasör bulunamadı: {path}
+	the text ({width} pt) is too narrow for these columns: each must be at least 0.25" wide	Metin ({width} pt) bu sütunlar için çok dar: her biri en az 0,25" genişliğinde olmalı
+	the columns ({columns} pt) are wider than the text ({width} pt)	Sütunlar ({columns} pt) metinden ({width} pt) daha geniş
+	at most {n} tab stops	En çok {n} sekme durağı
+	select at most {n} paragraphs to process them in one command	Tek komutta işlemek için en çok {n} paragraf seçin
+	convert at most {n} line breaks at once	Bir kerede en çok {n} satır sonu dönüştürülebilir
+	insert at most {n} blank paragraphs at once	Bir kerede en çok {n} boş paragraf eklenebilir
+	a phonetic guide covers at most {n} characters	Fonetik kılavuz en çok {n} karakteri kapsar
+	the style "{name}" is locked in this document	"{name}" stili bu belgede kilitli
+	a comment can have at most {n} paragraphs	Bir açıklamada en çok {n} paragraf olabilir
+	a SmartArt graphic holds at most {n} items	Bir SmartArt grafiğinde en çok {n} öğe olabilir
+	a stamp can be at most {n} KB (pictures included)	Bir damga en çok {n} KB olabilir (resimler dahil)
+	you can keep up to {n} stamps: delete some first	En çok {n} damga saklayabilirsiniz: önce bazılarını silin
+	the stamps file is larger than {n} MB	Damga dosyası {n} MB'tan büyük
+	The number must be between 1 and {n}.	Sayı 1 ile {n} arasında olmalıdır.
+	The number must be a divisor of {n}.	Sayı {n} sayısının böleni olmalıdır.
+	a table can't have more than {n} columns	Bir tabloda {n} sütundan fazlası olamaz
+	syntax error: {e}	Söz dizimi hatası: {e}
+	{name} doesn't hold a number	{name} bir sayı içermiyor
+	{name} takes one argument	{name} bir bağımsız değişken alır
+	{name} takes no arguments	{name} bağımsız değişken almaz
+	{name} has no numbers to test	{name} için sınanacak sayı yok
+	a style name has 1 to {n} characters	Stil adı 1 ile {n} karakter arasındadır
+	"{code}" isn't a character code	"{code}" bir karakter kodu değil
+	an entry replaces 1–{n} characters (one line) with at most {max}	Bir girdi 1–{n} karakteri (tek satır) en çok {max} karakterle değiştirir
+	no AutoCorrect entry "{name}"	"{name}" Otomatik Düzelt girdisi yok
+	a table holds at most {rows} rows and {columns} columns	Bir tabloda en çok {rows} satır ve {columns} sütun olabilir
+	{name}: can't open web pages	{name}: web sayfaları açılamaz
+	{name}: can't open web archives	{name}: web arşivleri açılamaz
+	{name}: not a document or text file Doc4Me can open	{name}: Doc4Me'nin açabileceği bir belge veya metin dosyası değil
+	{name}: file is larger than 2 GB	{name}: dosya 2 GB'tan büyük
+	{name}: not a file	{name}: bir dosya değil
+	{name} is open: close that document first, or save under another name	{name} açık: önce o belgeyi kapatın veya başka bir adla kaydedin
+	custom property names are 1–{n} characters	Özel özellik adları 1–{n} karakterdir
+	the model has more than {n} triangles	Modelde {n} üçgenden fazlası var
+	{n} documents are open: close one first	{n} belge açık: önce birini kapatın
+	couldn't start Read Aloud: {e}	Sesli Okuma başlatılamadı: {e}
+	recovery copy is in use or cannot be locked: {e}	Kurtarma kopyası kullanımda veya kilitlenemiyor: {e}
+	{pages} pages × {copies} copies is more than the {n} pages one print job can hold	{pages} sayfa × {copies} kopya, bir yazdırma işinin alabileceği {n} sayfadan fazla
+	The command stopped because of an error in Doc4Me: {e}	Komut, Doc4Me'deki bir hata nedeniyle durdu: {e}
+	the Normal template could not be updated	Normal şablonu güncelleştirilemedi
+	not a Word XML document	Bir Word XML belgesi değil
+	the document is damaged (its integrity check failed)	Belge hasarlı (bütünlük denetimi başarısız oldu)
+	the document is too large to encrypt	Belge şifrelenemeyecek kadar büyük
+	the password is empty	Parola boş
+	this file isn't protected with a password (only certificate encryption is listed)	Bu dosya parolayla değil, sertifikayla korunuyor
+	this file uses Standard encryption (Office 2007), which Doc4Me can't open yet	Bu dosya, Doc4Me'nin henüz açamadığı Standart şifrelemeyi (Office 2007) kullanıyor
+	this file uses extensible encryption, which Doc4Me can't open	Bu dosya, Doc4Me'nin açamadığı genişletilebilir şifrelemeyi kullanıyor
+	no bibliography sources in the file	Dosyada kaynakça kaynağı yok
+	no such sheet	Böyle bir sayfa yok
+	not an Excel or OpenDocument spreadsheet	Bir Excel veya OpenDocument elektronik tablosu değil
+	the sheet can't be found in the workbook	Sayfa çalışma kitabında bulunamadı
+	the spreadsheet has no sheets	Elektronik tabloda sayfa yok
+	the workbook has no sheets	Çalışma kitabında sayfa yok
+	the workbook is password-protected; remove the password in Excel (or save it as .xlsx) and select it again	Çalışma kitabı parola korumalı; parolayı Excel'de kaldırın (veya .xlsx olarak kaydedin) ve yeniden seçin
+	the workbook is too large	Çalışma kitabı çok büyük
+	this Excel workbook is older than Excel 97 and isn't supported; save it as .xlsx and select it again	Bu çalışma kitabı Excel 97'den eski olduğu için desteklenmiyor; .xlsx olarak kaydedip yeniden seçin
+	this is an Excel 5.0/95 workbook, which isn't supported; save it as .xlsx (Excel Workbook) and select it again	Bu, desteklenmeyen bir Excel 5.0/95 çalışma kitabı; .xlsx olarak kaydedip yeniden seçin
+	the document has no pages to export	Belgede dışa aktarılacak sayfa yok
+	a print job may contain at most 5000 logical pages	Bir yazdırma işinde en çok 5000 sayfa olabilir
+	damaged file	Hasarlı dosya
+	the font file is empty	Yazı tipi dosyası boş
+	not a font file (TrueType, OpenType, TTC, WOFF or WOFF2)	Bir yazı tipi dosyası değil (TrueType, OpenType, TTC, WOFF veya WOFF2)
+	it doesn't hold a TrueType or OpenType font	TrueType veya OpenType yazı tipi içermiyor
+	not a valid OpenType file	Geçerli bir OpenType dosyası değil
+	a copied picture's bytes are missing	Kopyalanan bir resmin verileri eksik
+	clipboard content exceeds the size budget	Pano içeriği çok büyük
+	copied objects exceed the 128 MiB paste limit	Kopyalanan nesneler 128 MiB yapıştırma sınırını aşıyor
+	copied pictures exceed the 128 MiB paste limit	Kopyalanan resimler 128 MiB yapıştırma sınırını aşıyor
+	enter the address or embed code of an online video	Çevrimiçi bir videonun adresini veya ekleme kodunu girin
+	only web (https) addresses of online videos can be inserted	Yalnızca çevrimiçi videoların web (https) adresleri eklenebilir
+	the embed code has no src address	Ekleme kodunda src adresi yok
+	No such file or directory (os error 2)	Böyle bir dosya veya klasör yok
+	Permission denied (os error 13)	Erişim izni yok
+	File exists (os error 17)	Dosya zaten var
+	Is a directory (os error 21)	Bu bir dosya değil, klasör
+	No space left on device (os error 28)	Diskte yer kalmadı
+	Read-only file system (os error 30)	Dosya sistemi salt okunur
+	no content control is called "{name}"	"{name}" adlı bir içerik denetimi yok
+	no form field is called "{name}"	"{name}" adlı bir form alanı yok
+	not a valid zip package: {e}	Dosya hasarlı veya bir Word dosyası değil: {e}
+	missing part: {name}	Dosyada eksik bölüm: {name}
+	malformed XML: {e}	Dosyada bozuk XML: {e}
+	limit exceeded: {e}	Sınır aşıldı: {e}
+	not a Word document: {e}	Bir Word belgesi değil: {e}
+	encrypted document: {e}	Şifrelenmiş belge: {e}
+	passwords are at most {n} characters	Parolalar en çok {n} karakterdir
+	page {n} does not exist	{n}. sayfa yok
+	PDF writing failed: {e}	PDF yazılamadı: {e}
+	the web font couldn't be read: {e}	Web yazı tipi okunamadı: {e}
+	the font couldn't be read: {e}	Yazı tipi okunamadı: {e}
+	the font file is too large ({n} MB; at most {max} MB)	Yazı tipi dosyası çok büyük ({n} MB; en çok {max} MB)
+	too many added fonts (at most {n}); remove some first	Çok fazla eklenmiş yazı tipi (en çok {n}); önce bazılarını kaldırın
+	"{name}" isn't a font you added	"{name}" sizin eklediğiniz bir yazı tipi değil
+	already available: {name}	Zaten kullanılabilir: {name}
+	tables can't nest more than {n} deep	Tablolar en çok {n} düzey iç içe olabilir
+	Could not rename document: {e}	Belge yeniden adlandırılamadı: {e}
+	no matching Hunspell pair for {name}	{name} için Hunspell sözlüğü yok
+	Zotero isn't running (start Zotero and try again): {e}	Zotero çalışmıyor (başlatıp yeniden deneyin): {e}
+	connection to Zotero failed: {e}	Zotero bağlantısı kurulamadı: {e}
+	unexpected data from Zotero: {e}	Zotero'dan beklenmeyen veri: {e}
+	{path} is read-only	{path} salt okunur
+	{path} is not a file	{path} bir dosya değil
+	{path} is a symbolic link: choose the file itself	{path} bir sembolik bağlantı: dosyanın kendisini seçin

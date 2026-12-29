@@ -4307,3 +4307,453 @@ spacing	Normal	Обычный
 	Expand All	Развернуть все
 	Collapse All	Свернуть все
 	Show Heading Levels	Показать уровни заголовков
+	the copied content is damaged	Скопированное содержимое повреждено
+	the add-in catalog lists no add-ins	В каталоге нет надстроек
+	the add-in is too large	Надстройка слишком велика
+	the add-in doesn't match its catalog entry (SHA-256)	Надстройка не соответствует записи каталога (SHA-256)
+	the add-in has no valid id	У надстройки нет допустимого идентификатора
+	the add-in has no macros	В надстройке нет макросов
+	the add-in has too many macros	В надстройке слишком много макросов
+	an add-in macro has no name	У макроса надстройки нет имени
+	there are no AutoFormat changes to review (run AutoFormat with review)	Нет изменений автоформата для просмотра
+	the document changed after AutoFormat, so its changes can't be reviewed any more	Документ изменился после автоформата, поэтому эти изменения больше нельзя просмотреть
+	the paragraph at the insertion point wasn't changed by AutoFormat	Абзац в позиции курсора не изменялся автоформатом
+	that change is gone	Этого изменения больше нет
+	select a drawing canvas first	Сначала выберите полотно
+	the drawing canvas is full	Полотно заполнено
+	the member could not be copied	Не удалось скопировать элемент
+	no text on that page	На этой странице нет текста
+	no table cells are selected	Ячейки таблицы не выделены
+	this chart can't be edited	Эту диаграмму нельзя изменить
+	a placeholder's name is letters, digits, _ and -, with no spaces	Имя заполнителя состоит из букв, цифр, _ и - без пробелов
+	lists go in the main text	Списки вставляются в основной текст
+	the identifier is one letter, A–Z	Идентификатор — одна буква, A–Z
+	the category is 1–16	Категория: от 1 до 16
+	a category name has up to 40 characters, on one line, without quotes	Название категории: до 40 знаков, в одну строку, без кавычек
+	the category is 0 (All) or 1–16	Категория: 0 (все) или от 1 до 16
+	cross-reference target is gone	Объекта перекрёстной ссылки больше нет
+	select a connector first	Сначала выберите соединитель
+	select a line first	Сначала выберите линию
+	connectors glue to shapes and text boxes	Соединители прикрепляются к фигурам и надписям
+	only floating connectors in the body text can be glued	Прикрепить можно только плавающие соединители в основном тексте
+	a connector's ends stay on its page	Концы соединителя остаются на его странице
+	the selection isn't in a content control	Выделение не в элементе управления содержимым
+	the selection isn't in a check box	Выделение не во флажке
+	the selection isn't in a combo box or drop-down list	Выделение не в поле со списком
+	the selection isn't in a date picker	Выделение не в элементе выбора даты
+	Select a different radio choice to change the group.	Чтобы изменить группу, выберите другой переключатель.
+	The radio choices overlap or span multiple paragraphs.	Переключатели перекрываются или занимают несколько абзацев.
+	no such entry	Такого элемента нет
+	the page has no picture	На странице нет рисунка
+	not a supported image (PNG, JPEG, GIF, WebP, BMP)	Неподдерживаемый формат изображения (нужен PNG, JPEG, GIF, WebP или BMP)
+	no ink stroke there	Здесь нет рукописного штриха
+	no text on that page to anchor to	На этой странице нет текста для привязки
+	a lasso loop needs at least three points	Обведите нужные объекты петлёй лассо
+	nothing is selected with the lasso	С помощью лассо ничего не выделено
+	nothing selected can be moved	Выделенное нельзя переместить
+	nothing selected to delete	Ничего не выделено для удаления
+	nothing selected has an outline to recolour	У выделенного нет контура, который можно перекрасить
+	none of the selected strokes looks like a shape	Ни один из выделенных штрихов не похож на фигуру
+	there is no ink to replay	Нет рукописного ввода для воспроизведения
+	use Stop Protection to lift the document's protection	Чтобы снять защиту документа, выберите «Отключить защиту»
+	whole cells or a column of text can't be dragged	Целые ячейки и столбец текста нельзя перетащить
+	select the text to drag first	Сначала выделите текст для перетаскивания
+	there's no text there to drop into	Здесь нет текста, в который можно вставить
+	dropped onto the selection itself: nothing moves	Выделение отпущено на себя: ничего не перемещено
+	no followed hyperlink to go back from	Нет пройденной ссылки, от которой можно вернуться
+	nothing to go forward to	Дальше переходить некуда
+	the place to move to is gone	Места для перехода больше нет
+	no such clipboard item	Такого элемента в буфере обмена нет
+	switch to Web Layout before refreshing the page	Перед обновлением страницы перейдите в режим веб-документа
+	not editing an equation	Уравнение не редактируется
+	no equation at the caret	В позиции курсора нет уравнения
+	select handwritten math with the Lasso first	Сначала выделите рукописную формулу с помощью лассо
+	equation nesting limit exceeded	Слишком много уровней вложенности в уравнении
+	no equation there	Здесь нет уравнения
+	there is no equation to insert	Нет уравнения для вставки
+	the selection has no handwriting	В выделении нет рукописного текста
+	nothing to delete	Удалять нечего
+	the field code would be too long	Код поля будет слишком длинным
+	the document has no links to files	В документе нет связей с файлами
+	linked files are refreshed through the browser on the web	В веб-версии связанные файлы обновляет браузер
+	this picture link has no editable result range	У этой связи с рисунком нет изменяемого результата
+	the linked source is not a supported raster image	Связанный файл не является поддерживаемым изображением
+	GOTOBUTTON names no bookmark	В поле GOTOBUTTON не указана закладка
+	HYPERLINK has no address	В поле HYPERLINK нет адреса
+	Field Click works on GOTOBUTTON, MACROBUTTON and HYPERLINK fields	Щелчок по полю работает для GOTOBUTTON, MACROBUTTON и HYPERLINK
+	Enter a valid document name (up to 200 characters, without path separators).	Введите допустимое имя документа (до 200 знаков, без разделителей пути).
+	Files are renamed through the browser on the web.	В веб-версии файлы переименовывает браузер.
+	bundled template could not be opened	Не удалось открыть встроенный шаблон
+	Export the radio choices to a separate file.	Экспортируйте переключатели в отдельный файл.
+	only Word documents (.docx, .docm, .dotx, .dotm) and OpenDocument text (.odt, .ott) can be saved with a password	С паролем можно сохранять только документы Word (.docx, .docm, .dotx, .dotm) и текст OpenDocument (.odt, .ott)
+	no paragraph there	Здесь нет абзаца
+	the file is already in that folder	Файл уже находится в этой папке
+	a [ needs a closing ]	Для [ нужна закрывающая ]
+	[ ] needs at least one character	В [ ] нужен хотя бы один знак
+	there's no form field there	Здесь нет поля формы
+	the selection isn't on a form field	Выделение не на поле формы
+	a form field's bookmark name has up to 20 characters, no spaces, and doesn't start with a digit	Имя закладки поля формы: до 20 знаков, без пробелов и не с цифры
+	a drop-down form field has up to 25 entries	В раскрывающемся поле может быть до 25 элементов
+	each drop-down entry has 1–50 characters	Длина элемента списка: от 1 до 50 знаков
+	no such entry in the list	Такого элемента нет в списке
+	this form field fills itself in	Это поле формы заполняется само
+	this form field can't be filled in	Это поле формы нельзя заполнить
+	the document has no form fields to fill in	В документе нет полей формы для заполнения
+	Frameset Properties applies to an HTML frameset document	Свойства набора рамок применяются к документу HTML с набором рамок
+	select Korean text in one paragraph	Выделите корейский текст в одном абзаце
+	put the caret in Korean text, or select it	Поставьте курсор в корейский текст или выделите его
+	the first section has no previous section to link to	У первого раздела нет предыдущего, с которым его можно связать
+	edit a header or footer first	Сначала откройте колонтитул для правки
+	that section has no pages	В этом разделе нет страниц
+	nothing to look for	Не указано, что искать
+	the index is in a table, text box, header or footer, where it can't be updated; move it into the main text, then use Update Index	Указатель находится в таблице, надписи или колонтитуле, где его нельзя обновить; перенесите его в основной текст и обновите указатель
+	the index follows text in its paragraph, where it can't be updated; put it at the start of its own paragraph in the main text	Указатель стоит после текста в своём абзаце, где его нельзя обновить; поместите его в начало отдельного абзаца основного текста
+	the document already has an index; use Update Index to rebuild it	В документе уже есть указатель; чтобы построить его заново, обновите указатель
+	couldn't draw the model	Не удалось нарисовать модель
+	couldn't draw the icon	Не удалось нарисовать значок
+	bookmark names start with a letter or underscore, contain only letters, numbers or underscores, and have at most 40 characters	Имя закладки начинается с буквы или подчёркивания, содержит только буквы, цифры и подчёркивания и не длиннее 40 знаков
+	invalid date picture	Недопустимый формат даты
+	letters and Roman numerals start at 1	Буквы и римские цифры начинаются с 1
+	bad field code	Неверный код поля
+	the document tracks changes: stop tracking before removing hidden text, headers or footers	В документе записываются исправления: отключите запись перед удалением скрытого текста или колонтитулов
+	the multilevel list could not be created	Не удалось создать многоуровневый список
+	font name too long	Слишком длинное имя шрифта
+	a recipient list keeps at least one field	В списке получателей должно остаться хотя бы одно поле
+	the header source has no sheet to read	В источнике заголовков нет листа для чтения
+	the header source is empty	Источник заголовков пуст
+	choose at least one field	Выберите хотя бы одно поле
+	no records in that range	В этом диапазоне нет записей
+	too many headers and footers to merge	Слишком много колонтитулов для слияния
+	only for Markdown (.md) files	Только для файлов Markdown (.md)
+	not in a protected document	Недоступно в защищённом документе
+	only in Markdown Source	Только в исходном тексте Markdown
+	no paragraph at caret	В позиции курсора нет абзаца
+	no paragraph at the caret	В позиции курсора нет абзаца
+	no paragraph at the selection	В месте выделения нет абзаца
+	no paragraphs selected	Абзацы не выделены
+	no paragraph selected	Абзац не выделен
+	no paragraph here	Здесь нет абзаца
+	select an embedded object first	Сначала выберите внедрённый объект
+	this object is linked to a file outside the document, not stored in it	Этот объект связан с внешним файлом, а не хранится в документе
+	this object is stored in an older format whose file can't be saved yet	Объект хранится в старом формате, и сохранить его в файл пока нельзя
+	this picture holds no embedded file	В этом рисунке нет внедрённого файла
+	a drawing canvas can't be ungrouped	Полотно нельзя разгруппировать
+	a drawing canvas can't be grouped	Полотно нельзя сгруппировать
+	a group holding ink can't be ungrouped	Группу с рукописным вводом нельзя разгруппировать
+	select a rounded rectangle first	Сначала выберите скруглённый прямоугольник
+	the video has no web address	У видео нет веб-адреса
+	select an online video first	Сначала выберите видео из Интернета
+	not a supported image	Неподдерживаемый формат изображения
+	a gradient fills a shape or text box: select one first	Градиент заливает фигуру или надпись: сначала выберите её
+	this text box isn't linked to another	Эта надпись не связана с другой
+	select a text box linked to another first	Сначала выберите надпись, связанную с другой
+	this text box is already linked: break the link first	Эта надпись уже связана: сначала разорвите связь
+	no object there	Здесь нет объекта
+	the target isn't a text box	Цель не является надписью
+	a text box can't link to itself or to a box its text already runs through	Надпись нельзя связать с самой собой или с надписью, через которую её текст уже проходит
+	another text box already links to that one	С этой надписью уже связана другая
+	the text box to link to must be empty	Связываемая надпись должна быть пустой
+	no shape selected	Фигура не выбрана
+	no picture or shape selected	Рисунок или фигура не выбраны
+	only objects in the body text, headers and footers can be moved	Перемещать можно только объекты в основном тексте и колонтитулах
+	no object selected	Объект не выбран
+	no floating object selected	Плавающий объект не выбран
+	too many floating objects	Слишком много плавающих объектов
+	only a picture that can be read has an original size	Исходный размер есть только у рисунка, который удалось прочитать
+	picture data missing	Данные рисунка отсутствуют
+	the embedded file can't replace the open document	Внедрённый файл не может заменить открытый документ
+	picture is too large to edit	Рисунок слишком велик для правки
+	no picture or shape there	Здесь нет рисунка или фигуры
+	select two or more pictures or shapes first	Сначала выберите два или более рисунка или фигуры
+	nothing to group	Группировать нечего
+	objects in different stories (body, header, footer) can't be grouped	Нельзя сгруппировать объекты из разных частей (основной текст, верхний и нижний колонтитулы)
+	only objects in the body text, headers and footers (not in tables) can be grouped	Группировать можно только объекты в основном тексте и колонтитулах (не в таблицах)
+	only groups in the body text, headers and footers can be ungrouped in line with text	Группы в тексте можно разгруппировать только в основном тексте и колонтитулах
+	the group is empty	Группа пуста
+	there are no floating shapes	Нет плавающих фигур
+	select paragraphs to change their level	Выделите абзацы, чтобы изменить их уровень
+	language packs require local files	Языковым пакетам нужны локальные файлы
+	hyphenation patterns must be UTF-8	Файл шаблонов переноса должен быть в UTF-8
+	margins leave no room for text	Поля не оставляют места для текста
+	the columns are wider than the selected section	Столбцы шире выбранного раздела
+	select text in the main story outside tables	Выделите основной текст вне таблиц
+	select text to format with columns	Выделите текст для разбиения на колонки
+	the document tracks formatting changes: Fit One Page cannot record its style changes as formatting revisions	Записываются изменения форматирования: подгонка под одну страницу не может записать изменения стилей как исправления
+	too many paragraphs to fit in one operation	Слишком много абзацев для подгонки за один раз
+	page numbers are hidden page by page in Print Layout	Номера страниц скрываются по отдельности в режиме разметки
+	this page shows no page number	На этой странице нет номера
+	this page doesn't start with a new paragraph	Страница начинается не с нового абзаца
+	the page starts right after a table	Страница начинается сразу после таблицы
+	no previous compatible list	Нет подходящего предыдущего списка
+	select paragraphs in one place (not across table cells) to move them	Чтобы переместить абзацы, выделите их в одном месте (не через ячейки таблицы)
+	a table is in the way	Мешает таблица
+	sorting tables isn't supported here; use Table › Sort	Таблицы здесь не сортируются; используйте «Таблица › Сортировка»
+	select paragraphs without section breaks to sort	Для сортировки выделите абзацы без разрывов раздела
+	no such style	Такого стиля нет
+	the copied table is missing	Скопированная таблица отсутствует
+	no phonetic guide at the selection	В выделении нет фонетического руководства
+	select the text, within one paragraph, to set a phonetic guide over	Выделите в одном абзаце текст для фонетического руководства
+	a phonetic guide goes over plain text (no objects, tabs or breaks)	Фонетическое руководство ставится над обычным текстом (без объектов, табуляции и разрывов)
+	stop protection before changing which sections are protected	Снимите защиту, чтобы изменить защищённые разделы
+	document protection is in effect for the original document	Исходный документ защищён
+	stop protection before changing the exceptions	Снимите защиту, чтобы изменить исключения
+	stop protection before changing the formatting restrictions	Снимите защиту, чтобы изменить ограничения форматирования
+	type the document's password to stop protection	Чтобы снять защиту, введите пароль документа
+	the password is incorrect	Неверный пароль
+	select the text that stays editable	Выделите текст, который можно будет изменять
+	heading is gone	Этого заголовка больше нет
+	endnotes can't start again on each page	Концевые сноски не могут нумероваться заново на каждой странице
+	no word	Нет слова
+	a dictionary word is one word of at most 64 characters	Слово словаря — одно слово не длиннее 64 знаков
+	no such comment	Такого примечания нет
+	no comment here	Здесь нет примечания
+	the document is protected; stop protection to change whether moves are tracked	Документ защищён; чтобы изменить отслеживание перемещений, снимите защиту
+	this item is already at the top level	Этот элемент уже на верхнем уровне
+	this item can't go down a level (it needs an item before it at its level)	Этот элемент нельзя понизить (перед ним нужен элемент того же уровня)
+	this item has no shape of its own: it is text in another item's shape	У этого элемента нет своей фигуры: это текст в фигуре другого элемента
+	the graphic has no items	В графическом элементе нет элементов
+	this SmartArt graphic can't be edited	Этот рисунок SmartArt нельзя изменить
+	there's no citation after the caret	После курсора нет ссылки на источник
+	this is too large to keep as a stamp	Это слишком велико для штампа
+	there are no stamps of yours to export	У вас нет штампов для экспорта
+	this isn't a Doc4Me stamps file	Это не файл штампов Doc4Me
+	no table	Нет таблицы
+	no table selected	Таблица не выбрана
+	only top-level tables in the body text can wrap text	Обтекание доступно только для таблиц верхнего уровня в основном тексте
+	too many table rows	Слишком много строк таблицы
+	too many table columns	Слишком много столбцов таблицы
+	select a rectangle of complete cells to merge	Для объединения выделите прямоугольник из целых ячеек
+	choose Merge before splitting to split several cells into rows	Чтобы разбить несколько ячеек на строки, включите объединение перед разбиением
+	repair the inconsistent vertical merge before splitting it	Перед разбиением исправьте нарушенное вертикальное объединение
+	move the enclosing row control before splitting into rows	Перед разбиением на строки переместите элемент управления, охватывающий строку
+	too many table grid columns for an equal split	Слишком много столбцов сетки для равного разбиения
+	can't split at the first row	Нельзя разбить таблицу по первой строке
+	no rows selected	Строки не выделены
+	repeat the first row and consecutive rows beneath it	Повторять можно первую строку и идущие за ней подряд
+	paint a horizontal or vertical border	Ведите по горизонтальной или вертикальной границе
+	paint a shorter border stroke	Проведите границу короче
+	no table border within 3 pt of the stroke	Рядом со штрихом нет границы таблицы
+	split vertically merged cells before sorting their rows	Перед сортировкой строк разбейте вертикально объединённые ячейки
+	there's no table there	Здесь нет таблицы
+	the table has no cells	В таблице нет ячеек
+	no cells selected	Ячейки не выделены
+	the selected table is gone	Выбранной таблицы больше нет
+	select paragraphs to convert	Выделите абзацы для преобразования
+	select only paragraphs to convert	Для преобразования выделите только абзацы
+	convert paragraphs within a single section	Преобразуйте абзацы в пределах одного раздела
+	there's no text to put a table at there	Здесь нет текста, куда можно поместить таблицу
+	there's no paragraph there	Здесь нет абзаца
+	the table isn't there any more	Этой таблицы больше нет
+	the line crosses only part of a merged cell; draw it across the whole cell	Линия пересекает объединённую ячейку лишь частично; проведите её через всю ячейку
+	the table has too many rows	В таблице слишком много строк
+	splitting a vertically merged cell across rows isn't supported; erase its merge first	Вертикально объединённую ячейку нельзя разбить по строкам; сначала сотрите объединение
+	the row isn't there any more	Этой строки больше нет
+	there's no border between two cells there	Здесь нет границы между двумя ячейками
+	the cells aren't there any more	Этих ячеек больше нет
+	the result is not a number	Результат не является числом
+	Formula too complex	Формула слишком сложная
+	division by zero	Деление на ноль
+	IF takes three arguments: a condition, the value when it is true, and the value when it is false	IF принимает три аргумента: условие, значение при истине и значение при лжи
+	DEFINED takes one argument	DEFINED принимает один аргумент
+	ROUND takes two arguments	ROUND принимает два аргумента
+	MOD takes two arguments	MOD принимает два аргумента
+	the table can't take another row or column	В таблицу нельзя добавить ещё строку или столбец
+	only a table in the main text can be moved	Перемещать можно только таблицу в основном тексте
+	there's no table border or resize handle there	Здесь нет границы таблицы или маркера размера
+	the cells there are too narrow to move that border	Ячейки слишком узкие, чтобы сдвинуть эту границу
+	the cursor isn't in a table with a style	Курсор не в таблице со стилем
+	a style can't be based on itself	Стиль не может быть основан на самом себе
+	this content control takes no paragraph breaks	В этом элементе управления нельзя начать новый абзац
+	select a character code in one paragraph	Выделите код знака в одном абзаце
+	select a character code (like 00E9) or one character	Выделите код знака (например, 00E9) или один знак
+	no character or code before the caret	Перед курсором нет знака или кода
+	too many AutoCorrect entries	Слишком много элементов автозамены
+	an exception is one abbreviation, like "approx."	Исключение — одно сокращение, например «approx.»
+	an exception is one word, like "IDs"	Исключение — одно слово, например «IDs»
+	no such exception (the built-in ones stay)	Такого исключения нет (встроенные остаются)
+	no such version	Такой версии нет
+	stop protection before changing the whole document's language	Снимите защиту, чтобы изменить язык всего документа
+	select the content to save	Выделите содержимое для сохранения
+	a building block needs a name of at most 1024 bytes	Стандартному блоку нужно имя, и не слишком длинное
+	this building block is too large to save in the document	Этот стандартный блок слишком велик для сохранения в документе
+	the stored building block is damaged	Сохранённый стандартный блок повреждён
+	the document's building block storage is full	Хранилище стандартных блоков документа заполнено
+	no AutoText entry begins with the word before the caret	Нет элемента автотекста, начинающегося со слова перед курсором
+	templates aren't listed from a network folder	Шаблоны из сетевой папки не показываются
+	templates folders can't be listed on the web	В веб-версии нельзя показать папки шаблонов
+	select a shape or WordArt first	Сначала выберите фигуру или WordArt
+	custom XML with a document type declaration cannot be edited	Пользовательский XML с объявлением типа документа нельзя изменить
+	the XML element path no longer exists	Такого элемента XML больше нет
+	the attribute already has that value or does not exist	У атрибута уже такое значение, или его нет
+	half a character at its end	в конце неполный знак
+	it isn't a text file	это не текстовый файл
+	dictionary files need the desktop app	Файлы словарей доступны только в приложении для компьютера
+	there is no ink to recognise	Нет рукописного ввода для распознавания
+	no math was recognised	Формула не распознана
+	the published language pack index does not match this build	Опубликованный список языковых пакетов не соответствует этой сборке
+	the language pack does not match the published size	Размер языкового пакета не совпадает с опубликованным
+	the language pack does not match the published checksum	Контрольная сумма языкового пакета не совпадает с опубликованной
+	the language pack has too many entries	В языковом пакете слишком много файлов
+	the language pack does not contain a dictionary pair	В языковом пакете нет словаря
+	unknown language pack	Неизвестный языковой пакет
+	the model is larger than 200 MB	Модель больше 200 МБ
+	only binary glTF (.glb) models can be inserted	Вставить можно только двоичные модели glTF (.glb)
+	not a 3D model Doc4Me can read (glTF binary .glb, STL or OBJ)	Doc4Me не может прочитать эту трёхмерную модель (нужен двоичный glTF .glb, STL или OBJ)
+	the model has no triangles to show	В модели нет поверхностей для показа
+	the model has too many vertices	В модели слишком много вершин
+	only glTF 2.0 models can be inserted	Вставить можно только модели glTF 2.0
+	the glTF file has no JSON chunk	Файл glTF неполный
+	compressed (Draco) glTF models can't be read yet	Сжатые модели glTF (Draco) пока не читаются
+	the model is too large to draw	Модель слишком велика для отображения
+	the page range is too long	Слишком длинный диапазон страниц
+	the document has no pages	В документе нет страниц
+	finish recovery before protecting this document	Завершите восстановление, прежде чем защищать этот документ
+	no such recovery copy	Такой копии для восстановления нет
+	local recovery is available on desktop only	Локальное восстановление доступно только в приложении для компьютера
+	unsupported recovery file	Неподдерживаемый файл восстановления
+	Some recovery files could not be read. Earlier valid copies are listed when available.	Некоторые файлы восстановления не удалось прочитать. Если есть более ранние исправные копии, показаны они.
+	recovery folder is full; discard an older copy	Папка восстановления заполнена; удалите старую копию
+	recovery is busy; try again when it finishes	Выполняется восстановление; повторите, когда оно завершится
+	a tab needs a name	Вкладке нужно имя
+	too many tabs	Слишком много вкладок
+	a group needs a name	Группе нужно имя
+	too many groups on this tab	На этой вкладке слишком много групп
+	too many commands in this group	В этой группе слишком много команд
+	the new name is empty	Новое имя пустое
+	the Quick Access Toolbar is full	Панель быстрого доступа заполнена
+	macro "{name}" uses "{command}", which this version of Doc4Me doesn't have	Макрос «{name}» использует «{command}», которой нет в этой версии Doc4Me
+	macro "{name}" uses "{command}", which add-ins may not use	Макрос «{name}» использует «{command}», что надстройкам запрещено
+	macro "{name}" passes "{command}" a file, data or an address, which add-ins may not do	Макрос «{name}» передаёт «{command}» файл, данные или адрес, что надстройкам запрещено
+	the pen gallery holds at most {n} pens	В коллекции может быть не больше {n} ручек
+	page {page} already has {n} ink strokes	На странице {page} уже {n} рукописных штрихов
+	Replace All exceeded {n} replacements per story. No text was changed.	«Заменить все» превысило {n} замен на часть документа. Текст не изменён.
+	"{text}" isn't a destination (p3, s2, l10, s2p3, +2, -1, %50)	«{text}» не является местом перехода (p3, s2, l10, s2p3, +2, -1, %50)
+	a function name is 1–{n} letters A–Z	Имя функции: от 1 до {n} букв A–Z
+	at most {n} function names	Не больше {n} имён функций
+	the Find what text is longer than {n} characters	Искомый текст длиннее {n} знаков
+	counts go up to {n}	Число повторов — не больше {n}
+	[{from}-{to}] is not in ascending order	[{from}-{to}] указано не по возрастанию
+	the font file is larger than {n} MB	Файл шрифта больше {n} МБ
+	the default text is longer than the maximum length ({n})	Текст по умолчанию длиннее максимальной длины ({n})
+	there's already a bookmark called "{name}"	Закладка «{name}» уже есть
+	"{text}" isn't a valid number	«{text}» не является числом
+	"{text}" isn't a valid date	«{text}» не является датой
+	this form field takes at most {n} characters	В это поле можно ввести не больше {n} знаков
+	select at most {n} syllables	Выделите не больше {n} слогов
+	give one Hanja for each of the {n} selected characters	Укажите по одному ханча на каждый из выделенных знаков ({n})
+	not a readable picture: {e}	Не удалось прочитать рисунок: {e}
+	couldn't convert the picture: {e}	Не удалось преобразовать рисунок: {e}
+	can't decode the picture: {e}	Не удалось декодировать рисунок: {e}
+	a recipient list has at most {n} fields	В списке получателей не больше {n} полей
+	a field name has 1–{n} characters on one line: "{name}"	Имя поля: от 1 до {n} знаков в одной строке: «{name}»
+	the field "{name}" is listed twice	Поле «{name}» указано дважды
+	couldn't save the header source: {e}	Не удалось сохранить источник заголовков: {e}
+	at most {n} filter rules	Не больше {n} условий фильтра
+	at most {n} sort fields	Не больше {n} полей сортировки
+	a table has at most {n} columns; choose fewer fields	В таблице не больше {n} столбцов; выберите меньше полей
+	no records from {from} to {to} (the list has {n})	Нет записей с {from} по {to} (в списке {n})
+	too many objects to group (at most {n})	Слишком много объектов для группировки (не больше {n})
+	no folder at {path}	Папка не найдена: {path}
+	the text ({width} pt) is too narrow for these columns: each must be at least 0.25" wide	Текст ({width} пт) слишком узок для этих колонок: каждая должна быть не уже 0,25"
+	the columns ({columns} pt) are wider than the text ({width} pt)	Колонки ({columns} пт) шире текста ({width} пт)
+	at most {n} tab stops	Не больше {n} позиций табуляции
+	select at most {n} paragraphs to process them in one command	Выделите не больше {n} абзацев для одной команды
+	convert at most {n} line breaks at once	За один раз преобразуется не больше {n} разрывов строк
+	insert at most {n} blank paragraphs at once	За один раз вставляется не больше {n} пустых абзацев
+	a phonetic guide covers at most {n} characters	Фонетическое руководство охватывает не больше {n} знаков
+	the style "{name}" is locked in this document	Стиль «{name}» заблокирован в этом документе
+	a comment can have at most {n} paragraphs	В примечании может быть не больше {n} абзацев
+	a SmartArt graphic holds at most {n} items	В рисунке SmartArt может быть не больше {n} элементов
+	a stamp can be at most {n} KB (pictures included)	Штамп может быть не больше {n} КБ (вместе с рисунками)
+	you can keep up to {n} stamps: delete some first	Можно хранить до {n} штампов: сначала удалите лишние
+	the stamps file is larger than {n} MB	Файл штампов больше {n} МБ
+	The number must be between 1 and {n}.	Число должно быть от 1 до {n}.
+	The number must be a divisor of {n}.	Число должно быть делителем числа {n}.
+	a table can't have more than {n} columns	В таблице не может быть больше {n} столбцов
+	syntax error: {e}	Синтаксическая ошибка: {e}
+	{name} doesn't hold a number	{name} не содержит числа
+	{name} takes one argument	{name} принимает один аргумент
+	{name} takes no arguments	{name} не принимает аргументов
+	{name} has no numbers to test	{name}: нет чисел для проверки
+	a style name has 1 to {n} characters	Имя стиля: от 1 до {n} знаков
+	"{code}" isn't a character code	«{code}» не является кодом знака
+	an entry replaces 1–{n} characters (one line) with at most {max}	Элемент заменяет от 1 до {n} знаков (одна строка) не более чем {max} знаками
+	no AutoCorrect entry "{name}"	Нет элемента автозамены «{name}»
+	a table holds at most {rows} rows and {columns} columns	В таблице может быть не больше {rows} строк и {columns} столбцов
+	{name}: can't open web pages	{name}: веб-страницы открыть нельзя
+	{name}: can't open web archives	{name}: веб-архивы открыть нельзя
+	{name}: not a document or text file Doc4Me can open	{name}: Doc4Me не может открыть этот файл как документ или текст
+	{name}: file is larger than 2 GB	{name}: файл больше 2 ГБ
+	{name}: not a file	{name}: это не файл
+	{name} is open: close that document first, or save under another name	{name} открыт: сначала закройте этот документ или сохраните под другим именем
+	custom property names are 1–{n} characters	Имя пользовательского свойства: от 1 до {n} знаков
+	the model has more than {n} triangles	В модели больше {n} треугольников
+	{n} documents are open: close one first	Открыто документов: {n}. Сначала закройте один из них
+	couldn't start Read Aloud: {e}	Не удалось начать чтение вслух: {e}
+	recovery copy is in use or cannot be locked: {e}	Копия для восстановления занята или не блокируется: {e}
+	{pages} pages × {copies} copies is more than the {n} pages one print job can hold	{pages} стр. × {copies} копий — больше {n} страниц, допустимых в одном задании печати
+	The command stopped because of an error in Doc4Me: {e}	Команда остановлена из-за ошибки в Doc4Me: {e}
+	the Normal template could not be updated	Не удалось обновить шаблон Normal
+	not a Word XML document	Это не XML-документ Word
+	the document is damaged (its integrity check failed)	Документ повреждён (проверка целостности не пройдена)
+	the document is too large to encrypt	Документ слишком велик для шифрования
+	the password is empty	Пароль пуст
+	this file isn't protected with a password (only certificate encryption is listed)	Файл защищён не паролем, а сертификатом
+	this file uses Standard encryption (Office 2007), which Doc4Me can't open yet	Файл зашифрован стандартным способом Office 2007, который Doc4Me пока не открывает
+	this file uses extensible encryption, which Doc4Me can't open	Файл использует расширяемое шифрование, которое Doc4Me не открывает
+	no bibliography sources in the file	В файле нет источников литературы
+	no such sheet	Такого листа нет
+	not an Excel or OpenDocument spreadsheet	Это не таблица Excel или OpenDocument
+	the sheet can't be found in the workbook	Лист не найден в книге
+	the spreadsheet has no sheets	В таблице нет листов
+	the workbook has no sheets	В книге нет листов
+	the workbook is password-protected; remove the password in Excel (or save it as .xlsx) and select it again	Книга защищена паролем; уберите пароль в Excel (или сохраните как .xlsx) и выберите её снова
+	the workbook is too large	Книга слишком велика
+	this Excel workbook is older than Excel 97 and isn't supported; save it as .xlsx and select it again	Эта книга старше Excel 97 и не поддерживается; сохраните её как .xlsx и выберите снова
+	this is an Excel 5.0/95 workbook, which isn't supported; save it as .xlsx (Excel Workbook) and select it again	Это книга Excel 5.0/95, она не поддерживается; сохраните её как .xlsx и выберите снова
+	the document has no pages to export	В документе нет страниц для экспорта
+	a print job may contain at most 5000 logical pages	В задании печати может быть не больше 5000 страниц
+	damaged file	Файл повреждён
+	the font file is empty	Файл шрифта пуст
+	not a font file (TrueType, OpenType, TTC, WOFF or WOFF2)	Это не файл шрифта (TrueType, OpenType, TTC, WOFF или WOFF2)
+	it doesn't hold a TrueType or OpenType font	В нём нет шрифта TrueType или OpenType
+	not a valid OpenType file	Недопустимый файл OpenType
+	a copied picture's bytes are missing	Данные скопированного рисунка отсутствуют
+	clipboard content exceeds the size budget	Содержимое буфера обмена слишком велико
+	copied objects exceed the 128 MiB paste limit	Скопированные объекты больше 128 МиБ, вставить их нельзя
+	copied pictures exceed the 128 MiB paste limit	Скопированные рисунки больше 128 МиБ, вставить их нельзя
+	enter the address or embed code of an online video	Введите адрес или код вставки видео из Интернета
+	only web (https) addresses of online videos can be inserted	Вставить можно только веб-адреса (https) видео
+	the embed code has no src address	В коде вставки нет адреса src
+	No such file or directory (os error 2)	Нет такого файла или папки
+	Permission denied (os error 13)	Доступ запрещён
+	File exists (os error 17)	Файл уже существует
+	Is a directory (os error 21)	Это папка, а не файл
+	No space left on device (os error 28)	На диске нет места
+	Read-only file system (os error 30)	Диск доступен только для чтения
+	no content control is called "{name}"	Нет элемента управления содержимым «{name}»
+	no form field is called "{name}"	Нет поля формы «{name}»
+	not a valid zip package: {e}	Файл повреждён или это не файл Word: {e}
+	missing part: {name}	В файле нет части {name}
+	malformed XML: {e}	Повреждённый XML в файле: {e}
+	limit exceeded: {e}	Превышен предел: {e}
+	not a Word document: {e}	Это не документ Word: {e}
+	encrypted document: {e}	Зашифрованный документ: {e}
+	passwords are at most {n} characters	Пароль — не больше {n} знаков
+	page {n} does not exist	Страницы {n} нет
+	PDF writing failed: {e}	Не удалось записать PDF: {e}
+	the web font couldn't be read: {e}	Не удалось прочитать веб-шрифт: {e}
+	the font couldn't be read: {e}	Не удалось прочитать шрифт: {e}
+	the font file is too large ({n} MB; at most {max} MB)	Файл шрифта слишком велик ({n} МБ; не больше {max} МБ)
+	too many added fonts (at most {n}); remove some first	Добавлено слишком много шрифтов (не больше {n}); сначала удалите лишние
+	"{name}" isn't a font you added	«{name}» не является добавленным вами шрифтом
+	already available: {name}	Уже доступно: {name}
+	tables can't nest more than {n} deep	Вложенность таблиц — не больше {n}
+	Could not rename document: {e}	Не удалось переименовать документ: {e}
+	no matching Hunspell pair for {name}	Нет словаря Hunspell для {name}
+	Zotero isn't running (start Zotero and try again): {e}	Zotero не запущен (запустите его и повторите): {e}
+	connection to Zotero failed: {e}	Не удалось подключиться к Zotero: {e}
+	unexpected data from Zotero: {e}	Неожиданные данные от Zotero: {e}
+	{path} is read-only	{path} доступен только для чтения
+	{path} is not a file	{path} — это не файл
+	{path} is a symbolic link: choose the file itself	{path} — символическая ссылка: выберите сам файл

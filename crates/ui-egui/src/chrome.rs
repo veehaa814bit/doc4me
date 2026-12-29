@@ -187,7 +187,9 @@ pub(crate) fn qat_menu(ui: &mut Ui, app: &mut WordApp) {
         let on = app.session.ribbon.qat().contains(&id);
         let mark = egui::RichText::new("✓");
         let mark = if on { mark } else { mark.color(egui::Color32::TRANSPARENT) };
-        if ui.add(egui::Button::new((mark, label)).selected(on)).clicked() {
+        let row = ui.add(egui::Button::new((mark, label.as_str())).selected(on));
+        crate::widgets::say_menu_item(&row, &label, Some(on));
+        if row.clicked() {
             let key = if on { "qatRemove" } else { "qatAdd" };
             let _ = app.run("tools.customizeRibbon", json!({ key: id }));
         }

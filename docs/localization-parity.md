@@ -1,6 +1,6 @@
 # Localization parity with Microsoft Word
 
-> **Last reviewed:** 2026-12-22 · **Last updated:** 2026-12-29 · **Change:** Titles, comments and lists in Chinese, Japanese and other scripts the interface fonts lack borrow an installed font, and language packs can be searched and are sorted for the language of the interface. Before: Compare and Combine work word by word in Thai, Lao and Khmer; new documents in a Brazilian Portuguese, Czech, Turkish or Italian interface start in that language. Before: Right-to-left paragraphs in Modify Style and the floating toolbar, the spelling heading of the right-click menu in the language of the interface, and a decimal comma in the size of a bullet. Before: About 90 refusals of the engine and about 190 labels of menus and panes translated into Thai, Russian, Hungarian and Turkish, and a test that finds labels missing from the catalogs. Before: 9,060 interface entries that were still English translated in 55 languages; Thai has only names left in English. · **Target:** Microsoft Word (Microsoft 365) for Windows
+> **Last reviewed:** 2026-12-22 · **Last updated:** 2026-12-29 · **Change:** The reasons commands and files give are translated (450 new keys in Thai, Russian, Hungarian and Turkish; English elsewhere). Before: Titles, comments and lists in Chinese, Japanese and other scripts the interface fonts lack borrow an installed font, and language packs can be searched and are sorted for the language of the interface. Before: Compare and Combine work word by word in Thai, Lao and Khmer; new documents in a Brazilian Portuguese, Czech, Turkish or Italian interface start in that language. Before: Right-to-left paragraphs in Modify Style and the floating toolbar, the spelling heading of the right-click menu in the language of the interface, and a decimal comma in the size of a bullet. Before: About 90 refusals of the engine and about 190 labels of menus and panes translated into Thai, Russian, Hungarian and Turkish, and a test that finds labels missing from the catalogs. Before: 9,060 interface entries that were still English translated in 55 languages; Thai has only names left in English. · **Target:** Microsoft Word (Microsoft 365) for Windows
 
 Every culture row of the readiness catalog now has a registered interface catalog: 22 catalogs
 were added in November 2026 as AI-generated drafts (among them Hindi, Arabic, Korean, Persian, Urdu,
@@ -33,7 +33,8 @@ never picks one. That still prevents claiming interface readiness for them.
 
 - **91 interface choices** are registered in `crates/ui-egui/src/i18n/mod.rs`: English source plus
   90 TSV catalogs. One TSV is the English UK catalog (`en-gb`); the other 89 are non-English
-  language catalogs, each with the 3,034 interface keys. 26 registered catalogs are AI-generated
+  language catalogs, each with about 4,710 interface keys (2026-12-29; the per-language counts of
+  3,034 below were measured earlier). 26 registered catalogs are AI-generated
   drafts that require native-speaker review (Igbo, Setswana, Wolof, Yoruba and the 22 added in
   November 2026); key presence counts them without measuring their quality. The 95-row readiness
   catalog maps cultures to these files: Windows run 43804632296 reports 95/95 passing rows.
@@ -150,6 +151,7 @@ allows). Italian spelling is available through its Language Pack.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-29 | minor | Reasons a command, file, font or download gives are looked up in the catalogs, with the names and numbers in them kept; 450 new keys, translated into Thai, Russian, Hungarian and Turkish as AI drafts |
 | 2026-12-29 | minor | Titles, comments and lists in Chinese, Japanese and other scripts the interface fonts lack borrow an installed font, and language packs can be searched and are sorted for the language of the interface |
 | 2026-12-29 | minor | Compare and Combine work word by word in Thai, Lao and Khmer; new documents in a Brazilian Portuguese, Czech, Turkish or Italian interface start in that language |
 | 2026-12-29 | minor | Right-to-left paragraphs in Modify Style and the floating toolbar, the spelling heading of the right-click menu in the language of the interface, and a decimal comma in the size of a bullet |

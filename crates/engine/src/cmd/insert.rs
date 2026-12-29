@@ -611,9 +611,9 @@ fn icon(s: &mut Session, v: &Value) -> CmdResult {
         s.push_ui_request(json!({"open": "icons"}));
         return Ok(json!({"icons": icons}));
     };
-    let icon = icon_lib::find(id).ok_or_else(|| CmdError::Params(format!("no icon {id:?} (insert.icon without an id lists them)")))?;
+    let icon = icon_lib::find(id).ok_or_else(|| CmdError::Params(format!("no icon \"{id}\" (insert.icon without an id lists them)")))?;
     let ink = match p::str(v, "color") {
-        Some(c) => Rgb::parse(c).ok_or_else(|| CmdError::Params(format!("bad color {c:?}: use RRGGBB")))?,
+        Some(c) => Rgb::parse(c).ok_or_else(|| CmdError::Params(format!("bad color \"{c}\": use RRGGBB")))?,
         None => Rgb::BLACK,
     };
     let size = p::f32(v, "size").unwrap_or(72.0).clamp(4.0, 1584.0);
