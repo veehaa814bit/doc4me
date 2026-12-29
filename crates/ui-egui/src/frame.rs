@@ -13,7 +13,7 @@ use crate::theme::Tokens;
 /// press into a drag (screen points).
 const HANDLE_R: f32 = 4.5;
 const GRAB_R: f32 = 8.0;
-const DRAG_START: f32 = 3.0;
+pub(crate) const DRAG_START: f32 = 3.0;
 /// Frames smaller than this (screen points) show only corner handles on that axis.
 const EDGE_HANDLES_FROM: f32 = 40.0;
 /// How far the rotation handle sits above the frame's top edge (screen points), and the step

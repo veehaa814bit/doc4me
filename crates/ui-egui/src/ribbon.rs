@@ -17,9 +17,9 @@ pub(crate) fn group_labels_visible(ctx: &egui::Context) -> bool {
     ctx.data(|data| data.get_temp::<bool>(egui::Id::new(GROUP_LABELS_ID)).unwrap_or(true))
 }
 
-/// True when the caret/selection touches a picture (#147).
+/// True when the caret/selection touches a picture (#147), also one picked after a shape.
 pub fn has_picture_selected(s: &doc4me_engine::Session) -> bool {
-    matches!(doc4me_engine::cmd::objects::selected(s), Some((_, doc4me_doc::para::InlineObject::Image { .. })))
+    doc4me_engine::cmd::objects::has_picture_among(s)
 }
 
 /// Whether Shape Format is shown: a shape, group or drawing canvas is selected, or the caret is in
@@ -298,7 +298,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                     let shown = if custom { tab } else { tl!(tab) };
                     let w = ui.ctx().fonts_mut(|f| f.layout_no_wrap(shown.to_string(), medium(12.5), t.text).size().x) + 18.0;
                     let (r, resp) = ui.allocate_exact_size(vec2(w, 30.0), Sense::click());
-                    if app.ui.keytips == crate::keytips::Phase::Tabs && app.ui.keytip_prefix.is_empty() {
+                    if app.ui.keytips == crate::keytips::Phase::Tabs && crate::keytips::tab_letter(tab).starts_with(&app.ui.keytip_prefix) {
                         crate::keytips::record_tab(r, tab, &mut app.keytip_rects);
                     }
                     let active = app.ui.tab == tab && !app.ui.backstage;
@@ -312,6 +312,10 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                         ui.painter().rect_filled(u, 2.0, t.accent);
                     }
                     resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, active, shown));
+                    ui.ctx().accesskit_node_builder(resp.id, |node| {
+                        node.set_role(egui::accesskit::Role::Tab);
+                        node.set_selected(active);
+                    });
                     crate::ribbon_keys::tab(ui, &resp, tab);
                     // The keyboard focus moving onto a tab brings it up, as in Word; the File page
                     // waits for Enter.
@@ -394,7 +398,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
             let bg = ui.interact(ui.max_rect(), ui.id().with("ribbon_background"), Sense::CLICK);
             bg.context_menu(|ui| crate::widgets::customize_menu_items(ui, app));
             let entry = user_tabs.iter().find(|e| e.name == app.ui.tab);
-            crate::ribbon_keys::recording(ui.ctx(), true);
+            crate::ribbon_keys::recording(ui.ctx(), ui.max_rect(), true);
             let scroll = egui::ScrollArea::horizontal().scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| {
                 ui.horizontal_top(|ui| {
                     ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
@@ -432,7 +436,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                     }
                 });
             });
-            crate::ribbon_keys::recording(ui.ctx(), false);
+            crate::ribbon_keys::recording(ui.ctx(), ui.max_rect(), false);
             // The bar is hidden, so a row wider than the window would be clipped with no sign. Edge chevrons show
             // where more is and scroll it on click. Every command also stays reachable through Search Commands.
             let r = scroll.inner_rect;
@@ -783,17 +787,23 @@ pub(crate) fn automatic_color_item(ui: &mut Ui, app: &mut WordApp) {
 /// No Color in a Text Highlight Color menu, marked when none of the selected text is highlighted.
 pub(crate) fn no_highlight_item(ui: &mut Ui, app: &mut WordApp) {
     let on = doc4me_engine::cmd::format::state(&app.session)["noHighlight"] == true;
-    choice_item(ui, app, "No Color", on, "format.highlight", "none");
+    // The button's next click takes highlighting off too, as in Word.
+    if choice_item(ui, app, "No Color", on, "format.highlight", "none") {
+        app.canvas.last_highlight = "none".into();
+    }
 }
 
-fn choice_item(ui: &mut Ui, app: &mut WordApp, label: &str, on: bool, id: &str, color: &str) {
+/// Returns true when it was picked.
+fn choice_item(ui: &mut Ui, app: &mut WordApp, label: &str, on: bool, id: &str, color: &str) -> bool {
     let resp = ui.add_enabled(crate::widgets::enabled(app, id), egui::Button::new(tl!(label)).selected(on).min_size(vec2(200.0, 0.0)));
     resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::RadioButton, ui.is_enabled(), on, tl!(label)));
     crate::widgets::note_hover(ui, &resp, color);
     if resp.clicked() {
         crate::widgets::run_from_ribbon(app, id, json!({"color": color}));
         ui.close();
+        return true;
     }
+    false
 }
 
 /// Word's text wrapping styles in menu order: label, model value, `arrange.wrap` parameter.
@@ -1039,6 +1049,7 @@ fn home(app: &mut WordApp, ui: &mut Ui) {
                                 crate::widgets::name_button(&resp, tl!(h.name()));
                                 if resp.on_hover_text(tl!(h.name())).clicked() {
                                     app.canvas.last_highlight = h.ooxml().to_string();
+                                    app.canvas.want_focus = true;
                                     // At a caret a pick changes the pen's colour while the mode is on.
                                     if app.canvas.highlighter.is_some() && app.session.sel.is_collapsed() {
                                         let _ = app.run("ui.highlighter", json!({"value": true, "color": h.ooxml()}));
@@ -1094,6 +1105,7 @@ fn home(app: &mut WordApp, ui: &mut Ui) {
                         ("I. II. III.", "outline"),
                         ("A. B. C.", "upperLetter"),
                         ("a) b) c)", "lowerLetter"),
+                        ("a. b. c.", "lowerLetterDot"),
                         ("i. ii. iii.", "lowerRoman"),
                         ("๑. ๒. ๓.", "thaiNumbers"),
                         ("ก. ข. ค.", "thaiLetters"),
@@ -1791,60 +1803,68 @@ fn layout(app: &mut WordApp, ui: &mut Ui) {
             let mut l = rp.indent_left / k;
             let mut b = rp.space_before;
             let name = ui.label(egui::RichText::new(tl!("Left:")).small()).id;
-            if ui
+            let field = ui
                 .add_sized(
                     FIELD,
                     egui::DragValue::new(&mut l)
                         .speed(3.6 / k)
                         .range(-792.0 / k..=1584.0 / k)
                         .clamp_existing_to_range(false)
+                        .update_while_editing(false)
                         .measure(u)
                         .max_decimals(2),
                 )
-                .labelled_by(name)
-                .changed()
-            {
+                .labelled_by(name);
+            if crate::widgets::scrubbed(app, &field, l != rp.indent_left / k) {
                 let _ = app.run("para.indents", json!({"left": l * k}));
             }
             let name = gap_label(ui, egui::RichText::new(tl!("Before:")).small()).id;
-            if ui
+            let field = ui
                 .add_sized(
                     FIELD,
-                    egui::DragValue::new(&mut b).speed(1.0).range(0.0..=1584.0).clamp_existing_to_range(false).suffix(format!(" {}", tl!("pt"))),
+                    egui::DragValue::new(&mut b)
+                        .speed(1.0)
+                        .range(0.0..=1584.0)
+                        .clamp_existing_to_range(false)
+                        .update_while_editing(false)
+                        .suffix(format!(" {}", tl!("pt"))),
                 )
-                .labelled_by(name)
-                .changed()
-            {
+                .labelled_by(name);
+            if crate::widgets::scrubbed(app, &field, b != rp.space_before) {
                 let _ = app.run("para.spacing", json!({"before": b}));
             }
             ui.end_row();
             let mut r = rp.indent_right / k;
             let mut a = rp.space_after;
             let name = ui.label(egui::RichText::new(tl!("Right:")).small()).id;
-            if ui
+            let field = ui
                 .add_sized(
                     FIELD,
                     egui::DragValue::new(&mut r)
                         .speed(3.6 / k)
                         .range(-792.0 / k..=1584.0 / k)
                         .clamp_existing_to_range(false)
+                        .update_while_editing(false)
                         .measure(u)
                         .max_decimals(2),
                 )
-                .labelled_by(name)
-                .changed()
-            {
+                .labelled_by(name);
+            if crate::widgets::scrubbed(app, &field, r != rp.indent_right / k) {
                 let _ = app.run("para.indents", json!({"right": r * k}));
             }
             let name = gap_label(ui, egui::RichText::new(tl!("After:")).small()).id;
-            if ui
+            let field = ui
                 .add_sized(
                     FIELD,
-                    egui::DragValue::new(&mut a).speed(1.0).range(0.0..=1584.0).clamp_existing_to_range(false).suffix(format!(" {}", tl!("pt"))),
+                    egui::DragValue::new(&mut a)
+                        .speed(1.0)
+                        .range(0.0..=1584.0)
+                        .clamp_existing_to_range(false)
+                        .update_while_editing(false)
+                        .suffix(format!(" {}", tl!("pt"))),
                 )
-                .labelled_by(name)
-                .changed()
-            {
+                .labelled_by(name);
+            if crate::widgets::scrubbed(app, &field, a != rp.space_after) {
                 let _ = app.run("para.spacing", json!({"after": a}));
             }
             ui.end_row();
@@ -1868,7 +1888,7 @@ fn layout(app: &mut WordApp, ui: &mut Ui) {
             mi(ui, app, "Send Behind Text", "arrange.sendBehindText", json!({}));
         });
         stack(ui, |ui| {
-            small(ui, app, "align", None, "Align", "arrange.align", json!({}), false);
+            align_menu(ui, app, None);
             group_menu(ui, app, None);
             rotate_menu(ui, app, None);
         });
@@ -1909,6 +1929,27 @@ pub(crate) fn wrap_menu(ui: &mut Ui, app: &mut WordApp) {
     });
 }
 
+/// Arrange › Align: the selected object against the margins or the page.
+pub(crate) fn align_menu(ui: &mut Ui, app: &mut WordApp, label: Option<&str>) {
+    menu_button(ui, app, "align", label, "Align", false, "arrange.align", |ui, app| {
+        let page = app.canvas.align_to_page;
+        let to = if page { "page" } else { "margin" };
+        for (l, v) in [("Align Left", "left"), ("Align Center", "center"), ("Align Right", "right")] {
+            mi(ui, app, l, "arrange.align", json!({"value": v, "to": to}));
+        }
+        ui.separator();
+        for (l, v) in [("Align Top", "top"), ("Align Middle", "middle"), ("Align Bottom", "bottom")] {
+            mi(ui, app, l, "arrange.align", json!({"value": v, "to": to}));
+        }
+        ui.separator();
+        for (l, on) in [("Align to Page", true), ("Align to Margin", false)] {
+            if ui.radio(page == on, tl!(l)).clicked() {
+                app.canvas.align_to_page = on;
+            }
+        }
+    });
+}
+
 pub(crate) fn rotate_menu(ui: &mut Ui, app: &mut WordApp, label: Option<&str>) {
     menu_button(ui, app, "rotate", label, "Rotate", false, "arrange.rotate", |ui, app| {
         mi(ui, app, "Rotate Right 90°", "arrange.rotate", json!({"direction": "right"}));
@@ -1919,16 +1960,53 @@ pub(crate) fn rotate_menu(ui: &mut Ui, app: &mut WordApp, label: Option<&str>) {
 }
 
 /// Size › Rotation: the selected object's exact angle (a drag of the field is one undo step).
+/// A side of the selected object, in the interface's unit: `key` of `picture.size`, with `params`.
+/// Sizes outside the field's range are left alone until they are changed.
+pub(crate) fn object_size_field(ui: &mut Ui, app: &mut WordApp, label: &str, key: &str, pt: f32, least: f32, mut params: Value) {
+    let unit = crate::options::unit();
+    let k = unit.pt_per_unit();
+    ui.label(egui::RichText::new(tl!(label)).small());
+    let mut v = pt / k;
+    let r = ui.add(
+        egui::DragValue::new(&mut v)
+            .speed(1.0 / k)
+            .range(least / k..=2000.0 / k)
+            .clamp_existing_to_range(false)
+            .update_while_editing(false)
+            .measure(unit)
+            .max_decimals(2),
+    );
+    crate::widgets::name_field(&r, if key == "width" { tl!("Width:") } else { tl!("Height:") });
+    // The hint is the field's description too, for a screen reader.
+    let hint = if params.get("lockAspect").and_then(Value::as_bool).unwrap_or(true) {
+        tl!("Type a size in any unit, such as 5 cm or 300 px. The other side follows, so the picture keeps its proportions.")
+    } else {
+        tl!("Type a size in any unit, such as 3 cm or 300 px.")
+    };
+    ui.ctx().accesskit_node_builder(r.id, |node| node.set_description(hint));
+    let r = r.on_hover_text(hint);
+    if crate::widgets::scrubbed(app, &r, v != pt / k) {
+        params[key] = json!(v * k);
+        let _ = app.run("picture.size", params);
+    }
+}
+
 pub(crate) fn rotation_field(ui: &mut Ui, app: &mut WordApp) {
     let deg0 =
         doc4me_engine::cmd::objects::selected_or_text_box(&app.session).and_then(|(_, o)| o.frame().map(|(_, _, f)| f.spin().deg)).unwrap_or(0.0);
     ui.label(egui::RichText::new(tl!("Rotation:")).small());
     let mut deg = deg0;
-    let r = ui.add(egui::DragValue::new(&mut deg).speed(1.0).range(-360.0..=360.0).clamp_existing_to_range(false).max_decimals(1).suffix("°"));
-    if r.changed() {
-        if r.dragged() && !r.drag_started() {
-            app.session.join_next_undo();
-        }
+    let r = ui.add(
+        egui::DragValue::new(&mut deg)
+            .speed(1.0)
+            .range(-360.0..=360.0)
+            .clamp_existing_to_range(false)
+            .update_while_editing(false)
+            .max_decimals(1)
+            .suffix("°"),
+    );
+    crate::widgets::name_field(&r, tl!("Rotation:"));
+    if crate::widgets::scrubbed(app, &r, deg != deg0) {
         let _ = app.run("arrange.rotation", json!({"degrees": deg}));
     }
 }
@@ -2202,13 +2280,14 @@ fn review(app: &mut WordApp, ui: &mut Ui) {
         });
     });
     group(ui, "Changes", None, app, |ui, app| {
-        menu_button(ui, app, "accept", Some("Accept"), "Accept", true, "review.accept", |ui, app| {
+        // The face resolves the change and goes to the next one, as in Word; the arrow has the rest.
+        crate::widgets::big_split(ui, app, "accept", "Accept", "review.acceptAndNext", json!({}), |ui, app| {
             mi(ui, app, "Accept This Change", "review.accept", json!({}));
             mi(ui, app, "Accept and Move to Next", "review.acceptAndNext", json!({}));
             mi(ui, app, "Accept All Changes", "review.acceptAll", json!({}));
             mi(ui, app, "Accept All Changes and Stop Tracking", "review.acceptAll", json!({"stopTracking": true}));
         });
-        menu_button(ui, app, "reject", Some("Reject"), "Reject", true, "review.reject", |ui, app| {
+        crate::widgets::big_split(ui, app, "reject", "Reject", "review.rejectAndNext", json!({}), |ui, app| {
             mi(ui, app, "Reject Change", "review.reject", json!({}));
             mi(ui, app, "Reject and Move to Next", "review.rejectAndNext", json!({}));
             mi(ui, app, "Reject All Changes", "review.rejectAll", json!({}));
@@ -2601,17 +2680,7 @@ fn chart_design(app: &mut WordApp, ui: &mut Ui) {
         let (w0, h0) = doc4me_engine::cmd::objects::selected_size(&mut app.session).unwrap_or((0.0, 0.0));
         stack(ui, |ui| {
             for (label, key, v0) in [("H:", "height", h0), ("W:", "width", w0)] {
-                crate::widgets::row(ui, |ui| {
-                    ui.label(egui::RichText::new(tl!(label)).small());
-                    let mut v = v0;
-                    let r = ui.add(egui::DragValue::new(&mut v).speed(1.0).range(36.0..=2000.0).clamp_existing_to_range(false).suffix(" pt"));
-                    if r.changed() {
-                        if r.dragged() && !r.drag_started() {
-                            app.session.join_next_undo();
-                        }
-                        let _ = app.run("picture.size", json!({key: v, "lockAspect": false}));
-                    }
-                });
+                crate::widgets::row(ui, |ui| object_size_field(ui, app, label, key, v0, 36.0, json!({"lockAspect": false})));
             }
         });
     });
@@ -2733,7 +2802,7 @@ fn shape_format(app: &mut WordApp, ui: &mut Ui) {
         wrap_menu(ui, app);
         stack(ui, |ui| {
             rotate_menu(ui, app, Some("Rotate"));
-            small(ui, app, "align", Some("Align"), "Align", "arrange.align", json!({}), false);
+            align_menu(ui, app, Some("Align"));
             small(
                 ui,
                 app,
@@ -2751,15 +2820,7 @@ fn shape_format(app: &mut WordApp, ui: &mut Ui) {
         stack(ui, |ui| {
             crate::widgets::row(ui, |ui| {
                 for (label, key, v0) in [("W:", "width", w0), ("H:", "height", h0)] {
-                    ui.label(egui::RichText::new(tl!(label)).small());
-                    let mut v = v0;
-                    let r = ui.add(egui::DragValue::new(&mut v).speed(1.0).range(4.0..=2000.0).clamp_existing_to_range(false).suffix(" pt"));
-                    if r.changed() {
-                        if r.dragged() && !r.drag_started() {
-                            app.session.join_next_undo();
-                        }
-                        let _ = app.run("picture.size", json!({key: v, "lockAspect": false}));
-                    }
+                    object_size_field(ui, app, label, key, v0, 1.0, json!({"lockAspect": false}));
                 }
             });
             ui.add_space(2.0);
@@ -2776,7 +2837,15 @@ fn shape_format(app: &mut WordApp, ui: &mut Ui) {
             let (mut value, max) = radius;
             ui.horizontal(|ui| {
                 ui.label(tl!("Corner Radius:"));
-                if ui.add(egui::DragValue::new(&mut value).speed(0.5).range(0.0..=max).clamp_existing_to_range(false).suffix(" pt")).changed() {
+                let field = ui.add(
+                    egui::DragValue::new(&mut value)
+                        .speed(0.5)
+                        .range(0.0..=max)
+                        .clamp_existing_to_range(false)
+                        .update_while_editing(false)
+                        .suffix(" pt"),
+                );
+                if crate::widgets::scrubbed(app, &field, value != radius.0) {
                     let _ = app.run("shape.cornerRadius", json!({"radius": value}));
                 }
             });
@@ -2855,6 +2924,9 @@ fn shape_effects_menu(ui: &mut Ui, app: &mut WordApp, theme: &[doc4me_doc::Rgb],
 }
 
 fn picture_format(app: &mut WordApp, ui: &mut Ui) {
+    // With a shape picked first the tab holds what changes every picture; what works on the one
+    // selected object (Change Picture, its size, crop and description) is on Shape Format or away.
+    let first = matches!(doc4me_engine::cmd::objects::selected(&app.session), Some((_, doc4me_doc::para::InlineObject::Image { .. })));
     group(ui, "Adjust", None, app, |ui, app| {
         menu_button(ui, app, "picture", Some("Corrections"), "Brightness, contrast and sharpness", true, "picture.corrections", |ui, app| {
             for (l, b, c) in
@@ -2885,7 +2957,9 @@ fn picture_format(app: &mut WordApp, ui: &mut Ui) {
             }
         });
         stack(ui, |ui| {
-            small(ui, app, "picture", Some("Change"), "Change Picture", "ui.changePicture", json!({}), false);
+            if first {
+                small(ui, app, "picture", Some("Change"), "Change Picture", "ui.changePicture", json!({}), false);
+            }
             small(ui, app, "picture", Some("Reset"), "Reset Picture", "picture.reset", json!({}), false);
         });
     });
@@ -2913,51 +2987,25 @@ fn picture_format(app: &mut WordApp, ui: &mut Ui) {
         wrap_menu(ui, app);
         stack(ui, |ui| {
             rotate_menu(ui, app, Some("Rotate"));
-            small(ui, app, "align", Some("Align"), "Align", "arrange.align", json!({}), false);
+            align_menu(ui, app, Some("Align"));
             group_menu(ui, app, Some("Group"));
         });
     });
+    if !first {
+        return;
+    }
     group(ui, "Size", None, app, |ui, app| {
-        let (media, off, w0, h0, crop0, alt0) = match doc4me_engine::cmd::objects::selected(&app.session) {
-            Some((pos, doc4me_doc::para::InlineObject::Image { media, w, h, alt, crop, .. })) => (media, pos.off, w, h, crop, alt),
-            _ => (String::new(), 0, 0.0, 0.0, [0.0; 4], String::new()),
+        let (media, off, crop0, alt0) = match doc4me_engine::cmd::objects::selected(&app.session) {
+            Some((pos, doc4me_doc::para::InlineObject::Image { media, alt, crop, .. })) => (media, pos.off, crop, alt),
+            _ => (String::new(), 0, [0.0; 4], String::new()),
         };
-        let unit = crate::options::unit();
-        let per_unit = unit.pt_per_unit();
+        // As it is drawn: a picture's size can be a share of the page.
+        let (w0, h0) = doc4me_engine::cmd::objects::selected_size(&mut app.session).unwrap_or((0.0, 0.0));
         // `picture.size` locks the aspect ratio unless told otherwise, so one dimension suffices.
         stack(ui, |ui| {
             crate::widgets::row(ui, |ui| {
-                ui.label(egui::RichText::new(tl!("W:")).small());
-                let mut w = w0 / per_unit;
-                let r = ui.add(
-                    egui::DragValue::new(&mut w)
-                        .speed(1.0 / per_unit)
-                        .range(4.0 / per_unit..=2000.0 / per_unit)
-                        .clamp_existing_to_range(false)
-                        .measure(unit)
-                        .max_decimals(2),
-                );
-                if r.changed() {
-                    if r.dragged() && !r.drag_started() {
-                        app.session.join_next_undo();
-                    }
-                    let _ = app.run("picture.size", json!({"width": w * per_unit}));
-                }
-                ui.label(egui::RichText::new(tl!("H:")).small());
-                let mut h = h0 / per_unit;
-                let r = ui.add(
-                    egui::DragValue::new(&mut h)
-                        .speed(1.0 / per_unit)
-                        .range(4.0 / per_unit..=2000.0 / per_unit)
-                        .clamp_existing_to_range(false)
-                        .measure(unit)
-                        .max_decimals(2),
-                );
-                if r.changed() {
-                    if r.dragged() && !r.drag_started() {
-                        app.session.join_next_undo();
-                    }
-                    let _ = app.run("picture.size", json!({"height": h * per_unit}));
+                for (label, key, v0) in [("W:", "width", w0), ("H:", "height", h0)] {
+                    object_size_field(ui, app, label, key, v0, 1.0, json!({}));
                 }
                 rotation_field(ui, app);
             });
@@ -2966,11 +3014,15 @@ fn picture_format(app: &mut WordApp, ui: &mut Ui) {
                 for (i, side) in ["L", "T", "R", "B"].iter().enumerate() {
                     ui.label(egui::RichText::new(tl!(side)).small());
                     let mut v = crop0[i] * 100.0;
-                    let r = ui.add(egui::DragValue::new(&mut v).speed(0.5).range(0.0..=45.0).clamp_existing_to_range(false).suffix("%"));
-                    if r.changed() {
-                        if r.dragged() && !r.drag_started() {
-                            app.session.join_next_undo();
-                        }
+                    let r = ui.add(
+                        egui::DragValue::new(&mut v)
+                            .speed(0.5)
+                            .range(0.0..=45.0)
+                            .clamp_existing_to_range(false)
+                            .update_while_editing(false)
+                            .suffix("%"),
+                    );
+                    if crate::widgets::scrubbed(app, &r, v != crop0[i] * 100.0) {
                         let mut c = crop0;
                         c[i] = (v / 100.0).clamp(0.0, 0.45);
                         let _ = app.run("picture.crop", json!({"left": c[0], "top": c[1], "right": c[2], "bottom": c[3]}));
@@ -2990,6 +3042,10 @@ fn picture_format(app: &mut WordApp, ui: &mut Ui) {
                 let r = ui.add(crate::widgets::text_line(&mut alt).desired_width(120.0).hint_text(tl!("Alt text")));
                 if r.changed() {
                     ui.data_mut(|d| d.insert_temp(key, alt.clone()));
+                }
+                crate::widgets::name_field(&r, tl!("Alt Text"));
+                if r.has_focus() && alt != alt0 {
+                    crate::a11y_pane::note_draft(app, "picture.altText", json!({"text": alt}));
                 }
                 if r.lost_focus() {
                     ui.data_mut(|d| d.remove::<String>(key));
@@ -3160,6 +3216,9 @@ pub(crate) fn cell_size_boxes(ui: &mut Ui, app: &mut WordApp) {
     let Some(t) = app.session.doc.table(story, &tp) else { return };
     let row = t.rows.get(r).map(|x| x.props.clone()).unwrap_or_default();
     let stored_w = t.grid.get(t.grid_col(r, c)).copied();
+    // A cell across several columns shows its first one: `table.columnWidth` gives each of them the
+    // width typed, so the cell's own width, entered again, would widen it.
+    let one = t.rows.get(r).and_then(|row| row.cells.get(c)).is_none_or(|cell| cell.span() == 1);
     let laid = app.session.layout().pages.iter().flat_map(|pg| pg.items.iter()).find_map(|it| match it {
         doc4me_layout::Placed::Cell { rect, table, row, cell, story: st, .. } if *table == tp && *row == r && *cell == c && *st == story => {
             Some(*rect)
@@ -3182,36 +3241,37 @@ pub(crate) fn cell_size_boxes(ui: &mut Ui, app: &mut WordApp) {
     let unit = crate::options::unit();
     let k = unit.pt_per_unit();
     let h0 = row.height.or(row_h).unwrap_or(0.0);
-    let w0 = laid.map(|x| x.w).or(stored_w).unwrap_or(0.0);
+    let w0 = laid.filter(|_| one).map(|x| x.w).or(stored_w).unwrap_or(0.0);
     let exact = row.height_rule == doc4me_doc::props::HeightRule::Exact;
-    // The edited value in points, and whether it continues a drag (joins the previous Undo step).
-    let boxed = |ui: &mut Ui, label: &str, pt: f32| -> Option<(f32, bool)> {
+    // The edited value in points.
+    let boxed = |ui: &mut Ui, app: &mut WordApp, label: &str, pt: f32| -> Option<f32> {
         let mut out = None;
         crate::widgets::row(ui, |ui| {
             ui.add_sized(vec2(48.0, 18.0), egui::Label::new(egui::RichText::new(tl!(label)).small()));
             let mut v = pt / k;
             let r = ui.add_sized(
                 vec2(72.0, 18.0),
-                egui::DragValue::new(&mut v).speed(0.01).range(0.02..=22.0).clamp_existing_to_range(false).measure(unit).max_decimals(2),
+                egui::DragValue::new(&mut v)
+                    .speed(0.01)
+                    .range(1.0 / k..=1584.0 / k)
+                    .clamp_existing_to_range(false)
+                    .update_while_editing(false)
+                    .measure(unit)
+                    .max_decimals(2),
             );
-            if r.changed() {
-                out = Some((v * k, r.dragged() && !r.drag_started()));
+            crate::widgets::name_field(&r, tl!(label));
+            if crate::widgets::scrubbed(app, &r, v != pt / k) {
+                out = Some(v * k);
             }
         });
         ui.add_space(2.0);
         out
     };
     stack(ui, |ui| {
-        if let Some((h, join)) = boxed(ui, "Height:", h0) {
-            if join {
-                app.session.join_next_undo();
-            }
+        if let Some(h) = boxed(ui, app, "Height:", h0) {
             let _ = app.run("table.rowHeight", json!({"height": h, "rule": if exact { "exact" } else { "atLeast" }}));
         }
-        if let Some((w, join)) = boxed(ui, "Width:", w0) {
-            if join {
-                app.session.join_next_undo();
-            }
+        if let Some(w) = boxed(ui, app, "Width:", w0) {
             let _ = app.run("table.columnWidth", json!({"width": w}));
         }
     });
@@ -3538,3 +3598,7 @@ mod tests {
         assert_eq!(resolve_tab("Home", &["Home"]), "Home");
     }
 }
+
+#[cfg(test)]
+#[path = "window_tests/ribbon.rs"]
+mod window_ribbon;

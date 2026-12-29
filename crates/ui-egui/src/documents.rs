@@ -235,6 +235,65 @@ pub(crate) fn display_title(d: &DocInfo) -> String {
     }
 }
 
+/// The most characters a file name taken from the text keeps ([`suggested_stem`]).
+const SUGGESTED_MAX: usize = 50;
+
+/// A file name from a paragraph's text, as Word suggests one for a document never saved: up to its
+/// first sentence or clause end (`.`, `!`, `?`, `;`, `:` and their full-width forms) or line break,
+/// without the characters a file name can't hold, white space collapsed, at most [`SUGGESTED_MAX`]
+/// characters cut at a word's end (a dictionary word in Thai, which has no spaces), and no dot or
+/// space at either end. `None` when nothing is left.
+pub(crate) fn suggested_stem(text: &str) -> Option<String> {
+    let end = |c: char| {
+        matches!(
+            c,
+            '.' | '!'
+                | '?'
+                | ';'
+                | ':'
+                | '\n'
+                | '\r'
+                | '\u{0B}'
+                | '\u{2028}'
+                | '\u{2029}'
+                | '\u{3002}'
+                | '\u{FF01}'
+                | '\u{FF1F}'
+                | '\u{FF1B}'
+                | '\u{FF1A}'
+        )
+    };
+    let clean = |c: char| if c.is_control() || matches!(c, '\\' | '/' | '*' | '"' | '<' | '>' | '|' | doc4me_doc::para::OBJ) { ' ' } else { c };
+    let kept: String = text.trim_start().split(end).next().unwrap_or("").chars().take(SUGGESTED_MAX * 40).map(clean).collect();
+    let mut words = String::new();
+    for w in kept.split_whitespace() {
+        let room = SUGGESTED_MAX.saturating_sub(words.chars().count() + usize::from(!words.is_empty()));
+        let fits = if w.chars().count() <= room { w } else { head_of_word(w, room, words.is_empty()) };
+        if !fits.is_empty() {
+            if !words.is_empty() {
+                words.push(' ');
+            }
+            words.push_str(fits);
+        }
+        if fits.len() < w.len() {
+            break;
+        }
+    }
+    let words = words.trim_matches(|c: char| c == '.' || c.is_whitespace()).to_string();
+    (!words.is_empty()).then_some(words)
+}
+
+/// The part of `w` (text without spaces) that fits in `room` characters: whole dictionary words,
+/// or with `must` whole letters when it has none.
+fn head_of_word(w: &str, room: usize, must: bool) -> &str {
+    let limit = w.char_indices().nth(room).map_or(w.len(), |(i, _)| i);
+    let cut = doc4me_doc::cluster::dictionary_breaks(w).into_iter().take_while(|&b| b <= limit).last();
+    let cut = cut.or_else(|| {
+        must.then(|| if doc4me_doc::cluster::is_cluster_boundary(w, limit) { limit } else { doc4me_doc::cluster::prev_cluster(w, limit) })
+    });
+    cut.and_then(|c| w.get(..c)).unwrap_or("")
+}
+
 /// View › Window › Switch Windows: the open documents in the order they were opened, the one shown
 /// marked, those with unsaved changes with a dot. Choosing one shows it.
 pub(crate) fn switch_menu(ui: &mut egui::Ui, app: &mut WordApp) {

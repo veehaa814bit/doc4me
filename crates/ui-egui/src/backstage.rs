@@ -52,6 +52,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                 );
                 resp
             };
+            crate::widgets::name_button(&back, tl!("Back"));
             // Escape in the built-in file browser closes only the browser.
             if back.clicked() || (!app.file_dialog_open() && ui.input(|i| i.key_pressed(egui::Key::Escape))) {
                 app.ui.backstage = false;
@@ -403,6 +404,8 @@ fn open_list(app: &mut WordApp, ui: &mut Ui) {
                 ui.close();
             }
         });
+        // Delete on the row that has the keyboard takes it off the list, as the button does.
+        remove |= resp.has_focus() && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Delete));
         if remove {
             let _ = app.run("ui.recentRemove", json!({"path": p}));
         } else if resp.clicked() {
@@ -672,8 +675,17 @@ fn export_page(app: &mut WordApp, ui: &mut Ui) {
     }
     heading(ui, "Export");
     ui.label(tl!("Save a copy in another format. Printing goes through a PDF you can print from any viewer."));
+    export_refusal(app, ui);
     ui.add_space(12.0);
     crate::print_page::export_formats(app, ui);
+}
+
+/// Why the last export wrote nothing: the File page covers the status bar.
+pub(crate) fn export_refusal(app: &WordApp, ui: &mut Ui) {
+    if !app.export_error.is_empty() {
+        ui.add_space(8.0);
+        ui.colored_label(Tokens::get(ui.ctx()).red, app.export_error.as_str());
+    }
 }
 
 #[cfg(test)]
@@ -978,3 +990,7 @@ mod tests {
         assert_eq!(h.state().ui.backstage_page, "saveAs");
     }
 }
+
+#[cfg(test)]
+#[path = "window_tests/backstage.rs"]
+mod window_backstage;

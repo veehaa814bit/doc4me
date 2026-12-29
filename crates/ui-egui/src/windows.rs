@@ -277,7 +277,8 @@ fn draw_whole(app: &mut WordApp, ui: &mut Ui, i: usize) {
     app.session.swap_view(&mut view);
     if new {
         // It opens as a window even when the first one fills the screen.
-        app.session.view.full_screen = false;
+        let v = &mut app.session.view;
+        (v.full_screen, v.focus_mode, v.full_screen_view) = (false, false, false);
         app.canvas.want_focus = true;
     }
     app.view_window = Some(number);

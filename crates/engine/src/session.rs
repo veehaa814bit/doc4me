@@ -226,6 +226,13 @@ fn default_read_zoom() -> f32 {
     1.0
 }
 
+impl ViewState {
+    /// Whether the window fills the screen: Full Screen, Focus or Full Screen View.
+    pub fn fills_screen(&self) -> bool {
+        self.full_screen || self.focus_mode || self.full_screen_view
+    }
+}
+
 impl Default for ViewState {
     fn default() -> Self {
         ViewState {
@@ -408,6 +415,9 @@ pub struct EditSnapshot {
     join_next: bool,
     joinable: bool,
     dirty: bool,
+    /// The formatting waiting for the next typed text, and where Backspace carried it over.
+    pending: Option<CharProps>,
+    pending_at: Option<Pos>,
 }
 
 /// Undo steps that the commands run between [`Session::edit_snapshot`] and [`Session::restore`]
@@ -1896,8 +1906,8 @@ impl Session {
             member: _,
             view: _,
             view_only: _,
-            pending: _,
-            pending_at: _,
+            pending,
+            pending_at,
             last_highlight: _,
             path: _,
             disk_stamp: _,
@@ -2013,6 +2023,8 @@ impl Session {
             join_next: *join_next,
             joinable: *joinable,
             dirty: *dirty,
+            pending: pending.clone(),
+            pending_at: pending_at.clone(),
         }
     }
 
@@ -2020,7 +2032,21 @@ impl Session {
     /// selection or undo/redo (undo steps the limit pushed out meanwhile come back). The layout
     /// is recomputed.
     pub fn restore(&mut self, snap: EditSnapshot) {
-        let EditSnapshot { doc, sel, table_selection, history_len, evicted, head, redo, typing_open, join_next, joinable, dirty } = snap;
+        let EditSnapshot {
+            doc,
+            sel,
+            table_selection,
+            history_len,
+            evicted,
+            head,
+            redo,
+            typing_open,
+            join_next,
+            joinable,
+            dirty,
+            pending,
+            pending_at,
+        } = snap;
         let gone = usize::try_from(self.undo_evicted.saturating_sub(evicted)).unwrap_or(usize::MAX);
         if gone > 0 {
             let back = gone.min(head.len());
@@ -2039,6 +2065,8 @@ impl Session {
         self.joinable = joinable;
         self.touch();
         self.dirty = dirty;
+        self.pending = pending;
+        self.pending_at = pending_at;
     }
 
     /// Make the selection valid for the current document.

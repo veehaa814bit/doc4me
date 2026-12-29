@@ -545,23 +545,35 @@ fn object_specs() -> Vec<CommandSpec> {
         CommandSpec::new("arrange.sendBehindText", "Send Behind Text", "Layout › Arrange", |s, _| with_float(s, |f| f.wrap = Wrap::BehindText))
             .when(has_placeable),
         CommandSpec::new("arrange.align", "Align", "Layout › Arrange", |s, v| {
-            let h = p::str(v, "value").unwrap_or("center").to_string();
-            let tw = super::page::sect(s).text_width();
-            let w = selected_size(s).map_or(72.0, |(w, _)| w);
+            use doc4me_doc::para::Anchor;
+            let side = p::str(v, "value").unwrap_or("center");
+            // How much of the free room goes before the object.
+            let share = match side {
+                "left" | "top" => 0.0,
+                "center" | "middle" => 0.5,
+                "right" | "bottom" => 1.0,
+                other => return Err(CmdError::Params(format!("unknown alignment `{other}`"))),
+            };
+            let sect = super::page::sect(s);
+            let (to, room) = match p::str(v, "to").unwrap_or("margin") {
+                "margin" => (Anchor::Margin, (sect.text_width(), sect.text_height())),
+                "page" => (Anchor::Page, (sect.page_w, sect.page_h)),
+                other => return Err(CmdError::Params(format!("unknown place to align to `{other}`"))),
+            };
+            let down = matches!(side, "top" | "middle" | "bottom");
+            let (w, h) = selected_size(s).unwrap_or((72.0, 72.0));
             with_float(s, |f| {
                 if f.wrap == Wrap::Inline {
                     f.wrap = Wrap::Square;
                 }
-                f.h_rel = doc4me_doc::para::Anchor::Margin;
-                f.h_align = None;
-                f.x = match h.as_str() {
-                    "left" => 0.0,
-                    "right" => tw - w,
-                    _ => (tw - w) / 2.0,
-                };
+                if down {
+                    (f.v_rel, f.v_align, f.y) = (to, None, (room.1 - h) * share);
+                } else {
+                    (f.h_rel, f.h_align, f.x) = (to, None, (room.0 - w) * share);
+                }
             })
         })
-        .params(r#"{"value": "left|center|right"}"#)
+        .params(r#"{"value"?: "left|center|right|top|middle|bottom" (default center), "to"?: "margin|page" (default margin)}"#)
         .when(has_placeable),
         CommandSpec::new("arrange.selectionPane", "Selection Pane", "Layout › Arrange", objects_list).key("Alt+F10").pure(),
         CommandSpec::new("arrange.bounds", "Move or Resize", "Layout › Arrange", bounds)
@@ -942,6 +954,28 @@ pub fn selected_all(s: &Session, max: usize) -> Vec<(Pos, InlineObject)> {
         }
     }
     out
+}
+
+/// Whether a picture is among the objects selected, whichever was picked first: those the selection
+/// spans and those added to it.
+pub fn has_picture_among(s: &Session) -> bool {
+    let picture = |o: &InlineObject| matches!(o, InlineObject::Image { .. });
+    if let Some((_, _, member)) = super::canvas::selected_member(s) {
+        return picture(member);
+    }
+    if picked_objects(s).iter().any(|pos| s.doc.para_at(pos).and_then(|p| p.object_at(pos.off)).is_some_and(picture)) {
+        return true;
+    }
+    let (a, b) = s.sel.ordered();
+    if a == b {
+        return selected(s).is_some_and(|(_, o)| picture(&o));
+    }
+    s.doc.paths_between(&a, &b).iter().filter_map(|path| Some((path, s.doc.para(a.story, path)?))).any(|(path, p)| {
+        p.object_offsets()
+            .into_iter()
+            .filter(|&off| (*path != a.path || off >= a.off) && (*path != b.path || off < b.off))
+            .any(|off| p.object_at(off).is_some_and(picture))
+    })
 }
 
 /// Most shapes one `shape.effects` changes.

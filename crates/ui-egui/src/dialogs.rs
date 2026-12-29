@@ -3842,7 +3842,7 @@ fn table_properties(ui: &mut Ui, f: &mut TableForm) -> Option<&'static str> {
     let mut sub = None;
     let unit = crate::options::unit();
     fn len(v: &mut f32, lo: f32, unit: doc4me_geom::Unit) -> egui::DragValue<'_> {
-        egui::DragValue::new(v).speed(0.01).range(lo..=22.0).clamp_existing_to_range(false).measure(unit).max_decimals(2)
+        egui::DragValue::new(v).speed(0.01).range(lo..=22.0 * 72.0 / unit.pt_per_unit()).clamp_existing_to_range(false).measure(unit).max_decimals(2)
     }
     let heading = |ui: &mut Ui, s: &str| {
         ui.add_space(4.0);
@@ -3863,7 +3863,12 @@ fn table_properties(ui: &mut Ui, f: &mut TableForm) -> Option<&'static str> {
         ui.label(tl!("Indent from left:"));
         ui.add_enabled(
             f.align == "left",
-            egui::DragValue::new(&mut f.indent).speed(0.01).range(-11.0..=22.0).clamp_existing_to_range(false).measure(unit).max_decimals(2),
+            egui::DragValue::new(&mut f.indent)
+                .speed(0.01)
+                .range(-11.0 * 72.0 / unit.pt_per_unit()..=22.0 * 72.0 / unit.pt_per_unit())
+                .clamp_existing_to_range(false)
+                .measure(unit)
+                .max_decimals(2),
         );
         ui.end_row();
         ui.label(tl!("Table direction:"));
@@ -5189,3 +5194,7 @@ mod tests {
         assert!(used.width() <= 80.0 + 2.0 * ctx.global_style().spacing.item_spacing.x, "{}", used.width());
     }
 }
+
+#[cfg(test)]
+#[path = "window_tests/insert_date_time.rs"]
+mod window_insert_date_time;

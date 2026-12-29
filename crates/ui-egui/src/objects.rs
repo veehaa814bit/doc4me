@@ -190,10 +190,16 @@ fn select_hit(app: &mut WordApp, hit: &ObjectHit) {
     }
 }
 
-/// Whether the object of `hit` is the one selected: a canvas is not while a member of it is.
+/// Whether the object of `hit` is the one selected: a canvas is not while a member of it is, and an
+/// object the caret merely stands beside is not either, though its frame shows.
 fn is_selected(app: &WordApp, hit: &ObjectHit) -> bool {
     let member = doc4me_engine::cmd::canvas::selected_member(&app.session).map(|(_, i, _)| i);
-    member == hit.member && selected(app).is_some_and(|(pos, _)| pos == hit.pos())
+    member == hit.member && doc4me_engine::cmd::objects::object_selection(&app.session).is_some_and(|(pos, _)| pos == hit.pos())
+}
+
+/// Whether the object of `hit` is among the ones selected (the selection's own and those added).
+fn is_picked(app: &WordApp, hit: &ObjectHit) -> bool {
+    is_selected(app, hit) || (hit.member.is_none() && doc4me_engine::cmd::objects::picked_objects(&app.session).contains(&hit.pos()))
 }
 
 /// Whether the drawing under `hit`, or the canvas it is in, is locked against changes.
@@ -260,6 +266,25 @@ pub fn pointer(app: &mut WordApp, ui: &Ui, resp: &egui::Response, pages: &[Rect]
                 ui.ctx().data_mut(|d| d.insert_temp(locked_press_id(), (press, true)));
             }
             return true;
+        }
+    }
+    // The press went to the text over a Behind Text object: dragged from there, the object moves.
+    if let Some((object, press)) = app.canvas.behind_press.take()
+        && ui.input(|i| i.pointer.primary_down())
+    {
+        if at.distance(press) < frame::DRAG_START {
+            app.canvas.behind_press = Some((object, press));
+        } else {
+            app.canvas.cancel_text_drag();
+            select_hit(app, &object);
+            app.session.page_hint = object.page;
+            let (min, picture) = match hit_object(app, &object) {
+                Some(o) => (doc4me_engine::cmd::objects::min_size(o), matches!(o, InlineObject::Image { .. })),
+                None => return true,
+            };
+            let drag = Drag::new(Grab::Move, object.page, object.rect, object.spin.deg, press);
+            app.canvas.obj_drag =
+                Some(ObjectDrag { drag, object, min, picture, copy: false, click_adds: false, end: None, guides: Vec::new(), free_at: None });
         }
     }
     if let Some(mut d) = app.canvas.obj_drag.take() {
@@ -356,7 +381,21 @@ pub fn pointer(app: &mut WordApp, ui: &Ui, resp: &egui::Response, pages: &[Rect]
         });
         return true;
     }
-    let Some((object, grab)) = grab_at(app, layout, pages, scale, at) else { return false };
+    // Ctrl/⌘+click on a linked picture, shape or text box follows its link, as on linked text.
+    if pressed
+        && ui.input(|i| i.modifiers.command && !i.modifiers.shift)
+        && let Some((link, _)) = link_at(app, layout, pages, scale, at)
+    {
+        crate::canvas::follow_link(app, &link);
+        return true;
+    }
+    let Some((object, grab)) = grab_at(app, layout, pages, scale, at) else {
+        // A Behind Text object under the text: a click edits the text, a drag moves the object.
+        if pressed && !multi && !ui.input(|i| i.modifiers.any()) {
+            app.canvas.behind_press = behind_at(app, layout, pages, scale, at).map(|object| (object, at));
+        }
+        return false;
+    };
     // Double-click an online video to watch it (Word plays it in place; Doc4Me opens the browser).
     if multi && !pressed && grab == Grab::Move && doc4me_engine::cmd::objects::selected_video(&app.session).is_some() {
         let _ = app.run("picture.playVideo", json!({}));
@@ -367,23 +406,21 @@ pub fn pointer(app: &mut WordApp, ui: &Ui, resp: &egui::Response, pages: &[Rect]
     // Added to a selection, a canvas goes in whole.
     let whole = if adding && object.member.is_some() { layout.object(&object.pos(), object.page) } else { None };
     let object = whole.unwrap_or(object);
-    let already_selected = selected(app).is_some_and(|(pos, _)| pos == object.pos());
+    let both = ui.input(|i| i.modifiers.shift && i.modifiers.command);
+    let already_selected = selected(app).is_some_and(|(pos, _)| pos == object.pos()) || (both && is_picked(app, &object));
     // Ctrl+Shift on the selected object can be either: the release tells (`click_adds`).
-    let click_adds = already_selected
-        && grab == Grab::Move
-        && ui.input(|i| i.modifiers.shift && i.modifiers.command)
-        && !fixed(app, &object)
-        && !locked(app, &object)
-        && movable(app, &object);
+    let click_adds = already_selected && grab == Grab::Move && both && !fixed(app, &object) && !locked(app, &object) && movable(app, &object);
     if pressed && adding && !click_adds && grab == Grab::Move && selected(app).is_some() && (!already_selected || ui.input(|i| i.modifiers.shift)) {
         let _ = app.run_keep_view("select.addObject", json!({"pos": object.pos()}));
         return true;
     }
     if pressed {
         // A frame handle belongs to what is selected already.
-        if !is_selected(app, &object) || !app.session.also_selected.is_empty() {
+        if !click_adds && (!is_selected(app, &object) || !app.session.also_selected.is_empty()) {
             select_hit(app, &object);
         }
+        // A header or footer picture repeats on every page: the frame shows on the copy clicked.
+        app.session.page_hint = object.page;
         let (min, picture) = match selected(app).and_then(|_| hit_object(app, &object)) {
             Some(o) => (doc4me_engine::cmd::objects::min_size(o), matches!(o, InlineObject::Image { .. })),
             None => return true,
@@ -438,6 +475,25 @@ pub fn select_at(app: &mut WordApp, layout: &DocLayout, pages: &[Rect], scale: f
     true
 }
 
+/// The hyperlink of the picture, shape or text box under `at` (Insert › Link with it selected, or
+/// read from the file) with its ScreenTip: what hovering shows and Ctrl/⌘+click follows.
+pub(crate) fn link_at(app: &WordApp, layout: &DocLayout, pages: &[Rect], scale: f32, at: Pos2) -> Option<(String, Option<String>)> {
+    let object = match grab_at(app, layout, pages, scale, at) {
+        Some((object, Grab::Move)) => object,
+        Some(_) => return None,
+        // Inside a text box its text is what a click reaches, but the box's own link comes first.
+        None => {
+            let (page, x, y) = crate::canvas::page_at(pages, layout, scale, at)?;
+            let StoryRef::Part(id) = layout.story_at(page, x, y)? else { return None };
+            layout.text_box(id, page)?
+        }
+    };
+    let pos = object.pos();
+    let props = app.session.doc.para_at(&pos)?.props_of_char(pos.off);
+    let link = props.link.clone().filter(|l| !l.is_empty())?;
+    Some((link, props.link_tooltip().map(|t| t.chars().take(500).collect())))
+}
+
 /// What a press at `at` would grab: a handle of the shown frame, else an object of the story
 /// being edited (body, or the header/footer).
 fn grab_at(app: &WordApp, layout: &DocLayout, pages: &[Rect], scale: f32, at: Pos2) -> Option<(ObjectHit, Grab)> {
@@ -465,6 +521,29 @@ fn grab_at(app: &WordApp, layout: &DocLayout, pages: &[Rect], scale: f32, at: Po
         let o = layout.object_at_in(page, x, y, edge, story)?;
         // Inside a canvas, the member there.
         Some((member_at(app, &o, x, y, edge).unwrap_or(o), Grab::Move))
+    })
+}
+
+/// Whether an object of the story being edited is what a press at `at` would grab, so its text
+/// doesn't get it.
+pub(crate) fn covers(app: &WordApp, layout: &DocLayout, pages: &[Rect], scale: f32, at: Pos2) -> bool {
+    grab_at(app, layout, pages, scale, at).is_some()
+}
+
+/// The topmost Behind Text picture, shape or group of the story being edited under `at`, where text
+/// covers it: a press there is for the text, and a drag for the object.
+fn behind_at(app: &WordApp, layout: &DocLayout, pages: &[Rect], scale: f32, at: Pos2) -> Option<ObjectHit> {
+    let story = active_story(app, layout);
+    let (page, x, y) = crate::canvas::page_at(pages, layout, scale, at)?;
+    let edge = EDGE / scale.max(0.01);
+    let moves = |o: &InlineObject| matches!(o, InlineObject::Image { .. } | InlineObject::Group { .. } | InlineObject::Shape { story: None, .. });
+    layout.find_object_on_page(page, |o| {
+        o.story == story
+            && o.behind()
+            && movable(app, o)
+            && !fixed(app, o)
+            && hit_object(app, o).is_some_and(moves)
+            && o.rect.expand(edge).contains(o.unspin(x, y))
     })
 }
 
@@ -613,6 +692,10 @@ fn drop(app: &mut WordApp, d: &ObjectDrag) {
             return;
         }
         Grab::Move if d.copy => {
+            // Ctrl+Shift kept the other selected objects: the copy is of the one dragged.
+            if d.click_adds && (!is_selected(app, &d.object) || !app.session.also_selected.is_empty()) {
+                select_hit(app, &d.object);
+            }
             let _ = app.run_keep_view("arrange.copyTo", json!({"page": d.drag.to_page, "x": r.x, "y": r.y}));
             return;
         }
@@ -768,17 +851,29 @@ fn paint_end_drag(app: &WordApp, d: &ObjectDrag, painter: &Painter, t: &Tokens, 
 }
 
 /// The pointer over an object or a handle (or dragging): its cursor.
-pub fn cursor(app: &WordApp, layout: &DocLayout, pages: &[Rect], scale: f32, at: Pos2) -> Option<egui::CursorIcon> {
+/// `copies`: Ctrl/⌘ is held, so dragging a selected object places a copy.
+pub fn cursor(app: &WordApp, layout: &DocLayout, pages: &[Rect], scale: f32, at: Pos2, copies: bool) -> Option<egui::CursorIcon> {
     if let Some(c) = crate::crop::cursor(app, layout, pages, scale, at) {
         return Some(c);
     }
     if let Some(d) = &app.canvas.obj_drag {
-        return Some(if d.end.is_some() { egui::CursorIcon::Crosshair } else { d.drag.grab.cursor() });
+        return Some(match d.drag.grab {
+            _ if d.end.is_some() => egui::CursorIcon::Crosshair,
+            Grab::Move if d.copy => egui::CursorIcon::Copy,
+            grab => grab.cursor(),
+        });
     }
     if connector_end_at(app, layout, pages, scale, at).is_some() {
         return Some(egui::CursorIcon::Crosshair);
     }
-    grab_at(app, layout, pages, scale, at).map(|(o, g)| if fixed(app, &o) { egui::CursorIcon::Default } else { g.cursor() })
+    let (object, grab) = grab_at(app, layout, pages, scale, at)?;
+    Some(if fixed(app, &object) {
+        egui::CursorIcon::Default
+    } else if copies && grab == Grab::Move && object.member.is_none() && is_picked(app, &object) && movable(app, &object) {
+        egui::CursorIcon::Copy
+    } else {
+        grab.cursor()
+    })
 }
 
 /// Keys for a selected object: arrows nudge a floating one; typing or Enter goes into a text box.
@@ -852,3 +947,7 @@ mod tests {
         assert!(!fixed(&app, &hit));
     }
 }
+
+#[cfg(test)]
+#[path = "window_tests/objects.rs"]
+mod window_objects;

@@ -308,7 +308,15 @@ impl WordApp {
                 Ok(json!({"picked": true}))
             }
             AfterPick::Export { ext } => {
+                self.export_error.clear();
                 let Some(path) = picked else { return Ok(json!({"cancelled": true})) };
+                let path = match self.typed_name(path, &ext) {
+                    Ok(path) => path,
+                    Err(e) => {
+                        self.export_error.clone_from(&e);
+                        return Err(e);
+                    }
+                };
                 if let Some(asked) = self.ask_radio_export(&path) {
                     return Ok(asked);
                 }
@@ -317,29 +325,43 @@ impl WordApp {
                 let r = match chosen.as_str() {
                     "png" => self.run("file.exportPng", json!({"path": path})),
                     "jpg" | "jpeg" => self.run("file.exportJpeg", json!({"path": path})),
-                    _ => self.run("file.saveAs", json!({"path": path})),
+                    // A copy: the document keeps its own file and its unsaved changes.
+                    _ => self.run("file.saveAs", json!({"path": path, "copy": true})),
                 };
-                if r.is_ok() {
-                    self.status(crate::i18n::fmt(tl!("Exported {path}"), &[("path", &path)]));
+                match &r {
+                    Ok(_) => self.status(crate::i18n::fmt(tl!("Exported {path}"), &[("path", &path)])),
+                    Err(e) => self.export_error.clone_from(e),
                 }
                 r
             }
             AfterPick::PrintPdf { document, settings } => {
-                let Some(path) = picked else { return Ok(json!({"cancelled": true})) };
+                self.export_error.clear();
+                let Some(mut path) = picked else { return Ok(json!({"cancelled": true})) };
                 if document != self.session.document_id() {
                     let error = tl!("The document changed while the file dialog was open.").to_string();
                     self.status(error.clone());
                     return Err(error);
                 }
+                // It is a PDF whatever ending was typed.
+                let pdf = std::path::Path::new(&path).extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
+                if !pdf && !path.is_empty() {
+                    path = self.with_ending(path, "pdf").inspect_err(|e| self.export_error.clone_from(e))?;
+                }
                 let mut params = settings;
                 params["path"] = json!(path);
                 let r = self.run("file.printPdf", params);
-                if r.is_ok() {
-                    self.status(crate::i18n::fmt(tl!("Exported {path}"), &[("path", &path)]));
+                match &r {
+                    Ok(_) => self.status(crate::i18n::fmt(tl!("Exported {path}"), &[("path", &path)])),
+                    Err(e) => self.export_error.clone_from(e),
                 }
                 r
             }
             AfterPick::SaveAs(after) => {
+                let own = self.session.path.as_ref().and_then(|p| p.extension()).and_then(|e| e.to_str()).map(str::to_ascii_lowercase);
+                let own = own.filter(|e| doc4me_engine::io::SAVE_EXTS.contains(&e.as_str())).unwrap_or_else(|| "docx".into());
+                // A name that can't be used is on the status bar already; it is as if the dialog
+                // had been left without one.
+                let picked = picked.and_then(|path| self.typed_name(path, &own).ok());
                 if matches!(after, AfterSave::Nothing)
                     && let Some(asked) = picked.as_deref().and_then(|path| self.ask_radio_export(path))
                 {
@@ -436,6 +458,30 @@ impl WordApp {
         self.ui.backstage = false;
         self.dialog = Some(crate::dialogs::Dialog::ExportRadioChoices { path: path.to_string(), document, revision });
         Some(json!({"pending": "exportRadioChoices"}))
+    }
+
+    /// The name a system file dialog gave, with `ext` when a bare name was typed (not every dialog
+    /// adds one). The dialog asked about replacing the bare name only, so the name with its ending is
+    /// refused when a file has it.
+    fn typed_name(&mut self, path: String, ext: &str) -> Result<String, String> {
+        let known = |e: &str| doc4me_engine::io::SAVE_EXTS.iter().any(|x| e.eq_ignore_ascii_case(x));
+        let named = std::path::Path::new(&path).extension().and_then(|e| e.to_str());
+        if path.is_empty() || named.is_some_and(known) {
+            return Ok(path);
+        }
+        self.with_ending(path, ext)
+    }
+
+    /// The path with `ext` added: refused when a file of that name is there, as the file dialog asked
+    /// about the name without it.
+    fn with_ending(&mut self, path: String, ext: &str) -> Result<String, String> {
+        let full = format!("{path}.{ext}");
+        if self.services.download.is_none() && std::path::Path::new(&full).exists() {
+            let error = crate::i18n::fmt(tl!("{path} already exists; choose another name"), &[("path", &full)]);
+            self.status(error.clone());
+            return Err(error);
+        }
+        Ok(full)
     }
 
     /// Write the Word copy, only of the document and revision the question was about.
@@ -652,7 +698,7 @@ mod tests {
         typed(&mut a);
         a.save_as_dialog();
         assert!(a.file_dialog_open());
-        assert_eq!(shown.borrow()[0].0, FileDialogRequest::Save { name: "Document1.docx".into(), dir: None });
+        assert_eq!(shown.borrow()[0].0, FileDialogRequest::Save { name: "My unsaved novel chapter.docx".into(), dir: None });
         let ctx = egui::Context::default();
         let frame = |a: &mut WordApp| ctx.run_ui(egui::RawInput::default(), |ui| a.logic(ui.ctx())).drop_without_applying_deltas();
         frame(&mut a);
@@ -918,7 +964,7 @@ mod tests {
             a.session.print_pdf(&with).unwrap().0
         };
         let (clean, marked) = (printed(&a, false), printed(&a, true));
-        assert_ne!(clean, marked, "the tracked change shows only with Print Markup");
+        assert!(drawn(&clean) != drawn(&marked), "the tracked change shows only with Print Markup");
 
         let dir = scratch("toolbar-print-markup");
         for (before, after, expected) in [(false, true, &clean), (true, false, &marked)] {
@@ -928,9 +974,15 @@ mod tests {
             a.run("file.printMarkup", json!({"value": after})).unwrap();
             answer(&files, Some(path.to_str().unwrap()));
             a.poll_file_dialog().unwrap().unwrap();
-            assert_eq!(&std::fs::read(&path).unwrap(), expected, "Print Markup {before} when asked, {after} when answered");
+            assert!(drawn(&std::fs::read(&path).unwrap()) == drawn(expected), "Print Markup {before} when asked, {after} when answered");
         }
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A PDF up to its dates: two made in different seconds differ from there on.
+    fn drawn(pdf: &[u8]) -> &[u8] {
+        let dates = pdf.windows(9).position(|w| w == b"/ModDate(").expect("the PDF has its dates");
+        &pdf[..dates]
     }
 
     /// The answer prints the document it was asked for, though another one is shown by then.
@@ -948,7 +1000,7 @@ mod tests {
         assert_eq!(a.session.document_id(), asked);
         let mut with = a.ui.print.params();
         with["markup"] = json!(false);
-        assert_eq!(std::fs::read(&path).unwrap(), a.session.print_pdf(&with).unwrap().0);
+        assert!(drawn(&std::fs::read(&path).unwrap()) == drawn(&a.session.print_pdf(&with).unwrap().0));
         let _ = std::fs::remove_dir_all(dir);
     }
 }

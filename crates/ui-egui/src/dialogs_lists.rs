@@ -235,7 +235,12 @@ impl ListForm {
 pub fn define_list(app: &mut WordApp, ui: &mut Ui, f: &mut ListForm) -> bool {
     let unit = crate::options::unit();
     fn len(v: &mut f32, unit: doc4me_geom::Unit) -> egui::DragValue<'_> {
-        egui::DragValue::new(v).speed(0.01).range(-10.0..=22.0).clamp_existing_to_range(false).measure(unit).max_decimals(2)
+        egui::DragValue::new(v)
+            .speed(0.01)
+            .range(-10.0 * 72.0 / unit.pt_per_unit()..=22.0 * 72.0 / unit.pt_per_unit())
+            .clamp_existing_to_range(false)
+            .measure(unit)
+            .max_decimals(2)
     }
     let heading = |ui: &mut Ui, s: &str| {
         ui.add_space(4.0);

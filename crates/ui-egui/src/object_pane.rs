@@ -159,7 +159,14 @@ fn effect_slider(app: &mut WordApp, ui: &mut Ui, label: &str, (effect, key): (&s
             let slider = ui.add(egui::Slider::new(&mut v, min..=max).show_value(false)).labelled_by(name.id);
             crate::widgets::name_field(&slider, tl!(label));
             let field = ui
-                .add(egui::DragValue::new(&mut v).range(min..=max).clamp_existing_to_range(false).max_decimals(1).suffix(suffix))
+                .add(
+                    egui::DragValue::new(&mut v)
+                        .range(min..=max)
+                        .clamp_existing_to_range(false)
+                        .update_while_editing(false)
+                        .max_decimals(1)
+                        .suffix(suffix),
+                )
                 .labelled_by(name.id);
             crate::widgets::name_field(&field, tl!(label));
             slider.union(field)
@@ -172,7 +179,7 @@ fn effect_slider(app: &mut WordApp, ui: &mut Ui, label: &str, (effect, key): (&s
     }
     let let_go = out.drag_stopped();
     ui.data_mut(|d| d.remove::<f32>(id));
-    if (let_go || out.changed()) && (v - shown).abs() > 1e-3 {
+    if (let_go || crate::widgets::scrubbed(app, &out, true)) && (v - shown).abs() > 1e-3 {
         let v = if opacity { 100.0 - v } else { v };
         if let Err(error) = app.run("shape.effects", json!({"merge": true, effect: {key: v}})) {
             app.status(error);
@@ -315,7 +322,7 @@ fn shape(app: &mut WordApp, ui: &mut Ui) {
         row(ui, |ui| {
             crate::widgets::small(ui, app, "position", Some("Position"), "Position", "arrange.position", json!({}), false);
             crate::ribbon::wrap_menu(ui, app);
-            crate::widgets::small(ui, app, "align", Some("Align"), "Align", "arrange.align", json!({"value": "center"}), false);
+            crate::ribbon::align_menu(ui, app, Some("Align"));
             crate::ribbon::rotate_menu(ui, app, Some("Rotate"));
             crate::widgets::small(
                 ui,
@@ -497,14 +504,18 @@ fn picture(app: &mut WordApp, ui: &mut Ui) {
             crate::widgets::small(ui, app, "position", Some("Position"), "Position", "arrange.position", json!({}), false);
             crate::ribbon::wrap_menu(ui, app);
             crate::ribbon::rotate_menu(ui, app, Some("Rotate"));
-            crate::widgets::small(ui, app, "align", Some("Align"), "Align", "arrange.align", json!({"value": "center"}), false);
+            crate::ribbon::align_menu(ui, app, Some("Align"));
         });
         section(ui, "Crop", |ui| {
             for (label, index) in [("Left", 0), ("Top", 1), ("Right", 2), ("Bottom", 3)] {
                 let mut value = crop[index] * 100.0;
                 ui.horizontal(|ui| {
                     ui.label(tl!(label));
-                    if ui.add(egui::DragValue::new(&mut value).range(0.0..=45.0).clamp_existing_to_range(false).suffix("%")).changed() {
+                    let field = ui.add(
+                        egui::DragValue::new(&mut value).range(0.0..=45.0).clamp_existing_to_range(false).update_while_editing(false).suffix("%"),
+                    );
+                    crate::widgets::name_field(&field, tl!(label));
+                    if crate::widgets::scrubbed(app, &field, value != crop[index] * 100.0) {
                         let mut values = crop;
                         values[index] = (value / 100.0).clamp(0.0, 0.45);
                         let _ = app.run("picture.crop", json!({"left": values[0], "top": values[1], "right": values[2], "bottom": values[3]}));
@@ -552,14 +563,8 @@ fn chart(app: &mut WordApp, ui: &mut Ui) {
     });
     section(ui, "Size", |ui| {
         if let Some((width, height)) = doc4me_engine::cmd::objects::selected_size(&mut app.session) {
-            for (label, key, initial) in [("Width", "width", width), ("Height", "height", height)] {
-                let mut value = initial;
-                ui.horizontal(|ui| {
-                    ui.label(tl!(label));
-                    if ui.add(egui::DragValue::new(&mut value).range(24.0..=2000.0).clamp_existing_to_range(false).suffix(" pt")).changed() {
-                        let _ = app.run("picture.size", json!({key: value, "lockAspect": false}));
-                    }
-                });
+            for (label, key, pt) in [("Width:", "width", width), ("Height:", "height", height)] {
+                ui.horizontal(|ui| crate::ribbon::object_size_field(ui, app, label, key, pt, 24.0, json!({"lockAspect": false})));
             }
         }
     });

@@ -904,6 +904,7 @@ fn combo_impl(
         if let Some(name) = name {
             name_field(&resp, name);
         }
+        ui.ctx().accesskit_node_builder(resp.id, |node| node.set_role(egui::accesskit::Role::EditableComboBox));
         #[cfg(test)]
         ui.data_mut(|d| d.insert_temp(egui::Id::new(("combo_rect", id)), resp.rect));
         if let Some(shown) = shown_as {
@@ -1146,6 +1147,39 @@ pub fn primary_button(ui: &Ui, text: impl Into<String>) -> egui::Button<'static>
 /// Name a painted button for screen readers and UI automation.
 pub fn name_button(resp: &Response, name: &str) {
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, resp.enabled(), name));
+}
+
+/// Whether a number field that shows a value of the document gives another one, `moved`: a key in
+/// it also counts as a change of its text. While it is dragged the changes are one Undo step.
+pub(crate) fn scrubbed(app: &mut WordApp, field: &Response, moved: bool) -> bool {
+    // egui applies what was typed in the frame after the Escape that left the field.
+    let changed = moved && field.changed() && (field.dragged() || field.has_focus() || !escaped(&field.ctx));
+    if changed && field.dragged() && !field.drag_started() {
+        app.session.join_next_undo();
+    }
+    changed
+}
+
+/// Where the widget `id` is, if it was drawn in this frame or the last one. Unlike
+/// [`egui::Context::read_response`] this leaves the focus alone: that takes it from a box that got
+/// it in the frame of a click somewhere else, such as the reply box a comment's Reply opens.
+pub(crate) fn place(ctx: &egui::Context, id: egui::Id) -> Option<egui::Rect> {
+    ctx.viewport(|v| v.this_pass.widgets.get(id).or_else(|| v.prev_pass.widgets.get(id)).map(|w| w.rect))
+}
+
+/// Whether Escape was pressed in this frame or the one before: a field that says it lost the focus
+/// says so in both, and Escape drops what was typed in it.
+pub(crate) fn escaped(ctx: &egui::Context) -> bool {
+    let pressed = ctx.data(|d| d.get_temp::<u64>(egui::Id::new("wc_escape_pass")));
+    pressed.is_some_and(|p| ctx.cumulative_pass_nr().saturating_sub(p) <= 1)
+}
+
+/// At the start of a frame, for [`escaped`].
+pub(crate) fn note_escape(ctx: &egui::Context) {
+    if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        let pass = ctx.cumulative_pass_nr();
+        ctx.data_mut(|d| d.insert_temp(egui::Id::new("wc_escape_pass"), pass));
+    }
 }
 
 /// Name a text box or number box for screen readers, keeping what it says of its value.

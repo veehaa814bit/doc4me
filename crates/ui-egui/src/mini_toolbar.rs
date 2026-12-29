@@ -111,17 +111,83 @@ pub(crate) fn put_away_if_moved(app: &mut WordApp, before: &doc4me_engine::Selec
     }
 }
 
+/// The bar beside the text's shortcut menu.
+pub(crate) struct MenuBar {
+    rect: Rect,
+    /// The selection it is for.
+    sel: doc4me_engine::Selection,
+    /// A click on it closed the menu: it stays.
+    kept: bool,
+}
+
+/// Whether the text's shortcut menu has the bar beside it, as in Word: also at a caret, for the
+/// text typed next. Objects and equations have their own menus.
+fn beside_menu_allowed(app: &WordApp) -> bool {
+    app.ui.mini_toolbar
+        && !app.session.view.read_mode
+        && app.session.math.is_none()
+        && crate::objects::selected(app).is_none()
+        && app.dialog.is_none()
+        && app.colors.is_none()
+        && !app.ui.backstage
+}
+
+/// Where the bar goes beside the shortcut menu `menu`: above it, else below, else at its right or
+/// left; `None` when nowhere has room for it.
+fn beside_rect(menu: Rect, window: Rect) -> Option<Rect> {
+    if !menu.is_finite() || !window.is_finite() || window.width() < BAR_W {
+        return None;
+    }
+    let x = menu.left().clamp(window.left(), window.right() - BAR_W);
+    let y = menu.top().clamp(window.top(), (window.bottom() - BAR_H).max(window.top()));
+    [pos2(x, menu.top() - VGAP - BAR_H), pos2(x, menu.bottom() + VGAP), pos2(menu.right() + VGAP, y), pos2(menu.left() - VGAP - BAR_W, y)]
+        .into_iter()
+        .map(|at| Rect::from_min_size(at, Vec2::new(BAR_W, BAR_H)))
+        .find(|bar| window.contains_rect(*bar))
+}
+
+/// The text's shortcut menu is open at `menu`: the bar goes with it.
+pub(crate) fn beside_menu(app: &mut WordApp, ctx: &egui::Context, menu: Rect) {
+    let bar = beside_rect(menu, ctx.content_rect()).filter(|_| beside_menu_allowed(app));
+    app.canvas.menu_bar = bar.map(|rect| MenuBar { rect, sel: app.session.sel.clone(), kept: false });
+}
+
+/// The bar the shortcut menu left behind: a click on it closes the menu and leaves the bar where it
+/// is, as in Word, until the user goes on with something else.
+fn left_by_menu(app: &mut WordApp, ctx: &egui::Context) -> Option<Rect> {
+    let mut bar = app.canvas.menu_bar.take().filter(|bar| bar.sel == app.session.sel && beside_menu_allowed(app))?;
+    let list_open = egui::Popup::is_any_open(ctx);
+    let (on_bar, outside, typed) = ctx.input(|i| {
+        let clicked = i.pointer.any_pressed() || i.pointer.any_released();
+        let inside = i.pointer.interact_pos().is_some_and(|p| bar.rect.contains(p));
+        let typed = i.events.iter().any(|e| matches!(e, egui::Event::Text(_) | egui::Event::Key { pressed: true, .. }));
+        (clicked && inside, clicked && !inside, typed)
+    });
+    bar.kept |= on_bar;
+    if !bar.kept || (outside && !list_open) || (typed && app.canvas.focused) {
+        return None;
+    }
+    let rect = bar.rect;
+    app.canvas.menu_bar = Some(bar);
+    Some(rect)
+}
+
 /// Show the bar: `selection` is the screen rect of the selection's first line, `viewport` the
-/// canvas area it must stay inside.
-pub fn show(app: &mut WordApp, ctx: &egui::Context, selection: Rect, viewport: Rect) {
+/// canvas area it must stay inside. The one that goes with the shortcut menu shows beside that.
+pub fn show(app: &mut WordApp, ctx: &egui::Context, selection: Option<Rect>, viewport: Rect) {
     // A new selection brings the bar back, even one over the same text.
     if app.canvas.mini_dismissed.as_ref().is_some_and(|d| *d != app.session.sel) {
         app.canvas.mini_dismissed = None;
     }
-    if !visible(app) {
-        return;
-    }
-    let Some(bar) = anchor_rect(selection.min.y, selection.min.x, viewport) else { return };
+    let beside = if app.canvas.context_menu_open { app.canvas.menu_bar.as_ref().map(|bar| bar.rect) } else { left_by_menu(app, ctx) };
+    let bar = beside.or_else(|| {
+        let line = selection.filter(|_| visible(app))?;
+        // Word starts at the reading side: the right for a right-to-left paragraph.
+        let rtl = app.session.doc.para_at(&app.session.sel.ordered().0).is_some_and(|p| app.session.doc.styles.resolve_para(&p.props).bidi);
+        let start = if rtl { line.max.x - 2.0 * ANCHOR_INSET } else { line.min.x };
+        anchor_rect(line.min.y, start, viewport)
+    });
+    let Some(bar) = bar else { return };
     let t = Tokens::get(ctx);
     // The bar sits above the document but below every popup, and is not movable: it is an overlay
     // pinned to the selection, so moving it would lose the association.
@@ -151,6 +217,10 @@ pub fn show(app: &mut WordApp, ctx: &egui::Context, selection: Rect, viewport: R
 /// once it is clicked, until the pointer has left it: the page shows what the click did, and a
 /// second preview of Bold would show it undone. Nor while the command is unavailable.
 pub(crate) fn preview(app: &mut WordApp, key: &'static str, resp: Option<&egui::Response>, command: Option<(&str, Value)>) {
+    // The bar beside the shortcut menu shows nothing on the page: the menu is about the text as it is.
+    if app.canvas.context_menu_open {
+        return;
+    }
     if resp.is_some_and(egui::Response::clicked) {
         app.canvas.preview_spent = Some(key);
     }
@@ -273,7 +343,7 @@ fn highlight_menu(ui: &mut egui::Ui, app: &mut WordApp) {
             widgets::name_button(&resp, tl!(h.name()));
             if resp.on_hover_text(tl!(h.name())).clicked() {
                 app.canvas.last_highlight = h.ooxml().to_string();
-                let _ = app.run("format.highlight", json!({"color": h.ooxml()}));
+                widgets::run_from_ribbon(app, "format.highlight", json!({"color": h.ooxml()}));
                 ui.close();
             }
             if i % 5 == 0 {
@@ -635,3 +705,7 @@ mod tests {
         assert_eq!(h.state_mut().session.layout().pages.len(), 2);
     }
 }
+
+#[cfg(test)]
+#[path = "window_tests/mini_toolbar.rs"]
+mod window_mini_toolbar;

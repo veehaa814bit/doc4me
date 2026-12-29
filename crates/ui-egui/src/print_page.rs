@@ -326,6 +326,7 @@ fn settings_panel(app: &mut WordApp, ui: &mut Ui, panel: Rect, lay: &DocLayout, 
                     app.print_pdf_dialog();
                 }
             });
+            crate::backstage::export_refusal(app, ui);
             if !native && hook {
                 ui.label(
                     egui::RichText::new(tl!("The printer, two-sided printing and pages per sheet are chosen in that dialog.")).color(t.text_dim),

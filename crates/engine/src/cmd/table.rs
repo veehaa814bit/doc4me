@@ -665,6 +665,15 @@ fn selected_cells(s: &Session) -> Vec<(usize, usize)> {
     v
 }
 
+/// The shading of the selected cells (the caret's), `None` for none and for mixed ones.
+pub fn current_shading(s: &Session) -> Option<Rgb> {
+    let (path, _, _) = s.sel.focus.path.cell()?;
+    let table = s.doc.table(s.sel.focus.story, &path)?;
+    let mut all: Vec<Option<Rgb>> = selected_cells(s).into_iter().filter_map(|(r, c)| Some(table.rows.get(r)?.cells.get(c)?.props.shading)).collect();
+    all.dedup();
+    if let [one] = all.as_slice() { *one } else { None }
+}
+
 /// Keyboard row/column selection retains its direction, while formatting uses cell geometry.
 pub(crate) fn capture_cell_selection(s: &mut Session) {
     s.table_selection = None;

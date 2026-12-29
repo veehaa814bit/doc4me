@@ -456,6 +456,28 @@ pub fn canvas_events(app: &mut WordApp, ctx: &egui::Context) {
             }
             continue;
         }
+        // A composition begun in an equation that has been left since: what it still sends was for
+        // the equation, not for the text around it.
+        if let egui::Event::Ime(ime) = &e
+            && app.canvas.ime_in_math
+            && app.session.math.is_none()
+        {
+            match ime {
+                egui::ImeEvent::DeleteSurrounding { .. } => {
+                    app.canvas.ime_preedit.clear();
+                    continue;
+                }
+                egui::ImeEvent::Commit(_) => {
+                    app.canvas.ime_preedit.clear();
+                    app.canvas.ime_in_math = false;
+                    continue;
+                }
+                _ => app.canvas.ime_in_math = false,
+            }
+        }
+        if let egui::Event::Ime(egui::ImeEvent::Preedit { text, .. }) = &e {
+            app.canvas.ime_in_math = app.session.math.is_some() && !text.is_empty();
+        }
         if let egui::Event::Ime(egui::ImeEvent::DeleteSurrounding { before_chars, after_chars }) = &e {
             // The text after it replaces what it erases, also when the deletion is refused.
             replacing = *before_chars > 0 || *after_chars > 0;
@@ -464,6 +486,13 @@ pub fn canvas_events(app: &mut WordApp, ctx: &egui::Context) {
         }
         // Editing an equation: text and editing keys go into it.
         if app.session.math.is_some() {
+            // The text that comes for what an input method just erased is one undo step with it.
+            if matches!(&e, egui::Event::Text(_) | egui::Event::Ime(egui::ImeEvent::Commit(_)) | egui::Event::Key { pressed: true, .. })
+                && app.canvas.ime_math_erased.take() == Some(app.session.undo_depth())
+                && !matches!(&e, egui::Event::Key { .. })
+            {
+                app.session.join_next_undo();
+            }
             match &e {
                 egui::Event::Text(t) => {
                     let m = ctx.input(|i| i.modifiers);
@@ -474,6 +503,7 @@ pub fn canvas_events(app: &mut WordApp, ctx: &egui::Context) {
                 }
                 egui::Event::Ime(egui::ImeEvent::Commit(text)) => {
                     app.canvas.ime_preedit.clear();
+                    app.canvas.ime_in_math = false;
                     if !text.is_empty() {
                         let _ = app.run("equation.type", json!({"text": text}));
                     }
@@ -510,6 +540,9 @@ pub fn canvas_events(app: &mut WordApp, ctx: &egui::Context) {
                     if t == " " && !replaces && crate::content_controls::space(app) {
                         continue;
                     }
+                    if crate::dialogs_smart_art::type_into(app, &t) {
+                        continue;
+                    }
                     crate::ime_delete::insert(app, &t);
                     // AutoComplete: the AutoText entry these letters begin, offered in a tip.
                     if !app.session.building_blocks.is_empty() {
@@ -528,7 +561,9 @@ pub fn canvas_events(app: &mut WordApp, ctx: &egui::Context) {
                     // A committed composition targets a selected text box just like typed text;
                     // inserting at the body selection would replace the box's anchor instead.
                     crate::objects::enter_text_box(app);
-                    crate::ime_delete::insert(app, &text);
+                    if !crate::dialogs_smart_art::type_into(app, &text) {
+                        crate::ime_delete::insert(app, &text);
+                    }
                 }
             }
             egui::Event::Paste(t) => {
@@ -611,33 +646,23 @@ pub fn canvas_events(app: &mut WordApp, ctx: &egui::Context) {
                     // A named key (arrows, Enter…) cancels a waiting accent; letters use it.
                     app.canvas.dead_accent = None;
                 }
-                // Escape leaves a text box to just after it in the body.
+                // Escape in a text box or WordArt selects the box itself, so Delete then removes
+                // it. The anchor is just after the box's object character.
                 if key == Key::Escape
                     && crate::canvas::in_text_box(app)
-                    && app.session.sel.is_collapsed()
                     && let doc4me_doc::StoryRef::Part(id) = app.session.sel.focus.story
-                    && let Some(pos) = app.session.doc.text_box_anchor(id)
+                    && let Some(end) = app.session.doc.text_box_anchor(id)
+                    && let Some(off) = end.off.checked_sub(doc4me_doc::para::OBJ.len_utf8())
                 {
-                    let _ = app.run("caret.set", json!({"pos": pos}));
+                    let start = doc4me_doc::Pos { off, ..end.clone() };
+                    let _ = app.run("select.range", json!({"anchor": start, "focus": end}));
                     continue;
                 }
                 if key == Key::Escape && matches!(app.session.sel.focus.story, doc4me_doc::StoryRef::Part(_)) && app.session.sel.is_collapsed() {
                     let _ = app.run("insert.closeHeader", json!({}));
                     continue;
                 }
-                if key == Key::Escape && modifiers.is_none() && app.session.view.full_screen_view && app.dialog.is_none() {
-                    let _ = app.run("view.fullScreenView", json!({"value": false}));
-                    continue;
-                }
-                // Escape leaves OS full screen after the more specific canvas interactions above.
-                if key == Key::Escape
-                    && modifiers.is_none()
-                    && app.session.view.full_screen
-                    && app.session.sel.is_collapsed()
-                    && app.dialog.is_none()
-                    && !app.ui.backstage
-                {
-                    let _ = app.run("view.fullScreen", json!({"value": false}));
+                if key == Key::Escape && modifiers.is_none() && leave_full_screen(app, ctx, true) {
                     continue;
                 }
                 app.canvas.swallow_text = dispatch(app, key, modifiers) && modifiers.alt;
@@ -851,6 +876,27 @@ pub(crate) fn field_alt_codes(app: &mut WordApp, ctx: &egui::Context) {
     }
 }
 
+/// Escape leaves Focus or Full Screen View, then Full Screen, once nothing nearer takes it: a
+/// dialog, a menu or list, a drag, and on the page (`canvas`) a selection, which Escape collapses
+/// first as in a normal window.
+fn leave_full_screen(app: &mut WordApp, ctx: &egui::Context, canvas: bool) -> bool {
+    let v = &app.session.view;
+    let id = match (v.full_screen_view, v.focus_mode, v.full_screen) {
+        (true, _, _) => "view.fullScreenView",
+        (_, true, _) => "view.focus",
+        (_, _, true) => "view.fullScreen",
+        _ => return false,
+    };
+    let c = &app.canvas;
+    let dragging = c.obj_drag.is_some() || c.table_resize.is_some() || c.table_drag.is_some() || c.link_from.is_some();
+    // A held button cancels its drag only; egui has already dropped the drag itself.
+    let held = ctx.input(|i| i.pointer.any_down());
+    if app.dialog.is_some() || app.ui.backstage || dragging || held || egui::Popup::is_any_open(ctx) || (canvas && !app.session.sel.is_collapsed()) {
+        return false;
+    }
+    app.run(id, json!({"value": false})).is_ok()
+}
+
 /// The keys a text field uses with Ctrl or ⌘ itself.
 fn field_key(key: Key) -> bool {
     use Key::*;
@@ -865,30 +911,49 @@ pub fn global_shortcuts(app: &mut WordApp, ctx: &egui::Context) {
     // The Markdown Source pane is the document: its field takes the editing keys, Ctrl+S and the
     // like still run.
     let source = app.session.md_source.is_some() && ctx.memory(|m| m.has_focus(crate::md_source::field_id(app)));
-    if crate::windows::any_canvas_focused(app)
-        || (ctx.egui_wants_keyboard_input() && !source)
-        || matches!(app.dialog, Some(crate::dialogs::Dialog::CustomizeKeyboard { .. }))
-    {
+    if crate::windows::any_canvas_focused(app) || matches!(app.dialog, Some(crate::dialogs::Dialog::CustomizeKeyboard { .. })) {
         return;
     }
+    // A box of the ribbon, a pane or the title bar has the keyboard: the shortcuts it doesn't use
+    // itself still work. A dialog, a list or the File page keeps them all.
+    let field = ctx.egui_wants_keyboard_input() && !source;
+    if field && (app.dialog.is_some() || app.colors.is_some() || app.ui.backstage || app.file_dialog_open() || egui::Popup::is_any_open(ctx)) {
+        return;
+    }
+    let ribbon = field && crate::ribbon_keys::field_on_ribbon(ctx);
 
     let events = ctx.input(|i| i.events.clone());
     for e in events {
         if let egui::Event::Key { key, pressed: true, modifiers, .. } = e
-            && !(source && field_key(key))
-            && (modifiers.command
-                || is_function_key(key)
-                || (key == Key::Escape && (app.session.view.full_screen || app.session.view.full_screen_view)))
+            && !((source || field) && field_key(key))
+            && (!field || (!edits_field(key, modifiers) && works_in_field(app, key, modifiers, ribbon)))
+            && (modifiers.command || is_function_key(key) || (key == Key::Escape && app.session.view.fills_screen()))
+            && !(key == Key::Escape && modifiers.is_none() && leave_full_screen(app, ctx, false))
         {
-            if key == Key::Escape && app.session.view.full_screen_view && app.dialog.is_none() && !app.ui.backstage {
-                let _ = app.run("view.fullScreenView", json!({"value": false}));
-            } else if key == Key::Escape && app.session.view.full_screen && app.dialog.is_none() && !app.ui.backstage {
-                let _ = app.run("view.fullScreen", json!({"value": false}));
-            } else {
-                dispatch(app, key, modifiers);
+            dispatch(app, key, modifiers);
+            // A command for the text goes back to it, as clicking its button does; the box applies
+            // what was typed in it.
+            if ribbon {
+                app.canvas.want_focus = true;
             }
         }
     }
+}
+
+/// The other keys a text box edits with: Ctrl+H, K, U and W erase in one, AltGr (Ctrl+Alt) types.
+fn edits_field(key: Key, m: Modifiers) -> bool {
+    key == Key::Escape || m.alt || matches!(key, Key::H | Key::K | Key::U | Key::W)
+}
+
+/// Whether a shortcut works while a box that isn't the page has the keyboard. The ribbon's boxes are
+/// about the text on the page, so all do; elsewhere (a comment, a search) formatting keys would
+/// change text the person isn't looking at.
+fn works_in_field(app: &WordApp, key: Key, m: Modifiers, ribbon: bool) -> bool {
+    let Some(name) = key_name(key) else { return false };
+    let Some(spec) = app.session.keymap.resolve(&app.session.registry, &combo(m, name, true)) else { return false };
+    ribbon
+        || ["file.", "view.", "help."].iter().any(|p| spec.id.starts_with(p))
+        || matches!(spec.id, "edit.find" | "edit.replace" | "edit.goto" | "edit.findNext" | "edit.findPrevious" | "review.spelling")
 }
 
 #[cfg(test)]
@@ -1418,3 +1483,7 @@ mod tests {
         assert!(!is_paste_release(Key::V, m(false, false, false)), "a plain V");
     }
 }
+
+#[cfg(test)]
+#[path = "window_tests/keys.rs"]
+mod window_keys;

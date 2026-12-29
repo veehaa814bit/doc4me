@@ -3799,3 +3799,18 @@
 	Inside Horizontal Border	Inside Horizontal Border
 	Inside Vertical Border	Inside Vertical Border
 	Apply to edges	Apply to edges
+	{path} already exists; choose another name	{path} already exists; choose another name
+	Old menu keys: Alt, {keys}. Keep typing, or press Esc to cancel.	Old menu keys: Alt, {keys}. Keep typing, or press Esc to cancel.
+	Comments from the document properties	Comments from the document properties
+	Tags from the document properties	Tags from the document properties
+	Who saved this document last	Who saved this document last
+	How many characters the document holds, without spaces	How many characters the document holds, without spaces
+	How many times this document has been saved	How many times this document has been saved
+	Subject from the document properties	Subject from the document properties
+	Align Top	Align Top
+	Align Middle	Align Middle
+	Align Bottom	Align Bottom
+	Align to Page	Align to Page
+	Align to Margin	Align to Margin
+	Type a size in any unit, such as 3 cm or 300 px.	Type a size in any unit, such as 3 cm or 300 px.
+	Type a size in any unit, such as 5 cm or 300 px. The other side follows, so the picture keeps its proportions.	Type a size in any unit, such as 5 cm or 300 px. The other side follows, so the picture keeps its proportions.

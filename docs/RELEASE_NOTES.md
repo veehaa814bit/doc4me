@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+- Align on Layout, Shape Format and Picture Format has all six positions: left, center, right, top, middle and bottom, against the page or the margins.
+- Links on pictures, shapes and text boxes work: point to see the address, Ctrl+click to follow it.
+- Pictures and shapes behind the text can be dragged through it. Ctrl+Shift+drag copies along a straight line.
+- Size boxes for pictures, shapes and charts use your measurement unit and accept sizes such as 3 cm or 300 px. Tabbing through a number box no longer rounds its value, and Esc drops what you typed.
+- Shortcuts such as Ctrl+S and Ctrl+B work while you are in a box on the ribbon; Save, Find and view shortcuts also work from a pane's box.
+- Typing goes on in the document after you close a menu, pick a color or tick a check box.
+- Esc in a text box selects the box, so Delete removes it.
+- Comments, replies and alt text you are still typing are saved with the document.
+- Double-click switches straight between the header and the footer, and selects a word in a footnote. A click with the Format Painter formats the word.
+- Right-click shows a formatting bar beside the menu, and Update Field on a table of contents.
+- Picture Format shows when a picture is among the selected objects, whichever you picked first. Numbering has a. b. c.
+- The first save suggests the document's first words as its name. Export saves a copy and says why when it can't.
+- Boxes in dialogs, panes and Options have names for screen readers.
+- Deleting with an input method keeps the controls and objects beside the text.
+- The Navigation pane stays open or closed as you left it.
 - Table styles have all their thirteen parts (header and total rows, first and last columns, bands and corners), each with its own font, colours, borders and alignment. New Table Style and Modify Table Style edit them with a live sample.
 - Shapes, pictures and text boxes inside a drawing canvas are picked, moved, resized, turned and cropped on their own with the mouse, and Shape Format works on the one picked.
 - Shape Format shows while you type in a text box, and formats that box.

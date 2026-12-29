@@ -1412,6 +1412,23 @@ fn outline_step(s: &mut Session, promote: bool) -> CmdResult {
     sel_result(s)
 }
 
+/// The shading `para.shading` would change: the selected text's, the cells' or the paragraphs' own;
+/// `None` for none and for mixed ones.
+pub fn current_shading(s: &Session) -> Option<Rgb> {
+    let same = |mut all: Vec<Option<Rgb>>| {
+        all.dedup();
+        if let [one] = all.as_slice() { *one } else { None }
+    };
+    if shades_text(s) {
+        return super::format::state(s).get("shading").and_then(|c| serde_json::from_value::<Option<Rgb>>(c.clone()).ok()).flatten();
+    }
+    if shades_cells(s) {
+        return super::table::current_shading(s);
+    }
+    let story = s.sel.focus.story;
+    same(s.selected_paragraph_paths().iter().filter_map(|path| Some(s.doc.styles.resolve_para(&s.doc.para(story, path)?.props).shading)).collect())
+}
+
 /// Whether Shading applies to the selected text rather than to paragraphs: a selection inside one
 /// paragraph, short of its mark. A selection reaching past the mark ends at the next paragraph's
 /// start, so all of a paragraph's text is still text, except in the last paragraph of its story,

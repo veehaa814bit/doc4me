@@ -81,6 +81,7 @@ pub mod drag_readout;
 mod equation_frame;
 pub mod equation_tab;
 mod field_clipboard;
+mod field_names;
 /// The built-in file browser, for desktops without a system file dialog (#576).
 #[cfg(not(target_arch = "wasm32"))]
 pub mod file_browser;
@@ -341,6 +342,10 @@ pub struct UiState {
     /// View › Switch Modes: show pages dark (white text on black), kept between runs. Only the
     /// pages: the interface follows [`UiState::theme`] (#312).
     pub dark_page: bool,
+    /// Whether the Navigation pane was open, so it is at the next launch too.
+    pub nav_pane: bool,
+    /// File › Options › Advanced › Numerals: the digits the page shows.
+    pub numerals: doc4me_layout::NumeralMode,
     /// View › Text Boundaries: outline the text area of each page on screen.
     pub text_boundaries: bool,
     /// File › Options › Advanced › Animation: the caret glides to its new place and its blink
@@ -483,6 +488,8 @@ impl Default for UiState {
             alt_pressed: false,
             alt_chord_used: false,
             dark_page: false,
+            nav_pane: false,
+            numerals: doc4me_layout::NumeralMode::default(),
             text_boundaries: false,
             caret_animation: true,
             scroll_speed: Default::default(),
@@ -639,6 +646,10 @@ pub struct WordApp {
     /// A file picked for the open dialog (Templates and Add-ins › Attach…, Organizer ›
     /// Browse…); the dialog takes it on its next frame.
     pub(crate) dialog_pick: Option<String>,
+    /// Alternative text still being typed.
+    pub(crate) alt_draft: Option<a11y_pane::AltDraft>,
+    /// Why the last File › Export wrote nothing, said on the Export page (it covers the status bar).
+    pub(crate) export_error: String,
     /// macOS: the window has no title bar; leave room for the traffic lights.
     pub integrated_titlebar: bool,
     control_rx: Option<std::sync::mpsc::Receiver<ControlRequest>>,
@@ -962,6 +973,8 @@ impl WordApp {
             update_started: false,
             font_generation: doc4me_fonts::FontDb::global().generation(),
             dialog_pick: None,
+            alt_draft: None,
+            export_error: String::new(),
             file_dialog: None,
             #[cfg(not(target_arch = "wasm32"))]
             file_browser: file_browser::State::default(),
@@ -987,6 +1000,8 @@ impl WordApp {
         ui.read_aloud_rate = self.session.read_aloud.rate();
         ui.read_aloud_skip_citations = self.session.read_aloud.skip_citations;
         ui.dark_page = self.session.view.dark_mode;
+        ui.nav_pane = self.session.view.nav_pane;
+        ui.numerals = self.session.view.numeral;
         ui.text_boundaries = self.session.view.text_boundaries;
         ui.keyboard = self.session.keymap.clone();
         ui.ribbon = self.session.ribbon.clone();
@@ -1035,6 +1050,8 @@ impl WordApp {
         self.session.read_aloud.set_rate(self.ui.read_aloud_rate);
         self.session.read_aloud.skip_citations = self.ui.read_aloud_skip_citations;
         self.session.view.dark_mode = self.ui.dark_page;
+        self.session.view.nav_pane = self.ui.nav_pane;
+        self.session.view.numeral = self.ui.numerals;
         self.session.view.text_boundaries = self.ui.text_boundaries;
         // Keys for commands this version doesn't have are dropped.
         self.session.keymap = std::mem::take(&mut self.ui.keyboard);
@@ -1081,6 +1098,9 @@ impl WordApp {
         {
             self.dialog = dialogs::Dialog::open(name, self);
             return Ok(json!({"pending": name}));
+        }
+        if flushes_comment_drafts(id, &params) {
+            panes::flush_comment_drafts(self);
         }
         if self.awaiting_save.is_some() && discards_document(id, &params) {
             self.status(tl!("Waiting for the save to finish…"));
@@ -1554,6 +1574,7 @@ impl WordApp {
         if self.printing.busy() {
             return false;
         }
+        panes::flush_comment_drafts(self);
         if self.close_first_window() {
             return false;
         }
@@ -2314,9 +2335,14 @@ impl WordApp {
     /// otherwise .docx.
     fn default_save_name(&self) -> String {
         let ext = self.session.path.as_ref().and_then(|p| p.extension()).map(|e| e.to_string_lossy().to_string());
+        let unnamed = self.session.document_info().untitled.is_some();
+        let first = || self.session.doc.body.iter().filter_map(|b| b.as_para()).find_map(|p| documents::suggested_stem(&p.plain_text()));
+        let stem = unnamed.then(first).flatten().unwrap_or_else(|| self.title_stem());
+        // A browser download is always a Word file.
+        let markdown = self.services.download.is_none() && self.session.path.as_deref().is_some_and(doc4me_engine::cmd::md_source::is_markdown_file);
         match ext {
-            Some(e) if doc4me_engine::io::is_word_package(&e) => format!("{}.{e}", self.title_stem()),
-            _ => format!("{}.docx", self.title_stem()),
+            Some(e) if markdown || doc4me_engine::io::is_word_package(&e) => format!("{stem}.{e}"),
+            _ => format!("{stem}.docx"),
         }
     }
 
@@ -2514,6 +2540,7 @@ impl WordApp {
         ctx.add_plugin(a11y::FocusGuard);
         ctx.add_plugin(control_ui::Bridge::default());
         self.frame_start = now_ms();
+        widgets::note_escape(ctx);
         field_clipboard::track(self, ctx);
         let lang = i18n::Lang::from_pref(&self.ui.language);
         i18n::set_current(lang);
@@ -2833,7 +2860,13 @@ impl WordApp {
                 if ui_commands::ribbon_hidden(self) {
                     ui_commands::focus_strip(self, ui);
                 } else {
+                    let top = ui.available_rect_before_wrap();
                     ribbon::show(self, ui);
+                    let strip = egui::Rect::from_min_max(top.min, egui::pos2(top.max.x, ui.available_rect_before_wrap().min.y));
+                    // Turning to the ribbon puts the mini toolbar away, which covers its lists.
+                    if ctx.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| strip.contains(p))) {
+                        mini_toolbar::put_away(self);
+                    }
                 }
                 if !self.session.view.focus_mode {
                     updates::bar(self, ui);
@@ -2870,6 +2903,7 @@ impl WordApp {
         ui_commands::poll(self);
         crate::citation_options::show(self, &ctx);
         keys::global_shortcuts(self, &ctx);
+        field_names::name_boxes(&ctx);
         windows::show_others(self, ui);
         if let Some(url) = self.canvas.open_url.take() {
             ctx.open_url(egui::OpenUrl::new_tab(url));
@@ -2903,19 +2937,25 @@ impl WordApp {
         pointer::paint(&ctx, self.ui.pointer);
     }
 
-    /// Carry View › Full Screen (`view.fullScreen`, F11) to the window and follow the OS state.
+    /// Carry View › Full Screen (`view.fullScreen`, F11), Focus and Full Screen View to the window
+    /// and follow the OS state: leaving full screen there ends all three.
     fn sync_full_screen(&mut self, ctx: &egui::Context) {
         let seen = ctx.input(|i| i.viewport().fullscreen);
         if seen != self.seen_full_screen {
             self.seen_full_screen = seen;
             if let Some(on) = seen
-                && on != self.session.view.full_screen
+                && on != self.session.view.fills_screen()
             {
-                self.session.view.full_screen = on;
+                let v = &mut self.session.view;
+                v.full_screen = on;
+                if !on {
+                    (v.focus_mode, v.full_screen_view) = (false, false);
+                }
                 self.sent_full_screen = on;
             }
         }
-        let want = self.session.view.full_screen;
+        // A browser gives a page the screen only from its own full screen.
+        let want = if cfg!(target_arch = "wasm32") { self.session.view.full_screen } else { self.session.view.fills_screen() };
         if want != self.sent_full_screen {
             ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(want));
             self.sent_full_screen = want;
@@ -3315,6 +3355,26 @@ pub(crate) fn discards_document(id: &str, params: &Value) -> bool {
     }
 }
 
+/// Commands that save, export, print or close the document: comment text still being typed is
+/// written before them.
+fn flushes_comment_drafts(id: &str, params: &Value) -> bool {
+    matches!(
+        id,
+        "file.save"
+            | "file.saveAs"
+            | "file.saveTemplate"
+            | "file.closeDocument"
+            | "file.exportPdf"
+            | "file.exportPng"
+            | "file.exportJpeg"
+            | "file.print"
+            | "file.printPdf"
+            | "file.share"
+            | "ui.print"
+            | "ui.printSubmit"
+    ) || discards_document(id, params)
+}
+
 /// Wall-clock milliseconds since the Unix epoch: the system clock, or the browser's on the web.
 pub fn now_ms() -> f64 {
     #[cfg(not(target_arch = "wasm32"))]
@@ -3344,6 +3404,24 @@ mod table_border_tests;
 mod table_mouse_tests;
 #[cfg(test)]
 mod tests_perf;
+#[cfg(test)]
+#[path = "window_tests/app.rs"]
+mod window_app;
+#[cfg(test)]
+#[path = "window_tests/app_chrome.rs"]
+mod window_app_chrome;
+#[cfg(test)]
+#[path = "window_tests/app_ribbon.rs"]
+mod window_app_ribbon;
+#[cfg(test)]
+#[path = "window_tests/fields.rs"]
+mod window_fields;
+#[cfg(test)]
+#[path = "window_tests/format_shape.rs"]
+mod window_format_shape;
+#[cfg(test)]
+#[path = "window_tests/rig.rs"]
+mod window_rig;
 
 #[cfg(test)]
 mod tests {

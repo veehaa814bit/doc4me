@@ -191,7 +191,7 @@ impl Widget for NumField<'_> {
         // The box is as wide as the number with its unit, whether or not it has the focus.
         let font = TextStyle::Button.resolve(ui.style());
         let color = ui.visuals().text_color();
-        let text_w = ui.painter().layout_no_wrap(shown, font.clone(), color).size().x;
+        let text_w = ui.painter().layout_no_wrap(shown.clone(), font.clone(), color).size().x;
         let pad = ui.spacing().button_padding;
         let inner_w = (text_w + 6.0).max(ui.spacing().interact_size.x - 2.0 * pad.x);
         let escape_key = ui.input(|i| i.key_pressed(Key::Escape));
@@ -240,7 +240,10 @@ impl Widget for NumField<'_> {
             ui.memory_mut(|m| m.surrender_focus(id));
         } else if response.lost_focus() {
             ui.data_mut(|d| d.remove_temp::<Editing>(id));
-            if let Some(parsed) = parse(&text) {
+            // Left as it is shown, which is rounded, the value stays what it was.
+            if text != shown
+                && let Some(parsed) = parse(&text)
+            {
                 get_set(Some(clamp_to(parsed, &range)));
             }
         } else if response.has_focus() {

@@ -17,31 +17,50 @@ pub(crate) struct Erased {
     /// Where the caret was left: text typed anywhere else is ordinary typing.
     at: Selection,
     props: doc4me_doc::props::CharProps,
+    /// The undo depth and the revision it left: another command in between keeps its own step.
+    step: (usize, u64),
 }
 
-/// `n` visible characters (tracked deletions are not) of the paragraph before and after `caret`,
-/// as byte offsets; an object or a mark ends the count.
-fn around(app: &WordApp, caret: &Pos, before: usize, after: usize) -> Option<(usize, usize)> {
+/// The byte ranges of `before` visible characters in front of `caret` and `after` behind it, in its
+/// paragraph (tracked deletions are not counted); an object ends the count. The marks around a
+/// control, a bookmark or a comment are no characters: a range neither counts them nor starts or
+/// ends on one.
+fn around(app: &WordApp, caret: &Pos, before: usize, after: usize) -> Option<((usize, usize), (usize, usize))> {
     let p = app.session.doc.para_at(caret)?;
     let shown = |off: usize| p.props_of_char(off).del.is_none();
-    let (mut start, mut end) = (caret.off, caret.off);
+    let marker = |off: usize| p.object_at(off).is_some_and(|o| o.is_marker());
+    let mut back = (caret.off, caret.off);
     let mut left = before;
     for (off, c) in p.text.get(..caret.off)?.char_indices().rev() {
-        if left == 0 || c == OBJ {
+        if left == 0 || (c == OBJ && !marker(off)) {
             break;
         }
-        start = off;
+        if c == OBJ {
+            continue;
+        }
+        if back.0 == back.1 {
+            back.1 = off + c.len_utf8();
+        }
+        back.0 = off;
         left -= usize::from(shown(off));
     }
+    let mut ahead = (caret.off, caret.off);
     let mut left = after;
     for (off, c) in p.text.get(caret.off..)?.char_indices() {
-        if left == 0 || c == OBJ {
+        let off = caret.off + off;
+        if left == 0 || (c == OBJ && !marker(off)) {
             break;
         }
-        end = caret.off + off + c.len_utf8();
-        left -= usize::from(shown(caret.off + off));
+        if c == OBJ {
+            continue;
+        }
+        if ahead.0 == ahead.1 {
+            ahead.0 = off;
+        }
+        ahead.1 = off + c.len_utf8();
+        left -= usize::from(shown(off));
     }
-    Some((start, end))
+    Some((back, ahead))
 }
 
 /// Delete `before` characters before the caret and `after` after it, inside its paragraph.
@@ -51,11 +70,14 @@ pub(crate) fn delete(app: &mut WordApp, before: usize, after: usize) {
         return;
     }
     if app.session.math.is_some() {
-        let _ = app.run("equation.deleteSurrounding", json!({"before": before, "after": after}));
+        // What replaces it is one undo step with it.
+        let erased = app.run("equation.deleteSurrounding", json!({"before": before, "after": after})).is_ok();
+        app.canvas.ime_math_erased = erased.then(|| app.session.undo_depth());
         return;
     }
     crate::objects::enter_text_box(app);
-    let caret = app.session.sel.focus.clone();
+    let was = app.session.sel.clone();
+    let caret = was.focus.clone();
     let typing = app.session.typing_open();
     // One character back, or a selection: Backspace, with all it does (lists, AutoCorrect…).
     let plain = !app.session.sel.is_collapsed() || app.session.selected_table_cells().is_some() || (before == 1 && after == 0);
@@ -65,9 +87,11 @@ pub(crate) fn delete(app: &mut WordApp, before: usize, after: usize) {
         Some(r) if !plain && matches!(r.control.kind, doc4me_doc::ControlKind::CheckBox { .. }) => r.start,
         _ => caret,
     };
-    let Some((start, end)) = around(app, &caret, before, after) else { return };
-    if plain || start == end {
-        if before > 0 {
+    let Some((back, ahead)) = around(app, &caret, before, after) else { return };
+    let start = if back.0 < back.1 { back.0 } else { ahead.0 };
+    if plain || (back.0 == back.1 && ahead.0 == ahead.1) {
+        // Counts that find nothing stop at the paragraph's ends; only Backspace itself goes on.
+        if plain && before > 0 {
             if typing {
                 app.session.join_next_undo();
             }
@@ -82,8 +106,10 @@ pub(crate) fn delete(app: &mut WordApp, before: usize, after: usize) {
     }
     let props = app.session.doc.para_at(&caret).map(|p| p.props_of_char(start).clone()).unwrap_or_default();
     let mut joined = typing;
+    // A part that is refused (locked content) takes the other part back with it.
+    let whole = app.session.edit_snapshot();
     // After the caret first: that leaves the offsets before it as they are.
-    for (a, b) in [(caret.off, end), (start, caret.off)] {
+    for (a, b) in [ahead, back] {
         if a >= b {
             continue;
         }
@@ -92,7 +118,8 @@ pub(crate) fn delete(app: &mut WordApp, before: usize, after: usize) {
             app.session.join_next_undo();
         }
         if app.run("text.backspace", json!({})).is_err() {
-            app.session.sel = Selection::caret(caret);
+            app.session.restore(whole);
+            app.session.sel = was;
             return;
         }
         joined = true;
@@ -103,13 +130,13 @@ pub(crate) fn delete(app: &mut WordApp, before: usize, after: usize) {
 fn remember(app: &mut WordApp, props: doc4me_doc::props::CharProps) {
     let mut props = props.unlinked();
     (props.ins, props.del, props.fmt_change) = (None, None, None);
-    app.canvas.ime_erased = Some(Erased { at: app.session.sel.clone(), props });
+    app.canvas.ime_erased = Some(Erased { at: app.session.sel.clone(), props, step: (app.session.undo_depth(), app.session.rev()) });
 }
 
 /// Type `text`. Right after a deletion it is the replacement: one undo step with it, in the
 /// erased text's formatting, and never over what follows (overtype).
 pub(crate) fn insert(app: &mut WordApp, text: &str) {
-    let erased = app.canvas.ime_erased.take().filter(|e| e.at == app.session.sel);
+    let erased = app.canvas.ime_erased.take().filter(|e| e.at == app.session.sel && e.step == (app.session.undo_depth(), app.session.rev()));
     let Some(erased) = erased else {
         let _ = app.run("text.insert", json!({"text": text}));
         return;

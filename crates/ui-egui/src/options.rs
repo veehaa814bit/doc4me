@@ -64,12 +64,22 @@ impl MeasureExt for crate::numfield::NumField<'_> {
 impl MeasureExt for egui::DragValue<'_> {
     fn measure(self, unit: Unit) -> Self {
         let sep = decimal();
+        // What the field shows, which is rounded: left as it is, it doesn't change the value.
+        let shown = std::rc::Rc::new(std::cell::RefCell::new(String::new()));
+        let showing = shown.clone();
         self.suffix(unit.suffix())
             .custom_formatter(move |n, decimals| {
                 let s = egui::emath::format_with_decimals_in_range(n, decimals);
-                if sep == '.' { s } else { s.replace('.', &sep.to_string()) }
+                let s = if sep == '.' { s } else { s.replace('.', &sep.to_string()) };
+                if let Ok(mut now) = showing.try_borrow_mut() {
+                    now.clone_from(&s);
+                }
+                s
             })
-            .custom_parser(move |text| parse_length(text, unit))
+            .custom_parser(move |text| {
+                let kept = shown.try_borrow().is_ok_and(|now| text.trim() == *now);
+                if kept { None } else { parse_length(text, unit) }
+            })
     }
 
     fn measure_blank(self, unit: Unit) -> Self {
@@ -233,17 +243,17 @@ fn general(app: &mut WordApp, ui: &mut Ui) {
     egui::Grid::new("options_user").num_columns(2).spacing(vec2(8.0, 6.0)).show(ui, |ui| {
         ui.label(tl!("User name:"));
         let mut n = app.session.author.clone();
-        if ui.add(crate::widgets::text_line(&mut n).desired_width(260.0)).changed() {
+        let field = ui.add(crate::widgets::text_line(&mut n).desired_width(260.0));
+        if field.changed() {
             app.session.author = n;
         }
         ui.end_row();
         ui.label(tl!("Initials:"));
         let mut i = app.session.initials.clone();
         let hint = app.session.user_initials();
-        if ui
-            .add(crate::widgets::text_line(&mut i).desired_width(80.0).char_limit(doc4me_engine::cmd::options::MAX_INITIALS_CHARS).hint_text(hint))
-            .changed()
-        {
+        let limit = doc4me_engine::cmd::options::MAX_INITIALS_CHARS;
+        let field = ui.add(crate::widgets::text_line(&mut i).desired_width(80.0).char_limit(limit).hint_text(hint));
+        if field.changed() {
             set(app, json!({"initials": i}));
         }
         ui.end_row();
@@ -347,7 +357,7 @@ fn typography(app: &mut WordApp, ui: &mut Ui) {
             let id = ui.id().with(("kinsoku_list", key));
             let mut buf: String = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| current.clone());
             let resp = ui.add_enabled(custom, crate::widgets::text_line(&mut buf).desired_width(320.0).char_limit(doc4me_doc::MAX_KINSOKU_CHARS));
-            if resp.lost_focus() && buf != current {
+            if resp.lost_focus() && buf != current && !crate::widgets::escaped(ui.ctx()) {
                 set_typography(app, json!({ key: buf.clone() }));
             }
             // Away from the box it shows the list in effect again.
@@ -506,6 +516,7 @@ fn custom_dictionary(app: &mut WordApp, ui: &mut Ui) {
     let mut word = ui.data(|d| d.get_temp::<String>(id)).unwrap_or_default();
     ui.horizontal(|ui| {
         let r = ui.add(crate::widgets::text_line(&mut word).desired_width(220.0).char_limit(MAX_WORD_CHARS).hint_text(tl!("New word")));
+        crate::widgets::name_field(&r, tl!("New word"));
         let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         let w = word.trim().to_string();
         let ok = !w.is_empty() && !w.chars().any(char::is_whitespace);
@@ -653,7 +664,8 @@ fn language(app: &mut WordApp, ui: &mut Ui) {
     section(ui, "Language Packs");
     if !cfg!(target_arch = "wasm32") {
         let mut folder = ui.data(|data| data.get_temp::<String>(egui::Id::new("proof_pack_folder"))).unwrap_or_default();
-        ui.add(crate::widgets::text_line(&mut folder).hint_text(tl!("Local Hunspell dictionary folder")));
+        let field = ui.add(crate::widgets::text_line(&mut folder).hint_text(tl!("Local Hunspell dictionary folder")));
+        crate::widgets::name_field(&field, tl!("Local Hunspell dictionary folder"));
         ui.data_mut(|data| data.insert_temp(egui::Id::new("proof_pack_folder"), folder.clone()));
         let refresh = app.ui.online_services && app.services.fetch.is_some() && app.language_pack_refresh.is_none();
         if ui.add_enabled(refresh, egui::Button::new(tl!("Refresh"))).clicked() {
@@ -930,6 +942,7 @@ fn advanced(app: &mut WordApp, ui: &mut Ui) {
             let resp = ui.add(crate::widgets::text_line(&mut buf).desired_width(320.0).char_limit(4096).hint_text(tl!("The system's choice")));
             if resp.lost_focus()
                 && buf.trim() != current
+                && !crate::widgets::escaped(ui.ctx())
                 && let Err(e) = app.run("file.fileLocations", json!({ key: buf.trim() }))
             {
                 app.status(e);
@@ -1604,3 +1617,7 @@ mod tests {
         assert!(h.query_by_label("Animación").is_some() && h.query_by_label("Animation").is_none());
     }
 }
+
+#[cfg(test)]
+#[path = "window_tests/options.rs"]
+mod window_options;

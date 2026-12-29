@@ -143,9 +143,9 @@ pub fn text(app: &mut WordApp, ui: &mut Ui) {
                 let hl = app.canvas.last_highlight.clone();
                 split(ui, app, "highlight", "Text Highlight Color", "format.highlight", json!({"color": hl}), false, None, |ui, app| {
                     for h in doc4me_doc::props::Highlight::ALL.iter().skip(1) {
-                        if ui.button(h.name()).clicked() {
+                        if ui.button(tl!(h.name())).clicked() {
                             app.canvas.last_highlight = h.ooxml().to_string();
-                            let _ = app.run("format.highlight", json!({"color": h.ooxml()}));
+                            crate::widgets::run_from_ribbon(app, "format.highlight", json!({"color": h.ooxml()}));
                             ui.close();
                         }
                     }
@@ -201,8 +201,13 @@ pub fn paragraph(app: &mut WordApp, ui: &mut Ui) {
                     bullet_list_items(ui, app);
                 });
                 split(ui, app, "numbering", "Numbering", "para.numbering", json!({}), lists.numbering, None, |ui, app| {
-                    for (l, k) in [("1. 2. 3.", "numbered"), ("1) 2) 3)", "numberedParen"), ("A. B. C.", "upperLetter"), ("a) b) c)", "lowerLetter")]
-                    {
+                    for (l, k) in [
+                        ("1. 2. 3.", "numbered"),
+                        ("1) 2) 3)", "numberedParen"),
+                        ("A. B. C.", "upperLetter"),
+                        ("a) b) c)", "lowerLetter"),
+                        ("a. b. c.", "lowerLetterDot"),
+                    ] {
                         mi(ui, app, l, "para.numbering", json!({"kind": k}));
                     }
                     ui.separator();

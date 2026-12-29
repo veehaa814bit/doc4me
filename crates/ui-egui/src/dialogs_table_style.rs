@@ -868,3 +868,7 @@ mod tests {
         assert!(after.len() < before.len());
     }
 }
+
+#[cfg(test)]
+#[path = "window_tests/table_style.rs"]
+mod window_table_style;

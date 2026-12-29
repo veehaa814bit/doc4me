@@ -3813,3 +3813,18 @@ spacing	Normal	ปกติ
 	Inside Horizontal Border	เส้นขอบแนวนอนด้านใน
 	Inside Vertical Border	เส้นขอบแนวตั้งด้านใน
 	Apply to edges	ใช้กับเส้นขอบด้าน
+	{path} already exists; choose another name	มี {path} อยู่แล้ว โปรดเลือกชื่ออื่น
+	Old menu keys: Alt, {keys}. Keep typing, or press Esc to cancel.	ปุ่มเมนูแบบเก่า: Alt, {keys} พิมพ์ต่อได้เลย หรือกด Esc เพื่อยกเลิก
+	Comments from the document properties	ข้อคิดเห็นจากคุณสมบัติเอกสาร
+	Tags from the document properties	แท็กจากคุณสมบัติเอกสาร
+	Who saved this document last	ผู้ที่บันทึกเอกสารนี้ล่าสุด
+	How many characters the document holds, without spaces	จำนวนอักขระในเอกสาร ไม่รวมช่องว่าง
+	How many times this document has been saved	จำนวนครั้งที่บันทึกเอกสารนี้
+	Subject from the document properties	เรื่องจากคุณสมบัติเอกสาร
+	Align Top	จัดชิดบน
+	Align Middle	จัดกึ่งกลางแนวตั้ง
+	Align Bottom	จัดชิดล่าง
+	Align to Page	จัดแนวกับหน้ากระดาษ
+	Align to Margin	จัดแนวกับระยะขอบ
+	Type a size in any unit, such as 3 cm or 300 px.	พิมพ์ขนาดเป็นหน่วยใดก็ได้ เช่น 3 cm หรือ 300 px
+	Type a size in any unit, such as 5 cm or 300 px. The other side follows, so the picture keeps its proportions.	พิมพ์ขนาดเป็นหน่วยใดก็ได้ เช่น 5 cm หรือ 300 px อีกด้านจะปรับตามเพื่อให้รูปภาพคงสัดส่วนเดิม
