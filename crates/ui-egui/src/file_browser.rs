@@ -26,7 +26,7 @@ const ROW: f32 = 24.0;
 #[derive(Default)]
 pub(crate) struct State {
     pub(crate) open: Option<Box<FileBrowser>>,
-    last_dir: Option<PathBuf>,
+    pub(crate) last_dir: Option<PathBuf>,
 }
 
 /// One subfolder or file in the listing.
@@ -114,6 +114,8 @@ pub(crate) enum Step {
     Stay,
     /// The file to open or save to.
     Pick(PathBuf),
+    /// Several files to open (Add Font).
+    PickMany(Vec<PathBuf>),
 }
 
 /// A message under the listing.
@@ -143,6 +145,8 @@ pub(crate) struct FileBrowser {
     listing: Result<Listing, String>,
     /// The highlighted entry.
     selected: Option<PathBuf>,
+    /// Every file highlighted, where several may be opened: Ctrl+click adds one or takes it out.
+    chosen: Vec<PathBuf>,
     note: Note,
     focus_name: bool,
     /// New Folder: the name being typed for the folder to make here.
@@ -152,7 +156,7 @@ pub(crate) struct FileBrowser {
 impl FileBrowser {
     pub(crate) fn new(req: FileDialogRequest, after: AfterPick, start: PathBuf, unavailable: bool) -> Self {
         let (name, filters) = match &req {
-            FileDialogRequest::Open { purpose, .. } => {
+            FileDialogRequest::Open { purpose, .. } | FileDialogRequest::OpenMany { purpose, .. } => {
                 (String::new(), open_filters(purpose).iter().map(|(l, e)| ((*l).to_string(), e.iter().map(|x| (*x).to_string()).collect())).collect())
             }
             FileDialogRequest::Save { name, .. } => {
@@ -173,6 +177,7 @@ impl FileBrowser {
             filter: 0,
             listing: Ok(Listing::default()),
             selected: None,
+            chosen: Vec::new(),
             note: Note::None,
             focus_name: true,
             new_folder: None,
@@ -191,6 +196,7 @@ impl FileBrowser {
         self.location = dir.to_string_lossy().into_owned();
         self.dir = dir;
         self.selected = None;
+        self.chosen.clear();
         self.note = Note::None;
     }
 
@@ -220,6 +226,9 @@ impl FileBrowser {
             self.navigate(dir);
             return Step::Stay;
         }
+        if self.chosen.len() > 1 {
+            return Step::PickMany(std::mem::take(&mut self.chosen));
+        }
         let Some(mut path) = resolve(&self.dir, &self.name) else { return Step::Stay };
         if path.is_dir() {
             self.name.clear();
@@ -227,7 +236,7 @@ impl FileBrowser {
             return Step::Stay;
         }
         match self.req {
-            FileDialogRequest::Open { .. } => {
+            FileDialogRequest::Open { .. } | FileDialogRequest::OpenMany { .. } => {
                 if path.is_file() {
                     return Step::Pick(path);
                 }
@@ -249,25 +258,42 @@ impl FileBrowser {
         }
     }
 
-    /// A click on an entry: highlight it, and a file's name goes into the file name field.
-    fn select(&mut self, e: &Entry) {
+    /// A click on an entry: highlight it, and a file's name goes into the file name field. With
+    /// Ctrl (`more`), where several files may be opened, it joins the ones highlighted or leaves
+    /// them, and the field names them all.
+    fn select(&mut self, e: &Entry, more: bool) {
+        self.note = Note::None;
+        if more && !e.dir && matches!(self.req, FileDialogRequest::OpenMany { .. }) {
+            if let Some(i) = self.chosen.iter().position(|p| *p == e.path) {
+                self.chosen.remove(i);
+            } else {
+                self.chosen.push(e.path.clone());
+            }
+            self.selected = self.chosen.last().cloned();
+            let name = |p: &PathBuf| p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            self.name = match self.chosen.as_slice() {
+                [one] => name(one),
+                several => several.iter().map(|p| format!("\"{}\"", name(p))).collect::<Vec<_>>().join(" "),
+            };
+            return;
+        }
         self.selected = Some(e.path.clone());
+        self.chosen = if e.dir { Vec::new() } else { vec![e.path.clone()] };
         if !e.dir {
             self.name = e.name.clone();
         }
-        self.note = Note::None;
     }
 
     fn title(&self) -> &'static str {
         match self.req {
-            FileDialogRequest::Open { .. } => "Open",
+            FileDialogRequest::Open { .. } | FileDialogRequest::OpenMany { .. } => "Open",
             FileDialogRequest::Save { .. } => "Save As",
         }
     }
 
     fn ok_label(&self) -> &'static str {
         match self.req {
-            FileDialogRequest::Open { .. } => "Open",
+            FileDialogRequest::Open { .. } | FileDialogRequest::OpenMany { .. } => "Open",
             FileDialogRequest::Save { .. } => "Save",
         }
     }
@@ -278,7 +304,9 @@ impl WordApp {
     pub(crate) fn show_file_browser(&mut self, req: FileDialogRequest, after: AfterPick, unavailable: bool) {
         let req = self.with_start_dir(req);
         let asked = match &req {
-            FileDialogRequest::Open { dir, .. } | FileDialogRequest::Save { dir, .. } => dir.as_ref().map(PathBuf::from),
+            FileDialogRequest::Open { dir, .. } | FileDialogRequest::OpenMany { dir, .. } | FileDialogRequest::Save { dir, .. } => {
+                dir.as_ref().map(PathBuf::from)
+            }
         };
         let start = self
             .file_browser
@@ -291,11 +319,17 @@ impl WordApp {
             .or_else(|| std::env::current_dir().ok())
             .unwrap_or_else(|| PathBuf::from("/"));
         self.file_browser.open = Some(Box::new(FileBrowser::new(req, after, start, unavailable)));
+        self.offer_export_types();
     }
 
     /// `ui.fileBrowser`: the built-in browser for `purpose` (document, picture, model3d, recipients, save, export),
-    /// even when a system dialog was asked for and never showed up (it is given up as cancelled).
+    /// even when a system dialog was asked for and never showed up: one for the same purpose goes on
+    /// here (the answer still does what it was asked for), any other is given up as cancelled.
     pub(crate) fn browse_builtin(&mut self, purpose: &str) {
+        if let Some((req, after)) = self.take_over_file_dialog(purpose) {
+            self.show_file_browser(req, after, false);
+            return;
+        }
         self.give_up_file_dialog();
         if self.file_browser.open.is_some() {
             return;
@@ -313,21 +347,36 @@ impl WordApp {
         };
         self.pick_document = Some(self.session.document_id());
         self.show_file_browser(req, after, false);
-        if purpose == "export"
-            && let Some(b) = self.file_browser.open.as_mut()
-        {
-            b.filters = crate::print_page::EXPORT_FORMATS.iter().map(|(label, ext)| (tl!(label).to_string(), vec![(*ext).to_string()])).collect();
-            let dir = b.dir.clone();
-            b.navigate(dir);
-        }
     }
 
-    /// Close the browser with this answer (`None`: cancelled) and finish what it was for.
-    pub(crate) fn close_file_browser(&mut self, picked: Option<PathBuf>) {
-        let Some(b) = self.file_browser.open.take() else { return };
+    /// An export in the browser offers every export type, from the one it was asked with; the name
+    /// leaves its extension to the type.
+    fn offer_export_types(&mut self) {
+        let Some(b) = self.file_browser.open.as_mut() else { return };
+        let AfterPick::Export { ext } = &b.after else { return };
+        use crate::print_page::{EXPORT_FORMATS, export_file_ext};
+        b.filters = EXPORT_FORMATS.iter().map(|(label, ext)| (tl!(label).to_string(), vec![export_file_ext(ext).to_string()])).collect();
+        b.filter = EXPORT_FORMATS.iter().position(|(_, e)| e == ext).unwrap_or_default();
+        if let Some(stem) = b.name.strip_suffix(&format!(".{}", export_file_ext(ext))) {
+            b.name = stem.to_string();
+        }
+        let dir = b.dir.clone();
+        b.navigate(dir);
+    }
+
+    /// Close the browser with this answer (nothing: cancelled) and finish what it was for.
+    pub(crate) fn close_file_browser(&mut self, picked: Vec<PathBuf>) {
+        let Some(mut b) = self.file_browser.open.take() else { return };
         self.file_browser.last_dir = Some(b.dir.clone());
-        let picked = picked.map(|p| p.to_string_lossy().into_owned());
-        if let Err(e) = self.finish_pick(b.after, picked) {
+        // The type chosen, which two of the export types share an ending for.
+        if let AfterPick::Export { ext } = &mut b.after
+            && let Some((_, chosen)) = crate::print_page::EXPORT_FORMATS.get(b.filter)
+            && picked.first().and_then(|p| p.extension()).is_some_and(|e| e.eq_ignore_ascii_case(crate::print_page::export_file_ext(chosen)))
+        {
+            *ext = (*chosen).to_string();
+        }
+        let picked = picked.into_iter().map(|p| p.to_string_lossy().into_owned()).collect();
+        if let Err(e) = self.finish_picks(b.after, picked) {
             log::warn!("file browser: {e}");
         }
         self.canvas.want_focus = true;
@@ -339,9 +388,11 @@ pub(crate) fn show(app: &mut WordApp, ctx: &egui::Context) {
     let Some(mut b) = app.file_browser.open.take() else { return };
     let t = Tokens::get(ctx);
     let mut open = true;
-    let mut done: Option<Option<PathBuf>> = None;
-    egui::Window::new(tl!(b.title()))
-        .id(egui::Id::new("builtin_file_browser"))
+    let mut done: Option<Vec<PathBuf>> = None;
+    let id = egui::Id::new("builtin_file_browser");
+    crate::dialogs::backdrop(ctx, id);
+    let shown = egui::Window::new(tl!(b.title()))
+        .id(id)
         .collapsible(false)
         .resizable(false)
         .anchor(Align2::CENTER_CENTER, vec2(0.0, -20.0))
@@ -350,8 +401,11 @@ pub(crate) fn show(app: &mut WordApp, ctx: &egui::Context) {
             ui.set_width(620.0);
             done = body(ui, &mut b, &t);
         });
+    if let Some(shown) = shown {
+        ctx.memory_mut(|m| m.set_modal_layer(shown.response.layer_id));
+    }
     if !open {
-        done = Some(None);
+        done = Some(Vec::new());
     }
     app.file_browser.open = Some(b);
     if let Some(picked) = done {
@@ -359,8 +413,8 @@ pub(crate) fn show(app: &mut WordApp, ctx: &egui::Context) {
     }
 }
 
-/// The browser's contents; `Some` once it closes (`Some(None)`: cancelled).
-fn body(ui: &mut Ui, b: &mut FileBrowser, t: &Tokens) -> Option<Option<PathBuf>> {
+/// The browser's contents; `Some` once it closes, with what was picked (nothing: cancelled).
+fn body(ui: &mut Ui, b: &mut FileBrowser, t: &Tokens) -> Option<Vec<PathBuf>> {
     if b.unavailable {
         ui.label(
             egui::RichText::new(tl!(
@@ -431,7 +485,7 @@ fn body(ui: &mut Ui, b: &mut FileBrowser, t: &Tokens) -> Option<Option<PathBuf>>
             |ui, range| {
                 for e in entries.get(range).unwrap_or(&[]) {
                     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
-                    if b.selected.as_ref() == Some(&e.path) {
+                    if b.selected.as_ref() == Some(&e.path) || b.chosen.contains(&e.path) {
                         ui.painter().rect_filled(r, 2.0, t.checked);
                     } else if resp.hovered() {
                         ui.painter().rect_filled(r, 2.0, t.hover);
@@ -454,7 +508,7 @@ fn body(ui: &mut Ui, b: &mut FileBrowser, t: &Tokens) -> Option<Option<PathBuf>>
         );
     });
     if let Some(e) = clicked {
-        b.select(&e);
+        b.select(&e, !pick && ui.input(|i| i.modifiers.command));
     }
     if let Some(dir) = go {
         b.navigate(dir);
@@ -488,6 +542,7 @@ fn body(ui: &mut Ui, b: &mut FileBrowser, t: &Tokens) -> Option<Option<PathBuf>>
         }
         if r.changed() {
             b.selected = None;
+            b.chosen.clear();
             b.note = Note::None;
         }
         let before = b.filter;
@@ -513,12 +568,13 @@ fn body(ui: &mut Ui, b: &mut FileBrowser, t: &Tokens) -> Option<Option<PathBuf>>
         });
     });
     if cancel {
-        return Some(None);
+        return Some(Vec::new());
     }
-    if pick && let Step::Pick(path) = b.accept() {
-        return Some(Some(path));
+    match if pick { b.accept() } else { Step::Stay } {
+        Step::Stay => None,
+        Step::Pick(path) => Some(vec![path]),
+        Step::PickMany(paths) => Some(paths),
     }
-    None
 }
 
 /// A small button with a drawn icon and a tooltip; true when clicked.
@@ -587,7 +643,7 @@ mod tests {
         b.name = "page".into();
         let Step::Pick(path) = b.accept() else { panic!("a pick") };
         assert_eq!(path, dir.join("page.png"));
-        a.close_file_browser(Some(path.clone()));
+        a.close_file_browser(vec![path.clone()]);
         assert!(std::fs::read(&path).unwrap().starts_with(b"\x89PNG"));
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -654,7 +710,7 @@ mod tests {
         b.navigate(dir.clone());
         b.name = "novel".into();
         let Step::Pick(path) = b.accept() else { panic!("picked") };
-        a.close_file_browser(Some(path));
+        a.close_file_browser(vec![path]);
         assert!(!a.file_dialog_open());
         assert!(!a.session.dirty);
         let saved = doc4me_engine::io::open_path(&dir.join("novel.docx")).unwrap();

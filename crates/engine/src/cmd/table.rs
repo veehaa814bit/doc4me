@@ -644,7 +644,7 @@ fn with_table(s: &mut Session, f: impl FnOnce(&mut Table)) -> CmdResult {
 }
 
 /// Selected cells: (row, cell) pairs covered by the selection (at least the caret's cell).
-fn selected_cells(s: &Session) -> Vec<(usize, usize)> {
+pub fn selected_cells(s: &Session) -> Vec<(usize, usize)> {
     if let Some(sel) = s.selected_table_cells() {
         return sel.cells.iter().copied().collect();
     }

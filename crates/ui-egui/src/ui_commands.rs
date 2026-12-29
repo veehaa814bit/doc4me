@@ -199,7 +199,10 @@ pub(crate) fn run(app: &mut WordApp, id: &str, p: &Value) -> Option<Result<Value
         },
         "ui.saveAsTemplate" => app.save_as_template_dialog(),
         "ui.embeddedFile" => embedded_file(app, p),
-        "ui.openEmbeddedWith" => open_embedded_with(app),
+        "ui.openEmbeddedWith" => {
+            let file = selected_embedded_file(&app.session).map_err(str::to_string);
+            file.and_then(|file| open_embedded_with(app, file))
+        }
         _ => return None,
     })
 }
@@ -258,30 +261,32 @@ fn embedded_file(app: &mut WordApp, p: &Value) -> Result<Value, String> {
             return Err("another dialog is open".into());
         }
         let open_with = open_with_refusal(app, &file.name, &file.bytes).is_none();
-        app.dialog = Some(dialogs::Dialog::EmbeddedFile { name: file.name.clone(), open_with });
+        app.dialog = Some(dialogs::Dialog::EmbeddedFile { name: file.name.clone(), part: file.part, open_with });
         return Ok(json!({"pending": "embeddedFile", "name": file.name, "openWith": open_with}));
     };
-    if !matches!(app.dialog, Some(dialogs::Dialog::EmbeddedFile { .. })) {
+    let Some(dialogs::Dialog::EmbeddedFile { part, .. }) = &app.dialog else {
         return Err("no embedded file question is open".into());
-    }
+    };
+    // The object the question was about, which may not be the one selected now.
+    let file = doc4me_engine::cmd::objects::embedded_part(&app.session, part);
+    let gone = || "the object the question was about is no longer in the document".to_string();
     match answer.as_str() {
         Some("cancel") => app.dialog = None,
         // Refused here, the question stays open for the other answers.
         Some("openWith") => {
-            open_embedded_with(app)?;
+            open_embedded_with(app, file.ok_or_else(gone)?)?;
             app.dialog = None;
         }
         Some("saveAs") => {
             app.dialog = None;
-            app.save_embedded_dialog()?;
+            app.save_embedded_file(file.ok_or_else(gone)?)?;
         }
         _ => return Err("`answer` must be openWith, saveAs or cancel".into()),
     }
     Ok(json!({"answered": answer}))
 }
 
-fn open_embedded_with(app: &mut WordApp) -> Result<Value, String> {
-    let file = selected_embedded_file(&app.session)?;
+fn open_embedded_with(app: &mut WordApp, file: doc4me_engine::cmd::objects::EmbeddedFile) -> Result<Value, String> {
     if let Some(why) = open_with_refusal(app, &file.name, &file.bytes) {
         app.status(why.clone());
         return Err(why);
@@ -572,7 +577,7 @@ mod tests {
         a.services.file_dialog = Some(Box::new(move |req| {
             let (tx, rx) = std::sync::mpsc::channel();
             let FileDialogRequest::Save { name, .. } = req else { panic!("a Save dialog") };
-            let answer: FileDialogAnswer = Ok(Some(target.join(name).to_string_lossy().into_owned()));
+            let answer: FileDialogAnswer = Ok(vec![target.join(name).to_string_lossy().into_owned()]);
             tx.send(answer).unwrap();
             rx
         }));

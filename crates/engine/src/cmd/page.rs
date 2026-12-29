@@ -10,7 +10,9 @@ use serde_json::{Value, json};
 use super::sel_result;
 
 mod fit_page;
+mod setup;
 use crate::{CmdError, CmdResult, CommandSpec, Selection, Session, p};
+pub use setup::start_name;
 
 /// A page's shortest and longest side (0.1 and 22 inches), as Word takes them.
 const MIN_PAGE_SIDE: f32 = 7.2;
@@ -87,17 +89,15 @@ pub fn specs() -> Vec<CommandSpec> {
                 validate_section(&mut new)?;
                 return with_sect(s, |x| *x = new.clone());
             }
+            if v.get("change").is_some() {
+                return setup::change(s, v);
+            }
             s.push_ui_request(json!({"open": "pageSetup"}));
             Ok(serde_json::to_value(sect(s)).unwrap_or(Value::Null))
         })
-        .params(r#"{"section"?: SectionProps} (replaces the whole section, headers and footers included; checked as Size, Margins, Columns, Line Numbers and Page Borders are: numbers that aren't finite and margins that leave no room for text are refused, the rest is clamped to those commands' ranges; negative top and bottom margins stay, as exact margins)"#),
+        .params(r#"{"change"?: {"width"?: pt, "height"?: pt, "orientation"?: "portrait|landscape", "top"?: pt, "bottom"?: pt, "left"?: pt, "right"?: pt, "gutter"?: pt, "gutterAtTop"?: bool, "mirror"?: bool, "bookFold"?: bool, "sheets"?: n, "header"?: pt, "footer"?: pt, "start"?: "nextPage|continuous|evenPage|oddPage|newColumn", "verticalAlign"?: "top|center|justify|bottom", "differentFirstPage"?: bool, "differentOddEven"?: bool, "rtl"?: bool, "grid"?: as layout.documentGrid}, "apply"?: "section|document|forward|selection"} (all of it in one step or, when the margins would leave no room for text, none; a top or bottom below zero is exact) or {"section"?: SectionProps} (replaces the whole section, headers and footers included; checked as Size, Margins, Columns, Line Numbers and Page Borders are: numbers that aren't finite and margins that leave no room for text are refused, the rest is clamped to those commands' ranges; negative top and bottom margins stay, as exact margins)"#),
         CommandSpec::new("layout.verticalAlign", "Vertical Alignment", "Layout › Page Setup › Layout", |s, v| {
-            let va = match p::str(v, "value") {
-                Some("center") => doc4me_doc::props::VAlign::Center,
-                Some("bottom") => doc4me_doc::props::VAlign::Bottom,
-                Some("justify" | "both" | "justified") => doc4me_doc::props::VAlign::Justify,
-                _ => doc4me_doc::props::VAlign::Top,
-            };
+            let va = p::str(v, "value").and_then(vertical_align).unwrap_or_default();
             with_sect(s, |x| x.valign = va)
         })
         .params(r#"{"value": "top|center|justify|bottom"}"#),
@@ -408,40 +408,77 @@ fn grid_result(x: &SectionProps, font_size: f32) -> Value {
 
 /// Layout › Page Setup › Document Grid: the grid type, lines per page and characters per line.
 fn document_grid(s: &mut Session, v: &Value) -> CmdResult {
-    let kind = match p::str(v, "type") {
-        None => None,
-        Some("none" | "default") => Some(DocGridType::Default),
-        Some(t) => Some(DocGridType::from_ooxml(t).ok_or_else(|| CmdError::Params(format!("unknown grid type `{t}`")))?),
-    };
-    let lines = p::u64(v, "linesPerPage").map(|n| n.clamp(1, 1000) as f32);
-    let chars = p::u64(v, "charsPerLine").map(|n| n.clamp(1, 1000) as f32);
-    let line_pitch = p::f32(v, "linePitch").map(|x| x.clamp(MIN_GRID_PITCH, MAX_GRID_PITCH));
-    let char_space =
-        v.get("charSpace").and_then(Value::as_f64).filter(|x| x.is_finite()).map(|x| x.clamp(-(MAX_CHAR_SPACE as f64), MAX_CHAR_SPACE as f64) as i32);
+    let change = GridChange::read(v)?;
     let size = grid_font_size(s);
-    if kind.is_none() && lines.is_none() && chars.is_none() && line_pitch.is_none() && char_space.is_none() {
+    if change.is_empty() {
         return Ok(grid_result(&sect(s), size));
     }
-    with_sect(s, |x| {
+    with_sect(s, |x| change.apply(x, size))?;
+    Ok(grid_result(&sect(s), size))
+}
+
+/// A vertical alignment by its name in the commands.
+fn vertical_align(name: &str) -> Option<doc4me_doc::props::VAlign> {
+    use doc4me_doc::props::VAlign;
+    Some(match name {
+        "top" => VAlign::Top,
+        "center" => VAlign::Center,
+        "bottom" => VAlign::Bottom,
+        "justify" | "both" | "justified" => VAlign::Justify,
+        _ => return None,
+    })
+}
+
+/// What `layout.documentGrid` changes of a section's grid.
+struct GridChange {
+    kind: Option<DocGridType>,
+    lines: Option<f32>,
+    chars: Option<f32>,
+    line_pitch: Option<f32>,
+    char_space: Option<i32>,
+}
+
+impl GridChange {
+    fn read(v: &Value) -> Result<GridChange, CmdError> {
+        let kind = match p::str(v, "type") {
+            None => None,
+            Some("none" | "default") => Some(DocGridType::Default),
+            Some(t) => Some(DocGridType::from_ooxml(t).ok_or_else(|| CmdError::Params(format!("unknown grid type `{t}`")))?),
+        };
+        let char_space = v.get("charSpace").and_then(Value::as_f64).filter(|x| x.is_finite());
+        Ok(GridChange {
+            kind,
+            lines: p::u64(v, "linesPerPage").map(|n| n.clamp(1, 1000) as f32),
+            chars: p::u64(v, "charsPerLine").map(|n| n.clamp(1, 1000) as f32),
+            line_pitch: p::f32(v, "linePitch").map(|x| x.clamp(MIN_GRID_PITCH, MAX_GRID_PITCH)),
+            char_space: char_space.map(|x| x.clamp(-(MAX_CHAR_SPACE as f64), MAX_CHAR_SPACE as f64) as i32),
+        })
+    }
+
+    fn is_empty(&self) -> bool {
+        self.kind.is_none() && self.lines.is_none() && self.chars.is_none() && self.line_pitch.is_none() && self.char_space.is_none()
+    }
+
+    /// `size`: the default font size, points.
+    fn apply(&self, x: &mut SectionProps, size: f32) {
         let mut g = x.doc_grid.unwrap_or_default();
-        if let Some(k) = kind {
+        if let Some(k) = self.kind {
             g.kind = k;
         }
-        if let Some(n) = lines {
+        if let Some(n) = self.lines {
             g.line_pitch = (x.text_height() / n).clamp(MIN_GRID_PITCH, MAX_GRID_PITCH);
         }
-        if let Some(pt) = line_pitch {
+        if let Some(pt) = self.line_pitch {
             g.line_pitch = pt;
         }
-        if let Some(n) = chars {
+        if let Some(n) = self.chars {
             g.char_space = DocGrid::char_space_for(x.text_width() / n, size);
         }
-        if let Some(cs) = char_space {
+        if let Some(cs) = self.char_space {
             g.char_space = cs;
         }
         x.doc_grid = Some(g);
-    })?;
-    Ok(grid_result(&sect(s), size))
+    }
 }
 
 /// Layout › Margins presets: id and top, bottom, left, right in points.
@@ -718,7 +755,7 @@ fn columns(s: &mut Session, v: &Value) -> CmdResult {
             with_sect(s, |x| x.columns = cols.clone())
         }
         "selection" => {
-            let (first, last) = section_selected_text(s)?;
+            let (first, last) = section_selected_text(s, "continuous")?;
             let ends: Vec<_> = s.doc.sections().into_iter().map(|(end, _)| end).filter(|end| *end >= first && *end <= last).collect();
             for end in ends {
                 let section = s.doc.section_mut(end);
@@ -742,7 +779,9 @@ pub fn selection_sectionable(s: &Session) -> bool {
     a != b && [&a, &b].into_iter().all(|p| p.story == StoryRef::Body && p.path.depth() == 0 && s.doc.para_at(p).is_some())
 }
 
-fn section_selected_text(s: &mut Session) -> Result<(usize, usize), CmdError> {
+/// Give the selected text sections of its own, with `kind` breaks at both ends, and return its
+/// first and last block.
+fn section_selected_text(s: &mut Session, kind: &str) -> Result<(usize, usize), CmdError> {
     if !selection_sectionable(s) {
         return Err(CmdError::Params("select text in the main story outside tables".into()));
     }
@@ -759,13 +798,13 @@ fn section_selected_text(s: &mut Session) -> Result<(usize, usize), CmdError> {
     let at_end = s.doc.para_at(&b).is_some_and(|p| p.len() == b.off);
     if !(at_end && (ends_with_break(s, b.path.last()) || b.path.last() + 1 == s.doc.body.len())) {
         s.sel = Selection::caret(b.clone());
-        breaks(s, &json!({"kind": "continuous"}))?;
+        breaks(s, &json!({"kind": kind}))?;
     }
     let (first, last) = if a.off == 0 && (a.path.last() == 0 || ends_with_break(s, a.path.last() - 1)) {
         (a, b)
     } else {
         s.sel = Selection::caret(a.clone());
-        breaks(s, &json!({"kind": "continuous"}))?;
+        breaks(s, &json!({"kind": kind}))?;
         let start = s.sel.focus.clone();
         let end = shifted_by_split(&b, &a, &start);
         (start, end)

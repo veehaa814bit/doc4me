@@ -1274,7 +1274,7 @@
 	{cols}×{rows} Table	{cols}×{rows}-Tabelle
 	AaBbYyZz	AaBbYyZz
 	pt	pt
-	Document1	Document1
+	Document1	Dokument1
 	Username	Benutzername
 	Display name	Anzeigename
 	Real name	Echter Name
@@ -2756,7 +2756,7 @@ spacing	Normal	Normal
 	{n} of {of} recipients	{n} von {of} Empfängern
 	New Folder	Neuer Ordner
 	{name} can't be a folder's name.	{name} kann nicht der Name eines Ordners sein.
-	Trust Center	Trust Center
+	Trust Center	Sicherheitscenter
 	Allow Doc4Me to use online services	Doc4Me die Nutzung von Onlinediensten erlauben
 	Online Pictures (Openverse), Translate (MyMemory or your LibreTranslate server), Get Add-ins and the download of Dictate's speech model connect to the internet, and only when you use them. Turned off, Doc4Me makes no connection of its own.	Onlinebilder (Openverse), Übersetzen (MyMemory oder Ihr LibreTranslate-Server), Add-Ins abrufen und der Download des Sprachmodells für Diktieren verbinden sich mit dem Internet, und nur wenn Sie sie verwenden. Ausgeschaltet stellt Doc4Me selbst keine Verbindung her.
 	Online services are turned off (File › Options › Trust Center).	Onlinedienste sind ausgeschaltet (Datei › Optionen › Trust Center).
@@ -3022,7 +3022,7 @@ spacing	Normal	Normal
 	Frame spacing:	Frame spacing:
 	Frames:	Frames:
 	Frameset Properties	Frameset Properties
-	Hide	Hide
+	Hide	Ausblenden
 	Margin height:	Margin height:
 	Margin width:	Margin width:
 	No resize	No resize
@@ -3047,7 +3047,7 @@ spacing	Normal	Normal
 	This document has no custom XML stores.	This document has no custom XML stores.
 	This store has no datastore properties part for schema references.	This store has no datastore properties part for schema references.
 	This store has no elements available for editing.	This store has no elements available for editing.
-	Value:	Value:
+	Value:	Wert:
 	View and manage schema references associated with custom XML stores.	View and manage schema references associated with custom XML stores.
 	XML Element Attributes	XML Element Attributes
 	XML Options	XML Options
@@ -3064,10 +3064,10 @@ spacing	Normal	Normal
 	Applies to new blank documents. Open documents and templates keep their own fonts.	Applies to new blank documents. Open documents and templates keep their own fonts.
 	Black arrow	Black arrow
 	Book fold	Book fold
-	Bookmarks	Bookmarks
+	Bookmarks	Lesezeichen
 	Bottom edge	Bottom edge
 	Bring in Front of Text	Bring in Front of Text
-	Bring to Front	Bring to Front
+	Bring to Front	In den Vordergrund
 	Browse Google Drive…	Browse Google Drive…
 	Browse OneDrive…	Browse OneDrive…
 	Bullet character	Bullet character
@@ -3076,7 +3076,7 @@ spacing	Normal	Normal
 	Centred across the page.	Centred across the page.
 	Changes only the arrow. The pointers for typing text, links and resizing stay the system's.	Changes only the arrow. The pointers for typing text, links and resizing stay the system's.
 	Check Automatically	Check Automatically
-	Check for Updates	Check for Updates
+	Check for Updates	Nach Updates suchen
 	Check for updates automatically?	Check for updates automatically?
 	Check for updates when Doc4Me starts	Check for updates when Doc4Me starts
 	Check for\nUpdates	Check for\nUpdates
@@ -3084,7 +3084,7 @@ spacing	Normal	Normal
 	Checking for updates…	Checking for updates…
 	Chick	Chick
 	Choose a document to open	Choose a document to open
-	Clear all	Clear all
+	Clear all	Alle entfernen
 	Comes with Windows; not offered on its own	Comes with Windows; not offered on its own
 	Complex-script font:	Complex-script font:
 	Complex-script language:	Complex-script language:
@@ -3110,9 +3110,9 @@ spacing	Normal	Normal
 	Don't Check	Don't Check
 	Don't show on the first page of the section	Don't show on the first page of the section
 	Dot dot dash	Dot dot dash
-	Dot-dot-dash	Dot-dot-dash
+	Dot-dot-dash	Punkt-Punkt-Strich
 	Double wave	Double wave
-	Download	Download
+	Download	Herunterladen
 	Download from {publisher}	Download from {publisher}
 	Download the font, unpack the .zip file, then pick the font files:	Download the font, unpack the .zip file, then pick the font files:
 	Each line shows	Each line shows
@@ -3121,7 +3121,7 @@ spacing	Normal	Normal
 	Figures	Figures
 	Font Effects	Font Effects
 	Font in the document	Font in the document
-	Font size:	Font size:
+	Font size:	Schriftgröße:
 	Fonts come with licence terms. Read the publisher's terms on the download page: following them is up to you.	Fonts come with licence terms. Read the publisher's terms on the download page: following them is up to you.
 	For the web app, register a Google Web application client and a Microsoft Single-page application redirect URI. The GitHub Pages redirect URI is https://veevie55.github.io/doc4me/oauth-callback.html; on another host use <site-base>/oauth-callback.html. Doc4Me uses PKCE for Microsoft sign-in, keeps access tokens only in browser memory, and stores only public client IDs in browser preferences. Saving requests the provider's write permission.	For the web app, register a Google Web application client and a Microsoft Single-page application redirect URI. The GitHub Pages redirect URI is https://veevie55.github.io/doc4me/oauth-callback.html; on another host use <site-base>/oauth-callback.html. Doc4Me uses PKCE for Microsoft sign-in, keeps access tokens only in browser memory, and stores only public client IDs in browser preferences. Saving requests the provider's write permission.
 	Formatting Pane	Formatting Pane
@@ -3140,19 +3140,19 @@ spacing	Normal	Normal
 	Kan Khod	Kan Khod
 	Krajang	Krajang
 	Label, number and title	Label, number and title
-	Language:	Language:
+	Language:	Sprache:
 	Large arrow	Large arrow
-	Later	Later
+	Later	Später
 	Line Arrangement	Line Arrangement
-	Link to:	Link to:
+	Link to:	Link zu:
 	List name:	List name:
 	List settings are unavailable.	List settings are unavailable.
 	Local recovery is unavailable or still loading.	Local recovery is unavailable or still loading.
 	Measured from the left edge to the start of the number.	Measured from the left edge to the start of the number.
 	Measured from the right edge to the end of the number.	Measured from the right edge to the end of the number.
 	Measured to the baseline of the number.	Measured to the baseline of the number.
-	Mirror margins	Mirror margins
-	More Underlines…	More Underlines…
+	Mirror margins	Gegenüberliegende Seiten
+	More Underlines…	Weitere Unterstreichungen…
 	Mouse pointer:	Mouse pointer:
 	Multiple pages:	Multiple pages:
 	My Lists	My Lists
@@ -3171,7 +3171,7 @@ spacing	Normal	Normal
 	Only the release request is sent. No document or personal information is included. Change this in File › Options › General.	Only the release request is sent. No document or personal information is included. Change this in File › Options › General.
 	Open from Google Drive	Open from Google Drive
 	Open from Google Drive or OneDrive	Open from Google Drive or OneDrive
-	Open link	Open link
+	Open link	Link öffnen
 	Open recovery copies…	Open recovery copies…
 	Or install it for every app: copy the font files to the .local/share/fonts folder in your home folder, then restart Doc4Me.	Or install it for every app: copy the font files to the .local/share/fonts folder in your home folder, then restart Doc4Me.
 	Or install it for every app: double-click each font file and choose Install in Font Book, then restart Doc4Me.	Or install it for every app: double-click each font file and choose Install in Font Book, then restart Doc4Me.
@@ -3185,7 +3185,7 @@ spacing	Normal	Normal
 	Paste a Google Drive or OneDrive link	Paste a Google Drive or OneDrive link
 	Pha khao ma	Pha khao ma
 	Pikul flowers	Pikul flowers
-	Place in This Document	Place in This Document
+	Place in This Document	Aktuelles Dokument
 	Place the cursor in a table to apply a table style.	Place the cursor in a table to apply a table style.
 	Place the cursor in a table to edit table style options.	Place the cursor in a table to edit table style options.
 	Place the page number at a set distance from the edges of the paper.	Place the page number at a set distance from the edges of the paper.
@@ -3206,13 +3206,13 @@ spacing	Normal	Normal
 	Save in My Lists, for every document	Save in My Lists, for every document
 	Saved {name} to {provider}.	Saved {name} to {provider}.
 	Saving {name} to cloud storage…	Saving {name} to cloud storage…
-	Saving {name} was cancelled, so it is still open and nothing was lost.	Saving {name} was cancelled, so it is still open and nothing was lost.
+	Saving {name} was cancelled, so it is still open and nothing was lost.	Das Speichern von {name} wurde abgebrochen. Das Dokument ist weiterhin geöffnet und nichts ist verloren gegangen.
 	Scale and Spacing	Scale and Spacing
 	Scale width (%):	Scale width (%):
 	Select a picture, shape, chart or SmartArt graphic to edit its formatting.	Select a picture, shape, chart or SmartArt graphic to edit its formatting.
 	Select a place in this document:	Select a place in this document:
 	Send Behind Text	Send Behind Text
-	Send to Back	Send to Back
+	Send to Back	In den Hintergrund
 	Set up a Google desktop OAuth client	Set up a Google desktop OAuth client
 	Set up a Google web OAuth client	Set up a Google web OAuth client
 	Set up a Microsoft desktop app	Set up a Microsoft desktop app
@@ -3224,7 +3224,7 @@ spacing	Normal	Normal
 	Shown with	Shown with
 	Single pages	Single pages
 	Skip this version	Skip this version
-	Start-up	Start-up
+	Start-up	Programmstart
 	System pointer	System pointer
 	Tab leader	Tab leader
 	Table Pane	Table Pane
@@ -3250,101 +3250,101 @@ spacing	Normal	Normal
 	Use a public desktop app registration and PKCE. Google may require its Desktop app client secret during token exchange; if configured, it is included in the built app as a public, extractable value and is not saved in preferences. OAuth tokens stay in memory and in a private, temporary curl config that is removed after each request; tokens aren't saved in preferences. Saving asks for write access (Google Drive: drive; OneDrive: Files.ReadWrite). Doc4Me uses it to save the document you choose.	Use a public desktop app registration and PKCE. Google may require its Desktop app client secret during token exchange; if configured, it is included in the built app as a public, extractable value and is not saved in preferences. OAuth tokens stay in memory and in a private, temporary curl config that is removed after each request; tokens aren't saved in preferences. Saving asks for write access (Google Drive: drive; OneDrive: Files.ReadWrite). Doc4Me uses it to save the document you choose.
 	Use Doc4Me's default font	Use Doc4Me's default font
 	View only — no changes or suggestions	View only — no changes or suggestions
-	Waiting for the save to finish…	Waiting for the save to finish…
+	Waiting for the save to finish…	Warten, bis das Speichern abgeschlossen ist…
 	When creating new documents	When creating new documents
 	White arrow	White arrow
 	You have {version}. The download page has what's new and how to install it.	You have {version}. The download page has what's new and how to install it.
 	You're up to date	You're up to date
 	{n} fonts not installed	{n} fonts not installed
-	…and {n} more	…and {n} more
+	…and {n} more	…und {n} weitere
 
 # Command registry label fallbacks: replace with native translations in a future localization pass.
-	AutoFit Column by Double-Clicking	AutoFit Column by Double-Clicking
+	AutoFit Column by Double-Clicking	Spalte per Doppelklick automatisch anpassen
 	Book Fold	Book Fold
 	Context Menu	Context Menu
-	Copy to	Copy to
+	Copy to	Kopieren nach
 	Current Selection	Current Selection
-	Delete Bookmark	Delete Bookmark
+	Delete Bookmark	Textmarke löschen
 	Drag Selected Text	Drag Selected Text
 	Embed Fonts in the File	Embed Fonts in the File
-	Filter Recipients	Filter Recipients
+	Filter Recipients	Empfänger filtern
 	Font Embedding Settings	Font Embedding Settings
 	Format Chart	Format Chart
 	Format Selection	Format Selection
-	Full Screen	Full Screen
+	Full Screen	Vollbild
 	Header & Footer State	Header & Footer State
 	Hide Page Number on This Page	Hide Page Number on This Page
-	Insert Row or Column by Clicking	Insert Row or Column by Clicking
-	Load System Installed Fonts…	Load System Installed Fonts…
-	Lock	Lock
+	Insert Row or Column by Clicking	Zeile oder Spalte per Klick einfügen
+	Load System Installed Fonts…	Installierte Systemschriftarten laden…
+	Lock	Sperren
 	Missing Fonts	Missing Fonts
 	Move Line Ends	Move Line Ends
-	Move Table by Dragging	Move Table by Dragging
+	Move Table by Dragging	Tabelle durch Ziehen verschieben
 	Page Number on Page	Page Number on Page
 	Panes	Panes
-	Privacy Options	Privacy Options
-	Privacy Settings	Privacy Settings
+	Privacy Options	Datenschutzoptionen
+	Privacy Settings	Aktuelle Datenschutzeinstellungen
 	Remove Empty New Headers and Footers	Remove Empty New Headers and Footers
-	Rename Document	Rename Document
+	Rename Document	Dokument umbenennen
 	Save as Picture	Save as Picture
-	Select Table Cells by Clicking	Select Table Cells by Clicking
+	Select Table Cells by Clicking	Tabellenzellen per Klick auswählen
 	Show Document Text	Show Document Text
-	Sort Recipients	Sort Recipients
+	Sort Recipients	Empfänger sortieren
 	Table of Contents Settings	Table of Contents Settings
 	Tables of Contents	Tables of Contents
-	Title Bar	Title Bar
+	Title Bar	Titelleiste
 	Turn on Landscape Pages	Turn on Landscape Pages
-	Type Character Code	Type Character Code
-	Undo Actions	Undo Actions
-	Undo History	Undo History
+	Type Character Code	Zeichencode eingeben
+	Undo Actions	Mehrere Aktionen rückgängig
+	Undo History	Rückgängig-Verlauf
 	View only	View only
 
 # Audit-visible English fallback entries: localize in a future session.
 	Automatic follows the system region for new blank documents, default units, and decimal separators.	Automatic follows the system region for new blank documents, default units, and decimal separators.
 	Back to the formatting the text had when this opened	Back to the formatting the text had when this opened
-	Background	Background
+	Background	Hintergrund
 	Border	Border
-	Bulgarian	Bulgarian
+	Bulgarian	Bulgarisch
 	Chart Area	Chart Area
-	Croatian	Croatian
+	Croatian	Kroatisch
 	Data and Type	Data and Type
-	Dictionaries	Dictionaries
-	Dictionaries folder:	Dictionaries folder:
+	Dictionaries	Wörterbücher
+	Dictionaries folder:	Wörterbuchordner:
 	Do not embed common system fonts	Do not embed common system fonts
 	Embed fonts in the file	Embed fonts in the file
 	Embed only the characters used in the document (best for reducing file size)	Embed only the characters used in the document (best for reducing file size)
 	Envelope #10   4.12" × 9.5"	Envelope #10   4.12" × 9.5"
 	Executive   7.25" × 10.5"	Executive   7.25" × 10.5"
-	Existing File or Web Page	Existing File or Web Page
+	Existing File or Web Page	Datei oder Webseite
 	Fill and Line	Fill and Line
-	Full\nScreen	Full\nScreen
+	Full\nScreen	Voll-\nbild
 	Horizontal Axis	Horizontal Axis
 	Hunspell .aff and .dic files here are searched before the system's usual places.	Hunspell .aff and .dic files here are searched before the system's usual places.
-	Leave out the date and time of comments and tracked changes when saving	Leave out the date and time of comments and tracked changes when saving
+	Leave out the date and time of comments and tracked changes when saving	Beim Speichern Datum und Uhrzeit von Kommentaren und nachverfolgten Änderungen weglassen
 	Legal   8.5" × 14"	Legal   8.5" × 14"
 	Letter   8.5" × 11"	Letter   8.5" × 11"
 	Loose	Loose
 	Manage Lists	Manage Lists
 	Manage Tables of Contents…	Manage Tables of Contents…
-	Narrow  {size} all	Narrow  {size} all
-	Normal  {size} all	Normal  {size} all
+	Narrow  {size} all	Schmal  {size} rundum
+	Normal  {size} all	Normal  {size} rundum
 	Not installed	Not installed
-	Not set: the system's usual places	Not set: the system's usual places
+	Not set: the system's usual places	Nicht festgelegt: die üblichen Orte des Systems
 	Object Formatting	Object Formatting
 	Off, File › Home and Open list no documents, and the list is cleared.	Off, File › Home and Open list no documents, and the list is cleared.
 	People who open the document see its text in the fonts you used, even without them installed. A font whose licence doesn't allow embedding is left out.	People who open the document see its text in the fonts you used, even without them installed. A font whose licence doesn't allow embedding is left out.
 	Plot Area	Plot Area
 	Preserve fidelity when sharing this document	Preserve fidelity when sharing this document
-	Privacy for this document	Privacy for this document
+	Privacy for this document	Datenschutz für dieses Dokument
 	Region:	Region:
-	Remove my name from comments, changes and file properties when saving	Remove my name from comments, changes and file properties when saving
+	Remove my name from comments, changes and file properties when saving	Beim Speichern meinen Namen aus Kommentaren, Änderungen und Dateieigenschaften entfernen
 	Rows and Columns	Rows and Columns
-	Shape	Shape
+	Shape	Form
 	Size and Position	Size and Position
 	Snap objects to alignment guides	Snap objects to alignment guides
 	Statement   5.5" × 8.5"	Statement   5.5" × 8.5"
 	Tabloid   11" × 17"	Tabloid   11" × 17"
-	The document you are editing keeps the names and dates; only the saved file leaves them out.	The document you are editing keeps the names and dates; only the saved file leaves them out.
+	The document you are editing keeps the names and dates; only the saved file leaves them out.	Das bearbeitete Dokument behält Namen und Daten; nur die gespeicherte Datei lässt sie weg.
 	Vertical Axis	Vertical Axis
 	While moving or resizing a picture or shape, snap to page edges, margins, centres, and nearby objects. Hold Alt to move freely.	While moving or resizing a picture or shape, snap to page edges, margins, centres, and nearby objects. Hold Alt to move freely.
 	Show full Ribbon (3 rows)	Show full Ribbon (3 rows)
@@ -3352,18 +3352,18 @@ spacing	Normal	Normal
 	Hide Ribbon commands (1 row)	Hide Ribbon commands (1 row)
 	Open Embedded File With…	Open Embedded File With…
 	Save Embedded File As…	Save Embedded File As…
-	Save as Word Template…	Save as Word Template…
+	Save as Word Template…	Als Word-Vorlage speichern…
 	What do you want to do with {name}?	What do you want to do with {name}?
 	Files inside a document can come from anyone. Open only those you trust.	Files inside a document can come from anyone. Open only those you trust.
 	Open With…	Open With…
-	Save As…	Save As…
+	Save As…	Speichern unter…
 	Embedded File	Embedded File
 	Show only the comment at the cursor	Show only the comment at the cursor
-	Moved from:	Moved from:
-	Moved to:	Moved to:
+	Moved from:	Verschoben von:
+	Moved to:	Verschoben nach:
 	Add a period with double-space	Add a period with double-space
 	Set left- and first-indent with tabs and backspaces	Set left- and first-indent with tabs and backspaces
-	Correct TWo INitial CApitals	Correct TWo INitial CApitals
+	Correct TWo INitial CApitals	ZWei GRoßbuchstaben am WOrtanfang korrigieren
 	Correct accidental use of cAPS LOCK key	Correct accidental use of cAPS LOCK key
 	Keep these initial capitals:	Keep these initial capitals:
 	Automatically add words to list	Automatically add words to list
@@ -3396,7 +3396,7 @@ spacing	Normal	Normal
 	6 pages per sheet	6 pages per sheet
 	9 pages per sheet	9 pages per sheet
 	16 pages per sheet	16 pages per sheet
-	Booklet	Booklet
+	Booklet	Broschüre
 	Booklet, right to left	Booklet, right to left
 	No scaling	No scaling
 	Cancel printing	Cancel printing
@@ -3418,7 +3418,7 @@ spacing	Normal	Normal
 	The page starts right after a table, so its page number can't be hidden on its own.	The page starts right after a table, so its page number can't be hidden on its own.
 	The page starts in the middle of a paragraph, so its page number can't be hidden on its own.	The page starts in the middle of a paragraph, so its page number can't be hidden on its own.
 	Series	Series
-	Solid	Solid
+	Solid	Durchgezogen
 	No line	No line
 	Compound type	Compound type
 	Dash type	Dash type
@@ -3428,15 +3428,15 @@ spacing	Normal	Normal
 	This part shows no text.	This part shows no text.
 	Reset to Automatic	Reset to Automatic
 	Chart Type	Chart Type
-	Undo 1 Action	Undo 1 Action
-	Undo {n} Actions	Undo {n} Actions
+	Undo 1 Action	1 Aktion rückgängig
+	Undo {n} Actions	{n} Aktionen rückgängig
 	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes
-	Document name	Document name
-	Rename	Rename
+	Document name	Dokumentname
+	Rename	Umbenennen
 	Strikethrough:	Strikethrough:
 	Word files keep one border all round the characters, so there are no separate sides.	Word files keep one border all round the characters, so there are no separate sides.
 	Remove older recovery backups while keeping the most recent readable copy?	Remove older recovery backups while keeping the most recent readable copy?
-	Discard	Discard
+	Discard	Verwerfen
 	Item Color	Item Color
 	Use Style Color	Use Style Color
 	Reset to Parent	Reset to Parent
@@ -3453,7 +3453,7 @@ spacing	Normal	Normal
 	Special:	Special:
 	Hanging	Hanging
 	Before (pt):	Before (pt):
-	Multiple	Multiple
+	Multiple	Mehrere
 	After (pt):	After (pt):
 	Lines:	Lines:
 	Points:	Points:
@@ -3461,7 +3461,7 @@ spacing	Normal	Normal
 	Width (pt):	Width (pt):
 	Distance from text (pt):	Distance from text (pt):
 	Body text	Body text
-	Level	Level
+	Level	Stufe
 	Number paragraphs in this style with:	Number paragraphs in this style with:
 	(no numbering)	(no numbering)
 	New list: {sample}	New list: {sample}
@@ -3478,9 +3478,9 @@ spacing	Normal	Normal
 	A language pack is already downloading.	A language pack is already downloading.
 	Language pack installed.	Language pack installed.
 	Editing is disabled	Editing is disabled
-	Select a picture first.	Select a picture first.
+	Select a picture first.	Wählen Sie zuerst ein Bild aus.
 	Exit Full Screen View	Exit Full Screen View
-	Unlock	Unlock
+	Unlock	Entsperren
 	Once a day, Doc4Me asks GitHub whether a newer version has been released, then offers its download page. Only the request is sent.	Once a day, Doc4Me asks GitHub whether a newer version has been released, then offers its download page. Only the request is sent.
 	Use editing language	Use editing language
 	Local Hunspell dictionary folder	Local Hunspell dictionary folder
@@ -3488,19 +3488,19 @@ spacing	Normal	Normal
 	Printer settings	Printer settings
 	Native printer settings are unavailable here.	Native printer settings are unavailable here.
 	Printing goes through a PDF you can print from any viewer.	Printing goes through a PDF you can print from any viewer.
-	Submitting print job…	Submitting print job…
+	Submitting print job…	Druckauftrag wird gesendet…
 	Emphasis Mark	Emphasis Mark
 	Paragraph Tools	Paragraph Tools
 	Save to Document	Save to Document
 	Locked: it can't be moved, resized or edited.	Locked: it can't be moved, resized or edited.
-	Dash	Dash
+	Dash	Strich
 	Select Member	Select Member
 	Member	Member
 	Corner Radius:	Corner Radius:
 	OpenDocument Text Template (*.ott)	OpenDocument Text Template (*.ott)
 	Flat OpenDocument Text (*.fodt)	Flat OpenDocument Text (*.fodt)
-	Merge cells before split	Merge cells before split
-	The number must be between 1 and {max}.	The number must be between 1 and {max}.
+	Merge cells before split	Zellen vor dem Teilen verbinden
+	The number must be between 1 and {max}.	Die Zahl muss zwischen 1 und {max} liegen.
 	The number must be a divisor of {max}.	The number must be a divisor of {max}.
 	Highlighter off: {error}	Highlighter off: {error}
 	Word files cannot keep editable radio groups. Make a copy with the choices as locked labels? This document stays as it is; save it as ODT to keep the groups.	Word files cannot keep editable radio groups. Make a copy with the choices as locked labels? This document stays as it is; save it as ODT to keep the groups.
@@ -3511,16 +3511,16 @@ spacing	Normal	Normal
 	Unable to fit document to one page: explicit page or section breaks prevent page reduction.	Unable to fit document to one page: explicit page or section breaks prevent page reduction.
 	Unable to fit document to one page: no permitted typography adjustment could remove a page.	Unable to fit document to one page: no permitted typography adjustment could remove a page.
 	Unable to shrink document further without reducing text beyond readability limits.	Unable to shrink document further without reducing text beyond readability limits.
-	Table size	Table size
-	AutoFit behavior	AutoFit behavior
-	Initial column width:	Initial column width:
-	AutoFit to contents	AutoFit to contents
-	AutoFit to window	AutoFit to window
-	Separate text at	Separate text at
+	Table size	Tabellengröße
+	AutoFit behavior	Automatische Anpassung
+	Initial column width:	Anfangsspaltenbreite:
+	AutoFit to contents	An Inhalt anpassen
+	AutoFit to window	An Fenster anpassen
+	Separate text at	Text trennen bei
 	Separate text with	Separate text with
-	Commas	Commas
-	Other:	Other:
-	Stamp	Stamp
+	Commas	Kommas
+	Other:	Andere:
+	Stamp	Stempel
 	Receive	Receive
 	Draft and Check	Draft and Check
 	Assignment	Assignment
@@ -3543,13 +3543,13 @@ spacing	Normal	Normal
 	Unit name on stamps	Unit name on stamps
 	Stamp Place	Stamp Place
 	Stamp Ink	Stamp Ink
-	Top Right	Top Right
-	Bottom Right	Bottom Right
-	Bottom Left	Bottom Left
-	Blue	Blue
-	Red	Red
-	Black	Black
-	Stamps	Stamps
+	Top Right	Oben rechts
+	Bottom Right	Unten rechts
+	Bottom Left	Unten links
+	Blue	Blau
+	Red	Rot
+	Black	Schwarz
+	Stamps	Stempel
 	Delete Stamp	Delete Stamp
 	Export My Stamps	Export My Stamps
 	Import Stamps	Import Stamps
@@ -3570,8 +3570,8 @@ spacing	Normal	Normal
 	Agents can't open or save files: {error}	Agenten können keine Dateien öffnen oder speichern: {error}
 	Agents can't connect: {error}	Agenten können sich nicht verbinden: {error}
 	Show only records that will be merged	Nur Datensätze anzeigen, die zusammengeführt werden
-	Editing footnote	Editing footnote
-	Editing endnote	Editing endnote
+	Editing footnote	Fußnote bearbeiten
+	Editing endnote	Endnote bearbeiten
 	Complex-script font	Complex-script font
 	East Asian font	East Asian font
 	East Asian font for shared characters	East Asian font for shared characters
@@ -3582,7 +3582,7 @@ spacing	Normal	Normal
 	Emphasis mark	Emphasis mark
 	Character border	Character border
 	Hidden in web view	Hidden in web view
-	Snap to grid	Snap to grid
+	Snap to grid	Am Raster ausrichten
 	Kerning for fonts	Kerning for fonts
 	{n} pt and above	{n} pt and above
 	Ligatures	Ligatures
@@ -3590,11 +3590,11 @@ spacing	Normal	Normal
 	Complex-script language	Complex-script language
 	East Asian language	East Asian language
 	Don't check spelling or grammar	Don't check spelling or grammar
-	Right-to-left text	Right-to-left text
+	Right-to-left text	Text von rechts nach links
 	Complex script	Complex script
 	East Asian typography	East Asian typography
 	Text alignment	Text alignment
-	Text direction	Text direction
+	Text direction	Textrichtung
 	Left indent (characters)	Left indent (characters)
 	Right indent (characters)	Right indent (characters)
 	First line (characters)	First line (characters)
@@ -3605,8 +3605,8 @@ spacing	Normal	Normal
 	Automatic space after	Automatic space after
 	Adjust right indent for document grid	Adjust right indent for document grid
 	List item level	List item level
-	In margin	In margin
-	Distance from text	Distance from text
+	In margin	Im Rand
+	Distance from text	Abstand zum Text
 	Kinsoku line breaking	Kinsoku line breaking
 	Break Latin words at line end	Break Latin words at line end
 	Hanging punctuation	Hanging punctuation
@@ -3617,73 +3617,73 @@ spacing	Normal	Normal
 	Comma above	Comma above
 	Circle above	Circle above
 	Dot below	Dot below
-	Check Again	Check Again
+	Check Again	Erneut prüfen
 	Not in Dictionary	Not in Dictionary
-	Suggestions	Suggestions
+	Suggestions	Vorschläge
 	Ignore Once	Ignore Once
 	Change…	Change…
 	Change to:	Change to:
 	Add to AutoCorrect	Add to AutoCorrect
 	AutoCorrect Options…	AutoCorrect Options…
-	More options	More options
+	More options	Weitere Optionen
 	The document or selection changed. Check again to continue.	The document or selection changed. Check again to continue.
-	Recently Used Fonts	Recently Used Fonts
-	All Fonts	All Fonts
+	Recently Used Fonts	Zuletzt verwendete Schriftarten
+	All Fonts	Alle Schriftarten
 	Macro name:	Macro name:
 	Record…	Record…
-	Stop Recording	Stop Recording
+	Stop Recording	Aufnahme stoppen
 	There are no macros yet. Record one to add it here.	There are no macros yet. Record one to add it here.
 	Recording “{name}”. Open Macros again to stop.	Recording “{name}”. Open Macros again to stop.
-	Hidden bookmarks	Hidden bookmarks
-	Formula:	Formula:
+	Hidden bookmarks	Ausgeblendete Textmarken
+	Formula:	Formel:
 	Number format:	Number format:
-	Paste function:	Paste function:
-	Column {n}	Column {n}
+	Paste function:	Funktion einfügen:
+	Column {n}	Spalte {n}
 	Accept All Changes and Stop Tracking	Accept All Changes and Stop Tracking
 	Reject All Changes and Stop Tracking	Reject All Changes and Stop Tracking
 	Delete All Comments in Document	Delete All Comments in Document
 	Delete All Resolved Comments	Delete All Resolved Comments
-	Underline Color	Underline Color
+	Underline Color	Unterstreichungsfarbe
 	Mark the whole document as:	Mark the whole document as:
-	Gradient	Gradient
-	No Gradient	No Gradient
-	Light Variations	Light Variations
-	Dark Variations	Dark Variations
+	Gradient	Farbverlauf
+	No Gradient	Kein Farbverlauf
+	Light Variations	Helle Varianten
+	Dark Variations	Dunkle Varianten
 	Theme Gradients	Theme Gradients
-	More Gradients…	More Gradients…
+	More Gradients…	Weitere Farbverläufe…
 	To Bottom Right	To Bottom Right
 	To Bottom Left	To Bottom Left
 	To the Right	To the Right
 	To the Left	To the Left
 	To Top Right	To Top Right
 	To Top Left	To Top Left
-	From Center	From Center
-	From Top Left Corner	From Top Left Corner
-	From Top Right Corner	From Top Right Corner
-	From Bottom Left Corner	From Bottom Left Corner
-	From Bottom Right Corner	From Bottom Right Corner
-	Soft	Soft
-	Lit from Top	Lit from Top
-	Deep	Deep
-	Lit from Bottom	Lit from Bottom
-	Center Glow	Center Glow
+	From Center	Aus der Mitte
+	From Top Left Corner	Aus Ecke oben links
+	From Top Right Corner	Aus Ecke oben rechts
+	From Bottom Left Corner	Aus Ecke unten links
+	From Bottom Right Corner	Aus Ecke unten rechts
+	Soft	Weich
+	Lit from Top	Von oben beleuchtet
+	Deep	Tief
+	Lit from Bottom	Von unten beleuchtet
+	Center Glow	Leuchten aus der Mitte
 	Gradient type:	Gradient type:
 	Straight	Straight
 	Radial	Radial
-	Rectangular	Rectangular
+	Rectangular	Rechteckig
 	Follows shape	Follows shape
-	Angle:	Angle:
-	Add Stop	Add Stop
+	Angle:	Winkel:
+	Add Stop	Farbstopp hinzufügen
 	Remove Stop	Remove Stop
 	Gradient stop	Gradient stop
-	Rotate with shape	Rotate with shape
-	{language} (no dictionary)	{language} (no dictionary)
+	Rotate with shape	Mit Form drehen
+	{language} (no dictionary)	{language} (kein Wörterbuch)
 	Spelling isn't checked: add a dictionary for this language in Options › Proofing.	Spelling isn't checked: add a dictionary for this language in Options › Proofing.
-	Suggested	Suggested
+	Suggested	Vorschläge
 	Find “{text}” in the document	Find “{text}” in the document
 	Expand Selection	Expand Selection
 	Also: s2 (section), l10 (line), +2 or -1 (from here), %50 (halfway).	Also: s2 (section), l10 (line), +2 or -1 (from here), %50 (halfway).
-	Copy path	Copy path
+	Copy path	Pfad kopieren
 	Copied the document path	Copied the document path
 	The document is no longer on the recent list.	The document is no longer on the recent list.
 	Couldn't copy the document path.	Couldn't copy the document path.
@@ -3727,16 +3727,16 @@ spacing	Normal	Normal
 	Defaults were kept. Choose a date format to save new defaults.	Defaults were kept. Choose a date format to save new defaults.
 	Invalid date format. Default was not changed.	Invalid date format. Default was not changed.
 	Reference type:	Reference type:
-	Insert reference to:	Insert reference to:
+	Insert reference to:	Verweis einfügen auf:
 	For which item:	For which item:
-	Nothing of this type in the document.	Nothing of this type in the document.
+	Nothing of this type in the document.	Keine Elemente dieses Typs im Dokument vorhanden.
 	Heading	Heading
 	Heading text	Heading text
 	Bookmark text	Bookmark text
 	Entire caption	Entire caption
 	Only label and number	Only label and number
-	Page number	Page number
-	Above/below	Above/below
+	Page number	Seitenzahl
+	Above/below	Oben/Unten
 	Edit Chart Title	Edit Chart Title
 	Edit Title…	Edit Title…
 	The selection changed while this dialog was open. Cancel, then choose Edit Title again.	The selection changed while this dialog was open. Cancel, then choose Edit Title again.
@@ -3756,55 +3756,55 @@ spacing	Normal	Normal
 	Statute: 1 / 1(a) / 1(a)(1)	Statute: 1 / 1(a) / 1(a)(1)
 	{n} results	{n} results
 	Couldn't copy to the clipboard. Try again; after a Cut, undo it first.	Couldn't copy to the clipboard. Try again; after a Cut, undo it first.
-	{name} options	{name} options
+	{name} options	{name} Optionen
 	Open list	Open list
-	Account	Account
+	Account	Konto
 	Previous Styles	Previous Styles
 	Next Styles	Next Styles
-	Go to Record	Go to Record
+	Go to Record	Gehe zu Datensatz
 	Style set: {name}	Style set: {name}
-	Basic	Basic
+	Basic	Basis
 	Shaded	Shaded
 	Casual	Casual
 	Minimalist	Minimalist
-	Bright Green	Bright Green
-	Dark Blue	Dark Blue
-	Dark Red	Dark Red
-	Dark Yellow	Dark Yellow
-	Gray-25%	Gray-25%
-	Gray-50%	Gray-50%
-	Green	Green
+	Bright Green	Hellgrün
+	Dark Blue	Dunkelblau
+	Dark Red	Dunkelrot
+	Dark Yellow	Dunkelgelb
+	Gray-25%	Grau-25%
+	Gray-50%	Grau-50%
+	Green	Grün
 	Pink	Pink
-	Teal	Teal
-	Turquoise	Turquoise
-	Violet	Violet
-	White	White
-	Yellow	Yellow
+	Teal	Petrol
+	Turquoise	Türkis
+	Violet	Violett
+	White	Weiß
+	Yellow	Gelb
 	Tab stop type	Tab stop type
-	Local font access is not supported by your browser.	Local font access is not supported by your browser.
-	Local font access was denied.	Local font access was denied.
-	Loaded {count} system fonts.	Loaded {count} system fonts.
+	Local font access is not supported by your browser.	Lokaler Schriftartenzugriff wird von Ihrem Browser nicht unterstützt.
+	Local font access was denied.	Zugriff auf lokale Schriftarten wurde verweigert.
+	Loaded {count} system fonts.	{count} Systemschriftarten geladen.
 	No system fonts were loaded; some failed or were skipped.	No system fonts were loaded; some failed or were skipped.
 	No system fonts were found.	No system fonts were found.
-	All system fonts are already available.	All system fonts are already available.
+	All system fonts are already available.	Alle Systemschriftarten sind bereits verfügbar.
 	Picture too large to display	Picture too large to display
 	Make the picture smaller to show it	Make the picture smaller to show it
 	First Line Indent	First Line Indent
 	Left Indent	Left Indent
 	Right Indent	Right Indent
-	Odd Banded Rows	Odd Banded Rows
-	Even Banded Rows	Even Banded Rows
-	Odd Banded Columns	Odd Banded Columns
-	Even Banded Columns	Even Banded Columns
-	Top Left Cell	Top Left Cell
-	Top Right Cell	Top Right Cell
-	Bottom Left Cell	Bottom Left Cell
-	Bottom Right Cell	Bottom Right Cell
-	Inside Horizontal Border	Inside Horizontal Border
-	Inside Vertical Border	Inside Vertical Border
+	Odd Banded Rows	Ungerade gestreifte Zeilen
+	Even Banded Rows	Gerade gestreifte Zeilen
+	Odd Banded Columns	Ungerade gestreifte Spalten
+	Even Banded Columns	Gerade gestreifte Spalten
+	Top Left Cell	Zelle oben links
+	Top Right Cell	Zelle oben rechts
+	Bottom Left Cell	Zelle unten links
+	Bottom Right Cell	Zelle unten rechts
+	Inside Horizontal Border	Innere horizontale Rahmenlinie
+	Inside Vertical Border	Innere vertikale Rahmenlinie
 	Apply to edges	Apply to edges
 	{path} already exists; choose another name	{path} already exists; choose another name
-	Old menu keys: Alt, {keys}. Keep typing, or press Esc to cancel.	Old menu keys: Alt, {keys}. Keep typing, or press Esc to cancel.
+	Old menu keys: Alt, {keys}. Keep typing, or press Esc to cancel.	Alte Menütasten: Alt, {keys}. Weitertippen oder mit Esc abbrechen.
 	Comments from the document properties	Comments from the document properties
 	Tags from the document properties	Tags from the document properties
 	Who saved this document last	Who saved this document last
@@ -3817,4 +3817,60 @@ spacing	Normal	Normal
 	Align to Page	Align to Page
 	Align to Margin	Align to Margin
 	Type a size in any unit, such as 3 cm or 300 px.	Type a size in any unit, such as 3 cm or 300 px.
-	Type a size in any unit, such as 5 cm or 300 px. The other side follows, so the picture keeps its proportions.	Type a size in any unit, such as 5 cm or 300 px. The other side follows, so the picture keeps its proportions.
+	Type a size in any unit, such as 5 cm or 300 px. The other side follows, so the picture keeps its proportions.	Geben Sie eine Größe in einer beliebigen Einheit ein, z. B. 5 cm oder 300 px. Die andere Seite passt sich an, sodass das Bild seine Proportionen behält.
+	1.5 lines	1.5 lines
+	Outline level:	Outline level:
+	Paper	Papier
+	Paper size:	Papierformat:
+	Custom size	Benutzerdefiniertes Format
+	Section start:	Section start:
+	New Column	New Column
+	Selected text	Markierter Text
+	Header from Top	Header from Top
+	Footer from Bottom	Footer from Bottom
+	More Paper Sizes…	Weitere Papierformate…
+	Custom Properties	Custom Properties
+	Advanced Properties…	Advanced Properties…
+	Modify	Ändern
+	Property names are 1–{max} characters.	Property names are 1–{max} characters.
+	Property values are at most {max} bytes.	Property values are at most {max} bytes.
+	Only text properties can be changed.	Only text properties can be changed.
+	This document has no custom properties.	This document has no custom properties.
+	Properties that aren't text, such as numbers and dates, can only be deleted.	Properties that aren't text, such as numbers and dates, can only be deleted.
+	There are no records from {from} to {to}.	There are no records from {from} to {to}.
+	New documents based on this template	Neue Dokumente, die auf dieser Vorlage basieren
+	Edit Hyperlink	Edit Hyperlink
+	Edit Hyperlink…	Edit Hyperlink…
+	Copy Hyperlink	Copy Hyperlink
+	E-mail Address	E-mail Address
+	E-mail address:	E-mail address:
+	<<Selection in document>>	<<Selection in document>>
+	With Text Wrapping	With Text Wrapping
+	Top Left	Oben links
+	Top Center	Top Center
+	Middle Left	Middle Left
+	Middle Center	Middle Center
+	Middle Right	Middle Right
+	Bottom Center	Bottom Center
+	More Layout Options…	More Layout Options…
+	Imported 1 source	Imported 1 source
+	Imported {n} sources	Imported {n} sources
+	No new sources in that file	No new sources in that file
+	Added 1 font	1 Schriftart hinzugefügt
+	Added {n} fonts	{n} Schriftarten hinzugefügt
+	{names} and {n} more	{names} und {n} weitere
+	{added}; {count} couldn't be read: {names}	{added}; {count} nicht lesbar: {names}
+	{added}; {n} skipped (limit {max})	{added}; {n} übersprungen (Limit {max})
+	Saved {path}	Saved {path}
+	The embedded file isn't in the document any more.	The embedded file isn't in the document any more.
+	Word 2003 XML Document (*.xml)	Word-2003-XML-Dokument (*.xml)
+	Import…	Importieren…
+	Add the sources of a Word bibliography file (.xml) to this document.	Add the sources of a Word bibliography file (.xml) to this document.
+	Bibliography sources	Bibliography sources
+	Relative to original picture size	Relativ zur ursprünglichen Bildgröße
+	Original size	Originalgröße
+	{width} × {height} pixels	{width} × {height} Pixel
+	Size settings	Size settings
+	Page Number Format	Format der Seitenzahlen
+	Continue from previous section	Fortlaufend vom vorherigen Abschnitt
+	Page numbering	Seitenzahlen

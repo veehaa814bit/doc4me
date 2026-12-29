@@ -28,6 +28,9 @@ pub struct DocWindow {
     state: Option<Box<WindowState>>,
     /// The lower pane of its own Split, and the upper pane's share.
     split: (Option<Box<CanvasState>>, f32),
+    /// The window it was opened from, by number, and where it opened, once it was drawn.
+    from: u32,
+    place: Option<Placement>,
     /// Its close button was pressed: dropped once the frame is drawn.
     closing: bool,
 }
@@ -103,6 +106,63 @@ pub fn halves(screen: Rect) -> [Rect; 2] {
     [Rect::from_min_size(screen.min, vec2(w, screen.height())), Rect::from_min_size(pos2(screen.min.x + w, screen.min.y), vec2(w, screen.height()))]
 }
 
+/// How far down and across a new window opens from the one before it.
+const CASCADE: f32 = 26.0;
+
+/// Where a new window opens. It is kept, as a window whose builder changes is moved and sized anew.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Placement {
+    /// `None`: where the system puts it.
+    position: Option<egui::Pos2>,
+    size: egui::Vec2,
+    maximized: bool,
+}
+
+impl Placement {
+    /// A little below and beside the window it was opened from, as large as that one, and
+    /// maximized if that one is. `from`: the open windows, the one last used first, each with the
+    /// place it was given (what is known of it before the system has shown it). `default`: the
+    /// size where nothing is known of any.
+    pub(crate) fn beside(ctx: &egui::Context, from: &[(ViewportId, Option<Placement>)], default: egui::Vec2) -> Placement {
+        let sound = |r: Option<Rect>| r.filter(|r| r.is_finite() && r.is_positive() && r.size().is_finite());
+        let mut maximized = None;
+        for (id, given) in from {
+            let info = ctx.input(|i| i.raw.viewports.get(id).cloned()).unwrap_or_default();
+            // The last used window says whether the new one is maximized, also where the system
+            // doesn't tell where windows are (Wayland).
+            maximized = maximized.or(info.maximized).or(given.map(|g| g.maximized));
+            let maximized = maximized.unwrap_or(false);
+            let known = sound(info.outer_rect).zip(sound(info.inner_rect).map(|r| r.size()));
+            let Some((outer, inner)) = known.or_else(|| given.and_then(|g| Some((Rect::from_min_size(g.position?, g.size), g.size)))) else {
+                continue;
+            };
+            // A maximized window is as large as the screen: put back, the new one has its own size.
+            let size = if maximized { default } else { inner };
+            let frame = if maximized { size } else { outer.size().max(inner) };
+            let mut at = outer.min + egui::Vec2::splat(CASCADE);
+            if let Some(screen) = info.monitor_size.filter(|s| s.is_finite()) {
+                // Back to the edge of the screen in the direction in which the new window would
+                // leave it. (Only the first screen's place is known.)
+                for axis in 0..2 {
+                    if outer.max[axis] <= screen[axis] && at[axis] + frame[axis] > screen[axis] {
+                        at[axis] = 0.0;
+                    }
+                }
+            }
+            return Placement { position: Some(at), size, maximized };
+        }
+        Placement { position: None, size: default, maximized: maximized.unwrap_or(false) }
+    }
+
+    pub(crate) fn builder(&self) -> ViewportBuilder {
+        let mut b = ViewportBuilder::default().with_inner_size(self.size);
+        if let Some(at) = self.position {
+            b = b.with_position(at);
+        }
+        if self.maximized { b.with_maximized(true) } else { b }
+    }
+}
+
 impl Windows {
     /// The open windows' numbers, the main window (1) first.
     pub fn numbers(&self) -> Vec<u32> {
@@ -111,7 +171,16 @@ impl Windows {
 
     fn open(&mut self) -> u32 {
         let number = self.others.iter().map(|w| w.number).max().unwrap_or(1) + 1;
-        self.others.push(DocWindow { number, canvas: CanvasState::default(), view: None, state: None, split: (None, 0.5), closing: false });
+        self.others.push(DocWindow {
+            number,
+            canvas: CanvasState::default(),
+            view: None,
+            state: None,
+            split: (None, 0.5),
+            from: self.front,
+            place: None,
+            closing: false,
+        });
         self.focus = Some(number);
         number
     }
@@ -324,7 +393,22 @@ pub(crate) fn show_others(app: &mut WordApp, ui: &mut Ui) {
     for i in 0..app.windows.others.len() {
         let Some(number) = app.windows.others.get(i).map(|w| w.number) else { continue };
         let name = format!("{title}:{number}");
-        let builder = ViewportBuilder::default().with_title(name).with_inner_size([960.0, 720.0]);
+        let place = app.windows.others.get(i).and_then(|w| w.place).unwrap_or_else(|| {
+            if !whole {
+                return Placement { position: None, size: vec2(960.0, 720.0), maximized: false };
+            }
+            // The window it was opened from, else the ones opened before it.
+            let given = |n: u32| app.windows.others.iter().find(|w| w.number == n).and_then(|w| w.place);
+            let first = app.windows.others.get(i).map(|w| w.from);
+            let before = app.windows.others.iter().take(i).rev().map(|w| w.number).chain([1]);
+            let from: Vec<_> = first.into_iter().chain(before).filter(|n| *n != number).map(|n| (viewport_id(app, n), given(n))).collect();
+            Placement::beside(&ctx, &from, vec2(1200.0, 800.0))
+        });
+        if let Some(w) = app.windows.others.get_mut(i) {
+            w.place = Some(place);
+        }
+        let builder = place.builder().with_title(name);
+        let builder = if whole { builder.with_min_inner_size([480.0, 320.0]) } else { builder };
         ctx.show_viewport_immediate(viewport_id(app, number), builder, |ui, _class| {
             if whole {
                 return draw_whole(app, ui, i);

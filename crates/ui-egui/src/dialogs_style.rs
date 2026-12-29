@@ -211,6 +211,10 @@ pub struct StyleForm {
     #[serde(skip)]
     pub extra_para: serde_json::Map<String, Value>,
     pub reset_formatting: bool,
+    /// "New documents based on this template": OK also saves the style for new blank documents.
+    pub new_documents: bool,
+    /// Why the style couldn't be changed.
+    pub message: String,
 }
 
 fn align_name(a: Align) -> &'static str {
@@ -365,6 +369,8 @@ impl StyleForm {
             extra_chr: serde_json::Map::new(),
             extra_para: serde_json::Map::new(),
             reset_formatting: false,
+            new_documents: false,
+            message: String::new(),
         };
         f.start = Some(Box::new(f.clone()));
         Some(f)
@@ -622,7 +628,7 @@ impl StyleForm {
             }),
             small_caps: self.changed(|f| f.small_caps).then_some(self.small_caps),
             caps: self.changed(|f| f.caps).then_some(self.caps),
-            spacing: self.changed(|f| f.spacing.to_bits()).then_some(self.spacing.clamp(-100.0, 100.0)),
+            spacing: self.changed(|f| f.spacing.to_bits()).then_some(self.spacing.clamp(-1584.0, 1584.0)),
             ..Default::default()
         });
         chr
@@ -727,13 +733,21 @@ impl StyleForm {
         if self.reset_formatting {
             v["resetFormatting"] = json!(true);
         }
+        if self.new_documents {
+            v["newDocuments"] = json!(true);
+        }
+        // What a style can only not have, rather than have as none.
+        let mut clear = Vec::new();
+        if self.changed(|f| f.underline_color.clone()) && self.underline_color.trim().eq_ignore_ascii_case("auto") {
+            clear.push("underlineColor");
+        }
         if let Some(p) = self.para() {
             v["para"] = serde_json::to_value(p).unwrap_or(Value::Null);
             if !self.next.is_empty() {
                 v["next"] = json!(self.next);
             }
             if self.changed(|f| f.shading.clone()) && self.shading.trim().is_empty() {
-                v["clear"] = json!(["shading"]);
+                clear.push("shading");
             }
             if self.changed(|f| (f.list.clone(), f.list_level)) {
                 v["listLevel"] = json!(self.list_level.clamp(1, 9) - 1);
@@ -745,6 +759,9 @@ impl StyleForm {
                     Value::Null
                 };
             }
+        }
+        if !clear.is_empty() {
+            v["clear"] = json!(clear);
         }
         v
     }
@@ -846,6 +863,10 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, f: &mut StyleForm, back: &mut bool, 
         },
         vec2(720.0, 64.0),
     );
+    ui.checkbox(&mut f.new_documents, tl!("New documents based on this template"));
+    if !f.message.is_empty() {
+        ui.colored_label(crate::theme::Tokens::get(ui.ctx()).red, f.message.as_str());
+    }
     let mut reset = false;
     let mut reset_parent = false;
     let mut format = None;
@@ -921,11 +942,14 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, f: &mut StyleForm, back: &mut bool, 
             // (so the next Apply or OK sends only what changes after this).
             Ok(_) if apply => {
                 if let Some(fresh) = StyleForm::read(app, &f.id) {
-                    *f = StyleForm { page: f.page.clone(), tab: f.tab, ..fresh };
+                    *f = StyleForm { page: f.page.clone(), tab: f.tab, new_documents: f.new_documents, ..fresh };
                 }
             }
             Ok(_) => {}
-            Err(e) => app.status(e),
+            Err(e) => {
+                f.message = e;
+                return false;
+            }
         }
     }
     ok || cancel
@@ -1090,7 +1114,7 @@ fn position_page(ui: &mut Ui, f: &mut StyleForm) {
     heading(ui, "Spacing");
     egui::Grid::new("ms_charsp").num_columns(2).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
         ui.label(tl!("Character spacing (pt):"));
-        ui.add(crate::numfield::NumField::new(&mut f.spacing).speed(0.1).range(-20.0..=20.0).spinner());
+        ui.add(crate::numfield::NumField::new(&mut f.spacing).speed(0.1).range(-1584.0..=1584.0).spinner());
         ui.end_row();
         ui.checkbox(&mut f.kern, tl!("Kerning for fonts (pt) and up:"));
         ui.add_enabled(f.kern, crate::numfield::NumField::new(&mut f.kern_at).range(1.0..=1638.0).speed(0.5));

@@ -6,9 +6,22 @@ use doc4me_doc::{Block, Path, Pos, StoryRef};
 
 use super::Session;
 
+/// What a search looked for and where. The same search run again has an equal key, whatever it
+/// finds then; another text, option, story or limit to a selection makes it another search.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FindKey {
+    document: u64,
+    query: String,
+    options: [bool; 9],
+    fuzzy: crate::cmd::find_pattern::Fuzzy,
+    story: StoryRef,
+    in_selection: bool,
+}
+
 /// What the current results were found in, so that they can be found again after an edit.
 #[derive(Clone, Debug)]
 pub struct FoundIn {
+    key: FindKey,
     document: u64,
     rev: u64,
     story: StoryRef,
@@ -20,8 +33,33 @@ impl Session {
     /// Keep `found` as the current results: every match in `story`, or in `scope` of it.
     pub(crate) fn set_find_results(&mut self, found: Vec<(Pos, Pos)>, story: StoryRef, scope: Option<(Pos, Pos)>) {
         let scope = scope.and_then(|(a, b)| self.doc.story(story).map(|blocks| (a, b, blocks.clone())));
+        let key = self.key_of_search(story, scope.is_some());
         self.find.results = found;
-        self.find.found_in = Some(FoundIn { document: self.document_id(), rev: self.rev(), story, scope });
+        self.find.found_in = Some(FoundIn { key, document: self.document_id(), rev: self.rev(), story, scope });
+    }
+
+    /// The key a search of `story` with the settings as they are now has.
+    fn key_of_search(&self, story: StoryRef, in_selection: bool) -> FindKey {
+        let f = &self.find;
+        FindKey {
+            document: self.document_id(),
+            query: f.query.clone(),
+            options: [f.match_case, f.whole_word, f.regex, f.wildcards, f.literal, f.match_prefix, f.match_suffix, f.ignore_punct, f.ignore_space],
+            fuzzy: f.fuzzy,
+            story,
+            in_selection,
+        }
+    }
+
+    /// The search the current results came from (`None`: there are none, or they were cleared).
+    /// A list of results is its owner's for as long as this stays the search it ran.
+    pub fn find_key(&self) -> Option<&FindKey> {
+        self.find.found_in.as_ref().map(|from| &from.key)
+    }
+
+    /// The search [`Session::find_highlights`] marks.
+    pub fn highlight_key(&self) -> FindKey {
+        self.key_of_search(StoryRef::Body, false)
     }
 
     pub fn clear_find_results(&mut self) {

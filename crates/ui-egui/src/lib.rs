@@ -37,6 +37,7 @@ pub mod citation_options;
 pub mod cloud_drive;
 pub mod colors;
 mod column_ruler;
+mod command_search;
 mod comment_mark;
 mod compare;
 mod composition;
@@ -59,11 +60,15 @@ pub mod dialogs_frameset;
 pub mod dialogs_insert;
 pub mod dialogs_keyboard;
 pub mod dialogs_layout;
+pub mod dialogs_link;
 pub mod dialogs_lists;
 pub mod dialogs_misc;
 pub mod dialogs_notes;
 pub mod dialogs_object;
+pub mod dialogs_page;
 pub mod dialogs_para;
+pub mod dialogs_paragraph;
+pub mod dialogs_properties;
 mod dialogs_quick;
 pub mod dialogs_refs;
 pub mod dialogs_review;
@@ -117,6 +122,7 @@ pub mod options;
 pub mod panes;
 pub mod paste_picture;
 pub mod pointer;
+mod position_menu;
 pub mod previews;
 pub mod print_page;
 pub mod printing;
@@ -147,6 +153,7 @@ pub mod widgets;
 pub mod window_geometry;
 pub mod windows;
 pub mod wordart_menus;
+mod zoom_anchor;
 pub mod zotero;
 
 use doc4me_engine::Session;
@@ -204,6 +211,9 @@ pub struct Services {
     /// the system's `curl`, the web app the browser. See [`net`].
     pub fetch: Option<Box<dyn Fn(net::FetchRequest) -> std::sync::mpsc::Receiver<net::FetchAnswer>>>,
     pub language_pack_root: Option<std::path::PathBuf>,
+    /// Desktop: the app's own folder for the person's templates, used while File › Options names
+    /// no folder that can be used. It is made when a template is first saved.
+    pub templates_dir: Option<std::path::PathBuf>,
     /// Browse and open Google Drive or OneDrive documents. OAuth and network access remain in the
     /// host (desktop system browser or browser OAuth in the web app); this hook answers asynchronously.
     pub cloud_drive: Option<cloud_drive::CloudDriveHook>,
@@ -646,10 +656,14 @@ pub struct WordApp {
     /// A file picked for the open dialog (Templates and Add-ins › Attach…, Organizer ›
     /// Browse…); the dialog takes it on its next frame.
     pub(crate) dialog_pick: Option<String>,
+    /// The Navigation pane's search box.
+    pub(crate) nav_search: panes::NavSearch,
     /// Alternative text still being typed.
     pub(crate) alt_draft: Option<a11y_pane::AltDraft>,
     /// Why the last File › Export wrote nothing, said on the Export page (it covers the status bar).
     pub(crate) export_error: String,
+    /// Why the last open or save asked for on a File page didn't happen, said on that page.
+    pub(crate) page_error: String,
     /// macOS: the window has no title bar; leave room for the traffic lights.
     pub integrated_titlebar: bool,
     control_rx: Option<std::sync::mpsc::Receiver<ControlRequest>>,
@@ -694,6 +708,8 @@ pub struct WordApp {
     system_animations: Option<bool>,
     /// Whether egui's own animations were last switched on or off ([`theme::apply_animations`]).
     applied_animations: Option<bool>,
+    /// egui's zoom factor in the pass before, which the screen's size in this one is measured with.
+    pass_zoom: Option<f32>,
     pub frame_ms: f64,
     /// Frames laid out since the start (`ui.inspect` reports it, for frame rates).
     pub frames: u64,
@@ -928,6 +944,7 @@ impl WordApp {
             applied_editing: None,
             system_animations: None,
             applied_animations: None,
+            pass_zoom: None,
             frame_ms: 0.0,
             frames: 0,
             frame_start: 0.0,
@@ -973,8 +990,10 @@ impl WordApp {
             update_started: false,
             font_generation: doc4me_fonts::FontDb::global().generation(),
             dialog_pick: None,
+            nav_search: panes::NavSearch::default(),
             alt_draft: None,
             export_error: String::new(),
+            page_error: String::new(),
             file_dialog: None,
             #[cfg(not(target_arch = "wasm32"))]
             file_browser: file_browser::State::default(),
@@ -1013,6 +1032,8 @@ impl WordApp {
     pub fn apply_prefs(&mut self, ui: UiState) {
         self.ui = ui;
         self.ui.backstage = false;
+        // As in Word, the app starts on Home, not on the tab it was closed with.
+        self.ui.tab = "Home".into();
         // A `ui.json` from before the theme setting: its dark-mode switch picks Dark or Light.
         if let Some(dark) = self.ui.legacy_dark.take() {
             self.ui.theme = if dark { theme::Appearance::Dark } else { theme::Appearance::Light };
@@ -1083,9 +1104,10 @@ impl WordApp {
             return Ok(json!({"closedWindow": n}));
         }
         // Insert › Text from File asks for a document when the user hasn't supplied a path.
-        if id == "insert.textFromFile" && params.get("path").is_none() && widgets::enabled(self, id) {
+        // So does Insert › Object, which puts the document's contents in too.
+        if matches!(id, "insert.textFromFile" | "insert.object") && params.get("path").is_none() && widgets::enabled(self, id) {
             self.pick_text_from_file();
-            return Ok(json!({"pending": "insertTextFromFile"}));
+            return Ok(json!({"pending": if id == "insert.object" { "insertObject" } else { "insertTextFromFile" }}));
         }
         // 3D Models without a file picks one first (no undo step for asking).
         if id == "insert.model3d" && params.get("path").is_none() && params.get("data").is_none() && widgets::enabled(self, id) {
@@ -1098,6 +1120,13 @@ impl WordApp {
         {
             self.dialog = dialogs::Dialog::open(name, self);
             return Ok(json!({"pending": name}));
+        }
+        // Others open the pane, the menu or the File page where it is given.
+        if params.as_object().is_none_or(|p| p.is_empty())
+            && widgets::enabled(self, id)
+            && let Some(result) = command_search::open_place(self, id)
+        {
+            return result;
         }
         if flushes_comment_drafts(id, &params) {
             panes::flush_comment_drafts(self);
@@ -1151,6 +1180,7 @@ impl WordApp {
             return r;
         }
         let previous_selection = self.session.sel.clone();
+        let empty_comment = id == "review.newComment" && params.get("text").and_then(Value::as_str).is_none_or(|t| t.trim().is_empty());
         let applied = widgets::applied_font(id, &params);
         // A selection the user makes brings back a mini toolbar that was put away, also over the same text (Ctrl+A in
         // a document that holds the match alone).
@@ -1165,6 +1195,12 @@ impl WordApp {
         }
         if let (Ok(_), Some(name)) = (&r, applied) {
             widgets::push_recent_font(&mut self.ui.recent_fonts, &name);
+        }
+        if empty_comment
+            && let Ok(v) = &r
+            && let Some(comment) = v.get("id").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok())
+        {
+            panes::type_in_new_comment(self, comment);
         }
         // Proofing opens its pane; scripts keep the structured result.
         if matches!(id, "review.spelling" | "review.editor")
@@ -1236,7 +1272,7 @@ impl WordApp {
             // Text typed in Markdown Source goes into the document first, as for the engine's save.
             doc4me_engine::cmd::md_source::apply(&mut self.session);
             let name = params.get("path").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| self.default_save_name());
-            let name = if id == "file.exportPdf" && !name.ends_with(".pdf") { format!("{name}.pdf") } else { name };
+            let name = if id == "file.exportPdf" && !name.to_ascii_lowercase().ends_with(".pdf") { format!("{name}.pdf") } else { name };
             let radio_warning = doc4me_engine::cmd::file::radio_export_warning(&self.session.doc, &name, &params)?;
             let lower = name.to_ascii_lowercase();
             let name = if id == "file.exportJpeg" && !lower.ends_with(".jpg") && !lower.ends_with(".jpeg") { format!("{name}.jpg") } else { name };
@@ -1249,6 +1285,13 @@ impl WordApp {
                 }
                 self.session.run("file.encrypt", &json!({"password": pw})).map_err(|e| e.to_string())?;
             }
+            // A copy in the clear of a document that has a password is never handed to the browser.
+            if matches!(id, "file.save" | "file.saveAs")
+                && let Err(why) = doc4me_engine::cmd::file::check_keeps_password(&self.session, &name)
+            {
+                self.status(why.clone());
+                return Err(why);
+            }
             let core = &self.session.doc.core;
             let stamps = (self.session.doc.settings.zoom, core.last_modified_by.clone(), core.created.clone(), core.modified.clone(), core.revision);
             // A save is a save, download or not: advance the revision and modified stamp (#262).
@@ -1259,7 +1302,18 @@ impl WordApp {
             let password =
                 if matches!(id, "file.save" | "file.saveAs") { self.session.password.as_ref().map(doc4me_engine::Password::as_str) } else { None };
             let opts = doc4me_engine::cmd::file::export_options(&self.session, &params);
-            let bytes = doc4me_engine::io::save_bytes_with(&name, &self.session.doc, password, &opts)?;
+            let written = doc4me_engine::io::save_bytes_with(&name, &self.session.doc, password, &opts);
+            // A save that never happened leaves no stamps.
+            let restore = |doc: &mut doc4me_doc::Document, stamps| {
+                (doc.settings.zoom, doc.core.last_modified_by, doc.core.created, doc.core.modified, doc.core.revision) = stamps;
+            };
+            let bytes = match written {
+                Ok(bytes) => bytes,
+                Err(e) => {
+                    restore(&mut self.session.doc, stamps);
+                    return Err(e);
+                }
+            };
             // A ticket left over from an unrelated download (for example Save Picture) isn't this
             // document save.
             let saves = self.services.async_saves.clone();
@@ -1275,6 +1329,7 @@ impl WordApp {
                 let msg = i18n::fmt(tl!("Couldn't download {name}: {error}"), &[("name", &name), ("error", &e)]);
                 log::error!("download of {name} failed: {e}");
                 self.status(msg.clone());
+                restore(&mut self.session.doc, stamps);
                 return Err(msg);
             }
             // An export is a copy, and so is a save in a format that doesn't keep everything (a
@@ -1284,8 +1339,7 @@ impl WordApp {
                 self.session.dirty = false;
             } else {
                 // The document itself wasn't saved: it keeps the stamps it had.
-                let doc = &mut self.session.doc;
-                (doc.settings.zoom, doc.core.last_modified_by, doc.core.created, doc.core.modified, doc.core.revision) = stamps;
+                restore(&mut self.session.doc, stamps);
             }
             if let Some(ticket) = saves.as_ref().and_then(async_saves::AsyncSaves::take_started) {
                 let document = self.session.document_id();
@@ -1293,6 +1347,9 @@ impl WordApp {
                 return Ok(json!({"downloaded": name, "bytes": bytes.len(), "pendingSave": ticket}));
             }
             return Ok(json!({"downloaded": name, "bytes": bytes.len()}));
+        }
+        if id == "review.resolveComment" {
+            panes::flush_discussion(self, &params);
         }
         let old_path = (id == "file.rename").then(|| self.session.path.clone()).flatten();
         let stroke_step = self.steps_over_a_stroke(id, &params);
@@ -1328,6 +1385,11 @@ impl WordApp {
         }
         if let Ok(v) = &r {
             self.keep_web_font(id, &params, v);
+        }
+        if matches!(id, "review.newComment" | "review.reply")
+            && let Some(comment) = r.as_ref().ok().and_then(|v| v.get("id")?.as_u64()).and_then(|n| u32::try_from(n).ok())
+        {
+            panes::forget_drafts(self, comment);
         }
         self.after_command(id, r.is_ok() && stroke_step);
         if let Err(e) = &r {
@@ -1399,7 +1461,7 @@ impl WordApp {
             }
             // A new document: ask where through Save As; the command runs once that has saved,
             // which with the desktop's non-blocking dialog is on a later frame (#94).
-            SaveChoice::Save if self.session.path.is_none() && self.services.download.is_none() && self.cloud_target.is_none() => {
+            SaveChoice::Save if self.save_needs_name() => {
                 return match self.save_as(file_dialogs::AfterSave::Continue { then, params, document }) {
                     file_dialogs::Asked::Done(r) => r,
                     file_dialogs::Asked::Pending => Ok(json!({"pending": "saveAs"})),
@@ -1424,6 +1486,18 @@ impl WordApp {
         self.execute_user(&then, params).map(|r| json!({"done": true, "result": r}))
     }
 
+    /// Whether Save has to ask for a file first: a new document, or one opened from a format that
+    /// is only read (a binary Word file, a web archive). Its file is left as it is.
+    pub(crate) fn save_needs_name(&self) -> bool {
+        if self.services.download.is_some() || self.cloud_target.is_some() {
+            return false;
+        }
+        self.session
+            .path
+            .as_ref()
+            .is_none_or(|p| p.extension().is_some_and(|e| ["doc", "dot", "mht", "mhtml"].iter().any(|read_only| e.eq_ignore_ascii_case(read_only))))
+    }
+
     /// [`WordApp::execute`] for something the user did: a document that turns out to be
     /// password-protected asks for the password (and opens with it) instead of failing (#55).
     pub(crate) fn execute_user(&mut self, id: &str, params: Value) -> Result<Value, String> {
@@ -1436,17 +1510,72 @@ impl WordApp {
         {
             return self.pick_print_pdf();
         }
-        let retry = (id == "file.open").then(|| params.clone());
+        if id == "file.save" && self.session.path.is_some() && params.as_object().is_some_and(|p| p.is_empty()) && self.save_needs_name() {
+            return match self.save_as(file_dialogs::AfterSave::Nothing) {
+                file_dialogs::Asked::Done(r) => r,
+                file_dialogs::Asked::Pending => Ok(json!({"pending": "saveAs"})),
+                file_dialogs::Asked::Busy => Ok(json!({"saved": false})),
+            };
+        }
+        let opens = matches!(id, "file.open" | "file.newFromTemplate");
+        let retry = opens.then(|| params.clone());
+        // On a File page the refusal belongs on the page: it covers the status bar.
+        let page = self.ui.backstage
+            && (opens || matches!(id, "file.save" | "file.saveAs" | "file.saveTemplate"))
+            && params.get("copy").and_then(Value::as_bool) != Some(true);
+        if page {
+            self.page_error.clear();
+        }
         let r = self.execute(id, params);
+        let retry_path = retry.as_ref().and_then(|p| p.get("path")).and_then(Value::as_str).map(str::to_string);
         if let (Err(e), Some(params)) = (&r, retry)
             && doc4me_engine::io::needs_password(e)
         {
             let path = params.get("path").and_then(Value::as_str).unwrap_or("");
             let name = std::path::Path::new(path).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| path.to_string());
-            self.dialog = Some(dialogs::Dialog::Password { name, params, password: Default::default(), message: String::new() });
+            self.dialog =
+                Some(dialogs::Dialog::Password { name, command: id.to_string(), params, password: Default::default(), message: String::new() });
             return Ok(json!({"pending": "password"}));
         }
+        if let Err(e) = &r {
+            let said = match retry_path.filter(|p| !p.is_empty()) {
+                Some(path) => self.report_open_failure(&path, e),
+                None => e.clone(),
+            };
+            if page {
+                self.page_error = said;
+            }
+        }
         r
+    }
+
+    /// Say on the status bar which file wouldn't open and why, whatever handed it over (a File
+    /// page, the command line, a drop, another program). Returns the message.
+    pub fn report_open_failure(&mut self, path: &str, error: &str) -> String {
+        log::warn!("{path}: {error}");
+        // Some causes begin with the path, which the message has already.
+        let cause = error.strip_prefix(path).and_then(|e| e.strip_prefix(": ")).unwrap_or(error);
+        let said = i18n::fmt(tl!("Couldn't open {path}: {error}"), &[("path", path), ("error", cause)]);
+        self.status(said.clone());
+        said
+    }
+
+    /// Open a file the system handed over: a double-click in the file manager, the command line, a
+    /// drop. As in Word a template starts a new document there; File › Open opens the template.
+    pub fn open_from_platform(&mut self, path: &str, data: Option<&str>) -> Result<Value, String> {
+        let mut params = json!({"path": path});
+        if let Some(data) = data {
+            params["data"] = json!(data);
+        }
+        let template = std::path::Path::new(path)
+            .extension()
+            .and_then(std::ffi::OsStr::to_str)
+            .is_some_and(|e| ["dotx", "dotm", "dot"].iter().any(|t| e.eq_ignore_ascii_case(t)));
+        if template {
+            params["replaceBlank"] = json!(true);
+            return self.run("file.newFromTemplate", params);
+        }
+        self.run("file.open", params)
     }
 
     /// Copy path in the recent documents' menu: the whole path as text, only of a document on the list.
@@ -1676,6 +1805,11 @@ impl WordApp {
         if let Some(url) = req.get("openUrl").and_then(Value::as_str).and_then(doc4me_doc::link::followable_url) {
             self.canvas.open_url = Some(url);
         }
+        // Ctrl+F: what is typed next goes to the Navigation pane's search box.
+        if req.get("focus").and_then(Value::as_str) == Some("navSearch") {
+            self.nav_search.focus = true;
+            self.ui.nav_tab = "results".into();
+        }
         if let Some(what) = req.get("open").and_then(Value::as_str) {
             match what {
                 "openFile" => self.open_dialog(),
@@ -1685,7 +1819,11 @@ impl WordApp {
                 "insertPicture" => self.pick_picture(),
                 "pagePicture" => self.pick_page_picture(),
                 "saveEmbedded" => {
-                    if let Err(e) = self.save_embedded_dialog() {
+                    // The object the command was given for, which may not be the one selected now.
+                    let part = req.get("part").and_then(Value::as_str);
+                    let file = part.and_then(|part| doc4me_engine::cmd::objects::embedded_part(&self.session, part));
+                    let gone = || tl!("The embedded file isn't in the document any more.").to_string();
+                    if let Err(e) = file.ok_or_else(gone).and_then(|file| self.save_embedded_file(file)) {
                         self.status(e);
                     }
                 }
@@ -1760,6 +1898,12 @@ impl WordApp {
         self.ui.theme.is_dark(self.ctx.as_ref().and_then(|ctx| system_theme(ctx, self.desktop_dark)))
     }
 
+    /// Something has to be answered before the document: a dialog other than Find and its like, the
+    /// Colors dialog or the file browser.
+    pub(crate) fn modal_open(&self) -> bool {
+        self.dialog.as_ref().is_some_and(|d| !d.modeless()) || self.colors.is_some() || self.file_browser_open()
+    }
+
     /// Whether animation effects are on: the Animation effects setting, where `System` follows
     /// what the system last reported (on when it reports nothing).
     pub fn animations_on(&self) -> bool {
@@ -1791,6 +1935,7 @@ impl WordApp {
                 json!({"tab": self.ui.tab})
             }
             "ui.backstage" => {
+                self.page_error.clear();
                 self.ui.backstage = p.get("value").and_then(Value::as_bool).unwrap_or(!self.ui.backstage);
                 if let Some(pg) = s("page") {
                     self.ui.backstage_page = pg.into();
@@ -2591,8 +2736,14 @@ impl WordApp {
         // Interface size (#475): egui's zoom factor multiplies the display scale the system reports
         // (native pixels per point), so it adds to it rather than replacing it. Keyboard zoom is
         // off (above), so nothing else changes the factor; `set_zoom_factor` repaints only on change.
-        let zoom = self.ui.interface_size.zoom_factor();
-        if ctx.zoom_factor() != zoom {
+        // The input's screen size was measured in the points of the pass before this one.
+        let measured = self.pass_zoom.replace(ctx.zoom_factor()).unwrap_or(1.0);
+        let native = ctx.native_pixels_per_point().unwrap_or(1.0);
+        let screen =
+            ctx.input(|i| i.viewport().monitor_size).filter(|_| cfg!(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32"))));
+        let zoom = self.ui.interface_size.zoom_factor_on(native, screen.map(|s| s * native * measured));
+        // Rounding in the screen's size must not make it swing.
+        if (ctx.zoom_factor() - zoom).abs() > if zoom == self.ui.interface_size.zoom_factor() { 0.0 } else { 0.005 } {
             ctx.set_zoom_factor(zoom);
         }
         // Animation effects: the host is asked every frame what the system says (it answers from
@@ -2659,7 +2810,18 @@ impl WordApp {
         #[cfg(not(target_arch = "wasm32"))]
         let roots = self.frame_roots();
         #[cfg(not(target_arch = "wasm32"))]
-        for f in ctx.input(|i| i.raw.dropped_files.clone()) {
+        let dropped = if self.modal_open() { Vec::new() } else { ctx.input(|i| i.raw.dropped_files.clone()) };
+        // Several font files dropped at once are added together, with one message.
+        #[cfg(not(target_arch = "wasm32"))]
+        let (fonts, dropped): (Vec<_>, Vec<_>) =
+            dropped.into_iter().partition(|f| doc4me_fonts::is_font_file_name(&f.path().to_string_lossy().to_ascii_lowercase()));
+        #[cfg(not(target_arch = "wasm32"))]
+        if !fonts.is_empty() {
+            let fonts = fonts.iter().map(|f| f.path().to_string_lossy().into_owned()).map(|p| (p.clone(), json!({"path": p}))).collect();
+            let _ = agents::confined(roots.as_ref(), || self.add_fonts(fonts));
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        for f in dropped {
             agents::confined(roots.as_ref(), || {
                 let path = f.path().to_string_lossy().to_string();
                 let lp = path.to_ascii_lowercase();
@@ -2675,10 +2837,8 @@ impl WordApp {
                 } else if sheet {
                     // A spreadsheet isn't a document: it's a recipient list (#334).
                     self.load_recipients(json!({"path": path}))
-                } else if doc4me_fonts::is_font_file_name(&lp) {
-                    self.run("font.add", json!({"path": path}))
                 } else {
-                    self.run("file.open", json!({"path": path}))
+                    self.open_from_platform(&path, None)
                 };
             });
         }
@@ -2852,9 +3012,12 @@ impl WordApp {
         crate::keytips::logic(self, &ctx);
         crate::keys::field_alt_codes(self, &ctx);
         crate::ribbon_keys::logic(self, &ctx);
+        self.canvas.keys_elsewhere = ctx.memory(|m| m.focused()).is_some_and(|id| Some(id) != self.canvas.id)
+            && ctx.input(|i| i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::Space));
         if self.ui.backstage {
             backstage::show(self, ui);
         } else {
+            self.page_error.clear();
             if !self.session.view.full_screen_view {
                 chrome::title_bar(self, ui);
                 if ui_commands::ribbon_hidden(self) {
@@ -2967,6 +3130,16 @@ impl WordApp {
     fn drain_inbox(&mut self) {
         let Some(inbox) = self.services.inbox.clone() else { return };
         let files = std::mem::take(&mut *inbox.lock().unwrap_or_else(|e| e.into_inner()));
+        let (fonts, files): (Vec<_>, Vec<_>) = files
+            .into_iter()
+            .partition(|(name, _)| !name.starts_with(PAGE_PICTURE_INBOX) && doc4me_fonts::is_font_file_name(&name.to_ascii_lowercase()));
+        if !fonts.is_empty() {
+            let data = |bytes: &[u8]| doc4me_engine::cmd::insert::base64_encode(bytes);
+            let fonts = fonts.into_iter().map(|(name, bytes)| (name.clone(), json!({"name": name, "data": data(&bytes)}))).collect();
+            if self.add_fonts(fonts).is_ok() {
+                self.ui.backstage = false;
+            }
+        }
         for (name, bytes) in files {
             let lower = name.to_ascii_lowercase();
             let img = [".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"].iter().any(|e| lower.ends_with(e));
@@ -2982,14 +3155,15 @@ impl WordApp {
                 self.run("insert.model3d", json!({"name": name, "data": doc4me_engine::cmd::insert::base64_encode(&bytes)}))
             } else if sheet {
                 self.load_recipients(json!({"path": name, "data": doc4me_engine::cmd::insert::base64_encode(&bytes)}))
-            } else if doc4me_fonts::is_font_file_name(&lower) {
-                self.run("font.add", json!({"name": name, "data": doc4me_engine::cmd::insert::base64_encode(&bytes)}))
             } else if list {
                 self.load_recipients(json!({"csv": doc4me_engine::io::decode_text(&bytes)}))
             } else if img {
                 self.insert_or_change_picture(json!({"data": doc4me_engine::cmd::insert::base64_encode(&bytes)}))
-            } else {
+            } else if self.ui.backstage {
+                // Picked on the File page.
                 self.run("file.open", json!({"path": name, "data": doc4me_engine::cmd::insert::base64_encode(&bytes)}))
+            } else {
+                self.open_from_platform(&name, Some(&doc4me_engine::cmd::insert::base64_encode(&bytes)))
             };
             if r.is_ok() {
                 self.ui.backstage = false;
@@ -3247,7 +3421,27 @@ fn input_dialog(id: &str, params: &Value) -> Option<&'static str> {
         "tools.autocorrect" if params.as_object().is_none_or(|m| m.is_empty()) => Some("autoCorrect"),
         "tools.smartTags" if params.as_object().is_none_or(|m| m.is_empty()) => Some("smartTags"),
         "review.restrict" | "file.protect" if params.as_object().is_none_or(|m| m.is_empty()) => Some("restrictEditing"),
-        "insert.bookmark" if !has("name") => Some("bookmark"),
+        "insert.bookmark" | "insert.deleteBookmark" if !has("name") => Some("bookmark"),
+        // Replace without a text to look for: Find and Replace.
+        "edit.replace" if !has("text") => Some("replace"),
+        // Font Size (Ctrl+Shift+P) without a size, as Font without a name: the Font dialog.
+        "format.size" if !has("size") => Some("font"),
+        "format.set" | "format.setDefault" if !has("props") => Some("font"),
+        "format.spacing" | "format.position" if !has("points") => Some("font"),
+        "format.scale" if !has("percent") => Some("font"),
+        "format.underlineColor" if !has("color") => Some("font"),
+        "para.set" | "para.setDefault" if !has("props") => Some("paragraph"),
+        "edit.replaceAll" if !has("text") => Some("replace"),
+        "styles.create" if !has("name") => Some("newStyle"),
+        "styles.delete" | "styles.setVisibility" if !has("style") => Some("manageStyles"),
+        "styles.copyFrom" if !has("path") => Some("organizer"),
+        "styles.rename" if !has("style") => Some("organizer"),
+        "tools.attachTemplate" if !has("path") => Some("templates"),
+        "table.newStyle" if !has("name") => Some("newTableStyle"),
+        "references.convertNotes" if !has("to") => Some("noteOptions"),
+        "insert.database" if !["csv", "path", "data", "rows"].into_iter().any(has) => Some("insertDatabase"),
+        "mailings.headerSource" if !has("path") => Some("createHeaderSource"),
+        "format.font" if !has("name") && !has("eastAsia") => Some("font"),
         // Macros, and a table's Formula and Sort, without settings show their dialogs.
         "tools.macros" if !["run", "define", "delete"].into_iter().any(has) => Some("macros"),
         "table.formula" if !has("formula") => Some("tableFormula"),
@@ -3329,7 +3523,13 @@ fn input_dialog(id: &str, params: &Value) -> Option<&'static str> {
         "table.cellOptions" if params.as_object().is_none_or(|m| m.is_empty()) => Some("cellOptions"),
         "table.positioning" if params.as_object().is_none_or(|m| m.is_empty()) => Some("tablePositioning"),
         // Layout, Format Picture and Format Shape for the selected object.
+        "layout.pageNumberFormat" if params.as_object().is_none_or(|m| m.is_empty()) => Some("pageNumbers"),
         "arrange.layout" if params.as_object().is_none_or(|m| m.is_empty()) => Some("objectLayout"),
+        "arrange.rotation" | "shape.rotation" if !has("degrees") => Some("objectSize"),
+        "picture.size" | "shape.size" if params.as_object().is_none_or(|m| m.is_empty()) => Some("objectSize"),
+        "table.columnWidth" if !has("width") => Some("tableProperties"),
+        "table.rowHeight" if !has("height") => Some("tableProperties"),
+        "table.altText" if !has("text") && !has("title") => Some("tableProperties"),
         "picture.format" if params.as_object().is_none_or(|m| m.is_empty()) => Some("formatPicture"),
         "shape.format" if params.as_object().is_none_or(|m| m.is_empty()) => Some("formatShape"),
         // Modify Style without a style: the style of the paragraph at the caret.
@@ -3414,14 +3614,62 @@ mod window_app_chrome;
 #[path = "window_tests/app_ribbon.rs"]
 mod window_app_ribbon;
 #[cfg(test)]
+#[path = "window_tests/custom_properties.rs"]
+mod window_custom_properties;
+#[cfg(test)]
+#[path = "window_tests/dialog_checks.rs"]
+mod window_dialog_checks;
+#[cfg(test)]
 #[path = "window_tests/fields.rs"]
 mod window_fields;
+#[cfg(test)]
+#[path = "window_tests/file_page.rs"]
+mod window_file_page;
+#[cfg(test)]
+#[path = "window_tests/file_pickers.rs"]
+mod window_file_pickers;
+#[cfg(test)]
+#[path = "window_tests/font_dialog.rs"]
+mod window_font_dialog;
 #[cfg(test)]
 #[path = "window_tests/format_shape.rs"]
 mod window_format_shape;
 #[cfg(test)]
+#[path = "window_tests/keeps_place.rs"]
+mod window_keeps_place;
+#[cfg(test)]
+#[path = "window_tests/keyboard_home.rs"]
+mod window_keyboard_home;
+#[cfg(test)]
+#[path = "window_tests/links.rs"]
+mod window_links;
+#[cfg(test)]
+#[path = "window_tests/modal_dialogs.rs"]
+mod window_modal_dialogs;
+#[cfg(test)]
+#[path = "window_tests/narrow_windows.rs"]
+mod window_narrow_windows;
+#[cfg(test)]
+#[path = "window_tests/nav_search.rs"]
+mod window_nav_search;
+#[cfg(test)]
+#[path = "window_tests/page_and_paragraph.rs"]
+mod window_page_and_paragraph;
+#[cfg(test)]
+#[path = "window_tests/page_numbers.rs"]
+mod window_page_numbers;
+#[cfg(test)]
+#[path = "window_tests/page_pointer.rs"]
+mod window_page_pointer;
+#[cfg(test)]
+#[path = "window_tests/ribbon_tips.rs"]
+mod window_ribbon_tips;
+#[cfg(test)]
 #[path = "window_tests/rig.rs"]
 mod window_rig;
+#[cfg(test)]
+#[path = "window_tests/styles_and_shapes.rs"]
+mod window_styles_and_shapes;
 
 #[cfg(test)]
 mod tests {
@@ -3595,6 +3843,50 @@ mod tests {
         let basis = g.clone();
         g.rtl = true;
         assert_eq!(g.changes(&basis), json!({"rtl": true}));
+    }
+
+    /// Table Properties over several rows: a setting they differ in shows as mixed and stays as it
+    /// is when left alone; one click gives it to all of them.
+    #[test]
+    fn table_properties_of_rows_that_differ() {
+        use egui_kittest::kittest::Queryable as _;
+        let rows = |a: &WordApp| {
+            let (tp, _, _) = a.session.sel.focus.path.cell().unwrap();
+            let t = a.session.doc.table(a.session.sel.focus.story, &tp).unwrap();
+            t.rows.iter().map(|r| (r.props.cant_split, r.props.height)).collect::<Vec<_>>()
+        };
+        let mut a = app();
+        a.run("insert.table", json!({"rows": 3, "cols": 2})).unwrap();
+        a.run("table.properties", json!({"allowBreak": false, "rowHeight": 40.0, "valign": "bottom"})).unwrap();
+        a.run("table.selectTable", json!({})).unwrap();
+        let form = dialogs::TableForm::read(&a).unwrap();
+        assert_eq!(form.mixed, ["allowBreak", "rowHeight", "valign"]);
+        assert_eq!(form.changes(&form), json!({}));
+        assert_eq!((form.valign.as_str(), form.header_row), ("", false));
+
+        a.run("table.properties", json!({})).unwrap();
+        let (before, undo) = (rows(&a), a.session.undo_depth());
+        let mut h = window_app::harness(a);
+        h.run_steps(3);
+        h.get_by_label("OK").click();
+        h.run_steps(3);
+        assert!(h.state().dialog.is_none());
+        assert_eq!((rows(h.state()), h.state().session.undo_depth()), (before, undo), "left alone, nothing changes");
+
+        h.state_mut().run("table.properties", json!({})).unwrap();
+        h.run_steps(3);
+        h.get_by_label("Allow row to break across pages").click();
+        h.run_steps(2);
+        // On and off again: no row has a height of its own any more.
+        for _ in 0..2 {
+            h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Specify height:").click();
+            h.run_steps(2);
+        }
+        h.get_by_label("OK").click();
+        h.run_steps(3);
+        assert_eq!(rows(h.state()), [(false, None); 3]);
+        let form = dialogs::TableForm::read(h.state()).unwrap();
+        assert_eq!((form.mixed.as_slice(), form.allow_break), (["valign".to_string()].as_slice(), true));
     }
 
     /// Home › Font › Enclose Characters (#297): the button opens the dialog on the selected
@@ -5457,6 +5749,40 @@ mod tests {
         assert_eq!(a.session.view.zoom, doc_zoom, "document zoom is a separate setting");
     }
 
+    /// A system that reports a huge scale on a small screen doesn't draw the interface larger than
+    /// the screen has room for; a chosen size and a scale that fits stay as they are.
+    #[test]
+    fn a_huge_system_scale_leaves_room_for_the_window() {
+        use theme::InterfaceSize;
+        let at = |native: f32, w: f32, h: f32| InterfaceSize::DEFAULT.zoom_factor_on(native, Some(egui::vec2(w, h)));
+        for (native, w, h) in [(1.0, 1366.0, 768.0), (1.5, 1366.0, 768.0), (1.5, 1920.0, 1080.0), (2.0, 3840.0, 2160.0), (1.0, 640.0, 480.0)] {
+            assert_eq!(at(native, w, h), 1.0, "{native} on {w}x{h}");
+        }
+        assert!((at(3.0, 1366.0, 768.0) * 3.0 - 1366.0 / 900.0).abs() < 0.001);
+        assert_eq!(at(3.0, 640.0, 480.0) * 3.0, 1.0, "never below one pixel per point");
+        assert_eq!(InterfaceSize::DEFAULT.zoom_factor_on(3.0, None), 1.0);
+        for junk in [f32::NAN, f32::INFINITY, 0.0, -5.0] {
+            assert_eq!((at(junk, 1366.0, 768.0), at(3.0, junk, 768.0), at(3.0, 1366.0, junk)), (1.0, 1.0, 1.0));
+        }
+        assert_eq!(InterfaceSize::from_percent(150.0).unwrap().zoom_factor_on(3.0, Some(egui::vec2(1366.0, 768.0))), 1.5);
+
+        // Through the app: the screen's size comes in the points of the pass before, and the zoom
+        // settles instead of swinging.
+        let ctx = egui::Context::default();
+        let mut a = app();
+        let mut seen = Vec::new();
+        for _ in 0..6 {
+            let mut input = egui::RawInput::default();
+            let v = input.viewports.entry(egui::ViewportId::ROOT).or_default();
+            v.native_pixels_per_point = Some(3.0);
+            v.monitor_size = Some(egui::vec2(1366.0, 768.0) / (3.0 * ctx.zoom_factor()));
+            ctx.run_ui(input, |ui| a.logic(ui.ctx())).drop_without_applying_deltas();
+            seen.push(ctx.pixels_per_point());
+        }
+        assert!(seen[2..].iter().all(|p| (p - 1366.0 / 900.0).abs() < 0.01), "{seen:?}");
+        assert_eq!(a.run("ui.interfaceSize", json!({})).unwrap()["percent"], 100, "the setting itself stays");
+    }
+
     /// #115: System follows the OS appearance (light when unknown); the manual choices ignore it.
     #[test]
     fn interface_theme_resolves_against_the_os_appearance() {
@@ -5565,7 +5891,8 @@ mod tests {
     fn prefs_without_editing_keep_its_defaults() {
         let mut a = app();
         a.apply_prefs(serde_json::from_str(r#"{"tab": "Insert", "dark": true}"#).unwrap());
-        assert_eq!((a.ui.tab.as_str(), a.ui.theme), ("Insert", theme::Appearance::Dark));
+        // The app starts on Home, whatever tab it was closed with.
+        assert_eq!((a.ui.tab.as_str(), a.ui.theme), ("Home", theme::Appearance::Dark));
         assert!(a.session.prefs.count_notes, "text boxes and notes count by default");
     }
 

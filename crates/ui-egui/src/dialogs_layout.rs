@@ -12,7 +12,7 @@ use egui::{Ui, vec2};
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use doc4me_doc::section::LineNumberRestart;
+use doc4me_doc::section::{LineNumberRestart, NumFormat};
 use doc4me_engine::cmd::mailings::{ENVELOPE_SIZES, LABEL_PRODUCTS};
 
 use crate::theme::semibold;
@@ -27,6 +27,7 @@ pub enum LayoutDialog {
     /// The break `layout.break` inserts (its `kind`).
     Break(String),
     PageNumberPosition(PageNumberForm),
+    PageNumbers(PageNumbersForm),
     Language(LanguageForm),
     Envelopes(EnvelopeForm),
     Labels(LabelsForm),
@@ -40,6 +41,7 @@ impl LayoutDialog {
             LayoutDialog::ManualHyphenation(_) => "manualHyphenation",
             LayoutDialog::Break(_) => "insertBreak",
             LayoutDialog::PageNumberPosition(_) => "pageNumberPosition",
+            LayoutDialog::PageNumbers(_) => "pageNumbers",
             LayoutDialog::Language(_) => "language",
             LayoutDialog::Envelopes(_) => "envelopes",
             LayoutDialog::Labels(_) => "labels",
@@ -54,6 +56,7 @@ impl LayoutDialog {
             LayoutDialog::ManualHyphenation(_) => "Manual Hyphenation",
             LayoutDialog::Break(_) => "Breaks",
             LayoutDialog::PageNumberPosition(_) => "Page Number Position",
+            LayoutDialog::PageNumbers(_) => "Page Number Format",
             LayoutDialog::Language(_) => "Language",
             LayoutDialog::Envelopes(_) => "Envelopes",
             LayoutDialog::Labels(_) => "Labels",
@@ -69,6 +72,7 @@ pub fn open(name: &str, app: &mut WordApp) -> Option<LayoutDialog> {
         "manualHyphenation" => LayoutDialog::ManualHyphenation(ManualForm::start(app)),
         "insertBreak" => LayoutDialog::Break("page".into()),
         "pageNumberPosition" => LayoutDialog::PageNumberPosition(PageNumberForm::read(app)),
+        "pageNumbers" => LayoutDialog::PageNumbers(PageNumbersForm::read(app)),
         "language" => LayoutDialog::Language(LanguageForm::read(app)),
         "envelopes" => LayoutDialog::Envelopes(EnvelopeForm::read(app)),
         "labels" => LayoutDialog::Labels(LabelsForm::read(app)),
@@ -84,6 +88,7 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, d: &mut LayoutDialog) -> bool {
         LayoutDialog::ManualHyphenation(f) => manual_ui(app, ui, f),
         LayoutDialog::Break(kind) => break_ui(app, ui, kind),
         LayoutDialog::PageNumberPosition(f) => page_number_ui(app, ui, f),
+        LayoutDialog::PageNumbers(f) => page_numbers_ui(app, ui, f),
         LayoutDialog::Language(f) => language_ui(app, ui, f),
         LayoutDialog::Envelopes(f) => envelopes_ui(app, ui, f),
         LayoutDialog::Labels(f) => labels_ui(app, ui, f),
@@ -225,6 +230,118 @@ fn page_number_ui(app: &mut WordApp, ui: &mut Ui, f: &mut PageNumberForm) -> boo
     let (ok, cancel) = buttons(ui, "OK", true);
     if ok {
         return run(app, "layout.pageNumberPosition", f.params());
+    }
+    cancel
+}
+
+// ---------------------------------------------------------------------------------------------
+// Page Number Format
+
+/// How the pages of a section are numbered (`layout.pageNumberFormat`).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PageNumbersForm {
+    /// The number format by its file name (`decimal`, `upperRoman`, …).
+    pub format: String,
+    /// Number on from the section before.
+    pub continues: bool,
+    pub start: u32,
+}
+
+/// The highest page number a section can start at.
+const MAX_START: u32 = 100_000;
+
+/// The formats offered: one a document brings that is none of them is offered too.
+const PAGE_FORMATS: [NumFormat; 8] = [
+    NumFormat::Decimal,
+    NumFormat::NumberInDash,
+    NumFormat::LowerLetter,
+    NumFormat::UpperLetter,
+    NumFormat::LowerRoman,
+    NumFormat::UpperRoman,
+    NumFormat::ThaiNumbers,
+    NumFormat::ThaiLetters,
+];
+
+/// A format by its first numbers: `i, ii, iii, …`.
+fn format_sample(format: NumFormat) -> String {
+    format!("{}, {}, {}, …", format.format(1), format.format(2), format.format(3))
+}
+
+impl PageNumbersForm {
+    /// The numbering of the section being edited.
+    pub fn read(app: &mut WordApp) -> PageNumbersForm {
+        let section = doc4me_engine::cmd::page::sect_here(&mut app.session);
+        PageNumbersForm {
+            format: section.page_num_format.ooxml().to_string(),
+            continues: section.page_num_start.is_none(),
+            start: section.page_num_start.unwrap_or(1).min(MAX_START),
+        }
+    }
+
+    /// `layout.pageNumberFormat` parameters: `start` is null for pages that number on.
+    pub fn params(&self) -> Value {
+        json!({"format": self.format, "start": if self.continues { Value::Null } else { json!(self.start) }})
+    }
+}
+
+/// The page number typed as `text`: a whole number in any digits, or a number as `format` writes
+/// it, a Roman numeral or a letter (`iv`, `b`). `None` for anything else, a fraction too.
+fn parse_page_start(text: &str, format: NumFormat) -> Option<u32> {
+    // Letters and numerals are looked up, so only as far as Roman numerals go.
+    const FAR: u32 = 3999;
+    let text = text.trim().trim_matches('-').trim().to_lowercase();
+    if text.is_empty() {
+        return None;
+    }
+    let digits = doc4me_geom::ascii_digits(&text);
+    if digits.chars().all(|c| c.is_ascii_digit()) {
+        return digits.parse().ok();
+    }
+    [format, NumFormat::LowerRoman, NumFormat::LowerLetter, NumFormat::ThaiLetters]
+        .into_iter()
+        .find_map(|f| (1..=FAR).find(|n| f.format(*n).to_lowercase() == text))
+}
+
+fn page_numbers_ui(app: &mut WordApp, ui: &mut Ui, f: &mut PageNumbersForm) -> bool {
+    ui.set_min_width(300.0);
+    let format = NumFormat::from_ooxml(&f.format);
+    ui.horizontal(|ui| {
+        let label = ui.label(tl!("Number format:"));
+        egui::ComboBox::from_id_salt("page_number_format")
+            .width(150.0)
+            .selected_text(format_sample(format))
+            .show_ui(ui, |ui| {
+                let own = Some(format).filter(|f| !PAGE_FORMATS.contains(f));
+                for choice in PAGE_FORMATS.into_iter().chain(own) {
+                    ui.pick_value(&mut f.format, choice.ooxml().to_string(), format_sample(choice));
+                }
+            })
+            .response
+            .labelled_by(label.id);
+    });
+    heading(ui, "Page numbering");
+    ui.radio_value(&mut f.continues, true, tl!("Continue from previous section"));
+    ui.horizontal(|ui| {
+        ui.radio_value(&mut f.continues, false, tl!("Start at:"));
+        // The number is shown as the pages will show it; typing one is choosing to start at it.
+        let mut start = f.start;
+        let field = crate::numfield::NumField::new(&mut start)
+            .range(0..=MAX_START)
+            .width(80.0)
+            .spinner()
+            .custom_formatter(move |n, _| if n >= 1.0 { format.format(n.min(f64::from(MAX_START)) as u32) } else { "0".into() })
+            .custom_parser(move |text| parse_page_start(text, format).map(f64::from));
+        let r = ui.add(field);
+        crate::widgets::name_field(&r, tl!("Start at:"));
+        if r.changed() {
+            f.start = start;
+            f.continues = false;
+        }
+    });
+    let (ok, cancel) = buttons(ui, "OK", true);
+    if ok {
+        return run(app, "layout.pageNumberFormat", f.params());
     }
     cancel
 }
@@ -610,6 +727,12 @@ pub struct LanguageForm {
     pub detect: bool,
     /// Mark all of the document's text, not only the selection.
     pub whole: bool,
+    /// The language and Do not check at the caret when the dialog opened, and whether the box was
+    /// clicked since: the whole document takes only what was changed here.
+    #[serde(skip)]
+    was: (String, bool),
+    #[serde(skip)]
+    proof_clicked: bool,
 }
 
 impl LanguageForm {
@@ -618,13 +741,25 @@ impl LanguageForm {
         let style = s.doc.para_at(&s.sel.focus).and_then(|p| p.props.style.as_deref());
         let here = s.doc.styles.resolve_char(style, &s.caret_props());
         let lang = here.lang.unwrap_or_else(|| "en-US".into());
-        LanguageForm { lang, no_proof: here.no_proof, detect: s.prefs.detect_language, whole: false }
+        let was = (lang.clone(), here.no_proof);
+        LanguageForm { lang, no_proof: here.no_proof, detect: s.prefs.detect_language, whole: false, was, proof_clicked: false }
     }
 
     /// `review.language` parameters for OK.
     pub fn params(&self) -> Value {
-        let scope = if self.whole { "document" } else { "selection" };
-        json!({"lang": self.lang, "noProof": self.no_proof, "detect": self.detect, "scope": scope})
+        if !self.whole {
+            return json!({"lang": self.lang, "noProof": self.no_proof, "detect": self.detect, "scope": "selection"});
+        }
+        // Text of other languages, or left unchecked (code), stays so unless that is what changed.
+        let mut v = json!({"detect": self.detect, "scope": "document"});
+        let proof = self.proof_clicked || self.no_proof != self.was.1;
+        if proof {
+            v["noProof"] = json!(self.no_proof);
+        }
+        if !proof || !self.lang.eq_ignore_ascii_case(&self.was.0) {
+            v["lang"] = json!(self.lang);
+        }
+        v
     }
 }
 
@@ -665,7 +800,7 @@ fn language_ui(app: &mut WordApp, ui: &mut Ui, f: &mut LanguageForm) -> bool {
     });
     ui.add_space(4.0);
     ui.checkbox(&mut f.whole, tl!("Whole document"));
-    ui.checkbox(&mut f.no_proof, tl!("Do not check spelling or grammar"));
+    f.proof_clicked |= ui.checkbox(&mut f.no_proof, tl!("Do not check spelling or grammar")).changed();
     ui.checkbox(&mut f.detect, tl!("Detect language automatically"));
     ui.add_space(4.0);
     let set_default = ui.button(tl!("Set As Default")).clicked();
@@ -780,7 +915,8 @@ pub(crate) fn envelope_label(name: &str, w: f32, h: f32) -> String {
     let short = name.strip_prefix("Envelope ").unwrap_or(name);
     if short.starts_with('#') || short == "Monarch" {
         let i = |pt: f32| ((pt / 72.0) * 100.0).round() / 100.0;
-        let size = crate::i18n::fmt(tl!("{w} × {h} in"), &[("w", &i(h).to_string()), ("h", &i(w).to_string())]);
+        let shown = |pt: f32| crate::options::localized(&i(pt).to_string());
+        let size = crate::i18n::fmt(tl!("{w} × {h} in"), &[("w", &shown(h)), ("h", &shown(w))]);
         format!("{short}   {size}")
     } else {
         let mm = |pt: f32| (pt * 25.4 / 72.0).round();
@@ -896,6 +1032,124 @@ mod tests {
     fn form(a: &mut WordApp) -> LayoutDialog {
         let Some(Dialog::Layout(d)) = a.dialog.take() else { panic!("no dialog: {:?}", a.dialog) };
         *d
+    }
+
+    #[test]
+    fn page_starts_are_read_in_the_numbers_own_format() {
+        use NumFormat as F;
+        for (text, format, want) in [
+            ("5", F::Decimal, Some(5)),
+            (" 12 ", F::LowerRoman, Some(12)),
+            ("๑๒", F::ThaiNumbers, Some(12)),
+            ("iv", F::Decimal, Some(4)),
+            ("C", F::UpperRoman, Some(100)),
+            ("C", F::UpperLetter, Some(3)),
+            ("aa", F::LowerLetter, Some(27)),
+            ("ค", F::ThaiLetters, Some(3)),
+            ("- 4 -", F::NumberInDash, Some(4)),
+            ("0", F::Decimal, Some(0)),
+            ("5.5", F::Decimal, None),
+            ("-", F::Decimal, None),
+            ("", F::Decimal, None),
+            ("iiv", F::Decimal, None),
+            ("99999999999", F::Decimal, None),
+            ("page 3", F::Decimal, None),
+        ] {
+            assert_eq!(parse_page_start(text, format), want, "{text:?} as {format:?}");
+        }
+    }
+
+    /// The language set as the default is there for new documents after a restart.
+    #[test]
+    fn the_default_language_survives_a_restart() {
+        use egui_kittest::kittest::Queryable as _;
+        let mut a = app();
+        a.run("ui.dialog", json!({"name": "language"})).unwrap();
+        let LayoutDialog::Language(mut f) = form(&mut a) else { panic!("language") };
+        (f.lang, f.detect) = ("fr-FR".into(), false);
+        a.dialog = Some(Dialog::Layout(Box::new(LayoutDialog::Language(f))));
+        let mut h = crate::window_app::harness(a);
+        h.run_steps(3);
+        h.get_by_label("Set As Default").click();
+        h.run_steps(3);
+        h.get_by_label("OK").click();
+        h.run_steps(3);
+        let saved = serde_json::to_string(&h.state().prefs()).unwrap();
+        let mut b = WordApp::new(Session::new(doc4me_doc::Document::new()), Services::default());
+        b.apply_prefs(serde_json::from_str(&saved).unwrap());
+        assert_eq!(LanguageForm::read(&b).lang, "fr-FR");
+        assert!(!b.session.prefs.detect_language && !b.session.can_undo());
+        b.run("file.new", json!({})).unwrap();
+        assert_eq!(LanguageForm::read(&b).lang, "fr-FR");
+    }
+
+    /// Envelope sizes in inches have the region's decimal separator.
+    #[test]
+    fn envelope_sizes_follow_the_region() {
+        let mut a = app();
+        let label = |i: &str| ENVELOPE_SIZES.iter().find(|s| s.0 == i).map(|(n, w, h)| envelope_label(n, *w, *h)).unwrap();
+        for (region, ten) in [("en-US", "#10   4.13 × 9.5 in"), ("it-IT", "#10   4,13 × 9,5 in")] {
+            a.run("file.options", json!({"region": region})).unwrap();
+            a.logic(&egui::Context::default());
+            assert_eq!((label("Envelope #10").as_str(), label("Envelope DL").as_str()), (ten, "DL   110 × 220 mm"));
+        }
+    }
+
+    /// Language for the whole document takes only what was changed: text in other languages, and
+    /// text left unchecked, stays as it is.
+    #[test]
+    fn the_whole_document_takes_only_what_was_changed() {
+        let open = |a: &mut WordApp| {
+            a.run("ui.dialog", json!({"name": "language"})).unwrap();
+            let LayoutDialog::Language(mut f) = form(a) else { panic!("language") };
+            assert_eq!(f.params()["scope"], "selection");
+            f.whole = true;
+            f
+        };
+        let langs = |a: &WordApp| {
+            let p = a.session.doc.para_at(&doc4me_doc::Pos::body(0, 0)).unwrap().clone();
+            [0, 5].map(|at| (p.props_of_char(at).lang.clone(), p.props_of_char(at).no_proof))
+        };
+        let start = || {
+            let mut a = app();
+            a.run("select.range", json!({"anchor": doc4me_doc::Pos::body(0, 5), "focus": doc4me_doc::Pos::body(0, 7)})).unwrap();
+            a.run("review.language", json!({"lang": "fr-FR", "noProof": true})).unwrap();
+            a.run("caret.docStart", json!({})).unwrap();
+            a
+        };
+        let fr = || Some("fr-FR".to_string());
+
+        // Another language: `Jo` is French no more, but still not checked.
+        let mut a = start();
+        let mut f = open(&mut a);
+        f.lang = "th-TH".into();
+        a.run("review.language", f.params()).unwrap();
+        let th = Some("th-TH".to_string());
+        assert_eq!(langs(&a), [(th.clone(), Some(false)), (th, Some(true))].map(|(l, n)| (l, n.filter(|n| *n))));
+
+        // Do not check alone: every language stays.
+        let mut a = start();
+        let mut f = open(&mut a);
+        f.no_proof = true;
+        a.run("review.language", f.params()).unwrap();
+        let [first, jo] = langs(&a);
+        assert_eq!((first.1, jo), (Some(true), (fr(), Some(true))));
+
+        // Clicked and clicked back asks for checking everywhere.
+        let mut a = start();
+        let mut f = open(&mut a);
+        f.proof_clicked = true;
+        a.run("review.language", f.params()).unwrap();
+        let [_, jo] = langs(&a);
+        assert_eq!((jo.0, jo.1.unwrap_or(false)), (fr(), false));
+
+        // Nothing changed: the language at the caret goes to all of it, as OK on a selection does.
+        let mut a = start();
+        let f = open(&mut a);
+        assert!(f.params().get("noProof").is_none());
+        a.run("review.language", f.params()).unwrap();
+        let [first, jo] = langs(&a);
+        assert_eq!((jo.0, jo.1), (first.0, Some(true)));
     }
 
     /// #407: Line Numbering Options… opens with the section's numbering and OK sets every

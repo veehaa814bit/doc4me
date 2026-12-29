@@ -34,6 +34,11 @@ pub fn decimal() -> char {
     DECIMAL.get()
 }
 
+/// A number as text with the region's decimal separator.
+pub(crate) fn localized(number: &str) -> String {
+    if decimal() == '.' { number.to_string() } else { number.replace('.', &decimal().to_string()) }
+}
+
 /// A length in the selected unit and region's decimal format.
 pub fn length(pt: f32) -> String {
     unit().format_with(pt, decimal())
@@ -939,7 +944,10 @@ fn advanced(app: &mut WordApp, ui: &mut Ui) {
             let current = current.unwrap_or_default();
             let id = ui.id().with(("file_location", key));
             let mut buf: String = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| current.clone());
-            let resp = ui.add(crate::widgets::text_line(&mut buf).desired_width(320.0).char_limit(4096).hint_text(tl!("The system's choice")));
+            // With no folder of the person's own, templates go to the app's.
+            let own = app.services.templates_dir.as_ref().filter(|_| key == "userTemplates").map(|d| d.to_string_lossy().into_owned());
+            let hint = own.unwrap_or_else(|| tl!("The system's choice").to_string());
+            let resp = ui.add(crate::widgets::text_line(&mut buf).desired_width(320.0).char_limit(4096).hint_text(hint));
             if resp.lost_focus()
                 && buf.trim() != current
                 && !crate::widgets::escaped(ui.ctx())

@@ -1,6 +1,6 @@
 # Typing parity with Word
 
-> **Last reviewed:** 2026-11-18 · **Last updated:** 2026-12-29 · **Change:** Escape in a text box selects the box; an input method's deletions keep the controls and objects beside the text and are one undo step with what replaces them. Before: check boxes in the text are reached with the arrow keys, ticked with Space and deleted whole.
+> **Last reviewed:** 2026-11-18 · **Last updated:** 2026-12-29 · **Change:** Typing goes on in the document after a click on a tab, a check box, empty ribbon space or the status bar; Enter in a ribbon menu is not typed on the page; Ctrl+H opens Find and Replace
 
 What Word does when you type, observed black-box (same keystrokes typed into Word and
 Doc4Me, results read back paragraph by paragraph) and pinned by tests in
@@ -184,6 +184,8 @@ The title bar's **AutoFormat** switch (Thai: รูปแบบอัตโน�
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-29 | minor | The page takes the keyboard back when nothing else has it (a tab, a check box, empty ribbon space, the status bar, Enter in a ribbon box); Enter choosing a ribbon menu item no longer replaces the selected text; Ctrl+H always opens Find and Replace |
+| 2026-12-29 | minor | Escape in a text box selects the box; an input method's deletions keep the controls and objects beside the text and are one undo step with what replaces them |
 | 2026-12-28 | minor | Check boxes: arrow keys reach them, Space ticks them, Delete, Backspace and Cut take them whole; arrow keys across table cells follow the lines and columns as they are seen |
 | 2026-12-27 | minor | Enter in a paragraph with a drop cap starts a plain paragraph |
 | 2026-12-25 | minor | Selections that reach into tables take whole rows and cells |

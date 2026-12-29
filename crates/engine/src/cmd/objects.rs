@@ -99,16 +99,31 @@ fn embedded_file(s: &Session) -> Result<(String, std::sync::Arc<Vec<u8>>), &'sta
 }
 
 /// The file the selected embedded object holds: its name and contents.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct EmbeddedFile {
     pub name: String,
+    /// The package part that holds it, which says which object it is.
+    pub part: String,
     pub bytes: std::sync::Arc<Vec<u8>>,
+}
+
+impl std::fmt::Debug for EmbeddedFile {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("EmbeddedFile").field("name", &self.name).field("part", &self.part).field("bytes", &self.bytes.len()).finish()
+    }
+}
+
+/// The embedded file kept as `part` ([`EmbeddedFile::part`]), if it is still in the document: a
+/// question about it is answered later, when something else may be selected.
+pub fn embedded_part(s: &Session, part: &str) -> Option<EmbeddedFile> {
+    let bytes = s.doc.passthrough.get(part)?;
+    Some(EmbeddedFile { name: file_name(part), part: part.to_string(), bytes: std::sync::Arc::clone(bytes) })
 }
 
 /// The selected embedded object's file, or why there is none to save or open.
 pub fn selected_embedded_file(s: &Session) -> Result<EmbeddedFile, &'static str> {
     let (part, bytes) = embedded_file(s)?;
-    Ok(EmbeddedFile { name: file_name(&part), bytes })
+    Ok(EmbeddedFile { name: file_name(&part), part, bytes })
 }
 
 /// A package part's file name, whatever separators its path uses.
@@ -1914,15 +1929,37 @@ fn reorder(s: &mut Session, forward: bool, extreme: bool) -> CmdResult {
 /// A picture's original size in points, less what is cropped: the pixels, at 96 per inch, of the
 /// bitmap its adjustments started from.
 pub(crate) fn original_size(s: &Session, o: &InlineObject) -> Option<(f32, f32)> {
-    let InlineObject::Image { media, crop, .. } = o else { return None };
-    let key = s.originals.get(media).unwrap_or(media);
-    let bytes = s.doc.media.get(key).or_else(|| s.doc.media.get(media))?;
-    let (w, h) = doc4me_render::image_size(bytes)?;
-    let part = |lo: f32, hi: f32| (1.0 - lo - hi).max(0.05);
-    let (w, h) = (w as f32 * 0.75 * part(crop[0], crop[2]), h as f32 * 0.75 * part(crop[1], crop[3]));
+    let (w, h) = original(s, o)?.cropped;
     // Past the largest size both sides shrink together.
     let k = (4000.0 / w.max(h).max(1.0)).min(1.0);
     Some((w * k, h * k))
+}
+
+/// The size a picture came with, in points.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct OriginalSize {
+    /// The whole picture, and what its crop leaves of it.
+    pub full: (f32, f32),
+    pub cropped: (f32, f32),
+    /// A bitmap's pixels; none for a drawing (WMF, EMF).
+    pub pixels: Option<(u32, u32)>,
+}
+
+fn original(s: &Session, o: &InlineObject) -> Option<OriginalSize> {
+    let InlineObject::Image { media, crop, .. } = o else { return None };
+    let key = s.originals.get(media).unwrap_or(media);
+    let bytes = s.doc.media.get(key).or_else(|| s.doc.media.get(media))?;
+    let (full, pixels) = match doc4me_render::image_size(bytes) {
+        Some((w, h)) => ((w as f32 * 0.75, h as f32 * 0.75), Some((w, h))),
+        None => doc4me_render::metafile_size(bytes).map(|(w, h, _)| ((w, h), None))?,
+    };
+    let part = |lo: f32, hi: f32| (1.0 - lo - hi).max(0.05);
+    Some(OriginalSize { full, cropped: (full.0 * part(crop[0], crop[2]), full.1 * part(crop[1], crop[3])), pixels })
+}
+
+/// The original size of the selected picture, `None` with none selected or one that can't be read.
+pub fn selected_original(s: &Session) -> Option<OriginalSize> {
+    original(s, &selected(s)?.1)
 }
 
 fn size(s: &mut Session, v: &Value) -> CmdResult {
@@ -1986,7 +2023,7 @@ fn size(s: &mut Session, v: &Value) -> CmdResult {
 
 /// `w` × `h` scaled by the one factor nearest 1 that puts both sides at 1 to 4000 points; a shape
 /// too long and thin for that keeps to 4000 on its long side and 1 on the other.
-fn fit_together(w: f32, h: f32) -> (f32, f32) {
+pub fn fit_together(w: f32, h: f32) -> (f32, f32) {
     let (long, short) = (w.max(h), w.min(h));
     if !(long.is_finite() && short > 0.0) {
         return (w.clamp(1.0, 4000.0), h.clamp(1.0, 4000.0));
@@ -2238,9 +2275,15 @@ fn save_embedded(s: &mut Session, v: &Value) -> CmdResult {
     let name = file_name(&part);
     // Without a path the window asks for one, as Save As does.
     let Some(path) = p::str(v, "path").filter(|x| !x.trim().is_empty()) else {
-        s.push_ui_request(json!({"open": "saveEmbedded"}));
+        s.push_ui_request(json!({"open": "saveEmbedded", "part": part}));
         return Ok(json!({"saved": false, "dialog": "saveEmbedded", "name": name, "part": part, "bytes": bytes.len()}));
     };
+    write_embedded(s, &EmbeddedFile { name: name.clone(), part: part.clone(), bytes: std::sync::Arc::clone(&bytes) }, path)?;
+    Ok(json!({"saved": true, "path": path, "name": name, "part": part, "bytes": bytes.len()}))
+}
+
+/// Write an embedded object's file to `path`, never over the open document's own file.
+pub fn write_embedded(s: &Session, file: &EmbeddedFile, path: &str) -> Result<(), CmdError> {
     let destination = std::path::Path::new(path);
     if let Some(open) = &s.path {
         let destination = destination.canonicalize().unwrap_or_else(|_| destination.to_path_buf());
@@ -2250,8 +2293,7 @@ fn save_embedded(s: &mut Session, v: &Value) -> CmdResult {
             return Err(CmdError::Failed("the embedded file can't replace the open document".into()));
         }
     }
-    crate::io::write_file(path, &bytes).map_err(CmdError::Failed)?;
-    Ok(json!({"saved": true, "path": path, "name": name, "part": part, "bytes": bytes.len()}))
+    crate::io::write_file(path, &file.bytes).map_err(CmdError::Failed)
 }
 
 fn recolor(img: image::DynamicImage, mode: &str, sat: f32) -> image::DynamicImage {

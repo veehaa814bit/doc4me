@@ -56,12 +56,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .key("Mod+K")
             .params(r#"{"url"?: string} | {"bookmark": name} | {"heading": body block} | {"top": true}, "text"?: string, "tooltip"?: string (its ScreenTip; a web link or a place in this document)"#),
         CommandSpec::new("link.targets", "Link", "Insert › Links", link_targets).pure(),
-        CommandSpec::new("insert.removeLink", "Remove Hyperlink", "Insert › Links", |s, _| super::format::apply(s, &|c| {
-            c.set_link(None);
-            if c.style.as_deref() == Some("Hyperlink") {
-                c.style = None;
-            }
-        })),
+        CommandSpec::new("insert.removeLink", "Remove Hyperlink", "Insert › Links", remove_link),
         CommandSpec::new("insert.bookmark", "Bookmark", "Insert › Links", bookmark).params(r#"{"name": string}"#).key("Mod+Shift+F5"),
         CommandSpec::new("insert.deleteBookmark", "Delete Bookmark", "Insert › Links", delete_bookmark).params(r#"{"name": string}"#),
         CommandSpec::new("insert.header", "Header", "Insert › Header & Footer", |s, v| header_footer(s, v, true)).params(r#"{"text"?: string, "preset"?: "blank|blankThree|title"}"#),
@@ -761,7 +756,7 @@ fn link(s: &mut Session, v: &Value) -> CmdResult {
     let info = tip.map(|t| std::sync::Arc::new(doc4me_doc::props::LinkInfo { tooltip: Some(t.to_string()), ..Default::default() }));
     let style = Some("Hyperlink".to_string());
     if s.sel.is_collapsed() {
-        let text = p::str(v, "text").unwrap_or(&label).to_string();
+        let text = p::str(v, "text").filter(|t| !t.is_empty()).unwrap_or(&label).to_string();
         let mut props = s.typing_props();
         if !text.is_empty() {
             crate::cmd::mark_inline_insertion(s, &mut props);
@@ -801,6 +796,69 @@ fn link(s: &mut Session, v: &Value) -> CmdResult {
         }
     }
     sel_result(s)
+}
+
+/// A hyperlink the document has.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LinkHere {
+    /// All of its text, in one paragraph.
+    pub from: Pos,
+    pub to: Pos,
+    pub url: String,
+    pub tooltip: Option<String>,
+}
+
+/// The hyperlink the caret is in (not at one of its ends), or the one all of the selection is in.
+pub fn link_here(s: &Session) -> Option<LinkHere> {
+    let (a, b) = s.sel.ordered();
+    if a.story != b.story || a.path != b.path || s.column_segments().is_some_and(|segs| !segs.is_empty()) {
+        return None;
+    }
+    let p = s.doc.para(a.story, &a.path)?;
+    let (from, to) = if a.off == b.off { (p.prev_boundary(a.off), p.next_boundary(a.off)) } else { (a.off, b.off) };
+    if from >= to || (a.off == b.off && (from == a.off || to == a.off)) {
+        return None;
+    }
+    // The runs with their places: the link is the stretch of neighbours that go to the same place.
+    let mut found: Option<(usize, usize, &str, Option<&str>)> = None;
+    let mut start = 0_usize;
+    for run in &p.runs {
+        let end = start.saturating_add(run.len);
+        let link = run.props.link.as_deref().filter(|l| !l.is_empty());
+        found = match (found, link) {
+            (Some((x, y, url, tip)), Some(l)) if y == start && l == url && run.props.link_tooltip() == tip => Some((x, end, url, tip)),
+            (Some(f), _) if f.0 <= from && f.1 >= to => return Some(link_there(&a, f)),
+            (_, Some(l)) => Some((start, end, l, run.props.link_tooltip())),
+            (_, None) => None,
+        };
+        start = end;
+    }
+    found.filter(|f| f.0 <= from && f.1 >= to).map(|f| link_there(&a, f))
+}
+
+fn link_there(at: &Pos, (from, to, url, tip): (usize, usize, &str, Option<&str>)) -> LinkHere {
+    LinkHere { from: Pos { off: from, ..at.clone() }, to: Pos { off: to, ..at.clone() }, url: url.into(), tooltip: tip.map(str::to_string) }
+}
+
+/// The text stays and goes nowhere: all of the link the caret or the selection is in, else the links
+/// in the selection.
+fn remove_link(s: &mut Session, _: &Value) -> CmdResult {
+    let plain = |c: &mut CharProps| {
+        c.set_link(None);
+        if c.style.as_deref() == Some("Hyperlink") {
+            c.style = None;
+        }
+    };
+    match link_here(s) {
+        Some(l) => {
+            s.doc.format_range(&l.from, &l.to, &plain)?;
+            if let Some(pending) = s.pending.as_mut() {
+                plain(pending);
+            }
+            sel_result(s)
+        }
+        None => super::format::apply(s, &plain),
+    }
 }
 
 /// What can't stand in one line of text: breaks, and pictures or fields.

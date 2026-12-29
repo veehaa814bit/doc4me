@@ -9,6 +9,8 @@ use egui::{Ui, vec2};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
+use doc4me_doc::para::InlineObject;
+
 use crate::theme::semibold;
 use crate::{WordApp, options::MeasureExt as _};
 
@@ -74,6 +76,34 @@ pub struct LayoutForm {
     /// The size as the Size tab last drew it (the locked side follows the other).
     #[serde(skip)]
     pub seen: Option<(f32, f32)>,
+    #[serde(skip)]
+    pub scale: Scale,
+}
+
+/// What the Size tab's percentages count from and its Reset goes back to (lengths in the interface
+/// unit, as the form's).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Scale {
+    /// The size the dialog opened with.
+    start: (f32, f32),
+    /// A picture's original size, whole (in points) and as its crop leaves it, and a bitmap's pixels.
+    full: (f32, f32),
+    original: Option<(f32, f32)>,
+    pixels: Option<(u32, u32)>,
+    /// The percentages count from the original size, not from the size the dialog opened with.
+    relative: bool,
+}
+
+impl Scale {
+    fn read(app: &WordApp, start: (f32, f32)) -> Scale {
+        let u = crate::options::unit().pt_per_unit();
+        let Some(o) = doc4me_engine::cmd::objects::selected_original(&app.session) else { return Scale { start, ..Default::default() } };
+        Scale { start, full: o.full, original: Some((o.cropped.0 / u, o.cropped.1 / u)), pixels: o.pixels, relative: true }
+    }
+
+    fn base(&self) -> (f32, f32) {
+        self.original.filter(|_| self.relative).unwrap_or(self.start)
+    }
 }
 
 /// Format Picture's fields.
@@ -86,6 +116,8 @@ pub struct PictureForm {
     pub lock: bool,
     #[serde(skip)]
     pub seen: Option<(f32, f32)>,
+    #[serde(skip)]
+    pub scale: Scale,
     pub rotation: f32,
     /// Crop: left, top, right, bottom, percent of the picture.
     pub crop: [f32; 4],
@@ -111,6 +143,8 @@ pub struct ShapeForm {
     pub lock: bool,
     #[serde(skip)]
     pub seen: Option<(f32, f32)>,
+    #[serde(skip)]
+    pub scale: Scale,
     pub rotation: f32,
     pub alt: String,
     pub title: String,
@@ -166,25 +200,41 @@ fn text(v: &Value, k: &str) -> String {
 pub fn open(name: &str, app: &mut WordApp) -> Option<ObjectDialog> {
     let u = crate::options::unit().pt_per_unit();
     match name {
-        "objectLayout" => {
+        // What a drawing canvas places has no Layout dialog of its own, but it has a size.
+        "objectSize" if app.session.why_disabled("arrange.layout").is_some() => {
+            let mut d = open("formatShape", app).or_else(|| open("formatPicture", app))?;
+            match &mut d {
+                ObjectDialog::Shape { form, was } => (form.tab, was.tab) = (1, 1),
+                ObjectDialog::Picture { form, was } => (form.tab, was.tab) = (1, 1),
+                ObjectDialog::Layout { .. } => {}
+            }
+            Some(d)
+        }
+        // `objectSize` is the same dialog on its Size tab (Picture Format › Size's launcher).
+        "objectLayout" | "objectSize" => {
             let v = app.session.run("arrange.layout", &json!({})).ok()?;
+            let size = (num(&v, "width") / u, num(&v, "height") / u);
+            let scale = Scale::read(app, size);
             let axis = |at: &str, from: &str| {
                 let a = v.get(at).cloned().unwrap_or_default();
                 Axis { align: a.as_str().unwrap_or("").to_string(), offset: a.as_f64().unwrap_or(0.0) as f32 / u, from: text(&v, from) }
             };
             let form = LayoutForm {
-                tab: 0,
+                tab: if name == "objectSize" { 2 } else { 0 },
                 horizontal: axis("horizontal", "horizontalFrom"),
                 vertical: axis("vertical", "verticalFrom"),
                 move_with_text: v["moveWithText"].as_bool().unwrap_or(true),
                 wrap: text(&v, "wrap"),
                 side: text(&v, "wrapSide"),
                 dist: [num(&v, "top") / u, num(&v, "bottom") / u, num(&v, "left") / u, num(&v, "right") / u],
-                width: num(&v, "width") / u,
-                height: num(&v, "height") / u,
+                width: size.0,
+                height: size.1,
                 rotation: num(&v, "rotation"),
-                lock: true,
+                // On for a picture, as in Word; a shape's sides are its own.
+                lock: scale.original.is_some()
+                    || matches!(doc4me_engine::cmd::objects::selected(&app.session), Some((_, InlineObject::Image { .. }))),
                 seen: None,
+                scale,
             };
             Some(ObjectDialog::Layout { was: Box::new(form.clone()), form })
         }
@@ -197,6 +247,7 @@ pub fn open(name: &str, app: &mut WordApp) -> Option<ObjectDialog> {
                 height: num(&v, "height") / u,
                 lock: true,
                 seen: None,
+                scale: Scale::read(app, (num(&v, "width") / u, num(&v, "height") / u)),
                 rotation: num(&v, "rotation"),
                 crop: [c("left"), c("top"), c("right"), c("bottom")],
                 brightness: 0.0,
@@ -219,6 +270,7 @@ pub fn open(name: &str, app: &mut WordApp) -> Option<ObjectDialog> {
                 height: num(&v, "height") / u,
                 lock: false,
                 seen: None,
+                scale: Scale::read(app, (num(&v, "width") / u, num(&v, "height") / u)),
                 rotation: num(&v, "rotation"),
                 alt: text(&v, "alt"),
                 title: text(&v, "title"),
@@ -470,7 +522,7 @@ fn layout_ui(ui: &mut Ui, f: &mut LayoutForm) {
             });
         }
         _ => {
-            size_ui(ui, "lay_size", (&mut f.width, &mut f.height, &mut f.lock, &mut f.seen), &mut f.rotation);
+            size_ui(ui, "lay_size", (&mut f.width, &mut f.height, &mut f.lock, &mut f.seen), &mut f.rotation, &mut f.scale);
         }
     }
 }
@@ -478,31 +530,74 @@ fn layout_ui(ui: &mut Ui, f: &mut LayoutForm) {
 /// A Size tab's width, height, aspect-ratio lock and the size it drew last.
 type Size<'a> = (&'a mut f32, &'a mut f32, &'a mut bool, &'a mut Option<(f32, f32)>);
 
-/// Height and width (aspect ratio locked or not) and rotation. A side changed since the last frame
-/// (here or by a script) takes the other along while the ratio is locked.
-fn size_ui(ui: &mut Ui, id: &str, (w, h, lock, seen): Size<'_>, rotation: &mut f32) {
+/// Height and width, rotation, and the same size as percentages of the original (or of the size the
+/// dialog opened with), aspect ratio locked or not; for a picture also its original size, with
+/// Reset. A side changed since the last frame (here or by a script) takes the other along while the
+/// ratio is locked.
+fn size_ui(ui: &mut Ui, id: &str, (w, h, lock, seen): Size<'_>, rotation: &mut f32, scale: &mut Scale) {
     let (w0, h0) = seen.unwrap_or((*w, *h));
     egui::Grid::new(id).num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
-        ui.label(tl!("Height:"));
-        ui.add(length(h, 1.0, 1584.0));
-        ui.end_row();
-        ui.label(tl!("Width:"));
-        ui.add(length(w, 1.0, 1584.0));
-        ui.end_row();
+        for (label, side) in [("Height:", &mut *h), ("Width:", &mut *w)] {
+            let label = ui.label(tl!(label));
+            ui.add(length(side, 1.0, MAX_SIDE)).labelled_by(label.id);
+            ui.end_row();
+        }
         ui.label(tl!("Rotation:"));
         ui.add(egui::DragValue::new(rotation).range(-360.0..=360.0).clamp_existing_to_range(false).suffix("°").max_decimals(1));
         ui.end_row();
     });
+    heading(ui, "Scale");
+    egui::Grid::new((id, "scale")).num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+        let base = scale.base();
+        for (label, side, base) in [("Height:", &mut *h, base.1), ("Width:", &mut *w, base.0)] {
+            let label = ui.label(tl!(label));
+            // A line has no height to be a part of.
+            let mut percent = if base > 0.0 { *side / base * 100.0 } else { 100.0 };
+            let field = crate::numfield::NumField::new(&mut percent).range(1.0..=10_000.0).clamp_existing_to_range(false).suffix("%").max_decimals(0);
+            if ui.add_enabled(base > 0.0, field).labelled_by(label.id).changed() {
+                *side = base * percent / 100.0;
+            }
+            ui.end_row();
+        }
+    });
     ui.checkbox(lock, tl!("Lock aspect ratio"));
-    // Locked: the other side follows.
-    if *lock && w0 > 0.0 && h0 > 0.0 {
+    ui.add_enabled(scale.original.is_some(), egui::Checkbox::new(&mut scale.relative, tl!("Relative to original picture size")));
+    // Locked: the other side follows, and at the largest size both stop together.
+    if *lock && w0 > 0.0 && h0 > 0.0 && (moved(*w, w0) || moved(*h, h0)) {
         if moved(*w, w0) {
             *h = h0 * *w / w0;
-        } else if moved(*h, h0) {
+        } else {
             *w = w0 * *h / h0;
+        }
+        (*w, *h) = within_limits(*w, *h);
+    }
+    if let Some((ow, oh)) = scale.original {
+        heading(ui, "Original size");
+        ui.horizontal(|ui| {
+            for (label, pt) in [(tl!("Height:"), scale.full.1), (tl!("Width:"), scale.full.0)] {
+                ui.label(format!("{label} {}", crate::options::length(pt)));
+                ui.add_space(8.0);
+            }
+        });
+        if let Some((pw, ph)) = scale.pixels {
+            let text = crate::i18n::fmt(tl!("{width} × {height} pixels"), &[("width", &pw.to_string()), ("height", &ph.to_string())]);
+            ui.label(egui::RichText::new(text).small().weak());
+        }
+        if ui.button(tl!("Reset")).on_hover_text(tl!("Original size")).clicked() {
+            (*w, *h) = within_limits(ow, oh);
         }
     }
     *seen = Some((*w, *h));
+}
+
+/// The longest side of a drawing, in points (`picture.size` keeps to it too).
+const MAX_SIDE: f32 = 4000.0;
+
+/// A size in the interface unit, made smaller or larger as a whole when a side is past a limit.
+fn within_limits(w: f32, h: f32) -> (f32, f32) {
+    let u = crate::options::unit().pt_per_unit();
+    let (w, h) = doc4me_engine::cmd::objects::fit_together(w * u, h * u);
+    (w / u, h / u)
 }
 
 fn alt_ui(ui: &mut Ui, (alt, title, decorative): (&mut String, &mut String, &mut bool)) {
@@ -531,7 +626,7 @@ fn picture_ui(ui: &mut Ui, f: &mut PictureForm) {
             });
             ui.label(egui::RichText::new(tl!("Brightness, contrast and transparency change the picture from how it looks now.")).small());
         }
-        1 => size_ui(ui, "fp_size", (&mut f.width, &mut f.height, &mut f.lock, &mut f.seen), &mut f.rotation),
+        1 => size_ui(ui, "fp_size", (&mut f.width, &mut f.height, &mut f.lock, &mut f.seen), &mut f.rotation, &mut f.scale),
         2 => {
             heading(ui, "Crop");
             egui::Grid::new("fp_crop").num_columns(4).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
@@ -571,7 +666,7 @@ fn shape_ui(ui: &mut Ui, f: &mut ShapeForm, theme: &[doc4me_doc::Rgb]) {
                 ui.end_row();
             });
         }
-        1 => size_ui(ui, "fs_size", (&mut f.width, &mut f.height, &mut f.lock, &mut f.seen), &mut f.rotation),
+        1 => size_ui(ui, "fs_size", (&mut f.width, &mut f.height, &mut f.lock, &mut f.seen), &mut f.rotation, &mut f.scale),
         _ => alt_ui(ui, (&mut f.alt, &mut f.title, &mut f.decorative)),
     }
 }
@@ -693,5 +788,173 @@ mod tests {
         h.run_steps(3);
         let got = h.state_mut().session.run("shape.format", &json!({})).unwrap();
         assert_eq!((&got["fill"], &got["line"]), (&json!("00AA00"), &Value::Null));
+    }
+
+    /// Runs the ribbon's Size launcher and shows its dialog.
+    fn size_dialog(mut a: WordApp, launcher: &str) -> egui_kittest::Harness<'static, WordApp> {
+        a.run(launcher, json!({})).unwrap();
+        assert_eq!(a.dialog.as_ref().map(Dialog::name), Some("objectLayout"));
+        harness(a)
+    }
+
+    fn layout<'h>(h: &'h mut egui_kittest::Harness<'static, WordApp>) -> &'h mut LayoutForm {
+        let ObjectDialog::Layout { form, .. } = object(h) else { panic!("not Layout") };
+        form
+    }
+
+    /// What the percentages say: width, height.
+    fn percents(h: &egui_kittest::Harness<'static, WordApp>) -> (String, String) {
+        let of = |label| h.get_by_role_and_label(egui::accesskit::Role::TextInput, label).value().unwrap_or_default();
+        (of("Width:"), of("Height:"))
+    }
+
+    /// Types a width in percent, and leaves the field.
+    fn type_width_percent(h: &mut egui_kittest::Harness<'static, WordApp>, percent: &str) {
+        h.get_by_role_and_label(egui::accesskit::Role::TextInput, "Width:").focus();
+        h.run_steps(2);
+        h.event(egui::Event::Text(percent.into()));
+        h.run_steps(2);
+        h.key_press(egui::Key::Tab);
+        h.run_steps(3);
+    }
+
+    fn press_ok(h: &mut egui_kittest::Harness<'static, WordApp>) {
+        h.get_by_label("OK").click();
+        h.run_steps(3);
+        assert!(h.state().dialog.is_none(), "{:?}", h.state().dialog);
+    }
+
+    fn picture_size(h: &egui_kittest::Harness<'static, WordApp>) -> (f32, f32) {
+        match doc4me_engine::cmd::objects::selected(&h.state().session) {
+            Some((_, InlineObject::Image { w, h, .. } | InlineObject::Shape { w, h, .. })) => (w, h),
+            o => panic!("{o:?}"),
+        }
+    }
+
+    /// The Size group's launcher opens Layout on its Size tab: the percentages are of the picture's
+    /// original size, the sides keep their ratio, and Reset gives the original size back.
+    #[test]
+    fn the_size_tab_scales_a_picture_from_its_original_size() {
+        // 40 × 20 pixels, which are 30 × 15 points, inserted 160 points wide.
+        let mut h = size_dialog(app_with_picture(), "picture.size");
+        let f = layout(&mut h);
+        assert_eq!((f.tab, f.lock), (2, true));
+        assert!(h.query_by_label("40 × 20 pixels").is_some());
+        assert_eq!(percents(&h).0, "533%");
+
+        // Of the size it had when the dialog opened, once that is what is asked for.
+        h.get_by_label("Relative to original picture size").click();
+        h.run_steps(2);
+        assert_eq!(percents(&h), ("100%".into(), "100%".into()));
+        type_width_percent(&mut h, "50");
+        assert_eq!(percents(&h), ("50%".into(), "50%".into()));
+        press_ok(&mut h);
+        let (w, height) = picture_size(&h);
+        assert!((w - 80.0).abs() < 0.05 && (height - 40.0).abs() < 0.05, "{w} {height}");
+
+        h.state_mut().run("picture.size", json!({})).unwrap();
+        h.run_steps(2);
+        h.get_by_label("Reset").click();
+        h.run_steps(2);
+        assert_eq!(percents(&h), ("100%".into(), "100%".into()));
+        press_ok(&mut h);
+        let (w, height) = picture_size(&h);
+        assert!((w - 30.0).abs() < 0.05 && (height - 15.0).abs() < 0.05, "{w} {height}");
+    }
+
+    /// The original size of a cropped picture is the part that shows; opening the dialog and
+    /// pressing OK, or going through its fields, changes nothing.
+    #[test]
+    fn the_size_tab_leaves_an_unchanged_picture_alone() {
+        let mut a = app_with_picture();
+        a.run("picture.crop", json!({"left": 0.5})).unwrap();
+        let (doc, undo) = (a.session.doc.clone(), a.session.undo_depth());
+        let mut h = size_dialog(a, "picture.size");
+        assert_eq!(layout(&mut h).scale.original.map(|(w, height)| (w / height * 100.0).round()), Some(100.0));
+        h.run_steps(2);
+        for _ in 0..14 {
+            h.key_press(egui::Key::Tab);
+            h.step();
+        }
+        assert!(h.state().dialog.is_some());
+        press_ok(&mut h);
+        assert_eq!(h.state().session.undo_depth(), undo);
+        assert!(h.state().session.doc == doc);
+    }
+
+    /// A height typed in pixels, with OK clicked straight after it, sizes the picture in proportion.
+    /// A picture sized as a share of the page keeps its share when nothing is changed.
+    #[test]
+    fn the_size_tab_takes_a_typed_size_and_keeps_a_share_of_the_page() {
+        let mut h = size_dialog(app_with_picture(), "picture.size");
+        h.get_by_role_and_label(egui::accesskit::Role::SpinButton, "Height:").focus();
+        h.run_steps(2);
+        h.event(egui::Event::Text("60 px".into()));
+        h.run_steps(2);
+        assert_eq!(picture_size(&h), (160.0, 80.0), "nothing applies before OK");
+        press_ok(&mut h);
+        let (w, height) = picture_size(&h);
+        assert!((w - 90.0).abs() < 0.05 && (height - 45.0).abs() < 0.05, "{w} {height}");
+
+        let mut a = app_with_picture();
+        a.run("arrange.wrap", json!({"wrap": "square"})).unwrap();
+        let (pos, _) = doc4me_engine::cmd::objects::selected(&a.session).unwrap();
+        let half = Some(doc4me_doc::para::RelSize { from: doc4me_doc::para::SizeFrom::Page, pct: 50_000 });
+        let object = a.session.doc.para_mut(pos.story, &pos.path).ok().and_then(|p| p.object_at_mut(pos.off)).unwrap();
+        object.float_mut().unwrap().rel_w = half;
+        let mut h = size_dialog(a, "picture.size");
+        let u = crate::options::unit().pt_per_unit();
+        assert!((layout(&mut h).width * u - 306.0).abs() < 0.1, "half of a Letter page: {}", layout(&mut h).width * u);
+        press_ok(&mut h);
+        let kept = doc4me_engine::cmd::objects::selected(&h.state().session).and_then(|(_, mut o)| o.float_mut()?.rel_w);
+        assert_eq!(kept, half);
+    }
+
+    /// At the largest size both sides stop together.
+    #[test]
+    fn the_size_tab_keeps_the_ratio_at_the_limits() {
+        let mut h = size_dialog(app_with_picture(), "picture.size");
+        layout(&mut h).height = 3000.0;
+        h.run_steps(3);
+        let u = crate::options::unit().pt_per_unit();
+        let f = layout(&mut h);
+        assert!((f.width * u - 4000.0).abs() < 0.5 && (f.height * u - 2000.0).abs() < 0.5, "{} {}", f.width * u, f.height * u);
+    }
+
+    /// A shape came with no size of its own: its sides are free and its percentages are of the size
+    /// it had. The launcher works with the caret in a text box, and for a shape in a drawing canvas,
+    /// which has its size in Format Shape.
+    #[test]
+    fn the_size_tab_of_shapes() {
+        let mut a = WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::new()), Default::default());
+        a.run("insert.shape", json!({"kind": "rectangle"})).unwrap();
+        a.run("shape.size", json!({"width": 100.0, "height": 50.0, "lockAspect": false})).unwrap();
+        let mut h = size_dialog(a, "shape.size");
+        assert!(!layout(&mut h).lock);
+        assert!(h.query_by_label("Reset").is_none());
+        type_width_percent(&mut h, "200");
+        press_ok(&mut h);
+        assert_eq!(picture_size(&h), (200.0, 50.0));
+
+        let mut a = WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::new()), Default::default());
+        a.run("insert.textBox", json!({"text": "Note"})).unwrap();
+        let caret = a.session.sel.clone();
+        let mut h = size_dialog(a, "shape.size");
+        assert_eq!(h.state().session.sel, caret);
+        let start = layout(&mut h).width;
+        layout(&mut h).width = start / 2.0;
+        h.run_steps(2);
+        press_ok(&mut h);
+        assert_eq!(h.state().session.sel, caret, "the caret stays in the box");
+        h.state_mut().run("shape.size", json!({})).unwrap();
+        assert!((layout(&mut h).width - start / 2.0).abs() < 0.01);
+
+        let mut a = WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::new()), Default::default());
+        a.run("insert.canvas", json!({})).unwrap();
+        a.run("insert.shape", json!({"kind": "rectangle"})).unwrap();
+        a.run("select.member", json!({"index": 0})).unwrap();
+        assert!(a.session.why_disabled("arrange.layout").is_some(), "in the canvas");
+        a.run("shape.size", json!({})).unwrap();
+        assert!(matches!(&a.dialog, Some(Dialog::Object(d)) if matches!(&**d, ObjectDialog::Shape { form, .. } if form.tab == 1)), "{:?}", a.dialog);
     }
 }

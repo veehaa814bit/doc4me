@@ -238,9 +238,7 @@ fn shape(app: &mut WordApp, ui: &mut Ui) {
                 mi(ui, app, "No Color", "shape.outline", json!({"color": null}));
                 crate::colors::menu(ui, app, &theme, Target::cmd("shape.outline"));
                 ui.separator();
-                for width in [0.25, 0.5, 0.75, 1.0, 1.5, 2.25, 3.0, 4.5, 6.0] {
-                    mi(ui, app, &format!("{width} pt"), "shape.outline", json!({"width": width}));
-                }
+                crate::ribbon::outline_weights(ui, app);
                 for (label, dash) in [("Solid", "solid"), ("Dot", "dot"), ("Dash", "dash"), ("Long Dash", "longDash"), ("Dash Dot", "dashDot")] {
                     mi(ui, app, label, "shape.outline", json!({"dash": dash}));
                 }

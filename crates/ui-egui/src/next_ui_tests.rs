@@ -508,7 +508,7 @@ fn chart_title_dialog_keeps_to_the_chart_and_title_it_opened_on() {
 
 /// The text of the Navigation pane's search field.
 fn nav_query(h: &Rig) -> String {
-    h.ctx.data(|d| d.get_temp::<String>(egui::Id::new("nav_query"))).unwrap_or_default()
+    h.state().nav_search.query.clone()
 }
 
 /// Whether the Navigation pane's search field has the keyboard.

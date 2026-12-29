@@ -161,7 +161,26 @@ impl InterfaceSize {
     pub fn zoom_factor(self) -> f32 {
         f32::from(self.0) / 100.0
     }
+
+    /// [`InterfaceSize::zoom_factor`] on a screen of `screen_px` pixels that the system scales by
+    /// `native`. The untouched 100 % never draws the interface larger than leaves [`LEAST_POINTS`]
+    /// on the screen (never below 1 pixel per point), so a system that reports a huge scale doesn't
+    /// push the ribbon and the window's controls off it. A size the user chose is theirs.
+    pub fn zoom_factor_on(self, native: f32, screen_px: Option<egui::Vec2>) -> f32 {
+        let zoom = self.zoom_factor();
+        let known = |v: f32| v.is_finite() && v > 0.0;
+        match screen_px.filter(|s| known(s.x) && known(s.y)) {
+            Some(s) if self == Self::DEFAULT && known(native) => {
+                let limit = (s.x / LEAST_POINTS.0).min(s.y / LEAST_POINTS.1).max(1.0);
+                zoom.min(limit / native)
+            }
+            _ => zoom,
+        }
+    }
 }
+
+/// The smallest screen, in points, the interface is laid out for at its own size.
+const LEAST_POINTS: (f32, f32) = (900.0, 460.0);
 
 impl Default for InterfaceSize {
     fn default() -> Self {

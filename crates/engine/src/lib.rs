@@ -44,7 +44,7 @@ pub use keymap::KeyMap;
 pub use locale::{set_bookmark_error, set_reference_error};
 pub use ribbon::RibbonLayout;
 pub use session::{
-    ColumnBlock, DocInfo, DocState, EditSnapshot, FindState, MAX_DOCUMENTS, MathEdit, PasteMode, Prefs, Preview, ReadLayout, ReadPageColor,
+    ColumnBlock, DocInfo, DocState, EditSnapshot, FindKey, FindState, MAX_DOCUMENTS, MathEdit, PasteMode, Prefs, Preview, ReadLayout, ReadPageColor,
     Selection, Session, TableSelection, ViewState, WindowView, set_system_locale,
 };
 
@@ -251,6 +251,8 @@ mod tests_clip_transfer;
 #[cfg(test)]
 mod tests_define_bullet;
 #[cfg(test)]
+mod tests_dialog_state;
+#[cfg(test)]
 mod tests_drawing_details;
 #[cfg(test)]
 mod tests_fit_one_page;
@@ -262,6 +264,8 @@ mod tests_forms;
 mod tests_frames;
 #[cfg(test)]
 mod tests_page_number_formats;
+#[cfg(test)]
+mod tests_page_setup;
 #[cfg(test)]
 mod tests_radio_groups;
 #[cfg(test)]

@@ -689,6 +689,9 @@ fn find_replace_and_go_to_open_like_word() {
     let mut s = s();
     run(&mut s, "text.insert", json!({"text": "cat dog cat"}));
     run(&mut s, "edit.find", json!({}));
+    assert_eq!(s.ui_requests.last(), Some(&json!({"focus": "navSearch"})));
+    assert!(s.view.nav_pane);
+    run(&mut s, "edit.advancedFind", json!({}));
     assert_eq!(s.ui_requests.last(), Some(&json!({"open": "find"})));
     s.dirty = false;
     run(&mut s, "edit.findReplace", json!({}));

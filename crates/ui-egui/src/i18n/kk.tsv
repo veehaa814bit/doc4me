@@ -1731,7 +1731,7 @@
 	Offset: Top	Ығысу: жоғары
 	Offset: Top Left	Ығысу: жоғары солға
 	Offset: Top Right	Ығысу: жоғары оңға
-	OK	OK
+	OK	ОК
 	Omit	Өткізіп жіберу
 	On	Қосулы
 	On: the caret glides to its new place when you type or use the arrow keys, and its blink fades. Off: it jumps and blinks on and off.	Қосулы: теру немесе көрсеткі пернелерін пайдалану кезінде курсор жаңа орнына сырғып барады, ал жыпылықтауы бәсеңдейді. Өшірулі: ол секіріп, жыпылықтап тұрады.
@@ -3026,7 +3026,7 @@
 	Margin width:	Margin width:
 	No resize	No resize
 	No schema references	No schema references
-	Optional	Optional
+	Optional	Міндетті емес
 	Optional, 0–1000	Optional, 0–1000
 	Pixels (0–100)	Pixels (0–100)
 	Remove Attribute	Remove Attribute
@@ -3046,7 +3046,7 @@
 	This document has no custom XML stores.	This document has no custom XML stores.
 	This store has no datastore properties part for schema references.	This store has no datastore properties part for schema references.
 	This store has no elements available for editing.	This store has no elements available for editing.
-	Value:	Value:
+	Value:	Мәні:
 	View and manage schema references associated with custom XML stores.	View and manage schema references associated with custom XML stores.
 	XML Element Attributes	XML Element Attributes
 	XML Options	XML Options
@@ -3063,7 +3063,7 @@
 	Applies to new blank documents. Open documents and templates keep their own fonts.	Applies to new blank documents. Open documents and templates keep their own fonts.
 	Black arrow	Black arrow
 	Book fold	Book fold
-	Bookmarks	Bookmarks
+	Bookmarks	Бетбелгілер
 	Bottom edge	Bottom edge
 	Bring in Front of Text	Bring in Front of Text
 	Bring to Front	Bring to Front
@@ -3083,7 +3083,7 @@
 	Checking for updates…	Checking for updates…
 	Chick	Chick
 	Choose a document to open	Choose a document to open
-	Clear all	Clear all
+	Clear all	Барлығын тазарту
 	Comes with Windows; not offered on its own	Comes with Windows; not offered on its own
 	Complex-script font:	Complex-script font:
 	Complex-script language:	Complex-script language:
@@ -3111,7 +3111,7 @@
 	Dot dot dash	Dot dot dash
 	Dot-dot-dash	Dot-dot-dash
 	Double wave	Double wave
-	Download	Download
+	Download	Жүктеп алу
 	Download from {publisher}	Download from {publisher}
 	Download the font, unpack the .zip file, then pick the font files:	Download the font, unpack the .zip file, then pick the font files:
 	Each line shows	Each line shows
@@ -3120,7 +3120,7 @@
 	Figures	Figures
 	Font Effects	Font Effects
 	Font in the document	Font in the document
-	Font size:	Font size:
+	Font size:	Қаріп өлшемі:
 	Fonts come with licence terms. Read the publisher's terms on the download page: following them is up to you.	Fonts come with licence terms. Read the publisher's terms on the download page: following them is up to you.
 	For the web app, register a Google Web application client and a Microsoft Single-page application redirect URI. The GitHub Pages redirect URI is https://veevie55.github.io/doc4me/oauth-callback.html; on another host use <site-base>/oauth-callback.html. Doc4Me uses PKCE for Microsoft sign-in, keeps access tokens only in browser memory, and stores only public client IDs in browser preferences. Saving requests the provider's write permission.	For the web app, register a Google Web application client and a Microsoft Single-page application redirect URI. The GitHub Pages redirect URI is https://veevie55.github.io/doc4me/oauth-callback.html; on another host use <site-base>/oauth-callback.html. Doc4Me uses PKCE for Microsoft sign-in, keeps access tokens only in browser memory, and stores only public client IDs in browser preferences. Saving requests the provider's write permission.
 	Formatting Pane	Formatting Pane
@@ -3141,7 +3141,7 @@
 	Label, number and title	Label, number and title
 	Language:	Language:
 	Large arrow	Large arrow
-	Later	Later
+	Later	Кейінірек
 	Line Arrangement	Line Arrangement
 	Link to:	Link to:
 	List name:	List name:
@@ -3170,7 +3170,7 @@
 	Only the release request is sent. No document or personal information is included. Change this in File › Options › General.	Only the release request is sent. No document or personal information is included. Change this in File › Options › General.
 	Open from Google Drive	Open from Google Drive
 	Open from Google Drive or OneDrive	Open from Google Drive or OneDrive
-	Open link	Open link
+	Open link	Сілтемені ашу
 	Open recovery copies…	Open recovery copies…
 	Or install it for every app: copy the font files to the .local/share/fonts folder in your home folder, then restart Doc4Me.	Or install it for every app: copy the font files to the .local/share/fonts folder in your home folder, then restart Doc4Me.
 	Or install it for every app: double-click each font file and choose Install in Font Book, then restart Doc4Me.	Or install it for every app: double-click each font file and choose Install in Font Book, then restart Doc4Me.
@@ -3270,7 +3270,7 @@
 	Font Embedding Settings	Font Embedding Settings
 	Format Chart	Format Chart
 	Format Selection	Format Selection
-	Full Screen	Full Screen
+	Full Screen	Толық экран
 	Header & Footer State	Header & Footer State
 	Hide Page Number on This Page	Hide Page Number on This Page
 	Insert Row or Column by Clicking	Insert Row or Column by Clicking
@@ -3301,7 +3301,7 @@
 # Audit-visible English fallback entries: localize in a future session.
 	Automatic follows the system region for new blank documents, default units, and decimal separators.	Automatic follows the system region for new blank documents, default units, and decimal separators.
 	Back to the formatting the text had when this opened	Back to the formatting the text had when this opened
-	Background	Background
+	Background	Фон
 	Border	Border
 	Bulgarian	Bulgarian
 	Chart Area	Chart Area
@@ -3395,7 +3395,7 @@
 	6 pages per sheet	6 pages per sheet
 	9 pages per sheet	9 pages per sheet
 	16 pages per sheet	16 pages per sheet
-	Booklet	Booklet
+	Booklet	Буклет
 	Booklet, right to left	Booklet, right to left
 	No scaling	No scaling
 	Cancel printing	Cancel printing
@@ -3417,7 +3417,7 @@
 	The page starts right after a table, so its page number can't be hidden on its own.	The page starts right after a table, so its page number can't be hidden on its own.
 	The page starts in the middle of a paragraph, so its page number can't be hidden on its own.	The page starts in the middle of a paragraph, so its page number can't be hidden on its own.
 	Series	Series
-	Solid	Solid
+	Solid	Тұтас
 	No line	No line
 	Compound type	Compound type
 	Dash type	Dash type
@@ -3431,11 +3431,11 @@
 	Undo {n} Actions	Undo {n} Actions
 	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes
 	Document name	Document name
-	Rename	Rename
+	Rename	Атын өзгерту
 	Strikethrough:	Strikethrough:
 	Word files keep one border all round the characters, so there are no separate sides.	Word files keep one border all round the characters, so there are no separate sides.
 	Remove older recovery backups while keeping the most recent readable copy?	Remove older recovery backups while keeping the most recent readable copy?
-	Discard	Discard
+	Discard	Елемеу
 	Item Color	Item Color
 	Use Style Color	Use Style Color
 	Reset to Parent	Reset to Parent
@@ -3452,7 +3452,7 @@
 	Special:	Special:
 	Hanging	Hanging
 	Before (pt):	Before (pt):
-	Multiple	Multiple
+	Multiple	Бірнеше бет
 	After (pt):	After (pt):
 	Lines:	Lines:
 	Points:	Points:
@@ -3479,7 +3479,7 @@
 	Editing is disabled	Editing is disabled
 	Select a picture first.	Select a picture first.
 	Exit Full Screen View	Exit Full Screen View
-	Unlock	Unlock
+	Unlock	Блоктан шығару
 	Once a day, Doc4Me asks GitHub whether a newer version has been released, then offers its download page. Only the request is sent.	Once a day, Doc4Me asks GitHub whether a newer version has been released, then offers its download page. Only the request is sent.
 	Use editing language	Use editing language
 	Local Hunspell dictionary folder	Local Hunspell dictionary folder
@@ -3519,7 +3519,7 @@
 	Separate text with	Separate text with
 	Commas	Commas
 	Other:	Other:
-	Stamp	Stamp
+	Stamp	Мөр
 	Receive	Receive
 	Draft and Check	Draft and Check
 	Assignment	Assignment
@@ -3545,10 +3545,10 @@
 	Top Right	Top Right
 	Bottom Right	Bottom Right
 	Bottom Left	Bottom Left
-	Blue	Blue
-	Red	Red
-	Black	Black
-	Stamps	Stamps
+	Blue	Көк
+	Red	Қызыл
+	Black	Қара
+	Stamps	Мөрлер
 	Delete Stamp	Delete Stamp
 	Export My Stamps	Export My Stamps
 	Import Stamps	Import Stamps
@@ -3589,11 +3589,11 @@
 	Complex-script language	Complex-script language
 	East Asian language	East Asian language
 	Don't check spelling or grammar	Don't check spelling or grammar
-	Right-to-left text	Right-to-left text
+	Right-to-left text	Оңнан солға мәтін
 	Complex script	Complex script
 	East Asian typography	East Asian typography
 	Text alignment	Text alignment
-	Text direction	Text direction
+	Text direction	Мәтін бағыты
 	Left indent (characters)	Left indent (characters)
 	Right indent (characters)	Right indent (characters)
 	First line (characters)	First line (characters)
@@ -3616,15 +3616,15 @@
 	Comma above	Comma above
 	Circle above	Circle above
 	Dot below	Dot below
-	Check Again	Check Again
+	Check Again	Қайта тексеру
 	Not in Dictionary	Not in Dictionary
-	Suggestions	Suggestions
+	Suggestions	Ұсыныстар
 	Ignore Once	Ignore Once
 	Change…	Change…
 	Change to:	Change to:
 	Add to AutoCorrect	Add to AutoCorrect
 	AutoCorrect Options…	AutoCorrect Options…
-	More options	More options
+	More options	Қосымша параметрлер
 	The document or selection changed. Check again to continue.	The document or selection changed. Check again to continue.
 	Recently Used Fonts	Recently Used Fonts
 	All Fonts	All Fonts
@@ -3637,7 +3637,7 @@
 	Formula:	Formula:
 	Number format:	Number format:
 	Paste function:	Paste function:
-	Column {n}	Column {n}
+	Column {n}	{n}-баған
 	Accept All Changes and Stop Tracking	Accept All Changes and Stop Tracking
 	Reject All Changes and Stop Tracking	Reject All Changes and Stop Tracking
 	Delete All Comments in Document	Delete All Comments in Document
@@ -3682,7 +3682,7 @@
 	Find “{text}” in the document	Find “{text}” in the document
 	Expand Selection	Expand Selection
 	Also: s2 (section), l10 (line), +2 or -1 (from here), %50 (halfway).	Also: s2 (section), l10 (line), +2 or -1 (from here), %50 (halfway).
-	Copy path	Copy path
+	Copy path	Жолды көшіру
 	Copied the document path	Copied the document path
 	The document is no longer on the recent list.	The document is no longer on the recent list.
 	Couldn't copy the document path.	Couldn't copy the document path.
@@ -3734,7 +3734,7 @@
 	Bookmark text	Bookmark text
 	Entire caption	Entire caption
 	Only label and number	Only label and number
-	Page number	Page number
+	Page number	Бет нөмірі
 	Above/below	Above/below
 	Edit Chart Title	Edit Chart Title
 	Edit Title…	Edit Title…
@@ -3772,13 +3772,13 @@
 	Dark Yellow	Dark Yellow
 	Gray-25%	Gray-25%
 	Gray-50%	Gray-50%
-	Green	Green
-	Pink	Pink
+	Green	Жасыл
+	Pink	Қызғылт
 	Teal	Teal
 	Turquoise	Turquoise
 	Violet	Violet
 	White	White
-	Yellow	Yellow
+	Yellow	Сары
 	Tab stop type	Tab stop type
 	Local font access is not supported by your browser.	Local font access is not supported by your browser.
 	Local font access was denied.	Local font access was denied.
@@ -3817,3 +3817,59 @@
 	Align to Margin	Align to Margin
 	Type a size in any unit, such as 3 cm or 300 px.	Type a size in any unit, such as 3 cm or 300 px.
 	Type a size in any unit, such as 5 cm or 300 px. The other side follows, so the picture keeps its proportions.	Type a size in any unit, such as 5 cm or 300 px. The other side follows, so the picture keeps its proportions.
+	1.5 lines	1.5 lines
+	Outline level:	Outline level:
+	Paper	Paper
+	Paper size:	Paper size:
+	Custom size	Арнайы өлшем
+	Section start:	Section start:
+	New Column	New Column
+	Selected text	Selected text
+	Header from Top	Header from Top
+	Footer from Bottom	Footer from Bottom
+	More Paper Sizes…	More Paper Sizes…
+	Custom Properties	Custom Properties
+	Advanced Properties…	Advanced Properties…
+	Modify	Modify
+	Property names are 1–{max} characters.	Property names are 1–{max} characters.
+	Property values are at most {max} bytes.	Property values are at most {max} bytes.
+	Only text properties can be changed.	Only text properties can be changed.
+	This document has no custom properties.	This document has no custom properties.
+	Properties that aren't text, such as numbers and dates, can only be deleted.	Properties that aren't text, such as numbers and dates, can only be deleted.
+	There are no records from {from} to {to}.	There are no records from {from} to {to}.
+	New documents based on this template	New documents based on this template
+	Edit Hyperlink	Edit Hyperlink
+	Edit Hyperlink…	Edit Hyperlink…
+	Copy Hyperlink	Copy Hyperlink
+	E-mail Address	E-mail Address
+	E-mail address:	E-mail address:
+	<<Selection in document>>	<<Selection in document>>
+	With Text Wrapping	With Text Wrapping
+	Top Left	Top Left
+	Top Center	Top Center
+	Middle Left	Middle Left
+	Middle Center	Middle Center
+	Middle Right	Middle Right
+	Bottom Center	Bottom Center
+	More Layout Options…	More Layout Options…
+	Imported 1 source	Imported 1 source
+	Imported {n} sources	Imported {n} sources
+	No new sources in that file	No new sources in that file
+	Added 1 font	Added 1 font
+	Added {n} fonts	Added {n} fonts
+	{names} and {n} more	{names} and {n} more
+	{added}; {count} couldn't be read: {names}	{added}; {count} couldn't be read: {names}
+	{added}; {n} skipped (limit {max})	{added}; {n} skipped (limit {max})
+	Saved {path}	Saved {path}
+	The embedded file isn't in the document any more.	The embedded file isn't in the document any more.
+	Word 2003 XML Document (*.xml)	Word 2003 XML Document (*.xml)
+	Import…	Импорттау…
+	Add the sources of a Word bibliography file (.xml) to this document.	Add the sources of a Word bibliography file (.xml) to this document.
+	Bibliography sources	Bibliography sources
+	Relative to original picture size	Relative to original picture size
+	Original size	Original size
+	{width} × {height} pixels	{width} × {height} pixels
+	Size settings	Size settings
+	Page Number Format	Page Number Format
+	Continue from previous section	Continue from previous section
+	Page numbering	Page numbering

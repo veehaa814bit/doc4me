@@ -382,6 +382,7 @@ fn services(file_dialog: file_dialogs::Hook, ctx: &egui::Context) -> Services {
         screen_clip: screen_clip::hook(ctx),
         fetch: Some(fetch::hook(ctx)),
         language_pack_root: prefs_enabled().then(doc4me_control_key::settings_dir).flatten(),
+        templates_dir: prefs_enabled().then(doc4me_control_key::settings_dir).flatten().map(|d| d.join("Templates")),
         cloud_drive: Some(cloud_drive::hook(ctx)),
         dictate: Some(dictate::hook(ctx)),
         make_default_app: default_apps::hook(),
@@ -566,9 +567,8 @@ fn main() -> eframe::Result {
                 let _ = app.run("ui.backstage", serde_json::json!({"value": true, "page": "home"}));
             }
             for f in files {
-                if let Err(e) = app.run("file.open", serde_json::json!({"path": f})) {
-                    log::warn!("{f}: {e}");
-                }
+                // A refusal is logged and on the status bar already.
+                let _ = app.open_from_platform(&f, None);
             }
             Ok(Box::new(App {
                 word: app,

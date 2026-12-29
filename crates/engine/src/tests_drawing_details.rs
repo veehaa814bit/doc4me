@@ -4,11 +4,11 @@
 use doc4me_doc::connector::{ArrowKind, ArrowSize};
 use doc4me_doc::para::InlineObject;
 use doc4me_doc::props::BreakClear;
-use doc4me_doc::{Document, StoryRef};
+use doc4me_doc::{Document, Pos, StoryRef};
 use serde_json::{Value, json};
 
-use crate::Session;
 use crate::cmd::insert::base64_encode;
+use crate::{Selection, Session};
 
 fn run(s: &mut Session, id: &str, v: Value) -> Value {
     s.run(id, &v).unwrap_or_else(|e| panic!("{id}: {e}"))
@@ -46,6 +46,56 @@ fn a_page_picture_is_set_restyled_and_removed() {
     run(&mut s, "design.pagePicture", json!({"data": base64_encode(&png())}));
     run(&mut s, "design.pageColor", json!({"color": null}));
     assert!(s.doc.settings.page_picture.is_none());
+}
+
+/// A link is one thing: the caret or a selection in it finds all of it, and removing it from there
+/// removes all of it, not the word at the caret. A caret at its end is outside.
+#[test]
+fn a_link_is_found_and_removed_whole() {
+    use crate::cmd::insert::link_here;
+    let mut s = Session::new(Document::from_text("See the long manual here"));
+    run(&mut s, "select.text", json!({"text": "the long manual"}));
+    run(&mut s, "insert.link", json!({"url": "https://example.org/", "tooltip": "Tip"}));
+    run(&mut s, "select.text", json!({"text": "long"}));
+    run(&mut s, "format.bold", json!({}));
+    let bounds = |s: &Session| link_here(s).map(|l| (l.from.off, l.to.off));
+    for (a, b, found) in [
+        (4, 4, None),
+        (5, 5, Some((4, 19))),
+        (9, 9, Some((4, 19))),
+        (19, 19, None),
+        (8, 12, Some((4, 19))),
+        (4, 19, Some((4, 19))),
+        (2, 9, None),
+        (9, 21, None),
+        (0, 2, None),
+    ] {
+        s.sel = Selection { anchor: Pos::body(0, a), focus: Pos::body(0, b) };
+        assert_eq!(bounds(&s), found, "{a}..{b}");
+    }
+    s.sel = Selection::caret(Pos::body(0, 6));
+    let l = link_here(&s).unwrap();
+    assert_eq!((l.url.as_str(), l.tooltip.as_deref()), ("https://example.org/", Some("Tip")));
+    run(&mut s, "insert.removeLink", json!({}));
+    let p = s.doc.body[0].as_para().unwrap();
+    assert!(p.runs.iter().all(|r| r.props.link.is_none() && r.props.link_info.is_none() && r.props.style.is_none()), "{:?}", p.runs);
+    assert_eq!(p.props_of_char(9).bold, Some(true), "its other formatting stays");
+    // Two links side by side are two; a selection over both removes both.
+    let mut s = Session::new(Document::new());
+    for (url, text) in [("https://a.example/", "one"), ("https://b.example/", "two")] {
+        run(&mut s, "insert.link", json!({"url": url, "text": text}));
+    }
+    s.sel = Selection::caret(Pos::body(0, 3));
+    assert_eq!(bounds(&s), None);
+    s.sel = Selection::caret(Pos::body(0, 4));
+    assert_eq!(bounds(&s), Some((3, 6)));
+    run(&mut s, "select.all", json!({}));
+    run(&mut s, "insert.removeLink", json!({}));
+    assert!(s.doc.body[0].as_para().unwrap().runs.iter().all(|r| r.props.link.is_none()));
+    // No text to display: the address is shown, not a link without text.
+    run(&mut s, "caret.docEnd", json!({}));
+    run(&mut s, "insert.link", json!({"url": "https://c.example/", "text": ""}));
+    assert!(s.doc.plain_text(StoryRef::Body).contains("https://c.example/"));
 }
 
 #[test]

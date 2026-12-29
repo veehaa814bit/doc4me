@@ -907,11 +907,12 @@ fn field_key(key: Key) -> bool {
 }
 
 pub fn global_shortcuts(app: &mut WordApp, ctx: &egui::Context) {
-    // Customize Keyboard records the keys pressed; they never run commands meanwhile.
     // The Markdown Source pane is the document: its field takes the editing keys, Ctrl+S and the
     // like still run.
     let source = app.session.md_source.is_some() && ctx.memory(|m| m.has_focus(crate::md_source::field_id(app)));
-    if crate::windows::any_canvas_focused(app) || matches!(app.dialog, Some(crate::dialogs::Dialog::CustomizeKeyboard { .. })) {
+    // Nothing runs under a dialog that is to be answered first (Customize Keyboard records the
+    // keys pressed).
+    if crate::windows::any_canvas_focused(app) || app.modal_open() {
         return;
     }
     // A box of the ribbon, a pane or the title bar has the keyboard: the shortcuts it doesn't use

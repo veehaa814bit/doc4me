@@ -3804,3 +3804,59 @@
 	Align to Margin	Align to Margin
 	Type a size in any unit, such as 3 cm or 300 px.	Type a size in any unit, such as 3 cm or 300 px.
 	Type a size in any unit, such as 5 cm or 300 px. The other side follows, so the picture keeps its proportions.	Type a size in any unit, such as 5 cm or 300 px. The other side follows, so the picture keeps its proportions.
+	1.5 lines	1.5 lines
+	Outline level:	Outline level:
+	Paper	Paper
+	Paper size:	Paper size:
+	Custom size	Custom size
+	Section start:	Section start:
+	New Column	New Column
+	Selected text	Selected text
+	Header from Top	Header from Top
+	Footer from Bottom	Footer from Bottom
+	More Paper Sizes…	More Paper Sizes…
+	Custom Properties	Custom Properties
+	Advanced Properties…	Advanced Properties…
+	Modify	Modify
+	Property names are 1–{max} characters.	Property names are 1–{max} characters.
+	Property values are at most {max} bytes.	Property values are at most {max} bytes.
+	Only text properties can be changed.	Only text properties can be changed.
+	This document has no custom properties.	This document has no custom properties.
+	Properties that aren't text, such as numbers and dates, can only be deleted.	Properties that aren't text, such as numbers and dates, can only be deleted.
+	There are no records from {from} to {to}.	There are no records from {from} to {to}.
+	New documents based on this template	New documents based on this template
+	Edit Hyperlink	Edit Hyperlink
+	Edit Hyperlink…	Edit Hyperlink…
+	Copy Hyperlink	Copy Hyperlink
+	E-mail Address	E-mail Address
+	E-mail address:	E-mail address:
+	<<Selection in document>>	<<Selection in document>>
+	With Text Wrapping	With Text Wrapping
+	Top Left	Top Left
+	Top Center	Top Center
+	Middle Left	Middle Left
+	Middle Center	Middle Center
+	Middle Right	Middle Right
+	Bottom Center	Bottom Center
+	More Layout Options…	More Layout Options…
+	Imported 1 source	Imported 1 source
+	Imported {n} sources	Imported {n} sources
+	No new sources in that file	No new sources in that file
+	Added 1 font	Added 1 font
+	Added {n} fonts	Added {n} fonts
+	{names} and {n} more	{names} and {n} more
+	{added}; {count} couldn't be read: {names}	{added}; {count} couldn't be read: {names}
+	{added}; {n} skipped (limit {max})	{added}; {n} skipped (limit {max})
+	Saved {path}	Saved {path}
+	The embedded file isn't in the document any more.	The embedded file isn't in the document any more.
+	Word 2003 XML Document (*.xml)	Word 2003 XML Document (*.xml)
+	Import…	Import…
+	Add the sources of a Word bibliography file (.xml) to this document.	Add the sources of a Word bibliography file (.xml) to this document.
+	Bibliography sources	Bibliography sources
+	Relative to original picture size	Relative to original picture size
+	Original size	Original size
+	{width} × {height} pixels	{width} × {height} pixels
+	Size settings	Size settings
+	Page Number Format	Page Number Format
+	Continue from previous section	Continue from previous section
+	Page numbering	Page numbering

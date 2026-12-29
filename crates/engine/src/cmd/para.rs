@@ -211,7 +211,7 @@ pub fn specs() -> Vec<CommandSpec> {
             fmt(s, &|p| p.outline_level = l)
         }),
         CommandSpec::new("para.set", "Set Paragraph Formatting", "Home › Paragraph › Paragraph", set_props)
-        .params(r#"{"props": ParaProps, "onPage"?: {"align"?: "left|center|right|justify|distribute", "left"?: pt, "right"?: pt} (alignment and indents as seen on the page: each paragraph's own direction, after `props`, says which edge is its start)}"#),
+        .params(r#"{"props": ParaProps, "onPage"?: {"align"?: "left|center|right|justify|distribute|thaiDistribute", "left"?: pt, "right"?: pt} (alignment and indents as seen on the page: each paragraph's own direction, after `props`, says which edge is its start)}"#),
         CommandSpec::new("para.dialog", "Paragraph Settings", "Home › Paragraph", |s, _| {
             s.push_ui_request(json!({"open": "paragraph"}));
             sel_result(s)
@@ -219,7 +219,7 @@ pub fn specs() -> Vec<CommandSpec> {
         .pure(),
         CommandSpec::new("styles.create", "Create a Style", "Home › Styles", create_style).params(r#"{"name": string, "basedOn"?: string, "fromSelection"?: bool}"#),
         CommandSpec::new("styles.modify", "Modify Style", "Home › Styles", modify_style).params(
-            r#"{"style": string, "chr"?: CharProps, "para"?: ParaProps, "name"?: string, "next"?: string, "basedOn"?: style | null, "list"?: {"num"?: id, "kind"?: kind} | null, "listLevel"?: 0..8, "clear"?: ["shading"|"borders"], "resetFormatting"?: bool}"#,
+            r#"{"style": string, "chr"?: CharProps, "para"?: ParaProps, "name"?: string, "next"?: string, "basedOn"?: style | null, "list"?: {"num"?: id, "kind"?: kind} | null, "listLevel"?: 0..8, "clear"?: ["shading"|"borders"|"underlineColor"], "resetFormatting"?: bool, "newDocuments"?: bool (new blank documents have the style like this too; when that can't be saved, nothing changes)}"#,
         ),
         CommandSpec::new("styles.updateToMatch", "Update Style to Match Selection", "Home › Styles", update_to_match).params(r#"{"style"?: string}"#),
         CommandSpec::new("styles.delete", "Delete Style", "Home › Styles", delete_style).params(r#"{"style": string (name or id; custom styles only)}"#),
@@ -343,6 +343,7 @@ fn set_props(s: &mut Session, v: &Value) -> CmdResult {
         Some("right") => Some(Align::Right),
         Some("justify" | "both") => Some(Align::Justify),
         Some("distribute") => Some(Align::Distribute),
+        Some("thaiDistribute") => Some(Align::ThaiDistribute),
         Some(x) => return Err(CmdError::Params(format!("unknown alignment `{x}`"))),
     };
     let indent = |k: &str| p::f32(&page, k).map(|x| x.clamp(-1584.0, 1584.0));
@@ -352,7 +353,8 @@ fn set_props(s: &mut Session, v: &Value) -> CmdResult {
     let keeps_lock = v.pointer("/props/frame").is_some_and(|f| f.is_object() && f.get("anchorLock").is_none());
     for path in s.selected_paragraph_paths() {
         let Some(para) = s.doc.para(story, &path) else { continue };
-        let rtl = s.doc.styles.resolve_para(&para.props.clone().overlaid(&props)).bidi;
+        let new = s.doc.styles.resolve_para(&para.props.clone().overlaid(&props));
+        let (rtl, auto) = (new.bidi, (new.space_before_auto, new.space_after_auto));
         let locked = keeps_lock && para.props.frame.as_ref().is_some_and(|f| f.anchor_lock);
         let para = s.doc.para_mut(story, &path)?;
         para.props.overlay(&props);
@@ -368,6 +370,13 @@ fn set_props(s: &mut Session, v: &Value) -> CmdResult {
         }
         if let Some(x) = end {
             para.props.indent_right = Some(x);
+        }
+        // Space given in points takes the place of automatic spacing.
+        if props.space_before.is_some() && props.space_before_auto.is_none() && auto.0 {
+            para.props.space_before_auto = Some(false);
+        }
+        if props.space_after.is_some() && props.space_after_auto.is_none() && auto.1 {
+            para.props.space_after_auto = Some(false);
         }
         para.touch();
         // An indent given in points wins over one in characters, the paragraph's own or its
@@ -1660,8 +1669,9 @@ fn modify_style(s: &mut Session, v: &Value) -> CmdResult {
     }
     // The space before/after given in points wins over the style's spacing in lines, its own or
     // inherited, unless the lines are given too: as for a paragraph, `w:beforeLines="0"`.
+    let inherited = s.doc.styles.para_style_props(&id).0;
+    let auto = (inherited.space_before_auto == Some(true), inherited.space_after_auto == Some(true));
     let cancel = para.as_ref().map(|pp| {
-        let inherited = s.doc.styles.para_style_props(&id).0;
         let points_only = |pt: Option<f32>, lines: Option<f32>, have: Option<f32>| pt.is_some() && lines.is_none() && have.is_some_and(|l| l != 0.0);
         (
             points_only(pp.space_before, pp.space_before_lines, inherited.space_before_lines),
@@ -1753,6 +1763,7 @@ fn modify_style(s: &mut Session, v: &Value) -> CmdResult {
         match c.as_str() {
             "shading" => st.para.shading = None,
             "borders" => st.para.borders = None,
+            "underlineColor" => st.chr.underline_color = None,
             _ => {}
         }
     }
@@ -1761,6 +1772,13 @@ fn modify_style(s: &mut Session, v: &Value) -> CmdResult {
             st.numbering_from_base = false;
         }
         st.para.overlay(&pp);
+        // Points put an end to the style's automatic spacing, its own or inherited.
+        if pp.space_before.is_some() && pp.space_before_auto.is_none() && auto.0 {
+            st.para.space_before_auto = Some(false);
+        }
+        if pp.space_after.is_some() && pp.space_after_auto.is_none() && auto.1 {
+            st.para.space_after_auto = Some(false);
+        }
         st.para.cancel_char_indents(
             pp.indent_left.is_some() && pp.indent_left_chars.is_none(),
             pp.indent_right.is_some() && pp.indent_right_chars.is_none(),
@@ -1788,6 +1806,9 @@ fn modify_style(s: &mut Session, v: &Value) -> CmdResult {
     std::sync::Arc::make_mut(&mut s.doc.styles).follow_base_lists();
     // Every paragraph's layout depends on styles: bump all revisions.
     touch_all(s);
+    if p::bool(v, "newDocuments") == Some(true) {
+        super::defaults::set_styles(s, &json!({"style": id, "scope": "new"}))?;
+    }
     sel_result(s)
 }
 

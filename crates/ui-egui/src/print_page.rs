@@ -409,10 +409,11 @@ fn settings_panel(app: &mut WordApp, ui: &mut Ui, panel: Rect, lay: &DocLayout, 
     });
 }
 
-const SAVE_FORMATS: [(&str, &str, &str, (u8, u8, u8)); 11] = [
+const SAVE_FORMATS: [(&str, &str, &str, (u8, u8, u8)); 12] = [
     ("PDF document (*.pdf)", "pdf", "PDF", (220, 38, 38)),
     ("Word document (*.docx)", "docx", "DOC", (43, 87, 154)),
     ("Word XML Document (*.xml)", "xml", "XML", (79, 122, 199)),
+    ("Word 2003 XML Document (*.xml)", EXPORT_WORD_2003, "XML", (106, 121, 153)),
     ("OpenDocument Text (*.odt)", "odt", "ODT", (14, 165, 233)),
     ("Rich Text Format (*.rtf)", "rtf", "RTF", (124, 58, 237)),
     ("Web page (*.html)", "html", "HTM", (234, 88, 12)),
@@ -531,11 +532,20 @@ fn preview(app: &mut WordApp, ui: &mut Ui, lay: &DocLayout, total: usize) {
     });
 }
 
-/// The "save a copy" formats: name and extension.
-pub(crate) const EXPORT_FORMATS: [(&str, &str); 13] = [
+/// The export type that writes Word 2003 XML, whose files end in .xml like Word XML's.
+pub(crate) const EXPORT_WORD_2003: &str = doc4me_engine::cmd::file::FORMAT_WORD_2003;
+
+/// The ending of the files the export type `ext` writes.
+pub(crate) fn export_file_ext(ext: &str) -> &str {
+    if ext == EXPORT_WORD_2003 { "xml" } else { ext }
+}
+
+/// The "save a copy" formats: name and type (its extension, but for [`EXPORT_WORD_2003`]).
+pub(crate) const EXPORT_FORMATS: [(&str, &str); 14] = [
     ("PDF document (*.pdf)", "pdf"),
     ("Word document (*.docx)", "docx"),
     ("Word XML Document (*.xml)", "xml"),
+    ("Word 2003 XML Document (*.xml)", EXPORT_WORD_2003),
     ("OpenDocument Text (*.odt)", "odt"),
     ("OpenDocument Text Template (*.ott)", "ott"),
     ("Flat OpenDocument Text (*.fodt)", "fodt"),

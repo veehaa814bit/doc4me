@@ -26,8 +26,8 @@ type Request = (FileDialogRequest, Sender<FileDialogAnswer>);
 /// The `Services::file_dialog` hook.
 pub type Hook = Box<dyn Fn(FileDialogRequest) -> Receiver<FileDialogAnswer>>;
 
-/// A picker's answer, waited for off the UI thread.
-type Picking = Pin<Box<dyn Future<Output = Option<rfd::FileHandle>> + Send>>;
+/// A picker's answer (none: cancelled), waited for off the UI thread.
+type Picking = Pin<Box<dyn Future<Output = Vec<rfd::FileHandle>> + Send>>;
 
 /// Shows the dialogs the app queued; lives in the eframe app, which has the window.
 pub struct Launcher {
@@ -56,14 +56,25 @@ impl Launcher {
             // Built here, on the UI thread: macOS shows the panel as a sheet on the window now.
             let mut dialog = rfd::AsyncFileDialog::new().set_parent(parent);
             // File › Options › Advanced › File Locations: the folder to start in.
-            if let FileDialogRequest::Open { dir: Some(d), .. } | FileDialogRequest::Save { dir: Some(d), .. } = &req {
+            if let FileDialogRequest::Open { dir: Some(d), .. }
+            | FileDialogRequest::OpenMany { dir: Some(d), .. }
+            | FileDialogRequest::Save { dir: Some(d), .. } = &req
+            {
                 dialog = dialog.set_directory(d);
             }
             let picking: Picking = match req {
-                FileDialogRequest::Open { purpose, .. } => Box::pin(open_filters(dialog, &purpose).pick_file()),
+                FileDialogRequest::Open { purpose, .. } => {
+                    let one = open_filters(dialog, &purpose).pick_file();
+                    Box::pin(async move { one.await.into_iter().collect() })
+                }
+                FileDialogRequest::OpenMany { purpose, .. } => {
+                    let many = open_filters(dialog, &purpose).pick_files();
+                    Box::pin(async move { many.await.unwrap_or_default() })
+                }
                 FileDialogRequest::Save { name, .. } => {
                     let exts = save_exts(&name);
-                    Box::pin(dialog.set_file_name(name).add_filter("Documents", &exts).save_file())
+                    let save = dialog.set_file_name(name).add_filter("Documents", &exts).save_file();
+                    Box::pin(async move { save.await.into_iter().collect() })
                 }
             };
             let ctx = self.ctx.clone();
@@ -71,7 +82,7 @@ impl Launcher {
                 // The picker only starts when first polled: without a system dialog it never does.
                 let picked = match no_system_dialog() {
                     Some(reason) => Err(reason),
-                    None => Ok(pollster::block_on(picking).map(|f| f.path().to_string_lossy().to_string())),
+                    None => Ok(pollster::block_on(picking).iter().map(|f| f.path().to_string_lossy().to_string()).collect()),
                 };
                 let _ = answer.send(picked);
                 ctx.request_repaint();

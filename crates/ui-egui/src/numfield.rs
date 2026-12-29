@@ -37,33 +37,68 @@ pub struct NumField<'a> {
     formatter: Option<Formatter<'a>>,
     parser: Option<Parser<'a>>,
     spinner: bool,
+    width: Option<f32>,
 }
 
 impl<'a> NumField<'a> {
     pub fn new<N: Numeric>(value: &'a mut N) -> Self {
-        let mut field = Self {
-            get_set: Box::new(move |v: Option<f64>| {
-                if let Some(v) = v {
-                    *value = N::from_f64(v);
-                }
-                value.to_f64()
-            }),
-            speed: 1.0,
-            range: f64::NEG_INFINITY..=f64::INFINITY,
-            clamp_existing: true,
-            min_decimals: 0,
-            max_decimals: None,
-            suffix: String::new(),
-            formatter: None,
-            parser: None,
-            spinner: false,
-        };
+        let mut field = Self::over(Box::new(move |v: Option<f64>| {
+            if let Some(v) = v {
+                *value = N::from_f64(v);
+            }
+            value.to_f64()
+        }));
         if N::INTEGRAL {
             field.max_decimals = Some(0);
             field.range = N::MIN.to_f64()..=N::MAX.to_f64();
             field.speed = 0.25;
         }
         field
+    }
+
+    /// A box for a value that can be missing (the selection's differ), which it shows blank until a
+    /// number is typed. The box shows the value divided by `per`: points per unit, or 1.
+    pub fn maybe(value: &'a mut Option<f32>, per: f32) -> Self {
+        let per = if per.is_finite() && per > 0.0 { f64::from(per) } else { 1.0 };
+        Self::over(Box::new(move |v: Option<f64>| {
+            if let Some(v) = v {
+                *value = v.is_finite().then_some((v * per) as f32);
+            }
+            value.map_or(f64::NAN, |v| f64::from(v) / per)
+        }))
+    }
+
+    /// A box for a length in points shown in a unit of `per` points.
+    pub fn scaled(value: &'a mut f32, per: f32) -> Self {
+        let per = if per.is_finite() && per > 0.0 { f64::from(per) } else { 1.0 };
+        Self::over(Box::new(move |v: Option<f64>| {
+            if let Some(v) = v {
+                *value = (v * per) as f32;
+            }
+            f64::from(*value) / per
+        }))
+    }
+
+    fn over(get_set: Box<dyn FnMut(Option<f64>) -> f64 + 'a>) -> Self {
+        Self {
+            get_set,
+            speed: 1.0,
+            range: f64::NEG_INFINITY..=f64::INFINITY,
+            clamp_existing: false,
+            min_decimals: 0,
+            max_decimals: None,
+            suffix: String::new(),
+            formatter: None,
+            parser: None,
+            spinner: false,
+            width: None,
+        }
+    }
+
+    /// A box of this width whatever is in it: longer text scrolls inside.
+    pub fn width(mut self, width: f32) -> Self {
+        self.width = Some(width);
+        self
     }
 
     /// How much the arrow keys change the value (and so how many decimals it shows).
@@ -83,8 +118,8 @@ impl<'a> NumField<'a> {
         self
     }
 
-    /// Whether a value outside the range is pulled into it when the field is drawn (default), or kept
-    /// until the user edits it.
+    /// Whether a value outside the range is pulled into it when the field is drawn, or kept until the
+    /// user edits it (the default: showing a document's value never changes it).
     pub fn clamp_existing_to_range(mut self, clamp: bool) -> Self {
         self.clamp_existing = clamp;
         self
@@ -109,6 +144,16 @@ impl<'a> NumField<'a> {
         self.parser = Some(Box::new(parser));
         self
     }
+}
+
+/// Whether a box's number is still what it was: a blank one stays blank.
+fn same(a: f64, b: f64) -> bool {
+    a == b || (a.is_nan() && b.is_nan())
+}
+
+/// The number the steps start from: 0 in a blank box.
+fn or_zero(value: f64) -> f64 {
+    if value.is_nan() { 0.0 } else { value }
 }
 
 fn clamp_to(value: f64, range: &RangeInclusive<f64>) -> f64 {
@@ -136,7 +181,7 @@ pub(crate) fn parse_plain(text: &str) -> Option<f64> {
 
 impl Widget for NumField<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let Self { mut get_set, speed, range, clamp_existing, min_decimals, max_decimals, suffix, formatter, parser, spinner } = self;
+        let Self { mut get_set, speed, range, clamp_existing, min_decimals, max_decimals, suffix, formatter, parser, spinner, width } = self;
         let id: Id = ui.next_auto_id();
         let focused = ui.is_enabled() && ui.memory_mut(|m| m.has_focus(id));
         // The text kept from the last frame; none on the first frame with the focus.
@@ -156,18 +201,19 @@ impl Widget for NumField<'_> {
         if clamp_existing {
             value = clamp_to(value, &range);
         }
-        if value != before {
+        if !same(value, before) {
             get_set(Some(value));
         }
         let format = |v: f64| match &formatter {
-            Some(f) => f(v, auto..=most),
-            None => egui::emath::format_with_decimals_in_range(v, auto..=most),
+            _ if v.is_nan() => String::new(),
+            Some(f) => format!("{}{suffix}", f(v, auto..=most)),
+            None => format!("{}{suffix}", egui::emath::format_with_decimals_in_range(v, auto..=most)),
         };
         let parse = |t: &str| match &parser {
             Some(p) => p(t),
             None => parse_plain(t),
         };
-        let shown = format!("{}{suffix}", format(value));
+        let shown = format(value);
 
         // The arrow keys step the value while the field has the focus.
         let mut kept_stale = false;
@@ -176,14 +222,14 @@ impl Widget for NumField<'_> {
                 i.count_and_consume_key(Modifiers::NONE, Key::ArrowUp) as f64 - i.count_and_consume_key(Modifiers::NONE, Key::ArrowDown) as f64
             });
             if steps != 0.0 {
-                value = clamp_to(egui::emath::round_to_decimals(value + speed * steps, auto), &range);
+                value = clamp_to(egui::emath::round_to_decimals(or_zero(value) + speed * steps, auto), &range);
                 get_set(Some(value));
                 kept_stale = true;
             }
         }
-        let shown = if value == before { shown } else { format!("{}{suffix}", format(value)) };
+        let shown = if same(value, before) { shown } else { format(value) };
 
-        let editing = kept.filter(|e| e.value == value && !kept_stale);
+        let editing = kept.filter(|e| same(e.value, value) && !kept_stale);
         // Where Escape goes back to: the value when editing began (kept even in the frame egui took the focus).
         let start = editing.as_ref().map(|e| e.start).or(stored_start).unwrap_or(value);
         let mut text = editing.map_or_else(|| shown.clone(), |e| e.text);
@@ -193,14 +239,15 @@ impl Widget for NumField<'_> {
         let color = ui.visuals().text_color();
         let text_w = ui.painter().layout_no_wrap(shown.clone(), font.clone(), color).size().x;
         let pad = ui.spacing().button_padding;
-        let inner_w = (text_w + 6.0).max(ui.spacing().interact_size.x - 2.0 * pad.x);
+        let inner_w = width.map_or_else(|| (text_w + 6.0).max(ui.spacing().interact_size.x - 2.0 * pad.x), |w| (w - 2.0 * pad.x).max(8.0));
         let escape_key = ui.input(|i| i.key_pressed(Key::Escape));
         let edit = TextEdit::singleline(&mut text)
             .id(id)
-            .clip_text(false)
+            .clip_text(width.is_some())
             .horizontal_align(Align::Center)
             .margin(pad)
-            .min_size(ui.spacing().interact_size)
+            // A set width holds in a grid too, whose column starts as narrow as its labels.
+            .min_size(egui::vec2(width.unwrap_or(ui.spacing().interact_size.x), ui.spacing().interact_size.y))
             .desired_width(inner_w)
             .font(font);
         let (mut response, spun) = if spinner {
@@ -252,10 +299,10 @@ impl Widget for NumField<'_> {
         // A spinner button steps from the number as it stands, after anything typed was read.
         if spun != 0.0 {
             let now = get_set(None);
-            get_set(Some(clamp_to(egui::emath::round_to_decimals(now + speed * spun, auto), &range)));
+            get_set(Some(clamp_to(egui::emath::round_to_decimals(or_zero(now) + speed * spun, auto), &range)));
         }
 
-        if get_set(None) != before {
+        if !same(get_set(None), before) {
             response.mark_changed();
         }
         response
@@ -308,7 +355,7 @@ mod tests {
         h
     }
 
-    fn input<'a>(h: &'a egui_kittest::Harness<'static, f32>) -> egui_kittest::Node<'a> {
+    fn input<'a, S>(h: &'a egui_kittest::Harness<'static, S>) -> egui_kittest::Node<'a> {
         h.get_by_role(Role::TextInput)
     }
 
@@ -418,5 +465,40 @@ mod tests {
         h.event(egui::Event::Key { key: egui::Key::ArrowUp, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() });
         h.run_steps(3);
         assert_eq!(*h.state(), 2.0, "the Up key adds the step");
+    }
+
+    /// A blank box takes the first number typed or stepped to, a minus sign first or not, and one of
+    /// a set width keeps it whatever is typed.
+    #[test]
+    fn a_blank_box_takes_a_number_and_keeps_its_width() {
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(300.0, 100.0)).build_ui_state(
+            |ui, v: &mut Option<f32>| {
+                egui::Grid::new("g").show(ui, |ui| {
+                    ui.label("i");
+                    ui.end_row();
+                    ui.add(NumField::maybe(v, 28.0).range(-10.0..=1e9).max_decimals(2).suffix(" cm").width(70.0));
+                    ui.label("j");
+                });
+            },
+            None,
+        );
+        h.run_steps(3);
+        assert_eq!((input(&h).value().as_deref(), h.state()), (Some(""), &None));
+        input(&h).click();
+        h.run_steps(3);
+        assert_eq!(h.state(), &None, "looking at it changes nothing");
+        for text in ["-", "2"] {
+            h.event(egui::Event::Text(text.into()));
+            h.run_steps(2);
+        }
+        assert_eq!(h.state(), &Some(-56.0));
+        h.event(egui::Event::Text("0".repeat(40)));
+        h.run_steps(2);
+        assert_eq!(input(&h).rect().width(), 70.0);
+        *h.state_mut() = None;
+        h.run_steps(2);
+        h.key_press(egui::Key::ArrowUp);
+        h.run_steps(2);
+        assert_eq!(h.state(), &Some(28.0), "steps start at 0");
     }
 }

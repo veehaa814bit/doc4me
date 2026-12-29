@@ -287,9 +287,9 @@ mod tests {
 
         let mut c = app();
         c.apply_prefs(
-            serde_json::from_str(r#"{"tab": "Insert", "keyboard": {"assigned": {"Mod+Q": "gone.command", "Bad+": 1}, "removed": 7}}"#).unwrap(),
+            serde_json::from_str(r#"{"dark": true, "keyboard": {"assigned": {"Mod+Q": "gone.command", "Bad+": 1}, "removed": 7}}"#).unwrap(),
         );
-        assert_eq!(c.ui.tab, "Insert");
+        assert_eq!(c.ui.theme, crate::theme::Appearance::Dark);
         assert!(c.session.keymap.is_empty());
     }
 }

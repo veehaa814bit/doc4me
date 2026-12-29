@@ -374,6 +374,33 @@ mod tests {
         assert!(a.title_stem().starts_with("Document1"), "{}", a.title_stem());
     }
 
+    /// A document comes back scrolled to where it was read, not to its caret.
+    #[test]
+    fn a_document_comes_back_at_the_place_it_was_read() {
+        let mut a = app();
+        a.run("text.insert", json!({"text": "First draft\n".repeat(200)})).unwrap();
+        a.run("caret.docStart", json!({})).unwrap();
+        let first = a.session.document_id();
+        let mut h = harness(a);
+        h.run_steps(6);
+        for zoom in [100.0, 60.0] {
+            h.state_mut().run("view.zoom", json!({"value": zoom})).unwrap();
+            h.run_steps(3);
+            h.state_mut().canvas.request_scroll(egui::vec2(0.0, 700.0));
+            h.run_steps(3);
+            let scrolled = h.state().canvas.scroll_offset;
+            assert!(scrolled.y > 300.0, "{scrolled:?}");
+            h.state_mut().run("file.new", json!({})).unwrap();
+            h.run_steps(4);
+            assert_ne!(h.state().session.document_id(), first);
+            h.state_mut().show_document(first).unwrap();
+            h.run_steps(4);
+            assert_eq!(h.state().session.document_id(), first);
+            let back = h.state().canvas.scroll_offset;
+            assert!((back - scrolled).length() < 1.0, "{zoom}%: {back:?} {scrolled:?}");
+        }
+    }
+
     /// Close with two documents open asks about the shown one's changes; after Don't Save the
     /// other one shows.
     #[test]

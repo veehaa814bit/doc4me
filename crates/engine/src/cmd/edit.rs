@@ -201,8 +201,9 @@ pub fn specs() -> Vec<CommandSpec> {
         .params(r#"{"text"?: string, "matchCase"?: bool, "wholeWord"?: bool, "regex"?: bool}"#)
         .pure(),
         CommandSpec::new("edit.replace", "Replace", "Home › Editing", replace)
-            .key("Mod+H")
             .params(r#"{"text": string, "with": string, …options of edit.replaceAll} — replaces the match only when it is already selected, then selects the next one; a first call on a caret replaces nothing. → {"replaced": 0 | 1, "remaining": n, "selected": {start, end} | null}"#),
+        // Ctrl+H opens the dialog on its Replace tab. (`edit.replace` had the key: it failed before any
+        // search and after one replaced the text at once.)
         CommandSpec::new("edit.findReplace", "Find and Replace", "Home › Editing", |s, v| {
             let tab = match p::str(v, "tab").unwrap_or("replace") {
                 t @ ("find" | "replace" | "goto") => t,
@@ -211,6 +212,8 @@ pub fn specs() -> Vec<CommandSpec> {
             s.push_ui_request(json!({"open": tab}));
             Ok(json!({"open": tab}))
         })
+        // Word for Mac's own key is ⌃H.
+        .key(super::mac_or("Mod+H / Ctrl+H", "Mod+H"))
         .params(r#"{"tab"?: "find|replace|goto" (default replace)}"#)
         .pure(),
         CommandSpec::new("edit.replaceAll", "Replace All", "Home › Editing › Replace", replace_all)
@@ -1065,7 +1068,7 @@ fn find(s: &mut Session, v: &Value) -> CmdResult {
     read_opts(s, v);
     if p::str(v, "text").is_none() {
         s.view.nav_pane = true;
-        s.push_ui_request(json!({"open": "find"}));
+        s.push_ui_request(json!({"focus": "navSearch"}));
         return Ok(json!({"count": s.find.results.len()}));
     }
     let story = s.sel.focus.story;

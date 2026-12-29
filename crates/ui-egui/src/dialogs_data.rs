@@ -75,7 +75,7 @@ pub enum DataDialog {
     /// Merge (Word's Merge to New Document and Merge to Printer, or the Mail Merge Helper's Merge
     /// with its Merge to choice; `fixed` when the button chose where): to the printer or a new
     /// document, which records (0 all, 1 the current one, 2 from–to), whether blank lines print.
-    Merge { fixed: bool, printer: bool, records: u8, from: u32, to: u32, blank_lines: bool },
+    Merge { fixed: bool, printer: bool, records: u8, from: u32, to: u32, blank_lines: bool, message: String },
     /// The Mail Merge Helper: a merge set up in three steps. `picking` says what the next picked
     /// file is (1 a header source, 2 a data source).
     MergeHelper { picking: u8, message: String },
@@ -196,7 +196,15 @@ pub fn open(name: &str, app: &mut WordApp) -> Option<DataDialog> {
         }
         "merge" | "mergeToNew" | "mergeToPrinter" => {
             let n = app.session.merge.rows.len().max(1) as u32;
-            DataDialog::Merge { fixed: name != "merge", printer: name == "mergeToPrinter", records: 0, from: 1, to: n, blank_lines: false }
+            DataDialog::Merge {
+                fixed: name != "merge",
+                printer: name == "mergeToPrinter",
+                records: 0,
+                from: 1,
+                to: n,
+                blank_lines: false,
+                message: String::new(),
+            }
         }
         "mailMergeHelper" => DataDialog::MergeHelper { picking: 0, message: String::new() },
         "grammarSettings" => {
@@ -222,7 +230,9 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, d: &mut DataDialog) -> bool {
         DataDialog::FilterSort { tab, fields, rules, sort } => filter_sort(app, ui, tab, fields, rules, sort),
         DataDialog::TableAutoFormat { styles, style, look } => table_autoformat(app, ui, styles, style, look),
         DataDialog::AutoFormatReview { changes, reviewing } => autoformat_review(app, ui, changes, reviewing),
-        DataDialog::Merge { fixed, printer, records, from, to, blank_lines } => merge(app, ui, *fixed, printer, records, from, to, blank_lines),
+        DataDialog::Merge { fixed, printer, records, from, to, blank_lines, message } => {
+            merge(app, ui, *fixed, printer, records, (from, to), blank_lines, message)
+        }
         DataDialog::MergeHelper { picking, message } => merge_helper(app, ui, picking, message),
         DataDialog::HeaderSource { fields, name, selected, saving, message } => header_source(app, ui, fields, name, selected, saving, message),
         DataDialog::GrammarSettings { rules } => grammar_settings(app, ui, rules),
@@ -662,9 +672,9 @@ fn merge(
     fixed: bool,
     printer: &mut bool,
     records: &mut u8,
-    from: &mut u32,
-    to: &mut u32,
+    (from, to): (&mut u32, &mut u32),
     blank_lines: &mut bool,
+    message: &mut String,
 ) -> bool {
     let n = app.session.merge.rows.len();
     let last = n.max(1) as u32;
@@ -682,12 +692,17 @@ fn merge(
     ui.radio_value(records, 1, tl!("Current record"));
     ui.horizontal(|ui| {
         ui.radio_value(records, 2, tl!("From:"));
-        ui.add(egui::DragValue::new(from).range(1..=last).clamp_existing_to_range(false));
-        ui.label(tl!("To:"));
-        ui.add(egui::DragValue::new(to).range(1..=last).clamp_existing_to_range(false));
+        // Record numbers are whole: 1.9 isn't rounded to another record.
+        let whole = |text: &str| text.trim().parse::<u32>().ok().map(f64::from);
+        let first = ui.add(egui::DragValue::new(from).range(1..=last).clamp_existing_to_range(false).custom_parser(whole)).changed();
+        let label = ui.label(tl!("To:"));
+        let end =
+            ui.add(egui::DragValue::new(to).range(1..=last).clamp_existing_to_range(false).custom_parser(whole)).labelled_by(label.id).changed();
+        if first || end {
+            *records = 2;
+            message.clear();
+        }
     });
-    *from = (*from).clamp(1, last);
-    *to = (*to).clamp(*from, last);
     heading(ui, "When merging records");
     ui.radio_value(blank_lines, false, tl!("Don't print blank lines when data fields are empty"));
     ui.radio_value(blank_lines, true, tl!("Print blank lines when data fields are empty"));
@@ -705,7 +720,14 @@ fn merge(
         run(app, id, p);
         return true;
     }
+    if !message.is_empty() {
+        ui.colored_label(crate::theme::Tokens::get(ui.ctx()).red, message.as_str());
+    }
     let (ok, cancel) = buttons(ui, "Merge", n > 0);
+    if ok && *records == 2 && *from > *to {
+        *message = crate::i18n::fmt(tl!("There are no records from {from} to {to}."), &[("from", &from.to_string()), ("to", &to.to_string())]);
+        return false;
+    }
     if ok {
         let mut p = json!({"blankLines": *blank_lines});
         match *records {
@@ -1179,7 +1201,7 @@ mod tests {
         }
         h.run_steps(3);
         match form(&mut h) {
-            DataDialog::Merge { fixed, printer, records, from, to, blank_lines } => {
+            DataDialog::Merge { fixed, printer, records, from, to, blank_lines, .. } => {
                 assert!(*fixed && !*printer && !*blank_lines && *to == 2);
                 *records = 2;
                 *from = 2;

@@ -1394,6 +1394,32 @@ pub fn state(s: &Session) -> Value {
         "noProof": all.iter().all(|r| r.no_proof),
     });
     // Apart: the macro above is at its nesting limit.
+    let differs = |f: &dyn Fn(&ResolvedChar) -> bool| all.iter().any(f) && !all.iter().all(f);
+    let vert = first.as_ref().map(|r| r.vert_align);
+    let mixed: Vec<&str> = [
+        ("bold", s.math.is_none() && differs(&shown_bold)),
+        ("boldCs", differs(&|r| r.bold_cs)),
+        ("italic", differs(&shown_italic)),
+        ("italicCs", differs(&|r| r.italic_cs)),
+        ("strike", differs(&|r| r.strike)),
+        ("doubleStrike", differs(&|r| r.double_strike)),
+        ("vertAlign", differs(&|r| Some(r.vert_align) == vert)),
+        ("smallCaps", differs(&|r| r.small_caps)),
+        ("caps", differs(&|r| r.caps)),
+        ("hidden", differs(&|r| r.hidden)),
+        ("outline", differs(&|r| r.outline)),
+        ("shadow", differs(&|r| r.shadow)),
+        ("emboss", differs(&|r| r.emboss)),
+        ("engrave", differs(&|r| r.engrave)),
+        ("underline", differs(&|r| r.underline != Underline::None)),
+        ("border", differs(&|r| r.border == first.as_ref().and_then(|f| f.border))),
+        ("shading", differs(&|r| r.shading == first.as_ref().and_then(|f| f.shading))),
+        ("langBidi", differs(&|r| Some(&r.lang_bidi) == first.as_ref().map(|f| &f.lang_bidi))),
+    ]
+    .into_iter()
+    .filter_map(|(name, differs)| differs.then_some(name))
+    .collect();
+    state["mixed"] = json!(mixed);
     state["namedEastAsianFont"] = json!(all.iter().any(|r| r.font_ea.as_deref().is_some_and(|f| !f.trim().is_empty())));
     state
 }

@@ -455,6 +455,7 @@ fn value_bytes(v: &Value) -> usize {
 #[path = "session/documents.rs"]
 mod documents;
 mod find_results;
+pub use find_results::FindKey;
 mod follow;
 mod views;
 pub use documents::{DocInfo, DocState, MAX_DOCUMENTS};
@@ -2275,6 +2276,9 @@ impl Session {
             let mut p = params.clone();
             if let Some(m) = p.as_object_mut() {
                 m.remove("password");
+                if id == "styles.modify" {
+                    m.remove("newDocuments");
+                }
             }
             p
         };
@@ -2374,7 +2378,8 @@ impl Session {
         // Set As Default queues its change to the Normal template and may change `prefs`: both are
         // dropped when the command fails, and the outermost command writes the queue.
         let template_before = std::mem::take(&mut self.pending_template);
-        let prefs_before = template_command.then(|| self.prefs.clone());
+        let saves_defaults = template_command || id == "styles.modify" && params.get("newDocuments").and_then(Value::as_bool) == Some(true);
+        let prefs_before = saves_defaults.then(|| self.prefs.clone());
         self.run_depth = self.run_depth.saturating_add(1);
         let (run, objects) = (spec.run, spec.objects);
         let mutates = spec.mutates;

@@ -15,7 +15,7 @@ use crate::theme::{Tokens, regular, semibold};
 
 /// Points on screen per document point at 100% (96 px per inch, like a word processor).
 pub const PX_PER_PT: f32 = 96.0 / 72.0;
-const GAP: f32 = 18.0;
+pub(crate) const GAP: f32 = 18.0;
 const RULER: f32 = 22.0;
 
 /// Drag-select auto-scroll (#688): the pointer within this many points of the viewport's edge
@@ -28,6 +28,8 @@ const EDGE_SPEED_MAX: f32 = 720.0;
 const EDGE_MAX_DT: f32 = 0.1;
 
 pub struct CanvasState {
+    /// Where the found text is on the pages, kept while the document, its layout and the search stay.
+    found: Option<FoundMarks>,
     /// The table size under the pointer in Insert › Table's grid, for this frame.
     pub(crate) table_preview: Option<(usize, usize)>,
     /// The command under the pointer on the floating toolbar, in a ribbon gallery or in one of the
@@ -130,10 +132,12 @@ pub struct CanvasState {
     pub(crate) menu_bar: Option<crate::mini_toolbar::MenuBar>,
     /// Align (Picture and Shape Format) goes by the page instead of the margins.
     pub(crate) align_to_page: bool,
-    /// A menu or list was open in the last frame.
-    popup_open: bool,
-    /// The last frame closed one.
-    popup_closed: bool,
+    /// The last frame left the keyboard nowhere.
+    unfocused: bool,
+    /// The page's own widget, last frame.
+    pub(crate) id: Option<egui::Id>,
+    /// This frame's Enter or Space is for something else: a menu item, a button or a box has the keyboard.
+    pub(crate) keys_elsewhere: bool,
     /// Page number state under a right-click in the header or footer area.
     pub context_page_number: Option<(usize, doc4me_engine::cmd::page_number::PageNumber)>,
     /// The right-click context menu is open (the mini toolbar stands down while it is).
@@ -172,16 +176,20 @@ pub struct CanvasState {
     pub(crate) scroll_offset: egui::Vec2,
     pub(crate) scroll_max: egui::Vec2,
     /// Explicit page turn to apply on the next frame (reading navigation buttons/keys).
-    scroll_request: Option<egui::Vec2>,
+    pub(crate) scroll_request: Option<egui::Vec2>,
     /// The viewport (the content's visible rect on screen) at the end of last frame; the
     /// drag-select edge auto-scroll decides this frame's scroll from it (#688).
     pub(crate) viewport: Option<egui::Rect>,
-    /// Pages per row last frame; when it changes the caret's page is scrolled back into view.
+    /// Pages per row last frame.
     pub cols: usize,
+    /// Keeps the reader's place while the pages change size or move into other rows.
+    pub(crate) place: crate::zoom_anchor::Place,
     /// The comment whose balloon is selected (its text is editable in place, like Word's).
     pub balloon: Option<u32>,
     /// Give the selected balloon's text field keyboard focus on its next frame.
     pub(crate) balloon_focus: bool,
+    /// A comment just made in the Comments pane (its document and number), whose field takes the keyboard.
+    pub(crate) new_comment: Option<(u64, u32)>,
     /// The selected balloon shows a reply field.
     pub(crate) balloon_reply: bool,
     /// The selected balloon's height last frame (screen points), for its click area.
@@ -312,6 +320,56 @@ struct PagePreview {
     shown: Option<std::rc::Rc<doc4me_engine::Preview>>,
 }
 
+/// Most matches marked on the pages.
+const MAX_FOUND_MARKS: usize = 5000;
+
+/// The marked matches' places: page, story and rectangle in page points.
+type FoundRects = std::rc::Rc<Vec<(usize, StoryRef, doc4me_geom::Rect)>>;
+
+/// The places of the found text, and what they were worked out from.
+struct FoundMarks {
+    key: doc4me_engine::FindKey,
+    rev: u64,
+    page_hint: usize,
+    /// Held, so that another layout can't have its address.
+    layout: std::sync::Arc<DocLayout>,
+    rects: FoundRects,
+}
+
+/// Where the page marks found text: every match with Reading Highlight on, otherwise the matches of
+/// the Navigation pane's search while the pane is open, whichever of its tabs shows.
+pub(crate) fn found_marks(app: &mut WordApp, layout: &std::sync::Arc<DocLayout>) -> FoundRects {
+    let reading = app.session.find.highlight;
+    let key = if reading {
+        Some(app.session.highlight_key())
+    } else if app.session.view.nav_pane && crate::panes::results_are_navigations(app) {
+        app.session.find_key().cloned()
+    } else {
+        None
+    };
+    let Some(key) = key else {
+        app.canvas.found = None;
+        return FoundRects::default();
+    };
+    let (rev, page_hint) = (app.session.rev(), app.session.page_hint);
+    if let Some(kept) = &app.canvas.found
+        && kept.key == key
+        && (kept.rev, kept.page_hint) == (rev, page_hint)
+        && std::sync::Arc::ptr_eq(&kept.layout, layout)
+    {
+        return kept.rects.clone();
+    }
+    let found = if reading { app.session.find_highlights() } else { app.session.find_results() };
+    let found: Vec<(Pos, Pos)> = found.iter().take(MAX_FOUND_MARKS).cloned().collect();
+    let mut rects = Vec::new();
+    for (a, b) in &found {
+        rects.extend(layout.selection_rects(&app.session.doc, a, b, page_hint).into_iter().map(|(page, r)| (page, a.story, r)));
+    }
+    let rects = FoundRects::new(rects);
+    app.canvas.found = Some(FoundMarks { key, rev, page_hint, layout: layout.clone(), rects: rects.clone() });
+    rects
+}
+
 /// The page as Insert › Table would leave it while its grid is pointed at, or as a command of the
 /// floating toolbar or a ribbon gallery would while its control is. It runs on a copy: a click applies the command to
 /// the document.
@@ -337,6 +395,7 @@ fn shown_preview(app: &mut WordApp, live: &std::sync::Arc<DocLayout>) -> Option<
 impl Default for CanvasState {
     fn default() -> Self {
         CanvasState {
+            found: None,
             table_preview: None,
             command_preview: None,
             preview_spent: None,
@@ -393,8 +452,9 @@ impl Default for CanvasState {
             smart_art_run: None,
             menu_bar: None,
             align_to_page: false,
-            popup_open: false,
-            popup_closed: false,
+            unfocused: false,
+            id: None,
+            keys_elsewhere: false,
             context_page_number: None,
             obj_drag: None,
             crop: None,
@@ -421,10 +481,12 @@ impl Default for CanvasState {
             scroll_offset: egui::Vec2::ZERO,
             scroll_max: egui::Vec2::ZERO,
             scroll_request: None,
+            place: Default::default(),
             viewport: None,
             cols: 1,
             balloon: None,
             balloon_focus: false,
+            new_comment: None,
             balloon_reply: false,
             balloon_h: 0.0,
             balloon_rects: Vec::new(),
@@ -540,7 +602,7 @@ fn collapse_white_space(rects: &[Rect], bodies: &[(f32, f32)], scale: f32, avail
 }
 
 /// True when any page is cut to a band (white space is hidden).
-fn white_space_hidden(rects: &[Rect], bands: &[(f32, f32)]) -> bool {
+pub(crate) fn white_space_hidden(rects: &[Rect], bands: &[(f32, f32)]) -> bool {
     rects.iter().zip(bands).any(|(r, b)| b.0 > 0.5 || b.1 < r.height() - 0.5)
 }
 
@@ -1275,7 +1337,7 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
     // With animation effects off the wheel zooms in whole steps, each at once.
     let animate = app.animations_on();
     let opts = ui.ctx().options(|o| o.input_options);
-    let (touch_pan, touch_zoom) = touch_input(app, ui, area);
+    let (mut touch_pan, touch_zoom) = touch_input(app, ui, area);
     let wheel_zoom = ui.input(|i| app.canvas.wheel.zoom(i, &opts, animate));
     let zoom_delta = wheel_zoom * touch_zoom;
     if (zoom_delta - 1.0).abs() > 1e-3 && (ui.rect_contains_pointer(area) || (touch_zoom - 1.0).abs() > 1e-3) {
@@ -1288,7 +1350,8 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
     let geo = geometry(app, &layout, avail);
     // A pane or toolbar resize changes the reachable last column immediately. Navigation must
     // clamp against this frame's geometry, not the previous frame's scroll maximum.
-    if app.session.view.read_mode {
+    // The same goes for the first frame of a document that comes back: it has no last frame.
+    if app.session.view.read_mode || app.canvas.viewport.is_none() {
         app.canvas.scroll_max = (geo.size - area.size()).max(egui::Vec2::ZERO);
     }
     // The status bar's zoom readout and slider were laid out before this, from the last frame's
@@ -1299,12 +1362,29 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
     }
     app.canvas.scale = geo.scale;
     sync_fit_zoom(app, geo.scale);
-    // Zooming or resizing reflowed the pages into a different number of columns: the caret's page
-    // moved, so bring it back into view rather than leave the reader somewhere else.
-    if geo.cols != app.canvas.cols {
-        app.canvas.cols = geo.cols;
-        if !app.session.view.read_mode {
-            app.canvas.scroll_to_caret = true;
+    app.canvas.cols = geo.cols;
+    // Zooming or resizing changed the size of the pages or moved them into other rows: what the
+    // reader was looking at stays in view, unless the view is on its way somewhere else.
+    let mut anchored = false;
+    if app.session.view.read_mode || app.canvas.nav_to_caret || app.canvas.scroll_to_caret || app.canvas.scroll_request.is_some() {
+        crate::zoom_anchor::forget(&mut app.canvas);
+    } else {
+        // The fingers of a pinch, or else the pointer. The fingers may have moved on together, and
+        // the place between them with them.
+        let about = if (touch_zoom - 1.0).abs() > 1e-3 {
+            app.canvas.touch.as_ref().and_then(TouchGesture::middle).map(|p| (p - touch_pan, touch_pan))
+        } else if (wheel_zoom - 1.0).abs() > 1e-3 {
+            ui.input(|i| i.pointer.latest_pos()).filter(|p| area.contains(*p)).map(|p| (p, egui::Vec2::ZERO))
+        } else {
+            None
+        };
+        let (mode, fit) = (app.session.view.mode, app.session.view.fit.clone());
+        if let Some(offset) = crate::zoom_anchor::keep(&mut app.canvas, &geo, mode, &fit, area, about) {
+            app.canvas.scroll_request = Some(offset);
+            anchored = true;
+            if about.is_some() {
+                touch_pan = egui::Vec2::ZERO;
+            }
         }
     }
     let caret = layout.caret_on(&preview.as_ref().map_or(app.session.sel_ends(), |p| &p.sel).focus, app.session.page_hint);
@@ -1418,6 +1498,7 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
         let step = app.session.view.read_width * geo.scale + GAP;
         let snapped = if step.is_finite() && step > 0.0 { vec2((before.x / step).round() * step, 0.0) } else { egui::Vec2::ZERO };
         let after = match app.canvas.scroll_request.take() {
+            Some(request) if anchored => clamped_scroll(request, delta, app.canvas.scroll_max),
             Some(request) => request.clamp(egui::Vec2::ZERO, app.canvas.scroll_max),
             None if app.session.view.read_mode => snapped.clamp(egui::Vec2::ZERO, app.canvas.scroll_max),
             None => clamped_scroll(before, delta, app.canvas.scroll_max),
@@ -1684,14 +1765,11 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
         }
         balloons(app, ui, &painter, &rects, &layout, geo.scale);
         crate::comment_mark::show(app, &painter, &rects, &layout, geo.scale, t.accent);
-        // Find › Reading Highlight.
-        let marks: Vec<(Pos, Pos)> = app.session.find_highlights().iter().take(5000).cloned().collect();
-        for (a, b) in &marks {
-            for (pi, r) in layout.selection_rects(&app.session.doc, a, b, app.session.page_hint) {
-                if let Some(pr) = rects.get(pi) {
-                    let scale = layout.pages.get(pi).map_or(geo.scale, |page| page_screen_scale(*pr, page, geo.scale));
-                    fill_text_area(&painter, &layout, pi, a.story, r, *pr, scale, t.find_highlight);
-                }
+        // Find › Reading Highlight, and what the Navigation pane's search found.
+        for (pi, story, r) in found_marks(app, &layout).iter() {
+            if let Some(pr) = rects.get(*pi).filter(|pr| pr.intersects(clip)) {
+                let scale = layout.pages.get(*pi).map_or(geo.scale, |page| page_screen_scale(*pr, page, geo.scale));
+                fill_text_area(&painter, &layout, *pi, *story, *r, *pr, scale, t.find_highlight);
             }
         }
         // Selection (a selected object shows its frame instead).
@@ -1900,6 +1978,10 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
         (resp, rects)
     });
     app.canvas.scroll_offset = out.state.offset;
+    if !app.session.view.read_mode {
+        let (mode, fit) = (app.session.view.mode, app.session.view.fit.clone());
+        crate::zoom_anchor::drawn(&mut app.canvas, &geo, mode, &fit, area, out.inner_rect);
+    }
     crate::ink::replay_bar(app, ui, out.inner_rect);
     app.canvas.scroll_max = (out.content_size - out.inner_rect.size()).max(egui::Vec2::ZERO);
     if app.session.view.read_mode {
@@ -1927,23 +2009,24 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
     if !middle_gesture && resp.contains_pointer() && ui.input(|i| i.pointer.any_pressed()) {
         app.canvas.mini_dismissed = None;
     }
-    // A menu or list has closed and left the keyboard nowhere: typing goes on in the document. From
-    // the frame after, as the key that closed it (Escape) is not for the page.
-    let popup = egui::Popup::is_any_open(ui.ctx());
-    let closed = std::mem::replace(&mut app.canvas.popup_open, popup) && !popup;
-    if std::mem::replace(&mut app.canvas.popup_closed, closed)
-        && !popup
-        && app.dialog.is_none()
-        && app.colors.is_none()
-        && ui.memory(|m| m.focused().is_none())
-    {
+    // The keyboard is nowhere: a menu or list has closed, Enter has ended a box of the ribbon, or a
+    // check box or the ribbon's empty space was clicked. Typing goes on in the document, as in Word.
+    // From the frame after, as the key that did it (Escape) is not for the page.
+    let nowhere = app.dialog.is_none()
+        && !app.modal_open()
+        && !egui::Popup::is_any_open(ui.ctx())
+        && !ui.input(|i| i.pointer.any_down())
+        && ui.memory(|m| m.focused().is_none());
+    if std::mem::replace(&mut app.canvas.unfocused, nowhere) && nowhere {
         app.canvas.want_focus = true;
-    }
-    if closed {
+    } else if nowhere {
         ui.ctx().request_repaint();
     }
+    app.canvas.id = Some(resp.id);
     // Focus: the canvas takes keyboard focus on click and keeps Tab/arrows.
-    if resp.clicked() || resp.drag_started() || app.canvas.want_focus {
+    // Not while a dialog is to be answered: the page has the keyboard again once it closes.
+    let held = app.modal_open();
+    if !held && (resp.clicked() || resp.drag_started() || app.canvas.want_focus) {
         resp.request_focus();
         app.canvas.want_focus = false;
     }
@@ -1952,7 +2035,7 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
             m.set_focus_lock_filter(resp.id, egui::EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: true })
         });
     }
-    app.canvas.focused = resp.has_focus();
+    app.canvas.focused = resp.has_focus() && !held;
     // Focus: back in the text, the ribbon goes away again.
     if resp.clicked() {
         app.ribbon_dropped = false;
@@ -2109,8 +2192,11 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
         let free = app.canvas.text_drag.is_none() && app.canvas.obj_drag.is_none() && app.canvas.crop_drag.is_none();
         // Ctrl/⌘ over a link shows the hand, as a click there follows it; with Shift only on text,
         // where it still does.
-        let hand =
-            mods.command && free && !app.canvas.dragging && at.is_some_and(|p| link_at(app, &layout, &rects, geo.scale, p, !mods.shift).is_some());
+        let hand = mods.command
+            && free
+            && !app.canvas.dragging
+            && app.session.painter.is_none()
+            && at.is_some_and(|p| link_at(app, &layout, &rects, geo.scale, p, !mods.shift).is_some());
         let over_object = if hand { Some(egui::CursorIcon::PointingHand) } else { over_object };
         // The grey around the pages keeps the arrow, unless a drag begun on a page goes on there.
         let grey = free
@@ -2138,7 +2224,10 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
     crate::table_mouse::cursor(app, ui, &resp, &layout, &rects, geo.scale);
     crate::table_pen::cursor(app, ui, &resp);
     app.canvas.auto_scroll.paint(ui, area);
-    if !keys_first && app.canvas.focused && !matches!(app.dialog, Some(crate::dialogs::Dialog::SaveChanges { .. })) {
+    // The Enter that chose from a menu gives the page the keyboard, and isn't typed on it: it would
+    // put a paragraph mark in place of the selected text.
+    let ours = !app.canvas.keys_elsewhere || resp.clicked() || resp.drag_started();
+    if !keys_first && ours && app.canvas.focused && !matches!(app.dialog, Some(crate::dialogs::Dialog::SaveChanges { .. })) {
         let escape_ends_scroll = app.canvas.auto_scroll.active() && ui.input(|i| i.key_pressed(egui::Key::Escape));
         if !escape_ends_scroll {
             crate::keys::canvas_events(app, ui.ctx());
@@ -2563,11 +2652,21 @@ struct TouchGesture {
     end: Pos2,
 }
 
+impl TouchGesture {
+    /// Halfway between the first two fingers.
+    fn middle(&self) -> Option<Pos2> {
+        match self.fingers.as_slice() {
+            [a, b, ..] => Some(a.1 + (b.1 - a.1) / 2.0),
+            _ => None,
+        }
+    }
+}
+
 /// The farthest a finger moves for a tap, points.
 const TAP_SLOP: f32 = 10.0;
 
-/// This frame's touchscreen input over `area`: how far one finger dragged the pages (screen
-/// points, positive when the content moves down or right) and the factor two fingers zoomed by.
+/// This frame's touchscreen input over `area`: how far the fingers dragged the pages (screen
+/// points, positive when the content moves down or right) and the factor two of them zoomed by.
 fn touch_input(app: &mut WordApp, ui: &Ui, area: Rect) -> (egui::Vec2, f32) {
     let touches: Vec<(u64, egui::TouchPhase, Pos2)> = ui.input(|i| {
         i.events
@@ -2604,7 +2703,7 @@ fn touch_input(app: &mut WordApp, ui: &Ui, area: Rect) -> (egui::Vec2, f32) {
             }
             egui::TouchPhase::Move => {
                 let Some(g) = app.canvas.touch.as_mut() else { continue };
-                let before = spread(&g.fingers);
+                let (before, middle) = (spread(&g.fingers), g.middle());
                 let Some(f) = g.fingers.iter_mut().find(|f| f.0 == id) else { continue };
                 let prev = std::mem::replace(&mut f.1, pos);
                 if g.fingers.len() == 1 && !g.pinched {
@@ -2612,6 +2711,9 @@ fn touch_input(app: &mut WordApp, ui: &Ui, area: Rect) -> (egui::Vec2, f32) {
                     g.travel = g.travel.max((pos - g.start).length());
                 } else if g.fingers.len() >= 2 && before > 1.0 {
                     zoom *= spread(&g.fingers) / before;
+                    if let Some((from, to)) = middle.zip(g.middle()) {
+                        pan += to - from;
+                    }
                 }
             }
             egui::TouchPhase::End | egui::TouchPhase::Cancel => {
@@ -2916,8 +3018,18 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
             return;
         }
         app.canvas.column_drag = None;
+        let story_before = app.session.sel.focus.story;
         let set = app.run("caret.set", json!({"pos": pj, "extend": mods.shift}));
         app.canvas.highlight_press = set.is_ok();
+        // Going into a text box shows Shape Format; clicks inside it then keep the tab the user chose.
+        if !mods.shift
+            && !mods.command
+            && app.session.sel.focus.story != story_before
+            && in_text_box(app)
+            && crate::ribbon::has_shape_selected(&app.session)
+        {
+            app.ui.tab = "Shape Format".into();
+        }
         // Double-click selects a word, triple-click a paragraph, Ctrl/⌘+click a sentence; holding
         // the button and dragging then extends by whole units (Word, #549).
         let unit = match clicks {
@@ -3021,7 +3133,10 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
         app.canvas.unit_drag = None;
         finish_selection(app);
     }
-    let hovered = if resp.hovered() && !app.canvas.dragging { layout.hit_drawn(page, x, y, story) } else { None };
+    // A press is done with the pointer, and a tip would lie over the shortcut menu.
+    let tips =
+        resp.hovered() && !app.canvas.dragging && !app.canvas.context_menu_open && !ui.input(|i| i.pointer.any_pressed() || i.pointer.any_down());
+    let hovered = if tips && !resp.secondary_clicked() { layout.hit_drawn(page, x, y, story) } else { None };
     // Hover a tracked change: what it is, who made it and when.
     if let Some(tip) = hovered.as_ref().and_then(|pos| crate::revision_tip::under(app, layout, page, x, y, pos)) {
         egui::Tooltip::always_open(ui.ctx().clone(), ui.layer_id(), egui::Id::new("revision_tip"), egui::PopupAnchor::Pointer).show(|ui| {
@@ -3793,7 +3908,21 @@ fn context_menu_rows(app: &mut WordApp, ui: &mut Ui) {
     }
     item(ui, app, "Font…", "ui.dialog", json!({"name": "font"}));
     item(ui, app, "Paragraph…", "ui.dialog", json!({"name": "paragraph"}));
-    item(ui, app, "Link…", "ui.dialog", json!({"name": "link"}));
+    match doc4me_engine::cmd::insert::link_here(&app.session) {
+        Some(link) => {
+            item(ui, app, "Edit Hyperlink…", "ui.dialog", json!({"name": "link"}));
+            if ui.button(tl!("Open Hyperlink")).clicked() {
+                follow_link(app, &link.url);
+                ui.close();
+            }
+            if ui.button(tl!("Copy Hyperlink")).clicked() {
+                ui.ctx().copy_text(link.url);
+                ui.close();
+            }
+            item(ui, app, "Remove Hyperlink", "insert.removeLink", json!({}));
+        }
+        None => item(ui, app, "Link…", "ui.dialog", json!({"name": "link"})),
+    }
     item(ui, app, "New Comment", "review.newComment", json!({}));
     if !doc4me_engine::cmd::fields::selected(&app.session).is_empty() {
         ui.separator();
@@ -4638,6 +4767,10 @@ mod window_canvas;
 #[cfg(test)]
 #[path = "window_tests/canvas_markup.rs"]
 mod window_canvas_markup;
+
+#[cfg(test)]
+#[path = "window_tests/comments_pane.rs"]
+mod window_comments_pane;
 
 #[cfg(test)]
 #[path = "window_tests/canvas_overlays.rs"]

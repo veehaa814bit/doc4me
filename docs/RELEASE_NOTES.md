@@ -2,6 +2,43 @@
 
 ## [Unreleased]
 
+- Layout, Format Picture and Format Shape show the size in percent of the original too, with Lock aspect ratio, the original size and Reset. The Size group's corner button on Picture Format and Shape Format opens it.
+- Format Page Numbers has its own dialog: choose the number format, continue from the section before or start at a number, typed as 4, iv, d or ๔.
+- Ctrl+F searches from the Navigation pane, with the text you selected. What it finds is marked on the page while the pane is open. Advanced Find… still opens the Find dialog.
+- New Comment puts the keyboard in the comment, and Resolve keeps what you were still typing in it.
+- Table Properties over rows or cells that differ changes only what you set.
+- Language for the whole document changes only what you set, so text marked not to be checked stays that way.
+- Zooming with Ctrl and the mouse wheel or a pinch keeps the place under the pointer or your fingers. The zoom slider keeps the middle of the view, and a resized window keeps its top line.
+- Switching between documents brings each one back where you were reading.
+- Saving a document opened from .doc or .mht asks for a new file and leaves the old one alone.
+- Save dialogs start in the document's folder. If a file can't be written while closing, the question comes back with the reason.
+- File › Export also writes Word 2003 XML.
+- Manage Sources imports the sources of a Word bibliography file.
+- Add several font files at once, by picking or dropping them.
+- Templates you save have a folder of their own and show in File › New right away.
+- Right-click the word count in the status bar to count characters instead.
+- A new document window opens beside the one you were in, at the same size, or maximized like it.
+- Press Alt or F10 for KeyTips on every ribbon button, box and dialog launcher, on the contextual and Developer tabs too, in every interface language. Buttons with a menu open it.
+- Insert and Edit Hyperlink have a dialog with text, address, tip and places in the document. Right-click a link to edit, open, copy or remove it.
+- Position places a picture or shape in line, at one of nine places on the page, or opens the layout options.
+- Command search opens the dialog, menu, pane or File page where a command needs more from you.
+- Modify Style can change the style for new documents too.
+- Opening a template from the file manager starts a new document from it; File › Open still opens the template.
+- Doc4Me starts on the Home tab. Clicking into a text box shows Shape Format.
+- Choosing a ribbon menu item with Enter no longer deletes the selected text, and Ctrl+H always opens Find and Replace.
+- Typing goes on in the document after you click a tab, a check box, empty ribbon space or the status bar.
+- The File pages say why a document couldn't be opened or saved.
+- The arrow keys and the mouse wheel step the Font and Font Size boxes.
+- The title bar and status bar fit narrow windows, and the interface fits small screens with a very large system scale.
+- Page Setup has paper size, header and footer distance, vertical alignment, different first page and Apply to. When the margins don't fit the paper it says so and stays open.
+- Paragraph has first line and hanging indents, every kind of line spacing, outline level and a preview.
+- Font and Paragraph over text that differs leave those boxes blank, and OK changes only what you set.
+- File › Info › Advanced Properties… adds, changes and deletes the document's custom properties.
+- While a dialog is open, typing, shortcuts and clicks no longer reach the document behind it. Find, Replace, Go To, Symbol, Cross-reference and the like still work beside the document.
+- Number boxes no longer change a document's value just by showing it.
+- Modify Style and the mail merge records dialog say what is wrong and stay open instead of dropping or changing what you typed.
+- Space before or after a paragraph set in points replaces automatic spacing.
+- More of the interface is translated: 9,060 entries in 55 languages. Thai is complete apart from names such as products, paper sizes and keys.
 - Align on Layout, Shape Format and Picture Format has all six positions: left, center, right, top, middle and bottom, against the page or the margins.
 - Links on pictures, shapes and text boxes work: point to see the address, Ctrl+click to follow it.
 - Pictures and shapes behind the text can be dragged through it. Ctrl+Shift+drag copies along a straight line.

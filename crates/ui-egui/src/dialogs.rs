@@ -162,10 +162,11 @@ pub enum Dialog {
         emboss: bool,
         engrave: bool,
         color: String,
-        /// Raised/lowered position and horizontal scale, points and percent.
-        position: f32,
-        scale: f32,
-        spacing: f32,
+        /// Raised/lowered position and horizontal scale, points and percent; `None` where the text
+        /// differs, as for the spacing and the kerning.
+        position: Option<f32>,
+        scale: Option<f32>,
+        spacing: Option<f32>,
         /// Shading behind the characters, separate from highlight.
         shading: String,
         /// One border around the run of characters.
@@ -181,8 +182,11 @@ pub enum Dialog {
         bold_cs: bool,
         italic_cs: bool,
         /// Kerning for fonts: the size in points and above (0 = off), and the `w14:ligatures` value.
-        kern: f32,
+        kern: Option<f32>,
         ligatures: String,
+        /// The on/off settings (as `format.set` names them) only part of the text has: their boxes
+        /// are filled halfway, and OK leaves them until they are clicked.
+        mixed: Vec<String>,
         /// Page: 0 Font, 1 Advanced, 2 Font Effects, 3 Position, 4 Background, 5 Border.
         tab: u8,
         /// The properties the fields stood for when the dialog opened: OK sends only what the
@@ -194,42 +198,10 @@ pub enum Dialog {
         #[serde(skip)]
         start_form: Option<Box<Dialog>>,
     },
+    /// Paragraph, or its Asian Typography page.
     Paragraph {
-        /// Right-to-left reading order (Direction in Word's Paragraph dialog).
-        rtl: bool,
-        /// Alignment and indents as seen on the page: `left` is the left side whatever the
-        /// direction (the model stores them from the paragraph's start edge).
-        align: String,
-        left: f32,
-        right: f32,
-        first: f32,
-        before: f32,
-        after: f32,
-        /// Line spacing as a multiple; Exactly and At Least show as 1.0.
-        line: f32,
-        /// `line` when the dialog opened: OK keeps the paragraph's spacing, whatever its rule,
-        /// unless this changed (#467).
-        #[serde(skip)]
-        line_was: f32,
-        keep_next: bool,
-        keep_lines: bool,
-        page_break: bool,
-        widow: bool,
-        /// Page: 0 Indents and Spacing, 1 Line and Page Breaks, 2 Asian Typography.
-        tab: u8,
-        /// Asian Typography as the model has it (`para.asianTypography`): kinsoku, word wrap,
-        /// hanging punctuation, compress punctuation at line start, space between Asian and
-        /// Latin text, space between Asian text and numbers.
-        asian: [bool; 6],
-        /// `asian` when the dialog opened: OK sets only the flags that changed.
-        #[serde(skip)]
-        asian_was: [bool; 6],
-        /// Mirror indents, don't add space between paragraphs of the same style, suppress line
-        /// numbers, don't hyphenate (#512).
-        opts: [bool; 4],
-        /// `opts` when the dialog opened: OK sets only the ones that changed.
-        #[serde(skip)]
-        opts_was: [bool; 4],
+        #[serde(flatten)]
+        form: Box<crate::dialogs_paragraph::ParagraphForm>,
     },
     /// Sort Paragraphs: the order, and the text of the paragraphs it opened over (OK sorts no others).
     ParagraphSort {
@@ -265,35 +237,16 @@ pub enum Dialog {
         cols: u32,
     },
     PageSetup {
-        top: f32,
-        bottom: f32,
-        left: f32,
-        right: f32,
-        landscape: bool,
-        mirror: bool,
-        gutter: f32,
-        gutter_at_top: bool,
-        book_fold: bool,
-        sheets: u32,
-        book_was: (bool, u32),
-        /// Document grid: kind (0 none, 1 lines, 2 lines and characters, 3 snap to characters),
-        /// lines per page and characters per line; `grid_was` as opened (applied only if changed).
-        grid: (u8, u32, u32),
-        grid_was: (u8, u32, u32),
-        /// Section direction: right to left (`layout.sectionRtl`).
-        rtl: bool,
+        #[serde(flatten)]
+        form: Box<crate::dialogs_page::PageForm>,
+    },
+    /// File › Info › Advanced Properties.
+    Properties {
+        form: Box<crate::dialogs_properties::PropertiesForm>,
     },
     Link {
-        url: String,
-        text: String,
-        /// The ScreenTip.
-        tip: String,
-        /// Link to a place in the document instead of an external address.
-        place: bool,
-        /// The document's link targets, loaded when the internal tab is first shown.
-        targets: Option<Value>,
-        /// Selected internal destination and its displayed text.
-        pick: Option<(Value, String)>,
+        #[serde(flatten)]
+        form: Box<crate::dialogs_link::LinkForm>,
     },
     WordCount {
         stats: Value,
@@ -432,9 +385,11 @@ pub enum Dialog {
         name: String,
     },
     ReclaimRecovery,
-    /// What to do with the selected embedded object's file: open it with another app or save it.
+    /// What to do with an embedded object's file: open it with another app or save it. `part` says
+    /// which object it was asked about, whatever is selected by the time of the answer.
     EmbeddedFile {
         name: String,
+        part: String,
         open_with: bool,
     },
     /// Mailings › Select Recipients / Edit Recipient List: a table of recipients to type or
@@ -500,10 +455,12 @@ pub enum Dialog {
         #[serde(skip)]
         basis: Box<TableForm>,
     },
-    /// Opening a password-protected document (#55): the password, then `file.open` with
-    /// `params` again. The password is never serialised or printed.
+    /// Opening a password-protected document (#55): the password, then `command` (`file.open`, or
+    /// `file.newFromTemplate`) with `params` again. The password is never serialised or printed.
     Password {
         name: String,
+        #[serde(skip)]
+        command: String,
         #[serde(skip)]
         params: Value,
         #[serde(skip)]
@@ -616,8 +573,12 @@ pub struct TableForm {
     pub column_width: f32,
     pub cell_width_on: bool,
     pub cell_width: f32,
-    /// `top`, `center` or `bottom`.
+    /// `top`, `center` or `bottom`; empty while the selected cells differ.
     pub valign: String,
+    /// The settings the selected rows and cells differ in, by their `table.properties` names. Left
+    /// alone they stay as they are; one that is set is for all of them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub mixed: Vec<String>,
 }
 
 impl TableForm {
@@ -633,6 +594,22 @@ impl TableForm {
         let tw = doc4me_engine::cmd::page::sect(s).text_width();
         let width = t.props.width_pct.filter(|p| *p > 0.0).map(|p| tw * p.min(100.0) / 100.0).or(t.props.width.filter(|w| *w > 0.0));
         let fin = |v: f32| if v.is_finite() { v } else { 0.0 };
+        // What the selected rows and cells don't agree on.
+        let cells = doc4me_engine::cmd::table::selected_cells(s);
+        let rows: std::collections::BTreeSet<usize> = cells.iter().map(|(r, _)| *r).collect();
+        let row_differs = |same: &dyn Fn(&doc4me_doc::props::RowProps) -> bool| rows.iter().any(|r| t.rows.get(*r).is_some_and(|x| !same(&x.props)));
+        let height = |p: &doc4me_doc::props::RowProps| p.height.filter(|_| p.height_rule != HeightRule::Auto).map(|h| (h, p.height_rule));
+        let at = doc4me_layout::cell_valign(&s.doc, t, r, c);
+        let differs = [
+            ("allowBreak", row_differs(&|p| p.cant_split == row.cant_split)),
+            ("headerRow", row_differs(&|p| p.header == row.header)),
+            ("rowHeight", row_differs(&|p| height(p) == height(&row))),
+            ("cellWidth", cells.iter().any(|(r, c)| t.rows.get(*r).and_then(|x| x.cells.get(*c)).is_some_and(|x| x.props.width != cell.width))),
+            ("valign", cells.iter().any(|(r, c)| doc4me_layout::cell_valign(&s.doc, t, *r, *c) != at)),
+        ];
+        let mixed: Vec<String> = differs.into_iter().filter(|(_, d)| *d).map(|(k, _)| k.to_string()).collect();
+        // A click on a box that is mixed switches the setting on, for all.
+        let whole = |k: &str| !mixed.iter().any(|m| m == k);
         Some(TableForm {
             width_on: width.is_some(),
             width: fin(width.unwrap_or(tw)) / k,
@@ -645,20 +622,22 @@ impl TableForm {
             indent: fin(s.doc.table_indent(t)) / k,
             rtl: t.props.bidi_visual,
             wrap_around: t.props.float.is_some(),
-            row_height_on: row.height.is_some() && row.height_rule != HeightRule::Auto,
+            row_height_on: whole("rowHeight") && row.height.is_some() && row.height_rule != HeightRule::Auto,
             row_height: fin(row.height.unwrap_or(18.0)) / k,
             row_exact: row.height_rule == HeightRule::Exact,
-            allow_break: !row.cant_split,
-            header_row: row.header,
+            allow_break: whole("allowBreak") && !row.cant_split,
+            header_row: whole("headerRow") && row.header,
             column_width: fin(t.grid.get(t.grid_col(r, c)).copied().unwrap_or(72.0)) / k,
-            cell_width_on: cell.width.is_some(),
+            cell_width_on: whole("cellWidth") && cell.width.is_some(),
             cell_width: fin(cell.width.unwrap_or(72.0)) / k,
-            valign: match doc4me_layout::cell_valign(&s.doc, t, r, c) {
+            valign: match at {
+                _ if !whole("valign") => "",
                 VAlign::Center => "center",
                 VAlign::Bottom => "bottom",
                 _ => "top",
             }
             .into(),
+            mixed,
         })
     }
 
@@ -666,6 +645,8 @@ impl TableForm {
     pub fn changes(&self, basis: &TableForm) -> Value {
         let k = crate::options::unit().pt_per_unit();
         let moved = |a: f32, b: f32| (a - b).abs() > 1e-4;
+        // The rows differed, and now have one setting.
+        let settled = |k: &str| basis.mixed.iter().any(|m| m == k) && !self.mixed.iter().any(|m| m == k);
         let mut v = serde_json::Map::new();
         if self.width_on != basis.width_on || (self.width_on && moved(self.width, basis.width)) {
             v.insert("width".into(), if self.width_on { json!(self.width * k) } else { Value::Null });
@@ -679,22 +660,23 @@ impl TableForm {
         if self.rtl != basis.rtl {
             v.insert("rtl".into(), json!(self.rtl));
         }
-        if self.row_height_on != basis.row_height_on
+        if settled("rowHeight")
+            || self.row_height_on != basis.row_height_on
             || (self.row_height_on && (moved(self.row_height, basis.row_height) || self.row_exact != basis.row_exact))
         {
             v.insert("rowHeight".into(), if self.row_height_on { json!(self.row_height * k) } else { Value::Null });
             v.insert("rowHeightRule".into(), json!(if self.row_exact { "exact" } else { "atLeast" }));
         }
-        if self.allow_break != basis.allow_break {
+        if settled("allowBreak") || self.allow_break != basis.allow_break {
             v.insert("allowBreak".into(), json!(self.allow_break));
         }
-        if self.header_row != basis.header_row {
+        if settled("headerRow") || self.header_row != basis.header_row {
             v.insert("headerRow".into(), json!(self.header_row));
         }
         if moved(self.column_width, basis.column_width) {
             v.insert("columnWidth".into(), json!(self.column_width * k));
         }
-        if self.cell_width_on != basis.cell_width_on || (self.cell_width_on && moved(self.cell_width, basis.cell_width)) {
+        if settled("cellWidth") || self.cell_width_on != basis.cell_width_on || (self.cell_width_on && moved(self.cell_width, basis.cell_width)) {
             v.insert("cellWidth".into(), if self.cell_width_on { json!(self.cell_width * k) } else { Value::Null });
         }
         if self.valign != basis.valign {
@@ -799,6 +781,19 @@ pub(crate) fn color_field(ui: &mut Ui, theme: &[doc4me_doc::Rgb], value: &mut St
 }
 
 impl Dialog {
+    /// Whether the document can be worked on beside the dialog, as in Word: Find, Replace and Go To,
+    /// and those that put something at the caret time after time. One that opens by itself doesn't
+    /// take the keyboard from the text either. The others are answered first.
+    pub fn modeless(&self) -> bool {
+        match self {
+            Dialog::Find { .. } | Dialog::Goto { .. } | Dialog::InsertMergeField { .. } => true,
+            Dialog::Insert(d) => matches!(d.name(), "symbol" | "crossReference"),
+            Dialog::Refs(d) => matches!(d.name(), "markEntry" | "markTocEntry" | "markCitation"),
+            Dialog::FontDownload { .. } | Dialog::UpdateStatus { .. } | Dialog::UpdatePermission => true,
+            _ => false,
+        }
+    }
+
     pub fn name(&self) -> &'static str {
         match self {
             Dialog::RenameDocument { .. } => "renameDocument",
@@ -812,6 +807,7 @@ impl Dialog {
             Dialog::Goto { .. } => "goto",
             Dialog::InsertTable { .. } => "insertTable",
             Dialog::PageSetup { .. } => "pageSetup",
+            Dialog::Properties { .. } => "customProperties",
             Dialog::Link { .. } => "link",
             Dialog::WordCount { .. } => "wordCount",
             Dialog::Zoom { .. } => "zoom",
@@ -951,14 +947,14 @@ impl Dialog {
         let st = app.session.run("format.state", &json!({})).unwrap_or_default();
         let s = |k: &str| st.get(k).and_then(Value::as_str).unwrap_or("").to_string();
         let b = |k: &str| st.get(k).and_then(Value::as_bool).unwrap_or(false);
-        let n = |k: &str| st.get(k).and_then(Value::as_f64).map(|v| v as f32).unwrap_or(0.0);
+        let n = |k: &str| st.get(k).and_then(Value::as_f64).map(|v| v as f32);
         Some(match name {
             "font" => {
                 let font = app.previews.font_shown(&s("font"));
                 let font_ea = app.previews.font_shown(&s("fontEastAsia"));
                 let font_cs = app.previews.font_shown(&s("fontCs"));
+                // Empty while the text has several styles, or only part of it is underlined.
                 let underline_style = s("underlineStyle");
-                let underline_style = if underline_style.is_empty() && b("underline") { "single".to_string() } else { underline_style };
                 let border_line = st.get("borderLine").filter(|v| !v.is_null());
                 let border_style = border_line.and_then(|v| v.get("style")).and_then(Value::as_str).unwrap_or("single").to_string();
                 let border_color = border_line
@@ -975,6 +971,7 @@ impl Dialog {
                     text
                 };
                 let asian = ["zh", "ja", "ko"].iter().any(|l| lang.starts_with(l)) || b("namedEastAsianFont") || text.chars().any(east_asian_char);
+                let mixed: Vec<String> = st.get("mixed").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
                 let mut d = Dialog::Font {
                     font_was: font.clone(),
                     font,
@@ -1001,8 +998,8 @@ impl Dialog {
                     engrave: b("engrave"),
                     color: s("color"),
                     position: n("position"),
-                    scale: if st.get("scale").and_then(Value::as_f64).is_some() { n("scale") } else { 100.0 },
-                    spacing: st.get("spacing").and_then(Value::as_f64).unwrap_or(0.0) as f32,
+                    scale: n("scale"),
+                    spacing: n("spacing"),
                     shading,
                     border_enabled: b("border"),
                     border_style,
@@ -1011,13 +1008,14 @@ impl Dialog {
                     lang: s("lang"),
                     lang_bidi: {
                         let lang = s("langBidi");
-                        if lang.is_empty() { "th-TH".into() } else { lang }
+                        if lang.is_empty() && !mixed.iter().any(|m| m == "langBidi") { "th-TH".into() } else { lang }
                     },
                     font_cs,
                     bold_cs: b("boldCs"),
                     italic_cs: b("italicCs"),
-                    kern: st.get("kern").and_then(Value::as_f64).unwrap_or(0.0) as f32,
-                    ligatures: st.get("ligatures").and_then(Value::as_str).unwrap_or("none").to_string(),
+                    kern: n("kern"),
+                    ligatures: s("ligatures"),
+                    mixed,
                     tab: 0,
                     start: serde_json::Map::new(),
                     start_form: None,
@@ -1036,33 +1034,8 @@ impl Dialog {
                 d
             }
             "paragraph" | "asianTypography" => {
-                let rp = app.session.doc.para_at(&app.session.sel.focus).map(|p| app.session.doc.styles.resolve_para(&p.props));
-                let rp = rp?;
-                let line = match rp.line_spacing {
-                    doc4me_doc::props::LineSpacing::Multiple(m) => m,
-                    _ => 1.0,
-                };
-                let (vl, vr) = rp.visual_indents();
-                Dialog::Paragraph {
-                    rtl: rp.bidi,
-                    align: align_value(rp.align.visual(rp.bidi)).into(),
-                    left: vl / crate::options::unit().pt_per_unit(),
-                    right: vr / crate::options::unit().pt_per_unit(),
-                    first: rp.indent_first / crate::options::unit().pt_per_unit(),
-                    before: rp.space_before,
-                    after: rp.space_after,
-                    line,
-                    line_was: line,
-                    keep_next: rp.keep_next,
-                    keep_lines: rp.keep_lines,
-                    page_break: rp.page_break_before,
-                    widow: rp.widow_control,
-                    tab: if name == "asianTypography" { 2 } else { 0 },
-                    asian: [rp.kinsoku, rp.word_wrap, rp.overflow_punct, rp.top_line_punct, rp.auto_space_de, rp.auto_space_dn],
-                    asian_was: [rp.kinsoku, rp.word_wrap, rp.overflow_punct, rp.top_line_punct, rp.auto_space_de, rp.auto_space_dn],
-                    opts: [rp.mirror_indents, rp.contextual_spacing, rp.suppress_line_numbers, rp.suppress_hyphens],
-                    opts_was: [rp.mirror_indents, rp.contextual_spacing, rp.suppress_line_numbers, rp.suppress_hyphens],
-                }
+                let tab = if name == "asianTypography" { 2 } else { 0 };
+                Dialog::Paragraph { form: Box::new(crate::dialogs_paragraph::ParagraphForm::read(app, tab)?) }
             }
             "paragraphSort" => Dialog::ParagraphSort { descending: false, over: crate::dialogs_para::sort_basis(app), message: String::new() },
             "tabs" => Dialog::Tabs { form: Box::new(crate::dialogs_para::TabsForm::read(app)?) },
@@ -1102,43 +1075,14 @@ impl Dialog {
                 message: String::new(),
             },
             "goto" => Dialog::Goto { page: String::new() },
+            "customProperties" => Dialog::Properties { form: Box::new(crate::dialogs_properties::PropertiesForm::read(app)) },
             "insertTable" => Dialog::InsertTable { rows: 2, cols: 5 },
-            "pageSetup" => {
-                let sp = doc4me_engine::cmd::page::sect(&app.session);
-                use doc4me_doc::section::DocGridType;
-                let kind = match sp.doc_grid.map(|g| g.kind) {
-                    Some(DocGridType::Lines) => 1,
-                    Some(DocGridType::LinesAndChars) => 2,
-                    Some(DocGridType::SnapToChars) => 3,
-                    _ => 0,
-                };
-                let size = app.session.doc.styles.resolve_char(Some("Normal"), &Default::default()).size;
-                let grid = (kind, sp.grid_lines_per_page().min(1000), sp.grid_chars_per_line(size).min(1000));
-                Dialog::PageSetup {
-                    top: sp.margin_top / crate::options::unit().pt_per_unit(),
-                    bottom: sp.margin_bottom / crate::options::unit().pt_per_unit(),
-                    left: sp.margin_left / crate::options::unit().pt_per_unit(),
-                    right: sp.margin_right / crate::options::unit().pt_per_unit(),
-                    landscape: sp.landscape,
-                    mirror: app.session.doc.settings.mirror_margins,
-                    gutter: sp.gutter / crate::options::unit().pt_per_unit(),
-                    gutter_at_top: app.session.doc.settings.gutter_at_top,
-                    book_fold: app.session.doc.settings.book_fold,
-                    sheets: app.session.doc.settings.book_fold_sheets,
-                    book_was: (app.session.doc.settings.book_fold, app.session.doc.settings.book_fold_sheets),
-                    grid,
-                    grid_was: grid,
-                    rtl: sp.rtl,
-                }
+            // More Paper Sizes… opens the dialog at its paper.
+            "pageSetup" | "paperSize" => {
+                let tab = if name == "paperSize" { crate::dialogs_page::PAPER_TAB } else { 0 };
+                Dialog::PageSetup { form: Box::new(crate::dialogs_page::PageForm::read(app, tab)) }
             }
-            "link" => Dialog::Link {
-                url: "https://".into(),
-                text: app.session.selected_text(),
-                tip: link_tip(app),
-                place: false,
-                targets: None,
-                pick: None,
-            },
+            "link" => Dialog::Link { form: Box::new(crate::dialogs_link::LinkForm::read(app)) },
             "wordCount" => Dialog::WordCount { stats: app.session.run("review.wordCount", &json!({})).unwrap_or_default() },
             "zoom" => Dialog::Zoom { percent: (app.session.view.zoom * 100.0).round() },
             "watermark" => Dialog::Watermark { text: "CONFIDENTIAL".into(), diagonal: true },
@@ -1353,6 +1297,52 @@ pub fn table_grid_picker(ui: &mut Ui, app: &mut WordApp) {
     }
 }
 
+/// Takes the clicks and drags beside a window that has to be answered first; drawn just before it.
+/// (egui's modal layer keeps the keyboard and hovering from what is behind, not the clicks.)
+pub(crate) fn backdrop(ctx: &egui::Context, window: egui::Id) {
+    let screen = ctx.content_rect();
+    let id = window.with("backdrop");
+    egui::Area::new(id).order(egui::Order::Middle).fixed_pos(screen.min).constrain(false).sense(egui::Sense::hover()).show(ctx, |ui| {
+        ui.allocate_rect(screen, egui::Sense::CLICK | egui::Sense::DRAG);
+    });
+}
+
+/// How long a dialog shakes after a press beside it, in seconds.
+const SHAKE_SECS: f64 = 0.4;
+
+/// Where a shaking dialog is at `t` (0 to 1) of its shake: three swings to the sides, dying away.
+fn shake_offset(t: f32) -> f32 {
+    6.0 * (t * 3.0 * std::f32::consts::TAU).sin() * (1.0 - t)
+}
+
+/// A press beside a dialog that has to be answered first shakes it; with animation effects off its
+/// edge flashes instead. `shown`: it was open before this frame, as a press may have opened it.
+fn shake(ctx: &egui::Context, layer: egui::LayerId, rect: egui::Rect, shown: bool, animate: bool) {
+    let key = layer.id.with("shake");
+    let now = ctx.input(|i| i.time);
+    let running = |start: &f64| (0.0..SHAKE_SECS).contains(&(now - start));
+    let mut start = ctx.data(|d| d.get_temp::<f64>(key)).filter(running).filter(|_| shown);
+    let pressed = ctx.input(|i| i.pointer.any_pressed().then(|| i.pointer.interact_pos()).flatten());
+    // (A list that hangs out of the dialog is a layer of its own.)
+    let beside = pressed.is_some_and(|p| !rect.contains(p) && ctx.layer_id_at(p).is_none_or(|l| l == layer || l.order == egui::Order::Background));
+    if start.is_none() && shown && beside {
+        start = Some(now);
+    }
+    let Some(start) = start else {
+        ctx.data_mut(|d| d.remove::<f64>(key));
+        return;
+    };
+    ctx.data_mut(|d| d.insert_temp(key, start));
+    ctx.request_repaint();
+    let t = ((now - start) / SHAKE_SECS) as f32;
+    if animate {
+        ctx.transform_layer_shapes(layer, egui::emath::TSTransform::from_translation(vec2(shake_offset(t), 0.0)));
+    } else if ((t * 4.0) as u32).is_multiple_of(2) {
+        let edge = egui::Stroke::new(2.0, crate::theme::Tokens::get(ctx).accent);
+        ctx.layer_painter(layer).rect_stroke(rect, 6.0, edge, egui::StrokeKind::Inside);
+    }
+}
+
 /// The open dialog, as (window id, frames it has been centred for).
 fn dialog_top_key() -> egui::Id {
     egui::Id::new("dialog_top")
@@ -1399,6 +1389,8 @@ fn window_title(d: &Dialog) -> &'static str {
         Dialog::Goto { .. } => "Go To",
         Dialog::InsertTable { .. } => "Insert Table",
         Dialog::PageSetup { .. } => "Page Setup",
+        Dialog::Properties { .. } => "Custom Properties",
+        Dialog::Link { form } if form.editing => "Edit Hyperlink",
         Dialog::Link { .. } => "Insert Hyperlink",
         Dialog::WordCount { .. } => "Word Count",
         Dialog::Zoom { .. } => "Zoom",
@@ -1483,8 +1475,24 @@ pub fn show(app: &mut WordApp, ctx: &egui::Context) {
     let mut close = false;
     let title = window_title(&d);
     let id = window_id(&d);
+    let modal = !d.modeless();
+    let shown_before = ctx.data(|d| d.get_temp::<(egui::Id, u8)>(dialog_top_key())).is_some_and(|(open, _)| open == id);
+    if modal && !shown_before {
+        // A menu of the page or the ribbon goes away.
+        egui::Popup::close_all(ctx);
+    }
+    if modal {
+        backdrop(ctx, id);
+    }
     let shown = place_dialog(ctx, id, egui::Window::new(tl!(title)).id(id).collapsible(false).resizable(false)).open(&mut open).show(ctx, |ui| {
         ui.set_min_width(340.0);
+        ctx.accesskit_node_builder(ui.unique_id(), |node| {
+            node.set_role(egui::accesskit::Role::Dialog);
+            node.set_label(tl!(title));
+            if modal {
+                node.set_modal();
+            }
+        });
         if let Some(sc) = scratch.as_mut() {
             std::mem::swap(&mut app.session, &mut sc.session);
         }
@@ -1493,8 +1501,13 @@ pub fn show(app: &mut WordApp, ctx: &egui::Context) {
             std::mem::swap(&mut app.session, &mut sc.session);
         }
     });
-    if shown.is_some() {
+    if let Some(shown) = shown {
         count_dialog_frame(ctx, id);
+        if modal {
+            let layer = shown.response.layer_id;
+            ctx.memory_mut(|m| m.set_modal_layer(layer));
+            shake(ctx, layer, shown.response.rect, shown_before, app.animations_on());
+        }
     }
     // Format… in Modify Style has just made a new scratch; otherwise this one stays.
     if app.style_scratch.is_none() {
@@ -1514,12 +1527,6 @@ pub fn show(app: &mut WordApp, ctx: &egui::Context) {
 }
 
 /// The ScreenTip of the hyperlink at the selection, for Insert Hyperlink.
-fn link_tip(app: &WordApp) -> String {
-    let (from, _) = app.session.sel.ordered();
-    let tip = app.session.doc.para_at(&from).and_then(|p| p.props_of_char(from.off).link_tooltip().map(str::to_string));
-    tip.unwrap_or_default()
-}
-
 pub(crate) fn buttons(ui: &mut Ui, ok: &str) -> (bool, bool) {
     let mut r = (false, false);
     ui.add_space(8.0);
@@ -1583,6 +1590,7 @@ fn font_props(d: &Dialog) -> serde_json::Map<String, Value> {
         lang_bidi,
         kern,
         ligatures,
+        mixed,
         ..
     } = d
     else {
@@ -1616,11 +1624,14 @@ fn font_props(d: &Dialog) -> serde_json::Map<String, Value> {
     props.insert("shadow".into(), json!(*shadow));
     props.insert("emboss".into(), json!(*emboss));
     props.insert("engrave".into(), json!(*engrave));
-    props.insert("position".into(), json!(*position));
-    props.insert("scale".into(), json!(*scale));
-    props.insert("spacing".into(), json!(*spacing));
-    props.insert("kern".into(), json!(*kern));
-    props.insert("ligatures".into(), json!(ligatures));
+    for (key, value) in [("position", position), ("scale", scale), ("spacing", spacing), ("kern", kern)] {
+        if let Some(value) = value {
+            props.insert(key.into(), json!(value));
+        }
+    }
+    if !ligatures.is_empty() {
+        props.insert("ligatures".into(), json!(ligatures));
+    }
     if !font.trim().is_empty() {
         props.insert("font".into(), json!(font.trim()));
     }
@@ -1655,6 +1666,10 @@ fn font_props(d: &Dialog) -> serde_json::Map<String, Value> {
         let color = doc4me_doc::Rgb::parse(border_color).map_or(Value::Null, |c| json!(c));
         props.insert("border".into(), json!({"style": border_style, "width": border_width, "color": color, "space": 0.0}));
     }
+    // The complex-script language is empty while it differs, and picked like the rest.
+    for key in mixed.iter().filter(|k| *k != "langBidi") {
+        props.remove(key);
+    }
     props
 }
 
@@ -1665,7 +1680,7 @@ fn east_asian_char(c: char) -> bool {
 }
 
 /// The `para.align` value of an alignment as seen on the page.
-fn align_value(a: doc4me_doc::Align) -> &'static str {
+pub(crate) fn align_value(a: doc4me_doc::Align) -> &'static str {
     use doc4me_doc::Align as A;
     match a {
         A::Left => "left",
@@ -1710,7 +1725,10 @@ fn spacing_value(kind: usize, by: f32) -> f32 {
 /// formatting the dialog can't show or left alone stays as it is. Fonts are set by their stored
 /// (English) names, the Latin font for Persian/Arabic text too (as `format.font`).
 fn apply_font(app: &mut WordApp, d: &Dialog) {
-    let Dialog::Font { start, shading, border_enabled, underline_color, .. } = d else { return };
+    let Dialog::Font { start, start_form, shading, border_enabled, underline_color, mixed, .. } = d else { return };
+    // Only part of the text had it when the dialog opened.
+    let differed = |key: &str| matches!(start_form.as_deref(), Some(Dialog::Font { mixed, .. }) if mixed.iter().any(|m| m == key));
+    let still = |key: &str| mixed.iter().any(|m| m == key);
     let mut changed: serde_json::Map<String, Value> = font_props(d).into_iter().filter(|(k, v)| start.get(k) != Some(v)).collect();
     if let Some(f) = changed.get("font").and_then(Value::as_str).map(str::to_string) {
         let f = app.previews.font_stored(&f);
@@ -1726,13 +1744,15 @@ fn apply_font(app: &mut WordApp, d: &Dialog) {
         changed.insert("fontCs".into(), json!(app.previews.font_stored(&f)));
     }
     let mut clear = Vec::new();
-    if shading.is_empty() && start.contains_key("shading") {
+    if shading.is_empty() && (start.contains_key("shading") || differed("shading") && !still("shading")) {
         clear.push("shading");
     }
-    if !border_enabled && start.contains_key("border") {
+    if !border_enabled && (start.contains_key("border") || differed("border") && !still("border")) {
         clear.push("border");
     }
-    if underline_color.eq_ignore_ascii_case("auto") && start.contains_key("underlineColor") {
+    // The box is empty over several colours.
+    let several = matches!(start_form.as_deref(), Some(Dialog::Font { underline_color, .. }) if underline_color.is_empty());
+    if underline_color.eq_ignore_ascii_case("auto") && (start.contains_key("underlineColor") || several) {
         clear.push("underlineColor");
     }
     if !changed.is_empty() || !clear.is_empty() {
@@ -1740,8 +1760,24 @@ fn apply_font(app: &mut WordApp, d: &Dialog) {
     }
 }
 
+/// A check box of the Font dialog, filled halfway while only part of the text has `key`: a click
+/// gives it to all of the text, the next takes it from all.
+fn part_check(ui: &mut Ui, mixed: &mut Vec<String>, key: &str, on: &mut bool, label: &str) -> bool {
+    let part = mixed.iter().any(|m| m == key);
+    let clicked = ui.add(egui::Checkbox::new(on, label).indeterminate(part)).changed();
+    if clicked {
+        settle(mixed, key);
+    }
+    clicked
+}
+
+/// The dialog has a value of its own for `key` now, for all of the text.
+fn settle(mixed: &mut Vec<String>, key: &str) {
+    mixed.retain(|m| m != key);
+}
+
 /// Give a text field the keyboard with all its text selected.
-fn select_field(ui: &Ui, field: &egui::Response, text: &str) {
+pub(crate) fn select_field(ui: &Ui, field: &egui::Response, text: &str) {
     field.request_focus();
     let mut state = egui::text_edit::TextEditState::load(ui.ctx(), field.id).unwrap_or_default();
     let all = egui::text::CCursorRange::two(egui::text::CCursor::new(0), egui::text::CCursor::new(text.chars().count()));
@@ -1779,9 +1815,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
         }
         Dialog::Font {
             font,
-            font_was,
             font_ea,
-            font_ea_was,
             font_cs,
             asian,
             size,
@@ -1817,8 +1851,8 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             kern,
             ligatures,
             lang_bidi,
+            mixed,
             tab,
-            start,
             start_form,
             ..
         } => {
@@ -1920,8 +1954,8 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                     ui.end_row();
                     ui.label(tl!("Complex-script style:"));
                     ui.horizontal(|ui| {
-                        ui.checkbox(bold_cs, tl!("Bold"));
-                        ui.checkbox(italic_cs, tl!("Italic"));
+                        part_check(ui, mixed, "boldCs", bold_cs, tl!("Bold"));
+                        part_check(ui, mixed, "italicCs", italic_cs, tl!("Italic"));
                     });
                     ui.end_row();
                     ui.label(tl!("Language:"));
@@ -1940,10 +1974,10 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                     ui.end_row();
                     ui.label(tl!("Complex-script language:"));
                     let complex_languages = [("th-TH", "Thai"), ("ar-SA", "Arabic"), ("he-IL", "Hebrew")];
-                    let complex_name = complex_languages.iter().find(|(tag, _)| tag.eq_ignore_ascii_case(lang_bidi)).map_or_else(
-                        || if lang_bidi.is_empty() { tl!("Thai").to_string() } else { lang_bidi.clone() },
-                        |(_, name)| tl!(name).to_string(),
-                    );
+                    let complex_name = complex_languages
+                        .iter()
+                        .find(|(tag, _)| tag.eq_ignore_ascii_case(lang_bidi))
+                        .map_or_else(|| lang_bidi.clone(), |(_, name)| tl!(name).to_string());
                     egui::ComboBox::from_id_salt("fontdlg_complex_language").selected_text(complex_name).show_ui(ui, |ui| {
                         for (tag, name) in complex_languages {
                             ui.pick_value(lang_bidi, tag.to_string(), tl!(name));
@@ -1958,23 +1992,34 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                 ui.separator();
                 ui.label(egui::RichText::new(tl!("Effects")).font(semibold(12.5)));
                 egui::Grid::new("fx").num_columns(2).show(ui, |ui| {
-                    ui.checkbox(bold, tl!("Bold"));
-                    ui.checkbox(italic, tl!("Italic"));
+                    part_check(ui, mixed, "bold", bold, tl!("Bold"));
+                    part_check(ui, mixed, "italic", italic, tl!("Italic"));
                     ui.end_row();
-                    if ui.checkbox(underline, tl!("Underline")).changed() {
+                    if part_check(ui, mixed, "underline", underline, tl!("Underline")) {
                         *underline_style = if *underline { "single" } else { "none" }.into();
                     }
-                    if ui.checkbox(strike, tl!("Strikethrough")).changed() && *strike {
+                    if part_check(ui, mixed, "strike", strike, tl!("Strikethrough")) && *strike {
                         *double_strike = false;
+                        settle(mixed, "doubleStrike");
                     }
                     ui.end_row();
-                    ui.checkbox(sup, tl!("Superscript"));
-                    ui.checkbox(sub, tl!("Subscript"));
+                    if part_check(ui, mixed, "vertAlign", sup, tl!("Superscript")) && *sup {
+                        *sub = false;
+                    }
+                    if part_check(ui, mixed, "vertAlign", sub, tl!("Subscript")) && *sub {
+                        *sup = false;
+                    }
                     ui.end_row();
-                    ui.checkbox(small_caps, tl!("Small caps"));
-                    ui.checkbox(caps, tl!("All caps"));
+                    if part_check(ui, mixed, "smallCaps", small_caps, tl!("Small caps")) && *small_caps {
+                        *caps = false;
+                        settle(mixed, "caps");
+                    }
+                    if part_check(ui, mixed, "caps", caps, tl!("All caps")) && *caps {
+                        *small_caps = false;
+                        settle(mixed, "smallCaps");
+                    }
                     ui.end_row();
-                    ui.checkbox(hidden, tl!("Hidden"));
+                    part_check(ui, mixed, "hidden", hidden, tl!("Hidden"));
                     ui.end_row();
                 });
             } else if *tab == 1 {
@@ -1985,48 +2030,47 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                     // (the most `w:spacing` holds, ±31680 twips); the document keeps one signed value.
                     ui.label(tl!("Spacing:"));
                     ui.horizontal(|ui| {
-                        let was = spacing_kind(*spacing);
+                        let was = spacing.map(spacing_kind);
                         let mut kind = was;
                         let names = [crate::i18n::tc("spacing", "Normal"), tl!("Expanded"), tl!("Condensed")];
-                        egui::ComboBox::from_id_salt("fontdlg_spacing").selected_text(names[kind]).show_ui(ui, |ui| {
+                        let shown = kind.and_then(|k| names.get(k)).copied().unwrap_or_default();
+                        egui::ComboBox::from_id_salt("fontdlg_spacing").selected_text(shown).show_ui(ui, |ui| {
                             for (k, n) in names.iter().enumerate() {
-                                ui.pick_value(&mut kind, k, *n);
+                                ui.pick_value(&mut kind, Some(k), *n);
                             }
                         });
-                        let mut by = spacing.abs();
-                        if kind != was && by == 0.0 {
+                        let mut by = spacing.map(f32::abs);
+                        if kind != was && by.unwrap_or(0.0) == 0.0 {
                             // Word starts a new expansion or condensing at 1 pt.
-                            by = 1.0;
+                            by = Some(1.0);
                         }
                         ui.label(tl!("By:"));
-                        ui.add_enabled(
-                            kind != 0,
-                            crate::numfield::NumField::new(&mut by)
-                                .speed(0.1)
-                                .range(0.0..=1584.0)
-                                .clamp_existing_to_range(false)
-                                .suffix(" pt")
-                                .spinner(),
-                        );
-                        if kind != was || (kind != 0 && by != spacing.abs()) {
-                            *spacing = spacing_value(kind, by);
+                        let edited = ui
+                            .add_enabled(
+                                kind.is_some_and(|k| k != 0),
+                                crate::numfield::NumField::maybe(&mut by, 1.0).speed(0.1).range(0.0..=1584.0).suffix(" pt").spinner().width(76.0),
+                            )
+                            .changed();
+                        if (kind != was || edited)
+                            && let (Some(kind), Some(by)) = (kind, by)
+                        {
+                            *spacing = Some(spacing_value(kind, by));
                         }
                     });
                     ui.end_row();
                     // Kerning for fonts: a box that turns pair kerning on from a size up (Word's default is off).
                     ui.label(tl!("Kerning for fonts:"));
                     ui.horizontal(|ui| {
-                        let mut on = *kern > 0.0;
-                        if ui.checkbox(&mut on, "").changed() {
-                            *kern = if on { 1.0 } else { 0.0 };
+                        let mut on = kern.is_some_and(|k| k > 0.0);
+                        if ui.add(egui::Checkbox::without_text(&mut on).indeterminate(kern.is_none())).changed() {
+                            *kern = Some(if on { 1.0 } else { 0.0 });
                         }
-                        // Off is 0, below the range: clamping it would turn kerning on.
+                        // Off is 0, below the range.
                         ui.add_enabled(
-                            on,
-                            egui::DragValue::new(kern)
+                            on || kern.is_none(),
+                            crate::numfield::NumField::maybe(kern, 1.0)
                                 .speed(0.5)
                                 .range(0.5..=1638.0)
-                                .clamp_existing_to_range(false)
                                 .suffix(format!(" {}", tl!("points and above"))),
                         );
                     });
@@ -2069,69 +2113,74 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                         ("doubleWave", "Double wave"),
                     ];
                     ui.horizontal(|ui| {
-                        crate::line_looks::names(ui, egui::Id::new("fontdlg_underline_style"), 140.0, underline_style, &styles);
+                        if crate::line_looks::names(ui, egui::Id::new("fontdlg_underline_style"), 140.0, underline_style, &styles) {
+                            *underline = underline_style != "none";
+                            settle(mixed, "underline");
+                        }
                         let theme = app.session.doc.settings.theme_colors.clone();
                         color_field(ui, &theme, underline_color, "Automatic", "auto");
                     });
-                    *underline = !matches!(underline_style.as_str(), "" | "none");
                     ui.end_row();
                     ui.label(tl!("Strikethrough:"));
-                    let mut kind = if *double_strike {
-                        2
-                    } else if *strike {
-                        1
-                    } else {
-                        0
-                    };
-                    egui::ComboBox::from_id_salt("fontdlg_strike").selected_text(tl!(["(none)", "Single", "Double"][kind])).show_ui(ui, |ui| {
-                        for (value, label) in ["(none)", "Single", "Double"].into_iter().enumerate() {
-                            ui.pick_value(&mut kind, value, tl!(label));
+                    let several = mixed.iter().any(|m| m == "strike" || m == "doubleStrike");
+                    let kind = (!several).then_some(if *double_strike { 2 } else { usize::from(*strike) });
+                    let names = ["(none)", "Single", "Double"];
+                    let shown = kind.and_then(|k| names.get(k)).copied().unwrap_or_default();
+                    egui::ComboBox::from_id_salt("fontdlg_strike").selected_text(tl!(shown)).show_ui(ui, |ui| {
+                        for (k, label) in names.into_iter().enumerate() {
+                            if ui.pick_label(kind == Some(k), tl!(label)).clicked() {
+                                (*strike, *double_strike) = (k == 1, k == 2);
+                                settle(mixed, "strike");
+                                settle(mixed, "doubleStrike");
+                            }
                         }
                     });
-                    *strike = kind == 1;
-                    *double_strike = kind == 2;
                     ui.end_row();
                 });
                 ui.add_space(6.0);
                 ui.label(egui::RichText::new(tl!("Effects")).font(semibold(12.5)));
                 egui::Grid::new("fontdlg_effects_flags").num_columns(3).spacing(vec2(14.0, 6.0)).show(ui, |ui| {
-                    if ui.checkbox(caps, tl!("All caps")).changed() && *caps {
+                    if part_check(ui, mixed, "caps", caps, tl!("All caps")) && *caps {
                         *small_caps = false;
+                        settle(mixed, "smallCaps");
                     }
-                    if ui.checkbox(small_caps, tl!("Small caps")).changed() && *small_caps {
+                    if part_check(ui, mixed, "smallCaps", small_caps, tl!("Small caps")) && *small_caps {
                         *caps = false;
+                        settle(mixed, "caps");
                     }
-                    ui.checkbox(hidden, tl!("Hidden"));
+                    part_check(ui, mixed, "hidden", hidden, tl!("Hidden"));
                     ui.end_row();
-                    ui.checkbox(outline, tl!("Outline"));
-                    ui.checkbox(shadow, tl!("Shadow"));
-                    if ui.checkbox(emboss, tl!("Emboss")).changed() && *emboss {
+                    part_check(ui, mixed, "outline", outline, tl!("Outline"));
+                    part_check(ui, mixed, "shadow", shadow, tl!("Shadow"));
+                    if part_check(ui, mixed, "emboss", emboss, tl!("Emboss")) && *emboss {
                         *engrave = false;
+                        settle(mixed, "engrave");
                     }
                     ui.end_row();
-                    if ui.checkbox(engrave, tl!("Engrave")).changed() && *engrave {
+                    if part_check(ui, mixed, "engrave", engrave, tl!("Engrave")) && *engrave {
                         *emboss = false;
+                        settle(mixed, "emboss");
                     }
                     ui.end_row();
                 });
             } else if *tab == 3 {
                 ui.label(egui::RichText::new(tl!("Position")).font(semibold(12.5)));
-                let mut vertical = if *sup {
-                    1
-                } else if *sub {
-                    2
+                let vertical = if mixed.iter().any(|m| m == "vertAlign") {
+                    None
+                } else if *sup {
+                    Some(1)
                 } else {
-                    0
+                    Some(if *sub { 2 } else { 0 })
                 };
                 egui::Grid::new("fontdlg_position_vertical").num_columns(2).spacing(vec2(10.0, 7.0)).show(ui, |ui| {
                     for (value, label) in [(0, "Normal"), (1, "Superscript"), (2, "Subscript")] {
-                        if ui.radio_value(&mut vertical, value, tl!(label)).changed() {
-                            *sup = vertical == 1;
-                            *sub = vertical == 2;
+                        if ui.radio(vertical == Some(value), tl!(label)).clicked() {
+                            (*sup, *sub) = (value == 1, value == 2);
+                            settle(mixed, "vertAlign");
                         }
                         if value == 0 {
                             ui.label(tl!("Raise (+) or lower (−) by (pt):"));
-                            ui.add(crate::numfield::NumField::new(position).range(-1584.0..=1584.0).speed(0.5).max_decimals(1));
+                            ui.add(crate::numfield::NumField::maybe(position, 1.0).range(-1584.0..=1584.0).speed(0.5).max_decimals(1).width(76.0));
                             ui.end_row();
                         } else {
                             ui.end_row();
@@ -2142,20 +2191,23 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                 ui.label(egui::RichText::new(tl!("Scale and Spacing")).font(semibold(12.5)));
                 egui::Grid::new("fontdlg_position_scale").num_columns(2).spacing(vec2(10.0, 7.0)).show(ui, |ui| {
                     ui.label(tl!("Scale width (%):"));
-                    ui.add(crate::numfield::NumField::new(scale).range(1.0..=600.0).speed(1.0).max_decimals(0));
+                    ui.add(crate::numfield::NumField::maybe(scale, 1.0).range(1.0..=600.0).speed(1.0).max_decimals(0).width(76.0));
                     ui.end_row();
                     ui.label(tl!("Character spacing (pt):"));
-                    ui.add(crate::numfield::NumField::new(spacing).range(-20.0..=20.0).speed(0.1).spinner());
+                    ui.add(crate::numfield::NumField::maybe(spacing, 1.0).range(-1584.0..=1584.0).speed(0.1).spinner().width(76.0));
                     ui.end_row();
                 });
             } else if *tab == 4 {
                 ui.label(egui::RichText::new(tl!("Background")).font(semibold(12.5)));
                 ui.horizontal(|ui| {
-                    if ui.pick_label(shading.is_empty(), tl!("None")).clicked() {
+                    let several = mixed.iter().any(|m| m == "shading");
+                    if ui.pick_label(shading.is_empty() && !several, tl!("None")).clicked() {
                         shading.clear();
+                        settle(mixed, "shading");
                     }
                     if ui.pick_label(!shading.is_empty(), tl!("Color")).clicked() && shading.is_empty() {
                         *shading = "D9D9D9".into();
+                        settle(mixed, "shading");
                     }
                 });
                 if !shading.is_empty() {
@@ -2171,15 +2223,18 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             } else {
                 ui.label(egui::RichText::new(tl!("Line Arrangement")).font(semibold(12.5)));
                 ui.horizontal(|ui| {
-                    if ui.pick_label(!*border_enabled, tl!("None")).clicked() {
+                    let several = mixed.iter().any(|m| m == "border");
+                    if ui.pick_label(!*border_enabled && !several, tl!("None")).clicked() {
                         *border_enabled = false;
+                        settle(mixed, "border");
                     }
-                    if ui.pick_label(*border_enabled, tl!("Box")).clicked() {
+                    if ui.pick_label(*border_enabled && !several, tl!("Box")).clicked() {
                         *border_enabled = true;
+                        settle(mixed, "border");
                     }
                 });
                 ui.add_space(6.0);
-                ui.add_enabled_ui(*border_enabled, |ui| {
+                ui.add_enabled_ui(*border_enabled && !mixed.iter().any(|m| m == "border"), |ui| {
                     ui.label(egui::RichText::new(tl!("Line")).font(semibold(12.5)));
                     egui::Grid::new("fontdlg_character_border").num_columns(2).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
                         ui.label(tl!("Style:"));
@@ -2244,91 +2299,12 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                     result = (ok, cancel);
                 });
             });
-            if reset
-                && let Some(Dialog::Font {
-                    font: old_font,
-                    font_was: old_font_was,
-                    font_ea: old_font_ea,
-                    font_ea_was: old_font_ea_was,
-                    asian: old_asian,
-                    size: old_size,
-                    size_cs: old_size_cs,
-                    bold: old_bold,
-                    italic: old_italic,
-                    bold_cs: old_bold_cs,
-                    italic_cs: old_italic_cs,
-                    underline_style: old_underline_style,
-                    underline_color: old_underline_color,
-                    underline: old_underline,
-                    strike: old_strike,
-                    double_strike: old_double_strike,
-                    sup: old_sup,
-                    sub: old_sub,
-                    small_caps: old_small_caps,
-                    caps: old_caps,
-                    hidden: old_hidden,
-                    outline: old_outline,
-                    shadow: old_shadow,
-                    emboss: old_emboss,
-                    engrave: old_engrave,
-                    color: old_color,
-                    position: old_position,
-                    scale: old_scale,
-                    spacing: old_spacing,
-                    shading: old_shading,
-                    border_enabled: old_border_enabled,
-                    border_style: old_border_style,
-                    border_width: old_border_width,
-                    border_color: old_border_color,
-                    lang: old_lang,
-                    lang_bidi: old_lang_bidi,
-                    font_cs: old_font_cs,
-                    kern: old_kern,
-                    ligatures: old_ligatures,
-                    start: old_start,
-                    ..
-                }) = start_form.as_deref()
-            {
-                *font = old_font.clone();
-                *font_was = old_font_was.clone();
-                *font_ea = old_font_ea.clone();
-                *font_ea_was = old_font_ea_was.clone();
-                *asian = *old_asian;
-                *size = old_size.clone();
-                *size_cs = old_size_cs.clone();
-                *bold = *old_bold;
-                *italic = *old_italic;
-                *bold_cs = *old_bold_cs;
-                *italic_cs = *old_italic_cs;
-                *underline_style = old_underline_style.clone();
-                *underline_color = old_underline_color.clone();
-                *underline = *old_underline;
-                *strike = *old_strike;
-                *double_strike = *old_double_strike;
-                *sup = *old_sup;
-                *sub = *old_sub;
-                *small_caps = *old_small_caps;
-                *caps = *old_caps;
-                *hidden = *old_hidden;
-                *outline = *old_outline;
-                *shadow = *old_shadow;
-                *emboss = *old_emboss;
-                *engrave = *old_engrave;
-                *color = old_color.clone();
-                *position = *old_position;
-                *scale = *old_scale;
-                *spacing = *old_spacing;
-                *shading = old_shading.clone();
-                *border_enabled = *old_border_enabled;
-                *border_style = old_border_style.clone();
-                *border_width = *old_border_width;
-                *border_color = old_border_color.clone();
-                *lang = old_lang.clone();
-                *lang_bidi = old_lang_bidi.clone();
-                *font_cs = old_font_cs.clone();
-                *kern = *old_kern;
-                *ligatures = old_ligatures.clone();
-                *start = old_start.clone();
+            if reset && let Some(mut opened) = start_form.as_deref().cloned() {
+                if let Dialog::Font { start_form: kept, tab: page, .. } = &mut opened {
+                    (*kept, *page) = (start_form.take(), *tab);
+                }
+                *d = opened;
+                return false;
             }
             let (ok, cancel) = result;
             if ok {
@@ -2337,179 +2313,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             let saved = default_for.is_some_and(|scope| set_default(app, "format.setDefault", font_props(d).into(), scope));
             ok || cancel || saved
         }
-        Dialog::Paragraph {
-            rtl,
-            align,
-            left,
-            right,
-            first,
-            before,
-            after,
-            line,
-            line_was,
-            keep_next,
-            keep_lines,
-            page_break,
-            widow,
-            tab,
-            asian,
-            asian_was,
-            opts,
-            opts_was,
-        } => {
-            ui.horizontal(|ui| {
-                for (k, name) in ["Indents and Spacing", "Line and Page Breaks", "Asian Typography"].into_iter().enumerate() {
-                    if ui.pick_label(*tab as usize == k, tl!(name)).clicked() {
-                        *tab = k as u8;
-                    }
-                }
-            });
-            ui.separator();
-            match *tab {
-                0 => {
-                    ui.label(egui::RichText::new(tl!("General")).font(semibold(12.5)));
-                    ui.horizontal(|ui| {
-                        ui.label(tl!("Direction:"));
-                        ui.radio_value(rtl, true, tl!("Right-to-left"));
-                        ui.radio_value(rtl, false, tl!("Left-to-right"));
-                    });
-                    const ALIGNS: [(&str, &str); 6] = [
-                        ("left", "Left"),
-                        ("center", "Center"),
-                        ("right", "Right"),
-                        ("justify", "Justify"),
-                        ("distribute", "Distributed"),
-                        ("thaiDistribute", "Thai Distributed"),
-                    ];
-                    ui.horizontal(|ui| {
-                        ui.label(tl!("Alignment:"));
-                        let shown = ALIGNS.iter().find(|(v, _)| v == align).map_or(align.as_str(), |(_, l)| tl!(l));
-                        egui::ComboBox::from_id_salt("para_align").selected_text(shown).show_ui(ui, |ui| {
-                            for (v, l) in ALIGNS {
-                                ui.pick_value(align, v.to_string(), tl!(l));
-                            }
-                        });
-                    });
-                    ui.label(egui::RichText::new(tl!("Indentation")).font(semibold(12.5)));
-                    // Mirrored indents are the inside and outside ones (they swap on even pages).
-                    let (l_label, r_label) = if opts[0] { ("Inside:", "Outside:") } else { ("Left:", "Right:") };
-                    egui::Grid::new("ind").num_columns(4).show(ui, |ui| {
-                        ui.label(tl!(l_label));
-                        ui.add(
-                            egui::DragValue::new(left)
-                                .speed(3.6 / crate::options::unit().pt_per_unit())
-                                .measure(crate::options::unit())
-                                .max_decimals(2),
-                        );
-                        ui.label(tl!(r_label));
-                        ui.add(
-                            egui::DragValue::new(right)
-                                .speed(3.6 / crate::options::unit().pt_per_unit())
-                                .measure(crate::options::unit())
-                                .max_decimals(2),
-                        );
-                        ui.end_row();
-                        ui.label(tl!("First line:"));
-                        ui.add(
-                            egui::DragValue::new(first)
-                                .speed(3.6 / crate::options::unit().pt_per_unit())
-                                .measure(crate::options::unit())
-                                .max_decimals(2),
-                        );
-                        ui.end_row();
-                    });
-                    ui.checkbox(&mut opts[0], tl!("Mirror indents"));
-                    ui.label(egui::RichText::new(tl!("Spacing")).font(semibold(12.5)));
-                    egui::Grid::new("sp").num_columns(4).show(ui, |ui| {
-                        ui.label(tl!("Before:"));
-                        ui.add(
-                            egui::DragValue::new(before)
-                                .speed(1.0)
-                                .range(0.0..=1584.0)
-                                .clamp_existing_to_range(false)
-                                .suffix(format!(" {}", tl!("pt"))),
-                        );
-                        ui.label(tl!("Line spacing:"));
-                        ui.add(egui::DragValue::new(line).speed(0.05).range(0.5..=5.0).clamp_existing_to_range(false));
-                        ui.end_row();
-                        ui.label(tl!("After:"));
-                        ui.add(
-                            egui::DragValue::new(after)
-                                .speed(1.0)
-                                .range(0.0..=1584.0)
-                                .clamp_existing_to_range(false)
-                                .suffix(format!(" {}", tl!("pt"))),
-                        );
-                        ui.end_row();
-                    });
-                    ui.checkbox(&mut opts[1], tl!("Don't add space between paragraphs of the same style"));
-                }
-                1 => {
-                    ui.label(egui::RichText::new(tl!("Line and Page Breaks")).font(semibold(12.5)));
-                    ui.checkbox(widow, tl!("Widow/Orphan control"));
-                    ui.checkbox(keep_next, tl!("Keep with next"));
-                    ui.checkbox(keep_lines, tl!("Keep lines together"));
-                    ui.checkbox(page_break, tl!("Page break before"));
-                    ui.label(egui::RichText::new(tl!("Formatting exceptions")).font(semibold(12.5)));
-                    ui.checkbox(&mut opts[2], tl!("Suppress line numbers"));
-                    ui.checkbox(&mut opts[3], tl!("Don't hyphenate"));
-                }
-                _ => {
-                    let [kinsoku, word_wrap, overflow, top_line, de, dn] = asian;
-                    ui.label(egui::RichText::new(tl!("Line breaking")).font(semibold(12.5)));
-                    ui.checkbox(kinsoku, tl!("Apply Asian line-breaking rules (kinsoku)"));
-                    // The model's flag is "wrap whole words"; the box offers the opposite.
-                    let mut mid_word = !*word_wrap;
-                    if ui.checkbox(&mut mid_word, tl!("Allow Latin text to wrap in the middle of a word")).changed() {
-                        *word_wrap = !mid_word;
-                    }
-                    ui.checkbox(overflow, tl!("Allow hanging punctuation"));
-                    ui.label(egui::RichText::new(tl!("Character Spacing")).font(semibold(12.5)));
-                    ui.checkbox(top_line, tl!("Compress punctuation at the start of a line"));
-                    ui.checkbox(de, tl!("Add space between Asian and Latin text"));
-                    ui.checkbox(dn, tl!("Add space between Asian text and numbers"));
-                }
-            }
-            ui.add_space(6.0);
-            let (tabs, default_for) = ui.horizontal(|ui| (ui.button(tl!("Tabs…")).clicked(), set_default_menu(ui))).inner;
-            let (ok, cancel) = buttons(ui, tl!("OK"));
-            if let Some(scope) = default_for {
-                let props = paragraph_props(
-                    *rtl,
-                    align,
-                    [*left, *right, *first],
-                    [*before, *after],
-                    *line,
-                    [*keep_next, *keep_lines, *page_break, *widow],
-                    *opts,
-                    *asian,
-                );
-                if set_default(app, "para.setDefault", props, scope) {
-                    return true;
-                }
-            }
-            if ok || tabs {
-                apply_paragraph(
-                    app,
-                    *rtl,
-                    align,
-                    *left,
-                    *right,
-                    *first,
-                    *before,
-                    *after,
-                    (*line, *line_was),
-                    [*keep_next, *keep_lines, *page_break, *widow],
-                    (*opts, *opts_was),
-                );
-                apply_asian(app, *asian, *asian_was);
-            }
-            // Tabs… keeps what was set here and moves on to the Tabs dialog.
-            if tabs {
-                app.dialog = Dialog::open("tabs", app);
-            }
-            ok || cancel || tabs
-        }
+        Dialog::Paragraph { form } => crate::dialogs_paragraph::show(app, ui, form),
         Dialog::ParagraphSort { descending, over, message } => crate::dialogs_para::sort(app, ui, descending, over.as_deref(), message),
         Dialog::Tabs { form } => crate::dialogs_para::tabs(app, ui, form),
         Dialog::Borders { form } => crate::dialogs_para::borders(app, ui, form),
@@ -2723,255 +2527,16 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             }
             ok || cancel
         }
-        Dialog::PageSetup {
-            top,
-            bottom,
-            left,
-            right,
-            landscape,
-            mirror,
-            gutter,
-            gutter_at_top,
-            book_fold,
-            sheets,
-            book_was,
-            rtl,
-            grid,
-            grid_was,
-        } => {
-            ui.label(egui::RichText::new(tl!("Margins")).font(semibold(12.5)));
-            egui::Grid::new("ps").num_columns(4).show(ui, |ui| {
-                ui.label(tl!("Top:"));
-                ui.add(bounded_field(
-                    80.0,
-                    egui::DragValue::new(top).speed(3.6 / crate::options::unit().pt_per_unit()).measure(crate::options::unit()).max_decimals(2),
-                ));
-                ui.label(tl!("Bottom:"));
-                ui.add(bounded_field(
-                    80.0,
-                    egui::DragValue::new(bottom).speed(3.6 / crate::options::unit().pt_per_unit()).measure(crate::options::unit()).max_decimals(2),
-                ));
-                ui.end_row();
-                ui.label(if *mirror { tl!("Inside:") } else { tl!("Left:") });
-                ui.add(bounded_field(
-                    80.0,
-                    egui::DragValue::new(left).speed(3.6 / crate::options::unit().pt_per_unit()).measure(crate::options::unit()).max_decimals(2),
-                ));
-                ui.label(if *mirror { tl!("Outside:") } else { tl!("Right:") });
-                ui.add(bounded_field(
-                    80.0,
-                    egui::DragValue::new(right).speed(3.6 / crate::options::unit().pt_per_unit()).measure(crate::options::unit()).max_decimals(2),
-                ));
-                ui.end_row();
-                ui.label(tl!("Gutter:"));
-                ui.add(bounded_field(
-                    80.0,
-                    egui::DragValue::new(gutter)
-                        .range(0.0..=1000.0)
-                        .clamp_existing_to_range(false)
-                        .speed(3.6 / crate::options::unit().pt_per_unit())
-                        .measure(crate::options::unit())
-                        .max_decimals(2),
-                ));
-                // Mirrored pages and booklets keep the gutter at the binding edge, as in Word.
-                if *mirror || *book_fold {
-                    *gutter_at_top = false;
-                }
-                ui.add_enabled_ui(!*mirror && !*book_fold, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.radio_value(gutter_at_top, false, tl!("Left"));
-                        ui.radio_value(gutter_at_top, true, tl!("Top"));
-                    })
-                });
-                ui.end_row();
-            });
-            ui.horizontal(|ui| {
-                ui.label(tl!("Multiple pages:"));
-                let selected = if *book_fold {
-                    tl!("Book fold")
-                } else if *mirror {
-                    tl!("Mirror margins")
-                } else {
-                    tl!("Normal")
-                };
-                egui::ComboBox::from_id_salt("ps_multiple").selected_text(selected).show_ui(ui, |ui| {
-                    if ui.pick_label(!*mirror && !*book_fold, tl!("Normal")).clicked() {
-                        (*mirror, *book_fold) = (false, false);
-                    }
-                    if ui.pick_label(*mirror && !*book_fold, tl!("Mirror margins")).clicked() {
-                        (*mirror, *book_fold) = (true, false);
-                    }
-                    if ui.pick_label(*book_fold, tl!("Book fold")).clicked() {
-                        (*mirror, *book_fold) = (true, true);
-                    }
-                });
-            });
-            if *book_fold {
-                ui.horizontal(|ui| {
-                    ui.label(tl!("Sheets in booklet:"));
-                    let shown = if *sheets == 0 { tl!("All").to_string() } else { sheets.to_string() };
-                    egui::ComboBox::from_id_salt("ps_sheets").selected_text(shown).show_ui(ui, |ui| {
-                        if ui.pick_label(*sheets == 0, tl!("All")).clicked() {
-                            *sheets = 0;
-                        }
-                        for n in 1..=doc4me_doc::MAX_BOOK_FOLD_SHEETS {
-                            if ui.pick_label(*sheets == n, n.to_string()).clicked() {
-                                *sheets = n;
-                            }
-                        }
-                    });
-                });
-                book_fold_preview(ui);
-                ui.label(
-                    egui::RichText::new(tl!("A booklet is printed on landscape sheets with two pages side by side, then folded.")).small().weak(),
-                );
-            }
-            ui.label(egui::RichText::new(tl!("Orientation")).font(semibold(12.5)));
-            ui.horizontal(|ui| {
-                ui.add_enabled_ui(!*book_fold, |ui| {
-                    ui.radio_value(landscape, false, tl!("Portrait"));
-                    ui.radio_value(landscape, true, tl!("Landscape"));
-                });
-            });
-            ui.label(egui::RichText::new(tl!("Document Grid")).font(semibold(12.5)));
-            ui.horizontal_wrapped(|ui| {
-                ui.radio_value(&mut grid.0, 0, tl!("No grid"));
-                ui.radio_value(&mut grid.0, 1, tl!("Lines only"));
-                ui.radio_value(&mut grid.0, 2, tl!("Lines and characters"));
-                ui.radio_value(&mut grid.0, 3, tl!("Text snaps to characters"));
-            });
-            egui::Grid::new("ps_grid").num_columns(4).show(ui, |ui| {
-                ui.add_enabled(grid.0 >= 2, egui::Label::new(tl!("Characters per line:")));
-                ui.add_enabled(grid.0 >= 2, bounded_field(60.0, egui::DragValue::new(&mut grid.2).range(1..=1000).clamp_existing_to_range(false)));
-                ui.add_enabled(grid.0 >= 1, egui::Label::new(tl!("Lines per page:")));
-                ui.add_enabled(grid.0 >= 1, bounded_field(60.0, egui::DragValue::new(&mut grid.1).range(1..=1000).clamp_existing_to_range(false)));
-                ui.end_row();
-            });
-            ui.horizontal(|ui| {
-                ui.label(tl!("Section direction:"));
-                ui.radio_value(rtl, false, tl!("Left-to-right"));
-                ui.radio_value(rtl, true, tl!("Right-to-left"));
-            });
-            let save_default = ui.button(tl!("Set As Default")).on_hover_text(tl!("When creating new documents")).clicked();
-            let (ok, cancel) = buttons(ui, tl!("OK"));
-            let ok = ok || save_default;
-            if ok {
-                let book_changed = (*book_fold, if *book_fold { *sheets } else { 0 }) != *book_was;
-                let leaving_book_fold = book_was.0 && !*book_fold;
-                if leaving_book_fold {
-                    let _ = app.run("layout.bookFold", json!({"on": false, "sheets": 0}));
-                }
-                let _ = app.run("layout.orientation", json!({"value": if *landscape { "landscape" } else { "portrait" }}));
-                let _ = app.run("layout.margins", json!({"top": *top * crate::options::unit().pt_per_unit(), "bottom": *bottom * crate::options::unit().pt_per_unit(), "left": *left * crate::options::unit().pt_per_unit(), "right": *right * crate::options::unit().pt_per_unit(), "gutter": *gutter * crate::options::unit().pt_per_unit(), "gutterAtTop": *gutter_at_top, "mirror": *mirror}));
-                if book_changed && !leaving_book_fold {
-                    let _ = app.run("layout.bookFold", json!({"on": *book_fold, "sheets": *sheets}));
-                }
-                if grid != grid_was {
-                    let kind = ["none", "lines", "linesAndChars", "snapToChars"].get(grid.0 as usize).copied().unwrap_or("none");
-                    let mut v = json!({"type": kind});
-                    if grid.1 != grid_was.1 {
-                        v["linesPerPage"] = json!(grid.1);
-                    }
-                    if grid.2 != grid_was.2 {
-                        v["charsPerLine"] = json!(grid.2);
-                    }
-                    let _ = app.run("layout.documentGrid", v);
-                }
-                if *rtl != doc4me_engine::cmd::page::sect(&app.session).rtl {
-                    let _ = app.run("layout.sectionRtl", json!({"value": *rtl}));
-                }
-                if save_default {
-                    set_default(app, "layout.setDefault", Value::Null, "new");
-                }
-            }
-            ok || cancel
-        }
-        Dialog::Link { url, text, tip, place, targets, pick } => {
-            ui.horizontal(|ui| {
-                ui.label(tl!("Link to:"));
-                ui.pick_value(place, false, tl!("Existing File or Web Page"));
-                if ui.pick_value(place, true, tl!("Place in This Document")).clicked() && targets.is_none() {
-                    *targets = app.run("link.targets", json!({})).ok();
-                }
-            });
-            ui.add_space(4.0);
-            egui::Grid::new("lnk").num_columns(2).show(ui, |ui| {
-                ui.label(tl!("Text to display:"));
-                ui.add(crate::widgets::text_line(text));
-                ui.end_row();
-                // The ScreenTip.
-                ui.label(tl!("Description:"));
-                ui.add(crate::widgets::text_line(tip));
-                ui.end_row();
-                if !*place {
-                    ui.label(tl!("Address:"));
-                    ui.add(crate::widgets::text_line(url));
-                    ui.end_row();
-                }
-            });
-            if *place {
-                ui.add_space(4.0);
-                ui.label(tl!("Select a place in this document:"));
-                let mut chosen: Option<(Value, String)> = None;
-                egui::Frame::group(ui.style()).show(ui, |ui| {
-                    egui::ScrollArea::vertical().max_height(220.0).min_scrolled_height(160.0).auto_shrink([false, true]).show(ui, |ui| {
-                        let is = |key: &str, value: &Value| pick.as_ref().is_some_and(|(params, _)| params.get(key) == Some(value));
-                        let top = tl!("Top of the Document").to_string();
-                        if ui.pick_label(is("top", &json!(true)), &top).clicked() {
-                            chosen = Some((json!({"top": true}), top));
-                        }
-                        let headings = targets.as_ref().and_then(|t| t.get("headings")).and_then(Value::as_array).cloned().unwrap_or_default();
-                        if !headings.is_empty() {
-                            ui.label(egui::RichText::new(tl!("Headings")).font(semibold(12.5)));
-                        }
-                        for heading in &headings {
-                            let (block, level) =
-                                (heading.get("block").cloned().unwrap_or_default(), heading.get("level").and_then(Value::as_u64).unwrap_or(1));
-                            let label = heading.get("text").and_then(Value::as_str).unwrap_or_default().to_string();
-                            ui.horizontal(|ui| {
-                                ui.add_space(14.0 * level.saturating_sub(1).min(8) as f32 + 8.0);
-                                if ui.pick_label(is("heading", &block), &label).clicked() {
-                                    chosen = Some((json!({"heading": block}), label));
-                                }
-                            });
-                        }
-                        let bookmarks = targets.as_ref().and_then(|t| t.get("bookmarks")).and_then(Value::as_array).cloned().unwrap_or_default();
-                        if !bookmarks.is_empty() {
-                            ui.label(egui::RichText::new(tl!("Bookmarks")).font(semibold(12.5)));
-                        }
-                        for name in bookmarks.iter().filter_map(Value::as_str) {
-                            ui.horizontal(|ui| {
-                                ui.add_space(8.0);
-                                if ui.pick_label(is("bookmark", &json!(name)), name).clicked() {
-                                    chosen = Some((json!({"bookmark": name}), name.to_string()));
-                                }
-                            });
-                        }
-                    });
-                });
-                if let Some(choice) = chosen {
-                    if text.is_empty() || pick.as_ref().is_some_and(|(_, previous)| previous == text) {
-                        *text = choice.1.clone();
-                    }
-                    *pick = Some(choice);
-                }
-            }
-            let (ok, cancel) = buttons(ui, tl!("OK"));
-            if ok {
-                if *place {
-                    let Some((mut params, _)) = pick.clone() else { return false };
-                    if !text.is_empty() {
-                        params["text"] = json!(text);
-                    }
-                    params["tooltip"] = json!(tip);
-                    let _ = app.run("insert.link", params);
-                } else {
-                    let _ = app.run("insert.link", json!({"url": url, "text": text, "tooltip": tip}));
-                }
-            }
-            ok || cancel
-        }
+        Dialog::PageSetup { form } => crate::dialogs_page::show(app, ui, form),
+        Dialog::Properties { form } => crate::dialogs_properties::show(app, ui, form),
+        Dialog::Link { form } => crate::dialogs_link::show(app, ui, form),
         Dialog::WordCount { stats } => {
+            // The setting can be changed meanwhile (the control channel).
+            if stats.get("includeTextBoxes").and_then(Value::as_bool).is_some_and(|on| on != app.session.prefs.count_notes)
+                && let Ok(v) = app.session.run("review.wordCount", &json!({}))
+            {
+                *stats = v;
+            }
             egui::Grid::new("wc").num_columns(2).spacing(vec2(30.0, 6.0)).show(ui, |ui| {
                 for (l, k) in [
                     ("Pages", "pages"),
@@ -3187,7 +2752,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
         Dialog::TableStyle(f) => crate::dialogs_table_style::body(app, ui, f),
         Dialog::Insert(f) => crate::dialogs_insert::body(app, ui, f),
         Dialog::Refs(f) => crate::dialogs_refs::body(app, ui, f),
-        Dialog::Commands { query } => commands_body(app, ui, query),
+        Dialog::Commands { query } => crate::command_search::show(app, ui, query),
         Dialog::Icons { query, category, selected } => icons_body(app, ui, query, category, selected),
         Dialog::PasteSpecial { formats, choice, payload } => {
             ui.label(egui::RichText::new(tl!("Paste as:")).font(semibold(12.5)));
@@ -3300,7 +2865,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             let _ = app.run("ui.saveChanges", json!({"answer": answer}));
             true
         }
-        Dialog::EmbeddedFile { name, open_with } => {
+        Dialog::EmbeddedFile { name, open_with, .. } => {
             ui.label(crate::i18n::fmt(tl!("What do you want to do with {name}?"), &[("name", name)]));
             ui.label(tl!("Files inside a document can come from anyone. Open only those you trust."));
             let answer = ui
@@ -3385,7 +2950,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             }
             cancel
         }
-        Dialog::Password { name, params, password, message } => {
+        Dialog::Password { name, command, params, password, message } => {
             ui.label(crate::i18n::fmt(tl!("{name} is protected with a password."), &[("name", name)]));
             ui.add_space(4.0);
             ui.horizontal(|ui| {
@@ -3405,7 +2970,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                     o.insert("password".into(), json!(password.as_str()));
                 }
                 // `execute`, not `run`: Save Changes was asked when the open began.
-                match app.execute("file.open", p) {
+                match app.execute(command, p) {
                     Ok(_) => {
                         app.ui.backstage = false;
                         return true;
@@ -3889,7 +3454,7 @@ fn table_properties(ui: &mut Ui, f: &mut TableForm) -> Option<&'static str> {
     });
     heading(ui, "Row");
     egui::Grid::new("tp_row").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
-        ui.checkbox(&mut f.row_height_on, tl!("Specify height:"));
+        part_check(ui, &mut f.mixed, "rowHeight", &mut f.row_height_on, tl!("Specify height:"));
         ui.horizontal(|ui| {
             ui.add_enabled(f.row_height_on, len(&mut f.row_height, 0.02, unit));
             ui.add_enabled_ui(f.row_height_on, |ui| {
@@ -3901,8 +3466,8 @@ fn table_properties(ui: &mut Ui, f: &mut TableForm) -> Option<&'static str> {
         });
         ui.end_row();
     });
-    ui.checkbox(&mut f.allow_break, tl!("Allow row to break across pages"));
-    ui.checkbox(&mut f.header_row, tl!("Repeat as header row on each page"));
+    part_check(ui, &mut f.mixed, "allowBreak", &mut f.allow_break, tl!("Allow row to break across pages"));
+    part_check(ui, &mut f.mixed, "headerRow", &mut f.header_row, tl!("Repeat as header row on each page"));
     heading(ui, "Column");
     egui::Grid::new("tp_col").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
         ui.label(tl!("Preferred width:"));
@@ -3911,7 +3476,7 @@ fn table_properties(ui: &mut Ui, f: &mut TableForm) -> Option<&'static str> {
     });
     heading(ui, "Cell");
     egui::Grid::new("tp_cell").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
-        ui.checkbox(&mut f.cell_width_on, tl!("Preferred width:"));
+        part_check(ui, &mut f.mixed, "cellWidth", &mut f.cell_width_on, tl!("Preferred width:"));
         ui.add_enabled(f.cell_width_on, len(&mut f.cell_width, 0.1, unit));
         ui.end_row();
         ui.label(tl!("Vertical alignment:"));
@@ -3928,57 +3493,9 @@ fn table_properties(ui: &mut Ui, f: &mut TableForm) -> Option<&'static str> {
     sub
 }
 
-/// The Paragraph dialog's OK. `align`, `left` and `right` are as seen on the page; `flags` are
-/// keep with next, keep lines together, page break before, widow/orphan control; `opts` (now,
-/// when opened) are mirror indents, contextual spacing, suppress line numbers and don't
-/// hyphenate, of which only the changed ones are set.
-#[allow(clippy::too_many_arguments)]
-fn apply_paragraph(
-    app: &mut WordApp,
-    rtl: bool,
-    align: &str,
-    left: f32,
-    right: f32,
-    first: f32,
-    before: f32,
-    after: f32,
-    line: (f32, f32),
-    flags: [bool; 4],
-    opts: ([bool; 4], [bool; 4]),
-) {
-    let [keep_next, keep_lines, page_break, widow] = flags;
-    let (line, line_was) = line;
-    // Direction first: the alignment and indents are as seen on the page, and their logical
-    // values depend on it.
-    let _ = app.run(if rtl { "para.rtl" } else { "para.ltr" }, json!({}));
-    let _ = app.run("para.align", json!({"value": align}));
-    let (start, end) = if rtl { (right, left) } else { (left, right) };
-    let mut props = json!({
-        "indentLeft": start * crate::options::unit().pt_per_unit(), "indentRight": end * crate::options::unit().pt_per_unit(), "indentFirst": first * crate::options::unit().pt_per_unit(),
-        "spaceBefore": before, "spaceAfter": after,
-        "keepNext": keep_next, "keepLines": keep_lines, "pageBreakBefore": page_break, "widowControl": widow,
-    });
-    // The dialog edits only multiples: an untouched value keeps Exactly and At Least.
-    if line != line_was
-        && let Some(m) = props.as_object_mut()
-    {
-        m.insert("lineSpacing".into(), json!({"rule": "multiple", "value": line}));
-    }
-    let (now, was) = opts;
-    for (key, (on, was)) in ["mirrorIndents", "contextualSpacing", "suppressLineNumbers", "suppressHyphens"].into_iter().zip(now.into_iter().zip(was))
-    {
-        if on != was
-            && let Some(m) = props.as_object_mut()
-        {
-            m.insert(key.into(), json!(on));
-        }
-    }
-    let _ = app.run("para.set", json!({ "props": props }));
-}
-
 /// The Set As Default button of the Font and Paragraph dialogs: for this document or for new ones
 /// too, as the `scope` of the command.
-fn set_default_menu(ui: &mut Ui) -> Option<&'static str> {
+pub(crate) fn set_default_menu(ui: &mut Ui) -> Option<&'static str> {
     ui.menu_button(tl!("Set As Default"), |ui| {
         let mut scope = None;
         for (label, value) in [(tl!("This document"), "document"), (tl!("When creating new documents"), "new")] {
@@ -3994,7 +3511,7 @@ fn set_default_menu(ui: &mut Ui) -> Option<&'static str> {
 }
 
 /// Runs a Set As Default command; false, with the reason in the status bar, when it is refused.
-fn set_default(app: &mut WordApp, id: &str, props: Value, scope: &str) -> bool {
+pub(crate) fn set_default(app: &mut WordApp, id: &str, props: Value, scope: &str) -> bool {
     match app.run(id, if props.is_null() { json!({"scope": scope}) } else { json!({"props": props, "scope": scope}) }) {
         Ok(_) => {
             if scope == "new" {
@@ -4006,46 +3523,6 @@ fn set_default(app: &mut WordApp, id: &str, props: Value, scope: &str) -> bool {
             app.status(e);
             false
         }
-    }
-}
-
-/// The paragraph formatting the Paragraph dialog shows, whole, with the logical alignment and
-/// indents that go with its direction.
-fn paragraph_props(
-    rtl: bool,
-    align: &str,
-    [left, right, first]: [f32; 3],
-    [before, after]: [f32; 2],
-    line: f32,
-    [keep_next, keep_lines, page_break, widow]: [bool; 4],
-    [mirror, contextual, no_line_numbers, no_hyphens]: [bool; 4],
-    [kinsoku, word_wrap, overflow, top_line, de, dn]: [bool; 6],
-) -> Value {
-    let per = crate::options::unit().pt_per_unit();
-    let align = match (rtl, align) {
-        (true, "left") => "right",
-        (true, "right") => "left",
-        (_, a) => a,
-    };
-    let (start, end) = if rtl { (right, left) } else { (left, right) };
-    json!({
-        "bidi": rtl, "align": align,
-        "indentLeft": start * per, "indentRight": end * per, "indentFirst": first * per,
-        "spaceBefore": before, "spaceAfter": after, "lineSpacing": {"rule": "multiple", "value": line},
-        "keepNext": keep_next, "keepLines": keep_lines, "pageBreakBefore": page_break, "widowControl": widow,
-        "mirrorIndents": mirror, "contextualSpacing": contextual, "suppressLineNumbers": no_line_numbers, "suppressHyphens": no_hyphens,
-        "kinsoku": kinsoku, "wordWrap": word_wrap, "overflowPunct": overflow, "topLinePunct": top_line, "autoSpaceDE": de, "autoSpaceDN": dn,
-    })
-}
-
-/// The Paragraph dialog's Asian Typography: sets the flags that changed since it opened, so an
-/// untouched tab adds no direct formatting.
-fn apply_asian(app: &mut WordApp, asian: [bool; 6], was: [bool; 6]) {
-    let keys = ["kinsoku", "wordWrap", "overflowPunct", "topLinePunct", "autoSpaceDE", "autoSpaceDN"];
-    let changed: serde_json::Map<String, Value> =
-        keys.iter().zip(asian.iter().zip(was)).filter(|(_, (now, was))| **now != *was).map(|(k, (now, _))| (k.to_string(), json!(now))).collect();
-    if !changed.is_empty() {
-        let _ = app.run("para.asianTypography", Value::Object(changed));
     }
 }
 
@@ -4211,92 +3688,6 @@ fn describe(st: &Value) -> String {
     parts.join(", ")
 }
 
-/// What Search Commands lists before anything is typed.
-const SEARCH_SUGGESTIONS: [&str; 5] = ["insert.table", "insert.picture", "review.spelling", "review.wordCount", "file.print"];
-
-/// Search Commands: the commands matching what is typed, and Find in the document. The arrow keys
-/// choose a row and Enter runs it; the first command that can run now starts chosen.
-fn commands_body(app: &mut WordApp, ui: &mut Ui, query: &mut String) -> bool {
-    use egui::{Key, Modifiers};
-    let (down, up, enter) = ui.input_mut(|i| {
-        let mut pressed = |key| i.consume_key(Modifiers::NONE, key);
-        (pressed(Key::ArrowDown), pressed(Key::ArrowUp), pressed(Key::Enter))
-    });
-    let r = ui.add(crate::widgets::text_line(query).hint_text(tl!("Type a command, e.g. \"insert table\"")).desired_width(380.0));
-    r.request_focus();
-    let q = query.to_lowercase();
-    let localized_q = crate::i18n::lowercase(query);
-    let reg = app.session.registry.clone();
-    let mut hits: Vec<&doc4me_engine::CommandSpec> = if q.trim().is_empty() {
-        ui.label(egui::RichText::new(tl!("Suggested")).small().weak());
-        SEARCH_SUGGESTIONS.iter().filter_map(|id| reg.get(id)).collect()
-    } else {
-        reg.all()
-            .iter()
-            .filter(|c| {
-                c.label.to_lowercase().contains(&q)
-                    || crate::i18n::lowercase(tl!(c.label)).contains(&localized_q)
-                    || c.id.to_lowercase().contains(&q)
-                    || c.location.to_lowercase().contains(&q)
-                    || crate::i18n::lowercase(&crate::i18n::location(c.location)).contains(&localized_q)
-            })
-            .collect()
-    };
-    // Keep an exact command ID and common Insert actions above broad matches on the
-    // Insert location, even when additional commands are registered.
-    hits.sort_by_key(|c| {
-        if c.id.eq_ignore_ascii_case(&q) {
-            0
-        } else if q == "insert" && matches!(c.id, "insert.table" | "insert.picture" | "insert.shape") {
-            1
-        } else {
-            2
-        }
-    });
-    hits.truncate(15);
-    let find = query.trim().to_string();
-    let rows = hits.len() + usize::from(!find.is_empty());
-    let usable: Vec<bool> = hits.iter().map(|c| crate::widgets::enabled(app, c.id)).collect();
-    // The chosen row, kept while the text stays the same.
-    let key = ui.id().with("chosen_command");
-    let kept = ui.data(|d| d.get_temp::<(String, usize)>(key)).filter(|(q, _)| q == query).map(|(_, at)| at);
-    let mut at = kept.unwrap_or_else(|| usable.iter().position(|on| *on).unwrap_or(hits.len()));
-    if down {
-        at = at.saturating_add(1);
-    }
-    if up {
-        at = at.saturating_sub(1);
-    }
-    at = at.min(rows.saturating_sub(1));
-    ui.data_mut(|d| d.insert_temp(key, (query.clone(), at)));
-    let mut chosen = (enter && rows > 0).then_some(at);
-    for (row, (c, on)) in hits.iter().zip(&usable).enumerate() {
-        let sc = crate::widgets::shortcut_text(app, c.id);
-        let label = format!("{}   —   {}", tl!(c.label), crate::i18n::location(c.location));
-        if ui.add_enabled(*on, egui::Button::new(label).selected(row == at).shortcut_text(sc).min_size(vec2(380.0, 0.0))).clicked() {
-            chosen = Some(row);
-        }
-    }
-    if !find.is_empty() {
-        let label = crate::i18n::fmt(tl!("Find “{text}” in the document"), &[("text", &find)]);
-        if ui.add(egui::Button::new(label).selected(at == hits.len()).truncate().min_size(vec2(380.0, 0.0))).clicked() {
-            chosen = Some(hits.len());
-        }
-    }
-    let Some(row) = chosen else { return ui.input(|i| i.key_pressed(Key::Escape)) };
-    match hits.get(row) {
-        Some(_) if !usable.get(row).copied().unwrap_or(false) => false,
-        Some(c) => {
-            let _ = app.run(c.id, json!({}));
-            true
-        }
-        None => {
-            crate::panes::find_in_navigation(app, ui.ctx(), &find);
-            true
-        }
-    }
-}
-
 /// path data; Insert (or a double click) runs `insert.icon`. Returns true to close.
 fn icons_body(app: &mut WordApp, ui: &mut Ui, query: &mut String, category: &mut String, selected: &mut String) -> bool {
     use doc4me_render::icon_lib::{self, Category};
@@ -4403,7 +3794,7 @@ fn enclose_preview(ui: &mut Ui, style: &str, text: &str, shape: &str) {
 }
 
 /// Page Setup preview: two portrait pages on one landscape booklet sheet.
-fn book_fold_preview(ui: &mut egui::Ui) {
+pub(crate) fn book_fold_preview(ui: &mut egui::Ui) {
     let (rect, _) = ui.allocate_exact_size(vec2(150.0, 84.0), egui::Sense::hover());
     let t = crate::theme::Tokens::get(ui.ctx());
     let p = ui.painter();
@@ -4418,17 +3809,6 @@ fn book_fold_preview(ui: &mut egui::Ui) {
             p.line_segment([egui::pos2(x0, y), egui::pos2(x1, y)], egui::Stroke::new(1.0, t.text.gamma_multiply(0.35)));
             y += 6.0;
         }
-    }
-}
-
-/// `widget` in a field `width` points wide that it can't grow past: a DragValue's button widens
-/// to fit its value, so a long paste would push the dialog's other fields aside.
-fn bounded_field<'a>(width: f32, widget: impl egui::Widget + 'a) -> impl egui::Widget + 'a {
-    move |ui: &mut egui::Ui| {
-        let (_, rect) = ui.allocate_space(egui::vec2(width, ui.spacing().interact_size.y));
-        let mut field = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::left_to_right(egui::Align::Center)));
-        field.shrink_clip_rect(rect);
-        field.add(widget)
     }
 }
 
@@ -4482,7 +3862,6 @@ mod tests {
         }
     }
     use doc4me_doc::Pos;
-    use doc4me_doc::props::Align;
     use doc4me_engine::Session;
 
     fn app_with(text: &str) -> WordApp {
@@ -4517,8 +3896,8 @@ mod tests {
         use egui_kittest::kittest::Queryable;
         let mut app = app_with("Bound at the top");
         app.run("ui.dialog", json!({"name": "pageSetup"})).unwrap();
-        if let Some(Dialog::PageSetup { gutter, .. }) = app.dialog.as_mut() {
-            *gutter = 36.0 / crate::options::unit().pt_per_unit();
+        if let Some(Dialog::PageSetup { form }) = app.dialog.as_mut() {
+            form.now.gutter = 36.0;
         }
         let app = press_ok(app, |h| h.get_by_role_and_label(egui::accesskit::Role::RadioButton, tl!("Top")).click());
         assert!(app.dialog.is_none());
@@ -4530,14 +3909,16 @@ mod tests {
     fn insert_hyperlink_takes_and_shows_a_screentip() {
         let mut app = app_with("");
         app.run("ui.dialog", json!({"name": "link"})).unwrap();
-        let Some(Dialog::Link { url, text, tip, .. }) = app.dialog.as_mut() else { panic!("no Link dialog") };
-        (*url, *text, *tip) = ("https://example.org/".into(), "here".into(), "More about it".into());
+        let Some(Dialog::Link { form }) = app.dialog.as_mut() else { panic!("no Link dialog") };
+        (form.url, form.text, form.tip) = ("https://example.org/".into(), "here".into(), "More about it".into());
         let mut app = press_ok(app, |_| {});
         let tip = |app: &WordApp| app.session.doc.body[0].as_para().unwrap().props_of_char(0).link_tooltip().map(str::to_string);
         assert_eq!(tip(&app).as_deref(), Some("More about it"));
         app.run("select.text", json!({"text": "here"})).unwrap();
         app.run("ui.dialog", json!({"name": "link"})).unwrap();
-        assert!(matches!(&app.dialog, Some(Dialog::Link { tip, .. }) if tip == "More about it"));
+        assert!(
+            matches!(&app.dialog, Some(Dialog::Link { form }) if form.tip == "More about it" && form.url == "https://example.org/" && form.editing)
+        );
     }
 
     #[test]
@@ -4557,11 +3938,10 @@ mod tests {
     #[test]
     fn page_setup_applies_book_fold_and_gutter() {
         use egui_kittest::kittest::Queryable;
-        let ppu = crate::options::unit().pt_per_unit();
         let mut app = app_with("Booklet text");
         app.run("ui.dialog", json!({"name": "pageSetup"})).unwrap();
-        let Some(Dialog::PageSetup { mirror, gutter, book_fold, sheets, .. }) = app.dialog.as_mut() else { panic!("Page Setup did not open") };
-        (*mirror, *book_fold, *sheets, *gutter) = (true, true, 2, 18.0 / ppu);
+        let Some(Dialog::PageSetup { form }) = app.dialog.as_mut() else { panic!("Page Setup did not open") };
+        (form.now.mirror, form.now.book_fold, form.now.sheets, form.now.gutter) = (true, true, 2, 18.0);
         let mut h = egui_kittest::Harness::builder().with_size(vec2(1440.0, 900.0)).build_ui_state(
             |ui, app: &mut WordApp| {
                 let ctx = ui.ctx().clone();
@@ -4582,10 +3962,6 @@ mod tests {
         assert_eq!(h.state().session.doc.settings.book_fold_sheets, 2);
         let section = doc4me_engine::cmd::page::sect(&h.state().session);
         assert_eq!((section.page_w.round(), section.page_h.round(), section.gutter.round()), (396.0, 612.0, 18.0));
-    }
-
-    fn props(app: &WordApp) -> doc4me_doc::props::ParaProps {
-        app.session.doc.para_at(&app.session.sel.focus).map(|p| p.props.clone()).unwrap_or_default()
     }
 
     #[test]
@@ -4698,171 +4074,6 @@ mod tests {
     }
 
     /// Open the Paragraph dialog and press OK without changing anything.
-    fn ok_unchanged(app: &mut WordApp) {
-        ok_with(app, |_| {});
-    }
-
-    /// Open the Paragraph dialog, change its options (`opts`) with `edit` and press OK.
-    fn ok_with(app: &mut WordApp, edit: impl FnOnce(&mut [bool; 4])) {
-        let Some(Dialog::Paragraph {
-            rtl,
-            align,
-            left,
-            right,
-            first,
-            before,
-            after,
-            line,
-            line_was,
-            keep_next,
-            keep_lines,
-            page_break,
-            widow,
-            mut opts,
-            ..
-        }) = Dialog::open("paragraph", app)
-        else {
-            panic!("no paragraph dialog")
-        };
-        let was = opts;
-        edit(&mut opts);
-        apply_paragraph(
-            app,
-            rtl,
-            &align,
-            left,
-            right,
-            first,
-            before,
-            after,
-            (line, line_was),
-            [keep_next, keep_lines, page_break, widow],
-            (opts, was),
-        );
-    }
-
-    #[test]
-    fn paragraph_dialog_sets_only_the_options_that_changed() {
-        // #512: mirror indents, same-style spacing, suppress line numbers, don't hyphenate.
-        let mut app = app_with("Hello");
-        ok_unchanged(&mut app);
-        let p = props(&app);
-        assert_eq!((p.mirror_indents, p.contextual_spacing, p.suppress_line_numbers, p.suppress_hyphens), (None, None, None, None));
-        ok_with(&mut app, |o| *o = [true; 4]);
-        let p = props(&app);
-        assert_eq!(
-            (p.mirror_indents, p.contextual_spacing, p.suppress_line_numbers, p.suppress_hyphens),
-            (Some(true), Some(true), Some(true), Some(true))
-        );
-        let Some(Dialog::Paragraph { opts, .. }) = Dialog::open("paragraph", &mut app) else { panic!() };
-        assert_eq!(opts, [true; 4], "the dialog shows what is set");
-        ok_with(&mut app, |o| o[3] = false);
-        assert_eq!(props(&app).suppress_hyphens, Some(false));
-        assert_eq!(props(&app).mirror_indents, Some(true));
-    }
-
-    #[test]
-    fn paragraph_dialog_shows_direction_and_visual_alignment() {
-        let mut app = app_with("سلام دنیا");
-        let _ = app.run("para.rtl", json!({}));
-        let _ = app.run("para.set", json!({"props": {"indentLeft": 36.0}}));
-        let Some(Dialog::Paragraph { rtl, align, left, right, .. }) = Dialog::open("paragraph", &mut app) else { panic!() };
-        assert!(rtl);
-        assert_eq!(align, "right", "a start-aligned right-to-left paragraph shows as right aligned");
-        assert_eq!((left, right), (0.0, 0.5), "the start indent is the right one");
-    }
-
-    #[test]
-    fn paragraph_dialog_shows_and_sets_thai_distributed() {
-        let mut app = app_with("ภาษาไทย");
-        let _ = app.run("para.thaiDistribute", json!({}));
-        assert_eq!(props(&app).align, Some(doc4me_doc::Align::ThaiDistribute));
-        let Some(Dialog::Paragraph { align, .. }) = Dialog::open("paragraph", &mut app) else { panic!() };
-        assert_eq!(align, "thaiDistribute", "the alignment box names it as para.align takes it");
-        let _ = app.run("para.align", json!({"value": "distribute"}));
-        let Some(Dialog::Paragraph { align, .. }) = Dialog::open("paragraph", &mut app) else { panic!() };
-        assert_eq!(align, "distribute");
-        let _ = app.run("para.align", json!({"value": "thaiDistribute"}));
-        assert_eq!(props(&app).align, Some(doc4me_doc::Align::ThaiDistribute));
-    }
-
-    #[test]
-    fn paragraph_dialog_ok_keeps_what_it_shows() {
-        for (rtl, align) in [
-            (false, "para.alignCenter"),
-            (false, "para.alignRight"),
-            (true, "para.alignLeft"),
-            (true, "para.alignRight"),
-            (false, "para.distribute"),
-            (false, "para.thaiDistribute"),
-            (true, "para.thaiDistribute"),
-        ] {
-            let mut app = app_with("متن");
-            let _ = app.run(if rtl { "para.rtl" } else { "para.ltr" }, json!({}));
-            let _ = app.run(align, json!({}));
-            let _ = app.run("para.set", json!({"props": {"indentLeft": 18.0, "indentRight": 9.0}}));
-            let before = props(&app);
-            ok_unchanged(&mut app);
-            let after = props(&app);
-            assert_eq!((after.bidi, after.align), (before.bidi, before.align), "{align} in rtl={rtl}");
-            assert_eq!((after.indent_left, after.indent_right), (Some(18.0), Some(9.0)), "{align} in rtl={rtl}");
-        }
-    }
-
-    #[test]
-    fn paragraph_dialog_keeps_fixed_line_spacing() {
-        use doc4me_doc::props::LineSpacing;
-        for (cmd, rule) in [(json!({"exactly": 24}), LineSpacing::Exactly(24.0)), (json!({"atLeast": 24}), LineSpacing::AtLeast(24.0))] {
-            // OK without changes, and OK after changing only Keep with next (#467).
-            let mut app = app_with("Example");
-            let _ = app.run("para.lineSpacing", cmd.clone());
-            ok_unchanged(&mut app);
-            assert_eq!(props(&app).line_spacing, Some(rule), "unchanged OK, {cmd}");
-            let Some(Dialog::Paragraph { rtl, align, left, right, first, before, after, line, line_was, keep_lines, page_break, widow, .. }) =
-                Dialog::open("paragraph", &mut app)
-            else {
-                panic!("no paragraph dialog")
-            };
-            apply_paragraph(
-                &mut app,
-                rtl,
-                &align,
-                left,
-                right,
-                first,
-                before,
-                after,
-                (line, line_was),
-                [true, keep_lines, page_break, widow],
-                ([false; 4], [false; 4]),
-            );
-            let p = props(&app);
-            assert_eq!((p.line_spacing, p.keep_next), (Some(rule), Some(true)), "Keep with next, {cmd}");
-        }
-        // A changed value still sets a multiple.
-        let mut app = app_with("Example");
-        let _ = app.run("para.lineSpacing", json!({"exactly": 24}));
-        let Some(Dialog::Paragraph { rtl, align, left, right, first, before, after, line_was, keep_next, keep_lines, page_break, widow, .. }) =
-            Dialog::open("paragraph", &mut app)
-        else {
-            panic!("no paragraph dialog")
-        };
-        apply_paragraph(
-            &mut app,
-            rtl,
-            &align,
-            left,
-            right,
-            first,
-            before,
-            after,
-            (1.5, line_was),
-            [keep_next, keep_lines, page_break, widow],
-            ([false; 4], [false; 4]),
-        );
-        assert_eq!(props(&app).line_spacing, Some(LineSpacing::Multiple(1.5)));
-    }
-
     #[test]
     fn font_dialog_sets_the_asian_and_latin_fonts_separately() {
         // #505: the Asian text font box and the Latin text font box each set their own font, and
@@ -4892,35 +4103,6 @@ mod tests {
         assert_ne!(fonts(&app).0.as_deref(), Some("Georgia"));
     }
 
-    #[test]
-    fn paragraph_dialog_changes_direction() {
-        let mut app = app_with("Hello");
-        let Some(Dialog::Paragraph { align, left, right, first, before, after, line, line_was, keep_next, keep_lines, page_break, widow, .. }) =
-            Dialog::open("paragraph", &mut app)
-        else {
-            panic!()
-        };
-        // Right to left, aligned right on the page, 1" from the right edge.
-        apply_paragraph(
-            &mut app,
-            true,
-            "right",
-            left,
-            right + 1.0,
-            first,
-            before,
-            after,
-            (line, line_was),
-            [keep_next, keep_lines, page_break, widow],
-            ([false; 4], [false; 4]),
-        );
-        let _ = align;
-        let p = props(&app);
-        assert_eq!(p.bidi, Some(true));
-        assert_eq!(p.align, Some(Align::Left), "right on the page is the start edge");
-        assert_eq!(p.indent_left, Some(72.0), "the right indent is the start indent");
-    }
-
     /// Switching the Paragraph dialog's tabs re-centred it, so the tab strip jumped up and down
     /// by half the height difference (#507): the top edge now stays put and only the bottom moves.
     #[test]
@@ -4939,8 +4121,8 @@ mod tests {
         let mut tops = vec![];
         let mut oks = vec![];
         for page in [0u8, 1, 2, 0] {
-            if let Some(Dialog::Paragraph { tab, .. }) = &mut h.state_mut().dialog {
-                *tab = page;
+            if let Some(Dialog::Paragraph { form }) = &mut h.state_mut().dialog {
+                form.tab = page;
             }
             for _ in 0..4 {
                 h.step();
@@ -4990,7 +4172,7 @@ mod tests {
         let Some(mut d) = Dialog::open("font", &mut app) else { panic!("no font dialog") };
         if let Dialog::Font { size, small_caps, spacing, .. } = &mut d {
             assert!(*small_caps, "the dialog shows small caps");
-            assert_eq!(*spacing, 2.0);
+            assert_eq!(*spacing, Some(2.0));
             *size = "14".into();
         }
         apply_font(&mut app, &d);
@@ -5014,7 +4196,7 @@ mod tests {
         let _ = app.run("select.all", json!({}));
         let Some(mut d) = Dialog::open("font", &mut app) else { panic!("no font dialog") };
         if let Dialog::Font { kern, ligatures, size, .. } = &mut d {
-            assert_eq!((*kern, ligatures.as_str()), (0.0, "none"), "Word's defaults: no kerning, no ligatures");
+            assert_eq!((*kern, ligatures.as_str()), (Some(0.0), "none"), "Word's defaults: no kerning, no ligatures");
             *size = "14".into();
         }
         apply_font(&mut app, &d);
@@ -5022,7 +4204,7 @@ mod tests {
         assert_eq!((c.kern, c.ligatures.clone()), (None, None), "untouched boxes write nothing");
         let Some(mut d) = Dialog::open("font", &mut app) else { panic!("no font dialog") };
         if let Dialog::Font { kern, ligatures, .. } = &mut d {
-            *kern = 12.0;
+            *kern = Some(12.0);
             *ligatures = "standardContextual".into();
         }
         apply_font(&mut app, &d);
@@ -5033,7 +4215,7 @@ mod tests {
         assert_eq!(tab, 0);
         // Reopening shows what was set.
         let Some(Dialog::Font { kern, ligatures, .. }) = Dialog::open("font", &mut app) else { panic!("no font dialog") };
-        assert_eq!((kern, ligatures.as_str()), (12.0, "standardContextual"));
+        assert_eq!((kern, ligatures.as_str()), (Some(12.0), "standardContextual"));
     }
 
     /// Showing the Advanced page left its values alone: egui clamps a box's existing value into its
@@ -5043,10 +4225,11 @@ mod tests {
     fn showing_the_font_advanced_page_changes_nothing() {
         let mut app = app_with("Example");
         let _ = app.run("select.all", json!({}));
+        let _ = app.run("format.set", json!({"props": {"spacing": 25}}));
         let Some(mut d) = Dialog::open("font", &mut app) else { panic!("no font dialog") };
-        if let Dialog::Font { tab, spacing, .. } = &mut d {
+        let opened = font_props(&d);
+        if let Dialog::Font { tab, .. } = &mut d {
             *tab = 1;
-            *spacing = 25.0;
         }
         let ctx = egui::Context::default();
         for _ in 0..2 {
@@ -5055,8 +4238,8 @@ mod tests {
             })
             .drop_without_applying_deltas();
         }
-        let Dialog::Font { kern, spacing, .. } = &d else { panic!("not the font dialog") };
-        assert_eq!((*kern, *spacing), (0.0, 25.0));
+        assert_eq!(font_props(&d), opened);
+        assert_eq!((&opened["kern"], &opened["spacing"]), (&json!(0.0), &json!(25.0)));
     }
 
     /// Word's Spacing box: Normal, Expanded or Condensed by up to 1584 pt. Showing it keeps any
@@ -5076,7 +4259,7 @@ mod tests {
             let Some(mut d) = Dialog::open("font", &mut app) else { panic!("no font dialog") };
             if let Dialog::Font { tab, spacing, .. } = &mut d {
                 *tab = 1;
-                *spacing = shown;
+                *spacing = Some(shown);
             }
             let ctx = egui::Context::default();
             for _ in 0..2 {
@@ -5086,11 +4269,11 @@ mod tests {
                 .drop_without_applying_deltas();
             }
             let Dialog::Font { spacing, .. } = &d else { panic!("not the font dialog") };
-            assert_eq!(*spacing, shown, "showing the page keeps {shown} pt");
+            assert_eq!(*spacing, Some(shown), "showing the page keeps {shown} pt");
         }
         let Some(mut d) = Dialog::open("font", &mut app) else { panic!("no font dialog") };
         if let Dialog::Font { spacing, .. } = &mut d {
-            *spacing = spacing_value(2, 1584.0);
+            *spacing = Some(spacing_value(2, 1584.0));
         }
         apply_font(&mut app, &d);
         let c = app.session.doc.para_at(&Pos::body(0, 0)).map(|p| p.props_of_char(0).clone()).unwrap_or_default();
@@ -5172,26 +4355,6 @@ mod tests {
         assert_eq!((*bold, extra_chr.get("bold")), (want, Some(&json!(want))));
         assert!(h.state().style_scratch.is_none());
         assert_eq!(h.state().session.doc, doc, "nothing changes before Modify Style's OK");
-    }
-
-    #[test]
-    fn a_bounded_field_keeps_a_long_value_inside_its_width() {
-        // A pasted value thousands of digits long widened the DragValue's button past the
-        // dialog; the field it sits in keeps its width, and the dialog's layout with it.
-        let ctx = egui::Context::default();
-        let mut value = 10f64.powi(300);
-        let mut used = egui::Rect::NOTHING;
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0));
-        let input = egui::RawInput { screen_rect: Some(screen), max_texture_side: Some(8192), ..Default::default() };
-        let mut out = ctx.run_ui(input, |ui| {
-            let before = ui.cursor().min.x;
-            ui.horizontal(|ui| {
-                ui.add(bounded_field(80.0, egui::DragValue::new(&mut value).max_decimals(2)));
-                used = egui::Rect::from_x_y_ranges(before..=ui.cursor().min.x, 0.0..=1.0);
-            });
-        });
-        out.textures_delta.clear();
-        assert!(used.width() <= 80.0 + 2.0 * ctx.global_style().spacing.item_spacing.x, "{}", used.width());
     }
 }
 

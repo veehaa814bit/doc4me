@@ -162,6 +162,8 @@ pub fn insert_button(ui: &mut Ui, app: &mut WordApp) {
     let rt = ui.interact(top, ui.id().with("eq_insert_top"), Sense::click());
     let rb = ui.interact(bottom, ui.id().with("eq_insert_bottom"), Sense::click());
     crate::widgets::name_button(&rt, tl!("Equation"));
+    crate::widgets::keytip_badge(ui, top, "insert.equation", "Equation");
+    let chosen = crate::keytips::pressed(ui.ctx(), "insert.equation", "Equation").is_some();
     crate::widgets::name_button(&rb, &crate::i18n::fmt(tl!("{name} options"), &[("name", tl!("Equation"))]));
     for (rr, resp) in [(top, &rt), (bottom, &rb)] {
         if resp.hovered() {
@@ -176,7 +178,7 @@ pub fn insert_button(ui: &mut Ui, app: &mut WordApp) {
         t.accent,
     );
     crate::widgets::label_line(ui, r.center().x, r.min.y + BIG_LABEL_Y, label, regular(11.5), t.text, true);
-    if rt.on_hover_text(tl!("Insert a new equation (Alt+=)")).clicked() {
+    if rt.on_hover_text(tl!("Insert a new equation (Alt+=)")).clicked() || chosen {
         let _ = app.run("insert.equation", json!({}));
         app.canvas.want_focus = true;
     }
