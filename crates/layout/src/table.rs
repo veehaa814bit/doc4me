@@ -581,12 +581,18 @@ pub(crate) fn float_offset_shift(ctx: &Ctx, t: &Table) -> f32 {
 const RTL_FLOAT_BARE_START: f32 = 0.72;
 
 /// The width of the `w:left` border of cell `cell` in a table's first row: the cell's own border,
-/// else the table's (`borders`, with its style's): its left border for the first cell and its
-/// inside vertical one for the others.
+/// else its row's (`w:tblPrEx`), else the table's (`borders`, with its style's): its left border
+/// for the first cell and its inside vertical one for the others.
 fn first_row_left_border(t: &Table, borders: &Borders, cell: usize) -> f32 {
-    let own = t.rows.first().and_then(|r| r.cells.get(cell)).and_then(|c| c.props.borders.and_then(|b| b.left));
-    let table = if cell == 0 { borders.left } else { borders.inside_v };
-    own.or(table).filter(Border::is_visible).map_or(0.0, |b| b.width.clamp(0.0, 12.0))
+    let row = t.rows.first();
+    let side = |b: Borders| if cell == 0 { b.left } else { b.inside_v };
+    let own = row.and_then(|r| r.cells.get(cell)).and_then(|c| c.props.borders.and_then(|b| b.left));
+    own.or(row.map(row_borders).and_then(side)).or(side(*borders)).filter(Border::is_visible).map_or(0.0, |b| b.width.clamp(0.0, 12.0))
+}
+
+/// The margins table `t` gives cells without their own.
+pub(crate) fn table_margins(doc: &doc4me_doc::Document, t: &Table) -> [f32; 4] {
+    default_margins(t, t.props.style.as_deref().and_then(|id| doc.styles.table_style(id)).as_ref())
 }
 
 /// The right margin of the first row's last cell (the table's default without a row).
@@ -653,8 +659,14 @@ fn region_borders(p: &TableStyleParts, (ri, nrows): (usize, usize), (first_g, la
     out
 }
 
-/// The borders cell `ci` of row `ri` draws: its own, else its style regions', else the table's
-/// (the outer ones at the table's edge, the inside ones between cells).
+/// The borders a row's table property exceptions (`w:tblPrEx`) give its cells in place of the
+/// table's.
+fn row_borders(row: &doc4me_doc::Row) -> Borders {
+    row.props.exceptions.as_ref().and_then(|e| e.borders).unwrap_or_default()
+}
+
+/// The borders cell `ci` of row `ri` draws: its own, else its row's exceptions, else its style
+/// regions', else the table's (the outer ones at the table's edge, the inside ones between cells).
 fn effective_borders(t: &Table, parts: Option<&TableStyleParts>, tb: Borders, (ri, ci): (usize, usize), region: Region) -> Borders {
     let Some(row) = t.rows.get(ri) else { return Borders::default() };
     let nrows = t.rows.len();
@@ -663,11 +675,22 @@ fn effective_borders(t: &Table, parts: Option<&TableStyleParts>, tb: Borders, (r
     // The row's own first and last cells, also when it skips the grid columns beyond them.
     let (first_g, last_g) = (ci == 0, ci + 1 == row.cells.len());
     let rb = parts.map(|p| region_borders(p, (ri, nrows), (first_g, last_g), region)).unwrap_or_default();
+    let ex = row_borders(row);
     let mut borders = Borders {
-        top: edge(cb.top.or(rb.top), ri == 0, tb.top, tb.between),
-        bottom: edge(cb.bottom.or(rb.bottom), ri + 1 == nrows, tb.bottom, tb.between),
-        left: edge(cb.left.or(if first_g { rb.left } else { rb.inside_v }), first_g, tb.left, tb.inside_v),
-        right: edge(cb.right.or(if last_g { rb.right } else { rb.inside_v }), last_g, tb.right, tb.inside_v),
+        top: edge(cb.top.or(if ri == 0 { ex.top } else { ex.between }).or(rb.top), ri == 0, tb.top, tb.between),
+        bottom: edge(cb.bottom.or(if ri + 1 == nrows { ex.bottom } else { ex.between }).or(rb.bottom), ri + 1 == nrows, tb.bottom, tb.between),
+        left: edge(
+            cb.left.or(if first_g { ex.left } else { ex.inside_v }).or(if first_g { rb.left } else { rb.inside_v }),
+            first_g,
+            tb.left,
+            tb.inside_v,
+        ),
+        right: edge(
+            cb.right.or(if last_g { ex.right } else { ex.inside_v }).or(if last_g { rb.right } else { rb.inside_v }),
+            last_g,
+            tb.right,
+            tb.inside_v,
+        ),
         between: None,
         inside_v: None,
     };
@@ -822,10 +845,11 @@ fn layout_cell_in(
         }
         return b;
     }
-    // As `layout_box` lays out a cell's blocks (no text frames out of the flow in a cell).
+    // As `layout_box` lays out a cell's blocks.
+    let frames = crate::frames_apart(ctx, story, true, depth);
     let edges = ctx.cell_edges;
     let counted = (ctx.counters.clone(), ctx.eq_count);
-    let mut rest = crate::layout_blocks(ctx, story, &cell.blocks, cpath, 0..n - 1, cw, text, depth, None, false);
+    let mut rest = crate::layout_blocks(ctx, story, &cell.blocks, cpath, 0..n - 1, cw, text, depth, None, frames);
     ctx.cell_edges = edges;
     // A mark whose own space before already takes it below the floating table before it isn't
     // pushed there by the table: it keeps its line.
@@ -839,7 +863,7 @@ fn layout_cell_in(
         (ctx.counters, ctx.eq_count) = counted;
         return layout_box(ctx, story, &cell.blocks, cpath, cw, text, depth, None);
     }
-    let mark = crate::layout_blocks(ctx, story, &cell.blocks, cpath, n - 1..n, cw, text, depth, None, false);
+    let mark = crate::layout_blocks(ctx, story, &cell.blocks, cpath, n - 1..n, cw, text, depth, None, frames);
     let top = rest.height;
     rest.items.extend(mark.items.into_iter().map(|mut it| {
         it.translate(0.0, top);
@@ -885,12 +909,15 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
     let no_style = CellText::default();
     let ncols = t.cols().max(1);
     // Column widths.
-    let mut grid: Vec<f32> = if t.grid.len() == ncols && t.grid.iter().all(|w| *w > 0.0 && *w < 4.0) {
-        // A grid of proportions, too small for widths: it keeps them.
-        let least = t.grid.iter().fold(4.0f32, |a, b| a.min(*b));
-        t.grid.iter().map(|w| (f64::from(*w) / f64::from(least) * 4.0).min(100_000.0) as f32).collect()
-    } else if t.grid.len() == ncols {
-        t.grid.iter().map(|w| if w.is_finite() { w.max(4.0) } else { 72.0 }).collect()
+    let mut grid: Vec<f32> = if t.grid.len() == ncols {
+        // A column can be narrower than any text: the slivers Word leaves where cells of different
+        // rows don't line up.
+        let width = |w: f32| match w {
+            w if !w.is_finite() => 72.0,
+            w if w <= 0.0 => 4.0,
+            w => w,
+        };
+        t.grid.iter().map(|w| width(*w)).collect()
     } else {
         vec![avail / ncols as f32; ncols]
     };
@@ -903,7 +930,7 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
         && first.cells.len() == ncols
         && first.cells.iter().all(|c| c.props.span <= 1 && c.props.width_pct.is_none() && c.props.width.is_some_and(|w| w.is_finite() && w > 0.0))
     {
-        let widths: Vec<f32> = first.cells.iter().map(|c| c.props.width.unwrap_or(0.0).max(4.0)).collect();
+        let widths: Vec<f32> = first.cells.iter().map(|c| c.props.width.unwrap_or(0.0)).collect();
         if widths.iter().sum::<f32>().is_finite() && widths.iter().zip(&grid).any(|(a, b)| (a - b).abs() > 1.0) {
             grid = widths;
         }
@@ -932,8 +959,13 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
     };
     let asked = target.filter(|_| !t.props.fixed).and_then(|tw| wider_cells(t, ncols, tw));
     if let Some(tw) = target {
-        let k = tw / total.max(1.0);
-        grid.iter_mut().for_each(|w| *w *= k);
+        if total > 0.0 && total < 1.0 {
+            // (Divided first: a tiny total could overflow the factor.)
+            grid.iter_mut().for_each(|w| *w = (*w / total) * tw);
+        } else {
+            let k = tw / total.max(1.0);
+            grid.iter_mut().for_each(|w| *w *= k);
+        }
         total = tw;
     }
     // A table with its own width keeps it, however far it runs past the margins (as in Word).
@@ -1174,9 +1206,8 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
                 // Turned text: its lines run along the cell's height. An exact row height sets
                 // their length; otherwise they get the length the text needs unwrapped and the row
                 // grows to fit (the second pass lays them out again if the row ends up taller).
-                // A minimum row height wraps them to it, unless a line can't fit: zenodo-138's
-                // header row (at least 92.7 pt) of turned column names wraps them onto two lines
-                // in Word's PDF instead of growing.
+                // A minimum row height wraps them to it: zenodo-138's header row (at least 92.7 pt)
+                // of turned column names wraps them onto two lines in Word's PDF instead of growing.
                 let snap = (ctx.counters.clone(), ctx.eq_count);
                 // (The rows of a vertical merge give their minimums together.)
                 let height = merged_min_height(t, ri, g).or(row.props.height);
@@ -1194,9 +1225,9 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
                             (ctx.counters, ctx.eq_count) = (snap.0.clone(), snap.1);
                             natural_length(&whole).min(TURNED_MAX).max(min)
                         } else {
-                            // `natural_length` adds 0.5 pt of slack.
-                            let need = natural_length(&probe.items) - 0.5;
-                            if need > min + 0.01 { (need + 0.5).min(TURNED_MAX) } else { min }
+                            // A word longer than the minimum breaks over more lines, and a letter
+                            // longer than it runs past the row: neither makes it higher in Word.
+                            min
                         }
                     }
                     _ => {

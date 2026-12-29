@@ -13,7 +13,7 @@ doc4me-geom = { workspace = true, features = ["image"] }
 doc4me-doc = { workspace = true }
 doc4me-fonts = { workspace = true }
 doc4me-layout = { workspace = true }
-doc4me-metafile = { workspace = true }
+craft-metafile = { workspace = true }
 vello_cpu = { workspace = true }
 image = { workspace = true }
 log = { workspace = true }

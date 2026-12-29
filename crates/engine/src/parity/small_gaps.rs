@@ -489,3 +489,60 @@ fn a_cut_over_a_merged_cell_clears_what_it_copied() {
         }
     }
 }
+
+/// A row's own borders (`w:tblPrEx`) show in place of the table's, and Borders › All or None over
+/// the whole table takes them off with its cells', so the line chosen is the one drawn.
+#[test]
+fn borders_over_the_whole_table_replace_a_rows_own() {
+    use doc4me_doc::props::{Border, Borders, TableProps};
+    let mut s = Session::new(doc4me_doc::Document::new());
+    s.run("insert.table", &json!({"rows": 2, "cols": 2})).unwrap();
+    let path = s.sel.focus.path.cell().unwrap().0;
+    let t = s.doc.table_mut(StoryRef::Body, &path).unwrap();
+    t.rows[0].props.exceptions = Some(TableProps { borders: Some(Borders::all(Border::single(3.0))), ..Default::default() });
+    let widths = |s: &mut Session| -> Vec<f32> {
+        let l = s.layout();
+        let rules = l.pages[0].items.iter().filter_map(|i| match i {
+            doc4me_layout::Placed::Rule { border, .. } => Some(border.width),
+            _ => None,
+        });
+        rules.collect()
+    };
+    assert!(widths(&mut s).contains(&3.0), "the row's own borders are drawn");
+    s.run("table.selectTable", &json!({})).unwrap();
+    s.run("table.borders", &json!({"kind": "none"})).unwrap();
+    assert!(widths(&mut s).is_empty(), "no line stays: {:?}", widths(&mut s));
+}
+
+/// Select All, then a new size: an empty paragraph takes it at once, as the lines around it do.
+#[test]
+fn an_empty_paragraph_takes_a_new_size_with_the_rest() {
+    let mut s = Session::new(doc4me_doc::Document::from_text("A\n\nB"));
+    let height = |s: &mut Session| s.layout().caret(&Pos::body(1, 0)).unwrap().height;
+    let before = height(&mut s);
+    s.run("select.all", &json!({})).unwrap();
+    s.run("format.size", &json!({"size": 40})).unwrap();
+    let after = height(&mut s);
+    assert!(after > before * 2.0, "{before} then {after}");
+}
+
+/// A drawing taken out of line goes over the floating ones already there, as in Word, whatever
+/// order those were given.
+#[test]
+fn a_drawing_newly_floated_is_on_top() {
+    use doc4me_doc::para::{Anchor, Float, Wrap};
+    let mut s = Session::new(doc4me_doc::Document::from_text("Text"));
+    s.run("insert.shape", &json!({"kind": "rectangle"})).unwrap();
+    s.run("arrange.wrap", &json!({"wrap": "inFrontOfText"})).unwrap();
+    let at = s.sel.ordered().0;
+    let old = Float { z_order: 251_658_240, wrap: Wrap::InFrontOfText, h_rel: Anchor::Page, v_rel: Anchor::Page, ..Default::default() };
+    *s.doc.para_mut(StoryRef::Body, &at.path).unwrap().object_at_mut(at.off).unwrap().float_mut().unwrap() = old;
+    s.run("caret.docStart", &json!({})).unwrap();
+    s.run("insert.shape", &json!({"kind": "ellipse"})).unwrap();
+    s.run("arrange.wrap", &json!({"wrap": "inFrontOfText"})).unwrap();
+    let z = |s: &Session| crate::cmd::objects::selected(s).unwrap().1.frame().unwrap().2.z_order;
+    assert_eq!(z(&s), 251_658_241);
+    s.run("caret.docStart", &json!({})).unwrap();
+    s.run("insert.shape", &json!({"kind": "straightConnector"})).unwrap();
+    assert_eq!(z(&s), 251_658_242, "a connector floats from the start");
+}

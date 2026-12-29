@@ -3817,3 +3817,5 @@ spacing	Normal	Обычный
 	No system fonts were loaded; some failed or were skipped.	Системные шрифты не загружены; некоторые не удалось прочитать или были пропущены.
 	No system fonts were found.	Системные шрифты не найдены.
 	All system fonts are already available.	Все системные шрифты уже доступны.
+	Picture too large to display	Рисунок слишком велик для показа
+	Make the picture smaller to show it	Уменьшите рисунок, чтобы показать его

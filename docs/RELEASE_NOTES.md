@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+- Cross-references are links: Ctrl+click goes to the heading, figure or bookmark they refer to, and PDFs keep the link.
+- Text frames keep their footnotes, logos and place on the page, and text that has no room beside a frame goes on to the next page.
+- Pictures in a line move up and down with the position set for their text, and raised or lowered text no longer makes lines taller than Word does.
+- Dot leaders are spaced as in Word and line up from one line of a table of contents to the next.
+- Read Mode shows its Sepia and Inverse page colours.
+- Text you compose with an input method (Japanese, Chinese, Korean and others) is drawn in the document's own font and size, on the line.
+- Clicking the text of a text box inside a group lets you type there.
+- Table rows with borders of their own show them.
+- A drawing you change to floating goes in front of the ones already there.
+- Footnotes that run on to another page stay above the bottom margin when the section is centred vertically.
+- WMF and EMF pictures show Thai and other text their font has no letters for.
+- A picture too large to open says so instead of showing an empty box.
+- The caret can be seen on dark highlighting.
+- Pages with large pictures scroll more smoothly.
+- The Bullets, Numbering and Multilevel List menus show a picture of each list level under Change List Level; click one, or type its number, to move the paragraph there.
+- An equation with a power on a power, such as `〖a^b〗^c`, keeps its form when you edit it, without gaining brackets.
+- `doc4me-cli validate` reads file names in packages the way current zip tools do, and says when a name can't be known.
+- In equations, a number with several digits or a decimal point is one item: `12.5^2` squares all of it.
+- A line two paragraphs share gets one line number.
+
+## The README now has highlights for v1.2.6-rc.3 - 2026-12-29
+
 - The Paste icon on Home pastes at once; the label and arrow below it open the menu.
 - Date and Time, Cross-reference, Chart Title and Cell Margins have dialogs, and a date format of your own can be the default.
 - The Bullets menu has a library that remembers the bullets you define, and lists can be numbered 1.01 or 1(a)(1).
@@ -57,9 +79,6 @@
 - Files from Word 6.0 and Word 95 open, and tracked formatting changes in .doc files stay tracked, so you can still accept or reject them.
 - Cutting or deleting a whole table with Track Changes on marks its rows as deleted too, so accepting the change removes the table instead of leaving an empty one.
 - Scripts and AI agents that drive the app can press buttons by name, fill in and answer dialogs, work on a document in the background, and insert a filled table in one step. See docs/control-protocol.md and docs/mcp.md.
-
-## The README now has highlights for v1.2.6-rc.3 - 2026-12-28
-
 - Pointing at a style, font, size, colour, line spacing, theme or table style on the ribbon shows the result on the page before you click.
 - When a document is open in two windows, the caret in one keeps its place in the text while you edit in the other.
 - Spelling dictionaries already on your computer, such as LibreOffice's, are used for languages you haven't downloaded.

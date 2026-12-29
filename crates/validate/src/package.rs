@@ -454,6 +454,20 @@ fn report_not_zip(bytes: &[u8], acc: &mut Acc) {
     acc.add(&crate::PKG_NOT_ZIP, None, "the input is not a readable zip archive".to_string());
 }
 
+/// Whether each of the archive's records is the last with its decoded name. The reader (zip 9) lists
+/// records whose stored names differ apart, though they decode to one name; a package has one part
+/// of a name.
+fn last_of_name(zip: &zip::ZipArchive<Cursor<&[u8]>>) -> Vec<bool> {
+    let names: Vec<_> = zip.file_names().map(Result::ok).collect();
+    let mut last = HashMap::new();
+    for (i, name) in names.iter().enumerate() {
+        if let Some(name) = name {
+            last.insert(name.as_ref(), i);
+        }
+    }
+    names.iter().enumerate().map(|(i, name)| name.as_ref().is_none_or(|n| last.get(n.as_ref()) == Some(&i))).collect()
+}
+
 /// Load a zip into the package model. Returns `None` only when the input is not a readable zip
 /// (after a `PKG-NOT-ZIP` finding, or a coverage note for an encrypted package): every
 /// other problem becomes a finding or a coverage note.
@@ -475,11 +489,17 @@ pub(crate) fn load(bytes: &[u8], acc: &mut Acc) -> Option<Package> {
     // Set when an entry that failed to open could not be named at all. Its identity is unknown, so
     // nothing can be concluded about what is absent from the package while it is set.
     let mut unknown_unreadable = false;
+    let last_of_name = last_of_name(&zip);
     for i in 0..limit {
+        if last_of_name.get(i) == Some(&false) {
+            // Another record has this name: one part is examined, and `check_duplicate_entries`
+            // reports the pair.
+            continue;
+        }
         // The identity is read before opening: `by_index` holds a mutable borrow of the archive for
         // the whole match, so the name must be cloned first. Both come from the same table, keyed by
         // the same index, so the recovered name can never disagree with the entry that failed.
-        let name = zip.name_for_index(i).map(|n| n.trim_start_matches('/').to_string());
+        let name = zip.name_for_index(i).and_then(Result::ok).map(|n| n.trim_start_matches('/').to_string());
         let mut f = match zip.by_index(i) {
             Ok(f) => f,
             Err(_) => {
@@ -506,7 +526,13 @@ pub(crate) fn load(bytes: &[u8], acc: &mut Acc) -> Option<Package> {
                 continue;
             }
         };
-        let name = f.name().trim_start_matches('/').to_string();
+        // (The reader decodes every name it lists; one it could not would have no known identity.)
+        let Some(name) = name else {
+            acc.note(format!("entry {i} has a name that could not be read and was not checked"));
+            acc.set_incomplete();
+            unknown_unreadable = true;
+            continue;
+        };
         if f.is_dir() {
             entries.push(blank_entry(name, true));
             continue;
@@ -569,8 +595,14 @@ pub(crate) fn load(bytes: &[u8], acc: &mut Acc) -> Option<Package> {
         return None;
     }
     let directory_truncated = cd.as_ref().is_none_or(|dir| dir.truncated);
-    let (collapsed_names, unexplained) = check_duplicate_entries(cd.as_ref(), zip.len(), acc);
+    let (collapsed_names, unexplained) = check_duplicate_entries(cd.as_ref(), last_of_name.iter().filter(|last| **last).count(), acc);
     unknown_unreadable |= unexplained;
+    if cd.as_ref().is_some_and(|dir| dir.unclear_names) {
+        // Readers show such a name differently, so the part another one refers to may be it.
+        acc.note("an entry's name is marked as UTF-8 but is not; its identity is unknown and dependent absence checks were skipped".to_string());
+        acc.set_incomplete();
+        unknown_unreadable = true;
+    }
     if unknown_unreadable {
         acc.set_unknown_unreadable();
     }
@@ -1023,35 +1055,36 @@ fn name_crc32(bytes: &[u8]) -> u32 {
     !crc
 }
 
-/// Decode a central name as zip 3.0.0 does, before the package's leading-slash trim.
-/// Unicode Path fields replace the current raw name in order, even with the UTF-8 flag.
-/// Bad CRCs and non-UTF-8 replacements are rejected, never treated as fallback names.
-fn decode_zip_name<'a>(mut raw: &'a [u8], utf8: bool, extra: &'a [u8]) -> Option<String> {
-    let mut unicode = false;
-    let mut offset = 0usize;
-    while offset < extra.len() {
-        let tag = u16_at(extra, offset)?;
-        let len = usize::from(u16_at(extra, offset + 2)?);
-        offset = offset.checked_add(4)?;
-        let end = offset.checked_add(len)?;
-        let field = extra.get(offset..end)?;
-        if tag == 0x7075 {
-            // The version byte is deliberately unvalidated, matching the archive reader.
-            let content = field.get(5..)?;
-            if u32_at(field, 1)? != name_crc32(raw) {
-                return None;
-            }
-            std::str::from_utf8(content).ok()?;
-            raw = content;
-            unicode = true;
+/// The bytes the archive reader (zip 9) knows a central record by: the stored name, or the last
+/// Unicode Path field that names those bytes by their CRC and is UTF-8. Other Unicode Path fields
+/// are ignored, as APPNOTE 4.6.9 asks.
+fn reader_name<'a>(raw: &'a [u8], extra: &'a [u8]) -> &'a [u8] {
+    let (mut name, mut offset) = (raw, 0usize);
+    let mut stored_crc = None;
+    while let (Some(tag), Some(len)) = (u16_at(extra, offset), u16_at(extra, offset.saturating_add(2))) {
+        let start = offset.saturating_add(4);
+        let end = start.saturating_add(usize::from(len));
+        let Some(field) = extra.get(start..end) else { break };
+        // The version byte is not looked at, as in the reader.
+        if tag == 0x7075
+            && let (Some(crc), Some(content)) = (u32_at(field, 1), field.get(5..))
+            && crc == *stored_crc.get_or_insert_with(|| name_crc32(raw))
+            && std::str::from_utf8(content).is_ok()
+        {
+            name = content;
         }
         offset = end;
     }
-    if utf8 || unicode {
-        Some(String::from_utf8_lossy(raw).into_owned())
-    } else {
-        Some(raw.iter().map(|&b| if b < 128 { char::from(b) } else { CP437_HIGH.get(usize::from(b - 128)).copied().unwrap_or('�') }).collect())
+    name
+}
+
+/// Decode a name as the reader does, before the package's leading-slash trim: UTF-8 when the bytes
+/// are, else CP437, whatever the record's language flag says.
+fn decode_zip_name(name: &[u8]) -> String {
+    if let Ok(s) = std::str::from_utf8(name) {
+        return s.to_string();
     }
+    name.iter().map(|&b| if b < 128 { char::from(b) } else { CP437_HIGH.get(usize::from(b - 128)).copied().unwrap_or('�') }).collect()
 }
 
 /// Reject records the reader cannot include in its central table, returning the resolved
@@ -1060,76 +1093,61 @@ fn decode_zip_name<'a>(mut raw: &'a [u8], utf8: bool, extra: &'a [u8]) -> Option
 /// depend on opening a part a second time. The walk already bounds these fields to their 16-bit
 /// lengths. Reader-rejected metadata leaves identity unknown rather than allowing a retry to
 /// invent duplicates.
-fn reader_accepts_central_record(header: &[u8], extra: &[u8], comment: &[u8], directory_start: u64) -> Option<(u64, u64)> {
-    let mut local = u64::from(u32_at(header, 42)?);
-    let mut compressed = u64::from(u32_at(header, 20)?);
-    let mut uncompressed = u64::from(u32_at(header, 24)?);
-    let mut method = u16_at(header, 10)?;
-    let mut aes = false;
-    let mut decoded_comment = None;
+fn reader_accepts_central_record(header: &[u8], extra: &[u8]) -> Option<(u64, u64)> {
+    let stored = [u32_at(header, 24)?, u32_at(header, 20)?, u32_at(header, 42)?];
+    let [_, mut compressed, mut local] = stored.map(u64::from);
     let mut offset = 0usize;
-    'extras: while offset < extra.len() {
-        let tag = u16_at(extra, offset)?;
-        let len = u16_at(extra, offset + 2)?;
+    while offset < extra.len() {
+        // A lone byte, or an unknown field cut off in its length, is padding.
+        let Some(tag) = u16_at(extra, offset) else { break };
+        let known = matches!(tag, 0x0001 | 0x000a | 0x5455 | 0x6375 | 0x7075 | 0x9901 | 0xa11e | 0xd935);
+        let Some(len) = u16_at(extra, offset.checked_add(2)?) else {
+            if known {
+                return None;
+            }
+            break;
+        };
         offset = offset.checked_add(4)?;
         let end = offset.checked_add(usize::from(len))?;
-        let field = extra.get(offset..end)?;
-        match tag {
-            0x0001 => {
-                // ZIP64 consumes each sentinel field, or all three for len >= 24.
-                let mut at = 0usize;
-                for value in [&mut uncompressed, &mut compressed, &mut local] {
-                    if len >= 24 || *value == u64::from(u32::MAX) {
-                        // The reader ignores extra-parser I/O errors, retaining
-                        // any ZIP64 values read before the short read.
-                        let Some(next) = u64_at(extra, offset.checked_add(at)?) else { break 'extras };
-                        *value = next;
-                        at = at.checked_add(8)?;
-                    }
+        if tag == 0x0001 {
+            // ZIP64 gives a value for each field that holds the sentinel, and for no other. What is
+            // left of the field may be cut off.
+            let mut at = 0usize;
+            let mut next = |sentinel: u32| -> Option<Option<u64>> {
+                if sentinel != u32::MAX {
+                    return Some(None);
                 }
-                field.get(at..)?;
+                let value = u64_at(extra, offset.checked_add(at)?)?;
+                at = at.checked_add(8)?;
+                (at <= usize::from(len)).then_some(Some(value))
+            };
+            let [uncompressed, packed, start] = stored;
+            let (size, packed, start) = (next(uncompressed)?, next(packed)?, next(start)?);
+            // The two sizes come together: one that needed no value here goes back to its own.
+            if size.is_some() || packed.is_some() {
+                compressed = packed.unwrap_or(u64::from(stored[1]));
             }
-            0x000a => match zip::extra_fields::Ntfs::try_from_reader(&mut Cursor::new(extra.get(offset..)?), len) {
-                Ok(_) => {}
-                Err(zip::result::ZipError::Io(_)) => break,
-                Err(_) => return None,
-            },
-            0x9901 => {
-                if len != 7 || u16_at(field, 2)? != 0x4541 || !matches!(u16_at(field, 0)?, 1 | 2) || !matches!(*field.get(4)?, 1..=3) {
-                    return None;
-                }
-                aes = true;
-                method = u16_at(field, 5)?;
+            local = start.unwrap_or(local);
+        } else {
+            let field = extra.get(offset..end)?;
+            let sound = match tag {
+                // An NTFS field of another shape is kept as unknown bytes.
+                0x000a => matches!(
+                    zip::extra_fields::Ntfs::try_from_reader(&mut Cursor::new(field), len),
+                    Ok(_) | Err(zip::result::ZipError::UnsupportedArchive(_))
+                ),
+                0x5455 => zip::extra_fields::ExtendedTimestamp::try_from_reader(&mut Cursor::new(field), len, false).is_ok(),
+                0x6375 | 0x7075 => len >= 5,
+                0xa11e | 0xd935 => len >= 2,
+                _ => true,
+            };
+            if !sound {
+                return None;
             }
-            0x5455 => match zip::extra_fields::ExtendedTimestamp::try_from_reader(&mut Cursor::new(extra.get(offset..)?), len) {
-                Ok(_) => {}
-                Err(zip::result::ZipError::Io(_)) => break,
-                Err(_) => return None,
-            },
-            0x6375 => {
-                // Unicode Comment checks the current decoded comment, unlike Path,
-                // which checks raw name bytes in decode_zip_name.
-                // Its version and CRC are read before the length is validated;
-                // a short read ends extra parsing without rejecting the record.
-                if extra.get(offset..offset.checked_add(5)?).is_none() {
-                    break;
-                }
-                let current = match decoded_comment.take() {
-                    Some(current) => current,
-                    None => decode_zip_name(comment, u16_at(header, 8)? & 0x800 != 0, &[])?,
-                };
-                if u32_at(field, 1)? != name_crc32(current.as_bytes()) {
-                    return None;
-                }
-                decoded_comment = Some(std::str::from_utf8(field.get(5..)?).ok()?.to_string());
-            }
-            _ => {}
         }
         offset = end;
     }
-    // The reader checks the final method after applying AES extra fields and the
-    // final ZIP64 local offset before accepting this record into its table.
-    if (method == 99 && !aes) || local >= directory_start { None } else { Some((local, compressed)) }
+    Some((local, compressed))
 }
 
 /// CP437's upper half; ASCII/control bytes in the lower half keep their byte values.
@@ -1165,8 +1183,12 @@ struct CentralDirectory<'a> {
     consistent: bool,
     /// The raw entry names examined, in stored order, including duplicate names.
     names: Vec<&'a [u8]>,
+    /// The bytes the reader knows each record by, in the same order (see [`reader_name`]).
+    reader_names: Vec<&'a [u8]>,
     /// Reader-equivalent decoded names, in the same bounded directory order.
     decoded_names: Vec<String>,
+    /// Whether a name is flagged as UTF-8 and isn't: readers don't agree on what it says.
+    unclear_names: bool,
     /// The total raw record count the directory declares.
     total: u64,
     /// True when fewer than `total` records were examined because the entry budget stopped the
@@ -1213,10 +1235,10 @@ fn reader_checked_directory<'a>(
     }
 }
 
-/// Compare the reader's exact decoded-name keys, before the package's slash trim.
-/// The reader retains one record per decoded name; collapse that same multiplicity here.
+/// Compare the reader's exact keys, the names' bytes, and the names it decodes them to, before the
+/// package's slash trim. The reader retains one record per key; collapse that same multiplicity here.
 fn directory_matches_reader(dir: &CentralDirectory, zip: &zip::ZipArchive<Cursor<&[u8]>>) -> bool {
-    // Both starts are absolute: read.rs adds zip.offset() to the footer's relative
+    // Both starts are absolute: the reader adds zip.offset() to the footer's relative
     // offset before exposing central_directory_start(). This parser uses footer offsets
     // as absolute and assumes archive offset zero; do not add the reader offset twice.
     // Check selection even for capped prefixes, whose names cannot prove suffix equality.
@@ -1228,11 +1250,10 @@ fn directory_matches_reader(dir: &CentralDirectory, zip: &zip::ZipArchive<Cursor
     if dir.truncated {
         return true;
     }
-    let mut names: HashSet<&str> = dir.decoded_names.iter().map(String::as_str).collect();
-    if names.len() != zip.len() {
-        return false;
-    }
-    (0..zip.len()).all(|i| zip.name_for_index(i).is_some_and(|name| names.remove(name))) && names.is_empty()
+    let mut names: HashSet<&[u8]> = dir.reader_names.iter().copied().collect();
+    names.len() == zip.len()
+        && zip.file_names_raw().zip(zip.file_names()).all(|(raw, name)| names.remove(raw) && name.is_ok_and(|n| n == decode_zip_name(raw)))
+        && names.is_empty()
 }
 
 /// The raw entry name bytes in the zip central directory, in stored order, including duplicates,
@@ -1241,8 +1262,8 @@ fn directory_matches_reader(dir: &CentralDirectory, zip: &zip::ZipArchive<Cursor
 /// not understand), in which case duplicate names are simply not checked.
 ///
 /// Raw bytes remain available for the separate ASCII case-collision check. The duplicate key
-/// decodes non-flagged names as CP437 (never lossy UTF-8), flagged names as lossy UTF-8,
-/// and applies Unicode Path overrides exactly as the reader does. Records past the entry budget
+/// applies Unicode Path overrides and decodes names (UTF-8, else CP437) exactly as the reader does.
+/// Records past the entry budget
 /// remain unexamined and report INCOMPLETE rather than claiming coverage.
 fn central_directory<'a>(bytes: &'a [u8], limit: usize, selected: &EocdSelection) -> Option<CentralDirectory<'a>> {
     let directory = selected.directory.as_ref()?;
@@ -1255,7 +1276,9 @@ fn central_directory<'a>(bytes: &'a [u8], limit: usize, selected: &EocdSelection
     let truncated = count > limit;
     let examined = count.min(limit);
     let mut names = Vec::with_capacity(examined.min(1 << 16) as usize);
+    let mut reader_names = Vec::with_capacity(examined.min(1 << 16) as usize);
     let mut decoded_names = Vec::with_capacity(examined.min(1 << 16) as usize);
+    let mut unclear_names = false;
     let mut i = usize::try_from(cd_off).ok()?;
     for _ in 0..examined {
         if u32_at(bytes, i)? != 0x0201_4B50 {
@@ -1266,10 +1289,12 @@ fn central_directory<'a>(bytes: &'a [u8], limit: usize, selected: &EocdSelection
         let comment_len = usize::from(u16_at(bytes, i + 32)?);
         let name = bytes.get(i + 46..i + 46 + name_len)?;
         let extra = bytes.get(i + 46 + name_len..i + 46 + name_len + extra_len)?;
-        let comment = bytes.get(i + 46 + name_len + extra_len..i + 46 + name_len + extra_len + comment_len)?;
-        reader_accepts_central_record(bytes.get(i..i + 46)?, extra, comment, cd_off)?;
-        // Validate the name metadata against the reader before trusting this directory record.
-        decoded_names.push(decode_zip_name(name, u16_at(bytes, i + 8)? & 0x800 != 0, extra)?);
+        // Validate the record's metadata as the reader does before trusting it.
+        reader_accepts_central_record(bytes.get(i..i + 46)?, extra)?;
+        let known_by = reader_name(name, extra);
+        unclear_names |= u16_at(bytes, i + 8)? & 0x800 != 0 && std::str::from_utf8(known_by).is_err();
+        reader_names.push(known_by);
+        decoded_names.push(decode_zip_name(known_by));
         names.push(name);
         i = i.checked_add(46 + name_len + extra_len + comment_len)?;
         bytes.get(..i)?;
@@ -1277,7 +1302,7 @@ fn central_directory<'a>(bytes: &'a [u8], limit: usize, selected: &EocdSelection
     // Only the declared count selects records: directory size and bytes before the
     // footer do not bound the reader's walk. A capped prefix keeps its duplicate policy.
     let consistent = directory.footer_consistent && (truncated || u64::try_from(names.len()).ok()? == count);
-    Some(CentralDirectory { start: cd_off, consistent, names, decoded_names, total: count, truncated })
+    Some(CentralDirectory { start: cd_off, consistent, names, reader_names, decoded_names, unclear_names, total: count, truncated })
 }
 
 /// A footer's count-driven directory selection. Size is not a reader selection parameter.
@@ -1331,8 +1356,9 @@ fn zip64_directory(bytes: &[u8], locator: usize, off: usize) -> Option<Directory
     let cd_off = u64_at(bytes, off + 48)?;
     if u32_at(bytes, locator + 16)? > 1
         || u32_at(bytes, off + 20)? != u32_at(bytes, locator + 4)?
-        || u32_at(bytes, off + 16)? != u32_at(bytes, off + 20)?
-        || u64_at(bytes, off + 24)? > count
+        || u32_at(bytes, off + 16)? != 0
+        || u32_at(bytes, off + 20)? != 0
+        || u64_at(bytes, off + 24)? != count
         || u16_at(bytes, off + 14)? > u16_at(bytes, off + 12)?
         || u64::try_from(off).ok()? < count.saturating_mul(46).saturating_add(cd_off)
     {
@@ -1354,8 +1380,11 @@ fn eocd_candidate_at(bytes: &[u8], i: usize, last_header: &mut Option<usize>) ->
     }
     let total = u64::from(u16_at(bytes, i + 10)?);
     let offset = u64::from(u32_at(bytes, i + 16)?);
-    let locator =
-        (total == 0xFFFF || offset == 0xFFFF_FFFF).then(|| i.checked_sub(20)).flatten().filter(|&loc| u32_at(bytes, loc) == Some(0x0706_4B50));
+    let size = u32_at(bytes, i + 12)?;
+    let locator = (total == 0xFFFF || size == u32::MAX || offset == 0xFFFF_FFFF)
+        .then(|| i.checked_sub(20))
+        .flatten()
+        .filter(|&loc| u32_at(bytes, loc) == Some(0x0706_4B50));
     let (directory, span_start) = if let Some(loc) = locator {
         // An unsupported locator target is not permission to choose an earlier
         // footer: the reader may accept it by scanning. Keep identity unknown.
@@ -1369,15 +1398,15 @@ fn eocd_candidate_at(bytes: &[u8], i: usize, last_header: &mut Option<usize>) ->
         {
             return None;
         }
-        // read.rs uses files-on-this-disk for ZIP32, not the total field.
+        // The reader uses files-on-this-disk for ZIP32, not the total field.
         let count = u64::from(u16_at(bytes, i + 8)?);
         let dir = DirectoryView {
             start: offset,
             count,
             zip64: false,
-            // Disk mismatch is rejected only after spec.rs selects this footer.
-            // Reject its identities rather than silently selecting an earlier one.
-            footer_consistent: count == total && u16_at(bytes, i + 4)? == u16_at(bytes, i + 6)?,
+            // The reader passes over the footer of one disk of several, for an earlier one.
+            // Reject its identities rather than silently selecting that one.
+            footer_consistent: count == total && u16_at(bytes, i + 4)? == 0 && u16_at(bytes, i + 6)? == 0,
         };
         (Some(dir), i)
     };
@@ -1477,10 +1506,9 @@ fn final_entry_payload_span(bytes: &[u8], dir: &CentralDirectory) -> Option<(usi
         let header = bytes.get(i..i + 46)?;
         let name = bytes.get(i + 46..i + 46 + name_len)?;
         let extra = bytes.get(i + 46 + name_len..i + 46 + name_len + extra_len)?;
-        let comment = bytes.get(i + 46 + name_len + extra_len..i + 46 + name_len + extra_len + comment_len)?;
         let next = i.checked_add(46 + name_len + extra_len + comment_len)?;
         bytes.get(..next)?;
-        let (local, compressed) = reader_accepts_central_record(header, extra, comment, dir.start)?;
+        let (local, compressed) = reader_accepts_central_record(header, extra)?;
         let (data_start, data_end) = entry_payload_span(bytes, local, compressed, header, name, dir.start)?;
         if idx + 1 == dir.total {
             let local_start = usize::try_from(local).ok()?;
@@ -2054,7 +2082,7 @@ fn parse_content_types(text: &str, ct: &mut ContentTypes, cap: usize, guard: &mu
             Event::GeneralRef(e) => {
                 walk.pending = None;
                 let defined = matches!(&e[..], b"lt" | b"gt" | b"amp" | b"apos" | b"quot");
-                walk.unknown_namespace |= !defined && !e.as_ref().starts_with(b"#");
+                walk.unknown_namespace |= !defined && !e.starts_with(b"#");
             }
             // Any CDATA section (including whitespace-only) is explicit character data and disqualifies.
             Event::CData(_) | Event::Decl(_) => walk.pending = None,
@@ -2223,7 +2251,7 @@ fn parse_opc_children(
             }
             Event::GeneralRef(e) => {
                 let defined = matches!(&e[..], b"lt" | b"gt" | b"amp" | b"apos" | b"quot");
-                unknown_namespace |= !defined && !e.as_ref().starts_with(b"#");
+                unknown_namespace |= !defined && !e.starts_with(b"#");
                 inventory_complete &= depth > 0 && (defined || e.resolve_char_ref().is_ok_and(|c| c.is_some_and(craft_xml::is_xml_char)));
             }
             Event::CData(_) => inventory_complete &= depth > 0,

@@ -69,7 +69,7 @@ fn myanmar_without_spaces_wraps_between_syllables() {
 /// A face with Myanmar letters and Myanmar shaping rules (an installed system font), or `None` to
 /// skip. A face that only maps the letters (Unifont) has GSUB for other scripts but no Myanmar
 /// lookups, so the vowel sign is never moved.
-fn myanmar_face() -> Option<doc4me_fonts::FaceRef> {
+pub(crate) fn myanmar_face() -> Option<doc4me_fonts::FaceRef> {
     use skrifa::raw::TableProvider;
     let shapes_myanmar = |f: &doc4me_fonts::FaceRef| {
         let Some(font) = f.skrifa() else { return false };

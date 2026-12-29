@@ -430,7 +430,7 @@ type LaidOut = Option<(
     bool,
     Option<doc4me_layout::outline::OutlineView>,
     (bool, bool),
-    (NumeralMode, Option<doc4me_layout::TypingWord>),
+    (NumeralMode, Option<doc4me_layout::TypingWord>, Option<(Arc<str>, Arc<str>)>),
 )>;
 
 /// An editing session.
@@ -1355,6 +1355,12 @@ impl Session {
         (name.clone(), name)
     }
 
+    /// [`Session::resolved_filenames`] as the layout takes them.
+    pub(crate) fn layout_names(&self) -> Option<(Arc<str>, Arc<str>)> {
+        let (name, path) = self.resolved_filenames();
+        Some((name.into(), path.into()))
+    }
+
     /// Which tracked deletions the editor leaves out of this story.
     pub(crate) fn layout_hides_deleted(&self, story: StoryRef) -> doc4me_layout::HideDeleted {
         LayoutOptions {
@@ -1421,7 +1427,8 @@ impl Session {
         let hide_marked = self.prefs.markup.hidden_deletions();
         let deleted = (hide_deleted, self.revisions_in_balloons());
         let outline = (mode == ViewMode::Outline).then(|| self.view.outline.view());
-        if let Some((r, w, h, m, sp, l, pf, o, hd, (n, ty))) = &self.layout
+        let file_names = self.layout_names();
+        if let Some((r, w, h, m, sp, l, pf, o, hd, (n, ty, names))) = &self.layout
             && *r == self.rev
             && (*w == width || mode == ViewMode::Print)
             && *h == height
@@ -1430,6 +1437,7 @@ impl Session {
             && *pf == self.view.proofing
             && *n == self.view.numeral
             && *ty == typing
+            && *names == file_names
             && *hd == deleted
             && *o == outline
         {
@@ -1452,9 +1460,11 @@ impl Session {
             outline: outline.clone(),
             proof: doc4me_layout::ProofOptions { grammar: self.prefs.mark_grammar, spelling: self.prefs.spelling() },
             typing_word: typing,
+            file_names: file_names.clone(),
         };
         let l = Arc::new(doc4me_layout::layout(&self.doc, &mut self.cache, &opts));
-        self.layout = Some((self.rev, width, height, mode, spacing, l.clone(), self.view.proofing, outline, deleted, (self.view.numeral, typing)));
+        self.layout =
+            Some((self.rev, width, height, mode, spacing, l.clone(), self.view.proofing, outline, deleted, (self.view.numeral, typing, file_names)));
         l
     }
     /// [`Session::layout`] as Print Layout lays the document out, whatever view is showing: where
@@ -1516,6 +1526,7 @@ impl Session {
             hide_marked: self.prefs.markup.hidden_deletions(),
             comment_balloons: markup && self.prefs.markup.comments,
             numeral: self.resolved_numeral(),
+            file_names: self.layout_names(),
             ..Default::default()
         };
         Arc::new(doc4me_layout::layout(doc, &mut LayoutCache::new(), &opts))

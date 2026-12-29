@@ -112,7 +112,7 @@ fn all_objects(page: &Page, index: usize) -> impl Iterator<Item = ObjectHit> + '
 
 fn objects_in(items: &[Placed], index: usize) -> impl Iterator<Item = ObjectHit> + '_ {
     items.iter().rev().filter_map(move |it| match it {
-        Placed::Object { rect, spin, story, path, off, text_box, wrap, origin } => Some(ObjectHit {
+        Placed::Object { rect, spin, story, path, off, text_box, wrap, origin, .. } => Some(ObjectHit {
             page: index,
             rect: *rect,
             spin: *spin,
@@ -124,6 +124,35 @@ fn objects_in(items: &[Placed], index: usize) -> impl Iterator<Item = ObjectHit>
             origin: *origin,
         }),
         _ => None,
+    })
+}
+
+/// A text box inside a group, on the page: the group's place (`story`, `path`, `off`), the box's
+/// upright page frame and the story it shows.
+struct GroupBox<'a> {
+    story: StoryRef,
+    path: &'a Path,
+    off: usize,
+    rect: Rect,
+    part: u32,
+}
+
+/// The text boxes of the groups among `items`, topmost first (as [`objects_in`]).
+fn group_boxes_in(items: &[Placed]) -> impl Iterator<Item = GroupBox<'_>> + '_ {
+    items.iter().rev().flat_map(|it| {
+        let boxes = match it {
+            Placed::Object { rect, story, path, off, group_boxes, .. } => Some((rect, story, path, off, group_boxes)),
+            _ => None,
+        };
+        boxes.into_iter().flat_map(|(rect, story, path, off, group_boxes)| {
+            group_boxes.iter().rev().map(move |(r, part)| GroupBox {
+                story: *story,
+                path,
+                off: *off,
+                rect: Rect::new(rect.x + r.x, rect.y + r.y, r.w, r.h),
+                part: *part,
+            })
+        })
     })
 }
 
@@ -150,11 +179,33 @@ fn text_at(p: &Page, index: usize, x: f32, y: f32) -> Option<StoryRef> {
 struct PartPages<'a> {
     story: StoryRef,
     pages: HashMap<usize, HashMap<&'a Path, Vec<&'a Placed>>>,
+    /// The first page that shows each paragraph, made the first time one is asked for, in one walk
+    /// of the pages.
+    first: Option<HashMap<&'a Path, usize>>,
 }
 
 impl<'a> PartPages<'a> {
     fn new(story: StoryRef) -> Self {
-        PartPages { story, pages: HashMap::new() }
+        PartPages { story, pages: HashMap::new(), first: None }
+    }
+
+    /// The first page of `lay` that shows a piece of the paragraph at `path`.
+    fn first_page(&mut self, lay: &'a DocLayout, path: &Path) -> Option<usize> {
+        let story = self.story;
+        let first = self.first.get_or_insert_with(|| {
+            let mut first: HashMap<&'a Path, usize> = HashMap::new();
+            for (pi, p) in lay.pages.iter().enumerate() {
+                for it in items_of(p, story) {
+                    if let Placed::Lines { story: s, path, .. } = it
+                        && *s == story
+                    {
+                        first.entry(path).or_insert(pi);
+                    }
+                }
+            }
+            first
+        });
+        first.get(path).copied()
     }
 
     /// The pieces of the paragraph at `path` on page `pi` of `lay`, as [`DocLayout::pieces_on`]
@@ -456,12 +507,23 @@ impl DocLayout {
     }
 
     /// The story whose text is under a point (body, footnotes, endnotes, text boxes; not
-    /// headers/footers). A text box wins inside its area, except one behind the text, which only
-    /// wins where no body text is.
+    /// headers/footers). A text box, on its own or in a group, wins inside its area, except one
+    /// behind the text, which only wins where no body text is.
     pub fn story_at(&self, page: usize, x: f32, y: f32) -> Option<StoryRef> {
         let p = self.pages.get(page)?;
+        // Topmost first (a group's last member is painted on top).
         let text_box = |behind: bool| {
-            objects(p, page).find(|o| o.behind() == behind && o.text_box.is_some() && o.rect.contains(o.unspin(x, y))).and_then(|o| o.text_box)
+            p.items.iter().rev().find_map(|it| {
+                let Placed::Object { rect, spin, text_box, wrap, group_boxes, .. } = it else { return None };
+                if (*wrap == Wrap::BehindText) != behind {
+                    return None;
+                }
+                let (ux, uy) = spin.unapply(rect.x + rect.w / 2.0, rect.y + rect.h / 2.0, x, y);
+                text_box.filter(|_| rect.contains(Point::new(ux, uy))).or_else(|| {
+                    let inside = |r: &Rect| Rect::new(rect.x + r.x, rect.y + r.y, r.w, r.h).contains(Point::new(x, y));
+                    group_boxes.iter().rev().find(|(r, _)| inside(r)).map(|(_, id)| *id)
+                })
+            })
         };
         text_box(false).map(StoryRef::Part).or_else(|| text_at(p, page, x, y)).or_else(|| text_box(true).map(StoryRef::Part))
     }
@@ -495,12 +557,22 @@ impl DocLayout {
         // (a form scanned as a picture, with text boxes laid over it to fill in). The same holds
         // among the objects behind the text.
         let inside_text_box = |o: &ObjectHit| o.text_box.is_some() && !grabs(o) && o.rect.contains(o.unspin(x, y));
+        // Inside one of a group's text boxes (off its border) is that box's text too.
+        let in_group_box = |o: &ObjectHit| {
+            [&p.items, &p.header, &p.footer].into_iter().flat_map(|items| group_boxes_in(items)).any(|b| {
+                b.story == o.story
+                    && *b.path == o.path
+                    && b.off == o.off
+                    && b.rect.w.min(b.rect.h) > edge * 3.0
+                    && b.rect.expand(-edge).contains(Point::new(x, y))
+            })
+        };
         let topmost = |behind: bool| cands.iter().find(|o| o.behind() == behind && (grabs(o) || inside_text_box(o)));
         match topmost(false) {
-            Some(o) if inside_text_box(o) => None,
+            Some(o) if inside_text_box(o) || in_group_box(o) => None,
             Some(o) => Some(o.clone()),
             None if text_here => None,
-            None => topmost(true).filter(|o| !inside_text_box(o)).cloned(),
+            None => topmost(true).filter(|o| !inside_text_box(o) && !in_group_box(o)).cloned(),
         }
     }
 
@@ -511,6 +583,7 @@ impl DocLayout {
             .chain(objects_in(&p.footer, page))
             .find(|o| o.text_box.is_some() && o.rect.contains(Point::new(x, y)))
             .and_then(|o| o.text_box)
+            .or_else(|| group_boxes_in(&p.header).chain(group_boxes_in(&p.footer)).find(|b| b.rect.contains(Point::new(x, y))).map(|b| b.part))
     }
 
     /// Where the object at `pos` (its U+FFFC) is laid out.
@@ -538,6 +611,17 @@ impl DocLayout {
     /// Where the text box showing story `part` is laid out.
     pub fn text_box(&self, part: u32, page_hint: usize) -> Option<ObjectHit> {
         self.find_object(page_hint, |o| o.text_box == Some(part))
+    }
+
+    /// The story the text box showing `part` sits in (where the box or its group is).
+    pub fn text_box_story(&self, part: u32, page_hint: usize) -> Option<StoryRef> {
+        self.text_box(part, page_hint).map(|o| o.story).or_else(|| {
+            let on = |i: usize| {
+                let p = self.pages.get(i)?;
+                [&p.items, &p.header, &p.footer].into_iter().flat_map(|items| group_boxes_in(items)).find(|b| b.part == part).map(|b| b.story)
+            };
+            on(page_hint).or_else(|| (0..self.pages.len()).filter(|i| *i != page_hint).find_map(on))
+        })
     }
 
     /// The first matching object on this page, including its header and footer.
@@ -602,21 +686,25 @@ impl DocLayout {
                 })
                 .unwrap_or_default();
         }
-        self.part_pieces(page_hint, &mut |pi| self.pieces_on(pi, story, path))
+        let mut first = || (0..self.pages.len()).find(|pi| !self.pieces_on(*pi, story, path).is_empty());
+        self.part_pieces(page_hint, &mut first, &mut |pi| self.pieces_on(pi, story, path))
     }
 
-    /// Pieces of a paragraph of a story part (see [`Self::pieces`]), `on` giving those on a page.
-    fn part_pieces<'a>(&'a self, page_hint: usize, on: &mut dyn FnMut(usize) -> Vec<(usize, &'a Placed)>) -> Vec<(usize, &'a Placed)> {
+    /// Pieces of a paragraph of a story part (see [`Self::pieces`]): `on` gives those on a page and
+    /// `first` the first page that has any.
+    fn part_pieces<'a>(
+        &'a self,
+        page_hint: usize,
+        first: &mut dyn FnMut() -> Option<usize>,
+        on: &mut dyn FnMut(usize) -> Vec<(usize, &'a Placed)>,
+    ) -> Vec<(usize, &'a Placed)> {
         // Headers/footers repeat: prefer the hinted page, else the first that shows the part.
-        let mut order: Vec<usize> = (0..self.pages.len()).collect();
-        if page_hint < order.len() {
-            order.retain(|p| *p != page_hint);
-            order.insert(0, page_hint);
-        }
-        for pi in order {
-            let mut found = on(pi);
+        let hinted = if page_hint < self.pages.len() { on(page_hint) } else { Vec::new() };
+        let start = if hinted.is_empty() { first() } else { Some(page_hint) };
+        if let Some(pi) = start {
+            let mut found = if hinted.is_empty() { on(pi) } else { hinted };
             if found.is_empty() {
-                continue;
+                return found;
             }
             // A note continued over pages has the rest of the paragraph on the pages before or
             // after (a repeated header shows all of it on every page: one page is enough).
@@ -659,7 +747,9 @@ impl DocLayout {
         if pages.story == StoryRef::Body {
             return self.pieces(StoryRef::Body, path, page_hint);
         }
-        self.part_pieces(page_hint, &mut |pi| pages.on(self, pi, path))
+        // The index of first pages is made only when the hinted page doesn't show the paragraph.
+        let pages = std::cell::RefCell::new(pages);
+        self.part_pieces(page_hint, &mut || pages.borrow_mut().first_page(self, path), &mut |pi| pages.borrow_mut().on(self, pi, path))
     }
 
     /// Pieces of a paragraph of story part `story` on page `pi`.
@@ -671,6 +761,24 @@ impl DocLayout {
     /// Caret geometry for a position.
     pub fn caret(&self, pos: &Pos) -> Option<Caret> {
         self.caret_on(pos, 0)
+    }
+
+    /// The style run text typed at `pos` would take (the character's before it, or at the start
+    /// of a paragraph the first character's) and the baseline of its line, on the page. An input
+    /// method's composition is drawn with them, as Word draws it in the text's own font and size.
+    /// `None` in turned text, whose lines aren't horizontal.
+    pub fn typing_run(&self, pos: &Pos, page_hint: usize) -> Option<(crate::para::StyleRun, f32)> {
+        self.caret_pieces(pos, page_hint).into_iter().find_map(|(_, it)| {
+            let Placed::Lines { para, l0, l1, y, turn, .. } = it else { return None };
+            let li = para.line_of(pos.off);
+            if !(*l0..*l1).contains(&li) || *turn != TextDirection::Horizontal {
+                return None;
+            }
+            let (first, line) = (para.lines.get(*l0)?, para.lines.get(li)?);
+            let at = |off: usize| para.clusters.iter().find(|c| c.start <= off && off < c.end).and_then(|c| para.styles.get(c.style as usize));
+            let run = pos.off.checked_sub(1).and_then(at).or_else(|| at(pos.off)).or_else(|| para.styles.first())?;
+            Some((run.clone(), y + line.baseline - first.top))
+        })
     }
 
     /// Repeated table headings share a body path and line numbers. Look on the page

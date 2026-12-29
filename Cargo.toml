@@ -27,6 +27,7 @@ repository = "https://github.com/chatraweechai/doc4me"
 url = "2.5" # MIT OR Apache-2.0
 # Shared readers and writers of the WordCraft family (MIT OR Apache-2.0): OpenDocument, HTML and RTF.
 craft-image-codecs = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4", version = "=0.1.0" }
+craft-metafile = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4", version = "=0.1.0" }
 craft-tiff = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4", version = "=0.1.0" }
 craft-cfb = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4", version = "=0.1.0" }
 craft-xml = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4", version = "=0.1.0" }
@@ -57,7 +58,6 @@ doc4me-mcp = { path = "crates/mcp" }
 doc4me-zotero = { path = "crates/zotero" }
 doc4me-control-key = { path = "crates/control-key" }
 doc4me-ui-egui = { path = "crates/ui-egui" }
-doc4me-metafile = { path = "crates/metafile" }
 
 # foundation
 kurbo = { version = "0.13", features = ["serde"] }

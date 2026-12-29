@@ -25,9 +25,11 @@ fn section(ui: &mut Ui, id: &str, title: &str, add: impl FnOnce(&mut Ui)) {
 }
 
 fn bullet_list_items(ui: &mut Ui, app: &mut WordApp) {
-    ui.separator();
+    ui.label(egui::RichText::new(tl!("Bullet Library")).small().weak());
     crate::bullet_library::tiles(app, ui);
     mi(ui, app, "None", "para.bullets", json!({"off": true}));
+    ui.separator();
+    crate::list_levels::submenu(app, ui);
     mi(ui, app, "Define New Bullet…", "ui.dialog", json!({"name": "defineBullet"}));
     crate::ribbon::skip_blank_item(ui, app);
 }
@@ -196,13 +198,6 @@ pub fn paragraph(app: &mut WordApp, ui: &mut Ui) {
         section(ui, "lists", "Lists", |ui| {
             buttons(ui, |ui| {
                 split(ui, app, "bullets", "Bullets", "para.bullets", json!({}), lists.bullets, None, |ui, app| {
-                    for c in ["•", "○", "▪", "◆", "✓", "–"] {
-                        if ui.button(egui::RichText::new(c).size(16.0)).clicked() {
-                            let _ = app.run("para.bullets", json!({"kind": c}));
-                            ui.close();
-                        }
-                    }
-                    mi(ui, app, "None", "para.bullets", json!({"off": true}));
                     bullet_list_items(ui, app);
                 });
                 split(ui, app, "numbering", "Numbering", "para.numbering", json!({}), lists.numbering, None, |ui, app| {
@@ -218,12 +213,16 @@ pub fn paragraph(app: &mut WordApp, ui: &mut Ui) {
                     ui.separator();
                     mi(ui, app, "Restart at 1", "para.restartNumbering", json!({}));
                     mi(ui, app, "None", "para.numbering", json!({"off": true}));
+                    ui.separator();
+                    crate::list_levels::submenu(app, ui);
                 });
                 split(ui, app, "multilevel", "Multilevel List", "para.multilevel", json!({}), lists.multilevel, None, |ui, app| {
                     mi(ui, app, "1. 1.1. 1.1.1.", "para.multilevel", json!({"kind": "legal"}));
                     mi(ui, app, "I. A. 1. a.", "para.multilevel", json!({"kind": "outline"}));
                     mi(ui, app, "๑. ๑.๑. ๑.๑.๑.", "para.multilevel", json!({"kind": "thaiLegal"}));
                     mi(ui, app, "๑. ก. (๑) (ก)", "para.multilevel", json!({"kind": "thaiOutline"}));
+                    ui.separator();
+                    crate::list_levels::submenu(app, ui);
                     saved_list_items(ui, app);
                 });
                 small(ui, app, "outdent", None, "Decrease Indent", "para.outdent", json!({}), false);

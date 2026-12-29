@@ -196,3 +196,167 @@ fn balloons_for_many_authors_lay_out_in_linear_time() {
     let opts = LayoutOptions { comment_balloons: true, ..Default::default() };
     assert_linear("comment balloons", layout_time_ratio(doc, 120, &opts));
 }
+
+/// [`assert_linear`] for `f` on `make(SCALE * n)` against `make(n)`, each repeated `reps` times.
+fn assert_linear_on<T>(what: &str, reps: usize, n: usize, make: impl Fn(usize) -> T, f: impl Fn(&T)) {
+    assert_linear(what, ratio_of(reps, &make(n), &make(SCALE * n), f));
+}
+
+/// [`assert_linear`] for laying out `doc(n)`.
+fn assert_layout_linear(what: &str, n: usize, doc: impl Fn(usize) -> Document, opts: &LayoutOptions) {
+    assert_linear(what, layout_time_ratio(doc, n, opts));
+}
+
+/// A header of `n` short paragraphs.
+fn tall_header(n: usize) -> (Document, u32) {
+    let mut d = Document::from_text("Body");
+    let paras = (0..n).map(|i| doc4me_doc::para_block(Paragraph::with_text(&format!("h{i}"), CharProps::default()))).collect();
+    let id = d.add_part(doc4me_doc::PartKind::Header, paras);
+    d.last_section.headers.default = Some(id);
+    (d, id)
+}
+
+/// Selecting across a header looked through the whole page for each paragraph.
+#[test]
+fn selecting_a_long_header_takes_linear_time() {
+    // The header laid out, and the selection from its first paragraph to its last.
+    let laid = |n: usize| {
+        let (d, id) = tall_header(n);
+        let l = lay(&d, &LayoutOptions::default());
+        let ends = (Pos::new(StoryRef::Part(id), Path::top(0), 0), Pos::new(StoryRef::Part(id), Path::top(n - 1), 2));
+        (d, l, ends)
+    };
+    let (d, l, (a, b)) = laid(SCALE * 300);
+    assert!(l.selection_rects(&d, &a, &b, 0).len() >= SCALE * 300, "a rectangle per paragraph");
+    assert_linear_on("header selection", 10, 300, laid, |(d, l, (a, b))| drop(std::hint::black_box(l.selection_rects(d, a, b, 0))));
+}
+
+/// An endnote of `n` paragraphs, a few lines each, continued over many pages.
+fn long_endnote(n: usize) -> (Document, u32) {
+    let mut d = Document::from_text("Body");
+    // One huge letter to a paragraph, one line high enough for a page, so the pages are as many as
+    // the paragraphs and each paragraph costs next to nothing.
+    let huge = CharProps { size: Some(400.0), ..Default::default() };
+    let paras = (0..n).map(|_| doc4me_doc::para_block(Paragraph::with_text("n", huge.clone()))).collect();
+    let id = d.add_part(doc4me_doc::PartKind::Endnote, paras);
+    let r = InlineObject::NoteRef { kind: doc4me_doc::para::NoteKind::Endnote, id, custom: String::new() };
+    d.insert_object(&Pos::body(0, 4), r, &Default::default()).unwrap();
+    (d, id)
+}
+
+/// Selecting across an endnote over many pages probed the pages from the first for each
+/// paragraph (paragraphs x pages).
+#[test]
+fn selecting_a_long_endnote_takes_linear_time() {
+    let laid = |n: usize| {
+        let (d, id) = long_endnote(n);
+        let l = lay(&d, &LayoutOptions::default());
+        let ends = (Pos::new(StoryRef::Part(id), Path::top(0), 0), Pos::new(StoryRef::Part(id), Path::top(n - 1), 2));
+        (d, l, ends)
+    };
+    let (d, l, (a, b)) = laid(SCALE * 20);
+    assert!(l.pages.len() >= SCALE * 20 / 2, "the endnote runs over many pages: {}", l.pages.len());
+    assert!(l.selection_rects(&d, &a, &b, 0).len() >= SCALE * 20, "a rectangle per paragraph");
+    assert_linear_on("endnote selection", 50, 20, laid, |(d, l, (a, b))| drop(std::hint::black_box(l.selection_rects(d, a, b, 0))));
+}
+
+/// One paragraph of `n` lines (a line break after each word), so it runs over many pages.
+fn many_lines(n: usize) -> Document {
+    let mut d = Document::from_text("");
+    d.body = vec![doc4me_doc::para_block(Paragraph::with_text(&"x\n".repeat(n), CharProps::default()))];
+    d
+}
+
+/// The piece of a long paragraph on each page looked through every line of the paragraph for the
+/// pictures and shapes to draw with it.
+#[test]
+fn a_paragraph_over_many_pages_lays_out_in_linear_time() {
+    let pages = lay(&many_lines(SCALE * 400), &LayoutOptions::default()).pages.len();
+    assert!(pages > 40, "the paragraph runs over many pages: {pages}");
+    assert_layout_linear("a paragraph over many pages", 400, many_lines, &LayoutOptions::default());
+}
+
+/// A table of `n` rows of 60 cells, each row exactly half a point high, so every cell clips its
+/// (empty) paragraph and the whole table fits on the first page.
+fn clipped_table(n: usize) -> Document {
+    let mut t = Table::new(n, 60, 468.0);
+    for row in &mut t.rows {
+        row.props.height = Some(0.5);
+        row.props.height_rule = HeightRule::Exact;
+    }
+    let mut d = Document::from_text("x");
+    d.insert_block(StoryRef::Body, &Path::top(0), Block::Table(t)).unwrap();
+    d
+}
+
+/// Drawing a line in a clipped cell looked through every clipped cell on the page.
+#[test]
+fn drawing_many_clipped_cells_takes_linear_time() {
+    let laid = |n: usize| {
+        let d = clipped_table(n);
+        let l = lay(&d, &LayoutOptions::default());
+        (d, l)
+    };
+    let opts = display::DisplayOptions::default();
+    let draw = |(d, l): &(Document, DocLayout)| l.pages.first().map(|p| display::page_display(d, p, &opts)).unwrap_or_default();
+    let clips = draw(&laid(SCALE * 16)).iter().filter(|i| matches!(i, display::Draw::Clip { .. })).count();
+    assert_eq!(clips, SCALE * 16 * 60, "every cell's line is clipped, all on the first page");
+    assert_linear_on("clipped cells", 2, 16, laid, |dl| drop(std::hint::black_box(draw(dl))));
+}
+
+/// A paragraph of a decimal tab at 200 pt followed by `text`.
+fn after_decimal_tab(text: &str) -> Document {
+    use doc4me_doc::props::{TabAlign, TabStop};
+    let mut d = Document::from_text(&format!("\t{text}"));
+    let at = Pos::body(0, 0);
+    d.format_paragraphs(&at, &at, &|p| p.tabs = Some(vec![TabStop { pos: 200.0, align: TabAlign::Decimal, leader: Default::default() }])).unwrap();
+    d
+}
+
+/// The text after a decimal tab was looked at again from the tab for its '.' after each of its
+/// clusters, so a long run of clusters without a '.' (soft hyphens take no room, so they stay on
+/// one line) took quadratic time.
+#[test]
+fn text_after_a_decimal_tab_is_looked_at_once() {
+    let opts = LayoutOptions::default();
+    // The text after the tab still ends at the stop, where it ended before.
+    let l = lay(&after_decimal_tab("12.5"), &opts);
+    let (Some(end), Some(start)) = (l.caret(&Pos::body(0, 5)), l.caret(&Pos::body(0, 0))) else { panic!("no carets") };
+    assert!((end.x - start.x - 200.0).abs() < 1.0, "the text ends at the stop: {} from {}", end.x, start.x);
+    assert_layout_linear("decimal tab", 2000, |n| after_decimal_tab(&format!("1{}", "\u{AD}".repeat(n))), &opts);
+}
+
+/// A table whose first column is vertically merged in groups of five rows laid out the
+/// whole table again for every merge that crossed a page break, taking quadratic time.
+#[test]
+fn grouped_vertical_merges_across_page_breaks_lay_out_in_linear_time() {
+    use doc4me_doc::props::{TextDirection, VAlign, VMerge};
+    let opts = LayoutOptions::default();
+    let grouped = |n: usize, valign: VAlign, dir: TextDirection| {
+        let mut t = Table::new(n, 2, 468.0);
+        for (i, row) in t.rows.iter_mut().enumerate() {
+            row.props.height = Some(40.0);
+            row.props.height_rule = HeightRule::Exact;
+            let start = i % 5 == 0;
+            row.cells[0].props.vmerge = if start { VMerge::Restart } else { VMerge::Continue };
+            if start {
+                row.cells[0].props.valign = valign;
+                row.cells[0].props.text_direction = dir;
+                row.cells[0].blocks = vec![doc4me_doc::para_block(Paragraph::with_text("Group", CharProps::default()))];
+            }
+            row.cells[1].blocks = vec![doc4me_doc::para_block(Paragraph::with_text("item", CharProps::default()))];
+        }
+        let mut d = Document::from_text("before");
+        d.insert_block(StoryRef::Body, &Path::top(1), Block::Table(t)).unwrap();
+        d
+    };
+    let pages = lay(&grouped(SCALE * 80, VAlign::Center, TextDirection::Horizontal), &opts).pages.len();
+    assert!(pages > 30, "the grouped table spans many pages: {pages}");
+    for (name, valign, dir) in [
+        ("grouped vertical merges (top)", VAlign::Top, TextDirection::Horizontal),
+        ("grouped vertical merges (center)", VAlign::Center, TextDirection::Horizontal),
+        ("grouped vertical merges (turned)", VAlign::Bottom, TextDirection::Up),
+    ] {
+        assert_layout_linear(name, 80, |n| grouped(n, valign, dir), &opts);
+    }
+}

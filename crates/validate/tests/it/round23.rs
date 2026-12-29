@@ -342,12 +342,22 @@ fn retry_case(far: bool, reverse: bool, duplicate: bool) {
     let a = zip::ZipArchive::new(Cursor::new(z.as_slice())).unwrap();
     assert_eq!(a.central_directory_start(), u64::from(start));
     assert_eq!(a.offset(), 0);
-    assert_eq!(a.len(), 5);
-    assert_eq!(a.file_names().collect::<std::collections::HashSet<_>>(), recs.iter().map(|r| std::str::from_utf8(&r.name).unwrap()).collect());
-    println!("reader start={start}, len=5, embedded={embedded}, tail_from={tail_lo}");
+    // The reader takes the last footer's six records; the last one's local header is where the
+    // directory starts, which only opening it finds.
+    assert_eq!(a.len(), 5 + usize::from(!duplicate));
+    let mut names: std::collections::HashSet<_> = recs.iter().map(|r| r.name.as_slice()).collect();
+    if !duplicate {
+        names.insert(b"word/extra.xml");
+    }
+    assert_eq!(a.file_names_raw().collect::<std::collections::HashSet<_>>(), names);
+    println!("reader start={start}, embedded={embedded}, tail_from={tail_lo}");
     let r = run(&format!("retry far={far} reverse={reverse} duplicate={duplicate}"), &z);
+    if far {
+        assert_eq!(rules(&r), if duplicate { vec!["PKG-DUP-ENTRY@-"] } else { vec![] });
+        assert_eq!(r.verdict, if duplicate { Verdict::Fail } else { Verdict::Incomplete });
+        return;
+    }
     disputed("retry", &r).unwrap();
-    assert!(r.coverage_notes.iter().any(|n| n.contains("selection or decoded names disagree")));
 }
 #[test]
 fn retry_far_forward() {
@@ -627,7 +637,7 @@ fn stored_nested_zip64_embedded_final_entry_passes() {
         let mut a = zip::ZipArchive::new(Cursor::new(z_rel.as_slice())).unwrap();
         assert_eq!(a.len(), 6);
         assert_eq!(a.offset(), 0);
-        a.by_name("word/embeddings/pkg.bin").unwrap().data_start() as usize
+        a.by_name("word/embeddings/pkg.bin").unwrap().data_start().unwrap() as usize
     };
     assert_clean(&run("stored nested zip64 (inner-relative locator)", &z_rel));
 
@@ -822,15 +832,16 @@ fn untyped_glossary_reverse() {
 }
 
 #[test]
-fn rejected_extra_fields_cannot_manufacture_duplicates() {
-    // Exercise the fallback independently of the local-offset rejection. Each
-    // sixth record has a valid local offset but a reader-rejected metadata field;
-    // the retry footer remains outside the validator's tail in every case.
+fn records_the_reader_refuses_are_not_reported_as_duplicates() {
+    // The sixth record repeats the fifth's name, with metadata that the reader refuses (the archive
+    // then isn't read at all, for its directory ends at the last footer) or passes over (the
+    // repeated name is then the archive's own, and is reported).
     let recs = clean_recs(false);
     let (template, start, embedded) = retry_out_of_tail(&recs, true, true);
     let rejected = embedded - 4 - recs.last().unwrap().name.len() - 46;
     let mut zip64_local = vec![0; 24];
     zip64_local[16..24].copy_from_slice(&u64::from(start).to_le_bytes());
+    let mut refused_any = [false, false];
     for (label, tag, payload, method, local) in [
         ("AES without field", 0xCAFE, vec![], 99u16, 0u32),
         ("AES length", 0x9901, vec![0; 6], 0, 0),
@@ -840,6 +851,8 @@ fn rejected_extra_fields_cannot_manufacture_duplicates() {
         ("ZIP64 length", 0x0001, vec![0], 0, u32::MAX),
         ("ZIP64 local offset", 0x0001, zip64_local, 0, 0),
         ("NTFS length", 0x000a, vec![], 0, 0),
+        ("timestamp empty", 0x5455, vec![], 0, 0),
+        ("Unicode Comment empty", 0x6375, vec![], 0, 0),
         ("timestamp flags", 0x5455, vec![8, 0, 0, 0, 0], 0, 0),
         ("Unicode Comment CRC", 0x6375, vec![1, 0, 0, 0, 0], 0, 0),
         ("Unicode Path CRC", 0x7075, vec![1, 0, 0, 0, 0], 0, 0),
@@ -859,25 +872,26 @@ fn rejected_extra_fields_cannot_manufacture_duplicates() {
         let old_cd_size = u32::from_le_bytes(z[eocd_cd_size..eocd_cd_size + 4].try_into().unwrap());
         z[eocd_cd_size..eocd_cd_size + 4].copy_from_slice(&(old_cd_size + added as u32).to_le_bytes());
         assert!(embedded + added < z.len().saturating_sub(22 + 0xFFFF));
-        let mut a = zip::ZipArchive::new(Cursor::new(z.as_slice())).unwrap();
-        assert_eq!(a.central_directory_start(), u64::from(start), "{label}");
-        assert_eq!(a.offset(), 0, "{label}");
-        assert_eq!(a.len(), 5, "{label}");
-        let f = a.by_name("word/footnotes.xml").unwrap();
-        assert!(f.central_header_start() < rejected as u64, "{label}: reader did not reject sixth record");
-        disputed(label, &run(label, &z)).unwrap();
+        let archive = zip::ZipArchive::new(Cursor::new(z.as_slice()));
+        refused_any[usize::from(archive.is_err())] = true;
+        let report = run(label, &z);
+        assert_eq!(rules(&report), [if archive.is_err() { "PKG-NOT-ZIP@-" } else { "PKG-DUP-ENTRY@-" }], "{label}");
+        if let Ok(archive) = archive {
+            assert_eq!((archive.central_directory_start(), archive.offset(), archive.len()), (u64::from(start), 0, 5), "{label}");
+        }
     }
+    assert_eq!(refused_any, [true, true]);
 }
 
 #[test]
 fn reader_tolerated_extra_io_remains_accepted() {
-    for (label, tag) in [("empty timestamp", 0x5455), ("empty Unicode Comment", 0x6375)] {
+    for (label, tag) in [("empty NTFS", 0x000a), ("empty unknown", 0xcafe)] {
         let mut z = plain(&clean_recs(false));
         let (record, after_name) = {
             let mut a = zip::ZipArchive::new(Cursor::new(z.as_slice())).unwrap();
             let f = a.by_name("word/footnotes.xml").unwrap();
             let record = f.central_header_start() as usize;
-            (record, record + 46 + f.name().len())
+            (record, record + 46 + f.name_raw().len())
         };
         let mut extra = Vec::new();
         le16(&mut extra, tag);
@@ -916,7 +930,7 @@ fn unicode_path_case_collision_fires_from_decoded_names() {
             let f = a.by_name(raw_name).unwrap();
             let record = f.central_header_start() as usize;
             let old_extra_len = u16::from_le_bytes(z[record + 30..record + 32].try_into().unwrap());
-            (record, record + 46 + f.name().len(), old_extra_len)
+            (record, record + 46 + f.name_raw().len(), old_extra_len)
         };
         let mut payload = Vec::new();
         payload.push(1);

@@ -24,7 +24,7 @@ winit or rfd.
 | L0 standalone | `chart-format` | — | Chart appearance model and DrawingML formatting; no workspace dependencies |
 | L1 | `doc` | 20.5k | Document model: stories, paragraphs, runs, tables, sections, styles, numbering, fields, notes, comments, revisions, equations (OMML-shaped math tree, linear/LaTeX input); edit primitives; bidi |
 | L1 | `fonts` | 7.3k | Font database (bundled OFL + system fonts), metrics, outlines, shaping with HarfRust, Word font substitution (`word.rs`: Carlito ↔ Calibri, Caladea ↔ Cambria, Liberation ↔ Arial/Times/Courier), OpenType MATH |
-| L1 | `metafile` | 3.6k | Windows Metafile (WMF/EMF) parser to neutral paths and bitmap model |
+| shared | `craft-metafile` | — | Windows Metafile (WMF/EMF) reader from [`storytold/craft-libs`](https://github.com/storytold/craft-libs), pinned in `Cargo.toml`; `layout`, `render` and `pdf` each have a `metafile.rs` that sets its text and draws it |
 | L1 | `proof` | 5.1k | Proofing per language (`ProofLang` from a run's `w:lang`): English (public-domain word list), Polish (installed Hunspell dictionary through a Hunspell-style affix engine) and Thai (common misspellings) spelling and suggestions, rule-based grammar for English and Polish, hyphenation dictionary and Liang patterns (English, Polish) |
 | L2 | `layout` | 23.6k | Shaping runs, line breaking, tabs, lists, tables (row splitting, floating tables), pagination, headers/footers, notes, floating objects and wrap, math layout, fields, hit testing; produces a display list |
 | L0 | `validate` | 37k | Checks a `.docx` package from its bytes alone (OPC and ECMA-376 structure), for `doc4me-cli validate`; depends on no other crate here |

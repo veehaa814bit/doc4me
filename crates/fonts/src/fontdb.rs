@@ -343,6 +343,11 @@ impl FontFace {
             .map(|a| a as f64)
             .unwrap_or(self.upem * 0.5)
     }
+    /// The glyphs' advances in font units, read many at a time ([`Self::advance`] opens the font
+    /// for each).
+    pub fn unscaled_metrics(&self) -> UnscaledMetrics<'_> {
+        UnscaledMetrics { metrics: self.skrifa().map(|f| f.glyph_metrics(Size::unscaled(), self.location())), missing: self.upem * 0.5 }
+    }
     /// Glyph id for `c` (0 = .notdef).
     pub fn glyph_for(&self, c: char) -> u32 {
         self.skrifa().and_then(|f| f.charmap().map(c)).map(|g| g.to_u32()).unwrap_or(0)
@@ -352,6 +357,19 @@ impl FontFace {
     /// Word applies such a font to East Asian text too (`w:eastAsia`).
     pub fn is_east_asian(&self) -> bool {
         self.skrifa().is_some_and(|f| east_asian_font(&f))
+    }
+}
+
+/// A face's glyph advances ([`FontFace::unscaled_metrics`]).
+pub struct UnscaledMetrics<'a> {
+    metrics: Option<skrifa::metrics::GlyphMetrics<'a>>,
+    missing: f64,
+}
+
+impl UnscaledMetrics<'_> {
+    /// Advance width of glyph `gid` in font units, as [`FontFace::advance`] gives it.
+    pub fn advance(&self, gid: u32) -> f64 {
+        self.metrics.as_ref().and_then(|m| m.advance_width(GlyphId::new(gid))).map_or(self.missing, f64::from)
     }
 }
 
@@ -713,7 +731,7 @@ struct FallbackCache {
     map: HashMap<(char, u32), Option<Arc<FontFace>>>,
 }
 
-/// [`FontDb::fallback_for_east_asian`] results: (sorted, deduplicated chars, excluded face, bold,
+/// [`FontDb::fallback_for_run`] results: (sorted, deduplicated chars, excluded face, bold,
 /// italic) → face, valid while the loaded face count is `faces`.
 #[derive(Default)]
 struct EaFallbackCache {
@@ -730,13 +748,15 @@ const EA_FALLBACK_CACHE_MAX: usize = 4096;
 const EA_FALLBACK_CACHE_CHARS: usize = 1 << 20;
 
 /// Loaded faces other than `exclude`, in fallback order: for right-to-left text the fonts made
-/// for the script first (so a word isn't split across fonts, which breaks Arabic joining), then
-/// the fallback family, upright, nearest to regular weight.
-fn fallback_order(faces: &[Arc<FontFace>], exclude: u32, rtl: bool) -> Vec<&Arc<FontFace>> {
+/// for the script first (so a word isn't split across fonts, which breaks Arabic joining), for a
+/// `complex` script's letter the fonts with layout tables and that script's families, then the
+/// fallback family, upright, nearest to regular weight.
+fn fallback_order(faces: &[Arc<FontFace>], exclude: u32, rtl: bool, complex: Option<char>) -> Vec<&Arc<FontFace>> {
     let mut order: Vec<&Arc<FontFace>> = faces.iter().filter(|f| f.id != exclude).collect();
     let rank =
         |f: &FontFace| if rtl { RTL_FALLBACKS.iter().position(|n| f.family.eq_ignore_ascii_case(n)).unwrap_or(RTL_FALLBACKS.len()) } else { 0 };
-    order.sort_by_key(|f| (rank(f), !f.family.eq_ignore_ascii_case(FALLBACK_FAMILY), f.italic, (f.weight - 400.0).abs() as i32));
+    let shaping = |f: &FontFace| complex.map_or((false, 0), |c| (!f.has_layout_tables(), crate::fallback_rank(c, &f.family)));
+    order.sort_by_key(|f| (rank(f), shaping(f), !f.family.eq_ignore_ascii_case(FALLBACK_FAMILY), f.italic, (f.weight - 400.0).abs() as i32));
     order
 }
 
@@ -1894,16 +1914,19 @@ impl FontDb {
         (order.into_iter().find(|f| f.covers(c)).cloned(), faces.len())
     }
 
-    /// One fallback face for a run's East Asian characters: the first face in the fallback order
-    /// that covers **every** given character, so a whole run draws in a single CJK face instead of
+    /// One fallback face for characters of a run: the first face in the fallback order that covers
+    /// **every** given character, so a run's East Asian text draws in a single CJK face instead of
     /// mixing faces character by character (a bundled Japanese Mincho for JIS-covered ideographs
-    /// beside a Simplified-Chinese sans for the rest). Like [`Self::fallback_for`], a system font
-    /// is loaded lazily the first time no loaded face covers a character. `None` when no single
-    /// face covers them all, and the caller keeps the per-character fallback.
+    /// beside a Simplified-Chinese sans for the rest), and a letter in one face with its marks.
+    /// Complex-script characters prefer the script's own families, as [`Self::fallback_for`]
+    /// does. Like it, a system font is loaded lazily the first time no loaded face covers a
+    /// character; when each has one but none has them all, an installed font that does is looked
+    /// for. `None` when no single face covers them all, and the caller keeps the per-character
+    /// fallback.
     ///
     /// Cached per (character set, excluded face, bold, italic) and dropped when the loaded faces
     /// change, like [`Self::fallback_for`], so relayout doesn't repeat the search.
-    pub fn fallback_for_east_asian(&self, chars: &[char], exclude: u32, bold: bool, italic: bool) -> Option<Arc<FontFace>> {
+    pub fn fallback_for_run(&self, chars: &[char], exclude: u32, bold: bool, italic: bool) -> Option<Arc<FontFace>> {
         if chars.is_empty() {
             return None;
         }
@@ -1920,9 +1943,12 @@ impl FontDb {
                 return hit.clone();
             }
         }
-        let found = self.search_east_asian(&key.0, exclude, bold, italic);
-        // Keyed by the face count after the search (a system fallback may have loaded fonts).
-        let n = self.read_faces().len();
+        let (found, n) = self.search_run(&key.0, exclude, bold, italic);
+        // Keyed by the face count the answer was chosen from: another thread may have loaded more
+        // since, and an answer from before that load is returned but not cached.
+        if n != self.read_faces().len() {
+            return found;
+        }
         let mut cache = self.ea_fallbacks.write().unwrap_or_else(|e| e.into_inner());
         if cache.faces != n || cache.map.len() >= EA_FALLBACK_CACHE_MAX || cache.chars.saturating_add(key.0.len()) > EA_FALLBACK_CACHE_CHARS {
             cache.map.clear();
@@ -1934,10 +1960,11 @@ impl FontDb {
         found
     }
 
-    fn search_east_asian(&self, chars: &[char], exclude: u32, bold: bool, italic: bool) -> Option<Arc<FontFace>> {
+    /// The face for a run, and the number of loaded faces the search last chose from.
+    fn search_run(&self, chars: &[char], exclude: u32, bold: bool, italic: bool) -> (Option<Arc<FontFace>>, usize) {
         // Only desktop builds load system fonts into it below.
         #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
-        let mut base = self.loaded_covering(chars, exclude);
+        let (mut base, mut checked) = self.loaded_covering(chars, exclude);
         #[cfg(not(target_arch = "wasm32"))]
         if base.is_none() {
             // A character no loaded face covers: load a system font for it, then retry (the run's
@@ -1946,17 +1973,22 @@ impl FontDb {
                 if self.read_faces().iter().any(|f| f.id != exclude && f.covers(*c)) {
                     continue;
                 }
-                if self.system_fallback(*c)
-                    && let Some(f) = self.loaded_covering(chars, exclude)
-                {
-                    base = Some(f);
-                    break;
+                if self.system_fallback(*c) {
+                    (base, checked) = self.loaded_covering(chars, exclude);
+                    if base.is_some() {
+                        break;
+                    }
                 }
             }
+            // Each character has a face now, but none has them all: look for one installed font
+            // that maps the whole run.
+            if base.is_none() && self.indexed_run_fallback(chars, exclude) {
+                (base, checked) = self.loaded_covering(chars, exclude);
+            }
         }
-        let base = base?;
+        let Some(base) = base else { return (None, checked) };
         if !bold && !italic {
-            return Some(base);
+            return (Some(base), checked);
         }
         let style = match (bold, italic) {
             (true, true) => "Bold Italic",
@@ -1964,18 +1996,19 @@ impl FontDb {
             _ => "Italic",
         };
         let styled = self.face(&base.family, style);
-        Some(if styled.family.eq_ignore_ascii_case(&base.family) && chars.iter().all(|c| styled.covers(*c)) && styled.id != exclude {
-            styled
-        } else {
-            base
-        })
+        let styles_it = styled.family.eq_ignore_ascii_case(&base.family) && chars.iter().all(|c| styled.covers(*c)) && styled.id != exclude;
+        (Some(if styles_it { styled } else { base }), checked)
     }
 
-    /// The first face in the fallback order that covers every char.
-    fn loaded_covering(&self, chars: &[char], exclude: u32) -> Option<Arc<FontFace>> {
+    /// The first face in the fallback order that covers every char, and the number of loaded
+    /// faces it was chosen from.
+    fn loaded_covering(&self, chars: &[char], exclude: u32) -> (Option<Arc<FontFace>>, usize) {
         let faces = self.read_faces();
         let rtl = chars.iter().any(|c| crate::is_rtl(*c) || arabic_block(*c));
-        fallback_order(&faces, exclude, rtl).into_iter().find(|f| chars.iter().all(|c| f.covers(*c))).cloned()
+        // A complex-script character picks the families its script prefers.
+        let complex = chars.iter().copied().find(|c| crate::needs_layout_tables(*c));
+        let found = fallback_order(&faces, exclude, rtl, complex).into_iter().find(|f| chars.iter().all(|c| f.covers(*c))).cloned();
+        (found, faces.len())
     }
 
     /// Load a system font covering `c` (preferred fallback families first, then any cataloged
@@ -2060,6 +2093,41 @@ impl FontDb {
             index.generation = Some(generation);
         }
         index
+    }
+
+    /// Load the family of the first cataloged font file (in path order) that maps every char of a
+    /// run no loaded face covers whole: all its styles, as path order may reach the Bold file
+    /// before the Regular. Returns whether a loaded face other than `exclude` now covers them all.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn indexed_run_fallback(&self, chars: &[char], exclude: u32) -> bool {
+        if chars.iter().any(|c| c.is_control()) || !self.sys.lock().unwrap_or_else(|e| e.into_inner()).enabled {
+            return false;
+        }
+        let maps_all = |ranges: &[(u32, u32)]| chars.iter().all(|c| ranges_hold(ranges, u32::from(*c)));
+        let mut index = self.coverage_index();
+        let CoverageIndex { files, reads, .. } = &mut *index;
+        for i in 0..files.len() {
+            let Some(file) = files.get_mut(i).filter(|f| !f.used) else { continue };
+            if !maps_all(file.ranges(reads)) {
+                continue;
+            }
+            // The file maps them: load it with the rest of its family (once; their faces are
+            // loaded fonts from now on).
+            file.used = true;
+            let this = file.path.clone();
+            let name = self.read_catalog().iter().find(|e| e.path == this).map(|e| e.family.clone());
+            let family = name.map(|n| self.family_paths(&n)).unwrap_or_default();
+            let mut fonts = vec![this];
+            for f in files.iter_mut().filter(|f| !f.used && family.contains(&f.path)) {
+                f.used = true;
+                fonts.push(f.path.clone());
+            }
+            let added = self.add_fonts(fonts.iter().filter_map(|p| read_fallback_file(p)).collect());
+            if added > 0 && self.read_faces().iter().any(|f| f.id != exclude && chars.iter().all(|c| f.covers(*c))) {
+                return true;
+            }
+        }
+        false
     }
 
     /// Load a cataloged font file that maps `c`: of the first (in path order), its family's most
@@ -2277,9 +2345,9 @@ mod tests {
         let db = FontDb::with_font_dirs(Vec::new());
         db.set_system_fallback(false);
         let latin = db.face(FALLBACK_FAMILY, "Regular");
-        let a = db.fallback_for_east_asian(&['分', '类', '分'], latin.id(), false, false).map(|f| f.id());
+        let a = db.fallback_for_run(&['分', '类', '分'], latin.id(), false, false).map(|f| f.id());
         // The same set in another order (and without the repeat) is the same entry.
-        assert_eq!(db.fallback_for_east_asian(&['类', '分'], latin.id(), false, false).map(|f| f.id()), a);
+        assert_eq!(db.fallback_for_run(&['类', '分'], latin.id(), false, false).map(|f| f.id()), a);
         {
             let cache = db.ea_fallbacks.read().unwrap();
             assert_eq!(cache.faces, db.read_faces().len());
@@ -2289,7 +2357,7 @@ mod tests {
         // Long hostile runs keep the cache bounded.
         let many: Vec<char> = (0x4E00u32..0x4E00 + 50_000).filter_map(char::from_u32).collect();
         for i in 0..30 {
-            let _ = db.fallback_for_east_asian(many.get(i..).unwrap_or(&[]), latin.id(), false, false);
+            let _ = db.fallback_for_run(many.get(i..).unwrap_or(&[]), latin.id(), false, false);
         }
         let cache = db.ea_fallbacks.read().unwrap();
         assert!(cache.chars <= EA_FALLBACK_CACHE_CHARS, "{}", cache.chars);

@@ -211,6 +211,29 @@ fn rtl_indents_and_alignment_are_measured_from_the_right() {
     assert!((mid - 306.0).abs() < 1.0, "centred: {mid}");
 }
 
+/// A numbered label's brackets are mirrored in a right-to-left paragraph (UAX #9 L4), so a
+/// `(%1)` label reads `(1)` and not `)1(`.
+#[test]
+fn rtl_list_label_mirrors_its_brackets() {
+    let mut d = doc_of(&[("סעיף", true)]);
+    let num = Arc::make_mut(&mut d.numbering).add_list(doc4me_doc::ListKind::Numbered);
+    for a in &mut Arc::make_mut(&mut d.numbering).abstracts {
+        a.levels.first_mut().unwrap().text = "(%1)".into();
+    }
+    d.format_paragraphs(&Pos::body(0, 0), &Pos::body(0, 0), &|p: &mut ParaProps| p.numbering = Some(doc4me_doc::props::NumRef { num, level: 0 }))
+        .unwrap();
+    let l = lay(&d);
+    let (pl, _) = first_line(&l, 0);
+    let lab = pl.label.as_ref().expect("numbered");
+    assert_eq!(lab.text, "(1)");
+    let st = &pl.styles[lab.style as usize];
+    let (open, digit, close) = (st.face.glyph_for('('), st.face.glyph_for('1'), st.face.glyph_for(')'));
+    let mut drawn: Vec<(f32, u32)> = lab.glyphs.iter().map(|g| (g.dx, g.gid)).collect();
+    drawn.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+    let gids: Vec<u32> = drawn.iter().map(|(_, gid)| *gid).collect();
+    assert_eq!(gids, vec![open, digit, close], "left to right, the label reads (1)");
+}
+
 #[test]
 fn rtl_list_label_sits_on_the_right() {
     let mut d = doc_of(&[("مورد اول", true), ("مورد دوم", true)]);

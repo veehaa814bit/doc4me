@@ -248,3 +248,80 @@ fn watermark(text: &str) -> Document {
     doc.settings.watermark = Some(doc4me_doc::Watermark { text: text.into(), ..Default::default() });
     doc
 }
+
+fn record(function: u16, data: &[u8]) -> Vec<u8> {
+    let mut data = data.to_vec();
+    if !data.len().is_multiple_of(2) {
+        data.push(0);
+    }
+    let mut out = ((data.len() as u32 + 6) / 2).to_le_bytes().to_vec();
+    out.extend(function.to_le_bytes());
+    out.extend(data);
+    out
+}
+
+fn words(values: &[i16]) -> Vec<u8> {
+    values.iter().flat_map(|v| v.to_le_bytes()).collect()
+}
+
+/// A WMF picture whose one record is `text` in the font `family`.
+fn wmf(family: &str, charset: u8, text: &[u8], dx: &[i16]) -> Vec<u8> {
+    let mut font = words(&[-20, 0, 0, 0, 400]);
+    font.extend([0, 0, 0, charset, 0, 0, 0, 0]);
+    font.extend(family.bytes());
+    font.push(0);
+    let mut run = words(&[20, 10, text.len() as i16, 0]);
+    run.extend(text);
+    if !text.len().is_multiple_of(2) {
+        run.push(0);
+    }
+    run.extend(words(dx));
+    let body = [
+        record(0x0103, &words(&[8])),        // MM_ANISOTROPIC
+        record(0x020C, &words(&[100, 300])), // SETWINDOWEXT
+        record(0x02FB, &font),               // CREATEFONTINDIRECT
+        record(0x012D, &words(&[0])),        // SELECTOBJECT
+        record(0x0A32, &run),                // EXTTEXTOUT
+        record(0, &[]),
+    ]
+    .concat();
+    let mut out = words(&[1, 9, 0x300]);
+    out.extend(((18 + body.len()) as u32 / 2).to_le_bytes());
+    out.extend(words(&[1]));
+    out.extend(0u32.to_le_bytes());
+    out.extend(words(&[0]));
+    out.extend(body);
+    out
+}
+
+/// The words in a metafile picture are drawn as text: a character no font has is reported once a
+/// placement, and a picture whose words can be drawn passes.
+#[test]
+fn a_metafile_pictures_words_count_too() {
+    let page = |bytes: Vec<u8>| {
+        let mut doc = Document::from_text("");
+        let media = doc.add_media(bytes, "wmf");
+        let mut p = doc4me_doc::Paragraph::new();
+        for at in 0..2 {
+            let picture = doc4me_doc::InlineObject::Image {
+                media: media.clone(),
+                w: 150.0,
+                h: 50.0,
+                alt: String::new(),
+                float: Default::default(),
+                crop: [0.0; 4],
+                ole: None,
+                video: None,
+            };
+            p.insert_object(at * doc4me_doc::para::OBJ.len_utf8(), picture, &Default::default()).unwrap();
+        }
+        doc.body = vec![doc4me_doc::para_block(p)].into_iter().collect();
+        Session::new(doc)
+    };
+    let mut lacking = page(wmf("Symbol", 2, &[0x80], &[]));
+    let r = lacking.run("file.strictReport", &json!({})).unwrap();
+    assert_eq!((&r["strict"], &r["missing_glyphs"]), (&json!("failed"), &json!([{"cp": "U+F080", "count": 2}])), "{r}");
+    assert_eq!(lacking.run("file.strictReport", &json!({"page": 1})).unwrap(), r);
+    let mut drawn = page(wmf("Arial", 0, b"Cell 42", &[]));
+    assert_eq!(drawn.run("file.strictReport", &json!({})).unwrap()["strict"], "passed");
+}

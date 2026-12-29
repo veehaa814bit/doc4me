@@ -118,9 +118,10 @@ fn build(real: &[Rec]) -> Vec<u8> {
     out
 }
 
-/// ZIP with a decoy central directory selected only by the ZIP64 record, a sentinel
-/// `central directory size` in the 16-bit EOCD, and a real 16-bit count/offset (so the
-/// zip crate's `may_be_zip64` is false and the crate parses the real directory).
+/// ZIP with a second central directory that the ZIP64 record names, and a sentinel for the
+/// directory's size, alone, in the 16-bit footer, whose count and offset name the first one. Any
+/// sentinel makes the ZIP64 record the one to follow, so the second directory is the archive's:
+/// zip 9 reads that one (zip 3 looked at the count and offset only, and read the first).
 fn build_decoy(real: &[Rec], decoy: &[Rec]) -> Vec<u8> {
     let (mut out, offsets) = assemble(real);
     let real_cd_off = u32::try_from(out.len()).unwrap();
@@ -223,10 +224,6 @@ fn show(r: &Report) -> String {
     format!("verdict={:?}\nfindings={:#?}\nchecks_run={:?}\nnotes={:#?}", r.verdict, findings, r.checks_run, r.coverage_notes)
 }
 
-fn count(r: &Report, rule: &str) -> usize {
-    r.findings.iter().filter(|f| f.rule == rule).count()
-}
-
 fn rules(r: &Report) -> Vec<&str> {
     let mut v: Vec<&str> = r.findings.iter().map(|f| f.rule).collect();
     v.sort_unstable();
@@ -247,9 +244,10 @@ fn h6_pair_base() -> Vec<Rec> {
     base(ct("word/document.xml", &[("word/fü.xml", CT_FOOTNOTES)]), "word/document.xml", NOTE_REF, Some(edge("fn", "footnotes", "fü.xml")))
 }
 
-// Carbon's three decoy vectors, with exact findings and both entry orders pinned.
+// Three vectors with two directories, with exact findings and both entry orders pinned. The records
+// of the second have no local headers of their own, so no part's content is examined.
 #[test]
-fn zip64_sentinel_cd_size_must_not_invent_a_decoy_duplicate() {
+fn zip64_sentinel_cd_size_reports_the_duplicate_of_the_directory_it_names() {
     for reverse in [false, true] {
         let mut real = base(ct("word/document.xml", &[]), "word/document.xml", "<w:p/>", None);
         real.push(Rec::new("word/x.xml", 0, format!(r#"<w:a xmlns:w="{W_NS}"/>"#)));
@@ -260,20 +258,22 @@ fn zip64_sentinel_cd_size_must_not_invent_a_decoy_duplicate() {
             decoy.reverse();
         }
         let report = validate_bytes(&build_decoy(&real, &decoy));
-        assert_eq!(report.verdict, Verdict::Pass, "reverse={reverse}: {}", show(&report));
+        assert_eq!(rules(&report), ["PKG-DUP-ENTRY"], "reverse={reverse}: {}", show(&report));
+        assert!(messages(&report, "PKG-DUP-ENTRY")[0].contains("word/x.xml"), "{}", show(&report));
+        // And the other way round: the first directory's isn't the archive's.
+        let report = validate_bytes(&build_decoy(&decoy, &real));
+        assert_eq!(report.verdict, Verdict::Incomplete, "reverse={reverse}: {}", show(&report));
         assert!(report.findings.is_empty(), "{}", show(&report));
-        assert!(report.coverage_notes.is_empty(), "{}", show(&report));
     }
 }
 
 #[test]
-fn zip64_sentinel_cd_size_must_not_read_a_different_directory() {
+fn zip64_sentinel_cd_size_must_not_read_the_other_directory() {
     let ct_xml = format!(
         r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/dü.xml" ContentType="{CT_MAIN}"/></Types>"#
     );
     let bad = format!(r#"<w:document {NS}><w:body><w:p>"#).into_bytes();
     let good = doc("<w:p/>");
-    let mut seen = Vec::new();
     for reverse in [false, true] {
         let mut pair = vec![Rec::new(b"word/d\x81.xml", 0, &bad), Rec::new("word/dü.xml", 0x800, &good)];
         if reverse {
@@ -287,19 +287,14 @@ fn zip64_sentinel_cd_size_must_not_read_a_different_directory() {
             Rec::new("word/dü.xml", 0x800, &good),
         ];
         let report = validate_bytes(&build_decoy(&real, &decoy));
-        assert_eq!(report.verdict, Verdict::Fail, "reverse={reverse}: {}", show(&report));
-        assert_eq!(count(&report, "PKG-DUP-ENTRY"), 1, "{}", show(&report));
-        assert_eq!(count(&report, "XML-MALFORMED"), usize::from(reverse), "{}", show(&report));
-        assert_eq!(report.findings.len(), 1 + usize::from(reverse), "{}", show(&report));
+        assert_eq!(report.verdict, Verdict::Incomplete, "reverse={reverse}: {}", show(&report));
+        assert!(report.findings.is_empty(), "{}", show(&report));
         assert!(!ran(&report, "REF-NOTE"), "{}", show(&report));
-        seen.push((messages(&report, "PKG-DUP-ENTRY"), report.checks_run));
     }
-    assert_eq!(seen[0], seen[1]);
 }
 
 #[test]
-fn zip64_sentinel_cd_size_also_hides_footnotes_collapse_in_both_orders() {
-    let mut seen = Vec::new();
+fn zip64_sentinel_cd_size_leaves_the_other_directorys_footnotes_alone() {
     for reverse in [false, true] {
         let mut real = h6_pair_base();
         let mut pair = vec![Rec::new("word/fü.xml", 0x800, footnotes(&[1])), Rec::new(b"word/f\x81.xml", 0, empty_footnotes())];
@@ -315,12 +310,10 @@ fn zip64_sentinel_cd_size_also_hides_footnotes_collapse_in_both_orders() {
             Rec::new("word/fü.xml", 0x800, footnotes(&[1])),
         ];
         let report = validate_bytes(&build_decoy(&real, &decoy));
-        assert_eq!(report.verdict, Verdict::Fail, "reverse={reverse}: {}", show(&report));
-        assert_eq!(rules(&report), ["PKG-DUP-ENTRY"], "{}", show(&report));
+        assert_eq!(report.verdict, Verdict::Incomplete, "reverse={reverse}: {}", show(&report));
+        assert!(report.findings.is_empty(), "{}", show(&report));
         assert!(!ran(&report, "REF-NOTE"), "{}", show(&report));
-        seen.push((messages(&report, "PKG-DUP-ENTRY"), report.checks_run));
     }
-    assert_eq!(seen[0], seen[1]);
 }
 
 #[test]

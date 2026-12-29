@@ -3790,3 +3790,5 @@ spacing	Normal	Normál
 	No system fonts were loaded; some failed or were skipped.	Nem töltődött be rendszerbetűtípus; néhány hibás volt vagy kimaradt.
 	No system fonts were found.	Nem található rendszerbetűtípus.
 	All system fonts are already available.	Minden rendszerbetűtípus már elérhető.
+	Picture too large to display	A kép túl nagy a megjelenítéshez
+	Make the picture smaller to show it	Kicsinyítse le a képet a megjelenítéshez

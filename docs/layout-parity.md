@@ -1,5 +1,7 @@
 # Layout and pagination parity with Microsoft Word
 
+**Text frames, line boxes and tab leaders · 2026-12-29.** A text frame's footnotes stand at the foot of the page, its floating pictures stay with it, and text it leaves no room for goes on to the next page; frames work in table cells. Inline pictures and text raised or lowered with `w:position` move the line's box instead of growing it, picture heights count in whole twips, dot leaders stand on Word's 600 dpi grid, the ¶ is drawn in its own font, and rows with a minimum height over a page split on a page of their own. A line two paragraphs share (hidden paragraph mark) has one line number.
+
 **Table columns, comment shading and picture lines · 2026-12-28.** Columns of a table whose saved grid doesn't fit its cells share the width as Word does, nested and overlapping comments shade their own ranges, consecutive shaded paragraphs join, underlined pictures keep room for the line, a line of pictures takes no extra multiple spacing before Word 2013, and a check box's line is as tall as its font makes it. A row whose short cell stands beside tall lines still moves to the next page whole.
 
 **Asian–Latin spacing and long equations · 2026-12-28.** Text gets the automatic space between Asian letters and Latin letters or digits where the paragraph asks for it (`w:autoSpaceDE`, `w:autoSpaceDN`), and lines break with it. Long equations wrap inside brackets, equation rows without an alignment mark are centred, and symbols the math font lacks come from another font. Follows WordCraft; not compared with Word itself in this round.
@@ -168,6 +170,7 @@ The [justification review](readiness/justification-review-2026-11-13.md) records
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-29 | minor | Text frames with notes, floats and page ends, raised and lowered pictures and text, tab leaders on Word's grid, tall table rows, floating tables, script fonts and combining marks, line-end kerning, row borders (`w:tblPrEx`), columns under 4 pt, turned text in at-least rows, notes continued in vertically aligned sections (follows WordCraft) |
 | 2026-12-28 | minor | Automatic space between Asian and Latin text, equations wrapped inside brackets, centred equation rows, and stand-ins for symbols the math font lacks (follows WordCraft) |
 | 2026-12-28 | minor | Chart and diagram text the font lacks is drawn in fallback faces, each letter with its marks (follows WordCraft) |
 | 2026-12-27 | minor | Percentage-width tables in inherited headers and footers take the width of the section they come from, fonts named as a list, and spaces hanging before a line break (follows WordCraft) |

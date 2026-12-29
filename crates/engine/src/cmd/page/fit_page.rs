@@ -916,6 +916,7 @@ fn fit_layout_options(s: &Session) -> LayoutOptions {
         proofing: false,
         proof: doc4me_layout::ProofOptions { grammar: false, spelling: Default::default() },
         numeral: s.resolved_numeral(),
+        file_names: s.layout_names(),
         ..LayoutOptions::default()
     }
 }

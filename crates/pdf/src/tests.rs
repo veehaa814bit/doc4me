@@ -79,7 +79,7 @@ fn sample() -> Document {
 }
 
 /// Text of every page through hayro's interpreter (glyph → Unicode via ToUnicode / ActualText).
-fn extract_text(bytes: &[u8]) -> Vec<String> {
+pub(crate) fn extract_text(bytes: &[u8]) -> Vec<String> {
     use hayro_interpret::font::Glyph;
     use hayro_interpret::{
         BlendMode, ClipPath, Context, Device, GlyphDrawMode, Image, InterpreterCache, InterpreterSettings, Paint, PathDrawMode, SoftMask,
@@ -845,7 +845,7 @@ fn metafile_pictures_are_drawn_as_vector_paths() {
 }
 
 /// An EMF file of the given records, with a 25 mm frame and 1000 device pixels across (0.04 per 0.01 mm).
-fn emf_file(records: &[Vec<u8>]) -> Vec<u8> {
+pub(crate) fn emf_file(records: &[Vec<u8>]) -> Vec<u8> {
     let le32 = |vals: &[i32]| -> Vec<u8> { vals.iter().flat_map(|v| v.to_le_bytes()).collect() };
     let body = records.concat();
     let mut h = vec![0u8; 88];
@@ -859,7 +859,7 @@ fn emf_file(records: &[Vec<u8>]) -> Vec<u8> {
 }
 
 /// One EMF record of the given type with little-endian i32 fields.
-fn emf_rec(typ: u32, fields: &[i32]) -> Vec<u8> {
+pub(crate) fn emf_rec(typ: u32, fields: &[i32]) -> Vec<u8> {
     let mut v = typ.to_le_bytes().to_vec();
     let payload: Vec<u8> = fields.iter().flat_map(|f| f.to_le_bytes()).collect();
     v.extend(((8 + payload.len()) as u32).to_le_bytes());
@@ -1412,5 +1412,54 @@ fn untitled_pdf_leaves_the_viewer_preferences_out() {
             assert_eq!(view.title, None);
             assert!(!String::from_utf8_lossy(&bytes).contains("DisplayDocTitle"));
         }
+    }
+}
+
+/// A cross-reference (`REF … \h`) is a link to its bookmark in the PDF; one in a link keeps that.
+#[test]
+fn ref_fields_export_cached_links() {
+    use hayro_syntax::object::{Array, Dict};
+
+    for (instr, outer, code, expected) in [
+        (r"REF target \w \h \* MERGEFORMAT", None, false, Some(1)),
+        (r#"ref "target"\H"#, None, false, Some(1)),
+        (r"REF target", None, false, None),
+        (r"REF target \hello", None, false, None),
+        (r#"REF target \d "\h""#, None, false, None),
+        (r"REF absent \h", None, false, None),
+        (r"REF target \h", None, true, None),
+        (r"REF target \h", Some("#outer"), false, Some(2)),
+    ] {
+        let mut d = Document::new();
+        let mut p = Paragraph::new();
+        p.insert_object(
+            0,
+            InlineObject::Field { instr: instr.into(), result: "Cached label".into(), locked: true, dirty: false, code, form: None },
+            &CharProps { link: outer.map(str::to_owned), ..Default::default() },
+        )
+        .unwrap();
+        d.body = vec![para_block(p)];
+        for name in ["target", "outer"] {
+            let mut p = Paragraph::with_text("Current target", CharProps::default());
+            p.props.page_break_before = Some(true);
+            p.insert_object(0, InlineObject::BookmarkStart { name: name.into() }, &CharProps::default()).unwrap();
+            d.body.push(para_block(p));
+        }
+        let before = d.body.clone();
+        let bytes = export(&d, &PdfOptions::default()).unwrap();
+        assert_eq!(d.body, before, "export must not refresh cached fields");
+        if !code {
+            assert_eq!(squash(&extract_text(&bytes)[0]), "Cached label");
+        }
+        let pdf = hayro_syntax::Pdf::new(bytes).unwrap();
+        let targets: Vec<_> = pdf.pages()[0]
+            .raw()
+            .get::<Array>(b"Annots")
+            .into_iter()
+            .flat_map(|a| a.iter::<Dict>().collect::<Vec<_>>())
+            .map(|a| a.get::<Array>(b"Dest").unwrap().iter::<Dict>().next().unwrap().obj_id())
+            .collect();
+        let expected: Vec<_> = expected.map(|i| pdf.pages()[i].raw().obj_id()).into_iter().collect();
+        assert_eq!(targets, expected, "{instr}, enclosing={outer:?}, code={code}");
     }
 }

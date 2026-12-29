@@ -290,6 +290,12 @@ fn is_hebrew(f: &str) -> bool {
     matches!(f, "david" | "miriam") || f.contains("hebrew")
 }
 
+/// Whether `family` is a Thai document font, which a Thai font stands in for where it isn't
+/// installed (Sarabun).
+pub fn is_thai_family(family: &str) -> bool {
+    is_thai_document_font(&family.trim().to_ascii_lowercase())
+}
+
 /// Thai document fonts that the bundled Sarabun stands in for when they aren't installed. `f` is
 /// lowercase. The Thai national fonts are named "TH …" (TH Sarabun New, TH SarabunPSK,
 /// TH Niramit AS …); the Windows Thai families end in "UPC" or "New".
