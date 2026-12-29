@@ -84,6 +84,51 @@ pub(crate) fn look_up_clicked(app: &mut WordApp, inside: Option<Pos>) {
     look_up(app, Some(at));
 }
 
+/// What of a table is selected: the shortcut menu has other rows for each, as in Word.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TablePick {
+    /// The caret or text in one cell, or that one cell.
+    Cell,
+    /// Several cells, but not whole rows or columns.
+    Cells,
+    Rows,
+    Columns,
+    Table,
+}
+
+/// What of the table at the caret is selected; `None` outside a table.
+pub(crate) fn table_pick(s: &doc4me_engine::Session) -> Option<TablePick> {
+    if let Some(picked) = s.selected_table_cells()
+        && let Some(table) = s.doc.table(picked.story, &picked.table)
+    {
+        let rows: std::collections::BTreeSet<usize> = picked.cells.iter().map(|cell| cell.0).collect();
+        let every_row = rows.len() >= table.rows.len();
+        let whole_rows = rows.iter().all(|&r| table.rows.get(r).is_some_and(|row| (0..row.cells.len()).all(|c| picked.cells.contains(&(r, c)))));
+        return Some(match (picked.whole_table || every_row, picked.whole_table || whole_rows) {
+            (true, true) => TablePick::Table,
+            (true, false) => TablePick::Columns,
+            (false, true) => TablePick::Rows,
+            (false, false) if picked.cells.len() > 1 => TablePick::Cells,
+            (false, false) => TablePick::Cell,
+        });
+    }
+    let (table, row, col) = s.sel.focus.path.cell()?;
+    // Text that runs from one cell into another of the same table.
+    let across = s.sel.anchor.path.cell().is_some_and(|(t, r, c)| t == table && (r, c) != (row, col));
+    Some(if across { TablePick::Cells } else { TablePick::Cell })
+}
+
+/// Whether a click at `at` is on what is selected: on one of the selected cells, or else between
+/// the ends of the selected text.
+pub(crate) fn on_selection(s: &doc4me_engine::Session, at: &Pos) -> bool {
+    if let Some(picked) = s.selected_table_cells() {
+        let cell = at.path.0.strip_prefix(picked.table.0.as_slice()).and_then(|rest| Some((*rest.first()? as usize, *rest.get(1)? as usize)));
+        return at.story == picked.story && cell.is_some_and(|cell| picked.cells.contains(&cell));
+    }
+    let (from, to) = s.sel.ordered();
+    !s.sel.is_collapsed() && from <= *at && *at <= to
+}
+
 fn paragraph_text(s: &doc4me_engine::Session, at: &Pos) -> Option<String> {
     s.doc.para_at(at).map(|para| para.text.to_string())
 }

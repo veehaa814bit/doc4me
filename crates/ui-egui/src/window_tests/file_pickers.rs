@@ -309,13 +309,14 @@ fn new_shows_the_templates_that_were_saved() {
     let mut h = harness(a);
     h.state_mut().run("ui.backstage", json!({"value": true, "page": "new"})).unwrap();
     frames(&mut h, 3);
-    assert!(h.query_by_label("Team memo").is_none());
+    let card = |h: &egui_kittest::Harness<'_, WordApp>| h.query_by_role_and_label(egui::accesskit::Role::Button, "Team memo").is_some();
+    assert!(!card(&h));
     h.state_mut().run("ui.saveAsTemplate", json!({})).unwrap();
     host.answer(&[&dir.join("Team memo.dotx")]);
     frames(&mut h, 3);
     h.state_mut().run("ui.backstage", json!({"value": true, "page": "new"})).unwrap();
     frames(&mut h, 3);
-    assert!(h.query_by_label("Team memo").is_some(), "listed without Refresh");
+    assert!(card(&h), "listed without Refresh");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

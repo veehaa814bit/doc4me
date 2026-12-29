@@ -184,8 +184,14 @@ fn swatch(ui: &mut Ui, g: &Gradient, name: &str) -> bool {
 pub fn menu(ui: &mut Ui, app: &mut WordApp, pane: bool) {
     let theme = app.session.doc.settings.theme_colors.clone();
     let accent = |i: usize| theme.get(4 + i).copied().unwrap_or(Rgb(68, 114, 196));
+    // The gradient last picked here from the shape's own colour, and that colour: picking one after
+    // another, or No Gradient, starts from it and not from a colour of the gradient.
+    let from = egui::Id::new("shape_gradient_from");
     let main = match doc4me_engine::cmd::objects::selected_or_text_box(&app.session) {
-        Some((_, InlineObject::Shape { fill: Some(c), .. })) => c,
+        Some((_, InlineObject::Shape { fill: Some(c), extra, .. })) => {
+            let made: Option<(Gradient, Rgb)> = ui.data(|d| d.get_temp(from));
+            made.filter(|(g, _)| extra.gradient.as_deref() == Some(g)).map_or(c, |(_, own)| own)
+        }
         _ => accent(0),
     };
     crate::ribbon::mi(ui, app, "No Gradient", "shape.fill", json!({"color": main.hex()}));
@@ -199,6 +205,7 @@ pub fn menu(ui: &mut Ui, app: &mut WordApp, pane: bool) {
             ui.horizontal(|ui| {
                 for (g, name) in line {
                     if swatch(ui, g, &format!("{}: {}", tl!(title), tl!(name))) {
+                        ui.data_mut(|d| d.insert_temp(from, (g.clone(), main)));
                         picked = Some(g.clone());
                     }
                 }
@@ -518,6 +525,27 @@ mod tests {
             assert_eq!(gradient(&a), Some(g));
         }
         assert_eq!(variations(c, false).len(), 13);
+    }
+
+    /// One variation after another is made from the shape's own colour, not from the gradient before
+    /// it, and No Gradient gives that colour back.
+    #[test]
+    fn variations_do_not_drift_and_no_gradient_restores_the_colour() {
+        let own = Rgb(21, 96, 130);
+        let mut h = egui_kittest::Harness::new_ui_state(|ui, a: &mut WordApp| menu(ui, a, false), with_shape());
+        for dark in [false, true, false] {
+            let title = if dark { "Dark Variations" } else { "Light Variations" };
+            h.get_by_label(&format!("{title}: Down")).click();
+            h.run_steps(3);
+            assert_eq!(gradient(h.state()), variations(own, dark).into_iter().find(|(_, name)| *name == "Down").map(|(g, _)| g), "{title}");
+        }
+        h.get_by_label("No Gradient").click();
+        h.run_steps(3);
+        let fill = match doc4me_engine::cmd::objects::selected(&h.state().session) {
+            Some((_, InlineObject::Shape { fill, .. })) => fill,
+            o => panic!("{o:?}"),
+        };
+        assert_eq!((fill, gradient(h.state())), (Some(own), None));
     }
 
     #[test]

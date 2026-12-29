@@ -205,7 +205,7 @@ pub fn date_time_ui(app: &mut WordApp, ui: &mut Ui, f: &mut DateTimeForm) -> boo
         f.set_default(app);
     }
     if !f.message.is_empty() {
-        ui.label(RichText::new(f.message.as_str()).weak());
+        ui.label(RichText::new(crate::i18n::refusal(f.message.as_str())).weak());
     }
     let (ok, cancel) = crate::dialogs::buttons(ui, tl!("OK"));
     if ok && let Err(error) = app.run("insert.dateTime", f.params()) {
@@ -339,7 +339,7 @@ pub fn cross_ref_ui(app: &mut WordApp, ui: &mut Ui, f: &mut CrossRefForm) -> boo
         );
     });
     if !f.message.is_empty() {
-        ui.colored_label(ui.visuals().error_fg_color, f.message.as_str());
+        ui.colored_label(ui.visuals().error_fg_color, crate::i18n::refusal(f.message.as_str()));
     }
     let mut close = false;
     ui.add_space(8.0);
@@ -388,7 +388,7 @@ pub fn chart_title_ui(app: &mut WordApp, ui: &mut Ui, f: &mut ChartTitleForm) ->
         field.request_focus();
     }
     if !f.message.is_empty() {
-        ui.colored_label(ui.visuals().error_fg_color, f.message.as_str());
+        ui.colored_label(ui.visuals().error_fg_color, crate::i18n::refusal(f.message.as_str()));
     }
     let (ok, cancel) = crate::dialogs::buttons(ui, tl!("OK"));
     if ok && f.text != f.was {
@@ -461,7 +461,7 @@ pub fn cell_margins_ui(app: &mut WordApp, ui: &mut Ui, f: &mut CellMarginsForm) 
         }
     });
     if !f.message.is_empty() {
-        ui.colored_label(ui.visuals().error_fg_color, f.message.as_str());
+        ui.colored_label(ui.visuals().error_fg_color, crate::i18n::refusal(f.message.as_str()));
     }
     let (ok, cancel) = crate::dialogs::buttons(ui, tl!("OK"));
     // OK with nothing changed keeps the margins as the table or its style has them.

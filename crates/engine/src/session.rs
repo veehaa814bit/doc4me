@@ -993,6 +993,55 @@ const MAX_UNDO: usize = 500;
 /// How many recent labels the Undo list shows.
 pub const UNDO_LIST_MAX: usize = 100;
 
+/// Commands that don't work on the equation being edited but on the text around it: they leave the
+/// equation, and what they put in goes after it.
+fn leaves_equation(id: &str) -> bool {
+    let (group, name) = id.split_once('.').unwrap_or((id, ""));
+    match group {
+        "text" | "caret" | "select" => true,
+        "edit" => name.starts_with("paste") && name != "pasteFormat",
+        "insert" => matches!(
+            name,
+            "pageBreak"
+                | "blankPage"
+                | "table"
+                | "picture"
+                | "screenshot"
+                | "onlinePicture"
+                | "model3d"
+                | "video"
+                | "icon"
+                | "shape"
+                | "textBox"
+                | "dateTime"
+                | "field"
+                | "number"
+                | "listNumField"
+                | "dateField"
+                | "timeField"
+                | "pageField"
+                | "textFromFile"
+                | "database"
+                | "crossReference"
+                | "smartArt"
+                | "chart"
+                | "canvas"
+                | "wordArt"
+                | "quickParts"
+                | "autoText"
+                | "docProperty"
+                | "signatureLine"
+                | "object"
+                | "spreadsheet"
+                | "stamp"
+        ),
+        "references" => matches!(name, "footnote" | "endnote" | "citation" | "placeholder" | "markEntry" | "markCitation" | "markTocEntry"),
+        "mailings" => matches!(name, "insertField" | "addressBlock" | "greetingLine" | "rules"),
+        "layout" => name == "break",
+        _ => false,
+    }
+}
+
 impl Session {
     /// A new session with a blank document on the current system region's paper.
     pub fn new_blank() -> Self {
@@ -2299,10 +2348,7 @@ impl Session {
         // Typing, caret movement and selection outside the equation commands leave the equation.
         self.math_left = false;
         if self.math.is_some()
-            && (id.starts_with("text.")
-                || id.starts_with("caret.")
-                || id.starts_with("select.")
-                || (id.starts_with("edit.paste") && id != "edit.pasteFormat"))
+            && leaves_equation(id)
             && let Some(m) = self.math.take()
         {
             let off = m.at.off + doc4me_doc::para::OBJ.len_utf8();

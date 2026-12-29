@@ -180,13 +180,6 @@ fn equation_key(app: &mut WordApp, key: Key, m: Modifiers) -> bool {
     true
 }
 
-/// Whether releasing `key` with `modifiers` is the plain Paste shortcut (Mod+V or the Paste
-/// key) — not Mod+Shift+V (Paste Formatting) or Mod+Alt+V (Paste Special) — so a clipboard
-/// picture may be pasted on it (#45).
-fn is_paste_release(key: Key, modifiers: egui::Modifiers) -> bool {
-    (modifiers.command || key == Key::Paste) && !modifiers.alt && !modifiers.shift
-}
-
 /// The accents Word for Windows types with Ctrl and a punctuation key, then a letter.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Accent {
@@ -439,20 +432,20 @@ pub fn canvas_events(app: &mut WordApp, ctx: &egui::Context) {
             _ => {}
         }
         if let egui::Event::Paste(t) = &e {
-            app.canvas.pasted = true;
             // Copied picture files arrive as their paths: insert the pictures (#45).
             if app.session.math.is_none() && !ctx.input(|i| i.modifiers.alt) && crate::paste_picture::paste_named_files(app, t) {
                 continue;
             }
         }
         // Desktop: Mod+V with no text on the clipboard sends no paste event, only the key's
-        // release; paste the clipboard's picture then (#45). A paste event before the release
-        // means it was text. (The web reads pasted pictures itself.)
-        if let egui::Event::Key { key: key @ (Key::V | Key::Paste), pressed: false, modifiers, .. } = &e {
-            let paste_keys = is_paste_release(*key, *modifiers);
-            let pasted = std::mem::take(&mut app.canvas.pasted);
-            if !pasted && paste_keys && app.session.math.is_none() && app.services.clipboard_picture.is_some() {
-                let _ = app.run("edit.paste", json!({}));
+        // release; paste the clipboard's picture then (#45), or the copied formatting for Paste
+        // Formatting's keys. (The web reads pasted pictures itself.)
+        if let egui::Event::Key { key: Key::V | Key::Paste, pressed: false, .. } = &e {
+            if let Some((alt, shift)) = app.paste_keys.silent()
+                && app.session.math.is_none()
+                && app.services.clipboard_picture.is_some()
+            {
+                let _ = app.run(paste_command(alt, shift), json!({}));
             }
             continue;
         }
@@ -1472,16 +1465,6 @@ mod tests {
         a.run("table.firstCellInRow", json!({})).unwrap();
         key(&mut a, Key::PageDown);
         assert_eq!((cell(&a.session.sel.anchor), cell(&a.session.sel.focus)), (Some((0, 0)), Some((2, 0))), "the column");
-    }
-
-    #[test]
-    fn only_plain_paste_releases_paste_a_clipboard_picture() {
-        let m = |command, shift, alt| egui::Modifiers { command, shift, alt, ..Default::default() };
-        assert!(is_paste_release(Key::V, m(true, false, false)), "Mod+V");
-        assert!(is_paste_release(Key::Paste, m(false, false, false)), "the Paste key");
-        assert!(!is_paste_release(Key::V, m(true, true, false)), "Mod+Shift+V is Paste Formatting");
-        assert!(!is_paste_release(Key::V, m(true, false, true)), "Mod+Alt+V is Paste Special");
-        assert!(!is_paste_release(Key::V, m(false, false, false)), "a plain V");
     }
 }
 

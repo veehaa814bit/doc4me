@@ -865,7 +865,7 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, f: &mut StyleForm, back: &mut bool, 
     );
     ui.checkbox(&mut f.new_documents, tl!("New documents based on this template"));
     if !f.message.is_empty() {
-        ui.colored_label(crate::theme::Tokens::get(ui.ctx()).red, f.message.as_str());
+        ui.colored_label(crate::theme::Tokens::get(ui.ctx()).red, crate::i18n::refusal(f.message.as_str()));
     }
     let mut reset = false;
     let mut reset_parent = false;

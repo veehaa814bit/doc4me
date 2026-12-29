@@ -336,7 +336,7 @@ impl PictureForm {
             m.insert("height".into(), json!(self.height * u));
         }
         if self.crop.iter().zip(&was.crop).any(|(a, b)| moved(*a, *b)) {
-            let c = |i: usize| self.crop[i].clamp(0.0, 45.0) / 100.0;
+            let c = |i: usize| self.crop[i].clamp(0.0, 95.0) / 100.0;
             m.insert("crop".into(), json!({"left": c(0), "top": c(1), "right": c(2), "bottom": c(3)}));
         }
         for (k, v) in [("brightness", self.brightness), ("contrast", self.contrast), ("transparency", self.transparency)] {
@@ -632,7 +632,8 @@ fn picture_ui(ui: &mut Ui, f: &mut PictureForm) {
             egui::Grid::new("fp_crop").num_columns(4).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
                 for (i, l) in ["Left:", "Top:", "Right:", "Bottom:"].into_iter().enumerate() {
                     ui.label(tl!(l));
-                    ui.add(egui::DragValue::new(&mut f.crop[i]).range(0.0..=45.0).clamp_existing_to_range(false).suffix("%").max_decimals(1));
+                    let most = crate::crop::most_percent(&f.crop.map(|c| c / 100.0), i);
+                    ui.add(egui::DragValue::new(&mut f.crop[i]).range(0.0..=most).clamp_existing_to_range(false).suffix("%").max_decimals(1));
                     if i % 2 == 1 {
                         ui.end_row();
                     }

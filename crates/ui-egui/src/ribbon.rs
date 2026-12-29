@@ -557,10 +557,26 @@ pub(crate) fn mi_text(ui: &mut Ui, app: &mut WordApp, text: &str, id: &str, para
     mi_button(ui, app, text, id, params);
 }
 
+/// [`mi_text`] with the line it gives drawn at the end of the row.
+pub(crate) fn mi_line(ui: &mut Ui, app: &mut WordApp, text: &str, look: crate::line_looks::Look, id: &str, params: Value) {
+    const LINE: f32 = 64.0;
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let text_w = ui.painter().layout_no_wrap(text.to_string(), font, egui::Color32::PLACEHOLDER).size().x;
+    let pad = ui.spacing().button_padding.x;
+    let resp = mi_wide(ui, app, text, id, params, (text_w + LINE + 5.0 * pad).max(200.0));
+    let color = if resp.enabled() { ui.visuals().text_color() } else { ui.visuals().weak_text_color() };
+    let end = resp.rect.right() - pad;
+    crate::line_looks::paint(ui.painter(), end - LINE, end, resp.rect.center().y, look, color);
+}
+
 fn mi_button(ui: &mut Ui, app: &mut WordApp, text: &str, id: &str, params: Value) -> egui::Response {
+    mi_wide(ui, app, text, id, params, 200.0)
+}
+
+fn mi_wide(ui: &mut Ui, app: &mut WordApp, text: &str, id: &str, params: Value, width: f32) -> egui::Response {
     let sc = crate::widgets::shortcut_text(app, id);
     let enabled = crate::widgets::enabled(app, id);
-    let resp = ui.add_enabled(enabled, egui::Button::new(text).shortcut_text(sc).min_size(vec2(200.0, 0.0)));
+    let resp = ui.add_enabled(enabled, crate::widgets::menu_row(text, sc).min_size(vec2(width, 0.0)));
     if resp.clicked() {
         crate::widgets::run_from_ribbon(app, id, params);
         ui.close();
@@ -2007,7 +2023,7 @@ fn references(app: &mut WordApp, ui: &mut Ui) {
             menu_button(ui, app, "addText", Some("Add Text"), "Add Text", false, "references.addText", |ui, app| {
                 mi(ui, app, "Do Not Show in TOC", "references.addText", json!({"level": 0}));
                 for l in 1..=3u64 {
-                    mi(ui, app, &format!("Level {l}"), "references.addText", json!({"level": l}));
+                    mi(ui, app, &crate::i18n::fmt(tl!("Level {n}"), &[("n", &l.to_string())]), "references.addText", json!({"level": l}));
                 }
             });
             small(ui, app, "updateTable", Some("Update Table"), "Update Table", "references.updateToc", json!({}), false);
@@ -2716,13 +2732,8 @@ fn shape_format(app: &mut WordApp, ui: &mut Ui) {
                 ui.separator();
                 crate::ribbon_keys::sub_menu(ui, tl!("Weight"), |ui| outline_weights(ui, app));
                 if is_shape {
-                    crate::ribbon_keys::sub_menu(ui, tl!("Dash"), |ui| {
-                        for (label, dash) in
-                            [("Solid", "solid"), ("Dot", "dot"), ("Dash", "dash"), ("Long Dash", "longDash"), ("Dash Dot", "dashDot")]
-                        {
-                            mi(ui, app, label, "shape.outline", json!({"dash": dash}));
-                        }
-                    });
+                    crate::ribbon_keys::sub_menu(ui, tl!("Dash"), |ui| crate::shape_line::dash_menu(ui, app));
+                    crate::ribbon_keys::sub_menu(ui, tl!("Cap type"), |ui| crate::shape_line::cap_menu(ui, app));
                     crate::ribbon_keys::sub_menu(ui, tl!("Transparency"), |ui| {
                         for percent in [0, 25, 50, 75, 100] {
                             mi(ui, app, &format!("{percent}%"), "shape.outline", json!({"transparency": percent}));
@@ -2999,21 +3010,23 @@ fn picture_format(app: &mut WordApp, ui: &mut Ui) {
             });
             ui.add_space(2.0);
             crate::widgets::row(ui, |ui| {
-                for (i, side) in ["L", "T", "R", "B"].iter().enumerate() {
+                for (i, (side, name)) in [("L", "Left"), ("T", "Top"), ("R", "Right"), ("B", "Bottom")].into_iter().enumerate() {
                     ui.label(egui::RichText::new(tl!(side)).small());
                     let mut v = crop0[i] * 100.0;
+                    let most = crate::crop::most_percent(&crop0, i);
                     let r = ui.add(
                         egui::DragValue::new(&mut v)
                             .speed(0.5)
-                            .range(0.0..=45.0)
+                            .range(0.0..=most)
                             .clamp_existing_to_range(false)
                             .update_while_editing(false)
                             .suffix("%"),
                     );
-                    if crate::widgets::scrubbed(app, &r, v != crop0[i] * 100.0) || crate::widgets::wheeled(app, ui, &r, &mut v, 1.0, 0.0..=45.0) {
-                        let mut c = crop0;
-                        c[i] = (v / 100.0).clamp(0.0, 0.45);
-                        let _ = app.run("picture.crop", json!({"left": c[0], "top": c[1], "right": c[2], "bottom": c[3]}));
+                    crate::widgets::name_field(&r, &format!("{}: {}", tl!("Crop"), tl!(name)));
+                    if crate::widgets::scrubbed(app, &r, v != crop0[i] * 100.0)
+                        || crate::widgets::wheeled(app, ui, &r, &mut v, 1.0, 0.0..=f64::from(most))
+                    {
+                        crate::crop::set_side(app, crop0, i, v);
                     }
                 }
                 if ui.button(egui::RichText::new(tl!("Reset")).small()).on_hover_text(tl!("Reset Crop")).clicked() {

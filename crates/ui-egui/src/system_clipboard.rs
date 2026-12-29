@@ -62,7 +62,7 @@ pub(crate) fn add_rich(app: &WordApp, params: &mut Value) -> bool {
     // Text that isn't the clipboard's: a paste event whose clipboard has been replaced since (a
     // program that types through the clipboard puts the old one back), or a script's own. The
     // formats there now are not that text's.
-    let current = |given: &str| app.services.clipboard_text.as_ref().and_then(|f| f()).is_none_or(|live| same_text(&live, given));
+    let current = |given: &str| app.services.clipboard_text.as_ref().is_none_or(|f| f().is_some_and(|live| same_text(&live, given)));
     if !rich_given && !o.get("text").and_then(Value::as_str).is_none_or(current) {
         return false;
     }
@@ -201,8 +201,75 @@ mod tests {
             let p = a.session.doc.body[0].as_para().unwrap();
             assert_eq!((p.text.as_str(), p.runs[0].props.bold), (text, bold));
         }
+        // HTML or RTF a caller gives is what it wants pasted, whatever the clipboard holds.
+        a.run("document.setText", json!({"text": ""})).unwrap();
+        a.run("edit.paste", json!({"html": "<i>ของตัวเอง</i>"})).unwrap();
+        let p = a.session.doc.body[0].as_para().unwrap();
+        assert_eq!((p.text.as_str(), p.runs[0].props.italic), ("ของตัวเอง", Some(true)));
         // A failing clipboard still copies (the text goes through egui).
         a.run("select.all", json!({})).unwrap();
         assert!(a.run("edit.copy", json!({})).is_ok());
+    }
+
+    /// What is pasted when a picture is on the clipboard with other formats beside it.
+    #[test]
+    fn a_copied_picture_wins_over_formats_that_only_name_it() {
+        let png = crate::paste_picture::png_from_rgba(4, 3, vec![120; 48]).unwrap();
+        let hex: String = png.iter().map(|b| format!("{b:02x}")).collect();
+        let picture_rtf = format!(r"{{\rtf1\ansi {{\pict\pngblip\picw4\pich3\picwgoal1440\pichgoal1080 {hex}}}}}");
+        let paste = |id: &str, html: Option<&str>, rtf: Option<&str>, text: Option<&str>, before: &[(&str, serde_json::Value)]| {
+            let (html, rtf, text) = (html.map(str::to_string), rtf.map(str::to_string), text.map(str::to_string));
+            let services = Services {
+                clipboard_text: Some(Box::new(move || text.clone())),
+                clipboard_picture: Some(Box::new(|| Some(ClipboardPicture::Pixels { width: 4, height: 4, rgba: vec![200; 64] }))),
+                system_clipboard: Some(SystemClipboard {
+                    formats: ExportOptions::default(),
+                    set: Box::new(|_| Ok(())),
+                    get: Box::new(move || RichClipboard { html: html.clone(), rtf: rtf.clone() }),
+                }),
+                ..Default::default()
+            };
+            let mut a = WordApp::new(Session::new(doc4me_doc::Document::new()), services);
+            for (id, params) in before {
+                a.run(id, params.clone()).unwrap();
+            }
+            a.run(id, json!({})).unwrap();
+            a
+        };
+        let text_of = |a: &WordApp| crate::window_app::body_text(a).trim().to_string();
+        let url = "https://example.test/picture.png";
+        let img = format!(r#"<img src="{url}" alt="A cat">"#);
+        // Copy Image in a browser: the picture, alone or with its address or description as text.
+        for id in ["edit.paste", "edit.pasteMerge"] {
+            for text in [None, Some(url), Some("A cat")] {
+                let a = paste(id, Some(&img), None, text, &[]);
+                assert_eq!((shape_kinds(&a), a.session.doc.media.len()), (vec!["image"], 1), "{id} {text:?}");
+                assert!(!text_of(&a).contains("cat") && !text_of(&a).contains("http"), "{}", text_of(&a));
+            }
+        }
+        // A formatted selection isn't replaced by its picture, with or without plain text.
+        for text in [None, Some("fallback")] {
+            let a = paste("edit.paste", Some(&format!(r#"<p><b>fallback</b><img src="{url}"></p>"#)), None, text, &[]);
+            assert_eq!(text_of(&a), "fallback");
+            assert_eq!(a.session.doc.body[0].as_para().unwrap().runs[0].props.bold, Some(true), "{text:?}");
+        }
+        let a = paste("edit.paste", None, Some(r"{\rtf1\ansi {\b rtf-only}}"), None, &[]);
+        assert_eq!((text_of(&a).as_str(), shape_kinds(&a).len()), ("rtf-only", 0));
+        // RTF that carries the picture keeps the size it was shown in.
+        let a = paste("edit.paste", Some(&img), Some(&picture_rtf), None, &[]);
+        assert_eq!(shape_kinds(&a), vec!["image"]);
+        let width = a.session.doc.body.iter().filter_map(|b| b.as_para()).flat_map(|p| &p.objects).find_map(|o| match o {
+            doc4me_doc::InlineObject::Image { w, .. } => Some(*w),
+            _ => None,
+        });
+        assert_eq!(width, Some(72.0));
+        // Pasted while an equation is edited: after it, as text is.
+        for id in ["edit.paste", "edit.pasteMerge"] {
+            let a = paste(id, None, None, None, &[("insert.equation", json!({"linear": "abc"}))]);
+            assert!(a.session.math.is_none(), "{id} leaves the equation");
+            let para = a.session.doc.para_at(&a.session.sel.focus).unwrap();
+            let kinds: Vec<bool> = para.objects.iter().map(|o| matches!(o, doc4me_doc::InlineObject::Image { .. })).collect();
+            assert_eq!(kinds, [false, true], "{id}: the equation, then the picture");
+        }
     }
 }

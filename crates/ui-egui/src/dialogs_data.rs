@@ -383,7 +383,7 @@ fn insert_database(app: &mut WordApp, ui: &mut Ui, d: &mut DataDialog) -> bool {
         });
     }
     if !message.is_empty() {
-        ui.label(egui::RichText::new(message.as_str()).color(crate::theme::Tokens::get(ui.ctx()).red));
+        ui.label(egui::RichText::new(crate::i18n::refusal(message.as_str())).color(crate::theme::Tokens::get(ui.ctx()).red));
     }
     let chosen: Vec<&str> = fields.iter().filter(|(_, on)| *on).map(|(f, _)| f.as_str()).collect();
     let (ok, cancel) = buttons(ui, "Insert Data", !chosen.is_empty());
@@ -721,7 +721,7 @@ fn merge(
         return true;
     }
     if !message.is_empty() {
-        ui.colored_label(crate::theme::Tokens::get(ui.ctx()).red, message.as_str());
+        ui.colored_label(crate::theme::Tokens::get(ui.ctx()).red, crate::i18n::refusal(message.as_str()));
     }
     let (ok, cancel) = buttons(ui, "Merge", n > 0);
     if ok && *records == 2 && *from > *to {
@@ -867,7 +867,7 @@ fn merge_helper(app: &mut WordApp, ui: &mut Ui, picking: &mut u8, message: &mut 
         }
     });
     if !message.is_empty() {
-        ui.colored_label(ui.visuals().error_fg_color, message.as_str());
+        ui.colored_label(ui.visuals().error_fg_color, crate::i18n::refusal(message.as_str()));
     }
     if let Some((id, p)) = open {
         // That step's dialog takes this one's place.
@@ -955,7 +955,7 @@ fn header_source(
         });
     });
     if !message.is_empty() {
-        ui.colored_label(ui.visuals().error_fg_color, message.as_str());
+        ui.colored_label(ui.visuals().error_fg_color, crate::i18n::refusal(message.as_str()));
     }
     let (ok, cancel) = buttons(ui, "OK", !fields.is_empty() && !*saving);
     if ok {

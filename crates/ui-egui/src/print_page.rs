@@ -173,16 +173,27 @@ fn choice(ui: &mut Ui, salt: &str, current: &mut String, items: &[(&str, &str)])
     changed
 }
 
-/// The output layout, kept while the document is unchanged (laying out every frame would be slow).
+/// What the preview's pages are made from: the document and its revision, the fonts there are, and
+/// how the print job marks changes, draws digits and names the file. Fonts and names change with no
+/// edit to the document.
+type MadeFrom = (u64, u64, u64, doc4me_engine::io::ExportOptions);
+
+fn made_from(app: &WordApp) -> MadeFrom {
+    let options = doc4me_engine::cmd::file::export_options(&app.session, &json!({}));
+    (app.session.document_id(), app.session.rev(), app.font_generation, options)
+}
+
+/// The output layout, kept while what it is made from is unchanged (laying out every frame would
+/// be slow).
 fn layout_of(app: &WordApp, ctx: &egui::Context) -> Arc<DocLayout> {
     let id = egui::Id::new("print_page_layout");
-    let key = (app.session.rev(), doc4me_engine::cmd::file::export_options(&app.session, &json!({})));
-    if let Some((k, l)) = ctx.data(|d| d.get_temp::<((u64, doc4me_engine::io::ExportOptions), Arc<DocLayout>)>(id))
+    let key = made_from(app);
+    if let Some((k, l)) = ctx.data(|d| d.get_temp::<(MadeFrom, Arc<DocLayout>)>(id))
         && k == key
     {
         return l;
     }
-    let l = app.session.print_layout(key.1.markup);
+    let l = app.session.print_layout(key.3.markup);
     ctx.data_mut(|d| d.insert_temp(id, (key, l.clone())));
     l
 }
@@ -200,14 +211,10 @@ pub(crate) fn preview_options(app: &WordApp) -> doc4me_render::RenderOptions {
 fn page_texture(app: &WordApp, ctx: &egui::Context, lay: &DocLayout, page: usize, width: f32, cache: &str) -> Option<TextureHandle> {
     // Keep preview and visible thumbnails independently, with a bounded number of textures.
     let id = egui::Id::new((cache, page % 16));
-    let key = (
-        app.session.rev(),
-        doc4me_engine::cmd::file::export_options(&app.session, &json!({})),
-        page,
-        width as u32,
-        (ctx.pixels_per_point() * 100.0) as u32,
-    );
-    if let Some((k, t)) = ctx.data(|d| d.get_temp::<((u64, doc4me_engine::io::ExportOptions, usize, u32, u32), TextureHandle)>(id))
+    // The graphics card's limit changes with it, as when the window moves to another one's display.
+    let side = ctx.input(|i| i.max_texture_side);
+    let key = (made_from(app), page, width.to_bits(), ctx.pixels_per_point().to_bits(), side);
+    if let Some((k, t)) = ctx.data(|d| d.get_temp::<((MadeFrom, usize, u32, u32, usize), TextureHandle)>(id))
         && k == key
     {
         return Some(t);
@@ -215,7 +222,7 @@ fn page_texture(app: &WordApp, ctx: &egui::Context, lay: &DocLayout, page: usize
     let pg = lay.pages.get(page)?;
     // A texture over the device limit panics wgpu outside `Session::run`: the scale is lowered so
     // neither side passes it (the texture is painted into the page's rect, only stretched).
-    let max_tex = ctx.input(|i| i.max_texture_side).min(doc4me_render::MAX_SIDE as usize).max(2) as f32 - 1.0;
+    let max_tex = side.min(doc4me_render::MAX_SIDE as usize).max(2) as f32 - 1.0;
     let scale = (width / pg.w.max(1.0) * ctx.pixels_per_point()).clamp(0.05, 4.0).min(max_tex / pg.w.max(1.0)).min(max_tex / pg.h.max(1.0));
     let img = doc4me_render::render_page(&app.session.doc, pg, scale, &preview_options(app));
     if img.width as f32 > max_tex + 1.0 || img.height as f32 > max_tex + 1.0 {
@@ -230,6 +237,9 @@ fn page_texture(app: &WordApp, ctx: &egui::Context, lay: &DocLayout, page: usize
 /// The Print page: page thumbnails, a large preview, and a settings panel.
 pub fn show(app: &mut WordApp, ui: &mut Ui) {
     let ctx = ui.ctx().clone();
+    if crate::backstage::just_shown(&ctx, "print_page_drawn") {
+        app.printing.opened();
+    }
     let lay = layout_of(app, &ctx);
     let total = lay.pages.len();
     app.ui.print.preview = app.ui.print.preview.min(total.saturating_sub(1));
@@ -391,7 +401,7 @@ fn settings_panel(app: &mut WordApp, ui: &mut Ui, panel: Rect, lay: &DocLayout, 
                     ui.label(egui::RichText::new(message).color(t.text_dim));
                 }
                 Err(error) => {
-                    ui.label(egui::RichText::new(error.to_string()).color(t.red));
+                    ui.label(egui::RichText::new(crate::i18n::refusal(&error.to_string())).color(t.red));
                 }
             }
         });
@@ -591,6 +601,47 @@ mod tests {
     /// Word's preview keys on File › Print: Page Down / Page Up step through the pages, Ctrl+End
     /// and Ctrl+Home go to the last and first, the arrows step through pages, or move around the
     /// page once it's zoomed in.
+    /// Fonts that come or go and a new file name change the printed pages with no edit; another
+    /// document at the same revision is another preview.
+    #[test]
+    fn the_preview_follows_fonts_names_and_the_document() {
+        let ctx = egui::Context::default();
+        let mut a = WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::from_text("Some text")), crate::Services::default());
+        let first = layout_of(&a, &ctx);
+        assert!(Arc::ptr_eq(&first, &layout_of(&a, &ctx)), "kept while nothing changes");
+        a.font_generation = a.font_generation.wrapping_add(1);
+        let fonts = layout_of(&a, &ctx);
+        assert!(!Arc::ptr_eq(&first, &fonts));
+        let rev = a.session.rev();
+        a.run("file.rename", json!({"name": "Quarterly report"})).unwrap();
+        assert_eq!(a.session.rev(), rev, "no edit");
+        let named = layout_of(&a, &ctx);
+        assert!(!Arc::ptr_eq(&fonts, &named));
+        let before = made_from(&a);
+        let other = WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::from_text("Other text")), crate::Services::default());
+        assert_ne!(before.0, made_from(&other).0, "each document has its own preview");
+    }
+
+    /// The preview has the print job's pages: without Print Markup tracked deletions take no room.
+    #[test]
+    fn the_preview_has_the_print_jobs_pages() {
+        let ctx = egui::Context::default();
+        let text: Vec<String> = (0..200).map(|i| format!("Line {i} of the old text")).collect();
+        let mut a = WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::from_text(&text.join("\n"))), crate::Services::default());
+        a.run("review.trackChanges", json!({"value": true})).unwrap();
+        a.run("select.all", json!({})).unwrap();
+        a.run("text.insert", json!({"text": "Kept"})).unwrap();
+        let pages = |a: &WordApp| (layout_of(a, &ctx).pages.len(), a.session.print_pdf(&json!({})).unwrap().1.chosen);
+        a.run("file.printMarkup", json!({"value": true})).unwrap();
+        let (marked, job) = pages(&a);
+        assert!(marked > 1 && marked == job, "{marked} vs {job}");
+        a.run("file.printMarkup", json!({"value": false})).unwrap();
+        assert_eq!(pages(&a), (1, 1));
+        a.run("file.printMarkup", json!({"value": true})).unwrap();
+        a.run("review.trackingOptions", json!({"deleteMark": "hidden"})).unwrap();
+        assert_eq!(pages(&a), (1, 1));
+    }
+
     #[test]
     fn preview_keys_move_through_the_pages_like_word() {
         let text = (1..=200).map(|i| format!("Line {i}")).collect::<Vec<_>>().join("\n");

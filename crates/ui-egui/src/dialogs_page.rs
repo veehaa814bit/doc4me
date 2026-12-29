@@ -243,7 +243,7 @@ pub(crate) fn show(app: &mut WordApp, ui: &mut Ui, f: &mut PageForm) -> bool {
         });
     });
     if !f.message.is_empty() {
-        ui.colored_label(crate::theme::Tokens::get(ui.ctx()).red, f.message.as_str());
+        ui.colored_label(crate::theme::Tokens::get(ui.ctx()).red, crate::i18n::refusal(f.message.as_str()));
     }
     let save_default = ui.button(tl!("Set As Default")).on_hover_text(tl!("When creating new documents")).clicked();
     let (ok, cancel) = buttons(ui, tl!("OK"));

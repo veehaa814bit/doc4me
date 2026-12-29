@@ -8,8 +8,10 @@ use doc4me_doc::{Document, HtmlFrame, HtmlFrameScrolling, HtmlFrameset, Rgb};
 use crate::model::{self, Flow};
 use crate::shared::{from_shared, section_to_shared, to_shared};
 
+mod picture_copy;
 mod text_breaks;
 pub use craft_html::doc::{ImageLoader, css_len_pt, decode_entity, esc, unescape};
+pub use picture_copy::{has_text, is_named_picture};
 pub use text_breaks::keep_text_breaks;
 
 /// Decode HTML bytes: BOM, then UTF-8, then the `charset` named in the first 2 KB, else the legacy

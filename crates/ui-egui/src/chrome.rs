@@ -218,7 +218,7 @@ pub const MAC_CONTENT_LEFT: f32 = MAC_LIGHTS_LEFT + 2.0 * MAC_LIGHT_PITCH + MAC_
 /// The AutoSave switch pressed (a click, or Alt, Z, A): on or off, or Save As first where AutoSave
 /// needs a file the user saved (#196).
 pub(crate) fn press_autosave(app: &mut WordApp) {
-    match app.autosave_block() {
+    match app.autosave_switch_block() {
         None => {
             let _ = app.run("file.autosave", json!({}));
         }
@@ -281,10 +281,12 @@ pub fn title_bar(app: &mut WordApp, ui: &mut Ui) {
                 ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
                 // AutoSave switch: greyed out, with the reason as its tooltip, when AutoSave can't
                 // cover the document (#196, #176); clicking it then offers Save As where that helps.
-                let block = app.autosave_block();
+                let block = app.autosave_switch_block();
                 let on = app.autosaves();
                 let label = if block.is_some() { t.text_dim.gamma_multiply(0.6) } else { t.text_dim };
-                ui.label(egui::RichText::new(tl!("AutoSave")).font(regular(11.5)).color(label));
+                // The word beside the switch is part of it, as is AutoFormat's.
+                let words = |text: &str, color| egui::Label::new(egui::RichText::new(text).font(regular(11.5)).color(color)).sense(Sense::click());
+                let said = ui.add(words(tl!("AutoSave"), label));
                 let (r, resp) = title_switch(ui, &t, on, block.is_some());
                 let tip = block
                     .as_ref()
@@ -295,12 +297,12 @@ pub fn title_bar(app: &mut WordApp, ui: &mut Ui) {
                 }
                 let on = app.autosaves();
                 resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, on, tl!("AutoSave")));
-                if resp.on_hover_text(tip).clicked() {
+                if said.on_hover_text(&tip).clicked() | resp.on_hover_text(tip).clicked() {
                     press_autosave(app);
                 }
                 // AutoFormat switch, beside AutoSave: typed Arabic digits become Thai digits.
                 ui.add_space(8.0);
-                ui.label(egui::RichText::new(crate::i18n::tc("titlebar", "AutoFormat")).font(regular(11.5)).color(t.text_dim));
+                let said = ui.add(words(crate::i18n::tc("titlebar", "AutoFormat"), t.text_dim));
                 let (r, resp) = title_switch(ui, &t, app.session.prefs.auto_thai_digits, false);
                 // Alt, Z, F: the switch's keytip.
                 if app.ui.keytips == crate::keytips::Phase::Tabs && "ZF".starts_with(app.ui.keytip_prefix.as_str()) {
@@ -310,7 +312,7 @@ pub fn title_bar(app: &mut WordApp, ui: &mut Ui) {
                 let tip = tl!("Convert to Thai Digits");
                 let on = app.session.prefs.auto_thai_digits;
                 resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, on, tip));
-                if resp.on_hover_text(tip).clicked() {
+                if said.on_hover_text(tip).clicked() | resp.on_hover_text(tip).clicked() {
                     press_autoformat(app);
                 }
                 ui.add_space(8.0);
@@ -325,7 +327,7 @@ pub fn title_bar(app: &mut WordApp, ui: &mut Ui) {
                     let initials: String = app.session.user_initials().chars().take(2).collect();
                     ui.painter().text(r.center(), Align2::CENTER_CENTER, initials, semibold(10.5), t.on_accent);
                     crate::widgets::name_button(&resp, tl!("Account"));
-                    let resp = resp.on_hover_text(format!("{} — set your name in File › Options", app.session.author));
+                    let resp = resp.on_hover_text(crate::i18n::fmt(tl!("{name}: set your name in File › Options"), &[("name", &app.session.author)]));
                     egui::Popup::menu(&resp).show(|ui| {
                         ui.label(tl!("Editing"));
                         ui.separator();
@@ -400,6 +402,19 @@ pub fn title_bar(app: &mut WordApp, ui: &mut Ui) {
                 app.keytip_rects.push((Rect::from_min_size(pos2(at, full.center().y - 8.0), vec2(16.0, 16.0)), "B".into()));
             }
             if cx - w / 2.0 > qat_end + 10.0 && cx + w / 2.0 < right_start - 10.0 {
+                // A click on the name renames the document; a drag still moves the window.
+                let place = Rect::from_center_size(pos2(cx, full.center().y), vec2(w + 12.0, TypeRung::Chrome.line_height() + 6.0));
+                let resp = ui.interact(place, ui.id().with("title_name"), Sense::click_and_drag());
+                crate::widgets::name_button(&resp, &title);
+                if resp.hovered() || resp.has_focus() {
+                    ui.painter().rect_filled(place, 4.0, t.hover);
+                }
+                if resp.drag_started() {
+                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::StartDrag);
+                }
+                if resp.on_hover_text(tl!("Rename Document")).clicked() {
+                    let _ = app.run("file.rename", json!({}));
+                }
                 paint_text(
                     ui.painter(),
                     pos2(cx - w / 2.0, full.center().y - TypeRung::Chrome.line_height() / 2.0),
@@ -431,7 +446,8 @@ pub fn status_bar(app: &mut WordApp, ui: &mut Ui) {
                 // The texts stop before the controls on the right, whose width is the last frame's.
                 let controls_w = ui.data(|d| d.get_temp::<f32>(controls_key)).unwrap_or(0.0);
                 let limit = ui.max_rect().max.x - controls_w - 14.0;
-                let message = app.status_msg.as_ref().filter(|(_, at)| crate::now_ms() - at < 6000.0).map(|(m, _)| m.clone());
+                let message =
+                    app.status_msg.as_ref().filter(|(_, at)| crate::now_ms() - at < 6000.0).map(|(m, _)| crate::i18n::refusal(m).into_owned());
                 let message_w = message
                     .as_deref()
                     .map_or(0.0, |m| text_width(ui.painter(), m, &TypeRung::Caption.regular(), TypeRung::Caption.tracking(), t.accent_text) + 1.0);

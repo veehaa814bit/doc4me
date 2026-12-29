@@ -178,7 +178,7 @@ pub(crate) fn show(app: &mut WordApp, ui: &mut Ui, f: &mut PropertiesForm) -> bo
         }
     });
     if !f.message.is_empty() {
-        let said = ui.colored_label(crate::theme::Tokens::get(ui.ctx()).red, f.message.as_str());
+        let said = ui.colored_label(crate::theme::Tokens::get(ui.ctx()).red, crate::i18n::refusal(f.message.as_str()));
         ui.ctx().accesskit_node_builder(said.id, |node| node.set_live(Live::Assertive));
     }
     ui.label(egui::RichText::new(tl!("Properties that aren't text, such as numbers and dates, can only be deleted.")).small().weak());

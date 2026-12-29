@@ -47,7 +47,7 @@ macro_rules! swap_shared {
         std::mem::swap(&mut $a.windows, &mut $b.windows);
         std::mem::swap(&mut $a.last_autosave, &mut $b.last_autosave);
         std::mem::swap(&mut $a.dirty_since, &mut $b.dirty_since);
-        std::mem::swap(&mut $a.autosave_path, &mut $b.autosave_path);
+        std::mem::swap(&mut $a.autosave_file, &mut $b.autosave_file);
         std::mem::swap(&mut $a.cloud_target, &mut $b.cloud_target);
         // Answers that arrive between frames come to the document's first window.
         std::mem::swap(&mut $a.awaiting_save, &mut $b.awaiting_save);
@@ -110,7 +110,7 @@ window_state! {
     outline_prev_tab: Option<String>,
     smart_art_item: Option<usize>,
     smart_art_typing: Option<usize>,
-    autosave_path: Option<std::path::PathBuf>,
+    autosave_file: crate::documents::AutoSaveFile,
     cloud_target: Option<crate::cloud_drive::CloudFile>,
     awaiting_save: Option<crate::AwaitingSave>,
     info_editing: Option<(&'static str, u64)>,
@@ -231,7 +231,7 @@ impl WordApp {
         }
         let mut state = WindowState { shown_document: doc, tab: "home".into(), ..Default::default() };
         state.canvas.scale = self.canvas.scale;
-        self.unpark(doc, &mut state.canvas, &mut state.windows, &mut state.autosave_path, &mut state.cloud_target);
+        self.unpark(doc, &mut state.canvas, &mut state.windows, &mut state.autosave_file, &mut state.cloud_target);
         self.doc_windows.opened = self.doc_windows.opened.saturating_add(1);
         let id = self.doc_windows.opened;
         self.doc_windows.places.push((id, self.doc_windows.active, None));
@@ -255,7 +255,7 @@ impl WordApp {
         let gone = self.doc_windows.others.swap_remove(at);
         let s = gone.state;
         if self.session.is_open(doc) {
-            self.park(doc, &s.canvas, s.windows, s.autosave_path, s.cloud_target);
+            self.park(doc, &s.canvas, s.windows, s.autosave_file, s.cloud_target);
         }
         self.take_over(gone.id);
     }
@@ -334,6 +334,17 @@ impl WordApp {
         }
     }
 
+    /// Do `f` in the window showing `doc`, if there is one, and go back: what it opens waits there.
+    pub(crate) fn beside_in_window_of(&mut self, doc: u64, f: impl FnOnce(&mut WordApp)) {
+        let home = self.doc_windows.active;
+        if let Some(id) = self.doc_windows.showing(doc).filter(|id| self.enter(*id)) {
+            f(self);
+            if self.doc_windows.active == id {
+                self.enter(home);
+            }
+        }
+    }
+
     pub(crate) fn has_window(&self, doc: u64) -> bool {
         self.doc_windows.showing(doc).is_some()
     }
@@ -365,10 +376,11 @@ impl WordApp {
         all.get(to).is_some_and(|(_, doc)| self.show_document_window(*doc))
     }
 
-    /// The first window's close button with other document windows open: its document closes
-    /// (asking about changes) and another window moves there. True when that is under way.
+    /// The first window's close button with other windows open: its document closes (asking about
+    /// changes), or stays in its other windows, and another window moves there. True when that is
+    /// under way.
     pub(crate) fn close_first_window(&mut self) -> bool {
-        if self.doc_windows.others.is_empty() || self.quit_requested {
+        if self.quit_requested || (self.doc_windows.others.is_empty() && !crate::windows::others_show_it(self)) {
             return false;
         }
         self.activate_window(0);
@@ -868,14 +880,100 @@ mod tests {
     #[test]
     fn each_window_keeps_its_documents_state() {
         let (mut d, [one, _, three]) = three();
-        d.app.autosave_path = Some("three.docx".into());
+        d.app.autosave_file.allow(Some(&"three.docx".into()));
         d.app.run("caret.docEnd", json!({})).unwrap();
         d.app.run("view.switchWindows", json!({"id": one})).unwrap();
         d.frames(2);
-        assert_eq!(d.app.autosave_path, None);
+        assert_eq!(d.app.autosave_file.allowed, None);
         d.app.run("view.switchWindows", json!({"id": three})).unwrap();
         d.frames(2);
-        assert_eq!(d.app.autosave_path.as_deref(), Some(std::path::Path::new("three.docx")));
+        assert_eq!(d.app.autosave_file.allowed.as_deref(), Some(std::path::Path::new("three.docx")));
         assert_eq!(d.app.session.sel.focus.off, "Three".len());
+    }
+
+    /// Closing the first of two windows on a document closes that window alone, without asking: the
+    /// other one, with its caret, zoom and ribbon tab, takes its place. The last window asks.
+    #[test]
+    fn closing_the_first_window_on_a_document_keeps_the_other_one() {
+        let app = || WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::from_text("Kept")), Services::default());
+        for how in ["the close button", "Close"] {
+            let mut d = Desktop::new(app());
+            let doc = d.app.session.document_id();
+            d.app.run("caret.docEnd", json!({})).unwrap();
+            d.app.run("text.insert", json!({"text": "!"})).unwrap();
+            d.app.run("view.newWindow", json!({})).unwrap();
+            d.frames(3);
+            d.app.run("caret.docStart", json!({})).unwrap();
+            d.app.run("view.zoom", json!({"value": 150})).unwrap();
+            d.app.ui.tab = "Layout".into();
+            d.frames(1);
+            if how == "Close" {
+                d.app.run("file.close", json!({})).unwrap();
+            } else {
+                assert!(!d.app.close_requested(), "the app stays: another window is open");
+            }
+            d.frames(2);
+            assert!(d.app.dialog.is_none(), "{how}: nothing is lost, so nothing is asked");
+            assert_eq!((body(&d).as_str(), d.app.session.dirty, d.app.session.document_id()), ("Kept!", true, doc), "{how}");
+            assert_eq!((d.app.windows.numbers(), d.drawn()), (vec![1], 0), "{how}: one window is left");
+            assert_eq!((d.app.session.sel.focus.off, d.app.ui.tab.as_str()), (5, "Home"), "{how}: the second window's view");
+            assert!(d.app.session.view.zoom < 1.4, "{how}: {}", d.app.session.view.zoom);
+            assert!(!d.app.sent_title.contains(":1"), "{how}: the plain name again: {}", d.app.sent_title);
+            d.app.run("file.close", json!({})).unwrap();
+            assert!(matches!(d.app.dialog, Some(Dialog::SaveChanges { .. })), "{how}: the last window asks");
+        }
+    }
+
+    /// An agent's Close of a document in two windows closes the window alone, needs no `force`, and
+    /// with `save` writes the document first.
+    #[test]
+    fn an_agents_close_of_one_of_two_windows_keeps_the_document() {
+        let dir = std::env::temp_dir().join(format!("doc4me-close-view-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("shared.docx");
+        let mut d = Desktop::new(WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::from_text("One")), Services::default()));
+        d.app.autosave = false;
+        d.app.run("file.save", json!({"path": path.to_string_lossy()})).unwrap();
+        let written = std::fs::read(&path).unwrap();
+        let close = |d: &mut Desktop, params: serde_json::Value| {
+            d.app.run("view.newWindow", json!({})).unwrap();
+            d.frames(3);
+            assert_eq!(d.app.windows.numbers(), [1, 2]);
+            let (req, _reply) = crate::ControlRequest::new("engine.execute", json!({"command": "file.close", "params": params}));
+            let ctx = d.ctx.clone();
+            let crate::control::Outcome::Done(r) = crate::control::handle(&mut d.app, &ctx, &req) else { panic!("no reply") };
+            assert_eq!(r["ok"], true, "{r}");
+            d.frames(2);
+            assert_eq!((d.app.windows.numbers(), d.app.session.documents().len()), (vec![1], 1));
+        };
+        d.app.run("text.insert", json!({"text": "more "})).unwrap();
+        close(&mut d, json!({}));
+        assert_eq!((body(&d).as_str(), d.app.session.dirty), ("more One", true));
+        close(&mut d, json!({"force": true}));
+        assert_eq!((body(&d).as_str(), d.app.session.dirty), ("more One", true), "forced: still only the window");
+        close(&mut d, json!({"save": true}));
+        assert_eq!((body(&d).as_str(), d.app.session.dirty), ("more One", false));
+        assert_ne!(std::fs::read(&path).unwrap(), written, "written first");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// What an agent's command asks of the window (File › Print) for the document of another window
+    /// opens there; the active window and its document stay as they are.
+    #[test]
+    fn a_request_for_another_windows_document_is_answered_there() {
+        let (mut d, [one, _, three]) = three();
+        assert_eq!(d.app.session.document_id(), three);
+        let run = |d: &mut Desktop, command: &str| {
+            let (req, _reply) = crate::ControlRequest::new("engine.execute", json!({"command": command, "doc": one}));
+            let ctx = d.ctx.clone();
+            let crate::control::Outcome::Done(r) = crate::control::handle(&mut d.app, &ctx, &req) else { panic!("no reply") };
+            assert_eq!(r["ok"], true, "{r}");
+        };
+        run(&mut d, "file.print");
+        d.frames(2);
+        assert_eq!((d.app.session.document_id(), d.app.ui.backstage), (three, false), "the active window stays");
+        d.app.run("view.switchWindows", json!({"id": one})).unwrap();
+        d.frames(1);
+        assert_eq!((d.app.ui.backstage, d.app.ui.backstage_page.as_str()), (true, "print"), "its Print page is open");
     }
 }

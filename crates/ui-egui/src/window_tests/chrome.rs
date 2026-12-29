@@ -215,3 +215,62 @@ fn the_font_dialog_warns_for_a_missing_font_over_a_selection() {
     // The ribbon's box over the selection shows the selected text's font: the list decides.
     assert!(a.font_box_warning("Doc4Me Dialog Gone").is_none());
 }
+
+/// The name in the title bar is a button that renames the document; the box opens with the name
+/// selected, Escape leaves it as it was.
+#[test]
+fn a_click_on_the_title_renames_the_document() {
+    use crate::window_rig::{Window, frames};
+    use doc4me_doc::Document;
+    use doc4me_engine::Session;
+    use egui::accesskit::Role;
+    let mut h = harness(WordApp::new(Session::new(Document::from_text("Some text")), Default::default()));
+    frames(&mut h, 3);
+    let title = |h: &Window| format!("{} — Not saved", h.state().title_stem());
+    let click = |h: &mut Window| {
+        h.get_by_role_and_label(Role::Button, &title(h)).click();
+        frames(h, 3);
+    };
+    let open = |h: &Window| matches!(h.state().dialog, Some(crate::dialogs::Dialog::RenameDocument { .. }));
+    click(&mut h);
+    assert!(open(&h));
+    h.event(egui::Event::Text("Project notes".into()));
+    frames(&mut h, 2);
+    h.get_by_role_and_label(Role::Button, "Rename").click();
+    frames(&mut h, 3);
+    assert!(!open(&h));
+    assert_eq!(h.state().title_stem(), "Project notes");
+    assert!(!h.state().session.dirty && h.state().session.path.is_none());
+    click(&mut h);
+    assert!(open(&h));
+    h.key_press(egui::Key::Escape);
+    frames(&mut h, 3);
+    assert!(!open(&h));
+    assert_eq!(h.state().title_stem(), "Project notes");
+}
+
+/// The word beside the AutoSave switch is part of it. A file opened from disk is turned on by it.
+#[test]
+fn clicking_the_autosave_label_turns_the_switch() {
+    use crate::window_rig::frames;
+    use doc4me_doc::Document;
+    use doc4me_engine::Session;
+    use egui::accesskit::Role;
+    let dir = std::env::temp_dir().join(format!("doc4me-autosave-label-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("report.docx");
+    let mut made = Session::new(Document::from_text("Saved"));
+    made.run("file.saveAs", &json!({"path": path.to_string_lossy()})).unwrap();
+    let mut h = harness(WordApp::new(Session::new(Document::new()), Default::default()));
+    h.state_mut().run("file.open", json!({"path": path.to_string_lossy()})).unwrap();
+    frames(&mut h, 3);
+    assert!(!h.state().autosaves());
+    let at = h.get_by_role_and_label(Role::Label, "AutoSave").rect().center();
+    click_at(&mut h, at, egui::PointerButton::Primary);
+    frames(&mut h, 2);
+    assert!(h.state().autosaves(), "on, without Save As");
+    click_at(&mut h, at, egui::PointerButton::Primary);
+    frames(&mut h, 2);
+    assert!(!h.state().autosaves());
+    let _ = std::fs::remove_dir_all(&dir);
+}

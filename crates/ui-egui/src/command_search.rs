@@ -253,7 +253,7 @@ pub(crate) fn show(app: &mut WordApp, ui: &mut Ui, query: &mut String) -> bool {
     for (row, (c, on)) in hits.iter().zip(&usable).enumerate() {
         let sc = crate::widgets::shortcut_text(app, c.id);
         let label = format!("{}   —   {}", tl!(c.label), crate::i18n::location(c.location));
-        if ui.add_enabled(*on, egui::Button::new(label).selected(row == at).shortcut_text(sc).min_size(vec2(380.0, 0.0))).clicked() {
+        if ui.add_enabled(*on, crate::widgets::menu_row(label, sc).selected(row == at).min_size(vec2(380.0, 0.0))).clicked() {
             chosen = Some(row);
         }
     }

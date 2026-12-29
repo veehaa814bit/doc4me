@@ -332,8 +332,9 @@ impl CaptionForm {
                 labels.push(l.clone());
             }
         }
-        // In a table the caption is for the table.
-        let in_table = app.session.sel.focus.path.depth() > 0
+        // In a table the caption is for the table, but that of a picture or shape in a cell is its own.
+        let in_table = doc4me_engine::cmd::objects::object_selection(&app.session).is_none()
+            && app.session.sel.focus.path.depth() > 0
             && app
                 .session
                 .doc
@@ -766,7 +767,7 @@ fn mark_ui(app: &mut WordApp, ui: &mut Ui, f: &mut MarkForm) -> Next {
         ui.checkbox(&mut f.italic, tl!("Italic"));
     });
     if !f.message.is_empty() {
-        ui.label(egui::RichText::new(&f.message).small());
+        ui.label(egui::RichText::new(crate::i18n::refusal(&f.message)).small());
     }
     let mut close = false;
     ui.add_space(8.0);
@@ -829,7 +830,7 @@ fn mark_toc_ui(app: &mut WordApp, ui: &mut Ui, f: &mut MarkTocForm) -> Next {
         ui.end_row();
     });
     if !f.message.is_empty() {
-        ui.label(egui::RichText::new(&f.message).small());
+        ui.label(egui::RichText::new(crate::i18n::refusal(&f.message)).small());
     }
     let mut close = false;
     ui.add_space(8.0);
@@ -1097,7 +1098,7 @@ fn mark_citation_ui(app: &mut WordApp, ui: &mut Ui, f: &mut MarkCitationForm) ->
         return go(RefsDialog::EditCategory { back: f.clone(), selected, name });
     }
     if !f.message.is_empty() {
-        ui.label(egui::RichText::new(&f.message).small());
+        ui.label(egui::RichText::new(crate::i18n::refusal(&f.message)).small());
     }
     let mut close = false;
     ui.add_space(8.0);

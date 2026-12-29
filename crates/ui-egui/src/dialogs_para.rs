@@ -247,7 +247,7 @@ pub fn sort(app: &mut WordApp, ui: &mut Ui, descending: &mut bool, over: Option<
     ui.radio_value(descending, false, tl!("Ascending"));
     ui.radio_value(descending, true, tl!("Descending"));
     if !message.is_empty() {
-        ui.colored_label(ui.visuals().error_fg_color, message.as_str());
+        ui.colored_label(ui.visuals().error_fg_color, crate::i18n::refusal(message.as_str()));
     }
     let (ok, cancel) = buttons(ui, tl!("OK"));
     if ok {

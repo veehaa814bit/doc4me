@@ -1792,11 +1792,12 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             ui.label(tl!("Document name"));
             let r = ui.add(egui::TextEdit::singleline(name).desired_width(320.0).char_limit(200));
             if *focus {
-                r.request_focus();
+                // The name is there to be typed over.
+                select_field(ui, &r, name);
                 *focus = false;
             }
             if !message.is_empty() {
-                ui.colored_label(ui.visuals().error_fg_color, message.as_str());
+                ui.colored_label(ui.visuals().error_fg_color, crate::i18n::refusal(message.as_str()));
             }
             let (ok, cancel) = buttons(ui, tl!("Rename"));
             if cancel {
@@ -2426,14 +2427,14 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                 });
             }
             if !message.is_empty() {
-                ui.label(egui::RichText::new(message.as_str()).weak());
+                ui.label(egui::RichText::new(crate::i18n::refusal(message.as_str())).weak());
             }
             let mut close = false;
             ui.horizontal(|ui| {
                 if *replace_mode {
                     if ui.button(tl!("Replace All")).clicked() {
                         match app.run("edit.replaceAll", opts.clone()) {
-                            Ok(r) => *message = format!("All done. We made {} replacements.", r["replaced"]),
+                            Ok(r) => *message = crate::i18n::fmt(tl!("All done. We made {n} replacements."), &[("n", &r["replaced"].to_string())]),
                             Err(e) => *message = e,
                         }
                     }
@@ -2444,7 +2445,12 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                 if ui.button(tl!("Find Next")).clicked() || ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                     // One step per click: `edit.find` would select a match itself, and the step after it skip one.
                     match app.run("edit.findNext", opts.clone()) {
-                        Ok(r) => *message = format!("Match {} of {}", r["index"].as_u64().unwrap_or(0) + 1, r["count"]),
+                        Ok(r) => {
+                            *message = {
+                                let n = r["index"].as_u64().unwrap_or(0).saturating_add(1).to_string();
+                                crate::i18n::fmt(tl!("Match {n} of {count}"), &[("n", &n), ("count", &r["count"].to_string())])
+                            }
+                        }
                         Err(e) => *message = e,
                     }
                 }
@@ -2831,7 +2837,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             ui.label(tl!("Your changes will be lost if you don't save them."));
             if !message.is_empty() {
                 ui.add_space(4.0);
-                ui.label(egui::RichText::new(message.as_str()).color(ui.visuals().error_fg_color));
+                ui.label(egui::RichText::new(crate::i18n::refusal(message.as_str())).color(ui.visuals().error_fg_color));
             }
             ui.add_space(8.0);
             let buttons = ui.horizontal(|ui| {
@@ -2965,7 +2971,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                 }
             });
             if !message.is_empty() {
-                ui.label(egui::RichText::new(message.as_str()).small().color(ui.visuals().error_fg_color));
+                ui.label(egui::RichText::new(crate::i18n::refusal(message.as_str())).small().color(ui.visuals().error_fg_color));
             }
             let (ok, cancel) = buttons(ui, tl!("OK"));
             if ok && !password.is_empty() {
@@ -3010,7 +3016,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                 .weak(),
             );
             if !message.is_empty() {
-                ui.label(egui::RichText::new(message.as_str()).small().color(ui.visuals().error_fg_color));
+                ui.label(egui::RichText::new(crate::i18n::refusal(message.as_str())).small().color(ui.visuals().error_fg_color));
             }
             let (ok, cancel) = buttons(ui, tl!("OK"));
             if ok {
@@ -3062,7 +3068,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             }
             ui.label(egui::RichText::new("PAGE · NUMPAGES · DATE \\@ \"MMMM d, yyyy\" · AUTHOR · TITLE · SEQ Figure").small().weak());
             if !message.is_empty() {
-                ui.label(egui::RichText::new(message.as_str()).small().weak());
+                ui.label(egui::RichText::new(crate::i18n::refusal(message.as_str())).small().weak());
             }
             let (ok, cancel) = buttons(ui, tl!("OK"));
             if ok && !code.trim().is_empty() {
@@ -3098,7 +3104,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             });
             ui.checkbox(headers, tl!("First row of data contains column headers"));
             if !message.is_empty() {
-                ui.label(egui::RichText::new(message.as_str()).color(Tokens::get(ui.ctx()).red));
+                ui.label(egui::RichText::new(crate::i18n::refusal(message.as_str())).color(Tokens::get(ui.ctx()).red));
             }
             let (ok, cancel) = buttons(ui, tl!("OK"));
             if ok || picked {
@@ -3129,7 +3135,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                 ui.add(crate::widgets::text_line(text));
             });
             if !message.is_empty() {
-                ui.label(egui::RichText::new(message.as_str()).small().weak());
+                ui.label(egui::RichText::new(crate::i18n::refusal(message.as_str())).small().weak());
             }
             let (ok, cancel) = buttons(ui, tl!("Find"));
             if ok && !text.trim().is_empty() {
@@ -3385,7 +3391,7 @@ fn recipient_list(
         }
     });
     if !message.is_empty() {
-        ui.label(egui::RichText::new(message.as_str()).color(Tokens::get(ui.ctx()).red));
+        ui.label(egui::RichText::new(crate::i18n::refusal(message.as_str())).color(Tokens::get(ui.ctx()).red));
     }
     let (ok, cancel) = buttons(ui, tl!("OK"));
     if !ok {

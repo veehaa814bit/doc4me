@@ -286,3 +286,99 @@ fn the_status_bar_offers_what_it_counts() {
     b.apply_prefs(serde_json::from_slice(&saved).unwrap());
     assert_eq!(b.ui.status_count, crate::ui_commands::StatusCount::Characters);
 }
+
+/// Where the line with `text` is on screen, from the top of the view.
+fn line_of(h: &mut Window, text: &str) -> f32 {
+    let at = {
+        let doc = &h.state().session.doc;
+        let i = (0..doc.body.len()).find(|&i| doc.body[i].as_para().is_some_and(|p| p.text.starts_with(text))).unwrap();
+        doc4me_doc::Pos::body(i, 0)
+    };
+    let caret = h.state_mut().session.layout().caret_on(&at, 0).unwrap();
+    let screen = page_to_screen(h.state_mut(), caret.page, caret.x, caret.top).unwrap();
+    screen.y - h.state().canvas.canvas_rect.unwrap().min.y
+}
+
+/// Web Layout wraps its text to the window: at once when it is entered or zoomed, once a resize has
+/// come to rest otherwise. The other views keep their width.
+#[test]
+fn web_layout_is_as_wide_as_the_window() {
+    let long = "A long paragraph that wraps across the work area. ".repeat(60);
+    let text: Vec<String> = (0..40).map(|i| format!("Paragraph {i}. {long}")).collect();
+    let mut h = builder().with_size(vec2(1400.0, 760.0)).with_step_dt(1.0 / 60.0).build_app(app(&text.join("\n")));
+    frames(&mut h, 10);
+    h.state_mut().run("caret.docStart", json!({})).unwrap();
+    h.state_mut().run("view.webLayout", json!({})).unwrap();
+    frames(&mut h, 2);
+    let wide = h.state().session.view.web_width;
+    let (view, page) = (h.state().canvas.canvas_rect.unwrap(), h.state().canvas.page_rects[0]);
+    assert!(wide > 900.0, "not the 800 points of before: {wide}");
+    assert!(page.left() >= view.left() && page.right() <= view.right() && page.width() > view.width() - 60.0, "{page:?} in {view:?}");
+    frames(&mut h, 20);
+    assert_eq!(h.state().session.view.web_width, wide, "settled");
+
+    // Reading further down, a narrower window keeps the line at the top where it is.
+    let offset = {
+        let y = line_of(&mut h, "Paragraph 20.");
+        h.state().canvas.scroll_offset + vec2(0.0, y)
+    };
+    h.state_mut().canvas.scroll_request = Some(offset);
+    frames(&mut h, 20);
+    assert!(line_of(&mut h, "Paragraph 20.").abs() < 2.0);
+    for w in [1300.0, 1200.0, 1100.0] {
+        h.set_size(vec2(w, 760.0));
+        frames(&mut h, 1);
+        assert_eq!(h.state().session.view.web_width, wide, "not wrapped at every step of a resize");
+    }
+    frames(&mut h, 30);
+    let narrow = h.state().session.view.web_width;
+    assert!(narrow < wide - 150.0, "{narrow}");
+    assert!(line_of(&mut h, "Paragraph 20.").abs() < 2.0, "{}", line_of(&mut h, "Paragraph 20."));
+
+    // A zoom wraps at once: at 200% the window holds half as many points.
+    h.state_mut().run("view.zoom", json!({"value": 200})).unwrap();
+    frames(&mut h, 1);
+    let at_200 = h.state().session.view.web_width;
+    assert!((at_200 - narrow / 2.0).abs() < 2.0, "{narrow} -> {at_200}");
+    let shown = h.state_mut().session.layout().pages[0].w;
+    assert_eq!(shown, at_200);
+    h.state_mut().run("view.zoom", json!({"value": 100})).unwrap();
+    frames(&mut h, 20);
+    // So narrow a window that no text fits still has a page.
+    h.set_size(vec2(60.0, 760.0));
+    frames(&mut h, 30);
+    assert!(h.state().session.view.web_width >= 144.0);
+    h.state_mut().run("view.draft", json!({})).unwrap();
+    frames(&mut h, 2);
+    assert_eq!(h.state_mut().session.layout().pages[0].w, 800.0, "Draft keeps its column");
+}
+
+/// Ctrl + wheel in Web Layout keeps the text under the pointer there, although every step wraps
+/// the lines anew.
+#[test]
+fn a_wheel_zoom_in_web_layout_keeps_the_text_under_the_pointer() {
+    let text: Vec<String> = (0..80).map(|i| format!("Paragraph {i}. {}", "words that wrap along the line ".repeat(30))).collect();
+    let mut a = app(&text.join("\n"));
+    a.run("ui.animations", json!({"value": "off"})).unwrap();
+    let mut h = builder().with_size(vec2(1300.0, 760.0)).with_step_dt(1.0 / 60.0).build_app(a);
+    frames(&mut h, 10);
+    h.state_mut().run("view.webLayout", json!({})).unwrap();
+    frames(&mut h, 10);
+    let offset = {
+        let y = line_of(&mut h, "Paragraph 40.");
+        h.state().canvas.scroll_offset + vec2(0.0, y - 300.0)
+    };
+    h.state_mut().canvas.scroll_request = Some(offset);
+    frames(&mut h, 20);
+    let view = h.state().canvas.canvas_rect.unwrap();
+    let y = line_of(&mut h, "Paragraph 40.");
+    h.event(Event::PointerMoved(egui::pos2(view.min.x + 60.0, view.min.y + y + 6.0)));
+    frames(&mut h, 2);
+    for _ in 0..3 {
+        wheel(&mut h, 1.0, Modifiers::COMMAND);
+        frames(&mut h, 10);
+        let now = line_of(&mut h, "Paragraph 40.");
+        assert!((now - y).abs() < 14.0, "{y} -> {now}");
+    }
+    assert!(h.state().session.view.zoom > 1.2, "{}", h.state().session.view.zoom);
+}

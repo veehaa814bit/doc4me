@@ -32,7 +32,7 @@ use std::cell::Cell;
 use std::sync::OnceLock;
 
 use catalog::Catalog;
-pub(crate) use messages::{accessibility_issue, proof_message};
+pub(crate) use messages::{accessibility_issue, proof_message, refusal};
 
 /// Languages the interface draws only imperfectly ([`Lang::renders_imperfectly`]): Indic scripts
 /// need shaping and Arabic-script and Hebrew text needs right-to-left layout as well.

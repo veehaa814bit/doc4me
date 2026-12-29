@@ -67,6 +67,13 @@ pub const LABEL_LINE_H: f32 = 15.0;
 const _: () = assert!(BIG_LABEL_Y + LABEL_PITCH + LABEL_LINE_H <= CONTENT_H);
 const _: () = assert!(BIG_ICON_Y + 16.0 <= BIG_LABEL_Y);
 
+/// A menu row: its text and the keys of its command, if it has any. (A place left empty for them
+/// would end the row's name in a space.)
+pub(crate) fn menu_row<'a>(text: impl egui::IntoAtoms<'a>, keys: String) -> egui::Button<'a> {
+    let row = egui::Button::new(text);
+    if keys.is_empty() { row } else { row.shortcut_text(keys) }
+}
+
 /// Shortcut text for a command (`⌘B` on macOS, `Ctrl+B` elsewhere): its first key in effect,
 /// custom keys included (Customize Keyboard).
 pub fn shortcut_text(app: &WordApp, id: &str) -> String {

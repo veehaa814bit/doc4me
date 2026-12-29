@@ -161,8 +161,9 @@ pub(crate) fn from_system(s: &mut Session, v: &Value) -> Option<(Fragment, Origi
     let html = p::str(v, "html").filter(|h| !h.trim().is_empty());
     let rtf = p::str(v, "rtf").filter(|r| looks_like_rtf(r));
     // HTML naming its pictures by local file (Word's clipboard HTML) would lose them: RTF, which
-    // carries them, goes first then.
-    let rtf_first = rtf.is_some() && html.is_some_and(names_local_pictures);
+    // carries them, goes first then. So does a copied picture whose HTML only has its web address.
+    let only_an_address = |h: &str| !doc4me_formats::html::has_text(html_fragment(h)) && !h.contains("data:image");
+    let rtf_first = rtf.is_some() && html.is_some_and(|h| names_local_pictures(h) || only_an_address(h));
     for use_rtf in if rtf_first { [true, false] } else { [false, true] } {
         let doc = if use_rtf {
             rtf.and_then(|r| doc4me_formats::rtf::import(r.as_bytes()).ok())
@@ -177,6 +178,26 @@ pub(crate) fn from_system(s: &mut Session, v: &Value) -> Option<(Fragment, Origi
         }
     }
     None
+}
+
+/// Whether a copy another program put on the clipboard as a picture, with these formats beside it
+/// (`text`, `html` and `rtf`), is that picture: they hold nothing else. A browser's Copy Image adds
+/// HTML with the picture's address, and may add the address or the description as text. Formatted
+/// text, or RTF that carries the picture with its size and cropping, is pasted instead.
+pub fn picture_first(v: &Value) -> bool {
+    let html = p::str(v, "html").map(html_fragment);
+    let text = p::str(v, "text").unwrap_or("").trim();
+    if !text.is_empty() && !html.is_some_and(|h| doc4me_formats::html::is_named_picture(h, text)) {
+        return false;
+    }
+    if html.is_some_and(doc4me_formats::html::has_text) {
+        return false;
+    }
+    let rtf = p::str(v, "rtf").filter(|r| looks_like_rtf(r) && r.len() <= MAX_PASTE_BYTES);
+    !rtf.and_then(|r| doc4me_formats::rtf::import(r.as_bytes()).ok()).is_some_and(|d| {
+        // Beside HTML that is the picture alone, the text of an RTF only stands in for it.
+        !d.media.is_empty() || (html.is_none() && !d.plain_text(doc4me_doc::StoryRef::Body).trim().is_empty())
+    })
 }
 
 /// Whether clipboard HTML shows pictures from local files (`file:` sources, Office's VML image

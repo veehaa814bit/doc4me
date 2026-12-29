@@ -508,6 +508,8 @@ impl WordApp {
                     AfterSave::AutoSave => {
                         if saved {
                             self.autosave = true;
+                            self.session.autosave = true;
+                            self.autosave_file.off = false;
                         }
                         Ok(json!({"saved": saved}))
                     }

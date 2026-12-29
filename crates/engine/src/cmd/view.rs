@@ -77,7 +77,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("view.objectPane", "Object Pane", "View › Panes", |s, v| toggle(s, v, |x| &mut x.object_pane))
             .params(r#"{"value"?: bool}"#)
             .pure(),
-        CommandSpec::new("view.formatShapePane", "Format Shape Pane", "Shape Format › Shape Styles", |s, v| toggle(s, v, |x| &mut x.format_pane))
+        CommandSpec::new("view.formatShapePane", "Format Shape Pane", "Shape Format › Shape Styles", |s, v| toggle(s, v, |x| &mut x.object_pane))
             .params(r#"{"value"?: bool}"#)
             .pure(),
         CommandSpec::new("view.zoom", "Zoom", "View › Zoom", zoom)

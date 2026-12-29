@@ -135,7 +135,10 @@ pub fn specs() -> Vec<CommandSpec> {
                     .map(|(a, b, _)| s.doc.para_at(&a).and_then(|p| p.text.get(a.off..b.off).map(str::to_string)).unwrap_or_default())
                     .unwrap_or_default(),
             };
-            doc4me_proof::add_word(&w);
+            // Until the app closes, as in Word: the dictionary, which is saved, doesn't get it.
+            if !w.trim().is_empty() {
+                doc4me_proof::ignore_word(w.trim());
+            }
             s.relayout();
             Ok(json!({"ignored": w}))
         })

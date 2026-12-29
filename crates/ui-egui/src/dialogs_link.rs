@@ -246,7 +246,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui, f: &mut LinkForm) -> bool {
         places(ui, f);
     }
     if !f.message.is_empty() {
-        ui.colored_label(ui.visuals().error_fg_color, f.message.as_str());
+        ui.colored_label(ui.visuals().error_fg_color, crate::i18n::refusal(f.message.as_str()));
     }
     let mut remove = false;
     if f.editing {

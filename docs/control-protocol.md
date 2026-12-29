@@ -125,6 +125,6 @@ active. `ui.*` commands work on the window, so with another document's id they a
 
 **Several objects.** Size, rotation, fill, outline, effects, picture styles and wrapping change every selected object (`select.addObject`) in one undo step, or the text box the caret is in. `review.restrict` stops protection only with `{"stop": true}`.
 
-**Unsaved work.** A control call never opens the Save Changes prompt, so `file.close` and `file.closeDocument` on a document with unsaved changes, and `file.exit` and `app.quit` while any open document has some, are refused with an error that says so. Save first, or pass `"force": true` (only a real boolean `true` counts; for `engine.execute` put it in `params`) to discard the changes. A clean document needs no `force`.
+**Unsaved work.** A control call never opens the Save Changes prompt, so `file.close` and `file.closeDocument` on a document with unsaved changes (a comment being typed is one), and `file.exit` and `app.quit` while any open document has some, are refused with an error that says so. Save first, or pass `"force": true` (only a real boolean `true` counts; for `engine.execute` put it in `params`) to discard the changes. A clean document needs no `force`.
 
 Positions are `{"story": "body" | {"part": n}, "path": [block, row, cell, block, …], "off": byteOffset}`.

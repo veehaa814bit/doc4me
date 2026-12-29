@@ -277,7 +277,7 @@ fn execute_on(app: &mut WordApp, doc: u64, id: &str, mut params: Value) -> Outco
                 None => return err("`id` must be an open document's id"),
             },
         };
-        if app.session.document_dirty(target) && params.get("force").and_then(Value::as_bool) != Some(true) {
+        if app.document_unsaved(target) && params.get("force").and_then(Value::as_bool) != Some(true) {
             return err(UNSAVED);
         }
         // Closed from the shown document, so its window goes with it.
@@ -287,6 +287,7 @@ fn execute_on(app: &mut WordApp, doc: u64, id: &str, mut params: Value) -> Outco
         };
     }
     let r = app.session.with_document(doc, |s| s.run(id, &params));
+    app.handle_requests();
     match r {
         Ok(Ok(v)) => ok(v),
         Ok(Err(e)) | Err(e) => err(e),
@@ -377,7 +378,11 @@ fn discard_refused(app: &WordApp, id: &str, params: &Value) -> Option<&'static s
     if id == "file.exit" {
         return quit_refused(app, params);
     }
-    if !app.session.dirty || !crate::discards_document(id, params) {
+    if !app.document_unsaved(app.session.document_id()) || !crate::discards_document(id, params) {
+        return None;
+    }
+    // With another window on the document only this one closes, and nothing is lost.
+    if id == "file.close" && crate::windows::others_show_it(app) {
         return None;
     }
     // Close with `save` writes the document first, and stays open when that fails.

@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+- Web Layout wraps the text to the window's width and keeps the line you are reading when you zoom or resize.
+- The right-click menu has Keep Text Only, Merge Formatting, Paste Special…, Insert Caption…, Format Shape… and Remove Table of Contents, and keeps the table cells you selected.
+- Pictures can be cropped up to 95% on a side. Pictures from Word cropped by more than 45% no longer change when you adjust the crop.
+- Shape outlines show all 11 dash styles as lines, with line ends, and the Shape pane has a Line section. Drawing canvases have a pane of their own.
+- Closing a document asks first when a comment is still being typed.
+- A picture copied in a browser pastes as a picture, whichever of Ctrl and V you let go first.
+- Ignore All skips a word until you close Doc4Me. It no longer adds the word to your dictionary; words it added before can be removed in File › Options › Proofing.
+- Closing one of several windows on a document closes only that window, and a changed setting applies to every window.
+- AutoSave can be switched on for a file you opened, and stops as soon as you switch it off.
+- Click the document's name in the title bar to rename it.
+- More of Doc4Me's messages, menus and panes are translated into Thai, Russian, Hungarian and Turkish.
 - The Field dialog has STYLEREF, for a heading's text in the header, and capitalization for text fields.
 - The Index and Table of Contents dialogs open with the settings of the one Word made in the document.
 - Caption shows the number it will get and remembers your last label. Table of Figures lists your own labels.

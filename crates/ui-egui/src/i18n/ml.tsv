@@ -3990,3 +3990,259 @@
 	cm	cm
 	mm	mm
 	pi	pi
+	Split Cells…	സെല്ലുകൾ വിഭജിക്കുക…
+	Table Properties…	പട്ടിക പ്രോപ്പർട്ടികൾ…
+	Insert Caption…	ക്യാപ്ഷൻ ചേർക്കുക…
+	Format Shape…	ആകൃതി ഫോർമാറ്റ് ചെയ്യുക…
+	What you typed in a comment isn't saved: {error}	What you typed in a comment isn't saved: {error}
+	{name}: set your name in File › Options	{name}: set your name in File › Options
+	All done. We made {n} replacements.	എല്ലാം പൂർത്തിയായി. മാറ്റിസ്ഥാപിച്ചവയുടെ എണ്ണം: {n}.
+	Match {n} of {count}	Match {n} of {count}
+	no matches	no matches
+	nothing is selected	ഒന്നും തിരഞ്ഞെടുത്തിട്ടില്ല
+	there is nothing to undo	പഴയപടിയാക്കാൻ ഒന്നുമില്ല
+	nothing to repeat	nothing to repeat
+	the clipboard is empty	the clipboard is empty
+	the Clipboard pane is empty	ക്ലിപ്പ്ബോർഡ് പാളി ശൂന്യമാണ്
+	the Spike is empty	ശേഖരം ശൂന്യമാണ്
+	no formatting copied	no formatting copied
+	no edits to go back to yet	no edits to go back to yet
+	the document is protected (read only)	the document is protected (read only)
+	the document is protected	ഡോക്യുമെന്റ് പരിരക്ഷിതമാണ്
+	the document is view only	the document is view only
+	the document is protected: stop protection first	the document is protected: stop protection first
+	the document is protected with a password: stop protection first	the document is protected with a password: stop protection first
+	only comments are allowed in this document	only comments are allowed in this document
+	only the form's fields can be filled in	only the form's fields can be filled in
+	only the editable regions of this protected document can change	only the editable regions of this protected document can change
+	changes to this document are tracked	changes to this document are tracked
+	formatting is limited to the document's styles	formatting is limited to the document's styles
+	the object is locked	the object is locked
+	the cursor isn't in a table	കഴ്സർ പട്ടികയിലല്ല
+	the selection isn't in a table	the selection isn't in a table
+	not in a table	not in a table
+	select two or more cells to merge	ഒന്നിപ്പിക്കാൻ രണ്ടോ അതിലധികമോ സെല്ലുകൾ തിരഞ്ഞെടുക്കുക
+	those cells are already merged	those cells are already merged
+	a table can have at most 63 columns	a table can have at most 63 columns
+	draw the line within one row	draw the line within one row
+	the line doesn't cross a table cell	the line doesn't cross a table cell
+	there's already a border there	there's already a border there
+	draw a rectangle (at least 12 pt each way) outside a table, or a straight horizontal or vertical line across table cells	draw a rectangle (at least 12 pt each way) outside a table, or a straight horizontal or vertical line across table cells
+	draw new tables outside a table; inside one, draw a line to split cells	draw new tables outside a table; inside one, draw a line to split cells
+	too many rows to convert to a table	too many rows to convert to a table
+	select a picture first	ആദ്യം ഒരു ചിത്രം തിരഞ്ഞെടുക്കുക
+	select a picture or shape first	ആദ്യം ഒരു ചിത്രമോ ആകൃതിയോ തിരഞ്ഞെടുക്കുക
+	select a shape first	ആദ്യം ഒരു ആകൃതി തിരഞ്ഞെടുക്കുക
+	select a text box, shape or picture first	select a text box, shape or picture first
+	select a floating picture or shape first	ആദ്യം ഒരു ഫ്ലോട്ടിംഗ് ചിത്രമോ ആകൃതിയോ തിരഞ്ഞെടുക്കുക
+	select a group first	ആദ്യം ഒരു ഗ്രൂപ്പ് തിരഞ്ഞെടുക്കുക
+	select a chart first	ആദ്യം ഒരു ചാർട്ട് തിരഞ്ഞെടുക്കുക
+	select a SmartArt graphic first	select a SmartArt graphic first
+	select two or more pictures or shapes first (Shift+click)	ആദ്യം രണ്ടോ അതിലധികമോ ചിത്രങ്ങളോ ആകൃതികളോ തിരഞ്ഞെടുക്കുക (Shift+ക്ലിക്ക്)
+	objects on different pages can't be grouped	objects on different pages can't be grouped
+	objects in line with text can't be grouped: choose a text wrapping for them first	objects in line with text can't be grouped: choose a text wrapping for them first
+	a shape inside a drawing canvas is selected	a shape inside a drawing canvas is selected
+	drop caps can't go in a table	ഡ്രോപ്പ് ക്യാപ് പട്ടികയിൽ വയ്ക്കാനാവില്ല
+	the paragraph is empty	ഖണ്ഡിക ശൂന്യമാണ്
+	the paragraph starts with a space	ഖണ്ഡിക സ്പേസിൽ തുടങ്ങുന്നു
+	not in a list	not in a list
+	not in a numbered list	not in a numbered list
+	the document has no fields	the document has no fields
+	there is no field in the selection	there is no field in the selection
+	there is no hyperlink at the caret	there is no hyperlink at the caret
+	a table of contents goes in the main text	a table of contents goes in the main text
+	section breaks go in the main text	section breaks go in the main text
+	put the caret in the body text	put the caret in the body text
+	paragraphs don't move across a section break	paragraphs don't move across a section break
+	already at the top	already at the top
+	already at the bottom	already at the bottom
+	select paragraphs in one place to sort	select paragraphs in one place to sort
+	select the characters first	select the characters first
+	the recipient list is empty	the recipient list is empty
+	select recipients first	ആദ്യം സ്വീകർത്താക്കളെ തിരഞ്ഞെടുക്കുക
+	no matching recipient	no matching recipient
+	the document has no sentences to summarize	the document has no sentences to summarize
+	there's nothing to read	there's nothing to read
+	not a supported image (PNG, JPEG, GIF, WebP, BMP, WMF, EMF)	not a supported image (PNG, JPEG, GIF, WebP, BMP, WMF, EMF)
+	image is larger than 200 MB	image is larger than 200 MB
+	the clipboard picture is too large to paste	the clipboard picture is too large to paste
+	the clipboard picture is empty	the clipboard picture is empty
+	the clipboard picture is damaged	the clipboard picture is damaged
+	leave Markdown Source first	leave Markdown Source first
+	only in Outline view	രൂപരേഖാ കാഴ്ചയിൽ മാത്രം
+	not in Read Mode	വായനാ മോഡിൽ പറ്റില്ല
+	not with tracked changes	ട്രാക്ക് ചെയ്ത മാറ്റങ്ങളുള്ളപ്പോൾ പറ്റില്ല
+	Inserting a caption is unavailable while Track Changes is on	Inserting a caption is unavailable while Track Changes is on
+	Inserting or replacing a table of contents is unavailable while Track Changes is on	Inserting or replacing a table of contents is unavailable while Track Changes is on
+	this chart was made in another program: Doc4Me shows it but can't edit it	this chart was made in another program: Doc4Me shows it but can't edit it
+	this SmartArt was made in another program: Doc4Me shows it but can't edit it	this SmartArt was made in another program: Doc4Me shows it but can't edit it
+	A cloud file operation is already in progress.	A cloud file operation is already in progress.
+	Save this cloud file as a Word document (.docx) on your computer.	Save this cloud file as a Word document (.docx) on your computer.
+	Save a password-protected copy to your computer; cloud overwrite doesn't support document passwords.	Save a password-protected copy to your computer; cloud overwrite doesn't support document passwords.
+	The cloud request stopped before it finished.	The cloud request stopped before it finished.
+	Border color must be six hexadecimal digits, optionally prefixed with #	Border color must be six hexadecimal digits, optionally prefixed with #
+	A frameset can contain up to {n} frames	A frameset can contain up to {n} frames
+	Frame {n} needs a safe relative, HTTP(S) or mail URL (up to 2048 bytes)	Frame {n} needs a safe relative, HTTP(S) or mail URL (up to 2048 bytes)
+	Frame {n} name may use letters, digits, _, -, . and : (up to 128 bytes)	Frame {n} name may use letters, digits, _, -, . and : (up to 128 bytes)
+	{field} must be a whole number from 0 to {max}	{field} must be a whole number from 0 to {max}
+	{field} must be a comma-separated list of up to 16 pixel, percentage or * tracks	{field} must be a comma-separated list of up to 16 pixel, percentage or * tracks
+	Frame {n}: {error}	Frame {n}: {error}
+	type the pages to print, like 1-3, 5	type the pages to print, like 1-3, 5
+	no pages to print with these settings	no pages to print with these settings
+	There is no page {n}: the document has {count}	There is no page {n}: the document has {count}
+	Templates you save in your templates folder show up here.	നിങ്ങളുടെ ടെംപ്ലേറ്റ് ഫോൾഡറിൽ സംരക്ഷിക്കുന്ന ടെംപ്ലേറ്റുകൾ ഇവിടെ കാണാം.
+	Interface size in percent	Interface size in percent
+	Square Dot	Square Dot
+	Dash Dot	Dash Dot
+	Long Dash	Long Dash
+	Long Dash Dot	Long Dash Dot
+	Long Dash Dot Dot	Long Dash Dot Dot
+	System Dash	System Dash
+	System Dash Dot	System Dash Dot
+	System Dash Dot Dot	System Dash Dot Dot
+	Cap type	രേഖാഗ്രത്തിന്റെ തരം
+	Flat	പരന്നത്
+	Round	വൃത്താകാരം
+	Solid line	തുടർച്ചയായ രേഖ
+	Line width	Line width
+	Fit Drawing Canvas	Fit Drawing Canvas
+	Expand Drawing Canvas	Expand Drawing Canvas
+	Accept and Move to Next	സ്വീകരിച്ച് അടുത്തതിലേക്ക് പോകുക
+	Reject and Move to Next	നിരസിച്ച് അടുത്തതിലേക്ക് പോകുക
+	Before paragraph	Before paragraph
+	After paragraph	After paragraph
+	Angle	കോൺ
+	Blur	മങ്ങൽ
+	Distance	ദൂരം
+	Font size	അക്ഷരവലുപ്പം
+	Soft edges	Soft edges
+	Soft Edge	മൃദുവായ അരിക്
+	Width	വീതി
+	Height	ഉയരം
+	Applies to new blank documents; open documents keep their current language.	Applies to new blank documents; open documents keep their current language.
+	Default proofing language for new documents	Default proofing language for new documents
+	Language Packs	ഭാഷാ പാക്കുകൾ
+	Article I / Section 1.01 / (a)	Article I / Section 1.01 / (a)
+	Chapter 1	അധ്യായം 1
+	Heading numbers: 1 / 1.1 / 1.1.1	Heading numbers: 1 / 1.1 / 1.1.1
+	Outline I / A / 1	Outline I / A / 1
+	Borders & Shading	Borders & Shading
+	Drop Caps	Drop Caps
+	Highlighting	Highlighting
+	Indents & Spacing	Indents & Spacing
+	Text Flow	Text Flow
+	Thai Distribution	Thai Distribution
+	Pagination	Pagination
+	Tab stops	Tab stops
+	Latin text	Latin text
+	Thai text (complex script)	Thai text (complex script)
+	Brighter +20%	കൂടുതൽ തെളിച്ചം +20%
+	Darker −20%	കൂടുതൽ ഇരുണ്ടത് −20%
+	More Contrast +20%	കൂടുതൽ കോൺട്രാസ്റ്റ് +20%
+	Less Contrast −20%	കുറഞ്ഞ കോൺട്രാസ്റ്റ് −20%
+	Brightness, contrast and sharpness	തെളിച്ചം, കോൺട്രാസ്റ്റ്, മൂർച്ച
+	Sharpen	മൂർച്ച കൂട്ടുക
+	Soften	മൃദുവാക്കുക
+	Saturation and recolor	പൂരിതതയും നിറംമാറ്റവും
+	Full Saturation 100%	പൂർണ്ണ പൂരിതത 100%
+	Muted 50%	മങ്ങിയത് 50%
+	Gray 0%	ചാരനിറം 0%
+	Vivid 200%	ഉജ്ജ്വലം 200%
+	Grayscale	ഗ്രേസ്കെയിൽ
+	Washout	മങ്ങിച്ചത്
+	Picture transparency	ചിത്രത്തിന്റെ സുതാര്യത
+	Picture Style	Picture Style
+	Picture border	ചിത്രത്തിന്റെ അതിര്
+	Picture Corrections	Picture Corrections
+	Frames and effects	ഫ്രെയിമുകളും ഇഫക്റ്റുകളും
+	Simple Frame	ലളിതമായ ഫ്രെയിം
+	Thick Frame	കട്ടിയുള്ള ഫ്രെയിം
+	Rounded	ഉരുണ്ട മൂലകളുള്ളത്
+	Thin	നേർത്തത്
+	Medium	ഇടത്തരം
+	Lock selected object	Lock selected object
+	Rotate 90°	Rotate 90°
+	Rotate 270°	Rotate 270°
+	Start	തുടങ്ങുക
+	End	അവസാനം
+	Shape Corners	Shape Corners
+	Whole Canvas	Whole Canvas
+	Chart Layout	Chart Layout
+	No Title	No Title
+	No Legend	No Legend
+	Show Data Labels	Show Data Labels
+	Hide Data Labels	Hide Data Labels
+	Choose a valid frame border setting	Choose a valid frame border setting
+	Cloud files aren't available in this build.	Cloud files aren't available in this build.
+	Cloud saving is unavailable.	Cloud saving is unavailable.
+	There is no cloud document to save.	There is no cloud document to save.
+	Cloud save response didn't match a pending save.	Cloud save response didn't match a pending save.
+	The document changed while it was being saved. Save it again before continuing.	The document changed while it was being saved. Save it again before continuing.
+	Doc4Me can't change the default apps here; use your system's settings	Doc4Me can't change the default apps here; use your system's settings
+	Columns & Breaks	Columns & Breaks
+	Lists	ലിസ്റ്റുകൾ
+	Theme	തീം
+	Very Tight	Very Tight
+	Very Loose	Very Loose
+	Thai Digits	Thai Digits
+	Define New Bullet…	പുതിയ ബുള്ളറ്റ് നിർവചിക്കുക…
+	Modify Multilevel List…	Modify Multilevel List…
+	Merge and Split	Merge and Split
+	More Styles	More Styles
+	Show Page Number on This Page	Show Page Number on This Page
+	Leave Crop	Leave Crop
+	Convert Line Breaks to Paragraphs	വരി വിഭജനങ്ങൾ ഖണ്ഡികകളാക്കി മാറ്റുക
+	Insert Blank Paragraphs Between	ഇടയിൽ ശൂന്യ ഖണ്ഡികകൾ ചേർക്കുക
+	Separate Paragraphs	ഖണ്ഡികകൾ വേർതിരിക്കുക
+	Delete Blank Paragraphs	ശൂന്യ ഖണ്ഡികകൾ ഇല്ലാതാക്കുക
+	Remove Leading Spaces	തുടക്കത്തിലെ സ്പേസുകൾ നീക്കം ചെയ്യുക
+	Remove Extra Spaces	അധിക സ്പേസുകൾ നീക്കം ചെയ്യുക
+	Convert Spaces to Indentation	സ്പേസുകൾ ഇൻഡന്റാക്കി മാറ്റുക
+	Convert Indentation to Spaces	Convert Indentation to Spaces
+	Remove Line Breaks	വരി വിഭജനങ്ങൾ നീക്കം ചെയ്യുക
+	Increase by 1 pt	Increase by 1 pt
+	Decrease by 1 pt	Decrease by 1 pt
+	Increase by 10%	Increase by 10%
+	Decrease by 10%	Decrease by 10%
+	Comma	Comma
+	Under Dot	Under Dot
+	Cream	Cream
+	Gray	ചാരനിറം
+	Paper Color	Paper Color
+	Text Smoothing	Text Smoothing
+	Subpixel	Subpixel
+	Narrow	ഇടുങ്ങിയത്
+	Floating	Floating
+	Image	ചിത്രം
+	Images	ചിത്രങ്ങൾ
+	Drawing Object	Drawing Object
+	Drawing Objects	Drawing Objects
+	Journal article	ജേണൽ ലേഖനം
+	Reclaim	Reclaim
+	Wrapping style	Wrapping style
+	User templates:	ഉപയോക്തൃ ടെംപ്ലേറ്റുകൾ:
+	The Google Drive OAuth client ID is configured by this build.	The Google Drive OAuth client ID is configured by this build.
+	The OneDrive OAuth client ID is configured by this build.	The OneDrive OAuth client ID is configured by this build.
+	Finding printers…	പ്രിന്ററുകൾ കണ്ടെത്തുന്നു…
+	No printers found. Configure a system printer or export a PDF.	പ്രിന്ററുകളൊന്നും കണ്ടെത്തിയില്ല. സിസ്റ്റം പ്രിന്റർ സജ്ജീകരിക്കുക അല്ലെങ്കിൽ PDF ആയി കയറ്റുമതി ചെയ്യുക.
+	Printer discovery failed.	പ്രിന്ററുകൾ കണ്ടെത്താനായില്ല.
+	Print job submitted.	അച്ചടി ജോലി സമർപ്പിച്ചു.
+	Print failed: the printing worker stopped.	അച്ചടി പരാജയപ്പെട്ടു: അച്ചടി പ്രക്രിയ നിന്നുപോയി.
+	Printer default	പ്രിന്ററിന്റെ സ്വതേയുള്ളത്
+	Refresh printers	Refresh printers
+	Select a printer	പ്രിന്റർ തിരഞ്ഞെടുക്കുക
+	Two-sided printing	ഇരുവശ അച്ചടി
+	One-sided	ഒരു വശത്ത്
+	Two-sided: long edge	Two-sided: long edge
+	Two-sided: short edge	Two-sided: short edge
+	Lowercase Letter	Lowercase Letter
+	Uppercase Letter	Uppercase Letter
+	Lowercase Roman	Lowercase Roman
+	Uppercase Roman	Uppercase Roman
+	Thai Letters	Thai Letters
+	Thai Numbers	Thai Numbers
+	In the browser, only the fonts that come with Doc4Me and fonts embedded in documents you opened can be embedded.	In the browser, only the fonts that come with Doc4Me and fonts embedded in documents you opened can be embedded.
+	The document changed while the file dialog was open.	The document changed while the file dialog was open.
+	Select an available printer in File > Print before submitting.	Select an available printer in File > Print before submitting.
+	Ink Replay is off: turn it on first (draw.replay)	Ink Replay is off: turn it on first (draw.replay)
+	Print job submitted: {receipt}	അച്ചടി ജോലി സമർപ്പിച്ചു: {receipt}

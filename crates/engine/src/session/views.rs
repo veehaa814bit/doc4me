@@ -115,6 +115,9 @@ impl Session {
         // The saved pen gallery belongs to the session: it stays in the active slot, so showing a
         // window again cannot undo a change to it. The picked tool travels with the view.
         swap(&mut self.view.draw.pens, &mut v.view.draw.pens);
+        // So do Check spelling as you type and the other settings for every window: one turned off
+        // in this window is off in the next one too.
+        self.view.follow_options(&v.view);
         swap(&mut self.pending, &mut v.pending);
         swap(&mut self.pending_at, &mut v.pending_at);
         swap(&mut self.goal_x, &mut v.goal_x);

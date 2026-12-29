@@ -121,6 +121,7 @@ pub mod objects;
 pub mod online_pictures;
 pub mod options;
 pub mod panes;
+mod paste_keys;
 pub mod paste_picture;
 pub mod pointer;
 mod position_menu;
@@ -138,6 +139,7 @@ mod ruler_tabs;
 pub mod screen_clip;
 pub mod scroll;
 mod shape_gradient;
+mod shape_line;
 mod shape_menu;
 pub mod spelling_pane;
 pub mod style_format;
@@ -774,10 +776,10 @@ pub struct WordApp {
     /// Read Aloud: the start of the sentence the caret was last moved to, and the last error shown.
     pub(crate) read_aloud_at: Option<doc4me_engine::doc::Pos>,
     pub(crate) read_aloud_error: Option<String>,
-    /// The file the document was last explicitly saved to in this session; AutoSave writes only
-    /// there. A file that was merely opened isn't rewritten until the user saves it: saving drops
-    /// whatever Doc4Me can't represent (content controls, charts, macros…).
-    autosave_path: Option<std::path::PathBuf>,
+    /// The file AutoSave may write for the document shown.
+    autosave_file: documents::AutoSaveFile,
+    /// Tells a paste shortcut the shell sent nothing for.
+    paste_keys: paste_keys::PasteKeys,
     /// Web: saves whose browser picker hasn't finished yet.
     saves_in_flight: Vec<SaveInFlight>,
     /// Web: a command held by the Save Changes prompt until its save finishes.
@@ -991,7 +993,8 @@ impl WordApp {
             ctx: None,
             read_aloud_at: None,
             read_aloud_error: None,
-            autosave_path: None,
+            autosave_file: Default::default(),
+            paste_keys: Default::default(),
             saves_in_flight: Vec::new(),
             awaiting_save: None,
             change_picture_target: None,
@@ -1110,10 +1113,15 @@ impl WordApp {
         // Closing the document shown is Close, which asks about its changes; with `id` or `force`
         // the engine closes it without asking.
         let id = if id == "file.closeDocument" && discards_document(id, &params) { "file.close" } else { id };
-        // In another window on the document (View › New Window), Close closes that window.
-        if let (Some(n), "file.close", true) = (self.view_window, id, params.as_object().is_none_or(|p| p.is_empty())) {
-            self.close_view = true;
-            return Ok(json!({"closedWindow": n}));
+        // With several windows on the document (View › New Window), Close closes this one alone.
+        if id == "file.close" && params.as_object().is_none_or(|p| p.is_empty()) {
+            if let Some(n) = self.view_window {
+                self.close_view = true;
+                return Ok(json!({"closedWindow": n}));
+            }
+            if windows::close_first(self).is_some() {
+                return Ok(json!({"closedWindow": 1}));
+            }
         }
         // Insert › Text from File asks for a document when the user hasn't supplied a path.
         // So does Insert › Object, which puts the document's contents in too.
@@ -1147,7 +1155,7 @@ impl WordApp {
             self.status(tl!("Waiting for the save to finish…"));
             return Ok(json!({"pending": "save"}));
         }
-        if (self.session.dirty || self.save_unconfirmed()) && discards_document(id, &params) {
+        if (self.session.dirty || self.save_unconfirmed() || panes::has_drafts(self, self.session.document_id())) && discards_document(id, &params) {
             let name =
                 self.session.path.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| self.title_stem());
             self.dialog = Some(dialogs::Dialog::SaveChanges {
@@ -1165,8 +1173,11 @@ impl WordApp {
         // All but Keep Text Only also get the clipboard's HTML and RTF: a Doc4Me copy (ours or
         // another window's) or another program's formatted content.
         let pastes = matches!(id, "edit.paste" | "edit.pasteText" | "edit.pasteMerge" | "edit.pasteNestedTable" | "edit.pasteSpecial");
+        // (A caller that passes them has said what to paste: the clipboard isn't read.)
+        let rich_given = params.get("html").is_some() || params.get("rtf").is_some();
         let doc4me_copy = pastes && id != "edit.pasteText" && system_clipboard::add_rich(self, &mut params);
         if pastes
+            && !rich_given
             && params.get("text").is_none()
             && let Some(text) = self.services.clipboard_text.as_ref().and_then(|f| f()).filter(|t| !t.is_empty())
             && let Some(o) = params.as_object_mut()
@@ -1184,13 +1195,20 @@ impl WordApp {
         }
         // Paste without system clipboard text: a picture there is newer than our own copy (copying
         // here replaces the clipboard), so it wins (#45), unless the clipboard holds a Doc4Me
-        // copy, whose picture is only for other programs.
+        // copy, whose picture is only for other programs, or formatted text. Text that only names
+        // the picture (a browser's Copy Image adds its address) doesn't come before it either.
         if matches!(id, "edit.paste" | "edit.pasteMerge" | "edit.pasteNestedTable")
-            && params.get("text").is_none()
+            && !rich_given
             && !doc4me_copy
-            && let Some(r) = paste_picture::paste(self)
+            && doc4me_engine::cmd::paste::picture_first(&params)
         {
-            return r;
+            let status = self.status_msg.clone();
+            match paste_picture::paste(self) {
+                // A picture that can't be read, with its address as text: the text then.
+                Some(Err(_)) if params.get("text").is_some() => self.status_msg = status,
+                Some(r) => return r,
+                None => {}
+            }
         }
         let previous_selection = self.session.sel.clone();
         let empty_comment = id == "review.newComment" && params.get("text").and_then(Value::as_str).is_none_or(|t| t.trim().is_empty());
@@ -1394,15 +1412,24 @@ impl WordApp {
             && v.get("saved").and_then(Value::as_bool) == Some(true)
             && v.get("path").and_then(Value::as_str).map(std::path::Path::new) == self.session.path.as_deref()
         {
-            self.autosave_path = self.session.path.clone();
+            self.autosave_file.allow(self.session.path.as_ref());
             self.cloud_target = None;
+        }
+        // A document read from a file here can have AutoSave turned on; one made from bytes that
+        // only name a file can't, until it is saved.
+        if r.is_ok() && id == "file.open" && params.get("path").is_some_and(Value::is_string) {
+            let from_bytes = params.get("data").is_some_and(Value::is_string);
+            self.autosave_file.known = if from_bytes { None } else { self.session.path.clone() };
         }
         // A rename keeps the document and its AutoSave target; Recent keeps only the new path.
         if r.is_ok()
             && let Some(old) = old_path.filter(|old| self.session.path.as_ref() != Some(old))
         {
-            if self.autosave_path.as_ref() == Some(&old) {
-                self.autosave_path = self.session.path.clone();
+            let file = &mut self.autosave_file;
+            for path in [&mut file.allowed, &mut file.known] {
+                if path.as_ref() == Some(&old) {
+                    *path = self.session.path.clone();
+                }
             }
             let old = old.to_string_lossy();
             self.ui.recent.retain(|recent| recent != &old);
@@ -1493,6 +1520,16 @@ impl WordApp {
                 };
             }
             SaveChoice::Save => match self.save_for_prompt() {
+                // The file is written, but not a comment's text that the document refused.
+                Ok(PromptSave::Saved) if panes::has_drafts(self, document) => {
+                    let error = panes::flush_comment_drafts(self).unwrap_or_default();
+                    return Err(self.prompt_again(
+                        i18n::fmt(tl!("What you typed in a comment isn't saved: {error}"), &[("error", &error)]),
+                        then,
+                        params,
+                        document,
+                    ));
+                }
                 Ok(PromptSave::Saved) => true,
                 Ok(PromptSave::NotSaved) => false,
                 Ok(PromptSave::Later(ticket)) => {
@@ -1742,9 +1779,17 @@ impl WordApp {
         self.printing.poll(ctx);
         if self.print_feedback_seen != self.printing.message {
             self.print_feedback_seen = self.printing.message.clone();
-            if let Some(message) = &self.printing.message {
-                self.status(printing::feedback(message, |text| i18n::t(text).to_string()));
+            (self.printing.told, self.printing.old_news) = (false, false);
+            let Some(message) = self.printing.message.clone() else { return };
+            self.status(printing::feedback(&message, |text| i18n::t(text).to_string()));
+            // Once a job is away the document is back, as after Save; a failure stays on the Print
+            // page beside the settings that may put it right.
+            if matches!(message, printing::Feedback::Submitted(_)) && self.ui.backstage && self.ui.backstage_page == "print" {
+                self.ui.backstage = false;
+                self.canvas.want_focus = true;
             }
+            // The File page hides the status bar.
+            self.printing.told = !self.ui.backstage;
         }
     }
 
@@ -1789,9 +1834,7 @@ impl WordApp {
         } else if !KEEP_VIEW.contains(&id) && !["ui.", "view.", "document.", "format.state", "draw."].iter().any(|p| id.starts_with(p)) {
             self.canvas.scroll_to_caret = true;
         }
-        for req in std::mem::take(&mut self.session.ui_requests) {
-            self.handle_request(&req);
-        }
+        self.handle_requests();
         if self.ui.remember_recent
             && let Some(p) = self.session.path.as_ref().map(|p| p.to_string_lossy().to_string())
             && self.ui.recent.first() != Some(&p)
@@ -1815,10 +1858,19 @@ impl WordApp {
         }
     }
 
+    /// What the commands run since asked of the UI.
+    pub(crate) fn handle_requests(&mut self) {
+        for req in std::mem::take(&mut self.session.ui_requests) {
+            self.handle_request(&req);
+        }
+    }
+
     /// Requests commands make of the UI (open a dialog…).
     fn handle_request(&mut self, req: &Value) {
-        // Asked for by a document that isn't shown: the window leaves the one shown alone.
-        if req.get("document").and_then(Value::as_u64).is_some_and(|d| d != self.session.document_id()) {
+        // Asked for by a document that isn't shown here: it is answered in that document's window,
+        // and by no window when it has none. The one shown is left alone.
+        if let Some(doc) = req.get("document").and_then(Value::as_u64).filter(|d| *d != self.session.document_id()) {
+            self.beside_in_window_of(doc, |app| app.handle_request(req));
             return;
         }
         if let Some(what) = req.get("dictate").and_then(Value::as_str) {
@@ -1873,7 +1925,8 @@ impl WordApp {
                 other => self.dialog = dialogs::Dialog::open(other, self),
             }
         }
-        if req.get("close").is_some() {
+        // (The document stays open in another window it has.)
+        if req.get("close").is_some() && windows::close_first(self).is_none() {
             self.close_shown_document();
         }
         if req.get("exit").is_some() {
@@ -2711,6 +2764,7 @@ impl WordApp {
         self.frame_start = now_ms();
         widgets::note_escape(ctx);
         field_clipboard::track(self, ctx);
+        self.paste_keys.follow(ctx);
         let lang = i18n::Lang::from_pref(&self.ui.language);
         i18n::set_current(lang);
         doc4me_engine::set_reference_error(i18n::tr(i18n::current(), "Error! Reference source not found."));
@@ -2876,9 +2930,10 @@ impl WordApp {
         }
     }
 
-    /// Whether the document's file is one the user saved to in this session.
+    /// Whether the document's file is one the user saved to in this session, or turned AutoSave
+    /// on for.
     pub fn saved_here(&self) -> bool {
-        self.session.path.is_some() && self.session.path == self.autosave_path
+        self.session.path.is_some() && self.session.path == self.autosave_file.allowed
     }
 
     /// Why AutoSave can't cover the document, or `None` when it can: it writes only a file the
@@ -2899,19 +2954,42 @@ impl WordApp {
         None
     }
 
+    /// What the AutoSave switch can't lift itself: [`Self::autosave_block`], less that of a file
+    /// read from disk here, which turning the switch on is the go-ahead for.
+    pub fn autosave_switch_block(&self) -> Option<AutoSaveBlock> {
+        self.autosave_block().filter(|b| *b != AutoSaveBlock::NotSavedHere || self.autosave_file.known != self.session.path)
+    }
+
     /// Whether AutoSave covers the document: it is on and nothing blocks it ([`Self::autosave_block`]).
     pub fn autosaves(&self) -> bool {
-        self.autosave && self.autosave_block().is_none()
+        self.autosave && !self.autosave_file.off && self.autosave_block().is_none()
     }
 
     /// `file.autosave` (the AutoSave switch, and scripts): `value` turns AutoSave on or off;
     /// without it, it toggles what the switch shows. Turning it on for a document AutoSave can't
     /// cover is an error that says why, instead of a switch that is on but saves nothing (#196).
+    /// For a file only opened here it is the go-ahead a save gives; turning it off withdraws that
+    /// for this document.
     fn set_autosave(&mut self, params: &Value) -> Result<Value, String> {
-        let on = params.get("value").and_then(Value::as_bool).unwrap_or(!self.autosaves());
-        if on && let Some(block) = self.autosave_block() {
-            return Err(block.reason());
+        let on = match params.get("value") {
+            None => !self.autosaves(),
+            Some(Value::Bool(on)) => *on,
+            Some(_) => return Err("`value` must be true or false".into()),
+        };
+        if on {
+            if let Some(block) = self.autosave_switch_block() {
+                return Err(block.reason());
+            }
+            let saved = self.autosave_file.allowed.is_some() && self.autosave_file.allowed == self.session.path;
+            if !saved {
+                self.autosave_file.allow(self.session.path.as_ref());
+                self.autosave_file.by_switch = true;
+            }
+        } else if self.autosave_file.by_switch {
+            self.autosave_file.allowed = None;
+            self.autosave_file.by_switch = false;
         }
+        self.autosave_file.off = !on;
         self.autosave = on;
         self.session.autosave = on;
         Ok(json!({"value": on}))
@@ -2934,7 +3012,7 @@ impl WordApp {
             // Never over a file another program changed since it was opened or saved here.
             if let Err(e) = self.session.run("file.save", &json!({"ifUnchanged": true})) {
                 log::warn!("AutoSave failed: {e}");
-                self.autosave_path = None;
+                self.autosave_file.allowed = None;
                 self.status(i18n::fmt(tl!("AutoSave failed: {error}. Save the document to turn AutoSave back on."), &[("error", &e.to_string())]));
             }
         }
@@ -3580,8 +3658,8 @@ pub(crate) fn discards_document(id: &str, params: &Value) -> bool {
     }
 }
 
-/// Commands that save, export, print or close the document: comment text still being typed is
-/// written before them.
+/// Commands that save, export, print, protect or close the document: comment text still being typed
+/// is written before them.
 fn flushes_comment_drafts(id: &str, params: &Value) -> bool {
     matches!(
         id,
@@ -3589,6 +3667,7 @@ fn flushes_comment_drafts(id: &str, params: &Value) -> bool {
             | "file.saveAs"
             | "file.saveTemplate"
             | "file.closeDocument"
+            | "review.restrict"
             | "file.exportPdf"
             | "file.exportPng"
             | "file.exportJpeg"
@@ -3638,6 +3717,9 @@ mod window_app_chrome;
 #[cfg(test)]
 #[path = "window_tests/app_ribbon.rs"]
 mod window_app_ribbon;
+#[cfg(test)]
+#[path = "window_tests/context_menu.rs"]
+mod window_context_menu;
 #[cfg(test)]
 #[path = "window_tests/custom_properties.rs"]
 mod window_custom_properties;
@@ -5527,6 +5609,66 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// An opened file isn't rewritten until the user says so; turning the AutoSave switch on for it
+    /// says so, without Save As.
+    #[test]
+    fn turning_autosave_on_covers_a_file_only_opened_here() {
+        let dir = scratch("autosave-opened");
+        let path = docx_on_disk(&dir, "Original");
+        let mut a = app();
+        a.run("file.open", json!({"path": path.to_string_lossy()})).unwrap();
+        assert_eq!(a.autosave_block(), Some(AutoSaveBlock::NotSavedHere));
+        assert_eq!(a.autosave_switch_block(), None, "the switch lifts it itself");
+        a.run("text.insert", json!({"text": "Typed "})).unwrap();
+        a.autosave_tick(now_ms() + 10_000.0);
+        assert!(a.session.dirty, "opening alone never rewrites the file");
+        assert!(a.run("file.autosave", json!({"value": "false"})).is_err());
+        assert!(!a.autosaves(), "a value that isn't a bool grants nothing");
+        chrome::press_autosave(&mut a);
+        assert!(a.autosaves());
+        a.autosave_tick(now_ms() + 20_000.0);
+        assert!(!a.session.dirty, "AutoSave wrote the opened file");
+        a.run("file.autosave", json!({"value": false})).unwrap();
+        assert!(!a.autosaves());
+
+        // Off for this document: on for another one, this one is still left alone.
+        let first = a.session.document_id();
+        let other = dir.join("other.docx");
+        a.run("file.new", json!({})).unwrap();
+        a.run("file.saveAs", json!({"path": other.to_string_lossy()})).unwrap();
+        a.run("file.autosave", json!({"value": true})).unwrap();
+        assert!(a.autosaves());
+        a.show_document(first).unwrap();
+        assert!(a.autosave && !a.autosaves(), "turned off for this one");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// `file.open` with `data` only names the file: the switch mustn't let AutoSave write a file of
+    /// that name, which may hold something else.
+    #[test]
+    fn the_autosave_switch_refuses_a_document_opened_from_bytes() {
+        let dir = scratch("autosave-bytes");
+        let path = docx_on_disk(&dir, "Original");
+        let on_disk = std::fs::read(&path).unwrap();
+        let mut a = app();
+        let data = doc4me_engine::cmd::insert::base64_encode(&on_disk);
+        a.run("file.open", json!({"path": path.to_string_lossy(), "data": data})).unwrap();
+        assert_eq!(a.autosave_switch_block(), Some(AutoSaveBlock::NotSavedHere), "the switch shows the block");
+        assert!(a.run("file.autosave", json!({"value": true})).is_err());
+        a.run("text.insert", json!({"text": "Bytes "})).unwrap();
+        a.autosave_tick(now_ms() + 10_000.0);
+        assert!(a.session.dirty);
+        assert!(std::fs::read(&path).unwrap() == on_disk, "the named file is untouched");
+        // Open without a path only asks for the picker: it isn't a read of the shown file.
+        a.services.pick_open = Some(Box::new(|_| None));
+        let _ = a.run("file.open", json!({"path": null}));
+        assert!(a.run("file.autosave", json!({"value": true})).is_err(), "the picker request grants nothing");
+        // Saving is the way: then AutoSave covers the file.
+        a.run("file.save", json!({})).unwrap();
+        assert!(a.autosaves());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// #196: a saved .md file showed AutoSave on, but AutoSave writes only formats that keep
     /// everything, so edits stayed unsaved. The switch is now off and blocked with a reason, and
     /// scripts turning it on get that reason as an error; a .docx saved here is covered.
@@ -5548,7 +5690,7 @@ mod tests {
         let err = a.run("file.autosave", json!({"value": true})).unwrap_err();
         assert_eq!(err, why, "scripts are told why");
         assert!(a.run("file.autosave", json!({"value": false})).is_ok(), "turning it off always works");
-        a.autosave = true;
+        (a.autosave, a.autosave_file.off) = (true, false);
 
         // Save As .docx (what the greyed switch offers) lifts the block.
         let docx = dir.join("notes.docx");

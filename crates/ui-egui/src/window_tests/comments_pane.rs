@@ -254,3 +254,88 @@ fn a_new_comments_balloon_is_shown_beside_a_narrow_page() {
     click_page(&mut h);
     assert_eq!(comment_text(h.state(), new), "Seen");
 }
+
+/// A document that has come to be protected refuses what is typed in a comment: the text stays,
+/// and the document doesn't close without asking about it.
+#[test]
+fn a_draft_the_document_refuses_is_kept_and_asked_about() {
+    let (mut h, id) = comment_harness_in(egui::vec2(1440.0, 900.0), 4);
+    h.state_mut().run("view.commentsPane", json!({"value": true})).unwrap();
+    let path = std::env::temp_dir().join(format!("doc4me-draft-{}.docx", std::process::id()));
+    h.state_mut().run("file.save", json!({"path": path.to_string_lossy()})).unwrap();
+    frames(&mut h, 3);
+    into_field(&mut h, "Original");
+    typed(&mut h, " and more");
+    let document = h.state().session.document_id();
+    assert!(crate::panes::has_drafts(h.state(), document));
+    h.state_mut().session.doc.settings.protection = Some("readOnly".into());
+    frames(&mut h, 3);
+    assert!(!h.state().session.dirty);
+    assert!(!h.state_mut().close_requested(), "the text typed counts as unsaved");
+    assert_eq!(comment_text(h.state(), id), "Original");
+    let answer = h.state_mut().run("ui.saveChanges", json!({"answer": "save"}));
+    assert!(answer.is_err_and(|e| e.contains("comment")), "Save doesn't drop it");
+    assert!(matches!(h.state().dialog, Some(crate::dialogs::Dialog::SaveChanges { .. })), "the question is back");
+    h.state_mut().run("ui.saveChanges", json!({"answer": "cancel"})).unwrap();
+
+    h.state_mut().session.doc.settings.protection = None;
+    h.state_mut().run("file.save", json!({})).unwrap();
+    let _ = std::fs::remove_file(&path);
+    assert!(comment_text(h.state(), id).contains("and more"), "without protection the comment takes the text");
+    assert!(!crate::panes::has_drafts(h.state(), document));
+    assert!(h.state_mut().close_requested(), "nothing is unsaved");
+}
+
+/// In a document protected against changes a comment's text can be copied, not typed over.
+#[test]
+fn comments_cant_be_typed_in_where_they_cant_change() {
+    let (mut h, id) = comment_harness_in(egui::vec2(1440.0, 900.0), 4);
+    h.state_mut().run("view.commentsPane", json!({"value": true})).unwrap();
+    h.state_mut().run("review.restrict", json!({"mode": "readOnly"})).unwrap();
+    frames(&mut h, 3);
+    into_field(&mut h, "Original");
+    typed(&mut h, "Typed ");
+    assert!(!crate::panes::has_drafts(h.state(), h.state().session.document_id()));
+    assert_eq!(comment_text(h.state(), id), "Original");
+}
+
+/// An agent can't close the document while a comment's text is still being typed unless it passes
+/// `force`, as with unsaved changes.
+#[test]
+fn an_agent_cant_close_over_a_comment_being_typed() {
+    use crate::control::{ControlRequest, Outcome, handle};
+    let (mut h, _) = comment_harness_in(egui::vec2(1440.0, 900.0), 4);
+    h.state_mut().run("view.commentsPane", json!({"value": true})).unwrap();
+    frames(&mut h, 3);
+    into_field(&mut h, "Original");
+    typed(&mut h, " and more");
+    h.state_mut().session.dirty = false;
+    let ctx = h.ctx.clone();
+    let mut ask = |params: serde_json::Value| {
+        let (req, _reply) = ControlRequest::new("engine.execute", params);
+        match handle(h.state_mut(), &ctx, &req) {
+            Outcome::Done(v) => v,
+            _ => panic!("engine.execute replies at once"),
+        }
+    };
+    for id in ["file.close", "file.exit"] {
+        let v = ask(json!({"command": id}));
+        assert_eq!(v["ok"], false, "{id}: {v}");
+        assert!(v["error"].as_str().is_some_and(|e| e.contains("unsaved")), "{id}: {v}");
+    }
+}
+
+/// A reply typed but not posted is posted, not lost, when a new comment is started.
+#[test]
+fn a_new_comment_posts_the_reply_being_typed() {
+    let (mut h, _) = pane(&["Parent comment."]);
+    let at = h.get_all_by_label("Reply").map(|n| n.rect().center()).max_by(|a, b| a.y.total_cmp(&b.y)).unwrap();
+    click_at(&mut h, at);
+    frames(&mut h, 3);
+    typed(&mut h, "Pending reply");
+    h.state_mut().run("select.text", json!({"text": "Beta"})).unwrap();
+    h.state_mut().run("review.newComment", json!({})).unwrap();
+    frames(&mut h, 3);
+    assert_eq!(replies(&h), ["Pending reply"]);
+    assert_eq!(h.state().session.doc.comments.len(), 3);
+}

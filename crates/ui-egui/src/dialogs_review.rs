@@ -155,7 +155,7 @@ fn accept_reject_ui(app: &mut WordApp, ui: &mut Ui, f: &mut AcceptRejectForm) ->
         let _ = app.run("review.markup", json!({"value": if markup { "allMarkup" } else { "noMarkup" }}));
     }
     if !f.message.is_empty() {
-        ui.label(egui::RichText::new(&f.message).small());
+        ui.label(egui::RichText::new(crate::i18n::refusal(&f.message)).small());
     }
     ui.add_space(8.0);
     let mut act: Option<(&str, Value)> = None;

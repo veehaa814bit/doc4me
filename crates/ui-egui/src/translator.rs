@@ -392,7 +392,7 @@ pub(crate) fn show(app: &mut WordApp, ctx: &egui::Context) {
                 );
             }
             if let Some(m) = &t.message {
-                ui.colored_label(ui.visuals().warn_fg_color, m);
+                ui.colored_label(ui.visuals().warn_fg_color, crate::i18n::refusal(m));
             }
             ui.horizontal(|ui| {
                 let can = !busy && (t.document || !t.source.trim().is_empty());

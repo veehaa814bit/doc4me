@@ -595,7 +595,7 @@ pub(crate) fn show(app: &mut WordApp, ui: &mut Ui, form: &mut ParagraphForm) -> 
         }
     }
     if !form.message.is_empty() {
-        ui.colored_label(Tokens::get(ui.ctx()).red, form.message.as_str());
+        ui.colored_label(Tokens::get(ui.ctx()).red, crate::i18n::refusal(form.message.as_str()));
     }
     ui.add_space(6.0);
     let (tabs, default_for) = ui.horizontal(|ui| (ui.button(tl!("Tabs…")).clicked(), set_default_menu(ui))).inner;

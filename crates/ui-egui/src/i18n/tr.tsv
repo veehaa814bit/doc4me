@@ -4023,3 +4023,259 @@ spacing	Normal	Normal
 	cm	cm
 	mm	mm
 	pi	pi
+	Split Cells…	Hücreleri Böl…
+	Table Properties…	Tablo Özellikleri…
+	Insert Caption…	Resim Yazısı Ekle…
+	Format Shape…	Şekli Biçimlendir…
+	What you typed in a comment isn't saved: {error}	Açıklamaya yazdığınız metin kaydedilmedi: {error}
+	{name}: set your name in File › Options	{name}: adınızı Dosya › Seçenekler'den ayarlayın
+	All done. We made {n} replacements.	Tamamlandı. {n} değiştirme yapıldı.
+	Match {n} of {count}	{n}. eşleşme, toplam {count}
+	no matches	Eşleşme bulunamadı
+	nothing is selected	Hiçbir şey seçili değil
+	there is nothing to undo	Geri alınacak bir şey yok
+	nothing to repeat	Yinelenecek bir şey yok
+	the clipboard is empty	Pano boş
+	the Clipboard pane is empty	Pano bölmesi boş
+	the Spike is empty	Spike boş
+	no formatting copied	Kopyalanmış biçimlendirme yok
+	no edits to go back to yet	Henüz geri dönülecek bir düzenleme yok
+	the document is protected (read only)	Belge korumalı (salt okunur)
+	the document is protected	Belge korumalı
+	the document is view only	Belge yalnızca görüntülenebilir
+	the document is protected: stop protection first	Belge korumalı: önce korumayı durdurun
+	the document is protected with a password: stop protection first	Belge parolayla korunuyor: önce korumayı durdurun
+	only comments are allowed in this document	Bu belgede yalnızca açıklamalara izin verilir
+	only the form's fields can be filled in	Yalnızca formun alanları doldurulabilir
+	only the editable regions of this protected document can change	Bu korumalı belgenin yalnızca düzenlenebilir bölümleri değiştirilebilir
+	changes to this document are tracked	Bu belgedeki değişiklikler izleniyor
+	formatting is limited to the document's styles	Biçimlendirme belgenin stilleriyle sınırlı
+	the object is locked	Nesne kilitli
+	the cursor isn't in a table	İmleç bir tabloda değil
+	the selection isn't in a table	Seçim bir tabloda değil
+	not in a table	Bir tabloda değil
+	select two or more cells to merge	Birleştirmek için iki veya daha fazla hücre seçin
+	those cells are already merged	Bu hücreler zaten birleştirilmiş
+	a table can have at most 63 columns	Bir tabloda en çok 63 sütun olabilir
+	draw the line within one row	Çizgiyi tek bir satır içinde çizin
+	the line doesn't cross a table cell	Çizgi bir tablo hücresinden geçmiyor
+	there's already a border there	Orada zaten bir kenarlık var
+	draw a rectangle (at least 12 pt each way) outside a table, or a straight horizontal or vertical line across table cells	Tablonun dışına bir dikdörtgen (her yönde en az 12 nk) veya tablo hücreleri boyunca düz bir yatay ya da dikey çizgi çizin
+	draw new tables outside a table; inside one, draw a line to split cells	Yeni tabloları tablo dışına çizin; tablo içinde hücreleri bölmek için çizgi çizin
+	too many rows to convert to a table	Tabloya dönüştürmek için çok fazla satır var
+	select a picture first	Önce bir resim seçin
+	select a picture or shape first	Önce bir resim veya şekil seçin
+	select a shape first	Önce bir şekil seçin
+	select a text box, shape or picture first	Önce bir metin kutusu, şekil veya resim seçin
+	select a floating picture or shape first	Önce kayan bir resim veya şekil seçin
+	select a group first	Önce bir grup seçin
+	select a chart first	Önce bir grafik seçin
+	select a SmartArt graphic first	Önce bir SmartArt grafiği seçin
+	select two or more pictures or shapes first (Shift+click)	Önce iki veya daha fazla resim ya da şekil seçin (Shift+tıklama)
+	objects on different pages can't be grouped	Farklı sayfalardaki nesneler gruplandırılamaz
+	objects in line with text can't be grouped: choose a text wrapping for them first	Metinle aynı hizadaki nesneler gruplandırılamaz: önce bir metin kaydırma seçin
+	a shape inside a drawing canvas is selected	Çizim tuvali içindeki bir şekil seçili
+	drop caps can't go in a table	Tabloya büyük ilk harf eklenemez
+	the paragraph is empty	Paragraf boş
+	the paragraph starts with a space	Paragraf boşlukla başlıyor
+	not in a list	Bir listede değil
+	not in a numbered list	Numaralı bir listede değil
+	the document has no fields	Belgede alan yok
+	there is no field in the selection	Seçimde alan yok
+	there is no hyperlink at the caret	İmleçte köprü yok
+	a table of contents goes in the main text	İçindekiler tablosu ana metne eklenir
+	section breaks go in the main text	Bölüm sonları ana metne eklenir
+	put the caret in the body text	İmleci gövde metnine getirin
+	paragraphs don't move across a section break	Paragraflar bölüm sonunun ötesine taşınamaz
+	already at the top	Zaten en üstte
+	already at the bottom	Zaten en altta
+	select paragraphs in one place to sort	Sıralamak için tek bir yerdeki paragrafları seçin
+	select the characters first	Önce karakterleri seçin
+	the recipient list is empty	Alıcı listesi boş
+	select recipients first	Önce alıcıları seçin
+	no matching recipient	Eşleşen alıcı yok
+	the document has no sentences to summarize	Belgede özetlenecek cümle yok
+	there's nothing to read	Okunacak bir şey yok
+	not a supported image (PNG, JPEG, GIF, WebP, BMP, WMF, EMF)	Desteklenmeyen resim (PNG, JPEG, GIF, WebP, BMP, WMF, EMF)
+	image is larger than 200 MB	Resim 200 MB'den büyük
+	the clipboard picture is too large to paste	Panodaki resim yapıştırılamayacak kadar büyük
+	the clipboard picture is empty	Panodaki resim boş
+	the clipboard picture is damaged	Panodaki resim hasarlı
+	leave Markdown Source first	Önce Markdown Kaynağı görünümünden çıkın
+	only in Outline view	Yalnızca Anahat görünümünde
+	not in Read Mode	Okuma Modunda kullanılamaz
+	not with tracked changes	İzlenen değişikliklerle kullanılamaz
+	Inserting a caption is unavailable while Track Changes is on	Değişiklikleri İzle açıkken resim yazısı eklenemez
+	Inserting or replacing a table of contents is unavailable while Track Changes is on	Değişiklikleri İzle açıkken içindekiler tablosu eklenemez veya değiştirilemez
+	this chart was made in another program: Doc4Me shows it but can't edit it	Bu grafik başka bir programda oluşturuldu: Doc4Me gösterir ama düzenleyemez
+	this SmartArt was made in another program: Doc4Me shows it but can't edit it	Bu SmartArt başka bir programda oluşturuldu: Doc4Me gösterir ama düzenleyemez
+	A cloud file operation is already in progress.	Bir bulut dosyası işlemi zaten sürüyor.
+	Save this cloud file as a Word document (.docx) on your computer.	Bu bulut dosyasını bilgisayarınıza Word belgesi (.docx) olarak kaydedin.
+	Save a password-protected copy to your computer; cloud overwrite doesn't support document passwords.	Parola korumalı bir kopyayı bilgisayarınıza kaydedin; bulutta üzerine yazma belge parolalarını desteklemez.
+	The cloud request stopped before it finished.	Bulut isteği tamamlanmadan durdu.
+	Border color must be six hexadecimal digits, optionally prefixed with #	Kenarlık rengi altı onaltılık basamak olmalı, başında # olabilir
+	A frameset can contain up to {n} frames	Bir çerçeve kümesinde en çok {n} çerçeve olabilir
+	Frame {n} needs a safe relative, HTTP(S) or mail URL (up to 2048 bytes)	{n}. çerçeve için güvenli bir göreli, HTTP(S) veya e-posta adresi gerekir (en çok 2048 bayt)
+	Frame {n} name may use letters, digits, _, -, . and : (up to 128 bytes)	{n}. çerçevenin adında harf, rakam, _, -, . ve : kullanılabilir (en çok 128 bayt)
+	{field} must be a whole number from 0 to {max}	{field} 0 ile {max} arasında bir tam sayı olmalı
+	{field} must be a comma-separated list of up to 16 pixel, percentage or * tracks	{field} virgülle ayrılmış en çok 16 piksel, yüzde veya * değeri olmalı
+	Frame {n}: {error}	{n}. çerçeve: {error}
+	type the pages to print, like 1-3, 5	Yazdırılacak sayfaları yazın, örneğin 1-3, 5
+	no pages to print with these settings	Bu ayarlarla yazdırılacak sayfa yok
+	There is no page {n}: the document has {count}	{n}. sayfa yok: belgedeki sayfa sayısı {count}
+	Templates you save in your templates folder show up here.	Şablon klasörünüze kaydettiğiniz şablonlar burada görünür.
+	Interface size in percent	Arabirim boyutu (yüzde)
+	Square Dot	Kare Nokta
+	Dash Dot	Çizgi Nokta
+	Long Dash	Uzun Çizgi
+	Long Dash Dot	Uzun Çizgi Nokta
+	Long Dash Dot Dot	Uzun Çizgi Nokta Nokta
+	System Dash	Kısa Çizgi
+	System Dash Dot	Kısa Çizgi Nokta
+	System Dash Dot Dot	Kısa Çizgi Nokta Nokta
+	Cap type	Uç türü
+	Flat	Düz
+	Round	Yuvarlak
+	Solid line	Düz çizgi
+	Line width	Çizgi kalınlığı
+	Fit Drawing Canvas	Çizim Tuvalini Sığdır
+	Expand Drawing Canvas	Çizim Tuvalini Genişlet
+	Accept and Move to Next	Kabul Et ve Sonrakine Geç
+	Reject and Move to Next	Reddet ve Sonrakine Geç
+	Before paragraph	Paragraftan önce
+	After paragraph	Paragraftan sonra
+	Angle	Açı
+	Blur	Bulanıklık
+	Distance	Uzaklık
+	Font size	Yazı tipi boyutu
+	Soft edges	Yumuşak kenarlar
+	Soft Edge	Yumuşak Kenar
+	Width	Genişlik
+	Height	Yükseklik
+	Applies to new blank documents; open documents keep their current language.	Yeni boş belgeler için geçerlidir; açık belgeler dillerini korur.
+	Default proofing language for new documents	Yeni belgelerin varsayılan yazım denetimi dili
+	Language Packs	Dil Paketleri
+	Article I / Section 1.01 / (a)	Madde I / Bölüm 1.01 / (a)
+	Chapter 1	Bölüm 1
+	Heading numbers: 1 / 1.1 / 1.1.1	Başlık numaraları: 1 / 1.1 / 1.1.1
+	Outline I / A / 1	Anahat I / A / 1
+	Borders & Shading	Kenarlıklar ve Gölgelendirme
+	Drop Caps	Büyük İlk Harfler
+	Highlighting	Vurgulama
+	Indents & Spacing	Girintiler ve Aralık
+	Text Flow	Metin Akışı
+	Thai Distribution	Tayca Dağıtma
+	Pagination	Sayfalama
+	Tab stops	Sekme durakları
+	Latin text	Latin metin
+	Thai text (complex script)	Tayca metin (karmaşık yazı)
+	Brighter +20%	Daha Parlak +%20
+	Darker −20%	Daha Koyu −%20
+	More Contrast +20%	Daha Fazla Karşıtlık +%20
+	Less Contrast −20%	Daha Az Karşıtlık −%20
+	Brightness, contrast and sharpness	Parlaklık, karşıtlık ve keskinlik
+	Sharpen	Keskinleştir
+	Soften	Yumuşat
+	Saturation and recolor	Doygunluk ve yeniden renklendirme
+	Full Saturation 100%	Tam Doygunluk %100
+	Muted 50%	Soluk %50
+	Gray 0%	Gri %0
+	Vivid 200%	Canlı %200
+	Grayscale	Gri tonlamalı
+	Washout	Soluklaştırılmış
+	Picture transparency	Resim saydamlığı
+	Picture Style	Resim Stili
+	Picture border	Resim kenarlığı
+	Picture Corrections	Resim Düzeltmeleri
+	Frames and effects	Çerçeveler ve efektler
+	Simple Frame	Basit Çerçeve
+	Thick Frame	Kalın Çerçeve
+	Rounded	Yuvarlatılmış
+	Thin	İnce
+	Medium	Orta
+	Lock selected object	Seçili nesneyi kilitle
+	Rotate 90°	90° Döndür
+	Rotate 270°	270° Döndür
+	Start	Başlangıç
+	End	Bitiş
+	Shape Corners	Şekil Köşeleri
+	Whole Canvas	Tüm Tuval
+	Chart Layout	Grafik Düzeni
+	No Title	Başlık Yok
+	No Legend	Gösterge Yok
+	Show Data Labels	Veri Etiketlerini Göster
+	Hide Data Labels	Veri Etiketlerini Gizle
+	Choose a valid frame border setting	Geçerli bir çerçeve kenarlığı ayarı seçin
+	Cloud files aren't available in this build.	Bu sürümde bulut dosyaları kullanılamaz.
+	Cloud saving is unavailable.	Buluta kaydetme kullanılamıyor.
+	There is no cloud document to save.	Kaydedilecek bulut belgesi yok.
+	Cloud save response didn't match a pending save.	Bulut yanıtı bekleyen kaydetmeyle eşleşmedi.
+	The document changed while it was being saved. Save it again before continuing.	Belge kaydedilirken değişti. Devam etmeden önce yeniden kaydedin.
+	Doc4Me can't change the default apps here; use your system's settings	Doc4Me burada varsayılan uygulamaları değiştiremez; sisteminizin ayarlarını kullanın
+	Columns & Breaks	Sütunlar ve Kesmeler
+	Lists	Listeler
+	Theme	Tema
+	Very Tight	Çok Sıkı
+	Very Loose	Çok Gevşek
+	Thai Digits	Tayca Rakamlar
+	Define New Bullet…	Yeni Madde İşareti Tanımla…
+	Modify Multilevel List…	Çok Düzeyli Listeyi Değiştir…
+	Merge and Split	Birleştir ve Böl
+	More Styles	Diğer Stiller
+	Show Page Number on This Page	Bu Sayfada Sayfa Numarasını Göster
+	Leave Crop	Kırpmadan Çık
+	Convert Line Breaks to Paragraphs	Satır Sonlarını Paragrafa Dönüştür
+	Insert Blank Paragraphs Between	Araya Boş Paragraf Ekle
+	Separate Paragraphs	Paragrafları Ayır
+	Delete Blank Paragraphs	Boş Paragrafları Sil
+	Remove Leading Spaces	Baştaki Boşlukları Kaldır
+	Remove Extra Spaces	Fazla Boşlukları Kaldır
+	Convert Spaces to Indentation	Boşlukları Girintiye Dönüştür
+	Convert Indentation to Spaces	Girintiyi Boşluğa Dönüştür
+	Remove Line Breaks	Satır Sonlarını Kaldır
+	Increase by 1 pt	1 pt Büyüt
+	Decrease by 1 pt	1 pt Küçült
+	Increase by 10%	%10 Büyüt
+	Decrease by 10%	%10 Küçült
+	Comma	Virgül
+	Under Dot	Alt Nokta
+	Cream	Krem
+	Gray	Gri
+	Paper Color	Kağıt Rengi
+	Text Smoothing	Metin Yumuşatma
+	Subpixel	Alt Piksel
+	Narrow	Dar
+	Floating	Kayan
+	Image	Görüntü
+	Images	Görüntüler
+	Drawing Object	Çizim Nesnesi
+	Drawing Objects	Çizim Nesneleri
+	Journal article	Dergi makalesi
+	Reclaim	Geri Kazan
+	Wrapping style	Kaydırma stili
+	User templates:	Kullanıcı şablonları:
+	The Google Drive OAuth client ID is configured by this build.	Google Drive OAuth istemci kimliği bu sürümde ayarlıdır.
+	The OneDrive OAuth client ID is configured by this build.	OneDrive OAuth istemci kimliği bu sürümde ayarlıdır.
+	Finding printers…	Yazıcılar aranıyor…
+	No printers found. Configure a system printer or export a PDF.	Yazıcı bulunamadı. Bir sistem yazıcısı yapılandırın veya PDF olarak dışa aktarın.
+	Printer discovery failed.	Yazıcı arama başarısız oldu.
+	Print job submitted.	Yazdırma işi gönderildi.
+	Print failed: the printing worker stopped.	Yazdırma başarısız oldu: yazdırma işlemi durdu.
+	Printer default	Yazıcı varsayılanı
+	Refresh printers	Yazıcıları yenile
+	Select a printer	Bir yazıcı seçin
+	Two-sided printing	İki taraflı yazdırma
+	One-sided	Tek taraflı
+	Two-sided: long edge	İki taraflı: uzun kenar
+	Two-sided: short edge	İki taraflı: kısa kenar
+	Lowercase Letter	Küçük Harf
+	Uppercase Letter	Büyük Harf
+	Lowercase Roman	Küçük Romen
+	Uppercase Roman	Büyük Romen
+	Thai Letters	Tayca Harfler
+	Thai Numbers	Tayca Sayılar
+	In the browser, only the fonts that come with Doc4Me and fonts embedded in documents you opened can be embedded.	Tarayıcıda yalnızca Doc4Me ile gelen yazı tipleri ve açtığınız belgelere katıştırılmış yazı tipleri katıştırılabilir.
+	The document changed while the file dialog was open.	Dosya iletişim kutusu açıkken belge değişti.
+	Select an available printer in File > Print before submitting.	Göndermeden önce Dosya > Yazdır bölümünden kullanılabilir bir yazıcı seçin.
+	Ink Replay is off: turn it on first (draw.replay)	Mürekkep Yeniden Oynatma kapalı: önce açın (draw.replay)
+	Print job submitted: {receipt}	Yazdırma işi gönderildi: {receipt}

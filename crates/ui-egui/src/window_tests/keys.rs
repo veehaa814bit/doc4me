@@ -415,3 +415,58 @@ fn typing_right_after_ctrl_enter_goes_on_the_new_page() {
         assert_eq!(h.state_mut().session.layout().page_of(&focus), Some(1), "{at:?}");
     }
 }
+
+/// A copied picture is no text, so the shell sends nothing for Ctrl+V but the release of V. It is
+/// pasted whichever of the two keys is let go first, once, and never by a typed v.
+#[test]
+fn a_picture_is_pasted_whichever_key_is_let_go_first() {
+    let key = |key, pressed, modifiers| egui::Event::Key { key, physical_key: None, pressed, repeat: false, modifiers };
+    let picture = || {
+        let pixels = || Some(crate::paste_picture::ClipboardPicture::Pixels { width: 4, height: 4, rgba: vec![200; 64] });
+        let services = crate::Services { clipboard_picture: Some(Box::new(pixels)), ..Default::default() };
+        app_harness(WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::new()), services))
+    };
+    let pictures = |h: &H| h.state().session.doc.body.iter().filter_map(|b| b.as_para()).map(|p| p.objects.len()).sum::<usize>();
+    let (held, none) = (mod_held(), Modifiers::NONE);
+    for v_first in [true, false] {
+        let mut h = picture();
+        mods_frame(&mut h, held, vec![key(Key::ControlLeft, true, held)]);
+        if v_first {
+            mods_frame(&mut h, held, vec![key(Key::V, false, held)]);
+            mods_frame(&mut h, none, vec![key(Key::ControlLeft, false, none)]);
+        } else {
+            mods_frame(&mut h, none, vec![key(Key::ControlLeft, false, none)]);
+            mods_frame(&mut h, none, vec![key(Key::V, false, none)]);
+        }
+        assert_eq!(pictures(&h), 1, "V first: {v_first}");
+        // (The pasted picture is selected: typing now would replace it.)
+        h.state_mut().run("caret.docEnd", json!({})).unwrap();
+        mods_frame(&mut h, none, vec![key(Key::V, true, none), egui::Event::Text("v".into())]);
+        mods_frame(&mut h, none, vec![key(Key::V, false, none)]);
+        assert_eq!(pictures(&h), 1, "typing pastes nothing");
+    }
+}
+
+/// Paste Formatting's keys put the copied formatting on the selection also when the clipboard holds
+/// a picture, or nothing at all.
+#[test]
+fn copied_formatting_is_pasted_with_a_picture_on_the_clipboard() {
+    let key = |key, pressed, modifiers| egui::Event::Key { key, physical_key: None, pressed, repeat: false, modifiers };
+    let pixels = || Some(crate::paste_picture::ClipboardPicture::Pixels { width: 4, height: 4, rgba: vec![200; 64] });
+    let services = crate::Services { clipboard_picture: Some(Box::new(pixels)), ..Default::default() };
+    let mut a = WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::from_text("source target")), services);
+    for (id, params) in [
+        ("select.text", json!({"text": "source"})),
+        ("format.bold", json!({})),
+        ("edit.copyFormat", json!({})),
+        ("select.text", json!({"text": "target"})),
+    ] {
+        a.run(id, params).unwrap();
+    }
+    let mut h = app_harness(a);
+    let held = if cfg!(target_os = "macos") { Modifiers { shift: true, ..mod_held() } } else { Modifiers { alt: true, ..mod_held() } };
+    mods_frame(&mut h, held, vec![key(Key::V, false, held)]);
+    let state = h.state_mut().run("format.state", json!({})).unwrap();
+    assert_eq!(state["bold"], true, "{state}");
+    assert_eq!(crate::window_app::body_text(h.state()), "source target", "no picture came in its place");
+}

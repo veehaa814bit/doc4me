@@ -221,7 +221,7 @@ fn body(ui: &mut Ui, form: &mut SpellingForm) -> Option<Ask> {
     }
     if !form.message.is_empty() {
         ui.add_space(4.0);
-        ui.colored_label(t.red, &form.message);
+        ui.colored_label(t.red, crate::i18n::refusal(&form.message));
         if ui.button(tl!("Check Again")).clicked() {
             ask = Some(Ask::CheckAgain);
         }
