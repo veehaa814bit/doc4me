@@ -65,14 +65,16 @@ fn readable(linear: &str, covered: impl Fn(char) -> bool) -> String {
     text
 }
 
-/// A big ribbon button whose picture is an equation; opens `menu`.
-fn math_menu_button(ui: &mut Ui, app: &mut WordApp, picture: &str, label: &str, menu: impl FnOnce(&mut Ui, &mut WordApp)) {
-    let label = tl!(label);
+/// A big ribbon button whose picture is an equation; opens `menu`, which is about the command `id`.
+fn math_menu_button(ui: &mut Ui, app: &mut WordApp, picture: &str, (id, english): (&str, &str), menu: impl FnOnce(&mut Ui, &mut WordApp)) {
+    let label = tl!(english);
     let t = Tokens::get(ui.ctx());
     let galley_w =
         label.split('\n').map(|l| ui.ctx().fonts_mut(|f| f.layout_no_wrap(l.to_string(), regular(11.5), t.text).size().x)).fold(0.0, f32::max);
     let w = (galley_w + 22.0).max(46.0);
-    let (r, resp) = ui.allocate_exact_size(vec2(w, CONTENT_H), Sense::click());
+    let name = label.replace('\n', " ");
+    let (r, resp) = crate::widgets::tile(ui, vec2(w, CONTENT_H), &name);
+    crate::widgets::keytip_badge(ui, r, id, english);
     if resp.hovered() {
         ui.painter().rect_filled(r, 4.0, t.hover);
     }
@@ -85,19 +87,16 @@ fn math_menu_button(ui: &mut Ui, app: &mut WordApp, picture: &str, label: &str, 
         crate::widgets::label_line(ui, r.center().x, y, l, regular(11.5), t.text, i + 1 == lines.len());
         y += LABEL_PITCH;
     }
-    let resp = resp.on_hover_text(label.replace('\n', " "));
-    egui::Popup::menu(&resp).show(|ui| {
-        ui.set_min_width(260.0);
-        menu(ui, app);
-    });
+    let resp = resp.on_hover_text(name);
+    crate::widgets::ribbon_menu(ui, &resp, (id, english), 260.0, |ui| menu(ui, app));
 }
 
 /// One gallery tile: the template rendered, its name as a tooltip.
 fn tile(ui: &mut Ui, app: &mut WordApp, tpl: &Template, size: egui::Vec2) -> bool {
     let t = Tokens::get(ui.ctx());
-    let (r, resp) = ui.allocate_exact_size(size, Sense::click());
+    let (r, resp) = crate::widgets::tile(ui, size, tl!(tpl.label));
     ui.painter().rect_filled(r, 2.0, t.input);
-    if resp.hovered() {
+    if resp.hovered() || resp.has_focus() {
         ui.painter().rect_stroke(r, 2.0, Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
     }
     let pt = if size.x > 120.0 { 13.0 } else { 14.0 };
@@ -144,9 +143,9 @@ pub fn builtin_menu(ui: &mut Ui, app: &mut WordApp) {
         for (id, label, lin) in BUILT_INS {
             let t = Tokens::get(ui.ctx());
             ui.label(egui::RichText::new(tl!(label)).font(semibold(11.5)).color(t.text));
-            let (r, resp) = ui.allocate_exact_size(vec2(350.0, 64.0), Sense::click());
+            let (r, resp) = crate::widgets::tile(ui, vec2(350.0, 64.0), tl!(label));
             ui.painter().rect_filled(r, 2.0, t.input);
-            if resp.hovered() {
+            if resp.hovered() || resp.has_focus() {
                 ui.painter().rect_stroke(r, 2.0, Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
             }
             paint_math(app, ui, r.shrink(2.0), &format!("builtin:{id}"), lin, None, true, 11.0);
@@ -159,12 +158,12 @@ pub fn builtin_menu(ui: &mut Ui, app: &mut WordApp) {
         }
     });
     ui.separator();
-    if ui.button(tl!("Insert New Equation")).clicked() {
+    if crate::widgets::menu_choice(ui, tl!("Insert New Equation")).clicked() {
         let _ = app.run("insert.equation", json!({}));
         app.canvas.want_focus = true;
         ui.close();
     }
-    if ui.button(tl!("Ink Equation")).clicked() {
+    if crate::widgets::menu_choice(ui, tl!("Ink Equation")).clicked() {
         let _ = app.run("insert.inkEquation", json!({}));
         ui.close();
     }
@@ -226,7 +225,9 @@ fn symbols(ui: &mut Ui, app: &mut WordApp) {
                         ui.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
                         continue;
                     };
-                    if symbol_button(ui, app, *c, &t) {
+                    let symbol = symbol_button(ui, app, *c, &t);
+                    crate::ribbon_keys::control(ui, &symbol, None, false);
+                    if symbol.clicked() {
                         let _ = app.run("equation.insertSymbol", json!({"char": c.to_string()}));
                         app.canvas.want_focus = true;
                     }
@@ -237,14 +238,20 @@ fn symbols(ui: &mut Ui, app: &mut WordApp) {
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing = vec2(0.0, 1.0);
         let page = per_row * rows;
-        if ui.add_enabled(start > 0, egui::Button::new("▲").min_size(vec2(16.0, 22.0))).clicked() {
+        let back = ui.add_enabled(start > 0, egui::Button::new("▲").min_size(vec2(16.0, 22.0)));
+        crate::widgets::name_button(&back, tl!("Previous"));
+        if back.clicked() {
             ui.data_mut(|d| d.insert_temp(start_id, start.saturating_sub(per_row)));
         }
-        if ui.add_enabled(start + page < all.len(), egui::Button::new("▼").min_size(vec2(16.0, 22.0))).clicked() {
+        let on = ui.add_enabled(start + page < all.len(), egui::Button::new("▼").min_size(vec2(16.0, 22.0)));
+        crate::widgets::name_button(&on, tl!("Next"));
+        if on.clicked() {
             ui.data_mut(|d| d.insert_temp(start_id, start + per_row));
         }
         let resp = ui.add(egui::Button::new("…").min_size(vec2(16.0, 22.0))).on_hover_text(tl!("All symbol sets"));
-        egui::Popup::menu(&resp).show(|ui| {
+        crate::widgets::name_button(&resp, tl!("All symbol sets"));
+        crate::widgets::keytip_badge(ui, resp.rect, "equation.insertSymbol", "All symbol sets");
+        crate::widgets::ribbon_menu(ui, &resp, ("equation.insertSymbol", "All symbol sets"), 420.0, |ui| {
             ui.set_width(420.0);
             ui.horizontal_wrapped(|ui| {
                 for (i, (name, _)) in SYMBOL_SETS.iter().enumerate() {
@@ -263,7 +270,7 @@ fn symbols(ui: &mut Ui, app: &mut WordApp) {
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing = vec2(1.0, 1.0);
                         for c in chars.chars() {
-                            if symbol_button(ui, app, c, &t) {
+                            if symbol_button(ui, app, c, &t).clicked() {
                                 let _ = app.run("equation.insertSymbol", json!({"char": c.to_string()}));
                                 app.canvas.want_focus = true;
                             }
@@ -275,23 +282,23 @@ fn symbols(ui: &mut Ui, app: &mut WordApp) {
     });
 }
 
-fn symbol_button(ui: &mut Ui, app: &mut WordApp, c: char, t: &Tokens) -> bool {
-    let (r, resp) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::click());
+fn symbol_button(ui: &mut Ui, app: &mut WordApp, c: char, t: &Tokens) -> egui::Response {
+    let s = c.to_string();
+    let name = doc4me_doc::math_symbols::name_of(c).map(|n| format!("{s}  \\{n}")).unwrap_or_else(|| format!("{s}  U+{:04X}", c as u32));
+    let (r, resp) = crate::widgets::tile(ui, vec2(22.0, 22.0), &name);
     ui.painter().rect_filled(r, 2.0, t.input);
-    if resp.hovered() {
+    if resp.hovered() || resp.has_focus() {
         ui.painter().rect_stroke(r, 2.0, Stroke::new(1.0, t.accent), egui::StrokeKind::Inside);
     }
-    let s = c.to_string();
     let nodes = vec![doc4me_doc::math::MNode::Run(doc4me_doc::math::MRun { text: s.clone(), lit: true, ..Default::default() })];
     paint_math(app, ui, r, &format!("sym:{s}"), &s, Some(nodes), false, 11.0);
-    let name = doc4me_doc::math_symbols::name_of(c).map(|n| format!("{s}  \\{n}")).unwrap_or_else(|| format!("{s}  U+{:04X}", c as u32));
-    resp.on_hover_text(name).clicked()
+    resp.on_hover_text(name)
 }
 
 /// The Equation tab.
 pub fn show(app: &mut WordApp, ui: &mut Ui) {
     group(ui, "Tools", None, app, |ui, app| {
-        math_menu_button(ui, app, "∑_(i=1)^n", "Equation", builtin_menu);
+        math_menu_button(ui, app, "∑_(i=1)^n", ("insert.equation", "Equation"), builtin_menu);
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing = vec2(1.0, 0.0);
             let latex = app.session.math_latex;
@@ -321,7 +328,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                         ("All - Professional", "professional", true),
                         ("All - Linear", "linear", true),
                     ] {
-                        if ui.button(tl!(label)).clicked() {
+                        if crate::widgets::menu_choice(ui, tl!(label)).clicked() {
                             let _ = app.run("equation.convert", json!({"to": to, "all": all}));
                             app.canvas.want_focus = true;
                             ui.close();
@@ -340,7 +347,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
     group(ui, "Structures", None, app, |ui, app| {
         for g in STRUCTURES {
             let id = g.id;
-            math_menu_button(ui, app, button_picture(id), g.label, |ui, app| structure_menu(ui, app, id));
+            math_menu_button(ui, app, button_picture(id), ("equation.insertStructure", g.label), |ui, app| structure_menu(ui, app, id));
         }
     });
     group(ui, "Equation Options", None, app, |ui, app| {
@@ -392,7 +399,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                 "equation.justify",
                 |ui, app| {
                     for (label, jc) in [("Left", "left"), ("Right", "right"), ("Centered", "center"), ("Centered as Group", "centerGroup")] {
-                        if ui.button(tl!(label)).clicked() {
+                        if crate::widgets::menu_choice(ui, tl!(label)).clicked() {
                             let _ = app.run("equation.justify", json!({"jc": jc}));
                             ui.close();
                         }
@@ -400,13 +407,10 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                 },
             );
             // Word's Equation Options › Recognized Functions.
-            if ui.button(tl!("Recognized Functions…")).clicked() {
-                let _ = app.run("ui.dialog", json!({"name": "mathFunctions"}));
-            }
-            if ui.button(tl!("Close Equation")).on_hover_text(tl!("Leave the equation (Esc)")).clicked() {
-                let _ = app.run("equation.exit", json!({}));
-                app.canvas.want_focus = true;
-            }
+            let functions = "Recognized Functions…";
+            small(ui, app, "formula", Some(functions), functions, "ui.dialog", json!({"name": "mathFunctions"}), false);
+            let close = "Close Equation";
+            small(ui, app, "close", Some(close), close, "equation.exit", json!({}), false);
         });
     });
 }
@@ -414,6 +418,35 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
 #[cfg(test)]
 mod tests {
     use super::readable;
+    use egui_kittest::kittest::{By, NodeT as _, Queryable as _};
+    use serde_json::json;
+
+    /// A structure is put in without the pointer: its gallery opens from its keytip, the arrow keys go through the
+    /// tiles, which have names, and Enter puts one in. The gallery comes back to the equation after it.
+    #[test]
+    fn a_structure_is_chosen_with_the_keyboard() {
+        let mut a = crate::window_app::app();
+        a.run("insert.equation", json!({"linear": "x"})).unwrap();
+        a.run("ui.tab", json!({"tab": "Equation"})).unwrap();
+        let mut h = crate::window_app::harness(a);
+        h.run_steps(4);
+        for g in doc4me_engine::math_gallery::STRUCTURES {
+            assert!(!crate::keytips::letter(h.state(), "Equation", g.label).is_empty(), "{}", g.label);
+        }
+        assert!(crate::keytips::open_menu(h.state_mut(), "equation.insertStructure"), "the first gallery: Fraction");
+        h.run_steps(6);
+        let focused = |h: &egui_kittest::Harness<'static, crate::WordApp>| {
+            h.query_all(By::new().predicate(|n| n.is_focused())).find_map(|n| n.accesskit_node().label())
+        };
+        let first = focused(&h).expect("the first tile has the keyboard");
+        h.key_press(egui::Key::ArrowDown);
+        h.run_steps(3);
+        assert_ne!(focused(&h), Some(first), "the arrow keys go on");
+        let before = h.state_mut().run("equation.get", json!({})).unwrap()["linear"].clone();
+        h.key_press(egui::Key::Enter);
+        h.run_steps(4);
+        assert_ne!(h.state_mut().run("equation.get", json!({})).unwrap()["linear"], before);
+    }
 
     #[test]
     fn a_character_the_font_lacks_reads_as_its_name() {

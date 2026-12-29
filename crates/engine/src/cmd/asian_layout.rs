@@ -17,13 +17,13 @@ pub fn specs() -> Vec<CommandSpec> {
     ]
 }
 
-/// The selection, which Asian Layout formats (it needs characters selected, as in Word).
-fn selected(s: &Session) -> Result<(doc4me_doc::Pos, doc4me_doc::Pos), CmdError> {
-    let (a, b) = s.sel.ordered();
-    if a == b {
+/// The selected text, which Asian Layout formats (it needs characters selected, as in Word): of selected cells, theirs.
+fn selected(s: &Session) -> Result<Vec<(doc4me_doc::Pos, doc4me_doc::Pos)>, CmdError> {
+    let pieces: Vec<_> = s.selected_pieces().into_iter().filter(|(a, b)| a != b).collect();
+    if pieces.is_empty() {
         return Err(CmdError::Failed("select the characters first".into()));
     }
-    Ok((a, b))
+    Ok(pieces)
 }
 
 /// The selection's Fit Text (`fitText`: width in points, or null) and Two Lines in One
@@ -59,11 +59,12 @@ fn fit_text(s: &mut Session, v: &Value) -> CmdResult {
             (w > 0.0).then_some(w.min(MAX_FIT_TEXT))
         }
     };
-    let (a, b) = selected(s)?;
-    // A new piece gets an id of its own, so it never joins fitted text right beside it.
-    let id = width.map(|_| next_fit_id(s, &a));
-    let fit = width.and_then(|w| FitText { width: w, id }.sanitized());
-    s.doc.format_range(&a, &b, &|c| c.fit_text = fit)?;
+    for (a, b) in selected(s)? {
+        // A new piece gets an id of its own, so it never joins fitted text right beside it.
+        let id = width.map(|_| next_fit_id(s, &a));
+        let fit = width.and_then(|w| FitText { width: w, id }.sanitized());
+        s.doc.format_range(&a, &b, &|c| c.fit_text = fit)?;
+    }
     sel_result(s)
 }
 
@@ -84,14 +85,15 @@ fn two_lines_in_one(s: &mut Session, v: &Value) -> CmdResult {
         Some(b @ ("none" | "round" | "square" | "angle" | "curly")) => CombineBrackets::from_ooxml(b),
         Some(b) => return Err(CmdError::Params(format!("unknown brackets `{b}`: none, round, square, angle or curly"))),
     };
-    let (a, b) = selected(s)?;
-    s.doc.format_range(&a, &b, &|c| {
-        // Horizontal in Vertical, kept from the file, stays as it was.
-        let mut l = c.east_asian.unwrap_or_default();
-        l.combine = on;
-        l.brackets = if on { brackets } else { CombineBrackets::None };
-        c.east_asian = (l != EastAsianLayout::default()).then_some(l);
-    })?;
+    for (a, b) in selected(s)? {
+        s.doc.format_range(&a, &b, &|c| {
+            // Horizontal in Vertical, kept from the file, stays as it was.
+            let mut l = c.east_asian.unwrap_or_default();
+            l.combine = on;
+            l.brackets = if on { brackets } else { CombineBrackets::None };
+            c.east_asian = (l != EastAsianLayout::default()).then_some(l);
+        })?;
+    }
     sel_result(s)
 }
 
@@ -100,12 +102,13 @@ fn horizontal_in_vertical(s: &mut Session, v: &Value) -> CmdResult {
     let Some(on) = p::bool(v, "value") else {
         return Err(CmdError::Params("`value` (true or false) is required".into()));
     };
-    let (a, b) = selected(s)?;
-    s.doc.format_range(&a, &b, &|c| {
-        let mut l = c.east_asian.unwrap_or_default();
-        l.vert = on;
-        c.east_asian = (l != EastAsianLayout::default()).then_some(l);
-    })?;
+    for (a, b) in selected(s)? {
+        s.doc.format_range(&a, &b, &|c| {
+            let mut l = c.east_asian.unwrap_or_default();
+            l.vert = on;
+            c.east_asian = (l != EastAsianLayout::default()).then_some(l);
+        })?;
+    }
     sel_result(s)
 }
 

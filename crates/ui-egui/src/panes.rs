@@ -778,11 +778,11 @@ fn styles(app: &mut WordApp, ui: &mut Ui) {
                     app.canvas.want_focus = true;
                 }
                 r.context_menu(|ui| {
-                    if ui.button(tl!("Modify…")).clicked() {
+                    if crate::widgets::menu_choice(ui, tl!("Modify…")).clicked() {
                         app.dialog = crate::dialogs::Dialog::modify_style(app, &id);
                         ui.close();
                     }
-                    if ui.button(tl!("Update to Match Selection")).clicked() {
+                    if crate::widgets::menu_choice(ui, tl!("Update to Match Selection")).clicked() {
                         let _ = app.run("styles.updateToMatch", json!({"style": id}));
                         ui.close();
                     }

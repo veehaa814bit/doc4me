@@ -195,7 +195,7 @@ pub(crate) fn qat_menu(ui: &mut Ui, app: &mut WordApp) {
         }
     }
     ui.separator();
-    if ui.button(tl!("More Commands…")).clicked() {
+    if crate::widgets::menu_choice(ui, tl!("More Commands…")).clicked() {
         crate::dialogs_ribbon::open(app, crate::dialogs_ribbon::Page::QuickAccess);
         ui.close();
     }

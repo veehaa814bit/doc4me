@@ -1438,6 +1438,12 @@ impl Session {
         )
     }
 
+    /// The stretches of text selected: the text of each selected cell, each row of a column block, or else the one
+    /// stretch between the selection's ends. The cells of a column have the cells beside them between them.
+    pub fn selected_pieces(&self) -> Vec<(Pos, Pos)> {
+        crate::cmd::table::selected_cell_texts(self).or_else(|| crate::cmd::format::column_rows(self)).unwrap_or_else(|| vec![self.sel.ordered()])
+    }
+
     pub fn selected_paragraph_paths(&self) -> Vec<Path> {
         if let Some(ranges) = self.table_text_ranges() {
             return ranges.into_iter().map(|(a, _)| a.path).collect();

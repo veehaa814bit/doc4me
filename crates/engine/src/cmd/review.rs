@@ -1130,18 +1130,26 @@ fn resolve_sel(s: &mut Session, accept: bool, next: bool) -> CmdResult {
     } else {
         (a, b)
     };
+    // Selected cells: what is in them alone, all of each cell, its last paragraph mark too.
+    let cells = if ranged { crate::cmd::table::selected_cell_texts(s) } else { None };
+    let paths = if cells.is_some() { s.selected_paragraph_paths() } else { s.doc.paths_between(&a, &b) };
     // Moves with an end in the range: their other ends go with them.
-    let (moves, move_revisions) = crate::cmd::moves::selected_moves(s, &a, &b, caret_mark.as_ref());
+    let mut moves = std::collections::BTreeSet::new();
+    let mut move_revisions = std::collections::BTreeSet::new();
+    for (a, b) in cells.as_deref().unwrap_or(&[(a.clone(), b.clone())]) {
+        let (names, revisions) = crate::cmd::moves::selected_moves(s, a, b, caret_mark.as_ref());
+        moves.extend(names);
+        move_revisions.extend(revisions);
+    }
     let resolution = if accept { Resolution::AcceptSelection(&move_revisions) } else { Resolution::Reject };
-    let paths = s.doc.paths_between(&a, &b);
     for (k, path) in paths.iter().enumerate().rev() {
         let path = path.clone();
         let len = s.doc.para(a.story, &path).map(|p| p.len()).unwrap_or(0);
         let from = if path == a.path { a.off } else { 0 };
         let to = if path == b.path { b.off } else { len };
         // A paragraph's mark is in the selection when the selection goes on past it.
-        let mark = path != b.path || caret_mark.as_ref() == Some(&path);
-        let props = (ranged && (path != b.path || to > from)) || caret_props.as_ref() == Some(&path);
+        let mark = cells.is_some() || path != b.path || caret_mark.as_ref() == Some(&path);
+        let props = (ranged && (cells.is_some() || path != b.path || to > from)) || caret_props.as_ref() == Some(&path);
         let _ = resolve_para(s, a.story, &path, (from, to), (mark, props), resolution)?;
         if ranged {
             resolve_cell(s, a.story, &path, accept)?;

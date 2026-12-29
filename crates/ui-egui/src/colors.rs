@@ -312,8 +312,8 @@ pub fn palette(ui: &mut Ui, theme: &[Rgb]) -> Option<Pick> {
 /// The More Colors… row: a small rainbow wheel and the label.
 fn more_item(ui: &mut Ui) -> egui::Response {
     let t = Tokens::get(ui.ctx());
-    let (r, resp) = ui.allocate_exact_size(vec2(180.0, 22.0), Sense::click());
-    if resp.hovered() {
+    let (r, resp) = crate::widgets::tile(ui, vec2(180.0, 22.0), tl!("More Colors…"));
+    if resp.hovered() || resp.has_focus() {
         ui.painter().rect_filled(r, 2.0, t.hover);
     }
     let c = pos2(r.min.x + 10.0, r.center().y);

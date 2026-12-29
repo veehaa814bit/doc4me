@@ -246,9 +246,14 @@ fn paper_choice(app: &mut WordApp, ui: &mut Ui) {
 
 /// A choice list over `(id, label)` pairs; true when the choice changed.
 fn choice(ui: &mut Ui, salt: &str, current: &mut String, items: &[(&str, &str)]) -> bool {
+    choice_of(ui, salt, current, items, None)
+}
+
+/// [`choice`], called what the label `by` says: it isn't right below that.
+fn choice_of(ui: &mut Ui, salt: &str, current: &mut String, items: &[(&str, &str)], by: Option<egui::Id>) -> bool {
     let shown = items.iter().find(|(id, _)| *id == current.as_str()).map_or("", |(_, l)| *l);
     let mut changed = false;
-    egui::ComboBox::from_id_salt(salt).width(260.0).selected_text(tl!(shown)).show_ui(ui, |ui| {
+    let list = egui::ComboBox::from_id_salt(salt).width(260.0).selected_text(tl!(shown)).show_ui(ui, |ui| {
         for (id, label) in items {
             if ui.pick_label(current == id, tl!(label)).clicked() && current != id {
                 *current = (*id).to_string();
@@ -256,6 +261,9 @@ fn choice(ui: &mut Ui, salt: &str, current: &mut String, items: &[(&str, &str)])
             }
         }
     });
+    if let Some(by) = by {
+        list.response.labelled_by(by);
+    }
     changed
 }
 
@@ -507,7 +515,7 @@ fn settings_panel(app: &mut WordApp, ui: &mut Ui, panel: Rect, lay: &DocLayout) 
                     ui.checkbox(&mut app.ui.print.collate, tl!("Collate copies"));
                 }
             });
-            ui.label(egui::RichText::new(tl!("Pages")).font(medium(13.0)));
+            let heading = ui.label(egui::RichText::new(tl!("Pages")).font(medium(13.0))).id;
             choice(ui, "print_range", &mut app.ui.print.range, &RANGES);
             // Typing pages chooses the custom range; clearing them prints everything, as in Word.
             let pages = ui.add(
@@ -516,10 +524,11 @@ fn settings_panel(app: &mut WordApp, ui: &mut Ui, panel: Rect, lay: &DocLayout) 
                     .desired_width(body.width() - 8.0)
                     .char_limit(doc4me_engine::print::MAX_SPEC_CHARS),
             );
+            let pages = pages.labelled_by(heading);
             if pages.changed() {
                 app.ui.print.range = if app.ui.print.pages.trim().is_empty() { "all" } else { "custom" }.into();
             }
-            choice(ui, "print_parity", &mut app.ui.print.parity, &PARITIES);
+            choice_of(ui, "print_parity", &mut app.ui.print.parity, &PARITIES, Some(heading));
             ui.label(egui::RichText::new(tl!("Pages per sheet")).font(medium(13.0)));
             choice(ui, "print_sheet", &mut app.ui.print.per_sheet, &PER_SHEET);
             ui.label(egui::RichText::new(tl!("Scale to paper size")).font(medium(13.0)));

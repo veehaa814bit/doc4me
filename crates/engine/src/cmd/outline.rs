@@ -349,13 +349,13 @@ fn select_subtree(s: &mut Session, v: &Value) -> CmdResult {
 
 /// Apply Heading `level` (or body text, `None`) to the selected paragraphs.
 fn set_levels(s: &mut Session, level: Option<u8>) -> CmdResult {
-    let (a, b) = s.sel.ordered();
-    let paths = s.doc.paths_between(&a, &b);
+    let story = s.sel.ordered().0.story;
+    let paths = s.selected_paragraph_paths();
     if paths.is_empty() {
         return Err(CmdError::Failed("select paragraphs to change their level".into()));
     }
     for path in paths {
-        super::para::set_heading(s, a.story, &path, level)?;
+        super::para::set_heading(s, story, &path, level)?;
     }
     sel_result(s)
 }

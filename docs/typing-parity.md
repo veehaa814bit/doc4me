@@ -1,6 +1,6 @@
 # Typing parity with Word
 
-> **Last reviewed:** 2026-11-18 · **Last updated:** 2026-12-29 · **Change:** Ctrl+Page Up and Down browse the matches of a search. Before: Alt with a letter that is no command types nothing. Before: Typing goes on in the document after a click on a tab, a check box, empty ribbon space or the status bar; Enter in a ribbon menu is not typed on the page; Ctrl+H opens Find and Replace
+> **Last reviewed:** 2026-11-18 · **Last updated:** 2026-12-29 · **Change:** Move Text and Copy Text refuse whole cells, and commands on a selected column change only its cells. Before: Ctrl+Page Up and Down browse the matches of a search. Before: Alt with a letter that is no command types nothing. Before: Typing goes on in the document after a click on a tab, a check box, empty ribbon space or the status bar; Enter in a ribbon menu is not typed on the page; Ctrl+H opens Find and Replace
 
 What Word does when you type, observed black-box (same keystrokes typed into Word and
 Doc4Me, results read back paragraph by paragraph) and pinned by tests in
@@ -186,6 +186,7 @@ The title bar's **AutoFormat** switch (Thai: รูปแบบอัตโน�
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-29 | minor | Move Text and Copy Text refuse whole cells; formatting, links, review and search on a selected table column reach only its cells |
 | 2026-12-29 | minor | Ctrl+Page Up and Down browse the matches of a search |
 | 2026-12-29 | minor | Alt with a letter that is no command types nothing |
 | 2026-12-29 | minor | The page takes the keyboard back when nothing else has it (a tab, a check box, empty ribbon space, the status bar, Enter in a ribbon box); Enter choosing a ribbon menu item no longer replaces the selected text; Ctrl+H always opens Find and Replace |

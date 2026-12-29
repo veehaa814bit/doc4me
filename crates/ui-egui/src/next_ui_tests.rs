@@ -713,7 +713,6 @@ fn cross_reference_keeps_the_picked_heading_when_its_text_is_edited() {
 /// Everything on the window that can be pressed or typed in has a name for screen readers.
 #[test]
 fn the_windows_controls_have_names() {
-    use egui_kittest::kittest::By;
     let mut a = app_with("One\nTwo");
     let _ = a.run("view.navigationPane", json!({"value": true}));
     let mut h = rig(a);
@@ -721,19 +720,94 @@ fn the_windows_controls_have_names() {
     for tab in crate::ribbon::TABS.iter().filter(|tab| **tab != "File") {
         h.state_mut().run("ui.tab", json!({"tab": tab})).unwrap();
         h.run_steps(3);
-        for n in h.get_all(By::new().predicate(|_| true)) {
-            let a = n.accesskit_node();
-            // A field is named by its own label or by the one beside it.
-            let named = a.label().is_some_and(|l| !l.trim().is_empty()) || a.labelled_by().next().is_some();
-            let field = matches!(a.role(), Role::Button | Role::TextInput | Role::Slider | Role::CheckBox | Role::ComboBox | Role::SpinButton);
-            let painted = a.role() == Role::Unknown && a.data().supports_action(egui::accesskit::Action::Click);
-            // The grip between a pane and the page is dragged, not pressed.
-            let Some(area) = a.bounding_box() else { continue };
-            let grip = area.width() <= 6.0;
-            if !named && !grip && (field || painted) {
-                unnamed.insert(format!("{tab}: {:?} {:?} {:?}", a.role(), a.value(), n.rect()));
+        unnamed.extend(nameless(&h).into_iter().map(|what| format!("{tab}: {what}")));
+    }
+    assert!(unnamed.is_empty(), "{unnamed:#?}");
+}
+
+/// What can be pressed or typed in on the window and has no name for a screen reader.
+fn nameless(h: &Rig) -> Vec<String> {
+    use egui_kittest::kittest::By;
+    let mut out = Vec::new();
+    let presses = |n: &egui_kittest::Node<'_>| n.accesskit_node().data().supports_action(egui::accesskit::Action::Click);
+    let controls: Vec<_> = h
+        .get_all(By::new().predicate(|_| true))
+        .filter(presses)
+        .filter_map(|n| Some((n.accesskit_node().id(), n.accesskit_node().bounding_box()?)))
+        .collect();
+    let holds = |a: &egui::accesskit::Rect, b: &egui::accesskit::Rect| a.x0 <= b.x0 && a.y0 <= b.y0 && a.x1 >= b.x1 && a.y1 >= b.y1 && a != b;
+    for n in h.get_all(By::new().predicate(|_| true)) {
+        let a = n.accesskit_node();
+        // A field is named by its own label or by the one beside it.
+        let named = a.label().is_some_and(|l| !l.trim().is_empty()) || a.labelled_by().next().is_some();
+        let field = matches!(
+            a.role(),
+            Role::Button | Role::TextInput | Role::Slider | Role::CheckBox | Role::ComboBox | Role::SpinButton | Role::MenuItem | Role::RadioButton
+        );
+        let painted = a.role() == Role::Unknown && a.data().supports_action(egui::accesskit::Action::Click);
+        // The grip between a pane and the page is dragged, not pressed; the ground of a menu isn't either.
+        let Some(area) = a.bounding_box() else { continue };
+        if painted && !named && controls.iter().any(|(id, inside)| *id != a.id() && holds(&area, inside)) {
+            continue;
+        }
+        let grip = area.width() <= 6.0;
+        if !named && !grip && (field || painted) {
+            out.push(format!("{:?} {:?} {:?}", a.role(), a.value(), n.rect()));
+        }
+    }
+    out
+}
+
+/// Every list of every tab: what is in it has a name for screen readers too, not only the button that opens it.
+#[test]
+fn what_is_in_the_ribbons_lists_has_a_name() {
+    let mut unnamed = std::collections::BTreeSet::new();
+    let objects = [
+        ("", json!({})),
+        ("insert.table", json!({"rows": 2, "cols": 2})),
+        ("insert.shape", json!({"kind": "rectangle"})),
+        ("insert.picture", json!({"data": crate::ribbon::window_ribbon::png_data()})),
+        ("insert.chart", json!({"type": "column"})),
+        ("insert.smartArt", json!({"layout": "cycle"})),
+        ("insert.equation", json!({"linear": "a/b"})),
+        ("insert.header", json!({})),
+    ];
+    for (insert, params) in objects {
+        let mut a = app_with("One\nTwo");
+        if !insert.is_empty() {
+            a.run(insert, params).unwrap();
+        }
+        let extra = crate::ribbon::contextual_tabs(&a.session);
+        let tabs: Vec<&str> = if insert.is_empty() { crate::ribbon::TABS.iter().copied().filter(|t| *t != "File").collect() } else { extra };
+        let mut h = rig(a);
+        for tab in tabs {
+            h.state_mut().run("ui.tab", json!({"tab": tab})).unwrap();
+            h.run_steps(3);
+            for (i, list) in crate::ribbon_keys::lists(&h.ctx).into_iter().enumerate() {
+                egui::Popup::open_id(&h.ctx, list);
+                h.run_steps(3);
+                for what in nameless(&h) {
+                    unnamed.insert(format!("{tab}, list {i}: {what}"));
+                }
+                egui::Popup::close_id(&h.ctx, list);
+                h.run_steps(2);
             }
         }
+    }
+    assert!(unnamed.is_empty(), "{unnamed:#?}");
+}
+
+/// Every page of the File tab.
+#[test]
+fn what_is_on_the_file_pages_has_a_name() {
+    let mut unnamed = std::collections::BTreeSet::new();
+    for (page, _) in crate::backstage::KEYTIPS.iter().filter(|(page, _)| !matches!(*page, "save" | "close")) {
+        let mut a = app_with("One\nTwo");
+        a.ui.backstage = true;
+        a.ui.backstage_page = (*page).into();
+        let mut h = rig_sized(a, egui::vec2(1440.0, 900.0));
+        h.run_steps(3);
+        unnamed.extend(nameless(&h).into_iter().map(|what| format!("{page}: {what}")));
     }
     assert!(unnamed.is_empty(), "{unnamed:#?}");
 }

@@ -163,6 +163,7 @@ fn word_letter(tab: &str, tip: &str) -> Option<&'static str> {
             ("Shading", "H"),
             ("Borders", "B"),
             ("Paragraph settings", "PG"),
+            ("More Styles", "L"),
             ("Styles Pane", "FY"),
             ("Find", "FD"),
             ("Replace", "R"),
@@ -468,6 +469,7 @@ fn controls(tab: &str) -> Vec<Control> {
             c("Asian Layout", "format.horizontalInVertical"),
             c("Left-to-Right Text Direction", "para.ltr"),
             c("Right-to-Left Text Direction", "para.rtl"),
+            m("More Styles", "para.style"),
             c("Styles Pane", "styles.pane"),
             c("Paste", "edit.paste"),
             c("Cut", "edit.cut"),
@@ -764,15 +766,22 @@ fn controls(tab: &str) -> Vec<Control> {
             c("Change Chart Type", "chart.type"),
         ],
         "Equation" => vec![
+            m("Equation", "insert.equation"),
             p("Type equations in the linear format (UnicodeMath)", "equation.inputFormat", serde_json::json!({"format": "unicode"})),
             p("Type equations in LaTeX", "equation.inputFormat", serde_json::json!({"format": "latex"})),
             m("Convert", "equation.convert"),
             c("Normal Text", "equation.normalText"),
+            m("All symbol sets", "equation.insertSymbol"),
             p("Show the equation on a line of its own", "equation.display", serde_json::json!({"value": true})),
             p("Show the equation in the line of text", "equation.display", serde_json::json!({"value": false})),
             c("Number", "equation.number"),
             m("Justification", "equation.justify"),
-        ],
+            d("Recognized Functions…", "mathFunctions"),
+            c("Close Equation", "equation.exit"),
+        ]
+        .into_iter()
+        .chain(doc4me_engine::math_gallery::STRUCTURES.iter().map(|g| m(g.label, "equation.insertStructure")))
+        .collect(),
         "Outlining" => vec![
             c("Promote to Heading 1", "outline.promoteToHeading1"),
             c("Promote", "outline.promote"),

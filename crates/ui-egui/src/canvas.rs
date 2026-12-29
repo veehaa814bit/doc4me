@@ -3874,7 +3874,7 @@ fn equation_menu(app: &mut WordApp, ui: &mut Ui) {
             ui.separator();
         }
         last_level = Some(level);
-        if ui.button(tl!(label)).clicked() {
+        if crate::widgets::menu_choice(ui, tl!(label)).clicked() {
             let _ = app.run("equation.structure", json!({"action": action, "level": level}));
             app.canvas.want_focus = true;
             ui.close();
@@ -3892,7 +3892,7 @@ fn equation_menu(app: &mut WordApp, ui: &mut Ui) {
         ("Close Equation", "equation.exit", json!({})),
     ];
     for (label, id, params) in items {
-        if ui.button(tl!(label)).clicked() {
+        if crate::widgets::menu_choice(ui, tl!(label)).clicked() {
             let _ = app.run(id, params);
             app.canvas.want_focus = true;
             ui.close();

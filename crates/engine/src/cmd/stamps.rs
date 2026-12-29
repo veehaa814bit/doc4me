@@ -454,7 +454,11 @@ fn save(s: &mut Session, v: &Value) -> CmdResult {
     let name = p::str(v, "name").and_then(clean_name).ok_or_else(|| CmdError::Params("`name`: the stamp's name".into()))?;
     let category = p::str(v, "category").and_then(clean_name).unwrap_or_else(|| MY_CATEGORY.into());
     let (a, b) = stamp_source(s).ok_or_else(|| CmdError::Disabled("select a text box, shape or picture first".into()))?;
-    let frag = s.doc.copy_range(&a, &b);
+    // Of selected cells, those cells as a table. (An object's own ends are not the selection's.)
+    let frag = match super::table::copy_selection(s)?.filter(|_| s.sel.ordered() == (a.clone(), b.clone())) {
+        Some(cells) => cells,
+        None => s.doc.copy_range(&a, &b),
+    };
     let st = keep(&frag, name.clone(), category)?;
     put(s, st)?;
     Ok(json!({"saved": name, "mine": mine(s)}))

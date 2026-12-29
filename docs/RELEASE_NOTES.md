@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- Commands on a selected table column change only the cells you selected. Links, Paste Formatting, Fit Text, Accept and Reject, Read Aloud, Quick Parts and others used to reach the cells beside them.
+- Finding and replacing in a selected column stays in those cells.
+- More Styles opens the whole gallery of styles, with a preview in the document. Alt, H, L opens it too.
+- The Equation tab works from the keyboard: every button has a KeyTip, and the arrow keys go through its galleries.
+- Screen readers hear a name for equation symbols and structures, WordArt and table styles, and the page boxes on the Print page.
+- Bold reaches the equations in selected cells.
+- F2 (Move Text) and Shift+F2 (Copy Text) no longer take whole cells. Use Cut or Copy, then Paste.
 - Printer Properties on the Print page. On Linux and macOS it lists what the printer's driver offers, such as the paper tray, paper type and quality, for the next job. On Windows it opens the driver's own window.
 - Cutting a table column with Track Changes on strikes only that column, not the cells beside it.
 - A table inserted or pasted with Track Changes on goes away completely when you reject it.

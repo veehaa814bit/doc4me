@@ -516,20 +516,20 @@ fn open_list(app: &mut WordApp, ui: &mut Ui) {
             remove = x.clicked();
         }
         resp.context_menu(|ui| {
-            if ui.button(tl!("Open")).clicked() {
+            if crate::widgets::menu_choice(ui, tl!("Open")).clicked() {
                 leave_with(app, "file.open", json!({"path": p}));
                 ui.close();
             }
-            if ui.button(tl!("Copy path")).clicked() {
+            if crate::widgets::menu_choice(ui, tl!("Copy path")).clicked() {
                 let _ = app.run("ui.recentCopyPath", json!({"path": p}));
                 ui.close();
             }
-            if ui.button(tl!("Remove from list")).clicked() {
+            if crate::widgets::menu_choice(ui, tl!("Remove from list")).clicked() {
                 let _ = app.run("ui.recentRemove", json!({"path": p}));
                 ui.close();
             }
             ui.separator();
-            if ui.button(tl!("Clear all")).clicked() {
+            if crate::widgets::menu_choice(ui, tl!("Clear all")).clicked() {
                 let _ = app.run("ui.recentClear", json!({}));
                 ui.close();
             }

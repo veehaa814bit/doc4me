@@ -568,18 +568,16 @@ pub(crate) fn bold_shown(s: &Session, m: &MathEdit) -> bool {
 /// Make every equation the selection holds bold or not, all its runs, as Word does when a
 /// selection with equations in it is made bold.
 pub(super) fn bold_selected_equations(s: &mut Session, on: bool) -> Result<(), CmdError> {
-    let (a, b) = s.sel.ordered();
-    if a == b {
-        return Ok(());
-    }
     let mut at = Vec::new();
-    for path in s.doc.paths_between(&a, &b) {
-        let Some(para) = s.doc.para_at(&Pos { story: a.story, path: path.clone(), off: 0 }) else { continue };
-        let from = if path == a.path { a.off } else { 0 };
-        let to = if path == b.path { b.off } else { para.text.len() };
-        for (off, _) in para.text.match_indices(OBJ).filter(|(off, _)| (from..to).contains(off)) {
-            if matches!(para.object_at(off), Some(InlineObject::Equation { .. })) {
-                at.push(Pos { story: a.story, path: path.clone(), off });
+    for (a, b) in s.selected_pieces().into_iter().filter(|(a, b)| a != b) {
+        for path in s.doc.paths_between(&a, &b) {
+            let Some(para) = s.doc.para_at(&Pos { story: a.story, path: path.clone(), off: 0 }) else { continue };
+            let from = if path == a.path { a.off } else { 0 };
+            let to = if path == b.path { b.off } else { para.text.len() };
+            for (off, _) in para.text.match_indices(OBJ).filter(|(off, _)| (from..to).contains(off)) {
+                if matches!(para.object_at(off), Some(InlineObject::Equation { .. })) {
+                    at.push(Pos { story: a.story, path: path.clone(), off });
+                }
             }
         }
     }

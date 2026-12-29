@@ -102,7 +102,8 @@ pub fn selected(s: &Session) -> Vec<FieldAt> {
     let (a, b) = s.sel.ordered();
     let all = story_fields(s, a.story);
     if a != b {
-        let inside: Vec<FieldAt> = all.iter().filter(|f| f.at >= a && f.at < b).cloned().collect();
+        let pieces = s.selected_pieces();
+        let inside: Vec<FieldAt> = all.iter().filter(|f| pieces.iter().any(|(a, b)| f.at >= *a && f.at < *b)).cloned().collect();
         if !inside.is_empty() {
             return inside;
         }

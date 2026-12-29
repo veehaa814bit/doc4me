@@ -31,7 +31,7 @@ fn the_weight_menu_reads_and_keeps_the_selected_texts_outline() {
     assert_eq!(current_outline(&a), rgb("1F4E79", 3.0));
     let mut h = builder().with_size(egui::vec2(1500.0, 1000.0)).build_app(a);
     frames(&mut h, 4);
-    for (role, name) in [(Role::Button, "Text Effects and Typography"), (Role::Button, "Text Outline"), (Role::Button, "Weight")] {
+    for (role, name) in [(Role::Button, "Text Effects and Typography"), (Role::MenuItem, "Text Outline"), (Role::MenuItem, "Weight")] {
         h.query_all_by_role_and_label(role, name).next().unwrap_or_else(|| panic!("{name}")).click();
         frames(&mut h, 4);
     }

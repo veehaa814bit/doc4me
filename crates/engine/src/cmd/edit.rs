@@ -382,6 +382,9 @@ pub struct MoveText {
 }
 
 fn move_text(s: &mut Session, copy: bool) -> CmdResult {
+    if s.selected_table_cells().is_some() {
+        return Err(CmdError::Disabled("whole cells can't be moved this way; use Cut or Copy, then Paste".into()));
+    }
     let (a, b) = s.sel.ordered();
     s.move_text = Some(MoveText { from: (a, b), copy });
     Ok(json!({ if copy { "copyTo" } else { "moveTo" }: true }))
@@ -446,7 +449,11 @@ fn spike(s: &mut Session, _: &Value) -> CmdResult {
         // An empty cell: there is nothing to collect.
         return Err(CmdError::Disabled("edit.spike: nothing is selected".into()));
     }
-    let mut item = s.doc.copy_range(&a, &b);
+    // What is deleted next: of a column of cells, not the cells beside it.
+    let mut item = match super::table::copy_selection(s)? {
+        Some(cells) => cells,
+        None => s.doc.copy_range(&a, &b),
+    };
     delete_selection(s)?;
     super::controls::restore_placeholder(s)?;
     let mut all = s.building_blocks.remove(SPIKE).unwrap_or_default();
@@ -1103,8 +1110,9 @@ fn advanced_find(s: &mut Session, v: &Value) -> CmdResult {
     };
     let story = within.as_ref().map(|(a, _)| a.story).unwrap_or(StoryRef::Body);
     let mut found = search(s, story)?;
-    if let Some((a, b)) = &within {
-        found.retain(|(x, y)| x >= a && y <= b);
+    if within.is_some() {
+        let pieces = s.selected_pieces();
+        found.retain(|(x, y)| pieces.iter().any(|(a, b)| x >= a && y <= b));
     }
     if let Some(h) = p::bool(v, "highlight") {
         s.find.highlight = h;
@@ -1619,15 +1627,19 @@ fn paste_format(s: &mut Session, _: &Value) -> CmdResult {
             })?;
         }
     } else {
-        s.doc.format_range(&a, &b, &|c| {
-            let link = (c.link.clone(), c.link_info.clone());
-            *c = c.cleared().overlaid(&chr);
-            (c.link, c.link_info) = link;
-        })?;
+        for (a, b) in s.selected_pieces() {
+            s.doc.format_range(&a, &b, &|c| {
+                let link = (c.link.clone(), c.link_info.clone());
+                *c = c.cleared().overlaid(&chr);
+                (c.link, c.link_info) = link;
+            })?;
+        }
     }
     // The armed brush paints captured paragraph properties even onto a partial selection.
     if let Some(para) = para.filter(|_| brush || paragraph_format_selection(s)) {
-        s.doc.format_paragraphs(&a, &b, &|p| *p = para.clone())?;
+        for (a, b) in s.selected_pieces() {
+            s.doc.format_paragraphs(&a, &b, &|p| *p = para.clone())?;
+        }
     }
     if !sticky {
         s.painter = None;

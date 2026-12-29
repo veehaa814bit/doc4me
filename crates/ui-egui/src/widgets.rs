@@ -475,21 +475,26 @@ pub fn menu_button(
         resp.on_hover_text(tip)
     };
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, on, tip));
-    if !on {
-        return;
+    if on {
+        ribbon_menu(ui, &resp, (id, english), 200.0, |ui| menu(ui, app));
     }
-    crate::ribbon_keys::control(ui, &resp, Some(&resp), false);
+}
+
+/// The menu of the ribbon button `resp`, at least `width` wide. The button is the command `id` called `english`: its
+/// keytip opens the menu, and so do Enter, Space and Down, which put the focus on the first item.
+pub(crate) fn ribbon_menu(ui: &Ui, resp: &Response, (id, english): (&str, &str), width: f32, menu: impl FnOnce(&mut Ui)) {
+    crate::ribbon_keys::control(ui, resp, Some(resp), false);
     if crate::keytips::pressed(ui.ctx(), id, english).is_some() {
-        crate::ribbon_keys::open_list(ui.ctx(), &resp);
+        crate::ribbon_keys::open_list(ui.ctx(), resp);
     }
     // Enter or Space opened it: its first item takes the focus.
     if resp.clicked() && !resp.clicked_by(egui::PointerButton::Primary) {
-        crate::ribbon_keys::opened_from_keys(ui.ctx(), egui::Popup::default_response_id(&resp));
+        crate::ribbon_keys::opened_from_keys(ui.ctx(), egui::Popup::default_response_id(resp));
     }
-    egui::Popup::menu(&resp).show(|ui| {
-        ui.set_min_width(200.0);
+    egui::Popup::menu(resp).show(|ui| {
+        ui.set_min_width(width);
         crate::ribbon_keys::focus_first(ui);
-        menu(ui, app);
+        menu(ui);
     });
 }
 
@@ -1279,6 +1284,17 @@ pub fn primary_button(ui: &Ui, text: impl Into<String>) -> egui::Button<'static>
 /// Name a painted button for screen readers and UI automation.
 pub fn name_button(resp: &Response, name: &str) {
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, resp.enabled(), name));
+}
+
+/// Room for a painted tile of a gallery. It has `name` for screen readers, and comes into view when the keyboard
+/// reaches it.
+pub(crate) fn tile(ui: &mut Ui, size: egui::Vec2, name: &str) -> (Rect, Response) {
+    let (r, resp) = ui.allocate_exact_size(size, Sense::click());
+    name_button(&resp, name);
+    if resp.gained_focus() {
+        resp.scroll_to_me(None);
+    }
+    (r, resp)
 }
 
 /// Whether a number field that shows a value of the document gives another one, `moved`: a key in

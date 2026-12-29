@@ -945,25 +945,29 @@ pub fn selected_all(s: &Session, max: usize) -> Vec<(Pos, InlineObject)> {
         return vec![(pos, member.clone())];
     }
     let mut out = Vec::new();
-    let (a, b) = s.sel.ordered();
-    let max = if a == b { 1 } else { max };
-    let story = a.story;
-    let paths = if a == b { vec![a.path.clone()] } else { s.doc.paths_between(&a, &b) };
-    for path in paths {
-        let Some(p) = s.doc.para(story, &path) else { continue };
-        for off in p.object_offsets() {
-            let inside = if a == b {
-                off + doc4me_doc::para::OBJ.len_utf8() == a.off || off == a.off
-            } else {
-                (path != a.path || off >= a.off) && (path != b.path || off < b.off)
-            };
-            if !inside {
-                continue;
-            }
-            if let Some(o) = p.object_at(off).filter(|o| o.is_drawing()) {
-                out.push((Pos { story, path: path.clone(), off }, o.clone()));
-                if out.len() >= max {
-                    return out;
+    let caret = s.sel.is_collapsed();
+    let max = if caret { 1 } else { max };
+    // Of selected cells, those in them: not in the cells beside a column.
+    let pieces = if caret { vec![s.sel.ordered()] } else { s.selected_pieces() };
+    for (a, b) in pieces.into_iter().filter(|(a, b)| caret || a != b) {
+        let story = a.story;
+        let paths = if caret { vec![a.path.clone()] } else { s.doc.paths_between(&a, &b) };
+        for path in paths {
+            let Some(p) = s.doc.para(story, &path) else { continue };
+            for off in p.object_offsets() {
+                let inside = if caret {
+                    off + doc4me_doc::para::OBJ.len_utf8() == a.off || off == a.off
+                } else {
+                    (path != a.path || off >= a.off) && (path != b.path || off < b.off)
+                };
+                if !inside {
+                    continue;
+                }
+                if let Some(o) = p.object_at(off).filter(|o| o.is_drawing()) {
+                    out.push((Pos { story, path: path.clone(), off }, o.clone()));
+                    if out.len() >= max {
+                        return out;
+                    }
                 }
             }
         }
@@ -981,15 +985,16 @@ pub fn has_picture_among(s: &Session) -> bool {
     if picked_objects(s).iter().any(|pos| s.doc.para_at(pos).and_then(|p| p.object_at(pos.off)).is_some_and(picture)) {
         return true;
     }
-    let (a, b) = s.sel.ordered();
-    if a == b {
+    if s.sel.is_collapsed() {
         return selected(s).is_some_and(|(_, o)| picture(&o));
     }
-    s.doc.paths_between(&a, &b).iter().filter_map(|path| Some((path, s.doc.para(a.story, path)?))).any(|(path, p)| {
-        p.object_offsets()
-            .into_iter()
-            .filter(|&off| (*path != a.path || off >= a.off) && (*path != b.path || off < b.off))
-            .any(|off| p.object_at(off).is_some_and(picture))
+    s.selected_pieces().iter().any(|(a, b)| {
+        s.doc.paths_between(a, b).iter().filter_map(|path| Some((path, s.doc.para(a.story, path)?))).any(|(path, p)| {
+            p.object_offsets()
+                .into_iter()
+                .filter(|&off| (*path != a.path || off >= a.off) && (*path != b.path || off < b.off))
+                .any(|off| p.object_at(off).is_some_and(picture))
+        })
     })
 }
 

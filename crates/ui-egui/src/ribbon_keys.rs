@@ -83,8 +83,14 @@ fn with<R>(ctx: &Context, f: impl FnOnce(&mut State) -> R) -> R {
     ctx.data_mut(|d| f(d.get_temp_mut_or_default::<State>(Id::new("wc_ribbon_keys"))))
 }
 
+/// The lists of the active tab's commands, in drawing order.
+#[cfg(test)]
+pub(crate) fn lists(ctx: &Context) -> Vec<Id> {
+    with(ctx, |s| s.last.controls.iter().filter_map(|c| c.list).collect())
+}
+
 /// The focus ring round a widget the keyboard reached.
-fn ring(ui: &Ui, rect: Rect) {
+pub(crate) fn ring(ui: &Ui, rect: Rect) {
     let t = Tokens::get(ui.ctx());
     ui.painter().rect_stroke(rect.expand(1.0), CornerRadius::same(4), Stroke::new(2.0, t.accent), egui::StrokeKind::Inside);
 }
@@ -155,6 +161,7 @@ pub fn sub_menu<'a, R>(ui: &mut Ui, atoms: impl egui::IntoAtoms<'a>, add: impl F
         with(ui.ctx(), |s| s.building.submenus.push(r.response.id));
         // The arrow at the end of the row is a picture of what the row does, not part of its name.
         ui.ctx().accesskit_node_builder(r.response.id, |node| {
+            node.set_role(egui::accesskit::Role::MenuItem);
             node.set_has_popup(egui::accesskit::HasPopup::Menu);
             if let Some(name) = name {
                 node.set_label(name);

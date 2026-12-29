@@ -391,3 +391,278 @@ fn a_table_inserted_under_track_changes_goes_with_reject() {
         }
     }
 }
+
+/// A table of three by three whose cells hold much of what a command can change: text, a tracked insertion, a
+/// highlight, a field, an equation and Chinese; its middle column is selected.
+fn full_table3() -> Session {
+    let mut s = table3_doc();
+    s.author = "Somchai".into();
+    let at = |r: i32, c: i32| json!({"pos": {"story": "body", "path": [1, r, c, 0], "off": 0}});
+    for r in 0..3 {
+        for c in 0..3 {
+            run(&mut s, "caret.set", at(r, c));
+            run(&mut s, "insert.equation", json!({"linear": "x^2", "edit": false}));
+            run(&mut s, "caret.set", at(r, c));
+            run(&mut s, "insert.field", json!({"instr": "AUTHOR", "result": "Me"}));
+            run(&mut s, "caret.set", at(r, c));
+            run(&mut s, "text.insert", json!({"text": "汉 "}));
+        }
+    }
+    run(&mut s, "review.trackChanges", json!({"value": true}));
+    for r in 0..3 {
+        for c in 0..3 {
+            run(&mut s, "caret.set", at(r, c));
+            run(&mut s, "text.insert", json!({"text": "new "}));
+        }
+    }
+    run(&mut s, "review.trackChanges", json!({"value": false}));
+    run(&mut s, "caret.set", at(0, 0));
+    run(&mut s, "table.selectTable", json!({}));
+    run(&mut s, "format.highlight", json!({"color": "yellow"}));
+    run(&mut s, "caret.docStart", json!({}));
+    run(&mut s, "edit.formatPainter", json!({}));
+    run(&mut s, "caret.set", at(1, 1));
+    run(&mut s, "table.selectColumn", json!({}));
+    s
+}
+
+fn first_table(s: &Session) -> Option<doc4me_doc::Table> {
+    s.doc.body.iter().find_map(|b| if let Block::Table(t) = b.as_ref() { Some(t.clone()) } else { None })
+}
+
+/// What is in the cells to the left and the right of the middle column.
+fn beside(t: &doc4me_doc::Table) -> Vec<Vec<std::sync::Arc<Block>>> {
+    t.rows.iter().flat_map(|r| [0, 2].into_iter().filter_map(|c| r.cells.get(c)).map(|c| c.blocks.clone())).collect()
+}
+
+/// The ends of a selected column have the cells beside it between them: no command takes those for selected too.
+#[test]
+fn no_command_changes_the_cells_beside_a_selected_column() {
+    let one = [
+        json!({}),
+        json!({"value": true}),
+        json!({"value": false}),
+        json!({"value": 20}),
+        json!({"value": "Heading 1"}),
+        json!({"value": "Arial"}),
+        json!({"value": "#FF0000"}),
+        json!({"value": "center"}),
+        json!({"color": "#FF0000"}),
+        json!({"color": null}),
+        json!({"name": "Heading 1"}),
+        json!({"style": "Heading 1"}),
+        json!({"size": 20}),
+        json!({"pt": 20}),
+        json!({"delta": 1}),
+        json!({"mode": "upper"}),
+        json!({"kind": "upper"}),
+        json!({"kind": "plainText"}),
+        json!({"url": "https://example.org"}),
+        json!({"tag": "ja-JP"}),
+        json!({"lang": "th-TH"}),
+        json!({"level": 1}),
+        json!({"level": "paragraphStyle"}),
+        json!({"level": "paragraphFormatting"}),
+        json!({"to": "traditional"}),
+        json!({"left": 20, "right": 20, "before": 20, "after": 20, "line": 2}),
+        json!({"width": 30}),
+        json!({"side": "all", "style": "single", "width": 1, "color": "#FF0000"}),
+    ];
+    // These act on the document, on the last change or on the table as a whole.
+    let whole = [
+        "document.setText",
+        "edit.undo",
+        "mailings.envelopes",
+        "mailings.labels",
+        "styles.updateToMatch",
+        "review.acceptAll",
+        "review.rejectAll",
+        "review.compare",
+        "review.combine",
+        "table.split",
+        "table.splitTable",
+        "table.toText",
+        "tools.autoSummarize",
+        "tools.listCommands",
+    ];
+    let mut found = Vec::new();
+    let mut ran = 0;
+    let base = full_table3();
+    let before = first_table(&base).unwrap();
+    for spec in crate::cmd::registry().all() {
+        if ["file.", "view.", "select.", "caret.", "table.delete", "table.insert"].iter().any(|p| spec.id.starts_with(p))
+            || crate::tests::reaches_files(spec.id)
+        {
+            continue;
+        }
+        for params in &one {
+            let mut s = Session::new(base.doc.clone());
+            s.painter = base.painter.clone();
+            s.author = "Somchai".into();
+            run(&mut s, "caret.set", json!({"pos": {"story": "body", "path": [1, 1, 1, 0], "off": 0}}));
+            run(&mut s, "table.selectColumn", json!({}));
+            if s.run(spec.id, params).is_err() {
+                continue;
+            }
+            ran += 1;
+            let kept = first_table(&s).is_some_and(|after| {
+                // A column deleted leaves the two beside it.
+                let two = after.rows.iter().all(|r| r.cells.len() == 2);
+                let cells: Vec<_> =
+                    if two { after.rows.iter().flat_map(|r| r.cells.iter().map(|c| c.blocks.clone())).collect() } else { beside(&after) };
+                cells == beside(&before)
+            });
+            if !kept {
+                found.push(format!("{} {params}", spec.id));
+                break;
+            }
+        }
+    }
+    println!("ran {ran}");
+    assert!(ran > 1000, "{ran}");
+    let wrong: Vec<_> = found.iter().filter(|f| !whole.iter().any(|w| f.split(' ').next() == Some(w))).collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Accept and Reject act on the changes in the selected cells, and Accept All on every change.
+#[test]
+fn accepting_a_column_leaves_the_changes_of_the_cells_beside_it() {
+    let changed = |s: &Session| -> Vec<bool> {
+        let t = first_table(s).unwrap();
+        t.rows
+            .iter()
+            .flat_map(|r| r.cells.iter())
+            .map(|c| c.blocks.iter().filter_map(|b| b.as_para()).any(|p| p.run_ranges().any(|(_, c)| c.ins.is_some() || c.del.is_some())))
+            .collect()
+    };
+    for (id, text) in [("review.accept", true), ("review.reject", false)] {
+        let mut s = full_table3();
+        assert_eq!(changed(&s), vec![true; 9]);
+        run(&mut s, id, json!({}));
+        assert_eq!(changed(&s), [true, false, true, true, false, true, true, false, true], "{id}");
+        let t = first_table(&s).unwrap();
+        let middle = t.rows[1].cells[1].blocks[0].as_para().unwrap().plain_text();
+        assert_eq!(middle.contains("new"), text, "{id}: {middle}");
+        assert!(t.rows[1].cells[0].blocks[0].as_para().unwrap().plain_text().contains("new"));
+        run(&mut s, "edit.undo", json!({}));
+        assert_eq!(changed(&s), vec![true; 9]);
+    }
+    let mut s = full_table3();
+    run(&mut s, "review.acceptAll", json!({}));
+    assert_eq!(changed(&s), vec![false; 9]);
+}
+
+/// A link, copied formatting and a style updated to match go on the selected cells alone.
+#[test]
+fn formatting_of_every_kind_stays_in_the_selected_column() {
+    let cells = |s: &Session, f: &dyn Fn(&Paragraph) -> bool| -> Vec<bool> {
+        let t = first_table(s).unwrap();
+        t.rows.iter().flat_map(|r| r.cells.iter()).map(|c| c.blocks[0].as_para().is_some_and(f)).collect()
+    };
+    let column = [false, true, false, false, true, false, false, true, false];
+    let mut s = table3_doc();
+    run(&mut s, "caret.set", json!({"pos": {"story": "body", "path": [1, 1, 1, 0], "off": 0}}));
+    run(&mut s, "table.selectColumn", json!({}));
+    run(&mut s, "insert.link", json!({"url": "https://example.org"}));
+    assert_eq!(cells(&s, &|p| p.props_of_char(0).link.is_some()), column);
+    run(&mut s, "format.bold", json!({}));
+    run(&mut s, "para.align", json!({"value": "right"}));
+    run(&mut s, "styles.updateToMatch", json!({"style": "Heading 2"}));
+    assert_eq!(cells(&s, &|p| p.props.style.as_deref() == Some("Heading2")), column, "the cells beside keep their style");
+
+    // Formatting picked up in the text above and put on a column.
+    let mut s = table3_doc();
+    run(&mut s, "select.text", json!({"text": "Intro"}));
+    run(&mut s, "format.italic", json!({}));
+    run(&mut s, "para.align", json!({"value": "right"}));
+    run(&mut s, "edit.formatPainter", json!({}));
+    run(&mut s, "caret.set", json!({"pos": {"story": "body", "path": [1, 1, 1, 0], "off": 0}}));
+    run(&mut s, "table.selectColumn", json!({}));
+    run(&mut s, "edit.pasteFormat", json!({}));
+    assert_eq!(cells(&s, &|p| p.props_of_char(0).italic == Some(true)), column);
+    assert_eq!(cells(&s, &|p| p.props.align.is_some()), column);
+}
+
+/// What is kept, read aloud, found or listed of a selected column is that column's.
+#[test]
+fn what_is_taken_from_a_selected_column_is_its_own() {
+    let picked = || {
+        let mut s = table3_doc();
+        run(&mut s, "caret.set", json!({"pos": {"story": "body", "path": [1, 1, 1, 0], "off": 0}}));
+        run(&mut s, "table.selectColumn", json!({}));
+        s
+    };
+    let of = |f: &doc4me_doc::edit::Fragment| f.plain_text().split_whitespace().map(str::to_string).collect::<Vec<_>>();
+    let mut s = picked();
+    run(&mut s, "insert.quickParts", json!({"save": "Column"}));
+    assert_eq!(of(&s.building_blocks["Column"]), ["B1", "B2", "B3"]);
+    // Move Text can't carry cells: said at once, not when it is put down.
+    for id in ["edit.moveText", "edit.copyText"] {
+        assert!(s.run(id, &json!({})).unwrap_err().to_string().contains("whole cells"));
+        assert!(s.move_text.is_none());
+    }
+    run(&mut s, "edit.spike", json!({}));
+    assert_eq!(of(&s.building_blocks[crate::cmd::edit::SPIKE]), ["B1", "B2", "B3"]);
+    assert_eq!(text(&s).split_whitespace().collect::<Vec<_>>(), ["Intro", "A1", "C1", "A2", "C2", "A3", "C3"]);
+
+    // Find in the selection, and after an edit above the table.
+    let mut s = picked();
+    let found = run(&mut s, "edit.advancedFind", json!({"text": "2", "in": "selection"}));
+    assert_eq!((found["count"].clone(), found["matches"][0]["start"]["path"].clone()), (json!(1), json!([1, 1, 1, 0])));
+    run(&mut s, "caret.docStart", json!({}));
+    run(&mut s, "text.insert", json!({"text": "22 "}));
+    assert_eq!(s.find_results().iter().map(|(a, _)| a.path.0.clone()).collect::<Vec<_>>(), [[1, 1, 1, 0]]);
+    // With another row nothing tells which cells they were.
+    run(&mut s, "caret.set", json!({"pos": {"story": "body", "path": [1, 0, 0, 0], "off": 0}}));
+    run(&mut s, "table.insertRowAbove", json!({}));
+    assert!(s.find_results().is_empty());
+
+    // Fields, and what Read Aloud reads.
+    let mut s = full_table3();
+    let fields = run(&mut s, "fields.selected", json!({}));
+    assert_eq!(fields.as_array().map(Vec::len), Some(3), "{fields}");
+    let read: String = s.selected_pieces().iter().flat_map(|(a, b)| crate::speech::sentences(&s.doc, a, Some(b), false)).map(|u| u.text).collect();
+    assert!(read.contains("B1") && read.contains("B3") && !read.contains("A2") && !read.contains("C1"), "{read}");
+}
+
+/// Bold on a column with equations makes the equations of that column bold, and no others.
+#[test]
+fn bold_on_a_column_reaches_its_equations_only() {
+    let mut s = full_table3();
+    let math = |s: &Session| -> Vec<String> {
+        let t = first_table(s).unwrap();
+        t.rows
+            .iter()
+            .flat_map(|r| r.cells.iter())
+            .map(|c| {
+                let p = c.blocks[0].as_para().unwrap();
+                p.objects.iter().filter(|o| matches!(o, doc4me_doc::InlineObject::Equation { .. })).map(|o| format!("{o:?}")).collect()
+            })
+            .collect()
+    };
+    let before = math(&s);
+    assert!(before.iter().all(|m| !m.is_empty()));
+    run(&mut s, "format.bold", json!({}));
+    let after = math(&s);
+    let changed: Vec<bool> = before.iter().zip(&after).map(|(a, b)| a != b).collect();
+    assert_eq!(changed, [false, true, false, false, true, false, false, true, false]);
+    assert!(s.selected_table_cells().is_some(), "the column stays selected");
+}
+
+/// Blank lines go between the paragraphs of a cell, not under the only paragraph of one.
+#[test]
+fn blank_lines_go_between_the_paragraphs_of_the_selected_cells() {
+    let mut s = table3_doc();
+    run(&mut s, "caret.set", json!({"pos": {"story": "body", "path": [1, 0, 1, 0], "off": 2}}));
+    run(&mut s, "text.newParagraph", json!({}));
+    run(&mut s, "text.insert", json!({"text": "more"}));
+    run(&mut s, "table.selectColumn", json!({}));
+    run(&mut s, "para.blankBetween", json!({}));
+    let t = first_table(&s).unwrap();
+    let sizes: Vec<usize> = t.rows.iter().flat_map(|r| r.cells.iter()).map(|c| c.blocks.len()).collect();
+    assert_eq!(sizes, [1, 3, 1, 1, 1, 1, 1, 1, 1]);
+    run(&mut s, "outline.promoteToHeading1", json!({}));
+    let t = first_table(&s).unwrap();
+    let heads = t.rows.iter().flat_map(|r| r.cells.iter()).map(|c| c.blocks[0].as_para().unwrap().props.style.as_deref() == Some("Heading1"));
+    assert_eq!(heads.collect::<Vec<_>>(), [false, true, false, false, true, false, false, true, false]);
+}

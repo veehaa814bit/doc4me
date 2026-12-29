@@ -4745,3 +4745,4 @@ spacing	Normal	ปกติ
 	This printer lists no settings of its own.	เครื่องพิมพ์นี้ไม่มีการตั้งค่าของตัวเอง
 	For the next print job only.	ใช้กับงานพิมพ์ถัดไปงานเดียว
 	Use the printer's own settings	ใช้การตั้งค่าของเครื่องพิมพ์
+	whole cells can't be moved this way; use Cut or Copy, then Paste	ย้ายเซลล์ทั้งเซลล์ด้วยวิธีนี้ไม่ได้ ใช้ตัดหรือคัดลอก แล้ววาง

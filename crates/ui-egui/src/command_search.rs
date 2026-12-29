@@ -113,7 +113,8 @@ fn place(app: &WordApp, id: &'static str) -> Option<Place> {
         "file.privacyOptions" | "file.embedFonts" => Place::File("options", "save"),
         "file.setAuthor" => Place::File("options", "general"),
         "review.language.preferred" | "proof.installPack" | "proof.removePack" => Place::File("options", "language"),
-        "para.style" | "format.charStyle" | "styles.addToGallery" => Place::Command("styles.pane"),
+        "para.style" => Place::Menu(id),
+        "format.charStyle" | "styles.addToGallery" => Place::Command("styles.pane"),
         "references.list" => Place::Command("ui.listsPane"),
         // Without a word that isn't in the dictionary.
         "review.applySuggestion" => Place::Command("review.spelling"),
@@ -172,7 +173,10 @@ fn open(app: &mut WordApp, place: Place) -> Result<serde_json::Value, String> {
         Place::Command(command) if command.starts_with("view.") || command == "ui.listsPane" => app.run(command, json!({"value": true})),
         Place::Command(command) => app.run(command, json!({})),
         Place::Menu(command) => {
-            crate::keytips::open_list_of(app, command);
+            // Where the ribbon doesn't show the gallery, the pane has the styles.
+            if !crate::keytips::open_list_of(app, command) && command == "para.style" {
+                return app.run("view.stylesPane", json!({"value": true}));
+            }
             Ok(json!({"menu": command}))
         }
         Place::Tab(tab) => app.run("ui.tab", json!({ "tab": tab })),

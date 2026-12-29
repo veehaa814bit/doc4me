@@ -96,12 +96,19 @@ fn chinese_conversion(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 fn convert(s: &mut Session, to: Direction, variants: bool) -> CmdResult {
-    let (a, b) = s.sel.ordered();
     // Nothing selected: the whole document, as Word does.
-    let (a, b) = if a == b { (s.doc.start_of(StoryRef::Body), end_of_body(s)) } else { (a, b) };
-    let changed = super::format::map_chars(s, &a, &b, &|c| convert_char(c, to, variants))?;
+    let nothing = s.sel.is_collapsed() && s.selected_table_cells().is_none();
+    let pieces = if nothing { vec![(s.doc.start_of(StoryRef::Body), end_of_body(s))] } else { s.selected_pieces() };
+    let cells = s.selected_table_cells().cloned();
+    let mut changed = 0;
+    for (a, b) in pieces.iter().rev() {
+        changed += super::format::map_chars(s, a, b, &|c| convert_char(c, to, variants))?;
+    }
     if changed == 0 {
         s.only_read();
+    } else if let Some(sel) = cells {
+        // The text of a cell may be shorter or longer now: the cells stay selected.
+        super::table::set_cell_selection(s, &sel.table, sel.cells.clone(), sel.whole_table)?;
     }
     Ok(json!({"changed": changed}))
 }

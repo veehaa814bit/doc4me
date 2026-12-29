@@ -44,8 +44,7 @@ fn read_aloud(s: &mut Session, v: &Value) -> CmdResult {
     let mut queue = if s.sel.is_collapsed() {
         speech::sentences(&s.doc, &s.sel.focus, None, skip)
     } else {
-        let (a, b) = s.sel.ordered();
-        speech::sentences(&s.doc, &a, Some(&b), skip)
+        s.selected_pieces().iter().flat_map(|(a, b)| speech::sentences(&s.doc, a, Some(b), skip)).collect()
     };
     // At the end of the document: read it from the top.
     if queue.is_empty() && s.sel.is_collapsed() {

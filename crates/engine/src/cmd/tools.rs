@@ -1650,7 +1650,10 @@ fn quick_parts(s: &mut Session, v: &Value, autotext: bool) -> CmdResult {
         if a == b {
             return Err(CmdError::Params("select the content to save".into()));
         }
-        let mut frag = s.doc.copy_range(&a, &b);
+        let mut frag = match super::table::copy_selection(s)? {
+            Some(cells) => cells,
+            None => s.doc.copy_range(&a, &b),
+        };
         if in_document {
             if name.trim().is_empty() || name.len() > 1024 {
                 return Err(CmdError::Params("a building block needs a name of at most 1024 bytes".into()));

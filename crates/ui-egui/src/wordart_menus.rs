@@ -4,7 +4,7 @@
 
 use doc4me_doc::Rgb;
 use doc4me_doc::wordart::{ART_STYLES, DRAWN_WARPS, TextFill, TextWarp, art_style};
-use egui::{Align2, Color32, Pos2, Rect, Sense, Stroke, Ui, pos2, vec2};
+use egui::{Align2, Color32, Pos2, Rect, Stroke, Ui, pos2, vec2};
 use serde_json::json;
 
 use crate::WordApp;
@@ -19,10 +19,10 @@ fn c32(c: Rgb) -> Color32 {
 /// A clickable preview cell `w` × `h`; true when clicked.
 fn cell(ui: &mut Ui, w: f32, h: f32, tip: &str, paint: impl FnOnce(&egui::Painter, Rect)) -> bool {
     let t = Tokens::get(ui.ctx());
-    let (r, resp) = ui.allocate_exact_size(vec2(w, h), Sense::click());
+    let (r, resp) = crate::widgets::tile(ui, vec2(w, h), crate::tl!(tip));
     let bg = if resp.hovered() { t.hover } else { t.input };
     ui.painter().rect_filled(r, 3.0, bg);
-    ui.painter().rect_stroke(r, 3.0, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+    ui.painter().rect_stroke(r, 3.0, Stroke::new(1.0, if resp.has_focus() { t.accent } else { t.border }), egui::StrokeKind::Inside);
     paint(ui.painter(), r.shrink(3.0));
     resp.on_hover_text(crate::tl!(tip)).clicked()
 }
@@ -102,7 +102,8 @@ pub fn fill_menu(ui: &mut Ui, app: &mut WordApp, theme: &[Rgb]) {
     let slot = |i: usize| theme.get(i).copied().unwrap_or(Rgb::BLACK);
     ui.horizontal(|ui| {
         for (a, b) in [(slot(4), slot(7)), (slot(5), slot(8)), (slot(1), slot(4)), (slot(2), slot(9))] {
-            let clicked = cell(ui, 40.0, 18.0, "Text Fill", |p, r| {
+            let name = format!("{}: #{} – #{}", crate::tl!("Gradient"), a.hex(), b.hex());
+            let clicked = cell(ui, 40.0, 18.0, &name, |p, r| {
                 let n = 12;
                 for k in 0..n {
                     let f = k as f32 / (n - 1) as f32;

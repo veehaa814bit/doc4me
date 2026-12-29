@@ -456,92 +456,167 @@ pub fn style_gallery(app: &mut WordApp, ui: &mut Ui, state: &Value) {
     let t = Tokens::get(ui.ctx());
     let current = state.get("style").and_then(Value::as_str).unwrap_or("Normal").to_string();
     let styles: Vec<(String, String)> = app.session.doc.styles.gallery().iter().map(|s| (s.id.clone(), crate::i18n::style_name(s))).collect();
-    let rev = app.session.rev();
-    let skey = app.previews.styles_key(&app.session.doc, rev);
-    let ppp = ui.ctx().pixels_per_point();
-    let start = ui.data(|d| d.get_temp::<usize>(egui::Id::new("gallery_start"))).unwrap_or(0).min(styles.len().saturating_sub(1));
+    let skey = app.previews.styles_key(&app.session.doc, app.session.rev());
     let visible = 6usize;
-    let (area, _) = ui.allocate_exact_size(vec2(visible as f32 * 76.0 + 18.0, crate::widgets::CONTENT_H), Sense::hover());
+    let (start_id, shown_id) = (egui::Id::new("gallery_start"), egui::Id::new("gallery_shown"));
+    let mut start = ui.data(|d| d.get_temp::<usize>(start_id)).unwrap_or(0).min(styles.len().saturating_sub(1));
+    // The caret came to a paragraph in another style: its tile is shown.
+    if ui.data(|d| d.get_temp::<String>(shown_id)).is_none_or(|shown| shown != current) {
+        if let Some(at) = styles.iter().position(|(id, _)| *id == current)
+            && !(start..start + visible).contains(&at)
+        {
+            start = at / visible * visible;
+            ui.data_mut(|d| d.insert_temp(start_id, start));
+        }
+        ui.data_mut(|d| d.insert_temp(shown_id, current.clone()));
+    }
+    let (area, _) =
+        ui.allocate_exact_size(vec2(visible as f32 * STYLE_TILE.x + 18.0 + visible as f32 * 2.0, crate::widgets::CONTENT_H), Sense::hover());
     ui.painter().rect(area.shrink(1.0), 4.0, t.input, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
     let mut over = None;
     for (k, (id, name)) in styles.iter().skip(start).take(visible).enumerate() {
-        let r = Rect::from_min_size(pos2(area.min.x + 3.0 + k as f32 * 76.0, area.min.y + 3.0), vec2(74.0, area.height() - 6.0));
-        let resp = ui.interact(r, ui.id().with(("style_tile", id)), Sense::click());
-        let active = *id == current;
-        resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, active, tl!(name)));
-        if active {
-            ui.painter().rect(r, 3.0, t.checked, Stroke::new(1.0, t.accent), egui::StrokeKind::Inside);
-        } else if resp.hovered() {
-            ui.painter().rect_filled(r, 3.0, t.hover);
-        }
-        let lang = crate::i18n::current().code();
-        let dark_page = app.session.view.dark_mode;
-        let key = format!("style:{id}:{skey}:{ppp}:{lang}:{dark_page}");
-        let doc = &app.session.doc;
-        let tex = app.previews.get_or(ui.ctx(), &key, || {
-            // Sample letters in the interface's script (`АаБбВвГг` in Russian).
-            let mut p = Paragraph::with_text(tl!("AaBbCcDd"), CharProps::default()).styled(id);
-            p.props.space_before = Some(0.0);
-            p.props.align = Some(doc4me_doc::Align::Left);
-            // Keep hanging indents (bullets) but start the first line at the tile's left edge.
-            let first = doc.styles.resolve_para(&p.props).indent_first;
-            p.props.indent_left = Some(if first.is_finite() { (-first).max(0.0) } else { 0.0 });
-            p.props.borders = None;
-            p.props.shading = None;
-            style_snippet(doc, p, 220.0, 30.0, ppp, 1.0, dark_page)
-        });
-        if let Some(h) = tex {
-            let sz = h.size_vec2() / ppp;
-            let ir = Rect::from_min_size(pos2(r.min.x + 3.0, r.min.y + 4.0), sz.min(vec2(68.0, 32.0)));
-            let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2((ir.width() / sz.x).min(1.0), (ir.height() / sz.y).min(1.0)));
-            ui.painter().with_clip_rect(r).image(h.id(), ir, uv, preview_tint(&t, dark_page));
-        }
-        let mut job = egui::text::LayoutJob::single_section(name.clone(), egui::TextFormat::simple(regular(10.5), t.text));
-        job.wrap = egui::text::TextWrapping::truncate_at_width(r.width() - 6.0);
-        let galley = ui.painter().layout_job(job);
-        let label_pos = pos2(r.center().x - galley.size().x / 2.0, r.max.y - 9.0 - galley.size().y / 2.0);
-        ui.painter().with_clip_rect(r).galley(label_pos, galley, t.text);
-        // Right-click a tile: the same style actions as the Styles pane.
-        resp.context_menu(|ui| {
-            if ui.button(tl!("Update to Match Selection")).clicked() {
-                let _ = app.run("styles.updateToMatch", json!({"style": id}));
-                ui.close();
-            }
-            if ui.button(tl!("Modify…")).clicked() {
-                app.dialog = crate::dialogs::Dialog::modify_style(app, id);
-                ui.close();
-            }
-        });
+        let r =
+            Rect::from_min_size(pos2(area.min.x + 3.0 + k as f32 * (STYLE_TILE.x + 2.0), area.min.y + 3.0), vec2(STYLE_TILE.x, area.height() - 6.0));
+        let resp = style_tile(app, ui, r, (id, name), *id == current, skey);
         if resp.hovered() {
             over = Some(id.clone());
         }
-        if resp.on_hover_text(name).clicked() {
-            app.canvas.preview_spent = Some("style_gallery");
-            let _ = app.run("para.style", json!({"style": id}));
-        }
     }
-    // The page shows the text in the style pointed at.
-    crate::mini_toolbar::preview(app, "style_gallery", None, over.map(|id| ("para.style", json!({"style": id}))));
     // Scroll arrows and "more".
     let ar = Rect::from_min_max(pos2(area.max.x - 16.0, area.min.y + 2.0), pos2(area.max.x - 2.0, area.max.y - 2.0));
     let thirds = ar.height() / 3.0;
     for (i, (icon, delta)) in [("chevronUp", -1i32), ("chevronDown", 1), ("more", 0)].iter().enumerate() {
         let br = Rect::from_min_size(pos2(ar.min.x, ar.min.y + thirds * i as f32), vec2(ar.width(), thirds));
         let resp = ui.interact(br, ui.id().with(("gal_arrow", i)), Sense::click());
-        crate::widgets::name_button(&resp, tl!(["Previous Styles", "Next Styles", "Styles Pane"][i]));
+        crate::widgets::name_button(&resp, tl!(["Previous Styles", "Next Styles", "More Styles"][i]));
         if resp.hovered() {
             ui.painter().rect_filled(br, 2.0, t.hover);
         }
         crate::icons::paint(ui.painter(), br.shrink(2.0), icon, t.icon, t.accent);
-        if resp.clicked() {
-            if *delta == 0 {
-                let _ = app.run("view.stylesPane", json!({"value": true}));
-            } else {
-                let n = if *delta < 0 { start.saturating_sub(visible) } else { (start + visible).min(styles.len().saturating_sub(1)) };
-                ui.data_mut(|d| d.insert_temp(egui::Id::new("gallery_start"), n));
-            }
+        if *delta == 0 {
+            let picked = all_styles(app, ui, (&resp, area), &styles, &current, skey);
+            over = picked.or(over);
+        } else if resp.clicked() {
+            let n = if *delta < 0 { start.saturating_sub(visible) } else { (start + visible).min(styles.len().saturating_sub(1)) };
+            ui.data_mut(|d| d.insert_temp(start_id, n));
         }
     }
+    // The page shows the text in the style pointed at.
+    crate::mini_toolbar::preview(app, "style_gallery", None, over.map(|id| ("para.style", json!({"style": id}))));
+}
+
+/// Room for one tile of the Styles gallery, points.
+const STYLE_TILE: egui::Vec2 = vec2(74.0, 60.0);
+
+/// The whole gallery, under the strip in the ribbon: every style of it, then what makes and clears styles. `more` is the
+/// button that opens it and `strip` where it goes. Returns the style pointed at, with the pointer or the arrow keys.
+fn all_styles(
+    app: &mut WordApp,
+    ui: &Ui,
+    (more, strip): (&egui::Response, Rect),
+    styles: &[(String, String)],
+    current: &str,
+    skey: u64,
+) -> Option<String> {
+    crate::widgets::keytip_badge(ui, more.rect, "para.style", "More Styles");
+    crate::ribbon_keys::control(ui, more, Some(more), false);
+    if crate::keytips::pressed(ui.ctx(), "para.style", "More Styles").is_some() {
+        crate::ribbon_keys::open_list(ui.ctx(), more);
+    }
+    // Enter or Space opened it: its first item takes the focus.
+    if more.clicked() && !more.clicked_by(egui::PointerButton::Primary) {
+        crate::ribbon_keys::opened_from_keys(ui.ctx(), egui::Popup::default_response_id(more));
+    }
+    let mut over = None;
+    egui::Popup::menu(more).anchor(strip).show(|ui| {
+        const ACROSS: usize = 6;
+        crate::ribbon_keys::focus_first(ui);
+        ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
+        ui.set_width(ACROSS as f32 * (STYLE_TILE.x + 2.0) + 12.0);
+        egui::ScrollArea::vertical().max_height(5.0 * (STYLE_TILE.y + 2.0)).show(ui, |ui| {
+            for row in styles.chunks(ACROSS) {
+                ui.horizontal(|ui| {
+                    for (id, name) in row {
+                        let (r, _) = ui.allocate_exact_size(STYLE_TILE, Sense::hover());
+                        let resp = style_tile(app, ui, r, (id, name), *id == current, skey);
+                        if resp.has_focus() {
+                            crate::ribbon_keys::ring(ui, r);
+                        }
+                        if resp.gained_focus() {
+                            resp.scroll_to_me(None);
+                        }
+                        if resp.hovered() || resp.has_focus() {
+                            over = Some(id.clone());
+                        }
+                        if resp.clicked() {
+                            ui.close();
+                        }
+                    }
+                });
+            }
+        });
+        ui.separator();
+        crate::ribbon::mi(ui, app, "Create a Style", "styles.create", json!({}));
+        crate::ribbon::mi(ui, app, "Clear All Formatting", "format.clear", json!({}));
+        crate::ribbon::mi(ui, app, "Apply Styles", "styles.apply", json!({}));
+    });
+    over
+}
+
+/// One style of the gallery in `r`: a sample, its name and the menu of its own. A click applies it.
+fn style_tile(app: &mut WordApp, ui: &mut Ui, r: Rect, (id, name): (&str, &str), active: bool, skey: u64) -> egui::Response {
+    let t = Tokens::get(ui.ctx());
+    let ppp = ui.ctx().pixels_per_point();
+    let resp = ui.interact(r, ui.id().with(("style_tile", id)), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, active, tl!(name)));
+    if active {
+        ui.painter().rect(r, 3.0, t.checked, Stroke::new(1.0, t.accent), egui::StrokeKind::Inside);
+    } else if resp.hovered() {
+        ui.painter().rect_filled(r, 3.0, t.hover);
+    }
+    let lang = crate::i18n::current().code();
+    let dark_page = app.session.view.dark_mode;
+    let key = format!("style:{id}:{skey}:{ppp}:{lang}:{dark_page}");
+    let doc = &app.session.doc;
+    let tex = app.previews.get_or(ui.ctx(), &key, || {
+        // Sample letters in the interface's script (`АаБбВвГг` in Russian).
+        let mut p = Paragraph::with_text(tl!("AaBbCcDd"), CharProps::default()).styled(id);
+        p.props.space_before = Some(0.0);
+        p.props.align = Some(doc4me_doc::Align::Left);
+        // Keep hanging indents (bullets) but start the first line at the tile's left edge.
+        let first = doc.styles.resolve_para(&p.props).indent_first;
+        p.props.indent_left = Some(if first.is_finite() { (-first).max(0.0) } else { 0.0 });
+        p.props.borders = None;
+        p.props.shading = None;
+        style_snippet(doc, p, 220.0, 30.0, ppp, 1.0, dark_page)
+    });
+    if let Some(h) = tex {
+        let sz = h.size_vec2() / ppp;
+        let ir = Rect::from_min_size(pos2(r.min.x + 3.0, r.min.y + 4.0), sz.min(vec2(68.0, 32.0)));
+        let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2((ir.width() / sz.x).min(1.0), (ir.height() / sz.y).min(1.0)));
+        ui.painter().with_clip_rect(r).image(h.id(), ir, uv, preview_tint(&t, dark_page));
+    }
+    let mut job = egui::text::LayoutJob::single_section(name.to_owned(), egui::TextFormat::simple(regular(10.5), t.text));
+    job.wrap = egui::text::TextWrapping::truncate_at_width(r.width() - 6.0);
+    let galley = ui.painter().layout_job(job);
+    let label_pos = pos2(r.center().x - galley.size().x / 2.0, r.max.y - 9.0 - galley.size().y / 2.0);
+    ui.painter().with_clip_rect(r).galley(label_pos, galley, t.text);
+    // Right-click a tile: the same style actions as the Styles pane.
+    resp.context_menu(|ui| {
+        if crate::widgets::menu_choice(ui, tl!("Update to Match Selection")).clicked() {
+            let _ = app.run("styles.updateToMatch", json!({"style": id}));
+            ui.close();
+        }
+        if crate::widgets::menu_choice(ui, tl!("Modify…")).clicked() {
+            app.dialog = crate::dialogs::Dialog::modify_style(app, id);
+            ui.close();
+        }
+    });
+    if resp.clicked() {
+        app.canvas.preview_spent = Some("style_gallery");
+        let _ = app.run("para.style", json!({"style": id}));
+    }
+    resp.on_hover_text(name)
 }
 
 /// Style sets shown in the Design tab's gallery, in order.
@@ -601,11 +676,12 @@ pub fn style_set_gallery(app: &mut WordApp, ui: &mut Ui) {
     }
 }
 
-/// Table Design: a tile previewing a table style.
-pub fn table_style_tile(ui: &mut Ui, app: &mut WordApp, style: &str) -> Response {
+/// Table Design: a tile previewing the table style `style`, called `name`.
+pub fn table_style_tile(ui: &mut Ui, app: &mut WordApp, style: &str, name: &str) -> Response {
     let t = Tokens::get(ui.ctx());
     let ppp = ui.ctx().pixels_per_point();
-    let (r, resp) = ui.allocate_exact_size(vec2(58.0, 46.0), Sense::click());
+    let (r, resp) = crate::widgets::tile(ui, vec2(58.0, 46.0), name);
+    crate::ribbon_keys::control(ui, &resp, None, false);
     if resp.hovered() {
         ui.painter().rect_filled(r, 3.0, t.hover);
     }
@@ -629,12 +705,74 @@ pub fn table_style_tile(ui: &mut Ui, app: &mut WordApp, style: &str) -> Response
         let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2((ir.width() / sz.x).min(1.0), (ir.height() / sz.y).min(1.0)));
         ui.painter().image(h.id(), ir, uv, preview_tint(&t, false));
     }
-    resp
+    resp.on_hover_text(name)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use egui_kittest::kittest::{NodeT as _, Queryable as _};
+
+    type H = egui_kittest::Harness<'static, WordApp>;
+
+    fn gallery() -> (H, Vec<(String, String)>) {
+        let mut a = crate::window_app::app();
+        a.run("text.insert", json!({"text": "Words"})).unwrap();
+        let names = a.session.doc.styles.gallery().iter().map(|s| (s.id.clone(), crate::i18n::style_name(s))).collect();
+        let mut h = crate::window_app::harness(a);
+        h.run_steps(4);
+        (h, names)
+    }
+
+    fn tiles(h: &H, name: &str) -> usize {
+        h.query_all_by_label(name).filter(|n| n.accesskit_node().role() == egui::accesskit::Role::Button).count()
+    }
+
+    /// The strip goes to the style of the paragraph the caret comes to, and stays where it is scrolled until then.
+    #[test]
+    fn the_gallery_shows_the_carets_style() {
+        let (mut h, names) = gallery();
+        let (last, first) = (names.last().unwrap().clone(), names[0].clone());
+        assert_eq!((tiles(&h, &first.1), tiles(&h, &last.1)), (1, 0));
+        h.state_mut().run("para.style", json!({"style": last.0})).unwrap();
+        h.run_steps(3);
+        assert_eq!((tiles(&h, &first.1), tiles(&h, &last.1)), (0, 1));
+        h.get_by_label("Previous Styles").click_accesskit();
+        h.run_steps(3);
+        assert_eq!(tiles(&h, &last.1), 0, "scrolled away by hand");
+    }
+
+    /// More Styles shows every style of the gallery at once; the arrow keys go from tile to tile, the page shows the
+    /// style they are on, and Enter applies it.
+    #[test]
+    fn the_whole_gallery_opens_from_the_keyboard() {
+        let (mut h, names) = gallery();
+        assert!(crate::keytips::open_menu(h.state_mut(), "para.style"));
+        h.run_steps(8);
+        for (_, name) in &names {
+            assert!(tiles(&h, name) >= 1, "{name}");
+        }
+        for item in ["Create a Style", "Clear All Formatting", "Apply Styles"] {
+            assert!(h.query_all_by_label(item).count() >= 1, "{item}");
+        }
+        h.key_press(egui::Key::ArrowRight);
+        h.run_steps(3);
+        let on = |h: &H| {
+            let focused = h.ctx.memory(|m| m.focused())?;
+            names
+                .iter()
+                .find(|(_, name)| h.query_all_by_label(name).any(|n| n.accesskit_node().is_focused()))
+                .filter(|_| focused != egui::Id::NULL)
+                .cloned()
+        };
+        let (id, _) = on(&h).expect("a tile has the keyboard");
+        assert_eq!(h.state().canvas.command_previewed().map(|c| c.1["style"].clone()), Some(json!(id)));
+        h.key_press(egui::Key::Enter);
+        h.run_steps(4);
+        assert_eq!(h.state().session.doc.body[0].as_para().unwrap().props.style.as_deref(), Some(id.as_str()));
+        assert!(names.iter().map(|(_, name)| tiles(&h, name)).sum::<usize>() <= 6, "the gallery is closed");
+        assert!(crate::keytips::tips(h.state(), "Home").contains(&("More Styles", "L".to_string())));
+    }
 
     /// The Font dialog's sample is drawn as the document draws text: every property shows, and the paper and Switch
     /// Modes count.

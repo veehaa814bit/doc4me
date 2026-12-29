@@ -634,7 +634,7 @@ pub(crate) fn saved_list_items(ui: &mut Ui, app: &mut WordApp) {
     }
     crate::ribbon_keys::sub_menu(ui, tl!("Remove from My Lists"), |ui| {
         for list in &lists {
-            if ui.button(&list.name).clicked() {
+            if crate::widgets::menu_choice(ui, &list.name).clicked() {
                 app.ui.saved_lists.retain(|saved| saved.name != list.name);
                 ui.close();
             }
@@ -1115,7 +1115,7 @@ fn home(app: &mut WordApp, ui: &mut Ui) {
                     mi(ui, app, "None", "para.bullets", json!({"off": true}));
                     ui.separator();
                     crate::list_levels::submenu(app, ui);
-                    if ui.button(tl!("Define New Bullet")).clicked() {
+                    if crate::widgets::menu_choice(ui, tl!("Define New Bullet")).clicked() {
                         app.dialog = crate::dialogs::Dialog::open("defineBullet", app);
                         ui.close();
                     }
@@ -1360,7 +1360,7 @@ fn insert(app: &mut WordApp, ui: &mut Ui) {
         stack(ui, |ui| {
             menu_button(ui, app, "quickParts", Some("Quick Parts"), "Quick Parts", false, "insert.quickParts", |ui, app| {
                 for name in doc4me_engine::cmd::tools::quick_part_names(&app.session) {
-                    if ui.button(&name).clicked() {
+                    if crate::widgets::menu_choice(ui, &name).clicked() {
                         let _ = app.run("insert.quickParts", json!({"insert": name}));
                         ui.close();
                     }
@@ -1454,13 +1454,13 @@ fn stamp_menu(ui: &mut Ui, app: &mut WordApp) {
                     mi_text(ui, app, name, "stamp.delete", json!({"name": name}));
                 }
             });
-            if ui.button(tl!("Export My Stamps…")).clicked() {
+            if crate::widgets::menu_choice(ui, tl!("Export My Stamps…")).clicked() {
                 app.export_stamps();
                 ui.close();
             }
         }
         // The browser can't hand a stamps file over; a page there is asked for documents only.
-        if app.services.open_async.is_none() && ui.button(tl!("Import Stamps…")).clicked() {
+        if app.services.open_async.is_none() && crate::widgets::menu_choice(ui, tl!("Import Stamps…")).clicked() {
             app.import_stamps();
             ui.close();
         }
@@ -1628,7 +1628,7 @@ fn gallery_pen(ui: &mut Ui, app: &mut WordApp, i: usize, pen: doc4me_engine::cmd
         let _ = app.run(pen_command(pen.kind), json!({"color": pen.color.hex(), "width": pen.width}));
     }
     resp.context_menu(|ui| {
-        if ui.button(tl!("Remove Pen")).clicked() {
+        if crate::widgets::menu_choice(ui, tl!("Remove Pen")).clicked() {
             let _ = app.run("draw.removePen", json!({"index": i}));
             ui.close();
         }
@@ -2475,7 +2475,7 @@ fn view(app: &mut WordApp, ui: &mut Ui) {
             } else {
                 menu_button(ui, app, "sideBySide", Some("View Side by Side"), "View Side by Side", false, "view.sideBySide", |ui, app| {
                     for d in &others {
-                        if ui.button(crate::documents::display_title(d)).clicked() {
+                        if crate::widgets::menu_choice(ui, crate::documents::display_title(d)).clicked() {
                             let _ = app.run("view.sideBySide", json!({"document": d.id}));
                             ui.close();
                         }
@@ -2492,7 +2492,7 @@ fn view(app: &mut WordApp, ui: &mut Ui) {
                 let title = app.title_stem();
                 for n in app.windows.numbers() {
                     let name = format!("{title}:{n}");
-                    if ui.button(name).clicked() {
+                    if crate::widgets::menu_choice(ui, name).clicked() {
                         let _ = app.run("view.switchWindows", json!({"window": n}));
                         ui.close();
                     }
@@ -3116,7 +3116,7 @@ fn table_design(app: &mut WordApp, ui: &mut Ui) {
             ui.horizontal(|ui| {
                 let mut over = None;
                 for (_, id, name) in styles {
-                    let tile = crate::previews::table_style_tile(ui, app, &id).on_hover_text(name);
+                    let tile = crate::previews::table_style_tile(ui, app, &id, &name);
                     if tile.clicked() {
                         app.canvas.preview_spent = Some("table_styles");
                         let _ = app.run("table.style", json!({"style": id}));
