@@ -4096,7 +4096,7 @@ spacing	Normal	Normal
 	no matching recipient	Eşleşen alıcı yok
 	the document has no sentences to summarize	Belgede özetlenecek cümle yok
 	there's nothing to read	Okunacak bir şey yok
-	not a supported image (PNG, JPEG, GIF, WebP, BMP, WMF, EMF)	Desteklenmeyen resim (PNG, JPEG, GIF, WebP, BMP, WMF, EMF)
+	not a supported image (PNG, JPEG, GIF, WebP, BMP, TIFF, WMF, EMF)	Desteklenmeyen resim (PNG, JPEG, GIF, WebP, BMP, TIFF, WMF, EMF)
 	image is larger than 200 MB	Resim 200 MB'den büyük
 	the clipboard picture is too large to paste	Panodaki resim yapıştırılamayacak kadar büyük
 	the clipboard picture is empty	Panodaki resim boş
@@ -4280,3 +4280,17 @@ spacing	Normal	Normal
 	Ink Replay is off: turn it on first (draw.replay)	Mürekkep Yeniden Oynatma kapalı: önce açın (draw.replay)
 	Print job submitted: {receipt}	Yazdırma işi gönderildi: {receipt}
 	Continue Insert Object…	Nesne Eklemeye Devam Et…
+	Choose item	Öğe seç
+	Choose date	Tarih seç
+	Previous month	Önceki ay
+	Next month	Sonraki ay
+	{status} (not compared: {items})	{status} (karşılaştırılmadı: {items})
+	Symbol…	Sembol…
+	Check your browser for the font download page.	Yazı tipi indirme sayfası tarayıcınızda açıldı.
+	Modified {date}	Değiştirildi: {date}
+	Sheet {page} of {pages}	Yaprak {page} / {pages}
+	Previous sheet	Önceki yaprak
+	Next sheet	Sonraki yaprak
+	Word Macro-Enabled Document (*.docm)	Makro İçerebilen Word Belgesi (*.docm)
+	Word Template (*.dotx)	Word Şablonu (*.dotx)
+	Word Macro-Enabled Template (*.dotm)	Makro İçerebilen Word Şablonu (*.dotm)

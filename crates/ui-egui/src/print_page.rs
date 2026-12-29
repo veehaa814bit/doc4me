@@ -1,4 +1,4 @@
-//! File › Print (#641): the print settings and a preview of the pages.
+//! File › Print (#641): the print settings and a preview of the sheets that print.
 //!
 //! Doc4Me prints through a PDF that the host opens in the system's print flow, so the settings
 //! here are the ones that shape that PDF: which pages, odd/even, copies and collation. They go to
@@ -8,10 +8,12 @@
 use crate::widgets::SteadyPick as _;
 use std::sync::Arc;
 
+use doc4me_engine::print::Sheet;
 use doc4me_layout::DocLayout;
 use egui::{Rect, Sense, Stroke, TextureHandle, Ui, pos2, vec2};
 use serde_json::{Value, json};
 
+use crate::printer_papers::Paper;
 use crate::theme::{Tokens, medium, regular};
 use crate::{WordApp, icons};
 
@@ -26,7 +28,7 @@ pub struct PrintSettings {
     pub parity: String,
     pub copies: u32,
     pub collate: bool,
-    /// The page shown in the preview (0-based).
+    /// The sheet shown in the preview (0-based): a page, or several with more of them per sheet.
     pub preview: usize,
     /// A preview magnification from 0.1 to 5. None fits the page.
     pub zoom: Option<f32>,
@@ -39,6 +41,8 @@ pub struct PrintSettings {
     pub per_sheet: String,
     /// The paper every sheet is scaled to; `none` keeps the document's.
     pub paper: String,
+    /// The paper every sheet is scaled to when it is one of the printer's own.
+    pub printer_paper: Option<Paper>,
 }
 
 impl Default for PrintSettings {
@@ -56,6 +60,7 @@ impl Default for PrintSettings {
             orientation: "auto".into(),
             per_sheet: "1".into(),
             paper: "none".into(),
+            printer_paper: None,
         }
     }
 }
@@ -72,11 +77,31 @@ impl PrintSettings {
             Ok(n) => v["pagesPerSheet"] = json!(n),
             Err(_) => v["pagesPerSheet"] = json!(self.per_sheet),
         }
-        if self.paper != "none" {
+        if let Some(paper) = &self.printer_paper {
+            v["paper"] = json!([paper.size.0, paper.size.1]);
+        } else if self.paper != "none" {
             v["paper"] = json!(self.paper);
         }
         v
     }
+
+    /// Whether `other` chooses the same pages, in the same order, for the preview to stay where it is.
+    fn prints_the_same(&self, other: &PrintSettings) -> bool {
+        (&self.range, &self.parity) == (&other.range, &other.parity) && (self.range != "custom" || self.pages == other.pages)
+    }
+
+    /// Whether each sheet is one page of the document, all of them in order.
+    fn page_by_page(&self) -> bool {
+        self.range == "all" && self.parity == "all" && self.per_sheet == "1"
+    }
+}
+
+/// The sheet sides one copy of the job has: the pages chosen, several on each or as a booklet, on the paper chosen.
+/// While the settings choose nothing that prints (a page list half typed, which the panel says), every page alone.
+fn sheets_of(app: &WordApp, settings: &PrintSettings, lay: &DocLayout) -> Vec<Sheet> {
+    let current = app.session.current_pages(lay);
+    let every = || doc4me_engine::print::sheets(&json!({}), lay, current);
+    doc4me_engine::print::sheets(&settings.params(), lay, current).or_else(|_| every()).unwrap_or_default()
 }
 
 const RANGES: [(&str, &str); 4] = [("all", "All pages"), ("current", "Current page"), ("selection", "Selected pages"), ("custom", "Custom range")];
@@ -92,8 +117,6 @@ const PER_SHEET: [(&str, &str); 8] = [
     ("booklet", "Booklet"),
     ("bookletReverse", "Booklet, right to left"),
 ];
-const PAPERS: [(&str, &str); 7] =
-    [("none", "No scaling"), ("A3", "A3"), ("A4", "A4"), ("A5", "A5"), ("B5", "B5"), ("Letter", "Letter"), ("Legal", "Legal")];
 
 /// Read or change the current document's print preview without submitting anything.
 pub(crate) fn command(app: &mut WordApp, params: &Value) -> Result<Value, String> {
@@ -102,6 +125,7 @@ pub(crate) fn command(app: &mut WordApp, params: &Value) -> Result<Value, String
     if p.keys().any(|key| !allowed.contains(&key.as_str())) {
         return Err("unknown print page setting".into());
     }
+    update_papers(app, false, app.ctx.clone().as_ref());
     let mut next = app.ui.print.clone();
     let mode = |key, choices: &[(&str, &str)]| -> Result<Option<String>, String> {
         p.get(key)
@@ -121,8 +145,15 @@ pub(crate) fn command(app: &mut WordApp, params: &Value) -> Result<Value, String
         let code = n.as_u64().map(|n| n.to_string()).or_else(|| n.as_str().map(str::to_owned)).unwrap_or_default();
         next.per_sheet = PER_SHEET.iter().find(|(id, _)| *id == code).ok_or("invalid pagesPerSheet")?.0.into();
     }
-    if let Some(paper) = mode("paper", &PAPERS)? {
-        next.paper = paper;
+    if let Some(paper) = p.get("paper") {
+        let name = paper.as_str().ok_or("invalid paper")?;
+        let standard = if name == "none" { Some("none") } else { doc4me_geom::paper_by_name(name).map(|(name, _, _)| name) };
+        next.printer_paper = None;
+        if let Some(standard) = standard {
+            next.paper = standard.into();
+        } else {
+            next.printer_paper = Some(app.printing.papers.named(name).ok_or("invalid paper")?.clone());
+        }
     }
     if let Some(pages) = p.get("pages") {
         next.pages = pages
@@ -131,17 +162,15 @@ pub(crate) fn command(app: &mut WordApp, params: &Value) -> Result<Value, String
             .ok_or("pages must be a page list of at most 500 characters")?
             .into();
     }
-    if next.range != app.ui.print.range || next.pages != app.ui.print.pages || next.parity != app.ui.print.parity {
+    if !next.prints_the_same(&app.ui.print) {
         next.preview = 0;
         next.pan = egui::Vec2::ZERO;
     }
-    let page_count = if let Some(ctx) = app.ctx.as_ref() {
-        layout_of(app, ctx).pages.len()
-    } else {
-        app.session.print_layout(app.session.prefs.print_markup).pages.len()
-    };
+    let lay = if let Some(ctx) = app.ctx.as_ref() { layout_of(app, ctx) } else { app.session.print_layout(app.session.prefs.print_markup) };
+    let page_count = lay.pages.len();
+    let sheet_count = sheets_of(app, &next, &lay).len();
     if let Some(page) = p.get("preview") {
-        next.preview = page.as_u64().and_then(|n| usize::try_from(n).ok()).filter(|&n| n < page_count).ok_or("no such preview page (0-based)")?;
+        next.preview = page.as_u64().and_then(|n| usize::try_from(n).ok()).filter(|&n| n < sheet_count).ok_or("no such preview page (0-based)")?;
         next.pan = egui::Vec2::ZERO;
     }
     if let Some(zoom) = p.get("zoom") {
@@ -152,10 +181,67 @@ pub(crate) fn command(app: &mut WordApp, params: &Value) -> Result<Value, String
         };
         next.pan = egui::Vec2::ZERO;
     }
-    next.preview = next.preview.min(page_count.saturating_sub(1));
-    let result = json!({"preview": next.preview, "range": next.range, "pages": next.pages, "parity": next.parity, "zoom": next.zoom, "pagesPerSheet": next.per_sheet, "paper": next.paper, "pageCount": page_count});
+    next.preview = next.preview.min(sheet_count.saturating_sub(1));
+    let mm = |points: f32| (points * 254.0 / 72.0).round() / 10.0;
+    let own: Vec<Value> =
+        app.printing.papers.list().iter().map(|p| json!({"name": p.name, "media": p.media, "mm": [mm(p.size.0), mm(p.size.1)]})).collect();
+    let result = json!({"preview": next.preview, "range": next.range, "pages": next.pages, "parity": next.parity, "zoom": next.zoom, "pagesPerSheet": next.per_sheet,
+        "paper": next.printer_paper.as_ref().map_or(next.paper.as_str(), |p| p.media.as_str()), "pageCount": page_count, "sheetCount": sheet_count,
+        "printerPapers": own, "findingPapers": app.printing.papers.asking()});
     app.ui.print = next;
     Ok(result)
+}
+
+/// Keep the papers offered those of the printer chosen; another printer may not have the one picked.
+pub(crate) fn update_papers(app: &mut WordApp, again: bool, ctx: Option<&egui::Context>) {
+    let ask = app.services.print_papers;
+    app.printing.papers.update(&app.printing.settings.printer, again, ask, ctx);
+    if app.ui.print.printer_paper.as_ref().is_some_and(|paper| !app.printing.papers.list().contains(paper)) {
+        app.ui.print.printer_paper = None;
+        app.ui.print.paper = "none".into();
+    }
+}
+
+/// The printer's own paper a job is for: the one its `paper` names, whose size takes the name's place, or the one
+/// picked on the Print page when the job is of its size.
+pub(crate) fn printers_paper(app: &WordApp, params: &mut Value) -> Option<Paper> {
+    let asked = params.get("paper")?;
+    let size = |p: &Paper| json!([p.size.0, p.size.1]);
+    if let Some(name) = asked.as_str() {
+        if doc4me_engine::print::paper(params).is_ok() {
+            return None;
+        }
+        let paper = app.printing.papers.named(name)?.clone();
+        params["paper"] = size(&paper);
+        return Some(paper);
+    }
+    app.ui.print.printer_paper.clone().filter(|p| size(p) == *asked)
+}
+
+/// Scale to paper size: the standard sizes, then the papers of the chosen printer.
+fn paper_choice(app: &mut WordApp, ui: &mut Ui) {
+    let label = |name: &str, w: f32, h: f32| format!("{name}   {} × {}", crate::options::length(w), crate::options::length(h));
+    let own = |p: &Paper| label(&p.name, p.size.0, p.size.1);
+    let settings = &mut app.ui.print;
+    let standard = || doc4me_geom::paper_by_name(&settings.paper).map_or_else(|| tl!("No scaling").to_owned(), |(name, w, h)| label(name, w, h));
+    let shown = settings.printer_paper.as_ref().map_or_else(standard, own);
+    egui::ComboBox::from_id_salt("print_paper").width(260.0).height(360.0).selected_text(shown).show_ui(ui, |ui| {
+        let sizes = doc4me_geom::PAPER_SIZES.iter().map(|&(name, w, h)| (name, label(name, w, h)));
+        for (id, name) in std::iter::once(("none", tl!("No scaling").to_owned())).chain(sizes) {
+            if ui.pick_label(settings.printer_paper.is_none() && settings.paper == id, name).clicked() {
+                (settings.paper, settings.printer_paper) = (id.into(), None);
+            }
+        }
+        // The same paper under the same name is in the list above.
+        for (i, paper) in app.printing.papers.list().iter().filter(|p| doc4me_geom::paper_by_name(&p.name).is_none()).enumerate() {
+            if i == 0 {
+                ui.separator();
+            }
+            if ui.pick_label(settings.printer_paper.as_ref() == Some(paper), own(paper)).clicked() {
+                settings.printer_paper = Some(paper.clone());
+            }
+        }
+    });
 }
 
 /// A choice list over `(id, label)` pairs; true when the choice changed.
@@ -207,31 +293,84 @@ pub(crate) fn preview_options(app: &WordApp) -> doc4me_render::RenderOptions {
     opts
 }
 
-/// The texture of one page, re-rendered only when the document, page or size changes.
-fn page_texture(app: &WordApp, ctx: &egui::Context, lay: &DocLayout, page: usize, width: f32, cache: &str) -> Option<TextureHandle> {
+/// One sheet as it prints, at `scale` pixels to the point: each page in its place, shrunk to it and centred.
+fn sheet_picture(app: &WordApp, lay: &DocLayout, sheet: &Sheet, scale: f32) -> egui::ColorImage {
+    let side = |points: f32| ((points * scale).round() as usize).clamp(1, doc4me_render::MAX_SIDE as usize);
+    let mut image = egui::ColorImage::filled([side(sheet.width), side(sheet.height)], egui::Color32::WHITE);
+    let options = preview_options(app);
+    for slot in &sheet.slots {
+        let Some(page) = lay.pages.get(slot.page) else { continue };
+        let fit = (slot.width / page.w.max(1.0)).min(slot.height / page.h.max(1.0));
+        if !(fit.is_finite() && fit > 0.0) {
+            continue;
+        }
+        let at = |start: f32, room: f32, size: f32| ((start + (room - size * fit) / 2.0) * scale).round() as i64;
+        let picture = doc4me_render::render_page(&app.session.doc, page, fit * scale, &options);
+        let (x, y) = (at(slot.x, slot.width, page.w), at(slot.y, slot.height, page.h));
+        put_page(&mut image, &picture.to_straight(), picture.width as usize, x, y);
+    }
+    image
+}
+
+/// Lay a page's straight RGBA pixels on the paper with its corner at (`left`, `top`), cut at the paper's edges.
+fn put_page(paper: &mut egui::ColorImage, page: &[u8], page_width: usize, left: i64, top: i64) {
+    let [width, height] = paper.size;
+    let inside = |at: i64, size: usize| usize::try_from(at).ok().filter(|at| *at < size);
+    for (row, line) in page.chunks_exact(page_width.max(1).saturating_mul(4)).enumerate() {
+        let Some(y) = inside(top.saturating_add(row as i64), height) else { continue };
+        for (column, ink) in line.as_chunks::<4>().0.iter().enumerate() {
+            let Some(under) = inside(left.saturating_add(column as i64), width).and_then(|x| paper.pixels.get_mut(y * width + x)) else { continue };
+            let cover = u32::from(ink[3]);
+            let mix = |ink: u8, under: u8| ((u32::from(ink) * cover + u32::from(under) * (255 - cover) + 127) / 255) as u8;
+            *under = egui::Color32::from_rgb(mix(ink[0], under.r()), mix(ink[1], under.g()), mix(ink[2], under.b()));
+        }
+    }
+}
+
+/// What a sheet's texture was drawn from: the document, the settings that place its pages, which sheet, how wide, the
+/// screen's density and the graphics card's limit.
+type SheetKey = (MadeFrom, String, usize, u32, u32, usize);
+
+/// The texture of one sheet, drawn again only when what it shows or its size changes.
+fn sheet_texture(
+    app: &WordApp,
+    ctx: &egui::Context,
+    lay: &DocLayout,
+    sheets: &[Sheet],
+    index: usize,
+    width: f32,
+    cache: &str,
+) -> Option<TextureHandle> {
     // Keep preview and visible thumbnails independently, with a bounded number of textures.
-    let id = egui::Id::new((cache, page % 16));
+    let id = egui::Id::new((cache, index % 16));
     // The graphics card's limit changes with it, as when the window moves to another one's display.
     let side = ctx.input(|i| i.max_texture_side);
-    let key = (made_from(app), page, width.to_bits(), ctx.pixels_per_point().to_bits(), side);
-    if let Some((k, t)) = ctx.data(|d| d.get_temp::<((MadeFrom, usize, u32, u32, usize), TextureHandle)>(id))
+    let sheet = sheets.get(index)?;
+    let placed = format!("{sheet:?}");
+    let key: SheetKey = (made_from(app), placed, index, width.to_bits(), ctx.pixels_per_point().to_bits(), side);
+    if let Some((k, t)) = ctx.data(|d| d.get_temp::<(SheetKey, TextureHandle)>(id))
         && k == key
     {
         return Some(t);
     }
-    let pg = lay.pages.get(page)?;
     // A texture over the device limit panics wgpu outside `Session::run`: the scale is lowered so
-    // neither side passes it (the texture is painted into the page's rect, only stretched).
+    // neither side passes it (the texture is painted into the sheet's rect, only stretched).
     let max_tex = side.min(doc4me_render::MAX_SIDE as usize).max(2) as f32 - 1.0;
-    let scale = (width / pg.w.max(1.0) * ctx.pixels_per_point()).clamp(0.05, 4.0).min(max_tex / pg.w.max(1.0)).min(max_tex / pg.h.max(1.0));
-    let img = doc4me_render::render_page(&app.session.doc, pg, scale, &preview_options(app));
-    if img.width as f32 > max_tex + 1.0 || img.height as f32 > max_tex + 1.0 {
+    let (w, h) = (sheet.width.max(1.0), sheet.height.max(1.0));
+    let scale = (width / w * ctx.pixels_per_point()).clamp(0.05, 4.0).min(max_tex / w).min(max_tex / h);
+    let image = sheet_picture(app, lay, sheet, scale);
+    if image.size.iter().any(|side| *side as f32 > max_tex + 1.0) {
         return None;
     }
-    let color = egui::ColorImage::from_rgba_unmultiplied([img.width as usize, img.height as usize], &img.to_straight());
-    let tex = ctx.load_texture(cache, color, egui::TextureOptions::LINEAR);
+    let tex = ctx.load_texture(cache, image, egui::TextureOptions::LINEAR);
     ctx.data_mut(|d| d.insert_temp(id, (key, tex.clone())));
     Some(tex)
+}
+
+/// "Page 2 of 5", or "Sheet 2 of 3" where a sheet isn't simply the document's page of that number.
+fn sheet_name(settings: &PrintSettings, index: usize, total: usize) -> String {
+    let words = if settings.page_by_page() { tl!("Page {page} of {pages}") } else { tl!("Sheet {page} of {pages}") };
+    crate::i18n::fmt(words, &[("page", &(index + 1).to_string()), ("pages", &total.to_string())])
 }
 
 /// The Print page: page thumbnails, a large preview, and a settings panel.
@@ -241,8 +380,8 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
         app.printing.opened();
     }
     let lay = layout_of(app, &ctx);
-    let total = lay.pages.len();
-    app.ui.print.preview = app.ui.print.preview.min(total.saturating_sub(1));
+    let sheets = sheets_of(app, &app.ui.print, &lay);
+    app.ui.print.preview = app.ui.print.preview.min(sheets.len().saturating_sub(1));
     let full = ui.available_rect_before_wrap();
     let panel_w = 320.0_f32.min(full.width() * 0.6).max(220.0);
     let panel = Rect::from_min_max(pos2(full.max.x - panel_w, full.min.y), full.max);
@@ -250,33 +389,34 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
     let mut left = full.min.x;
     if thumbs {
         let area = Rect::from_min_max(pos2(left, full.min.y), pos2(left + 96.0, full.max.y));
-        ui.scope_builder(egui::UiBuilder::new().max_rect(area), |ui| thumbnails(app, ui, &lay, total));
+        ui.scope_builder(egui::UiBuilder::new().max_rect(area), |ui| thumbnails(app, ui, &lay, &sheets));
         left += 116.0;
     }
     let center = Rect::from_min_max(pos2(left, full.min.y), pos2((panel.min.x - 20.0).max(left + 60.0), full.max.y));
     ui.scope_builder(egui::UiBuilder::new().max_rect(center), |ui| {
-        egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| preview(app, ui, &lay, total));
+        egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| preview(app, ui, &lay, &sheets));
     });
-    settings_panel(app, ui, panel, &lay, total);
+    settings_panel(app, ui, panel, &lay);
     ui.allocate_rect(full, Sense::hover());
 }
 
-fn thumbnails(app: &mut WordApp, ui: &mut Ui, lay: &DocLayout, total: usize) {
+fn thumbnails(app: &mut WordApp, ui: &mut Ui, lay: &DocLayout, sheets: &[Sheet]) {
     let t = Tokens::get(ui.ctx());
     let ctx = ui.ctx().clone();
     let width = 72.0;
-    let row_h = lay.pages.first().map_or(120.0, |page| width * page.h.max(1.0) / page.w.max(1.0) + 26.0);
+    let total = sheets.len();
+    let row_h = sheets.first().map_or(120.0, |sheet| width * sheet.height.max(1.0) / sheet.width.max(1.0) + 26.0);
     egui::ScrollArea::vertical().id_salt("print_thumbnails").auto_shrink([false, false]).show_rows(ui, row_h, total, |ui, rows| {
         for page in rows {
-            let aspect = lay.pages.get(page).map_or(1.3, |p| p.h.max(1.0) / p.w.max(1.0));
+            let aspect = sheets.get(page).map_or(1.3, |s| s.height.max(1.0) / s.width.max(1.0));
             let height = (width * aspect).min(row_h - 26.0);
             let (cell, response) = ui.allocate_exact_size(vec2(88.0, row_h), Sense::click());
             let rect = Rect::from_min_size(pos2(cell.center().x - width / 2.0, cell.min.y + 6.0), vec2(width, height));
-            let label = crate::i18n::fmt(tl!("Page {page} of {pages}"), &[("page", &(page + 1).to_string()), ("pages", &total.to_string())]);
+            let label = sheet_name(&app.ui.print, page, total);
             response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, page == app.ui.print.preview, &label));
             ui.painter().rect_filled(rect.translate(vec2(1.0, 2.0)), 0.0, t.page_shadow);
             ui.painter().rect(rect, 0.0, egui::Color32::WHITE, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
-            if let Some(texture) = page_texture(app, &ctx, lay, page, width, "print_thumbnail") {
+            if let Some(texture) = sheet_texture(app, &ctx, lay, sheets, page, width, "print_thumbnail") {
                 ui.painter().image(texture.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), egui::Color32::WHITE);
             }
             if page == app.ui.print.preview {
@@ -296,8 +436,10 @@ fn thumbnails(app: &mut WordApp, ui: &mut Ui, lay: &DocLayout, total: usize) {
     });
 }
 
-fn settings_panel(app: &mut WordApp, ui: &mut Ui, panel: Rect, lay: &DocLayout, total: usize) {
+fn settings_panel(app: &mut WordApp, ui: &mut Ui, panel: Rect, lay: &DocLayout) {
     let t = Tokens::get(ui.ctx());
+    let total = lay.pages.len();
+    let before = app.ui.print.clone();
     let current = app.session.current_pages(lay);
     ui.painter().rect(panel, 8.0, t.panel, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
     let inner = panel.shrink2(vec2(16.0, 14.0));
@@ -361,9 +503,7 @@ fn settings_panel(app: &mut WordApp, ui: &mut Ui, panel: Rect, lay: &DocLayout, 
                 }
             });
             ui.label(egui::RichText::new(tl!("Pages")).font(medium(13.0)));
-            if choice(ui, "print_range", &mut app.ui.print.range, &RANGES) {
-                app.ui.print.preview = if app.ui.print.range == "all" { 0 } else { current.0.min(total.saturating_sub(1)) };
-            }
+            choice(ui, "print_range", &mut app.ui.print.range, &RANGES);
             // Typing pages chooses the custom range; clearing them prints everything, as in Word.
             let pages = ui.add(
                 crate::widgets::text_line(&mut app.ui.print.pages)
@@ -378,7 +518,7 @@ fn settings_panel(app: &mut WordApp, ui: &mut Ui, panel: Rect, lay: &DocLayout, 
             ui.label(egui::RichText::new(tl!("Pages per sheet")).font(medium(13.0)));
             choice(ui, "print_sheet", &mut app.ui.print.per_sheet, &PER_SHEET);
             ui.label(egui::RichText::new(tl!("Scale to paper size")).font(medium(13.0)));
-            choice(ui, "print_paper", &mut app.ui.print.paper, &PAPERS);
+            paper_choice(app, ui);
             let mut markup = app.session.prefs.print_markup;
             if ui
                 .checkbox(&mut markup, tl!("Print Markup"))
@@ -389,7 +529,7 @@ fn settings_panel(app: &mut WordApp, ui: &mut Ui, panel: Rect, lay: &DocLayout, 
             {
                 let _ = app.run("file.printMarkup", json!({"value": markup}));
             }
-            if ui.link(tl!("Page Setup")).clicked() {
+            if crate::widgets::say_link(ui.link(tl!("Page Setup"))).clicked() {
                 let _ = app.run("ui.dialog", json!({"name": "pageSetup"}));
             }
             match doc4me_engine::print::plan(&app.ui.print.params(), total, current) {
@@ -406,6 +546,11 @@ fn settings_panel(app: &mut WordApp, ui: &mut Ui, panel: Rect, lay: &DocLayout, 
             }
         });
     });
+    // Other pages: the preview starts at the first sheet that prints.
+    if !app.ui.print.prints_the_same(&before) {
+        app.ui.print.preview = 0;
+        app.ui.print.pan = egui::Vec2::ZERO;
+    }
     ui.painter().hline(panel.x_range().shrink(1.0), footer.min.y - 8.0, Stroke::new(1.0, t.border));
     ui.scope_builder(egui::UiBuilder::new().max_rect(footer), |ui| {
         ui.label(egui::RichText::new(tl!("Save a copy as")).font(medium(12.5)).color(t.text_dim));
@@ -492,16 +637,19 @@ pub fn preview_keys(app: &mut WordApp, ctx: &egui::Context, total: usize) {
     });
 }
 
-/// The preview: one page with Previous/Next, zoomed in by a click.
-fn preview(app: &mut WordApp, ui: &mut Ui, lay: &DocLayout, total: usize) {
+/// The preview: one sheet with Previous/Next, zoomed in by a click.
+fn preview(app: &mut WordApp, ui: &mut Ui, lay: &DocLayout, sheets: &[Sheet]) {
+    let total = sheets.len();
     let t = Tokens::get(ui.ctx());
     let ctx = ui.ctx().clone();
     preview_keys(app, &ctx, total);
     let width = ui.available_width().clamp(140.0, 620.0);
     let page = app.ui.print.preview.min(total.saturating_sub(1));
     app.ui.print.preview = page;
-    let aspect = lay.pages.get(page).map_or(11.0 / 8.5, |p| p.h.max(1.0) / p.w.max(1.0)).clamp(0.2, 5.0);
+    let aspect = sheets.get(page).map_or(11.0 / 8.5, |s| s.height.max(1.0) / s.width.max(1.0)).clamp(0.2, 5.0);
     let (r, resp) = ui.allocate_exact_size(vec2(width, width * aspect), Sense::click());
+    let label = sheet_name(&app.ui.print, page, total);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &label));
     ui.painter().rect_filled(r.translate(vec2(2.0, 3.0)), 0.0, t.page_shadow);
     ui.painter().rect(r, 0.0, egui::Color32::WHITE, Stroke::new(1.0, t.border_strong), egui::StrokeKind::Inside);
     // Zoomed in, half the page across and down shows, from `pan` (rendered at twice the width).
@@ -510,7 +658,7 @@ fn preview(app: &mut WordApp, ui: &mut Ui, lay: &DocLayout, total: usize) {
     let span = 1.0 / scale.max(1.0);
     let min = pos2(s.pan.x * (1.0 - span), s.pan.y * (1.0 - span));
     let uv = Rect::from_min_max(min, min + vec2(span, span));
-    if let Some(tex) = page_texture(app, &ctx, lay, page, width * scale, "print_page_texture") {
+    if let Some(tex) = sheet_texture(app, &ctx, lay, sheets, page, width * scale, "print_page_texture") {
         let painted = Rect::from_center_size(r.center(), r.size() * scale.min(1.0));
         ui.painter().image(tex.id(), painted, uv, egui::Color32::WHITE);
     }
@@ -523,20 +671,21 @@ fn preview(app: &mut WordApp, ui: &mut Ui, lay: &DocLayout, total: usize) {
     ui.add_space(6.0);
     ui.horizontal(|ui| {
         let nav = |ui: &mut Ui, icon: &str, tip: &str, enabled: bool| {
-            let (r, resp) = ui.allocate_exact_size(vec2(26.0, 26.0), Sense::click());
+            let (r, resp) = ui.allocate_exact_size(vec2(26.0, 26.0), if enabled { Sense::click() } else { Sense::hover() });
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, tip));
             let col = if enabled { t.icon } else { t.text_disabled };
-            if enabled && resp.hovered() {
+            if enabled && (resp.hovered() || resp.has_focus()) {
                 ui.painter().rect_filled(r, 3.0, t.hover);
             }
             icons::paint(ui.painter(), r.shrink(4.0), icon, col, col);
             enabled && resp.on_hover_text(tip).clicked()
         };
-        if nav(ui, "chevronLeft", tl!("Previous Page"), page > 0) {
+        let pages = app.ui.print.page_by_page();
+        if nav(ui, "chevronLeft", if pages { tl!("Previous Page") } else { tl!("Previous sheet") }, page > 0) {
             app.ui.print.preview = page - 1;
         }
-        let label = crate::i18n::fmt(tl!("Page {page} of {pages}"), &[("page", &(page + 1).to_string()), ("pages", &total.to_string())]);
-        ui.label(egui::RichText::new(label).font(regular(13.0)));
-        if nav(ui, "chevronRight", tl!("Next Page"), page + 1 < total) {
+        ui.label(egui::RichText::new(&label).font(regular(13.0)));
+        if nav(ui, "chevronRight", if pages { tl!("Next Page") } else { tl!("Next sheet") }, page + 1 < total) {
             app.ui.print.preview = page + 1;
         }
     });
@@ -640,6 +789,31 @@ mod tests {
         a.run("file.printMarkup", json!({"value": true})).unwrap();
         a.run("review.trackingOptions", json!({"deleteMark": "hidden"})).unwrap();
         assert_eq!(pages(&a), (1, 1));
+    }
+
+    /// Two pages side by side on a landscape sheet: each page's ink is in its own half, in order, and the paper round
+    /// them stays white.
+    #[test]
+    fn a_sheet_shows_its_pages_where_they_print() {
+        let mut a = WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::from_text("\u{c}Text")), Default::default());
+        let ctx = egui::Context::default();
+        a.ui.print.per_sheet = "2".into();
+        let lay = layout_of(&a, &ctx);
+        let sheets = sheets_of(&a, &a.ui.print, &lay);
+        assert_eq!((lay.pages.len(), sheets.len()), (2, 1));
+        let image = sheet_picture(&a, &lay, &sheets[0], 1.0);
+        assert!(image.size[0] > image.size[1], "landscape: {:?}", image.size);
+        let ink = |from: usize, to: usize| {
+            (0..image.size[1]).flat_map(|y| (from..to).map(move |x| (x, y))).filter(|&(x, y)| image.pixels[y * image.size[0] + x].r() < 128).count()
+        };
+        let half = image.size[0] / 2;
+        assert_eq!(ink(0, half), 0, "the first page is empty");
+        assert!(ink(half, image.size[0]) > 5, "the second has the text");
+        // A page that hangs over the paper is cut at its edges.
+        let mut paper = egui::ColorImage::filled([2, 2], egui::Color32::WHITE);
+        put_page(&mut paper, &[0, 0, 0, 255].repeat(9), 3, -2, 1);
+        assert_eq!(paper.pixels.iter().map(|c| c.r()).collect::<Vec<_>>(), [255, 255, 0, 255]);
+        put_page(&mut paper, &[], 0, i64::MAX, i64::MIN);
     }
 
     #[test]

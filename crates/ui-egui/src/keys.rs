@@ -622,6 +622,14 @@ pub fn canvas_events(app: &mut WordApp, ctx: &egui::Context) {
                 if crate::objects::key(app, key, modifiers) {
                     continue;
                 }
+                // Alt+Down opens the list or calendar of the content control the caret is in.
+                if key == Key::ArrowDown
+                    && modifiers.alt
+                    && !(modifiers.command || modifiers.ctrl || modifiers.shift)
+                    && crate::content_controls::open_list(app)
+                {
+                    continue;
+                }
                 // Word's Ctrl+accent keys.
                 match accent_key(key, modifiers) {
                     Some(AccentKey::Dead(a)) => {

@@ -1385,6 +1385,12 @@ pub fn name_field(resp: &Response, name: &str) {
     resp.ctx.accesskit_node_builder(resp.id, |node| node.set_label(name));
 }
 
+/// Tell a screen reader that a link just shown is one: egui's selectable text says it is a label.
+pub fn say_link(link: Response) -> Response {
+    link.ctx.accesskit_node_builder(link.id, |node| node.set_role(egui::accesskit::Role::Link));
+    link
+}
+
 /// A frameless 22 px icon button (pane close buttons): ribbon-style hover and press feedback.
 pub fn icon_button(ui: &mut Ui, icon: &str, tip: &str) -> Response {
     let t = Tokens::get(ui.ctx());

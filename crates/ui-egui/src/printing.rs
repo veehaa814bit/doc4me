@@ -77,6 +77,8 @@ pub struct State {
     discovery: Option<Receiver<Result<Vec<Printer>, String>>>,
     submission: Option<Receiver<Result<String, String>>>,
     handover: Handover,
+    /// The papers the chosen printer has.
+    pub papers: crate::printer_papers::Papers,
     /// How the last job went has been said, in the status bar or on the Print page.
     pub(crate) told: bool,
     /// The Print page was opened again after it was: it isn't repeated there.
@@ -204,6 +206,7 @@ impl State {
                 });
             if ui.add_enabled(!self.discovering(), egui::Button::new(&labels.refresh)).clicked() {
                 self.refresh(discover);
+                self.papers = Default::default();
             }
             ui.label(&labels.duplex);
             egui::ComboBox::from_id_salt("doc4me_print_duplex")
@@ -240,7 +243,7 @@ struct Labels {
 pub fn commands(app: &crate::WordApp) -> Vec<serde_json::Value> {
     use serde_json::json;
     let enabled = if app.services.print_native.is_some() { app.printing.ready() } else { app.services.print.is_some() };
-    let submit_params = "range?: all|current|selection|custom; pages?: string (1-3,5); parity?: all|odd|even; copies?: integer 1..999; collate?: bool; orientation?: auto|portrait|landscape. Native uses the selected printer, duplex and grayscale from ui.printSettings; omitted copies/collation use current settings. Browser printing opens its dialog. Submits only when explicitly executed.";
+    let submit_params = "range?: all|current|selection|custom; pages?: string (1-3,5); parity?: all|odd|even; copies?: integer 1..999; collate?: bool; orientation?: auto|portrait|landscape; pagesPerSheet?: 1|2|4|6|9|16|booklet|bookletReverse; paper?: a standard size, a paper the printer has (printerPapers of ui.printPage), [width, height] in points, or none. Native uses the selected printer, duplex and grayscale from ui.printSettings; omitted copies/collation use current settings. Browser printing opens its dialog. Submits only when explicitly executed.";
     vec![
         json!({"id":"ui.printSettings", "label":"Print settings", "location":"File › Print", "shortcut":null,
             "params":"printer?: discovered name; copies?: integer 1..999; duplex?: printerDefault|off|longEdge|shortEdge|null; grayscale?: bool; refresh?: bool. Empty params inspect printer/copies/duplex/grayscale, printers, busy/discovering/ready and status/detail. Updates are atomic; refresh discovers only on native hosts. Never submits or opens a dialog.",
@@ -309,6 +312,7 @@ pub fn settings(state: &mut State, params: &serde_json::Value, discover: Option<
     }
     let refresh = object.get("refresh").map(|value| value.as_bool().ok_or("refresh must be a boolean")).transpose()?.unwrap_or(false);
     if refresh {
+        state.papers = Default::default();
         let discover = discover.ok_or("native printer discovery is unavailable here")?;
         if !state.refresh(discover) {
             return Err("printer discovery or submission is already active".into());
@@ -349,6 +353,26 @@ pub fn feedback(message: &Feedback, translate: impl Fn(&str) -> String) -> Strin
     }
 }
 
+/// The name printers know a standard paper by (PWG 5101.1 self-describing media names), for the
+/// spooler's `media` option.
+fn pwg_media(paper: &str) -> Option<&'static str> {
+    Some(match paper {
+        "Letter" => "na_letter_8.5x11in",
+        "Legal" => "na_legal_8.5x14in",
+        "Executive" => "na_executive_7.25x10.5in",
+        "A3" => "iso_a3_297x420mm",
+        "A4" => "iso_a4_210x297mm",
+        "A5" => "iso_a5_148x210mm",
+        "B4 (JIS)" => "jis_b4_257x364mm",
+        "B5 (JIS)" => "jis_b5_182x257mm",
+        "Tabloid" => "na_ledger_11x17in",
+        "Statement" => "na_invoice_5.5x8.5in",
+        "Envelope #10" => "na_number-10_4.125x9.5in",
+        "Envelope DL" => "iso_dl_110x220mm",
+        _ => return None,
+    })
+}
+
 /// Build the upstream page-range/markup PDF and hand it to the chosen host print flow.
 pub fn submit(app: &mut crate::WordApp, params: &serde_json::Value) -> Result<serde_json::Value, String> {
     use serde_json::json;
@@ -360,6 +384,7 @@ pub fn submit(app: &mut crate::WordApp, params: &serde_json::Value) -> Result<se
         return Err("Select an available printer in File > Print before submitting.".into());
     }
     let mut pdf_params = params.clone();
+    let own_paper = crate::print_page::printers_paper(app, &mut pdf_params);
     let mut settings = app.printing.settings.clone();
     let collate = params.get("collate").map(|value| value.as_bool().ok_or("collate must be a boolean")).transpose()?.unwrap_or(app.ui.print.collate);
     if native {
@@ -372,7 +397,7 @@ pub fn submit(app: &mut crate::WordApp, params: &serde_json::Value) -> Result<se
         object.insert("copies".into(), json!(1));
     }
     if app.ui.update_fields_before_print
-        && let Err(error) = app.session.run("references.updateFields", &json!({}))
+        && let Err(error) = app.session.run("references.updateFields", &json!({"all": true}))
     {
         log::warn!("updating fields before printing: {error}");
     }
@@ -394,14 +419,43 @@ pub fn submit(app: &mut crate::WordApp, params: &serde_json::Value) -> Result<se
         if let Some(submit) = &app.services.print_native {
             let mut print_options = Vec::new();
             let orientation = params.get("orientation").and_then(|v| v.as_str()).unwrap_or(&app.ui.print.orientation);
-            let is_landscape = if orientation == "landscape" {
-                true
-            } else if orientation == "portrait" {
-                false
+            // The job's first sheet of paper, in points, as the job was laid out: with No Markup, tracked
+            // deletions take no space, which can move a section with a page size of its own.
+            let markup = doc4me_engine::cmd::file::export_options(&app.session, &pdf_params).markup;
+            let lay = app.session.print_layout(markup);
+            let imposed = doc4me_engine::print::imposition(&pdf_params).map_err(|e| e.to_string())? != doc4me_engine::print::Imposition::Single;
+            let sheet = if imposed {
+                let sheets = doc4me_engine::print::sheets(&pdf_params, &lay, app.session.current_pages(&lay)).map_err(|e| e.to_string())?;
+                sheets.first().map(|s| (s.width, s.height))
             } else {
-                let lay = app.session.export_layout();
-                lay.pages.first().is_some_and(|p| p.w > p.h)
+                // Balloons beside the page widen the printed page, not the paper it is shrunk to.
+                plan.pages.first().and_then(|&page| lay.pages.get(page)).map(|p| (p.w - p.markup, p.h))
             };
+            let is_landscape = match orientation {
+                "landscape" if !imposed => true,
+                "portrait" if !imposed => false,
+                _ => sheet.is_some_and(|(w, h)| w > h),
+            };
+            // Without a paper the spooler takes the printer's own, and an A5 document prints on A4.
+            // A size with no name of its own may be one of the printer's: a photo paper, an envelope.
+            let standard = |size: Option<(f32, f32)>| {
+                let (w, h) = size?;
+                let named = doc4me_geom::paper_name(w, h).and_then(pwg_media).map(str::to_owned);
+                named.or_else(|| app.printing.papers.sized(w, h).map(|paper| paper.media.clone()))
+            };
+            let media = if let Some(paper) = own_paper {
+                Some(paper.media)
+            } else if pdf_params.get("paper").is_some_and(serde_json::Value::is_array) {
+                standard(sheet)
+            } else {
+                match doc4me_engine::print::paper(&pdf_params).map_err(|e| e.to_string())? {
+                    Some((name, _, _)) => pwg_media(name).map(str::to_owned),
+                    None => standard(sheet),
+                }
+            };
+            if let Some(media) = media {
+                print_options.push(("media".into(), media));
+            }
             if is_landscape {
                 print_options.push(("orientation-requested".into(), "4".into()));
                 print_options.push(("landscape".into(), "true".into()));
@@ -430,5 +484,18 @@ pub fn submit(app: &mut crate::WordApp, params: &serde_json::Value) -> Result<se
             app.status(msg.clone());
             Err(msg)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// Every paper Page Setup offers has a name a spooler takes as an option.
+    #[test]
+    fn every_paper_size_has_a_media_name() {
+        for (name, _, _) in doc4me_geom::PAPER_SIZES {
+            let media = super::pwg_media(name).unwrap_or_else(|| panic!("{name} has no media name"));
+            assert!(media.len() <= 64 && media.bytes().all(|b| b.is_ascii_graphic() && !matches!(b, b'/' | b':' | b'=' | b'"')), "{media}");
+        }
+        assert_eq!(super::pwg_media("Quarto"), None);
     }
 }

@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 
 use egui::{Align2, Rect, Sense, Ui, pos2, vec2};
 
-use crate::file_dialogs::{AfterPick, FileDialogRequest, open_filters};
+use crate::file_dialogs::{AfterPick, FileDialogRequest, SaveTypes, open_filters, save_filters};
 use crate::theme::{APP_COLOR, Tokens, regular};
 use crate::{WordApp, icons};
 
@@ -159,10 +159,11 @@ impl FileBrowser {
             FileDialogRequest::Open { purpose, .. } | FileDialogRequest::OpenMany { purpose, .. } => {
                 (String::new(), open_filters(purpose).iter().map(|(l, e)| ((*l).to_string(), e.iter().map(|x| (*x).to_string()).collect())).collect())
             }
-            FileDialogRequest::Save { name, .. } => {
-                let ext = Path::new(name).extension().and_then(|e| e.to_str()).filter(|e| !e.is_empty());
-                let mut f: Vec<(String, Vec<String>)> = ext.map(|e| (format!("*.{e}"), vec![e.to_string()])).into_iter().collect();
-                f.push(("All files".into(), vec!["*".into()]));
+            FileDialogRequest::Save { name, types, .. } => {
+                let mut f = save_filters(name, *types);
+                if !f.iter().any(|(_, e)| e.iter().any(|e| e == "*")) {
+                    f.push(("All files".into(), vec!["*".into()]));
+                }
                 (name.clone(), f)
             }
         };
@@ -188,6 +189,20 @@ impl FileBrowser {
 
     fn exts(&self) -> &[String] {
         self.filters.get(self.filter).map_or(&[], |(_, e)| e.as_slice())
+    }
+
+    /// Another file type chosen: Save gives the name its ending in place of another type's.
+    fn choose_type(&mut self, filter: usize) {
+        let ending = Path::new(&self.name).extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase);
+        self.filter = filter;
+        if matches!(self.req, FileDialogRequest::Save { .. })
+            && let Some(ending) = ending.filter(|e| self.filters.iter().any(|(_, types)| types.contains(e)))
+            && let Some(wanted) = self.exts().first().filter(|e| *e != "*" && !self.exts().contains(&ending)).cloned()
+            && let Some(stem) = self.name.get(..self.name.len().saturating_sub(ending.len()))
+        {
+            self.name = format!("{stem}{wanted}");
+        }
+        self.navigate(self.dir.clone());
     }
 
     /// Show the folder `dir` (an unreadable folder shows why, and Up still works).
@@ -338,11 +353,14 @@ impl WordApp {
             "picture" => (FileDialogRequest::Open { purpose: "picture".into(), dir: None }, AfterPick::Picture),
             "model3d" => (FileDialogRequest::Open { purpose: "model3d".into(), dir: None }, AfterPick::Model3d),
             "recipients" => (FileDialogRequest::Open { purpose: "recipients".into(), dir: None }, AfterPick::Recipients),
-            "save" => {
-                (FileDialogRequest::Save { name: self.default_save_name(), dir: None }, AfterPick::SaveAs(crate::file_dialogs::AfterSave::Nothing))
-            }
+            "save" => (
+                FileDialogRequest::Save { name: self.default_save_name(), dir: None, types: SaveTypes::Documents },
+                AfterPick::SaveAs(crate::file_dialogs::AfterSave::Nothing),
+            ),
             // The name has no extension: the type chosen in the browser adds its own.
-            "export" => (FileDialogRequest::Save { name: self.title_stem(), dir: None }, AfterPick::Export { ext: "pdf".into() }),
+            "export" => {
+                (FileDialogRequest::Save { name: self.title_stem(), dir: None, types: SaveTypes::Documents }, AfterPick::Export { ext: "pdf".into() })
+            }
             "object" => (FileDialogRequest::Open { purpose: "document".into(), dir: None }, AfterPick::TextFromFile),
             _ => (FileDialogRequest::Open { purpose: "document".into(), dir: None }, AfterPick::OpenDocument),
         };
@@ -533,7 +551,7 @@ fn body(ui: &mut Ui, b: &mut FileBrowser, t: &Tokens) -> Option<Vec<PathBuf>> {
         ui.label(egui::RichText::new(text).color(color));
     }
     ui.add_space(6.0);
-    let mut refilter = false;
+    let mut retype = None;
     ui.horizontal(|ui| {
         let label = ui.label(tl!("File name:"));
         // The name field takes what the label (longer in some languages) and the type list leave.
@@ -548,17 +566,17 @@ fn body(ui: &mut Ui, b: &mut FileBrowser, t: &Tokens) -> Option<Vec<PathBuf>> {
             b.chosen.clear();
             b.note = Note::None;
         }
-        let before = b.filter;
+        let mut filter = b.filter;
         let current = b.filters.get(b.filter).map(|(l, _)| tl!(l.as_str()).to_string()).unwrap_or_default();
         egui::ComboBox::from_id_salt("builtin_file_browser_type").selected_text(current).width(150.0).show_ui(ui, |ui| {
             for (i, (l, _)) in b.filters.iter().enumerate() {
-                ui.pick_value(&mut b.filter, i, tl!(l.as_str()));
+                ui.pick_value(&mut filter, i, tl!(l.as_str()));
             }
         });
-        refilter = b.filter != before;
+        retype = (filter != b.filter).then_some(filter);
     });
-    if refilter {
-        b.navigate(b.dir.clone());
+    if let Some(filter) = retype {
+        b.choose_type(filter);
     }
     ui.add_space(8.0);
     let mut cancel = !escape_used && ui.input(|i| i.key_pressed(egui::Key::Escape));
@@ -617,7 +635,12 @@ mod tests {
     #[test]
     fn new_folder_is_made_here_and_opened() {
         let dir = scratch("new-folder");
-        let mut b = FileBrowser::new(FileDialogRequest::Save { name: "a.docx".into(), dir: None }, AfterPick::OpenDocument, dir.clone(), false);
+        let mut b = FileBrowser::new(
+            FileDialogRequest::Save { name: "a.docx".into(), dir: None, types: SaveTypes::Documents },
+            AfterPick::OpenDocument,
+            dir.clone(),
+            false,
+        );
         b.create_folder(" Drafts ").unwrap();
         assert!(dir.join("Drafts").is_dir());
         assert_eq!(b.dir, dir.join("Drafts"), "inside it");
@@ -651,6 +674,26 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// Save As names each format it can write; another type gives the name its ending, and All files leaves it alone.
+    #[test]
+    fn saving_as_another_type_renames_the_file() {
+        let dir = scratch("save-type");
+        let req = FileDialogRequest::Save { name: "Report 1.5.odt".into(), dir: None, types: SaveTypes::Documents };
+        let mut b = FileBrowser::new(req, AfterPick::OpenDocument, dir.clone(), false);
+        assert_eq!(b.exts(), ["odt"], "the name's own type is chosen");
+        let place = |b: &FileBrowser, ending: &str| b.filters.iter().position(|(_, e)| e.iter().any(|e| e == ending)).unwrap();
+        for (ending, name) in [("docx", "Report 1.5.docx"), ("jpg", "Report 1.5.jpg"), ("*", "Report 1.5.jpg"), ("txt", "Report 1.5.txt")] {
+            let filter = place(&b, ending);
+            b.choose_type(filter);
+            assert_eq!(b.name, name);
+        }
+        b.name = "Report 1.5".into();
+        let filter = place(&b, "docx");
+        b.choose_type(filter);
+        assert_eq!(b.name, "Report 1.5", "not an ending of one of the types");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn listing_filters_sorts_and_caps() {
         let dir = scratch("list");
@@ -678,7 +721,7 @@ mod tests {
         let dir = scratch("save");
         std::fs::create_dir(dir.join("drafts")).unwrap();
         std::fs::write(dir.join("drafts").join("old.docx"), b"x").unwrap();
-        let req = FileDialogRequest::Save { name: "Document1.docx".into(), dir: None };
+        let req = FileDialogRequest::Save { name: "Document1.docx".into(), dir: None, types: SaveTypes::Documents };
         let mut b = FileBrowser::new(req, AfterPick::OpenDocument, dir.clone(), false);
         b.name = "drafts".into();
         assert_eq!(b.accept(), Step::Stay);

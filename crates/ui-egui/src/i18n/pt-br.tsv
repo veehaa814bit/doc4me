@@ -4080,7 +4080,7 @@ spacing	Normal	Normal
 	no matching recipient	no matching recipient
 	the document has no sentences to summarize	the document has no sentences to summarize
 	there's nothing to read	there's nothing to read
-	not a supported image (PNG, JPEG, GIF, WebP, BMP, WMF, EMF)	not a supported image (PNG, JPEG, GIF, WebP, BMP, WMF, EMF)
+	not a supported image (PNG, JPEG, GIF, WebP, BMP, TIFF, WMF, EMF)	not a supported image (PNG, JPEG, GIF, WebP, BMP, TIFF, WMF, EMF)
 	image is larger than 200 MB	image is larger than 200 MB
 	the clipboard picture is too large to paste	the clipboard picture is too large to paste
 	the clipboard picture is empty	the clipboard picture is empty
@@ -4264,3 +4264,17 @@ spacing	Normal	Normal
 	Ink Replay is off: turn it on first (draw.replay)	Ink Replay is off: turn it on first (draw.replay)
 	Print job submitted: {receipt}	Trabalho de impressão enviado: {receipt}
 	Continue Insert Object…	Continue Insert Object…
+	Choose item	Escolher item
+	Choose date	Escolher data
+	Previous month	Mês anterior
+	Next month	Próximo mês
+	{status} (not compared: {items})	{status} (não comparado: {items})
+	Symbol…	Símbolo…
+	Check your browser for the font download page.	Veja no navegador a página de download da fonte.
+	Modified {date}	Modified {date}
+	Sheet {page} of {pages}	Sheet {page} of {pages}
+	Previous sheet	Folha anterior
+	Next sheet	Próxima folha
+	Word Macro-Enabled Document (*.docm)	Word Macro-Enabled Document (*.docm)
+	Word Template (*.dotx)	Word Template (*.dotx)
+	Word Macro-Enabled Template (*.dotm)	Word Macro-Enabled Template (*.dotm)

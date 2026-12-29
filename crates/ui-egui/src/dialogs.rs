@@ -548,6 +548,8 @@ pub enum Dialog {
     FontDownload {
         fonts: Vec<crate::font_download::Row>,
         dont_show: bool,
+        /// A download page was opened: the box says where to look for it.
+        requested: bool,
     },
 }
 
@@ -790,9 +792,18 @@ impl Dialog {
     pub fn modeless(&self) -> bool {
         match self {
             Dialog::Find { .. } | Dialog::Goto { .. } | Dialog::InsertMergeField { .. } => true,
-            Dialog::Insert(d) => matches!(d.name(), "symbol" | "crossReference"),
+            // (Picking the character of a bullet blocks the window as Define New Bullet does.)
+            Dialog::Insert(d) => matches!(d.name(), "symbol" | "crossReference") && d.bullet().is_none(),
             Dialog::Refs(d) => matches!(d.name(), "markEntry" | "markTocEntry" | "markCitation"),
             _ => self.is_notice(),
+        }
+    }
+
+    /// The dialog this one was opened from, back with what was chosen here once this one closes.
+    fn opener(self) -> Option<Dialog> {
+        match self {
+            Dialog::Insert(d) => d.bullet().map(|form| Dialog::DefineBullet { form: Box::new(form.clone()) }),
+            _ => None,
         }
     }
 
@@ -1532,6 +1543,9 @@ pub fn show(app: &mut WordApp, ctx: &egui::Context) {
         app.dialog = Some(d);
     } else {
         app.canvas.want_focus = true;
+        if app.dialog.is_none() {
+            app.dialog = d.opener();
+        }
         // The Format dialog is done (and opened no other): back to Modify Style.
         if app.dialog.is_none()
             && let Some(sc) = app.style_scratch.take()
@@ -2945,7 +2959,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             }
             false
         }
-        Dialog::FontDownload { fonts, dont_show } => crate::font_download::body(app, ui, fonts, dont_show),
+        Dialog::FontDownload { fonts, dont_show, requested } => crate::font_download::body(app, ui, fonts, dont_show, requested),
         Dialog::RecipientList { fields, rows, message, view } => recipient_list(app, ui, fields, rows, message, view),
         Dialog::InsertMergeField { fields, field } => {
             if fields.is_empty() {

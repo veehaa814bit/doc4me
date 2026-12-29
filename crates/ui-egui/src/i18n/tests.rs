@@ -1156,9 +1156,20 @@ fn a_polish_interface_writes_new_documents_in_polish() {
 }
 
 #[test]
-fn only_polish_has_an_editing_language() {
+fn the_editing_languages_are_the_ones_doc4me_can_proof() {
     let with: Vec<(&str, &str)> = Lang::all().filter_map(|l| l.editing_lang().map(|e| (l.code(), e))).collect();
-    assert_eq!(with, [("pl", "pl-PL")]);
+    assert_eq!(with, [("pt-br", "pt-BR"), ("pl", "pl-PL"), ("cs", "cs-CZ"), ("tr", "tr-TR"), ("it", "it-IT")]);
+    for (code, tag) in with {
+        assert!(doc4me_engine::proof::lang::ProofLang::from_tag(Some(tag)).is_proofed(), "{code}");
+        let mut app = crate::WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::new()), Default::default());
+        let ctx = egui::Context::default();
+        app.run("ui.language", serde_json::json!({"value": code})).unwrap();
+        ctx.run_ui(egui::RawInput::default(), |ui| app.logic(ui.ctx())).drop_without_applying_deltas();
+        assert!(!app.session.dirty, "{code}");
+        app.run("file.new", serde_json::json!({})).unwrap();
+        assert_eq!(app.session.doc.styles.default_chr.lang.as_deref(), Some(tag), "{code}: a new document is written in it");
+    }
+    set_current(Lang::EN);
 }
 
 #[test]

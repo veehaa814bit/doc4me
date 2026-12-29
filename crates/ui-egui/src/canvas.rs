@@ -2035,6 +2035,7 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
         crate::table_resize::paint(app, &painter, &t, &layout, &rects, geo.scale);
         crate::table_mouse::paint(app, &painter, &t, &layout, &rects, geo.scale);
         paint_text_drop(app, &painter, &t, &layout, &rects, geo.scale);
+        crate::content_controls::list_button(app, ui);
         (resp, rects)
     });
     app.canvas.scroll_offset = out.state.offset;
@@ -2123,7 +2124,7 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
     if !middle_gesture && !crate::table_pen::pointer(app, ui, &resp, &rects, &layout, geo.scale) {
         mouse(app, ui, &resp, &rects, &layout, geo.scale);
     }
-    // A click on a check box ticks it; on a list's button opens the list.
+    // A click on a check box ticks it.
     if !middle_gesture {
         crate::content_controls::clicks(app, &resp);
     }

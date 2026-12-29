@@ -4097,7 +4097,7 @@ spacing	Normal	Обычный
 	no matching recipient	Подходящий получатель не найден
 	the document has no sentences to summarize	В документе нет предложений для сводки
 	there's nothing to read	Читать нечего
-	not a supported image (PNG, JPEG, GIF, WebP, BMP, WMF, EMF)	Формат рисунка не поддерживается (PNG, JPEG, GIF, WebP, BMP, WMF, EMF)
+	not a supported image (PNG, JPEG, GIF, WebP, BMP, TIFF, WMF, EMF)	Формат рисунка не поддерживается (PNG, JPEG, GIF, WebP, BMP, TIFF, WMF, EMF)
 	image is larger than 200 MB	Рисунок больше 200 МБ
 	the clipboard picture is too large to paste	Рисунок в буфере обмена слишком велик для вставки
 	the clipboard picture is empty	Рисунок в буфере обмена пуст
@@ -4281,3 +4281,17 @@ spacing	Normal	Обычный
 	Ink Replay is off: turn it on first (draw.replay)	Воспроизведение рукописного ввода выключено: сначала включите его (draw.replay)
 	Print job submitted: {receipt}	Задание печати отправлено: {receipt}
 	Continue Insert Object…	Продолжить вставку объекта…
+	Choose item	Выбрать элемент
+	Choose date	Выбрать дату
+	Previous month	Предыдущий месяц
+	Next month	Следующий месяц
+	{status} (not compared: {items})	{status} (не сравнивалось: {items})
+	Symbol…	Символ…
+	Check your browser for the font download page.	Страница загрузки шрифта открыта в браузере.
+	Modified {date}	Изменён {date}
+	Sheet {page} of {pages}	Лист {page} из {pages}
+	Previous sheet	Предыдущий лист
+	Next sheet	Следующий лист
+	Word Macro-Enabled Document (*.docm)	Документ Word с макросами (*.docm)
+	Word Template (*.dotx)	Шаблон Word (*.dotx)
+	Word Macro-Enabled Template (*.dotm)	Шаблон Word с макросами (*.dotm)

@@ -26,8 +26,62 @@ pub enum FileDialogRequest {
     Open { purpose: String, dir: Option<String> },
     /// Pick one file or several (Add Font): the answer has every path.
     OpenMany { purpose: String, dir: Option<String> },
-    /// Pick a path to save to, given a suggested file name.
-    Save { name: String, dir: Option<String> },
+    /// Pick a path to save to, given a suggested file name and the file types there are to choose from
+    /// ([`save_filters`]).
+    Save { name: String, dir: Option<String>, types: SaveTypes },
+}
+
+/// The file types a Save dialog offers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SaveTypes {
+    /// Every format a document is saved or exported in.
+    Documents,
+    /// The document templates.
+    Templates,
+    /// Only what the suggested name is: a picture, an attached file or a PDF keeps its own type.
+    Own,
+}
+
+/// A name for each format a document is saved in, and its endings.
+const SAVE_NAMES: [(&str, &[&str]); 17] = [
+    ("Word document (*.docx)", &["docx"]),
+    ("Word Macro-Enabled Document (*.docm)", &["docm"]),
+    ("Word Template (*.dotx)", &["dotx"]),
+    ("Word Macro-Enabled Template (*.dotm)", &["dotm"]),
+    ("PDF document (*.pdf)", &["pdf"]),
+    ("Plain text (*.txt)", &["txt"]),
+    ("Markdown (*.md)", &["md"]),
+    ("Web page (*.html)", &["html"]),
+    ("Rich Text Format (*.rtf)", &["rtf"]),
+    ("OpenDocument Text (*.odt)", &["odt"]),
+    ("OpenDocument Text Template (*.ott)", &["ott"]),
+    ("Flat OpenDocument Text (*.fodt)", &["fodt"]),
+    ("LaTeX (*.tex)", &["tex"]),
+    ("Page image (*.png)", &["png"]),
+    ("Page image (*.jpg, *.jpeg)", &["jpg", "jpeg"]),
+    ("JSON (*.json)", &["json"]),
+    ("Word XML Document (*.xml)", &["xml"]),
+];
+
+/// The "Save as type" list for the suggested `name`: one named type each, the name's own first, as a system dialog
+/// gives a name typed without an ending the first one's. Empty: the name has no type to offer.
+pub fn save_filters(name: &str, types: SaveTypes) -> Vec<(String, Vec<String>)> {
+    let ending = std::path::Path::new(name).extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase();
+    let named = |(label, endings): &(&str, &[&str])| (tl!(label).to_string(), endings.iter().map(|e| (*e).to_string()).collect::<Vec<_>>());
+    if types == SaveTypes::Own {
+        if ending.is_empty() {
+            return Vec::new();
+        }
+        let own = SAVE_NAMES.iter().find(|(_, e)| e.contains(&ending.as_str())).map_or_else(|| (format!("*.{ending}"), vec![ending.clone()]), named);
+        return vec![own, (tl!("All files").to_string(), vec!["*".into()])];
+    }
+    let offered = |e: &[&str]| types == SaveTypes::Documents || e.iter().any(|e| ["dotx", "dotm", "ott"].contains(e));
+    let mut list: Vec<_> = SAVE_NAMES.iter().filter(|(_, e)| offered(e)).map(named).collect();
+    let first = list.iter().position(|(_, e)| e.contains(&ending)).unwrap_or_default();
+    if let Some(suggested) = list.get_mut(..=first) {
+        suggested.rotate_right(1);
+    }
+    list
 }
 
 /// The host's answer to a [`FileDialogRequest`]: the picked paths (one, but for `OpenMany`), none
@@ -38,7 +92,7 @@ pub type FileDialogAnswer = Result<Vec<String>, String>;
 /// Most fonts added in one go; the rest of a larger choice is left out, and the status bar says so.
 pub(crate) const MAX_FONTS_PER_PICK: usize = 2000;
 
-const PICTURES: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "bmp", "wmf", "emf"];
+use crate::paste_picture::IMAGE_EXTS as PICTURES;
 const DOCUMENTS: &[&str] =
     &["docx", "docm", "dotx", "dotm", "doc", "dot", "odt", "ott", "fodt", "rtf", "txt", "md", "html", "htm", "mht", "mhtml", "tex", "json", "xml"];
 
@@ -179,8 +233,8 @@ impl WordApp {
                 };
                 FileDialogRequest::Open { purpose, dir }
             }
-            FileDialogRequest::Save { name, dir: None } => {
-                FileDialogRequest::Save { name, dir: self.document_dir().or_else(|| usable(&prefs.documents_dir)) }
+            FileDialogRequest::Save { name, dir: None, types } => {
+                FileDialogRequest::Save { name, dir: self.document_dir().or_else(|| usable(&prefs.documents_dir)), types }
             }
             req => req,
         }
@@ -548,7 +602,7 @@ impl WordApp {
     /// Ask where to save, save there, then do `after`.
     pub(crate) fn save_as(&mut self, after: AfterSave) -> Asked {
         let name = self.default_save_name();
-        self.ask_file(FileDialogRequest::Save { name, dir: None }, AfterPick::SaveAs(after))
+        self.ask_file(FileDialogRequest::Save { name, dir: None, types: SaveTypes::Documents }, AfterPick::SaveAs(after))
     }
 
     /// File › Save As › Word Template: ask where, starting in the personal templates folder.
@@ -563,7 +617,7 @@ impl WordApp {
             log::warn!("templates folder {d}: {e}");
         }
         let dir = dir.filter(|d| std::path::Path::new(d).is_dir());
-        match self.ask_file(FileDialogRequest::Save { name, dir: dir.clone() }, AfterPick::SaveTemplate) {
+        match self.ask_file(FileDialogRequest::Save { name, dir: dir.clone(), types: SaveTypes::Templates }, AfterPick::SaveTemplate) {
             Asked::Done(r) => r,
             Asked::Pending => Ok(json!({"pending": "saveAsTemplate", "dir": dir})),
             Asked::Busy => Ok(json!({"done": false})),
@@ -579,7 +633,7 @@ impl WordApp {
             }
             return download(&file.name, &file.bytes).map(|()| json!({"downloaded": file.name, "bytes": file.bytes.len()}));
         }
-        match self.ask_file(FileDialogRequest::Save { name: file.name.clone(), dir: None }, AfterPick::SaveEmbedded { file }) {
+        match self.ask_file(FileDialogRequest::Save { name: file.name.clone(), dir: None, types: SaveTypes::Own }, AfterPick::SaveEmbedded { file }) {
             Asked::Done(r) => r,
             Asked::Pending => Ok(json!({"pending": "saveEmbedded"})),
             Asked::Busy => Ok(json!({"done": false})),
@@ -597,7 +651,7 @@ impl WordApp {
             }
             return;
         }
-        let _ = self.ask_file(FileDialogRequest::Save { name, dir: None }, AfterPick::ExportStamps);
+        let _ = self.ask_file(FileDialogRequest::Save { name, dir: None, types: SaveTypes::Own }, AfterPick::ExportStamps);
     }
 
     /// Insert › Stamp › Import Stamps: ask for a stamps file and add its stamps.
@@ -674,7 +728,7 @@ impl WordApp {
     /// File › Export: ask where to save a copy in this format, then write it.
     pub(crate) fn export_dialog(&mut self, ext: &str) {
         let name = format!("{}.{}", self.title_stem(), crate::print_page::export_file_ext(ext));
-        let _ = self.ask_file(FileDialogRequest::Save { name, dir: None }, AfterPick::Export { ext: ext.to_string() });
+        let _ = self.ask_file(FileDialogRequest::Save { name, dir: None, types: SaveTypes::Documents }, AfterPick::Export { ext: ext.to_string() });
     }
 
     /// File › Print › Save these pages as PDF: ask where, then write the pages the print
@@ -689,7 +743,7 @@ impl WordApp {
         let mut settings = self.ui.print.params();
         settings["markup"] = json!(self.session.prefs.print_markup);
         let document = self.session.document_id();
-        match self.ask_file(FileDialogRequest::Save { name, dir: None }, AfterPick::PrintPdf { document, settings }) {
+        match self.ask_file(FileDialogRequest::Save { name, dir: None, types: SaveTypes::Own }, AfterPick::PrintPdf { document, settings }) {
             Asked::Pending => Ok(json!({"pending": "printPdf"})),
             Asked::Done(result) => result,
             Asked::Busy => Err(tl!("A file dialog is already open.").to_string()),
@@ -817,6 +871,45 @@ mod tests {
         doc4me_engine::io::open_path(path).unwrap().plain_text(doc4me_doc::StoryRef::Body)
     }
 
+    /// The type list has each format once under a name of its own, the suggested name's first, so a name typed without
+    /// an ending gets the document's format.
+    #[test]
+    fn a_save_dialog_names_each_format_once() {
+        let own = |name: &str, types: SaveTypes| save_filters(name, types).into_iter().map(|(_, e)| e.join(" ")).collect::<Vec<_>>();
+        for (name, first) in [
+            ("novel.docx", "docx"),
+            ("report.odt", "odt"),
+            ("annual report.PDF", "pdf"),
+            ("page.jpeg", "jpg jpeg"),
+            ("no ending", "docx"),
+            ("a.rtf2", "docx"),
+        ] {
+            let list = save_filters(name, SaveTypes::Documents);
+            assert_eq!(own(name, SaveTypes::Documents)[0], first);
+            let mut endings: Vec<&str> = list.iter().flat_map(|(_, e)| e.iter().map(String::as_str)).collect();
+            let mut all = doc4me_engine::io::SAVE_EXTS.to_vec();
+            endings.sort_unstable();
+            all.sort_unstable();
+            assert_eq!(endings, all, "{name}");
+            let mut names: Vec<&String> = list.iter().map(|(label, _)| label).collect();
+            names.sort_unstable();
+            names.dedup();
+            assert_eq!(names.len(), list.len());
+            // The rest stay in their usual order.
+            assert!(
+                own(name, SaveTypes::Documents)
+                    .iter()
+                    .filter(|e| *e != first)
+                    .is_sorted_by_key(|e| { SAVE_NAMES.iter().position(|(_, n)| n.join(" ") == **e) })
+            );
+        }
+        assert_eq!(own("Letter.ott", SaveTypes::Templates), ["ott", "dotx", "dotm"]);
+        // A picture or an attached file keeps its type: Windows gives a bare name the first type's ending.
+        assert_eq!(own("Budget.XLSX", SaveTypes::Own), ["xlsx", "*"]);
+        assert_eq!(own("Picture.png", SaveTypes::Own), ["png", "*"]);
+        assert!(own("README", SaveTypes::Own).is_empty());
+    }
+
     /// The save picker chooses where; a separate answer agrees to losing the radio groups, and
     /// only for the document as it was when asked.
     #[test]
@@ -891,7 +984,10 @@ mod tests {
         typed(&mut a);
         a.save_as_dialog();
         assert!(a.file_dialog_open());
-        assert_eq!(shown.borrow()[0].0, FileDialogRequest::Save { name: "My unsaved novel chapter.docx".into(), dir: None });
+        assert_eq!(
+            shown.borrow()[0].0,
+            FileDialogRequest::Save { name: "My unsaved novel chapter.docx".into(), dir: None, types: SaveTypes::Documents }
+        );
         let ctx = egui::Context::default();
         let frame = |a: &mut WordApp| ctx.run_ui(egui::RawInput::default(), |ui| a.logic(ui.ctx())).drop_without_applying_deltas();
         frame(&mut a);
@@ -931,7 +1027,11 @@ mod tests {
         assert!(a.file_dialog_open(), "F12's saveAs request opens the dialog");
         assert_eq!(
             shown.borrow()[0].0,
-            FileDialogRequest::Save { name: "two.docx".into(), dir: Some(dir.join("sub").to_string_lossy().into_owned()) }
+            FileDialogRequest::Save {
+                name: "two.docx".into(),
+                dir: Some(dir.join("sub").to_string_lossy().into_owned()),
+                types: SaveTypes::Documents
+            }
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -4065,7 +4065,7 @@
 	no matching recipient	no matching recipient
 	the document has no sentences to summarize	the document has no sentences to summarize
 	there's nothing to read	there's nothing to read
-	not a supported image (PNG, JPEG, GIF, WebP, BMP, WMF, EMF)	not a supported image (PNG, JPEG, GIF, WebP, BMP, WMF, EMF)
+	not a supported image (PNG, JPEG, GIF, WebP, BMP, TIFF, WMF, EMF)	not a supported image (PNG, JPEG, GIF, WebP, BMP, TIFF, WMF, EMF)
 	image is larger than 200 MB	image is larger than 200 MB
 	the clipboard picture is too large to paste	the clipboard picture is too large to paste
 	the clipboard picture is empty	the clipboard picture is empty
@@ -4249,3 +4249,17 @@
 	Ink Replay is off: turn it on first (draw.replay)	Ink Replay is off: turn it on first (draw.replay)
 	Print job submitted: {receipt}	Afdruktaak verzonden: {receipt}
 	Continue Insert Object…	Continue Insert Object…
+	Choose item	Choose item
+	Choose date	Choose date
+	Previous month	Vorige maand
+	Next month	Volgende maand
+	{status} (not compared: {items})	{status} (not compared: {items})
+	Symbol…	Symbool…
+	Check your browser for the font download page.	Check your browser for the font download page.
+	Modified {date}	Modified {date}
+	Sheet {page} of {pages}	Sheet {page} of {pages}
+	Previous sheet	Vorig blad
+	Next sheet	Volgend blad
+	Word Macro-Enabled Document (*.docm)	Word Macro-Enabled Document (*.docm)
+	Word Template (*.dotx)	Word Template (*.dotx)
+	Word Macro-Enabled Template (*.dotm)	Word Macro-Enabled Template (*.dotm)

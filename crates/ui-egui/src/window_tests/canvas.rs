@@ -639,3 +639,34 @@ fn format_painter_click_or_drag_delivered_in_one_frame_paints_the_target() {
         assert!(s.painter.is_none(), "drag={drag}: the painter is used up");
     }
 }
+
+/// Ctrl/⌘ over text in a linked text box shows the hand; with Shift, where a click doesn't follow the box's link, it
+/// shows the text cursor, but still the hand over a link in the box's own text.
+#[test]
+fn ctrl_shift_in_a_linked_text_box_shows_the_text_cursor() {
+    let mut a = WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::new()), Default::default());
+    a.run("insert.textBox", json!({"text": "Plain inner"})).unwrap();
+    let shape = a.session.layout().find_object(0, |o| o.text_box.is_some()).expect("the box");
+    let story = StoryRef::Part(shape.text_box.expect("its text"));
+    let inside = |off: usize| Pos::new(story, doc4me_doc::Path::top(0), off);
+    let end = Pos { off: shape.off + doc4me_doc::para::OBJ.len_utf8(), ..shape.pos() };
+    a.run("select.range", json!({"anchor": shape.pos(), "focus": end})).unwrap();
+    a.run("insert.link", json!({"url": "https://example.com/box"})).unwrap();
+    a.run("select.range", json!({"anchor": inside(6), "focus": inside(11)})).unwrap();
+    a.run("insert.link", json!({"url": "https://example.com/inner"})).unwrap();
+    a.session.sel = doc4me_engine::Selection::caret(Pos::body(0, 0));
+    let mut h = crate::window_rig::builder().with_size(egui::vec2(1440.0, 900.0)).build_app(a);
+    steps(&mut h, 6);
+    let mut over = |off: usize, mods: egui::Modifiers| {
+        let c = h.state_mut().session.layout().caret(&inside(off)).expect("in the box");
+        let at = page_to_screen(h.state_mut(), c.page, c.x, c.top + c.height / 2.0).expect("on screen");
+        h.event(egui::Event::ModifiersChanged(mods));
+        h.event(egui::Event::PointerMoved(at));
+        h.step();
+        h.output().platform_output.cursor_icon
+    };
+    let (ctrl, shift) = (egui::Modifiers::COMMAND, egui::Modifiers::COMMAND | egui::Modifiers::SHIFT);
+    assert_eq!(over(2, ctrl), CursorIcon::PointingHand, "the box's link");
+    assert_eq!(over(2, shift), CursorIcon::Text, "only text there");
+    assert_eq!(over(8, shift), CursorIcon::PointingHand, "the text's own link");
+}

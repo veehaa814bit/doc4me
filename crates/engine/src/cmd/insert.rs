@@ -565,7 +565,7 @@ fn place(s: &mut Session, bytes: Vec<u8>, width: Option<f32>, alt: &str, video: 
     let (mut w, mut h) = match (&metafile, doc4me_render::image_size(&bytes)) {
         (Some((w, h, _)), _) => (*w, *h),
         (None, Some((pw, ph))) => (pw as f32 * 0.75, ph as f32 * 0.75),
-        (None, None) => return Err(CmdError::Failed("not a supported image (PNG, JPEG, GIF, WebP, BMP, WMF, EMF)".into())),
+        (None, None) => return Err(CmdError::Failed("not a supported image (PNG, JPEG, GIF, WebP, BMP, TIFF, WMF, EMF)".into())),
     };
     if metafile.is_none() {
         readable(&bytes)?;

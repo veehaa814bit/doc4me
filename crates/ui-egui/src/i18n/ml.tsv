@@ -4063,7 +4063,7 @@
 	no matching recipient	no matching recipient
 	the document has no sentences to summarize	the document has no sentences to summarize
 	there's nothing to read	there's nothing to read
-	not a supported image (PNG, JPEG, GIF, WebP, BMP, WMF, EMF)	not a supported image (PNG, JPEG, GIF, WebP, BMP, WMF, EMF)
+	not a supported image (PNG, JPEG, GIF, WebP, BMP, TIFF, WMF, EMF)	not a supported image (PNG, JPEG, GIF, WebP, BMP, TIFF, WMF, EMF)
 	image is larger than 200 MB	image is larger than 200 MB
 	the clipboard picture is too large to paste	the clipboard picture is too large to paste
 	the clipboard picture is empty	the clipboard picture is empty
@@ -4247,3 +4247,17 @@
 	Ink Replay is off: turn it on first (draw.replay)	Ink Replay is off: turn it on first (draw.replay)
 	Print job submitted: {receipt}	അച്ചടി ജോലി സമർപ്പിച്ചു: {receipt}
 	Continue Insert Object…	Continue Insert Object…
+	Choose item	ഇനം തിരഞ്ഞെടുക്കുക
+	Choose date	തീയതി തിരഞ്ഞെടുക്കുക
+	Previous month	Previous month
+	Next month	Next month
+	{status} (not compared: {items})	{status} (താരതമ്യം ചെയ്യാത്തവ: {items})
+	Symbol…	ചിഹ്നം…
+	Check your browser for the font download page.	Check your browser for the font download page.
+	Modified {date}	Modified {date}
+	Sheet {page} of {pages}	ഷീറ്റ് {page} / {pages}
+	Previous sheet	മുമ്പത്തെ ഷീറ്റ്
+	Next sheet	അടുത്ത ഷീറ്റ്
+	Word Macro-Enabled Document (*.docm)	Word Macro-Enabled Document (*.docm)
+	Word Template (*.dotx)	Word Template (*.dotx)
+	Word Macro-Enabled Template (*.dotm)	Word Macro-Enabled Template (*.dotm)

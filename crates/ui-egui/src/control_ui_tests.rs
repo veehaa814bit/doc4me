@@ -444,3 +444,29 @@ fn every_method_the_protocol_doc_lists_is_answered() {
         }
     }
 }
+
+/// Resolving a comment of a document in the background first writes what was being typed in its thread, as in the shown
+/// document; a refused Resolve and another thread leave the drafts alone.
+#[test]
+fn resolving_in_another_document_writes_its_drafts() {
+    let mut w = Window::new();
+    let first = w.h.state().session.document_id();
+    w.ok("engine.execute", json!({"command": "text.insert", "params": {"text": "Alpha"}}));
+    let new = |w: &mut Window, text: &str| {
+        w.ok("engine.execute", json!({"command": "review.newComment", "params": {"text": text}}))["id"].as_u64().unwrap()
+    };
+    let (one, two) = (new(&mut w, "One"), new(&mut w, "Two"));
+    w.ok("engine.execute", json!({"command": "file.new"}));
+    let ctx = w.h.ctx.clone();
+    for (id, text) in [(one, "One, edited"), (two, "Two, edited")] {
+        crate::panes::type_draft(&ctx, first, u32::try_from(id).unwrap(), text);
+    }
+    let resolve = |id: serde_json::Value| json!({"command": "review.resolveComment", "params": {"id": id}, "doc": first});
+    w.refused("engine.execute", resolve(json!(999_999)));
+    let text = |w: &mut Window| w.ok("engine.execute", json!({"command": "review.comments", "doc": first})).to_string();
+    assert!(!text(&mut w).contains("edited"));
+    w.ok("engine.execute", resolve(json!(one)));
+    let now = text(&mut w);
+    assert!(now.contains("One, edited") && !now.contains("Two, edited"), "{now}");
+    assert!(crate::panes::has_drafts(w.h.state(), first), "the other thread's is still being typed");
+}

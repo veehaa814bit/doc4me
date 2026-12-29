@@ -286,6 +286,9 @@ fn execute_on(app: &mut WordApp, doc: u64, id: &str, mut params: Value) -> Outco
             Err(e) => err(e),
         };
     }
+    if id == "review.resolveComment" {
+        crate::panes::flush_discussion(app, doc, &params);
+    }
     let r = app.session.with_document(doc, |s| s.run(id, &params));
     app.handle_requests();
     match r {
@@ -453,7 +456,7 @@ pub fn handle(app: &mut WordApp, ctx: &egui::Context, req: &ControlRequest) -> O
             commands.extend(crate::ui_commands::commands(app));
             commands.extend([
                 json!({"id": "ui.printPage", "label": "Print Preview", "location": "File › Print", "shortcut": null,
-                    "params": r#"{"preview"?: 0-based page, "range"?: "all|current|selection|custom", "pages"?: string, "parity"?: "all|odd|even", "zoom"?: 0.1–5 or null, "pagesPerSheet"?: 1|2|4|6|9|16|"booklet"|"bookletReverse", "paper"?: "none|A3|A4|A5|B5|Letter|Legal"}"#, "enabled": true}),
+                    "params": r#"{"preview"?: 0-based page, "range"?: "all|current|selection|custom", "pages"?: string, "parity"?: "all|odd|even", "zoom"?: 0.1–5 or null, "pagesPerSheet"?: 1|2|4|6|9|16|"booklet"|"bookletReverse", "paper"?: "none", a standard size ("A4", "Letter", "B5 (JIS)"…) or a paper of the printer (printerPapers)} -> {…, "pageCount", "sheetCount", "printerPapers": [{"name", "media", "mm": [short, long]}], "findingPapers": bool}"#, "enabled": true}),
                 json!({"id": "ui.highlighter", "label": "Text Highlight Color", "location": "Home › Font", "shortcut": null,
                     "params": r#"{"value"?: bool, "color"?: string (a highlight colour name; default the last one)}"#, "enabled": crate::widgets::enabled(app, "ui.highlighter")}),
                 json!({"id": "ui.recoveryReclaim", "label": "Reclaim recovery backups", "location": "File › Info", "shortcut": null,

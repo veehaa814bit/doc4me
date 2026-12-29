@@ -42,16 +42,16 @@ fn a_file_page_says_what_went_wrong() {
     a.run("ui.backstage", json!({"value": true, "page": "open"})).unwrap();
     let mut h = harness(a);
     frames(&mut h, 4);
-    for (row, file) in [("gone.docx, File not found", "gone.docx"), ("partial.docx", "partial.docx")] {
+    for (row, file) in [("gone.docx, File not found", "gone.docx"), ("partial.docx, Modified ", "partial.docx")] {
         // Whether the file is there is looked up in the background.
         for _ in 0..500 {
-            if h.query_by_label(row).is_some() {
+            if h.query_by_label_contains(row).is_some() {
                 break;
             }
             std::thread::sleep(std::time::Duration::from_millis(10));
             h.step();
         }
-        h.get_by_label(row).click();
+        h.get_by_label_contains(row).click();
         frames(&mut h, 4);
         assert!(h.state().ui.backstage, "{row}");
         let said = h.state().page_error.clone();

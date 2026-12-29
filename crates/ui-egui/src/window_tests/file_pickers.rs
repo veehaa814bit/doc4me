@@ -38,7 +38,7 @@ impl Host {
 
     /// The name and folder the last dialog, a Save, starts with.
     fn saving(&self) -> (String, Option<PathBuf>) {
-        let FileDialogRequest::Save { name, dir } = self.last() else { panic!("{:?} isn't a Save", self.last()) };
+        let FileDialogRequest::Save { name, dir, .. } = self.last() else { panic!("{:?} isn't a Save", self.last()) };
         (name, dir.map(PathBuf::from))
     }
 

@@ -130,6 +130,7 @@ mod position_menu;
 pub mod previews;
 mod primary_selection;
 pub mod print_page;
+pub mod printer_papers;
 pub mod printing;
 pub mod read_aloud;
 mod recent_files;
@@ -168,7 +169,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 pub use control::ControlRequest;
-pub use file_dialogs::{FileDialogAnswer, FileDialogRequest, open_filters};
+pub use file_dialogs::{FileDialogAnswer, FileDialogRequest, SaveTypes, open_filters, save_filters};
 
 /// What the name of a file in [`Services::inbox`] starts with when it was picked as the page's
 /// background picture rather than to be inserted.
@@ -205,6 +206,8 @@ pub struct Services {
     pub print: Option<Box<dyn Fn(&[u8]) -> Result<(), String>>>,
     /// Discover system printers without blocking the UI thread.
     pub printers: Option<printing::Discover>,
+    /// The papers a printer has, by its name: envelopes, photo papers and other forms of its own.
+    pub print_papers: Option<printer_papers::Ask>,
     /// Submit a prepared PDF to the selected system printer.
     pub print_native: Option<printing::Submit>,
     /// Desktop: show the system's app chooser for a copy of a file (its name and contents) taken
@@ -1396,7 +1399,7 @@ impl WordApp {
             return Ok(json!({"downloaded": name, "bytes": bytes.len()}));
         }
         if id == "review.resolveComment" {
-            panes::flush_discussion(self, &params);
+            panes::flush_discussion(self, self.session.document_id(), &params);
         }
         let old_path = (id == "file.rename").then(|| self.session.path.clone()).flatten();
         let stroke_step = self.steps_over_a_stroke(id, &params);
@@ -1784,6 +1787,9 @@ impl WordApp {
 
     pub fn poll_printing(&mut self, ctx: &egui::Context) {
         self.printing.poll(ctx);
+        if self.ui.backstage && self.ui.backstage_page == "print" {
+            print_page::update_papers(self, false, Some(ctx));
+        }
         if self.print_feedback_seen != self.printing.message {
             self.print_feedback_seen = self.printing.message.clone();
             (self.printing.told, self.printing.old_news) = (false, false);
@@ -1937,6 +1943,8 @@ impl WordApp {
             self.close_shown_document();
         }
         if req.get("exit").is_some() {
+            // What is still being typed in a comment or as alt text is unsaved work too.
+            panes::flush_comment_drafts(self);
             self.ask_before_quit();
         }
         if req.get("ui").and_then(Value::as_str) == Some("collapseRibbon") {
@@ -2487,7 +2495,10 @@ impl WordApp {
                 }
             };
         }
-        match self.ask_file(file_dialogs::FileDialogRequest::Save { name, dir: None }, file_dialogs::AfterPick::SavePicture) {
+        match self.ask_file(
+            file_dialogs::FileDialogRequest::Save { name, dir: None, types: file_dialogs::SaveTypes::Own },
+            file_dialogs::AfterPick::SavePicture,
+        ) {
             file_dialogs::Asked::Done(result) => result,
             file_dialogs::Asked::Pending => Ok(json!({"pending": "savePicture"})),
             file_dialogs::Asked::Busy => Ok(json!({"done": false})),
@@ -3180,7 +3191,7 @@ impl WordApp {
         field_names::name_boxes(&ctx);
         windows::show_others(self, ui);
         if let Some(url) = self.canvas.open_url.take() {
-            ctx.open_url(egui::OpenUrl::new_tab(url));
+            open_in_new_tab(&ctx, url);
         }
         let number = if self.windows.others.is_empty() { String::new() } else { format!(":{}", self.view_window.unwrap_or(1)) };
         let title = format!("{}{number}{} - Doc4Me", self.title_stem(), if self.session.dirty { " •" } else { "" });
@@ -3464,6 +3475,26 @@ impl AutoSaveBlock {
     pub fn save_as_helps(&self) -> bool {
         !matches!(self, AutoSaveBlock::Browser)
     }
+}
+
+/// What a link followed on the web opens with: its page gets no `window.opener`, with which it could take
+/// Doc4Me's tab to another address, and no referrer.
+#[cfg(any(target_arch = "wasm32", test))]
+const NEW_TAB_FEATURES: &str = "noopener,noreferrer";
+
+/// Open a document's link in the browser. On the web eframe would open it without [`NEW_TAB_FEATURES`].
+fn open_in_new_tab(ctx: &egui::Context, url: String) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = ctx;
+        let window = js_sys::global();
+        if let Ok(open) = js_sys::Reflect::get(&window, &"open".into()) {
+            // A blocked one is ignored, as eframe does.
+            let _ = js_sys::Function::from(open).call3(&window, &url.into(), &"_blank".into(), &NEW_TAB_FEATURES.into());
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    ctx.open_url(egui::OpenUrl::new_tab(url));
 }
 
 /// Whether saving to `name` keeps the whole document (the formats `file.save` treats as the

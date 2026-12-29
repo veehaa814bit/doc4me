@@ -26,6 +26,13 @@ pub struct ControlUi {
     popup: Option<Popup>,
 }
 
+impl ControlUi {
+    /// Is the list or calendar of the control at the caret open?
+    pub(crate) fn open(&self) -> bool {
+        self.popup.is_some()
+    }
+}
+
 /// A check box or radio choice shown this frame.
 #[derive(Clone)]
 struct Check {
@@ -40,6 +47,8 @@ struct Check {
 }
 
 struct Popup {
+    /// Just opened: the current item or day is to take the keyboard.
+    opened: bool,
     /// Content start of the control it belongs to.
     at: Pos,
     /// Where it hangs from (screen).
@@ -119,8 +128,10 @@ pub fn paint(app: &mut WordApp, painter: &egui::Painter, t: &Tokens, layout: &Do
             let ink = if is_current { t.on_accent } else { t.accent_text };
             painter.with_clip_rect(tab).text(pos2(tab.min.x + 5.0, tab.center().y), Align2::LEFT_CENTER, title, font, ink);
         }
-        // The list/calendar button at the right of the current one.
+        // The list/calendar button at the right of the current one. A table tool that is on has the
+        // pointer, so there is no button to take the press from it.
         if is_current
+            && app.canvas.table_tool.is_none()
             && matches!(r.control.kind, ControlKind::ComboBox { .. } | ControlKind::DropDown { .. } | ControlKind::Date { .. })
             && let Some(last) = fr.last()
         {
@@ -141,7 +152,37 @@ pub fn paint(app: &mut WordApp, painter: &egui::Painter, t: &Tokens, layout: &Do
     }
 }
 
-/// After the canvas handled the pointer: a click ticks a check box or opens a list/calendar.
+/// The list or calendar button painted this frame, as a button over the page: a press on it neither
+/// moves the caret nor starts a selection, though text may stand under it.
+pub fn list_button(app: &mut WordApp, ui: &Ui) {
+    let Some((rect, at)) = app.controls.button.clone() else { return };
+    let button = ui.interact(rect, ui.id().with("content_control_list"), egui::Sense::click_and_drag()).on_hover_cursor(egui::CursorIcon::Default);
+    let dates = app.session.doc.control_at(&at).is_some_and(|r| matches!(r.control.kind, ControlKind::Date { .. }));
+    let name = if dates { tl!("Choose date") } else { tl!("Choose item") };
+    button.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, name));
+    let open = app.controls.open();
+    ui.ctx().accesskit_node_builder(button.id, |n| n.set_expanded(open));
+    if button.clicked() {
+        if open {
+            app.controls.popup = None;
+            app.canvas.want_focus = true;
+        } else {
+            open_list(app);
+        }
+    }
+}
+
+/// Opens the list or calendar of the control the caret is in, the keyboard in it; `false` when it
+/// has none.
+pub(crate) fn open_list(app: &mut WordApp) -> bool {
+    let Some((anchor, at)) = app.controls.button.clone() else { return false };
+    let today = today();
+    let month = date_of(app, &at).map(|(y, m, _)| (y, m)).unwrap_or((today.0, today.1));
+    app.controls.popup = Some(Popup { opened: true, at, anchor, month });
+    true
+}
+
+/// After the canvas handled the pointer: a click ticks a check box.
 pub fn clicks(app: &mut WordApp, resp: &egui::Response) {
     if let Some(at) = access(&app.controls.checks, resp) {
         click_toggle(app, &at);
@@ -151,14 +192,6 @@ pub fn clicks(app: &mut WordApp, resp: &egui::Response) {
         return;
     }
     let Some(p) = resp.interact_pointer_pos() else { return };
-    if let Some((b, at)) = app.controls.button.clone()
-        && b.contains(p)
-    {
-        let today = today();
-        let month = date_of(app, &at).map(|(y, m, _)| (y, m)).unwrap_or((today.0, today.1));
-        app.controls.popup = if app.controls.popup.is_some() { None } else { Some(Popup { at, anchor: b, month }) };
-        return;
-    }
     if let Some(at) = app.controls.checks.iter().find(|c| c.rect.contains(p)).map(|c| c.at.clone()) {
         click_toggle(app, &at);
     }
@@ -249,9 +282,11 @@ fn today() -> (i64, u32, u32) {
     (y, m, d)
 }
 
-/// The open list or calendar (outside the canvas viewport, above everything).
+/// The open list or calendar (outside the canvas viewport, above everything). The arrow keys go
+/// through it, Enter or Space chooses and Escape closes it; the page has the keyboard again after.
 pub fn popup(app: &mut WordApp, ctx: &egui::Context) {
-    let Some(pop) = app.controls.popup.as_ref() else { return };
+    let Some(pop) = app.controls.popup.as_mut() else { return };
+    let opened = std::mem::take(&mut pop.opened);
     let (at, anchor) = (pop.at.clone(), pop.anchor);
     let Some(r) = app.session.doc.control_at(&at) else {
         app.controls.popup = None;
@@ -268,25 +303,34 @@ pub fn popup(app: &mut WordApp, ctx: &egui::Context) {
             ui.set_min_width(180.0);
             match &r.control.kind {
                 ControlKind::ComboBox { items, .. } | ControlKind::DropDown { items, .. } => {
+                    let text = app.session.doc.control_text(&r);
+                    let current = items.iter().position(|item| item.display == text);
                     egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
-                        for (i, item) in items.iter().enumerate() {
-                            if ui.pick_label(false, &item.display).clicked() {
-                                let _ = app.run("developer.chooseItem", json!({"at": at_json, "index": i}));
-                                close = true;
-                            }
+                        let rows: Vec<egui::Response> =
+                            items.iter().enumerate().map(|(i, item)| ui.pick_label(current == Some(i), &item.display)).collect();
+                        if let Some(index) = rows.iter().position(egui::Response::clicked) {
+                            let _ = app.run("developer.chooseItem", json!({"at": at_json, "index": index}));
+                            close = true;
+                        }
+                        // (The Down of the Alt+Down that opened it is not a step in it.)
+                        if !opened {
+                            step_rows(ui, &rows);
+                        } else if let Some(row) = rows.get(current.unwrap_or(0)) {
+                            row.request_focus();
+                            row.scroll_to_me(None);
                         }
                     });
                 }
                 ControlKind::Date { .. } => {
-                    if let Some(pop) = app.controls.popup.as_mut()
-                        && let Some(day) = calendar(ui, &t, &mut pop.month)
-                    {
+                    let (now, set) = (today(), date_of(app, &at));
+                    let Some(pop) = app.controls.popup.as_mut() else { return };
+                    if let Some(day) = calendar(ui, &t, &mut pop.month, set, opened.then_some(set.unwrap_or(now).2)) {
                         let (y, m) = pop.month;
                         let _ = app.run("developer.setDate", json!({"at": at_json, "date": format!("{y:04}-{m:02}-{day:02}")}));
                         close = true;
                     }
                     if ui.button(tl!("Today")).clicked() {
-                        let (y, m, d) = today();
+                        let (y, m, d) = now;
                         let _ = app.run("developer.setDate", json!({"at": at_json, "date": format!("{y:04}-{m:02}-{d:02}")}));
                         close = true;
                     }
@@ -297,21 +341,58 @@ pub fn popup(app: &mut WordApp, ctx: &egui::Context) {
     });
     let outside = ctx.input(|i| i.pointer.any_pressed())
         && ctx.input(|i| i.pointer.interact_pos()).is_some_and(|p| !shown.response.rect.contains(p) && !anchor.contains(p));
-    if close || outside || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+    close |= ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+    if close || outside {
         app.controls.popup = None;
+    }
+    // A press elsewhere says itself where the keyboard goes.
+    if close {
+        app.canvas.want_focus = true;
     }
 }
 
-/// A month grid (Monday first); returns the day clicked.
-fn calendar(ui: &mut Ui, t: &Tokens, month: &mut (i64, u32)) -> Option<u32> {
+/// Moves the keyboard through `rows`, a list from top to bottom: Up and Down go round, Home and End
+/// to its ends.
+fn step_rows(ui: &Ui, rows: &[egui::Response]) {
+    use egui::{EventFilter, Key, Modifiers};
+    let Some(at) = rows.iter().position(egui::Response::has_focus) else { return };
+    let keys = EventFilter { vertical_arrows: true, ..Default::default() };
+    ui.memory_mut(|m| rows.iter().for_each(|row| m.set_focus_lock_filter(row.id, keys)));
+    let last = rows.len().saturating_sub(1);
+    let next = ui.input_mut(|i| {
+        if i.consume_key(Modifiers::NONE, Key::ArrowDown) {
+            Some(if at >= last { 0 } else { at + 1 })
+        } else if i.consume_key(Modifiers::NONE, Key::ArrowUp) {
+            Some(at.checked_sub(1).unwrap_or(last))
+        } else if i.consume_key(Modifiers::NONE, Key::Home) {
+            Some(0)
+        } else if i.consume_key(Modifiers::NONE, Key::End) {
+            Some(last)
+        } else {
+            None
+        }
+    });
+    if let Some(row) = next.and_then(|i| rows.get(i)) {
+        row.request_focus();
+        row.scroll_to_me(None);
+    }
+}
+
+/// A month grid (Monday first); returns the day clicked. `set`: the control's own date, marked.
+/// `focus`: the day to give the keyboard.
+fn calendar(ui: &mut Ui, t: &Tokens, month: &mut (i64, u32), set: Option<(i64, u32, u32)>, focus: Option<u32>) -> Option<u32> {
     let (y, m) = *month;
     let mut picked = None;
     ui.horizontal(|ui| {
-        if ui.small_button("‹").clicked() {
+        let back = ui.small_button("‹");
+        crate::widgets::name_button(&back, tl!("Previous month"));
+        if back.clicked() {
             *month = if m == 1 { (y - 1, 12) } else { (y, m - 1) };
         }
         ui.label(egui::RichText::new(format!("{y:04}-{m:02}")).strong());
-        if ui.small_button("›").clicked() {
+        let on = ui.small_button("›");
+        crate::widgets::name_button(&on, tl!("Next month"));
+        if on.clicked() {
             *month = if m == 12 { (y + 1, 1) } else { (y, m + 1) };
         }
     });
@@ -326,8 +407,13 @@ fn calendar(ui: &mut Ui, t: &Tokens, month: &mut (i64, u32)) -> Option<u32> {
                 ui.label("");
             } else {
                 let d = cell - lead + 1;
-                let b = egui::Button::new(egui::RichText::new(d.to_string()).color(t.text)).min_size(vec2(22.0, 18.0));
-                if ui.add(b).clicked() {
+                let b =
+                    egui::Button::new(egui::RichText::new(d.to_string()).color(t.text)).min_size(vec2(22.0, 18.0)).selected(set == Some((y, m, d)));
+                let day = ui.add(b);
+                if focus == Some(d) {
+                    day.request_focus();
+                }
+                if day.clicked() {
                     picked = Some(d);
                 }
             }

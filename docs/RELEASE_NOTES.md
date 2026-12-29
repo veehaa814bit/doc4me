@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+- File › Print previews the sheets of paper as they print: booklets and several pages per sheet show each page in its place.
+- Scale to paper size lists every standard size and, on Linux and macOS, the papers your printer has, such as photo papers, envelopes and borderless sheets.
+- Print jobs tell the printer which paper they are for. An A5 document could come out on the printer's usual A4.
+- Fields in headers, footers and notes are updated before printing too.
+- Compare and Combine work word by word in Thai, Lao and Khmer. A whole run of text used to count as one word.
+- Drop-down lists and date fields in a document open with their button or Alt+Down.
+- TIFF pictures can be chosen, dropped and pasted as files.
+- Pictures copied from Doc4Me paste as pictures in other programs on Linux (X11) and macOS.
+- Save As lists each file format by name, and the file name follows the format you pick. Saving a picture or an attachment no longer suggests .docx.
+- Define New Bullet has a Symbol… button.
+- The recent files list shows when each document was last modified.
+- Glow Colors in the Shape pane changes the glow's colour.
+- Alt+F4 and File › Exit ask first when a comment or alt text is still being typed.
 - Dialogs open with the keyboard in their first box and its text selected, so you can type straight away. Ctrl+Tab turns a dialog's tabs.
 - Enter on a dialog's Cancel button cancels. In 20 dialogs, such as Insert Table and Watermark, it used to apply the dialog.
 - Escape closes an open list without closing the dialog around it. The Font dialog now answers to Enter and Escape, as do 24 others that missed one of them.

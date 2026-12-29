@@ -1137,16 +1137,25 @@ pub(crate) fn has_drafts(app: &WordApp, document: u64) -> bool {
     })
 }
 
+/// As if `text` were being typed over comment `id` of `document`.
+#[cfg(test)]
+pub(crate) fn type_draft(ctx: &egui::Context, document: u64, id: u32, text: &str) {
+    ctx.data_mut(|d| d.insert_temp(edit_key(document, id), text.to_string()));
+}
+
 /// Before the discussion of comment `v` names is resolved: what is still being typed in it is written,
-/// as a resolved comment is read-only. Drafts in other discussions stay drafts.
-pub(crate) fn flush_discussion(app: &mut WordApp, v: &Value) {
-    let Ok(id) = doc4me_engine::cmd::review::resolve_comment_target(&app.session, v) else { return };
-    if app.session.doc.comments.get(&id).is_some_and(|c| c.resolved) {
-        return;
+/// as a resolved comment is read-only. Drafts in other discussions stay drafts. `document` is the open
+/// document it is in, not always the one shown.
+pub(crate) fn flush_discussion(app: &mut WordApp, document: u64, v: &Value) {
+    use doc4me_engine::cmd::review::{discussion_root, resolve_comment_target};
+    let root = app.session.with_document(document, |s| {
+        let id = resolve_comment_target(s, v).ok()?;
+        let open = s.doc.comments.get(&id).is_none_or(|c| !c.resolved);
+        open.then(|| discussion_root(&s.doc, id))
+    });
+    if let Ok(Some(root)) = root {
+        flush_drafts_of(app, &[document], Some(root));
     }
-    let root = doc4me_engine::cmd::review::discussion_root(&app.session.doc, id);
-    let document = app.session.document_id();
-    flush_drafts_of(app, &[document], Some(root));
 }
 
 /// Write the drafts of `documents`, only those in the discussion of comment `root` when one is given.

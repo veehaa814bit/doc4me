@@ -1,3 +1,4 @@
+use doc4me_ui_egui::printer_papers::Paper;
 use doc4me_ui_egui::printing::{Discover, Duplex, Printer, Settings, Submit};
 
 pub fn discover() -> Discover {
@@ -12,6 +13,26 @@ pub fn discover() -> Discover {
         }
         receiver
     })
+}
+
+/// The papers of a CUPS queue, as its own `lpoptions` lists them. Runs on a thread that may wait.
+#[cfg(unix)]
+pub fn papers(printer: &str) -> Vec<Paper> {
+    let mut ask = std::process::Command::new("lpoptions");
+    ask.args(["-p", printer, "-l"]).env("LC_ALL", "C").stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+    match ask.output() {
+        Ok(answer) => doc4me_ui_egui::printer_papers::from_lpoptions(&String::from_utf8_lossy(&answer.stdout)),
+        Err(error) => {
+            log::debug!("couldn't ask for the papers of the printer: {error}");
+            Vec::new()
+        }
+    }
+}
+
+/// Windows drivers aren't asked: the standard sizes are offered.
+#[cfg(not(unix))]
+pub fn papers(_: &str) -> Vec<Paper> {
+    Vec::new()
 }
 
 static JOBS: std::sync::Mutex<Vec<std::thread::JoinHandle<()>>> = std::sync::Mutex::new(Vec::new());

@@ -619,6 +619,11 @@ mod tests {
         let p = a.ui.print.params();
         assert_eq!((p["pagesPerSheet"].as_u64(), p["paper"].as_str()), (Some(4), Some("A5")));
         assert!(a.session.run("file.printPdf", &p).is_ok() || a.session.print_pdf(&p).is_ok());
+        // Every size offered is one the job can be made for.
+        for (name, _, _) in doc4me_geom::PAPER_SIZES {
+            assert_eq!(a.run("ui.printPage", json!({"paper": name})).unwrap()["paper"], *name);
+            assert!(a.session.print_pdf(&a.ui.print.params()).is_ok(), "{name}");
+        }
         a.run("ui.printPage", json!({"pagesPerSheet": "booklet", "paper": "none"})).unwrap();
         assert_eq!(a.ui.print.params()["pagesPerSheet"], "booklet");
         assert!(a.run("ui.printPage", json!({"pagesPerSheet": 5})).is_err() && a.run("ui.printPage", json!({"paper": "Napkin"})).is_err());

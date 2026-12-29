@@ -51,6 +51,9 @@ winit = { version = "0.30", default-features = false, features = ["x11"] }
 # The desktop's animation setting on Linux and the BSDs, read from the XDG settings portal over
 # D-Bus. Already in the build through AccessKit, at this version; this adds only its blocking API.
 zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
+# A copied picture on the X11 clipboard as a picture and as HTML at once (`x11_offer`), where arboard
+# offers one or the other. Already in the build through arboard and winit, at this version.
+x11rb = "0.13"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 # The system's Animation effects setting (Settings › Accessibility › Visual effects), read through

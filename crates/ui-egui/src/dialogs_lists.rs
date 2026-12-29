@@ -518,8 +518,9 @@ fn choice(ui: &mut Ui, id: &str, value: &mut String, options: &[(&str, &str)]) {
 }
 
 /// A colour: `none_label` (by author, or `auto` when given) or a colour from the grid. `value` is
-/// hex.
-fn color(ui: &mut Ui, theme: &[doc4me_doc::Rgb], value: &mut String, none_label: &str, auto: Option<doc4me_doc::Rgb>) {
+/// hex. `row` is the caption of the row it is in, for screen readers.
+fn color(ui: &mut Ui, row: &str, theme: &[doc4me_doc::Rgb], value: &mut String, none_label: &str, auto: Option<doc4me_doc::Rgb>) {
+    ui.label(tl!("Color:"));
     ui.horizontal(|ui| {
         let id = ui.id().with("colorField");
         crate::colors::take_field(ui.ctx(), id, value);
@@ -541,13 +542,15 @@ fn color(ui: &mut Ui, theme: &[doc4me_doc::Rgb], value: &mut String, none_label:
         }
         ui.painter().rect_stroke(r, 2.0, egui::Stroke::new(1.0, t.border_strong), egui::StrokeKind::Inside);
         let label = if c.is_some() { value.clone() } else { tl!(none_label).to_string() };
-        ui.menu_button(label, |ui| {
+        let full = format!("{} {} {label}", tl!(row), tl!("Color:"));
+        let menu = ui.menu_button(label, |ui| {
             if ui.button(tl!(none_label)).clicked() {
                 value.clear();
                 ui.close();
             }
             crate::colors::field_menu(ui, theme, id, value);
         });
+        crate::widgets::name_field(&menu.response, &full);
     });
 }
 
@@ -603,14 +606,14 @@ pub fn track_options(app: &mut WordApp, ui: &mut Ui, f: &mut TrackForm) -> bool 
         f.comment_display = if selected { "selected" } else { "margin" }.into();
     }
     heading(ui, "Advanced");
-    egui::Grid::new("tco_advanced").num_columns(3).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+    egui::Grid::new("tco_advanced").num_columns(4).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
         ui.label(tl!("Insertions:"));
         choice(ui, "tco_ins", &mut f.insert_mark, INSERT_MARKS);
-        color(ui, &theme, &mut f.insert_color, "By author", None);
+        color(ui, "Insertions:", &theme, &mut f.insert_color, "By author", None);
         ui.end_row();
         ui.label(tl!("Deletions:"));
         choice(ui, "tco_del", &mut f.delete_mark, DELETE_MARKS);
-        color(ui, &theme, &mut f.delete_color, "By author", None);
+        color(ui, "Deletions:", &theme, &mut f.delete_color, "By author", None);
         ui.end_row();
         ui.label(tl!("Changed lines:"));
         choice(
@@ -619,15 +622,15 @@ pub fn track_options(app: &mut WordApp, ui: &mut Ui, f: &mut TrackForm) -> bool 
             &mut f.changed_lines,
             &[("outside", "Outside border"), ("left", "Left border"), ("right", "Right border"), ("none", "None")],
         );
-        color(ui, &theme, &mut f.changed_lines_color, "Automatic", Some(doc4me_layout::display::CHANGE_BAR));
+        color(ui, "Changed lines:", &theme, &mut f.changed_lines_color, "Automatic", Some(doc4me_layout::display::CHANGE_BAR));
         ui.end_row();
         ui.label(tl!("Moved from:"));
         choice(ui, "tco_move_from", &mut f.move_from_mark, DELETE_MARKS);
-        color(ui, &theme, &mut f.move_from_color, "By author", None);
+        color(ui, "Moved from:", &theme, &mut f.move_from_color, "By author", None);
         ui.end_row();
         ui.label(tl!("Moved to:"));
         choice(ui, "tco_move_to", &mut f.move_to_mark, INSERT_MARKS);
-        color(ui, &theme, &mut f.move_to_color, "By author", None);
+        color(ui, "Moved to:", &theme, &mut f.move_to_color, "By author", None);
         ui.end_row();
     });
     ui.add_space(4.0);
@@ -700,5 +703,23 @@ mod tests {
         let mut b = app();
         b.apply_prefs(saved);
         assert_eq!(b.session.prefs.markup.changed_lines, doc4me_layout::display::ChangeBar::Right);
+    }
+
+    /// Every mark the lists offer is one `review.trackingOptions` takes, so no choice fails on OK.
+    #[test]
+    fn track_changes_marks_offered_are_all_accepted() {
+        let mut a = app();
+        let marks = [
+            ("insertMark", super::INSERT_MARKS),
+            ("moveToMark", super::INSERT_MARKS),
+            ("deleteMark", super::DELETE_MARKS),
+            ("moveFromMark", super::DELETE_MARKS),
+        ];
+        for (field, offered) in marks {
+            for (mark, _) in offered {
+                a.execute("review.trackingOptions", json!({field: mark})).unwrap_or_else(|e| panic!("{field} {mark}: {e}"));
+                assert_eq!(a.session.run("review.trackingOptions", &json!({field: mark})).unwrap()[field], *mark, "{field}");
+            }
+        }
     }
 }

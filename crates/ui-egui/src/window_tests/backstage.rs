@@ -325,3 +325,154 @@ fn personal_templates_are_read_on_each_visit_and_on_refresh() {
     assert!(shown(&h, "Third"), "a new visit reads it");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The blank document's page on File > Home and New is what a click makes: on the region's paper and with the defaults
+/// the user has set, also in another window. The other templates keep their picture.
+#[test]
+fn the_blank_page_follows_the_users_defaults() {
+    let store = doc4me_engine::normal_template::MemoryStore::new();
+    let mut a = new_app();
+    a.session.normal_store = Some(store.clone());
+    a.session.system_region = doc4me_geom::Region::from_tag("th-TH");
+    let ctx = egui::Context::default();
+    let at = |time: f64| {
+        ctx.run_ui(egui::RawInput { time: Some(time), ..Default::default() }, |_| {}).textures_delta.clear();
+    };
+    at(0.0);
+    let picture = |a: &WordApp, name: &str| crate::backstage::template_picture(&ctx, a, name).expect("a picture");
+    let (blank, letter) = (picture(&a, "blank"), picture(&a, "letter"));
+    let shape = |t: &egui::TextureHandle| t.size_vec2().x / t.size_vec2().y;
+    assert!((shape(&blank) - 210.0 / 297.0).abs() < 0.01, "A4: {}", shape(&blank));
+    assert_eq!(picture(&a, "blank").id(), blank.id(), "drawn once");
+    let mut elsewhere = new_app();
+    elsewhere.session.normal_store = Some(store);
+    elsewhere.run("layout.orientation", json!({"value": "landscape"})).unwrap();
+    elsewhere.run("layout.setDefault", json!({})).unwrap();
+    at(2.0);
+    assert!(shape(&picture(&a, "blank")) > 1.0, "landscape as a new document is");
+    assert_eq!(picture(&a, "letter").id(), letter.id());
+    a.session.system_region = doc4me_geom::Region::from_tag("en-US");
+    assert_ne!(picture(&a, "letter").id(), letter.id(), "another paper");
+}
+
+/// A recent document's row says when the file was changed, and a name too long for it is cut before that.
+#[test]
+#[cfg(not(target_arch = "wasm32"))]
+fn a_recent_row_says_when_the_file_was_changed() {
+    let dir = personal_dir("recent-changed");
+    let path = dir.join(format!("{}.txt", "Long name ".repeat(16)));
+    std::fs::write(&path, "Text").unwrap();
+    let mut a = new_app();
+    a.ui.recent = vec![path.to_string_lossy().into_owned()];
+    let mut h = file_page(a, "open");
+    let mut said = None;
+    for _ in 0..200 {
+        h.step();
+        said = recent_row(&h, "Modified 2").and_then(|row| egui_kittest::kittest::NodeT::accesskit_node(&row).label());
+        if said.is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let said = said.expect("the time it was changed");
+    assert!(said.starts_with("Long name"), "{said}");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+fn print_page(text: &str) -> egui_kittest::Harness<'static, WordApp> {
+    let mut a = WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::from_text(text)), Services::default());
+    a.run("file.print", json!({})).unwrap();
+    harness(a, egui::vec2(1440.0, 1000.0))
+}
+
+/// The preview shows the sheets that print: a booklet's sides, stepped through by its buttons, or four pages on one.
+#[test]
+fn the_print_preview_shows_sheets() {
+    use egui::accesskit::Role;
+    let mut h = print_page("1\u{c}2\u{c}3\u{c}4\u{c}5");
+    let sheet = |h: &egui_kittest::Harness<'static, WordApp>, name: &str| h.query_all_by_role_and_label(Role::Button, name).count();
+    assert!(sheet(&h, "Page 1 of 5") > 0, "one page to a sheet is the document's page");
+    h.state_mut().run("ui.printPage", json!({"pagesPerSheet": "booklet"})).unwrap();
+    h.run_steps(4);
+    // The preview and its thumbnail.
+    assert_eq!(sheet(&h, "Sheet 1 of 4"), 2);
+    assert!(
+        h.query_by_role_and_label(Role::Button, "Previous sheet").is_some_and(|b| egui_kittest::kittest::NodeT::accesskit_node(&b).is_disabled())
+    );
+    h.get_by_role_and_label(Role::Button, "Next sheet").click();
+    h.run_steps(3);
+    assert_eq!(h.state().ui.print.preview, 1);
+    let four = h.state_mut().run("ui.printPage", json!({"pagesPerSheet": 4})).unwrap();
+    assert_eq!((&four["sheetCount"], &four["pageCount"], &four["preview"]), (&json!(2), &json!(5), &json!(1)));
+    h.run_steps(4);
+    assert_eq!(sheet(&h, "Sheet 2 of 2"), 2);
+}
+
+/// Other pages chosen: the preview has only them and starts at the first sheet, by command and in the panel.
+#[test]
+fn choosing_pages_shows_their_first_sheet() {
+    let text = (1..=10).map(|n| n.to_string()).collect::<Vec<_>>().join("\u{c}");
+    for (per_sheet, pages, sheets) in [("1", "3-5", 3), ("2", "2-10", 5), ("4", "2-10", 3)] {
+        let mut h = print_page(&text);
+        h.state_mut().run("ui.printPage", json!({"pagesPerSheet": per_sheet, "preview": 1})).unwrap();
+        let chosen = h.state_mut().run("ui.printPage", json!({"range": "custom", "pages": pages})).unwrap();
+        assert_eq!((&chosen["preview"], &chosen["sheetCount"]), (&json!(0), &json!(sheets)), "{pages}, {per_sheet} to a sheet");
+        h.run_steps(3);
+        assert!(h.query_all_by_label(&format!("Sheet 1 of {sheets}")).next().is_some());
+        assert!(h.state_mut().run("ui.printPage", json!({"preview": sheets})).is_err());
+        h.state_mut().run("ui.printPage", json!({"preview": 1})).unwrap();
+        h.state_mut().run("ui.printPage", json!({"parity": "odd"})).unwrap();
+        assert_eq!(h.state().ui.print.preview, 0);
+    }
+    // Typed in the panel: a list half typed prints nothing, so every page is shown until it does.
+    let mut h = print_page(&text);
+    h.state_mut().run("ui.printPage", json!({"preview": 6})).unwrap();
+    h.run_steps(2);
+    let field = h.query_all_by_role(egui::accesskit::Role::TextInput).last().unwrap().rect().center();
+    crate::canvas::window_canvas_markup::click_at(&mut h, field);
+    h.run_steps(2);
+    for (typed, sheets) in [("4", 1), ("-", 7), ("5", 2), (",", 2)] {
+        h.event(egui::Event::Text(typed.into()));
+        h.run_steps(3);
+        assert_eq!(h.state().ui.print.preview, 0, "{typed}");
+        let now = h.state_mut().run("ui.printPage", json!({})).unwrap();
+        assert_eq!(now["sheetCount"], json!(sheets), "{}", now["pages"]);
+    }
+}
+
+/// The papers the printer has are in the list of papers, under the standard sizes, with their measures.
+#[test]
+fn the_print_page_lists_the_printers_papers() {
+    use crate::printer_papers::{Paper, from_lpoptions};
+    fn papers(_: &str) -> Vec<Paper> {
+        from_lpoptions("PageSize/Media Size: *A4 A4.Borderless 4x6")
+    }
+    let mut a = WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::from_text("Photo")), Services::default());
+    a.services.print_papers = Some(papers);
+    a.services.print_native = Some(Box::new(|_, _, _, _, _| std::sync::mpsc::channel().1));
+    a.printing.printers.push(crate::printing::Printer { name: "Queue".into(), default: true });
+    a.printing.settings.printer = "Queue".into();
+    a.run("file.print", json!({})).unwrap();
+    let mut h = harness(a, egui::vec2(1440.0, 1000.0));
+    for _ in 0..200 {
+        h.step();
+        if h.state().printing.papers.list().len() == 3 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let list = |h: &egui_kittest::Harness<'static, WordApp>, value: &str| {
+        let boxes = h.query_all_by_role(egui::accesskit::Role::ComboBox);
+        boxes.filter(|n| egui_kittest::kittest::NodeT::accesskit_node(n).value().is_some_and(|v| v.contains(value))).map(|n| n.rect().center()).next()
+    };
+    let at = list(&h, "No scaling").expect("the list of papers");
+    crate::canvas::window_canvas_markup::click_at(&mut h, at);
+    h.run_steps(4);
+    assert!(h.query_all_by_label_contains("Envelope DL").next().is_some(), "every standard size");
+    assert_eq!(h.query_all_by_label_contains("A4   ").count(), 1, "A4 itself is a standard size");
+    // Below the others, where the list scrolls to it.
+    h.get_by_label_contains("A4 Borderless").click_accesskit();
+    h.run_steps(4);
+    assert_eq!(h.state().ui.print.printer_paper.as_ref().map(|p| p.media.as_str()), Some("A4.Borderless"));
+    assert!(list(&h, "A4 Borderless").is_some());
+}

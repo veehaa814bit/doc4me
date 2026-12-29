@@ -1445,6 +1445,13 @@ fn note_reference_map(doc: &Document, kind: doc4me_doc::PartKind, opts: &Compare
     map
 }
 
+/// The words of `token`, which has no space in it: itself, or its Thai, Lao and Khmer words.
+fn spaced_or_not(token: &str) -> impl Iterator<Item = &str> {
+    let starts = unspaced_words(token);
+    let ends = starts.clone().into_iter().chain(std::iter::once(token.len()));
+    std::iter::once(0).chain(starts).zip(ends).filter_map(|(a, b)| token.get(a..b))
+}
+
 /// Extracts [`NoteInfo`] for a list of note IDs in reading order.
 fn collect_note_info(doc: &Document, ids: &[u32], kind: doc4me_doc::PartKind, opts: &CompareOptions) -> Vec<NoteInfo> {
     let mut ref_map = note_reference_map(doc, kind, opts);
@@ -1455,7 +1462,7 @@ fn collect_note_info(doc: &Document, ids: &[u32], kind: doc4me_doc::PartKind, op
             let tokens: Vec<String> = if opts.characters {
                 key.chars().filter(|c| !c.is_whitespace()).take(MAX_SIMILARITY_TOKENS).map(|c| c.to_string()).collect()
             } else {
-                key.split_whitespace().take(MAX_SIMILARITY_TOKENS).map(str::to_string).collect()
+                key.split_whitespace().flat_map(spaced_or_not).take(MAX_SIMILARITY_TOKENS).map(str::to_string).collect()
             };
             let ref_pos = ref_map.remove(&id);
             NoteInfo { id, key, tokens, ref_pos }
@@ -3394,13 +3401,15 @@ fn same_objects(parts: &std::collections::BTreeMap<u32, doc4me_doc::Part>, opts:
 }
 
 /// Words with the spaces after them ("The ", "cat "), or single characters, and the objects
-/// between them. Fields stay whole objects, so the result keeps them live; other objects
+/// between them. Thai, Lao and Khmer write no spaces between words, so a dictionary finds theirs;
+/// what stands next to them in another script (a number, a Latin name) is a word of its own. Fields stay whole objects, so the result keeps them live; other objects
 /// with text (equations…) count as their text.
 fn tokens<'a>(p: &'a Paragraph, characters: bool) -> Vec<Tok<'a>> {
     let mut builder = WordBuilder::new(&p.text, characters);
     let mut objects = p.objects.iter();
     let mut runs = p.run_ranges();
     let mut run = runs.next();
+    let mut starts = if characters { Vec::new() } else { unspaced_words(&p.text) }.into_iter().peekable();
     for (off, c) in p.text.char_indices() {
         while matches!(&run, Some((r, _)) if off >= r.end) {
             run = runs.next();
@@ -3409,6 +3418,9 @@ fn tokens<'a>(p: &'a Paragraph, characters: bool) -> Vec<Tok<'a>> {
             Some((r, props)) if off >= r.start => *props,
             _ => &p.mark,
         };
+        if starts.next_if_eq(&off).is_some() {
+            builder.finish_word();
+        }
         if c != OBJ {
             builder.push_source_char(off, c, props);
             continue;
@@ -3428,6 +3440,31 @@ fn tokens<'a>(p: &'a Paragraph, characters: bool) -> Vec<Tok<'a>> {
     }
     builder.finish_word();
     builder.tokens
+}
+
+/// Where words start in the Thai, Lao and Khmer of `text` with no space before them: byte offsets,
+/// in order. Empty for text without those scripts.
+fn unspaced_words(text: &str) -> Vec<usize> {
+    use doc4me_doc::cluster::{dictionary_breaks, is_cluster_boundary, is_dictionary_script};
+    let mut starts = dictionary_breaks(text);
+    let mut before: Option<char> = None;
+    let mut changes = Vec::new();
+    for (off, c) in text.char_indices() {
+        if let Some(b) = before
+            && is_dictionary_script(b) != is_dictionary_script(c)
+            && !b.is_whitespace()
+            && !c.is_whitespace()
+            && ![b, c].contains(&OBJ)
+            && is_cluster_boundary(text, off)
+        {
+            changes.push(off);
+        }
+        before = Some(c);
+    }
+    starts.extend(changes);
+    starts.sort_unstable();
+    starts.dedup();
+    starts
 }
 
 /// The fields of `a` whose result the revised side, given as plain text (which can hold no field),

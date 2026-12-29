@@ -749,3 +749,10 @@ fn autosave_leaves_a_file_another_program_changed() {
     assert!(a.session.dirty);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// On the web a followed link's page gets no way back to Doc4Me's tab, and no referrer.
+#[test]
+fn a_followed_link_opens_without_an_opener() {
+    let features: Vec<&str> = crate::NEW_TAB_FEATURES.split(',').collect();
+    assert!(features.contains(&"noopener") && features.contains(&"noreferrer"), "{features:?}");
+}

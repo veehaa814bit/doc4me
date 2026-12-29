@@ -1085,9 +1085,11 @@ fn trust_center(app: &mut WordApp, ui: &mut Ui) {
         ui.label(tl!("Google Drive OAuth client ID"));
         ui.text_edit_singleline(&mut app.ui.google_drive_client_id);
         if cfg!(target_arch = "wasm32") {
-            ui.hyperlink_to(tl!("Set up a Google web OAuth client"), "https://console.cloud.google.com/apis/credentials");
+            crate::widgets::say_link(ui.hyperlink_to(tl!("Set up a Google web OAuth client"), "https://console.cloud.google.com/apis/credentials"));
         } else {
-            ui.hyperlink_to(tl!("Set up a Google desktop OAuth client"), "https://console.cloud.google.com/apis/credentials");
+            crate::widgets::say_link(
+                ui.hyperlink_to(tl!("Set up a Google desktop OAuth client"), "https://console.cloud.google.com/apis/credentials"),
+            );
         }
     }
     #[cfg(not(target_arch = "wasm32"))]
@@ -1102,7 +1104,7 @@ fn onedrive_trust_center(app: &mut WordApp, ui: &mut Ui) {
     } else {
         ui.label(tl!("OneDrive OAuth client ID"));
         ui.text_edit_singleline(&mut app.ui.onedrive_client_id);
-        ui.hyperlink_to(tl!("Set up a Microsoft desktop app"), "https://entra.microsoft.com/");
+        crate::widgets::say_link(ui.hyperlink_to(tl!("Set up a Microsoft desktop app"), "https://entra.microsoft.com/"));
         note(
             ui,
             "Use a public desktop app registration and PKCE. Google may require its Desktop app client secret during token exchange; if configured, it is included in the built app as a public, extractable value and is not saved in preferences. OAuth tokens stay in memory and in a private, temporary curl config that is removed after each request; tokens aren't saved in preferences. Saving asks for write access (Google Drive: drive; OneDrive: Files.ReadWrite). Doc4Me uses it to save the document you choose.",
@@ -1593,9 +1595,10 @@ mod tests {
         assert!(matches!(&req, FileDialogRequest::Open { dir: Some(d), .. } if *d == dir), "{req:?}");
         let req = a.with_start_dir(FileDialogRequest::Open { purpose: "picture".into(), dir: None });
         assert!(matches!(req, FileDialogRequest::Open { dir: None, .. }));
-        let req = a.with_start_dir(FileDialogRequest::Save { name: "a.docx".into(), dir: None });
+        let req = a.with_start_dir(FileDialogRequest::Save { name: "a.docx".into(), dir: None, types: crate::SaveTypes::Documents });
         assert!(matches!(&req, FileDialogRequest::Save { dir: Some(d), .. } if *d == dir), "an unsaved document saves to Documents");
-        let req = a.with_start_dir(FileDialogRequest::Save { name: "a.docx".into(), dir: Some("/elsewhere".into()) });
+        let req =
+            a.with_start_dir(FileDialogRequest::Save { name: "a.docx".into(), dir: Some("/elsewhere".into()), types: crate::SaveTypes::Documents });
         assert!(matches!(&req, FileDialogRequest::Save { dir: Some(d), .. } if d == "/elsewhere"));
         // Reset: the system's choice again.
         h.get_all_by_label("Reset").next().expect("Documents' Reset").click();

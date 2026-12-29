@@ -4070,7 +4070,7 @@ spacing	Normal	Normál
 	no matching recipient	Nincs egyező címzett
 	the document has no sentences to summarize	A dokumentumban nincs összegezhető mondat
 	there's nothing to read	Nincs mit felolvasni
-	not a supported image (PNG, JPEG, GIF, WebP, BMP, WMF, EMF)	Nem támogatott kép (PNG, JPEG, GIF, WebP, BMP, WMF, EMF)
+	not a supported image (PNG, JPEG, GIF, WebP, BMP, TIFF, WMF, EMF)	Nem támogatott kép (PNG, JPEG, GIF, WebP, BMP, TIFF, WMF, EMF)
 	image is larger than 200 MB	A kép nagyobb 200 MB-nál
 	the clipboard picture is too large to paste	A vágólapon lévő kép túl nagy a beillesztéshez
 	the clipboard picture is empty	A vágólapon lévő kép üres
@@ -4254,3 +4254,17 @@ spacing	Normal	Normál
 	Ink Replay is off: turn it on first (draw.replay)	A szabadkézi visszajátszás ki van kapcsolva: előbb kapcsolja be (draw.replay)
 	Print job submitted: {receipt}	A nyomtatási feladat elküldve: {receipt}
 	Continue Insert Object…	Objektum beszúrásának folytatása…
+	Choose item	Elem kiválasztása
+	Choose date	Dátum kiválasztása
+	Previous month	Előző hónap
+	Next month	Következő hónap
+	{status} (not compared: {items})	{status} (nem hasonlítva össze: {items})
+	Symbol…	Szimbólum…
+	Check your browser for the font download page.	A betűtípus letöltési oldala megnyílt a böngészőben.
+	Modified {date}	Módosítva: {date}
+	Sheet {page} of {pages}	{page}. lap / {pages}
+	Previous sheet	Előző lap
+	Next sheet	Következő lap
+	Word Macro-Enabled Document (*.docm)	Makróbarát Word-dokumentum (*.docm)
+	Word Template (*.dotx)	Word-sablon (*.dotx)
+	Word Macro-Enabled Template (*.dotm)	Makróbarát Word-sablon (*.dotm)

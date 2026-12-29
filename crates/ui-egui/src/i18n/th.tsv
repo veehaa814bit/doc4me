@@ -4077,7 +4077,7 @@ spacing	Normal	ปกติ
 	no matching recipient	ไม่พบผู้รับที่ตรงกัน
 	the document has no sentences to summarize	เอกสารไม่มีประโยคให้สรุป
 	there's nothing to read	ไม่มีอะไรให้อ่าน
-	not a supported image (PNG, JPEG, GIF, WebP, BMP, WMF, EMF)	ไฟล์รูปภาพนี้ใช้ไม่ได้ (รองรับ PNG, JPEG, GIF, WebP, BMP, WMF, EMF)
+	not a supported image (PNG, JPEG, GIF, WebP, BMP, TIFF, WMF, EMF)	ไฟล์รูปภาพนี้ใช้ไม่ได้ (รองรับ PNG, JPEG, GIF, WebP, BMP, TIFF, WMF, EMF)
 	image is larger than 200 MB	รูปภาพใหญ่กว่า 200 MB
 	the clipboard picture is too large to paste	รูปภาพในคลิปบอร์ดใหญ่เกินกว่าจะวาง
 	the clipboard picture is empty	รูปภาพในคลิปบอร์ดว่างเปล่า
@@ -4261,3 +4261,17 @@ spacing	Normal	ปกติ
 	Ink Replay is off: turn it on first (draw.replay)	การเล่นหมึกซ้ำปิดอยู่ ให้เปิดก่อน (draw.replay)
 	Print job submitted: {receipt}	ส่งงานพิมพ์แล้ว: {receipt}
 	Continue Insert Object…	แทรกวัตถุต่อ…
+	Choose item	เลือกรายการ
+	Choose date	เลือกวันที่
+	Previous month	เดือนก่อนหน้า
+	Next month	เดือนถัดไป
+	{status} (not compared: {items})	{status} (ไม่ได้เปรียบเทียบ: {items})
+	Symbol…	สัญลักษณ์…
+	Check your browser for the font download page.	หน้าดาวน์โหลดฟอนต์เปิดอยู่ในเบราว์เซอร์ของคุณ
+	Modified {date}	แก้ไขเมื่อ {date}
+	Sheet {page} of {pages}	แผ่นที่ {page} จาก {pages}
+	Previous sheet	แผ่นก่อนหน้า
+	Next sheet	แผ่นถัดไป
+	Word Macro-Enabled Document (*.docm)	เอกสาร Word ที่มีแมโคร (*.docm)
+	Word Template (*.dotx)	เทมเพลต Word (*.dotx)
+	Word Macro-Enabled Template (*.dotm)	เทมเพลต Word ที่มีแมโคร (*.dotm)

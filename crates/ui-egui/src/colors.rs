@@ -198,9 +198,12 @@ impl Target {
     pub fn command(&self, hex: &str) -> Option<(String, Value)> {
         let Target::Run { cmd, params, at, .. } = self else { return None };
         let mut p = params.clone();
-        match p.pointer_mut(at) {
-            Some(slot) => *slot = json!(hex),
-            None => p["color"] = json!(hex),
+        // The place itself may be missing from the params, though not what it is in.
+        let (parent, key) = at.rsplit_once('/').unwrap_or(("", "color"));
+        if let Some(slot) = p.pointer_mut(at) {
+            *slot = json!(hex);
+        } else if let Some(parent) = p.pointer_mut(parent).and_then(Value::as_object_mut) {
+            parent.insert(key.into(), json!(hex));
         }
         Some((cmd.clone(), p))
     }
@@ -799,6 +802,9 @@ mod tests {
     fn targets_put_the_colour_where_the_command_wants_it() {
         assert_eq!(Target::cmd("format.color").command("1A2B3C"), Some(("format.color".into(), json!({"color": "1A2B3C"}))));
         let glow = Target::at("shape.effects", json!({"glow": {"color": null, "size": 8.0}}), "/glow/color");
+        assert_eq!(glow.command("00FF00"), Some(("shape.effects".into(), json!({"glow": {"color": "00FF00", "size": 8.0}}))));
+        // The Shape pane's Glow Colors: the size alone, with no place for the colour yet.
+        let glow = Target::at("shape.effects", json!({"glow": {"size": 8.0}}), "/glow/color");
         assert_eq!(glow.command("00FF00"), Some(("shape.effects".into(), json!({"glow": {"color": "00FF00", "size": 8.0}}))));
         assert_eq!(Target::Field(Id::new("x")).command("00FF00"), None);
     }

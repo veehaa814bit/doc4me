@@ -32,6 +32,8 @@ mod screen_clip;
 mod shared_prefs;
 mod start_failure;
 mod system_clipboard;
+#[cfg(all(unix, not(target_os = "macos")))]
+mod x11_offer;
 
 use doc4me_engine::Session;
 use doc4me_ui_egui::{
@@ -376,6 +378,7 @@ fn services(file_dialog: file_dialogs::Hook, ctx: &egui::Context) -> Services {
         file_dialog: Some(file_dialog),
         print: Some(print::hook()),
         printers: Some(print_spooler::discover()),
+        print_papers: Some(print_spooler::papers),
         print_native: Some(print_spooler::submit()),
         open_with: open_with::hook(ctx),
         clipboard_picture: Some(Box::new(clipboard_picture)),
@@ -584,6 +587,7 @@ fn main() -> eframe::Result {
             }))
         }),
     );
+    system_clipboard::leave();
     // Say why instead of exiting silently (`start_failure`).
     if let Err(e) = &result {
         start_failure::report(e);
