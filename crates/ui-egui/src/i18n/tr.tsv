@@ -3821,3 +3821,29 @@ spacing	Normal	Normal
 	First Line Indent	İlk Satır Girintisi
 	Left Indent	Sol Girinti
 	Right Indent	Sağ Girinti
+	Odd Banded Rows	Tek Şeritli Satırlar
+	Even Banded Rows	Çift Şeritli Satırlar
+	Odd Banded Columns	Tek Şeritli Sütunlar
+	Even Banded Columns	Çift Şeritli Sütunlar
+	Top Left Cell	Sol Üst Hücre
+	Top Right Cell	Sağ Üst Hücre
+	Bottom Left Cell	Sol Alt Hücre
+	Bottom Right Cell	Sağ Alt Hücre
+	Inside Horizontal Border	Yatay İç Kenarlık
+	Inside Vertical Border	Dikey İç Kenarlık
+	Apply to edges	Kenarlara uygula
+	{path} already exists; choose another name	{path} zaten var; başka bir ad seçin
+	Old menu keys: Alt, {keys}. Keep typing, or press Esc to cancel.	Eski menü tuşları: Alt, {keys}. Yazmayı sürdürün veya iptal etmek için Esc tuşuna basın.
+	Comments from the document properties	Belge özelliklerindeki açıklamalar
+	Tags from the document properties	Belge özelliklerindeki etiketler
+	Who saved this document last	Bu belgeyi en son kaydeden kişi
+	How many characters the document holds, without spaces	Belgede boşluksuz kaç karakter olduğu
+	How many times this document has been saved	Bu belgenin kaç kez kaydedildiği
+	Subject from the document properties	Belge özelliklerindeki konu
+	Align Top	Üste Hizala
+	Align Middle	Dikey Olarak Ortala
+	Align Bottom	Alta Hizala
+	Align to Page	Sayfaya Hizala
+	Align to Margin	Kenar Boşluğuna Hizala
+	Type a size in any unit, such as 3 cm or 300 px.	Boyutu herhangi bir birimde yazın, örneğin 3 cm veya 300 px.
+	Type a size in any unit, such as 5 cm or 300 px. The other side follows, so the picture keeps its proportions.	Boyutu herhangi bir birimde yazın, örneğin 5 cm veya 300 px. Diğer kenar da uyar, böylece resim oranlarını korur.

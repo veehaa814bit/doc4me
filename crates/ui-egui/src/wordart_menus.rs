@@ -220,3 +220,7 @@ pub fn current_outline(app: &WordApp) -> Option<(Rgb, f32)> {
     let fx = para.props_at(0).text_effects.as_deref()?;
     fx.outline.and_then(|o| o.color.map(|c| (c, o.width)))
 }
+
+#[cfg(test)]
+#[path = "window_tests/wordart_menus.rs"]
+mod window_wordart_menus;

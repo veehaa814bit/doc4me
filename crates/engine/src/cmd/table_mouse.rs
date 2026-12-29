@@ -261,6 +261,27 @@ pub fn handle_table(l: &DocLayout, doc: &Document, story: StoryRef, page: usize,
         .max_by_key(|g| g.table.0.len())
 }
 
+/// The move and resize handles of `table` on `page`, as they show while the caret is in it,
+/// wherever the pointer is: the move handle where the table starts, the resize handle where it
+/// ends.
+pub fn caret_handles(l: &DocLayout, doc: &Document, story: StoryRef, table: &Path, page: usize) -> (Option<Rect>, Option<Rect>) {
+    let Some(last_row) = doc.table(story, table).and_then(|t| t.rows.len().checked_sub(1)) else { return (None, None) };
+    let shows = |page: usize, row: usize| {
+        l.pages.get(page).is_some_and(|p| {
+            p.items.iter().any(|it| matches!(it, Placed::Cell { table: t, story: st, row: r, .. } if *st == story && t == table && *r == row))
+        })
+    };
+    // A repeated header row and a row that runs on are drawn on several pages in a row: the
+    // table starts on the first of them and ends on the last.
+    let starts = shows(page, 0) && !page.checked_sub(1).is_some_and(|before| shows(before, 0));
+    let ends = shows(page, last_row) && !shows(page.saturating_add(1), last_row);
+    if !starts && !ends {
+        return (None, None);
+    }
+    let Some(g) = table_resize::tables_on(l, doc, page).into_iter().find(|g| g.story == story && g.table == *table) else { return (None, None) };
+    (starts.then(|| handle(&g)), ends.then(|| g.handle()))
+}
+
 /// The insert button a target is, if it's one.
 pub fn insert_mark(t: &Target) -> Option<InsertMark> {
     let g = &t.geom;
@@ -570,7 +591,7 @@ fn insert_at(s: &mut Session, v: &Value) -> CmdResult {
     select_grid(s, story, &geom.table, sel_rows, sel_cols, false)
 }
 
-fn corner(l: &DocLayout, story: StoryRef, table: &Path) -> Option<(usize, f32, f32)> {
+pub(crate) fn corner(l: &DocLayout, story: StoryRef, table: &Path) -> Option<(usize, f32, f32)> {
     l.pages.iter().enumerate().find_map(|(pi, pg)| {
         let cells = pg.items.iter().filter_map(|it| match it {
             Placed::Cell { rect, table: t, story: st, .. } if *st == story && t == table => Some(*rect),

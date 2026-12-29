@@ -51,6 +51,7 @@ pub mod smart_art;
 pub mod styles;
 pub mod symbol_fonts;
 pub mod table;
+pub mod table_part;
 mod thai_words;
 pub mod video;
 pub mod wordart;
@@ -399,6 +400,12 @@ pub struct Revision {
 impl Revision {
     pub fn new(kind: RevisionKind, author: impl Into<String>, date: impl Into<String>) -> Revision {
         Revision { kind, author: author.into(), date: date.into(), date_utc: String::new(), move_name: None }
+    }
+
+    /// The moment the change was made, which changes are grouped by: its UTC time when known,
+    /// else `date`. Local times repeat for an hour when daylight saving time ends.
+    pub fn instant(&self) -> &str {
+        if self.date_utc.is_empty() { &self.date } else { &self.date_utc }
     }
 }
 

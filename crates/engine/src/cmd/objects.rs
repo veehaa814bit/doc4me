@@ -117,6 +117,10 @@ fn file_name(part: &str) -> String {
 }
 
 fn has_floating(s: &Session) -> Option<&'static str> {
+    // A canvas member moves, and is stacked, inside its canvas.
+    if super::canvas::active_member(s).is_some() {
+        return None;
+    }
     match selected(s) {
         Some((_, InlineObject::Graphic { .. })) => Some(FROZEN),
         Some((_, o)) if o.is_floating() => None,
@@ -149,6 +153,12 @@ fn has_movable(s: &Session) -> Option<&'static str> {
         _ => has_object(s),
     }
 }
+/// `has_movable` for what places an object in the text (wrapping, position, alignment, Move with
+/// Text): not for a member of a drawing canvas.
+fn has_placeable(s: &Session) -> Option<&'static str> {
+    if super::canvas::active_member(s).is_some() { Some(IN_CANVAS) } else { has_movable(s) }
+}
+const IN_CANVAS: &str = "a shape inside a drawing canvas is placed by the canvas";
 fn has_group(s: &Session) -> Option<&'static str> {
     match selected(s) {
         Some((_, o)) if o.is_canvas() => Some("a drawing canvas can't be ungrouped"),
@@ -189,9 +199,18 @@ fn has_rounded_rectangle(s: &Session) -> Option<&'static str> {
 
 /// Lock or unlock the selected drawing(s); the default toggles their state.
 fn lock_object(s: &mut Session, v: &Value) -> CmdResult {
+    if let Some((pos, _, _)) = super::canvas::active_member(s) {
+        let to = p::bool(v, "locked").unwrap_or(!member_locked(s));
+        edit_float(s, &pos, |f| f.locked = to)?;
+        // In a locked canvas it stays locked until the canvas is free too.
+        if !to {
+            super::canvas::unlock(s, &pos)?;
+        }
+        return Ok(json!({"locked": to, "objects": 1}));
+    }
     let mut positions = picked_objects(s);
     if positions.is_empty() {
-        positions = selected(s).map(|(p, _)| vec![p]).unwrap_or_default();
+        positions = selected_or_text_box(s).map(|(p, _)| vec![p]).unwrap_or_default();
     }
     let locked = positions.first().and_then(|p| s.doc.para_at(p)?.object_at(p.off)).and_then(|o| o.frame()).is_some_and(|(_, _, f)| f.locked);
     let to = p::bool(v, "locked").unwrap_or(!locked);
@@ -203,14 +222,24 @@ fn lock_object(s: &mut Session, v: &Value) -> CmdResult {
 
 /// Whether any selected or picked drawing is locked (commands refuse mixed selections too).
 pub fn selection_locked(s: &Session) -> bool {
+    if member_locked(s) {
+        return true;
+    }
     let mut positions = picked_objects(s);
     if positions.is_empty() {
-        positions = selected(s).map(|(p, _)| vec![p]).unwrap_or_default();
+        positions = selected_or_text_box(s).map(|(p, _)| vec![p]).unwrap_or_default();
     }
     !positions.is_empty()
         && positions.iter().any(|p| {
             s.doc.para_at(p).and_then(|para| para.object_at(p.off)).and_then(|object| object.frame()).is_some_and(|(_, _, frame)| frame.locked)
         })
+}
+
+/// Whether the canvas member object commands change is locked, on its own or with its canvas.
+fn member_locked(s: &Session) -> bool {
+    let locked = |o: &InlineObject| o.frame().is_some_and(|(_, _, f)| f.locked);
+    super::canvas::active_member(s)
+        .is_some_and(|(pos, _, member)| locked(member) || s.doc.para_at(&pos).and_then(|p| p.object_at(pos.off)).is_some_and(locked))
 }
 
 /// Refuse a command that would change a locked selected drawing.
@@ -221,9 +250,12 @@ pub fn object_lock_refuses(s: &Session, id: &str) -> bool {
     if !object_cmd || FREE.contains(&id) {
         return false;
     }
+    if id != "select.member" && member_locked(s) {
+        return true;
+    }
     let positions = picked_objects(s);
     if positions.is_empty() {
-        selected(s).is_some_and(|(_, o)| o.frame().is_some_and(|(_, _, f)| f.locked))
+        selected_or_text_box(s).is_some_and(|(_, o)| o.frame().is_some_and(|(_, _, f)| f.locked))
     } else {
         positions.iter().any(|p| s.doc.para_at(p).and_then(|q| q.object_at(p.off)).and_then(|o| o.frame()).is_some_and(|(_, _, f)| f.locked))
     }
@@ -231,6 +263,20 @@ pub fn object_lock_refuses(s: &Session, id: &str) -> bool {
 
 pub fn specs() -> Vec<CommandSpec> {
     object_specs().into_iter().map(with_targets).collect()
+}
+
+/// `color`: left out, `null` (or "none") for no color, or a color. Anything else is refused before
+/// it could take the color away.
+fn color_param(v: &Value) -> Result<Option<Option<Rgb>>, CmdError> {
+    match v.get("color") {
+        None => Ok(None),
+        Some(Value::Null) => Ok(Some(None)),
+        Some(Value::String(c)) if c.eq_ignore_ascii_case("none") => Ok(Some(None)),
+        Some(c) => {
+            let rgb = c.as_str().and_then(Rgb::parse).ok_or_else(|| CmdError::Params("`color`: \"RRGGBB\" or null".into()))?;
+            Ok(Some(Some(rgb)))
+        }
+    }
 }
 
 fn object_specs() -> Vec<CommandSpec> {
@@ -244,7 +290,7 @@ fn object_specs() -> Vec<CommandSpec> {
             .when(has_movable),
         // Word's Format Picture and Format Shape: several settings at once, one undo step.
         CommandSpec::new("picture.format", "Format Picture", "Picture Format › Picture Styles", format_picture)
-            .params(r#"{"width"?: pt, "height"?: pt, "lockAspect"?: bool, "crop"?: {"left"?, "top"?, "right"?, "bottom"? (fractions 0–0.45)}, "brightness"?: -100..100, "contrast"?: -100..100, "transparency"?: 0..100, "rotation"?: degrees, "alt"?: string, "title"?: string, "decorative"?: bool} (brightness, contrast and transparency change the picture from how it is now; without settings it returns the current ones)"#)
+            .params(r#"{"width"?: pt, "height"?: pt, "lockAspect"?: bool, "crop"?: {"left"?, "top"?, "right"?, "bottom"? (fractions 0–0.95, as in picture.crop)}, "brightness"?: -100..100, "contrast"?: -100..100, "transparency"?: 0..100, "rotation"?: degrees, "alt"?: string, "title"?: string, "decorative"?: bool} (brightness, contrast and transparency change the picture from how it is now; without settings it returns the current ones)"#)
             .when(has_picture),
         CommandSpec::new("shape.format", "Format Shape", "Shape Format › Shape Styles", format_shape)
             .params(r#"{"fill"?: "RRGGBB"|null, "line"?: "RRGGBB"|null, "lineWidth"?: pt, "width"?: pt, "height"?: pt, "rotation"?: degrees, "alt"?: string, "title"?: string, "decorative"?: bool} (without settings it returns the current ones)"#)
@@ -254,11 +300,7 @@ fn object_specs() -> Vec<CommandSpec> {
             // The two sides of an axis keep at least 5% of the picture between them.
             let mut c = c;
             for (lo, hi) in [(0, 2), (1, 3)] {
-                let sum = c[lo] + c[hi];
-                if sum > 0.95 {
-                    c[lo] *= 0.95 / sum;
-                    c[hi] *= 0.95 / sum;
-                }
+                c[hi] = c[hi].min(0.95 - c[lo]);
             }
             let c = c;
             let size = |k: &str| p::f32(v, k).map(|x| x.clamp(1.0, 4000.0));
@@ -299,13 +341,17 @@ fn object_specs() -> Vec<CommandSpec> {
             .when(has_object),
         CommandSpec::new("shape.lock", "Lock", "Shape Format › Arrange", lock_object)
             .params(r#"{"locked"?: bool} (default: toggle the selected object or picked objects)"#)
-            .when(has_object),
+            .when(|s| if selected_or_text_box(s).is_some() { None } else { has_object(s) }),
         CommandSpec::new("picture.corrections", "Corrections", "Picture Format › Adjust", |s, v| {
             let b = p::f32(v, "brightness").unwrap_or(0.0).clamp(-100.0, 100.0);
             let c = p::f32(v, "contrast").unwrap_or(0.0).clamp(-100.0, 100.0);
             let sharpen = p::f32(v, "sharpen").unwrap_or(0.0).clamp(-100.0, 100.0);
             // Replaces the last corrections and those read from the file; all 0 takes them off.
-            relook(s, move |l| l.light = [b, c, sharpen].iter().any(|x| *x != 0.0).then_some([b, c, sharpen]))?;
+            // Washout is a brightness and contrast too, so these replace it.
+            relook(s, move |l| {
+                l.light = [b, c, sharpen].iter().any(|x| *x != 0.0).then_some([b, c, sharpen]);
+                l.color.take_if(|(mode, _)| mode == "washout");
+            })?;
             edit_pic_fx(s, |fx| (fx.bright, fx.contrast) = (0, 0))
         })
         .params(r#"{"brightness"?: -100..100, "contrast"?: -100..100, "sharpen"?: -100..100}"#)
@@ -316,8 +362,13 @@ fn object_specs() -> Vec<CommandSpec> {
             let washout = mode == "washout";
             let known = ["grayscale", "sepia", "washout", "blackAndWhite", "tint"].contains(&mode.as_str());
             // One colour change at a time, from the picture's own colours: saturation 100 is those.
-            relook(s, move |l| l.color = (known || sat != 100.0).then_some((mode, sat)))?;
-            // (Washout is brightness and contrast in Word.)
+            // (Washout is brightness and contrast in Word, in place of the ones the picture has.)
+            relook(s, move |l| {
+                if washout {
+                    l.light = l.light.map(|[_, _, sharpen]| [0.0, 0.0, sharpen]).filter(|[_, _, sharpen]| *sharpen != 0.0);
+                }
+                l.color = (known || sat != 100.0).then_some((mode, sat));
+            })?;
             edit_pic_fx(s, |fx| if washout { (fx.bright, fx.contrast) = (0, 0) })
         })
         .params(r#"{"mode": "grayscale|sepia|washout|blackAndWhite|saturation|tint", "saturation"?: 0..400}"#)
@@ -421,7 +472,7 @@ fn object_specs() -> Vec<CommandSpec> {
         .params(r#"{"style": "simpleFrame|thickFrame|rounded|softEdge|shadow"} (replaces the picture's style and border)"#)
         .when(has_picture),
         CommandSpec::new("picture.border", "Picture Border", "Picture Format › Picture Styles", |s, v| {
-            let c = p::str(v, "color").and_then(Rgb::parse).unwrap_or(Rgb::BLACK);
+            let c = color_param(v)?.flatten().unwrap_or(Rgb::BLACK);
             let w = p::u64(v, "width").unwrap_or(4).clamp(1, 200) as u32;
             // Replaces the picture's border, keeping its style.
             relook(s, move |l| l.border = Some((c, w)))
@@ -451,17 +502,17 @@ fn object_specs() -> Vec<CommandSpec> {
             with_float(s, |f| f.wrap = wrap)
         })
         .params(r#"{"wrap": "inline|square|tight|through|topAndBottom|behindText|inFrontOfText"}"#)
-        .when(has_movable),
+        .when(has_placeable),
         CommandSpec::new("arrange.wrapText", "Wrap Text Sides", "Layout › Arrange", |s, v| {
             let side = p::str(v, "side").unwrap_or("bothSides");
             let side = WrapText::from_ooxml(side).ok_or_else(|| CmdError::Params(format!("unknown side {side:?}")))?;
             with_float(s, |f| f.wrap_text = side)
         })
         .params(r#"{"side": "bothSides|left|right|largest"}  (the sides of the selected Square, Tight or Through object text flows on; largest: the wider side, line by line)"#)
-        .when(has_movable),
+        .when(has_placeable),
         CommandSpec::new("arrange.moveWithText", "Move with Text", "Layout › Arrange › Wrap Text", |s, v| move_with_text(s, p::bool(v, "value").unwrap_or(true)))
             .params(r#"{"value": bool}  (true: Move with Text, the floating object's vertical position follows its paragraph; false: Fix Position on Page. It stays where it is)"#)
-            .when(has_floating),
+            .when(|s| if super::canvas::active_member(s).is_some() { Some(IN_CANVAS) } else { has_floating(s) }),
         CommandSpec::new("arrange.position", "Position", "Layout › Arrange", |s, v| {
             let preset = p::str(v, "preset").unwrap_or("middleCenter").to_string();
             let (x, y) = (p::f32(v, "x"), p::f32(v, "y"));
@@ -482,7 +533,7 @@ fn object_specs() -> Vec<CommandSpec> {
             })
         })
         .params(r#"{"preset"?: "topLeft|topCenter|topRight|middleLeft|middleCenter|middleRight|bottomLeft|bottomCenter|bottomRight", "x"?: pt, "y"?: pt}"#)
-        .when(has_movable),
+        .when(has_placeable),
         CommandSpec::new("arrange.bringToFront", "Bring to Front", "Layout › Arrange", |s, _| reorder(s, true, true)).when(has_floating),
         CommandSpec::new("arrange.bringForward", "Bring Forward", "Layout › Arrange", |s, _| reorder(s, true, false)).when(has_floating),
         CommandSpec::new("arrange.sendBackward", "Send Backward", "Layout › Arrange", |s, _| reorder(s, false, false)).when(has_floating),
@@ -490,44 +541,59 @@ fn object_specs() -> Vec<CommandSpec> {
         CommandSpec::new("arrange.bringInFrontOfText", "Bring in Front of Text", "Layout › Arrange", |s, _| {
             with_float(s, |f| f.wrap = Wrap::InFrontOfText)
         })
-        .when(has_movable),
+        .when(has_placeable),
         CommandSpec::new("arrange.sendBehindText", "Send Behind Text", "Layout › Arrange", |s, _| with_float(s, |f| f.wrap = Wrap::BehindText))
-            .when(has_movable),
+            .when(has_placeable),
         CommandSpec::new("arrange.align", "Align", "Layout › Arrange", |s, v| {
-            let h = p::str(v, "value").unwrap_or("center").to_string();
-            let tw = super::page::sect(s).text_width();
-            let w = selected_size(s).map_or(72.0, |(w, _)| w);
+            use doc4me_doc::para::Anchor;
+            let side = p::str(v, "value").unwrap_or("center");
+            // How much of the free room goes before the object.
+            let share = match side {
+                "left" | "top" => 0.0,
+                "center" | "middle" => 0.5,
+                "right" | "bottom" => 1.0,
+                other => return Err(CmdError::Params(format!("unknown alignment `{other}`"))),
+            };
+            let sect = super::page::sect(s);
+            let (to, room) = match p::str(v, "to").unwrap_or("margin") {
+                "margin" => (Anchor::Margin, (sect.text_width(), sect.text_height())),
+                "page" => (Anchor::Page, (sect.page_w, sect.page_h)),
+                other => return Err(CmdError::Params(format!("unknown place to align to `{other}`"))),
+            };
+            let down = matches!(side, "top" | "middle" | "bottom");
+            let (w, h) = selected_size(s).unwrap_or((72.0, 72.0));
             with_float(s, |f| {
                 if f.wrap == Wrap::Inline {
                     f.wrap = Wrap::Square;
                 }
-                f.h_rel = doc4me_doc::para::Anchor::Margin;
-                f.h_align = None;
-                f.x = match h.as_str() {
-                    "left" => 0.0,
-                    "right" => tw - w,
-                    _ => (tw - w) / 2.0,
-                };
+                if down {
+                    (f.v_rel, f.v_align, f.y) = (to, None, (room.1 - h) * share);
+                } else {
+                    (f.h_rel, f.h_align, f.x) = (to, None, (room.0 - w) * share);
+                }
             })
         })
-        .params(r#"{"value": "left|center|right"}"#)
-        .when(has_movable),
+        .params(r#"{"value"?: "left|center|right|top|middle|bottom" (default center), "to"?: "margin|page" (default margin)}"#)
+        .when(has_placeable),
         CommandSpec::new("arrange.selectionPane", "Selection Pane", "Layout › Arrange", objects_list).key("Alt+F10").pure(),
         CommandSpec::new("arrange.bounds", "Move or Resize", "Layout › Arrange", bounds)
             .params(r#"{"width"?: pt, "height"?: pt, "x"?: pt, "y"?: pt, "page"?: n}  (x/y: the top-left on page `page` (0-based, default its page); moving an inline object floats it), or "to": Pos (an In Line with Text object moves to that text position and stays inline)"#)
             .when(has_movable),
         CommandSpec::new("arrange.copyTo", "Copy to", "Layout › Arrange", copy_to)
             .params(r#"{"x": pt, "y": pt, "page"?: n} (Ctrl+drag: copy the selected object to this page point; the original and clipboard stay unchanged) | {"to": Pos} (a copy of an In Line with Text object at that text position)"#)
-            .when(has_movable),
+            .when(has_placeable),
         // Word's Layout dialog (Format Object): Position, Text Wrapping and Size together.
         CommandSpec::new("arrange.layout", "Layout", "Layout › Arrange › Position", layout_options)
             .params(
                 r#"{"horizontal"?: "left|center|right|inside|outside"|pt, "horizontalFrom"?: "margin|page|column|character|leftMargin|rightMargin|insideMargin|outsideMargin", "vertical"?: "top|center|bottom|inside|outside"|pt, "verticalFrom"?: "margin|page|paragraph|line|topMargin|bottomMargin|insideMargin|outsideMargin", "moveWithText"?: bool, "wrap"?: "inline|square|tight|through|topAndBottom|behindText|inFrontOfText", "wrapSide"?: "bothSides|left|right|largest", "top"?, "bottom"?, "left"?, "right"? (pt from the text), "width"?: pt, "height"?: pt, "rotation"?: degrees} (the selected picture, shape, text box or group; without settings it returns the current ones)"#,
             )
-            .when(has_movable),
+            .when(has_placeable),
         CommandSpec::new("arrange.nudge", "Nudge", "Layout › Arrange", |s, v| {
             let d = |k| p::f32(v, k).unwrap_or(0.0).clamp(-MAX_OFFSET, MAX_OFFSET);
             let (dx, dy) = (d("dx"), d("dy"));
+            if let Some(moved) = super::canvas::member_nudge(s, dx, dy) {
+                return moved;
+            }
             unalign(s)?;
             with_float(s, |f| {
                 f.x = (f.x + dx).clamp(-MAX_OFFSET, MAX_OFFSET);
@@ -561,8 +627,8 @@ fn object_specs() -> Vec<CommandSpec> {
         .params(r#"{"index"?: n}"#)
         .pure(),
         CommandSpec::new("shape.fill", "Shape Fill", "Shape Format › Shape Styles", |s, v| {
-            let set_color = v.get("color").is_some();
-            let c = p::str(v, "color").and_then(Rgb::parse);
+            let color = color_param(v)?;
+            let (set_color, c) = (color.is_some(), color.flatten());
             let transparency = p::f32(v, "transparency").map(|t| t.clamp(0.0, 100.0));
             let gradient = v.get("gradient").filter(|g| !g.is_null()).map(super::shape_fill::gradient).transpose()?;
             if gradient.is_some() && !matches!(selected(s), Some((_, InlineObject::Shape { .. }))) {
@@ -594,8 +660,8 @@ fn object_specs() -> Vec<CommandSpec> {
         .params(r#"{"color"?: "RRGGBB" | null, "transparency"?: %} | {"gradient": {"stops": [{"pos": %, "color": "RRGGBB", "transparency"?: %}, …] (two or more), "type"?: "linear|radial|rectangular|path", "angle"?: deg (linear only; 0 = left to right, 90 = top to bottom, the default), "scaled"?: bool (the angle follows the shape's proportions), "focus"?: [left, top, right, bottom] (percent insets of where a radial, rectangular or path gradient starts; default its center), "tile"?: [left, top, right, bottom], "rotateWithShape"?: bool}}  (a color replaces a gradient; a selected drawing canvas: its background color)"#)
         .when(has_shape_or_canvas),
         CommandSpec::new("shape.outline", "Shape Outline", "Shape Format › Shape Styles", |s, v| {
-            let set_color = v.get("color").is_some();
-            let c = p::str(v, "color").and_then(Rgb::parse);
+            let color = color_param(v)?;
+            let (set_color, c) = (color.is_some(), color.flatten());
             let w = p::f32(v, "width").map(|w| w.clamp(0.0, 72.0));
             let transparency = p::f32(v, "transparency").map(|t| t.clamp(0.0, 100.0));
             let dash = match p::str(v, "dash") {
@@ -757,6 +823,32 @@ pub fn text_box_target(s: &Session) -> Option<(Pos, u32)> {
     Some((Pos { off, ..after }, id))
 }
 
+/// What Shape Format is about: the selected object, or the text box (a drawing canvas's too) whose
+/// text the caret is in.
+pub fn selected_or_text_box(s: &Session) -> Option<(Pos, InlineObject)> {
+    selected(s).or_else(|| super::canvas::text_box_member(s).map(|(pos, _, o)| (pos, o.clone()))).or_else(|| edited_text_box(s))
+}
+
+/// The text box whose text the caret is in, standing in the text by itself.
+fn edited_text_box(s: &Session) -> Option<(Pos, InlineObject)> {
+    let (pos, id) = text_box_target(s).filter(|_| selected(s).is_none())?;
+    let o = s.doc.para_at(&pos)?.object_at(pos.off)?;
+    matches!(o, InlineObject::Shape { story: Some(story), .. } if *story == id).then(|| (pos.clone(), o.clone()))
+}
+
+/// Pick the text box the caret is in as if it were clicked on its border, for a pane that formats
+/// it; returns the selection to go back to.
+pub fn pick_text_box(s: &mut Session) -> Option<Selection> {
+    let member = super::canvas::text_box_member(s).map(|(pos, index, _)| (pos, Some(index)));
+    let (pos, index) = member.or_else(|| edited_text_box(s).map(|(pos, _)| (pos, None)))?;
+    let end = Pos { off: pos.off.checked_add(doc4me_doc::para::OBJ.len_utf8())?, ..pos.clone() };
+    let before = std::mem::replace(&mut s.sel, Selection { anchor: pos, focus: end });
+    if let Some(index) = index {
+        super::canvas::pick(s, index);
+    }
+    Some(before)
+}
+
 /// Change the target text box's text direction, alignment or link.
 pub(crate) fn set_text_body(s: &mut Session, f: impl Fn(&mut TextBody)) -> CmdResult {
     let (pos, id) = text_box_target(s).ok_or_else(|| CmdError::Disabled(NO_TEXT_BOX.into()))?;
@@ -831,8 +923,12 @@ pub fn selected(s: &Session) -> Option<(Pos, InlineObject)> {
 }
 
 /// The pictures and shapes in the selection (at most `max`), or the one just before a collapsed
-/// caret.
+/// caret. A canvas member picked on its own stands alone, at its canvas's position: what changes
+/// the object there ([`edit_obj`]) changes the member.
 pub fn selected_all(s: &Session, max: usize) -> Vec<(Pos, InlineObject)> {
+    if let Some((pos, _, member)) = super::canvas::selected_member(s) {
+        return vec![(pos, member.clone())];
+    }
     let mut out = Vec::new();
     let (a, b) = s.sel.ordered();
     let max = if a == b { 1 } else { max };
@@ -858,6 +954,28 @@ pub fn selected_all(s: &Session, max: usize) -> Vec<(Pos, InlineObject)> {
         }
     }
     out
+}
+
+/// Whether a picture is among the objects selected, whichever was picked first: those the selection
+/// spans and those added to it.
+pub fn has_picture_among(s: &Session) -> bool {
+    let picture = |o: &InlineObject| matches!(o, InlineObject::Image { .. });
+    if let Some((_, _, member)) = super::canvas::selected_member(s) {
+        return picture(member);
+    }
+    if picked_objects(s).iter().any(|pos| s.doc.para_at(pos).and_then(|p| p.object_at(pos.off)).is_some_and(picture)) {
+        return true;
+    }
+    let (a, b) = s.sel.ordered();
+    if a == b {
+        return selected(s).is_some_and(|(_, o)| picture(&o));
+    }
+    s.doc.paths_between(&a, &b).iter().filter_map(|path| Some((path, s.doc.para(a.story, path)?))).any(|(path, p)| {
+        p.object_offsets()
+            .into_iter()
+            .filter(|&off| (*path != a.path || off >= a.off) && (*path != b.path || off < b.off))
+            .any(|off| p.object_at(off).is_some_and(picture))
+    })
 }
 
 /// Most shapes one `shape.effects` changes.
@@ -972,6 +1090,9 @@ const MAX_OFFSET: f32 = 4000.0;
 
 /// Resize and/or move the selected object (dragging its frame or handles).
 fn bounds(s: &mut Session, v: &Value) -> CmdResult {
+    if let Some(moved) = super::canvas::member_bounds(s, v) {
+        return moved;
+    }
     let (pos, obj) = selected(s).ok_or_else(|| CmdError::Disabled("no picture or shape selected".into()))?;
     let in_text = text_target(v, &obj)?;
     if let Some(at) = &in_text {
@@ -1596,6 +1717,10 @@ pub(crate) fn nearest_line(layout: &doc4me_layout::DocLayout, page: usize, y: f3
 /// The size object `o` at `pos` shows: its own, or the one the page gives a floating one sized as
 /// a share of the page or a margin.
 pub fn shown_size(s: &mut Session, pos: &Pos, o: &InlineObject) -> (f32, f32) {
+    // The page has only the canvas at a member's place.
+    if super::canvas::active_member(s).is_some_and(|(at, ..)| at == *pos) {
+        return obj_size(o);
+    }
     let shared = o.frame().is_some_and(|(_, _, f)| f.wrap != Wrap::Inline && (f.rel_w.is_some() || f.rel_h.is_some()));
     if shared && let Some(hit) = s.layout().object(pos, s.page_hint) {
         return (hit.rect.w, hit.rect.h);
@@ -1605,7 +1730,7 @@ pub fn shown_size(s: &mut Session, pos: &Pos, o: &InlineObject) -> (f32, f32) {
 
 /// The size the selected object shows, `None` with none selected.
 pub fn selected_size(s: &mut Session) -> Option<(f32, f32)> {
-    let (pos, o) = selected(s)?;
+    let (pos, o) = selected_or_text_box(s)?;
     Some(shown_size(s, &pos, &o))
 }
 
@@ -1653,16 +1778,16 @@ fn alt_text(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 fn with_obj(s: &mut Session, f: impl Fn(&mut InlineObject)) -> CmdResult {
-    if let Some(result) = super::canvas::edit_selected_member(s, &f) {
-        return result;
-    }
     let (pos, _) = selected(s).ok_or_else(|| CmdError::Disabled("no picture or shape selected".into()))?;
     let o = edit_obj(s, &pos, f)?;
     Ok(json!({"object": serde_json::to_value(o).unwrap_or(Value::Null)}))
 }
 
-/// Change the object at `pos`; returns it afterwards.
+/// Change the object at `pos`, or the active member of the canvas there; returns it afterwards.
 pub(crate) fn edit_obj(s: &mut Session, pos: &Pos, f: impl Fn(&mut InlineObject)) -> Result<InlineObject, CmdError> {
+    if let Some(changed) = super::canvas::edit_member_object(s, pos, &f) {
+        return changed;
+    }
     let para = s.doc.para_mut(pos.story, &pos.path)?;
     let o = para.object_at_mut(pos.off).ok_or_else(|| CmdError::Failed("object vanished".into()))?;
     f(o);
@@ -1741,6 +1866,9 @@ pub(crate) fn bring_to_front(s: &mut Session) -> CmdResult {
 }
 
 fn reorder(s: &mut Session, forward: bool, extreme: bool) -> CmdResult {
+    if let Some(moved) = super::canvas::member_reorder(s, forward, extreme) {
+        return moved;
+    }
     let (pos, object) = selected(s).ok_or_else(|| CmdError::Disabled("no object selected".into()))?;
     let (_, _, float) = object.frame().ok_or_else(|| CmdError::Disabled("no floating object selected".into()))?;
     let behind = float.wrap == Wrap::BehindText;
@@ -1785,7 +1913,7 @@ fn reorder(s: &mut Session, forward: bool, extreme: bool) -> CmdResult {
 
 /// A picture's original size in points, less what is cropped: the pixels, at 96 per inch, of the
 /// bitmap its adjustments started from.
-fn original_size(s: &Session, o: &InlineObject) -> Option<(f32, f32)> {
+pub(crate) fn original_size(s: &Session, o: &InlineObject) -> Option<(f32, f32)> {
     let InlineObject::Image { media, crop, .. } = o else { return None };
     let key = s.originals.get(media).unwrap_or(media);
     let bytes = s.doc.media.get(key).or_else(|| s.doc.media.get(media))?;
@@ -2402,8 +2530,11 @@ fn target_objects(s: &Session, targets: crate::ObjectTargets) -> Vec<Pos> {
 
 /// Why a command that changes objects can't run, given `enabled`'s answer for the selected one.
 pub(crate) fn why_no_target(s: &Session, targets: crate::ObjectTargets, enabled: Option<&'static str>) -> Option<&'static str> {
-    if enabled.is_none() || super::canvas::selected_member(s).is_some() {
+    if enabled.is_none() || enabled == Some(IN_CANVAS) || super::canvas::selected_member(s).is_some() {
         return enabled;
+    }
+    if let Some((_, _, member)) = super::canvas::text_box_member(s) {
+        return if (targets.takes)(member) { None } else { enabled };
     }
     // The selected object's own reason stands; another one, or the caret's text box, can still do.
     let first = selected(s).map(|(p, _)| p);
@@ -2416,6 +2547,12 @@ pub(crate) fn why_no_target(s: &Session, targets: crate::ObjectTargets, enabled:
 /// Run a command that changes the selected object on each object it is for, then put the
 /// selection back.
 pub(crate) fn run_on_objects(s: &mut Session, targets: crate::ObjectTargets, run: fn(&mut Session, &Value) -> CmdResult, v: &Value) -> CmdResult {
+    // The caret in a canvas's text box: the command changes that member.
+    if let Some((pos, index, member)) = super::canvas::text_box_member(s)
+        && (targets.takes)(member)
+    {
+        return super::canvas::with_member(s, pos, index, |s| run(s, v));
+    }
     let mut at = if super::canvas::selected_member(s).is_some() { Vec::new() } else { target_objects(s, targets) };
     if !targets.each {
         at.truncate(1);
@@ -2484,8 +2621,14 @@ fn with_targets(spec: CommandSpec) -> CommandSpec {
         | "picture.reset"
         | "picture.style"
         | "picture.border" => spec.each(is_image),
-        "arrange.moveWithText" | "arrange.bounds" | "arrange.layout" | "object.altText" | "shape.format" => spec.object(is_movable),
-        "arrange.nudge" => spec.object(|o| is_movable(o) && o.is_floating()),
+        "arrange.bounds" | "arrange.layout" | "object.altText" | "shape.format" => spec.object(is_movable),
+        "arrange.moveWithText"
+        | "arrange.nudge"
+        | "arrange.bringToFront"
+        | "arrange.bringForward"
+        | "arrange.sendBackward"
+        | "arrange.sendToBack" => spec.object(|o| is_movable(o) && o.is_floating()),
+        "shape.cornerRadius" => spec.object(|o| matches!(o, InlineObject::Shape { kind: doc4me_doc::para::ShapeKind::RoundedRectangle, .. })),
         _ => spec,
     }
 }
@@ -2649,7 +2792,9 @@ fn ungroup(s: &mut Session, _: &Value) -> CmdResult {
     }
     let InlineObject::Group { w, h, float, .. } = &obj else { return Err(CmdError::Disabled("select a group first".into())) };
     // Its offsets, explicit: the members are placed from the same anchor.
-    let pos = if float.wrap == Wrap::Inline {
+    // In line with text it is drawn at its own size, whatever share it holds.
+    let was_inline = float.wrap == Wrap::Inline;
+    let pos = if was_inline {
         if pos.path.depth() > 0 || !movable_story(s, pos.story) {
             return Err(CmdError::Disabled("only groups in the body text, headers and footers can be ungrouped in line with text".into()));
         }
@@ -2662,9 +2807,18 @@ fn ungroup(s: &mut Session, _: &Value) -> CmdResult {
     let obj = s.doc.para_at(&pos).and_then(|p| p.object_at(pos.off)).cloned().ok_or_else(|| CmdError::Failed("object vanished".into()))?;
     // A group sized as a share of the page shows its members at the size it is drawn at: they
     // take their places and sizes there, not the share (each would be all of it).
-    let (w, h) = shown_size(s, &pos, &obj);
+    let (w, h) = if was_inline { obj_size(&obj) } else { shown_size(s, &pos, &obj) };
     let Some((_, _, float)) = obj.frame() else { return Err(CmdError::Failed("object vanished".into())) };
+    let shares = if was_inline { (None, None) } else { (float.rel_w, float.rel_h) };
     let float = Float { rel_w: None, rel_h: None, ..float.clone() };
+    // A member drawn past the 4000 pt an object's own size stops at keeps the size it showed, as
+    // a share of what the group's is a share of; a smaller one takes its size outright.
+    let whole = share_wholes(s, &pos, shares, (w, h))?;
+    let part = |share: Option<doc4me_doc::para::RelSize>, member: f32, whole: f32| {
+        let r = share.filter(|_| member > MAX_OFFSET && whole > 0.0)?;
+        let pct = 100_000.0 * f64::from(member) / f64::from(whole);
+        Some(doc4me_doc::para::RelSize { pct: pct.round().clamp(1.0, f64::from(u32::MAX)) as u32, ..r })
+    };
     // Each member where the group shows it: the group's turn moves its centre about the group's
     // centre and adds to its own turn.
     let members: Vec<InlineObject> = shown_members(&obj, [0.0, 0.0, w, h])
@@ -2680,6 +2834,7 @@ fn ungroup(s: &mut Session, _: &Value) -> CmdResult {
                 let alt = std::mem::take(&mut f.alt);
                 *f = Float { x: (float.x + x).clamp(-MAX_OFFSET, MAX_OFFSET), y: (float.y + y).clamp(-MAX_OFFSET, MAX_OFFSET), alt, ..float.clone() };
                 f.set_spin(spin);
+                (f.rel_w, f.rel_h) = (part(shares.0, mw, whole.0), part(shares.1, mh, whole.1));
             }
             c
         })
@@ -2699,6 +2854,34 @@ fn ungroup(s: &mut Session, _: &Value) -> CmdResult {
     s.sel = Selection { anchor: first.clone(), focus: Pos { off: first.off + len, ..first } };
     s.also_selected = placed.into_iter().skip(1).collect();
     sel_result(s)
+}
+
+/// The lengths (across, down) the shares of the object at `pos`, drawn `shown`, are shares of on
+/// its page in this view; 0 without a share. A share is drawn at most [`MAX_SHARE_LEN`] long: past
+/// that the length is read from the object laid out at the whole of it.
+fn share_wholes(
+    s: &mut Session,
+    pos: &Pos,
+    shares: (Option<doc4me_doc::para::RelSize>, Option<doc4me_doc::para::RelSize>),
+    shown: (f32, f32),
+) -> Result<(f32, f32), CmdError> {
+    use doc4me_doc::para::{MAX_SHARE_LEN, RelSize};
+    // Only lengths past an object's own limit are kept as shares.
+    if shown.0.max(shown.1) <= MAX_OFFSET || shares == (None, None) {
+        return Ok((0.0, 0.0));
+    }
+    let of = |r: Option<RelSize>, len: f32| r.filter(|r| r.pct > 0).map_or(0.0, |r| len / (r.pct as f32 / 100_000.0));
+    if shown.0.max(shown.1) < MAX_SHARE_LEN {
+        return Ok((of(shares.0, shown.0), of(shares.1, shown.1)));
+    }
+    let whole = |r: Option<RelSize>| r.map(|r| RelSize { pct: 100_000, ..r });
+    let full = (whole(shares.0), whole(shares.1));
+    edit_float(s, pos, |f| (f.rel_w, f.rel_h) = full)?;
+    s.touch();
+    let rect = s.layout().object(pos, s.page_hint).map(|h| h.rect);
+    edit_float(s, pos, |f| (f.rel_w, f.rel_h) = shares)?;
+    s.touch();
+    Ok(rect.map_or((0.0, 0.0), |r| (of(full.0, r.w), of(full.1, r.h))))
 }
 
 /// A group's members as it shows them in its frame `[x, y, w, h]`: each member's unturned frame

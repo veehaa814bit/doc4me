@@ -35,7 +35,7 @@ pub(crate) fn track(app: &mut WordApp, ctx: &Context) {
     {
         // Not the ribbon's own boxes (Font, Font Size): after those the page gets the keyboard.
         let top = app.canvas.viewport.map_or(0.0, |v| v.min.y);
-        let beside = ctx.read_response(id).is_some_and(|r| r.rect.max.y > top);
+        let beside = crate::widgets::place(ctx, id).is_some_and(|r| r.max.y > top);
         app.field_clipboard.field = beside.then_some(id);
     }
     let Some((event, frames)) = app.field_clipboard.pending.take() else { return };
@@ -57,7 +57,7 @@ pub(crate) fn track(app: &mut WordApp, ctx: &Context) {
 /// that a field knows.
 pub(crate) fn route(app: &mut WordApp, id: &str) -> bool {
     let (Some(field), Some(ctx)) = (app.field_clipboard.field, app.ctx.clone()) else { return false };
-    if !matches!(id, "edit.cut" | "edit.copy" | "edit.paste" | "edit.pasteText" | "edit.pasteMerge") || ctx.read_response(field).is_none() {
+    if !matches!(id, "edit.cut" | "edit.copy" | "edit.paste" | "edit.pasteText" | "edit.pasteMerge") || crate::widgets::place(&ctx, field).is_none() {
         return false;
     }
     let event = match id {

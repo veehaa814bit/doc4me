@@ -262,7 +262,7 @@ fn apply_to(s: &mut Session, target: fn(&Session) -> Option<(Pos, Pos)>, f: &dyn
             }
         }
         None => {
-            let mut pend = s.typing_props();
+            let mut pend = s.caret_props();
             f(&mut pend);
             s.pending = Some(pend);
             // An empty paragraph's mark takes the formatting too (so it shows the new size).
@@ -305,7 +305,7 @@ fn resolved(s: &Session) -> Vec<ResolvedChar> {
     let Some((a, b)) = target(s).filter(|_| !waiting) else {
         let f = &s.sel.focus;
         let style = s.doc.para_at(f).and_then(|p| p.props.style.clone());
-        out.push(s.doc.styles.resolve_char(style.as_deref(), &s.typing_props()));
+        out.push(s.doc.styles.resolve_char(style.as_deref(), &s.caret_props()));
         return out;
     };
     for path in s.doc.paths_between(&a, &b) {
@@ -335,7 +335,7 @@ fn resolved(s: &Session) -> Vec<ResolvedChar> {
         let style = p.and_then(|p| p.props.style.clone());
         // An empty selected text box has only its paragraph mark, which is what gets formatted.
         let empty_box = selected_text_box(s).and(p).map(|p| &p.mark);
-        out.push(s.doc.styles.resolve_char(style.as_deref(), empty_box.unwrap_or(&s.typing_props())));
+        out.push(s.doc.styles.resolve_char(style.as_deref(), empty_box.unwrap_or(&s.caret_props())));
     }
     out
 }
@@ -534,7 +534,7 @@ fn target_has_highlight(s: &Session, h: Highlight) -> bool {
     // what is typed next, not the word it's in.
     if selection(s).is_none() {
         let style = s.doc.para_at(&s.sel.focus).and_then(|p| p.props.style.as_deref());
-        return seen || matches(style, &s.typing_props());
+        return seen || matches(style, &s.caret_props());
     }
     seen || resolved(s).iter().all(|r| r.highlight == h.rgb())
 }
@@ -1346,11 +1346,12 @@ pub fn state(s: &Session) -> Value {
     let font = same(&|r| json!(r.font));
     // The font's substitute when it isn't installed: the face its text is drawn in.
     let shown_as = font.as_str().and_then(|f| super::font::shown_as_in(&s.doc, f));
-    json!({
+    let mut state = json!({
         "font": font,
         "fontShownAs": shown_as,
         "fontCs": same(&|r| json!(r.font_cs)),
-        "fontEastAsia": same(&|r| json!(r.font_ea)),
+        // A theme slot without a face uses the run's ordinary font, as layout does.
+        "fontEastAsia": same(&|r| if r.font_ea.is_none() && r.font_ea_theme.is_some() { json!(r.font) } else { json!(r.font_ea) }),
         "size": same(&|r| json!(r.size)),
         "sizeCs": same(&|r| json!(r.size_cs)),
         "bold": s.math.as_ref().map_or_else(|| all.iter().all(shown_bold), |m| super::equation::bold_shown(s, m)),
@@ -1391,7 +1392,10 @@ pub fn state(s: &Session) -> Value {
         "lang": same(&|r| json!(r.lang)),
         "langBidi": same(&|r| json!(r.lang_bidi)),
         "noProof": all.iter().all(|r| r.no_proof),
-    })
+    });
+    // Apart: the macro above is at its nesting limit.
+    state["namedEastAsianFont"] = json!(all.iter().any(|r| r.font_ea.as_deref().is_some_and(|f| !f.trim().is_empty())));
+    state
 }
 
 #[cfg(test)]

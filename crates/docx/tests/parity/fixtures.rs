@@ -1795,9 +1795,13 @@ fn a_list_level_without_a_list_takes_the_style_s_list() {
     assert_eq!(d.styles.resolve_para(&p[0].props).numbering.map(|n| (n.num, n.level)), Some((15, 2)));
     assert_eq!(p[1].props.numbering.map(|n| (n.num, n.level)), Some((15, 2)), "a paragraph's own level, its style's list");
     assert_eq!(p[2].props.numbering, None);
-    // Saved and read again it is an ordinary list reference.
-    let again = doc4me_docx::read(&doc4me_docx::write(&d).unwrap()).unwrap();
-    assert_eq!(again.styles.get("Heading3").and_then(|s| s.para.numbering).map(|n| (n.num, n.level)), Some((15, 2)));
+    // Saved, a style's level is still a level alone, so its list goes on following the base's.
+    let bytes = doc4me_docx::write(&d).unwrap();
+    let again = doc4me_docx::read(&bytes).unwrap();
+    for (id, level, from_base) in [("Heading2", 1, false), ("Heading3", 2, true), ("Heading4", 3, true)] {
+        let st = again.styles.get(id).unwrap();
+        assert_eq!((st.para.numbering.map(|n| (n.num, n.level)), st.numbering_from_base), (Some((15, level)), from_base), "{id}");
+    }
 }
 
 /// `w:hideMark` on a cell is read and written back (it was dropped, and the empty rows NIH's

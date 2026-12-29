@@ -1,6 +1,6 @@
 # Typing parity with Word
 
-> **Last reviewed:** 2026-11-18 · **Last updated:** 2026-12-28 · **Change:** Check boxes in the text are reached with the arrow keys, ticked with Space and deleted whole; arrow keys follow what is seen in right-to-left and merged table cells.
+> **Last reviewed:** 2026-11-18 · **Last updated:** 2026-12-29 · **Change:** Escape in a text box selects the box; an input method's deletions keep the controls and objects beside the text and are one undo step with what replaces them. Before: check boxes in the text are reached with the arrow keys, ticked with Space and deleted whole.
 
 What Word does when you type, observed black-box (same keystrokes typed into Word and
 Doc4Me, results read back paragraph by paragraph) and pinned by tests in

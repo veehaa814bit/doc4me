@@ -172,6 +172,7 @@ The [justification review](readiness/justification-review-2026-11-13.md) records
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-29 | minor | Table style parts lay out with their own horizontal and vertical alignment, borders and indent, later parts over earlier ones; members of a drawing canvas are hit where they are drawn (follows WordCraft) |
 | 2026-12-29 | minor | Inline pictures turned without recorded room, partial cell margins, zero margins without a default table style, ODT padding, table space and tab origin, warped text in grouped text boxes, Times New Roman where no font is named (follows WordCraft) |
 | 2026-12-29 | minor | Text frames with notes, floats and page ends, raised and lowered pictures and text, tab leaders on Word's grid, tall table rows, floating tables, script fonts and combining marks, line-end kerning, row borders (`w:tblPrEx`), columns under 4 pt, turned text in at-least rows, notes continued in vertically aligned sections (follows WordCraft) |
 | 2026-12-28 | minor | Automatic space between Asian and Latin text, equations wrapped inside brackets, centred equation rows, and stand-ins for symbols the math font lacks (follows WordCraft) |

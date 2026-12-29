@@ -267,6 +267,26 @@ pub fn items_without(g: &SmartArtSpec, i: usize) -> Value {
     json!({"items": items})
 }
 
+/// Text typed on the page with a SmartArt graphic selected goes on at the end of its current item
+/// (the first when none is), as one undo step, and opens the Text Pane. Returns whether a graphic
+/// took it: typing never replaces one.
+pub(crate) fn type_into(app: &mut WordApp, typed: &str) -> bool {
+    let Some(g) = doc4me_engine::cmd::smart_art::selected_smart_art(&app.session) else { return false };
+    let i = app.smart_art_item.filter(|i| *i < g.items.len()).unwrap_or(0);
+    let Some(item) = g.items.get(i) else { return true };
+    let text = format!("{}{typed}", item.text);
+    if app.canvas.smart_art_run == Some((i, app.session.undo_depth(), app.session.rev())) {
+        app.session.join_next_undo();
+    }
+    // A refusal is on the status bar.
+    if app.run("smartArt.items", items_with(&g, i, &text)).is_ok() {
+        app.smart_art_item = Some(i);
+        let _ = app.run("smartArt.textPane", json!({"value": true}));
+        app.canvas.smart_art_run = Some((i, app.session.undo_depth(), app.session.rev()));
+    }
+    true
+}
+
 /// The Text Pane: a row per item, indented by level. Typing changes the graphic as you go (one
 /// undo step per item typed in); Enter adds an item after the current one.
 pub fn text_pane(app: &mut WordApp, ui: &mut Ui) {

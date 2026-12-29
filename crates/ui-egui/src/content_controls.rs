@@ -169,6 +169,7 @@ pub fn clicks(app: &mut WordApp, resp: &egui::Response) {
 fn click_toggle(app: &mut WordApp, at: &Pos) {
     let _ = app.run("caret.set", json!({"pos": at}));
     let _ = toggle(app, at);
+    app.canvas.want_focus = true;
 }
 
 /// Tells assistive technology about the check boxes and radio choices on the page; returns the
@@ -684,3 +685,7 @@ mod tests {
         assert_eq!(reported(&h), [on, off], "the document is protected");
     }
 }
+
+#[cfg(test)]
+#[path = "window_tests/content_controls.rs"]
+mod window_content_controls;

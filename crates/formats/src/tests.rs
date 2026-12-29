@@ -1268,3 +1268,44 @@ fn rtf_notes(d: &Document) -> (Vec<String>, Vec<String>) {
     let comments = d.comments.values().filter_map(|c| d.parts.get(&c.part)).map(|p| story(&p.blocks)).collect();
     (notes, comments)
 }
+
+/// A cell's own borders, vertical alignment, fill and width are read from HTML and survive RTF
+/// and OpenDocument.
+#[test]
+fn cell_borders_alignment_and_width_survive_every_table_format() {
+    use doc4me_doc::props::{Border, BorderStyle, Borders, VAlign};
+    use doc4me_doc::{Block, Document, Rgb, Table};
+    let red = Border { style: BorderStyle::Double, width: 1.5, color: Some(Rgb(0xC0, 0, 0)), space: 0.0 };
+    let mut t = Table::new(2, 2, 300.0);
+    t.grid = vec![100.0, 200.0];
+    for r in &mut t.rows {
+        for (c, w) in r.cells.iter_mut().zip([100.0, 200.0]) {
+            c.props.width = Some(w);
+        }
+    }
+    let cell = &mut t.rows[0].cells[1].props;
+    cell.valign = Some(VAlign::Bottom);
+    cell.shading = Some(Rgb(0xFF, 0xEE, 0));
+    cell.borders = Some(Borders { top: Some(red), bottom: Some(red), left: Some(red), right: Some(red), ..Default::default() });
+    t.rows[1].cells[0].props.valign = Some(VAlign::Center);
+    let mut d = Document::from_text("");
+    d.body.insert(0, std::sync::Arc::new(Block::Table(t)));
+    let html = crate::html::import(
+        "<table><tr><td style='width:100pt'>a</td><td style='width:200pt;vertical-align:bottom;background:#FFEE00;border:1.5pt double #C00000'>b</td></tr>\
+         <tr><td valign=middle>c</td><td>d</td></tr></table>",
+    );
+    let rtf = crate::rtf::import(crate::rtf::export(&d).unwrap().as_bytes()).unwrap();
+    let odt = crate::odt::import(&crate::odt::export(&d).unwrap()).unwrap();
+    for (name, back) in [("html", html), ("rtf", rtf), ("odt", odt)] {
+        let t = back.body.iter().find_map(|b| b.as_table()).unwrap_or_else(|| panic!("{name}: no table"));
+        let c = &t.rows[0].cells[1].props;
+        assert_eq!((c.valign, c.shading), (Some(VAlign::Bottom), Some(Rgb(0xFF, 0xEE, 0))), "{name}");
+        let b = c.borders.unwrap_or_else(|| panic!("{name}: no borders"));
+        for e in [b.top, b.bottom, b.left, b.right] {
+            assert_eq!(e.map(|e| (e.style, e.color)), Some((red.style, red.color)), "{name}: {b:?}");
+            assert!(e.is_some_and(|e| (e.width - 1.5).abs() < 0.3), "{name}: {e:?}");
+        }
+        assert_eq!(t.rows[1].cells[0].props.valign, Some(VAlign::Center), "{name}");
+        assert!((t.grid[0] - 100.0).abs() < 2.0 && (t.grid[1] - 200.0).abs() < 2.0, "{name}: {:?}", t.grid);
+    }
+}

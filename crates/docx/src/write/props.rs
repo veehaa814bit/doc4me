@@ -258,6 +258,16 @@ pub fn rpr(w: &mut W, c: &CharProps) {
     }
 }
 
+/// A `w:vAlign` value.
+pub fn valign_val(a: VAlign) -> &'static str {
+    match a {
+        VAlign::Top => "top",
+        VAlign::Center => "center",
+        VAlign::Justify => "both",
+        VAlign::Bottom => "bottom",
+    }
+}
+
 pub fn align_val(a: Align) -> &'static str {
     match a {
         Align::Left => "left",
@@ -345,7 +355,10 @@ pub fn ppr_inner(w: &mut W, p: &ParaProps, framed: bool, num_change: Option<&Cha
         w.open("w:numPr", &[]);
         if let Some(nr) = p.numbering {
             w.val("w:ilvl", &n(nr.level.min(8) as i64));
-            w.val("w:numId", &n(nr.num as i64));
+            // A style's level alone: the list is its base style's.
+            if nr.num != crate::read::props::LEVEL_ONLY {
+                w.val("w:numId", &n(nr.num as i64));
+            }
         }
         if let Some(a) = num_change {
             let refs: Vec<(&str, &str)> = a.iter().map(|(k, v)| (*k, v.as_str())).collect();
@@ -729,11 +742,8 @@ fn tcpr_inner(w: &mut W, c: &CellProps) {
     if c.text_direction.is_turned() || c.text_direction_set {
         w.val("w:textDirection", c.text_direction.ooxml());
     }
-    match c.valign {
-        VAlign::Top => {}
-        VAlign::Center => w.val("w:vAlign", "center"),
-        VAlign::Justify => w.val("w:vAlign", "both"),
-        VAlign::Bottom => w.val("w:vAlign", "bottom"),
+    if let Some(a) = c.valign {
+        w.val("w:vAlign", valign_val(a));
     }
     // CT_TcPr: hideMark comes after vAlign.
     if c.hide_mark {

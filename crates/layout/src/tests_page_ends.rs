@@ -93,7 +93,7 @@ fn split_valign_lines(valign: doc4me_doc::props::VAlign, left: usize, after: f32
     let mut t = Table::new(1, 2, 328.0);
     t.props.style = None;
     t.props.cell_margins = Some([0.0; 4]);
-    t.rows[0].cells[0].props.valign = valign;
+    t.rows[0].cells[0].props.valign = Some(valign);
     t.rows[0].cells[0].blocks = (0..left).map(|i| para(&format!("Label {i}"), plain.clone())).collect();
     t.rows[0].cells[1].blocks = (0..30).map(|i| para(&format!("Line {i}"), plain.clone())).collect();
     d.body = vec![para("Filler", ParaProps { line_spacing: Some(LineSpacing::Exactly(100.0)), ..plain }), Arc::new(Block::Table(t))];
@@ -138,7 +138,7 @@ fn merge_label_and_rows_bottom(rows: &[(f32, doc4me_doc::props::HeightRule, bool
         row.cells[1].blocks = vec![para(if i == 0 { "LABEL" } else { "" })];
         row.cells[1].props.vmerge = if i == 0 { VMerge::Restart } else { VMerge::Continue };
     }
-    t.rows[0].cells[1].props.valign = VAlign::Bottom;
+    t.rows[0].cells[1].props.valign = Some(VAlign::Bottom);
     d.body = vec![std::sync::Arc::new(Block::Table(t)), doc4me_doc::para_block(Paragraph::with_text("after", Default::default()))];
     let l = lay(&d);
     let items = &l.pages[0].items;
@@ -174,7 +174,7 @@ fn split_row_beside_a_note(valign: doc4me_doc::props::VAlign, note: &ParaProps) 
     let mut t = Table::new(1, 3, 328.0);
     t.props.style = None;
     t.props.cell_margins = Some([0.0; 4]);
-    t.rows[0].cells[0].props.valign = valign;
+    t.rows[0].cells[0].props.valign = Some(valign);
     t.rows[0].cells[0].blocks = vec![para("Label", plain.clone())];
     t.rows[0].cells[1].blocks = (0..30).map(|i| para(&format!("Line {i}"), plain.clone())).collect();
     let spacer = ParaProps { line_spacing: Some(LineSpacing::Exactly(160.0)), ..plain.clone() };

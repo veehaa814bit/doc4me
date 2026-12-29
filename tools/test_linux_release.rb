@@ -282,6 +282,45 @@ class PlatformReleaseTest < Minitest::Test
     refute_includes calls, "--notes-file"
   end
 
+  def test_generic_release_workflow_skips_missing_notes_and_publishes
+    workflow = YAML.load_file(File.expand_path("../.github/workflows/release_yml", __dir__), aliases: true)
+    steps = workflow.fetch("jobs").fetch("publish").fetch("steps")
+    notes_script = steps.find { |step| step["name"] == "Write the release notes" }.fetch("run")
+    publish_script = steps.find { |step| step["name"] == "Create the tag and the Release" }.fetch("run")
+
+    FileUtils.rm_f("#{@dir}/notes.md")
+    FileUtils.mkdir_p("#{@dir}/workflow/tools")
+    FileUtils.cp(File.join(__dir__, "release_notes.py"), "#{@dir}/workflow/tools/release_notes.py")
+    File.write("#{@dir}/workflow/tools/test_release_notes.py", "")
+    out, err, status = Open3.capture3(@env, "bash", "--noprofile", "--norc", "-eo", "pipefail",
+                                      stdin_data: notes_script, chdir: @dir)
+    assert status.success?, err
+    assert_includes out, "No release notes found"
+    refute File.exist?("#{@dir}/notes.md")
+
+    File.write("#{@dir}/bin/gh", <<~'MOCK')
+      #!/usr/bin/env ruby
+      dir = ENV.fetch("TEST_STATE")
+      File.open("#{dir}/calls", "a") { |file| file.puts ARGV.join(" ") }
+      if ARGV[0, 2] == ["release", "create"]
+        notes_index = ARGV.index("--notes")
+        abort "missing empty release notes" unless notes_index && ARGV[notes_index + 1] == ""
+        File.write("#{dir}/created", "yes")
+        exit
+      end
+      warn "gh: error (HTTP 404)"
+      exit 1
+    MOCK
+    FileUtils.chmod(0o755, "#{@dir}/bin/gh")
+    out, err, status = Open3.capture3(@env, "bash", "--noprofile", "--norc", "-eo", "pipefail",
+                                     stdin_data: publish_script, chdir: @dir)
+    assert status.success?, "#{out}\n#{err}"
+    assert File.exist?("#{@dir}/created")
+    calls = File.read("#{@dir}/calls")
+    assert_includes calls, "--notes "
+    refute_includes calls, "--notes-file"
+  end
+
   def test_replaces_existing_tag_and_release
     File.write("#{@dir}/ref", "old-commit")
     File.write("#{@dir}/release-id", "42")

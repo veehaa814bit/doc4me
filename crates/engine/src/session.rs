@@ -226,6 +226,13 @@ fn default_read_zoom() -> f32 {
     1.0
 }
 
+impl ViewState {
+    /// Whether the window fills the screen: Full Screen, Focus or Full Screen View.
+    pub fn fills_screen(&self) -> bool {
+        self.full_screen || self.focus_mode || self.full_screen_view
+    }
+}
+
 impl Default for ViewState {
     fn default() -> Self {
         ViewState {
@@ -314,6 +321,40 @@ pub struct FindState {
     pub highlights: Option<(u64, Vec<(Pos, Pos)>)>,
 }
 
+/// Whether `before` in `bare` and `after` in `inked`, the same document with one more pen stroke,
+/// are the same place in the text.
+fn same_place_after_stroke(bare: &Document, inked: &Document, before: &Pos, after: &Pos) -> bool {
+    if before.story != after.story || before.path != after.path {
+        return false;
+    }
+    if before.story != StoryRef::Body {
+        return before.off == after.off;
+    }
+    let (Some(p), Some(q)) = (bare.para_at(before), inked.para_at(after)) else { return false };
+    if p.text == q.text && p.objects == q.objects {
+        return before.off == after.off;
+    }
+    // The stroke is in this paragraph: a place behind it moved along by its character.
+    let Some(at) = stroke_offset(p, q) else { return false };
+    let shift = if before.off > at { doc4me_doc::para::OBJ.len_utf8() } else { 0 };
+    before.off.saturating_add(shift) == after.off
+}
+
+/// Where in `inked` the one drawing is that `bare`, otherwise the same paragraph, does not have.
+fn stroke_offset(bare: &doc4me_doc::Paragraph, inked: &doc4me_doc::Paragraph) -> Option<usize> {
+    let index = bare.objects.iter().zip(&inked.objects).position(|(a, b)| a != b).unwrap_or(bare.objects.len());
+    let mut rest = inked.objects.iter();
+    let head: Vec<_> = rest.by_ref().take(index).collect();
+    let stroke = rest.next()?;
+    // The same drawing twice in a row: which of them is new can't be told.
+    if !matches!(stroke, doc4me_doc::para::InlineObject::Shape { .. }) || head.last() == Some(&stroke) || !rest.eq(bare.objects.iter().skip(index)) {
+        return None;
+    }
+    let at = inked.text.match_indices(doc4me_doc::para::OBJ).nth(index).map(|(at, _)| at)?;
+    let (before, after) = (bare.text.split_at_checked(at)?, inked.text.split_at_checked(at)?);
+    (before.0 == after.0 && after.1.strip_prefix(doc4me_doc::para::OBJ) == Some(before.1)).then_some(at)
+}
+
 #[derive(Clone)]
 struct Undo {
     label: String,
@@ -374,6 +415,9 @@ pub struct EditSnapshot {
     join_next: bool,
     joinable: bool,
     dirty: bool,
+    /// The formatting waiting for the next typed text, and where Backspace carried it over.
+    pending: Option<CharProps>,
+    pending_at: Option<Pos>,
 }
 
 /// Undo steps that the commands run between [`Session::edit_snapshot`] and [`Session::restore`]
@@ -714,7 +758,8 @@ pub struct Prefs {
     pub overtype: bool,
     /// The unit rulers and dialogs show lengths in.
     pub units: doc4me_geom::Unit,
-    /// Follow the region for measurement units instead of the explicit `units` value.
+    /// Follow the region for measurement units instead of the explicit `units` value, as until a
+    /// unit is chosen.
     pub units_auto: bool,
     /// A user-selected region; `None` follows the system region.
     pub region: Option<String>,
@@ -852,7 +897,7 @@ impl Default for Prefs {
             insert_key_overtype: false,
             overtype: false,
             units: Default::default(),
-            units_auto: false,
+            units_auto: true,
             region: None,
             dictionaries_folder: None,
             custom_dictionary: None,
@@ -1289,6 +1334,7 @@ impl Session {
         for copy in copies.filter(|c| c.radio_source.is_none_or(|source| source == self.document_id)) {
             used.extend(copy.radio_forms());
         }
+        used.append(&mut f.radio_reserved);
         f.renumber_radio_forms(used)
     }
 
@@ -1649,6 +1695,26 @@ impl Session {
     pub fn undo_label(&self) -> Option<&str> {
         self.history.last().map(|u| u.label.as_str())
     }
+    /// Whether the next Undo (or Redo) takes back (or brings back) one pen stroke and leaves the
+    /// selection where it is in the text: a stroke can put its own character in front of it.
+    pub fn stroke_step_keeps_selection(&self, redo: bool) -> bool {
+        let steps = if redo { &self.redo } else { &self.history };
+        let (Some(step), Some(stroke)) = (steps.last(), self.registry.get("draw.stroke")) else { return false };
+        if step.label != stroke.label {
+            return false;
+        }
+        // Without the stroke, then with it, whichever way the step goes.
+        let ((bare, before), (inked, after)) =
+            if redo { ((&self.doc, &self.sel), (&step.doc, &step.sel)) } else { ((&step.doc, &step.sel), (&self.doc, &self.sel)) };
+        let same = |a: &Pos, b: &Pos| same_place_after_stroke(bare, inked, a, b);
+        same(&before.anchor, &after.anchor) && ((before.is_collapsed() && after.is_collapsed()) || same(&before.focus, &after.focus))
+    }
+    /// Whether the selection runs from the start to the end of the story the caret is in.
+    pub fn selects_whole_story(&self) -> bool {
+        let story = self.sel.focus.story;
+        let (a, b) = self.sel.ordered();
+        a == self.doc.start_of(story) && b == self.doc.end_of(story)
+    }
     pub fn redo_label(&self) -> Option<&str> {
         self.redo.last().map(|u| u.label.as_str())
     }
@@ -1671,6 +1737,21 @@ impl Session {
         }
         done
     }
+    /// Move the caret or select text without a command, as a front end does for a click into the
+    /// text, a header or a balloon. What waits for the next key where the caret was (formatting
+    /// Backspace carried over, an automatic "I" it can restore) stays only if the caret is still
+    /// there: once it has been anywhere else, coming back does not bring it back. Assigning
+    /// [`Self::sel`] directly skips this.
+    pub fn set_selection(&mut self, sel: Selection) {
+        // A click elsewhere ends the change Next / Previous Change selected, as a caret command does.
+        if sel != self.sel {
+            self.review_target = None;
+        }
+        self.sel = sel;
+        self.drop_stale_carried();
+        self.drop_stale_pronoun();
+    }
+
     /// Drop formatting Backspace carried over, wherever the caret is: it is for typing, and a
     /// paste is not typing, so pasted text takes the formatting where it lands.
     pub(crate) fn forget_carried(&mut self) {
@@ -1825,8 +1906,8 @@ impl Session {
             member: _,
             view: _,
             view_only: _,
-            pending: _,
-            pending_at: _,
+            pending,
+            pending_at,
             last_highlight: _,
             path: _,
             disk_stamp: _,
@@ -1942,6 +2023,8 @@ impl Session {
             join_next: *join_next,
             joinable: *joinable,
             dirty: *dirty,
+            pending: pending.clone(),
+            pending_at: pending_at.clone(),
         }
     }
 
@@ -1949,7 +2032,21 @@ impl Session {
     /// selection or undo/redo (undo steps the limit pushed out meanwhile come back). The layout
     /// is recomputed.
     pub fn restore(&mut self, snap: EditSnapshot) {
-        let EditSnapshot { doc, sel, table_selection, history_len, evicted, head, redo, typing_open, join_next, joinable, dirty } = snap;
+        let EditSnapshot {
+            doc,
+            sel,
+            table_selection,
+            history_len,
+            evicted,
+            head,
+            redo,
+            typing_open,
+            join_next,
+            joinable,
+            dirty,
+            pending,
+            pending_at,
+        } = snap;
         let gone = usize::try_from(self.undo_evicted.saturating_sub(evicted)).unwrap_or(usize::MAX);
         if gone > 0 {
             let back = gone.min(head.len());
@@ -1968,6 +2065,8 @@ impl Session {
         self.joinable = joinable;
         self.touch();
         self.dirty = dirty;
+        self.pending = pending;
+        self.pending_at = pending_at;
     }
 
     /// Make the selection valid for the current document.
@@ -2504,8 +2603,16 @@ impl Session {
         self.sel.focus.story
     }
 
-    /// Formatting typing would use at the caret.
+    /// Formatting typing would use at the caret: [`Self::caret_props`] without the run's
+    /// direction. New text takes its direction from its own letters, as on screen, so a Latin link
+    /// or date inserted into Hebrew isn't saved as right-to-left; the DOCX writer marks the
+    /// right-to-left pieces itself. The complex-script language stays.
     pub fn typing_props(&self) -> CharProps {
+        CharProps { rtl: None, ..self.caret_props() }
+    }
+
+    /// The formatting at the caret, as the ribbon and the panes show it.
+    pub fn caret_props(&self) -> CharProps {
         if let Some(p) = self.waiting() {
             return p.clone();
         }

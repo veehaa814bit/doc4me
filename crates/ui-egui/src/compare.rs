@@ -168,18 +168,19 @@ pub(crate) fn show(app: &mut WordApp, ui: &mut Ui) -> bool {
 
     let mut choose = None;
     let mut dismiss = None;
-    for (doc, rect, salt) in [(first, left, "document_left"), (second, other_side, "document_right")] {
+    // A canvas is called by its side, which stays when the two trade roles in the middle of a press.
+    for (doc, rect, name) in [(first, left, canvas::MAIN), (second, other_side, "right_document_canvas")] {
         let head = Rect::from_min_max(rect.min, pos2(rect.max.x, page(rect).min.y));
         match header(app, ui, head, doc, doc == active) {
             Some(Head::Choose) => choose = Some(doc),
             Some(Head::Close) => dismiss = Some(doc),
             None => {}
         }
-        let builder = UiBuilder::new().max_rect(page(rect)).id_salt(salt);
+        let builder = UiBuilder::new().max_rect(page(rect)).id_salt(name);
         if doc == active {
-            ui.scope_builder(builder, |ui| crate::windows::active_document(app, ui));
+            ui.scope_builder(builder, |ui| crate::windows::active_document(app, ui, name));
         } else {
-            draw_other(app, ui, builder);
+            draw_other(app, ui, builder, name);
         }
     }
 
@@ -255,7 +256,7 @@ fn header(app: &WordApp, ui: &mut Ui, rect: Rect, doc: u64, active: bool) -> Opt
 }
 
 /// Draw the document that isn't active, with the session on it for as long as that takes.
-fn draw_other(app: &mut WordApp, ui: &mut Ui, builder: UiBuilder) {
+fn draw_other(app: &mut WordApp, ui: &mut Ui, builder: UiBuilder, name: &str) {
     let Some(mut b) = app.beside.take() else { return };
     let home = app.session.document_id();
     if app.session.visit_document(b.doc).is_err() {
@@ -272,7 +273,7 @@ fn draw_other(app: &mut WordApp, ui: &mut Ui, builder: UiBuilder) {
         if app.session.md_source.is_some() {
             crate::md_source::show(app, ui);
         } else {
-            canvas::show(app, ui);
+            canvas::show_as(app, ui, name);
         }
     });
     app.shown_document = shown;

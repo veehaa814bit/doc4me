@@ -324,6 +324,8 @@ fn styles_and_lists_round_trip() {
         table: None,
         para_change: None,
         chr_change: None,
+        numbering_from_base: false,
+        old_numbering_from_base: false,
     });
     std::sync::Arc::make_mut(&mut d.styles).upsert(Style {
         id: "MyStyleChar".into(),
@@ -395,7 +397,7 @@ fn tables_with_merges_round_trip() {
     {
         let c = &mut t.rows[1].cells[0];
         c.props.shading = Some(Rgb(0xFF, 0, 0));
-        c.props.valign = VAlign::Bottom;
+        c.props.valign = Some(VAlign::Bottom);
         c.props.text_direction = TextDirection::Up;
         c.props.no_wrap = true;
         c.props.hide_mark = true;

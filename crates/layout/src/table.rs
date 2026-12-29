@@ -173,6 +173,7 @@ pub struct MergedSpan {
 pub struct TurnedMerge {
     ci: usize,
     turn: TextDirection,
+    valign: VAlign,
     bounds: Rect,
     left: f32,
     wide: f32,
@@ -193,7 +194,7 @@ impl TurnedMerge {
         let now = (std::mem::replace(&mut ctx.counters, self.snap.0.clone()), std::mem::replace(&mut ctx.eq_count, self.snap.1));
         let mut layout = layout_box(ctx, StoryRef::Body, &cell.blocks, &path, len, Some(&self.text), 1, None);
         (ctx.counters, ctx.eq_count) = now;
-        turn_items(&mut layout.items, self.turn, self.left, self.top, self.wide, len, cell.props.valign, layout.height.max(layout.floats_bottom));
+        turn_items(&mut layout.items, self.turn, self.left, self.top, self.wide, len, self.valign, layout.height.max(layout.floats_bottom));
         let rect = Rect::new(self.bounds.x, self.bounds.y, self.bounds.w, visible);
         Some(Placed::Clip { rect, spin: Default::default(), items: layout.items })
     }
@@ -359,6 +360,18 @@ pub fn cell_margins(doc: &doc4me_doc::Document, t: &Table, row: usize, cell: usi
     let style = t.props.style.as_deref().and_then(|id| doc.styles.table_style(id));
     let defaults = default_margins(t, style.as_ref());
     t.rows.get(row).and_then(|r| r.cells.get(cell)).map_or(defaults, |c| c.props.resolved_margins(defaults))
+}
+
+/// The vertical alignment of cell `cell` of row `row`: its own, else the one its table style gives
+/// the parts of the table it is in, else the top.
+pub fn cell_valign(doc: &doc4me_doc::Document, t: &Table, row: usize, cell: usize) -> VAlign {
+    let Some(c) = t.rows.get(row).and_then(|r| r.cells.get(cell)) else { return VAlign::Top };
+    c.props.valign.unwrap_or_else(|| {
+        let style = t.props.style.as_deref().and_then(|id| doc.styles.table_style(id));
+        let span = (c.props.span as usize).max(1);
+        let region = region_of(t, style.as_ref(), row, t.grid_col(row, cell), span, t.cols());
+        style.and_then(|s| s.v_align(region)).unwrap_or_default()
+    })
 }
 
 /// The most paragraphs [`measure_table_columns`] lays out: a huge table is measured by its first
@@ -570,7 +583,7 @@ pub(crate) fn float_offset_shift(ctx: &Ctx, t: &Table) -> f32 {
         return first_row_left_border(t, &borders, last) / 2.0 - start;
     }
     if ctx.doc.settings.compat_mode < 15 {
-        first_cell_left_margin_in(t, default_margins(t, style.as_ref())) - t.props.indent.unwrap_or(0.0)
+        first_cell_left_margin_in(t, default_margins(t, style.as_ref())) - ctx.doc.table_indent(t)
     } else {
         -first_row_left_border(t, &table_borders(t, style.as_ref()), 0) / 2.0
     }
@@ -605,8 +618,8 @@ fn last_cell_right_margin_in(t: &Table, def: [f32; 4]) -> f32 {
 /// up with the text around the table, so the distance is the first cell's own left margin
 /// (`w:tcMar`, else the table's default). Without one Word doesn't move the table out at all: its
 /// edge stays on the margin and the text is in by the cell's margin. The indent can also come
-/// from the table's style, and the model doesn't keep a style's indent, so a table with a style
-/// can't be told from one with an indent: it moves out as before.
+/// from the table's style, where Word's own Normal Table has one of 0 that a file's styles need not
+/// repeat, so a table with a style moves out too.
 fn legacy_outdent(t: &Table, style: Option<&TableStyleProps>, def: [f32; 4]) -> f32 {
     if t.props.indent.is_some() || style.is_some() { first_cell_left_margin_in(t, def) } else { 0.0 }
 }
@@ -1000,7 +1013,7 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
     // Word 2013 and later (compatibility mode 15) put the table's border at the margin (plus its
     // indent); earlier modes line the first cell's text up with it instead.
     let margins_def = default_margins(t, style.as_ref());
-    let indent = t.props.indent.unwrap_or(0.0);
+    let indent = ctx.doc.table_indent(t);
     let tborders = table_borders(t, style.as_ref());
     // A right-to-left table (`w:bidiVisual`) mirrors: its first column stands at the right, its
     // start alignment and indent are measured from the right margin, and each cell's start
@@ -1275,7 +1288,7 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
                 h,
                 x: x0,
                 w: x1 - x0,
-                valign: cell.props.valign,
+                valign: cell.props.valign.or_else(|| style.as_ref().and_then(|s| s.v_align(region))).unwrap_or_default(),
                 fill,
                 borders,
                 vmerge: cell.props.vmerge,
@@ -1453,6 +1466,7 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
                     turned = Some(Box::new(TurnedMerge {
                         ci: tn.ci,
                         turn: tn.turn,
+                        valign: c.valign,
                         bounds: rect,
                         left,
                         wide,

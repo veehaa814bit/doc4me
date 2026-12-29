@@ -880,7 +880,7 @@ impl SymbolForm {
             .session
             .doc
             .para_at(&app.session.sel.focus)
-            .map(|p| app.session.doc.styles.resolve_char(p.props.style.as_deref(), &app.session.typing_props()).font)
+            .map(|p| app.session.doc.styles.resolve_char(p.props.style.as_deref(), &app.session.caret_props()).font)
             .unwrap_or_else(|| doc4me_doc::styles::BODY_FONT.to_string());
         let recent = app.ui.recent_symbols.first().cloned();
         let font = recent.as_ref().map(|r| r.font.clone()).unwrap_or_default();
@@ -1264,9 +1264,15 @@ pub const FIELDS: &[(&str, &str, &str)] = &[
     ("SAVEDATE", "Date and Time", "When this document was most recently saved"),
     ("TIME", "Date and Time", "The time right now"),
     ("AUTHOR", "Document Information", "Who the document properties name as author"),
+    ("COMMENTS", "Document Information", "Comments from the document properties"),
     ("FILENAME", "Document Information", "Name of the file this document is saved as"),
+    ("KEYWORDS", "Document Information", "Tags from the document properties"),
+    ("LASTSAVEDBY", "Document Information", "Who saved this document last"),
+    ("NUMCHARS", "Document Information", "How many characters the document holds, without spaces"),
     ("NUMPAGES", "Document Information", "How many pages the whole document has"),
     ("NUMWORDS", "Document Information", "How many words the document holds"),
+    ("REVNUM", "Document Information", "How many times this document has been saved"),
+    ("SUBJECT", "Document Information", "Subject from the document properties"),
     ("TITLE", "Document Information", "Title from the document properties"),
     ("PAGE", "Numbering", "Number of the page the field sits on"),
     ("SECTION", "Numbering", "Number of the section the field sits in"),
@@ -1318,7 +1324,7 @@ pub const NUMBER_FORMATS: &[(&str, &str)] = &[
 pub fn field_kind(name: &str) -> FieldKind {
     match name {
         "DATE" | "TIME" | "CREATEDATE" | "SAVEDATE" | "PRINTDATE" => FieldKind::Date,
-        "PAGE" | "NUMPAGES" | "SECTION" | "SECTIONPAGES" | "NUMWORDS" => FieldKind::Number,
+        "PAGE" | "NUMPAGES" | "SECTION" | "SECTIONPAGES" | "NUMWORDS" | "NUMCHARS" | "REVNUM" => FieldKind::Number,
         "REF" | "PAGEREF" => FieldKind::Bookmark,
         "SEQ" => FieldKind::Sequence,
         "MERGEFIELD" => FieldKind::Merge,
@@ -1726,3 +1732,7 @@ mod tests {
         assert!(f.params().is_none());
     }
 }
+
+#[cfg(test)]
+#[path = "window_tests/insert.rs"]
+mod window_insert;

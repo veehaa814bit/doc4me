@@ -145,3 +145,37 @@ fn conversion_work_scales_with_reference_and_formatting_runs() {
         assert!(ratio < 24.0, "8x the references and runs cost {ratio:.2}x CPU");
     }
 }
+
+/// A note's text starts with a reference to the note itself; copying a reference and pasting it
+/// makes a note whose own mark is the copy's, not the original's, and is no circle.
+#[test]
+fn a_pasted_reference_gets_a_note_with_its_own_mark() {
+    for (kind, part) in [(NoteKind::Footnote, PartKind::Footnote), (NoteKind::Endnote, PartKind::Endnote)] {
+        let mut d = Document::from_text("One two");
+        let id = d.add_part(part, Vec::new());
+        let mut text = Paragraph::with_text(" Note", CharProps::default());
+        let own = InlineObject::NoteRef { kind, id, custom: String::new() };
+        text.insert_object(0, own.clone(), &CharProps::default()).unwrap();
+        d.parts.get_mut(&id).unwrap().blocks = vec![para_block(text)];
+        d.para_mut(StoryRef::Body, &Path::top(0)).unwrap().insert_object(3, own, &CharProps::default()).unwrap();
+        let frag = d.copy_range(&Pos::body(0, 0), &Pos::body(0, 3 + OBJ.len_utf8()));
+        let end = d.end_of(StoryRef::Body);
+        d.insert_fragment(&end, &frag).unwrap();
+        let marks = |blocks: &[std::sync::Arc<Block>]| -> Vec<u32> {
+            blocks
+                .iter()
+                .filter_map(|b| b.as_para())
+                .flat_map(|p| &p.objects)
+                .filter_map(|o| match o {
+                    InlineObject::NoteRef { id, .. } => Some(*id),
+                    _ => None,
+                })
+                .collect()
+        };
+        let refs = marks(&d.body);
+        assert!(refs.len() == 2 && refs[0] == id && refs[1] != id, "{refs:?}");
+        for id in refs {
+            assert_eq!(marks(&d.parts[&id].blocks), [id], "{kind:?}");
+        }
+    }
+}

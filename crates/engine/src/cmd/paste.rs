@@ -841,10 +841,17 @@ fn adopt(s: &mut Session, src: Document) -> Fragment {
     let mut body = src.body.clone();
     s.doc.adopt_block_revisions(&mut body, &src.revisions);
     let mut blocks: Vec<Block> = body.iter().map(|b| (**b).clone()).collect();
-    // Pasted pictures fit our text width, like Insert › Pictures (layout keeps their size).
-    let max_w = crate::io::text_width(&s.doc);
+    // Pasted pictures fit where they go (a table cell, a column, a text box), like Insert ›
+    // Pictures (layout keeps their size).
+    let mut pictures = false;
     for b in &mut blocks {
-        crate::io::fit_block_pictures(b, max_w);
+        each_para(b, 0, &mut |p| pictures |= p.objects.iter().any(|o| matches!(o, doc4me_doc::InlineObject::Image { .. })));
+    }
+    if pictures {
+        let max_w = super::insert::room_at_caret(s);
+        for b in &mut blocks {
+            crate::io::fit_block_pictures(b, max_w);
+        }
     }
     unlink_sections(&mut blocks);
     for b in &mut blocks {

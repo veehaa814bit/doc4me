@@ -1238,8 +1238,7 @@ fn strip_label<'a>(text: &'a str, label: &str) -> Option<&'a str> {
 /// the Caption style or one based on it, and numbered by the label's SEQ identifier (in any case,
 /// underscores for spaces), whatever its text says. One without a SEQ field goes by its label.
 fn captioned_as(doc: &Document, p: &Paragraph, text: &str, label: &str) -> bool {
-    let caption = p.props.style.as_deref().is_some_and(|id| id == "Caption" || doc.styles.chain(id).iter().any(|s| s.id == "Caption"));
-    if !caption {
+    if !is_caption(doc, p) {
         return false;
     }
     let seq = p.objects.iter().find_map(|o| match o {
@@ -1575,24 +1574,92 @@ pub fn cross_reference_targets(s: &Session, to: &str) -> Vec<String> {
     ref_targets(s, to).into_iter().map(|(t, _)| t).collect()
 }
 
+/// The label of a caption: the text before its first field (`Plate ` in `Plate `, `SEQ Plate`,
+/// `: A rock`). When the caption starts with its chapter number, the text between that field and
+/// the `SEQ` number, unless it is only a separator. Failing both, the `SEQ` identifier names it.
+/// A caption without a `SEQ` field (typed by hand) has what comes before its first digit (Thai digits included).
+fn caption_label(p: &Paragraph, text: &str) -> Option<String> {
+    let fields: Vec<(usize, &str)> = p
+        .object_offsets()
+        .into_iter()
+        .filter_map(|o| match p.object_at(o) {
+            Some(InlineObject::Field { instr, .. }) => Some((o, instr.as_str())),
+            _ => None,
+        })
+        .collect();
+    let seq = fields.iter().position(|(_, instr)| instr.split_whitespace().next().is_some_and(|w| w.eq_ignore_ascii_case("SEQ")));
+    let label = match seq.and_then(|i| Some((i, fields.get(i)?))) {
+        Some((i, (seq_at, instr))) => {
+            // The text in `from..to` with the bookmark marks dropped, if it says anything.
+            let said = |from: usize, to: usize| {
+                let t: String = p.text.get(from..to).unwrap_or_default().chars().filter(|c| *c != doc4me_doc::para::OBJ).collect();
+                let t = t.trim();
+                t.chars().any(char::is_alphanumeric).then(|| t.to_string())
+            };
+            let first = fields.first().map_or(0, |(o, _)| *o);
+            let after_previous = i.checked_sub(1).and_then(|k| fields.get(k)).map_or(0, |(o, _)| o.saturating_add(doc4me_doc::para::OBJ.len_utf8()));
+            said(0, first).or_else(|| said(after_previous, *seq_at)).or_else(|| instr.split_whitespace().nth(1).map(|id| id.replace('_', " ")))?
+        }
+        None => text.get(..text.find(char::is_numeric)?)?.trim().to_string(),
+    };
+    (!label.is_empty() && label.chars().count() <= 40).then_some(label)
+}
+
+/// Whether `p` is a caption: its style is Caption or one based on it, as a caption restyled with a
+/// style of its own (a `Table Caption` based on Caption) still is.
+pub(crate) fn is_caption(doc: &Document, p: &Paragraph) -> bool {
+    p.props.style.as_deref().is_some_and(|id| id == "Caption" || doc.styles.chain(id).iter().any(|s| s.id == "Caption"))
+}
+
+/// The caption paragraphs of the body: (text, position, label).
+fn captions(s: &Session) -> Vec<(String, Pos, Option<String>)> {
+    s.doc
+        .para_paths(StoryRef::Body)
+        .into_iter()
+        .filter_map(|path| {
+            let p = s.doc.para(StoryRef::Body, &path).filter(|p| is_caption(&s.doc, p))?;
+            let text = p.plain_text();
+            let label = caption_label(p, &text);
+            Some((text, Pos { story: StoryRef::Body, path, off: 0 }, label))
+        })
+        .collect()
+}
+
+/// The labels the body's captions use, first seen first: Figure, Table and Equation, and any the
+/// person made with Insert Caption › New Label. Each is a cross-reference type, `label:<Name>`.
+pub fn caption_labels(s: &Session) -> Vec<String> {
+    let mut labels: Vec<String> = Vec::new();
+    for l in captions(s).into_iter().filter_map(|(_, _, l)| l) {
+        if !labels.contains(&l) {
+            labels.push(l);
+        }
+    }
+    labels
+}
+
 /// Cross-reference targets of a kind: (shown text or bookmark name, position).
 fn ref_targets(s: &Session, to: &str) -> Vec<(String, Pos)> {
     let mut targets: Vec<(String, Pos)> = Vec::new();
-    // `label:<Name>`: the captions of a label of the user's own.
-    let own_label = to.strip_prefix("label:").map(str::trim).filter(|l| !l.is_empty()).unwrap_or("\u{0}");
-    let to = if to.starts_with("label:") { "label" } else { to };
     match to {
         "bookmark" => targets = s.doc.bookmarks(),
-        "figure" | "table" | "equation" | "label" => {
+        // The captions that use exactly a label of the user's own.
+        t if t.starts_with("label:") => {
+            let want = t.strip_prefix("label:").unwrap_or_default().trim();
+            targets = captions(s)
+                .into_iter()
+                .filter(|(_, _, label)| !want.is_empty() && label.as_deref() == Some(want))
+                .map(|(text, pos, _)| (text, pos))
+                .collect();
+        }
+        "figure" | "table" | "equation" => {
             let label = match to {
                 "table" => "Table",
                 "equation" => "Equation",
-                "label" => own_label,
                 _ => "Figure",
             };
             for path in s.doc.para_paths(StoryRef::Body) {
                 if let Some(p) = s.doc.para(StoryRef::Body, &path)
-                    && p.props.style.as_deref() == Some("Caption")
+                    && is_caption(&s.doc, p)
                     && p.plain_text().starts_with(label)
                 {
                     targets.push((p.plain_text(), Pos { story: StoryRef::Body, path: path.clone(), off: 0 }));

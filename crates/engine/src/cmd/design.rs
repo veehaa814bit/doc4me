@@ -276,14 +276,16 @@ fn style_set(s: &mut Session, v: &Value) -> CmdResult {
         match name {
             "basic" if heading => {
                 st.chr.color = Some(TextColor::Rgb(Rgb(0x26, 0x26, 0x26)));
-                st.chr.bold = Some(true);
+                // Both scripts, as Word's own heading styles have `w:b` with `w:bCs`: a Thai heading
+                // in a run marked `w:cs` is drawn bold too.
+                (st.chr.bold, st.chr.bold_cs) = (Some(true), Some(true));
             }
             "lines" if st.id == "Heading1" || st.id == "Title" => st.para.borders = Some(Borders { bottom: Some(line), ..Default::default() }),
             "shaded" if st.id == "Heading1" => {
                 st.para.shading = Some(accent);
                 st.chr.color = Some(TextColor::Rgb(Rgb::WHITE));
             }
-            "casual" if heading => st.chr.italic = Some(true),
+            "casual" if heading => (st.chr.italic, st.chr.italic_cs) = (Some(true), Some(true)),
             "centered" if heading => st.para.align = Some(doc4me_doc::Align::Center),
             "minimalist" if heading => {
                 st.chr.caps = Some(true);
@@ -294,13 +296,18 @@ fn style_set(s: &mut Session, v: &Value) -> CmdResult {
             _ => {}
         }
     }
-    // Keep custom styles and fonts.
-    let customs: Vec<_> = s.doc.styles.styles.iter().filter(|x| !x.builtin).cloned().collect();
-    fresh.styles.extend(customs);
-    let (to, was) = (&mut fresh.default_chr, &s.doc.styles.default_chr);
-    (to.font, to.font_ascii_theme, to.font_hansi_theme) = (was.font.clone(), was.font_ascii_theme, was.font_hansi_theme);
-    (to.font_cs, to.font_cs_theme) = (was.font_cs.clone(), was.font_cs_theme);
-    s.doc.styles = std::sync::Arc::new(fresh);
+    // Over the document's own sheet: every other style, imported ones included, and the document
+    // defaults stay as they are (no set has defaults of its own).
+    let sheet = std::sync::Arc::make_mut(&mut s.doc.styles);
+    for mut st in fresh.styles {
+        match sheet.styles.iter_mut().find(|x| x.id == st.id) {
+            Some(old) => {
+                (st.locked, st.builtin) = (old.locked, old.builtin);
+                *old = st;
+            }
+            None => sheet.styles.push(st),
+        }
+    }
     let (h, b) = (s.doc.settings.major_font.clone(), s.doc.settings.minor_font.clone());
     set_fonts(s, &h, &b);
     set_accent(s, accent);

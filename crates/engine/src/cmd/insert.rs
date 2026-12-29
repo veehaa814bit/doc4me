@@ -236,7 +236,7 @@ fn table_width_at_caret(s: &mut Session) -> f32 {
 
 /// The width a picture, chart or diagram inserted at the caret has to fit: its paragraph's lines
 /// (in a table cell, a text box or a column, between the indents), at most the column.
-pub(super) fn room_at_caret(s: &mut Session) -> f32 {
+pub(crate) fn room_at_caret(s: &mut Session) -> f32 {
     let pos = s.sel.ordered().0;
     let column = table_width_at_caret(s);
     let l = s.page_layout();

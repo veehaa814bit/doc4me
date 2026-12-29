@@ -45,6 +45,9 @@ pub struct CanvasState {
     /// A gesture on a touchscreen over the document ([`touch_input`]).
     touch: Option<TouchGesture>,
     pub scroll_to_caret: bool,
+    /// The command running comes from the pointer on the page, which stays where it is
+    /// ([`WordApp::run_keep_view`]).
+    pub(crate) keep_view: bool,
     /// A heading navigation click aligns its page against the navigation pane, not just visible.
     pub(crate) nav_to_caret: bool,
     /// Touchpad travel not yet converted to an entire reading-column turn.
@@ -69,7 +72,19 @@ pub struct CanvasState {
     pub(crate) text_drag: Option<TextDrag>,
     /// The last primary press on the page (time, screen point, clicks in a row), to count
     /// double- and triple-presses as they go down (egui reports them on release).
-    last_press: Option<(f64, Pos2, u8)>,
+    pub(crate) last_press: Option<(f64, Pos2, u8)>,
+    /// The press before went into another header or footer, so the double-click it starts is done.
+    pub(crate) hf_press_switched: bool,
+    /// The input method's composition was begun in an equation.
+    pub(crate) ime_in_math: bool,
+    /// An input method just erased part of the equation; the text that follows replaces it.
+    /// The value is the undo depth it left: a step made since is not to be joined.
+    pub(crate) ime_math_erased: Option<usize>,
+    /// The press began on the grey around the pages, so its drag keeps the arrow.
+    press_on_grey: bool,
+    /// A press on text over a Behind Text object, with where it was: a drag from there moves the
+    /// object, a click edits the text.
+    pub(crate) behind_press: Option<(doc4me_layout::hit::ObjectHit, Pos2)>,
     /// A drag after a double-click, triple-click or Ctrl/⌘+click: the unit it extends by, the
     /// unit first selected, and the last position the pointer hit.
     unit_drag: Option<UnitDrag>,
@@ -109,6 +124,16 @@ pub struct CanvasState {
     pub(crate) context_rows: crate::context_rows::ContextRows,
     /// The selection Find or the accessibility checker made to show it: the mini toolbar stays away from it.
     pub(crate) mini_dismissed: Option<doc4me_engine::Selection>,
+    /// Typing into a SmartArt graphic: the item, and the undo depth and revision it left.
+    pub(crate) smart_art_run: Option<(usize, usize, u64)>,
+    /// The mini toolbar beside the text's shortcut menu.
+    pub(crate) menu_bar: Option<crate::mini_toolbar::MenuBar>,
+    /// Align (Picture and Shape Format) goes by the page instead of the margins.
+    pub(crate) align_to_page: bool,
+    /// A menu or list was open in the last frame.
+    popup_open: bool,
+    /// The last frame closed one.
+    popup_closed: bool,
     /// Page number state under a right-click in the header or footer area.
     pub context_page_number: Option<(usize, doc4me_engine::cmd::page_number::PageNumber)>,
     /// The right-click context menu is open (the mini toolbar stands down while it is).
@@ -131,7 +156,7 @@ pub struct CanvasState {
     /// A picture, shape or text box being dragged by its frame.
     pub(crate) obj_drag: Option<crate::objects::ObjectDrag>,
     /// The selected picture in interactive crop mode, and an active crop-handle drag.
-    pub(crate) crop: Option<Pos>,
+    pub(crate) crop: Option<(Pos, Option<usize>)>,
     pub(crate) crop_drag: Option<crate::crop::CropDrag>,
     /// An ink stroke being drawn with a pen (Draw tab).
     pub(crate) ink: Option<crate::ink::InkDrag>,
@@ -321,6 +346,7 @@ impl Default for CanvasState {
             page_keys: PageKeys::default(),
             touch: None,
             scroll_to_caret: true,
+            keep_view: false,
             nav_to_caret: false,
             read_wheel_accum: 0.0,
             read_viewport: None,
@@ -334,6 +360,11 @@ impl Default for CanvasState {
             column_drag: None,
             text_drag: None,
             last_press: None,
+            hf_press_switched: false,
+            ime_in_math: false,
+            ime_math_erased: None,
+            press_on_grey: false,
+            behind_press: None,
             unit_drag: None,
             last_highlight: "yellow".into(),
             highlighter: None,
@@ -359,6 +390,11 @@ impl Default for CanvasState {
             context_click: None,
             context_rows: Default::default(),
             mini_dismissed: None,
+            smart_art_run: None,
+            menu_bar: None,
+            align_to_page: false,
+            popup_open: false,
+            popup_closed: false,
             context_page_number: None,
             obj_drag: None,
             crop: None,
@@ -435,7 +471,7 @@ pub(crate) struct TextDrag {
 
 /// Clicks in a row for a press at `at` (time `now`) after `last`: within the double-click
 /// delay and distance it counts up to 3 (a triple-click), otherwise it starts again at 1.
-fn press_count(last: Option<(f64, Pos2, u8)>, now: f64, at: Pos2, delay: f64, dist: f32) -> u8 {
+pub(crate) fn press_count(last: Option<(f64, Pos2, u8)>, now: f64, at: Pos2, delay: f64, dist: f32) -> u8 {
     match last {
         Some((t, p, n)) if now - t >= 0.0 && now - t < delay && p.distance(at) <= dist => n.saturating_add(1).min(3),
         _ => 1,
@@ -446,6 +482,15 @@ impl CanvasState {
     /// True while a mouse drag-select is in progress (the mini toolbar waits for mouse-up).
     pub fn drag_selecting(&self) -> bool {
         self.dragging
+    }
+
+    /// Ends the text's part in a press an object takes over: no selection goes on from it.
+    pub(crate) fn cancel_text_drag(&mut self) {
+        self.dragging = false;
+        self.highlight_press = false;
+        self.column_drag = None;
+        self.text_drag = None;
+        self.unit_drag = None;
     }
 }
 
@@ -1139,7 +1184,13 @@ fn selected_table_rects(session: &doc4me_engine::Session, layout: &DocLayout) ->
     out
 }
 
-pub fn show(app: &mut WordApp, ui: &mut Ui) {
+/// The canvas of a window that shows one document in one pane.
+pub(crate) const MAIN: &str = "document_canvas";
+
+/// The page view, as the canvas called `name`: no other in its window has that name. It keeps the
+/// keyboard focus and a press that is going on when a pane opens or closes beside it; counted from
+/// its place among the window's parts, it would be another widget then.
+pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash + std::fmt::Debug) {
     let t = Tokens::get(ui.ctx());
     let full = ui.available_rect_before_wrap();
     // Full pagination is expensive. During a resize keep the already laid-out columns and
@@ -1300,7 +1351,8 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
     }
     app.canvas.scroll_to_caret = false;
     let mut origin = area.min;
-    let mut ui_area = ui.new_child(egui::UiBuilder::new().max_rect(area));
+    let id = egui::Id::new((egui::Id::new(name), ui.ctx().viewport_id()));
+    let mut ui_area = ui.new_child(egui::UiBuilder::new().max_rect(area).id(id));
     // The canvas scrolls itself on wheel/touchpad input (crate::scroll): touchpads 1:1 with
     // momentum, wheel notches eased in (or all at once with animation effects off). Applied
     // before drawing, so it shows this frame. In reading mode, wheel and touchpad events turn
@@ -1386,9 +1438,6 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
         origin = ui.min_rect().min - viewport.min.to_vec2();
         let content = Rect::from_min_size(ui.min_rect().min, geo.size);
         let resp = ui.allocate_rect(content, Sense::click_and_drag());
-        if resp.clicked() || resp.drag_started() {
-            app.session.table_selection = None;
-        }
         if let Some(tr) = scroll_target {
             ui.scroll_to_rect(Rect::from_min_size(ui.min_rect().min + tr.min.to_vec2(), tr.size()), None);
         }
@@ -1874,6 +1923,25 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
     if !middle_gesture && app.canvas.balloon.is_some() && ui.input(|i| i.pointer.any_pressed()) && resp.contains_pointer() && !on_balloon(app) {
         deselect_balloon(app, ui.ctx());
     }
+    // A press in the document brings back a mini toolbar that a click on the ribbon put away.
+    if !middle_gesture && resp.contains_pointer() && ui.input(|i| i.pointer.any_pressed()) {
+        app.canvas.mini_dismissed = None;
+    }
+    // A menu or list has closed and left the keyboard nowhere: typing goes on in the document. From
+    // the frame after, as the key that closed it (Escape) is not for the page.
+    let popup = egui::Popup::is_any_open(ui.ctx());
+    let closed = std::mem::replace(&mut app.canvas.popup_open, popup) && !popup;
+    if std::mem::replace(&mut app.canvas.popup_closed, closed)
+        && !popup
+        && app.dialog.is_none()
+        && app.colors.is_none()
+        && ui.memory(|m| m.focused().is_none())
+    {
+        app.canvas.want_focus = true;
+    }
+    if closed {
+        ui.ctx().request_repaint();
+    }
     // Focus: the canvas takes keyboard focus on click and keeps Tab/arrows.
     if resp.clicked() || resp.drag_started() || app.canvas.want_focus {
         resp.request_focus();
@@ -1929,7 +1997,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
     {
         match layout.equation_hit(page, x, y, app.session.sel.focus.story) {
             Some((at, inner)) => {
-                app.session.sel = doc4me_engine::Selection::caret(at);
+                app.session.set_selection(doc4me_engine::Selection::caret(at));
                 let _ = app.run("equation.edit", json!({"pos": serde_json::to_value(&inner).unwrap_or_default()}));
             }
             None if app.session.math.is_some() => {
@@ -1956,7 +2024,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
             let (a, b) = app.session.sel.ordered();
             let inside = !app.session.sel.is_collapsed() && a <= pos && pos <= b;
             if !inside {
-                app.session.sel = doc4me_engine::Selection::caret(pos.clone());
+                app.session.set_selection(doc4me_engine::Selection::caret(pos.clone()));
             }
             crate::context_rows::look_up_clicked(app, inside.then_some(pos));
         }
@@ -2022,23 +2090,36 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
         if let Some(at) = app.canvas.context_at {
             menu = menu.anchor(egui::PopupAnchor::Position(at));
         }
-        menu.show(|ui| context_menu(app, ui));
+        let shown = menu.show(|ui| context_menu(app, ui));
         // Stand down while the context menu owns the pointer so the two never double up;
         // `context_menu_opened` also covers the click that dismisses the menu.
         app.canvas.context_menu_open = resp.context_menu_opened();
         if !app.canvas.context_menu_open {
             app.canvas.context_at = None;
+        } else if let Some(shown) = shown {
+            crate::mini_toolbar::beside_menu(app, ui.ctx(), shown.response.rect);
         }
     }
     if let Some(c) = crate::ink::cursor(app).filter(|_| resp.hovered() || app.canvas.ink.is_some()) {
         ui.ctx().set_cursor_icon(c);
     } else if resp.hovered() || app.canvas.obj_drag.is_some() {
-        let over_object = ui.input(|i| i.pointer.latest_pos()).and_then(|p| crate::objects::cursor(app, &layout, &rects, geo.scale, p));
-        let (at, alt) = ui.input(|i| (i.pointer.latest_pos(), i.modifiers.alt));
+        let (at, mods) = ui.input(|i| (i.pointer.latest_pos(), i.modifiers));
+        let over_object = at.and_then(|p| crate::objects::cursor(app, &layout, &rects, geo.scale, p, mods.command));
+        let alt = mods.alt;
+        let free = app.canvas.text_drag.is_none() && app.canvas.obj_drag.is_none() && app.canvas.crop_drag.is_none();
+        // Ctrl/⌘ over a link shows the hand, as a click there follows it; with Shift only on text,
+        // where it still does.
+        let hand =
+            mods.command && free && !app.canvas.dragging && at.is_some_and(|p| link_at(app, &layout, &rects, geo.scale, p, !mods.shift).is_some());
+        let over_object = if hand { Some(egui::CursorIcon::PointingHand) } else { over_object };
+        // The grey around the pages keeps the arrow, unless a drag begun on a page goes on there.
+        let grey = free
+            && over_object.is_none()
+            && if app.canvas.dragging { app.canvas.press_on_grey } else { at.is_some_and(|p| !rects.iter().any(|r| r.contains(p))) };
         let bar = over_object.is_none()
             && app.canvas.text_drag.is_none()
             && app.canvas.obj_drag.is_none()
-            && at.is_some_and(|p| over_selection_bar(app, &layout, &rects, geo.scale, p, alt));
+            && (grey || at.is_some_and(|p| over_selection_bar(app, &layout, &rects, geo.scale, p, alt)));
         let pen = app.canvas.highlighter.as_deref().filter(|_| over_object.is_none() && !bar && app.session.painter.is_none());
         if let Some((color, p)) = pen.zip(ui.input(|i| i.pointer.latest_pos())) {
             ui.ctx().set_cursor_icon(egui::CursorIcon::None);
@@ -2067,10 +2148,8 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
     if let (Some(h), Some(v)) = (hruler, vruler) {
         rulers(app, ui, h, v, &rects, &layout, geo.scale);
     }
-    if let Some(sel) = app.canvas.mini_anchor
-        && app.ui.mini_toolbar
-    {
-        crate::mini_toolbar::show(app, ui.ctx(), sel, area);
+    if app.ui.mini_toolbar {
+        crate::mini_toolbar::show(app, ui.ctx(), app.canvas.mini_anchor, area);
     }
     if app.session.view.read_mode {
         // Fixed navigation chrome, independent of the horizontally moving columns.
@@ -2314,7 +2393,7 @@ fn balloons(app: &mut WordApp, ui: &mut Ui, painter: &egui::Painter, rects: &[Re
     }
     if let Some((id, p)) = clicked {
         select_balloon(app, ui.ctx(), id);
-        app.session.sel = doc4me_engine::Selection::caret(p);
+        app.session.set_selection(doc4me_engine::Selection::caret(p));
     }
 }
 
@@ -2661,23 +2740,38 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
         finish_selection(app);
         return;
     }
-    // Double-click in the header/footer area edits it; double-click in the body leaves it.
+    // Double-click in the header/footer area edits it; double-click in the body leaves it. Print
+    // Layout only: the other views show no margins.
+    let print = app.session.view.mode == doc4me_layout::ViewMode::Print && !app.session.view.read_mode;
+    let hf_zone = if print { layout.header_footer_zone(page, x, y) } else { None };
+    if resp.double_clicked() || resp.triple_clicked() {
+        // Its first press already went into the header or footer and placed the caret.
+        if app.canvas.hf_press_switched {
+            app.canvas.dragging = false;
+            return;
+        }
+        // Whatever this click completes, the press it came with is over.
+        app.canvas.column_drag = None;
+    }
     if resp.double_clicked() {
-        if let Some((s, header)) = layout.header_footer_zone(page, x, y)
-            && story == StoryRef::Body
+        if let Some((_, header)) = hf_zone
+            && enters_header_footer(app, story, hf_zone)
         {
+            app.canvas.dragging = false;
             let id = if header { "insert.editHeader" } else { "insert.editFooter" };
-            let _ = app.run(id, json!({}));
-            let _ = s;
-            if let Some(pos) = app.session.layout().hit_drawn(page, x, y, app.session.sel.focus.story) {
-                app.session.sel = doc4me_engine::Selection::caret(pos);
+            if app.run(id, json!({ "page": page })).is_ok()
+                && let Some(pos) = app.session.layout().hit_drawn(page, x, y, app.session.sel.focus.story)
+            {
+                app.session.set_selection(doc4me_engine::Selection::caret(pos));
+                app.session.page_hint = page;
             }
             return;
         }
-        if matches!(story, StoryRef::Part(_)) && !in_text_box(app) && layout.header_footer_zone(page, x, y).is_none() {
+        if double_click_leaves(app, story) && hf_zone.is_none() {
+            app.canvas.dragging = false;
             let _ = app.run("insert.closeHeader", json!({}));
             if let Some(pos) = layout.hit_drawn(page, x, y, StoryRef::Body) {
-                app.session.sel = doc4me_engine::Selection::caret(pos);
+                app.session.set_selection(doc4me_engine::Selection::caret(pos));
             }
             return;
         }
@@ -2685,7 +2779,8 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
         if let Some(pos) = layout.hit_drawn(page, x, y, story)
             && let Some(field) = field_showing_code(app, &pos)
         {
-            app.session.sel = doc4me_engine::Selection::caret(field);
+            app.canvas.dragging = false;
+            app.session.set_selection(doc4me_engine::Selection::caret(field));
             let _ = app.run("fields.setCode", json!({}));
             return;
         }
@@ -2702,6 +2797,7 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
     }
     let pressed = ui.input(|i| i.pointer.primary_pressed()) && resp.contains_pointer();
     if pressed {
+        app.canvas.press_on_grey = !rects.iter().any(|r| r.contains(ui.input(|i| i.pointer.press_origin()).unwrap_or(p)));
         let now = ui.input(|i| i.time);
         let (delay, dist) = ui.ctx().options(|o| (o.input_options.max_double_click_delay, o.input_options.max_click_dist));
         let clicks = press_count(app.canvas.last_press, now, p, delay, dist);
@@ -2709,26 +2805,44 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
         app.canvas.unit_drag = None;
         app.canvas.highlight_press = false;
         app.canvas.number_sel = None;
+        if clicks <= 1 {
+            app.canvas.hf_press_switched = false;
+        }
         // A double-click that enters or leaves a header/footer is handled on release.
-        let hf_switch = (layout.header_footer_zone(page, x, y).is_some() && story == StoryRef::Body)
-            || (matches!(story, StoryRef::Part(_)) && !in_text_box(app) && layout.header_footer_zone(page, x, y).is_none());
-        // Clicking into a footnote/endnote or a text box edits it; clicking outside a text box goes
-        // back to where it is. While editing a header/footer, only its own text boxes are in reach.
-        let story = {
-            let is_note = |s: StoryRef| matches!(part_kind(app, s), Some(PartKind::Footnote | PartKind::Endnote));
-            let is_box = |s: StoryRef| part_kind(app, s) == Some(PartKind::TextBox);
-            let host = if is_box(story) { text_box_host(app, layout).unwrap_or(StoryRef::Body) } else { story };
-            let in_hf = matches!(part_kind(app, host), Some(PartKind::Header | PartKind::Footer));
-            let hf_box = if in_hf { layout.header_footer_text_box_at(page, x, y).map(StoryRef::Part) } else { None };
-            match (hf_box, layout.story_at(page, x, y)) {
-                (Some(b), _) => b,
-                (None, Some(s)) if is_note(s) => s,
-                (None, Some(s)) if is_box(s) && !in_hf => s,
-                (None, Some(StoryRef::Body)) if is_note(story) => StoryRef::Body,
-                _ if is_box(story) => host,
-                _ => story,
+        // Beside the page Ctrl/⌘ has no sentence or link to act on.
+        if app.canvas.press_on_grey && mods.command {
+            return;
+        }
+        let hf_switch =
+            enters_header_footer(app, story, hf_zone) || app.canvas.hf_press_switched || (double_click_leaves(app, story) && hf_zone.is_none());
+        let story = pointer_story(app, layout, page, x, y, story);
+        // While editing a header or footer, a press in another one (the footer, or another page's
+        // own) edits that one with the caret at the press: the caret put back in the first one
+        // would take the view away from what was clicked.
+        if !mods.shift
+            && matches!(part_kind(app, story), Some(PartKind::Header | PartKind::Footer))
+            && let Some((_, header)) = hf_zone
+            && enters_header_footer(app, story, hf_zone)
+        {
+            app.canvas.column_drag = None;
+            app.canvas.hf_press_switched = true;
+            let id = if header { "insert.editHeader" } else { "insert.editFooter" };
+            if app.run(id, json!({ "page": page })).is_ok() {
+                let to = app.session.sel.focus.story;
+                if let Some(pos) = app.session.layout().hit_drawn(page, x, y, to) {
+                    app.session.set_selection(doc4me_engine::Selection::caret(pos));
+                }
+                app.session.page_hint = page;
             }
-        };
+            return;
+        }
+        // A press in the header or footer area from the body leaves the caret where it is, as in
+        // Word: at the nearest body text it scrolled the view there, away from the footer the
+        // double-click was aiming at.
+        if hf_switch && !mods.shift && hf_zone.is_some() && story == StoryRef::Body && app.session.sel.focus.story == StoryRef::Body {
+            app.canvas.column_drag = None;
+            return;
+        }
         if !mods.shift
             && clicks == 1
             && let Some((label_story, path)) = layout.label_at(page, x, y)
@@ -2741,7 +2855,7 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
         if !mods.shift
             && let Some((at, inner)) = layout.equation_hit(page, x, y, story)
         {
-            app.session.sel = doc4me_engine::Selection::caret(at);
+            app.session.set_selection(doc4me_engine::Selection::caret(at));
             let _ = app.run("equation.edit", json!({"pos": serde_json::to_value(&inner).unwrap_or_default()}));
             app.session.page_hint = page;
             return;
@@ -2764,21 +2878,16 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
         if mods.command
             && let Some((link, _)) = link_under(app, layout, page, x, y, &pos)
         {
-            // A place in the document: Back (Alt+Left) returns from it.
-            if link.starts_with('#') {
-                let _ = app.run("web.follow", json!({"link": link}));
-            } else if let Some(url) = doc4me_doc::link::followable_url(&link) {
-                app.canvas.open_url = Some(url);
-            } else {
-                app.status(tl!("Only web (http, https) and email (mailto) links can be followed"));
-            }
+            follow_link(app, &link);
             return;
         }
         // A press inside selected text starts a move; the platform's copy modifier keeps the
         // selection in place. A press that never crosses the drag threshold is an ordinary click.
         let copy_key = drop_copies(ui);
         if clicks == 1
+            && !app.canvas.press_on_grey
             && app.canvas.highlighter.is_none()
+            && app.session.painter.is_none()
             && !mods.shift
             && (!mods.alt || copy_key)
             && (!mods.command || copy_key)
@@ -2844,7 +2953,7 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
             egui::CursorIcon::Grabbing
         });
     } else if app.canvas.dragging
-        && ui.input(|i| i.pointer.primary_released())
+        && !ui.input(|i| i.pointer.primary_down())
         && let Some(d) = app.canvas.text_drag.take()
     {
         app.canvas.dragging = false;
@@ -2905,7 +3014,8 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
         }
         // The pointer was clamped into the viewport above, so when the edge auto-scroll moves the
         // content under it, this hit-test keeps the selection growing (#688).
-    } else if app.canvas.dragging && ui.input(|i| i.pointer.primary_released()) {
+    } else if app.canvas.dragging && !ui.input(|i| i.pointer.primary_down()) {
+        // Also one frame late, when the press and the release came in the same frame.
         app.canvas.dragging = false;
         app.canvas.column_drag = None;
         app.canvas.unit_drag = None;
@@ -2918,9 +3028,9 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
             ui.label(tip);
         });
     }
-    // Hover a link: show its target.
-    if let Some(pos) = hovered
-        && let Some((link, tip)) = link_under(app, layout, page, x, y, &pos)
+    // Hover a link, on text or on a picture, shape or text box: show its target.
+    if hovered.is_some()
+        && let Some((link, tip)) = link_at(app, layout, rects, scale, p, true)
     {
         // The link's own ScreenTip stands in for its address, as in Word.
         // A bookmark Doc4Me or Word made for itself (`_Toc123`, `_Ref42`) has no name to show.
@@ -2989,7 +3099,8 @@ fn paint_highlighter_pen(ui: &Ui, p: Pos2, color: &str) {
 /// earlier selection) highlights nothing.
 fn finish_selection(app: &mut WordApp) {
     let selected = std::mem::take(&mut app.canvas.highlight_press);
-    if app.session.sel.is_collapsed() {
+    // A plain click with the Format Painter armed formats the word clicked, as in Word.
+    if app.session.sel.is_collapsed() && !(selected && app.session.painter.is_some()) {
         return;
     }
     if app.session.painter.is_some() {
@@ -3408,6 +3519,54 @@ fn part_kind(app: &WordApp, s: StoryRef) -> Option<PartKind> {
     }
 }
 
+/// Whether a press in a page's header/footer area (`zone`, from `header_footer_zone`) goes into
+/// another header/footer than `story`: from the body, the other one of the two, or with Different
+/// First Page on, page 1's header while editing page 2's.
+fn enters_header_footer(app: &WordApp, story: StoryRef, zone: Option<(Option<StoryRef>, bool)>) -> bool {
+    zone.is_some_and(|(shown, header)| match part_kind(app, story) {
+        _ if story == StoryRef::Body => true,
+        Some(PartKind::Header) => !header || shown != Some(story),
+        Some(PartKind::Footer) => header || shown != Some(story),
+        _ => false,
+    })
+}
+
+/// Whether a double-click outside the header/footer area leaves `story` (the caret's) for the
+/// body, as from a header or footer. Not from the body, a text box, or a footnote or endnote:
+/// notes are edited like the body, so a double-click in one selects the word.
+fn double_click_leaves(app: &WordApp, story: StoryRef) -> bool {
+    story != StoryRef::Body && !matches!(part_kind(app, story), Some(PartKind::TextBox | PartKind::Footnote | PartKind::Endnote))
+}
+
+/// The story a press at (x, y) edits while `story` holds the caret. A press in a footnote, an
+/// endnote or a text box edits it; one outside a text box goes back to where the box is. While
+/// editing a header or footer, only its own text boxes are in reach.
+fn pointer_story(app: &WordApp, layout: &DocLayout, page: usize, x: f32, y: f32, story: StoryRef) -> StoryRef {
+    let is_note = |s: StoryRef| matches!(part_kind(app, s), Some(PartKind::Footnote | PartKind::Endnote));
+    let is_box = |s: StoryRef| part_kind(app, s) == Some(PartKind::TextBox);
+    let host = if is_box(story) { text_box_host(app, layout).unwrap_or(StoryRef::Body) } else { story };
+    let in_hf = matches!(part_kind(app, host), Some(PartKind::Header | PartKind::Footer));
+    let hf_box = if in_hf { layout.header_footer_text_box_at(page, x, y).map(StoryRef::Part) } else { None };
+    match (hf_box, layout.story_at(page, x, y)) {
+        (Some(b), _) => b,
+        (None, Some(s)) if is_note(s) => s,
+        (None, Some(s)) if is_box(s) && !in_hf => s,
+        (None, Some(StoryRef::Body)) if is_note(story) => StoryRef::Body,
+        (None, None) if is_note(story) && above_note(layout, page, x, y, story) => StoryRef::Body,
+        _ if is_box(story) => host,
+        _ => story,
+    }
+}
+
+/// Whether (x, y) on `page`, on no story's text, lies above the text of `note` there and beside or
+/// below body text: that blank space is the body's, as the notes sit below it. Blank space beside
+/// or between the note's own lines stays the note's.
+fn above_note(layout: &DocLayout, page: usize, x: f32, y: f32, note: StoryRef) -> bool {
+    // The note's topmost line on the page: the one nearest the page's top-left corner.
+    let top = layout.hit_drawn(page, 0.0, 0.0, note).and_then(|pos| layout.caret_on(&pos, page)).filter(|c| c.page == page).map(|c| c.top);
+    top.is_none_or(|top| y < top - 2.0) && layout.hit_drawn(page, x, y, StoryRef::Body).is_some()
+}
+
 /// The story a text box's story sits in (where the box is), when the caret is in a text box.
 pub(crate) fn text_box_host(app: &WordApp, layout: &DocLayout) -> Option<StoryRef> {
     match app.session.sel.focus.story {
@@ -3433,12 +3592,13 @@ fn hf_label(label: &str) -> String {
     }
 }
 
-/// The body is dimmed while editing anything but the body (or a text box in it).
+/// The body is dimmed while editing anything but the body, a text box in it or a note, which
+/// belongs to it.
 fn dims_body(app: &WordApp, layout: &DocLayout) -> bool {
     match app.session.sel.focus.story {
         StoryRef::Body => false,
         StoryRef::Part(_) if in_text_box(app) => editing_header_footer(app, layout),
-        StoryRef::Part(_) => true,
+        story => !matches!(part_kind(app, story), Some(PartKind::Footnote | PartKind::Endnote)),
     }
 }
 
@@ -3596,7 +3756,8 @@ fn context_menu_rows(app: &mut WordApp, ui: &mut Ui) {
         ui.separator();
     }
     item(ui, app, "Cut", "edit.cut", json!({}));
-    if ui.add(egui::Button::new(tl!("Copy")).shortcut_text(crate::widgets::shortcut_text(app, "edit.copy"))).clicked() {
+    let copies = crate::widgets::enabled(app, "edit.copy");
+    if ui.add_enabled(copies, egui::Button::new(tl!("Copy")).shortcut_text(crate::widgets::shortcut_text(app, "edit.copy"))).clicked() {
         // `WordApp::run` hands the copy to the system clipboard.
         let _ = app.run("edit.copy", json!({}));
         ui.close();
@@ -3639,6 +3800,9 @@ fn context_menu_rows(app: &mut WordApp, ui: &mut Ui) {
         item(ui, app, tl!("Update Field"), "references.updateFields", json!({}));
         item(ui, app, tl!("Edit Field…"), "fields.setCode", json!({}));
         item(ui, app, tl!("Toggle Field Codes"), "fields.toggleCode", json!({}));
+    } else if doc4me_engine::cmd::references::caret_in_toc(&app.session) {
+        ui.separator();
+        item(ui, app, tl!("Update Field"), "references.updateToc", json!({}));
     }
     if doc4me_engine::cmd::objects::selected_embedded_file(&app.session).is_ok() {
         ui.separator();
@@ -3650,7 +3814,7 @@ fn context_menu_rows(app: &mut WordApp, ui: &mut Ui) {
         item(ui, app, "View Alt Text…", "view.altTextPane", json!({"value": true}));
     }
     // A selected picture, shape, text box or chart: its own items, then Wrap Text (#513).
-    let picture = crate::ribbon::has_picture_selected(&app.session);
+    let picture = matches!(doc4me_engine::cmd::objects::selected(&app.session), Some((_, doc4me_doc::para::InlineObject::Image { .. })));
     let object = doc4me_engine::cmd::objects::object_selection(&app.session).is_some();
     if picture || object {
         ui.separator();
@@ -3712,6 +3876,33 @@ pub(crate) fn screen_render_options() -> doc4me_render::RenderOptions {
         too_large_note: Some((tl!("Picture too large to display").into(), tl!("Make the picture smaller to show it").into())),
         ..Default::default()
     }
+}
+
+/// Ctrl/⌘+click on `link`, on text or on a picture: a place in this document takes the caret there
+/// (Back, Alt+Left, returns from it); a web or email address opens; any other is not followed.
+pub(crate) fn follow_link(app: &mut WordApp, link: &str) {
+    if link.starts_with('#') {
+        let _ = app.run("web.follow", json!({"link": link}));
+    } else if let Some(url) = doc4me_doc::link::followable_url(link) {
+        app.canvas.open_url = Some(url);
+    } else {
+        app.status(tl!("Only web (http, https) and email (mailto) links can be followed"));
+    }
+}
+
+/// The hyperlink at the screen point `p` with its own ScreenTip: with `objects`, the one on the
+/// picture, shape or text box there, which lies over the text; else the text's.
+fn link_at(app: &WordApp, layout: &DocLayout, rects: &[Rect], scale: f32, p: Pos2, objects: bool) -> Option<(String, Option<String>)> {
+    let (page, x, y) = page_at(rects, layout, scale, p)?;
+    let object = if objects { crate::objects::link_at(app, layout, rects, scale, p) } else { None };
+    // An object over the text keeps the text's link from the pointer.
+    if object.is_none() && crate::objects::covers(app, layout, rects, scale, p) {
+        return None;
+    }
+    object.or_else(|| {
+        let story = pointer_story(app, layout, page, x, y, app.session.sel.focus.story);
+        layout.hit_drawn(page, x, y, story).and_then(|pos| link_under(app, layout, page, x, y, &pos))
+    })
 }
 
 /// The hyperlink under the pointer at (x, y) on `page`, where `pos` is the caret position the
@@ -4439,3 +4630,15 @@ mod tests {
         nearest_page(rects, p)
     }
 }
+
+#[cfg(test)]
+#[path = "window_tests/canvas.rs"]
+mod window_canvas;
+
+#[cfg(test)]
+#[path = "window_tests/canvas_markup.rs"]
+mod window_canvas_markup;
+
+#[cfg(test)]
+#[path = "window_tests/canvas_overlays.rs"]
+mod window_canvas_overlays;

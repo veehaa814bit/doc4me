@@ -268,21 +268,8 @@ fn chart_ui(app: &mut WordApp, ui: &mut Ui, chart: &doc4me_doc::chart::ChartSpec
     });
     ui.collapsing(tl!("Size"), |ui| {
         if let Some((width, height)) = doc4me_engine::cmd::objects::selected_size(&mut app.session) {
-            for (label, key, current) in [("Width", "width", width), ("Height", "height", height)] {
-                let mut value = current;
-                if ui
-                    .add(
-                        egui::DragValue::new(&mut value)
-                            .speed(0.5)
-                            .range(36.0..=2000.0)
-                            .clamp_existing_to_range(false)
-                            .suffix(" pt")
-                            .prefix(format!("{}: ", tl!(label))),
-                    )
-                    .changed()
-                {
-                    let _ = app.run("picture.size", json!({key: value, "lockAspect": false}));
-                }
+            for (label, key, current) in [("Width:", "width", width), ("Height:", "height", height)] {
+                ui.horizontal(|ui| crate::ribbon::object_size_field(ui, app, label, key, current, 36.0, json!({"lockAspect": false})));
             }
         }
         let locked = doc4me_engine::cmd::objects::selection_locked(&app.session);

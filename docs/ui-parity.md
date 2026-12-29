@@ -1,6 +1,6 @@
 # UI parity with Microsoft Word
 
-> **Last reviewed:** 2026-12-29 · **Last updated:** 2026-12-29 · **Change:** The ruler's four indent markers drag on their own, with names and one undo step. Before: cross-references are links (Ctrl+click), Read Mode page colours, a caret that shows on dark highlighting, the ¶ in its own font, a note in pictures too large to open, and Change List Level draws each level.
+> **Last reviewed:** 2026-12-29 · **Last updated:** 2026-12-29 · **Change:** Align has all six positions, objects follow links and can be dragged from behind the text, size boxes use the interface unit, shortcuts work from ribbon and pane boxes, and boxes in dialogs have names for screen readers.
 
 The Ribbon's text highlighter applies the selected color to successive text drags. Quick Parts can save building blocks in the document. Print Preview exposes page navigation and zoom to connected commands. Recovery backs up active work and asks for confirmation before reclaiming older generations. [WordCraft comparison](gaps.md).
 
@@ -54,6 +54,8 @@ own (`AGENTS.md`: no Microsoft iconography, ever).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-29 | minor | Align menu with six positions against the page or margins; links on pictures, shapes and text boxes; objects behind text dragged through it; size boxes in the interface unit that keep finer values; shortcuts from ribbon and pane boxes; formatting bar beside the shortcut menu; keytips of the contextual tabs; names on every box for screen readers (WordCraft's window tests, 153 of 274 kept) |
+| 2026-12-29 | minor | Mouse on the page: members of a drawing canvas are picked, moved, resized, turned and cropped on their own; floating lines take end handles; the caret's table shows its move and resize handles; Shift+click, triple-click and Ctrl+click beside table rows; cell selections stay after the release; the view stays put after saving, exporting, Select All, undoing a pen stroke and pointer gestures. Shape Format shows while a text box's text is edited, and its pane opens after the click is over. New Table Style and Modify Table Style edit all thirteen parts. New installs use the region's unit (follows WordCraft; not compared side by side with Word) |
 | 2026-12-29 | minor | Ruler: First Line, Hanging, Left and Right Indent markers, each dragged on its own and named on hover, snapping to the ruler's grid; the ruler shows the page in view and works in table cells and text boxes (follows WordCraft) |
 | 2026-12-29 | minor | Bullets, Numbering and Multilevel List: Change List Level shows each level the list defines as a drawn tile, with the current one marked; a click or the level's number moves the paragraph (follows WordCraft) |
 | 2026-12-29 | minor | Ctrl+click on a cross-reference (`REF … \h`) goes to its target; Read Mode Sepia and Inverse colour the page, the caret contrasts with what is behind it, a picture too large to open says so, and the ¶ is drawn in its own font, an input method's composition is drawn in the document's font, and a click in a grouped text box's text edits it (follows WordCraft) |

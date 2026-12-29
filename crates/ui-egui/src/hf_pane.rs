@@ -108,39 +108,45 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
         checkbox_command(ui, app, &state, "showDocumentText", "Show Document Text", "hf.showDocumentText");
 
         heading(ui, "Position", &tokens);
-        for (key, label) in [("headerFromTop", "Header from Top"), ("footerFromBottom", "Footer from Bottom")] {
-            let mut value = state.get(key).and_then(Value::as_f64).unwrap_or(36.0) as f32;
+        for (key, param, label) in [("headerFromTop", "header", "Header from Top"), ("footerFromBottom", "footer", "Footer from Bottom")] {
+            let unit = crate::options::unit();
+            let k = unit.pt_per_unit();
+            // Shown in the measurement unit, kept in points.
+            let mut value = state.get(key).and_then(Value::as_f64).unwrap_or(36.0) as f32 / k;
+            let shown = value;
             ui.horizontal(|ui| {
-                ui.label(tl!(label));
-                let unit = crate::options::unit();
-                if ui
+                let name = ui.label(tl!(label)).id;
+                let r = ui
                     .add(
                         egui::DragValue::new(&mut value)
-                            .range(0.0..=300.0 / unit.pt_per_unit())
+                            .range(0.0..=300.0 / k)
                             .clamp_existing_to_range(false)
-                            .speed(0.5)
+                            .update_while_editing(false)
+                            .speed(0.5 / k)
                             .measure(unit)
                             .max_decimals(2),
                     )
-                    .changed()
-                {
-                    let _ = app.run("hf.position", json!({(key): value}));
+                    .labelled_by(name);
+                if crate::widgets::scrubbed(app, &r, value != shown) {
+                    let _ = app.run("hf.position", json!({(param): value * k}));
                 }
             });
         }
 
         heading(ui, "Page Number Format", &tokens);
         let mut format = state.get("pageNumberFormat").and_then(Value::as_str).unwrap_or("decimal").to_string();
-        egui::ComboBox::from_id_salt("hf_page_number_format").selected_text(tl!(format.as_str())).show_ui(ui, |ui| {
-            for (value, label) in [
-                ("decimal", "Decimal"),
-                ("lowerRoman", "Lowercase Roman"),
-                ("upperRoman", "Uppercase Roman"),
-                ("lowerLetter", "Lowercase Letter"),
-                ("upperLetter", "Uppercase Letter"),
-                ("thaiNumbers", "Thai Numbers"),
-                ("thaiLetters", "Thai Letters"),
-            ] {
+        const FORMATS: [(&str, &str); 7] = [
+            ("decimal", "Decimal"),
+            ("lowerRoman", "Lowercase Roman"),
+            ("upperRoman", "Uppercase Roman"),
+            ("lowerLetter", "Lowercase Letter"),
+            ("upperLetter", "Uppercase Letter"),
+            ("thaiNumbers", "Thai Numbers"),
+            ("thaiLetters", "Thai Letters"),
+        ];
+        let shown = FORMATS.iter().find(|(value, _)| *value == format).map_or(format.as_str(), |(_, label)| tl!(label)).to_string();
+        egui::ComboBox::from_id_salt("hf_page_number_format").selected_text(shown).show_ui(ui, |ui| {
+            for (value, label) in FORMATS {
                 ui.pick_value(&mut format, value.to_string(), tl!(label));
             }
         });
@@ -154,7 +160,15 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
         }
         if !continues {
             let mut start = state.get("pageNumberStart").and_then(Value::as_u64).unwrap_or(1).min(100_000) as u32;
-            if ui.add(egui::DragValue::new(&mut start).range(0..=100_000).clamp_existing_to_range(false).prefix(tl!("Start at "))).changed() {
+            let first = start;
+            let field = ui.add(
+                egui::DragValue::new(&mut start)
+                    .range(0..=100_000)
+                    .clamp_existing_to_range(false)
+                    .update_while_editing(false)
+                    .prefix(tl!("Start at ")),
+            );
+            if crate::widgets::scrubbed(app, &field, start != first) {
                 let _ = app.run("layout.pageNumberFormat", json!({"start": start}));
             }
         }

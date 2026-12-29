@@ -2,6 +2,35 @@
 
 ## [Unreleased]
 
+- Align on Layout, Shape Format and Picture Format has all six positions: left, center, right, top, middle and bottom, against the page or the margins.
+- Links on pictures, shapes and text boxes work: point to see the address, Ctrl+click to follow it.
+- Pictures and shapes behind the text can be dragged through it. Ctrl+Shift+drag copies along a straight line.
+- Size boxes for pictures, shapes and charts use your measurement unit and accept sizes such as 3 cm or 300 px. Tabbing through a number box no longer rounds its value, and Esc drops what you typed.
+- Shortcuts such as Ctrl+S and Ctrl+B work while you are in a box on the ribbon; Save, Find and view shortcuts also work from a pane's box.
+- Typing goes on in the document after you close a menu, pick a color or tick a check box.
+- Esc in a text box selects the box, so Delete removes it.
+- Comments, replies and alt text you are still typing are saved with the document.
+- Double-click switches straight between the header and the footer, and selects a word in a footnote. A click with the Format Painter formats the word.
+- Right-click shows a formatting bar beside the menu, and Update Field on a table of contents.
+- Picture Format shows when a picture is among the selected objects, whichever you picked first. Numbering has a. b. c.
+- The first save suggests the document's first words as its name. Export saves a copy and says why when it can't.
+- Boxes in dialogs, panes and Options have names for screen readers.
+- Deleting with an input method keeps the controls and objects beside the text.
+- The Navigation pane stays open or closed as you left it.
+- Table styles have all their thirteen parts (header and total rows, first and last columns, bands and corners), each with its own font, colours, borders and alignment. New Table Style and Modify Table Style edit them with a live sample.
+- Shapes, pictures and text boxes inside a drawing canvas are picked, moved, resized, turned and cropped on their own with the mouse, and Shape Format works on the one picked.
+- Shape Format shows while you type in a text box, and formats that box.
+- The page stays where you are reading when you save, export, print, select everything, undo a pen stroke or drag a table or a shape.
+- Selecting table rows, columns or cells with the mouse keeps them selected when you let go.
+- Typing right after a click in a text box goes into the box, and a double-click there selects the word.
+- The move and resize handles of a table show while the caret is in it. Shift+click beside a row extends the selection into the table; triple-click selects the document.
+- Floating lines have a handle at each end. Hold Alt while dragging to place an object freely.
+- Text with footnotes or endnotes can be copied and pasted. Keep Text Only with nothing on the clipboard no longer deletes the selected text.
+- Pictures you paste shrink to the cell, text box or column they go in.
+- Captions with labels of your own are found by cross-references and tables of figures.
+- Styles built on a list style follow it when its list changes, and style sets keep the styles you made.
+- New installations measure in your region's unit, such as centimetres in Thailand. Your existing setting stays.
+- Releases continue to publish their build files, source commit and checksums when release notes are missing; the workflow skips the notes and publishes without note text.
 - Thai text in Word files that use the theme's fonts is drawn in the theme's Thai font, such as Cordia New, and stays tied to the theme when you save. Changing the theme fonts changes that text too.
 - Drag the first line, hanging, left and right indent markers on the ruler, each on its own; Esc takes the drag back. The ruler shows the page you are looking at.
 - OpenDocument (`.odt`) files keep the space around their tables and paragraphs, and their tab stops, as the file sets them.

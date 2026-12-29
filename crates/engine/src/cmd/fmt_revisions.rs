@@ -34,7 +34,8 @@ const MAX_DEPTH: usize = 16;
 
 struct Recorder<'a> {
     author: String,
-    date: String,
+    /// When, in UTC.
+    utc: String,
     before: &'a [Revision],
     revisions: &'a mut Vec<Revision>,
     rid: Option<u32>,
@@ -46,16 +47,15 @@ impl Recorder<'_> {
         if let Some(r) = self.rid {
             return r;
         }
-        let found = self.revisions.iter().rposition(|r| r.kind == RevisionKind::Format && r.author == self.author && r.date == self.date);
+        let found = self.revisions.iter().rposition(|r| r.kind == RevisionKind::Format && r.author == self.author && r.instant() == self.utc);
         let r = match found {
             Some(i) => i as u32,
             None => {
-                let date_utc = super::now_iso();
                 self.revisions.push(Revision {
                     kind: RevisionKind::Format,
                     author: self.author.clone(),
-                    date: self.date.clone(),
-                    date_utc,
+                    date: super::word_date_of(&self.utc),
+                    date_utc: self.utc.clone(),
                     move_name: None,
                 });
                 self.revisions.len().saturating_sub(1) as u32
@@ -196,6 +196,11 @@ impl Recorder<'_> {
         let old: std::collections::HashMap<&str, &Style> = before.iter().map(|st| (st.id.as_str(), st)).collect();
         for a in after {
             let Some(b) = old.get(a.id.as_str()).filter(|b| ***b != *a) else { continue };
+            // A list that follows the base style's is that style's change, not this one's.
+            let mut now = a.para.formatting();
+            if a.numbering_from_base && b.numbering_from_base {
+                now.numbering = b.para.numbering;
+            }
             let command_rid = self.rid;
             let prior = [b.para_change.as_ref().map(|c| c.rev), b.chr_change.as_ref().map(|c| c.rev)].into_iter().flatten().find(|r| self.own(*r));
             if prior.is_some() {
@@ -203,9 +208,12 @@ impl Recorder<'_> {
             }
             // The record is the style's own field, not one inside the properties.
             let carry = |p: &ParaProps, c: &Option<Box<PropChange<ParaProps>>>| ParaProps { fmt_change: c.clone(), ..p.formatting() };
-            if let Some(want) =
-                self.change(&carry(&b.para, &b.para_change), &carry(&a.para, &a.para_change), ParaProps::formatting, |p| &p.fmt_change)
-            {
+            if let Some(want) = self.change(&carry(&b.para, &b.para_change), &carry(&now, &a.para_change), ParaProps::formatting, |p| &p.fmt_change) {
+                a.old_numbering_from_base = match (&b.para_change, &want) {
+                    (_, None) => false,
+                    (Some(_), Some(_)) => b.old_numbering_from_base,
+                    (None, Some(_)) => b.numbering_from_base,
+                };
                 a.para_change = want;
             }
             let carry = |p: &CharProps, c: &Option<Box<PropChange<CharProps>>>| CharProps { fmt_change: c.clone(), ..p.formatting() };
@@ -242,7 +250,7 @@ pub(crate) fn record(s: &mut Session, id: &str, before: &Document) {
     }
     let author = s.author.clone();
     let doc = &mut s.doc;
-    let mut r = Recorder { author, date: super::now_word_date(), before: &before.revisions, revisions: &mut doc.revisions, rid: None };
+    let mut r = Recorder { author, utc: super::now_iso(), before: &before.revisions, revisions: &mut doc.revisions, rid: None };
     r.blocks(&before.body, &mut doc.body, 0);
     for (k, pb) in &before.parts {
         if let Some(pa) = doc.parts.get_mut(k) {
@@ -272,8 +280,7 @@ impl ParaPropTracker {
         if !s.doc.settings.track_changes || !s.prefs.markup.track_formatting {
             return after.fmt_change.clone();
         }
-        let mut r =
-            Recorder { author: s.author.clone(), date: super::now_word_date(), before: &self.before, revisions: &mut s.doc.revisions, rid: None };
+        let mut r = Recorder { author: s.author.clone(), utc: super::now_iso(), before: &self.before, revisions: &mut s.doc.revisions, rid: None };
         r.change(before, after, ParaProps::formatting, |p| &p.fmt_change).unwrap_or_else(|| after.fmt_change.clone())
     }
 }
@@ -293,7 +300,7 @@ pub(crate) fn record_para_props(
     }
     let Some(after) = s.doc.para(story, path).map(|p| p.props.clone()) else { return Ok(()) };
     let revisions = s.doc.revisions.clone();
-    let mut r = Recorder { author: s.author.clone(), date: super::now_word_date(), before: &revisions, revisions: &mut s.doc.revisions, rid: None };
+    let mut r = Recorder { author: s.author.clone(), utc: super::now_iso(), before: &revisions, revisions: &mut s.doc.revisions, rid: None };
     if let Some(want) = r.change(before, &after, ParaProps::formatting, |p| &p.fmt_change) {
         let p = s.doc.para_mut(story, path)?;
         p.props.fmt_change = want;
@@ -306,7 +313,7 @@ pub(crate) fn record_para_props(
 /// differently from `old` as tracked formatting changes by `author` at `date` (UTC); whether any
 /// was.
 pub(crate) fn compare_formatting(old: &Paragraph, new: &mut Paragraph, revisions: &mut Vec<Revision>, author: &str, date: &str) -> bool {
-    let mut r = Recorder { author: author.to_string(), date: super::word_date_of(date), before: &[], revisions, rid: None };
+    let mut r = Recorder { author: author.to_string(), utc: date.to_string(), before: &[], revisions, rid: None };
     r.para(old, new);
     r.rid.is_some()
 }
@@ -365,10 +372,15 @@ pub fn style_diffs(st: &Style) -> Vec<(u32, Vec<Value>)> {
     out
 }
 
-/// Accept or reject a style's tracked changes: all of them, or only revision `rev`'s.
+/// Accept or reject a style's tracked changes: all of them, or only revision `rev`'s. The caller
+/// then lets the styles based on it follow its list ([`StyleSheet::follow_base_lists`]).
 pub fn resolve_style(st: &mut Style, rev: Option<u32>, accept: bool) {
-    if let Some(ch) = st.para_change.take_if(|ch| rev.is_none_or(|r| r == ch.rev)).filter(|_| !accept) {
-        st.para = ch.old;
+    if let Some(ch) = st.para_change.take_if(|ch| rev.is_none_or(|r| r == ch.rev)) {
+        let from_base = std::mem::take(&mut st.old_numbering_from_base);
+        if !accept {
+            st.para = ch.old;
+            st.numbering_from_base = from_base;
+        }
     }
     if let Some(ch) = st.chr_change.take_if(|ch| rev.is_none_or(|r| r == ch.rev)).filter(|_| !accept) {
         st.chr = ch.old;

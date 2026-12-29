@@ -282,7 +282,8 @@ fn mark_inline_insertion(s: &mut Session, props: &mut CharProps) {
 
 /// A revision record for the current author.
 pub fn new_revision(s: &mut Session, kind: RevisionKind) -> u32 {
-    let date = now_word_date();
+    let utc = now_iso();
+    let date = word_date_of(&utc);
     // Never one end of a move, nor the deletion a cut may still turn into one.
     let held = s.pending_move.as_ref().map(|m| m.rev);
     if let Some((i, _)) = s
@@ -291,11 +292,11 @@ pub fn new_revision(s: &mut Session, kind: RevisionKind) -> u32 {
         .iter()
         .enumerate()
         .rev()
-        .find(|(i, r)| r.kind == kind && r.author == s.author && r.date == date && r.move_name.is_none() && held != Some(*i as u32))
+        .find(|(i, r)| r.kind == kind && r.author == s.author && r.instant() == utc && r.move_name.is_none() && held != Some(*i as u32))
     {
         return i as u32;
     }
-    s.doc.revisions.push(Revision { kind, author: s.author.clone(), date, date_utc: now_iso(), move_name: None });
+    s.doc.revisions.push(Revision { kind, author: s.author.clone(), date, date_utc: utc, move_name: None });
     (s.doc.revisions.len() - 1) as u32
 }
 
@@ -434,7 +435,7 @@ fn insert_text(s: &mut Session, text: &str, enter: bool, pasting: Pasting) -> Re
     } else {
         s.forget_carried();
     }
-    let mut props = s.typing_props();
+    let mut props = s.caret_props();
     if s.sel.is_collapsed() {
         s.sel = crate::Selection::caret(s.doc.past_field_ends(&s.sel.focus));
     }

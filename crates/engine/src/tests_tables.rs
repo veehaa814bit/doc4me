@@ -536,7 +536,7 @@ fn cell_alignment_and_table_margins_keep_other_cells_and_roundtrip() {
         run(&mut s, "table.selectColumn", json!({}));
         run(&mut s, "table.cellAlign", json!({"value":value}));
         for row in &table(&s).rows {
-            assert_eq!(row.cells[0].props.valign, v);
+            assert_eq!(row.cells[0].props.valign, Some(v));
             assert_eq!(row.cells[0].blocks[0].as_para().unwrap().props.align, Some(h));
             assert_eq!(row.cells[1].blocks[0].as_para().unwrap().props.align, None);
         }

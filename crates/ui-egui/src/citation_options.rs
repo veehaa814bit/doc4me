@@ -128,7 +128,7 @@ mod tests {
             .enumerate()
             .find_map(|(i, b)| b.as_para().filter(|p| p.props.style.as_deref() == Some("ListEntry")).map(|_| i));
         if let Some(i) = list_entry {
-            app.session.sel = doc4me_engine::Selection::caret(doc4me_doc::Pos::body(i, 0));
+            app.session.set_selection(doc4me_engine::Selection::caret(doc4me_doc::Pos::body(i, 0)));
             assert!(caret_in_citation_content(&app), "caret is inside the generated bibliography");
         }
         app.run("caret.docEnd", json!({})).unwrap();

@@ -3795,3 +3795,29 @@ spacing	Normal	Normál
 	First Line Indent	Első sor behúzása
 	Left Indent	Bal behúzás
 	Right Indent	Jobb behúzás
+	Odd Banded Rows	Páratlan sávos sorok
+	Even Banded Rows	Páros sávos sorok
+	Odd Banded Columns	Páratlan sávos oszlopok
+	Even Banded Columns	Páros sávos oszlopok
+	Top Left Cell	Bal felső cella
+	Top Right Cell	Jobb felső cella
+	Bottom Left Cell	Bal alsó cella
+	Bottom Right Cell	Jobb alsó cella
+	Inside Horizontal Border	Belső vízszintes szegély
+	Inside Vertical Border	Belső függőleges szegély
+	Apply to edges	Alkalmazás az élekre
+	{path} already exists; choose another name	A(z) {path} már létezik; válasszon másik nevet
+	Old menu keys: Alt, {keys}. Keep typing, or press Esc to cancel.	Régi menübillentyűk: Alt, {keys}. Folytassa a gépelést, vagy nyomja meg az Esc billentyűt a megszakításhoz.
+	Comments from the document properties	Megjegyzések a dokumentum tulajdonságaiból
+	Tags from the document properties	Címkék a dokumentum tulajdonságaiból
+	Who saved this document last	Ki mentette utoljára ezt a dokumentumot
+	How many characters the document holds, without spaces	Hány karakter van a dokumentumban szóközök nélkül
+	How many times this document has been saved	Hányszor mentették ezt a dokumentumot
+	Subject from the document properties	Tárgy a dokumentum tulajdonságaiból
+	Align Top	Igazítás felülre
+	Align Middle	Igazítás középre függőlegesen
+	Align Bottom	Igazítás alulra
+	Align to Page	Igazítás a laphoz
+	Align to Margin	Igazítás a margóhoz
+	Type a size in any unit, such as 3 cm or 300 px.	Írjon be méretet bármilyen egységben, például 3 cm vagy 300 px.
+	Type a size in any unit, such as 5 cm or 300 px. The other side follows, so the picture keeps its proportions.	Írjon be méretet bármilyen egységben, például 5 cm vagy 300 px. A másik oldal követi, így a kép megtartja az arányait.

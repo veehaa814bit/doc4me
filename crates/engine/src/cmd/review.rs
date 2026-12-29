@@ -879,7 +879,7 @@ pub(crate) struct ReviewTarget {
     sel: Selection,
     style: Option<String>,
     rev: u32,
-    scope: Option<Scope>,
+    pub(crate) scope: Option<Scope>,
 }
 
 /// A tracked change, for navigation and the Reviewing Pane: its range, kind (`insert`,
@@ -1195,9 +1195,11 @@ fn revision_span(p: &Paragraph, off: usize) -> Option<std::ops::Range<usize>> {
 /// Accept or reject every style's tracked changes.
 fn resolve_styles(s: &mut Session, accept: bool) {
     if s.doc.styles.has_changes() {
-        for st in &mut std::sync::Arc::make_mut(&mut s.doc.styles).styles {
+        let sheet = std::sync::Arc::make_mut(&mut s.doc.styles);
+        for st in &mut sheet.styles {
             fmt_revisions::resolve_style(st, None, accept);
         }
+        sheet.follow_base_lists();
     }
 }
 
@@ -1209,9 +1211,11 @@ fn resolve_style_change(s: &mut Session, id: &str, rev: u32, accept: bool) -> bo
     if !s.doc.styles.get(id).is_some_and(has) {
         return false;
     }
-    if let Some(st) = std::sync::Arc::make_mut(&mut s.doc.styles).get_mut(id) {
+    let sheet = std::sync::Arc::make_mut(&mut s.doc.styles);
+    if let Some(st) = sheet.get_mut(id) {
         fmt_revisions::resolve_style(st, Some(rev), accept);
     }
+    sheet.follow_base_lists();
     true
 }
 

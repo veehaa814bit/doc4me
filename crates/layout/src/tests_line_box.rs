@@ -152,7 +152,7 @@ fn a_vertical_merge_keeps_center_bottom_and_turned_text_in_first_page_body() {
                     vec![doc4me_doc::para_block(Paragraph::with_text(if i == 0 { "MERGED LABEL" } else { "" }, Default::default()))];
                 row.cells[0].props.vmerge = if i == 0 { VMerge::Restart } else { VMerge::Continue };
             }
-            t.rows[0].cells[0].props.valign = valign;
+            t.rows[0].cells[0].props.valign = Some(valign);
             t.rows[0].cells[0].props.text_direction = direction;
             d.insert_block(StoryRef::Body, &Path::top(1), doc4me_doc::Block::Table(t)).unwrap();
             let l = lay(&d);
@@ -225,11 +225,11 @@ fn grouped_vertical_merges_align_within_each_page_and_keep_neighbour_cells() {
                 let start = i % 5 == 0;
                 row.cells[0].props.vmerge = if start { VMerge::Restart } else { VMerge::Continue };
                 if start {
-                    row.cells[0].props.valign = valign;
+                    row.cells[0].props.valign = Some(valign);
                     row.cells[0].props.text_direction = direction;
                     row.cells[0].blocks = vec![doc4me_doc::para_block(Paragraph::with_text(&format!("GROUP {i} LABEL"), Default::default()))];
                 }
-                row.cells[1].props.valign = VAlign::Center;
+                row.cells[1].props.valign = Some(VAlign::Center);
                 row.cells[1].blocks = vec![doc4me_doc::para_block(Paragraph::with_text("neighbour", Default::default()))];
             }
             d.insert_block(StoryRef::Body, &Path::top(1), doc4me_doc::Block::Table(t)).unwrap();

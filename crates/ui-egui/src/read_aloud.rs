@@ -32,7 +32,7 @@ pub fn poll(app: &mut WordApp, ctx: &egui::Context) {
     let current = app.session.read_aloud.current().map(|u| u.start);
     if current != app.read_aloud_at {
         if let Some(start) = &current {
-            app.session.sel = doc4me_engine::Selection::caret(app.session.doc.clamp(start));
+            app.session.set_selection(doc4me_engine::Selection::caret(app.session.doc.clamp(start)));
             app.session.goal_x = None;
             app.canvas.scroll_to_caret = true;
         }

@@ -72,6 +72,10 @@ pub struct ObjectHit {
     pub path: Path,
     pub off: usize,
     pub text_box: Option<u32>,
+    /// A drawing canvas's member, by its index there, when the hit stands for it alone: the
+    /// position is the canvas's, the frame and turn its own. The app sets it; hits here are whole
+    /// objects.
+    pub member: Option<usize>,
     pub wrap: Wrap,
     /// Where column- and paragraph-relative offsets start (see [`Placed::Object`]).
     pub origin: Point,
@@ -120,6 +124,7 @@ fn objects_in(items: &[Placed], index: usize) -> impl Iterator<Item = ObjectHit>
             path: path.clone(),
             off: *off,
             text_box: *text_box,
+            member: None,
             wrap: *wrap,
             origin: *origin,
         }),

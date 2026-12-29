@@ -9,8 +9,8 @@ previous releases are not repeated.
 
 A Release made by the Release workflow (`.github/workflows/release.yml`) from a commit whose
 CHANGELOG has no section for it yet uses `--unreleased-as "<title>"`: non-empty `[Unreleased]`
-entries stand as that release's section, headed `## [<title>] - <date>`. An empty section stops
-the release so stale or missing notes cannot be published.
+entries stand as that release's section, headed `## [<title>] - <date>`. By default an empty
+section stops the release; `--allow-missing` instead skips the notes so publishing can continue.
 
 Usage: release_notes.py <commit> <output> --repo owner/name --commit <full sha>
                         [--unreleased-as "<title>" [--date YYYY-MM-DD]]

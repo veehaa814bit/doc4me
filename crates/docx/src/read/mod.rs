@@ -10,7 +10,7 @@ mod embed;
 mod freeform;
 mod locked_canvas;
 pub(crate) mod math;
-mod props;
+pub(crate) mod props;
 mod sdt;
 mod shape_style;
 mod story;
@@ -26,7 +26,8 @@ use doc4me_doc::numbering::{AbstractNum, Level, LevelSuffix, Num};
 use doc4me_doc::para::NoteKind;
 use doc4me_doc::props::{PropChange, Rgb};
 use doc4me_doc::section::NumFormat;
-use doc4me_doc::styles::{PartFormat, Style, StyleKind, StyleSheet, TABLE_REGIONS, TableStyleParts};
+use doc4me_doc::styles::{PartFormat, Style, StyleKind, StyleSheet, TableStyleParts};
+use doc4me_doc::table_part::TablePart;
 use doc4me_doc::{Blocks, Comment, Document, InlineObject, Paragraph, PartKind, Revision, RevisionKind, StoryRef, para_block};
 
 use crate::DocxError;
@@ -38,8 +39,6 @@ pub use chunk::{AltChunk, ChunkImporter, ReadOptions};
 pub(crate) use props::PropCtx;
 use story::StoryCtx;
 
-/// The corner cell regions of a table style, in the order of `TableStyleParts::corners`.
-pub(crate) const CORNERS: [&str; 4] = ["neCell", "nwCell", "seCell", "swCell"];
 /// Most parts (headers, notes, comments, text boxes) we create from one file.
 const MAX_PARTS: usize = 50_000;
 /// Deepest chain of headers/footers whose own sections reference further headers/footers.
@@ -502,10 +501,17 @@ fn resolve_style_lists(sheet: &mut StyleSheet) {
         .collect();
     for (i, n, old) in fixed {
         let Some(s) = sheet.styles.get_mut(i) else { continue };
+        // The list stays the base style's: it changes with it, and is written as a level alone.
         match (old, &mut s.para_change) {
-            (true, Some(ch)) => ch.old.numbering = n,
+            (true, Some(ch)) => {
+                ch.old.numbering = n;
+                s.old_numbering_from_base = n.is_some();
+            }
             (true, None) => {}
-            (false, _) => s.para.numbering = n,
+            (false, _) => {
+                s.para.numbering = n;
+                s.numbering_from_base = n.is_some();
+            }
         }
     }
     if level_only(&sheet.default_para.numbering) {
@@ -1073,6 +1079,13 @@ impl Reader<'_> {
             }
             t.fill = tp.child("w:shd").and_then(|e| self.pc.shd_fill(e));
             t.cell_margins = tp.child("w:tblCellMar").map(|m| props::margins_over(m, [0.0, 5.4, 0.0, 5.4]));
+            // Only a length is an indent: `nil` is none, and `pct` or `auto` mean nothing here
+            // (ECMA-376 §17.4.50). A `w:w` left out is 0, which still overrides the base style's.
+            t.indent = tp.child("w:tblInd").and_then(|e| match e.attr("w:type").unwrap_or("dxa") {
+                "dxa" => Some(tw(e, "w:w").filter(|i| i.is_finite()).unwrap_or(0.0).clamp(-1584.0, 1584.0)),
+                "nil" => Some(0.0),
+                _ => None,
+            });
             // As on a table: a width in twips, within Word's 22 in limit (govuk-031's "Table Web 2").
             t.cell_spacing = tp
                 .child("w:tblCellSpacing")
@@ -1084,69 +1097,33 @@ impl Reader<'_> {
             t.col_band_size = tp.child_val("w:tblStyleColBandSize").and_then(u32_of).map(|n| n.min(1000));
         }
         for c in s.children("w:tblStylePr").take(64) {
-            let fill = c.child("w:tcPr").and_then(|p| p.child("w:shd")).and_then(|e| self.pc.shd_fill(e));
-            let cell_borders = c.child("w:tcPr").and_then(|p| p.child("w:tcBorders")).map(|b| self.pc.borders(b));
-            let chr = c.child("w:rPr").map(|r| self.pc.rpr(r)).unwrap_or_default();
-            if let Some(name) = c.attr("w:type").filter(|n| TABLE_REGIONS.contains(n))
-                && let Some(a) = c.child("w:pPr").and_then(|p| self.pc.ppr(p).0.align)
-            {
-                t.aligns.insert(name.to_string(), a);
-            }
-            match c.attr("w:type") {
-                Some("wholeTable") => {
-                    if let Some(p) = c.child("w:pPr") {
-                        st.para.overlay(&self.pc.ppr(p).0);
+            let Some(part) = c.attr("w:type").and_then(TablePart::from_ooxml) else { continue };
+            let tc = c.child("w:tcPr");
+            let ppr = c.child("w:pPr").map(|p| self.pc.ppr(p).0);
+            let f = PartFormat {
+                fill: tc.and_then(|p| p.child("w:shd")).and_then(|e| self.pc.shd_fill(e)),
+                borders: tc.and_then(|p| p.child("w:tcBorders")).map(|b| self.pc.borders(b)),
+                chr: c.child("w:rPr").map(|r| self.pc.rpr(r)).unwrap_or_default(),
+                align: ppr.as_ref().and_then(|p| p.align),
+                v_align: tc.and_then(|p| p.child("w:vAlign")).and_then(props::cell_valign),
+            };
+            match part {
+                TablePart::WholeTable => {
+                    if let Some(p) = ppr {
+                        st.para.overlay(&p);
                     }
-                    st.chr.overlay(&chr);
-                    if fill.is_some() {
-                        t.fill = fill;
+                    st.chr.overlay(&f.chr);
+                    if f.fill.is_some() {
+                        t.fill = f.fill;
+                    }
+                    if let Some(a) = f.v_align {
+                        t.v_aligns.insert(part.ooxml().into(), a);
                     }
                     if let Some(b) = c.child("w:tblPr").and_then(|p| p.child("w:tblBorders")) {
                         t.borders = Some(self.pc.borders(b));
                     }
                 }
-                Some("firstRow") => {
-                    t.header_fill = fill;
-                    t.header_chr = chr;
-                    t.header_borders = cell_borders;
-                }
-                Some("band1Horz") => {
-                    t.band_fill = fill;
-                    t.band_chr = chr;
-                    t.band_borders = cell_borders;
-                }
-                Some("firstCol") => {
-                    t.first_col_chr = chr;
-                    t.first_col_fill = fill;
-                    t.first_col_borders = cell_borders;
-                }
-                Some("lastCol") => {
-                    t.last_col_chr = chr;
-                    t.last_col_fill = fill;
-                    t.last_col_borders = cell_borders;
-                }
-                Some("lastRow") => {
-                    t.total_chr = chr;
-                    t.total_fill = fill;
-                    // The top rule is kept on its own (as built-in styles have it); the other edges
-                    // are the region's borders.
-                    t.total_border_top = cell_borders.and_then(|b| b.top);
-                    t.total_borders = cell_borders.map(|b| doc4me_doc::props::Borders { top: None, ..b }).filter(|b| *b != Default::default());
-                }
-                Some("band1Vert") => {
-                    t.col_band_fill = fill;
-                    t.col_band_chr = chr;
-                    t.col_band_borders = cell_borders;
-                }
-                Some("band2Horz") => t.band2 = PartFormat { fill, chr, borders: cell_borders },
-                Some("band2Vert") => t.col_band2 = PartFormat { fill, chr, borders: cell_borders },
-                Some(corner) => {
-                    let at = CORNERS.iter().position(|c| *c == corner);
-                    if let Some(c) = at.and_then(|i| t.corners.get_mut(i)) {
-                        *c = PartFormat { fill, chr, borders: cell_borders };
-                    }
-                }
-                None => {}
+                _ => t.set_part(part, f),
             }
         }
         t

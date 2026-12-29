@@ -4,7 +4,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::props::{
-    Align, Border, BorderStyle, Borders, CharProps, LineSpacing, ParaProps, PropChange, Rgb, TabAlign, TabLeader, TabStop, TextColor, Underline,
+    Align, Border, BorderStyle, Borders, CharProps, LineSpacing, NumRef, ParaProps, PropChange, Rgb, TabAlign, TabLeader, TabStop, TextColor,
+    Underline,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
@@ -51,6 +52,14 @@ pub struct Style {
     /// Tracked change of the run properties (`w:rPrChange` in the style's `w:rPr`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub chr_change: Option<Box<PropChange<CharProps>>>,
+    /// The style gives only a list level (`w:numPr` with `w:ilvl` and no `w:numId`); its list, in
+    /// `para.numbering`, is the one the styles it is based on give it, and follows theirs
+    /// ([`StyleSheet::follow_base_lists`]).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub numbering_from_base: bool,
+    /// The same of the numbering before the tracked change (`para_change`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub old_numbering_from_base: bool,
 }
 
 impl Style {
@@ -61,7 +70,7 @@ impl Style {
     /// The style as it is now, without its tracked changes: for another document, where their
     /// revisions mean nothing.
     pub fn without_changes(&self) -> Style {
-        Style { para_change: None, chr_change: None, ..self.clone() }
+        Style { para_change: None, chr_change: None, old_numbering_from_base: false, ..self.clone() }
     }
 }
 
@@ -74,6 +83,11 @@ pub struct TableStyleParts {
     pub fill: Option<Rgb>,
     /// Cell margins, points: [top, left, bottom, right] (`w:tblCellMar`).
     pub cell_margins: Option<[f32; 4]>,
+    /// Indent of the table from the leading margin, points (`w:tblInd`), for tables that set none
+    /// themselves. Kept even when 0: Word places a table whose style sets no indent differently in
+    /// documents of earlier versions.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub indent: Option<f32>,
     /// Spacing between cells, points (`w:tblCellSpacing`), for tables that set none themselves.
     pub cell_spacing: Option<f32>,
     pub header_fill: Option<Rgb>,
@@ -104,6 +118,10 @@ pub struct TableStyleParts {
     /// Horizontal alignment of the text in a region (`w:pPr/w:jc`), by [`Region::parts`] name.
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub aligns: std::collections::BTreeMap<String, crate::props::Align>,
+    /// Vertical alignment in the cells of a region (`w:tcPr/w:vAlign`), likewise, or of the whole
+    /// table (`wholeTable`). A cell's own alignment wins.
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub v_aligns: std::collections::BTreeMap<String, crate::props::VAlign>,
     pub first_col_chr: CharProps,
     pub total_chr: CharProps,
     pub total_border_top: Option<Border>,
@@ -135,6 +153,12 @@ pub struct PartFormat {
     pub fill: Option<Rgb>,
     pub chr: CharProps,
     pub borders: Option<Borders>,
+    /// Horizontal and vertical alignment in the cells, as [`TableStyleParts::part`] gives them: a
+    /// style stores them in [`TableStyleParts::aligns`] and [`TableStyleParts::v_aligns`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub align: Option<crate::props::Align>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub v_align: Option<crate::props::VAlign>,
 }
 
 impl PartFormat {
@@ -152,6 +176,8 @@ impl PartFormat {
             }
             (b, p) => p.or(b),
         };
+        self.align = patch.align.or(self.align);
+        self.v_align = patch.v_align.or(self.v_align);
     }
 }
 
@@ -226,12 +252,14 @@ impl TableStyleParts {
         self.col_band_size = patch.col_band_size.or(self.col_band_size);
         self.band2.overlay(&patch.band2);
         self.aligns.extend(patch.aligns.iter().map(|(k, v)| (k.clone(), *v)));
+        self.v_aligns.extend(patch.v_aligns.iter().map(|(k, v)| (k.clone(), *v)));
         self.col_band2.overlay(&patch.col_band2);
         self.corners.iter_mut().zip(&patch.corners).for_each(|(c, p)| c.overlay(p));
         self.band_chr.overlay(&patch.band_chr);
         self.fill = patch.fill.or(self.fill);
         self.cell_margins = patch.cell_margins.or(self.cell_margins);
         self.cell_spacing = patch.cell_spacing.or(self.cell_spacing);
+        self.indent = patch.indent.or(self.indent);
         self.header_fill = patch.header_fill.or(self.header_fill);
         self.header_chr.overlay(&patch.header_chr);
         self.band_fill = patch.band_fill.or(self.band_fill);
@@ -714,6 +742,13 @@ impl StyleSheet {
         }
         let mut out = TableStyleProps::default();
         for s in chain {
+            // Word gives a table nothing from Normal Table, whatever the file's definition of it
+            // says, whether the table names it or a style based on it: no paragraph or text
+            // formatting, lines, margins or shading. The styles based on it add theirs to that.
+            if s.is_normal_table() {
+                out = TableStyleProps::default();
+                continue;
+            }
             out.para.overlay(&s.para);
             out.chr.overlay(&s.chr);
             if let Some(t) = &s.table {
@@ -733,7 +768,7 @@ impl StyleSheet {
     pub fn without_changes(&self) -> StyleSheet {
         let mut sheet = self.clone();
         for st in &mut sheet.styles {
-            (st.para_change, st.chr_change) = (None, None);
+            (st.para_change, st.chr_change, st.old_numbering_from_base) = (None, None, false);
         }
         sheet
     }
@@ -760,7 +795,48 @@ impl StyleSheet {
                 s.linked = None;
             }
         }
+        self.follow_base_lists();
         Some(gone)
+    }
+    /// Give every style that sets only a list level ([`Style::numbering_from_base`]) the list of
+    /// the nearest style under it that has one of its own. Returns the ids of the styles whose
+    /// numbering changed.
+    pub fn follow_base_lists(&mut self) -> Vec<String> {
+        let follows = |s: &Style| s.numbering_from_base && s.para.numbering.is_some();
+        if !self.styles.iter().any(follows) {
+            return Vec::new();
+        }
+        let mut index: std::collections::HashMap<&str, usize> = std::collections::HashMap::with_capacity(self.styles.len());
+        for (i, s) in self.styles.iter().enumerate() {
+            index.entry(s.id.as_str()).or_insert(i);
+        }
+        let base = |s: &Style| s.based_on.as_deref().and_then(|b| index.get(b)).and_then(|i| self.styles.get(*i));
+        let mut changes: Vec<(usize, Option<NumRef>)> = Vec::new();
+        for (i, s) in self.styles.iter().enumerate().filter(|(_, s)| follows(s)) {
+            let Some(own) = s.para.numbering else { continue };
+            let mut at = base(s);
+            let mut list = None;
+            // As deep as [`StyleSheet::chain`] goes; a circle ends there.
+            for _ in 0..32 {
+                let Some(b) = at else { break };
+                if let Some(n) = b.para.numbering.filter(|_| !b.numbering_from_base) {
+                    list = Some(NumRef { num: n.num, level: own.level });
+                    break;
+                }
+                at = base(b);
+            }
+            if s.para.numbering != list {
+                changes.push((i, list));
+            }
+        }
+        let mut changed = Vec::with_capacity(changes.len());
+        for (i, list) in changes {
+            if let Some(s) = self.styles.get_mut(i) {
+                s.para.numbering = list;
+                changed.push(s.id.clone());
+            }
+        }
+        changed
     }
     /// An id not used yet, derived from a display name.
     pub fn new_id(&self, name: &str) -> String {
@@ -853,6 +929,40 @@ fn table_styles() -> Vec<Style> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A style giving only a level follows the list of the nearest style under it with one of its
+    /// own, through styles like it, in any order; a circle of styles gives none.
+    #[test]
+    fn level_only_styles_follow_their_bases_list() {
+        let style = |id: &str, base: &str, num: Option<(u32, u8)>, from_base: bool| Style {
+            id: id.into(),
+            based_on: (!base.is_empty()).then(|| base.into()),
+            para: ParaProps { numbering: num.map(|(num, level)| NumRef { num, level }), ..Default::default() },
+            numbering_from_base: from_base,
+            ..Default::default()
+        };
+        let mut s = StyleSheet {
+            styles: vec![
+                style("H3", "H2", Some((1, 2)), true),
+                style("H2", "Plain", Some((1, 1)), true),
+                style("Plain", "H1", None, false),
+                style("H1", "", Some((7, 0)), false),
+                style("A", "B", Some((3, 1)), true),
+                style("B", "A", Some((3, 2)), true),
+            ],
+            ..Default::default()
+        };
+        assert_eq!(s.follow_base_lists(), ["H3", "H2", "A", "B"]);
+        let num = |s: &StyleSheet, id: &str| s.get(id).and_then(|s| s.para.numbering).map(|n| (n.num, n.level));
+        assert_eq!((num(&s, "H3"), num(&s, "H2"), num(&s, "A")), (Some((7, 2)), Some((7, 1)), None));
+        assert!(s.follow_base_lists().is_empty(), "settled");
+        // It is kept in the document's own format, and the list goes when the style that gave it does.
+        let json = serde_json::to_string(&s).unwrap();
+        let mut back: StyleSheet = serde_json::from_str(&json).unwrap();
+        assert!(back.get("H3").is_some_and(|s| s.numbering_from_base) && !json.contains("oldNumberingFromBase"));
+        back.remove("H1");
+        assert_eq!((num(&back, "H3"), num(&back, "H2")), (None, None));
+    }
 
     #[test]
     fn builtins_present() {

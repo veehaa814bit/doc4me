@@ -215,3 +215,7 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
+
+#[cfg(test)]
+#[path = "window_tests/md_source.rs"]
+mod window_md_source;

@@ -188,18 +188,18 @@ pub fn state(app: &WordApp) -> Value {
 /// (drag it to move the split, double-click it to remove the split).
 pub(crate) fn document_area(app: &mut WordApp, ui: &mut Ui) {
     if !crate::compare::show(app, ui) {
-        active_document(app, ui);
+        active_document(app, ui, crate::canvas::MAIN);
     }
 }
 
-/// The active document in the area it has.
-pub(crate) fn active_document(app: &mut WordApp, ui: &mut Ui) {
+/// The active document in the area it has, its canvas (the upper one of a split) called `name`.
+pub(crate) fn active_document(app: &mut WordApp, ui: &mut Ui, name: &str) {
     if app.session.md_source.is_some() {
         crate::md_source::show(app, ui);
         return;
     }
     let Some(mut lower) = app.windows.split.take() else {
-        crate::canvas::show(app, ui);
+        crate::canvas::show_as(app, ui, name);
         return;
     };
     const BAR: f32 = 6.0;
@@ -209,7 +209,7 @@ pub(crate) fn active_document(app: &mut WordApp, ui: &mut Ui) {
     let upper = Rect::from_min_size(full.min, vec2(full.width(), upper_h));
     let bar = Rect::from_min_size(pos2(full.min.x, upper.max.y), vec2(full.width(), BAR));
     let lower_rect = Rect::from_min_max(pos2(full.min.x, bar.max.y), full.max);
-    ui.scope_builder(UiBuilder::new().max_rect(upper).id_salt("pane_upper"), |ui| crate::canvas::show(app, ui));
+    ui.scope_builder(UiBuilder::new().max_rect(upper).id_salt("pane_upper"), |ui| crate::canvas::show_as(app, ui, name));
     let resp = ui.interact(bar, ui.id().with("split_bar"), Sense::click_and_drag()).on_hover_cursor(egui::CursorIcon::ResizeVertical);
     let t = crate::theme::Tokens::get(ui.ctx());
     ui.painter().rect_filled(bar, 0.0, if resp.hovered() || resp.dragged() { t.accent } else { t.border });
@@ -220,7 +220,7 @@ pub(crate) fn active_document(app: &mut WordApp, ui: &mut Ui) {
         app.windows.split_ratio = ((p.y - full.min.y) / full.height()).clamp(0.15, 0.85);
     }
     std::mem::swap(&mut app.canvas, &mut lower);
-    ui.scope_builder(UiBuilder::new().max_rect(lower_rect).id_salt("pane_lower"), |ui| crate::canvas::show(app, ui));
+    ui.scope_builder(UiBuilder::new().max_rect(lower_rect).id_salt("pane_lower"), |ui| crate::canvas::show_as(app, ui, "lower_document_canvas"));
     std::mem::swap(&mut app.canvas, &mut lower);
     // A link clicked in the lower pane opens like one in the upper.
     if let Some(url) = lower.open_url.take() {
@@ -277,7 +277,8 @@ fn draw_whole(app: &mut WordApp, ui: &mut Ui, i: usize) {
     app.session.swap_view(&mut view);
     if new {
         // It opens as a window even when the first one fills the screen.
-        app.session.view.full_screen = false;
+        let v = &mut app.session.view;
+        (v.full_screen, v.focus_mode, v.full_screen_view) = (false, false, false);
         app.canvas.want_focus = true;
     }
     app.view_window = Some(number);
@@ -332,7 +333,9 @@ pub(crate) fn show_others(app: &mut WordApp, ui: &mut Ui) {
             let mut canvas = std::mem::take(&mut w.canvas);
             std::mem::swap(&mut app.canvas, &mut canvas);
             let fill = crate::theme::Tokens::get(ui.ctx()).canvas;
-            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(fill)).show(ui, |ui| crate::canvas::show(app, ui));
+            egui::CentralPanel::default()
+                .frame(egui::Frame::NONE.fill(fill))
+                .show(ui, |ui| crate::canvas::show_as(app, ui, ("document_canvas", number)));
             std::mem::swap(&mut app.canvas, &mut canvas);
             if let Some(url) = canvas.open_url.take() {
                 app.canvas.open_url = Some(url);

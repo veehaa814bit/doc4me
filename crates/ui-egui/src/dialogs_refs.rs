@@ -287,7 +287,13 @@ pub struct CaptionForm {
 
 /// The caption labels beside the built-in ones: the user's own, and those the document's captions use.
 pub fn own_caption_labels(app: &WordApp) -> Vec<String> {
-    CaptionForm::read(app).labels.into_iter().filter(|l| !BUILT_IN_LABELS.contains(&l.as_str())).collect()
+    let mut labels: Vec<String> = Vec::new();
+    for l in CaptionForm::read(app).labels.into_iter().chain(doc4me_engine::cmd::citations::caption_labels(&app.session)) {
+        if !BUILT_IN_LABELS.contains(&l.as_str()) && !labels.contains(&l) {
+            labels.push(l);
+        }
+    }
+    labels
 }
 
 impl CaptionForm {

@@ -37,6 +37,9 @@ pub struct Fragment {
     /// when `None`. Radio groups pasted into another document become groups of their own.
     #[serde(skip)]
     pub radio_source: Option<u64>,
+    /// More form numbers a paste of this copy from another document must leave alone.
+    #[serde(skip)]
+    pub radio_reserved: BTreeSet<u32>,
     /// The change stamps of the paragraphs of each of [`Fragment::parts`]' boxes, and of each box
     /// they link to, when it was copied, by part id. Part ids are reused once a box is deleted,
     /// and another document has ids of its own, so a paste takes a box of this document for the
@@ -236,8 +239,8 @@ struct BoxBudget {
     stories: usize,
     bytes: usize,
     /// The source stories being copied, innermost last: a box inside one of them showing it
-    /// again is a cycle.
-    active: Vec<u32>,
+    /// again is a cycle. With the number of the copy, for a note.
+    active: Vec<(u32, Option<u32>)>,
     /// Each source story's cost ([`block_cost`]), worked out once per paste: a story too big for
     /// what is left is not walked again for every box that shows it.
     costs: BTreeMap<u32, usize>,
@@ -1543,7 +1546,11 @@ impl Document {
         depth: usize,
         budget: &mut BoxBudget,
     ) -> Result<Option<u32>> {
-        if depth >= MAX_BOX_DEPTH || budget.active.contains(&old) {
+        // A note's text starts with the note's own mark, which goes to the copy.
+        if let Some((_, new)) = budget.active.iter().find(|(id, _)| *id == old) {
+            return Ok(new.filter(|_| kind != PartKind::TextBox));
+        }
+        if depth >= MAX_BOX_DEPTH {
             return Ok(None);
         }
         if budget.stories == 0 {
@@ -1566,7 +1573,9 @@ impl Document {
         let mut body = crate::TextBody { next: None, ..src.body };
         let kept = budget.links.as_mut().filter(|_| kind == PartKind::TextBox).map(|l| l.keep(self, old, next, parts));
         body.next = kept.as_ref().and_then(|k| k.next);
-        budget.active.push(old);
+        // The marks in a note need its number before its text is copied.
+        let reserved = (kind != PartKind::TextBox).then(|| self.add_part(kind, Vec::new()));
+        budget.active.push((old, reserved));
         let result = (|| -> Result<Blocks> {
             let mut blocks = Vec::with_capacity(src_blocks.len());
             for b in src_blocks {
@@ -1583,7 +1592,21 @@ impl Document {
             Ok(blocks)
         })();
         budget.active.pop();
-        let id = self.add_part(kind, result?);
+        let id = match (result, reserved) {
+            (Ok(blocks), None) => self.add_part(kind, blocks),
+            (Ok(blocks), Some(id)) => {
+                if let Some(p) = self.parts.get_mut(&id).filter(|_| !blocks.is_empty()) {
+                    p.blocks = blocks;
+                }
+                id
+            }
+            (Err(e), reserved) => {
+                if let Some(id) = reserved {
+                    self.parts.remove(&id);
+                }
+                return Err(e);
+            }
+        };
         if let Some(p) = self.parts.get_mut(&id) {
             p.body = body;
         }

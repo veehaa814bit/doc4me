@@ -51,6 +51,8 @@ struct Recorded {
     /// Submenu buttons inside the open menus.
     submenus: Vec<Id>,
     group: usize,
+    /// Where the ribbon's commands are.
+    area: Option<Rect>,
     /// The ribbon's commands are being drawn (the same widgets also make the mini toolbar).
     recording: bool,
 }
@@ -97,9 +99,15 @@ pub fn group(ctx: &Context) {
     with(ctx, |s| s.building.group += 1);
 }
 
-/// The ribbon starts or stops drawing its commands.
-pub fn recording(ctx: &Context, on: bool) {
-    with(ctx, |s| s.building.recording = on);
+/// The ribbon starts or stops drawing its commands, inside `area`.
+pub fn recording(ctx: &Context, area: Rect, on: bool) {
+    with(ctx, |s| (s.building.area, s.building.recording) = (Some(area), on));
+}
+
+/// Whether the text box with the keyboard is one of the ribbon's.
+pub(crate) fn field_on_ribbon(ctx: &Context) -> bool {
+    let Some(field) = ctx.memory(|m| m.focused()).and_then(|id| crate::widgets::place(ctx, id)) else { return false };
+    with(ctx, |s| s.building.area.or(s.last.area)).is_some_and(|area| area.contains(field.center()))
 }
 
 /// A command button (on the ribbon while [`recording`]). `list` is the widget whose drop-down list
@@ -348,7 +356,7 @@ pub fn logic(app: &mut WordApp, ctx: &Context) {
             // Right on a submenu: open it; egui's own move then goes into it.
             Key::ArrowRight if !m.any() => {
                 if let Some(f) = focus.filter(|f| last.submenus.contains(f))
-                    && ctx.read_response(egui::containers::menu::SubMenu::id_from_widget_id(f)).is_none()
+                    && crate::widgets::place(ctx, egui::containers::menu::SubMenu::id_from_widget_id(f)).is_none()
                 {
                     ctx.input_mut(|i| {
                         i.events.push(egui::Event::Key {
@@ -386,7 +394,7 @@ fn cycle(app: &mut WordApp, ctx: &Context, last: &Recorded, focus: Option<Id>, b
             stops.len() - 1
         } else {
             // Inside a pane or the status bar: the stop whose area holds the focused widget.
-            let rect = ctx.read_response(f).map(|r| r.rect);
+            let rect = crate::widgets::place(ctx, f);
             last.stops
                 .iter()
                 .find(|s| rect.is_some_and(|r| s.2.contains(r.center())))

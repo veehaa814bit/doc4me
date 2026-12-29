@@ -123,6 +123,8 @@ pub(crate) fn refresh(app: &mut WordApp, ui: &Ui) {
 
 /// After the menu is shown: whether one of its rows has the keyboard.
 pub(crate) fn note_focus(app: &mut WordApp, ui: &Ui) {
-    let focused = ui.memory(|m| m.focused()).and_then(|id| ui.ctx().read_response(id));
-    app.canvas.context_rows.focused = focused.is_some_and(|row| row.layer_id == ui.layer_id());
+    // Read without `read_response`, which can take the focus from the row (`widgets::place`).
+    let focused = ui.memory(|m| m.focused());
+    app.canvas.context_rows.focused =
+        focused.is_some_and(|id| ui.ctx().viewport(|v| v.this_pass.widgets.get(id).is_some_and(|w| w.layer_id == ui.layer_id())));
 }

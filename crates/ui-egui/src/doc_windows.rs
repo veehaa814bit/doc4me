@@ -292,7 +292,8 @@ impl WordApp {
         self.canvas.focused = false;
         if self.enter(id) {
             // A switch by command gave the document the view of the window it came from.
-            self.session.view.full_screen = self.sent_full_screen;
+            let v = &mut self.session.view;
+            v.full_screen = self.sent_full_screen && !(v.focus_mode || v.full_screen_view);
             self.canvas.want_focus = true;
             self.canvas.scroll_to_caret = false;
         }

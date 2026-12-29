@@ -80,6 +80,18 @@ fn menu_items(menu: &str) -> Vec<(&'static str, &'static str, Target)> {
             ("E", "Edit Individual Documents…", cmd("mailings.finish", serde_json::json!({}))),
             ("P", "Print Documents…", cmd("mailings.print", serde_json::json!({}))),
         ],
+        // Layout › Align.
+        "align" => [
+            ("L", "Align Left", "left"),
+            ("C", "Align Center", "center"),
+            ("R", "Align Right", "right"),
+            ("T", "Align Top", "top"),
+            ("M", "Align Middle", "middle"),
+            ("B", "Align Bottom", "bottom"),
+        ]
+        .into_iter()
+        .map(|(letter, label, v)| (letter, label, cmd("arrange.align", serde_json::json!({ "value": v }))))
+        .collect(),
         // Review › Language.
         "language" => vec![
             ("L", "Set Proofing Language…", Target::Dialog { name: "language" }),
@@ -125,17 +137,56 @@ fn word_letter(tab: &str, tip: &str) -> Option<&'static str> {
     })
 }
 
+/// Word's contextual tabs take two letters (Alt, J, T for Table Design), while they show.
+const CONTEXT_TAB_LETTERS: [(&str, &str); 7] = [
+    ("Table Design", "JT"),
+    ("Table Layout", "JL"),
+    ("Picture Format", "JP"),
+    ("Shape Format", "JD"),
+    ("SmartArt Design", "JS"),
+    ("Chart Design", "JC"),
+    ("Equation", "JE"),
+];
+
+/// Old menu keys: sequences of Word 2003's menus that Word for Windows still takes after Alt, with
+/// the command, or the dialog when it starts with `:`. They have no badges, as there, and start
+/// only on letters that no tab uses.
+const OLD_MENU_KEYS: [(&str, &str); 18] = [
+    ("VU", "view.fullScreenView"),
+    ("VP", "view.printLayout"),
+    ("VW", "view.webLayout"),
+    ("VO", "view.outline"),
+    ("VN", "view.draft"),
+    ("VD", "view.navigationPane"),
+    ("VL", "view.ruler"),
+    ("VZ", ":zoom"),
+    ("EL", "select.all"),
+    ("EF", ":find"),
+    ("EE", ":replace"),
+    ("EG", ":goto"),
+    ("IS", ":symbol"),
+    ("IPF", "insert.picture"),
+    ("OF", ":font"),
+    ("OP", ":paragraph"),
+    ("TW", "review.wordCount"),
+    ("AIT", ":insertTable"),
+];
+
+/// The old menu keys that go on from `typed`. Option types accents on a Mac, where there are none.
+fn old_menu_keys(typed: &str) -> impl Iterator<Item = (&'static str, &'static str)> {
+    let typed = typed.to_string();
+    OLD_MENU_KEYS.into_iter().filter(move |(keys, _)| !cfg!(target_os = "macos") && !typed.is_empty() && keys.starts_with(&typed))
+}
+
 /// The letter badge for a tab (empty when it has none).
 pub fn tab_letter(tab: &str) -> &'static str {
-    TAB_LETTERS.iter().find(|(t, _)| *t == tab).map(|(_, l)| *l).unwrap_or("")
+    TAB_LETTERS.iter().chain(&CONTEXT_TAB_LETTERS).find(|(t, _)| *t == tab).map(|(_, l)| *l).unwrap_or("")
 }
 
 /// The tabs that carry a badge, in display order.
 pub fn badge_tabs(app: &WordApp) -> Vec<&'static str> {
     let mut v: Vec<&'static str> = TAB_LETTERS.iter().filter(|(_, l)| !l.is_empty()).map(|(t, _)| *t).collect();
-    if crate::ribbon::in_table_public(app) {
-        v.extend_from_slice(&["Table Design", "Table Layout"]);
-    }
+    v.extend(crate::ribbon::contextual_tabs(&app.session).into_iter().filter(|t| !tab_letter(t).is_empty()));
     v
 }
 
@@ -291,7 +342,7 @@ fn controls(tab: &str) -> Vec<Control> {
             c("Bring Forward", "arrange.bringForward"),
             c("Send Backward", "arrange.sendBackward"),
             c("Selection Pane", "arrange.selectionPane"),
-            c("Align", "arrange.align"),
+            Control { tip: "Align", target: Target::Menu("align") },
             c("Group", "arrange.group"),
             c("Rotate", "arrange.rotate"),
         ],
@@ -357,8 +408,8 @@ fn controls(tab: &str) -> Vec<Control> {
             c("Track Changes", "review.trackChanges"),
             m("Display for Review", "review.markup"),
             c("Reviewing Pane", "view.reviewingPane"),
-            m("Accept", "review.accept"),
-            m("Reject", "review.reject"),
+            m("Accept", "review.acceptAndNext"),
+            m("Reject", "review.rejectAndNext"),
             c("Previous", "review.previousChange"),
             c("Next", "review.nextChange"),
             c("Compare", "review.compare"),
@@ -598,7 +649,8 @@ pub fn handle_key(app: &mut WordApp, key: egui::Key) -> bool {
                     let _ = app.save_as(crate::file_dialogs::AfterSave::Nothing);
                     return true;
                 }
-                if app.ui.keytips == Phase::Tabs && (name.chars().all(|c| c.is_ascii_digit()) || !app.ui.keytip_prefix.is_empty()) {
+                let first = app.ui.keytip_prefix.chars().next().or_else(|| name.chars().next());
+                if app.ui.keytips == Phase::Tabs && first.is_some_and(|c| c.is_ascii_digit()) {
                     qat_key(app, &name);
                     return true;
                 }
@@ -611,20 +663,32 @@ pub fn handle_key(app: &mut WordApp, key: egui::Key) -> bool {
                 }
                 match app.ui.keytips {
                     Phase::Tabs => {
-                        let mut hit: Option<&'static str> = None;
-                        for tab in badge_tabs(app) {
-                            if tab_letter(tab) == name {
-                                hit = Some(tab);
-                                break;
+                        let typed = format!("{}{name}", app.ui.keytip_prefix);
+                        let tabs = badge_tabs(app);
+                        if let Some(tab) = tabs.iter().copied().find(|tab| tab_letter(tab) == typed) {
+                            let _ = app.run("ui.tab", serde_json::json!({ "tab": tab }));
+                            // The File page (Backstage) has no ribbon badges.
+                            app.ui.keytips = if tab == "File" || controls(tab).is_empty() { Phase::Off } else { Phase::Commands };
+                            // A tab whose commands have no letters takes the focus: the arrow keys go through them.
+                            if tab != "File"
+                                && app.ui.keytips == Phase::Off
+                                && let Some(ctx) = &app.ctx
+                            {
+                                crate::ribbon_keys::enter(ctx, egui::Key::ArrowUp, false);
                             }
-                        }
-                        match hit {
-                            Some(tab) => {
-                                let _ = app.run("ui.tab", serde_json::json!({ "tab": tab }));
-                                // The File page (Backstage) has no ribbon badges.
-                                app.ui.keytips = if tab == "File" { Phase::Off } else { Phase::Commands };
+                        } else if let Some((_, id)) = old_menu_keys(&typed).find(|(keys, _)| *keys == typed) {
+                            app.ui.keytips = Phase::Off;
+                            let _ = match id.strip_prefix(':') {
+                                Some(dialog) => app.run("ui.dialog", serde_json::json!({ "name": dialog })),
+                                None => app.run(id, serde_json::json!({})),
+                            };
+                        } else {
+                            // A letter that leads nowhere does nothing, as in Word: the badges stay,
+                            // and the next letter isn't typed into the text.
+                            if tabs.iter().any(|tab| tab_letter(tab).starts_with(&typed)) || old_menu_keys(&typed).next().is_some() {
+                                app.ui.keytip_prefix = typed;
                             }
-                            None => app.ui.keytips = Phase::Off,
+                            return true;
                         }
                     }
                     Phase::Commands => {
@@ -641,20 +705,19 @@ pub fn handle_key(app: &mut WordApp, key: egui::Key) -> bool {
                                 break;
                             }
                         }
-                        if hit.is_none() && pending {
-                            app.ui.keytip_prefix = typed;
+                        let Some(t) = hit else {
+                            if pending {
+                                app.ui.keytip_prefix = typed;
+                            }
                             return true;
-                        }
+                        };
                         app.ui.keytips = Phase::Off;
-                        if let Some(t) = hit {
-                            t.run(app);
-                        }
+                        t.run(app);
                     }
                     Phase::Menu(menu) => {
+                        let Some((_, _, t)) = menu_items(menu).into_iter().find(|(l, _, _)| *l == name) else { return true };
                         app.ui.keytips = Phase::Off;
-                        if let Some((_, _, t)) = menu_items(menu).into_iter().find(|(l, _, _)| *l == name) {
-                            t.run(app);
-                        }
+                        t.run(app);
                     }
                     Phase::Off => {}
                 }
@@ -720,14 +783,16 @@ pub fn suppressed(app: &WordApp, ctx: &egui::Context) -> bool {
 
 /// Native backends report Alt through both key and modifier events, in either order. Track
 /// the transition once; the key-up event can still carry the old `alt: true` modifier state.
-fn alt_transition(app: &mut WordApp, pressed: bool, modifiers: egui::Modifiers) -> bool {
+/// `dragging`: a mouse button is held, so Alt belongs to the drag (it frees an object from the
+/// guides) and is no tap.
+fn alt_transition(app: &mut WordApp, pressed: bool, modifiers: egui::Modifiers, dragging: bool) -> bool {
     let other_modifier = modifiers.ctrl || modifiers.shift || modifiers.command || modifiers.mac_cmd;
     if pressed {
         if !app.ui.alt_pressed {
             app.ui.alt_chord_used = false;
         }
         app.ui.alt_pressed = true;
-        app.ui.alt_chord_used |= other_modifier;
+        app.ui.alt_chord_used |= other_modifier || dragging;
         false
     } else {
         let released = std::mem::take(&mut app.ui.alt_pressed);
@@ -758,14 +823,18 @@ pub fn logic(app: &mut WordApp, ctx: &egui::Context) {
     // On macOS Option+key types accents, so Alt must never arm keytips there.
     const ALT_ARMS: bool = !cfg!(target_os = "macos");
     let events: Vec<egui::Event> = ctx.input(|i| i.events.clone());
+    let dragging = ctx.input(|i| i.pointer.any_down());
     let mut other_key = false;
     let mut alt_released = false;
     let mut f10 = false;
     for e in &events {
         match e {
             egui::Event::Key { key, pressed, modifiers, .. } => {
-                if is_alt(*key) {
-                    alt_released |= alt_transition(app, *pressed, *modifiers);
+                if *key == egui::Key::AltRight && *pressed && !modifiers.alt {
+                    // AltGr on most layouts: the third level of the keys, not Alt. Where the
+                    // right key is Alt, the modifiers event that comes with it says so.
+                } else if is_alt(*key) {
+                    alt_released |= alt_transition(app, *pressed, *modifiers, dragging);
                 } else if *pressed {
                     other_key = true;
                     app.ui.alt_chord_used = true;
@@ -775,7 +844,7 @@ pub fn logic(app: &mut WordApp, ctx: &egui::Context) {
                 }
             }
             egui::Event::ModifiersChanged(modifiers) => {
-                alt_released |= alt_transition(app, modifiers.alt, *modifiers);
+                alt_released |= alt_transition(app, modifiers.alt, *modifiers, dragging);
             }
             egui::Event::PointerButton { pressed: true, .. } => {
                 other_key = true;
@@ -881,6 +950,14 @@ pub fn show(app: &mut WordApp, ctx: &egui::Context, ui: &mut Ui) {
     let cmds: Vec<(Rect, String)> = ui.data(|d| d.get_temp::<Vec<(Rect, String)>>(rects_id())).unwrap_or_default();
     for (r, l) in tabs.into_iter().chain(cmds) {
         badge(ui, r, &l);
+    }
+    // An old menu key sequence waits for its next letter.
+    if app.ui.keytips == Phase::Tabs && old_menu_keys(&app.ui.keytip_prefix).next().is_some() {
+        let keys: Vec<String> = app.ui.keytip_prefix.chars().map(String::from).collect();
+        let text = crate::i18n::fmt(tl!("Old menu keys: Alt, {keys}. Keep typing, or press Esc to cancel."), &[("keys", &keys.join(", "))]);
+        egui::Area::new(egui::Id::new("wc_old_menu_keys")).order(egui::Order::Foreground).fixed_pos(egui::pos2(16.0, 96.0)).show(ctx, |ui| {
+            egui::Frame::popup(ui.style()).show(ui, |ui| ui.label(text));
+        });
     }
     // A list's items with their letters, under its control.
     if let Phase::Menu(menu) = app.ui.keytips {
@@ -1375,3 +1452,7 @@ mod tests {
         assert!(b.ui.keytips_enabled, "older preferences retain enabled KeyTips");
     }
 }
+
+#[cfg(test)]
+#[path = "window_tests/keytips.rs"]
+mod window_keytips;

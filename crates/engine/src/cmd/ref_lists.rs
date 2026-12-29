@@ -182,12 +182,13 @@ fn thai_text(s: &Session) -> bool {
         || s.doc.body.iter().take(400).filter_map(|b| b.as_para()).any(|p| thai(&p.plain_text()))
 }
 
-/// Whether the body has a caption (Caption style) that starts with `label`, as the tables of
+/// Whether the body has a caption (Caption or a style based on it) that starts with `label`, as the tables of
 /// figures collect them. Tables and pictures without a caption don't count.
 fn has_caption(s: &Session, label: &str) -> bool {
-    s.doc.para_paths(StoryRef::Body).into_iter().any(|path| {
-        s.doc.para(StoryRef::Body, &path).is_some_and(|p| p.props.style.as_deref() == Some("Caption") && p.plain_text().starts_with(label))
-    })
+    s.doc
+        .para_paths(StoryRef::Body)
+        .into_iter()
+        .any(|path| s.doc.para(StoryRef::Body, &path).is_some_and(|p| citations::is_caption(&s.doc, p) && p.plain_text().starts_with(label)))
 }
 
 /// A Thai caption label (ภาพที่, ตารางที่, รูปที่…).

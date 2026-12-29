@@ -300,7 +300,7 @@ fn nav(app: &mut WordApp, ui: &mut Ui) {
             let find = &app.session.find;
             let shown = find.results.get(find.current).is_some_and(|(a, b)| *a == before.anchor && *b == before.focus);
             if shown {
-                app.session.sel = doc4me_engine::Selection::caret(before.anchor.clone());
+                app.session.set_selection(doc4me_engine::Selection::caret(before.anchor.clone()));
             }
             let _ = app.session.run("edit.find", &json!({"text": q}));
             crate::mini_toolbar::put_away_if_moved(app, &before);
@@ -687,6 +687,7 @@ fn clipboard(app: &mut WordApp, ui: &mut Ui) {
         }
         if ui.add_enabled(!items.is_empty(), egui::Button::new(tl!("Clear All"))).clicked() {
             let _ = app.run("edit.clearClipboard", json!({}));
+            app.canvas.want_focus = true;
         }
     });
     ui.add_space(4.0);
@@ -710,6 +711,7 @@ fn clipboard(app: &mut WordApp, ui: &mut Ui) {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
                     if ui.small_button(tl!("Delete")).clicked() {
                         let _ = app.run("edit.deleteClipboardItem", json!({"index": i}));
+                        app.canvas.want_focus = true;
                     }
                 });
             });
@@ -800,6 +802,9 @@ fn styles(app: &mut WordApp, ui: &mut Ui) {
     });
 }
 
+/// Height of a comment's text in the Comments pane before it scrolls.
+const MAX_COMMENT_H: f32 = 220.0;
+
 fn comments(app: &mut WordApp, ui: &mut Ui) {
     if header(ui, "Comments") {
         let _ = app.run("view.commentsPane", json!({"value": false}));
@@ -828,8 +833,10 @@ fn comments(app: &mut WordApp, ui: &mut Ui) {
                         ui.label(egui::RichText::new(tl!("Resolved")).small().color(t.green));
                     }
                 });
-                // Editable comment text (one undo step per edit, like the balloons).
-                if comment_editor(app, ui, id as u32, None, false) {
+                // Editable comment text (one undo step per edit, like the balloons). A long one scrolls
+                // in its card: the buttons and the next comment stay in reach.
+                let text = egui::ScrollArea::vertical().id_salt(("comment_text", id)).max_height(MAX_COMMENT_H);
+                if text.show(ui, |ui| comment_editor(app, ui, id as u32, None, false)).inner {
                     crate::comment_mark::choose_in_pane(app, id as u32);
                 }
                 let open_key = egui::Id::new(("comment_reply_open", id));
@@ -1024,6 +1031,48 @@ pub(crate) fn commit_comment(app: &mut WordApp, ctx: &egui::Context, id: u32) {
             app.status(e);
         }
     }
+}
+
+/// Write the comments and replies still being typed into their documents, all the open ones: a save
+/// has them, and a close sees them as unsaved changes. A refused one stays a draft, and says why.
+pub(crate) fn flush_comment_drafts(app: &mut WordApp) {
+    let Some(ctx) = app.ctx.clone() else { return };
+    let documents: Vec<u64> = app.session.documents().iter().map(|d| d.id).collect();
+    let mut refused = None;
+    for document in documents {
+        let drafts = |s: &doc4me_engine::Session| -> Vec<(u32, bool, String)> {
+            let typed = |id: &u32| {
+                let edit = ctx.data(|d| d.get_temp::<String>(edit_key(document, *id))).map(|t| (*id, false, t));
+                let reply = ctx.data(|d| d.get_temp::<String>(reply_key(document, *id))).map(|t| (*id, true, t));
+                [edit, reply].into_iter().flatten()
+            };
+            s.doc.comments.keys().flat_map(typed).collect()
+        };
+        let _ = app.session.with_document(document, |s| {
+            for (id, reply, text) in drafts(s) {
+                let key = if reply { reply_key(document, id) } else { edit_key(document, id) };
+                let Some((part, parent)) = s.doc.comments.get(&id).map(|c| (c.part, c.parent)) else { continue };
+                let done = if reply && text.trim().is_empty() {
+                    continue;
+                } else if reply {
+                    let root = parent.filter(|p| s.doc.comments.contains_key(p)).unwrap_or(id);
+                    s.run("review.reply", &json!({"id": root, "text": text.trim_end()}))
+                } else if text == s.doc.plain_text(StoryRef::Part(part)) {
+                    continue;
+                } else {
+                    s.run("review.editComment", &json!({"id": id, "text": text}))
+                };
+                match done {
+                    Ok(_) => ctx.data_mut(|d| d.remove::<String>(key)),
+                    Err(e) => refused = Some(e.to_string()),
+                }
+            }
+        });
+    }
+    if let Some(e) = refused {
+        app.status(e);
+    }
+    crate::a11y_pane::flush_draft(app);
 }
 
 /// The comment a reply to `id` answers: replies to a reply join its thread.
@@ -1649,3 +1698,11 @@ mod navigation_tests {
         assert_eq!(h.state().session.undo_depth(), undo, "a middle click changes nothing");
     }
 }
+
+#[cfg(test)]
+#[path = "window_tests/panes.rs"]
+mod window_panes;
+
+#[cfg(test)]
+#[path = "window_tests/panes_inspector.rs"]
+mod window_panes_inspector;

@@ -115,7 +115,7 @@ fn on_screen(crop: [f32; 4], flip_h: bool, flip_v: bool) -> [f32; 4] {
 /// A crop handle being dragged.
 pub struct CropDrag {
     /// The picture being cropped: the drop applies only while it's still the one in crop mode.
-    pos: Pos,
+    of: (Pos, Option<usize>),
     handle: Handle,
     flip_h: bool,
     flip_v: bool,
@@ -146,6 +146,8 @@ impl CropDrag {
 /// The selected picture, if it's unturned (it may be flipped).
 struct Picture {
     pos: Pos,
+    /// Its place among the members of the canvas at `pos`, if it's in one.
+    member: Option<usize>,
     w: f32,
     h: f32,
     crop: [f32; 4],
@@ -154,24 +156,30 @@ struct Picture {
     flip_v: bool,
 }
 
+/// The object Crop is about: the selected one, or the canvas member picked on its own.
+fn target(app: &WordApp) -> Option<(Pos, Option<usize>, &InlineObject)> {
+    let member = doc4me_engine::cmd::canvas::selected_member(&app.session).map(|(pos, i, o)| (pos, Some(i), o));
+    member.or_else(|| crate::objects::selected(app).map(|(pos, o)| (pos, None, o)))
+}
+
 fn picture(app: &WordApp) -> Option<Picture> {
-    match crate::objects::selected(app)? {
-        (pos, InlineObject::Image { w, h, crop, media, float, .. }) if doc4me_geom::normalize_degrees(float.rot) == 0.0 => {
-            Some(Picture { pos, w: *w, h: *h, crop: *crop, media: media.clone(), flip_h: float.flip_h, flip_v: float.flip_v })
+    match target(app)? {
+        (pos, member, InlineObject::Image { w, h, crop, media, float, .. }) if doc4me_geom::normalize_degrees(float.rot) == 0.0 => {
+            Some(Picture { pos, member, w: *w, h: *h, crop: *crop, media: media.clone(), flip_h: float.flip_h, flip_v: float.flip_v })
         }
         _ => None,
     }
 }
 
 /// The picture in crop mode: crop mode is on and that picture is still the selection.
-pub fn active(app: &WordApp) -> Option<Pos> {
+pub fn active(app: &WordApp) -> Option<(Pos, Option<usize>)> {
     let on = app.canvas.crop.as_ref()?;
-    picture(app).map(|p| p.pos).filter(|p| p == on)
+    picture(app).map(|p| (p.pos, p.member)).filter(|p| p == on)
 }
 
 /// Whether Crop can be clicked: a picture is selected (or crop mode is on, to leave it).
 pub fn can_toggle(app: &WordApp) -> bool {
-    active(app).is_some() || matches!(crate::objects::selected(app), Some((_, InlineObject::Image { .. })))
+    active(app).is_some() || matches!(target(app), Some((_, _, InlineObject::Image { .. })))
 }
 
 /// `ui.crop`: crop mode on for the selected picture, or off (keeping the crop).
@@ -180,15 +188,15 @@ pub fn toggle(app: &mut WordApp) -> Result<Value, String> {
         leave(app);
         return Ok(json!({"crop": false}));
     }
-    let Some((_, InlineObject::Image { .. })) = crate::objects::selected(app) else {
+    let Some((_, _, InlineObject::Image { .. })) = target(app) else {
         return Err(tl!("select a picture first").to_string());
     };
-    let Some(Picture { pos, .. }) = picture(app) else {
+    let Some(Picture { pos, member, .. }) = picture(app) else {
         let msg = tl!("Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes").to_string();
         app.status(msg.clone());
         return Err(msg);
     };
-    app.canvas.crop = Some(pos);
+    app.canvas.crop = Some((pos, member));
     app.canvas.crop_drag = None;
     Ok(json!({"crop": true}))
 }
@@ -217,8 +225,8 @@ fn screen(pages: &[Rect], scale: f32, page: usize, r: doc4me_geom::Rect) -> Opti
 
 /// The picture in crop mode, laid out: its frame (page points) and page.
 fn laid_out(app: &WordApp, layout: &DocLayout) -> Option<(usize, doc4me_geom::Rect)> {
-    let pos = active(app)?;
-    layout.object(&pos, app.session.page_hint).map(|o| (o.page, o.rect))
+    active(app)?;
+    crate::objects::active(app, layout).map(|(o, _)| (o.page, o.rect))
 }
 
 /// Presses and drags in crop mode. `Some(true)`: taken; `Some(false)` / `None`: not about crop
@@ -228,7 +236,7 @@ pub fn pointer(app: &mut WordApp, ui: &Ui, resp: &egui::Response, pages: &[Rect]
         if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
             return Some(true); // the drag is dropped without a change; crop mode stays on
         }
-        if active(app).as_ref() != Some(&d.pos) {
+        if active(app).as_ref() != Some(&d.of) {
             // The picture changed under the drag (undo, another selection): drop it unapplied.
             return Some(true);
         }
@@ -252,11 +260,12 @@ pub fn pointer(app: &mut WordApp, ui: &Ui, resp: &egui::Response, pages: &[Rect]
         return None;
     }
     let (page, rect) = laid_out(app, layout)?;
-    let Picture { pos, w, h, crop, flip_h, flip_v, .. } = picture(app)?;
+    let Picture { pos, member, w, h, crop, flip_h, flip_v, .. } = picture(app)?;
     let f = screen(pages, scale, page, rect)?;
     if let Some(handle) = frame::handle_at(f, 0.0, at) {
         let now = Cropped { crop, w, h, dx: 0.0, dy: 0.0 };
-        app.canvas.crop_drag = Some(CropDrag { pos, handle, flip_h, flip_v, page, start: rect, w, h, crop, press: at, moved: false, now });
+        app.canvas.crop_drag =
+            Some(CropDrag { of: (pos, member), handle, flip_h, flip_v, page, start: rect, w, h, crop, press: at, moved: false, now });
         return Some(true);
     }
     if f.contains(at) {

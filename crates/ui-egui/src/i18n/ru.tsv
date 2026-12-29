@@ -3822,3 +3822,29 @@ spacing	Normal	Обычный
 	First Line Indent	Отступ первой строки
 	Left Indent	Отступ слева
 	Right Indent	Отступ справа
+	Odd Banded Rows	Нечётные полосы строк
+	Even Banded Rows	Чётные полосы строк
+	Odd Banded Columns	Нечётные полосы столбцов
+	Even Banded Columns	Чётные полосы столбцов
+	Top Left Cell	Левая верхняя ячейка
+	Top Right Cell	Правая верхняя ячейка
+	Bottom Left Cell	Левая нижняя ячейка
+	Bottom Right Cell	Правая нижняя ячейка
+	Inside Horizontal Border	Внутренняя горизонтальная граница
+	Inside Vertical Border	Внутренняя вертикальная граница
+	Apply to edges	Применить к границам
+	{path} already exists; choose another name	{path} уже существует; выберите другое имя
+	Old menu keys: Alt, {keys}. Keep typing, or press Esc to cancel.	Клавиши старых меню: Alt, {keys}. Продолжайте ввод или нажмите Esc для отмены.
+	Comments from the document properties	Примечания из свойств документа
+	Tags from the document properties	Теги из свойств документа
+	Who saved this document last	Кто последним сохранил этот документ
+	How many characters the document holds, without spaces	Сколько знаков в документе без пробелов
+	How many times this document has been saved	Сколько раз сохранялся этот документ
+	Subject from the document properties	Тема из свойств документа
+	Align Top	Выровнять по верху
+	Align Middle	Выровнять посередине
+	Align Bottom	Выровнять по низу
+	Align to Page	Выравнивать по странице
+	Align to Margin	Выравнивать по полю
+	Type a size in any unit, such as 3 cm or 300 px.	Введите размер в любых единицах, например 3 cm или 300 px.
+	Type a size in any unit, such as 5 cm or 300 px. The other side follows, so the picture keeps its proportions.	Введите размер в любых единицах, например 5 cm или 300 px. Другая сторона изменится следом, чтобы рисунок сохранил пропорции.

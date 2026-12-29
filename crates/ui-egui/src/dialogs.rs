@@ -371,21 +371,8 @@ pub enum Dialog {
         alphabetical: bool,
         selected: String,
     },
-    /// Table Design › New / Modify Table Style: one formatting region at a time.
-    TableStyle {
-        /// The style being modified; `None` creates one.
-        id: Option<String>,
-        name: String,
-        /// Style id.
-        based_on: String,
-        /// Index into `regions` (see `REGION_LABELS`).
-        region: usize,
-        regions: Box<[TableRegion; 7]>,
-        /// What the regions showed when the dialog opened (or the base style changed): only
-        /// changes are sent, so everything else stays inherited.
-        #[serde(skip)]
-        basis: Box<[TableRegion; 7]>,
-    },
+    /// Table Design › New / Modify Table Style: one part of the table at a time.
+    TableStyle(crate::dialogs_table_style::TableStyleForm),
     Commands {
         query: String,
     },
@@ -655,7 +642,7 @@ impl TableForm {
                 _ => "left",
             }
             .into(),
-            indent: fin(t.props.indent.unwrap_or(0.0)) / k,
+            indent: fin(s.doc.table_indent(t)) / k,
             rtl: t.props.bidi_visual,
             wrap_around: t.props.float.is_some(),
             row_height_on: row.height.is_some() && row.height_rule != HeightRule::Auto,
@@ -666,7 +653,7 @@ impl TableForm {
             column_width: fin(t.grid.get(t.grid_col(r, c)).copied().unwrap_or(72.0)) / k,
             cell_width_on: cell.width.is_some(),
             cell_width: fin(cell.width.unwrap_or(72.0)) / k,
-            valign: match cell.valign {
+            valign: match doc4me_layout::cell_valign(&s.doc, t, r, c) {
                 VAlign::Center => "center",
                 VAlign::Bottom => "bottom",
                 _ => "top",
@@ -769,189 +756,12 @@ pub fn recipient_table(fields: &[String], rows: &[Vec<String>]) -> Result<Value,
     Ok(json!({"fields": fields, "rows": rows}))
 }
 
-/// One table style region in the Table Style dialog: colours are hex, empty for none.
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TableRegion {
-    pub borders: bool,
-    pub fill: String,
-    pub bold: bool,
-    pub color: String,
-}
-
-/// The Table Style dialog's regions, in the order of `table_style::REGIONS` (the param names).
-const REGION_LABELS: [&str; 7] = ["Whole Table", "Header Row", "Total Row", "First Column", "Last Column", "Banded Rows", "Banded Columns"];
-
-/// The regions of table style `id` as resolved through its based-on chain.
-pub(crate) fn table_regions(app: &WordApp, id: &str) -> Box<[TableRegion; 7]> {
-    let Some(st) = app.session.doc.styles.table_style(id) else { return Default::default() };
-    let p = &st.parts;
-    let hex = |c: Option<doc4me_doc::Rgb>| c.map(|c| c.hex()).unwrap_or_default();
-    let text = |c: &doc4me_doc::CharProps| match c.color {
-        Some(doc4me_doc::TextColor::Rgb(c)) => c.hex(),
-        _ => String::new(),
-    };
-    let lines = |b: Option<doc4me_doc::props::Borders>| b.is_some_and(|b| b.any_visible());
-    // A region's text: the whole table's formatting with the region's over it.
-    let region = |borders: Option<doc4me_doc::props::Borders>, fill: Option<doc4me_doc::Rgb>, chr: &doc4me_doc::CharProps| {
-        let mut c = st.chr.clone();
-        c.overlay(chr);
-        TableRegion { borders: lines(borders), fill: hex(fill), bold: c.bold.unwrap_or(false), color: text(&c) }
-    };
-    let none = doc4me_doc::CharProps::default();
-    Box::new([
-        region(p.borders, p.fill, &none),
-        region(p.header_borders, p.header_fill, &p.header_chr),
-        region(p.total_borders, p.total_fill, &p.total_chr),
-        region(p.first_col_borders, p.first_col_fill, &p.first_col_chr),
-        region(p.last_col_borders, p.last_col_fill, &p.last_col_chr),
-        region(p.band_borders, p.band_fill, &p.band_chr),
-        region(p.col_band_borders, p.col_band_fill, &p.col_band_chr),
-    ])
-}
-
-/// The params `table.newStyle` / `table.modifyStyle` take for the Table Style dialog's state:
-/// only what changed from `basis`, so the rest stays inherited.
-fn table_style_params(id: Option<&str>, name: &str, based_on: &str, regions: &[TableRegion; 7], basis: &[TableRegion; 7]) -> Value {
-    let mut v = json!({"name": name.trim(), "basedOn": based_on});
-    for ((key, r), b) in doc4me_engine::cmd::table_style::REGIONS.into_iter().zip(regions.iter()).zip(basis.iter()) {
-        let ch = region_changes(r, b);
-        if ch.as_object().is_some_and(|o| !o.is_empty()) {
-            v[key] = ch;
-        }
-    }
-    if let Some(id) = id {
-        v["style"] = json!(id);
-    }
-    v
-}
-
-/// A small sample table drawn with `style` (5 columns, a header, three body rows and a total
-/// row), showing the regions `look` turns on: the Table Style dialog's live preview.
-fn table_style_preview(ui: &mut Ui, style: Option<&doc4me_doc::styles::TableStyleProps>, look: doc4me_doc::props::TableLook) {
-    use doc4me_doc::props::{Border, Borders};
-    const COLS: usize = 5;
-    const ROWS: usize = 5;
-    const TEXT: [[&str; COLS]; ROWS] = [
-        ["", "Mon", "Tue", "Wed", "Sum"],
-        ["North", "4", "7", "2", "13"],
-        ["South", "6", "1", "5", "12"],
-        ["West", "3", "8", "4", "15"],
-        ["Total", "13", "16", "11", "40"],
-    ];
-    let (rect, _) = ui.allocate_exact_size(vec2(300.0, 120.0), Sense::hover());
-    let painter = ui.painter_at(rect);
-    // The page is white whatever the interface theme.
-    painter.rect_filled(rect, 2.0, egui::Color32::WHITE);
-    let t = Tokens::get(ui.ctx());
-    painter.rect_stroke(rect, 2.0, egui::Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
-    let Some(st) = style else { return };
-    let p = &st.parts;
-    let table = rect.shrink2(vec2(14.0, 10.0));
-    let (cw, rh) = (table.width() / COLS as f32, table.height() / ROWS as f32);
-    let rgb = |c: doc4me_doc::Rgb| egui::Color32::from_rgb(c.0, c.1, c.2);
-    let tb = p.borders.unwrap_or_default();
-    for (ri, row) in TEXT.iter().enumerate() {
-        let header = look.header_row && ri == 0;
-        let total = look.total_row && ri + 1 == ROWS;
-        let band = look.banded_rows
-            && !header
-            && p.band_size.is_some_and(|n| n > 0 && (ri.saturating_sub(usize::from(look.header_row)) / n.min(1000) as usize).is_multiple_of(2));
-        for (ci, txt) in row.iter().enumerate() {
-            // Sample words in the interface language; numbers as they are.
-            let txt = &if txt.chars().any(char::is_alphabetic) { tl!(txt) } else { *txt };
-            let first = look.first_column && ci == 0;
-            let last = look.last_column && ci + 1 == COLS;
-            let col_band = look.banded_columns
-                && !first
-                && p.col_band_size
-                    .is_some_and(|n| n > 0 && (ci.saturating_sub(usize::from(look.first_column)) / n.min(1000) as usize).is_multiple_of(2));
-            let cell = egui::Rect::from_min_size(table.min + vec2(ci as f32 * cw, ri as f32 * rh), vec2(cw, rh));
-            // Regions from lowest to highest priority, as layout applies them.
-            let regions = [
-                (col_band, p.col_band_fill, &p.col_band_chr, p.col_band_borders),
-                (band, p.band_fill, &p.band_chr, p.band_borders),
-                (first, p.first_col_fill, &p.first_col_chr, p.first_col_borders),
-                (last, p.last_col_fill, &p.last_col_chr, p.last_col_borders),
-                (header, p.header_fill, &p.header_chr, p.header_borders),
-                (total, p.total_fill, &p.total_chr, p.total_borders),
-            ];
-            let mut fill = p.fill;
-            let mut chr = st.chr.clone();
-            let mut b = Borders {
-                top: if ri == 0 { tb.top } else { tb.between },
-                bottom: if ri + 1 == ROWS { tb.bottom } else { tb.between },
-                left: if ci == 0 { tb.left } else { tb.inside_v },
-                right: if ci + 1 == COLS { tb.right } else { tb.inside_v },
-                between: None,
-                inside_v: None,
-            };
-            for (on, f, c, rb) in regions {
-                if !on {
-                    continue;
-                }
-                fill = f.or(fill);
-                chr.overlay(c);
-                if let Some(rb) = rb {
-                    b.overlay(&Borders { between: None, inside_v: None, ..rb });
-                }
-            }
-            if total && p.total_borders.is_none_or(|x| x.top.is_none()) {
-                b.top = p.total_border_top.or(b.top);
-            }
-            if let Some(f) = fill {
-                painter.rect_filled(cell, 0.0, rgb(f));
-            }
-            let edge = |from: egui::Pos2, to: egui::Pos2, e: Option<Border>| {
-                if let Some(e) = e.filter(Border::is_visible) {
-                    let color = e.color.map_or(egui::Color32::BLACK, rgb);
-                    painter.line_segment([from, to], egui::Stroke::new(e.width.clamp(0.5, 3.0) * 1.3, color));
-                }
-            };
-            edge(cell.left_top(), cell.right_top(), b.top);
-            edge(cell.left_bottom(), cell.right_bottom(), b.bottom);
-            edge(cell.left_top(), cell.left_bottom(), b.left);
-            edge(cell.right_top(), cell.right_bottom(), b.right);
-            let color = match chr.color {
-                Some(doc4me_doc::TextColor::Rgb(c)) => rgb(c),
-                _ => egui::Color32::BLACK,
-            };
-            let font = egui::FontId::proportional(11.0);
-            let pos = cell.left_center() + vec2(4.0, 0.0);
-            painter.text(pos, egui::Align2::LEFT_CENTER, tl!(*txt), font.clone(), color);
-            if chr.bold.unwrap_or(false) {
-                // A second pass a hair to the right reads as bold at this size.
-                painter.text(pos + vec2(0.6, 0.0), egui::Align2::LEFT_CENTER, tl!(*txt), font, color);
-            }
-        }
-    }
-}
-
 /// The style of the table at the caret, when it is a table style.
 pub(crate) fn current_table_style(app: &WordApp) -> Option<String> {
     let s = &app.session;
     let (tp, _, _) = s.sel.focus.path.cell()?;
     let id = s.doc.table(s.sel.focus.story, &tp)?.props.style.clone()?;
     s.doc.styles.get(&id).filter(|st| st.kind == doc4me_doc::StyleKind::Table).map(|st| st.id.clone())
-}
-
-/// The params `table.newStyle` / `table.modifyStyle` need for what changed in one region.
-fn region_changes(r: &TableRegion, basis: &TableRegion) -> Value {
-    let color = |c: &str| if c.is_empty() { Value::Null } else { json!(c) };
-    let mut v = json!({});
-    if r.borders != basis.borders {
-        v["borders"] = json!(r.borders);
-    }
-    if r.fill != basis.fill {
-        v["fill"] = color(&r.fill);
-    }
-    if r.bold != basis.bold {
-        v["bold"] = json!(r.bold);
-    }
-    if r.color != basis.color {
-        v["color"] = color(&r.color);
-    }
-    v
 }
 
 /// A colour menu: a swatch with the colour grid and No Color. `value` is hex, empty for none.
@@ -1013,8 +823,7 @@ impl Dialog {
             Dialog::NewStyle { .. } => "newStyle",
             Dialog::ModifyStyle { .. } => "modifyStyle",
             Dialog::ManageStyles { .. } => "manageStyles",
-            Dialog::TableStyle { id: None, .. } => "newTableStyle",
-            Dialog::TableStyle { .. } => "modifyTableStyle",
+            Dialog::TableStyle(f) => f.name(),
             Dialog::Commands { .. } => "commands",
             Dialog::Insert(d) => d.name(),
             Dialog::Refs(d) => d.name(),
@@ -1165,7 +974,7 @@ impl Dialog {
                 } else {
                     text
                 };
-                let asian = ["zh", "ja", "ko"].iter().any(|l| lang.starts_with(l)) || !font_ea.is_empty() || text.chars().any(east_asian_char);
+                let asian = ["zh", "ja", "ko"].iter().any(|l| lang.starts_with(l)) || b("namedEastAsianFont") || text.chars().any(east_asian_char);
                 let mut d = Dialog::Font {
                     font_was: font.clone(),
                     font,
@@ -1601,8 +1410,7 @@ fn window_title(d: &Dialog) -> &'static str {
         Dialog::NewStyle { .. } => "Create New Style",
         Dialog::ModifyStyle { .. } => "Modify Style",
         Dialog::ManageStyles { .. } => "Manage Styles",
-        Dialog::TableStyle { id: None, .. } => "New Table Style",
-        Dialog::TableStyle { .. } => "Modify Table Style",
+        Dialog::TableStyle(f) => f.title(),
         Dialog::Commands { .. } => "Search Commands",
         Dialog::Insert(d) => d.title(),
         Dialog::Refs(d) => d.title(),
@@ -3376,94 +3184,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             close
         }
         Dialog::ManageStyles { alphabetical, selected } => manage_styles(app, ui, alphabetical, selected),
-        Dialog::TableStyle { id, name, based_on, region, regions, basis } => {
-            let styles: Vec<(String, String)> = app
-                .session
-                .doc
-                .styles
-                .styles
-                .iter()
-                .filter(|s| s.kind == doc4me_doc::StyleKind::Table && Some(&s.id) != id.as_ref())
-                .map(|s| (s.id.clone(), s.name.clone()))
-                .collect();
-            let base_name = styles.iter().find(|(i, _)| i == based_on).map(|(_, n)| n.clone()).unwrap_or_else(|| based_on.clone());
-            let mut rebased = false;
-            egui::Grid::new("tstyle").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
-                ui.label(tl!("Name:"));
-                ui.add(crate::widgets::text_line(name));
-                ui.end_row();
-                ui.label(tl!("Style based on:"));
-                egui::ComboBox::from_id_salt("tstyle_base").width(200.0).selected_text(base_name).show_ui(ui, |ui| {
-                    for (sid, sname) in &styles {
-                        if ui.pick_label(sid == based_on, sname).clicked() && sid != based_on {
-                            *based_on = sid.clone();
-                            rebased = true;
-                        }
-                    }
-                });
-                ui.end_row();
-                ui.label(tl!("Apply formatting to:"));
-                egui::ComboBox::from_id_salt("tstyle_region")
-                    .width(200.0)
-                    .selected_text(tl!(REGION_LABELS.get(*region).copied().unwrap_or("Whole Table")))
-                    .show_ui(ui, |ui| {
-                        for (i, n) in REGION_LABELS.iter().enumerate() {
-                            ui.pick_value(region, i, tl!(n));
-                        }
-                    });
-                ui.end_row();
-            });
-            if rebased && id.is_none() {
-                *regions = table_regions(app, based_on);
-                *basis = regions.clone();
-            }
-            ui.separator();
-            let theme = app.session.doc.settings.theme_colors.clone();
-            if let Some(r) = regions.get_mut(*region) {
-                ui.horizontal(|ui| {
-                    ui.checkbox(&mut r.borders, tl!("Borders"));
-                    ui.checkbox(&mut r.bold, tl!("Bold"));
-                });
-                egui::Grid::new("tstyle_colors").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
-                    ui.label(tl!("Fill color:"));
-                    color_menu(ui, &theme, &mut r.fill);
-                    ui.end_row();
-                    ui.label(tl!("Font color:"));
-                    color_menu(ui, &theme, &mut r.color);
-                    ui.end_row();
-                });
-            }
-            let v = table_style_params(id.as_deref(), name, based_on, regions, basis);
-            let mut look = app
-                .session
-                .sel
-                .focus
-                .path
-                .cell()
-                .and_then(|(tp, _, _)| app.session.doc.table(app.session.sel.focus.story, &tp).map(|t| t.props.look))
-                .unwrap_or_default();
-            match *region {
-                1 => look.header_row = true,
-                2 => look.total_row = true,
-                3 => look.first_column = true,
-                4 => look.last_column = true,
-                5 => look.banded_rows = true,
-                6 => look.banded_columns = true,
-                _ => {}
-            }
-            ui.add_space(4.0);
-            ui.label(egui::RichText::new(tl!("Preview")).small().weak());
-            table_style_preview(ui, doc4me_engine::cmd::table_style::preview(&app.session, &v).as_ref(), look);
-            let (ok, cancel) = buttons(ui, tl!("OK"));
-            if ok {
-                let cmd = if id.is_some() { "table.modifyStyle" } else { "table.newStyle" };
-                if let Err(e) = app.run(cmd, v) {
-                    app.status(e);
-                    return false;
-                }
-            }
-            ok || cancel
-        }
+        Dialog::TableStyle(f) => crate::dialogs_table_style::body(app, ui, f),
         Dialog::Insert(f) => crate::dialogs_insert::body(app, ui, f),
         Dialog::Refs(f) => crate::dialogs_refs::body(app, ui, f),
         Dialog::Commands { query } => commands_body(app, ui, query),
@@ -4121,7 +3842,7 @@ fn table_properties(ui: &mut Ui, f: &mut TableForm) -> Option<&'static str> {
     let mut sub = None;
     let unit = crate::options::unit();
     fn len(v: &mut f32, lo: f32, unit: doc4me_geom::Unit) -> egui::DragValue<'_> {
-        egui::DragValue::new(v).speed(0.01).range(lo..=22.0).clamp_existing_to_range(false).measure(unit).max_decimals(2)
+        egui::DragValue::new(v).speed(0.01).range(lo..=22.0 * 72.0 / unit.pt_per_unit()).clamp_existing_to_range(false).measure(unit).max_decimals(2)
     }
     let heading = |ui: &mut Ui, s: &str| {
         ui.add_space(4.0);
@@ -4142,7 +3863,12 @@ fn table_properties(ui: &mut Ui, f: &mut TableForm) -> Option<&'static str> {
         ui.label(tl!("Indent from left:"));
         ui.add_enabled(
             f.align == "left",
-            egui::DragValue::new(&mut f.indent).speed(0.01).range(-11.0..=22.0).clamp_existing_to_range(false).measure(unit).max_decimals(2),
+            egui::DragValue::new(&mut f.indent)
+                .speed(0.01)
+                .range(-11.0 * 72.0 / unit.pt_per_unit()..=22.0 * 72.0 / unit.pt_per_unit())
+                .clamp_existing_to_range(false)
+                .measure(unit)
+                .max_decimals(2),
         );
         ui.end_row();
         ui.label(tl!("Table direction:"));
@@ -5468,3 +5194,7 @@ mod tests {
         assert!(used.width() <= 80.0 + 2.0 * ctx.global_style().spacing.item_spacing.x, "{}", used.width());
     }
 }
+
+#[cfg(test)]
+#[path = "window_tests/insert_date_time.rs"]
+mod window_insert_date_time;

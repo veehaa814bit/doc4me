@@ -357,13 +357,15 @@ jobs:
           python3 workflow/tools/release_notes.py "$SHA" "$RUNNER_TEMP/notes.md" \
             --repo "$GITHUB_REPOSITORY" --server "$GITHUB_SERVER_URL" --commit "$SHA" \
             --changelog source/docs/RELEASE_NOTES.md --unreleased-as "$VERSION · ${SHA:0:8}" \
-            --version "$VERSION" --readme source/README.md
-          printf '\n\nSummary based on source commit [`%s`](%s/%s/commit/%s).\n' \
-            "$SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$SHA" >> "$RUNNER_TEMP/notes.md"
-          printf "\n\n---\n\nBuilt from commit \`%s\`. \`SHA256SUMS.txt\` lists the SHA-256 of every file.\n" "$SHA" >> "$RUNNER_TEMP/notes.md"
-          if [ -s "$RUNNER_TEMP/signing-notes.md" ]; then
-            printf '\n### Signing status\n\n' >> "$RUNNER_TEMP/notes.md"
-            cat "$RUNNER_TEMP/signing-notes.md" >> "$RUNNER_TEMP/notes.md"
+            --version "$VERSION" --readme source/README.md --allow-missing
+          if [ -f "$RUNNER_TEMP/notes.md" ]; then
+            printf '\n\nSummary based on source commit [`%s`](%s/%s/commit/%s).\n' \
+              "$SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$SHA" >> "$RUNNER_TEMP/notes.md"
+            printf "\n\n---\n\nBuilt from commit \`%s\`. \`SHA256SUMS.txt\` lists the SHA-256 of every file.\n" "$SHA" >> "$RUNNER_TEMP/notes.md"
+            if [ -s "$RUNNER_TEMP/signing-notes.md" ]; then
+              printf '\n### Signing status\n\n' >> "$RUNNER_TEMP/notes.md"
+              cat "$RUNNER_TEMP/signing-notes.md" >> "$RUNNER_TEMP/notes.md"
+            fi
           fi
       - name: Create the tag and the Release
         shell: bash
@@ -377,6 +379,8 @@ jobs:
         run: |
           flags=(--latest)
           if [ "$PRERELEASE" = true ]; then flags=(--prerelease --latest=false); fi
+          notes=(--notes '')
+          if [ -f "$RUNNER_TEMP/notes.md" ]; then notes=(--notes-file "$RUNNER_TEMP/notes.md"); fi
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --silent 2>/dev/null; then
             if [ "$REPLACE_EXISTING" != true ] || ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
               echo "::error::tag $TAG was created while the builds ran; nothing was published"
@@ -385,5 +389,5 @@ jobs:
             gh release delete "$TAG" --cleanup-tag --yes --repo "$GITHUB_REPOSITORY"
           fi
           gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" --target "$SHA" \
-            --title "Doc4Me $VERSION" --notes-file "$RUNNER_TEMP/notes.md" "${flags[@]}"
+            --title "Doc4Me $VERSION" "${notes[@]}" "${flags[@]}"
           printf '\nPublished [%s](%s/%s/releases/tag/%s)\n' "$TAG" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$TAG" >> "$GITHUB_STEP_SUMMARY"

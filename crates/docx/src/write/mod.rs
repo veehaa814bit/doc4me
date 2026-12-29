@@ -20,6 +20,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use doc4me_doc::numbering::{Level, LevelSuffix};
 use doc4me_doc::styles::{Style, StyleKind};
+use doc4me_doc::table_part::TablePart;
 use doc4me_doc::{Blocks, Document, PartKind, StoryRef};
 
 use crate::package::{FONT_TABLE_PART, MAX_VBA_RELATED, VBA_PROJECT_PART, VBA_RELATED, rt, zip_entries};
@@ -899,6 +900,36 @@ fn styles_xml(wr: &mut Writer) -> Vec<u8> {
     w.into_bytes()
 }
 
+/// A table style's regions in the order they are written.
+const WRITTEN_PARTS: [TablePart; 13] = [
+    TablePart::WholeTable,
+    TablePart::FirstRow,
+    TablePart::LastRow,
+    TablePart::FirstCol,
+    TablePart::LastCol,
+    TablePart::Band1Vert,
+    TablePart::Band1Horz,
+    TablePart::Band2Vert,
+    TablePart::Band2Horz,
+    TablePart::NeCell,
+    TablePart::NwCell,
+    TablePart::SeCell,
+    TablePart::SwCell,
+];
+
+/// A style's paragraph properties as they are written: numbering whose list comes from the base
+/// style (`from_base`) gives its level alone.
+fn style_para(p: &doc4me_doc::props::ParaProps, from_base: bool) -> std::borrow::Cow<'_, doc4me_doc::props::ParaProps> {
+    match p.numbering.filter(|_| from_base) {
+        Some(n) => {
+            let mut p = p.clone();
+            p.numbering = Some(doc4me_doc::props::NumRef { num: crate::read::props::LEVEL_ONLY, level: n.level });
+            std::borrow::Cow::Owned(p)
+        }
+        None => std::borrow::Cow::Borrowed(p),
+    }
+}
+
 /// Only the alternate font names used by the layout engine are modeled. Other font-table details
 /// (embedded fonts and signatures) remain outside Doc4Me's DOCX support.
 /// `changes`: the attributes of the style's tracked paragraph and character changes.
@@ -952,9 +983,10 @@ fn style_xml(w: &mut W, st: &Style, changes: (Option<props::ChangeAttrs>, Option
     let para = changes.0.zip(st.para_change.as_ref());
     if (!st.para.is_empty() || para.is_some()) && st.kind != StyleKind::Character {
         w.open("w:pPr", &[]);
-        props::ppr_inner(w, &st.para, false, None);
+        props::ppr_inner(w, &style_para(&st.para, st.numbering_from_base), false, None);
         if let Some((a, ch)) = para {
-            props::change_el(w, "w:pPrChange", "w:pPr", &a, |w| props::ppr_inner(w, &ch.old, false, None));
+            let old = style_para(&ch.old, st.old_numbering_from_base);
+            props::change_el(w, "w:pPrChange", "w:pPr", &a, |w| props::ppr_inner(w, &old, false, None));
         }
         w.close("w:pPr");
     }
@@ -969,7 +1001,13 @@ fn style_xml(w: &mut W, st: &Style, changes: (Option<props::ChangeAttrs>, Option
     }
     if let Some(t) = &st.table {
         let spacing = t.cell_spacing.filter(|v| v.is_finite() && *v > 0.0);
-        if t.borders.is_some() || t.cell_margins.is_some() || t.band_size.is_some() || t.col_band_size.is_some() || spacing.is_some() {
+        if t.borders.is_some()
+            || t.cell_margins.is_some()
+            || t.band_size.is_some()
+            || t.col_band_size.is_some()
+            || t.indent.is_some()
+            || spacing.is_some()
+        {
             w.open("w:tblPr", &[]);
             if let Some(n) = t.band_size {
                 w.val("w:tblStyleRowBandSize", &n.min(1000).to_string());
@@ -980,6 +1018,10 @@ fn style_xml(w: &mut W, st: &Style, changes: (Option<props::ChangeAttrs>, Option
             if let Some(sp) = spacing {
                 w.empty("w:tblCellSpacing", &[("w:w", &crate::units::twips(sp.min(1584.0))), ("w:type", "dxa")]);
             }
+            // Kept even at 0: Word places a table whose style sets no indent differently.
+            if let Some(i) = t.indent {
+                w.empty("w:tblInd", &[("w:w", &crate::units::twips(i)), ("w:type", "dxa")]);
+            }
             if let Some(b) = &t.borders {
                 props::borders(w, "w:tblBorders", b, Some("w:insideH"), &[]);
             }
@@ -988,54 +1030,42 @@ fn style_xml(w: &mut W, st: &Style, changes: (Option<props::ChangeAttrs>, Option
             }
             w.close("w:tblPr");
         }
-        // One conditional formatting region (ECMA-376 §17.7.6): run properties, then cell borders
-        // and shading.
-        let cond = |w: &mut W, ty: &str, chr: &doc4me_doc::CharProps, fill: Option<doc4me_doc::Rgb>, borders: Option<doc4me_doc::props::Borders>| {
-            let align = t.aligns.get(ty);
-            if !props::has_rpr(chr) && fill.is_none() && borders.is_none() && align.is_none() {
-                return;
+        // The conditional formatting regions (ECMA-376 §17.7.6): paragraph and run properties, then
+        // cell borders, shading and vertical alignment. The whole table's text formatting and
+        // borders are the style's own, written above.
+        for part in WRITTEN_PARTS {
+            let mut f = t.part(part);
+            if part == TablePart::WholeTable {
+                (f.borders, f.align) = (None, None);
             }
-            w.open("w:tblStylePr", &[("w:type", ty)]);
-            if let Some(a) = align {
+            if !props::has_rpr(&f.chr) && f.fill.is_none() && f.borders.is_none() && f.align.is_none() && f.v_align.is_none() {
+                continue;
+            }
+            w.open("w:tblStylePr", &[("w:type", part.ooxml())]);
+            if let Some(a) = f.align {
                 w.open("w:pPr", &[]);
-                w.val("w:jc", props::align_val(*a));
+                w.val("w:jc", props::align_val(a));
                 w.close("w:pPr");
             }
-            if props::has_rpr(chr) {
+            if props::has_rpr(&f.chr) {
                 w.open("w:rPr", &[]);
-                props::rpr_inner(w, chr);
+                props::rpr_inner(w, &f.chr);
                 w.close("w:rPr");
             }
-            if fill.is_some() || borders.is_some() {
+            if f.fill.is_some() || f.borders.is_some() || f.v_align.is_some() {
                 w.open("w:tcPr", &[]);
-                if let Some(bs) = &borders {
+                if let Some(bs) = &f.borders {
                     props::borders(w, "w:tcBorders", bs, Some("w:insideH"), &[]);
                 }
-                if let Some(f) = fill {
-                    w.empty("w:shd", &[("w:val", "clear"), ("w:color", "auto"), ("w:fill", &f.hex())]);
+                if let Some(c) = f.fill {
+                    w.empty("w:shd", &[("w:val", "clear"), ("w:color", "auto"), ("w:fill", &c.hex())]);
+                }
+                if let Some(a) = f.v_align {
+                    w.val("w:vAlign", props::valign_val(a));
                 }
                 w.close("w:tcPr");
             }
             w.close("w:tblStylePr");
-        };
-        cond(w, "wholeTable", &doc4me_doc::CharProps::default(), t.fill, None);
-        cond(w, "firstRow", &t.header_chr, t.header_fill, t.header_borders);
-        // The total row's borders, its top edge falling back to the built-in top rule.
-        let total_borders = match (t.total_borders, t.total_border_top) {
-            (Some(mut b), top) => {
-                b.top = b.top.or(top);
-                Some(b)
-            }
-            (None, top) => top.map(|b| doc4me_doc::props::Borders { top: Some(b), ..Default::default() }),
-        };
-        cond(w, "lastRow", &t.total_chr, t.total_fill, total_borders);
-        cond(w, "firstCol", &t.first_col_chr, t.first_col_fill, t.first_col_borders);
-        cond(w, "lastCol", &t.last_col_chr, t.last_col_fill, t.last_col_borders);
-        cond(w, "band1Vert", &t.col_band_chr, t.col_band_fill, t.col_band_borders);
-        cond(w, "band1Horz", &t.band_chr, t.band_fill, t.band_borders);
-        for (region, f) in [("band2Vert", &t.col_band2), ("band2Horz", &t.band2)].into_iter().chain(crate::read::CORNERS.into_iter().zip(&t.corners))
-        {
-            cond(w, region, &f.chr, f.fill, f.borders);
         }
     }
     w.close("w:style");

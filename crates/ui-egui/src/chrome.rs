@@ -141,6 +141,8 @@ fn undo_list(ui: &mut Ui, app: &mut WordApp) {
             .map(|i| {
                 let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::hover());
                 let resp = ui.interact(r, undo_list_row_id(i), Sense::click());
+                resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, rows.get(i).map_or("", String::as_str)));
+                ui.ctx().accesskit_node_builder(resp.id, |node| node.set_role(egui::accesskit::Role::ListBoxOption));
                 if resp.hovered() {
                     hovered = Some(i);
                 }
@@ -159,7 +161,11 @@ fn undo_list(ui: &mut Ui, app: &mut WordApp) {
     });
     ui.separator();
     ui.vertical_centered(|ui| {
-        ui.label(egui::RichText::new(undo_list_footer(hovered.map_or(0, |i| i + 1))).font(regular(12.0)).color(t.text));
+        // With nothing pointed at it says Cancel, and does it.
+        let footer = egui::RichText::new(undo_list_footer(hovered.map_or(0, |i| i + 1))).font(regular(12.0)).color(t.text);
+        if ui.add(egui::Button::new(footer).frame(false).min_size(vec2(WIDTH, 0.0))).clicked() {
+            ui.close();
+        }
     });
     if let Some(i) = clicked {
         let _ = app.run("edit.undoTo", json!({"count": i + 1}));
@@ -558,9 +564,11 @@ pub fn status_bar(app: &mut WordApp, ui: &mut Ui) {
                     let ztxt = format!("{z}%");
                     let zfont = TypeRung::Caption.regular();
                     let ztrack = TypeRung::Caption.tracking();
+                    // As wide as the widest there is, so the buttons beside it stay where they are.
                     let zw = text_width(ui.painter(), &ztxt, &zfont, ztrack, t.text_dim);
-                    let (zr, zresp) = ui.allocate_exact_size(vec2(zw + 1.0, TypeRung::Caption.line_height()), Sense::click());
-                    paint_text(ui.painter(), pos2(zr.min.x, zr.min.y), Align2::LEFT_TOP, &ztxt, &zfont, ztrack, t.text_dim);
+                    let most = text_width(ui.painter(), "500%", &zfont, ztrack, t.text_dim).max(zw);
+                    let (zr, zresp) = ui.allocate_exact_size(vec2(most + 1.0, TypeRung::Caption.line_height()), Sense::click());
+                    paint_text(ui.painter(), pos2(zr.max.x - 1.0 - zw, zr.min.y), Align2::LEFT_TOP, &ztxt, &zfont, ztrack, t.text_dim);
                     crate::widgets::name_button(&zresp, &format!("{} {ztxt}", tl!("Zoom")));
                     if zresp.clicked() && !reading {
                         let _ = app.run("ui.dialog", json!({ "name": "zoom" }));
@@ -614,7 +622,7 @@ pub fn status_bar(app: &mut WordApp, ui: &mut Ui) {
                             ui.painter().rect_filled(r, 3.0, t.hover);
                         }
                         icons::paint(ui.painter(), r.shrink(3.0), icon, t.icon, t.accent);
-                        crate::widgets::name_button(&resp, tip);
+                        resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, tip));
                         if resp.on_hover_text(tip).clicked() {
                             let _ = app.run(id, json!({}));
                         }
@@ -802,3 +810,7 @@ mod tests {
         assert!(found.iter().any(|r| (r.width() - 110.0).abs() < 12.0 && r.height() <= 4.0), "no thin visible zoom rail: {found:?}");
     }
 }
+
+#[cfg(test)]
+#[path = "window_tests/chrome.rs"]
+mod window_chrome;

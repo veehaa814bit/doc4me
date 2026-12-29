@@ -1137,7 +1137,7 @@ fn tabs_page(ui: &mut Ui, f: &mut StyleForm) {
         ui.vertical(|ui| {
             ui.horizontal(|ui| {
                 ui.label(tl!("Position:"));
-                ui.add(crate::numfield::NumField::new(pos).speed(0.01).range(0.0..=22.0).measure(unit).max_decimals(2));
+                ui.add(crate::numfield::NumField::new(pos).speed(0.01).range(0.0..=22.0 * 72.0 / unit.pt_per_unit()).measure(unit).max_decimals(2));
             });
             heading(ui, "Alignment");
             ui.horizontal_wrapped(|ui| {
@@ -1164,7 +1164,11 @@ fn tabs_page(ui: &mut Ui, f: &mut StyleForm) {
 fn indents_page(ui: &mut Ui, f: &mut StyleForm) {
     let unit = crate::options::unit();
     fn len(v: &mut f32, unit: doc4me_geom::Unit) -> crate::numfield::NumField<'_> {
-        crate::numfield::NumField::new(v).speed(0.01).range(-22.0..=22.0).measure(unit).max_decimals(2)
+        crate::numfield::NumField::new(v)
+            .speed(0.01)
+            .range(-22.0 * 72.0 / unit.pt_per_unit()..=22.0 * 72.0 / unit.pt_per_unit())
+            .measure(unit)
+            .max_decimals(2)
     }
     heading(ui, "Indentation");
     egui::Grid::new("ms_indent").num_columns(4).spacing(vec2(10.0, 8.0)).show(ui, |ui| {

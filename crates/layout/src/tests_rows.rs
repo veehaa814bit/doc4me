@@ -402,7 +402,7 @@ fn an_at_least_row_with_centred_lines_moves_whole_and_centres_them_in_its_height
     let (l, pages) = at_least_rows(74.0, 2, |t| {
         t.rows[1].props.height = Some(226.8);
         t.rows[1].props.height_rule = HeightRule::AtLeast;
-        t.rows[1].cells[0].props.valign = VAlign::Center;
+        t.rows[1].cells[0].props.valign = Some(VAlign::Center);
         t.rows[1].cells[0].blocks = lines_in_cell(10, "Line");
     });
     assert_eq!(pages, vec![vec![0], vec![1]]);

@@ -224,3 +224,7 @@ mod tests {
         assert_eq!(heard(&h).map(|(t, _)| t).as_deref(), Some("Comment: Lanterns"));
     }
 }
+
+#[cfg(test)]
+#[path = "window_tests/announce.rs"]
+mod window_announce;
