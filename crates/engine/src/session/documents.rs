@@ -239,13 +239,18 @@ impl ViewState {
 
     /// Take from `shown` the display settings every document is shown with.
     fn follow_app(&mut self, shown: &ViewState) {
+        self.follow_options(shown);
+        self.draw = shown.draw.clone();
+    }
+
+    /// Take from `shown` what File › Options and the View tab set for every window alike.
+    pub(super) fn follow_options(&mut self, shown: &ViewState) {
         self.proofing = shown.proofing;
         self.dark_mode = shown.dark_mode;
         self.text_boundaries = shown.text_boundaries;
         self.numeral = shown.numeral;
         self.form_shading = shown.form_shading;
         self.read_page_color = shown.read_page_color;
-        self.draw = shown.draw.clone();
     }
 }
 
@@ -338,6 +343,11 @@ impl Session {
     /// Whether the open document `id` has changes that aren't written to a file yet.
     pub fn document_dirty(&self, id: u64) -> bool {
         if id == self.document_id { self.dirty } else { self.others.iter().any(|d| d.document_id == id && d.dirty) }
+    }
+
+    /// The open document `id`, the active one or another; `None` once it is closed.
+    pub fn open_doc(&self, id: u64) -> Option<&Document> {
+        if id == self.document_id { Some(&self.doc) } else { self.others.iter().find(|d| d.document_id == id).map(|d| &d.doc) }
     }
 
     /// The active document, as [`Session::documents`] lists it.

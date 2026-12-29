@@ -310,12 +310,29 @@ pub struct Tokens {
     pub crop_dim: Color32,
     /// Alignment guides over the page while moving an object.
     pub guide: Color32,
+    /// The markup area beside the page, its edge, and the cards of comments and changes in it.
+    pub markup_area: Color32,
+    pub markup_edge: Color32,
+    pub balloon: Color32,
+    /// "Resolved" on a card (`green` is too light for small text on the light one).
+    pub resolved_text: Color32,
+    /// The authors' colours on the cards; on white paper it is always the light theme's.
+    pub author_colors: [Color32; 5],
     pub menu: Color32,
     pub blue: Color32,
     pub red: Color32,
     pub green: Color32,
     pub orange: Color32,
 }
+
+/// The authors of comments and changes on white paper and light cards.
+pub const AUTHORS: [Color32; 5] = [
+    Color32::from_rgb(0x2F, 0x6F, 0xD0),
+    Color32::from_rgb(0xB0, 0x3A, 0x2E),
+    Color32::from_rgb(0x2E, 0x7D, 0x32),
+    Color32::from_rgb(0x8E, 0x44, 0xAD),
+    Color32::from_rgb(0xE0, 0x7B, 0x1F),
+];
 
 impl Tokens {
     pub fn light() -> Self {
@@ -354,6 +371,11 @@ impl Tokens {
             crop_handle: Color32::BLACK,
             crop_dim: Color32::from_rgba_unmultiplied(0x30, 0x30, 0x30, 0xE0),
             guide: Color32::from_rgb(0xC0, 0x28, 0x8C),
+            markup_area: Color32::from_rgb(0xF3, 0xF3, 0xF3),
+            markup_edge: Color32::from_rgb(0xE0, 0xE0, 0xE0),
+            balloon: Color32::WHITE,
+            resolved_text: Color32::from_rgb(0x1E, 0x6E, 0x45),
+            author_colors: AUTHORS,
             menu: Color32::WHITE,
             blue: Color32::from_rgb(0x2F, 0x6F, 0xD0),
             red: Color32::from_rgb(0xD1, 0x3B, 0x3B),
@@ -399,6 +421,17 @@ impl Tokens {
             crop_handle: Color32::BLACK,
             crop_dim: Color32::from_rgba_unmultiplied(0x30, 0x30, 0x30, 0xE0),
             guide: Color32::from_rgb(0xE0, 0x4C, 0xB0),
+            markup_area: Color32::from_rgb(0x1C, 0x1C, 0x1C),
+            markup_edge: Color32::from_rgb(0x3A, 0x3A, 0x3A),
+            balloon: Color32::from_rgb(0x2B, 0x2B, 0x2B),
+            resolved_text: Color32::from_rgb(0x5B, 0xC0, 0x8A),
+            author_colors: [
+                Color32::from_rgb(0x7E, 0xA9, 0xF0),
+                Color32::from_rgb(0xE8, 0x80, 0x74),
+                Color32::from_rgb(0x74, 0xC4, 0x7A),
+                Color32::from_rgb(0xC4, 0x96, 0xE4),
+                Color32::from_rgb(0xF0, 0xA0, 0x50),
+            ],
             menu: Color32::from_rgb(0x2B, 0x2B, 0x2B),
             blue: Color32::from_rgb(0x6C, 0x9B, 0xEA),
             red: Color32::from_rgb(0xEE, 0x6A, 0x6A),
@@ -874,6 +907,31 @@ mod tests {
                 let r = contrast(t.on_accent, bg);
                 assert!(r >= 4.5, "dark={}: on_accent on {name} is {r:.2}:1", t.dark);
             }
+        }
+    }
+
+    /// Everything written on a comment's or a change's card reads on it in both themes, and the
+    /// authors' colours tell apart on the cards, beside them and, along the text, on the paper.
+    #[test]
+    fn balloons_read_in_both_themes() {
+        for t in [super::Tokens::light(), super::Tokens::dark()] {
+            for card in [t.balloon, t.checked] {
+                for (what, ink) in [("text", t.text), ("dim text", t.text_dim), ("Resolved", t.resolved_text)] {
+                    let r = contrast(ink, card);
+                    assert!(r >= 4.5, "dark={}: {what} is {r:.2}:1", t.dark);
+                }
+            }
+            let least = if t.dark { 3.0 } else { 2.2 };
+            for (i, c) in t.author_colors.iter().enumerate() {
+                for under in [t.balloon, t.checked, t.markup_area] {
+                    let r = contrast(*c, under);
+                    assert!(r >= least, "dark={}: author {i} is {r:.2}:1", t.dark);
+                }
+            }
+            assert!(contrast(t.markup_edge, t.markup_area) > 1.1);
+        }
+        for (i, c) in super::AUTHORS.iter().enumerate() {
+            assert!(contrast(*c, egui::Color32::WHITE) >= 2.9, "author {i} on paper");
         }
     }
 

@@ -28,6 +28,12 @@ fn click(h: &mut Window, role: Role, label: &str) {
     frames(h, 4);
 }
 
+/// Turn to the dialog's tab `label`; the ribbon has a Layout tab of its own.
+fn turn_to(h: &mut Window, label: &str) {
+    h.get_all_by_role_and_label(Role::Tab, label).last().unwrap().click();
+    frames(h, 4);
+}
+
 /// Pick `label` from the list named `list`.
 fn pick(h: &mut Window, list: &str, label: &str) {
     click(h, Role::ComboBox, list);
@@ -73,9 +79,9 @@ fn page_setup_applies_all_its_pages_in_one_step() {
     let (before, undo) = (h.state().session.doc.clone(), h.state().session.undo_depth());
     fill(&mut h, "Top:", "1.5");
     fill(&mut h, "Left:", "20 mm");
-    click(&mut h, Role::Button, "Paper");
+    turn_to(&mut h, "Paper");
     pick(&mut h, "Paper size:", "A5");
-    click(&mut h, Role::Button, "Layout");
+    turn_to(&mut h, "Layout");
     pick(&mut h, "Vertical alignment:", "Center");
     pick(&mut h, "Section start:", "Odd Page");
     click(&mut h, Role::CheckBox, "Different First Page");
@@ -120,7 +126,7 @@ fn page_setup_unchanged_changes_nothing() {
         });
         let (before, undo) = (h.state().session.doc.clone(), h.state().session.undo_depth());
         for tab in ["Paper", "Layout", "Document Grid", "Margins"] {
-            click(&mut h, Role::Button, tab);
+            turn_to(&mut h, tab);
         }
         h.key_press(egui::Key::Tab);
         frames(&mut h, 2);
@@ -186,7 +192,7 @@ fn the_paragraph_dialog_types_over_blank_boxes() {
     fill(&mut h, "Right:", "-1");
     pick(&mut h, "Special:", "Hanging");
     fill(&mut h, "By:", "2");
-    click(&mut h, Role::Button, "Line and Page Breaks");
+    turn_to(&mut h, "Line and Page Breaks");
     click(&mut h, Role::CheckBox, "Keep lines together");
     click(&mut h, Role::Button, "OK");
     let p = props(&h);

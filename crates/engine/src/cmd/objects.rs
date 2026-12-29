@@ -2570,6 +2570,17 @@ fn target_objects(s: &Session, targets: crate::ObjectTargets) -> Vec<Pos> {
     out
 }
 
+/// The shapes, text boxes and drawing canvases that Shape Fill and Shape Outline change: those
+/// selected, the member picked in a canvas, or the text box whose text the caret is in.
+pub fn styled_shapes(s: &Session) -> Vec<InlineObject> {
+    let member = super::canvas::selected_member(s).or_else(|| super::canvas::text_box_member(s));
+    if let Some((_, _, member)) = member {
+        return if is_shape_or_canvas(member) { vec![member.clone()] } else { Vec::new() };
+    }
+    let targets = crate::ObjectTargets { takes: is_shape_or_canvas, each: true };
+    target_objects(s, targets).iter().filter_map(|pos| s.doc.para_at(pos)?.object_at(pos.off).cloned()).collect()
+}
+
 /// Why a command that changes objects can't run, given `enabled`'s answer for the selected one.
 pub(crate) fn why_no_target(s: &Session, targets: crate::ObjectTargets, enabled: Option<&'static str>) -> Option<&'static str> {
     if enabled.is_none() || enabled == Some(IN_CANVAS) || super::canvas::selected_member(s).is_some() {

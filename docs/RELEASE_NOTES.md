@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+- Dialogs open with the keyboard in their first box and its text selected, so you can type straight away. Ctrl+Tab turns a dialog's tabs.
+- Enter on a dialog's Cancel button cancels. In 20 dialogs, such as Insert Table and Watermark, it used to apply the dialog.
+- Escape closes an open list without closing the dialog around it. The Font dialog now answers to Enter and Escape, as do 24 others that missed one of them.
+- Tab reaches every control: 12 dialogs used to hold the keyboard in one box.
+- In right-to-left paragraphs, Modify Style and the floating toolbar show alignment and indents on the side you see them on the page.
+- View › Gridlines draws only the cell edges that have no border, in headers and footers too.
+- Comment balloons are readable in the dark theme.
+- File › Open › Browse in Doc4Me… always opens the file. It could insert it into the document while an Insert › Object picker was waiting.
+- The Recover page no longer opens over a document you have just made, opened or started typing in.
+- Alt text still being typed is kept when a script or an agent closes the document.
+- Screen readers hear which ribbon buttons are pressed, what each colour field sets, and which tab of a dialog is open.
+- Web Layout wraps the text to the window's width and keeps the line you are reading when you zoom or resize.
+- The right-click menu has Keep Text Only, Merge Formatting, Paste Special…, Insert Caption…, Format Shape… and Remove Table of Contents, and keeps the table cells you selected.
+- Pictures can be cropped up to 95% on a side. Pictures from Word cropped by more than 45% no longer change when you adjust the crop.
+- Shape outlines show all 11 dash styles as lines, with line ends, and the Shape pane has a Line section. Drawing canvases have a pane of their own.
+- Closing a document asks first when a comment is still being typed.
+- A picture copied in a browser pastes as a picture, whichever of Ctrl and V you let go first.
+- Ignore All skips a word until you close Doc4Me. It no longer adds the word to your dictionary; words it added before can be removed in File › Options › Proofing.
+- Closing one of several windows on a document closes only that window, and a changed setting applies to every window.
+- AutoSave can be switched on for a file you opened, and stops as soon as you switch it off.
+- Click the document's name in the title bar to rename it.
+- More of Doc4Me's messages, menus and panes are translated into Thai, Russian, Hungarian and Turkish.
 - The Field dialog has STYLEREF, for a heading's text in the header, and capitalization for text fields.
 - The Index and Table of Contents dialogs open with the settings of the one Word made in the document.
 - Caption shows the number it will get and remembers your last label. Table of Figures lists your own labels.

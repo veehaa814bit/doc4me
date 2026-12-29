@@ -309,13 +309,14 @@ fn new_shows_the_templates_that_were_saved() {
     let mut h = harness(a);
     h.state_mut().run("ui.backstage", json!({"value": true, "page": "new"})).unwrap();
     frames(&mut h, 3);
-    assert!(h.query_by_label("Team memo").is_none());
+    let card = |h: &egui_kittest::Harness<'_, WordApp>| h.query_by_role_and_label(egui::accesskit::Role::Button, "Team memo").is_some();
+    assert!(!card(&h));
     h.state_mut().run("ui.saveAsTemplate", json!({})).unwrap();
     host.answer(&[&dir.join("Team memo.dotx")]);
     frames(&mut h, 3);
     h.state_mut().run("ui.backstage", json!({"value": true, "page": "new"})).unwrap();
     frames(&mut h, 3);
-    assert!(h.query_by_label("Team memo").is_some(), "listed without Refresh");
+    assert!(card(&h), "listed without Refresh");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -389,6 +390,29 @@ fn the_built_in_browser_goes_on_with_the_dialog_that_was_asked_for() {
     assert_eq!(path, dir.join("letter.xml"));
     a.close_file_browser(vec![path.clone()]);
     assert!(std::fs::read_to_string(&path).unwrap().contains("w:wordDocument"), "the type asked for");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// File › Open › Browse in Doc4Me… opens the file, even while Insert › Object waits for its own;
+/// Continue Insert Object… goes on with that one.
+#[test]
+fn browse_opens_a_file_while_insert_object_waits_for_one() {
+    let dir = scratch("browse-object");
+    let path = dir.join("other.docx");
+    std::fs::write(&path, doc4me_engine::io::save_bytes("other.docx", &Document::from_text("Another file")).unwrap()).unwrap();
+    for object in [false, true] {
+        let (mut a, _) = app();
+        typed(&mut a);
+        let first = a.session.document_id();
+        a.run("insert.object", json!({})).unwrap();
+        assert!(a.object_pick_pending());
+        a.run("ui.fileBrowser", if object { json!({"purpose": "object"}) } else { json!({}) }).unwrap();
+        assert!(a.file_browser.open.is_some() && !a.object_pick_pending());
+        a.close_file_browser(vec![path.clone()]);
+        assert_eq!(a.session.document_id() == first, object, "object: {object}");
+        assert!(body_text(&a).contains("Another file"));
+        assert_eq!(body_text(&a).contains(UNSAVED), object, "object: {object}");
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }
 

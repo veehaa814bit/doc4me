@@ -132,8 +132,14 @@ pub fn outline_menu(ui: &mut Ui, app: &mut WordApp, theme: &[Rgb], current: Opti
     ui.separator();
     crate::ribbon_keys::sub_menu(ui, crate::tl!("Weight"), |ui| {
         let color = current.map_or(Rgb::BLACK, |c| c.0).hex();
-        for w in [0.25, 0.5, 0.75, 1.0, 1.5, 2.25, 3.0] {
-            mi(ui, app, &format!("{w} pt"), "format.textEffects", json!({"outline": {"color": color, "width": w}}));
+        for w in [0.25, 0.5, 0.75, 1.0, 1.5, 2.25, 3.0, 4.5, 6.0] {
+            // The weight the text has is marked; a weight is kept in whole EMUs.
+            let on = current.is_some_and(|(_, width)| (width - w).abs() < 0.01);
+            let label = crate::i18n::fmt(crate::tl!("{n} pt"), &[("n", &w.to_string())]);
+            if ui.add_enabled(crate::widgets::enabled(app, "format.textEffects"), egui::RadioButton::new(on, label)).clicked() {
+                crate::widgets::run_from_ribbon(app, "format.textEffects", json!({"outline": {"color": color, "width": w}}));
+                ui.close();
+            }
         }
     });
 }
@@ -209,15 +215,16 @@ pub fn transform_menu(ui: &mut Ui, app: &mut WordApp) {
     });
 }
 
-/// The selected shape's text outline (colour, width), for the Weight menu.
+/// The outline (colour, width) of the text that Text Outline changes, for its Weight menu, so a
+/// new weight keeps that text's colour: a selected shape's or text box's whole text, read at its
+/// start, or else the selection's first character (the caret's typing format with none).
 pub fn current_outline(app: &WordApp) -> Option<(Rgb, f32)> {
-    let story = match doc4me_engine::cmd::objects::object_selection(&app.session) {
-        Some((_, doc4me_doc::InlineObject::Shape { story: Some(id), .. })) => doc4me_doc::StoryRef::Part(*id),
-        _ => app.session.sel.focus.story,
+    let s = &app.session;
+    let props = match doc4me_engine::cmd::wordart::box_story(s) {
+        Some(id) => s.doc.para_at(&s.doc.start_of(doc4me_doc::StoryRef::Part(id)))?.props_at(0).clone(),
+        None => s.typing_props(),
     };
-    let start = app.session.doc.start_of(story);
-    let para = app.session.doc.para_at(&start)?;
-    let fx = para.props_at(0).text_effects.as_deref()?;
+    let fx = props.text_effects.as_deref()?;
     fx.outline.and_then(|o| o.color.map(|c| (c, o.width)))
 }
 

@@ -3997,3 +3997,260 @@ spacing	Normal	Normál
 	cm	cm
 	mm	mm
 	pi	pi
+	Split Cells…	Cellák felosztása…
+	Table Properties…	Táblázat tulajdonságai…
+	Insert Caption…	Felirat beszúrása…
+	Format Shape…	Alakzat formázása…
+	What you typed in a comment isn't saved: {error}	A megjegyzésbe írt szöveg nincs mentve: {error}
+	{name}: set your name in File › Options	{name}: a nevét a Fájl › Beállítások lapon adhatja meg
+	All done. We made {n} replacements.	Kész. Cserék száma: {n}.
+	Match {n} of {count}	{n}. találat, összesen {count}
+	no matches	Nincs találat
+	nothing is selected	Nincs kijelölés
+	there is nothing to undo	Nincs mit visszavonni
+	nothing to repeat	Nincs mit megismételni
+	the clipboard is empty	A vágólap üres
+	the Clipboard pane is empty	A Vágólap panel üres
+	the Spike is empty	A Spike üres
+	no formatting copied	Nincs másolt formázás
+	no edits to go back to yet	Még nincs szerkesztés, amelyhez vissza lehetne térni
+	the document is protected (read only)	A dokumentum védett (csak olvasható)
+	the document is protected	A dokumentum védett
+	the document is view only	A dokumentum csak megtekinthető
+	the document is protected: stop protection first	A dokumentum védett: előbb szüntesse meg a védelmet
+	the document is protected with a password: stop protection first	A dokumentumot jelszó védi: előbb szüntesse meg a védelmet
+	only comments are allowed in this document	Ebben a dokumentumban csak megjegyzések engedélyezettek
+	only the form's fields can be filled in	Csak az űrlap mezői tölthetők ki
+	only the editable regions of this protected document can change	A védett dokumentumnak csak a szerkeszthető részei módosíthatók
+	changes to this document are tracked	A dokumentum módosításait a program követi
+	formatting is limited to the document's styles	A formázás a dokumentum stílusaira korlátozódik
+	the object is locked	Az objektum zárolva van
+	the cursor isn't in a table	A kurzor nem táblázatban van
+	the selection isn't in a table	A kijelölés nem táblázatban van
+	not in a table	Nem táblázatban van
+	select two or more cells to merge	Jelöljön ki legalább két cellát az egyesítéshez
+	those cells are already merged	Ezek a cellák már egyesítve vannak
+	a table can have at most 63 columns	Egy táblázatnak legfeljebb 63 oszlopa lehet
+	draw the line within one row	A vonalat egy soron belül húzza meg
+	the line doesn't cross a table cell	A vonal nem metsz táblázatcellát
+	there's already a border there	Ott már van szegély
+	draw a rectangle (at least 12 pt each way) outside a table, or a straight horizontal or vertical line across table cells	Rajzoljon téglalapot (mindkét irányban legalább 12 pt) a táblázaton kívül, vagy egyenes vízszintes vagy függőleges vonalat a cellákon át
+	draw new tables outside a table; inside one, draw a line to split cells	Új táblázatot táblázaton kívül rajzoljon; azon belül húzzon vonalat a cellák felosztásához
+	too many rows to convert to a table	Túl sok sor a táblázattá alakításhoz
+	select a picture first	Előbb jelöljön ki egy képet
+	select a picture or shape first	Előbb jelöljön ki egy képet vagy alakzatot
+	select a shape first	Előbb jelöljön ki egy alakzatot
+	select a text box, shape or picture first	Előbb jelöljön ki egy szövegdobozt, alakzatot vagy képet
+	select a floating picture or shape first	Előbb jelöljön ki egy lebegő képet vagy alakzatot
+	select a group first	Előbb jelöljön ki egy csoportot
+	select a chart first	Előbb jelöljön ki egy diagramot
+	select a SmartArt graphic first	Előbb jelöljön ki egy SmartArt-ábrát
+	select two or more pictures or shapes first (Shift+click)	Előbb jelöljön ki legalább két képet vagy alakzatot (Shift+kattintás)
+	objects on different pages can't be grouped	A különböző oldalakon lévő objektumok nem foglalhatók csoportba
+	objects in line with text can't be grouped: choose a text wrapping for them first	A szöveggel egy sorban lévő objektumok nem foglalhatók csoportba: előbb válasszon körbefuttatást
+	a shape inside a drawing canvas is selected	A kijelölt alakzat egy rajzvásznon belül van
+	drop caps can't go in a table	Iniciálé nem helyezhető táblázatba
+	the paragraph is empty	A bekezdés üres
+	the paragraph starts with a space	A bekezdés szóközzel kezdődik
+	not in a list	Nem listában van
+	not in a numbered list	Nem számozott listában van
+	the document has no fields	A dokumentumban nincsenek mezők
+	there is no field in the selection	A kijelölésben nincs mező
+	there is no hyperlink at the caret	A kurzornál nincs hivatkozás
+	a table of contents goes in the main text	A tartalomjegyzék a fő szövegbe kerül
+	section breaks go in the main text	A szakasztörések a fő szövegbe kerülnek
+	put the caret in the body text	Vigye a kurzort a törzsszövegbe
+	paragraphs don't move across a section break	A bekezdések nem helyezhetők át szakasztörésen túlra
+	already at the top	Már legfelül van
+	already at the bottom	Már legalul van
+	select paragraphs in one place to sort	A rendezéshez egy helyen lévő bekezdéseket jelöljön ki
+	select the characters first	Előbb jelölje ki a karaktereket
+	the recipient list is empty	A címzettlista üres
+	select recipients first	Előbb válasszon címzetteket
+	no matching recipient	Nincs egyező címzett
+	the document has no sentences to summarize	A dokumentumban nincs összegezhető mondat
+	there's nothing to read	Nincs mit felolvasni
+	not a supported image (PNG, JPEG, GIF, WebP, BMP, WMF, EMF)	Nem támogatott kép (PNG, JPEG, GIF, WebP, BMP, WMF, EMF)
+	image is larger than 200 MB	A kép nagyobb 200 MB-nál
+	the clipboard picture is too large to paste	A vágólapon lévő kép túl nagy a beillesztéshez
+	the clipboard picture is empty	A vágólapon lévő kép üres
+	the clipboard picture is damaged	A vágólapon lévő kép sérült
+	leave Markdown Source first	Előbb lépjen ki a Markdown-forrás nézetből
+	only in Outline view	Csak Vázlat nézetben
+	not in Read Mode	Olvasó módban nem használható
+	not with tracked changes	Változáskövetés mellett nem használható
+	Inserting a caption is unavailable while Track Changes is on	Felirat nem szúrható be bekapcsolt változáskövetés mellett
+	Inserting or replacing a table of contents is unavailable while Track Changes is on	Tartalomjegyzék nem szúrható be és nem cserélhető bekapcsolt változáskövetés mellett
+	this chart was made in another program: Doc4Me shows it but can't edit it	Ez a diagram másik programban készült: a Doc4Me megjeleníti, de nem tudja szerkeszteni
+	this SmartArt was made in another program: Doc4Me shows it but can't edit it	Ez a SmartArt másik programban készült: a Doc4Me megjeleníti, de nem tudja szerkeszteni
+	A cloud file operation is already in progress.	Már folyamatban van egy felhőbeli fájlművelet.
+	Save this cloud file as a Word document (.docx) on your computer.	Mentse ezt a felhőbeli fájlt Word-dokumentumként (.docx) a számítógépére.
+	Save a password-protected copy to your computer; cloud overwrite doesn't support document passwords.	Mentsen jelszóval védett másolatot a számítógépére; a felhőbeli felülírás nem támogatja a dokumentumjelszavakat.
+	The cloud request stopped before it finished.	A felhőkérés a befejezés előtt leállt.
+	Border color must be six hexadecimal digits, optionally prefixed with #	A szegélyszín hat hexadecimális számjegy, előtte állhat #
+	A frameset can contain up to {n} frames	Egy keretkészlet legfeljebb {n} keretet tartalmazhat
+	Frame {n} needs a safe relative, HTTP(S) or mail URL (up to 2048 bytes)	A(z) {n}. kerethez biztonságos relatív, HTTP(S)- vagy e-mail-cím kell (legfeljebb 2048 bájt)
+	Frame {n} name may use letters, digits, _, -, . and : (up to 128 bytes)	A(z) {n}. keret neve betűket, számjegyeket, _, -, . és : jelet tartalmazhat (legfeljebb 128 bájt)
+	{field} must be a whole number from 0 to {max}	{field}: 0 és {max} közötti egész szám kell
+	{field} must be a comma-separated list of up to 16 pixel, percentage or * tracks	{field}: legfeljebb 16, vesszővel elválasztott képpont-, százalék- vagy *-érték
+	Frame {n}: {error}	{n}. keret: {error}
+	type the pages to print, like 1-3, 5	Adja meg a nyomtatandó oldalakat, például 1-3, 5
+	no pages to print with these settings	Ezekkel a beállításokkal nincs nyomtatandó oldal
+	There is no page {n}: the document has {count}	Nincs {n}. oldal: a dokumentum oldalszáma {count}
+	Templates you save in your templates folder show up here.	Itt jelennek meg a sablonmappába mentett sablonjai.
+	Interface size in percent	A felület mérete százalékban
+	Square Dot	Négyzetes pont
+	Dash Dot	Pont-vonal
+	Long Dash	Hosszú szaggatott
+	Long Dash Dot	Hosszú pont-vonal
+	Long Dash Dot Dot	Hosszú pont-pont-vonal
+	System Dash	Rövid szaggatott
+	System Dash Dot	Rövid pont-vonal
+	System Dash Dot Dot	Rövid pont-pont-vonal
+	Cap type	Vonalvég
+	Flat	Lapos
+	Round	Kerek
+	Solid line	Folytonos vonal
+	Line width	Vonalvastagság
+	Fit Drawing Canvas	Rajzvászon igazítása
+	Expand Drawing Canvas	Rajzvászon bővítése
+	Accept and Move to Next	Elfogadás és továbblépés
+	Reject and Move to Next	Elvetés és továbblépés
+	Before paragraph	Bekezdés előtt
+	After paragraph	Bekezdés után
+	Angle	Szög
+	Blur	Életlenítés
+	Distance	Távolság
+	Font size	Betűméret
+	Soft edges	Lágy szélek
+	Soft Edge	Lágy szél
+	Width	Szélesség
+	Height	Magasság
+	Applies to new blank documents; open documents keep their current language.	Az új üres dokumentumokra érvényes; a megnyitottak megtartják a nyelvüket.
+	Default proofing language for new documents	Új dokumentumok alapértelmezett ellenőrzési nyelve
+	Language Packs	Nyelvi csomagok
+	Article I / Section 1.01 / (a)	I. cikk / 1.01. szakasz / (a)
+	Chapter 1	1. fejezet
+	Heading numbers: 1 / 1.1 / 1.1.1	Címsorszámok: 1 / 1.1 / 1.1.1
+	Outline I / A / 1	Vázlat I / A / 1
+	Borders & Shading	Szegély és mintázat
+	Drop Caps	Iniciálék
+	Highlighting	Kiemelés
+	Indents & Spacing	Behúzás és térköz
+	Text Flow	Szövegbeosztás
+	Thai Distribution	Thai elosztás
+	Pagination	Tördelés
+	Tab stops	Tabulátorpozíciók
+	Latin text	Latin szöveg
+	Thai text (complex script)	Thai szöveg (összetett írásrendszer)
+	Brighter +20%	Világosabb +20%
+	Darker −20%	Sötétebb −20%
+	More Contrast +20%	Több kontraszt +20%
+	Less Contrast −20%	Kevesebb kontraszt −20%
+	Brightness, contrast and sharpness	Fényerő, kontraszt és élesség
+	Sharpen	Élesítés
+	Soften	Lágyítás
+	Saturation and recolor	Telítettség és átszínezés
+	Full Saturation 100%	Teljes telítettség 100%
+	Muted 50%	Tompított 50%
+	Gray 0%	Szürke 0%
+	Vivid 200%	Élénk 200%
+	Grayscale	Szürkeárnyalatos
+	Washout	Kimosott
+	Picture transparency	Kép átlátszósága
+	Picture Style	Képstílus
+	Picture border	Képszegély
+	Picture Corrections	Képjavítások
+	Frames and effects	Keretek és effektusok
+	Simple Frame	Egyszerű keret
+	Thick Frame	Vastag keret
+	Rounded	Lekerekített
+	Thin	Vékony
+	Medium	Közepes
+	Lock selected object	Kijelölt objektum zárolása
+	Rotate 90°	Forgatás 90°-kal
+	Rotate 270°	Forgatás 270°-kal
+	Start	Kezdet
+	End	Vég
+	Shape Corners	Alakzat sarkai
+	Whole Canvas	Teljes vászon
+	Chart Layout	Diagramelrendezés
+	No Title	Nincs cím
+	No Legend	Nincs jelmagyarázat
+	Show Data Labels	Adatfeliratok megjelenítése
+	Hide Data Labels	Adatfeliratok elrejtése
+	Choose a valid frame border setting	Válasszon érvényes keretszegély-beállítást
+	Cloud files aren't available in this build.	Ebben a változatban nem érhetők el felhőbeli fájlok.
+	Cloud saving is unavailable.	A felhőbe mentés nem érhető el.
+	There is no cloud document to save.	Nincs menthető felhőbeli dokumentum.
+	Cloud save response didn't match a pending save.	A felhő válasza nem felel meg a függő mentésnek.
+	The document changed while it was being saved. Save it again before continuing.	A dokumentum mentés közben megváltozott. A folytatás előtt mentse újra.
+	Doc4Me can't change the default apps here; use your system's settings	A Doc4Me itt nem módosíthatja az alapértelmezett alkalmazásokat; használja a rendszer beállításait
+	Columns & Breaks	Hasábok és törések
+	Lists	Listák
+	Theme	Téma
+	Very Tight	Nagyon szoros
+	Very Loose	Nagyon laza
+	Thai Digits	Thai számjegyek
+	Define New Bullet…	Új felsorolásjel megadása…
+	Modify Multilevel List…	Többszintű lista módosítása…
+	Merge and Split	Egyesítés és felosztás
+	More Styles	További stílusok
+	Show Page Number on This Page	Oldalszám megjelenítése ezen az oldalon
+	Leave Crop	Kilépés a vágásból
+	Convert Line Breaks to Paragraphs	Sortörések átalakítása bekezdésekké
+	Insert Blank Paragraphs Between	Üres bekezdések beszúrása közéjük
+	Separate Paragraphs	Bekezdések elkülönítése
+	Delete Blank Paragraphs	Üres bekezdések törlése
+	Remove Leading Spaces	Kezdő szóközök eltávolítása
+	Remove Extra Spaces	Felesleges szóközök eltávolítása
+	Convert Spaces to Indentation	Szóközök átalakítása behúzássá
+	Convert Indentation to Spaces	Behúzás átalakítása szóközökké
+	Remove Line Breaks	Sortörések eltávolítása
+	Increase by 1 pt	Növelés 1 ponttal
+	Decrease by 1 pt	Csökkentés 1 ponttal
+	Increase by 10%	Növelés 10%-kal
+	Decrease by 10%	Csökkentés 10%-kal
+	Comma	Vessző
+	Under Dot	Pont alul
+	Cream	Krém
+	Gray	Szürke
+	Paper Color	Papírszín
+	Text Smoothing	Szövegsimítás
+	Subpixel	Alpixeles
+	Narrow	Keskeny
+	Floating	Lebegő
+	Image	Kép
+	Images	Képek
+	Drawing Object	Rajzobjektum
+	Drawing Objects	Rajzobjektumok
+	Journal article	Folyóiratcikk
+	Reclaim	Felszabadítás
+	Wrapping style	Körbefuttatás stílusa
+	User templates:	Felhasználói sablonok:
+	The Google Drive OAuth client ID is configured by this build.	A Google Drive OAuth-ügyfélazonosítóját ez a változat beállítja.
+	The OneDrive OAuth client ID is configured by this build.	A OneDrive OAuth-ügyfélazonosítóját ez a változat beállítja.
+	Finding printers…	Nyomtatók keresése…
+	No printers found. Configure a system printer or export a PDF.	Nem található nyomtató. Állítson be rendszernyomtatót, vagy exportáljon PDF-be.
+	Printer discovery failed.	A nyomtatók keresése nem sikerült.
+	Print job submitted.	A nyomtatási feladat elküldve.
+	Print failed: the printing worker stopped.	A nyomtatás nem sikerült: a nyomtatási folyamat leállt.
+	Printer default	Nyomtató alapértelmezése
+	Refresh printers	Nyomtatók frissítése
+	Select a printer	Válasszon nyomtatót
+	Two-sided printing	Kétoldalas nyomtatás
+	One-sided	Egyoldalas
+	Two-sided: long edge	Kétoldalas: hosszú él
+	Two-sided: short edge	Kétoldalas: rövid él
+	Lowercase Letter	Kisbetű
+	Uppercase Letter	Nagybetű
+	Lowercase Roman	Kisbetűs római
+	Uppercase Roman	Nagybetűs római
+	Thai Letters	Thai betűk
+	Thai Numbers	Thai számok
+	In the browser, only the fonts that come with Doc4Me and fonts embedded in documents you opened can be embedded.	A böngészőben csak a Doc4Me betűtípusai és a megnyitott dokumentumokba ágyazott betűtípusok ágyazhatók be.
+	The document changed while the file dialog was open.	A dokumentum megváltozott, amíg a fájlpárbeszédpanel nyitva volt.
+	Select an available printer in File > Print before submitting.	Küldés előtt válasszon elérhető nyomtatót a Fájl > Nyomtatás lapon.
+	Ink Replay is off: turn it on first (draw.replay)	A szabadkézi visszajátszás ki van kapcsolva: előbb kapcsolja be (draw.replay)
+	Print job submitted: {receipt}	A nyomtatási feladat elküldve: {receipt}
+	Continue Insert Object…	Objektum beszúrásának folytatása…

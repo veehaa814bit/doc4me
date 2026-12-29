@@ -336,7 +336,7 @@ impl PictureForm {
             m.insert("height".into(), json!(self.height * u));
         }
         if self.crop.iter().zip(&was.crop).any(|(a, b)| moved(*a, *b)) {
-            let c = |i: usize| self.crop[i].clamp(0.0, 45.0) / 100.0;
+            let c = |i: usize| self.crop[i].clamp(0.0, 95.0) / 100.0;
             m.insert("crop".into(), json!({"left": c(0), "top": c(1), "right": c(2), "bottom": c(3)}));
         }
         for (k, v) in [("brightness", self.brightness), ("contrast", self.contrast), ("transparency", self.transparency)] {
@@ -427,11 +427,7 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, d: &mut ObjectDialog) -> bool {
 
 fn tabs(ui: &mut Ui, tab: &mut usize, names: &[&str]) {
     ui.horizontal(|ui| {
-        for (i, n) in names.iter().enumerate() {
-            if ui.pick_label(*tab == i, tl!(n)).clicked() {
-                *tab = i;
-            }
-        }
+        crate::dialog_keys::tabs(ui, tab, names);
     });
     ui.separator();
 }
@@ -604,7 +600,8 @@ fn alt_ui(ui: &mut Ui, (alt, title, decorative): (&mut String, &mut String, &mut
     ui.label(tl!("Title:"));
     ui.add(crate::widgets::text_line(title).desired_width(320.0));
     ui.label(tl!("Description:"));
-    ui.add_enabled(!*decorative, crate::widgets::text_box(alt).desired_rows(3).desired_width(320.0));
+    let field = ui.add_enabled(!*decorative, crate::widgets::text_box(alt).desired_rows(3).desired_width(320.0));
+    crate::dialog_keys::takes_enter(&field);
     ui.checkbox(decorative, tl!("Mark as decorative"));
 }
 
@@ -632,7 +629,8 @@ fn picture_ui(ui: &mut Ui, f: &mut PictureForm) {
             egui::Grid::new("fp_crop").num_columns(4).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
                 for (i, l) in ["Left:", "Top:", "Right:", "Bottom:"].into_iter().enumerate() {
                     ui.label(tl!(l));
-                    ui.add(egui::DragValue::new(&mut f.crop[i]).range(0.0..=45.0).clamp_existing_to_range(false).suffix("%").max_decimals(1));
+                    let most = crate::crop::most_percent(&f.crop.map(|c| c / 100.0), i);
+                    ui.add(egui::DragValue::new(&mut f.crop[i]).range(0.0..=most).clamp_existing_to_range(false).suffix("%").max_decimals(1));
                     if i % 2 == 1 {
                         ui.end_row();
                     }
@@ -649,10 +647,10 @@ fn shape_ui(ui: &mut Ui, f: &mut ShapeForm, theme: &[doc4me_doc::Rgb]) {
         0 => {
             egui::Grid::new("fs_fill").num_columns(2).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
                 ui.label(tl!("Fill:"));
-                crate::dialogs::color_field(ui, theme, &mut f.fill, "No Fill", "");
+                crate::dialogs::color_field(ui, tl!("Fill:"), theme, &mut f.fill, "No Fill", "");
                 ui.end_row();
                 ui.label(tl!("Line:"));
-                crate::dialogs::color_field(ui, theme, &mut f.line, "No Line", "");
+                crate::dialogs::color_field(ui, tl!("Line:"), theme, &mut f.line, "No Line", "");
                 ui.end_row();
                 ui.label(tl!("Line width:"));
                 ui.add(
@@ -673,19 +671,7 @@ fn shape_ui(ui: &mut Ui, f: &mut ShapeForm, theme: &[doc4me_doc::Rgb]) {
 
 /// OK / Cancel; returns (ok, cancel).
 fn buttons(ui: &mut Ui) -> (bool, bool) {
-    let mut r = (false, false);
-    ui.add_space(8.0);
-    ui.horizontal(|ui| {
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.button(tl!("Cancel")).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-                r.1 = true;
-            }
-            if ui.add(crate::widgets::primary_button(ui, tl!("OK"))).clicked() {
-                r.0 = true;
-            }
-        });
-    });
-    r
+    crate::dialogs_insert::buttons(ui, "OK", "Cancel", true)
 }
 
 #[cfg(test)]

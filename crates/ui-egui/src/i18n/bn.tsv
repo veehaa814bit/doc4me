@@ -3990,3 +3990,260 @@
 	cm	cm
 	mm	mm
 	pi	pi
+	Split Cells…	ঘর বিভক্ত করুন…
+	Table Properties…	টেবিল বৈশিষ্ট্য…
+	Insert Caption…	ক্যাপশন যোগ…
+	Format Shape…	আকৃতি ফরম্যাট করুন…
+	What you typed in a comment isn't saved: {error}	What you typed in a comment isn't saved: {error}
+	{name}: set your name in File › Options	{name}: set your name in File › Options
+	All done. We made {n} replacements.	কাজ শেষ। {n}টি প্রতিস্থাপন করা হয়েছে।
+	Match {n} of {count}	Match {n} of {count}
+	no matches	no matches
+	nothing is selected	কিছুই নির্বাচিত নেই
+	there is nothing to undo	আনডু করার মতো কিছু নেই
+	nothing to repeat	nothing to repeat
+	the clipboard is empty	the clipboard is empty
+	the Clipboard pane is empty	ক্লিপবোর্ড প্যানেল ফাঁকা
+	the Spike is empty	সংগ্রহ ফাঁকা
+	no formatting copied	no formatting copied
+	no edits to go back to yet	no edits to go back to yet
+	the document is protected (read only)	the document is protected (read only)
+	the document is protected	নথিটি সুরক্ষিত
+	the document is view only	the document is view only
+	the document is protected: stop protection first	the document is protected: stop protection first
+	the document is protected with a password: stop protection first	the document is protected with a password: stop protection first
+	only comments are allowed in this document	only comments are allowed in this document
+	only the form's fields can be filled in	only the form's fields can be filled in
+	only the editable regions of this protected document can change	only the editable regions of this protected document can change
+	changes to this document are tracked	changes to this document are tracked
+	formatting is limited to the document's styles	formatting is limited to the document's styles
+	the object is locked	the object is locked
+	the cursor isn't in a table	কার্সর কোনো টেবিলে নেই
+	the selection isn't in a table	the selection isn't in a table
+	not in a table	not in a table
+	select two or more cells to merge	একত্রিত করতে দুই বা ততোধিক ঘর নির্বাচন করুন
+	those cells are already merged	those cells are already merged
+	a table can have at most 63 columns	a table can have at most 63 columns
+	draw the line within one row	draw the line within one row
+	the line doesn't cross a table cell	the line doesn't cross a table cell
+	there's already a border there	there's already a border there
+	draw a rectangle (at least 12 pt each way) outside a table, or a straight horizontal or vertical line across table cells	draw a rectangle (at least 12 pt each way) outside a table, or a straight horizontal or vertical line across table cells
+	draw new tables outside a table; inside one, draw a line to split cells	draw new tables outside a table; inside one, draw a line to split cells
+	too many rows to convert to a table	too many rows to convert to a table
+	select a picture first	আগে একটি ছবি নির্বাচন করুন
+	select a picture or shape first	আগে একটি ছবি বা আকৃতি নির্বাচন করুন
+	select a shape first	আগে একটি আকৃতি নির্বাচন করুন
+	select a text box, shape or picture first	select a text box, shape or picture first
+	select a floating picture or shape first	আগে একটি ভাসমান ছবি বা আকৃতি নির্বাচন করুন
+	select a group first	আগে একটি গ্রুপ নির্বাচন করুন
+	select a chart first	আগে একটি চার্ট নির্বাচন করুন
+	select a SmartArt graphic first	select a SmartArt graphic first
+	select two or more pictures or shapes first (Shift+click)	আগে দুই বা ততোধিক ছবি বা আকৃতি নির্বাচন করুন (Shift+ক্লিক)
+	objects on different pages can't be grouped	objects on different pages can't be grouped
+	objects in line with text can't be grouped: choose a text wrapping for them first	objects in line with text can't be grouped: choose a text wrapping for them first
+	a shape inside a drawing canvas is selected	a shape inside a drawing canvas is selected
+	drop caps can't go in a table	টেবিলে ড্রপ ক্যাপ দেওয়া যায় না
+	the paragraph is empty	অনুচ্ছেদটি ফাঁকা
+	the paragraph starts with a space	অনুচ্ছেদটি স্পেস দিয়ে শুরু হয়েছে
+	not in a list	not in a list
+	not in a numbered list	not in a numbered list
+	the document has no fields	the document has no fields
+	there is no field in the selection	there is no field in the selection
+	there is no hyperlink at the caret	there is no hyperlink at the caret
+	a table of contents goes in the main text	a table of contents goes in the main text
+	section breaks go in the main text	section breaks go in the main text
+	put the caret in the body text	put the caret in the body text
+	paragraphs don't move across a section break	paragraphs don't move across a section break
+	already at the top	already at the top
+	already at the bottom	already at the bottom
+	select paragraphs in one place to sort	select paragraphs in one place to sort
+	select the characters first	select the characters first
+	the recipient list is empty	the recipient list is empty
+	select recipients first	আগে প্রাপক নির্বাচন করুন
+	no matching recipient	no matching recipient
+	the document has no sentences to summarize	the document has no sentences to summarize
+	there's nothing to read	there's nothing to read
+	not a supported image (PNG, JPEG, GIF, WebP, BMP, WMF, EMF)	not a supported image (PNG, JPEG, GIF, WebP, BMP, WMF, EMF)
+	image is larger than 200 MB	image is larger than 200 MB
+	the clipboard picture is too large to paste	the clipboard picture is too large to paste
+	the clipboard picture is empty	the clipboard picture is empty
+	the clipboard picture is damaged	the clipboard picture is damaged
+	leave Markdown Source first	leave Markdown Source first
+	only in Outline view	শুধু আউটলাইন ভিউতে
+	not in Read Mode	পড়ার মোডে নয়
+	not with tracked changes	ট্র্যাক করা পরিবর্তন থাকলে নয়
+	Inserting a caption is unavailable while Track Changes is on	Inserting a caption is unavailable while Track Changes is on
+	Inserting or replacing a table of contents is unavailable while Track Changes is on	Inserting or replacing a table of contents is unavailable while Track Changes is on
+	this chart was made in another program: Doc4Me shows it but can't edit it	this chart was made in another program: Doc4Me shows it but can't edit it
+	this SmartArt was made in another program: Doc4Me shows it but can't edit it	this SmartArt was made in another program: Doc4Me shows it but can't edit it
+	A cloud file operation is already in progress.	A cloud file operation is already in progress.
+	Save this cloud file as a Word document (.docx) on your computer.	Save this cloud file as a Word document (.docx) on your computer.
+	Save a password-protected copy to your computer; cloud overwrite doesn't support document passwords.	Save a password-protected copy to your computer; cloud overwrite doesn't support document passwords.
+	The cloud request stopped before it finished.	The cloud request stopped before it finished.
+	Border color must be six hexadecimal digits, optionally prefixed with #	Border color must be six hexadecimal digits, optionally prefixed with #
+	A frameset can contain up to {n} frames	A frameset can contain up to {n} frames
+	Frame {n} needs a safe relative, HTTP(S) or mail URL (up to 2048 bytes)	Frame {n} needs a safe relative, HTTP(S) or mail URL (up to 2048 bytes)
+	Frame {n} name may use letters, digits, _, -, . and : (up to 128 bytes)	Frame {n} name may use letters, digits, _, -, . and : (up to 128 bytes)
+	{field} must be a whole number from 0 to {max}	{field} must be a whole number from 0 to {max}
+	{field} must be a comma-separated list of up to 16 pixel, percentage or * tracks	{field} must be a comma-separated list of up to 16 pixel, percentage or * tracks
+	Frame {n}: {error}	Frame {n}: {error}
+	type the pages to print, like 1-3, 5	type the pages to print, like 1-3, 5
+	no pages to print with these settings	no pages to print with these settings
+	There is no page {n}: the document has {count}	There is no page {n}: the document has {count}
+	Templates you save in your templates folder show up here.	আপনার টেমপ্লেট ফোল্ডারে সংরক্ষণ করা টেমপ্লেটগুলো এখানে দেখা যায়।
+	Interface size in percent	Interface size in percent
+	Square Dot	Square Dot
+	Dash Dot	Dash Dot
+	Long Dash	Long Dash
+	Long Dash Dot	Long Dash Dot
+	Long Dash Dot Dot	Long Dash Dot Dot
+	System Dash	System Dash
+	System Dash Dot	System Dash Dot
+	System Dash Dot Dot	System Dash Dot Dot
+	Cap type	প্রান্তের ধরন
+	Flat	Flat
+	Round	Round
+	Solid line	নিরেট রেখা
+	Line width	Line width
+	Fit Drawing Canvas	Fit Drawing Canvas
+	Expand Drawing Canvas	Expand Drawing Canvas
+	Accept and Move to Next	গ্রহণ করে পরবর্তীতে যান
+	Reject and Move to Next	প্রত্যাখ্যান করে পরেরটিতে যান
+	Before paragraph	Before paragraph
+	After paragraph	After paragraph
+	Angle	কোণ
+	Blur	ব্লার
+	Distance	দূরত্ব
+	Font size	ফন্ট সাইজ
+	Soft edges	Soft edges
+	Soft Edge	নরম প্রান্ত
+	Width	প্রস্থ
+	Height	উচ্চতা
+	Applies to new blank documents; open documents keep their current language.	Applies to new blank documents; open documents keep their current language.
+	Default proofing language for new documents	Default proofing language for new documents
+	Language Packs	ভাষা প্যাক
+	Article I / Section 1.01 / (a)	Article I / Section 1.01 / (a)
+	Chapter 1	অধ্যায় 1
+	Heading numbers: 1 / 1.1 / 1.1.1	Heading numbers: 1 / 1.1 / 1.1.1
+	Outline I / A / 1	Outline I / A / 1
+	Borders & Shading	Borders & Shading
+	Drop Caps	Drop Caps
+	Highlighting	Highlighting
+	Indents & Spacing	Indents & Spacing
+	Text Flow	Text Flow
+	Thai Distribution	Thai Distribution
+	Pagination	Pagination
+	Tab stops	Tab stops
+	Latin text	Latin text
+	Thai text (complex script)	Thai text (complex script)
+	Brighter +20%	উজ্জ্বলতর +20%
+	Darker −20%	আরও গাঢ় −20%
+	More Contrast +20%	বেশি বৈসাদৃশ্য +20%
+	Less Contrast −20%	কম বৈসাদৃশ্য −20%
+	Brightness, contrast and sharpness	উজ্জ্বলতা, বৈসাদৃশ্য ও তীক্ষ্ণতা
+	Sharpen	শার্পেন
+	Soften	নরম করুন
+	Saturation and recolor	স্যাচুরেশন ও রঙ বদল
+	Full Saturation 100%	পূর্ণ স্যাচুরেশন 100%
+	Muted 50%	ম্লান 50%
+	Gray 0%	ধূসর 0%
+	Vivid 200%	প্রাণবন্ত 200%
+	Grayscale	গ্রেস্কেল
+	Washout	ফ্যাকাশে
+	Picture transparency	ছবির স্বচ্ছতা
+	Picture Style	Picture Style
+	Picture border	ছবির বর্ডার
+	Picture Corrections	Picture Corrections
+	Frames and effects	ফ্রেম ও প্রভাব
+	Simple Frame	সাধারণ ফ্রেম
+	Thick Frame	মোটা ফ্রেম
+	Rounded	গোলাকার
+	Thin	সরু
+	Medium	মাঝারি
+	Lock selected object	Lock selected object
+	Rotate 90°	Rotate 90°
+	Rotate 270°	Rotate 270°
+	Start	শুরু
+	End	শেষ
+	Shape Corners	Shape Corners
+	Whole Canvas	Whole Canvas
+	Chart Layout	Chart Layout
+	No Title	No Title
+	No Legend	No Legend
+	Show Data Labels	Show Data Labels
+	Hide Data Labels	Hide Data Labels
+	Choose a valid frame border setting	Choose a valid frame border setting
+	Cloud files aren't available in this build.	Cloud files aren't available in this build.
+	Cloud saving is unavailable.	Cloud saving is unavailable.
+	There is no cloud document to save.	There is no cloud document to save.
+	Cloud save response didn't match a pending save.	Cloud save response didn't match a pending save.
+	The document changed while it was being saved. Save it again before continuing.	The document changed while it was being saved. Save it again before continuing.
+	Doc4Me can't change the default apps here; use your system's settings	Doc4Me can't change the default apps here; use your system's settings
+	Columns & Breaks	Columns & Breaks
+	Lists	তালিকা
+	Theme	থিম
+	Very Tight	Very Tight
+	Very Loose	Very Loose
+	Thai Digits	Thai Digits
+	Define New Bullet…	নতুন বুলেট নির্ধারণ করুন…
+	Modify Multilevel List…	Modify Multilevel List…
+	Merge and Split	Merge and Split
+	More Styles	More Styles
+	Show Page Number on This Page	Show Page Number on This Page
+	Leave Crop	Leave Crop
+	Convert Line Breaks to Paragraphs	লাইন বিরতিকে অনুচ্ছেদে রূপান্তর করুন
+	Insert Blank Paragraphs Between	মাঝে ফাঁকা অনুচ্ছেদ ঢোকান
+	Separate Paragraphs	আলাদা অনুচ্ছেদ
+	Delete Blank Paragraphs	ফাঁকা অনুচ্ছেদ মুছুন
+	Remove Leading Spaces	শুরুর স্পেস সরান
+	Remove Extra Spaces	অতিরিক্ত স্পেস সরান
+	Convert Spaces to Indentation	স্পেসকে ইনডেন্টে রূপান্তর করুন
+	Convert Indentation to Spaces	Convert Indentation to Spaces
+	Remove Line Breaks	লাইন বিরতি সরান
+	Increase by 1 pt	Increase by 1 pt
+	Decrease by 1 pt	Decrease by 1 pt
+	Increase by 10%	Increase by 10%
+	Decrease by 10%	Decrease by 10%
+	Comma	Comma
+	Under Dot	Under Dot
+	Cream	Cream
+	Gray	ধূসর
+	Paper Color	Paper Color
+	Text Smoothing	Text Smoothing
+	Subpixel	Subpixel
+	Narrow	সরু
+	Floating	Floating
+	Image	ছবি
+	Images	ছবি
+	Drawing Object	Drawing Object
+	Drawing Objects	Drawing Objects
+	Journal article	সাময়িকীর প্রবন্ধ
+	Reclaim	Reclaim
+	Wrapping style	Wrapping style
+	User templates:	ব্যবহারকারীর টেমপ্লেট:
+	The Google Drive OAuth client ID is configured by this build.	The Google Drive OAuth client ID is configured by this build.
+	The OneDrive OAuth client ID is configured by this build.	The OneDrive OAuth client ID is configured by this build.
+	Finding printers…	প্রিন্টার খোঁজা হচ্ছে…
+	No printers found. Configure a system printer or export a PDF.	কোনো প্রিন্টার পাওয়া যায়নি। সিস্টেমে প্রিন্টার সেট আপ করুন বা PDF রপ্তানি করুন।
+	Printer discovery failed.	প্রিন্টার খোঁজা ব্যর্থ হয়েছে।
+	Print job submitted.	প্রিন্টের কাজ পাঠানো হয়েছে।
+	Print failed: the printing worker stopped.	প্রিন্ট ব্যর্থ হয়েছে: প্রিন্টের প্রক্রিয়াটি থেমে গেছে।
+	Printer default	প্রিন্টারের ডিফল্ট
+	Refresh printers	Refresh printers
+	Select a printer	একটি প্রিন্টার নির্বাচন করুন
+	Two-sided printing	দুই পাশে প্রিন্ট
+	One-sided	এক পাশে
+	Two-sided: long edge	Two-sided: long edge
+	Two-sided: short edge	Two-sided: short edge
+	Lowercase Letter	Lowercase Letter
+	Uppercase Letter	Uppercase Letter
+	Lowercase Roman	Lowercase Roman
+	Uppercase Roman	Uppercase Roman
+	Thai Letters	Thai Letters
+	Thai Numbers	Thai Numbers
+	In the browser, only the fonts that come with Doc4Me and fonts embedded in documents you opened can be embedded.	In the browser, only the fonts that come with Doc4Me and fonts embedded in documents you opened can be embedded.
+	The document changed while the file dialog was open.	The document changed while the file dialog was open.
+	Select an available printer in File > Print before submitting.	Select an available printer in File > Print before submitting.
+	Ink Replay is off: turn it on first (draw.replay)	Ink Replay is off: turn it on first (draw.replay)
+	Print job submitted: {receipt}	প্রিন্টের কাজ পাঠানো হয়েছে: {receipt}
+	Continue Insert Object…	Continue Insert Object…

@@ -4004,3 +4004,260 @@ spacing	Normal	ปกติ
 	cm	ซม.
 	mm	มม.
 	pi	pi
+	Split Cells…	แยกเซลล์…
+	Table Properties…	คุณสมบัติตาราง…
+	Insert Caption…	แทรกคำอธิบายภาพ…
+	Format Shape…	จัดรูปแบบรูปร่าง…
+	What you typed in a comment isn't saved: {error}	ข้อความที่พิมพ์ในความเห็นยังไม่ถูกบันทึก: {error}
+	{name}: set your name in File › Options	{name}: ตั้งชื่อของคุณได้ที่ ไฟล์ › ตัวเลือก
+	All done. We made {n} replacements.	เสร็จเรียบร้อย แทนที่แล้ว {n} แห่ง
+	Match {n} of {count}	ผลลัพธ์ที่ {n} จาก {count}
+	no matches	ไม่พบข้อความที่ค้นหา
+	nothing is selected	ยังไม่ได้เลือกอะไรไว้
+	there is nothing to undo	ไม่มีอะไรให้เลิกทำ
+	nothing to repeat	ไม่มีอะไรให้ทำซ้ำ
+	the clipboard is empty	คลิปบอร์ดว่างอยู่
+	the Clipboard pane is empty	บานหน้าต่างคลิปบอร์ดว่างอยู่
+	the Spike is empty	Spike ว่างอยู่
+	no formatting copied	ยังไม่ได้คัดลอกการจัดรูปแบบ
+	no edits to go back to yet	ยังไม่มีจุดแก้ไขให้ย้อนกลับไป
+	the document is protected (read only)	เอกสารถูกป้องกันอยู่ (อ่านได้อย่างเดียว)
+	the document is protected	เอกสารถูกป้องกันอยู่
+	the document is view only	เอกสารนี้เปิดดูได้อย่างเดียว
+	the document is protected: stop protection first	เอกสารถูกป้องกันอยู่ ให้หยุดการป้องกันก่อน
+	the document is protected with a password: stop protection first	เอกสารถูกป้องกันด้วยรหัสผ่าน ให้หยุดการป้องกันก่อน
+	only comments are allowed in this document	เอกสารนี้อนุญาตให้เพิ่มความเห็นเท่านั้น
+	only the form's fields can be filled in	กรอกได้เฉพาะช่องของแบบฟอร์ม
+	only the editable regions of this protected document can change	แก้ไขได้เฉพาะส่วนที่อนุญาตของเอกสารที่ถูกป้องกันนี้
+	changes to this document are tracked	การเปลี่ยนแปลงในเอกสารนี้ถูกติดตามอยู่
+	formatting is limited to the document's styles	จัดรูปแบบได้เฉพาะด้วยสไตล์ของเอกสาร
+	the object is locked	วัตถุถูกล็อกอยู่
+	the cursor isn't in a table	เคอร์เซอร์ไม่ได้อยู่ในตาราง
+	the selection isn't in a table	ส่วนที่เลือกไม่ได้อยู่ในตาราง
+	not in a table	ไม่ได้อยู่ในตาราง
+	select two or more cells to merge	เลือกอย่างน้อยสองเซลล์เพื่อผสาน
+	those cells are already merged	เซลล์เหล่านี้ผสานกันอยู่แล้ว
+	a table can have at most 63 columns	ตารางมีได้ไม่เกิน 63 คอลัมน์
+	draw the line within one row	ลากเส้นภายในแถวเดียว
+	the line doesn't cross a table cell	เส้นไม่ได้ผ่านเซลล์ของตาราง
+	there's already a border there	ตรงนั้นมีเส้นขอบอยู่แล้ว
+	draw a rectangle (at least 12 pt each way) outside a table, or a straight horizontal or vertical line across table cells	ลากกรอบสี่เหลี่ยมนอกตาราง (ด้านละอย่างน้อย 12 พอยต์) หรือลากเส้นตรงแนวนอนหรือแนวตั้งผ่านเซลล์ของตาราง
+	draw new tables outside a table; inside one, draw a line to split cells	วาดตารางใหม่ไว้นอกตาราง ส่วนในตารางให้ลากเส้นเพื่อแยกเซลล์
+	too many rows to convert to a table	แถวมากเกินกว่าจะแปลงเป็นตาราง
+	select a picture first	เลือกรูปภาพก่อน
+	select a picture or shape first	เลือกรูปภาพหรือรูปร่างก่อน
+	select a shape first	เลือกรูปร่างก่อน
+	select a text box, shape or picture first	เลือกกล่องข้อความ รูปร่าง หรือรูปภาพก่อน
+	select a floating picture or shape first	เลือกรูปภาพหรือรูปร่างแบบลอยก่อน
+	select a group first	เลือกกลุ่มก่อน
+	select a chart first	เลือกแผนภูมิก่อน
+	select a SmartArt graphic first	เลือกกราฟิก SmartArt ก่อน
+	select two or more pictures or shapes first (Shift+click)	เลือกรูปภาพหรือรูปร่างอย่างน้อยสองชิ้นก่อน (กด Shift แล้วคลิก)
+	objects on different pages can't be grouped	จัดกลุ่มวัตถุที่อยู่ต่างหน้ากันไม่ได้
+	objects in line with text can't be grouped: choose a text wrapping for them first	จัดกลุ่มวัตถุที่อยู่ในบรรทัดเดียวกับข้อความไม่ได้ ให้เลือกการตัดข้อความก่อน
+	a shape inside a drawing canvas is selected	รูปร่างที่เลือกอยู่ภายในพื้นที่วาดเขียน
+	drop caps can't go in a table	ใส่ตัวอักษรขึ้นต้นขนาดใหญ่ในตารางไม่ได้
+	the paragraph is empty	ย่อหน้าว่างอยู่
+	the paragraph starts with a space	ย่อหน้าขึ้นต้นด้วยช่องว่าง
+	not in a list	ไม่ได้อยู่ในรายการ
+	not in a numbered list	ไม่ได้อยู่ในรายการลำดับเลข
+	the document has no fields	เอกสารไม่มีเขตข้อมูล
+	there is no field in the selection	ส่วนที่เลือกไม่มีเขตข้อมูล
+	there is no hyperlink at the caret	ไม่มีลิงก์ตรงเคอร์เซอร์
+	a table of contents goes in the main text	สารบัญต้องอยู่ในเนื้อความหลัก
+	section breaks go in the main text	ตัวแบ่งส่วนต้องอยู่ในเนื้อความหลัก
+	put the caret in the body text	วางเคอร์เซอร์ในเนื้อความก่อน
+	paragraphs don't move across a section break	ย้ายย่อหน้าข้ามตัวแบ่งส่วนไม่ได้
+	already at the top	อยู่บนสุดแล้ว
+	already at the bottom	อยู่ล่างสุดแล้ว
+	select paragraphs in one place to sort	เลือกย่อหน้าที่อยู่ติดกันเพื่อเรียงลำดับ
+	select the characters first	เลือกตัวอักษรก่อน
+	the recipient list is empty	รายชื่อผู้รับว่างอยู่
+	select recipients first	เลือกผู้รับก่อน
+	no matching recipient	ไม่พบผู้รับที่ตรงกัน
+	the document has no sentences to summarize	เอกสารไม่มีประโยคให้สรุป
+	there's nothing to read	ไม่มีอะไรให้อ่าน
+	not a supported image (PNG, JPEG, GIF, WebP, BMP, WMF, EMF)	ไฟล์รูปภาพนี้ใช้ไม่ได้ (รองรับ PNG, JPEG, GIF, WebP, BMP, WMF, EMF)
+	image is larger than 200 MB	รูปภาพใหญ่กว่า 200 MB
+	the clipboard picture is too large to paste	รูปภาพในคลิปบอร์ดใหญ่เกินกว่าจะวาง
+	the clipboard picture is empty	รูปภาพในคลิปบอร์ดว่างเปล่า
+	the clipboard picture is damaged	รูปภาพในคลิปบอร์ดเสียหาย
+	leave Markdown Source first	ออกจากมุมมองซอร์ส Markdown ก่อน
+	only in Outline view	ใช้ได้ในมุมมองเค้าร่างเท่านั้น
+	not in Read Mode	ใช้ในโหมดการอ่านไม่ได้
+	not with tracked changes	ใช้ไม่ได้ขณะที่มีการติดตามการเปลี่ยนแปลง
+	Inserting a caption is unavailable while Track Changes is on	แทรกคำอธิบายไม่ได้ขณะเปิดการติดตามการเปลี่ยนแปลง
+	Inserting or replacing a table of contents is unavailable while Track Changes is on	แทรกหรือแทนที่สารบัญไม่ได้ขณะเปิดการติดตามการเปลี่ยนแปลง
+	this chart was made in another program: Doc4Me shows it but can't edit it	แผนภูมินี้สร้างจากโปรแกรมอื่น Doc4Me แสดงได้แต่แก้ไขไม่ได้
+	this SmartArt was made in another program: Doc4Me shows it but can't edit it	SmartArt นี้สร้างจากโปรแกรมอื่น Doc4Me แสดงได้แต่แก้ไขไม่ได้
+	A cloud file operation is already in progress.	กำลังทำงานกับไฟล์บนคลาวด์อยู่แล้ว
+	Save this cloud file as a Word document (.docx) on your computer.	บันทึกไฟล์คลาวด์นี้เป็นเอกสาร Word (.docx) ไว้ในคอมพิวเตอร์ของคุณ
+	Save a password-protected copy to your computer; cloud overwrite doesn't support document passwords.	บันทึกสำเนาที่มีรหัสผ่านไว้ในคอมพิวเตอร์ของคุณ เพราะการเขียนทับบนคลาวด์ไม่รองรับรหัสผ่านเอกสาร
+	The cloud request stopped before it finished.	คำขอไปยังคลาวด์หยุดก่อนเสร็จ
+	Border color must be six hexadecimal digits, optionally prefixed with #	สีเส้นขอบต้องเป็นเลขฐานสิบหกหกหลัก จะมี # นำหน้าหรือไม่ก็ได้
+	A frameset can contain up to {n} frames	ชุดเฟรมมีได้ไม่เกิน {n} เฟรม
+	Frame {n} needs a safe relative, HTTP(S) or mail URL (up to 2048 bytes)	เฟรม {n} ต้องใช้ที่อยู่แบบสัมพัทธ์ HTTP(S) หรืออีเมลที่ปลอดภัย (ไม่เกิน 2048 ไบต์)
+	Frame {n} name may use letters, digits, _, -, . and : (up to 128 bytes)	ชื่อเฟรม {n} ใช้ได้เฉพาะตัวอักษรอังกฤษ ตัวเลข _ - . และ : (ไม่เกิน 128 ไบต์)
+	{field} must be a whole number from 0 to {max}	{field} ต้องเป็นจำนวนเต็มตั้งแต่ 0 ถึง {max}
+	{field} must be a comma-separated list of up to 16 pixel, percentage or * tracks	{field} ต้องเป็นรายการคั่นด้วยจุลภาค ไม่เกิน 16 ค่า เป็นพิกเซล เปอร์เซ็นต์ หรือ *
+	Frame {n}: {error}	เฟรม {n}: {error}
+	type the pages to print, like 1-3, 5	พิมพ์เลขหน้าที่จะพิมพ์ เช่น 1-3, 5
+	no pages to print with these settings	ไม่มีหน้าให้พิมพ์ตามการตั้งค่านี้
+	There is no page {n}: the document has {count}	ไม่มีหน้า {n} เอกสารมีทั้งหมด {count} หน้า
+	Templates you save in your templates folder show up here.	เทมเพลตที่คุณบันทึกไว้ในโฟลเดอร์เทมเพลตจะแสดงที่นี่
+	Interface size in percent	ขนาดอินเทอร์เฟซเป็นเปอร์เซ็นต์
+	Square Dot	จุดเหลี่ยม
+	Dash Dot	ขีดจุด
+	Long Dash	ขีดยาว
+	Long Dash Dot	ขีดยาวจุด
+	Long Dash Dot Dot	ขีดยาวจุดจุด
+	System Dash	ขีดสั้น
+	System Dash Dot	ขีดสั้นจุด
+	System Dash Dot Dot	ขีดสั้นจุดจุด
+	Cap type	ปลายเส้น
+	Flat	ตัดตรง
+	Round	มน
+	Solid line	เส้นทึบ
+	Line width	ความหนาของเส้น
+	Fit Drawing Canvas	ปรับผืนผ้าใบวาดภาพให้พอดี
+	Expand Drawing Canvas	ขยายผืนผ้าใบวาดภาพ
+	Accept and Move to Next	ยอมรับแล้วไปรายการถัดไป
+	Reject and Move to Next	ปฏิเสธแล้วไปรายการถัดไป
+	Before paragraph	ก่อนย่อหน้า
+	After paragraph	หลังย่อหน้า
+	Angle	มุม
+	Blur	ความเบลอ
+	Distance	ระยะห่าง
+	Font size	ขนาดฟอนต์
+	Soft edges	ขอบนุ่ม
+	Soft Edge	ขอบนุ่ม
+	Width	ความกว้าง
+	Height	ความสูง
+	Applies to new blank documents; open documents keep their current language.	ใช้กับเอกสารเปล่าใหม่ เอกสารที่เปิดอยู่ยังใช้ภาษาเดิม
+	Default proofing language for new documents	ภาษาตรวจทานเริ่มต้นของเอกสารใหม่
+	Language Packs	ชุดภาษา
+	Article I / Section 1.01 / (a)	มาตรา I / ส่วนที่ 1.01 / (a)
+	Chapter 1	บทที่ 1
+	Heading numbers: 1 / 1.1 / 1.1.1	เลขหัวเรื่อง: 1 / 1.1 / 1.1.1
+	Outline I / A / 1	เค้าร่าง I / A / 1
+	Borders & Shading	เส้นขอบและแรเงา
+	Drop Caps	อักษรขึ้นต้นขนาดใหญ่
+	Highlighting	การเน้นข้อความ
+	Indents & Spacing	การเยื้องและระยะห่าง
+	Text Flow	การไหลของข้อความ
+	Thai Distribution	กระจายแบบไทย
+	Pagination	การแบ่งหน้า
+	Tab stops	แท็บหยุด
+	Latin text	ข้อความละติน
+	Thai text (complex script)	ข้อความไทย (อักษรซับซ้อน)
+	Brighter +20%	สว่างขึ้น +20%
+	Darker −20%	มืดลง −20%
+	More Contrast +20%	เพิ่มคอนทราสต์ +20%
+	Less Contrast −20%	ลดคอนทราสต์ −20%
+	Brightness, contrast and sharpness	ความสว่าง คอนทราสต์ และความคมชัด
+	Sharpen	เพิ่มความคมชัด
+	Soften	ทำให้นุ่มลง
+	Saturation and recolor	ความอิ่มสีและเปลี่ยนสี
+	Full Saturation 100%	สีเต็ม 100%
+	Muted 50%	สีหม่น 50%
+	Gray 0%	สีเทา 0%
+	Vivid 200%	สีสด 200%
+	Grayscale	ระดับสีเทา
+	Washout	สีจาง
+	Picture transparency	ความโปร่งใสของรูปภาพ
+	Picture Style	ลักษณะรูปภาพ
+	Picture border	เส้นขอบรูปภาพ
+	Picture Corrections	การแก้ไขรูปภาพ
+	Frames and effects	กรอบและเอฟเฟกต์
+	Simple Frame	กรอบเรียบ
+	Thick Frame	กรอบหนา
+	Rounded	มุมมน
+	Thin	บาง
+	Medium	ปานกลาง
+	Lock selected object	ล็อกวัตถุที่เลือก
+	Rotate 90°	หมุน 90°
+	Rotate 270°	หมุน 270°
+	Start	จุดเริ่ม
+	End	จุดสิ้นสุด
+	Shape Corners	มุมของรูปร่าง
+	Whole Canvas	ทั้งผืนผ้าใบ
+	Chart Layout	เค้าโครงแผนภูมิ
+	No Title	ไม่มีชื่อเรื่อง
+	No Legend	ไม่มีคำอธิบายแผนภูมิ
+	Show Data Labels	แสดงป้ายชื่อข้อมูล
+	Hide Data Labels	ซ่อนป้ายชื่อข้อมูล
+	Choose a valid frame border setting	เลือกการตั้งค่าเส้นขอบเฟรมที่ถูกต้อง
+	Cloud files aren't available in this build.	รุ่นนี้ใช้ไฟล์บนคลาวด์ไม่ได้
+	Cloud saving is unavailable.	บันทึกขึ้นคลาวด์ไม่ได้
+	There is no cloud document to save.	ไม่มีเอกสารบนคลาวด์ให้บันทึก
+	Cloud save response didn't match a pending save.	คำตอบจากคลาวด์ไม่ตรงกับการบันทึกที่รออยู่
+	The document changed while it was being saved. Save it again before continuing.	เอกสารเปลี่ยนไประหว่างบันทึก บันทึกอีกครั้งก่อนทำต่อ
+	Doc4Me can't change the default apps here; use your system's settings	Doc4Me เปลี่ยนแอปเริ่มต้นที่นี่ไม่ได้ ให้ใช้การตั้งค่าของระบบ
+	Columns & Breaks	คอลัมน์และตัวแบ่ง
+	Lists	รายการ
+	Theme	ชุดรูปแบบ
+	Very Tight	ชิดมาก
+	Very Loose	ห่างมาก
+	Thai Digits	เลขไทย
+	Define New Bullet…	กำหนดสัญลักษณ์แสดงหัวข้อย่อยใหม่…
+	Modify Multilevel List…	แก้ไขรายการหลายระดับ…
+	Merge and Split	ผสานและแยก
+	More Styles	สไตล์เพิ่มเติม
+	Show Page Number on This Page	แสดงเลขหน้าในหน้านี้
+	Leave Crop	ออกจากการครอบตัด
+	Convert Line Breaks to Paragraphs	แปลงตัวแบ่งบรรทัดเป็นย่อหน้า
+	Insert Blank Paragraphs Between	แทรกย่อหน้าว่างคั่น
+	Separate Paragraphs	แยกย่อหน้า
+	Delete Blank Paragraphs	ลบย่อหน้าว่าง
+	Remove Leading Spaces	ลบช่องว่างต้นย่อหน้า
+	Remove Extra Spaces	ลบช่องว่างเกิน
+	Convert Spaces to Indentation	แปลงช่องว่างเป็นการเยื้อง
+	Convert Indentation to Spaces	แปลงการเยื้องเป็นช่องว่าง
+	Remove Line Breaks	ลบตัวแบ่งบรรทัด
+	Increase by 1 pt	เพิ่ม 1 pt
+	Decrease by 1 pt	ลด 1 pt
+	Increase by 10%	เพิ่ม 10%
+	Decrease by 10%	ลด 10%
+	Comma	จุลภาค
+	Under Dot	จุดใต้ตัวอักษร
+	Cream	สีครีม
+	Gray	สีเทา
+	Paper Color	สีกระดาษ
+	Text Smoothing	ความเรียบของตัวอักษร
+	Subpixel	พิกเซลย่อย
+	Narrow	แคบ
+	Floating	ลอย
+	Image	รูปภาพ
+	Images	รูปภาพ
+	Drawing Object	วัตถุวาดภาพ
+	Drawing Objects	วัตถุวาดภาพ
+	Journal article	บทความวารสาร
+	Reclaim	เรียกคืน
+	Wrapping style	ลักษณะการตัดข้อความ
+	User templates:	เทมเพลตผู้ใช้:
+	The Google Drive OAuth client ID is configured by this build.	รุ่นนี้ตั้งรหัสไคลเอ็นต์ OAuth ของ Google Drive ไว้แล้ว
+	The OneDrive OAuth client ID is configured by this build.	รุ่นนี้ตั้งรหัสไคลเอ็นต์ OAuth ของ OneDrive ไว้แล้ว
+	Finding printers…	กำลังค้นหาเครื่องพิมพ์…
+	No printers found. Configure a system printer or export a PDF.	ไม่พบเครื่องพิมพ์ ตั้งค่าเครื่องพิมพ์ของระบบหรือส่งออกเป็น PDF
+	Printer discovery failed.	ค้นหาเครื่องพิมพ์ไม่สำเร็จ
+	Print job submitted.	ส่งงานพิมพ์แล้ว
+	Print failed: the printing worker stopped.	พิมพ์ไม่สำเร็จ: ตัวทำงานพิมพ์หยุดไป
+	Printer default	ค่าเริ่มต้นของเครื่องพิมพ์
+	Refresh printers	ค้นหาเครื่องพิมพ์ใหม่
+	Select a printer	เลือกเครื่องพิมพ์
+	Two-sided printing	การพิมพ์สองด้าน
+	One-sided	ด้านเดียว
+	Two-sided: long edge	สองด้าน: ขอบยาว
+	Two-sided: short edge	สองด้าน: ขอบสั้น
+	Lowercase Letter	ตัวอักษรพิมพ์เล็ก
+	Uppercase Letter	ตัวอักษรพิมพ์ใหญ่
+	Lowercase Roman	เลขโรมันพิมพ์เล็ก
+	Uppercase Roman	เลขโรมันพิมพ์ใหญ่
+	Thai Letters	พยัญชนะไทย
+	Thai Numbers	เลขไทย
+	In the browser, only the fonts that come with Doc4Me and fonts embedded in documents you opened can be embedded.	ในเบราว์เซอร์ ฝังได้เฉพาะฟอนต์ที่มากับ Doc4Me และฟอนต์ที่ฝังอยู่ในเอกสารที่คุณเปิด
+	The document changed while the file dialog was open.	เอกสารเปลี่ยนไประหว่างที่กล่องเลือกไฟล์เปิดอยู่
+	Select an available printer in File > Print before submitting.	เลือกเครื่องพิมพ์ที่ใช้ได้ใน ไฟล์ > พิมพ์ ก่อนส่งพิมพ์
+	Ink Replay is off: turn it on first (draw.replay)	การเล่นหมึกซ้ำปิดอยู่ ให้เปิดก่อน (draw.replay)
+	Print job submitted: {receipt}	ส่งงานพิมพ์แล้ว: {receipt}
+	Continue Insert Object…	แทรกวัตถุต่อ…

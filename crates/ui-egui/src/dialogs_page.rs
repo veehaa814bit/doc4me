@@ -210,11 +210,7 @@ fn length(ui: &mut Ui, v: &mut f32, least: f32, most: f32) -> egui::Response {
 
 pub(crate) fn show(app: &mut WordApp, ui: &mut Ui, f: &mut PageForm) -> bool {
     ui.horizontal(|ui| {
-        for (i, name) in TABS.iter().enumerate() {
-            if ui.pick_label(f.tab == i, tl!(name)).clicked() {
-                f.tab = i;
-            }
-        }
+        crate::dialog_keys::tabs(ui, &mut f.tab, &TABS);
     });
     ui.separator();
     ui.set_min_width(400.0);
@@ -243,7 +239,7 @@ pub(crate) fn show(app: &mut WordApp, ui: &mut Ui, f: &mut PageForm) -> bool {
         });
     });
     if !f.message.is_empty() {
-        ui.colored_label(crate::theme::Tokens::get(ui.ctx()).red, f.message.as_str());
+        ui.colored_label(crate::theme::Tokens::get(ui.ctx()).red, crate::i18n::refusal(f.message.as_str()));
     }
     let save_default = ui.button(tl!("Set As Default")).on_hover_text(tl!("When creating new documents")).clicked();
     let (ok, cancel) = buttons(ui, tl!("OK"));

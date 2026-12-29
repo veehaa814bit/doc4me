@@ -97,20 +97,7 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, d: &mut LayoutDialog) -> bool {
 
 /// The accent button and Cancel; returns (ok, cancel).
 fn buttons(ui: &mut Ui, ok: &str, ok_enabled: bool) -> (bool, bool) {
-    let mut r = (false, false);
-    ui.add_space(8.0);
-    ui.horizontal(|ui| {
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.button(tl!("Cancel")).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-                r.1 = true;
-            }
-            let okb = ui.add_enabled(ok_enabled, crate::widgets::primary_button(ui, tl!(ok)));
-            if okb.clicked() {
-                r.0 = true;
-            }
-        });
-    });
-    r
+    crate::dialogs_insert::buttons(ui, ok, "Cancel", ok_enabled)
 }
 
 fn heading(ui: &mut Ui, s: &str) {
@@ -409,7 +396,7 @@ fn break_ui(app: &mut WordApp, ui: &mut Ui, kind: &mut String) -> bool {
         ui.radio_value(kind, k.to_string(), tl!(label));
     }
     let (ok, cancel) = buttons(ui, "OK", true);
-    if ok || ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+    if ok {
         return run(app, "layout.break", json!({"kind": kind}));
     }
     cancel
@@ -846,7 +833,7 @@ fn envelopes_ui(app: &mut WordApp, ui: &mut Ui, f: &mut EnvelopeForm) -> bool {
             font = Some(false);
         }
     });
-    ui.add(crate::widgets::text_box(&mut f.delivery).desired_rows(4).desired_width(340.0));
+    crate::dialog_keys::takes_enter(&ui.add(crate::widgets::text_box(&mut f.delivery).desired_rows(4).desired_width(340.0)));
     ui.horizontal(|ui| {
         ui.label(tl!("Return address:"));
         ui.checkbox(&mut f.omit_return, tl!("Omit"));
@@ -858,7 +845,8 @@ fn envelopes_ui(app: &mut WordApp, ui: &mut Ui, f: &mut EnvelopeForm) -> bool {
         crate::style_format::open_envelope_font(app, f.clone(), ret);
         return true;
     }
-    ui.add_enabled(!f.omit_return, crate::widgets::text_box(&mut f.ret).desired_rows(3).desired_width(340.0));
+    let ret = ui.add_enabled(!f.omit_return, crate::widgets::text_box(&mut f.ret).desired_rows(3).desired_width(340.0));
+    crate::dialog_keys::takes_enter(&ret);
     ui.horizontal(|ui| {
         ui.label(tl!("Envelope size:"));
         let label = |i: usize| ENVELOPE_SIZES.get(i).map(|(n, w, h)| envelope_label(n, *w, *h)).unwrap_or_default();
@@ -875,7 +863,7 @@ fn envelopes_ui(app: &mut WordApp, ui: &mut Ui, f: &mut EnvelopeForm) -> bool {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             cancel = ui.button(tl!("Cancel")).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape));
             new = ui.add_enabled(ready, egui::Button::new(tl!("New Document"))).clicked();
-            add = ui.add_enabled(ready, crate::widgets::primary_button(ui, tl!("Add to Document"))).clicked();
+            add = crate::dialog_keys::answered(&ui.add_enabled(ready, crate::widgets::primary_button(ui, tl!("Add to Document"))));
         });
     });
     if add || new {
@@ -958,7 +946,7 @@ fn labels_ui(app: &mut WordApp, ui: &mut Ui, f: &mut LabelsForm) -> bool {
     }
     ui.add_enabled_ui(!(has_recipients && f.recipients && !f.single), |ui| {
         ui.label(tl!("Address:"));
-        ui.add(crate::widgets::text_box(&mut f.text).desired_rows(4).desired_width(340.0));
+        crate::dialog_keys::takes_enter(&ui.add(crate::widgets::text_box(&mut f.text).desired_rows(4).desired_width(340.0)));
     });
     ui.horizontal(|ui| {
         ui.label(tl!("Label:"));

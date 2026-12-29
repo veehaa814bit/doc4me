@@ -521,7 +521,7 @@ fn insert_structure(s: &mut Session, v: &Value) -> CmdResult {
 
 /// Rejects an empty character; outside editing creates an equation, otherwise inserts the
 /// character at the math caret, marked literal in linear form.
-fn insert_symbol(s: &mut Session, v: &Value) -> CmdResult {
+pub(super) fn insert_symbol(s: &mut Session, v: &Value) -> CmdResult {
     let c = p::req_str(v, "char")?.to_string();
     if c.is_empty() {
         return Err(CmdError::Params("empty char".into()));
@@ -1074,6 +1074,40 @@ mod tests {
         s.run("equation.exit", &json!({})).unwrap();
         s.run("edit.undo", &json!({})).unwrap();
         assert!(linear(&s).is_empty());
+    }
+
+    /// What the Insert tab puts in while an equation is being edited goes after it, not before; a
+    /// symbol goes into the equation.
+    #[test]
+    fn inserting_from_an_equation_goes_after_it_and_a_symbol_into_it() {
+        let kinds = |s: &Session| {
+            let p = s.doc.para_at(&s.sel.focus).unwrap();
+            p.objects.iter().map(|o| matches!(o, InlineObject::Equation { .. })).collect::<Vec<_>>()
+        };
+        for (id, params) in [
+            ("insert.field", json!({"instr": "PAGE"})),
+            ("insert.shape", json!({"kind": "star"})),
+            ("references.footnote", json!({})),
+            ("insert.dateTime", json!({"format": "d MMM yyyy"})),
+        ] {
+            let mut s = session();
+            s.run("insert.equation", &json!({"linear": "abc"})).unwrap();
+            let at = s.math.as_ref().unwrap().at.clone();
+            s.run(id, &params).unwrap();
+            assert!(s.math.is_none(), "{id} leaves the equation");
+            let p = s.doc.para_at(&at).unwrap();
+            assert!(matches!(p.object_at(at.off), Some(InlineObject::Equation { .. })), "{id}: the equation stays first");
+            assert!(p.text.len() > at.off + OBJ.len_utf8(), "{id}: {:?}", p.text);
+        }
+        let mut s = session();
+        s.run("insert.equation", &json!({"linear": "ab"})).unwrap();
+        s.run("insert.symbol", &json!({"char": "π", "font": "Cambria Math"})).unwrap();
+        assert_eq!((linear(&s).as_str(), s.math.is_some()), ("abπ", true));
+        s.run("insert.symbol", &json!({"char": "\u{F061}", "font": "Symbol"})).unwrap();
+        assert!(s.math.is_none());
+        assert_eq!(kinds(&s), [true]);
+        let p = s.doc.para_at(&s.sel.focus).unwrap();
+        assert!(p.text.ends_with('\u{F061}'), "{:?}", p.text);
     }
 
     #[test]

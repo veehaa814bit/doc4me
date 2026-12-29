@@ -239,6 +239,12 @@ impl WordApp {
         }
     }
 
+    /// Whether Insert › Object or Text from File waits for the system dialog to answer.
+    #[cfg(all(unix, not(target_os = "macos"), not(target_arch = "wasm32")))]
+    pub(crate) fn object_pick_pending(&self) -> bool {
+        self.file_dialog.as_ref().is_some_and(|d| matches!(d.after, AfterPick::TextFromFile))
+    }
+
     /// The system dialog the host is showing, if it asks for the same as `purpose` of
     /// `ui.fileBrowser`: the built-in browser then takes over what it was for.
     #[cfg(not(target_arch = "wasm32"))]
@@ -247,6 +253,8 @@ impl WordApp {
         let same = match (&d.req, &d.after) {
             (_, AfterPick::Export { .. }) => purpose == "export",
             (_, AfterPick::SaveAs(_)) => purpose == "save",
+            // Opening a document doesn't take over inserting one.
+            (_, AfterPick::TextFromFile) => purpose == "object",
             (FileDialogRequest::Open { purpose: asked, .. } | FileDialogRequest::OpenMany { purpose: asked, .. }, _) => asked == purpose,
             (FileDialogRequest::Save { .. }, _) => false,
         };
@@ -508,6 +516,8 @@ impl WordApp {
                     AfterSave::AutoSave => {
                         if saved {
                             self.autosave = true;
+                            self.session.autosave = true;
+                            self.autosave_file.off = false;
                         }
                         Ok(json!({"saved": saved}))
                     }

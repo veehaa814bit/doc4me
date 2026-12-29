@@ -369,7 +369,7 @@ pub fn text_pane(app: &mut WordApp, ui: &mut Ui) {
             let _ = app.run("smartArt.demote", idx);
         }
         if let Some(i) = current.filter(|&i| g.style_accent(i).is_some()) {
-            ui.menu_button(tl!("Item Color"), |ui| {
+            crate::ribbon_keys::sub_menu(ui, tl!("Item Color"), |ui| {
                 let theme = app.session.doc.settings.theme_colors.clone();
                 crate::colors::menu(ui, app, &theme, crate::colors::Target::at("smartArt.itemColor", json!({"index": i}), "/color"));
                 if ui.button(tl!("Use Style Color")).clicked() {

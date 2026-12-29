@@ -29,7 +29,14 @@ pub enum Look {
     LongDash,
     DashDot,
     LongDashDot,
+    LongDashDotDot,
     DashDotDot,
+    /// Dots three times as far apart as they are long (a shape outline's Dot).
+    WideDot,
+    /// Dashes close together (a shape outline's System Dash).
+    ShortDash,
+    ShortDashDot,
+    ShortDashDotDot,
     Double,
     Triple,
     /// Thick above thin.
@@ -84,6 +91,11 @@ pub fn paint(p: &Painter, x0: f32, x1: f32, y: f32, look: Look, ink: Color32) {
         Look::LongDash => pattern(&[(12.0, true), (4.0, false)], 1.3),
         Look::DashDot => pattern(&[(6.0, true), (2.5, false), (1.6, true), (2.5, false)], 1.3),
         Look::LongDashDot => pattern(&[(12.0, true), (3.0, false), (1.6, true), (3.0, false)], 1.3),
+        Look::LongDashDotDot => pattern(&[(12.0, true), (3.0, false), (1.6, true), (3.0, false), (1.6, true), (3.0, false)], 1.3),
+        Look::WideDot => pattern(&[(1.8, true), (4.5, false)], 1.8),
+        Look::ShortDash => pattern(&[(4.5, true), (1.6, false)], 1.3),
+        Look::ShortDashDot => pattern(&[(4.5, true), (1.6, false), (1.6, true), (1.6, false)], 1.3),
+        Look::ShortDashDotDot => pattern(&[(4.5, true), (1.6, false), (1.6, true), (1.6, false), (1.6, true), (1.6, false)], 1.3),
         Look::DashDotDot => pattern(&[(6.0, true), (2.5, false), (1.6, true), (2.5, false), (1.6, true), (2.5, false)], 1.3),
         Look::Double => {
             full(1.1, -1.8);

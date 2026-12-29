@@ -263,3 +263,20 @@ fn text_pasted_in_a_face_named_as_a_font_can_be_made_regular() {
         }
     }
 }
+
+/// Check spelling as you type, the dark page and the like are settings of the app: changed in one
+/// window on a document, they are changed in its other windows. Zoom and view stay each window's own.
+#[test]
+fn settings_for_every_window_reach_the_other_windows() {
+    let mut s = Session::new(doc4me_doc::Document::from_text("One"));
+    let mut other = s.copy_view();
+    s.run("view.zoom", &json!({"value": 150})).unwrap();
+    s.run("file.options", &json!({"checkSpelling": false})).unwrap();
+    s.run("view.darkMode", &json!({"value": true})).unwrap();
+    s.swap_view(&mut other);
+    assert!(!s.view.proofing && s.view.dark_mode, "the other window follows");
+    assert!((s.view.zoom - 1.5).abs() > 0.01, "with its own zoom");
+    s.run("file.options", &json!({"checkSpelling": true})).unwrap();
+    s.swap_view(&mut other);
+    assert!(s.view.proofing && s.view.dark_mode && (s.view.zoom - 1.5).abs() < 0.01, "and back");
+}

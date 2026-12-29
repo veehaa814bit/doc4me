@@ -17,6 +17,8 @@ use crate::theme::{Tokens, regular, semibold};
 pub const PX_PER_PT: f32 = 96.0 / 72.0;
 pub(crate) const GAP: f32 = 18.0;
 const RULER: f32 = 22.0;
+/// How long a window keeps its size before the text of Read Mode and Web Layout is wrapped to it.
+const RESIZE_SETTLE: f64 = 0.16;
 
 /// Drag-select auto-scroll (#688): the pointer within this many points of the viewport's edge
 /// starts scrolling, like Word.
@@ -59,6 +61,8 @@ pub struct CanvasState {
     /// Last actual viewport seen during a resize, distinct from the committed reading page size.
     read_viewport: Option<egui::Vec2>,
     read_resized_at: f64,
+    /// Web Layout's work area, as wide as it was last seen, and when it last changed.
+    web_viewport: Option<(f32, f64)>,
     /// Reading controls (as opposed to window resizes) must reflow without debounce.
     pub(crate) read_force_reflow: bool,
     /// First text position on the column currently leading the reading viewport, captured from
@@ -202,8 +206,6 @@ pub struct CanvasState {
     pub(crate) pane_comment: Option<(u64, u32)>,
     /// What a screen reader is told now ([`crate::announce`]).
     pub(crate) announcement: Option<crate::announce::Announcement>,
-    /// A paste event arrived since the last Mod+V release (see `keys::canvas_events`).
-    pub(crate) pasted: bool,
     /// Draw Table or Eraser is on (`table_pen`): presses draw instead of moving the caret.
     pub table_tool: Option<crate::table_pen::TableTool>,
     /// Current table-border pen used by the style menu and Border Painter.
@@ -268,6 +270,7 @@ impl CanvasState {
             scale: self.scale,
             canvas_rect: self.canvas_rect,
             read_viewport: self.read_viewport,
+            web_viewport: self.web_viewport,
             caret_visible_since: self.caret_visible_since,
             swallow_text: self.swallow_text,
             want_focus: true,
@@ -413,6 +416,7 @@ impl Default for CanvasState {
             read_wheel_accum: 0.0,
             read_viewport: None,
             read_resized_at: 0.0,
+            web_viewport: None,
             read_force_reflow: false,
             read_first_visible: None,
             read_target_page: None,
@@ -473,7 +477,6 @@ impl Default for CanvasState {
             read_goto: String::new(),
             autotext_tip: None,
             mini_anchor: None,
-            pasted: false,
             swallow_text: false,
             alt_code: String::new(),
             alt_code_echo: None,
@@ -683,6 +686,64 @@ fn place_pages(sizes: &[(f32, f32)], markup: f32, scale: f32, cols: usize, avail
         y += h + GAP;
     }
     (rects, vec2(content_w, y.max(avail.y)))
+}
+
+/// Web Layout's page width in points for a work area `avail_px` wide: all of it but the space
+/// beside the page and the `markup` area, within what the layout takes.
+fn web_page_width(avail_px: f32, scale: f32, markup: f32) -> f32 {
+    let scale = if scale.is_finite() && scale > 0.0 { scale } else { PX_PER_PT };
+    let w = (avail_px - 2.0 * GAP) / scale - markup;
+    if w.is_finite() { w.clamp(144.0, 20_000.0) } else { doc4me_engine::ViewState::default().web_width }
+}
+
+/// Wrap Web Layout's text to the window: at once when the view is entered or zoomed, and when a
+/// resize has come to rest, not at every step of one. `about` is the point a wheel or a pinch zooms
+/// about. Returns the text that was read, with how far below the top of the view its line was,
+/// where the text was wrapped anew.
+fn web_wrap(app: &mut WordApp, ui: &Ui, avail: egui::Vec2, about: Option<Pos2>) -> Option<(Pos, f32)> {
+    let view = &app.session.view;
+    if view.mode != doc4me_layout::ViewMode::Web || view.read_mode {
+        app.canvas.web_viewport = None;
+        return None;
+    }
+    let now = ui.input(|i| i.time);
+    let (last, rested) = app.canvas.web_viewport.unwrap_or((avail.x, f64::NEG_INFINITY));
+    let entering = app.canvas.web_viewport.is_none();
+    let rested = if (last - avail.x).abs() > 0.5 { now } else { rested };
+    app.canvas.web_viewport = Some((avail.x, rested));
+    let scale = view.zoom.clamp(0.1, 5.0) * PX_PER_PT;
+    let width = web_page_width(avail.x, scale, markup_width(app));
+    if (app.session.view.web_width - width).abs() <= 0.5 {
+        return None;
+    }
+    if now - rested < RESIZE_SETTLE {
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(170));
+        return None;
+    }
+    let zoomed = (scale - app.canvas.scale).abs() > 1e-4;
+    let read = (!entering).then(|| text_read(app, about, zoomed)).flatten();
+    app.session.view.web_width = width;
+    if entering {
+        app.canvas.scroll_to_caret = true;
+    }
+    read
+}
+
+/// The text at `about`, or else in the middle of the view for a zoom and at its top for a resize,
+/// and how far below the top of the view its line is. `None` at the start of the document, which
+/// stays at its start.
+fn text_read(app: &mut WordApp, about: Option<Pos2>, zoomed: bool) -> Option<(Pos, f32)> {
+    let view = app.canvas.viewport.filter(|_| app.canvas.scroll_offset.y > 0.5)?;
+    let at = about.map(|p| view.clamp(p)).unwrap_or(if zoomed { view.center() } else { pos2(view.min.x + GAP, view.min.y + 1.0) });
+    let (page, rect) = app.canvas.page_rects.iter().enumerate().find(|(_, r)| at.y <= r.max.y).map(|(i, r)| (i, *r))?;
+    let scale = app.canvas.scale;
+    if !(scale.is_finite() && scale > 0.0) {
+        return None;
+    }
+    let layout = app.session.layout();
+    let pos = layout.hit(page, (at.x - rect.min.x) / scale, (at.y - rect.min.y) / scale, StoryRef::Body)?;
+    let caret = layout.caret_on(&pos, page)?;
+    Some((pos, rect.min.y + caret.top * scale - view.min.y))
 }
 
 /// Reading columns use readable text at the user's chosen zoom. The window holds roughly 3–5
@@ -951,7 +1012,7 @@ impl PageSig {
 }
 
 /// One laid-out item's fingerprint.
-fn item_hash(it: &Placed, h: &mut impl Hasher) {
+pub(crate) fn item_hash(it: &Placed, h: &mut impl Hasher) {
     std::mem::discriminant(it).hash(h);
     match it {
         Placed::Lines { para, l0, l1, x, y, turn, .. } => {
@@ -959,7 +1020,7 @@ fn item_hash(it: &Placed, h: &mut impl Hasher) {
         }
         Placed::Fill { rect, color } => format!("{rect:?}{color:?}").hash(h),
         Placed::Rule { x0, y0, x1, y1, border } => format!("{x0}{y0}{x1}{y1}{border:?}").hash(h),
-        Placed::Image { rect, media, spin, .. } => format!("{rect:?}{media}{spin:?}").hash(h),
+        Placed::Image { rect, media, crop, spin, .. } => format!("{rect:?}{media}{crop:?}{spin:?}").hash(h),
         Placed::Shape { rect, kind, fill, stroke, stroke_width, effects, freeform, spin, extra } => {
             format!("{rect:?}{kind:?}{fill:?}{stroke:?}{stroke_width}{effects:?}{spin:?}{extra:?}").hash(h);
             freeform.as_ref().map(|f| std::sync::Arc::as_ptr(f) as usize).hash(h);
@@ -1196,15 +1257,6 @@ fn drawing_grid(body: doc4me_geom::Rect, step: (f32, f32)) -> (Vec<f32>, Vec<f32
     (axis(body.x, body.w, step.0), axis(body.y, body.h, step.1))
 }
 
-/// The cells Table Layout › View Gridlines outlines on a page: the body's tables and the
-/// header's and footer's (#1628), skipping cells covered by a merge.
-fn gridline_cells(page: &Page) -> impl Iterator<Item = doc4me_geom::Rect> + '_ {
-    page.items.iter().chain(&page.header).chain(&page.footer).filter_map(|it| match it {
-        Placed::Cell { rect, covered: false, .. } => Some(*rect),
-        _ => None,
-    })
-}
-
 /// The drawing grid's spacing in points at a screen scale: the document's spacing (`w:drawingGrid*Spacing`;
 /// ECMA-376's 1/8 inch when it doesn't say), doubled until the lines are at least
 /// [`DRAWING_GRID_MIN_PX`] apart on screen.
@@ -1260,7 +1312,6 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
     let full = ui.available_rect_before_wrap();
     // Full pagination is expensive. During a resize keep the already laid-out columns and
     // reflow once the viewport has been stable briefly; ordinary reading controls update now.
-    const RESIZE_SETTLE: f64 = 0.16;
     let mut reflow_anchor: Option<Pos> = None;
     if app.session.view.read_mode {
         let now = ui.input(|i| i.time);
@@ -1306,26 +1357,6 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
             crate::keys::canvas_events(app, ui.ctx());
         }
     }
-    let live = app.session.layout();
-    let asked = (app.canvas.table_preview, app.canvas.command_preview.clone());
-    let preview = shown_preview(app, &live);
-    let layout = preview.as_ref().map_or_else(|| live.clone(), |p| p.layout.clone());
-    // A formatting command keeps every position in the text, so what is drawn over the document
-    // follows the previewed page. A new table moves them: only its page and caret are shown.
-    let table_preview = preview.as_ref().filter(|_| app.canvas.preview.as_ref().is_some_and(|p| p.table)).cloned();
-    let command_preview = preview.is_some() && table_preview.is_none();
-    // `shown_layout` takes the preview that Insert › Table's grid or the mini toolbar asked for, and neither asks again
-    // before the real run. A measuring run puts the request back: without that, the page lost the preview for a frame.
-    if ui.is_sizing_pass() {
-        (app.canvas.table_preview, app.canvas.command_preview) = asked;
-    }
-    if let Some(anchor) = reflow_anchor
-        && let Some(page) = reading_anchor_page(&layout, &anchor)
-    {
-        let step = app.session.view.read_width * app.session.view.read_zoom.clamp(0.75, 1.5) * PX_PER_PT + GAP;
-        app.canvas.read_target_page = None;
-        app.canvas.scroll_request = Some(vec2(page as f32 * step, 0.0));
-    }
     let show_ruler = app.session.view.ruler && app.session.view.mode == doc4me_layout::ViewMode::Print && !app.session.view.read_mode;
     let (hruler, vruler, area) = if show_ruler {
         let h = Rect::from_min_max(pos2(full.min.x + RULER, full.min.y), pos2(full.max.x, full.min.y + RULER));
@@ -1350,6 +1381,36 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
         let _ = app.run(id, json!({"value": pct}));
     }
     let avail = if app.session.view.read_mode { area.size() } else { area.size() - vec2(14.0, 0.0) };
+    // The point a pinch or the wheel zooms about: between the fingers, or else the pointer. The
+    // fingers may have moved on together, and the place between them with them.
+    let zoom_about = if (touch_zoom - 1.0).abs() > 1e-3 {
+        app.canvas.touch.as_ref().and_then(TouchGesture::middle).map(|p| (p - touch_pan, touch_pan))
+    } else if (wheel_zoom - 1.0).abs() > 1e-3 {
+        ui.input(|i| i.pointer.latest_pos()).filter(|p| area.contains(*p)).map(|p| (p, egui::Vec2::ZERO))
+    } else {
+        None
+    };
+    let web_place = web_wrap(app, ui, avail, zoom_about.map(|(p, _)| p));
+    let live = app.session.layout();
+    let asked = (app.canvas.table_preview, app.canvas.command_preview.clone());
+    let preview = shown_preview(app, &live);
+    let layout = preview.as_ref().map_or_else(|| live.clone(), |p| p.layout.clone());
+    // A formatting command keeps every position in the text, so what is drawn over the document
+    // follows the previewed page. A new table moves them: only its page and caret are shown.
+    let table_preview = preview.as_ref().filter(|_| app.canvas.preview.as_ref().is_some_and(|p| p.table)).cloned();
+    let command_preview = preview.is_some() && table_preview.is_none();
+    // `shown_layout` takes the preview that Insert › Table's grid or the mini toolbar asked for, and neither asks again
+    // before the real run. A measuring run puts the request back: without that, the page lost the preview for a frame.
+    if ui.is_sizing_pass() {
+        (app.canvas.table_preview, app.canvas.command_preview) = asked;
+    }
+    if let Some(anchor) = reflow_anchor
+        && let Some(page) = reading_anchor_page(&layout, &anchor)
+    {
+        let step = app.session.view.read_width * app.session.view.read_zoom.clamp(0.75, 1.5) * PX_PER_PT + GAP;
+        app.canvas.read_target_page = None;
+        app.canvas.scroll_request = Some(vec2(page as f32 * step, 0.0));
+    }
     let geo = geometry(app, &layout, avail);
     // A pane or toolbar resize changes the reachable last column immediately. Navigation must
     // clamp against this frame's geometry, not the previous frame's scroll maximum.
@@ -1366,26 +1427,25 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
     app.canvas.scale = geo.scale;
     sync_fit_zoom(app, geo.scale);
     app.canvas.cols = geo.cols;
+    // Web Layout's text was wrapped anew: the line that was read stays where it was.
+    if let Some((at, y)) = web_place
+        && let Some(caret) = layout.caret_on(&at, 0)
+        && let Some(page) = geo.rects.get(caret.page)
+    {
+        app.canvas.scroll_max = (geo.size - area.size()).max(egui::Vec2::ZERO);
+        app.canvas.scroll_request = Some(vec2(0.0, (page.min.y + caret.top * geo.scale - y).clamp(0.0, app.canvas.scroll_max.y)));
+    }
     // Zooming or resizing changed the size of the pages or moved them into other rows: what the
     // reader was looking at stays in view, unless the view is on its way somewhere else.
     let mut anchored = false;
     if app.session.view.read_mode || app.canvas.nav_to_caret || app.canvas.scroll_to_caret || app.canvas.scroll_request.is_some() {
         crate::zoom_anchor::forget(&mut app.canvas);
     } else {
-        // The fingers of a pinch, or else the pointer. The fingers may have moved on together, and
-        // the place between them with them.
-        let about = if (touch_zoom - 1.0).abs() > 1e-3 {
-            app.canvas.touch.as_ref().and_then(TouchGesture::middle).map(|p| (p - touch_pan, touch_pan))
-        } else if (wheel_zoom - 1.0).abs() > 1e-3 {
-            ui.input(|i| i.pointer.latest_pos()).filter(|p| area.contains(*p)).map(|p| (p, egui::Vec2::ZERO))
-        } else {
-            None
-        };
         let (mode, fit) = (app.session.view.mode, app.session.view.fit.clone());
-        if let Some(offset) = crate::zoom_anchor::keep(&mut app.canvas, &geo, mode, &fit, area, about) {
+        if let Some(offset) = crate::zoom_anchor::keep(&mut app.canvas, &geo, mode, &fit, area, zoom_about) {
             app.canvas.scroll_request = Some(offset);
             anchored = true;
-            if about.is_some() {
+            if zoom_about.is_some() {
                 touch_pan = egui::Vec2::ZERO;
             }
         }
@@ -1711,14 +1771,13 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
                 );
                 painter.rect_stroke(area, 0.0, Stroke::new(1.0, t.border_strong), egui::StrokeKind::Outside);
             }
-            // Table Layout › View Gridlines: table cell outlines (on screen only).
-            if app.session.view.table_gridlines {
-                for rect in gridline_cells(page) {
-                    let r = Rect::from_min_size(
-                        pos2(visual_sr.min.x + rect.x * page_scale, visual_sr.min.y + rect.y * page_scale),
-                        vec2(rect.w * page_scale, rect.h * page_scale),
-                    );
-                    painter.rect_stroke(r, 0.0, Stroke::new(0.5, t.blue.linear_multiply(0.6)), egui::StrokeKind::Middle);
+            // Table Layout › View Gridlines: the cell edges without a border (on screen only), and
+            // always those of the header or footer being edited.
+            let editing = editing_header_footer(app, &layout).then(|| text_box_host(app, &layout).unwrap_or(app.session.sel.focus.story));
+            if app.session.view.table_gridlines || editing.is_some() {
+                let at = |p: doc4me_geom::Point| pos2(visual_sr.min.x + p.x * page_scale, visual_sr.min.y + p.y * page_scale);
+                for (a, b) in crate::gridlines::segments(page, app.session.view.table_gridlines, editing) {
+                    painter.line_segment([at(a), at(b)], Stroke::new(0.5, t.blue.linear_multiply(0.6)));
                 }
             }
         }
@@ -1794,27 +1853,25 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
             // While a command of the mini toolbar is previewed the bar stays by the selection as it
             // is, so the control pointed at doesn't move.
             let still = if command_preview { selected_in(&live) } else { Vec::new() };
-            let mut first: Option<Rect> = None;
+            // The mini toolbar stands by what is seen of the selection's first line.
+            let mut drawn: Vec<Rect> = Vec::new();
             let story = app.session.sel.focus.story;
             for (pi, r) in selected {
                 if let Some(pr) = rects.get(pi) {
                     let scale = layout.pages.get(pi).map_or(geo.scale, |page| page_screen_scale(*pr, page, geo.scale));
-                    let sr = fill_text_area(&painter, &layout, pi, story, r, *pr, scale, t.selection);
-                    // Track the topmost rect: the mini toolbar anchors on the selection's first line.
-                    if first.is_none_or(|f| sr.min.y < f.min.y) {
-                        first = Some(sr);
-                    }
+                    drawn.push(fill_text_area(&painter, &layout, pi, story, r, *pr, scale, t.selection));
                 }
             }
             for (n, (pi, r)) in still.into_iter().enumerate() {
                 let Some(pr) = rects.get(pi) else { continue };
                 let scale = live.pages.get(pi).map_or(geo.scale, |page| page_screen_scale(*pr, page, geo.scale));
-                let sr = fill_text_area(&painter, &live, pi, story, r, *pr, scale, Color32::TRANSPARENT);
-                if n == 0 || first.is_none_or(|f| sr.min.y < f.min.y) {
-                    first = Some(sr);
+                if n == 0 {
+                    drawn.clear();
                 }
+                drawn.push(fill_text_area(&painter, &live, pi, story, r, *pr, scale, Color32::TRANSPARENT));
             }
-            app.canvas.mini_anchor = first;
+            let rtl = crate::mini_toolbar::reads_right_to_left(app);
+            app.canvas.mini_anchor = crate::mini_toolbar::visible_anchor(drawn, ui.clip_rect(), rtl);
         } else {
             app.canvas.mini_anchor = None;
         }
@@ -2107,8 +2164,7 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
             app.canvas.context_issue = None;
             app.canvas.context_synonyms = None;
         } else if let Some(pos) = layout.hit_drawn(page, x, y, app.session.sel.focus.story) {
-            let (a, b) = app.session.sel.ordered();
-            let inside = !app.session.sel.is_collapsed() && a <= pos && pos <= b;
+            let inside = crate::context_rows::on_selection(&app.session, &pos);
             if !inside {
                 app.session.set_selection(doc4me_engine::Selection::caret(pos.clone()));
             }
@@ -2357,7 +2413,10 @@ fn balloons(app: &mut WordApp, ui: &mut Ui, painter: &egui::Painter, rects: &[Re
         let text = format!("{}: {}", tl!("Deleted"), d.text);
         by_page.entry(c.page).or_default().push((c.x, c.top + c.height, Balloon::Format(d.author, text), d.at));
     }
-    let palette = [t.blue, Color32::from_rgb(0xB0, 0x3A, 0x2E), Color32::from_rgb(0x2E, 0x7D, 0x32), Color32::from_rgb(0x8E, 0x44, 0xAD), t.orange];
+    let palette = t.author_colors;
+    // Along the text the line runs over the paper.
+    let paper = if dark_page(app) { t.author_colors } else { crate::theme::AUTHORS };
+    let on_paper = |author: usize| paper.get(author % paper.len()).copied().unwrap_or(t.blue);
     let mut authors: Vec<String> = Vec::new();
     let mut clicked: Option<(u32, Pos)> = None;
     // The markup area extends each page.
@@ -2365,8 +2424,8 @@ fn balloons(app: &mut WordApp, ui: &mut Ui, painter: &egui::Painter, rects: &[Re
         let page_scale = layout.pages.get(pi).map_or(scale, |page| page_screen_scale(*pr, page, scale));
         let area = Rect::from_min_max(pos2(pr.max.x, pr.min.y), pos2(pr.max.x + mw * page_scale, pr.max.y));
         if area.intersects(clip) {
-            painter.rect_filled(area, 0.0, Color32::from_rgb(0xF3, 0xF3, 0xF3));
-            painter.line_segment([area.left_top(), area.left_bottom()], Stroke::new(1.0, Color32::from_rgb(0xE0, 0xE0, 0xE0)));
+            painter.rect_filled(area, 0.0, t.markup_area);
+            painter.line_segment([area.left_top(), area.left_bottom()], Stroke::new(1.0, t.markup_edge));
         }
     }
     let mut pages: Vec<usize> = by_page.keys().copied().collect();
@@ -2404,7 +2463,7 @@ fn balloons(app: &mut WordApp, ui: &mut Ui, painter: &egui::Painter, rects: &[Re
                         continue;
                     }
                     let lead = Stroke::new(1.0, color.linear_multiply(0.7));
-                    dashed(painter, anchor, pos2(pr.max.x, anchor.y), lead);
+                    dashed(painter, anchor, pos2(pr.max.x, anchor.y), Stroke::new(1.0, on_paper(ai).linear_multiply(0.7)));
                     painter.line_segment([pos2(pr.max.x, anchor.y), pos2(x0, top + 10.0)], lead);
                     card_shapes(painter, &t, card, color, false, None);
                     let y = card.min.y + 6.0;
@@ -2433,12 +2492,12 @@ fn balloons(app: &mut WordApp, ui: &mut Ui, painter: &egui::Painter, rects: &[Re
                 Rect::from_min_size(pos2(x0, top), vec2(w, app.canvas.balloon_h.max(24.0)))
             } else {
                 let dim = |r: bool| if r { t.text_dim } else { t.text };
-                lines.push((painter.layout(author, semibold(fs), t.text, w - 16.0), 0.0));
+                lines.push((balloon_head(painter, &t, c, fs, w - 16.0), 0.0));
                 let body = app.session.doc.plain_text(StoryRef::Part(c.part));
                 lines.push((painter.layout(body.trim().to_string(), regular(fs), dim(resolved), w - 16.0), 4.0));
                 for rid in &thread {
                     let Some(r) = app.session.doc.comments.get(rid) else { continue };
-                    lines.push((painter.layout(author_name(&r.author), semibold(fs), t.text, w - 16.0), 9.0));
+                    lines.push((balloon_head(painter, &t, r, fs, w - 16.0), 9.0));
                     let text = app.session.doc.plain_text(StoryRef::Part(r.part));
                     lines.push((painter.layout(text.trim().to_string(), regular(fs), dim(resolved), w - 16.0), 4.0));
                 }
@@ -2452,7 +2511,12 @@ fn balloons(app: &mut WordApp, ui: &mut Ui, painter: &egui::Painter, rects: &[Re
             let selected = active || (app.session.sel.focus.path == pos.path && app.session.sel.focus.story == pos.story);
             // Leader: from the anchor along the text to the page edge, then to the card.
             let lead = Stroke::new(if selected { 1.5 } else { 1.0 }, color.linear_multiply(if selected { 1.0 } else { 0.7 }));
-            dashed(painter, anchor, pos2(pr.max.x, anchor.y), lead);
+            dashed(
+                painter,
+                anchor,
+                pos2(pr.max.x, anchor.y),
+                Stroke::new(lead.width, on_paper(ai).linear_multiply(if selected { 1.0 } else { 0.7 })),
+            );
             painter.line_segment([pos2(pr.max.x, anchor.y), pos2(x0, top + 10.0)], lead);
             let card = if active {
                 active_balloon(app, ui, painter, *id, &thread, card, fs, color)
@@ -2470,7 +2534,12 @@ fn balloons(app: &mut WordApp, ui: &mut Ui, painter: &egui::Painter, rects: &[Re
                     y += h;
                 }
                 let r = ui.interact(card, ui.id().with(("balloon", *id)), Sense::click());
-                crate::widgets::name_button(&r, tl!("Comment"));
+                // A screen reader tells the balloons apart by who wrote them and what they say.
+                let name = app.session.doc.comments.get(id).map(|c| {
+                    let text: String = app.session.doc.plain_text(StoryRef::Part(c.part)).chars().take(200).collect();
+                    format!("{}: {}: {}", tl!("Comment"), author_name(&c.author), text.trim())
+                });
+                crate::widgets::name_button(&r, name.as_deref().unwrap_or(tl!("Comment")));
                 if r.hovered() {
                     ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                 }
@@ -2489,6 +2558,13 @@ fn balloons(app: &mut WordApp, ui: &mut Ui, painter: &egui::Painter, rects: &[Re
     }
 }
 
+/// What a proofing issue is, in the language of the menus. The spelling message comes in the text's
+/// language; a grammar rule's is a catalog key or, for Polish, already an explanation in Polish.
+fn issue_heading(issue: &serde_json::Value) -> String {
+    let text = |key: &str| issue.get(key).and_then(|v| v.as_str()).unwrap_or("");
+    if text("kind") == "spelling" { tl!("Possible spelling mistake").to_string() } else { crate::i18n::proof_message(text("message")) }
+}
+
 /// What a balloon in the markup area shows.
 enum Balloon {
     Comment(u32),
@@ -2501,12 +2577,21 @@ fn author_name(a: &str) -> String {
     if a.is_empty() { tl!("Author").to_string() } else { a.to_string() }
 }
 
+/// The first line of a comment in its balloon: who wrote it, and when in this computer's time zone.
+fn balloon_head(painter: &egui::Painter, t: &Tokens, c: &doc4me_doc::Comment, fs: f32, width: f32) -> std::sync::Arc<egui::Galley> {
+    let mut job = egui::text::LayoutJob::default();
+    job.wrap.max_width = width;
+    job.append(&author_name(&c.author), 0.0, egui::TextFormat::simple(semibold(fs), t.text));
+    job.append(&doc4me_engine::cmd::comment_local_date(c), 6.0, egui::TextFormat::simple(regular((fs * 0.9).max(8.0)), t.text_dim));
+    painter.layout_job(job)
+}
+
 /// A balloon card's background, border and author-colour stripe; `slot` paints them under
 /// widgets added before the card's size was known.
 fn card_shapes(painter: &egui::Painter, t: &Tokens, card: Rect, color: Color32, selected: bool, slot: Option<egui::layers::ShapeIdx>) {
     let shapes = vec![
         egui::Shape::rect_filled(card.translate(vec2(0.0, 1.0)), 4.0, t.page_shadow),
-        egui::Shape::rect_filled(card, 4.0, if selected { t.checked } else { Color32::WHITE }),
+        egui::Shape::rect_filled(card, 4.0, if selected { t.checked } else { t.balloon }),
         egui::Shape::rect_stroke(card, 4.0, Stroke::new(if selected { 1.5 } else { 1.0 }, color), egui::StrokeKind::Inside),
         egui::Shape::rect_filled(Rect::from_min_size(card.min, vec2(4.0, card.height())), egui::CornerRadius { nw: 4, sw: 4, ne: 0, se: 0 }, color),
     ];
@@ -2533,17 +2618,28 @@ fn active_balloon(app: &mut WordApp, ui: &mut Ui, painter: &egui::Painter, id: u
     let (font, bold, small) = (regular(fs), semibold(fs), regular((fs * 0.9).max(8.0)));
     let focus = std::mem::take(&mut app.canvas.balloon_focus);
     let name = |app: &WordApp, cid: u32| app.session.doc.comments.get(&cid).map(|c| author_name(&c.author)).unwrap_or_default();
+    // In this computer's time zone, as in the Comments pane.
+    let when = |app: &WordApp, ui: &mut Ui, cid: u32| {
+        let date = app.session.doc.comments.get(&cid).map(doc4me_engine::cmd::comment_local_date).unwrap_or_default();
+        if !date.is_empty() {
+            ui.label(egui::RichText::new(date).font(small.clone()).color(t.text_dim));
+        }
+    };
     let resolved = app.session.doc.comments.get(&id).is_some_and(|c| c.resolved);
-    child.horizontal(|ui| {
+    child.horizontal_wrapped(|ui| {
         ui.label(egui::RichText::new(name(app, id)).font(bold.clone()).color(t.text));
+        when(app, ui, id);
         if resolved {
-            ui.label(egui::RichText::new(tl!("Resolved")).font(small.clone()).color(t.green));
+            ui.label(egui::RichText::new(tl!("Resolved")).font(small.clone()).color(t.resolved_text));
         }
     });
     crate::panes::comment_editor(app, &mut child, id, Some(font.clone()), focus && !app.canvas.balloon_reply);
     for rid in thread {
         child.add_space(4.0);
-        child.label(egui::RichText::new(name(app, *rid)).font(bold.clone()).color(t.text));
+        child.horizontal_wrapped(|ui| {
+            ui.label(egui::RichText::new(name(app, *rid)).font(bold.clone()).color(t.text));
+            when(app, ui, *rid);
+        });
         crate::panes::comment_editor(app, &mut child, *rid, Some(font.clone()), false);
     }
     if app.canvas.balloon_reply && crate::panes::reply_editor(app, &mut child, id, Some(font.clone()), focus) {
@@ -2552,10 +2648,13 @@ fn active_balloon(app: &mut WordApp, ui: &mut Ui, painter: &egui::Painter, id: u
     let (mut reply, mut resolve, mut delete) = (false, false, false);
     child.add_space(2.0);
     child.horizontal(|ui| {
-        let button = |ui: &mut Ui, s: &str| ui.add(egui::Button::new(egui::RichText::new(s).font(small.clone())).small()).clicked();
-        reply = button(ui, tl!("Reply"));
-        resolve = button(ui, if resolved { tl!("Reopen") } else { tl!("Resolve") });
-        delete = button(ui, tl!("Delete"));
+        let button = |ui: &mut Ui, s: &str, command: &str| {
+            let on = crate::widgets::enabled(app, command);
+            ui.add_enabled(on, egui::Button::new(egui::RichText::new(s).font(small.clone())).small()).clicked()
+        };
+        reply = button(ui, tl!("Reply"), "review.reply");
+        resolve = button(ui, if resolved { tl!("Reopen") } else { tl!("Resolve") }, "review.resolveComment");
+        delete = button(ui, tl!("Delete"), "review.deleteComment");
     });
     let card = Rect::from_min_max(card.min, pos2(card.max.x, child.min_rect().max.y + 6.0));
     app.canvas.balloon_h = card.height();
@@ -3139,17 +3238,20 @@ fn mouse(app: &mut WordApp, ui: &Ui, resp: &egui::Response, rects: &[Rect], layo
     // A press is done with the pointer, and a tip would lie over the shortcut menu.
     let tips =
         resp.hovered() && !app.canvas.dragging && !app.canvas.context_menu_open && !ui.input(|i| i.pointer.any_pressed() || i.pointer.any_down());
-    let hovered = if tips && !resp.secondary_clicked() { layout.hit_drawn(page, x, y, story) } else { None };
-    // Hover a tracked change: what it is, who made it and when.
-    if let Some(tip) = hovered.as_ref().and_then(|pos| crate::revision_tip::under(app, layout, page, x, y, pos)) {
+    // What is under the pointer may be in another story than the caret: a footnote, a header.
+    let under = pointer_story(app, layout, page, x, y, story);
+    let hovered = if tips && !resp.secondary_clicked() { layout.hit_drawn(page, x, y, under) } else { None };
+    let link = if hovered.is_some() { link_at(app, layout, rects, scale, p, true) } else { None };
+    // Hover a tracked change: what it is, who made it and when. A link's tip comes before it.
+    if link.is_none()
+        && let Some(tip) = hovered.as_ref().and_then(|pos| crate::revision_tip::under(app, layout, page, x, y, pos))
+    {
         egui::Tooltip::always_open(ui.ctx().clone(), ui.layer_id(), egui::Id::new("revision_tip"), egui::PopupAnchor::Pointer).show(|ui| {
             ui.label(tip);
         });
     }
     // Hover a link, on text or on a picture, shape or text box: show its target.
-    if hovered.is_some()
-        && let Some((link, tip)) = link_at(app, layout, rects, scale, p, true)
-    {
+    if let Some((link, tip)) = link {
         // The link's own ScreenTip stands in for its address, as in Word.
         // A bookmark Doc4Me or Word made for itself (`_Toc123`, `_Ref42`) has no name to show.
         let link = tip.unwrap_or(if link.starts_with("#_") { tl!("This document").to_string() } else { link });
@@ -3819,7 +3921,7 @@ fn context_menu_rows(app: &mut WordApp, ui: &mut Ui) {
     let item = |ui: &mut Ui, app: &mut WordApp, label: &str, id: &str, params: serde_json::Value| {
         let sc = crate::widgets::shortcut_text(app, id);
         let on = crate::widgets::enabled(app, id);
-        if ui.add_enabled(on, egui::Button::new(tl!(label)).shortcut_text(sc)).clicked() {
+        if ui.add_enabled(on, crate::widgets::menu_row(tl!(label), sc)).clicked() {
             let _ = app.run(id, params);
             ui.close();
         }
@@ -3848,8 +3950,7 @@ fn context_menu_rows(app: &mut WordApp, ui: &mut Ui) {
             .and_then(|v| v.as_array())
             .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
             .unwrap_or_default();
-        // English rules' messages are catalog keys; Polish rules already explain in Polish.
-        let message = crate::i18n::proof_message(issue.get("message").and_then(|m| m.as_str()).unwrap_or(""));
+        let message = issue_heading(&issue);
         ui.label(egui::RichText::new(message).small().weak());
         if sugg.is_empty() {
             ui.label(egui::RichText::new(tl!("(no suggestions)")).italics());
@@ -3875,12 +3976,16 @@ fn context_menu_rows(app: &mut WordApp, ui: &mut Ui) {
     }
     item(ui, app, "Cut", "edit.cut", json!({}));
     let copies = crate::widgets::enabled(app, "edit.copy");
-    if ui.add_enabled(copies, egui::Button::new(tl!("Copy")).shortcut_text(crate::widgets::shortcut_text(app, "edit.copy"))).clicked() {
+    if ui.add_enabled(copies, crate::widgets::menu_row(tl!("Copy"), crate::widgets::shortcut_text(app, "edit.copy"))).clicked() {
         // `WordApp::run` hands the copy to the system clipboard.
         let _ = app.run("edit.copy", json!({}));
         ui.close();
     }
+    // How to paste, chosen before pasting: the ribbon's Paste menu, row for row.
     item(ui, app, "Paste", "edit.paste", json!({}));
+    item(ui, app, "Keep Text Only", "edit.pasteText", json!({}));
+    item(ui, app, "Merge Formatting", "edit.pasteMerge", json!({}));
+    item(ui, app, "Paste Special…", "edit.pasteSpecial", json!({}));
     ui.separator();
     if crate::number_select::active(app).is_some() {
         item(ui, app, "Continue Numbering", "para.continueNumbering", json!({}));
@@ -3935,6 +4040,7 @@ fn context_menu_rows(app: &mut WordApp, ui: &mut Ui) {
     } else if doc4me_engine::cmd::references::caret_in_toc(&app.session) {
         ui.separator();
         item(ui, app, tl!("Update Field"), "references.updateToc", json!({}));
+        item(ui, app, "Remove Table of Contents", "references.removeToc", json!({}));
     }
     if doc4me_engine::cmd::objects::selected_embedded_file(&app.session).is_ok() {
         ui.separator();
@@ -3958,6 +4064,12 @@ fn context_menu_rows(app: &mut WordApp, ui: &mut Ui) {
         item(ui, app, "Size and Crop…", "ui.tab", json!({"tab": "Picture Format"}));
         item(ui, app, if crate::crop::active(app).is_some() { "Leave Crop" } else { "Crop" }, "ui.crop", json!({}));
     }
+    if picture || object {
+        item(ui, app, "Insert Caption…", "references.caption", json!({}));
+    }
+    if crate::widgets::enabled(app, "shape.fill") {
+        item(ui, app, "Format Shape…", "view.formatShapePane", json!({"value": true}));
+    }
     if object {
         crate::ribbon_keys::sub_menu(ui, tl!("Wrap Text"), |ui| crate::ribbon::wrap_text_items(ui, app));
         if let Some(lines) = crate::drag_readout::menu_lines(app) {
@@ -3966,7 +4078,8 @@ fn context_menu_rows(app: &mut WordApp, ui: &mut Ui) {
             ui.label(egui::RichText::new(&lines[1]).small().weak());
         }
     }
-    if app.session.sel.focus.path.cell().is_some() {
+    if let Some(pick) = crate::context_rows::table_pick(&app.session) {
+        use crate::context_rows::TablePick;
         ui.separator();
         crate::ribbon_keys::sub_menu(ui, tl!("Insert"), |ui| {
             item(ui, app, "Insert Rows Above", "table.insertRowAbove", json!({}));
@@ -3975,11 +4088,30 @@ fn context_menu_rows(app: &mut WordApp, ui: &mut Ui) {
             item(ui, app, "Insert Columns to the Right", "table.insertColumnRight", json!({}));
         });
         crate::ribbon_keys::sub_menu(ui, tl!("Delete"), |ui| {
+            item(ui, app, "Delete Cells", "table.deleteCells", json!({}));
             item(ui, app, "Delete Rows", "table.deleteRow", json!({}));
             item(ui, app, "Delete Columns", "table.deleteColumn", json!({}));
             item(ui, app, "Delete Table", "table.deleteTable", json!({}));
         });
-        item(ui, app, "Merge Cells", "table.merge", json!({}));
+        if pick == TablePick::Cell {
+            item(ui, app, "Split Cells…", "table.split", json!({}));
+        } else if pick != TablePick::Table {
+            item(ui, app, "Merge Cells", "table.merge", json!({}));
+        }
+        if matches!(pick, TablePick::Rows | TablePick::Columns | TablePick::Table) {
+            item(ui, app, "Distribute Rows", "table.distributeRows", json!({}));
+            item(ui, app, "Distribute Columns", "table.distributeColumns", json!({}));
+        }
+        if pick == TablePick::Table {
+            crate::ribbon_keys::sub_menu(ui, tl!("AutoFit"), |ui| {
+                item(ui, app, "AutoFit Contents", "table.autofit", json!({"mode": "contents"}));
+                item(ui, app, "AutoFit Window", "table.autofit", json!({"mode": "window"}));
+                item(ui, app, "Fixed Column Width", "table.autofit", json!({"mode": "fixed"}));
+            });
+            item(ui, app, "Insert Caption…", "references.caption", json!({}));
+        }
+        item(ui, app, "Text Direction", "table.textDirection", json!({}));
+        item(ui, app, "Table Properties…", "table.properties", json!({}));
     }
 }
 
@@ -4078,6 +4210,26 @@ mod selection_bar_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What a picture shows of its file is part of the page's fingerprint: a crop put on or taken off
+    /// in the same frame (Reset Picture, Undo) redraws the page, and its thumbnail.
+    #[test]
+    fn a_crop_changes_the_fingerprint_of_the_page() {
+        let key = |crop: [f32; 4]| {
+            let image = Placed::Image {
+                rect: Default::default(),
+                media: "m".into(),
+                crop,
+                story: StoryRef::Body,
+                path: Default::default(),
+                off: 0,
+                spin: Default::default(),
+            };
+            PageContent::of(&Page { items: vec![image], ..Default::default() })
+        };
+        assert_eq!(key([0.0; 4]), key([0.0; 4]));
+        assert_ne!(key([0.0; 4]), key([0.1, 0.0, 0.0, 0.0]));
+    }
 
     #[test]
     fn table_selection_highlights_only_the_selected_column_even_when_cells_are_empty_or_merged() {
@@ -4533,26 +4685,6 @@ mod tests {
     const HALF_CM: f32 = 72.0 * 0.5 / 2.54;
 
     #[test]
-    fn table_gridlines_include_header_and_footer_tables() {
-        let cell = |y: f32, covered: bool, story: StoryRef| Placed::Cell {
-            rect: doc4me_geom::Rect::new(0.0, y, 10.0, 10.0),
-            covered,
-            table: Default::default(),
-            row: 0,
-            cell: 0,
-            story,
-        };
-        let page = Page {
-            items: vec![cell(100.0, false, StoryRef::Body), cell(110.0, true, StoryRef::Body)],
-            header: vec![cell(10.0, false, StoryRef::Part(1))],
-            footer: vec![cell(200.0, false, StoryRef::Part(2))],
-            ..Default::default()
-        };
-        let ys: Vec<f32> = gridline_cells(&page).map(|r| r.y).collect();
-        assert_eq!(ys, [100.0, 10.0, 200.0]);
-    }
-
-    #[test]
     fn drawing_grid_starts_at_the_margins_and_stays_inside_them() {
         // Letter page with 1" margins: the text area is 468 x 648 pt from (72, 72).
         let body = doc4me_geom::Rect::new(72.0, 72.0, 468.0, 648.0);
@@ -4608,6 +4740,15 @@ mod tests {
         let visual = texel_aligned_rect(layout, vec2(160.0, 240.0), 2.0);
 
         assert_eq!(visual, layout);
+    }
+
+    /// A misspelled French word is one in the menu's language too.
+    #[test]
+    fn the_spelling_heading_is_in_the_interface_language() {
+        let french = serde_json::json!({"kind": "spelling", "message": "Faute d\u{2019}orthographe possible", "lang": "fr"});
+        assert_eq!(super::issue_heading(&french), "Possible spelling mistake");
+        let grammar = serde_json::json!({"kind": "grammar", "message": "Repeated word: \"the\""});
+        assert_eq!(super::issue_heading(&grammar), "Repeated word: \"the\"");
     }
 
     /// #692: a right-to-left paragraph mirrors the horizontal ruler's scale: the inch numbers
@@ -4769,7 +4910,7 @@ mod window_canvas;
 
 #[cfg(test)]
 #[path = "window_tests/canvas_markup.rs"]
-mod window_canvas_markup;
+pub(crate) mod window_canvas_markup;
 
 #[cfg(test)]
 #[path = "window_tests/comments_pane.rs"]

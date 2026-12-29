@@ -380,6 +380,39 @@ fn draw_whole(app: &mut WordApp, ui: &mut Ui, i: usize) {
     }
 }
 
+/// Whether the document shown has windows of its own besides the first one, so that the first can
+/// close and leave it open in them.
+pub(crate) fn others_show_it(app: &WordApp) -> bool {
+    crate::doc_windows::supported(app) && app.windows.others.iter().any(|w| !w.closing)
+}
+
+/// Close the first window on a document that has more: the one last used of the others, with its
+/// caret, place, ribbon tab and dialogs, takes its place. The document stays open, so there is
+/// nothing to ask. `None` when it is the only one.
+pub(crate) fn close_first(app: &mut WordApp) -> Option<u32> {
+    if app.view_window.is_some() || !others_show_it(app) {
+        return None;
+    }
+    let open = |w: &DocWindow| !w.closing;
+    let front = app.windows.front;
+    let at = app.windows.others.iter().position(|w| open(w) && w.number == front).or_else(|| app.windows.others.iter().position(open))?;
+    let mut w = app.windows.others.remove(at);
+    // (One that was never drawn has nothing of its own yet.)
+    if let (Some(mut view), Some(mut state)) = (w.view.take(), w.state.take()) {
+        app.session.swap_view(&mut view);
+        state.exchange_view(app);
+        app.canvas = w.canvas;
+        (app.windows.split, app.windows.split_ratio) = w.split;
+    }
+    let windows = &mut app.windows;
+    (windows.front, windows.focus) = (1, Some(1));
+    windows.compare_with = windows.compare_with.filter(|n| *n != w.number);
+    windows.side_by_side &= !windows.others.is_empty();
+    app.canvas.want_focus = true;
+    app.sent_title.clear();
+    Some(w.number)
+}
+
 /// Draw the other windows (each a viewport of its own: a real window on the desktop, a window
 /// inside the main one where the host can't open more), then arrange, focus and scroll them
 /// together as asked.

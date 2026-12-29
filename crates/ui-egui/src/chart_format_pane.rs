@@ -47,7 +47,7 @@ fn number(ui: &mut Ui, label: &str, value: f32, range: std::ops::RangeInclusive<
 fn color(ui: &mut Ui, theme: &[doc4me_doc::Rgb], value: Option<[u8; 3]>) -> Option<[u8; 3]> {
     let mut text = value.map(|[r, g, b]| doc4me_doc::Rgb(r, g, b).hex()).unwrap_or_default();
     let before = text.clone();
-    crate::dialogs::color_field(ui, theme, &mut text, tl!("Automatic"), "");
+    crate::dialogs::color_field(ui, tl!("Color:"), theme, &mut text, tl!("Automatic"), "");
     if text != before { doc4me_doc::Rgb::parse(&text).map(|rgb| [rgb.0, rgb.1, rgb.2]) } else { None }
 }
 

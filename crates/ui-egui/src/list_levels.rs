@@ -65,7 +65,7 @@ pub(crate) fn submenu(app: &mut WordApp, ui: &mut Ui) {
     let on = own_list(app).is_some_and(|(num, _)| (0..9u8).any(|k| app.session.doc.numbering.level(num, k).is_some()))
         && app.session.why_disabled("para.listLevel").is_none();
     ui.add_enabled_ui(on, |ui| {
-        ui.menu_button(tl!("Change List Level"), |ui| tiles(app, ui));
+        crate::ribbon_keys::sub_menu(ui, tl!("Change List Level"), |ui| tiles(app, ui));
     });
 }
 

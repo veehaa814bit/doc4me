@@ -134,12 +134,26 @@ fn user_words() -> &'static RwLock<HashSet<String>> {
     U.get_or_init(|| RwLock::new(HashSet::new()))
 }
 
+/// The words Ignore All accepts until the app closes; never part of the user dictionary.
+fn ignored_words() -> &'static RwLock<HashSet<String>> {
+    static I: OnceLock<RwLock<HashSet<String>>> = OnceLock::new();
+    I.get_or_init(|| RwLock::new(HashSet::new()))
+}
+
 /// Bumped whenever the user dictionary changes, so cached proofing results can be dropped.
 static DICTIONARY_GENERATION: AtomicU64 = AtomicU64::new(0);
 
 /// Add a word to the user dictionary ("Add to Dictionary"). It applies to every language.
 pub fn add_word(w: &str) {
     if user_words().write().unwrap_or_else(|e| e.into_inner()).insert(w.to_lowercase()) {
+        DICTIONARY_GENERATION.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+/// Accept a word in every language until the app closes ("Ignore All"), without adding it to the
+/// user dictionary, which is saved.
+pub fn ignore_word(w: &str) {
+    if ignored_words().write().unwrap_or_else(|e| e.into_inner()).insert(w.to_lowercase()) {
         DICTIONARY_GENERATION.fetch_add(1, Ordering::Relaxed);
     }
 }
@@ -242,9 +256,10 @@ pub fn missing_dictionary(tag: Option<&str>) -> bool {
     missing
 }
 
-/// Is `lower` (a lower-case word) in the user dictionary?
+/// Is `lower` (a lower-case word) in the user dictionary, or ignored until the app closes?
 pub(crate) fn in_user_dictionary(lower: &str) -> bool {
-    user_words().read().unwrap_or_else(|e| e.into_inner()).contains(lower)
+    let has = |words: &RwLock<HashSet<String>>| words.read().unwrap_or_else(|e| e.into_inner()).contains(lower);
+    has(user_words()) || has(ignored_words())
 }
 
 /// Words in the user dictionary.
@@ -276,7 +291,7 @@ fn known_core(w: &str) -> bool {
     if base_known(d, w) || COMMON.split(' ').any(|c| c == w) {
         return true;
     }
-    if user_words().read().unwrap_or_else(|e| e.into_inner()).contains(w) {
+    if in_user_dictionary(w) {
         return true;
     }
     // Inflections.
@@ -1370,6 +1385,19 @@ mod tests {
         assert!(!is_correct("zxqdocfourmey"));
         add_word("zxqdocfourmey");
         assert!(is_correct("zxqdocfourmey"));
+    }
+
+    /// Ignore All accepts a word in every language, and the user dictionary, which is saved, stays
+    /// as it was.
+    #[test]
+    fn an_ignored_word_is_accepted_and_not_in_the_dictionary() {
+        assert!(!is_correct("zxqignoredonly"));
+        let generation = dictionary_generation();
+        ignore_word("Zxqignoredonly");
+        assert!(is_correct("zxqignoredonly") && is_correct("Zxqignoredonly"));
+        assert!(dictionary_generation() > generation, "what was marked is checked again");
+        assert!(!user_dictionary().contains(&"zxqignoredonly".to_string()));
+        assert!(!remove_word("zxqignoredonly"), "it is no word of the dictionary");
     }
 
     /// #100: runs are proofed when their language has a dictionary (the default language too)

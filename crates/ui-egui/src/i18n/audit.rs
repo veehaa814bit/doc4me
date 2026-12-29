@@ -384,3 +384,68 @@ fn complete_catalogs_have_every_string_the_interface_looked_up(mut keys: std::co
     }
     assert!(report.is_empty(), "{report}");
 }
+
+/// The labels given to the functions that translate them (menu rows, buttons, sections, rows of a
+/// loop) have an entry in the complete catalogs too. The audit above opens no submenus and no pane
+/// of a selected object, so this reads the sources instead.
+#[test]
+fn labels_given_to_menus_and_panes_are_in_the_catalogs() {
+    const GIVEN: [&str; 19] = [
+        "mi(ui, app, \"",
+        "mi_live(ui, app, \"",
+        "mi_icon(ui, app, \"",
+        "item(ui, app, \"",
+        "item(ui, app, if ",
+        "small(ui, app, \"",
+        "menu_button(ui, app, \"",
+        "group(ui, \"",
+        "section(ui, \"",
+        "heading(ui, \"",
+        "note(ui, \"",
+        "field(ui, \"",
+        "column(ui, \"",
+        "number(ui, \"",
+        "effect_slider(app, ui, \"",
+        "translate(\"",
+        "for (label",
+        "for (name",
+        "for (title",
+    ];
+    // Shown as they are: names of the document's own things, and of products.
+    const AS_IS: [&str; 2] = ["LaTeX", "Unicode"];
+    let mut missing: BTreeMap<String, Vec<&str>> = BTreeMap::new();
+    let mut dirs = vec![std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/src"))];
+    while let Some(dir) = dirs.pop() {
+        for path in std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()) {
+            let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            if path.is_dir() {
+                if name != "window_tests" && name != "i18n" {
+                    dirs.push(path);
+                }
+                continue;
+            }
+            if !name.ends_with(".rs") || name.contains("test") {
+                continue;
+            }
+            let source = std::fs::read_to_string(&path).unwrap();
+            let shipped = source.split("#[cfg(test)]\nmod tests").next().unwrap_or_default();
+            for line in shipped.lines().filter(|l| GIVEN.iter().any(|g| l.contains(g))) {
+                // Every other piece between quotes is a string (none of these lines escapes one).
+                for text in line.split('"').skip(1).step_by(2) {
+                    let text = text.replace("\\n", "\n");
+                    let mut chars = text.chars();
+                    let words = chars.next().is_some_and(|c| c.is_ascii_uppercase()) && chars.next().is_some_and(|c| c.is_ascii_lowercase());
+                    if !words || AS_IS.contains(&text.as_str()) {
+                        continue;
+                    }
+                    for code in ["ru", "hu", "tr", "th"] {
+                        if !super::has(super::Lang::from_code(code).unwrap(), &text) {
+                            missing.entry(format!("{text}  ({name})")).or_default().push(code);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(missing.is_empty(), "{} labels have no entry:\n{missing:#?}", missing.len());
+}

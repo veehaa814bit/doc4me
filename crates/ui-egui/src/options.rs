@@ -631,17 +631,25 @@ fn dictionaries(app: &mut WordApp, ui: &mut Ui) {
     }
 }
 
+/// The AutoSave box: for every document saved here, this one included.
+fn set_autosave_option(app: &mut WordApp, on: bool) {
+    app.autosave = on;
+    app.session.autosave = on;
+    if on {
+        app.autosave_file.off = false;
+    }
+}
+
 fn save(app: &mut WordApp, ui: &mut Ui) {
     section(ui, "Save documents");
     // The browser can't write to the user's files, so AutoSave can't be turned on there (#176).
     let browser = app.autosave_block() == Some(crate::AutoSaveBlock::Browser);
-    let mut autosave = app.autosave && !browser;
+    let mut autosave = app.autosave && !app.autosave_file.off && !browser;
     let r = ui.add_enabled(!browser, egui::Checkbox::new(&mut autosave, tl!("AutoSave documents you have saved in Doc4Me")));
     if browser {
         r.on_disabled_hover_text(crate::AutoSaveBlock::Browser.reason());
     } else if r.changed() {
-        app.autosave = autosave;
-        app.session.autosave = autosave;
+        set_autosave_option(app, autosave);
     }
     note(ui, "AutoSave writes your changes to the file a moment after you stop typing.");
     ui.add_space(8.0);
@@ -1182,6 +1190,21 @@ fn interface_size_picker(app: &mut WordApp, ui: &mut Ui) {
                 }
             }
         });
+        // Any size between the choices. Applied when the box is left, so nothing changes size under
+        // the digits.
+        let typed = egui::Id::new("interface_size_typed");
+        let mut percent = ui.data(|d| d.get_temp::<u16>(typed)).unwrap_or(current);
+        let range = InterfaceSize::MIN..=InterfaceSize::MAX;
+        let field = crate::numfield::NumField::new(&mut percent).speed(1.0).range(range).suffix("%");
+        let r = ui.add(field).on_hover_text(tl!("Interface size in percent"));
+        if r.has_focus() {
+            ui.data_mut(|d| d.insert_temp(typed, percent));
+        } else if r.lost_focus() {
+            ui.data_mut(|d| d.remove_temp::<u16>(typed));
+            if percent != current {
+                let _ = app.run("ui.interfaceSize", json!({"percent": percent}));
+            }
+        }
     });
     ui.label(
         RichText::new(tl!(
@@ -1383,6 +1406,7 @@ mod tests {
     use egui_kittest::kittest::Queryable;
     use serde_json::json;
 
+    use super::set_autosave_option;
     use crate::theme::Appearance;
     use crate::{Services, UiState, WordApp};
 
@@ -1400,6 +1424,36 @@ mod tests {
 
     fn app() -> WordApp {
         WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::new()), Services::default())
+    }
+
+    /// File › Options' box turns AutoSave on for documents saved here. It never gives leave to
+    /// write a file that was only opened: only that document's own switch does, and turning the
+    /// switch off takes the leave back.
+    #[test]
+    fn the_autosave_option_gives_no_leave_for_opened_files() {
+        let dir = std::env::temp_dir().join(format!("doc4me-autosave-option-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("saved.docx");
+        let mut a = app();
+        a.run("file.saveAs", json!({"path": path.to_string_lossy()})).unwrap();
+        a.run("file.autosave", json!({"value": false})).unwrap();
+        assert!(!a.autosaves());
+        set_autosave_option(&mut a, true);
+        assert!(a.autosaves(), "a file saved here is covered again");
+
+        let mut b = app();
+        b.run("file.open", json!({"path": path.to_string_lossy()})).unwrap();
+        set_autosave_option(&mut b, true);
+        assert!(!b.autosaves(), "only opened");
+        b.run("file.autosave", json!({"value": true})).unwrap();
+        set_autosave_option(&mut b, false);
+        assert!(!b.autosaves());
+        set_autosave_option(&mut b, true);
+        assert!(b.autosaves(), "ticking the box again keeps the switch's leave");
+        b.run("file.autosave", json!({"value": false})).unwrap();
+        set_autosave_option(&mut b, true);
+        assert!(!b.autosaves(), "taken back with the switch");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// File › Options settings come back after a restart, and a `ui.json` with a wrong value in

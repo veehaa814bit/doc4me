@@ -13,6 +13,7 @@ use crate::ribbon::mi;
 #[derive(Clone, Copy)]
 enum Kind {
     Shape,
+    Canvas,
     Picture,
     Chart,
     SmartArt,
@@ -38,12 +39,14 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
             Some((_, doc4me_doc::para::InlineObject::Image { .. })) => Some(Kind::Picture),
             Some((_, doc4me_doc::para::InlineObject::Graphic { graphic, .. })) if graphic.chart.is_some() => Some(Kind::Chart),
             Some((_, doc4me_doc::para::InlineObject::Shape { .. })) => Some(Kind::Shape),
+            Some((_, object)) if object.is_canvas() => Some(Kind::Canvas),
             _ if text_box => Some(Kind::Shape),
             _ => None,
         }
     };
     let title = match kind {
         Some(Kind::Shape) => "Shape",
+        Some(Kind::Canvas) => "Drawing Canvas",
         Some(Kind::Picture) => "Picture",
         Some(Kind::Chart) => "Chart",
         Some(Kind::SmartArt) => "SmartArt",
@@ -73,6 +76,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
             arrange_order(app, ui);
             match kind {
                 Kind::Shape => shape(app, ui),
+                Kind::Canvas => canvas(app, ui),
                 Kind::Picture => picture(app, ui),
                 Kind::Chart => chart(app, ui),
                 Kind::SmartArt => smart_art(app, ui),
@@ -239,17 +243,14 @@ fn shape(app: &mut WordApp, ui: &mut Ui) {
                 ui.separator();
                 crate::ribbon_keys::sub_menu(ui, tl!("Gradient"), |ui| crate::shape_gradient::menu(ui, app, false));
                 for percent in [0, 25, 50, 75, 100] {
-                    mi(ui, app, &format!("{percent}% Transparency"), "shape.fill", json!({"transparency": percent}));
+                    mi(ui, app, &format!("{}: {percent}%", tl!("Transparency")), "shape.fill", json!({"transparency": percent}));
                 }
             });
             crate::widgets::menu_button(ui, app, "pen", Some("Shape Outline"), "Shape Outline", false, "shape.outline", |ui, app| {
                 mi(ui, app, "No Color", "shape.outline", json!({"color": null}));
                 crate::colors::menu(ui, app, &theme, Target::cmd("shape.outline"));
                 ui.separator();
-                crate::ribbon::outline_weights(ui, app);
-                for (label, dash) in [("Solid", "solid"), ("Dot", "dot"), ("Dash", "dash"), ("Long Dash", "longDash"), ("Dash Dot", "dashDot")] {
-                    mi(ui, app, label, "shape.outline", json!({"dash": dash}));
-                }
+                crate::ribbon_keys::sub_menu(ui, tl!("Weight"), |ui| crate::ribbon::outline_weights(ui, app));
                 let color = stroke.unwrap_or(doc4me_doc::Rgb::BLACK).hex();
                 crate::ribbon::arrow_menu(ui, app, "startArrow", "Start", extra.arrow_start, extra.start_style, &json!({"color": color}));
                 crate::ribbon::arrow_menu(ui, app, "endArrow", "End", extra.arrow_end, extra.end_style, &json!({"color": color}));
@@ -270,16 +271,16 @@ fn shape(app: &mut WordApp, ui: &mut Ui) {
                     ui.separator();
                     mi(ui, app, "No Glow", "shape.effects", json!({"glow": null}));
                     for size in [5.0, 8.0, 11.0, 18.0] {
-                        mi(ui, app, &format!("Glow {size} pt"), "shape.effects", json!({"glow": size}));
+                        mi(ui, app, &format!("{}: {size} pt", tl!("Glow")), "shape.effects", json!({"glow": size}));
                     }
                     let glow_size = effects.glow.map_or(8.0, |glow| glow.size.max(0.0));
-                    ui.menu_button(tl!("Glow Colors"), |ui| {
+                    crate::ribbon_keys::sub_menu(ui, tl!("Glow Colors"), |ui| {
                         let target = Target::at("shape.effects", json!({"glow": {"size": glow_size}}), "/glow/color");
                         crate::colors::menu(ui, app, &theme, target);
                     });
                     ui.separator();
                     for radius in [1.0, 2.5, 5.0, 10.0, 25.0, 50.0] {
-                        mi(ui, app, &format!("Soft Edge {radius} pt"), "shape.effects", json!({"softEdge": radius}));
+                        mi(ui, app, &format!("{}: {radius} pt", tl!("Soft Edges")), "shape.effects", json!({"softEdge": radius}));
                     }
                 },
             );
@@ -287,13 +288,6 @@ fn shape(app: &mut WordApp, ui: &mut Ui) {
         effect_settings(app, ui, &effects);
         if let Some(g) = &extra.gradient {
             crate::shape_gradient::editor(app, ui, g);
-        }
-        if doc4me_engine::cmd::canvas::selected_canvas(&app.session).is_some() {
-            row(ui, |ui| {
-                crate::widgets::small(ui, app, "canvas", Some("Fit Canvas"), "Fit Drawing Canvas", "canvas.fit", json!({}), false);
-                crate::widgets::small(ui, app, "canvas", Some("Expand"), "Expand Drawing Canvas", "canvas.expand", json!({}), false);
-                crate::widgets::small(ui, app, "altText", Some("Alt Text"), "Alt Text", "view.altTextPane", json!({"value": true}), false);
-            });
         }
         ui.label(
             egui::RichText::new(format!(
@@ -306,6 +300,7 @@ fn shape(app: &mut WordApp, ui: &mut Ui) {
             .weak(),
         );
     });
+    section(ui, "Line", |ui| crate::shape_line::section(app, ui));
 
     section(ui, "Size and Position", |ui| {
         let unit = crate::options::unit();
@@ -397,6 +392,36 @@ fn shape(app: &mut WordApp, ui: &mut Ui) {
             crate::widgets::menu_button(ui, app, "transform", Some("Text Effects"), "Text Effects", false, "", |ui, app| {
                 crate::wordart_menus::effects_menu(ui, app, &theme, true);
             });
+        });
+    });
+}
+
+/// A drawing canvas: its background and border, its size, and fitting it to its drawing.
+fn canvas(app: &mut WordApp, ui: &mut Ui) {
+    let theme = app.session.doc.settings.theme_colors.clone();
+    section(ui, "Shape Styles", |ui| {
+        row(ui, |ui| {
+            crate::widgets::menu_button(ui, app, "shading", Some("Shape Fill"), "Shape Fill", false, "shape.fill", |ui, app| {
+                mi(ui, app, "No Color", "shape.fill", json!({"color": null}));
+                crate::colors::menu(ui, app, &theme, Target::cmd("shape.fill"));
+            });
+            crate::widgets::menu_button(ui, app, "pen", Some("Shape Outline"), "Shape Outline", false, "shape.outline", |ui, app| {
+                mi(ui, app, "No Color", "shape.outline", json!({"color": null}));
+                crate::colors::menu(ui, app, &theme, Target::cmd("shape.outline"));
+            });
+        });
+    });
+    section(ui, "Line", |ui| crate::shape_line::section(app, ui));
+    section(ui, "Size and Position", |ui| {
+        row(ui, |ui| {
+            crate::widgets::small(ui, app, "canvas", Some("Fit"), "Fit Drawing Canvas", "canvas.fit", json!({}), false);
+            crate::widgets::small(ui, app, "canvas", Some("Expand"), "Expand Drawing Canvas", "canvas.expand", json!({}), false);
+            crate::widgets::small(ui, app, "altText", Some("Alt Text"), "Alt Text", "view.altTextPane", json!({"value": true}), false);
+        });
+        row(ui, |ui| {
+            crate::widgets::small(ui, app, "position", Some("Position"), "Position", "arrange.position", json!({}), false);
+            crate::ribbon::wrap_menu(ui, app);
+            crate::ribbon::align_menu(ui, app, Some("Align"));
         });
     });
 }
@@ -518,13 +543,15 @@ fn picture(app: &mut WordApp, ui: &mut Ui) {
                 ui.horizontal(|ui| {
                     ui.label(tl!(label));
                     let field = ui.add(
-                        egui::DragValue::new(&mut value).range(0.0..=45.0).clamp_existing_to_range(false).update_while_editing(false).suffix("%"),
+                        egui::DragValue::new(&mut value)
+                            .range(0.0..=crate::crop::most_percent(&crop, index))
+                            .clamp_existing_to_range(false)
+                            .update_while_editing(false)
+                            .suffix("%"),
                     );
                     crate::widgets::name_field(&field, tl!(label));
                     if crate::widgets::scrubbed(app, &field, value != crop[index] * 100.0) {
-                        let mut values = crop;
-                        values[index] = (value / 100.0).clamp(0.0, 0.45);
-                        let _ = app.run("picture.crop", json!({"left": values[0], "top": values[1], "right": values[2], "bottom": values[3]}));
+                        crate::crop::set_side(app, crop, index, value);
                     }
                 });
             }
@@ -547,8 +574,8 @@ fn chart(app: &mut WordApp, ui: &mut Ui) {
             });
             crate::widgets::menu_button(ui, app, "legend", Some("Legend"), "Legend", false, "chart.legend", |ui, app| {
                 mi(ui, app, "No Legend", "chart.legend", json!({"pos": "none"}));
-                for position in ["right", "top", "left", "bottom"] {
-                    mi(ui, app, &format!("{} Legend", tl!(position)), "chart.legend", json!({"pos": position}));
+                for (label, position) in [("Right", "right"), ("Top", "top"), ("Left", "left"), ("Bottom", "bottom")] {
+                    mi(ui, app, label, "chart.legend", json!({"pos": position}));
                 }
             });
             crate::widgets::small(

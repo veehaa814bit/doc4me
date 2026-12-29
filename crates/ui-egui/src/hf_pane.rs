@@ -188,7 +188,7 @@ fn heading(ui: &mut Ui, title: &str, tokens: &crate::theme::Tokens) {
 }
 
 fn menu(ui: &mut Ui, app: &mut WordApp, label: &str, add: impl FnOnce(&mut Ui, &mut WordApp)) {
-    ui.menu_button(tl!(label), |ui| add(ui, app));
+    crate::ribbon_keys::sub_menu(ui, tl!(label), |ui| add(ui, app));
 }
 
 fn item(ui: &mut Ui, app: &mut WordApp, label: &str, command: &str, params: Value) {

@@ -17,8 +17,32 @@ pub(crate) struct Parked {
     scroll: egui::Vec2,
     read_first_visible: Option<doc4me_engine::doc::Pos>,
     windows: crate::windows::Windows,
-    autosave_path: Option<std::path::PathBuf>,
+    autosave_file: AutoSaveFile,
     cloud_target: Option<crate::cloud_drive::CloudFile>,
+}
+
+/// What AutoSave knows about a document's file.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct AutoSaveFile {
+    /// The file AutoSave may write: the one the user last saved the document to in this session,
+    /// or the one it was read from once the switch was turned on for it. A file that was merely
+    /// opened isn't rewritten behind the user's back: saving drops whatever Doc4Me can't represent.
+    pub allowed: Option<std::path::PathBuf>,
+    /// The file on disk the document was read from or saved to here. A document made from bytes
+    /// that only name a file has none: the file of that name may hold something else.
+    pub known: Option<std::path::PathBuf>,
+    /// `allowed` came from the switch, not from a save: turning the switch off takes it back.
+    pub by_switch: bool,
+    /// The switch was turned off for this document: turning AutoSave on for another one doesn't
+    /// start it here again.
+    pub off: bool,
+}
+
+impl AutoSaveFile {
+    /// AutoSave may write to `path`, where the document is now.
+    pub fn allow(&mut self, path: Option<&std::path::PathBuf>) {
+        (self.allowed, self.known, self.by_switch) = (path.cloned(), path.cloned(), false);
+    }
 }
 
 impl WordApp {
@@ -69,7 +93,7 @@ impl WordApp {
         self.shown_document = to;
         let canvas = self.canvas.for_another_document();
         let mut left = std::mem::replace(&mut self.canvas, canvas);
-        let (windows, file, cloud) = (std::mem::take(&mut self.windows), self.autosave_path.take(), self.cloud_target.take());
+        let (windows, file, cloud) = (std::mem::take(&mut self.windows), std::mem::take(&mut self.autosave_file), self.cloud_target.take());
         if self.session.is_open(from) {
             self.park(from, &left, windows, file, cloud);
         }
@@ -79,9 +103,9 @@ impl WordApp {
         // A document seen for the first time starts at its top; the scroll area remembers the last.
         self.canvas.request_scroll(egui::Vec2::ZERO);
         let (mut canvas, mut windows) = (std::mem::take(&mut self.canvas), Default::default());
-        let (mut file, mut cloud) = (None, None);
+        let (mut file, mut cloud) = (AutoSaveFile::default(), None);
         self.unpark(to, &mut canvas, &mut windows, &mut file, &mut cloud);
-        (self.canvas, self.windows, self.autosave_path, self.cloud_target) = (canvas, windows, file, cloud);
+        (self.canvas, self.windows, self.autosave_file, self.cloud_target) = (canvas, windows, file, cloud);
         if traded && let Some(mut b) = self.beside.take() {
             std::mem::swap(&mut self.canvas, &mut left);
             b.trade(from, &mut self.canvas);
@@ -105,11 +129,11 @@ impl WordApp {
         doc: u64,
         canvas: &crate::canvas::CanvasState,
         windows: crate::windows::Windows,
-        autosave_path: Option<std::path::PathBuf>,
+        autosave_file: AutoSaveFile,
         cloud_target: Option<crate::cloud_drive::CloudFile>,
     ) {
         let (scroll, read_first_visible) = (canvas.scroll_offset, canvas.read_first_visible.clone());
-        self.parked.insert(doc, Parked { scroll, read_first_visible, windows, autosave_path, cloud_target });
+        self.parked.insert(doc, Parked { scroll, read_first_visible, windows, autosave_file, cloud_target });
     }
 
     /// The windows on document `doc`, kept while it isn't shown.
@@ -123,7 +147,7 @@ impl WordApp {
         doc: u64,
         canvas: &mut crate::canvas::CanvasState,
         windows: &mut crate::windows::Windows,
-        autosave_path: &mut Option<std::path::PathBuf>,
+        autosave_file: &mut AutoSaveFile,
         cloud_target: &mut Option<crate::cloud_drive::CloudFile>,
     ) {
         let Some(back) = self.parked.remove(&doc) else { return };
@@ -131,7 +155,7 @@ impl WordApp {
         canvas.scroll_to_caret = false;
         canvas.read_first_visible = back.read_first_visible;
         *windows = back.windows;
-        *autosave_path = back.autosave_path;
+        *autosave_file = back.autosave_file;
         *cloud_target = back.cloud_target;
     }
 
@@ -149,10 +173,11 @@ impl WordApp {
 
     /// AutoSave writes the document shown, so one it covers is written as it is left.
     pub(crate) fn save_before_leaving(&mut self, from: u64) {
-        if !self.autosave || self.services.download.is_some() || self.autosave_path.is_none() || !self.session.document_dirty(from) {
+        let target = &self.autosave_file;
+        if !self.autosave || target.off || self.services.download.is_some() || target.allowed.is_none() || !self.session.document_dirty(from) {
             return;
         }
-        let file = self.autosave_path.clone();
+        let file = target.allowed.clone();
         let saved = self.session.with_document(from, |s| {
             let covered = s.path == file && s.path.as_ref().is_some_and(|p| keeps_everything(&p.to_string_lossy()));
             if covered { s.run("file.save", &json!({"ifUnchanged": true})).map(|_| ()) } else { Ok(()) }
@@ -170,10 +195,12 @@ impl WordApp {
         Ok(())
     }
 
-    /// Whether the open document `id` has changes that aren't written to a file yet, or a save
-    /// the browser hasn't confirmed.
-    fn document_unsaved(&self, id: u64) -> bool {
-        self.session.document_dirty(id) || self.saves_in_flight.iter().any(|s| s.marked_saved && s.document == id)
+    /// Whether the open document `id` has changes that aren't written to a file yet, a comment's
+    /// text that isn't in it, or a save the browser hasn't confirmed.
+    pub(crate) fn document_unsaved(&self, id: u64) -> bool {
+        self.session.document_dirty(id)
+            || crate::panes::has_drafts(self, id)
+            || self.saves_in_flight.iter().any(|s| s.marked_saved && s.document == id)
     }
 
     /// Whether an open document has work that quitting would lose.

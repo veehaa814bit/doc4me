@@ -322,7 +322,7 @@ impl WordApp {
         self.offer_export_types();
     }
 
-    /// `ui.fileBrowser`: the built-in browser for `purpose` (document, picture, model3d, recipients, save, export),
+    /// `ui.fileBrowser`: the built-in browser for `purpose` (document, object, picture, model3d, recipients, save, export),
     /// even when a system dialog was asked for and never showed up: one for the same purpose goes on
     /// here (the answer still does what it was asked for), any other is given up as cancelled.
     pub(crate) fn browse_builtin(&mut self, purpose: &str) {
@@ -343,6 +343,7 @@ impl WordApp {
             }
             // The name has no extension: the type chosen in the browser adds its own.
             "export" => (FileDialogRequest::Save { name: self.title_stem(), dir: None }, AfterPick::Export { ext: "pdf".into() }),
+            "object" => (FileDialogRequest::Open { purpose: "document".into(), dir: None }, AfterPick::TextFromFile),
             _ => (FileDialogRequest::Open { purpose: "document".into(), dir: None }, AfterPick::OpenDocument),
         };
         self.pick_document = Some(self.session.document_id());
@@ -391,6 +392,7 @@ pub(crate) fn show(app: &mut WordApp, ctx: &egui::Context) {
     let mut done: Option<Vec<PathBuf>> = None;
     let id = egui::Id::new("builtin_file_browser");
     crate::dialogs::backdrop(ctx, id);
+    let keys = crate::dialog_keys::before(ctx, egui::LayerId::new(egui::Order::Middle, id), true);
     let shown = egui::Window::new(tl!(b.title()))
         .id(id)
         .collapsible(false)
@@ -401,6 +403,7 @@ pub(crate) fn show(app: &mut WordApp, ctx: &egui::Context) {
             ui.set_width(620.0);
             done = body(ui, &mut b, &t);
         });
+    crate::dialog_keys::after(ctx, keys);
     if let Some(shown) = shown {
         ctx.memory_mut(|m| m.set_modal_layer(shown.response.layer_id));
     }

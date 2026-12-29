@@ -489,11 +489,9 @@ fn body(ui: &mut Ui, d: &mut ColorsDialog) -> Option<bool> {
     ui.label(egui::RichText::new(tl!("Colors")).font(crate::theme::semibold(14.0)));
     ui.add_space(6.0);
     ui.horizontal(|ui| {
-        for (tab, label) in [(ColorsTab::Standard, "Standard"), (ColorsTab::Custom, "Custom")] {
-            if ui.pick_label(d.tab == tab, tl!(label)).clicked() {
-                d.tab = tab;
-            }
-        }
+        let mut tab = usize::from(d.tab == ColorsTab::Custom);
+        crate::dialog_keys::tab_row(ui, &mut tab, &["Standard", "Custom"]);
+        d.tab = if tab == 1 { ColorsTab::Custom } else { ColorsTab::Standard };
     });
     ui.separator();
     ui.horizontal(|ui| {

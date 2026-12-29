@@ -168,7 +168,7 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, f: &mut ControlForm) -> bool {
                 done = true;
             }
             // #1906: no forced label color; the theme button text reads on the theme fill.
-            if ui.button(tl!("OK")).clicked() {
+            if crate::dialog_keys::answered(&ui.button(tl!("OK"))) {
                 match app.run("developer.properties", f.params()) {
                     Ok(_) => done = true,
                     Err(e) => app.status(e),

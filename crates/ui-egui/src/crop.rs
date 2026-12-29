@@ -19,8 +19,11 @@ use crate::WordApp;
 use crate::frame::{self, Handle};
 use crate::theme::Tokens;
 
-/// The most of the source one side can crop away (as `picture.crop` clamps).
-const MAX_SIDE: f32 = 0.45;
+/// The most of the source one side can crop away, and the two sides of an axis together: a
+/// twentieth stays (as `picture.crop` clamps and the page draws).
+const MAX_SIDE: f32 = 0.95;
+/// What always stays of an axis.
+const LEAST_KEPT: f32 = 0.05;
 /// Pointer travel that turns a press on a handle into a drag (screen points).
 const DRAG_START: f32 = 3.0;
 /// Crop handles: arm length of a corner's L, length of an edge bar, thickness (screen points).
@@ -51,10 +54,11 @@ const MAX_SIZE: f32 = 4000.0;
 /// stops there), unless it was already outside it.
 fn axis(len: f32, lo: f32, hi: f32, grab: i8, d: f32) -> (f32, f32, f32, f32) {
     // The source's full length at this scale; the visible part is 1-lo-hi of it.
-    let full = len / (1.0 - lo - hi).max(0.1);
-    // How far the grabbed side's crop may go: at most MAX_SIDE, and the length within its range.
+    let full = len / (1.0 - lo - hi).max(LEAST_KEPT);
+    // How far the grabbed side's crop may go: some of the source stays, and the length within its
+    // range.
     let range = |cur: f32, other: f32| {
-        let most = (1.0 - other - MIN_SIZE / full).min(MAX_SIDE).max(cur);
+        let most = (1.0 - other - (MIN_SIZE / full).max(LEAST_KEPT)).max(cur);
         let least = (1.0 - other - MAX_SIZE / full).max(0.0).min(cur);
         (least, most)
     };
@@ -70,7 +74,23 @@ fn axis(len: f32, lo: f32, hi: f32, grab: i8, d: f32) -> (f32, f32, f32, f32) {
         }
         _ => {}
     }
-    (lo2, hi2, full * (1.0 - lo2 - hi2), (lo2 - lo) * full)
+    (lo2, hi2, full * (1.0 - lo2 - hi2).max(LEAST_KEPT), (lo2 - lo) * full)
+}
+
+/// The most percent side `side` (left, top, right, bottom) of a crop can be set to: what its
+/// opposite side leaves, less the twentieth that always stays.
+pub fn most_percent(crop: &[f32; 4], side: usize) -> f32 {
+    let opposite = crop.get((side + 2) % 4).copied().unwrap_or(0.0);
+    (MAX_SIDE - if opposite.is_finite() { opposite.max(0.0) } else { 0.0 }).max(0.0) * 100.0
+}
+
+/// Set side `side` of the selected picture's crop to `percent` of its source; the others stay.
+pub fn set_side(app: &mut WordApp, mut crop: [f32; 4], side: usize, percent: f32) {
+    let most = most_percent(&crop, side);
+    if let Some(c) = crop.get_mut(side) {
+        *c = percent.clamp(0.0, most) / 100.0;
+    }
+    let _ = app.run("picture.crop", json!({"left": crop[0], "top": crop[1], "right": crop[2], "bottom": crop[3]}));
 }
 
 /// Drag crop handle `handle` of a `w`×`h` point picture cropped `crop` by (`dx`, `dy`) points: the
@@ -380,3 +400,7 @@ fn paint_handles(painter: &Painter, t: &Tokens, f: Rect) {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "window_tests/crop.rs"]
+mod window_crop;

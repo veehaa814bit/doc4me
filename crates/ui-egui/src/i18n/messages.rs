@@ -2,7 +2,33 @@
 //! English for scripts and MCP; only the panes that show them translate them here, and the numbers
 //! and the document's words in a message are kept as they are.
 
-use super::{fmt, t};
+use std::borrow::Cow;
+
+use super::{current, fmt, has, t};
+
+/// Why a command refused, or what it said, as the status bar and the dialogs show it. The engine's
+/// words may begin with the kind of refusal and the command's id, which mean nothing to the person
+/// reading: they go when the sentence itself has a translation. Anything else is shown as it is.
+pub(crate) fn refusal(message: &str) -> Cow<'_, str> {
+    let is_id = |s: &str| s.contains('.') && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '.');
+    let bare = ["not available: ", "bad parameters: "].iter().find_map(|kind| message.strip_prefix(kind)).unwrap_or(message);
+    let sentence = bare.split_once(": ").filter(|(id, _)| is_id(id)).map_or(bare, |(_, rest)| rest);
+    for text in [message, bare, sentence] {
+        // Not looked up when it has no translation: it may quote the system's own words.
+        if has(current(), text) {
+            return Cow::Borrowed(t(text));
+        }
+    }
+    const NO_PAGE: &str = "There is no page {n}: the document has {count}";
+    if has(current(), NO_PAGE) {
+        for end in [" pages", " page"] {
+            if let Some(shown) = two(sentence, ["page ", " doesn't exist; the document has ", end], NO_PAGE, ["n", "count"]) {
+                return Cow::Owned(shown);
+            }
+        }
+    }
+    Cow::Borrowed(message)
+}
 
 /// A proofing message; the repeated word quoted in one is the document's own.
 pub(crate) fn proof_message(message: &str) -> String {
@@ -67,6 +93,26 @@ mod tests {
 
     fn thai() -> Lang {
         Lang::from_code("th").expect("Thai is built in")
+    }
+
+    /// A refusal is shown in the interface language without the command's id; one with no
+    /// translation, and everything in English, is shown as the engine wrote it.
+    #[test]
+    fn refusals_are_translated_without_the_commands_id() {
+        let mut s = doc4me_engine::Session::new(Document::from_text("Locked"));
+        s.run("review.restrict", &serde_json::json!({"mode": "readOnly"})).unwrap();
+        let refused = s.run("text.insert", &serde_json::json!({"text": "x"})).unwrap_err().to_string();
+        assert!(refused.contains("text.insert: the document is protected (read only)"), "{refused}");
+        assert_eq!(refusal(&refused), refused, "English");
+        set_current(thai());
+        assert_eq!(refusal(&refused), "เอกสารถูกป้องกันอยู่ (อ่านได้อย่างเดียว)");
+        assert_eq!(refusal("no matches"), "ไม่พบข้อความที่ค้นหา");
+        let pages = doc4me_engine::print::plan(&serde_json::json!({"range": "custom", "pages": "9"}), 3, (0, 0)).unwrap_err().to_string();
+        assert_eq!(refusal(&pages), "ไม่มีหน้า 9 เอกสารมีทั้งหมด 3 หน้า", "{pages}");
+        for other in ["not available: Notes.docx: a sentence nobody translated", "", "ข้อความไทย: อยู่แล้ว"] {
+            assert_eq!(refusal(other), other);
+        }
+        set_current(Lang::from_code("en").expect("English is built in"));
     }
 
     /// Every finding with numbers in it is shown in the interface language with its own numbers, and

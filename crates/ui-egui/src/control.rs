@@ -277,7 +277,7 @@ fn execute_on(app: &mut WordApp, doc: u64, id: &str, mut params: Value) -> Outco
                 None => return err("`id` must be an open document's id"),
             },
         };
-        if app.session.document_dirty(target) && params.get("force").and_then(Value::as_bool) != Some(true) {
+        if app.document_unsaved(target) && params.get("force").and_then(Value::as_bool) != Some(true) {
             return err(UNSAVED);
         }
         // Closed from the shown document, so its window goes with it.
@@ -287,6 +287,7 @@ fn execute_on(app: &mut WordApp, doc: u64, id: &str, mut params: Value) -> Outco
         };
     }
     let r = app.session.with_document(doc, |s| s.run(id, &params));
+    app.handle_requests();
     match r {
         Ok(Ok(v)) => ok(v),
         Ok(Err(e)) | Err(e) => err(e),
@@ -373,11 +374,18 @@ fn close_window(app: &mut WordApp, ctx: &egui::Context, p: &Value) -> Result<Val
 /// Programmatic calls never open the Save Changes prompt, so a command that would close a
 /// document with unsaved changes is refused: save first, or pass `"force": true` in the
 /// command's params (only a real boolean true counts) to discard them.
-fn discard_refused(app: &WordApp, id: &str, params: &Value) -> Option<&'static str> {
+fn discard_refused(app: &mut WordApp, id: &str, params: &Value) -> Option<&'static str> {
     if id == "file.exit" {
         return quit_refused(app, params);
     }
-    if !app.session.dirty || !crate::discards_document(id, params) {
+    if crate::discards_document(id, params) {
+        crate::a11y_pane::flush_draft(app);
+    }
+    if !app.document_unsaved(app.session.document_id()) || !crate::discards_document(id, params) {
+        return None;
+    }
+    // With another window on the document only this one closes, and nothing is lost.
+    if id == "file.close" && crate::windows::others_show_it(app) {
         return None;
     }
     // Close with `save` writes the document first, and stays open when that fails.
@@ -388,7 +396,9 @@ fn discard_refused(app: &WordApp, id: &str, params: &Value) -> Option<&'static s
 }
 
 /// `app.quit` with unsaved changes: the interactive path asks, a programmatic call refuses.
-pub(crate) fn quit_refused(app: &WordApp, params: &Value) -> Option<&'static str> {
+pub(crate) fn quit_refused(app: &mut WordApp, params: &Value) -> Option<&'static str> {
+    // A description still being typed in the Alt Text pane is unsaved work too.
+    crate::a11y_pane::flush_draft(app);
     if !app.has_unsaved_documents() {
         return None;
     }

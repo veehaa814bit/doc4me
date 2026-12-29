@@ -1,6 +1,6 @@
 # Localization parity with Microsoft Word
 
-> **Last reviewed:** 2026-12-22 · **Last updated:** 2026-12-29 · **Change:** 9,060 interface entries that were still English translated in 55 languages; Thai has only names left in English. · **Target:** Microsoft Word (Microsoft 365) for Windows
+> **Last reviewed:** 2026-12-22 · **Last updated:** 2026-12-29 · **Change:** Right-to-left paragraphs in Modify Style and the floating toolbar, the spelling heading of the right-click menu in the language of the interface, and a decimal comma in the size of a bullet. Before: About 90 refusals of the engine and about 190 labels of menus and panes translated into Thai, Russian, Hungarian and Turkish, and a test that finds labels missing from the catalogs. Before: 9,060 interface entries that were still English translated in 55 languages; Thai has only names left in English. · **Target:** Microsoft Word (Microsoft 365) for Windows
 
 Every culture row of the readiness catalog now has a registered interface catalog: 22 catalogs
 were added in November 2026 as AI-generated drafts (among them Hindi, Arabic, Korean, Persian, Urdu,
@@ -150,6 +150,8 @@ allows). Italian spelling is available through its Language Pack.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-29 | minor | Right-to-left paragraphs in Modify Style and the floating toolbar, the spelling heading of the right-click menu in the language of the interface, and a decimal comma in the size of a bullet |
+| 2026-12-29 | minor | About 90 refusals of the engine and about 190 labels of menus and panes translated into Thai, Russian, Hungarian and Turkish, and a test that finds labels missing from the catalogs |
 | 2026-12-29 | minor | 9,060 interface entries that were still English translated in 55 languages, most from craft-i18n (`fa24f0d`; partly AI-drafted, not reviewed here by native speakers). Thai has only names left in English; Russian, Hungarian and Turkish have about 400 entries left, the others 550 to 1,000 |
 | 2026-12-27 | minor | Regional English spelling, built-in grammar for French, Spanish, Indonesian, Gujarati and Hindi, and syllable hyphenation of nine Indian scripts (follows WordCraft; not reviewed by native speakers) |
 | 2026-12-22 | minor | Recorded 75 downloadable dictionaries and 68 sets of hyphenation patterns. |

@@ -255,9 +255,7 @@ pub(crate) fn buttons(ui: &mut Ui, ok: &str, cancel: &str, ok_enabled: bool) -> 
                 r.1 = true;
             }
             let okb = ui.add_enabled(ok_enabled, crate::widgets::primary_button(ui, tl!(ok)));
-            if okb.clicked() || (ok_enabled && ui.input(|i| i.key_pressed(egui::Key::Enter))) {
-                r.0 = true;
-            }
+            r.0 = crate::dialog_keys::answered(&okb);
         });
     });
     r
@@ -1053,11 +1051,7 @@ fn symbol_ui(app: &mut WordApp, ui: &mut Ui, f: &mut SymbolForm) -> bool {
     let t = Tokens::get(ui.ctx());
     ui.set_width(GRID_COLS as f32 * CELL + 24.0);
     ui.horizontal(|ui| {
-        for (i, l) in ["Symbols", "Special Characters"].into_iter().enumerate() {
-            if ui.pick_label(f.tab == i as u8, tl!(l)).clicked() {
-                f.tab = i as u8;
-            }
-        }
+        crate::dialog_keys::tabs(ui, &mut f.tab, &["Symbols", "Special Characters"]);
     });
     ui.separator();
     let mut insert: Option<(Value, String, String)> = None;
@@ -1576,7 +1570,9 @@ fn field_ui(app: &mut WordApp, ui: &mut Ui, f: &mut FieldForm) -> bool {
             ui.add_space(4.0);
             if f.codes {
                 ui.label(tl!("Field codes:"));
-                ui.add(egui::TextEdit::multiline(&mut f.code).desired_rows(3).desired_width(f32::INFINITY).font(egui::TextStyle::Monospace));
+                // It wraps, but Enter is OK: a line break would split a code.
+                let code = egui::TextEdit::multiline(&mut f.code).return_key(None).desired_rows(3).desired_width(f32::INFINITY);
+                ui.add(code.font(egui::TextStyle::Monospace));
                 ui.label(egui::RichText::new(tl!("Type the field's name and its switches, for example PAGE \\* roman.")).small().color(t.text_dim));
             } else {
                 field_options(ui, f, &t);

@@ -138,19 +138,22 @@ fn heading(ui: &mut Ui, s: &str) {
     ui.add_space(16.0);
 }
 
-fn template_tile(ui: &mut Ui, app: &mut WordApp, label: &str, template: &str) {
+/// A template's page in a gallery, named for screen readers, framed under the pointer and the keyboard.
+fn template_page(ui: &mut Ui, label: &str) -> (Rect, egui::Response) {
     let t = Tokens::get(ui.ctx());
+    let (r, resp) = ui.allocate_exact_size(vec2(150.0, 194.0), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+    let on = resp.hovered() || resp.has_focus();
+    let frame = Stroke::new(if on { 2.0 } else { 1.0 }, if on { t.accent } else { t.border_strong });
+    ui.painter().rect(r, 2.0, egui::Color32::WHITE, frame, egui::StrokeKind::Inside);
+    (r, resp)
+}
+
+fn template_tile(ui: &mut Ui, app: &mut WordApp, label: &str, template: &str) {
     ui.vertical(|ui| {
         // The label sits right under the thumbnail whatever row gap the gallery uses.
         ui.spacing_mut().item_spacing.y = 0.0;
-        let (r, resp) = ui.allocate_exact_size(vec2(150.0, 194.0), Sense::click());
-        ui.painter().rect(
-            r,
-            2.0,
-            egui::Color32::WHITE,
-            Stroke::new(if resp.hovered() { 2.0 } else { 1.0 }, if resp.hovered() { t.accent } else { t.border_strong }),
-            egui::StrokeKind::Inside,
-        );
+        let (r, resp) = template_page(ui, tl!(label));
         let ppp = ui.ctx().pixels_per_point();
         let key = format!("tpl:{template}:{ppp}");
         let tex = ui.ctx().data(|d| d.get_temp::<egui::TextureHandle>(egui::Id::new(&key))).or_else(|| {
@@ -271,14 +274,17 @@ pub(crate) fn forget_personal_templates(ctx: &egui::Context) {
 
 fn personal_templates(app: &mut WordApp, ui: &mut Ui, query: &str) {
     use doc4me_engine::cmd::user_templates::{Listing, PersonalTemplate};
-    // The app's own folder isn't there until a template was saved to it.
-    let Some(dir) = app.user_templates_dir().filter(|d| std::path::Path::new(d).is_dir()) else { return };
+    let Some(dir) = app.user_templates_dir() else { return };
+    // The folder is read when New is shown and on Refresh, not on every frame.
+    if just_shown(ui.ctx(), "backstage_new_page") {
+        forget_personal_templates(ui.ctx());
+    }
     let cache_id = egui::Id::new(PERSONAL_TEMPLATES);
     let cached = ui.ctx().data(|d| d.get_temp::<(String, Result<Listing, String>)>(cache_id));
     let mut result = match cached {
         Some((cached_dir, listing)) if cached_dir == dir => listing,
         _ => {
-            let listing = doc4me_engine::cmd::user_templates::list_templates(&dir).map_err(|e| e.to_string());
+            let listing = personal_listing(&dir);
             ui.ctx().data_mut(|d| d.insert_temp(cache_id, (dir.clone(), listing.clone())));
             listing
         }
@@ -289,17 +295,21 @@ fn personal_templates(app: &mut WordApp, ui: &mut Ui, query: &str) {
     ui.horizontal(|ui| {
         ui.label(egui::RichText::new(tl!("Personal templates")).font(semibold(18.0)));
         if ui.button(tl!("Refresh")).clicked() {
-            result = doc4me_engine::cmd::user_templates::list_templates(&dir).map_err(|e| e.to_string());
+            result = personal_listing(&dir);
             ui.ctx().data_mut(|d| d.insert_temp(cache_id, (dir.clone(), result.clone())));
         }
     });
     let listing = match result {
         Ok(listing) => listing,
         Err(error) => {
-            ui.label(egui::RichText::new(error).color(Tokens::get(ui.ctx()).text_dim));
+            ui.label(egui::RichText::new(crate::i18n::refusal(&error)).color(Tokens::get(ui.ctx()).text_dim));
             return;
         }
     };
+    if listing.templates.is_empty() {
+        ui.label(egui::RichText::new(tl!("Templates you save in your templates folder show up here.")).color(Tokens::get(ui.ctx()).text_dim));
+        return;
+    }
     let truncated = listing.truncated;
     let query = query.trim().to_lowercase();
     let templates: Vec<PersonalTemplate> = listing
@@ -316,24 +326,62 @@ fn personal_templates(app: &mut WordApp, ui: &mut Ui, query: &str) {
         ui.label(egui::RichText::new(tl!("No personal templates found.")).color(Tokens::get(ui.ctx()).text_dim));
         return;
     }
-    ui.vertical(|ui| {
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(18.0, 18.0);
         for template in templates {
-            let caption = if template.category.is_empty() { template.label.clone() } else { format!("{} · {}", template.category, template.label) };
-            let response = ui.button(&caption);
-            if response.clicked() {
-                leave_with(app, "file.newFromTemplate", json!({"path": template.path}));
-            }
-            if let Some(title) = template.title.as_deref() {
-                response.on_hover_text(title);
-            }
-        }
-        if truncated {
-            ui.label(
-                egui::RichText::new(tl!("Some templates were omitted. Narrow the folder or remove old templates."))
-                    .color(Tokens::get(ui.ctx()).text_dim),
-            );
+            personal_tile(app, ui, &template);
         }
     });
+    if truncated {
+        ui.label(
+            egui::RichText::new(tl!("Some templates were omitted. Narrow the folder or remove old templates.")).color(Tokens::get(ui.ctx()).text_dim),
+        );
+    }
+}
+
+/// The templates in `dir`; none where it isn't there yet, as before the first one is saved to it.
+fn personal_listing(dir: &str) -> Result<doc4me_engine::cmd::user_templates::Listing, String> {
+    if !std::path::Path::new(dir).is_dir() {
+        return Ok(Default::default());
+    }
+    doc4me_engine::cmd::user_templates::list_templates(dir).map_err(|e| e.to_string())
+}
+
+/// One of the person's own templates: a page with a document on it (the file isn't opened to draw
+/// it), its name and the subfolder it is in.
+fn personal_tile(app: &mut WordApp, ui: &mut Ui, template: &doc4me_engine::cmd::user_templates::PersonalTemplate) {
+    let t = Tokens::get(ui.ctx());
+    let caption = if template.category.is_empty() { template.label.clone() } else { format!("{} · {}", template.category, template.label) };
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        let (r, resp) = template_page(ui, &caption);
+        icons::paint(ui.painter(), Rect::from_center_size(r.center(), vec2(48.0, 48.0)), "file", t.icon, t.accent);
+        let name = egui::RichText::new(&template.label).font(regular(12.5));
+        ui.scope(|ui| {
+            ui.set_max_width(r.width());
+            ui.add(egui::Label::new(name).truncate());
+            if !template.category.is_empty() {
+                ui.add(egui::Label::new(egui::RichText::new(&template.category).font(regular(11.0)).color(t.text_dim)).truncate());
+            }
+        });
+        if resp.clicked() {
+            leave_with(app, "file.newFromTemplate", json!({"path": template.path}));
+        }
+        if let Some(title) = template.title.as_deref() {
+            resp.on_hover_text(title);
+        }
+    });
+}
+
+/// Whether the page of File called `id` wasn't drawn in the frame before: it has just been opened.
+/// Called once in every frame that draws the page.
+pub(crate) fn just_shown(ctx: &egui::Context, id: &'static str) -> bool {
+    let (now, id) = (ctx.cumulative_frame_nr(), egui::Id::new(id));
+    ctx.data_mut(|d| {
+        let last = d.get_temp::<u64>(id);
+        d.insert_temp(id, now);
+        last.is_none_or(|last| last.saturating_add(1) < now)
+    })
 }
 
 fn open_list(app: &mut WordApp, ui: &mut Ui) {
@@ -437,6 +485,11 @@ fn open_page(app: &mut WordApp, ui: &mut Ui) {
     {
         let _ = app.run("ui.fileBrowser", json!({}));
     }
+    // That opens the file, whatever else waits for one; this is for the picker of Insert › Object.
+    #[cfg(all(unix, not(target_os = "macos"), not(target_arch = "wasm32")))]
+    if app.object_pick_pending() && ui.button(egui::RichText::new(tl!("Continue Insert Object…")).font(medium(14.0))).clicked() {
+        let _ = app.run("ui.fileBrowser", json!({"purpose": "object"}));
+    }
     if app.services.cloud_drive.is_some() {
         ui.add_space(14.0);
         ui.separator();
@@ -478,7 +531,7 @@ fn open_page(app: &mut WordApp, ui: &mut Ui) {
             });
         }
         if let Some(error) = &app.cloud_drive.error {
-            ui.colored_label(ui.visuals().error_fg_color, tl!(error));
+            ui.colored_label(ui.visuals().error_fg_color, crate::i18n::refusal(error));
         }
         if !app.cloud_drive.files.is_empty() {
             ui.add_space(6.0);
@@ -704,7 +757,7 @@ fn page_refusal(app: &WordApp, ui: &mut Ui) {
     if app.page_error.is_empty() {
         return;
     }
-    let said = ui.colored_label(Tokens::get(ui.ctx()).red, app.page_error.as_str());
+    let said = ui.colored_label(Tokens::get(ui.ctx()).red, crate::i18n::refusal(app.page_error.as_str()));
     ui.ctx().accesskit_node_builder(said.id, |node| node.set_live(egui::accesskit::Live::Assertive));
     ui.add_space(12.0);
 }
@@ -713,7 +766,7 @@ fn page_refusal(app: &WordApp, ui: &mut Ui) {
 pub(crate) fn export_refusal(app: &WordApp, ui: &mut Ui) {
     if !app.export_error.is_empty() {
         ui.add_space(8.0);
-        ui.colored_label(Tokens::get(ui.ctx()).red, app.export_error.as_str());
+        ui.colored_label(Tokens::get(ui.ctx()).red, crate::i18n::refusal(app.export_error.as_str()));
     }
 }
 
@@ -752,12 +805,12 @@ mod tests {
         );
         h.run_steps(4);
         assert!(h.query_by_label("Recent").is_some(), "Home lists recent documents");
-        assert!(h.query_by_label("Letter").is_some(), "Home shows the first templates");
-        assert!(h.query_by_label("Report").is_none(), "Home shows only a short row of templates");
+        assert!(h.query_all_by_label("Letter").next().is_some(), "Home shows the first templates");
+        assert!(h.query_all_by_label("Report").next().is_none(), "Home shows only a short row of templates");
         h.get_by_label("More templates →").click();
         h.run_steps(4);
         assert_eq!(h.state().ui.backstage_page, "new", "the link opens New");
-        assert!(h.query_by_label("Report").is_some(), "New shows every template");
+        assert!(h.query_all_by_label("Report").next().is_some(), "New shows every template");
         assert!(h.query_by_label("Recent").is_none(), "New has no Recent list");
     }
 

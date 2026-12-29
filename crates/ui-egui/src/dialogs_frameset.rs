@@ -7,6 +7,12 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::WordApp;
+use crate::i18n::fmt;
+
+/// A field's label as a message names it: without its colon.
+fn field_name(label: &str) -> &str {
+    tl!(label).trim_end_matches([':', '：', ' ', '\u{a0}'])
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -81,24 +87,25 @@ impl FramesetForm {
             if value.is_empty() {
                 return Ok(Value::Null);
             }
-            doc4me_doc::HtmlFrameset::clean_tracks(value)
-                .map(Value::String)
-                .ok_or_else(|| format!("{key} must be a comma-separated list of up to 16 pixel, percentage or * tracks"))
+            doc4me_doc::HtmlFrameset::clean_tracks(value).map(Value::String).ok_or_else(|| {
+                fmt(tl!("{field} must be a comma-separated list of up to 16 pixel, percentage or * tracks"), &[("field", field_name(key))])
+            })
         };
         let optional_number = |key: &str, value: &str, max: u16| -> Result<Value, String> {
             let value = value.trim();
             if value.is_empty() {
                 return Ok(Value::Null);
             }
-            let number =
-                value.parse::<u16>().ok().filter(|number| *number <= max).ok_or_else(|| format!("{key} must be a whole number from 0 to {max}"))?;
+            let number = value.parse::<u16>().ok().filter(|number| *number <= max).ok_or_else(|| {
+                fmt(tl!("{field} must be a whole number from 0 to {max}"), &[("field", field_name(key)), ("max", &max.to_string())])
+            })?;
             Ok(json!(number))
         };
 
-        let rows = tracks("Rows", &self.rows)?;
-        let cols = tracks("Columns", &self.cols)?;
-        let border = optional_number("Border width", &self.border, 100)?;
-        let spacing = optional_number("Frame spacing", &self.spacing, 100)?;
+        let rows = tracks("Rows:", &self.rows)?;
+        let cols = tracks("Columns:", &self.cols)?;
+        let border = optional_number("Border width:", &self.border, 100)?;
+        let spacing = optional_number("Frame spacing:", &self.spacing, 100)?;
         let border_color = if self.border_color.trim().is_empty() {
             Value::Null
         } else {
@@ -119,7 +126,7 @@ impl FramesetForm {
             _ => return Err("Choose a valid frame border setting".into()),
         };
         if self.frames.len() > doc4me_doc::MAX_HTML_FRAMES {
-            return Err(format!("A frameset can contain up to {} frames", doc4me_doc::MAX_HTML_FRAMES));
+            return Err(fmt(tl!("A frameset can contain up to {n} frames"), &[("n", &doc4me_doc::MAX_HTML_FRAMES.to_string())]));
         }
         let frames = self.frames.iter().enumerate().map(|(index, frame)| frame_params(frame, index + 1)).collect::<Result<Vec<_>, _>>()?;
 
@@ -138,11 +145,11 @@ impl FramesetForm {
 fn frame_params(frame: &FrameForm, index: usize) -> Result<Value, String> {
     let src = frame.src.trim();
     if src.is_empty() || src.len() > 2048 || !doc4me_doc::link::is_safe_href(src) {
-        return Err(format!("Frame {index} needs a safe relative, HTTP(S) or mail URL (up to 2048 bytes)"));
+        return Err(fmt(tl!("Frame {n} needs a safe relative, HTTP(S) or mail URL (up to 2048 bytes)"), &[("n", &index.to_string())]));
     }
     let name = frame.name.trim();
     if !name.is_empty() && (name.len() > 128 || !name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | ':'))) {
-        return Err(format!("Frame {index} name may use letters, digits, _, -, . and : (up to 128 bytes)"));
+        return Err(fmt(tl!("Frame {n} name may use letters, digits, _, -, . and : (up to 128 bytes)"), &[("n", &index.to_string())]));
     }
     let scrolling = match frame.scrolling {
         0 => Value::Null,
@@ -156,11 +163,10 @@ fn frame_params(frame: &FrameForm, index: usize) -> Result<Value, String> {
         if value.is_empty() {
             return Ok(Value::Null);
         }
-        let number = value
-            .parse::<u16>()
-            .ok()
-            .filter(|number| *number <= 1000)
-            .ok_or_else(|| format!("Frame {index} {label} must be a whole number from 0 to 1000"))?;
+        let number = value.parse::<u16>().ok().filter(|number| *number <= 1000).ok_or_else(|| {
+            let error = fmt(tl!("{field} must be a whole number from 0 to {max}"), &[("field", field_name(label)), ("max", "1000")]);
+            fmt(tl!("Frame {n}: {error}"), &[("n", &index.to_string()), ("error", &error)])
+        })?;
         Ok(json!(number))
     };
 
@@ -168,8 +174,8 @@ fn frame_params(frame: &FrameForm, index: usize) -> Result<Value, String> {
         "src": src,
         "name": if name.is_empty() { Value::Null } else { json!(name) },
         "scrolling": scrolling,
-        "marginWidth": margin("margin width", &frame.margin_width)?,
-        "marginHeight": margin("margin height", &frame.margin_height)?,
+        "marginWidth": margin("Margin width:", &frame.margin_width)?,
+        "marginHeight": margin("Margin height:", &frame.margin_height)?,
         "noResize": frame.no_resize,
     }))
 }
@@ -309,15 +315,7 @@ pub(crate) fn save(app: &mut WordApp, form: &FramesetForm) -> Result<(), String>
 }
 
 fn buttons(ui: &mut Ui, ok_enabled: bool) -> (bool, bool) {
-    let mut result = (false, false);
-    ui.add_space(8.0);
-    ui.horizontal(|ui| {
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            result.1 = ui.button(crate::tl!("Cancel")).clicked() || ui.input(|input| input.key_pressed(egui::Key::Escape));
-            result.0 = ui.add_enabled(ok_enabled, crate::widgets::primary_button(ui, crate::tl!("OK"))).clicked();
-        });
-    });
-    result
+    crate::dialogs_insert::buttons(ui, "OK", "Cancel", ok_enabled)
 }
 
 #[cfg(test)]

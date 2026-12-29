@@ -173,13 +173,7 @@ fn run(app: &mut WordApp, id: &str, params: Value) -> bool {
 
 /// OK / Cancel; returns (ok, cancel).
 fn buttons(ui: &mut Ui, enabled: bool) -> (bool, bool) {
-    ui.add_space(8.0);
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        let cancel = ui.button(tl!("Cancel")).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape));
-        let ok = ui.add_enabled(enabled, primary_button(ui, tl!("OK"))).clicked();
-        (ok, cancel)
-    })
-    .inner
+    crate::dialogs_insert::buttons(ui, "OK", "Cancel", enabled)
 }
 
 /// Draw the dialog's body; true closes it.
@@ -269,7 +263,7 @@ fn bookmark(app: &mut WordApp, ui: &mut Ui, name: &mut String, by_location: &mut
     let mut close = false;
     ui.add_space(8.0);
     ui.horizontal(|ui| {
-        if ui.add_enabled(bookmark_name_ok(&typed), primary_button(ui, tl!("Add"))).clicked() {
+        if crate::dialog_keys::answered(&ui.add_enabled(bookmark_name_ok(&typed), primary_button(ui, tl!("Add")))) {
             close = run(app, "insert.bookmark", json!({"name": typed}));
         }
         if ui.add_enabled(listed, egui::Button::new(tl!("Delete"))).clicked() && run(app, "insert.deleteBookmark", json!({"name": typed})) {
@@ -296,7 +290,7 @@ fn macros(app: &mut WordApp, ui: &mut Ui, name: &mut String) -> bool {
     let mut close = false;
     ui.add_space(8.0);
     ui.horizontal(|ui| {
-        if ui.add_enabled(listed && !recording, primary_button(ui, tl!("Run"))).clicked() {
+        if crate::dialog_keys::answered(&ui.add_enabled(listed && !recording, primary_button(ui, tl!("Run")))) {
             close = run(app, "tools.macros", json!({"run": name}));
         }
         if ui.add_enabled(listed, egui::Button::new(tl!("Delete"))).clicked() && run(app, "tools.macros", json!({"delete": name})) {

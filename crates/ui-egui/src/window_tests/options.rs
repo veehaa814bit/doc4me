@@ -148,3 +148,30 @@ fn a_dictionary_path_waits_for_enter() {
     assert_eq!(typed(&h), "", "a change from elsewhere wins");
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// Interface size takes any whole percentage, not only the listed ones, once it is typed.
+#[test]
+fn interface_size_takes_a_size_between_the_choices() {
+    use egui::accesskit::Role;
+    use egui_kittest::kittest::Queryable as _;
+    let mut a = crate::WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::new()), Default::default());
+    a.run("ui.backstage", serde_json::json!({"value": true, "page": "options", "pane": "general"})).unwrap();
+    let mut h = crate::window_app::harness(a);
+    crate::window_rig::frames(&mut h, 4);
+    let field =
+        |h: &crate::window_rig::Window| h.query_all_by_role(Role::TextInput).find(|n| n.value().is_some_and(|v| v.contains("100"))).unwrap().rect();
+    let at = field(&h).center();
+    h.event(egui::Event::PointerMoved(at));
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+        crate::window_rig::frames(&mut h, 2);
+    }
+    h.event(egui::Event::Text("137".into()));
+    crate::window_rig::frames(&mut h, 2);
+    assert_eq!(h.state().ui.interface_size.percent(), 100, "not before it is typed");
+    for pressed in [true, false] {
+        h.event(egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE });
+    }
+    crate::window_rig::frames(&mut h, 3);
+    assert_eq!(h.state().ui.interface_size.percent(), 137);
+}

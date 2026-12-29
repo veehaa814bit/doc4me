@@ -677,25 +677,7 @@ fn page_content_key(page: &doc4me_layout::Page) -> u64 {
     for items in [&page.items, &page.header, &page.footer] {
         items.len().hash(&mut hasher);
         for item in items {
-            match item {
-                doc4me_layout::Placed::Lines { para, l0, l1, x, y, turn, .. } => {
-                    (std::sync::Arc::as_ptr(para) as usize, l0, l1, x.to_bits(), y.to_bits(), turn).hash(&mut hasher);
-                }
-                doc4me_layout::Placed::Fill { rect, color } => format!("{rect:?}{color:?}").hash(&mut hasher),
-                doc4me_layout::Placed::Rule { x0, y0, x1, y1, border } => format!("{x0}{y0}{x1}{y1}{border:?}").hash(&mut hasher),
-                doc4me_layout::Placed::Image { rect, media, spin, .. } => format!("{rect:?}{media}{spin:?}").hash(&mut hasher),
-                doc4me_layout::Placed::Shape { rect, kind, fill, stroke, stroke_width, effects, freeform, spin, extra } => {
-                    format!("{rect:?}{kind:?}{fill:?}{stroke:?}{stroke_width}{effects:?}{spin:?}{extra:?}").hash(&mut hasher);
-                    freeform.as_ref().map(|shape| std::sync::Arc::as_ptr(shape) as usize).hash(&mut hasher);
-                }
-                doc4me_layout::Placed::Graphic { rect, graphic, spin, .. } => {
-                    (std::sync::Arc::as_ptr(graphic) as usize, rect.x.to_bits(), rect.y.to_bits(), rect.w.to_bits(), rect.h.to_bits())
-                        .hash(&mut hasher);
-                    format!("{spin:?}").hash(&mut hasher);
-                }
-                doc4me_layout::Placed::Clip { rect, spin, items } => format!("{rect:?}{spin:?}{items:?}").hash(&mut hasher),
-                doc4me_layout::Placed::Cell { .. } | doc4me_layout::Placed::Object { .. } => {}
-            }
+            crate::canvas::item_hash(item, &mut hasher);
         }
     }
     hasher.finish()
@@ -872,17 +854,16 @@ fn comments(app: &mut WordApp, ui: &mut Ui) {
         for c in list.as_array().cloned().unwrap_or_default() {
             let id = c.get("id").and_then(Value::as_u64).unwrap_or(0);
             let reply = c.get("parent").is_some_and(|p| !p.is_null());
-            egui::Frame::NONE.fill(t.input).stroke(Stroke::new(1.0, t.border)).corner_radius(6).inner_margin(8).show(ui, |ui| {
+            // A reply stands in from the comment it answers.
+            let indent = egui::Margin { left: if reply { 14 } else { 0 }, ..Default::default() };
+            egui::Frame::NONE.fill(t.input).stroke(Stroke::new(1.0, t.border)).corner_radius(6).inner_margin(8).outer_margin(indent).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                if reply {
-                    ui.add_space(0.0);
-                }
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new(c.get("author").and_then(Value::as_str).unwrap_or("")).font(semibold(12.0)));
                     // In this computer's time zone (`review.comments` works it out).
                     ui.label(egui::RichText::new(c.get("localDate").and_then(Value::as_str).unwrap_or("")).small().weak());
                     if c.get("resolved").and_then(Value::as_bool).unwrap_or(false) {
-                        ui.label(egui::RichText::new(tl!("Resolved")).small().color(t.green));
+                        ui.label(egui::RichText::new(tl!("Resolved")).small().color(t.resolved_text));
                     }
                 });
                 // Editable comment text (one undo step per edit, like the balloons). A long one scrolls
@@ -911,16 +892,16 @@ fn comments(app: &mut WordApp, ui: &mut Ui) {
                             let _ = app.run("caret.set", json!({"pos": a}));
                         }
                     }
-                    if ui.small_button(tl!("Reply")).clicked() {
+                    if command_button(app, ui, tl!("Reply"), "review.reply") {
                         replying = true;
                         ui.data_mut(|d| d.insert_temp(open_key, true));
                         ui.data_mut(|d| d.insert_temp(open_key.with("focus"), true));
                     }
                     let resolved = c.get("resolved").and_then(Value::as_bool).unwrap_or(false);
-                    if ui.small_button(if resolved { tl!("Reopen") } else { tl!("Resolve") }).clicked() {
+                    if command_button(app, ui, if resolved { tl!("Reopen") } else { tl!("Resolve") }, "review.resolveComment") {
                         let _ = app.run("review.resolveComment", json!({"id": id, "value": !resolved}));
                     }
-                    if ui.small_button(tl!("Delete")).clicked() {
+                    if command_button(app, ui, tl!("Delete"), "review.deleteComment") {
                         let _ = app.run("review.deleteComment", json!({"id": id}));
                     }
                 });
@@ -934,6 +915,11 @@ fn comments(app: &mut WordApp, ui: &mut Ui) {
             ui.add_space(6.0);
         }
     });
+}
+
+/// A small button on a comment, greyed out while `command` can't run.
+fn command_button(app: &WordApp, ui: &mut Ui, label: &str, command: &str) -> bool {
+    ui.add_enabled(crate::widgets::enabled(app, command), egui::Button::new(label).small()).clicked()
 }
 
 /// What a revision is, as the Reviewing Pane says it.
@@ -1086,10 +1072,12 @@ pub(crate) fn comment_editor(app: &mut WordApp, ui: &mut Ui, id: u32, font: Opti
     let Some((part, resolved)) = app.session.doc.comments.get(&id).map(|c| (c.part, c.resolved)) else { return false };
     let key = edit_key(app.session.document_id(), id);
     let mut text = ui.data(|d| d.get_temp::<String>(key)).unwrap_or_else(|| app.session.doc.plain_text(StoryRef::Part(part)));
-    // A resolved comment is read-only until it is reopened: its text can still be selected.
-    let locked = if resolved { text.clone() } else { String::new() };
+    // A resolved comment is read-only until it is reopened, and every one where comments can't
+    // change: its text can still be selected.
+    let read_only = resolved || !crate::widgets::enabled(app, "review.editComment");
+    let locked = if read_only { text.clone() } else { String::new() };
     let mut locked = locked.as_str();
-    let buffer: &mut dyn egui::TextBuffer = if resolved { &mut locked } else { &mut text };
+    let buffer: &mut dyn egui::TextBuffer = if read_only { &mut locked } else { &mut text };
     let mut edit = crate::widgets::text_box(buffer).desired_rows(1).desired_width(f32::INFINITY).hint_text(tl!("Add a comment"));
     if let Some(f) = font {
         edit = edit.font(f);
@@ -1129,11 +1117,24 @@ pub(crate) fn commit_comment(app: &mut WordApp, ctx: &egui::Context, id: u32) {
 }
 
 /// Write the comments and replies still being typed into their documents, all the open ones: a save
-/// has them, and a close sees them as unsaved changes. A refused one stays a draft, and says why.
-pub(crate) fn flush_comment_drafts(app: &mut WordApp) {
+/// has them, and a close sees them as unsaved changes. A refused one stays a draft, and says why:
+/// the reason is returned too.
+pub(crate) fn flush_comment_drafts(app: &mut WordApp) -> Option<String> {
     let documents: Vec<u64> = app.session.documents().iter().map(|d| d.id).collect();
-    flush_drafts_of(app, &documents, None);
+    let refused = flush_drafts_of(app, &documents, None);
     crate::a11y_pane::flush_draft(app);
+    refused
+}
+
+/// Whether text typed in a comment or reply of open document `document` isn't in the document: still
+/// being typed, or refused by a protected document.
+pub(crate) fn has_drafts(app: &WordApp, document: u64) -> bool {
+    let Some(ctx) = &app.ctx else { return false };
+    let Some(doc) = app.session.open_doc(document) else { return false };
+    doc.comments.iter().any(|(id, c)| {
+        let (edit, reply) = ctx.data(|d| (d.get_temp::<String>(edit_key(document, *id)), d.get_temp::<String>(reply_key(document, *id))));
+        edit.is_some_and(|text| text != doc.plain_text(StoryRef::Part(c.part))) || reply.is_some_and(|text| !text.trim().is_empty())
+    })
 }
 
 /// Before the discussion of comment `v` names is resolved: what is still being typed in it is written,
@@ -1149,8 +1150,9 @@ pub(crate) fn flush_discussion(app: &mut WordApp, v: &Value) {
 }
 
 /// Write the drafts of `documents`, only those in the discussion of comment `root` when one is given.
-fn flush_drafts_of(app: &mut WordApp, documents: &[u64], root: Option<u32>) {
-    let Some(ctx) = app.ctx.clone() else { return };
+/// Returns why one was refused.
+fn flush_drafts_of(app: &mut WordApp, documents: &[u64], root: Option<u32>) -> Option<String> {
+    let ctx = app.ctx.clone()?;
     let mut refused = None;
     for &document in documents {
         let drafts = |s: &doc4me_engine::Session| -> Vec<(u32, bool, String)> {
@@ -1185,9 +1187,10 @@ fn flush_drafts_of(app: &mut WordApp, documents: &[u64], root: Option<u32>) {
             }
         });
     }
-    if let Some(e) = refused {
-        app.status(e);
+    if let Some(e) = &refused {
+        app.status(e.clone());
     }
+    refused
 }
 
 /// The comment a reply to `id` answers: replies to a reply join its thread.

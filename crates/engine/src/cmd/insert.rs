@@ -2040,6 +2040,14 @@ fn symbol(s: &mut Session, v: &Value) -> CmdResult {
         return Err(CmdError::Params("char: 1–64 characters".into()));
     }
     let font = p::str(v, "font").map(str::trim).filter(|f| !f.is_empty());
+    // In an equation the symbol goes into it, in its math font. A symbol font's own characters have
+    // no meaning there: they go after it.
+    if s.math.is_some() {
+        if !c.chars().any(|c| ('\u{E000}'..='\u{F8FF}').contains(&c)) && !font.is_some_and(doc4me_doc::symbol_fonts::is_symbol_font) {
+            return super::equation::insert_symbol(s, v);
+        }
+        s.run("equation.exit", &json!({}))?;
+    }
     let Some(font) = font else {
         type_text(s, c)?;
         return sel_result(s);

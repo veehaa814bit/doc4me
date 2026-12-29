@@ -372,8 +372,22 @@ impl StyleForm {
             new_documents: false,
             message: String::new(),
         };
+        f.show_logical((rp.align, rp.indent_left / k, rp.indent_right / k));
         f.start = Some(Box::new(f.clone()));
         Some(f)
+    }
+
+    /// The alignment and the indents at the start and the end of a line, as the style keeps them.
+    /// The dialog shows them as seen on the page: a right-to-left line starts at the right.
+    fn logical(&self) -> (Align, f32, f32) {
+        let (start, end) = if self.rtl { (self.right, self.left) } else { (self.left, self.right) };
+        (align_of(&self.align).visual(self.rtl), start, end)
+    }
+
+    /// Shows this alignment and these start and end indents, for the direction the form has.
+    fn show_logical(&mut self, (align, start, end): (Align, f32, f32)) {
+        self.align = align_name(align.visual(self.rtl)).into();
+        (self.left, self.right) = if self.rtl { (end, start) } else { (start, end) };
     }
 
     /// Whether `pick` differs from the opening form (or there is none to compare with).
@@ -477,18 +491,11 @@ impl StyleForm {
         if !self.character {
             let p: ParaProps = serde_json::from_value(Value::Object(para.clone())).unwrap_or_default();
             let k = crate::options::unit().pt_per_unit();
-            if let Some(x) = p.align {
-                self.align = align_name(x).into();
-            }
+            let (align, start, end) = self.logical();
             if let Some(x) = p.bidi {
                 self.rtl = x;
             }
-            if let Some(x) = p.indent_left {
-                self.left = x / k;
-            }
-            if let Some(x) = p.indent_right {
-                self.right = x / k;
-            }
+            self.show_logical((p.align.unwrap_or(align), p.indent_left.map_or(start, |x| x / k), p.indent_right.map_or(end, |x| x / k)));
             if let Some(x) = p.indent_first {
                 self.first = x / k;
             }
@@ -646,12 +653,13 @@ impl StyleForm {
             _ => LineSpacing::Multiple(self.line.clamp(0.06, 132.0)),
         };
         let ch = |pick: fn(&StyleForm) -> u32| self.changed(pick);
+        let (align, start, end) = self.logical();
         let mut para: ParaProps = serde_json::from_value(Value::Object(self.extra_para.clone())).unwrap_or_default();
         para.overlay(&ParaProps {
-            align: self.changed(|f| f.align.clone()).then_some(align_of(&self.align)),
+            align: self.changed(|f| f.logical().0).then_some(align),
             bidi: self.changed(|f| f.rtl).then_some(self.rtl),
-            indent_left: ch(|f| f.left.to_bits()).then_some(self.left * k),
-            indent_right: ch(|f| f.right.to_bits()).then_some(self.right * k),
+            indent_left: ch(|f| f.logical().1.to_bits()).then_some(start * k),
+            indent_right: ch(|f| f.logical().2.to_bits()).then_some(end * k),
             indent_first: ch(|f| f.first.to_bits()).then_some(self.first * k),
             space_before: ch(|f| f.before.to_bits()).then_some(self.before.clamp(0.0, 1584.0)),
             space_after: ch(|f| f.after.to_bits()).then_some(self.after.clamp(0.0, 1584.0)),
@@ -865,7 +873,7 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, f: &mut StyleForm, back: &mut bool, 
     );
     ui.checkbox(&mut f.new_documents, tl!("New documents based on this template"));
     if !f.message.is_empty() {
-        ui.colored_label(crate::theme::Tokens::get(ui.ctx()).red, f.message.as_str());
+        ui.colored_label(crate::theme::Tokens::get(ui.ctx()).red, crate::i18n::refusal(f.message.as_str()));
     }
     let mut reset = false;
     let mut reset_parent = false;
@@ -885,10 +893,9 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, f: &mut StyleForm, back: &mut bool, 
         reset = ui.button(tl!("Reset")).clicked();
         reset_parent = ui.button(tl!("Reset to Parent")).clicked();
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let keys = !crate::colors::is_open(ui.ctx());
-            cancel = ui.button(tl!("Cancel")).clicked() || (keys && ui.input(|i| i.key_pressed(egui::Key::Escape)));
+            cancel = ui.button(tl!("Cancel")).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape));
             apply = ui.button(tl!("Apply")).clicked();
-            ok = ui.add(crate::widgets::primary_button(ui, tl!("OK"))).clicked() || (keys && ui.input(|i| i.key_pressed(egui::Key::Enter)));
+            ok = crate::dialog_keys::answered(&ui.add(crate::widgets::primary_button(ui, tl!("OK"))));
         });
     });
     if let Some(which) = format {
@@ -1047,7 +1054,7 @@ fn font_page(app: &mut WordApp, ui: &mut Ui, f: &mut StyleForm) {
     egui::Grid::new("ms_color").num_columns(2).spacing(vec2(8.0, 8.0)).show(ui, |ui| {
         ui.label(tl!("Font color:"));
         let theme = app.session.doc.settings.theme_colors.clone();
-        crate::dialogs::color_field(ui, &theme, &mut f.color, "Automatic", "auto");
+        crate::dialogs::color_field(ui, tl!("Font color:"), &theme, &mut f.color, "Automatic", "auto");
         ui.end_row();
     });
 }
@@ -1060,7 +1067,7 @@ fn effects_page(app: &mut WordApp, ui: &mut Ui, f: &mut StyleForm) {
         ui.end_row();
         ui.label(tl!("Underline color:"));
         let theme = app.session.doc.settings.theme_colors.clone();
-        crate::dialogs::color_field(ui, &theme, &mut f.underline_color, "Automatic", "auto");
+        crate::dialogs::color_field(ui, tl!("Underline color:"), &theme, &mut f.underline_color, "Automatic", "auto");
         ui.end_row();
     });
     heading(ui, "Effects");
@@ -1306,14 +1313,14 @@ fn borders_page(app: &mut WordApp, ui: &mut Ui, f: &mut StyleForm) {
         ui.end_row();
         ui.label(tl!("Color:"));
         let theme = app.session.doc.settings.theme_colors.clone();
-        crate::dialogs::color_field(ui, &theme, &mut f.border_color, "Automatic", "auto");
+        crate::dialogs::color_field(ui, tl!("Color:"), &theme, &mut f.border_color, "Automatic", "auto");
         ui.end_row();
     });
     heading(ui, "Shading");
     egui::Grid::new("ms_shade").num_columns(2).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
         ui.label(tl!("Fill:"));
         let theme = app.session.doc.settings.theme_colors.clone();
-        crate::dialogs::color_field(ui, &theme, &mut f.shading, "No Color", "");
+        crate::dialogs::color_field(ui, tl!("Fill:"), &theme, &mut f.shading, "No Color", "");
         ui.end_row();
     });
 }
@@ -1389,7 +1396,7 @@ fn area_page(app: &WordApp, ui: &mut Ui, f: &mut StyleForm) {
     egui::Grid::new("ms_area").num_columns(2).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
         ui.label(tl!("Fill:"));
         let theme = app.session.doc.settings.theme_colors.clone();
-        crate::dialogs::color_field(ui, &theme, &mut f.shading, "No Color", "");
+        crate::dialogs::color_field(ui, tl!("Fill:"), &theme, &mut f.shading, "No Color", "");
         ui.end_row();
     });
 }
@@ -1414,8 +1421,14 @@ fn alignment_page(ui: &mut Ui, f: &mut StyleForm) {
         ui.radio_value(&mut f.align, v.to_string(), tl!(l));
     }
     heading(ui, "Text direction");
+    // Turned round, a line starts at the other side: the sides shown change over with it.
+    let logical = f.logical();
+    let was = f.rtl;
     ui.horizontal(|ui| {
         ui.radio_value(&mut f.rtl, false, tl!("Left-to-right"));
         ui.radio_value(&mut f.rtl, true, tl!("Right-to-left"));
     });
+    if f.rtl != was {
+        f.show_logical(logical);
+    }
 }

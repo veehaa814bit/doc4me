@@ -184,3 +184,144 @@ fn clicking_beside_the_back_arrow_does_not_close_the_file_page() {
     h.run_steps(4);
     assert!(h.state().ui.backstage, "clicking beside the arrow leaves the File page open");
 }
+
+/// Print page rows over a printer that answers every job with `answer`.
+fn printing(answer: Result<String, String>) -> crate::window_rig::Window {
+    let services = crate::Services {
+        printers: Some(Box::new(|| {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let _ = tx.send(Ok(vec![crate::printing::Printer { name: "Test Printer".into(), default: true }]));
+            rx
+        })),
+        print_native: Some(Box::new(move |_, _, _, _, _| {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let _ = tx.send(answer.clone());
+            rx
+        })),
+        ..Default::default()
+    };
+    let session = doc4me_engine::Session::new(doc4me_doc::Document::from_text("Some text"));
+    let mut h = crate::window_app::harness(crate::WordApp::new(session, services));
+    open_print(&mut h);
+    crate::window_rig::frames(&mut h, 4);
+    assert!(h.state().printing.ready(), "the printer is found");
+    h
+}
+
+fn open_print(h: &mut crate::window_rig::Window) {
+    h.state_mut().run("ui.backstage", serde_json::json!({"value": true, "page": "print"})).unwrap();
+    crate::window_rig::frames(h, 4);
+}
+
+/// A job that is away brings the document back, as Save does; one that fails stays on the Print
+/// page, beside the settings that may put it right.
+#[test]
+fn a_print_job_sent_returns_to_the_document() {
+    for (answer, open) in [(Ok("job 7".to_string()), false), (Err("no paper".to_string()), true)] {
+        let mut h = printing(answer);
+        h.state_mut().run("ui.print", serde_json::json!({})).unwrap();
+        crate::window_rig::frames(&mut h, 4);
+        assert_eq!(h.state().ui.backstage, open);
+        assert_eq!(h.query_by_label_contains("no paper").is_some(), open);
+        if !open {
+            h.event(egui::Event::Text("Typed ".into()));
+            crate::window_rig::frames(&mut h, 2);
+            assert!(crate::window_app::body_text(h.state()).contains("Typed"), "the document has the keyboard");
+        }
+    }
+}
+
+/// Opened again, the Print page doesn't repeat how the last job went; a retry that fails with the
+/// very same words is news, and so is a failure nobody was shown.
+#[test]
+fn the_print_page_says_each_result_once() {
+    let mut h = printing(Err("no paper".into()));
+    let shown = |h: &crate::window_rig::Window| h.query_by_label_contains("no paper").is_some();
+    h.state_mut().run("ui.print", serde_json::json!({})).unwrap();
+    crate::window_rig::frames(&mut h, 4);
+    assert!(shown(&h));
+    let reopen = |h: &mut crate::window_rig::Window| {
+        h.state_mut().ui.backstage = false;
+        crate::window_rig::frames(h, 4);
+        open_print(h);
+    };
+    reopen(&mut h);
+    assert!(!shown(&h), "said before");
+    h.state_mut().run("ui.print", serde_json::json!({})).unwrap();
+    crate::window_rig::frames(&mut h, 4);
+    assert!(shown(&h), "the same failure of a new job");
+    // One that arrives while another page of File is up is shown when Print opens.
+    h.state_mut().run("ui.backstage", serde_json::json!({"value": true, "page": "info"})).unwrap();
+    crate::window_rig::frames(&mut h, 4);
+    h.state_mut().run("ui.print", serde_json::json!({})).unwrap();
+    crate::window_rig::frames(&mut h, 4);
+    open_print(&mut h);
+    assert!(shown(&h));
+}
+
+fn write_template(path: &std::path::Path, text: &str) {
+    let bytes = doc4me_engine::io::save_bytes("t.dotx", &doc4me_doc::Document::from_text(text)).unwrap();
+    std::fs::write(path, bytes).unwrap();
+}
+
+fn new_page_with(dir: Option<std::path::PathBuf>) -> crate::window_rig::Window {
+    let services = Services { templates_dir: dir, ..Default::default() };
+    let a = WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::new()), services);
+    file_page(a, "new")
+}
+
+/// The person's own templates are page cards, by subfolder; the search covers them; a click makes
+/// a new document from one.
+#[test]
+fn new_shows_personal_templates_as_pages() {
+    let button = egui::accesskit::Role::Button;
+    let dir = personal_dir("cards");
+    write_template(&dir.join("Team memo.dotx"), "Memo from the template");
+    std::fs::create_dir_all(dir.join("Legal")).unwrap();
+    write_template(&dir.join("Legal").join("Contract.dotx"), "Contract");
+    let mut h = new_page_with(Some(dir.clone()));
+    let card = h.get_by_role_and_label(button, "Team memo").rect();
+    assert!(card.height() > card.width(), "a page: {card:?}");
+    assert!(h.query_by_role_and_label(button, "Legal · Contract").is_some() && h.query_by_label("Legal").is_some());
+    assert!(h.query_by_role_and_label(button, "Report").is_some(), "the built-in ones have names too");
+    h.get_by_role_and_label(button, "Team memo").click();
+    h.run_steps(4);
+    assert!(!h.state().ui.backstage && h.state().session.path.is_none());
+    assert!(h.state().session.doc.plain_text(doc4me_doc::StoryRef::Body).contains("Memo from the template"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A folder without templates, or not made yet, says where they come from; with no folder there is
+/// no such section.
+#[test]
+fn an_empty_templates_folder_says_where_templates_come_from() {
+    const HINT: &str = "Templates you save in your templates folder show up here.";
+    let dir = personal_dir("none").join("Templates");
+    let h = new_page_with(Some(dir.clone()));
+    assert!(h.query_by_label(HINT).is_some());
+    assert!(!dir.exists(), "looking doesn't make the folder");
+    assert!(new_page_with(None).query_by_label("Personal templates").is_none());
+}
+
+/// The folder is read when New opens and on Refresh, not on every frame.
+#[test]
+fn personal_templates_are_read_on_each_visit_and_on_refresh() {
+    let dir = personal_dir("refresh");
+    write_template(&dir.join("First.dotx"), "x");
+    let mut h = new_page_with(Some(dir.clone()));
+    let shown = |h: &egui_kittest::Harness<'_, WordApp>, name: &str| h.query_by_role_and_label(egui::accesskit::Role::Button, name).is_some();
+    assert!(shown(&h, "First"));
+    write_template(&dir.join("Second.dotx"), "y");
+    h.run_steps(8);
+    assert!(!shown(&h, "Second"), "not read again while New stays open");
+    h.get_by_label("Refresh").click();
+    h.run_steps(3);
+    assert!(shown(&h, "Second"));
+    h.state_mut().run("ui.backstage", json!({"value": true, "page": "open"})).unwrap();
+    h.run_steps(3);
+    write_template(&dir.join("Third.dotx"), "z");
+    h.state_mut().run("ui.backstage", json!({"value": true, "page": "new"})).unwrap();
+    h.run_steps(3);
+    assert!(shown(&h, "Third"), "a new visit reads it");
+    let _ = std::fs::remove_dir_all(&dir);
+}

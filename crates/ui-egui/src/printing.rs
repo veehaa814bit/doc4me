@@ -77,9 +77,19 @@ pub struct State {
     discovery: Option<Receiver<Result<Vec<Printer>, String>>>,
     submission: Option<Receiver<Result<String, String>>>,
     handover: Handover,
+    /// How the last job went has been said, in the status bar or on the Print page.
+    pub(crate) told: bool,
+    /// The Print page was opened again after it was: it isn't repeated there.
+    pub(crate) old_news: bool,
 }
 
 impl State {
+    /// The Print page has just been opened: a result that was said before isn't news.
+    pub(crate) fn opened(&mut self) {
+        let result = matches!(self.message, Some(Feedback::Submitted(_) | Feedback::Failed(_) | Feedback::WorkerStopped | Feedback::Cancelled));
+        self.old_news = self.told && result;
+    }
+
     pub fn busy(&self) -> bool {
         self.submission.is_some()
     }
@@ -255,8 +265,9 @@ pub fn show(state: &mut State, ui: &mut egui::Ui, discover: &Discover, translate
         grayscale: translate("Grayscale"),
     };
     state.show(ui, discover, &labels);
-    if let Some(message) = &state.message {
+    if let Some(message) = state.message.as_ref().filter(|_| !state.old_news) {
         ui.label(feedback(message, translate));
+        state.told = true;
     }
 }
 

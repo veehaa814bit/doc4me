@@ -79,7 +79,7 @@ pub fn templates(app: &mut WordApp, ui: &mut Ui, f: &mut TemplatesForm) -> bool 
     ui.add_space(6.0);
     let organizer = ui.button(tl!("Organizer…")).clicked();
     if !f.message.is_empty() {
-        ui.add(egui::Label::new(egui::RichText::new(f.message.as_str()).small().color(ui.visuals().error_fg_color)).wrap());
+        ui.add(egui::Label::new(egui::RichText::new(crate::i18n::refusal(f.message.as_str())).small().color(ui.visuals().error_fg_color)).wrap());
     }
     let (ok, cancel) = buttons(ui, tl!("OK"));
     if organizer {
@@ -236,7 +236,7 @@ pub fn organizer(app: &mut WordApp, ui: &mut Ui, f: &mut OrganizerForm) -> bool 
         ui.horizontal(|ui| {
             ui.label(tl!("Name:"));
             let r = ui.add(crate::widgets::text_line(new).desired_width(220.0));
-            renamed = ui.button(tl!("OK")).clicked() || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
+            renamed = ui.button(tl!("OK")).clicked() || crate::dialog_keys::enter_in(&r);
         });
     }
     if renamed && let Some(new) = f.rename.take() {
@@ -244,7 +244,7 @@ pub fn organizer(app: &mut WordApp, ui: &mut Ui, f: &mut OrganizerForm) -> bool 
         f.message = r.err().unwrap_or_default();
     }
     if !f.message.is_empty() {
-        ui.add(egui::Label::new(egui::RichText::new(f.message.as_str()).small().color(ui.visuals().error_fg_color)).wrap());
+        ui.add(egui::Label::new(egui::RichText::new(crate::i18n::refusal(f.message.as_str())).small().color(ui.visuals().error_fg_color)).wrap());
     }
     // Escape while renaming only stops renaming.
     if f.rename.is_some() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
