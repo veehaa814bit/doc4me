@@ -213,6 +213,36 @@ fn frame_zero_side_is_automatic() {
     }
 }
 
+/// Word takes a frame's vertical position of 0, or none, on the page or its margins for "where the
+/// text is" and writes 1 for the very top; one beside its paragraph keeps its 0.
+#[test]
+fn a_frame_with_no_vertical_position_is_in_line_with_its_text() {
+    use doc4me_doc::para::Anchor;
+    let cases = [
+        (r#"w:w="2400" w:vAnchor="page" w:hAnchor="page" w:x="100""#, true, 0.0),
+        (r#"w:w="2400" w:vAnchor="margin" w:y="0""#, true, 0.0),
+        (r#"w:w="2400" w:vAnchor="page" w:y="1""#, false, 0.05),
+        (r#"w:w="2400" w:vAnchor="page" w:yAlign="top""#, false, 0.0),
+        (r#"w:w="2400" w:vAnchor="text" w:y="0""#, false, 0.0),
+    ];
+    for (attrs, inline, y) in cases {
+        let mut document = read_body(&format!(r#"<w:p><w:pPr><w:framePr {attrs}/></w:pPr><w:r><w:t>Framed</w:t></w:r></w:p>"#));
+        for pass in ["read", "read back"] {
+            let frame = paras(&document)[0].props.frame.clone().unwrap();
+            assert_eq!(frame.v_inline, inline, "{attrs}, {pass}");
+            assert!((frame.y - y).abs() < 0.001, "{attrs}, {pass}: {}", frame.y);
+            document = doc4me_docx::read(&doc4me_docx::write(&document).unwrap()).unwrap();
+        }
+    }
+    // One set to the page's very top here stays there.
+    let mut document = read_body(r#"<w:p><w:pPr><w:framePr w:w="2400" w:vAnchor="page" w:y="1440"/></w:pPr><w:r><w:t>Framed</w:t></w:r></w:p>"#);
+    let p = document.para_mut(doc4me_doc::StoryRef::Body, &doc4me_doc::Path::top(0)).unwrap();
+    p.props.frame.as_mut().unwrap().y = 0.0;
+    let again = doc4me_docx::read(&doc4me_docx::write(&document).unwrap()).unwrap();
+    let frame = paras(&again)[0].props.frame.clone().unwrap();
+    assert!(!frame.v_inline && frame.v_rel == Anchor::Page && frame.y < 0.1, "{frame:?}");
+}
+
 fn paras(d: &Document) -> Vec<&Paragraph> {
     d.body.iter().filter_map(|b| b.as_para()).collect()
 }

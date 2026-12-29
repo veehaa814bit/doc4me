@@ -15,7 +15,7 @@ use doc4me_fonts::FaceRef;
 use doc4me_fonts::ShapeContext;
 
 use crate::NumeralMode;
-use crate::fields::{FIELD_SHADING, FieldCtx, field_code_text, field_text_on};
+use crate::fields::{FIELD_SHADING, FieldCtx, field_code_text, field_text_on, reference_link};
 
 /// A face at a size with the formatting needed to draw it.
 #[derive(Clone, Debug)]
@@ -41,7 +41,6 @@ pub struct StyleRun {
 }
 
 impl StyleRun {
-    /// The size the face's glyphs are drawn at.
     /// How much larger the full size of a superscript or subscript is than the size it is drawn
     /// at; `None` for other text, and for Word 2010's higher Calibri superscripts, which do make
     /// their line taller.
@@ -51,6 +50,14 @@ impl StyleRun {
         (!plain && draw > 0.0).then(|| self.rc.size / draw)
     }
 
+    /// How far a paragraph mark alone on its line reaches above and below the baseline: moved up or
+    /// down with a raised or lowered one (`w:position`), as text is.
+    fn mark_extent(&self) -> (f32, f32) {
+        let rise = doc4me_geom::finite(self.rc.position);
+        ((self.ascent + rise).max(0.0), (self.descent - rise).max(0.0))
+    }
+
+    /// The size the face's glyphs are drawn at.
     pub fn glyph_size(&self) -> f32 {
         self.size * self.glyph_scale
     }
@@ -95,13 +102,17 @@ pub struct Cluster {
     pub break_after: bool,
     /// Height above the baseline for objects (images), points.
     pub obj_h: f32,
-    /// Depth below the baseline for objects (equations), points.
+    /// Depth below the baseline for objects (equations), points. A drawing's is how far its run's
+    /// position lowers it (negative: raises it), its `obj_h` staying its height.
     pub obj_d: f32,
     /// The cluster is a decimal separator (decimal tabs align on it).
     pub dot: bool,
     /// Text that is only white space other than a plain space (an en space, U+2002): it
     /// doesn't make a line taller when it trails the line's last text, like a space.
     pub blank: bool,
+    /// The kerning between this cluster and the next (part of `adv`, usually negative): a line
+    /// that ends between them lays the cluster out without it.
+    pub kern: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -182,6 +193,14 @@ impl VisCl {
 /// Width of a paragraph mark's box, points: what a selection running past the paragraph's end
 /// highlights, and how much room the mark takes for assistive technology.
 pub const PARA_MARK_WIDTH: f32 = 5.0;
+
+impl Cluster {
+    /// The baseline a drawing stands on in a line whose text's is `base`: raised or lowered with
+    /// its run, but never with its top below the line's (Word).
+    pub fn object_base(&self, base: f32) -> f32 {
+        base + self.obj_d.min(self.obj_h)
+    }
+}
 
 impl Line {
     /// Height needed at a page margin: multiple spacing's trailing leading may extend below
@@ -333,7 +352,7 @@ pub struct ParaLayout {
     pub clusters: Vec<Cluster>,
     pub lines: Vec<Line>,
     /// The paragraph mark's style (an index into `styles`).
-    mark_style: u32,
+    pub(crate) mark_style: u32,
     /// Its first line shares the last line of the paragraph before it (see [`ParaEnv::joined`]).
     pub joined: bool,
     /// The height rows are tried at beside floating objects.
@@ -352,6 +371,12 @@ pub struct ParaLayout {
     pub drop_cap: Option<(usize, u8, f32)>,
     /// Clusters after which the line may break with a hyphen (soft hyphens, auto hyphenation), sorted.
     pub hyph_after: Vec<u32>,
+    /// By cluster: whether a justified line may widen the gap after it although no space is there
+    /// (between syllables of a script written without spaces, [`mark_syllable_gaps`]).
+    syllable_gaps: Vec<bool>,
+    /// Starts of clusters inside a grapheme ([`joined_cluster_starts`]), sorted: never a caret
+    /// place nor a line end.
+    joined_cluster_starts: Vec<usize>,
     /// Bidi embedding level of each byte of the paragraph text (UAX #9, before the per-line
     /// rule L1). Empty when the paragraph is plain left-to-right text.
     pub bidi_levels: Vec<u8>,
@@ -523,6 +548,8 @@ fn snap_chars(b: &mut Builder, text: &str, grid: &Grid) {
             g.dx += shift;
         }
         c.adv = adv;
+        // The width in whole cells no longer includes the kerning.
+        c.kern = 0.0;
     }
 }
 
@@ -645,6 +672,17 @@ pub fn drawn_family(doc: &Document, family: &str) -> String {
 /// Use a DOCX font-table alternate only when the requested family is unavailable. Keep the
 /// original name in `ResolvedChar` so formatting and round-trip serialization stay unchanged.
 pub(crate) fn font_for_document<'a>(doc: &'a Document, family: &'a str) -> Cow<'a, str> {
+    lookup_family(doc, family, true)
+}
+
+/// The family a run's complex-script (`w:cs`) or East Asian (`w:eastAsia`) font is drawn in:
+/// [`font_for_document`] without the core font a missing one's name starts with, whose letters
+/// aren't the script's; the script's own fallback draws what the font's substitute lacks.
+fn script_font_for_document<'a>(doc: &'a Document, family: &'a str) -> Cow<'a, str> {
+    lookup_family(doc, family, false)
+}
+
+fn lookup_family<'a>(doc: &'a Document, family: &'a str, run_font: bool) -> Cow<'a, str> {
     // A list of fallbacks is the one of them that can be drawn; when none can, the whole list is
     // in the file's roman or modern class when one of its names is.
     if family.contains(';') && !doc.font_aliases.contains_key(&family.trim().to_lowercase()) {
@@ -655,7 +693,7 @@ pub(crate) fn font_for_document<'a>(doc: &'a Document, family: &'a str) -> Cow<'
                 return Cow::Borrowed("Cambria");
             }
         }
-        return if one.contains(';') { Cow::Borrowed(one) } else { font_for_document(doc, one) };
+        return if one.contains(';') { Cow::Borrowed(one) } else { lookup_family(doc, one, run_font) };
     }
     let named = font_for_aliases(&doc.font_aliases, family);
     // An alternate that can be drawn, or the font itself.
@@ -668,7 +706,8 @@ pub(crate) fn font_for_document<'a>(doc: &'a Document, family: &'a str) -> Cow<'
     let f = family.trim().to_ascii_lowercase();
     let core = [("arial", "Arial"), ("helv", "Arial"), ("times", "Times New Roman"), ("courier", "Courier New"), ("segoe ui", "Segoe UI")]
         .into_iter()
-        .find_map(|(start, core)| f.starts_with(start).then_some(core));
+        .find_map(|(start, core)| f.starts_with(start).then_some(core))
+        .filter(|_| run_font);
     let listed = |list: &[String]| list.iter().any(|r| r.eq_ignore_ascii_case(family.trim()));
     let alternate = || doc.font_aliases.get(&family.trim().to_lowercase()).is_some_and(|a| !a.alternate.trim().is_empty());
     match core {
@@ -679,6 +718,29 @@ pub(crate) fn font_for_document<'a>(doc: &'a Document, family: &'a str) -> Cow<'
         None if listed(&doc.settings.modern_fonts) => Cow::Borrowed(if alternate() { "Cambria" } else { "Calibri" }),
         None => named,
     }
+}
+
+/// Whether `text` in `font`, a Thai font that isn't installed, is drawn in the Thai font standing in
+/// for it although the file's font table names an alternate: the alternate (`Cordia New` often names
+/// Microsoft Sans Serif) lacks some of the text's Thai or Latin characters and the stand-in has them
+/// all. One face draws the Thai letters and the Latin letters, digits and ฿ beside them, at one size
+/// (WordCraft #1549, MIT OR Apache-2.0). Text the alternate covers keeps it.
+pub(crate) fn thai_stand_in(doc: &Document, font: &str, (bold, italic): (bool, bool), text: &str) -> bool {
+    let thai_or_latin =
+        |c: &char| matches!(u32::from(*c), 0x21..=0x24F | 0xE00..=0xE7F) && !c.is_whitespace() && !c.is_control() && *c != SOFT_HYPHEN;
+    if doc.font_aliases.is_empty() || !doc4me_fonts::word::is_thai_family(font) || doc4me_fonts::FontDb::global().has_family(font) {
+        return false;
+    }
+    let family = font_for_document(doc, font);
+    if family.eq_ignore_ascii_case(font) {
+        return false;
+    }
+    let alternate = doc4me_fonts::word::resolve(&family, bold, italic).face;
+    if text.chars().filter(thai_or_latin).all(|c| alternate.covers(c)) {
+        return false;
+    }
+    let stand_in = doc4me_fonts::word::resolve(font, bold, italic).face;
+    text.chars().filter(thai_or_latin).all(|c| stand_in.covers(c))
 }
 
 /// Use a DOCX font-table alternate only when the requested family isn't installed.
@@ -702,6 +764,19 @@ pub(crate) fn digit_hyphen_breaks(text: &str) -> Vec<usize> {
     (1..b.len().saturating_sub(1)).filter(|&i| b[i] == b'-' && b[i - 1].is_ascii_alphanumeric() && b[i + 1].is_ascii_digit()).map(|i| i + 1).collect()
 }
 
+/// How a piece of text asks its font for its scale and line ([`Builder::style_for`]).
+#[derive(Clone, Copy, Default)]
+struct Piece {
+    /// Complex-script text, which a substitute may scale apart from Latin text.
+    thai: bool,
+    /// A fallback face draws letters the requested font holds in Word.
+    requested_has: bool,
+    /// The fallback face draws only emoji or dingbats.
+    pictographs: bool,
+    /// Drawn in the font's own Thai stand-in, not the file's alternate ([`thai_stand_in`]).
+    stand_in: bool,
+}
+
 /// What a piece of text is shaped as: one face, case, script formatting and direction.
 #[derive(Clone, Copy)]
 struct SegKey {
@@ -721,7 +796,7 @@ impl SegKey {
 
 /// Combining marks and joiners (bidi classes NSM, BN: harakat, ZWNJ, ZWJ) belong to the
 /// character before them: same font, same shaping run, so Arabic joining isn't broken.
-fn is_mark(c: char) -> bool {
+pub(crate) fn is_mark(c: char) -> bool {
     use unicode_bidi::BidiClass::{BN, NSM};
     matches!(unicode_bidi::bidi_class(c), NSM | BN) && !c.is_control()
 }
@@ -874,6 +949,24 @@ fn east_asian_when_hinted(c: char) -> bool {
     )
 }
 
+/// Whether `face` draws `cluster`, a character and its combining marks, with no missing glyph.
+/// The shaper composes a pair the face has a precomposed glyph for (`=` and U+0338 as `≠`), so a
+/// face without the mark itself can still draw the pair.
+fn draws_all(face: FaceRef, cluster: &str) -> bool {
+    let glyphs = doc4me_fonts::shape(&face, cluster, &[], |c| c);
+    !glyphs.is_empty() && glyphs.iter().all(|g| g.gid != 0)
+}
+
+/// A face other than `current` that draws all of `cluster`: the run's own font when it does, else
+/// the first face in fallback order with every character of it that draws something.
+fn cluster_face(cluster: &str, current: FaceRef, primary: FaceRef, bold: bool, italic: bool) -> Option<FaceRef> {
+    if primary.id() != current.id() && draws_all(primary, cluster) {
+        return Some(primary);
+    }
+    let chars: Vec<char> = cluster.chars().filter(|c| draws_something(*c)).collect();
+    doc4me_fonts::FontDb::global().fallback_for_run(&chars, primary.id(), bold, italic).map(|f| FaceRef::of(&f))
+}
+
 impl<'a> Builder<'a> {
     /// Displayed form of `c` at run-relative byte `at` (Word › Numeral): one char in, one
     /// char out. `rtl` is the shaping direction; in Context mode `context` (from
@@ -886,7 +979,7 @@ impl<'a> Builder<'a> {
 
     /// Style index for a resolved char in `face` (caps-scaled `size` override for small caps).
     fn style(&mut self, rc: &Arc<ResolvedChar>, face_override: Option<FaceRef>, small: bool) -> u32 {
-        self.style_for(rc, face_override, small, false, false, false)
+        self.style_for(rc, face_override, small, Piece::default())
     }
 
     /// [`Self::style`] for Thai (or other complex-script) text when `thai`: a substitute with a
@@ -903,11 +996,13 @@ impl<'a> Builder<'a> {
         rc: &Arc<ResolvedChar>,
         face_override: Option<FaceRef>,
         small: bool,
-        thai: bool,
-        requested_has: bool,
-        pictographs: bool,
+        Piece { thai, requested_has, pictographs, stand_in }: Piece,
     ) -> u32 {
-        let family = font_for_document(self.env.doc, &rc.font);
+        let family = match (stand_in, thai) {
+            (true, _) => Cow::Borrowed(rc.font.as_str()),
+            (false, true) => script_font_for_document(self.env.doc, &rc.font),
+            (false, false) => font_for_document(self.env.doc, &rc.font),
+        };
         let r = doc4me_fonts::word::resolve(&family, rc.bold, rc.italic);
         let substituted = r.substituted || !doc4me_fonts::word::names_family(&rc.font, &family);
         let face = face_override.unwrap_or(r.face);
@@ -1073,7 +1168,8 @@ impl<'a> Builder<'a> {
         // Complex-script characters (Persian, Arabic…) use the run's complex-script font, size,
         // bold and italic.
         let rc_cs: Option<Arc<ResolvedChar>> = text.chars().any(|c| rc.uses_complex(c)).then(|| Arc::new(rc.complex()));
-        let primary_family = font_for_document(self.env.doc, &rc.font);
+        let thai_run = thai_stand_in(self.env.doc, &rc.font, (rc.bold, rc.italic), text);
+        let primary_family = if thai_run { Cow::Borrowed(rc.font.as_str()) } else { font_for_document(self.env.doc, &rc.font) };
         let primary_r = doc4me_fonts::word::resolve(&primary_family, rc.bold, rc.italic);
         let primary = primary_r.face;
         // A Symbol or Wingdings character (U+F000 + its code) without that font, or in a face
@@ -1081,8 +1177,9 @@ impl<'a> Builder<'a> {
         // labels do: zenodo-048's footer brackets (Symbol F05B/F05D) are 2.3 pt wide in Word's
         // PDF, where a fallback face's 7 pt private-use boxes pushed a word onto another line.
         let sym = |c: char| symbol_char_for_draw(&rc.font, c, &primary_r);
+        let thai_cs = rc_cs.as_ref().is_some_and(|r| thai_stand_in(self.env.doc, &r.font, (r.bold, r.italic), text));
         let resolved_cs: Option<(FaceRef, bool)> = rc_cs.as_ref().map(|r| {
-            let family = font_for_document(self.env.doc, &r.font);
+            let family = if thai_cs { Cow::Borrowed(r.font.as_str()) } else { script_font_for_document(self.env.doc, &r.font) };
             let resolved = doc4me_fonts::word::resolve(&family, r.bold, r.italic);
             (resolved.face, resolved.substituted || !doc4me_fonts::word::names_family(&r.font, &family))
         });
@@ -1094,7 +1191,7 @@ impl<'a> Builder<'a> {
             .as_deref()
             .filter(|f| !f.eq_ignore_ascii_case(&rc.font) && text.chars().any(|c| east_asian(c) || (rc.hint_ea && east_asian_when_hinted(c))))
             .map(|f| {
-                let family = font_for_document(self.env.doc, f);
+                let family = script_font_for_document(self.env.doc, f);
                 (f, doc4me_fonts::word::resolve(&family, rc.bold, rc.italic))
             });
         let primary_ea = wanted_ea.filter(|(_, r)| !r.substituted).map(|(_, r)| r.face);
@@ -1113,7 +1210,7 @@ impl<'a> Builder<'a> {
             if ea.is_empty() {
                 None
             } else {
-                doc4me_fonts::FontDb::global().fallback_for_east_asian(&ea, primary.id(), rc.bold, rc.italic).map(|f| FaceRef::of(&f))
+                doc4me_fonts::FontDb::global().fallback_for_run(&ea, primary.id(), rc.bold, rc.italic).map(|f| FaceRef::of(&f))
             }
         };
         // The font table's alternate for the requested font, when that font is installed here and
@@ -1144,6 +1241,10 @@ impl<'a> Builder<'a> {
         let mut seg_start = 0;
         let mut cur: Option<SegKey> = None;
         let mut segs: Vec<(usize, usize, SegKey)> = Vec::new();
+        // The character the marks after it belong to: where it starts, and as drawn.
+        let mut base_char: Option<(usize, char)> = None;
+        // The character whose cluster was matched, and whether its marks stay with it.
+        let mut matched: Option<(usize, bool)> = None;
         for (i, c) in text.char_indices() {
             let rtl = use_levels && self.levels.get(base + i).is_some_and(|l| l % 2 == 1);
             // Displayed form (Word › Numeral): one char in, one char out. Coverage and the
@@ -1156,8 +1257,50 @@ impl<'a> Builder<'a> {
                 _ => rc_cs.is_some() && rc.uses_complex(dc),
             };
             let prim = if complex { primary_cs.unwrap_or(primary) } else { primary };
+            let (bold, italic) = if complex { (rc.bold_cs, rc.italic_cs) } else { (rc.bold, rc.italic) };
+            // A mark stays in the face of the character it belongs to (Arabic harakat with their
+            // letter, so the letters join) while that face draws it. When it doesn't, the
+            // character and its marks go together to a face that draws them all (CSS Fonts 4
+            // §5.3, cluster matching). With no such face, a mark in left-to-right text that isn't
+            // complex script is matched on its own like any other character; elsewhere it stays
+            // with its letter. A cluster is matched once, at its first mark the face lacks:
+            // matching it again at every later mark would make a long run of marks quadratic.
+            let mut with_base = false;
+            if let Some(k) = cur.filter(|_| mark) {
+                let current = k.face.unwrap_or(prim);
+                with_base = !draws_something(c) || current.covers(dc);
+                if !with_base {
+                    let at = base_char.filter(|(at, _)| *at >= seg_start);
+                    with_base = match (at, matched) {
+                        (Some((at, _)), Some((done, stays))) if done == at => stays,
+                        (Some((at, b)), _) => {
+                            let marks = text.get(at..).unwrap_or("").chars().skip(1).map(sym).take_while(|m| is_mark(*m));
+                            let all: String = std::iter::once(b).chain(marks).collect();
+                            let stays = if draws_all(current, &all) {
+                                true
+                            } else if let Some(f) = cluster_face(&all, current, prim, bold, italic) {
+                                // The character goes to that face with its marks.
+                                if at > seg_start {
+                                    segs.push((seg_start, at, k));
+                                    seg_start = at;
+                                }
+                                cur = Some(SegKey { face: (f.id() != prim.id()).then_some(f), ..k });
+                                true
+                            } else {
+                                k.complex || k.rtl
+                            };
+                            matched = Some((at, stays));
+                            stays
+                        }
+                        (None, _) => k.complex || k.rtl,
+                    };
+                }
+            }
+            if !mark {
+                base_char = (!c.is_control() && c != OBJ).then_some((i, dc));
+            }
             let face = match cur {
-                Some(k) if mark => k.face,
+                Some(k) if with_base => k.face,
                 _ if !complex && (east_asian(c) || (rc.hint_ea && east_asian_when_hinted(c))) && primary_ea.is_some_and(|f| f.covers(c)) => {
                     primary_ea
                 }
@@ -1167,12 +1310,14 @@ impl<'a> Builder<'a> {
                 // The run's unified East Asian face, when one face covers the whole run.
                 _ if !complex && ea_face.is_some() && crate::kinsoku::is_east_asian(c) => ea_face,
                 _ if !complex && alias_face.is_some_and(|f| f.covers(dc)) => alias_face,
-                _ => {
-                    let (bold, italic) = if complex { (rc.bold_cs, rc.italic_cs) } else { (rc.bold, rc.italic) };
-                    doc4me_fonts::FontDb::global().fallback_styled(dc, prim.id(), bold, italic).map(|f| FaceRef::of(&f))
-                }
+                _ => doc4me_fonts::FontDb::global().fallback_styled(dc, prim.id(), bold, italic).map(|f| FaceRef::of(&f)),
             };
-            let small = rc.small_caps && !rc.caps && (c.is_lowercase() || c == ' ');
+            // A mark is set in small capitals at the size of the letter it belongs to, so the two
+            // stay in one shaping run and compose or position together.
+            let small = match cur {
+                Some(k) if mark => k.small,
+                _ => rc.small_caps && !rc.caps && (c.is_lowercase() || c == ' ' || c == '\u{3000}'),
+            };
             let k = SegKey { face, small, complex, rtl };
             match cur {
                 Some(p) if p.same(&k) => {}
@@ -1206,7 +1351,8 @@ impl<'a> Builder<'a> {
             let requested_has = key.face.is_some() && !key.complex && !sub.chars().any(east_asian);
             let pictographs =
                 key.face.is_some() && !key.complex && sub.chars().all(|c| is_pictograph(c) || c.is_whitespace()) && sub.chars().any(is_pictograph);
-            let si = self.style_for(rc, key.face, small, key.complex, requested_has, pictographs);
+            let stand_in = if key.complex { thai_cs } else { thai_run };
+            let si = self.style_for(rc, key.face, small, Piece { thai: key.complex, requested_has, pictographs, stand_in });
             let Some(st) = self.styles.get(si as usize).cloned() else { continue };
             let upper = rc.caps || small;
             // Displayed text: numeral substitution is 1 char → 1 char and a capital may be several;
@@ -1260,10 +1406,14 @@ impl<'a> Builder<'a> {
                 // between them.
                 bounds.retain(|b| map_starts.binary_search(b).is_ok());
             }
+            let seg_c0 = self.clusters.len();
+            let kerned_ltr = para_text && rc.kerned() && !key.rtl && kind_override.is_none_or(|k| k == ClKind::Text);
+            let mut unscaled = None;
             let mut gi = 0usize;
             for (bi, &gs) in bounds.iter().enumerate() {
                 let ge = bounds.get(bi + 1).copied().unwrap_or(shape_text.len());
                 let g0 = self.glyphs.len() as u32;
+                let gi0 = gi;
                 let mut adv = 0.0f32;
                 while let Some(g) = shaped.get(gi) {
                     if g.cluster >= ge {
@@ -1275,6 +1425,15 @@ impl<'a> Builder<'a> {
                 }
                 let g1 = self.glyphs.len() as u32;
                 let s = shape_text.get(gs..ge).unwrap_or("");
+                // What kerning added to the advance of a cluster of one glyph: its pair with the
+                // next glyph.
+                let mut kern = match shaped.get(gi0) {
+                    Some(g) if kerned_ltr && fit.is_none() && gi == gi0 + 1 => {
+                        let metrics = unscaled.get_or_insert_with(|| st.face.unscaled_metrics());
+                        pair_with_next(g, metrics.advance(g.gid)) * k * hscale
+                    }
+                    _ => 0.0,
+                };
                 // A substitute for another font sets each cluster on that font's width (its
                 // glyphs centred in it) and kerns with that font's pairs.
                 if let Some(f) = fit {
@@ -1291,7 +1450,11 @@ impl<'a> Builder<'a> {
                         let left = s.chars().rev().find(|c| !is_mark(*c)).map(map);
                         let right = shape_text.get(ge..).and_then(|t| t.chars().next()).map(map);
                         if let (Some(l), Some(r)) = (left, right) {
-                            adv += f.kern(l, r) * st.size * hscale;
+                            let pair = f.kern(l, r) * st.size * hscale;
+                            adv += pair;
+                            if kerned_ltr {
+                                kern = pair;
+                            }
                         }
                     }
                 }
@@ -1304,6 +1467,7 @@ impl<'a> Builder<'a> {
                     ClKind::Text
                 });
                 let adv = if kind == ClKind::Marker { 0.0 } else { adv + rc.spacing };
+                let kern = if kind == ClKind::Text { kern } else { 0.0 };
                 // Clusters index the document text, never the displayed text.
                 let (cs, ce) = if substituted { remap_range(&map_starts, &orig_of, sub.len(), gs, ge) } else { (gs, ge) };
                 self.clusters.push(Cluster {
@@ -1319,8 +1483,56 @@ impl<'a> Builder<'a> {
                     obj_d: 0.0,
                     dot: s == "." || s == ",",
                     blank: kind == ClKind::Text && !s.is_empty() && s.chars().all(char::is_whitespace),
+                    kern,
                 });
             }
+            if para_text {
+                self.split_ligature_advances(seg_c0, rc.spacing, key.rtl);
+            }
+        }
+    }
+
+    /// A ligature glyph (fi, ffi, lam-alef) sits on the first cluster of the letters it draws and
+    /// the clusters after it have no glyph and no width, so the caret, clicks and selection edges
+    /// inside it would all land after the whole glyph. Give each letter an even share of the
+    /// glyph's advance, as Word does (WordCraft #1974). The glyph stays on the first cluster; in
+    /// right-to-left text that cluster is the rightmost, so the glyph moves back by the other
+    /// letters' shares to start at the ligature's left edge. Clusters are graphemes, so a letter
+    /// with its marks (a Thai consonant and its tone mark) is never split.
+    fn split_ligature_advances(&mut self, from: usize, spacing: f32, rtl: bool) {
+        let mut i = from;
+        while let Some(head) = self.clusters.get(i) {
+            let n = if head.kind == ClKind::Text && head.g1 > head.g0 {
+                let rest = self.clusters.get(i + 1..).unwrap_or_default();
+                rest.iter().take_while(|c| c.kind == ClKind::Text && c.g1 <= c.g0 && c.adv == spacing).count()
+            } else {
+                0
+            };
+            if n == 0 {
+                i += 1;
+                continue;
+            }
+            // The letters after the head carry only their character spacing, so the ligature is as
+            // wide as its glyph (its own spacing included) and those spacings.
+            let share = (head.adv + spacing * n as f32) / (n + 1) as f32;
+            let glyphs = head.g0 as usize..head.g1 as usize;
+            if share.is_finite() {
+                for c in self.clusters.get_mut(i..=i + n).unwrap_or_default() {
+                    c.adv = share;
+                }
+                if rtl {
+                    for g in self.glyphs.get_mut(glyphs).unwrap_or_default() {
+                        g.dx -= share * n as f32;
+                    }
+                }
+            }
+            // The ligature's kerning pair is with the letter after its last one, not inside it.
+            if let Some((head, rest)) = self.clusters.get_mut(i..=i + n).and_then(|cs| cs.split_first_mut())
+                && let Some(last) = rest.last_mut()
+            {
+                last.kern = std::mem::take(&mut head.kern);
+            }
+            i += n + 1;
         }
     }
 
@@ -1371,6 +1583,7 @@ impl<'a> Builder<'a> {
                 obj_d: 0.0,
                 dot: false,
                 blank: false,
+                kern: 0.0,
             });
             return;
         };
@@ -1410,6 +1623,7 @@ impl<'a> Builder<'a> {
             obj_d: 0.0,
             dot: false,
             blank,
+            kern: 0.0,
         });
     }
 
@@ -1555,6 +1769,7 @@ impl<'a> Builder<'a> {
             obj_d: 0.0,
             dot: false,
             blank: false,
+            kern: 0.0,
         });
         Some(k)
     }
@@ -1875,6 +2090,7 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
                     obj_d: 0.0,
                     dot: false,
                     blank: false,
+                    kern: 0.0,
                 });
             }
             continue;
@@ -1960,6 +2176,7 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
                     obj_d: 0.0,
                     dot: false,
                     blank: false,
+                    kern: 0.0,
                 })
             };
             match c {
@@ -1996,6 +2213,10 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
                                     _ => w,
                                 };
                                 let h = env.fitted.iter().find(|(i, _)| *i == k).map_or(h, |(_, h)| *h);
+                                // Word drops what a height has past a whole twip (2,661,310 EMU, 209.552 pt,
+                                // is drawn 209.55 pt high). In whole EMUs first: the points stored may
+                                // be a rounding short of the twip.
+                                let h = (((h as f64 * 12_700.0).round() / 635.0).floor() / 20.0) as f32;
                                 let (w, h) = (w.clamp(1.0, 4000.0), h.clamp(1.0, 4000.0));
                                 let s = if env.fit_objects && w > maxw { maxw / w } else { 1.0 };
                                 // The line makes room for the picture's extent and its effect extent
@@ -2008,6 +2229,10 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
                                     inline_boxes.push(k);
                                 }
                                 push(&mut b, ClKind::Object(k), (w * s + el + er).max(1.0), (h * s + et + eb).max(1.0));
+                                // Raised or lowered with its run (`w:position`), as in Word.
+                                if let Some(c) = b.clusters.last_mut() {
+                                    c.obj_d = 0.0 - doc4me_geom::finite(rc.position).clamp(-4000.0, 4000.0);
+                                }
                             } else {
                                 push(&mut b, ClKind::Object(k), 0.0, 0.0);
                             }
@@ -2080,7 +2305,7 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
                                         None => {
                                             let (t, page_dep) = field_text_on(instr, result, env.fields, env.fields.page_at(start));
                                             has_page_fields |= page_dep;
-                                            b.shape_wrappable(&t, start, end, &rc);
+                                            b.shape_wrappable(&t, start, end, &linked(&rc, instr));
                                         }
                                     },
                                 }
@@ -2169,6 +2394,7 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
                                 obj_d: ml.descent.max(d),
                                 dot: false,
                                 blank: false,
+                                kern: 0.0,
                             });
                             if *display {
                                 displays.push((b.clusters.len() - 1, math.jc));
@@ -2228,7 +2454,7 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
                 .map(|(range, props)| {
                     let rc = resolve(props);
                     let face = rc.font_ea.as_deref().filter(|f| !f.trim().is_empty()).map(|f| {
-                        let family = font_for_document(env.doc, f);
+                        let family = script_font_for_document(env.doc, f);
                         (doc4me_fonts::word::resolve(&family, rc.bold, rc.italic), doc4me_fonts::word::names_family(f, &family))
                     });
                     (range.end, face.filter(|(r, named)| *named && !r.substituted).map(|(r, _)| r.face))
@@ -2397,7 +2623,13 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
         b.clusters.iter().any(|c| c.kind == ClKind::PageBreak) && b.clusters.iter().all(|c| matches!(c.kind, ClKind::PageBreak | ClKind::Marker));
     let label = env.label.as_ref().filter(|_| !break_only && !env.joined).map(|(text, lvl)| {
         let lc = p.mark.clone().overlaid(&lvl.chr);
-        let rc = resolve(&lc);
+        let mut rc = resolve(&lc);
+        // Word never kerns a list number, whatever the kerning of the paragraph mark or the level
+        // (WordCraft measured "11)" in Times New Roman 12 pt: 16 pt wide with kerning on too, so it
+        // passes a hanging indent the kerned number would fit in).
+        if rc.kern != 0.0 {
+            Arc::make_mut(&mut rc).kern = 0.0;
+        }
         // A Symbol/Wingdings bullet (U+F0B7…) without that font installed, or in a face that has
         // no glyph at the private-use code: draw the standard character instead, since a
         // substitute has another glyph, or none, there.
@@ -2416,11 +2648,15 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
         };
         let before_c = b.clusters.len();
         let before_g = b.glyphs.len();
-        b.shape_with(&text, 0, &rc, None, false);
+        // A right-to-left paragraph's label reads right to left too ("1." shows as ".1"), its
+        // brackets mirrored, which the shaper does where the levels say right to left: "(1)" reads
+        // "(1)" and not ")1(".
+        let lv = if rp.bidi { bidi_levels(&text, true) } else { Vec::new() };
+        let text_levels = std::mem::replace(&mut b.levels, lv);
+        b.shape_with(&text, 0, &rc, None, !b.levels.is_empty());
+        let lv = std::mem::replace(&mut b.levels, text_levels);
         let mut cl: Vec<Cluster> = b.clusters.drain(before_c..).collect();
-        // A right-to-left paragraph's label reads right to left too ("1." shows as ".1").
-        if rp.bidi {
-            let lv = bidi_levels(&text, true);
+        if !lv.is_empty() {
             let cl_lv: Vec<u8> = cl.iter().map(|c| lv.get(c.start).copied().unwrap_or(1)).collect();
             let order = visual_order(&cl_lv);
             cl = order.iter().filter_map(|&i| cl.get(i).cloned()).collect();
@@ -2476,6 +2712,8 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
         },
         drop_cap,
         hyph_after: Vec::new(),
+        syllable_gaps: Vec::new(),
+        joined_cluster_starts: Vec::new(),
         bidi_levels: b.levels,
         drop_cap_w,
         maths,
@@ -2496,8 +2734,54 @@ pub fn layout_para(p: &Paragraph, env: &ParaEnv) -> ParaLayout {
         }
     }
     pl.mark_style = mark_style;
+    pl.joined_cluster_starts = joined_cluster_starts(&p.text, &pl.clusters);
+    keep_graphemes_whole(&mut pl);
+    mark_syllable_gaps(&mut pl, &p.text);
     break_lines(&mut pl, env, env.label.as_ref().map(|(_, l)| l), 0);
     pl
+}
+
+/// Balinese, Javanese and Kawi can run for a whole line without a space. A justified paragraph may
+/// wrap and widen between adjacent syllables of the same script. Uses the paragraph's grapheme
+/// boundaries even where a style change split the drawing of a consonant stack.
+fn mark_syllable_gaps(pl: &mut ParaLayout, text: &str) {
+    let script = |c: char| match u32::from(c) {
+        0x1B05..=0x1B33 | 0x1B45..=0x1B4C => Some(0u8),
+        0xA984..=0xA9B2 => Some(1),
+        0x11F02 | 0x11F04..=0x11F10 | 0x11F12..=0x11F33 => Some(2),
+        _ => None,
+    };
+    if pl.rp.align != Align::Justify || text.is_ascii() || !text.chars().any(|c| script(c).is_some()) {
+        return;
+    }
+    let boundaries = doc4me_doc::cluster::cluster_starts(text);
+    let mut gaps = vec![false; pl.clusters.len()];
+    let mut previous: Option<(usize, ClKind, usize)> = None;
+    let mut prior = None;
+    let mut breaks = Vec::new();
+    for (i, c) in pl.clusters.iter().enumerate() {
+        if c.start >= text.len() || boundaries.binary_search(&c.start).is_ok() {
+            let here = text.get(c.start..c.end).and_then(|s| s.chars().next()).and_then(script).filter(|_| c.kind == ClKind::Text);
+            // A glyphless continuation of a ligature must travel with its head.
+            if here.is_some()
+                && here == prior
+                && c.g1 > c.g0
+                && let Some((k, ClKind::Text, end)) = previous
+                && end == c.start
+            {
+                breaks.push(k);
+            }
+            prior = here;
+        }
+        previous = Some((i, c.kind, c.end));
+    }
+    for k in breaks {
+        if let (Some(gap), Some(c)) = (gaps.get_mut(k), pl.clusters.get_mut(k)) {
+            *gap = true;
+            c.break_after = true;
+        }
+    }
+    pl.syllable_gaps = gaps;
 }
 
 /// `pl` with its lines from `from` on broken again for `env`'s width and exclusions, where the
@@ -2532,6 +2816,37 @@ fn glue_objects(clusters: &mut [Cluster]) {
             (ClKind::Object(_), true) => glue = glue.or(Some(i)),
             _ => glue = None,
         }
+    }
+}
+
+/// How far the text after a decimal tab has been looked at for its first '.': the tab, the next
+/// cluster to look at, the width before it, and whether that cluster is the '.'.
+#[derive(Clone, Copy, Default)]
+struct DecimalScan {
+    tab: usize,
+    next: usize,
+    width: f32,
+    found: bool,
+}
+
+impl DecimalScan {
+    /// The width up to the first '.' of the text after the tab at `tj`, up to cluster `j`. The text
+    /// is shifted after each of its clusters, so the clusters already looked at aren't walked again:
+    /// a long run without a '.' takes one pass, not one for each cluster.
+    fn width_to_point(&mut self, pl: &ParaLayout, tj: usize, j: usize) -> Option<f32> {
+        if self.tab != tj || self.next <= tj || self.next > j.saturating_add(1) {
+            *self = DecimalScan { tab: tj, next: tj + 1, width: 0.0, found: false };
+        }
+        while !self.found && self.next <= j {
+            let c = pl.clusters.get(self.next)?;
+            if pl_text_at(c) {
+                self.found = true;
+            } else {
+                self.width += c.adv;
+                self.next += 1;
+            }
+        }
+        self.found.then_some(self.width)
     }
 }
 
@@ -3072,6 +3387,7 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
         let mut end = LineEnd::Para;
         let mut j = i;
         let mut pending_tab: Option<(usize, TabStop, f32)> = None; // tab cluster, stop, x where tab started
+        let mut decimal = DecimalScan::default();
         let mut space_w = 0.0f32; // width of the spaces so far on this line
         let mut space_n = 0usize; // and how many there are
         // Leading spaces keep their width in justified lines; they cannot make more room for a
@@ -3213,14 +3529,19 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
             let absorbs = pending_tab.is_some_and(|(tj, stop, _)| {
                 let room = pl.clusters.get(tj).map(|t| t.adv).unwrap_or(0.0);
                 match stop.align {
-                    TabAlign::Right | TabAlign::Decimal => room >= c.adv,
-                    TabAlign::Center => room >= c.adv / 2.0 && x + c.adv / 2.0 <= right_edge + 0.01,
+                    TabAlign::Right | TabAlign::Decimal => room >= pl.whole_advance(j),
+                    TabAlign::Center => {
+                        let half = pl.whole_advance(j) / 2.0;
+                        room >= half && x + half <= right_edge + 0.01
+                    }
                     _ => false,
                 }
             });
             let shrink = if shrink_spaces && tab_shrinks { space_shrink_room(space_w, space_n) } else { 0.0 };
             // The automatic space after the line's last character takes no room.
-            let end_x = x + c.adv - pl.auto_space_after(j);
+            // Nor does its kerning with the letter after it, nor what a grapheme drawn in several
+            // pieces can't leave behind.
+            let end_x = x + pl.whole_advance(j) - pl.auto_space_after(j) - line_end_kern(pl, j);
             let squeezed = !absorbs && shrink > 0.0 && end_x > right_edge + 0.01 && end_x <= right_edge + shrink + 0.01;
             let mut fits = absorbs
                 || end_x <= right_edge + shrink + 0.01
@@ -3248,6 +3569,10 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
             // (in a 468 pt column) instead of leaving an empty line above it.
             // (Nor is a floating object's anchor.)
             if !fits && j > c0 && (c0..j).all(|k| pl.clusters.get(k).is_some_and(takes_no_width)) {
+                fits = true;
+            }
+            // Nor does a line end between the drawn pieces of one grapheme.
+            if !fits && !pl.is_edit_boundary(c.start) {
                 fits = true;
             }
             if !fits && j > c0 {
@@ -3297,6 +3622,23 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
                     // hyphenation point.
                     let full = base_right - row_lo;
                     skip = narrowed && skipped < 50 && widths.get(c0).is_some_and(|w| *w <= full + 0.01);
+                    // Never between a ligature's letters: back up to the first of them (unless it
+                    // starts the line).
+                    let inside =
+                        |k: usize| pl.clusters.get(k).is_some_and(|c| (c.kind == ClKind::Text && c.g1 <= c.g0) || !pl.is_edit_boundary(c.start));
+                    let mut b = j;
+                    while b > c0 && inside(b) {
+                        b -= 1;
+                    }
+                    if b < j
+                        && b > c0
+                        && !skip
+                        && let Some(bx) = xs.get(b - c0).copied()
+                    {
+                        xs.truncate(b - c0);
+                        x = bx;
+                        j = b;
+                    }
                 }
                 break;
             }
@@ -3317,24 +3659,8 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
                 let shift = match stop.align {
                     TabAlign::Right => stop.pos - tx - seg_w,
                     TabAlign::Center => stop.pos - tx - seg_w / 2.0,
-                    TabAlign::Decimal => {
-                        // Width up to the first '.' in the segment.
-                        let mut w = 0.0;
-                        let mut found = false;
-                        for k in tj + 1..=j {
-                            let Some(cc) = pl.clusters.get(k) else { break };
-                            let s = pl_text_at(cc);
-                            if found {
-                                break;
-                            }
-                            if s {
-                                found = true;
-                                break;
-                            }
-                            w += cc.adv;
-                        }
-                        stop.pos - tx - if found { w } else { seg_w }
-                    }
+                    // Up to the first '.' of its text.
+                    TabAlign::Decimal => stop.pos - tx - decimal.width_to_point(pl, tj, j).unwrap_or(seg_w),
                     _ => 0.0,
                 };
                 let shift = shift.max(0.0);
@@ -3375,7 +3701,10 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
                 if !hyph {
                     last_break = Some(j);
                     last_plain = Some((j, x));
-                } else if hyph_ok && x + hyphen_glyph(pl, c.style, &mut hcache).2 <= right_edge + shrink + 0.01 {
+                } else if hyph_ok
+                    && !pl.clusters.get(j + 1).is_some_and(|n| n.kind == ClKind::Text && n.g1 <= n.g0)
+                    && x - line_end_kern(pl, j) + hyphen_glyph(pl, c.style, &mut hcache).2 <= right_edge + shrink + 0.01
+                {
                     last_break = Some(j);
                 }
             }
@@ -3405,7 +3734,7 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
             carry = Some(x.max(at));
         }
         if end == LineEnd::Para || end == LineEnd::Wrap {
-            let xc = x;
+            let xc = x - if end == LineEnd::Wrap && j > c0 { line_end_kern(pl, j - 1) } else { 0.0 };
             resolve_tab(pl, &mut pending_tab, &mut xs, c0, xc, &mut x);
         }
         if j >= n && end != LineEnd::Wrap && !matches!(end, LineEnd::LineBreak | LineEnd::PageBreak | LineEnd::ColumnBreak) {
@@ -3424,8 +3753,8 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
         let hyphen = (end == LineEnd::Wrap && c1 > c0 && pl.hyph_after.binary_search(&((c1 - 1) as u32)).is_ok())
             .then(|| pl.clusters.get(c1 - 1).map(|c| hyphen_glyph(pl, c.style, &mut hcache)))
             .flatten();
-        let end_x = match (xs.last(), c1.checked_sub(1).and_then(|k| pl.clusters.get(k))) {
-            (Some(lx), Some(c)) => lx + c.adv + hyphen.map_or(0.0, |h| h.2),
+        let end_x = match (xs.last(), c1.checked_sub(1).and_then(|k| pl.clusters.get(k).map(|c| (k, c)))) {
+            (Some(lx), Some((k, c))) => lx + c.adv - line_end_kern(pl, k) + hyphen.map_or(0.0, |h| h.2),
             _ => line_start_x,
         };
         xs.push(end_x);
@@ -3455,6 +3784,9 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
         let (mut raw_asc, mut raw_desc) = (0.0f32, 0.0f32);
         // The tallest picture on the line (it sits on the baseline).
         let mut obj_asc = 0.0f32;
+        // And how far the lowest one reaches below the baseline.
+        let mut obj_desc = 0.0f32;
+        let exact = matches!(rp.line_spacing, LineSpacing::Exactly(_));
         // The tallest of the line's runs by itself: what multiple spacing adds its share of.
         let mut single = 0.0f32;
         // Whether text or an equation needs descent below the baseline. Outside table cells,
@@ -3511,7 +3843,10 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
                         text = true;
                         (c.obj_h, c.obj_d)
                     } else {
-                        obj_asc = obj_asc.max(c.obj_h);
+                        obj_asc = obj_asc.max(c.obj_h - c.obj_d);
+                        // A lowered one reaches below the baseline (in an exact line no further than
+                        // its height, for the baseline to stay in the line).
+                        obj_desc = obj_desc.max(if exact { c.obj_d.min(c.obj_h) } else { c.obj_d });
                         // A text box is no picture: its line keeps the font's descent.
                         text |= pl.inline_boxes.iter().any(|k| c.kind == ClKind::Object(*k));
                         underlined |= st.rc.underline != doc4me_doc::props::Underline::None;
@@ -3524,10 +3859,11 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
                         c.kind != ClKind::Tab
                     };
                     // `obj_h` is set on text clusters only under ruby text, which the line grows to fit.
-                    // Lowered text (a negative shift) reaches that much less high, as raised text
-                    // reaches higher: a line lowered throughout is as tall as before, only lower
-                    // (govuk-052: Arial 11 lowered 1 pt steps 12.6 pt in Word, its first line, with
-                    // unlowered words too, 13.7 pt).
+                    // Lowered text (a negative shift) reaches that much less high and that much lower,
+                    // as raised text reaches higher and less low: a line lowered throughout is as tall
+                    // as before, only lower (govuk-052: Arial 11 lowered 1 pt steps 12.6 pt in Word,
+                    // its first line, with unlowered words too, 13.7 pt), and one raised by more
+                    // than its descent has none.
                     raw_asc = raw_asc.max(st.ascent);
                     raw_desc = raw_desc.max(st.descent);
                     // `obj_d` on a text cluster: a form check box bigger than its text reaches
@@ -3543,7 +3879,7 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
                         Some(k) => (st.ascent * k, st.descent * k, shift - (st.rc.baseline_shift() - st.rc.position)),
                         None => (st.ascent, st.descent, shift),
                     };
-                    ((ascent + rise).max(c.obj_h + shift), (descent + (-rise).max(0.0)).max(c.obj_d))
+                    ((ascent + rise).max(c.obj_h + shift).max(0.0), (descent - rise).max(0.0).max(c.obj_d))
                 };
                 asc = asc.max(a);
                 desc = desc.max(d);
@@ -3554,8 +3890,8 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
         if (!any || (asc == 0.0 && desc == 0.0))
             && let Some(st) = pl.styles.get(mark_style as usize)
         {
-            asc = st.ascent;
-            desc = st.descent;
+            // (A raised or lowered mark moves its line as raised text does.)
+            (asc, desc) = st.mark_extent();
         } else if c1 >= n
             && end == LineEnd::Para
             && env.table.is_none()
@@ -3584,7 +3920,8 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
         // apart, zenodo-107's, zenodo-156's, zenodo-067's and govuk-037's likewise.
         if labelled && let Some(lab) = &pl.label {
             for st in lab.runs.iter().filter_map(|r| pl.styles.get(r.style as usize)) {
-                asc = asc.max(st.ascent);
+                // (A number raised with `w:position` reaches that much further up.)
+                asc = asc.max(st.ascent + st.rc.position.max(0.0));
             }
         }
         // Multiple spacing adds its share of the font's height to a picture line; it never
@@ -3592,12 +3929,15 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
         // picture also keeps its descent. So do table cells: zenodo-157's rows of an 11 pt heading
         // and a picture (1.15 spacing) are 1.9 pt taller than the picture in Word's PDF.
         let natural = asc + desc;
-        let below = if text || underlined || (labelled && matches!(rp.line_spacing, LineSpacing::AtLeast(_))) { desc } else { 0.0 };
-        let pictures = if obj_asc > asc { obj_asc + below } else { 0.0 };
+        let below =
+            if text || underlined || (labelled && matches!(rp.line_spacing, LineSpacing::AtLeast(_))) { desc.max(obj_desc) } else { obj_desc };
+        // (Pictures alone reach from their top to their bottom; beside text the line holds that too.)
+        let above = if text || underlined { obj_asc.max(asc) } else { obj_asc };
+        let pictures = if obj_asc > asc || obj_desc > 0.0 { above + below } else { 0.0 };
         // Before Word 2013 layout a wrapped line of only pictures takes no extra spacing: it holds
         // neither the paragraph mark nor text (Word, 80 pt pictures one per line at double spacing:
         // 80 pt apart in compatibility mode 14, 80 pt and the font's height in 15). A list label is text.
-        let pictures_only = picture_spacing && !text && obj_asc > 0.0;
+        let pictures_only = picture_spacing && !text && obj_asc + obj_desc > 0.0;
         let last = c1.checked_sub(1).and_then(|k| pl.clusters.get(k)).map(|c| c.kind);
         let wrapped = c1 < n && !matches!(last, Some(ClKind::LineBreak | ClKind::PageBreak | ClKind::ColumnBreak));
         let line_spacing = match rp.line_spacing {
@@ -3636,15 +3976,15 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
         };
         let baseline = if centred {
             let up = asc.max(obj_asc);
-            top + ((height - up - desc) / 2.0).max(0.0) + up
+            top + ((height - up - desc.max(obj_desc)) / 2.0).max(0.0) + up
         } else if pictures_only
             && !underlined
             && let LineSpacing::Multiple(m) = line_spacing
         {
-            top + (natural * m.min(1.0)).max(obj_asc)
+            top + (natural * m.min(1.0) - obj_asc - obj_desc).max(0.0) + obj_asc
         } else if pictures_only && !underlined && matches!(rp.line_spacing, LineSpacing::AtLeast(_)) {
             // Pictures alone stand on the bottom of their line.
-            top + height
+            top + height - obj_desc
         } else if let LineSpacing::Exactly(_) = rp.line_spacing
             && raw_asc + raw_desc > height + 0.01
             && obj_asc <= 0.0
@@ -3668,7 +4008,7 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
             let (a, d) = (m.ascent, m.descent);
             top + if a + d > height && a + d > 0.0 { height * a / (a + d) } else { height - d }
         } else {
-            top + baseline_offset(rp.line_spacing, asc, height, desc).max(obj_asc.min(height - below))
+            top + baseline_offset(rp.line_spacing, asc, height, desc.max(obj_desc)).max(obj_asc.min(height - below))
         };
 
         // Alignment / justification (trailing spaces hang).
@@ -3732,6 +4072,10 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
             let text_from = (align_from..c1).find(|k| pl.clusters.get(*k).is_some_and(|c| !blank_cluster(c))).unwrap_or(c1);
             let spaces: Vec<usize> = (text_from..c1)
                 .filter(|k| {
+                    // At a wrap the gap belongs to neither line: never after the last syllable.
+                    if k + 1 < c1 && pl.syllable_gaps.get(*k) == Some(&true) {
+                        return true;
+                    }
                     pl.clusters.get(*k).is_some_and(|c| c.kind == ClKind::Space) && xs.get(k - c0).copied().unwrap_or(f32::MAX) < content_end - 0.01
                 })
                 .collect();
@@ -3774,7 +4118,7 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
             top,
             height,
             baseline,
-            text_desc: if picture_spacing && !text && obj_asc > 0.0 { 0.0 } else { desc },
+            text_desc: if pictures_only { obj_desc } else { desc.max(obj_desc) },
             caret: (text_asc.max(obj_asc), text_desc),
             c0,
             c1,
@@ -3813,7 +4157,8 @@ fn break_lines(pl: &mut ParaLayout, env: &ParaEnv, level: Option<&Level>, keep: 
         if i >= n {
             // A paragraph ending with a line break gets an empty last line.
             if matches!(end, LineEnd::LineBreak | LineEnd::PageBreak | LineEnd::ColumnBreak) {
-                let (asc, desc) = pl.styles.get(mark_style as usize).map(|s| (s.ascent, s.descent)).unwrap_or((10.0, 3.0));
+                // (Moved up or down with a raised or lowered mark.)
+                let (asc, desc) = pl.styles.get(mark_style as usize).map_or((10.0, 3.0), StyleRun::mark_extent);
                 let natural = asc + desc;
                 let h = match (rp.line_spacing, grid) {
                     (LineSpacing::Multiple(m), Some(g)) => g.snap_height(natural) * m,
@@ -4026,6 +4371,15 @@ fn baseline_offset(spacing: LineSpacing, asc: f32, height: f32, desc: f32) -> f3
     }
 }
 
+/// The look of a field's result: with the link of the cross-reference it makes, unless its run is
+/// in a link already.
+fn linked(rc: &Arc<ResolvedChar>, instr: &str) -> Arc<ResolvedChar> {
+    match reference_link(instr) {
+        Some(link) if rc.link.is_none() => Arc::new(ResolvedChar { link: Some(link), ..(**rc).clone() }),
+        _ => rc.clone(),
+    }
+}
+
 /// Where the line at `top` goes to clear an object ending at `below`: right there, but below a
 /// Tight or Through object it stands where it would have without it, on the next of the
 /// paragraph's line places (`slot_h` apart, once it has lines).
@@ -4196,6 +4550,52 @@ fn space_shrink_room(width: f32, n: usize) -> f32 {
         return 0.0;
     }
     width * MAX_SPACE_SHRINK
+}
+
+/// The kerning cluster `j` loses when the line ends after it inside a word: Word measures a line's
+/// last letter without its pair with the letter that goes on to the next line (the letters before
+/// a broken pair fit only where they fit on their own; WordCraft swept a cell's width in Word).
+fn line_end_kern(pl: &ParaLayout, j: usize) -> f32 {
+    match (pl.clusters.get(j), pl.clusters.get(j + 1)) {
+        (Some(c), Some(next)) if next.kind == ClKind::Text => c.kern,
+        _ => 0.0,
+    }
+}
+
+/// What kerning added to a glyph's advance (in font units) for its pair with the next glyph. An
+/// old-style `kern` table's pair is split between its two glyphs, the second's half in its advance
+/// and its offset alike: that half is the pair with the glyph before, which stays on the line.
+fn pair_with_next(g: &doc4me_fonts::ShapedGlyph, plain_advance: f64) -> f32 {
+    let added = g.x_advance as f32 - plain_advance as f32;
+    let before = if added != 0.0 { g.x_offset as f32 } else { 0.0 };
+    added - before
+}
+
+/// Where the shaping splits the paragraph's graphemes: text is shaped one font and style at a
+/// time, so the pieces of an emoji sequence or of a Thai consonant and its tone mark formatted
+/// apart are drawn separately. The drawn pieces stay; the caret, clicks and line ends skip the
+/// places between them.
+fn joined_cluster_starts(text: &str, clusters: &[Cluster]) -> Vec<usize> {
+    if text.is_ascii() {
+        return Vec::new();
+    }
+    let boundaries = doc4me_doc::cluster::cluster_starts(text);
+    let inside = |c: &Cluster| c.start < text.len() && boundaries.binary_search(&c.start).is_err();
+    let mut joined: Vec<usize> = clusters.iter().filter(|c| inside(c)).map(|c| c.start).collect();
+    joined.sort_unstable();
+    joined.dedup();
+    joined
+}
+
+/// Neither ordinary nor hyphenated wrapping splits the drawn pieces of one grapheme.
+fn keep_graphemes_whole(pl: &mut ParaLayout) {
+    if pl.joined_cluster_starts.is_empty() {
+        return;
+    }
+    for c in &mut pl.clusters {
+        c.break_after &= pl.joined_cluster_starts.binary_search(&c.end).is_err();
+    }
+    pl.hyph_after.retain(|&k| pl.clusters.get(k as usize).is_some_and(|c| pl.joined_cluster_starts.binary_search(&c.end).is_err()));
 }
 
 /// Whether the word around cluster `j` (from `ws`, on a line from `c0`; the cluster starts at `x`,
@@ -4427,6 +4827,13 @@ impl ParaLayout {
     /// x of byte offset `off` within line `li` (clamped to the line).
     pub fn x_of(&self, li: usize, off: usize) -> Option<f32> {
         let l = self.lines.get(li)?;
+        let off = if self.is_edit_boundary(off) {
+            off
+        } else {
+            // A place between the drawn pieces of one grapheme is at its leading edge.
+            let k = self.clusters.partition_point(|c| c.start < off);
+            self.clusters.get(..k).unwrap_or_default().iter().rev().find(|c| self.is_edit_boundary(c.start)).map_or(0, |c| c.start)
+        };
         let mut from = l.c0;
         self.x_from(l, off, &mut from)
     }
@@ -4531,11 +4938,29 @@ impl ParaLayout {
         }
     }
 
-    /// Caret offsets a click or arrow key can reach on line `li`: each cluster start and the line
+    /// Whether the caret may stand at `off` and text be cut there: not between the drawn pieces of
+    /// one grapheme ([`joined_cluster_starts`]).
+    fn is_edit_boundary(&self, off: usize) -> bool {
+        self.joined_cluster_starts.binary_search(&off).is_err()
+    }
+
+    /// The width of the grapheme cluster `k` starts: its own and, where the grapheme is drawn in
+    /// several pieces, theirs. A later piece answers with its own width.
+    fn whole_advance(&self, k: usize) -> f32 {
+        let Some(c) = self.clusters.get(k) else { return 0.0 };
+        if self.joined_cluster_starts.is_empty() || !self.is_edit_boundary(c.start) {
+            return c.adv;
+        }
+        let rest = self.clusters.get(k + 1..).unwrap_or_default();
+        c.adv + rest.iter().take_while(|n| !self.is_edit_boundary(n.start)).map(|n| n.adv).sum::<f32>()
+    }
+
+    /// Caret offsets a click or arrow key can reach on line `li`: each grapheme's start and the line
     /// end, except after a line-ending break or past a wrapped line's trailing space.
     pub fn line_offsets(&self, li: usize) -> Vec<usize> {
         let Some(l) = self.lines.get(li) else { return Vec::new() };
-        let mut v: Vec<usize> = (l.c0..l.c1).filter_map(|k| self.clusters.get(k).map(|c| c.start)).collect();
+        let mut v: Vec<usize> =
+            (l.c0..l.c1).filter_map(|k| self.clusters.get(k).filter(|c| self.is_edit_boundary(c.start)).map(|c| c.start)).collect();
         let last_break =
             l.c1 > l.c0 && self.clusters.get(l.c1 - 1).is_some_and(|c| matches!(c.kind, ClKind::LineBreak | ClKind::PageBreak | ClKind::ColumnBreak));
         let wrapped = l.c1 > l.c0 && l.end == LineEnd::Wrap && self.lines.get(li + 1).is_some();
@@ -4563,6 +4988,9 @@ impl ParaLayout {
         for k in l.c0..=l.c1 {
             let Some(cx) = l.xs.get(k - l.c0) else { break };
             let off = if k < l.c1 { self.clusters.get(k).map(|c| c.start).unwrap_or(l.stop) } else { l.stop };
+            if !self.is_edit_boundary(off) {
+                continue;
+            }
             // Don't place the caret after a line-ending break or wrap-trailing space on a wrapped line.
             if k == l.c1 && k > l.c0 {
                 let lastc = self.clusters.get(k - 1);

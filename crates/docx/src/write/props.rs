@@ -684,7 +684,11 @@ fn frame(w: &mut W, f: &doc4me_doc::props::FrameProps) {
     use doc4me_doc::para::Anchor;
     use doc4me_doc::props::HeightRule;
     let (fw, fh) = (f.w.map(twips), f.h.map(twips));
-    let (x, y, hs, vs) = (twips(f.x), twips(f.y), twips(f.h_space), twips(f.v_space));
+    let (x, mut y, hs, vs) = (twips(f.x), twips(f.y), twips(f.h_space), twips(f.v_space));
+    // 0 would say where the text is (see `frame` in the reader): the top itself is 1, as Word has it.
+    if y == "0" && f.v_rel != Anchor::Paragraph {
+        y = "1".into();
+    }
     let mut a: Vec<(&str, &str)> = Vec::new();
     if let Some(v) = &fw {
         a.push(("w:w", v));

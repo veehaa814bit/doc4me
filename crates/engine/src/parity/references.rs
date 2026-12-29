@@ -436,3 +436,32 @@ fn updating_a_field_clears_its_stale_mark() {
     s.run("references.updateFields", &json!({})).unwrap();
     assert!(!marked(&s));
 }
+
+/// A FILENAME field without a result (written so by another program) shows the document's own
+/// name, on screen and in a PDF, and the new one once the document is saved under another.
+#[test]
+fn a_filename_field_without_a_result_shows_the_documents_name() {
+    use doc4me_doc::{InlineObject, Path, StoryRef};
+    let mut s = Session::new(doc4me_doc::Document::from_text(""));
+    let field =
+        |instr: &str| InlineObject::Field { instr: instr.into(), result: String::new(), locked: false, dirty: false, code: false, form: None };
+    let p = s.doc.para_mut(StoryRef::Body, &Path::top(0)).unwrap();
+    p.insert_object(0, field("FILENAME"), &Default::default()).unwrap();
+    let text = |s: &mut Session| {
+        let l = s.layout();
+        let line = l.pages[0].items.iter().find_map(|i| match i {
+            doc4me_layout::Placed::Lines { para, .. } => Some(para.lines[0].xs.last().copied().unwrap_or(0.0) - para.lines[0].xs[0]),
+            _ => None,
+        });
+        line.unwrap()
+    };
+    let unsaved = text(&mut s);
+    s.path = Some("/docs/a_rather_long_name_for_a_thesis.docx".into());
+    let saved = text(&mut s);
+    assert!(saved > unsaved * 2.0, "the longer name shows without an edit: {unsaved}, {saved}");
+    let options = crate::cmd::file::export_options(&s, &serde_json::json!({}));
+    assert_eq!(
+        options.file_names.as_ref().map(|n| (&*n.0, &*n.1)),
+        Some(("a_rather_long_name_for_a_thesis.docx", "/docs/a_rather_long_name_for_a_thesis.docx"))
+    );
+}

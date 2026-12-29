@@ -118,7 +118,7 @@ fn decode_png(png: &[u8], w: u32, h: u32) -> Option<Pixmap> {
     if !fits((iw, ih)) {
         return None;
     }
-    crate::premul_pixmap(iw, ih, img.as_raw())
+    crate::media::premul_pixmap(iw, ih, img.as_raw())
 }
 
 /// A pixmap from premultiplied BGRA rows.

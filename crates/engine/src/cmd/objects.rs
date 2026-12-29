@@ -1681,15 +1681,33 @@ fn edit_float(s: &mut Session, pos: &Pos, f: impl Fn(&mut Float)) -> Result<Inli
     })
 }
 
+/// The stacking order that puts a drawing over every floating one in the document's text, where
+/// Word puts a new one; 0 when there are none.
+pub(crate) fn top_of_stack(doc: &doc4me_doc::Document) -> u32 {
+    let mut top = None;
+    doc.objects_in_reading_order(&mut |o| {
+        if let Some((_, _, f)) = o.frame().filter(|(_, _, f)| f.wrap != Wrap::Inline) {
+            top = top.max(Some(f.z_order));
+        }
+    });
+    top.map_or(0, |z| z.saturating_add(1))
+}
+
 fn with_float(s: &mut Session, f: impl Fn(&mut Float)) -> CmdResult {
+    let top = top_of_stack(&s.doc);
     with_obj(s, |o| {
         let before = o.frame().map(|(_, _, f)| f.spin());
         if let Some(float) = o.float_mut() {
             let was_inline = float.wrap == Wrap::Inline;
             f(float);
             // Word's distance from text for a newly wrapped object: 0.125" at the sides.
-            if was_inline && float.wrap != Wrap::Inline && float.dist == 0.0 {
-                float.dist = 9.0;
+            if was_inline && float.wrap != Wrap::Inline {
+                if float.dist == 0.0 {
+                    float.dist = 9.0;
+                }
+                if float.z_order == 0 {
+                    float.z_order = top;
+                }
             }
         }
         keep_rotated_room(o, before);

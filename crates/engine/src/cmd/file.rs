@@ -1032,6 +1032,7 @@ pub fn export_options(s: &Session, v: &Value) -> crate::io::ExportOptions {
         flatten_radio_controls: p::bool(v, "flattenRadioControls") == Some(true),
         revisions: s.prefs.markup.clone(),
         numeral: s.resolved_numeral(),
+        file_names: s.layout_names(),
     }
 }
 
@@ -1058,6 +1059,7 @@ fn export_diagnostics(s: &Session, options: crate::io::ExportOptions, page: Opti
             comments: options.comments,
             revisions: options.revisions.clone(),
             numeral: options.numeral,
+            file_names: options.file_names.clone(),
             ..Default::default()
         };
         (output, pdf_layout) = doc4me_pdf::prepare_export(&shown, &opts);
@@ -1074,6 +1076,9 @@ fn export_diagnostics(s: &Session, options: crate::io::ExportOptions, page: Opti
         DisplayOptions { markup: page.is_some() || options.markup, dim_header: false, revisions: options.revisions.clone(), ..Default::default() };
     let mut glyphs = BTreeMap::<char, u64>::new();
     let mut pictures = BTreeMap::<String, Option<&str>>::new();
+    // The characters each metafile picture's text lacks, found once a picture.
+    let mut drawings = std::collections::HashMap::<String, BTreeMap<char, u64>>::new();
+    let missing = |id: u32| id == 0 || (pdf && id > u32::from(u16::MAX));
     let mut unidentified = 0u64;
     for page in pages {
         // Letters with text effects are drawn from their outlines, their glyphs left invisible
@@ -1087,7 +1092,7 @@ fn export_diagnostics(s: &Session, options: crate::io::ExportOptions, page: Opti
             match draw {
                 Draw::Figure { draws, .. } => pending.extend(with_art(draws)),
                 Draw::Glyphs { glyphs: drawn, text, ranges, alpha, .. } if alpha > 0.0 || art => {
-                    for (i, _) in drawn.iter().enumerate().filter(|(_, (id, _, _))| *id == 0 || (pdf && *id > u32::from(u16::MAX))) {
+                    for (i, _) in drawn.iter().enumerate().filter(|(_, (id, _, _))| missing(*id)) {
                         if let Some(chars) = ranges.get(i).and_then(|range| text.get(range.clone())).filter(|text| !text.is_empty()) {
                             for ch in chars.chars() {
                                 *glyphs.entry(ch).or_default() += 1;
@@ -1097,7 +1102,15 @@ fn export_diagnostics(s: &Session, options: crate::io::ExportOptions, page: Opti
                         }
                     }
                 }
+                Draw::Clip { items, .. } | Draw::Turned { items, .. } | Draw::Rotated { items, .. } => pending.extend(with_art(items)),
                 Draw::Image { media, .. } => {
+                    let lacks = drawings
+                        .entry(media.clone())
+                        .or_insert_with(|| doc.media.get(&media).map(|b| doc4me_layout::metafile_missing_chars(b, missing)).unwrap_or_default());
+                    for (ch, n) in lacks.iter() {
+                        let count = glyphs.entry(*ch).or_default();
+                        *count = count.saturating_add(*n);
+                    }
                     pictures.entry(media.clone()).or_insert_with(|| {
                         if pdf {
                             doc4me_pdf::picture_omission(doc, &media)

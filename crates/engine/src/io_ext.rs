@@ -66,6 +66,7 @@ pub fn save(ext: &str, doc: &Document, opts: &crate::io::ExportOptions) -> Optio
                 comments: opts.markup && opts.comments,
                 revisions: opts.revisions.clone(),
                 numeral: opts.numeral,
+                file_names: opts.file_names.clone(),
                 ..Default::default()
             };
             let out = crate::cmd::references::output_fields(doc);
@@ -133,6 +134,7 @@ fn render(doc: &Document, page: usize, scale: f32, opts: &crate::io::ExportOptio
         comment_balloons: opts.markup && opts.comments,
         hide_marked: opts.revisions.hidden_deletions(),
         numeral: opts.numeral,
+        file_names: opts.file_names.clone(),
         ..Default::default()
     };
     let l = doc4me_layout::layout(doc, &mut doc4me_layout::LayoutCache::new(), &lo);

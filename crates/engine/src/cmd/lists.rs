@@ -546,6 +546,7 @@ fn clear_direct_font(para: &mut doc4me_doc::Paragraph) -> Result<(), CmdError> {
     para.mark.size = None;
     para.mark.size_cs = None;
     para.mark.color = None;
+    para.touch();
     Ok(())
 }
 

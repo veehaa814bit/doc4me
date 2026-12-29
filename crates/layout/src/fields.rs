@@ -21,7 +21,9 @@ pub struct FieldCtx {
     /// Document title / author for TITLE / AUTHOR fields.
     pub title: Arc<str>,
     pub author: Arc<str>,
+    /// The document's file name, and its full path for `FILENAME \p`.
     pub filename: Arc<str>,
+    pub filepath: Arc<str>,
     /// Styles the body's paragraphs use, by lower-case id and name, for STYLEREF; `None` when
     /// not known (a STYLEREF then keeps its result).
     pub styles_used: Option<Arc<std::collections::HashSet<String>>>,
@@ -284,7 +286,11 @@ pub fn field_text_on(instr: &str, result: &str, ctx: &FieldCtx, page: u32) -> (S
         "AUTHOR" if result.is_empty() => (apply_case_switch(instr, ctx.author.to_string()), false),
         // A document never saved has the name it would be saved under.
         "FILENAME" if result.is_empty() => {
-            let name = if ctx.filename.is_empty() { "Document1" } else { &ctx.filename };
+            let name = match (has_switch(instr, 'p'), &*ctx.filepath, &*ctx.filename) {
+                (true, path, _) if !path.is_empty() => path,
+                (_, _, "") => "Document1",
+                (_, _, name) => name,
+            };
             (apply_case_switch(instr, name.to_string()), false)
         }
         // ASK and SET only assign text to a bookmark: they never show a result (ECMA-376 §17.16.5).
@@ -352,9 +358,77 @@ fn styleref_target(instr: &str) -> Option<String> {
     })
 }
 
+/// The link a cross-reference makes: a REF or PAGEREF with the hyperlink switch `\h` leads to its
+/// bookmark (`#name`), as in Word; without it the result is plain text.
+pub fn reference_link(instr: &str) -> Option<String> {
+    let (name, args) = instr.trim_start().split_once(char::is_whitespace)?;
+    if !name.eq_ignore_ascii_case("REF") && !name.eq_ignore_ascii_case("PAGEREF") {
+        return None;
+    }
+    let args = args.trim_start();
+    let (target, switches) = if let Some(quoted) = args.strip_prefix('"') {
+        let end = quoted.find('"')?;
+        (quoted.get(..end)?, quoted.get(end + 1..)?)
+    } else {
+        let end = args.find(|c: char| c.is_whitespace() || c == '\\').unwrap_or(args.len());
+        (args.get(..end)?, args.get(end..)?)
+    };
+    if target.is_empty() {
+        return None;
+    }
+    // Switch arguments can contain quoted backslashes; those are not switches.
+    let mut chars = switches.chars().peekable();
+    let mut quoted = false;
+    while let Some(c) = chars.next() {
+        if quoted && c == '\\' {
+            chars.next();
+        } else if c == '"' {
+            quoted = !quoted;
+        } else if !quoted
+            && c == '\\'
+            && chars.next().is_some_and(|s| s.eq_ignore_ascii_case(&'h'))
+            && chars.peek().is_none_or(|c| !c.is_alphanumeric())
+        {
+            return Some(format!("#{target}"));
+        }
+    }
+    None
+}
+
+/// Whether `instr` has the one-letter switch `\sw`, also run together with another (`\p\h`).
+fn has_switch(instr: &str, sw: char) -> bool {
+    instr.split('\\').skip(1).any(|s| {
+        let mut chars = s.chars();
+        chars.next().is_some_and(|c| c.eq_ignore_ascii_case(&sw)) && chars.next().is_none_or(|c| !c.is_alphanumeric())
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ref_link_switches() {
+        for instr in [r"REF mark\w\h", r#" REF "mark" \h"#, "REF\tmark \\H"] {
+            assert_eq!(reference_link(instr).as_deref(), Some("#mark"), "{instr}");
+        }
+        for instr in ["", "REF", r"REF \h", r#"REF "" \h"#, r#"REF "mark \h"#, r"REF mark \hidden", r"NOTEREF mark \h", r#"REF mark \d "\h""#] {
+            assert_eq!(reference_link(instr), None, "{instr}");
+        }
+    }
+
+    #[test]
+    fn filename_field() {
+        let ctx = FieldCtx { filename: "report.docx".into(), filepath: "/home/user/docs/report.docx".into(), ..Default::default() };
+        assert_eq!(field_text("FILENAME", "", &ctx), ("report.docx".into(), false));
+        assert_eq!(field_text(r"FILENAME \p", "", &ctx), ("/home/user/docs/report.docx".into(), false));
+        assert_eq!(field_text(r"FILENAME \* MERGEFORMAT", "", &ctx), ("report.docx".into(), false));
+        assert_eq!(field_text("FILENAME", "cached.docx", &ctx), ("cached.docx".into(), false));
+
+        let def_ctx = FieldCtx::default();
+        assert_eq!(field_text("FILENAME", "", &def_ctx), ("Document1".into(), false));
+        assert_eq!(field_text(r"FILENAME \p", "", &def_ctx), ("Document1".into(), false));
+    }
 
     #[test]
     fn styleref_to_a_style_no_paragraph_uses_is_an_error() {

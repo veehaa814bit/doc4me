@@ -67,6 +67,9 @@ pub struct ExportOptions {
     pub revisions: doc4me_layout::display::MarkupOptions,
     /// How digits are drawn in a PDF or page image, resolved for this computer.
     pub numeral: doc4me_layout::NumeralMode,
+    /// The document's file name and full path, for FILENAME fields without a result in a PDF or
+    /// page image.
+    pub file_names: Option<(std::sync::Arc<str>, std::sync::Arc<str>)>,
 }
 
 /// A document password: wiped from memory when dropped, never printed (`Debug` shows `***`).

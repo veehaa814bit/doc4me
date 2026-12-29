@@ -959,6 +959,16 @@ fn frame(e: &El) -> doc4me_doc::props::FrameProps {
     if pt("w:w") == Some(0.0) && pt("w:h") == Some(0.0) {
         return FrameProps { w: Some(0.0), h: Some(0.0), off: true, ..FrameProps::default() };
     }
+    let v_rel = match e.attr("w:vAnchor") {
+        Some("page") => Anchor::Page,
+        Some("text") => Anchor::Paragraph,
+        _ => Anchor::Margin,
+    };
+    let y = pt("w:y").unwrap_or(0.0).clamp(-1584.0, 1584.0);
+    let v_align = y_align.and_then(FloatAlign::from_ooxml);
+    // No vertical position, or 0, is where the text is, as in Word, which saves a frame at the
+    // page's or margin's very top as 1 twip (see `frame` in the writer).
+    let no_place = v_rel != Anchor::Paragraph && v_align.is_none() && y.abs() < 0.01;
     FrameProps {
         w: size("w:w"),
         h,
@@ -969,16 +979,12 @@ fn frame(e: &El) -> doc4me_doc::props::FrameProps {
             Some("margin") => Anchor::Margin,
             _ => Anchor::Column,
         },
-        v_rel: match e.attr("w:vAnchor") {
-            Some("page") => Anchor::Page,
-            Some("text") => Anchor::Paragraph,
-            _ => Anchor::Margin,
-        },
+        v_rel,
         x: pt("w:x").unwrap_or(0.0).clamp(-1584.0, 1584.0),
-        y: pt("w:y").unwrap_or(0.0).clamp(-1584.0, 1584.0),
+        y,
         h_align: e.attr("w:xAlign").and_then(FloatAlign::from_ooxml),
-        v_align: y_align.and_then(FloatAlign::from_ooxml),
-        v_inline: y_align == Some("inline"),
+        v_align,
+        v_inline: y_align == Some("inline") || no_place,
         h_space: pt("w:hSpace").unwrap_or(0.0).clamp(0.0, 1584.0),
         v_space: pt("w:vSpace").unwrap_or(0.0).clamp(0.0, 1584.0),
         anchor_lock: e.attr("w:anchorLock").is_some_and(|v| !matches!(v, "0" | "false" | "off")),

@@ -1706,10 +1706,10 @@ dependencies = [
 name = "doc4me-layout"
 version = "1.1.4"
 dependencies = [
+ "craft-metafile",
  "doc4me-doc",
  "doc4me-fonts",
  "doc4me-geom",
- "doc4me-metafile",
  "doc4me-proof",
  "foldhash",
  "image",
@@ -1737,22 +1737,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "doc4me-metafile"
-version = "1.1.4"
-dependencies = [
- "kurbo",
- "thiserror 2.0.21",
-]
-
-[[package]]
 name = "doc4me-pdf"
 version = "1.1.4"
 dependencies = [
+ "craft-metafile",
  "doc4me-doc",
  "doc4me-fonts",
  "doc4me-geom",
  "doc4me-layout",
- "doc4me-metafile",
  "hayro-cmap",
  "hayro-interpret",
  "hayro-syntax",
@@ -1781,11 +1773,11 @@ dependencies = [
 name = "doc4me-render"
 version = "1.1.4"
 dependencies = [
+ "craft-metafile",
  "doc4me-doc",
  "doc4me-fonts",
  "doc4me-geom",
  "doc4me-layout",
- "doc4me-metafile",
  "image",
  "log",
  "vello_cpu 0.2.0",

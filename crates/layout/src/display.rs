@@ -177,7 +177,9 @@ pub enum Draw {
     Figure { alt: String, kind: GraphicKind, draws: Vec<Draw> },
     /// A formatting mark (¶ · → ↵) in the UI's mark colour, or in `color` (a tracked
     /// paragraph mark in its reviser's colour).
-    Mark { x: f32, baseline: f32, size: f32, ch: char, color: Option<Rgb> },
+    /// `font`: what to draw it in (the ¶ in its paragraph mark's font, as in Word); `None` is the
+    /// marks' own face.
+    Mark { x: f32, baseline: f32, size: f32, ch: char, color: Option<Rgb>, font: Option<MarkFont> },
     /// Turned text (a table cell's text direction): `items` are drawn in a frame turned `turn`
     /// whose origin is page point (`x`, `y`) (see [`crate::turn_point`]).
     Turned { x: f32, y: f32, turn: TextDirection, items: Vec<Draw> },
@@ -194,6 +196,15 @@ pub enum Draw {
     /// A formatting-mark label (a section break's name) in the UI's mark colour, left edge at
     /// `x`, drawn with the same face as [`Draw::Mark`]. Screen only, like every mark.
     MarkText { x: f32, baseline: f32, size: f32, text: String },
+}
+
+/// The font a [`Draw::Mark`] is drawn in: a face, with the synthetic bold and italic it needs
+/// where the family has none of its own.
+#[derive(Clone, Copy, Debug)]
+pub struct MarkFont {
+    pub face: FaceRef,
+    pub synth_bold: bool,
+    pub synth_italic: bool,
 }
 
 impl Draw {
@@ -588,46 +599,57 @@ pub fn item_display(doc: &Document, page: &Page, it: &Placed, opts: &DisplayOpti
     page_display(doc, &one, opts)
 }
 
-/// The cells of rows of exact height among `items`, by story and the path of their content
-/// (table, row, cell): text too tall for one is cut off at its edges, as in Word, rather than
-/// drawn over the rows below.
-type ExactCells = std::collections::HashMap<(StoryRef, Vec<u32>), Rect>;
+/// The cells among `items` that cut their text off at their edges, as in Word, rather than let it
+/// run over the cells beside or below, by story and the path of their content (table, row, cell):
+/// those of rows of exact height, for text too tall for them, and (marked) those of a fixed table
+/// too narrow for any text, whose lines are laid out 4 pt wide.
+type ExactCells = std::collections::HashMap<(StoryRef, Vec<u32>), (Rect, bool)>;
 
 fn exact_cells(doc: &Document, items: &[Placed]) -> ExactCells {
     let mut out = ExactCells::new();
     // The last table looked up: a page's cells come table by table.
-    let mut last: Option<(StoryRef, &Path, Option<&doc4me_doc::Table>)> = None;
+    // (With its cells' margins, when it is a fixed one.)
+    let mut last: Option<(StoryRef, &Path, Option<&doc4me_doc::Table>, Option<[f32; 4]>)> = None;
     for it in items {
         let Placed::Cell { rect, table, row, cell, story, covered: false } = it else { continue };
-        let t = match last {
-            Some((s, p, t)) if s == *story && p == table => t,
+        let (t, margins) = match last {
+            Some((s, p, t, m)) if s == *story && p == table => (t, m),
             _ => {
                 let t = doc.table(*story, table);
-                last = Some((*story, table, t));
-                t
+                let m = t.filter(|t| t.props.fixed).map(|t| crate::table::table_margins(doc, t));
+                last = Some((*story, table, t, m));
+                (t, m)
             }
         };
         let exact = |r: &doc4me_doc::Row| r.props.height_rule == doc4me_doc::props::HeightRule::Exact && r.props.height.is_some_and(|h| h > 0.0);
-        if t.and_then(|t| t.rows.get(*row)).is_some_and(exact)
+        let of_row = t.and_then(|t| t.rows.get(*row));
+        let narrow = margins.is_some_and(|m| {
+            let m = of_row.and_then(|r| r.cells.get(*cell)).and_then(|c| c.props.margins).unwrap_or(m);
+            rect.w - m[1] - m[3] < 4.0
+        });
+        if (narrow || of_row.is_some_and(exact))
             && let (Ok(r), Ok(c)) = (u32::try_from(*row), u32::try_from(*cell))
         {
             let mut path = table.0.clone();
             path.extend([r, c]);
-            out.entry((*story, path)).or_insert(*rect);
+            out.entry((*story, path)).or_insert((*rect, narrow));
         }
     }
     out
 }
 
 /// The area the line `it` is cut off at: its cell's, when it runs more than a point past the
-/// bottom of a cell in a row of exact height.
+/// bottom of a cell in a row of exact height, or the cell is too narrow for text.
 fn cell_clip(cells: &ExactCells, it: &Placed) -> Option<Rect> {
     if cells.is_empty() {
         return None;
     }
     let Placed::Lines { story, path, .. } = it else { return None };
     let bottom = it.content_bottom()?;
-    (1..path.0.len()).filter_map(|n| cells.get(&(*story, path.0.get(..n)?.to_vec()))).find(|r| bottom > r.bottom() + 1.0).copied()
+    (1..path.0.len())
+        .filter_map(|n| cells.get(&(*story, path.0.get(..n)?.to_vec())))
+        .find(|(r, narrow)| *narrow || bottom > r.bottom() + 1.0)
+        .map(|c| c.0)
 }
 
 /// The text boxes among `items`: the story each shows, its frame (unturned) and how its text turns
@@ -998,9 +1020,7 @@ fn item_in(doc: &Document, it: &Placed, opts: &DisplayOptions, alpha: f32, outer
                 })
                 .unwrap_or_default();
             let alpha = alpha * fx.opacity();
-            let mut items =
-                vec![Draw::Image { rect: *rect, media: media.clone(), crop: *crop, alpha, fx, alt: String::new(), decorative: false, link }];
-            items.extend(crate::metafile_text::draws(doc, media, *rect, *crop, alpha));
+            let items = vec![Draw::Image { rect: *rect, media: media.clone(), crop: *crop, alpha, fx, alt: String::new(), decorative: false, link }];
             spun(*spin, *rect, items, out)
         }
         Placed::Shape { rect, kind, fill, stroke, stroke_width, effects, freeform, spin, extra } => {
@@ -1535,15 +1555,8 @@ fn lines(
             let Some(st) = pl.styles.get(c.style as usize) else { continue };
             let Some(ch) = leader.char() else { continue };
             let gid = st.face.glyph_for(ch);
-            let adv = (st.face.advance(gid) as f32 * st.glyph_size() / st.face.upem.max(1.0) as f32).max(1.0);
-            let (mut gx, end) = (x + a + adv * 0.5, x + b - adv * 1.2);
-            let mut glyphs = Vec::new();
-            // Align leader dots to a grid so consecutive lines line up.
-            gx = (gx / adv).ceil() * adv;
-            while gx < end && glyphs.len() < 2000 {
-                glyphs.push((gid, gx, base));
-                gx += adv;
-            }
+            let pitch = leader_pitch(st.face.advance(gid) as f32, st.face.upem as f32, st.glyph_size());
+            let glyphs = leader_xs(x + a, x + b, pitch).into_iter().map(|gx| (gid, gx, base)).collect();
             out.push(Draw::Glyphs {
                 face: st.face,
                 size: st.glyph_size(),
@@ -1569,7 +1582,7 @@ fn lines(
             }
             let cx = x + line.cl_left(k).unwrap_or(0.0);
             let obj = para.and_then(|p| p.objects.get(oi));
-            let rect = inline_rect(obj, cx, base, c.adv, c.obj_h, pl.rule_room(line, k));
+            let rect = inline_rect(obj, cx, c.object_base(base), c.adv, c.obj_h, pl.rule_room(line, k));
             let spin = obj.and_then(InlineObject::frame).map(|(_, _, f)| f.spin()).unwrap_or_default();
             match obj {
                 Some(o @ (InlineObject::Image { .. } | InlineObject::Shape { .. } | InlineObject::Group { .. })) => {
@@ -1667,13 +1680,25 @@ fn lines(
                 let size = pl.styles.get(c.style as usize).map(|s| s.size).unwrap_or(msize);
                 let arrow = if line.rtl { '←' } else { '→' };
                 match c.kind {
-                    ClKind::Space if marks.spaces => {
-                        out.push(Draw::Mark { x: (cx + nx) / 2.0 - size * 0.12, baseline: base - size * 0.08, size, ch: '·', color: None })
+                    ClKind::Space if marks.spaces => out.push(Draw::Mark {
+                        x: (cx + nx) / 2.0 - size * 0.12,
+                        baseline: base - size * 0.08,
+                        size,
+                        ch: '·',
+                        color: None,
+                        font: None,
+                    }),
+                    ClKind::Tab if marks.tabs => out.push(Draw::Mark {
+                        x: cx + ((nx - cx) / 2.0 - size * 0.3).max(0.0),
+                        baseline: base,
+                        size,
+                        ch: arrow,
+                        color: None,
+                        font: None,
+                    }),
+                    ClKind::LineBreak if marks.paragraphs => {
+                        out.push(Draw::Mark { x: cx + 1.0, baseline: base, size, ch: '↵', color: None, font: None })
                     }
-                    ClKind::Tab if marks.tabs => {
-                        out.push(Draw::Mark { x: cx + ((nx - cx) / 2.0 - size * 0.3).max(0.0), baseline: base, size, ch: arrow, color: None })
-                    }
-                    ClKind::LineBreak if marks.paragraphs => out.push(Draw::Mark { x: cx + 1.0, baseline: base, size, ch: '↵', color: None }),
                     ClKind::PageBreak | ClKind::ColumnBreak if marks.paragraphs => {
                         let label = if c.kind == ClKind::PageBreak { '⤓' } else { '⇥' };
                         out.push(Draw::Line {
@@ -1687,7 +1712,7 @@ fn lines(
                             alpha,
                             text_bg: None,
                         });
-                        out.push(Draw::Mark { x: cx + 1.0, baseline: base, size, ch: label, color: None });
+                        out.push(Draw::Mark { x: cx + 1.0, baseline: base, size, ch: label, color: None, font: None });
                     }
                     _ => {}
                 }
@@ -1725,7 +1750,9 @@ fn lines(
                     let (x0, x1) = if line.rtl { (x + line.left, ex - 2.0) } else { (ex + 2.0, x + line.right) };
                     section_break_mark(start, x0, x1, base, size, alpha, out);
                 } else {
-                    out.push(Draw::Mark { x: mx, baseline: base, size, ch: '¶', color });
+                    let own = pl.styles.get(pl.mark_style as usize).filter(|s| s.face.glyph_for('¶') != 0);
+                    let font = own.map(|s| MarkFont { face: s.face, synth_bold: s.synth_bold, synth_italic: s.synth_italic });
+                    out.push(Draw::Mark { x: mx, baseline: base, size, ch: '¶', color, font });
                 }
             }
         }
@@ -2187,7 +2214,11 @@ pub(crate) fn text_glyphs(doc: &Document, r: Rect, it: &GraphicItem, alpha: f32,
         return Vec::new();
     }
     let requested_family = font.as_deref().filter(|f| !f.is_empty()).unwrap_or(&doc.settings.minor_font);
-    let family = crate::para::font_for_document(doc, requested_family);
+    let family = if crate::para::thai_stand_in(doc, requested_family, (*bold, false), text) {
+        std::borrow::Cow::Borrowed(requested_family)
+    } else {
+        crate::para::font_for_document(doc, requested_family)
+    };
     let size = size.clamp(1.0, 400.0);
     let resolved = doc4me_fonts::word::resolve(&family, *bold, false);
     let face = resolved.face.get();
@@ -2314,7 +2345,7 @@ fn graphic_text_runs<'a>(text: &'a str, primary: FaceRef, bold: bool, split: Opt
         }
         let covering = |s: &str| {
             let chars: Vec<char> = s.chars().filter(|c| shows(*c)).collect();
-            db.fallback_for_east_asian(&chars, primary.id(), bold, false).map(|f| FaceRef::of(&f))
+            db.fallback_for_run(&chars, primary.id(), bold, false).map(|f| FaceRef::of(&f))
         };
         if let Some(f) = covering(s) {
             out.push((s, th, f));
@@ -2437,7 +2468,7 @@ fn object_draws(
     match o {
         InlineObject::Image { media, crop, alt, float, .. } => {
             let alpha = alpha * float.pic_fx.opacity();
-            let mut items = vec![Draw::Image {
+            let items = vec![Draw::Image {
                 rect,
                 media: media.clone(),
                 crop: *crop,
@@ -2447,7 +2478,6 @@ fn object_draws(
                 decorative: o.is_decorative(),
                 link: link.cloned(),
             }];
-            items.extend(crate::metafile_text::draws(doc, media, rect, *crop, alpha));
             spun(own, rect, items, out)
         }
         InlineObject::Shape { kind, fill, stroke, stroke_width, effects, freeform, extra, .. } => {
@@ -2490,8 +2520,31 @@ pub(crate) fn effects_in(effects: doc4me_doc::effects::ShapeEffects, spin: Spin)
     e
 }
 
-/// Where inline object `obj` is drawn, given its cluster's box (`adv` × `obj_h` standing on the
-/// baseline at `cx`): inside the room kept for its effects.
+/// How far apart a tab leader's characters stand, as in Word: the character's advance (`units` of
+/// the font's `upem`) at the font size in whole 600 dpi pixels, rounded to a whole pixel. (WordCraft
+/// measured it: a Tahoma dot at 22 pt, 55.4 pixels wide at 183 to the em, stands every 6.6 pt, a
+/// TH SarabunPSK one at 16 pt every 2.64 pt rather than 2.59.) At least 1 pt.
+pub(crate) fn leader_pitch(units: f32, upem: f32, size: f32) -> f32 {
+    const PX: f32 = 600.0 / 72.0;
+    let em = (size * PX).round();
+    ((units * em / upem.max(1.0)).round() / PX).max(1.0)
+}
+
+/// Where a tab leader's characters go between the text before the tab (`left`, on the page) and
+/// the text after it (`right`): at whole steps of `pitch` from the page's edge, so those of lines
+/// below each other line up, from the first after `left` to the last that ends before `right`.
+/// (Each worked out from its step: adding `pitch` up along a long leader would lose the last.)
+pub(crate) fn leader_xs(left: f32, right: f32, pitch: f32) -> Vec<f32> {
+    const SLACK: f32 = 0.001;
+    if !(left.is_finite() && right.is_finite() && pitch.is_finite() && pitch > 0.0) {
+        return Vec::new();
+    }
+    let first = (left / pitch - SLACK).ceil() as i64;
+    (first..first.saturating_add(2000)).map(|k| k as f32 * pitch).take_while(|x| x + pitch <= right + SLACK).collect()
+}
+
+/// Where inline object `obj` is drawn, given its cluster's box (`adv` × `obj_h` standing on
+/// `base` at `cx`, see [`crate::para::Cluster::object_base`]): inside the room kept for its effects.
 /// A rotated one's unrotated frame, centred in that room.
 pub(crate) fn inline_rect(obj: Option<&InlineObject>, cx: f32, base: f32, adv: f32, obj_h: f32, line: f32) -> Rect {
     // The line's box less the effect extent, which holds a rotated object's overhang as Word's

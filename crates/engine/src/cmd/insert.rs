@@ -651,7 +651,7 @@ fn shape(s: &mut Session, v: &Value) -> CmdResult {
     let extra = doc4me_doc::connector::ShapeExtra { arrow_start, arrow_end, ..Default::default() };
     // Connectors float in front of the text, so they can be glued to floating shapes.
     let float = if kind.is_connector() {
-        Float { wrap: Wrap::InFrontOfText, ..Default::default() }
+        Float { wrap: Wrap::InFrontOfText, z_order: super::objects::top_of_stack(&s.doc), ..Default::default() }
     } else {
         Float { wrap: Wrap::Inline, ..Default::default() }
     };

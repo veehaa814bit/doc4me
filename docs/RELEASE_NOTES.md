@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+- Cross-references are links: Ctrl+click goes to the heading, figure or bookmark they refer to, and PDFs keep the link.
+- Text frames keep their footnotes, logos and place on the page, and text that has no room beside a frame goes on to the next page.
+- Pictures in a line move up and down with the position set for their text, and raised or lowered text no longer makes lines taller than Word does.
+- Dot leaders are spaced as in Word and line up from one line of a table of contents to the next.
+- Read Mode shows its Sepia and Inverse page colours.
+- Text you compose with an input method (Japanese, Chinese, Korean and others) is drawn in the document's own font and size, on the line.
+- Clicking the text of a text box inside a group lets you type there.
+- Table rows with borders of their own show them.
+- A drawing you change to floating goes in front of the ones already there.
+- Footnotes that run on to another page stay above the bottom margin when the section is centred vertically.
+- WMF and EMF pictures show Thai and other text their font has no letters for.
+- A picture too large to open says so instead of showing an empty box.
+- The caret can be seen on dark highlighting.
+- Pages with large pictures scroll more smoothly.
+- In equations, a number with several digits or a decimal point is one item: `12.5^2` squares all of it.
+- A line two paragraphs share gets one line number.
+
 ## The README now has highlights for v1.2.6-rc.3 - 2026-12-29
 
 - The Paste icon on Home pastes at once; the label and arrow below it open the menu.

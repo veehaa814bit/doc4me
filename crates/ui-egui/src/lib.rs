@@ -39,6 +39,7 @@ pub mod colors;
 mod column_ruler;
 mod comment_mark;
 mod compare;
+mod composition;
 pub mod content_controls;
 mod context_rows;
 pub mod control;

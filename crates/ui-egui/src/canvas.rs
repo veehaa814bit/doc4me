@@ -60,6 +60,8 @@ pub struct CanvasState {
     /// An animated column-turn destination; intermediate offsets are allowed during the motion.
     read_target_page: Option<usize>,
     pub caret_visible_since: f64,
+    /// The caret's colour and what it was worked out for ([`caret_color_at`]).
+    caret_bg: Option<((u64, usize, u32, u32), Color32)>,
     dragging: bool,
     /// Alt+drag: where the column (block) selection started (page, x, y) and its last end.
     column_drag: Option<((usize, f32, f32), (usize, f32, f32))>,
@@ -87,6 +89,10 @@ pub struct CanvasState {
     pub focused: bool,
     pub render_ms: f64,
     pub ime_preedit: String,
+    /// The input method's caret in its composition, characters from the start; `None` = the end.
+    pub(crate) ime_caret: Option<usize>,
+    /// The composition as last drawn in the document's font.
+    pub(crate) ime_composed: Option<crate::composition::Composed>,
     /// What an input method just deleted, until text replaces it.
     pub(crate) ime_erased: Option<crate::ime_delete::Erased>,
     /// A list number selected by clicking it, formatted at its whole list level.
@@ -321,6 +327,7 @@ impl Default for CanvasState {
             read_first_visible: None,
             read_target_page: None,
             caret_visible_since: 0.0,
+            caret_bg: None,
             dragging: false,
             column_drag: None,
             text_drag: None,
@@ -339,6 +346,8 @@ impl Default for CanvasState {
             focused: false,
             render_ms: 0.0,
             ime_preedit: String::new(),
+            ime_caret: None,
+            ime_composed: None,
             ime_erased: None,
             number_sel: None,
             ime_faces: Vec::new(),
@@ -867,15 +876,86 @@ fn item_area(it: &Placed, page: &Page) -> Option<[f32; 4]> {
     }
 }
 
+/// Whether the pages are drawn dark: View › Switch Modes, or in Read Mode the Page Color's Inverse
+/// (Switch Modes is left out there). What is drawn over the pages (ink, drag outlines) follows it.
+pub(crate) fn dark_page(app: &WordApp) -> bool {
+    let v = &app.session.view;
+    if v.read_mode { v.read_page_color == doc4me_engine::ReadPageColor::Inverse } else { v.dark_mode }
+}
+
+/// Render options for this view's pages: marks, markup, dark or tinted paper, header and body
+/// dimming. (Not what depends on one page's scale: subpixel text.)
+pub(crate) fn page_render_options(app: &WordApp, dim_body: bool) -> doc4me_render::RenderOptions {
+    use doc4me_doc::Rgb;
+    use doc4me_engine::ReadPageColor;
+    let view = &app.session.view;
+    let mut opts = screen_render_options();
+    opts.display.marks = view.marks;
+    opts.display.always = app.session.prefs.marks;
+    opts.display.placeholders = true;
+    opts.display.markup = view.show_markup;
+    // Ink Replay draws the ink itself, stroke by stroke, over pages without it.
+    opts.display.hide_ink = view.hide_ink || view.draw.replay;
+    opts.display.revisions = app.session.prefs.markup.clone();
+    opts.display.dim_header = !dim_body;
+    opts.display.dim_body = dim_body;
+    opts.dark = dark_page(app);
+    opts.dark_paper = doc4me_render::DARK_PAPER;
+    let tint = match app.session.prefs.screen_paper.as_deref() {
+        Some("green") => Some(Rgb(218, 236, 218)),
+        Some("cream") => Some(Rgb(250, 240, 215)),
+        Some("gray") => Some(Rgb(224, 224, 224)),
+        _ => None,
+    };
+    // Read Mode's Page Color takes the place of the document's own page colour and picture.
+    opts.screen_paper = match view.read_page_color {
+        _ if !view.read_mode => tint,
+        ReadPageColor::None => tint.or(Some(Rgb::WHITE)),
+        ReadPageColor::Sepia => Some(doc4me_render::SEPIA_PAPER),
+        ReadPageColor::Inverse => Some(Rgb::WHITE),
+    };
+    opts
+}
+
+/// The caret colour that shows against `bg`: black or white, whichever contrasts more (WCAG
+/// contrast ratio), as Word's caret inverts what lies under it. A white caret on white paper, or a
+/// black one on a dark page colour or highlight, would vanish (WordCraft #299).
+fn caret_contrast(bg: doc4me_doc::Rgb) -> Color32 {
+    let lin = |v: u8| {
+        let c = f32::from(v) / 255.0;
+        if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+    };
+    let l = 0.2126 * lin(bg.0) + 0.7152 * lin(bg.1) + 0.0722 * lin(bg.2);
+    // Contrast with black (l + 0.05) / 0.05 against with white 1.05 / (l + 0.05).
+    if (l + 0.05) * (l + 0.05) >= 0.05 * 1.05 { Color32::BLACK } else { Color32::WHITE }
+}
+
+/// The caret colour at page point (`x`, `y`) of page `page`: [`caret_contrast`] of the paper,
+/// shading or highlight there. Kept until the page as drawn or the point changes, so the blink
+/// doesn't build the page's draw list every frame.
+fn caret_color_at(app: &mut WordApp, layout: &std::sync::Arc<DocLayout>, page: usize, x: f32, y: f32, dim_body: bool) -> Color32 {
+    let Some(p) = layout.pages.get(page) else { return Color32::BLACK };
+    let content = app.canvas.page_keys.get(layout, page, p);
+    let key = (page_sig(app, content, 1.0, dim_body).key(), page, x.to_bits(), y.to_bits());
+    if let Some((k, c)) = app.canvas.caret_bg
+        && k == key
+    {
+        return c;
+    }
+    let c = caret_contrast(doc4me_render::background_at(&app.session.doc, p, &page_render_options(app, dim_body), x, y));
+    app.canvas.caret_bg = Some((key, c));
+    c
+}
+
 fn page_sig(app: &WordApp, content: std::rc::Rc<PageContent>, scale_px: f32, dim_body: bool) -> PageSig {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     scale_px.to_bits().hash(&mut h);
     let v = &app.session.view;
-    (v.marks, app.session.prefs.marks, v.show_markup, v.dark_mode, doc4me_render::DARK_PAPER, v.hide_ink, v.draw.replay, v.hf_document_text)
-        .hash(&mut h);
+    (v.marks, app.session.prefs.marks, v.show_markup, doc4me_render::DARK_PAPER, v.hide_ink, v.draw.replay, v.hf_document_text).hash(&mut h);
     app.session.prefs.markup.hash(&mut h);
     dim_body.hash(&mut h);
-    app.session.prefs.screen_paper.hash(&mut h);
+    let paper = page_render_options(app, dim_body);
+    (paper.dark, paper.screen_paper, paper.too_large_note).hash(&mut h);
     app.session.prefs.screen_text_smoothing.hash(&mut h);
     format!("{:?}", app.session.doc.settings.page_picture).hash(&mut h);
     format!("{:?}{:?}", app.session.doc.settings.page_color, app.session.doc.settings.watermark).hash(&mut h);
@@ -1127,12 +1207,6 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
         app.canvas.read_target_page = None;
         app.canvas.scroll_request = Some(vec2(page as f32 * step, 0.0));
     }
-    // View › Switch Modes: dark paper, inverted document colours, a white caret.
-    let reading = app.session.view.read_mode;
-    let reading_color = app.session.view.read_page_color;
-    let dark_page = app.session.view.dark_mode || (reading && reading_color == doc4me_engine::ReadPageColor::Inverse);
-    let caret_color = if dark_page { Color32::WHITE } else { t.caret };
-    let dark_paper = doc4me_render::DARK_PAPER;
     let show_ruler = app.session.view.ruler && app.session.view.mode == doc4me_layout::ViewMode::Print && !app.session.view.read_mode;
     let (hruler, vruler, area) = if show_ruler {
         let h = Rect::from_min_max(pos2(full.min.x + RULER, full.min.y), pos2(full.max.x, full.min.y + RULER));
@@ -1343,14 +1417,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
             // Render before placing the page: a page re-rendered in this frame (a zoom step, an
             // edit) then sits on the pixel grid in this frame too, rather than a frame later.
             if visible && !fresh && (rendered < 2 || !app.canvas.textures.contains_key(&i) && rendered < 4) {
-                let mut opts = screen_render_options();
-                opts.display.marks = app.session.view.marks;
-                opts.display.always = app.session.prefs.marks;
-                opts.display.placeholders = true;
-                opts.display.markup = app.session.view.show_markup;
-                // Ink Replay draws the ink itself, stroke by stroke, over pages without it.
-                opts.display.hide_ink = app.session.view.hide_ink || app.session.view.draw.replay;
-                opts.display.revisions = app.session.prefs.markup.clone();
+                let mut opts = page_render_options(app, dim_body);
                 match app.session.prefs.screen_text_smoothing.as_deref() {
                     Some("grayscale") => opts.text_darkening = false,
                     Some("subpixel") => {
@@ -1359,16 +1426,6 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                     }
                     _ => {}
                 }
-                opts.dark = dark_page;
-                opts.screen_paper = match app.session.prefs.screen_paper.as_deref() {
-                    Some("green") => Some(doc4me_doc::Rgb(218, 236, 218)),
-                    Some("cream") => Some(doc4me_doc::Rgb(250, 240, 215)),
-                    Some("gray") => Some(doc4me_doc::Rgb(224, 224, 224)),
-                    _ => None,
-                };
-                opts.dark_paper = dark_paper;
-                opts.display.dim_header = !dim_body;
-                opts.display.dim_body = dim_body;
                 opts.display.hide_body = dim_body && !app.session.view.hf_document_text && editing_header_footer(app, &layout);
                 // An edit to a few lines redraws just them, into the page's texture as it is.
                 let (pw, ph) = doc4me_render::page_size_px(page, scale_px);
@@ -1433,14 +1490,8 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
             };
             // Shadow and paper.
             painter.rect_filled(visual_sr.translate(vec2(0.0, 2.0)).expand(1.5), 1.0, t.page_shadow);
-            let paper = if dark_page {
-                Color32::from_gray(dark_paper)
-            } else if reading && reading_color == doc4me_engine::ReadPageColor::Sepia {
-                Color32::from_rgb(0xF4, 0xEC, 0xD8)
-            } else {
-                Color32::WHITE
-            };
-            painter.rect_filled(visual_sr, 0.0, paper);
+            let paper = page_render_options(app, dim_body).paper_of(&app.session.doc);
+            painter.rect_filled(visual_sr, 0.0, Color32::from_rgb(paper.0, paper.1, paper.2));
             if let Some((_, tex)) = app.canvas.textures.get(&i) {
                 painter.image(tex.id(), visual_sr, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
             }
@@ -1570,7 +1621,12 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
             {
                 let scale = layout.pages.get(c.page).map_or(geo.scale, |page| page_screen_scale(*pr, page, geo.scale));
                 let (x, y) = ((pr.min.x + c.x * scale).round() + 0.5, pr.min.y + c.top * scale);
-                painter.line_segment([pos2(x, y), pos2(x, y + c.height * scale)], Stroke::new(1.5, caret_color));
+                let opts = page_render_options(app, dim_body);
+                let color = layout
+                    .pages
+                    .get(c.page)
+                    .map_or(Color32::BLACK, |page| caret_contrast(doc4me_render::background_at(&p.doc, page, &opts, c.x, c.top + c.height / 2.0)));
+                painter.line_segment([pos2(x, y), pos2(x, y + c.height * scale)], Stroke::new(1.5, color));
             }
             return (resp, rects);
         }
@@ -1682,7 +1738,8 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                 let on = ((since / 530.0) as u64).is_multiple_of(2);
                 let look = crate::caret_glide::look(app, ui, content_origin, &geo, [pos2(x, y0), pos2(x, y1)], focused, since, on);
                 if look.opacity > 0.0 && focused {
-                    painter.line_segment(look.bar, Stroke::new(1.5, t.caret.gamma_multiply(look.opacity)));
+                    let color = caret_color_at(app, &layout, pi, ex + slot.x, base - slot.y, dim_body);
+                    painter.line_segment(look.bar, Stroke::new(1.5, color.gamma_multiply(look.opacity)));
                 }
                 if focused {
                     ui.ctx().request_repaint_after(std::time::Duration::from_millis(530 - (since as u64 % 530)));
@@ -1724,21 +1781,45 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
             // The caret glides and fades like Word's (`caret_glide`).
             let shown = app.session.sel.is_collapsed() && app.session.selected_table_cells().is_none() && focused;
             let look = crate::caret_glide::look(app, ui, content_origin, &geo, bar, shown, since, on);
+            // (A composition shows the input method's own caret.)
+            let shown = shown && app.canvas.ime_preedit.is_empty();
+            let mut caret_color = || caret_color_at(app, &layout, c.page, c.x + c.width / 2.0, c.top + c.height / 2.0, dim_body);
             if shown && look.opacity > 0.0 {
-                painter.line_segment(look.bar, Stroke::new(1.5, caret_color.gamma_multiply(look.opacity)));
+                painter.line_segment(look.bar, Stroke::new(1.5, caret_color().gamma_multiply(look.opacity)));
             }
             if focused {
                 ui.ctx().request_repaint_after(std::time::Duration::from_millis(530 - (since as u64 % 530)));
             }
+            // The composition, in the document's own font; the candidate window goes by the input
+            // method's caret in it.
+            let composed = if app.canvas.ime_preedit.is_empty() || turn.is_some() {
+                app.canvas.ime_composed = None;
+                None
+            } else {
+                let probe = (c.x + c.width / 2.0, c.top + c.height / 2.0);
+                let ink = caret_color_at(app, &layout, c.page, probe.0, probe.1, dim_body);
+                let paper = layout.pages.get(c.page).map_or(doc4me_doc::Rgb(255, 255, 255), |p| {
+                    doc4me_render::background_at(&app.session.doc, p, &page_render_options(app, dim_body), probe.0, probe.1)
+                });
+                let paper = Color32::from_rgb(paper.0, paper.1, paper.2);
+                crate::composition::paint(app, &painter, &layout, (x, pr.min.y, scale), (ink, paper))
+            };
             // IME candidate window placement.
-            let cr = if turn.is_some() { Rect::from_points(&bar).expand(0.5) } else { Rect::from_min_max(pos2(x, y0), pos2(x + 1.0, y1)) };
+            let cr = if let Some(caret) = composed {
+                caret
+            } else if turn.is_some() {
+                Rect::from_points(&bar).expand(0.5)
+            } else {
+                Rect::from_min_max(pos2(x, y0), pos2(x + 1.0, y1))
+            };
             if focused {
                 ui.ctx().output_mut(|o| {
                     o.ime =
                         Some(egui::output::IMEOutput { rect: cr, cursor_rect: cr, purpose: Default::default(), should_interrupt_composition: false });
                 });
             }
-            if !app.canvas.ime_preedit.is_empty() {
+            if composed.is_none() && !app.canvas.ime_preedit.is_empty() {
+                let caret_color = caret_color_at(app, &layout, c.page, c.x + c.width / 2.0, c.top + c.height / 2.0, dim_body);
                 // The composition is interface text, but it may be in a script the interface fonts lack
                 // (Bangla, Thai ...): borrow the document fonts' fallback faces, or it draws as boxes (#565).
                 let new = crate::theme::faces_for_preedit(
@@ -1752,7 +1833,9 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                     crate::theme::install_fonts_extra(ui.ctx(), app.fonts_hans, app.fonts_system_cjk, &app.canvas.ime_faces);
                     ui.ctx().request_repaint();
                 }
-                let g = painter.text(pos2(x, y1), egui::Align2::LEFT_BOTTOM, &app.canvas.ime_preedit, regular(c.height * scale * 0.8), caret_color);
+                // (Across the page, in turned text, the caret has a width and no height.)
+                let size = (c.height.max(c.width) * scale * 0.8).max(1.0);
+                let g = painter.text(pos2(x, y1), egui::Align2::LEFT_BOTTOM, &app.canvas.ime_preedit, regular(size), caret_color);
                 painter.line_segment([pos2(g.min.x, g.max.y), pos2(g.max.x, g.max.y)], Stroke::new(1.0, caret_color));
             }
         }
@@ -3335,7 +3418,7 @@ fn part_kind(app: &WordApp, s: StoryRef) -> Option<PartKind> {
 /// The story a text box's story sits in (where the box is), when the caret is in a text box.
 pub(crate) fn text_box_host(app: &WordApp, layout: &DocLayout) -> Option<StoryRef> {
     match app.session.sel.focus.story {
-        StoryRef::Part(id) if in_text_box(app) => layout.text_box(id, app.session.page_hint).map(|o| o.story),
+        StoryRef::Part(id) if in_text_box(app) => layout.text_box_story(id, app.session.page_hint),
         _ => None,
     }
 }
@@ -3633,6 +3716,7 @@ pub(crate) fn screen_render_options() -> doc4me_render::RenderOptions {
         text_darkening: cfg!(target_os = "macos"),
         baseline_snap: true,
         hinting: cfg!(all(unix, not(target_os = "macos"))),
+        too_large_note: Some((tl!("Picture too large to display").into(), tl!("Make the picture smaller to show it").into())),
         ..Default::default()
     }
 }
@@ -3647,11 +3731,25 @@ fn link_under(app: &WordApp, layout: &DocLayout, page: usize, x: f32, y: f32, po
     // The caret falls between characters: the one under the point is on either side of it.
     [(pos.off, para.next_boundary(pos.off)), (para.prev_boundary(pos.off), pos.off)].into_iter().filter(|(a, b)| a < b).find_map(|(a, b)| {
         let props = para.props_of_char(a);
-        let link = (props.link.clone()?, props.link_tooltip().map(|t| t.chars().take(500).collect()));
+        // A cross-reference (`REF … \h`) leads to its bookmark, unless it is in a link itself.
+        let reference = || match para.object_at(a) {
+            Some(doc4me_doc::InlineObject::Field { instr, .. }) => doc4me_layout::fields::reference_link(instr),
+            _ => None,
+        };
+        let link = props.link.clone().filter(|l| !l.is_empty()).or_else(reference)?;
+        let link = (link, props.link_tooltip().map(|t| t.chars().take(500).collect()));
         let (from, to) = (Pos { off: a, ..pos.clone() }, Pos { off: b, ..pos.clone() });
         layout.selection_rects(doc, &from, &to, page).into_iter().any(|(pi, r)| pi == page && r.contains(at)).then_some(link)
     })
 }
+
+#[cfg(test)]
+#[path = "canvas_paper_tests.rs"]
+mod paper_tests;
+
+#[cfg(test)]
+#[path = "canvas_link_tests.rs"]
+mod link_tests;
 
 #[cfg(test)]
 #[path = "canvas_highlighter_tests.rs"]

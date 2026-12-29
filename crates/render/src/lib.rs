@@ -1,8 +1,7 @@
 //! Doc4Me rasteriser: draws a page's display list with vello_cpu.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex};
 
 use doc4me_doc::Document;
 use doc4me_doc::para::ShapeKind;
@@ -12,15 +11,20 @@ use doc4me_layout::Page;
 use doc4me_layout::display::{DisplayOptions, Draw, Stroke, page_layers};
 use doc4me_layout::paint::Paint;
 use doc4me_layout::wordart::ArtPaint;
-use doc4me_metafile::{Item, Picture, PlacedItem, Seg};
 use vello_cpu::kurbo::{self, Affine, BezPath, Shape};
 use vello_cpu::peniko;
-use vello_cpu::{Pixmap, RenderContext, Resources};
+use vello_cpu::{RenderContext, Resources};
 
 mod color_glyph;
 pub mod icon_lib;
+mod media;
+mod metafile;
 mod poster;
 
+use media::{MediaCache, lock, pixmap_for};
+pub use media::{decode_pixmap, image_size};
+pub use metafile::metafile_size;
+use metafile::{Vector, draw_vector, vector_for};
 pub use poster::video_poster;
 
 /// Worker threads for rasterising (0 on the web, where there are no threads).
@@ -147,321 +151,19 @@ fn color(c: Rgb, alpha: f32) -> peniko::Color {
     peniko::Color::from_rgba8(c.0, c.1, c.2, (alpha.clamp(0.0, 1.0) * 255.0) as u8)
 }
 
-/// Upper bound on the bytes the two decoded-media caches keep together (about 256 MB), half each;
-/// past its half a cache starts over.
-const CACHE_BYTES: usize = 256 * 1024 * 1024 / 2;
-/// Upper bound on cached entries per cache.
-const CACHE_ENTRIES: usize = 256;
-
-/// Decoded media by media key, shared across renders, with an approximate byte budget. An entry knows
-/// its source allocation weakly: a hit needs the same allocation, whose address can't be reused while
-/// the entry lives, and the source bytes are still freed with the document.
-struct MediaCache<T> {
-    map: HashMap<String, Entry<T>>,
-    bytes: usize,
-}
-
-struct Entry<T> {
-    src: Weak<Vec<u8>>,
-    val: T,
-    size: usize,
-}
-
-impl<T: Clone> MediaCache<T> {
-    fn get(&self, key: &str, src: &Arc<Vec<u8>>) -> Option<T> {
-        let e = self.map.get(key)?;
-        std::ptr::eq(e.src.as_ptr(), Arc::as_ptr(src)).then(|| e.val.clone())
-    }
-
-    /// Stores `val` (about `size` bytes) for `src`. Clears the cache first when the budget or entry
-    /// cap is hit; an entry larger than the whole budget is not kept.
-    fn insert(&mut self, key: &str, src: &Arc<Vec<u8>>, val: T, size: usize) {
-        if size > CACHE_BYTES {
-            return;
-        }
-        if let Some(old) = self.map.remove(key) {
-            self.bytes = self.bytes.saturating_sub(old.size);
-        }
-        if self.map.len() >= CACHE_ENTRIES || self.bytes.saturating_add(size) > CACHE_BYTES {
-            self.map.clear();
-            self.bytes = 0;
-        }
-        self.map.insert(key.to_string(), Entry { src: Arc::downgrade(src), val, size });
-        self.bytes = self.bytes.saturating_add(size);
-    }
-}
-
-fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(|e| e.into_inner())
-}
-
-fn images() -> &'static Mutex<MediaCache<Option<Arc<Pixmap>>>> {
-    static C: std::sync::OnceLock<Mutex<MediaCache<Option<Arc<Pixmap>>>>> = std::sync::OnceLock::new();
-    C.get_or_init(|| Mutex::new(MediaCache { map: HashMap::new(), bytes: 0 }))
-}
-
 fn vectors() -> &'static Mutex<MediaCache<Option<Arc<Vector>>>> {
     static C: std::sync::OnceLock<Mutex<MediaCache<Option<Arc<Vector>>>>> = std::sync::OnceLock::new();
-    C.get_or_init(|| Mutex::new(MediaCache { map: HashMap::new(), bytes: 0 }))
+    C.get_or_init(|| Mutex::new(MediaCache::default()))
 }
 
-/// Largest side (pixels) a document picture may decode to: what a `Pixmap` can hold (`u16`
-/// sides, which [`premul_pixmap`] enforces after decoding). Applying it as a decode limit rejects
-/// a small file that declares a bigger image at header time, before anything is allocated.
-const MAX_DECODE_SIDE: u32 = u16::MAX as u32;
-
-/// Decode an encoded image to a premultiplied pixmap. The dimension limit above and the default
-/// allocation cap (512 MB, what `load_from_memory` applied) bound the decode during paint.
-pub fn decode_pixmap(bytes: &[u8]) -> Option<Pixmap> {
-    decode_pixmap_within(bytes, doc4me_doc::picfx::PicFx::default(), doc4me_geom::MAX_DECODED_BYTES)
-}
-
-/// [`decode_pixmap`] with an explicit RGBA byte budget (a small one in tests). The header gives
-/// the size: a small file declaring a huge picture is refused before the decoder (and the RGBA
-/// copy) allocate anything (WordCraft #1321).
-fn decode_pixmap_within(bytes: &[u8], fx: doc4me_doc::picfx::PicFx, budget: u64) -> Option<Pixmap> {
-    // One decoder for every picture (`doc4me_geom::picture`): header, decoder working memory and
-    // format checked against the budget first (WordCraft #3644, #3645).
-    let probe = doc4me_geom::picture::probe(bytes).ok()?;
-    if probe.width > MAX_DECODE_SIDE || probe.height > MAX_DECODE_SIDE {
-        return None;
-    }
-    let mut img = probe.decode(budget).ok()?.into_rgba8();
-    let (w, h) = img.dimensions();
-    fx.apply_rgba(&mut img);
-    premul_pixmap(w, h, img.as_raw())
-}
-
-/// A premultiplied pixmap from straight RGBA8 rows. None for empty, oversized or mis-sized input
-/// (the pixmap constructor asserts the length).
-fn premul_pixmap(w: u32, h: u32, rgba: &[u8]) -> Option<Pixmap> {
-    if w == 0 || h == 0 || w > u16::MAX as u32 || h > u16::MAX as u32 {
-        return None;
-    }
-    if rgba.len() != (w as usize * h as usize).saturating_mul(4) {
-        return None;
-    }
-    let data: Vec<vello_cpu::color::PremulRgba8> = rgba
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .map(|p| {
-            let a = p[3] as u16;
-            let m = |c: u8| ((c as u16 * a + 127) / 255) as u8;
-            vello_cpu::color::PremulRgba8 { r: m(p[0]), g: m(p[1]), b: m(p[2]), a: p[3] }
-        })
-        .collect();
-    Some(Pixmap::from_parts(data, w as u16, h as u16))
-}
-
-/// Pixel size of an encoded image.
-pub fn image_size(bytes: &[u8]) -> Option<(u32, u32)> {
-    image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().ok()?.into_dimensions().ok()
-}
-
-/// The natural size in points of a Windows Metafile (WMF) or Enhanced Metafile (EMF) and the
-/// extension it is stored under, or `None` for anything else. A frame over 22 inches on its longer
-/// side is scaled down to that.
-pub fn metafile_size(bytes: &[u8]) -> Option<(f32, f32, &'static str)> {
-    if !doc4me_metafile::is_metafile(bytes) {
-        return None;
-    }
-    let pic = doc4me_metafile::parse(bytes).ok()?;
-    let (w, h) = (pic.width, pic.height);
-    if !(w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0) {
-        return None;
-    }
-    let k = (1584.0 / w.max(h)).min(1.0);
-    // An EMF starts with its header record, type 1.
-    let ext = if bytes.get(..4) == Some(&[1, 0, 0, 0]) { "emf" } else { "wmf" };
-    Some((w * k, h * k, ext))
-}
-
-/// A metafile (WMF/EMF) picture, parsed once. The geometry comes placed by the metafile crate; the
-/// bitmaps are pixmaps, one per picture item (None for paths and undecodable bitmaps).
-struct Vector {
-    pic: Picture,
-    pixmaps: Vec<Option<Arc<Pixmap>>>,
-}
-
-impl Vector {
-    /// Approximate memory held: pixels and path segments.
-    fn bytes(&self) -> usize {
-        let px: usize = self.pixmaps.iter().flatten().map(|p| p.width() as usize * p.height() as usize * 4).sum();
-        let segs: usize = self
-            .pic
-            .items
-            .iter()
-            .map(|it| match it {
-                Item::Path { segs, .. } => segs.len() * std::mem::size_of::<Seg>(),
-                Item::Bitmap { .. } => 0,
-                Item::Text(t) => t.text.len() + t.advances.len() * std::mem::size_of::<f32>(),
-            })
-            .sum();
-        px + segs
-    }
-}
-
-/// The metafile picture for a media key. None when the bytes are not a metafile or do not parse, so
-/// the caller falls back to the raster path (and the grey box).
+/// Can the picture `key` be drawn (a raster picture that decodes, or a metafile that reads)?
 pub fn can_render_picture(doc: &Document, key: &str) -> bool {
-    vector_for(doc, key).is_some() || pixmap_for(doc, key, Default::default()).is_some()
+    vector_for(doc, key).is_some() || pixmap_for(doc, key, Default::default(), (f64::INFINITY, f64::INFINITY)).is_ok()
 }
 
 /// Can the page's background picture `key` be drawn (a raster picture that decodes)?
 pub fn can_render_background(doc: &Document, key: &str) -> bool {
-    doc.media.get(key).is_some_and(|b| image_size(b).is_some()) && pixmap_for(doc, key, Default::default()).is_some()
-}
-
-fn vector_for(doc: &Document, key: &str) -> Option<Arc<Vector>> {
-    let bytes = doc.media.get(key)?;
-    if !doc4me_metafile::is_metafile(bytes) {
-        return None;
-    }
-    if let Some(v) = lock(vectors()).get(key, bytes) {
-        return v;
-    }
-    let v = build_vector(bytes).map(Arc::new);
-    if v.is_none() {
-        log::warn!("picture `{key}` is a metafile that could not be read");
-    }
-    let size = v.as_ref().map_or(0, |v| v.bytes());
-    lock(vectors()).insert(key, bytes, v.clone(), size);
-    v
-}
-
-/// Parses a metafile and decodes its bitmaps. None when the picture has no usable size.
-fn build_vector(bytes: &[u8]) -> Option<Vector> {
-    let mut pic = doc4me_metafile::parse(bytes).ok()?;
-    if !pic.has_size() {
-        return None;
-    }
-    // The pixels move into the pixmaps; the picture keeps only the geometry.
-    let pixmaps = pic.items.iter_mut().map(|it| it.take_pixels().and_then(|(w, h, px)| premul_pixmap(w, h, &px)).map(Arc::new)).collect();
-    Some(Vector { pic, pixmaps })
-}
-
-fn rgba_color(c: [u8; 4]) -> peniko::Color {
-    peniko::Color::from_rgba8(c[0], c[1], c[2], c[3])
-}
-
-/// Draws a metafile picture into `r` (page points): fills and strokes in page space (so strokes keep
-/// their width under non-uniform scaling), bitmaps stretched, all clipped to `r` and faded by `alpha`.
-/// Strokes have round caps and joins, as GDI draws them, and are at least one device pixel wide, so
-/// cosmetic (width 0) pens show as hairlines at any zoom.
-fn draw_vector(ctx: &mut RenderContext, v: &Vector, r: &kurbo::Rect, crop: &[f32; 4], alpha: f32, view: Affine) {
-    ctx.set_transform(view);
-    let alpha = if alpha.is_finite() { alpha.clamp(0.0, 1.0) } else { 1.0 };
-    let faded = alpha < 1.0;
-    if faded {
-        ctx.push_opacity_layer(alpha);
-    }
-    ctx.push_clip_layer(&r.to_path(0.1));
-    let pixel = device_pixel(view);
-    for it in v.pic.place(*r, *crop) {
-        match it {
-            PlacedItem::Path { path, fill, stroke, even_odd } => {
-                if let Some(f) = fill {
-                    ctx.set_paint(rgba_color(f));
-                    ctx.set_fill_rule(if even_odd { peniko::Fill::EvenOdd } else { peniko::Fill::NonZero });
-                    ctx.fill_path(&path);
-                }
-                if let Some((s, w)) = stroke {
-                    ctx.set_paint(rgba_color(s));
-                    ctx.set_stroke(kurbo::Stroke::new(w.max(pixel)).with_caps(kurbo::Cap::Round).with_join(kurbo::Join::Round));
-                    ctx.stroke_path(&path);
-                }
-            }
-            PlacedItem::Bitmap { index, rect } => {
-                let Some(Some(pm)) = v.pixmaps.get(index) else { continue };
-                let (pw, ph) = (pm.width().max(1) as f64, pm.height().max(1) as f64);
-                ctx.set_paint(vello_cpu::Image {
-                    image: vello_cpu::ImageSource::Pixmap(pm.clone()),
-                    sampler: peniko::ImageSampler::default().with_quality(peniko::ImageQuality::Medium),
-                });
-                ctx.set_paint_transform(Affine::translate((rect.x0, rect.y0)) * Affine::scale_non_uniform(rect.width() / pw, rect.height() / ph));
-                ctx.fill_rect(&rect);
-                ctx.reset_paint_transform();
-            }
-        }
-    }
-    ctx.set_fill_rule(peniko::Fill::NonZero);
-    ctx.pop_layer();
-    if faded {
-        ctx.pop_layer();
-    }
-}
-
-/// One device pixel in page points under `view` (its mean axis scale); 1 for a degenerate transform.
-fn device_pixel(view: Affine) -> f64 {
-    let c = view.as_coeffs();
-    let scale = (c[0].hypot(c[1]) + c[2].hypot(c[3])) / 2.0;
-    if scale.is_finite() && scale > 1e-9 { 1.0 / scale } else { 1.0 }
-}
-
-/// The decoded picture `key` with `fx`'s brightness and contrast; corrected pixels are cached apart
-/// from the picture's own.
-fn pixmap_for(doc: &Document, key: &str, fx: doc4me_doc::picfx::PicFx) -> Option<Arc<Pixmap>> {
-    let bytes = doc.media.get(key)?;
-    let fx = fx.clamped();
-    let corrected = fx.changes_pixels().then(|| format!("{key}#fx{},{}", fx.bright, fx.contrast));
-    let key = corrected.as_deref().unwrap_or(key);
-    if let Some(v) = lock(images()).get(key, bytes) {
-        return v;
-    }
-    let pm = decode_pixmap_within(bytes, fx, doc4me_geom::MAX_DECODED_BYTES).map(|p| Arc::new(cacheable(p, bytes.len())));
-    let size = pm.as_ref().map_or(0, |p| p.width() as usize * p.height() as usize * 4);
-    lock(images()).insert(key, bytes, pm.clone(), size);
-    pm
-}
-
-/// A decoded picture at a size the media cache keeps. One too large for the whole cache (an entry
-/// counts its source bytes too) is box-averaged down to half of it, so it is decoded once instead
-/// of on every render (WordCraft #3665); pages draw it scaled to its frame either way.
-fn cacheable(pm: Pixmap, src_len: usize) -> Pixmap {
-    let bytes = pm.width() as usize * pm.height() as usize * 4;
-    if bytes.saturating_add(src_len) <= CACHE_BYTES {
-        return pm;
-    }
-    let room = (CACHE_BYTES / 2).saturating_sub(src_len) / 4;
-    shrink(&pm, room as u64).unwrap_or(pm)
-}
-
-/// `pm` averaged over square blocks, the smallest whole number of pixels a side that brings it to
-/// at most `max_pixels`; None when it already fits or none are allowed. Premultiplied pixels
-/// average without colour fringes.
-fn shrink(pm: &Pixmap, max_pixels: u64) -> Option<Pixmap> {
-    let (w, h) = (usize::from(pm.width()), usize::from(pm.height()));
-    if (w * h) as u64 <= max_pixels || max_pixels == 0 {
-        return None;
-    }
-    let mut k = (((w * h) as f64 / max_pixels as f64).sqrt().ceil() as usize).max(2);
-    while (w.div_ceil(k) * h.div_ceil(k)) as u64 > max_pixels {
-        k += 1;
-    }
-    let (nw, nh) = (w.div_ceil(k), h.div_ceil(k));
-    let mut out = Vec::with_capacity(nw * nh);
-    let mut sums = vec![[0u64; 4]; nw];
-    for (oy, band) in pm.data().chunks(w * k).enumerate() {
-        sums.fill([0; 4]);
-        for row in band.chunks(w) {
-            for (sum, block) in sums.iter_mut().zip(row.chunks(k)) {
-                for p in block {
-                    sum[0] += u64::from(p.r);
-                    sum[1] += u64::from(p.g);
-                    sum[2] += u64::from(p.b);
-                    sum[3] += u64::from(p.a);
-                }
-            }
-        }
-        let rows = (h - oy * k).min(k);
-        for (ox, sum) in sums.iter().enumerate() {
-            let n = (((w - ox * k).min(k)) * rows).max(1) as u64;
-            let [r, g, b, a] = sum.map(|s| (s / n) as u8);
-            out.push(vello_cpu::color::PremulRgba8 { r, g, b, a });
-        }
-    }
-    Some(Pixmap::from_parts(out, nw as u16, nh as u16))
+    doc.media.get(key).is_some_and(|b| image_size(b).is_some()) && pixmap_for(doc, key, Default::default(), (f64::INFINITY, f64::INFINITY)).is_ok()
 }
 
 /// Options for a page raster.
@@ -493,12 +195,22 @@ pub struct RenderOptions {
     pub dark: bool,
     /// The grey that black becomes on a dark page (white paper turns this, not pure black).
     pub dark_paper: u8,
+    /// What the box of a picture too large to decode says: a line above its size in pixels and one
+    /// below it. None (exported pages) leaves the box grey.
+    pub too_large_note: Option<(String, String)>,
 }
 
 /// Default grey for a dark page's paper.
 pub const DARK_PAPER: u8 = 0x33;
+/// The paper of Read Mode's Sepia page colour.
+pub const SEPIA_PAPER: Rgb = Rgb(0xE2, 0xD9, 0xD0);
 
 impl RenderOptions {
+    /// The on-screen colour of the paper under `doc`'s pages.
+    pub fn paper_of(&self, doc: &Document) -> Rgb {
+        self.ink(self.screen_paper.or(doc.settings.page_color).unwrap_or(self.paper))
+    }
+
     /// The on-screen colour for a document colour (see [`RenderOptions::dark`]).
     pub fn ink(&self, c: Rgb) -> Rgb {
         if !self.dark {
@@ -578,6 +290,7 @@ impl Default for RenderOptions {
             lcd_text: false,
             dark: false,
             dark_paper: DARK_PAPER,
+            too_large_note: None,
         }
     }
 }
@@ -635,47 +348,22 @@ fn render_region_capped(doc: &Document, page: &Page, w: u32, h: u32, view: Affin
     Rendered { width: w16 as u32, height: h16 as u32, pixels }
 }
 
-/// The page's picture or texture fill (Design › Page Color) behind the content: tiled at its
-/// natural size (96 dpi) for a `tile` fill, stretched over the page otherwise.
-fn draw_page_picture(ctx: &mut RenderContext, doc: &Document, page: &Page, view: Affine) {
-    let Some(pic) = &doc.settings.page_picture else { return };
-    let (w, h) = (f64::from(page.w), f64::from(page.h).min(1e6));
-    if !(w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0) {
-        return;
-    }
-    let tile = pic.fill_type.eq_ignore_ascii_case("tile");
-    // Tiles go by the picture's own pixels, whatever size its cached pixmap is kept at.
-    let Some((nw, nh)) = doc.media.get(&pic.media).and_then(|b| image_size(b)).map(|(w, h)| (f64::from(w.max(1)), f64::from(h.max(1)))) else {
-        return;
-    };
-    let Some(pm) = pixmap_for(doc, &pic.media, Default::default()) else { return };
-    let (pw, ph) = (f64::from(pm.width().max(1)), f64::from(pm.height().max(1)));
-    let (sx, sy) = if tile { (0.75 * nw / pw, 0.75 * nh / ph) } else { (w / pw, h / ph) };
-    let extend = if tile { peniko::Extend::Repeat } else { peniko::Extend::Pad };
-    ctx.set_transform(view);
-    ctx.set_paint(vello_cpu::Image {
-        image: vello_cpu::ImageSource::Pixmap(pm),
-        sampler: peniko::ImageSampler::default().with_quality(peniko::ImageQuality::Medium).with_extend(extend),
-    });
-    ctx.set_paint_transform(Affine::scale_non_uniform(sx, sy));
-    ctx.fill_rect(&kurbo::Rect::new(0.0, 0.0, w, h));
-    ctx.reset_paint_transform();
-}
-
 fn raster_page(doc: &Document, page: &Page, (w16, h16): (u16, u16), view: Affine, opts: &RenderOptions, shift: f64) -> Vec<u8> {
     let mut ctx = RenderContext::new_with(w16, h16, vello_cpu::RenderSettings { num_threads: default_threads(), ..Default::default() });
     ctx.set_transform(Affine::IDENTITY);
-    ctx.set_paint(color(opts.ink(opts.screen_paper.or(doc.settings.page_color).unwrap_or(opts.paper)), 1.0));
+    ctx.set_paint(color(opts.paper_of(doc), 1.0));
     ctx.fill_rect(&kurbo::Rect::new(0.0, 0.0, w16 as f64, h16 as f64));
     if opts.screen_paper.is_none() {
-        draw_page_picture(&mut ctx, doc, page, view);
+        media::draw_page_picture(&mut ctx, doc, page, view);
     }
     let visible = view.inverse().transform_rect_bbox(kurbo::Rect::new(0.0, 0.0, w16 as f64, h16 as f64)).inflate(40.0, 40.0);
     if let Some(wm) = &doc.settings.watermark {
         draw_watermark(&mut ctx, view, page, wm, opts);
     }
     // A dimmed layer is drawn whole, then faded once, so its overlaps don't darken.
-    for (alpha, items) in page_layers(doc, page, &opts.display) {
+    let layers = page_layers(doc, page, &opts.display);
+    let _decoded = media::prefetch(doc, &layers, view, &visible);
+    for (alpha, items) in layers {
         let faded = alpha < 1.0 && !items.is_empty();
         if faded {
             ctx.push_opacity_layer(alpha);
@@ -694,6 +382,138 @@ fn raster_page(doc: &Document, page: &Page, (w16, h16): (u16, u16), view: Affine
         ctx.render(pm, &mut res);
     }
     pixels
+}
+
+/// The on-screen colour behind page point (`x`, `y`): the paper (page colour), then any
+/// shading, highlight or filled shape drawn over that point, blended in drawing order. Text and
+/// pictures are left out. The caret takes its colour from this so it shows against whatever lies
+/// behind it (WordCraft #299).
+pub fn background_at(doc: &Document, page: &Page, opts: &RenderOptions, x: f32, y: f32) -> Rgb {
+    let paper = opts.paper_of(doc);
+    if !(x.is_finite() && y.is_finite()) {
+        return paper;
+    }
+    let mut bg = [paper.0 as f32, paper.1 as f32, paper.2 as f32];
+    for (alpha, items) in page_layers(doc, page, &opts.display) {
+        // A faded layer: its own colour there, blended in at its opacity.
+        let mut layer = bg;
+        blend_backgrounds(&items, doc4me_geom::Point::new(x, y), opts, &mut layer, 0);
+        for (v, n) in bg.iter_mut().zip(layer) {
+            *v += (n - *v) * alpha;
+        }
+    }
+    let c = |v: f32| v.round().clamp(0.0, 255.0) as u8;
+    Rgb(c(bg[0]), c(bg[1]), c(bg[2]))
+}
+
+/// The opacity at `p` of a fill with soft edges `radius` deep: the same inset silhouettes and
+/// paints the page is drawn with.
+fn soft_fill_alpha(rect: doc4me_geom::Rect, kind: ShapeKind, corner: Option<u32>, radius: f32, fill: &Paint, p: doc4me_geom::Point) -> f32 {
+    let radius = radius.min(rect.w.min(rect.h) / 2.0).max(0.0);
+    let frame = kurbo_rect(&rect);
+    let point = kurbo::Point::new(p.x as f64, p.y as f64);
+    let mut opacity = 0.0;
+    for (grow, paint) in fill.soft_bands(radius) {
+        let inset = frame.inflate(grow as f64, grow as f64);
+        if inset.width() > 0.0 && inset.height() > 0.0 && shape_path_with_corner(kind, inset, corner).contains(point) {
+            opacity += (1.0 - opacity) * paint.at(p.x, p.y).1;
+        }
+    }
+    opacity
+}
+
+fn blend_backgrounds(items: &[Draw], p: doc4me_geom::Point, opts: &RenderOptions, bg: &mut [f32; 3], depth: u32) {
+    if depth > 16 {
+        return;
+    }
+    // `p` in the frame `m` maps to the page.
+    let within = |m: [f32; 6]| {
+        let q = Affine::new(m.map(f64::from)).inverse() * kurbo::Point::new(p.x as f64, p.y as f64);
+        q.is_finite().then(|| doc4me_geom::Point::new(q.x as f32, q.y as f32))
+    };
+    for it in items {
+        let (color, alpha) = match it {
+            Draw::Fill { rect, color, alpha, text_bg } if rect.contains(p) => (if *text_bg { opts.ink_bg(*color) } else { opts.ink(*color) }, *alpha),
+            // The shape's own outline (an ellipse's corners are not inside it), in its fill's
+            // colour and opacity there.
+            Draw::Shape { rect, kind, fill: Some(fill), corner, effects, look, .. }
+                if *kind != ShapeKind::Line
+                    && rect.contains(p)
+                    && shape_path_with_corner(*kind, kurbo_rect(rect), *corner).contains(kurbo::Point::new(p.x as f64, p.y as f64)) =>
+            {
+                let paint = look.fill_paint(*fill);
+                let (color, alpha) = paint.at(p.x, p.y);
+                let alpha = effects.sanitized().soft_edge.map_or(alpha, |radius| soft_fill_alpha(*rect, *kind, *corner, radius, &paint, p));
+                (opts.ink(color), alpha)
+            }
+            Draw::Clip { rect, items } if rect.contains(p) => {
+                blend_backgrounds(items, p, opts, bg, depth + 1);
+                continue;
+            }
+            Draw::Figure { draws, .. } => {
+                blend_backgrounds(draws, p, opts, bg, depth + 1);
+                continue;
+            }
+            Draw::Turned { x, y, turn, items } => {
+                if let Some(q) = within(Draw::turn_matrix(*turn, *x, *y)) {
+                    blend_backgrounds(items, q, opts, bg, depth + 1);
+                }
+                continue;
+            }
+            Draw::Rotated { cx, cy, spin, items } => {
+                if let Some(q) = within(spin.matrix(*cx, *cy)) {
+                    blend_backgrounds(items, q, opts, bg, depth + 1);
+                }
+                continue;
+            }
+            _ => continue,
+        };
+        let a = if alpha.is_finite() { alpha.clamp(0.0, 1.0) } else { 1.0 };
+        for (v, n) in bg.iter_mut().zip([color.0, color.1, color.2]) {
+            *v += (n as f32 - *v) * a;
+        }
+    }
+}
+
+/// `r` as a kurbo rectangle.
+fn kurbo_rect(r: &doc4me_geom::Rect) -> kurbo::Rect {
+    kurbo::Rect::new(r.x as f64, r.y as f64, r.right() as f64, r.bottom() as f64)
+}
+
+/// Writes the lines of `text` centred in the box `r` (drawn under `view`), at most 10 pt and shrunk
+/// to fit; nothing when even 3 pt text wouldn't fit.
+fn draw_box_label(ctx: &mut RenderContext, opts: &RenderOptions, view: Affine, r: &kurbo::Rect, text: &str) {
+    let lines: Vec<_> = text
+        .lines()
+        .take(8)
+        .map(|line| {
+            let face = doc4me_fonts::word::resolve_for_text("Source Sans 3", line).face;
+            let glyphs = doc4me_fonts::shape(&face, line, &[], |c| c);
+            let width = glyphs.iter().map(|g| g.x_advance as f64).sum::<f64>() / face.upem.max(1.0);
+            (face, glyphs, width)
+        })
+        .collect();
+    let widest = lines.iter().map(|l| l.2).fold(0.0, f64::max);
+    let n = lines.len() as f64;
+    let pad = 4.0;
+    let size = 10.0f64.min((r.width() - 2.0 * pad) / widest.max(1e-9)).min((r.height() - 2.0 * pad) / (1.4 * n).max(1e-9));
+    if !(size.is_finite() && size >= 3.0) {
+        return;
+    }
+    ctx.set_paint(color(opts.ink(Rgb(0x50, 0x50, 0x50)), 1.0));
+    let db = FontDb::global();
+    let top = r.center().y - 1.4 * size * n / 2.0;
+    for (i, (face, glyphs, width)) in lines.iter().enumerate() {
+        let k = size / face.upem.max(1.0);
+        let baseline = top + 1.4 * size * (i as f64 + 0.75);
+        let mut x = r.center().x - width * size / 2.0;
+        for g in glyphs {
+            ctx.set_transform(view * Affine::translate((x + g.x_offset as f64 * k, baseline - g.y_offset as f64 * k)) * Affine::scale(k));
+            ctx.fill_path(&db.outline(face, g.gid));
+            x += g.x_advance as f64 * k;
+        }
+    }
+    ctx.set_transform(view);
 }
 
 /// One line of `text` in `face` at `size` points, black on white, in a `w`×`h` point raster at
@@ -777,10 +597,115 @@ fn draw_watermark(ctx: &mut RenderContext, view: Affine, page: &Page, wm: &doc4m
     }
 }
 
-/// Neither rotated nor mirrored, and scaled (nearly) the same across and down.
-fn is_upright(view: Affine) -> bool {
+/// Most pieces one dashed stroke may be cut into; past it the stroke is drawn solid. kurbo's dash
+/// iterator makes no progress along a segment when a dash is too small next to it (it never ends),
+/// and every piece is more stroke to build.
+const MAX_DASH_PIECES: f64 = 100_000.0;
+
+/// `dashes` to stroke a path at most `len` long with, or none (solid) when they can't be drawn: a
+/// negative or non-finite length, a pattern that adds up to nothing, or more than
+/// [`MAX_DASH_PIECES`] pieces along the path.
+fn safe_dashes(dashes: impl IntoIterator<Item = f64>, len: f64) -> Vec<f64> {
+    let d: Vec<f64> = dashes.into_iter().take(MAX_DASH_PIECES as usize + 1).collect();
+    let period: f64 = d.iter().sum();
+    let ok = d.iter().all(|v| v.is_finite() && *v >= 0.0) && period > 0.0 && period.is_finite() && len.is_finite();
+    // Each repeat of the pattern is up to `d.len()` pieces; a partial repeat at each end counts too.
+    if ok && (len / period + 2.0) * d.len() as f64 <= MAX_DASH_PIECES { d } else { Vec::new() }
+}
+
+/// An upper bound on `path`'s length: its control polygon's (a curve is no longer than it).
+fn path_len_bound(path: &BezPath) -> f64 {
+    let (mut len, mut at, mut start) = (0.0, kurbo::Point::ZERO, kurbo::Point::ZERO);
+    for el in path.elements() {
+        let pts: &[kurbo::Point] = match el {
+            kurbo::PathEl::MoveTo(p) => {
+                (at, start) = (*p, *p);
+                continue;
+            }
+            kurbo::PathEl::LineTo(p) => std::slice::from_ref(p),
+            kurbo::PathEl::QuadTo(a, b) => &[*a, *b],
+            kurbo::PathEl::CurveTo(a, b, c) => &[*a, *b, *c],
+            kurbo::PathEl::ClosePath => std::slice::from_ref(&start),
+        };
+        for p in pts {
+            len += at.distance(*p);
+            at = *p;
+        }
+    }
+    len
+}
+
+/// Widest path drawn, in device pixels a side: 64 times the largest canvas. The rasteriser
+/// flattens a curve into as many points as its size asks for, before clipping, so a path with
+/// coordinates of 1e15 (file data) would take it forever or run out of memory; one this far past
+/// every canvas shows nothing a real drawing would.
+const MAX_PATH_PIXELS: f64 = 1_048_576.0;
+
+/// Whether `path` under `view` is small enough to draw ([`MAX_PATH_PIXELS`]) and finite.
+fn path_extent_ok(view: Affine, path: &BezPath) -> bool {
+    let b = view.transform_rect_bbox(path.bounding_box());
+    path.is_finite() && [b.x0, b.y0, b.x1, b.y1].iter().all(|v| v.is_finite() && v.abs() <= MAX_PATH_PIXELS)
+}
+
+/// Snap a horizontal or vertical rule to the device pixel grid so every border of one nominal
+/// width covers the same number of pixels at any zoom (WordCraft #5967). Returns the stroke width
+/// in device pixels and the offset, in points, that moves the line onto the snapped spot; `None`
+/// for slanted lines or a view that rotates or skews.
+fn snap_rule(view: Affine, raster: (u16, u16), (x0, y0, x1, y1): (f64, f64, f64, f64), width: f64) -> Option<(f64, (f64, f64))> {
+    if !is_upright(view, raster) || !width.is_finite() {
+        return None;
+    }
+    let [_, _, _, _, tx, ty] = view.as_coeffs();
+    if y0 == y1 && x0 != x1 {
+        let k = rule_scale(view, true);
+        let (w_px, c) = snap_hairline(y0 * k + ty, width * k);
+        Some((w_px, (0.0, (c - ty) / k - y0)))
+    } else if x0 == x1 && y0 != y1 {
+        let k = rule_scale(view, false);
+        let (w_px, c) = snap_hairline(x0 * k + tx, width * k);
+        Some((w_px, ((c - tx) / k - x0, 0.0)))
+    } else {
+        None
+    }
+}
+
+/// Device pixels per point across a rule: down the page for a level rule, across it for an
+/// upright one. An upright view ([`is_upright`]) may scale the two a little differently (a page
+/// drawn smaller to stay under the pixel cap), and a rule's place and width are measured across it.
+fn rule_scale(view: Affine, level: bool) -> f64 {
+    let [across, _, _, down, ..] = view.as_coeffs();
+    if level { down } else { across }
+}
+
+/// A line `width_px` wide centred at device coordinate `centre`, moved so both edges fall on whole
+/// pixels. Returns the width, made a whole number of pixels (at least one), and the new centre.
+fn snap_hairline(centre: f64, width_px: f64) -> (f64, f64) {
+    let w = width_px.round().max(1.0);
+    (w, (centre - w / 2.0).round() + w / 2.0)
+}
+
+/// Stroke the line from (`x0`, `y0`) to (`x1`, `y1`), moved by (`ox`, `oy`).
+fn stroke_segment(ctx: &mut RenderContext, view: Affine, (x0, y0, x1, y1): (f64, f64, f64, f64), (ox, oy): (f64, f64)) {
+    let mut p = BezPath::new();
+    p.move_to((x0 + ox, y0 + oy));
+    p.line_to((x1 + ox, y1 + oy));
+    if path_extent_ok(view, &p) {
+        ctx.stroke_path(&p);
+    }
+}
+
+/// Does `view` map page points to device pixels without rotation, skew or mirroring, scaling both
+/// axes alike? Only then do hinted outlines (made on the pixel grid) line up with the screen.
+/// A page fitted into a whole number of pixels each way can differ from a uniformly scaled one by a
+/// pixel on each axis. Allow those rounding errors in opposite directions, keeping the usual 0.2 %
+/// for large pages and capping it at 2 % so a tiny crop cannot hide a real stretch.
+fn is_upright(view: Affine, (w, h): (u16, u16)) -> bool {
     let [a, b, c, d, e, f] = view.as_coeffs();
-    [a, b, c, d, e, f].iter().all(|v| v.is_finite()) && b == 0.0 && c == 0.0 && a > 0.0 && (a - d).abs() <= a * 2e-3
+    if ![a, b, c, d, e, f].iter().all(|v| v.is_finite()) || b != 0.0 || c != 0.0 || a <= 0.0 || d <= 0.0 {
+        return false;
+    }
+    let rounding = a / f64::from(w.max(1)) + d / f64::from(h.max(1));
+    (a - d).abs() <= rounding.clamp(a * 2e-3, a * 2e-2)
 }
 
 /// How far, in device pixels, macOS-style font smoothing pushes each side of a glyph outline out
@@ -849,41 +774,47 @@ fn draw(ctx: &mut RenderContext, doc: &Document, it: &Draw, view: Affine, visibl
         Draw::Line { x0, y0, x1, y1, width, color: c, stroke, alpha, text_bg } => {
             ctx.set_transform(view);
             ctx.set_paint(color(opts.ink_text(*c, *text_bg), *alpha));
-            let w = *width as f64;
-            let mut st = kurbo::Stroke::new(w);
+            let w = f64::from(*width);
+            let (x0, y0, x1, y1) = (f64::from(*x0), f64::from(*y0), f64::from(*x1), f64::from(*y1));
+            let (dx, dy) = (x1 - x0, y1 - y0);
+            let len = dx.hypot(dy);
+            // Flat ends, like the PDF export and Word: a round cap sticks half the width out past
+            // every end, over the neighbouring border at a table's corners. Wavy underlines keep
+            // round ends, as the PDF draws them.
+            let mut st = kurbo::Stroke::new(w).with_caps(kurbo::Cap::Butt);
             if let Some(d) = stroke.dashes() {
-                // Flat ends: a round cap fills the gap a line width wide.
-                st = st.with_caps(kurbo::Cap::Butt).with_dashes(0.0, d.iter().map(|k| f64::from(*k) * w));
+                st = st.with_dashes(0.0, safe_dashes(d.iter().map(|k| f64::from(*k) * w), len));
             }
-            let (dx, dy) = ((*x1 - *x0) as f64, (*y1 - *y0) as f64);
-            let len = dx.hypot(dy).max(1e-3);
+            let len = len.max(1e-3);
             let (nx, ny) = (-dy / len, dx / len);
-            let line = |ctx: &mut RenderContext, offset: f64| {
-                let mut p = BezPath::new();
-                p.move_to((*x0 as f64 + nx * offset, *y0 as f64 + ny * offset));
-                p.line_to((*x1 as f64 + nx * offset, *y1 as f64 + ny * offset));
-                ctx.stroke_path(&p);
-            };
-            if *stroke == Stroke::Wave {
-                let amp = (w * 1.2).max(0.8);
-                let p = Affine::new([dx / len, dy / len, nx, ny, *x0 as f64, *y0 as f64]) * wave_path(0.0, len, 0.0, amp);
-                ctx.set_stroke(kurbo::Stroke::new(w * 0.8));
-                ctx.stroke_path(&p);
-                return;
-            }
-            if matches!(stroke, Stroke::Double | Stroke::Triple) {
-                ctx.set_stroke(kurbo::Stroke::new(w * 0.6));
-                // Three lines are as far apart as a double's two.
-                let gap = if *stroke == Stroke::Triple { w * 1.8 } else { w * 0.9 };
-                line(ctx, -gap);
-                if *stroke == Stroke::Triple {
-                    line(ctx, 0.0);
+            match stroke {
+                Stroke::Wave => {
+                    let amp = (w * 1.2).max(0.8);
+                    let p = Affine::new([dx / len, dy / len, nx, ny, x0, y0]) * wave_path(0.0, len, 0.0, amp);
+                    if path_extent_ok(view, &p) {
+                        ctx.set_stroke(kurbo::Stroke::new(w * 0.8));
+                        ctx.stroke_path(&p);
+                    }
                 }
-                line(ctx, gap);
-                return;
+                Stroke::Double | Stroke::Triple => {
+                    ctx.set_stroke(kurbo::Stroke::new(w * 0.6).with_caps(kurbo::Cap::Butt));
+                    // Three lines are as far apart as a double's two.
+                    let (gap, offsets): (f64, &[f64]) =
+                        if *stroke == Stroke::Triple { (w * 1.8, &[-1.0, 0.0, 1.0]) } else { (w * 0.9, &[-1.0, 1.0]) };
+                    for k in offsets {
+                        stroke_segment(ctx, view, (x0, y0, x1, y1), (nx * gap * k, ny * gap * k));
+                    }
+                }
+                _ => {
+                    let (st, off) = match snap_rule(view, (ctx.width(), ctx.height()), (x0, y0, x1, y1), w) {
+                        // The width is across the rule: in points by the scale that way.
+                        Some((w_px, off)) => (kurbo::Stroke { width: w_px / rule_scale(view, y0 == y1), ..st }, off),
+                        None => (st, (0.0, 0.0)),
+                    };
+                    ctx.set_stroke(st);
+                    stroke_segment(ctx, view, (x0, y0, x1, y1), off);
+                }
             }
-            ctx.set_stroke(st);
-            line(ctx, 0.0);
         }
         Draw::Glyphs { face, size, glyphs, color: c, alpha, synth_bold, synth_italic, x_scale, text_bg, .. } => {
             // Invisible glyphs (WordArt letters are drawn from their outlines) carry text only.
@@ -910,7 +841,7 @@ fn draw(ctx: &mut RenderContext, doc: &Document, it: &Draw, view: Affine, visibl
             let colour = face.has_color_glyphs();
             // Hinted outlines are in device pixels and a snapped baseline is a row of them: only
             // for an upright, evenly scaled view, where the pixel grid lines up with the glyphs.
-            let upright = is_upright(view);
+            let upright = is_upright(view, (ctx.width(), ctx.height()));
             let hint_ppem = (opts.hinting && !colour && upright).then_some((f64::from(*size) * px_per_pt) as f32);
             // One lift for the whole run, from its first glyph: marks above and below letters (Thai
             // vowels and tone marks) keep their exact distance from the letter.
@@ -953,8 +884,10 @@ fn draw(ctx: &mut RenderContext, doc: &Document, it: &Draw, view: Affine, visibl
                 }
             }
         }
-        Draw::Mark { x, baseline, size, ch, color: mark } => {
-            let face = doc4me_fonts::word::resolve("Source Sans 3", false, false).face;
+        Draw::Mark { x, baseline, size, ch, color: mark, font } => {
+            let own = font.filter(|f| f.face.glyph_for(*ch) != 0);
+            let (bold, italic) = own.map_or((false, false), |f| (f.synth_bold, f.synth_italic));
+            let face = own.map_or_else(|| doc4me_fonts::word::resolve("Source Sans 3", false, false).face, |f| f.face);
             let gid = face.glyph_for(*ch);
             let face = if gid == 0 {
                 match FontDb::global().fallback_for(*ch, face.id()) {
@@ -968,8 +901,13 @@ fn draw(ctx: &mut RenderContext, doc: &Document, it: &Draw, view: Affine, visibl
             let o = FontDb::global().outline(&face, gid);
             let k = *size as f64 / face.upem.max(1.0);
             ctx.set_paint(color(opts.ink(mark.unwrap_or(opts.mark_color)), 0.9));
-            ctx.set_transform(view * Affine::translate((*x as f64, *baseline as f64)) * Affine::scale(k));
+            let skew = if italic { Affine::new([1.0, 0.0, -0.21, 1.0, 0.0, 0.0]) } else { Affine::IDENTITY };
+            ctx.set_transform(view * Affine::translate((*x as f64, *baseline as f64)) * Affine::scale(k) * skew);
             ctx.fill_path(&o);
+            if bold {
+                ctx.set_stroke(kurbo::Stroke::new(face.upem * 0.03).with_join(kurbo::Join::Miter));
+                ctx.stroke_path(&o);
+            }
         }
         Draw::MarkText { x, baseline, size, text } => {
             let base_face = doc4me_fonts::word::resolve("Source Sans 3", false, false).face;
@@ -999,14 +937,22 @@ fn draw(ctx: &mut RenderContext, doc: &Document, it: &Draw, view: Affine, visibl
                 draw_vector(ctx, &v, &r, crop, *alpha, view);
                 return;
             }
-            let Some(pm) = pixmap_for(doc, media, *fx) else {
-                ctx.set_transform(view);
-                ctx.set_paint(color(opts.ink(Rgb(0xD0, 0xD0, 0xD0)), 1.0));
-                ctx.fill_rect(&r);
-                return;
+            let pm = match pixmap_for(doc, media, *fx, media::picture_need(&r, *crop, view)) {
+                Ok(pm) => pm,
+                Err(refusal) => {
+                    ctx.set_transform(view);
+                    ctx.set_paint(color(opts.ink(Rgb(0xD0, 0xD0, 0xD0)), 1.0));
+                    ctx.fill_rect(&r);
+                    // Say why when the picture is fine but too large to decode (WordCraft #5637).
+                    if let (doc4me_geom::picture::Refusal::TooLarge { width, height }, Some(note)) = (refusal, &opts.too_large_note) {
+                        draw_box_label(ctx, opts, view, &r, &format!("{}\n{width} × {height}\n{}", note.0, note.1));
+                    }
+                    return;
+                }
             };
-            let (pw, ph) = (pm.width().max(1) as f64, pm.height().max(1) as f64);
-            let [cl, ct, vis_w, vis_h] = doc4me_metafile::crop_window(*crop);
+            // Samples of the picture's own extent: a partial last sample covers less than a full one.
+            let (pw, ph) = pm.extent();
+            let [cl, ct, vis_w, vis_h] = doc4me_layout::crop_window(*crop);
             let sx = r.width() / (pw * vis_w);
             let sy = r.height() / (ph * vis_h);
             ctx.set_transform(view);
@@ -1017,7 +963,7 @@ fn draw(ctx: &mut RenderContext, doc: &Document, it: &Draw, view: Affine, visibl
                 ctx.push_opacity_layer(alpha);
             }
             ctx.set_paint(vello_cpu::Image {
-                image: vello_cpu::ImageSource::Pixmap(pm),
+                image: vello_cpu::ImageSource::Pixmap(Arc::clone(&pm.pixmap)),
                 sampler: peniko::ImageSampler::default().with_quality(peniko::ImageQuality::Medium),
             });
             ctx.set_paint_transform(Affine::translate((r.x0 - cl * pw * sx, r.y0 - ct * ph * sy)) * Affine::scale_non_uniform(sx, sy));
@@ -1029,7 +975,7 @@ fn draw(ctx: &mut RenderContext, doc: &Document, it: &Draw, view: Affine, visibl
         }
         Draw::Path { segs, fill, stroke, stroke_width, look } => {
             let path = doc4me_layout::display::seg_path(segs);
-            if path.elements().is_empty() {
+            if path.elements().is_empty() || !path_extent_ok(view, &path) {
                 return;
             }
             ctx.set_transform(view);
@@ -1041,7 +987,7 @@ fn draw(ctx: &mut RenderContext, doc: &Document, it: &Draw, view: Affine, visibl
                 // Width 0 (or none) is a hairline.
                 let w = if stroke_width.is_finite() && *stroke_width > 0.0 { stroke_width.clamp(0.25, 200.0) } else { 0.75 };
                 ctx.set_paint(color(opts.ink(*s), look.stroke_alpha));
-                ctx.set_stroke(dashed(kurbo::Stroke::new(w as f64), w, look));
+                ctx.set_stroke(dashed(kurbo::Stroke::new(w as f64), w, look, &path));
                 ctx.stroke_path(&path);
             }
         }
@@ -1085,6 +1031,9 @@ fn draw(ctx: &mut RenderContext, doc: &Document, it: &Draw, view: Affine, visibl
         Draw::Shape { rect, kind, fill, stroke, stroke_width, effects, corner, look } => {
             let r = kurbo::Rect::new(rect.x as f64, rect.y as f64, rect.right() as f64, rect.bottom() as f64);
             let path = shape_path_with_corner(*kind, r, *corner);
+            if !path_extent_ok(view, &path) {
+                return;
+            }
             ctx.set_transform(view);
             let fx = effects.sanitized();
             let can_fill = *kind != ShapeKind::Line && fill.is_some();
@@ -1137,7 +1086,7 @@ fn draw(ctx: &mut RenderContext, doc: &Document, it: &Draw, view: Affine, visibl
             if let Some(s) = stroke {
                 let width = if stroke_width.is_finite() { stroke_width.clamp(0.25, 200.0) } else { 0.75 };
                 ctx.set_paint(color(opts.ink(*s), look.stroke_alpha));
-                ctx.set_stroke(dashed(kurbo::Stroke::new(width as f64), width, look));
+                ctx.set_stroke(dashed(kurbo::Stroke::new(width as f64), width, look, &path));
                 ctx.stroke_path(&path);
             }
         }
@@ -1198,7 +1147,8 @@ pub fn shape_path(kind: ShapeKind, r: kurbo::Rect) -> BezPath {
     shape_path_with_corner(kind, r, None)
 }
 
-fn dashed(stroke: kurbo::Stroke, width: f32, look: &doc4me_layout::display::ShapeLook) -> kurbo::Stroke {
+/// `stroke` with a shape outline's caps and dashes, to go along `path`.
+fn dashed(stroke: kurbo::Stroke, width: f32, look: &doc4me_layout::display::ShapeLook, path: &BezPath) -> kurbo::Stroke {
     use doc4me_doc::connector::LineCap;
     let stroke = stroke.with_caps(match look.cap {
         LineCap::Flat => kurbo::Cap::Butt,
@@ -1206,7 +1156,7 @@ fn dashed(stroke: kurbo::Stroke, width: f32, look: &doc4me_layout::display::Shap
         LineCap::Round => kurbo::Cap::Round,
     });
     let lengths = look.dash.lengths(width, look.cap);
-    if lengths.is_empty() { stroke } else { stroke.with_dashes(0.0, lengths.into_iter().map(f64::from)) }
+    if lengths.is_empty() { stroke } else { stroke.with_dashes(0.0, safe_dashes(lengths.into_iter().map(f64::from), path_len_bound(path))) }
 }
 
 fn shape_path_with_corner(kind: ShapeKind, r: kurbo::Rect, corner: Option<u32>) -> BezPath {
@@ -1574,8 +1524,8 @@ mod tests {
         let img = image::RgbaImage::from_fn(16, 8, |x, y| image::Rgba([x as u8, y as u8, 9, 255]));
         img.write_to(&mut std::io::Cursor::new(&mut buf), image::ImageFormat::Png).unwrap();
         // Decode, the RGBA conversion and the premultiplied copy are charged: two buffers at peak.
-        assert!(decode_pixmap_within(&buf, Default::default(), 1024).is_some());
-        assert!(decode_pixmap_within(&buf, Default::default(), 1023).is_none());
+        assert!(media::decode_pixmap_within(&buf, Default::default(), 1024).is_ok());
+        assert!(media::decode_pixmap_within(&buf, Default::default(), 1023).is_err());
         // A header (valid CRC) claiming 60000x60000 with no pixel data reads fine, then the budget refuses it.
         let hdr = ihdr_only_png(60_000, 60_000);
         assert_eq!(image_size(&hdr), Some((60_000, 60_000)));
@@ -1691,7 +1641,7 @@ mod tests {
 
     /// A 25 mm square EMF (device units 0.04 per 0.01 mm, so 100 device units) with a red rectangle over
     /// its right half.
-    fn red_right_half_emf() -> Vec<u8> {
+    pub(crate) fn red_right_half_emf() -> Vec<u8> {
         let mut h = vec![0u8; 88];
         h[0..4].copy_from_slice(&1u32.to_le_bytes());
         h[4..8].copy_from_slice(&88u32.to_le_bytes());
@@ -1911,6 +1861,10 @@ mod tests {
 mod cache_tests;
 #[cfg(test)]
 mod tests_color_glyphs;
+#[cfg(test)]
+mod tests_metafile;
+#[cfg(test)]
+mod tests_rules;
 
 /// A PNG `w` × `h` px: its left half in the first colour, its right half in the second.
 #[cfg(test)]
@@ -1950,42 +1904,12 @@ fn picture_corrections_change_the_pixels_and_keep_their_own_cache() {
     use doc4me_doc::picfx::PicFx;
     let mut d = Document::from_text("");
     let key = d.add_media(halves_png(8, 8, [100, 100, 100, 255], [100, 100, 100, 255]), "png");
-    let grey = |fx| pixmap_for(&d, &key, fx).unwrap().data()[0].r;
+    let grey = |fx| pixmap_for(&d, &key, fx, (8.0, 8.0)).unwrap().data()[0].r;
     assert_eq!(grey(PicFx::default()), 100);
     let bright = grey(PicFx::new(40_000, 0, 0));
     assert!(bright > 180, "{bright}");
     assert!(grey(PicFx::new(-40_000, 0, 0)) < 20);
     assert_eq!(grey(PicFx::default()), 100, "the plain picture is still plain");
-}
-
-/// #3665: a picture too large for the whole cache is kept at half of it, so it is cached
-/// instead of decoded again on every render.
-#[test]
-fn pictures_too_large_for_the_cache_are_kept_smaller() {
-    let px = vello_cpu::color::PremulRgba8 { r: 40, g: 80, b: 120, a: 200 };
-    // 6000 × 6000 is 144 MB of RGBA, past the 128 MB cache.
-    let big = Pixmap::from_parts(vec![px; 6000 * 6000], 6000, 6000);
-    let small = cacheable(big, 1000);
-    let bytes = small.width() as usize * small.height() as usize * 4;
-    assert!(bytes + 1000 <= CACHE_BYTES / 2, "{} x {}", small.width(), small.height());
-    assert!(small.width() >= 3000 && small.width() == small.height(), "aspect kept");
-    assert!(small.data().iter().all(|p| (p.r, p.g, p.b, p.a) == (40, 80, 120, 200)), "flat stays flat");
-    let mut cache = MediaCache { map: HashMap::new(), bytes: 0 };
-    let src = Arc::new(vec![0u8; 1000]);
-    cache.insert("big", &src, Some(Arc::new(small)), bytes);
-    assert!(cache.get("big", &src).is_some(), "cached");
-    // Pictures the cache holds as they are keep their size.
-    assert_eq!(cacheable(Pixmap::from_parts(vec![px; 100 * 50], 100, 50), 10).width(), 100);
-}
-
-#[test]
-fn shrinking_averages_premultiplied_pixels() {
-    let p = |v: u8| vello_cpu::color::PremulRgba8 { r: v, g: v, b: v, a: 255 };
-    let pm = Pixmap::from_parts(vec![p(0), p(100), p(200), p(40)], 4, 1);
-    let out = shrink(&pm, 2).unwrap();
-    assert_eq!((out.width(), out.height()), (2, 1));
-    assert_eq!(out.data().iter().map(|q| q.r).collect::<Vec<_>>(), [50, 120]);
-    assert!(shrink(&pm, 4).is_none() && shrink(&pm, 0).is_none());
 }
 
 #[cfg(test)]
@@ -2117,9 +2041,9 @@ mod screen_text_tests {
             assert!(ink(&plain) > 0, "{view:?}");
             assert_eq!(plain.pixels, hinted.pixels, "{view:?}");
         }
-        assert!(is_upright(Affine::translate((3.5, 7.25)) * Affine::scale(1.93)));
-        assert!(!is_upright(Affine::scale(f64::NAN)));
-        assert!(!is_upright(Affine::scale(0.0)));
+        assert!(is_upright(Affine::translate((3.5, 7.25)) * Affine::scale(1.93), (600, 300)));
+        assert!(!is_upright(Affine::scale(f64::NAN), (600, 300)));
+        assert!(!is_upright(Affine::scale(0.0), (600, 300)));
     }
 
     /// Snapping moves a letter and the marks over and under it together.

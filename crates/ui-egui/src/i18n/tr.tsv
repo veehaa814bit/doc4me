@@ -3816,3 +3816,5 @@ spacing	Normal	Normal
 	No system fonts were loaded; some failed or were skipped.	Hiçbir sistem yazı tipi yüklenmedi; bazıları başarısız oldu veya atlandı.
 	No system fonts were found.	Sistem yazı tipi bulunamadı.
 	All system fonts are already available.	Tüm sistem yazı tipleri zaten kullanılabilir.
+	Picture too large to display	Resim görüntülenemeyecek kadar büyük
+	Make the picture smaller to show it	Görüntülemek için resmi küçültün

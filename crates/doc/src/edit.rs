@@ -1064,6 +1064,8 @@ impl Document {
                 if para.mark.link.take().is_some() {
                     para.mark.style = style.filter(|s| s != "Hyperlink");
                 }
+                // An empty paragraph has nothing else to say that it changed.
+                para.touch();
             }
         }
         Ok(())

@@ -518,7 +518,10 @@ pub fn canvas_events(app: &mut WordApp, ctx: &egui::Context) {
                     }
                 }
             }
-            egui::Event::Ime(egui::ImeEvent::Preedit { text, .. }) => app.canvas.ime_preedit = text,
+            egui::Event::Ime(egui::ImeEvent::Preedit { text, active_range_chars }) => {
+                app.canvas.ime_preedit = text;
+                app.canvas.ime_caret = active_range_chars.map(|r| r.end);
+            }
             egui::Event::Ime(egui::ImeEvent::Commit(text)) => {
                 app.canvas.ime_preedit.clear();
                 if !text.is_empty() {

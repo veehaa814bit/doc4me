@@ -1488,8 +1488,12 @@ pub(crate) fn borders(s: &mut Session, v: &Value) -> CmdResult {
         }
         t.props.borders = Some(cur);
         if ["all", "none", "outside", "inside"].contains(&kind) {
-            for c in t.rows.iter_mut().flat_map(|r| &mut r.cells) {
-                c.props.borders = None;
+            for r in &mut t.rows {
+                // A row's own borders (`w:tblPrEx`) go with its cells', or they would stay.
+                if let Some(x) = &mut r.props.exceptions {
+                    x.borders = None;
+                }
+                r.cells.iter_mut().for_each(|c| c.props.borders = None);
             }
         } else {
             let all = t.rows.iter().enumerate().flat_map(|(r, row)| (0..row.cells.len()).map(move |c| (r, c))).collect();

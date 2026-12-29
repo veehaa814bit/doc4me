@@ -256,6 +256,7 @@ impl Session {
             comments: markup.comments,
             revisions: markup.revisions.clone(),
             numeral: markup.numeral,
+            file_names: self.layout_names(),
             include_links,
             ..Default::default()
         };

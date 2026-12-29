@@ -2,7 +2,7 @@
 
 **Earlier font/section-marker study · 2026-11-15 (Windows confirmed):** [Font/section-marker audit](readiness/latin-metrics-2026-11-15.md): prepared-font corpus page-count matches improve 187→189/220, with zenodo-095 and zenodo-149 newly matching and no page-count regression among previously passing documents. Full CI passes 6/6 (2,554 native tests; one existing ignored); prepared-font tests 83/83. ALSA development setup is repaired. Windows run 43727351543 confirms 190/220 page-count matches and 95.3% excluding deferred; no criteria, references, exclusions or deferred rows changed.
 
-> **Last reviewed:** 2026-12-26 · **Last updated:** 2026-12-28 · **Change:** `.odt`: what was not edited is written back as read, and charts are read and written as charts.
+> **Last reviewed:** 2026-12-26 · **Last updated:** 2026-12-29 · **Change:** `.docx`: text frames with no vertical position stand with their text, as Word reads them; WMF/EMF pictures use the shared `craft-metafile` reader.
 
 **Windows verification · 2026-11-16:** ผลทางการจาก [run 43804632296](https://github.com/veevie55/doc4me/actions/runs/43804632296), source `093eaba`, report `15584f5`: **93.4% รวม / 95.3% ไม่นับ 22 deferred**; pages **199/220**, boundaries **104/220**, open/round-trip/stability **220/220**. ไม่ผ่าน pagination 21 page-count และ 116 page-boundary rows; [รายการพร้อมผลวัดภาษาไทย](readiness/blockers-2026-11-14.th.md) และ [English](readiness/blockers-2026-11-14.md) ตรงกับ run นี้. เกณฑ์, deferred และ excluded คงเดิม; เป้าหมาย 100% ยังไม่ถึง.
 
@@ -196,6 +196,7 @@ The [justification review](readiness/justification-review-2026-11-13.md) records
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-29 | minor | `.docx` `w:framePr`: a vertical position of 0 or none on the page or margins is in line with the text, and the very top is written as 1 twip, as Word does; WMF/EMF through the shared `craft-metafile` reader, with fallback fonts for its text (follows WordCraft) |
 | 2026-12-28 | minor | `.odt`: unedited paragraphs, tables, indexes, sections and styles are written back as read; charts are drawn, edited and written as charts; embedded spreadsheets become their picture in `.docx` (follows WordCraft) |
 | 2026-12-28 | minor | `.doc`: Word 6.0/95 files open and tracked formatting is kept (shared `craft-doc-binary` reader); password-protected row corrected |
 | 2026-12-28 | minor | ODT table cells keep and show their background picture (`style:background-image`); DOCX has no place for it (follows WordCraft) |

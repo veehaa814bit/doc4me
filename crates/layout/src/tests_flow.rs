@@ -683,6 +683,30 @@ fn ordinary_table_takes_row_widths() {
     assert!((x1 - x0 - 40.0).abs() < 0.01, "{}", x1 - x0);
 }
 
+/// Word draws a list number at the width of its unkerned digits even with "Kerning for fonts" on.
+#[test]
+fn a_list_number_is_never_kerned() {
+    let label = |kern: f32, raise: Option<f32>| {
+        let mut d = Document::from_text("text");
+        let id = Arc::make_mut(&mut d.numbering).add_list(doc4me_doc::ListKind::Numbered);
+        for a in &mut Arc::make_mut(&mut d.numbering).abstracts {
+            let level = a.levels.first_mut().unwrap();
+            level.text = "AVAVAV To Wo %1.".into();
+            level.chr.position = raise;
+        }
+        d.format_paragraphs(&Pos::body(0, 0), &Pos::body(0, 4), &|p| p.numbering = Some(doc4me_doc::props::NumRef { num: id, level: 0 })).unwrap();
+        Arc::make_mut(&mut d.styles).default_chr.kern = Some(kern);
+        let l = lay(&d);
+        let para = l.pages[0].items.iter().find_map(|it| if let Placed::Lines { para, .. } = it { Some(para.clone()) } else { None }).unwrap();
+        (para.label.as_ref().unwrap().width, para.lines[0].height)
+    };
+    let (plain, height) = label(0.0, None);
+    assert!((label(1.0, None).0 - plain).abs() < 0.01, "kerned {} vs unkerned {plain}", label(1.0, None).0);
+    // A number raised 6 pt makes its line that much taller, a lowered one doesn't.
+    assert!((label(0.0, Some(6.0)).1 - height - 6.0).abs() < 0.01, "{} vs {height}", label(0.0, Some(6.0)).1);
+    assert!((label(0.0, Some(-6.0)).1 - height).abs() < 0.01);
+}
+
 #[test]
 fn a_none_format_label_shows_its_text_and_tabs_to_the_indent() {
     // Word draws a "none" level's literal text ("RESPONSE:"), and an empty one still tabs
