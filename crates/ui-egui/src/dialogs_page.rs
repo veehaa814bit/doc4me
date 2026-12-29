@@ -210,11 +210,7 @@ fn length(ui: &mut Ui, v: &mut f32, least: f32, most: f32) -> egui::Response {
 
 pub(crate) fn show(app: &mut WordApp, ui: &mut Ui, f: &mut PageForm) -> bool {
     ui.horizontal(|ui| {
-        for (i, name) in TABS.iter().enumerate() {
-            if ui.pick_label(f.tab == i, tl!(name)).clicked() {
-                f.tab = i;
-            }
-        }
+        crate::dialog_keys::tabs(ui, &mut f.tab, &TABS);
     });
     ui.separator();
     ui.set_min_width(400.0);

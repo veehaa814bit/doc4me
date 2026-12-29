@@ -4260,3 +4260,4 @@ spacing	Normal	ปกติ
 	Select an available printer in File > Print before submitting.	เลือกเครื่องพิมพ์ที่ใช้ได้ใน ไฟล์ > พิมพ์ ก่อนส่งพิมพ์
 	Ink Replay is off: turn it on first (draw.replay)	การเล่นหมึกซ้ำปิดอยู่ ให้เปิดก่อน (draw.replay)
 	Print job submitted: {receipt}	ส่งงานพิมพ์แล้ว: {receipt}
+	Continue Insert Object…	แทรกวัตถุต่อ…

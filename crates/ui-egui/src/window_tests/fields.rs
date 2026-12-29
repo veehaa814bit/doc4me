@@ -240,6 +240,53 @@ fn every_box_has_a_name() {
     assert!(missing.is_empty(), "{}", missing.join("\n"));
 }
 
+/// Every word the sources match a dialog's name with.
+pub(crate) fn dialog_names() -> std::collections::BTreeSet<String> {
+    let mut names = std::collections::BTreeSet::new();
+    for file in std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/src")).unwrap().flatten() {
+        let path = file.path();
+        if !path.file_name().is_some_and(|n| n.to_string_lossy().starts_with("dialogs")) {
+            continue;
+        }
+        let Ok(source) = std::fs::read_to_string(&path) else { continue };
+        for line in source.lines().filter(|l| l.contains("=>") || l.contains("name ==") || l.trim_start().starts_with(['|', '"'])) {
+            let words = line.split('"').skip(1).step_by(2);
+            names.extend(words.filter(|w| !w.is_empty() && w.bytes().all(|b| b.is_ascii_alphanumeric())).map(str::to_string));
+        }
+    }
+    names
+}
+
+/// So do the boxes of every other dialog, with something it can open for.
+#[test]
+fn every_box_of_every_dialog_has_a_name() {
+    let mut missing = std::collections::BTreeSet::new();
+    let mut seen = std::collections::BTreeSet::new();
+    let objects = [
+        ("insert.table", json!({"rows": 2, "cols": 2})),
+        ("insert.shape", json!({"kind": "rectangle"})),
+        ("insert.chart", json!({})),
+        ("insert.smartArt", json!({})),
+        ("text.insert", json!({"text": "Lanterns"})),
+    ];
+    for name in dialog_names() {
+        for (id, params) in &objects {
+            let mut a = app();
+            a.run(id, params.clone()).unwrap();
+            if a.run("ui.dialog", json!({"name": name})).is_err() || a.dialog.is_none() {
+                continue;
+            }
+            let mut h = harness(a);
+            frames(&mut h, 3);
+            missing.extend(nameless(&h).into_iter().map(|n| format!("{name}: {n}")));
+            seen.insert(name.clone());
+            break;
+        }
+    }
+    assert!(seen.len() > 60, "{seen:?}");
+    assert!(missing.is_empty(), "{missing:#?}");
+}
+
 /// Boxes that share a dialog's row take their own column's heading.
 #[test]
 fn boxes_take_the_name_beside_or_over_them() {
@@ -254,5 +301,32 @@ fn boxes_take_the_name_beside_or_over_them() {
     frames(&mut h, 3);
     for (side, value) in [("Top:", "1.00\""), ("Left:", "1.00\""), ("Gutter:", "0.00\"")] {
         assert_eq!(h.get_by_role_and_label(Role::TextInput, side).value().as_deref(), Some(value), "{side}");
+    }
+}
+
+/// Closing the window or quitting asks about alt text still being typed, and keeps it.
+#[test]
+fn closing_asks_about_text_still_being_typed_in_a_pane() {
+    for quit in [false, true] {
+        let mut a = app();
+        a.run("insert.shape", json!({"kind": "ellipse"})).unwrap();
+        a.session.view.alt_text_pane = true;
+        let mut h = harness(a);
+        frames(&mut h, 4);
+        h.state_mut().session.dirty = false;
+        click(&mut h, Role::MultilineTextInput, "Description:");
+        h.event(egui::Event::Text("A round shape".into()));
+        frames(&mut h, 2);
+        if quit {
+            // A script is told; it may force the quit.
+            assert!(h.state_mut().run("ui.quit", json!({})).is_err_and(|e| e.contains("unsaved")));
+        } else {
+            assert!(!h.state_mut().close_requested(), "the window stays");
+        }
+        frames(&mut h, 3);
+        let a = h.state();
+        assert_eq!(a.dialog.as_ref().map(|d| d.name()), (!quit).then_some("saveChanges"), "quit: {quit}");
+        assert!(!a.quit_requested, "quit: {quit}");
+        assert_eq!(first_alt(a).as_deref(), Some("A round shape"), "quit: {quit}");
     }
 }

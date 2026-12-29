@@ -4279,3 +4279,4 @@ spacing	Normal	Normal
 	Select an available printer in File > Print before submitting.	Göndermeden önce Dosya > Yazdır bölümünden kullanılabilir bir yazıcı seçin.
 	Ink Replay is off: turn it on first (draw.replay)	Mürekkep Yeniden Oynatma kapalı: önce açın (draw.replay)
 	Print job submitted: {receipt}	Yazdırma işi gönderildi: {receipt}
+	Continue Insert Object…	Nesne Eklemeye Devam Et…

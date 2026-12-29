@@ -421,3 +421,26 @@ fn junk_requests_are_refused_or_ignored_and_never_panic() {
         w.ok("ui.release", json!({}));
     }
 }
+
+/// Every method the table in `docs/control-protocol.md` lists is one the channel answers.
+#[test]
+fn every_method_the_protocol_doc_lists_is_answered() {
+    let doc = include_str!("../../../docs/control-protocol.md");
+    let methods: Vec<&str> = doc
+        .lines()
+        .skip_while(|line| *line != "## Methods")
+        .skip_while(|line| !line.starts_with('|'))
+        .take_while(|line| line.starts_with('|'))
+        .filter_map(|row| row.strip_prefix("| `")?.split(" |").next())
+        .flat_map(|cell| cell.split(" / "))
+        .map(|name| name.trim_matches('`'))
+        .collect();
+    assert!(methods.len() > 25 && methods.contains(&"engine.execute") && methods.contains(&"ui.release"), "the table: {methods:?}");
+    for method in methods {
+        let mut app = WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::new()), Services::default());
+        let (req, _reply) = ControlRequest::new(method, json!({}));
+        if let crate::control::Outcome::Done(answer) = crate::control::handle(&mut app, &egui::Context::default(), &req) {
+            assert!(!answer["error"].as_str().is_some_and(|e| e.contains("unknown command")), "{method}: {answer}");
+        }
+    }
+}

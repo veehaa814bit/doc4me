@@ -733,7 +733,7 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, d: &mut FormDialog) -> bool {
                 }
             }
             ui.add_space(6.0);
-            done || ui.button(tl!("Close")).clicked()
+            done || crate::dialog_keys::close_button(ui)
         }
         FormDialog::Links { links, edited } => {
             let mut action: Option<Value> = None;
@@ -778,14 +778,16 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, d: &mut FormDialog) -> bool {
                 }
             }
             ui.add_space(6.0);
-            ui.button(tl!("Close")).clicked()
+            crate::dialog_keys::close_button(ui)
         }
         FormDialog::Letter { fields } => {
             egui::Grid::new("letter_wizard").num_columns(2).spacing(egui::vec2(8.0, 6.0)).show(ui, |ui| {
                 for ((_, label, multi), value) in LETTER_FIELDS.iter().zip(fields.iter_mut()) {
                     ui.label(tl!(label));
                     if *multi {
-                        ui.add(egui::TextEdit::multiline(value).desired_rows(3).desired_width(320.0).char_limit(2000));
+                        crate::dialog_keys::takes_enter(
+                            &ui.add(egui::TextEdit::multiline(value).desired_rows(3).desired_width(320.0).char_limit(2000)),
+                        );
                     } else {
                         ui.add(crate::widgets::text_line(value).desired_width(320.0).char_limit(2000));
                     }
@@ -822,7 +824,7 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, d: &mut FormDialog) -> bool {
                 });
             }
             ui.add_space(6.0);
-            ui.button(tl!("Close")).clicked()
+            crate::dialog_keys::close_button(ui)
         }
         FormDialog::Consistency { groups, chosen } => {
             if groups.is_empty() {
@@ -854,7 +856,7 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, d: &mut FormDialog) -> bool {
                 }
             }
             ui.add_space(6.0);
-            ui.button(tl!("Close")).clicked()
+            crate::dialog_keys::close_button(ui)
         }
         FormDialog::Summarize { kind, length, update_properties } => {
             ui.label(egui::RichText::new(tl!("Type of summary")).strong());
@@ -989,8 +991,7 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, d: &mut FormDialog) -> bool {
         }
         FormDialog::Help { at, form, back } => {
             ui.horizontal(|ui| {
-                ui.pick_value(&mut form.tab, 0, tl!("Status Bar"));
-                ui.pick_value(&mut form.tab, 1, tl!("Help Key (F1)"));
+                crate::dialog_keys::tabs(ui, &mut form.tab, &["Status Bar", "Help Key (F1)"]);
             });
             ui.separator();
             let limit = if form.tab == 0 { doc4me_doc::form::MAX_STATUS } else { doc4me_doc::form::MAX_HELP };
@@ -1001,7 +1002,8 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, d: &mut FormDialog) -> bool {
                 ui.add_enabled(h.mode == 1, crate::widgets::text_line(&mut h.auto_text).desired_width(180.0));
             });
             ui.radio_value(&mut h.mode, 2, tl!("Type your own:"));
-            ui.add_enabled(h.mode == 2, egui::TextEdit::multiline(&mut h.own).char_limit(limit).desired_rows(4).desired_width(320.0));
+            let own = egui::TextEdit::multiline(&mut h.own).char_limit(limit).desired_rows(4).desired_width(320.0);
+            crate::dialog_keys::takes_enter(&ui.add_enabled(h.mode == 2, own));
             let (ok, cancel) = buttons(ui, tl!("OK"));
             if let Some(b) = back.as_mut()
                 && (ok || cancel)

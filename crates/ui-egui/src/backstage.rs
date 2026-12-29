@@ -485,6 +485,11 @@ fn open_page(app: &mut WordApp, ui: &mut Ui) {
     {
         let _ = app.run("ui.fileBrowser", json!({}));
     }
+    // That opens the file, whatever else waits for one; this is for the picker of Insert › Object.
+    #[cfg(all(unix, not(target_os = "macos"), not(target_arch = "wasm32")))]
+    if app.object_pick_pending() && ui.button(egui::RichText::new(tl!("Continue Insert Object…")).font(medium(14.0))).clicked() {
+        let _ = app.run("ui.fileBrowser", json!({"purpose": "object"}));
+    }
     if app.services.cloud_drive.is_some() {
         ui.add_space(14.0);
         ui.separator();

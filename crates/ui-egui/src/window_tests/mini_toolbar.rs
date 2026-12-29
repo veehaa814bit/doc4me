@@ -349,3 +349,57 @@ fn a_size_typed_into_the_bar_size_box_applies_on_enter() {
         assert_eq!(h.state().session.sel, selection, "the selection stays");
     }
 }
+
+/// The bar marks the alignment as seen on the page, which is what its buttons set.
+#[test]
+fn the_alignment_buttons_mark_the_paragraph_as_it_is_seen() {
+    let cases: [(&str, &[&str], &str); 4] = [
+        ("سلام دنیا", &["select.all"], "Align Left"),
+        ("سلام دنیا", &["select.all", "para.rtl"], "Align Right"),
+        ("سلام دنیا", &["select.all", "para.rtl", "para.alignLeft"], "Align Left"),
+        ("One two", &["select.all", "para.alignRight"], "Align Right"),
+    ];
+    for (text, commands, lit) in cases {
+        let mut a = WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::from_text(text)), Default::default());
+        commands.iter().for_each(|id| drop(a.run(id, json!({})).unwrap()));
+        let h = bar_over_app(a);
+        let [bar, _] = h.ctx.data(|d| d.get_temp::<[Rect; 2]>(shown_id())).expect("the bar is shown");
+        for side in ["Align Left", "Align Right"] {
+            let on = h
+                .query_all_by_role_and_label(Role::Button, side)
+                .find(|n| bar.contains(n.rect().center()))
+                .map(|n| n.accesskit_node().toggled() == Some(egui::accesskit::Toggled::True));
+            assert_eq!(on, Some(side == lit), "{text:?} {commands:?}: {side}");
+        }
+    }
+}
+
+/// The bar stands by what is seen of the selection, wherever its first line has been scrolled.
+#[test]
+fn the_anchor_is_the_topmost_line_in_view() {
+    let clip = Rect::from_min_max(pos2(0.0, 150.0), pos2(1000.0, 800.0));
+    let line = |x: f32, y: f32, w: f32| Rect::from_min_size(pos2(x, y), egui::Vec2::new(w, 20.0));
+    let (above, first, later) = (line(100.0, -200.0, 200.0), line(120.0, 200.0, 200.0), line(900.0, 230.0, 50.0));
+    assert_eq!(visible_anchor([above, later, first], clip, false), Some(first));
+    assert_eq!(visible_anchor([line(100.0, 140.0, 200.0)], clip, false).map(|r| (r.min.y, r.height())), Some((150.0, 10.0)), "cut at the view");
+    assert_eq!(visible_anchor([above, line(100.0, 805.0, 9.0), line(100.0, 130.0, 9.0)], clip, false), None);
+    assert_eq!(visible_anchor([line(f32::NAN, 200.0, 9.0)], clip, false), None);
+    // A right-to-left line of several runs starts at the right of them all.
+    let runs = [line(200.0, 200.0, 50.0), line(300.0, 200.0, 50.0), line(250.0, 200.0, 50.0), later];
+    assert_eq!(visible_anchor(runs, clip, true), Some(line(200.0, 200.0, 150.0)));
+    assert_eq!(visible_anchor(runs, clip, false), Some(runs[0]));
+}
+
+/// A button that switches something says whether it is on; one that just does something doesn't.
+#[test]
+fn buttons_say_whether_they_are_pressed() {
+    use egui::accesskit::Toggled;
+    let mut h = bar_over("brown fox");
+    let state = |h: &H, name: &str| h.query_all_by_role_and_label(Role::Button, name).map(|n| n.accesskit_node().toggled()).collect::<Vec<_>>();
+    // On the ribbon and in the bar alike.
+    assert_eq!(state(&h, "Bold"), [Some(Toggled::False); 2]);
+    h.state_mut().run("format.bold", json!({})).unwrap();
+    steps(&mut h);
+    assert_eq!(state(&h, "Bold"), [Some(Toggled::True); 2]);
+    assert!(state(&h, "Increase Font Size").iter().all(Option::is_none));
+}

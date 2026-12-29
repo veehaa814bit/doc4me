@@ -671,6 +671,23 @@ pub fn drawn_family(doc: &Document, family: &str) -> String {
     font_for_document(doc, family).into_owned()
 }
 
+/// The family Chinese, Japanese and Korean text is drawn in when its East Asian font `font_ea`
+/// isn't available, the run's font being `font`: that font when it has the characters, else the
+/// first fallback face that does. `None` when `font_ea` draws them itself.
+pub fn east_asian_drawn_family(doc: &Document, font_ea: &str, font: &str) -> Option<String> {
+    // The text isn't known: one ideograph stands for it.
+    const IDEOGRAPH: char = '\u{65E5}';
+    if font_ea.trim().is_empty() || !doc4me_fonts::word::resolve(&script_font_for_document(doc, font_ea), false, false).substituted {
+        return None;
+    }
+    let primary = doc4me_fonts::word::resolve(&font_for_document(doc, font), false, false).face;
+    if primary.covers(IDEOGRAPH) {
+        return Some(primary.get().family.clone());
+    }
+    let fallback = doc4me_fonts::FontDb::global().fallback_for_run(&[IDEOGRAPH], primary.id(), false, false);
+    Some(fallback.map_or_else(|| primary.get().family.clone(), |f| f.family.clone()))
+}
+
 /// Use a DOCX font-table alternate only when the requested family is unavailable. Keep the
 /// original name in `ResolvedChar` so formatting and round-trip serialization stay unchanged.
 pub(crate) fn font_for_document<'a>(doc: &'a Document, family: &'a str) -> Cow<'a, str> {

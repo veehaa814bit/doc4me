@@ -62,8 +62,13 @@ impl DefineBulletForm {
         Self { ch: ch.into(), font: String::new(), size: String::new(), bold: false, italic: false, color: String::new(), align: "left".into() }
     }
 
+    /// The size typed, with a point or a comma for its fraction.
+    fn points(&self) -> Result<f64, std::num::ParseFloatError> {
+        self.size.trim().replace(',', ".").parse::<f64>()
+    }
+
     fn preview_size(&self) -> f32 {
-        self.size.trim().parse::<f32>().ok().filter(|size| size.is_finite() && (1.0..=1638.0).contains(size)).unwrap_or(11.0).clamp(5.0, 20.0)
+        self.points().ok().filter(|size| (1.0..=1638.0).contains(size)).unwrap_or(11.0).clamp(5.0, 20.0) as f32
     }
 
     /// The bullet's own formatting, for its picture in the Bullet Library.
@@ -87,7 +92,7 @@ impl DefineBulletForm {
             "color": if doc4me_doc::Rgb::parse(&self.color).is_some() { self.color.as_str() } else { "auto" },
         });
         if !self.size.trim().is_empty() {
-            params["size"] = match self.size.trim().parse::<f64>() {
+            params["size"] = match self.points() {
                 Ok(size) if size.is_finite() => json!(size),
                 _ => json!(self.size.trim()),
             };
@@ -146,7 +151,7 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, form: &mut DefineBulletForm) -> bool
     ui.horizontal(|ui| {
         ui.label(tl!("Color"));
         let theme = app.session.doc.settings.theme_colors.clone();
-        crate::dialogs::color_field(ui, &theme, &mut form.color, "Automatic", "auto");
+        crate::dialogs::color_field(ui, tl!("Color"), &theme, &mut form.color, "Automatic", "auto");
     });
     ui.horizontal(|ui| {
         ui.label(tl!("Alignment:"));

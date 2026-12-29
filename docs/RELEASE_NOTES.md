@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+- Dialogs open with the keyboard in their first box and its text selected, so you can type straight away. Ctrl+Tab turns a dialog's tabs.
+- Enter on a dialog's Cancel button cancels. In 20 dialogs, such as Insert Table and Watermark, it used to apply the dialog.
+- Escape closes an open list without closing the dialog around it. The Font dialog now answers to Enter and Escape, as do 24 others that missed one of them.
+- Tab reaches every control: 12 dialogs used to hold the keyboard in one box.
+- In right-to-left paragraphs, Modify Style and the floating toolbar show alignment and indents on the side you see them on the page.
+- View › Gridlines draws only the cell edges that have no border, in headers and footers too.
+- Comment balloons are readable in the dark theme.
+- File › Open › Browse in Doc4Me… always opens the file. It could insert it into the document while an Insert › Object picker was waiting.
+- The Recover page no longer opens over a document you have just made, opened or started typing in.
+- Alt text still being typed is kept when a script or an agent closes the document.
+- Screen readers hear which ribbon buttons are pressed, what each colour field sets, and which tab of a dialog is open.
 - Web Layout wraps the text to the window's width and keeps the line you are reading when you zoom or resize.
 - The right-click menu has Keep Text Only, Merge Formatting, Paste Special…, Insert Caption…, Format Shape… and Remove Table of Contents, and keeps the table cells you selected.
 - Pictures can be cropped up to 95% on a side. Pictures from Word cropped by more than 45% no longer change when you adjust the crop.

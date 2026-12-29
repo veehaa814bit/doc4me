@@ -1257,15 +1257,6 @@ fn drawing_grid(body: doc4me_geom::Rect, step: (f32, f32)) -> (Vec<f32>, Vec<f32
     (axis(body.x, body.w, step.0), axis(body.y, body.h, step.1))
 }
 
-/// The cells Table Layout › View Gridlines outlines on a page: the body's tables and the
-/// header's and footer's (#1628), skipping cells covered by a merge.
-fn gridline_cells(page: &Page) -> impl Iterator<Item = doc4me_geom::Rect> + '_ {
-    page.items.iter().chain(&page.header).chain(&page.footer).filter_map(|it| match it {
-        Placed::Cell { rect, covered: false, .. } => Some(*rect),
-        _ => None,
-    })
-}
-
 /// The drawing grid's spacing in points at a screen scale: the document's spacing (`w:drawingGrid*Spacing`;
 /// ECMA-376's 1/8 inch when it doesn't say), doubled until the lines are at least
 /// [`DRAWING_GRID_MIN_PX`] apart on screen.
@@ -1780,14 +1771,13 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
                 );
                 painter.rect_stroke(area, 0.0, Stroke::new(1.0, t.border_strong), egui::StrokeKind::Outside);
             }
-            // Table Layout › View Gridlines: table cell outlines (on screen only).
-            if app.session.view.table_gridlines {
-                for rect in gridline_cells(page) {
-                    let r = Rect::from_min_size(
-                        pos2(visual_sr.min.x + rect.x * page_scale, visual_sr.min.y + rect.y * page_scale),
-                        vec2(rect.w * page_scale, rect.h * page_scale),
-                    );
-                    painter.rect_stroke(r, 0.0, Stroke::new(0.5, t.blue.linear_multiply(0.6)), egui::StrokeKind::Middle);
+            // Table Layout › View Gridlines: the cell edges without a border (on screen only), and
+            // always those of the header or footer being edited.
+            let editing = editing_header_footer(app, &layout).then(|| text_box_host(app, &layout).unwrap_or(app.session.sel.focus.story));
+            if app.session.view.table_gridlines || editing.is_some() {
+                let at = |p: doc4me_geom::Point| pos2(visual_sr.min.x + p.x * page_scale, visual_sr.min.y + p.y * page_scale);
+                for (a, b) in crate::gridlines::segments(page, app.session.view.table_gridlines, editing) {
+                    painter.line_segment([at(a), at(b)], Stroke::new(0.5, t.blue.linear_multiply(0.6)));
                 }
             }
         }
@@ -1863,27 +1853,25 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
             // While a command of the mini toolbar is previewed the bar stays by the selection as it
             // is, so the control pointed at doesn't move.
             let still = if command_preview { selected_in(&live) } else { Vec::new() };
-            let mut first: Option<Rect> = None;
+            // The mini toolbar stands by what is seen of the selection's first line.
+            let mut drawn: Vec<Rect> = Vec::new();
             let story = app.session.sel.focus.story;
             for (pi, r) in selected {
                 if let Some(pr) = rects.get(pi) {
                     let scale = layout.pages.get(pi).map_or(geo.scale, |page| page_screen_scale(*pr, page, geo.scale));
-                    let sr = fill_text_area(&painter, &layout, pi, story, r, *pr, scale, t.selection);
-                    // Track the topmost rect: the mini toolbar anchors on the selection's first line.
-                    if first.is_none_or(|f| sr.min.y < f.min.y) {
-                        first = Some(sr);
-                    }
+                    drawn.push(fill_text_area(&painter, &layout, pi, story, r, *pr, scale, t.selection));
                 }
             }
             for (n, (pi, r)) in still.into_iter().enumerate() {
                 let Some(pr) = rects.get(pi) else { continue };
                 let scale = live.pages.get(pi).map_or(geo.scale, |page| page_screen_scale(*pr, page, geo.scale));
-                let sr = fill_text_area(&painter, &live, pi, story, r, *pr, scale, Color32::TRANSPARENT);
-                if n == 0 || first.is_none_or(|f| sr.min.y < f.min.y) {
-                    first = Some(sr);
+                if n == 0 {
+                    drawn.clear();
                 }
+                drawn.push(fill_text_area(&painter, &live, pi, story, r, *pr, scale, Color32::TRANSPARENT));
             }
-            app.canvas.mini_anchor = first;
+            let rtl = crate::mini_toolbar::reads_right_to_left(app);
+            app.canvas.mini_anchor = crate::mini_toolbar::visible_anchor(drawn, ui.clip_rect(), rtl);
         } else {
             app.canvas.mini_anchor = None;
         }
@@ -2425,7 +2413,10 @@ fn balloons(app: &mut WordApp, ui: &mut Ui, painter: &egui::Painter, rects: &[Re
         let text = format!("{}: {}", tl!("Deleted"), d.text);
         by_page.entry(c.page).or_default().push((c.x, c.top + c.height, Balloon::Format(d.author, text), d.at));
     }
-    let palette = [t.blue, Color32::from_rgb(0xB0, 0x3A, 0x2E), Color32::from_rgb(0x2E, 0x7D, 0x32), Color32::from_rgb(0x8E, 0x44, 0xAD), t.orange];
+    let palette = t.author_colors;
+    // Along the text the line runs over the paper.
+    let paper = if dark_page(app) { t.author_colors } else { crate::theme::AUTHORS };
+    let on_paper = |author: usize| paper.get(author % paper.len()).copied().unwrap_or(t.blue);
     let mut authors: Vec<String> = Vec::new();
     let mut clicked: Option<(u32, Pos)> = None;
     // The markup area extends each page.
@@ -2433,8 +2424,8 @@ fn balloons(app: &mut WordApp, ui: &mut Ui, painter: &egui::Painter, rects: &[Re
         let page_scale = layout.pages.get(pi).map_or(scale, |page| page_screen_scale(*pr, page, scale));
         let area = Rect::from_min_max(pos2(pr.max.x, pr.min.y), pos2(pr.max.x + mw * page_scale, pr.max.y));
         if area.intersects(clip) {
-            painter.rect_filled(area, 0.0, Color32::from_rgb(0xF3, 0xF3, 0xF3));
-            painter.line_segment([area.left_top(), area.left_bottom()], Stroke::new(1.0, Color32::from_rgb(0xE0, 0xE0, 0xE0)));
+            painter.rect_filled(area, 0.0, t.markup_area);
+            painter.line_segment([area.left_top(), area.left_bottom()], Stroke::new(1.0, t.markup_edge));
         }
     }
     let mut pages: Vec<usize> = by_page.keys().copied().collect();
@@ -2472,7 +2463,7 @@ fn balloons(app: &mut WordApp, ui: &mut Ui, painter: &egui::Painter, rects: &[Re
                         continue;
                     }
                     let lead = Stroke::new(1.0, color.linear_multiply(0.7));
-                    dashed(painter, anchor, pos2(pr.max.x, anchor.y), lead);
+                    dashed(painter, anchor, pos2(pr.max.x, anchor.y), Stroke::new(1.0, on_paper(ai).linear_multiply(0.7)));
                     painter.line_segment([pos2(pr.max.x, anchor.y), pos2(x0, top + 10.0)], lead);
                     card_shapes(painter, &t, card, color, false, None);
                     let y = card.min.y + 6.0;
@@ -2520,7 +2511,12 @@ fn balloons(app: &mut WordApp, ui: &mut Ui, painter: &egui::Painter, rects: &[Re
             let selected = active || (app.session.sel.focus.path == pos.path && app.session.sel.focus.story == pos.story);
             // Leader: from the anchor along the text to the page edge, then to the card.
             let lead = Stroke::new(if selected { 1.5 } else { 1.0 }, color.linear_multiply(if selected { 1.0 } else { 0.7 }));
-            dashed(painter, anchor, pos2(pr.max.x, anchor.y), lead);
+            dashed(
+                painter,
+                anchor,
+                pos2(pr.max.x, anchor.y),
+                Stroke::new(lead.width, on_paper(ai).linear_multiply(if selected { 1.0 } else { 0.7 })),
+            );
             painter.line_segment([pos2(pr.max.x, anchor.y), pos2(x0, top + 10.0)], lead);
             let card = if active {
                 active_balloon(app, ui, painter, *id, &thread, card, fs, color)
@@ -2562,6 +2558,13 @@ fn balloons(app: &mut WordApp, ui: &mut Ui, painter: &egui::Painter, rects: &[Re
     }
 }
 
+/// What a proofing issue is, in the language of the menus. The spelling message comes in the text's
+/// language; a grammar rule's is a catalog key or, for Polish, already an explanation in Polish.
+fn issue_heading(issue: &serde_json::Value) -> String {
+    let text = |key: &str| issue.get(key).and_then(|v| v.as_str()).unwrap_or("");
+    if text("kind") == "spelling" { tl!("Possible spelling mistake").to_string() } else { crate::i18n::proof_message(text("message")) }
+}
+
 /// What a balloon in the markup area shows.
 enum Balloon {
     Comment(u32),
@@ -2588,7 +2591,7 @@ fn balloon_head(painter: &egui::Painter, t: &Tokens, c: &doc4me_doc::Comment, fs
 fn card_shapes(painter: &egui::Painter, t: &Tokens, card: Rect, color: Color32, selected: bool, slot: Option<egui::layers::ShapeIdx>) {
     let shapes = vec![
         egui::Shape::rect_filled(card.translate(vec2(0.0, 1.0)), 4.0, t.page_shadow),
-        egui::Shape::rect_filled(card, 4.0, if selected { t.checked } else { Color32::WHITE }),
+        egui::Shape::rect_filled(card, 4.0, if selected { t.checked } else { t.balloon }),
         egui::Shape::rect_stroke(card, 4.0, Stroke::new(if selected { 1.5 } else { 1.0 }, color), egui::StrokeKind::Inside),
         egui::Shape::rect_filled(Rect::from_min_size(card.min, vec2(4.0, card.height())), egui::CornerRadius { nw: 4, sw: 4, ne: 0, se: 0 }, color),
     ];
@@ -2627,7 +2630,7 @@ fn active_balloon(app: &mut WordApp, ui: &mut Ui, painter: &egui::Painter, id: u
         ui.label(egui::RichText::new(name(app, id)).font(bold.clone()).color(t.text));
         when(app, ui, id);
         if resolved {
-            ui.label(egui::RichText::new(tl!("Resolved")).font(small.clone()).color(t.green));
+            ui.label(egui::RichText::new(tl!("Resolved")).font(small.clone()).color(t.resolved_text));
         }
     });
     crate::panes::comment_editor(app, &mut child, id, Some(font.clone()), focus && !app.canvas.balloon_reply);
@@ -3947,8 +3950,7 @@ fn context_menu_rows(app: &mut WordApp, ui: &mut Ui) {
             .and_then(|v| v.as_array())
             .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
             .unwrap_or_default();
-        // English rules' messages are catalog keys; Polish rules already explain in Polish.
-        let message = crate::i18n::proof_message(issue.get("message").and_then(|m| m.as_str()).unwrap_or(""));
+        let message = issue_heading(&issue);
         ui.label(egui::RichText::new(message).small().weak());
         if sugg.is_empty() {
             ui.label(egui::RichText::new(tl!("(no suggestions)")).italics());
@@ -4683,26 +4685,6 @@ mod tests {
     const HALF_CM: f32 = 72.0 * 0.5 / 2.54;
 
     #[test]
-    fn table_gridlines_include_header_and_footer_tables() {
-        let cell = |y: f32, covered: bool, story: StoryRef| Placed::Cell {
-            rect: doc4me_geom::Rect::new(0.0, y, 10.0, 10.0),
-            covered,
-            table: Default::default(),
-            row: 0,
-            cell: 0,
-            story,
-        };
-        let page = Page {
-            items: vec![cell(100.0, false, StoryRef::Body), cell(110.0, true, StoryRef::Body)],
-            header: vec![cell(10.0, false, StoryRef::Part(1))],
-            footer: vec![cell(200.0, false, StoryRef::Part(2))],
-            ..Default::default()
-        };
-        let ys: Vec<f32> = gridline_cells(&page).map(|r| r.y).collect();
-        assert_eq!(ys, [100.0, 10.0, 200.0]);
-    }
-
-    #[test]
     fn drawing_grid_starts_at_the_margins_and_stays_inside_them() {
         // Letter page with 1" margins: the text area is 468 x 648 pt from (72, 72).
         let body = doc4me_geom::Rect::new(72.0, 72.0, 468.0, 648.0);
@@ -4758,6 +4740,15 @@ mod tests {
         let visual = texel_aligned_rect(layout, vec2(160.0, 240.0), 2.0);
 
         assert_eq!(visual, layout);
+    }
+
+    /// A misspelled French word is one in the menu's language too.
+    #[test]
+    fn the_spelling_heading_is_in_the_interface_language() {
+        let french = serde_json::json!({"kind": "spelling", "message": "Faute d\u{2019}orthographe possible", "lang": "fr"});
+        assert_eq!(super::issue_heading(&french), "Possible spelling mistake");
+        let grammar = serde_json::json!({"kind": "grammar", "message": "Repeated word: \"the\""});
+        assert_eq!(super::issue_heading(&grammar), "Repeated word: \"the\"");
     }
 
     /// #692: a right-to-left paragraph mirrors the horizontal ruler's scale: the inch numbers

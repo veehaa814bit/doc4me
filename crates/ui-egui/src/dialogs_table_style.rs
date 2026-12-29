@@ -420,10 +420,10 @@ fn part_fields(app: &mut WordApp, ui: &mut Ui, r: &mut TableRegion, pen: &mut Bo
         });
         ui.end_row();
         ui.label(tl!("Font color:"));
-        ui.push_id("font", |ui| color_menu(ui, &theme, &mut r.color));
+        ui.push_id("font", |ui| color_menu(ui, tl!("Font color:"), &theme, &mut r.color));
         ui.end_row();
         ui.label(tl!("Fill color:"));
-        ui.push_id("fill", |ui| color_menu(ui, &theme, &mut r.fill));
+        ui.push_id("fill", |ui| color_menu(ui, tl!("Fill color:"), &theme, &mut r.fill));
         ui.end_row();
         ui.label(tl!("Borders"));
         ui.horizontal(|ui| {
@@ -442,7 +442,7 @@ fn part_fields(app: &mut WordApp, ui: &mut Ui, r: &mut TableRegion, pen: &mut Bo
         ui.end_row();
         ui.label("");
         ui.horizontal(|ui| {
-            ui.push_id("pen", |ui| color_field(ui, &theme, &mut pen.color, "Automatic", ""));
+            ui.push_id("pen", |ui| color_field(ui, tl!("Color:"), &theme, &mut pen.color, "Automatic", ""));
             // Stays open: several edges are often set in one go.
             egui::containers::menu::MenuButton::new(tl!("Apply to edges"))
                 .config(egui::containers::menu::MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside))

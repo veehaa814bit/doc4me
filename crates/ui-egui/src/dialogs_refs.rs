@@ -571,8 +571,7 @@ fn auto_caption_ui(app: &mut WordApp, ui: &mut Ui, rows: &mut [AutoCaptionRow], 
 
 fn new_label_ui(app: &mut WordApp, ui: &mut Ui, f: &mut CaptionForm) -> Next {
     ui.label(tl!("Label:"));
-    let r = ui.add(crate::widgets::text_line(&mut f.new_label).desired_width(260.0));
-    r.request_focus();
+    ui.add(crate::widgets::text_line(&mut f.new_label).desired_width(260.0));
     let (ok, cancel) = buttons(ui, tl!("OK"));
     let name: String = f.new_label.chars().filter(|c| !matches!(c, '"' | '\\') && !c.is_control()).take(40).collect::<String>().trim().to_string();
     if ok && !name.is_empty() {
@@ -785,7 +784,7 @@ fn mark_ui(app: &mut WordApp, ui: &mut Ui, f: &mut MarkForm) -> Next {
                     Err(e) => e,
                 };
             }
-            if ui.add_enabled(can, crate::widgets::primary_button(ui, tl!("Mark"))).clicked() {
+            if crate::dialog_keys::answered(&ui.add_enabled(can, crate::widgets::primary_button(ui, tl!("Mark")))) {
                 f.message = match app.run("references.markEntry", f.params(false)) {
                     Ok(_) => tl!("Entry marked.").to_string(),
                     Err(e) => e,
@@ -840,7 +839,7 @@ fn mark_toc_ui(app: &mut WordApp, ui: &mut Ui, f: &mut MarkTocForm) -> Next {
                 close = true;
             }
             let can = !f.entry.trim().is_empty();
-            if ui.add_enabled(can, crate::widgets::primary_button(ui, tl!("Mark"))).clicked() {
+            if crate::dialog_keys::answered(&ui.add_enabled(can, crate::widgets::primary_button(ui, tl!("Mark")))) {
                 let params = json!({"entry": f.entry.trim(), "identifier": f.identifier, "level": f.level});
                 f.message = match app.run("references.markTocEntry", params) {
                     Ok(_) => tl!("Entry marked.").to_string(),
@@ -1107,7 +1106,7 @@ fn mark_citation_ui(app: &mut WordApp, ui: &mut Ui, f: &mut MarkCitationForm) ->
             if ui.button(tl!("Close")).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                 close = true;
             }
-            if ui.add_enabled(!f.long.trim().is_empty(), crate::widgets::primary_button(ui, tl!("Mark"))).clicked() {
+            if crate::dialog_keys::answered(&ui.add_enabled(!f.long.trim().is_empty(), crate::widgets::primary_button(ui, tl!("Mark")))) {
                 let params = json!({"entry": f.long.trim(), "short": f.short.trim(), "category": f.category.max(1)});
                 f.message = match app.run("references.markCitation", params) {
                     Ok(_) => tl!("Citation marked.").to_string(),

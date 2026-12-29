@@ -863,7 +863,7 @@ fn comments(app: &mut WordApp, ui: &mut Ui) {
                     // In this computer's time zone (`review.comments` works it out).
                     ui.label(egui::RichText::new(c.get("localDate").and_then(Value::as_str).unwrap_or("")).small().weak());
                     if c.get("resolved").and_then(Value::as_bool).unwrap_or(false) {
-                        ui.label(egui::RichText::new(tl!("Resolved")).small().color(t.green));
+                        ui.label(egui::RichText::new(tl!("Resolved")).small().color(t.resolved_text));
                     }
                 });
                 // Editable comment text (one undo step per edit, like the balloons). A long one scrolls

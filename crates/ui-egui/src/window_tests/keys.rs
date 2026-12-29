@@ -470,3 +470,30 @@ fn copied_formatting_is_pasted_with_a_picture_on_the_clipboard() {
     assert_eq!(state["bold"], true, "{state}");
     assert_eq!(crate::window_app::body_text(h.state()), "source target", "no picture came in its place");
 }
+
+/// Paste Formatting on a key of one's own puts the copied formatting on the selection, once, and
+/// the paste after it is an ordinary one.
+#[test]
+fn paste_formatting_works_on_a_key_of_ones_own() {
+    let key = |key, pressed, modifiers| egui::Event::Key { key, physical_key: None, pressed, repeat: false, modifiers };
+    let chord = Modifiers { alt: true, ..mod_held() };
+    for (keys, press, held) in [("F12", Key::F12, Modifiers::NONE), ("Mod+Alt+P", Key::P, chord)] {
+        let mut a = WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::from_text("source target")), Default::default());
+        for (id, params) in [
+            ("tools.customizeKeyboard", json!({"assign": {"command": "edit.pasteFormat", "key": keys}})),
+            ("select.text", json!({"text": "source"})),
+            ("format.bold", json!({})),
+            ("edit.copyFormat", json!({})),
+            ("select.text", json!({"text": "target"})),
+        ] {
+            a.run(id, params).unwrap_or_else(|e| panic!("{id}: {e}"));
+        }
+        let mut h = app_harness(a);
+        mods_frame(&mut h, held, vec![key(press, true, held)]);
+        mods_frame(&mut h, Modifiers::NONE, vec![key(press, false, Modifiers::NONE)]);
+        assert_eq!(h.state_mut().run("format.state", json!({})).unwrap()["bold"], true, "{keys}");
+        assert_eq!(body(h.state()), "source target", "{keys}: the text stays");
+        mods_frame(&mut h, mod_held(), vec![egui::Event::Paste("!".into())]);
+        assert_eq!(body(h.state()), "source !", "{keys}: then text is pasted as text");
+    }
+}

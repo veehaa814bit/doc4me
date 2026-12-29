@@ -87,7 +87,8 @@ fn help_body(app: &mut WordApp, ui: &mut Ui, query: &mut String) -> (bool, bool)
     let mut close = false;
     let mut open_options = false;
     ui.horizontal(|ui| {
-        ui.add(egui::TextEdit::singleline(query).hint_text(crate::tl!("Search commands and help")).desired_width(f32::INFINITY));
+        let search = ui.add(egui::TextEdit::singleline(query).hint_text(crate::tl!("Search commands and help")).desired_width(f32::INFINITY));
+        crate::widgets::name_field(&search, crate::tl!("Search commands and help"));
         if ui.button(crate::tl!("Options…")).clicked() {
             open_options = true;
         }

@@ -231,6 +231,131 @@ fn window_close_save_writes_the_file_and_quits() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Save in the close prompt that can't write the file: nothing closes, the document is as it was,
+/// and the prompt is back with the reason.
+#[test]
+fn window_close_save_that_fails_says_why_and_keeps_the_document() {
+    let dir = scratch("close-save-fails");
+    let folder = dir.join("folder");
+    std::fs::create_dir_all(&folder).unwrap();
+    let path = docx_on_disk(&folder, "Draft");
+    let mut a = app();
+    a.run("file.open", json!({"path": path.to_string_lossy()})).unwrap();
+    a.run("text.insert", json!({"text": "Revised "})).unwrap();
+    std::fs::remove_dir_all(&folder).unwrap();
+    std::fs::write(&folder, b"not a folder").unwrap();
+    assert!(!a.close_requested());
+    a.status_msg = None;
+    for _ in 0..2 {
+        let error = a.run("ui.saveChanges", json!({"answer": "save"})).unwrap_err();
+        assert!(status_text(&a).is_some_and(|s| !s.is_empty()), "{error}");
+        assert!(!a.quit_requested && a.session.dirty && body_text(&a).contains("Revised Draft"));
+        assert_eq!(a.session.path.as_deref(), Some(path.as_path()));
+        assert_eq!(prompt(&a), Some("saveChanges"));
+    }
+    a.run("ui.saveChanges", json!({"answer": "cancel"})).unwrap();
+    assert_eq!(prompt(&a), None);
+    assert!(!a.close_requested());
+    a.run("ui.saveChanges", json!({"answer": "dontSave"})).unwrap();
+    assert!(a.quit_requested);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The copies of an earlier run are found a little after the start. The File page opens on them over
+/// the blank document the window started with, not over one made, opened or typed in by then.
+#[test]
+fn recovery_does_not_cover_a_document_made_meanwhile() {
+    let id = "0123456789abcdef0123456789abcdef";
+    for (way, covered) in [("nothing", true), ("new", false), ("template", false), ("typed", false)] {
+        let root = scratch(&format!("recovery-{way}"));
+        let dir = root.join(id);
+        std::fs::create_dir_all(&dir).unwrap();
+        let copy = json!({
+            "version": 1, "generation": 1, "info": {"id": id, "name": "Synthetic draft", "savedAt": "2026-10-11T10:42:00Z"},
+            "document": doc4me_doc::Document::from_text("Recovered synthetic work")
+        });
+        std::fs::write(dir.join("snapshot-00000000000000000001.json"), serde_json::to_vec(&copy).unwrap()).unwrap();
+        let mut h = harness(app());
+        crate::window_rig::frames(&mut h, 3);
+        let a = h.state_mut();
+        a.ui.backstage = false;
+        a.session.enable_recovery(root.clone(), std::sync::Arc::new(|| {})).unwrap();
+        match way {
+            "new" => drop(a.run("file.new", json!({"replaceBlank": true})).unwrap()),
+            "template" => drop(a.run("file.new", json!({"template": "report"})).unwrap()),
+            "typed" => drop(a.run("text.insert", json!({"text": "Lanterns"})).unwrap()),
+            _ => {}
+        }
+        a.status_msg = None;
+        let text = body_text(a);
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !h.state().session.recovery_ready() && std::time::Instant::now() < end {
+            h.step();
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        h.step();
+        let a = h.state();
+        assert_eq!(a.session.recovery_documents().len(), 1, "{way}");
+        assert_eq!(a.ui.backstage, covered, "{way}");
+        assert_eq!(body_text(a), text, "{way}");
+        assert_eq!(status_text(a).is_some_and(|s| s.contains("File › Recover")), !covered, "{way}: {:?}", status_text(a));
+        drop(h);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}
+
+/// Ctrl+X takes a picture away and Ctrl+V puts the same file where the caret is by then.
+#[test]
+fn a_cut_picture_is_pasted_where_the_caret_is() {
+    let doc = doc4me_doc::Document::from_text("First\nSecond");
+    let mut h = harness(WordApp::new(doc4me_engine::Session::new(doc), Default::default()));
+    crate::window_rig::frames(&mut h, 4);
+    h.state_mut().run("caret.set", json!({"pos": doc4me_doc::Pos::body(0, 5)})).unwrap();
+    let png = png_bytes([200, 30, 30, 255]);
+    h.state_mut().run("insert.picture", json!({"data": doc4me_engine::cmd::insert::base64_encode(&png)})).unwrap();
+    h.step();
+    h.event(egui::Event::Cut);
+    crate::window_rig::frames(&mut h, 2);
+    assert_eq!(object_count(h.state_mut()), 0);
+    h.state_mut().run("caret.docEnd", json!({})).unwrap();
+    h.step();
+    h.event(egui::Event::Paste(String::new()));
+    crate::window_rig::frames(&mut h, 2);
+    assert_eq!(object_count(h.state_mut()), 1);
+    let doc = &h.state().session.doc;
+    let para = doc.body[1].as_para().unwrap();
+    let Some(doc4me_doc::InlineObject::Image { media, .. }) = para.objects.first() else { panic!("{:?}", para.objects) };
+    assert_eq!(doc.media.get(media).map(|m| m.as_slice()), Some(png.as_slice()));
+}
+
+/// The arrow keys in the ribbon's Font Size step on and on; Enter goes back to the page.
+#[test]
+fn stepping_the_ribbon_size_keeps_the_keyboard_in_the_box() {
+    use egui::accesskit::Role;
+    use egui_kittest::kittest::{By, Queryable as _};
+    let mut h = harness(typed());
+    crate::window_rig::frames(&mut h, 4);
+    let size =
+        |h: &mut egui_kittest::Harness<'static, WordApp>| h.state_mut().session.run("format.state", &json!({})).unwrap()["size"].as_f64().unwrap();
+    let first = size(&mut h);
+    let page = h.state().canvas.id;
+    h.query_all(By::new().role(Role::EditableComboBox).label("Font Size")).next().expect("the size box").focus();
+    crate::window_rig::frames(&mut h, 2);
+    let mut last = first;
+    for _ in 0..3 {
+        h.key_press(egui::Key::ArrowDown);
+        crate::window_rig::frames(&mut h, 3);
+        let now = size(&mut h);
+        assert_ne!(now, last);
+        assert_ne!(h.ctx.memory(|m| m.focused()), page, "still in the box");
+        last = now;
+    }
+    h.key_press(egui::Key::Enter);
+    crate::window_rig::frames(&mut h, 3);
+    assert_eq!(size(&mut h), last);
+    assert_eq!(h.ctx.memory(|m| m.focused()), page);
+}
+
 /// Save As suggests a Markdown file's own format, as it does a Word file's; anything else is .docx.
 #[test]
 fn save_as_suggests_a_markdown_files_own_format() {

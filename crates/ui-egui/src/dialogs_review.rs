@@ -225,20 +225,7 @@ fn highlight_ui(app: &mut WordApp, ui: &mut Ui, on: &mut [bool; 3]) -> bool {
 
 /// OK / Cancel; returns (ok, cancel). `ok_enabled` greys OK out.
 fn buttons(ui: &mut Ui, ok_enabled: bool) -> (bool, bool) {
-    let mut r = (false, false);
-    ui.add_space(8.0);
-    ui.horizontal(|ui| {
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.button(tl!("Cancel")).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-                r.1 = true;
-            }
-            let okb = ui.add_enabled(ok_enabled, crate::widgets::primary_button(ui, tl!("OK")));
-            if okb.clicked() {
-                r.0 = true;
-            }
-        });
-    });
-    r
+    crate::dialogs_insert::buttons(ui, "OK", "Cancel", ok_enabled)
 }
 
 fn heading(ui: &mut Ui, s: &str) {
@@ -568,11 +555,7 @@ fn list_change(app: &mut WordApp, f: &mut AutoCorrectForm, params: Value) -> boo
 
 fn autocorrect_ui(app: &mut WordApp, ui: &mut Ui, f: &mut AutoCorrectForm) -> bool {
     ui.horizontal(|ui| {
-        for (i, l) in ["AutoCorrect", "AutoFormat As You Type", "Math AutoCorrect", "AutoFormat"].into_iter().enumerate() {
-            if ui.pick_label(f.tab == i as u8, tl!(l)).clicked() {
-                f.tab = i as u8;
-            }
-        }
+        crate::dialog_keys::tabs(ui, &mut f.tab, &["AutoCorrect", "AutoFormat As You Type", "Math AutoCorrect", "AutoFormat"]);
     });
     ui.separator();
     match f.tab {
@@ -684,13 +667,15 @@ fn autocorrect_tab(app: &mut WordApp, ui: &mut Ui, f: &mut AutoCorrectForm) {
     ui.checkbox(&mut o.cap_days, tl!("Capitalize names of days"));
     ui.checkbox(&mut o.caps_lock, tl!("Correct accidental use of cAPS LOCK key"));
     ui.checkbox(&mut o.replace_text, tl!("Replace text as you type"));
+    let mut boxes = None;
     egui::Grid::new("ac_boxes").num_columns(2).spacing(vec2(8.0, 2.0)).show(ui, |ui| {
         ui.label(tl!("Replace:"));
         ui.label(tl!("With:"));
         ui.end_row();
-        ui.add(crate::widgets::text_line(&mut f.from).desired_width(110.0));
-        ui.add(crate::widgets::text_line(&mut f.to).desired_width(260.0));
+        let from = ui.add(crate::widgets::text_line(&mut f.from).desired_width(110.0));
+        let to = ui.add(crate::widgets::text_line(&mut f.to).desired_width(260.0));
         ui.end_row();
+        boxes = Some((from, to));
     });
     // The list, filtered to what's typed in Replace (as Word scrolls to it).
     let list = f.options.list();
@@ -707,6 +692,9 @@ fn autocorrect_tab(app: &mut WordApp, ui: &mut Ui, f: &mut AutoCorrectForm) {
                 ui.end_row();
             }
         });
+        if !list.iter().any(|(a, ..)| typed.is_empty() || a.to_lowercase().starts_with(&typed)) {
+            ui.label(egui::RichText::new(tl!("(none)")).weak());
+        }
     });
     if let Some((a, b)) = picked {
         f.from = a;
@@ -716,11 +704,18 @@ fn autocorrect_tab(app: &mut WordApp, ui: &mut Ui, f: &mut AutoCorrectForm) {
     let same = list.iter().any(|(a, b, _)| *a == f.from && *b == f.to);
     ui.horizontal(|ui| {
         let label = if exists { tl!("Replace") } else { tl!("Add") };
-        if ui.add_enabled(!f.from.trim().is_empty() && !same, egui::Button::new(label)).clicked() {
+        let new = !f.from.trim().is_empty() && !same;
+        // Enter after a new entry adds it; OK is for the next one.
+        let typed =
+            new && !f.to.is_empty() && boxes.as_ref().is_some_and(|(a, b)| crate::dialog_keys::enter_in(a) || crate::dialog_keys::enter_in(b));
+        if ui.add_enabled(new, egui::Button::new(label)).clicked() || typed {
             let p = json!({"add": {"from": f.from, "to": f.to}});
             if list_change(app, f, p) {
                 f.from.clear();
                 f.to.clear();
+                if let Some((from, _)) = boxes.as_ref().filter(|_| typed) {
+                    from.request_focus();
+                }
             }
         }
         if ui.add_enabled(exists, egui::Button::new(tl!("Delete"))).clicked() {
@@ -749,9 +744,10 @@ fn exceptions(app: &mut WordApp, ui: &mut Ui, f: &mut AutoCorrectForm) {
             f.exception = e;
         }
         ui.horizontal(|ui| {
-            ui.add(crate::widgets::text_line(&mut f.exception).desired_width(110.0));
+            let field = ui.add(crate::widgets::text_line(&mut f.exception).desired_width(110.0));
             let known = list.contains(&f.exception.trim().to_lowercase());
-            if ui.add_enabled(!f.exception.trim().is_empty() && !known, egui::Button::new(tl!("Add"))).clicked() {
+            let new = !f.exception.trim().is_empty() && !known;
+            if ui.add_enabled(new, egui::Button::new(tl!("Add"))).clicked() || (new && crate::dialog_keys::enter_in(&field)) {
                 let p = json!({"addException": f.exception});
                 if list_change(app, f, p) {
                     f.exception.clear();

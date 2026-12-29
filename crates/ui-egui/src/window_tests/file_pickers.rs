@@ -393,6 +393,29 @@ fn the_built_in_browser_goes_on_with_the_dialog_that_was_asked_for() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// File › Open › Browse in Doc4Me… opens the file, even while Insert › Object waits for its own;
+/// Continue Insert Object… goes on with that one.
+#[test]
+fn browse_opens_a_file_while_insert_object_waits_for_one() {
+    let dir = scratch("browse-object");
+    let path = dir.join("other.docx");
+    std::fs::write(&path, doc4me_engine::io::save_bytes("other.docx", &Document::from_text("Another file")).unwrap()).unwrap();
+    for object in [false, true] {
+        let (mut a, _) = app();
+        typed(&mut a);
+        let first = a.session.document_id();
+        a.run("insert.object", json!({})).unwrap();
+        assert!(a.object_pick_pending());
+        a.run("ui.fileBrowser", if object { json!({"purpose": "object"}) } else { json!({}) }).unwrap();
+        assert!(a.file_browser.open.is_some() && !a.object_pick_pending());
+        a.close_file_browser(vec![path.clone()]);
+        assert_eq!(a.session.document_id() == first, object, "object: {object}");
+        assert!(body_text(&a).contains("Another file"));
+        assert_eq!(body_text(&a).contains(UNSAVED), object, "object: {object}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Manage Sources › Import adds the sources of a Word bibliography file and says how many; the same
 /// file again adds none.
 #[test]

@@ -4253,3 +4253,4 @@ spacing	Normal	Normál
 	Select an available printer in File > Print before submitting.	Küldés előtt válasszon elérhető nyomtatót a Fájl > Nyomtatás lapon.
 	Ink Replay is off: turn it on first (draw.replay)	A szabadkézi visszajátszás ki van kapcsolva: előbb kapcsolja be (draw.replay)
 	Print job submitted: {receipt}	A nyomtatási feladat elküldve: {receipt}
+	Continue Insert Object…	Objektum beszúrásának folytatása…

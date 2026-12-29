@@ -56,6 +56,23 @@ pub fn anchor_rect(selection_top: f32, selection_left: f32, viewport: Rect) -> O
     Some(Rect::from_min_size(pos2(x, y), Vec2::new(BAR_W, BAR_H)))
 }
 
+/// Whether the selection starts in a right-to-left paragraph, whose lines start at the right.
+pub(crate) fn reads_right_to_left(app: &WordApp) -> bool {
+    app.session.doc.para_at(&app.session.sel.ordered().0).is_some_and(|p| app.session.doc.styles.resolve_para(&p.props).bidi)
+}
+
+/// What the bar stands by: of the selection's rects on screen, the topmost one inside `clip`, cut
+/// at it. A right-to-left line has a rect for each run of it that reads one way, and starts at the
+/// right of them all. `None` with nothing of the selection in view.
+pub(crate) fn visible_anchor(rects: impl IntoIterator<Item = Rect>, clip: Rect, rtl: bool) -> Option<Rect> {
+    let seen: Vec<Rect> = rects.into_iter().filter(|r| r.is_finite()).map(|r| r.intersect(clip)).filter(|r| r.is_positive()).collect();
+    let top = seen.iter().copied().reduce(|a, b| if b.min.y < a.min.y { b } else { a })?;
+    if !rtl {
+        return Some(top);
+    }
+    Some(seen.into_iter().filter(|r| top.y_range().contains(r.center().y)).fold(top, Rect::union))
+}
+
 /// Where the bar and the controls in it were drawn last frame (`[bar, controls]`), kept in the
 /// context's memory under this id so tests can check that no control spills out of the bar.
 pub fn shown_id() -> egui::Id {
@@ -183,8 +200,7 @@ pub fn show(app: &mut WordApp, ctx: &egui::Context, selection: Option<Rect>, vie
     let bar = beside.or_else(|| {
         let line = selection.filter(|_| visible(app))?;
         // Word starts at the reading side: the right for a right-to-left paragraph.
-        let rtl = app.session.doc.para_at(&app.session.sel.ordered().0).is_some_and(|p| app.session.doc.styles.resolve_para(&p.props).bidi);
-        let start = if rtl { line.max.x - 2.0 * ANCHOR_INSET } else { line.min.x };
+        let start = if reads_right_to_left(app) { line.max.x - 2.0 * ANCHOR_INSET } else { line.min.x };
         anchor_rect(line.min.y, start, viewport)
     });
     let Some(bar) = bar else { return };
@@ -240,7 +256,9 @@ pub(crate) fn preview(app: &mut WordApp, key: &'static str, resp: Option<&egui::
 fn content(app: &mut WordApp, ui: &mut egui::Ui, t: &Tokens) {
     let st: Value = app.session.run("format.state", &json!({})).unwrap_or_default();
     let flag = |k: &str| st.get(k).and_then(Value::as_bool).unwrap_or(false);
-    let align = app.session.doc.para_at(&app.session.sel.focus).map(|p| app.session.doc.styles.resolve_para(&p.props).align).unwrap_or_default();
+    // As seen on the page, which is what the buttons set: a right-to-left paragraph starts at the right.
+    let props = app.session.doc.para_at(&app.session.sel.focus).map(|p| app.session.doc.styles.resolve_para(&p.props));
+    let align = props.map(|p| p.align.visual(p.bidi)).unwrap_or_default();
     // A button running `id`, previewed while it is pointed at.
     let button = |ui: &mut egui::Ui, app: &mut WordApp, icon: &str, tip: &str, id: &'static str, on: bool| {
         let resp = widgets::small(ui, app, icon, None, tip, id, json!({}), on);

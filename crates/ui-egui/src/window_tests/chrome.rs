@@ -216,6 +216,21 @@ fn the_font_dialog_warns_for_a_missing_font_over_a_selection() {
     assert!(a.font_box_warning("Doc4Me Dialog Gone").is_none());
 }
 
+/// The Font dialog names the face text will be drawn in: a missing font the file calls roman is
+/// drawn in Cambria's stand-in, but Chinese, Japanese and Korean text never is.
+#[test]
+fn the_font_dialog_names_the_faces_its_text_is_drawn_in() {
+    let gone = "Doc4Me Mincho Gone";
+    let mut a = new_app();
+    a.session.doc.settings.roman_fonts = vec![gone.into()];
+    let latin = a.font_dialog_warning(gone).expect("it isn't installed");
+    assert_eq!(Some(&latin), doc4me_engine::cmd::font::shown_as_in(&a.session.doc, gone).as_ref());
+    let asian = a.east_asian_font_box_warning(gone, "JetBrains Mono").expect("nor for Asian text");
+    assert_ne!(asian, latin, "Cambria's stand-in has no ideographs");
+    let face = doc4me_fonts::word::resolve(&asian, false, false).face;
+    assert!(face.covers('\u{65E5}'), "{asian}");
+}
+
 /// The name in the title bar is a button that renames the document; the box opens with the name
 /// selected, Escape leaves it as it was.
 #[test]

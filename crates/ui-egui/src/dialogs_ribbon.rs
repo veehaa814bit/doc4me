@@ -140,7 +140,7 @@ pub fn customize_ribbon(app: &mut WordApp, ui: &mut Ui, f: &mut RibbonForm) -> b
                 f.selected = TreeItem { tab: app.session.ribbon.tabs().first().map(|t| t.name.clone()).unwrap_or_default(), ..Default::default() };
                 f.confirm_reset = false;
             }
-            if ui.button(tl!("No")).clicked() {
+            if ui.button(tl!("No")).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                 f.confirm_reset = false;
             }
         });
@@ -156,9 +156,7 @@ pub fn customize_ribbon(app: &mut WordApp, ui: &mut Ui, f: &mut RibbonForm) -> b
             f.confirm_reset = true;
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.button(tl!("Close")).clicked() {
-                close = true;
-            }
+            close = crate::dialog_keys::close_button(ui);
         });
     });
     close
@@ -275,11 +273,12 @@ fn ribbon_page(app: &mut WordApp, ui: &mut Ui, f: &mut RibbonForm, h: f32) {
             ui.horizontal(|ui| {
                 ui.label(tl!("Name:"));
                 let r = ui.add(crate::widgets::text_line(name).desired_width(140.0));
-                let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                let enter = crate::dialog_keys::enter_in(&r);
                 if ui.button(tl!("OK")).clicked() || enter {
                     done = Some(Some(name.clone()));
                 }
-                if ui.button(tl!("Cancel")).clicked() {
+                // Escape while renaming only stops renaming.
+                if ui.button(tl!("Cancel")).clicked() || ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
                     done = Some(None);
                 }
             });

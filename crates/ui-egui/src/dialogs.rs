@@ -747,13 +747,14 @@ pub(crate) fn current_table_style(app: &WordApp) -> Option<String> {
 }
 
 /// A colour menu: a swatch with the colour grid and No Color. `value` is hex, empty for none.
-pub(crate) fn color_menu(ui: &mut Ui, theme: &[doc4me_doc::Rgb], value: &mut String) {
-    color_field(ui, theme, value, "No Color", "");
+pub(crate) fn color_menu(ui: &mut Ui, name: &str, theme: &[doc4me_doc::Rgb], value: &mut String) {
+    color_field(ui, name, theme, value, "No Color", "");
 }
 
 /// A colour field: a swatch and a drop-down with `none_label` (which sets `none_value`), the
-/// colour grid, Recent Colors and More Colors… (#606). `value` is hex or `none_value`.
-pub(crate) fn color_field(ui: &mut Ui, theme: &[doc4me_doc::Rgb], value: &mut String, none_label: &str, none_value: &str) {
+/// colour grid, Recent Colors and More Colors… (#606). `value` is hex or `none_value`; `name` is the
+/// caption beside it, as shown, for screen readers.
+pub(crate) fn color_field(ui: &mut Ui, name: &str, theme: &[doc4me_doc::Rgb], value: &mut String, none_label: &str, none_value: &str) {
     ui.horizontal(|ui| {
         let id = ui.id().with("colorField");
         crate::colors::take_field(ui.ctx(), id, value);
@@ -770,13 +771,15 @@ pub(crate) fn color_field(ui: &mut Ui, theme: &[doc4me_doc::Rgb], value: &mut St
         }
         ui.painter().rect_stroke(r, 2.0, egui::Stroke::new(1.0, t.border_strong), egui::StrokeKind::Inside);
         let label = if c.is_some() { value.clone() } else { tl!(none_label).to_string() };
-        ui.menu_button(label, |ui| {
+        let full = format!("{}: {label}", name.trim_end_matches([':', '：', ' ']));
+        let menu = ui.menu_button(label, |ui| {
             if ui.button(tl!(none_label)).clicked() {
                 *value = none_value.to_string();
                 ui.close();
             }
             crate::colors::field_menu(ui, theme, id, value);
         });
+        crate::widgets::name_field(&menu.response, &full);
     });
 }
 
@@ -789,9 +792,13 @@ impl Dialog {
             Dialog::Find { .. } | Dialog::Goto { .. } | Dialog::InsertMergeField { .. } => true,
             Dialog::Insert(d) => matches!(d.name(), "symbol" | "crossReference"),
             Dialog::Refs(d) => matches!(d.name(), "markEntry" | "markTocEntry" | "markCitation"),
-            Dialog::FontDownload { .. } | Dialog::UpdateStatus { .. } | Dialog::UpdatePermission => true,
-            _ => false,
+            _ => self.is_notice(),
         }
+    }
+
+    /// One that comes up by itself and leaves the keyboard where it is.
+    fn is_notice(&self) -> bool {
+        matches!(self, Dialog::FontDownload { .. } | Dialog::UpdateStatus { .. } | Dialog::UpdatePermission)
     }
 
     pub fn name(&self) -> &'static str {
@@ -1365,7 +1372,8 @@ fn place_dialog<'a>(ctx: &egui::Context, id: egui::Id, w: egui::Window<'a>) -> e
 }
 
 /// After a frame of a dialog: counts the frames it has been centred for.
-fn count_dialog_frame(ctx: &egui::Context, id: egui::Id) {
+/// Gives how many there were before this one.
+fn count_dialog_frame(ctx: &egui::Context, id: egui::Id) -> u8 {
     let frames = match ctx.data(|d| d.get_temp::<(egui::Id, u8)>(dialog_top_key())) {
         Some((open, frames)) if open == id => frames,
         _ => 0,
@@ -1373,6 +1381,7 @@ fn count_dialog_frame(ctx: &egui::Context, id: egui::Id) {
     if frames < DIALOG_CENTRED_FRAMES {
         ctx.data_mut(|d| d.insert_temp(dialog_top_key(), (id, frames + 1)));
     }
+    frames
 }
 
 /// The dialog's name in its title bar (English).
@@ -1484,6 +1493,8 @@ pub fn show(app: &mut WordApp, ctx: &egui::Context) {
     if modal {
         backdrop(ctx, id);
     }
+    let layer = egui::LayerId::new(egui::Order::Middle, id);
+    let keys = crate::dialog_keys::before(ctx, layer, modal);
     let shown = place_dialog(ctx, id, egui::Window::new(tl!(title)).id(id).collapsible(false).resizable(false)).open(&mut open).show(ctx, |ui| {
         ui.set_min_width(340.0);
         ctx.accesskit_node_builder(ui.unique_id(), |node| {
@@ -1501,8 +1512,12 @@ pub fn show(app: &mut WordApp, ctx: &egui::Context) {
             std::mem::swap(&mut app.session, &mut sc.session);
         }
     });
+    crate::dialog_keys::after(ctx, keys);
     if let Some(shown) = shown {
-        count_dialog_frame(ctx, id);
+        // The first frame only measures it: nothing in it can take the keyboard yet.
+        if count_dialog_frame(ctx, id) == 1 && !d.is_notice() {
+            crate::dialog_keys::focus_first(ctx, layer, modal);
+        }
         if modal {
             let layer = shown.response.layer_id;
             ctx.memory_mut(|m| m.set_modal_layer(layer));
@@ -1532,15 +1547,11 @@ pub(crate) fn buttons(ui: &mut Ui, ok: &str) -> (bool, bool) {
     ui.add_space(8.0);
     ui.horizontal(|ui| {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            // Enter and Escape belong to the Colors dialog while it is open above this one.
-            let keys = !crate::colors::is_open(ui.ctx());
-            if ui.button(tl!("Cancel")).clicked() || (keys && ui.input(|i| i.key_pressed(egui::Key::Escape))) {
+            if ui.button(tl!("Cancel")).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                 r.1 = true;
             }
             let okb = ui.add(crate::widgets::primary_button(ui, ok));
-            if okb.clicked() || (keys && ui.input(|i| i.key_pressed(egui::Key::Enter))) {
-                r.0 = true;
-            }
+            r.0 = crate::dialog_keys::answered(&okb);
         });
     });
     r
@@ -1890,11 +1901,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                 egui::Align::Center
             };
             ui.horizontal_wrapped(|ui| {
-                for (name, k) in [("Font", 0_u8), ("Advanced", 1), ("Font Effects", 2), ("Position", 3), ("Background", 4), ("Border", 5)] {
-                    if ui.pick_label(*tab == k, tl!(name)).clicked() {
-                        *tab = k;
-                    }
-                }
+                crate::dialog_keys::tabs(ui, tab, &["Font", "Advanced", "Font Effects", "Position", "Background", "Border"]);
             });
             ui.separator();
             if *tab == 0 {
@@ -1986,7 +1993,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                     ui.end_row();
                     ui.label(tl!("Font color:"));
                     let theme = app.session.doc.settings.theme_colors.clone();
-                    color_field(ui, &theme, color, "Automatic", "auto");
+                    color_field(ui, tl!("Font color:"), &theme, color, "Automatic", "auto");
                     ui.end_row();
                 });
                 ui.separator();
@@ -2123,7 +2130,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                             settle(mixed, "underline");
                         }
                         let theme = app.session.doc.settings.theme_colors.clone();
-                        color_field(ui, &theme, underline_color, "Automatic", "auto");
+                        color_field(ui, tl!("Underline color:"), &theme, underline_color, "Automatic", "auto");
                     });
                     ui.end_row();
                     ui.label(tl!("Strikethrough:"));
@@ -2220,7 +2227,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                     ui.horizontal(|ui| {
                         ui.label(tl!("Color:"));
                         let theme = app.session.doc.settings.theme_colors.clone();
-                        color_field(ui, &theme, shading, "No Color", "");
+                        color_field(ui, tl!("Color:"), &theme, shading, "No Color", "");
                     });
                 }
                 ui.add_space(6.0);
@@ -2257,7 +2264,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                         ui.end_row();
                         ui.label(tl!("Color:"));
                         let theme = app.session.doc.settings.theme_colors.clone();
-                        color_field(ui, &theme, border_color, "Automatic", "auto");
+                        color_field(ui, tl!("Color:"), &theme, border_color, "Automatic", "auto");
                         ui.end_row();
                         ui.label(tl!("Width:"));
                         let widths = [0.25_f32, 0.5, 0.75, 1.0, 1.5, 2.25];
@@ -2299,8 +2306,8 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                 reset = ui.button(tl!("Reset")).on_hover_text(tl!("Back to the formatting the text had when this opened")).clicked();
                 default_for = set_default_menu(ui);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let ok = ui.add(crate::widgets::primary_button(ui, tl!("OK"))).clicked();
-                    let cancel = ui.button(tl!("Cancel")).clicked();
+                    let ok = crate::dialog_keys::answered(&ui.add(crate::widgets::primary_button(ui, tl!("OK"))));
+                    let cancel = ui.button(tl!("Cancel")).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape));
                     result = (ok, cancel);
                 });
             });
@@ -2579,7 +2586,12 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             // Logarithmic like the status bar slider, and wide enough to aim: the default 100 pt
             // linear slider jumped from 100% to 480% within a short drag (issue #67).
             ui.spacing_mut().slider_width = 220.0;
-            ui.add(egui::Slider::new(percent, 10.0..=500.0).logarithmic(true).step_by(1.0).suffix("%"));
+            ui.horizontal(|ui| {
+                let slider = ui.add(egui::Slider::new(percent, 10.0..=500.0).logarithmic(true).step_by(1.0).show_value(false));
+                crate::widgets::name_field(&slider, tl!("Zoom"));
+                let value = egui::DragValue::new(percent).range(10.0..=500.0).clamp_existing_to_range(false).max_decimals(0).suffix("%");
+                crate::widgets::name_field(&ui.add(value), tl!("Zoom"));
+            });
             let mut fit = None;
             ui.horizontal(|ui| {
                 if ui.button(tl!("Page width")).clicked() {
@@ -2965,10 +2977,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 ui.label(tl!("Password:"));
-                let r = ui.add(egui::TextEdit::singleline(password.as_mut_string()).password(true).desired_width(220.0));
-                if password.is_empty() && !r.has_focus() {
-                    r.request_focus();
-                }
+                ui.add(egui::TextEdit::singleline(password.as_mut_string()).password(true).desired_width(220.0));
             });
             if !message.is_empty() {
                 ui.label(egui::RichText::new(crate::i18n::refusal(message.as_str())).small().color(ui.visuals().error_fg_color));
@@ -2999,10 +3008,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             ui.add_space(4.0);
             egui::Grid::new("encrypt_password").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
                 ui.label(tl!("Password:"));
-                let r = ui.add(egui::TextEdit::singleline(password.as_mut_string()).password(true).desired_width(220.0));
-                if password.is_empty() && confirm.is_empty() && !r.has_focus() {
-                    r.request_focus();
-                }
+                ui.add(egui::TextEdit::singleline(password.as_mut_string()).password(true).desired_width(220.0));
                 ui.end_row();
                 ui.label(tl!("Confirm password:"));
                 ui.add(egui::TextEdit::singleline(confirm.as_mut_string()).password(true).desired_width(220.0));
@@ -3062,10 +3068,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
         Dialog::CustomizeRibbon { form } => crate::dialogs_ribbon::customize_ribbon(app, ui, form),
         Dialog::FieldCode { code, edit, message } => {
             ui.label(tl!("Field codes:"));
-            let r = ui.add(egui::TextEdit::singleline(code).desired_width(320.0).font(egui::TextStyle::Monospace));
-            if !r.has_focus() && code.is_empty() {
-                r.request_focus();
-            }
+            ui.add(egui::TextEdit::singleline(code).desired_width(320.0).font(egui::TextStyle::Monospace));
             ui.label(egui::RichText::new("PAGE · NUMPAGES · DATE \\@ \"MMMM d, yyyy\" · AUTHOR · TITLE · SEQ Figure").small().weak());
             if !message.is_empty() {
                 ui.label(egui::RichText::new(crate::i18n::refusal(message.as_str())).small().weak());
@@ -3335,8 +3338,10 @@ fn recipient_list(
         ui.vertical(|ui| {
             ui.horizontal(|ui| {
                 for (i, f) in fields.iter_mut().enumerate() {
-                    ui.add_sized([CELL_W, ROW_H - 4.0], egui::TextEdit::singleline(f).font(egui::TextStyle::Button).hint_text(tl!("Field name")));
+                    let edit = egui::TextEdit::singleline(f).font(egui::TextStyle::Button).hint_text(tl!("Field name"));
+                    crate::widgets::name_field(&ui.add_sized([CELL_W, ROW_H - 4.0], edit), tl!("Field name"));
                     let x = ui.add_enabled(can_remove, egui::Button::new("×").small().min_size(vec2(X_W, X_W))).on_hover_text(tl!("Remove field"));
+                    crate::widgets::name_button(&x, tl!("Remove field"));
                     x_w = x.rect.width();
                     if x.clicked() {
                         remove_field = Some(i);
@@ -3351,11 +3356,15 @@ fn recipient_list(
                         for (i, c) in row.iter_mut().enumerate() {
                             // A record keeps its boxes' identity whatever rows are shown around it.
                             let id = egui::Id::new(("recipient_cell", r, i));
-                            view.in_cell |= ui.add_sized([CELL_W, ROW_H - 4.0], egui::TextEdit::singleline(c).id(id)).has_focus();
+                            let cell = ui.add_sized([CELL_W, ROW_H - 4.0], egui::TextEdit::singleline(c).id(id));
+                            crate::widgets::name_field(&cell, fields.get(i).map_or("", String::as_str));
+                            view.in_cell |= cell.has_focus();
                             // Under the field's remove button.
                             ui.allocate_exact_size(vec2(x_w, X_W), Sense::hover());
                         }
-                        if ui.add(egui::Button::new("×").small().min_size(vec2(X_W, X_W))).on_hover_text(tl!("Remove recipient")).clicked() {
+                        let x = ui.add(egui::Button::new("×").small().min_size(vec2(X_W, X_W))).on_hover_text(tl!("Remove recipient"));
+                        crate::widgets::name_button(&x, tl!("Remove recipient"));
+                        if x.clicked() {
                             remove_row = Some(r);
                         }
                     });
@@ -3703,8 +3712,8 @@ fn icons_body(app: &mut WordApp, ui: &mut Ui, query: &mut String, category: &mut
     use doc4me_render::icon_lib::{self, Category};
     let t = Tokens::get(ui.ctx());
     ui.set_width(560.0);
-    // Typing goes to the search box (never to the document behind the dialog).
-    ui.add(crate::widgets::text_line(query).hint_text(tl!("Search icons")).desired_width(560.0)).request_focus();
+    let search = ui.add(crate::widgets::text_line(query).hint_text(tl!("Search icons")).desired_width(560.0));
+    crate::widgets::name_field(&search, tl!("Search icons"));
     ui.add_space(4.0);
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
@@ -3729,9 +3738,10 @@ fn icons_body(app: &mut WordApp, ui: &mut Ui, query: &mut String, category: &mut
             for icon in &hits {
                 let (rect, resp) = ui.allocate_exact_size(vec2(56.0, 56.0), Sense::click());
                 let on = *selected == icon.id;
+                resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, icon.name));
                 let fill = if on {
                     t.checked
-                } else if resp.hovered() {
+                } else if resp.hovered() || resp.has_focus() {
                     t.hover
                 } else {
                     egui::Color32::TRANSPARENT

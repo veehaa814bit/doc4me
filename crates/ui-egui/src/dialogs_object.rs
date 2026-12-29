@@ -427,11 +427,7 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, d: &mut ObjectDialog) -> bool {
 
 fn tabs(ui: &mut Ui, tab: &mut usize, names: &[&str]) {
     ui.horizontal(|ui| {
-        for (i, n) in names.iter().enumerate() {
-            if ui.pick_label(*tab == i, tl!(n)).clicked() {
-                *tab = i;
-            }
-        }
+        crate::dialog_keys::tabs(ui, tab, names);
     });
     ui.separator();
 }
@@ -604,7 +600,8 @@ fn alt_ui(ui: &mut Ui, (alt, title, decorative): (&mut String, &mut String, &mut
     ui.label(tl!("Title:"));
     ui.add(crate::widgets::text_line(title).desired_width(320.0));
     ui.label(tl!("Description:"));
-    ui.add_enabled(!*decorative, crate::widgets::text_box(alt).desired_rows(3).desired_width(320.0));
+    let field = ui.add_enabled(!*decorative, crate::widgets::text_box(alt).desired_rows(3).desired_width(320.0));
+    crate::dialog_keys::takes_enter(&field);
     ui.checkbox(decorative, tl!("Mark as decorative"));
 }
 
@@ -650,10 +647,10 @@ fn shape_ui(ui: &mut Ui, f: &mut ShapeForm, theme: &[doc4me_doc::Rgb]) {
         0 => {
             egui::Grid::new("fs_fill").num_columns(2).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
                 ui.label(tl!("Fill:"));
-                crate::dialogs::color_field(ui, theme, &mut f.fill, "No Fill", "");
+                crate::dialogs::color_field(ui, tl!("Fill:"), theme, &mut f.fill, "No Fill", "");
                 ui.end_row();
                 ui.label(tl!("Line:"));
-                crate::dialogs::color_field(ui, theme, &mut f.line, "No Line", "");
+                crate::dialogs::color_field(ui, tl!("Line:"), theme, &mut f.line, "No Line", "");
                 ui.end_row();
                 ui.label(tl!("Line width:"));
                 ui.add(
@@ -674,19 +671,7 @@ fn shape_ui(ui: &mut Ui, f: &mut ShapeForm, theme: &[doc4me_doc::Rgb]) {
 
 /// OK / Cancel; returns (ok, cancel).
 fn buttons(ui: &mut Ui) -> (bool, bool) {
-    let mut r = (false, false);
-    ui.add_space(8.0);
-    ui.horizontal(|ui| {
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.button(tl!("Cancel")).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-                r.1 = true;
-            }
-            if ui.add(crate::widgets::primary_button(ui, tl!("OK"))).clicked() {
-                r.0 = true;
-            }
-        });
-    });
-    r
+    crate::dialogs_insert::buttons(ui, "OK", "Cancel", true)
 }
 
 #[cfg(test)]

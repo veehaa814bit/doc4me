@@ -245,19 +245,7 @@ fn heading(ui: &mut Ui, s: &str) {
 
 /// OK / Cancel (or another first button); returns (ok, cancel).
 fn buttons(ui: &mut Ui, ok: &str, ok_enabled: bool) -> (bool, bool) {
-    let mut r = (false, false);
-    ui.add_space(8.0);
-    ui.horizontal(|ui| {
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.button(tl!("Cancel")).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-                r.1 = true;
-            }
-            if ui.add_enabled(ok_enabled, crate::widgets::primary_button(ui, tl!(ok))).clicked() {
-                r.0 = true;
-            }
-        });
-    });
-    r
+    crate::dialogs_insert::buttons(ui, ok, "Cancel", ok_enabled)
 }
 
 /// Runs a dialog's command; a refusal shows in the status bar.
@@ -290,8 +278,8 @@ fn math_functions(app: &mut WordApp, ui: &mut Ui, list: &mut Vec<String>, name: 
     });
     let mut change = None;
     ui.horizontal(|ui| {
-        let enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        if ui.add_enabled(!typed.is_empty() && !listed, egui::Button::new(tl!("Add"))).clicked() || (enter && !typed.is_empty() && !listed) {
+        let new = !typed.is_empty() && !listed;
+        if ui.add_enabled(new, egui::Button::new(tl!("Add"))).clicked() || (new && crate::dialog_keys::enter_in(&field)) {
             change = Some(json!({"add": typed}));
         }
         if ui.add_enabled(listed, egui::Button::new(tl!("Delete"))).clicked() {
@@ -436,8 +424,7 @@ fn field_combo(ui: &mut Ui, id: (&str, usize), fields: &[String], value: &mut St
 /// empties both.
 fn filter_sort(app: &mut WordApp, ui: &mut Ui, tab: &mut u8, fields: &[String], rules: &mut [Rule], sort: &mut [(String, bool)]) -> bool {
     ui.horizontal(|ui| {
-        ui.pick_value(tab, 0, tl!("Filter Records"));
-        ui.pick_value(tab, 1, tl!("Sort Records"));
+        crate::dialog_keys::tabs(ui, tab, &["Filter Records", "Sort Records"]);
     });
     ui.separator();
     if *tab == 0 {
@@ -913,8 +900,8 @@ fn header_source(
         let r = ui.add(crate::widgets::text_line(name).desired_width(160.0).char_limit(40));
         let typed = name.trim().to_string();
         let known = fields.iter().any(|f| f.eq_ignore_ascii_case(&typed));
-        let add = ui.add_enabled(!typed.is_empty() && !known, egui::Button::new(tl!("Add Field Name"))).clicked()
-            || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !typed.is_empty() && !known);
+        let new = !typed.is_empty() && !known;
+        let add = ui.add_enabled(new, egui::Button::new(tl!("Add Field Name"))).clicked() || (new && crate::dialog_keys::enter_in(&r));
         if add {
             fields.push(typed);
             name.clear();

@@ -315,15 +315,7 @@ pub(crate) fn save(app: &mut WordApp, form: &FramesetForm) -> Result<(), String>
 }
 
 fn buttons(ui: &mut Ui, ok_enabled: bool) -> (bool, bool) {
-    let mut result = (false, false);
-    ui.add_space(8.0);
-    ui.horizontal(|ui| {
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            result.1 = ui.button(crate::tl!("Cancel")).clicked() || ui.input(|input| input.key_pressed(egui::Key::Escape));
-            result.0 = ui.add_enabled(ok_enabled, crate::widgets::primary_button(ui, crate::tl!("OK"))).clicked();
-        });
-    });
-    result
+    crate::dialogs_insert::buttons(ui, "OK", "Cancel", ok_enabled)
 }
 
 #[cfg(test)]

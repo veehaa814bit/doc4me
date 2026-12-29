@@ -274,7 +274,7 @@ fn shape(app: &mut WordApp, ui: &mut Ui) {
                         mi(ui, app, &format!("{}: {size} pt", tl!("Glow")), "shape.effects", json!({"glow": size}));
                     }
                     let glow_size = effects.glow.map_or(8.0, |glow| glow.size.max(0.0));
-                    ui.menu_button(tl!("Glow Colors"), |ui| {
+                    crate::ribbon_keys::sub_menu(ui, tl!("Glow Colors"), |ui| {
                         let target = Target::at("shape.effects", json!({"glow": {"size": glow_size}}), "/glow/color");
                         crate::colors::menu(ui, app, &theme, target);
                     });

@@ -49,6 +49,7 @@ mod control_ui;
 mod control_ui_tests;
 pub mod crop;
 pub mod desktop_theme;
+mod dialog_keys;
 pub mod dialogs;
 pub mod dialogs_bullet;
 pub mod dialogs_chart;
@@ -97,6 +98,7 @@ pub mod form_fields;
 pub mod format_panes;
 pub mod frame;
 pub mod get_addins;
+mod gridlines;
 pub mod guides;
 pub mod hf_pane;
 pub mod i18n;
@@ -802,6 +804,8 @@ pub struct WordApp {
     pub(crate) info_editing: Option<(&'static str, u64)>,
     /// Whether the local recovery store has finished its first scan.
     recovery_seen: bool,
+    /// Another document than the one the window started with was made or opened.
+    chose_document: bool,
     /// Visits to Markdown Source so far: each has a text field of its own.
     pub(crate) md_source_visit: u64,
 }
@@ -1014,6 +1018,7 @@ impl WordApp {
             file_browser: file_browser::State::default(),
             info_editing: None,
             recovery_seen: false,
+            chose_document: false,
             md_source_visit: 0,
         }
     }
@@ -1395,10 +1400,12 @@ impl WordApp {
         }
         let old_path = (id == "file.rename").then(|| self.session.path.clone()).flatten();
         let stroke_step = self.steps_over_a_stroke(id, &params);
+        let document = self.session.document_id();
         let r = self.session.run(id, &params).map_err(|e| e.to_string());
         if r.is_ok() {
             table_pen::remember(self, id, &params);
         }
+        self.chose_document |= self.session.document_id() != document;
         self.sync_document();
         // A Markdown file edited in the formatted view was written out again, not kept as it was.
         if let Ok(v) = &r
@@ -2860,8 +2867,10 @@ impl WordApp {
         }
         if !self.recovery_seen && self.session.recovery_ready() {
             self.recovery_seen = true;
-            if !self.session.recovery_documents().is_empty() && !self.session.dirty {
-                if self.session.path.is_none() {
+            if !self.session.recovery_documents().is_empty() {
+                // The copies are found a little after the start: not over a document made, opened
+                // or typed in by then.
+                if self.session.path.is_none() && !self.session.dirty && !self.chose_document {
                     self.ui.backstage = true;
                     self.ui.backstage_page = "recover".into();
                 } else {
@@ -3726,6 +3735,9 @@ mod window_custom_properties;
 #[cfg(test)]
 #[path = "window_tests/dialog_checks.rs"]
 mod window_dialog_checks;
+#[cfg(test)]
+#[path = "window_tests/dialog_keys.rs"]
+mod window_dialog_keys;
 #[cfg(test)]
 #[path = "window_tests/fields.rs"]
 mod window_fields;
@@ -6179,7 +6191,7 @@ mod tests {
         h.run_steps(3);
         {
             use egui_kittest::kittest::Queryable;
-            let removes = |h: &egui_kittest::Harness<'_, WordApp>| h.query_all_by_label("×").count();
+            let removes = |h: &egui_kittest::Harness<'_, WordApp>| h.query_all_by_label("Remove recipient").count();
             let all = removes(&h);
             h.get_by_label("Show only records that will be merged").click();
             h.run_steps(3);

@@ -236,7 +236,7 @@ pub fn organizer(app: &mut WordApp, ui: &mut Ui, f: &mut OrganizerForm) -> bool 
         ui.horizontal(|ui| {
             ui.label(tl!("Name:"));
             let r = ui.add(crate::widgets::text_line(new).desired_width(220.0));
-            renamed = ui.button(tl!("OK")).clicked() || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
+            renamed = ui.button(tl!("OK")).clicked() || crate::dialog_keys::enter_in(&r);
         });
     }
     if renamed && let Some(new) = f.rename.take() {

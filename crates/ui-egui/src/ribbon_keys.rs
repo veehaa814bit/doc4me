@@ -65,8 +65,11 @@ struct State {
     focused: Option<Id>,
     /// Tab or an arrow key pressed while the KeyTips showed: (key, Shift held).
     entry: Option<(Key, bool)>,
-    /// Ctrl+Shift+F10: the command whose tooltip shows while it keeps the focus.
+    /// The command whose tooltip shows while it keeps the focus: Ctrl+Shift+F10 asked for it, or
+    /// the focus has rested on it.
     tip: Option<Id>,
+    /// The command with the focus, and since when; `None` once its tooltip has had its turn.
+    rest: Option<(Id, Option<f64>)>,
     /// A list or menu the keyboard opened, until it closes.
     list: Option<Id>,
     /// The ribbon command whose shortcut menu Shift+F10 opened.
@@ -145,9 +148,18 @@ pub fn stop(ui: &mut Ui, region: Region, area: Rect) {
 /// A submenu inside a menu (what `ui.menu_button` makes there); Right opens it from the keyboard.
 pub fn sub_menu<'a, R>(ui: &mut Ui, atoms: impl egui::IntoAtoms<'a>, add: impl FnOnce(&mut Ui) -> R) -> egui::InnerResponse<Option<R>> {
     let inside = egui::containers::menu::is_in_menu(ui);
+    let atoms = atoms.into_atoms();
+    let name = atoms.text().map(|text| text.into_owned());
     let r = ui.menu_button(atoms, add);
     if inside {
         with(ui.ctx(), |s| s.building.submenus.push(r.response.id));
+        // The arrow at the end of the row is a picture of what the row does, not part of its name.
+        ui.ctx().accesskit_node_builder(r.response.id, |node| {
+            node.set_has_popup(egui::accesskit::HasPopup::Menu);
+            if let Some(name) = name {
+                node.set_label(name);
+            }
+        });
     }
     r
 }
@@ -190,7 +202,7 @@ pub fn focus_first_again(ctx: &Context) {
     with(ctx, |s| s.focus_first = 3);
 }
 
-/// Ctrl+Shift+F10 asked for this command's tooltip.
+/// The keyboard asks for this command's tooltip: with Ctrl+Shift+F10, or by staying on it.
 pub fn tip_shown(ctx: &Context, id: Id) -> bool {
     with(ctx, |s| s.tip == Some(id))
 }
@@ -224,6 +236,38 @@ fn focus_now(ctx: &Context, id: Id) {
     });
 }
 
+/// The focus staying on a command shows its tooltip, as the pointer resting on it does. Running
+/// the command puts it away until the focus moves.
+fn rest(ctx: &Context, on: Option<Id>) {
+    let delay = f64::from(ctx.global_style().interaction.tooltip_delay);
+    let ran = |i: &egui::InputState| i.key_pressed(Key::Enter) || i.key_pressed(Key::Space) || i.pointer.any_pressed();
+    let (now, ran) = ctx.input(|i| (i.time, ran(i)));
+    let busy = Popup::is_any_open(ctx);
+    let wait = with(ctx, |s| {
+        let Some(id) = on else {
+            s.rest = None;
+            return None;
+        };
+        let since = match s.rest {
+            Some((was, since)) if was == id => since,
+            _ => Some(now),
+        };
+        if ran || busy {
+            (s.tip, s.rest) = (s.tip.filter(|_| !ran), Some((id, None)));
+            return None;
+        }
+        s.rest = Some((id, since));
+        let left = since? + delay - now;
+        if left <= 0.0 {
+            (s.tip, s.rest) = (Some(id), Some((id, None)));
+        }
+        (left > 0.0).then_some(left)
+    });
+    if let Some(left) = wait {
+        ctx.request_repaint_after_secs(left as f32);
+    }
+}
+
 /// The keys, read before layout against what the widgets recorded last frame.
 pub fn logic(app: &mut WordApp, ctx: &Context) {
     let (last, before, entry, list) = with(ctx, |s| {
@@ -244,6 +288,7 @@ pub fn logic(app: &mut WordApp, ctx: &Context) {
     });
     let is_tab = |id: Id| last.tabs.iter().any(|t| t.0 == id);
     let control = |id: Id| last.controls.iter().position(|c| c.id == id);
+    rest(ctx, focus.filter(|f| control(*f).is_some()));
     // A list the keyboard opened has closed (an item ran): typing goes on in the document. The
     // item that ran may keep egui's focus for a frame after its list has gone.
     if let Some(popup) = list
@@ -721,6 +766,26 @@ mod tests {
         h.run_steps(2);
         assert!(h.state().session.ribbon.qat().contains(&"format.bold"));
         assert!(h.state().canvas.focused, "the document has the keyboard again");
+    }
+
+    /// The focus resting on a command shows its tooltip, once, until the command runs or the focus
+    /// moves on.
+    #[test]
+    fn a_command_the_focus_rests_on_shows_its_tooltip() {
+        let mut h = harness("Text");
+        let bold = command(&h, "Bold");
+        focus(&mut h, bold);
+        let shown = |h: &Harness<'static, WordApp>| h.query_by_label_contains("Bold (").is_some();
+        assert!(!shown(&h), "not at once");
+        h.run_steps(4);
+        assert!(shown(&h), "after a moment");
+        press(&mut h, Key::ArrowRight, NONE);
+        assert!(!shown(&h), "the focus moved on");
+        h.run_steps(4);
+        assert!(h.query_by_label_contains("Italic (").is_some(), "the next command's");
+        press(&mut h, Key::Enter, NONE);
+        h.run_steps(8);
+        assert!(h.query_by_label_contains("Italic (").is_none(), "it ran");
     }
 
     /// ks-299: Alt+F6 goes from a dialog box back to the document; the dialog stays open.

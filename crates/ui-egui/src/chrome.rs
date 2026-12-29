@@ -764,7 +764,7 @@ impl WordApp {
         if font_ea.trim().is_empty() || font_ea.eq_ignore_ascii_case(font) {
             return None;
         }
-        let shown = doc4me_engine::cmd::font::shown_as(font_ea)?;
+        let shown = doc4me_layout::east_asian_drawn_family(&self.session.doc, font_ea, font)?;
         doc4me_engine::cmd::font::warns(font_ea, &shown).then_some(shown)
     }
 
@@ -774,7 +774,7 @@ impl WordApp {
         if let Some(shown) = self.cached_missing_fonts(&layout).1.get(&key) {
             return Some(shown.clone());
         }
-        let shown = ahead.then(|| doc4me_engine::cmd::font::shown_as(font)).flatten()?;
+        let shown = ahead.then(|| doc4me_engine::cmd::font::shown_as_in(&self.session.doc, font)).flatten()?;
         doc4me_engine::cmd::font::warns(font, &shown).then_some(shown)
     }
 

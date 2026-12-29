@@ -202,7 +202,11 @@ pub(crate) fn show(app: &mut WordApp, ui: &mut Ui, query: &mut String) -> bool {
         (pressed(Key::ArrowDown), pressed(Key::ArrowUp), pressed(Key::Enter))
     });
     let r = ui.add(crate::widgets::text_line(query).hint_text(tl!("Type a command, e.g. \"insert table\"")).desired_width(380.0));
-    r.request_focus();
+    crate::widgets::name_field(&r, tl!("Search Commands"));
+    // Asked for again every frame, it would cut short what an input method is composing.
+    if !r.has_focus() {
+        r.request_focus();
+    }
     let q = query.to_lowercase();
     let localized_q = crate::i18n::lowercase(query);
     let reg = app.session.registry.clone();

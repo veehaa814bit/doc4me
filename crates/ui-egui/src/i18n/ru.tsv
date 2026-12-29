@@ -4280,3 +4280,4 @@ spacing	Normal	Обычный
 	Select an available printer in File > Print before submitting.	Перед отправкой выберите доступный принтер в разделе «Файл» > «Печать».
 	Ink Replay is off: turn it on first (draw.replay)	Воспроизведение рукописного ввода выключено: сначала включите его (draw.replay)
 	Print job submitted: {receipt}	Задание печати отправлено: {receipt}
+	Continue Insert Object…	Продолжить вставку объекта…

@@ -671,19 +671,7 @@ fn heading(ui: &mut Ui, s: &str) {
 
 /// OK / Cancel; returns (ok, cancel). `ok_enabled` greys OK out.
 fn buttons(ui: &mut Ui, ok_enabled: bool) -> (bool, bool) {
-    let mut r = (false, false);
-    ui.add_space(8.0);
-    ui.horizontal(|ui| {
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.button(tl!("Cancel")).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-                r.1 = true;
-            }
-            if ui.add_enabled(ok_enabled, crate::widgets::primary_button(ui, tl!("OK"))).clicked() {
-                r.0 = true;
-            }
-        });
-    });
-    r
+    crate::dialogs_insert::buttons(ui, "OK", "Cancel", ok_enabled)
 }
 
 /// Runs a dialog's command; a refusal shows in the status bar and keeps the dialog open.

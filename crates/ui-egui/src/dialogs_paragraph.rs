@@ -560,11 +560,7 @@ fn preview(ui: &mut Ui, f: &Format) {
 
 pub(crate) fn show(app: &mut WordApp, ui: &mut Ui, form: &mut ParagraphForm) -> bool {
     ui.horizontal(|ui| {
-        for (i, name) in ["Indents and Spacing", "Line and Page Breaks", "Asian Typography"].into_iter().enumerate() {
-            if ui.pick_label(form.tab as usize == i, tl!(name)).clicked() {
-                form.tab = i as u8;
-            }
-        }
+        crate::dialog_keys::tabs(ui, &mut form.tab, &["Indents and Spacing", "Line and Page Breaks", "Asian Typography"]);
     });
     ui.separator();
     let f = &mut form.now;

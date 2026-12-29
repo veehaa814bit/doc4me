@@ -244,8 +244,24 @@ fn big_button(ui: &mut Ui, app: &mut WordApp, icon: &str, label: &str, id: &str,
     if (resp.clicked() || chosen) && on && !menu {
         run_from_ribbon(app, id, params);
     }
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, on, label.replace('\n', " ")));
+    let state = pressed_state(app, id, checked);
+    resp.widget_info(|| command_info(on, state, &label.replace('\n', " ")));
     resp
+}
+
+/// What a command's button says of its state: on, off for a command that switches something on
+/// and off, and nothing for one that just does something.
+fn pressed_state(app: &WordApp, id: &str, checked: bool) -> Option<bool> {
+    let switches = || app.session.registry.get(id).is_some_and(|spec| spec.params.contains("\"value\"?: bool"));
+    (checked || switches()).then_some(checked)
+}
+
+/// A command button for screen readers and UI automation: its name, and whether it is pressed.
+fn command_info(enabled: bool, state: Option<bool>, name: &str) -> egui::WidgetInfo {
+    match state {
+        Some(on) => egui::WidgetInfo::selected(egui::WidgetType::Button, enabled, on, name),
+        None => egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, name),
+    }
 }
 
 /// A small button: 16 px icon with an optional label; `checked` draws the toggled state.
@@ -275,7 +291,8 @@ pub fn small(ui: &mut Ui, app: &mut WordApp, icon: &str, label: Option<&str>, ti
     if (resp.clicked() || chosen) && on {
         run_from_ribbon(app, id, params);
     }
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, on, tip));
+    let state = pressed_state(app, id, checked);
+    resp.widget_info(|| command_info(on, state, tip));
     resp
 }
 
@@ -320,7 +337,8 @@ pub fn split(
     keytip_badge(ui, r, id, english);
     let chosen = crate::keytips::pressed(ui.ctx(), id, english);
     let (ar, aresp) = ui.allocate_exact_size(vec2(11.0, 22.0), Sense::click());
-    name_button(&resp, tip);
+    let state = pressed_state(app, id, checked);
+    resp.widget_info(|| command_info(resp.enabled(), state, tip));
     name_button(&aresp, &crate::i18n::fmt(tl!("{name} options"), &[("name", tip)]));
     bg(ui, r, &resp, checked, &t);
     bg(ui, ar, &aresp, false, &t);
@@ -1032,7 +1050,8 @@ fn combo_impl(
                     _ => text.clone(),
                 });
                 s.open = false;
-            } else if ui.input(|i| i.key_pressed(egui::Key::Escape) || i.key_pressed(egui::Key::Tab)) {
+            } else if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) || ui.input(|i| i.key_pressed(egui::Key::Tab)) {
+                // Escape closed the list: the dialog around it stays open.
                 s.open = false;
             } else if !focused {
                 // A click in the list takes focus from the field: keep the list, give focus back.
