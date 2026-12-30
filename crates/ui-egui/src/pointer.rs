@@ -119,7 +119,7 @@ impl Pointer {
     /// the system pointer, or if the picture can't be decoded (then the system arrow shows).
     pub fn texture(self, ctx: &Context) -> Option<TextureHandle> {
         let png = self.png()?;
-        let id = Id::new(("doc4me_pointer", self.code()));
+        let id = Id::unique(("doc4me_pointer", self.code()));
         if let Some(cached) = ctx.data(|d| d.get_temp::<Option<TextureHandle>>(id)) {
             return cached;
         }
@@ -182,6 +182,6 @@ pub fn paint(ctx: &Context, pointer: Pointer) {
     let scale = if zoom.is_finite() && zoom > 0.0 { 1.0 / zoom } else { 1.0 };
     let min: Pos2 = pos - pointer.hotspot() * scale;
     let rect = Rect::from_min_size(min, Vec2::splat(SIZE * scale));
-    let painter = ctx.layer_painter(LayerId::new(Order::Debug, Id::new("doc4me_pointer_layer")));
+    let painter = ctx.layer_painter(LayerId::new(Order::Debug, Id::unique("doc4me_pointer_layer")));
     painter.image(texture.id(), rect, full_uv(), Color32::WHITE);
 }

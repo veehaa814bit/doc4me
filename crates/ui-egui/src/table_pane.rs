@@ -18,7 +18,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
             let _ = app.run("view.tablePane", json!({"value": false}));
             return;
         }
-        let id = egui::Id::new("table_context_pane_tab");
+        let id = egui::Id::unique("table_context_pane_tab");
         let mut tab = ui.ctx().data_mut(|d| d.get_persisted::<usize>(id)).unwrap_or(0).min(2);
         ui.horizontal_wrapped(|ui| {
             for (i, title) in ["Styles", "Borders", "Rows and Columns"].into_iter().enumerate() {

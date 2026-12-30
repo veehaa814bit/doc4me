@@ -254,7 +254,7 @@ pub(crate) fn show(app: &mut WordApp, ui: &mut Ui, query: &mut String) -> bool {
     let rows = hits.len() + usize::from(!find.is_empty());
     let usable: Vec<bool> = hits.iter().map(|c| crate::widgets::enabled(app, c.id)).collect();
     // The chosen row, kept while the text stays the same.
-    let key = ui.id().with("chosen_command");
+    let key = ui.scope_id().with("chosen_command");
     let kept = ui.data(|d| d.get_temp::<(String, usize)>(key)).filter(|(q, _)| q == query).map(|(_, at)| at);
     let mut at = kept.unwrap_or_else(|| usable.iter().position(|on| *on).unwrap_or(hits.len()));
     if down {

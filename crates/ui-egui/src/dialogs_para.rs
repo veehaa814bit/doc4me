@@ -545,7 +545,7 @@ fn lines(ui: &mut Ui, id: &str, l: &mut LineForm, theme: &[Rgb], fill: Option<Rg
         ui.add_space(8.0);
         ui.vertical(|ui| {
             ui.label(tl!("Style:"));
-            crate::line_looks::borders(ui, egui::Id::new((id, "style")), 120.0, &mut l.style, &STYLES);
+            crate::line_looks::borders(ui, egui::Id::unique((id, "style")), 120.0, &mut l.style, &STYLES);
             ui.label(tl!("Color:"));
             color_menu(ui, tl!("Color:"), theme, &mut l.color);
             ui.label(tl!("Width:"));

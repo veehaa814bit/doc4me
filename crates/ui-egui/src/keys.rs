@@ -358,10 +358,9 @@ pub fn canvas_events(app: &mut WordApp, ctx: &egui::Context) {
             egui::Event::WindowFocused(false) => app.canvas.alt_code.clear(),
             _ => {}
         }
-        // With NumLock off, Windows reports physical Numpad5 as logical Clear. egui-winit maps
-        // that uncommon pair to (logical Num0, physical Num5); Alt+that pair selects the table.
+        // With NumLock off, keypad 5 is the Clear key; Alt with it selects the table.
         // Check before Alt-code input, which also uses Alt plus keypad digits.
-        if let egui::Event::Key { key: Key::Num0, physical_key: Some(Key::Num5), pressed: true, modifiers, .. } = &e
+        if let egui::Event::Key { key: Key::Clear, physical_key: Some(Key::Numpad5), pressed: true, modifiers, .. } = &e
             && modifiers.alt
             && !modifiers.ctrl
             && !modifiers.command
@@ -373,10 +372,9 @@ pub fn canvas_events(app: &mut WordApp, ctx: &egui::Context) {
         if alt_codes && app.session.math.is_none() && alt_code_event(app, &e) {
             continue;
         }
-        // egui-winit uses physical Num0 as a sentinel for the physical keypad-subtract key while
-        // preserving `key: Minus`. Word assigns Ctrl+Alt+keypad-minus to Em Dash; the main-row
+        // Word assigns Ctrl+Alt+keypad-minus to Em Dash; the main-row
         // Ctrl+Alt+Minus remains the Optional Hyphen command in the regular keymap.
-        if let egui::Event::Key { key: Key::Minus, physical_key: Some(Key::Num0), pressed: true, modifiers, .. } = &e
+        if let egui::Event::Key { key: Key::Minus, physical_key: Some(Key::NumpadSubtract), pressed: true, modifiers, .. } = &e
             && (modifiers.ctrl || modifiers.command)
             && modifiers.alt
         {
@@ -384,7 +382,7 @@ pub fn canvas_events(app: &mut WordApp, ctx: &egui::Context) {
             continue;
         }
         // Ctrl+NumpadSubtract inserts an en dash. Keep the main-row Ctrl+Minus binding intact.
-        if let egui::Event::Key { key: Key::Minus, physical_key: Some(Key::Num0), pressed: true, modifiers, .. } = &e
+        if let egui::Event::Key { key: Key::Minus, physical_key: Some(Key::NumpadSubtract), pressed: true, modifiers, .. } = &e
             && (modifiers.ctrl || modifiers.command)
             && !modifiers.alt
             && !modifiers.shift
@@ -393,8 +391,8 @@ pub fn canvas_events(app: &mut WordApp, ctx: &egui::Context) {
             continue;
         }
         // Word's unmodified NumpadDivide toggles Show Text Formatting in Outline view. The
-        // physical sentinel distinguishes it from the main-row slash, which remains text input.
-        if let egui::Event::Key { key: Key::Slash, physical_key: Some(Key::Num0), pressed: true, modifiers, .. } = &e
+        // physical key distinguishes it from the main-row slash, which remains text input.
+        if let egui::Event::Key { key: Key::Slash, physical_key: Some(Key::NumpadDivide), pressed: true, modifiers, .. } = &e
             && modifiers.is_none()
             && app.session.view.mode == doc4me_layout::ViewMode::Outline
         {
@@ -471,7 +469,7 @@ pub fn canvas_events(app: &mut WordApp, ctx: &egui::Context) {
             && app.session.math.is_none()
         {
             match ime {
-                egui::ImeEvent::DeleteSurrounding { .. } => {
+                egui::ImeEvent::DeleteSurrounding { .. } | egui::ImeEvent::DeleteSurroundingBytes { .. } => {
                     app.canvas.ime_preedit.clear();
                     continue;
                 }
@@ -490,6 +488,11 @@ pub fn canvas_events(app: &mut WordApp, ctx: &egui::Context) {
             // The text after it replaces what it erases, also when the deletion is refused.
             replacing = *before_chars > 0 || *after_chars > 0;
             crate::ime_delete::delete(app, *before_chars, *after_chars);
+            continue;
+        }
+        if let egui::Event::Ime(egui::ImeEvent::DeleteSurroundingBytes { before_bytes, after_bytes }) = &e {
+            replacing = *before_bytes > 0 || *after_bytes > 0;
+            crate::ime_delete::delete_bytes(app, *before_bytes, *after_bytes);
             continue;
         }
         // Editing an equation: text and editing keys go into it.
@@ -573,6 +576,7 @@ pub fn canvas_events(app: &mut WordApp, ctx: &egui::Context) {
                         crate::ime_delete::insert(app, &text);
                     }
                 }
+                crate::ime_delete::written(app, &text);
             }
             egui::Event::Paste(t) => {
                 // Mod+Shift+V and Mod+Alt+V arrive as a paste too (the shell reads the clipboard).
@@ -1400,7 +1404,7 @@ mod tests {
             )
             .drop_without_applying_deltas();
         };
-        frame(&mut app, Some(Key::Num0));
+        frame(&mut app, Some(Key::NumpadSubtract));
         frame(&mut app, Some(Key::Minus));
         assert_eq!(app.session.doc.plain_text(doc4me_doc::StoryRef::Body), "text—\u{00ad}");
     }
@@ -1411,7 +1415,7 @@ mod tests {
         keypad.run("caret.docEnd", json!({})).unwrap();
         let keypad_ctx = egui::Context::default();
         let modifiers = Modifiers { ctrl: true, command: true, ..Default::default() };
-        let keypad_minus = egui::Event::Key { key: Key::Minus, physical_key: Some(Key::Num0), pressed: true, repeat: false, modifiers };
+        let keypad_minus = egui::Event::Key { key: Key::Minus, physical_key: Some(Key::NumpadSubtract), pressed: true, repeat: false, modifiers };
         keypad_ctx
             .run_ui(egui::RawInput { events: vec![egui::Event::ModifiersChanged(modifiers), keypad_minus], ..Default::default() }, |ui| {
                 canvas_events(&mut keypad, ui.ctx())
@@ -1445,11 +1449,11 @@ mod tests {
                 .drop_without_applying_deltas();
         };
 
-        key(&mut app, Some(Key::Num0));
+        key(&mut app, Some(Key::NumpadDivide));
         assert!(app.session.view.outline.hide_formatting, "keypad divide hides character formatting");
         key(&mut app, Some(Key::Slash));
         assert!(app.session.view.outline.hide_formatting, "main-row slash does not toggle formatting");
-        key(&mut app, Some(Key::Num0));
+        key(&mut app, Some(Key::NumpadDivide));
         assert!(!app.session.view.outline.hide_formatting, "a second keypad divide restores formatting");
     }
 
@@ -1459,7 +1463,7 @@ mod tests {
         app.run("insert.table", json!({"rows": 2, "cols": 3})).unwrap();
         let ctx = egui::Context::default();
         let alt = Modifiers { alt: true, ..Default::default() };
-        let digit = egui::Event::Key { key: Key::Num5, physical_key: Some(Key::Num5), pressed: true, repeat: false, modifiers: alt };
+        let digit = egui::Event::Key { key: Key::Num5, physical_key: Some(Key::Numpad5), pressed: true, repeat: false, modifiers: alt };
         ctx.run_ui(egui::RawInput { events: vec![egui::Event::ModifiersChanged(alt), digit], ..Default::default() }, |ui| {
             canvas_events(&mut app, ui.ctx())
         })
@@ -1467,7 +1471,7 @@ mod tests {
         let cell = |p: &doc4me_doc::Pos| p.path.cell().map(|(_, r, c)| (r, c));
         assert_eq!(cell(&app.session.sel.anchor), cell(&app.session.sel.focus), "NumLock-on keypad 5 does not select the table");
 
-        let clear = egui::Event::Key { key: Key::Num0, physical_key: Some(Key::Num5), pressed: true, repeat: false, modifiers: alt };
+        let clear = egui::Event::Key { key: Key::Clear, physical_key: Some(Key::Numpad5), pressed: true, repeat: false, modifiers: alt };
         ctx.run_ui(egui::RawInput { events: vec![egui::Event::ModifiersChanged(alt), clear], ..Default::default() }, |ui| {
             canvas_events(&mut app, ui.ctx())
         })

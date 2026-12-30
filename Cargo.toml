@@ -6,10 +6,21 @@ default-members = ["crates/*", "apps/doc4me", "apps/doc4me-cli", "xtask"]
 [patch.crates-io]
 # Preserve positioned logical text without changing glyph-to-Unicode font mappings.
 krilla = { path = "vendor/krilla" }
-# Keep the keypad subtract physical code available to keyboard-shortcut dispatch. Upstream maps
-# both keypad and main-row minus to `Key::Minus`, so the app uses `physical_key = Num0` as a
-# documented sentinel for keypad subtract while retaining the logical `key = Minus`.
-egui-winit = { path = "vendor/egui-winit" }
+# egui 0.37 with the patches of the craft suite (its PATCHES.md): Arabic, Hebrew and Indic text in the
+# interface is shaped and runs right to left, the caret moves by what a reader takes for a letter, and an
+# input method sees the text around the caret. The revision is the one WordCraft builds with. egui goes with
+# its own winit.
+ecolor = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
+emath = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
+epaint = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
+epaint_default_fonts = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
+egui = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
+egui-winit = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
+egui-wgpu = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
+egui_glow = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
+egui_kittest = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
+eframe = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
+winit = { git = "https://github.com/storytold/winit.git", rev = "60d49bec0ab21a0f085dd0f89587771d42fdeda4" }
 
 [patch."https://github.com/storytold/craft-libs"]
 # Alternative text of boxes, choice labels, gutters and kerning, which these drop (DOC4ME_PATCH.md in each).
@@ -20,7 +31,7 @@ craft-rtf = { path = "vendor/craft-rtf" }
 version = "1.1.4"
 edition = "2024"
 license = "MIT OR Apache-2.0"
-rust-version = "1.90"
+rust-version = "1.95"
 repository = "https://github.com/chatraweechai/doc4me"
 
 [workspace.dependencies]
@@ -114,10 +125,10 @@ libc = "0.2"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 
 # ui
-egui = "0.36"
-egui_extras = { version = "0.36", default-features = false }
-eframe = { version = "0.36", default-features = false }
-egui_kittest = "0.36"
+egui = { version = "0.37", features = ["default_fonts", "monochrome_emoji_fonts"] }
+egui_extras = { version = "0.37", default-features = false }
+eframe = { version = "0.37", default-features = false }
+egui_kittest = "0.37"
 rfd = "0.17"
 arboard = { version = "3.6", default-features = false }
 

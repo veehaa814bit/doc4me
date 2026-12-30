@@ -29,7 +29,7 @@ pub(crate) fn show(app: &mut WordApp, ctx: &egui::Context) {
     let mut open = true;
     let mut ok = false;
     egui::Window::new(tl!("Font not installed"))
-        .id(egui::Id::new("font-notice"))
+        .id(egui::Id::unique("font-notice"))
         .open(&mut open)
         .collapsible(false)
         .resizable(false)

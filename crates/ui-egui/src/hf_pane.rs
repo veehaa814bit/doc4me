@@ -13,8 +13,8 @@ const CLOSED: &str = "doc4me_hf_pane_closed";
 pub fn wanted(app: &mut WordApp, ctx: &egui::Context) -> bool {
     let layout = app.session.layout();
     let editing = crate::canvas::editing_header_footer(app, &layout);
-    let id_editing = egui::Id::new(EDITING);
-    let id_closed = egui::Id::new(CLOSED);
+    let id_editing = egui::Id::unique(EDITING);
+    let id_closed = egui::Id::unique(CLOSED);
     let (was_editing, was_closed) =
         ctx.data(|data| (data.get_temp::<bool>(id_editing).unwrap_or(false), data.get_temp::<bool>(id_closed).unwrap_or(false)));
     let closed = editing && was_editing && was_closed;
@@ -33,7 +33,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
             ui.label(egui::RichText::new(tl!("Header & Footer")).strong());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if crate::widgets::icon_button(ui, "close", tl!("Close")).clicked() {
-                    ctx.data_mut(|data| data.insert_temp(egui::Id::new(CLOSED), true));
+                    ctx.data_mut(|data| data.insert_temp(egui::Id::unique(CLOSED), true));
                 }
             });
         });

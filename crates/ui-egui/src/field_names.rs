@@ -13,7 +13,10 @@ const ABOVE: f32 = 30.0;
 pub(crate) fn name_boxes(ctx: &Context) {
     for (id, name) in found(ctx) {
         ctx.accesskit_node_builder(id, |node| match name {
-            Name::Label(label) => node.push_labelled_by(label.accesskit_id()),
+            Name::Label(label) => {
+                node.clear_label();
+                node.push_labelled_by(label.accesskit_id());
+            }
             Name::Text(text) => node.set_label(text),
         });
     }
@@ -22,8 +25,20 @@ pub(crate) fn name_boxes(ctx: &Context) {
 fn is_box(node: &Node) -> bool {
     matches!(
         node.role(),
-        Role::TextInput | Role::MultilineTextInput | Role::SpinButton | Role::EditableComboBox | Role::ComboBox | Role::Slider | Role::ColorWell
+        Role::TextInput
+            | Role::PasswordInput
+            | Role::MultilineTextInput
+            | Role::SpinButton
+            | Role::EditableComboBox
+            | Role::ComboBox
+            | Role::Slider
+            | Role::ColorWell
     )
+}
+
+/// Nothing says what the box is. egui names a list after the choice it shows, which is its value.
+fn unnamed(node: &Node) -> bool {
+    node.labelled_by().is_empty() && node.label().is_none_or(|l| l.trim().is_empty() || (node.role() == Role::ComboBox && node.value() == Some(l)))
 }
 
 /// The text a node shows that can name the box beside it: a label, or the check box or choice the
@@ -50,8 +65,7 @@ fn found(ctx: &Context) -> Vec<(Id, Name)> {
         let mut out = Vec::new();
         for (_, widgets) in pass.widgets.layers() {
             let nodes = || widgets.iter().filter_map(|w| state.nodes.get(&w.id).map(|n| (w, n)));
-            let mut boxes =
-                nodes().filter(|(_, n)| is_box(n) && n.labelled_by().is_empty() && n.label().is_none_or(|l| l.trim().is_empty())).peekable();
+            let mut boxes = nodes().filter(|(_, n)| is_box(n) && unnamed(n)).peekable();
             if boxes.peek().is_none() {
                 continue;
             }

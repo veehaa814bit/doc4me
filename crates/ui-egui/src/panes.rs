@@ -69,7 +69,7 @@ fn put(app: &mut WordApp, key: &str, dock: &str) {
 }
 
 fn dock_request() -> egui::Id {
-    egui::Id::new("task_pane_dock_request")
+    egui::Id::unique("task_pane_dock_request")
 }
 
 /// Where a floating pane was left, brought back inside `screen`, which may be smaller than it was.
@@ -105,7 +105,7 @@ pub(crate) fn dock(app: &mut WordApp, ui: &mut Ui, key: &'static str, usual: &st
     };
     if floats {
         let shown = egui::Window::new(key)
-            .id(egui::Id::new(("task_pane_float", key)))
+            .id(egui::Id::unique(("task_pane_float", key)))
             .title_bar(false)
             .resizable(true)
             .default_rect(left)
@@ -124,15 +124,23 @@ pub(crate) fn dock(app: &mut WordApp, ui: &mut Ui, key: &'static str, usual: &st
         }
     } else {
         // Each side keeps its own width.
-        let id = egui::Id::new((key, place == "left"));
+        let id = egui::Id::unique((key, place == "left"));
         let panel = if place == "left" { egui::Panel::left(id) } else { egui::Panel::right(id) };
-        panel.default_size(width).resizable(true).frame(frame).show(ui, contents);
+        let _shown = panel.default_size(width).resizable(true).frame(frame).show(ui, contents);
+        #[cfg(test)]
+        ui.data_mut(|d| d.insert_temp(shown_at(key), _shown.response.rect));
     }
     // The header's menu asked to move it.
     if let Some(to) = ui.ctx().data_mut(|d| d.remove_temp::<&'static str>(dock_request())) {
         put(app, key, to);
         ui.ctx().request_repaint();
     }
+}
+
+/// Where tests find the rect of a pane at the window's side.
+#[cfg(test)]
+pub(crate) fn shown_at(key: &str) -> egui::Id {
+    egui::Id::unique(("pane shown at", key))
 }
 
 /// `ui.paneDock`: where a task pane is, or move it.
@@ -170,7 +178,7 @@ fn show_formatting(app: &mut WordApp, ui: &mut Ui) {
                 let _ = app.run("view.formatPane", json!({"value": false}));
                 return;
             }
-            let id = egui::Id::new("formatting_pane_tab");
+            let id = egui::Id::unique("formatting_pane_tab");
             let mut tab = ui.ctx().data_mut(|d| d.get_persisted::<usize>(id)).unwrap_or(0).min(3);
             ui.horizontal_wrapped(|ui| {
                 for (i, title) in ["Text", "Paragraph", "Page", "Design"].into_iter().enumerate() {
@@ -499,7 +507,7 @@ type ThumbCache = std::collections::HashMap<usize, (u64, egui::TextureHandle)>;
 /// for documents that use mirror margins. Page selection keeps using `edit.goto` as before.
 fn page_thumbnails(app: &mut WordApp, ui: &mut Ui) {
     let layout = app.session.layout();
-    let cache_id = egui::Id::new("doc4me_nav_page_thumbs");
+    let cache_id = egui::Id::unique("doc4me_nav_page_thumbs");
     let mut cache: ThumbCache = ui.ctx().data_mut(|d| d.get_temp(cache_id)).unwrap_or_default();
     cache.retain(|i, _| *i < layout.pages.len());
     let mut budget = THUMBS_PER_FRAME;
@@ -556,11 +564,11 @@ fn page_thumbnails(app: &mut WordApp, ui: &mut Ui) {
 const TWO_COLUMNS: &str = "doc4me_nav_pages_two_columns";
 
 fn two_columns(app: &WordApp, ctx: &egui::Context) -> bool {
-    ctx.data_mut(|d| d.get_persisted::<bool>(egui::Id::new(TWO_COLUMNS))).unwrap_or(app.session.doc.settings.mirror_margins)
+    ctx.data_mut(|d| d.get_persisted::<bool>(egui::Id::unique(TWO_COLUMNS))).unwrap_or(app.session.doc.settings.mirror_margins)
 }
 
 fn set_two_columns(ctx: &egui::Context, two: bool) {
-    ctx.data_mut(|d| d.insert_persisted(egui::Id::new(TWO_COLUMNS), two));
+    ctx.data_mut(|d| d.insert_persisted(egui::Id::unique(TWO_COLUMNS), two));
 }
 
 fn pages_columns_toggle(app: &WordApp, ui: &mut Ui) {
@@ -650,7 +658,7 @@ fn thumbnail(
     let shown = if corner.is_some() { number } else { label.as_str() };
     let font = if current { semibold(11.5) } else { regular(11.5) };
     ui.add(egui::Label::new(egui::RichText::new(shown).font(font).color(if current { theme.accent_text } else { theme.text_dim })).truncate());
-    response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, current, &label));
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, current, &label));
     Some(response)
 }
 
@@ -993,16 +1001,16 @@ fn reviewing(app: &mut WordApp, ui: &mut Ui) {
 
 /// Drafts belong to a comment of one document: ids start afresh in each.
 fn edit_key(document: u64, id: u32) -> egui::Id {
-    egui::Id::new(("comment_edit", document, id))
+    egui::Id::unique(("comment_edit", document, id))
 }
 
 fn reply_key(document: u64, id: u32) -> egui::Id {
-    egui::Id::new(("comment_reply", document, id))
+    egui::Id::unique(("comment_reply", document, id))
 }
 
 /// Whether comment `id`'s card in the pane shows its reply field.
 fn reply_open_key(document: u64, id: u32) -> egui::Id {
-    egui::Id::new(("comment_reply_open", document, id))
+    egui::Id::unique(("comment_reply_open", document, id))
 }
 
 /// A comment or reply was made: it starts clean, though a deleted one may have left a draft under

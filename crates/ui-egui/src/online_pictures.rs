@@ -255,7 +255,7 @@ pub(crate) fn show(app: &mut WordApp, ctx: &egui::Context) {
     let mut insert_at = None;
     let mut cancel = false;
     let window = egui::Window::new(tl!("Online Pictures"))
-        .id(egui::Id::new("online-pictures"))
+        .id(egui::Id::unique("online-pictures"))
         .open(&mut open)
         .collapsible(false)
         .resizable(false)

@@ -176,7 +176,7 @@ fn swatch(ui: &mut Ui, g: &Gradient, name: &str) -> bool {
         Stroke::new(if on { 2.0 } else { 0.5 }, if on { t.accent } else { t.border_strong }),
         egui::StrokeKind::Inside,
     );
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, name));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
     resp.on_hover_text(name).clicked()
 }
 
@@ -186,7 +186,7 @@ pub fn menu(ui: &mut Ui, app: &mut WordApp, pane: bool) {
     let accent = |i: usize| theme.get(4 + i).copied().unwrap_or(Rgb(68, 114, 196));
     // The gradient last picked here from the shape's own colour, and that colour: picking one after
     // another, or No Gradient, starts from it and not from a colour of the gradient.
-    let from = egui::Id::new("shape_gradient_from");
+    let from = egui::Id::unique("shape_gradient_from");
     let main = match doc4me_engine::cmd::objects::selected_or_text_box(&app.session) {
         Some((_, InlineObject::Shape { fill: Some(c), extra, .. })) => {
             let made: Option<(Gradient, Rgb)> = ui.data(|d| d.get_temp(from));
@@ -279,7 +279,7 @@ struct Editing {
 
 /// The gradient editor in the Format Shape pane.
 pub fn editor(app: &mut WordApp, ui: &mut Ui, saved: &Gradient) {
-    let id = ui.id().with("shape_gradient");
+    let id = ui.scope_id().with("shape_gradient");
     let mut e: Editing = ui.data(|d| d.get_temp(id)).unwrap_or_default();
     // Another shape was selected, or the fill changed, during the drag.
     if e.drag.as_ref().is_some_and(|(from, _)| from != saved) {
@@ -424,7 +424,7 @@ fn stops_bar(ui: &mut Ui, id: egui::Id, saved: &Gradient, g: &mut Gradient, e: &
 
     let mut write = false;
     let click = ui.interact(bar, id.with("bar"), Sense::click());
-    click.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tl!("Add Stop")));
+    click.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Add Stop")));
     if click.clicked()
         && let Some(p) = click.interact_pointer_pos()
         && let Some(at) = add_stop(&mut g.stops, pos_of(p.x))
@@ -440,7 +440,7 @@ fn stops_bar(ui: &mut Ui, id: egui::Id, saved: &Gradient, g: &mut Gradient, e: &
         let handle = Rect::from_min_size(pos2(x - 6.0, bar.max.y + 3.0), vec2(12.0, 14.0));
         let resp = ui.interact(handle, id.with(("stop", i)), Sense::click_and_drag());
         let name = format!("{} {}", tl!("Gradient stop"), i + 1);
-        resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::RadioButton, true, i == e.stop, &name));
+        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, i == e.stop, &name));
         if resp.clicked() || resp.drag_started() {
             e.stop = i;
             resp.request_focus();
@@ -568,7 +568,7 @@ mod tests {
         apply(&mut a, &evenly(&[Rgb::BLACK, Rgb::WHITE], GradientKind::Linear { angle: 0.0, scaled: false }));
         a.run("view.objectPane", json!({"value": true})).unwrap();
         let mut h = harness(a);
-        h.get_by_role_and_label(egui::accesskit::Role::Button, "Shape Styles").click();
+        h.get_by_role_and_label(egui::accesskit::Role::DisclosureTriangle, "Shape Styles").click();
         h.run_steps(30);
         h.get_by_label("Remove Stop");
         h.get_all_by_label("Add Stop").last().unwrap().click();

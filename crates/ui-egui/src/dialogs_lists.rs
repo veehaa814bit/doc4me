@@ -267,7 +267,7 @@ pub fn define_list(app: &mut WordApp, ui: &mut Ui, f: &mut ListForm) -> bool {
     heading(ui, "Number format");
     egui::Grid::new("mll_number").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
         ui.label(tl!("Enter formatting for number:"));
-        let text_id = egui::Id::new(("mll_number_text", i));
+        let text_id = egui::Id::unique(("mll_number_text", i));
         crate::number_text::show(ui, text_id, tl!("Number format"), &mut l.text, 260.0, |level| {
             chips.get(usize::from(level).saturating_sub(1)).cloned().unwrap_or_default()
         });
@@ -522,7 +522,7 @@ fn choice(ui: &mut Ui, id: &str, value: &mut String, options: &[(&str, &str)]) {
 fn color(ui: &mut Ui, row: &str, theme: &[doc4me_doc::Rgb], value: &mut String, none_label: &str, auto: Option<doc4me_doc::Rgb>) {
     ui.label(tl!("Color:"));
     ui.horizontal(|ui| {
-        let id = ui.id().with("colorField");
+        let id = ui.scope_id().with("colorField");
         crate::colors::take_field(ui.ctx(), id, value);
         let c = doc4me_doc::Rgb::parse(value);
         let (r, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());

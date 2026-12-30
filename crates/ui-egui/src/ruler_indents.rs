@@ -212,7 +212,7 @@ pub(crate) fn markers(app: &mut WordApp, ui: &Ui, hp: &Painter, g: &Ruler<'_>, v
                 Rect::from_min_max(pos2(x - 6.0, base - 7.0), pos2(x + 6.0, base + 3.0))
             }
         };
-        let r = ui.interact(zone, ui.id().with(("ruler_indent", m)), Sense::click_and_drag());
+        let r = ui.interact(zone, ui.scope_id().with(("ruler_indent", m)), Sense::click_and_drag());
         crate::widgets::name_button(&r, tl!(m.label()));
         if r.double_clicked() {
             let _ = app.run("para.dialog", json!({}));
@@ -223,14 +223,18 @@ pub(crate) fn markers(app: &mut WordApp, ui: &Ui, hp: &Painter, g: &Ruler<'_>, v
             }
             // A guide down the page shows where the text will line up.
             if let Some(area) = app.canvas.canvas_rect {
-                let guide =
-                    ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Foreground, ui.id().with("ruler_indent_guide"))).with_clip_rect(area);
+                let guide = ui
+                    .ctx()
+                    .layer_painter(egui::LayerId::new(egui::Order::Foreground, ui.scope_id().with("ruler_indent_guide")))
+                    .with_clip_rect(area);
                 guide.extend(Shape::dashed_line(&[pos2(x, area.min.y), pos2(x, area.max.y)], Stroke::new(1.0, t.text_dim), 3.0, 3.0));
             }
             let label = format!("{} {}", tl!(m.label()), crate::options::length_in(units, v.value(m)));
-            egui::Tooltip::always_open(ui.ctx().clone(), ui.layer_id(), ui.id().with("ruler_indent_tip"), egui::PopupAnchor::Pointer).show(|ui| {
-                ui.label(label);
-            });
+            egui::Tooltip::always_open(ui.ctx().clone(), ui.layer_id(), ui.scope_id().with("ruler_indent_tip"), egui::PopupAnchor::Pointer).show(
+                |ui| {
+                    ui.label(label);
+                },
+            );
         } else if !r.dragged() {
             r.on_hover_text(tl!(m.label()));
         }

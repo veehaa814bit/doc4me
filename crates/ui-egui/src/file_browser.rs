@@ -408,7 +408,7 @@ pub(crate) fn show(app: &mut WordApp, ctx: &egui::Context) {
     let t = Tokens::get(ctx);
     let mut open = true;
     let mut done: Option<Vec<PathBuf>> = None;
-    let id = egui::Id::new("builtin_file_browser");
+    let id = egui::Id::unique("builtin_file_browser");
     crate::dialogs::backdrop(ctx, id);
     let keys = crate::dialog_keys::before(ctx, egui::LayerId::new(egui::Order::Middle, id), true);
     let shown = egui::Window::new(tl!(b.title()))

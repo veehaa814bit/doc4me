@@ -140,7 +140,7 @@ fn tile(app: &mut WordApp, ui: &mut Ui, def: &DefineBulletForm) -> Response {
     let t = Tokens::get(ui.ctx());
     let (r, resp) = ui.allocate_exact_size(TILE, Sense::click());
     let name = describe(def);
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &name));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
     if resp.hovered() || resp.has_focus() {
         ui.painter().rect_filled(r, 3.0, t.hover);
     }

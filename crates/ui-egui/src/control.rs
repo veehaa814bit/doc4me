@@ -627,7 +627,13 @@ pub fn handle(app: &mut WordApp, ctx: &egui::Context, req: &ControlRequest) -> O
             }
             let unit = if matches!(s("unit"), Some("line" | "lines")) { egui::MouseWheelUnit::Line } else { egui::MouseWheelUnit::Point };
             move_to(app, at);
-            app.synthetic.push(egui::Event::MouseWheel { unit, delta, phase: egui::TouchPhase::Move, modifiers: mods(p) });
+            app.synthetic.push(egui::Event::MouseWheel {
+                unit,
+                delta,
+                phase: egui::TouchPhase::Move,
+                modifiers: mods(p),
+                source: egui::MouseWheelSource::Unknown,
+            });
             ok(json!({"queued": true}))
         }
         "ui.touch" => {

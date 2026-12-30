@@ -758,7 +758,7 @@ pub(crate) fn color_menu(ui: &mut Ui, name: &str, theme: &[doc4me_doc::Rgb], val
 /// caption beside it, as shown, for screen readers.
 pub(crate) fn color_field(ui: &mut Ui, name: &str, theme: &[doc4me_doc::Rgb], value: &mut String, none_label: &str, none_value: &str) {
     ui.horizontal(|ui| {
-        let id = ui.id().with("colorField");
+        let id = ui.scope_id().with("colorField");
         crate::colors::take_field(ui.ctx(), id, value);
         let c = doc4me_doc::Rgb::parse(value);
         let (r, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
@@ -1270,7 +1270,7 @@ impl Dialog {
 /// Grid picker for Insert › Table (hover to size, click to insert).
 pub fn table_grid_picker(ui: &mut Ui, app: &mut WordApp) {
     let t = Tokens::get(ui.ctx());
-    let id = egui::Id::new("table_picker_hover");
+    let id = egui::Id::unique("table_picker_hover");
     let hover: (usize, usize) = ui.data(|d| d.get_temp(id)).unwrap_or((0, 0));
     ui.label(if hover.0 > 0 {
         crate::i18n::fmt(tl!("{cols}×{rows} Table"), &[("cols", &hover.1.to_string()), ("rows", &hover.0.to_string())])
@@ -1285,7 +1285,7 @@ pub fn table_grid_picker(ui: &mut Ui, app: &mut WordApp) {
                 let (rect, resp) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::click());
                 resp.widget_info(|| {
                     let name = crate::i18n::fmt(tl!("{cols}×{rows} Table"), &[("cols", &c.to_string()), ("rows", &r.to_string())]);
-                    egui::WidgetInfo::labeled(egui::WidgetType::Button, true, name)
+                    egui::WidgetInfo::labeled(egui::Role::Button, true, name)
                 });
                 let on = r <= hover.0 && c <= hover.1;
                 ui.painter().rect(
@@ -1363,7 +1363,7 @@ fn shake(ctx: &egui::Context, layer: egui::LayerId, rect: egui::Rect, shown: boo
 
 /// The open dialog, as (window id, frames it has been centred for).
 fn dialog_top_key() -> egui::Id {
-    egui::Id::new("dialog_top")
+    egui::Id::unique("dialog_top")
 }
 
 /// Frames a dialog stays centred: the first one measures it, the second centres that size.
@@ -1476,7 +1476,7 @@ fn window_title(d: &Dialog) -> &'static str {
 
 /// The id of the window a dialog is drawn in.
 pub(crate) fn window_id(d: &Dialog) -> egui::Id {
-    egui::Id::new(("dialog", window_title(d)))
+    egui::Id::unique(("dialog", window_title(d)))
 }
 
 pub fn show(app: &mut WordApp, ctx: &egui::Context) {
@@ -1722,7 +1722,7 @@ fn font_sample(app: &mut WordApp, ui: &mut Ui, d: &Dialog) {
         ui.painter().image(picture.id(), r, whole, egui::Color32::WHITE);
     }
     ui.painter().rect_stroke(r, 0.0, egui::Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Image, true, sample));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, sample));
     if *hidden {
         ui.label(egui::RichText::new(tl!("Hidden text is not shown unless you display it.")).small().weak());
     }
@@ -2085,7 +2085,9 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                     ui.label(tl!("Kerning for fonts:"));
                     ui.horizontal(|ui| {
                         let mut on = kern.is_some_and(|k| k > 0.0);
-                        if ui.add(egui::Checkbox::without_text(&mut on).indeterminate(kern.is_none())).changed() {
+                        let kerned = ui.add(egui::Checkbox::without_text(&mut on).indeterminate(kern.is_none()));
+                        ui.ctx().accesskit_node_builder(kerned.id, |node| node.set_label(tl!("Kerning for fonts:")));
+                        if kerned.changed() {
                             *kern = Some(if on { 1.0 } else { 0.0 });
                         }
                         // Off is 0, below the range.
@@ -2136,7 +2138,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                         ("doubleWave", "Double wave"),
                     ];
                     ui.horizontal(|ui| {
-                        if crate::line_looks::names(ui, egui::Id::new("fontdlg_underline_style"), 140.0, underline_style, &styles) {
+                        if crate::line_looks::names(ui, egui::Id::unique("fontdlg_underline_style"), 140.0, underline_style, &styles) {
                             *underline = underline_style != "none";
                             settle(mixed, "underline");
                         }
@@ -2271,7 +2273,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                             ("triple", "Triple"),
                             ("wave", "Wave"),
                         ];
-                        crate::line_looks::names(ui, egui::Id::new("fontdlg_character_border_style"), 140.0, border_style, &styles);
+                        crate::line_looks::names(ui, egui::Id::unique("fontdlg_character_border_style"), 140.0, border_style, &styles);
                         ui.end_row();
                         ui.label(tl!("Color:"));
                         let theme = app.session.doc.settings.theme_colors.clone();
@@ -3356,7 +3358,7 @@ fn recipient_list(
                     ui.horizontal(|ui| {
                         for (i, c) in row.iter_mut().enumerate() {
                             // A record keeps its boxes' identity whatever rows are shown around it.
-                            let id = egui::Id::new(("recipient_cell", r, i));
+                            let id = egui::Id::unique(("recipient_cell", r, i));
                             let cell = ui.add_sized([CELL_W, ROW_H - 4.0], egui::TextEdit::singleline(c).id(id));
                             crate::widgets::name_field(&cell, fields.get(i).map_or("", String::as_str));
                             view.in_cell |= cell.has_focus();
@@ -3565,7 +3567,7 @@ fn manage_styles(app: &mut WordApp, ui: &mut Ui, alphabetical: &mut bool, select
             });
     });
     let t = Tokens::get(ui.ctx());
-    let shown = egui::Id::new("manage_styles_shown");
+    let shown = egui::Id::unique("manage_styles_shown");
     egui::Frame::NONE.stroke(egui::Stroke::new(1.0, t.border)).inner_margin(4).show(ui, |ui| {
         egui::ScrollArea::vertical().id_salt("manage_styles_list").max_height(200.0).auto_shrink([false, false]).show(ui, |ui| {
             ui.set_width(380.0);
@@ -3739,7 +3741,7 @@ fn icons_body(app: &mut WordApp, ui: &mut Ui, query: &mut String, category: &mut
             for icon in &hits {
                 let (rect, resp) = ui.allocate_exact_size(vec2(56.0, 56.0), Sense::click());
                 let on = *selected == icon.id;
-                resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, icon.name));
+                resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, icon.name));
                 let fill = if on {
                     t.checked
                 } else if resp.hovered() || resp.has_focus() {
@@ -4339,7 +4341,7 @@ mod tests {
         for _ in 0..4 {
             h.step();
         }
-        let id = egui::Id::new(("dialog", "Paragraph"));
+        let id = egui::Id::unique(("dialog", "Paragraph"));
         let before = h.ctx.memory(|m| m.area_rect(id)).expect("dialog is open");
         let screen = h.ctx.content_rect();
         assert!((before.center().x - screen.center().x).abs() <= 1.0, "opens centred: {before:?} in {screen:?}");

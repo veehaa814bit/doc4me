@@ -1074,7 +1074,7 @@ fn symbol_cell(app: &mut WordApp, ui: &mut Ui, font: &str, c: char, selected: bo
         let tint = if selected { t.on_accent } else { t.text };
         ui.painter().image(tex.id(), Rect::from_center_size(r.center(), sz), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), tint);
     }
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, c));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, c));
     resp.on_hover_ui(|ui| {
         ui.label(symbol_tip(c, font));
     })

@@ -210,7 +210,7 @@ fn locked(app: &WordApp, hit: &ObjectHit) -> bool {
 }
 
 fn locked_press_id() -> egui::Id {
-    egui::Id::new("doc4me_locked_object_press")
+    egui::Id::unique("doc4me_locked_object_press")
 }
 
 /// The rounded rectangle's corner radius, for its canvas adjustment handle.

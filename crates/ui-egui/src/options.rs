@@ -186,7 +186,7 @@ pub fn page(app: &mut WordApp, ui: &mut Ui) {
                 let label = tl!(pane_label(id));
                 let active = current == id;
                 let (r, resp) = ui.allocate_exact_size(vec2(170.0, 30.0), egui::Sense::click());
-                resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, active, label));
+                resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, active, label));
                 if active {
                     ui.painter().rect_filled(r, 4.0, t.checked);
                 } else if resp.hovered() {
@@ -412,7 +412,7 @@ fn typography(app: &mut WordApp, ui: &mut Ui) {
         for (label, key) in [("Cannot start a line:", "noLineStart"), ("Cannot end a line:", "noLineEnd")] {
             ui.label(tl!(label));
             let current = text(key);
-            let id = ui.id().with(("kinsoku_list", key));
+            let id = ui.scope_id().with(("kinsoku_list", key));
             let mut buf: String = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| current.clone());
             let resp = ui.add_enabled(custom, crate::widgets::text_line(&mut buf).desired_width(320.0).char_limit(doc4me_doc::MAX_KINSOKU_CHARS));
             if resp.lost_focus() && buf != current && !crate::widgets::escaped(ui.ctx()) {
@@ -570,7 +570,7 @@ fn custom_dictionary(app: &mut WordApp, ui: &mut Ui) {
             });
         }
     });
-    let id = egui::Id::new("options_dictionary_new");
+    let id = egui::Id::unique("options_dictionary_new");
     let mut word = ui.data(|d| d.get_temp::<String>(id)).unwrap_or_default();
     ui.horizontal(|ui| {
         let r = ui.add(crate::widgets::text_line(&mut word).desired_width(220.0).char_limit(MAX_WORD_CHARS).hint_text(tl!("New word")));
@@ -600,7 +600,7 @@ fn path_setting(app: &mut WordApp, ui: &mut Ui, label: &str, hint: &str, key: &s
         saved: String,
         pass: u64,
     }
-    let id = egui::Id::new(("options_path", key));
+    let id = egui::Id::unique(("options_path", key));
     let pass = ui.ctx().cumulative_pass_nr();
     let draft: Option<Draft> = ui.data(|d| d.get_temp(id));
     let mut text = draft.filter(|d| d.saved == saved && pass.saturating_sub(d.pass) <= 2).map_or_else(|| saved.to_string(), |d| d.text);
@@ -730,10 +730,10 @@ fn language(app: &mut WordApp, ui: &mut Ui) {
     ui.add_space(8.0);
     section(ui, "Language Packs");
     if !cfg!(target_arch = "wasm32") {
-        let mut folder = ui.data(|data| data.get_temp::<String>(egui::Id::new("proof_pack_folder"))).unwrap_or_default();
+        let mut folder = ui.data(|data| data.get_temp::<String>(egui::Id::unique("proof_pack_folder"))).unwrap_or_default();
         let field = ui.add(crate::widgets::text_line(&mut folder).hint_text(tl!("Local Hunspell dictionary folder")));
         crate::widgets::name_field(&field, tl!("Local Hunspell dictionary folder"));
-        ui.data_mut(|data| data.insert_temp(egui::Id::new("proof_pack_folder"), folder.clone()));
+        ui.data_mut(|data| data.insert_temp(egui::Id::unique("proof_pack_folder"), folder.clone()));
         let refresh = app.ui.online_services && app.services.fetch.is_some() && app.language_pack_refresh.is_none();
         if ui.add_enabled(refresh, egui::Button::new(tl!("Refresh"))).clicked() {
             let _ = app.run("proof.packs", json!({"refresh": true}));
@@ -741,7 +741,7 @@ fn language(app: &mut WordApp, ui: &mut Ui) {
         if let Some(error) = app.language_pack_errors.get("") {
             ui.label(error);
         }
-        let id = egui::Id::new("proof_pack_search");
+        let id = egui::Id::unique("proof_pack_search");
         let mut query = ui.data(|data| data.get_temp::<String>(id)).unwrap_or_default();
         ui.horizontal(|ui| {
             let name = ui.label(tl!("Search")).id;
@@ -1035,7 +1035,7 @@ fn advanced(app: &mut WordApp, ui: &mut Ui) {
         ] {
             ui.label(tl!(label));
             let current = current.unwrap_or_default();
-            let id = ui.id().with(("file_location", key));
+            let id = ui.scope_id().with(("file_location", key));
             let mut buf: String = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| current.clone());
             // With no folder of the person's own, templates go to the app's.
             let own = app.services.templates_dir.as_ref().filter(|_| key == "userTemplates").map(|d| d.to_string_lossy().into_owned());
@@ -1251,7 +1251,7 @@ fn interface_size_picker(app: &mut WordApp, ui: &mut Ui) {
         });
         // Any size between the choices. Applied when the box is left, so nothing changes size under
         // the digits.
-        let typed = egui::Id::new("interface_size_typed");
+        let typed = egui::Id::unique("interface_size_typed");
         let mut percent = ui.data(|d| d.get_temp::<u16>(typed)).unwrap_or(current);
         let range = InterfaceSize::MIN..=InterfaceSize::MAX;
         let field = crate::numfield::NumField::new(&mut percent).speed(1.0).range(range).suffix("%");
@@ -1324,7 +1324,7 @@ fn language_picker(app: &mut WordApp, ui: &mut Ui) {
     if let Some(lang) = app.language_warning {
         egui::Frame::group(ui.style()).show(ui, |ui| {
             let text = crate::i18n::fmt(
-                tl!("The interface can't draw {language} correctly yet: letters that join or change order, and right-to-left text, may look wrong. Use it anyway?"),
+                tl!("The window isn't laid out from right to left for {language} yet: buttons and panes stay on their usual sides. Use it anyway?"),
                 &[("language", lang.name())],
             );
             ui.label(text);
@@ -1772,11 +1772,10 @@ mod tests {
         );
         h.run_steps(4);
         let before = h.state().ui.language.clone();
-        let warning =
-            "The interface can't draw हिन्दी correctly yet: letters that join or change order, and right-to-left text, may look wrong. Use it anyway?";
+        let warning = "The window isn't laid out from right to left for العربية yet: buttons and panes stay on their usual sides. Use it anyway?";
         // The list is long; the pick goes through the same function the list item calls.
         let pick = |h: &mut egui_kittest::Harness<'_, WordApp>| {
-            super::pick_language(h.state_mut(), crate::i18n::Lang::from_pref("hi"));
+            super::pick_language(h.state_mut(), crate::i18n::Lang::from_pref("ar"));
             h.run_steps(4);
         };
         super::pick_language(h.state_mut(), crate::i18n::Lang::from_pref("es"));
@@ -1785,7 +1784,7 @@ mod tests {
         h.run_steps(4);
         pick(&mut h);
         assert_eq!(h.state().ui.language, before, "not switched yet");
-        assert_eq!(h.state().language_warning.map(|l| l.code()), Some("hi"), "the warning is pending");
+        assert_eq!(h.state().language_warning.map(|l| l.code()), Some("ar"), "the warning is pending");
         assert!(h.query_by_label(warning).is_some(), "the warning asks first");
         h.get_by_label("Cancel").click();
         h.run_steps(4);
@@ -1794,7 +1793,7 @@ mod tests {
         pick(&mut h);
         h.get_by_label("OK").click();
         h.run_steps(4);
-        assert_eq!(h.state().ui.language, "hi", "OK switches");
+        assert_eq!(h.state().ui.language, "ar", "OK switches");
     }
 
     /// File › Options › Advanced › Animation: the checkbox is the `ui.caretAnimation` setting,

@@ -36,7 +36,7 @@ pub fn show(app: &mut WordApp, ctx: &Context) {
     }
     let mut action = None;
     egui::Window::new(crate::tl!("Table of Contents"))
-        .id(egui::Id::new("toc_options_button"))
+        .id(egui::Id::unique("toc_options_button"))
         .collapsible(false)
         .resizable(false)
         .open(&mut app.ui.toc_options_open)

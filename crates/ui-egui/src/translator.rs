@@ -336,7 +336,7 @@ pub(crate) fn show(app: &mut WordApp, ctx: &egui::Context) {
         app.canvas.canvas_rect.map_or(ctx.content_rect().right_top() + egui::vec2(-24.0, 160.0), |r| r.right_top() + egui::vec2(-24.0, 16.0));
     let selection_now = app.session.selected_text();
     let window = egui::Window::new(tl!("Translator"))
-        .id(egui::Id::new("translator-pane"))
+        .id(egui::Id::unique("translator-pane"))
         .open(&mut open)
         .collapsible(false)
         .resizable(false)

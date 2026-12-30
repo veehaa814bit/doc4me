@@ -14,7 +14,7 @@ const GROUP_LABELS_ID: &str = "doc4me_ribbon_group_labels";
 
 /// The two-row compact ribbon hides the group-title row while retaining the controls.
 pub(crate) fn group_labels_visible(ctx: &egui::Context) -> bool {
-    ctx.data(|data| data.get_temp::<bool>(egui::Id::new(GROUP_LABELS_ID)).unwrap_or(true))
+    ctx.data(|data| data.get_temp::<bool>(egui::Id::unique(GROUP_LABELS_ID)).unwrap_or(true))
 }
 
 /// True when the caret/selection touches a picture (#147), also one picked after a shape.
@@ -311,7 +311,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                         let u = Rect::from_center_size(pos2(r.center().x, r.max.y - 2.0), vec2(w - 16.0, 3.0));
                         ui.painter().rect_filled(u, 2.0, t.accent);
                     }
-                    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, active, shown));
+                    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, active, shown));
                     ui.ctx().accesskit_node_builder(resp.id, |node| {
                         node.set_role(egui::accesskit::Role::Tab);
                         node.set_selected(active);
@@ -385,7 +385,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
         return;
     }
     let labels_visible = ribbon_rows == 3;
-    ui.ctx().data_mut(|data| data.insert_temp(egui::Id::new(GROUP_LABELS_ID), labels_visible));
+    ui.ctx().data_mut(|data| data.insert_temp(egui::Id::unique(GROUP_LABELS_ID), labels_visible));
     egui::Panel::top("ribbon")
         .exact_size(CONTENT_H + if labels_visible { LABEL_H } else { 0.0 } + 10.0)
         .frame(
@@ -395,11 +395,17 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
             // Right-click on the ribbon (outside a button): Customize Ribbon. Registered first, so
             // the buttons drawn over it keep their own clicks.
             // Not a keyboard stop: Tab and the arrow keys go through the commands, not round them.
-            let bg = ui.interact(ui.max_rect(), ui.id().with("ribbon_background"), Sense::CLICK);
+            let bg = ui.interact(ui.max_rect(), ui.scope_id().with("ribbon_background"), Sense::CLICK);
             bg.context_menu(|ui| crate::widgets::customize_menu_items(ui, app));
             let entry = user_tabs.iter().find(|e| e.name == app.ui.tab);
             crate::ribbon_keys::recording(ui.ctx(), ui.max_rect(), true);
-            let scroll = egui::ScrollArea::horizontal().scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| {
+            // Where a chevron sent the row, from the frame it was clicked in.
+            let sent = ui.scope_id().with("ribbon_scrolled_to");
+            let mut area = egui::ScrollArea::horizontal().scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden);
+            if let Some(x) = ui.data_mut(|d| d.remove_temp::<f32>(sent)) {
+                area = area.horizontal_scroll_offset(x);
+            }
+            let scroll = area.show(ui, |ui| {
                 ui.horizontal_top(|ui| {
                     ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
                     match entry {
@@ -441,7 +447,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
             // where more is and scroll it on click. Every command also stays reachable through Search Commands.
             let r = scroll.inner_rect;
             let overflow = scroll.content_size.x - r.width();
-            let offset = scroll.state.offset.x;
+            let offset = scroll.state.clamped_offset().x;
             let step = 160.0;
             let mut next = None;
             if offset > 1.0 {
@@ -457,9 +463,8 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                 }
             }
             if let Some(x) = next {
-                let mut state = scroll.state;
-                state.offset.x = x.clamp(0.0, overflow.max(0.0));
-                state.store(ui.ctx(), scroll.id);
+                ui.data_mut(|d| d.insert_temp(sent, x.clamp(0.0, overflow.max(0.0))));
+                ui.ctx().request_repaint();
             }
         });
 }
@@ -504,7 +509,7 @@ fn two_lines(label: &str) -> String {
 
 /// A chevron over a ribbon edge that is also a button; `true` on the frame it is clicked.
 fn edge_cue(ui: &mut Ui, rect: Rect, glyph: &str, hint: &str, t: &Tokens) -> bool {
-    let resp = ui.interact(rect, ui.id().with(glyph), Sense::click()).on_hover_text(hint);
+    let resp = ui.interact(rect, ui.scope_id().with(glyph), Sense::click()).on_hover_text(hint);
     crate::widgets::name_button(&resp, hint);
     let ink = if resp.hovered() { t.text } else { t.text_dim };
     ui.painter().rect_filled(rect, 0.0, t.ribbon);
@@ -819,7 +824,7 @@ pub(crate) fn no_highlight_item(ui: &mut Ui, app: &mut WordApp) {
 /// Returns true when it was picked.
 fn choice_item(ui: &mut Ui, app: &mut WordApp, label: &str, on: bool, id: &str, color: &str) -> bool {
     let resp = ui.add_enabled(crate::widgets::enabled(app, id), egui::Button::new(tl!(label)).selected(on).min_size(vec2(200.0, 0.0)));
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::RadioButton, ui.is_enabled(), on, tl!(label)));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, ui.is_enabled(), on, tl!(label)));
     crate::widgets::note_hover(ui, &resp, color);
     if resp.clicked() {
         crate::widgets::run_from_ribbon(app, id, json!({"color": color}));
@@ -1366,7 +1371,7 @@ fn insert(app: &mut WordApp, ui: &mut Ui) {
                     }
                 }
                 if !app.session.sel.is_collapsed() {
-                    let id = ui.id().with("document_quick_part");
+                    let id = ui.scope_id().with("document_quick_part");
                     let mut name = ui.data(|data| data.get_temp::<String>(id)).unwrap_or_default();
                     ui.add(crate::widgets::text_line(&mut name).hint_text(tl!("Name")));
                     if ui.add_enabled(!name.trim().is_empty(), egui::Button::new(tl!("Save to Document"))).clicked()
@@ -1467,7 +1472,7 @@ fn stamp_menu(ui: &mut Ui, app: &mut WordApp) {
     });
     ui.separator();
     if crate::widgets::enabled(app, "stamp.save") {
-        let id = ui.id().with("stamp_name");
+        let id = ui.scope_id().with("stamp_name");
         let mut name = ui.data(|data| data.get_temp::<String>(id)).unwrap_or_default();
         ui.add(crate::widgets::text_line(&mut name).hint_text(tl!("Name")));
         if ui.add_enabled(!name.trim().is_empty(), egui::Button::new(tl!("Save Selection as Stamp"))).clicked()
@@ -1480,7 +1485,7 @@ fn stamp_menu(ui: &mut Ui, app: &mut WordApp) {
         ui.separator();
     }
     ui.label(tl!("Unit name on stamps"));
-    let id = ui.id().with("stamp_unit");
+    let id = ui.scope_id().with("stamp_unit");
     let mut unit = ui.data(|data| data.get_temp::<String>(id)).unwrap_or_else(|| app.session.prefs.stamp_unit.clone().unwrap_or_default());
     let field = ui.add(crate::widgets::text_line(&mut unit).hint_text(stamps::NO_UNIT));
     if field.changed() {
@@ -3053,7 +3058,7 @@ fn picture_format(app: &mut WordApp, ui: &mut Ui) {
                 ui.label(egui::RichText::new(tl!("Alt:")).small());
                 // Frame-local buffers lose keystrokes; keep the draft in egui temp memory keyed
                 // by picture (same pattern as the comment editor in panes.rs).
-                let key = egui::Id::new(("picture_alt", app.session.document_id(), media.clone(), off));
+                let key = egui::Id::unique(("picture_alt", app.session.document_id(), media.clone(), off));
                 let mut alt = ui.data(|d| d.get_temp::<String>(key)).unwrap_or_else(|| alt0.clone());
                 let r = ui.add(crate::widgets::text_line(&mut alt).desired_width(120.0).hint_text(tl!("Alt text")));
                 if r.changed() {
@@ -3433,7 +3438,7 @@ mod tests {
     #[test]
     fn underline_sample_applies_its_style_when_clicked() {
         let app = WordApp::new(Session::new(doc4me_doc::Document::from_text("Text")), crate::Services::default());
-        let row = std::cell::Cell::new(egui::Rect::NOTHING);
+        let row = std::rc::Rc::new(std::cell::Cell::new(egui::Rect::NOTHING));
         let sample_rect = row.clone();
         let mut h = egui_kittest::Harness::builder().with_size(vec2(320.0, 100.0)).build_ui_state(
             move |ui, app: &mut WordApp| {
@@ -3480,8 +3485,15 @@ mod tests {
         app.run("layout.orientation", json!({"value": "landscape"})).unwrap();
         app.run("layout.margins", json!({"preset": "wide"})).unwrap();
         app.run("layout.columns", json!({"count": 2})).unwrap();
+        // The interface's fonts, which have the check mark, are there from the second frame on.
+        let mut frames = 0;
         let mut h = egui_kittest::Harness::builder().with_size(vec2(400.0, 900.0)).build_ui_state(
-            |ui, app: &mut WordApp| {
+            move |ui, app: &mut WordApp| {
+                frames += 1;
+                if frames == 1 {
+                    crate::theme::install_fonts_for(ui.ctx(), false);
+                    return;
+                }
                 margins_items(ui, app);
                 columns_items(ui, app);
                 orientation_items(ui, app);

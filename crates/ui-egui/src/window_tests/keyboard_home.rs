@@ -4,7 +4,6 @@
 use doc4me_doc::{Document, Pos, StoryRef};
 use doc4me_engine::{Selection, Session};
 use egui::accesskit::Role;
-use egui::containers::panel::PanelState;
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, pos2, vec2};
 use egui_kittest::kittest::{By, Queryable as _};
 use serde_json::{Value, json};
@@ -43,7 +42,13 @@ fn ribbon_box<'a>(h: &'a Window, label: &'a str) -> egui_kittest::Node<'a> {
 }
 
 fn wheel(delta: f32) -> Event {
-    Event::MouseWheel { unit: egui::MouseWheelUnit::Line, delta: vec2(0.0, delta), modifiers: Modifiers::NONE, phase: egui::TouchPhase::Move }
+    Event::MouseWheel {
+        source: egui::MouseWheelSource::Unknown,
+        unit: egui::MouseWheelUnit::Line,
+        delta: vec2(0.0, delta),
+        modifiers: Modifiers::NONE,
+        phase: egui::TouchPhase::Move,
+    }
 }
 
 /// Tabs, a check box, the ribbon's empty space and the status bar take a click, not the typing.
@@ -167,8 +172,7 @@ fn a_pane_made_wider_leaves_the_keyboard_to_the_text() {
     a.run("view.stylesPane", json!({"value": true})).unwrap();
     let mut h = harness(a);
     frames(&mut h, 5);
-    let id = egui::Id::new(("styles", false));
-    let width = |h: &Window| PanelState::load(&h.ctx, id).unwrap().outer_rect;
+    let width = |h: &Window| h.ctx.data(|d| d.get_temp::<egui::Rect>(crate::panes::shown_at("styles"))).unwrap();
     let before = width(&h);
     let from = pos2(before.left() + 1.0, before.center().y);
     let to = from - vec2(40.0, 0.0);

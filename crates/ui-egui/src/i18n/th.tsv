@@ -4746,3 +4746,5 @@ spacing	Normal	ปกติ
 	For the next print job only.	ใช้กับงานพิมพ์ถัดไปงานเดียว
 	Use the printer's own settings	ใช้การตั้งค่าของเครื่องพิมพ์
 	whole cells can't be moved this way; use Cut or Copy, then Paste	ย้ายเซลล์ทั้งเซลล์ด้วยวิธีนี้ไม่ได้ ใช้ตัดหรือคัดลอก แล้ววาง
+	Item {n}	รายการที่ {n}
+	The window isn't laid out from right to left for {language} yet: buttons and panes stay on their usual sides. Use it anyway?	หน้าต่างยังไม่จัดวางจากขวาไปซ้ายสำหรับ {language}: ปุ่มและบานหน้าต่างยังอยู่ฝั่งเดิม ต้องการใช้ต่อหรือไม่

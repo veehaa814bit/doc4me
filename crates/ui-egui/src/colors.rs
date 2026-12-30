@@ -260,15 +260,15 @@ pub enum Pick {
 }
 
 fn recent_id() -> Id {
-    Id::new("doc4me.recentColors")
+    Id::unique("doc4me.recentColors")
 }
 
 fn request_id() -> Id {
-    Id::new("doc4me.moreColorsRequest")
+    Id::unique("doc4me.moreColorsRequest")
 }
 
 fn open_flag_id() -> Id {
-    Id::new("doc4me.colorsDialogOpen")
+    Id::unique("doc4me.colorsDialogOpen")
 }
 
 /// Removes and returns a temporary value.
@@ -461,7 +461,7 @@ pub fn show(app: &mut WordApp, ctx: &egui::Context) {
         ctx.data_mut(|m| m.insert_temp(open_flag_id(), false));
         return;
     };
-    let resp = egui::Modal::new(Id::new("doc4me.colorsDialog")).show(ctx, |ui| body(ui, &mut d));
+    let resp = egui::Modal::new(Id::unique("doc4me.colorsDialog")).show(ctx, |ui| body(ui, &mut d));
     let mut done = resp.inner;
     if done.is_none() && resp.should_close() {
         done = Some(false);
@@ -812,7 +812,7 @@ mod tests {
         // The Shape pane's Glow Colors: the size alone, with no place for the colour yet.
         let glow = Target::at("shape.effects", json!({"glow": {"size": 8.0}}), "/glow/color");
         assert_eq!(glow.command("00FF00"), Some(("shape.effects".into(), json!({"glow": {"color": "00FF00", "size": 8.0}}))));
-        assert_eq!(Target::Field(Id::new("x")).command("00FF00"), None);
+        assert_eq!(Target::Field(Id::unique("x")).command("00FF00"), None);
     }
 
     #[test]
@@ -850,7 +850,7 @@ mod tests {
         assert_eq!(app.canvas.last_font_color, "7A3EC8");
         assert_eq!(app.ui.recent_colors.first().map(String::as_str), Some("7A3EC8"));
         // A dialog field gets the colour back instead.
-        let id = Id::new("field");
+        let id = Id::unique("field");
         d.target = Target::Field(id);
         finish(&mut app, &ctx, &d);
         let mut value = String::new();

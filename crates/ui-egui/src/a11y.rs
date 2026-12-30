@@ -455,6 +455,12 @@ impl Builder<'_> {
             n.set_character_widths(run.xs.iter().map(|c| c.1 * at.scale).collect::<Vec<f32>>());
         }
         n.set_word_starts(word_starts(&run.text, &run.lens));
+        // What the link says, or where it goes when it is only spaces or a picture.
+        let link = run.link.map(|url| {
+            let said = run.text.replace(doc4me_doc::para::OBJ, "");
+            let name = if said.trim().is_empty() { url.clone() } else { said.trim().to_string() };
+            (url, name)
+        });
         n.set_value(run.text);
         n.set_character_lengths(run.lens.clone());
         if let Some((pseg, _)) = lb.prev {
@@ -464,11 +470,12 @@ impl Builder<'_> {
                 p.set_next_on_line(id.accesskit_id());
             }
         }
-        let parent = match &run.link {
-            Some(url) => {
+        let parent = match link {
+            Some((url, name)) => {
                 let lid = lb.pid.with(("link", lb.li, lb.seg));
                 let mut l = Node::new(Role::Link);
-                l.set_url(url.clone());
+                l.set_url(url);
+                l.set_label(name);
                 l.set_bounds(bounds(r));
                 self.add(lid, Some(lb.pid), l);
                 lid
@@ -733,8 +740,8 @@ mod tests {
     #[test]
     fn a_focus_the_update_does_not_carry_falls_back_to_the_root() {
         let root = egui::accesskit_root_id().accesskit_id();
-        let lost = egui::Id::new("run_that_was_dropped").accesskit_id();
-        let kept = egui::Id::new("kept").accesskit_id();
+        let lost = egui::Id::unique("run_that_was_dropped").accesskit_id();
+        let kept = egui::Id::unique("kept").accesskit_id();
         let make = |focus: accesskit::NodeId| accesskit::TreeUpdate {
             nodes: vec![
                 (root, {
@@ -744,7 +751,7 @@ mod tests {
                 }),
                 (kept, Node::new(Role::TextRun)),
             ],
-            tree: Some(accesskit::Tree::new(root)),
+            tree: Some(accesskit::TreeInfo::new(root)),
             tree_id: accesskit::TreeId::ROOT,
             focus,
         };
@@ -767,10 +774,10 @@ mod tests {
     struct NoopHandler;
 
     impl accesskit_consumer::TreeChangeHandler for NoopHandler {
-        fn node_added(&mut self, _node: &accesskit_consumer::Node) {}
-        fn node_updated(&mut self, _old: &accesskit_consumer::Node, _new: &accesskit_consumer::Node) {}
-        fn focus_moved(&mut self, _old: Option<&accesskit_consumer::Node>, _new: Option<&accesskit_consumer::Node>) {}
-        fn node_removed(&mut self, _node: &accesskit_consumer::Node) {}
+        fn node_added(&mut self, _node: &accesskit_consumer::NodeRef) {}
+        fn node_updated(&mut self, _old: &accesskit_consumer::NodeRef, _new: &accesskit_consumer::NodeRef) {}
+        fn focus_moved(&mut self, _old: Option<&accesskit_consumer::NodeRef>, _new: Option<&accesskit_consumer::NodeRef>) {}
+        fn node_removed(&mut self, _node: &accesskit_consumer::NodeRef) {}
     }
 
     /// Every update the app sends (idle frames, typing, a screen reader's focus request for a
@@ -795,7 +802,7 @@ mod tests {
                 // A screen reader asks to focus a node that is not in this frame's description.
                 input.events.push(egui::Event::AccessKitActionRequest(accesskit::ActionRequest {
                     action: accesskit::Action::Focus,
-                    target_node: egui::Id::new("a node that is long gone").accesskit_id(),
+                    target_node: egui::Id::unique("a node that is long gone").accesskit_id(),
                     target_tree: accesskit::TreeId::ROOT,
                     data: None,
                 }));
@@ -827,7 +834,7 @@ mod tests {
         let n = layout.pages.len();
         let rects = vec![Rect::from_min_size(egui::pos2(f32::NAN, 0.0), egui::vec2(f32::INFINITY, 1.0)); n];
         let p = Pos::body(0, 1_000_000);
-        let t = build(&doc, &layout, Id::new("doc"), &rects, (0, n + 5), (&p, &p));
+        let t = build(&doc, &layout, Id::unique("doc"), &rects, (0, n + 5), (&p, &p));
         assert!(!t.nodes.is_empty() && t.nodes.len() <= MAX_NODES);
         assert!(t.selection.is_some(), "an offset past the end lands at the end");
         assert!(page_window(&rects, Rect::NOTHING).is_none());

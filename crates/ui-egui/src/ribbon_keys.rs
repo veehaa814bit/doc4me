@@ -80,7 +80,7 @@ struct State {
 }
 
 fn with<R>(ctx: &Context, f: impl FnOnce(&mut State) -> R) -> R {
-    ctx.data_mut(|d| f(d.get_temp_mut_or_default::<State>(Id::new("wc_ribbon_keys"))))
+    ctx.data_mut(|d| f(d.get_temp_mut_or_default::<State>(Id::unique("wc_ribbon_keys"))))
 }
 
 /// The lists of the active tab's commands, in drawing order.
@@ -143,7 +143,7 @@ pub fn control(ui: &Ui, resp: &Response, list: Option<&Response>, menu: bool) {
 /// F6's stop for a task pane or the status bar, at the top of its contents: it takes no room, and
 /// while it has the focus a ring goes round `area`; Tab goes on into the pane's own controls.
 pub fn stop(ui: &mut Ui, region: Region, area: Rect) {
-    let id = ui.id().with("wc_f6_stop");
+    let id = ui.scope_id().with("wc_f6_stop");
     let resp = ui.interact(Rect::from_min_size(area.min, Vec2::splat(1.0)), id, Sense::focusable_noninteractive());
     with(ui.ctx(), |s| s.building.stops.push((id, region, area)));
     if resp.has_focus() {
@@ -179,7 +179,7 @@ pub fn focus_first(ui: &mut Ui) {
         return;
     }
     // A stop that passes the focus straight on to the next widget, the list's first item.
-    let id = ui.id().with("wc_focus_first");
+    let id = ui.scope_id().with("wc_focus_first");
     ui.memory_mut(|m| {
         m.request_focus(id);
         m.move_focus(FocusDirection::Next);

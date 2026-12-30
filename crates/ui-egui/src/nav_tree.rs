@@ -266,7 +266,7 @@ pub(crate) fn row(ui: &mut Ui, level: u8, text: &str, selected: bool, group: Opt
                 let icon = triangle.clone().with_new_rect(egui::Rect::from_center_size(triangle.rect.center(), egui::Vec2::splat(12.0)));
                 egui::collapsing_header::paint_default_icon(ui, if open { 1.0 } else { 0.0 }, &icon);
                 let what = if open { tl!("Collapse") } else { tl!("Expand") };
-                triangle.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("{what} {text}")));
+                triangle.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{what} {text}")));
                 toggled = triangle.on_hover_text(what).clicked();
             }
             Some(None) => ui.add_space(TRIANGLE),

@@ -47,7 +47,8 @@ pub(crate) fn grips(app: &mut WordApp, ui: &Ui, cols: &ColumnGaps, bar: Rect, x0
             let (out, inside) = (3.0, ((sr - sl) / 2.0).clamp(0.0, 10.0));
             let (a, b) = if x == sl && (sl != sr || grip == GapGrip::End) { (out, inside) } else { (inside, out) };
             let zone = Rect::from_min_max(pos2(x - a, bar.min.y), pos2(x + b, bar.max.y));
-            let resp = ui.interact(zone, ui.id().with(("ruler_gap", i, grip)), Sense::drag()).on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
+            let resp =
+                ui.interact(zone, ui.scope_id().with(("ruler_gap", i, grip)), Sense::drag()).on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
             let resp = if resp.dragged() { resp } else { resp.on_hover_text(tl!("Columns")) };
             let Some(p) = crate::ruler_indents::live_drag(app, ui, &resp).filter(|_| scale > 0.0) else { continue };
             let from_left = (p.x - x0) / scale - cols.origin;

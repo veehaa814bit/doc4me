@@ -284,7 +284,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
     let Some((pos, doc4me_doc::para::InlineObject::Graphic { graphic, .. })) = doc4me_engine::cmd::objects::selected(&app.session) else { return };
     let Some(chart) = graphic.chart.clone() else { return };
     let selection = format!("{pos:?}");
-    let closed = egui::Id::new(CLOSED);
+    let closed = egui::Id::unique(CLOSED);
     if ui.data(|d| d.get_temp::<String>(closed)) == Some(selection.clone()) {
         return;
     }
@@ -305,7 +305,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
             });
         }
         ui.add_enabled_ui(!locked, |ui| {
-            let mut tab = ui.data(|d| d.get_temp::<usize>(egui::Id::new(TAB))).unwrap_or(0).min(3);
+            let mut tab = ui.data(|d| d.get_temp::<usize>(egui::Id::unique(TAB))).unwrap_or(0).min(3);
             ui.horizontal_wrapped(|ui| {
                 for (i, label) in ["Chart", "Fill and Line", "Effects", "Text"].iter().enumerate() {
                     if ui.pick_label(tab == i, tl!(label)).clicked() {
@@ -313,13 +313,13 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                     }
                 }
             });
-            ui.data_mut(|d| d.insert_temp(egui::Id::new(TAB), tab));
+            ui.data_mut(|d| d.insert_temp(egui::Id::unique(TAB), tab));
             if tab == 0 {
                 chart_ui(app, ui, &chart);
                 return;
             }
             let mut chosen = ui
-                .data(|d| d.get_temp::<String>(egui::Id::new(PART)))
+                .data(|d| d.get_temp::<String>(egui::Id::unique(PART)))
                 .and_then(|id| doc4me_chart_format::part_from_id(&id))
                 .filter(|p| parts.iter().any(|(part, _)| p == part))
                 .unwrap_or(Part::ChartArea);
@@ -330,7 +330,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                         ui.pick_value(&mut chosen, *part, label);
                     }
                 });
-            ui.data_mut(|d| d.insert_temp(egui::Id::new(PART), doc4me_chart_format::part_id(chosen)));
+            ui.data_mut(|d| d.insert_temp(egui::Id::unique(PART), doc4me_chart_format::part_id(chosen)));
             let edits = style_ui(ui, tab, chosen, chart.format.get(chosen), chart.format.rounded_corners, &theme);
             apply(app, chosen, edits);
         });

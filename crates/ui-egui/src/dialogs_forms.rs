@@ -749,7 +749,9 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, d: &mut FormDialog) -> bool {
                         ui.label(kind.as_str());
                         ui.add(crate::widgets::text_line(text).desired_width(300.0).char_limit(1024));
                         let mut l = *locked;
-                        if ui.checkbox(&mut l, "").on_hover_text(tl!("Locked")).changed() {
+                        let lock = ui.checkbox(&mut l, "").on_hover_text(tl!("Locked"));
+                        ui.ctx().accesskit_node_builder(lock.id, |node| node.set_label(tl!("Locked")));
+                        if lock.changed() {
                             action = Some(json!({"link": i, "action": if l { "lock" } else { "unlock" }}));
                         }
                         if ui

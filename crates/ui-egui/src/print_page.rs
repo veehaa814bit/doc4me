@@ -280,7 +280,7 @@ fn made_from(app: &WordApp) -> MadeFrom {
 /// The output layout, kept while what it is made from is unchanged (laying out every frame would
 /// be slow).
 fn layout_of(app: &WordApp, ctx: &egui::Context) -> Arc<DocLayout> {
-    let id = egui::Id::new("print_page_layout");
+    let id = egui::Id::unique("print_page_layout");
     let key = made_from(app);
     if let Some((k, l)) = ctx.data(|d| d.get_temp::<(MadeFrom, Arc<DocLayout>)>(id))
         && k == key
@@ -350,7 +350,7 @@ fn sheet_texture(
     cache: &str,
 ) -> Option<TextureHandle> {
     // Keep preview and visible thumbnails independently, with a bounded number of textures.
-    let id = egui::Id::new((cache, index % 16));
+    let id = egui::Id::unique((cache, index % 16));
     // The graphics card's limit changes with it, as when the window moves to another one's display.
     let side = ctx.input(|i| i.max_texture_side);
     let sheet = sheets.get(index)?;
@@ -422,7 +422,7 @@ fn thumbnails(app: &mut WordApp, ui: &mut Ui, lay: &DocLayout, sheets: &[Sheet])
             let (cell, response) = ui.allocate_exact_size(vec2(88.0, row_h), Sense::click());
             let rect = Rect::from_min_size(pos2(cell.center().x - width / 2.0, cell.min.y + 6.0), vec2(width, height));
             let label = sheet_name(&app.ui.print, page, total);
-            response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, page == app.ui.print.preview, &label));
+            response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, page == app.ui.print.preview, &label));
             ui.painter().rect_filled(rect.translate(vec2(1.0, 2.0)), 0.0, t.page_shadow);
             ui.painter().rect(rect, 0.0, egui::Color32::WHITE, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
             if let Some(texture) = sheet_texture(app, &ctx, lay, sheets, page, width, "print_thumbnail") {
@@ -663,7 +663,7 @@ fn preview(app: &mut WordApp, ui: &mut Ui, lay: &DocLayout, sheets: &[Sheet]) {
     let aspect = sheets.get(page).map_or(11.0 / 8.5, |s| s.height.max(1.0) / s.width.max(1.0)).clamp(0.2, 5.0);
     let (r, resp) = ui.allocate_exact_size(vec2(width, width * aspect), Sense::click());
     let label = sheet_name(&app.ui.print, page, total);
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &label));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
     ui.painter().rect_filled(r.translate(vec2(2.0, 3.0)), 0.0, t.page_shadow);
     ui.painter().rect(r, 0.0, egui::Color32::WHITE, Stroke::new(1.0, t.border_strong), egui::StrokeKind::Inside);
     // Zoomed in, half the page across and down shows, from `pan` (rendered at twice the width).
@@ -686,7 +686,7 @@ fn preview(app: &mut WordApp, ui: &mut Ui, lay: &DocLayout, sheets: &[Sheet]) {
     ui.horizontal(|ui| {
         let nav = |ui: &mut Ui, icon: &str, tip: &str, enabled: bool| {
             let (r, resp) = ui.allocate_exact_size(vec2(26.0, 26.0), if enabled { Sense::click() } else { Sense::hover() });
-            resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, tip));
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, tip));
             let col = if enabled { t.icon } else { t.text_disabled };
             if enabled && (resp.hovered() || resp.has_focus()) {
                 ui.painter().rect_filled(r, 3.0, t.hover);

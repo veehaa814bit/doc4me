@@ -454,6 +454,7 @@ fn the_width_box_steps_by_wheel_and_arrow() {
     let mut last = stored;
     for _ in 0..2 {
         h.event(egui::Event::MouseWheel {
+            source: egui::MouseWheelSource::Unknown,
             unit: egui::MouseWheelUnit::Line,
             delta: vec2(0.0, 1.0),
             phase: egui::TouchPhase::Move,

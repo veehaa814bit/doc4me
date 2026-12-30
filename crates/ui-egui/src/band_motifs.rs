@@ -11,7 +11,7 @@ use crate::theme::BandMotif;
 /// Where the band (title bar and tab strip together) is on screen, kept by the title bar for the
 /// tab strip, so a motif runs on across both.
 fn band_rect_id() -> egui::Id {
-    egui::Id::new("doc4me_band_rect")
+    egui::Id::unique("doc4me_band_rect")
 }
 
 /// Remember the whole band's rectangle (the title bar's, down to the tab strip's bottom).

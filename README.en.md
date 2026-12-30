@@ -74,7 +74,7 @@ because credentials were missing. See [release setup](docs/releasing.md#code-sig
   PDF and page images (PNG, JPG/JPEG).
 - A Word-style ribbon, styles, lists, tables, equations, SmartArt, charts, comments and tracked
   changes, references and citations (with Zotero), mail merge and Reading Mode.
-- Interface in 91 languages, English, Thai, Russian, Hungarian, Turkish and Italian among them (some are AI-drafted and await native-speaker review; right-to-left and Indic languages warn before use, as the interface doesn't shape them correctly yet). Thai comes
+- Interface in 91 languages, English, Thai, Russian, Hungarian, Turkish and Italian among them (some are AI-drafted and await native-speaker review; right-to-left languages warn before use, as the window isn't laid out from right to left yet). Thai comes
   with dictionary word breaks, a Thai spelling checker, Thai list numbers and line spacing measured
   as Word for Windows measures it; see the [Thai page](README.md).
 - Dictate recognises speech, Thai included, on the computer
@@ -116,7 +116,7 @@ workflow section above for the other choices.
 
 ## Build from source
 
-Install Rust 1.90 or newer, CMake, a C++ compiler, and libclang (Dictate builds whisper.cpp), and on Linux
+Install Rust 1.95 or newer, CMake, a C++ compiler, and libclang (Dictate builds whisper.cpp), and on Linux
 the ALSA headers (`libasound2-dev` on Debian and Ubuntu, `alsa-lib-devel` on Fedora), then:
 
 ```sh

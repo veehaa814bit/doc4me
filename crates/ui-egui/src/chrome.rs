@@ -20,7 +20,7 @@ fn qat_button(ui: &mut Ui, app: &mut WordApp, icon: &str, tip: &str, id: &str, e
     }
     let c = if enabled { t.icon } else { t.text_disabled };
     icons::paint(ui.painter(), Rect::from_center_size(r.center(), vec2(16.0, 16.0)), icon, c, if enabled { t.accent } else { c });
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, tip));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, tip));
     let sc = crate::widgets::shortcut_text(app, id);
     let resp = resp.on_hover_text(if sc.is_empty() { tip.to_string() } else { format!("{tip} ({sc})") });
     if resp.clicked() && enabled {
@@ -93,7 +93,7 @@ fn undo_list_row_id(i: usize) -> egui::Id {
 }
 
 fn undo_list_button_id() -> egui::Id {
-    egui::Id::new("qat_undo_list")
+    egui::Id::unique("qat_undo_list")
 }
 
 fn undo_list_rows(app: &WordApp) -> Vec<String> {
@@ -122,7 +122,7 @@ fn undo_list_button(ui: &mut Ui, app: &mut WordApp, enabled: bool) {
     let d = pos2(c.x + 2.5, c.y - 1.0);
     ui.painter().line_segment([a, b], Stroke::new(1.2, color));
     ui.painter().line_segment([b, d], Stroke::new(1.2, color));
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, tl!("Undo History")));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, tl!("Undo History")));
     let resp = resp.on_hover_text(tl!("Undo History"));
     egui::Popup::menu(&resp).show(|ui| undo_list(ui, app));
 }
@@ -141,7 +141,7 @@ fn undo_list(ui: &mut Ui, app: &mut WordApp) {
             .map(|i| {
                 let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::hover());
                 let resp = ui.interact(r, undo_list_row_id(i), Sense::click());
-                resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, rows.get(i).map_or("", String::as_str)));
+                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, rows.get(i).map_or("", String::as_str)));
                 ui.ctx().accesskit_node_builder(resp.id, |node| node.set_role(egui::accesskit::Role::ListBoxOption));
                 if resp.hovered() {
                     hovered = Some(i);
@@ -175,7 +175,7 @@ fn undo_list(ui: &mut Ui, app: &mut WordApp) {
 
 /// The Quick Access Toolbar's menu button (…), which opens [`qat_menu`].
 pub(crate) fn qat_menu_button_id() -> egui::Id {
-    egui::Id::new("qat_menu_button")
+    egui::Id::unique("qat_menu_button")
 }
 
 /// The Quick Access Toolbar's menu: common commands to show or hide, and More Commands…
@@ -268,7 +268,7 @@ pub fn title_bar(app: &mut WordApp, ui: &mut Ui) {
             crate::band_motifs::paint(ui.painter(), ui.clip_rect(), app.ui.band_motif, t.dark);
             let full = ui.max_rect();
             // Drag the window by the title bar (integrated title bar on macOS).
-            let drag = ui.interact(full, ui.id().with("title_drag"), Sense::click_and_drag());
+            let drag = ui.interact(full, ui.scope_id().with("title_drag"), Sense::click_and_drag());
             crate::widgets::name_field(&drag, tl!("Title Bar"));
             if drag.drag_started() {
                 ui.ctx().send_viewport_cmd(egui::ViewportCommand::StartDrag);
@@ -298,7 +298,7 @@ pub fn title_bar(app: &mut WordApp, ui: &mut Ui) {
                     app.keytip_rects.push((r, "ZA".into()));
                 }
                 let on = app.autosaves();
-                resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, on, tl!("AutoSave")));
+                resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, tl!("AutoSave")));
                 if said.on_hover_text(&tip).clicked() | resp.on_hover_text(tip).clicked() {
                     press_autosave(app);
                 }
@@ -313,7 +313,7 @@ pub fn title_bar(app: &mut WordApp, ui: &mut Ui) {
                 // Its tooltip names what it does in every interface language.
                 let tip = tl!("Convert to Thai Digits");
                 let on = app.session.prefs.auto_thai_digits;
-                resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, on, tip));
+                resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, tip));
                 if said.on_hover_text(tip).clicked() | resp.on_hover_text(tip).clicked() {
                     press_autoformat(app);
                 }
@@ -406,7 +406,7 @@ pub fn title_bar(app: &mut WordApp, ui: &mut Ui) {
             if cx - w / 2.0 > qat_end + 10.0 && cx + w / 2.0 < right_start - 10.0 {
                 // A click on the name renames the document; a drag still moves the window.
                 let place = Rect::from_center_size(pos2(cx, full.center().y), vec2(w + 12.0, TypeRung::Chrome.line_height() + 6.0));
-                let resp = ui.interact(place, ui.id().with("title_name"), Sense::click_and_drag());
+                let resp = ui.interact(place, ui.scope_id().with("title_name"), Sense::click_and_drag());
                 crate::widgets::name_button(&resp, &title);
                 if resp.hovered() || resp.has_focus() {
                     ui.painter().rect_filled(place, 4.0, t.hover);
@@ -442,7 +442,7 @@ pub fn status_bar(app: &mut WordApp, ui: &mut Ui) {
         )
         .show(ui, |ui| {
             crate::ribbon_keys::stop(ui, crate::ribbon_keys::Region::Status, ui.max_rect());
-            let controls_key = ui.id().with("status_controls_width");
+            let controls_key = ui.scope_id().with("status_controls_width");
             ui.horizontal_centered(|ui| {
                 ui.spacing_mut().item_spacing = vec2(14.0, 0.0);
                 // The texts stop before the controls on the right, whose width is the last frame's.
@@ -617,7 +617,7 @@ pub fn status_bar(app: &mut WordApp, ui: &mut Ui) {
                     job.wrap = egui::text::TextWrapping::truncate_at_width(w);
                     let galley = ui.painter().layout_job(job);
                     // Said by a screen reader as it comes up.
-                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, msg));
+                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, msg));
                     ui.ctx().accesskit_node_builder(resp.id, |node| node.set_live(egui::accesskit::Live::Polite));
                     if galley.elided {
                         resp.on_hover_text(msg);
@@ -691,7 +691,7 @@ pub fn status_bar(app: &mut WordApp, ui: &mut Ui) {
                             ui.painter().rect_filled(r, 3.0, t.hover);
                         }
                         icons::paint(ui.painter(), r.shrink(3.0), icon, t.icon, t.accent);
-                        resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, tip));
+                        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, tip));
                         if resp.on_hover_text(tip).clicked() {
                             let _ = app.run(id, json!({}));
                         }

@@ -81,7 +81,7 @@ pub fn show(app: &mut WordApp, ctx: &Context) {
     }
     let mut action: Option<(&str, serde_json::Value)> = None;
     egui::Window::new(crate::tl!("Citation Style"))
-        .id(egui::Id::new("citation_options_button"))
+        .id(egui::Id::unique("citation_options_button"))
         .collapsible(false)
         .resizable(false)
         .open(&mut app.ui.citation_options_open)

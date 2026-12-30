@@ -151,7 +151,8 @@ pub(crate) fn section(app: &mut WordApp, ui: &mut Ui) {
         }
         let name = ui.label(tl!("Dash type"));
         let items: Vec<Item<&str>> = DASHES.iter().map(|(label, dash, look)| Item::new(*dash, Some(*look), tl!(*label))).collect();
-        let (field, picked) = crate::line_looks::combo(ui, egui::Id::new("shape_line_dash"), 150.0, line.dash.as_ref().and_then(dash_name), &items);
+        let (field, picked) =
+            crate::line_looks::combo(ui, egui::Id::unique("shape_line_dash"), 150.0, line.dash.as_ref().and_then(dash_name), &items);
         crate::widgets::name_field(&field.labelled_by(name.id), tl!("Dash type"));
         ui.end_row();
         if let Some(dash) = picked {

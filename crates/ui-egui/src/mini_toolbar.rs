@@ -76,7 +76,7 @@ pub(crate) fn visible_anchor(rects: impl IntoIterator<Item = Rect>, clip: Rect, 
 /// Where the bar and the controls in it were drawn last frame (`[bar, controls]`), kept in the
 /// context's memory under this id so tests can check that no control spills out of the bar.
 pub fn shown_id() -> egui::Id {
-    egui::Id::new("wc_mini_toolbar").with("shown")
+    egui::Id::unique("wc_mini_toolbar").with("shown")
 }
 
 /// Whether the bar may be shown for the current app state.
@@ -209,7 +209,7 @@ pub fn show(app: &mut WordApp, ctx: &egui::Context, selection: Option<Rect>, vie
     // pinned to the selection, so moving it would lose the association.
     // Draw the bar pinned above the selection. egui stops a click at the topmost widget, so a
     // click on the bar never reaches the document underneath.
-    let _area = egui::Area::new(egui::Id::new("wc_mini_toolbar")).order(Order::Middle).interactable(true).fixed_pos(bar.min);
+    let _area = egui::Area::new(egui::Id::unique("wc_mini_toolbar")).order(Order::Middle).interactable(true).fixed_pos(bar.min);
     _area.show(ctx, |ui| {
         ui.set_clip_rect(bar);
         let painter = ui.painter();
@@ -671,7 +671,7 @@ mod tests {
         let mut h = bar_over("The quick brown fox", "brown");
         for (combo, id, dy) in [("font", "format.font", 80.0), ("size", "format.size", 60.0)] {
             // The box's arrow is at the right end of its field.
-            let field = h.ctx.data(|d| d.get_temp::<Rect>(egui::Id::new(("combo_rect", combo)))).expect("the box is drawn");
+            let field = h.ctx.data(|d| d.get_temp::<Rect>(egui::Id::unique(("combo_rect", combo)))).expect("the box is drawn");
             let arrow = pos2(field.max.x + 8.0, field.center().y);
             click(&mut h, arrow);
             point(&mut h, arrow + Vec2::new(-24.0, dy));
@@ -685,7 +685,7 @@ mod tests {
         }
         // With nothing selected they are for what is typed next: the page stays as it is.
         h.state_mut().run("caret.docStart", json!({})).unwrap();
-        let field = h.ctx.data(|d| d.get_temp::<Rect>(egui::Id::new(("combo_rect", "size")))).unwrap();
+        let field = h.ctx.data(|d| d.get_temp::<Rect>(egui::Id::unique(("combo_rect", "size")))).unwrap();
         let arrow = pos2(field.max.x + 8.0, field.center().y);
         click(&mut h, arrow);
         point(&mut h, arrow + Vec2::new(-24.0, 60.0));

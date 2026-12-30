@@ -34,10 +34,9 @@ use std::sync::OnceLock;
 use catalog::Catalog;
 pub(crate) use messages::{accessibility_issue, proof_message, reason, refusal};
 
-/// Languages the interface draws only imperfectly ([`Lang::renders_imperfectly`]): Indic scripts
-/// need shaping and Arabic-script and Hebrew text needs right-to-left layout as well.
-const IMPERFECT_RENDERING: [&str; 19] =
-    ["ar", "as", "bn", "fa", "gu", "he", "hi", "kn", "kok", "ml", "mr", "ne", "or", "pa", "ps", "si", "ta", "te", "ur"];
+/// Languages the interface draws only imperfectly ([`Lang::renders_imperfectly`]): their text is
+/// right, but a window for a right-to-left language should be laid out from the right as well.
+const IMPERFECT_RENDERING: [&str; 5] = ["ar", "fa", "he", "ps", "ur"];
 
 /// The `language` setting that follows the system.
 pub const AUTO: &str = "auto";
@@ -288,66 +287,65 @@ pub static LANGUAGES: [LangInfo; 91] = [
     },
     // AI-generated draft from English source meanings; native-speaker review is still required.
     LangInfo { code: "ko", name: "한국어", source: include_str!("ko.tsv"), prefer_hans: false, editing_lang: None, catalog: OnceLock::new() },
-    // AI-generated draft; the interface draws Devanagari only imperfectly (no shaping yet), so
-    // picking it asks first ([`Lang::renders_imperfectly`]).
+    // AI-generated draft.
     LangInfo {
         code: "hi", name: "हिन्दी", source: include_str!("hi.tsv"), prefer_hans: false, editing_lang: None, catalog: OnceLock::new()
     },
-    // AI-generated draft; drawn imperfectly, as Hindi.
+    // AI-generated draft.
     LangInfo {
         code: "mr", name: "मराठी", source: include_str!("mr.tsv"), prefer_hans: false, editing_lang: None, catalog: OnceLock::new()
     },
-    // AI-generated draft; drawn imperfectly, as Hindi.
+    // AI-generated draft.
     LangInfo {
         code: "ne", name: "नेपाली", source: include_str!("ne.tsv"), prefer_hans: false, editing_lang: None, catalog: OnceLock::new()
     },
-    // AI-generated draft; drawn imperfectly, as Hindi.
+    // AI-generated draft.
     LangInfo {
         code: "kok", name: "कोंकणी", source: include_str!("kok.tsv"), prefer_hans: false, editing_lang: None, catalog: OnceLock::new()
     },
-    // AI-generated draft for Bangladesh and India; the Bengali script is drawn imperfectly.
+    // AI-generated draft for Bangladesh and India.
     LangInfo {
         code: "bn", name: "বাংলা", source: include_str!("bn.tsv"), prefer_hans: false, editing_lang: None, catalog: OnceLock::new()
     },
-    // AI-generated draft; drawn imperfectly, as Bangla.
+    // AI-generated draft.
     LangInfo {
         code: "as", name: "অসমীয়া", source: include_str!("as.tsv"), prefer_hans: false, editing_lang: None, catalog: OnceLock::new()
     },
-    // AI-generated draft; the Gujarati script is drawn imperfectly (no shaping yet).
+    // AI-generated draft.
     LangInfo {
         code: "gu", name: "ગુજરાતી", source: include_str!("gu.tsv"), prefer_hans: false, editing_lang: None, catalog: OnceLock::new()
     },
-    // AI-generated draft (Gurmukhi, India); drawn imperfectly, as Gujarati.
+    // AI-generated draft (Gurmukhi, India).
     LangInfo {
         code: "pa", name: "ਪੰਜਾਬੀ", source: include_str!("pa.tsv"), prefer_hans: false, editing_lang: None, catalog: OnceLock::new()
     },
-    // AI-generated draft; drawn imperfectly, as Gujarati.
+    // AI-generated draft.
     LangInfo {
         code: "or", name: "ଓଡ଼ିଆ", source: include_str!("or.tsv"), prefer_hans: false, editing_lang: None, catalog: OnceLock::new()
     },
-    // AI-generated draft; the Tamil script is drawn imperfectly (no shaping yet).
+    // AI-generated draft.
     LangInfo {
         code: "ta", name: "தமிழ்", source: include_str!("ta.tsv"), prefer_hans: false, editing_lang: None, catalog: OnceLock::new()
     },
-    // AI-generated draft; drawn imperfectly, as Tamil.
+    // AI-generated draft.
     LangInfo {
         code: "te", name: "తెలుగు", source: include_str!("te.tsv"), prefer_hans: false, editing_lang: None, catalog: OnceLock::new()
     },
-    // AI-generated draft; drawn imperfectly, as Tamil.
+    // AI-generated draft.
     LangInfo {
         code: "kn", name: "ಕನ್ನಡ", source: include_str!("kn.tsv"), prefer_hans: false, editing_lang: None, catalog: OnceLock::new()
     },
-    // AI-generated draft; the Malayalam script is drawn imperfectly (no shaping yet).
+    // AI-generated draft.
     LangInfo {
         code: "ml", name: "മലയാളം", source: include_str!("ml.tsv"), prefer_hans: false, editing_lang: None, catalog: OnceLock::new()
     },
-    // AI-generated draft; drawn imperfectly, as Malayalam.
+    // AI-generated draft.
     LangInfo {
         code: "si", name: "සිංහල", source: include_str!("si.tsv"), prefer_hans: false, editing_lang: None, catalog: OnceLock::new()
     },
     // AI-generated draft; right-to-left, which the interface does not lay out yet.
     LangInfo { code: "he", name: "עברית", source: include_str!("he.tsv"), prefer_hans: false, editing_lang: None, catalog: OnceLock::new() },
-    // AI-generated draft; right-to-left with joined letters, which the interface does not lay out or shape yet.
+    // AI-generated draft; the window is not laid out from right to left yet.
     LangInfo { code: "ar", name: "العربية", source: include_str!("ar.tsv"), prefer_hans: false, editing_lang: None, catalog: OnceLock::new() },
     // AI-generated draft; right-to-left and joined, as Arabic.
     LangInfo { code: "fa", name: "فارسی", source: include_str!("fa.tsv"), prefer_hans: false, editing_lang: None, catalog: OnceLock::new() },
@@ -432,9 +430,9 @@ impl Lang {
         (catalogs, Lang::all().map(Lang::name).collect::<Vec<_>>().join(" "))
     }
 
-    /// Does the interface draw this language only imperfectly? Its text needs shaping (letters that
-    /// join or change order) or right-to-left layout, which the interface's text drawing doesn't do
-    /// yet. Picking one in File › Options asks first, and "Automatic" never chooses one.
+    /// Does the interface draw this language only imperfectly? The window of a right-to-left
+    /// language isn't laid out from the right yet. Picking one in File › Options asks first, and
+    /// "Automatic" never chooses one.
     pub fn renders_imperfectly(self) -> bool {
         IMPERFECT_RENDERING.contains(&self.0.code)
     }

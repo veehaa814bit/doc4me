@@ -1,6 +1,6 @@
 # Typing parity with Word
 
-> **Last reviewed:** 2026-11-18 · **Last updated:** 2026-12-29 · **Change:** Move Text and Copy Text refuse whole cells, and commands on a selected column change only its cells. Before: Ctrl+Page Up and Down browse the matches of a search. Before: Alt with a letter that is no command types nothing. Before: Typing goes on in the document after a click on a tab, a check box, empty ribbon space or the status bar; Enter in a ribbon menu is not typed on the page; Ctrl+H opens Find and Replace
+> **Last reviewed:** 2026-11-18 · **Last updated:** 2026-12-30 · **Change:** Input methods see the text around the caret. Before: Move Text and Copy Text refuse whole cells, and commands on a selected column change only its cells. Before: Ctrl+Page Up and Down browse the matches of a search. Before: Alt with a letter that is no command types nothing. Before: Typing goes on in the document after a click on a tab, a check box, empty ribbon space or the status bar; Enter in a ribbon menu is not typed on the page; Ctrl+H opens Find and Replace
 
 What Word does when you type, observed black-box (same keystrokes typed into Word and
 Doc4Me, results read back paragraph by paragraph) and pinned by tests in
@@ -186,6 +186,7 @@ The title bar's **AutoFormat** switch (Thai: รูปแบบอัตโน�
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-30 | minor | Input methods receive up to 1,000 bytes of text on each side of the caret and may delete part of it; covered by tests, not tried with a real input method |
 | 2026-12-29 | minor | Move Text and Copy Text refuse whole cells; formatting, links, review and search on a selected table column reach only its cells |
 | 2026-12-29 | minor | Ctrl+Page Up and Down browse the matches of a search |
 | 2026-12-29 | minor | Alt with a letter that is no command types nothing |

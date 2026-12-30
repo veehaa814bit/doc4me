@@ -279,7 +279,7 @@ pub(crate) fn active_document(app: &mut WordApp, ui: &mut Ui, name: &str) {
     let bar = Rect::from_min_size(pos2(full.min.x, upper.max.y), vec2(full.width(), BAR));
     let lower_rect = Rect::from_min_max(pos2(full.min.x, bar.max.y), full.max);
     ui.scope_builder(UiBuilder::new().max_rect(upper).id_salt("pane_upper"), |ui| crate::canvas::show_as(app, ui, name));
-    let resp = ui.interact(bar, ui.id().with("split_bar"), Sense::click_and_drag()).on_hover_cursor(egui::CursorIcon::ResizeVertical);
+    let resp = ui.interact(bar, ui.scope_id().with("split_bar"), Sense::click_and_drag()).on_hover_cursor(egui::CursorIcon::ResizeVertical);
     let t = crate::theme::Tokens::get(ui.ctx());
     ui.painter().rect_filled(bar, 0.0, if resp.hovered() || resp.dragged() { t.accent } else { t.border });
     if resp.dragged()

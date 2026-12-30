@@ -212,7 +212,7 @@ pub(crate) fn page(app: &mut WordApp, ui: &mut Ui) {
     }
     // Input an automation client sent, an agent's or a script's, was played in this frame or just before.
     let automated = app.automated();
-    let refused = egui::Id::new("agents_page_refused");
+    let refused = egui::Id::unique("agents_page_refused");
     let before = (app.ui.agents_allowed, app.ui.agents_read_folder.clone(), app.ui.agents_write_folder.clone(), app.ui.agents_when_closed);
     let (mut allowed, mut read, mut write, mut when_closed) = before.clone();
     ui.checkbox(&mut allowed, tl!("Let AI agents use this window"));
@@ -235,7 +235,7 @@ pub(crate) fn page(app: &mut WordApp, ui: &mut Ui) {
     egui::Grid::new("options_agents").num_columns(3).spacing(egui::vec2(8.0, 6.0)).show(ui, |ui| {
         for (label, folder) in [("Folder agents can open from", &mut read), ("Folder agents can save to", &mut write)] {
             let name = ui.label(tl!(label));
-            let id = ui.id().with(("agent_folder", label));
+            let id = ui.scope_id().with(("agent_folder", label));
             let mut buf: String = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| folder.clone());
             let typed = buf.clone();
             let line = crate::widgets::text_line(&mut buf).desired_width(320.0).char_limit(MAX_FOLDER).hint_text(default.as_str());

@@ -294,7 +294,7 @@ pub fn text_pane(app: &mut WordApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
     ui.label(egui::RichText::new(tl!("One line per item. Enter adds an item.")).color(t.text_dim));
     ui.add_space(4.0);
-    let focus_id = egui::Id::new("smart_art_focus");
+    let focus_id = egui::Id::unique("smart_art_focus");
     let want_focus: Option<usize> = ui.data_mut(|d| d.remove_temp(focus_id));
     let mut typed = false;
     egui::ScrollArea::vertical().id_salt("smart_art_items").max_height((ui.available_height() - 40.0).max(60.0)).show(ui, |ui| {
@@ -305,6 +305,7 @@ pub fn text_pane(app: &mut WordApp, ui: &mut Ui) {
                 let mut text = it.text.clone();
                 let line = crate::widgets::text_line(&mut text).id_salt(("smart_art_item", i)).lock_focus(true);
                 let r = ui.add(line.desired_width(f32::INFINITY));
+                ui.ctx().accesskit_node_builder(r.id, |node| node.set_label(crate::i18n::fmt(tl!("Item {n}"), &[("n", &(i + 1).to_string())])));
                 // Tab moves the item down a level and Shift+Tab up, and the row keeps the keyboard.
                 // One that can't go there stays.
                 if r.has_focus() {

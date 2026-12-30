@@ -37,12 +37,14 @@ pub(crate) fn show(app: &mut WordApp, ui: &Ui, painter: &Painter, eq: Rect, argu
     }
     app.canvas.equation_parts = Some([grip, button]);
     // A press on the grip stays in the equation.
-    let held = ui.interact(grip, ui.id().with("equation_grip"), Sense::click()).on_hover_cursor(egui::CursorIcon::Default);
+    let held = ui.interact(grip, ui.scope_id().with("equation_grip"), Sense::click()).on_hover_cursor(egui::CursorIcon::Default);
     crate::widgets::name_button(&held, tl!("Equation"));
     let label = tl!("Equation Options");
-    let r =
-        ui.interact(button, ui.id().with("equation_options"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(label);
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+    let r = ui
+        .interact(button, ui.scope_id().with("equation_options"), Sense::click())
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(label);
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     if r.clicked() || r.secondary_clicked() {
         app.canvas.equation_menu = Some((button.left_bottom(), false));
         app.canvas.want_focus = true;

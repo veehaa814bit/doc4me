@@ -130,7 +130,7 @@ pub(crate) fn keytip_badge(ui: &Ui, rect: Rect, id: &str, name: &str) {
     }
     let tab = ui.data(|d| d.get_temp::<String>(crate::keytips::tab_id())).unwrap_or_default();
     #[cfg(test)]
-    ui.data_mut(|d| d.get_temp_mut_or_default::<Vec<(String, String)>>(egui::Id::new("keytip_controls")).push((id.to_string(), name.to_string())));
+    ui.data_mut(|d| d.get_temp_mut_or_default::<Vec<(String, String)>>(egui::Id::unique("keytip_controls")).push((id.to_string(), name.to_string())));
     let Some(i) = crate::keytips::control_at(&tab, id, name) else { return };
     let letter = ui.data(|d| d.get_temp::<Vec<String>>(crate::keytips::letters_id().with(&tab))).and_then(|l| l.get(i).cloned());
     if let Some(l) = letter {
@@ -259,8 +259,8 @@ fn pressed_state(app: &WordApp, id: &str, checked: bool) -> Option<bool> {
 /// A command button for screen readers and UI automation: its name, and whether it is pressed.
 fn command_info(enabled: bool, state: Option<bool>, name: &str) -> egui::WidgetInfo {
     match state {
-        Some(on) => egui::WidgetInfo::selected(egui::WidgetType::Button, enabled, on, name),
-        None => egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, name),
+        Some(on) => egui::WidgetInfo::selected(egui::Role::Button, enabled, on, name),
+        None => egui::WidgetInfo::labeled(egui::Role::Button, enabled, name),
     }
 }
 
@@ -297,7 +297,7 @@ pub fn small(ui: &mut Ui, app: &mut WordApp, icon: &str, label: Option<&str>, ti
 }
 
 fn hover_id() -> egui::Id {
-    egui::Id::new("doc4me.optionHover")
+    egui::Id::unique("doc4me.optionHover")
 }
 
 /// Notes that the pointer is on `resp`, the choice `value` of a list, colour grid or button, for
@@ -378,14 +378,14 @@ pub fn big_split(ui: &mut Ui, app: &mut WordApp, icon: &str, label: &str, id: &s
     let (r, _) = ui.allocate_exact_size(vec2((text_w + 22.0).max(44.0), CONTENT_H), Sense::hover());
     let split_y = r.min.y + BIG_LABEL_Y - 1.0;
     let (face, foot) = (Rect::from_min_max(r.min, pos2(r.max.x, split_y)), Rect::from_min_max(pos2(r.min.x, split_y), r.max));
-    let resp = ui.interact(face, ui.id().with(("split", id)), Sense::click());
-    let aresp = ui.interact(foot, ui.id().with(("splitMenu", id)), Sense::click());
+    let resp = ui.interact(face, ui.scope_id().with(("split", id)), Sense::click());
+    let aresp = ui.interact(foot, ui.scope_id().with(("splitMenu", id)), Sense::click());
     keytip_badge(ui, face, id, label);
     let on = enabled(app, id);
     let chosen = if on { crate::keytips::pressed(ui.ctx(), id, label) } else { None };
     let options = crate::i18n::fmt(tl!("{name} options"), &[("name", name)]);
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, on, name));
-    aresp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, on, &options));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, on, name));
+    aresp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, on, &options));
     bg(ui, face, &resp, false, &t);
     bg(ui, foot, &aresp, false, &t);
     let (c, a, text) = if on { (t.icon, t.accent, t.text) } else { (t.text_disabled, t.text_disabled, t.text_disabled) };
@@ -474,7 +474,7 @@ pub fn menu_button(
     } else {
         resp.on_hover_text(tip)
     };
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, on, tip));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, on, tip));
     if on {
         ribbon_menu(ui, &resp, (id, english), 200.0, |ui| menu(ui, app));
     }
@@ -529,7 +529,7 @@ pub fn group_titled(ui: &mut Ui, id_title: &str, title: &str, launcher: Option<&
     }
     if labels_visible && let Some(cmd) = launcher {
         let lr = Rect::from_center_size(pos2(r.max.x - 6.0, title_y), vec2(11.0, 11.0));
-        let resp = ui.interact(lr, ui.id().with(("launch", id_title)), Sense::click());
+        let resp = ui.interact(lr, ui.scope_id().with(("launch", id_title)), Sense::click());
         // Matched by command, never by the group's name.
         keytip_badge(ui, lr, cmd, "");
         if resp.hovered() {
@@ -810,7 +810,7 @@ pub(crate) fn applied_font(id: &str, params: &Value) -> Option<String> {
 }
 
 fn recent_fonts_id() -> egui::Id {
-    egui::Id::new("doc4me.recentFonts")
+    egui::Id::unique("doc4me.recentFonts")
 }
 
 /// Hand the recently used fonts to the font boxes drawn from the next frame on.
@@ -939,12 +939,12 @@ fn combo_impl(
     shown_as: Option<&str>,
 ) -> Option<String> {
     let mut out = None;
-    let edit_id = ui.id().with(("combo_text", id));
-    let te_id = ui.id().with(("combo_edit", id));
-    let search_id = ui.id().with(("combo_search", id));
+    let edit_id = ui.scope_id().with(("combo_text", id));
+    let te_id = ui.scope_id().with(("combo_edit", id));
+    let search_id = ui.scope_id().with(("combo_search", id));
     let mut text = ui.data_mut(|d| d.get_temp::<String>(edit_id)).unwrap_or_else(|| current.to_string());
     let mut s: ComboSearch = if search { ui.data_mut(|d| d.get_temp(search_id)).unwrap_or_default() } else { ComboSearch::default() };
-    let wheel_id = ui.id().with(("combo_wheel", id));
+    let wheel_id = ui.scope_id().with(("combo_wheel", id));
     let mut wheel: ComboWheel = ui.data_mut(|d| d.get_temp(wheel_id)).unwrap_or_default();
     let mut focused = false;
     let t = Tokens::get(ui.ctx());
@@ -985,7 +985,7 @@ fn combo_impl(
         }
         ui.ctx().accesskit_node_builder(resp.id, |node| node.set_role(egui::accesskit::Role::EditableComboBox));
         #[cfg(test)]
-        ui.data_mut(|d| d.insert_temp(egui::Id::new(("combo_rect", id)), resp.rect));
+        ui.data_mut(|d| d.insert_temp(egui::Id::unique(("combo_rect", id)), resp.rect));
         if let Some(shown) = shown_as {
             paint_font_warning(ui.painter(), Rect::from_min_size(pos2(resp.rect.min.x + 2.0, resp.rect.center().y - 6.5), vec2(13.0, 13.0)));
             resp.clone().on_hover_text(missing_font_tip(current, shown));
@@ -1232,7 +1232,7 @@ fn list_rows<'a>(
             }
         }
     });
-    (out, shown.state.offset.y, shown.inner_rect.height())
+    (out, shown.state.clamped_offset().y, shown.inner_rect.height())
 }
 
 /// How a drawn button looks this frame. Hover fades in over egui's animation time and the
@@ -1283,7 +1283,7 @@ pub fn primary_button(ui: &Ui, text: impl Into<String>) -> egui::Button<'static>
 
 /// Name a painted button for screen readers and UI automation.
 pub fn name_button(resp: &Response, name: &str) {
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, resp.enabled(), name));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, resp.enabled(), name));
 }
 
 /// Room for a painted tile of a gallery. It has `name` for screen readers, and comes into view when the keyboard
@@ -1384,7 +1384,7 @@ pub(crate) fn place(ctx: &egui::Context, id: egui::Id) -> Option<egui::Rect> {
 /// Whether Escape was pressed in this frame or the one before: a field that says it lost the focus
 /// says so in both, and Escape drops what was typed in it.
 pub(crate) fn escaped(ctx: &egui::Context) -> bool {
-    let pressed = ctx.data(|d| d.get_temp::<u64>(egui::Id::new("wc_escape_pass")));
+    let pressed = ctx.data(|d| d.get_temp::<u64>(egui::Id::unique("wc_escape_pass")));
     pressed.is_some_and(|p| ctx.cumulative_pass_nr().saturating_sub(p) <= 1)
 }
 
@@ -1392,7 +1392,7 @@ pub(crate) fn escaped(ctx: &egui::Context) -> bool {
 pub(crate) fn note_escape(ctx: &egui::Context) {
     if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
         let pass = ctx.cumulative_pass_nr();
-        ctx.data_mut(|d| d.insert_temp(egui::Id::new("wc_escape_pass"), pass));
+        ctx.data_mut(|d| d.insert_temp(egui::Id::unique("wc_escape_pass"), pass));
     }
 }
 
@@ -1437,7 +1437,7 @@ pub fn icon_button(ui: &mut Ui, icon: &str, tip: &str) -> Response {
     let st = drawn_state(ui, &resp, false);
     ui.painter().rect_filled(r, CornerRadius::same(4), st.fill);
     icons::paint(ui.painter(), Rect::from_center_size(r.center(), vec2(14.0, 14.0)), icon, t.icon, t.accent);
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tip));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
     resp.on_hover_text(tip)
 }
 
@@ -1493,7 +1493,7 @@ pub fn icon_menu_item(ui: &mut Ui, icon: &str, text: &str, shortcut: &str, min_w
     let sc_w = sc.as_ref().map_or(0.0, |g| g.size().x + 3.0 * pad.x);
     let w = (pad.x + icon_w + 6.0 + galley.size().x + sc_w + pad.x).max(min_w).max(ui.available_width());
     let (r, resp) = ui.allocate_exact_size(vec2(w, galley.size().y.max(icon_w) + 2.0 * pad.y), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), text));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), text));
     let st = drawn_state(ui, &resp, false);
     ui.painter().rect_filled(r, ui.visuals().widgets.inactive.corner_radius, st.fill);
     let (line, accent) = if ui.is_enabled() { (t.icon, t.accent) } else { (t.text_disabled, t.text_disabled) };
@@ -1617,7 +1617,7 @@ mod tests {
         for (n, events) in frames.into_iter().enumerate() {
             ctx.run_ui(egui::RawInput { events, ..Default::default() }, |ui| {
                 if n == 0 {
-                    ui.memory_mut(|m| m.request_focus(ui.id().with(("combo_edit", "f"))));
+                    ui.memory_mut(|m| m.request_focus(ui.scope_id().with(("combo_edit", "f"))));
                 }
                 let v = if search { font_combo(ui, "f", 150.0, "", items, None) } else { combo(ui, "f", 150.0, "", items, None) };
                 out = out.take().or(v);
@@ -1681,7 +1681,7 @@ mod tests {
             crate::theme::apply(&ctx, appearance);
             let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
                 if focused {
-                    ui.memory_mut(|m| m.request_focus(ui.id().with(("combo_edit", "f"))));
+                    ui.memory_mut(|m| m.request_focus(ui.scope_id().with(("combo_edit", "f"))));
                 }
                 combo(ui, "f", 150.0, "12", &sizes, None);
             });

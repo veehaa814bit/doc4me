@@ -172,7 +172,7 @@ pub fn popup(app: &mut WordApp, ctx: &egui::Context) {
     let mut close = false;
     // (commit, then go to the next or previous field)
     let mut commit: Option<Option<bool>> = None;
-    let area = egui::Area::new(egui::Id::new("form_field_popup")).order(egui::Order::Foreground).fixed_pos(pos2(anchor.min.x, anchor.max.y + 2.0));
+    let area = egui::Area::new(egui::Id::unique("form_field_popup")).order(egui::Order::Foreground).fixed_pos(pos2(anchor.min.x, anchor.max.y + 2.0));
     let shown = area.show(ctx, |ui| {
         egui::Frame::popup(ui.style()).fill(t.menu).show(ui, |ui| match (&f.kind, pop.text.as_mut()) {
             (FormKind::DropDown { entries, .. }, _) => {

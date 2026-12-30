@@ -470,6 +470,11 @@ pub fn install_fonts_extra(ctx: &egui::Context, prefer_hans: bool, system_cjk: b
     let mut fonts = font_definitions(prefer_hans, system_cjk);
     add_fallback_faces(&mut fonts, faces);
     ctx.set_fonts(fonts);
+    // A build without the CJK faces draws boxes for them, in its tests too.
+    #[cfg(test)]
+    if doc4me_fonts::ui_cjk_fonts(prefer_hans).is_empty() {
+        ctx.set_missing_glyph_policy(egui::MissingGlyphPolicy::Tofu);
+    }
 }
 
 /// Add `faces` after every other font of the interface families.
@@ -648,8 +653,8 @@ pub fn font_definitions(prefer_hans: bool, system_cjk: bool) -> FontDefinitions 
     }
     // Noto faces are appended after the established UI and optional CJK fallbacks. This keeps
     // Inter/Sarabun and the language-specific CJK faces first while covering the additional UI
-    // scripts on every platform, including wasm. Arabic/Hebrew glyph coverage does not imply RTL
-    // UI support: epaint still lacks paragraph bidi and RTL layout.
+    // scripts on every platform, including wasm. egui shapes
+    // these scripts and orders right-to-left text itself.
     for f in UI_SCRIPT_FONTS {
         let regular = format!("{} Regular", f.family);
         let bold = format!("{} Bold", f.family);
@@ -1021,9 +1026,8 @@ mod tests {
                 face_ctx.set_fonts(face_defs);
                 face_ctx.run_ui(egui::RawInput::default(), |_| {}).textures_delta.clear();
                 let missing = face_ctx.fonts_mut(|fonts| {
-                    let mut face_font = fonts.fonts.font(&egui::FontFamily::Proportional);
-                    let charmap = face_font.characters();
-                    text.chars().filter(|c| !c.is_whitespace() && !charmap.get(c).is_some_and(|names| names.contains(&alias))).collect::<Vec<_>>()
+                    let font = egui::FontId::proportional(13.0);
+                    text.chars().filter(|c| !c.is_whitespace() && !fonts.has_glyph(&font, *c)).collect::<Vec<_>>()
                 });
                 assert!(missing.is_empty(), "{script} face {family} {weight} lacks {missing:?}");
             }
@@ -1034,11 +1038,9 @@ mod tests {
             for font in &weights {
                 let expected = format!("{_family} ");
                 let missing: Vec<char> = ctx.fonts_mut(|fonts| {
-                    let mut family_font = fonts.fonts.font(&font.family);
-                    let charmap = family_font.characters();
-                    text.chars()
-                        .filter(|c| !c.is_whitespace() && !charmap.get(c).is_some_and(|names| names.iter().any(|name| name.starts_with(&expected))))
-                        .collect()
+                    let chain = fonts.definitions().families.get(&font.family).cloned().unwrap_or_default();
+                    assert!(chain.iter().any(|name| name.starts_with(&expected)), "{script}: {_family} is not in {font:?}");
+                    text.chars().filter(|c| !c.is_whitespace() && !fonts.has_glyph(font, *c)).collect()
                 });
                 assert!(missing.is_empty(), "{script}, {font:?} lacks {missing:?}");
             }

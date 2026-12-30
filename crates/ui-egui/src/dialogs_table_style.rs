@@ -523,7 +523,7 @@ fn alignment(ui: &mut Ui, align: &mut String) {
                 let y = y + k as f32 * 5.0;
                 ui.painter().line_segment([pos2(x, y), pos2(x + w, y)], Stroke::new(1.3, t.icon));
             }
-            resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, tl!(label)));
+            resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, tl!(label)));
             if resp.on_hover_text(tl!(label)).clicked() {
                 *align = if on { String::new() } else { name.to_string() };
             }

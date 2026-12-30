@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Arabic, Hebrew and Indic text in the ribbon, menus and dialogs now joins and orders its letters correctly.
+- Hindi, Bengali, Tamil and 11 other Indic languages no longer show a warning, and Automatic can choose them. Arabic, Persian, Hebrew, Pashto and Urdu still warn, because the window isn't laid out from right to left yet.
+- Input methods can see the text around the caret in the document, so they can correct a word you already typed.
+- Screen readers hear a name for links in the document, SmartArt items and more check boxes.
+- Building from source needs Rust 1.95 or newer.
 - Commands on a selected table column change only the cells you selected. Links, Paste Formatting, Fit Text, Accept and Reject, Read Aloud, Quick Parts and others used to reach the cells beside them.
 - Finding and replacing in a selected column stays in those cells.
 - More Styles opens the whole gallery of styles, with a preview in the document. Alt, H, L opens it too.

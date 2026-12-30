@@ -37,6 +37,7 @@ fn harness(doc: Document) -> egui_kittest::Harness<'static, WordApp> {
 fn wheel(h: &mut egui_kittest::Harness<'static, WordApp>, dy: f32) {
     h.input_mut().events.push(egui::Event::PointerMoved(egui::pos2(720.0, 500.0)));
     h.input_mut().events.push(egui::Event::MouseWheel {
+        source: egui::MouseWheelSource::Unknown,
         unit: egui::MouseWheelUnit::Point,
         delta: egui::vec2(0.0, dy),
         phase: egui::TouchPhase::Move,

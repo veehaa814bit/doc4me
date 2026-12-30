@@ -210,7 +210,7 @@ pub(crate) fn show(app: &mut WordApp, ctx: &egui::Context) {
     let right_top =
         app.canvas.canvas_rect.map_or(ctx.content_rect().right_top() + egui::vec2(-24.0, 160.0), |r| r.right_top() + egui::vec2(-24.0, 16.0));
     egui::Window::new(tl!("Dictate"))
-        .id(egui::Id::new("dictation"))
+        .id(egui::Id::unique("dictation"))
         .open(&mut open)
         .collapsible(false)
         .resizable(false)

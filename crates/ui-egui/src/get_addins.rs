@@ -152,7 +152,7 @@ pub(crate) fn show(app: &mut WordApp, ctx: &egui::Context) {
     let mut run = None;
     let mut drop_id = None;
     let window = egui::Window::new(tl!("Add-ins"))
-        .id(egui::Id::new("get-addins"))
+        .id(egui::Id::unique("get-addins"))
         .open(&mut open)
         .collapsible(false)
         .resizable(false)

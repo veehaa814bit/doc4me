@@ -10,7 +10,7 @@ use crate::widgets::SteadyPick as _;
 use egui::output::OutputEvent;
 use egui::text::{CCursor, CCursorRange};
 use egui::text_edit::TextEditState;
-use egui::{Context, Event, Id, Key, LayerId, Modifiers, Popup, Response, Ui, WidgetInfo, WidgetType};
+use egui::{Context, Event, Id, Key, LayerId, Modifiers, Popup, Response, Role, Ui, WidgetInfo};
 
 /// What Enter means to a control.
 #[derive(Clone, Copy, PartialEq)]
@@ -24,11 +24,11 @@ enum Kind {
 
 impl Kind {
     fn of(info: &WidgetInfo) -> Self {
-        match info.typ {
-            WidgetType::Checkbox | WidgetType::RadioButton => Kind::Toggle,
+        match info.role {
+            Role::CheckBox | Role::RadioButton => Kind::Toggle,
             // A row or tile that can be chosen: Enter chooses it for the OK it also is.
-            WidgetType::Button if info.selected.is_some() => Kind::Field,
-            WidgetType::Button | WidgetType::Link | WidgetType::ColorButton | WidgetType::CollapsingHeader => Kind::Button,
+            Role::Button if info.selected.is_some() => Kind::Field,
+            Role::Button | Role::Link | Role::ColorWell | Role::DisclosureTriangle => Kind::Button,
             _ => Kind::Field,
         }
     }
@@ -39,7 +39,7 @@ impl Kind {
 /// window takes the key first.
 pub(crate) fn escape_leaves(ctx: &Context, layer: LayerId) -> bool {
     // egui takes the focus away with the Escape itself, so what counts is where it was before.
-    let key = Id::new("doc4me.keyboardInWindow").with(layer);
+    let key = Id::unique("doc4me.keyboardInWindow").with(layer);
     let was_inside = ctx.data(|d| d.get_temp::<bool>(key)).unwrap_or(false);
     let leaves = was_inside && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
     let focus = ctx.memory(|m| m.focused()).and_then(|id| ctx.read_response(id));
@@ -49,11 +49,11 @@ pub(crate) fn escape_leaves(ctx: &Context, layer: LayerId) -> bool {
 }
 
 fn held_key() -> Id {
-    Id::new("doc4me.dialogHeld")
+    Id::unique("doc4me.dialogHeld")
 }
 
 fn lines_key() -> Id {
-    Id::new("doc4me.dialogLines")
+    Id::unique("doc4me.dialogLines")
 }
 
 /// `field` has several lines: Enter starts a new one.
