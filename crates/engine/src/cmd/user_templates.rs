@@ -94,7 +94,7 @@ pub fn check_dir(dir: &str) -> Result<(), CmdError> {
         return Err(CmdError::Params("templates aren't listed from a network folder".into()));
     }
     if !std::path::Path::new(d).is_absolute() {
-        return Err(CmdError::Params(format!("`dir`: {d:?} isn't a full path")));
+        return Err(CmdError::Params(format!("`dir`: \"{d}\" isn't a full path")));
     }
     Ok(())
 }

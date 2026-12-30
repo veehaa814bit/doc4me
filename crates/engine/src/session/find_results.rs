@@ -27,15 +27,48 @@ pub struct FoundIn {
     story: StoryRef,
     /// The selection the search was limited to, with the story's blocks as they were then.
     scope: Option<(Pos, Pos, Vec<Arc<Block>>)>,
+    /// Of a selection of cells, which ones, and how many cells each row of their table had.
+    cells: Option<Cells>,
+}
+
+/// The cells a search was limited to: the matches in the cells beside a column aren't its matches.
+#[derive(Clone, Debug)]
+struct Cells {
+    /// How many steps the path of their table has.
+    depth: usize,
+    picked: std::collections::BTreeSet<(usize, usize)>,
+    shape: Vec<usize>,
+}
+
+impl Cells {
+    fn holds(&self, at: &Pos) -> bool {
+        let step = |i: usize| at.path.0.get(self.depth.saturating_add(i)).map(|n| *n as usize);
+        step(0).zip(step(1)).is_some_and(|cell| self.picked.contains(&cell))
+    }
 }
 
 impl Session {
     /// Keep `found` as the current results: every match in `story`, or in `scope` of it.
     pub(crate) fn set_find_results(&mut self, found: Vec<(Pos, Pos)>, story: StoryRef, scope: Option<(Pos, Pos)>) {
+        let cells = scope.as_ref().and_then(|(a, b)| self.cells_searched(a, b));
+        self.set_results(found, story, scope, cells);
+    }
+
+    /// The selected cells, when a search from `a` to `b` is limited to them.
+    fn cells_searched(&self, a: &Pos, b: &Pos) -> Option<Cells> {
+        let sel = self.selected_table_cells().filter(|t| t.sel.ordered() == (a.clone(), b.clone()))?;
+        Some(Cells { depth: sel.table.0.len(), picked: sel.cells.clone(), shape: self.table_shape(sel.story, &sel.table)? })
+    }
+
+    fn table_shape(&self, story: StoryRef, table: &Path) -> Option<Vec<usize>> {
+        Some(self.doc.table(story, table)?.rows.iter().map(|r| r.cells.len()).collect())
+    }
+
+    fn set_results(&mut self, found: Vec<(Pos, Pos)>, story: StoryRef, scope: Option<(Pos, Pos)>, cells: Option<Cells>) {
         let scope = scope.and_then(|(a, b)| self.doc.story(story).map(|blocks| (a, b, blocks.clone())));
         let key = self.key_of_search(story, scope.is_some());
         self.find.results = found;
-        self.find.found_in = Some(FoundIn { key, document: self.document_id(), rev: self.rev(), story, scope });
+        self.find.found_in = Some(FoundIn { key, document: self.document_id(), rev: self.rev(), story, scope, cells });
     }
 
     /// The key a search of `story` with the settings as they are now has.
@@ -84,6 +117,12 @@ impl Session {
         }
     }
 
+    /// The results of a search limited to a selection, for [`Self::keep_find_scope`].
+    pub(crate) fn scoped_find(&self) -> Option<(Vec<(Pos, Pos)>, Option<FoundIn>)> {
+        let from = self.find.found_in.as_ref().filter(|from| from.scope.is_some())?;
+        Some((self.find.results.clone(), Some(from.clone())))
+    }
+
     /// Put back the results `kept` of a search limited to a selection that a Replace searched over.
     pub(crate) fn keep_find_scope(&mut self, (results, from): (Vec<(Pos, Pos)>, Option<FoundIn>)) {
         if from.as_ref().is_some_and(|f| f.scope.is_some()) {
@@ -110,16 +149,23 @@ impl Session {
             }
             (_, None) => None,
         };
-        let Some(scope) = scope else {
+        // The cells can only be told by their numbers: a table with other rows or columns ends the search.
+        let same_cells = |s: &Self| match (&from.cells, &scope) {
+            (Some(cells), Some(Some((a, _)))) => {
+                a.path.0.get(..cells.depth).and_then(|p| s.table_shape(from.story, &Path(p.to_vec()))).is_some_and(|shape| shape == cells.shape)
+            }
+            _ => true,
+        };
+        let Some(scope) = scope.clone().filter(|_| same_cells(self)) else {
             self.clear_find_results();
             return &self.find.results;
         };
         let mut found = crate::cmd::edit::search(self, from.story).unwrap_or_default();
         if let Some((a, b)) = &scope {
-            found.retain(|(x, y)| x >= a && y <= b);
+            found.retain(|(x, y)| x >= a && y <= b && from.cells.as_ref().is_none_or(|cells| cells.holds(x) && cells.holds(y)));
         }
         self.find.current = self.find.current.min(found.len().saturating_sub(1));
-        self.set_find_results(found, from.story, scope);
+        self.set_results(found, from.story, scope, from.cells);
         &self.find.results
     }
 }

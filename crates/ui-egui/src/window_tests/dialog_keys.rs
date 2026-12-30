@@ -257,3 +257,41 @@ fn a_colour_field_says_its_name_and_colour() {
     let h = open("newTableStyle").unwrap();
     assert!(said(&h, "Font color: No Color") && said(&h, "Fill color: No Color"));
 }
+
+/// Escape closes Online Pictures and the Translator from their own fields; while the page has the
+/// keyboard it is the page's.
+#[test]
+fn escape_closes_a_window_beside_the_page_only_from_inside_it() {
+    type Is = fn(&crate::WordApp) -> bool;
+    let windows: [(&str, Role, Option<&str>, Is); 2] = [
+        ("insert.onlinePicture", Role::TextInput, None, |a| a.online_pictures.is_some()),
+        ("review.translate", Role::Button, Some("Translator"), |a| a.translator.is_some()),
+    ];
+    for (name, role, within, shown) in windows {
+        let mut a = app();
+        a.autosave = false;
+        a.run("text.insert", json!({"text": "Lanterns"})).unwrap();
+        a.run(name, json!({})).unwrap();
+        let mut h = harness(a);
+        frames(&mut h, 4);
+        assert!(shown(h.state()), "{name} opens");
+
+        h.state_mut().canvas.want_focus = true;
+        frames(&mut h, 3);
+        if h.state().canvas.focused {
+            press(&mut h, Key::Escape);
+            assert!(shown(h.state()), "{name}: the page had the keyboard");
+        }
+
+        let window = within.map(|title| h.get(By::new().role(Role::Window).label(title)).rect());
+        let field = h
+            .query_all(By::new().role(role))
+            .find(|n| window.is_none_or(|w| w.contains(n.rect().center())))
+            .unwrap_or_else(|| panic!("{name} has a field"));
+        field.focus();
+        frames(&mut h, 3);
+        press(&mut h, Key::Escape);
+        assert!(!shown(h.state()), "{name}: Escape closes it");
+        assert_eq!(h.state().session.doc.body[0].as_para().map(|p| p.text.as_str()), Some("Lanterns"));
+    }
+}

@@ -19,6 +19,20 @@ const PAGES: [(&str, &str); 10] = [
     ("options", "Options"),
 ];
 
+/// The pages' KeyTips after Alt, F: Word's letters.
+pub(crate) const KEYTIPS: [(&str, &str); 10] = [
+    ("home", "H"),
+    ("new", "N"),
+    ("open", "O"),
+    ("info", "I"),
+    ("save", "S"),
+    ("saveAs", "A"),
+    ("print", "P"),
+    ("export", "E"),
+    ("close", "C"),
+    ("options", "T"),
+];
+
 pub fn show(app: &mut WordApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
     let mac = app.integrated_titlebar;
@@ -75,34 +89,15 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
                     if active { semibold(14.0) } else { medium(14.0) },
                     egui::Color32::WHITE,
                 );
+                if app.ui.keytips == crate::keytips::Phase::Backstage
+                    && let Some((_, letter)) = KEYTIPS.iter().find(|(page, _)| *page == id)
+                {
+                    // Over the end of the page's name.
+                    let at = Rect::from_center_size(pos2(r.max.x - 28.0, r.center().y), vec2(20.0, 17.0));
+                    app.keytip_rects.push((at, (*letter).into()));
+                }
                 if resp.clicked() {
-                    app.page_error.clear();
-                    match id {
-                        // A document without a file goes to the Save As page (as in Word) instead
-                        // of `file.save`, which would also open the native Save As dialog.
-                        // In the browser a save is a download, so it saves right away.
-                        "save" if app.session.path.is_none() && app.services.download.is_none() => {
-                            app.ui.backstage_page = "saveAs".into();
-                        }
-                        "save" => {
-                            let r = app.run("file.save", json!({}));
-                            if r.is_ok_and(|v| v.get("saved").and_then(serde_json::Value::as_bool) == Some(true) || v.get("downloaded").is_some()) {
-                                app.ui.backstage = false;
-                                app.canvas.want_focus = true;
-                            } else {
-                                app.ui.backstage_page = "saveAs".into();
-                            }
-                        }
-                        "saveAs" => {
-                            app.ui.backstage_page = "saveAs".into();
-                        }
-                        // Not a page: `file.close` asks Save / Don't Save / Cancel first when there
-                        // are unsaved changes, and Cancel leaves the Backstage where it was.
-                        "close" => {
-                            let _ = app.run("file.close", json!({}));
-                        }
-                        _ => app.ui.backstage_page = id.into(),
-                    }
+                    go(app, id);
                 }
             }
             ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
@@ -133,6 +128,32 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
     });
 }
 
+/// What the File page's list does with `id`: turns to the page, or saves or closes the document.
+pub(crate) fn go(app: &mut WordApp, id: &str) {
+    app.page_error.clear();
+    match id {
+        // A document without a file goes to the Save As page (as in Word) instead of `file.save`,
+        // which would also open the native Save As dialog. In the browser a save is a download, so
+        // it saves right away.
+        "save" if app.session.path.is_none() && app.services.download.is_none() => app.ui.backstage_page = "saveAs".into(),
+        "save" => {
+            let r = app.run("file.save", json!({}));
+            if r.is_ok_and(|v| v.get("saved").and_then(serde_json::Value::as_bool) == Some(true) || v.get("downloaded").is_some()) {
+                app.ui.backstage = false;
+                app.canvas.want_focus = true;
+            } else {
+                app.ui.backstage_page = "saveAs".into();
+            }
+        }
+        // Not a page: `file.close` asks Save / Don't Save / Cancel first when there are unsaved
+        // changes, and Cancel leaves the Backstage where it was.
+        "close" => {
+            let _ = app.run("file.close", json!({}));
+        }
+        _ => app.ui.backstage_page = id.into(),
+    }
+}
+
 fn heading(ui: &mut Ui, s: &str) {
     ui.label(egui::RichText::new(tl!(s)).font(semibold(26.0)));
     ui.add_space(16.0);
@@ -149,30 +170,66 @@ fn template_page(ui: &mut Ui, label: &str) -> (Rect, egui::Response) {
     (r, resp)
 }
 
+/// The first page of a new document from `template`, on the region's paper; a blank one with the defaults the
+/// user has set, also in another window. Drawn once for each of these.
+pub(crate) fn template_picture(ctx: &egui::Context, app: &WordApp, template: &str) -> Option<egui::TextureHandle> {
+    let ppp = ctx.pixels_per_point();
+    let region = app.session.region();
+    let revision = format!("{ppp}:{region:?}:{}", if template == "blank" { defaults_stamp(ctx, app) } else { 0 });
+    let slot = egui::Id::new(("template_picture", template));
+    if let Some((of, picture)) = ctx.data(|d| d.get_temp::<(String, egui::TextureHandle)>(slot))
+        && of == revision
+    {
+        return Some(picture);
+    }
+    let mut s = doc4me_engine::Session::new(doc4me_doc::Document::new());
+    s.system_region = region;
+    s.normal_store = app.session.normal_store.clone();
+    let _ = s.run("file.new", &json!({"template": template}));
+    let layout = s.export_layout();
+    let page = layout.pages.first()?;
+    let scale = (150.0 / page.w.max(1.0)).min(194.0 / page.h.max(1.0)) * ppp;
+    let img = doc4me_render::render_page(&s.doc, page, scale, &crate::canvas::screen_render_options());
+    let px = img.to_straight();
+    let size = [img.width as usize, img.height as usize];
+    let picture = ctx.load_texture(format!("tpl:{template}"), egui::ColorImage::from_rgba_unmultiplied(size, &px), egui::TextureOptions::LINEAR);
+    ctx.data_mut(|d| d.insert_temp(slot, (revision, picture.clone())));
+    Some(picture)
+}
+
+/// Changes with the defaults new documents start from. The stored template is read at most once a second while
+/// the page is shown: another window may have saved one.
+fn defaults_stamp(ctx: &egui::Context, app: &WordApp) -> u64 {
+    use std::hash::{Hash as _, Hasher as _};
+    let Some(store) = &app.session.normal_store else { return 0 };
+    let slot = egui::Id::new("normal_template_stamp");
+    let now = ctx.input(|i| i.time);
+    ctx.request_repaint_after(std::time::Duration::from_secs(1));
+    if let Some((at, stamp)) = ctx.data(|d| d.get_temp::<(f64, u64)>(slot))
+        && (at..at + 1.0).contains(&now)
+    {
+        return stamp;
+    }
+    let stamp = store.load().ok().flatten().map_or(0, |bytes| {
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        bytes.hash(&mut h);
+        h.finish()
+    });
+    ctx.data_mut(|d| d.insert_temp(slot, (now, stamp)));
+    stamp
+}
+
 fn template_tile(ui: &mut Ui, app: &mut WordApp, label: &str, template: &str) {
     ui.vertical(|ui| {
         // The label sits right under the thumbnail whatever row gap the gallery uses.
         ui.spacing_mut().item_spacing.y = 0.0;
         let (r, resp) = template_page(ui, tl!(label));
-        let ppp = ui.ctx().pixels_per_point();
-        let key = format!("tpl:{template}:{ppp}");
-        let tex = ui.ctx().data(|d| d.get_temp::<egui::TextureHandle>(egui::Id::new(&key))).or_else(|| {
-            let mut s = doc4me_engine::Session::new(doc4me_doc::Document::new());
-            let _ = s.run("file.new", &json!({"template": template}));
-            let l = s.export_layout();
-            let page = l.pages.first()?;
-            let img = doc4me_render::render_page(&s.doc, page, 150.0 / page.w * ppp, &crate::canvas::screen_render_options());
-            let px = img.to_straight();
-            let h = ui.ctx().load_texture(
-                &key,
-                egui::ColorImage::from_rgba_unmultiplied([img.width as usize, img.height as usize], &px),
-                egui::TextureOptions::LINEAR,
-            );
-            ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new(&key), h.clone()));
-            Some(h)
-        });
-        if let Some(h) = tex {
-            ui.painter().image(h.id(), r.shrink(1.0), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), egui::Color32::WHITE);
+        if let Some(h) = template_picture(ui.ctx(), app, template) {
+            // The page in its own shape (A4 and landscape too), as large as the tile has room for.
+            let (room, size) = (r.shrink(1.0), h.size_vec2());
+            let scale = (room.width() / size.x.max(1.0)).min(room.height() / size.y.max(1.0));
+            let at = Rect::from_center_size(room.center(), size * scale);
+            ui.painter().image(h.id(), at, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), egui::Color32::WHITE);
         }
         ui.label(egui::RichText::new(tl!(label)).font(regular(12.5)));
         if resp.clicked() {
@@ -385,6 +442,10 @@ pub(crate) fn just_shown(ctx: &egui::Context, id: &'static str) -> bool {
 }
 
 fn open_list(app: &mut WordApp, ui: &mut Ui) {
+    // The browser gives a picked file's contents and name, not where it is: there is nothing to open again.
+    if cfg!(target_arch = "wasm32") {
+        return;
+    }
     let t = Tokens::get(ui.ctx());
     let width = ui.available_width().min(700.0);
     ui.allocate_ui_with_layout(vec2(width, 24.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
@@ -413,7 +474,14 @@ fn open_list(app: &mut WordApp, ui: &mut Ui) {
         let missing = app.recent_files.is_missing(&p);
         let name = std::path::Path::new(&p).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or(p.clone());
         let (r, resp) = ui.allocate_exact_size(vec2(width, 40.0), Sense::click());
-        let said = if missing { format!("{name}, {}", tl!("File not found")) } else { name.clone() };
+        let changed = app.recent_files.changed(&p);
+        // Right of the name's row, clear of the remove button; a screen reader says it after the name.
+        let note = if missing { Some(tl!("File not found")) } else { changed };
+        let said = match (missing, changed) {
+            (true, _) => format!("{name}, {}", tl!("File not found")),
+            (false, Some(when)) => format!("{name}, {}", crate::i18n::fmt(tl!("Modified {date}"), &[("date", when)])),
+            (false, None) => name.clone(),
+        };
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &said));
         let x_rect = Rect::from_center_size(pos2(r.max.x - 20.0, r.center().y), vec2(26.0, 26.0));
         let hovered = ui.rect_contains_pointer(r);
@@ -426,12 +494,19 @@ fn open_list(app: &mut WordApp, ui: &mut Ui) {
             ui.painter().rect_filled(r, 4.0, t.hover);
         }
         icons::paint(ui.painter(), Rect::from_center_size(pos2(r.min.x + 18.0, r.center().y), vec2(22.0, 22.0)), "printLayout", t.icon, t.accent);
-        ui.painter().text(pos2(r.min.x + 40.0, r.min.y + 13.0), Align2::LEFT_CENTER, &name, medium(13.0), if missing { t.text_dim } else { t.text });
-        if missing {
-            // Right of the name's row, clear of the remove button.
-            ui.painter().text(pos2(r.max.x - 40.0, r.min.y + 13.0), Align2::RIGHT_CENTER, tl!("File not found"), regular(11.0), t.text_dim);
+        let mut room = r.max.x - 40.0;
+        if let Some(note) = note {
+            room = ui.painter().text(pos2(room, r.min.y + 13.0), Align2::RIGHT_CENTER, note, regular(11.0), t.text_dim).min.x - 12.0;
         }
-        ui.painter().text(pos2(r.min.x + 40.0, r.min.y + 29.0), Align2::LEFT_CENTER, &p, regular(11.0), t.text_dim);
+        // One line each, cut at the end where the row is too narrow for it.
+        let line = |text: &str, font: egui::FontId, ink: egui::Color32, y: f32, end: f32| {
+            let mut job = egui::text::LayoutJob::simple_singleline(text.to_string(), font, ink);
+            job.wrap = egui::text::TextWrapping::truncate_at_width((end - r.min.x - 40.0).max(0.0));
+            let galley = ui.painter().layout_job(job);
+            ui.painter().galley(pos2(r.min.x + 40.0, r.min.y + y - galley.size().y / 2.0), galley, ink);
+        };
+        line(&name, medium(13.0), if missing { t.text_dim } else { t.text }, 13.0, room);
+        line(&p, regular(11.0), t.text_dim, 29.0, r.max.x - 40.0);
         let mut remove = false;
         if let Some(x) = &x_resp {
             if x.hovered() {
@@ -441,20 +516,20 @@ fn open_list(app: &mut WordApp, ui: &mut Ui) {
             remove = x.clicked();
         }
         resp.context_menu(|ui| {
-            if ui.button(tl!("Open")).clicked() {
+            if crate::widgets::menu_choice(ui, tl!("Open")).clicked() {
                 leave_with(app, "file.open", json!({"path": p}));
                 ui.close();
             }
-            if ui.button(tl!("Copy path")).clicked() {
+            if crate::widgets::menu_choice(ui, tl!("Copy path")).clicked() {
                 let _ = app.run("ui.recentCopyPath", json!({"path": p}));
                 ui.close();
             }
-            if ui.button(tl!("Remove from list")).clicked() {
+            if crate::widgets::menu_choice(ui, tl!("Remove from list")).clicked() {
                 let _ = app.run("ui.recentRemove", json!({"path": p}));
                 ui.close();
             }
             ui.separator();
-            if ui.button(tl!("Clear all")).clicked() {
+            if crate::widgets::menu_choice(ui, tl!("Clear all")).clicked() {
                 let _ = app.run("ui.recentClear", json!({}));
                 ui.close();
             }
@@ -556,6 +631,15 @@ fn save_as_page(app: &mut WordApp, ui: &mut Ui) {
     page_refusal(app, ui);
     if ui.button(egui::RichText::new(tl!("Browse…")).font(medium(14.0))).clicked() {
         app.save_as_dialog();
+    }
+    // Linux and the BSDs: as on the Open page, for a system dialog that doesn't show up.
+    #[cfg(all(unix, not(target_os = "macos"), not(target_arch = "wasm32")))]
+    if ui
+        .button(egui::RichText::new(tl!("Browse in Doc4Me…")).font(medium(14.0)))
+        .on_hover_text(tl!("Choose where to save with Doc4Me's own browser when the system file dialog doesn't appear."))
+        .clicked()
+    {
+        let _ = app.run("ui.fileBrowser", json!({"purpose": "save"}));
     }
     if ui.button(tl!("Save as Word Template…")).clicked() {
         let _ = app.run("ui.saveAsTemplate", json!({}));

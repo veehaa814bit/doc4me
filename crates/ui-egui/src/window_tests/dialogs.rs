@@ -126,3 +126,51 @@ fn dialogs_draw_their_captions_and_previews() {
         }
     }
 }
+
+/// Symbol… in Define New Bullet picks the character in the Symbol dialog: OK brings it back to the form with its font,
+/// Cancel and the title bar's Close bring the form back as it was. Nothing goes into the text.
+#[test]
+fn the_character_of_a_bullet_is_picked_in_the_symbol_dialog() {
+    use crate::dialogs::Dialog;
+    use crate::window_rig::{BuildApp as _, Window, builder, frames};
+    use egui_kittest::kittest::{By, Queryable as _};
+    use serde_json::json;
+    let mut a = crate::WordApp::new(doc4me_engine::Session::new(doc4me_doc::Document::from_text("One")), Default::default());
+    a.run("ui.dialog", json!({"name": "defineBullet"})).unwrap();
+    let mut h = builder().with_size(egui::vec2(1300.0, 850.0)).build_app(a);
+    frames(&mut h, 4);
+    let press = |h: &mut Window, label: &str| {
+        h.query_all(By::new().role(egui::accesskit::Role::Button).label(label)).last().unwrap_or_else(|| panic!("no {label}")).click();
+        frames(h, 4);
+    };
+    let form = |h: &Window| match &h.state().dialog {
+        Some(Dialog::DefineBullet { form }) => (form.ch.clone(), form.font.clone(), form.align.clone()),
+        d => panic!("{:?}", d.as_ref().map(Dialog::name)),
+    };
+    h.get_by_label("Center").click();
+    frames(&mut h, 2);
+    press(&mut h, "Symbol…");
+    assert!(h.state().dialog.as_ref().is_some_and(|d| d.name() == "symbol" && !d.modeless()), "the picker blocks the window");
+    assert!(h.query_by_label("Special Characters").is_none(), "only a font's characters");
+    let code = h.get_all_by_role(egui::accesskit::Role::TextInput).find(|n| n.value().as_deref() == Some("2022"));
+    code.expect("it starts at the bullet's own character").focus();
+    frames(&mut h, 2);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.event(egui::Event::Text("2020".into()));
+    frames(&mut h, 3);
+    press(&mut h, "OK");
+    assert_eq!(form(&h), ("†".into(), String::new(), "center".into()));
+    for leave in ["Cancel", "Close window"] {
+        press(&mut h, "Symbol…");
+        let cell = h.query_all(By::new().label("§")).next().expect("the grid shows Latin-1").rect().center();
+        h.event(egui::Event::PointerMoved(cell));
+        press(&mut h, leave);
+        assert_eq!(form(&h), ("†".into(), String::new(), "center".into()), "{leave}");
+    }
+    press(&mut h, "OK");
+    assert!(h.state().dialog.is_none());
+    let app = h.state();
+    let para = app.session.doc.para_at(&doc4me_doc::Pos::body(0, 0)).unwrap();
+    let list = app.session.doc.styles.resolve_para(&para.props).numbering.expect("a list");
+    assert_eq!((para.text.as_str(), app.session.doc.numbering.level(list.num, list.level).unwrap().text.as_str()), ("One", "†"));
+}

@@ -778,6 +778,11 @@ pub fn revision_local_date(r: &Revision) -> String {
     shown_minutes(&if r.date_utc.is_empty() { r.date.clone() } else { word_date_of(&r.date_utc) })
 }
 
+/// The instant `unix` (seconds since the epoch) on this computer's clock: `YYYY-MM-DD HH:MM`.
+pub fn local_minutes(unix: u64) -> String {
+    shown_minutes(&iso_from_unix_secs(shift_secs(unix, local_offset_secs_at(unix))))
+}
+
 /// The date and time of day of an ISO-8601 time, to the minute: `YYYY-MM-DD HH:MM`.
 fn shown_minutes(iso: &str) -> String {
     let iso: String = iso.chars().take(16).collect();

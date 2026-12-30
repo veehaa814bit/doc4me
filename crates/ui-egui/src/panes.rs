@@ -4,7 +4,7 @@
 
 use crate::widgets::SteadyPick as _;
 use doc4me_doc::{Pos, StoryRef};
-use egui::{Stroke, Ui, vec2};
+use egui::{Rect, Stroke, Ui, vec2};
 use serde_json::{Value, json};
 
 use crate::WordApp;
@@ -72,27 +72,56 @@ fn dock_request() -> egui::Id {
     egui::Id::new("task_pane_dock_request")
 }
 
+/// Where a floating pane was left, brought back inside `screen`, which may be smaller than it was.
+fn saved_rect(app: &WordApp, key: &str, screen: Rect) -> Option<Rect> {
+    let [x, y, w, h] = *app.ui.pane_rects.get(key)?;
+    if ![x, y, w, h].iter().all(|n| n.is_finite()) || w <= 0.0 || h <= 0.0 {
+        return None;
+    }
+    let size = vec2(w.max(160.0), h.max(120.0)).min(screen.size());
+    let at = egui::pos2(x.min(screen.max.x - size.x).max(screen.min.x), y.min(screen.max.y - size.y).max(screen.min.y));
+    Some(Rect::from_min_size(at, size))
+}
+
 /// Show a task pane where the user keeps it: docked on the left or right, or floating over the
 /// document. `usual` is its side until it is moved.
 pub(crate) fn dock(app: &mut WordApp, ui: &mut Ui, key: &'static str, usual: &str, width: f32, add: impl FnOnce(&mut WordApp, &mut Ui)) {
     let t = Tokens::get(ui.ctx());
     let frame = egui::Frame::NONE.fill(t.panel).inner_margin(10).stroke(Stroke::new(1.0, t.border));
     let place = place(app, key, usual).to_string();
+    let screen = ui.ctx().content_rect();
+    let left = saved_rect(app, key, screen).unwrap_or_else(|| {
+        let at = egui::pos2((screen.center().x - width / 2.0).max(screen.min.x), screen.min.y + 160.0);
+        Rect::from_min_size(at, vec2(width, 420.0))
+    });
+    let floats = place == "float";
     let contents = |ui: &mut Ui| {
+        // As large as the user made it, not only as large as what it shows now.
+        if floats {
+            ui.set_min_size(ui.available_size());
+        }
         crate::ribbon_keys::stop(ui, crate::ribbon_keys::Region::Pane, ui.max_rect());
         add(app, ui);
     };
-    if place == "float" {
-        let screen = ui.ctx().content_rect();
-        egui::Window::new(key)
+    if floats {
+        let shown = egui::Window::new(key)
             .id(egui::Id::new(("task_pane_float", key)))
             .title_bar(false)
             .resizable(true)
-            .default_pos(egui::pos2((screen.center().x - width / 2.0).max(screen.min.x), screen.min.y + 160.0))
-            .default_size(vec2(width, 420.0))
+            .default_rect(left)
             .constrain_to(screen)
             .frame(frame.corner_radius(6).shadow(ui.style().visuals.window_shadow))
             .show(ui.ctx(), contents);
+        // Kept for the next start once a drag of the pane or of its edge is over.
+        if let Some(shown) = shown
+            && !ui.input(|i| i.pointer.any_down())
+        {
+            let r = shown.response.rect;
+            let now = [r.min.x, r.min.y, r.width(), r.height()];
+            if now.iter().all(|n| n.is_finite()) && app.ui.pane_rects.get(key) != Some(&now) {
+                app.ui.pane_rects.insert(key.into(), now);
+            }
+        }
     } else {
         // Each side keeps its own width.
         let id = egui::Id::new((key, place == "left"));
@@ -402,7 +431,11 @@ fn nav(app: &mut WordApp, ui: &mut Ui) {
                 job.append(pre, 0.0, fmt(ui.visuals().text_color()));
                 // The match is marked the way Find marks it on the page, per theme (#656).
                 let mark = Tokens::get(ui.ctx()).find_highlight;
-                job.append(hit, 0.0, egui::TextFormat { font_id: semibold(12.0), background: mark, color: ui.visuals().text_color(), ..Default::default() });
+                job.append(
+                    hit,
+                    0.0,
+                    egui::TextFormat { font_id: semibold(12.0), background: mark, color: ui.visuals().text_color(), ..Default::default() },
+                );
                 job.append(post, 0.0, fmt(ui.visuals().text_color()));
                 job.wrap.max_width = ui.available_width();
                 if ui.add(egui::Button::new(job).frame(false)).clicked() {
@@ -412,56 +445,7 @@ fn nav(app: &mut WordApp, ui: &mut Ui) {
                 ui.separator();
             }
         }
-        _ => {
-            let caret = app.session.sel.focus.clone();
-            let mut current: Option<usize> = None;
-            let mut items = Vec::new();
-            // Read numbered heading labels from the rendered first line, as the page shows them.
-            let numbers: std::collections::HashMap<doc4me_doc::Path, String> = app
-                .session
-                .layout()
-                .pages
-                .iter()
-                .flat_map(|page| &page.items)
-                .filter_map(|item| match item {
-                    doc4me_layout::Placed::Lines { story: StoryRef::Body, path, para, l0: 0, .. } => {
-                        para.label.as_ref().map(|label| (path.clone(), label.text.trim().to_string())).filter(|(_, text)| !text.is_empty())
-                    }
-                    _ => None,
-                })
-                .collect();
-            for path in app.session.doc.para_paths(StoryRef::Body) {
-                let Some(p) = app.session.doc.para(StoryRef::Body, &path) else { continue };
-                let rp = app.session.doc.styles.resolve_para(&p.props);
-                if let Some(lv) = rp.outline_level {
-                    let txt = p.plain_text().trim().to_string();
-                    if txt.is_empty() || rp.style.starts_with("TOC") {
-                        continue;
-                    }
-                    if path <= caret.path {
-                        current = Some(items.len());
-                    }
-                    let txt = match numbers.get(&path) {
-                        Some(number) => format!("{number} {txt}"),
-                        None => txt,
-                    };
-                    items.push((path, lv, txt));
-                }
-            }
-            if items.is_empty() {
-                ui.label(egui::RichText::new(tl!("Create an interactive outline of your document.\n\nIt's a great way to keep track of where you are or quickly move your content around.\n\nTo get started, go to the Home tab and apply Heading styles to the headings in your document.")).weak());
-            }
-            for (i, (path, lv, txt)) in items.into_iter().enumerate() {
-                if nav_heading(ui, lv, &txt, current == Some(i)).clicked() {
-                    let _ = app.run("caret.set", json!({"pos": Pos { story: StoryRef::Body, path, off: 0 }}));
-                    // Align the chosen heading's page immediately against this pane, rather
-                    // than the indeterminate minimum movement from scroll_to_rect.
-                    app.canvas.nav_to_caret = true;
-                    app.canvas.scroll_to_caret = false;
-                    app.canvas.want_focus = true;
-                }
-            }
-        }
+        _ => crate::nav_tree::show(app, ui),
     });
 }
 
@@ -683,22 +667,6 @@ fn page_content_key(page: &doc4me_layout::Page) -> u64 {
     hasher.finish()
 }
 
-/// Constrain each heading to the available pane width so long document text cannot
-/// enlarge the panel. The full heading stays accessible on hover. The text keeps to the left
-/// (the trailing `grow` atom takes the spare width), so the levels' indents line up.
-fn nav_heading(ui: &mut Ui, level: u8, text: &str, selected: bool) -> egui::Response {
-    ui.horizontal(|ui| {
-        ui.add_space(level as f32 * 14.0);
-        let label = egui::RichText::new(text).font(if level == 0 { semibold(12.5) } else { regular(12.5) });
-        ui.add_sized(
-            vec2(ui.available_width(), ui.spacing().interact_size.y),
-            egui::Button::selectable(selected, (label, egui::Atom::grow())).truncate(),
-        )
-        .on_hover_text(text)
-    })
-    .inner
-}
-
 /// Items collected by Copy and Cut, newest first; clicking one pastes it at the caret.
 fn clipboard(app: &mut WordApp, ui: &mut Ui) {
     if header(ui, "Clipboard") {
@@ -810,11 +778,11 @@ fn styles(app: &mut WordApp, ui: &mut Ui) {
                     app.canvas.want_focus = true;
                 }
                 r.context_menu(|ui| {
-                    if ui.button(tl!("Modify…")).clicked() {
+                    if crate::widgets::menu_choice(ui, tl!("Modify…")).clicked() {
                         app.dialog = crate::dialogs::Dialog::modify_style(app, &id);
                         ui.close();
                     }
-                    if ui.button(tl!("Update to Match Selection")).clicked() {
+                    if crate::widgets::menu_choice(ui, tl!("Update to Match Selection")).clicked() {
                         let _ = app.run("styles.updateToMatch", json!({"style": id}));
                         ui.close();
                     }
@@ -1137,16 +1105,25 @@ pub(crate) fn has_drafts(app: &WordApp, document: u64) -> bool {
     })
 }
 
+/// As if `text` were being typed over comment `id` of `document`.
+#[cfg(test)]
+pub(crate) fn type_draft(ctx: &egui::Context, document: u64, id: u32, text: &str) {
+    ctx.data_mut(|d| d.insert_temp(edit_key(document, id), text.to_string()));
+}
+
 /// Before the discussion of comment `v` names is resolved: what is still being typed in it is written,
-/// as a resolved comment is read-only. Drafts in other discussions stay drafts.
-pub(crate) fn flush_discussion(app: &mut WordApp, v: &Value) {
-    let Ok(id) = doc4me_engine::cmd::review::resolve_comment_target(&app.session, v) else { return };
-    if app.session.doc.comments.get(&id).is_some_and(|c| c.resolved) {
-        return;
+/// as a resolved comment is read-only. Drafts in other discussions stay drafts. `document` is the open
+/// document it is in, not always the one shown.
+pub(crate) fn flush_discussion(app: &mut WordApp, document: u64, v: &Value) {
+    use doc4me_engine::cmd::review::{discussion_root, resolve_comment_target};
+    let root = app.session.with_document(document, |s| {
+        let id = resolve_comment_target(s, v).ok()?;
+        let open = s.doc.comments.get(&id).is_none_or(|c| !c.resolved);
+        open.then(|| discussion_root(&s.doc, id))
+    });
+    if let Ok(Some(root)) = root {
+        flush_drafts_of(app, &[document], Some(root));
     }
-    let root = doc4me_engine::cmd::review::discussion_root(&app.session.doc, id);
-    let document = app.session.document_id();
-    flush_drafts_of(app, &[document], Some(root));
 }
 
 /// Write the drafts of `documents`, only those in the discussion of comment `root` when one is given.
@@ -1651,7 +1628,7 @@ mod navigation_tests {
                 let result = egui::Panel::left("navigation_test")
                     .default_size(width)
                     .resizable(true)
-                    .show(ui, |ui| egui::ScrollArea::vertical().show(ui, |ui| nav_heading(ui, level, &text, true)).inner);
+                    .show(ui, |ui| egui::ScrollArea::vertical().show(ui, |ui| crate::nav_tree::row(ui, level, &text, true, None).0).inner);
                 panel_rect = result.response.rect;
                 heading_rect = result.inner.rect;
             });

@@ -78,11 +78,18 @@ pub fn cut_tracked(s: &mut Session) -> Result<bool, CmdError> {
     if !s.doc.settings.track_changes || !s.doc.settings.track_moves || a == b || a.story != b.story || !move_sized(&s.clipboard_text) {
         return Ok(false);
     }
-    super::controls::check_delete(s, &a, &b)?;
+    // Selected cells are cut each by itself: a column's have the cells beside it between them.
+    let cut = super::table::selected_cell_texts(s).unwrap_or_else(|| vec![(a.clone(), b)]);
+    for (a, b) in &cut {
+        super::controls::check_delete(s, a, b)?;
+    }
     s.doc.revisions.push(Revision { date_utc: super::now_iso(), ..Revision::new(RevisionKind::Delete, s.author.clone(), now_word_date()) });
     let rid = (s.doc.revisions.len() - 1) as u32;
-    let at = track_delete_as(s, &a, &b, rid)?;
-    s.sel = Selection::caret(at);
+    for (a, b) in cut.iter().rev() {
+        track_delete_as(s, a, b, rid)?;
+    }
+    s.sel = Selection::caret(cut.first().map_or(a, |(first, _)| first.clone()));
+    s.table_selection = None;
     // Only the author's own insertions were cut: they are gone, not moved.
     if in_use(s, rid) {
         let key = s.clipboard.as_ref().map(move_key).unwrap_or_default();

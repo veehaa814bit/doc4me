@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 use crate::WordApp;
 use crate::dialogs::Dialog;
-use crate::dialogs_keyboard::{categories, commands, list};
+use crate::dialogs_keyboard::{categories, commands, list, matching, pick_in, search};
 use crate::theme::semibold;
 
 /// The dialog's two pages.
@@ -40,6 +40,8 @@ pub struct RibbonForm {
     /// The left list: a category (empty for All Commands) and the command picked in it.
     pub category: String,
     pub command: String,
+    /// Words the listed commands have; with any, commands of every category are listed.
+    pub filter: String,
     /// The item picked in the ribbon tree.
     pub selected: TreeItem,
     /// The command picked in the Quick Access Toolbar list.
@@ -100,13 +102,17 @@ pub fn customize_ribbon(app: &mut WordApp, ui: &mut Ui, f: &mut RibbonForm) -> b
     let (left, right, h) = (150.0, 230.0, 300.0);
     let mut cats: Vec<(String, String)> = categories(app).into_iter().map(|c| (c.clone(), tl!(&c).to_string())).collect();
     cats.push((String::new(), tl!("All Commands").to_string()));
-    let cmds: Vec<(String, String)> = commands(app, &f.category).into_iter().map(|(id, l)| (id.to_string(), l)).collect();
     ui.horizontal_top(|ui| {
         ui.vertical(|ui| {
             ui.label(egui::RichText::new(tl!("Choose a command")).font(semibold(12.5)));
+            if search(ui, &mut f.filter) {
+                f.command = pick_in(&matching(app, &f.category, &f.filter), &f.command);
+            }
+            let cmds = matching(app, &f.category, &f.filter);
             ui.horizontal_top(|ui| {
                 if let Some(c) = list(ui, "rb_categories", vec2(left, h), &cats, &f.category) {
                     f.category = c;
+                    f.filter.clear();
                     f.command = commands(app, &f.category).first().map(|(id, _)| (*id).to_string()).unwrap_or_default();
                 }
                 if let Some(c) = list(ui, "rb_commands", vec2(right, h), &cmds, &f.command) {
@@ -474,5 +480,23 @@ mod tests {
         assert!(a.session.ribbon.qat().contains(&"file.new"));
         a.run("tools.customizeRibbon", json!({"qatRemove": "file.new"})).unwrap();
         assert_eq!(a.session.ribbon.qat(), ["file.save", "edit.undo", "edit.redo"]);
+    }
+
+    /// The search box of the command lists looks through every category, by name, id or place.
+    #[test]
+    fn the_search_box_finds_commands_of_every_category() {
+        let a = app();
+        use crate::dialogs_keyboard::{matching, pick_in};
+        let ids = |category: &str, query: &str| matching(&a, category, query).into_iter().map(|(id, _)| id).collect::<Vec<_>>();
+        let home = ids("Home", "");
+        assert!(home.contains(&"format.bold".to_string()) && !home.contains(&"insert.table".to_string()));
+        assert_eq!(ids("Home", "   "), home, "blanks look for nothing");
+        assert!(ids("Home", "tAbLe insert").contains(&"insert.table".to_string()), "any case, any order");
+        assert!(ids("Insert", "format.bold").contains(&"format.bold".to_string()), "by id");
+        assert!(ids("Home", "no such command").is_empty());
+        let rows = matching(&a, "Home", "bold");
+        assert_eq!(pick_in(&rows, "format.bold"), "format.bold", "what is picked stays while it is listed");
+        assert_eq!(pick_in(&rows, "insert.table"), rows[0].0);
+        assert_eq!(pick_in(&[], "insert.table"), "");
     }
 }

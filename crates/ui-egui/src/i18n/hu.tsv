@@ -3011,48 +3011,48 @@ spacing	Normal	Normál
 	Hanja to Hangul	Hanjából Hangul
 	Put the caret in Korean text to choose its Hanja.	A Hanja kiválasztásához vigye a kurzort koreai szövegbe.
 	The selection, or the whole document when nothing is selected.	A kijelölés, vagy a teljes dokumentum, ha nincs kijelölés.
-	Add frame	Add frame
-	Attributes:	Attributes:
-	Border color:	Border color:
-	Border width:	Border width:
-	Choose how the custom XML editor displays names and removes schema references.	Choose how the custom XML editor displays names and removes schema references.
-	Confirm before removing a schema reference	Confirm before removing a schema reference
-	Elements:	Elements:
-	Enter an absolute HTTP(S) or URN schema URI.	Enter an absolute HTTP(S) or URN schema URI.
-	Frame URL	Frame URL
-	Frame borders:	Frame borders:
-	Frame spacing:	Frame spacing:
-	Frames:	Frames:
-	Frameset Properties	Frameset Properties
+	Add frame	Keret hozzáadása
+	Attributes:	Attribútumok:
+	Border color:	Szegély színe:
+	Border width:	Szegély szélessége:
+	Choose how the custom XML editor displays names and removes schema references.	Adja meg, hogyan jelenítse meg a neveket és távolítsa el a sémahivatkozásokat az egyéni XML szerkesztője.
+	Confirm before removing a schema reference	Megerősítés kérése sémahivatkozás eltávolítása előtt
+	Elements:	Elemek:
+	Enter an absolute HTTP(S) or URN schema URI.	Adjon meg abszolút HTTP(S)- vagy URN-alapú séma-URI-t.
+	Frame URL	Keret URL-címe
+	Frame borders:	Keretszegélyek:
+	Frame spacing:	Keretek távolsága:
+	Frames:	Keretek:
+	Frameset Properties	Keretkészlet tulajdonságai
 	Hide	Elrejtés
-	Margin height:	Margin height:
-	Margin width:	Margin width:
-	No resize	No resize
-	No schema references	No schema references
+	Margin height:	Margó magassága:
+	Margin width:	Margó szélessége:
+	No resize	Nem méretezhető
+	No schema references	Nincs sémahivatkozás
 	Optional	Nem kötelező
-	Optional, 0–1000	Optional, 0–1000
-	Pixels (0–100)	Pixels (0–100)
-	Remove Attribute	Remove Attribute
-	Remove schema reference {schema}?	Remove schema reference {schema}?
-	Rows:	Rows:
-	Schema Library	Schema Library
-	Schema URI:	Schema URI:
-	Schemas:	Schemas:
-	Scrolling:	Scrolling:
-	Select a custom XML store with editable datastore properties first.	Select a custom XML store with editable datastore properties first.
-	Select an XML element to add, change, or remove one of its attributes.	Select an XML element to add, change, or remove one of its attributes.
-	Selected element: {name}	Selected element: {name}
-	Set Attribute	Set Attribute
-	Show namespace URIs beside XML names	Show namespace URIs beside XML names
-	Store: {store}	Store: {store}
-	This XML store is preserved but cannot be edited here.	This XML store is preserved but cannot be edited here.
-	This document has no custom XML stores.	This document has no custom XML stores.
-	This store has no datastore properties part for schema references.	This store has no datastore properties part for schema references.
-	This store has no elements available for editing.	This store has no elements available for editing.
+	Optional, 0–1000	Nem kötelező, 0–1000
+	Pixels (0–100)	Képpont (0–100)
+	Remove Attribute	Attribútum eltávolítása
+	Remove schema reference {schema}?	Eltávolítja a(z) {schema} sémahivatkozást?
+	Rows:	Sorok:
+	Schema Library	Sématár
+	Schema URI:	Séma URI-ja:
+	Schemas:	Sémák:
+	Scrolling:	Görgetés:
+	Select a custom XML store with editable datastore properties first.	Először válasszon szerkeszthető adattár-tulajdonságokkal rendelkező egyéni XML-tárat.
+	Select an XML element to add, change, or remove one of its attributes.	Válasszon ki egy XML-elemet, ha attribútumot szeretne hozzáadni, módosítani vagy eltávolítani.
+	Selected element: {name}	Kijelölt elem: {name}
+	Set Attribute	Attribútum beállítása
+	Show namespace URIs beside XML names	Névtér-URI-k megjelenítése az XML-nevek mellett
+	Store: {store}	Tár: {store}
+	This XML store is preserved but cannot be edited here.	Ez az XML-tár megmarad, de itt nem szerkeszthető.
+	This document has no custom XML stores.	Ebben a dokumentumban nincs egyéni XML-tár.
+	This store has no datastore properties part for schema references.	Ebben a tárban nincs sémahivatkozásokhoz való tulajdonságrész.
+	This store has no elements available for editing.	Ebben a tárban nincs szerkeszthető elem.
 	Value:	Érték:
-	View and manage schema references associated with custom XML stores.	View and manage schema references associated with custom XML stores.
-	XML Element Attributes	XML Element Attributes
-	XML Options	XML Options
+	View and manage schema references associated with custom XML stores.	Az egyéni XML-tárakhoz tartozó sémahivatkozások megtekintése és kezelése.
+	XML Element Attributes	XML-elem attribútumai
+	XML Options	XML-beállítások
 	e.g. 25%,*	e.g. 25%,*
 	e.g. 30%,*	e.g. 30%,*
 	Web	Web
@@ -3079,280 +3079,280 @@ spacing	Normal	Normál
 	Update All	Összes frissítése
 
 # English fallback entries: replace with native translations in a future localization pass.
-	1 font not installed	1 font not installed
-	A booklet is printed on landscape sheets with two pages side by side, then folded.	A booklet is printed on landscape sheets with two pages side by side, then folded.
-	Add Space After Paragraph	Add Space After Paragraph
-	Applies to new blank documents. Open documents and templates keep their own fonts.	Applies to new blank documents. Open documents and templates keep their own fonts.
-	Black arrow	Black arrow
-	Book fold	Book fold
+	1 font not installed	1 betűtípus nincs telepítve
+	A booklet is printed on landscape sheets with two pages side by side, then folded.	A füzet fekvő lapokra készül, laponként két egymás melletti oldallal, majd félbe kell hajtani.
+	Add Space After Paragraph	Térköz hozzáadása a bekezdés után
+	Applies to new blank documents. Open documents and templates keep their own fonts.	Az új üres dokumentumokra vonatkozik. A megnyitott dokumentumok és sablonok megtartják betűtípusaikat.
+	Black arrow	Fekete nyíl
+	Book fold	Könyvhajtás
 	Bookmarks	Könyvjelzők
-	Bottom edge	Bottom edge
-	Bring in Front of Text	Bring in Front of Text
+	Bottom edge	Alsó szél
+	Bring in Front of Text	Szöveg elé helyezés
 	Bring to Front	Előre hozás
-	Browse Google Drive…	Browse Google Drive…
-	Browse OneDrive…	Browse OneDrive…
-	Bullet character	Bullet character
-	Cat	Cat
-	Centred across the page.	Centred across the page.
-	Changes only the arrow. The pointers for typing text, links and resizing stay the system's.	Changes only the arrow. The pointers for typing text, links and resizing stay the system's.
-	Check Automatically	Check Automatically
+	Browse Google Drive…	Google Drive tallózása…
+	Browse OneDrive…	OneDrive tallózása…
+	Bullet character	Felsorolásjel karaktere
+	Cat	Macska
+	Centred across the page.	Az oldalon középre igazítva.
+	Changes only the arrow. The pointers for typing text, links and resizing stay the system's.	Csak a nyíl változik. A szövegbevitel, a hivatkozások és az átméretezés mutatói a rendszeré maradnak.
+	Check Automatically	Automatikus keresés
 	Check for Updates	Frissítések keresése
-	Check for updates automatically?	Check for updates automatically?
-	Check for updates when Doc4Me starts	Check for updates when Doc4Me starts
-	Check for\nUpdates	Check for\nUpdates
-	Check the internet connection, then try again from Help › Check for Updates.	Check the internet connection, then try again from Help › Check for Updates.
-	Checking for updates…	Checking for updates…
-	Chick	Chick
-	Choose a document to open	Choose a document to open
+	Check for updates automatically?	Automatikusan keressen frissítéseket?
+	Check for updates when Doc4Me starts	Frissítések keresése a Doc4Me indításakor
+	Check for\nUpdates	Frissítések\nkeresése
+	Check the internet connection, then try again from Help › Check for Updates.	Ellenőrizze az internetkapcsolatot, majd próbálja újra: Súgó › Frissítések keresése.
+	Checking for updates…	Frissítések keresése…
+	Chick	Csibe
+	Choose a document to open	Válassza ki a megnyitandó dokumentumot
 	Clear all	Összes törlése
-	Comes with Windows; not offered on its own	Comes with Windows; not offered on its own
-	Complex-script font:	Complex-script font:
-	Complex-script language:	Complex-script language:
-	Complex-script size:	Complex-script size:
-	Complex-script style:	Complex-script style:
-	Connecting to cloud storage…	Connecting to cloud storage…
-	Continue Numbering	Continue Numbering
-	Continue without restoring	Continue without restoring
-	Corner Radius	Corner Radius
-	Couldn't check for updates	Couldn't check for updates
-	Couldn't save {name} to cloud storage: {error}	Couldn't save {name} to cloud storage: {error}
-	Couldn't save {name}, so it is still open and nothing was lost: {error}	Couldn't save {name}, so it is still open and nothing was lost: {error}
-	Default font:	Default font:
-	Different first page	Different first page
-	Discard recovery copy	Discard recovery copy
-	Discard the recovery copy of {name}?	Discard the recovery copy of {name}?
-	Distance:	Distance:
-	Doc4Me can ask GitHub once a day when it starts whether a newer version has been released, then offer the download.	Doc4Me can ask GitHub once a day when it starts whether a newer version has been released, then offer the download.
-	Doc4Me doesn't remember the documents you open. Turn it on in File › Options › Advanced.	Doc4Me doesn't remember the documents you open. Turn it on in File › Options › Advanced.
-	Doc4Me {version} is available.	Doc4Me {version} is available.
-	Doc4Me {version} is the latest version.	Doc4Me {version} is the latest version.
-	Don't Check	Don't Check
-	Don't show on the first page of the section	Don't show on the first page of the section
-	Dot dot dash	Dot dot dash
+	Comes with Windows; not offered on its own	A Windows része; önállóan nem érhető el
+	Complex-script font:	Összetett írásrendszer betűtípusa:
+	Complex-script language:	Összetett írásrendszer nyelve:
+	Complex-script size:	Összetett írásrendszer mérete:
+	Complex-script style:	Összetett írásrendszer stílusa:
+	Connecting to cloud storage…	Csatlakozás a felhőtárhelyhez…
+	Continue Numbering	Számozás folytatása
+	Continue without restoring	Folytatás visszaállítás nélkül
+	Corner Radius	Saroklekerekítés
+	Couldn't check for updates	Nem sikerült frissítéseket keresni
+	Couldn't save {name} to cloud storage: {error}	Nem sikerült a felhőtárhelyre menteni: {name}: {error}
+	Couldn't save {name}, so it is still open and nothing was lost: {error}	Nem sikerült menteni: {name}, ezért nyitva maradt, és semmi sem veszett el: {error}
+	Default font:	Alapértelmezett betűtípus:
+	Different first page	Eltérő első oldal
+	Discard recovery copy	Helyreállítási másolat elvetése
+	Discard the recovery copy of {name}?	Elveti a(z) {name} helyreállítási másolatát?
+	Distance:	Távolság:
+	Doc4Me can ask GitHub once a day when it starts whether a newer version has been released, then offer the download.	A Doc4Me naponta egyszer, indításkor lekérdezheti a GitHubtól, hogy megjelent-e újabb verzió, és felajánlhatja a letöltését.
+	Doc4Me doesn't remember the documents you open. Turn it on in File › Options › Advanced.	A Doc4Me nem jegyzi meg a megnyitott dokumentumokat. Bekapcsolás: Fájl › Beállítások › Speciális.
+	Doc4Me {version} is available.	Elérhető a Doc4Me {version}.
+	Doc4Me {version} is the latest version.	A Doc4Me {version} a legújabb verzió.
+	Don't Check	Ne keressen
+	Don't show on the first page of the section	Ne jelenjen meg a szakasz első oldalán
+	Dot dot dash	Pont-pont-vonal
 	Dot-dot-dash	Pont-pont-vonal
-	Double wave	Double wave
+	Double wave	Dupla hullám
 	Download	Letöltés
-	Download from {publisher}	Download from {publisher}
-	Download the font, unpack the .zip file, then pick the font files:	Download the font, unpack the .zip file, then pick the font files:
-	Elephant	Elephant
-	Facing pages	Facing pages
-	Font Effects	Font Effects
-	Font in the document	Font in the document
+	Download from {publisher}	Letöltés innen: {publisher}
+	Download the font, unpack the .zip file, then pick the font files:	Töltse le a betűtípust, csomagolja ki a .zip fájlt, majd válassza ki a betűtípusfájlokat:
+	Elephant	Elefánt
+	Facing pages	Szemben lévő oldalak
+	Font Effects	Betűhatások
+	Font in the document	Betűtípus a dokumentumban
 	Font size:	Betűméret:
-	Fonts come with licence terms. Read the publisher's terms on the download page: following them is up to you.	Fonts come with licence terms. Read the publisher's terms on the download page: following them is up to you.
-	For the web app, register a Google Web application client and a Microsoft Single-page application redirect URI. The GitHub Pages redirect URI is https://veevie55.github.io/doc4me/oauth-callback.html; on another host use <site-base>/oauth-callback.html. Doc4Me uses PKCE for Microsoft sign-in, keeps access tokens only in browser memory, and stores only public client IDs in browser preferences. Saving requests the provider's write permission.	For the web app, register a Google Web application client and a Microsoft Single-page application redirect URI. The GitHub Pages redirect URI is https://veevie55.github.io/doc4me/oauth-callback.html; on another host use <site-base>/oauth-callback.html. Doc4Me uses PKCE for Microsoft sign-in, keeps access tokens only in browser memory, and stores only public client IDs in browser preferences. Saving requests the provider's write permission.
-	Formatting Pane	Formatting Pane
-	Get it from	Get it from
-	Get the Missing Fonts	Get the Missing Fonts
-	Get the Missing Fonts…	Get the Missing Fonts…
-	Gold arrow	Gold arrow
-	Google Drive OAuth client ID	Google Drive OAuth client ID
+	Fonts come with licence terms. Read the publisher's terms on the download page: following them is up to you.	A betűtípusokhoz licencfeltételek tartoznak. Olvassa el a kiadó feltételeit a letöltési oldalon: betartásuk az Ön felelőssége.
+	For the web app, register a Google Web application client and a Microsoft Single-page application redirect URI. The GitHub Pages redirect URI is https://veevie55.github.io/doc4me/oauth-callback.html; on another host use <site-base>/oauth-callback.html. Doc4Me uses PKCE for Microsoft sign-in, keeps access tokens only in browser memory, and stores only public client IDs in browser preferences. Saving requests the provider's write permission.	A webes változathoz regisztráljon egy Web application típusú Google-ügyfelet és egy Single-page application típusú Microsoft-átirányítási URI-t. A GitHub Pages átirányítási URI-ja: https://veevie55.github.io/doc4me/oauth-callback.html; más kiszolgálón ezt használja: <site-base>/oauth-callback.html. A Doc4Me PKCE-t használ a Microsoft-bejelentkezéshez, a hozzáférési tokeneket csak a böngésző memóriájában tartja, a böngésző beállításaiban pedig csak nyilvános ügyfél-azonosítókat tárol. Mentéskor a szolgáltató írási engedélyét kéri.
+	Formatting Pane	Formázás ablaktábla
+	Get it from	Innen szerezhető be
+	Get the Missing Fonts	Hiányzó betűtípusok beszerzése
+	Get the Missing Fonts…	Hiányzó betűtípusok beszerzése…
+	Gold arrow	Arany nyíl
+	Google Drive OAuth client ID	Google Drive OAuth-ügyfél-azonosító
 	Grey boxes are level numbers; add one from Include level number from. Type anything around them, such as a dot or ข้อ.	Grey boxes are level numbers; add one from Include level number from. Type anything around them, such as a dot or a Thai list marker.
-	Gutter:	Gutter:
-	Its licence limits who may use it: read the terms first.	Its licence limits who may use it: read the terms first.
-	Kan Khod	Kan Khod
-	Krajang	Krajang
+	Gutter:	Kötésmargó:
+	Its licence limits who may use it: read the terms first.	A licence korlátozza, ki használhatja: előbb olvassa el a feltételeket.
+	Kan Khod	Kan khot
+	Krajang	Kradzsang
 	Language:	Nyelv:
-	Large arrow	Large arrow
+	Large arrow	Nagy nyíl
 	Later	Később
-	Line Arrangement	Line Arrangement
+	Line Arrangement	Sorelrendezés
 	Link to:	Hivatkozás helye:
-	List name:	List name:
-	Local recovery is unavailable or still loading.	Local recovery is unavailable or still loading.
-	Measured from the left edge to the start of the number.	Measured from the left edge to the start of the number.
-	Measured from the right edge to the end of the number.	Measured from the right edge to the end of the number.
-	Measured to the baseline of the number.	Measured to the baseline of the number.
+	List name:	Lista neve:
+	Local recovery is unavailable or still loading.	A helyi helyreállítás nem érhető el, vagy még töltődik.
+	Measured from the left edge to the start of the number.	A bal széltől a szám elejéig mérve.
+	Measured from the right edge to the end of the number.	A jobb széltől a szám végéig mérve.
+	Measured to the baseline of the number.	A szám alapvonaláig mérve.
 	Mirror margins	Tükrözött margók
 	More Underlines…	További aláhúzások…
-	Mouse pointer:	Mouse pointer:
-	Multiple pages:	Multiple pages:
-	My Lists	My Lists
-	No downloadable fonts are listed for this document.	No downloadable fonts are listed for this document.
-	No recovery copies.	No recovery copies.
-	No supported documents were found in the cloud folder.	No supported documents were found in the cloud folder.
-	Not installed — shown as	Not installed — shown as
-	Object order	Object order
-	Object Pane	Object Pane
-	Objects	Objects
-	Official memo	Official memo
-	OneDrive OAuth client ID	OneDrive OAuth client ID
-	Online Pictures (Openverse), Translate (MyMemory or your LibreTranslate server), Get Add-ins, Dictate's speech model, and Google Drive and OneDrive connect only when you use them. Turned off, Doc4Me makes no connection of its own.	Online Pictures (Openverse), Translate (MyMemory or your LibreTranslate server), Get Add-ins, Dictate's speech model, and Google Drive and OneDrive connect only when you use them. Turned off, Doc4Me makes no connection of its own.
-	Only the release request is sent. No document or personal information is included. Change this in File › Options › General.	Only the release request is sent. No document or personal information is included. Change this in File › Options › General.
-	Open from Google Drive	Open from Google Drive
-	Open from Google Drive or OneDrive	Open from Google Drive or OneDrive
+	Mouse pointer:	Egérmutató:
+	Multiple pages:	Több oldal:
+	My Lists	Saját listák
+	No downloadable fonts are listed for this document.	Ehhez a dokumentumhoz nincs letölthető betűtípus.
+	No recovery copies.	Nincs helyreállítási másolat.
+	No supported documents were found in the cloud folder.	A felhőbeli mappában nincs támogatott dokumentum.
+	Not installed — shown as	Nincs telepítve – így jelenik meg:
+	Object order	Objektumok sorrendje
+	Object Pane	Objektum ablaktábla
+	Objects	Objektumok
+	Official memo	Hivatalos feljegyzés
+	OneDrive OAuth client ID	OneDrive OAuth-ügyfél-azonosító
+	Online Pictures (Openverse), Translate (MyMemory or your LibreTranslate server), Get Add-ins, Dictate's speech model, and Google Drive and OneDrive connect only when you use them. Turned off, Doc4Me makes no connection of its own.	Az Online képek (Openverse), a Fordítás (MyMemory vagy saját LibreTranslate-kiszolgáló), a Bővítmények beszerzése, a Diktálás beszédmodellje, valamint a Google Drive és a OneDrive csak használatkor csatlakozik. Kikapcsolva a Doc4Me nem létesít saját kapcsolatot.
+	Only the release request is sent. No document or personal information is included. Change this in File › Options › General.	Csak a verziólekérdezés kerül elküldésre, dokumentum vagy személyes adat nem. Módosítás: Fájl › Beállítások › Általános.
+	Open from Google Drive	Megnyitás a Google Drive-ról
+	Open from Google Drive or OneDrive	Megnyitás a Google Drive-ról vagy a OneDrive-ról
 	Open link	Hivatkozás megnyitása
-	Open recovery copies…	Open recovery copies…
-	Or install it for every app: copy the font files to the .local/share/fonts folder in your home folder, then restart Doc4Me.	Or install it for every app: copy the font files to the .local/share/fonts folder in your home folder, then restart Doc4Me.
-	Or install it for every app: double-click each font file and choose Install in Font Book, then restart Doc4Me.	Or install it for every app: double-click each font file and choose Install in Font Book, then restart Doc4Me.
-	Or install it for every app: select the font files, right-click and choose Install, then restart Doc4Me.	Or install it for every app: select the font files, right-click and choose Install, then restart Doc4Me.
-	Order	Order
-	Page Number Position	Page Number Position
-	Page Number Position…	Page Number Position…
+	Open recovery copies…	Helyreállítási másolatok megnyitása…
+	Or install it for every app: copy the font files to the .local/share/fonts folder in your home folder, then restart Doc4Me.	Vagy telepítse minden alkalmazáshoz: másolja a betűtípusfájlokat a saját mappa .local/share/fonts mappájába, majd indítsa újra a Doc4Me-t.
+	Or install it for every app: double-click each font file and choose Install in Font Book, then restart Doc4Me.	Vagy telepítse minden alkalmazáshoz: kattintson duplán az egyes betűtípusfájlokra, telepítse őket a Betűtípusok alkalmazásban, majd indítsa újra a Doc4Me-t.
+	Or install it for every app: select the font files, right-click and choose Install, then restart Doc4Me.	Vagy telepítse minden alkalmazáshoz: jelölje ki a betűtípusfájlokat, a jobb gombos menüben válassza a Telepítés parancsot, majd indítsa újra a Doc4Me-t.
+	Order	Sorrend
+	Page Number Position	Oldalszám helye
+	Page Number Position…	Oldalszám helye…
 	Page Setup…	Oldalbeállítás…
-	Paste a Google Drive link	Paste a Google Drive link
-	Paste a Google Drive or OneDrive link	Paste a Google Drive or OneDrive link
-	Pha khao ma	Pha khao ma
-	Pikul flowers	Pikul flowers
+	Paste a Google Drive link	Google Drive-hivatkozás beillesztése
+	Paste a Google Drive or OneDrive link	Google Drive- vagy OneDrive-hivatkozás beillesztése
+	Pha khao ma	Pha khao ma kockás minta
+	Pikul flowers	Pikulvirágok
 	Place in This Document	Dokumentumon belüli hely
-	Place the cursor in a table to apply a table style.	Place the cursor in a table to apply a table style.
-	Place the cursor in a table to edit table style options.	Place the cursor in a table to edit table style options.
-	Place the page number at a set distance from the edges of the paper.	Place the page number at a set distance from the edges of the paper.
-	Prajam Yam	Prajam Yam
-	Rabbit	Rabbit
-	Raise (+) or lower (−) by (pt):	Raise (+) or lower (−) by (pt):
-	Recover documents	Recover documents
-	Recovery copy	Recovery copy
-	Recovery is disabled while this document has a password.	Recovery is disabled while this document has a password.
-	Remember recently opened documents	Remember recently opened documents
-	Remove from list	Remove from list
-	Remove from My Lists	Remove from My Lists
-	Remove Space Before Paragraph	Remove Space Before Paragraph
-	Restore an unsaved copy after Doc4Me closes unexpectedly.	Restore an unsaved copy after Doc4Me closes unexpectedly.
-	Restore opens an unsaved copy. Your original file stays unchanged.	Restore opens an unsaved copy. Your original file stays unchanged.
-	Save a copy as	Save a copy as
-	Save as Picture…	Save as Picture…
-	Save in My Lists, for every document	Save in My Lists, for every document
-	Saved {name} to {provider}.	Saved {name} to {provider}.
-	Saving {name} to cloud storage…	Saving {name} to cloud storage…
+	Place the cursor in a table to apply a table style.	Táblázatstílus alkalmazásához helyezze a kurzort egy táblázatba.
+	Place the cursor in a table to edit table style options.	A táblázatstílus beállításainak szerkesztéséhez helyezze a kurzort egy táblázatba.
+	Place the page number at a set distance from the edges of the paper.	Az oldalszám elhelyezése a papír szélétől megadott távolságra.
+	Prajam Yam	Pradzsam jam
+	Rabbit	Nyúl
+	Raise (+) or lower (−) by (pt):	Emelés (+) vagy süllyesztés (−) (pt):
+	Recover documents	Dokumentumok helyreállítása
+	Recovery copy	Helyreállítási másolat
+	Recovery is disabled while this document has a password.	A helyreállítás ki van kapcsolva, amíg a dokumentumnak jelszava van.
+	Remember recently opened documents	A legutóbb megnyitott dokumentumok megjegyzése
+	Remove from list	Eltávolítás a listából
+	Remove from My Lists	Eltávolítás a saját listák közül
+	Remove Space Before Paragraph	Bekezdés előtti térköz eltávolítása
+	Restore an unsaved copy after Doc4Me closes unexpectedly.	Mentetlen másolat visszaállítása, ha a Doc4Me váratlanul bezárult.
+	Restore opens an unsaved copy. Your original file stays unchanged.	A visszaállítás egy mentetlen másolatot nyit meg. Az eredeti fájl nem változik.
+	Save a copy as	Másolat mentése másként
+	Save as Picture…	Mentés képként…
+	Save in My Lists, for every document	Mentés a saját listák közé, minden dokumentumhoz
+	Saved {name} to {provider}.	{name} mentve ide: {provider}.
+	Saving {name} to cloud storage…	{name} mentése a felhőtárhelyre…
 	Saving {name} was cancelled, so it is still open and nothing was lost.	A(z) {name} mentése megszakadt, így továbbra is nyitva van, és semmi sem veszett el.
-	Scale and Spacing	Scale and Spacing
-	Scale width (%):	Scale width (%):
-	Select a picture, shape, chart or SmartArt graphic to edit its formatting.	Select a picture, shape, chart or SmartArt graphic to edit its formatting.
+	Scale and Spacing	Méretezés és térköz
+	Scale width (%):	Szélesség méretezése (%):
+	Select a picture, shape, chart or SmartArt graphic to edit its formatting.	A formázás szerkesztéséhez jelöljön ki egy képet, alakzatot, diagramot vagy SmartArt-ábrát.
 	Select a place in this document:	Select a place in this document:
-	Send Behind Text	Send Behind Text
+	Send Behind Text	Szöveg mögé helyezés
 	Send to Back	Hátra küldés
-	Set up a Google desktop OAuth client	Set up a Google desktop OAuth client
-	Set up a Google web OAuth client	Set up a Google web OAuth client
-	Set up a Microsoft desktop app	Set up a Microsoft desktop app
-	Set up a Microsoft web app	Set up a Microsoft web app
-	Shading behind the selected characters (not the highlight color).	Shading behind the selected characters (not the highlight color).
-	Sheets in booklet:	Sheets in booklet:
-	Shown in substitute fonts. Click for details.	Shown in substitute fonts. Click for details.
-	Shown with	Shown with
-	Single pages	Single pages
-	Skip this version	Skip this version
+	Set up a Google desktop OAuth client	Asztali Google OAuth-ügyfél beállítása
+	Set up a Google web OAuth client	Webes Google OAuth-ügyfél beállítása
+	Set up a Microsoft desktop app	Asztali Microsoft-alkalmazás beállítása
+	Set up a Microsoft web app	Webes Microsoft-alkalmazás beállítása
+	Shading behind the selected characters (not the highlight color).	Árnyékolás a kijelölt karakterek mögött (nem a kiemelés színe).
+	Sheets in booklet:	Lapok a füzetben:
+	Shown in substitute fonts. Click for details.	Helyettesítő betűtípussal jelenik meg. Kattintson a részletekért.
+	Shown with	Ezzel jelenik meg
+	Single pages	Egyes oldalak
+	Skip this version	Verzió kihagyása
 	Start-up	Indítás
-	System pointer	System pointer
-	Table Pane	Table Pane
-	Take every document off this list. The files stay where they are.	Take every document off this list. The files stay where they are.
-	Tell me where to get a document's missing fonts	Tell me where to get a document's missing fonts
-	Text Boundaries	Text Boundaries
-	Text boundaries around the page text	Text boundaries around the page text
-	Text Decoration	Text Decoration
-	The cloud copy was saved; newer local edits still need saving.	The cloud copy was saved; newer local edits still need saving.
-	Their text is shown in another font, so it may not look as it was written.	Their text is shown in another font, so it may not look as it was written.
-	This cannot be undone. Your original file stays unchanged.	This cannot be undone. Your original file stays unchanged.
-	This document uses fonts that aren't installed	This document uses fonts that aren't installed
-	Top bar motif:	Top bar motif:
-	Top edge	Top edge
+	System pointer	Rendszermutató
+	Table Pane	Táblázat ablaktábla
+	Take every document off this list. The files stay where they are.	Minden dokumentum eltávolítása a listából. A fájlok a helyükön maradnak.
+	Tell me where to get a document's missing fonts	Jelezze, honnan szerezhetők be a dokumentum hiányzó betűtípusai
+	Text Boundaries	Szöveghatárok
+	Text boundaries around the page text	Határvonal az oldal szövege körül
+	Text Decoration	Szövegdíszítés
+	The cloud copy was saved; newer local edits still need saving.	A felhőbeli másolat mentve; az újabb helyi módosításokat még menteni kell.
+	Their text is shown in another font, so it may not look as it was written.	Szövegük más betűtípussal jelenik meg, ezért eltérhet az eredetitől.
+	This cannot be undone. Your original file stays unchanged.	Ez nem vonható vissza. Az eredeti fájl nem változik.
+	This document uses fonts that aren't installed	A dokumentum olyan betűtípusokat használ, amelyek nincsenek telepítve
+	Top bar motif:	Felső sáv mintája:
+	Top edge	Felső szél
 	Top of the Document	Top of the Document
-	Underlining:	Underlining:
-	Unsaved copies can be recovered from File › Recover.	Unsaved copies can be recovered from File › Recover.
-	Update checks are unavailable in this build.	Update checks are unavailable in this build.
+	Underlining:	Aláhúzás:
+	Unsaved copies can be recovered from File › Recover.	A mentetlen másolatok a Fájl › Helyreállítás menüben állíthatók helyre.
+	Update checks are unavailable in this build.	Ebben a buildben nem érhető el a frissítések keresése.
 	Updates	Frissítések
-	Use a public desktop app registration and PKCE. Google may require its Desktop app client secret during token exchange; if configured, it is included in the built app as a public, extractable value and is not saved in preferences. OAuth tokens stay in memory and in a private, temporary curl config that is removed after each request; tokens aren't saved in preferences. Saving asks for write access (Google Drive: drive; OneDrive: Files.ReadWrite). Doc4Me uses it to save the document you choose.	Use a public desktop app registration and PKCE. Google may require its Desktop app client secret during token exchange; if configured, it is included in the built app as a public, extractable value and is not saved in preferences. OAuth tokens stay in memory and in a private, temporary curl config that is removed after each request; tokens aren't saved in preferences. Saving asks for write access (Google Drive: drive; OneDrive: Files.ReadWrite). Doc4Me uses it to save the document you choose.
-	Use Doc4Me's default font	Use Doc4Me's default font
-	View only — no changes or suggestions	View only — no changes or suggestions
+	Use a public desktop app registration and PKCE. Google may require its Desktop app client secret during token exchange; if configured, it is included in the built app as a public, extractable value and is not saved in preferences. OAuth tokens stay in memory and in a private, temporary curl config that is removed after each request; tokens aren't saved in preferences. Saving asks for write access (Google Drive: drive; OneDrive: Files.ReadWrite). Doc4Me uses it to save the document you choose.	Használjon nyilvános asztalialkalmazás-regisztrációt és PKCE-t. A Google a tokencserénél kérheti az asztali alkalmazás ügyféltitkát; ha be van állítva, nyilvános, kinyerhető értékként kerül a lefordított alkalmazásba, és a beállításokban nem tárolódik. Az OAuth-tokenek a memóriában és egy privát, ideiglenes curl-konfigurációban maradnak, amely minden kérés után törlődik; a beállításokba nem kerülnek. Mentéskor írási hozzáférést kér (Google Drive: drive; OneDrive: Files.ReadWrite). A Doc4Me ezt a kiválasztott dokumentum mentésére használja.
+	Use Doc4Me's default font	A Doc4Me alapértelmezett betűtípusa
+	View only — no changes or suggestions	Csak megtekintés – módosítás és javaslat nélkül
 	Waiting for the save to finish…	Várakozás a mentés befejezésére…
-	When creating new documents	When creating new documents
-	White arrow	White arrow
-	You have {version}. The download page has what's new and how to install it.	You have {version}. The download page has what's new and how to install it.
-	You're up to date	You're up to date
-	{n} fonts not installed	{n} fonts not installed
+	When creating new documents	Új dokumentumok létrehozásakor
+	White arrow	Fehér nyíl
+	You have {version}. The download page has what's new and how to install it.	Az Ön verziója: {version}. A letöltési oldalon olvashatók az újdonságok és a telepítés lépései.
+	You're up to date	Naprakész
+	{n} fonts not installed	{n} betűtípus nincs telepítve
 	…and {n} more	…és még {n}
 
 # Command registry label fallbacks: replace with native translations in a future localization pass.
 	AutoFit Column by Double-Clicking	Oszlop automatikus méretezése dupla kattintással
-	Book Fold	Book Fold
-	Context Menu	Context Menu
+	Book Fold	Könyvhajtás
+	Context Menu	Helyi menü
 	Copy to	Másolás ide
-	Current Selection	Current Selection
+	Current Selection	Aktuális kijelölés
 	Delete Bookmark	Könyvjelző törlése
-	Drag Selected Text	Drag Selected Text
-	Embed Fonts in the File	Embed Fonts in the File
+	Drag Selected Text	Kijelölt szöveg húzása
+	Embed Fonts in the File	Betűtípusok beágyazása a fájlba
 	Filter Recipients	Címzettek szűrése
-	Font Embedding Settings	Font Embedding Settings
-	Format Chart	Format Chart
-	Format Selection	Format Selection
+	Font Embedding Settings	Betűtípus-beágyazás beállításai
+	Format Chart	Diagram formázása
+	Format Selection	Kijelölés formázása
 	Full Screen	Teljes képernyő
-	Header & Footer State	Header & Footer State
-	Hide Page Number on This Page	Hide Page Number on This Page
+	Header & Footer State	Élőfej és élőláb állapota
+	Hide Page Number on This Page	Oldalszám elrejtése ezen az oldalon
 	Insert Row or Column by Clicking	Sor vagy oszlop beszúrása kattintással
 	Load System Installed Fonts…	Telepített rendszer-betűtípusok betöltése…
 	Lock	Zárolás
-	Missing Fonts	Missing Fonts
-	Move Line Ends	Move Line Ends
+	Missing Fonts	Hiányzó betűtípusok
+	Move Line Ends	Vonalvégek mozgatása
 	Move Table by Dragging	Táblázat áthelyezése húzással
-	Page Number on Page	Page Number on Page
-	Panes	Panes
+	Page Number on Page	Oldalszám az oldalon
+	Panes	Ablaktáblák
 	Privacy Options	Adatvédelmi beállítások
 	Privacy Settings	Jelenlegi adatvédelmi beállítások
-	Remove Empty New Headers and Footers	Remove Empty New Headers and Footers
+	Remove Empty New Headers and Footers	Üres új élőfejek és élőlábak eltávolítása
 	Rename Document	Dokumentum átnevezése
-	Save as Picture	Save as Picture
+	Save as Picture	Mentés képként
 	Select Table Cells by Clicking	Táblázatcellák kijelölése kattintással
-	Show Document Text	Show Document Text
+	Show Document Text	Dokumentum szövegének megjelenítése
 	Sort Recipients	Címzettek rendezése
-	Table of Contents Settings	Table of Contents Settings
-	Tables of Contents	Tables of Contents
+	Table of Contents Settings	Tartalomjegyzék beállításai
+	Tables of Contents	Tartalomjegyzékek
 	Title Bar	Címsáv
-	Turn on Landscape Pages	Turn on Landscape Pages
+	Turn on Landscape Pages	Fekvő oldalak elforgatása
 	Type Character Code	Karakterkód beírása
 	Undo Actions	Több művelet visszavonása
 	Undo History	Visszavonási előzmények
-	View only	View only
+	View only	Csak megtekintés
 
 # Audit-visible English fallback entries: localize in a future session.
-	Automatic follows the system region for new blank documents, default units, and decimal separators.	Automatic follows the system region for new blank documents, default units, and decimal separators.
-	Back to the formatting the text had when this opened	Back to the formatting the text had when this opened
+	Automatic follows the system region for new blank documents, default units, and decimal separators.	Az Automatikus az új üres dokumentumoknál, az alapértelmezett mértékegységeknél és a tizedesjelnél a rendszer területi beállítását követi.
+	Back to the formatting the text had when this opened	Vissza a megnyitáskori formázáshoz
 	Background	Háttér
 	Border	Szegély
 	Bulgarian	bolgár
-	Chart Area	Chart Area
+	Chart Area	Diagramterület
 	Croatian	Horvát
-	Data and Type	Data and Type
+	Data and Type	Adatok és típus
 	Dictionaries	Szótárak
 	Dictionaries folder:	Szótárak mappája:
-	Do not embed common system fonts	Do not embed common system fonts
-	Embed fonts in the file	Embed fonts in the file
-	Embed only the characters used in the document (best for reducing file size)	Embed only the characters used in the document (best for reducing file size)
-	Envelope #10   4.12" × 9.5"	Envelope #10   4.12" × 9.5"
+	Do not embed common system fonts	Gyakori rendszerbetűtípusok kihagyása
+	Embed fonts in the file	Betűtípusok beágyazása a fájlba
+	Embed only the characters used in the document (best for reducing file size)	Csak a dokumentumban használt karakterek beágyazása (kisebb fájlméret)
+	Envelope #10   4.12" × 9.5"	10-es boríték   4,12" × 9,5"
 	Executive   7.25" × 10.5"	Executive   7.25" × 10.5"
 	Existing File or Web Page	Létező fájl vagy weblap
-	Fill and Line	Fill and Line
+	Fill and Line	Kitöltés és vonal
 	Full\nScreen	Teljes\nképernyő
-	Horizontal Axis	Horizontal Axis
-	Hunspell .aff and .dic files here are searched before the system's usual places.	Hunspell .aff and .dic files here are searched before the system's usual places.
+	Horizontal Axis	Vízszintes tengely
+	Hunspell .aff and .dic files here are searched before the system's usual places.	Az itteni Hunspell .aff és .dic fájlokat a program a rendszer szokásos helyei előtt keresi.
 	Leave out the date and time of comments and tracked changes when saving	Mentéskor a megjegyzések és a követett módosítások dátumának és idejének elhagyása
 	Legal   8.5" × 14"	Legal   8.5" × 14"
 	Letter   8.5" × 11"	Letter   8.5" × 11"
-	Loose	Loose
-	Manage Lists	Manage Lists
-	Manage Tables of Contents…	Manage Tables of Contents…
+	Loose	Laza
+	Manage Lists	Listák kezelése
+	Manage Tables of Contents…	Tartalomjegyzékek kezelése…
 	Narrow  {size} all	Keskeny  {size} mindenhol
 	Normal  {size} all	Normál  {size} mindenhol
-	Not installed	Not installed
+	Not installed	Nincs telepítve
 	Not set: the system's usual places	Nincs beállítva: a rendszer szokásos helyei
-	Object Formatting	Object Formatting
-	Off, File › Home and Open list no documents, and the list is cleared.	Off, File › Home and Open list no documents, and the list is cleared.
-	People who open the document see its text in the fonts you used, even without them installed. A font whose licence doesn't allow embedding is left out.	People who open the document see its text in the fonts you used, even without them installed. A font whose licence doesn't allow embedding is left out.
-	Plot Area	Plot Area
-	Preserve fidelity when sharing this document	Preserve fidelity when sharing this document
+	Object Formatting	Objektumformázás
+	Off, File › Home and Open list no documents, and the list is cleared.	Kikapcsolva a Fájl › Kezdőlap és a Megnyitás nem sorol fel dokumentumokat, és a lista törlődik.
+	People who open the document see its text in the fonts you used, even without them installed. A font whose licence doesn't allow embedding is left out.	A dokumentum megnyitói az Ön betűtípusaival látják a szöveget, akkor is, ha nincsenek telepítve. A beágyazást nem engedő licencű betűtípus kimarad.
+	Plot Area	Rajzterület
+	Preserve fidelity when sharing this document	A megjelenés megőrzése a dokumentum megosztásakor
 	Privacy for this document	A dokumentum adatvédelme
 	Region:	Régió:
 	Remove my name from comments, changes and file properties when saving	Mentéskor a nevem eltávolítása a megjegyzésekből, a módosításokból és a fájl tulajdonságaiból
-	Rows and Columns	Rows and Columns
+	Rows and Columns	Sorok és oszlopok
 	Shape	Alakzat
-	Size and Position	Size and Position
-	Snap objects to alignment guides	Snap objects to alignment guides
+	Size and Position	Méret és pozíció
+	Snap objects to alignment guides	Objektumok illesztése az igazítási segédvonalakhoz
 	Statement   5.5" × 8.5"	Statement   5.5" × 8.5"
 	Tabloid   11" × 17"	Tabloid   11" × 17"
 	The document you are editing keeps the names and dates; only the saved file leaves them out.	A szerkesztett dokumentum megtartja a neveket és a dátumokat; csak a mentett fájlból maradnak ki.
-	Vertical Axis	Vertical Axis
-	While moving or resizing a picture or shape, snap to page edges, margins, centres, and nearby objects. Hold Alt to move freely.	While moving or resizing a picture or shape, snap to page edges, margins, centres, and nearby objects. Hold Alt to move freely.
-	Show full Ribbon (3 rows)	Show full Ribbon (3 rows)
-	Compact Ribbon (2 rows)	Compact Ribbon (2 rows)
-	Hide Ribbon commands (1 row)	Hide Ribbon commands (1 row)
+	Vertical Axis	Függőleges tengely
+	While moving or resizing a picture or shape, snap to page edges, margins, centres, and nearby objects. Hold Alt to move freely.	Kép vagy alakzat mozgatásakor és átméretezésekor illesztés az oldalszélekhez, margókhoz, középpontokhoz és közeli objektumokhoz. Szabad mozgatáshoz tartsa lenyomva az Alt billentyűt.
+	Show full Ribbon (3 rows)	Teljes menüszalag (3 sor)
+	Compact Ribbon (2 rows)	Tömör menüszalag (2 sor)
+	Hide Ribbon commands (1 row)	Menüszalag parancsainak elrejtése (1 sor)
 	Open Embedded File With…	Beágyazott fájl megnyitása ezzel…
 	Save Embedded File As…	Beágyazott fájl mentése másként…
 	Save as Word Template…	Mentés Word-sablonként…
@@ -3410,105 +3410,105 @@ spacing	Normal	Normál
 	Choose an app to open the file with.	Válasszon alkalmazást a fájl megnyitásához.
 	Couldn't show the app chooser: {error}	Nem jeleníthető meg az alkalmazásválasztó: {error}
 	Show Ribbon	Menüszalag megjelenítése
-	No built-in templates match your search.	No built-in templates match your search.
-	Personal templates	Personal templates
-	No personal templates found.	No personal templates found.
-	Some templates were omitted. Narrow the folder or remove old templates.	Some templates were omitted. Narrow the folder or remove old templates.
-	Discard…	Discard…
-	Reclaim backups…	Reclaim backups…
-	Same as Previous	Same as Previous
-	{kind} -Section {n}-	{kind} -Section {n}-
-	The page starts right after a table, so its page number can't be hidden on its own.	The page starts right after a table, so its page number can't be hidden on its own.
-	The page starts in the middle of a paragraph, so its page number can't be hidden on its own.	The page starts in the middle of a paragraph, so its page number can't be hidden on its own.
-	Series	Series
+	No built-in templates match your search.	Nincs a keresésnek megfelelő beépített sablon.
+	Personal templates	Saját sablonok
+	No personal templates found.	Nincsenek saját sablonok.
+	Some templates were omitted. Narrow the folder or remove old templates.	Néhány sablon kimaradt. Szűkítse a mappát, vagy távolítsa el a régi sablonokat.
+	Discard…	Elvetés…
+	Reclaim backups…	Biztonsági másolatok felszabadítása…
+	Same as Previous	Azonos az előzővel
+	{kind} -Section {n}-	{kind} – {n}. szakasz
+	The page starts right after a table, so its page number can't be hidden on its own.	Az oldal közvetlenül egy táblázat után kezdődik, ezért az oldalszáma külön nem rejthető el.
+	The page starts in the middle of a paragraph, so its page number can't be hidden on its own.	Az oldal egy bekezdés közepén kezdődik, ezért az oldalszáma külön nem rejthető el.
+	Series	Adatsor
 	Solid	Folytonos
-	No line	No line
-	Compound type	Compound type
-	Dash type	Dash type
-	Rounded corners	Rounded corners
-	Gridlines have no effects.	Gridlines have no effects.
-	Automatic font size	Automatic font size
-	This part shows no text.	This part shows no text.
-	Reset to Automatic	Reset to Automatic
-	Chart Type	Chart Type
+	No line	Nincs vonal
+	Compound type	Összetett vonal típusa
+	Dash type	Szaggatás típusa
+	Rounded corners	Lekerekített sarkok
+	Gridlines have no effects.	A rácsvonalaknak nincsenek effektusaik.
+	Automatic font size	Automatikus betűméret
+	This part shows no text.	Ez a rész nem jelenít meg szöveget.
+	Reset to Automatic	Visszaállítás automatikusra
+	Chart Type	Diagramtípus
 	Undo 1 Action	1 művelet visszavonása
 	Undo {n} Actions	{n} művelet visszavonása
-	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes
+	Crop on the page works on unturned pictures: set Rotation to 0° first, or use the crop boxes	Az oldalon végzett körülvágás elforgatás nélküli képeken működik: előbb állítsa az elforgatást 0°-ra, vagy használja a körülvágás mezőit
 	Document name	Dokumentum neve
 	Rename	Átnevezés
-	Strikethrough:	Strikethrough:
-	Word files keep one border all round the characters, so there are no separate sides.	Word files keep one border all round the characters, so there are no separate sides.
-	Remove older recovery backups while keeping the most recent readable copy?	Remove older recovery backups while keeping the most recent readable copy?
+	Strikethrough:	Áthúzás:
+	Word files keep one border all round the characters, so there are no separate sides.	A Word-fájlok egyetlen, körbefutó karakterszegélyt tárolnak, ezért nincsenek külön oldalak.
+	Remove older recovery backups while keeping the most recent readable copy?	Eltávolítja a régebbi helyreállítási másolatokat a legutóbbi olvasható megtartásával?
 	Discard	Elvetés
-	Item Color	Item Color
-	Use Style Color	Use Style Color
-	Reset to Parent	Reset to Parent
-	Based on:	Based on:
-	Style for following paragraph:	Style for following paragraph:
-	Style type:	Style type:
-	Thai text like Latin text	Thai text like Latin text
-	Copy the Latin font, size, bold and italic to Thai text	Copy the Latin font, size, bold and italic to Thai text
-	Underline color:	Underline color:
-	Character spacing (pt):	Character spacing (pt):
-	Kerning for fonts (pt) and up:	Kerning for fonts (pt) and up:
-	(no tab stops)	(no tab stops)
-	Delete All	Delete All
-	Special:	Special:
-	Hanging	Hanging
-	Before (pt):	Before (pt):
+	Item Color	Elem színe
+	Use Style Color	Stílus színének használata
+	Reset to Parent	Visszaállítás a szülő értékére
+	Based on:	Alapja:
+	Style for following paragraph:	A következő bekezdés stílusa:
+	Style type:	Stílus típusa:
+	Thai text like Latin text	Thai szöveg a latin szöveg szerint
+	Copy the Latin font, size, bold and italic to Thai text	A latin betűtípus, méret, félkövér és dőlt formázás másolása a thai szövegre
+	Underline color:	Aláhúzás színe:
+	Character spacing (pt):	Betűköz (pt):
+	Kerning for fonts (pt) and up:	Alávágás ettől a mérettől (pt):
+	(no tab stops)	(nincs tabulátor)
+	Delete All	Összes törlése
+	Special:	Különleges:
+	Hanging	Függő
+	Before (pt):	Előtte (pt):
 	Multiple	Több oldal
-	After (pt):	After (pt):
-	Lines:	Lines:
-	Points:	Points:
-	Between paragraphs	Between paragraphs
-	Width (pt):	Width (pt):
-	Distance from text (pt):	Distance from text (pt):
-	Body text	Body text
+	After (pt):	Utána (pt):
+	Lines:	Sorok:
+	Points:	Pont:
+	Between paragraphs	Bekezdések között
+	Width (pt):	Szélesség (pt):
+	Distance from text (pt):	Távolság a szövegtől (pt):
+	Body text	Szövegtörzs
 	Level	Szint
-	Number paragraphs in this style with:	Number paragraphs in this style with:
-	(no numbering)	(no numbering)
-	New list: {sample}	New list: {sample}
-	The level is linked to this style, as Define New Multilevel List's Link level to style does.	The level is linked to this style, as Define New Multilevel List's Link level to style does.
-	Display drop caps	Display drop caps
-	Don't show this again	Don't show this again
-	Picture from File	Picture from File
-	Go to Header	Go to Header
-	Go to Footer	Go to Footer
-	Continue from Previous Section	Continue from Previous Section
+	Number paragraphs in this style with:	Az ilyen stílusú bekezdések számozása:
+	(no numbering)	(nincs számozás)
+	New list: {sample}	Új lista: {sample}
+	The level is linked to this style, as Define New Multilevel List's Link level to style does.	A szint ehhez a stílushoz kapcsolódik, ugyanúgy, mint az új többszintű lista megadásakor a szint stílushoz csatolásával.
+	Display drop caps	Iniciálék megjelenítése
+	Don't show this again	Ne jelenjen meg többet
+	Picture from File	Kép fájlból
+	Go to Header	Ugrás az élőfejhez
+	Go to Footer	Ugrás az élőlábhoz
+	Continue from Previous Section	Folytatás az előző szakaszból
 	Start at 	Start at
-	Language pack downloads require the desktop app.	Language pack downloads require the desktop app.
-	This language pack is unavailable.	This language pack is unavailable.
-	A language pack is already downloading.	A language pack is already downloading.
-	Language pack installed.	Language pack installed.
-	Editing is disabled	Editing is disabled
+	Language pack downloads require the desktop app.	A nyelvi csomagok letöltéséhez az asztali alkalmazás szükséges.
+	This language pack is unavailable.	Ez a nyelvi csomag nem érhető el.
+	A language pack is already downloading.	Egy nyelvi csomag letöltése már folyamatban van.
+	Language pack installed.	Nyelvi csomag telepítve.
+	Editing is disabled	A szerkesztés le van tiltva
 	Select a picture first.	Előbb válasszon ki egy képet.
-	Exit Full Screen View	Exit Full Screen View
+	Exit Full Screen View	Kilépés a teljes képernyős nézetből
 	Unlock	Feloldás
-	Once a day, Doc4Me asks GitHub whether a newer version has been released, then offers its download page. Only the request is sent.	Once a day, Doc4Me asks GitHub whether a newer version has been released, then offers its download page. Only the request is sent.
-	Use editing language	Use editing language
-	Local Hunspell dictionary folder	Local Hunspell dictionary folder
-	Install	Install
-	Printer settings	Printer settings
-	Native printer settings are unavailable here.	Native printer settings are unavailable here.
-	Printing goes through a PDF you can print from any viewer.	Printing goes through a PDF you can print from any viewer.
+	Once a day, Doc4Me asks GitHub whether a newer version has been released, then offers its download page. Only the request is sent.	A Doc4Me naponta egyszer lekérdezi a GitHubtól, hogy megjelent-e újabb verzió, és felajánlja a letöltési oldalt. Csak a lekérdezés kerül elküldésre.
+	Use editing language	A szerkesztés nyelvének használata
+	Local Hunspell dictionary folder	Helyi Hunspell-szótármappa
+	Install	Telepítés
+	Printer settings	Nyomtatóbeállítások
+	Native printer settings are unavailable here.	A rendszer nyomtatóbeállításai itt nem érhetők el.
+	Printing goes through a PDF you can print from any viewer.	A nyomtatás PDF-en keresztül történik, amely bármely megjelenítőből kinyomtatható.
 	Submitting print job…	Nyomtatási feladat küldése…
-	Emphasis Mark	Emphasis Mark
-	Paragraph Tools	Paragraph Tools
-	Save to Document	Save to Document
-	Locked: it can't be moved, resized or edited.	Locked: it can't be moved, resized or edited.
+	Emphasis Mark	Hangsúlyjel
+	Paragraph Tools	Bekezdéseszközök
+	Save to Document	Mentés a dokumentumba
+	Locked: it can't be moved, resized or edited.	Zárolva: nem mozgatható, nem méretezhető és nem szerkeszthető.
 	Dash	Szakasz
-	Select Member	Select Member
-	Member	Member
-	Corner Radius:	Corner Radius:
+	Select Member	Tag kijelölése
+	Member	Tag
+	Corner Radius:	Saroklekerekítés:
 	OpenDocument Text Template (*.ott)	OpenDocument-szövegsablon (*.ott)
 	Flat OpenDocument Text (*.fodt)	OpenDocument-szöveg egyetlen XML-fájlban (*.fodt)
 	Merge cells before split	Cellák egyesítése felosztás előtt
 	The number must be between 1 and {max}.	A számnak 1 és {max} között kell lennie.
-	The number must be a divisor of {max}.	The number must be a divisor of {max}.
-	Highlighter off: {error}	Highlighter off: {error}
-	Word files cannot keep editable radio groups. Make a copy with the choices as locked labels? This document stays as it is; save it as ODT to keep the groups.	Word files cannot keep editable radio groups. Make a copy with the choices as locked labels? This document stays as it is; save it as ODT to keep the groups.
-	The document changed. Choose Export again to confirm the current document.	The document changed. Choose Export again to confirm the current document.
-	Radio choices in the Word copy are locked labels. Save as ODT to keep editable groups.	Radio choices in the Word copy are locked labels. Save as ODT to keep editable groups.
+	The number must be a divisor of {max}.	A számnak a(z) {max} osztójának kell lennie.
+	Highlighter off: {error}	A szövegkiemelő kikapcsolva: {error}
+	Word files cannot keep editable radio groups. Make a copy with the choices as locked labels? This document stays as it is; save it as ODT to keep the groups.	A Word-fájlok nem tudnak szerkeszthető választógomb-csoportokat megőrizni. Készüljön másolat, amelyben a választások zárolt feliratok? Ez a dokumentum nem változik; a csoportok megtartásához mentse ODT-ként.
+	The document changed. Choose Export again to confirm the current document.	A dokumentum megváltozott. Válassza újra az Exportálás lehetőséget a jelenlegi dokumentum megerősítéséhez.
+	Radio choices in the Word copy are locked labels. Save as ODT to keep editable groups.	A Word-másolatban a választógombok zárolt feliratok. A szerkeszthető csoportokhoz mentse ODT-ként.
 	The document already fits on one page.	A dokumentum már elfér egy oldalon.
 	Unable to fit document to one page: content on the final page exceeds limits for aesthetic page reduction.	A dokumentum nem fér el egy oldalon: az utolsó oldalon túl sok a tartalom.
 	Unable to fit document to one page: explicit page or section breaks prevent page reduction.	A dokumentum nem fér el egy oldalon: oldal- vagy szakasztörések akadályozzák.
@@ -3524,28 +3524,28 @@ spacing	Normal	Normál
 	Commas	Vesszők
 	Other:	Egyéb:
 	Stamp	Bélyegző
-	Receive	Receive
-	Draft and Check	Draft and Check
-	Assignment	Assignment
-	Route and Sign	Route and Sign
-	My Stamps	My Stamps
-	Receive Stamp	Receive Stamp
-	Receive Stamp with Sections	Receive Stamp with Sections
-	Draft, Type, Proofread	Draft, Type, Proofread
-	Draft, Type, Proofread (Right)	Draft, Type, Proofread (Right)
-	Draft, Type, Proofread (Centred)	Draft, Type, Proofread (Centred)
-	Type, Proofread, Check	Type, Proofread, Check
-	Assign for Action	Assign for Action
-	Note to the Director	Note to the Director
-	Director's Order	Director's Order
-	Certified True Copy	Certified True Copy
-	No stamps saved yet	No stamps saved yet
-	Export My Stamps…	Export My Stamps…
-	Import Stamps…	Import Stamps…
-	Save Selection as Stamp	Save Selection as Stamp
-	Unit name on stamps	Unit name on stamps
-	Stamp Place	Stamp Place
-	Stamp Ink	Stamp Ink
+	Receive	Érkeztetés
+	Draft and Check	Fogalmazás és ellenőrzés
+	Assignment	Kiosztás
+	Route and Sign	Továbbítás és aláírás
+	My Stamps	Saját bélyegzők
+	Receive Stamp	Érkeztető bélyegző
+	Receive Stamp with Sections	Érkeztető bélyegző szakaszokkal
+	Draft, Type, Proofread	Fogalmazta, gépelte, ellenőrizte
+	Draft, Type, Proofread (Right)	Fogalmazta, gépelte, ellenőrizte (jobbra)
+	Draft, Type, Proofread (Centred)	Fogalmazta, gépelte, ellenőrizte (középen)
+	Type, Proofread, Check	Gépelte, átolvasta, ellenőrizte
+	Assign for Action	Kiosztás intézkedésre
+	Note to the Director	Feljegyzés az igazgatónak
+	Director's Order	Igazgatói utasítás
+	Certified True Copy	Hiteles másolat
+	No stamps saved yet	Még nincs mentett bélyegző
+	Export My Stamps…	Saját bélyegzők exportálása…
+	Import Stamps…	Bélyegzők importálása…
+	Save Selection as Stamp	Kijelölés mentése bélyegzőként
+	Unit name on stamps	Szervezeti egység neve a bélyegzőkön
+	Stamp Place	Bélyegző helye
+	Stamp Ink	Bélyegző színe
 	Top Right	Jobb felső
 	Bottom Right	Jobb alsó
 	Bottom Left	Bal alsó
@@ -3553,11 +3553,11 @@ spacing	Normal	Normál
 	Red	Piros
 	Black	Fekete
 	Stamps	Bélyegzők
-	Delete Stamp	Delete Stamp
-	Export My Stamps	Export My Stamps
-	Import Stamps	Import Stamps
-	Rename Stamp	Rename Stamp
-	Stamp Options	Stamp Options
+	Delete Stamp	Bélyegző törlése
+	Export My Stamps	Saját bélyegzők exportálása
+	Import Stamps	Bélyegzők importálása
+	Rename Stamp	Bélyegző átnevezése
+	Stamp Options	Bélyegző beállításai
 	Error! Bookmark not defined.	Hiba! A könyvjelző nincs definiálva.
 	Error! Reference source not found.	Hiba! A hivatkozás forrása nem található.
 	Let AI agents use this window	Az AI-ügynökök használhatják ezt az ablakot
@@ -4070,7 +4070,7 @@ spacing	Normal	Normál
 	no matching recipient	Nincs egyező címzett
 	the document has no sentences to summarize	A dokumentumban nincs összegezhető mondat
 	there's nothing to read	Nincs mit felolvasni
-	not a supported image (PNG, JPEG, GIF, WebP, BMP, WMF, EMF)	Nem támogatott kép (PNG, JPEG, GIF, WebP, BMP, WMF, EMF)
+	not a supported image (PNG, JPEG, GIF, WebP, BMP, TIFF, WMF, EMF)	Nem támogatott kép (PNG, JPEG, GIF, WebP, BMP, TIFF, WMF, EMF)
 	image is larger than 200 MB	A kép nagyobb 200 MB-nál
 	the clipboard picture is too large to paste	A vágólapon lévő kép túl nagy a beillesztéshez
 	the clipboard picture is empty	A vágólapon lévő kép üres
@@ -4254,3 +4254,488 @@ spacing	Normal	Normál
 	Ink Replay is off: turn it on first (draw.replay)	A szabadkézi visszajátszás ki van kapcsolva: előbb kapcsolja be (draw.replay)
 	Print job submitted: {receipt}	A nyomtatási feladat elküldve: {receipt}
 	Continue Insert Object…	Objektum beszúrásának folytatása…
+	Choose item	Elem kiválasztása
+	Choose date	Dátum kiválasztása
+	Previous month	Előző hónap
+	Next month	Következő hónap
+	{status} (not compared: {items})	{status} (nem hasonlítva össze: {items})
+	Symbol…	Szimbólum…
+	Check your browser for the font download page.	A betűtípus letöltési oldala megnyílt a böngészőben.
+	Modified {date}	Módosítva: {date}
+	Sheet {page} of {pages}	{page}. lap / {pages}
+	Previous sheet	Előző lap
+	Next sheet	Következő lap
+	Word Macro-Enabled Document (*.docm)	Makróbarát Word-dokumentum (*.docm)
+	Word Template (*.dotx)	Word-sablon (*.dotx)
+	Word Macro-Enabled Template (*.dotm)	Makróbarát Word-sablon (*.dotm)
+	Couldn't read the picture on the clipboard: {error}	A vágólapon lévő kép nem olvasható: {error}
+	Hidden text is not shown unless you display it.	A rejtett szöveg csak akkor látszik, ha megjeleníted.
+	Screen paper color:	Papír színe a képernyőn:
+	Screen text smoothing:	Szöveg simítása a képernyőn:
+	Screen only. Printing and exports keep the document's colours.	Csak a képernyőn. Nyomtatáskor és exportáláskor a dokumentum színei maradnak.
+	Screen only. Subpixel smoothing makes the edges of page text finer sideways, with faint colour in them, and takes longer to draw.	Csak a képernyőn. A szubpixeles simítás vízszintesen finomabbá teszi a betűk szélét, halvány színnel, és tovább tart a rajzolása.
+	Animation effects are turned off because the window is drawn without a graphics card.	Az animációs effektusok ki vannak kapcsolva, mert az ablakot nem videokártya rajzolja.
+	Choose where to save with Doc4Me's own browser when the system file dialog doesn't appear.	Válassza ki a mentés helyét a Doc4Me saját tallózójában, ha a rendszer fájlablaka nem jelenik meg.
+	No matches	Nincs találat
+	Expand All	Az összes kibontása
+	Collapse All	Az összes összecsukása
+	Show Heading Levels	Címsorszintek megjelenítése
+	the copied content is damaged	A másolt tartalom sérült
+	the add-in catalog lists no add-ins	A bővítménykatalógus üres
+	the add-in is too large	A bővítmény túl nagy
+	the add-in doesn't match its catalog entry (SHA-256)	A bővítmény nem egyezik a katalógusbejegyzéssel (SHA-256)
+	the add-in has no valid id	A bővítménynek nincs érvényes azonosítója
+	the add-in has no macros	A bővítményben nincs makró
+	the add-in has too many macros	A bővítményben túl sok makró van
+	an add-in macro has no name	A bővítmény egyik makrójának nincs neve
+	there are no AutoFormat changes to review (run AutoFormat with review)	Nincs áttekinthető automatikus formázási módosítás
+	the document changed after AutoFormat, so its changes can't be reviewed any more	A dokumentum az automatikus formázás után módosult, ezért a változtatások már nem tekinthetők át
+	the paragraph at the insertion point wasn't changed by AutoFormat	A beszúrási pontnál lévő bekezdést az automatikus formázás nem módosította
+	that change is gone	Az a módosítás már nincs meg
+	select a drawing canvas first	Előbb jelöljön ki egy rajzvásznat
+	the drawing canvas is full	A rajzvászon megtelt
+	the member could not be copied	Az elem nem másolható
+	no text on that page	Azon az oldalon nincs szöveg
+	no table cells are selected	Nincs kijelölt táblázatcella
+	this chart can't be edited	Ez a diagram nem szerkeszthető
+	a placeholder's name is letters, digits, _ and -, with no spaces	A helyőrző neve betűkből, számjegyekből, _ és - jelekből állhat, szóköz nélkül
+	lists go in the main text	A jegyzékek a fő szövegbe kerülnek
+	the identifier is one letter, A–Z	Az azonosító egyetlen betű, A–Z
+	the category is 1–16	A kategória 1–16 lehet
+	a category name has up to 40 characters, on one line, without quotes	A kategória neve legfeljebb 40 karakter, egy sorban, idézőjel nélkül
+	the category is 0 (All) or 1–16	A kategória 0 (mind) vagy 1–16 lehet
+	cross-reference target is gone	A kereszthivatkozás célja már nincs meg
+	select a connector first	Előbb jelöljön ki egy összekötőt
+	select a line first	Előbb jelöljön ki egy vonalat
+	connectors glue to shapes and text boxes	Az összekötők alakzatokhoz és szövegdobozokhoz kapcsolódnak
+	only floating connectors in the body text can be glued	Csak a törzsszövegben lévő lebegő összekötők kapcsolhatók
+	a connector's ends stay on its page	Az összekötő végei a saját oldalán maradnak
+	the selection isn't in a content control	A kijelölés nem tartalomvezérlőben van
+	the selection isn't in a check box	A kijelölés nem jelölőnégyzetben van
+	the selection isn't in a combo box or drop-down list	A kijelölés nem kombinált listában vagy legördülő listában van
+	the selection isn't in a date picker	A kijelölés nem dátumválasztóban van
+	Select a different radio choice to change the group.	A csoport módosításához válasszon másik választógombot.
+	The radio choices overlap or span multiple paragraphs.	A választógombok átfedik egymást, vagy több bekezdésre terjednek ki.
+	no such entry	Nincs ilyen bejegyzés
+	the page has no picture	Az oldalon nincs kép
+	not a supported image (PNG, JPEG, GIF, WebP, BMP)	Nem támogatott képformátum (PNG, JPEG, GIF, WebP, BMP)
+	no ink stroke there	Ott nincs tintavonás
+	no text on that page to anchor to	Azon az oldalon nincs szöveg, amelyhez rögzíteni lehetne
+	a lasso loop needs at least three points	Rajzoljon hurkot a kijelölendő elemek köré
+	nothing is selected with the lasso	A lasszóval nincs semmi kijelölve
+	nothing selected can be moved	A kijelölt elemek nem helyezhetők át
+	nothing selected to delete	Nincs kijelölve törlendő elem
+	nothing selected has an outline to recolour	A kijelölt elemeknek nincs átszínezhető körvonala
+	none of the selected strokes looks like a shape	A kijelölt vonások egyike sem hasonlít alakzatra
+	there is no ink to replay	Nincs visszajátszható tinta
+	use Stop Protection to lift the document's protection	A dokumentum védelmének feloldásához használja a Védelem kikapcsolása parancsot
+	whole cells or a column of text can't be dragged	Teljes cellák vagy szövegoszlop nem húzható
+	select the text to drag first	Előbb jelölje ki az áthúzandó szöveget
+	there's no text there to drop into	Ott nincs szöveg, ahová ejteni lehetne
+	dropped onto the selection itself: nothing moves	A kijelölést önmagára ejtette: semmi sem mozdul
+	no followed hyperlink to go back from	Nincs követett hivatkozás, ahonnan vissza lehetne térni
+	nothing to go forward to	Nincs hová előrelépni
+	the place to move to is gone	A célhely már nincs meg
+	no such clipboard item	Nincs ilyen elem a vágólapon
+	switch to Web Layout before refreshing the page	Az oldal frissítése előtt váltson Webes elrendezésre
+	not editing an equation	Nem szerkeszt egyenletet
+	no equation at the caret	A kurzornál nincs egyenlet
+	select handwritten math with the Lasso first	Előbb jelölje ki lasszóval a kézzel írt képletet
+	equation nesting limit exceeded	Az egyenlet túl sok egymásba ágyazott szintet tartalmaz
+	no equation there	Ott nincs egyenlet
+	there is no equation to insert	Nincs beszúrható egyenlet
+	the selection has no handwriting	A kijelölésben nincs kézírás
+	nothing to delete	Nincs mit törölni
+	the field code would be too long	A mezőkód túl hosszú lenne
+	the document has no links to files	A dokumentumban nincsenek fájlhivatkozások
+	linked files are refreshed through the browser on the web	A weben a csatolt fájlokat a böngésző frissíti
+	this picture link has no editable result range	Ennek a képhivatkozásnak nincs szerkeszthető eredménye
+	the linked source is not a supported raster image	A csatolt forrás nem támogatott kép
+	GOTOBUTTON names no bookmark	A GOTOBUTTON mező nem ad meg könyvjelzőt
+	HYPERLINK has no address	A HYPERLINK mezőnek nincs címe
+	Field Click works on GOTOBUTTON, MACROBUTTON and HYPERLINK fields	A mezőre kattintás GOTOBUTTON, MACROBUTTON és HYPERLINK mezőknél működik
+	Enter a valid document name (up to 200 characters, without path separators).	Adjon meg érvényes dokumentumnevet (legfeljebb 200 karakter, elérésiút-elválasztók nélkül).
+	Files are renamed through the browser on the web.	A weben a fájlokat a böngésző nevezi át.
+	bundled template could not be opened	A beépített sablon nem nyitható meg
+	Export the radio choices to a separate file.	Exportálja a választógombokat külön fájlba.
+	only Word documents (.docx, .docm, .dotx, .dotm) and OpenDocument text (.odt, .ott) can be saved with a password	Jelszóval csak Word-dokumentumok (.docx, .docm, .dotx, .dotm) és OpenDocument-szövegek (.odt, .ott) menthetők
+	no paragraph there	Ott nincs bekezdés
+	the file is already in that folder	A fájl már abban a mappában van
+	a [ needs a closing ]	A [ jelhez záró ] kell
+	[ ] needs at least one character	A [ ] legalább egy karaktert igényel
+	there's no form field there	Ott nincs űrlapmező
+	the selection isn't on a form field	A kijelölés nem űrlapmezőn van
+	a form field's bookmark name has up to 20 characters, no spaces, and doesn't start with a digit	Az űrlapmező könyvjelzőneve legfeljebb 20 karakter, szóköz nélkül, és nem kezdődhet számjeggyel
+	a drop-down form field has up to 25 entries	A legördülő űrlapmezőnek legfeljebb 25 bejegyzése lehet
+	each drop-down entry has 1–50 characters	Egy legördülő bejegyzés 1–50 karakter lehet
+	no such entry in the list	Nincs ilyen bejegyzés a listában
+	this form field fills itself in	Ez az űrlapmező magától kitöltődik
+	this form field can't be filled in	Ez az űrlapmező nem tölthető ki
+	the document has no form fields to fill in	A dokumentumban nincs kitölthető űrlapmező
+	Frameset Properties applies to an HTML frameset document	A Keretkészlet tulajdonságai HTML-keretkészletes dokumentumra vonatkozik
+	select Korean text in one paragraph	Jelöljön ki koreai szöveget egy bekezdésen belül
+	put the caret in Korean text, or select it	Helyezze a kurzort koreai szövegbe, vagy jelölje ki
+	the first section has no previous section to link to	Az első szakasznak nincs előző szakasza, amelyhez csatolható volna
+	edit a header or footer first	Előbb nyisson meg egy élőfejet vagy élőlábat szerkesztésre
+	that section has no pages	Annak a szakasznak nincsenek oldalai
+	nothing to look for	Nincs megadva, mit kell keresni
+	the index is in a table, text box, header or footer, where it can't be updated; move it into the main text, then use Update Index	A tárgymutató táblázatban, szövegdobozban, élőfejben vagy élőlábban van, ahol nem frissíthető; helyezze át a fő szövegbe, majd frissítse
+	the index follows text in its paragraph, where it can't be updated; put it at the start of its own paragraph in the main text	A tárgymutató a bekezdésében szöveg után áll, ahol nem frissíthető; tegye a fő szövegben egy saját bekezdés elejére
+	the document already has an index; use Update Index to rebuild it	A dokumentumban már van tárgymutató; az újraépítéshez frissítse
+	couldn't draw the model	A modell nem rajzolható meg
+	couldn't draw the icon	Az ikon nem rajzolható meg
+	bookmark names start with a letter or underscore, contain only letters, numbers or underscores, and have at most 40 characters	A könyvjelző neve betűvel vagy aláhúzásjellel kezdődik, csak betűt, számot vagy aláhúzásjelet tartalmaz, és legfeljebb 40 karakter
+	invalid date picture	Érvénytelen dátumformátum
+	letters and Roman numerals start at 1	A betűk és a római számok 1-től kezdődnek
+	bad field code	Hibás mezőkód
+	the document tracks changes: stop tracking before removing hidden text, headers or footers	A dokumentum követi a változásokat: a rejtett szöveg, élőfej vagy élőláb eltávolítása előtt kapcsolja ki a követést
+	the multilevel list could not be created	A többszintű lista nem hozható létre
+	font name too long	A betűtípus neve túl hosszú
+	a recipient list keeps at least one field	A címzettlistában legalább egy mezőnek maradnia kell
+	the header source has no sheet to read	A fejlécforrásban nincs beolvasható munkalap
+	the header source is empty	A fejlécforrás üres
+	choose at least one field	Válasszon legalább egy mezőt
+	no records in that range	Abban a tartományban nincs rekord
+	too many headers and footers to merge	Túl sok élőfej és élőláb az egyesítéshez
+	only for Markdown (.md) files	Csak Markdown (.md) fájlokhoz
+	not in a protected document	Védett dokumentumban nem használható
+	only in Markdown Source	Csak a Markdown-forrás nézetben
+	no paragraph at caret	A kurzornál nincs bekezdés
+	no paragraph at the caret	A kurzornál nincs bekezdés
+	no paragraph at the selection	A kijelölésnél nincs bekezdés
+	no paragraphs selected	Nincs kijelölt bekezdés
+	no paragraph selected	Nincs kijelölt bekezdés
+	no paragraph here	Itt nincs bekezdés
+	select an embedded object first	Előbb jelöljön ki egy beágyazott objektumot
+	this object is linked to a file outside the document, not stored in it	Ez az objektum egy külső fájlhoz van csatolva, nem a dokumentumban van tárolva
+	this object is stored in an older format whose file can't be saved yet	Az objektum régebbi formátumban van tárolva, amelynek fájlja még nem menthető
+	this picture holds no embedded file	Ebben a képben nincs beágyazott fájl
+	a drawing canvas can't be ungrouped	A rajzvászon csoportja nem bontható fel
+	a drawing canvas can't be grouped	A rajzvászon nem csoportosítható
+	a group holding ink can't be ungrouped	A tintát tartalmazó csoport nem bontható fel
+	select a rounded rectangle first	Előbb jelöljön ki egy lekerekített téglalapot
+	the video has no web address	A videónak nincs webcíme
+	select an online video first	Előbb jelöljön ki egy online videót
+	not a supported image	Nem támogatott kép
+	a gradient fills a shape or text box: select one first	A színátmenet alakzatot vagy szövegdobozt tölt ki: előbb jelöljön ki egyet
+	this text box isn't linked to another	Ez a szövegdoboz nincs másikhoz csatolva
+	select a text box linked to another first	Előbb jelöljön ki egy másikhoz csatolt szövegdobozt
+	this text box is already linked: break the link first	Ez a szövegdoboz már csatolva van: előbb bontsa a csatolást
+	no object there	Ott nincs objektum
+	the target isn't a text box	A cél nem szövegdoboz
+	a text box can't link to itself or to a box its text already runs through	A szövegdoboz nem csatolható önmagához vagy olyan dobozhoz, amelyen a szövege már áthalad
+	another text box already links to that one	Ahhoz már egy másik szövegdoboz csatlakozik
+	the text box to link to must be empty	A csatolandó szövegdoboznak üresnek kell lennie
+	no shape selected	Nincs kijelölt alakzat
+	no picture or shape selected	Nincs kijelölt kép vagy alakzat
+	only objects in the body text, headers and footers can be moved	Csak a törzsszövegben, élőfejben és élőlábban lévő objektumok helyezhetők át
+	no object selected	Nincs kijelölt objektum
+	no floating object selected	Nincs kijelölt lebegő objektum
+	too many floating objects	Túl sok lebegő objektum
+	only a picture that can be read has an original size	Eredeti mérete csak olvasható képnek van
+	picture data missing	A kép adatai hiányoznak
+	the embedded file can't replace the open document	A beágyazott fájl nem írhatja felül a megnyitott dokumentumot
+	picture is too large to edit	A kép túl nagy a szerkesztéshez
+	no picture or shape there	Ott nincs kép vagy alakzat
+	select two or more pictures or shapes first	Előbb jelöljön ki legalább két képet vagy alakzatot
+	nothing to group	Nincs mit csoportosítani
+	objects in different stories (body, header, footer) can't be grouped	Különböző részekben (törzsszöveg, élőfej, élőláb) lévő objektumok nem csoportosíthatók
+	only objects in the body text, headers and footers (not in tables) can be grouped	Csak a törzsszövegben, élőfejben és élőlábban lévő (nem táblázatbeli) objektumok csoportosíthatók
+	only groups in the body text, headers and footers can be ungrouped in line with text	A szöveggel egy sorban lévő csoportok csak a törzsszövegben, élőfejben és élőlábban bonthatók fel
+	the group is empty	A csoport üres
+	there are no floating shapes	Nincsenek lebegő alakzatok
+	select paragraphs to change their level	Jelölje ki a bekezdéseket a szintjük módosításához
+	language packs require local files	A nyelvi csomagokhoz helyi fájlok kellenek
+	hyphenation patterns must be UTF-8	Az elválasztási mintáknak UTF-8 kódolásúnak kell lenniük
+	margins leave no room for text	A margók nem hagynak helyet a szövegnek
+	the columns are wider than the selected section	A hasábok szélesebbek a kijelölt szakasznál
+	select text in the main story outside tables	Jelöljön ki szöveget a fő szövegben, táblázaton kívül
+	select text to format with columns	Jelölje ki a hasábokba rendezendő szöveget
+	the document tracks formatting changes: Fit One Page cannot record its style changes as formatting revisions	A dokumentum követi a formázást: az egy oldalra illesztés nem tudja a stílusmódosításokat követett változásként rögzíteni
+	too many paragraphs to fit in one operation	Túl sok bekezdés egyetlen illesztési művelethez
+	page numbers are hidden page by page in Print Layout	Az oldalszámok oldalanként a Nyomtatási elrendezés nézetben rejthetők el
+	this page shows no page number	Ezen az oldalon nincs oldalszám
+	this page doesn't start with a new paragraph	Ez az oldal nem új bekezdéssel kezdődik
+	the page starts right after a table	Az oldal közvetlenül egy táblázat után kezdődik
+	no previous compatible list	Nincs összeillő korábbi lista
+	select paragraphs in one place (not across table cells) to move them	Az áthelyezéshez egy helyen lévő (nem cellákon átnyúló) bekezdéseket jelöljön ki
+	a table is in the way	Egy táblázat útban van
+	sorting tables isn't supported here; use Table › Sort	Táblázat itt nem rendezhető; használja a Táblázat › Rendezés parancsot
+	select paragraphs without section breaks to sort	A rendezéshez szakasztörés nélküli bekezdéseket jelöljön ki
+	no such style	Nincs ilyen stílus
+	the copied table is missing	A másolt táblázat hiányzik
+	no phonetic guide at the selection	A kijelölésnél nincs kiejtési útmutató
+	select the text, within one paragraph, to set a phonetic guide over	Jelölje ki egy bekezdésen belül a szöveget, amely fölé kiejtési útmutató kerül
+	a phonetic guide goes over plain text (no objects, tabs or breaks)	Kiejtési útmutató csak egyszerű szöveg fölé tehető (objektum, tabulátor vagy törés nélkül)
+	stop protection before changing which sections are protected	A védett szakaszok módosítása előtt kapcsolja ki a védelmet
+	document protection is in effect for the original document	Az eredeti dokumentum védett
+	stop protection before changing the exceptions	A kivételek módosítása előtt kapcsolja ki a védelmet
+	stop protection before changing the formatting restrictions	A formázási korlátozások módosítása előtt kapcsolja ki a védelmet
+	type the document's password to stop protection	A védelem kikapcsolásához írja be a dokumentum jelszavát
+	the password is incorrect	A jelszó helytelen
+	select the text that stays editable	Jelölje ki a szerkeszthetően maradó szöveget
+	heading is gone	A címsor már nincs meg
+	endnotes can't start again on each page	A végjegyzetek számozása nem kezdődhet újra oldalanként
+	no word	Nincs szó
+	a dictionary word is one word of at most 64 characters	A szótári szó egyetlen, legfeljebb 64 karakteres szó
+	no such comment	Nincs ilyen megjegyzés
+	no comment here	Itt nincs megjegyzés
+	the document is protected; stop protection to change whether moves are tracked	A dokumentum védett; az áthelyezések követésének módosításához kapcsolja ki a védelmet
+	this item is already at the top level	Ez az elem már a legfelső szinten van
+	this item can't go down a level (it needs an item before it at its level)	Ez az elem nem léptethető lejjebb (előtte azonos szintű elemnek kell állnia)
+	this item has no shape of its own: it is text in another item's shape	Ennek az elemnek nincs saját alakzata: egy másik elem alakzatának szövege
+	the graphic has no items	Az ábrának nincsenek elemei
+	this SmartArt graphic can't be edited	Ez a SmartArt-ábra nem szerkeszthető
+	there's no citation after the caret	A kurzor után nincs idézet
+	this is too large to keep as a stamp	Ez túl nagy ahhoz, hogy bélyegzőként tárolja
+	there are no stamps of yours to export	Nincs exportálható saját bélyegző
+	this isn't a Doc4Me stamps file	Ez nem Doc4Me-bélyegzőfájl
+	no table	Nincs táblázat
+	no table selected	Nincs kijelölt táblázat
+	only top-level tables in the body text can wrap text	Csak a törzsszövegben lévő legfelső szintű táblázatok futtathatók körbe
+	too many table rows	Túl sok táblázatsor
+	too many table columns	Túl sok táblázatoszlop
+	select a rectangle of complete cells to merge	Az egyesítéshez teljes cellákból álló téglalapot jelöljön ki
+	choose Merge before splitting to split several cells into rows	Több cella sorokra osztásához válassza az egyesítést a felosztás előtt
+	repair the inconsistent vertical merge before splitting it	Felosztás előtt javítsa ki a hibás függőleges egyesítést
+	move the enclosing row control before splitting into rows	Sorokra osztás előtt helyezze át a sort körülvevő vezérlőt
+	too many table grid columns for an equal split	Túl sok rácsoszlop az egyenlő felosztáshoz
+	can't split at the first row	Az első sornál nem osztható fel
+	no rows selected	Nincs kijelölt sor
+	repeat the first row and consecutive rows beneath it	Az első sor és az alatta közvetlenül következő sorok ismételhetők
+	paint a horizontal or vertical border	Vízszintes vagy függőleges szegélyt fessen
+	paint a shorter border stroke	Rövidebb szegélyvonást húzzon
+	no table border within 3 pt of the stroke	A vonás közelében nincs táblázatszegély
+	split vertically merged cells before sorting their rows	A sorok rendezése előtt ossza fel a függőlegesen egyesített cellákat
+	there's no table there	Ott nincs táblázat
+	the table has no cells	A táblázatban nincsenek cellák
+	no cells selected	Nincs kijelölt cella
+	the selected table is gone	A kijelölt táblázat már nincs meg
+	select paragraphs to convert	Jelölje ki az átalakítandó bekezdéseket
+	select only paragraphs to convert	Az átalakításhoz csak bekezdéseket jelöljön ki
+	convert paragraphs within a single section	Egyetlen szakaszon belüli bekezdéseket alakítson át
+	there's no text to put a table at there	Ott nincs szöveg, ahová táblázat kerülhetne
+	there's no paragraph there	Ott nincs bekezdés
+	the table isn't there any more	A táblázat már nincs ott
+	the line crosses only part of a merged cell; draw it across the whole cell	A vonal csak részben metszi az egyesített cellát; húzza végig a teljes cellán
+	the table has too many rows	A táblázatnak túl sok sora van
+	splitting a vertically merged cell across rows isn't supported; erase its merge first	Függőlegesen egyesített cella nem osztható sorokra; előbb törölje az egyesítést
+	the row isn't there any more	A sor már nincs ott
+	there's no border between two cells there	Ott nincs két cella közötti szegély
+	the cells aren't there any more	A cellák már nincsenek ott
+	the result is not a number	Az eredmény nem szám
+	Formula too complex	A képlet túl összetett
+	division by zero	Osztás nullával
+	IF takes three arguments: a condition, the value when it is true, and the value when it is false	Az IF három argumentumot vár: feltétel, érték igaz esetén, érték hamis esetén
+	DEFINED takes one argument	A DEFINED egy argumentumot vár
+	ROUND takes two arguments	A ROUND két argumentumot vár
+	MOD takes two arguments	A MOD két argumentumot vár
+	the table can't take another row or column	A táblázathoz nem adható több sor vagy oszlop
+	only a table in the main text can be moved	Csak a fő szövegben lévő táblázat helyezhető át
+	there's no table border or resize handle there	Ott nincs táblázatszegély vagy méretező fogópont
+	the cells there are too narrow to move that border	Az ottani cellák túl keskenyek a szegély áthelyezéséhez
+	the cursor isn't in a table with a style	A kurzor nem stílussal rendelkező táblázatban van
+	a style can't be based on itself	Egy stílus nem alapulhat önmagán
+	this content control takes no paragraph breaks	Ebben a tartalomvezérlőben nem lehet új bekezdést kezdeni
+	select a character code in one paragraph	Egy bekezdésen belül jelöljön ki karakterkódot
+	select a character code (like 00E9) or one character	Jelöljön ki egy karakterkódot (pl. 00E9) vagy egyetlen karaktert
+	no character or code before the caret	A kurzor előtt nincs karakter vagy kód
+	too many AutoCorrect entries	Túl sok automatikus javítási bejegyzés
+	an exception is one abbreviation, like "approx."	A kivétel egyetlen rövidítés, például „approx.”
+	an exception is one word, like "IDs"	A kivétel egyetlen szó, például „IDs”
+	no such exception (the built-in ones stay)	Nincs ilyen kivétel (a beépítettek megmaradnak)
+	no such version	Nincs ilyen verzió
+	stop protection before changing the whole document's language	A teljes dokumentum nyelvének módosítása előtt kapcsolja ki a védelmet
+	select the content to save	Jelölje ki a mentendő tartalmat
+	a building block needs a name of at most 1024 bytes	Az építőelemnek nem túl hosszú névre van szüksége
+	this building block is too large to save in the document	Ez az építőelem túl nagy ahhoz, hogy a dokumentumba mentse
+	the stored building block is damaged	A tárolt építőelem sérült
+	the document's building block storage is full	A dokumentum építőelem-tárolója megtelt
+	no AutoText entry begins with the word before the caret	Egyetlen automatikus szövegbejegyzés sem kezdődik a kurzor előtti szóval
+	templates aren't listed from a network folder	A hálózati mappában lévő sablonok nem listázhatók
+	templates folders can't be listed on the web	A weben a sablonmappák nem listázhatók
+	select a shape or WordArt first	Előbb jelöljön ki egy alakzatot vagy WordArt-szöveget
+	custom XML with a document type declaration cannot be edited	A dokumentumtípus-deklarációt tartalmazó egyéni XML nem szerkeszthető
+	the XML element path no longer exists	Az XML-elem már nem létezik
+	the attribute already has that value or does not exist	Az attribútum értéke már ez, vagy az attribútum nem létezik
+	half a character at its end	a végén csonka karakter van
+	it isn't a text file	nem szövegfájl
+	dictionary files need the desktop app	A szótárfájlokhoz az asztali alkalmazás kell
+	there is no ink to recognise	Nincs felismerhető tinta
+	no math was recognised	Nem sikerült képletet felismerni
+	the published language pack index does not match this build	A közzétett nyelvicsomag-lista nem ehhez a buildhez való
+	the language pack does not match the published size	A nyelvi csomag mérete nem egyezik a közzétettel
+	the language pack does not match the published checksum	A nyelvi csomag ellenőrzőösszege nem egyezik a közzétettel
+	the language pack has too many entries	A nyelvi csomag túl sok bejegyzést tartalmaz
+	the language pack does not contain a dictionary pair	A nyelvi csomag nem tartalmaz szótárat
+	unknown language pack	Ismeretlen nyelvi csomag
+	the model is larger than 200 MB	A modell nagyobb 200 MB-nál
+	only binary glTF (.glb) models can be inserted	Csak bináris glTF- (.glb) modellek szúrhatók be
+	not a 3D model Doc4Me can read (glTF binary .glb, STL or OBJ)	Ezt a 3D-modellt a Doc4Me nem tudja beolvasni (bináris glTF .glb, STL vagy OBJ kell)
+	the model has no triangles to show	A modellben nincs megjeleníthető felület
+	the model has too many vertices	A modellnek túl sok csúcspontja van
+	only glTF 2.0 models can be inserted	Csak glTF 2.0-modellek szúrhatók be
+	the glTF file has no JSON chunk	A glTF-fájl hiányos
+	compressed (Draco) glTF models can't be read yet	A tömörített (Draco) glTF-modellek még nem olvashatók
+	the model is too large to draw	A modell túl nagy a kirajzoláshoz
+	the page range is too long	Az oldaltartomány túl hosszú
+	the document has no pages	A dokumentumnak nincsenek oldalai
+	finish recovery before protecting this document	A dokumentum védelme előtt fejezze be a helyreállítást
+	no such recovery copy	Nincs ilyen helyreállítási másolat
+	local recovery is available on desktop only	A helyi helyreállítás csak az asztali alkalmazásban érhető el
+	unsupported recovery file	Nem támogatott helyreállítási fájl
+	Some recovery files could not be read. Earlier valid copies are listed when available.	Egyes helyreállítási fájlok nem olvashatók. Ha vannak korábbi érvényes másolatok, azok jelennek meg.
+	recovery folder is full; discard an older copy	A helyreállítási mappa megtelt; töröljön egy régebbi másolatot
+	recovery is busy; try again when it finishes	A helyreállítás folyamatban van; próbálja újra, ha befejeződött
+	a tab needs a name	A lapnak névre van szüksége
+	too many tabs	Túl sok lap
+	a group needs a name	A csoportnak névre van szüksége
+	too many groups on this tab	Túl sok csoport van ezen a lapon
+	too many commands in this group	Túl sok parancs van ebben a csoportban
+	the new name is empty	Az új név üres
+	the Quick Access Toolbar is full	A gyorselérési eszköztár megtelt
+	macro "{name}" uses "{command}", which this version of Doc4Me doesn't have	A(z) „{name}” makró a(z) „{command}” parancsot használja, amely ebben a Doc4Me-verzióban nincs meg
+	macro "{name}" uses "{command}", which add-ins may not use	A(z) „{name}” makró a(z) „{command}” parancsot használja, amelyet bővítmények nem használhatnak
+	macro "{name}" passes "{command}" a file, data or an address, which add-ins may not do	A(z) „{name}” makró fájlt, adatot vagy címet ad át a(z) „{command}” parancsnak, amit bővítmények nem tehetnek
+	the pen gallery holds at most {n} pens	A tollgyűjtemény legfeljebb {n} tollat tartalmazhat
+	page {page} already has {n} ink strokes	A(z) {page}. oldalon már {n} tintavonás van
+	Replace All exceeded {n} replacements per story. No text was changed.	Az összes cseréje meghaladta a részenkénti {n} cserét. A szöveg nem változott.
+	"{text}" isn't a destination (p3, s2, l10, s2p3, +2, -1, %50)	„{text}” nem célhely (p3, s2, l10, s2p3, +2, -1, %50)
+	a function name is 1–{n} letters A–Z	A függvénynév 1–{n} betű, A–Z
+	at most {n} function names	Legfeljebb {n} függvénynév
+	the Find what text is longer than {n} characters	A keresett szöveg hosszabb {n} karakternél
+	counts go up to {n}	A darabszám legfeljebb {n}
+	[{from}-{to}] is not in ascending order	[{from}-{to}] nincs növekvő sorrendben
+	the font file is larger than {n} MB	A betűtípusfájl nagyobb {n} MB-nál
+	the default text is longer than the maximum length ({n})	Az alapértelmezett szöveg hosszabb a megengedettnél ({n})
+	there's already a bookmark called "{name}"	Már van „{name}” nevű könyvjelző
+	"{text}" isn't a valid number	„{text}” nem érvényes szám
+	"{text}" isn't a valid date	„{text}” nem érvényes dátum
+	this form field takes at most {n} characters	Ez az űrlapmező legfeljebb {n} karaktert fogad
+	select at most {n} syllables	Legfeljebb {n} szótagot jelöljön ki
+	give one Hanja for each of the {n} selected characters	Adjon meg egy handzsát mind a(z) {n} kijelölt karakterhez
+	not a readable picture: {e}	A kép nem olvasható: {e}
+	couldn't convert the picture: {e}	A kép nem alakítható át: {e}
+	can't decode the picture: {e}	A kép nem dekódolható: {e}
+	a recipient list has at most {n} fields	A címzettlistának legfeljebb {n} mezője lehet
+	a field name has 1–{n} characters on one line: "{name}"	A mezőnév 1–{n} karakter egy sorban: „{name}”
+	the field "{name}" is listed twice	A(z) „{name}” mező kétszer szerepel
+	couldn't save the header source: {e}	A fejlécforrás nem menthető: {e}
+	at most {n} filter rules	Legfeljebb {n} szűrőfeltétel
+	at most {n} sort fields	Legfeljebb {n} rendezési mező
+	a table has at most {n} columns; choose fewer fields	Egy táblázatnak legfeljebb {n} oszlopa lehet; válasszon kevesebb mezőt
+	no records from {from} to {to} (the list has {n})	Nincs rekord {from} és {to} között (a listában {n} van)
+	too many objects to group (at most {n})	Túl sok objektum a csoportosításhoz (legfeljebb {n})
+	no folder at {path}	Nincs ilyen mappa: {path}
+	the text ({width} pt) is too narrow for these columns: each must be at least 0.25" wide	A szöveg ({width} pt) túl keskeny ezekhez a hasábokhoz: mindegyiknek legalább 0,25" szélesnek kell lennie
+	the columns ({columns} pt) are wider than the text ({width} pt)	A hasábok ({columns} pt) szélesebbek a szövegnél ({width} pt)
+	at most {n} tab stops	Legfeljebb {n} tabulátorhely
+	select at most {n} paragraphs to process them in one command	Egy parancshoz legfeljebb {n} bekezdést jelöljön ki
+	convert at most {n} line breaks at once	Egyszerre legfeljebb {n} sortörés alakítható át
+	insert at most {n} blank paragraphs at once	Egyszerre legfeljebb {n} üres bekezdés szúrható be
+	a phonetic guide covers at most {n} characters	A kiejtési útmutató legfeljebb {n} karaktert fedhet le
+	the style "{name}" is locked in this document	A(z) „{name}” stílus zárolva van ebben a dokumentumban
+	a comment can have at most {n} paragraphs	Egy megjegyzés legfeljebb {n} bekezdésből állhat
+	a SmartArt graphic holds at most {n} items	Egy SmartArt-ábra legfeljebb {n} elemet tartalmazhat
+	a stamp can be at most {n} KB (pictures included)	Egy bélyegző legfeljebb {n} KB lehet (képekkel együtt)
+	you can keep up to {n} stamps: delete some first	Legfeljebb {n} bélyegző tárolható: előbb töröljön néhányat
+	the stamps file is larger than {n} MB	A bélyegzőfájl nagyobb {n} MB-nál
+	The number must be between 1 and {n}.	A számnak 1 és {n} között kell lennie.
+	The number must be a divisor of {n}.	A számnak {n} osztójának kell lennie.
+	a table can't have more than {n} columns	Egy táblázatnak nem lehet {n}-nál több oszlopa
+	syntax error: {e}	Szintaktikai hiba: {e}
+	{name} doesn't hold a number	A(z) {name} nem számot tartalmaz
+	{name} takes one argument	A(z) {name} egy argumentumot vár
+	{name} takes no arguments	A(z) {name} nem vár argumentumot
+	{name} has no numbers to test	A(z) {name} nem talál vizsgálható számot
+	a style name has 1 to {n} characters	A stílusnév 1–{n} karakter
+	"{code}" isn't a character code	„{code}” nem karakterkód
+	an entry replaces 1–{n} characters (one line) with at most {max}	Egy bejegyzés 1–{n} karaktert (egy sort) cserél legfeljebb {max} karakterre
+	no AutoCorrect entry "{name}"	Nincs „{name}” automatikus javítási bejegyzés
+	a table holds at most {rows} rows and {columns} columns	Egy táblázat legfeljebb {rows} sort és {columns} oszlopot tartalmazhat
+	{name}: can't open web pages	{name}: weblapok nem nyithatók meg
+	{name}: can't open web archives	{name}: webarchívumok nem nyithatók meg
+	{name}: not a document or text file Doc4Me can open	{name}: nem a Doc4Me által megnyitható dokumentum vagy szövegfájl
+	{name}: file is larger than 2 GB	{name}: a fájl nagyobb 2 GB-nál
+	{name}: not a file	{name}: nem fájl
+	{name} is open: close that document first, or save under another name	A(z) {name} meg van nyitva: előbb zárja be, vagy mentse más néven
+	custom property names are 1–{n} characters	Az egyéni tulajdonság neve 1–{n} karakter
+	the model has more than {n} triangles	A modellben {n}-nál több háromszög van
+	{n} documents are open: close one first	{n} dokumentum van nyitva: előbb zárjon be egyet
+	couldn't start Read Aloud: {e}	A felolvasás nem indítható el: {e}
+	recovery copy is in use or cannot be locked: {e}	A helyreállítási másolat használatban van, vagy nem zárolható: {e}
+	{pages} pages × {copies} copies is more than the {n} pages one print job can hold	{pages} oldal × {copies} példány több, mint az egy nyomtatási feladatban megengedett {n} oldal
+	The command stopped because of an error in Doc4Me: {e}	A parancs a Doc4Me hibája miatt leállt: {e}
+	the Normal template could not be updated	A Normál sablon nem frissíthető
+	not a Word XML document	Nem Word XML-dokumentum
+	the document is damaged (its integrity check failed)	A dokumentum sérült (az integritás-ellenőrzés sikertelen)
+	the document is too large to encrypt	A dokumentum túl nagy a titkosításhoz
+	the password is empty	A jelszó üres
+	this file isn't protected with a password (only certificate encryption is listed)	A fájlt nem jelszó, hanem tanúsítvány védi
+	this file uses Standard encryption (Office 2007), which Doc4Me can't open yet	A fájl az Office 2007 szabványos titkosítását használja, amelyet a Doc4Me még nem tud megnyitni
+	this file uses extensible encryption, which Doc4Me can't open	A fájl bővíthető titkosítást használ, amelyet a Doc4Me nem tud megnyitni
+	no bibliography sources in the file	A fájlban nincsenek bibliográfiai források
+	no such sheet	Nincs ilyen munkalap
+	not an Excel or OpenDocument spreadsheet	Nem Excel- vagy OpenDocument-táblázat
+	the sheet can't be found in the workbook	A munkalap nem található a munkafüzetben
+	the spreadsheet has no sheets	A táblázatban nincsenek munkalapok
+	the workbook has no sheets	A munkafüzetben nincsenek munkalapok
+	the workbook is password-protected; remove the password in Excel (or save it as .xlsx) and select it again	A munkafüzetet jelszó védi; távolítsa el az Excelben (vagy mentse .xlsx-ként), majd válassza ki újra
+	the workbook is too large	A munkafüzet túl nagy
+	this Excel workbook is older than Excel 97 and isn't supported; save it as .xlsx and select it again	Ez a munkafüzet régebbi az Excel 97-nél, ezért nem támogatott; mentse .xlsx-ként, majd válassza ki újra
+	this is an Excel 5.0/95 workbook, which isn't supported; save it as .xlsx (Excel Workbook) and select it again	Ez egy Excel 5.0/95-munkafüzet, amely nem támogatott; mentse .xlsx-ként, majd válassza ki újra
+	the document has no pages to export	A dokumentumnak nincs exportálható oldala
+	a print job may contain at most 5000 logical pages	Egy nyomtatási feladat legfeljebb 5000 oldalt tartalmazhat
+	damaged file	Sérült fájl
+	the font file is empty	A betűtípusfájl üres
+	not a font file (TrueType, OpenType, TTC, WOFF or WOFF2)	Nem betűtípusfájl (TrueType, OpenType, TTC, WOFF vagy WOFF2)
+	it doesn't hold a TrueType or OpenType font	Nem tartalmaz TrueType vagy OpenType betűtípust
+	not a valid OpenType file	Nem érvényes OpenType-fájl
+	a copied picture's bytes are missing	A másolt kép adatai hiányoznak
+	clipboard content exceeds the size budget	A vágólap tartalma túl nagy
+	copied objects exceed the 128 MiB paste limit	A másolt objektumok meghaladják a 128 MiB-os beillesztési korlátot
+	copied pictures exceed the 128 MiB paste limit	A másolt képek meghaladják a 128 MiB-os beillesztési korlátot
+	enter the address or embed code of an online video	Adja meg egy online videó címét vagy beágyazási kódját
+	only web (https) addresses of online videos can be inserted	Csak online videók webcímei (https) szúrhatók be
+	the embed code has no src address	A beágyazási kódban nincs src cím
+	No such file or directory (os error 2)	Nincs ilyen fájl vagy mappa
+	Permission denied (os error 13)	Hozzáférés megtagadva
+	File exists (os error 17)	A fájl már létezik
+	Is a directory (os error 21)	Ez mappa, nem fájl
+	No space left on device (os error 28)	Nincs több hely a lemezen
+	Read-only file system (os error 30)	A fájlrendszer csak olvasható
+	no content control is called "{name}"	Nincs „{name}” nevű tartalomvezérlő
+	no form field is called "{name}"	Nincs „{name}” nevű űrlapmező
+	not a valid zip package: {e}	A fájl sérült, vagy nem Word-fájl: {e}
+	missing part: {name}	A fájlból hiányzik egy rész: {name}
+	malformed XML: {e}	Hibás XML a fájlban: {e}
+	limit exceeded: {e}	Korlát túllépve: {e}
+	not a Word document: {e}	Nem Word-dokumentum: {e}
+	encrypted document: {e}	Titkosított dokumentum: {e}
+	passwords are at most {n} characters	A jelszó legfeljebb {n} karakter
+	page {n} does not exist	A(z) {n}. oldal nem létezik
+	PDF writing failed: {e}	A PDF írása nem sikerült: {e}
+	the web font couldn't be read: {e}	A webes betűtípus nem olvasható: {e}
+	the font couldn't be read: {e}	A betűtípus nem olvasható: {e}
+	the font file is too large ({n} MB; at most {max} MB)	A betűtípusfájl túl nagy ({n} MB; legfeljebb {max} MB)
+	too many added fonts (at most {n}); remove some first	Túl sok hozzáadott betűtípus (legfeljebb {n}); előbb távolítson el néhányat
+	"{name}" isn't a font you added	A(z) „{name}” nem az Ön által hozzáadott betűtípus
+	already available: {name}	Már elérhető: {name}
+	tables can't nest more than {n} deep	A táblázatok legfeljebb {n} szinten ágyazhatók egymásba
+	Could not rename document: {e}	A dokumentum nem nevezhető át: {e}
+	no matching Hunspell pair for {name}	Nincs Hunspell-szótár ehhez: {name}
+	Zotero isn't running (start Zotero and try again): {e}	A Zotero nem fut (indítsa el, majd próbálja újra): {e}
+	connection to Zotero failed: {e}	A Zoteróhoz való csatlakozás sikertelen: {e}
+	unexpected data from Zotero: {e}	Váratlan adat a Zoterótól: {e}
+	{path} is read-only	{path} csak olvasható
+	{path} is not a file	{path} nem fájl
+	{path} is a symbolic link: choose the file itself	{path} szimbolikus hivatkozás: magát a fájlt válassza
+	Printer Properties	Nyomtató tulajdonságai
+	Printer Properties…	Nyomtató tulajdonságai…
+	Opens the printer's own settings. What you set there is kept for this printer and used by other programs too.	Megnyitja a nyomtató saját beállításait. Az ott megadottak ennél a nyomtatónál megmaradnak, és más programokra is érvényesek.
+	Couldn't open the printer's properties: {error}	Nem sikerült megnyitni a nyomtató tulajdonságait: {error}
+	Asking the printer…	A nyomtató lekérdezése…
+	This printer lists no settings of its own.	Ez a nyomtató nem sorol fel saját beállításokat.
+	For the next print job only.	Csak a következő nyomtatási feladathoz.
+	Use the printer's own settings	A nyomtató saját beállításainak használata
+	whole cells can't be moved this way; use Cut or Copy, then Paste	Teljes cellák nem helyezhetők át így; használja a Kivágást vagy a Másolást, majd a Beillesztést

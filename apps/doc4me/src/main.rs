@@ -32,6 +32,8 @@ mod screen_clip;
 mod shared_prefs;
 mod start_failure;
 mod system_clipboard;
+#[cfg(all(unix, not(target_os = "macos")))]
+mod x11_offer;
 
 use doc4me_engine::Session;
 use doc4me_ui_egui::{
@@ -376,6 +378,9 @@ fn services(file_dialog: file_dialogs::Hook, ctx: &egui::Context) -> Services {
         file_dialog: Some(file_dialog),
         print: Some(print::hook()),
         printers: Some(print_spooler::discover()),
+        print_papers: Some(print_spooler::papers),
+        printer_options: (!craft_print::HAS_PRINTER_PREFERENCES).then_some(print_spooler::options),
+        printer_window: craft_print::HAS_PRINTER_PREFERENCES.then_some(print_spooler::open_window),
         print_native: Some(print_spooler::submit()),
         open_with: open_with::hook(ctx),
         clipboard_picture: Some(Box::new(clipboard_picture)),
@@ -404,8 +409,12 @@ fn clipboard_picture() -> Option<ClipboardPicture> {
     {
         return Some(ClipboardPicture::Files(files));
     }
-    let image = clipboard.get_image().ok()?;
-    Some(ClipboardPicture::Pixels { width: image.width, height: image.height, rgba: image.bytes.into_owned() })
+    match clipboard.get_image() {
+        Ok(image) => Some(ClipboardPicture::Pixels { width: image.width, height: image.height, rgba: image.bytes.into_owned() }),
+        // No picture there, or a clipboard that never has any.
+        Err(arboard::Error::ContentNotAvailable | arboard::Error::ClipboardNotSupported) => None,
+        Err(e) => Some(ClipboardPicture::Unreadable(e.to_string())),
+    }
 }
 
 /// Window, Dock and taskbar icon.
@@ -547,6 +556,15 @@ fn main() -> eframe::Result {
                 }
             }
             app.watch_desktop_theme(&cc.egui_ctx);
+            // Drawn by the processor (a virtual machine without a graphics card), animations that follow the system stop.
+            if let Some(state) = &cc.wgpu_render_state {
+                let info = state.adapter.get_info();
+                let software = info.device_type == eframe::wgpu::DeviceType::Cpu;
+                if software {
+                    log::info!("drawing in software on {}: animations that follow the system are off", info.name);
+                }
+                app.set_software_drawing(software);
+            }
             app.ui.window = restored;
             app.integrated_titlebar = cfg!(target_os = "macos");
             let mut key_file = None;
@@ -584,6 +602,7 @@ fn main() -> eframe::Result {
             }))
         }),
     );
+    system_clipboard::leave();
     // Say why instead of exiting silently (`start_failure`).
     if let Err(e) = &result {
         start_failure::report(e);

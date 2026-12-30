@@ -252,6 +252,13 @@ fn general(app: &mut WordApp, ui: &mut Ui) {
     band_motif_picker(app, ui);
     pointer_picker(app, ui);
     interface_size_picker(app, ui);
+    let paper = app.session.prefs.screen_paper.clone();
+    screen_choice(app, ui, "Screen paper color:", "view.paperColor", &crate::ribbon::SCREEN_PAPERS, paper.as_deref())
+        .on_hover_text(tl!("Screen only. Printing and exports keep the document's colours."));
+    let smoothing = app.session.prefs.screen_text_smoothing.clone();
+    screen_choice(app, ui, "Screen text smoothing:", "view.textSmoothing", &crate::ribbon::TEXT_SMOOTHING, smoothing.as_deref()).on_hover_text(tl!(
+        "Screen only. Subpixel smoothing makes the edges of page text finer sideways, with faint colour in them, and takes longer to draw."
+    ));
     ui.checkbox(&mut app.ui.mini_toolbar, tl!("Show the mini toolbar when text is selected"));
     ui.checkbox(&mut app.ui.font_download_notice, tl!("Tell me where to get a document's missing fonts"));
     let mut dark_page = app.session.view.dark_mode;
@@ -734,11 +741,22 @@ fn language(app: &mut WordApp, ui: &mut Ui) {
         if let Some(error) = app.language_pack_errors.get("") {
             ui.label(error);
         }
-        for pack in doc4me_engine::proof::packs::PACKS {
+        let id = egui::Id::new("proof_pack_search");
+        let mut query = ui.data(|data| data.get_temp::<String>(id)).unwrap_or_default();
+        ui.horizontal(|ui| {
+            let name = ui.label(tl!("Search")).id;
+            ui.add(crate::widgets::text_line(&mut query).desired_width(220.0)).labelled_by(name);
+        });
+        let packs = listed_packs(app, &query);
+        ui.data_mut(|data| data.insert_temp(id, query));
+        if packs.is_empty() {
+            note(ui, "No matches");
+        }
+        for (name, pack) in packs {
             let locale = pack.locale;
             let installed = app.session.prefs.proof_packs.contains_key(locale);
             ui.horizontal(|ui| {
-                ui.label(crate::language_names::shown(Some(&crate::language_names::tag_for_pack(locale)))).on_hover_text(pack.name);
+                ui.label(name).on_hover_text(format!("{} ({locale})", pack.name));
                 if let Some((done, total)) = app.language_pack_download.as_ref().and_then(|job| job.bytes(locale)) {
                     ui.add(egui::ProgressBar::new(done as f32 / total as f32).show_percentage());
                     ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
@@ -767,6 +785,26 @@ fn language(app: &mut WordApp, ui: &mut Ui) {
             });
         }
     }
+}
+
+/// The language packs `query` finds by the name shown, their own name or their code, by the name shown: those here
+/// already come first, with the one being downloaded.
+fn listed_packs(app: &WordApp, query: &str) -> Vec<(String, &'static doc4me_engine::proof::packs::DownloadPack)> {
+    let wanted = crate::i18n::lowercase(query.trim());
+    let mut packs: Vec<_> = doc4me_engine::proof::packs::PACKS
+        .iter()
+        .map(|pack| (crate::language_names::shown(Some(&crate::language_names::tag_for_pack(pack.locale))), pack))
+        .filter(|(name, pack)| {
+            let named = [name.as_str(), pack.name].iter().any(|name| crate::i18n::lowercase(name).contains(&wanted));
+            named || pack.locale.to_ascii_lowercase().replace('_', "-").starts_with(&wanted.replace('_', "-"))
+        })
+        .collect();
+    packs.sort_by_cached_key(|(name, pack)| {
+        let here = app.session.prefs.proof_packs.contains_key(pack.locale)
+            || app.language_pack_download.as_ref().is_some_and(|job| job.bytes(pack.locale).is_some());
+        (!here, doc4me_doc::collate::sort_key(name, Some(crate::i18n::current().code())), pack.locale)
+    });
+    packs
 }
 
 fn accessibility(app: &mut WordApp, ui: &mut Ui) {
@@ -1085,9 +1123,11 @@ fn trust_center(app: &mut WordApp, ui: &mut Ui) {
         ui.label(tl!("Google Drive OAuth client ID"));
         ui.text_edit_singleline(&mut app.ui.google_drive_client_id);
         if cfg!(target_arch = "wasm32") {
-            ui.hyperlink_to(tl!("Set up a Google web OAuth client"), "https://console.cloud.google.com/apis/credentials");
+            crate::widgets::say_link(ui.hyperlink_to(tl!("Set up a Google web OAuth client"), "https://console.cloud.google.com/apis/credentials"));
         } else {
-            ui.hyperlink_to(tl!("Set up a Google desktop OAuth client"), "https://console.cloud.google.com/apis/credentials");
+            crate::widgets::say_link(
+                ui.hyperlink_to(tl!("Set up a Google desktop OAuth client"), "https://console.cloud.google.com/apis/credentials"),
+            );
         }
     }
     #[cfg(not(target_arch = "wasm32"))]
@@ -1102,7 +1142,7 @@ fn onedrive_trust_center(app: &mut WordApp, ui: &mut Ui) {
     } else {
         ui.label(tl!("OneDrive OAuth client ID"));
         ui.text_edit_singleline(&mut app.ui.onedrive_client_id);
-        ui.hyperlink_to(tl!("Set up a Microsoft desktop app"), "https://entra.microsoft.com/");
+        crate::widgets::say_link(ui.hyperlink_to(tl!("Set up a Microsoft desktop app"), "https://entra.microsoft.com/"));
         note(
             ui,
             "Use a public desktop app registration and PKCE. Google may require its Desktop app client secret during token exchange; if configured, it is included in the built app as a public, extractable value and is not saved in preferences. OAuth tokens stay in memory and in a private, temporary curl config that is removed after each request; tokens aren't saved in preferences. Saving asks for write access (Google Drive: drive; OneDrive: Files.ReadWrite). Doc4Me uses it to save the document you choose.",
@@ -1177,6 +1217,25 @@ fn theme_picker(app: &mut WordApp, ui: &mut Ui) {
     });
 }
 
+/// How the page is drawn on this screen: one of the `choices` of `command`, the first of them its default.
+fn screen_choice(app: &mut WordApp, ui: &mut Ui, label: &str, command: &str, choices: &[(&str, &str)], current: Option<&str>) -> egui::Response {
+    let chosen = choices.iter().find(|(_, value)| Some(*value) == current).or(choices.first()).copied().unwrap_or_default();
+    ui.horizontal(|ui| {
+        let name = ui.label(tl!(label)).id;
+        let shown = egui::ComboBox::from_id_salt(command).selected_text(tl!(chosen.0)).width(220.0).show_ui(ui, |ui| {
+            for (label, value) in choices {
+                if ui.pick_label(chosen.1 == *value, tl!(label)).clicked()
+                    && let Err(error) = app.run(command, json!({ "value": value }))
+                {
+                    app.status(error);
+                }
+            }
+        });
+        shown.response.labelled_by(name)
+    })
+    .inner
+}
+
 /// Interface size: 80–200 %, on top of the system's display scale (#475).
 fn interface_size_picker(app: &mut WordApp, ui: &mut Ui) {
     use crate::theme::InterfaceSize;
@@ -1232,6 +1291,7 @@ fn animations_picker(app: &mut WordApp, ui: &mut Ui) {
     note(ui, "Smooth scrolling and zooming, and menus and buttons that fade in. Off shows every change at once.");
     if app.ui.animations == Animations::System {
         let reported = match app.system_animations() {
+            _ if app.software_drawing() => "Animation effects are turned off because the window is drawn without a graphics card.",
             Some(true) => "Your system has animation effects turned on.",
             Some(false) => "Your system has animation effects turned off.",
             None => "Your system doesn't report an animation setting, so animation effects stay on.",
@@ -1593,9 +1653,10 @@ mod tests {
         assert!(matches!(&req, FileDialogRequest::Open { dir: Some(d), .. } if *d == dir), "{req:?}");
         let req = a.with_start_dir(FileDialogRequest::Open { purpose: "picture".into(), dir: None });
         assert!(matches!(req, FileDialogRequest::Open { dir: None, .. }));
-        let req = a.with_start_dir(FileDialogRequest::Save { name: "a.docx".into(), dir: None });
+        let req = a.with_start_dir(FileDialogRequest::Save { name: "a.docx".into(), dir: None, types: crate::SaveTypes::Documents });
         assert!(matches!(&req, FileDialogRequest::Save { dir: Some(d), .. } if *d == dir), "an unsaved document saves to Documents");
-        let req = a.with_start_dir(FileDialogRequest::Save { name: "a.docx".into(), dir: Some("/elsewhere".into()) });
+        let req =
+            a.with_start_dir(FileDialogRequest::Save { name: "a.docx".into(), dir: Some("/elsewhere".into()), types: crate::SaveTypes::Documents });
         assert!(matches!(&req, FileDialogRequest::Save { dir: Some(d), .. } if d == "/elsewhere"));
         // Reset: the system's choice again.
         h.get_all_by_label("Reset").next().expect("Documents' Reset").click();
@@ -1628,6 +1689,32 @@ mod tests {
         assert!(!h.state().session.prefs.logical_cursor);
     }
 
+    /// The language packs are found by the name shown, their own name and their code, and listed by name.
+    #[test]
+    fn language_packs_are_searched_and_sorted_by_name() {
+        let mut a = app();
+        let names = |a: &WordApp, query: &str| super::listed_packs(a, query).into_iter().map(|(name, _)| name).collect::<Vec<_>>();
+        for query in ["dutch", "Dutch", " NL ", "nl"] {
+            assert!(names(&a, query).iter().any(|name| name == "Dutch"), "{query}: {:?}", names(&a, query));
+        }
+        assert!(names(&a, "zzzz").is_empty());
+        let all = names(&a, "");
+        assert_eq!(all.len(), doc4me_engine::proof::packs::PACKS.len());
+        assert!(all.is_sorted_by(|a, b| doc4me_doc::collate::collate(a, b, Some("en")).is_le()), "{all:?}");
+        // One that is here already leads the list.
+        a.session.prefs.proof_packs.insert("nl".into(), Default::default());
+        assert_eq!(names(&a, "").first().map(String::as_str), Some("Dutch"));
+        a.run("file.options", json!({"pane": "language"})).unwrap();
+        let mut h = crate::window_app::harness(a);
+        h.run_steps(4);
+        let field = h.get_by_role_and_label(egui::accesskit::Role::TextInput, "Search");
+        field.focus();
+        h.run_steps(2);
+        h.event(egui::Event::Text("zzzz".into()));
+        h.run_steps(3);
+        assert!(h.query_by_label("No matches").is_some());
+    }
+
     /// File › Options › Accessibility › Animation effects: Use system setting (the default), On
     /// or Off, with a line saying what the system's own setting is while it is followed.
     #[test]
@@ -1649,6 +1736,17 @@ mod tests {
         assert!(h.query_by_label("Animation effects:").is_some());
         assert!(h.query_by_label("Your system has animation effects turned off.").is_some());
         assert!(!h.state().animations_on());
+        // A window the processor draws says so instead: that is why nothing moves.
+        let drawn = "Animation effects are turned off because the window is drawn without a graphics card.";
+        h.state_mut().services.animations_enabled = Some(Box::new(|| Some(true)));
+        for software in [true, false] {
+            h.state_mut().set_software_drawing(software);
+            h.run_steps(4);
+            assert_eq!(h.state().animations_on(), !software);
+            assert_eq!(h.query_by_label(drawn).is_some(), software);
+            assert_eq!(h.query_by_label("Your system has animation effects turned on.").is_some(), !software);
+        }
+        h.state_mut().set_software_drawing(true);
         h.get_by_role(egui::accesskit::Role::ComboBox).click();
         h.run_steps(4);
         h.get_by_label("On").click();

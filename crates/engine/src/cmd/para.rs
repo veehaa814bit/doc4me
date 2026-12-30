@@ -1818,7 +1818,7 @@ fn modify_style(s: &mut Session, v: &Value) -> CmdResult {
 /// paragraphs, whose direct formatting the style now carries is dropped (other direct formatting,
 /// a bold word say, stays). The style keeps its outline level and list numbering.
 fn update_to_match(s: &mut Session, v: &Value) -> CmdResult {
-    let (a, b) = s.sel.ordered();
+    let (a, _) = s.sel.ordered();
     let Some(para) = s.doc.para_at(&a).cloned() else { return sel_result(s) };
     let id = match p::str(v, "style") {
         Some(n) => style_id(s, n)?,
@@ -1861,8 +1861,7 @@ fn update_to_match(s: &mut Session, v: &Value) -> CmdResult {
     }
     if target.kind == StyleKind::Paragraph {
         // The selected paragraphs take the style; what it now gives them needn't stay direct.
-        let paths = s.doc.paths_between(&a, &b);
-        for path in paths {
+        for path in s.selected_paragraph_paths() {
             let p = s.doc.para_mut(a.story, &path)?;
             p.props.style = Some(id.clone());
             p.props = strip_matching(&p.props, &want_p, PARA_KEEP);

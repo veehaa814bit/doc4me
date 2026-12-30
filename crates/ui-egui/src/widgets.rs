@@ -475,21 +475,26 @@ pub fn menu_button(
         resp.on_hover_text(tip)
     };
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, on, tip));
-    if !on {
-        return;
+    if on {
+        ribbon_menu(ui, &resp, (id, english), 200.0, |ui| menu(ui, app));
     }
-    crate::ribbon_keys::control(ui, &resp, Some(&resp), false);
+}
+
+/// The menu of the ribbon button `resp`, at least `width` wide. The button is the command `id` called `english`: its
+/// keytip opens the menu, and so do Enter, Space and Down, which put the focus on the first item.
+pub(crate) fn ribbon_menu(ui: &Ui, resp: &Response, (id, english): (&str, &str), width: f32, menu: impl FnOnce(&mut Ui)) {
+    crate::ribbon_keys::control(ui, resp, Some(resp), false);
     if crate::keytips::pressed(ui.ctx(), id, english).is_some() {
-        crate::ribbon_keys::open_list(ui.ctx(), &resp);
+        crate::ribbon_keys::open_list(ui.ctx(), resp);
     }
     // Enter or Space opened it: its first item takes the focus.
     if resp.clicked() && !resp.clicked_by(egui::PointerButton::Primary) {
-        crate::ribbon_keys::opened_from_keys(ui.ctx(), egui::Popup::default_response_id(&resp));
+        crate::ribbon_keys::opened_from_keys(ui.ctx(), egui::Popup::default_response_id(resp));
     }
-    egui::Popup::menu(&resp).show(|ui| {
-        ui.set_min_width(200.0);
+    egui::Popup::menu(resp).show(|ui| {
+        ui.set_min_width(width);
         crate::ribbon_keys::focus_first(ui);
-        menu(ui, app);
+        menu(ui);
     });
 }
 
@@ -1281,6 +1286,17 @@ pub fn name_button(resp: &Response, name: &str) {
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, resp.enabled(), name));
 }
 
+/// Room for a painted tile of a gallery. It has `name` for screen readers, and comes into view when the keyboard
+/// reaches it.
+pub(crate) fn tile(ui: &mut Ui, size: egui::Vec2, name: &str) -> (Rect, Response) {
+    let (r, resp) = ui.allocate_exact_size(size, Sense::click());
+    name_button(&resp, name);
+    if resp.gained_focus() {
+        resp.scroll_to_me(None);
+    }
+    (r, resp)
+}
+
 /// Whether a number field that shows a value of the document gives another one, `moved`: a key in
 /// it also counts as a change of its text. While it is dragged the changes are one Undo step.
 pub(crate) fn scrubbed(app: &mut WordApp, field: &Response, moved: bool) -> bool {
@@ -1383,6 +1399,35 @@ pub(crate) fn note_escape(ctx: &egui::Context) {
 /// Name a text box or number box for screen readers, keeping what it says of its value.
 pub fn name_field(resp: &Response, name: &str) {
     resp.ctx.accesskit_node_builder(resp.id, |node| node.set_label(name));
+}
+
+/// Tell a screen reader that a row just shown is an item of a menu, not a button. `ticked` is for a
+/// row with a tick mark: whether it has it. A tick at the end of `label` is read as one too.
+pub(crate) fn say_menu_item(row: &Response, label: &str, ticked: Option<bool>) {
+    use egui::accesskit::{Role, Toggled};
+    let (name, ticked) = label.strip_suffix(" ✓").map_or((label, ticked), |name| (name, Some(true)));
+    row.ctx.accesskit_node_builder(row.id, |node| {
+        node.set_label(name);
+        node.set_role(if ticked.is_some() { Role::MenuItemCheckBox } else { Role::MenuItem });
+        if let Some(on) = ticked {
+            node.set_toggled(if on { Toggled::True } else { Toggled::False });
+        }
+    });
+}
+
+/// A row of a menu that runs no command of its own: a suggestion, a synonym, a link's row.
+pub(crate) fn menu_choice(ui: &mut Ui, text: impl Into<egui::RichText>) -> Response {
+    let text = text.into();
+    let name = text.text().to_string();
+    let row = ui.button(text);
+    say_menu_item(&row, &name, None);
+    row
+}
+
+/// Tell a screen reader that a link just shown is one: egui's selectable text says it is a label.
+pub fn say_link(link: Response) -> Response {
+    link.ctx.accesskit_node_builder(link.id, |node| node.set_role(egui::accesskit::Role::Link));
+    link
 }
 
 /// A frameless 22 px icon button (pane close buttons): ribbon-style hover and press feedback.

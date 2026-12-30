@@ -526,6 +526,7 @@ fn insert_with(s: &mut Session, mut frag: Fragment, prepare_table: bool, spaced:
                 p.mark.del = None;
             });
         }
+        super::table::mark_rows_inserted(s, &mut frag.blocks, rid);
     }
     let mut at = at;
     if space {

@@ -66,7 +66,7 @@ pub fn specs() -> Vec<CommandSpec> {
                 "endnote" | "endnotes" => (true, false),
                 "footnote" | "footnotes" => (false, true),
                 "swap" => (true, true),
-                t => return Err(CmdError::Params(format!("unknown `to` {t:?}; use endnote, footnote or swap"))),
+                t => return Err(CmdError::Params(format!("unknown `to` \"{t}\"; use endnote, footnote or swap"))),
             };
             let n = s.doc.convert_notes(foot, end);
             Ok(json!({"converted": n}))
@@ -1152,7 +1152,7 @@ pub(super) fn note_options(s: &mut Session, v: &Value) -> CmdResult {
         match p::str(v, k) {
             None => Ok(None),
             Some(f) if NumFormat::from_ooxml(f).ooxml() == f => Ok(Some(NumFormat::from_ooxml(f))),
-            Some(f) => Err(CmdError::Params(format!("unknown number format {f:?}"))),
+            Some(f) => Err(CmdError::Params(format!("unknown number format \"{f}\""))),
         }
     };
     // The earlier form: the document's number formats.
@@ -1160,7 +1160,7 @@ pub(super) fn note_options(s: &mut Session, v: &Value) -> CmdResult {
     let endnote = match p::str(v, "kind") {
         None | Some("footnote") => false,
         Some("endnote") => true,
-        Some(k) => return Err(CmdError::Params(format!("unknown `kind` {k:?}; use footnote or endnote"))),
+        Some(k) => return Err(CmdError::Params(format!("unknown `kind` \"{k}\"; use footnote or endnote"))),
     };
     let pos = match p::str(v, "pos") {
         None => None,
@@ -1169,7 +1169,7 @@ pub(super) fn note_options(s: &mut Session, v: &Value) -> CmdResult {
             Some(p @ (NotePos::SectEnd | NotePos::DocEnd)) if endnote => Some(p),
             _ => {
                 let ok = if endnote { "sectEnd or docEnd" } else { "pageBottom or beneathText" };
-                return Err(CmdError::Params(format!("`pos` {x:?} doesn't apply here; use {ok}")));
+                return Err(CmdError::Params(format!("`pos` \"{x}\" doesn't apply here; use {ok}")));
             }
         },
     };
@@ -1178,7 +1178,7 @@ pub(super) fn note_options(s: &mut Session, v: &Value) -> CmdResult {
         Some(r) => match NoteRestart::from_ooxml(r) {
             Some(NoteRestart::EachPage) if endnote => return Err(CmdError::Params("endnotes can't start again on each page".into())),
             Some(r) => Some(r),
-            None => return Err(CmdError::Params(format!("unknown `numRestart` {r:?}; use continuous, eachSect or eachPage"))),
+            None => return Err(CmdError::Params(format!("unknown `numRestart` \"{r}\"; use continuous, eachSect or eachPage"))),
         },
     };
     let change = NoteProps {
@@ -1190,7 +1190,7 @@ pub(super) fn note_options(s: &mut Session, v: &Value) -> CmdResult {
     let whole = match p::str(v, "scope") {
         None | Some("document") => true,
         Some("section") => false,
-        Some(x) => return Err(CmdError::Params(format!("unknown `scope` {x:?}; use document or section"))),
+        Some(x) => return Err(CmdError::Params(format!("unknown `scope` \"{x}\"; use document or section"))),
     };
     // Set `from`'s fields on `to`; `clear` instead unsets the fields `from` sets.
     let merge = |to: &mut NoteProps, from: &NoteProps, clear: bool| {

@@ -124,7 +124,7 @@ fn start_search(app: &mut WordApp) {
             b.search = Some(Pending::new(rx));
             b.message = Some(tl!("Searching…").to_string());
         }
-        Err(e) => b.message = Some(crate::i18n::fmt(tl!("Couldn't search: {reason}"), &[("reason", &e)])),
+        Err(e) => b.message = Some(crate::i18n::fmt(tl!("Couldn't search: {reason}"), &[("reason", &crate::i18n::reason(&e))])),
     }
 }
 
@@ -139,7 +139,7 @@ fn start_download(app: &mut WordApp, i: usize, thumbnail: bool) {
             b.downloading = Some((i, Pending::new(rx), thumbnail));
             b.message = Some(tl!("Downloading…").to_string());
         }
-        Err(e) => b.message = Some(crate::i18n::fmt(tl!("Couldn't download the picture: {reason}"), &[("reason", &e)])),
+        Err(e) => b.message = Some(crate::i18n::fmt(tl!("Couldn't download the picture: {reason}"), &[("reason", &crate::i18n::reason(&e))])),
     }
 }
 
@@ -167,7 +167,7 @@ pub(crate) fn poll(app: &mut WordApp, ctx: &egui::Context) {
                     b.message = hits.is_empty().then(|| tl!("No pictures found.").to_string());
                     b.results = hits;
                 }
-                Err(e) => b.message = Some(crate::i18n::fmt(tl!("Couldn't search: {reason}"), &[("reason", &e)])),
+                Err(e) => b.message = Some(crate::i18n::fmt(tl!("Couldn't search: {reason}"), &[("reason", &crate::i18n::reason(&e))])),
             }
             // Ask for the thumbnails.
             let urls: Vec<String> = b.results.iter().map(|h| h.thumbnail.clone()).collect();
@@ -238,7 +238,7 @@ fn insert(app: &mut WordApp, i: usize, bytes: &[u8]) {
         Ok(_) => app.online_pictures = None,
         Err(e) => {
             if let Some(b) = app.online_pictures.as_mut() {
-                b.message = Some(crate::i18n::fmt(tl!("Couldn't download the picture: {reason}"), &[("reason", &e)]));
+                b.message = Some(crate::i18n::fmt(tl!("Couldn't download the picture: {reason}"), &[("reason", &crate::i18n::reason(&e))]));
             }
         }
     }
@@ -254,7 +254,7 @@ pub(crate) fn show(app: &mut WordApp, ctx: &egui::Context) {
     let mut search = false;
     let mut insert_at = None;
     let mut cancel = false;
-    egui::Window::new(tl!("Online Pictures"))
+    let window = egui::Window::new(tl!("Online Pictures"))
         .id(egui::Id::new("online-pictures"))
         .open(&mut open)
         .collapsible(false)
@@ -337,6 +337,9 @@ pub(crate) fn show(app: &mut WordApp, ctx: &egui::Context) {
             }
             cancel = no;
         });
+    if window.is_some_and(|w| crate::dialog_keys::escape_leaves(ctx, w.response.layer_id)) {
+        open = false;
+    }
     if search {
         start_search(app);
     }

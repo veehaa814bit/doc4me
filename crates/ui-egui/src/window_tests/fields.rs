@@ -165,6 +165,32 @@ fn saving_keeps_alt_text_still_being_typed() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// Quitting asks about alt text still being typed, by the window's close button and by Quit.
+#[test]
+fn quitting_asks_about_alt_text_still_being_typed() {
+    for by_command in [false, true] {
+        let mut a = app();
+        a.run("insert.shape", json!({"kind": "ellipse"})).unwrap();
+        a.session.dirty = false;
+        a.session.view.alt_text_pane = true;
+        let mut h = harness(a);
+        frames(&mut h, 4);
+        click(&mut h, Role::MultilineTextInput, "Description:");
+        h.event(egui::Event::Text("A round shape".into()));
+        frames(&mut h, 2);
+        assert!(!h.state().session.dirty, "still being typed");
+        if by_command {
+            let _ = h.state_mut().run("file.exit", json!({}));
+        } else {
+            assert!(!h.state_mut().close_requested());
+        }
+        frames(&mut h, 2);
+        assert!(!h.state().quit_requested, "asks first");
+        assert_eq!(first_alt(h.state()).as_deref(), Some("A round shape"));
+        assert_eq!(h.state().dialog.as_ref().map(|d| d.name()), Some("saveChanges"), "{by_command}");
+    }
+}
+
 /// Tabbing through a dialog's number boxes keeps values finer than the boxes show.
 #[test]
 fn tabbing_through_a_dialog_keeps_finer_values() {

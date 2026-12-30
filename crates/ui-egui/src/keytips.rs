@@ -36,6 +36,8 @@ pub enum Phase {
     Tabs,
     /// Badges over one tab's groups and buttons.
     Commands,
+    /// Badges over the File page's list (Alt, F).
+    Backstage,
     /// The items of a control's list, picked by their own letters ([`menu_items`]).
     Menu(&'static str),
 }
@@ -161,6 +163,7 @@ fn word_letter(tab: &str, tip: &str) -> Option<&'static str> {
             ("Shading", "H"),
             ("Borders", "B"),
             ("Paragraph settings", "PG"),
+            ("More Styles", "L"),
             ("Styles Pane", "FY"),
             ("Find", "FD"),
             ("Replace", "R"),
@@ -466,6 +469,7 @@ fn controls(tab: &str) -> Vec<Control> {
             c("Asian Layout", "format.horizontalInVertical"),
             c("Left-to-Right Text Direction", "para.ltr"),
             c("Right-to-Left Text Direction", "para.rtl"),
+            m("More Styles", "para.style"),
             c("Styles Pane", "styles.pane"),
             c("Paste", "edit.paste"),
             c("Cut", "edit.cut"),
@@ -762,15 +766,22 @@ fn controls(tab: &str) -> Vec<Control> {
             c("Change Chart Type", "chart.type"),
         ],
         "Equation" => vec![
+            m("Equation", "insert.equation"),
             p("Type equations in the linear format (UnicodeMath)", "equation.inputFormat", serde_json::json!({"format": "unicode"})),
             p("Type equations in LaTeX", "equation.inputFormat", serde_json::json!({"format": "latex"})),
             m("Convert", "equation.convert"),
             c("Normal Text", "equation.normalText"),
+            m("All symbol sets", "equation.insertSymbol"),
             p("Show the equation on a line of its own", "equation.display", serde_json::json!({"value": true})),
             p("Show the equation in the line of text", "equation.display", serde_json::json!({"value": false})),
             c("Number", "equation.number"),
             m("Justification", "equation.justify"),
-        ],
+            d("Recognized Functions…", "mathFunctions"),
+            c("Close Equation", "equation.exit"),
+        ]
+        .into_iter()
+        .chain(doc4me_engine::math_gallery::STRUCTURES.iter().map(|g| m(g.label, "equation.insertStructure")))
+        .collect(),
         "Outlining" => vec![
             c("Promote to Heading 1", "outline.promoteToHeading1"),
             c("Promote", "outline.promote"),
@@ -1089,7 +1100,8 @@ pub fn handle_key(app: &mut WordApp, key: egui::Key) -> bool {
                 app.ui.keytips = Phase::Off;
             }
             k if is_alt(k) => {
-                app.ui.keytips = if app.ui.keytips == Phase::Tabs { Phase::Off } else { Phase::Tabs };
+                let first = first_phase(app);
+                app.ui.keytips = if app.ui.keytips == first { Phase::Off } else { first };
             }
             k => {
                 let Some(name) = keys::key_name(k).map(|n| n.to_ascii_uppercase()) else {
@@ -1137,8 +1149,11 @@ pub fn handle_key(app: &mut WordApp, key: egui::Key) -> bool {
                         let tabs = badge_tabs(app);
                         if let Some(tab) = tabs.iter().copied().find(|tab| tab_letter(tab) == typed) {
                             let _ = app.run("ui.tab", serde_json::json!({ "tab": tab }));
-                            // The File page (Backstage) has no ribbon badges.
-                            app.ui.keytips = if tab == "File" || controls(tab).is_empty() { Phase::Off } else { Phase::Commands };
+                            app.ui.keytips = match tab {
+                                "File" => Phase::Backstage,
+                                _ if controls(tab).is_empty() => Phase::Off,
+                                _ => Phase::Commands,
+                            };
                             // A tab whose commands have no letters takes the focus: the arrow keys go through them.
                             if tab != "File"
                                 && app.ui.keytips == Phase::Off
@@ -1180,6 +1195,19 @@ pub fn handle_key(app: &mut WordApp, key: egui::Key) -> bool {
                             (Target::Cmd { .. }, Some(ctx)) => press(app, &ctx, tab, at, false),
                             _ => t.run(app),
                         }
+                    }
+                    Phase::Backstage => {
+                        // Enter, Home and the like are for the page.
+                        if name.chars().count() > 1 {
+                            app.ui.keytips = Phase::Off;
+                            return false;
+                        }
+                        // V, the old Print Preview, goes to Print too.
+                        let letter = if name == "V" { "P" } else { name.as_str() };
+                        // A letter without a page does nothing: the badges stay.
+                        let Some((page, _)) = crate::backstage::KEYTIPS.iter().find(|(_, l)| *l == letter) else { return true };
+                        app.ui.keytips = Phase::Off;
+                        crate::backstage::go(app, page);
                     }
                     Phase::Menu(menu) => {
                         let Some((_, _, t)) = menu_items(menu).into_iter().find(|(l, _, _)| *l == name) else { return true };
@@ -1233,20 +1261,45 @@ fn qat_key(app: &mut WordApp, name: &str) {
 
 /// Alt (or F10) turns keytips on: the first press shows the tab badges.
 pub fn activate(app: &mut WordApp) {
+    if app.ui.keytips == Phase::Backstage && !app.ui.backstage {
+        app.ui.keytips = Phase::Off;
+    }
     if app.ui.keytips_enabled && app.ui.keytips == Phase::Off {
         app.ui.keytip_prefix.clear();
-        app.ui.keytips = Phase::Tabs;
+        app.ui.keytips = first_phase(app);
     }
 }
 
 use crate::keys;
 
-/// Keytips are suppressed while the Backstage or a modal dialog is open, or while a text field
-/// (not the canvas) has focus; the canvas lets Alt open keytips and `canvas_events` swallows
-/// typing while they show.
+/// Whether `key` pressed with Alt starts a KeyTip sequence: a letter of a tab, of the File page or
+/// of an old menu, when Alt with it is no shortcut of its own.
+fn leads_somewhere(app: &WordApp, key: egui::Key) -> bool {
+    let Some(name) = keys::key_name(key).filter(|_| keys::is_letter(key)) else { return false };
+    let name = name.to_ascii_uppercase();
+    if app.session.keymap.resolve(&app.session.registry, &format!("Alt+{name}")).is_some() {
+        return false;
+    }
+    if app.ui.backstage {
+        return name == "V" || crate::backstage::KEYTIPS.iter().any(|(_, letter)| *letter == name);
+    }
+    badge_tabs(app).into_iter().any(|tab| tab_letter(tab).starts_with(&name)) || old_menu_keys(&name).next().is_some()
+}
+
+/// What Alt shows first: the File page's own badges while it covers the tabs.
+fn first_phase(app: &WordApp) -> Phase {
+    if app.ui.backstage { Phase::Backstage } else { Phase::Tabs }
+}
+
+/// Keytips are suppressed while a modal dialog is open (over the File page also a file dialog), or
+/// while a text field (not the canvas) has focus; the canvas lets Alt open keytips and
+/// `canvas_events` swallows typing while they show. On the File page Alt is no part of a text.
 pub fn suppressed(app: &WordApp, ctx: &egui::Context) -> bool {
+    if app.ui.backstage {
+        return !app.ui.keytips_enabled || app.modal_open() || app.file_dialog_open();
+    }
     // (A button or a menu with the keyboard types nothing.)
-    !app.ui.keytips_enabled || app.ui.backstage || app.dialog.is_some() || (ctx.text_edit_focused() && !app.canvas.focused)
+    !app.ui.keytips_enabled || app.dialog.is_some() || (ctx.text_edit_focused() && !app.canvas.focused)
 }
 
 /// Native backends report Alt through both key and modifier events, in either order. Track
@@ -1289,8 +1342,13 @@ pub fn logic(app: &mut WordApp, ctx: &egui::Context) {
         });
         return;
     }
-    // On macOS Option+key types accents, so Alt must never arm keytips there.
-    const ALT_ARMS: bool = !cfg!(target_os = "macos");
+    // Opening or closing the File page ends the badges of what it covered or was: the next letter is typed.
+    if app.ui.keytips != Phase::Off && (app.ui.keytips == Phase::Backstage) != app.ui.backstage {
+        app.ui.keytips = Phase::Off;
+        app.ui.keytip_prefix.clear();
+    }
+    // On a Mac, in a browser too, Option+key types accents: Alt must never arm keytips there.
+    let alt_arms = keys::alt_codes_supported(ctx);
     let events: Vec<egui::Event> = ctx.input(|i| i.events.clone());
     let dragging = ctx.input(|i| i.pointer.any_down());
     let mut other_key = false;
@@ -1346,11 +1404,26 @@ pub fn logic(app: &mut WordApp, ctx: &egui::Context) {
             && !modifiers.command
             && !modifiers.ctrl
         {
-            app.ui.keytips = Phase::Off;
+            // On the File page these keys go through its own list and controls.
+            let page = std::mem::take(&mut app.ui.keytips) == Phase::Backstage;
             app.ui.keytip_prefix.clear();
+            if page {
+                continue;
+            }
             crate::ribbon_keys::enter(ctx, *key, modifiers.shift);
             consumed.push(*key);
             continue;
+        }
+        // Alt kept down with a tab's letter goes there at once: Alt+F, Alt+H.
+        if let egui::Event::Key { key, pressed: true, repeat: false, modifiers, .. } = e
+            && alt_arms
+            && app.ui.keytips == Phase::Off
+            && modifiers.alt
+            && !(modifiers.shift || modifiers.ctrl || modifiers.command)
+            && leads_somewhere(app, *key)
+        {
+            activate(app);
+            egui::Popup::close_all(ctx);
         }
         if let egui::Event::Key { key, pressed: true, modifiers, .. } = e
             && app.ui.keytips != Phase::Off
@@ -1372,8 +1445,9 @@ pub fn logic(app: &mut WordApp, ctx: &egui::Context) {
             });
         });
     }
-    if ALT_ARMS && alt_released && !other_key {
-        app.ui.keytips = if app.ui.keytips == Phase::Tabs { Phase::Off } else { Phase::Tabs };
+    if alt_arms && alt_released && !other_key {
+        let first = first_phase(app);
+        app.ui.keytips = if app.ui.keytips == first { Phase::Off } else { first };
         app.ui.keytip_prefix.clear();
         // An open menu goes: the letters are for the ribbon.
         egui::Popup::close_all(ctx);
@@ -1531,9 +1605,9 @@ mod tests {
         input_frame(&ctx, &mut a, vec![key_event(egui::Key::AltLeft, false, alt), egui::Event::ModifiersChanged(egui::Modifiers::NONE)]);
         assert_eq!(a.ui.keytips, Phase::Off, "returning after Alt+Tab must not arm keytips");
         input_frame(&ctx, &mut a, vec![egui::Event::ModifiersChanged(alt)]);
-        a.ui.backstage = true;
+        a.dialog = Some(crate::dialogs::Dialog::Commands { query: String::new() });
         input_frame(&ctx, &mut a, vec![]);
-        a.ui.backstage = false;
+        a.dialog = None;
         input_frame(&ctx, &mut a, vec![egui::Event::ModifiersChanged(egui::Modifiers::NONE)]);
         assert_eq!(a.ui.keytips, Phase::Off, "suppression cancels the pending Alt tap");
     }
@@ -1570,6 +1644,120 @@ mod tests {
         activate(&mut a);
         handle_key(&mut a, egui::Key::F1);
         assert!(a.dialog.is_some());
+    }
+
+    /// Alt, F shows a badge on each entry of the File page; its letter turns to the page, and the
+    /// letters never reach the document. Escape puts the badges away and leaves the page.
+    #[test]
+    fn the_file_page_has_badges_of_its_own() {
+        let mut h = crate::window_app::harness(app());
+        h.run_steps(4);
+        fn press(h: &mut egui_kittest::Harness<'static, WordApp>, key: egui::Key, text: &str) {
+            h.event(key_event(key, true, egui::Modifiers::NONE));
+            if !text.is_empty() {
+                h.event(egui::Event::Text(text.into()));
+            }
+            h.event(key_event(key, false, egui::Modifiers::NONE));
+            h.run_steps(2);
+        }
+        let state = |h: &egui_kittest::Harness<'static, WordApp>| {
+            let ui = &h.state().ui;
+            (ui.backstage, ui.keytips, ui.backstage_page.clone())
+        };
+        fn painted(h: &egui_kittest::Harness<'static, WordApp>) -> Vec<String> {
+            h.output()
+                .shapes
+                .iter()
+                .filter_map(|s| if let egui::Shape::Text(t) = &s.shape { Some(t.galley.text().to_string()) } else { None })
+                .collect()
+        }
+        press(&mut h, egui::Key::F10, "");
+        press(&mut h, egui::Key::F, "f");
+        let (open, phase, page) = state(&h);
+        assert_eq!((open, phase), (true, Phase::Backstage));
+        let shown = painted(&h);
+        for (page, letter) in crate::backstage::KEYTIPS {
+            assert!(shown.iter().any(|text| text == letter), "{page}: no {letter} in {shown:?}");
+        }
+        // A letter of no page waits; Escape ends the badges only.
+        press(&mut h, egui::Key::Q, "q");
+        assert_eq!(state(&h), (true, Phase::Backstage, page.clone()));
+        press(&mut h, egui::Key::Escape, "");
+        assert_eq!(state(&h), (true, Phase::Off, page));
+        for (key, text, page) in [
+            (egui::Key::P, "p", "print"),
+            (egui::Key::V, "v", "print"),
+            (egui::Key::A, "a", "saveAs"),
+            (egui::Key::T, "t", "options"),
+            (egui::Key::S, "s", "saveAs"),
+            (egui::Key::N, "n", "new"),
+        ] {
+            // F10 on the File page itself shows its badges.
+            press(&mut h, egui::Key::F10, "");
+            press(&mut h, key, text);
+            assert_eq!(state(&h), (true, Phase::Off, page.to_string()), "{text}");
+        }
+        // Tab and Enter are for the page, not the badges.
+        for key in [egui::Key::Enter, egui::Key::Tab] {
+            press(&mut h, egui::Key::F10, "");
+            press(&mut h, key, "");
+            assert_eq!(state(&h), (true, Phase::Off, "new".to_string()), "{key:?}");
+        }
+        assert!(h.ctx.memory(|m| m.focused()).is_some());
+        // Left with the mouse, the badges go too, and the next letter is typed.
+        press(&mut h, egui::Key::F10, "");
+        h.state_mut().ui.backstage = false;
+        h.state_mut().canvas.want_focus = true;
+        h.run_steps(3);
+        assert_eq!(state(&h).1, Phase::Off);
+        press(&mut h, egui::Key::C, "c");
+        assert_eq!(crate::window_app::body_text(h.state()), "c");
+    }
+
+    /// Alt+F, Alt+H and the other tabs' letters work with Alt kept down, as in Word for Windows;
+    /// a chord that is a shortcut of its own stays one.
+    #[test]
+    #[cfg(not(target_os = "macos"))]
+    fn alt_with_a_tabs_letter_goes_there_at_once() {
+        let mut a = app();
+        a.run("text.insert", serde_json::json!({"text": "0e01"})).unwrap();
+        let mut h = crate::window_app::harness(a);
+        h.run_steps(4);
+        h.state_mut().canvas.want_focus = true;
+        h.run_steps(3);
+        let alt = egui::Modifiers::ALT;
+        let chord = |h: &mut egui_kittest::Harness<'static, WordApp>, key: egui::Key, text: &str| {
+            h.event(egui::Event::ModifiersChanged(alt));
+            h.event(key_event(egui::Key::AltLeft, true, alt));
+            h.run_steps(1);
+            h.event(key_event(key, true, alt));
+            h.event(egui::Event::Text(text.into()));
+            h.run_steps(1);
+            h.event(key_event(key, false, alt));
+            h.event(egui::Event::ModifiersChanged(egui::Modifiers::NONE));
+            h.event(key_event(egui::Key::AltLeft, false, egui::Modifiers::NONE));
+            h.run_steps(2);
+        };
+        for (key, text, tab) in [(egui::Key::N, "n", "Insert"), (egui::Key::H, "h", "Home")] {
+            chord(&mut h, key, text);
+            assert_eq!((h.state().ui.tab.as_str(), h.state().ui.keytips), (tab, Phase::Commands), "letting Alt go keeps the badges");
+            h.event(key_event(egui::Key::Escape, true, egui::Modifiers::NONE));
+            h.run_steps(2);
+            assert_eq!(h.state().ui.keytips, Phase::Off);
+        }
+        // Alt+X is a shortcut: the code in front of the caret becomes its character.
+        chord(&mut h, egui::Key::X, "x");
+        assert_eq!((crate::window_app::body_text(h.state()).as_str(), h.state().ui.keytips), ("ก", Phase::Off));
+        // A letter that leads nowhere does nothing.
+        chord(&mut h, egui::Key::Y, "y");
+        assert_eq!((crate::window_app::body_text(h.state()).as_str(), h.state().ui.keytips), ("\u{e01}", Phase::Off));
+        // The File page, then a page of it.
+        chord(&mut h, egui::Key::F, "f");
+        assert_eq!((h.state().ui.backstage, h.state().ui.keytips), (true, Phase::Backstage));
+        h.event(key_event(egui::Key::Escape, true, egui::Modifiers::NONE));
+        h.run_steps(2);
+        chord(&mut h, egui::Key::P, "p");
+        assert_eq!((h.state().ui.backstage_page.as_str(), h.state().ui.keytips), ("print", Phase::Off));
     }
 
     #[test]

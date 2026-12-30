@@ -97,6 +97,16 @@ pub fn open(name: &str, app: &WordApp) -> Option<InsertDialog> {
     })
 }
 
+impl InsertDialog {
+    /// The bullet the Symbol dialog picks a character for.
+    pub(crate) fn bullet(&self) -> Option<&crate::dialogs_bullet::DefineBulletForm> {
+        match self {
+            InsertDialog::Symbol(f) => f.bullet.as_deref(),
+            _ => None,
+        }
+    }
+}
+
 /// Draws the dialog; returns true to close it.
 pub fn body(app: &mut WordApp, ui: &mut Ui, d: &mut InsertDialog) -> bool {
     match d {
@@ -859,6 +869,9 @@ pub struct SymbolForm {
     pub special: usize,
     /// The caret's font: what (normal text) shows.
     pub text_font: String,
+    /// The bullet of Define New Bullet the character is picked for: nothing goes into the text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bullet: Option<Box<crate::dialogs_bullet::DefineBulletForm>>,
     /// The characters the shown font has, sorted.
     #[serde(skip)]
     chars: Vec<char>,
@@ -886,9 +899,29 @@ impl SymbolForm {
         let recent = app.ui.recent_symbols.first().cloned();
         let font = recent.as_ref().map(|r| r.font.clone()).unwrap_or_default();
         let selected = recent.and_then(|r| r.ch.chars().next());
-        let mut f =
-            SymbolForm { tab, font, selected, code: String::new(), special: 0, text_font, chars: Vec::new(), chars_of: None, scroll_to: None };
+        let mut f = SymbolForm {
+            tab,
+            font,
+            selected,
+            code: String::new(),
+            special: 0,
+            text_font,
+            bullet: None,
+            chars: Vec::new(),
+            chars_of: None,
+            scroll_to: None,
+        };
         f.sync_code();
+        f
+    }
+
+    /// The dialog that picks the character of `bullet`, starting at the one it has.
+    pub(crate) fn for_bullet(app: &WordApp, bullet: crate::dialogs_bullet::DefineBulletForm) -> SymbolForm {
+        let mut f = SymbolForm::new(app, 0);
+        f.font = bullet.font.trim().to_string();
+        f.selected = bullet.ch.chars().next();
+        f.sync_code();
+        f.bullet = Some(Box::new(bullet));
         f
     }
 
@@ -1050,10 +1083,13 @@ fn symbol_cell(app: &mut WordApp, ui: &mut Ui, font: &str, c: char, selected: bo
 fn symbol_ui(app: &mut WordApp, ui: &mut Ui, f: &mut SymbolForm) -> bool {
     let t = Tokens::get(ui.ctx());
     ui.set_width(GRID_COLS as f32 * CELL + 24.0);
-    ui.horizontal(|ui| {
-        crate::dialog_keys::tabs(ui, &mut f.tab, &["Symbols", "Special Characters"]);
-    });
-    ui.separator();
+    // (A bullet is a font's character: no Special Characters for it.)
+    if f.bullet.is_none() {
+        ui.horizontal(|ui| {
+            crate::dialog_keys::tabs(ui, &mut f.tab, &["Symbols", "Special Characters"]);
+        });
+        ui.separator();
+    }
     let mut insert: Option<(Value, String, String)> = None;
     if f.tab == 1 {
         if special_ui(app, ui, f, &mut insert, &t) {
@@ -1180,8 +1216,8 @@ fn symbol_ui(app: &mut WordApp, ui: &mut Ui, f: &mut SymbolForm) -> bool {
         if double && let Some(p) = f.params() {
             insert = Some((p, f.selected.map(String::from).unwrap_or_default(), f.font.clone()));
         }
-        // The Insert button.
-        let (ok, close) = buttons(ui, "Insert", "Close", f.selected.is_some());
+        let (accept, leave) = if f.bullet.is_some() { ("OK", "Cancel") } else { ("Insert", "Close") };
+        let (ok, close) = buttons(ui, accept, leave, f.selected.is_some());
         if ok && let Some(p) = f.params() {
             insert = Some((p, f.selected.map(String::from).unwrap_or_default(), f.font.clone()));
         }
@@ -1190,6 +1226,10 @@ fn symbol_ui(app: &mut WordApp, ui: &mut Ui, f: &mut SymbolForm) -> bool {
         }
     }
     if let Some((params, ch, font)) = insert {
+        if let Some(bullet) = f.bullet.as_mut() {
+            (bullet.ch, bullet.font) = (ch, font);
+            return true;
+        }
         // Special characters with their own command insert through it (non-breaking hyphen…).
         let r = match params.get("command").and_then(Value::as_str) {
             Some(id) => app.run(id, json!({})),

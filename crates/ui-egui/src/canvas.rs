@@ -120,8 +120,6 @@ pub struct CanvasState {
     pub(crate) ime_erased: Option<crate::ime_delete::Erased>,
     /// A list number selected by clicking it, formatted at its whole list level.
     pub(crate) number_sel: Option<(StoryRef, doc4me_doc::Path)>,
-    /// Document faces added to the interface fonts to draw the input method's composition (#565).
-    pub(crate) ime_faces: Vec<std::sync::Arc<doc4me_fonts::FontFace>>,
     pub want_focus: bool,
     pub context_issue: Option<serde_json::Value>,
     pub context_synonyms: Option<serde_json::Value>,
@@ -288,7 +286,6 @@ impl CanvasState {
         self.last_shading.clone_from(&from.last_shading);
         self.table_border.clone_from(&from.table_border);
         self.tab_kind = from.tab_kind;
-        self.ime_faces = std::mem::take(&mut from.ime_faces);
         if let Some(url) = from.open_url.take() {
             self.open_url = Some(url);
         }
@@ -449,7 +446,6 @@ impl Default for CanvasState {
             ime_composed: None,
             ime_erased: None,
             number_sel: None,
-            ime_faces: Vec::new(),
             want_focus: true,
             context_issue: None,
             context_synonyms: None,
@@ -2014,13 +2010,13 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
                 // (Bangla, Thai ...): borrow the document fonts' fallback faces, or it draws as boxes (#565).
                 let new = crate::theme::faces_for_preedit(
                     &app.canvas.ime_preedit,
-                    &app.canvas.ime_faces,
+                    &app.borrowed_faces,
                     |c| (c as u32) < 0x250,
                     |c| doc4me_fonts::FontDb::global().fallback_for(c, u32::MAX),
                 );
                 if !new.is_empty() {
-                    app.canvas.ime_faces.extend(new);
-                    crate::theme::install_fonts_extra(ui.ctx(), app.fonts_hans, app.fonts_system_cjk, &app.canvas.ime_faces);
+                    app.borrowed_faces.extend(new);
+                    crate::theme::install_fonts_extra(ui.ctx(), app.fonts_hans, app.fonts_system_cjk, &app.borrowed_faces);
                     ui.ctx().request_repaint();
                 }
                 // (Across the page, in turned text, the caret has a width and no height.)
@@ -2035,6 +2031,7 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
         crate::table_resize::paint(app, &painter, &t, &layout, &rects, geo.scale);
         crate::table_mouse::paint(app, &painter, &t, &layout, &rects, geo.scale);
         paint_text_drop(app, &painter, &t, &layout, &rects, geo.scale);
+        crate::content_controls::list_button(app, ui);
         (resp, rects)
     });
     app.canvas.scroll_offset = out.state.offset;
@@ -2123,7 +2120,7 @@ pub(crate) fn show_as(app: &mut WordApp, ui: &mut Ui, name: impl std::hash::Hash
     if !middle_gesture && !crate::table_pen::pointer(app, ui, &resp, &rects, &layout, geo.scale) {
         mouse(app, ui, &resp, &rects, &layout, geo.scale);
     }
-    // A click on a check box ticks it; on a list's button opens the list.
+    // A click on a check box ticks it.
     if !middle_gesture {
         crate::content_controls::clicks(app, &resp);
     }
@@ -3336,7 +3333,7 @@ fn apply_highlighter(app: &mut WordApp) {
     let Some(color) = app.canvas.highlighter.clone() else { return };
     if let Err(e) = app.run("format.highlight", json!({ "color": color })) {
         app.canvas.highlighter = None;
-        app.status(crate::i18n::fmt(tl!("Highlighter off: {error}"), &[("error", &e)]));
+        app.status(crate::i18n::fmt(tl!("Highlighter off: {error}"), &[("error", &crate::i18n::reason(&e))]));
     }
 }
 
@@ -3877,7 +3874,7 @@ fn equation_menu(app: &mut WordApp, ui: &mut Ui) {
             ui.separator();
         }
         last_level = Some(level);
-        if ui.button(tl!(label)).clicked() {
+        if crate::widgets::menu_choice(ui, tl!(label)).clicked() {
             let _ = app.run("equation.structure", json!({"action": action, "level": level}));
             app.canvas.want_focus = true;
             ui.close();
@@ -3895,7 +3892,7 @@ fn equation_menu(app: &mut WordApp, ui: &mut Ui) {
         ("Close Equation", "equation.exit", json!({})),
     ];
     for (label, id, params) in items {
-        if ui.button(tl!(label)).clicked() {
+        if crate::widgets::menu_choice(ui, tl!(label)).clicked() {
             let _ = app.run(id, params);
             app.canvas.want_focus = true;
             ui.close();
@@ -3921,7 +3918,9 @@ fn context_menu_rows(app: &mut WordApp, ui: &mut Ui) {
     let item = |ui: &mut Ui, app: &mut WordApp, label: &str, id: &str, params: serde_json::Value| {
         let sc = crate::widgets::shortcut_text(app, id);
         let on = crate::widgets::enabled(app, id);
-        if ui.add_enabled(on, crate::widgets::menu_row(tl!(label), sc)).clicked() {
+        let row = ui.add_enabled(on, crate::widgets::menu_row(tl!(label), sc));
+        crate::widgets::say_menu_item(&row, tl!(label), None);
+        if row.clicked() {
             let _ = app.run(id, params);
             ui.close();
         }
@@ -3929,7 +3928,7 @@ fn context_menu_rows(app: &mut WordApp, ui: &mut Ui) {
     if let Some((page, state)) = app.canvas.context_page_number {
         use doc4me_engine::cmd::page_number::PageNumber;
         let label = if state == PageNumber::Hidden { "Show Page Number on This Page" } else { "Hide Page Number on This Page" };
-        if ui.button(tl!(label)).clicked() {
+        if crate::widgets::menu_choice(ui, tl!(label)).clicked() {
             if let Err(error) = app.run("hf.hidePageNumber", json!({"page": page, "hide": state != PageNumber::Hidden})) {
                 let message = if error.contains("table") {
                     tl!("The page starts right after a table, so its page number can't be hidden on its own.").to_string()
@@ -3956,7 +3955,7 @@ fn context_menu_rows(app: &mut WordApp, ui: &mut Ui) {
             ui.label(egui::RichText::new(tl!("(no suggestions)")).italics());
         }
         for sgt in sugg {
-            if ui.button(egui::RichText::new(&sgt).strong()).clicked() {
+            if crate::widgets::menu_choice(ui, egui::RichText::new(&sgt).strong()).clicked() {
                 // The command changes the issue at the caret.
                 let before = app.session.sel.clone();
                 let moved = app.canvas.context_click.clone().map(|at| app.session.sel = doc4me_engine::Selection::caret(at)).is_some();
@@ -3976,7 +3975,9 @@ fn context_menu_rows(app: &mut WordApp, ui: &mut Ui) {
     }
     item(ui, app, "Cut", "edit.cut", json!({}));
     let copies = crate::widgets::enabled(app, "edit.copy");
-    if ui.add_enabled(copies, crate::widgets::menu_row(tl!("Copy"), crate::widgets::shortcut_text(app, "edit.copy"))).clicked() {
+    let copy = ui.add_enabled(copies, crate::widgets::menu_row(tl!("Copy"), crate::widgets::shortcut_text(app, "edit.copy")));
+    crate::widgets::say_menu_item(&copy, tl!("Copy"), None);
+    if copy.clicked() {
         // `WordApp::run` hands the copy to the system clipboard.
         let _ = app.run("edit.copy", json!({}));
         ui.close();
@@ -3998,7 +3999,7 @@ fn context_menu_rows(app: &mut WordApp, ui: &mut Ui) {
     if let Some(syn) = app.canvas.context_synonyms.clone().and_then(|v| v.as_array().cloned()).filter(|a| !a.is_empty()) {
         crate::ribbon_keys::sub_menu(ui, tl!("Synonyms"), |ui| {
             for w in syn.iter().filter_map(|x| x.as_str()) {
-                if ui.button(w).clicked() {
+                if crate::widgets::menu_choice(ui, w).clicked() {
                     // The word that was looked up; quotes around it stay.
                     let at = app.canvas.context_click.clone().unwrap_or_else(|| app.session.sel.focus.clone());
                     if let Some((anchor, focus)) = doc4me_engine::cmd::review::thesaurus_word(&app.session, &at) {
@@ -4019,11 +4020,11 @@ fn context_menu_rows(app: &mut WordApp, ui: &mut Ui) {
     match doc4me_engine::cmd::insert::link_here(&app.session) {
         Some(link) => {
             item(ui, app, "Edit Hyperlink…", "ui.dialog", json!({"name": "link"}));
-            if ui.button(tl!("Open Hyperlink")).clicked() {
+            if crate::widgets::menu_choice(ui, tl!("Open Hyperlink")).clicked() {
                 follow_link(app, &link.url);
                 ui.close();
             }
-            if ui.button(tl!("Copy Hyperlink")).clicked() {
+            if crate::widgets::menu_choice(ui, tl!("Copy Hyperlink")).clicked() {
                 ui.ctx().copy_text(link.url);
                 ui.close();
             }

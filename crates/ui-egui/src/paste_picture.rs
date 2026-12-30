@@ -20,6 +20,8 @@ pub enum ClipboardPicture {
     Files(Vec<PathBuf>),
     /// A picture file's bytes (PNG, JPEG…), as a screen clipping tool saved it.
     Encoded(Vec<u8>),
+    /// There is a picture, but it couldn't be read, and why.
+    Unreadable(String),
 }
 
 /// Longest side of a pasted picture, in pixels.
@@ -30,7 +32,7 @@ pub const MAX_PIXELS: usize = 50_000_000;
 pub const MAX_FILE_BYTES: u64 = 200 << 20;
 /// Most picture files one paste inserts.
 const MAX_FILES: usize = 20;
-const IMAGE_EXTS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "bmp", "wmf", "emf"];
+pub(crate) const IMAGE_EXTS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "bmp", "tif", "tiff", "wmf", "emf"];
 
 /// PNG bytes for clipboard pixels, or why they can't be pasted.
 pub fn png_from_rgba(width: usize, height: usize, rgba: Vec<u8>) -> Result<Vec<u8>, String> {
@@ -90,6 +92,12 @@ pub(crate) fn insert(app: &mut WordApp, picture: ClipboardPicture) -> Option<Res
                 Err(e)
             }
         },
+        ClipboardPicture::Unreadable(why) => {
+            log::warn!("clipboard picture: {why}");
+            let e = crate::i18n::fmt(tl!("Couldn't read the picture on the clipboard: {error}"), &[("error", &crate::i18n::reason(&why))]);
+            app.status(e.clone());
+            Err(e)
+        }
         ClipboardPicture::Files(files) => {
             let files: Vec<PathBuf> = files.into_iter().filter(|p| is_picture_file(p)).take(MAX_FILES).collect();
             if files.is_empty() {
@@ -139,7 +147,11 @@ pub(crate) fn paste_named_files(app: &mut WordApp, text: &str) -> bool {
 /// alone. `None` for any other text, which is text to paste.
 pub(crate) fn paste_named(app: &mut WordApp, text: &str) -> Option<Result<Value, String>> {
     if names_picture_files(text) {
-        return paste(app);
+        return match app.services.clipboard_picture.as_ref()?()? {
+            // The files aren't there as files: their names are text to paste.
+            ClipboardPicture::Unreadable(_) => None,
+            picture => insert(app, picture),
+        };
     }
     // The clipboard's files are asked for only when every line ends like a picture's name or is short
     // enough to be one: any other text is far too common to look each time.
@@ -236,6 +248,33 @@ mod tests {
         a.session.run("arrange.selectionPane", &json!({})).unwrap().as_array().map(|x| x.len()).unwrap_or(0)
     }
 
+    /// A picture that is there but can't be read says so; text beside it is pasted instead.
+    #[test]
+    fn a_picture_that_cant_be_read_is_not_an_empty_clipboard() {
+        let mut a = app_with(|| Some(ClipboardPicture::Unreadable("malformed bitmap".into())));
+        let undo = a.session.undo_depth();
+        let error = a.run("edit.paste", json!({})).unwrap_err();
+        assert!(error.contains("malformed bitmap"), "{error}");
+        assert_eq!(a.status_msg.as_ref().map(|(text, _)| text.as_str()), Some(error.as_str()));
+        assert_eq!((a.session.undo_depth(), pictures(&mut a)), (undo, 0));
+
+        let mut a = app_with(|| None);
+        let error = a.run("edit.paste", json!({})).unwrap_err();
+        assert!(error.contains("nothing on the clipboard"), "{error}");
+
+        for text in ["usable text", "/tmp/gone/shot.png"] {
+            let services = Services {
+                clipboard_text: Some(Box::new(move || Some(text.to_string()))),
+                clipboard_picture: Some(Box::new(|| Some(ClipboardPicture::Unreadable("malformed bitmap".into())))),
+                ..Default::default()
+            };
+            let mut a = WordApp::new(Session::new(doc4me_doc::Document::new()), services);
+            a.run("edit.paste", json!({})).unwrap();
+            assert_eq!(a.session.doc.plain_text(doc4me_doc::StoryRef::Body).trim(), text);
+            assert_eq!(pictures(&mut a), 0);
+        }
+    }
+
     /// Names pasted for files of which one is no picture after all: the names go in as text, and
     /// nothing is left of the pictures before it.
     #[test]
@@ -295,6 +334,7 @@ mod tests {
         // `/tmp/…` has no drive, so it isn't absolute on Windows.
         let abs = if cfg!(windows) { r"C:\tmp\b.JPG" } else { "/tmp/b.JPG" };
         assert!(names_picture_files(&format!("file:///home/me/shot%201.png\n{abs}\n")));
+        assert!(names_picture_files("file:///home/me/scan.tif\nfile:///home/me/Scan%202.TIFF"));
         assert!(!names_picture_files("see /tmp/b.png") && !names_picture_files("notes.txt") && !names_picture_files(""));
     }
 

@@ -31,9 +31,7 @@ pub fn specs() -> Vec<CommandSpec> {
                 c.bold_cs = Some(on);
             })?;
             // Equations take it in their math text, which is what draws them.
-            if column_rows(s).is_none() {
-                super::equation::bold_selected_equations(s, on)?;
-            }
+            super::equation::bold_selected_equations(s, on)?;
             Ok(res)
         })
         .key("Mod+B")
@@ -203,7 +201,7 @@ fn target(s: &Session) -> Option<(Pos, Pos)> {
 }
 
 /// The non-empty rows of a column selection, if one is active.
-pub(super) fn column_rows(s: &Session) -> Option<Vec<(Pos, Pos)>> {
+pub(crate) fn column_rows(s: &Session) -> Option<Vec<(Pos, Pos)>> {
     if let Some(ranges) = s.table_text_ranges() {
         return Some(ranges);
     }

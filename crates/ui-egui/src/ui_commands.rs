@@ -505,6 +505,44 @@ mod tests {
         }
     }
 
+    /// A floating pane comes back where it was left after Doc4Me starts again, inside the window
+    /// even if that is smaller now; places that make no sense are ignored.
+    #[test]
+    fn a_floating_pane_comes_back_where_it_was_left() {
+        use crate::window_rig::BuildApp as _;
+        let open = |ui: crate::UiState, size: egui::Vec2| {
+            let mut a = app("Heading\ntext");
+            a.ui = ui;
+            a.run("view.navigationPane", json!({"value": true})).unwrap();
+            a.run("ui.paneDock", json!({"pane": "navigation", "dock": "float"})).unwrap();
+            let mut h = crate::window_rig::builder().with_size(size).build_app(a);
+            h.run_steps(5);
+            h
+        };
+        let place = |h: &egui_kittest::Harness<'static, WordApp>| h.state().ui.pane_rects["navigation"];
+        let near = |a: [f32; 4], b: [f32; 4]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1.5);
+        let big = vec2(1440.0, 900.0);
+        let first = open(crate::UiState::default(), big);
+        let usual = place(&first);
+
+        let mut ui = first.state().ui.clone();
+        ui.pane_rects.insert("navigation".into(), [700.0, 300.0, 340.0, 480.0]);
+        let ui = crate::UiState::from_json(&serde_json::to_vec(&ui).unwrap()).unwrap();
+        let again = open(ui.clone(), big);
+        assert!(near(place(&again), [700.0, 300.0, 340.0, 480.0]), "{:?}", place(&again));
+        let twice = open(again.state().ui.clone(), big);
+        assert_eq!(place(&twice), place(&again), "it doesn't creep from start to start");
+
+        let [x, y, w, h] = place(&open(ui, vec2(900.0, 600.0)));
+        assert!(x >= 0.0 && y >= 0.0 && x + w <= 901.0 && y + h <= 601.0, "{x} {y} {w} {h}");
+
+        for bad in [[f32::NAN, 0.0, 300.0, 400.0], [10.0, 10.0, -5.0, 400.0]] {
+            let mut ui = crate::UiState::default();
+            ui.pane_rects.insert("navigation".into(), bad);
+            assert!(near(place(&open(ui, big)), usual), "{bad:?}");
+        }
+    }
+
     fn with_embedded(part: &str, bytes: &[u8]) -> WordApp {
         let mut a = app("");
         let png = {
@@ -619,6 +657,11 @@ mod tests {
         let p = a.ui.print.params();
         assert_eq!((p["pagesPerSheet"].as_u64(), p["paper"].as_str()), (Some(4), Some("A5")));
         assert!(a.session.run("file.printPdf", &p).is_ok() || a.session.print_pdf(&p).is_ok());
+        // Every size offered is one the job can be made for.
+        for (name, _, _) in doc4me_geom::PAPER_SIZES {
+            assert_eq!(a.run("ui.printPage", json!({"paper": name})).unwrap()["paper"], *name);
+            assert!(a.session.print_pdf(&a.ui.print.params()).is_ok(), "{name}");
+        }
         a.run("ui.printPage", json!({"pagesPerSheet": "booklet", "paper": "none"})).unwrap();
         assert_eq!(a.ui.print.params()["pagesPerSheet"], "booklet");
         assert!(a.run("ui.printPage", json!({"pagesPerSheet": 5})).is_err() && a.run("ui.printPage", json!({"paper": "Napkin"})).is_err());

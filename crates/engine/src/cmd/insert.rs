@@ -171,8 +171,11 @@ pub fn specs() -> Vec<CommandSpec> {
 }
 
 /// Insert a block after the caret's paragraph (splitting it if the caret is mid-paragraph).
-pub(crate) fn insert_block_at_caret(s: &mut Session, block: Block) -> Result<Path, CmdError> {
+pub(crate) fn insert_block_at_caret(s: &mut Session, mut block: Block) -> Result<Path, CmdError> {
     let at = delete_selection(s)?;
+    if s.doc.settings.track_changes {
+        super::table::mark_rows_inserted(s, std::slice::from_mut(&mut block), None);
+    }
     let len = s.doc.para_at(&at).map(|p| p.len()).unwrap_or(0);
     let insert_at = if at.off == 0 {
         at.path.clone()
@@ -565,7 +568,7 @@ fn place(s: &mut Session, bytes: Vec<u8>, width: Option<f32>, alt: &str, video: 
     let (mut w, mut h) = match (&metafile, doc4me_render::image_size(&bytes)) {
         (Some((w, h, _)), _) => (*w, *h),
         (None, Some((pw, ph))) => (pw as f32 * 0.75, ph as f32 * 0.75),
-        (None, None) => return Err(CmdError::Failed("not a supported image (PNG, JPEG, GIF, WebP, BMP, WMF, EMF)".into())),
+        (None, None) => return Err(CmdError::Failed("not a supported image (PNG, JPEG, GIF, WebP, BMP, TIFF, WMF, EMF)".into())),
     };
     if metafile.is_none() {
         readable(&bytes)?;
@@ -611,9 +614,9 @@ fn icon(s: &mut Session, v: &Value) -> CmdResult {
         s.push_ui_request(json!({"open": "icons"}));
         return Ok(json!({"icons": icons}));
     };
-    let icon = icon_lib::find(id).ok_or_else(|| CmdError::Params(format!("no icon {id:?} (insert.icon without an id lists them)")))?;
+    let icon = icon_lib::find(id).ok_or_else(|| CmdError::Params(format!("no icon \"{id}\" (insert.icon without an id lists them)")))?;
     let ink = match p::str(v, "color") {
-        Some(c) => Rgb::parse(c).ok_or_else(|| CmdError::Params(format!("bad color {c:?}: use RRGGBB")))?,
+        Some(c) => Rgb::parse(c).ok_or_else(|| CmdError::Params(format!("bad color \"{c}\": use RRGGBB")))?,
         None => Rgb::BLACK,
     };
     let size = p::f32(v, "size").unwrap_or(72.0).clamp(4.0, 1584.0);
@@ -782,11 +785,12 @@ fn link(s: &mut Session, v: &Value) -> CmdResult {
         // A Text to display that differs from the selection but can't retype it is not applied:
         // the caller is told so rather than left to think it was.
         let kept = p::str(v, "text").is_some_and(|t| !t.is_empty() && one_line_selection(s) != Some(t) && s.selected_text() != t);
-        let (a, b) = s.sel.ordered();
-        s.doc.format_range(&a, &b, &|c| {
-            (c.link, c.link_info) = (Some(url.clone()), info.clone());
-            c.style = style.clone();
-        })?;
+        for (a, b) in s.selected_pieces() {
+            s.doc.format_range(&a, &b, &|c| {
+                (c.link, c.link_info) = (Some(url.clone()), info.clone());
+                c.style = style.clone();
+            })?;
+        }
         if kept {
             const KEPT: &str = "Text to display was not applied: the selection is linked with its own text.";
             s.status = KEPT.into();

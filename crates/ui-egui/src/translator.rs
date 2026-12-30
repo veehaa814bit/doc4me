@@ -256,7 +256,7 @@ fn next(app: &mut WordApp) {
         Ok(rx) => t.pending = Some((Pending::new(rx), job.join, job.para)),
         Err(e) => {
             t.jobs.clear();
-            t.message = Some(crate::i18n::fmt(tl!("Couldn't translate: {reason}"), &[("reason", &e)]));
+            t.message = Some(crate::i18n::fmt(tl!("Couldn't translate: {reason}"), &[("reason", &crate::i18n::reason(&e))]));
         }
     }
 }
@@ -290,7 +290,7 @@ pub(crate) fn poll(app: &mut WordApp, ctx: &egui::Context) {
             } else {
                 e
             };
-            t.message = Some(crate::i18n::fmt(tl!("Couldn't translate: {reason}"), &[("reason", &e)]));
+            t.message = Some(crate::i18n::fmt(tl!("Couldn't translate: {reason}"), &[("reason", &crate::i18n::reason(&e))]));
         }
     }
 }
@@ -308,7 +308,7 @@ fn finish(app: &mut WordApp) {
         Ok(_) => app.translator = None,
         Err(e) => {
             if let Some(t) = app.translator.as_mut() {
-                t.message = Some(crate::i18n::fmt(tl!("Couldn't translate: {reason}"), &[("reason", &e)]));
+                t.message = Some(crate::i18n::fmt(tl!("Couldn't translate: {reason}"), &[("reason", &crate::i18n::reason(&e))]));
             }
         }
     }
@@ -335,7 +335,7 @@ pub(crate) fn show(app: &mut WordApp, ctx: &egui::Context) {
     let right_top =
         app.canvas.canvas_rect.map_or(ctx.content_rect().right_top() + egui::vec2(-24.0, 160.0), |r| r.right_top() + egui::vec2(-24.0, 16.0));
     let selection_now = app.session.selected_text();
-    egui::Window::new(tl!("Translator"))
+    let window = egui::Window::new(tl!("Translator"))
         .id(egui::Id::new("translator-pane"))
         .open(&mut open)
         .collapsible(false)
@@ -426,6 +426,9 @@ pub(crate) fn show(app: &mut WordApp, ctx: &egui::Context) {
                     .color(t_.text_dim),
             );
         });
+    if window.is_some_and(|w| crate::dialog_keys::escape_leaves(ctx, w.response.layer_id)) {
+        open = false;
+    }
     if go {
         start(app);
     }

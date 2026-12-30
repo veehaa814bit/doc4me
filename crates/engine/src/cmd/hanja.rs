@@ -167,7 +167,7 @@ fn hangul_hanja(s: &mut Session, v: &Value) -> CmdResult {
             super::paste_text(s, &hanja)?;
             Ok(json!({"changed": syllables.iter().zip(&chosen).filter(|(a, b)| a != b).count()}))
         }
-        Some(other) => Err(CmdError::Params(format!("to: hangul or hanja, not {other:?}"))),
+        Some(other) => Err(CmdError::Params(format!("to: hangul or hanja, not \"{other}\""))),
     }
 }
 

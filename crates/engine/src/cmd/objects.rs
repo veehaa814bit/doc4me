@@ -520,7 +520,7 @@ fn object_specs() -> Vec<CommandSpec> {
         .when(has_placeable),
         CommandSpec::new("arrange.wrapText", "Wrap Text Sides", "Layout › Arrange", |s, v| {
             let side = p::str(v, "side").unwrap_or("bothSides");
-            let side = WrapText::from_ooxml(side).ok_or_else(|| CmdError::Params(format!("unknown side {side:?}")))?;
+            let side = WrapText::from_ooxml(side).ok_or_else(|| CmdError::Params(format!("unknown side \"{side}\"")))?;
             with_float(s, |f| f.wrap_text = side)
         })
         .params(r#"{"side": "bothSides|left|right|largest"}  (the sides of the selected Square, Tight or Through object text flows on; largest: the wider side, line by line)"#)
@@ -945,25 +945,29 @@ pub fn selected_all(s: &Session, max: usize) -> Vec<(Pos, InlineObject)> {
         return vec![(pos, member.clone())];
     }
     let mut out = Vec::new();
-    let (a, b) = s.sel.ordered();
-    let max = if a == b { 1 } else { max };
-    let story = a.story;
-    let paths = if a == b { vec![a.path.clone()] } else { s.doc.paths_between(&a, &b) };
-    for path in paths {
-        let Some(p) = s.doc.para(story, &path) else { continue };
-        for off in p.object_offsets() {
-            let inside = if a == b {
-                off + doc4me_doc::para::OBJ.len_utf8() == a.off || off == a.off
-            } else {
-                (path != a.path || off >= a.off) && (path != b.path || off < b.off)
-            };
-            if !inside {
-                continue;
-            }
-            if let Some(o) = p.object_at(off).filter(|o| o.is_drawing()) {
-                out.push((Pos { story, path: path.clone(), off }, o.clone()));
-                if out.len() >= max {
-                    return out;
+    let caret = s.sel.is_collapsed();
+    let max = if caret { 1 } else { max };
+    // Of selected cells, those in them: not in the cells beside a column.
+    let pieces = if caret { vec![s.sel.ordered()] } else { s.selected_pieces() };
+    for (a, b) in pieces.into_iter().filter(|(a, b)| caret || a != b) {
+        let story = a.story;
+        let paths = if caret { vec![a.path.clone()] } else { s.doc.paths_between(&a, &b) };
+        for path in paths {
+            let Some(p) = s.doc.para(story, &path) else { continue };
+            for off in p.object_offsets() {
+                let inside = if caret {
+                    off + doc4me_doc::para::OBJ.len_utf8() == a.off || off == a.off
+                } else {
+                    (path != a.path || off >= a.off) && (path != b.path || off < b.off)
+                };
+                if !inside {
+                    continue;
+                }
+                if let Some(o) = p.object_at(off).filter(|o| o.is_drawing()) {
+                    out.push((Pos { story, path: path.clone(), off }, o.clone()));
+                    if out.len() >= max {
+                        return out;
+                    }
                 }
             }
         }
@@ -981,15 +985,16 @@ pub fn has_picture_among(s: &Session) -> bool {
     if picked_objects(s).iter().any(|pos| s.doc.para_at(pos).and_then(|p| p.object_at(pos.off)).is_some_and(picture)) {
         return true;
     }
-    let (a, b) = s.sel.ordered();
-    if a == b {
+    if s.sel.is_collapsed() {
         return selected(s).is_some_and(|(_, o)| picture(&o));
     }
-    s.doc.paths_between(&a, &b).iter().filter_map(|path| Some((path, s.doc.para(a.story, path)?))).any(|(path, p)| {
-        p.object_offsets()
-            .into_iter()
-            .filter(|&off| (*path != a.path || off >= a.off) && (*path != b.path || off < b.off))
-            .any(|off| p.object_at(off).is_some_and(picture))
+    s.selected_pieces().iter().any(|(a, b)| {
+        s.doc.paths_between(a, b).iter().filter_map(|path| Some((path, s.doc.para(a.story, path)?))).any(|(path, p)| {
+            p.object_offsets()
+                .into_iter()
+                .filter(|&off| (*path != a.path || off >= a.off) && (*path != b.path || off < b.off))
+                .any(|off| p.object_at(off).is_some_and(picture))
+        })
     })
 }
 
@@ -2545,6 +2550,26 @@ pub fn picked_objects(s: &Session) -> Vec<Pos> {
         }
     }
     out
+}
+
+/// The colour the shapes and canvases a colour command would change all have now, for a colour picker to start from:
+/// their solid fill (`shape.fill`), outline (`shape.outline`) or glow (`shape.effects`). `None` without one, or where
+/// they differ.
+pub fn current_color(s: &Session, command: &str) -> Option<Rgb> {
+    let one = |o: &InlineObject| match (command, o) {
+        ("shape.fill", InlineObject::Shape { fill, extra, .. }) => fill.filter(|_| extra.gradient.is_none()),
+        ("shape.fill", o) => o.canvas_style().and_then(|c| c.fill),
+        ("shape.outline", InlineObject::Shape { stroke, .. }) => *stroke,
+        ("shape.outline", o) => o.canvas_style().and_then(|c| c.stroke),
+        ("shape.effects", InlineObject::Shape { effects, .. }) => effects.glow.as_ref().map(|g| g.color),
+        _ => None,
+    };
+    let takes = if command == "shape.effects" { is_shape } else { is_shape_or_canvas };
+    let mut all = target_objects(s, crate::ObjectTargets { takes, each: true })
+        .into_iter()
+        .filter_map(|pos| s.doc.para_at(&pos).and_then(|q| q.object_at(pos.off)).map(one));
+    let first = all.next()??;
+    all.all(|c| c == Some(first)).then_some(first)
 }
 
 /// The objects `targets` takes among those selected (the selection's own and those added to it), or,

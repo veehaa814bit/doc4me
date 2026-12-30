@@ -4063,7 +4063,7 @@
 	no matching recipient	no matching recipient
 	the document has no sentences to summarize	the document has no sentences to summarize
 	there's nothing to read	there's nothing to read
-	not a supported image (PNG, JPEG, GIF, WebP, BMP, WMF, EMF)	not a supported image (PNG, JPEG, GIF, WebP, BMP, WMF, EMF)
+	not a supported image (PNG, JPEG, GIF, WebP, BMP, TIFF, WMF, EMF)	not a supported image (PNG, JPEG, GIF, WebP, BMP, TIFF, WMF, EMF)
 	image is larger than 200 MB	image is larger than 200 MB
 	the clipboard picture is too large to paste	the clipboard picture is too large to paste
 	the clipboard picture is empty	the clipboard picture is empty
@@ -4247,3 +4247,488 @@
 	Ink Replay is off: turn it on first (draw.replay)	Ink Replay is off: turn it on first (draw.replay)
 	Print job submitted: {receipt}	അച്ചടി ജോലി സമർപ്പിച്ചു: {receipt}
 	Continue Insert Object…	Continue Insert Object…
+	Choose item	ഇനം തിരഞ്ഞെടുക്കുക
+	Choose date	തീയതി തിരഞ്ഞെടുക്കുക
+	Previous month	Previous month
+	Next month	Next month
+	{status} (not compared: {items})	{status} (താരതമ്യം ചെയ്യാത്തവ: {items})
+	Symbol…	ചിഹ്നം…
+	Check your browser for the font download page.	Check your browser for the font download page.
+	Modified {date}	Modified {date}
+	Sheet {page} of {pages}	ഷീറ്റ് {page} / {pages}
+	Previous sheet	മുമ്പത്തെ ഷീറ്റ്
+	Next sheet	അടുത്ത ഷീറ്റ്
+	Word Macro-Enabled Document (*.docm)	Word Macro-Enabled Document (*.docm)
+	Word Template (*.dotx)	Word Template (*.dotx)
+	Word Macro-Enabled Template (*.dotm)	Word Macro-Enabled Template (*.dotm)
+	Couldn't read the picture on the clipboard: {error}	Couldn't read the picture on the clipboard: {error}
+	Hidden text is not shown unless you display it.	മറച്ച എഴുത്ത് നിങ്ങൾ പ്രദർശിപ്പിച്ചാൽ മാത്രമേ കാണിക്കൂ.
+	Screen paper color:	സ്ക്രീനിലെ കടലാസ് നിറം:
+	Screen text smoothing:	സ്ക്രീനിലെ എഴുത്ത് മിനുസപ്പെടുത്തൽ:
+	Screen only. Printing and exports keep the document's colours.	Screen only. Printing and exports keep the document's colours.
+	Screen only. Subpixel smoothing makes the edges of page text finer sideways, with faint colour in them, and takes longer to draw.	Screen only. Subpixel smoothing makes the edges of page text finer sideways, with faint colour in them, and takes longer to draw.
+	Animation effects are turned off because the window is drawn without a graphics card.	Animation effects are turned off because the window is drawn without a graphics card.
+	Choose where to save with Doc4Me's own browser when the system file dialog doesn't appear.	Choose where to save with Doc4Me's own browser when the system file dialog doesn't appear.
+	No matches	പൊരുത്തങ്ങളില്ല
+	Expand All	Expand All
+	Collapse All	Collapse All
+	Show Heading Levels	Show Heading Levels
+	the copied content is damaged	the copied content is damaged
+	the add-in catalog lists no add-ins	the add-in catalog lists no add-ins
+	the add-in is too large	the add-in is too large
+	the add-in doesn't match its catalog entry (SHA-256)	the add-in doesn't match its catalog entry (SHA-256)
+	the add-in has no valid id	the add-in has no valid id
+	the add-in has no macros	the add-in has no macros
+	the add-in has too many macros	the add-in has too many macros
+	an add-in macro has no name	an add-in macro has no name
+	there are no AutoFormat changes to review (run AutoFormat with review)	there are no AutoFormat changes to review (run AutoFormat with review)
+	the document changed after AutoFormat, so its changes can't be reviewed any more	the document changed after AutoFormat, so its changes can't be reviewed any more
+	the paragraph at the insertion point wasn't changed by AutoFormat	the paragraph at the insertion point wasn't changed by AutoFormat
+	that change is gone	that change is gone
+	select a drawing canvas first	ആദ്യം ഒരു വര ക്യാൻവാസ് തിരഞ്ഞെടുക്കുക
+	the drawing canvas is full	the drawing canvas is full
+	the member could not be copied	the member could not be copied
+	no text on that page	no text on that page
+	no table cells are selected	no table cells are selected
+	this chart can't be edited	this chart can't be edited
+	a placeholder's name is letters, digits, _ and -, with no spaces	a placeholder's name is letters, digits, _ and -, with no spaces
+	lists go in the main text	lists go in the main text
+	the identifier is one letter, A–Z	the identifier is one letter, A–Z
+	the category is 1–16	the category is 1–16
+	a category name has up to 40 characters, on one line, without quotes	a category name has up to 40 characters, on one line, without quotes
+	the category is 0 (All) or 1–16	the category is 0 (All) or 1–16
+	cross-reference target is gone	cross-reference target is gone
+	select a connector first	ആദ്യം ഒരു കണക്റ്റർ തിരഞ്ഞെടുക്കുക
+	select a line first	select a line first
+	connectors glue to shapes and text boxes	connectors glue to shapes and text boxes
+	only floating connectors in the body text can be glued	പ്രധാന എഴുത്തിലെ ഫ്ലോട്ട് ചെയ്യുന്ന കണക്റ്ററുകൾ മാത്രമേ ആകൃതികളോട് ഘടിപ്പിക്കാനാകൂ
+	a connector's ends stay on its page	a connector's ends stay on its page
+	the selection isn't in a content control	the selection isn't in a content control
+	the selection isn't in a check box	the selection isn't in a check box
+	the selection isn't in a combo box or drop-down list	the selection isn't in a combo box or drop-down list
+	the selection isn't in a date picker	the selection isn't in a date picker
+	Select a different radio choice to change the group.	Select a different radio choice to change the group.
+	The radio choices overlap or span multiple paragraphs.	The radio choices overlap or span multiple paragraphs.
+	no such entry	no such entry
+	the page has no picture	the page has no picture
+	not a supported image (PNG, JPEG, GIF, WebP, BMP)	not a supported image (PNG, JPEG, GIF, WebP, BMP)
+	no ink stroke there	no ink stroke there
+	no text on that page to anchor to	no text on that page to anchor to
+	a lasso loop needs at least three points	a lasso loop needs at least three points
+	nothing is selected with the lasso	nothing is selected with the lasso
+	nothing selected can be moved	nothing selected can be moved
+	nothing selected to delete	nothing selected to delete
+	nothing selected has an outline to recolour	nothing selected has an outline to recolour
+	none of the selected strokes looks like a shape	none of the selected strokes looks like a shape
+	there is no ink to replay	റീപ്ലേ ചെയ്യാൻ മഷിയില്ല
+	use Stop Protection to lift the document's protection	use Stop Protection to lift the document's protection
+	whole cells or a column of text can't be dragged	whole cells or a column of text can't be dragged
+	select the text to drag first	select the text to drag first
+	there's no text there to drop into	there's no text there to drop into
+	dropped onto the selection itself: nothing moves	dropped onto the selection itself: nothing moves
+	no followed hyperlink to go back from	no followed hyperlink to go back from
+	nothing to go forward to	nothing to go forward to
+	the place to move to is gone	the place to move to is gone
+	no such clipboard item	no such clipboard item
+	switch to Web Layout before refreshing the page	switch to Web Layout before refreshing the page
+	not editing an equation	സമവാക്യം തിരുത്തുന്നില്ല
+	no equation at the caret	കഴ്സറിന്റെ സ്ഥാനത്ത് സമവാക്യമില്ല
+	select handwritten math with the Lasso first	select handwritten math with the Lasso first
+	equation nesting limit exceeded	equation nesting limit exceeded
+	no equation there	no equation there
+	there is no equation to insert	there is no equation to insert
+	the selection has no handwriting	the selection has no handwriting
+	nothing to delete	nothing to delete
+	the field code would be too long	the field code would be too long
+	the document has no links to files	the document has no links to files
+	linked files are refreshed through the browser on the web	linked files are refreshed through the browser on the web
+	this picture link has no editable result range	this picture link has no editable result range
+	the linked source is not a supported raster image	the linked source is not a supported raster image
+	GOTOBUTTON names no bookmark	GOTOBUTTON names no bookmark
+	HYPERLINK has no address	HYPERLINK has no address
+	Field Click works on GOTOBUTTON, MACROBUTTON and HYPERLINK fields	Field Click works on GOTOBUTTON, MACROBUTTON and HYPERLINK fields
+	Enter a valid document name (up to 200 characters, without path separators).	Enter a valid document name (up to 200 characters, without path separators).
+	Files are renamed through the browser on the web.	Files are renamed through the browser on the web.
+	bundled template could not be opened	bundled template could not be opened
+	Export the radio choices to a separate file.	Export the radio choices to a separate file.
+	only Word documents (.docx, .docm, .dotx, .dotm) and OpenDocument text (.odt, .ott) can be saved with a password	only Word documents (.docx, .docm, .dotx, .dotm) and OpenDocument text (.odt, .ott) can be saved with a password
+	no paragraph there	no paragraph there
+	the file is already in that folder	the file is already in that folder
+	a [ needs a closing ]	a [ needs a closing ]
+	[ ] needs at least one character	[ ] എന്നതിൽ കുറഞ്ഞത് ഒരു അക്ഷരമെങ്കിലും വേണം
+	there's no form field there	there's no form field there
+	the selection isn't on a form field	the selection isn't on a form field
+	a form field's bookmark name has up to 20 characters, no spaces, and doesn't start with a digit	a form field's bookmark name has up to 20 characters, no spaces, and doesn't start with a digit
+	a drop-down form field has up to 25 entries	a drop-down form field has up to 25 entries
+	each drop-down entry has 1–50 characters	each drop-down entry has 1–50 characters
+	no such entry in the list	no such entry in the list
+	this form field fills itself in	this form field fills itself in
+	this form field can't be filled in	this form field can't be filled in
+	the document has no form fields to fill in	the document has no form fields to fill in
+	Frameset Properties applies to an HTML frameset document	Frameset Properties applies to an HTML frameset document
+	select Korean text in one paragraph	select Korean text in one paragraph
+	put the caret in Korean text, or select it	put the caret in Korean text, or select it
+	the first section has no previous section to link to	the first section has no previous section to link to
+	edit a header or footer first	edit a header or footer first
+	that section has no pages	that section has no pages
+	nothing to look for	nothing to look for
+	the index is in a table, text box, header or footer, where it can't be updated; move it into the main text, then use Update Index	the index is in a table, text box, header or footer, where it can't be updated; move it into the main text, then use Update Index
+	the index follows text in its paragraph, where it can't be updated; put it at the start of its own paragraph in the main text	the index follows text in its paragraph, where it can't be updated; put it at the start of its own paragraph in the main text
+	the document already has an index; use Update Index to rebuild it	the document already has an index; use Update Index to rebuild it
+	couldn't draw the model	couldn't draw the model
+	couldn't draw the icon	couldn't draw the icon
+	bookmark names start with a letter or underscore, contain only letters, numbers or underscores, and have at most 40 characters	bookmark names start with a letter or underscore, contain only letters, numbers or underscores, and have at most 40 characters
+	invalid date picture	invalid date picture
+	letters and Roman numerals start at 1	letters and Roman numerals start at 1
+	bad field code	bad field code
+	the document tracks changes: stop tracking before removing hidden text, headers or footers	the document tracks changes: stop tracking before removing hidden text, headers or footers
+	the multilevel list could not be created	the multilevel list could not be created
+	font name too long	font name too long
+	a recipient list keeps at least one field	a recipient list keeps at least one field
+	the header source has no sheet to read	the header source has no sheet to read
+	the header source is empty	the header source is empty
+	choose at least one field	choose at least one field
+	no records in that range	no records in that range
+	too many headers and footers to merge	too many headers and footers to merge
+	only for Markdown (.md) files	Markdown (.md) ഫയലുകൾക്ക് മാത്രം
+	not in a protected document	പരിരക്ഷിത ഡോക്യുമെന്റിൽ പറ്റില്ല
+	only in Markdown Source	Markdown ഉറവിടത്തിൽ മാത്രം
+	no paragraph at caret	no paragraph at caret
+	no paragraph at the caret	no paragraph at the caret
+	no paragraph at the selection	no paragraph at the selection
+	no paragraphs selected	no paragraphs selected
+	no paragraph selected	no paragraph selected
+	no paragraph here	no paragraph here
+	select an embedded object first	ആദ്യം ഉൾച്ചേർത്ത ഒരു ഒബ്ജക്റ്റ് തിരഞ്ഞെടുക്കുക
+	this object is linked to a file outside the document, not stored in it	this object is linked to a file outside the document, not stored in it
+	this object is stored in an older format whose file can't be saved yet	this object is stored in an older format whose file can't be saved yet
+	this picture holds no embedded file	this picture holds no embedded file
+	a drawing canvas can't be ungrouped	വര ക്യാൻവാസിന്റെ ഗ്രൂപ്പ് വേർപെടുത്താനാവില്ല
+	a drawing canvas can't be grouped	a drawing canvas can't be grouped
+	a group holding ink can't be ungrouped	a group holding ink can't be ungrouped
+	select a rounded rectangle first	select a rounded rectangle first
+	the video has no web address	the video has no web address
+	select an online video first	select an online video first
+	not a supported image	not a supported image
+	a gradient fills a shape or text box: select one first	a gradient fills a shape or text box: select one first
+	this text box isn't linked to another	this text box isn't linked to another
+	select a text box linked to another first	ആദ്യം മറ്റൊന്നുമായി ലിങ്ക് ചെയ്ത ഒരു എഴുത്ത് ബോക്സ് തിരഞ്ഞെടുക്കുക
+	this text box is already linked: break the link first	ഈ എഴുത്ത് ബോക്സ് ഇതിനകം ലിങ്ക് ചെയ്തതാണ്: ആദ്യം ലിങ്ക് വിച്ഛേദിക്കുക
+	no object there	no object there
+	the target isn't a text box	the target isn't a text box
+	a text box can't link to itself or to a box its text already runs through	a text box can't link to itself or to a box its text already runs through
+	another text box already links to that one	another text box already links to that one
+	the text box to link to must be empty	the text box to link to must be empty
+	no shape selected	no shape selected
+	no picture or shape selected	no picture or shape selected
+	only objects in the body text, headers and footers can be moved	only objects in the body text, headers and footers can be moved
+	no object selected	no object selected
+	no floating object selected	no floating object selected
+	too many floating objects	too many floating objects
+	only a picture that can be read has an original size	only a picture that can be read has an original size
+	picture data missing	picture data missing
+	the embedded file can't replace the open document	the embedded file can't replace the open document
+	picture is too large to edit	picture is too large to edit
+	no picture or shape there	no picture or shape there
+	select two or more pictures or shapes first	select two or more pictures or shapes first
+	nothing to group	nothing to group
+	objects in different stories (body, header, footer) can't be grouped	objects in different stories (body, header, footer) can't be grouped
+	only objects in the body text, headers and footers (not in tables) can be grouped	only objects in the body text, headers and footers (not in tables) can be grouped
+	only groups in the body text, headers and footers can be ungrouped in line with text	only groups in the body text, headers and footers can be ungrouped in line with text
+	the group is empty	the group is empty
+	there are no floating shapes	there are no floating shapes
+	select paragraphs to change their level	select paragraphs to change their level
+	language packs require local files	language packs require local files
+	hyphenation patterns must be UTF-8	hyphenation patterns must be UTF-8
+	margins leave no room for text	margins leave no room for text
+	the columns are wider than the selected section	the columns are wider than the selected section
+	select text in the main story outside tables	select text in the main story outside tables
+	select text to format with columns	select text to format with columns
+	the document tracks formatting changes: Fit One Page cannot record its style changes as formatting revisions	the document tracks formatting changes: Fit One Page cannot record its style changes as formatting revisions
+	too many paragraphs to fit in one operation	too many paragraphs to fit in one operation
+	page numbers are hidden page by page in Print Layout	page numbers are hidden page by page in Print Layout
+	this page shows no page number	this page shows no page number
+	this page doesn't start with a new paragraph	this page doesn't start with a new paragraph
+	the page starts right after a table	the page starts right after a table
+	no previous compatible list	no previous compatible list
+	select paragraphs in one place (not across table cells) to move them	select paragraphs in one place (not across table cells) to move them
+	a table is in the way	a table is in the way
+	sorting tables isn't supported here; use Table › Sort	sorting tables isn't supported here; use Table › Sort
+	select paragraphs without section breaks to sort	select paragraphs without section breaks to sort
+	no such style	no such style
+	the copied table is missing	the copied table is missing
+	no phonetic guide at the selection	no phonetic guide at the selection
+	select the text, within one paragraph, to set a phonetic guide over	select the text, within one paragraph, to set a phonetic guide over
+	a phonetic guide goes over plain text (no objects, tabs or breaks)	a phonetic guide goes over plain text (no objects, tabs or breaks)
+	stop protection before changing which sections are protected	stop protection before changing which sections are protected
+	document protection is in effect for the original document	document protection is in effect for the original document
+	stop protection before changing the exceptions	stop protection before changing the exceptions
+	stop protection before changing the formatting restrictions	stop protection before changing the formatting restrictions
+	type the document's password to stop protection	type the document's password to stop protection
+	the password is incorrect	the password is incorrect
+	select the text that stays editable	select the text that stays editable
+	heading is gone	heading is gone
+	endnotes can't start again on each page	endnotes can't start again on each page
+	no word	no word
+	a dictionary word is one word of at most 64 characters	a dictionary word is one word of at most 64 characters
+	no such comment	no such comment
+	no comment here	no comment here
+	the document is protected; stop protection to change whether moves are tracked	the document is protected; stop protection to change whether moves are tracked
+	this item is already at the top level	ഈ ഇനം ഇതിനകം ഏറ്റവും മുകളിലെ തലത്തിലാണ്
+	this item can't go down a level (it needs an item before it at its level)	this item can't go down a level (it needs an item before it at its level)
+	this item has no shape of its own: it is text in another item's shape	this item has no shape of its own: it is text in another item's shape
+	the graphic has no items	the graphic has no items
+	this SmartArt graphic can't be edited	this SmartArt graphic can't be edited
+	there's no citation after the caret	കഴ്സറിന് ശേഷം അവലംബമില്ല
+	this is too large to keep as a stamp	this is too large to keep as a stamp
+	there are no stamps of yours to export	there are no stamps of yours to export
+	this isn't a Doc4Me stamps file	this isn't a Doc4Me stamps file
+	no table	no table
+	no table selected	no table selected
+	only top-level tables in the body text can wrap text	only top-level tables in the body text can wrap text
+	too many table rows	too many table rows
+	too many table columns	too many table columns
+	select a rectangle of complete cells to merge	select a rectangle of complete cells to merge
+	choose Merge before splitting to split several cells into rows	choose Merge before splitting to split several cells into rows
+	repair the inconsistent vertical merge before splitting it	repair the inconsistent vertical merge before splitting it
+	move the enclosing row control before splitting into rows	move the enclosing row control before splitting into rows
+	too many table grid columns for an equal split	too many table grid columns for an equal split
+	can't split at the first row	ആദ്യ വരിയിൽ വിഭജിക്കാനാവില്ല
+	no rows selected	no rows selected
+	repeat the first row and consecutive rows beneath it	repeat the first row and consecutive rows beneath it
+	paint a horizontal or vertical border	paint a horizontal or vertical border
+	paint a shorter border stroke	paint a shorter border stroke
+	no table border within 3 pt of the stroke	no table border within 3 pt of the stroke
+	split vertically merged cells before sorting their rows	split vertically merged cells before sorting their rows
+	there's no table there	there's no table there
+	the table has no cells	the table has no cells
+	no cells selected	no cells selected
+	the selected table is gone	the selected table is gone
+	select paragraphs to convert	select paragraphs to convert
+	select only paragraphs to convert	select only paragraphs to convert
+	convert paragraphs within a single section	convert paragraphs within a single section
+	there's no text to put a table at there	there's no text to put a table at there
+	there's no paragraph there	there's no paragraph there
+	the table isn't there any more	the table isn't there any more
+	the line crosses only part of a merged cell; draw it across the whole cell	the line crosses only part of a merged cell; draw it across the whole cell
+	the table has too many rows	the table has too many rows
+	splitting a vertically merged cell across rows isn't supported; erase its merge first	splitting a vertically merged cell across rows isn't supported; erase its merge first
+	the row isn't there any more	the row isn't there any more
+	there's no border between two cells there	there's no border between two cells there
+	the cells aren't there any more	the cells aren't there any more
+	the result is not a number	the result is not a number
+	Formula too complex	Formula too complex
+	division by zero	division by zero
+	IF takes three arguments: a condition, the value when it is true, and the value when it is false	IF takes three arguments: a condition, the value when it is true, and the value when it is false
+	DEFINED takes one argument	DEFINED takes one argument
+	ROUND takes two arguments	ROUND takes two arguments
+	MOD takes two arguments	MOD takes two arguments
+	the table can't take another row or column	the table can't take another row or column
+	only a table in the main text can be moved	only a table in the main text can be moved
+	there's no table border or resize handle there	there's no table border or resize handle there
+	the cells there are too narrow to move that border	the cells there are too narrow to move that border
+	the cursor isn't in a table with a style	the cursor isn't in a table with a style
+	a style can't be based on itself	a style can't be based on itself
+	this content control takes no paragraph breaks	this content control takes no paragraph breaks
+	select a character code in one paragraph	select a character code in one paragraph
+	select a character code (like 00E9) or one character	select a character code (like 00E9) or one character
+	no character or code before the caret	no character or code before the caret
+	too many AutoCorrect entries	too many AutoCorrect entries
+	an exception is one abbreviation, like "approx."	an exception is one abbreviation, like "approx."
+	an exception is one word, like "IDs"	an exception is one word, like "IDs"
+	no such exception (the built-in ones stay)	no such exception (the built-in ones stay)
+	no such version	no such version
+	stop protection before changing the whole document's language	stop protection before changing the whole document's language
+	select the content to save	select the content to save
+	a building block needs a name of at most 1024 bytes	a building block needs a name of at most 1024 bytes
+	this building block is too large to save in the document	this building block is too large to save in the document
+	the stored building block is damaged	the stored building block is damaged
+	the document's building block storage is full	the document's building block storage is full
+	no AutoText entry begins with the word before the caret	no AutoText entry begins with the word before the caret
+	templates aren't listed from a network folder	templates aren't listed from a network folder
+	templates folders can't be listed on the web	templates folders can't be listed on the web
+	select a shape or WordArt first	select a shape or WordArt first
+	custom XML with a document type declaration cannot be edited	custom XML with a document type declaration cannot be edited
+	the XML element path no longer exists	the XML element path no longer exists
+	the attribute already has that value or does not exist	the attribute already has that value or does not exist
+	half a character at its end	half a character at its end
+	it isn't a text file	it isn't a text file
+	dictionary files need the desktop app	dictionary files need the desktop app
+	there is no ink to recognise	there is no ink to recognise
+	no math was recognised	no math was recognised
+	the published language pack index does not match this build	the published language pack index does not match this build
+	the language pack does not match the published size	the language pack does not match the published size
+	the language pack does not match the published checksum	the language pack does not match the published checksum
+	the language pack has too many entries	the language pack has too many entries
+	the language pack does not contain a dictionary pair	the language pack does not contain a dictionary pair
+	unknown language pack	unknown language pack
+	the model is larger than 200 MB	the model is larger than 200 MB
+	only binary glTF (.glb) models can be inserted	only binary glTF (.glb) models can be inserted
+	not a 3D model Doc4Me can read (glTF binary .glb, STL or OBJ)	not a 3D model Doc4Me can read (glTF binary .glb, STL or OBJ)
+	the model has no triangles to show	the model has no triangles to show
+	the model has too many vertices	the model has too many vertices
+	only glTF 2.0 models can be inserted	only glTF 2.0 models can be inserted
+	the glTF file has no JSON chunk	the glTF file has no JSON chunk
+	compressed (Draco) glTF models can't be read yet	compressed (Draco) glTF models can't be read yet
+	the model is too large to draw	the model is too large to draw
+	the page range is too long	the page range is too long
+	the document has no pages	the document has no pages
+	finish recovery before protecting this document	finish recovery before protecting this document
+	no such recovery copy	no such recovery copy
+	local recovery is available on desktop only	local recovery is available on desktop only
+	unsupported recovery file	unsupported recovery file
+	Some recovery files could not be read. Earlier valid copies are listed when available.	Some recovery files could not be read. Earlier valid copies are listed when available.
+	recovery folder is full; discard an older copy	recovery folder is full; discard an older copy
+	recovery is busy; try again when it finishes	recovery is busy; try again when it finishes
+	a tab needs a name	a tab needs a name
+	too many tabs	too many tabs
+	a group needs a name	a group needs a name
+	too many groups on this tab	too many groups on this tab
+	too many commands in this group	too many commands in this group
+	the new name is empty	the new name is empty
+	the Quick Access Toolbar is full	the Quick Access Toolbar is full
+	macro "{name}" uses "{command}", which this version of Doc4Me doesn't have	macro "{name}" uses "{command}", which this version of Doc4Me doesn't have
+	macro "{name}" uses "{command}", which add-ins may not use	macro "{name}" uses "{command}", which add-ins may not use
+	macro "{name}" passes "{command}" a file, data or an address, which add-ins may not do	macro "{name}" passes "{command}" a file, data or an address, which add-ins may not do
+	the pen gallery holds at most {n} pens	the pen gallery holds at most {n} pens
+	page {page} already has {n} ink strokes	page {page} already has {n} ink strokes
+	Replace All exceeded {n} replacements per story. No text was changed.	Replace All exceeded {n} replacements per story. No text was changed.
+	"{text}" isn't a destination (p3, s2, l10, s2p3, +2, -1, %50)	"{text}" isn't a destination (p3, s2, l10, s2p3, +2, -1, %50)
+	a function name is 1–{n} letters A–Z	a function name is 1–{n} letters A–Z
+	at most {n} function names	at most {n} function names
+	the Find what text is longer than {n} characters	the Find what text is longer than {n} characters
+	counts go up to {n}	counts go up to {n}
+	[{from}-{to}] is not in ascending order	[{from}-{to}] ആരോഹണ ക്രമത്തിലല്ല
+	the font file is larger than {n} MB	the font file is larger than {n} MB
+	the default text is longer than the maximum length ({n})	the default text is longer than the maximum length ({n})
+	there's already a bookmark called "{name}"	there's already a bookmark called "{name}"
+	"{text}" isn't a valid number	"{text}" isn't a valid number
+	"{text}" isn't a valid date	"{text}" isn't a valid date
+	this form field takes at most {n} characters	this form field takes at most {n} characters
+	select at most {n} syllables	select at most {n} syllables
+	give one Hanja for each of the {n} selected characters	give one Hanja for each of the {n} selected characters
+	not a readable picture: {e}	not a readable picture: {e}
+	couldn't convert the picture: {e}	couldn't convert the picture: {e}
+	can't decode the picture: {e}	can't decode the picture: {e}
+	a recipient list has at most {n} fields	a recipient list has at most {n} fields
+	a field name has 1–{n} characters on one line: "{name}"	a field name has 1–{n} characters on one line: "{name}"
+	the field "{name}" is listed twice	the field "{name}" is listed twice
+	couldn't save the header source: {e}	couldn't save the header source: {e}
+	at most {n} filter rules	at most {n} filter rules
+	at most {n} sort fields	at most {n} sort fields
+	a table has at most {n} columns; choose fewer fields	a table has at most {n} columns; choose fewer fields
+	no records from {from} to {to} (the list has {n})	no records from {from} to {to} (the list has {n})
+	too many objects to group (at most {n})	too many objects to group (at most {n})
+	no folder at {path}	no folder at {path}
+	the text ({width} pt) is too narrow for these columns: each must be at least 0.25" wide	the text ({width} pt) is too narrow for these columns: each must be at least 0.25" wide
+	the columns ({columns} pt) are wider than the text ({width} pt)	the columns ({columns} pt) are wider than the text ({width} pt)
+	at most {n} tab stops	at most {n} tab stops
+	select at most {n} paragraphs to process them in one command	select at most {n} paragraphs to process them in one command
+	convert at most {n} line breaks at once	convert at most {n} line breaks at once
+	insert at most {n} blank paragraphs at once	insert at most {n} blank paragraphs at once
+	a phonetic guide covers at most {n} characters	a phonetic guide covers at most {n} characters
+	the style "{name}" is locked in this document	the style "{name}" is locked in this document
+	a comment can have at most {n} paragraphs	a comment can have at most {n} paragraphs
+	a SmartArt graphic holds at most {n} items	a SmartArt graphic holds at most {n} items
+	a stamp can be at most {n} KB (pictures included)	a stamp can be at most {n} KB (pictures included)
+	you can keep up to {n} stamps: delete some first	you can keep up to {n} stamps: delete some first
+	the stamps file is larger than {n} MB	the stamps file is larger than {n} MB
+	The number must be between 1 and {n}.	The number must be between 1 and {n}.
+	The number must be a divisor of {n}.	The number must be a divisor of {n}.
+	a table can't have more than {n} columns	a table can't have more than {n} columns
+	syntax error: {e}	syntax error: {e}
+	{name} doesn't hold a number	{name} doesn't hold a number
+	{name} takes one argument	{name} takes one argument
+	{name} takes no arguments	{name} takes no arguments
+	{name} has no numbers to test	{name} has no numbers to test
+	a style name has 1 to {n} characters	a style name has 1 to {n} characters
+	"{code}" isn't a character code	"{code}" isn't a character code
+	an entry replaces 1–{n} characters (one line) with at most {max}	an entry replaces 1–{n} characters (one line) with at most {max}
+	no AutoCorrect entry "{name}"	no AutoCorrect entry "{name}"
+	a table holds at most {rows} rows and {columns} columns	a table holds at most {rows} rows and {columns} columns
+	{name}: can't open web pages	{name}: can't open web pages
+	{name}: can't open web archives	{name}: can't open web archives
+	{name}: not a document or text file Doc4Me can open	{name}: not a document or text file Doc4Me can open
+	{name}: file is larger than 2 GB	{name}: file is larger than 2 GB
+	{name}: not a file	{name}: not a file
+	{name} is open: close that document first, or save under another name	{name} is open: close that document first, or save under another name
+	custom property names are 1–{n} characters	custom property names are 1–{n} characters
+	the model has more than {n} triangles	the model has more than {n} triangles
+	{n} documents are open: close one first	{n} documents are open: close one first
+	couldn't start Read Aloud: {e}	couldn't start Read Aloud: {e}
+	recovery copy is in use or cannot be locked: {e}	recovery copy is in use or cannot be locked: {e}
+	{pages} pages × {copies} copies is more than the {n} pages one print job can hold	{pages} pages × {copies} copies is more than the {n} pages one print job can hold
+	The command stopped because of an error in Doc4Me: {e}	The command stopped because of an error in Doc4Me: {e}
+	the Normal template could not be updated	the Normal template could not be updated
+	not a Word XML document	not a Word XML document
+	the document is damaged (its integrity check failed)	the document is damaged (its integrity check failed)
+	the document is too large to encrypt	the document is too large to encrypt
+	the password is empty	the password is empty
+	this file isn't protected with a password (only certificate encryption is listed)	this file isn't protected with a password (only certificate encryption is listed)
+	this file uses Standard encryption (Office 2007), which Doc4Me can't open yet	this file uses Standard encryption (Office 2007), which Doc4Me can't open yet
+	this file uses extensible encryption, which Doc4Me can't open	this file uses extensible encryption, which Doc4Me can't open
+	no bibliography sources in the file	no bibliography sources in the file
+	no such sheet	no such sheet
+	not an Excel or OpenDocument spreadsheet	not an Excel or OpenDocument spreadsheet
+	the sheet can't be found in the workbook	the sheet can't be found in the workbook
+	the spreadsheet has no sheets	the spreadsheet has no sheets
+	the workbook has no sheets	the workbook has no sheets
+	the workbook is password-protected; remove the password in Excel (or save it as .xlsx) and select it again	the workbook is password-protected; remove the password in Excel (or save it as .xlsx) and select it again
+	the workbook is too large	the workbook is too large
+	this Excel workbook is older than Excel 97 and isn't supported; save it as .xlsx and select it again	this Excel workbook is older than Excel 97 and isn't supported; save it as .xlsx and select it again
+	this is an Excel 5.0/95 workbook, which isn't supported; save it as .xlsx (Excel Workbook) and select it again	this is an Excel 5.0/95 workbook, which isn't supported; save it as .xlsx (Excel Workbook) and select it again
+	the document has no pages to export	the document has no pages to export
+	a print job may contain at most 5000 logical pages	a print job may contain at most 5000 logical pages
+	damaged file	damaged file
+	the font file is empty	the font file is empty
+	not a font file (TrueType, OpenType, TTC, WOFF or WOFF2)	not a font file (TrueType, OpenType, TTC, WOFF or WOFF2)
+	it doesn't hold a TrueType or OpenType font	it doesn't hold a TrueType or OpenType font
+	not a valid OpenType file	not a valid OpenType file
+	a copied picture's bytes are missing	a copied picture's bytes are missing
+	clipboard content exceeds the size budget	clipboard content exceeds the size budget
+	copied objects exceed the 128 MiB paste limit	copied objects exceed the 128 MiB paste limit
+	copied pictures exceed the 128 MiB paste limit	copied pictures exceed the 128 MiB paste limit
+	enter the address or embed code of an online video	enter the address or embed code of an online video
+	only web (https) addresses of online videos can be inserted	only web (https) addresses of online videos can be inserted
+	the embed code has no src address	the embed code has no src address
+	No such file or directory (os error 2)	No such file or directory (os error 2)
+	Permission denied (os error 13)	Permission denied (os error 13)
+	File exists (os error 17)	File exists (os error 17)
+	Is a directory (os error 21)	Is a directory (os error 21)
+	No space left on device (os error 28)	No space left on device (os error 28)
+	Read-only file system (os error 30)	Read-only file system (os error 30)
+	no content control is called "{name}"	no content control is called "{name}"
+	no form field is called "{name}"	no form field is called "{name}"
+	not a valid zip package: {e}	not a valid zip package: {e}
+	missing part: {name}	missing part: {name}
+	malformed XML: {e}	malformed XML: {e}
+	limit exceeded: {e}	limit exceeded: {e}
+	not a Word document: {e}	not a Word document: {e}
+	encrypted document: {e}	encrypted document: {e}
+	passwords are at most {n} characters	passwords are at most {n} characters
+	page {n} does not exist	page {n} does not exist
+	PDF writing failed: {e}	PDF writing failed: {e}
+	the web font couldn't be read: {e}	the web font couldn't be read: {e}
+	the font couldn't be read: {e}	the font couldn't be read: {e}
+	the font file is too large ({n} MB; at most {max} MB)	the font file is too large ({n} MB; at most {max} MB)
+	too many added fonts (at most {n}); remove some first	too many added fonts (at most {n}); remove some first
+	"{name}" isn't a font you added	"{name}" isn't a font you added
+	already available: {name}	already available: {name}
+	tables can't nest more than {n} deep	tables can't nest more than {n} deep
+	Could not rename document: {e}	Could not rename document: {e}
+	no matching Hunspell pair for {name}	no matching Hunspell pair for {name}
+	Zotero isn't running (start Zotero and try again): {e}	Zotero isn't running (start Zotero and try again): {e}
+	connection to Zotero failed: {e}	connection to Zotero failed: {e}
+	unexpected data from Zotero: {e}	unexpected data from Zotero: {e}
+	{path} is read-only	{path} is read-only
+	{path} is not a file	{path} is not a file
+	{path} is a symbolic link: choose the file itself	{path} is a symbolic link: choose the file itself
+	Printer Properties	Printer Properties
+	Printer Properties…	Printer Properties…
+	Opens the printer's own settings. What you set there is kept for this printer and used by other programs too.	Opens the printer's own settings. What you set there is kept for this printer and used by other programs too.
+	Couldn't open the printer's properties: {error}	Couldn't open the printer's properties: {error}
+	Asking the printer…	Asking the printer…
+	This printer lists no settings of its own.	This printer lists no settings of its own.
+	For the next print job only.	For the next print job only.
+	Use the printer's own settings	Use the printer's own settings
+	whole cells can't be moved this way; use Cut or Copy, then Paste	whole cells can't be moved this way; use Cut or Copy, then Paste

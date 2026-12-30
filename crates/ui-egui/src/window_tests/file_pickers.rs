@@ -38,7 +38,7 @@ impl Host {
 
     /// The name and folder the last dialog, a Save, starts with.
     fn saving(&self) -> (String, Option<PathBuf>) {
-        let FileDialogRequest::Save { name, dir } = self.last() else { panic!("{:?} isn't a Save", self.last()) };
+        let FileDialogRequest::Save { name, dir, .. } = self.last() else { panic!("{:?} isn't a Save", self.last()) };
         (name, dir.map(PathBuf::from))
     }
 
@@ -665,5 +665,26 @@ fn browser_downloads_keep_their_promises() {
     for name in ["draft.unsupported", "draft.docx", "draft.pdf"] {
         assert!(a.run("file.save", json!({"path": name})).is_err(), "{name}");
         assert_eq!(a.session.doc.core, before, "{name}");
+    }
+}
+
+/// Save As and Export have the built-in browser one click away too, for a system dialog that never shows up.
+#[cfg(all(unix, not(target_os = "macos")))]
+#[test]
+fn save_as_and_export_offer_the_built_in_browser() {
+    use egui_kittest::kittest::Queryable as _;
+    for (page, browse) in [("saveAs", "Browse…"), ("export", "PDF document (*.pdf)")] {
+        let (mut a, host) = app();
+        typed(&mut a);
+        a.run("ui.backstage", json!({"value": true, "page": page})).unwrap();
+        let mut h = crate::window_app::harness(a);
+        crate::window_rig::frames(&mut h, 4);
+        h.get_by_label(browse).click();
+        crate::window_rig::frames(&mut h, 4);
+        assert!(host.open.borrow().is_some() && h.state().file_browser.open.is_none(), "{page}: the system's dialog was asked for");
+        h.get_by_label("Browse in Doc4Me…").click();
+        crate::window_rig::frames(&mut h, 4);
+        assert!(h.state().file_browser.open.is_some(), "{page}: the built-in browser takes over");
+        assert!(h.state().file_dialog.is_none(), "{page}: nothing waits for the system's");
     }
 }

@@ -157,7 +157,12 @@ impl Exempt {
             || plain.split('+').all(|k| matches!(k, "Ctrl" | "Shift" | "Alt" | "Cmd" | "Esc" | "Tab" | "Enter") || k.chars().count() <= 3);
         // A command's error message in the status bar: commands answer scripts and MCP too, so
         // their messages stay English for now.
-        let status = app.status_msg.iter().map(|(m, _)| m).chain(&app.read_aloud_error).any(|m| text.contains(m.as_str()));
+        let status = app
+            .status_msg
+            .iter()
+            .map(|(m, _)| m)
+            .chain(&app.read_aloud_error)
+            .any(|m| text.contains(m.as_str()) || text.contains(&*super::refusal(m)));
         // A theme's fonts after its (translated) name: `Studio: Georgia / Georgia`.
         let theme_fonts = plain.strip_prefix(": ").is_some_and(|f| f.split(" / ").count() == 2);
         let icon_lettering = matches!(plain, "Aa" | "ab" | "abc" | "ac" | "cd" | "ab-" | "fx" | "ABC");
@@ -172,6 +177,11 @@ impl Exempt {
             || plain.starts_with('@') // contributor handles
             || plain.starts_with("Style") || plain.starts_with("Table Style ") // a new style's default name
             || plain.contains('┬') || plain.contains('\u{2061}') // equation input (UnicodeMath), drawn as math
+            || plain.split_once('\\').is_some_and(|(_, rest)| {
+                // A symbol the interface font lacks, named in equation input (`\qed`) until its picture is drawn.
+                let name: String = rest.chars().take_while(char::is_ascii_alphabetic).collect();
+                doc4me_doc::math_symbols::symbol(&name).is_some()
+            })
             || matches!(plain, "Doc4Me" | "Doc4Me User" | "https://" | "auto" | "I. II. III." | "i. ii. iii.")
             || plain == "CONFIDENTIAL" // the watermark dialog's text: document content, kept as typed
             || plain == "Figure 1" // the caption dialog's sample: the label goes into the document as is

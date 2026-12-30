@@ -97,7 +97,7 @@ impl Agents {
         match open() {
             Ok(Some(r)) => (r, None),
             Ok(None) => (AutomationRoots::none(), None),
-            Err(e) => (AutomationRoots::none(), Some(i18n::fmt(tl!("Agents can't open or save files: {error}"), &[("error", &e)]))),
+            Err(e) => (AutomationRoots::none(), Some(i18n::fmt(tl!("Agents can't open or save files: {error}"), &[("error", &i18n::reason(&e))]))),
         }
     }
 
@@ -126,7 +126,7 @@ impl WordApp {
                 if a.server.is_none() {
                     match (a.start)(ctx) {
                         Ok(s) => a.server = Some(s),
-                        Err(e) => a.problem = Some(i18n::fmt(tl!("Agents can't connect: {error}"), &[("error", &e)])),
+                        Err(e) => a.problem = Some(i18n::fmt(tl!("Agents can't connect: {error}"), &[("error", &i18n::reason(&e))])),
                     }
                 }
             } else if a.server.is_some() {

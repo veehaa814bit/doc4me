@@ -34,6 +34,20 @@ impl Kind {
     }
 }
 
+/// Escape closes a window that stays open beside the document (Online Pictures, Translator, Add-ins)
+/// while the keyboard is in it. Call it each frame, after the window is drawn; an open list of the
+/// window takes the key first.
+pub(crate) fn escape_leaves(ctx: &Context, layer: LayerId) -> bool {
+    // egui takes the focus away with the Escape itself, so what counts is where it was before.
+    let key = Id::new("doc4me.keyboardInWindow").with(layer);
+    let was_inside = ctx.data(|d| d.get_temp::<bool>(key)).unwrap_or(false);
+    let leaves = was_inside && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
+    let focus = ctx.memory(|m| m.focused()).and_then(|id| ctx.read_response(id));
+    let inside = !leaves && focus.is_some_and(|r| r.layer_id == layer) && !Popup::is_any_open(ctx);
+    ctx.data_mut(|d| d.insert_temp(key, inside));
+    leaves
+}
+
 fn held_key() -> Id {
     Id::new("doc4me.dialogHeld")
 }

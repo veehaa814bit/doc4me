@@ -538,3 +538,93 @@ fn tracked_delete_of_struck_table_text_keeps_it_for_reject_all() {
         assert_eq!(cells(&s), [["A1", "B1"], ["A2", "B2"]], "{id}");
     }
 }
+
+/// The second column of a table under a merged title: Copy and Cut take the title's cell and the
+/// column's, and Cut leaves the grid and the control around the table.
+#[test]
+fn cutting_a_column_under_a_merged_title_keeps_the_grid() {
+    use doc4me_doc::{Block, ContentControl, ControlWrap, Path};
+
+    for (id, track) in [("edit.copy", false), ("edit.cut", false), ("edit.cut", true)] {
+        let mut s = merged_title_table(None);
+        s.doc.table_mut(StoryRef::Body, &Path(vec![0])).unwrap().controls =
+            ControlWrap { open: vec![ContentControl { tag: "wrapped".into(), ..Default::default() }], close: 1 };
+        s.doc.settings.track_changes = track;
+        caret_in(&mut s, 1, 1, 0);
+        run(&mut s, "table.selectColumn", json!({}));
+        let before = s.doc.clone();
+        run(&mut s, id, json!({}));
+        let clip = s.clipboard.as_ref().unwrap().blocks.clone();
+        let [Block::Table(copied)] = clip.as_slice() else { panic!("{id}: one table") };
+        assert_eq!(copied.rows.iter().map(|r| r.cells.len()).collect::<Vec<_>>(), [1, 1], "{id}: the title and the column");
+        if id == "edit.cut" {
+            let left = table(&s).unwrap();
+            assert_eq!((left.rows[0].cells[0].span(), left.controls.open.len()), (2, 1));
+            if track {
+                assert_eq!(cells(&s), [vec!["Title"], vec!["A", "B"]]);
+                assert!(cells_deleted(&s, &[(0, 0), (1, 1)]) && !cells_deleted(&s, &[(1, 0)]));
+            } else {
+                assert_eq!(cells(&s), [vec![""], vec!["A", ""]]);
+            }
+            run(&mut s, "edit.undo", json!({}));
+        }
+        assert_eq!(s.doc, before, "{id}, tracking {track}");
+    }
+}
+
+/// A column through the merged title takes the title along. A tracked Paste should link
+/// to this Cut, even if an earlier Cut put exactly the same text on the clipboard.
+#[test]
+fn pasting_a_cut_column_links_the_table_text_not_an_earlier_cut() {
+    for (earlier, moves) in [(true, true), (false, true), (true, false)] {
+        let mut s = merged_title_table(None);
+        run(&mut s, "caret.docEnd", json!({}));
+        run(&mut s, "text.insert", json!({"text": "Title\rB\r", "raw": true}));
+        s.doc.settings.track_changes = true;
+        if earlier {
+            s.sel = Selection { anchor: Pos::body(1, 0), focus: Pos::body(2, 1) };
+            run(&mut s, "edit.cut", json!({}));
+        }
+        if !moves {
+            run(&mut s, "review.trackingOptions", json!({"trackMoves": false}));
+        }
+        caret_in(&mut s, 1, 1, 0);
+        run(&mut s, "table.selectColumn", json!({}));
+        let pending = s.pending_move.as_ref().map(|_| s.clipboard_text.clone());
+        let before = s.doc.clone();
+        run(&mut s, "edit.cut", json!({}));
+        if earlier {
+            assert_eq!(pending.as_ref(), Some(&s.clipboard_text));
+        }
+        let cut = s.doc.clone();
+        run(&mut s, "caret.docEnd", json!({}));
+        assert!(s.sel.focus.path.cell().is_none());
+        run(&mut s, "edit.paste", json!({}));
+        let changes = run(&mut s, "review.changes", json!({}));
+        let changes = changes.as_array().unwrap();
+        if earlier {
+            let old = changes.iter().find(|c| c["start"]["path"] == json!([1])).unwrap();
+            assert_eq!(old["kind"], "delete", "the earlier cut is not the move source");
+        }
+        // The two tables, not the surrounding paragraph marks.
+        // The rows of the pasted table are insertions of their own.
+        let rows = |c: &Value| c["kind"] == "rowInsert";
+        assert_eq!(changes.iter().filter(|c| rows(c)).count(), 2);
+        let mut cells = changes.iter().filter(|c| c["start"]["path"].as_array().unwrap().len() > 1 && !rows(c));
+        let name = changes.iter().find(|c| !rows(c)).unwrap()["move"].as_str();
+        assert_eq!(name.is_some(), moves);
+        let kinds = if moves { ["moveFrom", "moveTo"] } else { ["delete", "insert"] };
+        for kind in kinds {
+            for text in ["Title", "B"] {
+                let change = cells.next().unwrap();
+                assert_eq!(change["kind"], kind);
+                assert_eq!(change["text"], text);
+                assert_eq!(change["move"].as_str(), name);
+            }
+        }
+        run(&mut s, "edit.undo", json!({}));
+        assert_eq!(s.doc, cut);
+        run(&mut s, "edit.undo", json!({}));
+        assert_eq!(s.doc, before);
+    }
+}

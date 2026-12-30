@@ -106,6 +106,7 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, form: &mut DefineBulletForm) -> bool
     let tokens = Tokens::get(ui.ctx());
     ui.set_width(360.0);
     ui.label(egui::RichText::new(tl!("Bullet character")).font(semibold(12.0)));
+    let mut symbol = false;
     ui.horizontal(|ui| {
         ui.add(crate::widgets::text_line(&mut form.ch).desired_width(70.0).char_limit(8));
         ui.menu_button(tl!("More Symbols…"), |ui| {
@@ -119,7 +120,13 @@ pub fn body(app: &mut WordApp, ui: &mut Ui, form: &mut DefineBulletForm) -> bool
                 }
             }
         });
+        symbol = ui.button(tl!("Symbol…")).clicked();
     });
+    if symbol {
+        let picker = crate::dialogs_insert::SymbolForm::for_bullet(app, form.clone());
+        app.dialog = Some(crate::dialogs::Dialog::Insert(Box::new(crate::dialogs_insert::InsertDialog::Symbol(picker))));
+        return true;
+    }
 
     ui.add_space(5.0);
     ui.horizontal(|ui| {

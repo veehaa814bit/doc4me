@@ -385,3 +385,52 @@ fn a_revised_paragraph_keeps_its_list_in_the_result() {
     let level = s.doc.numbering.abstracts.iter().find(|a| a.id == num.abstract_id).and_then(|a| a.levels.first()).expect("its definition");
     assert_ne!(level.text, "\u{2022}", "numbered, not the revised file's bullets: {:?}", level.text);
 }
+
+// --- scripts without spaces between words ---------------------------------------------------
+
+fn compared(original: &str, revised: &str) -> Vec<(String, bool, bool)> {
+    let mut s = Session::new(Document::from_text(original));
+    s.run("review.compare", &json!({"text": revised})).unwrap();
+    run_sig(s.doc.body[0].as_para().unwrap())
+}
+
+fn sig(runs: &[(&str, bool, bool)]) -> Vec<(String, bool, bool)> {
+    runs.iter().map(|(t, ins, del)| ((*t).to_string(), *ins, *del)).collect()
+}
+
+/// Thai has no spaces between words: only the word that changed is marked, not the whole phrase
+/// up to the next space.
+#[test]
+fn thai_is_compared_word_by_word() {
+    let got = compared("ประเทศไทยเป็นประเทศที่สวยงาม มีทะเล", "ประเทศไทยเป็นประเทศที่กว้างใหญ่ มีทะเล");
+    let kept: String = got.iter().filter(|r| !r.1 && !r.2).map(|r| r.0.as_str()).collect();
+    assert_eq!(kept, "ประเทศไทยเป็นประเทศที่มีทะเล", "{got:?}");
+    let marked = |ins: bool| got.iter().filter(|r| if ins { r.1 } else { r.2 }).map(|r| r.0.as_str()).collect::<String>();
+    assert_eq!((marked(false).as_str(), marked(true).as_str()), ("สวยงาม ", "กว้างใหญ่ "));
+}
+
+/// A number or a Latin name written against Thai is a word of its own.
+#[test]
+fn numbers_against_thai_are_words_of_their_own() {
+    assert_eq!(
+        compared("ราคา100บาท", "ราคา250บาท"),
+        sig(&[("ราคา", false, false), ("100", false, true), ("250", true, false), ("บาท", false, false)])
+    );
+    assert_eq!(compared("ใช้Wordดี", "ใช้Doc4Meดี"), sig(&[("ใช้", false, false), ("Word", false, true), ("Doc4Me", true, false), ("ดี", false, false)]));
+}
+
+/// Rejecting every change gives the original back, accepting them the revised text, and every
+/// tone mark and vowel stays with its letter.
+#[test]
+fn thai_changes_reject_and_accept_whole() {
+    let (a, b) = ("ผู้เขียนแก้ไขเอกสารเมื่อวานนี้ แล้วส่งต่อ", "ผู้อ่านแก้ไขรายงานเมื่อวันก่อน แล้วเก็บไว้");
+    for (command, want) in [("review.rejectAll", a), ("review.acceptAll", b)] {
+        let mut s = Session::new(Document::from_text(a));
+        s.run("review.compare", &json!({"text": b})).unwrap();
+        for (text, ..) in run_sig(s.doc.body[0].as_para().unwrap()) {
+            assert!(!text.starts_with(|c: char| ('\u{0E31}'..='\u{0E3A}').contains(&c) || ('\u{0E47}'..='\u{0E4E}').contains(&c)), "{text:?}");
+        }
+        s.run(command, &json!({})).unwrap();
+        assert_eq!(s.doc.plain_text(StoryRef::Body), want, "{command}");
+    }
+}

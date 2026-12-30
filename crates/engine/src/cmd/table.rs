@@ -2166,6 +2166,35 @@ pub(crate) fn backspace_cells(s: &mut Session) -> Option<CmdResult> {
     (rows.len() == t.rows.len()).then(|| del_col(s, &Value::Null))
 }
 
+/// Marks the rows of the tables among `blocks` inserted under Track Changes, as Word does, so rejecting takes the
+/// tables away and not only what is in them. `rev` is the revision of the text they come with, if it has one; the two
+/// ends of a move are for text alone.
+pub(crate) fn mark_rows_inserted(s: &mut Session, blocks: &mut [Block], rev: Option<u32>) {
+    if !blocks.iter().any(|b| matches!(b, Block::Table(_))) {
+        return;
+    }
+    let plain = rev.filter(|r| s.doc.revisions.get(*r as usize).is_some_and(|v| v.move_name.is_none()));
+    let rid = plain.unwrap_or_else(|| super::new_revision(s, RevisionKind::Insert));
+    for b in blocks {
+        if let Block::Table(t) = b {
+            t.rows.iter_mut().for_each(|row| row.props.ins = Some(rid));
+        }
+    }
+}
+
+/// The text of each explicitly selected cell, from the start of its first paragraph to the end of its last, in the
+/// order of the document. The cells of a column aren't one run of the text: what is beside them lies between.
+pub(crate) fn selected_cell_texts(s: &Session) -> Option<Vec<(Pos, Pos)>> {
+    let sel = s.selected_table_cells()?;
+    let prefix = sel.table.0.len();
+    let mut texts: std::collections::BTreeMap<(u32, u32), (Pos, Pos)> = std::collections::BTreeMap::new();
+    for (a, b) in s.table_text_ranges()? {
+        let Some(cell) = a.path.0.get(prefix).copied().zip(a.path.0.get(prefix + 1).copied()) else { continue };
+        texts.entry(cell).and_modify(|text| text.1 = b.clone()).or_insert((a, b));
+    }
+    Some(texts.into_values().collect())
+}
+
 /// Delete cell contents without joining adjacent cells or flattening the table.
 pub(crate) fn clear_selection(s: &mut Session) -> Result<Option<Pos>, CmdError> {
     if s.selected_table_cells().is_none() {

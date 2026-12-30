@@ -40,7 +40,39 @@ pub(crate) fn rows(app: &mut WordApp) -> Vec<Row> {
 }
 
 pub(crate) fn open(app: &mut WordApp) -> Dialog {
-    Dialog::FontDownload { fonts: rows(app), dont_show: !app.ui.font_download_notice }
+    Dialog::FontDownload { fonts: rows(app), dont_show: !app.ui.font_download_notice, requested: false }
+}
+
+/// The fonts one download brings, listed once however many of them are missing.
+struct Group<'a> {
+    fonts: Vec<&'a str>,
+    /// The families they are drawn in instead, each once.
+    shown_as: Vec<&'a str>,
+    publisher: &'a str,
+    url: Option<&'a str>,
+    restricted: bool,
+}
+
+/// `fonts` by download page, in the order first met.
+fn groups(fonts: &[Row]) -> Vec<Group<'_>> {
+    let mut out: Vec<Group<'_>> = Vec::new();
+    for f in fonts {
+        let same = |g: &&mut Group<'_>| g.url == f.url.as_deref() && g.publisher == f.publisher && g.restricted == f.restricted;
+        let mut new = Group { fonts: Vec::new(), shown_as: Vec::new(), publisher: &f.publisher, url: f.url.as_deref(), restricted: f.restricted };
+        let found = out.iter_mut().find(same);
+        let known = found.is_some();
+        let g = found.unwrap_or(&mut new);
+        g.fonts.push(&f.font);
+        for family in &f.shown_as {
+            if !g.shown_as.contains(&family.as_str()) {
+                g.shown_as.push(family);
+            }
+        }
+        if !known {
+            out.push(new);
+        }
+    }
+    out
 }
 
 fn remember(app: &mut WordApp, id: u64) {
@@ -73,7 +105,7 @@ pub(crate) fn tick(app: &mut WordApp) {
     }
     let fonts = rows(app);
     if !fonts.is_empty() {
-        app.dialog = Some(Dialog::FontDownload { fonts, dont_show: false });
+        app.dialog = Some(Dialog::FontDownload { fonts, dont_show: false, requested: false });
     }
 }
 
@@ -96,7 +128,7 @@ fn cell(ui: &mut egui::Ui, width: f32, text: egui::RichText) {
     });
 }
 
-pub(crate) fn body(app: &mut WordApp, ui: &mut egui::Ui, fonts: &[Row], dont_show: &mut bool) -> bool {
+pub(crate) fn body(app: &mut WordApp, ui: &mut egui::Ui, fonts: &[Row], dont_show: &mut bool, requested: &mut bool) -> bool {
     let t = Tokens::get(ui.ctx());
     ui.set_width(COLUMNS.iter().sum::<f32>() + 24.0);
     let mut open_url = None;
@@ -104,7 +136,7 @@ pub(crate) fn body(app: &mut WordApp, ui: &mut egui::Ui, fonts: &[Row], dont_sho
     if fonts.is_empty() {
         ui.label(tl!("No downloadable fonts are listed for this document."));
     } else {
-        let room = (ui.ctx().content_rect().height() - 260.0).max(80.0);
+        let room = (ui.ctx().content_rect().height() - if *requested { 350.0 } else { 325.0 }).max(60.0);
         ui.label(egui::RichText::new(tl!("This document uses fonts that aren't installed")).font(semibold(15.0)));
         ui.label(egui::RichText::new(tl!("Their text is shown in another font, so it may not look as it was written.")).color(t.text_dim));
         ui.add_space(8.0);
@@ -117,17 +149,17 @@ pub(crate) fn body(app: &mut WordApp, ui: &mut egui::Ui, fonts: &[Row], dont_sho
                     }
                 });
                 egui::ScrollArea::vertical().id_salt("font_downloads").max_height(room).show(ui, |ui| {
-                    for f in fonts {
+                    for f in groups(fonts) {
                         ui.horizontal(|ui| {
-                            cell(ui, COLUMNS[0], egui::RichText::new(f.font.as_str()).strong());
+                            cell(ui, COLUMNS[0], egui::RichText::new(f.fonts.join(", ")).strong());
                             cell(ui, COLUMNS[1], egui::RichText::new(f.shown_as.join(", ")));
                             ui.allocate_ui_with_layout(egui::vec2(COLUMNS[2], 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
                                 ui.set_width(COLUMNS[2]);
-                                match &f.url {
+                                match f.url {
                                     Some(url) => {
-                                        let label = crate::i18n::fmt(tl!("Download from {publisher}"), &[("publisher", &f.publisher)]);
-                                        if ui.link(label).on_hover_text(url.as_str()).clicked() {
-                                            open_url = Some(url.clone());
+                                        let label = crate::i18n::fmt(tl!("Download from {publisher}"), &[("publisher", f.publisher)]);
+                                        if crate::widgets::say_link(ui.link(label)).on_hover_text(url).clicked() {
+                                            open_url = Some(url.to_string());
                                         }
                                     }
                                     None => {
@@ -160,6 +192,11 @@ pub(crate) fn body(app: &mut WordApp, ui: &mut egui::Ui, fonts: &[Row], dont_sho
         );
         if fonts.iter().any(|f| f.url.is_some()) {
             ui.add_space(8.0);
+            if *requested {
+                // Heard by a screen reader too: the page opens behind this window or beside it.
+                let said = ui.label(egui::RichText::new(tl!("Check your browser for the font download page.")).strong());
+                ui.ctx().accesskit_node_builder(said.id, |node| node.set_live(egui::accesskit::Live::Polite));
+            }
             ui.horizontal_wrapped(|ui| {
                 ui.label(tl!("Download the font, unpack the .zip file, then pick the font files:"));
                 add = ui.button(tl!("Add Font…")).clicked();
@@ -172,6 +209,7 @@ pub(crate) fn body(app: &mut WordApp, ui: &mut egui::Ui, fonts: &[Row], dont_sho
     }
     if let Some(url) = open_url {
         app.canvas.open_url = Some(url);
+        *requested = true;
     }
     ui.add_space(10.0);
     let mut close = ui.input(|i| i.key_pressed(egui::Key::Escape));
@@ -189,3 +227,7 @@ pub(crate) fn body(app: &mut WordApp, ui: &mut egui::Ui, fonts: &[Row], dont_sho
     }
     close
 }
+
+#[cfg(test)]
+#[path = "window_tests/font_download.rs"]
+mod window_font_download;

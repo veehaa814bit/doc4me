@@ -120,8 +120,9 @@ fn dispatch(app: &mut WordApp, key: Key, m: Modifiers) -> bool {
     let Some(name) = key_name(key) else { return false };
     let reg = app.session.registry.clone();
     if let Some(spec) = app.session.keymap.resolve(&reg, &combo(m, name, true)) {
-        if app.run(spec.id, json!({})).is_ok() {
-            crate::announce::after_shortcut(app, spec.id);
+        let id = browsing(app, spec.id);
+        if app.run(id, json!({})).is_ok() {
+            crate::announce::after_shortcut(app, id);
         }
         return true;
     }
@@ -133,7 +134,21 @@ fn dispatch(app: &mut WordApp, key: Key, m: Modifiers) -> bool {
         let _ = app.run(spec.id, params);
         return true;
     }
+    // The way back from an interface size that leaves no room to reach Options.
+    if key == Key::Num0 && m.command && m.shift && !m.alt {
+        return app.run("ui.resetInterfaceSize", json!({})).is_ok();
+    }
     false
+}
+
+/// Ctrl+Page Down and Up go through what was last searched for, as in Word: from match to match
+/// while there are any, else from page to page.
+fn browsing<'a>(app: &WordApp, id: &'a str) -> &'a str {
+    match id {
+        "caret.nextPage" if !app.session.find.results.is_empty() => "edit.findNext",
+        "caret.prevPage" if !app.session.find.results.is_empty() => "edit.findPrevious",
+        _ => id,
+    }
 }
 
 /// How a command bound to a plain key runs when Shift is also held and nothing is bound to the
@@ -622,6 +637,14 @@ pub fn canvas_events(app: &mut WordApp, ctx: &egui::Context) {
                 if crate::objects::key(app, key, modifiers) {
                     continue;
                 }
+                // Alt+Down opens the list or calendar of the content control the caret is in.
+                if key == Key::ArrowDown
+                    && modifiers.alt
+                    && !(modifiers.command || modifiers.ctrl || modifiers.shift)
+                    && crate::content_controls::open_list(app)
+                {
+                    continue;
+                }
                 // Word's Ctrl+accent keys.
                 match accent_key(key, modifiers) {
                     Some(AccentKey::Dead(a)) => {
@@ -658,15 +681,19 @@ pub fn canvas_events(app: &mut WordApp, ctx: &egui::Context) {
                 if key == Key::Escape && modifiers.is_none() && leave_full_screen(app, ctx, true) {
                     continue;
                 }
-                app.canvas.swallow_text = dispatch(app, key, modifiers) && modifiers.alt;
+                let ran = dispatch(app, key, modifiers);
+                // Some systems send the letter of a chord that does nothing (Alt+Y) too; it isn't
+                // typed, as in Word. In browsers such text can be an accented letter.
+                let stray = !cfg!(target_arch = "wasm32") && alt_codes && alt_only(&modifiers) && is_letter(key);
+                app.canvas.swallow_text = ran && modifiers.alt || stray;
             }
             _ => {}
         }
     }
 }
 
-/// Command shortcuts when the canvas isn't focused but no text field is either.
-fn alt_codes_supported(ctx: &egui::Context) -> bool {
+/// Whether Alt is free for codes and KeyTips: on a Mac, in a browser too, Option types accents.
+pub(crate) fn alt_codes_supported(ctx: &egui::Context) -> bool {
     !cfg!(target_os = "macos") && ctx.os() != egui::os::OperatingSystem::Mac
 }
 
@@ -687,6 +714,11 @@ fn alt_code_digit(key: Key) -> Option<char> {
         },
         10,
     )
+}
+
+/// A to Z.
+pub(crate) fn is_letter(key: Key) -> bool {
+    key_name(key).is_some_and(|name| matches!(name.as_bytes(), [c] if c.is_ascii_alphabetic()))
 }
 
 fn alt_only(m: &Modifiers) -> bool {
@@ -899,6 +931,7 @@ fn field_key(key: Key) -> bool {
     )
 }
 
+/// Command shortcuts when the canvas isn't focused but no text field is either.
 pub fn global_shortcuts(app: &mut WordApp, ctx: &egui::Context) {
     // The Markdown Source pane is the document: its field takes the editing keys, Ctrl+S and the
     // like still run.

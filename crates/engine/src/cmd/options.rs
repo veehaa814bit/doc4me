@@ -81,7 +81,7 @@ fn dictionaries_folder(v: &Value) -> Result<Option<Option<String>>, CmdError> {
     }
     let path = expand_home("dictionariesFolder", folder, home_dir().as_deref())?;
     if !path.is_absolute() {
-        return Err(CmdError::Params(format!("`dictionariesFolder`: {folder:?} isn't a full path")));
+        return Err(CmdError::Params(format!("`dictionariesFolder`: \"{folder}\" isn't a full path")));
     }
     crate::file_access::check_read(&path.to_string_lossy()).map_err(CmdError::Failed)?;
     if !path.is_dir() {
@@ -107,7 +107,7 @@ fn expand_home(key: &str, path: &str, home: Option<&std::path::Path>) -> Result<
     };
     // A drive or a root in the rest would replace the home folder.
     if matches!(std::path::Path::new(rest).components().next(), Some(std::path::Component::Prefix(_) | std::path::Component::RootDir)) {
-        return Err(CmdError::Params(format!("`{key}`: {path:?} must be relative to the home folder")));
+        return Err(CmdError::Params(format!("`{key}`: \"{path}\" must be relative to the home folder")));
     }
     Ok(home.join(rest))
 }
@@ -237,7 +237,7 @@ fn words_param(v: &Value, k: &str) -> Result<Vec<String>, CmdError> {
     for w in list {
         let w = w.as_str().ok_or_else(bad)?.trim();
         if w.is_empty() || w.chars().count() > MAX_WORD_CHARS || w.chars().any(|c| c.is_whitespace() || c.is_control()) {
-            return Err(CmdError::Params(format!("`{k}`: {w:?} isn't a single word of at most {MAX_WORD_CHARS} characters")));
+            return Err(CmdError::Params(format!("`{k}`: \"{w}\" isn't a single word of at most {MAX_WORD_CHARS} characters")));
         }
         out.push(w.to_string());
     }

@@ -142,19 +142,19 @@ pub fn check_pack(json_text: &str, sha256: Option<&str>, reg: &Registry) -> Resu
             .get("steps")
             .and_then(Value::as_array)
             .filter(|s| !s.is_empty() && s.len() <= MAX_STEPS)
-            .ok_or_else(|| format!("macro {mname:?} has no steps or too many"))?;
+            .ok_or_else(|| format!("macro \"{mname}\" has no steps or too many"))?;
         let mut out = Vec::new();
         for st in steps {
             let cmd = st.get("command").and_then(Value::as_str).unwrap_or("");
             let params = st.get("params").cloned().unwrap_or(json!({}));
             if reg.get(cmd).is_none() {
-                return Err(format!("macro {mname:?} uses {cmd:?}, which this version of Doc4Me doesn't have"));
+                return Err(format!("macro \"{mname}\" uses \"{cmd}\", which this version of Doc4Me doesn't have"));
             }
             if DENIED_PREFIXES.iter().any(|p| cmd.starts_with(p)) || DENIED.contains(&cmd) {
-                return Err(format!("macro {mname:?} uses {cmd:?}, which add-ins may not use"));
+                return Err(format!("macro \"{mname}\" uses \"{cmd}\", which add-ins may not use"));
             }
             if !params.is_object() || has_denied_param(&params, 0) {
-                return Err(format!("macro {mname:?} passes {cmd:?} a file, data or an address, which add-ins may not do"));
+                return Err(format!("macro \"{mname}\" passes \"{cmd}\" a file, data or an address, which add-ins may not do"));
             }
             out.push((cmd.to_string(), params));
         }

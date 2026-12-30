@@ -636,7 +636,7 @@ fn insert_code(s: &mut Session, v: &Value) -> CmdResult {
     };
     let ansi = page("ansi", &SINGLE_BYTE_CODE_PAGES, 1252)?;
     let oem = page("oem", &OEM_CODE_PAGES, system_oem_code_page())?;
-    let c = alt_code_char(code, ansi, oem).ok_or_else(|| CmdError::Failed(format!("{code:?} isn't a character code")))?;
+    let c = alt_code_char(code, ansi, oem).ok_or_else(|| CmdError::Failed(format!("\"{code}\" isn't a character code")))?;
     let mut result = insert(s, &serde_json::json!({"text": c.to_string()}))?;
     if let Value::Object(object) = &mut result {
         object.insert("char".into(), Value::String(c.to_string()));

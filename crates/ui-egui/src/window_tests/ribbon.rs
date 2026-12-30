@@ -208,6 +208,51 @@ fn shape_and_chart_formats_leave_out_of_range_sizes_alone() {
     assert_eq!(shown(a, "Chart Design"), before, "Chart Design shown, the chart untouched");
 }
 
+/// A screen reader hears menu rows as items of a menu, ticked or not, and not as buttons.
+#[test]
+fn menu_rows_say_they_are_menu_items() {
+    use egui::accesskit::{Role, Toggled};
+    let app = WordApp::new(Session::new(doc4me_doc::Document::from_text("Text")), crate::Services::default());
+    let mut h = tab_harness(app, "Layout");
+    click_button(&mut h, "Orientation");
+    let row = |h: &Harness, name: &str| {
+        let n = h.get(By::new().role(Role::MenuItemCheckBox).label(name)).accesskit_node();
+        n.toggled()
+    };
+    assert_eq!((row(&h, "Portrait"), row(&h, "Landscape")), (Some(Toggled::True), Some(Toggled::False)));
+    h.key_press(egui::Key::Escape);
+    crate::window_rig::frames(&mut h, 3);
+    click_button(&mut h, "Breaks");
+    assert!(h.query(menu_row("Column")).is_some_and(|n| n.accesskit_node().toggled().is_none()), "a plain row has no tick to tell");
+}
+
+/// SmartArt Design › Size shows the graphic's size as Chart Design does: a size outside the
+/// field's range stays, and typing a width changes that side alone, in one undo step.
+#[test]
+fn smart_art_design_shows_the_size_and_changes_one_side() {
+    use egui::accesskit::Role;
+    let mut a = crate::WordApp::new(Session::new(doc4me_doc::Document::new()), crate::Services::default());
+    a.run("file.options", json!({"units": "points"})).unwrap();
+    a.run("insert.smartArt", json!({"layout": "cycle"})).unwrap();
+    a.run("picture.size", json!({"width": 20.0, "height": 2500.0, "lockAspect": false})).unwrap();
+    let depth = a.session.undo_depth();
+    let mut h = tab_harness(a, "SmartArt Design");
+    crate::window_rig::frames(&mut h, 6);
+    assert_eq!((object_size(h.state()), h.state().session.undo_depth()), (Some((20.0, 2500.0)), depth), "only shown, nothing changes");
+
+    h.state_mut().run("picture.size", json!({"width": 200.0, "height": 100.0, "lockAspect": false})).unwrap();
+    crate::window_rig::frames(&mut h, 3);
+    let depth = h.state().session.undo_depth();
+    h.get_by_role_and_label(Role::SpinButton, tl!("Width:")).click();
+    crate::window_rig::frames(&mut h, 3);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.event(egui::Event::Text("150".into()));
+    h.key_press(egui::Key::Enter);
+    crate::window_rig::frames(&mut h, 3);
+    assert_eq!(object_size(h.state()), Some((150.0, 100.0)));
+    assert_eq!(h.state().session.undo_depth(), depth + 1);
+}
+
 /// The Shading arrow's name: "Shading options", in the interface language.
 pub(crate) fn shading_options() -> String {
     crate::i18n::fmt(tl!("{name} options"), &[("name", tl!("Shading"))])

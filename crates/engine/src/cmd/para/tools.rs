@@ -50,15 +50,15 @@ fn check_target_edits(s: &mut Session, story: StoryRef, paths: &[Path]) -> Resul
 
 /// The paragraphs a command runs over, in document order, and the story they are in.
 fn targets(s: &Session) -> Result<(StoryRef, Vec<Path>), CmdError> {
-    let (a, b) = s.sel.ordered();
-    let paths = s.doc.para_paths_in(&a, &b);
+    let story = s.sel.ordered().0.story;
+    let paths = s.selected_paragraph_paths();
     if paths.is_empty() {
         return Err(CmdError::Failed("no paragraphs selected".into()));
     }
     if paths.len() > MAX_TOOL_PARAS {
         return Err(CmdError::Params(format!("select at most {MAX_TOOL_PARAS} paragraphs to process them in one command")));
     }
-    Ok((a.story, paths))
+    Ok((story, paths))
 }
 
 /// Deletes `a..b` inside one paragraph, recording a tracked deletion when Track Changes is on.
@@ -146,7 +146,11 @@ pub(super) fn blank_between(s: &mut Session, v: &Value) -> CmdResult {
         let len = s.doc.para(story, last).map(|p| p.len()).unwrap_or(0);
         split_para(s, &Pos { story, path: last.clone(), off: len })?;
     }
-    for path in paths[..paths.len().saturating_sub(1)].iter().rev() {
+    for (path, next) in paths.iter().zip(paths.iter().skip(1)).rev() {
+        // The last paragraph of a cell has nothing below it to stand apart from.
+        if path.cell().is_some_and(|cell| next.cell() != Some(cell)) {
+            continue;
+        }
         let len = s.doc.para(story, path).map(|p| p.len()).unwrap_or(0);
         split_para(s, &Pos { story, path: path.clone(), off: len })?;
     }

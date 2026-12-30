@@ -114,6 +114,7 @@ mod list_levels;
 pub mod lists_pane;
 pub mod md_source;
 pub mod mini_toolbar;
+mod nav_tree;
 pub mod net;
 pub mod number_select;
 mod number_text;
@@ -130,6 +131,8 @@ mod position_menu;
 pub mod previews;
 mod primary_selection;
 pub mod print_page;
+pub mod printer_options;
+pub mod printer_papers;
 pub mod printing;
 pub mod read_aloud;
 mod recent_files;
@@ -139,6 +142,7 @@ pub mod ribbon_keys;
 pub mod ruler_indents;
 mod ruler_tabs;
 pub mod screen_clip;
+mod screen_glyphs;
 pub mod scroll;
 mod shape_gradient;
 mod shape_line;
@@ -168,7 +172,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 pub use control::ControlRequest;
-pub use file_dialogs::{FileDialogAnswer, FileDialogRequest, open_filters};
+pub use file_dialogs::{FileDialogAnswer, FileDialogRequest, SaveTypes, open_filters, save_filters};
 
 /// What the name of a file in [`Services::inbox`] starts with when it was picked as the page's
 /// background picture rather than to be inserted.
@@ -205,6 +209,12 @@ pub struct Services {
     pub print: Option<Box<dyn Fn(&[u8]) -> Result<(), String>>>,
     /// Discover system printers without blocking the UI thread.
     pub printers: Option<printing::Discover>,
+    /// The papers a printer has, by its name: envelopes, photo papers and other forms of its own.
+    pub print_papers: Option<printer_papers::Ask>,
+    /// What a printer's driver offers for a job beside, by the printer's name: trays, kinds of paper, qualities.
+    pub printer_options: Option<printer_options::Ask>,
+    /// Windows: opens the driver's own settings window for a printer.
+    pub printer_window: Option<printer_options::OpenWindow>,
     /// Submit a prepared PDF to the selected system printer.
     pub print_native: Option<printing::Submit>,
     /// Desktop: show the system's app chooser for a copy of a file (its name and contents) taken
@@ -383,6 +393,8 @@ pub struct UiState {
     pub display_server: ui_commands::DisplayServer,
     /// Where the user put the task panes: `left`, `right` or `float` by pane key.
     pub pane_docks: std::collections::BTreeMap<String, String>,
+    /// Where the user left each floating task pane, `[x, y, width, height]` by pane key.
+    pub pane_rects: std::collections::BTreeMap<String, [f32; 4]>,
     /// Task panes the user moved in front of others, by key; the rest keep their usual order.
     pub pane_order: Vec<String>,
     /// Snap selected pictures and shapes to nearby page, margin and object edges.
@@ -520,6 +532,7 @@ impl Default for UiState {
             start_screen: false,
             display_server: Default::default(),
             pane_docks: Default::default(),
+            pane_rects: Default::default(),
             pane_order: Vec::new(),
             alignment_guides: true,
             keyboard: doc4me_engine::KeyMap::default(),
@@ -673,6 +686,7 @@ pub struct WordApp {
     pub(crate) dialog_pick: Option<String>,
     /// The Navigation pane's search box.
     pub(crate) nav_search: panes::NavSearch,
+    pub(crate) nav_tree: nav_tree::NavTree,
     /// Alternative text still being typed.
     pub(crate) alt_draft: Option<a11y_pane::AltDraft>,
     /// Why the last File › Export wrote nothing, said on the Export page (it covers the status bar).
@@ -707,6 +721,9 @@ pub struct WordApp {
     /// CJK text is (about to be) on screen in a non-CJK interface, e.g. the language names in
     /// File ▸ Options: load the installed CJK fallback font if no embedded face covers it.
     pub(crate) want_system_cjk: bool,
+    /// Document faces the interface borrows for what people wrote in scripts its own fonts lack (see [`screen_glyphs`]).
+    pub(crate) borrowed_faces: Vec<std::sync::Arc<doc4me_fonts::FontFace>>,
+    pub(crate) screen_glyphs: screen_glyphs::ScreenGlyphs,
     /// File › Options › Interface language: a language the interface draws only imperfectly,
     /// picked and waiting for the user to confirm it ([`i18n::Lang::renders_imperfectly`]).
     pub(crate) language_warning: Option<i18n::Lang>,
@@ -721,6 +738,8 @@ pub struct WordApp {
     applied_editing: Option<i18n::Lang>,
     /// What the system last said about its animation effects ([`Services::animations_enabled`]).
     system_animations: Option<bool>,
+    /// Whether the processor draws the window ([`WordApp::set_software_drawing`]).
+    software_drawing: bool,
     /// Whether egui's own animations were last switched on or off ([`theme::apply_animations`]).
     applied_animations: Option<bool>,
     /// egui's zoom factor in the pass before, which the screen's size in this one is measured with.
@@ -953,6 +972,8 @@ impl WordApp {
             fonts_hans: false,
             fonts_system_cjk: false,
             want_system_cjk: false,
+            borrowed_faces: Vec::new(),
+            screen_glyphs: Default::default(),
             language_warning: None,
             fonts_frames: 0,
             applied_theme: None,
@@ -961,6 +982,7 @@ impl WordApp {
             desktop_dark: None,
             applied_editing: None,
             system_animations: None,
+            software_drawing: false,
             applied_animations: None,
             pass_zoom: None,
             frame_ms: 0.0,
@@ -1010,6 +1032,7 @@ impl WordApp {
             font_generation: doc4me_fonts::FontDb::global().generation(),
             dialog_pick: None,
             nav_search: panes::NavSearch::default(),
+            nav_tree: Default::default(),
             alt_draft: None,
             export_error: String::new(),
             page_error: String::new(),
@@ -1069,6 +1092,10 @@ impl WordApp {
             if !w.is_empty() && w.chars().count() <= doc4me_engine::cmd::options::MAX_WORD_CHARS {
                 doc4me_engine::proof::add_word(w);
             }
+        }
+        // An older version listed the names of files picked in the browser, which open nothing.
+        if cfg!(target_arch = "wasm32") {
+            self.ui.recent.clear();
         }
         self.session.prefs = std::mem::take(&mut self.ui.editing);
         if self.session.prefs.default_zoom.is_some() {
@@ -1373,7 +1400,7 @@ impl WordApp {
                 if let Some(saves) = &saves {
                     let _ = saves.take_started();
                 }
-                let msg = i18n::fmt(tl!("Couldn't download {name}: {error}"), &[("name", &name), ("error", &e)]);
+                let msg = i18n::fmt(tl!("Couldn't download {name}: {error}"), &[("name", &name), ("error", &i18n::reason(&e))]);
                 log::error!("download of {name} failed: {e}");
                 self.status(msg.clone());
                 restore(&mut self.session.doc, stamps);
@@ -1396,7 +1423,7 @@ impl WordApp {
             return Ok(json!({"downloaded": name, "bytes": bytes.len()}));
         }
         if id == "review.resolveComment" {
-            panes::flush_discussion(self, &params);
+            panes::flush_discussion(self, self.session.document_id(), &params);
         }
         let old_path = (id == "file.rename").then(|| self.session.path.clone()).flatten();
         let stroke_step = self.steps_over_a_stroke(id, &params);
@@ -1531,7 +1558,7 @@ impl WordApp {
                 Ok(PromptSave::Saved) if panes::has_drafts(self, document) => {
                     let error = panes::flush_comment_drafts(self).unwrap_or_default();
                     return Err(self.prompt_again(
-                        i18n::fmt(tl!("What you typed in a comment isn't saved: {error}"), &[("error", &error)]),
+                        i18n::fmt(tl!("What you typed in a comment isn't saved: {error}"), &[("error", &i18n::reason(&error))]),
                         then,
                         params,
                         document,
@@ -1623,7 +1650,7 @@ impl WordApp {
         log::warn!("{path}: {error}");
         // Some causes begin with the path, which the message has already.
         let cause = error.strip_prefix(path).and_then(|e| e.strip_prefix(": ")).unwrap_or(error);
-        let said = i18n::fmt(tl!("Couldn't open {path}: {error}"), &[("path", path), ("error", cause)]);
+        let said = i18n::fmt(tl!("Couldn't open {path}: {error}"), &[("path", path), ("error", &i18n::reason(cause))]);
         self.status(said.clone());
         said
     }
@@ -1698,7 +1725,10 @@ impl WordApp {
 
     fn save_failed(&mut self, error: &str, then: String, params: Value, document: u64) -> String {
         let name = self.prompt_name();
-        let message = i18n::fmt(tl!("Couldn't save {name}, so it is still open and nothing was lost: {error}"), &[("name", &name), ("error", error)]);
+        let message = i18n::fmt(
+            tl!("Couldn't save {name}, so it is still open and nothing was lost: {error}"),
+            &[("name", &name), ("error", &i18n::reason(error))],
+        );
         log::error!("save from the Save Changes prompt failed: {error}");
         self.prompt_again(message, then, params, document)
     }
@@ -1727,7 +1757,7 @@ impl WordApp {
                     }
                 }
                 if let async_saves::SaveOutcome::Failed(error) = &outcome {
-                    let msg = i18n::fmt(tl!("Couldn't download {name}: {error}"), &[("name", &save.name), ("error", error)]);
+                    let msg = i18n::fmt(tl!("Couldn't download {name}: {error}"), &[("name", &save.name), ("error", &i18n::reason(error))]);
                     log::error!("the save picker couldn't save {}: {error}", save.name);
                     self.status(msg);
                 }
@@ -1784,6 +1814,9 @@ impl WordApp {
 
     pub fn poll_printing(&mut self, ctx: &egui::Context) {
         self.printing.poll(ctx);
+        if self.ui.backstage && self.ui.backstage_page == "print" {
+            print_page::update_papers(self, false, Some(ctx));
+        }
         if self.print_feedback_seen != self.printing.message {
             self.print_feedback_seen = self.printing.message.clone();
             (self.printing.told, self.printing.old_news) = (false, false);
@@ -1843,7 +1876,7 @@ impl WordApp {
         }
         self.handle_requests();
         if self.ui.remember_recent
-            && let Some(p) = self.session.path.as_ref().map(|p| p.to_string_lossy().to_string())
+            && let Some(p) = self.session.path.as_deref().and_then(recent_files::entry)
             && self.ui.recent.first() != Some(&p)
         {
             self.ui.recent.retain(|r| *r != p);
@@ -1937,6 +1970,8 @@ impl WordApp {
             self.close_shown_document();
         }
         if req.get("exit").is_some() {
+            // What is still being typed in a comment or as alt text is unsaved work too.
+            panes::flush_comment_drafts(self);
             self.ask_before_quit();
         }
         if req.get("ui").and_then(Value::as_str) == Some("collapseRibbon") {
@@ -1989,9 +2024,23 @@ impl WordApp {
     }
 
     /// Whether animation effects are on: the Animation effects setting, where `System` follows
-    /// what the system last reported (on when it reports nothing).
+    /// what the system last reported (on when it reports nothing), and is off while the processor
+    /// draws the window.
     pub fn animations_on(&self) -> bool {
-        self.ui.animations.enabled(self.system_animations)
+        self.ui.animations.enabled(if self.software_drawing { Some(false) } else { self.system_animations })
+    }
+
+    /// Whether the processor draws the window, as the desktop app finds once it knows the graphics
+    /// adapter (a virtual machine without a GPU: WARP, llvmpipe). Every frame of an animation costs
+    /// it a whole redraw, so animations that follow the system stop (WordCraft #2221); On in
+    /// File › Options still animates.
+    pub fn set_software_drawing(&mut self, on: bool) {
+        self.software_drawing = on;
+    }
+
+    /// See [`WordApp::set_software_drawing`].
+    pub(crate) fn software_drawing(&self) -> bool {
+        self.software_drawing
     }
 
     /// What the system last said about its animation effects (`None`: it doesn't say).
@@ -2123,7 +2172,7 @@ impl WordApp {
                 if let Some(v) = s("value") {
                     match theme::Appearance::from_code(v) {
                         Some(a) => self.ui.theme = a,
-                        None => return Some(Err(format!("unknown theme {v:?}; use light, dark or system"))),
+                        None => return Some(Err(format!("unknown theme \"{v}\"; use light, dark or system"))),
                     }
                 }
                 json!({"theme": self.ui.theme.code(), "dark": self.ui_is_dark()})
@@ -2131,7 +2180,7 @@ impl WordApp {
             "ui.bandMotif" => {
                 if let Some(value) = s("value") {
                     let Some(motif) = theme::BandMotif::from_code(value) else {
-                        return Some(Err(format!("unknown motif {value:?}; use none, prajamYam, krajang, kanKhod, pikul or phaKhaoMa")));
+                        return Some(Err(format!("unknown motif \"{value}\"; use none, prajamYam, krajang, kanKhod, pikul or phaKhaoMa")));
                     };
                     self.ui.band_motif = motif;
                 }
@@ -2202,7 +2251,7 @@ impl WordApp {
                 if let Some(v) = s("value") {
                     match theme::Animations::from_code(v) {
                         Some(a) => self.ui.animations = a,
-                        None => return Some(Err(format!("unknown animations setting {v:?}; use system, on or off"))),
+                        None => return Some(Err(format!("unknown animations setting \"{v}\"; use system, on or off"))),
                     }
                 }
                 self.read_system_animations();
@@ -2349,6 +2398,7 @@ impl WordApp {
             // Send the document to the system print flow (web, desktop). `file.print` opens the Print
             // page; this is the button on it, and the one programmatic call that opens system UI
             // here, like `ui.openFileDialog` — only when the host can print.
+            "ui.printProperties" => return Some(printer_options::command(self, p)),
             "ui.printSettings" => return Some(printing::settings(&mut self.printing, p, self.services.printers.as_ref())),
             "ui.printSubmit" => return Some(printing::submit(self, p)),
             "ui.print" => {
@@ -2425,7 +2475,7 @@ impl WordApp {
             }
             Err(e) => {
                 log::error!("print failed: {e}");
-                let msg = i18n::fmt(tl!("Print failed: {error}"), &[("error", &e)]);
+                let msg = i18n::fmt(tl!("Print failed: {error}"), &[("error", &i18n::reason(&e))]);
                 self.status(msg.clone());
                 Err(msg)
             }
@@ -2451,7 +2501,7 @@ impl WordApp {
             }
             Err(e) => {
                 log::warn!("make default app: {e}");
-                let msg = i18n::fmt(tl!("Couldn't make Doc4Me the default: {error}"), &[("error", &e)]);
+                let msg = i18n::fmt(tl!("Couldn't make Doc4Me the default: {error}"), &[("error", &i18n::reason(&e))]);
                 self.status(msg.clone());
                 Err(msg)
             }
@@ -2481,13 +2531,16 @@ impl WordApp {
             return match download(&name, &bytes) {
                 Ok(()) => Ok(json!({"downloaded": name, "bytes": bytes.len()})),
                 Err(error) => {
-                    let message = i18n::fmt(tl!("Couldn't download {name}: {error}"), &[("name", &name), ("error", &error)]);
+                    let message = i18n::fmt(tl!("Couldn't download {name}: {error}"), &[("name", &name), ("error", &i18n::reason(&error))]);
                     self.status(message.clone());
                     Err(message)
                 }
             };
         }
-        match self.ask_file(file_dialogs::FileDialogRequest::Save { name, dir: None }, file_dialogs::AfterPick::SavePicture) {
+        match self.ask_file(
+            file_dialogs::FileDialogRequest::Save { name, dir: None, types: file_dialogs::SaveTypes::Own },
+            file_dialogs::AfterPick::SavePicture,
+        ) {
             file_dialogs::Asked::Done(result) => result,
             file_dialogs::Asked::Pending => Ok(json!({"pending": "savePicture"})),
             file_dialogs::Asked::Busy => Ok(json!({"done": false})),
@@ -2756,7 +2809,8 @@ impl WordApp {
             Ok(_) if same_document => self.status(tl!("The cloud copy was saved; newer local edits still need saving.")),
             Ok(_) => log::info!("saved a cloud document that is no longer open: {}", save.name),
             Err(error) => {
-                let message = i18n::fmt(tl!("Couldn't save {name} to cloud storage: {error}"), &[("name", &save.name), ("error", &error)]);
+                let message =
+                    i18n::fmt(tl!("Couldn't save {name} to cloud storage: {error}"), &[("name", &save.name), ("error", &i18n::reason(&error))]);
                 self.status(message);
             }
         }
@@ -2791,7 +2845,7 @@ impl WordApp {
         // interface that doesn't open the language list.
         let system_cjk = self.fonts_system_cjk || self.want_system_cjk || lang.uses_cjk();
         if !self.styled || lang.prefers_hans() != self.fonts_hans || system_cjk != self.fonts_system_cjk {
-            theme::install_fonts_extra(ctx, lang.prefers_hans(), system_cjk, &self.canvas.ime_faces);
+            theme::install_fonts_extra(ctx, lang.prefers_hans(), system_cjk, &self.borrowed_faces);
             self.fonts_hans = lang.prefers_hans();
             self.fonts_system_cjk = system_cjk;
             // Mod with -, = and 0 are Word shortcuts (optional hyphen, subscript, paragraph spacing);
@@ -2823,10 +2877,15 @@ impl WordApp {
         // off (above), so nothing else changes the factor; `set_zoom_factor` repaints only on change.
         // The input's screen size was measured in the points of the pass before this one.
         let measured = self.pass_zoom.replace(ctx.zoom_factor()).unwrap_or(1.0);
-        let native = ctx.native_pixels_per_point().unwrap_or(1.0);
-        let screen =
-            ctx.input(|i| i.viewport().monitor_size).filter(|_| cfg!(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32"))));
-        let zoom = self.ui.interface_size.zoom_factor_on(native, screen.map(|s| s * native * measured));
+        // All windows share the factor, each on a screen with a scale of its own: the least any of them takes.
+        let screens = ctx.input(|i| i.raw.viewports.values().map(|v| (v.native_pixels_per_point.unwrap_or(1.0), v.monitor_size)).collect::<Vec<_>>());
+        let zoom = screens
+            .into_iter()
+            .map(|(native, screen)| {
+                let screen = screen.filter(|_| cfg!(not(any(target_os = "android", target_os = "ios", target_arch = "wasm32"))));
+                self.ui.interface_size.zoom_factor_on(native, screen.map(|s| s * native * measured))
+            })
+            .fold(self.ui.interface_size.zoom_factor(), f32::min);
         // Rounding in the screen's size must not make it swing.
         if (ctx.zoom_factor() - zoom).abs() > if zoom == self.ui.interface_size.zoom_factor() { 0.0 } else { 0.005 } {
             ctx.set_zoom_factor(zoom);
@@ -3022,7 +3081,10 @@ impl WordApp {
             if let Err(e) = self.session.run("file.save", &json!({"ifUnchanged": true})) {
                 log::warn!("AutoSave failed: {e}");
                 self.autosave_file.allowed = None;
-                self.status(i18n::fmt(tl!("AutoSave failed: {error}. Save the document to turn AutoSave back on."), &[("error", &e.to_string())]));
+                self.status(i18n::fmt(
+                    tl!("AutoSave failed: {error}. Save the document to turn AutoSave back on."),
+                    &[("error", &i18n::reason(&e.to_string()))],
+                ));
             }
         }
     }
@@ -3180,7 +3242,7 @@ impl WordApp {
         field_names::name_boxes(&ctx);
         windows::show_others(self, ui);
         if let Some(url) = self.canvas.open_url.take() {
-            ctx.open_url(egui::OpenUrl::new_tab(url));
+            open_in_new_tab(&ctx, url);
         }
         let number = if self.windows.others.is_empty() { String::new() } else { format!(":{}", self.view_window.unwrap_or(1)) };
         let title = format!("{}{number}{} - Doc4Me", self.title_stem(), if self.session.dirty { " •" } else { "" });
@@ -3204,6 +3266,7 @@ impl WordApp {
             ctx.request_repaint();
         }
         crate::ribbon_keys::end_frame(&ctx);
+        screen_glyphs::borrow(self, &ctx);
         crate::announce::expose(self, &ctx);
         // Typing and formatting land here, after `logic` has reported.
         self.report_dirty();
@@ -3464,6 +3527,26 @@ impl AutoSaveBlock {
     pub fn save_as_helps(&self) -> bool {
         !matches!(self, AutoSaveBlock::Browser)
     }
+}
+
+/// What a link followed on the web opens with: its page gets no `window.opener`, with which it could take
+/// Doc4Me's tab to another address, and no referrer.
+#[cfg(any(target_arch = "wasm32", test))]
+const NEW_TAB_FEATURES: &str = "noopener,noreferrer";
+
+/// Open a document's link in the browser. On the web eframe would open it without [`NEW_TAB_FEATURES`].
+fn open_in_new_tab(ctx: &egui::Context, url: String) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = ctx;
+        let window = js_sys::global();
+        if let Ok(open) = js_sys::Reflect::get(&window, &"open".into()) {
+            // A blocked one is ignored, as eframe does.
+            let _ = js_sys::Function::from(open).call3(&window, &url.into(), &"_blank".into(), &NEW_TAB_FEATURES.into());
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    ctx.open_url(egui::OpenUrl::new_tab(url));
 }
 
 /// Whether saving to `name` keeps the whole document (the formats `file.save` treats as the
@@ -5889,8 +5972,69 @@ mod tests {
         assert_eq!((odd.theme, odd.tab.as_str()), (Appearance::Light, "Insert"));
     }
 
+    /// Ctrl+Page Down and Up go from match to match while a search has any, and from page to page
+    /// otherwise, as in Word.
+    #[test]
+    fn ctrl_page_keys_browse_the_matches_of_a_search() {
+        let mut a = crate::window_app::app();
+        a.autosave = false;
+        a.run("text.insert", json!({"text": "lamp one lamp two lamp"})).unwrap();
+        a.run("insert.pageBreak", json!({})).unwrap();
+        a.run("text.insert", json!({"text": "second page"})).unwrap();
+        a.run("caret.docStart", json!({})).unwrap();
+        a.run("edit.find", json!({"text": "lamp"})).unwrap();
+        let mut h = crate::window_app::harness(a);
+        h.run_steps(4);
+        let press = |h: &mut egui_kittest::Harness<'static, WordApp>, key: egui::Key| {
+            h.state_mut().canvas.want_focus = true;
+            h.run_steps(3);
+            h.key_press_modifiers(egui::Modifiers::COMMAND, key);
+            h.run_steps(3);
+        };
+        let at = |h: &egui_kittest::Harness<'static, WordApp>| h.state().session.sel.focus.off;
+        let first = at(&h);
+        press(&mut h, egui::Key::PageDown);
+        assert_eq!(h.state().session.selected_text(), "lamp");
+        assert!(at(&h) > first, "the next match");
+        press(&mut h, egui::Key::PageUp);
+        assert_eq!((h.state().session.selected_text().as_str(), at(&h)), ("lamp", first), "and back");
+        h.state_mut().session.clear_find_results();
+        press(&mut h, egui::Key::PageDown);
+        assert!(h.state().session.sel.is_collapsed(), "no match is selected: the top of the next page");
+    }
+
     /// #475: the interface size is kept between runs; junk saved values read as 100 % and
     /// out-of-range ones are clamped, without losing the other preferences.
+    /// Ctrl+Shift+0 returns to the usual interface size, unless it is bound to something else or
+    /// typed with AltGr.
+    #[test]
+    fn ctrl_shift_0_resets_the_interface_size() {
+        let press = |h: &mut egui_kittest::Harness<'static, WordApp>, modifiers: egui::Modifiers| {
+            let key = |pressed| egui::Event::Key { key: egui::Key::Num0, physical_key: Some(egui::Key::Num0), pressed, repeat: false, modifiers };
+            h.event(key(true));
+            h.event(key(false));
+            h.run_steps(3);
+        };
+        let shift = egui::Modifiers { ctrl: true, command: true, shift: true, ..Default::default() };
+        let mut h = crate::window_app::harness(crate::window_app::app());
+        h.state_mut().run("ui.interfaceSize", json!({"percent": 150})).unwrap();
+        h.run_steps(3);
+        press(&mut h, egui::Modifiers { alt: true, shift: false, ..shift });
+        assert_eq!(h.state().ui.interface_size.percent(), 150, "AltGr+0 types a character");
+        press(&mut h, shift);
+        assert_eq!(h.state().ui.interface_size.percent(), 100);
+        h.state_mut().run("ui.interfaceSize", json!({"percent": 150})).unwrap();
+        {
+            let session = &mut h.state_mut().session;
+            let registry = session.registry.clone();
+            session.keymap.assign(&registry, "view.focus", "Mod+Shift+0").unwrap();
+        }
+        h.run_steps(3);
+        press(&mut h, shift);
+        assert_eq!(h.state().ui.interface_size.percent(), 150, "the person's own shortcut wins");
+        assert!(h.state().session.view.focus_mode);
+    }
+
     #[test]
     fn interface_size_survives_a_restart_and_clamps_junk() {
         let mut a = app();
@@ -5964,6 +6108,21 @@ mod tests {
             v.monitor_size = Some(egui::vec2(1366.0, 768.0) / (3.0 * ctx.zoom_factor()));
             ctx.run_ui(input, |ui| a.logic(ui.ctx())).drop_without_applying_deltas();
             seen.push(ctx.pixels_per_point());
+        }
+        assert!(seen[2..].iter().all(|p| (p - 1366.0 / 900.0).abs() < 0.01), "{seen:?}");
+        // A second window on the small screen, the first one on a large screen: the factor they share fits both.
+        let ctx = egui::Context::default();
+        let mut seen = Vec::new();
+        for _ in 0..6 {
+            let mut input = egui::RawInput::default();
+            let small = egui::ViewportId::from_hash_of("second");
+            for (id, native, size) in [(egui::ViewportId::ROOT, 1.0, egui::vec2(3840.0, 2160.0)), (small, 3.0, egui::vec2(1366.0, 768.0))] {
+                let v = input.viewports.entry(id).or_default();
+                v.native_pixels_per_point = Some(native);
+                v.monitor_size = Some(size / (native * ctx.zoom_factor()));
+            }
+            ctx.run_ui(input, |ui| a.logic(ui.ctx())).drop_without_applying_deltas();
+            seen.push(ctx.zoom_factor() * 3.0);
         }
         assert!(seen[2..].iter().all(|p| (p - 1366.0 / 900.0).abs() < 0.01), "{seen:?}");
         assert_eq!(a.run("ui.interfaceSize", json!({})).unwrap()["percent"], 100, "the setting itself stays");

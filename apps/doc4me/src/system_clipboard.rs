@@ -2,9 +2,10 @@
 //! Doc4Me windows, and the HTML and RTF Paste reads (see `doc4me_ui_egui::system_clipboard`).
 //!
 //! Windows takes every format in one go (text, HTML Format, Rich Text Format, PNG and a bitmap),
-//! through `clipboard-win`. macOS uses `arboard` for HTML and text and adds RTF through AppKit;
-//! Linux and the BSDs use `arboard` for HTML and text. The HTML carries pictures (`data:` URIs)
-//! and the lossless copy.
+//! through `clipboard-win`. macOS uses `arboard` for HTML and text and adds RTF and PNG through
+//! AppKit; Linux and the BSDs use `arboard` for HTML and text, and their own X11 offer
+//! ([`crate::x11_offer`]) for a copy that is also a picture or an equation. The HTML carries
+//! pictures (`data:` URIs) and the lossless copy.
 
 use doc4me_engine::clip_transfer::{ExportOptions, SystemClip};
 use doc4me_ui_egui::system_clipboard::{RichClipboard, SystemClipboard};
@@ -12,7 +13,7 @@ use doc4me_ui_egui::system_clipboard::{RichClipboard, SystemClipboard};
 /// The service handed to the UI.
 pub fn service() -> SystemClipboard {
     SystemClipboard {
-        formats: ExportOptions { rtf: cfg!(any(target_os = "windows", target_os = "macos")), png: cfg!(target_os = "windows") },
+        formats: ExportOptions { rtf: cfg!(any(target_os = "windows", target_os = "macos")), png: true },
         set: Box::new(set),
         get: Box::new(get),
     }
@@ -39,7 +40,39 @@ fn with_clipboard<T>(f: impl FnOnce(&mut arboard::Clipboard) -> Result<T, arboar
 
 #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
 fn set(clip: &SystemClip) -> Result<(), String> {
+    if clip.png.is_some() || clip.mathml.is_some() {
+        match crate::x11_offer::publish(offered(clip)) {
+            Ok(()) => return Ok(()),
+            Err(e) => log::warn!("clipboard: only HTML and text of the copy are offered ({e})"),
+        }
+    }
     with_clipboard(|c| c.set_html(clip.html.as_str(), Some(clip.text.as_str())))
+}
+
+/// The formats of a copy under the names X11 programs ask for, the richest first.
+#[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+fn offered(clip: &SystemClip) -> Vec<crate::x11_offer::Part> {
+    let mut parts = Vec::new();
+    if let Some(png) = &clip.png {
+        parts.push(("image/png", png.clone()));
+    }
+    parts.push(("text/html", clip.html.as_bytes().to_vec()));
+    for name in ["application/mathml-presentation+xml", "application/mathml+xml"] {
+        parts.extend(clip.mathml.as_ref().map(|m| (name, m.as_bytes().to_vec())));
+    }
+    // A picture alone has no text: a program that only pastes text then sees that there is none.
+    if !clip.text.is_empty() {
+        for name in ["UTF8_STRING", "text/plain;charset=utf-8", "text/plain;charset=UTF-8"] {
+            parts.push((name, clip.text.as_bytes().to_vec()));
+        }
+    }
+    parts
+}
+
+/// Before the app quits: the clipboard manager keeps the copy.
+pub fn leave() {
+    #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+    crate::x11_offer::hand_over();
 }
 
 /// Put text on the X11 or Wayland primary selection. Kept on the same connection as the clipboard,
@@ -59,6 +92,9 @@ fn set(clip: &SystemClip) -> Result<(), String> {
     with_clipboard(|c| c.set_html(clip.html.as_str(), Some(clip.text.as_str())))?;
     if let Some(rtf) = clip.rtf.as_deref().filter(|rtf| !rtf.is_empty()) {
         macos_rtf::write(rtf);
+    }
+    if let Some(png) = &clip.png {
+        macos_rtf::write_png(png);
     }
     if let Some(mathml) = clip.mathml.as_deref() {
         macos_rtf::write_mathml(mathml);
@@ -174,11 +210,42 @@ mod macos_rtf {
         }
     }
 
+    /// Add a copied picture's PNG beside the formats already written.
+    pub fn write_png(png: &[u8]) {
+        if !NSPasteboard::generalPasteboard().setData_forType(Some(&NSData::with_bytes(png)), &NSString::from_str("public.png")) {
+            log::warn!("clipboard: the picture couldn't be added");
+        }
+    }
+
     /// Add RTF beside the HTML and text arboard has just written. Failure leaves that copy usable.
     pub fn write(rtf: &str) {
         let pasteboard = NSPasteboard::generalPasteboard();
         if !pasteboard.setData_forType(Some(&NSData::with_bytes(rtf.as_bytes())), &NSString::from_str(RTF_TYPE)) {
             log::warn!("clipboard: the RTF couldn't be added");
         }
+    }
+}
+
+#[cfg(all(test, not(target_os = "windows"), not(target_os = "macos")))]
+mod tests {
+    use super::*;
+
+    /// A copied picture is a picture for other programs and Doc4Me's own copy as HTML; without text there is no text
+    /// format. An equation has its MathML.
+    #[test]
+    fn a_copy_offers_what_it_has() {
+        let clip = |text: &str, png: Option<Vec<u8>>, mathml: Option<String>| SystemClip {
+            text: text.into(),
+            html: "<img>".into(),
+            rtf: None,
+            png,
+            mathml,
+            token: String::new(),
+        };
+        let names = |clip: &SystemClip| offered(clip).into_iter().map(|(name, _)| name).collect::<Vec<_>>();
+        assert_eq!(names(&clip("", Some(vec![1]), None)), ["image/png", "text/html"]);
+        let equation = names(&clip("x²", None, Some("<math/>".into())));
+        assert_eq!(equation.first(), Some(&"text/html"));
+        assert!(equation.contains(&"application/mathml+xml") && equation.contains(&"UTF8_STRING"), "{equation:?}");
     }
 }

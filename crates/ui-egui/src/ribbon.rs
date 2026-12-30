@@ -546,6 +546,7 @@ pub(crate) fn mi_icon(ui: &mut Ui, app: &mut WordApp, icon: &str, label: &str, i
     let sc = crate::widgets::shortcut_text(app, id);
     let enabled = crate::widgets::enabled(app, id);
     let resp = ui.add_enabled_ui(enabled, |ui| crate::widgets::icon_menu_item(ui, icon, tl!(label), &sc, 200.0)).inner;
+    crate::widgets::say_menu_item(&resp, tl!(label), None);
     if resp.clicked() {
         crate::widgets::run_from_ribbon(app, id, params);
         ui.close();
@@ -577,12 +578,19 @@ fn mi_wide(ui: &mut Ui, app: &mut WordApp, text: &str, id: &str, params: Value, 
     let sc = crate::widgets::shortcut_text(app, id);
     let enabled = crate::widgets::enabled(app, id);
     let resp = ui.add_enabled(enabled, crate::widgets::menu_row(text, sc).min_size(vec2(width, 0.0)));
+    crate::widgets::say_menu_item(&resp, text, None);
     if resp.clicked() {
         crate::widgets::run_from_ribbon(app, id, params);
         ui.close();
     }
     resp
 }
+
+/// The colours the page can have on screen: what `view.paperColor` takes.
+pub(crate) const SCREEN_PAPERS: [(&str, &str); 4] = [("Document", "document"), ("Green", "green"), ("Cream", "cream"), ("Gray", "gray")];
+
+/// How the edges of page text are smoothed on screen: what `view.textSmoothing` takes.
+pub(crate) const TEXT_SMOOTHING: [(&str, &str); 3] = [("System", "system"), ("Grayscale", "grayscale"), ("Subpixel", "subpixel")];
 
 /// [`mi`], with the page showing what the item would do while it is pointed at.
 fn mi_live(ui: &mut Ui, app: &mut WordApp, label: &str, id: &str, params: Value) {
@@ -626,7 +634,7 @@ pub(crate) fn saved_list_items(ui: &mut Ui, app: &mut WordApp) {
     }
     crate::ribbon_keys::sub_menu(ui, tl!("Remove from My Lists"), |ui| {
         for list in &lists {
-            if ui.button(&list.name).clicked() {
+            if crate::widgets::menu_choice(ui, &list.name).clicked() {
                 app.ui.saved_lists.retain(|saved| saved.name != list.name);
                 ui.close();
             }
@@ -786,6 +794,7 @@ pub(crate) fn mi_check(ui: &mut Ui, app: &mut WordApp, label: &str, checked: boo
     let mark = if checked { mark } else { mark.color(egui::Color32::TRANSPARENT) };
     let enabled = crate::widgets::enabled(app, id);
     let resp = ui.add_enabled(enabled, egui::Button::new((mark, tl!(label))).selected(checked).min_size(vec2(200.0, 0.0)));
+    crate::widgets::say_menu_item(&resp, tl!(label), Some(checked));
     if resp.clicked() {
         crate::widgets::run_from_ribbon(app, id, params);
         ui.close();
@@ -1106,7 +1115,7 @@ fn home(app: &mut WordApp, ui: &mut Ui) {
                     mi(ui, app, "None", "para.bullets", json!({"off": true}));
                     ui.separator();
                     crate::list_levels::submenu(app, ui);
-                    if ui.button(tl!("Define New Bullet")).clicked() {
+                    if crate::widgets::menu_choice(ui, tl!("Define New Bullet")).clicked() {
                         app.dialog = crate::dialogs::Dialog::open("defineBullet", app);
                         ui.close();
                     }
@@ -1351,7 +1360,7 @@ fn insert(app: &mut WordApp, ui: &mut Ui) {
         stack(ui, |ui| {
             menu_button(ui, app, "quickParts", Some("Quick Parts"), "Quick Parts", false, "insert.quickParts", |ui, app| {
                 for name in doc4me_engine::cmd::tools::quick_part_names(&app.session) {
-                    if ui.button(&name).clicked() {
+                    if crate::widgets::menu_choice(ui, &name).clicked() {
                         let _ = app.run("insert.quickParts", json!({"insert": name}));
                         ui.close();
                     }
@@ -1445,13 +1454,13 @@ fn stamp_menu(ui: &mut Ui, app: &mut WordApp) {
                     mi_text(ui, app, name, "stamp.delete", json!({"name": name}));
                 }
             });
-            if ui.button(tl!("Export My Stamps…")).clicked() {
+            if crate::widgets::menu_choice(ui, tl!("Export My Stamps…")).clicked() {
                 app.export_stamps();
                 ui.close();
             }
         }
         // The browser can't hand a stamps file over; a page there is asked for documents only.
-        if app.services.open_async.is_none() && ui.button(tl!("Import Stamps…")).clicked() {
+        if app.services.open_async.is_none() && crate::widgets::menu_choice(ui, tl!("Import Stamps…")).clicked() {
             app.import_stamps();
             ui.close();
         }
@@ -1619,7 +1628,7 @@ fn gallery_pen(ui: &mut Ui, app: &mut WordApp, i: usize, pen: doc4me_engine::cmd
         let _ = app.run(pen_command(pen.kind), json!({"color": pen.color.hex(), "width": pen.width}));
     }
     resp.context_menu(|ui| {
-        if ui.button(tl!("Remove Pen")).clicked() {
+        if crate::widgets::menu_choice(ui, tl!("Remove Pen")).clicked() {
             let _ = app.run("draw.removePen", json!({"index": i}));
             ui.close();
         }
@@ -2432,12 +2441,12 @@ fn view(app: &mut WordApp, ui: &mut Ui) {
     group(ui, "Dark Mode", None, app, |ui, app| {
         big(ui, app, "darkMode", "Switch\nModes", "view.darkMode", json!({}), false);
         menu_button(ui, app, "pageColor", Some("Paper Color"), "Screen Paper Color", true, "", |ui, app| {
-            for (label, value) in [("Document", "document"), ("Green", "green"), ("Cream", "cream"), ("Gray", "gray")] {
+            for (label, value) in SCREEN_PAPERS {
                 mi(ui, app, label, "view.paperColor", json!({"value": value}));
             }
         });
         menu_button(ui, app, "font", Some("Text Smoothing"), "Screen Text Smoothing", true, "", |ui, app| {
-            for (label, value) in [("System", "system"), ("Grayscale", "grayscale"), ("Subpixel", "subpixel")] {
+            for (label, value) in TEXT_SMOOTHING {
                 mi(ui, app, label, "view.textSmoothing", json!({"value": value}));
             }
         });
@@ -2466,7 +2475,7 @@ fn view(app: &mut WordApp, ui: &mut Ui) {
             } else {
                 menu_button(ui, app, "sideBySide", Some("View Side by Side"), "View Side by Side", false, "view.sideBySide", |ui, app| {
                     for d in &others {
-                        if ui.button(crate::documents::display_title(d)).clicked() {
+                        if crate::widgets::menu_choice(ui, crate::documents::display_title(d)).clicked() {
                             let _ = app.run("view.sideBySide", json!({"document": d.id}));
                             ui.close();
                         }
@@ -2483,7 +2492,7 @@ fn view(app: &mut WordApp, ui: &mut Ui) {
                 let title = app.title_stem();
                 for n in app.windows.numbers() {
                     let name = format!("{title}:{n}");
-                    if ui.button(name).clicked() {
+                    if crate::widgets::menu_choice(ui, name).clicked() {
                         let _ = app.run("view.switchWindows", json!({"window": n}));
                         ui.close();
                     }
@@ -2631,6 +2640,7 @@ fn smart_art_design(app: &mut WordApp, ui: &mut Ui) {
     group(ui, "Reset", None, app, |ui, app| {
         big(ui, app, "resetGraphic", "Reset\nGraphic", "smartArt.reset", json!({}), false);
     });
+    graphic_size(app, ui);
 }
 
 /// Chart Design: the selected chart's elements (title, legend, data labels), its data and type,
@@ -2666,6 +2676,11 @@ fn chart_design(app: &mut WordApp, ui: &mut Ui) {
     group(ui, "Type", None, app, |ui, app| {
         big(ui, app, "changeChartType", "Change\nChart Type", "chart.type", json!({}), false);
     });
+    graphic_size(app, ui);
+}
+
+/// Chart Design and SmartArt Design › Size: the graphic's height and width as it is drawn.
+fn graphic_size(app: &mut WordApp, ui: &mut Ui) {
     group(ui, "Size", None, app, |ui, app| {
         let (w0, h0) = doc4me_engine::cmd::objects::selected_size(&mut app.session).unwrap_or((0.0, 0.0));
         stack(ui, |ui| {
@@ -3101,7 +3116,7 @@ fn table_design(app: &mut WordApp, ui: &mut Ui) {
             ui.horizontal(|ui| {
                 let mut over = None;
                 for (_, id, name) in styles {
-                    let tile = crate::previews::table_style_tile(ui, app, &id).on_hover_text(name);
+                    let tile = crate::previews::table_style_tile(ui, app, &id, &name);
                     if tile.clicked() {
                         app.canvas.preview_spent = Some("table_styles");
                         let _ = app.run("table.style", json!({"style": id}));

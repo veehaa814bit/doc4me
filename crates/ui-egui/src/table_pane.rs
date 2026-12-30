@@ -72,7 +72,7 @@ fn styles(app: &mut WordApp, ui: &mut Ui) {
         egui::ScrollArea::horizontal().max_height(72.0).show(ui, |ui| {
             ui.horizontal(|ui| {
                 for (_, id, label) in &choices {
-                    if in_table && crate::previews::table_style_tile(ui, app, id).on_hover_text(label).clicked() {
+                    if in_table && crate::previews::table_style_tile(ui, app, id, label).clicked() {
                         let _ = app.run("table.style", json!({"style": id}));
                     }
                 }

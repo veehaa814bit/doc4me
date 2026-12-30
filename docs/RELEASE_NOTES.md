@@ -2,6 +2,56 @@
 
 ## [Unreleased]
 
+- Commands on a selected table column change only the cells you selected. Links, Paste Formatting, Fit Text, Accept and Reject, Read Aloud, Quick Parts and others used to reach the cells beside them.
+- Finding and replacing in a selected column stays in those cells.
+- More Styles opens the whole gallery of styles, with a preview in the document. Alt, H, L opens it too.
+- The Equation tab works from the keyboard: every button has a KeyTip, and the arrow keys go through its galleries.
+- Screen readers hear a name for equation symbols and structures, WordArt and table styles, and the page boxes on the Print page.
+- Bold reaches the equations in selected cells.
+- F2 (Move Text) and Shift+F2 (Copy Text) no longer take whole cells. Use Cut or Copy, then Paste.
+- Printer Properties on the Print page. On Linux and macOS it lists what the printer's driver offers, such as the paper tray, paper type and quality, for the next job. On Windows it opens the driver's own window.
+- Cutting a table column with Track Changes on strikes only that column, not the cells beside it.
+- A table inserted or pasted with Track Changes on goes away completely when you reject it.
+- An error in Markdown Source no longer loses the text you were editing.
+- 355 more texts of the interface are translated into Russian, Hungarian and Turkish.
+- When a command can't run, the reason is shown in the language of the interface, without the command's internal name. Reasons a file didn't open, save, print or download are translated too.
+- Thai names of styles, bookmarks and files read normally in messages instead of as codes such as `\u{e31}`.
+- Floating panes come back where you left them, at the size you gave them.
+- SmartArt Design has a Size group with the graphic's height and width.
+- Ctrl+Page Down and Ctrl+Page Up go from match to match while a search has any. Ctrl+Shift+0 sets the interface size back to 100%.
+- Escape closes the Online Pictures, Translator and Add-ins windows while the keyboard is in them.
+- Screen readers hear menu rows as menu items, ticked or not.
+- The Navigation pane shows headings as a tree. Fold them with the triangle or the Left and Right arrow keys, and right-click a heading to promote, demote, select or delete it with its content.
+- Alt, F shows a letter on each entry of the File page, such as P for Print and A for Save As.
+- Alt with a tab's letter goes there at once: Alt+F, Alt+H, Alt+N. Alt+X, Alt+Q and your own shortcuts still work.
+- If something fails after a command has done its work, Doc4Me stays open, puts the document back as it was and shows an error. This was already so for a failure in the command itself.
+- Alt with a letter that does nothing no longer types that letter.
+- The Font dialog's preview is drawn like the document: the real font, small caps, every underline, effects and the page's colour.
+- Search Commands finds words in any order, such as "insert table", and puts the command of that name first. Tab and Shift+Tab move through the results.
+- Customize Keyboard, Customize Ribbon and Quick Access Toolbar have a Search box that looks through every category.
+- More Colors… also starts from the current colour of shapes, glows, the page, underlines and gradient stops.
+- Chinese, Japanese and other text that the interface fonts lack shows in titles, comments, file lists and the Navigation pane when your computer has a font for it. It used to be a row of boxes in a Thai or English interface.
+- Language packs can be searched by name or code, are sorted for your language, and list installed packs first.
+- File › Options › General has the screen's paper colour and text smoothing.
+- The Print button leads the settings on the Print page.
+- Save As and Export have Browse in Doc4Me… on Linux and BSD, for when the system's file dialog doesn't appear.
+- With windows on several screens, a large interface size shrinks to fit the smallest screen.
+- Animations that follow the system stop when the window is drawn without a graphics card, as in many virtual machines.
+- Pasting a picture that can't be read says so, instead of calling the clipboard empty.
+- Recent files open again when Doc4Me is started from another folder. On the web, the list no longer shows names that can't be reopened.
+- File › Print previews the sheets of paper as they print: booklets and several pages per sheet show each page in its place.
+- Scale to paper size lists every standard size and, on Linux and macOS, the papers your printer has, such as photo papers, envelopes and borderless sheets.
+- Print jobs tell the printer which paper they are for. An A5 document could come out on the printer's usual A4.
+- Fields in headers, footers and notes are updated before printing too.
+- Compare and Combine work word by word in Thai, Lao and Khmer. A whole run of text used to count as one word.
+- Drop-down lists and date fields in a document open with their button or Alt+Down.
+- TIFF pictures can be chosen, dropped and pasted as files.
+- Pictures copied from Doc4Me paste as pictures in other programs on Linux (X11) and macOS.
+- Save As lists each file format by name, and the file name follows the format you pick. Saving a picture or an attachment no longer suggests .docx.
+- Define New Bullet has a Symbol… button.
+- The recent files list shows when each document was last modified.
+- Glow Colors in the Shape pane changes the glow's colour.
+- Alt+F4 and File › Exit ask first when a comment or alt text is still being typed.
 - Dialogs open with the keyboard in their first box and its text selected, so you can type straight away. Ctrl+Tab turns a dialog's tabs.
 - Enter on a dialog's Cancel button cancels. In 20 dialogs, such as Insert Table and Watermark, it used to apply the dialog.
 - Escape closes an open list without closing the dialog around it. The Font dialog now answers to Enter and Escape, as do 24 others that missed one of them.

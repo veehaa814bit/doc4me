@@ -257,7 +257,7 @@ fn target(s: &Session, v: &Value) -> Result<ControlRange, CmdError> {
                 return Ok(r);
             }
         }
-        return Err(CmdError::Failed(format!("no content control is called {name:?}")));
+        return Err(CmdError::Failed(format!("no content control is called \"{name}\"")));
     }
     let at = v.get("at").and_then(super::parse_pos).unwrap_or_else(|| s.sel.focus.clone());
     control_near(s, &at).ok_or_else(|| CmdError::Disabled("the selection isn't in a content control".into()))

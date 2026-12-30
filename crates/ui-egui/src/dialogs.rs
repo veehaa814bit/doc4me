@@ -548,6 +548,8 @@ pub enum Dialog {
     FontDownload {
         fonts: Vec<crate::font_download::Row>,
         dont_show: bool,
+        /// A download page was opened: the box says where to look for it.
+        requested: bool,
     },
 }
 
@@ -790,9 +792,18 @@ impl Dialog {
     pub fn modeless(&self) -> bool {
         match self {
             Dialog::Find { .. } | Dialog::Goto { .. } | Dialog::InsertMergeField { .. } => true,
-            Dialog::Insert(d) => matches!(d.name(), "symbol" | "crossReference"),
+            // (Picking the character of a bullet blocks the window as Define New Bullet does.)
+            Dialog::Insert(d) => matches!(d.name(), "symbol" | "crossReference") && d.bullet().is_none(),
             Dialog::Refs(d) => matches!(d.name(), "markEntry" | "markTocEntry" | "markCitation"),
             _ => self.is_notice(),
+        }
+    }
+
+    /// The dialog this one was opened from, back with what was chosen here once this one closes.
+    fn opener(self) -> Option<Dialog> {
+        match self {
+            Dialog::Insert(d) => d.bullet().map(|form| Dialog::DefineBullet { form: Box::new(form.clone()) }),
+            _ => None,
         }
     }
 
@@ -1532,6 +1543,9 @@ pub fn show(app: &mut WordApp, ctx: &egui::Context) {
         app.dialog = Some(d);
     } else {
         app.canvas.want_focus = true;
+        if app.dialog.is_none() {
+            app.dialog = d.opener();
+        }
         // The Format dialog is done (and opened no other): back to Modify Style.
         if app.dialog.is_none()
             && let Some(sc) = app.style_scratch.take()
@@ -1682,6 +1696,36 @@ fn font_props(d: &Dialog) -> serde_json::Map<String, Value> {
         props.remove(key);
     }
     props
+}
+
+/// The Font dialog's preview: sample letters in the font, size, colour and effects of its fields, drawn as the document
+/// draws them, on the document's page colour.
+fn font_sample(app: &mut WordApp, ui: &mut Ui, d: &Dialog) {
+    const HEIGHT: f32 = 56.0;
+    let Dialog::Font { size, hidden, .. } = d else { return };
+    let fields = Value::Object(font_props(d));
+    let mut props = serde_json::from_value::<doc4me_doc::CharProps>(fields).unwrap_or_default();
+    props.size = Some(preview_size(size).min(40.0));
+    props.size_cs = props.size_cs.map(|s| s.clamp(6.0, 40.0));
+    let paper = app.session.doc.settings.page_color.unwrap_or(doc4me_doc::Rgb::WHITE);
+    let dark = crate::canvas::dark_page(app);
+    let ctx = ui.ctx().clone();
+    let ppp = ctx.pixels_per_point();
+    let width = ui.available_width().min(400.0).floor();
+    let sample = tl!("AaBbYyZz");
+    let key = format!("fontdlg:{sample}:{props:?}:{paper:?}:{dark}:{width}:{ppp}:{}", doc4me_fonts::FontDb::global().generation());
+    let picture = app.previews.get_or(&ctx, &key, || crate::previews::font_sample(sample, &props, (width, HEIGHT, ppp), paper, dark));
+    let t = crate::theme::Tokens::get(&ctx);
+    let (r, resp) = ui.allocate_exact_size(vec2(width, HEIGHT), Sense::hover());
+    if let Some(picture) = picture {
+        let whole = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+        ui.painter().image(picture.id(), r, whole, egui::Color32::WHITE);
+    }
+    ui.painter().rect_stroke(r, 0.0, egui::Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Image, true, sample));
+    if *hidden {
+        ui.label(egui::RichText::new(tl!("Hidden text is not shown unless you display it.")).small().weak());
+    }
 }
 
 /// Is `c` Chinese, Japanese or Korean text (ideographs, kana, Hangul, CJK punctuation, fullwidth
@@ -1865,41 +1909,8 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             lang_bidi,
             mixed,
             tab,
-            start_form,
             ..
         } => {
-            // Build the sample text format for the preview pane below.
-            let preview_size = preview_size(size);
-            let preview_color = doc4me_doc::Rgb::parse(color).map(crate::theme::c32).unwrap_or_else(|| ui.visuals().text_color());
-            let mut fmt = egui::TextFormat {
-                font_id: egui::FontId::new(preview_size, egui::FontFamily::Proportional),
-                color: preview_color,
-                ..Default::default()
-            };
-            if *bold {
-                fmt.font_id = crate::theme::semibold(preview_size);
-            }
-            if *italic {
-                fmt.italics = true;
-            }
-            if !matches!(underline_style.as_str(), "" | "none") {
-                let ink = doc4me_doc::Rgb::parse(underline_color).map(crate::theme::c32).unwrap_or(preview_color);
-                let width = if underline_style == "thick" { 2.0 } else { 1.0 };
-                fmt.underline = egui::Stroke::new(width, ink);
-            }
-            if *strike || *double_strike {
-                fmt.strikethrough = egui::Stroke::new(if *double_strike { 2.0 } else { 1.0 }, preview_color);
-            }
-            if let Some(c) = doc4me_doc::Rgb::parse(shading) {
-                fmt.background = crate::theme::c32(c);
-            }
-            fmt.valign = if *sup {
-                egui::Align::TOP
-            } else if *sub {
-                egui::Align::BOTTOM
-            } else {
-                egui::Align::Center
-            };
             ui.horizontal_wrapped(|ui| {
                 crate::dialog_keys::tabs(ui, tab, &["Font", "Advanced", "Font Effects", "Position", "Background", "Border"]);
             });
@@ -2283,22 +2294,9 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                     egui::RichText::new(tl!("Word files keep one border all round the characters, so there are no separate sides.")).small().weak(),
                 );
             }
-            // Live preview of the chosen font/size/colour/effects.
             ui.separator();
             ui.label(egui::RichText::new(tl!("Preview")).small().weak());
-            let sample = if *caps { tl!("AaBbYyZz").to_uppercase() } else { tl!("AaBbYyZz").to_string() };
-            let mut job = egui::text::LayoutJob::single_section(sample, fmt);
-            job.wrap.max_width = ui.available_width().min(400.0);
-            let preview = ui.label(job);
-            if *border_enabled {
-                let ink = doc4me_doc::Rgb::parse(border_color).map(crate::theme::c32).unwrap_or(preview_color);
-                ui.painter().rect_stroke(
-                    preview.rect.expand(2.0),
-                    0.0,
-                    egui::Stroke::new(border_width.clamp(0.5, 3.0), ink),
-                    egui::StrokeKind::Outside,
-                );
-            }
+            font_sample(app, ui, d);
             let mut reset = false;
             let mut default_for = None;
             let mut result = (false, false);
@@ -2311,7 +2309,10 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
                     result = (ok, cancel);
                 });
             });
-            if reset && let Some(mut opened) = start_form.as_deref().cloned() {
+            if reset
+                && let Dialog::Font { start_form, tab, .. } = &mut *d
+                && let Some(mut opened) = start_form.as_deref().cloned()
+            {
                 if let Dialog::Font { start_form: kept, tab: page, .. } = &mut opened {
                     (*kept, *page) = (start_form.take(), *tab);
                 }
@@ -2945,7 +2946,7 @@ fn body(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
             }
             false
         }
-        Dialog::FontDownload { fonts, dont_show } => crate::font_download::body(app, ui, fonts, dont_show),
+        Dialog::FontDownload { fonts, dont_show, requested } => crate::font_download::body(app, ui, fonts, dont_show, requested),
         Dialog::RecipientList { fields, rows, message, view } => recipient_list(app, ui, fields, rows, message, view),
         Dialog::InsertMergeField { fields, field } => {
             if fields.is_empty() {
@@ -4031,7 +4032,8 @@ mod tests {
             ("tr", "italik", "İtalik   —   Giriş › Yazı Tipi"),
             ("tr", "İTALİK", "İtalik   —   Giriş › Yazı Tipi"),
             ("tr", "içindekiler", "İçindekiler Tablosu   —   Başvurular › İçindekiler Tablosu"),
-            ("tr", "YAZI TİPİ", "İtalik   —   Giriş › Yazı Tipi"),
+            // Commands with the words in their names fill the list before the rest of their group.
+            ("tr", "YAZI TİPİ", "Yazı Tipi Boyutu   —   Giriş › Yazı Tipi"),
             ("tr", "INSERT", "Tablo   —   Ekle › Tablolar"),
             ("tr", "INSERT.TABLE", "Tablo   —   Ekle › Tablolar"),
             ("tr", "FORMAT.ITALIC", "İtalik   —   Giriş › Yazı Tipi"),
@@ -4039,6 +4041,11 @@ mod tests {
             ("en", "ITALIC", "Italic   —   Home › Font"),
             ("en", "FORMAT.ITALIC", "Italic   —   Home › Font"),
             ("en", "INSERT.TABLE", "Table   —   Insert › Tables"),
+            // The box's own example, and words in any order: the command of that name comes first.
+            ("en", "insert table", "Table   —   Insert › Tables"),
+            ("en", "contents table", "Table of Contents   —   References › Table of Contents"),
+            ("en", "font home italic", "Italic   —   Home › Font"),
+            ("tr", "tablo ekle", "Tablo   —   Ekle › Tablolar"),
         ] {
             h.state_mut().ui.language = language.into();
             h.state_mut().dialog = Some(Dialog::Commands { query: query.into() });
@@ -4076,6 +4083,19 @@ mod tests {
             h.run_steps(2);
         }
         assert!(!matches!(h.state().dialog, Some(Dialog::Commands { .. })), "{:?}", h.state().dialog);
+        // Tab goes on to the commands found, the box keeping the keyboard, and Shift+Tab goes back.
+        h.state_mut().dialog = Some(Dialog::Commands { query: "word count".into() });
+        h.run_steps(4);
+        for (mods, chosen) in [(egui::Modifiers::NONE, false), (egui::Modifiers::SHIFT, true)] {
+            h.key_press_modifiers(mods, egui::Key::Tab);
+            h.run_steps(3);
+            let first = h.get_by_label_contains("Word Count   —   Review");
+            let selected = egui_kittest::kittest::NodeT::accesskit_node(&first).toggled() == Some(egui::accesskit::Toggled::True);
+            assert_eq!(selected, chosen, "{mods:?}");
+        }
+        h.key_press(egui::Key::Enter);
+        h.run_steps(4);
+        assert!(matches!(h.state().dialog, Some(Dialog::WordCount { .. })), "{:?}", h.state().dialog);
         // Nothing is named "needle": Enter searches the document for it.
         h.state_mut().dialog = Some(Dialog::Commands { query: "needle".into() });
         h.run_steps(4);

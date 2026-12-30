@@ -115,22 +115,25 @@ pub fn inspect(s: &Session) -> Value {
 
 fn clear(s: &mut Session, v: &Value) -> CmdResult {
     let level = p::req_str(v, "level")?;
-    let (a, b) = s.sel.ordered();
     match level {
         "paragraphStyle" => {
             // Reset to Normal, keeping direct formatting.
-            s.doc.format_paragraphs(&a, &b, &|p| p.style = None)?;
+            for (a, b) in s.selected_pieces() {
+                s.doc.format_paragraphs(&a, &b, &|p| p.style = None)?;
+            }
         }
         "paragraphFormatting" => {
-            s.doc.format_paragraphs(&a, &b, &|p| {
-                *p = ParaProps {
-                    style: p.style.clone(),
-                    numbering: p.numbering,
-                    num_change: p.num_change.take(),
-                    fmt_change: p.fmt_change.take(),
-                    ..Default::default()
-                };
-            })?;
+            for (a, b) in s.selected_pieces() {
+                s.doc.format_paragraphs(&a, &b, &|p| {
+                    *p = ParaProps {
+                        style: p.style.clone(),
+                        numbering: p.numbering,
+                        num_change: p.num_change.take(),
+                        fmt_change: p.fmt_change.take(),
+                        ..Default::default()
+                    };
+                })?;
+            }
         }
         "characterStyle" => return super::format::apply(s, &|c| c.style = None),
         "characterFormatting" => {

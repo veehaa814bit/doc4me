@@ -235,7 +235,7 @@ fn heading(ui: &mut Ui, s: &str) {
 
 fn error(ui: &mut Ui, message: &str) {
     if !message.is_empty() {
-        ui.label(egui::RichText::new(message).small().color(ui.visuals().error_fg_color));
+        ui.label(egui::RichText::new(crate::i18n::refusal(message)).small().color(ui.visuals().error_fg_color));
     }
 }
 
@@ -303,9 +303,13 @@ impl CompareForm {
         let mut v = json!({
             "path": revised,
             "author": self.author.trim(),
-            "level": if self.character_level { "character" } else { "word" },
             "showIn": self.show_in,
         });
+        // Word level is the default, which compares Chinese, Japanese and Korean text by
+        // characters; asked for by name it would mark whole sentences of it.
+        if self.character_level {
+            v["level"] = json!("character");
+        }
         if !self.original_current {
             v["original"] = json!(self.original.trim());
         }
@@ -431,8 +435,7 @@ fn compare_ui(app: &mut WordApp, ui: &mut Ui, f: &mut CompareForm) -> bool {
         let id = if f.combine { "review.combine" } else { "review.compare" };
         match app.run(id, params) {
             Ok(v) => {
-                let n = v.get("changes").and_then(Value::as_u64).unwrap_or(0).to_string();
-                app.status(crate::i18n::fmt(tl!("Compared: {changes} changes"), &[("changes", &n)]));
+                app.status(compared_message(&v));
                 return true;
             }
             Err(e) => {
@@ -442,6 +445,23 @@ fn compare_ui(app: &mut WordApp, ui: &mut Ui, f: &mut CompareForm) -> bool {
         }
     }
     cancel
+}
+
+/// What a finished comparison says: the changes found, and what it could not do as asked. The
+/// settings it never compares are named in the dialog.
+fn compared_message(v: &Value) -> String {
+    let n = v.get("changes").and_then(Value::as_u64).unwrap_or(0).to_string();
+    let base = crate::i18n::fmt(tl!("Compared: {changes} changes"), &[("changes", &n)]);
+    let left_out = |k: &Value| match k.as_str() {
+        Some("tables") => Some(tl!("Tables")),
+        Some("level") => Some(tl!("Character level")),
+        _ => None,
+    };
+    let items: Vec<&str> = v.get("notHonoured").and_then(Value::as_array).into_iter().flatten().filter_map(left_out).collect();
+    if items.is_empty() {
+        return base;
+    }
+    crate::i18n::fmt(tl!("{status} (not compared: {items})"), &[("status", &base), ("items", &items.join(", "))])
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1138,5 +1158,25 @@ mod tests {
         assert_eq!(on, [true, true, false]);
         a.run("review.highlightChanges", json!({"track": false, "print": true})).unwrap();
         assert!(!a.session.doc.settings.track_changes && a.session.prefs.print_markup);
+    }
+
+    /// Word level is left to the engine, which compares text without spaces by characters.
+    #[test]
+    fn compare_leaves_word_level_to_the_engine() {
+        let mut form = CompareForm::new(&app(""), false);
+        form.revised = "revised.docx".into();
+        assert_eq!(form.params().unwrap().get("level"), None);
+        form.character_level = true;
+        assert_eq!(form.params().unwrap()["level"], "character");
+    }
+
+    /// The status bar says what the comparison left out this time, not the settings it never compares.
+    #[test]
+    fn a_comparison_says_what_it_left_out() {
+        let said = |changes: u32, left_out: &[&str]| compared_message(&json!({"changes": changes, "notHonoured": left_out}));
+        assert_eq!(said(3, &[]), "Compared: 3 changes");
+        assert_eq!(said(1, &["moves", "comments"]), "Compared: 1 changes");
+        assert_eq!(said(0, &["moves", "tables"]), "Compared: 0 changes (not compared: Tables)");
+        assert_eq!(said(2, &["tables", "level"]), "Compared: 2 changes (not compared: Tables, Character level)");
     }
 }

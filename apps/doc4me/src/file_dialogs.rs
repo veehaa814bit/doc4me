@@ -71,9 +71,11 @@ impl Launcher {
                     let many = open_filters(dialog, &purpose).pick_files();
                     Box::pin(async move { many.await.unwrap_or_default() })
                 }
-                FileDialogRequest::Save { name, .. } => {
-                    let exts = save_exts(&name);
-                    let save = dialog.set_file_name(name).add_filter("Documents", &exts).save_file();
+                FileDialogRequest::Save { name, types, .. } => {
+                    for (label, endings) in doc4me_ui_egui::save_filters(&name, types) {
+                        dialog = dialog.add_filter(label, &endings);
+                    }
+                    let save = dialog.set_file_name(name).save_file();
                     Box::pin(async move { save.await.into_iter().collect() })
                 }
             };
@@ -95,10 +97,10 @@ impl Launcher {
     }
 }
 
-/// The file types Open offers (shared with the built-in browser).
+/// The file types Open offers (shared with the built-in browser), named in the interface language.
 fn open_filters(mut d: rfd::AsyncFileDialog, purpose: &str) -> rfd::AsyncFileDialog {
     for (name, exts) in doc4me_ui_egui::open_filters(purpose) {
-        d = d.add_filter(*name, exts);
+        d = d.add_filter(doc4me_ui_egui::i18n::t(name), exts);
     }
     d
 }
@@ -153,44 +155,4 @@ fn portal_or_zenity_missing() -> Option<String> {
 #[cfg(all(unix, not(target_os = "macos")))]
 fn on_path(program: &str) -> bool {
     std::env::var_os("PATH").is_some_and(|paths| std::env::split_paths(&paths).any(|dir| dir.join(program).is_file()))
-}
-
-/// The file types Save As offers: every format the engine saves, with the suggested name's own
-/// format first. rfd makes a filter's first extension the dialog's default, which the Windows,
-/// macOS and Linux panels append to a file name the user typed without one; with no filter at
-/// all the name came back bare and the save failed, since the format is chosen by extension
-/// (#689).
-fn save_exts(name: &str) -> Vec<String> {
-    let suggested = std::path::Path::new(name)
-        .extension()
-        .and_then(|e| e.to_str())
-        .map(|e| e.to_ascii_lowercase())
-        .filter(|e| doc4me_engine::io::SAVE_EXTS.contains(&e.as_str()))
-        .unwrap_or_else(|| "docx".to_string());
-    let mut exts: Vec<String> = Vec::with_capacity(doc4me_engine::io::SAVE_EXTS.len());
-    exts.push(suggested.clone());
-    exts.extend(doc4me_engine::io::SAVE_EXTS.iter().filter(|e| **e != suggested).map(|e| (*e).to_string()));
-    exts
-}
-
-#[cfg(test)]
-mod tests {
-    use super::save_exts;
-
-    /// #689: the Save dialog's default extension is the suggested name's own format, so a file
-    /// name the user types without one is saved in the document's format instead of coming back
-    /// bare and failing.
-    #[test]
-    fn save_dialog_defaults_to_the_suggested_format() {
-        assert_eq!(save_exts("novel.docx")[0], "docx");
-        assert_eq!(save_exts("report.odt")[0], "odt");
-        assert_eq!(save_exts("annual report.pdf")[0], "pdf");
-        // A suggested name always has an extension; anything unreadable falls back to Word's.
-        assert_eq!(save_exts("no extension")[0], "docx");
-        assert_eq!(save_exts("mystery.rtf2")[0], "docx");
-        // Every savable format is still offered, once.
-        let exts = save_exts("novel.docx");
-        assert!(doc4me_engine::io::SAVE_EXTS.iter().all(|e| exts.iter().any(|x| x == e)));
-        assert_eq!(exts.len(), doc4me_engine::io::SAVE_EXTS.len());
-    }
 }

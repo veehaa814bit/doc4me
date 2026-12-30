@@ -947,7 +947,7 @@ fn header_source(
     let (ok, cancel) = buttons(ui, "OK", !fields.is_empty() && !*saving);
     if ok {
         *saving = true;
-        let _ = app.ask_file(FileDialogRequest::Save { name: "Header.csv".into(), dir: None }, AfterPick::ForDialog);
+        let _ = app.ask_file(FileDialogRequest::Save { name: "Header.csv".into(), dir: None, types: crate::SaveTypes::Own }, AfterPick::ForDialog);
     }
     if cancel {
         back(app);

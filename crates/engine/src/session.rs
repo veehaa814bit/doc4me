@@ -1042,6 +1042,85 @@ fn leaves_equation(id: &str) -> bool {
     }
 }
 
+/// What [`Session::run`] puts back beside the document when an edit fails: positions and names
+/// that belong to the document as it was.
+struct Around {
+    also_selected: Vec<Pos>,
+    member: Option<crate::cmd::canvas::CanvasMember>,
+    widened: Option<Widened>,
+    typing: Option<TypedWord>,
+    edit_marks: Vec<Pos>,
+    go_back_step: usize,
+    goal_x: Option<f32>,
+    page_hint: usize,
+    new_header_parts: Vec<u32>,
+    collapsed: Vec<(usize, u64)>,
+    lasso: Option<crate::cmd::draw::LassoSelection>,
+    bib_style: String,
+    merge: (usize, bool),
+    /// The results of a search limited to a selection: it follows each edit.
+    found: Option<(Vec<(Pos, Pos)>, Option<find_results::FoundIn>)>,
+}
+
+impl Around {
+    fn of(s: &Session) -> Self {
+        Around {
+            also_selected: s.also_selected.clone(),
+            member: s.member.clone(),
+            widened: s.widened.clone(),
+            typing: s.typing.clone(),
+            edit_marks: s.edit_marks.clone(),
+            go_back_step: s.go_back_step,
+            goal_x: s.goal_x,
+            page_hint: s.page_hint,
+            new_header_parts: s.new_header_parts.clone(),
+            collapsed: s.view.outline.collapsed.clone(),
+            lasso: s.view.draw.lasso.clone(),
+            bib_style: s.bib_style.clone(),
+            merge: (s.merge.record, s.merge.preview),
+            found: s.scoped_find(),
+        }
+    }
+
+    fn put_back(self, s: &mut Session) {
+        s.also_selected = self.also_selected;
+        s.member = self.member;
+        s.widened = self.widened;
+        s.typing = self.typing;
+        s.edit_marks = self.edit_marks;
+        s.go_back_step = self.go_back_step;
+        s.goal_x = self.goal_x;
+        s.page_hint = self.page_hint;
+        s.new_header_parts = self.new_header_parts;
+        s.view.outline.collapsed = self.collapsed;
+        s.view.draw.lasso = self.lasso;
+        s.bib_style = self.bib_style;
+        (s.merge.record, s.merge.preview) = self.merge;
+        if let Some(found) = self.found {
+            s.keep_find_scope(found);
+        }
+    }
+}
+
+/// The error a panic caught in command `id` becomes.
+fn panicked(id: &str, p: &(dyn std::any::Any + Send)) -> CmdError {
+    let msg = p.downcast_ref::<&str>().map(ToString::to_string).or_else(|| p.downcast_ref::<String>().cloned()).unwrap_or_default();
+    CmdError::Failed(format!("{id} panicked: {msg}"))
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Tests: the next command that does its work panics at the end of what comes after it.
+    pub(crate) static PANIC_AFTER_COMMAND: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+fn injected_panic() {
+    if PANIC_AFTER_COMMAND.with(|f| f.replace(false)) {
+        panic!("injected panic");
+    }
+}
+
 impl Session {
     /// A new session with a blank document on the current system region's paper.
     pub fn new_blank() -> Self {
@@ -1357,6 +1436,12 @@ impl Session {
                 })
                 .collect(),
         )
+    }
+
+    /// The stretches of text selected: the text of each selected cell, each row of a column block, or else the one
+    /// stretch between the selection's ends. The cells of a column have the cells beside them between them.
+    pub fn selected_pieces(&self) -> Vec<(Pos, Pos)> {
+        crate::cmd::table::selected_cell_texts(self).or_else(|| crate::cmd::format::column_rows(self)).unwrap_or_else(|| vec![self.sel.ordered()])
     }
 
     pub fn selected_paragraph_paths(&self) -> Vec<Path> {
@@ -2151,8 +2236,12 @@ impl Session {
     /// control channel). Mutating commands are undoable; a failed command leaves the document as
     /// it was; a panic inside a command becomes an error.
     /// Queue a request for the front end. A headless session (CLI, MCP) never drains the queue,
-    /// so only the newest [`MAX_UI_REQUESTS`] are kept (WordCraft #3997).
+    /// so only the newest [`MAX_UI_REQUESTS`] are kept (WordCraft #3997), and of the Paste Special
+    /// requests only the newest, which holds what it was asked to paste.
     pub fn push_ui_request(&mut self, req: Value) {
+        if req["open"] == "pasteSpecial" {
+            self.ui_requests.retain(|r| r["open"] != "pasteSpecial");
+        }
         if self.ui_requests.len() >= MAX_UI_REQUESTS {
             self.ui_requests.remove(0);
         }
@@ -2230,8 +2319,19 @@ impl Session {
     }
 
     /// Run a command by id with JSON params (the single entry point for the UI, CLI, MCP and
-    /// control channel). A failed command leaves the document as it was; a panic becomes an error.
+    /// control channel). A failed command leaves the document as it was; a panic inside a command,
+    /// or in the checks before it and the work after it, becomes an error.
     pub fn run(&mut self, id: &str, params: &Value) -> Result<Value, CmdError> {
+        // Panics in the command and in the work after it are caught further in, where the document
+        // is put back; this catches the rest, such as the checks before a command.
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.run_checked(id, params))).unwrap_or_else(|p| {
+            let e = panicked(id, &*p);
+            self.status = e.to_string();
+            Err(e)
+        })
+    }
+
+    fn run_checked(&mut self, id: &str, params: &Value) -> Result<Value, CmdError> {
         if self.md_source.is_some()
             && let Some(mutates) = self.registry.get(id).map(|spec| spec.mutates)
         {
@@ -2253,7 +2353,10 @@ impl Session {
         let sel_before = (!review && self.review_target.is_some()).then(|| self.sel.clone());
         let from_body = (self.sel.focus.story == StoryRef::Body).then(|| self.sel.clone());
         let result = self.run_command(id, params);
-        self.follow_find_scope();
+        // The command is done: results that can't follow it are searched for anew.
+        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.follow_find_scope())).is_err() {
+            self.clear_find_results();
+        }
         if self.document_id != document {
             // Another document is active now: what follows compares this one before and after.
             return result;
@@ -2277,18 +2380,32 @@ impl Session {
         result
     }
 
-    /// Runs a Markdown Source command, putting the document back if it panics.
+    /// Runs a Markdown Source command. One that fails, in its own work or by a panic, leaves the text being
+    /// edited, the document, its undo steps and the unsaved flag as they were.
     fn run_source(&mut self, id: &str, run: fn(&mut Session, &Value) -> crate::CmdResult, params: &Value) -> Result<Value, CmdError> {
-        let before = (self.doc.clone(), self.sel.clone(), self.md_source.clone());
+        let (doc, sel, source, file) = (self.doc.clone(), self.sel.clone(), self.md_source.clone(), self.md_file.clone());
+        let (history, redo, evicted) = (self.history.clone(), self.redo.clone(), self.undo_evicted);
+        let (dirty, rev) = (self.dirty, self.rev);
         self.typing_open = false;
-        self.math = None;
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(self, params)))
-            .unwrap_or_else(|_| Err(CmdError::Failed(format!("{id}: internal error"))));
+        let math = self.math.take();
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let value = run(self, params)?;
+            self.clamp_selection();
+            #[cfg(test)]
+            injected_panic();
+            Ok(value)
+        }))
+        .unwrap_or_else(|p| Err(panicked(id, &*p)));
         if let Err(e) = &result {
-            (self.doc, self.sel, self.md_source) = before;
+            if self.rev != rev {
+                // What was made of the text's document (its layout) isn't of the one that comes back.
+                self.rev = self.rev.wrapping_add(1);
+            }
+            (self.doc, self.sel, self.md_source, self.md_file) = (doc, sel, source, file);
+            (self.history, self.redo, self.undo_evicted) = (history, redo, evicted);
+            (self.dirty, self.math) = (dirty, math);
             self.status = e.to_string();
         }
-        self.clamp_selection();
         result
     }
 
@@ -2380,10 +2497,12 @@ impl Session {
         if spec.mutates && !typing {
             self.typing_open = false;
         }
+        let mut pushed = false;
         if spec.mutates {
             let label = if typing { "Typing" } else { spec.label };
             if !(in_step || join && joinable) || self.history.is_empty() {
                 self.checkpoint(label);
+                pushed = true;
             }
             self.joinable = true;
         } else if !spec.id.starts_with("caret.") && !spec.id.starts_with("view.") {
@@ -2419,8 +2538,15 @@ impl Session {
         let cells_before = self.table_selection.clone();
         let document_id = self.document_id;
         let mark = documents::document_id_mark();
+        let mutates = spec.mutates;
         let waiting = (self.pending.clone(), self.pending_at.clone());
         let math_bold = self.math.as_ref().and_then(|m| m.bold);
+        let rev_before = self.rev;
+        // What an edit or the work after it moves along with the document.
+        let around = mutates.then(|| Around::of(self));
+        // The requests for the front end this command makes wait in a queue of their own: one that
+        // fails in the work after it (Close, a dialog) drops them and nothing else.
+        let queue_before = std::mem::take(&mut self.ui_requests);
         // Set As Default queues its change to the Normal template and may change `prefs`: both are
         // dropped when the command fails, and the outermost command writes the queue.
         let template_before = std::mem::take(&mut self.pending_template);
@@ -2428,7 +2554,6 @@ impl Session {
         let prefs_before = saves_defaults.then(|| self.prefs.clone());
         self.run_depth = self.run_depth.saturating_add(1);
         let (run, objects) = (spec.run, spec.objects);
-        let mutates = spec.mutates;
         self.only_read = false;
         self.in_step = in_step || mutates && !matches!(id, "edit.undo" | "edit.redo" | "edit.repeat");
         // Equations build up with the user's recognized function names.
@@ -2447,29 +2572,36 @@ impl Session {
             self.member = None;
         }
         let only_read = std::mem::take(&mut self.only_read);
+        let mut result = result.unwrap_or_else(|p| Err(panicked(id, &*p)));
+        // Set when the command did its work and something after it failed.
+        let mut after_failed = false;
         // A command that changed nothing (Backspace at the start, an alignment the paragraph
         // already has) is not an edit: no undo step, the redo stack and the unsaved flag stay.
-        let nothing_changed = result.as_ref().is_ok_and(|r| r.is_ok())
-            // Comparing again makes the same document anew, still an edit to save or undo.
-            && !matches!(id, "edit.undo" | "edit.redo" | "edit.undoTo" | "edit.repeat" | "review.compare" | "review.combine")
-            && !id.starts_with("file.")
-            && document_id == self.document_id
-            && self.sel == sel_before
-            && (&self.pending, &self.pending_at) == (&waiting.0, &waiting.1)
-            && self.math.as_ref().is_none_or(|m| m.bold == math_bold)
-            && before_doc.as_ref().is_some_and(|(doc, _, _, _, _, _, column, table, _)| {
-                column.0 == self.column && *table == self.table_selection && doc.same_content(&self.doc)
-            })
-            // A connector left stale (by a file or an older edit) is rerouted: that is a change.
-            && !(crate::cmd::connectors::reroutes_after(id) && crate::cmd::connectors::reroute(self));
-        let mut before_doc = before_doc;
-        let mut result = match result {
-            Ok(r) => r,
-            Err(p) => {
-                let msg = p.downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| p.downcast_ref::<String>().cloned()).unwrap_or_default();
-                Err(CmdError::Failed(format!("{id} panicked: {msg}")))
+        let mut nothing_changed = false;
+        if result.is_ok() {
+            let looked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                // Comparing again makes the same document anew, still an edit to save or undo.
+                !matches!(id, "edit.undo" | "edit.redo" | "edit.undoTo" | "edit.repeat" | "review.compare" | "review.combine")
+                    && !id.starts_with("file.")
+                    && document_id == self.document_id
+                    && self.sel == sel_before
+                    && (&self.pending, &self.pending_at) == (&waiting.0, &waiting.1)
+                    && self.math.as_ref().is_none_or(|m| m.bold == math_bold)
+                    && before_doc.as_ref().is_some_and(|(doc, _, _, _, _, _, column, table, _)| {
+                        column.0 == self.column && *table == self.table_selection && doc.same_content(&self.doc)
+                    })
+                    // A connector left stale (by a file or an older edit) is rerouted: that is a change.
+                    && !(crate::cmd::connectors::reroutes_after(id) && crate::cmd::connectors::reroute(self))
+            }));
+            match looked {
+                Ok(same) => nothing_changed = same,
+                Err(p) => {
+                    result = Err(panicked(id, &*p));
+                    after_failed = true;
+                }
             }
-        };
+        }
+        let mut before_doc = before_doc;
         // The command opened, made, closed or switched to a document. Done, the document it
         // started in loses the undo step made for the command: opening another is no edit there.
         // Refused, the documents it opened close again and the first is active, as it was.
@@ -2479,19 +2611,46 @@ impl Session {
                     self.put_back_parked(document_id, doc, sel, history, redo, typing_open, evicted);
                 }
             } else if self.is_open(document_id) {
-                self.return_to(document_id, mark);
+                self.return_to(document_id, mark, after_failed);
             }
         }
-        // Restrict Editing: outside the exceptions nothing may change.
-        if result.is_ok()
-            && guard
-            && let Some((before, ..)) = &before_doc
-            && !crate::cmd::protect::outside_unchanged(before, &self.doc, &self.author)
-        {
-            result = Err(CmdError::Disabled(format!("{id}: only the editable regions of this protected document can change")));
+        // The check of a protected document and the work after a command walk the document it made:
+        // a refusal or a panic there takes the command back, as a failure of its own does.
+        if result.is_ok() {
+            let after = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                // Restrict Editing: outside the exceptions nothing may change.
+                if guard
+                    && let Some((before, ..)) = &before_doc
+                    && !crate::cmd::protect::outside_unchanged(before, &self.doc, &self.author)
+                {
+                    return Err(CmdError::Disabled(format!("{id}: only the editable regions of this protected document can change")));
+                }
+                if !(mutates && only_read) && !nothing_changed {
+                    let before = before_doc.as_ref().map(|(doc, ..)| doc);
+                    self.after_command(spec, before, &sel_before, &cells_before);
+                }
+                #[cfg(test)]
+                injected_panic();
+                Ok(())
+            }));
+            if let Err(e) = after.unwrap_or_else(|p| Err(panicked(id, &*p))) {
+                result = Err(e);
+                after_failed = true;
+            }
         }
+        // Last: nothing takes a written template back.
         if let Err(e) = self.settle_template(id, template_before, result.is_ok()) {
             result = Err(e);
+            after_failed = true;
+        }
+        if after_failed && self.document_id != document_id && self.is_open(document_id) {
+            self.return_to(document_id, mark, true);
+        }
+        let made = std::mem::replace(&mut self.ui_requests, queue_before);
+        if !after_failed {
+            for request in made {
+                self.push_ui_request(request);
+            }
         }
         if result.is_err()
             && let Some(prefs) = prefs_before
@@ -2535,52 +2694,7 @@ impl Session {
                 crate::cmd::draw::rekey_lasso(self, rev, rev);
                 self.also_selected.clear();
             }
-            Ok(_) => {
-                if spec.mutates {
-                    // Formatting changed while tracking becomes a formatting revision.
-                    if let Some((before, ..)) = &before_doc {
-                        crate::cmd::fmt_revisions::record(self, id, before);
-                    }
-                    self.touch();
-                    self.doc.ensure_nonempty();
-                    if let Some(boxes) = before_doc.as_ref().and_then(|(before, ..)| crate::cmd::boxes_before(id, before)) {
-                        crate::cmd::repair_deleted_text_boxes(self, &boxes);
-                    }
-                    self.doc.prune_text_boxes();
-                    // Glued connectors follow the shapes they join.
-                    if crate::cmd::connectors::reroutes_after(id) && crate::cmd::connectors::reroute(self) {
-                        self.touch();
-                    }
-                }
-                self.clamp_selection();
-                self.note_typing(id, before_doc.as_ref().map(|b| &b.0), &sel_before);
-                // A selection command that moves the insertion point ends the typing group, like
-                // caret movement: typing, Select, typing are two undo steps (#419).
-                if !spec.mutates && self.sel != sel_before {
-                    self.typing_open = false;
-                }
-                if spec.mutates && !matches!(id, "edit.undo" | "edit.redo") {
-                    self.note_edit();
-                }
-                // Outline view: collapsed headings follow edits; the caret stays where it shows.
-                crate::cmd::outline::after_command(self, &sel_before);
-                // Extra selected objects last until something else is edited or selected.
-                if !matches!(id, "select.addObject" | "arrange.ungroup")
-                    && !objects.is_some_and(|o| o.each)
-                    && (spec.mutates || self.sel != sel_before)
-                {
-                    self.also_selected.clear();
-                }
-                if !id.starts_with("table.select")
-                    && !matches!(id, "edit.undo" | "edit.redo")
-                    && ((self.sel != sel_before && self.selected_table_cells().is_none())
-                        // A caret or selection command that chose cells itself (Select All growing
-                        // from a cell, Shift+arrows across cells) keeps them.
-                        || ((id.starts_with("caret.") || id.starts_with("select.")) && same_cells(&self.table_selection, &cells_before)))
-                {
-                    self.table_selection = None;
-                }
-            }
+            Ok(_) => {}
             Err(e) => {
                 self.pending_move = move_before;
                 if let Some((default, detect)) = language {
@@ -2592,9 +2706,25 @@ impl Session {
                     self.file_name = name;
                     self.versions = versions;
                 }
-                if let Some((d, s, h, r, t, ev, c, table, _)) = before_doc {
+                let restored = before_doc.is_some();
+                if let Some((d, s, h, r, t, ev, c, table, dirty)) = before_doc {
+                    // What was made of the document on the way (its layout) isn't of the one that
+                    // comes back.
+                    if self.rev != rev_before {
+                        self.rev = self.rev.wrapping_add(1);
+                    } else if !d.same_content(&self.doc) {
+                        self.layout = None;
+                    }
+                    self.dirty = dirty;
+                    if pushed {
+                        // Its undo step is gone: the next one of its group has none to join.
+                        self.joinable = false;
+                    }
                     self.doc = d;
                     self.sel = s;
+                    if let Some(around) = around {
+                        around.put_back(self);
+                    }
                     self.find_again();
                     self.history = h;
                     self.redo = r;
@@ -2620,14 +2750,82 @@ impl Session {
                         self.hf_return = back;
                     }
                     let (math, sel, left) = math_before;
-                    if math.is_some() && self.math.is_none() {
+                    if math.is_some() && (restored || self.math.is_none()) {
                         (self.math, self.sel, self.math_left) = (math, sel, left);
+                    } else if restored {
+                        self.math = None;
+                    } else if after_failed {
+                        if self.rev == rev_before {
+                            // No edit: it only moved the selection.
+                            self.sel = sel_before;
+                            self.table_selection = cells_before;
+                        } else {
+                            // Undo, a macro or a restored version, with no document to put back:
+                            // what it did stays, and nothing may point into the one before.
+                            self.also_selected.clear();
+                            self.member = None;
+                            self.clamp_selection();
+                        }
                     }
                 }
                 self.status = e.to_string();
             }
         }
         result
+    }
+
+    /// The work after a command that did something: `before` is the document it started with, for
+    /// one that edits.
+    fn after_command(
+        &mut self,
+        spec: &crate::CommandSpec,
+        before: Option<&Document>,
+        sel_before: &Selection,
+        cells_before: &Option<Arc<TableSelection>>,
+    ) {
+        let id = spec.id;
+        if spec.mutates {
+            // Formatting changed while tracking becomes a formatting revision.
+            if let Some(before) = before {
+                crate::cmd::fmt_revisions::record(self, id, before);
+            }
+            self.touch();
+            self.doc.ensure_nonempty();
+            if let Some(boxes) = before.and_then(|before| crate::cmd::boxes_before(id, before)) {
+                crate::cmd::repair_deleted_text_boxes(self, &boxes);
+            }
+            self.doc.prune_text_boxes();
+            // Glued connectors follow the shapes they join.
+            if crate::cmd::connectors::reroutes_after(id) && crate::cmd::connectors::reroute(self) {
+                self.touch();
+            }
+        }
+        self.clamp_selection();
+        self.note_typing(id, before, sel_before);
+        // A selection command that moves the insertion point ends the typing group, like
+        // caret movement: typing, Select, typing are two undo steps (#419).
+        if !spec.mutates && self.sel != *sel_before {
+            self.typing_open = false;
+        }
+        if spec.mutates && !matches!(id, "edit.undo" | "edit.redo") {
+            self.note_edit();
+        }
+        // Outline view: collapsed headings follow edits; the caret stays where it shows.
+        crate::cmd::outline::after_command(self, sel_before);
+        // Extra selected objects last until something else is edited or selected.
+        if !matches!(id, "select.addObject" | "arrange.ungroup") && !spec.objects.is_some_and(|o| o.each) && (spec.mutates || self.sel != *sel_before)
+        {
+            self.also_selected.clear();
+        }
+        if !id.starts_with("table.select")
+            && !matches!(id, "edit.undo" | "edit.redo")
+            && ((self.sel != *sel_before && self.selected_table_cells().is_none())
+                // A caret or selection command that chose cells itself (Select All growing
+                // from a cell, Shift+arrows across cells) keeps them.
+                || ((id.starts_with("caret.") || id.starts_with("select.")) && same_cells(&self.table_selection, cells_before)))
+        {
+            self.table_selection = None;
+        }
     }
 
     /// After a command: the queue it started with comes back; a change to the Normal template it
