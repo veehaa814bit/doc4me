@@ -47,7 +47,7 @@ pub use metafile::{
     metafile_average_color, metafile_dashes, metafile_missing_chars, metafile_miter_limit, metafile_text_run,
 };
 pub use para::{LineEnd, ParaLayout, drawn_family, east_asian_drawn_family};
-pub use table::{CellBorders, autofit_widths, cell_margins, cell_valign, measure_table_columns};
+pub use table::{CellBorders, CellLook, autofit_widths, cell_margins, cell_valign, measure_table_columns};
 pub use used::{MAX_USED_FACES, UsedFace};
 
 /// How the document is viewed.

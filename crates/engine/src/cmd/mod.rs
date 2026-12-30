@@ -53,6 +53,7 @@ pub mod page_number;
 pub mod para;
 pub mod paste;
 mod paste_cells;
+mod paste_contrast;
 pub mod phonetic;
 pub mod protect;
 pub mod ref_lists;

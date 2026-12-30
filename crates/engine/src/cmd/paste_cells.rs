@@ -19,6 +19,8 @@
 //! formatting. What this does not cover falls back to the old behaviour, a nested table (see
 //! [`paste_cells`]).
 
+use std::ops::Range;
+
 use doc4me_doc::edit::Fragment;
 use doc4me_doc::para::Wrap;
 use doc4me_doc::props::{CellProps, VMerge};
@@ -207,7 +209,7 @@ fn selected_corner(s: &Session) -> Option<(StoryRef, Path, usize, usize)> {
 }
 
 /// Overwrite cells from the top-left of the selected cells while they are a rectangle.
-fn paste_over_selection(s: &mut Session, frag: &Fragment, formatting: CellFormatting) -> Result<bool, CmdError> {
+fn paste_over_selection(s: &mut Session, frag: &Fragment, formatting: CellFormatting, contrast: bool) -> Result<bool, CmdError> {
     let Some((story, table, row, col)) = selected_corner(s) else { return Ok(false) };
     if s.doc.settings.track_changes || s.doc.control_at(&s.sel.ordered().0).is_some() {
         return Ok(false);
@@ -217,7 +219,10 @@ fn paste_over_selection(s: &mut Session, frag: &Fragment, formatting: CellFormat
     let Some(dest) = s.doc.table(story, &table) else { return Ok(false) };
     let Some(edit) = plan(dest, src, &shape, row, col, false) else { return Ok(false) };
     s.forget_carried();
-    apply_plan(s, frag, story, &table, (row, col), edit, formatting)?;
+    let (rows, cols) = apply_plan(s, frag, story, &table, (row, col), edit, formatting)?;
+    if contrast {
+        super::paste_contrast::normalize_table_cells(&mut s.doc, story, &table, rows, cols);
+    }
     s.goal_x = None;
     s.pending = None;
     Ok(true)
@@ -240,8 +245,10 @@ fn paste_over_selection(s: &mut Session, frag: &Fragment, formatting: CellFormat
 ///   the placeholder);
 /// - the destination has one column and the copy more (a layout wrapper), or the paste would pass
 ///   the limits on a table's rows or columns.
-pub(super) fn paste_cells(s: &mut Session, frag: &Fragment, formatting: CellFormatting) -> Result<bool, CmdError> {
-    if paste_over_selection(s, frag, formatting)? {
+///
+/// `contrast`: another program's cells, whose text colours are checked against where they land.
+pub(super) fn paste_cells(s: &mut Session, frag: &Fragment, formatting: CellFormatting, contrast: bool) -> Result<bool, CmdError> {
+    if paste_over_selection(s, frag, formatting, contrast)? {
         return Ok(true);
     }
     if s.doc.settings.track_changes || !s.sel.is_collapsed() || s.selected_table_cells().is_some() {
@@ -274,10 +281,14 @@ pub(super) fn paste_cells(s: &mut Session, frag: &Fragment, formatting: CellForm
     let story = at.story;
     let Some(dest) = s.doc.table(story, &tp) else { return Ok(false) };
     let Some(edit) = plan(dest, src, &shape, row0, col0, true) else { return Ok(false) };
-    apply_plan(s, frag, story, &tp, (row0, col0), edit, formatting)?;
+    let (rows, cols) = apply_plan(s, frag, story, &tp, (row0, col0), edit, formatting)?;
+    if contrast {
+        super::paste_contrast::normalize_table_cells(&mut s.doc, story, &tp, rows, cols);
+    }
     Ok(true)
 }
 
+/// Carry out `plan`; returns the rows and cells of the table the copy went to.
 fn apply_plan(
     s: &mut Session,
     frag: &Fragment,
@@ -286,7 +297,7 @@ fn apply_plan(
     (row0, col0): (usize, usize),
     plan: Plan,
     formatting: CellFormatting,
-) -> Result<(), CmdError> {
+) -> Result<(Range<usize>, Range<usize>), CmdError> {
     // The clipboard may outlive its source document: its pictures, lists and styles come along.
     let mut frag = frag.clone();
     s.doc.adopt_revisions(&mut frag);
@@ -294,6 +305,8 @@ fn apply_plan(
     let same_doc = frag.radio_source == Some(s.document_id());
     let blocks = s.doc.adopt_copied(&frag, story, same_doc)?;
     let src = lone_table(&blocks).ok_or_else(|| CmdError::Failed("the copied table is missing".into()))?;
+    // Rows with merged cells can have fewer cells than others: the widest one counts.
+    let (src_rows, src_cols) = (src.rows.len(), src.rows.iter().map(|r| r.cells.len()).max().unwrap_or(0));
     let t = s.doc.table_mut(story, tp)?;
     let first = match plan {
         Plan::InsertRows => insert_source_rows(t, src, row0, formatting),
@@ -304,7 +317,7 @@ fn apply_plan(
     path.extend([first.0 as u32, first.1 as u32, 0]);
     s.table_selection = None;
     s.sel = Selection::caret(Pos { story, path: Path(path), off: 0 });
-    Ok(())
+    Ok((first.0..first.0.saturating_add(src_rows), first.1..first.1.saturating_add(src_cols)))
 }
 
 /// Whose cell formatting the pasted cells get.
