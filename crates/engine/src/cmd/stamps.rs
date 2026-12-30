@@ -553,7 +553,7 @@ fn insert_mine(s: &mut Session, name: &str) -> CmdResult {
     let frag = kept_fragment(&data).ok_or_else(|| CmdError::Failed(format!("stamp `{name}` can't be read")))?;
     let at = insert_point(s)?;
     s.sel = Selection::caret(at);
-    super::paste::insert_spaced(s, frag)?;
+    super::paste::insert_spaced(s, frag, false)?;
     // A stamp that is one drawing is left selected, ready to drag into place.
     let end = s.sel.focus.clone();
     if let Some(off) = end.off.checked_sub(doc4me_doc::para::OBJ.len_utf8())

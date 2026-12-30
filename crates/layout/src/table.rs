@@ -745,6 +745,87 @@ impl<'a> CellBorders<'a> {
     }
 }
 
+/// The fill the table style gives a cell in `region`: the corner cell's, then the header or total
+/// row's, the first or last column's, the bands' and the whole table's.
+fn region_fill(p: &TableStyleParts, region: Region) -> Option<Rgb> {
+    let row_fill = if region.header {
+        p.header_fill
+    } else if region.total {
+        p.total_fill
+    } else {
+        None
+    };
+    let col_fill = if region.first_col {
+        p.first_col_fill
+    } else if region.last_col {
+        p.last_col_fill
+    } else {
+        None
+    };
+    p.corner(region)
+        .and_then(|c| c.fill)
+        .or(row_fill)
+        .or(col_fill)
+        .or(if region.band { p.band_fill } else { None })
+        .or(if region.band2 { p.band2.fill } else { None })
+        .or(if region.col_band { p.col_band_fill } else { None })
+        .or(if region.col_band2 { p.col_band2.fill } else { None })
+        .or(p.fill)
+}
+
+/// The fill and text formatting a table's cells are drawn with, its style's included: what a paste
+/// checks the colour of its text against. The style and grid width are resolved once.
+pub struct CellLook<'a> {
+    table: &'a Table,
+    style: Option<TableStyleProps>,
+    ncols: usize,
+}
+
+impl<'a> CellLook<'a> {
+    pub fn new(doc: &doc4me_doc::Document, table: &'a Table) -> Self {
+        CellLook { table, style: table.props.style.as_deref().and_then(|id| doc.styles.table_style(id)), ncols: table.cols() }
+    }
+
+    fn region(&self, ri: usize, ci: usize) -> Option<Region> {
+        let span = self.table.rows.get(ri)?.cells.get(ci)?.span();
+        Some(region_of(self.table, self.style.as_ref(), ri, self.table.grid_col(ri, ci), span, self.ncols))
+    }
+
+    /// The fill drawn behind cell `ci` of row `ri`. A cell that continues a vertical merge shows the
+    /// fill of the cell the merge starts at, not its own.
+    pub fn fill(&self, ri: usize, ci: usize) -> Option<Rgb> {
+        let t = self.table;
+        if t.rows.get(ri)?.cells.get(ci)?.props.vmerge != VMerge::Continue {
+            return self.own_fill(ri, ci);
+        }
+        let g = t.grid_col(ri, ci);
+        for k in (0..ri).rev() {
+            let above = t.cell_at_grid(k, g).filter(|&c| t.grid_col(k, c) == g)?;
+            match t.rows.get(k)?.cells.get(above)?.props.vmerge {
+                VMerge::Continue => {}
+                VMerge::Restart => return self.own_fill(k, above),
+                VMerge::None => return None,
+            }
+        }
+        None
+    }
+
+    fn own_fill(&self, ri: usize, ci: usize) -> Option<Rgb> {
+        let own = self.table.rows.get(ri)?.cells.get(ci)?.props.shading;
+        own.or_else(|| region_fill(&self.style.as_ref()?.parts, self.region(ri, ci)?))
+    }
+
+    /// The paragraph formatting the table style gives its text.
+    pub fn para(&self) -> Option<&doc4me_doc::ParaProps> {
+        self.style.as_ref().map(|s| &s.para)
+    }
+
+    /// The character formatting the table style gives cell `ci` of row `ri`.
+    pub fn chr(&self, ri: usize, ci: usize) -> Option<CharProps> {
+        Some(region_text(self.style.as_ref()?, self.region(ri, ci)?).chr)
+    }
+}
+
 /// Whether `p.text[r]` is only zero-width markers (bookmarks, comment anchors, field and content
 /// control boundaries), which show nothing.
 pub(crate) fn markers_only(p: &Paragraph, r: std::ops::Range<usize>) -> bool {
@@ -1065,7 +1146,6 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
     // Spacing between cells also insets the table's content from its start edge.
     let x = if rtl { x - spacing } else { x + spacing };
     let nrows = t.rows.len();
-    let header_rows = t.props.look.header_row;
     // First pass: lay out every cell's content.
     struct CellBox {
         items: Vec<Placed>,
@@ -1120,8 +1200,6 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
         let (mut row_top, mut row_bottom, mut content) = (0.0f32, 0.0f32, 0.0f32);
         // The largest bottom margin the row's cells ask for, without borders or cell spacing.
         let exact_extra = row.cells.iter().map(|c| c.props.resolved_margins(margins_def)[2]).fold(0.0f32, f32::max);
-        let is_header = header_rows && ri == 0;
-        let is_total = t.props.look.total_row && ri + 1 == nrows && nrows > 1;
         for (ci, cell) in row.cells.iter().enumerate() {
             let span = cell.span();
             let x0 = colx.get(g).copied().unwrap_or(acc);
@@ -1147,29 +1225,7 @@ pub fn layout_table(ctx: &mut Ctx, story: StoryRef, t: &Table, path: &[u32], ava
             // Conditional formatting, later regions winning (ECMA-376 §17.7.6): whole table,
             // column bands, row bands, first/last column, header/total row, corner cells.
             if let Some(p) = parts {
-                let row_fill = if is_header {
-                    p.header_fill
-                } else if is_total {
-                    p.total_fill
-                } else {
-                    None
-                };
-                let col_fill = if region.first_col {
-                    p.first_col_fill
-                } else if region.last_col {
-                    p.last_col_fill
-                } else {
-                    None
-                };
-                fill = fill
-                    .or(p.corner(region).and_then(|c| c.fill))
-                    .or(row_fill)
-                    .or(col_fill)
-                    .or(if region.band { p.band_fill } else { None })
-                    .or(if region.band2 { p.band2.fill } else { None })
-                    .or(if region.col_band { p.col_band_fill } else { None })
-                    .or(if region.col_band2 { p.col_band2.fill } else { None })
-                    .or(p.fill);
+                fill = fill.or_else(|| region_fill(p, region));
             }
             if let Some(st) = &style
                 && !cell_text.iter().any(|(r, _)| *r == region)
@@ -2812,5 +2868,29 @@ mod width_tests {
                 assert_eq!(stale_grid_widths(&table, &grid).as_deref(), use_row.then_some(widths.as_slice()), "grid {grid:?}, row {widths:?}");
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod cell_look_tests {
+    use super::*;
+
+    /// The merge shows the fill of the cell it starts at, whatever its continuing cells carry.
+    #[test]
+    fn a_continued_cell_shows_the_fill_of_the_cell_it_continues() {
+        let doc = doc4me_doc::Document::default();
+        let mut t = Table::new(4, 2, 200.0);
+        for (r, merge) in [VMerge::Restart, VMerge::Continue, VMerge::Continue].into_iter().enumerate() {
+            t.rows[r].cells[1].props.vmerge = merge;
+        }
+        let (start, below) = (Rgb(0x10, 0x20, 0x30), Rgb(0x40, 0x50, 0x60));
+        t.rows[0].cells[1].props.shading = Some(start);
+        t.rows[1].cells[1].props.shading = Some(Rgb::WHITE);
+        t.rows[3].cells[1].props.shading = Some(below);
+        let look = CellLook::new(&doc, &t);
+        let fills: Vec<_> = (0..5).map(|r| look.fill(r, 1)).collect();
+        assert_eq!(fills, [Some(start), Some(start), Some(start), Some(below), None]);
+        t.rows[0].cells[1].props.shading = None;
+        assert_eq!(CellLook::new(&doc, &t).fill(2, 1), None);
     }
 }

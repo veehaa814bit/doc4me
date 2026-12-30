@@ -509,7 +509,9 @@ fn paste_with(s: &mut Session, v: &Value, cells: bool) -> CmdResult {
     // The system clipboard's HTML or RTF (from a front end): our own copy, another Doc4Me
     // window's, or another program's. An explicit text param (from the system clipboard) wins
     // over our own copy unless it matches it.
-    let (frag, mode) = match super::paste::from_system(s, v) {
+    let system = super::paste::from_system(s, v);
+    let external = matches!(system, Some((_, super::paste::Origin::Other)));
+    let (frag, mode) = match system {
         Some((f, super::paste::Origin::Ours)) => (f, ours),
         Some((f, super::paste::Origin::Doc4Me)) => (f, s.prefs.paste_between),
         Some((f, super::paste::Origin::Other)) => (f, s.prefs.paste_other),
@@ -529,9 +531,9 @@ fn paste_with(s: &mut Session, v: &Value, cells: bool) -> CmdResult {
         return paste_text(s, &json!({"text": text}));
     }
     if cells {
-        super::paste::insert_spaced(s, frag)?;
+        super::paste::insert_spaced(s, frag, external)?;
     } else {
-        super::paste::insert_nested(s, frag)?;
+        super::paste::insert_nested(s, frag, external)?;
     }
     sel_result(s)
 }
@@ -539,7 +541,9 @@ fn paste_with(s: &mut Session, v: &Value, cells: bool) -> CmdResult {
 /// Paste without replacing the destination cell contents with a table's rows.
 fn paste_nested(s: &mut Session, v: &Value) -> CmdResult {
     super::paste::check_sizes(v, &["html", "rtf"])?;
-    let frag = match super::paste::from_system(s, v) {
+    let system = super::paste::from_system(s, v);
+    let external = matches!(system, Some((_, super::paste::Origin::Other)));
+    let frag = match system {
         Some((frag, _)) => frag,
         None => match (p::str(v, "text"), super::paste::own_copy(s, v)) {
             (Some(text), Some(frag)) if copied_text(s, frag, text) => frag.clone(),
@@ -548,7 +552,7 @@ fn paste_nested(s: &mut Session, v: &Value) -> CmdResult {
             (None, None) => return Err(CmdError::Failed("the clipboard is empty".into())),
         },
     };
-    super::paste::insert_nested(s, frag)?;
+    super::paste::insert_nested(s, frag, external)?;
     sel_result(s)
 }
 

@@ -272,7 +272,7 @@ fn paste_special(s: &mut Session, v: &Value) -> CmdResult {
     if own && frag.parts.is_empty() {
         frag.radio_source = s.clipboard.as_ref().and_then(|copy| copy.radio_source);
     }
-    insert_spaced(s, frag)?;
+    insert_spaced(s, frag, fmt != "formatted")?;
     let mut r = sel_result(s)?;
     r["pastedAs"] = json!(fmt);
     Ok(r)
@@ -280,27 +280,28 @@ fn paste_special(s: &mut Session, v: &Value) -> CmdResult {
 
 /// Replace the selection with `frag`, marking it as an insertion under Track Changes.
 pub fn insert(s: &mut Session, frag: Fragment) -> Result<(), CmdError> {
-    insert_with(s, frag, true, false)
+    insert_with(s, frag, true, false, false)
 }
 
 /// [`insert`], for text pasted from the clipboard: words pasted right after the end of a sentence
 /// get the space they are missing (see [`wants_space`]).
 /// A copied table pasted in a table cell goes the way Word's Paste does it (rows inserted or cells
-/// overwritten; see [`super::paste_cells`]).
-pub(crate) fn insert_spaced(s: &mut Session, frag: Fragment) -> Result<(), CmdError> {
-    if super::paste_cells::paste_cells(s, &frag, CellFormatting::Source)? {
+/// overwritten; see [`super::paste_cells`]). `contrast`: another program's content, whose text
+/// colours are checked against where they land (see [`super::paste_contrast`]).
+pub(crate) fn insert_spaced(s: &mut Session, frag: Fragment, contrast: bool) -> Result<(), CmdError> {
+    if super::paste_cells::paste_cells(s, &frag, CellFormatting::Source, contrast)? {
         return Ok(());
     }
-    insert_with(s, frag, true, true)
+    insert_with(s, frag, true, true, contrast)
 }
 
 /// [`insert_spaced`] for Merge Formatting: cells pasted over a table keep the table's cell
 /// formatting.
 pub(crate) fn insert_merged(s: &mut Session, frag: Fragment) -> Result<(), CmdError> {
-    if super::paste_cells::paste_cells(s, &frag, CellFormatting::Destination)? {
+    if super::paste_cells::paste_cells(s, &frag, CellFormatting::Destination, false)? {
         return Ok(());
     }
-    insert_with(s, frag, true, true)
+    insert_with(s, frag, true, true, false)
 }
 
 /// The first character a reader sees of the text a fragment starts with: tracked deletions and
@@ -490,12 +491,12 @@ fn shown_after(p: &Paragraph, deleted: &[std::ops::Range<usize>], off: usize, li
 }
 
 /// Paste the fragment as-is, so a table pasted into a cell becomes a nested table rather than
-/// replacing the destination cells with its rows.
-pub(crate) fn insert_nested(s: &mut Session, frag: Fragment) -> Result<(), CmdError> {
-    insert_with(s, frag, false, true)
+/// replacing the destination cells with its rows. `contrast` as in [`insert_spaced`].
+pub(crate) fn insert_nested(s: &mut Session, frag: Fragment, contrast: bool) -> Result<(), CmdError> {
+    insert_with(s, frag, false, true, contrast)
 }
 
-fn insert_with(s: &mut Session, mut frag: Fragment, prepare_table: bool, spaced: bool) -> Result<(), CmdError> {
+fn insert_with(s: &mut Session, mut frag: Fragment, prepare_table: bool, spaced: bool, contrast: bool) -> Result<(), CmdError> {
     // The pasted text keeps its own formatting; what Backspace carried over is not for after it.
     s.forget_carried();
     super::controls::prepare_edit(s)?;
@@ -504,6 +505,15 @@ fn insert_with(s: &mut Session, mut frag: Fragment, prepare_table: bool, spaced:
     }
     let space = spaced && wants_space(s, first_char(&frag));
     let at = delete_selection(s)?;
+    // Read before the contrast check, which turns a table too deep to nest into its paragraphs: a
+    // single pasted table must not count as several paragraphs below.
+    let first_props = match frag.blocks.first() {
+        Some(Block::Para(first)) if frag.blocks.len() > 1 => Some(first.props.clone()),
+        _ => None,
+    };
+    if contrast {
+        super::paste_contrast::normalize_fragment(&s.doc, &at, &mut frag);
+    }
     let track = s.doc.settings.track_changes;
     // The copied text's own tracked changes keep their authors here.
     s.doc.adopt_revisions(&mut frag);
@@ -538,11 +548,9 @@ fn insert_with(s: &mut Session, mut frag: Fragment, prepare_table: bool, spaced:
     let end =
         if frag.radio_source == Some(s.document_id()) { s.doc.insert_fragment_linked(&at, &frag)? } else { s.doc.insert_fragment(&at, &frag)? };
     // The first of several pasted paragraphs brings its paragraph mark and formatting.
-    if frag.blocks.len() > 1
-        && let Some(Block::Para(first)) = frag.blocks.first()
-    {
+    if let Some(first_props) = first_props {
         let p = s.doc.para_mut(at.story, &at.path)?;
-        p.props = first.props.clone();
+        p.props = first_props;
         if let Some(before) = &before_props {
             // Tracked: the destination's own revisions stay, and the change below records the rest.
             p.props.fmt_change = before.fmt_change.clone();

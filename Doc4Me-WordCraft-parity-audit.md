@@ -5,7 +5,7 @@
 | โปรเจกต์ | Snapshot ที่ตรวจ |
 |---|---|
 | Doc4Me | [`9007fa7173`](https://github.com/veevie55/doc4me/commit/9007fa7173ebd904e37a975f961cceb72bb2be48) |
-| WordCraft | [`71d8cf9499`](https://github.com/storytold/wordcraft/commit/71d8cf949cfafdc7ddef513a8cefbf4899c43514) เดิม [`402187ea2f`](https://github.com/storytold/wordcraft/commit/402187ea2f9169813a7b7e169194d819d226b949) เดิม [`a17fb394ae`](https://github.com/storytold/wordcraft/commit/a17fb394ae96148bd9fa77716420e0459d924728) [`835203a847`](https://github.com/storytold/wordcraft/commit/835203a8478c5193852a7e037b2ea118e961cd53) [`9c2d5b4580`](https://github.com/storytold/wordcraft/commit/9c2d5b45808661bb1cabfd844e313808d4531afa) และ [`90587517ca`](https://github.com/storytold/wordcraft/commit/90587517caf77d831da8c2d2781c733000e581c6) |
+| WordCraft | [`019c9ad632`](https://github.com/storytold/wordcraft/commit/019c9ad63268cb8df50503d7529dd1d8c5fca870) เดิม [`71d8cf9499`](https://github.com/storytold/wordcraft/commit/71d8cf949cfafdc7ddef513a8cefbf4899c43514) เดิม [`402187ea2f`](https://github.com/storytold/wordcraft/commit/402187ea2f9169813a7b7e169194d819d226b949) เดิม [`a17fb394ae`](https://github.com/storytold/wordcraft/commit/a17fb394ae96148bd9fa77716420e0459d924728) [`835203a847`](https://github.com/storytold/wordcraft/commit/835203a8478c5193852a7e037b2ea118e961cd53) [`9c2d5b4580`](https://github.com/storytold/wordcraft/commit/9c2d5b45808661bb1cabfd844e313808d4531afa) และ [`90587517ca`](https://github.com/storytold/wordcraft/commit/90587517caf77d831da8c2d2781c733000e581c6) |
 
 แถว Doc4Me คือ snapshot ตอนเริ่มตรวจ
 
@@ -16,10 +16,19 @@
 | คำสั่งของเครื่องยนต์ | Doc4Me ประกาศ 840 ชื่อ มีครบทั้ง 684 ชื่อของ WordCraft ที่ไม่ใช่คำสั่งในเทสต์ |
 | ชื่อพารามิเตอร์ที่ต่างกัน 149 รายการ | รับชื่อของ WordCraft ครบแล้ว ภาคผนวกแสดงข้อความสัญญาตอนเริ่มตรวจ ไม่ใช่ของโค้ดปัจจุบัน |
 | คำสั่ง UI | มีครบ 20 ชื่อที่รายงานเดิมไม่พบ `ui.discord` ตอบข้อผิดพลาดเพราะ Doc4Me ไม่มีชุมชน Discord |
-| เทสต์ของ Doc4Me | 7,302 รายการผ่าน ไม่มีที่ไม่ผ่าน 2026-12-30 |
+| เทสต์ของ Doc4Me | 7,317 รายการผ่าน ไม่มีที่ไม่ผ่าน 2026-12-30 |
 | เทสต์เครื่องยนต์ของ WordCraft ที่คอมไพล์ได้ | ผ่าน 1,719 ไม่ผ่าน 50 วัดกับ `90587517ca` ไม่ได้รันซ้ำรอบนี้ |
 | เทสต์ layout ของ WordCraft ที่คอมไพล์ได้ | ผ่าน 760 ไม่ผ่าน 96 วัดในรอบไล่เทสต์การจัดหน้า ไม่ได้รันซ้ำรอบนี้ |
 | เทสต์ UI ของ WordCraft | ทั้งหมด 1,682 ชื่อ อยู่ใน Doc4Me แล้ว 424 ชื่อ นำมารันแล้วแต่ไม่ได้เก็บ 121 ชื่อ อ่านเทียบกับ Doc4Me แล้ว 1,137 ชื่อ ไม่เหลือชื่อที่ยังไม่ได้อ่าน การอ่านเทียบไม่ใช่การรัน เทสต์เหล่านี้ผูกกับโครงสร้างของ WordCraft จึงคอมไพล์กับ Doc4Me ไม่ได้ |
+
+สรุปสำหรับอ่านเร็วอยู่ใน [docs/porting-report.md](docs/porting-report.md)
+
+**การเปลี่ยนแปลงของ WordCraft จาก `71d8cf9499` ถึง `019c9ad632`**
+
+| เรื่อง | สถานะใน Doc4Me |
+|---|---|
+| แก้สีตัวอักษรที่อ่านไม่ออกเมื่อวางจากโปรแกรมอื่น (#8207, #10174) | พอร์ตแล้ว `engine/src/cmd/paste_contrast.rs` พร้อมเทสต์ ต่างที่ Drawing Canvas ของ Doc4Me มีแต่พื้นสีเดียว จึงทดสอบพื้นไล่สีกับกล่องข้อความแทน |
+| ตรวจเวอร์ชันของ action ใน CI (#12618) | ไม่พอร์ต เป็นของ workflow ของ WordCraft |
 
 **รอบรันคำสั่งเทียบกัน 2026-12-30** เทียบกับ WordCraft `71d8cf9499`
 
