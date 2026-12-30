@@ -434,7 +434,7 @@ mod tests {
     fn styleref_to_a_style_no_paragraph_uses_is_an_error() {
         let used: std::collections::HashSet<String> = ["normal", "heading2", "heading 2"].into_iter().map(String::from).collect();
         let ctx = FieldCtx { styles_used: Some(Arc::new(used)), ..Default::default() };
-        let err = "Error! No text of specified style in document.";
+        let err = crate::styleref::NO_TEXT;
         assert_eq!(field_text(" STYLEREF 1 \\s ", "8", &ctx).0, err);
         assert_eq!(field_text(" STYLEREF 2 \\s ", "8", &ctx).0, "8");
         assert_eq!(field_text(r#" STYLEREF "Heading 2" "#, "Intro", &ctx).0, "Intro");
