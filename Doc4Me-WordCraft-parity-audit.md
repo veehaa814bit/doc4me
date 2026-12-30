@@ -5,7 +5,7 @@
 | โปรเจกต์ | Snapshot ที่ตรวจ |
 |---|---|
 | Doc4Me | [`9007fa7173`](https://github.com/veevie55/doc4me/commit/9007fa7173ebd904e37a975f961cceb72bb2be48) |
-| WordCraft | [`019c9ad632`](https://github.com/storytold/wordcraft/commit/019c9ad63268cb8df50503d7529dd1d8c5fca870) เดิม [`71d8cf9499`](https://github.com/storytold/wordcraft/commit/71d8cf949cfafdc7ddef513a8cefbf4899c43514) เดิม [`402187ea2f`](https://github.com/storytold/wordcraft/commit/402187ea2f9169813a7b7e169194d819d226b949) เดิม [`a17fb394ae`](https://github.com/storytold/wordcraft/commit/a17fb394ae96148bd9fa77716420e0459d924728) [`835203a847`](https://github.com/storytold/wordcraft/commit/835203a8478c5193852a7e037b2ea118e961cd53) [`9c2d5b4580`](https://github.com/storytold/wordcraft/commit/9c2d5b45808661bb1cabfd844e313808d4531afa) และ [`90587517ca`](https://github.com/storytold/wordcraft/commit/90587517caf77d831da8c2d2781c733000e581c6) |
+| WordCraft | [`1e85538366`](https://github.com/storytold/wordcraft/commit/1e855383662ac0822982a7bf4232044092e16f2d) เดิม [`019c9ad632`](https://github.com/storytold/wordcraft/commit/019c9ad63268cb8df50503d7529dd1d8c5fca870) เดิม [`71d8cf9499`](https://github.com/storytold/wordcraft/commit/71d8cf949cfafdc7ddef513a8cefbf4899c43514) เดิม [`402187ea2f`](https://github.com/storytold/wordcraft/commit/402187ea2f9169813a7b7e169194d819d226b949) เดิม [`a17fb394ae`](https://github.com/storytold/wordcraft/commit/a17fb394ae96148bd9fa77716420e0459d924728) [`835203a847`](https://github.com/storytold/wordcraft/commit/835203a8478c5193852a7e037b2ea118e961cd53) [`9c2d5b4580`](https://github.com/storytold/wordcraft/commit/9c2d5b45808661bb1cabfd844e313808d4531afa) และ [`90587517ca`](https://github.com/storytold/wordcraft/commit/90587517caf77d831da8c2d2781c733000e581c6) |
 
 แถว Doc4Me คือ snapshot ตอนเริ่มตรวจ
 
@@ -23,12 +23,15 @@
 
 สรุปสำหรับอ่านเร็วอยู่ใน [docs/porting-report.md](docs/porting-report.md)
 
-**การเปลี่ยนแปลงของ WordCraft จาก `71d8cf9499` ถึง `019c9ad632`**
+**การเปลี่ยนแปลงของ WordCraft จาก `71d8cf9499` ถึง `1e85538366`**
 
 | เรื่อง | สถานะใน Doc4Me |
 |---|---|
 | แก้สีตัวอักษรที่อ่านไม่ออกเมื่อวางจากโปรแกรมอื่น (#8207, #10174) | พอร์ตแล้ว `engine/src/cmd/paste_contrast.rs` พร้อมเทสต์ ต่างที่ Drawing Canvas ของ Doc4Me มีแต่พื้นสีเดียว จึงทดสอบพื้นไล่สีกับกล่องข้อความแทน |
 | ตรวจเวอร์ชันของ action ใน CI (#12618) | ไม่พอร์ต เป็นของ workflow ของ WordCraft |
+| ย้ายชุดภาษาของรุ่น Flatpak ไปคลังที่ใช้ร่วมกับ FontCraft (#11197) | ไม่ต้องพอร์ต Doc4Me เก็บชุดภาษาในโฟลเดอร์ของตัวเอง `engine/src/io/proof_packs.rs` |
+
+รันชุดเทียบคำสั่งฝั่ง Doc4Me ซ้ำกับโค้ดปัจจุบันแล้ว ผลเท่าเดิม 25,149 จาก 25,242 ครั้ง
 
 **รอบรันคำสั่งเทียบกัน 2026-12-30** เทียบกับ WordCraft `71d8cf9499`
 
