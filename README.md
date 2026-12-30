@@ -119,7 +119,7 @@ Doc4Me ยังอยู่ในระยะ **alpha**
 
 </details>
 
-[Command catalog และประวัติการพัฒนา](changelog.md) (เอกสาร ณ 1 ธ.ค. ระบุ 783 คำสั่ง) · [ทะเบียนคำสั่งในซอร์ส](crates/engine/src/cmd/mod.rs) · [คู่มือ MCP](docs/mcp.md)
+[Command catalog และประวัติการพัฒนา](docs/handoff.md) (เอกสาร ณ 1 ธ.ค. ระบุ 783 คำสั่ง) · [ทะเบียนคำสั่งในซอร์ส](crates/engine/src/cmd/mod.rs) · [คู่มือ MCP](docs/mcp.md)
 
 ## ภาพรวมการทำงาน
 

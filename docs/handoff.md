@@ -10,13 +10,13 @@
 
 | ภาพประกอบ |
 |---|
-| ![ภาพรวมหน้าต่างเอกสาร](docs/images/hero.png) |
-| ![File / Backstage](docs/images/backstage.png) |
-| ![การจัดหน้า](docs/images/layout.png) |
-| ![References](docs/images/references.png) |
-| ![Review](docs/images/review.png) |
-| ![เอกสารภาษาไทย](docs/images/thai.png) |
-| ![Dark mode](docs/images/dark.png) |
+| ![ภาพรวมหน้าต่างเอกสาร](images/hero.png) |
+| ![File / Backstage](images/backstage.png) |
+| ![การจัดหน้า](images/layout.png) |
+| ![References](images/references.png) |
+| ![Review](images/review.png) |
+| ![เอกสารภาษาไทย](images/thai.png) |
+| ![Dark mode](images/dark.png) |
 
 ## วงจรการทำงานของเอกสาร
 
@@ -94,7 +94,7 @@ The following describes the current source checkout and corrects the summary rec
 - **การเชื่อมต่อคลาวด์:** ผู้ใช้เปิดบริการออนไลน์และกำหนด public OAuth client ID เอง; เดสก์ท็อปใช้ system browser กับ PKCE และไม่ใช้ client secret โดยเก็บ access token ในหน่วยความจำระหว่างใช้งานเท่านั้น
 - **OneDrive:** ป้องกัน save conflict จาก ETag เก่าขณะอัปเดตไฟล์ และรองรับการเปลี่ยนชื่อไฟล์ใหม่เมื่อชื่อเป้าหมายมีอยู่แล้ว
 
-![แผนภาพการเปิดเอกสารจาก Google Drive หรือ OneDrive แล้วบันทึกกลับคลาวด์](docs/images/cloud-storage.svg)
+![แผนภาพการเปิดเอกสารจาก Google Drive หรือ OneDrive แล้วบันทึกกลับคลาวด์](images/cloud-storage.svg)
 
 ## v1.2.0 · ฟีเจอร์ในรุ่นที่เผยแพร่ · 2026-11-29
 
@@ -355,7 +355,7 @@ flowchart LR
 
 | ลูกศรสีขาว | แมว |
 |---|---|
-| ![ลูกศรสีขาว](assets/pointers/classic-white.png) | ![ตัวชี้รูปแมว](assets/pointers/animal-cat.png) |
+| ![ลูกศรสีขาว](../assets/pointers/classic-white.png) | ![ตัวชี้รูปแมว](../assets/pointers/animal-cat.png) |
 
 ```mermaid
 flowchart LR

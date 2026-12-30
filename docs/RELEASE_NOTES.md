@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Documentation: `changelog.md` is now `docs/handoff.md`, so its name no longer clashes with `CHANGELOG.md` on Windows and macOS.
 - In Arabic, Hebrew, Persian, Urdu and Pashto the window is laid out from right to left: the ribbon, menus, dialogs, the File page and the status bar. The document keeps its own direction.
 - Automatic can choose these languages, and picking one no longer shows a warning.
 - Arabic, Hebrew and Indic text in the ribbon, menus and dialogs now joins and orders its letters correctly.

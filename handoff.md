@@ -27,7 +27,7 @@
    - `cargo test --offline -p doc4me-docx --lib` เคยได้ 95 ผ่าน 1 ล้ม: `write::settings_merge::tests::unmodelled_privacy_options_stay_and_line_break_settings_are_not_doubled`; สืบหาสาเหตุและแก้พร้อม regression โดยไม่ทิ้งการตรวจรักษาข้อมูลเดิม
 2. ทำ CI ให้ผ่านครบ: `cargo xtask ci` หยุดที่ข้อผิดพลาดแรก โดยรัน fmt, Clippy workspace ทุก target, test workspace, assets, layers และ wasm ตามลำดับ ก่อนหน้านี้ Clippy แบบ `--workspace --lib` ผ่าน แต่ `--all-targets` ยังติดเทสต์และ dependencies ของระบบ ได้แก่ ALSA และ whisper ตรวจข้อความผิดพลาดจริงก่อนติดตั้งสิ่งที่จำเป็น
 3. `cargo xtask wasm` **รันแยกแล้วผ่านครบ 17 crates** ใน session ล่าสุด หลังติดตั้ง `wasm32-unknown-unknown`; นี่ไม่ใช่หลักฐานว่า CI ทั้งชุดผ่าน และใน session/เครื่องใหม่ควรตรวจ target และรันซ้ำ หลังแก้งานที่กระทบ wasm ให้รันอีกครั้ง
-4. เมื่อผลเปลี่ยน ให้อัปเดต `changelog.md` ใต้ `[Unreleased]`: ข้อความเดิมที่บอกว่า wasm ยังไม่ได้รันล้าสมัยแล้ว ระบุผลใหม่ตามจริง รวมทั้งผลกระทบต่อ DOCX เดิม การติดตั้งทับ และภาษาไทยตามกฎ repo หากเปลี่ยนโค้ด ให้ทบทวนบั๊กและความปลอดภัย ตรวจ CI แล้ว commit/push ไป `main` ตามคำสั่งเจ้าของ ห้ามอ้างว่าผ่านหากยังไม่ผ่าน
+4. เมื่อผลเปลี่ยน ให้อัปเดต `CHANGELOG.md` ใต้ `[Unreleased]`: ข้อความเดิมที่บอกว่า wasm ยังไม่ได้รันล้าสมัยแล้ว ระบุผลใหม่ตามจริง รวมทั้งผลกระทบต่อ DOCX เดิม การติดตั้งทับ และภาษาไทยตามกฎ repo หากเปลี่ยนโค้ด ให้ทบทวนบั๊กและความปลอดภัย ตรวจ CI แล้ว commit/push ไป `main` ตามคำสั่งเจ้าของ ห้ามอ้างว่าผ่านหากยังไม่ผ่าน
 
 ## ดิสก์และข้อควรระวัง
 
