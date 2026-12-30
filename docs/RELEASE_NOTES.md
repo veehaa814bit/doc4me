@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- A STYLEREF field that finds no text now says "Error: no paragraph in this style."
 - Text pasted from a dark web page or program no longer comes out white on a white page. Doc4Me changes colours that can't be read where they land, and keeps colours that can.
 - A new [porting report](https://github.com/veevie55/doc4me/blob/main/docs/porting-report.md) (in Thai) sums up which WordCraft features are in Doc4Me, how they were checked and what is left. The command comparison with WordCraft was run again on the current code, with the same result.
 
