@@ -543,3 +543,72 @@ fn a_picture_row_that_fits_stays_and_text_rows_beside_a_short_picture_still_spli
     let (_, pages) = picture_row(225.0, 100.0, 40.0, 30);
     assert_eq!(pages, vec![vec![0, 1], vec![1]]);
 }
+
+/// Lines each cell keeps on each page of a two-cell row with `room` left on its page: `text` in
+/// `props` beside a four-line cell, both with 14 pt lines and no cell margins.
+fn row_content_pieces(text: &str, props: &ParaProps, room: f32) -> Vec<(usize, usize)> {
+    use doc4me_doc::Paragraph;
+    use doc4me_doc::props::LineSpacing;
+    let exact = |h| ParaProps {
+        line_spacing: Some(LineSpacing::Exactly(h)),
+        space_before: Some(0.0),
+        space_after: Some(0.0),
+        widow_control: Some(false),
+        ..Default::default()
+    };
+    let br = doc4me_doc::para::LINE_BREAK.to_string();
+    let mut d = Document::from_text("Filler");
+    *para_props(&mut d, 0) = exact(d.last_section.text_height() - room);
+    let mut table = Table::new(1, 2, 400.0);
+    table.props.style = None;
+    table.props.cell_margins = Some([0.0; 4]);
+    let neighbor = ["First", "Second", "Third", "Fourth"].join(&br);
+    for (cell, text, props) in [(0, text.replace('|', &br), props), (1, neighbor, &exact(14.0))] {
+        let mut p = Paragraph::with_text(&text, Default::default());
+        p.props = props.clone();
+        table.rows[0].cells[cell].blocks = vec![doc4me_doc::para_block(p)];
+    }
+    d.body.push(Arc::new(Block::Table(table)));
+    let count = |page: &Page, cell: u32| {
+        page.items
+            .iter()
+            .filter_map(|item| match item {
+                Placed::Lines { path, l0, l1, .. } if path.0 == [1, 0, cell, 0] => Some(l1 - l0),
+                _ => None,
+            })
+            .sum::<usize>()
+    };
+    lay(&d).pages.iter().map(|page| (count(page, 0), count(page, 1))).collect()
+}
+
+fn piece_props(height: f32, before: f32, widow: bool) -> ParaProps {
+    ParaProps {
+        line_spacing: Some(doc4me_doc::props::LineSpacing::Exactly(height)),
+        space_before: Some(before),
+        space_after: Some(0.0),
+        widow_control: Some(widow),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn row_split_respects_widows() {
+    for (text, widow, room, expected) in [
+        ("Top|Bottom", true, 18.0, [(0, 0), (2, 4)]),
+        ("Top|Bottom", false, 18.0, [(1, 1), (1, 3)]),
+        ("Top|Middle|Bottom", true, 32.0, [(0, 0), (3, 4)]),
+        ("Top|Middle|Bottom", false, 32.0, [(2, 2), (1, 2)]),
+    ] {
+        assert_eq!(row_content_pieces(text, &piece_props(14.0, 0.0, widow), room), expected, "text={text:?}, widow={widow}, room={room}");
+    }
+}
+
+#[test]
+fn a_cell_whose_text_starts_below_the_page_end_does_not_move_the_row() {
+    // 32 pt left. The page's end runs through a 40 pt line, so the row moves on whole rather than
+    // leave that cell empty beside the other's text.
+    assert_eq!(row_content_pieces("Label", &piece_props(40.0, 0.0, true), 32.0), [(0, 0), (1, 4)]);
+    assert_eq!(row_content_pieces("Label", &piece_props(14.0, 24.0, true), 32.0), [(0, 0), (1, 4)]);
+    // With 40 pt before it the line starts below the page's end: the other cell keeps its lines.
+    assert_eq!(row_content_pieces("Label", &piece_props(14.0, 40.0, true), 32.0), [(0, 2), (1, 2)]);
+}
