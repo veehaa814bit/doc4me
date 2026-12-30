@@ -368,7 +368,7 @@
 
 ## สถานะรอบพอร์ตบนฐาน `16075fd`
 
-**ผลตรวจรอบล่าสุด** commit `f839596` ขึ้น `main` แล้ว ตรวจ `cargo xtask ci` ผ่านทั้ง 6 ขั้น เทสต์ผ่าน 2,918 กรณีและข้าม 1 กรณีตามที่ชุดทดสอบกำหนด ตรวจ `cargo build --workspace --locked` สำเร็จ งานตรวจเทียบที่เหลืออยู่ในตารางด้านล่าง [บันทึก CI](./scratch/doc4me-parity-clean-ci.log) · [บันทึก build](./scratch/doc4me-parity-clean-build.log)
+**ผลตรวจรอบล่าสุด** commit `f839596` ขึ้น `main` แล้ว ตรวจ `cargo xtask ci` ผ่านทั้ง 6 ขั้น เทสต์ผ่าน 2,918 กรณีและข้าม 1 กรณีตามที่ชุดทดสอบกำหนด ตรวจ `cargo build --workspace --locked` สำเร็จ งานตรวจเทียบที่เหลืออยู่ในตารางด้านล่าง บันทึก CI (ไม่ได้เก็บไว้ใน repo) · บันทึก build (ไม่ได้เก็บไว้ใน repo)
 
 ตารางนี้อัปเดตงานจากรายงานเดิม การเทียบรายการสัญญาทั้ง 149 รายการ กลุ่มตรวจเพิ่มเติม 7 กลุ่ม และชื่อคำสั่ง UI ที่ยังเหลือเป็นงานตรวจรับแยกต่างหาก
 
@@ -687,7 +687,7 @@
 - สแกน `CommandSpec::new` ที่ประกาศ ID เป็นข้อความใน Rust ฝั่ง engine รวมประกาศหลายบรรทัด โดยตัดคำสั่งเทสต์ออก ได้ Doc4Me 836 ID, WordCraft 684 ID และตรงกัน 683 ID ข้อความ `.params(...)` ที่ดึงได้ต่างกัน 149 รายการ การสแกนนี้ไม่ขยาย macro ไม่ติดตามสัญญาที่เก็บในค่าคงที่ และไม่รวมคำสั่ง UI ที่ลงทะเบียนแยก
 - ID ที่พบเฉพาะทะเบียน engine ของ WordCraft คือ `view.interfaceTheme` แต่ Doc4Me รับ ID นี้ใน UI อยู่แล้ว งานที่เหลือคือเทียบแพลตฟอร์มและความสามารถในการค้นพบคำสั่ง
 - ตรวจ handler และเทสต์ของฟีเจอร์สำคัญ รัน CLI ของ Doc4Me กับข้อมูลตัวอย่างสำหรับ HTML `<mark>`, การแปลงข้อความเป็นตาราง และแค็ตตาล็อกชุดภาษา รายงานนี้ยังไม่ได้รันเทสต์เปรียบเทียบแบบสองฝั่งทุกคำสั่ง ข้อความพารามิเตอร์ต่างกันอาจเป็นแค่คำอธิบาย และพฤติกรรมอาจต่างกันได้แม้ข้อความตรงกัน
-- ผล CI เดิมของ Doc4Me ผ่าน 2,906 กรณี ล้มเหลว 0 ข้าม 1 และ `cargo xtask ci` ผ่านทั้ง 6 ขั้น ใช้เป็นฐานสำหรับตรวจ regression ในรอบพอร์ตถัดไป [บันทึก CI](./scratch/doc4me-all-gates.log)
+- ผล CI เดิมของ Doc4Me ผ่าน 2,906 กรณี ล้มเหลว 0 ข้าม 1 และ `cargo xtask ci` ผ่านทั้ง 6 ขั้น ใช้เป็นฐานสำหรับตรวจ regression ในรอบพอร์ตถัดไป บันทึก CI (ไม่ได้เก็บไว้ใน repo)
 
 ## งานที่ยืนยันว่าต้องทำ
 
@@ -695,18 +695,18 @@
 
 | ลำดับ | ฟีเจอร์หรือคำสั่ง | ช่องว่าง | สิ่งที่ต้องทำใน Doc4Me | เกณฑ์ตรวจรับ |
 |---|---|---|---|---|
-| 1 | ปากกาไฮไลต์ข้อความ / `ui.highlighter` | WordCraft ลงสีให้ข้อความที่ลากเลือกได้ต่อเนื่องจนปิดโหมด Doc4Me มีการลงสีครั้งเดียวและมีปากกา Drawing Ink แยกต่างหาก | เพิ่มสถานะปากกาต่อหน้าต่างใน canvas เดิม เชื่อมปุ่ม Home, KeyTip และ Escape แล้วเรียก `format.highlight` เมื่อจบการลากเลือกที่ผู้ใช้เป็นผู้เริ่ม | ลากเลือกสองช่วงต่อกันได้ ยกเลิกด้วย Escape การคลิกหรือเลื่อน caret ไม่ลงสี เอกสารที่ห้ามแก้ไขไม่ถูกเปลี่ยน และ Undo ได้ทีละช่วง [WordCraft](https://github.com/storytold/wordcraft/blob/90587517c/crates/ui-egui/src/app/commands.rs#L790) · [Doc4Me](./doc4me-latest/crates/ui-egui/src/ribbon.rs#L795) |
-| 2 | `format.highlight` | เมื่อไม่ส่งสี WordCraft สลับสีล่าสุดที่เลือก แต่ handler ของ Doc4Me ใช้สีเหลือง | เพิ่มการจำสีล่าสุดและ toggle เมื่อไม่ส่งสี ให้การส่งสีโดยตรงจากสคริปต์ยังลงสีเดิม รองรับ `none` และ validation เดิม | เลือกสีเขียวแล้วใช้คำสั่งไม่ระบุสีกับช่วงใหม่ได้สีเขียว ใช้ซ้ำตาม semantics ของ WordCraft และคำสั่งที่ระบุสียังได้สีที่ระบุ [Doc4Me](./doc4me-latest/crates/engine/src/cmd/format.rs#L396) |
-| 3 | HTML `<mark>` | CLI ของ Doc4Me เก็บเป็น `CharProps.shading` สีเหลือง ส่วน WordCraft เก็บเป็น `CharProps.highlight` | แก้ตัวนำเข้าและตัวส่งออก HTML ให้แยก semantic highlight, สีพื้นหลังของ span และสีพื้นหลังย่อหน้า จัดลำดับเมื่อลักษณะซ้อนกัน | นำเข้าและวาง HTML แล้วบันทึก DOCX เปิดกลับได้ highlight เดิม HTML round-trip ใช้ `<mark>` และ CSS background ของ span ยังเป็น shading [ไฟล์ที่รันจริง](./scratch/doc4me-parity-mark.json) · [WordCraft #11135](https://github.com/storytold/wordcraft/commit/a82db0979) |
-| 4 | `layout.fitOnePage` | Doc4Me เก็บขีดจำกัดข้ามการเปิด DOCX แล้ว แต่ยังไม่คืนโควตาฟอนต์และระยะห่างแยกกันเมื่อนำค่าการจัดรูปแบบเดิมกลับ และช่วงพารามิเตอร์/ลำดับลองปรับต่างกัน | ขยาย metadata แบบอ่านค่าเดิมได้ เพื่อเก็บการจัดรูปแบบก่อนและหลังในตำแหน่งที่เกี่ยวข้อง คืนโควตาเฉพาะองค์ประกอบที่คืนค่าจริง เทียบตาราง candidate, ค่าเริ่มต้นและขอบเขตงานจัดหน้า | ครอบคลุมคืนเฉพาะฟอนต์หรือระยะห่าง สลับย่อหน้า ไม่ย่อข้อความที่ไม่เกี่ยวข้อง เปิด DOCX เก่า/ใหม่ Undo/Redo และย่อลงหนึ่งหน้าเท่านั้น [WordCraft](https://github.com/storytold/wordcraft/blob/90587517c/crates/engine/src/cmd/page/fit_page.rs#L800) · [Doc4Me](./doc4me-latest/crates/engine/src/cmd/page.rs#L608) |
-| 5 | `file.strictReport` / Strict PDF | Doc4Me แจ้งภาพที่หายตอนนำเข้า DOCX ได้แล้ว แต่ยอดรวมไม่รวมภาพที่เกินเพดาน 256 และมีเพียง `truncated` รวม WordCraft มีธงภาพ/อักขระแยกและสาเหตุ `unsupported_format` | เพิ่มตัวนับรายการเฉพาะที่มีเพดานหน่วยความจำและคงขนาดรายการตอบกลับเดิม แยกธงและสาเหตุพร้อมคงฟิลด์เดิม ตรวจต้นทางจากเรื่องและตัวถอดรหัส PDF ที่ใช้งานจริง | ภาพหายต่างกัน 300 ภาพรายงานยอด 300 แสดง 256 และติดธงถูกประเภท ภาพซ้ำไม่ถูกนับเพิ่ม พร้อมทดสอบภาพเสีย รูปแบบที่ไม่รองรับ และไม่มีไฟล์ออกเมื่อ strict ล้ม [WordCraft](https://github.com/storytold/wordcraft/blob/90587517c/crates/engine/src/strict.rs) · [Doc4Me](./doc4me-latest/crates/engine/src/cmd/file.rs#L870) |
-| 6 | `proof.packs`, `proof.installPack`, `proof.removePack` | ตัวแพ็กครบ 75 และมีกฎแบ่งคำ 68 ตามรายการอ้างอิง แต่สัญญาต่างกัน Doc4Me ใช้แค็ตตาล็อกคงที่และ engine ติดตั้งจากโฟลเดอร์ ส่วนเดสก์ท็อปมีเส้นทางดาวน์โหลด WordCraft เปิดเผยการ refresh, progress เป็นไบต์ และข้อผิดพลาดเป็นรายภาษา | คงเส้นทางติดตั้งจากโฟลเดอร์ เพิ่มหรือประกาศสัญญาที่อ่านได้สำหรับสถานะการดาวน์โหลดและ provenance ถ้าพอร์ต refresh ให้ตรวจ index ที่ตรึงไว้และรักษาการให้ผู้ใช้เปิดบริการออนไลน์เอง ตรวจผลการถอนทะเบียนและนโยบายลบโฟลเดอร์ที่แอปสร้างเอง | ทดสอบ 75 แพ็กเดิม การเปลี่ยนภาษาเฉพาะภูมิภาค สถานะระหว่างดาวน์โหลด ข้อผิดพลาด ดาวน์โหลดซ้ำ และถอนแพ็กโดยไม่ลบโฟลเดอร์ผู้ใช้ [WordCraft](https://github.com/storytold/wordcraft/blob/90587517c/crates/engine/src/packs/store.rs) · [Doc4Me](./doc4me-latest/crates/engine/src/cmd/packs.rs#L9) |
-| 7 | `table.split`, `table.fromText`, `table.toText` | Doc4Me แยกเซลล์ตามจำนวนคอลัมน์และปฏิเสธหลายเซลล์ WordCraft มี `rows` และ `mergeFirst` และรองรับตัวคั่นกำหนดเอง ขณะทดสอบ Doc4Me ปฏิเสธ `separator: other` | เพิ่มตัวเลือกใน table model และ handler เดิม ให้ครอบคลุมแถว คอลัมน์ การ merge ก่อน split, ตัวคั่น Unicode และการแปลงเฉพาะแถวที่เลือก | ทดสอบตารางรวมเซลล์ เนื้อหาหลายย่อหน้า ตัวคั่นหลายภาษา แถวที่ไม่ถูกเลือก การบันทึก DOCX เปิดกลับ และ Undo ที่คืน grid ตรงเดิม [Doc4Me](./doc4me-latest/crates/engine/src/cmd/table.rs#L885) |
-| 8 | `layout.columns` | WordCraft มี `apply: selection` และเลือก scope นี้โดยปริยายเมื่อเลือกข้อความใน body Doc4Me รองรับ section, document และ forward | เพิ่ม scope สำหรับ selection ด้วย section breaks ของ Doc4Me ตรวจรูปแบบที่หน้าแคบและคงพารามิเตอร์ apply ที่สคริปต์เดิมระบุไว้ | เลือกข้อความกลางย่อหน้าแล้วข้อความรอบข้างยังใช้คอลัมน์เดิม ต้องคืนค่าด้วย Undo ครั้งเดียว และพิมพ์เอกสารหลังเปิดกลับได้ [Doc4Me](./doc4me-latest/crates/engine/src/cmd/page.rs#L469) · [WordCraft #11768](https://github.com/storytold/wordcraft/commit/14bf3f191) |
-| 9 | `edit.goto` | WordCraft รับ `pageBy` เพื่อไปหน้าสัมพัทธ์จาก caret; Doc4Me มีรูปแบบ jump ของตัวเอง แต่ handler ไม่มี `pageBy` และ CLI คืนตำแหน่งเดิมเมื่อส่งเพียงค่านี้ในเอกสารตัวอย่าง | เพิ่ม alias/พารามิเตอร์ `pageBy` ให้ใช้ print-layout และเส้นทางไปหน้าที่มีอยู่ กำหนด precedence เมื่อส่งทั้ง absolute และ relative | ทดสอบเดินหน้าและถอยหลังในเอกสารหลายหน้า เอกสารถูกจัดหน้าใหม่ และค่าที่เกินหน้าสุดท้าย พร้อมรักษารูปแบบ `to` เดิม [Doc4Me](./doc4me-latest/crates/engine/src/cmd/edit.rs#L1075) |
-| 10 | `insert.quickParts`, `insert.autoText` | WordCraft มีที่เก็บ building blocks ในเอกสารและชุดผลลัพธ์แยกตามขอบเขต Doc4Me ใช้ handler เดียวกันสำหรับชื่อบล็อกและยังต้องเพิ่มขอบเขตเอกสารตามสัญญา upstream | ใช้ representation สำหรับ building blocks ที่ Doc4Me รองรับแล้ว เชื่อม `in: document` กับการบันทึก/เปิดไฟล์ รักษาชื่อซ้ำและลำดับค้นหาแบบกำหนดได้ | ทดสอบบล็อกมีตาราง/ข้อความจัดรูปแบบ ชื่อซ้ำสอง scope, DOCX save/reopen และไม่ปะปนระหว่างสองเอกสาร [Doc4Me](./doc4me-latest/crates/engine/src/cmd/tools.rs#L463) |
-| 11 | ประกาศ `view.interfaceTheme` | มี alias ใน UI ของ Doc4Me แล้ว จุดที่ต่างจาก WordCraft คือชั้นที่ประกาศและการค้นพบจาก engine/CLI | ระบุให้ชัดว่าคำสั่งเป็นของ UI ให้คำสั่งปรากฏใน help/MCP แบบเชื่อมหน้าต่างตามขอบเขตจริงโดยไม่ทำซ้ำ implementation | ทดสอบค่าที่รับ ผลลัพธ์ ระบบเปลี่ยนธีมและการบันทึก preference และให้ CLI headless รายงานความสามารถตามจริง [Doc4Me](./doc4me-latest/crates/ui-egui/src/lib.rs#L1580) |
-| 12 | `ui.recoveryReclaim` / `file.recover` | WordCraft มีขั้นยืนยัน reclaim backups และผลลัพธ์ของคำสั่ง Doc4Me มีรายการกู้คืนและคำสั่ง restore/discard แต่ยังไม่มี handler `ui.recoveryReclaim` | ใส่ทางเข้าจากหน้า Recovery และหน้าต่างยืนยันบนกลไกจัดการสำเนากู้คืนเดิม ระบุไฟล์ที่แอปเป็นเจ้าของและไฟล์ที่กำลังใช้ แยกยกเลิกกับลบจริง | ทดสอบยกเลิก สำเนาที่เปิดอยู่ ไฟล์ที่ไม่ใช่ของแอป ข้อผิดพลาดระหว่างลบ และไม่แตะเอกสารฉบับจริง [WordCraft](https://github.com/storytold/wordcraft/blob/90587517c/crates/ui-egui/src/app/commands.rs#L822) · [Doc4Me](./doc4me-latest/crates/engine/src/recovery.rs#L120) |
+| 1 | ปากกาไฮไลต์ข้อความ / `ui.highlighter` | WordCraft ลงสีให้ข้อความที่ลากเลือกได้ต่อเนื่องจนปิดโหมด Doc4Me มีการลงสีครั้งเดียวและมีปากกา Drawing Ink แยกต่างหาก | เพิ่มสถานะปากกาต่อหน้าต่างใน canvas เดิม เชื่อมปุ่ม Home, KeyTip และ Escape แล้วเรียก `format.highlight` เมื่อจบการลากเลือกที่ผู้ใช้เป็นผู้เริ่ม | ลากเลือกสองช่วงต่อกันได้ ยกเลิกด้วย Escape การคลิกหรือเลื่อน caret ไม่ลงสี เอกสารที่ห้ามแก้ไขไม่ถูกเปลี่ยน และ Undo ได้ทีละช่วง [WordCraft](https://github.com/storytold/wordcraft/blob/90587517c/crates/ui-egui/src/app/commands.rs#L790) · [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/ui-egui/src/ribbon.rs#L795) |
+| 2 | `format.highlight` | เมื่อไม่ส่งสี WordCraft สลับสีล่าสุดที่เลือก แต่ handler ของ Doc4Me ใช้สีเหลือง | เพิ่มการจำสีล่าสุดและ toggle เมื่อไม่ส่งสี ให้การส่งสีโดยตรงจากสคริปต์ยังลงสีเดิม รองรับ `none` และ validation เดิม | เลือกสีเขียวแล้วใช้คำสั่งไม่ระบุสีกับช่วงใหม่ได้สีเขียว ใช้ซ้ำตาม semantics ของ WordCraft และคำสั่งที่ระบุสียังได้สีที่ระบุ [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/format.rs#L396) |
+| 3 | HTML `<mark>` | CLI ของ Doc4Me เก็บเป็น `CharProps.shading` สีเหลือง ส่วน WordCraft เก็บเป็น `CharProps.highlight` | แก้ตัวนำเข้าและตัวส่งออก HTML ให้แยก semantic highlight, สีพื้นหลังของ span และสีพื้นหลังย่อหน้า จัดลำดับเมื่อลักษณะซ้อนกัน | นำเข้าและวาง HTML แล้วบันทึก DOCX เปิดกลับได้ highlight เดิม HTML round-trip ใช้ `<mark>` และ CSS background ของ span ยังเป็น shading ไฟล์ที่รันจริง (ไม่ได้เก็บไว้ใน repo) · [WordCraft #11135](https://github.com/storytold/wordcraft/commit/a82db0979) |
+| 4 | `layout.fitOnePage` | Doc4Me เก็บขีดจำกัดข้ามการเปิด DOCX แล้ว แต่ยังไม่คืนโควตาฟอนต์และระยะห่างแยกกันเมื่อนำค่าการจัดรูปแบบเดิมกลับ และช่วงพารามิเตอร์/ลำดับลองปรับต่างกัน | ขยาย metadata แบบอ่านค่าเดิมได้ เพื่อเก็บการจัดรูปแบบก่อนและหลังในตำแหน่งที่เกี่ยวข้อง คืนโควตาเฉพาะองค์ประกอบที่คืนค่าจริง เทียบตาราง candidate, ค่าเริ่มต้นและขอบเขตงานจัดหน้า | ครอบคลุมคืนเฉพาะฟอนต์หรือระยะห่าง สลับย่อหน้า ไม่ย่อข้อความที่ไม่เกี่ยวข้อง เปิด DOCX เก่า/ใหม่ Undo/Redo และย่อลงหนึ่งหน้าเท่านั้น [WordCraft](https://github.com/storytold/wordcraft/blob/90587517c/crates/engine/src/cmd/page/fit_page.rs#L800) · [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/page.rs#L608) |
+| 5 | `file.strictReport` / Strict PDF | Doc4Me แจ้งภาพที่หายตอนนำเข้า DOCX ได้แล้ว แต่ยอดรวมไม่รวมภาพที่เกินเพดาน 256 และมีเพียง `truncated` รวม WordCraft มีธงภาพ/อักขระแยกและสาเหตุ `unsupported_format` | เพิ่มตัวนับรายการเฉพาะที่มีเพดานหน่วยความจำและคงขนาดรายการตอบกลับเดิม แยกธงและสาเหตุพร้อมคงฟิลด์เดิม ตรวจต้นทางจากเรื่องและตัวถอดรหัส PDF ที่ใช้งานจริง | ภาพหายต่างกัน 300 ภาพรายงานยอด 300 แสดง 256 และติดธงถูกประเภท ภาพซ้ำไม่ถูกนับเพิ่ม พร้อมทดสอบภาพเสีย รูปแบบที่ไม่รองรับ และไม่มีไฟล์ออกเมื่อ strict ล้ม [WordCraft](https://github.com/storytold/wordcraft/blob/90587517c/crates/engine/src/strict.rs) · [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/file.rs#L870) |
+| 6 | `proof.packs`, `proof.installPack`, `proof.removePack` | ตัวแพ็กครบ 75 และมีกฎแบ่งคำ 68 ตามรายการอ้างอิง แต่สัญญาต่างกัน Doc4Me ใช้แค็ตตาล็อกคงที่และ engine ติดตั้งจากโฟลเดอร์ ส่วนเดสก์ท็อปมีเส้นทางดาวน์โหลด WordCraft เปิดเผยการ refresh, progress เป็นไบต์ และข้อผิดพลาดเป็นรายภาษา | คงเส้นทางติดตั้งจากโฟลเดอร์ เพิ่มหรือประกาศสัญญาที่อ่านได้สำหรับสถานะการดาวน์โหลดและ provenance ถ้าพอร์ต refresh ให้ตรวจ index ที่ตรึงไว้และรักษาการให้ผู้ใช้เปิดบริการออนไลน์เอง ตรวจผลการถอนทะเบียนและนโยบายลบโฟลเดอร์ที่แอปสร้างเอง | ทดสอบ 75 แพ็กเดิม การเปลี่ยนภาษาเฉพาะภูมิภาค สถานะระหว่างดาวน์โหลด ข้อผิดพลาด ดาวน์โหลดซ้ำ และถอนแพ็กโดยไม่ลบโฟลเดอร์ผู้ใช้ [WordCraft](https://github.com/storytold/wordcraft/blob/90587517c/crates/engine/src/packs/store.rs) · [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/packs.rs#L9) |
+| 7 | `table.split`, `table.fromText`, `table.toText` | Doc4Me แยกเซลล์ตามจำนวนคอลัมน์และปฏิเสธหลายเซลล์ WordCraft มี `rows` และ `mergeFirst` และรองรับตัวคั่นกำหนดเอง ขณะทดสอบ Doc4Me ปฏิเสธ `separator: other` | เพิ่มตัวเลือกใน table model และ handler เดิม ให้ครอบคลุมแถว คอลัมน์ การ merge ก่อน split, ตัวคั่น Unicode และการแปลงเฉพาะแถวที่เลือก | ทดสอบตารางรวมเซลล์ เนื้อหาหลายย่อหน้า ตัวคั่นหลายภาษา แถวที่ไม่ถูกเลือก การบันทึก DOCX เปิดกลับ และ Undo ที่คืน grid ตรงเดิม [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/table.rs#L885) |
+| 8 | `layout.columns` | WordCraft มี `apply: selection` และเลือก scope นี้โดยปริยายเมื่อเลือกข้อความใน body Doc4Me รองรับ section, document และ forward | เพิ่ม scope สำหรับ selection ด้วย section breaks ของ Doc4Me ตรวจรูปแบบที่หน้าแคบและคงพารามิเตอร์ apply ที่สคริปต์เดิมระบุไว้ | เลือกข้อความกลางย่อหน้าแล้วข้อความรอบข้างยังใช้คอลัมน์เดิม ต้องคืนค่าด้วย Undo ครั้งเดียว และพิมพ์เอกสารหลังเปิดกลับได้ [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/page.rs#L469) · [WordCraft #11768](https://github.com/storytold/wordcraft/commit/14bf3f191) |
+| 9 | `edit.goto` | WordCraft รับ `pageBy` เพื่อไปหน้าสัมพัทธ์จาก caret; Doc4Me มีรูปแบบ jump ของตัวเอง แต่ handler ไม่มี `pageBy` และ CLI คืนตำแหน่งเดิมเมื่อส่งเพียงค่านี้ในเอกสารตัวอย่าง | เพิ่ม alias/พารามิเตอร์ `pageBy` ให้ใช้ print-layout และเส้นทางไปหน้าที่มีอยู่ กำหนด precedence เมื่อส่งทั้ง absolute และ relative | ทดสอบเดินหน้าและถอยหลังในเอกสารหลายหน้า เอกสารถูกจัดหน้าใหม่ และค่าที่เกินหน้าสุดท้าย พร้อมรักษารูปแบบ `to` เดิม [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/edit.rs#L1075) |
+| 10 | `insert.quickParts`, `insert.autoText` | WordCraft มีที่เก็บ building blocks ในเอกสารและชุดผลลัพธ์แยกตามขอบเขต Doc4Me ใช้ handler เดียวกันสำหรับชื่อบล็อกและยังต้องเพิ่มขอบเขตเอกสารตามสัญญา upstream | ใช้ representation สำหรับ building blocks ที่ Doc4Me รองรับแล้ว เชื่อม `in: document` กับการบันทึก/เปิดไฟล์ รักษาชื่อซ้ำและลำดับค้นหาแบบกำหนดได้ | ทดสอบบล็อกมีตาราง/ข้อความจัดรูปแบบ ชื่อซ้ำสอง scope, DOCX save/reopen และไม่ปะปนระหว่างสองเอกสาร [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/tools.rs#L463) |
+| 11 | ประกาศ `view.interfaceTheme` | มี alias ใน UI ของ Doc4Me แล้ว จุดที่ต่างจาก WordCraft คือชั้นที่ประกาศและการค้นพบจาก engine/CLI | ระบุให้ชัดว่าคำสั่งเป็นของ UI ให้คำสั่งปรากฏใน help/MCP แบบเชื่อมหน้าต่างตามขอบเขตจริงโดยไม่ทำซ้ำ implementation | ทดสอบค่าที่รับ ผลลัพธ์ ระบบเปลี่ยนธีมและการบันทึก preference และให้ CLI headless รายงานความสามารถตามจริง [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/ui-egui/src/lib.rs#L1580) |
+| 12 | `ui.recoveryReclaim` / `file.recover` | WordCraft มีขั้นยืนยัน reclaim backups และผลลัพธ์ของคำสั่ง Doc4Me มีรายการกู้คืนและคำสั่ง restore/discard แต่ยังไม่มี handler `ui.recoveryReclaim` | ใส่ทางเข้าจากหน้า Recovery และหน้าต่างยืนยันบนกลไกจัดการสำเนากู้คืนเดิม ระบุไฟล์ที่แอปเป็นเจ้าของและไฟล์ที่กำลังใช้ แยกยกเลิกกับลบจริง | ทดสอบยกเลิก สำเนาที่เปิดอยู่ ไฟล์ที่ไม่ใช่ของแอป ข้อผิดพลาดระหว่างลบ และไม่แตะเอกสารฉบับจริง [WordCraft](https://github.com/storytold/wordcraft/blob/90587517c/crates/ui-egui/src/app/commands.rs#L822) · [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/recovery.rs#L120) |
 
 ## งานเทียบเพิ่มเติมจากการเปลี่ยนแปลงของ WordCraft
 
@@ -772,7 +772,7 @@
 
 ตรวจการรับและใช้ค่า `to` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทียบ inline กับวัตถุลอย ขอบเขต selection และ Undo
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/objects.rs#L445)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/objects.rs#L445)
 
   ````{"width"?: pt, "height"?: pt, "x"?: pt, "y"?: pt, "page"?: n} (x/y: the top-left on page `page` (0-based, default its page); moving an inline object floats it)````
 
@@ -787,7 +787,7 @@
 
 ตรวจการรับและใช้ค่า `to` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทียบ inline กับวัตถุลอย ขอบเขต selection และ Undo
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/objects.rs#L448)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/objects.rs#L448)
 
   ````{"x": pt, "y": pt, "page"?: n} (Ctrl+drag: copy the selected object to this page point; the original and clipboard stay unchanged)````
 
@@ -806,7 +806,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เรียกผ่าน entry point ปกติด้วยค่าต่างกันและเทียบผลเอกสาร ผลตอบกลับและข้อผิดพลาด
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/canvas.rs#L77)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/canvas.rs#L77)
 
   ````{"index": n, "x"?: pt, "y"?: pt, "width"?: pt, "height"?: pt, "delete"?: bool} (moves, resizes or removes member `index` of the selected canvas; x/y from the canvas's top-left; with no change, returns the members)````
 
@@ -823,7 +823,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทียบเอกสารปัจจุบัน เอกสารใหม่ และค่าหลังเปิดแอปใหม่
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/defaults.rs#L26)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/defaults.rs#L26)
 
   ````{} — clears Doc4Me's saved font, paragraph, page and style defaults for new blank documents````
 
@@ -840,7 +840,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทียบเอกสารปัจจุบันและเอกสารใหม่ ตรวจ style, default และ Undo
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/design.rs#L70)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/design.rs#L70)
 
   ````{"delta": pt (-1638..1638, not 0) | "percent": number (-99..1000, not 0)} (exactly one; scales explicit style sizes and the document default; direct run formatting stays as is)````
 
@@ -855,7 +855,7 @@
 
 ตรวจการรับและใช้ค่า `scope` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทียบเอกสารปัจจุบันและเอกสารใหม่ ตรวจ style, default และ Undo
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/design.rs#L82)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/design.rs#L82)
 
   ````{} — save this document's body font and size as the defaults for new documents````
 
@@ -870,7 +870,7 @@
 
 ตรวจการรับและใช้ค่า `name` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทียบเอกสารปัจจุบันและเอกสารใหม่ ตรวจ style, default และ Undo
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/design.rs#L60)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/design.rs#L60)
 
   ````—````
 
@@ -887,7 +887,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เรียกผ่าน entry point ปกติด้วยค่าต่างกันและเทียบผลเอกสาร ผลตอบกลับและข้อผิดพลาด
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/file.rs#L196)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/file.rs#L196)
 
   ````{"path": [n], "story"?: Story}````
 
@@ -904,7 +904,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทียบข้อความ selection และ Undo/Redo เมื่อส่งและไม่ส่งตัวเลือก รวมค่าผิด
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/edit.rs#L169)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/edit.rs#L169)
 
   ````{"text": string, "matchCase"?: bool, "wholeWord"?: bool, "matchPrefix"?: bool, "matchSuffix"?: bool, "ignorePunct"?: bool, "ignoreSpace"?: bool, "fuzzy"?: bool (Sounds like (Japanese)), "wildcards"?: bool, "special"?: bool (^p ^t ^# … codes, default true), "regex"?: bool}````
 
@@ -919,7 +919,7 @@
 
 ทำตามงานลำดับ 9 และเทสต์สัญญาทั้งเก่าและใหม่ เทียบข้อความ selection และ Undo/Redo เมื่อส่งและไม่ส่งตัวเลือก รวมค่าผิด
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/edit.rs#L209)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/edit.rs#L209)
 
   ````{"page"?: n, "bookmark"?: string, "paragraph"?: n, "to"?: "p3" | "s2" | "l10" | "s2p3" | "p3l4" | "+2" | "-1" | "%50" (Word's Go To destinations; a bare number is a page)}````
 
@@ -934,7 +934,7 @@
 
 ตรวจการรับและใช้ค่า `privateClipboard` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทียบข้อความ selection และ Undo/Redo เมื่อส่งและไม่ส่งตัวเลือก รวมค่าผิด
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/edit.rs#L136)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/edit.rs#L136)
 
   ````{"text"?: string, "html"?: string, "rtf"?: string}````
 
@@ -949,7 +949,7 @@
 
 ตรวจการรับและใช้ค่า `html`, `privateClipboard`, `rtf` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทียบข้อความ selection และ Undo/Redo เมื่อส่งและไม่ส่งตัวเลือก รวมค่าผิด
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/edit.rs#L143)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/edit.rs#L143)
 
   ````{"text"?: string}````
 
@@ -964,7 +964,7 @@
 
 ตรวจการรับและใช้ค่า `privateClipboard` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทียบข้อความ selection และ Undo/Redo เมื่อส่งและไม่ส่งตัวเลือก รวมค่าผิด
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/edit.rs#L137)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/edit.rs#L137)
 
   ````{"text"?: string, "html"?: string, "rtf"?: string} (a copied table is inserted inside the destination cell)````
 
@@ -979,7 +979,7 @@
 
 ตรวจการรับและใช้ค่า `picture`, `privateClipboard` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทียบข้อความ selection และ Undo/Redo เมื่อส่งและไม่ส่งตัวเลือก รวมค่าผิด
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/paste.rs#L29)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/paste.rs#L29)
 
   ````{"as"?: "formatted"|"rtf"|"html"|"text", "text"?: string, "html"?: string, "rtf"?: string}````
 
@@ -994,7 +994,7 @@
 
 ตรวจการรับและใช้ค่า `remaining`, `replaced`, `selected` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทียบข้อความ selection และ Undo/Redo เมื่อส่งและไม่ส่งตัวเลือก รวมค่าผิด
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/edit.rs#L196)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/edit.rs#L196)
 
   ````{"text": string, "with": string, …options of edit.replaceAll}````
 
@@ -1009,7 +1009,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทียบข้อความ selection และ Undo/Redo เมื่อส่งและไม่ส่งตัวเลือก รวมค่าผิด
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/edit.rs#L207)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/edit.rs#L207)
 
   ````{"text": string, "with": string (^p ^t ^& ^c …; \\1 with wildcards), …options of edit.find}````
 
@@ -1024,7 +1024,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทียบข้อความ selection และ Undo/Redo เมื่อส่งและไม่ส่งตัวเลือก รวมค่าผิด
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/edit.rs#L102)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/edit.rs#L102)
 
   ````{"count": n (1 = newest step; n undoes the newest n steps, at most the undo depth)}````
 
@@ -1041,7 +1041,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เรียกผ่าน entry point ปกติด้วยค่าต่างกันและเทียบผลเอกสาร ผลตอบกลับและข้อผิดพลาด
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/equation.rs#L49)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/equation.rs#L49)
 
   ````{"before": n, "after": n} (equation units removed on each side of the caret)````
 
@@ -1058,7 +1058,7 @@
 
 ตรวจการรับและใช้ค่า `force`, `save` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทสต์ผลลัพธ์ ไฟล์ต้นฉบับ งานที่ยังไม่บันทึก และการยกเลิก
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/file.rs#L165)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/file.rs#L165)
 
   ````—````
 
@@ -1073,7 +1073,7 @@
 
 ตรวจการรับและใช้ค่า `force`, `id` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทสต์ผลลัพธ์ ไฟล์ต้นฉบับ งานที่ยังไม่บันทึก และการยกเลิก
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/file.rs#L171)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/file.rs#L171)
 
   ````—````
 
@@ -1088,7 +1088,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทสต์ผลลัพธ์ ไฟล์ต้นฉบับ งานที่ยังไม่บันทึก และการยกเลิก
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/file.rs#L54)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/file.rs#L54)
 
   ````{"password": string (Word documents are saved encrypted with it) | null or "" (saved unencrypted)}````
 
@@ -1103,7 +1103,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทสต์ผลลัพธ์ ไฟล์ต้นฉบับ งานที่ยังไม่บันทึก และการยกเลิก
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/file.rs#L60)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/file.rs#L60)
 
   ````{"path": string, "strict"?: bool, "markup"?: bool (Print Markup: tracked changes marked up and each page scaled down beside the comments in balloons; default file.printMarkup)}````
 
@@ -1118,7 +1118,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทสต์ผลลัพธ์ ไฟล์ต้นฉบับ งานที่ยังไม่บันทึก และการยกเลิก
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/file.rs#L72)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/file.rs#L72)
 
   ````{"path": string, "page"?: n (1-based), "scale"?: px per pt, "strict"?: bool, "markup"?: bool (the page with its comments in balloons beside it; default file.printMarkup)}````
 
@@ -1133,7 +1133,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทสต์ผลลัพธ์ ไฟล์ต้นฉบับ งานที่ยังไม่บันทึก และการยกเลิก
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/tools.rs#L390)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/tools.rs#L390)
 
   ````{"remove"?: ["comments", "revisions", "properties", "hidden", "headers"]}````
 
@@ -1148,7 +1148,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทสต์ผลลัพธ์ ไฟล์ต้นฉบับ งานที่ยังไม่บันทึก และการยกเลิก
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/file.rs#L34)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/file.rs#L34)
 
   ````{"template"?: "blank|sample|letter|resume|report|memo"}````
 
@@ -1163,7 +1163,7 @@
 
 ตรวจการรับและใช้ค่า `data`, `password`, `replaceBlank` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทสต์ผลลัพธ์ ไฟล์ต้นฉบับ งานที่ยังไม่บันทึก และการยกเลิก
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/tools.rs#L418)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/tools.rs#L418)
 
   ````{"path": string}````
 
@@ -1178,7 +1178,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทสต์ผลลัพธ์ ไฟล์ต้นฉบับ งานที่ยังไม่บันทึก และการยกเลิก
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/file.rs#L37)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/file.rs#L37)
 
   ````{"path": string, "data"?: base64 (the file's bytes; `path` then only names it), "password"?: string (for a password-protected Word document), "remote"?: bool (the source is a cloud download; Save asks where to keep a local copy)}````
 
@@ -1193,7 +1193,7 @@
 
 ตรวจการรับและใช้ค่า `customDictionary`, `defaultFileLocation`, `pasteAdjustsSpacing` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทสต์ผลลัพธ์ ไฟล์ต้นฉบับ งานที่ยังไม่บันทึก และการยกเลิก
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/options.rs#L22)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/options.rs#L22)
 
   ````{"pane"?: "general|display|proofing|save|typography|language|accessibility|advanced|trustCenter|agents", "author"?: string, "initials"?: string, "units"?: "inches|centimeters|millimeters|points|picas|auto" (auto: follows the region), "region"?: string (locale tag such as pl-PL; auto follows the system), "dictionariesFolder"?: string (folder of Hunspell .aff/.dic files searched first; auto searches the system locations), "userTemplatesFolder"?: folder | null (File › New's personal templates), "defaultFont"?: font name | "auto", "defaultFontSize"?: points 1–1638 | "auto" (new blank documents), "defaultLanguage"?: BCP 47 tag | "auto" (new blank documents), "typingReplacesSelection"?: bool, "insertKeyOvertype"?: bool, "overtype"?: bool, "marks"?: {"tabs"?: bool, "spaces"?: bool, "paragraphs"?: bool, "hidden"?: bool}, "checkSpelling"?: bool, "markGrammar"?: bool, "ignoreUppercase"?: bool, "ignoreNumbers"?: bool, "ignoreInternet"?: bool, "addWords"?: [string], "removeWords"?: [string], "pasteSame"|"pasteBetween"|"pasteOther"?: "keep|merge|text" (Paste within this document, between documents, from other programs), "logicalCursor"?: bool, "rtlDefault"?: bool (Bidirectional text), "grammarRules"?: {"capitalization"|"repeated"|"wordForms"|"punctuation"|"spacing"?: bool} (Writing Style › Settings)} — with any setting it changes them and opens nothing; without, it opens File › Options (at `pane`). Returns the settings.````
 
@@ -1208,7 +1208,7 @@
 
 ตรวจการรับและใช้ค่า `compress`, `pagesPerSheet`, `paper` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทสต์ผลลัพธ์ ไฟล์ต้นฉบับ งานที่ยังไม่บันทึก และการยกเลิก
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/file.rs#L87)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/file.rs#L87)
 
   ````{"path": string, "range"?: "all" | "current" | "selection" (the pages the selection touches) | "custom", "pages"?: "1-3,5" (implies custom), "parity"?: "all" | "odd" | "even", "copies"?: 1-999, "collate"?: bool (default true)}````
 
@@ -1223,7 +1223,7 @@
 
 ตรวจการรับและใช้ค่า `linkTarget`, `value` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทสต์ผลลัพธ์ ไฟล์ต้นฉบับ งานที่ยังไม่บันทึก และการยกเลิก
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/file.rs#L184)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/file.rs#L184)
 
   ````{"title"?, "subject"?, "author"?, "keywords"?, "comments"?, "category"?, "custom"?: {name: string | null (removes)}}````
 
@@ -1238,7 +1238,7 @@
 
 ตรวจการรับและใช้ค่า `stop` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทสต์ผลลัพธ์ ไฟล์ต้นฉบับ งานที่ยังไม่บันทึก และการยกเลิก
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/tools.rs#L392)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/tools.rs#L392)
 
   ````{"mode": "none|readOnly|comments|trackedChanges"}````
 
@@ -1253,7 +1253,7 @@
 
 ตรวจการรับและใช้ค่า `reclaimBackups` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทสต์ผลลัพธ์ ไฟล์ต้นฉบับ งานที่ยังไม่บันทึก และการยกเลิก
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/tools.rs#L415)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/tools.rs#L415)
 
   ````{"restore"?: recoveryId, "discard"?: recoveryId, "refresh"?: true}; desktop only````
 
@@ -1268,7 +1268,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทสต์ผลลัพธ์ ไฟล์ต้นฉบับ งานที่ยังไม่บันทึก และการยกเลิก
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/file.rs#L31)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/file.rs#L31)
 
   ````{"name": string (document name without its extension)}````
 
@@ -1283,7 +1283,7 @@
 
 ตรวจการรับและใช้ค่า `copy`, `flattenRadioControls`, `format`, `ifUnchanged`, `metricFontNotices`, `strict` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทสต์ผลลัพธ์ ไฟล์ต้นฉบับ งานที่ยังไม่บันทึก และการยกเลิก
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/file.rs#L47)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/file.rs#L47)
 
   ````{"path"?: string, "password"?: string (encrypt this and later saves with it, as file.encrypt does), "markup"?: bool (Print Markup for a PDF, PNG, HTML, Markdown or text copy: comments shown; default file.printMarkup)}````
 
@@ -1298,7 +1298,7 @@
 
 ตรวจการรับและใช้ค่า `copy`, `flattenRadioControls`, `format`, `strict` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทสต์ผลลัพธ์ ไฟล์ต้นฉบับ งานที่ยังไม่บันทึก และการยกเลิก
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/file.rs#L51)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/file.rs#L51)
 
   ````{"path": string, "password"?: string, "markup"?: bool (as file.save)}````
 
@@ -1313,7 +1313,7 @@
 
 ทำตามงานลำดับ 5 และเทสต์สัญญาทั้งเก่าและใหม่ เทสต์ผลลัพธ์ ไฟล์ต้นฉบับ งานที่ยังไม่บันทึก และการยกเลิก
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/file.rs#L57)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/file.rs#L57)
 
   ````{"page"?: n (1-based), "markup"?: bool} — reports missing glyphs and unreadable pictures````
 
@@ -1330,7 +1330,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เรียกผ่าน entry point ปกติด้วยค่าต่างกันและเทียบผลเอกสาร ผลตอบกลับและข้อผิดพลาด
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/font.rs#L22)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/font.rs#L22)
 
   ````{} → {"missing": [{"font": string, "shownAs": [string], "metricCompatible": bool, "download"?: object}]} — fonts absent from the current layout````
 
@@ -1347,7 +1347,7 @@
 
 ทำตามงานลำดับ 2 และเทสต์สัญญาทั้งเก่าและใหม่ เทียบคุณสมบัติ run ของช่วงเป้าหมาย ช่วงรอบข้าง ค่าเริ่มต้นและ Undo
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/format.rs#L128)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/format.rs#L128)
 
   ````{"color": "yellow|brightGreen|turquoise|pink|blue|red|darkBlue|teal|green|violet|darkRed|darkYellow|gray50|gray25|black|none"}````
 
@@ -1362,7 +1362,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทียบคุณสมบัติ run ของช่วงเป้าหมาย ช่วงรอบข้าง ค่าเริ่มต้นและ Undo
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/format.rs#L163)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/format.rs#L163)
 
   ````{"props": CharProps, "clear"?: ["shading"|"border"|"underlineColor"]}````
 
@@ -1377,7 +1377,7 @@
 
 ตรวจการรับและใช้ค่า `scope` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทียบคุณสมบัติ run ของช่วงเป้าหมาย ช่วงรอบข้าง ค่าเริ่มต้นและ Undo
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/defaults.rs#L14)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/defaults.rs#L14)
 
   ````{"props": CharProps} — saved for new blank documents````
 
@@ -1392,7 +1392,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทียบคุณสมบัติ run ของช่วงเป้าหมาย ช่วงรอบข้าง ค่าเริ่มต้นและ Undo
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/format.rs#L58)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/format.rs#L58)
 
   ````{"color": "RRGGBB" | "auto"} (auto follows the text colour)````
 
@@ -1409,7 +1409,7 @@
 
 ทำตามงานลำดับ 10 และเทสต์สัญญาทั้งเก่าและใหม่ บันทึก DOCX เปิดกลับ ตรวจเนื้อหา รูปแบบ ตำแหน่ง และ Undo
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/tools.rs#L466)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/tools.rs#L466)
 
   ````{"save"?: name, "insert"?: name}````
 
@@ -1424,7 +1424,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ บันทึก DOCX เปิดกลับ ตรวจเนื้อหา รูปแบบ ตำแหน่ง และ Undo
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/insert.rs#L76)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/insert.rs#L76)
 
   ````{"page"?: number (0-based; default: the caret's section)} → {story}; creates the page's footer if missing and enters it````
 
@@ -1439,7 +1439,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ บันทึก DOCX เปิดกลับ ตรวจเนื้อหา รูปแบบ ตำแหน่ง และ Undo
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/insert.rs#L74)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/insert.rs#L74)
 
   ````{"page"?: number (0-based; default: the caret's section)} → {story}; creates the page's header if missing and enters it````
 
@@ -1454,7 +1454,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ บันทึก DOCX เปิดกลับ ตรวจเนื้อหา รูปแบบ ตำแหน่ง และ Undo
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/citations.rs#L351)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/citations.rs#L351)
 
   ````{"to": "heading|bookmark|figure|table", "target": string (text / name / number), "show"?: "text|page|number|aboveBelow"} or {} to list targets````
 
@@ -1469,7 +1469,7 @@
 
 ตรวจการรับและใช้ค่า `language` แล้วเพิ่มเฉพาะส่วนที่ยังขาด บันทึก DOCX เปิดกลับ ตรวจเนื้อหา รูปแบบ ตำแหน่ง และ Undo
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/insert.rs#L107)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/insert.rs#L107)
 
   ````{"format"?: "M/d/yyyy", "update"?: bool}````
 
@@ -1484,7 +1484,7 @@
 
 ตรวจการรับและใช้ค่า `distance`, `font`, `keep`, `position` แล้วเพิ่มเฉพาะส่วนที่ยังขาด บันทึก DOCX เปิดกลับ ตรวจเนื้อหา รูปแบบ ตำแหน่ง และ Undo
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/insert.rs#L127)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/insert.rs#L127)
 
   ````{"lines"?: n (0 = none)}````
 
@@ -1499,7 +1499,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ บันทึก DOCX เปิดกลับ ตรวจเนื้อหา รูปแบบ ตำแหน่ง และ Undo
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/insert.rs#L72)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/insert.rs#L72)
 
   ````{"page"?: number (0-based; default: the caret's section)} → {story}; enters the footer shown on that page, creating it if missing````
 
@@ -1514,7 +1514,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ บันทึก DOCX เปิดกลับ ตรวจเนื้อหา รูปแบบ ตำแหน่ง และ Undo
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/insert.rs#L70)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/insert.rs#L70)
 
   ````{"page"?: number (0-based; default: the caret's section)} → {story}; enters the header shown on that page, creating it if missing````
 
@@ -1529,7 +1529,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ บันทึก DOCX เปิดกลับ ตรวจเนื้อหา รูปแบบ ตำแหน่ง และ Undo
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/insert.rs#L53)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/insert.rs#L53)
 
   ````{"url"?: string} | {"bookmark": name} | {"heading": body block} | {"top": true}, "text"?: string (a web link or a place in this document)````
 
@@ -1544,7 +1544,7 @@
 
 ทำตามงานลำดับ 10 และเทสต์สัญญาทั้งเก่าและใหม่ บันทึก DOCX เปิดกลับ ตรวจเนื้อหา รูปแบบ ตำแหน่ง และ Undo
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/tools.rs#L463)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/tools.rs#L463)
 
   ````{"save"?: name (from the selection), "insert"?: name, "delete"?: name} → list````
 
@@ -1559,7 +1559,7 @@
 
 ตรวจการรับและใช้ค่า `header`, `style`, `values` แล้วเพิ่มเฉพาะส่วนที่ยังขาด บันทึก DOCX เปิดกลับ ตรวจเนื้อหา รูปแบบ ตำแหน่ง และ Undo
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/tools.rs#L518)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/tools.rs#L518)
 
   ````{"csv"?: string}````
 
@@ -1574,7 +1574,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ บันทึก DOCX เปิดกลับ ตรวจเนื้อหา รูปแบบ ตำแหน่ง และ Undo
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/wordart.rs#L22)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/wordart.rs#L22)
 
   ````{"text"?: string, "style"?: WordArt style id (see format.textEffects), "transform"?: "textArchUp"|"textArchDown"|"textCircle"|"textWave1"|… (a DrawingML preset text warp)}````
 
@@ -1591,7 +1591,7 @@
 
 ทำตามงานลำดับ 8 และเทสต์สัญญาทั้งเก่าและใหม่ เทียบ section, layout พิมพ์ และ Undo ด้วยเอกสารหลายหน้า
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/page.rs#L36)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/page.rs#L36)
 
   ````{"count": 1-12, "space"?: pt, "separator"?: bool, "preset"?: "left|right", "widths"?: [[width pt, space after pt], …] (unequal columns; sets the count), "apply"?: "section|document|forward"}````
 
@@ -1606,7 +1606,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทียบ section, layout พิมพ์ และ Undo ด้วยเอกสารหลายหน้า
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/page.rs#L98)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/page.rs#L98)
 
   ````{"value"?: bool (default: toggle)} — the section being edited (or the caret's)````
 
@@ -1621,7 +1621,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทียบ section, layout พิมพ์ และ Undo ด้วยเอกสารหลายหน้า
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/page.rs#L106)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/page.rs#L106)
 
   ````{"value"?: bool (default: toggle)} — the whole document````
 
@@ -1636,7 +1636,7 @@
 
 ทำตามงานลำดับ 4 และเทสต์สัญญาทั้งเก่าและใหม่ เทียบ section, layout พิมพ์ และ Undo ด้วยเอกสารหลายหน้า
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/page.rs#L33)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/page.rs#L33)
 
   ````{"maxDeltaPt"?: points (0–3), "stepPt"?: points (0.25–1), "adjustSpacing"?: bool} — reduce the print page count by one````
 
@@ -1651,7 +1651,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทียบ section, layout พิมพ์ และ Undo ด้วยเอกสารหลายหน้า
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/tools.rs#L535)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/tools.rs#L535)
 
   ````{"value"?: bool (true: use the previous section's; false: give this section its own copy; default: toggle), "footer"?: bool (default: what the caret is in, else the header), "section"?: n (0-based; default: the section being edited, else the caret's)} → {linked, section, story}````
 
@@ -1666,7 +1666,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทียบ section, layout พิมพ์ และ Undo ด้วยเอกสารหลายหน้า
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/page.rs#L113)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/page.rs#L113)
 
   ````{"format"?: "decimal|lowerRoman|upperRoman|lowerLetter|upperLetter|thaiNumbers|thaiLetters|…", "start"?: n|null (null: continue from previous section), "continue"?: bool} — left out stays; no parameters returns the section being edited````
 
@@ -1681,7 +1681,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทียบ section, layout พิมพ์ และ Undo ด้วยเอกสารหลายหน้า
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/page.rs#L73)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/page.rs#L73)
 
   ````{"section"?: SectionProps}````
 
@@ -1696,7 +1696,7 @@
 
 ตรวจการรับและใช้ค่า `scope` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทียบ section, layout พิมพ์ และ Undo ด้วยเอกสารหลายหน้า
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/defaults.rs#L20)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/defaults.rs#L20)
 
   ````{"section"?: SectionProps} — saves the current section, or the supplied section, for new blank documents````
 
@@ -1711,7 +1711,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทียบ section, layout พิมพ์ และ Undo ด้วยเอกสารหลายหน้า
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/page.rs#L35)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/page.rs#L35)
 
   ````{"name"?: "Letter|Legal|A4|…", "width"?: pt, "height"?: pt}````
 
@@ -1726,7 +1726,7 @@
 
 ตรวจการรับและใช้ค่า `value` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทียบ section, layout พิมพ์ และ Undo ด้วยเอกสารหลายหน้า
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/page.rs#L82)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/page.rs#L82)
 
   ````—````
 
@@ -1743,7 +1743,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เรียกผ่าน entry point ปกติด้วยค่าต่างกันและเทียบผลเอกสาร ผลตอบกลับและข้อผิดพลาด
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/lists.rs#L20)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/lists.rs#L20)
 
   ````{"levels": [{"format"?: "decimal|lowerLetter|upperLetter|lowerRoman|upperRoman|decimalZero|ordinal|bullet|none", "text"?: "%1.%2." (%n = level n's number; the bullet character for bullet), "start"?: n, "restartAfter"?: 0-8 (0 = never; omit = the level above), "style"?: paragraph style linked to the level | null, "align"?: "left|center|right", "alignedAt"?: pt, "indentAt"?: pt, "follow"?: "tab|space|nothing", "tabAt"?: pt | null, "font"?: string | null, "bold"?: bool, "italic"?: bool, "size"?: pt | null, "underline"?: bool, "color"?: "RRGGBB" | null, "legal"?: bool}, …] (index = level, up to 9; fields left out keep the base list's), "num"?: list id to change in place (default: a new list), "apply"?: bool (default true: number the selected paragraphs), "name"?: string}````
 
@@ -1758,7 +1758,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เรียกผ่าน entry point ปกติด้วยค่าต่างกันและเทียบผลเอกสาร ผลตอบกลับและข้อผิดพลาด
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/lists.rs#L23)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/lists.rs#L23)
 
   ````{"num"?: list id (default: the caret's list)} → {"num", "levels": [as list.define]}````
 
@@ -1773,7 +1773,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เรียกผ่าน entry point ปกติด้วยค่าต่างกันและเทียบผลเอกสาร ผลตอบกลับและข้อผิดพลาด
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/lists.rs#L26)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/lists.rs#L26)
 
   ````{"preset": "headings" | "article" | "outlineHeadings" | "chapter"} — a new list linked to Heading 1–9````
 
@@ -1790,7 +1790,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทียบแถวผู้รับ ผล merge และสถานะงานที่ยังไม่บันทึกเมื่อยกเลิก
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/mailings.rs#L68)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/mailings.rs#L68)
 
   ````{"rows"?: [{field: value}] | [[value]], "fields"?: [string]}````
 
@@ -1805,7 +1805,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทียบแถวผู้รับ ผล merge และสถานะงานที่ยังไม่บันทึกเมื่อยกเลิก
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/mailings.rs#L190)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/mailings.rs#L190)
 
   ````{"rules"?: [{"field": string, "op": "equal|notEqual|less|greater|lessOrEqual|greaterOrEqual|blank|notBlank|contains|notContains", "value"?: string, "join"?: "and|or"}], "sort"?: [{"field": string, "descending"?: bool}]} (Doc4Me-compatible Filter and Sort command)````
 
@@ -1820,7 +1820,7 @@
 
 ตรวจการรับและใช้ค่า `text` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทียบแถวผู้รับ ผล merge และสถานะงานที่ยังไม่บันทึกเมื่อยกเลิก
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/mailings.rs#L137)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/mailings.rs#L137)
 
   ````—````
 
@@ -1835,7 +1835,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทียบแถวผู้รับ ผล merge และสถานะงานที่ยังไม่บันทึกเมื่อยกเลิก
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/mailings.rs#L161)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/mailings.rs#L161)
 
   ````{"path"?: string (save the merged document), "from"?: n, "to"?: n, "records"?: "all|current", "current"?: bool (only the record Preview Results shows), "blankLines"?: bool (default false: a paragraph whose merge fields came out empty, with nothing else in it, is left out — Word's "Don't print blank lines when data fields are empty")}````
 
@@ -1850,7 +1850,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทียบแถวผู้รับ ผล merge และสถานะงานที่ยังไม่บันทึกเมื่อยกเลิก
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/mailings.rs#L206)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/mailings.rs#L206)
 
   ````{"text"?: string, "product"?: "letter-3x10|letter-2x10|letter-2x7|letter-2x5|letter-4x20|a4-3x7|a4-2x7|a4-3x8|a4-2x4", "rows"?: n, "cols"?: n, "fromRecipients"?: bool, "single"?: {"row": n, "col": n}}````
 
@@ -1865,7 +1865,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทียบแถวผู้รับ ผล merge และสถานะงานที่ยังไม่บันทึกเมื่อยกเลิก
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/mailings.rs#L176)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/mailings.rs#L176)
 
   ````{"from"?: n, "to"?: n, "records"?: "all|current", "current"?: bool, "blankLines"?: bool} — merge and open Print````
 
@@ -1880,7 +1880,7 @@
 
 ตรวจการรับและใช้ค่า `encoding` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทียบแถวผู้รับ ผล merge และสถานะงานที่ยังไม่บันทึกเมื่อยกเลิก
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/mailings.rs#L55)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/mailings.rs#L55)
 
   ````{"csv"?: string, "path"?: string (.csv/.tsv/.txt, or a .xlsx/.xlsm/.ods workbook), "data"?: base64 (a file's bytes, as for path), "sheet"?: name | number (1 = first; a workbook with several sheets and no sheet answers {"sheets": [...], "chooseSheet": true} and loads nothing), "headers"?: bool (default true: the first non-blank row names the fields; false: fields are Column 1…N), "rows"?: [{field: value}] | [[value]], "fields"?: [string] (column order; required with array rows), "headerSource"?: path | "headerFields"?: [string] (Header Options: the field names, from a header source's first row or listed; every data row is then a record)}````
 
@@ -1895,7 +1895,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทียบแถวผู้รับ ผล merge และสถานะงานที่ยังไม่บันทึกเมื่อยกเลิก
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/mailings.rs#L193)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/mailings.rs#L193)
 
   ````{"sort"?: [{"field": string, "descending"?: bool}]} | {"field": string, "descending"?: bool} (keeps the current filter)````
 
@@ -1912,7 +1912,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เรียกผ่าน entry point ปกติด้วยค่าต่างกันและเทียบผลเอกสาร ผลตอบกลับและข้อผิดพลาด
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/objects.rs#L316)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/objects.rs#L316)
 
   ````{"path": string} — write the file carried by the selected embedded object````
 
@@ -1929,7 +1929,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เรียกผ่าน entry point ปกติด้วยค่าต่างกันและเทียบผลเอกสาร ผลตอบกลับและข้อผิดพลาด
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/para.rs#L27)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/para.rs#L27)
 
   ````{"value": "left|center|right|justify|distribute|thaiDistribute (as seen on the page) | start|end (reading direction)"}````
 
@@ -1944,7 +1944,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เรียกผ่าน entry point ปกติด้วยค่าต่างกันและเทียบผลเอกสาร ผลตอบกลับและข้อผิดพลาด
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/para.rs#L158)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/para.rs#L158)
 
   ````{"kind": "bottom|top|left|right|none|all|outside|inside|horizontalLine", "width"?: pt, "color"?: "RRGGBB", "style"?: "single|double|dotted|dashed|thick|triple|dotDash|wave", "sides"?: Sides} where Sides = {"top"|"left"|"bottom"|"right"|"between": {"style"?, "width"?: pt, "color"?: "RRGGBB"} | null}: exactly these sides (others off), instead of `kind`````
 
@@ -1959,7 +1959,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เรียกผ่าน entry point ปกติด้วยค่าต่างกันและเทียบผลเอกสาร ผลตอบกลับและข้อผิดพลาด
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/tools.rs#L601)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/tools.rs#L601)
 
   ````{"char"?: one character (default ★), "font"?: family (empty = paragraph font), "size"?: pt, "bold"?: bool, "italic"?: bool, "color"?: "RRGGBB" | "auto", "align"?: "left|center|right"} (extended settings create a private list; char-only calls keep their existing toggle behavior)````
 
@@ -1974,7 +1974,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เรียกผ่าน entry point ปกติด้วยค่าต่างกันและเทียบผลเอกสาร ผลตอบกลับและข้อผิดพลาด
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/para.rs#L131)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/para.rs#L131)
 
   ````{"kind"?: "numbered|numberedParen|upperLetter|lowerLetter|lowerRoman|outline|thaiNumbers|thaiLetters|thaiCounting", "off"?: bool}````
 
@@ -1989,7 +1989,7 @@
 
 ตรวจการรับและใช้ค่า `align`, `left`, `onPage`, `right` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เรียกผ่าน entry point ปกติด้วยค่าต่างกันและเทียบผลเอกสาร ผลตอบกลับและข้อผิดพลาด
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/para.rs#L184)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/para.rs#L184)
 
   ````{"props": ParaProps}````
 
@@ -2004,7 +2004,7 @@
 
 ตรวจการรับและใช้ค่า `scope` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เรียกผ่าน entry point ปกติด้วยค่าต่างกันและเทียบผลเอกสาร ผลตอบกลับและข้อผิดพลาด
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/defaults.rs#L17)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/defaults.rs#L17)
 
   ````{"props": ParaProps} — saved for new blank documents````
 
@@ -2019,7 +2019,7 @@
 
 ตรวจการรับและใช้ค่า `paragraph` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เรียกผ่าน entry point ปกติด้วยค่าต่างกันและเทียบผลเอกสาร ผลตอบกลับและข้อผิดพลาด
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/para.rs#L153)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/para.rs#L153)
 
   ````{"color": "RRGGBB" | null}````
 
@@ -2034,7 +2034,7 @@
 
 ตรวจการรับและใช้ค่า `afterAuto`, `beforeAuto` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เรียกผ่าน entry point ปกติด้วยค่าต่างกันและเทียบผลเอกสาร ผลตอบกลับและข้อผิดพลาด
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/para.rs#L88)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/para.rs#L88)
 
   ````{"before"?: pt, "after"?: pt}````
 
@@ -2051,7 +2051,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ ใช้ภาพเดียวกัน เทียบคุณสมบัติ การเรนเดอร์ และการเปิดกลับ
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/objects.rs#L353)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/objects.rs#L353)
 
   ````{"color"?: "RRGGBB", "width"?: px}````
 
@@ -2066,7 +2066,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ ใช้ภาพเดียวกัน เทียบคุณสมบัติ การเรนเดอร์ และการเปิดกลับ
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/objects.rs#L175)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/objects.rs#L175)
 
   ````{"left"?, "top"?, "right"?, "bottom"? (fractions 0–0.45), "width"?: pt, "height"?: pt (new display size in the same undo step)}````
 
@@ -2081,7 +2081,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ ใช้ภาพเดียวกัน เทียบคุณสมบัติ การเรนเดอร์ และการเปิดกลับ
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/objects.rs#L260)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/objects.rs#L260)
 
   ````{"effect": "blur|sharpen|invert|posterize|pixelate"}````
 
@@ -2096,7 +2096,7 @@
 
 ตรวจการรับและใช้ค่า `original` แล้วเพิ่มเฉพาะส่วนที่ยังขาด ใช้ภาพเดียวกัน เทียบคุณสมบัติ การเรนเดอร์ และการเปิดกลับ
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/objects.rs#L161)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/objects.rs#L161)
 
   ````{"width"?: pt, "height"?: pt, "lockAspect"?: bool, "scale"?: percent}````
 
@@ -2111,7 +2111,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ ใช้ภาพเดียวกัน เทียบคุณสมบัติ การเรนเดอร์ และการเปิดกลับ
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/objects.rs#L347)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/objects.rs#L347)
 
   ````{"style": "simpleFrame|thickFrame|rounded|softEdge|shadow"}````
 
@@ -2128,7 +2128,7 @@
 
 ทำตามงานลำดับ 6 และเทสต์สัญญาทั้งเก่าและใหม่ เทียบผลลัพธ์และสถานะบน headless/desktop ทั้งเมื่อติดตั้งและไม่มีพจนานุกรม
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/packs.rs#L24)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/packs.rs#L24)
 
   ````{"locale": string, "folder": absolute local folder containing a matching Hunspell .aff and .dic pair and optional hyphenation.pat}````
 
@@ -2143,7 +2143,7 @@
 
 ทำตามงานลำดับ 6 และเทสต์สัญญาทั้งเก่าและใหม่ เทียบผลลัพธ์และสถานะบน headless/desktop ทั้งเมื่อติดตั้งและไม่มีพจนานุกรม
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/packs.rs#L9)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/packs.rs#L9)
 
   ````—````
 
@@ -2158,7 +2158,7 @@
 
 ทำตามงานลำดับ 6 และเทสต์สัญญาทั้งเก่าและใหม่ เทียบผลลัพธ์และสถานะบน headless/desktop ทั้งเมื่อติดตั้งและไม่มีพจนานุกรม
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/packs.rs#L28)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/packs.rs#L28)
 
   ````{"locale": string} — unregister the pack and restore normal dictionary lookup````
 
@@ -2175,7 +2175,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทียบ field/citation ตำแหน่งเป้าหมาย และการเปิดกลับ
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/citations.rs#L294)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/citations.rs#L294)
 
   ````{"tag"?: string, "source"?: Source (added if new), "pages"?: string}````
 
@@ -2190,7 +2190,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทียบ field/citation ตำแหน่งเป้าหมาย และการเปิดกลับ
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/citations.rs#L334)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/citations.rs#L334)
 
   ````{"entry"?: string (the long citation; default the selection), "short"?: string (the short citation; default the long one), "category"?: 1-16 (default 1, Cases)}````
 
@@ -2205,7 +2205,7 @@
 
 ตรวจการรับและใช้ค่า `import` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทียบ field/citation ตำแหน่งเป้าหมาย และการเปิดกลับ
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/citations.rs#L292)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/citations.rs#L292)
 
   ````{"add"?: Source, "remove"?: tag} → list````
 
@@ -2220,7 +2220,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทียบ field/citation ตำแหน่งเป้าหมาย และการเปิดกลับ
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/citations.rs#L345)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/citations.rs#L345)
 
   ````{"category"?: 0-16 (0 = All: one table per category in use, each under its name), "passim"?: bool (default true: five or more pages read "passim"), "leader"?: "dot|hyphen|underscore|middleDot|none", "names"?: [16 strings] (headings for the categories the user hasn't renamed, e.g. Word's names in the interface language)}````
 
@@ -2235,7 +2235,7 @@
 
 ตรวจการรับและใช้ค่า `pageNumbers`, `tabLeader` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทียบ field/citation ตำแหน่งเป้าหมาย และการเปิดกลับ
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/citations.rs#L327)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/citations.rs#L327)
 
   ````{"label"?: string (captions with this label; default Figure), "style"?: string (Options › Style: paragraphs of this style instead), "identifier"?: "A"-"Z" (Options › Table entry fields: TC fields with this \f letter), "includeLabel"?: bool (default true: "Figure 1: …"; false drops the label and number), "pages"?: bool (default true), "rightAlign"?: bool (default true), "leader"?: "dot|hyphen|underscore|middleDot|none"}````
 
@@ -2250,7 +2250,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทียบ field/citation ตำแหน่งเป้าหมาย และการเปิดกลับ
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/references.rs#L14)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/references.rs#L14)
 
   ````{"levels"?: 1-9, "title"?: string, "pageNumbers"?: bool, "rightAlign"?: bool, "tabLeader"?: "dot|hyphen|underscore|none", "hyperlinks"?: bool, "headingStyles"?: bool, "outlineLevels"?: bool, "tcFields"?: bool, "styleLevels"?: {style name: 1-9}} (replaces an existing table; {} updates it)````
 
@@ -2265,7 +2265,7 @@
 
 ตรวจการรับและใช้ค่า `all` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทียบ field/citation ตำแหน่งเป้าหมาย และการเปิดกลับ
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/references.rs#L95)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/references.rs#L95)
 
   ````—````
 
@@ -2282,7 +2282,7 @@
 
 ตรวจการรับและใช้ค่า `next` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทียบ selection, Track Changes/Comment และ permission ก่อนและหลัง
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/review.rs#L39)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/review.rs#L39)
 
   ````—````
 
@@ -2297,7 +2297,7 @@
 
 ตรวจการรับและใช้ค่า `stopTracking` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทียบ selection, Track Changes/Comment และ permission ก่อนและหลัง
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/review.rs#L37)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/review.rs#L37)
 
   ````—````
 
@@ -2312,7 +2312,7 @@
 
 ตรวจการรับและใช้ค่า `resolved` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทียบ selection, Track Changes/Comment และ permission ก่อนและหลัง
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/review.rs#L15)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/review.rs#L15)
 
   ````{"id"?: n, "all"?: bool}````
 
@@ -2327,7 +2327,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทียบ selection, Track Changes/Comment และ permission ก่อนและหลัง
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/review.rs#L14)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/review.rs#L14)
 
   ````{"id": n, "text": string}````
 
@@ -2342,7 +2342,7 @@
 
 ตรวจการรับและใช้ค่า `glossarySkipped`, `scope` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทียบ selection, Track Changes/Comment และ permission ก่อนและหลัง
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/tools.rs#L632)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/tools.rs#L632)
 
   ````{"lang"?: "en-US|en-GB|pl-PL|fr-FR|…" (BCP 47; default en-US), "noProof"?: bool, "detect"?: bool (detect language automatically, a preference), "default"?: bool (also the document's default language)}````
 
@@ -2357,7 +2357,7 @@
 
 ตรวจการรับและใช้ค่า `preferred` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทียบ selection, Track Changes/Comment และ permission ก่อนและหลัง
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/tools.rs#L635)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/tools.rs#L635)
 
   ````{"lang": BCP 47 language tag} — saved for new blank documents without changing the open document````
 
@@ -2372,7 +2372,7 @@
 
 ตรวจการรับและใช้ค่า `next` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทียบ selection, Track Changes/Comment และ permission ก่อนและหลัง
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/review.rs#L40)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/review.rs#L40)
 
   ````—````
 
@@ -2387,7 +2387,7 @@
 
 ตรวจการรับและใช้ค่า `stopTracking` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทียบ selection, Track Changes/Comment และ permission ก่อนและหลัง
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/review.rs#L38)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/review.rs#L38)
 
   ````—````
 
@@ -2402,7 +2402,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทียบ selection, Track Changes/Comment และ permission ก่อนและหลัง
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/review.rs#L13)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/review.rs#L13)
 
   ````{"id": n, "text": string}````
 
@@ -2417,7 +2417,7 @@
 
 ตรวจการรับและใช้ค่า `id`, `value` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทียบ selection, Track Changes/Comment และ permission ก่อนและหลัง
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/review.rs#L16)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/review.rs#L16)
 
   ````—````
 
@@ -2432,7 +2432,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทียบ selection, Track Changes/Comment และ permission ก่อนและหลัง
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/protect.rs#L27)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/protect.rs#L27)
 
   ````{"mode"?: "none|readOnly|comments|trackedChanges|forms" (start enforcing; "none" stops), "formatting"?: bool (limit formatting to unlocked styles), "lockedStyles"?: [style id or name] (the styles that can't be applied; every other style is unlocked), "password"?: string (set when enforcing; required to stop a password-protected document), "stop"?: bool, "exception"?: "add" (the selection stays editable for everyone) | "remove" (exceptions touching the selection) | "removeAll"} → state````
 
@@ -2447,7 +2447,7 @@
 
 ตรวจการรับและใช้ค่า `wrap` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทียบ selection, Track Changes/Comment และ permission ก่อนและหลัง
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/review.rs#L91)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/review.rs#L91)
 
   ````—````
 
@@ -2462,7 +2462,7 @@
 
 ตรวจการรับและใช้ค่า `commentDisplay`, `moveFromColor`, `moveFromMark`, `moveToColor`, `moveToMark`, `trackMoves` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทียบ selection, Track Changes/Comment และ permission ก่อนและหลัง
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/review.rs#L80)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/review.rs#L80)
 
   ````{"comments"?: bool, "ink"?: bool, "insertionsDeletions"?: bool, "formatting"?: bool, "balloons"?: "revisions|inline|commentsAndFormatting", "insertMark"?: "underline|doubleUnderline|bold|italic|strikethrough|colorOnly|none", "insertColor"?: "byAuthor" | "RRGGBB", "deleteMark"?: "strikethrough|doubleStrikethrough|hidden|caret|hash|underline|colorOnly", "deleteColor"?: "byAuthor" | "RRGGBB", "changedLines"?: "outside|left|right|none", "changedLinesColor"?: "auto" | "RRGGBB", "trackFormatting"?: bool} → the options (omit all to read them)````
 
@@ -2479,7 +2479,7 @@
 
 ตรวจการรับและใช้ค่า `whole` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทียบ anchor/focus ใน body ตารางและ story อื่น พร้อมตรวจ dirty
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/caret.rs#L59)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/caret.rs#L59)
 
   ````—````
 
@@ -2494,7 +2494,7 @@
 
 ตรวจการรับและใช้ค่า `end` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทียบ anchor/focus ใน body ตารางและ story อื่น พร้อมตรวจ dirty
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/caret.rs#L69)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/caret.rs#L69)
 
   ````—````
 
@@ -2509,7 +2509,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทียบ anchor/focus ใน body ตารางและ story อื่น พร้อมตรวจ dirty
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/caret.rs#L64)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/caret.rs#L64)
 
   ````{"unit": "word|sentence|paragraph", "start": Pos, "end": Pos, "pos": Pos}````
 
@@ -2524,7 +2524,7 @@
 
 ตรวจการรับและใช้ค่า `pos` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทียบ anchor/focus ใน body ตารางและ story อื่น พร้อมตรวจ dirty
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/caret.rs#L67)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/caret.rs#L67)
 
   ````—````
 
@@ -2539,7 +2539,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทียบ anchor/focus ใน body ตารางและ story อื่น พร้อมตรวจ dirty
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/canvas.rs#L73)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/canvas.rs#L73)
 
   ````{"index"?: n|null} — selects a member by index, or clears the member selection````
 
@@ -2554,7 +2554,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทียบ anchor/focus ใน body ตารางและ story อื่น พร้อมตรวจ dirty
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/tools.rs#L645)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/tools.rs#L645)
 
   ````—````
 
@@ -2571,7 +2571,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทียบคุณสมบัติวัตถุ การเรนเดอร์ และ DOCX round-trip
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/connectors.rs#L48)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/connectors.rs#L48)
 
   ````{"start"?: end, "end"?: end} end: {"path": [..], "off": n, "site"?: n} (glue to that body shape's connection site; nearest one when omitted) | {"x": pt, "y": pt, "page"?: n} (drag the end there: it glues to a shape's site within 12 pt, else stays free there) | null (unglue)````
 
@@ -2586,7 +2586,7 @@
 
 ตรวจการรับและใช้ค่า `angle`, `focus`, `gradient`, `pos`, `rotateWithShape`, `scaled`, `stops`, `tile`, `type` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทียบคุณสมบัติวัตถุ การเรนเดอร์ และ DOCX round-trip
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/objects.rs#L492)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/objects.rs#L492)
 
   ````{"color"?: "RRGGBB" | null, "transparency"?: %} (a selected drawing canvas: its background color)````
 
@@ -2601,7 +2601,7 @@
 
 ตรวจการรับและใช้ค่า `cap` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทียบคุณสมบัติวัตถุ การเรนเดอร์ และ DOCX round-trip
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/objects.rs#L513)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/objects.rs#L513)
 
   ````{"color"?: "RRGGBB" | null, "width"?: pt, "transparency"?: %, "dash"?: "solid|dot|dash|longDash|dashDot", "arrowStart"?: bool, "arrowEnd"?: bool} (a selected drawing canvas: its border color and width)````
 
@@ -2616,7 +2616,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทียบคุณสมบัติวัตถุ การเรนเดอร์ และ DOCX round-trip
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/objects.rs#L165)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/objects.rs#L165)
 
   ````{"degrees": number, "flipH"?: bool, "flipV"?: bool}````
 
@@ -2631,7 +2631,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทียบคุณสมบัติวัตถุ การเรนเดอร์ และ DOCX round-trip
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/objects.rs#L162)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/objects.rs#L162)
 
   ````{"width"?: pt, "height"?: pt, "lockAspect"?: bool, "scale"?: percent}````
 
@@ -2648,7 +2648,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เรียกผ่าน entry point ปกติด้วยค่าต่างกันและเทียบผลเอกสาร ผลตอบกลับและข้อผิดพลาด
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/smart_art.rs#L123)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/smart_art.rs#L123)
 
   ````{"variant": "accent1|accent2|accent3|accent4|accent5|accent6|colorful"}````
 
@@ -2665,7 +2665,7 @@
 
 ตรวจการรับและใช้ค่า `style`, `value` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เรียกผ่าน entry point ปกติด้วยค่าต่างกันและเทียบผลเอกสาร ผลตอบกลับและข้อผิดพลาด
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/para.rs#L229)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/para.rs#L229)
 
   ````—````
 
@@ -2680,7 +2680,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เรียกผ่าน entry point ปกติด้วยค่าต่างกันและเทียบผลเอกสาร ผลตอบกลับและข้อผิดพลาด
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/para.rs#L195)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/para.rs#L195)
 
   ````{"style": string, "chr"?: CharProps, "para"?: ParaProps, "name"?: string, "next"?: string, "basedOn"?: style | null, "list"?: {"num"?: id, "kind"?: kind} | null, "listLevel"?: 0..8, "clear"?: ["shading"|"borders"], "resetFormatting"?: bool}````
 
@@ -2695,7 +2695,7 @@
 
 ตรวจการรับและใช้ค่า `scope`, `style` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เรียกผ่าน entry point ปกติด้วยค่าต่างกันและเทียบผลเอกสาร ผลตอบกลับและข้อผิดพลาด
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/defaults.rs#L23)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/defaults.rs#L23)
 
   ````{} — saves this document's style sheet for new blank documents````
 
@@ -2712,7 +2712,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทียบ grid, span, ข้อมูลในเซลล์ และ DOCX round-trip รวม selection หลายเซลล์
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/tools.rs#L572)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/tools.rs#L572)
 
   ````{"page"?: n, "x0"?, "y0"?, "x1"?, "y1"?: pt, "style"?, "width"?, "color"?, "kind"?, "scope"?} (coordinates paint a nearby edge or straight stroke; without coordinates applies table.borders)````
 
@@ -2727,7 +2727,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทียบ grid, span, ข้อมูลในเซลล์ และ DOCX round-trip รวม selection หลายเซลล์
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/table.rs#L60)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/table.rs#L60)
 
   ````{"kind": "all|outside|inside|insideHorizontal|insideVertical|none|top|bottom|left|right", "style"?: "single|double|dotted|dashed|thick|triple|dotDash|wave|none", "width"?: pt, "color"?: "RRGGBB", "scope"?: "selection|table"} (an explicit cell selection is respected; without one the legacy default is the whole table)````
 
@@ -2742,7 +2742,7 @@
 
 ทำตามงานลำดับ 7 และเทสต์สัญญาทั้งเก่าและใหม่ เทียบ grid, span, ข้อมูลในเซลล์ และ DOCX round-trip รวม selection หลายเซลล์
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/table.rs#L177)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/table.rs#L177)
 
   ````{"separator"?: "tab|comma"}````
 
@@ -2757,7 +2757,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทียบ grid, span, ข้อมูลในเซลล์ และ DOCX round-trip รวม selection หลายเซลล์
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/table_mouse.rs#L51)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/table_mouse.rs#L51)
 
   ````{"page": n, "x": pt, "y": pt, "toX": pt, "toY": pt, "reach"?: pt} (a drag from the move handle past a table's top-left corner: the table floats where it's dropped, the text wrapping around it; tables in the main text only)````
 
@@ -2772,7 +2772,7 @@
 
 ตรวจการรับและใช้ค่า `wrapping` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทียบ grid, span, ข้อมูลในเซลล์ และ DOCX round-trip รวม selection หลายเซลล์
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/table.rs#L166)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/table.rs#L166)
 
   ````{"align"?: "left|center|right", "rtl"?: bool, "width"?: pt|null, "widthPct"?: percent, "indent"?: pt, "rowHeight"?: pt|null, "rowHeightRule"?: "atLeast|exact", "allowBreak"?: bool, "headerRow"?: bool, "columnWidth"?: pt, "cellWidth"?: pt|null, "valign"?: "top|center|bottom"} (row, column and cell settings apply to the caret's; without settings it returns the current ones)````
 
@@ -2787,7 +2787,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทียบ grid, span, ข้อมูลในเซลล์ และ DOCX round-trip รวม selection หลายเซลล์
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/table.rs#L118)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/table.rs#L118)
 
   ````{"value"?: bool} (selected rows; repeated headers must form a prefix at the table's start)````
 
@@ -2802,7 +2802,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทียบ grid, span, ข้อมูลในเซลล์ และ DOCX round-trip รวม selection หลายเซลล์
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/table_resize.rs#L30)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/table_resize.rs#L30)
 
   ````{"page": n, "x": pt, "y": pt, "toX": pt, "toY": pt, "shift"?: bool, "ctrl"?: bool, "reach"?: pt} (a mouse drag in page points, 0-based page, starting on a table border or the resize handle: a column border moves (the column to its right gives or takes the difference, so the table keeps its width; with ctrl the columns right of it share it in proportion; with shift, or on the table's right edge, only the column left of it changes); the table's left edge moves a left-aligned table's indent, the first column making up the difference (a centred or right-aligned table keeps its alignment: only the first column changes); with cells of the table selected, a border of theirs moves only in their rows; a row's bottom border sets that row's height; the handle just outside the bottom-right corner scales every column and the rows on that page. `reach` (default 3) is how near the start has to be.)````
 
@@ -2817,7 +2817,7 @@
 
 ตรวจการรับและใช้ค่า `anchorRow`, `extend` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทียบ grid, span, ข้อมูลในเซลล์ และ DOCX round-trip รวม selection หลายเซลล์
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/table_mouse.rs#L43)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/table_mouse.rs#L43)
 
   ````{"page": n, "x": pt, "y": pt, "toX"?: pt, "toY"?: pt, "add"?: bool, "reach"?: pt} (a click in page points, 0-based page, on a selection area of a table in the caret's story: just above a column selects the column, left of a row the row, along a cell's left edge inside it the cell, the move handle past the top-left corner the table; with toX/toY (a drag) every column, row or cell from there to that point; with `add` (Cmd/Ctrl) a column joins the columns already selected, side by side or not, or leaves them if it was one. `reach` (default 3) is the column borders' resize reach, which the cell areas keep clear of.)````
 
@@ -2832,7 +2832,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทียบ grid, span, ข้อมูลในเซลล์ และ DOCX round-trip รวม selection หลายเซลล์
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/table.rs#L137)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/table.rs#L137)
 
   ````{"column"?: n, "descending"?: bool, "header"?: bool}````
 
@@ -2847,7 +2847,7 @@
 
 ทำตามงานลำดับ 7 และเทสต์สัญญาทั้งเก่าและใหม่ เทียบ grid, span, ข้อมูลในเซลล์ และ DOCX round-trip รวม selection หลายเซลล์
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/table.rs#L31)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/table.rs#L31)
 
   ````{"columns"?: n}````
 
@@ -2862,7 +2862,7 @@
 
 ทำตามงานลำดับ 7 และเทสต์สัญญาทั้งเก่าและใหม่ เทียบ grid, span, ข้อมูลในเซลล์ และ DOCX round-trip รวม selection หลายเซลล์
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/table.rs#L139)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/table.rs#L139)
 
   ````{"separator"?: "tab|comma|paragraph"}````
 
@@ -2879,7 +2879,7 @@
 
 ตรวจการรับและใช้ค่า `paragraphs`, `raw` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทียบข้อความหนึ่งบรรทัดและหลายบรรทัด รูปแบบ และจำนวน Undo
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/text.rs#L13)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/text.rs#L13)
 
   ````{"text": string}````
 
@@ -2894,7 +2894,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทียบข้อความหนึ่งบรรทัดและหลายบรรทัด รูปแบบ และจำนวน Undo
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/text.rs#L57)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/text.rs#L57)
 
   ````{"code": string (decimal digits), "ansi"?: 874 | 1250–1258, "oem"?: 437 | 737 | 850 | 852 | 857 | 866}````
 
@@ -2911,7 +2911,7 @@
 
 ตรวจการรับและใช้ค่า `addInitialCapsException`, `autoAddInitialCaps`, `boldItalic`, `deleteInitialCapsException`, `doubleSpacePeriod`, `headingStyles`, `tabIndent` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เรียกผ่าน entry point ปกติด้วยค่าต่างกันและเทียบผลเอกสาร ผลตอบกลับและข้อผิดพลาด
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/tools.rs#L369)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/tools.rs#L369)
 
   ````{"enabled"?: bool (all of AutoCorrect), "replaceText"|"capSentences"|"capCells"|"capDays"|"smartQuotes"|"fractions"|"ordinals"|"dashes"|"links"|"bullets"|"numbering"|"borderLines"?: bool, "autoFormat"?: {"headings"|"lists"|"bullets"|"otherStyles"|"quotes"|"ordinals"|"fractions"|"dashes"|"emphasis"|"links"|"preserveStyles"?: bool} (the AutoFormat tab), "add"?: {"from": string, "to": string} (adds or replaces an entry), "delete"?: string (an entry's "from", built in or added), "addException"?: string, "deleteException"?: string} → options, entries and exceptions````
 
@@ -2926,7 +2926,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เรียกผ่าน entry point ปกติด้วยค่าต่างกันและเทียบผลเอกสาร ผลตอบกลับและข้อผิดพลาด
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/tools.rs#L365)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/tools.rs#L365)
 
   ````{"query"?: string} → {matches: [{id, label, location, shortcut}]} (every word in label, location or id; at most 50); no query opens Search Commands````
 
@@ -2943,7 +2943,7 @@
 
 ตรวจการรับและใช้ค่า `value` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทียบผลคำสั่งกับ UI ที่วาดจริง และการเก็บ preference
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/view.rs#L48)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/view.rs#L48)
 
   ````—````
 
@@ -2958,7 +2958,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทียบผลคำสั่งกับ UI ที่วาดจริง และการเก็บ preference
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/view.rs#L123)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/view.rs#L123)
 
   ````{"value": "document|green|cream|gray"}````
 
@@ -2973,7 +2973,7 @@
 
 ตรวจการรับและใช้ค่า `window` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทียบผลคำสั่งกับ UI ที่วาดจริง และการเก็บ preference
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/view.rs#L181)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/view.rs#L181)
 
   ````{"value"?: bool} (omit to toggle; with one window open, a second one opens to compare with)````
 
@@ -2988,7 +2988,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทียบผลคำสั่งกับ UI ที่วาดจริง และการเก็บ preference
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/view.rs#L156)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/view.rs#L156)
 
   ````{"value"?: bool} (omit to toggle)````
 
@@ -3003,7 +3003,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทียบผลคำสั่งกับ UI ที่วาดจริง และการเก็บ preference
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/view.rs#L102)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/view.rs#L102)
 
   ````{"dock"?: "left|right|float"}````
 
@@ -3018,7 +3018,7 @@
 
 ตรวจการรับและใช้ค่า `id` แล้วเพิ่มเฉพาะส่วนที่ยังขาด เทียบผลคำสั่งกับ UI ที่วาดจริง และการเก็บ preference
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/view.rs#L191)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/view.rs#L191)
 
   ````{"window": n} (1 is the first window; New Window opens 2, 3…)````
 
@@ -3033,7 +3033,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทียบผลคำสั่งกับ UI ที่วาดจริง และการเก็บ preference
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/view.rs#L186)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/view.rs#L186)
 
   ````{"value"?: bool} (omit to toggle; scrolls the windows shown side by side together)````
 
@@ -3048,7 +3048,7 @@
 
 เทียบค่าเริ่มต้น ค่าที่อนุญาต ขอบเขต และผลลัพธ์ ถ้าพฤติกรรมตรงกันให้อัปเดตเฉพาะสัญญาที่ประกาศ เทียบผลคำสั่งกับ UI ที่วาดจริง และการเก็บ preference
 
-- [Doc4Me](./doc4me-latest/crates/engine/src/cmd/view.rs#L113)
+- [Doc4Me](https://github.com/veevie55/doc4me/blob/9007fa717/crates/engine/src/cmd/view.rs#L113)
 
   ````{"value": "system|grayscale|subpixel"}````
 
