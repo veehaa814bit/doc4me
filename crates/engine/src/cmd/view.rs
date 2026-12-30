@@ -176,9 +176,9 @@ pub fn specs() -> Vec<CommandSpec> {
             .key("Mod+Alt+S")
             .params(r#"{"value"?: bool} (omit to toggle)"#)
             .pure(),
-        CommandSpec::new("view.arrangeAll", "Arrange All", "View › Window", |s, _| window(s, json!({"window": "arrange"}))).pure(),
+        CommandSpec::new("view.arrangeAll", "Arrange All", "View › Window", |s, _| window(s, json!({"window": "arrange"}))).when(needs_windows).pure(),
         // The app window: Ctrl+F10 maximizes it or puts it back, Alt+F5 puts it back (Word).
-        CommandSpec::new("view.maximizeWindow", "Maximize", "View › Window", |s, _| window(s, json!({"window": "maximize"}))).key("Mod+F10").pure(),
+        CommandSpec::new("view.maximizeWindow", "Maximize", "View › Window", |s, _| window(s, json!({"window": "maximize"}))).key("Mod+F10").when(needs_windows).pure(),
         // The window fills the screen, OS-level full screen. F11 as in browsers and most desktop apps.
         CommandSpec::new("view.fullScreen", "Full Screen", "View › Window", |s, v| toggle(s, v, |x| &mut x.full_screen))
             .params(r#"{"value"?: bool}"#)
@@ -196,18 +196,18 @@ pub fn specs() -> Vec<CommandSpec> {
         .pure(),
         CommandSpec::new("view.restoreWindow", "Restore Down", "View › Window", |s, _| window(s, json!({"window": "restore"})))
             .key(super::non_mac("Alt+F5"))
-            .pure(),
+            .when(needs_windows).pure(),
         CommandSpec::new("view.sideBySide", "View Side by Side", "View › Window", |s, v| {
             let document = other_document(s, v)?;
             window(s, json!({"window": "sideBySide", "value": v.get("value"), "with": v.get("window"), "beside": document}))
         })
         .params(r#"{"value"?: bool (omit to toggle), "document"?: n (the open document to show beside this one; default the one opened before it), "window"?: n (this document's window to compare with; with one document open the default is the next one, and a second opens if there is none)}"#)
-        .pure(),
+        .when(needs_windows).pure(),
         CommandSpec::new("view.syncScroll", "Synchronous Scrolling", "View › Window", |s, v| {
             window(s, json!({"window": "syncScroll", "value": v.get("value")}))
         })
         .params(r#"{"value"?: bool} (omit to toggle; scrolls the windows shown side by side together)"#)
-        .pure(),
+        .when(needs_windows).pure(),
         CommandSpec::new("view.switchWindows", "Switch Windows", "View › Window", |s, v| {
             if let Some(id) = v.get("id").filter(|x| !x.is_null()) {
                 s.activate(id.as_u64().ok_or_else(|| CmdError::Params("`id` must be an open document's id".into()))?)?;
@@ -222,12 +222,12 @@ pub fn specs() -> Vec<CommandSpec> {
         .pure(),
         CommandSpec::new("view.nextWindow", "Next Window", "View › Window", |s, _| window(s, json!({"window": "switch", "to": "next"})))
             .key("Mod+F6")
-            .pure(),
+            .when(needs_windows).pure(),
         CommandSpec::new("view.previousWindow", "Previous Window", "View › Window", |s, _| {
             window(s, json!({"window": "switch", "to": "previous"}))
         })
         .key("Mod+Shift+F6")
-        .pure(),
+        .when(needs_windows).pure(),
         CommandSpec::new("view.collapseRibbon", "Collapse the Ribbon", "View", |s, _| {
             s.push_ui_request(json!({"ui": "collapseRibbon"}));
             sel_result(s)
@@ -381,6 +381,10 @@ fn zoom(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 /// A View › Window request for the interface; headless, nothing to show.
+fn needs_windows(s: &Session) -> Option<&'static str> {
+    (!s.has_windows).then_some("only the app has windows to arrange")
+}
+
 fn window(s: &mut Session, req: Value) -> CmdResult {
     s.push_ui_request(req);
     sel_result(s)

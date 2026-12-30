@@ -250,13 +250,17 @@ fn insert_field(s: &mut Session, instr: &str, placeholder: &str) -> CmdResult {
 
 /// Parse CSV (RFC 4180-ish: quotes, doubled quotes, commas/semicolons/tabs).
 pub fn parse_csv(text: &str) -> Vec<Vec<String>> {
-    let first = text.lines().next().unwrap_or("");
+    // The separator is the one its first record that isn't blank uses most; a quoted name in it can
+    // span lines.
     let mut quoted = false;
     let mut unquoted = String::new();
-    for c in first.chars() {
+    for c in text.split_inclusive(['\n', '\r']).skip_while(|line| line.trim().is_empty()).flat_map(str::chars) {
         if c == '"' {
             quoted = !quoted;
         } else if !quoted {
+            if matches!(c, '\n' | '\r') {
+                break;
+            }
             unquoted.push(c);
         }
     }
@@ -355,16 +359,21 @@ fn table_from_rows(fields: Option<&Vec<Value>>, arr: &[Value]) -> Result<(Vec<St
 /// or the workbook's sheet names when it has several and none was chosen.
 type SourceRows = Result<(Vec<Vec<String>>, Value), Vec<String>>;
 
+/// The records of a list given as text. Blank lines before the header row aren't records; a list
+/// without a header row keeps them.
+fn source_csv(text: &str, v: &Value) -> Vec<Vec<String>> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let blank = if p::bool(v, "headers") == Some(false) {
+        0
+    } else {
+        text.split_inclusive(['\n', '\r']).take_while(|line| line.trim().is_empty()).map(str::len).sum()
+    };
+    parse_csv(text.get(blank..).unwrap_or_default())
+}
+
 fn read_source(v: &Value) -> Result<SourceRows, CmdError> {
     if let Some(c) = p::str(v, "csv") {
-        let c = c.strip_prefix('\u{feff}').unwrap_or(c);
-        // Blank lines before the header row; a list without one keeps its blank records.
-        let blank = if p::bool(v, "headers") == Some(false) {
-            0
-        } else {
-            c.split_inclusive(['\n', '\r']).take_while(|line| line.trim().is_empty()).map(str::len).sum()
-        };
-        return Ok(Ok((parse_csv(c.get(blank..).unwrap_or_default()), Value::Null)));
+        return Ok(Ok((source_csv(c, v), Value::Null)));
     }
     let (bytes, ext) = if let Some(d) = p::str(v, "data") {
         let b = super::insert::base64_decode(d.trim()).ok_or_else(|| CmdError::Params("`data` isn't valid base64".into()))?;
@@ -380,7 +389,7 @@ fn read_source(v: &Value) -> Result<SourceRows, CmdError> {
             Some(label) => doc4me_formats::txt::decode_as(&bytes, label).ok_or_else(|| CmdError::Params(format!("unknown `encoding` `{label}`")))?,
             None => crate::io::decode_text(&bytes),
         };
-        return Ok(Ok((parse_csv(&text), Value::Null)));
+        return Ok(Ok((source_csv(&text, v), Value::Null)));
     }
     use doc4me_formats::sheet::{Pick, read_rows, sheet_names};
     let pick = match v.get("sheet") {
@@ -1851,6 +1860,25 @@ mod tests {
         let r = parse_csv("Name,City\n\"Smith, Ann\",Paris\r\nBo,\"Oslo \"\"N\"\"\"\n\n");
         assert_eq!(r, vec![vec!["Name", "City"], vec!["Smith, Ann", "Paris"], vec!["Bo", "Oslo \"N\""]]);
         assert_eq!(parse_csv("a;b\n1;2")[1], vec!["1", "2"]);
+    }
+
+    #[test]
+    fn csv_delimiter_comes_from_the_first_record_with_text() {
+        assert_eq!(parse_csv(" \nName,Email\nAda,ada@example.com")[1], ["Name", "Email"]);
+        assert_eq!(parse_csv("\"First, last,\nname\";City\nAnn;Paris\n")[1], ["Ann", "Paris"]);
+        assert_eq!(parse_csv("\r\n\t\r\na;b")[1..], [["a", "b"]]);
+        assert!(parse_csv(" \n \r").iter().all(|r| r.len() == 1));
+    }
+
+    #[test]
+    fn blank_lines_before_the_header_row_are_left_out_of_a_file_too() {
+        let csv = "\n\r\nName;City\nAnn;Paris\n";
+        for v in [json!({"csv": csv}), json!({"data": super::super::insert::base64_encode(csv.as_bytes()), "path": "list.csv"})] {
+            let Ok(Ok((rows, _))) = read_source(&v) else { panic!("{v}") };
+            assert_eq!(rows[0], ["Name", "City"], "{v}");
+        }
+        let Ok(Ok((rows, _))) = read_source(&json!({"csv": " \nAnn\n", "headers": false})) else { panic!() };
+        assert_eq!(rows.len(), 2);
     }
 
     #[test]

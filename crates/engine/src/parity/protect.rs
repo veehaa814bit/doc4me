@@ -340,3 +340,58 @@ fn form_fields_state_and_find_next_region() {
     s.run("review.restrict", &json!({"mode": "readOnly"})).unwrap();
     assert_eq!(next_region(&s, &s.doc.start_of(StoryRef::Body)), None);
 }
+
+/// Filling in a form, the text inside a field takes formatting too; the text around the fields
+/// doesn't, and nor does a selection that reaches out of one.
+#[test]
+fn a_form_field_takes_formatting_inside_it_only() {
+    let mut s = Session::new(Document::from_text("Name Ada here"));
+    select(&mut s, "Ada");
+    s.run("developer.richText", &json!({"tag": "name"})).unwrap();
+    s.run("review.restrict", &json!({"mode": "forms"})).unwrap();
+    select(&mut s, "Ada");
+    assert_eq!(s.why_disabled("format.bold"), None);
+    s.run("format.bold", &json!({})).unwrap();
+    let bold = |s: &Session| -> String {
+        let p = s.doc.para(StoryRef::Body, &doc4me_doc::Path::top(0)).unwrap();
+        p.run_ranges().filter(|(_, c)| c.bold == Some(true)).map(|(r, _)| p.text[r].replace(doc4me_doc::para::OBJ, "")).collect()
+    };
+    assert_eq!(bold(&s), "Ada");
+    select(&mut s, "here");
+    for id in ["developer.removeControl", "developer.properties", "developer.richText", "references.toc"] {
+        assert_eq!(s.why_disabled(id), Some("only the form's fields can be filled in"), "{id}");
+    }
+    let before = s.doc.clone();
+    assert!(s.run("format.bold", &json!({})).is_err());
+    s.run("select.all", &json!({})).unwrap();
+    assert!(s.run("format.bold", &json!({})).is_err());
+    assert_eq!(s.doc, before);
+}
+
+/// A locked control inside one that may be filled in stays as it is; the text after it in the
+/// outer control still changes.
+#[test]
+fn a_locked_control_inside_a_form_field_stays_locked() {
+    let mut s = Session::new(Document::from_text("Outer fixed tail"));
+    s.run("select.all", &json!({})).unwrap();
+    s.run("developer.richText", &json!({"tag": "outer"})).unwrap();
+    select(&mut s, "fixed");
+    s.run("developer.plainText", &json!({"tag": "inner"})).unwrap();
+    s.run("developer.properties", &json!({"control": "inner", "lockEdit": true})).unwrap();
+    s.run("review.restrict", &json!({"mode": "forms"})).unwrap();
+    let before = s.doc.clone();
+    for (id, params) in [("format.bold", json!({})), ("text.insert", json!({"text": "x"})), ("text.delete", json!({}))] {
+        select(&mut s, "fixed");
+        assert!(s.run(id, &params).is_err(), "{id}");
+        assert_eq!(s.doc, before, "{id}");
+    }
+    // Changing the whole field at once would change the locked one with it.
+    let mut changed = before.clone();
+    let p = changed.para_mut(StoryRef::Body, &doc4me_doc::Path::top(0)).unwrap();
+    let at = p.text.find("fixed").unwrap();
+    p.delete(at, at + 5).unwrap();
+    assert!(!outside_unchanged(&before, &changed, "Ada"));
+    select(&mut s, "tail");
+    s.run("text.insert", &json!({"text": "end"})).unwrap();
+    assert!(s.doc.final_text(StoryRef::Body).ends_with("end"));
+}

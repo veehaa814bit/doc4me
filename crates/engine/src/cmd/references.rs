@@ -1528,7 +1528,11 @@ fn has_switch(instr: &str, sw: char) -> bool {
 
 /// Update fields in the body: dates, SEQ numbering, cross-references, TOC.
 pub fn update_fields(s: &mut Session) -> Result<(), CmdError> {
-    update_fields_in(s, &[StoryRef::Body])
+    // The story the caret is in too: a date just inserted in a header or a text box gets its value.
+    match s.sel.focus.story {
+        StoryRef::Body => update_fields_in(s, &[StoryRef::Body]),
+        story => update_fields_in(s, &[StoryRef::Body, story]),
+    }
 }
 
 #[cfg(test)]

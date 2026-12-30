@@ -83,6 +83,13 @@ fn in_unprotected_section(s: &Session) -> bool {
     [a, b].iter().all(|p| p.story == StoryRef::Body && p.path.0.first().is_some_and(|i| open.get(*i as usize) == Some(&true)))
 }
 
+/// Whether the selection is inside a content control the form lets people fill in: the innermost
+/// control at each end decides, so a locked one inside another stays as it is.
+fn in_fillable_control(s: &Session) -> bool {
+    let (a, b) = s.sel.ordered();
+    [a, b].iter().all(|p| s.doc.control_at(p).is_some_and(|r| r.control.lock.can_edit()))
+}
+
 /// The protection state, as `review.restrict` returns it and the Restrict Editing pane shows it.
 pub fn state(s: &Session) -> Value {
     let st = &s.doc.settings;
@@ -307,6 +314,7 @@ pub(crate) fn greyed_out(s: &Session, id: &str, exceptions: impl FnOnce() -> boo
         "readOnly" => (!exceptions()).then_some("the document is protected (read only)"),
         "comments" if !is_comment(id) => (!exceptions()).then_some("only comments are allowed in this document"),
         "trackedChanges" if settles_changes(id) => Some("changes to this document are tracked"),
+        "forms" if !fills_form(id) && !edits_text(id) => Some("only the form's fields can be filled in"),
         _ => None,
     }
 }
@@ -318,6 +326,34 @@ pub(crate) fn has_exceptions(s: &Session) -> bool {
 
 fn is_comment(id: &str) -> bool {
     id.starts_with("review.") && (id.contains("Comment") || id == "review.reply")
+}
+
+/// What filling in a form does; checked afterwards to have changed only the fields.
+fn fills_form(id: &str) -> bool {
+    matches!(
+        id,
+        "developer.formFieldValue"
+            | "developer.toggleCheckBox"
+            | "developer.chooseItem"
+            | "developer.setDate"
+            | "text.insert"
+            | "text.backspace"
+            | "text.delete"
+            | "text.deleteWordBack"
+            | "text.deleteWord"
+            | "text.newParagraph"
+            | "text.lineBreak"
+            | "text.tab"
+            | "text.backTab"
+            | "edit.cut"
+            | "edit.paste"
+            | "edit.pasteText"
+    )
+}
+
+/// Edits of the text, which a form takes inside its fields and unprotected sections.
+fn edits_text(id: &str) -> bool {
+    ["text.", "edit.", "format.", "para.", "insert.", "table.", "list.", "picture."].iter().any(|p| id.starts_with(p))
 }
 
 fn settles_changes(id: &str) -> bool {
@@ -368,37 +404,13 @@ pub(crate) fn check_before(s: &Session, id: &str, params: &Value) -> Result<bool
         check_formatting(s, id, params)?;
     }
     let comment_ok = is_comment(id);
-    // What filling in a form does; checked afterwards to have changed only the fields.
-    let fills_form = matches!(
-        id,
-        "developer.formFieldValue"
-            | "developer.toggleCheckBox"
-            | "developer.chooseItem"
-            | "developer.setDate"
-            | "text.insert"
-            | "text.backspace"
-            | "text.delete"
-            | "text.deleteWordBack"
-            | "text.deleteWord"
-            | "text.newParagraph"
-            | "text.lineBreak"
-            | "text.tab"
-            | "text.backTab"
-            | "edit.cut"
-            | "edit.paste"
-            | "edit.pasteText"
-    );
     let exceptions = || has_exceptions(s);
     match mode {
         "readOnly" if exceptions() => Ok(true),
-        "forms" if fills_form => Ok(true),
-        // An unprotected section edits as usual (checked afterwards to have changed only there).
-        "forms"
-            if ["text.", "edit.", "format.", "para.", "insert.", "table.", "list.", "picture."].iter().any(|p| id.starts_with(p))
-                && in_unprotected_section(s) =>
-        {
-            Ok(true)
-        }
+        "forms" if fills_form(id) => Ok(true),
+        // An unprotected section, and the inside of a field to fill in, edit as usual (checked
+        // afterwards to have changed only there).
+        "forms" if edits_text(id) && (in_unprotected_section(s) || in_fillable_control(s)) => Ok(true),
         "forms" => Err(CmdError::Disabled(format!("{id}: only the form's fields can be filled in"))),
         "readOnly" => Err(CmdError::Disabled(format!("{id}: the document is protected (read only)"))),
         "comments" if comment_ok => Ok(false),
@@ -534,9 +546,10 @@ fn outside(doc: &Document, author: &str) -> Vec<Piece> {
     let stories = std::iter::once(StoryRef::Body).chain(doc.parts.keys().map(|k| StoryRef::Part(*k)));
     for story in stories {
         let mut open: Vec<u32> = Vec::new();
-        // Content controls being filled in (forms): their content may change. Tracked as a
-        // permission range would be, under ids no range has.
-        let mut controls = 0u32;
+        // The content controls the walk is inside (forms), innermost last, and whether each may be
+        // filled in: the innermost decides.
+        let mut controls: Vec<bool> = Vec::new();
+        let inside = |open: &[u32], controls: &[bool]| controls.last().copied().unwrap_or(!open.is_empty());
         // Only markers that pair open and close one: after a stray start the text stays protected.
         let paired: HashSet<(Path, usize)> = if forms {
             doc.control_ranges(story).into_iter().flat_map(|r| [(r.start.path, r.start.off), (r.end.path, r.end.off)]).collect()
@@ -565,57 +578,55 @@ fn outside(doc: &Document, author: &str) -> Vec<Piece> {
                         let pairs = || paired.contains(&(path.clone(), r.start + i));
                         match obj {
                             Some(InlineObject::PermStart { id, .. }) if editable.contains(id) => {
-                                flush(&mut out, &mut piece, props, &open);
+                                flush(&mut out, &mut piece, props, inside(&open, &controls));
                                 open.push(*id);
                                 continue;
                             }
                             Some(InlineObject::PermEnd { id }) if editable.contains(id) => {
-                                flush(&mut out, &mut piece, props, &open);
+                                flush(&mut out, &mut piece, props, inside(&open, &controls));
                                 if let Some(j) = open.iter().rposition(|x| x == id) {
                                     open.remove(j);
                                 }
                                 continue;
                             }
-                            Some(InlineObject::ControlStart { control }) if forms && control.lock.can_edit() && pairs() => {
-                                flush(&mut out, &mut piece, props, &open);
-                                if open.is_empty() {
+                            Some(InlineObject::ControlStart { control }) if forms && pairs() => {
+                                flush(&mut out, &mut piece, props, inside(&open, &controls));
+                                if !inside(&open, &controls) {
                                     out.push(Piece::Field(Some(Box::new(field(control)))));
                                 }
-                                controls += 1;
-                                open.push(u32::MAX - controls);
+                                controls.push(control.lock.can_edit());
                                 continue;
                             }
-                            Some(InlineObject::ControlEnd) if controls > 0 && open.last() == Some(&(u32::MAX - controls)) && pairs() => {
-                                flush(&mut out, &mut piece, props, &open);
-                                open.pop();
-                                controls -= 1;
-                                if open.is_empty() {
+                            Some(InlineObject::ControlEnd) if forms && !controls.is_empty() && pairs() => {
+                                flush(&mut out, &mut piece, props, inside(&open, &controls));
+                                controls.pop();
+                                if !inside(&open, &controls) {
                                     out.push(Piece::Field(None));
                                 }
                                 continue;
                             }
                             Some(InlineObject::Field { instr, form: Some(f), .. }) if forms => {
-                                flush(&mut out, &mut piece, props, &open);
-                                if open.is_empty() {
+                                flush(&mut out, &mut piece, props, inside(&open, &controls));
+                                if !inside(&open, &controls) {
                                     out.push(Piece::FormField(format!("{instr} {:?} {}", f.name, f.kind_name())));
                                 }
                                 continue;
                             }
                             _ => {}
                         }
-                        if open.is_empty() {
-                            flush(&mut out, &mut piece, props, &open);
+                        if !inside(&open, &controls) {
+                            flush(&mut out, &mut piece, props, inside(&open, &controls));
                             out.push(Piece::Object(obj.cloned()));
                         }
                         continue;
                     }
-                    if open.is_empty() {
+                    if !inside(&open, &controls) {
                         piece.push(c);
                     }
                 }
-                flush(&mut out, &mut piece, props, &open);
+                flush(&mut out, &mut piece, props, inside(&open, &controls));
             }
-            if open.is_empty() {
+            if !inside(&open, &controls) {
                 out.push(Piece::Mark(Box::new(p.props.clone()), p.mark.clone()));
             }
             let ancestors = (1..path.0.len()).filter_map(|n| path.0.get(..n));
@@ -668,8 +679,8 @@ fn structure(blocks: &Blocks, prefix: &mut Vec<u32>, protected: &HashSet<Vec<u32
     }
 }
 
-fn flush(out: &mut Vec<Piece>, piece: &mut String, props: &CharProps, open: &[u32]) {
-    if !piece.is_empty() && open.is_empty() {
+fn flush(out: &mut Vec<Piece>, piece: &mut String, props: &CharProps, inside: bool) {
+    if !piece.is_empty() && !inside {
         out.push(Piece::Text(std::mem::take(piece), props.clone()));
     }
     piece.clear();

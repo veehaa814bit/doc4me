@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- In a form protected for filling in, you can format the text inside its fields. A locked field inside another field stays locked, and buttons that can't be used in the form are greyed out.
+- A date, time or document property inserted in a header, footer or text box is saved with its value.
+- Mail merge finds the separator of a CSV list whose column names span several lines, and skips blank lines at the top of a list file.
+- In the CLI and MCP server without a window, commands that arrange windows now report an error instead of success.
+
 ## [1.2.6-rc.4] - 2026-12-30
 
 ### New & Fixed in v1.2.6-rc.4
